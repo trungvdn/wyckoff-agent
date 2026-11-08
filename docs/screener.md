@@ -48,7 +48,7 @@ Mỗi dòng còn có lợi suất 20/60 phiên, RS 20 phiên, so SMA200, EMA ng�
 
 | Thành phần | Hành vi |
 |---|---|
-| Bộ lọc đã lưu | Chọn để nạp điều kiện. Mở trang thì tự chọn bộ lọc đầu tiên theo tên. Nút thùng rác xóa bộ lọc, có bước xác nhận. Không có bộ lọc mẫu |
+| Bộ lọc đã lưu | Chọn để nạp điều kiện. Mở trang thì tự chọn bộ lọc đầu tiên theo tên; `?bo-loc=<id>` (link từ trang Hôm nay) mở sẵn bộ lọc đó. Nút thùng rác xóa bộ lọc, có bước xác nhận. Không có bộ lọc mẫu |
 | Lưu bộ lọc | Đặt tên (tối đa 60 ký tự, không trùng). Khi đang chọn một bộ lọc thì có tùy chọn ghi đè |
 | Kết quả | Mặc định xếp theo GTGD giảm dần; bấm tiêu đề cột để đổi. Điện thoại: thẻ, chọn cách xếp bằng ô chọn |
 | Dữ liệu cũ | Mã có phiên cuối cũ hơn phiên quét ghi "dữ liệu đến dd/mm/yyyy" màu hổ phách, cuối bảng ghi tổng số mã như vậy |
