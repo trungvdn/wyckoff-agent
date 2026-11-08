@@ -14,7 +14,7 @@ function NavItem({ href, active, icon, children }: { href: string; active: boole
       href={href}
       aria-current={active ? "page" : undefined}
       className={cx(
-        "flex h-11 items-center justify-center gap-2 rounded-lg px-1 text-[13px] whitespace-nowrap transition-colors sm:px-3 sm:text-sm xl:justify-start xl:gap-3",
+        "flex h-11 items-center justify-center gap-2 rounded-lg px-1 text-[13px] whitespace-nowrap max-[359px]:px-0 max-[359px]:text-xs transition-colors sm:px-3 sm:text-sm xl:justify-start xl:gap-3",
         active ? "bg-pos-soft font-semibold text-pos-hover" : "font-medium text-fg-2 hover:bg-raised hover:text-fg",
       )}
     >

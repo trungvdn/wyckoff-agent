@@ -4,7 +4,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { INDEX_NAME, TREND, signColor } from "@/components/market/trend";
-import { AttentionIcon, RuleBadges } from "@/components/portfolio/RulesPanel";
+import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtPct2, fmtPrice } from "@/lib/format";
 import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, screenerFilterHref, symbolHref } from "@/lib/market";
@@ -151,7 +151,6 @@ function RulesBlock({ s }: { s: Section<Portfolio> }) {
             <li key={r.symbol} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0 first:pt-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <SymbolLink symbol={r.symbol} />
-                <AttentionIcon kind={r.attention} />
                 <RuleBadges row={r} />
                 {fresh && <span className="text-xs font-semibold text-fg">vừa đủ ở phiên cuối</span>}
               </div>
