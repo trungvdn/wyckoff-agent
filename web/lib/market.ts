@@ -3,6 +3,7 @@ import type { Timeframe } from "./types";
 
 export const SYMBOL_RE = /^[A-Z0-9]{3,10}$/;
 export const DEFAULT_SYMBOL = process.env.NEXT_PUBLIC_DEFAULT_SYMBOL || "HPG";
+export const TODAY_HREF = "/";
 export const MARKET_HREF = "/thi-truong";
 export const PORTFOLIO_HREF = "/danh-muc";
 export const STOCKS_HREF = "/co-phieu";
@@ -27,4 +28,9 @@ export function normalizeSymbol(raw: string): string {
 
 export function symbolHref(symbol: string, tf: Timeframe = "1D"): string {
   return tf === "1D" ? `/co-phieu/${symbol}` : `/co-phieu/${symbol}?tf=${tf}`;
+}
+
+/** Trang Lọc cổ phiếu mở sẵn một bộ lọc đã lưu. */
+export function screenerFilterHref(id: number): string {
+  return `${SCREENER_HREF}?bo-loc=${id}`;
 }

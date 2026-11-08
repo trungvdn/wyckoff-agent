@@ -83,12 +83,14 @@ function FilterSheet({ count, active, onClear, onClose, children }: {
   );
 }
 
-export function ScreenerView({ data, saved: initialSaved }: { data: ScanData; saved: SavedFilter[] }) {
+export function ScreenerView({ data, saved: initialSaved, initialId = null }: { data: ScanData; saved: SavedFilter[]; initialId?: number | null }) {
+  // Mặc định bộ lọc đầu tiên; ?bo-loc=<id> (từ trang Hôm nay) mở bộ lọc đó nếu còn tồn tại
+  const initial = initialSaved.find((f) => f.id === initialId) ?? initialSaved[0] ?? null;
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [saved, setSaved] = useState(initialSaved);
-  const [selectedId, setSelectedId] = useState<number | null>(initialSaved[0]?.id ?? null);
-  const [filters, setFilters] = useState<Filters>(() => (initialSaved[0] ? normalizeFilters(initialSaved[0].filters) : EMPTY_FILTERS));
+  const [selectedId, setSelectedId] = useState<number | null>(initial?.id ?? null);
+  const [filters, setFilters] = useState<Filters>(() => (initial ? normalizeFilters(initial.filters) : EMPTY_FILTERS));
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "value20", dir: -1 });
   const [saving, setSaving] = useState(false);
   const [sheet, setSheet] = useState(false);

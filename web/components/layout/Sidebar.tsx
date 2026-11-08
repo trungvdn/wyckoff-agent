@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
-import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF } from "@/lib/market";
+import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -43,7 +43,14 @@ export function Sidebar() {
         </svg>
         <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
       </Link>
-      <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[640px] xl:max-w-none xl:grid-cols-1">
+      <nav aria-label="Trang" className="grid grid-cols-5 gap-1 sm:max-w-[760px] xl:max-w-none xl:grid-cols-1">
+        <NavItem
+          href={TODAY_HREF}
+          active={pathname === TODAY_HREF}
+          icon={<svg {...ICON}><rect x="3" y="5" width="18" height="16" rx="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="8" y1="3" x2="8" y2="7" /><line x1="16" y1="3" x2="16" y2="7" /></svg>}
+        >
+          Hôm nay
+        </NavItem>
         <NavItem
           href={MARKET_HREF}
           active={pathname === MARKET_HREF}
@@ -63,7 +70,8 @@ export function Sidebar() {
           active={pathname === SCREENER_HREF}
           icon={<svg {...ICON}><path d="M3 5h18l-7 8v6l-4 2v-8Z" /></svg>}
         >
-          Lọc cổ phiếu
+          <span className="sm:hidden">Lọc mã</span>
+          <span className="max-sm:hidden">Lọc cổ phiếu</span>
         </NavItem>
         <NavItem
           href={STOCKS_HREF}

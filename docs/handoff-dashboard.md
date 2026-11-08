@@ -8,7 +8,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thành phần | File | Loại |
 |---|---|---|
 | Layout gốc: font, Sidebar, Header, Footer, StatusProvider | `app/layout.tsx` | Server |
-| Sidebar (skip link, logo, menu Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn |
+| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn |
 | Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -16,6 +16,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | PriceChart (Lightweight Charts: zoom, kéo, nút khoảng thời gian, bàn phím); chartPrimitives (vùng giao dịch, nhãn sự kiện) | `components/dashboard/PriceChart.tsx` | Client |
 | StagePhaseCard, EventsCard, Banner | `components/dashboard/*` | Server |
 | ScenarioCard, AskAgent (dùng chung diễn giải qua ExplanationContext) | `components/dashboard/*` | Client |
+| Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
 
@@ -42,7 +43,7 @@ mọi số hiển thị lấy từ API.
 
 ## Layout
 
-- Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên; hẹp hơn thì thành logo và hai tab ở đầu trang.
+- Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên; hẹp hơn thì thành logo và hàng năm tab ở đầu trang (điện thoại: chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
 - Container nội dung: `max-width: 1384px`, căn giữa phần còn lại, padding `24px 28px 32px`, khoảng cách khối `--sp-5` (20px).
 - Hàng chính: grid `minmax(0,2fr) minmax(0,1fr)`: biểu đồ (≈2/3) | cột phải (Pha hiện tại, Sự kiện).
 - Hàng dưới: grid `minmax(0,1fr) minmax(0,1.6fr)`: Kịch bản | Hỏi Agent.
@@ -176,6 +177,19 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`,
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`.
+
+## Trang Hôm nay
+
+Đường dẫn `/` (trước đây chuyển hướng sang mã mặc định; mã mặc định vẫn mở qua `/co-phieu`). Mã nguồn `app/(hom-nay)/` (route group để `loading.tsx`, `error.tsx` chỉ áp cho trang này), `components/today/TodayView.tsx`, logic chọn và so sánh ở `lib/today.ts`. Không có endpoint mới: trang gọi song song `/api/market`, `/api/portfolio`, `/api/scan` (phiên mới nhất và phiên quét liền trước) và `/api/filters`. Mỗi khối tự báo lỗi nếu API của nó lỗi, các khối khác vẫn hiện.
+
+| Khối | Nội dung | Trạng thái trống |
+|---|---|---|
+| Thị trường | Điểm chỉ số, thay đổi phiên, nhãn xu hướng kèm ngày bắt đầu, lợi suất 20/60/120 phiên, mức giảm so với đỉnh, mốc SMA gần nhất làm hết xu hướng | Chưa đủ lịch sử: "Chưa đủ dữ liệu"; chỉ số tắt: thông báo lỗi trong khối |
+| Quy tắc bán | Mã đủ chốt lỗ, đủ chốt lãi, rồi gần đủ (mã vừa đủ ở phiên cuối lên trước), kèm quy tắc làm nhóm đủ điều kiện và con số (giống tin Telegram) | Chưa có mã; chưa đặt quy tắc; chưa mã nào đạt hoặc gần đạt |
+| Thay đổi trong danh mục | `changes` của từng mã: đổi giai đoạn, đổi pha, giá đóng cửa vừa cắt qua mức hỗ trợ / kháng cự / xác nhận / vô hiệu | Chưa so được với phiên trước; không có thay đổi |
+| Mã mới khớp bộ lọc | Mỗi bộ lọc đã lưu: số mã khớp ở phiên quét mới nhất và các mã khớp mà phiên quét trước chưa khớp (tối đa 12 chip, còn lại ghi "+N mã"). Lọc bằng đúng `matches()` của trang Lọc cổ phiếu; tên bộ lọc mở `/loc-co-phieu?bo-loc=<id>` | Chưa có lượt quét; mới có một phiên quét; chưa lưu bộ lọc |
+
+Lượt quét cũ hơn phiên giá mới nhất của thị trường hoặc danh mục thì khối bộ lọc có dòng nhắc quét lại. Trang chỉ mô tả, không xếp hạng và không khuyến nghị mua bán; dữ liệu danh mục vẫn chỉ đọc từ API cục bộ.
 
 ## Trang thị trường
 

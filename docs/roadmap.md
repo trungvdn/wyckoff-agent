@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 07/11/2026.
+Cập nhật: 08/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -25,6 +25,7 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 | 13 | Quy tắc bán do người dùng đặt | Quy tắc theo giá vốn, mức giá, đường trung bình và cấu trúc Wyckoff; tách chốt lãi và chốt lỗ, ghi rõ đạt, gần đạt hay chưa kèm con số, có kiểu "Đạt là đủ" ([spec](handoff-dashboard.md#quy-tắc-bán)). Khối "Thay đổi so với hôm qua" đã bỏ khỏi trang, API vẫn trả `changes` cho #17 và #6 | 07/11/2026 | [#9](https://github.com/trungvdn/wyckoff-agent/pull/9) |
 | 6 | Cảnh báo Telegram | Job sau phiên báo khi đủ điều kiện chốt lãi, chốt lỗ, gần đạt, đổi giai đoạn hoặc pha; không báo lặp, chạy bù; nút chuông bật/tắt theo mã và nút Gửi thông báo trên trang danh mục ([hướng dẫn](alerts.md)). Chưa làm email | 07/11/2026 | [#10](https://github.com/trungvdn/wyckoff-agent/pull/10) |
 | 1 | Trình quét và trang Lọc cổ phiếu | `/loc-co-phieu`: job quét mọi mã trong cache (lệnh hoặc nút Quét lại), lưu theo phiên; lọc theo giai đoạn, pha, tin cậy, sự kiện, khoảng cách tới mức xác nhận/vô hiệu, SMA, RS, thanh khoản, bỏ mã đang giữ; lưu bộ lọc (một phần #15) ([hướng dẫn](screener.md)). Chưa đặt lịch tự động | 07/11/2026 | [#12](https://github.com/trungvdn/wyckoff-agent/pull/12) |
+| 17 | Trang "Hôm nay" | Trang chủ `/`: xu hướng VN-Index, mã đủ hoặc gần đủ điều kiện chốt kèm quy tắc, thay đổi giai đoạn/pha/mức giá trong danh mục, mã mới khớp từng bộ lọc đã lưu so với phiên quét trước; mỗi khối báo lỗi riêng; menu thêm mục Hôm nay ([spec](handoff-dashboard.md#trang-hôm-nay)) | 08/11/2026 | branch `claude/improve-product-quality-za95be` |
 
 ## Tiếp theo
 
@@ -34,7 +35,6 @@ Xếp theo thứ tự làm.
 |---|---|---|---|---|
 | 14 | Kiểm thử quy tắc bán | So sánh bán theo quy tắc với tiếp tục giữ trên dữ liệu lịch sử, dùng lại event study | M | #13 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
-| 17 | Trang "Hôm nay" | Trang chủ gom thị trường, quy tắc bán vừa đạt, thay đổi trong danh mục, mã mới khớp bộ lọc | S–M | #1, #12, #13, #16 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
 | 5 | Tua lại theo thời gian | Xem hệ thống nói gì tại một ngày bất kỳ, so với nhãn đã đánh giá lại | M | – |
 | 8 | Agent hội thoại nhiều lượt | Nhớ ngữ cảnh, so sánh được nhiều mã | M | – |
