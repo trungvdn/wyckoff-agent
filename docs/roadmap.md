@@ -20,12 +20,20 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 
 | # | Tính năng | Nội dung | Hoàn thành | PR |
 |---|---|---|---|---|
+| 24 | Engine Wyckoff và dashboard ban đầu | Detector sự kiện, trading range, pha A–E, điểm tin cậy; LLM diễn giải có kiểm tra số liệu (`validate.py`); event study (`backtest.py`), CLI `run.py`, API và dashboard; vòng đời sự kiện (Candidate, Confirmed, Invalidated, ID ổn định) chỉ ghi nhận | 04/11/2026 | Commit [`2a42348`](https://github.com/trungvdn/wyckoff-agent/commit/2a42348), không qua PR |
+| 25 | Giả thuyết H5–H8 | H5 SOS follow-through và cờ trần/sàn, H6 tách UT/UTAD, H7 giai đoạn và cung cầu trong thang tin cậy, H8 bằng chứng trong range: đều đăng ký trước, không chấp nhận, để tắt. Nguyên nhân ở [điều tra H8](h8-investigation.md) | 05/11/2026 | [`b2a9a54`](https://github.com/trungvdn/wyckoff-agent/commit/b2a9a54) (H5), [#1](https://github.com/trungvdn/wyckoff-agent/pull/1), [#2](https://github.com/trungvdn/wyckoff-agent/pull/2) |
+| 26 | Giai đoạn và phía phân phối | Giai đoạn Accumulation, Markup, Distribution, Markdown và loại cấu trúc (`stages.py`); BC, AR(d), ST(d), SOW, LPSY và pha theo sơ đồ phân phối; dải giai đoạn và mục tiêu P&F chiều xuống trên dashboard. Chỉ ghi nhận | 05/11/2026 | [#1](https://github.com/trungvdn/wyckoff-agent/pull/1) |
+| 27 | Lớp đánh giá lại | `revision.py`: nhãn đi qua tiềm năng, xác nhận, bác bỏ theo dữ liệu về sau; định nghĩa mới cho Markdown, Accumulation, SC, LPS và dải pha A–E ([quy tắc](revision-rules.md)) | 05/11/2026 | [#3](https://github.com/trungvdn/wyckoff-agent/pull/3) |
+| 28 | Định nghĩa lại Markup, Re-accumulation, Distribution | Tách Market State khỏi Market Structure; phân xử Re-accumulation và Distribution trên cùng range ([định nghĩa](stage-definitions.md)) | 06/11/2026 | [#4](https://github.com/trungvdn/wyckoff-agent/pull/4) |
+| 29 | Định nghĩa lại AR, ST, Spring | Candidate, Confirmed (thêm Failed với Spring) cho cả phía SC và BC; thẻ giai đoạn hiện cấu trúc kèm mức bằng chứng ([định nghĩa](event-definitions.md)) | 06/11/2026 | [#5](https://github.com/trungvdn/wyckoff-agent/pull/5) |
+| 30 | Bộ deploy riêng tư | Docker, Cloudflare Tunnel, chế độ `WYCKOFF_OFFLINE`, `scripts/sync_cache.py` ([hướng dẫn](deploy.md)); thẻ giai đoạn, diễn giải và báo cáo dùng chung một kết luận; EMA Cross trên biểu đồ. Việc triển khai thật đang tạm hoãn | 07/11/2026 | [#6](https://github.com/trungvdn/wyckoff-agent/pull/6) |
 | 16 | Trang thị trường | `/thi-truong`: xu hướng VN-Index, điều kiện của xu hướng và điều kiện đảo chiều, lợi suất 20/60/120 phiên, mức giảm so với đỉnh, biểu đồ có khối lượng; menu trái dùng chung ([spec](handoff-dashboard.md#trang-thị-trường)) | 07/11/2026 | [#7](https://github.com/trungvdn/wyckoff-agent/pull/7) |
-| 12 | Danh mục nắm giữ | `/danh-muc`: thêm, sửa, xóa mã; lãi/lỗ, giai đoạn, pha, thay đổi so với hôm qua (gồm #2), khoảng cách tới các mức giá; lưu bằng SQLite cục bộ ([spec](handoff-dashboard.md#danh-mục-nắm-giữ)) | 07/11/2026 | [#8](https://github.com/trungvdn/wyckoff-agent/pull/8) |
+| 12 | Danh mục nắm giữ | `/danh-muc`: thêm, sửa, xóa mã; lãi/lỗ, giai đoạn, pha, thay đổi so với hôm qua (gồm #2), khoảng cách tới các mức giá; lưu bằng SQLite cục bộ ([spec](handoff-dashboard.md#danh-mục-nắm-giữ)) | 07/11/2026 | [#8](https://github.com/trungvdn/wyckoff-agent/pull/8), [#11](https://github.com/trungvdn/wyckoff-agent/pull/11) |
 | 13 | Quy tắc bán do người dùng đặt | Quy tắc theo giá vốn, mức giá, đường trung bình và cấu trúc Wyckoff; tách chốt lãi và chốt lỗ, ghi rõ đạt, gần đạt hay chưa kèm con số, có kiểu "Đạt là đủ" ([spec](handoff-dashboard.md#quy-tắc-bán)). Khối "Thay đổi so với hôm qua" đã bỏ khỏi trang, API vẫn trả `changes` cho #17 và #6 | 07/11/2026 | [#9](https://github.com/trungvdn/wyckoff-agent/pull/9) |
 | 6 | Cảnh báo Telegram | Job sau phiên báo khi đủ điều kiện chốt lãi, chốt lỗ, gần đạt, đổi giai đoạn hoặc pha; không báo lặp, chạy bù; nút chuông bật/tắt theo mã và nút Gửi thông báo trên trang danh mục ([hướng dẫn](alerts.md)). Chưa làm email | 07/11/2026 | [#10](https://github.com/trungvdn/wyckoff-agent/pull/10) |
 | 1 | Trình quét và trang Lọc cổ phiếu | `/loc-co-phieu`: job quét mọi mã trong cache (lệnh hoặc nút Quét lại), lưu theo phiên; lọc theo giai đoạn, pha, tin cậy, sự kiện, khoảng cách tới mức xác nhận/vô hiệu, SMA, RS, thanh khoản, bỏ mã đang giữ; lưu bộ lọc (một phần #15) ([hướng dẫn](screener.md)). Chưa đặt lịch tự động | 07/11/2026 | [#12](https://github.com/trungvdn/wyckoff-agent/pull/12) |
 | 17 | Trang "Hôm nay" | Trang chủ `/`: xu hướng VN-Index, mã đủ hoặc gần đủ điều kiện chốt kèm quy tắc, thay đổi giai đoạn/pha/mức giá trong danh mục, mã mới khớp từng bộ lọc đã lưu so với phiên quét trước; mỗi khối báo lỗi riêng; menu thêm mục Hôm nay ([spec](handoff-dashboard.md#trang-hôm-nay)) | 08/11/2026 | [#14](https://github.com/trungvdn/wyckoff-agent/pull/14) |
+| 31 | Hướng dẫn cho Claude Code | `CLAUDE.md` (lệnh, kiến trúc, bất biến, quy ước) và quy tắc theo vùng code trong `.claude/rules/` | 08/11/2026 | [#13](https://github.com/trungvdn/wyckoff-agent/pull/13), [#15](https://github.com/trungvdn/wyckoff-agent/pull/15) |
 
 ## Tiếp theo
 
@@ -33,6 +41,11 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
+| 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản, mật khẩu băm, session cookie; khóa mọi `/api/*` khi chưa đăng nhập. Giới hạn tần suất và CSP tách sang #23 | M | – |
+| 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
+| 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
+| 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu | L | #10, #19, #21 |
+| 22 | Lịch quét tự động | Đặt lịch chạy `scripts/scan_market.py` sau 15:00 mỗi phiên (phần còn lại của #1) | S | #1 |
 | 14 | Kiểm thử quy tắc bán | So sánh bán theo quy tắc với tiếp tục giữ trên dữ liệu lịch sử, dùng lại event study | M | #13 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
@@ -41,11 +54,12 @@ Xếp theo thứ tự làm.
 
 ## Chạy song song
 
-Mọi tín hiệu ở trên đều dựa vào range, nên hai việc này không chờ các tính năng trên.
+Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các việc này không chờ các tính năng trên.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
 | 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá | M | – |
+| 18 | Định nghĩa lại các sự kiện còn thiếu | BC, SOS, PS, UTAD, UT, SOW, LPSY theo mẫu trong [event-definitions.md](event-definitions.md), mỗi sự kiện có số đo khám phá so với placebo. Thứ tự: BC (AR(d), ST(d) đang dựa vào BC cũ), SOS (LPS mới dựa vào SOS), PS, UTAD và UT, SOW, LPSY | L | – |
 | 4 | H9: làm lại bộ phát hiện range | Đăng ký trước tiêu chí, thử định nghĩa mới so với placebo (lý do: [điều tra H8](h8-investigation.md)) | L | #3 |
 
 ## Để sau
@@ -53,7 +67,7 @@ Mọi tín hiệu ở trên đều dựa vào range, nên hai việc này không
 | # | Tính năng | Nội dung | Công sức | Điều kiện |
 |---|---|---|---|---|
 | 9 | Mô phỏng chiến lược | Danh mục có T+2, giá trần/sàn, thanh khoản; rổ mã đúng theo từng thời điểm | L | Sau H9 |
-| 10 | Xác thực và giới hạn tần suất | Đăng nhập, giới hạn `/api/ask`, CSP | M | Bắt buộc trước khi mở ra Internet, nhất là khi đã có dữ liệu danh mục |
+| 23 | Giới hạn tần suất và CSP | Giới hạn `/api/ask`, CSP (tách từ #10, phần đăng nhập đã chuyển lên Tiếp theo) | S | Bắt buộc trước khi mở ra Internet, nhất là khi đã có dữ liệu danh mục |
 | 11 | Dữ liệu dòng tiền | Giao dịch khối ngoại và tự doanh | M | Chưa kiểm tra vnstock có cung cấp không |
 
 ## Chưa nên làm
