@@ -41,6 +41,7 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
+| 32 | CI kiểm tra trước khi merge | GitHub Actions chạy trên mỗi PR vào `main`: `pytest -q` (cài `requirements-prod.txt` và `pytest`, không cần `vnstock`, không gọi mạng) và `npm run typecheck`, `lint`, `build` trong `web/`. Bật bảo vệ nhánh `main` để chỉ merge khi các check xanh | S | – |
 | 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản, mật khẩu băm, session cookie; khóa mọi `/api/*` khi chưa đăng nhập. Giới hạn tần suất và CSP tách sang #23 | M | – |
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
