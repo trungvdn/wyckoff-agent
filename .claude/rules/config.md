@@ -1,0 +1,30 @@
+---
+paths:
+  - "wyckoff/config.py"
+  - "config/**"
+  - "backtest.py"
+  - "scripts/*_eval.py"
+  - "scripts/h8_*.py"
+  - "scripts/parallel_study.py"
+---
+
+# Cấu hình và kiểm định giả thuyết
+
+## Cấu hình (`wyckoff/config.py`, `config/*.yaml`)
+
+- Mọi ngưỡng là một trường trong dataclass của `config.py`, kèm comment ngắn bằng tiếng Việt nói ý nghĩa và đơn vị (ATR, x TB20, số phiên...).
+- Giá trị mặc định của trường mới phải giữ nguyên hành vi cũ của `Config()`. `Config()`, `config/default.yaml` và `backtest.py` dùng để tái lập kết quả cũ, không được đổi theo.
+- Muốn đổi hành vi cho dashboard và `run.py` thì ghi khóa đó vào `config/v3.yaml`. YAML chỉ ghi các khóa muốn đổi, không chép lại cả cấu hình.
+- `load_config` báo lỗi khi gặp khóa sai; không tắt hay nới kiểm tra này.
+- Module "chỉ ghi nhận" (vòng đời, phân phối, giai đoạn, revision) có nhóm cấu hình riêng; thay đổi các nhóm này không được làm đổi pha, tin cậy hay backtest.
+- Đổi cấu trúc dataclass thì chạy `pytest tests/test_detectors.py -q` (có test nạp YAML và test từ chối khóa sai).
+
+## Giả thuyết (`config/h*.yaml`, `scripts/h*_eval.py`)
+
+- Các file `config/h*.yaml` là giả thuyết đã kiểm định và **không chấp nhận**: không bật, không gộp vào `v3.yaml`, không xóa (dùng để tái lập kết quả).
+- Giả thuyết mới đi theo thứ tự:
+  1. Viết `docs/hN-preregistration.md` chốt quy tắc, tiêu chí đạt/không đạt và mẫu kiểm định **trước khi chạy số liệu**; người dùng duyệt trước.
+  2. Viết `config/hN.yaml` và script kiểm định.
+  3. Kết quả phải vượt kiểm định placebo và kiểm soát vị trí giá (`docs/h8-investigation.md`). Không đạt thì ghi kết quả vào tài liệu và giữ file ở trạng thái tắt.
+- Không chỉnh quy tắc sau khi đã thấy kết quả để làm nó đạt. Muốn thử biến thể thì đăng ký thành giả thuyết mới (`hNa`, `hNb`).
+- Kết quả kiểm định chỉ mô tả lợi thế thống kê, không viết thành khuyến nghị mua bán.

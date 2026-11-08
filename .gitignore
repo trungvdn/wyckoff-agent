@@ -13,4 +13,5 @@ output/
 .env.*
 !.env.example
 _to_delete/
-.claude/
+.claude/*
+!.claude/rules/

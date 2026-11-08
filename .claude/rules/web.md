@@ -1,0 +1,33 @@
+---
+paths:
+  - "web/**"
+---
+
+# Giao diện (`web/`)
+
+Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts`.
+
+## Luồng dữ liệu
+
+- `app/**/page.tsx` là server component, gọi FastAPI qua biến `WYCKOFF_API_URL`.
+- Phía trình duyệt gọi `/api/*`, `next.config.ts` rewrite sang FastAPI: không thêm CORS, không gọi thẳng `http://127.0.0.1:8000`.
+- Kiểu dữ liệu API khai báo trong `lib/types.ts`, hàm gọi API trong `lib/api.ts`. Đổi view model ở `wyckoff/web/viewmodel.py` thì cập nhật `lib/types.ts` cùng lúc.
+- Giao diện chỉ hiển thị con số API trả về, không tự tính chỉ báo hay sự kiện Wyckoff. Ngoại lệ: lọc cổ phiếu chạy ở trình duyệt (`lib/screener.ts`) trên kết quả quét đã lưu.
+- Thao tác có tác động ra ngoài (gửi Telegram, bắt đầu quét) gửi thân JSON `{confirm: true}` và cần người dùng bấm xác nhận.
+
+## Hiển thị
+
+- Mọi số và ngày đi qua `lib/format.ts` (`fmtPrice`, `fmtPct`, `fmtDate`...): kiểu Việt Nam `1.725,36`, `06/11/2026`, giá tính bằng nghìn đồng, giá trị thiếu hiển thị `—`. Không dùng `toFixed` hay `toLocaleString` trực tiếp.
+- Màu lấy từ token trong `app/globals.css` (`@theme static`: `bg-surface`, `text-muted`, `text-pos`, `text-neg`, `text-event`...), không hard-code mã hex trong component. Cần màu mới thì thêm token có comment công dụng.
+- Breakpoint `wide` (> 1080px) khai báo trong `globals.css`; giao diện phải dùng được ở màn hình hẹp.
+- Dùng lại `components/ui` (`Button`, `Card`, `Skeleton`) trước khi viết thành phần mới.
+- Chữ trên giao diện viết tiếng Việt. Không có lời khuyên mua bán hay xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa.
+- Trang `/danh-muc` và `/loc-co-phieu` tự có hàng tiêu đề nên `Header` trả `null` ở hai trang này; thêm trang tương tự thì cập nhật `Header`.
+
+## Kiểm tra trước khi xong
+
+```bash
+cd web && npm run typecheck && npm run lint && npm run build
+```
+
+Thay đổi nhìn thấy được thì chạy `python serve.py --no-llm` và `npm run dev`, mở trang trong trình duyệt để kiểm tra. Đặc tả giao diện và bảng API: `docs/handoff-dashboard.md`.
