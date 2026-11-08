@@ -11,8 +11,6 @@ paths:
   - "wyckoff/evidence.py"
   - "wyckoff/strength.py"
   - "wyckoff/market.py"
-  - "wyckoff/config.py"
-  - "config/**"
 ---
 
 # Engine Wyckoff
@@ -36,10 +34,7 @@ paths:
 
 ## Cấu hình
 
-- Mọi ngưỡng mới là một trường trong dataclass ở `wyckoff/config.py`, không hard-code số trong detector.
-- Giá trị mặc định của trường mới phải giữ nguyên hành vi cũ của `Config()`, để `backtest.py` và `config/default.yaml` tái lập được kết quả. Muốn đổi hành vi thì ghi khóa đó vào `config/v3.yaml`.
-- YAML chỉ ghi khóa muốn đổi; khóa sai bị báo lỗi, đừng tắt kiểm tra này.
-- Không bật các file `config/h*.yaml`: đó là giả thuyết đã kiểm định và không được chấp nhận. Giả thuyết mới phải vượt kiểm định placebo và kiểm soát vị trí giá (`docs/h8-investigation.md`) trước khi vào `v3.yaml`.
+- Mọi ngưỡng mới là một trường trong dataclass ở `wyckoff/config.py`, không hard-code số trong detector. Quy tắc chi tiết ở `config.md`.
 
 ## Định nghĩa và tài liệu
 
