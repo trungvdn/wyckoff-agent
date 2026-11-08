@@ -40,7 +40,7 @@ Máy chạy Windows; mã DEMO dùng dữ liệu tổng hợp (`wyckoff/synthetic
 - `wyckoff/web/app.py`: các route `/api/*`. Thao tác có tác động ra ngoài cần thân JSON `{confirm: true}` (gửi Telegram, bắt đầu quét).
 - Dữ liệu cục bộ là SQLite trong `data/` (đã gitignore): `portfolio.db` (danh mục, quy tắc bán, trạng thái cảnh báo; schema tự migrate bằng `PRAGMA table_info` + `ALTER TABLE`) và `scanner.db` (kết quả quét theo phiên, bộ lọc đã lưu). Dữ liệu danh mục là thông tin riêng: không gửi cho LLM, tin Telegram không có số lượng hay giá vốn.
 
-**Giao diện** (`web/`, Next 16 App Router, React 19, Tailwind 4): `page.tsx` là server component gọi API qua `WYCKOFF_API_URL`; phía trình duyệt gọi `/api/*` được `next.config.ts` rewrite sang FastAPI (không cần CORS). Token màu và breakpoint `wide` (> 1080px) khai báo trong `app/globals.css` (`@theme static`). Trang `/danh-muc` và `/loc-co-phieu` tự có hàng tiêu đề nên `Header` trả `null` ở hai trang này. Lọc cổ phiếu chạy ở trình duyệt (`web/lib/screener.ts`) trên kết quả quét đã lưu.
+**Giao diện** (`web/`, Next 16 App Router, React 19, Tailwind 4): server component gọi FastAPI, trình duyệt gọi `/api/*` qua rewrite. Quy tắc chi tiết ở `.claude/rules/web.md`, tự nạp khi làm việc với file trong `web/`.
 
 ## Quy ước làm việc
 
