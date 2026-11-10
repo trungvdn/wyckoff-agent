@@ -1,0 +1,49 @@
+# Kiểm tra trước khi merge (roadmap #32). Tên job `python` và `web` là tên check
+# bắt buộc trong bảo vệ nhánh main: đổi tên job thì phải đổi cả ở đó.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12" # khớp Dockerfile
+          cache: pip
+          cache-dependency-path: requirements-prod.txt
+      # Không cài requirements.txt: vnstock đang bị PyPI cách ly, test không cần và không gọi mạng.
+      - run: pip install -r requirements-prod.txt pytest
+      - run: pytest -q
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # khớp web/Dockerfile
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build

@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 08/11/2026.
+Cập nhật: 10/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -34,6 +34,7 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 | 1 | Trình quét và trang Lọc cổ phiếu | `/loc-co-phieu`: job quét mọi mã trong cache (lệnh hoặc nút Quét lại), lưu theo phiên; lọc theo giai đoạn, pha, tin cậy, sự kiện, khoảng cách tới mức xác nhận/vô hiệu, SMA, RS, thanh khoản, bỏ mã đang giữ; lưu bộ lọc (một phần #15) ([hướng dẫn](screener.md)). Chưa đặt lịch tự động | 07/11/2026 | [#12](https://github.com/trungvdn/wyckoff-agent/pull/12) |
 | 17 | Trang "Hôm nay" | Trang chủ `/`: xu hướng VN-Index, mã đủ hoặc gần đủ điều kiện chốt kèm quy tắc, thay đổi giai đoạn/pha/mức giá trong danh mục, mã mới khớp từng bộ lọc đã lưu so với phiên quét trước; mỗi khối báo lỗi riêng; menu thêm mục Hôm nay ([spec](handoff-dashboard.md#trang-hôm-nay)) | 08/11/2026 | [#14](https://github.com/trungvdn/wyckoff-agent/pull/14) |
 | 31 | Hướng dẫn cho Claude Code | `CLAUDE.md` (lệnh, kiến trúc, bất biến, quy ước) và quy tắc theo vùng code trong `.claude/rules/` | 08/11/2026 | [#13](https://github.com/trungvdn/wyckoff-agent/pull/13), [#15](https://github.com/trungvdn/wyckoff-agent/pull/15) |
+| 32 | CI kiểm tra trước khi merge | GitHub Actions (`.github/workflows/ci.yml`) chạy trên mỗi PR vào `main`: job `python` chạy `pytest -q` (cài `requirements-prod.txt` và `pytest`, không cần `vnstock`, không gọi mạng), job `web` chạy `npm run typecheck`, `lint`, `build`. Nhánh `main` được bảo vệ: chỉ merge qua PR khi hai check xanh, áp dụng cả cho admin | 10/11/2026 | [#17](https://github.com/trungvdn/wyckoff-agent/pull/17) |
 
 ## Tiếp theo
 
@@ -41,7 +42,6 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
-| 32 | CI kiểm tra trước khi merge | GitHub Actions chạy trên mỗi PR vào `main`: `pytest -q` (cài `requirements-prod.txt` và `pytest`, không cần `vnstock`, không gọi mạng) và `npm run typecheck`, `lint`, `build` trong `web/`. Bật bảo vệ nhánh `main` để chỉ merge khi các check xanh | S | – |
 | 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản, mật khẩu băm, session cookie; khóa mọi `/api/*` khi chưa đăng nhập. Giới hạn tần suất và CSP tách sang #23 | M | – |
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
