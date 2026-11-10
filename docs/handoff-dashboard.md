@@ -157,7 +157,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 
 | Method | Path | Trả về |
 |---|---|---|
-| GET | `/api/health` | Trạng thái, LLM có sẵn không, mã mặc định |
+| GET | `/api/health` | Trạng thái, LLM có sẵn không, mã mặc định. Không cần đăng nhập |
+| GET | `/api/auth/session` | `{enabled, authenticated, username}`. Không cần đăng nhập |
+| POST | `/api/auth/login` | `{username, password}` (JSON); đặt cookie `wyckoff_session`. 401 sai tên hoặc mật khẩu, 429 kèm `Retry-After` khi đang bị khóa, 409 nếu máy chủ chưa bật đăng nhập |
+| POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown`, `bars`, `trend_segments`, `notices` |
 | GET | `/api/portfolio` | Danh mục: `summary`, `rows`, `as_of`, `notices`, `warnings` |
@@ -176,7 +179,29 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`,
-`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`.
+`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới.
+
+Khi đã bật đăng nhập, mọi đường dẫn khác (gồm `/api/docs`) trả 401 `{detail}` nếu thiếu cookie phiên hợp lệ.
+
+## Trang đăng nhập
+
+Đường dẫn `/dang-nhap`. Mã nguồn `app/dang-nhap/page.tsx`, `components/auth/LoginForm.tsx`, `components/auth/LogoutButton.tsx`, `web/proxy.ts`; phía API ở `wyckoff/web/auth.py`. Cách đặt tài khoản: [deploy.md](deploy.md#đăng-nhập).
+
+| Thành phần | Hành vi |
+|---|---|
+| Form | Ô Tên đăng nhập, ô Mật khẩu, nút Đăng nhập; không có menu trái và thanh mã. Sai thì hiện thông báo của API ngay dưới ô mật khẩu và xóa ô mật khẩu. Đúng thì tải lại toàn trang tới `?next=` (chỉ nhận đường dẫn trong trang) hoặc `/` |
+| Điều hướng (`proxy.ts`) | Mỗi lần mở trang, hỏi `/api/auth/session`: chưa đăng nhập thì chuyển về `/dang-nhap?next=<trang đang mở>`; đã đăng nhập mà mở `/dang-nhap` thì chuyển về trang đích. API không phản hồi thì cho qua, trang tự báo lỗi kết nối. Đây chỉ là điều hướng, việc khóa dữ liệu do API làm |
+| Phiên hết hạn giữa chừng | Lời gọi API nhận 401 thì `lib/api.ts` chuyển về `/dang-nhap` (cả ở server lẫn trình duyệt) |
+| Đăng xuất | Nút cuối menu trái (màn hình rộng) hoặc cạnh logo (màn hình hẹp); chỉ hiện khi máy chủ bật đăng nhập. Xóa phiên rồi về `/dang-nhap` |
+| Chuyển tiếp cookie | Trang server gọi thẳng FastAPI nên `lib/api.ts` đọc cookie của request và gửi kèm; trình duyệt gọi qua rewrite nên cookie tự đi theo |
+
+Quy tắc phía API:
+
+- Một tài khoản: `WYCKOFF_AUTH_USER` và `WYCKOFF_AUTH_PASSWORD_HASH` (chuỗi `scrypt:N:r:p:salt:hash`). Để trống cả hai thì không bật đăng nhập; đặt thiếu một trong hai hoặc chuỗi băm sai thì máy chủ không khởi động.
+- `serve.py --host` khác `127.0.0.1` đặt `WYCKOFF_AUTH_REQUIRED=1`: chưa có tài khoản thì không khởi động.
+- Phiên: token ngẫu nhiên, chỉ lưu bản băm SHA-256 trong `WYCKOFF_AUTH_DB` (mặc định `data/auth.db`), hạn `WYCKOFF_AUTH_SESSION_DAYS` (mặc định 30). Đổi tên hoặc mật khẩu thì mọi phiên cũ hết hiệu lực.
+- Cookie `wyckoff_session`: `HttpOnly`, `SameSite=Lax`, thêm `Secure` khi `WYCKOFF_AUTH_COOKIE_SECURE=1`.
+- Sai 5 lần liên tiếp thì khóa đăng nhập 60 giây (đếm trong bộ nhớ, đặt lại khi khởi động lại). Đây chưa phải giới hạn tần suất chung (roadmap #23).
 
 ## Trang Hôm nay
 
@@ -250,6 +275,6 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 
-- Xác thực người dùng và giới hạn tần suất cho `/api/ask` (mỗi câu hỏi là một lần gọi LLM có phí).
+- Giới hạn tần suất cho `/api/ask` (mỗi câu hỏi là một lần gọi LLM có phí); đăng nhập đã có, xem mục Trang đăng nhập.
 - Khung 15 phút / giờ: cần nguồn dữ liệu trong ngày và hiệu chỉnh lại ngưỡng.
 - Content-Security-Policy cho giao diện Next.js (cần nonce cho script nội tuyến của Next); hiện chỉ đặt `X-Frame-Options`, `nosniff`, `Referrer-Policy`.

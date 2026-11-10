@@ -31,6 +31,14 @@ def _env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes"}
 
 
+def _auth_env(name: str) -> str:
+    """Biến đăng nhập: ưu tiên biến môi trường, không có thì đọc file .env ở gốc repo (như token Telegram)."""
+    if name in os.environ:
+        return os.environ[name]
+    from wyckoff.alerts import read_env_file
+    return read_env_file(Path(__file__).resolve().parents[2] / ".env").get(name, "")
+
+
 @dataclass
 class Settings:
     # Mặc định config/v3.yaml; WYCKOFF_CONFIG rỗng: dùng Config() (như backtest)
@@ -46,6 +54,15 @@ class Settings:
     scanner_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_SCANNER_DB", "data/scanner.db"))
     ttl_s: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_TTL_S", "300")))
     default_symbol: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DEFAULT_SYMBOL", "HPG"))
+    # Đăng nhập (wyckoff/web/auth.py). Để trống cả hai: không bật đăng nhập, chỉ dùng khi lắng nghe 127.0.0.1
+    auth_user: str = field(default_factory=lambda: _auth_env("WYCKOFF_AUTH_USER"))
+    auth_password_hash: str = field(default_factory=lambda: _auth_env("WYCKOFF_AUTH_PASSWORD_HASH"))
+    auth_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_AUTH_DB", "data/auth.db"))
+    # serve.py bật khi --host không phải loopback: thiếu tài khoản thì không khởi động
+    auth_required: bool = field(default_factory=lambda: _env_flag("WYCKOFF_AUTH_REQUIRED"))
+    # Cookie chỉ gửi qua HTTPS; bật khi triển khai sau Cloudflare Tunnel
+    auth_cookie_secure: bool = field(default_factory=lambda: _env_flag("WYCKOFF_AUTH_COOKIE_SECURE"))
+    auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
 
 
 def load_app_config(settings: Settings) -> Config:

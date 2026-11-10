@@ -1,6 +1,8 @@
 // Gọi API FastAPI. Trên server: gọi thẳng WYCKOFF_API_URL. Trên trình duyệt: đường dẫn tương đối /api/*
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
-import type { AlertPreview, Analysis, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, Timeframe } from "./types";
+import { redirect } from "next/navigation";
+import { LOGIN_HREF, SESSION_COOKIE } from "./market";
+import type { AlertPreview, Analysis, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -11,15 +13,36 @@ export class ApiError extends Error {
   }
 }
 
+/** Trên server: chuyển tiếp cookie phiên của người dùng sang FastAPI (trình duyệt tự gửi qua rewrite). */
+async function sessionHeader(): Promise<Record<string, string>> {
+  if (typeof window !== "undefined") return {};
+  try {
+    const { cookies } = await import("next/headers");
+    const token = (await cookies()).get(SESSION_COOKIE)?.value;
+    return token ? { Cookie: `${SESSION_COOKIE}=${token}` } : {};
+  } catch {
+    return {}; // ngoài phạm vi một request (ví dụ lúc build)
+  }
+}
+
+/** Phiên hết hạn giữa chừng: về trang đăng nhập, xong thì quay lại trang đang xem. */
+function toLogin(): void {
+  if (typeof window === "undefined") redirect(LOGIN_HREF);
+  const here = window.location.pathname + window.location.search;
+  window.location.assign(here === "/" ? LOGIN_HREF : `${LOGIN_HREF}?next=${encodeURIComponent(here)}`);
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const cookie = await sessionHeader();
   let res: Response;
   try {
-    res = await fetch(url, { ...init, headers: { Accept: "application/json", ...init?.headers } });
+    res = await fetch(url, { ...init, headers: { Accept: "application/json", ...cookie, ...init?.headers } });
   } catch (err) {
     if (err instanceof Error && err.name === "AbortError") throw err;
     throw new ApiError("Không kết nối được máy chủ phân tích. Kiểm tra `python serve.py` đã chạy chưa.", 503);
   }
   const body = await res.json().catch(() => null);
+  if (res.status === 401 && !url.includes("/api/auth/")) toLogin();
   if (!res.ok) {
     let msg = body?.detail;
     if (Array.isArray(msg)) msg = msg.map((d: { msg: string }) => d.msg).join("; ");
@@ -30,6 +53,22 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
 
 const base = () => (typeof window === "undefined" ? API_URL : "");
 const enc = encodeURIComponent;
+
+export function getSession(signal?: AbortSignal) {
+  return request<SessionInfo>(`${base()}/api/auth/session`, { cache: "no-store", signal });
+}
+
+export function login(username: string, password: string) {
+  return request<SessionInfo>(`${base()}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+}
+
+export function logout() {
+  return request<unknown>(`${base()}/api/auth/logout`, { method: "POST" });
+}
 
 export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boolean; signal?: AbortSignal } = {}) {
   const q = `tf=${tf}${opts.refresh ? "&refresh=true" : ""}`;

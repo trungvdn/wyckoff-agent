@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { LogoutButton } from "@/components/auth/LogoutButton";
 import { cx } from "@/components/ui/Card";
-import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { getSession } from "@/lib/api";
+import { LOGIN_HREF, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -28,6 +30,14 @@ function NavItem({ href, active, icon, children }: { href: string; active: boole
 export function Sidebar() {
   const pathname = usePathname();
   const { symbol } = useParams<{ symbol?: string }>();
+  // Nút Đăng xuất chỉ hiện khi máy chủ bật đăng nhập
+  const [canLogout, setCanLogout] = useState(false);
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getSession(ctrl.signal).then((s) => setCanLogout(s.enabled && s.authenticated)).catch(() => {});
+    return () => ctrl.abort();
+  }, []);
+  if (pathname === LOGIN_HREF) return null;
   return (
     <aside className="flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0 xl:sticky xl:top-0 xl:h-screen xl:w-[220px] xl:flex-none xl:gap-6 xl:border-r xl:px-4 xl:py-6">
       <a
@@ -36,13 +46,16 @@ export function Sidebar() {
       >
         {symbol ? "Bỏ qua tới ô hỏi agent" : "Bỏ qua tới nội dung"}
       </a>
-      <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md text-pos xl:px-2" aria-label="Wyckoff Agent – trang chủ">
-        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <polyline points="3 17 9 11 13 15 21 7" />
-          <polyline points="15 7 21 7 21 13" />
-        </svg>
-        <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
-      </Link>
+      <div className="flex items-center justify-between gap-3">
+        <Link href="/" className="flex min-h-11 items-center gap-2.5 rounded-md text-pos xl:px-2" aria-label="Wyckoff Agent – trang chủ">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <polyline points="3 17 9 11 13 15 21 7" />
+            <polyline points="15 7 21 7 21 13" />
+          </svg>
+          <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
+        </Link>
+        {canLogout && <LogoutButton className="xl:hidden" />}
+      </div>
       <nav aria-label="Trang" className="grid grid-cols-5 gap-1 sm:max-w-[760px] xl:max-w-none xl:grid-cols-1">
         <NavItem
           href={TODAY_HREF}
@@ -81,6 +94,7 @@ export function Sidebar() {
           Cổ phiếu
         </NavItem>
       </nav>
+      {canLogout && <LogoutButton className="mt-auto max-xl:hidden" />}
     </aside>
   );
 }

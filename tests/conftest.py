@@ -9,6 +9,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ["WYCKOFF_CONFIG"] = ""   # test web chạy trên Config(), dữ liệu giả lập được dựng theo high/low
+# Test không phụ thuộc tài khoản đăng nhập trong .env của máy; test_auth.py tự truyền Settings
+os.environ["WYCKOFF_AUTH_USER"] = os.environ["WYCKOFF_AUTH_PASSWORD_HASH"] = ""
+os.environ.pop("WYCKOFF_AUTH_REQUIRED", None)
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402

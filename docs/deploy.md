@@ -35,6 +35,8 @@ mkdir -p data/cache
 
 Điền `ANTHROPIC_API_KEY` vào `.env`. Nên dùng một khóa riêng cho server và đặt hạn mức chi tiêu trong Anthropic Console.
 
+Đặt tài khoản đăng nhập theo mục [Đăng nhập](#đăng-nhập) trước khi khởi động: thiếu tài khoản thì container `api` không chạy.
+
 ## 2. Tạo Access trước, tunnel sau
 
 Làm theo đúng thứ tự này để trang không bao giờ lộ ra khi chưa có đăng nhập.
@@ -64,8 +66,24 @@ docker compose ps
 ## 5. Kiểm tra
 
 1. Mở trang bằng cửa sổ ẩn danh: phải thấy màn hình đăng nhập của Cloudflare, **không** thấy dashboard. Nếu thấy dashboard, chạy `docker compose stop cloudflared` rồi sửa Access.
-2. Đăng nhập, mở một mã, kiểm tra dòng "Dữ liệu đồng bộ đến phiên ...".
+2. Đăng nhập Cloudflare: phải thấy trang `/dang-nhap` của dashboard. Đăng nhập bằng tài khoản đã đặt, mở một mã, kiểm tra dòng "Dữ liệu đồng bộ đến phiên ...".
 3. Thử một câu hỏi cho agent.
+
+## Đăng nhập
+
+Dashboard có một tài khoản. File `.env` chỉ chứa chuỗi băm scrypt, không chứa mật khẩu.
+
+```bash
+python scripts/set_password.py --write   # hỏi tên và mật khẩu (10 ký tự trở lên), ghi vào .env
+python scripts/set_password.py           # chỉ in hai dòng để tự dán
+```
+
+- **Trên máy cá nhân:** chạy lệnh có `--write`, rồi khởi động lại `python serve.py`. Chưa đặt tài khoản thì dashboard không hỏi đăng nhập và `serve.py` chỉ chạy được trên `127.0.0.1`; `--host 0.0.0.0` sẽ báo lỗi và dừng.
+- **Trên VPS:** chạy lệnh không có `--write` trên máy cá nhân, dán hai dòng `WYCKOFF_AUTH_USER=...` và `WYCKOFF_AUTH_PASSWORD_HASH=...` vào `.env` trên VPS, rồi `docker compose --profile tunnel up -d`.
+- **Đổi mật khẩu:** chạy lại lệnh và khởi động lại API. Mọi phiên đang đăng nhập hết hiệu lực.
+- **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong `data/auth.db` (trên VPS: volume `portfolio`). Xóa file này để đăng xuất mọi thiết bị.
+- **Cookie** trên VPS chỉ gửi qua HTTPS (`WYCKOFF_AUTH_COOKIE_SECURE=1` trong `docker-compose.yml`); bản chạy thử cục bộ tắt cờ này.
+- Sai mật khẩu 5 lần liên tiếp thì phải chờ 60 giây.
 
 ## Đồng bộ hằng ngày
 
@@ -99,7 +117,7 @@ docker run --rm -v "$PWD/requirements-prod.in:/tmp/r.in:ro" python:3.12-slim sh 
 docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
-Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không dùng tunnel.
+Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không dùng tunnel. Vẫn cần tài khoản trong `.env` (mục [Đăng nhập](#đăng-nhập)).
 
 ## Xử lý sự cố
 
@@ -110,9 +128,11 @@ Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không 
 | Mất bối cảnh thị trường | `data/cache/VNINDEX_1D.csv` có tồn tại không |
 | Agent trả lời theo mẫu | `/api/health` có `llm: true` không, `ANTHROPIC_API_KEY` trong `.env` |
 | Lỗi 524 khi gọi LLM | Cloudflare ngắt request quá khoảng 100 giây; bấm thử lại |
+| Container `api` khởi động lại liên tục | `docker compose logs api`: nếu báo thiếu `WYCKOFF_AUTH_USER`, đặt tài khoản theo mục Đăng nhập |
+| Đăng nhập đúng nhưng bị đưa về trang đăng nhập | Trang đang mở qua HTTP trong khi `WYCKOFF_AUTH_COOKIE_SECURE=1`; mở qua HTTPS hoặc đặt biến này bằng `0` |
 
 ## Giới hạn
 
-- **Chưa mở công khai được.** API không có xác thực và giới hạn tần suất, nên Cloudflare Access là lớp bảo vệ duy nhất (`docs/roadmap.md`, mục #10).
+- **Chưa mở công khai được.** API đã có đăng nhập nhưng chưa có giới hạn tần suất chung và CSP (`docs/roadmap.md`, mục #23), nên vẫn giữ Cloudflare Access ở phía trước.
 - **Giấy phép vnstock.** Bản cập nhật 11/2026 (dự kiến hiệu lực 30/11/2026) không cho phân phối lại dữ liệu của nguồn và giới hạn bản Cộng đồng ở mục đích cá nhân, học tập, nghiên cứu. Đây là một lý do nữa để giữ trang riêng tư.
 - **Chỉ có một bản dữ liệu.** `data/cache` tạo lại được từ máy cá nhân, nên không cần sao lưu trên server. Riêng danh mục nằm trong volume `portfolio` và không tạo lại được: tự sao lưu file `portfolio.db` nếu dùng trên server.

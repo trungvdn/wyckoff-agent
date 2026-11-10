@@ -4,6 +4,8 @@ services:
   api:
     environment:
       WYCKOFF_NO_LLM: "1"
+      # Chạy thử qua http://127.0.0.1:3000 nên cookie không đặt cờ Secure
+      WYCKOFF_AUTH_COOKIE_SECURE: "0"
     volumes:
       - ${WYCKOFF_CACHE_HOST_DIR:-./cache}:/data/cache:ro
   web:
