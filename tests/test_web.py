@@ -230,3 +230,52 @@ def test_market_api_source_error_is_short(monkeypatch):
     monkeypatch.setattr(service, "get_ohlcv", boom)
     r = TestClient(create_app(Settings(no_llm=True))).get("/api/market")
     assert r.status_code == 502 and "KBS" not in r.json()["detail"] and "VNINDEX" in r.json()["detail"]
+
+
+# ------------------------------------------------------------------ Thẻ Giai đoạn: một giả thuyết, dải trạng thái Markup
+
+def _verdict(level: str, met: int, total: int = 4, leaning: str | None = None) -> dict:
+    return {"level": level, "leaning": leaning, "conditions": [{"met": i < met} for i in range(total)]}
+
+
+def test_primary_hypothesis_follows_live_structure():
+    from wyckoff.web.viewmodel import primary_hypothesis
+
+    acc, dist = _verdict("confirmed", 4), _verdict("potential", 1)
+    assert primary_hypothesis(acc, dist, {"structure_type": "Distribution"}) == "distribution"
+    assert primary_hypothesis(acc, dist, {"structure_type": "Re-accumulation"}) == "accumulation"
+
+
+def test_primary_hypothesis_ranks_by_level_then_evidence_then_leaning():
+    from wyckoff.web.viewmodel import primary_hypothesis
+
+    assert primary_hypothesis(_verdict("potential", 4), _verdict("developing", 1), None) == "distribution"   # mức cao hơn thắng
+    assert primary_hypothesis(_verdict("potential", 1), _verdict("potential", 3), None) == "distribution"    # cùng mức: tỷ lệ đạt cao hơn
+    assert primary_hypothesis(_verdict("potential", 2), _verdict("potential", 2, leaning="Distribution"), None) == "distribution"
+    assert primary_hypothesis(_verdict("potential", 2), _verdict("potential", 2), None) == "accumulation"    # vẫn bằng: phía tích lũy
+    assert primary_hypothesis(None, _verdict("rejected", 4), None) == "accumulation"                         # đã bác bỏ không được chọn
+    assert primary_hypothesis(None, None, None) == "accumulation"
+
+
+def test_markup_steps_mark_only_the_current_state():
+    from wyckoff.web.viewmodel import markup_steps
+
+    steps = markup_steps("Markup Weakening")
+    assert [s["id"] for s in steps] == ["Early", "Established", "Extended", "Weakening"]
+    assert [s["status"] for s in steps] == ["pending", "pending", "pending", "current"]   # không có "đã qua": Markup không đi tuần tự
+    assert markup_steps(None) == [] and markup_steps("khác") == []
+
+
+def test_stage_view_has_trend_steps_only_for_markup():
+    from wyckoff.web.viewmodel import stage_view
+
+    cur = {"range_id": None, "stage": "Markup", "candidates": [], "structure_type": "Markup"}
+    trend = {"status": "confirmed", "reason": "x", "state": "Established Markup", "conditions": [], "supporting": []}
+    assert [s["status"] for s in stage_view(cur, [], trend)["trend_steps"]] == ["pending", "current", "pending", "pending"]
+    assert stage_view({**cur, "stage": "Markdown"}, [], {**trend, "state": None})["trend_steps"] == []
+
+
+def test_view_shows_single_hypothesis_title(client):
+    stage = client.get("/api/analysis/DEMO").json()["stage"]
+    assert stage["primary"] in ("accumulation", "distribution") and isinstance(stage["trend_steps"], list)
+    assert " hoặc " not in stage["title"]

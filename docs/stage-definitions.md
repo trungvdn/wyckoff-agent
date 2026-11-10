@@ -168,7 +168,7 @@ Nhật ký tại từng thời điểm (`result.phases`), điểm tin cậy và 
 
 Thẻ giai đoạn, phần diễn giải của Agent, báo cáo và mục tiêu giá dùng chung một kết luận (`revision.structure`, `stage_conclusion`), nên không trái nhau. Khi có cấu trúc còn hiệu lực, giai đoạn và pha lấy từ lớp đánh giá lại; `current_stage`, `current_phase` chỉ còn là nhật ký theo hướng thoát. Mục tiêu giá theo phía của cấu trúc: Accumulation, Re-accumulation có mục tiêu chiều lên từ pha C, Distribution theo chiều xuống.
 
-Thẻ giai đoạn gọi tên theo cấu trúc đại diện của range khi cấu trúc đó đã phân định, từ mức Candidate trở lên: chưa xác nhận thì gọi `Accumulation đang hình thành`, tương tự với Re-accumulation và Distribution; Confirmed thì dùng tên đầy đủ. Mức Candidate hay Developing xem ở phần bằng chứng. Range sau Markup chưa phân định vẫn hiện hai giả thuyết.
+Thẻ giai đoạn gọi tên theo cấu trúc đại diện của range khi cấu trúc đó đã phân định, từ mức Candidate trở lên: chưa xác nhận thì gọi `Accumulation đang hình thành`, tương tự với Re-accumulation và Distribution; Confirmed thì dùng tên đầy đủ. Mức Candidate hay Developing xem ở phần bằng chứng. Từ 10/11/2026 thẻ chỉ hiện một giả thuyết: range sau Markup chưa phân định thì hiện giả thuyết có mức cao hơn, cùng mức thì bên có tỷ lệ bằng chứng đạt cao hơn, rồi theo hướng nghiêng, cuối cùng là phía tích lũy; giả thuyết còn lại nằm trong phần gập "Giả thuyết khác". Đây là quy tắc hiển thị (`primary_hypothesis` trong `wyckoff/web/viewmodel.py`), không đổi cách engine phân xử.
 
 Quy tắc áp dụng cả khi giá đã rời range mà không còn xu hướng nào đứng, ví dụ thoát xuống rồi quay lại và Markdown bị bác bỏ. Khi đó Market State là trạng thái của cấu trúc, và đoạn trên dải giai đoạn kéo đến phiên cuối. Xu hướng còn đứng thì giai đoạn là xu hướng đó. Hết thời gian đánh giá (30 phiên không close trong range sau khi thoát xuống, 60 phiên sau khi thoát lên hoặc sau Confirmed) thì bằng chứng ngừng cập nhật, thẻ không còn gọi là cấu trúc hiện tại.
 
@@ -283,7 +283,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `_MarkupTest` trong `wyckoff/revis
 | Giữ hỗ trợ cấu trúc | Close không dưới đáy swing gần nhất sau breakout, và không sâu quá 3% dưới resistance |
 | Cầu chiếm ưu thế | Volume phiên tăng gần đây cao hơn phiên giảm |
 
-Xu hướng bắt đầu ở mức tiềm năng khi range thoát lên, hoặc khi có 5 close liên tiếp trên SMA50 đang tăng. Thẻ giai đoạn liệt kê từng điều kiện và trạng thái vận động; SOS và LPS chỉ hiện như sự kiện hỗ trợ.
+Xu hướng bắt đầu ở mức tiềm năng khi range thoát lên, hoặc khi có 5 close liên tiếp trên SMA50 đang tăng. Thẻ giai đoạn hiện trạng thái vận động thành dải bốn ô (Early, Established, Extended, Weakening), tô ô hiện tại; từng điều kiện nằm trong phần gập "Điều kiện Markup", SOS và LPS chỉ hiện ở đó như sự kiện hỗ trợ.
 
 **Bác bỏ:** close dưới support của range, hoặc dưới mốc SMA50 lúc vào xu hướng; sau khi Confirmed thì xét trong 60 phiên. Close quay lại dưới resistance chưa phải bác bỏ, vì pullback sau breakout là bình thường. Tạo đỉnh thấp hơn chỉ chuyển sang Markup Weakening, chưa phải bác bỏ.
 
@@ -385,7 +385,7 @@ Dùng chung `_range_verdicts` với Accumulation. Khác biệt:
 
 Developing và Confirmed dùng cùng các điều kiện với Accumulation (hấp thụ cung, cầu gia tăng, cầu chiếm ưu thế, breakout, giữ hỗ trợ hoặc có LPS, HH–HL). Bác bỏ khác như ở trên; sau Confirmed giống Accumulation.
 
-Trên thẻ giai đoạn, Market State và cấu trúc hiện tách riêng. Khi đang trong Re-accumulation, Market State vẫn là Markup.
+Trên thẻ giai đoạn, Market State và cấu trúc hiện tách riêng; riêng khi giai đoạn là Markup thì không hiện dòng Market State vì trùng với tiêu đề. Khi đang trong Re-accumulation, Market State vẫn là Markup.
 
 **Số đo khám phá (cache H8, 311 mã, từ 2018):** 2.481 trên 7.765 range được xét Re-accumulation (32,0%; placebo 2.812 trên 8.413, 33,4%). Trong đó 1.104 từng Confirmed (44,5%; placebo 1.076, 38,3%). Lợi suất 60 phiên sau Confirmed +8,5% (placebo +3,8%). Chưa kiểm soát xu hướng chung của thị trường và các ca trùng thời điểm, nên chưa phải bằng chứng về lợi thế. "Nghiêng về" được tính đến cuối thời gian xét, có thể gồm cả phần sau breakout, nên chưa đo được khả năng dự báo hướng thoát.
 
@@ -481,7 +481,7 @@ Ngưỡng dùng chung với `DistributionConfig` và `RevisionConfig`, mã ngu�
 
 **Bác bỏ:** Re-accumulation của range xác nhận trước; breakout giữ được 10 phiên (không phải đỉnh giả); range mới xác nhận khi chưa đủ bằng chứng; sau Confirmed, trong 60 phiên, close vượt lại resistance.
 
-**Phân xử với Re-accumulation trên cùng range:** mỗi range sau xu hướng tăng được xét song song hai giả thuyết. Mức cao hơn là cấu trúc đại diện; cùng mức thì theo hướng nghiêng; cùng mức mà chưa rõ thì ghi "chưa phân định". Re-accumulation mới ở mức Candidate, chưa có bằng chứng cung cầu, cũng ghi "chưa phân định": Market State chưa được xem là Markup. Distribution xác nhận trước thì Re-accumulation bị bác bỏ, và ngược lại. Thẻ giai đoạn liệt kê bằng chứng của cả hai.
+**Phân xử với Re-accumulation trên cùng range:** mỗi range sau xu hướng tăng được xét song song hai giả thuyết. Mức cao hơn là cấu trúc đại diện; cùng mức thì theo hướng nghiêng; cùng mức mà chưa rõ thì ghi "chưa phân định". Re-accumulation mới ở mức Candidate, chưa có bằng chứng cung cầu, cũng ghi "chưa phân định": Market State chưa được xem là Markup. Distribution xác nhận trước thì Re-accumulation bị bác bỏ, và ngược lại. Thẻ giai đoạn hiện giả thuyết chính, giả thuyết còn lại và bằng chứng của nó nằm trong phần gập.
 
 **Dải pha:** range có đại diện là Distribution vẽ A từ BC đã xác nhận theo định nghĩa mới nếu có (không thì đầu range), B từ khi TR xác nhận, C từ UT/UTAD, D từ SOW hoặc từ khi đạt Developing, E khi breakdown đã xác nhận.
 
