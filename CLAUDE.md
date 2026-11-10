@@ -63,6 +63,7 @@ python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 - Tính năng mới trong `docs/roadmap.md`: trình bày kế hoạch hoặc mockup để người dùng duyệt **trước khi code**. Xong thì chuyển dòng sang "Đã xong", ghi ngày và link PR.
 - Giả thuyết mới phải đăng ký trước và vượt kiểm định placebo, kiểm soát vị trí giá (`docs/h8-investigation.md`); `config/h*.yaml` là giả thuyết không chấp nhận, để tắt.
 - Nhiều file dùng CRLF (`docs/`, `README.md`, `.gitignore`...): sửa bằng script thì đọc/ghi nhị phân; `sed -i` trong Git Bash làm mất `\r`.
+- CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
 - Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
