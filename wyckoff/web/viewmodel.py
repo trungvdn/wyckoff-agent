@@ -183,6 +183,37 @@ def current_distribution_structure(result: AnalysisResult) -> DistStructure | No
     return None if pd.isna(sid) else result.distribution_phases.structures[int(sid)]
 
 
+MARKUP_STATES = ("Early Markup", "Established Markup", "Extended Markup", "Markup Weakening")
+_LEVEL_RANK = {CONFIRMED: 3, DEVELOPING: 2, POTENTIAL: 1}
+
+
+def markup_steps(state: str | None) -> list[dict[str, str]]:
+    """Dải trạng thái vận động của Markup. Không có "đã qua": Weakening có thể đến ngay sau Early, không phải bước thứ tư."""
+    if state not in MARKUP_STATES:
+        return []
+    return [{"id": s.replace("Markup", "").strip(), "status": "current" if s == state else "pending"} for s in MARKUP_STATES]
+
+
+def primary_hypothesis(acc: dict[str, Any] | None, dist: dict[str, Any] | None, structure: dict[str, Any] | None) -> str:
+    """Giả thuyết hiện trên thẻ Giai đoạn khi đang trong range: "accumulation" (gồm Re-accumulation) hoặc "distribution".
+    Cấu trúc còn hiệu lực thì theo cấu trúc đó. Không thì: mức cao hơn (xác nhận > đang hình thành > ứng viên), rồi tỷ lệ
+    điều kiện đạt cao hơn, rồi hướng range đang nghiêng về; vẫn bằng thì phía tích lũy. Giả thuyết đã bác bỏ không được chọn."""
+    if structure is not None:
+        return "distribution" if structure["structure_type"] == "Distribution" else "accumulation"
+
+    def score(v: dict[str, Any] | None) -> tuple[int, float]:
+        if v is None or v["level"] not in _LEVEL_RANK:
+            return (0, 0.0)
+        met = sum(1 for c in v["conditions"] if c["met"])
+        return (_LEVEL_RANK[v["level"]], met / len(v["conditions"]) if v["conditions"] else 0.0)
+
+    a, d = score(acc), score(dist)
+    if a != d:
+        return "distribution" if d > a else "accumulation"
+    leaning = (acc or {}).get("leaning") or (dist or {}).get("leaning")
+    return "distribution" if leaning == "Distribution" and d[0] > 0 else "accumulation"
+
+
 def stage_view(current: dict[str, Any], history: list[dict[str, Any]], trend: dict[str, Any] | None = None,
                structure: dict[str, Any] | None = None) -> dict[str, Any]:
     """Giai đoạn hiện tại cho dashboard. `current`, `history`: payload.current_stage, payload.stage_history.
@@ -208,6 +239,7 @@ def stage_view(current: dict[str, Any], history: list[dict[str, Any]], trend: di
     out["trend_conditions"] = trend.get("conditions", []) if status is not None else []
     out["trend_supporting"] = trend.get("supporting", []) if status is not None else []
     out["trend_state"] = trend.get("state") if status is not None else None
+    out["trend_steps"] = markup_steps(out["trend_state"]) if view == "trend" and current["stage"] == "Markup" else []
     if status is not None:
         out["reason"] = trend["reason"]
     if status == REJECTED:
@@ -323,6 +355,11 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     stage["accumulation"] = revision["accumulation"]
     stage["distribution"] = revision["distribution"]
     stage["market"] = revision["market"]
+    # Thẻ Giai đoạn chỉ hiện một giả thuyết; giả thuyết còn lại nằm trong phần gập
+    stage["primary"] = primary_hypothesis(stage["accumulation"], stage["distribution"], revision["structure"])
+    if stage["view"] == "range" and revision["structure"] is None:
+        chosen = stage[stage["primary"]]
+        stage["title"] = (chosen or {}).get("label") or (stage["candidates"][0] if stage["candidates"] else stage["title"])
     phase_info = phase_view(revision["phase"]["phase"])
     if revision["phase"]["phase"] is None and stage["view"] == "range":
         phase_info["title"] = "Trading Range chưa xác định"

@@ -132,7 +132,7 @@ Ba tín hiệu, mỗi tín hiệu −1 / 0 / +1; tổng ≥ 2 mạnh, ≤ −1 y
 | Đỉnh đáy (hai đỉnh, hai đáy đã xác nhận trong 60 phiên) | Cả đỉnh và đáy đi đúng chiều | Cả đỉnh và đáy đi ngược chiều |
 | Nhịp điều chỉnh / nhịp hồi (cách cực trị ≥ 2 phiên và ≥ 0,5 ATR) | < 38,2% nhịp trước đó và volume < 1,0x TB20 | ≥ 61,8%, hoặc volume ≥ 1,3x TB20, hoặc close sai phía SMA50 |
 
-**Dashboard** (`StagePhaseCard`, một thẻ): trong range hiện giả thuyết giai đoạn, pha, tiến trình A–E, điểm tin cậy; Markup / Markdown hiện sức mạnh cung cầu và nhịp điều chỉnh, không hiện pha; ngoài range và chưa có xu hướng chỉ nêu trạng thái.
+**Dashboard** (`StagePhaseCard`, thẻ "Giai đoạn"): trong range hiện một giả thuyết chính kèm pha, tiến trình A–E, điểm tin cậy, giả thuyết còn lại nằm trong phần gập; Markup hiện dải trạng thái Early, Established, Extended, Weakening; Markup / Markdown hiện sức mạnh cung cầu và nhịp điều chỉnh, điều kiện nằm trong phần gập; ngoài range và chưa có xu hướng chỉ nêu trạng thái.
 
 ## Sự kiện phía phân phối (`wyckoff/detectors/distribution.py`, chỉ ghi nhận)
 
@@ -163,7 +163,7 @@ Vô hiệu sau xác nhận (trong 60 phiên): BC ← BC failed; SOW ← close > 
 | E | Range thoát xuống | — |
 | invalid | Range thoát lên; pha C có close > đỉnh upthrust + 0,5 ATR | cấu trúc mới khi có BC hoặc range mới |
 
-Khác phía tích lũy: Spring không vô hiệu cấu trúc phân phối, không có "SOS reclaim" đối xứng. Payload v8 thêm `current_stage.distribution_phase` khi đang trong range; prompt v9. Dashboard hiện cả hai sơ đồ trong thẻ `StagePhaseCard` khi đang trong range; có pha C thì kèm ghi chú theo `docs/h8-investigation.md`.
+Khác phía tích lũy: Spring không vô hiệu cấu trúc phân phối, không có "SOS reclaim" đối xứng. Payload v8 thêm `current_stage.distribution_phase` khi đang trong range; prompt v9. Dashboard hiện sơ đồ của giả thuyết chính trong thẻ `StagePhaseCard` khi đang trong range, sơ đồ còn lại trong phần gập; có pha C thì kèm ghi chú theo `docs/h8-investigation.md`.
 
 **Trên dashboard**: dải giai đoạn ở đáy biểu đồ (Markup, Markdown, range; range đã thoát ghi nhãn đã chốt, chưa thoát ghi `TR ?`); sự kiện phía phân phối của cấu trúc hiện tại (không hiện khi đang Markup).
 **Mục tiêu P&F chiều xuống** (`pnf.cause_effect_target_down`, chỉ trên dashboard, pha C, D, E theo sơ đồ phân phối): thận trọng = đỉnh cấu trúc − cột × ô × 3; tích cực = đường đếm (đỉnh LPSY, chưa có thì resistance) − cột × ô × 3. Đang Markup chỉ hiện mục tiêu lên, đang Markdown chỉ hiện mục tiêu xuống, trong range hiện cả hai nếu đủ điều kiện. Ước lượng, chưa kiểm định bằng backtest.

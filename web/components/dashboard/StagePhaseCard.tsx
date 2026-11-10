@@ -1,8 +1,10 @@
+import type { ReactNode } from "react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtPrice } from "@/lib/format";
 import type { Confidence, PhaseInfo, StageInfo, StepStatus, TrendStrength } from "@/lib/types";
 
 const PILL = "inline-flex h-[26px] items-center rounded-full border px-2.5 text-[13px] font-semibold whitespace-nowrap";
+const SUMMARY = "flex min-h-8 cursor-pointer items-center text-[13px] text-muted hover:text-fg";
 
 const CONFIDENCE_STYLE: Record<string, string> = {
   cao: "text-pos border-pos-dim",
@@ -12,22 +14,25 @@ const CONFIDENCE_STYLE: Record<string, string> = {
 
 const STEP_BAR: Record<StepStatus, string> = { done: "before:bg-pos-dim", current: "before:bg-pos", pending: "before:bg-pending" };
 const STEP_SR: Record<StepStatus, string> = { done: " (đã qua)", current: "", pending: " (chưa tới)" };
+// Tailwind cần tên class đầy đủ trong mã nguồn
+const STEP_COLS: Record<number, string> = { 4: "grid-cols-4", 5: "grid-cols-5" };
 
-function Steps({ steps, label }: { steps: PhaseInfo["steps"]; label: string }) {
+/** Dải bước: pha A đến E, hoặc bốn trạng thái của Markup. `passed` false: bước chưa tới không đọc là "chưa tới" (Markup không đi tuần tự). */
+function Steps({ steps, label, passed = true }: { steps: { id: string; status: StepStatus }[]; label: string; passed?: boolean }) {
   return (
-    <ol aria-label={label} className="mt-1 grid list-none grid-cols-5 gap-1 p-0">
+    <ol aria-label={label} className={cx("mt-1 grid list-none gap-1 p-0", STEP_COLS[steps.length] ?? "grid-cols-5")}>
       {steps.map((s) => (
         <li
           key={s.id}
           aria-current={s.status === "current" ? "step" : undefined}
           className={cx(
-            "flex flex-col gap-1.5 font-mono text-xs before:h-2 before:rounded-[2px] before:content-['']",
+            "flex min-w-0 flex-col gap-1.5 font-mono text-xs wrap-anywhere before:h-2 before:rounded-[2px] before:content-['']",
             STEP_BAR[s.status],
             s.status === "current" ? "font-semibold text-pos" : "text-muted",
           )}
         >
           {s.status === "current" ? `${s.id} · hiện tại` : s.id}
-          <span className="sr-only">{STEP_SR[s.status]}</span>
+          {passed && <span className="sr-only">{STEP_SR[s.status]}</span>}
         </li>
       ))}
     </ol>
@@ -38,7 +43,7 @@ function Factors({ factors }: { factors: Confidence["factors"] }) {
   if (!factors.length) return null;
   return (
     <details className="group">
-      <summary className="flex min-h-8 cursor-pointer items-center text-[13px] text-muted hover:text-fg">Các yếu tố tin cậy</summary>
+      <summary className={SUMMARY}>Các yếu tố tin cậy</summary>
       <ul className="mt-2 flex list-none flex-col gap-1.5 p-0 text-[13px] text-fg-2">
         {factors.map((f) => (
           <li key={`${f.key}-${f.factor}`} className="grid grid-cols-[32px_minmax(0,1fr)] gap-2">
@@ -56,12 +61,74 @@ function Factors({ factors }: { factors: Confidence["factors"] }) {
   );
 }
 
-/** Pha theo sơ đồ phân phối: chỉ ghi nhận, chưa có điểm tin cậy và mức giá. */
-function DistributionPhase({ phase: d }: { phase: NonNullable<StageInfo["distribution_phase"]> }) {
+type Verdict = NonNullable<StageInfo["accumulation"]>;
+
+const LEVEL: Record<Verdict["level"], string> = {
+  potential: "ứng viên",
+  developing: "đang hình thành",
+  confirmed: "đã xác nhận",
+  rejected: "đã bác bỏ",
+};
+
+const metCount = (conditions: { met: boolean }[]) => conditions.filter((c) => c.met).length;
+const shortType = (v: Verdict) => v.structure_type.replace("Initial ", "");
+
+/** Danh sách điều kiện đạt hay chưa, kèm con số làm căn cứ. */
+function ConditionList({ conditions }: { conditions: Verdict["conditions"] }) {
   return (
-    <div className="flex flex-col gap-3 border-t border-line pt-3">
+    <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-fg-2">
+      {conditions.map((c) => (
+        <li key={c.key} className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
+          <span className={cx("font-mono", c.met ? "text-pos" : "text-muted")}>{c.met ? "Đạt" : "Chưa"}</span>
+          <span>
+            {c.label} – {c.detail}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Pha theo sơ đồ tích lũy, kèm điểm tin cậy của nhật ký (chỉ phía tích lũy có điểm tin cậy). */
+function AccumulationPhase({ stage, phase: p, confidence: c, heading }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence; heading: string }) {
+  const area = p.support != null && p.resistance != null ? ` Vùng ${fmtPrice(p.support)} – ${fmtPrice(p.resistance)}.` : "";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-end justify-between gap-3">
+        <div className="flex-1">
+          <p className="m-0 text-[13px] text-muted">{heading}</p>
+          <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">{p.title}</p>
+        </div>
+        <div className="flex flex-col items-end gap-1">
+          {(c.score != null || !stage.evidence) && (
+            <span className={cx(PILL, CONFIDENCE_STYLE[c.level] ?? "border-line-strong text-muted")}>
+              {c.score == null ? "Tin cậy: không áp dụng" : `Tin cậy ${c.level}`}
+            </span>
+          )}
+          {c.score != null && (
+            <span className="font-mono text-xs text-muted">
+              điểm {c.score > 0 ? "+" : ""}
+              {c.score} · thang quy tắc
+            </span>
+          )}
+        </div>
+      </div>
+      <p className="m-0 leading-relaxed text-fg-2">
+        {p.reason}.{p.since ? ` Từ ${fmtDate(p.since)}.` : ""}
+        {area}
+      </p>
+      <Steps steps={p.steps} label="Tiến trình pha tích lũy A đến E" />
+      <Factors factors={c.factors} />
+    </div>
+  );
+}
+
+/** Pha theo sơ đồ phân phối: chỉ ghi nhận, chưa có điểm tin cậy và mức giá. */
+function DistributionPhase({ phase: d, heading }: { phase: NonNullable<StageInfo["distribution_phase"]>; heading: string }) {
+  return (
+    <div className="flex flex-col gap-3">
       <div>
-        <p className="m-0 text-[13px] text-muted">Nếu là phân phối</p>
+        <p className="m-0 text-[13px] text-muted">{heading}</p>
         <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">{d.title}</p>
       </div>
       <p className="m-0 leading-relaxed text-fg-2">
@@ -73,10 +140,34 @@ function DistributionPhase({ phase: d }: { phase: NonNullable<StageInfo["distrib
   );
 }
 
-/** Trong range: giả thuyết giai đoạn và pha theo cả hai sơ đồ. */
-function RangeBody({ stage, phase: p, confidence: c }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence }) {
-  const area = p.support != null && p.resistance != null ? ` Vùng ${fmtPrice(p.support)} – ${fmtPrice(p.resistance)}.` : "";
+/** Bằng chứng của một giả thuyết: gập lại, bấm mới hiện từng điều kiện. */
+function EvidenceDetails({ verdict: v }: { verdict: Verdict }) {
+  return (
+    <details className="border-t border-line pt-3">
+      <summary className={SUMMARY}>
+        Bằng chứng {shortType(v)}: {metCount(v.conditions)}/{v.conditions.length} · {LEVEL[v.level]}
+        {v.leaning ? ` · nghiêng về ${v.leaning}` : ""}
+      </summary>
+      <div className="mt-2 flex flex-col gap-2">
+        <ConditionList conditions={v.conditions} />
+        {v.supporting.length > 0 && <p className="m-0 text-[13px] text-muted">Sự kiện làm bằng chứng, không bắt buộc: {v.supporting.join(", ")}.</p>}
+      </div>
+    </details>
+  );
+}
+
+/** Trong range: chỉ hiện giả thuyết chính (`stage.primary`); giả thuyết còn lại gập lại, bấm mới hiện pha và bằng chứng. */
+function RangeBody({ stage, phase, confidence }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence }) {
   const leftRange = stage.range_id == null;
+  const distMain = stage.primary === "distribution";
+  const mainVerdict = distMain ? stage.distribution : stage.accumulation;
+  const otherVerdict = distMain ? stage.accumulation : stage.distribution;
+  const accPhase = (heading: string) => <AccumulationPhase stage={stage} phase={phase} confidence={confidence} heading={heading} />;
+  const distPhase = (heading: string) => stage.distribution_phase && <DistributionPhase phase={stage.distribution_phase} heading={heading} />;
+  // Phía phân phối chỉ là "giả thuyết khác" khi có pha hoặc có nhãn; phía tích lũy luôn có khối pha của nhật ký
+  const hasOther = distMain || stage.distribution_phase != null || otherVerdict != null;
+  const otherName = otherVerdict ? shortType(otherVerdict) : distMain ? "Accumulation" : "Distribution";
+  const main: ReactNode = distMain ? distPhase("Pha phân phối") : accPhase("Pha tích lũy");
   return (
     <>
       <p className="m-0 text-[13px] text-muted">
@@ -93,34 +184,27 @@ function RangeBody({ stage, phase: p, confidence: c }: { stage: StageInfo; phase
           Mức bằng chứng là độ đầy đủ của các điều kiện, không phải xác suất về hướng giá: tỷ lệ xác nhận theo mức này gần bằng dữ liệu xáo trộn.
         </p>
       )}
-      <div className="flex flex-col gap-3 border-t border-line pt-3">
-        <div className="flex items-end justify-between gap-3">
-          <div className="flex-1">
-            <p className="m-0 text-[13px] text-muted">{stage.evidence && stage.market.state === "Accumulation" ? "Pha tích lũy" : "Nếu là tích lũy"}</p>
-            <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">{p.title}</p>
-          </div>
-          <div className="flex flex-col items-end gap-1">
-            {(c.score != null || !stage.evidence) && (
-              <span className={cx(PILL, CONFIDENCE_STYLE[c.level] ?? "border-line-strong text-muted")}>
-                {c.score == null ? "Tin cậy: không áp dụng" : `Tin cậy ${c.level}`}
-              </span>
+      {main && <div className="border-t border-line pt-3">{main}</div>}
+      {mainVerdict && <EvidenceDetails verdict={mainVerdict} />}
+      {hasOther && (
+        <details className="border-t border-line pt-3">
+          <summary className={SUMMARY}>
+            Giả thuyết khác (1): {otherName}
+            {otherVerdict ? ` · ${LEVEL[otherVerdict.level]} · ${metCount(otherVerdict.conditions)}/${otherVerdict.conditions.length}` : ""}
+          </summary>
+          <div className="mt-3 flex flex-col gap-3">
+            {distMain ? accPhase("Nếu là tích lũy") : distPhase("Nếu là phân phối")}
+            {otherVerdict && (
+              <>
+                <ConditionList conditions={otherVerdict.conditions} />
+                {otherVerdict.supporting.length > 0 && (
+                  <p className="m-0 text-[13px] text-muted">Sự kiện làm bằng chứng, không bắt buộc: {otherVerdict.supporting.join(", ")}.</p>
+                )}
+              </>
             )}
-            {c.score != null && (
-              <span className="font-mono text-xs text-muted">
-                điểm {c.score > 0 ? "+" : ""}
-                {c.score} · thang quy tắc
-              </span>
-            )}
           </div>
-        </div>
-        <p className="m-0 leading-relaxed text-fg-2">
-          {p.reason}.{p.since ? ` Từ ${fmtDate(p.since)}.` : ""}
-          {area}
-        </p>
-        <Steps steps={p.steps} label="Tiến trình pha tích lũy A đến E" />
-        <Factors factors={c.factors} />
-      </div>
-      {stage.distribution_phase && <DistributionPhase phase={stage.distribution_phase} />}
+        </details>
+      )}
       {stage.note && <p className="m-0 border-l-2 border-event-dim pl-2.5 text-[13px] leading-relaxed text-fg-2">{stage.note}</p>}
     </>
   );
@@ -149,7 +233,7 @@ function VolumeBalance({ up, window }: { up: number; window: number }) {
   );
 }
 
-/** Markup / Markdown: sức mạnh cung cầu và nhịp điều chỉnh, không hiện pha. */
+/** Markup / Markdown: sức mạnh cung cầu và nhịp điều chỉnh. */
 function TrendBody({ strength: s }: { strength: TrendStrength }) {
   return (
     <>
@@ -170,58 +254,19 @@ function TrendBody({ strength: s }: { strength: TrendStrength }) {
   );
 }
 
-/** Markup / Markdown: điều kiện đạt hay chưa, kèm sự kiện hỗ trợ và trạng thái vận động. */
+/** Markup / Markdown: điều kiện đạt hay chưa. Gập lại, bấm mới hiện từng tiêu chí và sự kiện hỗ trợ. */
 function TrendConditions({ stage: s }: { stage: StageInfo }) {
-  const met = s.trend_conditions.filter((c) => c.met).length;
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-3">
-      <p className="m-0 text-[13px] text-muted">
-        Điều kiện {s.stage}: đạt {met}/{s.trend_conditions.length}
-        {s.trend_state ? ` · ${s.trend_state}` : ""}
-      </p>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-fg-2">
-        {s.trend_conditions.map((c) => (
-          <li key={c.key} className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
-            <span className={cx("font-mono", c.met ? "text-pos" : "text-muted")}>{c.met ? "Đạt" : "Chưa"}</span>
-            <span>
-              {c.label} – {c.detail}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {s.trend_supporting.length > 0 && (
-        <p className="m-0 text-[13px] text-muted">Sự kiện hỗ trợ, không bắt buộc: {s.trend_supporting.join(", ")}.</p>
-      )}
-    </div>
-  );
-}
-
-const ACC_LEVEL: Record<NonNullable<StageInfo["accumulation"]>["level"], string> = {
-  potential: "Ứng viên",
-  developing: "Đang hình thành",
-  confirmed: "Đã xác nhận",
-  rejected: "Đã bác bỏ",
-};
-
-/** Mức Accumulation của range hiện tại: bằng chứng theo cung, cầu và cấu trúc; sự kiện không bắt buộc. */
-function AccumulationEvidence({ acc }: { acc: NonNullable<StageInfo["accumulation"]> }) {
-  return (
-    <details className="flex flex-col gap-2 border-t border-line pt-3">
-      <summary className="flex min-h-8 cursor-pointer items-center text-[13px] text-muted hover:text-fg">
-        {acc.structure_type.replace("Initial ", "")}: {ACC_LEVEL[acc.level]} · {acc.conditions.filter((c) => c.met).length}/{acc.conditions.length} bằng chứng
-        {acc.leaning ? ` · nghiêng về ${acc.leaning}` : ""}
+    <details className="border-t border-line pt-3">
+      <summary className={SUMMARY}>
+        Điều kiện {s.stage}: đạt {metCount(s.trend_conditions)}/{s.trend_conditions.length}
       </summary>
-      <ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0 text-[13px] text-fg-2">
-        {acc.conditions.map((c) => (
-          <li key={c.key} className="grid grid-cols-[40px_minmax(0,1fr)] gap-2">
-            <span className={cx("font-mono", c.met ? "text-pos" : "text-muted")}>{c.met ? "Đạt" : "Chưa"}</span>
-            <span>
-              {c.label} – {c.detail}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {acc.supporting.length > 0 && <p className="mt-2 mb-0 text-[13px] text-muted">Sự kiện làm bằng chứng, không bắt buộc: {acc.supporting.join(", ")}.</p>}
+      <div className="mt-2 flex flex-col gap-2">
+        <ConditionList conditions={s.trend_conditions} />
+        {s.trend_supporting.length > 0 && (
+          <p className="m-0 text-[13px] text-muted">Sự kiện hỗ trợ, không bắt buộc: {s.trend_supporting.join(", ")}.</p>
+        )}
+      </div>
     </details>
   );
 }
@@ -232,12 +277,17 @@ function strengthStyle(s: TrendStrength): string {
   return favorsBuyers ? "text-pos border-pos-dim" : "text-neg border-neg-dim";
 }
 
-/** Giai đoạn và pha trong một thẻ. Nội dung theo trạng thái: trong range có pha; Markup / Markdown có sức mạnh cung cầu. */
+/**
+ * Thẻ Giai đoạn: mỗi lúc chỉ hiện một giai đoạn. Trong range là giả thuyết chính kèm dải pha; Markup có dải trạng thái
+ * (Early, Established, Extended, Weakening); bằng chứng và giả thuyết khác nằm trong phần gập.
+ */
 export function StagePhaseCard({ stage: s, phase, confidence }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence }) {
   const inRange = s.view === "range";
+  const trend = s.view === "trend";
+  const markup = trend && s.stage === "Markup";
   return (
     <Card labelledBy="stage-h">
-      <Eyebrow id="stage-h">Giai đoạn và pha</Eyebrow>
+      <Eyebrow id="stage-h">Giai đoạn</Eyebrow>
       <div className="flex items-start justify-between gap-3">
         <p className={cx("m-0 flex-1 leading-tight font-bold tracking-tight", inRange ? "text-lg sm:text-xl" : "text-[22px] sm:text-[26px]")}>
           {s.title}
@@ -255,18 +305,19 @@ export function StagePhaseCard({ stage: s, phase, confidence }: { stage: StageIn
           {s.since ? ` · từ ${fmtDate(s.since)}` : ""}
         </p>
       )}
+      {markup && s.trend_steps.length > 0 && <Steps steps={s.trend_steps} label="Trạng thái Markup" passed={false} />}
+      {trend && !markup && s.trend_state && <p className="m-0 text-[13px] text-muted">{s.trend_state}</p>}
       {inRange && <RangeBody stage={s} phase={phase} confidence={confidence} />}
-      {s.view === "trend" && s.strength && <TrendBody strength={s.strength} />}
-      {s.view === "trend" && s.trend_conditions.length > 0 && <TrendConditions stage={s} />}
+      {trend && s.strength && <TrendBody strength={s.strength} />}
       {!inRange && <p className="m-0 text-[13px] text-muted">{s.reason}.</p>}
-      {(s.market.state || s.market.structure) && (
+      {trend && s.trend_conditions.length > 0 && <TrendConditions stage={s} />}
+      {/* Khi Markup, tiêu đề và dải trạng thái đã nói đủ nên không lặp lại Market State */}
+      {!markup && (s.market.state || s.market.structure) && (
         <p className="m-0 font-mono text-xs text-muted">
           Market State: {s.market.state ?? "chưa xác định"}
           {s.market.structure ? ` · Cấu trúc: ${s.market.structure}` : ""}
         </p>
       )}
-      {s.accumulation && <AccumulationEvidence acc={s.accumulation} />}
-      {s.distribution && <AccumulationEvidence acc={s.distribution} />}
       {s.last_resolved && !(s.evidence && s.range_id == null) && (
         <p className="m-0 text-[13px] text-muted">
           Range gần nhất: TR#{s.last_resolved.range_id} là {s.last_resolved.label} ({fmtDate(s.last_resolved.date)}).

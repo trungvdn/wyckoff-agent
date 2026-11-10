@@ -104,6 +104,8 @@ export interface StageInfo {
   trend_conditions: { key: string; label: string; met: boolean; detail: string }[]; // điều kiện của Markup / Markdown hiện tại
   trend_supporting: string[]; // sự kiện hỗ trợ: SOW, LPSY hoặc SOS, LPS; không bắt buộc
   trend_state: string | null; // Markup: Early, Established, Extended, Weakening; không phải pha Wyckoff
+  trend_steps: { id: string; status: StepStatus }[]; // dải trạng thái Markup; rỗng khi không phải Markup hoặc chưa có breakout
+  primary: "accumulation" | "distribution"; // giả thuyết hiện trên thẻ khi trong range; giả thuyết còn lại nằm trong phần gập
   accumulation: {
     level: "potential" | "developing" | "confirmed" | "rejected";
     structure_type: string;
