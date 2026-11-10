@@ -62,7 +62,7 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 |---|---|---|---|---|
 | 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá | M | – |
 | 18 | Định nghĩa lại các sự kiện còn thiếu | PS, UTAD, UT, SOW, LPSY theo mẫu trong [event-definitions.md](event-definitions.md), mỗi sự kiện có số đo khám phá so với placebo (`scripts/event_explore.py`). Thứ tự: PS, UTAD và UT, SOW, LPSY. Đã xong ngày 10/11/2026: BC ([#19](https://github.com/trungvdn/wyckoff-agent/pull/19)), SOS ([#20](https://github.com/trungvdn/wyckoff-agent/pull/20)); AR(d), ST(d) theo BC mới, LPS theo SOS mới | L | – |
-| 4 | H9: làm lại bộ phát hiện range | Đăng ký trước tiêu chí, thử định nghĩa mới so với placebo (lý do: [điều tra H8](h8-investigation.md)) | L | #3 |
+| 4 | H9: làm lại bộ phát hiện range | Hai biến thể H9a (biên được kiểm tra nhiều lần), H9b (thêm biến động co lại) so với ba bản placebo; tiêu chí đã chốt ngày 10/11/2026 trong [bản đăng ký](h9-preregistration.md) (lý do: [điều tra H8](h8-investigation.md)). Còn lại: module placebo dùng chung (phần lõi của #3), hai biến thể sau khóa cấu hình, `scripts/h9_eval.py`, chạy và ghi kết quả | L | – |
 
 ## Để sau
 
