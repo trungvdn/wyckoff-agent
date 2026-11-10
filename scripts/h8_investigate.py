@@ -26,6 +26,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 warnings.filterwarnings("ignore", category=FutureWarning)
 
 from wyckoff.backtest.metrics import baseline_returns, rolling_beta  # noqa: E402
+from wyckoff.backtest.placebo import shuffle_days  # noqa: E402, F401  (dùng chung; script khác nhập lại từ đây)
 from wyckoff.config import Config  # noqa: E402
 from wyckoff.data.cache import load_cache  # noqa: E402
 from wyckoff.detectors.models import EventStatus, EventType  # noqa: E402
@@ -40,23 +41,6 @@ BOOT_N, BOOT_SEED = 1000, 7
 POS_BINS = [-np.inf, 0.0, 0.2, 0.4, 0.6, 0.8, 1.0, np.inf]
 POS_LABELS = ["<0", "0-0,2", "0,2-0,4", "0,4-0,6", "0,6-0,8", "0,8-1", ">1"]
 AGE_BINS = [-1, 20, 50, 100, np.inf]
-
-
-def shuffle_days(df: pd.DataFrame, seed: int, block: int = 1) -> pd.DataFrame:
-    """Hoán vị các ngày (hoặc khối `block` ngày): giữ phân phối lợi suất, hình dạng nến, volume từng ngày; phá thứ tự thời gian."""
-    rng = np.random.default_rng(seed)
-    df = df[df["close"] > 0]      # vài mã có phiên close = 0 trong cache; tỷ lệ giá không xác định ở các phiên đó
-    n = len(df)
-    c = df["close"].to_numpy(dtype=float)
-    prev = np.r_[c[0], c[:-1]]
-    ret = c / prev
-    o, h, lo = df["open"].to_numpy(float) / c, df["high"].to_numpy(float) / c, df["low"].to_numpy(float) / c
-    v = df["volume"].to_numpy(dtype=float)
-    starts = np.arange(0, n, block)
-    order = np.concatenate([np.arange(s, min(s + block, n)) for s in rng.permutation(starts)])
-    new_c = c[0] * np.cumprod(ret[order])
-    return pd.DataFrame({"open": o[order] * new_c, "high": h[order] * new_c, "low": lo[order] * new_c,
-                         "close": new_c, "volume": v[order]}, index=df.index)
 
 
 def _labels(res) -> tuple[dict, dict]:  # noqa: ANN001

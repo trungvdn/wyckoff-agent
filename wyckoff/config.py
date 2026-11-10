@@ -60,6 +60,11 @@ class RangeConfig:
     after_rise_min_return: float = 0.30      # >= +30% -> "sau nhịp tăng"; còn lại "trung tính"
     anchor_sc_ar: bool = False               # H4b: AR xác nhận -> mở range support = đáy SC, resistance = đỉnh AR
     pivot_source: str = "high_low"           # biên range lấy từ pivot của: high_low | close (config/v3.yaml, dashboard)
+    # H9 (docs/h9-preregistration.md): điều kiện hình thành range chặt hơn; mặc định tắt để giữ hành vi cũ
+    min_boundary_touches: int = 0            # H9a: số swing tối thiểu ở mỗi biên (0 = không xét; H9 dùng 3)
+    touch_tolerance_atr: float = 0.5         # swing tính là chạm biên khi cách biên không quá 0,5 ATR
+    contraction_lookback: int = 0            # H9b: so với đoạn bao nhiêu phiên trước range (0 = không xét; H9 dùng 60)
+    contraction_max_atr_ratio: float = 0.8   # H9b: ATR lúc xác nhận <= 0,8 x ATR trung bình của đoạn trước range
 
 
 PIVOT_SOURCES = ("close", "high_low")

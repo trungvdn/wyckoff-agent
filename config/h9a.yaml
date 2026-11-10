@@ -1,0 +1,5 @@
+# H9a (docs/h9-preregistration.md): biên range được kiểm tra nhiều lần. Các khóa khác = mặc định.
+ranges:
+  min_bars: 30
+  min_boundary_touches: 3
+  touch_tolerance_atr: 0.5
