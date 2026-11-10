@@ -14,7 +14,7 @@ from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
@@ -24,10 +24,20 @@ from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, Portfol
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.service import TIMEFRAMES, DataUnavailable
+from wyckoff.web.auth import COOKIE_NAME, MAX_PASSWORD_CHARS, Auth
 from wyckoff.web.store import AnalysisStore, Settings, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
 UNSUPPORTED_TF = {"15m": "15 phút", "1H": "Giờ"}
+
+
+# Mở khi chưa đăng nhập: kiểm tra sức khỏe (Docker) và chính các route đăng nhập
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session"})
+
+
+class LoginBody(BaseModel):
+    username: str = Field(min_length=1, max_length=64)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
 
 
 class AskBody(BaseModel):
@@ -104,6 +114,9 @@ def create_app(settings: Settings | None = None,
     scans = ScanStore(settings.scanner_db)
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
+    auth = Auth(settings.auth_user, settings.auth_password_hash, settings.auth_db,
+                session_days=settings.auth_session_days, required=settings.auth_required)
+    app.state.auth = auth
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -123,6 +136,14 @@ def create_app(settings: Settings | None = None,
         if h is None:
             raise HTTPException(404, f"{symbol} không có trong danh mục.")
         return h
+
+    # Khai báo trước security_headers để phản hồi 401 cũng có các header bảo mật
+    @app.middleware("http")
+    async def require_login(request: Request, call_next):
+        path = request.url.path
+        if auth.enabled and path not in PUBLIC_PATHS and not auth.valid(request.cookies.get(COOKIE_NAME)):
+            return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+        return await call_next(request)
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -146,6 +167,33 @@ def create_app(settings: Settings | None = None,
         client, reason = store.client()
         return {"status": "ok", "llm": client is not None, "llm_reason": reason or None,
                 "default_symbol": settings.default_symbol, "timeframes": list(TIMEFRAMES)}
+
+    def session_view(authenticated: bool) -> dict[str, Any]:
+        return {"enabled": auth.enabled, "authenticated": authenticated,
+                "username": auth.user if auth.enabled and authenticated else None}
+
+    @app.get("/api/auth/session")
+    def auth_session(request: Request) -> dict[str, Any]:
+        return session_view(auth.valid(request.cookies.get(COOKIE_NAME)))
+
+    @app.post("/api/auth/login")
+    def auth_login(body: LoginBody, response: Response) -> dict[str, Any]:
+        if not auth.enabled:
+            raise HTTPException(409, "Máy chủ chưa bật đăng nhập (chưa đặt WYCKOFF_AUTH_USER và WYCKOFF_AUTH_PASSWORD_HASH).")
+        wait = auth.locked_for()
+        if wait:
+            raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+        token = auth.login(body.username, body.password)
+        if token is None:
+            raise HTTPException(401, "Tên đăng nhập hoặc mật khẩu không đúng.")
+        response.set_cookie(COOKIE_NAME, token, max_age=auth.max_age, path="/", httponly=True, samesite="lax",
+                            secure=settings.auth_cookie_secure)
+        return session_view(True)
+
+    @app.post("/api/auth/logout", status_code=204)
+    def auth_logout(request: Request, response: Response) -> None:
+        auth.logout(request.cookies.get(COOKIE_NAME))
+        response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
 
     @app.get("/api/market")
     def market(refresh: bool = False) -> dict[str, Any]:

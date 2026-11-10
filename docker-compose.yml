@@ -19,6 +19,11 @@ services:
     environment:
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       WYCKOFF_NO_LLM: ${WYCKOFF_NO_LLM:-}
+      # Bắt buộc: container lắng nghe 0.0.0.0 nên API không khởi động nếu thiếu tài khoản (docs/deploy.md, mục Đăng nhập)
+      WYCKOFF_AUTH_USER: ${WYCKOFF_AUTH_USER:-}
+      WYCKOFF_AUTH_PASSWORD_HASH: ${WYCKOFF_AUTH_PASSWORD_HASH:-}
+      # Cookie phiên chỉ gửi qua HTTPS (truy cập đi qua Cloudflare Tunnel)
+      WYCKOFF_AUTH_COOKIE_SECURE: ${WYCKOFF_AUTH_COOKIE_SECURE:-1}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro

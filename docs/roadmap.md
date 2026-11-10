@@ -35,6 +35,7 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 | 17 | Trang "Hôm nay" | Trang chủ `/`: xu hướng VN-Index, mã đủ hoặc gần đủ điều kiện chốt kèm quy tắc, thay đổi giai đoạn/pha/mức giá trong danh mục, mã mới khớp từng bộ lọc đã lưu so với phiên quét trước; mỗi khối báo lỗi riêng; menu thêm mục Hôm nay ([spec](handoff-dashboard.md#trang-hôm-nay)) | 08/11/2026 | [#14](https://github.com/trungvdn/wyckoff-agent/pull/14) |
 | 31 | Hướng dẫn cho Claude Code | `CLAUDE.md` (lệnh, kiến trúc, bất biến, quy ước) và quy tắc theo vùng code trong `.claude/rules/` | 08/11/2026 | [#13](https://github.com/trungvdn/wyckoff-agent/pull/13), [#15](https://github.com/trungvdn/wyckoff-agent/pull/15) |
 | 32 | CI kiểm tra trước khi merge | GitHub Actions (`.github/workflows/ci.yml`) chạy trên mỗi PR vào `main`: job `python` chạy `pytest -q` (cài `requirements-prod.txt` và `pytest`, không cần `vnstock`, không gọi mạng), job `web` chạy `npm run typecheck`, `lint`, `build`. Nhánh `main` được bảo vệ: chỉ merge qua PR khi hai check xanh, áp dụng cả cho admin | 10/11/2026 | [#17](https://github.com/trungvdn/wyckoff-agent/pull/17) |
+| 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản đặt bằng `scripts/set_password.py`, mật khẩu băm scrypt, phiên 30 ngày lưu trong `data/auth.db`, cookie HttpOnly; mọi `/api/*` trả 401 khi chưa đăng nhập (trừ `/api/health` và các route đăng nhập), sai 5 lần thì khóa 60 giây, nút Đăng xuất trên menu. Chưa đặt tài khoản thì không bật đăng nhập và chỉ chạy được trên `127.0.0.1` ([spec](handoff-dashboard.md#trang-đăng-nhập), [hướng dẫn](deploy.md#đăng-nhập)). Giới hạn tần suất chung và CSP ở #23 | 10/11/2026 | [#18](https://github.com/trungvdn/wyckoff-agent/pull/18) |
 
 ## Tiếp theo
 
@@ -42,7 +43,6 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
-| 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản, mật khẩu băm, session cookie; khóa mọi `/api/*` khi chưa đăng nhập. Giới hạn tần suất và CSP tách sang #23 | M | – |
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
 | 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu | L | #10, #19, #21 |
@@ -68,7 +68,7 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 | # | Tính năng | Nội dung | Công sức | Điều kiện |
 |---|---|---|---|---|
 | 9 | Mô phỏng chiến lược | Danh mục có T+2, giá trần/sàn, thanh khoản; rổ mã đúng theo từng thời điểm | L | Sau H9 |
-| 23 | Giới hạn tần suất và CSP | Giới hạn `/api/ask`, CSP (tách từ #10, phần đăng nhập đã chuyển lên Tiếp theo) | S | Bắt buộc trước khi mở ra Internet, nhất là khi đã có dữ liệu danh mục |
+| 23 | Giới hạn tần suất và CSP | Giới hạn `/api/ask`, CSP (tách từ #10; đăng nhập đã xong, mới chỉ có khóa tạm khi sai mật khẩu) | S | Bắt buộc trước khi mở ra Internet, nhất là khi đã có dữ liệu danh mục |
 | 11 | Dữ liệu dòng tiền | Giao dịch khối ngoại và tự doanh | M | Chưa kiểm tra vnstock có cung cấp không |
 
 ## Chưa nên làm

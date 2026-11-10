@@ -25,6 +25,7 @@ cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
+python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
 ```
 
 ## Kiến trúc
@@ -44,10 +45,11 @@ python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 | `wyckoff/service.py` | Tải OHLCV theo khung (1W gộp từ 1D), `run_analysis`, bối cảnh VN-Index (`load_market`, `prepare_index`), `update_symbol` / `cached_symbols` cho script |
 | `wyckoff/web/store.py` | `Settings` (biến `WYCKOFF_*`), `AnalysisStore` (cache theo mã và khung, có TTL), `scan_runner`; tách khỏi app để script dùng được |
 | `wyckoff/web/viewmodel.py` | `build_view`: JSON cho dashboard; danh mục, cảnh báo và trình quét đều đọc view model này |
-| `wyckoff/web/app.py` | Các route `/api/*` |
+| `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
+| `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
 | `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
 | `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
-| `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI |
+| `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
 
 ## Bất biến (áp dụng mọi lúc)
 

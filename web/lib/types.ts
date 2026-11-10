@@ -2,6 +2,13 @@
 
 export type Timeframe = "1D" | "1W";
 
+/** GET /api/auth/session. `enabled` false: máy chủ chưa bật đăng nhập, ai mở trang cũng vào được. */
+export interface SessionInfo {
+  enabled: boolean;
+  authenticated: boolean;
+  username: string | null;
+}
+
 export interface Bar {
   t: string; // YYYY-MM-DD
   o: number;

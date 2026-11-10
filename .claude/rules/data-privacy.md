@@ -33,4 +33,10 @@ paths:
 ## Nội dung
 
 - Chỉ mô tả trạng thái và quy tắc người dùng đặt đã đạt hay chưa. Không xếp hạng "mã tốt nhất", không khuyến nghị mua bán, kể cả trong tin Telegram và kết quả quét.
-- Chưa có xác thực (roadmap #10): không thêm route lộ dữ liệu danh mục ra ngoài máy và không đổi `serve.py` sang lắng nghe `0.0.0.0` mặc định.
+
+## Đăng nhập (`wyckoff/web/auth.py`)
+
+- Route mới dưới `/api/*` mặc định bị khóa khi chưa đăng nhập. Không thêm vào `PUBLIC_PATHS` (`app.py`) route nào trả dữ liệu; `test_every_route_locked_except_public` phải luôn xanh.
+- Không ghi mật khẩu, chuỗi băm hay token phiên vào log, thông báo lỗi, payload LLM hay tin Telegram. `data/auth.db` chỉ lưu bản băm của token.
+- `serve.py` giữ mặc định `127.0.0.1`; lắng nghe địa chỉ khác thì bắt buộc đã đặt tài khoản (`WYCKOFF_AUTH_REQUIRED`). Không nới điều kiện này.
+- Đăng nhập nhận thân JSON, cookie giữ `HttpOnly` và `SameSite=Lax`.

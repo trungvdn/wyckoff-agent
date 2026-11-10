@@ -7,7 +7,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WYCKOFF_OFFLINE=1 \
     WYCKOFF_CACHE_DIR=/data/cache \
     WYCKOFF_OUT_DIR=/data/output \
-    WYCKOFF_PORTFOLIO_DB=/data/portfolio/portfolio.db
+    WYCKOFF_PORTFOLIO_DB=/data/portfolio/portfolio.db \
+    WYCKOFF_AUTH_DB=/data/portfolio/auth.db
 
 WORKDIR /app
 COPY requirements-prod.txt .

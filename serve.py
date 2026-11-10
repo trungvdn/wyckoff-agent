@@ -2,16 +2,17 @@
 
     python serve.py                         # http://127.0.0.1:8000/api/docs
     python serve.py --port 8080 --no-llm    # diễn giải theo mẫu, không gọi API
-    python serve.py --host 0.0.0.0          # mở cho máy khác trong mạng (cân nhắc bảo mật)
+    python serve.py --host 0.0.0.0          # mở cho máy khác trong mạng: bắt buộc đã đặt mật khẩu (scripts/set_password.py)
 """
 from __future__ import annotations
 
 import argparse
 import logging
 import os
+import sys
 
 
-def main() -> None:
+def main() -> int:
     p = argparse.ArgumentParser(description="Wyckoff Agent – API cho web dashboard")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
@@ -27,12 +28,27 @@ def main() -> None:
                              (args.no_llm, "WYCKOFF_NO_LLM", "1"), (args.no_market, "WYCKOFF_NO_MARKET", "1")):
         if flag:
             os.environ[env] = value
+    # Lắng nghe ngoài máy này thì bắt buộc có đăng nhập: thiếu tài khoản, app báo lỗi và không khởi động
+    if args.host not in {"127.0.0.1", "localhost", "::1"}:
+        os.environ["WYCKOFF_AUTH_REQUIRED"] = "1"
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+
+    # Báo lỗi cấu hình đăng nhập gọn một dòng thay vì traceback lúc uvicorn nạp app
+    from wyckoff.web.auth import Auth, AuthConfigError
+    from wyckoff.web.store import Settings
+
+    s = Settings()
+    try:
+        Auth(s.auth_user, s.auth_password_hash, s.auth_db, required=s.auth_required)
+    except AuthConfigError as exc:
+        print(f"Không khởi động: {exc}", file=sys.stderr)
+        return 2
 
     import uvicorn
 
     uvicorn.run("wyckoff.web.app:app", host=args.host, port=args.port, reload=args.reload)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

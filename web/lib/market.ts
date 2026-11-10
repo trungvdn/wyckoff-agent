@@ -8,6 +8,15 @@ export const MARKET_HREF = "/thi-truong";
 export const PORTFOLIO_HREF = "/danh-muc";
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
+export const LOGIN_HREF = "/dang-nhap";
+/** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
+export const SESSION_COOKIE = "wyckoff_session";
+
+/** Đích sau khi đăng nhập: chỉ nhận đường dẫn trong trang, tránh bị dẫn sang trang khác qua ?next=. */
+export function safeNext(next: string | null | undefined): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.startsWith(LOGIN_HREF)) return TODAY_HREF;
+  return next;
+}
 
 export const TIMEFRAMES: { id: string; label: string; supported: boolean }[] = [
   { id: "15m", label: "15 phút", supported: false },
