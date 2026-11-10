@@ -223,9 +223,17 @@ def _ema_crosses(df: pd.DataFrame) -> list[dict[str, Any]]:
             if not pd.isna(above[i]) and not pd.isna(above[i - 1]) and above[i] != above[i - 1]]
 
 
+INTERNAL_SOS_KIND = "SOS nội bộ"   # nhãn hiển thị; trong engine vẫn là EventType.SOS với details.scope = "internal"
+INTERNAL_SOS_TEXT = "Vượt đỉnh swing trong range với volume cao, chưa tới kháng cự"
+
+
+def _display_kind(kind: str, details: dict[str, Any]) -> str:
+    return INTERNAL_SOS_KIND if kind == EventType.SOS.value and details.get("scope") == "internal" else kind
+
+
 def _chart_event(e: Any, above_set: set[str], current: bool, status: str) -> dict[str, Any]:
     above = e.kind.value in above_set
-    return {"kind": e.kind.value, "t": _date(e.date), "i": e.idx, "price": _f(e.high if above else e.low),
+    return {"kind": _display_kind(e.kind.value, e.details), "t": _date(e.date), "i": e.idx, "price": _f(e.high if above else e.low),
             "above": above, "current": current, "status": status}
 
 
@@ -237,6 +245,8 @@ def _event_text(e: dict[str, Any]) -> str:
         return QUICK_SPRING_TEXT
     if details.get("lps_definition"):
         return LPS_TEXT
+    if details.get("scope") == "internal" and e["kind"] == EventType.SOS.value:
+        return INTERNAL_SOS_TEXT
     return RECLAIM_TEXT if details.get("reclaim") else EVENT_TEXT.get(e["kind"], e["kind"])
 
 
@@ -253,9 +263,9 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     rv = result.revision
     struct_ids = {(e.kind, e.idx) for e in s.events} if s is not None else set()
     cur_rid = s.rng.range_id if s is not None and s.rng is not None else None
-    # LPS của nhật ký không đạt định nghĩa mới thì không phải LPS: không vẽ (LPS mới trùng phiên được vẽ ở dưới)
+    # LPS, SOS của nhật ký không đạt định nghĩa mới thì không vẽ (sự kiện mới trùng phiên được vẽ ở dưới)
     chart_events = [_chart_event(e, EVENTS_ABOVE, (e.kind, e.idx) in struct_ids, rv.status_of(e))
-                    for e in result.events if e.kind not in (EventType.SC_FAILED, EventType.LPS, EventType.AR, EventType.ST, EventType.SPRING, EventType.TEST)]
+                    for e in result.events if e.kind not in (EventType.SC_FAILED, EventType.LPS, EventType.SOS, EventType.AR, EventType.ST, EventType.SPRING, EventType.TEST)]
     # Sự kiện mới của lớp đánh giá lại, và ứng viên đang chờ xác nhận (ứng viên đã hết hạn không vẽ).
     # SC, PS, AR, ST trùng phiên với nhật ký chỉ vẽ một lần.
     shown = {(c["kind"], c["i"]) for c in chart_events}
@@ -284,11 +294,12 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     cp = payload["current_phase"]
     revision = payload["revision"]
     events = [
-        {"id": e["uid"], "kind": e["kind"], "text": _event_text(e), "date": e["date"],
+        {"id": e["uid"], "kind": _display_kind(e["kind"], e["details"]), "text": _event_text(e), "date": e["date"],
          "confirmed_date": e["confirmed_date"], "close": e["close"], "vol_ratio": e["vol_ratio"],
          "spread_atr": e["spread_atr"], "close_pos": e["close_pos"], "status": e["assessment"]}
         for e in {(x["kind"], x["date"]): x for x in revision["events"] + payload["evidence_events"]
                   if (x["kind"] != EventType.LPS.value or x["details"].get("lps_definition"))
+                  and (x["kind"] != EventType.SOS.value or x["details"].get("sos_definition"))
                   and (x["kind"] not in (EventType.AR.value, EventType.AR_D.value) or x["details"].get("ar_definition"))
                   and (x["kind"] not in (EventType.ST.value, EventType.ST_D.value) or x["details"].get("st_definition"))
                   and (x["kind"] != EventType.SPRING.value or x["details"].get("spring_definition"))

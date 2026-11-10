@@ -1,6 +1,8 @@
 """Số đo khám phá cho sự kiện định nghĩa lại (docs/event-definitions.md), so dữ liệu thật với placebo. Không phải kiểm định đã đăng ký.
 
     python scripts/event_explore.py --event bc --cache-dir output/h8/cache --out output/explore
+    python scripts/event_explore.py --event sos --cache-dir output/h8/cache
+    python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -35,12 +37,14 @@ CONFIG = ROOT / "config" / "v3.yaml"
 PATHS = {"phản ứng giảm mạnh": "phản ứng giảm mạnh", "có Automatic Reaction": "AR(d)", "giá ngừng tăng": "ngừng tăng"}
 
 
-def _after(close: np.ndarray, conf: int, level: float, horizon: int) -> dict:
-    """Từ phiên xác nhận: có close vượt `level` trong `horizon` phiên không, và lợi suất sau `horizon` phiên (None nếu thiếu dữ liệu)."""
+def _after(close: np.ndarray, conf: int, level: float, horizon: int, below: bool = False) -> dict:
+    """Từ phiên xác nhận: có close vượt `level` (hoặc xuống dưới `level` khi `below`) trong `horizon` phiên không,
+    và lợi suất sau `horizon` phiên (None nếu thiếu dữ liệu)."""
     end = conf + horizon
     if end >= len(close):
         return {"full": False, "lost": None, "ret": None}
-    return {"full": True, "lost": bool((close[conf + 1:end + 1] > level).any()), "ret": float(close[end] / close[conf] - 1)}
+    win = close[conf + 1:end + 1]
+    return {"full": True, "lost": bool((win < level).any() if below else (win > level).any()), "ret": float(close[end] / close[conf] - 1)}
 
 
 def bc_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
@@ -70,7 +74,45 @@ def bc_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
-EVENTS = {"bc": bc_rows}
+def sos_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    rv, d = res.revision, res.df
+    close = d["close"].to_numpy(dtype=float)
+    dates = d.index
+    rows: list[dict] = []
+    new = [e for e in rv.events if e.kind == EventType.SOS and dates[e.idx] >= START]
+    cands = [e for e in rv.candidates if e.kind == EventType.SOS and dates[e.idx] >= START]
+    new_idx = {e.idx for e in new if e.details["scope"] != "internal"}
+    for e in res.events:
+        if e.kind == EventType.SOS and dates[e.idx] >= START and "resistance" in e.details:
+            rows.append({"group": "old", "same_bar_as_new": e.idx in new_idx,
+                         **_after(close, e.confirmed_idx, float(e.details["resistance"]), horizon, below=True)})
+    for e in cands:
+        last_status = e.history[-1].status
+        state = "merged" if last_status == EventStatus.REVISED else "failed" if last_status == EventStatus.INVALIDATED else "pending"
+        rows.append({"group": "candidate_only", "scope": e.details["scope"], "state": state})
+    for e in new:
+        rows.append({"group": "new", "scope": e.details["scope"], "locked": bool(e.details["ceiling_locked"]),
+                     "later_rejected": rv.status_of(e) == REJECTED, "delay": e.confirmed_idx - e.idx,
+                     **_after(close, e.confirmed_idx, float(e.details["level"]), horizon, below=True)})
+    return rows
+
+
+def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
+    """Đếm cơ cấu của lớp đánh giá lại, để so trước và sau khi đổi định nghĩa một sự kiện (chạy được trên code cũ)."""
+    rv, dates = res.revision, res.df.index
+    rows = [{"group": "lps", "strength": e.details.get("strength", "?"), "alive": rv.status_of(e) == CONFIRMED}
+            for e in rv.events if e.kind == EventType.LPS and dates[e.idx] >= START]
+    for rid, v in rv.range_verdicts.items():
+        if dates[v.start_idx] < START:
+            continue
+        seg = rv.phase_series.iloc[v.start_idx:]
+        seg = seg[seg["range_id"] == rid]
+        rows.append({"group": "range", "ever_confirmed": any(h.status == CONFIRMED for h in v.history), "final": v.status,
+                     "has_d": bool((seg["phase"] == "D").any())})
+    return rows
+
+
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "structure": structure_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -136,7 +178,59 @@ def bc_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
-REPORTS = {"bc": bc_report}
+def sos_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(x: pd.DataFrame) -> str:
+        return "–" if x.empty else ("+" if x["ret"].mean() >= 0 else "−") + f"{abs(100 * x['ret'].mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame, rejected: bool = True) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        rej = _pair(_pct(a["later_rejected"]), _pct(b["later_rejected"])) if rejected else "Không áp dụng"
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {rej} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(fa), ret(fb))} |"
+
+    def new(d: pd.DataFrame, scope: str | None = None) -> pd.DataFrame:
+        x = d[d["group"] == "new"]
+        return x if scope is None else x[x["scope"] == scope]
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close quay lại dưới mức đã vượt, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|",
+         line("SOS theo quy tắc cũ", real[real["group"] == "old"], plc[plc["group"] == "old"], rejected=False),
+         line("SOS breakout theo định nghĩa mới", new(real, "breakout"), new(plc, "breakout")),
+         line("SOS reclaim theo định nghĩa mới", new(real, "reclaim"), new(plc, "reclaim")),
+         line("SOS nội bộ", new(real, "internal"), new(plc, "internal"))]
+    for flag, label in ((True, "Breakout, phiên khóa trần"), (False, "Breakout, không khóa trần")):
+        a, b = new(real, "breakout"), new(plc, "breakout")
+        L.append(line(label, a[a["locked"] == flag], b[b["locked"] == flag]))
+    L.append("")
+    for name, d in (("thật", real), ("placebo", plc)):
+        only, old = d[d["group"] == "candidate_only"], d[d["group"] == "old"]
+        for scope, label in (("breakout", "breakout"), ("reclaim", "reclaim"), ("internal", "nội bộ")):
+            ok, rest = new(d, scope), only[only["scope"] == scope]
+            merged, failed = int((rest["state"] == "merged").sum()), int((rest["state"] == "failed").sum())
+            total = len(ok) + len(rest) - merged
+            share = "–" if total == 0 else f"{100 * len(ok) / total:.1f}".replace(".", ",")
+            L.append(f"- Dữ liệu {name}, {label}: {_n(total)} ứng viên (không tính {_n(merged)} phiên gộp), {share}% được xác nhận, "
+                     f"{_n(failed)} ca quay lại dưới mức đã vượt trong 3 phiên.")
+        L.append(f"  {_pct(old['same_bar_as_new'])}% SOS cũ trùng phiên với SOS mới đã xác nhận (breakout hoặc reclaim).")
+    return L
+
+
+def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:  # noqa: ARG001
+    L = [f"Cache {n_syms} mã, từ {START:%Y}, `config/v3.yaml`.", ""]
+    for name in ("thật", "placebo"):
+        d = df[df["data"] == name]
+        lps, rg = d[d["group"] == "lps"], d[d["group"] == "range"]
+        by = lps["strength"].value_counts().to_dict()
+        L.append(f"- Dữ liệu {name}: {_n(len(lps))} LPS từng xác nhận ({', '.join(f'{k}: {_n(v)}' for k, v in sorted(by.items()))}), "
+                 f"{_pct(lps['alive'])}% còn xác nhận ở cuối dữ liệu. {_n(len(rg))} range có nhãn Accumulation hoặc Re-accumulation, "
+                 f"{_n(int(rg['ever_confirmed'].sum()))} range từng Confirmed, {_n(int((rg['final'] == CONFIRMED).sum()))} còn Confirmed ở cuối, "
+                 f"{_n(int(rg['has_d'].sum()))} range có pha D.")
+    return L
+
+
+REPORTS = {"bc": bc_report, "sos": sos_report, "structure": structure_report}
 
 
 def main() -> None:

@@ -10,7 +10,8 @@ Tài liệu sống, bổ sung dần từng sự kiện. Định nghĩa các giai
 | ST (Secondary Test) | Định nghĩa 06/11/2026 |
 | Spring | Định nghĩa 06/11/2026 |
 | BC (Buying Climax) | Định nghĩa 10/11/2026 |
-| Các sự kiện khác (SOS, PS, UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
+| SOS (Sign of Strength) | Định nghĩa 10/11/2026 |
+| Các sự kiện khác (PS, UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
 
 ---
 
@@ -85,7 +86,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `wyckoff/revision.py`.
 
 | Yếu tố | Cách đo |
 |---|---|
-| Sức mạnh cầu trước đó | SOS của range (hỗ trợ là resistance), hoặc SOS nội bộ: trong range, nến đạt tiêu chí SOS đóng cửa vượt đỉnh swing gần nhất nhưng chưa tới resistance (hỗ trợ là đỉnh swing đó) |
+| Sức mạnh cầu trước đó | SOS đã xác nhận theo định nghĩa 10/11/2026 (mục SOS): SOS của range (hỗ trợ là resistance), hoặc SOS nội bộ (hỗ trợ là đỉnh swing đã vượt). Nhịp điều chỉnh được dò ngay sau phiên SOS, nhưng LPS chỉ được biết từ phiên SOS xác nhận |
 | Điều chỉnh về hỗ trợ | Điều chỉnh bắt đầu trong 20 phiên sau nền sức mạnh; close <= hỗ trợ + 1 ATR; đã giảm >= 0,5 ATR từ đỉnh |
 | Volume giảm | Volume phiên ứng viên thấp hơn trung bình các phiên điều chỉnh trước đó; trung bình nhịp điều chỉnh thấp hơn trung bình nhịp tăng từ nền sức mạnh. Volume tính theo tỷ lệ TB20 |
 | Spread thu hẹp | Biên độ phiên ứng viên nhỏ hơn trung bình các phiên điều chỉnh trước đó |
@@ -105,7 +106,7 @@ Phiên ứng viên được dời xuống phiên đủ điều kiện có close 
 
 ### Số đo khám phá
 
-Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. "Thủng hỗ trợ" là close sâu quá 3% dưới hỗ trợ trong 60 phiên sau xác nhận.
+Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. "Thủng hỗ trợ" là close sâu quá 3% dưới hỗ trợ trong 60 phiên sau xác nhận. Bảng đo ngày 05/11/2026 khi nền sức mạnh còn là SOS cũ; số LPS theo SOS mới (426 và 274, placebo 221 và 150) ở mục SOS, các cột tỷ lệ và lợi suất chưa đo lại.
 
 | Nhóm | n, thật / placebo | Bị bác bỏ, thật / placebo (%) | Thủng hỗ trợ, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
 |---|---|---|---|---|
@@ -707,3 +708,116 @@ Chạy ngày 10/11/2026: `python scripts/event_explore.py --event bc --cache-dir
 - Các ngưỡng xác nhận (0,5 ATR, 2 ATR, 10 phiên, 0,5 lần volume) là diễn giải định lượng do Claude đề xuất, đối xứng với SC; riêng mức tăng thêm 0,5 ATR (SC là 1 ATR) giữ theo `bc_fail_atr` của quy tắc cũ. Cần được rà soát cùng người dùng.
 - Số đo trên không ủng hộ việc dùng BC làm tín hiệu: sau BC xác nhận, giá thật tăng nhiều hơn placebo.
 - Bối cảnh chỉ nhận ra xu hướng tăng qua mức tăng 60 phiên và SMA50; PSY chưa được định nghĩa.
+
+---
+
+## SOS (Sign of Strength)
+
+### Định nghĩa
+
+SOS là sự kiện giá tăng với biên độ rộng và khối lượng cao, vượt qua một mức kháng cự có ý nghĩa cấu trúc, cho thấy lực cầu đang kiểm soát thị trường. SOS thường xuất hiện ở cuối Accumulation hoặc Re-accumulation, khi giá vượt kháng cự của Trading Range (còn gọi là Jump Across the Creek).
+
+**Nguyên tắc cốt lõi:** một phiên tăng mạnh vượt kháng cự mới chỉ là ứng viên. SOS được xác nhận bằng việc giá giữ được vùng vừa vượt ở các phiên sau, không phải bằng độ mạnh của riêng phiên breakout.
+
+### Ba phạm vi
+
+| Phạm vi | Mô tả |
+|---|---|
+| Breakout | Vượt kháng cự của Trading Range đang hoạt động |
+| Reclaim | Range đã thoát xuống, sau đó giá lấy lại kháng cự cũ: nhịp thoát xuống là cú rũ kéo dài |
+| Nội bộ | Còn trong range: vượt đỉnh swing gần nhất nhưng chưa tới kháng cự của range |
+
+### Điều kiện nhận diện
+
+- **Bối cảnh:** có Trading Range đã xác nhận, hoặc range vừa thoát xuống.
+- **Hành động giá:** nến tăng, biên độ rộng, đóng cửa gần mức cao nhất phiên và vượt mức kháng cự.
+- **Volume:** cao hơn rõ so với trung bình 20 phiên.
+- **Follow-through:** các phiên sau không quay lại dưới mức vừa vượt.
+
+### Hai thời điểm
+
+```
+SOS_CANDIDATE:
+    Trading Range context
+    + Wide spread up bar
+    + High relative volume
+    + Close near the high, above the level
+
+SOS_CONFIRMED:
+    SOS_CANDIDATE
+    + Follow-through: price holds above the level
+```
+
+### Không nên gán SOS
+
+- Giá vượt kháng cự với volume thấp hoặc biên độ hẹp.
+- Giá vượt kháng cự rồi đóng cửa quay lại dưới kháng cự trong vài phiên.
+- Một phiên tăng trần tự nó không phải SOS: vẫn cần đủ volume và follow-through.
+- Không có Trading Range đủ rõ để xác định mức kháng cự.
+
+### Lưu ý
+
+SOS xác nhận không đồng nghĩa Accumulation đã xác nhận hay Markup đã bắt đầu. Sau SOS, giá lùi về kiểm tra kháng cự cũ là bình thường (backup, LPS); chỉ khi giá quay sâu vào range thì breakout mới được xem là thất bại. Các phiên mạnh liên tiếp trong cùng một nhịp breakout là một SOS, không phải nhiều SOS.
+
+### Cách đo trong hệ thống
+
+Ngưỡng nến và follow-through trong `SOSConfig`, ngưỡng gộp và theo dõi trong `RevisionConfig`, mức bác bỏ theo `phase.d_invalid_mode`. Mã nguồn: `_signs_of_strength` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Bối cảnh | Breakout, nội bộ: từ phiên sau khi range xác nhận đến phiên range kết thúc. Reclaim: range đã thoát xuống, trong 30 phiên, trước khi có range mới |
+| Nến ứng viên | Nến tăng, biên độ > 1,2 ATR, volume > 1,5 lần TB20, close_pos >= 0,7 |
+| Mức đã vượt | Breakout, reclaim: close > resistance + 0,2 ATR. Nội bộ: close trên đỉnh swing gần nhất đã biết và chưa quá resistance |
+| Xác nhận | Trong 3 phiên: close vượt high của phiên ứng viên, hoặc đủ 3 phiên không có close dưới mức đã vượt |
+| Bác bỏ ứng viên | Trong 3 phiên có close dưới mức đã vượt |
+| Bác bỏ sau xác nhận | Trong 60 phiên: close dưới giữa range (breakout, reclaim); close dưới support của range (nội bộ) |
+| Gộp | Phiên đạt ngưỡng trong 10 phiên sau một SOS cùng nhóm của range, khi SOS đó chưa bị bác bỏ, thì gộp vào SOS đó. Breakout và reclaim là một nhóm, nội bộ là một nhóm. Mỗi range tối đa một SOS reclaim đã xác nhận còn hiệu lực |
+| Phiên khóa trần | Không có ngoại lệ; chỉ ghi `ceiling_locked` trong `details` |
+
+SOS của nhật ký (`detect_sos`, xác nhận ngay trong phiên) trùng phiên với SOS mới thì lấy trạng thái của SOS mới; không trùng, hoặc trùng với phiên đã gộp, thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ.
+
+### Số đo khám phá
+
+Chạy ngày 10/11/2026: `python scripts/event_explore.py --event sos --cache-dir output/h8/cache`. Cache H8, 311 mã, từ 2018, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận. "Về sau bị bác bỏ" là tỷ lệ cuối cùng bị bác bỏ trong số đã xác nhận.
+
+| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close quay lại dưới mức đã vượt, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| SOS theo quy tắc cũ | 4.782 / 2.792 | Không áp dụng | 68,7 / 73,5 | +5,6 / +3,4 |
+| SOS breakout theo định nghĩa này | 2.856 / 1.829 | 43,1 / 43,6 | 65,2 / 69,7 | +5,2 / +3,0 |
+| SOS reclaim theo định nghĩa này | 226 / 233 | 50,0 / 43,8 | 64,3 / 68,0 | +3,0 / +4,7 |
+| SOS nội bộ | 1.939 / 1.204 | 36,8 / 38,9 | 68,9 / 70,7 | +4,0 / +3,7 |
+| Breakout, phiên khóa trần | 1.196 / 759 | 45,2 / 43,1 | 63,6 / 67,6 | +4,2 / +2,8 |
+| Breakout, không khóa trần | 1.660 / 1.070 | 41,6 / 43,9 | 66,3 / 71,1 | +6,0 / +3,1 |
+
+- **Follow-through không phân biệt được dữ liệu thật với placebo:** 79,0% ứng viên breakout được xác nhận (placebo 79,1%), và 43,1% SOS breakout đã xác nhận về sau bị bác bỏ (placebo 43,6%).
+- Sau SOS breakout, khoảng 65% ca có close quay lại dưới resistance trong 60 phiên (placebo 69,7%). Lợi suất 60 phiên +5,2% so với placebo +3,0%; khoảng cách này gần bằng của quy tắc cũ (+5,6% so với +3,4%), nên định nghĩa mới không tạo thêm lợi thế.
+- Dữ liệu thật có nhiều SOS breakout hơn placebo khoảng 1,6 lần (2.856 so với 1.829), và gộp nhiều hơn hẳn (902 phiên gộp so với 222): các phiên mạnh trên dữ liệu thật đi thành cụm.
+- **SOS reclaim không vượt placebo:** lợi suất +3,0% so với +4,7%, tỷ lệ về sau bị bác bỏ 50,0% so với 43,8%.
+- **SOS nội bộ gần như không khác placebo:** lợi suất +4,0% so với +3,7%.
+- Phiên breakout khóa trần có lợi suất thấp hơn phiên không khóa trần (+4,2% so với +6,0%), tỷ lệ bị bác bỏ tương đương.
+- Ứng viên, không tính phiên gộp: breakout 3.617 (placebo 2.311), reclaim 285 (267), nội bộ 2.567 (1.618). Tỷ lệ xác nhận: 79,0% (79,1%), 79,3% (87,3%), 75,5% (74,4%).
+- 64,1% SOS cũ trùng phiên với SOS mới đã xác nhận (placebo 73,6%); phần còn lại chủ yếu là phiên đã gộp hoặc không qua follow-through.
+
+Ảnh hưởng tới phần phụ thuộc, đo bằng `python scripts/event_explore.py --event structure --cache-dir output/h8/cache` trước (commit `beeef12`) và sau thay đổi:
+
+| | Trước, thật / placebo | Sau, thật / placebo |
+|---|---|---|
+| LPS từng xác nhận, sau SOS | 509 / 273 | 426 / 221 |
+| LPS từng xác nhận, sau SOS nội bộ | 308 / 169 | 274 / 150 |
+| Range từng là Accumulation hoặc Re-accumulation Confirmed | 2.358 / 2.476 | 2.358 / 2.470 |
+| Range còn Confirmed ở cuối dữ liệu | 1.606 / 1.851 | 1.602 / 1.842 |
+| Range có pha D | 1.868 / 1.652 | 1.864 / 1.644 |
+
+Nhãn Accumulation và pha D gần như không đổi. Số LPS giảm khoảng 15%, vì nền sức mạnh giờ phải qua follow-through và các phiên cùng nhịp được gộp.
+
+### Phạm vi
+
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, nền của LPS, điều kiện "SOS hoặc breakout" của Accumulation, mốc pha D và việc bác bỏ Markdown bằng SOS reclaim. Các phần này chỉ dùng SOS breakout và reclaim; SOS nội bộ chỉ là nền cho LPS và hiện trên biểu đồ, danh sách sự kiện với nhãn riêng "SOS nội bộ". Nhật ký, điểm tin cậy, backtest và cảnh báo vẫn dùng `detect_sos`, `detect_sos_reclaim`.
+
+### Giới hạn
+
+- Phần mô tả ở trên do Claude soạn, người dùng duyệt ngày 10/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Bản duyệt ban đầu đề xuất bác bỏ sau xác nhận theo mức "thủng nhẹ" của LPS (3% và 4 phiên). Khi làm thì mức đó trùng với điều kiện bác bỏ LPS, nên một LPS thất bại sẽ kéo theo SOS bị bác bỏ và gỡ nhãn Accumulation, trái với quy tắc "một LPS thất bại không gỡ nhãn" trong `docs/stage-definitions.md`. Vì vậy giữ mức cũ: dưới giữa range. Cần người dùng xác nhận lựa chọn này.
+- SOS là một phiên. Nhịp tăng nhiều phiên vượt kháng cự mà không phiên nào đạt đủ ngưỡng thì không được ghi là SOS.
+- Follow-through ở nhật ký từng được kiểm định ở H5 và không được chấp nhận cho backtest (`docs/h5-preregistration.md`); ở đây nó chỉ dùng cho lớp hiển thị.
+- Bối cảnh chưa lọc theo Accumulation hay Distribution, vì nhãn Accumulation dùng chính SOS làm bằng chứng.

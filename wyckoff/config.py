@@ -322,6 +322,9 @@ class RevisionConfig:
     bc_reaction_atr: float = 2.0      # phản ứng giảm mạnh: close <= đỉnh vùng - 2 ATR
     bc_stabilize_bars: int = 5        # ngừng tăng: tối thiểu 5 phiên không có close trên đỉnh ứng viên ...
     bc_stabilize_vol_factor: float = 0.5  # ... và volume TB <= 0,5 x volume ứng viên
+    # SOS (docs/event-definitions.md): ngưỡng nến và follow-through dùng chung với `sos`
+    sos_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOS còn hiệu lực của cùng range thì gộp
+    sos_watch_bars: int = 60          # sau xác nhận, theo dõi bác bỏ tối đa 60 phiên (mức bác bỏ theo phase.d_invalid_mode)
     # Xác nhận theo dõi cho SOS và UT/UTAD đã có
     utad_watch_bars: int = 60         # theo dõi close vượt đỉnh upthrust tối đa 60 phiên
 
