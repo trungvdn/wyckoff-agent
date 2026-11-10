@@ -115,3 +115,19 @@ def test_pipeline_reclaim_window_zero_matches_no_reclaim(ohlcv: pd.DataFrame):
     cfg = Config()
     off = analyze(ohlcv, replace(cfg, phase=replace(cfg.phase, reclaim_window=0)))
     assert not any(e.details.get("reclaim") for e in off.events)
+
+
+def test_redefined_sos_reclaim_needs_follow_through():
+    """Lớp đánh giá lại: SOS reclaim là ứng viên tại phiên lấy lại resistance, xác nhận khi có follow-through."""
+    from wyckoff.config import Config
+    from wyckoff.detectors.models import EventStatus
+    from wyckoff.revision import _signs_of_strength
+
+    df = _frame([104.0] * 5)
+    confirmed, others = _signs_of_strength(df, [_range(df)], [], Config())
+    assert not others and [e.idx for e in confirmed] == [RECLAIM]
+    e = confirmed[0]
+    assert e.details["scope"] == "reclaim" and e.details["reclaim"] is True and e.details["bars_after_exit"] == RECLAIM - EXIT_CONFIRM
+    assert e.confirmed_idx > RECLAIM and [h.status for h in e.history] == [EventStatus.CANDIDATE, EventStatus.CONFIRMED]
+    cut_confirmed, cut_others = _signs_of_strength(df.iloc[:RECLAIM + 1], [_range(df)], [], Config())
+    assert not cut_confirmed and [c.idx for c in cut_others] == [RECLAIM]      # tại phiên reclaim mới chỉ là ứng viên

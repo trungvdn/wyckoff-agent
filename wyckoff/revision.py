@@ -58,7 +58,10 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
     Accumulation của range (định nghĩa đầy đủ: docs/stage-definitions.md)
         Candidate: có Markdown trước đó, range hình thành, cung yếu đi. Developing: TR duy trì, hấp thụ cung, cầu tăng.
         Confirmed: SOS hoặc breakout, cầu chiếm ưu thế, giữ hỗ trợ hoặc có LPS, HH-HL. Sự kiện chỉ là bằng chứng.
-    SOS (same_bar): tiềm năng tại breakout, xác nhận khi follow-through. Bác bỏ theo `lifecycle` sẵn có.
+    SOS (định nghĩa đầy đủ: docs/event-definitions.md)
+        ứng viên: nến tăng mạnh, volume cao, vượt resistance (breakout, reclaim) hoặc vượt đỉnh swing trong range (nội bộ).
+        xác nhận: follow-through trong 3 phiên. bác bỏ: quay lại dưới mức đã vượt trong 3 phiên; sau xác nhận, close dưới giữa range (SOS nội bộ: dưới support).
+        phiên đạt ngưỡng trong cùng nhịp được gộp. SOS của nhật ký không đạt định nghĩa thì bác bỏ trong lớp này.
     UT/UTAD (mode v2): tiềm năng tại phiên vượt, xác nhận khi yếu dưới giữa range, close vượt đỉnh upthrust -> bác bỏ.
     Sự kiện khác: lấy từ lịch sử trạng thái sẵn có của `lifecycle`.
     Dải pha A đến E chỉ vẽ cho range đang là Accumulation; sự kiện chỉ định mốc khi có, xem `_accumulation_phases`.
@@ -889,45 +892,114 @@ def _springs(
     return confirmed, others, linked
 
 
-def _lps_strengths(
-    df: pd.DataFrame, ranges: list[TradingRange], events: list[Event], swings: list[Swing], cfg: Config
-) -> list[dict[str, Any]]:
-    """Sức mạnh cầu làm nền cho LPS: SOS, và SOS nội bộ: trong range, nến có tiêu chí SOS đóng cửa vượt đỉnh swing gần nhất
-    nhưng chưa tới resistance. Mức hỗ trợ là resistance đã vượt, hoặc đỉnh swing đã vượt."""
-    res_by = {r.range_id: r.resistance for r in ranges}
-    out = [{"idx": e.idx, "conf": e.confirmed_idx, "support": res_by[e.range_id], "range_id": e.range_id, "kind": "SOS",
-            "details": {"sos_date": f"{e.date:%Y-%m-%d}"}, "date": e.date}
-           for e in events if e.kind == EventType.SOS and e.range_id in res_by]
-    if not cfg.revision.lps_internal_strength:
-        return sorted(out, key=lambda s: s["conf"])
+def _signs_of_strength(df: pd.DataFrame, ranges: list[TradingRange], swings: list[Swing], cfg: Config) -> tuple[list[Event], list[Event]]:
+    """SOS theo định nghĩa 10/11/2026 (docs/event-definitions.md): (đã từng xác nhận, ứng viên chưa / không xác nhận).
+    Ba phạm vi (`details["scope"]`): breakout (vượt resistance của range đang hoạt động), reclaim (range đã thoát xuống, lấy lại resistance),
+    internal (trong range, vượt đỉnh swing gần nhất nhưng chưa tới resistance). `details["level"]` là mức đã vượt.
+    Ứng viên: nến đạt ngưỡng `sos`. Xác nhận: follow-through (`_follow_through`). Bác bỏ sau xác nhận: close dưới mức vô hiệu pha D
+    (`phase.d_invalid_mode`, mặc định giữa range); SOS nội bộ: close dưới support.
+    Phiên đạt ngưỡng khi SOS trước cùng loại của range còn hiệu lực và chưa quá `sos_merge_bars` phiên thì gộp. Chỉ dùng dữ liệu <= t."""
+    rc, sc = cfg.revision, cfg.sos
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     vr, cp, sa = (r_[k].to_numpy(dtype=float) for k in ("vol_ratio", "close_pos", "spread_atr"))
     o, c = df["open"].to_numpy(dtype=float), df["close"].to_numpy(dtype=float)
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    locked = (df["ceiling_locked"] if "ceiling_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
     dates = df.index
     last = len(df) - 1
     highs = sorted((s for s in swings if s.kind == "high"), key=lambda s: s.idx)
-    conf_idx = [s.confirmed_idx for s in highs]
-    sos_idx = {s["idx"] for s in out}
-    sc = cfg.sos
+    high_conf = [s.confirmed_idx for s in highs]
+    range_conf = sorted(q.confirmed_idx for q in ranges)
+    with np.errstate(invalid="ignore"):
+        strong = (c > o) & (sa > sc.min_spread_atr) & (vr > sc.min_vol_ratio) & (cp >= sc.min_close_pos)
+    strong = np.where(np.isnan(atr_ref), False, strong)
+
+    confirmed: list[Event] = []
+    others: list[Event] = []
     for rng in ranges:
-        end = rng.end_confirmed_idx if rng.end_confirmed_idx is not None else last
-        prev = -10**9
+        res = float(rng.resistance)
+        x = rng.end_confirmed_idx
+        end = x if x is not None else last
+        # (phiên, mức đã vượt, phạm vi)
+        found: list[tuple[int, float, str]] = []
         for i in range(rng.confirmed_idx + 1, end + 1):
-            if not (c[i] > o[i] and sa[i] > sc.min_spread_atr and vr[i] > sc.min_vol_ratio and cp[i] >= sc.min_close_pos):
+            if not strong[i]:
                 continue
-            known = highs[:bisect_right(conf_idx, i)]
-            if not known or i in sos_idx or i - prev < cfg.revision.lps_window:
+            if c[i] > res + sc.min_breakout_atr * atr_ref[i]:
+                found.append((i, res, "breakout"))
                 continue
-            level = known[-1].price
-            if level + _EPS < c[i] <= rng.resistance + _EPS:
-                out.append({"idx": i, "conf": i, "support": float(level), "range_id": rng.range_id, "kind": "SOS nội bộ",
-                            "details": {"strength_date": f"{dates[i]:%Y-%m-%d}"}, "date": dates[i]})
-                prev = i
+            known = highs[:bisect_right(high_conf, i)]
+            if known and known[-1].price + _EPS < c[i] <= res + _EPS:
+                found.append((i, float(known[-1].price), "internal"))
+        if rng.exit_direction == "down" and x is not None and cfg.phase.reclaim_window > 0:
+            next_range = next((q for q in range_conf if q > x), last + 1)
+            for i in range(x + 1, min(x + cfg.phase.reclaim_window, last, next_range - 1) + 1):
+                if strong[i] and c[i] > res + sc.min_breakout_atr * atr_ref[i]:
+                    found.append((i, res, "reclaim"))
+        mode = cfg.phase.d_invalid_mode
+        if mode == "support":
+            fail_level: tuple[float | None, str] = (float(rng.support), f"support {vn_num(rng.support)}")
+        elif mode == "lps_or_res_atr":
+            fail_level = (None, f"resistance {vn_num(res)} - {vn_g(cfg.phase.d_invalid_atr)} ATR")
+        else:
+            fail_level = ((float(rng.support) + res) / 2, f"giữa range {vn_num((rng.support + res) / 2)}")
+        # Sự kiện trước cùng nhóm: (phiên, phiên kết thúc hiệu lực hoặc None, đã xác nhận, phạm vi)
+        prev: dict[str, tuple[int, int | None, bool, str]] = {}
+        for i, level, scope in sorted(found):
+            group = "internal" if scope == "internal" else "outer"
+            details: dict[str, Any] = {
+                "sos_definition": "candidate_confirmed", "scope": scope, "level": round(level, 4), "resistance": round(res, 4),
+                "breakout_atr": round(float((c[i] - level) / atr_ref[i]), 3), "ceiling_locked": bool(locked[i]),
+            }
+            if scope == "reclaim":
+                details.update({"reclaim": True, "exit_date": f"{dates[x]:%Y-%m-%d}", "bars_after_exit": i - x})
+            pending = StatusChange(EventStatus.CANDIDATE, i, dates[i], "nến tăng mạnh vượt " + ("đỉnh swing trong range" if scope == "internal" else "resistance") + ", chờ follow-through")
+            p = prev.get(group)
+            if p is not None and (p[1] is None or p[1] > i) and (i - p[0] < rc.sos_merge_bars or (p[2] and p[3] == "reclaim" and scope == "reclaim")):
+                others.append(_candidate(df, EventType.SOS, i, rng.range_id, details, [
+                    pending, StatusChange(EventStatus.REVISED, i, dates[i], f"gộp vào SOS {vn_ts(dates[p[0]])}")]))
+                continue
+            conf, ended, how = _follow_through(df, i, level, sc)
+            if conf is None:
+                hist = [pending] + ([replace(ended, reason=f"close quay lại dưới mức đã vượt {vn_num(level)} trong {sc.follow_through_bars} phiên")] if ended else [])
+                others.append(_candidate(df, EventType.SOS, i, rng.range_id, details, hist))
+                prev[group] = (i, ended.idx if ended else None, False, scope)
+                continue
+            # Sau xác nhận: breakout thất bại khi giá quay sâu vào range. Lùi nhẹ dưới resistance là backup bình thường (LPS),
+            # nên giữ mức vô hiệu pha D của nhật ký; SOS nội bộ nằm trong range nên chỉ bị bác bỏ khi thủng support.
+            fail_at, what = (float(rng.support), f"support {vn_num(rng.support)}") if scope == "internal" else fail_level
+            gone: tuple[int, str] | None = None
+            for t in range(conf + 1, min(conf + rc.sos_watch_bars, last) + 1):
+                level_t = fail_at if fail_at is not None else res - cfg.phase.d_invalid_atr * atr_ref[t]
+                if c[t] < level_t - _EPS:
+                    gone = t, f"close {vn_num(c[t])} < {what}: " + ("mất cấu trúc" if scope == "internal" else "breakout thất bại")
+                    break
+            details.update({"follow_through": how, "follow_through_bars": conf - i})
+            hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
+            if gone is not None:
+                hist.append(StatusChange(EventStatus.INVALIDATED, gone[0], dates[gone[0]], gone[1]))
+            confirmed.append(replace(_make_event(df, EventType.SOS, i, conf, rng.range_id, details), history=tuple(hist)))
+            prev[group] = (i, gone[0] if gone else None, True, scope)
+    return sorted(confirmed, key=lambda e: e.idx), sorted(others, key=lambda e: e.idx)
+
+
+def _lps_strengths(sos: list[Event], cfg: Config) -> list[dict[str, Any]]:
+    """Sức mạnh cầu làm nền cho LPS: SOS đã xác nhận theo định nghĩa mới (`_signs_of_strength`), gồm SOS nội bộ khi `lps_internal_strength` bật.
+    Mức hỗ trợ là mức SOS đã vượt: resistance, hoặc đỉnh swing với SOS nội bộ.
+    `conf` là phiên bắt đầu dò nhịp điều chỉnh (phiên SOS); `known` là phiên SOS được xác nhận: LPS không được biết sớm hơn phiên này."""
+    out = []
+    for e in sos:
+        internal = e.details["scope"] == "internal"
+        if internal and not cfg.revision.lps_internal_strength:
+            continue
+        day = f"{e.date:%Y-%m-%d}"
+        out.append({"idx": e.idx, "conf": e.idx, "known": e.confirmed_idx, "support": float(e.details["level"]), "range_id": e.range_id,
+                    "kind": "SOS nội bộ" if internal else "SOS", "details": {"strength_date" if internal else "sos_date": day}, "date": e.date})
     return sorted(out, key=lambda s: s["conf"])
 
 
 def _lps_events(
-    df: pd.DataFrame, ranges: list[TradingRange], events: list[Event], swings: list[Swing], cfg: Config
+    df: pd.DataFrame, ranges: list[TradingRange], sos: list[Event], cfg: Config
 ) -> tuple[list[Event], list[Event]]:
     """LPS theo định nghĩa 05/11/2026 (docs/event-definitions.md): (đã từng xác nhận, ứng viên chưa / không xác nhận).
     Mỗi nền sức mạnh tối đa một LPS. Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
@@ -944,7 +1016,7 @@ def _lps_events(
     out: list[Event] = []
     cands: list[Event] = []
     seen: set[tuple[int, int]] = set()
-    for st in _lps_strengths(df, ranges, events, swings, cfg):
+    for st in _lps_strengths(sos, cfg):
         sup = float(st["support"])
         if sup <= 0:
             continue
@@ -1000,6 +1072,12 @@ def _lps_events(
         if cand is None or (st["range_id"], cand) in seen:
             continue
         seen.add((st["range_id"], cand))
+        # Nhịp điều chỉnh được dò ngay sau phiên SOS, nhưng mọi trạng thái của LPS chỉ được biết từ khi SOS đã xác nhận
+        known = int(st["known"])
+        first = max(first, known)
+        fail = None if fail is None else (max(fail[0], known), fail[1])
+        demand_at = conf
+        conf = None if conf is None else max(conf, known)
         details = {
             "lps_definition": "candidate_confirmed", "strength": st["kind"], **st["details"], "support_level": round(sup, 4),
             "resistance": round(sup, 4), "pullback_mean_vol_ratio": round(float(np.nanmean(vr[pull:cand + 1])), 3),
@@ -1010,12 +1088,12 @@ def _lps_events(
             hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, fail[0], dates[fail[0]], fail[1])] if fail else [])
             cands.append(_candidate(df, EventType.LPS, cand, st["range_id"], details, hist))
             continue
-        details.update({"demand_date": f"{dates[conf]:%Y-%m-%d}", "demand_vol_ratio": float(vr[conf]), "demand_close_pos": float(cp[conf]),
-                        "demand_ceiling_locked": bool(ceiling_locked[conf])})
-        hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"close {vn_num(c[conf])} đảo chiều tăng, volume cao hơn phiên LPS")]
-        broke = _lps_break(c, sup, conf, cfg.lifecycle.watch_bars, cfg)
+        details.update({"demand_date": f"{dates[demand_at]:%Y-%m-%d}", "demand_vol_ratio": float(vr[demand_at]), "demand_close_pos": float(cp[demand_at]),
+                        "demand_ceiling_locked": bool(ceiling_locked[demand_at])})
+        hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"close {vn_num(c[demand_at])} đảo chiều tăng, volume cao hơn phiên LPS")]
+        broke = _lps_break(c, sup, demand_at, cfg.lifecycle.watch_bars, cfg)
         if broke is not None:
-            hist.append(StatusChange(EventStatus.INVALIDATED, broke[0], dates[broke[0]], broke[1]))
+            hist.append(StatusChange(EventStatus.INVALIDATED, max(broke[0], conf), dates[max(broke[0], conf)], broke[1]))
         out.append(replace(_make_event(df, EventType.LPS, cand, conf, st["range_id"], details), history=tuple(hist)))
     return out, cands
 
@@ -2239,7 +2317,16 @@ def build_revision(
     phases: PhaseResult, stages: StageResult, distribution: list[Event], swings: list[Swing], cfg: Config,
 ) -> RevisionResult:
     rng_by_id = {r.range_id: r for r in ranges}
-    lps, lps_cands = _lps_events(df, ranges, events, swings, cfg)
+    sos_raw, sos_others = _signs_of_strength(df, ranges, swings, cfg)
+    sos = _with_ids(sos_raw, rng_by_id, "V2")
+    sos_others = _with_ids(sos_others, rng_by_id, "V2C")
+    taken_sos = {e.event_id for e in sos}
+    sos_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_sos else c for c in sos_others]
+    # SOS nội bộ chỉ là nền cho LPS và sự kiện hiển thị; nhãn Accumulation, pha D và xu hướng chỉ dùng SOS vượt resistance
+    sos_outer = [e for e in sos if e.details["scope"] != "internal"]
+    log_events = events
+    events = [e for e in log_events if e.kind != EventType.SOS] + sos_outer
+    lps, lps_cands = _lps_events(df, ranges, sos, cfg)
     hyps = _trend_hypotheses(df, stages, ranges, events, swings, distribution, cfg, lps)
     scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
     springs, spring_cands, spring_tests = _springs(df, ranges, hyps, scs_raw, cfg)
@@ -2263,9 +2350,11 @@ def build_revision(
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = events + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
+    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
     assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
+    assessments = _log_redefined_assessments(df, log_events, (EventType.SOS,), sos_others + sos,
+                                             "không đạt định nghĩa SOS", assessments)
     assessments = _log_lps_assessments(df, events, lps, [c for c in cands if c.kind == EventType.LPS], assessments)
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.AR, EventType.AR_D), ar_others + ars,
                                              "không đạt định nghĩa AR: thiếu phản ứng biên độ lớn hoặc chưa rời vùng cao trào đủ xa", assessments)
@@ -2289,7 +2378,7 @@ def build_revision(
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
     series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + scs + sc_children + bcs + ars + sts, candidates=cands + sc_others + bc_others + ar_others + st_others, assessments=assessments,
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts, candidates=cands + sos_others + sc_others + bc_others + ar_others + st_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)

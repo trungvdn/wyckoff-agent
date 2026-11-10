@@ -1302,7 +1302,7 @@ def test_view_carries_status_and_revised_segments() -> None:
     res = analyze(_frame(closes, overrides={n + 8: 3.0}), _cfg())
     payload = build_payload(res, "X")
     view = build_view(res, payload, "X", "1D")
-    assert payload["payload_version"] == "11"
+    assert payload["payload_version"] == "12"
     assert {e["status"] for e in view["chart_events"]} <= {POTENTIAL, CONFIRMED, REJECTED}
     assert not any(g["phase"] == "potential" for g in view["phase_segments"])   # đã có Spring: không còn vùng chờ
     assert any(g["phase"] == "C" for g in view["phase_segments"])
@@ -1555,3 +1555,98 @@ def test_log_bc_is_reassessed_by_new_definition() -> None:
         assert e.confirmed_idx >= 0
         if e.idx not in new_idx:
             assert hist[-1].status == REJECTED and "không đạt định nghĩa BC" in hist[-1].reason
+
+
+# ------------------------------------------------------------------ SOS theo định nghĩa mới
+
+def _new_sos(res, i: int):
+    return next((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SOS and e.idx == i), None)
+
+
+def _breakout_frame(after: list[float]) -> tuple[pd.DataFrame, int]:
+    """Range rồi một phiên breakout mạnh (volume x3) ở phiên `i`, sau đó `after`."""
+    base = _range_closes()
+    i = len(base)
+    return _frame(base + [23.4] + after, overrides={i: 3.0}), i
+
+
+def test_sos_candidate_confirmed_by_follow_through() -> None:
+    df, i = _breakout_frame([23.5, 23.6, 23.7, 23.8])
+    res = analyze(df, _cfg())
+    sos = _new_sos(res, i)
+    assert sos.details["sos_definition"] and sos.details["scope"] == "breakout" and sos.details["level"] == pytest.approx(22.0)
+    assert [h.status for h in sos.history] == [EventStatus.CANDIDATE, EventStatus.CONFIRMED]
+    assert sos.confirmed_idx == i + 1 and res.revision.status_of(sos) == CONFIRMED
+    assert sos in res.revision.events
+
+
+def test_sos_stays_candidate_until_follow_through() -> None:
+    df, i = _breakout_frame([])
+    res = analyze(df, _cfg())
+    sos = _new_sos(res, i)
+    assert sos.status == EventStatus.CANDIDATE and res.revision.status_of(sos) == POTENTIAL
+    assert sos not in res.revision.events
+
+
+def test_sos_fails_when_close_returns_below_resistance() -> None:
+    df, i = _breakout_frame([22.4, 21.8, 21.7, 21.8])
+    res = analyze(df, _cfg())
+    sos = _new_sos(res, i)
+    assert sos.confirmed_idx == -1 and sos.history[-1].status == EventStatus.INVALIDATED and sos.history[-1].idx == i + 2
+    assert not [e for e in res.revision.events if e.kind == EventType.SOS]
+    # SOS của nhật ký (xác nhận ngay trong phiên) được đánh giá lại là bác bỏ; nhật ký không đổi
+    log = next(e for e in res.events if e.kind == EventType.SOS and e.idx == i)
+    assert log.confirmed_idx == i and res.revision.status_of(log) == REJECTED
+
+
+def test_strong_bars_in_same_breakout_are_merged() -> None:
+    df, back = _sos_then_pullback()
+    res = analyze(df, _cfg())
+    base = len(_range_closes())
+    first, second = _new_sos(res, base), _new_sos(res, base + 1)
+    assert res.revision.status_of(first) == CONFIRMED
+    assert second.history[-1].status == EventStatus.REVISED and "gộp" in second.history[-1].reason
+    assert [e.idx for e in res.revision.events if e.kind == EventType.SOS] == [base]
+
+
+def test_sos_backup_near_resistance_keeps_status_but_deep_return_rejects() -> None:
+    """Lùi nhẹ dưới resistance là backup bình thường; quay về dưới giữa range mới là breakout thất bại."""
+    df, i = _breakout_frame([23.5, 23.6, 23.0, 22.2, 21.8, 21.7, 21.9, 22.4])
+    res = analyze(df, _cfg())
+    assert res.revision.status_of(_new_sos(res, i)) == CONFIRMED
+    res = analyze(_append(df, [21.6, 21.2, 20.8, 20.7]), _cfg())
+    sos = _new_sos(res, i)
+    assert res.revision.status_of(sos) == REJECTED and "giữa range" in sos.history[-1].reason
+
+
+def test_internal_sos_is_recorded_but_is_not_a_breakout() -> None:
+    base = _range_closes() + [20.4] * 6 + [20.6, 20.8, 21.0, 20.9, 20.7, 20.6, 20.5, 20.45, 20.4, 20.4]
+    strong = len(base)
+    closes = base + [21.6, 21.4, 21.25, 21.15, 21.1, 21.7, 21.8, 21.8]
+    vols = {strong: 3.0, strong + 1: 1.0, strong + 2: 0.8, strong + 3: 0.6, strong + 4: 0.4, strong + 5: 3.0}
+    res = analyze(_frame(closes, overrides=vols), _cfg())
+    sos = _new_sos(res, strong)
+    assert sos.details["scope"] == "internal" and sos.details["level"] == pytest.approx(21.0)
+    assert sos.confirmed_idx == strong + 3 and res.revision.status_of(sos) == CONFIRMED
+    assert res.revision.accumulation_of(sos.range_id) is None                # Accumulation vẫn cần SOS vượt resistance
+    # LPS dùng SOS nội bộ làm nền nhưng không được biết sớm hơn phiên SOS xác nhận
+    lps = _lps_reclaim(res)[0]
+    assert all(h.idx >= sos.confirmed_idx for h in lps.history)
+    # Trên biểu đồ ghi nhãn riêng, không lẫn với SOS vượt resistance
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    assert [e["kind"] for e in view["chart_events"] if e["i"] == strong] == ["SOS nội bộ"]
+
+
+def test_chart_draws_only_redefined_sos() -> None:
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    df, _ = _sos_then_pullback()
+    res = analyze(df, _cfg())
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    base = len(_range_closes())
+    assert [e["i"] for e in view["chart_events"] if e["kind"] == "SOS"] == [base]        # phiên gộp không vẽ thành SOS thứ hai
+    assert len([e for e in res.events if e.kind == EventType.SOS]) == 2                   # nhật ký vẫn ghi cả hai

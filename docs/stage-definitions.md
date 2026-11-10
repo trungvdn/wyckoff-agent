@@ -130,7 +130,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `_range_verdicts` trong `wyckoff/r
 | Hấp thụ cung | Có phiên volume >= 1,5 lần ở nửa dưới range, với close_pos >= 0,5 hoặc giá chỉ đổi dưới 0,5 ATR; hoặc có SC, ST, Spring, Test đã xác nhận làm bằng chứng |
 | Cầu gia tăng | Phiên tăng gần đây có volume và biên độ không thấp hơn phiên giảm |
 | Cầu chiếm ưu thế | Volume phiên tăng gần đây cao hơn phiên giảm; rất ít phiên giảm cũng được tính |
-| SOS hoặc breakout | SOS đã xác nhận còn hiệu lực, hoặc range thoát lên |
+| SOS hoặc breakout | SOS breakout hoặc reclaim đã xác nhận còn hiệu lực theo định nghĩa 10/11/2026 (`docs/event-definitions.md`, không tính SOS nội bộ), hoặc range thoát lên |
 | Giữ hỗ trợ hoặc có LPS | LPS đã xác nhận; hoặc tối thiểu 10 phiên sau breakout, close không sâu quá 3% dưới resistance |
 | HH–HL | Close sau breakout vượt resistance (HH); đáy swing sau breakout cao hơn đáy trước đó (HL). Chưa có đáy swing thì dùng LPS, hoặc việc đã giữ trên hỗ trợ đủ lâu |
 
@@ -162,7 +162,7 @@ Pha A đến E là pha của Accumulation, nên chỉ range đang ở mức Cand
 
 Nhật ký tại từng thời điểm (`result.phases`), điểm tin cậy và mức xác nhận, vô hiệu trên dashboard vẫn theo máy trạng thái cũ.
 
-**Số đo khám phá (cache H8, 311 mã, từ 2018):** 42,8% số phiên không có pha nào (placebo 43,1%). Trong 1.763 range còn là Accumulation hoặc Re-accumulation đến cuối (placebo 1.888), 16,4% có pha C (20,1%), 77,5% có pha D (62,7%), 83,5% có pha E (90,5%). Trong các range có pha D, 70% có mốc D không đến từ SOS (950 so với 417). Các tỷ lệ này được tính sau khi đã biết nhãn cuối, nên chỉ mô tả cơ cấu, không đo khả năng dự báo.
+**Số đo khám phá (cache H8, 311 mã, từ 2018; đo trước khi định nghĩa lại SOS ngày 10/11/2026, sau đó số range có pha D đổi dưới 1%, xem mục SOS trong `docs/event-definitions.md`):** 42,8% số phiên không có pha nào (placebo 43,1%). Trong 1.763 range còn là Accumulation hoặc Re-accumulation đến cuối (placebo 1.888), 16,4% có pha C (20,1%), 77,5% có pha D (62,7%), 83,5% có pha E (90,5%). Trong các range có pha D, 70% có mốc D không đến từ SOS (950 so với 417). Các tỷ lệ này được tính sau khi đã biết nhãn cuối, nên chỉ mô tả cơ cấu, không đo khả năng dự báo.
 
 ### Hiển thị cấu trúc và mức bằng chứng
 

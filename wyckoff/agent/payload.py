@@ -21,7 +21,8 @@ from wyckoff.revision import structure_title
 from wyckoff.stages import MARKDOWN
 from wyckoff.strength import STRONG, WEAK, TrendStrength
 
-PAYLOAD_VERSION = "11"  # v11 (10/11/2026): revision.events có BC theo định nghĩa mới (bc_definition); AR(d), ST(d) theo BC mới
+PAYLOAD_VERSION = "12"  # v12 (10/11/2026): revision.events có SOS theo định nghĩa mới (sos_definition, scope); không còn chèn SOS của nhật ký
+# v11 (10/11/2026): revision.events có BC theo định nghĩa mới (bc_definition); AR(d), ST(d) theo BC mới
 # v10 (06/11/2026): revision.structure, cấu trúc còn hiệu lực kèm mức bằng chứng
 # v9 (05/11/2026): revision (tiềm năng / xác nhận / bác bỏ, chỉ ghi nhận); stage_history.revision_status
 
@@ -150,8 +151,6 @@ def _revision_block(result: AnalysisResult, range_id: int | None) -> dict[str, A
     seg = rv.phase_segments[-1] if rv.phase_segments else None
     hyp = rv.hypothesis_on(last_date)
     own = [e for e in rv.events if range_id is not None and e.range_id == range_id]
-    # SOS trùng phiên range thoát lên không được nhật ký gắn vào cấu trúc, nhưng vẫn là căn cứ của nhãn Accumulation
-    own += [e for e in result.events if e.kind == EventType.SOS and range_id is not None and e.range_id == range_id]
     # SC, BC xác nhận ngay trước range hiện tại là sự kiện mở cấu trúc, dù chưa gắn với range nào
     rng = next((r for r in result.ranges if r.range_id == range_id), None)
     if rng is not None:
