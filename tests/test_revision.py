@@ -12,7 +12,7 @@ from wyckoff.detectors.models import EventStatus, EventType
 from wyckoff.detectors.swings import find_swings
 from wyckoff.pipeline import analyze
 from wyckoff.revision import CONFIRMED, DEVELOPING, POTENTIAL, REJECTED
-from wyckoff.synthetic import make_wyckoff_accumulation
+from wyckoff.synthetic import make_wyckoff_accumulation, make_wyckoff_distribution
 
 
 def _frame(closes: list[float], volume: float = 1_000_000.0, overrides: dict[int, float] | None = None) -> pd.DataFrame:
@@ -1256,6 +1256,8 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "accumulation": (_append(df_acc, [24.0, 22.0, 20.0, 18.0, 17.0, 16.0]), _cfg()),
         "climax": (_climax_frame([12.0, 11.95, 12.2, 12.8, 13.2, 13.6, 14.0, 14.2, 14.3] + [14.2] * 30 + [11.0, 10.5] * 4)[0], _cfg()),
         "downtrend": (_downtrend_frame(), _cfg()),
+        "buying_climax": (_buying_climax_frame(_BC_REACTION + [29.0] * 30 + [32.5, 33.0] * 4)[0], _cfg()),
+        "demo_dist": (make_wyckoff_distribution(), Config()),
         "demo": (make_wyckoff_accumulation(), Config()),
         "demo_close": (make_wyckoff_accumulation(), _cfg()),
         "return": (_frame(closes, overrides={len(_range_closes()) + 8: 3.0}), _cfg()),
@@ -1263,7 +1265,7 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
     }
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "accumulation", "markup", "reacc", "dist"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1300,7 +1302,7 @@ def test_view_carries_status_and_revised_segments() -> None:
     res = analyze(_frame(closes, overrides={n + 8: 3.0}), _cfg())
     payload = build_payload(res, "X")
     view = build_view(res, payload, "X", "1D")
-    assert payload["payload_version"] == "10"
+    assert payload["payload_version"] == "11"
     assert {e["status"] for e in view["chart_events"]} <= {POTENTIAL, CONFIRMED, REJECTED}
     assert not any(g["phase"] == "potential" for g in view["phase_segments"])   # đã có Spring: không còn vùng chờ
     assert any(g["phase"] == "C" for g in view["phase_segments"])
@@ -1434,3 +1436,122 @@ def test_since_keeps_revision() -> None:
     trimmed = res.since(start)
     assert trimmed.revision.phase_series.index[0] == start
     assert all(h.end_date >= start for h in trimmed.revision.hypotheses)
+
+
+# ------------------------------------------------------------------ BC theo định nghĩa mới (đối xứng với SC)
+
+_BC_REACTION = [31.2, 31.25, 31.0, 30.4, 30.0, 29.6, 29.2, 29.0, 28.9, 29.0, 29.1, 29.2, 29.2]
+
+
+def _buying_climax_frame(after: list[float], volume_mult: float = 4.0, bc_close: float = 31.2, wick: float = 0.05) -> tuple[pd.DataFrame, int]:
+    """Tăng đều 70 phiên từ 20 lên 30, rồi một phiên tăng mạnh volume đột biến; `wick` là bóng trên của phiên đó."""
+    closes = list(np.linspace(20.0, 30.0, 70))
+    i = len(closes)
+    closes += [bc_close] + after
+    df = _frame(closes, overrides={i: volume_mult})
+    df.loc[df.index[i], "high"] = bc_close + wick
+    return df, i
+
+
+def _new_bc(res, i: int):
+    return next((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.BC and e.idx == i), None)
+
+
+def test_bc_close_near_high_waits_for_reaction_then_confirms() -> None:
+    """Đóng cửa gần High vẫn là ứng viên; tăng thêm một ít rồi giảm mạnh thì xác nhận."""
+    df, i = _buying_climax_frame(_BC_REACTION)
+    res = analyze(df, _cfg())
+    bc = _new_bc(res, i)
+    assert bc is not None and bc.details["bc_definition"] and bc.details["supply"] == "chờ phản ứng"
+    assert [h.status for h in bc.history][:2] == [EventStatus.CANDIDATE, EventStatus.CONFIRMED]
+    assert bc.confirmed_idx > i and res.revision.status_of(bc) == CONFIRMED
+    assert "phản ứng giảm mạnh" in bc.details["confirmation"]
+    assert bc.high >= df["high"].iloc[i] and bc.details["highest_high"] == bc.high
+
+
+def test_bc_keeps_rising_is_rejected() -> None:
+    df, i = _buying_climax_frame([31.8, 32.4, 33.0, 33.6, 34.2, 34.8, 35.4, 36.0])
+    res = analyze(df, _cfg())
+    bc = _new_bc(res, i)
+    assert bc is not None and res.revision.status_of(bc) == REJECTED and "vượt đỉnh" in bc.history[-1].reason
+    assert bc.confirmed_idx == -1
+
+
+def test_bc_needs_climactic_volume() -> None:
+    df, i = _buying_climax_frame(_BC_REACTION, volume_mult=1.0)
+    assert _new_bc(analyze(df, _cfg()), i) is None
+
+
+def test_bc_needs_prior_rise() -> None:
+    """Một phiên tăng mạnh, volume lớn nhưng không có xu hướng tăng trước đó thì không phải BC."""
+    base = [20.0 + 0.01 * (k % 3) for k in range(70)]
+    df = _frame(base + [21.0, 20.5, 20.0, 19.5, 19.0, 19.0], overrides={70: 4.0})
+    assert _new_bc(analyze(df, _cfg()), 70) is None
+
+
+def test_bc_candidate_stays_open_without_enough_bars() -> None:
+    df, i = _buying_climax_frame([31.2])
+    bc = _new_bc(analyze(df, _cfg()), i)
+    assert bc is not None and bc.status == EventStatus.CANDIDATE
+
+
+def test_bc_ceiling_locked_session_is_not_a_wide_spread_candidate() -> None:
+    """Phiên khóa trần chưa cho thấy cung nên không tính là ứng viên dạng biên độ lớn."""
+    from wyckoff.revision import _buying_climaxes
+
+    df, i = _buying_climax_frame(_BC_REACTION)
+    cfg = _cfg()
+    res = analyze(df, cfg)
+    locked = res.df.copy()
+    locked["ceiling_locked"] = False
+    locked.iloc[i, locked.columns.get_loc("ceiling_locked")] = True
+    confirmed, others = _buying_climaxes(locked, res.stages, cfg)
+    assert not any(e.idx == i for e in confirmed + others)
+    confirmed, _ = _buying_climaxes(res.df, res.stages, cfg)
+    assert any(e.idx == i for e in confirmed)
+
+
+def test_bc_stabilization_needs_supply_in_the_climax_session() -> None:
+    """Đường "ngừng tăng, volume giảm" chỉ áp dụng khi phiên cao trào đã có dấu hiệu cung."""
+    quiet = [31.2, 31.15, 31.2, 31.15, 31.2, 31.15, 31.2, 31.15]
+    cfg = _cfg()
+    cfg = replace(cfg, revision=replace(cfg.revision, bc_reaction_atr=50.0))     # tắt đường phản ứng giảm mạnh
+    with_supply = _new_bc(analyze(_buying_climax_frame(quiet, wick=1.0)[0], cfg), 70)
+    assert with_supply.details["supply"] == "cùng phiên" and with_supply.details["confirmation"] == "giá ngừng tăng, volume giảm"
+    assert with_supply.confirmed_idx == 70 + cfg.revision.bc_stabilize_bars
+    without = _new_bc(analyze(_buying_climax_frame(quiet)[0], cfg), 70)
+    assert without.details["supply"] == "chờ phản ứng" and without.confirmed_idx == -1
+
+
+def test_second_climax_inside_zone_is_merged_into_first_bc() -> None:
+    df, i = _buying_climax_frame([31.1, 31.0, 31.25] + _BC_REACTION[2:])
+    df.loc[df.index[i + 3], "volume"] *= 4.0
+    df.loc[df.index[i + 3], "low"] = 30.0          # biên độ rộng, vẫn dưới ngưỡng vượt đỉnh
+    res = analyze(df, _cfg())
+    second = _new_bc(res, i + 3)
+    assert second.history[-1].status == EventStatus.REVISED and "gộp" in second.history[-1].reason
+    assert [e.idx for e in res.revision.events if e.kind == EventType.BC] == [i]
+
+
+def test_distribution_ar_and_st_follow_new_bc() -> None:
+    """AR(d), ST(d) của lớp đánh giá lại chỉ gắn với BC theo định nghĩa mới."""
+    df, i = _buying_climax_frame(_BC_REACTION + [29.0, 28.6, 28.2, 28.4, 28.6, 28.8, 29.0])
+    rv = analyze(df, _cfg()).revision
+    new_bc_days = {f"{e.date:%Y-%m-%d}" for e in rv.events + rv.candidates if e.kind == EventType.BC}
+    children = [e for e in rv.events + rv.candidates if e.kind in (EventType.AR_D, EventType.ST_D)]
+    assert children and all(e.details["bc_date"] in new_bc_days for e in children)
+
+
+def test_log_bc_is_reassessed_by_new_definition() -> None:
+    """BC của nhật ký phân phối luôn có đánh giá lại; nhật ký phân phối giữ nguyên."""
+    from wyckoff.synthetic import make_wyckoff_distribution
+
+    res = analyze(make_wyckoff_distribution(), Config())
+    log_bcs = [e for e in res.distribution if e.kind == EventType.BC]
+    assert log_bcs
+    new_idx = {e.idx for e in res.revision.events + res.revision.candidates if e.kind == EventType.BC}
+    for e in log_bcs:
+        hist = res.revision.assessments[e.event_id]
+        assert e.confirmed_idx >= 0
+        if e.idx not in new_idx:
+            assert hist[-1].status == REJECTED and "không đạt định nghĩa BC" in hist[-1].reason

@@ -22,6 +22,7 @@ Lớp này chỉ ghi nhận. Sự kiện mới không có điểm tin cậy và 
 | Markup, từ SMA | 5 close liên tiếp trên SMA50 đang tăng | Như trên, cần có nền giá | Close dưới SMA50 lúc vào xu hướng |
 | Spring | Xuyên hỗ trợ của range, có dấu hiệu từ chối giá thấp | Lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng 2 ATR, hoặc Test thành công | Xem `docs/event-definitions.md` |
 | LPS | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` |
+| BC | Bối cảnh tăng, biên độ tăng lớn, volume đột biến | Phản ứng giảm 2 ATR trong 10 phiên, hoặc có AR(d), hoặc giá ngừng tăng với volume giảm | Close vượt đỉnh ứng viên quá 0,5 ATR, hoặc hết 30 phiên không có phản ứng. Xem `docs/event-definitions.md` |
 | Range là Accumulation | Xem `docs/stage-definitions.md` (Candidate, Developing) | Xem `docs/stage-definitions.md` | Xem `docs/stage-definitions.md` |
 | SOS | Phiên breakout | Follow-through 3 phiên | Theo `phase.d_invalid_mode` (mặc định dưới giữa range) |
 | UT/UTAD | Vượt rồi quay lại | Close dưới giữa range trong 15 phiên | Close vượt đỉnh upthrust trong 60 phiên |

@@ -51,7 +51,7 @@ PHASE_POTENTIAL_TITLE = "Thoát xuống, chờ xác nhận"
 STATUS_VN_LABEL = {POTENTIAL: " (tiềm năng)", DEVELOPING: " (đang hình thành)", CONFIRMED: "", REJECTED: " (đã bác bỏ)"}
 # Sự kiện gắn nhãn phía trên nến; còn lại phía dưới
 EVENTS_ABOVE = {EventType.AR.value, EventType.SOS.value, EventType.UTAD.value, EventType.UT.value}
-REVISED_ABOVE = EVENTS_ABOVE | {EventType.ST_D.value}   # sự kiện của lớp đánh giá lại
+REVISED_ABOVE = EVENTS_ABOVE | {EventType.BC.value, EventType.ST_D.value}   # sự kiện của lớp đánh giá lại
 
 
 def _f(x: Any, d: int = 2) -> float | None:

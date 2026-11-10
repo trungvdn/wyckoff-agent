@@ -44,6 +44,10 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
         ứng viên: bối cảnh giảm + biên độ giảm lớn + volume đột biến; hấp thụ cung cùng phiên là bằng chứng, không bắt buộc.
         xác nhận: giá không giảm đáng kể rồi phản ứng tăng mạnh, có AR, hoặc ổn định với volume giảm (chỉ khi có hấp thụ cùng phiên).
         bác bỏ: close thủng đáy ứng viên quá 1 ATR, hoặc hết hạn không có phản ứng. PS, AR, ST theo trạng thái của SC.
+    BC (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với SC
+        ứng viên: bối cảnh tăng + biên độ tăng lớn + volume đột biến; dấu hiệu cung cùng phiên là bằng chứng, không bắt buộc.
+        xác nhận: giá không tăng đáng kể rồi phản ứng giảm mạnh, có AR, hoặc ngừng tăng với volume giảm (chỉ khi có dấu hiệu cung cùng phiên).
+        bác bỏ: close vượt đỉnh ứng viên quá 0,5 ATR, hoặc hết hạn không có phản ứng. AR(d), ST(d) theo trạng thái của BC.
     Re-accumulation của range (định nghĩa đầy đủ: docs/stage-definitions.md)
         Candidate: có Markup trước đó (`_prior_markup`, dùng chung với Distribution), hình thành range, cấu trúc tăng chưa bị phá.
         Developing, Confirmed như Accumulation.
@@ -69,7 +73,6 @@ import numpy as np
 import pandas as pd
 
 from wyckoff.config import Config, RevisionConfig
-from wyckoff.detectors.distribution import _bcs
 from wyckoff.detectors.events import _candidate, _follow_through, _make_event, _rounded, floor_days
 from wyckoff.detectors.lifecycle import base_event_id
 from wyckoff.detectors.models import Event, EventStatus, EventType, StatusChange, Swing, TradingRange
@@ -1138,6 +1141,112 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
     return confirmed, others
 
 
+def _buying_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tuple[list[Event], list[Event]]:
+    """BC theo định nghĩa 10/11/2026 (docs/event-definitions.md), đối xứng với `_selling_climaxes`:
+    (đã từng xác nhận, ứng viên chưa / không xác nhận). Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
+    rc, dc = cfg.revision, cfg.distribution
+    dec = cfg.indicators.ratio_decimals
+    r = _rounded(df, dec)
+    width = (df["tr"] / df["atr_ref"]).round(dec).to_numpy(dtype=float)
+    o, h, lo, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "low", "close"))
+    vr, cp = r["vol_ratio"].to_numpy(dtype=float), r["close_pos"].to_numpy(dtype=float)
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    sma = df["sma"].to_numpy(dtype=float)
+    dates = df.index
+    last = len(df) - 1
+    min_close = df["close"].rolling(dc.bc_trend_lookback, min_periods=dc.bc_trend_lookback).min().to_numpy(dtype=float)
+    highest = df["high"].rolling(dc.bc_highest_high_lookback, min_periods=dc.bc_highest_high_lookback).max().to_numpy(dtype=float)
+    ceilings = (df["close"].pct_change() >= cfg.data.price_limit - cfg.data.limit_tolerance).astype(int)
+    ceiling_count = ceilings.shift(1).rolling(dc.ceiling_chain_window, min_periods=1).sum().to_numpy(dtype=float)
+    locked = (df["ceiling_locked"] if "ceiling_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
+    stage = stages.series["stage"].to_numpy(dtype=object)
+    slope = cfg.stage.slope_bars
+
+    stubs: list[Event] = []
+    for i in range(1, len(df)):
+        if np.isnan(min_close[i]) or np.isnan(highest[i]) or np.isnan(sma[i]) or np.isnan(atr_ref[i]) or min_close[i] <= 0:
+            continue
+        rise = c[i] / min_close[i] - 1
+        rising = i >= slope and sma[i] > sma[i - slope]
+        prior = rise >= dc.bc_min_rise and h[i] >= highest[i] and c[i] > sma[i] and (stage[i] == MARKUP or rising)
+        # Phiên khóa trần chưa cho thấy cung: không phải ứng viên dạng biên độ lớn
+        wide = width[i] > dc.bc_min_spread_atr and c[i] > c[i - 1] and not (dc.bc_exclude_ceiling_locked and locked[i])
+        chain = ceiling_count[i] >= dc.ceiling_chain_min_days and cp[i] <= dc.bc_max_close_pos
+        if not prior or not vr[i] > dc.bc_min_vol_ratio or not (wide or chain):
+            continue
+        span = h[i] - lo[i]
+        wick = (h[i] - max(o[i], c[i])) / span if span > 0 else 0.0
+        supply = bool(cp[i] <= dc.bc_max_close_pos or wick >= 1 / 3)
+        stubs.append(_make_event(df, EventType.BC, i, i, None, {
+            "bc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "ceiling_chain",
+            "rise_from_low": round(float(rise), 4), "width_atr": float(width[i]), "upper_wick": round(float(wick), 3),
+            "supply": "cùng phiên" if supply else "chờ phản ứng", "ceiling_days_before": int(ceiling_count[i]),
+        }))
+    ar_conf = {f"{dates[r['parent'].idx]:%Y-%m-%d}": r["conf"] for r in _ar_reactions(df, stubs, "down", cfg) if r["conf"] is not None}
+
+    confirmed: list[Event] = []
+    others: list[Event] = []
+    prev: tuple[int, float, int | None, int | None] | None = None   # phiên, đỉnh, phiên xác nhận, phiên bác bỏ của ứng viên trước
+    for stub in stubs:
+        i = stub.idx
+        day = f"{dates[i]:%Y-%m-%d}"
+        pending = StatusChange(EventStatus.CANDIDATE, i, dates[i], "tăng mạnh, volume đột biến, chờ phản ứng các phiên sau")
+        # Vẫn trong vùng climax của ứng viên trước và chưa vượt ngưỡng: gộp, không tính là BC mới
+        if prev is not None and i - prev[0] < dc.bc_cooldown_bars and (prev[3] is None or prev[3] > i) and h[i] <= prev[1] + rc.bc_max_overshoot_atr * atr_ref[prev[0]]:
+            others.append(replace(_candidate(df, EventType.BC, i, None, dict(stub.details), [
+                pending, StatusChange(EventStatus.REVISED, i, dates[i], f"gộp vào ứng viên BC {vn_ts(dates[prev[0]])}")])))
+            continue
+        ceiling = h[i] + rc.bc_max_overshoot_atr * atr_ref[i]
+        zone = h[i]
+        how: str | None = None
+        conf: int | None = None
+        rej: tuple[int, str] | None = None
+        horizon = max(rc.bc_confirm_window, dc.ar_window)
+        for t in range(i + 1, min(i + horizon, last) + 1):
+            if c[t] > ceiling + _EPS:
+                rej = t, f"close {vn_num(c[t])} vượt đỉnh ứng viên {vn_num(h[i])} quá {vn_g(rc.bc_max_overshoot_atr)} ATR"
+                break
+            zone = max(zone, h[t])
+            if ar_conf.get(day) == t:
+                how = "có Automatic Reaction"
+            elif t - i <= rc.bc_confirm_window:
+                if c[t] <= zone - rc.bc_reaction_atr * atr_ref[t] + _EPS:
+                    how = f"phản ứng giảm mạnh: close {vn_num(c[t])} cách đỉnh vùng tối thiểu {vn_g(rc.bc_reaction_atr)} ATR"
+                elif stub.details["supply"] == "cùng phiên" and t - i >= rc.bc_stabilize_bars \
+                        and c[i + 1:t + 1].max() <= h[i] + _EPS and np.nanmean(vr[i + 1:t + 1]) <= rc.bc_stabilize_vol_factor * vr[i]:
+                    how = "giá ngừng tăng, volume giảm"
+            if how:
+                conf = t
+                break
+        if conf is None and rej is None and i + horizon <= last:
+            rej = i + horizon, f"không có phản ứng giảm hoặc AR trong {horizon} phiên"
+        details = {**stub.details, "highest_high": float(zone)}
+        if conf is None:
+            hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, rej[0], dates[rej[0]], rej[1])] if rej else [])
+            others.append(_candidate(df, EventType.BC, i, None, details, hist))
+            prev = (i, float(h[i]), None, rej[0] if rej else None)
+            continue
+        # Đã xác nhận: chỉ bác bỏ khi vượt ngưỡng trước khi giá kịp giảm thành AR; sau đó là việc của range (ST, UT, UTAD)
+        level = zone - dc.ar_min_atr * atr_ref[i]
+        after = None
+        trough = c[conf]
+        for t in range(conf + 1, min(conf + dc.bc_fail_window, last) + 1):
+            if trough <= level:
+                break
+            if c[t] > ceiling + _EPS:
+                after = t
+                break
+            trough = min(trough, c[t])
+        details["confirmation"] = how
+        hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
+        if after is not None:
+            hist.append(StatusChange(EventStatus.INVALIDATED, after, dates[after], f"close {vn_num(c[after])} vượt đỉnh BC {vn_num(h[i])} trước khi có AR"))
+        e = replace(_make_event(df, EventType.BC, i, conf, None, details), high=float(zone), history=tuple(hist))
+        confirmed.append(e)
+        prev = (i, float(h[i]), conf, after)
+    return confirmed, others
+
+
 def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config) -> list[dict[str, Any]]:
     """Phản ứng ngược chiều sau SC (side "up") hoặc BC (side "down"), chỉ dùng dữ liệu đến phiên đang xét. Phía BC tính trên giá đổi dấu.
     Phiên phản ứng: giá đi đúng chiều, biên độ từ `ar_min_spread_atr` ATR, đóng cửa ở nửa thuận chiều của phiên.
@@ -1146,7 +1255,7 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
     rc = cfg.revision
     sign = 1.0 if side == "up" else -1.0
     window, k = (cfg.ar.window, cfg.ar.pivot_bars) if side == "up" else (cfg.distribution.ar_window, cfg.distribution.ar_pivot_bars)
-    undercut = rc.sc_max_undercut_atr if side == "up" else cfg.distribution.bc_fail_atr
+    undercut = rc.sc_max_undercut_atr if side == "up" else rc.bc_max_overshoot_atr
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     cp_raw = r_["close_pos"].to_numpy(dtype=float)
     cp = cp_raw if side == "up" else 1.0 - cp_raw
@@ -1190,11 +1299,10 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
     return out
 
 
-def _ar_events(df: pd.DataFrame, scs: list[Event], distribution: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
+def _ar_events(df: pd.DataFrame, scs: list[Event], bcs: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
     """AR theo định nghĩa 06/11/2026 (docs/event-definitions.md): (đã từng xác nhận, ứng viên chưa / không xác nhận).
     `ar_high` / `ar_low` cùng đáy SC / đỉnh BC là biên Trading Range ban đầu. SC, BC bị bác bỏ thì AR bị bác bỏ theo."""
     dates = df.index
-    bcs, bc_failed = _bcs(distribution)
     confirmed: list[Event] = []
     others: list[Event] = []
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
@@ -1225,9 +1333,7 @@ def _ar_events(df: pd.DataFrame, scs: list[Event], distribution: list[Event], cf
             parent_conf = max(par.confirmed_idx, 0)
             known = max(conf, parent_conf)
             hist = [pending, StatusChange(EventStatus.CONFIRMED, known, dates[known], "hoàn tất nhịp phản ứng, " + ("tạo swing high" if side == "up" else "tạo swing low"))]
-            gone = bc_failed.get(day) if side == "down" else None
-            if par.invalidated is not None:
-                gone = par.invalidated.idx if gone is None else min(gone, par.invalidated.idx)
+            gone = None if par.invalidated is None else par.invalidated.idx
             if gone is not None:
                 gone = max(int(gone), known)
                 hist.append(StatusChange(EventStatus.INVALIDATED, gone, dates[gone], f"{name} {vn_ts(par.date)} bị bác bỏ"))
@@ -1301,13 +1407,12 @@ def _st_tests(df: pd.DataFrame, par: Event, ar: Event, side: str, fail: float, c
 
 
 def _st_events(
-    df: pd.DataFrame, ranges: list[TradingRange], scs: list[Event], distribution: list[Event], ars: list[Event], cfg: Config
+    df: pd.DataFrame, ranges: list[TradingRange], scs: list[Event], bcs: list[Event], ars: list[Event], cfg: Config
 ) -> tuple[list[Event], list[Event]]:
     """ST theo định nghĩa 06/11/2026 (docs/event-definitions.md): (đã từng xác nhận, ứng viên chưa / không xác nhận). Có thể có nhiều ST cho một cao trào.
     ST thất bại chỉ bác bỏ lần ST đó; SC, BC bị bác bỏ thì ST bị bác bỏ theo."""
     dates = df.index
     last = len(df) - 1
-    bcs, bc_failed = _bcs(distribution)
     sc_by, bc_by = {f"{s.date:%Y-%m-%d}": s for s in scs}, {f"{b.date:%Y-%m-%d}": b for b in bcs}
     why = {"deep": "xuyên sâu khỏi vùng kiểm tra", "no_reaction": "không có phản ứng giá", "pressure": "có áp lực tương đương cao trào"}
 
@@ -1324,9 +1429,7 @@ def _st_events(
         if par is None:
             continue
         name = "SC" if up else "BC"
-        gone: int | None = None if up else bc_failed.get(day)
-        if par.invalidated is not None:
-            gone = par.invalidated.idx if gone is None else min(gone, par.invalidated.idx)
+        gone: int | None = None if par.invalidated is None else par.invalidated.idx
         for r in _st_tests(df, par, ar, "up" if up else "down", np.inf if gone is None else gone, cfg):
             details: dict[str, Any] = {
                 "st_definition": "candidate_confirmed", "side": "accumulation" if up else "distribution", f"{name.lower()}_date": day,
@@ -1409,6 +1512,39 @@ def _log_sc_assessments(
         base = out.get(e.event_id, ())
         kept = tuple(v for v in base if v.status != REJECTED and v.idx <= at)
         out[e.event_id] = kept + (Verdict(REJECTED, at, dates[at], f"SC {vn_ts(pd.Timestamp(e.details['sc_date']))} bị bác bỏ"),)
+    return out
+
+
+def _log_bc_assessments(
+    df: pd.DataFrame, distribution: list[Event], bcs: list[Event], bc_others: list[Event], assessments: dict[str, tuple[Verdict, ...]]
+) -> dict[str, tuple[Verdict, ...]]:
+    """BC, AR(d), ST(d) của nhật ký phân phối đánh giá lại theo định nghĩa BC mới: cùng phiên -> lấy trạng thái BC mới;
+    không còn là BC -> bác bỏ từ phiên nhật ký xác nhận. Nhật ký phân phối không đổi."""
+    out = dict(assessments)
+    by_idx = {e.idx: e for e in bcs + bc_others}
+    dates = df.index
+    verdict: dict[str, tuple[Verdict, ...]] = {}
+    for e in distribution:
+        if e.kind != EventType.BC:
+            continue
+        match = by_idx.get(e.idx)
+        if match is not None:
+            verdict[f"{e.date:%Y-%m-%d}"] = _from_history(match)
+        else:
+            verdict[f"{e.date:%Y-%m-%d}"] = (
+                Verdict(CONFIRMED, e.confirmed_idx, dates[e.confirmed_idx], "theo quy tắc nhật ký"),
+                Verdict(REJECTED, e.confirmed_idx, dates[e.confirmed_idx], "không đạt định nghĩa BC: thiếu bối cảnh tăng, biên độ tăng hoặc volume"))
+        out[e.event_id] = verdict[f"{e.date:%Y-%m-%d}"]
+    for e in distribution:
+        if e.kind not in (EventType.AR_D, EventType.ST_D) or e.details.get("bc_date") not in verdict:
+            continue
+        rej = next((v for v in verdict[e.details["bc_date"]] if v.status == REJECTED), None)
+        if rej is None:
+            continue
+        at = max(rej.idx, e.confirmed_idx)
+        base = out.get(e.event_id, ())
+        kept = tuple(v for v in base if v.status != REJECTED and v.idx <= at)
+        out[e.event_id] = kept + (Verdict(REJECTED, at, dates[at], f"BC {vn_ts(pd.Timestamp(e.details['bc_date']))} bị bác bỏ"),)
     return out
 
 
@@ -2116,16 +2252,20 @@ def build_revision(
     taken = {e.event_id for e in springs + lps}
     cands = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken else c for c in cands]
     scs = _with_ids(scs_raw, rng_by_id, "V2")
-    ars_raw, ar_others = _ar_events(df, scs_raw, distribution, cfg)
+    bcs_raw, bc_others = _buying_climaxes(df, stages, cfg)
+    bcs = _with_ids(bcs_raw, rng_by_id, "V2")
+    bc_others = _with_ids(bc_others, rng_by_id, "V2C")
+    ars_raw, ar_others = _ar_events(df, scs_raw, bcs_raw, cfg)
     ars = _with_ids(ars_raw, rng_by_id, "V2")
     ar_others = _with_ids(ar_others, rng_by_id, "V2C")
     sc_children = _with_ids(_sc_children(df, scs_raw, cfg), rng_by_id, "V2")
-    sts_raw, st_others = _st_events(df, ranges, scs_raw, distribution, ars_raw, cfg)
+    sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, ars_raw, cfg)
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = events + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + sc_others + ars + ar_others + sts + st_others
+    everything = events + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
+    assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
     assessments = _log_lps_assessments(df, events, lps, [c for c in cands if c.kind == EventType.LPS], assessments)
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.AR, EventType.AR_D), ar_others + ars,
                                              "không đạt định nghĩa AR: thiếu phản ứng biên độ lớn hoặc chưa rời vùng cao trào đủ xa", assessments)
@@ -2137,7 +2277,10 @@ def build_revision(
                                              "không đạt định nghĩa ST: không có phản ứng giá hoặc còn áp lực mạnh", assessments)
     new_view = [e for e in events if e.kind not in (EventType.LPS, EventType.ST, EventType.SPRING, EventType.TEST)] + lps + springs + spring_tests + [e for e in sts if e.kind == EventType.ST]
     verdicts = _range_verdicts(df, ranges, stages, hyps, new_view, swings, scs, assessments, cfg)
-    dist_view = [e for e in distribution if e.kind != EventType.ST_D] + [e for e in sts if e.kind == EventType.ST_D]
+    # BC của nhật ký trùng phiên với BC mới chỉ giữ một bản (bản mới, có lịch sử trạng thái)
+    new_bc_idx = {e.idx for e in bcs}
+    dist_view = [e for e in distribution if e.kind != EventType.ST_D and not (e.kind == EventType.BC and e.idx in new_bc_idx)] \
+        + bcs + [e for e in sts if e.kind == EventType.ST_D]
     dist_verdicts = _distribution_verdicts(df, ranges, stages, hyps, new_view, dist_view, swings, assessments, verdicts, cfg)
     primary = {r.range_id: _primary_verdict(verdicts.get(r.range_id), dist_verdicts.get(r.range_id))[0] for r in ranges}
     # Pha C trên đoạn range đã thoát: theo Spring sớm nhất có liên quan đến cú thoát
@@ -2145,8 +2288,8 @@ def build_revision(
     # Range có đại diện là Distribution thì không vẽ pha Accumulation / Re-accumulation
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
-    series = _distribution_phases(df, series, ranges, primary, new_view, distribution, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + scs + sc_children + ars + sts, candidates=cands + sc_others + ar_others + st_others, assessments=assessments,
+    series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + scs + sc_children + bcs + ars + sts, candidates=cands + sc_others + bc_others + ar_others + st_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)
