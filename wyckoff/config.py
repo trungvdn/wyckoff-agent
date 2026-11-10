@@ -316,6 +316,12 @@ class RevisionConfig:
     sc_reaction_atr: float = 2.0      # phản ứng tăng mạnh: close >= đáy vùng + 2 ATR
     sc_stabilize_bars: int = 5        # ổn định: tối thiểu 5 phiên không có close dưới đáy ứng viên ...
     sc_stabilize_vol_factor: float = 0.5  # ... và volume TB <= 0,5 x volume ứng viên
+    # BC (docs/event-definitions.md): đối xứng với SC; ngưỡng nhận diện ứng viên dùng chung với `distribution`
+    bc_max_overshoot_atr: float = 0.5 # sau ứng viên, close không được cao hơn đỉnh ứng viên quá 0,5 ATR
+    bc_confirm_window: int = 10       # phản ứng giảm mạnh hoặc ngừng tăng trong 10 phiên
+    bc_reaction_atr: float = 2.0      # phản ứng giảm mạnh: close <= đỉnh vùng - 2 ATR
+    bc_stabilize_bars: int = 5        # ngừng tăng: tối thiểu 5 phiên không có close trên đỉnh ứng viên ...
+    bc_stabilize_vol_factor: float = 0.5  # ... và volume TB <= 0,5 x volume ứng viên
     # Xác nhận theo dõi cho SOS và UT/UTAD đã có
     utad_watch_bars: int = 60         # theo dõi close vượt đỉnh upthrust tối đa 60 phiên
 

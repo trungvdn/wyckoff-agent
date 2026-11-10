@@ -40,3 +40,4 @@ paths:
 
 - Định nghĩa sự kiện, giai đoạn và quy tắc đánh giá lại nằm ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`. Đổi logic thì cập nhật tài liệu tương ứng trong cùng thay đổi.
 - Đổi trường trong `AnalysisResult` mà payload LLM hay view model dùng thì kiểm tra `wyckoff/agent/payload.py` và `wyckoff/web/viewmodel.py`.
+- Định nghĩa lại một sự kiện thì thêm nhánh cho nó vào `scripts/event_explore.py` và ghi số đo thật so với placebo vào mục "Số đo khám phá", kể cả khi kết quả không vượt placebo.

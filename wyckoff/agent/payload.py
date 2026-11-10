@@ -21,7 +21,8 @@ from wyckoff.revision import structure_title
 from wyckoff.stages import MARKDOWN
 from wyckoff.strength import STRONG, WEAK, TrendStrength
 
-PAYLOAD_VERSION = "10"  # v10 (06/11/2026): revision.structure, cấu trúc còn hiệu lực kèm mức bằng chứng
+PAYLOAD_VERSION = "11"  # v11 (10/11/2026): revision.events có BC theo định nghĩa mới (bc_definition); AR(d), ST(d) theo BC mới
+# v10 (06/11/2026): revision.structure, cấu trúc còn hiệu lực kèm mức bằng chứng
 # v9 (05/11/2026): revision (tiềm năng / xác nhận / bác bỏ, chỉ ghi nhận); stage_history.revision_status
 
 
@@ -151,10 +152,10 @@ def _revision_block(result: AnalysisResult, range_id: int | None) -> dict[str, A
     own = [e for e in rv.events if range_id is not None and e.range_id == range_id]
     # SOS trùng phiên range thoát lên không được nhật ký gắn vào cấu trúc, nhưng vẫn là căn cứ của nhãn Accumulation
     own += [e for e in result.events if e.kind == EventType.SOS and range_id is not None and e.range_id == range_id]
-    # SC xác nhận ngay trước range hiện tại là sự kiện mở cấu trúc, dù chưa gắn với range nào
+    # SC, BC xác nhận ngay trước range hiện tại là sự kiện mở cấu trúc, dù chưa gắn với range nào
     rng = next((r for r in result.ranges if r.range_id == range_id), None)
     if rng is not None:
-        own += [e for e in rv.events if e.kind == EventType.SC and rv.status_of(e) == "confirmed"
+        own += [e for e in rv.events if e.kind in (EventType.SC, EventType.BC) and rv.status_of(e) == "confirmed"
                 and rng.start_date - pd.Timedelta(days=45) <= e.date <= rng.confirmed_date]
         # AR, ST của cao trào mở cấu trúc thuộc cấu trúc dù chưa gắn với range nào
         own += [e for e in rv.events if e.kind in (EventType.AR, EventType.AR_D, EventType.ST, EventType.ST_D) and rv.status_of(e) == "confirmed"

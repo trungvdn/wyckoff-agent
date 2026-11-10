@@ -483,7 +483,7 @@ Ngưỡng dùng chung với `DistributionConfig` và `RevisionConfig`, mã ngu�
 
 **Phân xử với Re-accumulation trên cùng range:** mỗi range sau xu hướng tăng được xét song song hai giả thuyết. Mức cao hơn là cấu trúc đại diện; cùng mức thì theo hướng nghiêng; cùng mức mà chưa rõ thì ghi "chưa phân định". Re-accumulation mới ở mức Candidate, chưa có bằng chứng cung cầu, cũng ghi "chưa phân định": Market State chưa được xem là Markup. Distribution xác nhận trước thì Re-accumulation bị bác bỏ, và ngược lại. Thẻ giai đoạn liệt kê bằng chứng của cả hai.
 
-**Dải pha:** range có đại diện là Distribution vẽ A từ BC nếu có (không thì đầu range), B từ khi TR xác nhận, C từ UT/UTAD, D từ SOW hoặc từ khi đạt Developing, E khi breakdown đã xác nhận.
+**Dải pha:** range có đại diện là Distribution vẽ A từ BC đã xác nhận theo định nghĩa mới nếu có (không thì đầu range), B từ khi TR xác nhận, C từ UT/UTAD, D từ SOW hoặc từ khi đạt Developing, E khi breakdown đã xác nhận.
 
 **Redistribution:** chưa được định nghĩa. Range sau Markdown thoát xuống vẫn hiện `Re-dist` theo hướng thoát.
 

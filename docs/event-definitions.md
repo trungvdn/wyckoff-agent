@@ -9,7 +9,8 @@ Tài liệu sống, bổ sung dần từng sự kiện. Định nghĩa các giai
 | AR (Automatic Rally / Automatic Reaction) | Định nghĩa 06/11/2026 |
 | ST (Secondary Test) | Định nghĩa 06/11/2026 |
 | Spring | Định nghĩa 06/11/2026 |
-| Các sự kiện khác | Chưa định nghĩa lại, sẽ bổ sung |
+| BC (Buying Climax) | Định nghĩa 10/11/2026 |
+| Các sự kiện khác (SOS, PS, UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
 
 ---
 
@@ -361,7 +362,7 @@ Sự kiện đặt tại phiên có điểm kiểm tra sâu nhất. Xuyên sâu 
 
 ### Số đo khám phá
 
-Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Lợi suất và "mất đáy, đỉnh" đo trong 60 phiên sau xác nhận.
+Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Lợi suất và "mất đáy, đỉnh" đo trong 60 phiên sau xác nhận. Dòng ST(d) đo ngày 06/11/2026 khi còn dựa vào BC cũ; số ST(d) theo BC mới ở mục BC.
 
 | Loại | n ứng viên, thật / placebo | Từng xác nhận, thật / placebo (%) | Mất đáy SC / đỉnh BC, thật / placebo (%) | Lợi suất, thật / placebo (%) |
 |---|---|---|---|---|
@@ -391,7 +392,7 @@ So sánh các SC có AR, đo sau 60 phiên kể từ AR xác nhận:
 - Các ngưỡng phản ứng 1 ATR và 10 phiên, cùng mức 2 lần TB20, là diễn giải định lượng do Claude đề xuất; ngưỡng vùng, volume, biên độ giữ từ quy tắc cũ. Cần được rà soát cùng người dùng.
 - Chỉ xét sau khi AR đã xác nhận, đúng theo định nghĩa, nên SC, BC không có AR thì không có ST.
 - ST xảy ra sau khi range đã thoát chưa được tính vào điều kiện "Hấp thụ cung" của range đó, vì chưa gắn với range; vẫn hiện trên biểu đồ và danh sách sự kiện.
-- BC vẫn theo định nghĩa cũ.
+- ST(d) dựa vào BC theo định nghĩa 10/11/2026 (mục BC).
 
 ---
 
@@ -478,7 +479,7 @@ Ngưỡng trong `RevisionConfig`, `ARConfig` và `DistributionConfig`. Mã ngu�
 
 | Yếu tố | Cách đo |
 |---|---|
-| Bối cảnh | Trong 30 phiên sau SC đã xác nhận (định nghĩa mới) hoặc BC của nhật ký |
+| Bối cảnh | Trong 30 phiên sau SC hoặc BC đã xác nhận (định nghĩa mới) |
 | Phiên phản ứng | Close đi đúng chiều so với phiên trước, True Range từ 1 ATR, đóng cửa ở nửa thuận chiều của phiên. Volume không tham gia, chỉ ghi lại |
 | Rời vùng cao trào | Close cách đáy vùng (đỉnh vùng với BC) tối thiểu 2 ATR, tính từ đáy thấp nhất kể từ SC. Có đáy mới thì phiên phản ứng phải có lại từ đáy đó |
 | Ứng viên | Đã có phiên phản ứng và đã rời vùng đủ xa, có thể ở bất kỳ phiên nào trong 30 phiên |
@@ -491,7 +492,7 @@ Không đạt ứng viên thì không có sự kiện nào, nên hồi nhẹ kh�
 
 ### Số đo khám phá
 
-Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận.
+Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận. Dòng AR(d) đo ngày 06/11/2026 khi còn dựa vào BC cũ; số AR(d) theo BC mới ở mục BC.
 
 | Loại | n ứng viên, thật / placebo | Từng xác nhận, thật / placebo (%) | Chiều cao trung vị (ATR) | Vượt `ar_high` / `ar_low`, thật / placebo (%) | Mất đáy SC / đỉnh BC, thật / placebo (%) | Lợi suất, thật / placebo (%) |
 |---|---|---|---|---|---|---|
@@ -512,7 +513,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 ### Giới hạn
 
 - Các ngưỡng 1 ATR, 2 ATR, close_pos 0,5 và thời gian chờ là diễn giải định lượng do Claude đề xuất cho các cụm "biên độ lớn", "rời khỏi vùng đáy đáng kể"; cần được rà soát cùng người dùng.
-- BC vẫn theo định nghĩa cũ, vì BC chưa được định nghĩa lại.
+- AR(d) dựa vào BC theo định nghĩa 10/11/2026 (mục BC).
 - Bối cảnh chỉ tính SC, BC đã nhận diện. Trường hợp "vùng bán tháo cực độ" mà không có SC chưa được xét.
 
 ---
@@ -604,3 +605,105 @@ Khoảng 55% ứng viên được xác nhận, trên cả dữ liệu thật và
 
 - Hệ thống không có dữ liệu tin tức, nên chỉ nhận ra trường hợp tin tức gián tiếp qua việc thiếu phản ứng của giá.
 - Các ngưỡng xác nhận (1 ATR, 2 ATR, 10 phiên, 0,5 lần volume) là diễn giải định lượng do Claude đề xuất cho các cụm "giảm thêm một ít", "phản ứng tăng mạnh", "ổn định"; cần được rà soát cùng người dùng.
+
+---
+
+## BC (Buying Climax)
+
+### Định nghĩa
+
+BC là sự kiện xuất hiện ở cuối một xu hướng tăng (Markup), khi lực mua đạt mức cực đoan, khiến giá tăng mạnh nhưng gặp nguồn cung lớn, tạo tiền đề cho quá trình hình thành vùng phân phối (Distribution). BC đối xứng với SC.
+
+### Yếu tố nhận diện
+
+BC được đánh giá đồng thời 5 yếu tố:
+
+1. Xuất hiện sau một giai đoạn Markup hoặc xu hướng tăng kéo dài.
+2. Biên độ tăng lớn bất thường so với các phiên trước (Wide Spread Up).
+3. Khối lượng giao dịch tăng đột biến, thể hiện hoạt động mua đuổi mạnh.
+4. Giá có thể tạo bóng nến trên dài, đóng cửa cách xa mức cao nhất phiên, cho thấy cung hấp thụ cầu.
+5. Sau BC, giá không tiếp tục tăng dễ dàng; lực mua bắt đầu suy yếu.
+
+### Hai thời điểm
+
+```
+BC Candidate:
+    Prior Markup
+    + Abnormally Wide Spread Up
+    + Climactic Volume
+    + Evidence of Supply
+
+BC Confirmed:
+    BC Candidate
+    + Subsequent Buying Pressure Weakens
+    + Price Stalls or Automatic Reaction
+```
+
+- **BC Candidate:** phiên tăng mạnh, volume đột biến, có thể có dấu hiệu cung. Đây mới là ứng viên BC.
+- **BC Confirmed:** các phiên tiếp theo cho thấy giá không thể tiếp tục tăng đáng kể. Giá có thể tăng thêm một ít trong vài phiên, nhưng sau đó giảm lại, xuất hiện phản ứng giảm mạnh hoặc hình thành Automatic Reaction (AR).
+
+**Lưu ý:** BC không bắt buộc phải có bóng nến trên dài hoặc đóng cửa ở nửa dưới cây nến. BC có thể đóng cửa gần High nếu lực mua vẫn mạnh, nhưng khi đó cần chờ phản ứng của các phiên tiếp theo để xác nhận.
+
+### Không nên gán BC
+
+- Giá tăng mạnh nhưng volume thấp hoặc bình thường.
+- Giá tăng mạnh, volume cao, đóng cửa gần High và tiếp tục tăng mạnh ở các phiên sau.
+- Chỉ có một phiên tăng mạnh nhưng không có bối cảnh Markup trước đó.
+- Phiên khóa trần: chưa có người bán ra, nên chưa thấy cung.
+
+### Nguyên tắc
+
+Không dùng điều kiện cứng để tự động kết luận BC. Một phiên đạt các ngưỡng mới chỉ là ứng viên; kết luận phụ thuộc vào phản ứng của giá ở các phiên sau. BC xác nhận không đồng nghĩa Distribution đã xác nhận hay giá sẽ giảm.
+
+### Cách đo trong hệ thống
+
+Ngưỡng ứng viên dùng `DistributionConfig` (các trường `bc_*`), ngưỡng xác nhận dùng `RevisionConfig`. Mã nguồn: `_buying_climaxes` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Bối cảnh tăng | Close cao hơn close thấp nhất 60 phiên từ 30%, high là cao nhất 60 phiên, close trên SMA50, và đang ở Markup theo nhật ký hoặc SMA50 tăng so với 20 phiên trước |
+| Biên độ tăng lớn | True Range > 1,5 ATR, close cao hơn phiên trước, không phải phiên khóa trần. Dạng riêng cho Việt Nam: từ 3 phiên tăng trần trong 10 phiên trước, rồi phiên có close_pos <= 0,5, vì biên độ bị trần chặn |
+| Volume đột biến | Volume > 2 lần TB20 |
+| Dấu hiệu cung | close_pos <= 0,5 hoặc bóng trên >= 1/3 biên độ phiên. **Không bắt buộc**: không có thì ghi "chờ phản ứng" |
+| Xác nhận, một trong ba | Close <= đỉnh vùng − 2 ATR trong 10 phiên; hoặc có AR(d) đã xác nhận; hoặc giá ngừng tăng: tối thiểu 5 phiên trong 10 phiên đầu, không close trên đỉnh ứng viên, volume trung bình <= 0,5 lần volume ứng viên. Riêng ngừng tăng chỉ áp dụng khi có dấu hiệu cung ngay trong phiên |
+| Được phép tăng thêm | Close không cao hơn đỉnh ứng viên quá 0,5 ATR |
+| Bác bỏ | Trước xác nhận: close vượt ngưỡng trên, hoặc hết 30 phiên không có phản ứng. Sau xác nhận: close vượt ngưỡng trên trước khi giá giảm được tới đỉnh vùng − 3 ATR, trong 30 phiên |
+
+Ứng viên xuất hiện trong 10 phiên sau một ứng viên khác mà chưa vượt ngưỡng thì được gộp vào ứng viên trước. Đỉnh vùng (`highest_high`) là high cao nhất từ phiên ứng viên đến phiên xác nhận.
+
+AR(d), ST(d) của một BC bị bác bỏ cũng bị bác bỏ theo. Trên biểu đồ hồi cứu, pha A của Distribution bắt đầu từ phiên BC đã xác nhận còn hiệu lực. BC của nhật ký không đạt định nghĩa này được đánh dấu bác bỏ trong lớp đánh giá lại.
+
+### Số đo khám phá
+
+Chạy ngày 10/11/2026: `python scripts/event_explore.py --event bc --cache-dir output/h8/cache`. Cache H8, 311 mã, từ 2018, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận. "Về sau bị bác bỏ" là tỷ lệ cuối cùng bị bác bỏ trong số đã xác nhận.
+
+| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close vượt đỉnh BC, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| BC theo quy tắc cũ | 1.656 / 1.379 | Không áp dụng | 70,0 / 75,7 | +7,2 / +2,4 |
+| BC xác nhận theo định nghĩa này | 1.253 / 1.090 | 21,5 / 25,3 | 59,7 / 66,5 | +7,0 / +3,2 |
+| Xác nhận bằng phản ứng giảm mạnh | 1.105 / 874 | 18,6 / 19,0 | 58,2 / 63,4 | +6,9 / +3,1 |
+| Xác nhận bằng AR(d) | 40 / 43 | 27,5 / 23,3 | 47,5 / 65,9 | +5,6 / +0,9 |
+| Xác nhận bằng giá ngừng tăng | 108 / 173 | 48,1 / 57,8 | 80,2 / 82,5 | +8,3 / +4,5 |
+| Có dấu hiệu cung cùng phiên | 691 / 546 | 23,7 / 32,1 | 62,2 / 73,1 | +7,8 / +4,8 |
+| Không có dấu hiệu cung cùng phiên | 562 / 544 | 18,7 / 18,6 | 56,7 / 59,9 | +5,9 / +1,7 |
+
+- **BC xác nhận không cho thấy giá giảm sau đó:** lợi suất 60 phiên vẫn dương (+7,0%) và cao hơn placebo (+3,2%); khoảng 60% ca có close vượt đỉnh BC trong 60 phiên. BC chỉ nên đọc là mô tả một phiên cao trào, không phải dấu hiệu đỉnh.
+- So với quy tắc cũ, số BC giảm từ 1.656 xuống 1.253 và tỷ lệ vượt đỉnh giảm từ 70,0% xuống 59,7%, nhưng placebo cũng giảm tương ứng (75,7% xuống 66,5%). Khoảng cách với placebo gần như không đổi.
+- 2.367 ứng viên trên dữ liệu thật (placebo 2.157), không tính 67 ca gộp (placebo 35); 52,9% được xác nhận (placebo 50,5%). Tỷ lệ xác nhận gần bằng placebo, nên bước xác nhận chưa phân biệt được dữ liệu thật với dữ liệu xáo trộn.
+- Lý do không xác nhận gần như duy nhất: close vượt đỉnh ứng viên quá 0,5 ATR (1.105 ca, placebo 1.061).
+- Đường "giá ngừng tăng" yếu nhất: 80,2% vượt đỉnh và 48,1% về sau bị bác bỏ.
+- Dấu hiệu cung cùng phiên không làm kết quả tốt hơn, đúng với việc không đặt nó làm điều kiện bắt buộc.
+- Dạng chuỗi tăng trần có 226 ca trên dữ liệu thật, placebo chỉ 38, vì xáo trộn ngày phá các chuỗi tăng trần liên tiếp.
+- 52,2% BC cũ trùng phiên với BC mới đã xác nhận (placebo 44,8%).
+- AR(d) theo BC mới: 1.188 ứng viên, 88,4% từng xác nhận (placebo 991, 90,9%). ST(d) theo BC mới: 911 ứng viên, 52,8% từng xác nhận (placebo 1.093, 51,4%).
+
+### Phạm vi
+
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, AR(d), ST(d), bằng chứng của nhãn Distribution và mốc pha A phân phối. Nhật ký phân phối (`detect_buying_climax`, `detect_ar_d`, `detect_st_d`) và pha theo sơ đồ phân phối của nhật ký vẫn dùng quy tắc BC cũ. Điểm tin cậy và backtest không dùng BC.
+
+### Giới hạn
+
+- Phần mô tả ở trên là bản đối xứng của SC do Claude soạn, người dùng duyệt ngày 10/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Các ngưỡng xác nhận (0,5 ATR, 2 ATR, 10 phiên, 0,5 lần volume) là diễn giải định lượng do Claude đề xuất, đối xứng với SC; riêng mức tăng thêm 0,5 ATR (SC là 1 ATR) giữ theo `bc_fail_atr` của quy tắc cũ. Cần được rà soát cùng người dùng.
+- Số đo trên không ủng hộ việc dùng BC làm tín hiệu: sau BC xác nhận, giá thật tăng nhiều hơn placebo.
+- Bối cảnh chỉ nhận ra xu hướng tăng qua mức tăng 60 phiên và SMA50; PSY chưa được định nghĩa.
