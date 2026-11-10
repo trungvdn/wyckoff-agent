@@ -20,6 +20,7 @@ python run.py --demo                        # CLI trên dữ liệu tổng hợp
 python run.py HPG --explain --no-llm        # báo cáo HTML, diễn giải theo mẫu
 python backtest.py                          # event study, dùng Config() mặc định
 python scripts/event_explore.py --event sos --cache-dir output/h8/cache  # số đo khám phá so với placebo (bc, sos; structure: đếm LPS, nhãn, pha D)
+python scripts/h9_eval.py --cache-dir output/h8/cache --reference-v3     # chấm H9 theo docs/h9-preregistration.md (thật và ba bản placebo)
 python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy
 cd web && npm run typecheck && npm run lint && npm run build
@@ -64,7 +65,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 ## Quy ước làm việc
 
 - Tính năng mới trong `docs/roadmap.md`: trình bày kế hoạch hoặc mockup để người dùng duyệt **trước khi code**. Xong thì chuyển dòng sang "Đã xong", ghi ngày và link PR.
-- Giả thuyết mới phải đăng ký trước và vượt kiểm định placebo, kiểm soát vị trí giá (`docs/h8-investigation.md`); `config/h*.yaml` là giả thuyết không chấp nhận, để tắt.
+- Giả thuyết mới phải đăng ký trước và vượt kiểm định placebo, kiểm soát vị trí giá (`docs/h8-investigation.md`); `config/h*.yaml` là giả thuyết không chấp nhận, để tắt. Placebo dùng chung nằm ở `wyckoff/backtest/placebo.py` (`STANDARD_PLACEBOS`, `placebo_frame`).
 - Nhiều file dùng CRLF (`docs/`, `README.md`, `.gitignore`...): sửa bằng script thì đọc/ghi nhị phân; `sed -i` trong Git Bash làm mất `\r`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
 - Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.

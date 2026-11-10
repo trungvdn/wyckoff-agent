@@ -8,6 +8,9 @@ Duyệt từng phiên t:
     * t - s >= min_bars
     * mọi close nằm trong [support - tol*ATR, resistance + tol*ATR]
     * |độ dốc hồi quy close| / ATR_t <= max_slope_atr
+    * H9 (docs/h9-preregistration.md, mặc định tắt): `min_boundary_touches` swing trong `touch_tolerance_atr` ATR quanh mỗi biên;
+      `contraction_lookback` > 0 thì thêm ATR_t <= `contraction_max_atr_ratio` x ATR trung bình của đoạn trước s, và volume
+      trung bình của [s, t] không cao hơn đoạn trước s
   -> range được xác nhận tại t, biên cố định từ đây. Bối cảnh (sau nhịp giảm / sau nhịp tăng /
   trung tính / chưa rõ) tính từ lợi suất `context_lookback` phiên trước s.
 - Đang có range: nếu close vượt resistance + exit_atr*ATR (hoặc dưới support - exit_atr*ATR)
@@ -41,8 +44,10 @@ def _slope(values: np.ndarray) -> float:
 
 
 def _try_form_range(
-    t: int, swings: list[Swing], close: np.ndarray, atr_t: float, cfg: RangeConfig
+    t: int, swings: list[Swing], close: np.ndarray, atr_t: float, cfg: RangeConfig,
+    atr: np.ndarray | None = None, volume: np.ndarray | None = None,
 ) -> tuple[int, float, float] | None:
+    """`atr`, `volume`: chỉ cần khi bật `contraction_lookback` (H9b); mọi phép tính chỉ đọc các phiên <= t."""
     for j in range(len(swings)):
         window = swings[j:]
         s_idx = window[0].idx
@@ -55,6 +60,21 @@ def _try_form_range(
         resistance, support = max(highs), min(lows)
         if resistance - support > cfg.max_height_atr * atr_t:
             continue
+        if cfg.min_boundary_touches > 0:
+            # H9a: mỗi biên phải được kiểm tra nhiều lần; swing tạo ra biên tự nó là một lần chạm
+            near = cfg.touch_tolerance_atr * atr_t
+            if sum(h >= resistance - near for h in highs) < cfg.min_boundary_touches                     or sum(lo <= support + near for lo in lows) < cfg.min_boundary_touches:
+                continue
+        if cfg.contraction_lookback > 0:
+            # H9b: biến động và volume lắng xuống so với đoạn ngay trước range
+            a = s_idx - cfg.contraction_lookback
+            if a < 0 or atr is None or volume is None:
+                continue
+            before = atr[a:s_idx]
+            if np.isnan(before).any() or atr_t > cfg.contraction_max_atr_ratio * before.mean():
+                continue
+            if volume[s_idx:t + 1].mean() > volume[a:s_idx].mean():
+                continue
         seg = close[s_idx:t + 1]
         tol = cfg.close_tolerance_atr * atr_t
         if seg.max() > resistance + tol or seg.min() < support - tol:
@@ -84,6 +104,7 @@ def detect_trading_ranges(
     cfg = cfg or RangeConfig()
     close = df["close"].to_numpy(dtype=float)
     atr = df["atr"].to_numpy(dtype=float)
+    volume = df["volume"].to_numpy(dtype=float) if cfg.contraction_lookback > 0 else None
     dates = df.index
     n = len(df)
     swings = sorted(swings, key=lambda s: s.idx)
@@ -114,7 +135,7 @@ def detect_trading_ranges(
                 s for s in swings
                 if s.confirmed_idx <= t and s.idx > last_end_idx and s.idx >= t - cfg.max_lookback
             ]
-            found = _try_form_range(t, avail, close, atr[t], cfg)
+            found = _try_form_range(t, avail, close, atr[t], cfg, atr, volume)
             if found:
                 s_idx, support, resistance = found
                 context, prior_return = classify_context(close, s_idx, cfg)

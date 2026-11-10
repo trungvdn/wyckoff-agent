@@ -25,6 +25,7 @@ paths:
 - Giả thuyết mới đi theo thứ tự:
   1. Viết `docs/hN-preregistration.md` chốt quy tắc, tiêu chí đạt/không đạt và mẫu kiểm định **trước khi chạy số liệu**; người dùng duyệt trước.
   2. Viết `config/hN.yaml` và script kiểm định.
-  3. Kết quả phải vượt kiểm định placebo và kiểm soát vị trí giá (`docs/h8-investigation.md`). Không đạt thì ghi kết quả vào tài liệu và giữ file ở trạng thái tắt.
+  3. Kết quả phải vượt kiểm định placebo và kiểm soát vị trí giá (`docs/h8-investigation.md`). Không đạt thì ghi kết quả vào tài liệu và giữ file ở trạng thái tắt. Dùng ba bản placebo chuẩn trong `wyckoff/backtest/placebo.py`, không tự viết cách xáo trộn mới.
+  4. Viết test cho hàm chấm bằng dữ liệu tổng hợp và commit script **trước** khi chạy trên dữ liệu thật (mẫu: `tests/test_h9_eval.py`), để không sửa cách chấm sau khi đã thấy kết quả.
 - Không chỉnh quy tắc sau khi đã thấy kết quả để làm nó đạt. Muốn thử biến thể thì đăng ký thành giả thuyết mới (`hNa`, `hNb`).
 - Kết quả kiểm định chỉ mô tả lợi thế thống kê, không viết thành khuyến nghị mua bán.

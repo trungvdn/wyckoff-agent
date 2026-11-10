@@ -1,0 +1,7 @@
+# H9b (docs/h9-preregistration.md): như H9a, thêm biến động và volume lắng xuống so với 60 phiên trước range. Các khóa khác = mặc định.
+ranges:
+  min_bars: 30
+  min_boundary_touches: 3
+  touch_tolerance_atr: 0.5
+  contraction_lookback: 60
+  contraction_max_atr_ratio: 0.8

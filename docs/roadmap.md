@@ -37,6 +37,7 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 | 32 | CI kiểm tra trước khi merge | GitHub Actions (`.github/workflows/ci.yml`) chạy trên mỗi PR vào `main`: job `python` chạy `pytest -q` (cài `requirements-prod.txt` và `pytest`, không cần `vnstock`, không gọi mạng), job `web` chạy `npm run typecheck`, `lint`, `build`. Nhánh `main` được bảo vệ: chỉ merge qua PR khi hai check xanh, áp dụng cả cho admin | 10/11/2026 | [#17](https://github.com/trungvdn/wyckoff-agent/pull/17) |
 | 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản đặt bằng `scripts/set_password.py`, mật khẩu băm scrypt, phiên 30 ngày lưu trong `data/auth.db`, cookie HttpOnly; mọi `/api/*` trả 401 khi chưa đăng nhập (trừ `/api/health` và các route đăng nhập), sai 5 lần thì khóa 60 giây, nút Đăng xuất trên menu. Chưa đặt tài khoản thì không bật đăng nhập và chỉ chạy được trên `127.0.0.1` ([spec](handoff-dashboard.md#trang-đăng-nhập), [hướng dẫn](deploy.md#đăng-nhập)). Giới hạn tần suất chung và CSP ở #23 | 10/11/2026 | [#18](https://github.com/trungvdn/wyckoff-agent/pull/18) |
 | 33 | Thiết kế lại thẻ Giai đoạn | Trang cổ phiếu: tiêu đề "Giai đoạn"; Markup có dải trạng thái Early, Established, Extended, Weakening, bỏ dòng Market State; điều kiện Markup, Markdown gập lại; trong range chỉ hiện giả thuyết chính, giả thuyết còn lại trong phần gập ([spec](handoff-dashboard.md#components)) | 10/11/2026 | [#21](https://github.com/trungvdn/wyckoff-agent/pull/21) |
+| 4 | H9: làm lại bộ phát hiện range | H9a (mỗi biên tối thiểu 3 lần chạm, range từ 30 phiên) và H9b (thêm ATR và volume co lại) so với ba bản placebo: đăng ký trước, **không chấp nhận**, để tắt (`config/h9a.yaml`, `config/h9b.yaml`). H9a còn 433 range và không nhiều hơn placebo (1,00 lần); H9b nhiều hơn placebo 2,72 lần nhưng chỉ còn 165 range và cú thoát không bớt nhiễu ([kết quả](h9-preregistration.md#kết-quả)). Kèm module placebo dùng chung `wyckoff/backtest/placebo.py` (phần lõi của #3) | 10/11/2026 | [#22](https://github.com/trungvdn/wyckoff-agent/pull/22), [#23](https://github.com/trungvdn/wyckoff-agent/pull/23) |
 
 ## Tiếp theo
 
@@ -60,9 +61,8 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
-| 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá | M | – |
+| 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá. Phần placebo đã có ở `wyckoff/backtest/placebo.py` (làm cùng #4); còn lại: gom script và kiểm soát vị trí giá | M | – |
 | 18 | Định nghĩa lại các sự kiện còn thiếu | PS, UTAD, UT, SOW, LPSY theo mẫu trong [event-definitions.md](event-definitions.md), mỗi sự kiện có số đo khám phá so với placebo (`scripts/event_explore.py`). Thứ tự: PS, UTAD và UT, SOW, LPSY. Đã xong ngày 10/11/2026: BC ([#19](https://github.com/trungvdn/wyckoff-agent/pull/19)), SOS ([#20](https://github.com/trungvdn/wyckoff-agent/pull/20)); AR(d), ST(d) theo BC mới, LPS theo SOS mới | L | – |
-| 4 | H9: làm lại bộ phát hiện range | Hai biến thể H9a (biên được kiểm tra nhiều lần), H9b (thêm biến động co lại) so với ba bản placebo; tiêu chí đã chốt ngày 10/11/2026 trong [bản đăng ký](h9-preregistration.md) (lý do: [điều tra H8](h8-investigation.md)). Còn lại: module placebo dùng chung (phần lõi của #3), hai biến thể sau khóa cấu hình, `scripts/h9_eval.py`, chạy và ghi kết quả | L | – |
 
 ## Để sau
 
