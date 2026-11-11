@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { useCourseProgress } from "@/lib/course";
-import { lessonHref } from "@/lib/market";
+import { COURSE_HREF, lessonHref } from "@/lib/market";
 import type { CourseOutline } from "@/lib/types";
 
 type Chapter = CourseOutline["chapters"][number];
@@ -19,9 +19,9 @@ function Bar({ value, total }: { value: number; total: number }) {
   );
 }
 
-/** /khoa-hoc: tiến độ, thẻ từng chương, danh sách bài theo Part. Tiến độ đọc từ localStorage. */
+/** /khoa-hoc/<khóa>: tiến độ, thẻ từng chương, danh sách bài theo Part. Tiến độ đọc từ localStorage. */
 export function CourseOverview({ outline }: { outline: CourseOutline }) {
-  const progress = useCourseProgress();
+  const progress = useCourseProgress(outline.id);
   const done = new Set(progress.done);
   const all = outline.chapters.flatMap(lessonsOf);
   const doneCount = all.filter((x) => done.has(x.id)).length;
@@ -36,14 +36,19 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
       <main className="flex flex-col gap-4 sm:gap-5">
         <Card className="gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex min-w-0 flex-col gap-2">
-            <h1 className="m-0 text-2xl font-semibold text-fg">Khóa học Wyckoff</h1>
-            <p className="m-0 text-fg-2">
+            <nav aria-label="Vị trí" className="text-[13px] text-muted">
+              <Link href={COURSE_HREF} className="hover:text-fg">Khóa học</Link>
+              {" / "}{outline.provider}
+            </nav>
+            <h1 className="m-0 text-2xl font-semibold text-fg">{outline.title}</h1>
+            <p className="m-0 max-w-2xl leading-relaxed text-fg-2">{outline.description}</p>
+            <p className="m-0 text-[13px] text-muted">
               {outline.chapters.length} chương · {outline.total_lessons} bài · đã học {doneCount}
             </p>
             <div className="w-full max-w-sm"><Bar value={doneCount} total={outline.total_lessons} /></div>
           </div>
           {resume && (
-            <Link href={lessonHref(resume.id)} className="flex min-h-11 max-w-full flex-none items-center justify-center rounded-lg bg-pos px-[18px] py-2 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
+            <Link href={lessonHref(outline.id, resume.id)} className="flex min-h-11 max-w-full flex-none items-center justify-center rounded-lg bg-pos px-[18px] py-2 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
               <span className="truncate">{started ? "Học tiếp" : "Bắt đầu"}: {resume.number || resume.title}</span>
             </Link>
           )}
@@ -87,7 +92,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
                   <ol className="m-0 mb-2 flex list-none flex-col p-0">
                     {p.lessons.map((x) => (
                       <li key={x.id}>
-                        <Link href={lessonHref(x.id)} className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-raised sm:pl-6">
+                        <Link href={lessonHref(outline.id, x.id)} className="flex min-h-11 items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-raised sm:pl-6">
                           <span aria-hidden="true" className={cx("w-4 flex-none text-center", done.has(x.id) ? "text-pos" : x.id === resume?.id ? "text-event" : "text-faint")}>
                             {done.has(x.id) ? "✓" : x.id === resume?.id ? "▸" : "○"}
                           </span>

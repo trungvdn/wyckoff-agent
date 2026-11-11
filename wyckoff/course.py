@@ -1,7 +1,8 @@
 """Khóa học Wyckoff (#37): tách tài liệu Markdown thành bài học, dựng slide và kiểm tra slide do LLM sinh.
 
 Nguồn là các file `chapter-NN-*.md` trong `WYCKOFF_COURSE_DIR` (mặc định `docs/wyckoff`, không commit).
-Mỗi mục đánh số (`# 5.24 Spring`) là một bài; đoạn mở đầu của mỗi Part là một bài riêng.
+Mỗi mục đánh số (`# 5.24 Spring`, `## 7.1. ...`) là một bài; đoạn mở đầu của mỗi Part (`Part I`, `Phần A – ...`)
+là một bài riêng. File trùng số chương hoặc tên không đúng mẫu (bản nháp) bị bỏ qua.
 Slide do `scripts/build_course.py` sinh bằng LLM và lưu ở `WYCKOFF_COURSE_SLIDES_DIR/<mã bài>.json`;
 bài chưa sinh thì dùng slide theo mẫu (`template_slides`) dựng thẳng từ cấu trúc Markdown, nên trang
 khóa học chạy được khi không có LLM.
@@ -29,17 +30,30 @@ MIN_SLIDES, MAX_SLIDES = 4, 14
 MAX_ITEMS, MAX_ITEM_CHARS, MAX_TITLE_CHARS, MAX_NOTES_CHARS = 6, 180, 90, 700
 
 # Tên chương khi file không có frontmatter `chapter_title`
-CHAPTER_TITLES = {1: "Giới thiệu", 2: "Composite Man", 3: "Ba định luật của Wyckoff", 4: "Chu kỳ thị trường",
-                  5: "Accumulation", 6: "Distribution"}
+# Các khóa học hiển thị ở /khoa-hoc. Hiện chỉ có một khóa, đọc từ WYCKOFF_COURSE_DIR.
+COURSES: dict[str, dict[str, str]] = {
+    "wyckoff": {
+        "title": "Phương pháp Wyckoff",
+        "provider": "Wyckoff Agent",
+        "kind": "Khóa học",
+        "description": "Tư duy ra quyết định dựa trên bằng chứng, Composite Man, ba định luật, chu kỳ thị trường, "
+                       "Accumulation, Distribution, giá và khối lượng.",
+    },
+}
 
-_FILE_RE = re.compile(r"^chapter-(\d+)-.*\.md$")
+CHAPTER_TITLES = {1: "Giới thiệu", 2: "Composite Man", 3: "Ba định luật của Wyckoff", 4: "Chu kỳ thị trường",
+                  5: "Accumulation", 6: "Distribution", 7: "Price & Volume", 8: "Market Psychology",
+                  9: "Decision Framework"}
+
+# Tên file chỉ gồm chữ thường, số, gạch nối: bản nháp như "chapter-09-markup(draft).md" bị bỏ qua
+_FILE_RE = re.compile(r"^chapter-(\d+)-[a-z0-9-]+\.md$")
 _HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
-_PART_RE = re.compile(r"^Part\s+([IVX]+)\b", re.I)
-_LESSON_RE = re.compile(r"^(\d+)\.(\d+)\s+(.+)$")
-_FLAT_LESSON_RE = re.compile(r"^(\d+)\.\s+(.+)$")      # chương 1: "# 3. The Problem ..."
+_PART_RE = re.compile(r"^(?:Part\s+([IVX]+)|Phần\s+([A-Z]))\b\s*(?:[–:-]\s*(.+))?$", re.I)   # "Part II", "Phần A – Tên"
+_LESSON_RE = re.compile(r"^(\d+)\.(\d+)\.?\s+(.+)$")     # "5.24 Spring", "7.1. Hiểu lầm ..."
+_FLAT_LESSON_RE = re.compile(r"^(\d+)\.\s+(.+)$")      # chương 1: "## 3. Hạn chế ..."
+_CHAPTER_HEADING_RE = re.compile(r"^(?:Chương|Chapter)\s+0*(\d+)\s*[–:-]\s*(.+)$", re.I)
 _LESSON_ID_RE = re.compile(r"^\d+-(\d+|p\d+)$")
 _MIN_INTRO_CHARS = 400
-_ROMAN = {"I": 1, "V": 5, "X": 10}
 
 
 class CourseNotFound(LookupError):
@@ -76,14 +90,6 @@ class Chapter:
 
 # ------------------------------------------------------------------ đọc tài liệu
 
-def _roman(s: str) -> int:
-    total = 0
-    for a, b in zip(s, s[1:] + " "):
-        v = _ROMAN[a]
-        total += -v if b in _ROMAN and _ROMAN[b] > v else v
-    return total
-
-
 def _strip_frontmatter(text: str) -> tuple[dict[str, str], str]:
     if not text.startswith("---"):
         return {}, text
@@ -113,11 +119,12 @@ def _plain_len(md: str) -> int:
 def parse_chapter(number: int, text: str) -> Chapter:
     """Tách một chương thành Part và bài. Heading trong khối ``` không được tính."""
     meta, body = _strip_frontmatter(text.replace("\r\n", "\n"))
-    chapter = Chapter(number, meta.get("chapter_title") or CHAPTER_TITLES.get(number) or f"Chương {number}")
+    chapter = Chapter(number, meta.get("chapter_title") or "")
     part = Part("", "")
     current: tuple[str, str, str] | None = None     # (id, số, tên) của bài đang gom
     buf: list[str] = []
     awaiting_part_title = False
+    flat_chapter = False        # chương đánh số một cấp (chương 1): mục X.Y bên trong chỉ là đề mục con
     in_fence = False
 
     def flush() -> None:
@@ -128,7 +135,7 @@ def parse_chapter(number: int, text: str) -> Chapter:
             # Đoạn trước bài đầu tiên của Part: đủ dài thì thành bài mở đầu
             if part.number and _plain_len(md) >= _MIN_INTRO_CHARS:
                 title = f"Mở đầu Part {part.number}" + (f": {part.title}" if part.title else "")
-                part.lessons.append(Lesson(f"{number}-p{_roman(part.number)}", "", title, number, part.number, md))
+                part.lessons.append(Lesson(f"{number}-p{len(chapter.parts) + 1}", "", title, number, part.number, md))
             return
         lesson_id, num, title = current
         part.lessons.append(Lesson(lesson_id, num, title, number, part.number, md))
@@ -150,19 +157,24 @@ def parse_chapter(number: int, text: str) -> Chapter:
         if pm:
             flush()
             close_part()
-            part = Part(pm.group(1).upper(), "")
-            awaiting_part_title = True
+            part = Part((pm.group(1) or pm.group(2)).upper(), (pm.group(3) or "").strip())
+            awaiting_part_title = not part.title      # "Part I": tên nằm ở heading kế tiếp
             continue
         lm = _LESSON_RE.match(heading)
         flat = None if lm else _FLAT_LESSON_RE.match(heading)
-        if lm and int(lm.group(1)) == number:
+        if lm and int(lm.group(1)) == number and not flat_chapter:
             flush()
             current = (f"{number}-{int(lm.group(2))}", f"{number}.{int(lm.group(2))}", lm.group(3).strip())
             awaiting_part_title = False
             continue
-        if flat and m.group(1) == "#" and not chapter.parts and not part.number:
+        if flat and len(m.group(1)) <= 2 and not chapter.parts and not part.number:
             flush()
+            flat_chapter = True
             current = (f"{number}-{int(flat.group(1))}", f"{number}.{int(flat.group(1))}", flat.group(2).strip())
+            continue
+        cm = _CHAPTER_HEADING_RE.match(heading)
+        if cm and current is None and not chapter.parts and not part.number and int(cm.group(1)) == number:
+            chapter.title = chapter.title or cm.group(2).strip()     # "# Chương 1 – Giới thiệu ..."
             continue
         if awaiting_part_title:
             part.title = heading
@@ -171,6 +183,7 @@ def parse_chapter(number: int, text: str) -> Chapter:
         buf.append(line)
     flush()
     close_part()
+    chapter.title = chapter.title or CHAPTER_TITLES.get(number) or f"Chương {number}"
     return chapter
 
 
@@ -181,7 +194,7 @@ def load_chapters(course_dir: str | Path) -> list[Chapter]:
         return chapters
     for path in sorted(root.iterdir()):
         m = _FILE_RE.match(path.name)
-        if m:
+        if m and int(m.group(1)) not in {c.number for c in chapters}:      # trùng số chương: lấy file đầu theo tên
             ch = parse_chapter(int(m.group(1)), path.read_text(encoding="utf-8"))
             if ch.parts:
                 chapters.append(ch)
@@ -475,8 +488,10 @@ def save_slides(slides_dir: str | Path, lesson: Lesson, result: BuildResult) -> 
 class CourseStore:
     """Đọc tài liệu và slide cho API; nạp lại khi file `.md` thay đổi."""
 
-    def __init__(self, course_dir: str | Path, slides_dir: str | Path) -> None:
+    def __init__(self, course_dir: str | Path, slides_dir: str | Path, course_id: str = "wyckoff") -> None:
         self.course_dir, self.slides_dir = Path(course_dir), Path(slides_dir)
+        self.id = course_id
+        self.meta = {"id": course_id, **COURSES[course_id]}
         self._signature: tuple[Any, ...] | None = None
         self._chapters: list[Chapter] = []
 
@@ -512,7 +527,13 @@ class CourseStore:
                                     "slides": len(slides), "source": source})
                 parts.append({"number": p.number, "title": p.title, "lessons": lessons})
             chapters.append({"number": ch.number, "title": ch.title, "parts": parts})
-        return {"chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
+        return {**self.meta, "chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
+
+    def summary(self) -> dict[str, Any]:
+        """Thẻ khóa học ở trang danh sách: thông tin chung, số chương, số bài và mã các bài (để tính tiến độ)."""
+        chapters = self.chapters()
+        return {**self.meta, "chapters": len(chapters), "total_lessons": sum(len(c.lessons) for c in chapters),
+                "lesson_ids": [x.id for c in chapters for x in c.lessons]}
 
     def lesson(self, lesson_id: str) -> dict[str, Any]:
         if not _LESSON_ID_RE.match(lesson_id):
@@ -532,6 +553,7 @@ class CourseStore:
             return {"id": y.id, "number": y.number, "title": y.title}
 
         return {"id": x.id, "number": x.number, "title": x.title,
+                "course": {"id": self.id, "title": self.meta["title"]},
                 "chapter": {"number": ch.number, "title": ch.title},
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],

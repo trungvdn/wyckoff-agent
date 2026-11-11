@@ -70,14 +70,17 @@ Spring là phép thử cuối.
 - Quay lại trong range
 """
 
-FLAT = """# Chapter 1 - Introduction
+FLAT = """# Chương 1 – Giới thiệu về phương pháp
+# Chapter 01 – Introduction
 
-# 1. Purpose
+## 1. Purpose
 
 - Learn to think
 - Not to predict
 
-# 2. Why
+### 1.1. Mục con không phải bài
+
+## 2. Why
 
 - First reason
 - Second reason
@@ -102,11 +105,22 @@ def test_parse_chapter_splits_parts_and_lessons(chapter):
 
 
 def test_parse_flat_chapter_without_parts():
-    """Chương 1 đánh số kiểu "# 1. ..." và không chia Part."""
+    """Chương 1 đánh số kiểu "## 1. ..." (hoặc "# 1. ..."), không chia Part; tên chương lấy từ heading đầu."""
     ch = parse_chapter(1, FLAT)
-    assert ch.title == "Giới thiệu"
+    assert ch.title == "Giới thiệu về phương pháp"
     assert [(x.id, x.number, x.title) for x in ch.lessons] == [("1-1", "1.1", "Purpose"), ("1-2", "1.2", "Why")]
-    assert ch.parts[0].number == ""
+    assert ch.parts[0].number == "" and "1.1. Mục con không phải bài" in ch.lessons[0].markdown
+    assert [x.id for x in parse_chapter(1, FLAT.replace("## ", "# ")).lessons] == ["1-1", "1-2"]
+    assert parse_chapter(1, "# 1. A\n\n- a\n- b\n").title == "Giới thiệu"      # không có heading chương
+
+
+def test_parse_lettered_parts_and_dotted_numbers():
+    """Chương 7, 9: "# Phần A – Tên" là Part, "## 7.1. Tên" là bài."""
+    ch = parse_chapter(7, "# Chương 07 – Price & Volume\n\n# Phần A – Bằng chứng\n\n## 7.1. Hiểu lầm\n\n- a\n- b\n\n"
+                          "### 7.1.1 Mục con\n\n# Phần B – Nỗ lực\n\n## 7.2. Kết quả\n\n- c\n- d\n")
+    assert ch.title == "Price & Volume"
+    assert [(p.number, p.title, [x.id for x in p.lessons]) for p in ch.parts] == [("A", "Bằng chứng", ["7-1"]), ("B", "Nỗ lực", ["7-2"])]
+    assert ch.lessons[0].title == "Hiểu lầm" and "7.1.1 Mục con" in ch.lessons[0].markdown
 
 
 def test_parse_crlf_same_as_lf(chapter):
@@ -186,6 +200,9 @@ def dirs(tmp_path):
     (src / "chapter-07-thu.md").write_text(CHAPTER, encoding="utf-8")
     (src / "chapter-01-intro.md").write_text(FLAT, encoding="utf-8")
     (src / "README.md").write_text("# 9.1 Không phải chương", encoding="utf-8")
+    # Bản nháp và file trùng số chương không được nạp
+    (src / "chapter-07-thu(draft).md").write_text(CHAPTER.replace("7.1 Bài toán", "7.1 Nháp"), encoding="utf-8")
+    (src / "chapter-07-zz-ban-khac.md").write_text(CHAPTER.replace("7.1 Bài toán", "7.1 Trùng"), encoding="utf-8")
     return src, out
 
 
@@ -194,7 +211,10 @@ def test_store_outline_and_lesson(dirs):
     store = CourseStore(src, out)
     outline = store.outline()
     assert [c["number"] for c in outline["chapters"]] == [1, 7] and outline["total_lessons"] == 6
+    assert outline["id"] == "wyckoff" and outline["title"] == "Phương pháp Wyckoff"
+    assert store.summary()["lesson_ids"] == ["1-1", "1-2", "7-p1", "7-1", "7-2", "7-3"] and store.summary()["chapters"] == 2
     spring = store.lesson("7-3")
+    assert spring["course"] == {"id": "wyckoff", "title": "Phương pháp Wyckoff"}
     assert spring["source"] == "template" and spring["prev"]["id"] == "7-2" and spring["next"] is None
     assert spring["part"] == {"number": "II", "title": "Sự kiện"} and [x["id"] for x in spring["siblings"]] == ["7-3"]
     assert store.lesson("1-1")["prev"] is None and store.lesson("1-2")["next"]["id"] == "7-p1"
@@ -219,27 +239,33 @@ def test_store_reloads_when_source_changes(dirs):
     src, out = dirs
     store = CourseStore(src, out)
     assert store.outline()["total_lessons"] == 6
-    (src / "chapter-01-intro.md").write_text(FLAT + "\n# 3. More\n\n- a\n- b\n", encoding="utf-8")
+    (src / "chapter-01-intro.md").write_text(FLAT + "\n## 3. More\n\n- a\n- b\n", encoding="utf-8")
     assert store.outline()["total_lessons"] == 7
 
 
 def test_api_course(dirs):
     src, out = dirs
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
-    outline = c.get("/api/course").json()
+    listing = c.get("/api/courses").json()
+    assert [(x["id"], x["chapters"], x["total_lessons"]) for x in listing] == [("wyckoff", 2, 6)]
+    outline = c.get("/api/courses/wyckoff").json()
     assert outline["total_lessons"] == 6
     first = outline["chapters"][1]["parts"][0]["lessons"][0]
     assert first == {"id": "7-p1", "number": "", "title": "Mở đầu Part I: Vì sao cần range?",
                      "slides": first["slides"], "source": "template"}
-    r = c.get("/api/course/7-1")
+    r = c.get("/api/courses/wyckoff/7-1")
     assert r.status_code == 200 and r.json()["markdown"].startswith("Quỹ muốn mua")
+    assert r.json()["title"] == "Bài toán thanh khoản"
     for bad in ("7-99", "khong-co", "..%2F..%2Fsecret"):
-        assert c.get(f"/api/course/{bad}").status_code == 404
+        assert c.get(f"/api/courses/wyckoff/{bad}").status_code == 404
+    assert c.get("/api/courses/khong-co").status_code == 404 and c.get("/api/courses/khong-co/7-1").status_code == 404
 
 
 def test_api_course_without_material(tmp_path):
-    """Chưa có tài liệu (máy mới, CI): mục lục rỗng chứ không lỗi."""
+    """Chưa có tài liệu (máy mới, CI): danh sách và mục lục rỗng chứ không lỗi."""
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
                                        course_slides_dir=str(tmp_path / "slides"))))
-    assert c.get("/api/course").json() == {"chapters": [], "total_lessons": 0}
-    assert c.get("/api/course/1-1").status_code == 404
+    assert c.get("/api/courses").json() == []
+    outline = c.get("/api/courses/wyckoff").json()
+    assert outline["chapters"] == [] and outline["total_lessons"] == 0
+    assert c.get("/api/courses/wyckoff/1-1").status_code == 404

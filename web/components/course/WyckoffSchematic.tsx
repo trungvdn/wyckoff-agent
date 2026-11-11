@@ -54,11 +54,23 @@ const PHASES: { name: string; from: number; to: number }[] = [
 ];
 
 /** Sơ đồ trading range dạng nét vẽ; `highlight` là tên một điểm (SC, Spring...) hoặc một pha (A–E). */
-export function WyckoffSchematic({ diagram, highlight, className }: { diagram: "accumulation" | "distribution"; highlight: string; className?: string }) {
+export function WyckoffSchematic({ diagram, highlight, className, decorative }: {
+  diagram: "accumulation" | "distribution";
+  highlight: string;
+  className?: string;
+  /** Dùng làm hình trang trí (ảnh bìa thẻ khóa học): ẩn với trình đọc màn hình */
+  decorative?: boolean;
+}) {
   const d = DIAGRAMS[diagram];
   const what = PHASES.some((p) => p.name === highlight) ? `pha ${highlight}` : highlight;
   return (
-    <svg viewBox="0 0 520 262" role="img" aria-label={`${d.label}, tô sáng ${what}`} className={cx("h-auto w-full", className)}>
+    <svg
+      viewBox="0 0 520 262"
+      role={decorative ? undefined : "img"}
+      aria-hidden={decorative || undefined}
+      aria-label={decorative ? undefined : highlight ? `${d.label}, tô sáng ${what}` : d.label}
+      className={cx("h-auto w-full", className)}
+    >
       {PHASES.map((p) => {
         const on = p.name === highlight;
         return (

@@ -13,8 +13,15 @@ export const COURSE_HREF = "/khoa-hoc";
 /** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */
 export const LESSON_ID_RE = /^\d+-(\d+|p\d+)$/;
 
-export function lessonHref(id: string): string {
-  return `${COURSE_HREF}/${id}`;
+/** Mã khóa học trên URL: "wyckoff". */
+export const COURSE_ID_RE = /^[a-z0-9-]{1,40}$/;
+
+export function courseHref(courseId: string): string {
+  return `${COURSE_HREF}/${courseId}`;
+}
+
+export function lessonHref(courseId: string, id: string): string {
+  return `${COURSE_HREF}/${courseId}/${id}`;
 }
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
 export const SESSION_COOKIE = "wyckoff_session";

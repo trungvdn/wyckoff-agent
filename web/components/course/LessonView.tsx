@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, cx } from "@/components/ui/Card";
 import { recordProgress, useCourseProgress } from "@/lib/course";
-import { COURSE_HREF, lessonHref } from "@/lib/market";
+import { COURSE_HREF, courseHref, lessonHref } from "@/lib/market";
 import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
 import { SlideView } from "./SlideView";
@@ -28,11 +28,11 @@ function NavButton({ onClick, disabled, children, name }: { onClick: () => void;
   );
 }
 
-function LessonLink({ to, dir }: { to: LessonRef | null; dir: "prev" | "next" }) {
+function LessonLink({ courseId, to, dir }: { courseId: string; to: LessonRef | null; dir: "prev" | "next" }) {
   if (!to) return <span />;
   return (
     <Link
-      href={lessonHref(to.id)}
+      href={lessonHref(courseId, to.id)}
       className={cx("flex min-h-11 min-w-0 flex-col justify-center rounded-lg border border-line px-4 py-2 transition-colors hover:border-muted", dir === "next" && "items-end text-right")}
     >
       <span className="text-xs text-muted">{dir === "prev" ? "← Bài trước" : "Bài sau →"}</span>
@@ -45,7 +45,8 @@ function LessonLink({ to, dir }: { to: LessonRef | null; dir: "prev" | "next" })
 export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const [tab, setTab] = useState<Tab>("slides");
   const [index, setIndex] = useState(0);
-  const progress = useCourseProgress();
+  const courseId = lesson.course.id;
+  const progress = useCourseProgress(courseId);
   const total = lesson.slides.length;
   const slide = lesson.slides[index];
 
@@ -53,13 +54,13 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
     (to: number) => {
       const next = Math.min(Math.max(to, 0), total - 1);
       setIndex(next);
-      recordProgress(lesson.id, next, next === total - 1);
+      recordProgress(courseId, lesson.id, next, next === total - 1);
     },
-    [lesson.id, total],
+    [courseId, lesson.id, total],
   );
 
   // Mở bài là ghi nhận "đang học"; bài chỉ có một slide thì coi như đã xem hết
-  useEffect(() => recordProgress(lesson.id, 0, total <= 1), [lesson.id, total]);
+  useEffect(() => recordProgress(courseId, lesson.id, 0, total <= 1), [courseId, lesson.id, total]);
 
   useEffect(() => {
     if (tab !== "slides") return;
@@ -88,6 +89,8 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
           <div className="min-w-0 flex-1">
             <nav aria-label="Vị trí" className="text-[13px] text-muted">
               <Link href={COURSE_HREF} className="hover:text-fg">Khóa học</Link>
+              {" / "}
+              <Link href={courseHref(courseId)} className="hover:text-fg">{lesson.course.title}</Link>
               {" / "}Chương {lesson.chapter.number}: {lesson.chapter.title}
               {lesson.part.number && <>{" / "}Part {lesson.part.number}</>}
             </nav>
@@ -105,7 +108,7 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
               {lesson.siblings.map((x) => (
                 <li key={x.id}>
                   <Link
-                    href={lessonHref(x.id)}
+                    href={lessonHref(courseId, x.id)}
                     aria-current={x.id === lesson.id ? "page" : undefined}
                     className={cx(
                       "flex items-start gap-2 rounded-lg px-3 py-2 text-[13px] leading-snug transition-colors",
@@ -149,8 +152,8 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
         </div>
 
         <div className="grid grid-cols-2 gap-3">
-          <LessonLink to={lesson.prev} dir="prev" />
-          <LessonLink to={lesson.next} dir="next" />
+          <LessonLink courseId={courseId} to={lesson.prev} dir="prev" />
+          <LessonLink courseId={courseId} to={lesson.next} dir="next" />
         </div>
       </main>
     </>

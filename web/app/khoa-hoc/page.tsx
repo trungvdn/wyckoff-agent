@@ -1,23 +1,23 @@
 import type { Metadata } from "next";
-import { CourseOverview } from "@/components/course/CourseOverview";
+import { CourseCatalog } from "@/components/course/CourseCatalog";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card } from "@/components/ui/Card";
-import { ApiError, getCourse } from "@/lib/api";
+import { ApiError, getCourses } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Khóa học" };
 
-/** /khoa-hoc: mục lục khóa học Wyckoff. Tài liệu và slide do FastAPI đọc (wyckoff/course.py). */
-export default async function CoursePage() {
-  const result = await getCourse().catch((err: unknown) => {
+/** /khoa-hoc: danh sách khóa học. Bấm một thẻ để mở /khoa-hoc/<mã khóa>. */
+export default async function CoursesPage() {
+  const result = await getCourses().catch((err: unknown) => {
     if (err instanceof ApiError) return err;
     throw err; // lỗi không lường trước -> error.tsx
   });
   if (result instanceof ApiError) {
-    const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được khóa học";
+    const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được danh sách khóa học";
     return <ErrorPanel title={title} message={result.message} />;
   }
-  if (!result.chapters.length) {
+  if (!result.length) {
     return (
       <>
         <SetStatus kind="ok" text="Chưa có tài liệu" />
@@ -30,5 +30,5 @@ export default async function CoursePage() {
       </>
     );
   }
-  return <CourseOverview outline={result} />;
+  return <CourseCatalog courses={result} />;
 }

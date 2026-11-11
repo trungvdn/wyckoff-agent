@@ -18,7 +18,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | ScenarioCard, AskAgent (dùng chung diễn giải qua ExplanationContext) | `components/dashboard/*` | Client |
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
-| Khóa học: mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[lesson]/page.tsx`, `components/course/*`, `lib/course.ts` | Server; `CourseOverview`, `LessonView` là Client |
+| Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView` là Client |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
 
 Token màu, font và breakpoint `wide` (> 1080px) khai báo trong `app/globals.css` (`@theme`); tên lớp Tailwind theo token:
@@ -175,7 +175,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
-| GET | `/api/course`, `/api/course/{lesson_id}` | Khóa học: mục lục; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
+| GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
 | GET | `/api/quote/{symbol}` | Giá đóng cửa gần nhất: `{symbol, close, as_of}` |
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
@@ -277,7 +277,7 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 
 ## Khóa học
 
-Đường dẫn `/khoa-hoc` và `/khoa-hoc/<mã bài>`; cách tách bài, kiểu slide, lệnh sinh slide và API ở [course.md](course.md). Menu có sáu mục: dưới 640px xếp hai hàng ba tab.
+Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Cách tách bài, kiểu slide, lệnh sinh slide và API ở [course.md](course.md). Menu có sáu mục: dưới 640px xếp hai hàng ba tab.
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 

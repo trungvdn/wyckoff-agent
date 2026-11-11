@@ -2,12 +2,15 @@
 
 Cập nhật: 11/11/2026. Roadmap #37.
 
-Trang `/khoa-hoc` dựng khóa học từ tài liệu Markdown: mỗi bài có một bộ slide và nguyên văn bài đọc. Video chưa làm.
+Trang `/khoa-hoc` liệt kê các khóa học; mỗi khóa dựng từ tài liệu Markdown, mỗi bài có một bộ slide và nguyên văn bài đọc. Hiện có một khóa, mã `wyckoff` ("Phương pháp Wyckoff"). Video chưa làm.
+
+Khóa học khai báo ở `COURSES` trong `wyckoff/course.py` (tên, đơn vị, loại, mô tả) và gắn với một `CourseStore` trong `wyckoff/web/app.py`. Thêm khóa mới: thêm một mục vào `COURSES` và một `CourseStore` trỏ tới thư mục tài liệu của khóa đó.
 
 ## Tài liệu nguồn
 
 - Đặt ở `docs/wyckoff/`, tên file `chapter-NN-ten.md`. Thư mục này **không commit** (`.gitignore`), vì nội dung khóa học dự kiến thu phí.
-- Hiện có 6 chương, 191 bài (đếm bằng `CourseStore.outline()` ngày 11/11/2026): chương 1 có 12 bài, chương 2 có 29, chương 3 có 27, chương 4 có 25, chương 5 và 6 mỗi chương 49.
+- Hiện có 9 chương, 219 bài (đếm bằng `CourseStore.outline()` ngày 11/11/2026): chương 1 có 12 bài, chương 2 có 29, chương 3 có 27, chương 4 có 25, chương 5 và 6 mỗi chương 49, chương 7 có 5, chương 8 có 18, chương 9 có 5.
+- Tên file chỉ gồm chữ thường, số và gạch nối. File không đúng mẫu (bản nháp như `chapter-09-markup(draft).md`) bị bỏ qua; hai file trùng số chương thì lấy file đứng trước theo tên.
 - Server đọc lại tài liệu khi file `.md` thay đổi, không cần khởi động lại.
 
 ## Cách tách bài (`wyckoff/course.py::parse_chapter`)
@@ -15,12 +18,14 @@ Trang `/khoa-hoc` dựng khóa học từ tài liệu Markdown: mỗi bài có m
 | Trong tài liệu | Thành |
 |---|---|
 | Heading `Part I`, `Part II`... | Một Part; heading ngay sau đó là tên Part |
-| Heading đánh số `5.24 Spring` | Một bài, mã `5-24` |
-| Chương 1: heading `# 3. ...` (không chia Part) | Một bài, mã `1-3` |
-| Đoạn giữa heading Part và bài đầu tiên, từ 400 ký tự chữ | Bài "Mở đầu Part II", mã `5-p2` |
+| Heading `Phần A – Tên` (chương 7, 9) | Một Part, tên nằm ngay trong heading |
+| Heading đánh số `5.24 Spring` hoặc `7.1. Tên` | Một bài, mã `5-24`, `7-1` |
+| Chương 1: heading `## 3. ...` (không chia Part) | Một bài, mã `1-3`; đề mục con `### 4.1. ...` nằm trong bài |
+| Đoạn giữa heading Part và bài đầu tiên, từ 400 ký tự chữ | Bài "Mở đầu Part II", mã `5-p2` (số là thứ tự của Part trong chương) |
+| Đoạn trước Part đầu tiên, hoặc trước bài đầu tiên của chương không chia Part | Không thành bài (tổng quan chương 7, 9; câu trích đầu chương 1) |
 | Phần sau bài cuối của Part (Tổng kết, Author's Reflection) | Thuộc bài cuối đó |
 
-Heading nằm trong khối ` ``` ` không được tính. Tên chương lấy từ `chapter_title` trong frontmatter, không có thì lấy ở `CHAPTER_TITLES`.
+Heading nằm trong khối ` ``` ` không được tính. Tên chương lấy từ `chapter_title` trong frontmatter, rồi heading `# Chương 1 – Tên` đầu file, cuối cùng là `CHAPTER_TITLES`.
 
 ## Slide
 
@@ -43,7 +48,7 @@ Có hai nguồn slide, trang web ghi rõ nguồn của từng bài:
 - **Theo mẫu** (`template_slides`): dựng thẳng từ đề mục, gạch đầu dòng, khối ` ``` ` và trích dẫn của bài. Tất định, không dùng LLM, không có lời giảng. Mọi bài đều có.
 - **AI soạn**: file `data/course/<mã bài>.json`. Chỉ được dùng khi qua `validate_slides`; file hỏng, sai phiên bản (`SLIDES_VERSION`) hoặc không qua kiểm tra thì bài quay về slide theo mẫu.
 
-Ngày 11/11/2026: 5 bài có slide AI soạn (chương 2 Part I: `2-p1`, `2-1` đến `2-4`), 186 bài dùng slide theo mẫu. Năm bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API.
+Ngày 11/11/2026: 17 bài có slide AI soạn (cả chương 1: `1-1` đến `1-12`; chương 2 Part I: `2-p1`, `2-1` đến `2-4`), 202 bài dùng slide theo mẫu. Mười bảy bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API. Sửa nội dung một bài thì chạy `python scripts/build_course.py --check`: slide không còn khớp bài (trích dẫn, con số) sẽ bị báo sai và bài quay về slide theo mẫu.
 
 ### Kiểm tra slide (`validate_slides`)
 
@@ -71,19 +76,22 @@ python scripts/build_course.py --check                          # kiểm tra cá
 
 ## Giao diện
 
-- `/khoa-hoc`: số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
-- `/khoa-hoc/<mã bài>`: tab Slide và tab Bài đọc. Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
-- Tiến độ lưu ở `localStorage` của trình duyệt (khóa `wyckoff.course.v1`): xem tới slide cuối thì bài tính là đã học. Tiến độ không đồng bộ giữa các máy; theo dõi ở server thuộc #45.
+- `/khoa-hoc`: mỗi khóa một thẻ (hình bìa là sơ đồ Accumulation, đơn vị, tên khóa, loại, số chương, số bài, mô tả, nhãn và thanh tiến độ). Bấm thẻ để mở khóa. Khóa chưa có tài liệu không hiện.
+- `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
+- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide và tab Bài đọc. Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
+- Ba trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
+- Tiến độ lưu ở `localStorage` của trình duyệt, riêng từng khóa (khóa `wyckoff.course.<mã khóa>.v1`): xem tới slide cuối thì bài tính là đã học. Tiến độ không đồng bộ giữa các máy; theo dõi ở server thuộc #45.
 - Chưa có tài liệu trên máy chủ thì trang báo "Chưa có tài liệu khóa học".
 
 ## API
 
-Cả hai route cần đăng nhập như mọi `/api/*`.
+Cả ba route cần đăng nhập như mọi `/api/*`.
 
 | Method | Path | Trả về |
 |---|---|---|
-| GET | `/api/course` | `{chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source}]}]}], total_lessons}`. Chưa có tài liệu: `chapters` rỗng |
-| GET | `/api/course/{lesson_id}` | `{id, number, title, chapter, part, siblings, slides, source, markdown, prev, next}`; `source` là `llm` hoặc `template`. Mã bài không có: 404 |
+| GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, description, chapters, total_lessons, lesson_ids}]`. Chưa có tài liệu: mảng rỗng |
+| GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source}]}]}], total_lessons}`. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
 
@@ -96,7 +104,7 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 ## Chưa làm
 
-- Slide AI soạn cho 186 bài còn lại.
+- Slide AI soạn cho 202 bài còn lại.
 - Video dạy học từ slide và lời giảng.
 - Bài tập, quiz, tiến độ ở server, bấm nhãn sự kiện trên dashboard mở đúng bài (#45).
 - Phân quyền theo gói đăng ký (#36).

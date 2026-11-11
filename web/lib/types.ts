@@ -513,7 +513,25 @@ export interface LessonRef {
   title: string;
 }
 
-export interface CourseOutline {
+/** Thông tin chung của một khóa học (wyckoff/course.py::COURSES). */
+export interface CourseInfo {
+  id: string;
+  title: string;
+  provider: string;
+  /** Loại nội dung hiện trên thẻ, ví dụ "Khóa học" */
+  kind: string;
+  description: string;
+}
+
+/** Thẻ khóa học ở trang danh sách. */
+export interface CourseSummary extends CourseInfo {
+  chapters: number;
+  total_lessons: number;
+  /** Mã mọi bài, để tính tiến độ từ localStorage */
+  lesson_ids: string[];
+}
+
+export interface CourseOutline extends CourseInfo {
   chapters: {
     number: number;
     title: string;
@@ -523,6 +541,7 @@ export interface CourseOutline {
 }
 
 export interface CourseLesson extends LessonRef {
+  course: { id: string; title: string };
   chapter: { number: number; title: string };
   part: { number: string; title: string };
   siblings: LessonRef[];
