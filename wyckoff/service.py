@@ -62,7 +62,8 @@ def update_symbol(symbol: str, cfg: Config, *, cache_dir: str | Path = "cache",
     kw: dict[str, Any] = {}
     if is_index(symbol, cfg):
         kw = {"check_limits": False, "source_fn": vnstock_index_source(
-            cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days)}
+            cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days,
+            fallback_sources=cfg.data.fallback_sources)}
     with_rate_limit_retry(lambda: get_ohlcv(symbol, start, cache_dir=Path(cache_dir), cfg=cfg.data, **kw), on_wait=on_wait)
 
 
@@ -122,7 +123,8 @@ def load_index(bench: str, cfg: Config, *, start: str, end: str | None = None, c
     """OHLCV ngày của chỉ số `bench`, gồm phần khởi động đủ cho SMA dài."""
     from wyckoff.data.fetcher import vnstock_index_source
 
-    src = vnstock_index_source(cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days)
+    src = vnstock_index_source(cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days,
+                               fallback_sources=cfg.data.fallback_sources)
     return get_ohlcv(bench, warmup_start(start, max(cfg.data.warmup_bars, cfg.market.sma_slow)), end,
                      cache_dir=cache_dir, source_fn=src, cfg=cfg.data, refresh=refresh, check_limits=False)
 

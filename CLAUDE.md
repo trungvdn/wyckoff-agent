@@ -9,7 +9,7 @@ Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python t
 - Code, comment, tài liệu và giao diện viết tiếng Việt; thuật ngữ Wyckoff giữ tiếng Anh (SC, AR, Spring, SOS...).
 - Số hiển thị kiểu Việt Nam (`1.725,36`, `06/11/2026`), giá tính bằng nghìn đồng (đã điều chỉnh).
 - Máy chạy Windows. Mã `DEMO` dùng dữ liệu tổng hợp (`wyckoff/synthetic.py`) nên test và demo chạy không cần mạng.
-- `vnstock` đang bị PyPI cách ly, `pip install -r requirements.txt` trên máy mới có thể lỗi; server chỉ đọc CSV trong `cache/`.
+- Dữ liệu lấy qua `vnstock` 6 (Open API công ty chứng khoán, nguồn DNSE dự phòng SSI), cần khóa đặt bằng `vnstock-oapi keys set <nguồn>`; bản 6 không còn `Quote`, `Listing`, nguồn VCI, KBS. Gói đang bị PyPI cách ly; server chỉ đọc CSV trong `cache/`.
 
 ## Lệnh
 
@@ -25,6 +25,7 @@ python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
+python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)

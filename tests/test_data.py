@@ -205,6 +205,81 @@ def test_fallback_stops_on_rate_limit() -> None:
     assert calls == ["a"]                      # không đốt thêm lượt gọi vào chiến lược khác
 
 
+def test_classify_vnstock6_rate_limit_kind() -> None:
+    class _Limited(Exception):
+        kind = "rate_limit"
+
+    assert classify_quota_error(_Limited("chờ rồi gọi lại")) is RateLimitError
+
+
+# ------------------------------------------------------------- vnstock 6
+
+import sys  # noqa: E402
+import types  # noqa: E402
+
+from wyckoff.data.fetcher import vnstock_source  # noqa: E402
+
+
+class _CredentialError(Exception):
+    kind = "credential"
+
+
+def _fake_vnstock(monkeypatch: pytest.MonkeyPatch, data: dict[str, pd.DataFrame | Exception],
+                  version: str = "6.0.0") -> list[tuple]:
+    """Module vnstock giả: Market(nguồn).equity(mã).ohlcv(...) trả `data[nguồn]` hoặc ném lỗi đó."""
+    calls: list[tuple] = []
+
+    class _Equity:
+        def __init__(self, source: str, symbol: str) -> None:
+            self.source, self.symbol = source, symbol
+
+        def ohlcv(self, **kw):
+            calls.append((self.source, self.symbol, kw))
+            out = data[self.source]
+            if isinstance(out, Exception):
+                raise out
+            return out
+
+    class _Market:
+        def __init__(self, source: str) -> None:
+            self.source = source
+
+        def equity(self, symbol: str) -> _Equity:
+            return _Equity(self.source, symbol)
+
+    monkeypatch.setitem(sys.modules, "vnstock", types.SimpleNamespace(Market=_Market, __version__=version))
+    return calls
+
+
+def test_vnstock6_equity_call_shape(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake_vnstock(monkeypatch, {"dnse": _raw("2024-01-01", 30)})
+    out = vnstock_source()("HPG", "2024-01-01", "2024-02-09")
+    assert len(out) == 30
+    source, symbol, kw = calls[0]
+    assert (source, symbol) == ("dnse", "HPG")
+    assert kw == {"start": "2024-01-01", "end": "2024-02-09", "interval": "1D", "compat": "v6"}
+
+
+def test_vnstock6_missing_key_skips_source(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Nguồn chính thiếu khóa: chỉ gọi một lần (không thử chia đoạn), chuyển sang nguồn dự phòng."""
+    calls = _fake_vnstock(monkeypatch, {"dnse": _CredentialError("Chưa có khoá"), "ssi": _raw("2024-01-01", 30)})
+    out = vnstock_source("DNSE", ("SSI",))("HPG", "2024-01-01", "2024-02-09")
+    assert [c[0] for c in calls] == ["dnse", "ssi"] and len(out) == 30
+
+
+def test_vnstock6_all_keys_missing_gives_hint(monkeypatch: pytest.MonkeyPatch) -> None:
+    _fake_vnstock(monkeypatch, {"dnse": _CredentialError("Chưa có khoá"), "ssi": _CredentialError("Chưa có khoá")})
+    with pytest.raises(RuntimeError, match="vnstock-oapi keys set"):
+        vnstock_source("DNSE", ("SSI",))("HPG", "2024-01-01", "2024-02-09")
+
+
+def test_vnstock_older_than_6_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = _fake_vnstock(monkeypatch, {"dnse": _raw("2024-01-01", 30)}, version="5.2.1")
+    with pytest.raises(RuntimeError, match="Cần vnstock >= 6"):
+        vnstock_source("DNSE", ())("HPG", "2024-01-01", "2024-02-09")
+    assert calls == []
+
+
 def test_retry_waits_then_succeeds() -> None:
     n = {"i": 0}
     slept: list[float] = []

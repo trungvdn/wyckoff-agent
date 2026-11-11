@@ -13,8 +13,8 @@ T = TypeVar("T")
 @dataclass(frozen=True)
 class DataConfig:
     offline: bool = False               # chỉ đọc CSV đã đồng bộ, không gọi nguồn dữ liệu (server, docs/deploy.md)
-    source: str = "VCI"                 # nguồn vnstock
-    fallback_sources: tuple[str, ...] = ("KBS",)  # thử thêm khi nguồn chính thiếu lịch sử
+    source: str = "DNSE"                # nguồn vnstock 6 (Open API công ty chứng khoán, cần khóa)
+    fallback_sources: tuple[str, ...] = ("SSI",)  # thử thêm khi nguồn chính thiếu lịch sử
     exchange: str = "HOSE"              # quyết định bước giá (tick)
     coverage_tolerance_days: int = 15   # dữ liệu bắt đầu muộn hơn start quá 15 ngày => coi là thiếu
     chunk_days: int = 365               # cỡ mỗi đoạn khi tải chia nhỏ theo năm
@@ -221,7 +221,7 @@ class MarketConfig:
     benchmarks: dict[str, str] = field(
         default_factory=lambda: {"HOSE": "VNINDEX", "HNX": "HNXINDEX", "UPCOM": "UPCOMINDEX"}
     )
-    index_source: str = "KBS"          # Market().index(...).ohlcv; dự phòng Quote(...) nguồn VCI
+    index_source: str = "DNSE"         # Market(nguồn).index(...).ohlcv; dự phòng theo data.fallback_sources
     sma_fast: int = 50
     sma_slow: int = 200
     slope_bars: int = 20               # SMA50 tăng/giảm so với 20 phiên trước
@@ -239,7 +239,7 @@ class MarketConfig:
 
 @dataclass(frozen=True)
 class BacktestConfig:
-    universe: str = "VN30"              # nhóm vnstock Listing().symbols_by_group
+    universe: str = "VN30"              # rổ chỉ số, vnstock Reference(nguồn).equity.list(group=...)
     start: str = "2018-01-01"
     horizons: tuple[int, ...] = (5, 20, 60)
     cost_pct: float = 0.3               # chi phí khứ hồi (phí + thuế bán), %

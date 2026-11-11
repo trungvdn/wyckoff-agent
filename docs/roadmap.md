@@ -14,7 +14,7 @@ Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
 
 | Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
 |---|---|---|---|
-| 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` bản Cộng đồng, như hiện nay | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
+| 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống (từ 11/11/2026; trước đó VCI, KBS qua `vnstock` 5) | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
 | 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48) |
 | 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
 
@@ -22,7 +22,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 
 ## Đang làm
 
-- [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 giữ `vnstock`; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
+- [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 dùng `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
 
 ## Tạm hoãn
 
@@ -85,7 +85,7 @@ Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-
 
 | # | Tính năng | Nội dung | Giai đoạn | Công sức | Phụ thuộc |
 |---|---|---|---|---|---|
-| 46 | Đối chiếu dữ liệu với công ty chứng khoán | Đăng ký Developer API (SSI FastConnect Data hoặc DNSE) bằng tài khoản của chủ hệ thống, viết nguồn thứ hai trong `wyckoff/data/fetcher.py`; so OHLCV, giá điều chỉnh, VN-Index với `cache/` của `vnstock`, báo chênh lệch và ảnh hưởng tới swing, range, sự kiện. Đọc điều khoản API trước khi dùng | 2 | M | #21 |
+| 46 | Đối chiếu dữ liệu với công ty chứng khoán | Fetcher đã chuyển sang `vnstock` 6 (DNSE, dự phòng SSI) ngày 11/11/2026. Còn lại: so OHLCV, giá điều chỉnh, VN-Index với `cache/` cũ tải bằng VCI, KBS (`scripts/check_vnstock.py --compare-cache`), báo chênh lệch và ảnh hưởng tới swing, range, sự kiện | 2 | M | #21 |
 | 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
 | 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
 
