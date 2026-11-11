@@ -49,10 +49,37 @@ Chưa có số liệu giá của C, D, E: tài liệu công khai của SSI và D
 5. Giới hạn tần suất gọi, cách tính phí (theo người dùng, theo request, trọn gói), thời hạn hợp đồng.
 6. Được lưu dữ liệu lâu dài trên server của mình không, và khi chấm dứt hợp đồng có phải xóa không?
 
-## Đề xuất
+## Hướng đã chốt: ba giai đoạn
 
-1. **Ngay bây giờ:** giữ phương án A cho dùng riêng. Không cần đổi gì trong code.
-2. **Trước khi bắt đầu #34:** gửi bộ câu hỏi trên tới ít nhất hai bên trong nhóm C và D, so giá và quyền hiển thị. Không làm #35 nếu chưa có nguồn cho phép hiển thị cho người dùng trả phí.
-3. **Về kỹ thuật:** `get_ohlcv` trong `wyckoff/data/loader.py` đã nhận `source_fn` bất kỳ, nên đổi nguồn chỉ cần viết thêm một hàm trong `fetcher.py` trả về OHLCV cùng chuẩn. Việc chính là kiểm tra lại giá điều chỉnh: so nguồn mới với `cache/` hiện có trên vài mã, vì chênh lệch điều chỉnh sẽ làm đổi swing, range và sự kiện.
+Người dùng chốt ngày 11/11/2026 (xem [roadmap](roadmap.md#giai-đoạn-dự-án)).
+
+### Giai đoạn 1: phát triển nội bộ (hiện tại)
+
+Dùng `vnstock` bản Cộng đồng (phương án A). Chỉ chủ hệ thống dùng, nằm trong phạm vi "cá nhân, học tập, nghiên cứu". Có thể làm cả tài khoản, gói đăng ký, phân quyền để kiểm tra chúng chạy đúng, miễn là không mở cho người khác và thanh toán chỉ chạy sandbox.
+
+### Giai đoạn 2: thử nghiệm với Developer API
+
+Đăng ký Developer API của công ty chứng khoán (SSI FastConnect Data hoặc DNSE) bằng tài khoản của chủ hệ thống, dùng để đối chiếu với dữ liệu `vnstock` (#46). Đây là khách hàng dùng dữ liệu cho chính mình nên nhiều khả năng nằm trong điều khoản API; vẫn phải đọc điều khoản trước khi dùng.
+
+Về kỹ thuật: `get_ohlcv` trong `wyckoff/data/loader.py` đã nhận `source_fn` bất kỳ, nên chỉ cần viết thêm một hàm trong `fetcher.py` trả về OHLCV cùng chuẩn. Việc chính là so giá điều chỉnh với `cache/` hiện có, vì chênh lệch điều chỉnh sẽ làm đổi swing, range và sự kiện.
+
+### Giai đoạn 3: OAuth của công ty chứng khoán
+
+Ý tưởng: người dùng ủy quyền qua OAuth, hệ thống lấy dữ liệu bằng token của chính người đó. Hướng này có lợi vì dữ liệu đi theo quan hệ khách hàng của từng người với công ty chứng khoán, không phải hệ thống tự phân phối dữ liệu. Nhưng chưa chắc hợp pháp và chưa chắc làm được về kỹ thuật, vì những điểm sau:
+
+1. **Phạm vi của token.** OAuth của công ty chứng khoán thường cấp quyền với tài khoản (số dư, lệnh, danh mục). Dữ liệu thị trường lấy bằng token người dùng có thể chỉ dành cho chính người đó xem, không cho bên thứ ba lưu và dùng lại.
+2. **Dữ liệu dùng chung.** Engine, trình quét, trang thị trường và `cache/` dùng một bộ dữ liệu cho mọi người. Lấy bằng token của người A rồi hiển thị cho người B là phân phối lại. Muốn tránh thì mỗi người chỉ được thấy dữ liệu lấy bằng token của mình, nghĩa là quét toàn thị trường riêng cho từng người: tốn tài nguyên và dễ vượt giới hạn tần suất.
+3. **Phải là đối tác.** Theo [Thời báo Tài chính](https://thoibaotaichinhvietnam.vn/xay-nen-phap-ly-mo-duong-cho-he-sinh-thai-dau-tu-so-200229.html), dự thảo Thông tư của Bộ Tài chính đề xuất công ty chứng khoán công khai danh sách đối tác kết nối qua Open API và kiểm soát phạm vi truy cập dữ liệu. Nếu được ban hành, nhiều khả năng phải ký hợp tác với từng công ty. Chưa kiểm tra trạng thái của văn bản này.
+4. **Dữ liệu cá nhân.** Token và danh mục là dữ liệu cá nhân theo Nghị định 13/2023: cần đồng ý của người dùng, mã hóa, cho phép thu hồi.
+5. **Người không có tài khoản.** Người dùng không mở tài khoản ở công ty đã kết nối thì không có dữ liệu, nên gói miễn phí và khóa học (#37, #45) vẫn cần một nguồn khác.
+
+Câu hỏi cho công ty chứng khoán và luật sư (#48):
+
+1. Ứng dụng bên thứ ba có được lấy dữ liệu thị trường bằng token OAuth của khách hàng không? Có được lưu lại không, lưu bao lâu?
+2. Kết quả tính từ dữ liệu đó (nhãn giai đoạn, sự kiện, kết quả quét) có được hiển thị cho người dùng khác không?
+3. Có phải ký thỏa thuận đối tác không? Điều kiện và phí?
+4. Dịch vụ thu phí, mô tả trạng thái kỹ thuật và quy tắc người dùng tự đặt, có bị xem là tư vấn đầu tư chứng khoán không?
+
+Nếu câu trả lời là không được phép, phương án dự phòng là hợp đồng dữ liệu (D hoặc E).
 
 Quyết định chọn nguồn và ký hợp đồng thuộc về người dùng.
