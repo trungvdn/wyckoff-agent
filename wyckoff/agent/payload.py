@@ -21,7 +21,8 @@ from wyckoff.revision import structure_title
 from wyckoff.stages import MARKDOWN
 from wyckoff.strength import STRONG, WEAK, TrendStrength
 
-PAYLOAD_VERSION = "12"  # v12 (10/11/2026): revision.events có SOS theo định nghĩa mới (sos_definition, scope); không còn chèn SOS của nhật ký
+PAYLOAD_VERSION = "13"  # v13 (11/11/2026): revision.events có PS theo định nghĩa mới (ps_definition), PS của SC mở cấu trúc thuộc cấu trúc
+# v12 (10/11/2026): revision.events có SOS theo định nghĩa mới (sos_definition, scope); không còn chèn SOS của nhật ký
 # v11 (10/11/2026): revision.events có BC theo định nghĩa mới (bc_definition); AR(d), ST(d) theo BC mới
 # v10 (06/11/2026): revision.structure, cấu trúc còn hiệu lực kèm mức bằng chứng
 # v9 (05/11/2026): revision (tiềm năng / xác nhận / bác bỏ, chỉ ghi nhận); stage_history.revision_status
@@ -156,8 +157,8 @@ def _revision_block(result: AnalysisResult, range_id: int | None) -> dict[str, A
     if rng is not None:
         own += [e for e in rv.events if e.kind in (EventType.SC, EventType.BC) and rv.status_of(e) == "confirmed"
                 and rng.start_date - pd.Timedelta(days=45) <= e.date <= rng.confirmed_date]
-        # AR, ST của cao trào mở cấu trúc thuộc cấu trúc dù chưa gắn với range nào
-        own += [e for e in rv.events if e.kind in (EventType.AR, EventType.AR_D, EventType.ST, EventType.ST_D) and rv.status_of(e) == "confirmed"
+        # PS, AR, ST của cao trào mở cấu trúc thuộc cấu trúc dù chưa gắn với range nào
+        own += [e for e in rv.events if e.kind in (EventType.PS, EventType.AR, EventType.AR_D, EventType.ST, EventType.ST_D) and rv.status_of(e) == "confirmed"
                 and rng.start_date - pd.Timedelta(days=45) <= pd.Timestamp(e.details.get("sc_date") or e.details["bc_date"]) <= rng.confirmed_date]
     stage = result.current_stage()
     live = result.live_structure()

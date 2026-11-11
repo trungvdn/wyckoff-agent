@@ -6,7 +6,7 @@ Hai góc nhìn, không trộn lẫn:
 - Biểu đồ hồi cứu: dùng trạng thái cuối để sửa nhãn các phiên đã qua (`phase_segments`, `web.viewmodel.stage_segments`).
 
 Lớp này CHỈ GHI NHẬN: `result.events`, `result.phases`, `result.stages`, điểm tin cậy và backtest không đọc từ đây.
-Sự kiện theo định nghĩa mới (Spring kéo dài, SC, LPS) nằm riêng trong `RevisionResult.events`, không có điểm tin cậy.
+Sự kiện theo định nghĩa mới (Spring kéo dài, SC, PS, LPS...) nằm riêng trong `RevisionResult.events`, không có điểm tin cậy.
 
 Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chưa phải kiểm định):
     Markdown (định nghĩa đầy đủ: docs/stage-definitions.md)
@@ -43,7 +43,11 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
     SC (định nghĩa đầy đủ: docs/event-definitions.md)
         ứng viên: bối cảnh giảm + biên độ giảm lớn + volume đột biến; hấp thụ cung cùng phiên là bằng chứng, không bắt buộc.
         xác nhận: giá không giảm đáng kể rồi phản ứng tăng mạnh, có AR, hoặc ổn định với volume giảm (chỉ khi có hấp thụ cùng phiên).
-        bác bỏ: close thủng đáy ứng viên quá 1 ATR, hoặc hết hạn không có phản ứng. PS, AR, ST theo trạng thái của SC.
+        bác bỏ: close thủng đáy ứng viên quá 1 ATR, hoặc hết hạn không có phản ứng. AR, ST theo trạng thái của SC.
+    PS (định nghĩa đầy đủ: docs/event-definitions.md)
+        ứng viên: bối cảnh giảm, vùng đáy mới, volume và biên độ lớn, có dấu hiệu cầu, không khóa sàn; phải có phản ứng tăng trong 5 phiên.
+        xác nhận: SC mới đã xác nhận, cách 3 đến 40 phiên, đáy thấp hơn low PS; mỗi SC một PS (ứng viên gần SC nhất).
+        bác bỏ: không có phản ứng, thủng sâu trước phản ứng, có ứng viên gần SC hơn, không có SC trong cửa sổ, hoặc SC bị bác bỏ.
     BC (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với SC
         ứng viên: bối cảnh tăng + biên độ tăng lớn + volume đột biến; dấu hiệu cung cùng phiên là bằng chứng, không bắt buộc.
         xác nhận: giá không tăng đáng kể rồi phản ứng giảm mạnh, có AR, hoặc ngừng tăng với volume giảm (chỉ khi có dấu hiệu cung cùng phiên).
@@ -79,7 +83,7 @@ from wyckoff.config import Config, RevisionConfig
 from wyckoff.detectors.events import _candidate, _follow_through, _make_event, _rounded, floor_days
 from wyckoff.detectors.lifecycle import base_event_id
 from wyckoff.detectors.models import Event, EventStatus, EventType, StatusChange, Swing, TradingRange
-from wyckoff.detectors.structure import _weakness, detect_ps
+from wyckoff.detectors.structure import _weakness
 from wyckoff.detectors.swings import find_swings
 from wyckoff.fmt import vn_g, vn_num, vn_ts
 from wyckoff.indicators.ticks import tick_size
@@ -1546,26 +1550,142 @@ def _log_redefined_assessments(
     return out
 
 
-def _sc_children(df: pd.DataFrame, scs: list[Event], cfg: Config) -> list[Event]:
-    """PS của các SC đã xác nhận. Biết tại phiên xác nhận của chính nó, nhưng không sớm hơn SC; SC bị bác bỏ thì bác bỏ theo."""
-    items = detect_ps(df, scs, cfg.ps, decimals=cfg.indicators.ratio_decimals)
-    by_date = {f"{s.date:%Y-%m-%d}": s for s in scs}
-    out = []
-    for e in items:
-        parent = by_date[e.details["sc_date"]]
-        conf = max(e.confirmed_idx, parent.confirmed_idx)
-        hist = [StatusChange(EventStatus.CONFIRMED, conf, df.index[conf])]
-        if parent.invalidated is not None:
-            at = max(parent.invalidated.idx, conf)
-            hist.append(StatusChange(EventStatus.INVALIDATED, at, df.index[at], f"SC {vn_ts(parent.date)} bị bác bỏ"))
-        out.append(replace(e, confirmed_idx=conf, confirmed_date=df.index[conf], history=tuple(hist)))
-    return out
+def _preliminary_supports(
+    df: pd.DataFrame, stages: StageResult, scs: list[Event], sc_others: list[Event], cfg: Config,
+) -> tuple[list[Event], list[Event]]:
+    """PS theo định nghĩa 11/11/2026 (docs/event-definitions.md): (đã từng xác nhận, ứng viên chưa / không xác nhận).
+
+    Ứng viên: bối cảnh giảm, vùng đáy mới, volume và biên độ lớn, có dấu hiệu cầu, không khóa sàn, rồi phản ứng tăng trong vài phiên.
+    Xác nhận: SC theo định nghĩa mới xuất hiện sau đó `ps_min_gap`..`ps_sc_window` phiên, có đáy thấp hơn low PS; biết tại phiên
+    SC xác nhận. Mỗi SC một PS: ứng viên gần SC nhất đã có phản ứng trước phiên SC. SC bị bác bỏ thì PS bị bác bỏ theo.
+    Mọi trạng thái tại t chỉ dùng dữ liệu <= t."""
+    rc = cfg.revision
+    dec = cfg.indicators.ratio_decimals
+    r = _rounded(df, dec)
+    width = (df["tr"] / df["atr_ref"]).round(dec).to_numpy(dtype=float)
+    o, h, lo, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "low", "close"))
+    vr, cp = r["vol_ratio"].to_numpy(dtype=float), r["close_pos"].to_numpy(dtype=float)
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    sma = df["sma"].to_numpy(dtype=float)
+    dates = df.index
+    last = len(df) - 1
+    max_close = df["close"].rolling(cfg.sc.trend_lookback, min_periods=cfg.sc.trend_lookback).max().to_numpy(dtype=float)
+    prior_low = df["low"].shift(1).rolling(rc.ps_low_lookback, min_periods=rc.ps_low_lookback).min().to_numpy(dtype=float)
+    locked = (df["floor_locked"] if "floor_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
+    stage = stages.series["stage"].to_numpy(dtype=object)
+    slope = cfg.stage.slope_bars
+
+    # Phiên là ứng viên SC (biết ngay tại phiên đó) thuộc nhịp cao trào, không phải PS
+    sc_bars = {e.idx for e in scs + sc_others}
+
+    # Ứng viên: phiên đạt điều kiện, rồi phản ứng tăng hoặc bị bác bỏ trong `ps_reaction_bars` phiên
+    cands: list[dict[str, Any]] = []
+    for i in range(1, len(df)):
+        if i in sc_bars or np.isnan(max_close[i]) or np.isnan(prior_low[i]) or np.isnan(sma[i]) or np.isnan(atr_ref[i]):
+            continue
+        decline = 1 - c[i] / max_close[i]
+        falling = i >= slope and sma[i] < sma[i - slope]
+        if not (decline >= rc.ps_min_decline - _EPS and c[i] < sma[i] and (stage[i] == MARKDOWN or falling)):
+            continue
+        if lo[i] > prior_low[i] + rc.ps_low_near_atr * atr_ref[i] + _EPS:
+            continue
+        if vr[i] < rc.ps_min_vol_ratio or width[i] < rc.ps_min_spread_atr or locked[i]:
+            continue
+        span = h[i] - lo[i]
+        wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
+        if not (cp[i] >= rc.ps_min_close_pos or wick >= 1 / 3):
+            continue
+        floor = lo[i] - rc.ps_max_undercut_atr * atr_ref[i]
+        resp: tuple[int, str] | None = None
+        fail: tuple[int, str] | None = None
+        for t in range(i + 1, min(i + rc.ps_reaction_bars, last) + 1):
+            if c[t] < floor - _EPS:
+                fail = t, f"close {vn_num(c[t])} thấp hơn low PS {vn_num(lo[i])} quá {vn_g(rc.ps_max_undercut_atr)} ATR trước khi có phản ứng tăng"
+                break
+            if c[t] > h[i] + _EPS:
+                resp = t, f"close {vn_num(c[t])} vượt high phiên PS {vn_num(h[i])}"
+                break
+            if c[t] >= c[i] + rc.ps_reaction_atr * atr_ref[i] - _EPS:
+                resp = t, f"close {vn_num(c[t])} cao hơn close PS từ {vn_g(rc.ps_reaction_atr)} ATR"
+                break
+        if resp is None and fail is None and i + rc.ps_reaction_bars <= last:
+            fail = i + rc.ps_reaction_bars, f"không có phản ứng tăng trong {rc.ps_reaction_bars} phiên"
+        cands.append({"i": i, "resp": resp, "fail": fail, "details": {
+            "ps_definition": "candidate_confirmed", "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]),
+            "lower_wick": round(float(wick), 3)}})
+
+    # SC trong cửa sổ của từng ứng viên: SC mới đã xác nhận, và ứng viên SC chưa gộp (để biết lúc nào hết hy vọng có SC)
+    sc_pool = sorted([s for s in scs] + [s for s in sc_others if not any(x.status == EventStatus.REVISED for x in s.history)], key=lambda s: s.idx)
+
+    def _sc_end(s: Event) -> int | None:
+        """Phiên SC được biết là đã xác nhận hoặc đã bị bác bỏ trước xác nhận; None nếu chưa rõ ở cuối dữ liệu."""
+        if s.confirmed_idx >= 0:
+            return s.confirmed_idx
+        return s.invalidated.idx if s.invalidated is not None else None
+
+    # Mỗi SC xác nhận nhận ứng viên gần nhất đã phản ứng trước phiên SC
+    chosen: dict[int, Event] = {}      # chỉ số ứng viên -> SC
+    for s in scs:
+        best = None
+        for k, cd in enumerate(cands):
+            i = cd["i"]
+            if cd["resp"] is None or not (rc.ps_min_gap <= s.idx - i <= rc.ps_sc_window) or cd["resp"][0] >= s.idx:
+                continue
+            if lo[s.idx] >= lo[i] - _EPS:
+                continue
+            if best is None or i > cands[best]["i"]:
+                best = k
+        if best is not None and best not in chosen:
+            chosen[best] = s
+
+    confirmed: list[Event] = []
+    others: list[Event] = []
+    for k, cd in enumerate(cands):
+        i = cd["i"]
+        hist = [StatusChange(EventStatus.CANDIDATE, i, dates[i], "volume và biên độ lớn ở vùng đáy mới, có dấu hiệu cầu; chờ phản ứng tăng")]
+        details = dict(cd["details"])
+        if cd["fail"] is not None:
+            hist.append(StatusChange(EventStatus.INVALIDATED, cd["fail"][0], dates[cd["fail"][0]], cd["fail"][1]))
+            others.append(_candidate(df, EventType.PS, i, None, details, hist))
+            continue
+        if cd["resp"] is None:
+            others.append(_candidate(df, EventType.PS, i, None, details, hist))
+            continue
+        rt, why = cd["resp"]
+        details["reaction"] = why
+        details["reaction_date"] = f"{dates[rt]:%Y-%m-%d}"
+        hist.append(StatusChange(EventStatus.CANDIDATE, rt, dates[rt], f"phản ứng tăng: {why}; chờ SC"))
+        s = chosen.get(k)
+        if s is not None:
+            conf = max(rt, s.confirmed_idx)
+            details.update({"sc_date": f"{s.date:%Y-%m-%d}", "bars_before_sc": s.idx - i})
+            hist.append(StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"SC {vn_ts(s.date)} xác nhận, đáy thấp hơn low PS"))
+            if s.invalidated is not None:
+                at = max(s.invalidated.idx, conf)
+                hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"SC {vn_ts(s.date)} bị bác bỏ"))
+            confirmed.append(replace(_make_event(df, EventType.PS, i, conf, None, details), history=tuple(hist)))
+            continue
+        # Không thành PS: có ứng viên gần SC hơn, hoặc không có SC trong cửa sổ
+        closer = [(kk, ss) for kk, ss in chosen.items() if cands[kk]["i"] > i and rc.ps_min_gap <= ss.idx - i <= rc.ps_sc_window and lo[ss.idx] < lo[i] - _EPS]
+        if closer:
+            kk, ss = min(closer, key=lambda x: x[1].confirmed_idx)
+            at = max(ss.confirmed_idx, rt)
+            hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"PS của SC {vn_ts(ss.date)} là ứng viên gần SC hơn {vn_ts(dates[cands[kk]['i']])}"))
+        else:
+            pending = [s for s in sc_pool if rc.ps_min_gap <= s.idx - i <= rc.ps_sc_window and lo[s.idx] < lo[i] - _EPS]
+            ends = [_sc_end(s) for s in pending]
+            end = i + rc.ps_sc_window
+            if all(x is not None for x in ends) and (max(ends + [end])) <= last:
+                at = max(ends + [end, rt])
+                hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"không có SC xác nhận trong {rc.ps_sc_window} phiên sau, thấp hơn low PS"))
+        others.append(_candidate(df, EventType.PS, i, None, details, hist))
+    return confirmed, others
 
 
 def _log_sc_assessments(
     df: pd.DataFrame, events: list[Event], scs: list[Event], sc_others: list[Event], assessments: dict[str, tuple[Verdict, ...]]
 ) -> dict[str, tuple[Verdict, ...]]:
-    """SC, PS, AR, ST của nhật ký đánh giá lại theo định nghĩa SC mới: cùng phiên -> lấy trạng thái SC mới;
+    """SC, AR, ST của nhật ký đánh giá lại theo định nghĩa SC mới (PS theo định nghĩa PS riêng): cùng phiên -> lấy trạng thái SC mới;
     không còn là SC -> bác bỏ từ phiên nhật ký xác nhận. Nhật ký và điểm tin cậy không đổi."""
     out = dict(assessments)
     by_idx = {e.idx: e for e in scs + sc_others}
@@ -1581,7 +1701,7 @@ def _log_sc_assessments(
                             Verdict(REJECTED, e.confirmed_idx, dates[e.confirmed_idx], "không đạt định nghĩa SC: thiếu bối cảnh giảm, biên độ giảm hoặc volume"))
         out[e.event_id] = verdict[day]
     for e in events:
-        if e.kind not in (EventType.PS, EventType.AR, EventType.ST) or e.details.get("sc_date") not in verdict:
+        if e.kind not in (EventType.AR, EventType.ST) or e.details.get("sc_date") not in verdict:
             continue
         rej = next((v for v in verdict[e.details["sc_date"]] if v.status == REJECTED), None)
         if rej is None:
@@ -2345,14 +2465,20 @@ def build_revision(
     ars_raw, ar_others = _ar_events(df, scs_raw, bcs_raw, cfg)
     ars = _with_ids(ars_raw, rng_by_id, "V2")
     ar_others = _with_ids(ar_others, rng_by_id, "V2C")
-    sc_children = _with_ids(_sc_children(df, scs_raw, cfg), rng_by_id, "V2")
+    ps_raw, ps_others = _preliminary_supports(df, stages, scs_raw, sc_others, cfg)
+    sc_children = _with_ids(ps_raw, rng_by_id, "V2")
+    ps_others = _with_ids(ps_others, rng_by_id, "V2C")
+    taken_ps = {e.event_id for e in sc_children}
+    ps_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_ps else c for c in ps_others]
     sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, ars_raw, cfg)
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
+    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
     assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
+    assessments = _log_redefined_assessments(df, log_events, (EventType.PS,), ps_others + sc_children,
+                                             "không đạt định nghĩa PS: thiếu bối cảnh, phản ứng tăng hoặc SC thấp hơn sau đó", assessments)
     assessments = _log_redefined_assessments(df, log_events, (EventType.SOS,), sos_others + sos,
                                              "không đạt định nghĩa SOS", assessments)
     assessments = _log_lps_assessments(df, events, lps, [c for c in cands if c.kind == EventType.LPS], assessments)
@@ -2378,7 +2504,7 @@ def build_revision(
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
     series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts, candidates=cands + sos_others + sc_others + bc_others + ar_others + st_others, assessments=assessments,
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)
