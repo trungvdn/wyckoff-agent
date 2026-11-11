@@ -1263,11 +1263,14 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "return": (_frame(closes, overrides={len(_range_closes()) + 8: 3.0}), _cfg()),
         "sos": (df_sos, _cfg()),
         "ps": (_ps_frame()[0], _cfg()),
+        "utad": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.6, -0.4, -0.8, -1.2, -1.4, -1.5, -1.5, -0.5, 0.2, 0.9, 1.2, 1.3]])[0], _cfg()),
+        "ut_restart": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.3, -0.1, 0.8, -0.4, -1.2, -1.5, -1.6, -1.6]])[0], _cfg()),
+        "ut_again": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.6, -0.4, 1.0, -0.4, -1.2, -1.5, -1.6, -1.6]])[0], _cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
     }
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1304,7 +1307,7 @@ def test_view_carries_status_and_revised_segments() -> None:
     res = analyze(_frame(closes, overrides={n + 8: 3.0}), _cfg())
     payload = build_payload(res, "X")
     view = build_view(res, payload, "X", "1D")
-    assert payload["payload_version"] == "13"
+    assert payload["payload_version"] == "14"
     assert {e["status"] for e in view["chart_events"]} <= {POTENTIAL, CONFIRMED, REJECTED}
     assert not any(g["phase"] == "potential" for g in view["phase_segments"])   # đã có Spring: không còn vùng chờ
     assert any(g["phase"] == "C" for g in view["phase_segments"])
@@ -1770,3 +1773,98 @@ def test_sc_session_is_not_a_ps_candidate() -> None:
     sc_bars = {e.idx for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC}
     assert sc_bars
     assert not any(e.kind == EventType.PS and e.idx in sc_bars for e in res.revision.events + res.revision.candidates)
+
+
+# ------------------------------------------------------------------ UT, UTAD theo định nghĩa mới (đối xứng với Spring)
+
+def _ut_frame(after: list[float], markup: bool = True) -> tuple[pd.DataFrame, float]:
+    """`markup`: Markup rồi range ở vùng cao (bối cảnh Distribution); không thì range sau Markdown. Trả về (frame, resistance dự kiến)."""
+    if markup:
+        df, _, high = _reacc_frame(after=after)
+        return df, high
+    return _frame(DECLINE + _range_closes() + after), 22.0
+
+
+def _ups(res, kind: EventType | None = None) -> list:
+    kinds = (EventType.UT, EventType.UTAD) if kind is None else (kind,)
+    return sorted((e for e in res.revision.events + res.revision.candidates if e.kind in kinds), key=lambda e: e.idx)
+
+
+_UT_AFTER = [-0.5, 0.6, -0.4, -0.8, -1.2, -1.4, -1.5, -1.5]
+
+
+def test_utad_needs_markup_before_range_and_phase_b_done() -> None:
+    """Markup trước range, range đã xác nhận lâu: vượt resistance rồi quay lại và yếu đi là UTAD, ứng viên rồi xác nhận."""
+    df, high = _ut_frame([high_ + x for high_, x in zip([32.4] * 8, _UT_AFTER)])
+    res = analyze(df, _cfg())
+    (e,) = _ups(res)
+    assert e.kind == EventType.UTAD and e in res.revision.events and res.revision.status_of(e) == CONFIRMED
+    assert [h.status for h in e.history][:2] == [EventStatus.CANDIDATE, EventStatus.CONFIRMED]
+    assert e.details["upthrust_definition"] == "candidate_confirmed" and "Markup" in e.details["kind_reason"]
+    assert e.high > high
+
+
+def test_ut_when_range_is_young_or_after_markdown() -> None:
+    df, _ = _ut_frame([32.4 + x for x in _UT_AFTER])
+    young = replace(_cfg(), revision=replace(_cfg().revision, utad_min_range_bars=200))
+    (e,) = _ups(analyze(df, young))
+    assert e.kind == EventType.UT and e.details["kind_reason"] == "range chưa qua pha B"
+    df, _ = _ut_frame([21.5, 22.6, 21.6, 21.2, 20.9, 20.7, 20.6, 20.6], markup=False)
+    (e,) = _ups(analyze(df, _cfg()))
+    assert e.kind == EventType.UT and e.details["kind_reason"] == "chưa có Markup trước range"
+
+
+def test_plain_breakout_is_not_an_upthrust() -> None:
+    """Vượt resistance, đóng cửa gần high và giữ trên resistance: breakout, không ghi UT/UTAD."""
+    df, _ = _ut_frame([32.4 + 0.3 * k for k in range(1, 9)])
+    assert not _ups(analyze(df, _cfg()))
+
+
+def test_new_high_after_return_starts_new_upthrust() -> None:
+    """Quay lại rồi tạo đỉnh mới: ứng viên đầu thất bại, cú vượt mới được xét từ chính phiên tạo đỉnh mới."""
+    df, _ = _ut_frame([32.4 + x for x in [-0.5, 0.3, -0.1, 0.8, -0.4, -1.2, -1.5, -1.6, -1.6]])
+    res = analyze(df, _cfg())
+    first, second = _ups(res)
+    assert res.revision.status_of(first) == REJECTED and "đỉnh mới" in first.history[-1].reason
+    assert res.revision.status_of(second) == CONFIRMED and second.high > first.high
+
+
+def test_upthrust_without_weakness_fails() -> None:
+    df, _ = _ut_frame([32.4 + x for x in [-0.5, 0.3] + [-0.1] * 18])
+    (e,) = _ups(analyze(df, _cfg()))
+    assert e.confirmed_idx == -1 and "không có yếu kém" in e.history[-1].reason
+
+
+def test_confirmed_upthrust_rejected_when_close_above_its_high() -> None:
+    df, _ = _ut_frame([32.4 + x for x in _UT_AFTER + [-0.5, 0.2, 0.9, 1.2, 1.3]])
+    res = analyze(df, _cfg())
+    e = next(x for x in _ups(res) if x in res.revision.events)
+    assert res.revision.status_of(e) == REJECTED and "vượt đỉnh upthrust" in e.history[-1].reason
+
+
+def test_log_upthrust_is_reassessed_and_view_shows_only_new_ones() -> None:
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    res = analyze(make_wyckoff_accumulation(), load_config("config/v3.yaml"))
+    log = [e for e in res.events if e.kind in (EventType.UT, EventType.UTAD)]
+    new = {(e.range_id, e.idx) for e in res.revision.events if e.kind in (EventType.UT, EventType.UTAD)}
+    assert log and all(res.revision.status_of(e) == REJECTED for e in log if (e.range_id, e.idx) not in new)
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    shown = {e["i"] for e in view["chart_events"] if e["kind"] in ("UT", "UTAD")}
+    assert shown <= {i for _, i in new} | {e.idx for e in res.revision.candidates if res.revision.status_of(e) == POTENTIAL}
+
+
+def test_demo_distribution_utad_marks_phase_c() -> None:
+    res = analyze(make_wyckoff_distribution(), load_config("config/v3.yaml"))
+    utad = [e for e in res.revision.events if e.kind == EventType.UTAD and res.revision.status_of(e) == CONFIRMED]
+    assert utad and res.revision.phase_series["phase"].iloc[utad[0].idx] == "C"
+
+
+def test_new_penetration_after_confirmed_upthrust_is_considered() -> None:
+    """Upthrust đã xác nhận rồi giá vượt lên ngay: upthrust trước bị bác bỏ, cú vượt mới được xét."""
+    df, _ = _ut_frame([32.4 + x for x in [-0.5, 0.6, -0.4, 1.0, -0.4, -1.2, -1.5, -1.6, -1.6]])
+    res = analyze(df, _cfg())
+    first, second = _ups(res)
+    assert res.revision.status_of(first) == REJECTED and "vượt đỉnh upthrust" in first.history[-1].reason
+    assert res.revision.status_of(second) == CONFIRMED and second.idx > first.idx

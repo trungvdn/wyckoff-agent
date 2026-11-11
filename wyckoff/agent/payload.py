@@ -21,7 +21,8 @@ from wyckoff.revision import structure_title
 from wyckoff.stages import MARKDOWN
 from wyckoff.strength import STRONG, WEAK, TrendStrength
 
-PAYLOAD_VERSION = "13"  # v13 (11/11/2026): revision.events có PS theo định nghĩa mới (ps_definition), PS của SC mở cấu trúc thuộc cấu trúc
+PAYLOAD_VERSION = "14"  # v14 (11/11/2026): revision.events có UT, UTAD theo định nghĩa mới (upthrust_definition, kind_reason)
+# v13 (11/11/2026): revision.events có PS theo định nghĩa mới (ps_definition), PS của SC mở cấu trúc thuộc cấu trúc
 # v12 (10/11/2026): revision.events có SOS theo định nghĩa mới (sos_definition, scope); không còn chèn SOS của nhật ký
 # v11 (10/11/2026): revision.events có BC theo định nghĩa mới (bc_definition); AR(d), ST(d) theo BC mới
 # v10 (06/11/2026): revision.structure, cấu trúc còn hiệu lực kèm mức bằng chứng

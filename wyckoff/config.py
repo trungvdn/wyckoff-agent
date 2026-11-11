@@ -342,6 +342,16 @@ class RevisionConfig:
     # SOS (docs/event-definitions.md): ngưỡng nến và follow-through dùng chung với `sos`
     sos_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOS còn hiệu lực của cùng range thì gộp
     sos_watch_bars: int = 60          # sau xác nhận, theo dõi bác bỏ tối đa 60 phiên (mức bác bỏ theo phase.d_invalid_mode)
+    # UT, UTAD (docs/event-definitions.md): mức xuyên resistance theo utad.min_penetration_atr, utad.min_penetration_ticks
+    ut_min_bars_after_confirm: int = 5    # range đã xác nhận tối thiểu 5 phiên
+    ut_reject_close_pos: float = 0.5      # ứng viên: trong cú vượt có phiên close_pos <= 0,5 hoặc close <= resistance
+    ut_max_return_bars: int = 5           # close <= resistance - 1 tick trong 5 phiên tính cả phiên vượt; lâu hơn là breakout
+    ut_weakness_bars: int = 15            # yếu kém trong 15 phiên sau khi quay lại
+    ut_reaction_atr: float = 2.0          # yếu kém: close <= đỉnh upthrust - 2 ATR (ATR tại phiên vượt)
+    ut_supply_vol_ratio: float = 1.5      # yếu kém: phiên cung là nến giảm, volume >= 1,5x TB20 ...
+    ut_supply_close_pos: float = 0.3      # ... và close_pos <= 0,3
+    ut_merge_bars: int = 10               # cú vượt cách cú trước dưới 10 phiên: gộp (đỉnh không cao hơn) hoặc thay (cao hơn)
+    utad_min_range_bars: int = 30         # UTAD: có Markup trước range, và đã có upthrust xác nhận hoặc range xác nhận từ 30 phiên
     # Xác nhận theo dõi cho SOS và UT/UTAD đã có
     utad_watch_bars: int = 60         # theo dõi close vượt đỉnh upthrust tối đa 60 phiên
 

@@ -62,7 +62,7 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
 | 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá. Phần placebo đã có ở `wyckoff/backtest/placebo.py` (làm cùng #4); còn lại: gom script và kiểm soát vị trí giá | M | – |
-| 18 | Định nghĩa lại các sự kiện còn thiếu | UTAD, UT, SOW, LPSY theo mẫu trong [event-definitions.md](event-definitions.md), mỗi sự kiện có số đo khám phá so với placebo (`scripts/event_explore.py`). Thứ tự: UTAD và UT, SOW, LPSY. Đã xong: BC ([#19](https://github.com/trungvdn/wyckoff-agent/pull/19)), SOS ([#20](https://github.com/trungvdn/wyckoff-agent/pull/20)) ngày 10/11/2026, AR(d), ST(d) theo BC mới, LPS theo SOS mới; PS ([#24](https://github.com/trungvdn/wyckoff-agent/pull/24)) ngày 11/11/2026, chưa có số đo khám phá | L | – |
+| 18 | Định nghĩa lại các sự kiện còn thiếu | SOW, LPSY theo mẫu trong [event-definitions.md](event-definitions.md), mỗi sự kiện có số đo khám phá so với placebo (`scripts/event_explore.py`). Thứ tự: SOW, LPSY. Đã xong: BC ([#19](https://github.com/trungvdn/wyckoff-agent/pull/19)), SOS ([#20](https://github.com/trungvdn/wyckoff-agent/pull/20)) ngày 10/11/2026, AR(d), ST(d) theo BC mới, LPS theo SOS mới; PS ([#24](https://github.com/trungvdn/wyckoff-agent/pull/24)) ngày 11/11/2026; UT và UTAD ([#25](https://github.com/trungvdn/wyckoff-agent/pull/25)) ngày 11/11/2026. PS, UT, UTAD chưa có số đo khám phá | L | – |
 
 ## Để sau
 
