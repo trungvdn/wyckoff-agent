@@ -67,6 +67,20 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 - Tính năng mới trong `docs/roadmap.md`: trình bày kế hoạch hoặc mockup để người dùng duyệt **trước khi code**. Xong thì chuyển dòng sang "Đã xong", ghi ngày và link PR.
 - Giả thuyết mới phải đăng ký trước và vượt kiểm định placebo, kiểm soát vị trí giá (`docs/h8-investigation.md`); `config/h*.yaml` là giả thuyết không chấp nhận, để tắt. Placebo dùng chung nằm ở `wyckoff/backtest/placebo.py` (`STANDARD_PLACEBOS`, `placebo_frame`).
 - Nhiều file dùng CRLF (`docs/`, `README.md`, `.gitignore`...): sửa bằng script thì đọc/ghi nhị phân; `sed -i` trong Git Bash làm mất `\r`.
+- Tên nhánh có dạng `<loại>/<mô-tả>`: chữ thường, không dấu, nối bằng `-`, ngắn gọn; có thể thêm số roadmap (`feat/34-dang-ky-tai-khoan`). Loại:
+
+  | Tiền tố | Dùng khi |
+  |---|---|
+  | `feat/` | Tính năng mới (dùng `feat`, không dùng `feature`) |
+  | `fix/` | Sửa lỗi |
+  | `improve/` | Cải tiến tính năng đã có: giao diện, hiệu năng, định nghĩa lại sự kiện |
+  | `refactor/` | Đổi cấu trúc code, không đổi hành vi |
+  | `docs/` | Chỉ sửa tài liệu, roadmap |
+  | `test/` | Chỉ thêm hoặc sửa test |
+  | `ci/` | GitHub Actions, công cụ build |
+  | `chore/` | Dependency, cấu hình, dọn dẹp |
+
+  Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
 - Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 

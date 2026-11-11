@@ -8,13 +8,25 @@ Roadmap bám theo bốn việc hằng ngày: xem danh mục, kiểm tra điều 
 
 Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiết. Số # là mã cố định của tính năng, không phải thứ tự làm.
 
+## Giai đoạn dự án
+
+Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
+
+| Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
+|---|---|---|---|
+| 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` bản Cộng đồng, như hiện nay | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
+| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48) |
+| 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
+
+Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](data-source.md).
+
 ## Đang làm
 
-- [ ] Quyết định nguồn dữ liệu lâu dài ([phân tích](data-source.md)): `vnstock` đang bị PyPI cách ly (`quarantined`); giấy phép mới hiệu lực 30/11/2026 giới hạn bản miễn phí ở mục đích cá nhân và không cấp quyền dữ liệu nguồn. Dùng riêng thì giữ nguyên; trước #34 cần nguồn có hợp đồng cho phép hiển thị cho người dùng trả phí.
+- [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 giữ `vnstock`; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
 
 ## Tạm hoãn
 
-- [ ] Triển khai riêng tư lên VPS ([hướng dẫn](deploy.md)): bộ deploy đã xong, tạm dừng theo quyết định ngày 07/11/2026. Cần làm trước khi thu phí (#35), kèm sao lưu và giám sát.
+- [ ] Triển khai riêng tư lên VPS ([hướng dẫn](deploy.md)): bộ deploy đã xong, tạm dừng theo quyết định ngày 07/11/2026. Cần làm trước khi sang giai đoạn 2, kèm sao lưu và giám sát.
 
 ## Đã xong
 
@@ -56,16 +68,26 @@ Xếp theo thứ tự làm.
 | 8 | Agent hội thoại nhiều lượt | Nhớ ngữ cảnh, so sánh được nhiều mã | M | – |
 | 38 | Bổ sung quy tắc bán | Thêm các kiểu quy tắc mới vào bộ quy tắc của #13. Danh sách quy tắc cần chốt trước khi thiết kế | M | #13 |
 | 43 | Danh sách theo dõi (watchlist) | Danh sách mã quan tâm, tách khỏi danh mục nắm giữ; xem giai đoạn, pha, sự kiện mới như trang danh mục nhưng không có giá vốn. Hợp với gói miễn phí ở #36 | S | #12 |
-| 40 | Điều khoản và miễn trừ trách nhiệm | Điều khoản sử dụng, chính sách quyền riêng tư (Nghị định 13/2023), miễn trừ trách nhiệm "không phải khuyến nghị đầu tư"; người dùng đồng ý khi đăng ký. Cần ý kiến pháp lý về việc thu phí có bị xem là tư vấn đầu tư chứng khoán không | S | – |
+| 40 | Điều khoản và miễn trừ trách nhiệm | Điều khoản sử dụng, chính sách quyền riêng tư (Nghị định 13/2023), miễn trừ trách nhiệm "không phải khuyến nghị đầu tư"; người dùng đồng ý khi đăng ký. Giai đoạn 1 làm bản nháp; nội dung chính thức chờ kết luận pháp lý ở #48 | S | – |
 | 39 | Chuyển SQLite sang Postgres | `portfolio.db`, `scanner.db`, `auth.db` đang thiết kế cho một người dùng; nhiều người dùng và nhiều tiến trình ghi cùng lúc cần Postgres, có migrate dữ liệu cũ | M | – |
 | 34 | Đăng ký tài khoản | Người dùng tự đăng ký bằng email hoặc Google, thay cho một tài khoản đặt bằng script của #10. Danh mục, quy tắc bán, bộ lọc và cảnh báo phải tách theo từng người dùng | L | #10, #23, #39, #40 |
 | 41 | Chi phí LLM và hạn mức hỏi Agent | Đếm lượt hỏi, token và chi phí của từng người dùng; chặn khi vượt hạn mức của gói; báo cáo chi phí theo ngày | M | #34 |
 | 44 | Cảnh báo theo từng người dùng | Mỗi tài khoản tự liên kết Telegram và chọn mã nhận cảnh báo; làm nốt cảnh báo qua email (#6 chưa làm) | M | #6, #34 |
-| 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Trước khi thu phí: có nguồn dữ liệu cho phép hiển thị cho người dùng trả phí ([phân tích](data-source.md)) và đã triển khai thật | L | #34, nguồn dữ liệu |
+| 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Giai đoạn 1 chỉ chạy cổng ở chế độ sandbox; thu tiền thật thuộc giai đoạn 3 | L | #34 |
 | 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký | M | #34, #35, #41 |
 | 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
 | 37 | Trang khóa học Wyckoff | Trang khóa học dựng từ tài liệu `.md` có sẵn: dùng AI chuyển thành slide và video dạy học, làm slide trước, video sau | L | – |
 | 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |
+
+## Giai đoạn sau
+
+Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-án).
+
+| # | Tính năng | Nội dung | Giai đoạn | Công sức | Phụ thuộc |
+|---|---|---|---|---|---|
+| 46 | Đối chiếu dữ liệu với công ty chứng khoán | Đăng ký Developer API (SSI FastConnect Data hoặc DNSE) bằng tài khoản của chủ hệ thống, viết nguồn thứ hai trong `wyckoff/data/fetcher.py`; so OHLCV, giá điều chỉnh, VN-Index với `cache/` của `vnstock`, báo chênh lệch và ảnh hưởng tới swing, range, sự kiện. Đọc điều khoản API trước khi dùng | 2 | M | #21 |
+| 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
+| 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
 
 ## Chạy song song
 
