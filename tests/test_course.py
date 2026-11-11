@@ -1,0 +1,245 @@
+"""Khóa học Wyckoff: tách bài từ Markdown, slide theo mẫu, kiểm tra slide do LLM sinh, API. Không gọi mạng."""
+from __future__ import annotations
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wyckoff.agent.llm import FakeClient, LLMError
+from wyckoff.course import (CourseStore, generate_slides, load_chapters, parse_chapter, save_slides, template_slides,
+                            validate_slides, BuildResult, _slide)
+from wyckoff.web.app import Settings, create_app
+
+CHAPTER = """---
+title: Thử
+chapter_title: Chương thử
+---
+
+# Chapter 07
+
+## Part I
+
+# Vì sao cần range?
+
+> *"Range là nơi hàng đổi chủ."*
+
+Đoạn mở đầu của Part I, viết đủ dài để thành một bài riêng. """ + "Câu đệm cho đủ dài. " * 30 + """
+
+---
+
+# 7.1 Bài toán thanh khoản
+
+Quỹ muốn mua:
+
+```
+100 triệu cổ phiếu.
+```
+
+## Điều gì xảy ra?
+
+```
+Mua mạnh
+
+↓
+
+Giá tăng
+```
+
+- Giá vốn tăng
+- Lộ ý định
+
+```
+# 7.9 Không phải heading
+```
+
+# 7.2 Inventory
+
+- Inventory là hàng tồn
+- Inventory quyết định hành vi
+
+# Part II
+
+# Sự kiện
+
+# 7.3 Spring
+
+Spring là phép thử cuối.
+
+- Thủng đáy range
+- Quay lại trong range
+"""
+
+FLAT = """# Chapter 1 - Introduction
+
+# 1. Purpose
+
+- Learn to think
+- Not to predict
+
+# 2. Why
+
+- First reason
+- Second reason
+"""
+
+
+@pytest.fixture
+def chapter():
+    return parse_chapter(7, CHAPTER)
+
+
+def test_parse_chapter_splits_parts_and_lessons(chapter):
+    """Mục đánh số thành bài; đoạn mở đầu Part đủ dài thành bài riêng; heading trong khối ``` bị bỏ qua."""
+    assert chapter.title == "Chương thử"
+    assert [(p.number, p.title) for p in chapter.parts] == [("I", "Vì sao cần range?"), ("II", "Sự kiện")]
+    assert [x.id for x in chapter.lessons] == ["7-p1", "7-1", "7-2", "7-3"]
+    intro, first = chapter.parts[0].lessons[:2]
+    assert intro.title == "Mở đầu Part I: Vì sao cần range?" and intro.number == ""
+    assert first.number == "7.1" and first.title == "Bài toán thanh khoản"
+    assert "# 7.9 Không phải heading" in first.markdown and "Inventory" not in first.markdown
+    assert chapter.lessons[-1].part == "II"       # Part II không có đoạn mở đầu đủ dài
+
+
+def test_parse_flat_chapter_without_parts():
+    """Chương 1 đánh số kiểu "# 1. ..." và không chia Part."""
+    ch = parse_chapter(1, FLAT)
+    assert ch.title == "Giới thiệu"
+    assert [(x.id, x.number, x.title) for x in ch.lessons] == [("1-1", "1.1", "Purpose"), ("1-2", "1.2", "Why")]
+    assert ch.parts[0].number == ""
+
+
+def test_parse_crlf_same_as_lf(chapter):
+    assert [x.markdown for x in parse_chapter(7, CHAPTER.replace("\n", "\r\n")).lessons] == [x.markdown for x in chapter.lessons]
+
+
+def test_template_slides_are_deterministic_and_from_source(chapter):
+    """Slide theo mẫu: tất định, slide đầu là title, sơ đồ mũi tên thành flow, không thêm con số ngoài bài."""
+    lesson = chapter.lessons[1]
+    slides = template_slides(lesson, chapter.title)
+    assert slides == template_slides(lesson, chapter.title)
+    assert slides[0]["kind"] == "title" and slides[0]["title"] == "Bài toán thanh khoản"
+    assert slides[0]["text"] == "Chương 7 · Chương thử · Part I"
+    flow = next(s for s in slides if s["kind"] == "flow")
+    assert flow["items"] == ["Mua mạnh", "Giá tăng"]
+    assert any(s["kind"] == "bullets" and s["items"] == ["Giá vốn tăng", "Lộ ý định"] for s in slides)
+    assert slides[-1]["kind"] == "summary"
+    assert all(set(s) == set(slides[0]) for s in slides)
+
+
+def good_slides() -> list[dict]:
+    return [
+        _slide("title", "Spring", text="Spring kiểm tra điều gì?", notes="Mở bài."),
+        _slide("quote", "", text="Spring là phép thử cuối.", notes="Câu chốt của bài."),
+        _slide("schematic", "Vị trí của Spring", diagram="accumulation", highlight="Spring",
+               items=["Thủng đáy range", "Quay lại trong range"], notes="Nhìn trên sơ đồ."),
+        _slide("summary", "Cần nhớ", items=["Thủng đáy range", "Quay lại trong range"], notes="Tóm tắt."),
+    ]
+
+
+def test_validate_accepts_good_slides(chapter):
+    assert validate_slides(chapter.lessons[-1], good_slides()) == []
+
+
+@pytest.mark.parametrize("change, expected", [
+    (lambda s: s[1].update(text="Spring là cái bẫy."), "trích dẫn không khớp"),
+    (lambda s: s[3].update(items=["Thủng đáy 15%", "Quay lại"]), "con số 15"),
+    (lambda s: s[3].update(items=["Nên mua khi có Spring", "Quay lại"]), "khuyến nghị mua bán"),
+    (lambda s: s[2].update(highlight="UTAD"), "`highlight`"),
+    (lambda s: s[3].update(kind="bullets"), "slide cuối phải là summary"),
+    (lambda s: s[0].update(kind="bullets", items=["a", "b"]), "chỉ slide đầu tiên"),
+    (lambda s: s[1].update(notes=""), "thiếu lời giảng"),
+    (lambda s: s[3].pop("notes"), "thiếu hoặc thừa trường"),
+    (lambda s: s.pop(), "Cần từ 4 đến 14 slide"),
+])
+def test_validate_rejects(chapter, change, expected):
+    slides = good_slides()
+    change(slides)
+    errors = validate_slides(chapter.lessons[-1], slides)
+    assert any(expected in e for e in errors), errors
+
+
+def test_generate_retries_once_then_accepts(chapter):
+    """Lần đầu sai thì gửi lỗi cho LLM và thử lại đúng 1 lần."""
+    lesson = chapter.lessons[-1]
+    bad = good_slides()
+    bad[1]["text"] = "Câu không có trong bài."
+    fake = FakeClient([json.dumps({"slides": bad}), json.dumps({"slides": good_slides()})])
+    res = generate_slides(lesson, chapter.title, fake)
+    assert res.source == "llm" and res.model == "fake-model" and res.errors == []
+    assert len(fake.calls) == 2 and "trích dẫn không khớp" in fake.calls[1]["user"]
+    assert "7.3 Spring" in fake.calls[0]["user"]
+
+
+def test_generate_falls_back_to_template(chapter):
+    """Hai lần đều hỏng (lỗi API, JSON sai) hoặc không có LLM: trả slide theo mẫu."""
+    lesson = chapter.lessons[-1]
+    res = generate_slides(lesson, chapter.title, FakeClient([LLMError("hết hạn mức"), "không phải json"]))
+    assert res.source == "template" and res.slides == template_slides(lesson, chapter.title) and res.errors
+    assert generate_slides(lesson, chapter.title, None).source == "template"
+
+
+@pytest.fixture
+def dirs(tmp_path):
+    src, out = tmp_path / "src", tmp_path / "slides"
+    src.mkdir()
+    (src / "chapter-07-thu.md").write_text(CHAPTER, encoding="utf-8")
+    (src / "chapter-01-intro.md").write_text(FLAT, encoding="utf-8")
+    (src / "README.md").write_text("# 9.1 Không phải chương", encoding="utf-8")
+    return src, out
+
+
+def test_store_outline_and_lesson(dirs):
+    src, out = dirs
+    store = CourseStore(src, out)
+    outline = store.outline()
+    assert [c["number"] for c in outline["chapters"]] == [1, 7] and outline["total_lessons"] == 6
+    spring = store.lesson("7-3")
+    assert spring["source"] == "template" and spring["prev"]["id"] == "7-2" and spring["next"] is None
+    assert spring["part"] == {"number": "II", "title": "Sự kiện"} and [x["id"] for x in spring["siblings"]] == ["7-3"]
+    assert store.lesson("1-1")["prev"] is None and store.lesson("1-2")["next"]["id"] == "7-p1"
+
+
+def test_store_uses_saved_slides_only_when_valid(dirs):
+    """File slide hợp lệ thì dùng; file hỏng, sai phiên bản hoặc không qua kiểm tra thì về slide theo mẫu."""
+    src, out = dirs
+    store = CourseStore(src, out)
+    lesson = load_chapters(src)[1].lessons[-1]
+    path = save_slides(out, lesson, BuildResult(good_slides(), "llm", "fake-model", []))
+    assert store.lesson("7-3")["source"] == "llm" and store.lesson("7-3")["slides"] == good_slides()
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    for broken in ({**doc, "version": 0}, {**doc, "slides": good_slides()[:2]}):
+        path.write_text(json.dumps(broken), encoding="utf-8")
+        assert store.lesson("7-3")["source"] == "template"
+    path.write_text("{", encoding="utf-8")
+    assert store.lesson("7-3")["source"] == "template"
+
+
+def test_store_reloads_when_source_changes(dirs):
+    src, out = dirs
+    store = CourseStore(src, out)
+    assert store.outline()["total_lessons"] == 6
+    (src / "chapter-01-intro.md").write_text(FLAT + "\n# 3. More\n\n- a\n- b\n", encoding="utf-8")
+    assert store.outline()["total_lessons"] == 7
+
+
+def test_api_course(dirs):
+    src, out = dirs
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    outline = c.get("/api/course").json()
+    assert outline["total_lessons"] == 6
+    first = outline["chapters"][1]["parts"][0]["lessons"][0]
+    assert first == {"id": "7-p1", "number": "", "title": "Mở đầu Part I: Vì sao cần range?",
+                     "slides": first["slides"], "source": "template"}
+    r = c.get("/api/course/7-1")
+    assert r.status_code == 200 and r.json()["markdown"].startswith("Quỹ muốn mua")
+    for bad in ("7-99", "khong-co", "..%2F..%2Fsecret"):
+        assert c.get(f"/api/course/{bad}").status_code == 404
+
+
+def test_api_course_without_material(tmp_path):
+    """Chưa có tài liệu (máy mới, CI): mục lục rỗng chứ không lỗi."""
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
+                                       course_slides_dir=str(tmp_path / "slides"))))
+    assert c.get("/api/course").json() == {"chapters": [], "total_lessons": 0}
+    assert c.get("/api/course/1-1").status_code == 404

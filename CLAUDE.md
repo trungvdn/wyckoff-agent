@@ -27,6 +27,7 @@ cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
+python scripts/build_course.py --check      # kiểm tra slide khóa học đã sinh; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
 python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
 ```
 
@@ -49,6 +50,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 | `wyckoff/web/viewmodel.py` | `build_view`: JSON cho dashboard; danh mục, cảnh báo và trình quét đều đọc view model này |
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
 | `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
+| `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `CourseStore` cho `/api/course`. Tài liệu và `data/course/` không commit |
 | `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
 | `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
@@ -82,7 +84,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/course.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

@@ -8,7 +8,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thành phần | File | Loại |
 |---|---|---|
 | Layout gốc: font, Sidebar, Header, Footer, StatusProvider | `app/layout.tsx` | Server |
-| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn |
+| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu / Khóa học) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn |
 | Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -18,6 +18,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | ScenarioCard, AskAgent (dùng chung diễn giải qua ExplanationContext) | `components/dashboard/*` | Client |
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
+| Khóa học: mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[lesson]/page.tsx`, `components/course/*`, `lib/course.ts` | Server; `CourseOverview`, `LessonView` là Client |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
 
 Token màu, font và breakpoint `wide` (> 1080px) khai báo trong `app/globals.css` (`@theme`); tên lớp Tailwind theo token:
@@ -174,6 +175,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
+| GET | `/api/course`, `/api/course/{lesson_id}` | Khóa học: mục lục; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
 | GET | `/api/quote/{symbol}` | Giá đóng cửa gần nhất: `{symbol, close, as_of}` |
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
@@ -272,6 +274,10 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 ## Lọc cổ phiếu
 
 Đường dẫn `/loc-co-phieu`; điều kiện lọc, cách quét và API ở [screener.md](screener.md).
+
+## Khóa học
+
+Đường dẫn `/khoa-hoc` và `/khoa-hoc/<mã bài>`; cách tách bài, kiểu slide, lệnh sinh slide và API ở [course.md](course.md). Menu có sáu mục: dưới 640px xếp hai hàng ba tab.
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 

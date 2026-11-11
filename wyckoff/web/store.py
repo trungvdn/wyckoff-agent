@@ -52,6 +52,9 @@ class Settings:
     offline: bool = field(default_factory=lambda: _env_flag("WYCKOFF_OFFLINE"))
     portfolio_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PORTFOLIO_DB", "data/portfolio.db"))
     scanner_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_SCANNER_DB", "data/scanner.db"))
+    # Khóa học (wyckoff/course.py): tài liệu Markdown và slide đã sinh, cả hai không commit
+    course_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_COURSE_DIR", "docs/wyckoff"))
+    course_slides_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_COURSE_SLIDES_DIR", "data/course"))
     ttl_s: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_TTL_S", "300")))
     default_symbol: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DEFAULT_SYMBOL", "HPG"))
     # Đăng nhập (wyckoff/web/auth.py). Để trống cả hai: không bật đăng nhập, chỉ dùng khi lắng nghe 127.0.0.1

@@ -9,6 +9,13 @@ export const PORTFOLIO_HREF = "/danh-muc";
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
+export const COURSE_HREF = "/khoa-hoc";
+/** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */
+export const LESSON_ID_RE = /^\d+-(\d+|p\d+)$/;
+
+export function lessonHref(id: string): string {
+  return `${COURSE_HREF}/${id}`;
+}
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
 export const SESSION_COOKIE = "wyckoff_session";
 

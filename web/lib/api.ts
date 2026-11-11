@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, AskResponse, CourseLesson, CourseOutline, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -144,6 +144,14 @@ export function ask(symbol: string, tf: Timeframe, question: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ symbol, timeframe: tf, question }),
   });
+}
+
+export function getCourse() {
+  return request<CourseOutline>(`${base()}/api/course`, { cache: "no-store" });
+}
+
+export function getLesson(id: string) {
+  return request<CourseLesson>(`${base()}/api/course/${enc(id)}`, { cache: "no-store" });
 }
 
 export function getScan(asOf?: string) {

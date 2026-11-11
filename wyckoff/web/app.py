@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
+from wyckoff.course import CourseNotFound, CourseStore
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
@@ -114,6 +115,7 @@ def create_app(settings: Settings | None = None,
     scans = ScanStore(settings.scanner_db)
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
+    course = CourseStore(settings.course_dir, settings.course_slides_dir)
     auth = Auth(settings.auth_user, settings.auth_password_hash, settings.auth_db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
@@ -363,6 +365,18 @@ def create_app(settings: Settings | None = None,
     def delete_rule(rule_id: int) -> None:
         if not holdings.delete_rule(rule_id):
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
+
+    @app.get("/api/course")
+    def course_outline() -> dict[str, Any]:
+        """Mục lục khóa học: chương, Part, bài, số slide. Chưa có tài liệu thì `chapters` rỗng."""
+        return course.outline()
+
+    @app.get("/api/course/{lesson_id}")
+    def course_lesson(lesson_id: str) -> dict[str, Any]:
+        try:
+            return course.lesson(lesson_id)
+        except CourseNotFound:
+            raise HTTPException(404, "Không có bài học này.") from None
 
     @app.get("/api/analysis/{symbol}")
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:

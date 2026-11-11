@@ -135,4 +135,5 @@ Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không 
 
 - **Chưa mở công khai được.** API đã có đăng nhập nhưng chưa có giới hạn tần suất chung và CSP (`docs/roadmap.md`, mục #23), nên vẫn giữ Cloudflare Access ở phía trước.
 - **Giấy phép vnstock.** Bản cập nhật 11/2026 (dự kiến hiệu lực 30/11/2026) không cho phân phối lại dữ liệu của nguồn và giới hạn bản Cộng đồng ở mục đích cá nhân, học tập, nghiên cứu. Đây là một lý do nữa để giữ trang riêng tư ([phân tích nguồn dữ liệu](data-source.md)).
+- **Khóa học chưa có trong bản Docker.** Tài liệu (`docs/wyckoff/`) và slide (`data/course/`) không commit và chưa được mount vào container, nên trang `/khoa-hoc` trên server báo "Chưa có tài liệu khóa học". Khi triển khai cần mount hai thư mục này và đặt `WYCKOFF_COURSE_DIR`, `WYCKOFF_COURSE_SLIDES_DIR` ([course.md](course.md#cấu-hình)).
 - **Chỉ có một bản dữ liệu.** `data/cache` tạo lại được từ máy cá nhân, nên không cần sao lưu trên server. Riêng danh mục nằm trong volume `portfolio` và không tạo lại được: tự sao lưu file `portfolio.db` nếu dùng trên server.

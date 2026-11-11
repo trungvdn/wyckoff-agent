@@ -76,7 +76,7 @@ Xếp theo thứ tự làm.
 | 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Giai đoạn 1 chỉ chạy cổng ở chế độ sandbox; thu tiền thật thuộc giai đoạn 3 | L | #34 |
 | 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký | M | #34, #35, #41 |
 | 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
-| 37 | Trang khóa học Wyckoff | Trang khóa học dựng từ tài liệu `.md` có sẵn: dùng AI chuyển thành slide và video dạy học, làm slide trước, video sau | L | – |
+| 37 | Trang khóa học Wyckoff | Còn lại: slide do AI soạn cho 186 bài đang dùng slide theo mẫu (`scripts/build_course.py`), rồi video dạy học từ slide và lời giảng. Đã xong ngày 11/11/2026: trang `/khoa-hoc` và `/khoa-hoc/<mã bài>` (191 bài từ 6 chương, trình chiếu slide, tab Bài đọc, sơ đồ Accumulation và Distribution, tiến độ lưu ở trình duyệt), slide theo mẫu cho mọi bài, slide do AI soạn cho chương 2 Part I (5 bài) ([hướng dẫn](course.md)) | L | – |
 | 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |
 
 ## Giai đoạn sau
