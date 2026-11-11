@@ -3,6 +3,7 @@
     python scripts/event_explore.py --event bc --cache-dir output/h8/cache --out output/explore
     python scripts/event_explore.py --event sos --cache-dir output/h8/cache
     python scripts/event_explore.py --event ps --cache-dir output/h8/cache
+    python scripts/event_explore.py --event ut --cache-dir output/h8/cache          # UT và UTAD
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
@@ -137,6 +138,46 @@ def ps_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+UT_PATHS = {"phiên cung": "phiên cung", "giảm tối thiểu": "giảm 2 ATR", "close dưới giữa range": "dưới giữa range"}
+UT_STATES = {"breakout": "breakout (không quay lại)", "đỉnh mới": "đỉnh mới sau khi quay lại", "không có yếu kém": "không có yếu kém",
+             "range": "range kết thúc", "gộp": "gộp"}
+
+
+def ut_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """UTAD của nhật ký (quy tắc cũ), UT/UTAD mới đã xác nhận và ứng viên. "lost": close vượt đỉnh upthrust trong `horizon` phiên
+    sau xác nhận; "exit_down": range của sự kiện về sau thoát xuống (sau phiên xác nhận)."""
+    rv, d = res.revision, res.df
+    close = d["close"].to_numpy(dtype=float)
+    dates = d.index
+    rng_by = {r.range_id: r for r in res.ranges}
+    kinds = (EventType.UT, EventType.UTAD)
+
+    def exit_down(e) -> bool | None:  # noqa: ANN001
+        r = rng_by.get(e.range_id)
+        if r is None or r.end_confirmed_idx is None or r.end_confirmed_idx <= e.confirmed_idx:
+            return None
+        return r.exit_direction == "down"
+
+    rows: list[dict] = []
+    new = [e for e in rv.events if e.kind in kinds and dates[e.idx] >= START]
+    new_key = {(e.range_id, e.idx) for e in new}
+    for e in res.events:
+        if e.kind in kinds and dates[e.idx] >= START and "highest_high" in e.details:
+            rows.append({"group": "old", "same_bar_as_new": (e.range_id, e.idx) in new_key, "exit_down": exit_down(e),
+                         **_after(close, e.confirmed_idx, float(e.details["highest_high"]), horizon)})
+    for e in rv.candidates:
+        if e.kind in kinds and dates[e.idx] >= START:
+            why = e.history[-1].reason
+            state = "chờ" if e.history[-1].status == EventStatus.CANDIDATE else next((v for k, v in UT_STATES.items() if k in why), "khác")
+            rows.append({"group": "candidate_only", "kind": e.kind.value, "state": state})
+    for e in new:
+        path = next((v for k, v in UT_PATHS.items() if e.details["confirmation"].startswith(k)), "khác")
+        rows.append({"group": "new", "kind": e.kind.value, "path": path, "volume": e.details["volume_profile"],
+                     "later_rejected": rv.status_of(e) == REJECTED, "delay": e.confirmed_idx - e.idx, "exit_down": exit_down(e),
+                     **_after(close, e.confirmed_idx, float(e.details["highest_high"]), horizon)})
+    return rows
+
+
 def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     """Đếm cơ cấu của lớp đánh giá lại, để so trước và sau khi đổi định nghĩa một sự kiện (chạy được trên code cũ)."""
     rv, dates = res.revision, res.df.index
@@ -152,7 +193,7 @@ def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     return rows
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "structure": structure_rows}
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "structure": structure_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -297,6 +338,53 @@ def ps_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def ut_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    cols = ("full", "lost", "ret", "later_rejected", "same_bar_as_new", "state", "kind", "path", "volume", "exit_down", "delay")
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + list(cols))))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(x: pd.DataFrame) -> str:
+        r = x["ret"].dropna()
+        return "–" if r.empty else ("+" if r.mean() >= 0 else "−") + f"{abs(100 * r.mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame, rejected: bool = True) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        rej = _pair(_pct(a["later_rejected"]), _pct(b["later_rejected"])) if rejected else "Không áp dụng"
+        return (f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {rej} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | "
+                f"{_pair(_pct(a['exit_down']), _pct(b['exit_down']))} | {_pair(ret(fa), ret(fb))} |")
+
+    def new(d: pd.DataFrame, **kw: str) -> pd.DataFrame:
+        x = d[d["group"] == "new"]
+        for k, v in kw.items():
+            x = x[x[k] == v]
+        return x
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận. "
+         "\"Range thoát xuống\" tính trên các range đã kết thúc sau phiên xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close vượt đỉnh upthrust, thật / placebo (%) | Range thoát xuống, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|---|",
+         line("UTAD theo quy tắc cũ", real[real["group"] == "old"], plc[plc["group"] == "old"], rejected=False),
+         line("UT theo định nghĩa mới", new(real, kind="UT"), new(plc, kind="UT")),
+         line("UTAD theo định nghĩa mới", new(real, kind="UTAD"), new(plc, kind="UTAD"))]
+    for p in UT_PATHS.values():
+        L.append(line(f"Xác nhận bằng {p}", new(real, path=p), new(plc, path=p)))
+    for v in ("cao", "thấp"):
+        L.append(line(f"Volume {v}", new(real, volume=v), new(plc, volume=v)))
+    L.append("")
+    for name, d in (("thật", real), ("placebo", plc)):
+        only, old = d[d["group"] == "candidate_only"], d[d["group"] == "old"]
+        for k in ("UT", "UTAD"):
+            ok, rest = new(d, kind=k), only[only["kind"] == k]
+            merged = int((rest["state"] == "gộp").sum())
+            total = len(ok) + len(rest) - merged
+            share = "–" if total == 0 else f"{100 * len(ok) / total:.1f}".replace(".", ",")
+            ends = "; ".join(f"{s} ({_n(v)})" for s, v in rest["state"].value_counts().items() if s != "gộp")
+            L.append(f"- Dữ liệu {name}, {k}: {_n(total)} ứng viên (không tính {_n(merged)} ca gộp), {share}% được xác nhận. "
+                     f"Kết cục ứng viên chưa xác nhận: {ends or 'không có'}.")
+        L.append(f"  {_pct(old['same_bar_as_new'])}% UTAD cũ trùng phiên với UT hoặc UTAD mới đã xác nhận.")
+    return L
+
+
 def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:  # noqa: ARG001
     L = [f"Cache {n_syms} mã, từ {START:%Y}, `config/v3.yaml`.", ""]
     for name in ("thật", "placebo"):
@@ -310,7 +398,7 @@ def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]: 
     return L
 
 
-REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "structure": structure_report}
+REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "structure": structure_report}
 
 
 def main() -> None:

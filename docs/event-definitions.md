@@ -12,7 +12,8 @@ Tài liệu sống, bổ sung dần từng sự kiện. Định nghĩa các giai
 | BC (Buying Climax) | Định nghĩa 10/11/2026 |
 | SOS (Sign of Strength) | Định nghĩa 10/11/2026 |
 | PS (Preliminary Support) | Định nghĩa 11/11/2026 |
-| Các sự kiện khác (UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
+| UT (Upthrust), UTAD (Upthrust After Distribution) | Định nghĩa 11/11/2026 |
+| Các sự kiện khác (SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
 
 ---
 
@@ -905,3 +906,90 @@ Báo cáo so dữ liệu thật với placebo: số PS cũ và mới, tỷ lệ 
 - Các ngưỡng (10%, 0,5 ATR, 5 phiên, 1 ATR, 3 đến 40 phiên) là diễn giải định lượng do Claude đề xuất; cần rà soát lại khi có số đo khám phá.
 - PS chỉ có khi có SC theo định nghĩa mới. Accumulation không có SC rõ ràng thì cũng không có PS.
 - Chọn ứng viên gần SC nhất (như quy tắc cũ), không phải ứng viên đầu tiên của nhịp giảm.
+
+---
+
+## UT (Upthrust) và UTAD (Upthrust After Distribution)
+
+### Định nghĩa
+
+Upthrust là cú vượt giả lên trên resistance của Trading Range rồi nhanh chóng quay lại trong range, đối xứng với Spring:
+
+- Giá vượt resistance, kích hoạt lệnh mua đuổi và lệnh mua theo breakout.
+- Nguồn cung hấp thụ lượng cầu đó.
+- Giá không giữ được trên resistance và quay lại TR.
+- Nếu được xác nhận, upthrust cho thấy cầu ở vùng giá cao không đủ sức đẩy giá đi tiếp.
+
+**UT** thường xuất hiện ở pha B, khi cung kiểm tra cầu ở biên trên của range. **UTAD** là lần kiểm tra cầu cuối cùng ở pha C của Distribution, trước SOW và LPSY.
+
+**Kết luận:** bằng chứng quan trọng không phải việc giá vượt đỉnh, mà là việc giá không giữ được vùng vừa vượt và cung xuất hiện sau đó.
+
+### Ba trạng thái
+
+```
+UPTHRUST_CANDIDATE:
+    Trading Range
+    + Penetration above resistance
+    + Rejection of higher prices
+
+UPTHRUST_CONFIRMED:
+    UPTHRUST_CANDIDATE
+    + Return into the range
+    + Weakness: supply appears
+
+UPTHRUST_FAILED:
+    Price holds above resistance, or makes a new high: a real breakout
+```
+
+UT, UTAD đã xác nhận không đồng nghĩa Distribution đã xác nhận hay giá sẽ giảm.
+
+### Không nên gán UT, UTAD
+
+- Giá vượt resistance với nến tăng mạnh, đóng cửa gần high và giữ trên resistance ở các phiên sau.
+- Giá chỉ nhích qua resistance một khoảng rất nhỏ do nhiễu, không có dấu hiệu từ chối.
+- Không có Trading Range đủ rõ để xác định resistance.
+
+### Cách đo trong hệ thống
+
+Ngưỡng trong `RevisionConfig` (các trường `ut_*`, `utad_*`); mức xuyên resistance theo `utad.min_penetration_atr`, `utad.min_penetration_ticks`. Mã nguồn: `_upthrusts` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Bối cảnh | Range đã xác nhận tối thiểu 5 phiên và còn hoạt động (quy tắc cũ: 20 phiên) |
+| Vượt resistance | High trên resistance hơn max(0,1 ATR, 1 tick), phiên trước chưa vượt. Phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới) cũng được xét như một cú vượt mới |
+| Candidate | Trong cú vượt có phiên close_pos <= 0,5 hoặc close từ resistance trở xuống. Chưa có dấu hiệu này thì là breakout thông thường, không ghi sự kiện |
+| Quay lại | Close <= resistance − 1 tick, trong 5 phiên tính cả phiên vượt |
+| Phiên đặt sự kiện | Phiên có high cao nhất của cú vượt. Phiên vượt đầu tiên lưu ở `penetration_date`, đỉnh ở `highest_high` |
+| Confirmed, một trong ba | Trong 15 phiên sau khi quay lại: phiên cung (nến giảm, volume >= 1,5 lần TB20, close_pos <= 0,3); hoặc close <= đỉnh − 2 ATR (ATR tại phiên vượt); hoặc close dưới giữa range |
+| Failed | Không quay lại trong 5 phiên (breakout); đỉnh mới sau khi đã quay lại; 15 phiên sau khi quay lại không có yếu kém; range kết thúc |
+| Bác bỏ sau xác nhận | Trong 60 phiên, close vượt đỉnh upthrust |
+| Gộp | Cú vượt mới cách cú trước dưới 10 phiên: đỉnh không cao hơn thì gộp vào cú trước; cao hơn thì thay cú trước |
+| UT hay UTAD | Quyết định tại phiên vượt, không đổi về sau. UTAD khi range có Markup trước đó (cùng điều kiện với Distribution, `_prior_markup`) và range đã qua pha B: đã có upthrust xác nhận trước đó, hoặc range đã xác nhận từ 30 phiên. Còn lại là UT, kể cả range sau Markdown. Lý do ghi ở `kind_reason` |
+
+**Nhãn:** `volume_profile` ghi cao hoặc thấp theo mức 1 lần TB20 của phiên có volume lớn nhất trong cú vượt. Nhãn này chỉ để mô tả, không quyết định trạng thái.
+
+UT, UTAD của nhật ký (`detect_utad`) trùng range và phiên với sự kiện mới thì lấy trạng thái của sự kiện mới; không trùng thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ.
+
+### Số đo khám phá
+
+Chưa chạy: container làm tính năng này không có cache H8. Lệnh:
+
+```
+python scripts/event_explore.py --event ut --cache-dir output/h8/cache
+```
+
+Báo cáo so dữ liệu thật với placebo, tách UT và UTAD: số sự kiện, tỷ lệ về sau bị bác bỏ, tỷ lệ close vượt đỉnh upthrust, tỷ lệ range thoát xuống và lợi suất 60 phiên sau xác nhận; theo cách xác nhận và theo volume; tỷ lệ ứng viên được xác nhận và kết cục của ứng viên chưa xác nhận; độ khớp với UTAD cũ.
+
+Theo `docs/h8-investigation.md`, UTAD cũ chủ yếu cho biết giá đang ở sát biên trên của range (range có UTAD thoát lên 84%, placebo cũng 84%). Cần xem số đo mới có khác placebo không trước khi đọc UTAD như một dấu hiệu.
+
+### Phạm vi
+
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, bằng chứng của nhãn Distribution, mốc pha C của Distribution và sự kiện của cấu trúc hiện tại trong payload (v14). Nhật ký (`detect_utad`, `utad.mode: v2`), việc UTAD làm vô hiệu pha của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc cũ.
+
+### Giới hạn
+
+- Phần mô tả ở trên là bản đối xứng của Spring do Claude soạn, người dùng duyệt ngày 11/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Các ngưỡng (5 phiên, 15 phiên, 2 ATR, 30 phiên, phiên cung 1,5 lần TB20 và close_pos <= 0,3) là diễn giải định lượng do Claude đề xuất; cần rà soát lại khi có số đo khám phá.
+- Thời hạn quay lại 5 phiên ngắn hơn Spring (15 phiên): giữ trên resistance lâu hơn được xem là breakout.
+- Việc tách UT và UTAD theo thứ tự xuất hiện từng được kiểm định ở H6 và không được chấp nhận cho backtest (`docs/h6-preregistration.md`). Cách tách ở đây khác (theo bối cảnh và độ chín của range) và chỉ dùng cho lớp hiển thị.
+- Resistance là một mức theo range với dung sai xuyên và tick, chưa phải một vùng giá đầy đủ.

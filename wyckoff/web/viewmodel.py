@@ -295,9 +295,9 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     rv = result.revision
     struct_ids = {(e.kind, e.idx) for e in s.events} if s is not None else set()
     cur_rid = s.rng.range_id if s is not None and s.rng is not None else None
-    # LPS, SOS, PS của nhật ký không đạt định nghĩa mới thì không vẽ (sự kiện mới trùng phiên được vẽ ở dưới)
+    # LPS, SOS, PS, UT, UTAD của nhật ký không đạt định nghĩa mới thì không vẽ (sự kiện mới trùng phiên được vẽ ở dưới)
     chart_events = [_chart_event(e, EVENTS_ABOVE, (e.kind, e.idx) in struct_ids, rv.status_of(e))
-                    for e in result.events if e.kind not in (EventType.SC_FAILED, EventType.LPS, EventType.SOS, EventType.PS, EventType.AR, EventType.ST, EventType.SPRING, EventType.TEST)]
+                    for e in result.events if e.kind not in (EventType.SC_FAILED, EventType.LPS, EventType.SOS, EventType.PS, EventType.AR, EventType.ST, EventType.SPRING, EventType.TEST, EventType.UT, EventType.UTAD)]
     # Sự kiện mới của lớp đánh giá lại, và ứng viên đang chờ xác nhận (ứng viên đã hết hạn không vẽ).
     # SC, PS, AR, ST trùng phiên với nhật ký chỉ vẽ một lần.
     shown = {(c["kind"], c["i"]) for c in chart_events}
@@ -315,7 +315,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     if d is not None and stage_name != "Markup":
         seen = {(c["kind"], c["i"]) for c in chart_events}
         chart_events += [_chart_event(e, DIST_EVENTS_ABOVE, True, rv.status_of(e))
-                         for e in d.events if e.kind not in (EventType.BC_FAILED, EventType.AR_D, EventType.ST_D) and (e.kind.value, e.idx) not in seen]
+                         for e in d.events if e.kind not in (EventType.BC_FAILED, EventType.AR_D, EventType.ST_D, EventType.UT, EventType.UTAD) and (e.kind.value, e.idx) not in seen]
     # Range đã thoát nhưng vẫn là cấu trúc hiện tại: khung kéo đến phiên cuối
     reopened = result.reopened_range_id()
     ranges = [
@@ -334,6 +334,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
                   if (x["kind"] != EventType.LPS.value or x["details"].get("lps_definition"))
                   and (x["kind"] != EventType.SOS.value or x["details"].get("sos_definition"))
                   and (x["kind"] != EventType.PS.value or x["details"].get("ps_definition"))
+                  and (x["kind"] not in (EventType.UT.value, EventType.UTAD.value) or x["details"].get("upthrust_definition"))
                   and (x["kind"] not in (EventType.AR.value, EventType.AR_D.value) or x["details"].get("ar_definition"))
                   and (x["kind"] not in (EventType.ST.value, EventType.ST_D.value) or x["details"].get("st_definition"))
                   and (x["kind"] != EventType.SPRING.value or x["details"].get("spring_definition"))

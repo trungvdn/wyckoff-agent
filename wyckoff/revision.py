@@ -66,7 +66,10 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
         ứng viên: nến tăng mạnh, volume cao, vượt resistance (breakout, reclaim) hoặc vượt đỉnh swing trong range (nội bộ).
         xác nhận: follow-through trong 3 phiên. bác bỏ: quay lại dưới mức đã vượt trong 3 phiên; sau xác nhận, close dưới giữa range (SOS nội bộ: dưới support).
         phiên đạt ngưỡng trong cùng nhịp được gộp. SOS của nhật ký không đạt định nghĩa thì bác bỏ trong lớp này.
-    UT/UTAD (mode v2): tiềm năng tại phiên vượt, xác nhận khi yếu dưới giữa range, close vượt đỉnh upthrust -> bác bỏ.
+    UT, UTAD (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với Spring
+        ứng viên: vượt resistance, có dấu hiệu từ chối giá cao. xác nhận: quay lại dưới resistance trong 5 phiên, rồi có phiên cung,
+        giảm 2 ATR từ đỉnh, hoặc close dưới giữa range. bác bỏ: breakout, đỉnh mới, không có yếu kém; sau xác nhận close vượt đỉnh.
+        UTAD khi có Markup trước range và range đã qua pha B (đã có upthrust xác nhận, hoặc range xác nhận từ 30 phiên); còn lại là UT.
     Sự kiện khác: lấy từ lịch sử trạng thái sẵn có của `lifecycle`.
     Dải pha A đến E chỉ vẽ cho range đang là Accumulation; sự kiện chỉ định mốc khi có, xem `_accumulation_phases`.
 """
@@ -894,6 +897,159 @@ def _springs(
             hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"Spring {vn_ts(pd.Timestamp(t.details['spring_date']))} bị bác bỏ"))
         linked.append(replace(t, history=tuple(hist)))
     return confirmed, others, linked
+
+
+def _upthrusts(
+    df: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], stages: StageResult, cfg: Config
+) -> tuple[list[Event], list[Event]]:
+    """UT, UTAD theo định nghĩa 11/11/2026 (docs/event-definitions.md), đối xứng với Spring: (đã từng xác nhận, ứng viên chưa / không xác nhận).
+    Candidate: vượt resistance của range còn hoạt động, có dấu hiệu từ chối giá cao. Confirmed: quay lại dưới resistance trong
+    `ut_max_return_bars` phiên rồi có yếu kém (phiên cung, giảm đủ xa khỏi đỉnh, hoặc close dưới giữa range).
+    Failed: không quay lại (breakout), đỉnh mới sau khi quay lại, không có yếu kém, range kết thúc. Sau xác nhận: close vượt đỉnh -> bác bỏ.
+    UT hay UTAD quyết định tại phiên vượt: UTAD khi có Markup trước range và range đã qua pha B. Chỉ dùng dữ liệu đến phiên đang xét."""
+    rc, ut = cfg.revision, cfg.utad
+    r_ = _rounded(df, cfg.indicators.ratio_decimals)
+    vr, cp = r_["vol_ratio"].to_numpy(dtype=float), r_["close_pos"].to_numpy(dtype=float)
+    o, h_, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "close"))
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    last = len(df) - 1
+    dates = df.index
+    range_conf = sorted(r.confirmed_idx for r in ranges)
+    prior = {r.range_id: r.prior_stage for r in stages.ranges}
+    confirmed: list[Event] = []
+    others: list[Event] = []
+    for rng in ranges:
+        sup, res = rng.support, rng.resistance
+        mid = (sup + res) / 2
+        tick = tick_size(res, cfg.data.exchange)
+        next_range = next((q for q in range_conf if q > rng.confirmed_idx), last + 1)
+        limit = min(rng.end_confirmed_idx if rng.end_confirmed_idx is not None else last, last, next_range - 1)
+        markup_before, markup_text = _prior_markup(rng, c, hyps, prior.get(rng.range_id), cfg)
+
+        def pen(j: int) -> float:
+            return max(ut.min_penetration_atr * atr_ref[j], ut.min_penetration_ticks * tick)
+
+        kept: list[Event] = []
+        b = max(rng.confirmed_idx + rc.ut_min_bars_after_confirm, 1)
+        restart = -1        # phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới): xét như một cú vượt mới
+        while b <= limit:
+            fresh = b == restart or h_[b - 1] <= res + pen(b - 1) + _EPS
+            if np.isnan(atr_ref[b]) or np.isnan(atr_ref[b - 1]) or not (h_[b] > res + pen(b) + _EPS and fresh):
+                b += 1
+                continue
+            highest = float(h_[b])
+            cand = ret = conf = None
+            how = ""
+            fail: tuple[int, str] | None = None
+            new_high = False
+            end = b
+            for t in range(b, last + 1):
+                end = t
+                if t > limit and conf is None:
+                    fail = t, "range đã kết thúc" if t < next_range else "range mới đã xác nhận"
+                    break
+                if ret is not None and t > ret and h_[t] > highest + _EPS:
+                    fail = t, f"tạo đỉnh mới {vn_num(h_[t])} sau khi quay lại dưới resistance"
+                    new_high = True
+                    break
+                highest = max(highest, float(h_[t]))
+                if ret is None:
+                    if cand is None and (cp[t] <= rc.ut_reject_close_pos + _EPS or c[t] <= res + _EPS):
+                        cand = t
+                    if c[t] <= res - ut.return_ticks * tick + _EPS:
+                        ret = t
+                        cand = t if cand is None else cand
+                    elif t - b + 1 >= rc.ut_max_return_bars:
+                        fail = t, f"không quay lại dưới resistance trong {rc.ut_max_return_bars} phiên: breakout"
+                        break
+                if ret is None:
+                    continue
+                if c[t] < o[t] and vr[t] >= rc.ut_supply_vol_ratio and cp[t] <= rc.ut_supply_close_pos + _EPS:
+                    conf, how = t, "phiên cung: nến giảm, volume lớn, đóng cửa gần đáy"
+                elif c[t] <= highest - rc.ut_reaction_atr * atr_ref[b] + _EPS:
+                    conf, how = t, f"giảm tối thiểu {vn_g(rc.ut_reaction_atr)} ATR từ đỉnh upthrust"
+                elif c[t] < mid - _EPS:
+                    conf, how = t, f"close dưới giữa range {vn_num(mid)}"
+                if conf is not None:
+                    break
+                if t - ret >= rc.ut_weakness_bars:
+                    fail = t, f"không có yếu kém trong {rc.ut_weakness_bars} phiên sau khi quay lại"
+                    break
+            next_b = end if new_high else end + 1     # end > b khi có đỉnh mới, nên vòng lặp luôn tiến
+            if new_high or conf is not None:
+                restart = next_b
+            if cand is None:
+                b = next_b           # breakout thông thường, chưa từng từ chối giá cao
+                continue
+            stop = ret if ret is not None else end
+            at = max(range(b, stop + 1), key=lambda j: (h_[j], -j))
+            max_vr = float(max(vr[j] for j in range(b, stop + 1)))
+            # UT hay UTAD: biết tại phiên vượt
+            matured = any(s.confirmed_idx < b for s in kept) or b - rng.confirmed_idx >= rc.utad_min_range_bars
+            kind = EventType.UTAD if markup_before and matured else EventType.UT
+            why_kind = (f"có Markup trước range ({markup_text}), range đã qua pha B" if kind == EventType.UTAD
+                        else "chưa có Markup trước range" if not markup_before else "range chưa qua pha B")
+            details: dict[str, Any] = {
+                "upthrust_definition": "candidate_confirmed", "kind_reason": why_kind,
+                "resistance": round(res, 4), "range_mid": round(mid, 4), "highest_high": highest,
+                "penetration_atr": round(float((highest - res) / atr_ref[b]), 3), "penetration_date": f"{dates[b]:%Y-%m-%d}",
+                "max_vol_ratio": max_vr, "volume_profile": "cao" if max_vr >= 1.0 else "thấp", "context": rng.context,
+            }
+            if ret is not None:
+                details.update({"return_date": f"{dates[ret]:%Y-%m-%d}", "return_bars": ret - b + 1})
+            pending = StatusChange(EventStatus.CANDIDATE, cand, dates[cand], "vượt resistance, có dấu hiệu từ chối giá cao")
+            if conf is None:
+                hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, fail[0], dates[fail[0]], fail[1])] if fail else [])
+                others.append(_candidate(df, kind, at, rng.range_id, details, hist))
+                if fail is None:
+                    break
+                b = next_b
+                continue
+            near = [s for s in kept if (s.invalidated is None or s.invalidated.idx > conf) and b - s.idx < rc.ut_merge_bars]
+            if near and highest <= max(s.details["highest_high"] for s in near) + _EPS:
+                into = max(near, key=lambda s: s.details["highest_high"])
+                others.append(_candidate(df, kind, at, rng.range_id, {**details, "merged_into_date": f"{into.date:%Y-%m-%d}"}, [
+                    pending, StatusChange(EventStatus.REVISED, conf, dates[conf], f"gộp vào {into.kind.value} {vn_ts(into.date)} (cách dưới {rc.ut_merge_bars} phiên, đỉnh không cao hơn)")]))
+                b = next_b
+                continue
+            details["confirmation"] = how
+            hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
+            gone = next((j for j in range(conf + 1, min(conf + rc.utad_watch_bars, last) + 1) if c[j] > highest + _EPS), None)
+            if gone is not None:
+                hist.append(StatusChange(EventStatus.INVALIDATED, gone, dates[gone], f"close {vn_num(c[gone])} vượt đỉnh upthrust {vn_num(highest)}"))
+            # Đỉnh cao hơn trong khoảng gộp: upthrust mới thay upthrust trước
+            for s in near:
+                i_s = next(i for i, y in enumerate(confirmed) if y is s)
+                extra = StatusChange(EventStatus.INVALIDATED, conf, dates[conf], f"đã có {kind.value} {vn_ts(dates[at])} với đỉnh cao hơn")
+                base = [z for z in s.history if z.status != EventStatus.INVALIDATED or z.idx < conf]
+                if not any(z.status == EventStatus.INVALIDATED for z in base):
+                    upd = replace(s, history=tuple(base) + (extra,))
+                    confirmed[i_s] = upd
+                    kept[kept.index(s)] = upd
+            e = replace(_make_event(df, kind, at, conf, rng.range_id, details), history=tuple(hist))
+            confirmed.append(e)
+            kept.append(e)
+            b = next_b
+    return confirmed, others
+
+
+def _log_upthrust_assessments(
+    df: pd.DataFrame, log_events: list[Event], new: list[Event], assessments: dict[str, tuple[Verdict, ...]]
+) -> dict[str, tuple[Verdict, ...]]:
+    """UT, UTAD của nhật ký đánh giá lại theo định nghĩa mới: cùng range và cùng phiên (UT hay UTAD đều được) -> lấy trạng thái mới;
+    không đạt -> bác bỏ từ phiên nhật ký xác nhận. Nhật ký và pha của nhật ký không đổi."""
+    out = dict(assessments)
+    by_key = {(e.range_id, e.idx): e for e in new}
+    dates = df.index
+    for e in log_events:
+        if e.kind not in (EventType.UT, EventType.UTAD):
+            continue
+        match = by_key.get((e.range_id, e.idx))
+        at = e.confirmed_idx
+        out[e.event_id] = _from_history(match) if match is not None else (
+            Verdict(CONFIRMED, at, dates[at], "theo quy tắc nhật ký"),
+            Verdict(REJECTED, at, dates[at], "không đạt định nghĩa UT/UTAD: không có dấu hiệu từ chối giá cao, không quay lại kịp hoặc không có yếu kém"))
+    return out
 
 
 def _signs_of_strength(df: pd.DataFrame, ranges: list[TradingRange], swings: list[Swing], cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -2449,6 +2605,11 @@ def build_revision(
     lps, lps_cands = _lps_events(df, ranges, sos, cfg)
     hyps = _trend_hypotheses(df, stages, ranges, events, swings, distribution, cfg, lps)
     scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
+    ups_raw, up_others = _upthrusts(df, ranges, hyps, stages, cfg)
+    ups = _with_ids(ups_raw, rng_by_id, "V2")
+    up_others = _with_ids(up_others, rng_by_id, "V2C")
+    taken_up = {e.event_id for e in ups}
+    up_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_up else c for c in up_others]
     springs, spring_cands, spring_tests = _springs(df, ranges, hyps, scs_raw, cfg)
     springs = _with_ids(springs, rng_by_id, "V2")
     spring_tests = _with_ids(spring_tests, rng_by_id, "V2")
@@ -2474,13 +2635,14 @@ def build_revision(
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others
+    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others + ups + up_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
     assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
     assessments = _log_redefined_assessments(df, log_events, (EventType.PS,), ps_others + sc_children,
                                              "không đạt định nghĩa PS: thiếu bối cảnh, phản ứng tăng hoặc SC thấp hơn sau đó", assessments)
     assessments = _log_redefined_assessments(df, log_events, (EventType.SOS,), sos_others + sos,
                                              "không đạt định nghĩa SOS", assessments)
+    assessments = _log_upthrust_assessments(df, log_events, up_others + ups, assessments)
     assessments = _log_lps_assessments(df, events, lps, [c for c in cands if c.kind == EventType.LPS], assessments)
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.AR, EventType.AR_D), ar_others + ars,
                                              "không đạt định nghĩa AR: thiếu phản ứng biên độ lớn hoặc chưa rời vùng cao trào đủ xa", assessments)
@@ -2490,7 +2652,8 @@ def build_revision(
                                              "không đạt định nghĩa Spring Test", assessments)
     assessments = _log_redefined_assessments(df, events + distribution, (EventType.ST, EventType.ST_D), st_others + sts,
                                              "không đạt định nghĩa ST: không có phản ứng giá hoặc còn áp lực mạnh", assessments)
-    new_view = [e for e in events if e.kind not in (EventType.LPS, EventType.ST, EventType.SPRING, EventType.TEST)] + lps + springs + spring_tests + [e for e in sts if e.kind == EventType.ST]
+    new_view = [e for e in events if e.kind not in (EventType.LPS, EventType.ST, EventType.SPRING, EventType.TEST, EventType.UT, EventType.UTAD)] \
+        + lps + springs + spring_tests + [e for e in sts if e.kind == EventType.ST] + ups
     verdicts = _range_verdicts(df, ranges, stages, hyps, new_view, swings, scs, assessments, cfg)
     # BC của nhật ký trùng phiên với BC mới chỉ giữ một bản (bản mới, có lịch sử trạng thái)
     new_bc_idx = {e.idx for e in bcs}
@@ -2504,7 +2667,7 @@ def build_revision(
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
     series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others, assessments=assessments,
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts + ups, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)
