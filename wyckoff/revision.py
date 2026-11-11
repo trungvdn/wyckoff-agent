@@ -66,6 +66,13 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
         ứng viên: nến tăng mạnh, volume cao, vượt resistance (breakout, reclaim) hoặc vượt đỉnh swing trong range (nội bộ).
         xác nhận: follow-through trong 3 phiên. bác bỏ: quay lại dưới mức đã vượt trong 3 phiên; sau xác nhận, close dưới giữa range (SOS nội bộ: dưới support).
         phiên đạt ngưỡng trong cùng nhịp được gộp. SOS của nhật ký không đạt định nghĩa thì bác bỏ trong lớp này.
+    SOW (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với SOS
+        ứng viên: nến giảm mạnh, volume cao, thủng support (breakdown) hoặc đáy swing trong range (nội bộ); dạng chuỗi khóa sàn khi breakdown.
+        xác nhận: follow-through 3 phiên. bác bỏ: lấy lại mức đã thủng trong 3 phiên; sau xác nhận, close trên giữa range (nội bộ: trên resistance).
+    LPSY (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với LPS
+        ứng viên: sau SOW, hồi về kháng cự, volume và biên độ giảm, kháng cự giữ hoặc chỉ bị vượt nhẹ.
+        xác nhận: nến giảm dưới đáy phiên ứng viên, volume cao hơn (hoặc khóa sàn). bác bỏ: vượt quá 3% hoặc quá 4 close trên kháng cự,
+        phiên tăng cầu mạnh, khóa trần, hoặc không có phản ứng.
     UT, UTAD (định nghĩa đầy đủ: docs/event-definitions.md), đối xứng với Spring
         ứng viên: vượt resistance, có dấu hiệu từ chối giá cao. xác nhận: quay lại dưới resistance trong 5 phiên, rồi có phiên cung,
         giảm 2 ATR từ đỉnh, hoặc close dưới giữa range. bác bỏ: breakout, đỉnh mới, không có yếu kém; sau xác nhận close vượt đỉnh.
@@ -1273,6 +1280,209 @@ def _log_lps_assessments(
             Verdict(CONFIRMED, e.confirmed_idx, dates[e.confirmed_idx], "theo quy tắc nhật ký"),
             Verdict(REJECTED, e.confirmed_idx, dates[e.confirmed_idx], "không đạt định nghĩa LPS: thiếu vị trí, volume, biên độ hoặc phản ứng của cầu"))
     return out
+
+
+def _signs_of_weakness(df: pd.DataFrame, ranges: list[TradingRange], swings: list[Swing], cfg: Config) -> tuple[list[Event], list[Event]]:
+    """SOW theo định nghĩa 11/11/2026 (docs/event-definitions.md), đối xứng với `_signs_of_strength`: (đã từng xác nhận, ứng viên chưa / không xác nhận).
+    Hai phạm vi (`details["scope"]`): breakdown (thủng support của range đang hoạt động), internal (trong range, thủng đáy swing gần nhất
+    nhưng chưa thủng support). `details["level"]` là mức đã thủng.
+    Ứng viên: nến đạt ngưỡng `distribution.sow_*`, hoặc chuỗi khóa sàn (chỉ breakdown). Xác nhận: trong `sow_follow_through_bars` phiên
+    close dưới low phiên SOW, hoặc giữ dưới mức đã thủng đủ số phiên. Bác bỏ ứng viên: close lấy lại mức đã thủng.
+    Sau xác nhận: close trên giữa range (nội bộ: trên resistance) trong `sow_watch_bars` phiên. Gộp như SOS. Chỉ dùng dữ liệu <= t."""
+    rc, dc = cfg.revision, cfg.distribution
+    r_ = _rounded(df, cfg.indicators.ratio_decimals)
+    vr, cp, sa = (r_[k].to_numpy(dtype=float) for k in ("vol_ratio", "close_pos", "spread_atr"))
+    o, lo, c = (df[k].to_numpy(dtype=float) for k in ("open", "low", "close"))
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    dates = df.index
+    last = len(df) - 1
+    lows = sorted((s for s in swings if s.kind == "low"), key=lambda s: s.idx)
+    low_conf = [s.confirmed_idx for s in lows]
+    with np.errstate(invalid="ignore"):
+        weak = (c < o) & (sa > dc.sow_min_spread_atr) & (vr > dc.sow_min_vol_ratio) & (cp <= dc.sow_max_close_pos + _EPS)
+    weak = np.where(np.isnan(atr_ref), False, weak)
+    if "floor_locked" in df.columns:
+        lk = df["floor_locked"].astype(bool)
+        reached = lk & (lk.astype(int).rolling(dc.sow_floor_chain_window, min_periods=1).sum() >= dc.sow_floor_chain_min_days)
+        chain = (reached & ~reached.shift(1, fill_value=False)).to_numpy(dtype=bool)
+        floor_locked = lk.to_numpy(dtype=bool)
+    else:
+        chain = floor_locked = np.zeros(len(df), dtype=bool)
+    n = rc.sow_follow_through_bars
+
+    confirmed: list[Event] = []
+    others: list[Event] = []
+    for rng in ranges:
+        sup, res = float(rng.support), float(rng.resistance)
+        mid = (sup + res) / 2
+        end = rng.end_confirmed_idx if rng.end_confirmed_idx is not None else last
+        found: list[tuple[int, float, str, str]] = []      # (phiên, mức đã thủng, phạm vi, dạng)
+        for i in range(rng.confirmed_idx + 1, end + 1):
+            if np.isnan(atr_ref[i]):
+                continue
+            if c[i] < sup - dc.sow_min_breakdown_atr * atr_ref[i] - _EPS and (weak[i] or chain[i]):
+                found.append((i, sup, "breakdown", "wide_spread" if weak[i] else "floor_chain"))
+                continue
+            if not weak[i]:
+                continue
+            known = lows[:bisect_right(low_conf, i)]
+            if known and sup - _EPS <= c[i] < known[-1].price - _EPS:
+                found.append((i, float(known[-1].price), "internal", "wide_spread"))
+        prev: dict[str, tuple[int, int | None]] = {}       # phạm vi -> (phiên, phiên hết hiệu lực hoặc None)
+        for i, level, scope, form in found:
+            details: dict[str, Any] = {
+                "sow_definition": "candidate_confirmed", "scope": scope, "form": form, "level": round(level, 4),
+                "support": round(sup, 4), "resistance": round(res, 4), "range_mid": round(mid, 4),
+                "breakdown_atr": round(float((level - c[i]) / atr_ref[i]), 3), "floor_locked": bool(floor_locked[i]),
+            }
+            pending = StatusChange(EventStatus.CANDIDATE, i, dates[i], "nến giảm mạnh thủng " + ("đáy swing trong range" if scope == "internal" else "support") + ", chờ follow-through")
+            p = prev.get(scope)
+            if p is not None and (p[1] is None or p[1] > i) and i - p[0] < rc.sow_merge_bars:
+                others.append(_candidate(df, EventType.SOW, i, rng.range_id, details, [
+                    pending, StatusChange(EventStatus.REVISED, i, dates[i], f"gộp vào SOW {vn_ts(dates[p[0]])}")]))
+                continue
+            conf: int | None = None
+            how = ""
+            ended: tuple[int, str] | None = None
+            for j in range(i + 1, min(i + n, last) + 1):
+                if c[j] > level + _EPS:
+                    ended = j, f"close {vn_num(c[j])} lấy lại mức đã thủng {vn_num(level)} trong {n} phiên"
+                    break
+                if c[j] < lo[i] - _EPS:
+                    conf, how = j, "close dưới low phiên SOW"
+                    break
+            if conf is None and ended is None and i + n <= last:
+                conf, how = i + n, f"giữ dưới mức đã thủng {n} phiên"
+            if conf is None:
+                hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, ended[0], dates[ended[0]], ended[1])] if ended else [])
+                others.append(_candidate(df, EventType.SOW, i, rng.range_id, details, hist))
+                prev[scope] = (i, ended[0] if ended else None)
+                continue
+            # Sau xác nhận: hồi lên kiểm tra support cũ là bình thường (LPSY); chỉ khi quay sâu vào range thì SOW thất bại
+            fail_at, what = (res, f"resistance {vn_num(res)}") if scope == "internal" else (mid, f"giữa range {vn_num(mid)}")
+            gone = next((t for t in range(conf + 1, min(conf + rc.sow_watch_bars, last) + 1) if c[t] > fail_at + _EPS), None)
+            details.update({"follow_through": how, "follow_through_bars": conf - i})
+            hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
+            if gone is not None:
+                hist.append(StatusChange(EventStatus.INVALIDATED, gone, dates[gone], f"close {vn_num(c[gone])} > {what}: "
+                                         + ("mất cấu trúc" if scope == "internal" else "breakdown thất bại")))
+            confirmed.append(replace(_make_event(df, EventType.SOW, i, conf, rng.range_id, details), history=tuple(hist)))
+            prev[scope] = (i, gone)
+    return sorted(confirmed, key=lambda e: e.idx), sorted(others, key=lambda e: e.idx)
+
+
+def _lpsy_break(close: np.ndarray, level: float, start: int, watch: int, cfg: Config) -> tuple[int, str] | None:
+    """LPSY đã xác nhận bị bác bỏ khi close cao quá `lpsy_max_depth` trên kháng cự, hoặc quá `lpsy_max_bars` close liên tiếp trên kháng cự."""
+    rc = cfg.revision
+    run = 0
+    for t in range(start + 1, min(start + watch, len(close) - 1) + 1):
+        if close[t] <= level + _EPS:
+            run = 0
+            continue
+        run += 1
+        if (close[t] - level) / level > rc.lpsy_max_depth + _EPS:
+            return t, f"close {vn_num(close[t])} cao hơn {vn_g(rc.lpsy_max_depth * 100)}% trên kháng cự {vn_num(level)}"
+        if run > rc.lpsy_max_bars:
+            return t, f"quá {rc.lpsy_max_bars} close liên tiếp trên kháng cự {vn_num(level)}"
+    return None
+
+
+def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
+    """LPSY theo định nghĩa 11/11/2026 (docs/event-definitions.md), đối xứng với `_lps_events`: (đã từng xác nhận, ứng viên chưa / không xác nhận).
+    Nền là SOW đã xác nhận theo định nghĩa mới; kháng cự là mức SOW đã thủng. Mỗi SOW tối đa một LPSY. Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
+    rc = cfg.revision
+    r_ = _rounded(df, cfg.indicators.ratio_decimals)
+    vr, cp, sa = (r_[k].to_numpy(dtype=float) for k in ("vol_ratio", "close_pos", "spread_atr"))
+    o, lo, c = (df[k].to_numpy(dtype=float) for k in ("open", "low", "close"))
+    atr_ref = df["atr_ref"].to_numpy(dtype=float)
+    floor_locked = (df["floor_locked"] if "floor_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
+    ceiling_locked = (df["ceiling_locked"] if "ceiling_locked" in df.columns else pd.Series(False, index=df.index)).to_numpy(dtype=bool)
+    value_bn = (df["vol_ma"] * df["close"] * 1000 / 1e9).to_numpy(dtype=float)    # giá trị giao dịch TB20, tỷ đồng
+    dates = df.index
+    last = len(df) - 1
+    out: list[Event] = []
+    cands: list[Event] = []
+    seen: set[tuple[int | None, int]] = set()
+    for sow in sorted(sows, key=lambda e: e.idx):
+        level = float(sow.details["level"])
+        if level <= 0:
+            continue
+        trough = sow.idx
+        rally: int | None = None
+        cand: int | None = None
+        first: int | None = None
+        run = 0
+        conf: int | None = None
+        fail: tuple[int, str] | None = None
+        for t in range(sow.idx + 1, last + 1):
+            if cand is not None:
+                if c[t] < lo[cand] - _EPS and c[t] < o[t] and cp[t] <= rc.lpsy_supply_close_pos + _EPS and (floor_locked[t] or vr[t] > vr[cand] + _EPS):
+                    conf = t
+                    break
+                if t - cand > rc.lpsy_confirm_bars:
+                    fail = t, f"không có phản ứng giảm từ cung trong {rc.lpsy_confirm_bars} phiên"
+                    break
+            if c[t] <= c[trough] + _EPS:
+                if cand is not None:
+                    fail = t, "xuống dưới đáy nhưng chưa thấy cung quay lại"
+                    break
+                trough, rally = t, None
+                if t > sow.idx + rc.lpsy_window:
+                    break
+                continue
+            if rally is None:
+                if t > sow.idx + rc.lpsy_window:
+                    break
+                rally = t
+            run = run + 1 if c[t] > level + _EPS else 0
+            if (c[t] - level) / level > rc.lpsy_max_depth + _EPS:
+                fail = t, f"close {vn_num(c[t])} cao hơn {vn_g(rc.lpsy_max_depth * 100)}% trên kháng cự {vn_num(level)}"
+                break
+            if run > rc.lpsy_max_bars:
+                fail = t, f"quá {rc.lpsy_max_bars} close liên tiếp trên kháng cự {vn_num(level)}"
+                break
+            if ceiling_locked[t]:
+                fail = t, "phiên khóa trần: cầu còn mạnh"
+                break
+            if c[t] > o[t] and vr[t] >= rc.lpsy_demand_vol_ratio and sa[t] >= rc.lpsy_demand_spread_atr:
+                fail = t, f"phiên tăng volume {vn_num(vr[t])}x, biên độ {vn_num(sa[t])} ATR: cầu còn mạnh"
+                break
+            if t == rally or np.isnan(atr_ref[t]) or value_bn[t] < rc.lpsy_min_value_bn:
+                continue
+            near = c[t] >= level - rc.lpsy_near_atr * atr_ref[t] - _EPS and c[t] - c[trough] >= rc.lpsy_min_rally_atr * atr_ref[t] - _EPS
+            weaker = vr[t] < np.nanmean(vr[rally:t]) - _EPS and sa[t] < np.nanmean(sa[rally:t]) - _EPS
+            below_fall = np.nanmean(vr[rally:t + 1]) < np.nanmean(vr[sow.idx:trough + 1]) - _EPS
+            # Phiên đủ điều kiện được dời lên phiên có close cao hơn: LPSY là điểm cầu yếu nhất ở vùng kháng cự
+            if near and weaker and below_fall and (cand is None or c[t] > c[cand] + _EPS):
+                first = t if first is None else first
+                cand = t
+        if cand is None or (sow.range_id, cand) in seen:
+            continue
+        seen.add((sow.range_id, cand))
+        # Nhịp hồi được dò ngay sau phiên SOW, nhưng mọi trạng thái của LPSY chỉ được biết từ khi SOW đã xác nhận
+        known = sow.confirmed_idx
+        first = max(first, known)
+        fail = None if fail is None else (max(fail[0], known), fail[1])
+        supply_at = conf
+        conf = None if conf is None else max(conf, known)
+        details = {
+            "lpsy_definition": "candidate_confirmed", "sow_date": f"{sow.date:%Y-%m-%d}", "sow_scope": sow.details["scope"],
+            "resistance_level": round(level, 4), "rally_mean_vol_ratio": round(float(np.nanmean(vr[rally:cand + 1])), 3),
+            "above_level_pct": round(max(float((c[rally:cand + 1].max() - level) / level * 100), 0.0), 2),
+        }
+        pending = StatusChange(EventStatus.CANDIDATE, first, dates[first], f"hồi về kháng cự {vn_num(level)}, volume và biên độ giảm, chờ cung quay lại")
+        if conf is None:
+            hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, fail[0], dates[fail[0]], fail[1])] if fail else [])
+            cands.append(_candidate(df, EventType.LPSY, cand, sow.range_id, details, hist))
+            continue
+        details.update({"supply_date": f"{dates[supply_at]:%Y-%m-%d}", "supply_vol_ratio": float(vr[supply_at]),
+                        "supply_close_pos": float(cp[supply_at]), "supply_floor_locked": bool(floor_locked[supply_at])})
+        hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"close {vn_num(c[supply_at])} đảo chiều giảm, volume cao hơn phiên LPSY")]
+        broke = _lpsy_break(c, level, supply_at, rc.sow_watch_bars, cfg)
+        if broke is not None:
+            hist.append(StatusChange(EventStatus.INVALIDATED, max(broke[0], conf), dates[max(broke[0], conf)], broke[1]))
+        out.append(replace(_make_event(df, EventType.LPSY, cand, conf, sow.range_id, details), history=tuple(hist)))
+    return out, cands
 
 
 def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -2603,7 +2813,16 @@ def build_revision(
     log_events = events
     events = [e for e in log_events if e.kind != EventType.SOS] + sos_outer
     lps, lps_cands = _lps_events(df, ranges, sos, cfg)
-    hyps = _trend_hypotheses(df, stages, ranges, events, swings, distribution, cfg, lps)
+    sows_raw, sow_others = _signs_of_weakness(df, ranges, swings, cfg)
+    lpsy_raw, lpsy_others = _lpsy_events(df, sows_raw, cfg)
+    sows = _with_ids(sows_raw, rng_by_id, "V2")
+    lpsys = _with_ids(lpsy_raw, rng_by_id, "V2")
+    weak_others = _with_ids(sow_others + lpsy_others, rng_by_id, "V2C")
+    taken_weak = {e.event_id for e in sows + lpsys}
+    weak_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_weak else c for c in weak_others]
+    # SOW, LPSY của nhật ký phân phối được thay bằng định nghĩa mới trong mọi phần của lớp đánh giá lại
+    dist_new = [e for e in distribution if e.kind not in (EventType.SOW, EventType.LPSY)] + sows + lpsys
+    hyps = _trend_hypotheses(df, stages, ranges, events, swings, dist_new, cfg, lps)
     scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
     ups_raw, up_others = _upthrusts(df, ranges, hyps, stages, cfg)
     ups = _with_ids(ups_raw, rng_by_id, "V2")
@@ -2635,9 +2854,13 @@ def build_revision(
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
-    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others + ups + up_others
+    everything = log_events + sos + sos_others + candidates + springs + spring_tests + lps + cands + distribution + scs + sc_children + ps_others + sc_others + bcs + bc_others + ars + ar_others + sts + st_others + ups + up_others + sows + lpsys + weak_others
     assessments = _log_sc_assessments(df, events, scs, sc_others, _assess_all(df, everything, rng_by_id, cfg))
     assessments = _log_bc_assessments(df, distribution, bcs, bc_others, assessments)
+    assessments = _log_redefined_assessments(df, distribution, (EventType.SOW,), [e for e in weak_others if e.kind == EventType.SOW] + sows,
+                                             "không đạt định nghĩa SOW: không có follow-through hoặc thiếu biên độ, volume", assessments)
+    assessments = _log_redefined_assessments(df, distribution, (EventType.LPSY,), [e for e in weak_others if e.kind == EventType.LPSY] + lpsys,
+                                             "không đạt định nghĩa LPSY: thiếu vị trí, volume, biên độ hoặc phản ứng của cung", assessments)
     assessments = _log_redefined_assessments(df, log_events, (EventType.PS,), ps_others + sc_children,
                                              "không đạt định nghĩa PS: thiếu bối cảnh, phản ứng tăng hoặc SC thấp hơn sau đó", assessments)
     assessments = _log_redefined_assessments(df, log_events, (EventType.SOS,), sos_others + sos,
@@ -2657,7 +2880,7 @@ def build_revision(
     verdicts = _range_verdicts(df, ranges, stages, hyps, new_view, swings, scs, assessments, cfg)
     # BC của nhật ký trùng phiên với BC mới chỉ giữ một bản (bản mới, có lịch sử trạng thái)
     new_bc_idx = {e.idx for e in bcs}
-    dist_view = [e for e in distribution if e.kind != EventType.ST_D and not (e.kind == EventType.BC and e.idx in new_bc_idx)] \
+    dist_view = [e for e in dist_new if e.kind != EventType.ST_D and not (e.kind == EventType.BC and e.idx in new_bc_idx)] \
         + bcs + [e for e in sts if e.kind == EventType.ST_D]
     dist_verdicts = _distribution_verdicts(df, ranges, stages, hyps, new_view, dist_view, swings, assessments, verdicts, cfg)
     primary = {r.range_id: _primary_verdict(verdicts.get(r.range_id), dist_verdicts.get(r.range_id))[0] for r in ranges}
@@ -2667,7 +2890,7 @@ def build_revision(
     non_dist = {rid: v for rid, v in primary.items() if v is not None and not v.is_distribution}
     series = _accumulation_phases(df, series, ranges, non_dist, hyps, new_view + sc_children, scs, assessments, cfg)
     series = _distribution_phases(df, series, ranges, primary, new_view, dist_view, assessments, cfg)
-    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts + ups, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others, assessments=assessments,
+    return RevisionResult(hypotheses=hyps, events=springs + spring_tests + lps + sos + scs + sc_children + bcs + ars + sts + ups + sows + lpsys, candidates=cands + sos_others + sc_others + ps_others + bc_others + ar_others + st_others + up_others + weak_others, assessments=assessments,
                           phase_series=series, phase_segments=_segments(series),
                           labels={e.event_id: f"{_event_name(e)} {vn_ts(e.date)}" for e in everything},
                           range_verdicts=verdicts, distribution_verdicts=dist_verdicts)

@@ -4,6 +4,7 @@
     python scripts/event_explore.py --event sos --cache-dir output/h8/cache
     python scripts/event_explore.py --event ps --cache-dir output/h8/cache
     python scripts/event_explore.py --event ut --cache-dir output/h8/cache          # UT và UTAD
+    python scripts/event_explore.py --event sow --cache-dir output/h8/cache         # SOW và LPSY
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
@@ -178,6 +179,39 @@ def ut_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+def sow_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SOW, LPSY của nhật ký (quy tắc cũ), SOW/LPSY mới đã xác nhận và ứng viên.
+    "lost": close trên mức đã thủng (SOW) hoặc trên kháng cự (LPSY) trong `horizon` phiên sau xác nhận."""
+    rv, d = res.revision, res.df
+    close = d["close"].to_numpy(dtype=float)
+    dates = d.index
+    rows: list[dict] = []
+    new_sow = [e for e in rv.events if e.kind == EventType.SOW and dates[e.idx] >= START]
+    new_lpsy = [e for e in rv.events if e.kind == EventType.LPSY and dates[e.idx] >= START]
+    new_idx = {(e.kind, e.idx) for e in new_sow + new_lpsy}
+    for e in res.distribution:
+        if e.kind == EventType.SOW and dates[e.idx] >= START:
+            rows.append({"group": "old_sow", "same_bar_as_new": (e.kind, e.idx) in new_idx,
+                         **_after(close, e.confirmed_idx, float(e.details["support"]), horizon)})
+        elif e.kind == EventType.LPSY and dates[e.idx] >= START:
+            rows.append({"group": "old_lpsy", "same_bar_as_new": (e.kind, e.idx) in new_idx,
+                         **_after(close, e.confirmed_idx, float(e.details["support"]), horizon)})
+    for e in rv.candidates:
+        if e.kind in (EventType.SOW, EventType.LPSY) and dates[e.idx] >= START:
+            last = e.history[-1].status
+            state = "merged" if last == EventStatus.REVISED else "failed" if last == EventStatus.INVALIDATED else "pending"
+            rows.append({"group": f"cand_{e.kind.value.lower()}", "scope": e.details.get("scope", e.details.get("sow_scope")), "state": state,
+                         "reason": e.history[-1].reason if last == EventStatus.INVALIDATED else ""})
+    for e in new_sow:
+        rows.append({"group": "new_sow", "scope": e.details["scope"], "form": e.details["form"], "locked": bool(e.details["floor_locked"]),
+                     "later_rejected": rv.status_of(e) == REJECTED, "delay": e.confirmed_idx - e.idx,
+                     **_after(close, e.confirmed_idx, float(e.details["level"]), horizon)})
+    for e in new_lpsy:
+        rows.append({"group": "new_lpsy", "scope": e.details["sow_scope"], "later_rejected": rv.status_of(e) == REJECTED,
+                     **_after(close, e.confirmed_idx, float(e.details["resistance_level"]), horizon)})
+    return rows
+
+
 def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     """Đếm cơ cấu của lớp đánh giá lại, để so trước và sau khi đổi định nghĩa một sự kiện (chạy được trên code cũ)."""
     rv, dates = res.revision, res.df.index
@@ -193,7 +227,7 @@ def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     return rows
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "structure": structure_rows}
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -385,6 +419,56 @@ def ut_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def sow_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    cols = ("full", "lost", "ret", "later_rejected", "same_bar_as_new", "state", "scope", "form", "locked", "reason", "delay")
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + list(cols))))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(x: pd.DataFrame) -> str:
+        r = x["ret"].dropna()
+        return "–" if r.empty else ("+" if r.mean() >= 0 else "−") + f"{abs(100 * r.mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame, rejected: bool = True) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        rej = _pair(_pct(a["later_rejected"]), _pct(b["later_rejected"])) if rejected else "Không áp dụng"
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {rej} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(fa), ret(fb))} |"
+
+    def grp(d: pd.DataFrame, g: str, **kw: object) -> pd.DataFrame:
+        x = d[d["group"] == g]
+        for k, v in kw.items():
+            x = x[x[k] == v]
+        return x
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận. "
+         "\"Close trên mức\": SOW là mức đã thủng (quy tắc cũ: support), LPSY là kháng cự.", "",
+         f"| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close trên mức, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|",
+         line("SOW theo quy tắc cũ", grp(real, "old_sow"), grp(plc, "old_sow"), rejected=False),
+         line("SOW breakdown theo định nghĩa mới", grp(real, "new_sow", scope="breakdown"), grp(plc, "new_sow", scope="breakdown")),
+         line("SOW nội bộ", grp(real, "new_sow", scope="internal"), grp(plc, "new_sow", scope="internal")),
+         line("SOW breakdown, chuỗi khóa sàn", grp(real, "new_sow", form="floor_chain"), grp(plc, "new_sow", form="floor_chain")),
+         line("LPSY theo quy tắc cũ", grp(real, "old_lpsy"), grp(plc, "old_lpsy"), rejected=False),
+         line("LPSY mới sau SOW breakdown", grp(real, "new_lpsy", scope="breakdown"), grp(plc, "new_lpsy", scope="breakdown")),
+         line("LPSY mới sau SOW nội bộ", grp(real, "new_lpsy", scope="internal"), grp(plc, "new_lpsy", scope="internal")), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        for scope, label in (("breakdown", "breakdown"), ("internal", "nội bộ")):
+            ok, rest = grp(d, "new_sow", scope=scope), grp(d, "cand_sow", scope=scope)
+            merged, failed = int((rest["state"] == "merged").sum()), int((rest["state"] == "failed").sum())
+            total = len(ok) + len(rest) - merged
+            share = "–" if total == 0 else f"{100 * len(ok) / total:.1f}".replace(".", ",")
+            L.append(f"- Dữ liệu {name}, SOW {label}: {_n(total)} ứng viên (không tính {_n(merged)} phiên gộp), {share}% được xác nhận, "
+                     f"{_n(failed)} ca lấy lại mức đã thủng trong 3 phiên.")
+        lp_ok, lp_rest = grp(d, "new_lpsy"), grp(d, "cand_lpsy")
+        total = len(lp_ok) + len(lp_rest)
+        share = "–" if total == 0 else f"{100 * len(lp_ok) / total:.1f}".replace(".", ",")
+        why = lp_rest["reason"].fillna("").astype(str).str.replace(r"\d[\d.,]*", "N", regex=True)
+        why = why[why != ""].value_counts().head(3)
+        L.append(f"  LPSY: {_n(total)} ứng viên, {share}% được xác nhận. Lý do bác bỏ phổ biến: "
+                 + ("; ".join(f"{k} ({_n(v)})" for k, v in why.items()) or "không có") + ".")
+        L.append(f"  {_pct(grp(d, 'old_sow')['same_bar_as_new'])}% SOW cũ và {_pct(grp(d, 'old_lpsy')['same_bar_as_new'])}% LPSY cũ trùng phiên với bản mới đã xác nhận.")
+    return L
+
+
 def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:  # noqa: ARG001
     L = [f"Cache {n_syms} mã, từ {START:%Y}, `config/v3.yaml`.", ""]
     for name in ("thật", "placebo"):
@@ -398,7 +482,7 @@ def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]: 
     return L
 
 
-REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "structure": structure_report}
+REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report}
 
 
 def main() -> None:
