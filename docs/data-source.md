@@ -4,7 +4,8 @@ Cập nhật: 11/11/2026. Tài liệu này phục vụ việc "Quyết định n
 
 ## Hiện trạng
 
-- Giá lấy qua thư viện `vnstock` 5.x, nguồn chính VCI, dự phòng KBS; VN-Index lấy từ KBS, dự phòng VCI (`wyckoff/data/fetcher.py`).
+- Từ 11/11/2026, giá lấy qua `vnstock` 6, nguồn chính DNSE, dự phòng SSI, cả cổ phiếu và VN-Index (`wyckoff/data/fetcher.py`). Trước đó dùng `vnstock` 5.x với nguồn VCI, KBS; `cache/` hiện có được tải bằng nguồn cũ.
+- `vnstock` 6.0.0 bỏ `Quote`, `Vnstock`, `Listing` và các nguồn VCI, KBS. Nguồn còn lại là Open API chính thức của công ty chứng khoán (`dnse`, `ssi`, `tcbs`, `fhsc`), mỗi nguồn cần khóa của chính người dùng (`vnstock-oapi keys set <nguồn>`). Điều khoản DNSE mà `vnstock-oapi` tóm tắt (§2(đ)): dữ liệu chỉ phục vụ mục đích của chính khách hàng, không cung cấp cho bên thứ ba khi chưa được DNSE chấp thuận bằng văn bản.
 - `cache/` có 321 file `*_1D.csv`, khoảng 31 MB, lịch sử từ 11/2016 (đếm ngày 11/11/2026). Giá đã điều chỉnh, tính bằng nghìn đồng.
 - Từ 24/09/2026, PyPI để `vnstock` ở trạng thái `quarantined`, nên máy mới không cài được bằng `pip`. Server chỉ đọc CSV, không cần gói này ([deploy](deploy.md)).
 
@@ -55,7 +56,7 @@ Người dùng chốt ngày 11/11/2026 (xem [roadmap](roadmap.md#giai-đoạn-d�
 
 ### Giai đoạn 1: phát triển nội bộ (hiện tại)
 
-Dùng `vnstock` bản Cộng đồng (phương án A). Chỉ chủ hệ thống dùng, nằm trong phạm vi "cá nhân, học tập, nghiên cứu". Có thể làm cả tài khoản, gói đăng ký, phân quyền để kiểm tra chúng chạy đúng, miễn là không mở cho người khác và thanh toán chỉ chạy sandbox.
+Dùng `vnstock` 6 bản Cộng đồng với khóa DNSE hoặc SSI của chủ hệ thống. Vì `vnstock` 6 chỉ còn nguồn Open API, phần lấy dữ liệu của #46 đã có từ giai đoạn này; việc còn lại của #46 là so với `cache/` cũ tải bằng VCI, KBS. Chỉ chủ hệ thống dùng, nằm trong phạm vi "cá nhân, học tập, nghiên cứu". Có thể làm cả tài khoản, gói đăng ký, phân quyền để kiểm tra chúng chạy đúng, miễn là không mở cho người khác và thanh toán chỉ chạy sandbox.
 
 ### Giai đoạn 2: thử nghiệm với Developer API
 

@@ -203,12 +203,13 @@ Dashboard vẽ theo trạng thái cuối (`result.revision`); backtest và đi�
 Dashboard và `run.py` mặc định dùng `config/v3.yaml` (biên range theo close); `Config()`, `config/default.yaml` và `backtest.py` giữ high_low để tái lập kết quả cũ.
 
 ## Dữ liệu
-- `vnstock` 5.x (tương thích 3.x). Nguồn chính VCI, dự phòng KBS (giá nghìn đồng, đã điều chỉnh).
-- **Lưu ý cài đặt:** từ 24/09/2026 PyPI để `vnstock` ở trạng thái `quarantined` nên `pip install -r requirements.txt` trên máy mới sẽ lỗi. Server không cần gói này (`docs/deploy.md`).
+- `vnstock` 6.x: dữ liệu qua Open API của công ty chứng khoán, nguồn chính DNSE, dự phòng SSI (`data.source`, `data.fallback_sources`); giá nghìn đồng (hồ sơ `compat="v6"`). Bản 6 bỏ `Quote`, `Listing` và nguồn VCI, KBS.
+- **Khóa:** mỗi nguồn cần khóa riêng của người dùng, đặt bằng `vnstock-oapi keys set dnse` (hoặc `ssi`). Nguồn thiếu khóa thì bị bỏ qua; mọi nguồn đều thiếu thì lỗi kèm hướng dẫn đặt khóa.
+- **Lưu ý cài đặt:** từ 24/09/2026 PyPI để `vnstock` ở trạng thái `quarantined` nên `pip install -r requirements.txt` trên máy mới có thể lỗi. Server không cần gói này (`docs/deploy.md`).
 - Chuỗi dự phòng, dừng ở cách đầu tiên phủ đủ từ `start` (dung sai 15 ngày):
-  `Quote.history(start, end)` → `Market().equity().ohlcv(start, end, limit=N)` → `Quote.history` chia đoạn 365 ngày, lặp lại với nguồn dự phòng.
+  `Market(nguồn).equity(mã).ohlcv(start, end)` → cùng lời gọi chia đoạn 365 ngày, lặp lại với nguồn dự phòng.
   Không cách nào phủ đủ → dùng kết quả phủ xa nhất và cảnh báo **THIẾU LỊCH SỬ**.
-- Chẩn đoán: `python scripts/check_vnstock.py HPG` in cấp tài khoản và độ phủ của từng cách gọi.
+- Chẩn đoán: `python scripts/check_vnstock.py HPG --compare-cache` in trạng thái khóa, độ phủ của từng cách gọi và độ khớp với `cache/`.
 - **Khởi động**: `run.py` tải thêm ~120 phiên trước `--start`, phân tích trên toàn bộ rồi chỉ báo cáo/vẽ từ `--start` (`AnalysisResult.since`).
 - **Cờ trần / sàn** (`wyckoff/indicators/limits.py`, cột của `result.df`, `details["limit"]` của event): `limit_up` / `limit_down` khi
   |ΔClose| ≥ `price_limit` − `limit_tolerance` (HOSE 6,5%); `ceiling_locked` = `limit_up` và high − close ≤ 1 tick; `floor_locked` = `limit_down`
@@ -245,7 +246,7 @@ Cài đặt (PowerShell): `pip install anthropic` rồi `$env:ANTHROPIC_API_KEY=
 ## Bối cảnh thị trường (GĐ2a)
 
 Chỉ số so sánh tự chọn theo sàn (`market.benchmarks`: HOSE → VNINDEX, HNX → HNXINDEX, UPCoM → UPCOMINDEX), tải bằng
-`Market().index(symbol).ohlcv()` (KBS), dự phòng `Quote(symbol, VCI).history()`; cache `cache/VNINDEX_1D.csv`, khởi động
+`Market(nguồn).index(symbol).ohlcv()` (`market.index_source`, mặc định DNSE), dự phòng theo `data.fallback_sources`; cache `cache/VNINDEX_1D.csv`, khởi động
 ≥ 200 phiên cho SMA200, không kiểm tra biên độ ±7%. Mọi đại lượng tại t chỉ dùng dữ liệu ≤ t; chỉ số căn theo ngày cổ phiếu (ffill ≤ 3 phiên).
 
 | Đại lượng | Định nghĩa |
