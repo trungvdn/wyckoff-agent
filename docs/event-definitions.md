@@ -13,7 +13,8 @@ Tài liệu sống, bổ sung dần từng sự kiện. Định nghĩa các giai
 | SOS (Sign of Strength) | Định nghĩa 10/11/2026 |
 | PS (Preliminary Support) | Định nghĩa 11/11/2026 |
 | UT (Upthrust), UTAD (Upthrust After Distribution) | Định nghĩa 11/11/2026 |
-| Các sự kiện khác (SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
+| SOW (Sign of Weakness) | Định nghĩa 11/11/2026 |
+| LPSY (Last Point of Supply) | Định nghĩa 11/11/2026 |
 
 ---
 
@@ -993,3 +994,155 @@ Theo `docs/h8-investigation.md`, UTAD cũ chủ yếu cho biết giá đang ở 
 - Thời hạn quay lại 5 phiên ngắn hơn Spring (15 phiên): giữ trên resistance lâu hơn được xem là breakout.
 - Việc tách UT và UTAD theo thứ tự xuất hiện từng được kiểm định ở H6 và không được chấp nhận cho backtest (`docs/h6-preregistration.md`). Cách tách ở đây khác (theo bối cảnh và độ chín của range) và chỉ dùng cho lớp hiển thị.
 - Resistance là một mức theo range với dung sai xuyên và tick, chưa phải một vùng giá đầy đủ.
+
+---
+
+## SOW (Sign of Weakness)
+
+### Định nghĩa
+
+SOW là sự kiện giá giảm với biên độ rộng và khối lượng cao, xuyên xuống dưới một mức hỗ trợ có ý nghĩa cấu trúc, cho thấy nguồn cung đang kiểm soát thị trường. SOW thường xuất hiện ở pha D của Distribution hoặc Re-distribution, khi giá thủng support của Trading Range. SOW đối xứng với SOS.
+
+**Nguyên tắc cốt lõi:** một phiên giảm mạnh thủng hỗ trợ mới chỉ là ứng viên. SOW được xác nhận khi giá không lấy lại được vùng vừa thủng ở các phiên sau, không phải bằng độ mạnh của riêng phiên đó.
+
+### Hai phạm vi
+
+| Phạm vi | Mô tả |
+|---|---|
+| Breakdown | Thủng support của Trading Range đang hoạt động |
+| Nội bộ | Còn trong range: thủng đáy swing gần nhất nhưng chưa thủng support |
+
+Bản đối xứng với SOS reclaim (range đã thoát lên rồi giá thủng lại support cũ) chưa được làm.
+
+### Hai thời điểm
+
+```
+SOW_CANDIDATE:
+    Trading Range context
+    + Wide spread down bar
+    + High relative volume
+    + Close near the low, below the level
+
+SOW_CONFIRMED:
+    SOW_CANDIDATE
+    + Follow-through: price stays below the level
+```
+
+### Không nên gán SOW
+
+- Giá thủng hỗ trợ với volume thấp hoặc biên độ hẹp.
+- Giá thủng hỗ trợ rồi đóng cửa quay lại trên hỗ trợ trong vài phiên.
+- Một phiên khóa sàn đơn lẻ.
+- Không có Trading Range đủ rõ để xác định mức hỗ trợ.
+
+### Lưu ý
+
+SOW xác nhận không đồng nghĩa Distribution đã xác nhận hay Markdown đã bắt đầu. Sau SOW, giá hồi lên kiểm tra support cũ là bình thường (LPSY); chỉ khi giá quay sâu vào range thì cú thủng mới được xem là thất bại. Các phiên giảm mạnh liên tiếp trong cùng một nhịp là một SOW, không phải nhiều SOW.
+
+### Cách đo trong hệ thống
+
+Ngưỡng nến và dạng chuỗi khóa sàn trong `DistributionConfig` (các trường `sow_*`), follow-through, gộp và theo dõi trong `RevisionConfig`. Mã nguồn: `_signs_of_weakness` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Bối cảnh | Từ phiên sau khi range xác nhận đến phiên biết range kết thúc |
+| Nến ứng viên | Nến giảm, biên độ > 1,2 ATR, volume > 1,5 lần TB20, close_pos <= 0,3 |
+| Mức đã thủng | Breakdown: close < support − 0,2 ATR. Nội bộ: close dưới đáy swing gần nhất đã biết, chưa thủng support |
+| Dạng chuỗi khóa sàn | Chỉ với breakdown: phiên khóa sàn đầu tiên đạt 2 phiên khóa sàn trong 3 phiên, close dưới support − 0,2 ATR; không xét volume, biên độ |
+| Xác nhận | Trong 3 phiên: close dưới low của phiên ứng viên, hoặc đủ 3 phiên không có close trên mức đã thủng |
+| Bác bỏ ứng viên | Trong 3 phiên có close trên mức đã thủng |
+| Bác bỏ sau xác nhận | Trong 60 phiên: close trên giữa range (breakdown); close trên resistance (nội bộ) |
+| Gộp | Phiên đạt ngưỡng trong 10 phiên sau một SOW cùng phạm vi của range, khi SOW đó chưa bị bác bỏ, thì gộp vào SOW đó |
+
+SOW của nhật ký (`detect_sow`, xác nhận ngay trong phiên) trùng phiên với SOW mới thì lấy trạng thái của SOW mới; không trùng thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ.
+
+### Số đo khám phá
+
+Chưa chạy: container làm tính năng này không có cache H8. Lệnh (gồm cả LPSY):
+
+```
+python scripts/event_explore.py --event sow --cache-dir output/h8/cache
+```
+
+Báo cáo so dữ liệu thật với placebo: số SOW và LPSY cũ và mới theo phạm vi, tỷ lệ về sau bị bác bỏ, tỷ lệ close quay lại trên mức đã thủng, lợi suất 60 phiên sau xác nhận, tỷ lệ ứng viên được xác nhận, độ khớp với quy tắc cũ.
+
+### Phạm vi
+
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution, mốc pha D của Distribution và sự kiện của cấu trúc hiện tại trong payload (v15). Nhật ký phân phối (`detect_sow`), pha theo sơ đồ phân phối của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc cũ.
+
+### Giới hạn
+
+- Phần mô tả ở trên là bản đối xứng của SOS do Claude soạn, người dùng duyệt ngày 11/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Mức bác bỏ sau xác nhận (giữa range) đối xứng với mặc định `phase.d_invalid_mode` của SOS; cần rà soát lại khi có số đo khám phá.
+- SOW là một phiên. Nhịp giảm nhiều phiên thủng hỗ trợ mà không phiên nào đạt đủ ngưỡng thì không được ghi là SOW.
+
+---
+
+## LPSY (Last Point of Supply)
+
+### Định nghĩa
+
+LPSY là nhịp hồi yếu sau SOW: giá hồi về vùng kháng cự (support cũ đã thủng, hoặc đáy swing đã thủng), volume và biên độ thu hẹp, cho thấy cầu đã cạn. Sau đó cung quay lại và giá tiếp tục giảm. Đây thường là điểm cung cuối cùng trước Markdown. LPSY đối xứng với LPS.
+
+### Quy tắc
+
+```
+LPSY_CANDIDATE:
+    Prior SOW
+    + Rally toward resistance (old support)
+    + Declining volume
+    + Narrowing spread
+    + Resistance holds or is exceeded slightly
+
+LPSY_CONFIRMED:
+    LPSY_CANDIDATE
+    + Supply response
+    + Price reversal downward
+    + No meaningful move back above resistance
+```
+
+### Không nên gán LPSY
+
+- Chưa có SOW trước đó.
+- Giá hồi với volume tăng mạnh và biên độ tăng rộng.
+- Giá vượt kháng cự với lực cầu lớn.
+- Giá giảm lại yếu, không có dấu hiệu cung quay trở lại.
+
+### Cách đo trong hệ thống
+
+Ngưỡng trong `RevisionConfig` (các trường `lpsy_*`), mã nguồn `_lpsy_events` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Nền | SOW đã xác nhận theo định nghĩa mới, cả breakdown và nội bộ. Kháng cự là mức SOW đã thủng. Nhịp hồi được dò ngay sau phiên SOW, nhưng LPSY chỉ được biết từ phiên SOW xác nhận |
+| Hồi về kháng cự | Nhịp hồi bắt đầu trong 20 phiên sau SOW; close >= kháng cự − 1 ATR; đã hồi >= 0,5 ATR từ đáy |
+| Volume giảm | Volume phiên ứng viên thấp hơn trung bình các phiên hồi trước đó; trung bình nhịp hồi thấp hơn trung bình nhịp giảm từ SOW. Volume tính theo tỷ lệ TB20 |
+| Biên độ thu hẹp | Biên độ phiên ứng viên nhỏ hơn trung bình các phiên hồi trước đó |
+| Kháng cự giữ hoặc bị vượt nhẹ | Close không cao quá 3% trên kháng cự, không quá 4 close liên tiếp trên kháng cự |
+| Phản ứng của cung | Trong 5 phiên: nến giảm, close dưới low phiên ứng viên, close_pos <= 0,3, volume cao hơn phiên ứng viên (hoặc phiên khóa sàn) |
+
+Phiên ứng viên được dời lên phiên đủ điều kiện có close cao hơn, nên LPSY là điểm cầu yếu nhất ở vùng kháng cự.
+
+**Bác bỏ ứng viên:** vượt giới hạn kháng cự; có phiên tăng volume >= 2 lần TB20 và biên độ >= 1,5 ATR; có phiên khóa trần; hết 5 phiên không có phản ứng; xuống dưới đáy mà chưa thấy cung quay lại.
+
+**Bác bỏ sau xác nhận:** trong 60 phiên, vượt giới hạn kháng cự như trên.
+
+**Đặc thù Việt Nam:**
+- Phiên khóa trần trong nhịp hồi cho thấy cầu còn mạnh, nên ứng viên bị bác bỏ.
+- Phiên khóa sàn volume thấp vẫn tính là cung quay lại, vì không có người mua.
+- Thanh khoản: giá trị giao dịch TB20 dưới 1 tỷ đồng thì không nhận diện ứng viên.
+
+LPSY của nhật ký (`detect_lpsy`) trùng phiên với LPSY mới thì lấy trạng thái của LPSY mới; không trùng thì bị bác bỏ trong lớp đánh giá lại.
+
+### Số đo khám phá
+
+Chưa chạy, cùng lệnh với SOW ở trên.
+
+### Phạm vi
+
+Như SOW: dashboard qua lớp đánh giá lại; LPSY chỉ là sự kiện hỗ trợ của Markdown và bằng chứng của Distribution, không bắt buộc. Nhật ký phân phối (`detect_lpsy`), điểm tin cậy và backtest không đổi.
+
+### Giới hạn
+
+- Phần mô tả ở trên là bản đối xứng của LPS do Claude soạn, người dùng duyệt ngày 11/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Các ngưỡng lấy theo LPS (3% và 4 phiên do người dùng đặt cho LPS; còn lại do Claude đề xuất); cần rà soát lại khi có số đo khám phá.

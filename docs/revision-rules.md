@@ -26,6 +26,8 @@ Lớp này chỉ ghi nhận. Sự kiện mới không có điểm tin cậy và 
 | PS | Bối cảnh giảm, vùng đáy mới, volume và biên độ lớn, có dấu hiệu cầu, rồi phản ứng tăng trong 5 phiên | SC mới đã xác nhận, cách 3 đến 40 phiên, đáy thấp hơn low PS; ứng viên gần SC nhất | Không có phản ứng, thủng sâu trước phản ứng, có ứng viên gần SC hơn, không có SC, hoặc SC bị bác bỏ. Xem `docs/event-definitions.md` |
 | Range là Accumulation | Xem `docs/stage-definitions.md` (Candidate, Developing) | Xem `docs/stage-definitions.md` | Xem `docs/stage-definitions.md` |
 | SOS | Nến tăng mạnh, volume cao, vượt resistance (breakout, reclaim) hoặc đỉnh swing trong range (nội bộ) | Follow-through 3 phiên | Trong 3 phiên: close dưới mức đã vượt. Sau xác nhận, trong 60 phiên: theo `phase.d_invalid_mode` (mặc định dưới giữa range); SOS nội bộ: dưới support. Xem `docs/event-definitions.md` |
+| SOW | Nến giảm mạnh, volume cao, thủng support (breakdown) hoặc đáy swing trong range (nội bộ) | Follow-through 3 phiên | Trong 3 phiên: close lấy lại mức đã thủng. Sau xác nhận, trong 60 phiên: close trên giữa range; SOW nội bộ: trên resistance. Xem `docs/event-definitions.md` |
+| LPSY | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` |
 | UT, UTAD | Vượt resistance, có dấu hiệu từ chối giá cao | Quay lại dưới resistance trong 5 phiên, rồi trong 15 phiên có phiên cung, giảm 2 ATR từ đỉnh, hoặc close dưới giữa range | Không quay lại (breakout), đỉnh mới, không có yếu kém; sau xác nhận, close vượt đỉnh upthrust trong 60 phiên. Xem `docs/event-definitions.md` |
 | Sự kiện khác | Theo `lifecycle` | Theo `lifecycle` | Theo `lifecycle`; AR, ST theo SC; AR(d), ST(d) theo BC |
 
@@ -51,7 +53,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Số đếm gồm cả ứng vi�
 | SOS | 4.520 | 81,3 / 81,1 | 45,5 / 47,4 | 6,0 / 5,8 |
 | UTAD | 2.274 | 35,8 / 39,4 | 70,9 / 77,6 | 8,4 / 3,3 |
 
-Định nghĩa và số đo của LPS, SC, PS, BC, SOS, UT, UTAD, AR, ST và Spring: `docs/event-definitions.md`. Số đo của Markdown và Accumulation: `docs/stage-definitions.md`.
+Định nghĩa và số đo của LPS, SC, PS, BC, SOS, SOW, LPSY, UT, UTAD, AR, ST và Spring: `docs/event-definitions.md`. Số đo của Markdown và Accumulation: `docs/stage-definitions.md`.
 
 Các tỷ lệ này gần với placebo, nên chúng mô tả hành vi của quy tắc, chưa phải bằng chứng về lợi thế. Trạng thái "xác nhận" không phải tín hiệu. Chưa kiểm định; muốn dùng để ra quyết định cần đăng ký giả thuyết riêng, gồm placebo và đối chứng vị trí giá như `docs/h8-investigation.md`.
 

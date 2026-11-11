@@ -19,7 +19,7 @@ pytest tests/test_detectors.py::test_no_lookahead   # một test
 python run.py --demo                        # CLI trên dữ liệu tổng hợp -> output/
 python run.py HPG --explain --no-llm        # báo cáo HTML, diễn giải theo mẫu
 python backtest.py                          # event study, dùng Config() mặc định
-python scripts/event_explore.py --event sos --cache-dir output/h8/cache  # số đo khám phá so với placebo (bc, sos, ps, ut; structure: đếm LPS, nhãn, pha D)
+python scripts/event_explore.py --event sos --cache-dir output/h8/cache  # số đo khám phá so với placebo (bc, sos, ps, ut, sow; structure: đếm LPS, nhãn, pha D)
 python scripts/h9_eval.py --cache-dir output/h8/cache --reference-v3     # chấm H9 theo docs/h9-preregistration.md (thật và ba bản placebo)
 python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy

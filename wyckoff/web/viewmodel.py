@@ -51,7 +51,7 @@ PHASE_POTENTIAL_TITLE = "Thoát xuống, chờ xác nhận"
 STATUS_VN_LABEL = {POTENTIAL: " (tiềm năng)", DEVELOPING: " (đang hình thành)", CONFIRMED: "", REJECTED: " (đã bác bỏ)"}
 # Sự kiện gắn nhãn phía trên nến; còn lại phía dưới
 EVENTS_ABOVE = {EventType.AR.value, EventType.SOS.value, EventType.UTAD.value, EventType.UT.value}
-REVISED_ABOVE = EVENTS_ABOVE | {EventType.BC.value, EventType.ST_D.value}   # sự kiện của lớp đánh giá lại
+REVISED_ABOVE = EVENTS_ABOVE | {EventType.BC.value, EventType.ST_D.value, EventType.LPSY.value}   # sự kiện của lớp đánh giá lại
 
 
 def _f(x: Any, d: int = 2) -> float | None:
@@ -315,7 +315,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     if d is not None and stage_name != "Markup":
         seen = {(c["kind"], c["i"]) for c in chart_events}
         chart_events += [_chart_event(e, DIST_EVENTS_ABOVE, True, rv.status_of(e))
-                         for e in d.events if e.kind not in (EventType.BC_FAILED, EventType.AR_D, EventType.ST_D, EventType.UT, EventType.UTAD) and (e.kind.value, e.idx) not in seen]
+                         for e in d.events if e.kind not in (EventType.BC_FAILED, EventType.AR_D, EventType.ST_D, EventType.UT, EventType.UTAD, EventType.SOW, EventType.LPSY) and (e.kind.value, e.idx) not in seen]
     # Range đã thoát nhưng vẫn là cấu trúc hiện tại: khung kéo đến phiên cuối
     reopened = result.reopened_range_id()
     ranges = [
@@ -335,6 +335,8 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
                   and (x["kind"] != EventType.SOS.value or x["details"].get("sos_definition"))
                   and (x["kind"] != EventType.PS.value or x["details"].get("ps_definition"))
                   and (x["kind"] not in (EventType.UT.value, EventType.UTAD.value) or x["details"].get("upthrust_definition"))
+                  and (x["kind"] != EventType.SOW.value or x["details"].get("sow_definition"))
+                  and (x["kind"] != EventType.LPSY.value or x["details"].get("lpsy_definition"))
                   and (x["kind"] not in (EventType.AR.value, EventType.AR_D.value) or x["details"].get("ar_definition"))
                   and (x["kind"] not in (EventType.ST.value, EventType.ST_D.value) or x["details"].get("st_definition"))
                   and (x["kind"] != EventType.SPRING.value or x["details"].get("spring_definition"))

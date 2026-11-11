@@ -342,6 +342,21 @@ class RevisionConfig:
     # SOS (docs/event-definitions.md): ngưỡng nến và follow-through dùng chung với `sos`
     sos_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOS còn hiệu lực của cùng range thì gộp
     sos_watch_bars: int = 60          # sau xác nhận, theo dõi bác bỏ tối đa 60 phiên (mức bác bỏ theo phase.d_invalid_mode)
+    # SOW (docs/event-definitions.md): ngưỡng nến và dạng chuỗi khóa sàn dùng chung với `distribution` (sow_*)
+    sow_follow_through_bars: int = 3  # trong 3 phiên: close dưới low phiên SOW, hoặc giữ dưới mức đã thủng đủ 3 phiên -> xác nhận
+    sow_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOW còn hiệu lực cùng phạm vi thì gộp
+    sow_watch_bars: int = 60          # sau xác nhận, bác bỏ khi close trên giữa range (nội bộ: trên resistance) trong 60 phiên
+    # LPSY (docs/event-definitions.md), đối xứng với LPS
+    lpsy_window: int = 20             # nhịp hồi bắt đầu trong 20 phiên sau SOW
+    lpsy_near_atr: float = 1.0        # hồi về kháng cự: close >= kháng cự - 1 ATR ...
+    lpsy_min_rally_atr: float = 0.5   # ... và đã hồi >= 0,5 ATR từ đáy
+    lpsy_max_bars: int = 4            # vượt nhẹ: tối đa 4 close liên tiếp trên kháng cự
+    lpsy_max_depth: float = 0.03      # vượt nhẹ: close không cao quá 3% trên kháng cự
+    lpsy_confirm_bars: int = 5        # phản ứng của cung trong 5 phiên sau ứng viên: nến giảm, close dưới low ứng viên ...
+    lpsy_supply_close_pos: float = 0.3    # ... close_pos <= 0,3, volume cao hơn phiên ứng viên (hoặc khóa sàn)
+    lpsy_demand_vol_ratio: float = 2.0    # phiên tăng volume >= 2x TB20 ...
+    lpsy_demand_spread_atr: float = 1.5   # ... và biên độ >= 1,5 ATR: cầu còn mạnh, không phải LPSY
+    lpsy_min_value_bn: float = 1.0    # thanh khoản: giá trị giao dịch TB20 >= 1 tỷ đồng
     # UT, UTAD (docs/event-definitions.md): mức xuyên resistance theo utad.min_penetration_atr, utad.min_penetration_ticks
     ut_min_bars_after_confirm: int = 5    # range đã xác nhận tối thiểu 5 phiên
     ut_reject_close_pos: float = 0.5      # ứng viên: trong cú vượt có phiên close_pos <= 0,5 hoặc close <= resistance

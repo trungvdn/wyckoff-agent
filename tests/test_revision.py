@@ -1266,11 +1266,14 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "utad": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.6, -0.4, -0.8, -1.2, -1.4, -1.5, -1.5, -0.5, 0.2, 0.9, 1.2, 1.3]])[0], _cfg()),
         "ut_restart": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.3, -0.1, 0.8, -0.4, -1.2, -1.5, -1.6, -1.6]])[0], _cfg()),
         "ut_again": (_reacc_frame(after=[32.4 + x for x in [-0.5, 0.6, -0.4, 1.0, -0.4, -1.2, -1.5, -1.6, -1.6]])[0], _cfg()),
+        "sow": (_sow_frame()[0], _cfg()),
+        "sow_internal": (_internal_sow_frame()[0], _cfg()),
+        "sow_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
     }
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1307,7 +1310,7 @@ def test_view_carries_status_and_revised_segments() -> None:
     res = analyze(_frame(closes, overrides={n + 8: 3.0}), _cfg())
     payload = build_payload(res, "X")
     view = build_view(res, payload, "X", "1D")
-    assert payload["payload_version"] == "14"
+    assert payload["payload_version"] == "15"
     assert {e["status"] for e in view["chart_events"]} <= {POTENTIAL, CONFIRMED, REJECTED}
     assert not any(g["phase"] == "potential" for g in view["phase_segments"])   # đã có Spring: không còn vùng chờ
     assert any(g["phase"] == "C" for g in view["phase_segments"])
@@ -1868,3 +1871,95 @@ def test_new_penetration_after_confirmed_upthrust_is_considered() -> None:
     first, second = _ups(res)
     assert res.revision.status_of(first) == REJECTED and "vượt đỉnh upthrust" in first.history[-1].reason
     assert res.revision.status_of(second) == CONFIRMED and second.idx > first.idx
+
+
+# ------------------------------------------------------------------ SOW, LPSY theo định nghĩa mới (đối xứng với SOS, LPS)
+
+_SOW_AFTER = [20.6, 20.3, 19.2, 18.9, 18.7, 18.6, 18.9, 19.2, 19.5, 19.7, 19.75, 19.4, 18.8, 18.3, 18.0, 17.8]
+_SOW_VOLS = {2: 3.0, 3: 2.0, 4: 1.5, 5: 1.2, 6: 0.6, 7: 0.5, 8: 0.45, 9: 0.4, 10: 0.35, 11: 1.0, 12: 2.0, 13: 1.5}
+
+
+def _sow_frame(after: list[float] | None = None, vols: dict[int, float] | None = None) -> tuple[pd.DataFrame, int]:
+    """Range 20-22 sau Markdown, rồi `after` (mặc định: SOW thủng support, hồi yếu về support cũ, rồi giảm tiếp). Trả về (frame, phiên đầu của `after`)."""
+    base = DECLINE + _range_closes()
+    n = len(base)
+    after = _SOW_AFTER if after is None else after
+    vols = _SOW_VOLS if vols is None else vols
+    return _frame(base + after, overrides={n + k: v for k, v in vols.items()}), n
+
+
+def _weak(res, kind: EventType) -> list:
+    return sorted((e for e in res.revision.events + res.revision.candidates if e.kind == kind), key=lambda e: e.idx)
+
+
+def test_sow_breakdown_confirmed_by_follow_through_then_lpsy() -> None:
+    """Nến giảm mạnh thủng support là ứng viên; phiên sau đóng cửa dưới low của nó thì xác nhận. Hồi yếu về support cũ rồi cung quay lại: LPSY."""
+    df, n = _sow_frame()
+    res = analyze(df, _cfg())
+    (sow,) = _weak(res, EventType.SOW)
+    assert sow.idx == n + 2 and sow.details["scope"] == "breakdown" and sow.details["sow_definition"] == "candidate_confirmed"
+    assert [h.status for h in sow.history] == [EventStatus.CANDIDATE, EventStatus.CONFIRMED] and sow.confirmed_idx == n + 3
+    (lpsy,) = _weak(res, EventType.LPSY)
+    assert lpsy in res.revision.events and res.revision.status_of(lpsy) == CONFIRMED
+    assert lpsy.details["sow_date"] == f"{df.index[n + 2]:%Y-%m-%d}" and lpsy.details["resistance_level"] == 20.0
+    assert lpsy.confirmed_idx >= sow.confirmed_idx and lpsy.close <= 20.0
+
+
+def test_sow_candidate_rejected_when_level_reclaimed() -> None:
+    df, n = _sow_frame(after=[20.6, 20.3, 19.2, 20.3, 20.6, 20.8, 21.0], vols={2: 3.0})
+    (sow,) = _weak(analyze(df, _cfg()), EventType.SOW)
+    assert sow.confirmed_idx == -1 and "lấy lại mức đã thủng" in sow.history[-1].reason
+
+
+def test_confirmed_sow_rejected_when_close_back_above_range_mid() -> None:
+    df, n = _sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})
+    res = analyze(df, _cfg())
+    sow = next(e for e in _weak(res, EventType.SOW) if e in res.revision.events)
+    assert res.revision.status_of(sow) == REJECTED and "giữa range" in sow.history[-1].reason
+
+
+def test_strong_bars_in_same_breakdown_are_merged() -> None:
+    df, n = _sow_frame(after=[20.6, 20.3, 19.2, 18.9, 17.8, 17.6, 17.5, 17.4], vols={2: 3.0, 4: 3.0})
+    res = analyze(df, _cfg())
+    sows = _weak(res, EventType.SOW)
+    assert [e.idx for e in sows if e in res.revision.events] == [n + 2]
+    merged = next(e for e in sows if e.idx == n + 4)
+    assert merged.history[-1].status == EventStatus.REVISED and "gộp vào SOW" in merged.history[-1].reason
+
+
+def test_lpsy_rejected_when_rally_goes_well_above_old_support() -> None:
+    """Hồi lên vượt support cũ hơn 3%: cầu còn đủ mạnh, không phải LPSY."""
+    after = _SOW_AFTER[:10] + [19.75, 20.2, 20.7, 20.9, 20.9]
+    df, n = _sow_frame(after=after, vols={k: v for k, v in _SOW_VOLS.items() if k <= 10})
+    res = analyze(df, _cfg())
+    assert not any(e.kind == EventType.LPSY for e in res.revision.events)
+    lpsy = _weak(res, EventType.LPSY)
+    assert lpsy and "3%" in lpsy[0].history[-1].reason
+
+
+def test_log_sow_is_reassessed_and_view_lists_only_new_definition() -> None:
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    res = analyze(make_wyckoff_distribution(), load_config("config/v3.yaml"))
+    log = [e for e in res.distribution if e.kind == EventType.SOW]
+    new = {e.idx for e in res.revision.events if e.kind == EventType.SOW}
+    assert log and all(res.revision.status_of(e) == (CONFIRMED if e.idx in new else REJECTED) for e in log)
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    drawn = [e["i"] for e in view["chart_events"] if e["kind"] == "SOW"]
+    assert len(drawn) == len(set(drawn)) and set(drawn) <= new
+
+
+def _internal_sow_frame() -> tuple[pd.DataFrame, int]:
+    """Range 20-22 có đáy swing nâng lên 21, rồi nến giảm mạnh thủng đáy 21 nhưng vẫn trên support 20."""
+    base = DECLINE + _range_closes(48) + _range_closes(48, low=21.0, high=22.0)
+    n = len(base)
+    return _frame(base + [21.6, 20.4, 20.3, 20.25, 20.3, 20.4], overrides={n + 1: 3.0}), n
+
+
+def test_internal_sow_breaks_swing_low_inside_range() -> None:
+    df, n = _internal_sow_frame()
+    res = analyze(df, _cfg())
+    (sow,) = _weak(res, EventType.SOW)
+    assert sow.idx == n + 1 and sow.details["scope"] == "internal" and res.revision.status_of(sow) == CONFIRMED
+    assert sow.details["support"] < sow.close < sow.details["level"]
