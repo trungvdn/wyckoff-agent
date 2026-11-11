@@ -10,11 +10,11 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 
 ## Đang làm
 
-- [ ] Quyết định nguồn dữ liệu lâu dài: `vnstock` đang bị PyPI cách ly (`quarantined`), chưa rõ lý do.
+- [ ] Quyết định nguồn dữ liệu lâu dài ([phân tích](data-source.md)): `vnstock` đang bị PyPI cách ly (`quarantined`); giấy phép mới hiệu lực 30/11/2026 giới hạn bản miễn phí ở mục đích cá nhân và không cấp quyền dữ liệu nguồn. Dùng riêng thì giữ nguyên; trước #34 cần nguồn có hợp đồng cho phép hiển thị cho người dùng trả phí.
 
 ## Tạm hoãn
 
-- [ ] Triển khai riêng tư lên VPS ([hướng dẫn](deploy.md)): bộ deploy đã xong, tạm dừng theo quyết định ngày 07/11/2026.
+- [ ] Triển khai riêng tư lên VPS ([hướng dẫn](deploy.md)): bộ deploy đã xong, tạm dừng theo quyết định ngày 07/11/2026. Cần làm trước khi thu phí (#35), kèm sao lưu và giám sát.
 
 ## Đã xong
 
@@ -47,13 +47,25 @@ Xếp theo thứ tự làm.
 |---|---|---|---|---|
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
-| 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu | L | #10, #19, #21 |
+| 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu. Đề xuất chỉ dùng cho tài khoản chủ hệ thống, không mở cho người dùng đăng ký ở #34 | L | #10, #19, #21 |
 | 22 | Lịch quét tự động | Đặt lịch chạy `scripts/scan_market.py` sau 15:00 mỗi phiên (phần còn lại của #1) | S | #1 |
 | 14 | Kiểm thử quy tắc bán | So sánh bán theo quy tắc với tiếp tục giữ trên dữ liệu lịch sử, dùng lại event study | M | #13 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
 | 5 | Tua lại theo thời gian | Xem hệ thống nói gì tại một ngày bất kỳ, so với nhãn đã đánh giá lại | M | – |
 | 8 | Agent hội thoại nhiều lượt | Nhớ ngữ cảnh, so sánh được nhiều mã | M | – |
+| 38 | Bổ sung quy tắc bán | Thêm các kiểu quy tắc mới vào bộ quy tắc của #13. Danh sách quy tắc cần chốt trước khi thiết kế | M | #13 |
+| 43 | Danh sách theo dõi (watchlist) | Danh sách mã quan tâm, tách khỏi danh mục nắm giữ; xem giai đoạn, pha, sự kiện mới như trang danh mục nhưng không có giá vốn. Hợp với gói miễn phí ở #36 | S | #12 |
+| 40 | Điều khoản và miễn trừ trách nhiệm | Điều khoản sử dụng, chính sách quyền riêng tư (Nghị định 13/2023), miễn trừ trách nhiệm "không phải khuyến nghị đầu tư"; người dùng đồng ý khi đăng ký. Cần ý kiến pháp lý về việc thu phí có bị xem là tư vấn đầu tư chứng khoán không | S | – |
+| 39 | Chuyển SQLite sang Postgres | `portfolio.db`, `scanner.db`, `auth.db` đang thiết kế cho một người dùng; nhiều người dùng và nhiều tiến trình ghi cùng lúc cần Postgres, có migrate dữ liệu cũ | M | – |
+| 34 | Đăng ký tài khoản | Người dùng tự đăng ký bằng email hoặc Google, thay cho một tài khoản đặt bằng script của #10. Danh mục, quy tắc bán, bộ lọc và cảnh báo phải tách theo từng người dùng | L | #10, #23, #39, #40 |
+| 41 | Chi phí LLM và hạn mức hỏi Agent | Đếm lượt hỏi, token và chi phí của từng người dùng; chặn khi vượt hạn mức của gói; báo cáo chi phí theo ngày | M | #34 |
+| 44 | Cảnh báo theo từng người dùng | Mỗi tài khoản tự liên kết Telegram và chọn mã nhận cảnh báo; làm nốt cảnh báo qua email (#6 chưa làm) | M | #6, #34 |
+| 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Trước khi thu phí: có nguồn dữ liệu cho phép hiển thị cho người dùng trả phí ([phân tích](data-source.md)) và đã triển khai thật | L | #34, nguồn dữ liệu |
+| 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký | M | #34, #35, #41 |
+| 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
+| 37 | Trang khóa học Wyckoff | Trang khóa học dựng từ tài liệu `.md` có sẵn: dùng AI chuyển thành slide và video dạy học, làm slide trước, video sau | L | – |
+| 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |
 
 ## Chạy song song
 
