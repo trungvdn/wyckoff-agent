@@ -1262,10 +1262,12 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "demo_close": (make_wyckoff_accumulation(), _cfg()),
         "return": (_frame(closes, overrides={len(_range_closes()) + 8: 3.0}), _cfg()),
         "sos": (df_sos, _cfg()),
+        "ps": (_ps_frame()[0], _cfg()),
+        "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
     }
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1302,7 +1304,7 @@ def test_view_carries_status_and_revised_segments() -> None:
     res = analyze(_frame(closes, overrides={n + 8: 3.0}), _cfg())
     payload = build_payload(res, "X")
     view = build_view(res, payload, "X", "1D")
-    assert payload["payload_version"] == "12"
+    assert payload["payload_version"] == "13"
     assert {e["status"] for e in view["chart_events"]} <= {POTENTIAL, CONFIRMED, REJECTED}
     assert not any(g["phase"] == "potential" for g in view["phase_segments"])   # đã có Spring: không còn vùng chờ
     assert any(g["phase"] == "C" for g in view["phase_segments"])
@@ -1650,3 +1652,121 @@ def test_chart_draws_only_redefined_sos() -> None:
     base = len(_range_closes())
     assert [e["i"] for e in view["chart_events"] if e["kind"] == "SOS"] == [base]        # phiên gộp không vẽ thành SOS thứ hai
     assert len([e for e in res.events if e.kind == EventType.SOS]) == 2                   # nhật ký vẫn ghi cả hai
+
+
+# ------------------------------------------------------------------ PS theo định nghĩa mới
+
+_PS_SC_AFTER = [12.0, 11.95, 12.2, 12.8, 13.2, 13.6, 14.0, 14.2, 14.3, 14.2, 14.1, 14.0, 14.0]
+
+
+def _ps_frame(bounce: tuple[float, ...] = (14.3, 14.5, 14.4, 14.2), down: list[float] | None = None, sc: bool = True,
+              ps_vol: float = 3.0, after: list[float] | None = None) -> tuple[pd.DataFrame, int, int]:
+    """Giảm đều 80 phiên từ 22 xuống 14; phiên PS rút chân (low 13,4, close 14,1, volume lớn), hồi lên, giảm tiếp
+    rồi (nếu `sc`) một phiên SC volume đột biến ở 12,1 và phản ứng tăng. Trả về (df, phiên PS, phiên SC)."""
+    closes = list(np.linspace(22.0, 14.0, 80))
+    p = len(closes)
+    closes += [14.1] + list(bounce)
+    closes += list(np.linspace(14.0, 12.6, 8)) if down is None else down
+    s = len(closes)
+    ov = {p: ps_vol}
+    if sc:
+        closes += [12.1] + (_PS_SC_AFTER if after is None else after)
+        ov[s] = 4.0
+    df = _frame(closes, overrides=ov)
+    df.loc[df.index[p], ["open", "low", "high"]] = [14.0, 13.4, 14.2]
+    if sc:
+        df.loc[df.index[s], "low"] = 12.05
+    return df, p, s
+
+
+def _new_ps(res, i: int):
+    return next((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.PS and e.idx == i), None)
+
+
+def test_ps_confirmed_when_lower_sc_follows() -> None:
+    """Rút chân volume lớn ở vùng đáy mới, hồi lên, rồi SC thấp hơn: PS xác nhận tại phiên SC xác nhận, trước đó là tiềm năng."""
+    df, p, s = _ps_frame()
+    res = analyze(df, _cfg())
+    ps = _new_ps(res, p)
+    sc = _new_sc(res, s)
+    assert ps is not None and ps in res.revision.events and res.revision.status_of(ps) == CONFIRMED
+    assert ps.confirmed_idx == sc.confirmed_idx and ps.details["sc_date"] == f"{df.index[s]:%Y-%m-%d}"
+    hist = res.revision.assessments[ps.event_id]
+    assert hist[0].status == POTENTIAL and hist[0].idx == p
+    assert ps.details["reaction_date"] == f"{df.index[p + 1]:%Y-%m-%d}"
+
+
+def test_ps_without_sc_is_rejected_after_window() -> None:
+    """Không có SC nào thấp hơn trong 40 phiên: chỉ là một nhịp hỗ trợ trong xu hướng giảm."""
+    df, p, _ = _ps_frame(down=[14.0 - 0.02 * k for k in range(50)], sc=False)
+    res = analyze(df, _cfg())
+    ps = _new_ps(res, p)
+    assert ps is not None and ps not in res.revision.events and res.revision.status_of(ps) == REJECTED
+    assert "không có SC" in ps.history[-1].reason and ps.history[-1].idx == p + _cfg().revision.ps_sc_window
+
+
+def test_ps_candidate_stays_open_while_waiting_for_sc() -> None:
+    df, p, _ = _ps_frame(down=[14.0, 13.9, 13.8], sc=False)
+    res = analyze(df, _cfg())
+    ps = _new_ps(res, p)
+    assert ps is not None and res.revision.status_of(ps) == POTENTIAL
+
+
+def test_ps_needs_reaction() -> None:
+    df, p, _ = _ps_frame(bounce=(14.0, 13.95, 14.0, 13.9, 13.95, 13.9))
+    ps = _new_ps(analyze(df, _cfg()), p)
+    assert ps is not None and ps.confirmed_idx == -1 and "không có phản ứng tăng" in ps.history[-1].reason
+
+
+def test_ps_rejected_when_price_collapses_before_reaction() -> None:
+    df, p, _ = _ps_frame(bounce=(13.6, 13.0))
+    ps = _new_ps(analyze(df, _cfg()), p)
+    assert ps is not None and ps.confirmed_idx == -1 and "trước khi có phản ứng tăng" in ps.history[-1].reason
+
+
+def test_ps_needs_volume() -> None:
+    df, p, _ = _ps_frame(ps_vol=1.0)
+    assert _new_ps(analyze(df, _cfg()), p) is None
+
+
+def test_ps_too_close_to_sc_is_part_of_the_climax() -> None:
+    """SC chỉ cách PS 2 phiên: cùng nhịp cao trào, không phải PS."""
+    df, p, s = _ps_frame(bounce=(14.3,), down=[])
+    res = analyze(df, _cfg())
+    assert s - p == 2 and res.revision.status_of(_new_sc(res, s)) == CONFIRMED
+    assert not any(e.kind == EventType.PS for e in res.revision.events)
+
+
+def test_ps_takes_candidate_nearest_to_sc() -> None:
+    """Hai ứng viên trước cùng một SC: ứng viên gần SC hơn là PS, ứng viên trước bị bác bỏ khi SC xác nhận."""
+    df, p, s = _ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])
+    q = p + 1 + 4 + 5
+    df.loc[df.index[q], ["open", "low", "high", "volume"]] = [13.3, 12.9, 13.35, 3_000_000.0]
+    res = analyze(df, _cfg())
+    near, far = _new_ps(res, q), _new_ps(res, p)
+    assert near is not None and res.revision.status_of(near) == CONFIRMED
+    assert far is not None and res.revision.status_of(far) == REJECTED and "gần SC hơn" in far.history[-1].reason
+    assert far.history[-1].idx == _new_sc(res, s).confirmed_idx
+
+
+def test_log_ps_is_reassessed_and_view_shows_only_confirmed_ps() -> None:
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    res = analyze(make_wyckoff_accumulation(), Config())
+    new_idx = {e.idx for e in res.revision.events if e.kind == EventType.PS}
+    for e in res.events:
+        if e.kind == EventType.PS and e.idx not in new_idx:
+            assert res.revision.status_of(e) == REJECTED
+    df, p, _ = _ps_frame(down=[14.0, 13.9, 13.8], sc=False)
+    res = analyze(df, _cfg())
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    assert not any(e["kind"] == "PS" for e in view["chart_events"])        # ứng viên PS không vẽ
+
+
+def test_sc_session_is_not_a_ps_candidate() -> None:
+    """Phiên SC cũng rút chân với volume lớn ở đáy mới, nhưng thuộc nhịp cao trào nên không phải ứng viên PS."""
+    res = analyze(make_wyckoff_accumulation(), load_config("config/v3.yaml"))
+    sc_bars = {e.idx for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC}
+    assert sc_bars
+    assert not any(e.kind == EventType.PS and e.idx in sc_bars for e in res.revision.events + res.revision.candidates)

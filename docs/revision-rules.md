@@ -23,6 +23,7 @@ Lớp này chỉ ghi nhận. Sự kiện mới không có điểm tin cậy và 
 | Spring | Xuyên hỗ trợ của range, có dấu hiệu từ chối giá thấp | Lấy lại hỗ trợ, và có phiên demand, hoặc phản ứng tăng 2 ATR, hoặc Test thành công | Xem `docs/event-definitions.md` |
 | LPS | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` | Xem `docs/event-definitions.md` |
 | BC | Bối cảnh tăng, biên độ tăng lớn, volume đột biến | Phản ứng giảm 2 ATR trong 10 phiên, hoặc có AR(d), hoặc giá ngừng tăng với volume giảm | Close vượt đỉnh ứng viên quá 0,5 ATR, hoặc hết 30 phiên không có phản ứng. Xem `docs/event-definitions.md` |
+| PS | Bối cảnh giảm, vùng đáy mới, volume và biên độ lớn, có dấu hiệu cầu, rồi phản ứng tăng trong 5 phiên | SC mới đã xác nhận, cách 3 đến 40 phiên, đáy thấp hơn low PS; ứng viên gần SC nhất | Không có phản ứng, thủng sâu trước phản ứng, có ứng viên gần SC hơn, không có SC, hoặc SC bị bác bỏ. Xem `docs/event-definitions.md` |
 | Range là Accumulation | Xem `docs/stage-definitions.md` (Candidate, Developing) | Xem `docs/stage-definitions.md` | Xem `docs/stage-definitions.md` |
 | SOS | Nến tăng mạnh, volume cao, vượt resistance (breakout, reclaim) hoặc đỉnh swing trong range (nội bộ) | Follow-through 3 phiên | Trong 3 phiên: close dưới mức đã vượt. Sau xác nhận, trong 60 phiên: theo `phase.d_invalid_mode` (mặc định dưới giữa range); SOS nội bộ: dưới support. Xem `docs/event-definitions.md` |
 | UT/UTAD | Vượt rồi quay lại | Close dưới giữa range trong 15 phiên | Close vượt đỉnh upthrust trong 60 phiên |
@@ -50,7 +51,7 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Số đếm gồm cả ứng vi�
 | SOS | 4.520 | 81,3 / 81,1 | 45,5 / 47,4 | 6,0 / 5,8 |
 | UTAD | 2.274 | 35,8 / 39,4 | 70,9 / 77,6 | 8,4 / 3,3 |
 
-Định nghĩa và số đo của LPS, SC, AR, ST và Spring: `docs/event-definitions.md`. Số đo của Markdown và Accumulation: `docs/stage-definitions.md`.
+Định nghĩa và số đo của LPS, SC, PS, BC, SOS, AR, ST và Spring: `docs/event-definitions.md`. Số đo của Markdown và Accumulation: `docs/stage-definitions.md`.
 
 Các tỷ lệ này gần với placebo, nên chúng mô tả hành vi của quy tắc, chưa phải bằng chứng về lợi thế. Trạng thái "xác nhận" không phải tín hiệu. Chưa kiểm định; muốn dùng để ra quyết định cần đăng ký giả thuyết riêng, gồm placebo và đối chứng vị trí giá như `docs/h8-investigation.md`.
 

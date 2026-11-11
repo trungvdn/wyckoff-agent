@@ -2,6 +2,7 @@
 
     python scripts/event_explore.py --event bc --cache-dir output/h8/cache --out output/explore
     python scripts/event_explore.py --event sos --cache-dir output/h8/cache
+    python scripts/event_explore.py --event ps --cache-dir output/h8/cache
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
@@ -97,6 +98,45 @@ def sos_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+def _ps_state(e) -> str:  # noqa: ANN001
+    """Kết cục của ứng viên PS chưa xác nhận, theo lý do cuối cùng trong lịch sử."""
+    why = e.history[-1].reason
+    if e.history[-1].status != EventStatus.INVALIDATED:
+        return "chờ SC" if "chờ SC" in why else "chờ phản ứng"
+    for key, label in (("không có phản ứng", "không có phản ứng tăng"), ("trước khi có phản ứng", "thủng sâu trước phản ứng"),
+                       ("gần SC hơn", "có ứng viên gần SC hơn"), ("không có SC", "không có SC sau đó")):
+        if key in why:
+            return label
+    return "khác"
+
+
+def ps_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """PS cũ (nhật ký), PS mới đã xác nhận, ứng viên và SC mới đã xác nhận có PS hay không.
+    "lost": close dưới low PS trong `horizon` phiên sau xác nhận."""
+    rv, d = res.revision, res.df
+    close = d["close"].to_numpy(dtype=float)
+    atr = d["atr_ref"].to_numpy(dtype=float)
+    dates = d.index
+    rows: list[dict] = []
+    new = [e for e in rv.events if e.kind == EventType.PS and dates[e.idx] >= START]
+    new_idx = {e.idx for e in new}
+    scs = {f"{e.date:%Y-%m-%d}": e for e in rv.events if e.kind == EventType.SC}
+    for e in res.events:
+        if e.kind == EventType.PS and dates[e.idx] >= START:
+            rows.append({"group": "old", "same_bar_as_new": e.idx in new_idx, **_after(close, e.confirmed_idx, e.low, horizon, below=True)})
+    for e in rv.candidates:
+        if e.kind == EventType.PS and dates[e.idx] >= START:
+            rows.append({"group": "candidate_only", "state": _ps_state(e), "reacted": "reaction" in e.details})
+    for e in new:
+        sc = scs[e.details["sc_date"]]
+        rows.append({"group": "new", "later_rejected": rv.status_of(e) == REJECTED, "gap": e.details["bars_before_sc"],
+                     "depth_atr": float((e.low - sc.low) / atr[e.idx]), "delay": e.confirmed_idx - e.idx,
+                     **_after(close, e.confirmed_idx, e.low, horizon, below=True)})
+    with_ps = {e.details["sc_date"] for e in new}
+    rows += [{"group": "sc", "has_ps": day in with_ps} for day, e in scs.items() if dates[e.idx] >= START]
+    return rows
+
+
 def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     """Đếm cơ cấu của lớp đánh giá lại, để so trước và sau khi đổi định nghĩa một sự kiện (chạy được trên code cũ)."""
     rv, dates = res.revision, res.df.index
@@ -112,7 +152,7 @@ def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     return rows
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "structure": structure_rows}
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "structure": structure_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -217,6 +257,46 @@ def sos_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def ps_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    # Mẫu nhỏ có thể thiếu cột (không có nhóm nào ghi cột đó): thêm cột rỗng để báo cáo vẫn chạy
+    cols = ("full", "lost", "ret", "later_rejected", "same_bar_as_new", "state", "reacted", "has_ps", "gap", "depth_atr", "delay")
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + list(cols))))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(x: pd.DataFrame) -> str:
+        r = x["ret"].dropna()
+        return "–" if r.empty else ("+" if r.mean() >= 0 else "−") + f"{abs(100 * r.mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame, rejected: bool = True) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        rej = _pair(_pct(a["later_rejected"]), _pct(b["later_rejected"])) if rejected else "Không áp dụng"
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {rej} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(fa), ret(fb))} |"
+
+    def grp(d: pd.DataFrame, g: str) -> pd.DataFrame:
+        return d[d["group"] == g]
+
+    def num(x: float) -> str:
+        return "–" if pd.isna(x) else f"{x:.1f}".replace(".", ",")
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Về sau bị bác bỏ, thật / placebo (%) | Close dưới low PS, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|",
+         line("PS theo quy tắc cũ", grp(real, "old"), grp(plc, "old"), rejected=False),
+         line("PS xác nhận theo định nghĩa mới", grp(real, "new"), grp(plc, "new")), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        new, only, old, sc = grp(d, "new"), grp(d, "candidate_only"), grp(d, "old"), grp(d, "sc")
+        total = len(new) + len(only)
+        reacted = len(new) + int(only["reacted"].fillna(False).astype(bool).sum())
+        L.append(f"- Dữ liệu {name}: {_n(total)} ứng viên, {_pct(pd.Series([True] * reacted + [False] * (total - reacted)))}% có phản ứng tăng, "
+                 f"{_pct(pd.Series([True] * len(new) + [False] * len(only)))}% được xác nhận. "
+                 f"{_pct(sc['has_ps'])}% SC mới đã xác nhận có PS ({_n(len(sc))} SC). {_pct(old['same_bar_as_new'])}% PS cũ trùng phiên với PS mới.")
+        L.append(f"  PS tới SC: trung vị {num(new['gap'].median())} phiên; đáy SC thấp hơn low PS trung vị {num(new['depth_atr'].median())} ATR; "
+                 f"trễ xác nhận trung vị {num(new['delay'].median())} phiên.")
+        ends = "; ".join(f"{k} ({_n(v)})" for k, v in only["state"].value_counts().items())
+        L.append(f"  Kết cục ứng viên chưa xác nhận: {ends or 'không có'}.")
+    return L
+
+
 def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:  # noqa: ARG001
     L = [f"Cache {n_syms} mã, từ {START:%Y}, `config/v3.yaml`.", ""]
     for name in ("thật", "placebo"):
@@ -230,7 +310,7 @@ def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]: 
     return L
 
 
-REPORTS = {"bc": bc_report, "sos": sos_report, "structure": structure_report}
+REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "structure": structure_report}
 
 
 def main() -> None:

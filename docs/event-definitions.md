@@ -11,7 +11,8 @@ Tài liệu sống, bổ sung dần từng sự kiện. Định nghĩa các giai
 | Spring | Định nghĩa 06/11/2026 |
 | BC (Buying Climax) | Định nghĩa 10/11/2026 |
 | SOS (Sign of Strength) | Định nghĩa 10/11/2026 |
-| Các sự kiện khác (PS, UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
+| PS (Preliminary Support) | Định nghĩa 11/11/2026 |
+| Các sự kiện khác (UTAD, UT, SOW, LPSY) | Chưa định nghĩa lại, sẽ bổ sung |
 
 ---
 
@@ -821,3 +822,86 @@ Nhãn Accumulation và pha D gần như không đổi. Số LPS giảm khoảng 
 - SOS là một phiên. Nhịp tăng nhiều phiên vượt kháng cự mà không phiên nào đạt đủ ngưỡng thì không được ghi là SOS.
 - Follow-through ở nhật ký từng được kiểm định ở H5 và không được chấp nhận cho backtest (`docs/h5-preregistration.md`); ở đây nó chỉ dùng cho lớp hiển thị.
 - Bối cảnh chưa lọc theo Accumulation hay Distribution, vì nhãn Accumulation dùng chính SOS làm bằng chứng.
+
+---
+
+## PS (Preliminary Support)
+
+### Định nghĩa
+
+PS là lần đầu lực cầu đáng kể xuất hiện sau một xu hướng giảm kéo dài: volume tăng, biên độ mở rộng và giá hồi lên ngắn. Thường giá vẫn giảm tiếp xuống SC. PS cho thấy nhịp giảm có thể sắp kết thúc, nhưng chưa đủ sức chặn xu hướng.
+
+**Nguyên tắc cốt lõi:** PS chỉ được biết khi đã có SC. Một phiên rút chân có volume lớn trong xu hướng giảm mới là ứng viên; nếu sau đó không có SC thấp hơn thì nó chỉ là một nhịp hỗ trợ trong xu hướng giảm.
+
+### Điều kiện nhận diện
+
+- **Bối cảnh:** đang có Markdown hoặc xu hướng giảm kéo dài.
+- **Vị trí giá:** ở vùng đáy mới của nhịp giảm.
+- **Volume:** tăng rõ so với trung bình 20 phiên.
+- **Spread:** biên độ phiên mở rộng.
+- **Dấu hiệu cầu:** đóng cửa cách xa mức thấp nhất phiên, hoặc có bóng dưới dài.
+- **Phản ứng:** các phiên sau hồi lên ngắn.
+
+### Hai thời điểm
+
+```
+PS Candidate:
+    Prior Markdown
+    + New low area
+    + Increased Volume
+    + Wide Spread
+    + Evidence of Demand
+    + Short Rally
+
+PS Confirmed:
+    PS Candidate
+    + Selling Climax confirmed later, below the PS low
+```
+
+### Không nên gán PS
+
+- Phiên khóa sàn: chưa có người mua.
+- Phiên nằm trong chính nhịp cao trào, cách SC dưới 3 phiên.
+- Phiên tăng mạnh giữa một nhịp hồi, không ở vùng đáy mới.
+- Không có SC nào xuất hiện sau đó.
+
+### Cách đo trong hệ thống
+
+Ngưỡng trong `RevisionConfig` (các trường `ps_*`); cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA50 theo `stage.slope_bars`. Mã nguồn: `_preliminary_supports` trong `wyckoff/revision.py`.
+
+| Yếu tố | Cách đo |
+|---|---|
+| Bối cảnh giảm | Close thấp hơn close cao nhất 60 phiên từ 10%, close dưới SMA50, và đang ở Markdown theo nhật ký hoặc SMA50 giảm so với 20 phiên trước |
+| Vùng đáy mới | Low <= low thấp nhất 20 phiên trước + 0,5 ATR |
+| Volume, biên độ | Volume >= 1,5 lần TB20, True Range >= 1 ATR, không phải phiên khóa sàn |
+| Không phải SC | Phiên đã là ứng viên SC thì không xét PS |
+| Dấu hiệu cầu | close_pos >= 0,5 hoặc bóng dưới >= 1/3 biên độ phiên |
+| Phản ứng tăng | Trong 5 phiên: close > high phiên PS, hoặc close >= close PS + 1 ATR |
+| Bác bỏ ứng viên | Trước khi có phản ứng, close thấp hơn low PS quá 1 ATR; hoặc hết 5 phiên không có phản ứng |
+| Xác nhận | SC theo định nghĩa mới đã xác nhận, cách PS từ 3 đến 40 phiên, đáy thấp hơn low PS, và phản ứng tăng xảy ra trước phiên SC. Biết tại phiên SC xác nhận |
+| Nhiều ứng viên | Mỗi SC một PS: ứng viên gần SC nhất. Ứng viên trước đó bị bác bỏ khi SC xác nhận |
+| Không có SC | Bác bỏ khi hết 40 phiên và mọi ứng viên SC thấp hơn trong cửa sổ đã có kết cục mà không SC nào được xác nhận |
+| Sau xác nhận | SC bị bác bỏ thì PS bị bác bỏ theo |
+
+PS của nhật ký (`detect_ps`) trùng phiên với PS mới thì lấy trạng thái của PS mới; không trùng thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ. Ứng viên PS xuất hiện ở hầu hết các nhịp giảm nên không được vẽ; biểu đồ chỉ hiện PS đã xác nhận.
+
+### Số đo khám phá
+
+Chưa chạy: container làm tính năng này không có cache H8. Lệnh:
+
+```
+python scripts/event_explore.py --event ps --cache-dir output/h8/cache
+```
+
+Báo cáo so dữ liệu thật với placebo: số PS cũ và mới, tỷ lệ về sau bị bác bỏ, tỷ lệ close dưới low PS và lợi suất 60 phiên sau xác nhận, tỷ lệ ứng viên có phản ứng và được xác nhận, tỷ lệ SC có PS, khoảng cách PS tới SC, độ sâu từ low PS xuống đáy SC và kết cục của ứng viên chưa xác nhận.
+
+### Phạm vi
+
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, sự kiện của cấu trúc hiện tại trong payload (v13). Nhật ký (`detect_ps`), pha A của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc PS cũ.
+
+### Giới hạn
+
+- Phần mô tả ở trên do Claude soạn, người dùng duyệt ngày 11/11/2026; chưa phải mô tả do người dùng viết như các sự kiện khác.
+- Các ngưỡng (10%, 0,5 ATR, 5 phiên, 1 ATR, 3 đến 40 phiên) là diễn giải định lượng do Claude đề xuất; cần rà soát lại khi có số đo khám phá.
+- PS chỉ có khi có SC theo định nghĩa mới. Accumulation không có SC rõ ràng thì cũng không có PS.
+- Chọn ứng viên gần SC nhất (như quy tắc cũ), không phải ứng viên đầu tiên của nhịp giảm.

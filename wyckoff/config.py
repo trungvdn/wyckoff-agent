@@ -321,6 +321,18 @@ class RevisionConfig:
     sc_reaction_atr: float = 2.0      # phản ứng tăng mạnh: close >= đáy vùng + 2 ATR
     sc_stabilize_bars: int = 5        # ổn định: tối thiểu 5 phiên không có close dưới đáy ứng viên ...
     sc_stabilize_vol_factor: float = 0.5  # ... và volume TB <= 0,5 x volume ứng viên
+    # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`
+    ps_min_decline: float = 0.10      # bối cảnh giảm: close thấp hơn close cao nhất 60 phiên từ 10% (SC: 15%)
+    ps_low_lookback: int = 20         # vùng đáy mới: low <= low thấp nhất 20 phiên trước ...
+    ps_low_near_atr: float = 0.5      # ... + 0,5 ATR
+    ps_min_vol_ratio: float = 1.5     # volume >= 1,5x TB20
+    ps_min_spread_atr: float = 1.0    # True Range >= 1 ATR
+    ps_min_close_pos: float = 0.5     # dấu hiệu cầu: close_pos >= 0,5 hoặc bóng dưới >= 1/3 biên độ
+    ps_reaction_bars: int = 5         # phản ứng tăng trong 5 phiên: close > high phiên PS ...
+    ps_reaction_atr: float = 1.0      # ... hoặc close >= close PS + 1 ATR
+    ps_max_undercut_atr: float = 1.0  # trước phản ứng, close thấp hơn low PS quá 1 ATR -> bác bỏ
+    ps_min_gap: int = 3               # SC cách PS tối thiểu 3 phiên (gần hơn là cùng nhịp cao trào) ...
+    ps_sc_window: int = 40            # ... và tối đa 40 phiên
     # BC (docs/event-definitions.md): đối xứng với SC; ngưỡng nhận diện ứng viên dùng chung với `distribution`
     bc_max_overshoot_atr: float = 0.5 # sau ứng viên, close không được cao hơn đỉnh ứng viên quá 0,5 ATR
     bc_confirm_window: int = 10       # phản ứng giảm mạnh hoặc ngừng tăng trong 10 phiên
