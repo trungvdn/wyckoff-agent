@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, cx } from "@/components/ui/Card";
 import { recordProgress, useCourseProgress } from "@/lib/course";
-import { COURSE_HREF, courseHref, lessonHref } from "@/lib/market";
+import { COURSE_HREF, chapterQuizHref, chapterQuizKey, courseHref, lessonHref } from "@/lib/market";
 import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
 import { QuizView } from "./QuizView";
@@ -51,6 +51,7 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const total = lesson.slides.length;
   const slide = lesson.slides[index];
   const quizResult = progress.quiz[lesson.id];
+  const chapterResult = progress.quiz[chapterQuizKey(lesson.chapter.number)];
 
   const go = useCallback(
     (to: number) => {
@@ -167,6 +168,21 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
             <QuizView courseId={courseId} lessonId={lesson.id} />
           )}
         </div>
+
+        {lesson.chapter.last && lesson.chapter.quiz > 0 && (
+          <Card className="gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+              <p className="m-0 font-semibold text-fg">Hết chương {lesson.chapter.number}: kiểm tra cuối chương</p>
+              <p className="m-0 text-[13px] text-muted">
+                {lesson.chapter.quiz} câu ôn lại các bài trong chương
+                {chapterResult && ` · cao nhất đúng ${chapterResult.best}/${chapterResult.total} câu`}
+              </p>
+            </div>
+            <Link href={chapterQuizHref(courseId, lesson.chapter.number)} className="flex min-h-11 flex-none items-center justify-center rounded-lg border border-line-strong px-[18px] py-2 text-sm font-semibold text-fg transition-colors hover:border-muted">
+              {chapterResult ? "Làm lại bài kiểm tra" : "Làm bài kiểm tra"}
+            </Link>
+          </Card>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <LessonLink courseId={courseId} to={lesson.prev} dir="prev" />

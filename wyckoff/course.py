@@ -503,6 +503,49 @@ def quiz_path(slides_dir: str | Path, lesson_id: str) -> Path:
     return Path(slides_dir) / "quiz" / f"{lesson_id}.json"
 
 
+def _lesson_source(lesson: Lesson) -> tuple[str, set[str]]:
+    """Nội dung bài đã chuẩn hóa (để so câu trích) và các con số trong bài."""
+    source = _norm(f"{lesson.number} {lesson.title}\n{lesson.markdown}")
+    return source, set(_NUM_RE.findall(source)) | {str(lesson.chapter)}
+
+
+def _check_question(q: dict[str, Any], where: str, source: str, source_nums: set[str]) -> list[str]:
+    """Lỗi của một câu đã đúng bộ trường: kiểu dữ liệu, độ dài, đáp án, câu trích, con số, khuyến nghị mua bán."""
+    options = q["options"]
+    if any(not isinstance(q[k], str) for k in ("question", "explain", "evidence")) \
+            or not isinstance(options, list) or any(not isinstance(x, str) for x in options) \
+            or not isinstance(q["answer"], int) or isinstance(q["answer"], bool):
+        return [f"{where}: sai kiểu dữ liệu."]
+    errors: list[str] = []
+    if not q["question"].strip() or len(q["question"]) > MAX_QUESTION_CHARS:
+        errors.append(f"{where}: câu hỏi phải có chữ và không quá {MAX_QUESTION_CHARS} ký tự.")
+    if not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
+        errors.append(f"{where}: cần từ {MIN_OPTIONS} đến {MAX_OPTIONS} lựa chọn.")
+    if any(not x.strip() or len(x) > MAX_OPTION_CHARS for x in options):
+        errors.append(f"{where}: mỗi lựa chọn phải có chữ và không quá {MAX_OPTION_CHARS} ký tự.")
+    if len({_norm(x) for x in options}) != len(options):
+        errors.append(f"{where}: có hai lựa chọn giống nhau.")
+    if not 0 <= q["answer"] < len(options):
+        errors.append(f"{where}: `answer` phải là chỉ số của một lựa chọn.")
+    if not q["explain"].strip() or len(q["explain"]) > MAX_EXPLAIN_CHARS:
+        errors.append(f"{where}: giải thích phải có chữ và không quá {MAX_EXPLAIN_CHARS} ký tự.")
+    evidence = _norm(q["evidence"])
+    if not evidence or len(q["evidence"]) > MAX_EVIDENCE_CHARS or evidence not in source:
+        errors.append(f"{where}: `evidence` phải trích nguyên văn từ bài, không quá {MAX_EVIDENCE_CHARS} ký tự.")
+    for text in (q["question"], q["explain"], q["evidence"], *options):
+        for num in _NUM_RE.findall(text):
+            if len(num) > 1 and num not in source_nums:
+                errors.append(f"{where}: con số {num} không có trong bài.")
+        advice = _ADVICE_RE.search(text)
+        if advice and _norm(advice.group(0)) not in source:
+            errors.append(f"{where}: có câu khuyến nghị mua bán (\"{advice.group(0)}\").")
+    return errors
+
+
+def _question_text(q: dict[str, Any]) -> str:
+    return _norm(q["question"]) if isinstance(q["question"], str) else ""
+
+
 def validate_quiz(lesson: Lesson, questions: Any) -> list[str]:
     """Danh sách lỗi (rỗng là đạt). Mỗi câu: đúng một đáp án (chỉ số trong `options`), các lựa chọn khác nhau,
     `evidence` trích nguyên văn từ bài, con số có trong bài, không khuyến nghị mua bán."""
@@ -511,46 +554,79 @@ def validate_quiz(lesson: Lesson, questions: Any) -> list[str]:
     errors: list[str] = []
     if not MIN_QUESTIONS <= len(questions) <= MAX_QUESTIONS:
         errors.append(f"Cần từ {MIN_QUESTIONS} đến {MAX_QUESTIONS} câu, đang có {len(questions)}.")
-    source = _norm(f"{lesson.number} {lesson.title}\n{lesson.markdown}")
-    source_nums = set(_NUM_RE.findall(source)) | {str(lesson.chapter)}
+    source, source_nums = _lesson_source(lesson)
     seen: set[str] = set()
     for i, q in enumerate(questions, 1):
         where = f"Câu {i}"
         if not isinstance(q, dict) or set(q) != set(QUESTION_KEYS):
             errors.append(f"{where}: thiếu hoặc thừa trường.")
             continue
-        options = q["options"]
-        if any(not isinstance(q[k], str) for k in ("question", "explain", "evidence")) \
-                or not isinstance(options, list) or any(not isinstance(x, str) for x in options) \
-                or not isinstance(q["answer"], int) or isinstance(q["answer"], bool):
-            errors.append(f"{where}: sai kiểu dữ liệu.")
-            continue
-        if not q["question"].strip() or len(q["question"]) > MAX_QUESTION_CHARS:
-            errors.append(f"{where}: câu hỏi phải có chữ và không quá {MAX_QUESTION_CHARS} ký tự.")
-        if _norm(q["question"]) in seen:
+        if _question_text(q) in seen:
             errors.append(f"{where}: trùng câu hỏi trước.")
-        seen.add(_norm(q["question"]))
-        if not MIN_OPTIONS <= len(options) <= MAX_OPTIONS:
-            errors.append(f"{where}: cần từ {MIN_OPTIONS} đến {MAX_OPTIONS} lựa chọn.")
-        if any(not x.strip() or len(x) > MAX_OPTION_CHARS for x in options):
-            errors.append(f"{where}: mỗi lựa chọn phải có chữ và không quá {MAX_OPTION_CHARS} ký tự.")
-        if len({_norm(x) for x in options}) != len(options):
-            errors.append(f"{where}: có hai lựa chọn giống nhau.")
-        if not 0 <= q["answer"] < len(options):
-            errors.append(f"{where}: `answer` phải là chỉ số của một lựa chọn.")
-        if not q["explain"].strip() or len(q["explain"]) > MAX_EXPLAIN_CHARS:
-            errors.append(f"{where}: giải thích phải có chữ và không quá {MAX_EXPLAIN_CHARS} ký tự.")
-        evidence = _norm(q["evidence"])
-        if not evidence or len(q["evidence"]) > MAX_EVIDENCE_CHARS or evidence not in source:
-            errors.append(f"{where}: `evidence` phải trích nguyên văn từ bài, không quá {MAX_EVIDENCE_CHARS} ký tự.")
-        for text in (q["question"], q["explain"], q["evidence"], *options):
-            for num in _NUM_RE.findall(text):
-                if len(num) > 1 and num not in source_nums:
-                    errors.append(f"{where}: con số {num} không có trong bài.")
-            advice = _ADVICE_RE.search(text)
-            if advice and _norm(advice.group(0)) not in source:
-                errors.append(f"{where}: có câu khuyến nghị mua bán (\"{advice.group(0)}\").")
+        seen.add(_question_text(q))
+        errors += _check_question(q, where, source, source_nums)
     return errors
+
+
+# Kiểm tra cuối chương: câu hỏi phủ nhiều bài, mỗi câu ghi bài nguồn và trích từ đúng bài đó
+CHAPTER_MIN_QUESTIONS, CHAPTER_MAX_QUESTIONS = 8, 12
+CHAPTER_MIN_LESSONS = 6     # số bài khác nhau tối thiểu (hoặc mọi bài nếu chương ít bài hơn)
+CHAPTER_QUESTION_KEYS = (*QUESTION_KEYS, "lesson")
+
+
+def chapter_quiz_key(chapter: int) -> str:
+    """Khóa của bài kiểm tra cuối chương trong tiến độ và bảng `quiz_attempts` (cạnh mã bài như "5-24")."""
+    return f"chuong-{chapter}"
+
+
+def chapter_quiz_path(slides_dir: str | Path, chapter: int) -> Path:
+    return Path(slides_dir) / "quiz" / f"{chapter_quiz_key(chapter)}.json"
+
+
+def validate_chapter_quiz(chapter: Chapter, questions: Any) -> list[str]:
+    """Như `validate_quiz` cho từng câu, thêm: `lesson` là mã một bài trong chương, câu trích và con số lấy từ
+    đúng bài đó, câu hỏi phủ ít nhất `CHAPTER_MIN_LESSONS` bài."""
+    if not isinstance(questions, list):
+        return ["`questions` phải là một mảng."]
+    errors: list[str] = []
+    if not CHAPTER_MIN_QUESTIONS <= len(questions) <= CHAPTER_MAX_QUESTIONS:
+        errors.append(f"Cần từ {CHAPTER_MIN_QUESTIONS} đến {CHAPTER_MAX_QUESTIONS} câu, đang có {len(questions)}.")
+    lessons = {x.id: x for x in chapter.lessons}
+    seen: set[str] = set()
+    covered: set[str] = set()
+    for i, q in enumerate(questions, 1):
+        where = f"Câu {i}"
+        if not isinstance(q, dict) or set(q) != set(CHAPTER_QUESTION_KEYS):
+            errors.append(f"{where}: thiếu hoặc thừa trường.")
+            continue
+        lesson = lessons.get(q["lesson"]) if isinstance(q["lesson"], str) else None
+        if lesson is None:
+            errors.append(f"{where}: `lesson` phải là mã một bài trong chương {chapter.number}.")
+            continue
+        covered.add(lesson.id)
+        if _question_text(q) in seen:
+            errors.append(f"{where}: trùng câu hỏi trước.")
+        seen.add(_question_text(q))
+        source, source_nums = _lesson_source(lesson)
+        errors += _check_question(q, where, source, source_nums)
+    need = min(CHAPTER_MIN_LESSONS, len(lessons))
+    if len(covered) < need:
+        errors.append(f"Câu hỏi cần phủ ít nhất {need} bài khác nhau, đang có {len(covered)}.")
+    return errors
+
+
+def load_chapter_quiz(slides_dir: str | Path, chapter: Chapter) -> list[dict[str, Any]] | None:
+    """Câu hỏi kiểm tra cuối chương nếu file có, đúng phiên bản và đạt `validate_chapter_quiz`; không thì None."""
+    path = chapter_quiz_path(slides_dir, chapter.number)
+    if not path.is_file():
+        return None
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(doc, dict) or doc.get("version") != QUIZ_VERSION or validate_chapter_quiz(chapter, doc.get("questions")):
+        return None
+    return doc["questions"]
 
 
 def load_quiz(slides_dir: str | Path, lesson: Lesson) -> list[dict[str, Any]] | None:
@@ -636,7 +712,8 @@ class CourseStore:
                     lessons.append({"id": x.id, "number": x.number, "title": x.title,
                                     "slides": len(slides), "source": source, "quiz": len(quiz) if quiz else 0})
                 parts.append({"number": p.number, "title": p.title, "lessons": lessons})
-            chapters.append({"number": ch.number, "title": ch.title, "parts": parts})
+            cq = load_chapter_quiz(self.slides_dir, ch)
+            chapters.append({"number": ch.number, "title": ch.title, "parts": parts, "quiz": len(cq) if cq else 0})
         return {**self.meta, "chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
 
     def summary(self) -> dict[str, Any]:
@@ -672,6 +749,14 @@ class CourseStore:
             raise CourseNotFound(lesson_id)
         return lesson, questions
 
+    def chapter_quiz(self, number: int) -> tuple[Chapter, list[dict[str, Any]]]:
+        """Chương và câu hỏi kiểm tra cuối chương (có đáp án, chỉ dùng phía server). Không có: CourseNotFound."""
+        chapter = next((c for c in self.chapters() if c.number == number), None)
+        questions = load_chapter_quiz(self.slides_dir, chapter) if chapter else None
+        if not chapter or not questions:
+            raise CourseNotFound(chapter_quiz_key(number))
+        return chapter, questions
+
     def lesson(self, lesson_id: str) -> dict[str, Any]:
         if not _LESSON_ID_RE.match(lesson_id):
             raise CourseNotFound(lesson_id)
@@ -683,6 +768,7 @@ class CourseStore:
         part = next(p for p in ch.parts if x in p.lessons)
         slides, source = self._slides(x, ch)
         quiz = load_quiz(self.slides_dir, x)
+        chapter_quiz = load_chapter_quiz(self.slides_dir, ch)
 
         def link(i: int) -> dict[str, str] | None:
             if not 0 <= i < len(flat):
@@ -692,7 +778,8 @@ class CourseStore:
 
         return {"id": x.id, "number": x.number, "title": x.title,
                 "course": {"id": self.id, "title": self.meta["title"]},
-                "chapter": {"number": ch.number, "title": ch.title},
+                "chapter": {"number": ch.number, "title": ch.title, "quiz": len(chapter_quiz) if chapter_quiz else 0,
+                            "last": x is ch.lessons[-1]},
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],
                 "slides": slides, "source": source, "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
