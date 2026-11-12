@@ -177,6 +177,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
+| POST | `/api/auth/signup`, `/api/auth/verify`, `/api/auth/resend`, `/api/auth/forgot`, `/api/auth/reset/info`, `/api/auth/reset` | Đăng ký bằng email và mã mời, xác minh, gửi lại link, quên và đặt lại mật khẩu. Không cần đăng nhập, có giới hạn tần suất; lỗi có mã trả `{detail, code}` ([chi tiết](accounts.md)) |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
 | GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
 | GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |
@@ -281,6 +282,18 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | "Đạt từ" | Phiên đầu của chuỗi đạt liên tục đến nay, không sớm hơn ngày mua. Mức vô hiệu tính theo mức của phiên cuối vì không lưu mức của các phiên trước |
 | "Vừa đạt" | Quy tắc giá: chuỗi đạt dài 1 phiên. Quy tắc giai đoạn: phiên trước chưa đạt. Không lưu lịch sử; giá quay lại thì về "Chưa đạt" |
 | Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó |
+
+## Trang tài khoản
+
+Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`, `app/xac-minh-email`, `app/quen-mat-khau`, `app/dat-lai-mat-khau`, `components/auth/*` (khung chung `AuthShell`). Các trang này không có menu trái và thanh mã, và xem được khi chưa đăng nhập. Đã đăng nhập mà mở `/dang-ky` hay `/quen-mat-khau` thì `proxy.ts` chuyển về trang đích.
+
+| Trang | Hành vi |
+|---|---|
+| `/dang-nhap` | Ô Email (nhận cả tên admin), Mật khẩu; link "Quên mật khẩu?" và "Đăng ký" (ẩn khi `signup` là `off`). Chưa xác minh email thì hiện lỗi kèm nút "Gửi lại link xác minh" |
+| `/dang-ky` | Mã mời (khi `signup` là `invite`), Email, Mật khẩu kèm thanh độ dài (từ 10 ký tự), ô đồng ý ba văn bản (mở ở thẻ mới). Nút "Tạo tài khoản" chỉ bấm được khi đủ điều kiện. Xong thì sang màn hình "Kiểm tra email của bạn" với nút gửi lại (mỗi lần cách 60 giây). `signup` là `off` thì báo đăng ký đang đóng |
+| `/xac-minh-email?token=` | Gửi token một lần rồi xóa khỏi thanh địa chỉ. Đúng: "Email đã được xác minh", nút vào app. Sai, đã dùng, hết hạn: "Link không còn hiệu lực" kèm ô xin link mới |
+| `/quen-mat-khau` | Ô Email; luôn báo "Nếu email này có tài khoản, link đặt lại đã được gửi" |
+| `/dat-lai-mat-khau?token=` | Hiện email của tài khoản, Mật khẩu mới kèm thanh độ dài, Nhập lại; báo khi hai ô khác nhau. Lưu xong thì vào trang chủ. Link hỏng thì có link nhận link mới |
 
 ## Văn bản pháp lý và trang đồng ý
 

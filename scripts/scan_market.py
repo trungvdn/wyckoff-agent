@@ -40,7 +40,8 @@ def main() -> int:
 
     rows, failed = run_scan(universe, report, update=update, progress=progress)
     db = database(settings, settings.scanner_db)
-    as_of = ScanStore(db).save_scan(rows, failed, started=progress.started or "", universe=len(universe),
+    owner = settings.auth_user.strip() or "local"
+    as_of = ScanStore(db, owner, owner).save_scan(rows, failed, started=progress.started or "", universe=len(universe),
                                                      finished=datetime.now().isoformat(timespec="seconds"))
     for f in failed:
         print(f"{f['symbol']}: {f['reason']}", file=sys.stderr)

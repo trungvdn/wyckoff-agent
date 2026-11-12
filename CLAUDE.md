@@ -29,7 +29,8 @@ python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, đ�
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/build_course.py --check      # kiểm tra slide khóa học đã sinh; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
-python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
+python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
+python scripts/invite.py [--uses 5] [--list] # mã mời đăng ký tài khoản (docs/accounts.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
 python scripts/migrate_to_postgres.py --dry-run     # chép các file SQLite sang WYCKOFF_DATABASE_URL (docs/database.md)
 WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test trên cả Postgres (database riêng cho test, bị xóa sạch)
@@ -53,7 +54,8 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
 | `wyckoff/web/store.py` | `Settings` (biến `WYCKOFF_*`), `AnalysisStore` (cache theo mã và khung, có TTL), `scan_runner`; tách khỏi app để script dùng được |
 | `wyckoff/web/viewmodel.py` | `build_view`: JSON cho dashboard; danh mục, cảnh báo và trình quét đều đọc view model này |
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
-| `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
+| `wyckoff/web/auth.py` | Tài khoản: admin trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), người dùng tự đăng ký bằng email và mã mời; băm scrypt, phiên, token xác minh và đặt lại mật khẩu (`docs/accounts.md`). Để trống admin thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
+| `wyckoff/mailer.py`, `wyckoff/web/ratelimit.py` | Gửi email qua SMTP (chưa cấu hình thì ghi ra log); giới hạn tần suất cho các route tài khoản |
 | `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `COURSES` và `CourseStore` cho `/api/courses`. Tài liệu và `data/course/` không commit |
 | `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu (`data/billing.db`, gitignore); cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
 | `wyckoff/db.py` | Lớp database chung: SQLite (mặc định, mỗi phần một file trong `data/`) hoặc Postgres khi đặt `WYCKOFF_DATABASE_URL`; migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
@@ -67,7 +69,7 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
 1. **Không look-ahead.** Kết quả tại phiên `i` chỉ dùng dữ liệu tới `i`; `test_no_lookahead` và `test_lifecycle_no_lookahead` phải luôn xanh. Nến hôm nay bị bỏ nếu chạy trước 15:00 giờ VN.
 2. **Lớp "chỉ ghi nhận" không làm đổi** pha, tin cậy hay kết quả backtest.
 3. **Code tính mọi con số, LLM chỉ diễn giải.**
-4. **Dữ liệu danh mục là thông tin riêng:** không gửi cho LLM, tin Telegram không có số lượng hay giá vốn.
+4. **Dữ liệu danh mục là thông tin riêng:** không gửi cho LLM, tin Telegram không có số lượng hay giá vốn. Mỗi người dùng chỉ đọc và sửa dữ liệu của mình (`for_user`).
 5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét, tạo đơn thanh toán) cần thân JSON `{confirm: true}`. Hạn dùng chỉ được cộng khi thông báo thanh toán có chữ ký hợp lệ và đúng số tiền.
 6. **Không khuyến nghị mua bán**, không xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa (mục Nguyên tắc cuối `docs/roadmap.md`).
 
@@ -91,7 +93,7 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho `tests/test_database.py`) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

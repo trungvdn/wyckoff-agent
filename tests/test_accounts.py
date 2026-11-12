@@ -1,0 +1,224 @@
+"""Đăng ký tài khoản (#34): mã mời, xác minh email, quên mật khẩu, giới hạn tần suất, tách dữ liệu theo người dùng.
+Email gửi qua FakeMailer, không gọi mạng."""
+from __future__ import annotations
+
+import re
+import sqlite3
+
+import pytest
+from fastapi.testclient import TestClient
+
+from tests.test_auth import HASH, PASSWORD, USER, agree, login, settings
+from wyckoff.legal import load_docs
+from wyckoff.mailer import FakeMailer
+from wyckoff.portfolio import Holding, PortfolioStore
+from wyckoff.web.app import create_app
+from wyckoff.web.auth import Auth, SignupError, hash_password
+
+PW = "mat-khau-cua-lan"
+VERSIONS = {d.slug: d.version for d in load_docs().values()}
+
+
+def make(tmp_path, **kw):
+    mailer = FakeMailer()
+    app = create_app(settings(tmp_path, auth_user=USER, auth_password_hash=HASH, **kw), mailer_override=mailer)
+    return TestClient(app), mailer
+
+
+def invite(c: TestClient, **kw) -> str:
+    return c.app.state.auth.create_invite(**kw)
+
+
+def signup(c: TestClient, email: str, code: str, password: str = PW, **kw):
+    body = {"email": email, "password": password, "invite": code, "versions": VERSIONS, "confirm": True, **kw}
+    return c.post("/api/auth/signup", json=body)
+
+
+def token_from(mail: tuple[str, str, str]) -> str:
+    return re.search(r"token=(\S+)", mail[2]).group(1)
+
+
+def new_user(c: TestClient, mailer: FakeMailer, email: str) -> None:
+    """Đăng ký, xác minh; sau hàm này cookie của client là phiên của người dùng mới."""
+    assert signup(c, email, invite(c)).status_code == 202
+    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
+
+
+# ------------------------------------------------------------------ đăng ký và xác minh
+
+def test_dang_ky_can_ma_moi_xac_minh_roi_moi_dang_nhap(tmp_path):
+    c, mailer = make(tmp_path)
+    assert signup(c, "lan@vidu.vn", "WYK-SAI0-0000").status_code == 422
+    assert signup(c, "lan@vidu.vn", invite(c), password="ngan").status_code == 422
+    assert signup(c, "khong-phai-email", invite(c)).status_code == 422
+    assert signup(c, "lan@vidu.vn", invite(c), versions={"dieu-khoan": 1}).status_code == 409
+    c.app.state.limiter.reset("signup-ip:testclient")   # lần sai cũng tính vào giới hạn 5 lần/giờ mỗi IP
+    code = invite(c)
+    r = signup(c, "Lan@ViDu.vn", code)
+    assert r.status_code == 202 and r.json() == {"sent": True}
+    to, subject, body = mailer.sent[-1]
+    assert to == "lan@vidu.vn" and "Xác minh" in subject and "/xac-minh-email?token=" in body
+    assert signup(c, "khac@vidu.vn", code).status_code == 422          # mã mời một lần đã dùng
+    r = login(c, "lan@vidu.vn", PW)
+    assert r.status_code == 403 and r.json()["code"] == "email_unverified"
+    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    assert r.status_code == 200 and r.json()["username"] == "lan@vidu.vn" and r.json()["role"] == "user"
+    assert r.json()["consent_pending"] is False                        # đã đồng ý điều khoản lúc đăng ký
+    assert c.get("/api/portfolio").status_code == 200
+    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).json()["code"] == "invalid_token"
+    c.post("/api/auth/logout")
+    assert login(c, "LAN@vidu.vn", PW).status_code == 200
+
+
+def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path):
+    c, mailer = make(tmp_path)
+    new_user(c, mailer, "lan@vidu.vn")
+    code = invite(c)
+    r = signup(c, "lan@vidu.vn", code, password="mat-khau-khac-han")
+    assert r.status_code == 202 and r.json() == {"sent": True}
+    assert "đã có tài khoản" in mailer.sent[-1][1]
+    assert len(c.app.state.auth.accounts()) == 2                      # admin và lan, không tạo thêm
+    assert signup(c, "moi@vidu.vn", code).status_code == 202            # mã mời chưa bị dùng
+
+
+def test_che_do_dang_ky(tmp_path):
+    c, _ = make(tmp_path, signup_mode="off")
+    assert signup(c, "lan@vidu.vn", "").status_code == 403
+    c, _ = make(tmp_path / "mo", signup_mode="open")
+    assert c.get("/api/auth/session").json()["signup"] == "open"
+    assert signup(c, "lan@vidu.vn", "").status_code == 202              # không cần mã mời
+    with pytest.raises(Exception):
+        create_app(settings(tmp_path / "sai", signup_mode="ai-cung-duoc"))
+
+
+def test_ma_moi_nhieu_lan_va_thu_hoi(tmp_path):
+    a = Auth(USER, HASH, str(tmp_path / "a.db"), hash_cost=2 ** 4)
+    code = a.create_invite(max_uses=2, note="nhóm thử")
+    assert re.fullmatch(r"WYK-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}", code)
+    a.signup("a@vd.vn", PW, code.lower())                 # nhập thường hay hoa đều được
+    a.signup("b@vd.vn", PW, code)
+    with pytest.raises(SignupError):
+        a.signup("c@vd.vn", PW, code)
+    other = a.create_invite()
+    assert a.revoke_invite(other)
+    with pytest.raises(SignupError):
+        a.signup("c@vd.vn", PW, other)
+    assert [i.used for i in a.invites()] == [2, 0]
+
+
+def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path):
+    c, mailer = make(tmp_path)
+    signup(c, "lan@vidu.vn", invite(c))
+    old = token_from(mailer.sent[-1])
+    assert c.post("/api/auth/resend", json={"email": "lan@vidu.vn"}).status_code == 202
+    assert c.post("/api/auth/resend", json={"email": "khong-co@vidu.vn"}).status_code == 202   # không lộ email
+    assert len(mailer.sent) == 2
+    assert c.post("/api/auth/verify", json={"token": old}).status_code == 400
+    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
+
+
+def test_token_chi_luu_ban_bam(tmp_path):
+    c, mailer = make(tmp_path)
+    signup(c, "lan@vidu.vn", invite(c))
+    token = token_from(mailer.sent[-1])
+    raw = (tmp_path / "auth.db").read_bytes()
+    assert token.encode() not in raw and PW.encode() not in raw
+
+
+# ------------------------------------------------------------------ quên mật khẩu
+
+def test_quen_va_dat_lai_mat_khau(tmp_path):
+    c, mailer = make(tmp_path)
+    new_user(c, mailer, "lan@vidu.vn")
+    old_session = dict(c.cookies)
+    sent = len(mailer.sent)
+    assert c.post("/api/auth/forgot", json={"email": "khong-co@vidu.vn"}).json() == {"sent": True}
+    assert len(mailer.sent) == sent                                     # không gửi cho email lạ, phản hồi như nhau
+    assert c.post("/api/auth/forgot", json={"email": "lan@vidu.vn"}).json() == {"sent": True}
+    token = token_from(mailer.sent[-1])
+    assert "/dat-lai-mat-khau?token=" in mailer.sent[-1][2]
+    assert c.post("/api/auth/reset/info", json={"token": token}).json() == {"email": "lan@vidu.vn"}
+    assert c.post("/api/auth/reset", json={"token": token, "password": "ngan"}).status_code == 422
+    r = c.post("/api/auth/reset", json={"token": token, "password": "mat-khau-moi-cua-lan"})
+    assert r.status_code == 200 and r.json()["username"] == "lan@vidu.vn"
+    assert c.post("/api/auth/reset", json={"token": token, "password": "mat-khau-moi-nua"}).status_code == 400
+    c.cookies.clear()
+    c.cookies.update(old_session)
+    assert c.get("/api/portfolio").status_code == 401                   # phiên cũ bị đăng xuất
+    assert login(c, "lan@vidu.vn", PW).status_code == 401
+    assert login(c, "lan@vidu.vn", "mat-khau-moi-cua-lan").status_code == 200
+
+
+def test_admin_khong_dat_lai_qua_email(tmp_path):
+    c, mailer = make(tmp_path)
+    c.post("/api/auth/forgot", json={"email": USER})
+    assert mailer.sent == []
+
+
+# ------------------------------------------------------------------ giới hạn tần suất
+
+def test_gioi_han_dang_ky_theo_ip(tmp_path):
+    c, _ = make(tmp_path)
+    codes = [invite(c) for _ in range(6)]
+    for i, code in enumerate(codes[:5]):
+        assert signup(c, f"u{i}@vidu.vn", code).status_code == 202
+    r = signup(c, "u9@vidu.vn", codes[5])
+    assert r.status_code == 429 and "Retry-After" in r.headers
+
+
+# ------------------------------------------------------------------ tách dữ liệu theo người dùng
+
+def test_hai_nguoi_dung_khong_thay_du_lieu_cua_nhau(tmp_path):
+    c, mailer = make(tmp_path)
+    new_user(c, mailer, "a@vidu.vn")
+    a_cookie = dict(c.cookies)
+    assert c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 10, "bought_on": "2026-01-02"}).status_code == 201
+    rule = c.post("/api/rules", json={"symbol": "DEMO", "kind": "profit_pct", "value": 10}).json()
+    flt = c.post("/api/filters", json={"name": "Lọc của A", "filters": {}}).json()
+
+    c.cookies.clear()
+    new_user(c, mailer, "b@vidu.vn")
+    assert c.get("/api/portfolio").json()["rows"] == []
+    assert c.get("/api/filters").json() == []
+    assert c.put(f"/api/rules/{rule['id']}", json={"kind": "profit_pct", "value": 20}).status_code == 404
+    assert c.delete(f"/api/rules/{rule['id']}").status_code == 404
+    assert c.put(f"/api/filters/{flt['id']}", json={"name": "Đổi", "filters": {}}).status_code == 404
+    assert c.delete(f"/api/filters/{flt['id']}").status_code == 404
+    assert c.delete("/api/portfolio/DEMO").status_code == 404
+    # Cùng mã, cùng tên bộ lọc với người khác vẫn được
+    assert c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 5, "cost": 9, "bought_on": "2026-01-02"}).status_code == 201
+    assert c.post("/api/filters", json={"name": "Lọc của A", "filters": {}}).status_code == 201
+
+    c.cookies.clear()
+    c.cookies.update(a_cookie)
+    rows = c.get("/api/portfolio").json()["rows"]
+    assert [(r["symbol"], r["quantity"]) for r in rows] == [("DEMO", 100)]
+    assert [f["name"] for f in c.get("/api/filters").json()] == ["Lọc của A"]
+
+
+def test_du_lieu_mot_nguoi_dung_cu_thuoc_ve_admin(tmp_path):
+    """File SQLite tạo trước #34 (bảng holdings không có user_key) được gán cho admin trong .env."""
+    path = tmp_path / "p.db"
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE holdings (symbol TEXT PRIMARY KEY, quantity INTEGER NOT NULL, cost REAL NOT NULL, bought_on TEXT NOT NULL)")
+        conn.execute("INSERT INTO holdings VALUES ('DEMO', 300, 12.5, '2026-01-02')")
+        conn.execute("CREATE TABLE rules (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, kind TEXT NOT NULL, value REAL)")
+        conn.execute("INSERT INTO rules VALUES (7, 'DEMO', 'profit_pct', 10)")
+    c, mailer = make(tmp_path)
+    login(c)
+    agree(c)
+    assert [(r["symbol"], r["quantity"]) for r in c.get("/api/portfolio").json()["rows"]] == [("DEMO", 300)]
+    assert PortfolioStore(path, USER).rules()["DEMO"][0].id == 7          # giữ id quy tắc
+    c.post("/api/auth/logout")
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.get("/api/portfolio").json()["rows"] == []
+    assert PortfolioStore(path, "lan@vidu.vn").list() == []
+    assert PortfolioStore(path, USER).list() == [Holding("DEMO", 300, 12.5, "2026-01-02")]
+
+
+def test_doi_mat_khau_admin_trong_env_dang_xuat_phien_cu(tmp_path):
+    a = Auth(USER, HASH, str(tmp_path / "a.db"), hash_cost=2 ** 4)
+    token = a.login(USER, PASSWORD)
+    assert a.valid(token)
+    b = Auth(USER, hash_password("mat-khau-moi-khac", n=2 ** 4), str(tmp_path / "a.db"), hash_cost=2 ** 4)
+    assert not b.valid(token) and b.login(USER, "mat-khau-moi-khac")

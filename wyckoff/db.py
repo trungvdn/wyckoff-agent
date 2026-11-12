@@ -70,6 +70,12 @@ def add_column_step(version: int, name: str, table: str, column: str, ddl: str, 
     return Migration(version, name, run)
 
 
+def reset_identity(c: "Conn", table: str) -> None:
+    """Sau khi chèn dòng có id tường minh: Postgres phải đặt lại bộ đếm id (SQLite tự tính từ MAX(id))."""
+    if c.kind == "postgres":
+        c.execute(f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), COALESCE(MAX(id), 1), MAX(id) IS NOT NULL) FROM {table}")
+
+
 class Conn:
     """Một kết nối trong một giao dịch. `?` trong SQL được đổi sang kiểu tham số của database."""
 

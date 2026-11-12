@@ -39,9 +39,12 @@ paths:
 
 - Chỉ mô tả trạng thái và quy tắc người dùng đặt đã đạt hay chưa. Không xếp hạng "mã tốt nhất", không khuyến nghị mua bán, kể cả trong tin Telegram và kết quả quét.
 
-## Đăng nhập (`wyckoff/web/auth.py`)
+## Đăng nhập và tài khoản (`wyckoff/web/auth.py`, docs/accounts.md)
 
-- Route mới dưới `/api/*` mặc định bị khóa khi chưa đăng nhập. Không thêm vào `PUBLIC_PATHS` (`app.py`) route nào trả dữ liệu (webhook thanh toán là ngoại lệ có chữ ký, chỉ trả `{"success": true}`); `test_every_route_locked_except_public` phải luôn xanh.
+- Dữ liệu người dùng (danh mục, quy tắc, cảnh báo, bộ lọc, gói, đồng ý) luôn lọc theo tài khoản của phiên: route dùng `my_portfolio()`, `my_scans()`, `current_user()`; store dùng `for_user`. Bảng mới chứa dữ liệu người dùng phải có `user_key` và test chéo hai người dùng (`tests/test_accounts.py`).
+- Đăng ký, gửi lại link, quên mật khẩu không được lộ email nào đã có tài khoản (cùng phản hồi, email gửi ở nền). Route tài khoản mới phải có giới hạn tần suất.
+- Token xác minh, đặt lại mật khẩu chỉ lưu bản băm, dùng một lần, có hạn; không ghi token ra log trừ `LogMailer` khi chưa cấu hình SMTP (chỉ dùng khi phát triển).
+- Route mới dưới `/api/*` mặc định bị khóa khi chưa đăng nhập. Không thêm vào `PUBLIC_PATHS` (`app.py`) route nào trả dữ liệu (ngoại lệ: webhook thanh toán có chữ ký chỉ trả `{"success": true}`; các route tài khoản trong `ACCOUNT_PATHS` có giới hạn tần suất); `test_every_route_locked_except_public` phải luôn xanh.
 - Không ghi mật khẩu, chuỗi băm hay token phiên vào log, thông báo lỗi, payload LLM hay tin Telegram. `data/auth.db` chỉ lưu bản băm của token.
 - `serve.py` giữ mặc định `127.0.0.1`; lắng nghe địa chỉ khác thì bắt buộc đã đặt tài khoản (`WYCKOFF_AUTH_REQUIRED`). Không nới điều kiện này.
 - Đăng nhập nhận thân JSON, cookie giữ `HttpOnly` và `SameSite=Lax`.

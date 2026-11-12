@@ -69,6 +69,15 @@ class Settings:
     # Cookie chỉ gửi qua HTTPS; bật khi triển khai sau Cloudflare Tunnel
     auth_cookie_secure: bool = field(default_factory=lambda: _env_flag("WYCKOFF_AUTH_COOKIE_SECURE"))
     auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
+    # Đăng ký tài khoản (#34, docs/accounts.md): invite (cần mã mời) | open | off
+    signup_mode: str = field(default_factory=lambda: (os.environ.get("WYCKOFF_SIGNUP", "invite").strip().lower() or "invite"))
+    # Gửi email xác minh và đặt lại mật khẩu. Không đặt host: in email ra log (chỉ dùng khi phát triển)
+    smtp_host: str = field(default_factory=lambda: _auth_env("WYCKOFF_SMTP_HOST"))
+    smtp_port: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_SMTP_PORT") or "587"))
+    smtp_user: str = field(default_factory=lambda: _auth_env("WYCKOFF_SMTP_USER"))
+    smtp_password: str = field(default_factory=lambda: _auth_env("WYCKOFF_SMTP_PASSWORD"))
+    smtp_from: str = field(default_factory=lambda: _auth_env("WYCKOFF_SMTP_FROM"))
+    smtp_security: str = field(default_factory=lambda: (_auth_env("WYCKOFF_SMTP_SECURITY") or "starttls").strip().lower())
     # Điều khoản, quyền riêng tư (#40, docs/legal.md): tên đơn vị vận hành và email liên hệ ghi vào văn bản
     legal_operator: str = field(default_factory=lambda: _auth_env("WYCKOFF_LEGAL_OPERATOR"))
     legal_contact: str = field(default_factory=lambda: _auth_env("WYCKOFF_LEGAL_CONTACT"))

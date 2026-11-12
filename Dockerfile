@@ -24,7 +24,7 @@ RUN useradd --create-home --uid 1000 app \
 COPY serve.py .
 COPY config ./config
 COPY wyckoff ./wyckoff
-COPY scripts/migrate_to_postgres.py scripts/grant_plan.py ./scripts/
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py ./scripts/
 
 USER app
 EXPOSE 8000

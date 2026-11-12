@@ -37,7 +37,8 @@ def main() -> int:
                "legal": s.legal_db}
     try:
         target = Database.from_url(url)
-        report = copy_sqlite_to_postgres(target, sources, dry_run=args.dry_run)
+        # Dữ liệu một người dùng (trước #34) thuộc về admin trong .env, hoặc `local` khi chưa bật đăng nhập
+        report = copy_sqlite_to_postgres(target, sources, dry_run=args.dry_run, owner=s.auth_user.strip() or "local")
     except (DatabaseConfigError, MigrateError) as exc:
         print(f"Không chép: {exc}", file=sys.stderr)
         return 1

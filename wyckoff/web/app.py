@@ -6,14 +6,16 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
+from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
-from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
@@ -28,7 +30,10 @@ from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, Portfol
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.service import TIMEFRAMES, DataUnavailable
-from wyckoff.web.auth import COOKIE_NAME, MAX_PASSWORD_CHARS, Auth
+from wyckoff.mailer import Mailer, make_mailer
+from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
+                              SignupError, normalize_email)
+from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -40,14 +45,41 @@ UNSUPPORTED_TF = {"15m": "15 phút", "1H": "Giờ"}
 WEBHOOK_PATH = "/api/payments/webhook"
 # Văn bản điều khoản đọc được trước khi đăng nhập (chỉ là văn bản, không có dữ liệu người dùng)
 LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_ORDER)})
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH, *LEGAL_PATHS})
+# Đăng ký, xác minh email, quên mật khẩu (#34): mở khi chưa đăng nhập, có giới hạn tần suất, không trả dữ liệu người dùng
+ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot",
+                           "/api/auth/reset", "/api/auth/reset/info"})
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH,
+                          *LEGAL_PATHS, *ACCOUNT_PATHS})
+logger = logging.getLogger(__name__)
+# Tài khoản của yêu cầu đang xử lý (middleware đặt), để route đọc mà không phải truyền Request
+_CURRENT_LOGIN: ContextVar[str | None] = ContextVar("current_login", default=None)
 # Dùng được khi đã đăng nhập mà chưa đồng ý điều khoản bản hiện hành
 CONSENT_FREE_PATHS = PUBLIC_PATHS | {"/api/legal/consent"}
 CONSENT_REQUIRED = "consent_required"
 
 
 class LoginBody(BaseModel):
-    username: str = Field(min_length=1, max_length=64)
+    username: str = Field(min_length=1, max_length=MAX_EMAIL_CHARS)   # email, hoặc tên của admin trong .env
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
+
+
+class SignupBody(BaseModel):
+    email: str = Field(min_length=3, max_length=MAX_EMAIL_CHARS)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
+    invite: str = Field(default="", max_length=40)
+    versions: dict[str, int]          # phiên bản điều khoản người dùng đồng ý khi đăng ký (#40)
+    confirm: Literal[True]
+
+
+class EmailBody(BaseModel):
+    email: str = Field(min_length=3, max_length=MAX_EMAIL_CHARS)
+
+
+class TokenBody(BaseModel):
+    token: str = Field(min_length=10, max_length=200)
+
+
+class ResetBody(TokenBody):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
 
 
@@ -113,6 +145,14 @@ class NewRule(RuleFields):
     symbol: str = Field(min_length=1, max_length=10)
 
 
+class CodedError(Exception):
+    """Lỗi có mã máy đọc được: trả `{detail, code}` để giao diện xử lý riêng (chưa xác minh email, link hết hạn...)."""
+
+    def __init__(self, status: int, detail: str, code: str) -> None:
+        super().__init__(detail)
+        self.status, self.detail, self.code = status, detail, code
+
+
 def _symbol(raw: str) -> str:
     s = raw.strip().upper()
     if not SYMBOL_RE.match(s):
@@ -129,20 +169,25 @@ def _tf(raw: str) -> str:
 
 
 def create_app(settings: Settings | None = None,
-               client_factory: Callable[[], tuple[LLMClient | None, str]] | None = None) -> FastAPI:
+               client_factory: Callable[[], tuple[LLMClient | None, str]] | None = None,
+               mailer_override: Mailer | None = None) -> FastAPI:
     settings = settings or Settings()
     cfg = load_app_config(settings)
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.store = store
-    holdings = PortfolioStore(database(settings, settings.portfolio_db))
-    scans = ScanStore(database(settings, settings.scanner_db))
-    scan_job = ScanJob(scans, scan_runner(settings, cfg))
-    app.state.scan_job = scan_job
     courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
     auth = Auth(settings.auth_user, settings.auth_password_hash, database(settings, settings.auth_db),
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
+    # Chủ dữ liệu một người dùng có từ trước #34: admin trong .env, hoặc `local` khi chưa bật đăng nhập
+    if settings.signup_mode not in {"invite", "open", "off"}:
+        raise AuthConfigError("WYCKOFF_SIGNUP phải là invite, open hoặc off.")
+    owner = auth.user if auth.enabled else LOCAL_USER
+    portfolios = PortfolioStore(database(settings, settings.portfolio_db), owner, owner)
+    scans = ScanStore(database(settings, settings.scanner_db), owner, owner)
+    scan_job = ScanJob(scans, scan_runner(settings, cfg))
+    app.state.scan_job = scan_job
     plans = load_plans(settings.plans_path)
     gateway = make_gateway(settings.payment_gateway)
     tz = ZoneInfo(cfg.data.timezone)
@@ -152,10 +197,21 @@ def create_app(settings: Settings | None = None,
     consents = ConsentStore(database(settings, settings.legal_db), legal_docs, now=lambda: datetime.now(tz))
     app.state.consents = consents
     app.state.gateway = gateway
+    mailer: Mailer = mailer_override or make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user,
+                                                   settings.smtp_password, settings.smtp_from, settings.smtp_security)
+    app.state.mailer = mailer
+    limiter = RateLimiter()
+    app.state.limiter = limiter
 
     def current_user() -> str:
-        """Tài khoản của phiên. Chưa có đăng ký nhiều người dùng (#34) nên là tài khoản đăng nhập duy nhất."""
-        return auth.user if auth.enabled else LOCAL_USER
+        """Tài khoản của yêu cầu đang xử lý; chưa bật đăng nhập thì là `local`."""
+        return (_CURRENT_LOGIN.get() or LOCAL_USER) if auth.enabled else LOCAL_USER
+
+    def my_portfolio() -> PortfolioStore:
+        return portfolios.for_user(current_user())
+
+    def my_scans() -> ScanStore:
+        return scans.for_user(current_user())
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -171,7 +227,7 @@ def create_app(settings: Settings | None = None,
         return normalize_rule_value(kind, value)
 
     def held(symbol: str) -> Holding:
-        h = next((x for x in holdings.list() if x.symbol == symbol), None)
+        h = next((x for x in my_portfolio().list() if x.symbol == symbol), None)
         if h is None:
             raise HTTPException(404, f"{symbol} không có trong danh mục.")
         return h
@@ -181,10 +237,12 @@ def create_app(settings: Settings | None = None,
     async def require_login(request: Request, call_next):
         path = request.url.path
         if auth.enabled and path not in PUBLIC_PATHS:
-            if not auth.valid(request.cookies.get(COOKIE_NAME)):
+            account = auth.session_account(request.cookies.get(COOKIE_NAME))
+            if account is None:
                 return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+            _CURRENT_LOGIN.set(account.login)
             # Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành: chỉ mở các route văn bản và đồng ý
-            if path not in CONSENT_FREE_PATHS and consents.pending(current_user()):
+            if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
                 return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",
                                      "code": CONSENT_REQUIRED}, status_code=403)
         return await call_next(request)
@@ -197,6 +255,10 @@ def create_app(settings: Settings | None = None,
         if not request.url.path.startswith("/api/docs"):
             resp.headers.setdefault("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'")
         return resp
+
+    @app.exception_handler(CodedError)
+    async def coded_error(_: Request, exc: CodedError) -> JSONResponse:
+        return JSONResponse({"detail": exc.detail, "code": exc.code}, status_code=exc.status)
 
     @app.exception_handler(DataUnavailable)
     async def data_unavailable(_: Request, exc: DataUnavailable) -> JSONResponse:
@@ -212,34 +274,158 @@ def create_app(settings: Settings | None = None,
         return {"status": "ok", "llm": client is not None, "llm_reason": reason or None,
                 "default_symbol": settings.default_symbol, "timeframes": list(TIMEFRAMES)}
 
-    def session_view(authenticated: bool) -> dict[str, Any]:
-        signed_in = auth.enabled and authenticated
-        return {"enabled": auth.enabled, "authenticated": authenticated,
-                "username": auth.user if signed_in else None,
-                "consent_pending": bool(signed_in and consents.pending(current_user()))}
+    def session_view(account: Account | None) -> dict[str, Any]:
+        return {"enabled": auth.enabled, "authenticated": account is not None or not auth.enabled,
+                "username": account.login if account else None,
+                "email": account.email if account else None,
+                "role": account.role if account else None,
+                "signup": settings.signup_mode if auth.enabled else "off",
+                "consent_pending": bool(account and consents.pending(account.login))}
+
+    def set_session_cookie(response: Response, account: Account) -> None:
+        response.set_cookie(COOKIE_NAME, auth.create_session(account), max_age=auth.max_age, path="/", httponly=True,
+                            samesite="lax", secure=settings.auth_cookie_secure)
+
+    def client_ip(request: Request) -> str:
+        # Trình duyệt đi qua Next.js (rewrite) nên địa chỉ thật nằm trong X-Forwarded-For; API không mở ra ngoài
+        forwarded = request.headers.get("x-forwarded-for", "")
+        return (forwarded.split(",")[0].strip() or (request.client.host if request.client else "")) or "?"
+
+    def throttle(key: str, limit: int, window: float, message: str = "Thử quá nhiều lần.") -> None:
+        wait = limiter.hit(key, limit, window)
+        if wait:
+            raise HTTPException(429, f"{message} Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+
+    def require_accounts() -> None:
+        if not auth.enabled:
+            raise HTTPException(409, "Máy chủ chưa bật đăng nhập (chưa đặt WYCKOFF_AUTH_USER và WYCKOFF_AUTH_PASSWORD_HASH).")
+
+    def link(path: str, token: str) -> str:
+        return f"{settings.public_url}{path}?token={token}"
+
+    def send_verify(tasks: BackgroundTasks, account: Account) -> None:
+        url = link("/xac-minh-email", auth.issue_token(account, "verify"))
+        tasks.add_task(mailer.send, account.email or account.login, "Xác minh email cho Wyckoff Agent",
+                       "Chào bạn,\n\nMở link dưới đây trong 24 giờ để kích hoạt tài khoản Wyckoff Agent:\n\n"
+                       f"{url}\n\nNếu bạn không đăng ký, hãy bỏ qua email này.\n")
+
+    def send_exists(tasks: BackgroundTasks, account: Account) -> None:
+        tasks.add_task(mailer.send, account.email or account.login, "Email này đã có tài khoản Wyckoff Agent",
+                       "Chào bạn,\n\nCó người vừa đăng ký Wyckoff Agent bằng email này, nhưng email đã có tài khoản. "
+                       f"Đăng nhập tại {settings.public_url}/dang-nhap, hoặc đặt lại mật khẩu tại "
+                       f"{settings.public_url}/quen-mat-khau.\n\nNếu không phải bạn, hãy bỏ qua email này.\n")
+
+    def send_reset(tasks: BackgroundTasks, account: Account) -> None:
+        url = link("/dat-lai-mat-khau", auth.issue_token(account, "reset"))
+        tasks.add_task(mailer.send, account.email or account.login, "Đặt lại mật khẩu Wyckoff Agent",
+                       "Chào bạn,\n\nMở link dưới đây trong 1 giờ để đặt mật khẩu mới:\n\n"
+                       f"{url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n")
 
     @app.get("/api/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
-        return session_view(auth.valid(request.cookies.get(COOKIE_NAME)))
+        return session_view(auth.session_account(request.cookies.get(COOKIE_NAME)))
 
     @app.post("/api/auth/login")
-    def auth_login(body: LoginBody, response: Response) -> dict[str, Any]:
-        if not auth.enabled:
-            raise HTTPException(409, "Máy chủ chưa bật đăng nhập (chưa đặt WYCKOFF_AUTH_USER và WYCKOFF_AUTH_PASSWORD_HASH).")
-        wait = auth.locked_for()
+    def auth_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+        require_accounts()
+        key = f"login-fail:{normalize_email(body.username)}"
+        wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS)
         if wait:
             raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
-        token = auth.login(body.username, body.password)
-        if token is None:
-            raise HTTPException(401, "Tên đăng nhập hoặc mật khẩu không đúng.")
-        response.set_cookie(COOKIE_NAME, token, max_age=auth.max_age, path="/", httponly=True, samesite="lax",
-                            secure=settings.auth_cookie_secure)
-        return session_view(True)
+        throttle(f"login-ip:{client_ip(request)}", 30, 300)
+        account = auth.authenticate(body.username, body.password)
+        if account is None or account.status == "locked":
+            limiter.hit(key, MAX_FAILURES, LOCK_SECONDS)
+            raise HTTPException(401, "Email hoặc mật khẩu không đúng.")
+        if account.status == "pending":   # đúng mật khẩu nên báo được lý do
+            raise CodedError(403, "Email chưa được xác minh. Mở link trong email hoặc gửi lại link.", "email_unverified")
+        limiter.reset(key)
+        set_session_cookie(response, account)
+        return session_view(account)
 
     @app.post("/api/auth/logout", status_code=204)
     def auth_logout(request: Request, response: Response) -> None:
         auth.logout(request.cookies.get(COOKIE_NAME))
         response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+
+    # Đăng ký tài khoản (#34) ----------------------------------------------------
+
+    @app.post("/api/auth/signup", status_code=202)
+    def auth_signup(body: SignupBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
+        """Luôn trả cùng một kết quả dù email đã có tài khoản hay chưa; email đã có thì gửi thư báo thay vì tạo mới."""
+        require_accounts()
+        if settings.signup_mode == "off":
+            raise HTTPException(403, "Đăng ký đang tạm đóng.")
+        throttle(f"signup-ip:{client_ip(request)}", 5, 3600)
+        if body.versions != {d.slug: d.version for d in legal_docs.values()}:
+            raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
+        try:
+            account, existed = auth.signup(body.email, body.password,
+                                           body.invite if settings.signup_mode == "invite" else None)
+        except SignupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
+        if not existed:
+            consents.accept(account.login, body.versions)
+            send_verify(tasks, account)
+        elif account.status == "pending":
+            send_verify(tasks, account)
+        else:
+            send_exists(tasks, account)
+        return {"sent": True}
+
+    @app.post("/api/auth/verify")
+    def auth_verify(body: TokenBody, request: Request, response: Response) -> dict[str, Any]:
+        require_accounts()
+        throttle(f"token-ip:{client_ip(request)}", 20, 900)
+        account = auth.verify_email(body.token)
+        if account is None:
+            raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        set_session_cookie(response, account)
+        return session_view(account)
+
+    @app.post("/api/auth/resend", status_code=202)
+    def auth_resend(body: EmailBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
+        require_accounts()
+        throttle(f"resend-ip:{client_ip(request)}", 10, 3600)
+        account = auth.account_by_email(body.email)
+        if account is not None and account.status == "pending":
+            throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
+            send_verify(tasks, account)
+        return {"sent": True}
+
+    @app.post("/api/auth/forgot", status_code=202)
+    def auth_forgot(body: EmailBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
+        """Luôn trả cùng một kết quả để không lộ email nào có tài khoản."""
+        require_accounts()
+        throttle(f"forgot-ip:{client_ip(request)}", 10, 3600)
+        account = auth.account_by_email(body.email)
+        if account is not None and account.status != "locked" and account.login != auth.user:
+            if not limiter.hit(f"mail:{account.login}", 3, 900):
+                send_reset(tasks, account)
+        return {"sent": True}
+
+    @app.post("/api/auth/reset/info")
+    def auth_reset_info(body: TokenBody, request: Request) -> dict[str, Any]:
+        require_accounts()
+        throttle(f"token-ip:{client_ip(request)}", 20, 900)
+        account = auth.peek_token(body.token, "reset")
+        if account is None:
+            raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        return {"email": account.email}
+
+    @app.post("/api/auth/reset")
+    def auth_reset(body: ResetBody, request: Request, response: Response) -> dict[str, Any]:
+        require_accounts()
+        throttle(f"token-ip:{client_ip(request)}", 20, 900)
+        try:
+            account = auth.reset_password(body.token, body.password)
+        except SignupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if account is None:
+            raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        set_session_cookie(response, account)
+        return session_view(account)
 
     # Điều khoản, quyền riêng tư, miễn trừ (#40) --------------------------------
 
@@ -282,14 +468,14 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/portfolio")
     def portfolio() -> dict[str, Any]:
-        return store.portfolio(holdings)
+        return store.portfolio(my_portfolio())
 
     @app.post("/api/portfolio", status_code=201)
     def add_holding(body: NewHolding) -> dict[str, Any]:
         h = holding(_symbol(body.symbol), body)
         store.get(h.symbol, "1D")   # mã không có dữ liệu -> báo lỗi, không lưu
         try:
-            holdings.add(h)
+            my_portfolio().add(h)
         except DuplicateHolding as exc:
             raise HTTPException(409, f"{h.symbol} đã có trong danh mục. Hãy sửa dòng hiện có.") from exc
         return asdict(h)
@@ -297,33 +483,33 @@ def create_app(settings: Settings | None = None,
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
         h = holding(_symbol(symbol), body)
-        if not holdings.update(h):
+        if not my_portfolio().update(h):
             raise HTTPException(404, f"{h.symbol} không có trong danh mục.")
         return asdict(h)
 
     @app.delete("/api/portfolio/{symbol}", status_code=204)
     def delete_holding(symbol: str) -> None:
         s = _symbol(symbol)
-        if not holdings.delete(s):
+        if not my_portfolio().delete(s):
             raise HTTPException(404, f"{s} không có trong danh mục.")
 
     @app.put("/api/portfolio/{symbol}/alerts")
     def set_holding_alerts(symbol: str, body: AlertToggle) -> dict[str, Any]:
         s = _symbol(symbol)
-        if not holdings.set_alerts(s, body.enabled):
+        if not my_portfolio().set_alerts(s, body.enabled):
             raise HTTPException(404, f"{s} không có trong danh mục.")
         return {"symbol": s, "alerts_enabled": body.enabled}
 
     @app.get("/api/alerts/preview")
     def preview_alert() -> dict[str, Any]:
-        return {**current_summary(store.portfolio(holdings)), "configured": telegram_from_env() is not None}
+        return {**current_summary(store.portfolio(my_portfolio())), "configured": telegram_from_env() is not None}
 
     @app.post("/api/alerts/send")
     def send_alert(body: SendAlert) -> dict[str, Any]:
         sender = telegram_from_env()
         if sender is None:
             raise HTTPException(503, "Chưa cấu hình Telegram: cần TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong file .env.")
-        summary = current_summary(store.portfolio(holdings))
+        summary = current_summary(store.portfolio(my_portfolio()))
         if not summary["enabled_count"]:
             raise HTTPException(422, "Không có mã nào đang bật thông báo.")
         try:
@@ -331,7 +517,7 @@ def create_app(settings: Settings | None = None,
                 sender.send(chunk)
         except AlertSendError as exc:
             raise HTTPException(502, str(exc)) from None
-        holdings.log_alert(summary["as_of"], summary["text"])
+        my_portfolio().log_alert(summary["as_of"], summary["text"])
         return {"sent": True, "enabled_count": summary["enabled_count"]}
 
     def filter_fields(body: FilterFields) -> tuple[str, dict[str, Any]]:
@@ -348,7 +534,7 @@ def create_app(settings: Settings | None = None,
         data = scans.scan(as_of.isoformat() if as_of else None)
         if data is None and as_of is not None:
             raise HTTPException(404, f"Không có lượt quét phiên {as_of:%d/%m/%Y}.")
-        held_symbols = {h.symbol for h in holdings.list()}
+        held_symbols = {h.symbol for h in my_portfolio().list()}
         notices = ["Máy chủ không tự cập nhật giá: quét trên dữ liệu đã đồng bộ."] if cfg.data.offline else []
         base = {"sessions": scans.sessions(), "held": sorted(held_symbols), "job": scan_job.progress.as_dict(),
                 "notices": notices, "sma_periods": [cfg.market.sma_fast, cfg.market.sma_slow]}
@@ -375,13 +561,13 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/filters")
     def list_filters() -> list[dict[str, Any]]:
-        return [asdict(f) for f in scans.filters()]
+        return [asdict(f) for f in my_scans().filters()]
 
     @app.post("/api/filters", status_code=201)
     def add_filter(body: FilterFields) -> dict[str, Any]:
         name, filters = filter_fields(body)
         try:
-            return asdict(scans.add_filter(name, filters))
+            return asdict(my_scans().add_filter(name, filters))
         except DuplicateFilter as exc:
             raise HTTPException(409, str(exc)) from None
         except ValueError as exc:
@@ -391,7 +577,7 @@ def create_app(settings: Settings | None = None,
     def update_filter(filter_id: int, body: FilterFields) -> dict[str, Any]:
         name, filters = filter_fields(body)
         try:
-            saved = scans.update_filter(filter_id, name, filters)
+            saved = my_scans().update_filter(filter_id, name, filters)
         except DuplicateFilter as exc:
             raise HTTPException(409, str(exc)) from None
         if saved is None:
@@ -400,7 +586,7 @@ def create_app(settings: Settings | None = None,
 
     @app.delete("/api/filters/{filter_id}", status_code=204)
     def delete_filter(filter_id: int) -> None:
-        if not scans.delete_filter(filter_id):
+        if not my_scans().delete_filter(filter_id):
             raise HTTPException(404, "Bộ lọc không còn tồn tại.")
 
     @app.get("/api/rules/preview")
@@ -418,26 +604,26 @@ def create_app(settings: Settings | None = None,
         value = checked_rule(body.kind, body.value)
         held(s)
         try:
-            return asdict(holdings.add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient))
+            return asdict(my_portfolio().add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient))
         except DuplicateRule as exc:
             raise HTTPException(409, f"{s} đã có quy tắc này.") from exc
 
     @app.put("/api/rules/{rule_id}")
     def update_rule(rule_id: int, body: RuleFields) -> dict[str, Any]:
         value = checked_rule(body.kind, body.value)
-        current = holdings.rule(rule_id)
+        current = my_portfolio().rule(rule_id)
         if current is None:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
         try:
             side = normalize_rule_side(body.kind, body.side)
-            holdings.update_rule(rule_id, body.kind, value, side, body.sufficient)
+            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient)
         except DuplicateRule as exc:
             raise HTTPException(409, f"{current.symbol} đã có quy tắc này.") from exc
         return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient))
 
     @app.delete("/api/rules/{rule_id}", status_code=204)
     def delete_rule(rule_id: int) -> None:
-        if not holdings.delete_rule(rule_id):
+        if not my_portfolio().delete_rule(rule_id):
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
 
     def course_store(course_id: str) -> CourseStore:

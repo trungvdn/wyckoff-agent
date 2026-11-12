@@ -49,7 +49,9 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
 
     settings = Settings(no_llm=True)
     cfg = load_app_config(settings)
-    holdings = PortfolioStore(database(settings, settings.portfolio_db))
+    # Telegram cấu hình một chat cho admin: chỉ gửi cảnh báo danh mục của admin (mỗi người tự liên kết ở #44)
+    owner = settings.auth_user.strip() or "local"
+    holdings = PortfolioStore(database(settings, settings.portfolio_db), owner, owner)
     symbols = [h.symbol for h in holdings.list() if h.alerts_enabled]
     problems: list[str] = []
     if symbols and not no_update:

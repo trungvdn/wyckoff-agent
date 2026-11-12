@@ -7,6 +7,10 @@ export interface SessionInfo {
   enabled: boolean;
   authenticated: boolean;
   username: string | null;
+  email: string | null;
+  role: "admin" | "user" | null;
+  /** Đăng ký tài khoản (#34): invite (cần mã mời), open, off */
+  signup: "invite" | "open" | "off";
   consent_pending: boolean;
 }
 
