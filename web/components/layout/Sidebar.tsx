@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import type { Subscription } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, BILLING_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -53,7 +53,7 @@ function PlanBadge({ sub }: { sub: Subscription }) {
   );
 }
 
-/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang. */
+/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng, bốn và ba tab). */
 export function Sidebar() {
   const pathname = usePathname();
   const { symbol } = useParams<{ symbol?: string }>();
@@ -93,7 +93,7 @@ export function Sidebar() {
         </Link>
         {canLogout && <LogoutButton className="xl:hidden" />}
       </div>
-      <nav aria-label="Trang" className="grid grid-cols-3 gap-1 sm:max-w-[760px] sm:grid-cols-6 xl:max-w-none xl:grid-cols-1">
+      <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[900px] sm:grid-cols-7 xl:max-w-none xl:grid-cols-1">
         <NavItem
           href={TODAY_HREF}
           active={pathname === TODAY_HREF}
@@ -129,6 +129,13 @@ export function Sidebar() {
           icon={<svg {...ICON}><line x1="7" y1="3" x2="7" y2="21" /><rect x="4" y="7" width="6" height="9" rx="1" /><line x1="17" y1="3" x2="17" y2="21" /><rect x="14" y="10" width="6" height="7" rx="1" /></svg>}
         >
           Cổ phiếu
+        </NavItem>
+        <NavItem
+          href={COURSE_HREF}
+          active={pathname.startsWith(COURSE_HREF)}
+          icon={<svg {...ICON}><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z" /><path d="M4 20a2 2 0 0 0 2 2h13" /><line x1="9" y1="8" x2="15" y2="8" /></svg>}
+        >
+          Khóa học
         </NavItem>
         <NavItem
           href={BILLING_HREF}

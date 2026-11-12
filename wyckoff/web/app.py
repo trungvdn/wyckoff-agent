@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
+from wyckoff.course import CourseNotFound, CourseStore
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -138,6 +139,7 @@ def create_app(settings: Settings | None = None,
     scans = ScanStore(database(settings, settings.scanner_db))
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
+    courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
     auth = Auth(settings.auth_user, settings.auth_password_hash, database(settings, settings.auth_db),
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
@@ -438,6 +440,27 @@ def create_app(settings: Settings | None = None,
         if not holdings.delete_rule(rule_id):
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
 
+    def course_store(course_id: str) -> CourseStore:
+        if course_id not in courses:
+            raise HTTPException(404, "Không có khóa học này.")
+        return courses[course_id]
+
+    @app.get("/api/courses")
+    def course_list() -> list[dict[str, Any]]:
+        """Các khóa học đã có tài liệu trên máy chủ (thẻ ở trang /khoa-hoc)."""
+        return [s for s in (c.summary() for c in courses.values()) if s["total_lessons"]]
+
+    @app.get("/api/courses/{course_id}")
+    def course_outline(course_id: str) -> dict[str, Any]:
+        """Mục lục một khóa: chương, Part, bài, số slide. Chưa có tài liệu thì `chapters` rỗng."""
+        return course_store(course_id).outline()
+
+    @app.get("/api/courses/{course_id}/{lesson_id}")
+    def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:
+        try:
+            return course_store(course_id).lesson(lesson_id)
+        except CourseNotFound:
+            raise HTTPException(404, "Không có bài học này.") from None
     # Gói đăng ký (#35) --------------------------------------------------------
 
     def plans_view(user: str) -> list[dict[str, Any]]:

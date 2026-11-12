@@ -9,6 +9,20 @@ export const PORTFOLIO_HREF = "/danh-muc";
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
+export const COURSE_HREF = "/khoa-hoc";
+/** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */
+export const LESSON_ID_RE = /^\d+-(\d+|p\d+)$/;
+
+/** Mã khóa học trên URL: "wyckoff". */
+export const COURSE_ID_RE = /^[a-z0-9-]{1,40}$/;
+
+export function courseHref(courseId: string): string {
+  return `${COURSE_HREF}/${courseId}`;
+}
+
+export function lessonHref(courseId: string, id: string): string {
+  return `${COURSE_HREF}/${courseId}/${id}`;
+}
 export const BILLING_HREF = "/goi-dang-ky";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
 export const LEGAL_PAGES = [

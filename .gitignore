@@ -8,6 +8,9 @@ cache/
 output/
 /data/
 
+# Tài liệu khóa học (#37): không commit; slide đã sinh nằm ở data/course/
+docs/wyckoff/
+
 # Môi trường, file tạm
 .env
 .env.*
