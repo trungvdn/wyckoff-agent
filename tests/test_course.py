@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wyckoff.agent.llm import FakeClient, LLMError
-from wyckoff.course import (CourseStore, generate_slides, load_chapters, parse_chapter, save_slides, template_slides,
+from wyckoff.course import (COURSES, CourseStore, generate_slides, load_chapters, parse_chapter, save_slides, template_slides,
                             validate_slides, BuildResult, _slide)
 from wyckoff.web.app import Settings, create_app
 
@@ -269,3 +269,93 @@ def test_api_course_without_material(tmp_path, pg_env):
     outline = c.get("/api/courses/wyckoff").json()
     assert outline["chapters"] == [] and outline["total_lessons"] == 0
     assert c.get("/api/courses/wyckoff/1-1").status_code == 404
+
+
+# ------------------------------------------------------------------ liên kết dashboard và tiến độ ở server (#45)
+
+EVENTS_CHAPTER = """# Chương 5 – Accumulation
+
+## Part II
+
+# Kiến trúc
+
+# 5.7 Phase A — Stop the Downtrend
+
+- Dừng xu hướng giảm
+- SC và AR
+
+## Part V
+
+# Price & Volume
+
+# 5.21 Selling Climax
+
+- Khối lượng lớn
+- Biên độ rộng
+
+# 5.24 Spring
+
+- Thủng đáy range
+- Quay lại trong range
+"""
+
+
+def test_links_chi_tra_bai_dang_co(dirs):
+    """Nhãn trỏ tới bài chưa có trong tài liệu thì không có link; PS không có bài riêng."""
+    src, out = dirs
+    store = CourseStore(src, out)
+    assert store.links() == {"events": {}, "accumulation": {}, "distribution": {}, "structures": {}}
+    (src / "chapter-05-accumulation.md").write_text(EVENTS_CHAPTER, encoding="utf-8")
+    links = store.links()
+    assert links["events"] == {"SC": {"id": "5-21", "title": "Selling Climax"},
+                               "SC failed": {"id": "5-21", "title": "Selling Climax"},
+                               "Spring": {"id": "5-24", "title": "Spring"}}
+    assert links["accumulation"] == {"A": {"id": "5-7", "title": "Phase A — Stop the Downtrend"}}
+    assert links["distribution"] == {} and links["structures"] == {}
+
+
+def test_moi_nhan_tro_toi_ma_bai_hop_le():
+    """Bảng ánh xạ chỉ dùng mã bài đúng dạng và nhóm đã khai báo."""
+    from wyckoff.course import COURSE_LINKS, LINK_GROUPS, _LESSON_ID_RE
+    for course, groups in COURSE_LINKS.items():
+        assert course in COURSES and set(groups) <= set(LINK_GROUPS)
+        assert all(_LESSON_ID_RE.match(lid) for g in groups.values() for lid in g.values())
+    assert "PS" not in COURSE_LINKS["wyckoff"]["events"]
+
+
+def test_api_links(dirs, pg_env):
+    src, out = dirs
+    (src / "chapter-05-accumulation.md").write_text(EVENTS_CHAPTER, encoding="utf-8")
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    r = c.get("/api/courses/wyckoff/links")
+    assert r.status_code == 200 and r.json()["events"]["Spring"] == {"id": "5-24", "title": "Spring"}
+    assert c.get("/api/courses/khong-co/links").status_code == 404
+
+
+def test_api_tien_do_ghi_va_doc(dirs, pg_env):
+    """Mở bài ghi vị trí; xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu."""
+    src, out = dirs
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None}
+    put = lambda lid, slide, finished=False: c.put("/api/courses/wyckoff/progress",
+                                                    json={"lesson_id": lid, "slide": slide, "finished": finished})
+    assert put("7-1", 0).json() == {"done": [], "last": {"id": "7-1", "slide": 0}}
+    assert put("7-1", 3, True).json() == {"done": ["7-1"], "last": {"id": "7-1", "slide": 3}}
+    assert put("7-2", 1).json() == {"done": ["7-1"], "last": {"id": "7-2", "slide": 1}}
+    assert put("7-1", 0).json()["done"] == ["7-1"]
+    assert put("7-99", 0).status_code == 404 and put("7-1", -1).status_code == 422 and put("7-1", 500).status_code == 422
+    assert c.put("/api/courses/khong-co/progress", json={"lesson_id": "7-1", "slide": 0}).status_code == 404
+    assert c.get("/api/courses/wyckoff/7-1").status_code == 200        # route bài học không bị route tiến độ che
+
+
+def test_api_nhap_tien_do_tu_trinh_duyet(dirs, pg_env):
+    """Bản localStorage cũ: gộp bài đã học, bỏ bài không còn; vị trí gần nhất chỉ lấy khi server chưa có."""
+    src, out = dirs
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    url = "/api/courses/wyckoff/progress/import"
+    r = c.post(url, json={"done": ["1-1", "7-99", "1-1", "7-2"], "last": {"id": "7-3", "slide": 2}})
+    assert r.json() == {"done": ["1-1", "7-2"], "last": {"id": "7-3", "slide": 2}}
+    r = c.post(url, json={"done": ["7-1"], "last": {"id": "1-2", "slide": 0}})
+    assert r.json() == {"done": ["1-1", "7-2", "7-1"], "last": {"id": "7-3", "slide": 2}}
+    assert c.post(url, json={"done": [], "last": {"id": "7-99", "slide": 0}}).status_code == 200
+    assert c.post(url, json={"done": ["x"] * 1001}).status_code == 422

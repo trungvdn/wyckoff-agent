@@ -553,8 +553,28 @@ export interface CourseInfo {
 export interface CourseSummary extends CourseInfo {
   chapters: number;
   total_lessons: number;
-  /** Mã mọi bài, để tính tiến độ từ localStorage */
+  /** Mã mọi bài, để tính tiến độ */
   lesson_ids: string[];
+}
+
+/** Tiến độ học của người dùng đang đăng nhập (GET/PUT /api/courses/{id}/progress, #45). */
+export interface CourseProgress {
+  /** Mã các bài đã xem tới slide cuối */
+  done: string[];
+  /** Bài mở gần nhất và slide đang xem (tính từ 0) */
+  last: { id: string; slide: number } | null;
+}
+
+/** Nhãn trên dashboard -> bài học (GET /api/courses/{id}/links). Chỉ có bài đang có trong tài liệu. */
+export interface CourseLinks {
+  /** Nhãn sự kiện: SC, Spring, SOS nội bộ, AR(d)... */
+  events: Record<string, { id: string; title: string }>;
+  /** Pha A–E theo sơ đồ tích lũy */
+  accumulation: Record<string, { id: string; title: string }>;
+  /** Pha A–E theo sơ đồ phân phối */
+  distribution: Record<string, { id: string; title: string }>;
+  /** Loại cấu trúc: Accumulation, Re-accumulation, Distribution, Re-distribution */
+  structures: Record<string, { id: string; title: string }>;
 }
 
 export interface CourseOutline extends CourseInfo {

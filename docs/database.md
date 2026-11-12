@@ -1,6 +1,6 @@
 # Database
 
-Roadmap #39, #49. Mọi dữ liệu người dùng (danh mục, quy tắc bán, cảnh báo, kết quả quét, bộ lọc, tài khoản, phiên đăng nhập, gói đăng ký, đồng ý điều khoản) nằm trong **một database Postgres**, đặt bằng `WYCKOFF_DATABASE_URL`. Từ #49 (12/11/2026) không còn SQLite: thiếu `WYCKOFF_DATABASE_URL` thì `serve.py` và các script dùng dữ liệu báo lỗi và dừng.
+Roadmap #39, #49. Mọi dữ liệu người dùng (danh mục, quy tắc bán, cảnh báo, kết quả quét, bộ lọc, tài khoản, phiên đăng nhập, gói đăng ký, đồng ý điều khoản, tiến độ khóa học) nằm trong **một database Postgres**, đặt bằng `WYCKOFF_DATABASE_URL`. Từ #49 (12/11/2026) không còn SQLite: thiếu `WYCKOFF_DATABASE_URL` thì `serve.py` và các script dùng dữ liệu báo lỗi và dừng.
 
 Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `scan_market.py`, `send_alerts.py`); một chỗ sao lưu bằng `pg_dump`; máy phát triển chạy giống server.
 
@@ -9,7 +9,7 @@ Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `
 | File | Vai trò |
 |---|---|
 | `wyckoff/db.py` | `Database` (pool kết nối psycopg), `Conn`, migration, `open_database` (một pool dùng chung theo url) |
-| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py` | Các bước schema của từng phần, đánh số từ 1 |
+| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py` | Các bước schema của từng phần, đánh số từ 1 |
 | `wyckoff/migrate.py`, `scripts/migrate_to_postgres.py` | Chép các file SQLite cũ sang Postgres một lần (chỗ duy nhất còn đọc SQLite) |
 | `wyckoff/web/store.py::database` | Database của app và script theo `Settings.database_url` |
 

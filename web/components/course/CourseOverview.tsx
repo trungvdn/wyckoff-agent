@@ -19,7 +19,7 @@ function Bar({ value, total }: { value: number; total: number }) {
   );
 }
 
-/** /khoa-hoc/<khóa>: tiến độ, thẻ từng chương, danh sách bài theo Part. Tiến độ đọc từ localStorage. */
+/** /khoa-hoc/<khóa>: tiến độ, thẻ từng chương, danh sách bài theo Part. Tiến độ đọc từ server (#45). */
 export function CourseOverview({ outline }: { outline: CourseOutline }) {
   const progress = useCourseProgress(outline.id);
   const done = new Set(progress.done);
@@ -80,7 +80,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
               const here = resume !== undefined && p.lessons.some((x) => x.id === resume.id);
               const n = p.lessons.filter((x) => done.has(x.id)).length;
               return (
-                // key đổi theo `here`: Part đang học tự mở sau khi đọc được tiến độ từ localStorage
+                // key đổi theo `here`: Part đang học tự mở sau khi tải xong tiến độ từ server
                 <details key={`${p.number}-${here}`} open={here || ch.parts.length === 1} className="group border-t border-line">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-3 py-2 text-sm [&::-webkit-details-marker]:hidden">
                     <span aria-hidden="true" className="w-3 text-muted transition-transform group-open:rotate-90">›</span>

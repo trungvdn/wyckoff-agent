@@ -1,6 +1,6 @@
 # Khóa học Wyckoff
 
-Cập nhật: 11/11/2026. Roadmap #37.
+Cập nhật: 12/11/2026. Roadmap #37, #45.
 
 Trang `/khoa-hoc` liệt kê các khóa học; mỗi khóa dựng từ tài liệu Markdown, mỗi bài có một bộ slide và nguyên văn bài đọc. Hiện có một khóa, mã `wyckoff` ("Phương pháp Wyckoff"). Video chưa làm.
 
@@ -80,17 +80,38 @@ python scripts/build_course.py --check                          # kiểm tra cá
 - `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
 - `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide và tab Bài đọc. Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
 - Ba trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
-- Tiến độ lưu ở `localStorage` của trình duyệt, riêng từng khóa (khóa `wyckoff.course.<mã khóa>.v1`): xem tới slide cuối thì bài tính là đã học. Tiến độ không đồng bộ giữa các máy; theo dõi ở server thuộc #45.
+- Tiến độ lưu ở server theo tài khoản (#45, `wyckoff/course_progress.py`), đồng bộ giữa các máy: xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu; vị trí gần nhất (bài, slide) cho nút Học tiếp. Mỗi lần đổi slide giao diện cập nhật ngay rồi gửi `PUT` theo thứ tự.
+- Trước #45 tiến độ nằm ở `localStorage` (khóa `wyckoff.course.<mã khóa>.v1`). Lần đầu mở trang khóa học sau khi cập nhật, bản đó được gộp lên server (`progress/import`: thêm bài đã học, vị trí gần nhất chỉ lấy khi server chưa có, bài không còn trong tài liệu bị bỏ) rồi xóa khỏi trình duyệt.
 - Chưa có tài liệu trên máy chủ thì trang báo "Chưa có tài liệu khóa học".
+
+## Liên kết từ dashboard
+
+Trên trang cổ phiếu, nhãn có bài học tương ứng được gạch chân chấm, bấm để mở bài (#45). Bảng ánh xạ cố định ở `COURSE_LINKS` trong `wyckoff/course.py`:
+
+| Nhãn | Bài |
+|---|---|
+| Sự kiện SC (cả SC failed), AR, ST, Spring, Test, SOS (cả SOS nội bộ), LPS | `5-21` đến `5-27` |
+| Sự kiện BC (cả BC failed), AR(d), ST(d), UT, UTAD, SOW, LPSY | `6-21` đến `6-27` |
+| Pha A–E theo sơ đồ tích lũy | `5-7` đến `5-11` |
+| Pha A–E theo sơ đồ phân phối | `6-7` đến `6-11` |
+| Loại cấu trúc Accumulation, Re-accumulation, Distribution, Re-distribution | `5-6`, `5-36`, `6-6`, `6-36` |
+
+- Chỗ có link: cột tên của thẻ "Sự kiện đã nhận diện", tên pha trên thẻ Giai đoạn, dòng "Bài học: …" trong phần bằng chứng. Nhãn vẽ trên biểu đồ giá không bấm được.
+- PS chưa có bài riêng trong giáo trình nên không có link.
+- API chỉ trả bài đang có trong tài liệu, kèm tên bài; máy chủ chưa có `docs/wyckoff/` thì nhãn hiện như chữ thường. Đổi số bài trong tài liệu thì sửa `COURSE_LINKS`.
 
 ## API
 
-Cả ba route cần đăng nhập như mọi `/api/*`.
+Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là của tài khoản đang đăng nhập.
 
 | Method | Path | Trả về |
 |---|---|---|
 | GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, description, chapters, total_lessons, lesson_ids}]`. Chưa có tài liệu: mảng rỗng |
 | GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source}]}]}], total_lessons}`. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
+| GET | `/api/courses/{course_id}/links` | `{events, accumulation, distribution, structures}`, mỗi nhóm `{nhãn: {id, title}}`. Mã khóa không có: 404 |
+| GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null}` |
+| PUT | `/api/courses/{course_id}/progress` | Thân `{lesson_id, slide, finished}` (`slide` từ 0 tới 99); trả tiến độ mới. Mã bài không có: 404 |
+| POST | `/api/courses/{course_id}/progress/import` | Thân `{done: [...], last: {id, slide} hoặc null}` (tối đa 1.000 bài); trả tiến độ sau khi gộp |
 | GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
@@ -106,5 +127,5 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 - Slide AI soạn cho 202 bài còn lại.
 - Video dạy học từ slide và lời giảng.
-- Bài tập, quiz, tiến độ ở server, bấm nhãn sự kiện trên dashboard mở đúng bài (#45).
+- Bài tập đánh dấu sự kiện trên biểu đồ thật, quiz (phần còn lại của #45).
 - Phân quyền theo gói đăng ký (#36).

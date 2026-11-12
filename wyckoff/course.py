@@ -41,7 +41,25 @@ COURSES: dict[str, dict[str, str]] = {
     },
 }
 
-CHAPTER_TITLES = {1: "Giới thiệu", 2: "Composite Man", 3: "Ba định luật của Wyckoff", 4: "Chu kỳ thị trường",
+# Nhãn trên dashboard -> mã bài học (#45). Chỉ trả về bài đang có trong tài liệu (`CourseStore.links`).
+# PS chưa có bài riêng trong giáo trình nên không có link. Nhãn sự kiện khớp `EventType` và `INTERNAL_SOS_KIND`
+# (viewmodel); loại cấu trúc khớp `structure_type` của lớp đánh giá lại (bỏ tiền tố "Initial ").
+COURSE_LINKS: dict[str, dict[str, dict[str, str]]] = {
+    "wyckoff": {
+        "events": {
+            "SC": "5-21", "SC failed": "5-21", "AR": "5-22", "ST": "5-23", "Spring": "5-24", "Test": "5-25",
+            "SOS": "5-26", "SOS nội bộ": "5-26", "LPS": "5-27",
+            "BC": "6-21", "BC failed": "6-21", "AR(d)": "6-22", "ST(d)": "6-23", "UT": "6-24", "UTAD": "6-25",
+            "SOW": "6-26", "LPSY": "6-27",
+        },
+        "accumulation": {"A": "5-7", "B": "5-8", "C": "5-9", "D": "5-10", "E": "5-11"},
+        "distribution": {"A": "6-7", "B": "6-8", "C": "6-9", "D": "6-10", "E": "6-11"},
+        "structures": {"Accumulation": "5-6", "Re-accumulation": "5-36", "Distribution": "6-6", "Re-distribution": "6-36"},
+    },
+}
+LINK_GROUPS = ("events", "accumulation", "distribution", "structures")
+
+CHAPTER_TITLES = {1:"Giới thiệu", 2: "Composite Man", 3: "Ba định luật của Wyckoff", 4: "Chu kỳ thị trường",
                   5: "Accumulation", 6: "Distribution", 7: "Price & Volume", 8: "Market Psychology",
                   9: "Decision Framework"}
 
@@ -534,6 +552,17 @@ class CourseStore:
         chapters = self.chapters()
         return {**self.meta, "chapters": len(chapters), "total_lessons": sum(len(c.lessons) for c in chapters),
                 "lesson_ids": [x.id for c in chapters for x in c.lessons]}
+
+    def lesson_ids(self) -> set[str]:
+        return {x.id for c in self.chapters() for x in c.lessons}
+
+    def links(self) -> dict[str, dict[str, dict[str, str]]]:
+        """Nhãn trên dashboard -> bài học `{id, title}`, theo nhóm của `LINK_GROUPS`. Bài chưa có trong tài liệu
+        (máy chưa có `docs/wyckoff/`, đổi số bài) thì bỏ, để giao diện hiện nhãn như chữ thường."""
+        titles = {x.id: x.title for c in self.chapters() for x in c.lessons}
+        mapping = COURSE_LINKS.get(self.id, {})
+        return {g: {label: {"id": lid, "title": titles[lid]} for label, lid in mapping.get(g, {}).items() if lid in titles}
+                for g in LINK_GROUPS}
 
     def lesson(self, lesson_id: str) -> dict[str, Any]:
         if not _LESSON_ID_RE.match(lesson_id):
