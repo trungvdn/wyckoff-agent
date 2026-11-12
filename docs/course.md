@@ -78,7 +78,7 @@ python scripts/build_course.py --check                          # kiểm tra cá
 
 - `/khoa-hoc`: mỗi khóa một thẻ (hình bìa là sơ đồ Accumulation, đơn vị, tên khóa, loại, số chương, số bài, mô tả, nhãn và thanh tiến độ). Bấm thẻ để mở khóa. Khóa chưa có tài liệu không hiện.
 - `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học, số bài đã làm quiz; nút Bắt đầu hoặc Học tiếp, nút Bài tập; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide; bài có quiz thêm nhãn "Quiz", đã làm thì ghi điểm cao nhất ("Quiz 4/5").
-- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide, tab Bài đọc và tab Quiz khi bài có quiz ([mục dưới](#quiz)). Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
+- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide, tab Video khi bài đã dựng video ([mục dưới](#video)), tab Bài đọc và tab Quiz khi bài có quiz ([mục dưới](#quiz)). Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
 - `/khoa-hoc/<mã khóa>/bai-tap` và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>`: bài tập đánh dấu sự kiện ([mục dưới](#bài-tập)).
 - Các trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
 - Tiến độ lưu ở server theo tài khoản (#45, `wyckoff/course_progress.py`), đồng bộ giữa các máy: xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu; vị trí gần nhất (bài, slide) cho nút Học tiếp. Mỗi lần đổi slide giao diện cập nhật ngay rồi gửi `PUT` theo thứ tự.
@@ -147,6 +147,33 @@ Trắc nghiệm theo bài (#45): 3 đến 5 câu, mỗi câu 3 hoặc 4 lựa ch
 
 **Làm bài.** Trình duyệt chỉ nhận câu hỏi và lựa chọn; đáp án, giải thích và trích dẫn trả về sau khi nộp. Phải chọn đủ mọi câu mới nộp được. Kết quả hiện đúng bao nhiêu câu, tô đáp án, lựa chọn sai, kèm giải thích và câu trích; nút Làm lại xóa lựa chọn. Mỗi lần nộp ghi vào bảng `quiz_attempts` theo tài khoản (các lựa chọn, số câu đúng). Tiến độ khóa học trả kèm kết quả quiz từng bài: lần gần nhất, điểm cao nhất, số lần nộp.
 
+## Video
+
+Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bài có slide do AI soạn; bài dùng slide theo mẫu không có lời giảng nên không dựng.
+
+**Cách dựng** (`scripts/build_video.py`, logic thuần ở `wyckoff/course_video.py`):
+
+1. Chụp từng slide ở trang `/khung-slide` của web bằng Playwright: khung 960×540, tỉ lệ điểm ảnh 2 nên ảnh 1920×1080. Trang không gọi API và không cần đăng nhập; script đẩy slide vào qua `window.__showSlide`, chờ `data-slide-ready` rồi chụp. Slide dài hơn khung (sơ đồ nhiều bước) được thu nhỏ cho vừa vì video không cuộn được.
+2. Đọc lời giảng từng slide bằng dịch vụ đọc (hiện là `edge-tts`, giọng `vi-VN-HoaiMyNeural`, chỉ để nghe thử). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
+3. Mỗi slide thành một đoạn: nghỉ 0,5 giây, giọng đọc, nghỉ 0,9 giây; slide không có lời giảng đứng 3 giây. ffmpeg (`imageio-ffmpeg`) mã hóa H.264 và AAC rồi ghép các đoạn.
+4. Phụ đề `.vtt` chia lời giảng theo câu, thời gian chia theo độ dài câu trong khoảng giọng đọc.
+
+**File.** `<WYCKOFF_COURSE_SLIDES_DIR>/video/<mã bài>.mp4`, `.vtt` và `.json` (manifest: phiên bản, mã băm slide, giọng, thời điểm bắt đầu từng slide), không commit. Sửa slide hay lời giảng thì mã băm đổi: video coi như lỗi thời, không hiện trên web cho tới khi dựng lại.
+
+**Lệnh.** Cần `npm run dev` (hoặc `--web-url`) đang chạy và cài thêm `edge-tts`, `playwright` (rồi `python -m playwright install chromium`), `imageio-ffmpeg` (có trong `requirements.txt`, không có trong `requirements-prod.txt`).
+
+```bash
+python scripts/build_video.py 1-1 --dry-run   # thời lượng ước tính, không gọi dịch vụ đọc
+python scripts/build_video.py 1-1             # dựng một bài; --chapter 1 cho cả chương, --force dựng lại
+python scripts/build_video.py --check         # video nào còn khớp slide
+```
+
+Lời giảng được gửi tới dịch vụ đọc bên ngoài (nội dung khóa học, không có dữ liệu người dùng). Giọng tiếng Việt của `edge-tts` hay trả "No audio was received" (khoảng 3/4 số lần gọi, 11/2026) nên script thử lại tối đa 15 lần mỗi slide.
+
+**Giao diện.** Bài có video hợp lệ thêm tab Video cạnh Slide: thẻ `<video>` có phụ đề tiếng Việt bật sẵn, dưới là danh sách slide kèm thời điểm, bấm để nhảy tới; slide đang chiếu được tô. Xem hết video ghi bài đã học như xem tới slide cuối.
+
+**Nội dung hiện có.** Ngày 12/11/2026: bài `1-1` (7 slide, 1 phút 21 giây, 1,5 MB), giọng `edge-tts` để nghe thử.
+
 ## API
 
 Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là của tài khoản đang đăng nhập.
@@ -164,21 +191,23 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Thân `{marks: [{i, kind}]}` (tối đa 30 dấu sau khi bỏ trùng; `i` là số thứ tự phiên từ 0). Trả `{matched, missed, extra, counts, marks, reveal: {symbol, start, end, dates}, attempt}`. Dấu sai loại hoặc ngoài biểu đồ: 422 |
 | GET | `/api/courses/{course_id}/{lesson_id}/quiz` | `{lesson: {id, number, title}, questions: [{question, options}], result}`; không có đáp án; `result` là kết quả quiz của bài hoặc null. Bài chưa có quiz hợp lệ: 404 |
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Thân `{answers: [chỉ số lựa chọn theo thứ tự câu]}`, đủ mọi câu. Trả `{score, total, results: [{chosen, answer, correct, explain, evidence}], result}`. Thiếu câu hoặc chỉ số sai: 422 |
-| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}/video.mp4` | Video bài giảng, hỗ trợ `Range` để tua. Chưa dựng hoặc lỗi thời so với slide: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}/video.vtt` | Phụ đề của video. Chưa dựng hoặc lỗi thời: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, video, prev, next}`; `source` là `llm` hoặc `template`; `video` là `{duration, voice, slides: [giây bắt đầu từng slide]}` hoặc null. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `WYCKOFF_COURSE_DIR` | `docs/wyckoff` | Thư mục tài liệu `chapter-NN-*.md` |
-| `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/` và `exercises.json` |
+| `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/`, `video/` và `exercises.json` |
 
 Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn)).
 
 ## Chưa làm
 
 - Slide AI soạn cho 202 bài còn lại.
-- Video dạy học từ slide và lời giảng.
+- Video cho các bài ngoài 1-1; giọng đọc chính thức (dịch vụ có hợp đồng, phát âm thuật ngữ tiếng Anh) thay `edge-tts`.
 - Quiz cho các bài ngoài 14 bài sự kiện; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

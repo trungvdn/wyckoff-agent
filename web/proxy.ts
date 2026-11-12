@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, VERIFY_HREF, isLegalPath, safeNext } from "@/lib/market";
+import { CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, VERIFY_HREF, isLegalPath, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -13,6 +13,8 @@ export async function proxy(request: NextRequest) {
   if (isLegalPath(pathname)) return NextResponse.next(); // văn bản pháp lý xem được khi chưa đăng nhập
   // Link trong email (xác minh, đặt lại mật khẩu) dùng được dù đang đăng nhập hay chưa (#34)
   if (pathname === VERIFY_HREF || pathname === RESET_HREF) return NextResponse.next();
+  // Khung slide cho script dựng video: trang rỗng, không gọi API, nội dung do script đẩy vào (#37)
+  if (pathname === SLIDE_FRAME_HREF) return NextResponse.next();
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean };
   try {
