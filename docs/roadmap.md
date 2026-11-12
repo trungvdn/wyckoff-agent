@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 11/11/2026.
+Cập nhật: 12/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -50,6 +50,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản đặt bằng `scripts/set_password.py`, mật khẩu băm scrypt, phiên 30 ngày lưu trong `data/auth.db`, cookie HttpOnly; mọi `/api/*` trả 401 khi chưa đăng nhập (trừ `/api/health` và các route đăng nhập), sai 5 lần thì khóa 60 giây, nút Đăng xuất trên menu. Chưa đặt tài khoản thì không bật đăng nhập và chỉ chạy được trên `127.0.0.1` ([spec](handoff-dashboard.md#trang-đăng-nhập), [hướng dẫn](deploy.md#đăng-nhập)). Giới hạn tần suất chung và CSP ở #23 | 10/11/2026 | [#18](https://github.com/trungvdn/wyckoff-agent/pull/18) |
 | 33 | Thiết kế lại thẻ Giai đoạn | Trang cổ phiếu: tiêu đề "Giai đoạn"; Markup có dải trạng thái Early, Established, Extended, Weakening, bỏ dòng Market State; điều kiện Markup, Markdown gập lại; trong range chỉ hiện giả thuyết chính, giả thuyết còn lại trong phần gập ([spec](handoff-dashboard.md#components)) | 10/11/2026 | [#21](https://github.com/trungvdn/wyckoff-agent/pull/21) |
 | 4 | H9: làm lại bộ phát hiện range | H9a (mỗi biên tối thiểu 3 lần chạm, range từ 30 phiên) và H9b (thêm ATR và volume co lại) so với ba bản placebo: đăng ký trước, **không chấp nhận**, để tắt (`config/h9a.yaml`, `config/h9b.yaml`). H9a còn 433 range và không nhiều hơn placebo (1,00 lần); H9b nhiều hơn placebo 2,72 lần nhưng chỉ còn 165 range và cú thoát không bớt nhiễu ([kết quả](h9-preregistration.md#kết-quả)). Kèm module placebo dùng chung `wyckoff/backtest/placebo.py` (phần lõi của #3) | 10/11/2026 | [#22](https://github.com/trungvdn/wyckoff-agent/pull/22), [#23](https://github.com/trungvdn/wyckoff-agent/pull/23) |
+| 35 | Gói đăng ký | `/goi-dang-ky`: gói ngày, tháng, năm (`config/plans.yaml`), hạn dùng cộng tiếp khi gia hạn, thanh toán qua mã VietQR, thông báo thanh toán kiểm chữ ký và không cộng lặp, phiếu thu, lịch sử đơn, hạn dùng ở menu trái; `scripts/grant_plan.py` cộng hạn bằng tay ([hướng dẫn](subscription.md)). Giai đoạn 1 chỉ chạy cổng giả lập; `PayOSGateway` có sẵn nhưng chưa bật. Gắn với tài khoản đăng nhập duy nhất cho tới khi có #34 | 12/11/2026 | [#30](https://github.com/trungvdn/wyckoff-agent/pull/30) |
 
 ## Tiếp theo
 
@@ -73,8 +74,7 @@ Xếp theo thứ tự làm.
 | 34 | Đăng ký tài khoản | Người dùng tự đăng ký bằng email hoặc Google, thay cho một tài khoản đặt bằng script của #10. Danh mục, quy tắc bán, bộ lọc và cảnh báo phải tách theo từng người dùng | L | #10, #23, #39, #40 |
 | 41 | Chi phí LLM và hạn mức hỏi Agent | Đếm lượt hỏi, token và chi phí của từng người dùng; chặn khi vượt hạn mức của gói; báo cáo chi phí theo ngày | M | #34 |
 | 44 | Cảnh báo theo từng người dùng | Mỗi tài khoản tự liên kết Telegram và chọn mã nhận cảnh báo; làm nốt cảnh báo qua email (#6 chưa làm) | M | #6, #34 |
-| 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Giai đoạn 1 chỉ chạy cổng ở chế độ sandbox; thu tiền thật thuộc giai đoạn 3 | L | #34 |
-| 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký | M | #34, #35, #41 |
+| 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký. Kiểm tra gói bằng `BillingStore.has_active_plan` (#35) | M | #34, #35, #41 |
 | 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
 | 37 | Trang khóa học Wyckoff | Trang khóa học dựng từ tài liệu `.md` có sẵn: dùng AI chuyển thành slide và video dạy học, làm slide trước, video sau | L | – |
 | 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |

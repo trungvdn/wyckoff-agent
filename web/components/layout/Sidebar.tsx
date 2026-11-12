@@ -5,8 +5,10 @@ import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { cx } from "@/components/ui/Card";
-import { getSession } from "@/lib/api";
-import { LOGIN_HREF, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { getSession, getSubscription } from "@/lib/api";
+import { fmtDate, fmtInt } from "@/lib/format";
+import type { Subscription } from "@/lib/types";
+import { BILLING_CHANGED_EVENT, BILLING_HREF, LOGIN_HREF, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -26,6 +28,31 @@ function NavItem({ href, active, icon, children }: { href: string; active: boole
   );
 }
 
+/** Ô nhỏ cuối menu (màn hình rộng): gói đang dùng và hạn dùng; sắp hết hoặc đã hết hạn thì tô màu cảnh báo. */
+function PlanBadge({ sub }: { sub: Subscription }) {
+  const warn = sub.status === "expiring" || sub.status === "expired";
+  return (
+    <Link
+      href={BILLING_HREF}
+      className={cx(
+        "grid gap-0.5 rounded-[10px] border px-3 py-2.5 text-xs text-muted max-xl:hidden",
+        warn ? "border-event-dim bg-event-soft" : "border-line hover:border-line-strong",
+      )}
+    >
+      {sub.status === "none" ? (
+        <><b className="font-semibold text-fg">Chưa có gói</b>Chọn gói để dùng tiếp</>
+      ) : (
+        <>
+          <b className={cx("font-semibold", warn ? "text-event" : "text-fg")}>{sub.plan_name}</b>
+          {sub.status === "expired"
+            ? <>Đã hết hạn <span className="font-mono">{fmtDate(sub.end)}</span></>
+            : <>Còn {fmtInt(sub.days_left)} ngày · hết hạn <span className="font-mono">{fmtDate(sub.end)}</span></>}
+        </>
+      )}
+    </Link>
+  );
+}
+
 /** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang. */
 export function Sidebar() {
   const pathname = usePathname();
@@ -37,6 +64,16 @@ export function Sidebar() {
     getSession(ctrl.signal).then((s) => setCanLogout(s.enabled && s.authenticated)).catch(() => {});
     return () => ctrl.abort();
   }, []);
+  // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
+  const [sub, setSub] = useState<Subscription | null>(null);
+  useEffect(() => {
+    if (pathname === LOGIN_HREF) return;
+    const ctrl = new AbortController();
+    const load = () => { getSubscription(ctrl.signal).then(setSub).catch(() => {}); };
+    load();
+    window.addEventListener(BILLING_CHANGED_EVENT, load);
+    return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
+  }, [pathname]);
   if (pathname === LOGIN_HREF) return null;
   return (
     <aside className="flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0 xl:sticky xl:top-0 xl:h-screen xl:w-[220px] xl:flex-none xl:gap-6 xl:border-r xl:px-4 xl:py-6">
@@ -56,7 +93,7 @@ export function Sidebar() {
         </Link>
         {canLogout && <LogoutButton className="xl:hidden" />}
       </div>
-      <nav aria-label="Trang" className="grid grid-cols-5 gap-1 sm:max-w-[760px] xl:max-w-none xl:grid-cols-1">
+      <nav aria-label="Trang" className="grid grid-cols-3 gap-1 sm:max-w-[760px] sm:grid-cols-6 xl:max-w-none xl:grid-cols-1">
         <NavItem
           href={TODAY_HREF}
           active={pathname === TODAY_HREF}
@@ -93,8 +130,19 @@ export function Sidebar() {
         >
           Cổ phiếu
         </NavItem>
+        <NavItem
+          href={BILLING_HREF}
+          active={pathname.startsWith(BILLING_HREF)}
+          icon={<svg {...ICON}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}
+        >
+          <span className="xl:hidden">Gói</span>
+          <span className="max-xl:hidden">Gói dịch vụ</span>
+        </NavItem>
       </nav>
-      {canLogout && <LogoutButton className="mt-auto max-xl:hidden" />}
+      <div className="mt-auto flex flex-col gap-3 max-xl:hidden">
+        {sub && <PlanBadge sub={sub} />}
+        {canLogout && <LogoutButton />}
+      </div>
     </aside>
   );
 }

@@ -20,6 +20,8 @@ from pydantic import BaseModel, Field
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
+from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
+from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
@@ -32,7 +34,9 @@ UNSUPPORTED_TF = {"15m": "15 phút", "1H": "Giờ"}
 
 
 # Mở khi chưa đăng nhập: kiểm tra sức khỏe (Docker) và chính các route đăng nhập
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session"})
+# Webhook thanh toán do cổng gọi (không có cookie); chỉ nhận thông báo có chữ ký hợp lệ và không trả dữ liệu
+WEBHOOK_PATH = "/api/payments/webhook"
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH})
 
 
 class LoginBody(BaseModel):
@@ -71,6 +75,15 @@ class FilterFields(BaseModel):
 
 
 class StartScan(BaseModel):
+    confirm: Literal[True]
+
+
+class Confirm(BaseModel):
+    confirm: Literal[True]
+
+
+class NewOrder(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=32)
     confirm: Literal[True]
 
 
@@ -117,6 +130,16 @@ def create_app(settings: Settings | None = None,
     auth = Auth(settings.auth_user, settings.auth_password_hash, settings.auth_db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
+    plans = load_plans(settings.plans_path)
+    gateway = make_gateway(settings.payment_gateway)
+    tz = ZoneInfo(cfg.data.timezone)
+    billing = BillingStore(settings.billing_db, now=lambda: datetime.now(tz))
+    app.state.billing = billing
+    app.state.gateway = gateway
+
+    def current_user() -> str:
+        """Tài khoản của phiên. Chưa có đăng ký nhiều người dùng (#34) nên là tài khoản đăng nhập duy nhất."""
+        return auth.user if auth.enabled else LOCAL_USER
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -363,6 +386,105 @@ def create_app(settings: Settings | None = None,
     def delete_rule(rule_id: int) -> None:
         if not holdings.delete_rule(rule_id):
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
+
+    # Gói đăng ký (#35) --------------------------------------------------------
+
+    def plans_view(user: str) -> list[dict[str, Any]]:
+        return plan_rows(plans, billing.current_end(user), billing.today())
+
+    def own_order(order_id: int) -> Any:
+        order = billing.order(current_user(), order_id)
+        if order is None:
+            raise HTTPException(404, "Không tìm thấy đơn.")
+        return order
+
+    @app.get("/api/billing")
+    def billing_overview() -> dict[str, Any]:
+        """Dữ liệu trang Gói dịch vụ: gói hiện tại, bảng giá, lịch sử đơn."""
+        user = current_user()
+        return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "today": billing.today().isoformat(),
+                "subscription": billing.subscription(user), "plans": plans_view(user),
+                "orders": [order_view(o) for o in billing.orders(user)]}
+
+    @app.get("/api/plans")
+    def list_plans() -> list[dict[str, Any]]:
+        return plans_view(current_user())
+
+    @app.get("/api/subscription")
+    def subscription() -> dict[str, Any]:
+        return billing.subscription(current_user())
+
+    @app.get("/api/orders")
+    def list_orders() -> list[dict[str, Any]]:
+        return [order_view(o) for o in billing.orders(current_user())]
+
+    @app.post("/api/orders", status_code=201)
+    def create_order(body: NewOrder) -> dict[str, Any]:
+        plan = next((p for p in plans if p.id == body.plan_id), None)
+        if plan is None:
+            raise HTTPException(422, "Gói không tồn tại hoặc đã ngừng bán.")
+        try:
+            order = billing.create_order(current_user(), plan, gateway.name)
+        except BillingError as exc:
+            raise HTTPException(409, str(exc)) from None
+        try:
+            checkout = gateway.create(order, f"{settings.public_url}/goi-dang-ky")
+        except GatewayError as exc:
+            billing.mark_failed(order.id)
+            raise HTTPException(502, str(exc)) from None
+        billing.set_checkout(order.id, checkout.checkout_url, checkout.qr)
+        return order_view(own_order(order.id))
+
+    @app.get("/api/orders/{order_id}")
+    def get_order(order_id: int) -> dict[str, Any]:
+        return order_view(own_order(order_id))
+
+    @app.post("/api/orders/{order_id}/cancel")
+    def cancel_order(order_id: int) -> dict[str, Any]:
+        own_order(order_id)
+        if not billing.cancel_order(current_user(), order_id):
+            raise HTTPException(409, "Đơn không còn chờ thanh toán.")
+        return order_view(own_order(order_id))
+
+    def handle_notice(body: dict[str, Any]) -> str:
+        try:
+            notice = gateway.parse_webhook(body)
+        except InvalidSignature:
+            raise HTTPException(400, "Thông báo thanh toán không hợp lệ.") from None
+        if notice is None:
+            return "not_success"
+        return billing.apply_payment(gateway.name, notice.order_code, notice.amount, notice.reference)
+
+    @app.post("/api/orders/{order_id}/simulate-paid")
+    def simulate_paid(order_id: int, body: Confirm) -> dict[str, Any]:
+        """Chỉ có ở cổng giả lập: tạo thông báo "đã nhận tiền" có chữ ký rồi đi qua đúng đường xử lý webhook."""
+        if not isinstance(gateway, SandboxGateway):
+            raise HTTPException(404, "Chỉ dùng được với cổng giả lập.")
+        order = own_order(order_id)
+        if order.status == "paid":
+            raise HTTPException(409, "Đơn đã được thanh toán.")
+        handle_notice(gateway.paid_notice(order, now=billing.now()))
+        return order_view(own_order(order_id))
+
+    @app.post(WEBHOOK_PATH)
+    async def payment_webhook(request: Request) -> dict[str, Any]:
+        try:
+            body = await request.json()
+        except ValueError:
+            raise HTTPException(400, "Thông báo thanh toán không hợp lệ.") from None
+        if not isinstance(body, dict):
+            raise HTTPException(400, "Thông báo thanh toán không hợp lệ.")
+        handle_notice(body)
+        # Trả 200 cho mọi thông báo có chữ ký đúng (kể cả đơn lạ, như lần cổng thử địa chỉ webhook), không lộ dữ liệu
+        return {"success": True}
+
+    @app.get("/api/invoices/{invoice_id}")
+    def get_invoice(invoice_id: int) -> dict[str, Any]:
+        inv = billing.invoice(current_user(), invoice_id)
+        if inv is None:
+            raise HTTPException(404, "Không tìm thấy phiếu thu.")
+        order = own_order(inv.order_id)
+        return {**asdict(inv), "order_code": order.display_code, "sandbox": inv.gateway == "sandbox"}
 
     @app.get("/api/analysis/{symbol}")
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:

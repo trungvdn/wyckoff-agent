@@ -3,6 +3,8 @@ paths:
   - "wyckoff/portfolio.py"
   - "wyckoff/alerts.py"
   - "wyckoff/scanner.py"
+  - "wyckoff/billing.py"
+  - "wyckoff/payments.py"
   - "wyckoff/web/**"
   - "scripts/send_alerts.py"
   - "scripts/scan_market.py"
@@ -36,7 +38,14 @@ paths:
 
 ## Đăng nhập (`wyckoff/web/auth.py`)
 
-- Route mới dưới `/api/*` mặc định bị khóa khi chưa đăng nhập. Không thêm vào `PUBLIC_PATHS` (`app.py`) route nào trả dữ liệu; `test_every_route_locked_except_public` phải luôn xanh.
+- Route mới dưới `/api/*` mặc định bị khóa khi chưa đăng nhập. Không thêm vào `PUBLIC_PATHS` (`app.py`) route nào trả dữ liệu (webhook thanh toán là ngoại lệ có chữ ký, chỉ trả `{"success": true}`); `test_every_route_locked_except_public` phải luôn xanh.
 - Không ghi mật khẩu, chuỗi băm hay token phiên vào log, thông báo lỗi, payload LLM hay tin Telegram. `data/auth.db` chỉ lưu bản băm của token.
 - `serve.py` giữ mặc định `127.0.0.1`; lắng nghe địa chỉ khác thì bắt buộc đã đặt tài khoản (`WYCKOFF_AUTH_REQUIRED`). Không nới điều kiện này.
 - Đăng nhập nhận thân JSON, cookie giữ `HttpOnly` và `SameSite=Lax`.
+
+## Gói đăng ký và thanh toán (`wyckoff/billing.py`, `wyckoff/payments.py`)
+
+- Chỉ cộng hạn trong `BillingStore.apply_payment`, sau khi cổng kiểm chữ ký (`parse_webhook`) và số tiền khớp đơn; thông báo lặp không cộng lần hai. Không thêm đường cộng hạn nào khác ngoài `grant` (script cộng tay).
+- Giai đoạn 1 chỉ `make_gateway("sandbox")`; không nới để thu tiền thật trước giai đoạn 3.
+- Không lưu, ghi log hay trả về khóa API, checksum key của cổng. Người dùng chỉ đọc được đơn và phiếu thu của chính mình.
+- Hạn dùng tính theo giờ Việt Nam qua `now` truyền vào `BillingStore`; test dùng đồng hồ cố định.

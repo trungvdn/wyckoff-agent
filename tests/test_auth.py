@@ -150,11 +150,12 @@ def test_every_route_locked_except_public(client):
         if path in PUBLIC_PATHS:
             continue
         url = path.replace("{symbol}", "DEMO").replace("{filter_id}", "1").replace("{rule_id}", "1")
+        url = url.replace("{order_id}", "1").replace("{invoice_id}", "1")
         for method in getattr(route, "methods", None) or {"GET"}:
             r = client.request(method, url, follow_redirects=False)
             assert r.status_code == 401, (method, path, r.status_code)
             checked += 1
-    assert checked > 25
+    assert checked > 35
     r = client.get("/api/portfolio")
     assert r.json()["detail"].startswith("Chưa đăng nhập")
     assert r.headers["X-Content-Type-Options"] == "nosniff"   # 401 vẫn có header bảo mật

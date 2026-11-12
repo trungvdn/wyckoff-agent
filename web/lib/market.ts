@@ -9,6 +9,9 @@ export const PORTFOLIO_HREF = "/danh-muc";
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
+export const BILLING_HREF = "/goi-dang-ky";
+/** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
+export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
 export const SESSION_COOKIE = "wyckoff_session";
 

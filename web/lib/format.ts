@@ -25,6 +25,15 @@ export function fmtMillion(vnd: Num, signed = false): string {
   return `${signed && vnd > 0 ? "+" : ""}${P2.format(vnd / 1e6)} tr`;
 }
 
+/** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */
+export const fmtVnd = (vnd: Num) => (vnd == null ? "—" : `${P0.format(vnd)} đ`);
+
+/** "2026-11-12T14:05:00+07:00" -> "12/11/2026 14:05" (giờ đã là giờ Việt Nam từ API). */
+export function fmtDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  return `${fmtDate(iso)} ${iso.slice(11, 16)}`;
+}
+
 /** "2026-10-02" -> "02/10/2026" */
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";
