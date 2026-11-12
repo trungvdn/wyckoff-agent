@@ -1,6 +1,6 @@
 # Database
 
-Roadmap #39, #49. Mọi dữ liệu người dùng (danh mục, quy tắc bán, cảnh báo, kết quả quét, bộ lọc, tài khoản, phiên đăng nhập, gói đăng ký, đồng ý điều khoản, tiến độ khóa học) nằm trong **một database Postgres**, đặt bằng `WYCKOFF_DATABASE_URL`. Từ #49 (12/11/2026) không còn SQLite: thiếu `WYCKOFF_DATABASE_URL` thì `serve.py` và các script dùng dữ liệu báo lỗi và dừng.
+Roadmap #39, #49. Mọi dữ liệu người dùng (danh mục, quy tắc bán, cảnh báo, kết quả quét, bộ lọc, tài khoản, phiên đăng nhập, gói đăng ký, đồng ý điều khoản, tiến độ khóa học, lượt làm bài tập) nằm trong **một database Postgres**, đặt bằng `WYCKOFF_DATABASE_URL`. Từ #49 (12/11/2026) không còn SQLite: thiếu `WYCKOFF_DATABASE_URL` thì `serve.py` và các script dùng dữ liệu báo lỗi và dừng.
 
 Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `scan_market.py`, `send_alerts.py`); một chỗ sao lưu bằng `pg_dump`; máy phát triển chạy giống server.
 

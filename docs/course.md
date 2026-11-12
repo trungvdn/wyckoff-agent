@@ -77,9 +77,10 @@ python scripts/build_course.py --check                          # kiểm tra cá
 ## Giao diện
 
 - `/khoa-hoc`: mỗi khóa một thẻ (hình bìa là sơ đồ Accumulation, đơn vị, tên khóa, loại, số chương, số bài, mô tả, nhãn và thanh tiến độ). Bấm thẻ để mở khóa. Khóa chưa có tài liệu không hiện.
-- `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
+- `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp, nút Bài tập; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
 - `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide và tab Bài đọc. Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
-- Ba trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
+- `/khoa-hoc/<mã khóa>/bai-tap` và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>`: bài tập đánh dấu sự kiện ([mục dưới](#bài-tập)).
+- Các trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
 - Tiến độ lưu ở server theo tài khoản (#45, `wyckoff/course_progress.py`), đồng bộ giữa các máy: xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu; vị trí gần nhất (bài, slide) cho nút Học tiếp. Mỗi lần đổi slide giao diện cập nhật ngay rồi gửi `PUT` theo thứ tự.
 - Trước #45 tiến độ nằm ở `localStorage` (khóa `wyckoff.course.<mã khóa>.v1`). Lần đầu mở trang khóa học sau khi cập nhật, bản đó được gộp lên server (`progress/import`: thêm bài đã học, vị trí gần nhất chỉ lấy khi server chưa có, bài không còn trong tài liệu bị bỏ) rồi xóa khỏi trình duyệt.
 - Chưa có tài liệu trên máy chủ thì trang báo "Chưa có tài liệu khóa học".
@@ -100,6 +101,33 @@ Trên trang cổ phiếu, nhãn có bài học tương ứng được gạch ch�
 - PS chưa có bài riêng trong giáo trình nên không có link.
 - API chỉ trả bài đang có trong tài liệu, kèm tên bài; máy chủ chưa có `docs/wyckoff/` thì nhãn hiện như chữ thường. Đổi số bài trong tài liệu thì sửa `COURSE_LINKS`.
 
+## Bài tập
+
+Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật (#45, `wyckoff/exercises.py`). Không gọi LLM, không đổi engine.
+
+**Đề.** Một đoạn biểu đồ ngày của một cổ phiếu, đã ẩn mã và ngày (trục ghi "Phiên 1", "Phiên 2"...). Mỗi mã tối đa một đề: đoạn gần nhất có SC, rồi Spring, rồi SOS breakout hoặc reclaim, cả ba đã xác nhận ở lớp đánh giá lại, Spring và SOS nằm trong 140 phiên sau SC. Đoạn bắt đầu 40 phiên trước SC, kết thúc 10 phiên sau ngày xác nhận SOS (ít nhất 80, nhiều nhất 240 phiên) và trước phiên cuối của dữ liệu ít nhất 20 phiên để lớp đánh giá lại kịp kết luận.
+
+**Đáp án của engine.** Mọi SC, Spring, SOS mà dashboard vẽ (SC của nhật ký và của lớp đánh giá lại; Spring, SOS của lớp đánh giá lại) có phiên trong đoạn và được ghi nhận trước khi đoạn kết thúc, kể cả sự kiện về sau bị bác bỏ. Sự kiện cùng loại cách nhau tối đa 3 phiên được gộp thành một (ví dụ SC được phát hiện ở hai phiên liền nhau; SOS nội bộ ngay trước SOS breakout): giữ sự kiện có trạng thái tốt nhất, các phiên còn lại vẫn được tính khi chấm.
+
+**Chấm.** Dấu của người học khớp với sự kiện engine cùng loại nếu lệch tối đa 3 phiên; ghép cặp gần nhất trước, mỗi dấu và mỗi sự kiện dùng một lần. Kết quả chia ba nhóm: khớp, engine có mà người học chưa đánh dấu, người học đánh dấu mà engine không ghi nhận; mỗi sự kiện kèm trạng thái của lớp đánh giá lại và link sang bài học. Sau khi nộp mới hiện mã và ngày. Trang ghi rõ đây là mức khớp với engine, không phải đáp án đúng hay sai.
+
+**Lưu.** Mỗi lần nộp ghi vào bảng `exercise_attempts` theo tài khoản (các dấu, số khớp, bỏ sót, thừa). Danh sách đề và trang làm bài hiện kết quả lần nộp gần nhất và số lần nộp.
+
+**Giao diện.** Chọn loại (SC, Spring, SOS) rồi bấm vào nến để đánh dấu, bấm lại để bỏ; bàn phím: ←, →, PageUp, PageDown, Home, End chọn phiên, Enter đánh dấu. Sau khi nộp, biểu đồ hiện ngày thật, dấu khớp màu xanh, dấu thừa màu đỏ, sự kiện engine là mũi tên vàng ghi "(engine)".
+
+### Ngân hàng đề
+
+```bash
+python scripts/build_exercises.py --dry-run                  # chỉ in các đề sẽ dựng
+python scripts/build_exercises.py                            # ghi data/course/exercises.json, tối đa 60 đề
+python scripts/build_exercises.py --limit 100 --symbols HPG,FPT
+```
+
+- Script chỉ đọc `cache/` (chế độ offline, không gọi vnstock), dùng cấu hình của dashboard (`config/v3.yaml`). Nhiều đề hơn `--limit` thì lấy rải đều theo danh sách mã.
+- File ghi vào `<WYCKOFF_COURSE_SLIDES_DIR>/exercises.json`, không commit. Server đọc lại khi file đổi; file sai phiên bản (`EXERCISES_VERSION`) bị bỏ qua.
+- Đề mẫu `demo` dựng lúc chạy từ dữ liệu tổng hợp DEMO, luôn đứng đầu danh sách, để máy chưa có file đề vẫn có bài.
+- Ngày 12/11/2026: `python scripts/build_exercises.py` trên 317 cổ phiếu trong `cache/` ghi 60 đề (giới hạn mặc định).
+
 ## API
 
 Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là của tài khoản đang đăng nhập.
@@ -112,6 +140,9 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null}` |
 | PUT | `/api/courses/{course_id}/progress` | Thân `{lesson_id, slide, finished}` (`slide` từ 0 tới 99); trả tiến độ mới. Mã bài không có: 404 |
 | POST | `/api/courses/{course_id}/progress/import` | Thân `{done: [...], last: {id, slide} hoặc null}` (tối đa 1.000 bài); trả tiến độ sau khi gộp |
+| GET | `/api/courses/{course_id}/exercises` | `{course: {id, title}, exercises: [{id, title, bars, attempt}]}`; `attempt` là lần nộp gần nhất `{count, matched, missed, extra, at}` hoặc null. Khóa không có bài tập: 404 |
+| GET | `/api/courses/{course_id}/exercises/{exercise_id}` | `{id, title, bars: [{o, h, l, c, v}], kinds, tolerance, course, attempt}`; không có mã, ngày, đáp án |
+| POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Thân `{marks: [{i, kind}]}` (tối đa 30 dấu sau khi bỏ trùng; `i` là số thứ tự phiên từ 0). Trả `{matched, missed, extra, counts, marks, reveal: {symbol, start, end, dates}, attempt}`. Dấu sai loại hoặc ngoài biểu đồ: 422 |
 | GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
@@ -127,5 +158,6 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 - Slide AI soạn cho 202 bài còn lại.
 - Video dạy học từ slide và lời giảng.
-- Bài tập đánh dấu sự kiện trên biểu đồ thật, quiz (phần còn lại của #45).
+- Quiz theo bài (phần còn lại của #45).
+- Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

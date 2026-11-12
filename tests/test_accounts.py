@@ -245,3 +245,20 @@ def test_tien_do_khoa_hoc_tach_theo_nguoi_dung(tmp_path, db_url):
     c.cookies.clear()
     c.cookies.update(a_cookie)
     assert c.get("/api/courses/wyckoff/progress").json() == {"done": ["1-2"], "last": {"id": "1-2", "slide": 1}}
+
+
+def test_bai_tap_tach_theo_nguoi_dung(tmp_path, db_url):
+    """Lượt làm bài tập (#45) của người này không hiện với người khác."""
+    c, mailer = make(tmp_path, db_url, course_dir=str(tmp_path / "none"), course_slides_dir=str(tmp_path / "slides"))
+    new_user(c, mailer, "a@vidu.vn")
+    a_cookie = dict(c.cookies)
+    assert c.post("/api/courses/wyckoff/exercises/demo/attempts", json={"marks": [{"i": 0, "kind": "SC"}]}).status_code == 200
+
+    c.cookies.clear()
+    new_user(c, mailer, "b@vidu.vn")
+    assert c.get("/api/courses/wyckoff/exercises").json()["exercises"][0]["attempt"] is None
+    assert c.get("/api/courses/wyckoff/exercises/demo").json()["attempt"] is None
+
+    c.cookies.clear()
+    c.cookies.update(a_cookie)
+    assert c.get("/api/courses/wyckoff/exercises/demo").json()["attempt"]["count"] == 1

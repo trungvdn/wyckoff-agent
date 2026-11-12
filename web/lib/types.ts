@@ -565,6 +565,63 @@ export interface CourseProgress {
   last: { id: string; slide: number } | null;
 }
 
+// Bài tập đánh dấu sự kiện (wyckoff/exercises.py, #45)
+export type ExerciseKind = "SC" | "Spring" | "SOS";
+
+/** Kết quả lần nộp gần nhất của người dùng. */
+export interface ExerciseAttemptSummary {
+  count: number;
+  matched: number;
+  missed: number;
+  extra: number;
+  at: string;
+}
+
+export interface ExerciseListItem {
+  id: string;
+  title: string;
+  bars: number;
+  attempt: ExerciseAttemptSummary | null;
+}
+
+/** Đề: nến đã ẩn mã và ngày, không có đáp án. */
+export interface Exercise {
+  id: string;
+  title: string;
+  bars: { o: number; h: number; l: number; c: number; v: number }[];
+  kinds: ExerciseKind[];
+  /** Lệch tối đa (phiên) để dấu khớp với sự kiện engine */
+  tolerance: number;
+  course: { id: string; title: string };
+  attempt: ExerciseAttemptSummary | null;
+}
+
+export interface ExerciseMark {
+  i: number;
+  kind: ExerciseKind;
+}
+
+/** Sự kiện engine ghi nhận trong đoạn. `alts`: phiên của sự kiện cùng loại sát bên đã gộp vào. */
+export interface ExerciseAnswer {
+  kind: ExerciseKind;
+  /** Nhãn hiển thị: SC, Spring, SOS, SOS nội bộ */
+  label: string;
+  i: number;
+  date: string;
+  status: RevisionChange["status"];
+  alts: number[];
+}
+
+export interface ExerciseResult {
+  matched: (ExerciseAnswer & { mark_i: number; offset: number })[];
+  missed: ExerciseAnswer[];
+  extra: ExerciseMark[];
+  counts: { matched: number; missed: number; extra: number; engine: number };
+  marks: ExerciseMark[];
+  reveal: { symbol: string; start: string; end: string; dates: string[] };
+  attempt: ExerciseAttemptSummary;
+}
+
 /** Nhãn trên dashboard -> bài học (GET /api/courses/{id}/links). Chỉ có bài đang có trong tài liệu. */
 export interface CourseLinks {
   /** Nhãn sự kiện: SC, Spring, SOS nội bộ, AR(d)... */

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { useCourseProgress } from "@/lib/course";
-import { COURSE_HREF, lessonHref } from "@/lib/market";
+import { COURSE_HREF, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline } from "@/lib/types";
 
 type Chapter = CourseOutline["chapters"][number];
@@ -47,11 +47,16 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
             </p>
             <div className="w-full max-w-sm"><Bar value={doneCount} total={outline.total_lessons} /></div>
           </div>
-          {resume && (
-            <Link href={lessonHref(outline.id, resume.id)} className="flex min-h-11 max-w-full flex-none items-center justify-center rounded-lg bg-pos px-[18px] py-2 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
-              <span className="truncate">{started ? "Học tiếp" : "Bắt đầu"}: {resume.number || resume.title}</span>
+          <div className="flex flex-none flex-wrap gap-2">
+            {resume && (
+              <Link href={lessonHref(outline.id, resume.id)} className="flex min-h-11 max-w-full flex-none items-center justify-center rounded-lg bg-pos px-[18px] py-2 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
+                <span className="truncate">{started ? "Học tiếp" : "Bắt đầu"}: {resume.number || resume.title}</span>
+              </Link>
+            )}
+            <Link href={exercisesHref(outline.id)} className="flex min-h-11 flex-none items-center justify-center rounded-lg border border-line-strong px-[18px] py-2 text-sm font-semibold text-fg transition-colors hover:border-muted">
+              Bài tập
             </Link>
-          )}
+          </div>
         </Card>
 
         <div className="grid grid-cols-2 gap-3 sm:gap-5 wide:grid-cols-3">
