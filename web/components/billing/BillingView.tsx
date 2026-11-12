@@ -183,6 +183,7 @@ function PlansCard({ data, onOrder }: { data: Billing; onOrder: (o: Order) => vo
         <div role="group" aria-labelledby="order-confirm" className="flex flex-wrap items-center gap-2.5 rounded-lg border border-line-strong bg-raised px-3.5 py-3">
           <p id="order-confirm" className="m-0 min-w-[220px] flex-1">
             Tạo đơn <b>{plan.name}</b>, số tiền <b className="font-mono">{fmtVnd(plan.price)}</b>? Mã QR có hiệu lực 15 phút.
+            {" "}Tạo đơn nghĩa là bạn đồng ý <Link href="/dieu-khoan" target="_blank" className="text-pos hover:underline">Điều khoản sử dụng</Link>.
           </p>
           <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>Hủy</Button>
           <Button disabled={busy} onClick={() => void submit()} autoFocus>

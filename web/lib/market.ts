@@ -10,6 +10,18 @@ export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
 export const BILLING_HREF = "/goi-dang-ky";
+/** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
+export const LEGAL_PAGES = [
+  { slug: "dieu-khoan", href: "/dieu-khoan", label: "Điều khoản sử dụng" },
+  { slug: "quyen-rieng-tu", href: "/quyen-rieng-tu", label: "Quyền riêng tư" },
+  { slug: "mien-tru", href: "/mien-tru", label: "Miễn trừ trách nhiệm" },
+] as const;
+export type LegalSlug = (typeof LEGAL_PAGES)[number]["slug"];
+/** Trang đồng ý điều khoản sau khi đăng nhập. */
+export const CONSENT_HREF = "/dong-y";
+export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);
+/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý. */
+export const isBarePage = (pathname: string) => pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname);
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */

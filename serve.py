@@ -51,11 +51,13 @@ def main() -> int:
         print(f"Không khởi động: không kết nối được {db.describe()} ({type(exc).__name__}).", file=sys.stderr)
         return 2
     from wyckoff.billing import BillingError, load_plans
+    from wyckoff.legal import LegalError, load_docs
     from wyckoff.payments import GatewayConfigError, make_gateway
     try:
         load_plans(s.plans_path)
         make_gateway(s.payment_gateway)
-    except (BillingError, GatewayConfigError) as exc:
+        load_docs(s.legal_operator, s.legal_contact)
+    except (BillingError, GatewayConfigError, LegalError) as exc:
         print(f"Không khởi động: {exc}", file=sys.stderr)
         return 2
 

@@ -24,6 +24,9 @@ services:
       WYCKOFF_AUTH_PASSWORD_HASH: ${WYCKOFF_AUTH_PASSWORD_HASH:-}
       # Cookie phiên chỉ gửi qua HTTPS (truy cập đi qua Cloudflare Tunnel)
       WYCKOFF_AUTH_COOKIE_SECURE: ${WYCKOFF_AUTH_COOKIE_SECURE:-1}
+      # Văn bản pháp lý (docs/legal.md)
+      WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
+      WYCKOFF_LEGAL_CONTACT: ${WYCKOFF_LEGAL_CONTACT:-}
       # Danh mục, quét, đăng nhập, gói đăng ký nằm trong Postgres (docs/database.md)
       WYCKOFF_DATABASE_URL: postgresql://wyckoff:${WYCKOFF_DB_PASSWORD:?Đặt WYCKOFF_DB_PASSWORD trong .env (docs/database.md)}@db:5432/wyckoff
     depends_on:

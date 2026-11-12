@@ -3,7 +3,7 @@
     python scripts/migrate_to_postgres.py --dry-run     # chỉ đếm số dòng sẽ chép, không ghi gì
     python scripts/migrate_to_postgres.py               # chép vào WYCKOFF_DATABASE_URL (đọc từ biến môi trường hoặc .env)
 
-File SQLite lấy theo WYCKOFF_PORTFOLIO_DB, WYCKOFF_SCANNER_DB, WYCKOFF_AUTH_DB, WYCKOFF_BILLING_DB (mặc định trong data/).
+File SQLite lấy theo WYCKOFF_PORTFOLIO_DB, WYCKOFF_SCANNER_DB, WYCKOFF_AUTH_DB, WYCKOFF_BILLING_DB, WYCKOFF_LEGAL_DB (mặc định trong data/).
 Database đích phải chưa có dữ liệu ở các bảng này. File SQLite giữ nguyên để quay lại được; chỉ được thêm bảng
 schema_version và các cột còn thiếu (như máy chủ tự làm khi mở file).
 """
@@ -33,7 +33,8 @@ def main() -> int:
     if not url:
         print("Thiếu WYCKOFF_DATABASE_URL (đặt trong .env hoặc truyền --database-url).", file=sys.stderr)
         return 2
-    sources = {"portfolio": s.portfolio_db, "scanner": s.scanner_db, "auth": s.auth_db, "billing": s.billing_db}
+    sources = {"portfolio": s.portfolio_db, "scanner": s.scanner_db, "auth": s.auth_db, "billing": s.billing_db,
+               "legal": s.legal_db}
     try:
         target = Database.from_url(url)
         report = copy_sqlite_to_postgres(target, sources, dry_run=args.dry_run)

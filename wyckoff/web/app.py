@@ -21,6 +21,7 @@ from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
+from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
@@ -36,7 +37,12 @@ UNSUPPORTED_TF = {"15m": "15 phút", "1H": "Giờ"}
 # Mở khi chưa đăng nhập: kiểm tra sức khỏe (Docker) và chính các route đăng nhập
 # Webhook thanh toán do cổng gọi (không có cookie); chỉ nhận thông báo có chữ ký hợp lệ và không trả dữ liệu
 WEBHOOK_PATH = "/api/payments/webhook"
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH})
+# Văn bản điều khoản đọc được trước khi đăng nhập (chỉ là văn bản, không có dữ liệu người dùng)
+LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_ORDER)})
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH, *LEGAL_PATHS})
+# Dùng được khi đã đăng nhập mà chưa đồng ý điều khoản bản hiện hành
+CONSENT_FREE_PATHS = PUBLIC_PATHS | {"/api/legal/consent"}
+CONSENT_REQUIRED = "consent_required"
 
 
 class LoginBody(BaseModel):
@@ -80,6 +86,11 @@ class StartScan(BaseModel):
 
 class Confirm(BaseModel):
     confirm: Literal[True]
+
+
+class ConsentBody(BaseModel):
+    confirm: Literal[True]
+    versions: dict[str, int]
 
 
 class NewOrder(BaseModel):
@@ -135,6 +146,9 @@ def create_app(settings: Settings | None = None,
     tz = ZoneInfo(cfg.data.timezone)
     billing = BillingStore(database(settings, settings.billing_db), now=lambda: datetime.now(tz))
     app.state.billing = billing
+    legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
+    consents = ConsentStore(database(settings, settings.legal_db), legal_docs, now=lambda: datetime.now(tz))
+    app.state.consents = consents
     app.state.gateway = gateway
 
     def current_user() -> str:
@@ -164,8 +178,13 @@ def create_app(settings: Settings | None = None,
     @app.middleware("http")
     async def require_login(request: Request, call_next):
         path = request.url.path
-        if auth.enabled and path not in PUBLIC_PATHS and not auth.valid(request.cookies.get(COOKIE_NAME)):
-            return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+        if auth.enabled and path not in PUBLIC_PATHS:
+            if not auth.valid(request.cookies.get(COOKIE_NAME)):
+                return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+            # Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành: chỉ mở các route văn bản và đồng ý
+            if path not in CONSENT_FREE_PATHS and consents.pending(current_user()):
+                return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",
+                                     "code": CONSENT_REQUIRED}, status_code=403)
         return await call_next(request)
 
     @app.middleware("http")
@@ -192,8 +211,10 @@ def create_app(settings: Settings | None = None,
                 "default_symbol": settings.default_symbol, "timeframes": list(TIMEFRAMES)}
 
     def session_view(authenticated: bool) -> dict[str, Any]:
+        signed_in = auth.enabled and authenticated
         return {"enabled": auth.enabled, "authenticated": authenticated,
-                "username": auth.user if auth.enabled and authenticated else None}
+                "username": auth.user if signed_in else None,
+                "consent_pending": bool(signed_in and consents.pending(current_user()))}
 
     @app.get("/api/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
@@ -217,6 +238,36 @@ def create_app(settings: Settings | None = None,
     def auth_logout(request: Request, response: Response) -> None:
         auth.logout(request.cookies.get(COOKIE_NAME))
         response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+
+    # Điều khoản, quyền riêng tư, miễn trừ (#40) --------------------------------
+
+    @app.get("/api/legal")
+    def legal_list() -> list[dict[str, Any]]:
+        return [d.summary() for d in legal_docs.values()]
+
+    def legal_doc_route(slug: str) -> None:
+        @app.get(f"/api/legal/{slug}", name=f"legal_{slug}")
+        def legal_doc() -> dict[str, Any]:
+            d = legal_docs[slug]
+            return {**d.summary(), "markdown": d.body, "draft": True, "missing_contact": d.missing_contact}
+
+    for slug in DOC_ORDER:
+        legal_doc_route(slug)
+
+    @app.get("/api/legal/consent")
+    def consent_status() -> dict[str, Any]:
+        user = current_user()
+        pending = consents.pending(user)
+        return {"required": auth.enabled, "pending": [d.summary() for d in pending],
+                "docs": [d.summary() for d in legal_docs.values()], "history": consents.history(user)}
+
+    @app.post("/api/legal/consent")
+    def consent_accept(body: ConsentBody) -> dict[str, Any]:
+        try:
+            consents.accept(current_user(), body.versions)
+        except LegalError as exc:
+            raise HTTPException(409, str(exc)) from None
+        return {"pending": []}
 
     @app.get("/api/market")
     def market(refresh: bool = False) -> dict[str, Any]:

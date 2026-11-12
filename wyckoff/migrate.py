@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from wyckoff import billing, portfolio, scanner
+from wyckoff import billing, legal, portfolio, scanner
 from wyckoff.db import Database, Migration
 from wyckoff.web import auth
 
@@ -19,8 +19,9 @@ AREAS: dict[str, tuple[list[Migration], list[str]]] = {
     "scanner": (scanner.MIGRATIONS, ["scans", "scan_rows", "filters"]),
     "auth": (auth.MIGRATIONS, ["sessions"]),
     "billing": (billing.MIGRATIONS, ["users", "orders", "periods", "invoices", "payment_events"]),
+    "legal": (legal.MIGRATIONS, ["consents"]),
 }
-ID_TABLES = {"rules", "alert_log", "filters", "users", "orders", "periods", "invoices", "payment_events"}
+ID_TABLES = {"consents", "rules", "alert_log", "filters", "users", "orders", "periods", "invoices", "payment_events"}
 
 
 class MigrateError(RuntimeError):
