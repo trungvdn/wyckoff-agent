@@ -77,8 +77,8 @@ python scripts/build_course.py --check                          # kiểm tra cá
 ## Giao diện
 
 - `/khoa-hoc`: mỗi khóa một thẻ (hình bìa là sơ đồ Accumulation, đơn vị, tên khóa, loại, số chương, số bài, mô tả, nhãn và thanh tiến độ). Bấm thẻ để mở khóa. Khóa chưa có tài liệu không hiện.
-- `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học; nút Bắt đầu hoặc Học tiếp, nút Bài tập; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide.
-- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide và tab Bài đọc. Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
+- `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học, số bài đã làm quiz; nút Bắt đầu hoặc Học tiếp, nút Bài tập; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide; bài có quiz thêm nhãn "Quiz", đã làm thì ghi điểm cao nhất ("Quiz 4/5").
+- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide, tab Bài đọc và tab Quiz khi bài có quiz ([mục dưới](#quiz)). Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau.
 - `/khoa-hoc/<mã khóa>/bai-tap` và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>`: bài tập đánh dấu sự kiện ([mục dưới](#bài-tập)).
 - Các trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
 - Tiến độ lưu ở server theo tài khoản (#45, `wyckoff/course_progress.py`), đồng bộ giữa các máy: xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu; vị trí gần nhất (bài, slide) cho nút Học tiếp. Mỗi lần đổi slide giao diện cập nhật ngay rồi gửi `PUT` theo thứ tự.
@@ -128,6 +128,25 @@ python scripts/build_exercises.py --limit 100 --symbols HPG,FPT
 - Đề mẫu `demo` dựng lúc chạy từ dữ liệu tổng hợp DEMO, luôn đứng đầu danh sách, để máy chưa có file đề vẫn có bài.
 - Ngày 12/11/2026: `python scripts/build_exercises.py` trên 317 cổ phiếu trong `cache/` ghi 60 đề (giới hạn mặc định).
 
+## Quiz
+
+Trắc nghiệm theo bài (#45): 3 đến 5 câu, mỗi câu 3 hoặc 4 lựa chọn và đúng một đáp án. Khác bài tập, quiz chấm đúng sai vì câu hỏi chỉ hỏi nội dung của bài, không hỏi kết quả của engine.
+
+**File.** `<WYCKOFF_COURSE_SLIDES_DIR>/quiz/<mã bài>.json` (mặc định `data/course/quiz/`, không commit), dạng `{version, lesson, questions: [{question, options, answer, explain, evidence}]}`; `answer` là chỉ số trong `options`, `explain` là lời giải thích, `evidence` là câu trích từ bài làm căn cứ.
+
+**Kiểm tra (`validate_quiz`).** File chỉ được dùng khi đạt hết, không thì bài không có tab Quiz:
+
+- Số câu, số lựa chọn trong giới hạn; các lựa chọn khác nhau; không trùng câu hỏi; `answer` là chỉ số hợp lệ.
+- `evidence` trích nguyên văn từ bài (so sau khi bỏ ký hiệu Markdown và khoảng trắng thừa).
+- Mọi con số (từ hai chữ số) có trong bài; không có câu khuyến nghị mua bán (cùng quy tắc với slide).
+- Đúng `QUIZ_VERSION`.
+
+`python scripts/build_course.py --check` kiểm tra cả file slide và file quiz; sửa bài thì chạy lại để biết quiz còn khớp không.
+
+**Nội dung hiện có.** Ngày 12/11/2026: 14 bài sự kiện có quiz, tổng 60 câu: `5-21` đến `5-27` (SC, AR, ST, Spring, Test, SOS, LPS) và `6-21` đến `6-27` (BC, AR, ST, UT, UTAD, SOW, LPSY). Claude soạn trong phiên làm việc Claude Code, không gọi API; `build_course.py --check` báo 14 file đạt. Chưa có lệnh sinh quiz bằng LLM.
+
+**Làm bài.** Trình duyệt chỉ nhận câu hỏi và lựa chọn; đáp án, giải thích và trích dẫn trả về sau khi nộp. Phải chọn đủ mọi câu mới nộp được. Kết quả hiện đúng bao nhiêu câu, tô đáp án, lựa chọn sai, kèm giải thích và câu trích; nút Làm lại xóa lựa chọn. Mỗi lần nộp ghi vào bảng `quiz_attempts` theo tài khoản (các lựa chọn, số câu đúng). Tiến độ khóa học trả kèm kết quả quiz từng bài: lần gần nhất, điểm cao nhất, số lần nộp.
+
 ## API
 
 Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là của tài khoản đang đăng nhập.
@@ -135,22 +154,24 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | Method | Path | Trả về |
 |---|---|---|
 | GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, description, chapters, total_lessons, lesson_ids}]`. Chưa có tài liệu: mảng rỗng |
-| GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source}]}]}], total_lessons}`. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
+| GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source, quiz}]}]}], total_lessons}`; `quiz` là số câu quiz, 0 khi bài chưa có quiz`. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
 | GET | `/api/courses/{course_id}/links` | `{events, accumulation, distribution, structures}`, mỗi nhóm `{nhãn: {id, title}}`. Mã khóa không có: 404 |
-| GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null}` |
+| GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null, quiz: {mã bài: {count, score, total, best, at}}}` |
 | PUT | `/api/courses/{course_id}/progress` | Thân `{lesson_id, slide, finished}` (`slide` từ 0 tới 99); trả tiến độ mới. Mã bài không có: 404 |
 | POST | `/api/courses/{course_id}/progress/import` | Thân `{done: [...], last: {id, slide} hoặc null}` (tối đa 1.000 bài); trả tiến độ sau khi gộp |
 | GET | `/api/courses/{course_id}/exercises` | `{course: {id, title}, exercises: [{id, title, bars, attempt}]}`; `attempt` là lần nộp gần nhất `{count, matched, missed, extra, at}` hoặc null. Khóa không có bài tập: 404 |
 | GET | `/api/courses/{course_id}/exercises/{exercise_id}` | `{id, title, bars: [{o, h, l, c, v}], kinds, tolerance, course, attempt}`; không có mã, ngày, đáp án |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Thân `{marks: [{i, kind}]}` (tối đa 30 dấu sau khi bỏ trùng; `i` là số thứ tự phiên từ 0). Trả `{matched, missed, extra, counts, marks, reveal: {symbol, start, end, dates}, attempt}`. Dấu sai loại hoặc ngoài biểu đồ: 422 |
-| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}/quiz` | `{lesson: {id, number, title}, questions: [{question, options}], result}`; không có đáp án; `result` là kết quả quiz của bài hoặc null. Bài chưa có quiz hợp lệ: 404 |
+| POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Thân `{answers: [chỉ số lựa chọn theo thứ tự câu]}`, đủ mọi câu. Trả `{score, total, results: [{chosen, answer, correct, explain, evidence}], result}`. Thiếu câu hoặc chỉ số sai: 422 |
+| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, prev, next}`; `source` là `llm` hoặc `template`. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `WYCKOFF_COURSE_DIR` | `docs/wyckoff` | Thư mục tài liệu `chapter-NN-*.md` |
-| `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh |
+| `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/` và `exercises.json` |
 
 Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn)).
 
@@ -158,6 +179,6 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 - Slide AI soạn cho 202 bài còn lại.
 - Video dạy học từ slide và lời giảng.
-- Quiz theo bài (phần còn lại của #45).
+- Quiz cho các bài ngoài 14 bài sự kiện; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

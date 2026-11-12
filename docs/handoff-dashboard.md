@@ -20,7 +20,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Trang văn bản pháp lý (`/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru`) và trang đồng ý `/dong-y` | `app/dieu-khoan/` ..., `app/dong-y/`, `components/legal/*` | Server + client (form đồng ý) |
 | Trang Gói dịch vụ và phiếu thu | `app/goi-dang-ky/`, `components/billing/*` | Server + client (thanh toán) |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
-| Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `app/khoa-hoc/[course]/bai-tap/**`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView`, `LessonLink`, `ExerciseView` là Client |
+| Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `app/khoa-hoc/[course]/bai-tap/**`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView`, `LessonLink`, `ExerciseView`, `QuizView` là Client |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
 
 Token màu, font và breakpoint `wide` (> 1080px) khai báo trong `app/globals.css` (`@theme`); tên lớp Tailwind theo token:
@@ -184,6 +184,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/courses/{course_id}/progress/import` | Gộp tiến độ cũ ở `localStorage` của trình duyệt `{done, last}` |
 | GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS: danh sách đề; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Nộp bài `{marks: [{i, kind}]}`: kết quả so với engine, mã và ngày của đoạn |
+| GET | `/api/courses/{course_id}/{lesson_id}/quiz` | Quiz của bài: câu hỏi và lựa chọn, không có đáp án; kết quả lần trước ([chi tiết](course.md#quiz)) |
+| POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Nộp quiz `{answers}`: số câu đúng, đáp án, giải thích, câu trích từ bài |
 | GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
 | GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |
 | GET | `/api/billing` | Trang Gói dịch vụ: `user`, `gateway`, `sandbox`, `today`, `subscription`, `plans`, `orders` ([chi tiết](subscription.md)) |
@@ -333,7 +335,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 
 ## Khóa học
 
-Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Bài tập đánh dấu sự kiện ở `/khoa-hoc/<mã khóa>/bai-tap` (danh sách đề) và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>` (biểu đồ nến và khối lượng, công cụ đánh dấu, kết quả). Cách tách bài, kiểu slide, lệnh sinh slide, bài tập và API ở [course.md](course.md). Menu có bảy mục (thêm Khóa học cạnh Gói dịch vụ): dưới 640px xếp hai hàng, bốn và ba tab.
+Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Bài tập đánh dấu sự kiện ở `/khoa-hoc/<mã khóa>/bai-tap` (danh sách đề) và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>` (biểu đồ nến và khối lượng, công cụ đánh dấu, kết quả). Bài có quiz thêm tab Quiz cạnh Slide và Bài đọc (`QuizView`: câu hỏi dạng nhóm radio, nộp xong tô đáp án và lựa chọn sai, kèm giải thích); mục lục ghi nhãn Quiz và điểm cao nhất. Cách tách bài, kiểu slide, lệnh sinh slide, bài tập, quiz và API ở [course.md](course.md). Menu có bảy mục (thêm Khóa học cạnh Gói dịch vụ): dưới 640px xếp hai hàng, bốn và ba tab.
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 

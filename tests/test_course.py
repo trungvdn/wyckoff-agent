@@ -7,8 +7,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wyckoff.agent.llm import FakeClient, LLMError
-from wyckoff.course import (COURSES, CourseStore, generate_slides, load_chapters, parse_chapter, save_slides, template_slides,
-                            validate_slides, BuildResult, _slide)
+from wyckoff.course import (COURSES, QUIZ_VERSION, CourseStore, generate_slides, grade_quiz, load_chapters, parse_chapter,
+                            quiz_path, quiz_public, save_slides, template_slides, validate_quiz, validate_slides, BuildResult,
+                            _slide)
 from wyckoff.web.app import Settings, create_app
 
 CHAPTER = """---
@@ -252,7 +253,7 @@ def test_api_course(dirs, pg_env):
     assert outline["total_lessons"] == 6
     first = outline["chapters"][1]["parts"][0]["lessons"][0]
     assert first == {"id": "7-p1", "number": "", "title": "Mở đầu Part I: Vì sao cần range?",
-                     "slides": first["slides"], "source": "template"}
+                     "slides": first["slides"], "source": "template", "quiz": 0}
     r = c.get("/api/courses/wyckoff/7-1")
     assert r.status_code == 200 and r.json()["markdown"].startswith("Quỹ muốn mua")
     assert r.json()["title"] == "Bài toán thanh khoản"
@@ -336,12 +337,12 @@ def test_api_tien_do_ghi_va_doc(dirs, pg_env):
     """Mở bài ghi vị trí; xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu."""
     src, out = dirs
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
-    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None}
+    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}}
     put = lambda lid, slide, finished=False: c.put("/api/courses/wyckoff/progress",
                                                     json={"lesson_id": lid, "slide": slide, "finished": finished})
-    assert put("7-1", 0).json() == {"done": [], "last": {"id": "7-1", "slide": 0}}
-    assert put("7-1", 3, True).json() == {"done": ["7-1"], "last": {"id": "7-1", "slide": 3}}
-    assert put("7-2", 1).json() == {"done": ["7-1"], "last": {"id": "7-2", "slide": 1}}
+    assert put("7-1", 0).json() == {"done": [], "last": {"id": "7-1", "slide": 0}, "quiz": {}}
+    assert put("7-1", 3, True).json() == {"done": ["7-1"], "last": {"id": "7-1", "slide": 3}, "quiz": {}}
+    assert put("7-2", 1).json() == {"done": ["7-1"], "last": {"id": "7-2", "slide": 1}, "quiz": {}}
     assert put("7-1", 0).json()["done"] == ["7-1"]
     assert put("7-99", 0).status_code == 404 and put("7-1", -1).status_code == 422 and put("7-1", 500).status_code == 422
     assert c.put("/api/courses/khong-co/progress", json={"lesson_id": "7-1", "slide": 0}).status_code == 404
@@ -354,8 +355,104 @@ def test_api_nhap_tien_do_tu_trinh_duyet(dirs, pg_env):
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
     url = "/api/courses/wyckoff/progress/import"
     r = c.post(url, json={"done": ["1-1", "7-99", "1-1", "7-2"], "last": {"id": "7-3", "slide": 2}})
-    assert r.json() == {"done": ["1-1", "7-2"], "last": {"id": "7-3", "slide": 2}}
+    assert r.json() == {"done": ["1-1", "7-2"], "last": {"id": "7-3", "slide": 2}, "quiz": {}}
     r = c.post(url, json={"done": ["7-1"], "last": {"id": "1-2", "slide": 0}})
-    assert r.json() == {"done": ["1-1", "7-2", "7-1"], "last": {"id": "7-3", "slide": 2}}
+    assert r.json() == {"done": ["1-1", "7-2", "7-1"], "last": {"id": "7-3", "slide": 2}, "quiz": {}}
     assert c.post(url, json={"done": [], "last": {"id": "7-99", "slide": 0}}).status_code == 200
     assert c.post(url, json={"done": ["x"] * 1001}).status_code == 422
+
+
+# ------------------------------------------------------------------ quiz (#45)
+
+def good_quiz() -> list[dict]:
+    """Ba câu cho bài 7.3 Spring của CHAPTER; đáp án ở vị trí khác nhau."""
+    return [
+        {"question": "Theo bài, Spring là gì?", "options": ["Đỉnh của range", "Phép thử cuối", "Tín hiệu xu hướng giảm"],
+         "answer": 1, "explain": "Bài gọi Spring là phép thử cuối.", "evidence": "Spring là phép thử cuối."},
+        {"question": "Giá làm gì trong Spring?", "options": ["Thủng đáy range rồi quay lại trong range", "Vượt đỉnh range", "Đi ngang"],
+         "answer": 0, "explain": "Hai ý của bài.", "evidence": "Quay lại trong range"},
+        {"question": "Sau khi thủng đáy, giá đi đâu?", "options": ["Xuống sâu hơn", "Ra khỏi range", "Quay lại trong range"],
+         "answer": 2, "explain": "Giá quay lại trong range.", "evidence": "Quay lại trong range"},
+    ]
+
+
+def test_validate_quiz_accepts_good_quiz(chapter):
+    assert validate_quiz(chapter.lessons[-1], good_quiz()) == []
+
+
+@pytest.mark.parametrize("change, expected", [
+    (lambda q: q[0].update(evidence="Spring là cái bẫy."), "`evidence` phải trích nguyên văn"),
+    (lambda q: q[0].update(answer=3), "`answer` phải là chỉ số"),
+    (lambda q: q[0].update(answer=True), "sai kiểu dữ liệu"),
+    (lambda q: q[0].update(options=["a", "A", "b"]), "hai lựa chọn giống nhau"),
+    (lambda q: q[0].update(options=["a", "b"]), "từ 3 đến 4 lựa chọn"),
+    (lambda q: q[1].update(question="Theo bài, Spring là gì?"), "trùng câu hỏi"),
+    (lambda q: q[1].update(explain="Giá hồi 15% sau Spring."), "con số 15"),
+    (lambda q: q[2].update(options=["Nên mua ngay", "b", "c"]), "khuyến nghị mua bán"),
+    (lambda q: q[0].pop("explain"), "thiếu hoặc thừa trường"),
+    (lambda q: q.pop(), "Cần từ 3 đến 5 câu"),
+])
+def test_validate_quiz_rejects(chapter, change, expected):
+    quiz = good_quiz()
+    change(quiz)
+    errors = validate_quiz(chapter.lessons[-1], quiz)
+    assert any(expected in e for e in errors), errors
+
+
+def test_grade_quiz_va_an_dap_an():
+    quiz = good_quiz()
+    assert quiz_public(quiz) == [{"question": q["question"], "options": q["options"]} for q in quiz]
+    graded = grade_quiz(quiz, [1, 1, 2])
+    assert (graded["score"], graded["total"]) == (2, 3)
+    assert [(r["chosen"], r["answer"], r["correct"]) for r in graded["results"]] == [(1, 1, True), (1, 0, False), (2, 2, True)]
+    assert graded["results"][0]["evidence"] == "Spring là phép thử cuối."
+
+
+def write_quiz(out, lesson_id: str, questions: list[dict], version: int = QUIZ_VERSION):
+    path = quiz_path(out, lesson_id)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"version": version, "questions": questions}, ensure_ascii=False), encoding="utf-8")
+    return path
+
+
+def test_store_chi_dung_quiz_hop_le(dirs):
+    """Quiz hợp lệ thì bài có tab Quiz; file hỏng, sai phiên bản hoặc không qua kiểm tra thì như chưa có quiz."""
+    src, out = dirs
+    store = CourseStore(src, out)
+    assert store.lesson("7-3")["quiz"] == 0
+    path = write_quiz(out, "7-3", good_quiz())
+    assert store.lesson("7-3")["quiz"] == 3 and store.quiz("7-3")[1] == good_quiz()
+    spring = store.outline()["chapters"][1]["parts"][1]["lessons"][0]
+    assert spring["id"] == "7-3" and spring["quiz"] == 3
+    for broken in ({"version": 0, "questions": good_quiz()}, {"version": QUIZ_VERSION, "questions": good_quiz()[:2]}):
+        path.write_text(json.dumps(broken), encoding="utf-8")
+        assert store.lesson("7-3")["quiz"] == 0
+    path.write_text("{", encoding="utf-8")
+    assert store.lesson("7-3")["quiz"] == 0
+
+
+def test_api_quiz_an_dap_an_roi_cham_va_luu(dirs, pg_env):
+    src, out = dirs
+    write_quiz(out, "7-3", good_quiz())
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    r = c.get("/api/courses/wyckoff/7-3/quiz").json()
+    assert r["lesson"] == {"id": "7-3", "number": "7.3", "title": "Spring"} and r["result"] is None
+    assert r["questions"] == quiz_public(good_quiz())
+    assert "answer" not in json.dumps(r) and "evidence" not in json.dumps(r)
+
+    url = "/api/courses/wyckoff/7-3/quiz/attempts"
+    r = c.post(url, json={"answers": [1, 0, 0]}).json()
+    assert (r["score"], r["total"]) == (2, 3) and [x["correct"] for x in r["results"]] == [True, True, False]
+    assert {k: r["result"][k] for k in ("count", "score", "total", "best")} == {"count": 1, "score": 2, "total": 3, "best": 2}
+    r = c.post(url, json={"answers": [0, 0, 0]}).json()
+    assert {k: r["result"][k] for k in ("count", "score", "best")} == {"count": 2, "score": 1, "best": 2}
+    assert c.get("/api/courses/wyckoff/progress").json()["quiz"]["7-3"]["score"] == 1
+    assert c.get("/api/courses/wyckoff/7-3/quiz").json()["result"]["count"] == 2
+
+    for bad in ({"answers": [1, 0]}, {"answers": [1, 0, 3]}, {"answers": [1, 0, -1]}, {}):
+        assert c.post(url, json=bad).status_code == 422
+    assert c.get("/api/courses/wyckoff/7-2/quiz").status_code == 404           # bài chưa có quiz
+    assert c.get("/api/courses/wyckoff/7-99/quiz").status_code == 404
+    assert c.post("/api/courses/wyckoff/7-2/quiz/attempts", json={"answers": [0, 0, 0]}).status_code == 404
+    assert c.get("/api/courses/khong-co/7-3/quiz").status_code == 404
+    assert c.get("/api/courses/wyckoff/7-3").json()["quiz"] == 3              # route bài học không bị route quiz che

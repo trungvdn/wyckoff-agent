@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
-from wyckoff.course import CourseNotFound, CourseStore
+from wyckoff.course import CourseNotFound, CourseStore, grade_quiz, quiz_public
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise, exercise_title, grade,
                                public_view, reveal)
@@ -160,6 +160,11 @@ class ExerciseMark(BaseModel):
 
 class ExerciseAttempt(BaseModel):
     marks: list[ExerciseMark] = Field(default_factory=list, max_length=200)
+
+
+class QuizAnswers(BaseModel):
+    """Chỉ số lựa chọn của từng câu, theo thứ tự câu hỏi (course.MAX_QUESTIONS = 5, MAX_OPTIONS = 4)."""
+    answers: list[int] = Field(max_length=20)
 
 
 class ProgressImport(BaseModel):
@@ -755,6 +760,31 @@ def create_app(settings: Settings | None = None,
         result = grade(x["answers"], marks)
         attempt = course_progress.for_user(current_user()).add_attempt(course_id, exercise_id, marks, result["counts"])
         return {**result, "marks": marks, "reveal": reveal(x), "attempt": attempt}
+
+    def find_quiz(course_id: str, lesson_id: str) -> tuple[Any, list[dict[str, Any]]]:
+        try:
+            return course_store(course_id).quiz(lesson_id)
+        except CourseNotFound:
+            raise HTTPException(404, "Bài này chưa có quiz.") from None
+
+    @app.get("/api/courses/{course_id}/{lesson_id}/quiz")
+    def quiz_get(course_id: str, lesson_id: str) -> dict[str, Any]:
+        """Câu hỏi quiz của bài (không có đáp án) và kết quả lần nộp gần nhất của người dùng."""
+        lesson, questions = find_quiz(course_id, lesson_id)
+        result = course_progress.for_user(current_user()).get(course_id)["quiz"].get(lesson_id)
+        return {"lesson": {"id": lesson.id, "number": lesson.number, "title": lesson.title},
+                "questions": quiz_public(questions), "result": result}
+
+    @app.post("/api/courses/{course_id}/{lesson_id}/quiz/attempts")
+    def quiz_submit(course_id: str, lesson_id: str, body: QuizAnswers) -> dict[str, Any]:
+        """Chấm quiz: phải trả lời đủ mọi câu. Trả đáp án, giải thích, trích dẫn từ bài và lưu lượt làm."""
+        _, questions = find_quiz(course_id, lesson_id)
+        if len(body.answers) != len(questions) or any(not 0 <= a < len(q["options"]) for q, a in zip(questions, body.answers)):
+            raise HTTPException(422, "Cần chọn một đáp án cho mỗi câu.")
+        graded = grade_quiz(questions, body.answers)
+        result = course_progress.for_user(current_user()).add_quiz_attempt(
+            course_id, lesson_id, body.answers, graded["score"], graded["total"])
+        return {**graded, "result": result}
 
     @app.get("/api/courses/{course_id}/{lesson_id}")
     def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:

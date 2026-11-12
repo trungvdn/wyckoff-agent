@@ -7,7 +7,9 @@ Bài chưa sinh vẫn xem được trên trang khóa học bằng slide theo m�
     python scripts/build_course.py --chapter 2 --part I             # sinh một Part
     python scripts/build_course.py 5-24 5-25                        # sinh vài bài theo mã
     python scripts/build_course.py --all                            # mọi bài chưa có slide
-    python scripts/build_course.py --check                          # kiểm tra các file slide đang có, không gọi API
+    python scripts/build_course.py --check                          # kiểm tra các file slide và quiz đang có, không gọi API
+
+Quiz (#45, `data/course/quiz/<mã bài>.json`) không sinh bằng lệnh này; --check kiểm tra cả quiz bằng `validate_quiz`.
 """
 from __future__ import annotations
 
@@ -22,8 +24,8 @@ sys.path.insert(0, str(ROOT))
 
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMError  # noqa: E402
 from wyckoff.alerts import read_env_file  # noqa: E402
-from wyckoff.course import (SLIDES_VERSION, Chapter, Lesson, generate_slides, load_chapters, save_slides,  # noqa: E402
-                            slides_path, validate_slides)
+from wyckoff.course import (QUIZ_VERSION, SLIDES_VERSION, Chapter, Lesson, generate_slides,  # noqa: E402
+                            load_chapters, quiz_path, save_slides, slides_path, validate_quiz, validate_slides)
 from wyckoff.web.store import Settings  # noqa: E402
 
 MAX_TOKENS = 8000
@@ -45,28 +47,35 @@ def select(chapters: list[Chapter], args: argparse.Namespace) -> list[tuple[Chap
     raise SystemExit("Chọn bài: mã bài, --chapter N [--part I], hoặc --all.")
 
 
+CHECKS = (  # (tên, đường dẫn file, khóa trong file, phiên bản, hàm kiểm tra, đơn vị)
+    ("slide", slides_path, "slides", SLIDES_VERSION, validate_slides, "slide"),
+    ("quiz", quiz_path, "questions", QUIZ_VERSION, validate_quiz, "câu"),
+)
+
+
 def check(picked: list[tuple[Chapter, Lesson]], slides_dir: str) -> int:
     bad = found = 0
-    for _, lesson in picked:
-        path = slides_path(slides_dir, lesson.id)
-        if not path.is_file():
-            continue
-        found += 1
-        try:
-            doc = json.loads(path.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors = [f"JSON hỏng: {exc}"]
-        else:
-            errors = validate_slides(lesson, doc.get("slides"))
-            if doc.get("version") != SLIDES_VERSION:
-                errors.append(f"Phiên bản {doc.get('version')}, cần {SLIDES_VERSION}.")
-        if errors:
-            bad += 1
-            print(f"{lesson.id}: SAI")
-            for e in errors:
-                print(f"    {e}")
-        else:
-            print(f"{lesson.id}: đạt ({len(doc['slides'])} slide)")
+    for name, path_of, key, version, validate, unit in CHECKS:
+        for _, lesson in picked:
+            path = path_of(slides_dir, lesson.id)
+            if not path.is_file():
+                continue
+            found += 1
+            try:
+                doc = json.loads(path.read_text(encoding="utf-8"))
+            except json.JSONDecodeError as exc:
+                errors = [f"JSON hỏng: {exc}"]
+            else:
+                errors = validate(lesson, doc.get(key))
+                if doc.get("version") != version:
+                    errors.append(f"Phiên bản {doc.get('version')}, cần {version}.")
+            if errors:
+                bad += 1
+                print(f"{lesson.id} ({name}): SAI")
+                for e in errors:
+                    print(f"    {e}")
+            else:
+                print(f"{lesson.id} ({name}): đạt ({len(doc[key])} {unit})")
     print(f"{found} file, {bad} file sai.")
     return 1 if bad else 0
 
@@ -79,7 +88,7 @@ def main() -> int:
     p.add_argument("--all", action="store_true", help="mọi bài")
     p.add_argument("--force", action="store_true", help="sinh lại cả bài đã có slide")
     p.add_argument("--dry-run", action="store_true", help="chỉ liệt kê bài sẽ sinh, không gọi API")
-    p.add_argument("--check", action="store_true", help="kiểm tra các file slide đang có, không gọi API")
+    p.add_argument("--check", action="store_true", help="kiểm tra các file slide và quiz đang có, không gọi API")
     p.add_argument("--model", default=os.environ.get("WYCKOFF_MODEL", DEFAULT_MODEL))
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")

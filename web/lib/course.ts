@@ -5,14 +5,14 @@
 // Kèm bảng nhãn dashboard -> bài học (GET .../links), tải một lần cho mỗi khóa.
 import { useCallback, useSyncExternalStore } from "react";
 import { getCourseLinks, getCourseProgress, importCourseProgress, recordCourseProgress } from "./api";
-import type { CourseLinks, CourseProgress } from "./types";
+import type { CourseLinks, CourseProgress, QuizResultSummary } from "./types";
 
 export type { CourseProgress } from "./types";
 
 /** Khóa học mà nhãn trên dashboard trỏ tới. */
 export const DASHBOARD_COURSE = "wyckoff";
 
-const EMPTY: CourseProgress = { done: [], last: null };
+const EMPTY: CourseProgress = { done: [], last: null, quiz: {} };
 const legacyKey = (courseId: string) => `wyckoff.course.${courseId}.v1`;
 
 interface Entry {
@@ -37,8 +37,13 @@ function entry(courseId: string): Entry {
   return e;
 }
 
-function set(courseId: string, value: CourseProgress) {
-  entry(courseId).value = value;
+/** Chuẩn hóa tiến độ: API bản trước quiz (máy chủ chưa khởi động lại sau khi cập nhật) không có `quiz`. */
+function normalize(value: Partial<CourseProgress>): CourseProgress {
+  return { done: value.done ?? [], last: value.last ?? null, quiz: value.quiz ?? {} };
+}
+
+function set(courseId: string, value: Partial<CourseProgress>) {
+  entry(courseId).value = normalize(value);
   listeners.forEach((fn) => fn());
 }
 
@@ -50,7 +55,7 @@ function readLegacy(courseId: string): CourseProgress | null {
     const v = JSON.parse(raw) as Partial<CourseProgress>;
     const done = Array.isArray(v.done) ? v.done.filter((x): x is string => typeof x === "string") : [];
     const last = v.last && typeof v.last.id === "string" && Number.isInteger(v.last.slide) && v.last.slide >= 0 ? { id: v.last.id, slide: v.last.slide } : null;
-    return { done, last };
+    return { done, last, quiz: {} };
   } catch {
     return null; // trình duyệt chặn localStorage hoặc dữ liệu hỏng
   }
@@ -100,7 +105,7 @@ export function recordProgress(courseId: string, id: string, slide: number, fini
   const current = e.value;
   const done = finished && !current.done.includes(id) ? [...current.done, id] : current.done;
   const seq = ++e.seq;
-  set(courseId, { done, last: { id, slide } });
+  set(courseId, { ...current, done, last: { id, slide } });
   e.queue = e.queue
     .then(() => load(courseId))
     .then(() => recordCourseProgress(courseId, id, slide, finished))
@@ -110,6 +115,12 @@ export function recordProgress(courseId: string, id: string, slide: number, fini
     .catch(() => {
       // mất kết nối: giữ bản trên giao diện, lần ghi sau gửi lại vị trí mới nhất
     });
+}
+
+/** Ghi kết quả quiz vừa nộp vào tiến độ đang hiện (server đã lưu khi chấm). */
+export function setQuizResult(courseId: string, lessonId: string, result: QuizResultSummary) {
+  const current = entry(courseId).value;
+  set(courseId, { ...current, quiz: { ...current.quiz, [lessonId]: result } });
 }
 
 const links = new Map<string, CourseLinks | "loading">();
