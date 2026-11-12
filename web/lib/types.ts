@@ -675,6 +675,14 @@ export interface CourseOutline extends CourseInfo {
   total_lessons: number;
 }
 
+export interface LessonVideo {
+  /** Giây */
+  duration: number;
+  voice: string;
+  /** Giây bắt đầu của từng slide, cùng thứ tự `slides` */
+  slides: number[];
+}
+
 export interface CourseLesson extends LessonRef {
   course: { id: string; title: string };
   chapter: { number: number; title: string };
@@ -685,6 +693,8 @@ export interface CourseLesson extends LessonRef {
   markdown: string;
   /** Số câu quiz; 0 là bài chưa có quiz */
   quiz: number;
+  /** Video bài giảng (#37) nếu đã dựng và còn khớp slide hiện tại */
+  video: LessonVideo | null;
   prev: LessonRef | null;
   next: LessonRef | null;
 }

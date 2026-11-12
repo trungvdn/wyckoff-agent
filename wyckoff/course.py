@@ -15,9 +15,10 @@ import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from wyckoff.agent.llm import LLMClient, LLMError
+from wyckoff.course_video import load_video, video_paths
 
 SLIDES_VERSION = 1      # tăng khi đổi schema slide: file cũ bị bỏ qua, bài quay về slide theo mẫu
 PROMPT_VERSION = 1      # tăng khi đổi prompt hoặc OUTPUT_SCHEMA
@@ -696,4 +697,13 @@ class CourseStore:
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],
                 "slides": slides, "source": source, "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
+                "video": load_video(self.slides_dir, x.id, slides) if source == "llm" else None,
                 "prev": link(idx - 1), "next": link(idx + 1)}
+
+    def video_file(self, lesson_id: str, kind: Literal["mp4", "vtt"]) -> Path:
+        """File video hoặc phụ đề của bài nếu còn khớp slide hiện tại; không thì CourseNotFound."""
+        info = self.lesson(lesson_id)
+        if not info["video"]:
+            raise CourseNotFound(lesson_id)
+        p = video_paths(self.slides_dir, lesson_id)
+        return p.mp4 if kind == "mp4" else p.vtt

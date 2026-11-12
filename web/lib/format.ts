@@ -50,4 +50,11 @@ export function fmtDateShort(iso: string | null | undefined, mode: "1D" | "1W" |
 }
 
 /** Nội dung pill trạng thái khi đã có dữ liệu. */
-export const readyText = (symbol: string, asOf: string) => `${symbol} · dữ liệu đến ${fmtDate(asOf)}`;
+/** Thời điểm trong video, `1:05` (phút:giây). */
+export function fmtClock(seconds: Num): string {
+  if (seconds == null) return "—";
+  const s = Math.floor(seconds);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export const readyText =(symbol: string, asOf: string) => `${symbol} · dữ liệu đến ${fmtDate(asOf)}`;
