@@ -17,7 +17,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from wyckoff.scanner import ScanProgress, ScanStore, run_scan  # noqa: E402
-from wyckoff.web.store import Settings, load_app_config, scan_runner  # noqa: E402
+from wyckoff.web.store import Settings, database, load_app_config, scan_runner  # noqa: E402
 
 
 def main() -> int:
@@ -39,14 +39,15 @@ def main() -> int:
         return row
 
     rows, failed = run_scan(universe, report, update=update, progress=progress)
-    as_of = ScanStore(settings.scanner_db).save_scan(rows, failed, started=progress.started or "", universe=len(universe),
+    db = database(settings, settings.scanner_db)
+    as_of = ScanStore(db).save_scan(rows, failed, started=progress.started or "", universe=len(universe),
                                                      finished=datetime.now().isoformat(timespec="seconds"))
     for f in failed:
         print(f"{f['symbol']}: {f['reason']}", file=sys.stderr)
     if as_of is None:
         print("Không quét được mã nào.", file=sys.stderr)
         return 1
-    print(f"Đã lưu {len(rows)}/{len(universe)} mã, phiên {as_of}, vào {settings.scanner_db} ({progress.elapsed_s:.0f} giây).")
+    print(f"Đã lưu {len(rows)}/{len(universe)} mã, phiên {as_of}, vào {db.describe()} ({progress.elapsed_s:.0f} giây).")
     return 0
 
 

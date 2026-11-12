@@ -24,12 +24,35 @@ services:
       WYCKOFF_AUTH_PASSWORD_HASH: ${WYCKOFF_AUTH_PASSWORD_HASH:-}
       # Cookie phiên chỉ gửi qua HTTPS (truy cập đi qua Cloudflare Tunnel)
       WYCKOFF_AUTH_COOKIE_SECURE: ${WYCKOFF_AUTH_COOKIE_SECURE:-1}
+      # Danh mục, quét, đăng nhập, gói đăng ký nằm trong Postgres (docs/database.md)
+      WYCKOFF_DATABASE_URL: postgresql://wyckoff:${WYCKOFF_DB_PASSWORD:?Đặt WYCKOFF_DB_PASSWORD trong .env (docs/database.md)}@db:5432/wyckoff
+    depends_on:
+      db:
+        condition: service_healthy
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
       - llm_output:/data/output
       - portfolio:/data/portfolio
     mem_limit: 768m
+    networks: [backend]
+
+  # Chỉ nằm trong mạng backend, không mở cổng ra ngoài
+  db:
+    <<: *common
+    image: postgres:17.6
+    environment:
+      POSTGRES_USER: wyckoff
+      POSTGRES_DB: wyckoff
+      POSTGRES_PASSWORD: ${WYCKOFF_DB_PASSWORD:?Đặt WYCKOFF_DB_PASSWORD trong .env (docs/database.md)}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wyckoff -d wyckoff"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    mem_limit: 512m
     networks: [backend]
 
   web:
@@ -62,7 +85,8 @@ services:
 
 volumes:
   llm_output:
-  portfolio:
+  portfolio:     # file SQLite cũ, giữ lại để chép sang Postgres hoặc quay lại
+  pgdata:
 
 networks:
   backend:

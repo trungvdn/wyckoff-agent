@@ -1,20 +1,21 @@
 """Danh mục nắm giữ: lưu cục bộ bằng SQLite, tính lãi/lỗ, mức giá gần nhất, thay đổi so với phiên trước.
 
-Dữ liệu là thông tin riêng: file nằm trong thư mục đã đưa vào .gitignore, không gửi cho LLM.
+Dữ liệu là thông tin riêng: file SQLite nằm trong thư mục đã đưa vào .gitignore (hoặc database Postgres
+khi đặt WYCKOFF_DATABASE_URL), không gửi cho LLM.
 Giá tính bằng nghìn đồng như phần còn lại của hệ thống; giá trị tiền tính bằng đồng.
 """
 from __future__ import annotations
 
 import json
-import sqlite3
-from contextlib import closing
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 import pandas as pd
 
+from wyckoff.db import Conn, Database, IntegrityError, add_column_step, open_database, sql_step
 from wyckoff.fmt import vn_g, vn_num
 
 PRICE_UNIT_VND = 1000
@@ -49,131 +50,141 @@ class Rule:
     sufficient: bool = False     # "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện chốt
 
 
+# Schema của danh mục (wyckoff/db.py). Bước 1 là schema ban đầu; các bước sau thêm cột cho dữ liệu cũ.
+MIGRATIONS = [
+    sql_step(1, "danh mục, quy tắc, trạng thái cảnh báo",
+             """CREATE TABLE IF NOT EXISTS holdings (
+                 symbol TEXT PRIMARY KEY,
+                 quantity BIGINT NOT NULL CHECK (quantity > 0),
+                 cost {real} NOT NULL CHECK (cost > 0),
+                 bought_on TEXT NOT NULL)""",
+             """CREATE TABLE IF NOT EXISTS rules (
+                 id {id},
+                 symbol TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 value {real})""",
+             "CREATE UNIQUE INDEX IF NOT EXISTS rules_unique ON rules (symbol, kind, COALESCE(value, -1))",
+             """CREATE TABLE IF NOT EXISTS alert_state (
+                 symbol TEXT PRIMARY KEY,
+                 state TEXT NOT NULL,
+                 as_of TEXT NOT NULL)""",
+             """CREATE TABLE IF NOT EXISTS alert_log (
+                 id {id},
+                 sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 as_of TEXT,
+                 message TEXT NOT NULL)"""),
+    # Dữ liệu cũ: mặc định bật thông báo
+    add_column_step(2, "bật/tắt thông báo theo mã", "holdings", "alerts_enabled", "INTEGER NOT NULL DEFAULT 1"),
+    # Dữ liệu tạo trước khi có "đạt là đủ"
+    add_column_step(3, "đạt là đủ", "rules", "sufficient", "INTEGER NOT NULL DEFAULT 0"),
+    # Dữ liệu tạo trước khi có chốt lãi / chốt lỗ
+    add_column_step(4, "chốt lãi / chốt lỗ", "rules", "side", "TEXT NOT NULL DEFAULT 'loss'",
+                    "UPDATE rules SET side = 'profit' WHERE kind = 'profit_pct'"),
+]
+
+
 class PortfolioStore:
-    """Mỗi mã một dòng. Mở kết nối theo từng thao tác nên dùng được từ nhiều luồng của web server."""
+    """Mỗi mã một dòng. Mở kết nối theo từng thao tác nên dùng được từ nhiều luồng của web server.
 
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+    `target`: đường dẫn file SQLite, hoặc Database dùng chung (Postgres khi đặt WYCKOFF_DATABASE_URL).
+    """
 
-    def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.path)
-        conn.execute("""CREATE TABLE IF NOT EXISTS holdings (
-            symbol TEXT PRIMARY KEY,
-            quantity INTEGER NOT NULL CHECK (quantity > 0),
-            cost REAL NOT NULL CHECK (cost > 0),
-            bought_on TEXT NOT NULL)""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS rules (
-            id INTEGER PRIMARY KEY,
-            symbol TEXT NOT NULL,
-            kind TEXT NOT NULL,
-            value REAL)""")
-        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS rules_unique ON rules (symbol, kind, COALESCE(value, -1))")
-        conn.execute("""CREATE TABLE IF NOT EXISTS alert_state (
-            symbol TEXT PRIMARY KEY,
-            state TEXT NOT NULL,
-            as_of TEXT NOT NULL)""")
-        conn.execute("""CREATE TABLE IF NOT EXISTS alert_log (
-            id INTEGER PRIMARY KEY,
-            sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-            as_of TEXT,
-            message TEXT NOT NULL)""")
-        if "alerts_enabled" not in {c[1] for c in conn.execute("PRAGMA table_info(holdings)")}:   # dữ liệu cũ: mặc định bật
-            conn.execute("ALTER TABLE holdings ADD COLUMN alerts_enabled INTEGER NOT NULL DEFAULT 1")
-            conn.commit()
-        columns = {c[1] for c in conn.execute("PRAGMA table_info(rules)")}
-        if "sufficient" not in columns:   # dữ liệu tạo trước khi có "đạt là đủ"
-            conn.execute("ALTER TABLE rules ADD COLUMN sufficient INTEGER NOT NULL DEFAULT 0")
-            conn.commit()
-        if "side" not in columns:   # dữ liệu tạo trước khi có chốt lãi / chốt lỗ
-            conn.execute("ALTER TABLE rules ADD COLUMN side TEXT NOT NULL DEFAULT 'loss'")
-            conn.execute("UPDATE rules SET side = 'profit' WHERE kind = 'profit_pct'")
-            conn.commit()
-        return conn
+    def __init__(self, target: str | Path | Database) -> None:
+        self.db = open_database(target)
+
+    @contextmanager
+    def _connect(self, *, write: bool = False) -> Iterator[Conn]:
+        self.db.migrate("portfolio", MIGRATIONS)
+        with self.db.connect(write=write) as c:
+            yield c
 
     def list(self) -> list[Holding]:
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             rows = conn.execute("SELECT symbol, quantity, cost, bought_on, alerts_enabled FROM holdings ORDER BY symbol").fetchall()
-        return [Holding(*r[:4], bool(r[4])) for r in rows]
+        return [Holding(r[0], int(r[1]), float(r[2]), r[3], bool(r[4])) for r in rows]
 
     def add(self, h: Holding) -> None:
-        with closing(self._connect()) as conn, conn:
-            try:
+        try:
+            with self._connect(write=True) as conn:
                 conn.execute("INSERT INTO holdings (symbol, quantity, cost, bought_on, alerts_enabled) VALUES (?, ?, ?, ?, ?)",
                              (h.symbol, h.quantity, h.cost, h.bought_on, int(h.alerts_enabled)))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateHolding(h.symbol) from exc
+        except IntegrityError as exc:
+            raise DuplicateHolding(h.symbol) from exc
 
     def update(self, h: Holding) -> bool:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             cur = conn.execute("UPDATE holdings SET quantity = ?, cost = ?, bought_on = ? WHERE symbol = ?",
                                (h.quantity, h.cost, h.bought_on, h.symbol))
             return cur.rowcount > 0
 
     def set_alerts(self, symbol: str, enabled: bool) -> bool:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             return conn.execute("UPDATE holdings SET alerts_enabled = ? WHERE symbol = ?", (int(enabled), symbol)).rowcount > 0
 
     def delete(self, symbol: str) -> bool:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             conn.execute("DELETE FROM rules WHERE symbol = ?", (symbol,))
             return conn.execute("DELETE FROM holdings WHERE symbol = ?", (symbol,)).rowcount > 0
 
+    @staticmethod
+    def _rule(r: Any) -> Rule:
+        return Rule(int(r[0]), r[1], r[2], None if r[3] is None else float(r[3]), r[4], bool(r[5]))
+
     def rules(self) -> dict[str, list[Rule]]:
         """Mọi quy tắc, gom theo mã."""
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             rows = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM rules ORDER BY id").fetchall()
         out: dict[str, list[Rule]] = {}
         for r in rows:
-            out.setdefault(r[1], []).append(Rule(*r[:5], bool(r[5])))
+            out.setdefault(r[1], []).append(self._rule(r))
         return out
 
     def rule(self, rule_id: int) -> Rule | None:
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             row = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM rules WHERE id = ?", (rule_id,)).fetchone()
-        return Rule(*row[:5], bool(row[5])) if row else None
+        return self._rule(row) if row else None
 
     def add_rule(self, symbol: str, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> Rule:
-        with closing(self._connect()) as conn, conn:
-            try:
-                cur = conn.execute("INSERT INTO rules (symbol, kind, value, side, sufficient) VALUES (?, ?, ?, ?, ?)",
-                                   (symbol, kind, value, side, int(sufficient)))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateRule(symbol) from exc
-            return Rule(int(cur.lastrowid), symbol, kind, value, side, sufficient)
+        try:
+            with self._connect(write=True) as conn:
+                rid = conn.insert("INSERT INTO rules (symbol, kind, value, side, sufficient) VALUES (?, ?, ?, ?, ?)",
+                                  (symbol, kind, value, side, int(sufficient)))
+        except IntegrityError as exc:
+            raise DuplicateRule(symbol) from exc
+        return Rule(int(rid), symbol, kind, value, side, sufficient)
 
     def update_rule(self, rule_id: int, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> bool:
-        with closing(self._connect()) as conn, conn:
-            try:
+        try:
+            with self._connect(write=True) as conn:
                 return conn.execute("UPDATE rules SET kind = ?, value = ?, side = ?, sufficient = ? WHERE id = ?",
                                     (kind, value, side, int(sufficient), rule_id)).rowcount > 0
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateRule(str(rule_id)) from exc
+        except IntegrityError as exc:
+            raise DuplicateRule(str(rule_id)) from exc
 
     def delete_rule(self, rule_id: int) -> bool:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             return conn.execute("DELETE FROM rules WHERE id = ?", (rule_id,)).rowcount > 0
 
     def alert_states(self) -> dict[str, tuple[dict[str, Any], str]]:
         """Trạng thái lần cảnh báo trước của từng mã: (trạng thái, phiên)."""
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             rows = conn.execute("SELECT symbol, state, as_of FROM alert_state").fetchall()
         return {sym: (json.loads(state), as_of) for sym, state, as_of in rows}
 
     def save_alert_states(self, states: dict[str, tuple[dict[str, Any], str]]) -> None:
         """Thay toàn bộ trạng thái; mã đã bán không còn trong `states` thì bị xóa."""
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             conn.execute("DELETE FROM alert_state")
             conn.executemany("INSERT INTO alert_state VALUES (?, ?, ?)",
                              [(sym, json.dumps(state, ensure_ascii=False), as_of) for sym, (state, as_of) in states.items()])
 
     def log_alert(self, as_of: str | None, message: str) -> None:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             conn.execute("INSERT INTO alert_log (as_of, message) VALUES (?, ?)", (as_of, message))
 
     def alert_log(self) -> list[tuple[str | None, str]]:
-        with closing(self._connect()) as conn:
-            return conn.execute("SELECT as_of, message FROM alert_log ORDER BY id").fetchall()
+        with self._connect() as conn:
+            return [(r[0], r[1]) for r in conn.execute("SELECT as_of, message FROM alert_log ORDER BY id").fetchall()]
 
 
 def _level_ref(kind: str, price: float, close: float) -> dict[str, Any]:

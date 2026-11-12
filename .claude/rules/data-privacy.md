@@ -5,6 +5,8 @@ paths:
   - "wyckoff/scanner.py"
   - "wyckoff/billing.py"
   - "wyckoff/payments.py"
+  - "wyckoff/db.py"
+  - "wyckoff/migrate.py"
   - "wyckoff/web/**"
   - "scripts/send_alerts.py"
   - "scripts/scan_market.py"
@@ -14,15 +16,16 @@ paths:
 
 ## Dữ liệu danh mục là thông tin riêng
 
-- Số lượng, giá vốn, số tiền, lãi lỗ chỉ nằm trong `data/portfolio.db` (đã gitignore) và trả về giao diện cục bộ.
+- Số lượng, giá vốn, số tiền, lãi lỗ chỉ nằm trong `data/portfolio.db` (đã gitignore) hoặc Postgres của server, và trả về giao diện. Không ghi `WYCKOFF_DATABASE_URL` (có mật khẩu) ra log hay thông báo lỗi: dùng `Database.describe()`.
 - Không gửi dữ liệu danh mục cho LLM: không đưa vào payload, prompt hay `/api/ask`.
 - Tin Telegram (`alerts.py::format_message`) không chứa số lượng, giá vốn hay số tiền; chỉ có mã, trạng thái quy tắc và ngưỡng giá người dùng cần đối chiếu.
 - Không ghi dữ liệu danh mục vào log, `output/`, tên file hay tham số URL.
 - Không commit file trong `data/` hay file `.env`; token Telegram đọc từ `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
 
-## Schema SQLite
+## Schema (SQLite và Postgres, `wyckoff/db.py`, docs/database.md)
 
-- Bảng tạo bằng `CREATE TABLE IF NOT EXISTS`. Cột mới thêm theo mẫu sẵn có trong `portfolio.py`: kiểm tra bằng `PRAGMA table_info`, rồi `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...` với giá trị mặc định giữ hành vi cũ.
+- Bảng tạo trong bước 1 của `MIGRATIONS` mỗi module, bằng `CREATE TABLE IF NOT EXISTS`. Cột mới là một bước mới `add_column_step(...)` (kiểm tra cột rồi `ALTER TABLE ... ADD COLUMN ... NOT NULL DEFAULT ...` với giá trị mặc định giữ hành vi cũ); không sửa bước đã phát hành.
+- SQL phải chạy trên cả hai loại database: tham số `?`, `conn.insert` để lấy id, `{id}`/`{real}` trong câu tạo bảng, `BIGINT` cho số có thể vượt 2^31, cột trùng từ khóa viết trong ngoặc kép. Store mới thêm test vào `tests/test_database.py` (fixture `any_db`).
 - Không xóa, đổi tên hay đổi kiểu cột, không `DROP TABLE`: dữ liệu người dùng phải còn nguyên sau khi cập nhật code.
 - Có test migrate từ schema cũ khi thêm cột (tạo DB kiểu cũ trong `tmp_path`, mở bằng code mới, kiểm tra dữ liệu còn).
 

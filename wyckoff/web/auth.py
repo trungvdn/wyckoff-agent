@@ -10,11 +10,12 @@ import hashlib
 import hmac
 import math
 import secrets
-import sqlite3
 import threading
 import time
 from pathlib import Path
 from typing import Callable
+
+from wyckoff.db import Database, open_database, sql_step
 
 COOKIE_NAME = "wyckoff_session"
 MAX_FAILURES = 5          # số lần sai liên tiếp trước khi khóa
@@ -67,6 +68,13 @@ def verify_password(password: str, encoded: str) -> bool:
     return hmac.compare_digest(got, digest)
 
 
+MIGRATIONS = [
+    sql_step(1, "phiên đăng nhập",
+             "CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, cred TEXT NOT NULL, "
+             "created {real} NOT NULL, expires {real} NOT NULL)"),
+]
+
+
 class AuthConfigError(RuntimeError):
     """Cấu hình đăng nhập thiếu hoặc sai; ứng dụng không khởi động."""
 
@@ -74,7 +82,7 @@ class AuthConfigError(RuntimeError):
 class Auth:
     """Kiểm tra mật khẩu và quản lý phiên. `enabled` là False khi chưa đặt tài khoản: API mở như trước."""
 
-    def __init__(self, user: str, password_hash: str, db_path: str, *, session_days: float = 30,
+    def __init__(self, user: str, password_hash: str, db: str | Path | Database, *, session_days: float = 30,
                  required: bool = False, now: Callable[[], float] = time.time):
         user, password_hash = user.strip(), password_hash.strip()
         if bool(user) != bool(password_hash):
@@ -98,16 +106,14 @@ class Auth:
         self._locked_until = 0.0
         # Đổi tên hoặc mật khẩu thì mọi phiên cũ hết hiệu lực
         self._cred = hashlib.sha256(f"{user}\n{password_hash}".encode("utf-8")).hexdigest()[:32]
-        self._db_path = db_path
+        self._db = open_database(db)
         if self.enabled:
-            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
-            with self._conn() as c:
-                c.execute("CREATE TABLE IF NOT EXISTS sessions (token_hash TEXT PRIMARY KEY, cred TEXT NOT NULL, "
-                          "created REAL NOT NULL, expires REAL NOT NULL)")
+            with self._conn(write=True) as c:
                 c.execute("DELETE FROM sessions WHERE expires <= ? OR cred != ?", (self._now(), self._cred))
 
-    def _conn(self) -> sqlite3.Connection:
-        return sqlite3.connect(self._db_path, timeout=10)
+    def _conn(self, *, write: bool = False):
+        self._db.migrate("auth", MIGRATIONS)
+        return self._db.connect(write=write)
 
     @staticmethod
     def _digest(token: str) -> str:
@@ -139,7 +145,7 @@ class Auth:
             self._failures = 0
         token = secrets.token_urlsafe(32)
         now = self._now()
-        with self._conn() as c:
+        with self._conn(write=True) as c:
             c.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
             c.execute("INSERT INTO sessions (token_hash, cred, created, expires) VALUES (?, ?, ?, ?)",
                       (self._digest(token), self._cred, now, now + self._ttl))
@@ -157,6 +163,6 @@ class Auth:
 
     def logout(self, token: str | None) -> None:
         if self.enabled and token and len(token) <= 200:
-            with self._conn() as c:
+            with self._conn(write=True) as c:
                 c.execute("DELETE FROM sessions WHERE token_hash = ?", (self._digest(token),))
 

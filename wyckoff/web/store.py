@@ -16,6 +16,7 @@ from wyckoff.agent.explain import explain
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMClient, LLMError
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config, load_config
+from wyckoff.db import Database, open_database
 from wyckoff.pipeline import analyze
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.scanner import ScanProgress, scan_row
@@ -50,6 +51,8 @@ class Settings:
     no_llm: bool = field(default_factory=lambda: _env_flag("WYCKOFF_NO_LLM"))
     no_market: bool = field(default_factory=lambda: _env_flag("WYCKOFF_NO_MARKET"))
     offline: bool = field(default_factory=lambda: _env_flag("WYCKOFF_OFFLINE"))
+    # Postgres dùng chung cho mọi phần dữ liệu (roadmap #39, docs/database.md). Để trống: mỗi phần một file SQLite dưới đây
+    database_url: str = field(default_factory=lambda: _auth_env("WYCKOFF_DATABASE_URL").strip())
     portfolio_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PORTFOLIO_DB", "data/portfolio.db"))
     scanner_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_SCANNER_DB", "data/scanner.db"))
     ttl_s: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_TTL_S", "300")))
@@ -69,6 +72,11 @@ class Settings:
     payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
     # Địa chỉ giao diện người dùng mở được, để cổng thanh toán chuyển về sau khi trả tiền
     public_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
+
+
+def database(settings: Settings, path: str) -> Database:
+    """Database cho một phần dữ liệu: Postgres dùng chung khi có WYCKOFF_DATABASE_URL, không thì file SQLite `path`."""
+    return open_database(path, settings.database_url or None)
 
 
 def load_app_config(settings: Settings) -> Config:
