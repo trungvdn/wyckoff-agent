@@ -10,6 +10,7 @@ from fastapi.testclient import TestClient
 from wyckoff.web import auth as auth_mod
 from wyckoff.web.app import PUBLIC_PATHS, Settings, create_app
 from wyckoff.web.auth import COOKIE_NAME, LOCK_SECONDS, MAX_FAILURES, Auth, AuthConfigError, hash_password, verify_password
+from wyckoff.web.ratelimit import RateLimiter
 
 USER, PASSWORD = "trung", "mat-khau-thu-nghiem"
 # N nhỏ để test nhanh; định dạng chuỗi băm vẫn như thật
@@ -119,26 +120,18 @@ def test_changing_password_invalidates_sessions(tmp_path):
     assert not changed.valid(token)
 
 
-def test_lockout_after_repeated_failures(tmp_path):
+def test_rate_limiter_window():
+    """Bộ đếm thử lại theo cửa sổ trượt: hết lượt thì phải chờ, hết cửa sổ thì thử được tiếp."""
     clock = Clock()
-    a = make_auth(tmp_path, now=clock)
+    rl = RateLimiter(now=clock)
     for _ in range(MAX_FAILURES):
-        assert a.locked_for() == 0
-        assert a.login(USER, "sai") is None
-    assert a.locked_for() == LOCK_SECONDS
-    assert a.login(USER, PASSWORD) is None       # đang khóa: mật khẩu đúng cũng không vào
+        assert rl.hit("k", MAX_FAILURES, LOCK_SECONDS) == 0
+    assert rl.hit("k", MAX_FAILURES, LOCK_SECONDS) == LOCK_SECONDS
+    assert rl.blocked("k", MAX_FAILURES, LOCK_SECONDS) == LOCK_SECONDS and rl.blocked("khac", 1, 10) == 0
     clock.t += LOCK_SECONDS
-    assert a.locked_for() == 0 and a.login(USER, PASSWORD)
-
-
-def test_success_resets_failure_count(tmp_path):
-    a = make_auth(tmp_path)
-    for _ in range(MAX_FAILURES - 1):
-        a.login(USER, "sai")
-    assert a.login(USER, PASSWORD)
-    for _ in range(MAX_FAILURES - 1):
-        a.login(USER, "sai")
-    assert a.locked_for() == 0
+    assert rl.hit("k", MAX_FAILURES, LOCK_SECONDS) == 0
+    rl.reset("k")
+    assert rl.blocked("k", 1, 10) == 0
 
 
 # ------------------------------------------------------------------ API
@@ -146,8 +139,8 @@ def test_success_resets_failure_count(tmp_path):
 def test_api_open_when_auth_disabled(tmp_path):
     c = TestClient(create_app(settings(tmp_path)))
     assert c.get("/api/portfolio").status_code == 200
-    assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None,
-                                                 "consent_pending": False}
+    assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None, "email": None,
+                                                 "role": None, "signup": "off", "consent_pending": False}
     assert login(c).status_code == 409
 
 
@@ -174,6 +167,7 @@ def test_every_route_locked_except_public(client):
 def test_public_paths(client):
     assert client.get("/api/health").status_code == 200
     assert client.get("/api/auth/session").json() == {"enabled": True, "authenticated": False, "username": None,
+                                                      "email": None, "role": None, "signup": "invite",
                                                       "consent_pending": False}
     assert client.get("/api/legal").status_code == 200 and client.get("/api/legal/mien-tru").status_code == 200
     assert client.post("/api/auth/logout").status_code == 204
@@ -181,8 +175,8 @@ def test_public_paths(client):
 
 def test_login_sets_cookie_and_unlocks(client):
     r = login(client)
-    assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER,
-                                                 "consent_pending": True}
+    assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER, "email": None,
+                                                 "role": "admin", "signup": "invite", "consent_pending": True}
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=") and "HttpOnly" in cookie and "SameSite=lax" in cookie
     assert "Max-Age=2592000" in cookie and "Secure" not in cookie
@@ -195,20 +189,29 @@ def test_login_sets_cookie_and_unlocks(client):
 def test_login_failures(client):
     assert login(client, password="sai-mat-khau").status_code == 401
     r = login(client, username="nguoi-khac")
-    assert r.status_code == 401 and r.json()["detail"] == "Tên đăng nhập hoặc mật khẩu không đúng."
+    assert r.status_code == 401 and r.json()["detail"] == "Email hoặc mật khẩu không đúng."
     assert "set-cookie" not in r.headers
     assert client.post("/api/auth/login", data={"username": USER, "password": PASSWORD}).status_code == 422  # phải là JSON
     assert client.post("/api/auth/login", json={"username": USER, "password": "x" * 300}).status_code == 422
     assert client.get("/api/portfolio").status_code == 401
 
 
-def test_login_lockout_returns_429(client, monkeypatch):
+def test_login_lockout_returns_429(client):
     for _ in range(MAX_FAILURES):
         assert login(client, password="sai-mat-khau").status_code == 401
     r = login(client)
     assert r.status_code == 429 and r.headers["Retry-After"] == str(LOCK_SECONDS)
     assert "Thử lại sau" in r.json()["detail"]
-    monkeypatch.setattr(client.app.state.auth, "_locked_until", 0.0)
+    client.app.state.limiter.reset(f"login-fail:{USER}")
+    assert login(client).status_code == 200
+
+
+def test_success_resets_failure_count(client):
+    for _ in range(MAX_FAILURES - 1):
+        login(client, password="sai-mat-khau")
+    assert login(client).status_code == 200
+    for _ in range(MAX_FAILURES - 1):
+        login(client, password="sai-mat-khau")
     assert login(client).status_code == 200
 
 

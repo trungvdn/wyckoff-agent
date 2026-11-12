@@ -15,7 +15,7 @@ from typing import Any, Iterable, Iterator
 
 import pandas as pd
 
-from wyckoff.db import Conn, Database, IntegrityError, add_column_step, open_database, sql_step
+from wyckoff.db import Conn, Database, IntegrityError, Migration, add_column_step, open_database, reset_identity, sql_step
 from wyckoff.fmt import vn_g, vn_num
 
 PRICE_UNIT_VND = 1000
@@ -50,8 +50,11 @@ class Rule:
     sufficient: bool = False     # "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện chốt
 
 
-# Schema của danh mục (wyckoff/db.py). Bước 1 là schema ban đầu; các bước sau thêm cột cho dữ liệu cũ.
-MIGRATIONS = [
+LOCAL_USER = "local"   # chủ dữ liệu khi máy chủ chưa bật đăng nhập (chỉ chạy trên 127.0.0.1)
+
+# Schema của danh mục (wyckoff/db.py). Bước 1–4 là schema một người dùng (bảng cũ, giữ nguyên không xóa);
+# bước 5–6 (#34) tạo bảng mới có `user_key` rồi chép dữ liệu cũ sang cho chủ dữ liệu cũ (`owner`).
+_LEGACY_STEPS = [
     sql_step(1, "danh mục, quy tắc, trạng thái cảnh báo",
              """CREATE TABLE IF NOT EXISTS holdings (
                  symbol TEXT PRIMARY KEY,
@@ -80,51 +83,110 @@ MIGRATIONS = [
     # Dữ liệu tạo trước khi có chốt lãi / chốt lỗ
     add_column_step(4, "chốt lãi / chốt lỗ", "rules", "side", "TEXT NOT NULL DEFAULT 'loss'",
                     "UPDATE rules SET side = 'profit' WHERE kind = 'profit_pct'"),
+    sql_step(5, "tách dữ liệu theo người dùng",
+             """CREATE TABLE IF NOT EXISTS user_holdings (
+                 user_key TEXT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 quantity BIGINT NOT NULL CHECK (quantity > 0),
+                 cost {real} NOT NULL CHECK (cost > 0),
+                 bought_on TEXT NOT NULL,
+                 alerts_enabled INTEGER NOT NULL DEFAULT 1,
+                 PRIMARY KEY (user_key, symbol))""",
+             """CREATE TABLE IF NOT EXISTS user_rules (
+                 id {id},
+                 user_key TEXT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 value {real},
+                 side TEXT NOT NULL DEFAULT 'loss',
+                 sufficient INTEGER NOT NULL DEFAULT 0)""",
+             "CREATE UNIQUE INDEX IF NOT EXISTS user_rules_unique ON user_rules (user_key, symbol, kind, COALESCE(value, -1))",
+             """CREATE TABLE IF NOT EXISTS user_alert_state (
+                 user_key TEXT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 state TEXT NOT NULL,
+                 as_of TEXT NOT NULL,
+                 PRIMARY KEY (user_key, symbol))""",
+             """CREATE TABLE IF NOT EXISTS user_alert_log (
+                 id {id},
+                 user_key TEXT NOT NULL,
+                 sent_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                 as_of TEXT,
+                 message TEXT NOT NULL)"""),
 ]
 
 
+def migrations(owner: str) -> list[Migration]:
+    """Các bước schema; bước 6 gán danh mục, quy tắc, cảnh báo cũ (một người dùng) cho `owner`."""
+    def copy_legacy(c: Conn) -> None:
+        if c.execute("SELECT COUNT(*) FROM user_holdings").fetchone()[0] or c.execute("SELECT COUNT(*) FROM user_rules").fetchone()[0]:
+            return   # đã có dữ liệu theo người dùng: không chép lại
+        c.execute("INSERT INTO user_holdings (user_key, symbol, quantity, cost, bought_on, alerts_enabled) "
+                  "SELECT ?, symbol, quantity, cost, bought_on, alerts_enabled FROM holdings", (owner,))
+        c.execute("INSERT INTO user_rules (id, user_key, symbol, kind, value, side, sufficient) "
+                  "SELECT id, ?, symbol, kind, value, side, sufficient FROM rules", (owner,))
+        c.execute("INSERT INTO user_alert_state (user_key, symbol, state, as_of) SELECT ?, symbol, state, as_of FROM alert_state", (owner,))
+        c.execute("INSERT INTO user_alert_log (user_key, sent_at, as_of, message) "
+                  "SELECT ?, sent_at, as_of, message FROM alert_log ORDER BY id", (owner,))
+        reset_identity(c, "user_rules")
+    return [*_LEGACY_STEPS, Migration(6, "chép dữ liệu cũ cho chủ dữ liệu", copy_legacy)]
+
+
+MIGRATIONS = migrations(LOCAL_USER)   # cho tài liệu và script; store dùng migrations(owner) của chính nó
+
+
 class PortfolioStore:
-    """Mỗi mã một dòng. Mở kết nối theo từng thao tác nên dùng được từ nhiều luồng của web server.
+    """Danh mục của một người dùng (`user`). Mở kết nối theo từng thao tác nên dùng được từ nhiều luồng.
 
     `target`: đường dẫn file SQLite, hoặc Database dùng chung (Postgres khi đặt WYCKOFF_DATABASE_URL).
+    `owner`: người nhận dữ liệu cũ (trước #34) ở lần migrate đầu; mặc định là `user`.
+    `for_user(key)` trả store cùng database cho người dùng khác.
     """
 
-    def __init__(self, target: str | Path | Database) -> None:
+    def __init__(self, target: str | Path | Database, user: str = LOCAL_USER, owner: str | None = None) -> None:
         self.db = open_database(target)
+        self.user = user
+        self.owner = owner or user
+
+    def for_user(self, user: str) -> "PortfolioStore":
+        return PortfolioStore(self.db, user, self.owner)
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
-        self.db.migrate("portfolio", MIGRATIONS)
+        self.db.migrate("portfolio", migrations(self.owner))
         with self.db.connect(write=write) as c:
             yield c
 
     def list(self) -> list[Holding]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT symbol, quantity, cost, bought_on, alerts_enabled FROM holdings ORDER BY symbol").fetchall()
+            rows = conn.execute("SELECT symbol, quantity, cost, bought_on, alerts_enabled FROM user_holdings "
+                                "WHERE user_key = ? ORDER BY symbol", (self.user,)).fetchall()
         return [Holding(r[0], int(r[1]), float(r[2]), r[3], bool(r[4])) for r in rows]
 
     def add(self, h: Holding) -> None:
         try:
             with self._connect(write=True) as conn:
-                conn.execute("INSERT INTO holdings (symbol, quantity, cost, bought_on, alerts_enabled) VALUES (?, ?, ?, ?, ?)",
-                             (h.symbol, h.quantity, h.cost, h.bought_on, int(h.alerts_enabled)))
+                conn.execute("INSERT INTO user_holdings (user_key, symbol, quantity, cost, bought_on, alerts_enabled) "
+                             "VALUES (?, ?, ?, ?, ?, ?)",
+                             (self.user, h.symbol, h.quantity, h.cost, h.bought_on, int(h.alerts_enabled)))
         except IntegrityError as exc:
             raise DuplicateHolding(h.symbol) from exc
 
     def update(self, h: Holding) -> bool:
         with self._connect(write=True) as conn:
-            cur = conn.execute("UPDATE holdings SET quantity = ?, cost = ?, bought_on = ? WHERE symbol = ?",
-                               (h.quantity, h.cost, h.bought_on, h.symbol))
+            cur = conn.execute("UPDATE user_holdings SET quantity = ?, cost = ?, bought_on = ? WHERE user_key = ? AND symbol = ?",
+                               (h.quantity, h.cost, h.bought_on, self.user, h.symbol))
             return cur.rowcount > 0
 
     def set_alerts(self, symbol: str, enabled: bool) -> bool:
         with self._connect(write=True) as conn:
-            return conn.execute("UPDATE holdings SET alerts_enabled = ? WHERE symbol = ?", (int(enabled), symbol)).rowcount > 0
+            return conn.execute("UPDATE user_holdings SET alerts_enabled = ? WHERE user_key = ? AND symbol = ?",
+                                (int(enabled), self.user, symbol)).rowcount > 0
 
     def delete(self, symbol: str) -> bool:
         with self._connect(write=True) as conn:
-            conn.execute("DELETE FROM rules WHERE symbol = ?", (symbol,))
-            return conn.execute("DELETE FROM holdings WHERE symbol = ?", (symbol,)).rowcount > 0
+            conn.execute("DELETE FROM user_rules WHERE user_key = ? AND symbol = ?", (self.user, symbol))
+            return conn.execute("DELETE FROM user_holdings WHERE user_key = ? AND symbol = ?", (self.user, symbol)).rowcount > 0
 
     @staticmethod
     def _rule(r: Any) -> Rule:
@@ -133,7 +195,8 @@ class PortfolioStore:
     def rules(self) -> dict[str, list[Rule]]:
         """Mọi quy tắc, gom theo mã."""
         with self._connect() as conn:
-            rows = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM rules ORDER BY id").fetchall()
+            rows = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM user_rules WHERE user_key = ? ORDER BY id",
+                                (self.user,)).fetchall()
         out: dict[str, list[Rule]] = {}
         for r in rows:
             out.setdefault(r[1], []).append(self._rule(r))
@@ -141,14 +204,15 @@ class PortfolioStore:
 
     def rule(self, rule_id: int) -> Rule | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM rules WHERE id = ?", (rule_id,)).fetchone()
+            row = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM user_rules WHERE id = ? AND user_key = ?",
+                               (rule_id, self.user)).fetchone()
         return self._rule(row) if row else None
 
     def add_rule(self, symbol: str, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> Rule:
         try:
             with self._connect(write=True) as conn:
-                rid = conn.insert("INSERT INTO rules (symbol, kind, value, side, sufficient) VALUES (?, ?, ?, ?, ?)",
-                                  (symbol, kind, value, side, int(sufficient)))
+                rid = conn.insert("INSERT INTO user_rules (user_key, symbol, kind, value, side, sufficient) VALUES (?, ?, ?, ?, ?, ?)",
+                                  (self.user, symbol, kind, value, side, int(sufficient)))
         except IntegrityError as exc:
             raise DuplicateRule(symbol) from exc
         return Rule(int(rid), symbol, kind, value, side, sufficient)
@@ -156,35 +220,36 @@ class PortfolioStore:
     def update_rule(self, rule_id: int, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> bool:
         try:
             with self._connect(write=True) as conn:
-                return conn.execute("UPDATE rules SET kind = ?, value = ?, side = ?, sufficient = ? WHERE id = ?",
-                                    (kind, value, side, int(sufficient), rule_id)).rowcount > 0
+                return conn.execute("UPDATE user_rules SET kind = ?, value = ?, side = ?, sufficient = ? WHERE id = ? AND user_key = ?",
+                                    (kind, value, side, int(sufficient), rule_id, self.user)).rowcount > 0
         except IntegrityError as exc:
             raise DuplicateRule(str(rule_id)) from exc
 
     def delete_rule(self, rule_id: int) -> bool:
         with self._connect(write=True) as conn:
-            return conn.execute("DELETE FROM rules WHERE id = ?", (rule_id,)).rowcount > 0
+            return conn.execute("DELETE FROM user_rules WHERE id = ? AND user_key = ?", (rule_id, self.user)).rowcount > 0
 
     def alert_states(self) -> dict[str, tuple[dict[str, Any], str]]:
         """Trạng thái lần cảnh báo trước của từng mã: (trạng thái, phiên)."""
         with self._connect() as conn:
-            rows = conn.execute("SELECT symbol, state, as_of FROM alert_state").fetchall()
+            rows = conn.execute("SELECT symbol, state, as_of FROM user_alert_state WHERE user_key = ?", (self.user,)).fetchall()
         return {sym: (json.loads(state), as_of) for sym, state, as_of in rows}
 
     def save_alert_states(self, states: dict[str, tuple[dict[str, Any], str]]) -> None:
         """Thay toàn bộ trạng thái; mã đã bán không còn trong `states` thì bị xóa."""
         with self._connect(write=True) as conn:
-            conn.execute("DELETE FROM alert_state")
-            conn.executemany("INSERT INTO alert_state VALUES (?, ?, ?)",
-                             [(sym, json.dumps(state, ensure_ascii=False), as_of) for sym, (state, as_of) in states.items()])
+            conn.execute("DELETE FROM user_alert_state WHERE user_key = ?", (self.user,))
+            conn.executemany("INSERT INTO user_alert_state (user_key, symbol, state, as_of) VALUES (?, ?, ?, ?)",
+                             [(self.user, sym, json.dumps(state, ensure_ascii=False), as_of) for sym, (state, as_of) in states.items()])
 
     def log_alert(self, as_of: str | None, message: str) -> None:
         with self._connect(write=True) as conn:
-            conn.execute("INSERT INTO alert_log (as_of, message) VALUES (?, ?)", (as_of, message))
+            conn.execute("INSERT INTO user_alert_log (user_key, as_of, message) VALUES (?, ?, ?)", (self.user, as_of, message))
 
     def alert_log(self) -> list[tuple[str | None, str]]:
         with self._connect() as conn:
-            return [(r[0], r[1]) for r in conn.execute("SELECT as_of, message FROM alert_log ORDER BY id").fetchall()]
+            return [(r[0], r[1]) for r in conn.execute("SELECT as_of, message FROM user_alert_log WHERE user_key = ? ORDER BY id",
+                                                       (self.user,)).fetchall()]
 
 
 def _level_ref(kind: str, price: float, close: float) -> dict[str, Any]:

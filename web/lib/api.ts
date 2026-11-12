@@ -2,12 +2,13 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, Invoice, Order, Subscription, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
 export class ApiError extends Error {
-  constructor(message: string, readonly status: number) {
+  /** `code`: mã máy đọc được khi API trả `{detail, code}` (email_unverified, invalid_token, consent_required...). */
+  constructor(message: string, readonly status: number, readonly code?: string) {
     super(message);
     this.name = "ApiError";
   }
@@ -54,7 +55,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     let msg = body?.detail;
     if (Array.isArray(msg)) msg = msg.map((d: { msg: string }) => d.msg).join("; ");
-    throw new ApiError(msg || `Lỗi máy chủ (${res.status})`, res.status);
+    throw new ApiError(msg || `Lỗi máy chủ (${res.status})`, res.status, typeof body?.code === "string" ? body.code : undefined);
   }
   return body as T;
 }
@@ -241,4 +242,43 @@ export function acceptConsent(versions: Record<string, number>) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ confirm: true, versions }),
   });
+}
+
+// Tài khoản (#34) ---------------------------------------------------------------
+
+function postJson<T>(path: string, body: unknown) {
+  return request<T>(`${base()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+/** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
+export function signup(email: string, password: string, invite: string, versions: Record<string, number>) {
+  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true });
+}
+
+export function verifyEmail(token: string) {
+  return postJson<SessionInfo>("/api/auth/verify", { token });
+}
+
+export function resendVerification(email: string) {
+  return postJson<{ sent: boolean }>("/api/auth/resend", { email });
+}
+
+export function forgotPassword(email: string) {
+  return postJson<{ sent: boolean }>("/api/auth/forgot", { email });
+}
+
+export function resetInfo(token: string) {
+  return postJson<{ email: string | null }>("/api/auth/reset/info", { token });
+}
+
+export function resetPassword(token: string, password: string) {
+  return postJson<SessionInfo>("/api/auth/reset", { token, password });
+}
+
+export function getLegalDocs() {
+  return request<LegalDocSummary[]>(`${base()}/api/legal`, { cache: "no-store" });
 }

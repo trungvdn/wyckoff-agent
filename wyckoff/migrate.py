@@ -13,15 +13,22 @@ from wyckoff import billing, legal, portfolio, scanner
 from wyckoff.db import Database, Migration
 from wyckoff.web import auth
 
-# Thứ tự bảng theo khóa ngoại: bảng được tham chiếu chép trước
-AREAS: dict[str, tuple[list[Migration], list[str]]] = {
-    "portfolio": (portfolio.MIGRATIONS, ["holdings", "rules", "alert_state", "alert_log"]),
-    "scanner": (scanner.MIGRATIONS, ["scans", "scan_rows", "filters"]),
-    "auth": (auth.MIGRATIONS, ["sessions"]),
-    "billing": (billing.MIGRATIONS, ["users", "orders", "periods", "invoices", "payment_events"]),
-    "legal": (legal.MIGRATIONS, ["consents"]),
-}
-ID_TABLES = {"consents", "rules", "alert_log", "filters", "users", "orders", "periods", "invoices", "payment_events"}
+def areas(owner: str = portfolio.LOCAL_USER) -> dict[str, tuple[list[Migration], list[str]]]:
+    """Các phần dữ liệu và bảng, theo thứ tự khóa ngoại (bảng được tham chiếu chép trước).
+    `owner`: người nhận dữ liệu một người dùng cũ khi file SQLite chưa được tách theo người dùng (#34)."""
+    return {
+        "portfolio": (portfolio.migrations(owner), ["holdings", "rules", "alert_state", "alert_log",
+                                                    "user_holdings", "user_rules", "user_alert_state", "user_alert_log"]),
+        "scanner": (scanner.migrations(owner), ["scans", "scan_rows", "filters", "user_filters"]),
+        "auth": (auth.MIGRATIONS, auth.TABLES),
+        "billing": (billing.MIGRATIONS, ["users", "orders", "periods", "invoices", "payment_events"]),
+        "legal": (legal.MIGRATIONS, ["consents"]),
+    }
+
+
+AREAS = areas()
+ID_TABLES = {"consents", "rules", "alert_log", "filters", "users", "orders", "periods", "invoices", "payment_events",
+             "user_rules", "user_alert_log", "user_filters", "accounts"}
 
 
 class MigrateError(RuntimeError):
@@ -38,8 +45,10 @@ def _quote(column: str) -> str:
     return f'"{column}"'
 
 
-def copy_sqlite_to_postgres(target: Database, sources: dict[str, str | Path], *, dry_run: bool = False) -> Report:
+def copy_sqlite_to_postgres(target: Database, sources: dict[str, str | Path], *, dry_run: bool = False,
+                            owner: str = portfolio.LOCAL_USER) -> Report:
     """`sources`: phần dữ liệu -> file SQLite. Phần không có file thì bỏ qua."""
+    AREAS = areas(owner)
     if target.kind != "postgres":
         raise MigrateError("Database đích phải là Postgres (WYCKOFF_DATABASE_URL=postgresql://...).")
     report = Report()

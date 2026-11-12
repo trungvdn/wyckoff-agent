@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE, isLegalPath, safeNext } from "@/lib/market";
+import { CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, VERIFY_HREF, isLegalPath, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -11,6 +11,8 @@ const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (isLegalPath(pathname)) return NextResponse.next(); // văn bản pháp lý xem được khi chưa đăng nhập
+  // Link trong email (xác minh, đặt lại mật khẩu) dùng được dù đang đăng nhập hay chưa (#34)
+  if (pathname === VERIFY_HREF || pathname === RESET_HREF) return NextResponse.next();
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean };
   try {
@@ -23,7 +25,8 @@ export async function proxy(request: NextRequest) {
   } catch {
     return NextResponse.next(); // API chưa chạy: để trang tự báo lỗi kết nối
   }
-  const onLogin = pathname === LOGIN_HREF;
+  // Đăng nhập, đăng ký, quên mật khẩu: chỉ cho người chưa đăng nhập; đã đăng nhập thì chuyển tới trang đích
+  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === FORGOT_HREF;
   const onConsent = pathname === CONSENT_HREF;
   if (session.enabled && session.authenticated && session.consent_pending) {
     if (onConsent) return NextResponse.next();

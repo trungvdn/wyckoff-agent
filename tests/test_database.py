@@ -120,7 +120,7 @@ def test_migration_chay_mot_lan_va_ghi_phien_ban(any_db):
     PortfolioStore(any_db).list()
     with any_db.connect() as c:
         rows = c.execute("SELECT area, version FROM schema_version ORDER BY area, version").fetchall()
-    assert [tuple(r) for r in rows] == [("portfolio", 1), ("portfolio", 2), ("portfolio", 3), ("portfolio", 4)]
+    assert [tuple(r) for r in rows] == [("portfolio", v) for v in range(1, 7)]
 
 
 # ------------------------------------------------------------------ chép SQLite sang Postgres
@@ -143,7 +143,7 @@ def _fill_sqlite(tmp_path) -> dict[str, str]:
 def test_chep_sqlite_sang_postgres(tmp_path, pg_db):
     paths = _fill_sqlite(tmp_path)
     dry = copy_sqlite_to_postgres(pg_db, paths, dry_run=True)
-    assert dry.counts["rules"] == 2 and dry.counts["users"] == 1 and dry.skipped == ["auth"]
+    assert dry.counts["user_rules"] == 2 and dry.counts["rules"] == 0 and dry.counts["users"] == 1 and dry.skipped == ["auth"]
     assert pg_db.kind == "postgres"
     with pg_db.connect() as c:
         assert "holdings" not in c.tables()   # dry-run không ghi gì
@@ -187,3 +187,28 @@ def test_api_tren_postgres(tmp_path, pg_db):
     assert not list(tmp_path.glob("*.db"))
     with pg_db.connect() as c:
         assert {"holdings", "filters", "orders", "schema_version"} <= c.tables()
+
+
+def test_tai_khoan_va_tach_du_lieu(any_db):
+    """#34 trên cả hai loại database: đăng ký, xác minh, đặt lại mật khẩu; danh mục, bộ lọc theo người dùng."""
+    from wyckoff.web.auth import Auth, hash_password
+    auth = Auth("admin", hash_password("mat-khau-admin-dai", n=2 ** 4), any_db, hash_cost=2 ** 4)
+    code = auth.create_invite(max_uses=2)
+    lan, existed = auth.signup("lan@vidu.vn", "mat-khau-cua-lan", code)
+    assert not existed and lan.status == "pending" and auth.login("lan@vidu.vn", "mat-khau-cua-lan") is None
+    assert auth.verify_email(auth.issue_token(lan, "verify")).active
+    token = auth.login("lan@vidu.vn", "mat-khau-cua-lan")
+    assert auth.session_account(token).login == "lan@vidu.vn"
+    assert auth.signup("LAN@vidu.vn", "mat-khau-khac-han", code)[1] is True
+    assert auth.reset_password(auth.issue_token(lan, "reset"), "mat-khau-moi-cua-lan").login == "lan@vidu.vn"
+    assert auth.session_account(token) is None                         # phiên cũ bị đăng xuất
+    a, b = PortfolioStore(any_db, "admin"), PortfolioStore(any_db, "lan@vidu.vn")
+    a.add(Holding("HPG", 100, 22.75, "2026-01-02"))
+    b.add(Holding("HPG", 5, 20.0, "2026-01-02"))
+    rule = a.add_rule("HPG", "profit_pct", 10.0, "profit")
+    assert not b.delete_rule(rule.id) and b.rule(rule.id) is None and b.rules() == {}
+    assert [h.quantity for h in a.list()] == [100] and [h.quantity for h in b.list()] == [5]
+    sa, sb = ScanStore(any_db, "admin"), ScanStore(any_db, "lan@vidu.vn")
+    f = sa.add_filter("Lọc", {})
+    sb.add_filter("Lọc", {})
+    assert not sb.delete_filter(f.id) and [x.name for x in sa.filters()] == ["Lọc"]

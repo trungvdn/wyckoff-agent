@@ -18,8 +18,8 @@ from typing import Any, Callable, Iterable, Iterator
 
 import pandas as pd
 
-from wyckoff.db import Conn, Database, IntegrityError, open_database, sql_step
-from wyckoff.portfolio import PRICE_UNIT_VND, _named_levels
+from wyckoff.db import Conn, Database, IntegrityError, Migration, open_database, reset_identity, sql_step
+from wyckoff.portfolio import LOCAL_USER, PRICE_UNIT_VND, _named_levels
 
 logger = logging.getLogger(__name__)
 
@@ -144,7 +144,7 @@ class SavedFilter:
     updated: str
 
 
-MIGRATIONS = [
+_LEGACY_STEPS = [
     sql_step(1, "kết quả quét và bộ lọc",
              """CREATE TABLE IF NOT EXISTS scans (
                  as_of TEXT PRIMARY KEY, started TEXT NOT NULL, finished TEXT NOT NULL,
@@ -154,18 +154,45 @@ MIGRATIONS = [
                  symbol TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (as_of, symbol))""",
              """CREATE TABLE IF NOT EXISTS filters (
                  id {id_auto}, name TEXT NOT NULL UNIQUE, filters TEXT NOT NULL, updated TEXT NOT NULL)"""),
+    # #34: bộ lọc theo người dùng; kết quả quét vẫn dùng chung
+    sql_step(2, "bộ lọc theo người dùng",
+             """CREATE TABLE IF NOT EXISTS user_filters (
+                 id {id_auto}, user_key TEXT NOT NULL, name TEXT NOT NULL, filters TEXT NOT NULL, updated TEXT NOT NULL,
+                 UNIQUE (user_key, name))"""),
 ]
 
 
-class ScanStore:
-    """Kết quả quét theo phiên và các bộ lọc người dùng lưu. `target`: file SQLite hoặc Database dùng chung."""
+def migrations(owner: str) -> list[Migration]:
+    """Bước 3 gán các bộ lọc cũ (một người dùng) cho `owner`."""
+    def copy_legacy(c: Conn) -> None:
+        if c.execute("SELECT COUNT(*) FROM user_filters").fetchone()[0]:
+            return
+        c.execute("INSERT INTO user_filters (id, user_key, name, filters, updated) SELECT id, ?, name, filters, updated FROM filters",
+                  (owner,))
+        reset_identity(c, "user_filters")
+    return [*_LEGACY_STEPS, Migration(3, "chép bộ lọc cũ cho chủ dữ liệu", copy_legacy)]
 
-    def __init__(self, target: str | Path | Database) -> None:
+
+MIGRATIONS = migrations(LOCAL_USER)
+
+
+class ScanStore:
+    """Kết quả quét theo phiên (dùng chung) và bộ lọc của người dùng `user`. `target`: file SQLite hoặc Database dùng chung.
+
+    `owner`: người nhận bộ lọc cũ (trước #34) ở lần migrate đầu. `for_user(key)` đổi người dùng.
+    """
+
+    def __init__(self, target: str | Path | Database, user: str = LOCAL_USER, owner: str | None = None) -> None:
         self.db = open_database(target)
+        self.user = user
+        self.owner = owner or user
+
+    def for_user(self, user: str) -> "ScanStore":
+        return ScanStore(self.db, user, self.owner)
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
-        self.db.migrate("scanner", MIGRATIONS)
+        self.db.migrate("scanner", migrations(self.owner))
         with self.db.connect(write=write) as c:
             yield c
 
@@ -202,17 +229,18 @@ class ScanStore:
 
     def filters(self) -> list[SavedFilter]:
         with self._connect() as conn:
-            rows = conn.execute("SELECT id, name, filters, updated FROM filters ORDER BY LOWER(name), name").fetchall()
+            rows = conn.execute("SELECT id, name, filters, updated FROM user_filters WHERE user_key = ? ORDER BY LOWER(name), name",
+                                (self.user,)).fetchall()
         return [SavedFilter(int(i), n, json.loads(f), u) for i, n, f, u in rows]
 
     def add_filter(self, name: str, filters: dict[str, Any]) -> SavedFilter:
         now = datetime.now().isoformat(timespec="seconds")
         try:
             with self._connect(write=True) as conn:
-                if conn.execute("SELECT COUNT(*) FROM filters").fetchone()[0] >= MAX_FILTERS:
+                if conn.execute("SELECT COUNT(*) FROM user_filters WHERE user_key = ?", (self.user,)).fetchone()[0] >= MAX_FILTERS:
                     raise ValueError(f"Chỉ lưu được tối đa {MAX_FILTERS} bộ lọc")
-                fid = conn.insert("INSERT INTO filters (name, filters, updated) VALUES (?, ?, ?)",
-                                  (name, json.dumps(filters, ensure_ascii=False), now))
+                fid = conn.insert("INSERT INTO user_filters (user_key, name, filters, updated) VALUES (?, ?, ?, ?)",
+                                  (self.user, name, json.dumps(filters, ensure_ascii=False), now))
         except IntegrityError as exc:
             raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
         return SavedFilter(int(fid), name, filters, now)
@@ -221,15 +249,15 @@ class ScanStore:
         now = datetime.now().isoformat(timespec="seconds")
         try:
             with self._connect(write=True) as conn:
-                count = conn.execute("UPDATE filters SET name = ?, filters = ?, updated = ? WHERE id = ?",
-                                     (name, json.dumps(filters, ensure_ascii=False), now, filter_id)).rowcount
+                count = conn.execute("UPDATE user_filters SET name = ?, filters = ?, updated = ? WHERE id = ? AND user_key = ?",
+                                     (name, json.dumps(filters, ensure_ascii=False), now, filter_id, self.user)).rowcount
         except IntegrityError as exc:
             raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
         return SavedFilter(filter_id, name, filters, now) if count else None
 
     def delete_filter(self, filter_id: int) -> bool:
         with self._connect(write=True) as conn:
-            return conn.execute("DELETE FROM filters WHERE id = ?", (filter_id,)).rowcount > 0
+            return conn.execute("DELETE FROM user_filters WHERE id = ? AND user_key = ?", (filter_id, self.user)).rowcount > 0
 
 
 # ------------------------------------------------------------------ chạy quét

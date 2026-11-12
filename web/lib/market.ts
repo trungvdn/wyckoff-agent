@@ -17,11 +17,19 @@ export const LEGAL_PAGES = [
   { slug: "mien-tru", href: "/mien-tru", label: "Miễn trừ trách nhiệm" },
 ] as const;
 export type LegalSlug = (typeof LEGAL_PAGES)[number]["slug"];
+/** Tài khoản (#34): xem được khi chưa đăng nhập. */
+export const SIGNUP_HREF = "/dang-ky";
+export const VERIFY_HREF = "/xac-minh-email";
+export const FORGOT_HREF = "/quen-mat-khau";
+export const RESET_HREF = "/dat-lai-mat-khau";
+/** Trang tài khoản dùng khi chưa đăng nhập; đã đăng nhập mà mở đăng ký hay quên mật khẩu thì proxy chuyển đi. */
+export const ACCOUNT_PAGES = [SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF];
 /** Trang đồng ý điều khoản sau khi đăng nhập. */
 export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);
 /** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý. */
-export const isBarePage = (pathname: string) => pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname);
+export const isBarePage = (pathname: string) =>
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname);
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */

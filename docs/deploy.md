@@ -75,7 +75,7 @@ docker compose ps
 
 ## Đăng nhập
 
-Dashboard có một tài khoản. File `.env` chỉ chứa chuỗi băm scrypt, không chứa mật khẩu.
+Tài khoản admin đặt trong `.env`; file này chỉ chứa chuỗi băm scrypt, không chứa mật khẩu. Người dùng khác tự đăng ký bằng email và mã mời, xem [accounts.md](accounts.md) (cấu hình SMTP, `WYCKOFF_PUBLIC_URL`, tạo mã mời).
 
 ```bash
 python scripts/set_password.py --write   # hỏi tên và mật khẩu (10 ký tự trở lên), ghi vào .env
@@ -87,7 +87,7 @@ python scripts/set_password.py           # chỉ in hai dòng để tự dán
 - **Đổi mật khẩu:** chạy lại lệnh và khởi động lại API. Mọi phiên đang đăng nhập hết hiệu lực.
 - **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong `data/auth.db`; trên VPS lưu trong bảng `sessions` của Postgres. Xóa file (hoặc `DELETE FROM sessions`) để đăng xuất mọi thiết bị.
 - **Cookie** trên VPS chỉ gửi qua HTTPS (`WYCKOFF_AUTH_COOKIE_SECURE=1` trong `docker-compose.yml`); bản chạy thử cục bộ tắt cờ này.
-- Sai mật khẩu 5 lần liên tiếp thì phải chờ 60 giây.
+- Sai mật khẩu 5 lần cho một tài khoản thì phải chờ 60 giây; có thêm giới hạn theo IP cho đăng nhập, đăng ký và quên mật khẩu ([accounts.md](accounts.md#bảo-vệ)).
 
 ## Đồng bộ hằng ngày
 
