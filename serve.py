@@ -34,13 +34,30 @@ def main() -> int:
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
 
     # Báo lỗi cấu hình đăng nhập gọn một dòng thay vì traceback lúc uvicorn nạp app
+    from wyckoff.db import DatabaseConfigError, DatabaseError
     from wyckoff.web.auth import Auth, AuthConfigError
-    from wyckoff.web.store import Settings
+    from wyckoff.web.store import Settings, database
 
     s = Settings()
     try:
-        Auth(s.auth_user, s.auth_password_hash, s.auth_db, required=s.auth_required)
-    except AuthConfigError as exc:
+        db = database(s, s.auth_db)
+        if s.database_url:   # Postgres: kiểm tra kết nối trước, báo gọn một dòng
+            db.check()
+        Auth(s.auth_user, s.auth_password_hash, db, required=s.auth_required)
+    except (AuthConfigError, DatabaseConfigError) as exc:
+        print(f"Không khởi động: {exc}", file=sys.stderr)
+        return 2
+    except DatabaseError as exc:
+        print(f"Không khởi động: không kết nối được {db.describe()} ({type(exc).__name__}).", file=sys.stderr)
+        return 2
+    from wyckoff.billing import BillingError, load_plans
+    from wyckoff.legal import LegalError, load_docs
+    from wyckoff.payments import GatewayConfigError, make_gateway
+    try:
+        load_plans(s.plans_path)
+        make_gateway(s.payment_gateway)
+        load_docs(s.legal_operator, s.legal_contact)
+    except (BillingError, GatewayConfigError, LegalError) as exc:
         print(f"Không khởi động: {exc}", file=sys.stderr)
         return 2
 

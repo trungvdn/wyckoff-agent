@@ -8,7 +8,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thành phần | File | Loại |
 |---|---|---|
 | Layout gốc: font, Sidebar, Header, Footer, StatusProvider | `app/layout.tsx` | Server |
-| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu / Khóa học) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn |
+| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu / Khóa học / Gói dịch vụ, ô hạn dùng của gói) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/subscription` |
 | Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -17,6 +17,8 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | StagePhaseCard, EventsCard, Banner | `components/dashboard/*` | Server |
 | ScenarioCard, AskAgent (dùng chung diễn giải qua ExplanationContext) | `components/dashboard/*` | Client |
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
+| Trang văn bản pháp lý (`/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru`) và trang đồng ý `/dong-y` | `app/dieu-khoan/` ..., `app/dong-y/`, `components/legal/*` | Server + client (form đồng ý) |
+| Trang Gói dịch vụ và phiếu thu | `app/goi-dang-ky/`, `components/billing/*` | Server + client (thanh toán) |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
 | Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView` là Client |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
@@ -176,12 +178,21 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
+| GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
+| GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |
+| GET | `/api/billing` | Trang Gói dịch vụ: `user`, `gateway`, `sandbox`, `today`, `subscription`, `plans`, `orders` ([chi tiết](subscription.md)) |
+| GET | `/api/plans`, `/api/subscription` | Bảng giá kèm `per_day`, `savings_pct`, `new_end`; gói hiện tại `{status, plan_name, start, end, days_left, total_days}` |
+| GET, POST | `/api/orders` | Lịch sử đơn; tạo đơn `{plan_id, confirm: true}` → đơn kèm `qr`, `transfer_note`, `expires` |
+| GET | `/api/orders/{id}` | Trạng thái đơn (`pending`, `paid`, `expired`, `canceled`, `failed`), trang hỏi lại mỗi 3 giây |
+| POST | `/api/orders/{id}/cancel`, `/api/orders/{id}/simulate-paid` | Hủy đơn đang chờ; giả lập đã nhận tiền `{confirm: true}` (chỉ cổng giả lập) |
+| POST | `/api/payments/webhook` | Cổng thanh toán báo kết quả; chỉ nhận chữ ký hợp lệ (400 nếu sai). Không cần đăng nhập |
+| GET | `/api/invoices/{id}` | Phiếu thu của đơn đã thanh toán |
 | GET | `/api/quote/{symbol}` | Giá đóng cửa gần nhất: `{symbol, close, as_of}` |
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`,
-`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới.
+`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình). Đặt `WYCKOFF_DATABASE_URL` thì mọi dữ liệu lưu trong Postgres thay cho các file SQLite ([database.md](database.md)).
 
 Khi đã bật đăng nhập, mọi đường dẫn khác (gồm `/api/docs`) trả 401 `{detail}` nếu thiếu cookie phiên hợp lệ.
 
@@ -271,13 +282,40 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | "Vừa đạt" | Quy tắc giá: chuỗi đạt dài 1 phiên. Quy tắc giai đoạn: phiên trước chưa đạt. Không lưu lịch sử; giá quay lại thì về "Chưa đạt" |
 | Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó |
 
+## Văn bản pháp lý và trang đồng ý
+
+Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu trái và thanh mã (`isBarePage` trong `lib/market.ts`).
+
+| Thành phần | Hành vi |
+|---|---|
+| `/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru` | Xem được khi chưa đăng nhập. Hàng link giữa ba văn bản và về trang chủ; băng "Bản nháp"; cảnh báo khi chưa điền đơn vị vận hành, email liên hệ; tiêu đề, phiên bản, ngày cập nhật; nội dung Markdown (`components/legal/Markdown.tsx`: tiêu đề, đoạn, danh sách, bảng, đậm, link; không chèn HTML) |
+| `/dong-y` | Đăng nhập xong mà chưa đồng ý bản hiện hành thì `proxy.ts` chuyển tới đây (kèm `?next=`). Ba văn bản mở ở thẻ mới, nhãn "Mới" cho văn bản vừa tăng phiên bản; ô tích "Tôi đã đọc và đồng ý..." bật nút "Đồng ý và tiếp tục"; nút Đăng xuất. Đã đồng ý thì trang tự chuyển tiếp |
+| API trả 403 `consent_required` giữa chừng | `lib/api.ts` chuyển tới `/dong-y?next=<trang đang mở>` |
+| Chân trang | Dòng miễn trừ và link tới ba văn bản, trên mọi trang |
+
+## Gói dịch vụ
+
+Đường dẫn `/goi-dang-ky` và `/goi-dang-ky/hoa-don/[id]` (roadmap #35). Mã nguồn `app/goi-dang-ky/`, `components/billing/BillingView.tsx`, `components/billing/QrCode.tsx`. Quy tắc hạn dùng, thanh toán và cấu hình ở [subscription.md](subscription.md). Trang tự có hàng tiêu đề nên `Header` trả `null`.
+
+| Khối / trạng thái | Hành vi |
+|---|---|
+| Tiêu đề | "Gói dịch vụ", nhãn viền đứt "Chế độ thử: không trừ tiền thật" khi dùng cổng giả lập |
+| Băng cảnh báo | Còn từ 3 ngày trở xuống: "còn N ngày, hết hạn …", kèm nút Gia hạn nhảy tới phần chọn gói; đã hết hạn thì báo ngày hết hạn |
+| Gói hiện tại | Nhãn trạng thái (Đang dùng, Sắp hết hạn, Đã hết hạn, Chưa có gói), tên gói, bắt đầu, hết hạn, số ngày còn lại kèm thanh tiến độ. Chưa có gói: một dòng hướng dẫn |
+| Chọn gói / Gia hạn | Ba thẻ chọn (radio): giá, số ngày, giá mỗi ngày, nhãn "Tiết kiệm N%" so với gói tháng. Dưới thẻ: hạn mới nếu mua hôm nay và cách tính (cộng tiếp hay từ ngày thanh toán). Bấm nút thì hiện bước xác nhận ngay trên trang, rồi mới tạo đơn |
+| Chờ thanh toán | Mã QR (vẽ bằng `qrcode`, SVG theo token), gói, số tiền, nội dung chuyển khoản kèm nút Sao chép, thời gian QR còn lại; tự hỏi trạng thái đơn mỗi 3 giây. Nút Hủy đơn; nút "Giả lập đã thanh toán" chỉ có ở cổng giả lập. QR hết hạn thì quay về phần chọn gói kèm thông báo |
+| Đã thanh toán | Số tiền và thời điểm nhận, hạn mới (kèm hạn trước đó khi gia hạn), nút Xem phiếu thu, Về trang gói. Menu trái tải lại hạn dùng |
+| Lịch sử | Bảng thời gian, mã đơn, gói, số tiền, trạng thái, link phiếu thu; cuộn ngang trên màn hình hẹp |
+| Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
+| Menu trái | Mục "Gói dịch vụ" ("Gói" trên màn hình hẹp, menu thành 2 hàng 3 cột dưới 640px). Màn hình rộng có ô nhỏ cuối menu: gói, số ngày còn lại, ngày hết hạn; tô màu cảnh báo khi sắp hết hoặc đã hết hạn |
+
 ## Lọc cổ phiếu
 
 Đường dẫn `/loc-co-phieu`; điều kiện lọc, cách quét và API ở [screener.md](screener.md).
 
 ## Khóa học
 
-Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Cách tách bài, kiểu slide, lệnh sinh slide và API ở [course.md](course.md). Menu có sáu mục: dưới 640px xếp hai hàng ba tab.
+Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Cách tách bài, kiểu slide, lệnh sinh slide và API ở [course.md](course.md). Menu có bảy mục (thêm Khóa học cạnh Gói dịch vụ): dưới 640px xếp hai hàng, bốn và ba tab.
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 

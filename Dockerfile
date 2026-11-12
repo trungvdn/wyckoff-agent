@@ -8,7 +8,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WYCKOFF_CACHE_DIR=/data/cache \
     WYCKOFF_OUT_DIR=/data/output \
     WYCKOFF_PORTFOLIO_DB=/data/portfolio/portfolio.db \
-    WYCKOFF_AUTH_DB=/data/portfolio/auth.db
+    WYCKOFF_AUTH_DB=/data/portfolio/auth.db \
+    WYCKOFF_SCANNER_DB=/data/portfolio/scanner.db \
+    WYCKOFF_BILLING_DB=/data/portfolio/billing.db \
+    WYCKOFF_LEGAL_DB=/data/portfolio/legal.db
 
 WORKDIR /app
 COPY requirements-prod.txt .
@@ -21,6 +24,7 @@ RUN useradd --create-home --uid 1000 app \
 COPY serve.py .
 COPY config ./config
 COPY wyckoff ./wyckoff
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py ./scripts/
 
 USER app
 EXPOSE 8000

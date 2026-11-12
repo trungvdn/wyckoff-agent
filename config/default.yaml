@@ -1,7 +1,7 @@
 # Ngưỡng mặc định giai đoạn 1. Chỉ cần ghi các khóa muốn thay đổi.
 data:
-  source: VCI
-  fallback_sources: [KBS]    # thử thêm khi nguồn chính thiếu lịch sử
+  source: DNSE
+  fallback_sources: [SSI]    # thử thêm khi nguồn chính thiếu lịch sử
   exchange: HOSE             # bước giá: HOSE 10/50/100đ; HNX, UPCOM 100đ
   coverage_tolerance_days: 15
   chunk_days: 365
@@ -200,7 +200,7 @@ phase:
 market:
   enabled: true
   benchmarks: {HOSE: VNINDEX, HNX: HNXINDEX, UPCOM: UPCOMINDEX}   # chỉ số so sánh tự chọn theo data.exchange
-  index_source: KBS          # Market().index(...).ohlcv; dự phòng Quote(...) nguồn VCI
+  index_source: DNSE         # Market(nguồn).index(...).ohlcv; dự phòng theo data.fallback_sources
   sma_fast: 50
   sma_slow: 200
   slope_bars: 20             # uptrend: close > SMA50 > SMA200 và SMA50 tăng so với 20 phiên trước

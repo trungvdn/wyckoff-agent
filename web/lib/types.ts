@@ -7,6 +7,28 @@ export interface SessionInfo {
   enabled: boolean;
   authenticated: boolean;
   username: string | null;
+  consent_pending: boolean;
+}
+
+// Điều khoản, quyền riêng tư, miễn trừ (#40)
+export interface LegalDocSummary {
+  slug: string;
+  title: string;
+  version: number;
+  updated: string;
+}
+
+export interface LegalDoc extends LegalDocSummary {
+  markdown: string;
+  draft: boolean;
+  missing_contact: boolean;
+}
+
+export interface ConsentStatus {
+  required: boolean;
+  pending: LegalDocSummary[];
+  docs: LegalDocSummary[];
+  history: { doc: string; version: number; accepted_at: string }[];
 }
 
 export interface Bar {
@@ -557,4 +579,79 @@ export interface SavedFilter<F = unknown> {
   name: string;
   filters: F;
   updated: string;
+}
+
+// Gói đăng ký (#35): /api/billing, /api/orders, /api/invoices
+export type SubscriptionStatus = "none" | "active" | "expiring" | "expired";
+
+export interface Subscription {
+  status: SubscriptionStatus;
+  plan_id: string | null;
+  plan_name: string | null;
+  start: string | null;
+  end: string | null;
+  days_left: number;
+  total_days: number;
+  expiring_days: number;
+}
+
+export interface PlanRow {
+  id: string;
+  name: string;
+  days: number;
+  price: number;        // đồng
+  per_day: number;      // đồng
+  savings_pct: number | null;
+  new_start: string;    // nếu mua hôm nay
+  new_end: string;
+}
+
+export type OrderStatus = "pending" | "paid" | "expired" | "canceled" | "failed";
+
+export interface Order {
+  id: number;
+  code: number;
+  display_code: string;
+  transfer_note: string;
+  user: string;
+  plan_id: string;
+  plan_name: string;
+  days: number;
+  amount: number;
+  status: OrderStatus;
+  gateway: string;
+  created: string;
+  expires: string;
+  checkout_url: string | null;
+  qr: string | null;
+  paid_at: string | null;
+  reference: string | null;
+  invoice_id: number | null;
+}
+
+export interface Billing {
+  user: string;
+  gateway: string;
+  sandbox: boolean;
+  today: string;
+  subscription: Subscription;
+  plans: PlanRow[];
+  orders: Order[];
+}
+
+export interface Invoice {
+  id: number;
+  number: string;
+  order_id: number;
+  order_code: string;
+  user: string;
+  issued: string;
+  plan_name: string;
+  days: number;
+  start: string;
+  end: string;
+  amount: number;
+  gateway: string;
+  reference: string | null;
+  sandbox: boolean;
 }

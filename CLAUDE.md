@@ -9,7 +9,7 @@ Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python t
 - Code, comment, tài liệu và giao diện viết tiếng Việt; thuật ngữ Wyckoff giữ tiếng Anh (SC, AR, Spring, SOS...).
 - Số hiển thị kiểu Việt Nam (`1.725,36`, `06/11/2026`), giá tính bằng nghìn đồng (đã điều chỉnh).
 - Máy chạy Windows. Mã `DEMO` dùng dữ liệu tổng hợp (`wyckoff/synthetic.py`) nên test và demo chạy không cần mạng.
-- `vnstock` đang bị PyPI cách ly, `pip install -r requirements.txt` trên máy mới có thể lỗi; server chỉ đọc CSV trong `cache/`.
+- Dữ liệu lấy qua `vnstock` 6 (Open API công ty chứng khoán, nguồn DNSE dự phòng SSI), cần khóa đặt bằng `vnstock-oapi keys set <nguồn>`; bản 6 không còn `Quote`, `Listing`, nguồn VCI, KBS. Gói đang bị PyPI cách ly; server chỉ đọc CSV trong `cache/`.
 
 ## Lệnh
 
@@ -25,10 +25,14 @@ python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
+python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/build_course.py --check      # kiểm tra slide khóa học đã sinh; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
 python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
+python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
+python scripts/migrate_to_postgres.py --dry-run     # chép các file SQLite sang WYCKOFF_DATABASE_URL (docs/database.md)
+WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test trên cả Postgres (database riêng cho test, bị xóa sạch)
 ```
 
 ## Kiến trúc
@@ -51,6 +55,9 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
 | `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
 | `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `COURSES` và `CourseStore` cho `/api/courses`. Tài liệu và `data/course/` không commit |
+| `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu (`data/billing.db`, gitignore); cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
+| `wyckoff/db.py` | Lớp database chung: SQLite (mặc định, mỗi phần một file trong `data/`) hoặc Postgres khi đặt `WYCKOFF_DATABASE_URL`; migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
+| `wyckoff/legal.py` | Điều khoản, quyền riêng tư, miễn trừ (văn bản ở `config/legal/*.md`, bản nháp) và ghi đồng ý theo phiên bản; chưa đồng ý thì API trả 403 `consent_required` (`docs/legal.md`) |
 | `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
 | `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
@@ -61,7 +68,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 2. **Lớp "chỉ ghi nhận" không làm đổi** pha, tin cậy hay kết quả backtest.
 3. **Code tính mọi con số, LLM chỉ diễn giải.**
 4. **Dữ liệu danh mục là thông tin riêng:** không gửi cho LLM, tin Telegram không có số lượng hay giá vốn.
-5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét) cần thân JSON `{confirm: true}`.
+5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét, tạo đơn thanh toán) cần thân JSON `{confirm: true}`. Hạn dùng chỉ được cộng khi thông báo thanh toán có chữ ký hợp lệ và đúng số tiền.
 6. **Không khuyến nghị mua bán**, không xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa (mục Nguyên tắc cuối `docs/roadmap.md`).
 
 ## Quy ước làm việc
@@ -83,8 +90,8 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
   | `chore/` | Dependency, cấu hình, dọn dẹp |
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
-- CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/course.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho `tests/test_database.py`) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

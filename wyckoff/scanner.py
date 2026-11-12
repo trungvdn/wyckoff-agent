@@ -1,6 +1,6 @@
 """Quét thị trường cho trang lọc cổ phiếu: mỗi mã một dòng số liệu mô tả trạng thái tại phiên cuối.
 
-Kết quả lưu trong SQLite cục bộ (data/scanner.db) theo từng phiên để giữ lịch sử; việc lọc làm ở giao diện.
+Kết quả lưu trong SQLite cục bộ (data/scanner.db) hoặc Postgres (WYCKOFF_DATABASE_URL) theo từng phiên để giữ lịch sử; việc lọc làm ở giao diện.
 Đây là mô tả trạng thái theo engine, không xếp hạng và không phải khuyến nghị (bộ phát hiện range chưa
 vượt được kiểm định placebo, điều tra H8).
 """
@@ -8,17 +8,17 @@ from __future__ import annotations
 
 import json
 import logging
-import sqlite3
 import threading
 import time
-from contextlib import closing
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Iterable
+from typing import Any, Callable, Iterable, Iterator
 
 import pandas as pd
 
+from wyckoff.db import Conn, Database, IntegrityError, open_database, sql_step
 from wyckoff.portfolio import PRICE_UNIT_VND, _named_levels
 
 logger = logging.getLogger(__name__)
@@ -144,27 +144,30 @@ class SavedFilter:
     updated: str
 
 
+MIGRATIONS = [
+    sql_step(1, "kết quả quét và bộ lọc",
+             """CREATE TABLE IF NOT EXISTS scans (
+                 as_of TEXT PRIMARY KEY, started TEXT NOT NULL, finished TEXT NOT NULL,
+                 universe INTEGER NOT NULL, failed TEXT NOT NULL)""",
+             """CREATE TABLE IF NOT EXISTS scan_rows (
+                 as_of TEXT NOT NULL REFERENCES scans(as_of) ON DELETE CASCADE,
+                 symbol TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (as_of, symbol))""",
+             """CREATE TABLE IF NOT EXISTS filters (
+                 id {id_auto}, name TEXT NOT NULL UNIQUE, filters TEXT NOT NULL, updated TEXT NOT NULL)"""),
+]
+
+
 class ScanStore:
-    """Kết quả quét theo phiên và các bộ lọc người dùng lưu."""
+    """Kết quả quét theo phiên và các bộ lọc người dùng lưu. `target`: file SQLite hoặc Database dùng chung."""
 
-    def __init__(self, path: str | Path) -> None:
-        self.path = Path(path)
+    def __init__(self, target: str | Path | Database) -> None:
+        self.db = open_database(target)
 
-    def _connect(self) -> sqlite3.Connection:
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        conn = sqlite3.connect(self.path)
-        conn.execute("PRAGMA foreign_keys = ON")
-        conn.executescript("""
-            CREATE TABLE IF NOT EXISTS scans (
-                as_of TEXT PRIMARY KEY, started TEXT NOT NULL, finished TEXT NOT NULL,
-                universe INTEGER NOT NULL, failed TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS scan_rows (
-                as_of TEXT NOT NULL REFERENCES scans(as_of) ON DELETE CASCADE,
-                symbol TEXT NOT NULL, data TEXT NOT NULL, PRIMARY KEY (as_of, symbol));
-            CREATE TABLE IF NOT EXISTS filters (
-                id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE, filters TEXT NOT NULL, updated TEXT NOT NULL);
-        """)
-        return conn
+    @contextmanager
+    def _connect(self, *, write: bool = False) -> Iterator[Conn]:
+        self.db.migrate("scanner", MIGRATIONS)
+        with self.db.connect(write=write) as c:
+            yield c
 
     def save_scan(self, rows: list[dict[str, Any]], failed: list[dict[str, str]], *, started: str, finished: str,
                   universe: int) -> str | None:
@@ -172,7 +175,7 @@ class ScanStore:
         if not rows:
             return None
         as_of = max(r["as_of"] for r in rows)
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             conn.execute("DELETE FROM scans WHERE as_of = ?", (as_of,))
             conn.execute("INSERT INTO scans VALUES (?, ?, ?, ?, ?)",
                          (as_of, started, finished, universe, json.dumps(failed, ensure_ascii=False)))
@@ -181,50 +184,51 @@ class ScanStore:
         return as_of
 
     def sessions(self) -> list[str]:
-        with closing(self._connect()) as conn:
-            return [r[0] for r in conn.execute("SELECT as_of FROM scans ORDER BY as_of DESC")]
+        with self._connect() as conn:
+            return [r[0] for r in conn.execute("SELECT as_of FROM scans ORDER BY as_of DESC").fetchall()]
 
     def scan(self, as_of: str | None = None) -> dict[str, Any] | None:
         """Một lượt quét (mặc định lượt của phiên mới nhất)."""
-        with closing(self._connect()) as conn:
+        with self._connect() as conn:
             q = "SELECT as_of, started, finished, universe, failed FROM scans "
             meta = conn.execute(q + ("WHERE as_of = ?" if as_of else "ORDER BY as_of DESC LIMIT 1"),
                                 (as_of,) if as_of else ()).fetchone()
             if meta is None:
                 return None
-            rows = [json.loads(d) for (d,) in conn.execute("SELECT data FROM scan_rows WHERE as_of = ? ORDER BY symbol", (meta[0],))]
+            rows = [json.loads(d) for (d,) in
+                    conn.execute("SELECT data FROM scan_rows WHERE as_of = ? ORDER BY symbol", (meta[0],)).fetchall()]
         return {"as_of": meta[0], "started": meta[1], "finished": meta[2], "universe": meta[3],
                 "failed": json.loads(meta[4]), "rows": rows}
 
     def filters(self) -> list[SavedFilter]:
-        with closing(self._connect()) as conn:
-            return [SavedFilter(i, n, json.loads(f), u) for i, n, f, u in
-                    conn.execute("SELECT id, name, filters, updated FROM filters ORDER BY name COLLATE NOCASE")]
+        with self._connect() as conn:
+            rows = conn.execute("SELECT id, name, filters, updated FROM filters ORDER BY LOWER(name), name").fetchall()
+        return [SavedFilter(int(i), n, json.loads(f), u) for i, n, f, u in rows]
 
     def add_filter(self, name: str, filters: dict[str, Any]) -> SavedFilter:
         now = datetime.now().isoformat(timespec="seconds")
-        with closing(self._connect()) as conn, conn:
-            if conn.execute("SELECT COUNT(*) FROM filters").fetchone()[0] >= MAX_FILTERS:
-                raise ValueError(f"Chỉ lưu được tối đa {MAX_FILTERS} bộ lọc")
-            try:
-                cur = conn.execute("INSERT INTO filters (name, filters, updated) VALUES (?, ?, ?)",
-                                   (name, json.dumps(filters, ensure_ascii=False), now))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
-        return SavedFilter(int(cur.lastrowid), name, filters, now)
+        try:
+            with self._connect(write=True) as conn:
+                if conn.execute("SELECT COUNT(*) FROM filters").fetchone()[0] >= MAX_FILTERS:
+                    raise ValueError(f"Chỉ lưu được tối đa {MAX_FILTERS} bộ lọc")
+                fid = conn.insert("INSERT INTO filters (name, filters, updated) VALUES (?, ?, ?)",
+                                  (name, json.dumps(filters, ensure_ascii=False), now))
+        except IntegrityError as exc:
+            raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
+        return SavedFilter(int(fid), name, filters, now)
 
     def update_filter(self, filter_id: int, name: str, filters: dict[str, Any]) -> SavedFilter | None:
         now = datetime.now().isoformat(timespec="seconds")
-        with closing(self._connect()) as conn, conn:
-            try:
-                cur = conn.execute("UPDATE filters SET name = ?, filters = ?, updated = ? WHERE id = ?",
-                                   (name, json.dumps(filters, ensure_ascii=False), now, filter_id))
-            except sqlite3.IntegrityError as exc:
-                raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
-        return SavedFilter(filter_id, name, filters, now) if cur.rowcount else None
+        try:
+            with self._connect(write=True) as conn:
+                count = conn.execute("UPDATE filters SET name = ?, filters = ?, updated = ? WHERE id = ?",
+                                     (name, json.dumps(filters, ensure_ascii=False), now, filter_id)).rowcount
+        except IntegrityError as exc:
+            raise DuplicateFilter(f"Đã có bộ lọc tên “{name}”") from exc
+        return SavedFilter(filter_id, name, filters, now) if count else None
 
     def delete_filter(self, filter_id: int) -> bool:
-        with closing(self._connect()) as conn, conn:
+        with self._connect(write=True) as conn:
             return conn.execute("DELETE FROM filters WHERE id = ?", (filter_id,)).rowcount > 0
 
 

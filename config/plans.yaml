@@ -1,0 +1,16 @@
+# Gói đăng ký (roadmap #35, docs/subscription.md). Giá tính bằng đồng, đã gồm thuế.
+# Giá dưới đây là giá ví dụ cho giai đoạn 1 (chỉ chạy cổng giả lập sandbox).
+# Đổi giá chỉ áp dụng cho đơn tạo sau đó: đơn cũ giữ số tiền lúc tạo. `enabled: false` để ẩn một gói.
+plans:
+  - id: day
+    name: Gói ngày
+    days: 1
+    price: 15000
+  - id: month
+    name: Gói tháng
+    days: 30
+    price: 199000
+  - id: year
+    name: Gói năm
+    days: 365
+    price: 1990000

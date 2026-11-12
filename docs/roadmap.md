@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 11/11/2026.
+Cập nhật: 12/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -14,7 +14,7 @@ Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
 
 | Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
 |---|---|---|---|
-| 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` bản Cộng đồng, như hiện nay | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
+| 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống (từ 11/11/2026; trước đó VCI, KBS qua `vnstock` 5) | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
 | 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48) |
 | 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
 
@@ -22,7 +22,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 
 ## Đang làm
 
-- [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 giữ `vnstock`; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
+- [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 dùng `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
 
 ## Tạm hoãn
 
@@ -50,6 +50,9 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 10 | Trang đăng nhập | `/dang-nhap`: một tài khoản đặt bằng `scripts/set_password.py`, mật khẩu băm scrypt, phiên 30 ngày lưu trong `data/auth.db`, cookie HttpOnly; mọi `/api/*` trả 401 khi chưa đăng nhập (trừ `/api/health` và các route đăng nhập), sai 5 lần thì khóa 60 giây, nút Đăng xuất trên menu. Chưa đặt tài khoản thì không bật đăng nhập và chỉ chạy được trên `127.0.0.1` ([spec](handoff-dashboard.md#trang-đăng-nhập), [hướng dẫn](deploy.md#đăng-nhập)). Giới hạn tần suất chung và CSP ở #23 | 10/11/2026 | [#18](https://github.com/trungvdn/wyckoff-agent/pull/18) |
 | 33 | Thiết kế lại thẻ Giai đoạn | Trang cổ phiếu: tiêu đề "Giai đoạn"; Markup có dải trạng thái Early, Established, Extended, Weakening, bỏ dòng Market State; điều kiện Markup, Markdown gập lại; trong range chỉ hiện giả thuyết chính, giả thuyết còn lại trong phần gập ([spec](handoff-dashboard.md#components)) | 10/11/2026 | [#21](https://github.com/trungvdn/wyckoff-agent/pull/21) |
 | 4 | H9: làm lại bộ phát hiện range | H9a (mỗi biên tối thiểu 3 lần chạm, range từ 30 phiên) và H9b (thêm ATR và volume co lại) so với ba bản placebo: đăng ký trước, **không chấp nhận**, để tắt (`config/h9a.yaml`, `config/h9b.yaml`). H9a còn 433 range và không nhiều hơn placebo (1,00 lần); H9b nhiều hơn placebo 2,72 lần nhưng chỉ còn 165 range và cú thoát không bớt nhiễu ([kết quả](h9-preregistration.md#kết-quả)). Kèm module placebo dùng chung `wyckoff/backtest/placebo.py` (phần lõi của #3) | 10/11/2026 | [#22](https://github.com/trungvdn/wyckoff-agent/pull/22), [#23](https://github.com/trungvdn/wyckoff-agent/pull/23) |
+| 35 | Gói đăng ký | `/goi-dang-ky`: gói ngày, tháng, năm (`config/plans.yaml`), hạn dùng cộng tiếp khi gia hạn, thanh toán qua mã VietQR, thông báo thanh toán kiểm chữ ký và không cộng lặp, phiếu thu, lịch sử đơn, hạn dùng ở menu trái; `scripts/grant_plan.py` cộng hạn bằng tay ([hướng dẫn](subscription.md)). Giai đoạn 1 chỉ chạy cổng giả lập; `PayOSGateway` có sẵn nhưng chưa bật. Gắn với tài khoản đăng nhập duy nhất cho tới khi có #34 | 12/11/2026 | [#30](https://github.com/trungvdn/wyckoff-agent/pull/30) |
+| 39 | Chuyển SQLite sang Postgres | Lớp database chung `wyckoff/db.py`: SQLite mặc định trên máy phát triển, Postgres khi đặt `WYCKOFF_DATABASE_URL` (mọi phần chung một database, pool kết nối); migration đánh số theo từng phần (`schema_version`); `scripts/migrate_to_postgres.py` chép dữ liệu cũ, giữ id, so số dòng; service `db` trong Docker Compose, sao lưu bằng `pg_dump`; CI chạy test trên cả hai ([hướng dẫn](database.md)). Chưa tách dữ liệu theo người dùng (#34) | 12/11/2026 | [#31](https://github.com/trungvdn/wyckoff-agent/pull/31) |
+| 40 | Điều khoản và miễn trừ trách nhiệm (bản nháp) | Ba văn bản nháp `config/legal/*.md`: điều khoản sử dụng, chính sách quyền riêng tư theo Nghị định 13/2023, miễn trừ "không phải khuyến nghị đầu tư"; trang `/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru` xem được khi chưa đăng nhập, link ở chân trang; đăng nhập xong phải đồng ý bản hiện hành ở `/dong-y` (ghi theo phiên bản, đổi phiên bản thì đồng ý lại, API trả 403 khi chưa đồng ý) ([hướng dẫn](legal.md)). Tên đơn vị, email liên hệ và chính sách hoàn tiền để trống; nội dung chính thức chờ #48 | 12/11/2026 | [#33](https://github.com/trungvdn/wyckoff-agent/pull/33) |
 
 ## Tiếp theo
 
@@ -68,13 +71,10 @@ Xếp theo thứ tự làm.
 | 8 | Agent hội thoại nhiều lượt | Nhớ ngữ cảnh, so sánh được nhiều mã | M | – |
 | 38 | Bổ sung quy tắc bán | Thêm các kiểu quy tắc mới vào bộ quy tắc của #13. Danh sách quy tắc cần chốt trước khi thiết kế | M | #13 |
 | 43 | Danh sách theo dõi (watchlist) | Danh sách mã quan tâm, tách khỏi danh mục nắm giữ; xem giai đoạn, pha, sự kiện mới như trang danh mục nhưng không có giá vốn. Hợp với gói miễn phí ở #36 | S | #12 |
-| 40 | Điều khoản và miễn trừ trách nhiệm | Điều khoản sử dụng, chính sách quyền riêng tư (Nghị định 13/2023), miễn trừ trách nhiệm "không phải khuyến nghị đầu tư"; người dùng đồng ý khi đăng ký. Giai đoạn 1 làm bản nháp; nội dung chính thức chờ kết luận pháp lý ở #48 | S | – |
-| 39 | Chuyển SQLite sang Postgres | `portfolio.db`, `scanner.db`, `auth.db` đang thiết kế cho một người dùng; nhiều người dùng và nhiều tiến trình ghi cùng lúc cần Postgres, có migrate dữ liệu cũ | M | – |
-| 34 | Đăng ký tài khoản | Người dùng tự đăng ký bằng email hoặc Google, thay cho một tài khoản đặt bằng script của #10. Danh mục, quy tắc bán, bộ lọc và cảnh báo phải tách theo từng người dùng | L | #10, #23, #39, #40 |
+| 34 | Đăng ký tài khoản | Người dùng tự đăng ký bằng email hoặc Google, thay cho một tài khoản đặt bằng script của #10. Danh mục, quy tắc bán, bộ lọc và cảnh báo phải tách theo từng người dùng (thêm cột `user_id` bằng migration của #39) | L | #10, #23, #39, #40 |
 | 41 | Chi phí LLM và hạn mức hỏi Agent | Đếm lượt hỏi, token và chi phí của từng người dùng; chặn khi vượt hạn mức của gói; báo cáo chi phí theo ngày | M | #34 |
 | 44 | Cảnh báo theo từng người dùng | Mỗi tài khoản tự liên kết Telegram và chọn mã nhận cảnh báo; làm nốt cảnh báo qua email (#6 chưa làm) | M | #6, #34 |
-| 35 | Gói đăng ký (subscription) | Người dùng đăng ký dịch vụ theo gói ngày, tháng, năm; theo dõi hạn dùng và gia hạn. Thanh toán trong nước (VietQR, PayOS, VNPay hoặc MoMo), có hóa đơn; chưa chọn cổng. Giai đoạn 1 chỉ chạy cổng ở chế độ sandbox; thu tiền thật thuộc giai đoạn 3 | L | #34 |
-| 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký | M | #34, #35, #41 |
+| 36 | Phân quyền miễn phí và trả phí | Quy định trang và tính năng nào dùng miễn phí, trang nào cần gói trả phí; riêng tính năng hỏi Agent giới hạn theo gói đăng ký. Kiểm tra gói bằng `BillingStore.has_active_plan` (#35) | M | #34, #35, #41 |
 | 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
 | 37 | Trang khóa học Wyckoff | Còn lại: slide do AI soạn cho 202 bài đang dùng slide theo mẫu (`scripts/build_course.py`), rồi video dạy học từ slide và lời giảng. Đã xong ngày 11/11/2026: trang danh sách khóa `/khoa-hoc`, mục lục `/khoa-hoc/wyckoff` và bài học `/khoa-hoc/wyckoff/<mã bài>` (219 bài từ 9 chương, trình chiếu slide, tab Bài đọc, sơ đồ Accumulation và Distribution, tiến độ lưu ở trình duyệt), slide theo mẫu cho mọi bài, slide do AI soạn cho chương 1 (12 bài) và chương 2 Part I (5 bài) ([hướng dẫn](course.md)) | L | – |
 | 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |
@@ -85,7 +85,7 @@ Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-
 
 | # | Tính năng | Nội dung | Giai đoạn | Công sức | Phụ thuộc |
 |---|---|---|---|---|---|
-| 46 | Đối chiếu dữ liệu với công ty chứng khoán | Đăng ký Developer API (SSI FastConnect Data hoặc DNSE) bằng tài khoản của chủ hệ thống, viết nguồn thứ hai trong `wyckoff/data/fetcher.py`; so OHLCV, giá điều chỉnh, VN-Index với `cache/` của `vnstock`, báo chênh lệch và ảnh hưởng tới swing, range, sự kiện. Đọc điều khoản API trước khi dùng | 2 | M | #21 |
+| 46 | Đối chiếu dữ liệu với công ty chứng khoán | Fetcher đã chuyển sang `vnstock` 6 (DNSE, dự phòng SSI) ngày 11/11/2026. Còn lại: so OHLCV, giá điều chỉnh, VN-Index với `cache/` cũ tải bằng VCI, KBS (`scripts/check_vnstock.py --compare-cache`), báo chênh lệch và ảnh hưởng tới swing, range, sự kiện | 2 | M | #21 |
 | 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
 | 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
 

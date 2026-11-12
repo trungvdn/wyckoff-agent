@@ -4,11 +4,11 @@ from __future__ import annotations
 import pandas as pd
 
 
-def symbols_by_group(group: str = "VN30") -> list[str]:
-    """Danh sách mã hiện tại của nhóm (vnstock 5.x: Listing().symbols_by_group)."""
-    from vnstock import Listing
+def symbols_by_group(group: str = "VN30", source: str = "DNSE") -> list[str]:
+    """Danh sách mã hiện tại của rổ (vnstock 6: Reference(nguồn).equity.list(group=...), nguồn dnse hoặc ssi)."""
+    from vnstock import Reference
 
-    raw = Listing().symbols_by_group(group=group)
+    raw = Reference(source.lower()).equity.list(group=group)
     if isinstance(raw, pd.DataFrame):
         col = next((c for c in raw.columns if str(c).lower() in ("symbol", "ticker", "code")), raw.columns[0])
         raw = raw[col]

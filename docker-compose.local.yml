@@ -1,5 +1,7 @@
 # Chạy thử trên máy phát triển, không cần tunnel và không mở cổng ra mạng ngoài:
 #   docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
+# Chỉ bật Postgres để API, script chạy thẳng trên máy dùng (docs/database.md, mục Postgres trên máy phát triển):
+#   docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db
 services:
   api:
     environment:
@@ -11,3 +13,7 @@ services:
   web:
     ports:
       - "127.0.0.1:3000:3000"
+  db:
+    # Chỉ mở cho máy này (127.0.0.1), không mở cho mạng LAN. Trên VPS không dùng file này nên db không có cổng ra ngoài
+    ports:
+      - "127.0.0.1:${WYCKOFF_DB_PORT:-5432}:5432"

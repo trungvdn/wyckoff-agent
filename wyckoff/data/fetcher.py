@@ -1,10 +1,13 @@
-"""Lấy dữ liệu OHLCV ngày từ vnstock và chuẩn hóa.
+"""Lấy dữ liệu OHLCV ngày từ vnstock 6 và chuẩn hóa.
 
-vnstock 5.x: `Quote(symbol, source).history(start, end, interval)` chuyển tiếp tới
-`Market().equity(symbol).ohlcv(...)`. Phần lõi (`_core.pyd`, đã biên dịch) có thể trả về
-ít lịch sử hơn yêu cầu (tuỳ cấp tài khoản / nguồn). Vì vậy `vnstock_source` thử lần lượt
-nhiều chiến lược và chọn kết quả đầu tiên phủ đủ khoảng ngày; nếu không có, trả về kết
-quả phủ xa nhất kèm cảnh báo.
+vnstock 6 (từ 11/2026) chỉ lấy dữ liệu qua Open API chính thức của công ty chứng khoán
+(`dnse`, `ssi`, `tcbs`, `fhsc`), mỗi nguồn cần khóa riêng của người dùng
+(`vnstock-oapi keys set <nguồn>`). Không còn `Quote`, `Vnstock`, `Listing` và nguồn VCI, KBS.
+
+`Market(nguồn).equity(mã).ohlcv(start, end, interval="1D", compat="v6")` trả giá theo nghìn đồng.
+Một nguồn có thể trả về ít lịch sử hơn yêu cầu, nên `vnstock_source` thử lần lượt nhiều chiến
+lược và chọn kết quả đầu tiên phủ đủ khoảng ngày; nếu không có, trả về kết quả phủ xa nhất kèm
+cảnh báo. Nguồn thiếu khóa thì bỏ qua các chiến lược còn lại của nguồn đó.
 """
 from __future__ import annotations
 
@@ -65,6 +68,8 @@ class QuotaExhaustedError(RuntimeError):
 
 
 def classify_quota_error(exc: Exception) -> type[RuntimeError] | None:
+    if getattr(exc, "kind", None) == "rate_limit":   # vnstock 6: errors.RateLimitError
+        return RateLimitError
     msg = str(exc).lower()
     if "hạn mức" in msg or "quota" in msg or "rate limit" in msg or "too many requests" in msg or " 429" in msg:
         if any(k in msg for k in ("theo ngày", "theo tháng", "per day", "per month", "daily", "monthly")):
@@ -79,6 +84,16 @@ def classify_quota_error(exc: Exception) -> type[RuntimeError] | None:
 class Strategy:
     name: str
     fetch: OHLCVSource
+    source: str = ""        # nguồn của chiến lược: thiếu khóa thì bỏ qua các chiến lược cùng nguồn
+
+
+# Lỗi vnstock 6 (thuộc tính `kind`) mà thử lại cùng nguồn không giúp được: thiếu khóa, sai khóa, nguồn bị tắt
+_SKIP_SOURCE_KINDS = frozenset({"credential", "auth", "policy", "unsupported"})
+
+KEY_HINT = (
+    "vnstock 6 cần khóa của nguồn: chạy `vnstock-oapi keys set <nguồn>` (dnse, ssi, tcbs, fhsc) "
+    "rồi `python scripts/check_vnstock.py`"
+)
 
 
 def fetch_with_fallback(
@@ -87,7 +102,10 @@ def fetch_with_fallback(
     """Thử từng chiến lược; trả về kết quả đầu tiên phủ đủ, nếu không thì kết quả phủ xa nhất."""
     best: tuple[str, pd.DataFrame] | None = None
     errors: list[str] = []
+    skipped: set[str] = set()
     for st in strategies:
+        if st.source and st.source in skipped:
+            continue
         try:
             df = normalize_ohlcv(st.fetch(symbol, start, end))
         except Exception as exc:  # noqa: BLE001 - ghi lại rồi thử chiến lược kế tiếp
@@ -96,6 +114,8 @@ def fetch_with_fallback(
                 raise quota(f"{symbol}: {type(exc).__name__}: {str(exc).splitlines()[0]}") from exc
             errors.append(f"{st.name}: {type(exc).__name__}: {exc}")
             logger.info("Chiến lược '%s' lỗi: %s", st.name, exc)
+            if st.source and getattr(exc, "kind", None) in _SKIP_SOURCE_KINDS:
+                skipped.add(st.source)
             continue
         if df.empty:
             errors.append(f"{st.name}: rỗng")
@@ -106,41 +126,63 @@ def fetch_with_fallback(
         if best is None or df.index[0] < best[1].index[0]:
             best = (st.name, df)
     if best is None:
-        raise RuntimeError(f"Không lấy được dữ liệu {symbol}. " + " | ".join(errors))
+        hint = f" {KEY_HINT}." if skipped else ""
+        raise RuntimeError(f"Không lấy được dữ liệu {symbol}. " + " | ".join(errors) + hint)
     logger.warning(
-        "%s: không chiến lược nào phủ từ %s; dùng '%s' (từ %s). Kiểm tra cấp tài khoản vnstock "
-        "(`vnstock status`) và chạy `python scripts/check_vnstock.py %s`.",
+        "%s: không chiến lược nào phủ từ %s; dùng '%s' (từ %s). Kiểm tra nguồn và khóa vnstock "
+        "bằng `python scripts/check_vnstock.py %s`.",
         symbol, start, best[0], best[1].index[0].date(), symbol,
     )
     return best[1]
 
 
-def _quote_history(source: str) -> OHLCVSource:
+class VnstockVersionError(RuntimeError):
+    """Bản vnstock đang cài không phải thế hệ 6."""
+
+    kind = "unsupported"
+
+
+def _market(source: str):  # noqa: ANN202 - vnstock.Market, import muộn để test và server không cần gói
+    import vnstock
+
+    version = str(getattr(vnstock, "__version__", "6"))
+    if not version.split(".")[0].isdigit() or int(version.split(".")[0]) < 6:
+        raise VnstockVersionError(f"Cần vnstock >= 6, đang cài {version}")
+    return vnstock.Market(source.lower())
+
+
+def _equity_ohlcv(source: str) -> OHLCVSource:
+    """Nến ngày của cổ phiếu: Market(nguồn).equity(mã).ohlcv, giá nghìn đồng (hồ sơ v6)."""
+
     def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
-        try:
-            from vnstock import Quote  # vnstock >= 3.2 (gồm 5.x)
-
-            return Quote(symbol=symbol, source=source).history(start=start, end=end, interval="1D")
-        except ImportError:
-            from vnstock import Vnstock  # vnstock 3.0 - 3.1
-
-            return Vnstock().stock(symbol=symbol, source=source).quote.history(start=start, end=end, interval="1D")
+        return _market(source).equity(symbol).ohlcv(start=start, end=end, interval="1D", compat="v6")
 
     return _fetch
 
 
-def _market_ohlcv(source: str) -> OHLCVSource:
-    """vnstock >= 4: gọi thẳng Market().equity().ohlcv với `limit` đủ lớn cho cả khoảng ngày."""
+def _index_ohlcv(source: str) -> OHLCVSource:
+    """Nến ngày của chỉ số (VNINDEX, HNXINDEX...): Market(nguồn).index(mã).ohlcv, đơn vị điểm."""
 
     def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
-        from vnstock import Market
-
-        bars = len(pd.bdate_range(start, end)) + 50
-        return Market().equity(symbol).ohlcv(
-            start=start, end=end, interval="1D", limit=bars, source=source.lower()
-        )
+        return _market(source).index(symbol).ohlcv(start=start, end=end, interval="1D", compat="v6")
 
     return _fetch
+
+
+def _strategies(make: Callable[[str], OHLCVSource], label: str, sources: tuple[str, ...], chunk_days: int) -> list[Strategy]:
+    """Mỗi nguồn hai chiến lược: cả khoảng ngày một lần, rồi chia đoạn `chunk_days` ngày."""
+    out: list[Strategy] = []
+    seen: set[str] = set()
+    for src in sources:
+        key = src.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        out += [
+            Strategy(f"{label}[{key}]", make(key), key),
+            Strategy(f"{label} chia đoạn {chunk_days} ngày[{key}]", chunked(make(key), chunk_days), key),
+        ]
+    return out
 
 
 def chunked(fetch: OHLCVSource, chunk_days: int = 365, overlap_days: int = 7) -> OHLCVSource:
@@ -174,25 +216,16 @@ def chunked(fetch: OHLCVSource, chunk_days: int = 365, overlap_days: int = 7) ->
 
 
 def vnstock_source(
-    source: str = "VCI",
-    fallback_sources: tuple[str, ...] = ("KBS",),
+    source: str = "DNSE",
+    fallback_sources: tuple[str, ...] = ("SSI",),
     chunk_days: int = 365,
     tolerance_days: int = 15,
 ) -> OHLCVSource:
-    """Nguồn vnstock với chuỗi dự phòng (dừng ở chiến lược đầu tiên phủ đủ):
-      1. Quote.history(start, end)                       — nguồn chính
-      2. Market().equity().ohlcv(start, end, limit=N)    — nguồn chính, limit tường minh
-      3. Quote.history chia đoạn theo năm               — nguồn chính
-      4-6. như 1-3 với từng nguồn dự phòng
-    Giá VCI/KBS tính bằng nghìn đồng và đã điều chỉnh; luôn chạy `check_adjustment` để tự kiểm tra.
+    """Nguồn cổ phiếu với chuỗi dự phòng (dừng ở chiến lược đầu tiên phủ đủ): nguồn chính cả khoảng
+    ngày, nguồn chính chia đoạn theo năm, rồi lần lượt từng nguồn dự phòng như vậy.
+    Giá phải là giá đã điều chỉnh; `check_adjustment` và vùng chồng lấn khi cập nhật cache tự kiểm tra.
     """
-    strategies: list[Strategy] = []
-    for src in (source, *[s for s in fallback_sources if s.upper() != source.upper()]):
-        strategies += [
-            Strategy(f"Quote.history[{src}]", _quote_history(src)),
-            Strategy(f"Market.ohlcv(limit)[{src}]", _market_ohlcv(src)),
-            Strategy(f"Quote.history chia đoạn {chunk_days} ngày[{src}]", chunked(_quote_history(src), chunk_days)),
-        ]
+    strategies = _strategies(_equity_ohlcv, "Market.equity.ohlcv", (source, *fallback_sources), chunk_days)
 
     def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
         return fetch_with_fallback(symbol, start, end, strategies, tolerance_days)
@@ -200,31 +233,14 @@ def vnstock_source(
     return _fetch
 
 
-def _index_ohlcv(source: str) -> OHLCVSource:
-    """vnstock >= 4: Market().index(symbol).ohlcv(...) cho chỉ số (VNINDEX, HNXINDEX, ...)."""
-
-    def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
-        from vnstock import Market
-
-        bars = len(pd.bdate_range(start, end)) + 50
-        return Market().index(symbol).ohlcv(start=start, end=end, interval="1D", limit=bars, source=source.lower())
-
-    return _fetch
-
-
 def vnstock_index_source(
-    source: str = "KBS", chunk_days: int = 365, tolerance_days: int = 15
+    source: str = "DNSE",
+    chunk_days: int = 365,
+    tolerance_days: int = 15,
+    fallback_sources: tuple[str, ...] = ("SSI",),
 ) -> OHLCVSource:
-    """Nguồn dữ liệu chỉ số với chuỗi dự phòng:
-      1. Market().index().ohlcv(start, end, limit=N)  — nguồn `source` (mặc định KBS)
-      2. Quote(symbol, VCI).history(start, end)
-      3. Market().index().ohlcv chia đoạn 365 ngày
-    """
-    strategies = [
-        Strategy(f"Market.index.ohlcv[{source}]", _index_ohlcv(source)),
-        Strategy("Quote.history[VCI]", _quote_history("VCI")),
-        Strategy(f"Market.index.ohlcv chia đoạn {chunk_days} ngày[{source}]", chunked(_index_ohlcv(source), chunk_days)),
-    ]
+    """Nguồn chỉ số với chuỗi dự phòng, cùng thứ tự như `vnstock_source`."""
+    strategies = _strategies(_index_ohlcv, "Market.index.ohlcv", (source, *fallback_sources), chunk_days)
 
     def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
         return fetch_with_fallback(symbol, start, end, strategies, tolerance_days)

@@ -73,10 +73,11 @@ def main() -> None:
         else:
             from wyckoff.backtest.universe import symbols_by_group
 
-            symbols = symbols_by_group(group)
+            symbols = symbols_by_group(group, cfg.data.source)
         bench = benchmark_for(cfg.data.exchange, cfg.market)
         fetch_from = warmup_start(start, max(bt.min_history_bars, cfg.market.sma_slow))
-        idx_src = vnstock_index_source(cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days)
+        idx_src = vnstock_index_source(cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days,
+                                       fallback_sources=cfg.data.fallback_sources)
 
         def waiting(n: int, wait: float, exc: Exception) -> None:
             print(f"    hết hạn mức lượt gọi theo phút -> chờ {wait:.0f}s rồi thử lại (lần {n}/{bt.rate_limit_retries})")

@@ -206,12 +206,16 @@ def test_index_source_uses_market_index(monkeypatch: pytest.MonkeyPatch) -> None
             return data
 
     class _Market:
+        def __init__(self, source):
+            calls["source"] = source
+
         def index(self, sym):
             return _Idx(sym)
 
-    monkeypatch.setitem(sys.modules, "vnstock", types.SimpleNamespace(Market=_Market))
+    monkeypatch.setitem(sys.modules, "vnstock", types.SimpleNamespace(Market=_Market, __version__="6.0.0"))
     out = vnstock_index_source()("VNINDEX", "2024-01-01", "2024-02-09")
-    assert calls["symbol"] == "VNINDEX" and calls["source"] == "kbs" and len(out) == 30
+    assert calls["symbol"] == "VNINDEX" and calls["source"] == "dnse" and len(out) == 30
+    assert calls["interval"] == "1D" and calls["compat"] == "v6"
 
 
 def test_loader_skips_limit_check_for_index(tmp_path, caplog) -> None:

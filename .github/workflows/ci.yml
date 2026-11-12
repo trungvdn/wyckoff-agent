@@ -19,6 +19,19 @@ jobs:
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    # Postgres cho test của lớp database (#39): tests/test_database.py chạy cả SQLite lẫn Postgres
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: wyckoff
+          POSTGRES_PASSWORD: wyckoff
+          POSTGRES_DB: wyckoff_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U wyckoff" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      WYCKOFF_TEST_DATABASE_URL: postgresql://wyckoff:wyckoff@127.0.0.1:5432/wyckoff_test
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

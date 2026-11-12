@@ -1,8 +1,8 @@
 // Gọi API FastAPI. Trên server: gọi thẳng WYCKOFF_API_URL. Trên trình duyệt: đường dẫn tương đối /api/*
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
-import { LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, AskResponse, CourseLesson, CourseOutline, CourseSummary, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
+import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, Invoice, Order, Subscription, AskResponse, CourseLesson, CourseOutline, CourseSummary, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -32,6 +32,13 @@ function toLogin(): void {
   window.location.assign(here === "/" ? LOGIN_HREF : `${LOGIN_HREF}?next=${encodeURIComponent(here)}`);
 }
 
+/** Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành (#40): về trang đồng ý, xong thì quay lại. */
+function toConsent(): void {
+  if (typeof window === "undefined") redirect(CONSENT_HREF);
+  const here = window.location.pathname + window.location.search;
+  window.location.assign(here === "/" ? CONSENT_HREF : `${CONSENT_HREF}?next=${encodeURIComponent(here)}`);
+}
+
 async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const cookie = await sessionHeader();
   let res: Response;
@@ -43,6 +50,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   }
   const body = await res.json().catch(() => null);
   if (res.status === 401 && !url.includes("/api/auth/")) toLogin();
+  if (res.status === 403 && body?.code === "consent_required") toConsent();
   if (!res.ok) {
     let msg = body?.detail;
     if (Array.isArray(msg)) msg = msg.map((d: { msg: string }) => d.msg).join("; ");
@@ -186,4 +194,63 @@ export function saveFilter(name: string, filters: unknown, id?: number) {
 
 export function deleteFilter(id: number) {
   return request<unknown>(`${base()}/api/filters/${id}`, { method: "DELETE" });
+}
+
+// Gói đăng ký (#35) ------------------------------------------------------------
+
+export function getBilling() {
+  return request<Billing>(`${base()}/api/billing`, { cache: "no-store" });
+}
+
+export function getSubscription(signal?: AbortSignal) {
+  return request<Subscription>(`${base()}/api/subscription`, { cache: "no-store", signal });
+}
+
+/** Tạo đơn chờ thanh toán: cần người dùng bấm xác nhận (thân `{confirm: true}`). */
+export function createOrder(planId: string) {
+  return request<Order>(`${base()}/api/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan_id: planId, confirm: true }),
+  });
+}
+
+export function getOrder(id: number, signal?: AbortSignal) {
+  return request<Order>(`${base()}/api/orders/${id}`, { cache: "no-store", signal });
+}
+
+export function cancelOrder(id: number) {
+  return request<Order>(`${base()}/api/orders/${id}/cancel`, { method: "POST" });
+}
+
+/** Chỉ có ở cổng giả lập: báo "đã nhận tiền" cho đơn. */
+export function simulatePaid(id: number) {
+  return request<Order>(`${base()}/api/orders/${id}/simulate-paid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true }),
+  });
+}
+
+export function getInvoice(id: number) {
+  return request<Invoice>(`${base()}/api/invoices/${id}`, { cache: "no-store" });
+}
+
+// Điều khoản, quyền riêng tư, miễn trừ (#40) -----------------------------------
+
+export function getLegalDoc(slug: string) {
+  return request<LegalDoc>(`${base()}/api/legal/${enc(slug)}`, { cache: "no-store" });
+}
+
+export function getConsent() {
+  return request<ConsentStatus>(`${base()}/api/legal/consent`, { cache: "no-store" });
+}
+
+/** Ghi đồng ý cho đúng các phiên bản người dùng vừa đọc; văn bản đổi giữa chừng thì API trả 409. */
+export function acceptConsent(versions: Record<string, number>) {
+  return request<{ pending: unknown[] }>(`${base()}/api/legal/consent`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true, versions }),
+  });
 }
