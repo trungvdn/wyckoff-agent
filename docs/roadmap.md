@@ -61,6 +61,7 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
+| 49 | Bỏ SQLite, chỉ dùng Postgres | Mọi dữ liệu (danh mục, quy tắc, cảnh báo, bộ lọc, quét, tài khoản, phiên, gói, đồng ý) chỉ lưu trong Postgres, bỏ nhánh SQLite và các biến `WYCKOFF_*_DB` của `wyckoff/db.py` (#39). Máy phát triển và `pytest` cần Postgres (Docker theo [database.md](database.md#postgres-trên-máy-phát-triển)), CI đã có sẵn. Giữ `scripts/migrate_to_postgres.py` để chép một lần các file SQLite đang có. Khi bỏ hẳn SQLite có thể đổi kiểu cột sang `DATE`, `TIMESTAMPTZ`, `JSONB` (mục Còn lại của database.md). Cần chốt trước khi làm: test chạy Postgres thế nào trên máy Windows, có giữ SQLite cho mã `DEMO` hay chạy thử không | M | #39, PR #34 (thêm bảng tài khoản) |
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
 | 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu. Đề xuất chỉ dùng cho tài khoản chủ hệ thống, không mở cho người dùng đăng ký ở #34 | L | #10, #19, #21 |
