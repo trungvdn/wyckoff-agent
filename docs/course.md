@@ -153,8 +153,8 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 
 **Cách dựng** (`scripts/build_video.py`, logic thuần ở `wyckoff/course_video.py`):
 
-1. Chụp từng slide ở trang `/khung-slide` của web bằng Playwright: khung 960×540, tỉ lệ điểm ảnh 2 nên ảnh 1920×1080. Trang không gọi API và không cần đăng nhập; script đẩy slide vào qua `window.__showSlide`, chờ `data-slide-ready` rồi chụp. Slide dài hơn khung (sơ đồ nhiều bước) được thu nhỏ cho vừa vì video không cuộn được.
-2. Đọc lời giảng từng slide bằng dịch vụ đọc, chọn bằng `--tts`: `edge` (gói `edge-tts`, không cần khóa, chỉ để nghe thử) hoặc `azure` (Azure AI Speech qua REST, khóa `AZURE_SPEECH_KEY` và vùng `AZURE_SPEECH_REGION` trong `.env`, ví dụ `southeastasia`). Giọng mặc định `vi-VN-HoaiMyNeural`, đổi bằng `--voice` (ví dụ `vi-VN-NamMinhNeural`); tốc độ `--rate` (ví dụ `-5%`). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
+1. Chụp từng slide ở trang `/khung-slide` của web bằng Playwright: khung 1280×720, tỉ lệ điểm ảnh 1,5 nên ảnh 1920×1080; khung rộng hơn 1080px nên slide dùng bố cục màn rộng như trang bài học (sơ đồ nằm cạnh chữ, sơ đồ luồng xếp ngang). Trang không gọi API và không cần đăng nhập; script đẩy slide vào qua `window.__showSlide`, chờ `data-slide-ready` rồi chụp. Slide vẫn dài hơn khung thì được thu nhỏ cho vừa vì video không cuộn được.
+2. Đọc lời giảng từng slide bằng dịch vụ đọc, chọn bằng `--tts`: `azure` (mặc định; Azure AI Speech qua REST, khóa `AZURE_SPEECH_KEY` và vùng `AZURE_SPEECH_REGION` trong `.env`, ví dụ `southeastasia`) hoặc `edge` (gói `edge-tts`, không cần khóa, chỉ để nghe thử). Giọng mặc định `vi-VN-NamMinhNeural` (chọn ngày 12/11/2026 sau khi nghe thử bài 1-1 với edge HoaiMy, Azure HoaiMy và Azure NamMinh), đổi bằng `--voice` (giọng nữ `vi-VN-HoaiMyNeural`); tốc độ `--rate` (ví dụ `-5%`). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
 3. Mỗi slide thành một đoạn: nghỉ 0,5 giây, giọng đọc, nghỉ 0,9 giây; slide không có lời giảng đứng 3 giây. ffmpeg (`imageio-ffmpeg`) mã hóa H.264 và AAC rồi ghép các đoạn.
 4. Phụ đề `.vtt` chia lời giảng theo câu, thời gian chia theo độ dài câu trong khoảng giọng đọc.
 
@@ -165,7 +165,7 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 ```bash
 python scripts/build_video.py 1-1 --dry-run   # thời lượng ước tính, không gọi dịch vụ đọc
 python scripts/build_video.py 1-1             # dựng một bài; --chapter 1 cho cả chương, --force dựng lại
-python scripts/build_video.py 1-1 --tts azure --force   # giọng Azure (cần khóa trong .env)
+python scripts/build_video.py 1-1 --tts edge --force    # nghe thử bằng edge-tts, không cần khóa
 python scripts/build_video.py --check         # video nào còn khớp slide
 ```
 
@@ -173,7 +173,7 @@ Lời giảng được gửi tới dịch vụ đọc bên ngoài (nội dung kh
 
 **Giao diện.** Bài có video hợp lệ thêm tab Video cạnh Slide: thẻ `<video>` có phụ đề tiếng Việt bật sẵn, dưới là danh sách slide kèm thời điểm, bấm để nhảy tới; slide đang chiếu được tô. Xem hết video ghi bài đã học như xem tới slide cuối.
 
-**Nội dung hiện có.** Ngày 12/11/2026: bài `1-1` (7 slide, 1 phút 21 giây, 1,5 MB), giọng `edge-tts` để nghe thử.
+**Nội dung hiện có.** Ngày 12/11/2026: 12 bài chương 1 (`1-1` đến `1-12`, 85 slide, tổng 16 phút 12 giây, 18,6 MB), giọng Azure `vi-VN-NamMinhNeural`. Azure không lỗi lần nào; dùng khoảng 12.800 ký tự, trong hạn mức miễn phí của gói F0.
 
 ## API
 
@@ -208,7 +208,7 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 ## Chưa làm
 
 - Slide AI soạn cho 202 bài còn lại.
-- Video cho các bài ngoài 1-1; giọng đọc chính thức (dịch vụ có hợp đồng, phát âm thuật ngữ tiếng Anh) thay `edge-tts`.
+- Video cho các chương 2 trở đi (cần slide do AI soạn trước); phát âm thuật ngữ tiếng Anh (bảng phát âm hoặc giọng đa ngôn ngữ của Azure) nếu giọng hiện tại đọc chưa chuẩn.
 - Quiz cho các bài ngoài 14 bài sự kiện; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

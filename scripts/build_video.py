@@ -54,6 +54,9 @@ def pick(store: CourseStore, args: argparse.Namespace) -> list[Lesson]:
     raise SystemExit("Chọn bài: mã bài hoặc --chapter N.")
 
 
+FRAME_WIDTH = 1280      # khung CSS khi chụp; ảnh ra luôn WIDTH×HEIGHT
+
+
 def env(name: str) -> str:
     """Biến môi trường, không có thì đọc .env ở gốc repo."""
     if os.environ.get(name):
@@ -72,13 +75,15 @@ def make_speaker(args: argparse.Namespace) -> Speaker:
 
 
 def render_slides(web_url: str, frames: list[dict], out_dir: Path) -> list[Path]:
-    """Chụp từng slide ở trang /khung-slide: khung 960×540, tỉ lệ điểm ảnh 2 -> ảnh 1920×1080."""
+    """Chụp từng slide ở trang /khung-slide: khung 1280×720, tỉ lệ điểm ảnh 1,5 -> ảnh 1920×1080.
+    Khung rộng hơn breakpoint `wide` (1080px) nên slide dùng bố cục màn rộng như trang bài học: sơ đồ nằm cạnh chữ."""
     from playwright.sync_api import sync_playwright
 
     paths = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
-        page = browser.new_page(viewport={"width": WIDTH // 2, "height": HEIGHT // 2}, device_scale_factor=2,
+        page = browser.new_page(viewport={"width": FRAME_WIDTH, "height": FRAME_WIDTH * HEIGHT // WIDTH},
+                                device_scale_factor=WIDTH / FRAME_WIDTH,
                                 color_scheme="dark")
         page.goto(f"{web_url.rstrip('/')}/khung-slide", wait_until="networkidle")
         page.wait_for_selector("body[data-frame-ready='1']", timeout=30_000)
@@ -87,6 +92,8 @@ def render_slides(web_url: str, frames: list[dict], out_dir: Path) -> list[Path]
             page.evaluate("d => window.__showSlide(d)", f)
             page.wait_for_function("k => document.body.dataset.slideReady === k", arg=f["key"], timeout=30_000)
             path = out_dir / f"slide-{f['index']:02d}.png"
+            if page.evaluate("k => document.body.dataset.slideOverflow === k", f["key"]):
+                print(f"  CẢNH BÁO: slide {f['index']} tràn khung, phần dưới bị cắt", file=sys.stderr)
             page.screenshot(path=str(path))
             paths.append(path)
         browser.close()
@@ -144,9 +151,9 @@ def main() -> int:
     p.add_argument("--dry-run", action="store_true", help="chỉ in thời lượng ước tính, không gọi dịch vụ đọc")
     p.add_argument("--check", action="store_true", help="liệt kê video đang có và còn khớp slide hay không")
     p.add_argument("--force", action="store_true", help="dựng lại cả bài đã có video khớp slide")
-    p.add_argument("--tts", choices=["edge", "azure"], default="edge",
-                   help="dịch vụ đọc: edge (nghe thử, không cần khóa) hoặc azure (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION trong .env)")
-    p.add_argument("--voice", default=DEFAULT_VOICE, help="giọng đọc, ví dụ vi-VN-HoaiMyNeural, vi-VN-NamMinhNeural")
+    p.add_argument("--tts", choices=["edge", "azure"], default="azure",
+                   help="dịch vụ đọc: azure (mặc định, AZURE_SPEECH_KEY và AZURE_SPEECH_REGION trong .env) hoặc edge (nghe thử, không cần khóa)")
+    p.add_argument("--voice", default=DEFAULT_VOICE, help="giọng đọc, mặc định vi-VN-NamMinhNeural, giọng nữ vi-VN-HoaiMyNeural")
     p.add_argument("--rate", default="+0%", help="tốc độ đọc của edge-tts, ví dụ -5%%")
     p.add_argument("--web-url", default="http://localhost:3000", help="địa chỉ giao diện web đang chạy")
     p.add_argument("--keep-work", action="store_true", help="giữ ảnh và âm thanh tạm trong video/.work")

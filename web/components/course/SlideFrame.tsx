@@ -26,8 +26,8 @@ declare global {
  * Slide dài hơn khung (sơ đồ nhiều bước) thì thu nhỏ bằng `zoom` cho vừa: trên trang bài học thẻ slide cuộn được,
  * trong video thì không. Chiều cao bù `100% / zoom` để khung vẫn kín; thu nhỏ làm chữ xuống dòng ít đi nên lặp vài lần.
  */
-function fit(el: HTMLDivElement | null) {
-  if (!el) return;
+function fit(el: HTMLDivElement | null): boolean {
+  if (!el) return true;
   let zoom = 1;
   const apply = () => {
     el.style.zoom = String(zoom);
@@ -38,11 +38,12 @@ function fit(el: HTMLDivElement | null) {
     zoom *= (el.clientHeight / el.scrollHeight) * 0.98;
     apply();
   }
+  return el.scrollHeight <= el.clientHeight + 1;
 }
 
 /**
  * Phủ kín màn hình một slide như trên trang bài học, kèm chân trang (bài và số slide).
- * Script mở trang ở 960×540 với tỉ lệ điểm ảnh 2, gọi `__showSlide`, chờ `data-slide-ready` rồi chụp ảnh 1920×1080.
+ * Script mở trang ở 1280×720 (bố cục màn rộng) với tỉ lệ điểm ảnh 1,5, gọi `__showSlide`, chờ `data-slide-ready` rồi chụp ảnh 1920×1080.
  */
 export function SlideFrame() {
   const [data, setData] = useState<FrameData | null>(null);
@@ -62,7 +63,8 @@ export function SlideFrame() {
     // Chờ font tải xong, thu nhỏ nội dung nếu tràn khung (video không cuộn được), vẽ xong rồi mới báo cho script
     void document.fonts.ready.then(() => {
       if (cancelled) return;
-      fit(fitRef.current);
+      // Vẫn tràn (sơ đồ rộng hết khung không nhỏ đi khi zoom): báo để script cảnh báo
+      document.body.dataset.slideOverflow = fit(fitRef.current) ? "" : data.key;
       requestAnimationFrame(() => {
         if (!cancelled) document.body.dataset.slideReady = data.key;
       });

@@ -22,7 +22,7 @@ VIDEO_VERSION = 1           # tăng khi đổi cách dựng: video cũ coi như 
 WIDTH, HEIGHT, FPS = 1920, 1080, 25
 LEAD, TAIL, SILENT = 0.5, 0.9, 3.0      # giây: nghỉ trước lời giảng, nghỉ sau, slide không có lời giảng
 AUDIO_RATE = 24000
-DEFAULT_VOICE = "vi-VN-HoaiMyNeural"
+DEFAULT_VOICE = "vi-VN-NamMinhNeural"      # chọn ngày 12/11/2026 sau khi nghe thử bài 1-1
 CHARS_PER_SECOND = 14.0     # ước lượng tốc độ đọc tiếng Việt cho --dry-run
 
 _SENTENCE_RE = re.compile(r"(?<=[.!?…])\s+")
