@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseResult, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -182,6 +182,18 @@ export function recordCourseProgress(courseId: string, lessonId: string, slide: 
 /** Gộp tiến độ cũ ở localStorage (trước #45) vào server. */
 export function importCourseProgress(courseId: string, progress: CourseProgress) {
   return request<CourseProgress>(`${base()}/api/courses/${enc(courseId)}/progress/import`, jsonBody("POST", progress));
+}
+
+export function getExercises(courseId: string) {
+  return request<{ course: { id: string; title: string }; exercises: ExerciseListItem[] }>(`${base()}/api/courses/${enc(courseId)}/exercises`, { cache: "no-store" });
+}
+
+export function getExercise(courseId: string, id: string) {
+  return request<Exercise>(`${base()}/api/courses/${enc(courseId)}/exercises/${enc(id)}`, { cache: "no-store" });
+}
+
+export function submitExercise(courseId: string, id: string, marks: ExerciseMark[]) {
+  return request<ExerciseResult>(`${base()}/api/courses/${enc(courseId)}/exercises/${enc(id)}/attempts`, jsonBody("POST", { marks }));
 }
 
 export function getScan(asOf?: string) {

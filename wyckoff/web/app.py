@@ -14,6 +14,7 @@ import re
 from contextvars import ContextVar
 from dataclasses import asdict
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
@@ -26,13 +27,15 @@ from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
 from wyckoff.course import CourseNotFound, CourseStore
 from wyckoff.course_progress import CourseProgressStore
+from wyckoff.exercises import (ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise, exercise_title, grade,
+                               public_view, reveal)
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
-from wyckoff.service import TIMEFRAMES, DataUnavailable
+from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_analysis
 from wyckoff.mailer import Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
                               SignupError, normalize_email)
@@ -150,6 +153,15 @@ class ProgressBody(BaseModel):
     finished: bool = False
 
 
+class ExerciseMark(BaseModel):
+    i: int = Field(ge=0, le=10_000)
+    kind: str = Field(min_length=1, max_length=16)
+
+
+class ExerciseAttempt(BaseModel):
+    marks: list[ExerciseMark] = Field(default_factory=list, max_length=200)
+
+
 class ProgressImport(BaseModel):
     """Tiến độ cũ ở localStorage của trình duyệt (trước #45)."""
     done: list[str] = Field(default_factory=list, max_length=MAX_IMPORT_LESSONS)
@@ -217,6 +229,17 @@ def create_app(settings: Settings | None = None,
     billing = BillingStore(db, now=lambda: datetime.now(tz))
     app.state.billing = billing
     course_progress = CourseProgressStore(db, now=lambda: datetime.now(tz))
+
+    def demo_exercise_or_none() -> dict[str, Any] | None:
+        try:
+            return demo_exercise(run_analysis("DEMO", "1D", cfg, start=DEFAULT_START["1D"]))
+        except Exception:  # noqa: BLE001 - đề mẫu lỗi thì chỉ còn đề trong file, trang vẫn chạy
+            logging.getLogger(__name__).exception("Không dựng được bài tập mẫu DEMO")
+            return None
+
+    # Bài tập đánh dấu sự kiện (#45): đề mẫu DEMO và đề dựng bằng scripts/build_exercises.py
+    exercise_banks = {"wyckoff": ExerciseBank(Path(settings.course_slides_dir) / "exercises.json", demo_exercise_or_none)}
+    app.state.exercises = exercise_banks
     legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
     consents = ConsentStore(db, legal_docs, now=lambda: datetime.now(tz))
     app.state.consents = consents
@@ -693,6 +716,45 @@ def create_app(settings: Settings | None = None,
         known = courses[course_id].lesson_ids()
         last = body.last.model_dump() if body.last and body.last.id in known else None
         return store_.merge(course_id, [x for x in body.done if x in known], last)
+
+    def exercise_bank(course_id: str) -> ExerciseBank:
+        course_store(course_id)
+        if course_id not in exercise_banks:
+            raise HTTPException(404, "Khóa này chưa có bài tập.")
+        return exercise_banks[course_id]
+
+    def find_exercise(course_id: str, exercise_id: str) -> tuple[int, dict[str, Any]]:
+        try:
+            return exercise_bank(course_id).get(exercise_id)
+        except ExerciseNotFound:
+            raise HTTPException(404, "Không có bài tập này.") from None
+
+    @app.get("/api/courses/{course_id}/exercises")
+    def exercise_list(course_id: str) -> dict[str, Any]:
+        """Danh sách đề (không có mã, ngày, đáp án) kèm kết quả lần nộp gần nhất của người dùng."""
+        items = exercise_bank(course_id).all()
+        done = course_progress.for_user(current_user()).attempts(course_id)
+        course = {"id": course_id, "title": courses[course_id].meta["title"]}
+        return {"course": course, "exercises": [{"id": x["id"], "title": exercise_title(n, x), "bars": len(x["bars"]), "attempt": done.get(x["id"])}
+                              for n, x in enumerate(items, start=1)]}
+
+    @app.get("/api/courses/{course_id}/exercises/{exercise_id}")
+    def exercise_get(course_id: str, exercise_id: str) -> dict[str, Any]:
+        n, x = find_exercise(course_id, exercise_id)
+        attempt = course_progress.for_user(current_user()).attempts(course_id).get(exercise_id)
+        return {**public_view(n, x), "course": {"id": course_id, "title": courses[course_id].meta["title"]}, "attempt": attempt}
+
+    @app.post("/api/courses/{course_id}/exercises/{exercise_id}/attempts")
+    def exercise_submit(course_id: str, exercise_id: str, body: ExerciseAttempt) -> dict[str, Any]:
+        """Chấm bài: so với sự kiện engine trong đoạn; trả kết quả, mã và ngày của đoạn biểu đồ."""
+        _, x = find_exercise(course_id, exercise_id)
+        try:
+            marks = clean_marks([m.model_dump() for m in body.marks], len(x["bars"]))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        result = grade(x["answers"], marks)
+        attempt = course_progress.for_user(current_user()).add_attempt(course_id, exercise_id, marks, result["counts"])
+        return {**result, "marks": marks, "reveal": reveal(x), "attempt": attempt}
 
     @app.get("/api/courses/{course_id}/{lesson_id}")
     def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:

@@ -23,6 +23,17 @@ export function courseHref(courseId: string): string {
 export function lessonHref(courseId: string, id: string): string {
   return `${COURSE_HREF}/${courseId}/${id}`;
 }
+
+/** Bài tập đánh dấu sự kiện của một khóa (#45). Mã đề: "demo" hoặc 10 ký tự hex. */
+export const EXERCISE_ID_RE = /^[a-z0-9]{1,16}$/;
+
+export function exercisesHref(courseId: string): string {
+  return `${COURSE_HREF}/${courseId}/bai-tap`;
+}
+
+export function exerciseHref(courseId: string, id: string): string {
+  return `${COURSE_HREF}/${courseId}/bai-tap/${id}`;
+}
 export const BILLING_HREF = "/goi-dang-ky";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
 export const LEGAL_PAGES = [

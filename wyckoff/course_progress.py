@@ -1,14 +1,16 @@
 """Tiến độ học khóa học, lưu ở server theo từng người dùng (roadmap #45, docs/course.md).
 
-Hai bảng:
+Ba bảng:
 - `course_progress`: mỗi dòng một bài đã học xong (xem tới slide cuối).
 - `course_position`: bài và slide mở gần nhất của mỗi khóa, để nút "Học tiếp" mở đúng chỗ.
+- `exercise_attempts`: mỗi lần nộp bài tập đánh dấu sự kiện (`wyckoff/exercises.py`): các dấu và số khớp với engine.
 
 Trước #45 tiến độ nằm ở `localStorage` của trình duyệt; `merge` nhận bản đó một lần: gộp các bài đã học, còn vị trí
 gần nhất chỉ lấy khi server chưa có.
 """
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Callable, Iterable, Iterator
@@ -32,6 +34,18 @@ MIGRATIONS = [
                  slide INTEGER NOT NULL,
                  updated_at TEXT NOT NULL,
                  UNIQUE (user_key, course))"""),
+    sql_step(2, "lượt làm bài tập",
+             f"""CREATE TABLE IF NOT EXISTS exercise_attempts (
+                 id {ID},
+                 user_key TEXT NOT NULL,
+                 course TEXT NOT NULL,
+                 exercise TEXT NOT NULL,
+                 marks TEXT NOT NULL,
+                 matched INTEGER NOT NULL,
+                 missed INTEGER NOT NULL,
+                 extra INTEGER NOT NULL,
+                 created_at TEXT NOT NULL)""",
+             "CREATE INDEX IF NOT EXISTS exercise_attempts_user ON exercise_attempts (user_key, course, exercise)"),
 ]
 
 
@@ -91,3 +105,22 @@ class CourseProgressStore:
         c.executemany("INSERT INTO course_progress (user_key, course, lesson, finished_at) VALUES (?, ?, ?, ?) "
                       "ON CONFLICT (user_key, course, lesson) DO NOTHING",
                       [(self.user, course, x, at) for x in dict.fromkeys(lessons)])
+
+    def add_attempt(self, course: str, exercise: str, marks: list[dict[str, Any]], counts: dict[str, int]) -> dict[str, Any]:
+        """Ghi một lần nộp bài tập; trả tóm tắt như `attempts`."""
+        at = self._stamp()
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO exercise_attempts (user_key, course, exercise, marks, matched, missed, extra, created_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                      (self.user, course, exercise, json.dumps(marks), counts["matched"], counts["missed"], counts["extra"], at))
+        return self.attempts(course)[exercise]
+
+    def attempts(self, course: str) -> dict[str, dict[str, Any]]:
+        """Theo từng bài tập: số lần nộp và kết quả lần gần nhất `{count, matched, missed, extra, at}`."""
+        with self._connect() as c:
+            rows = c.execute("SELECT exercise, matched, missed, extra, created_at, "
+                             "COUNT(*) OVER (PARTITION BY exercise), "
+                             "ROW_NUMBER() OVER (PARTITION BY exercise ORDER BY id DESC) "
+                             "FROM exercise_attempts WHERE user_key = ? AND course = ?", (self.user, course)).fetchall()
+        return {r[0]: {"count": int(r[5]), "matched": int(r[1]), "missed": int(r[2]), "extra": int(r[3]), "at": r[4]}
+                for r in rows if int(r[6]) == 1}
