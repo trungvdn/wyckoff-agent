@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import sys
@@ -27,7 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from wyckoff.course import CourseStore, Lesson  # noqa: E402
-from wyckoff.course_video import (DEFAULT_VOICE, HEIGHT, WIDTH, EdgeSpeaker, Speaker, audio_name,  # noqa: E402
+from wyckoff.course_video import (DEFAULT_VOICE, HEIGHT, WIDTH, AzureSpeaker, EdgeSpeaker, Speaker, audio_name,  # noqa: E402
                                   concat_cmd, concat_list, cues, estimate_seconds, load_video, make_manifest,
                                   probe_duration, segment_cmd, timeline, to_vtt, video_paths)
 from wyckoff.web.store import Settings  # noqa: E402
@@ -51,6 +52,23 @@ def pick(store: CourseStore, args: argparse.Namespace) -> list[Lesson]:
     if args.check:
         return every
     raise SystemExit("Chọn bài: mã bài hoặc --chapter N.")
+
+
+def env(name: str) -> str:
+    """Biến môi trường, không có thì đọc .env ở gốc repo."""
+    if os.environ.get(name):
+        return os.environ[name].strip()
+    from wyckoff.alerts import read_env_file
+    return read_env_file(ROOT / ".env").get(name, "").strip()
+
+
+def make_speaker(args: argparse.Namespace) -> Speaker:
+    if args.tts == "azure":
+        try:
+            return AzureSpeaker(env("AZURE_SPEECH_KEY"), env("AZURE_SPEECH_REGION"), args.voice, args.rate)
+        except ValueError as exc:
+            raise SystemExit(str(exc)) from None
+    return EdgeSpeaker(args.voice, args.rate)
 
 
 def render_slides(web_url: str, frames: list[dict], out_dir: Path) -> list[Path]:
@@ -126,7 +144,8 @@ def main() -> int:
     p.add_argument("--dry-run", action="store_true", help="chỉ in thời lượng ước tính, không gọi dịch vụ đọc")
     p.add_argument("--check", action="store_true", help="liệt kê video đang có và còn khớp slide hay không")
     p.add_argument("--force", action="store_true", help="dựng lại cả bài đã có video khớp slide")
-    p.add_argument("--tts", choices=["edge"], default="edge", help="dịch vụ đọc (hiện chỉ có edge để nghe thử)")
+    p.add_argument("--tts", choices=["edge", "azure"], default="edge",
+                   help="dịch vụ đọc: edge (nghe thử, không cần khóa) hoặc azure (AZURE_SPEECH_KEY, AZURE_SPEECH_REGION trong .env)")
     p.add_argument("--voice", default=DEFAULT_VOICE, help="giọng đọc, ví dụ vi-VN-HoaiMyNeural, vi-VN-NamMinhNeural")
     p.add_argument("--rate", default="+0%", help="tốc độ đọc của edge-tts, ví dụ -5%%")
     p.add_argument("--web-url", default="http://localhost:3000", help="địa chỉ giao diện web đang chạy")
@@ -174,7 +193,7 @@ def main() -> int:
     import imageio_ffmpeg
 
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    speaker = EdgeSpeaker(args.voice, args.rate)
+    speaker = make_speaker(args)
     failed = 0
     for i, x in enumerate(todo, 1):
         print(f"[{i}/{len(todo)}] {x.id}: {x.number} {x.title}")

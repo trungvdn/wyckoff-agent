@@ -192,6 +192,55 @@ class EdgeSpeaker:
                 time.sleep(min(2 * attempt, 6))
 
 
+AZURE_FORMAT = "audio-24khz-96kbitrate-mono-mp3"
+
+
+def azure_ssml(text: str, voice: str, rate: str = "+0%") -> str:
+    """SSML cho Azure: lời giảng thoát ký tự XML; tốc độ khác mặc định thì bọc `prosody`."""
+    from xml.sax.saxutils import escape, quoteattr
+
+    lang = "-".join(voice.split("-")[:2])
+    body = escape(text)
+    if rate not in ("", "+0%", "0%"):
+        body = f"<prosody rate={quoteattr(rate)}>{body}</prosody>"
+    return (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang={quoteattr(lang)}>"
+            f"<voice name={quoteattr(voice)}>{body}</voice></speak>")
+
+
+class AzureSpeaker:
+    """Giọng đọc Azure AI Speech qua REST. Khóa và vùng đọc từ `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`
+    (biến môi trường hoặc `.env`); không ghi khóa ra log hay thông báo lỗi."""
+    engine = "azure"
+    ATTEMPTS = 4
+
+    def __init__(self, key: str, region: str, voice: str = DEFAULT_VOICE, rate: str = "+0%") -> None:
+        if not key or not region:
+            raise ValueError("Thiếu AZURE_SPEECH_KEY hoặc AZURE_SPEECH_REGION (đặt trong .env).")
+        self._key, self.region, self.voice, self.rate = key, region, voice, rate
+
+    def synthesize(self, text: str, out: Path) -> None:
+        import time
+
+        import httpx
+
+        url = f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/v1"
+        headers = {"Ocp-Apim-Subscription-Key": self._key, "Content-Type": "application/ssml+xml",
+                   "X-Microsoft-OutputFormat": AZURE_FORMAT, "User-Agent": "wyckoff-course-video"}
+        ssml = azure_ssml(text, self.voice, self.rate).encode("utf-8")
+        for attempt in range(1, self.ATTEMPTS + 1):
+            r = httpx.post(url, content=ssml, headers=headers, timeout=60)
+            if r.status_code == 200 and r.content:
+                tmp = out.with_suffix(".part")
+                tmp.write_bytes(r.content)
+                tmp.replace(out)
+                return
+            if r.status_code in (429, 500, 502, 503, 504) and attempt < self.ATTEMPTS:
+                time.sleep(2 * attempt)
+                continue
+            hint = {401: "khóa sai hoặc khác vùng", 403: "khóa không có quyền", 400: "SSML hoặc tên giọng sai"}
+            raise RuntimeError(f"Azure Speech trả {r.status_code} ({hint.get(r.status_code, 'lỗi dịch vụ')})")
+
+
 def audio_name(speaker: Speaker, text: str, index: int) -> str:
     """Tên file âm thanh theo nội dung: lời giảng và giọng không đổi thì dùng lại, không gọi dịch vụ đọc lần nữa."""
     key = hashlib.sha1(f"{speaker.engine}|{speaker.voice}|{getattr(speaker, 'rate', '')}|{text}".encode("utf-8")).hexdigest()[:12]

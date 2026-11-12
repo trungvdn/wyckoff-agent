@@ -154,7 +154,7 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 **Cách dựng** (`scripts/build_video.py`, logic thuần ở `wyckoff/course_video.py`):
 
 1. Chụp từng slide ở trang `/khung-slide` của web bằng Playwright: khung 960×540, tỉ lệ điểm ảnh 2 nên ảnh 1920×1080. Trang không gọi API và không cần đăng nhập; script đẩy slide vào qua `window.__showSlide`, chờ `data-slide-ready` rồi chụp. Slide dài hơn khung (sơ đồ nhiều bước) được thu nhỏ cho vừa vì video không cuộn được.
-2. Đọc lời giảng từng slide bằng dịch vụ đọc (hiện là `edge-tts`, giọng `vi-VN-HoaiMyNeural`, chỉ để nghe thử). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
+2. Đọc lời giảng từng slide bằng dịch vụ đọc, chọn bằng `--tts`: `edge` (gói `edge-tts`, không cần khóa, chỉ để nghe thử) hoặc `azure` (Azure AI Speech qua REST, khóa `AZURE_SPEECH_KEY` và vùng `AZURE_SPEECH_REGION` trong `.env`, ví dụ `southeastasia`). Giọng mặc định `vi-VN-HoaiMyNeural`, đổi bằng `--voice` (ví dụ `vi-VN-NamMinhNeural`); tốc độ `--rate` (ví dụ `-5%`). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
 3. Mỗi slide thành một đoạn: nghỉ 0,5 giây, giọng đọc, nghỉ 0,9 giây; slide không có lời giảng đứng 3 giây. ffmpeg (`imageio-ffmpeg`) mã hóa H.264 và AAC rồi ghép các đoạn.
 4. Phụ đề `.vtt` chia lời giảng theo câu, thời gian chia theo độ dài câu trong khoảng giọng đọc.
 
@@ -165,6 +165,7 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 ```bash
 python scripts/build_video.py 1-1 --dry-run   # thời lượng ước tính, không gọi dịch vụ đọc
 python scripts/build_video.py 1-1             # dựng một bài; --chapter 1 cho cả chương, --force dựng lại
+python scripts/build_video.py 1-1 --tts azure --force   # giọng Azure (cần khóa trong .env)
 python scripts/build_video.py --check         # video nào còn khớp slide
 ```
 

@@ -4,10 +4,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from wyckoff.course import BuildResult, CourseStore, load_chapters, save_slides
-from wyckoff.course_video import (LEAD, SILENT, TAIL, VIDEO_VERSION, audio_name, concat_cmd, concat_list, cues,
+from wyckoff.course_video import (LEAD, SILENT, TAIL, VIDEO_VERSION, AzureSpeaker, audio_name, azure_ssml, concat_cmd, concat_list, cues,
                                   estimate_seconds, load_video, make_manifest, segment_cmd, slides_hash,
                                   split_sentences, timeline, to_vtt, video_paths)
 from wyckoff.web.app import Settings, create_app
@@ -87,6 +88,38 @@ def test_ten_am_thanh_theo_noi_dung():
     a = audio_name(S(), "Lời giảng.", 1)
     assert a == audio_name(S(), "Lời giảng.", 1) and a.startswith("slide-01-") and a.endswith(".mp3")
     assert a != audio_name(S(), "Lời khác.", 1)
+
+
+def test_ssml_azure_thoat_ky_tu_va_toc_do():
+    s = azure_ssml("Giá <10 & \"SOS\"", "vi-VN-HoaiMyNeural")
+    assert "xml:lang='vi-VN'" in s or 'xml:lang="vi-VN"' in s
+    assert "Giá &lt;10 &amp; \"SOS\"" in s and "prosody" not in s
+    assert "<prosody rate=\"-5%\">" in azure_ssml("a", "vi-VN-NamMinhNeural", "-5%")
+
+
+def test_azure_thu_lai_khi_bi_gioi_han_roi_ghi_file(tmp_path, monkeypatch):
+    """429 thì thử lại; 401 báo lỗi rõ, không lộ khóa."""
+    import httpx
+
+    calls = []
+
+    def fake_post(url, content, headers, timeout):
+        calls.append((url, headers["Ocp-Apim-Subscription-Key"], headers["X-Microsoft-OutputFormat"]))
+        return httpx.Response(429 if len(calls) == 1 else 200, content=b"ID3mp3")
+
+    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr("time.sleep", lambda s: None)
+    out = tmp_path / "a.mp3"
+    AzureSpeaker("khoa-bi-mat", "southeastasia").synthesize("Xin chào.", out)
+    assert out.read_bytes() == b"ID3mp3" and len(calls) == 2
+    assert calls[0][0] == "https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1"
+
+    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(401))
+    with pytest.raises(RuntimeError) as err:
+        AzureSpeaker("khoa-bi-mat", "southeastasia").synthesize("Xin chào.", tmp_path / "b.mp3")
+    assert "401" in str(err.value) and "khoa-bi-mat" not in str(err.value)
+    with pytest.raises(ValueError):
+        AzureSpeaker("", "southeastasia")
 
 
 def test_api_video(dirs, pg_env):  # noqa: F811
