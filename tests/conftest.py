@@ -12,6 +12,7 @@ os.environ["WYCKOFF_CONFIG"] = ""   # test web chạy trên Config(), dữ liệ
 # Test không phụ thuộc tài khoản đăng nhập trong .env của máy; test_auth.py tự truyền Settings
 os.environ["WYCKOFF_AUTH_USER"] = os.environ["WYCKOFF_AUTH_PASSWORD_HASH"] = ""
 os.environ.pop("WYCKOFF_AUTH_REQUIRED", None)
+os.environ.pop("WYCKOFF_PAYMENT_GATEWAY", None)   # gói đăng ký: luôn chạy cổng giả lập trong test
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402

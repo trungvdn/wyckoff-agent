@@ -29,6 +29,7 @@ python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, đ�
 python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
+python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
 ```
 
 ## Kiến trúc
@@ -50,6 +51,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 | `wyckoff/web/viewmodel.py` | `build_view`: JSON cho dashboard; danh mục, cảnh báo và trình quét đều đọc view model này |
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
 | `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
+| `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu (`data/billing.db`, gitignore); cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
 | `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
 | `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
@@ -60,7 +62,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 2. **Lớp "chỉ ghi nhận" không làm đổi** pha, tin cậy hay kết quả backtest.
 3. **Code tính mọi con số, LLM chỉ diễn giải.**
 4. **Dữ liệu danh mục là thông tin riêng:** không gửi cho LLM, tin Telegram không có số lượng hay giá vốn.
-5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét) cần thân JSON `{confirm: true}`.
+5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét, tạo đơn thanh toán) cần thân JSON `{confirm: true}`. Hạn dùng chỉ được cộng khi thông báo thanh toán có chữ ký hợp lệ và đúng số tiền.
 6. **Không khuyến nghị mua bán**, không xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa (mục Nguyên tắc cuối `docs/roadmap.md`).
 
 ## Quy ước làm việc
@@ -83,7 +85,7 @@ python scripts/set_password.py --write      # đặt tài khoản đăng nhập 
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

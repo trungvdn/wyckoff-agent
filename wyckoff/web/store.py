@@ -63,6 +63,12 @@ class Settings:
     # Cookie chỉ gửi qua HTTPS; bật khi triển khai sau Cloudflare Tunnel
     auth_cookie_secure: bool = field(default_factory=lambda: _env_flag("WYCKOFF_AUTH_COOKIE_SECURE"))
     auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
+    # Gói đăng ký (#35, docs/subscription.md). Giai đoạn 1 chỉ chạy cổng giả lập `sandbox`
+    billing_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_BILLING_DB", "data/billing.db"))
+    plans_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_PLANS") or None)
+    payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
+    # Địa chỉ giao diện người dùng mở được, để cổng thanh toán chuyển về sau khi trả tiền
+    public_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
 
 
 def load_app_config(settings: Settings) -> Config:

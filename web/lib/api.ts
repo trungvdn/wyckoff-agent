@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, Billing, Invoice, Order, Subscription, AskResponse, Explanation, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -174,4 +174,44 @@ export function saveFilter(name: string, filters: unknown, id?: number) {
 
 export function deleteFilter(id: number) {
   return request<unknown>(`${base()}/api/filters/${id}`, { method: "DELETE" });
+}
+
+// Gói đăng ký (#35) ------------------------------------------------------------
+
+export function getBilling() {
+  return request<Billing>(`${base()}/api/billing`, { cache: "no-store" });
+}
+
+export function getSubscription(signal?: AbortSignal) {
+  return request<Subscription>(`${base()}/api/subscription`, { cache: "no-store", signal });
+}
+
+/** Tạo đơn chờ thanh toán: cần người dùng bấm xác nhận (thân `{confirm: true}`). */
+export function createOrder(planId: string) {
+  return request<Order>(`${base()}/api/orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ plan_id: planId, confirm: true }),
+  });
+}
+
+export function getOrder(id: number, signal?: AbortSignal) {
+  return request<Order>(`${base()}/api/orders/${id}`, { cache: "no-store", signal });
+}
+
+export function cancelOrder(id: number) {
+  return request<Order>(`${base()}/api/orders/${id}/cancel`, { method: "POST" });
+}
+
+/** Chỉ có ở cổng giả lập: báo "đã nhận tiền" cho đơn. */
+export function simulatePaid(id: number) {
+  return request<Order>(`${base()}/api/orders/${id}/simulate-paid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true }),
+  });
+}
+
+export function getInvoice(id: number) {
+  return request<Invoice>(`${base()}/api/invoices/${id}`, { cache: "no-store" });
 }

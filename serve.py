@@ -43,6 +43,14 @@ def main() -> int:
     except AuthConfigError as exc:
         print(f"Không khởi động: {exc}", file=sys.stderr)
         return 2
+    from wyckoff.billing import BillingError, load_plans
+    from wyckoff.payments import GatewayConfigError, make_gateway
+    try:
+        load_plans(s.plans_path)
+        make_gateway(s.payment_gateway)
+    except (BillingError, GatewayConfigError) as exc:
+        print(f"Không khởi động: {exc}", file=sys.stderr)
+        return 2
 
     import uvicorn
 
