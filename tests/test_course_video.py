@@ -99,22 +99,22 @@ def test_ssml_azure_thoat_ky_tu_va_toc_do():
 
 def test_azure_thu_lai_khi_bi_gioi_han_roi_ghi_file(tmp_path, monkeypatch):
     """429 thì thử lại; 401 báo lỗi rõ, không lộ khóa."""
-    import httpx
+    import wyckoff.course_video as cv
 
     calls = []
 
-    def fake_post(url, content, headers, timeout):
+    def fake_post(url, body, headers):
         calls.append((url, headers["Ocp-Apim-Subscription-Key"], headers["X-Microsoft-OutputFormat"]))
-        return httpx.Response(429 if len(calls) == 1 else 200, content=b"ID3mp3")
+        return (429, b"") if len(calls) == 1 else (200, b"ID3mp3")
 
-    monkeypatch.setattr(httpx, "post", fake_post)
+    monkeypatch.setattr(cv, "_post", fake_post)
     monkeypatch.setattr("time.sleep", lambda s: None)
     out = tmp_path / "a.mp3"
     AzureSpeaker("khoa-bi-mat", "southeastasia").synthesize("Xin chào.", out)
     assert out.read_bytes() == b"ID3mp3" and len(calls) == 2
     assert calls[0][0] == "https://southeastasia.tts.speech.microsoft.com/cognitiveservices/v1"
 
-    monkeypatch.setattr(httpx, "post", lambda *a, **k: httpx.Response(401))
+    monkeypatch.setattr(cv, "_post", lambda *a: (401, b""))
     with pytest.raises(RuntimeError) as err:
         AzureSpeaker("khoa-bi-mat", "southeastasia").synthesize("Xin chào.", tmp_path / "b.mp3")
     assert "401" in str(err.value) and "khoa-bi-mat" not in str(err.value)

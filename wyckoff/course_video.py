@@ -221,24 +221,35 @@ class AzureSpeaker:
     def synthesize(self, text: str, out: Path) -> None:
         import time
 
-        import httpx
-
         url = f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/v1"
         headers = {"Ocp-Apim-Subscription-Key": self._key, "Content-Type": "application/ssml+xml",
                    "X-Microsoft-OutputFormat": AZURE_FORMAT, "User-Agent": "wyckoff-course-video"}
         ssml = azure_ssml(text, self.voice, self.rate).encode("utf-8")
         for attempt in range(1, self.ATTEMPTS + 1):
-            r = httpx.post(url, content=ssml, headers=headers, timeout=60)
-            if r.status_code == 200 and r.content:
+            status, body = _post(url, ssml, headers)
+            if status == 200 and body:
                 tmp = out.with_suffix(".part")
-                tmp.write_bytes(r.content)
+                tmp.write_bytes(body)
                 tmp.replace(out)
                 return
-            if r.status_code in (429, 500, 502, 503, 504) and attempt < self.ATTEMPTS:
+            if status in (429, 500, 502, 503, 504) and attempt < self.ATTEMPTS:
                 time.sleep(2 * attempt)
                 continue
             hint = {401: "khóa sai hoặc khác vùng", 403: "khóa không có quyền", 400: "SSML hoặc tên giọng sai"}
-            raise RuntimeError(f"Azure Speech trả {r.status_code} ({hint.get(r.status_code, 'lỗi dịch vụ')})")
+            raise RuntimeError(f"Azure Speech trả {status} ({hint.get(status, 'lỗi dịch vụ')})")
+
+
+def _post(url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]:
+    """POST bằng thư viện chuẩn (không cần thêm gói cho server và test); lỗi HTTP trả mã trạng thái, không ném."""
+    import urllib.error
+    import urllib.request
+
+    req = urllib.request.Request(url, data=body, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, b""
 
 
 def audio_name(speaker: Speaker, text: str, index: int) -> str:
