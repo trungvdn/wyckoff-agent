@@ -593,8 +593,18 @@ export interface QuizGraded {
   score: number;
   total: number;
   /** Theo thứ tự câu hỏi; `chosen`, `answer` là chỉ số trong `options` */
-  results: { chosen: number; answer: number; correct: boolean; explain: string; evidence: string }[];
+  /** `lesson`: bài nguồn của câu, chỉ có ở bài kiểm tra cuối chương */
+  results: { chosen: number; answer: number; correct: boolean; explain: string; evidence: string; lesson?: LessonRef }[];
   result: QuizResultSummary;
+}
+
+/** Bài kiểm tra cuối chương (GET /api/courses/{id}/chapters/{n}/quiz): câu hỏi không lộ bài nguồn. */
+export interface ChapterQuiz {
+  course: { id: string; title: string };
+  /** `lessons`: số bài trong chương */
+  chapter: { number: number; title: string; lessons: number };
+  questions: QuizQuestion[];
+  result: QuizResultSummary | null;
 }
 
 // Bài tập đánh dấu sự kiện (wyckoff/exercises.py, #45)
@@ -671,6 +681,8 @@ export interface CourseOutline extends CourseInfo {
     number: number;
     title: string;
     parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number })[] }[];
+    /** Số câu kiểm tra cuối chương; 0 là chương chưa có bài kiểm tra */
+    quiz: number;
   }[];
   total_lessons: number;
 }
@@ -685,7 +697,8 @@ export interface LessonVideo {
 
 export interface CourseLesson extends LessonRef {
   course: { id: string; title: string };
-  chapter: { number: number; title: string };
+  /** `quiz`: số câu kiểm tra cuối chương (0 là chưa có); `last`: bài này là bài cuối của chương */
+  chapter: { number: number; title: string; quiz: number; last: boolean };
   part: { number: string; title: string };
   siblings: LessonRef[];
   slides: Slide[];

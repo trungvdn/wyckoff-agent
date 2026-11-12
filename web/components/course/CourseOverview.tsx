@@ -4,7 +4,7 @@ import Link from "next/link";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { useCourseProgress } from "@/lib/course";
-import { COURSE_HREF, exercisesHref, lessonHref } from "@/lib/market";
+import { COURSE_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, QuizResultSummary } from "@/lib/types";
 
 type Chapter = CourseOutline["chapters"][number];
@@ -131,6 +131,18 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
                 </details>
               );
             })}
+            {ch.quiz > 0 && (
+              <Link href={chapterQuizHref(outline.id, ch.number)} className="flex min-h-11 items-center gap-3 border-t border-line px-2 py-2 text-sm transition-colors hover:bg-raised sm:pl-6">
+                <span aria-hidden="true" className={cx("w-4 flex-none text-center", progress.quiz[chapterQuizKey(ch.number)] ? "text-pos" : "text-faint")}>
+                  {progress.quiz[chapterQuizKey(ch.number)] ? "✓" : "○"}
+                </span>
+                <span className="min-w-0 flex-1 font-medium text-fg">Kiểm tra cuối chương</span>
+                <span className="flex-none text-right text-[13px] text-muted">
+                  <QuizBadge result={progress.quiz[chapterQuizKey(ch.number)]} />
+                  {ch.quiz} câu
+                </span>
+              </Link>
+            )}
           </Card>
         ))}
       </main>

@@ -9,7 +9,8 @@ Bài chưa sinh vẫn xem được trên trang khóa học bằng slide theo m�
     python scripts/build_course.py --all                            # mọi bài chưa có slide
     python scripts/build_course.py --check                          # kiểm tra các file slide và quiz đang có, không gọi API
 
-Quiz (#45, `data/course/quiz/<mã bài>.json`) không sinh bằng lệnh này; --check kiểm tra cả quiz bằng `validate_quiz`.
+Quiz (#45, `data/course/quiz/<mã bài>.json`) và kiểm tra cuối chương (`data/course/quiz/chuong-N.json`) không sinh bằng
+lệnh này; --check kiểm tra cả hai bằng `validate_quiz` và `validate_chapter_quiz`.
 """
 from __future__ import annotations
 
@@ -25,7 +26,8 @@ sys.path.insert(0, str(ROOT))
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMError  # noqa: E402
 from wyckoff.alerts import read_env_file  # noqa: E402
 from wyckoff.course import (QUIZ_VERSION, SLIDES_VERSION, Chapter, Lesson, generate_slides,  # noqa: E402
-                            load_chapters, quiz_path, save_slides, slides_path, validate_quiz, validate_slides)
+                            chapter_quiz_key, chapter_quiz_path, load_chapters, quiz_path, save_slides,
+                            slides_path, validate_chapter_quiz, validate_quiz, validate_slides)
 from wyckoff.web.store import Settings  # noqa: E402
 
 MAX_TOKENS = 8000
@@ -53,29 +55,41 @@ CHECKS = (  # (tên, đường dẫn file, khóa trong file, phiên bản, hàm 
 )
 
 
+def _check_file(label: str, path: Path, key: str, version: int, validate, unit: str) -> bool:
+    """In kết quả kiểm tra một file; trả True nếu đạt. `validate(items)` trả danh sách lỗi."""
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        errors = [f"JSON hỏng: {exc}"]
+    else:
+        errors = validate(doc.get(key))
+        if doc.get("version") != version:
+            errors.append(f"Phiên bản {doc.get('version')}, cần {version}.")
+    if errors:
+        print(f"{label}: SAI")
+        for e in errors:
+            print(f"    {e}")
+        return False
+    print(f"{label}: đạt ({len(doc[key])} {unit})")
+    return True
+
+
 def check(picked: list[tuple[Chapter, Lesson]], slides_dir: str) -> int:
     bad = found = 0
     for name, path_of, key, version, validate, unit in CHECKS:
         for _, lesson in picked:
             path = path_of(slides_dir, lesson.id)
-            if not path.is_file():
-                continue
+            if path.is_file():
+                found += 1
+                bad += not _check_file(f"{lesson.id} ({name})", path, key, version,
+                                       lambda items, x=lesson, v=validate: v(x, items), unit)
+    chapters = {ch.number: ch for ch, _ in picked}
+    for ch in chapters.values():  # kiểm tra cuối chương: chuong-N.json
+        path = chapter_quiz_path(slides_dir, ch.number)
+        if path.is_file():
             found += 1
-            try:
-                doc = json.loads(path.read_text(encoding="utf-8"))
-            except json.JSONDecodeError as exc:
-                errors = [f"JSON hỏng: {exc}"]
-            else:
-                errors = validate(lesson, doc.get(key))
-                if doc.get("version") != version:
-                    errors.append(f"Phiên bản {doc.get('version')}, cần {version}.")
-            if errors:
-                bad += 1
-                print(f"{lesson.id} ({name}): SAI")
-                for e in errors:
-                    print(f"    {e}")
-            else:
-                print(f"{lesson.id} ({name}): đạt ({len(doc[key])} {unit})")
+            bad += not _check_file(f"{chapter_quiz_key(ch.number)} (kiểm tra cuối chương)", path, "questions",
+                                   QUIZ_VERSION, lambda items, c=ch: validate_chapter_quiz(c, items), "câu")
     print(f"{found} file, {bad} file sai.")
     return 1 if bad else 0
 

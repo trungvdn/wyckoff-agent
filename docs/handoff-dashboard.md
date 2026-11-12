@@ -184,6 +184,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/courses/{course_id}/progress/import` | Gộp tiến độ cũ ở `localStorage` của trình duyệt `{done, last}` |
 | GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS: danh sách đề; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Nộp bài `{marks: [{i, kind}]}`: kết quả so với engine, mã và ngày của đoạn |
+| GET | `/api/courses/{course_id}/chapters/{number}/quiz` | Kiểm tra cuối chương: câu hỏi và lựa chọn, không có đáp án và bài nguồn; kết quả lần trước ([chi tiết](course.md#kiểm-tra-cuối-chương)) |
+| POST | `/api/courses/{course_id}/chapters/{number}/quiz/attempts` | Nộp `{answers}`: như quiz của bài, mỗi câu kèm bài nguồn để ôn lại |
 | GET | `/api/courses/{course_id}/{lesson_id}/quiz` | Quiz của bài: câu hỏi và lựa chọn, không có đáp án; kết quả lần trước ([chi tiết](course.md#quiz)) |
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Nộp quiz `{answers}`: số câu đúng, đáp án, giải thích, câu trích từ bài |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.mp4`, `.vtt` | Video bài giảng và phụ đề; 404 khi chưa dựng hoặc lỗi thời ([chi tiết](course.md#video)) |
@@ -336,7 +338,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 
 ## Khóa học
 
-Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Bài tập đánh dấu sự kiện ở `/khoa-hoc/<mã khóa>/bai-tap` (danh sách đề) và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>` (biểu đồ nến và khối lượng, công cụ đánh dấu, kết quả). Bài đã dựng video thêm tab Video (`LessonVideo`: video có phụ đề, danh sách slide kèm thời điểm để nhảy tới); trang `/khung-slide` (không có `Sidebar`, `Header`, không cần đăng nhập) chỉ để script chụp slide. Bài có quiz thêm tab Quiz cạnh Slide và Bài đọc (`QuizView`: câu hỏi dạng nhóm radio, nộp xong tô đáp án và lựa chọn sai, kèm giải thích); mục lục ghi nhãn Quiz và điểm cao nhất. Cách tách bài, kiểu slide, lệnh sinh slide, bài tập, quiz và API ở [course.md](course.md). Menu có bảy mục (thêm Khóa học cạnh Gói dịch vụ): dưới 640px xếp hai hàng, bốn và ba tab.
+Đường dẫn `/khoa-hoc` (danh sách khóa dạng thẻ), `/khoa-hoc/<mã khóa>` và `/khoa-hoc/<mã khóa>/<mã bài>`; các trang này không có `Header` (ô mã, pill trạng thái). Bài tập đánh dấu sự kiện ở `/khoa-hoc/<mã khóa>/bai-tap` (danh sách đề) và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>` (biểu đồ nến và khối lượng, công cụ đánh dấu, kết quả). Bài đã dựng video thêm tab Video (`LessonVideo`: video có phụ đề, danh sách slide kèm thời điểm để nhảy tới); trang `/khung-slide` (không có `Sidebar`, `Header`, không cần đăng nhập) chỉ để script chụp slide. Bài có quiz thêm tab Quiz cạnh Slide và Bài đọc (`QuizView`: câu hỏi dạng nhóm radio, nộp xong tô đáp án và lựa chọn sai, kèm giải thích); mục lục ghi nhãn Quiz và điểm cao nhất. Kiểm tra cuối chương ở `/khoa-hoc/<mã khóa>/kiem-tra/<số chương>` (`ChapterQuizView` dùng lại `QuizView`, kết quả có link bài nguồn), mở từ dòng cuối mỗi chương trong mục lục và thẻ dưới bài cuối chương. Cách tách bài, kiểu slide, lệnh sinh slide, bài tập, quiz và API ở [course.md](course.md). Menu có bảy mục (thêm Khóa học cạnh Gói dịch vụ): dưới 640px xếp hai hàng, bốn và ba tab.
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 

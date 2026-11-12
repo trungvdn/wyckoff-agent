@@ -34,6 +34,18 @@ export function exercisesHref(courseId: string): string {
 export function exerciseHref(courseId: string, id: string): string {
   return `${COURSE_HREF}/${courseId}/bai-tap/${id}`;
 }
+
+/** Số chương trên URL kiểm tra cuối chương: /khoa-hoc/wyckoff/kiem-tra/1. */
+export const CHAPTER_RE = /^[1-9]\d{0,2}$/;
+
+export function chapterQuizHref(courseId: string, chapter: number): string {
+  return `${COURSE_HREF}/${courseId}/kiem-tra/${chapter}`;
+}
+
+/** Khóa của bài kiểm tra cuối chương trong `progress.quiz` (cạnh mã bài), khớp `chapter_quiz_key` ở server. */
+export function chapterQuizKey(chapter: number): string {
+  return `chuong-${chapter}`;
+}
 export const BILLING_HREF = "/goi-dang-ky";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
 export const LEGAL_PAGES = [

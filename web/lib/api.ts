@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -195,6 +195,14 @@ export function lessonVideoUrl(courseId: string, lessonId: string, kind: "mp4" |
 
 export function submitQuiz(courseId: string, lessonId: string, answers: number[]) {
   return request<QuizGraded>(`${base()}/api/courses/${enc(courseId)}/${enc(lessonId)}/quiz/attempts`, jsonBody("POST", { answers }));
+}
+
+export function getChapterQuiz(courseId: string, chapter: number, signal?: AbortSignal) {
+  return request<ChapterQuiz>(`${base()}/api/courses/${enc(courseId)}/chapters/${chapter}/quiz`, { cache: "no-store", signal });
+}
+
+export function submitChapterQuiz(courseId: string, chapter: number, answers: number[]) {
+  return request<QuizGraded>(`${base()}/api/courses/${enc(courseId)}/chapters/${chapter}/quiz/attempts`, jsonBody("POST", { answers }));
 }
 
 export function getExercises(courseId: string) {

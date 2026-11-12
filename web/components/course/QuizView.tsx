@@ -1,12 +1,16 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
-import { ApiError, getQuiz, submitQuiz } from "@/lib/api";
+import { ApiError, getChapterQuiz, getQuiz, submitChapterQuiz, submitQuiz } from "@/lib/api";
 import { setQuizResult } from "@/lib/course";
 import { fmtDateTime } from "@/lib/format";
-import type { Quiz, QuizGraded, QuizResultSummary } from "@/lib/types";
+import { chapterQuizKey, lessonHref } from "@/lib/market";
+import type { QuizGraded, QuizQuestion, QuizResultSummary } from "@/lib/types";
+
+type QuizData = { questions: QuizQuestion[]; result: QuizResultSummary | null };
 
 const LETTERS = ["A", "B", "C", "D", "E", "F"];
 
@@ -18,19 +22,26 @@ function ResultLine({ r }: { r: QuizResultSummary }) {
   );
 }
 
-/** Tab Quiz của một bài (#45): chọn một đáp án mỗi câu, nộp để xem đáp án, giải thích và đoạn trích từ bài. */
-export function QuizView({ courseId, lessonId }: { courseId: string; lessonId: string }) {
-  const [quiz, setQuiz] = useState<Quiz | null>(null);
+type Props = { courseId: string; initial?: QuizData } & ({ lessonId: string; chapter?: never } | { chapter: number; lessonId?: never });
+
+/** Tab Quiz của một bài (#45), hoặc bài kiểm tra cuối chương khi có `chapter`: chọn một đáp án mỗi câu, nộp để xem
+ * đáp án, giải thích và đoạn trích từ bài (kiểm tra cuối chương kèm link bài nguồn để ôn lại). */
+export function QuizView({ courseId, lessonId, chapter, initial }: Props) {
+  const [quiz, setQuiz] = useState<QuizData | null>(initial ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [choices, setChoices] = useState<(number | null)[]>([]);
+  const [choices, setChoices] = useState<(number | null)[]>(() => initial?.questions.map(() => null) ?? []);
   const [graded, setGraded] = useState<QuizGraded | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const resultRef = useRef<HTMLHeadingElement>(null);
 
+  const key = chapter !== undefined ? chapterQuizKey(chapter) : lessonId;
+  const hasInitial = initial !== undefined;
+
   useEffect(() => {
+    if (hasInitial) return;
     const ctrl = new AbortController();
-    getQuiz(courseId, lessonId, ctrl.signal)
+    (chapter !== undefined ? getChapterQuiz(courseId, chapter, ctrl.signal) : getQuiz(courseId, lessonId, ctrl.signal))
       .then((q) => {
         setQuiz(q);
         setChoices(q.questions.map(() => null));
@@ -39,7 +50,7 @@ export function QuizView({ courseId, lessonId }: { courseId: string; lessonId: s
         if (!ctrl.signal.aborted) setLoadError(e instanceof ApiError ? e.message : "Không tải được quiz.");
       });
     return () => ctrl.abort();
-  }, [courseId, lessonId]);
+  }, [courseId, lessonId, chapter, hasInitial]);
 
   useEffect(() => {
     if (graded) resultRef.current?.focus();
@@ -57,9 +68,10 @@ export function QuizView({ courseId, lessonId }: { courseId: string; lessonId: s
     setBusy(true);
     setSubmitError(null);
     try {
-      const r = await submitQuiz(courseId, lessonId, choices as number[]);
+      const answers = choices as number[];
+      const r = chapter !== undefined ? await submitChapterQuiz(courseId, chapter, answers) : await submitQuiz(courseId, lessonId, answers);
       setGraded(r);
-      setQuizResult(courseId, lessonId, r.result);
+      setQuizResult(courseId, key, r.result);
     } catch (e) {
       setSubmitError(e instanceof ApiError ? e.message : "Không nộp được, thử lại sau.");
     } finally {
@@ -76,13 +88,17 @@ export function QuizView({ courseId, lessonId }: { courseId: string; lessonId: s
   return (
     <div className="flex min-w-0 flex-col gap-4">
       <Card className="gap-2">
-        <Eyebrow>Quiz</Eyebrow>
+        <Eyebrow>{chapter !== undefined ? "Kiểm tra cuối chương" : "Quiz"}</Eyebrow>
         {graded ? (
           <h2 ref={resultRef} tabIndex={-1} className="m-0 text-lg font-semibold text-fg outline-none">
             Đúng {graded.score}/{graded.total} câu
           </h2>
         ) : (
-          <p className="m-0 text-fg-2">{total} câu trắc nghiệm, mỗi câu một đáp án, chỉ dựa trên nội dung bài này.</p>
+          <p className="m-0 text-fg-2">
+            {chapter !== undefined
+              ? `${total} câu trắc nghiệm ôn lại cả chương, mỗi câu lấy từ một bài và có một đáp án. Nộp bài để xem đáp án và bài cần ôn lại.`
+              : `${total} câu trắc nghiệm, mỗi câu một đáp án, chỉ dựa trên nội dung bài này.`}
+          </p>
         )}
         {summary && <ResultLine r={summary} />}
       </Card>
@@ -131,7 +147,16 @@ export function QuizView({ courseId, lessonId }: { courseId: string; lessonId: s
                     <p className={cx("m-0 font-semibold", res.correct ? "text-pos" : "text-neg")}>{res.correct ? "Đúng" : `Chưa đúng: đáp án là ${LETTERS[res.answer]}`}</p>
                     <p className="m-0 leading-relaxed text-fg-2">{res.explain}</p>
                     <p className="m-0 leading-relaxed text-muted">
-                      Trong bài: <q className="text-fg-2">{res.evidence}</q>
+                      {res.lesson ? (
+                        <>
+                          Trong{" "}
+                          <Link href={lessonHref(courseId, res.lesson.id)} className="text-fg underline decoration-line-strong underline-offset-2 hover:decoration-fg">
+                            bài {res.lesson.number} {res.lesson.title}
+                          </Link>
+                          :{" "}
+                        </>
+                      ) : "Trong bài: "}
+                      <q className="text-fg-2">{res.evidence}</q>
                     </p>
                   </div>
                 )}

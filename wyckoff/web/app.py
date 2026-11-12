@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
-from wyckoff.course import CourseNotFound, CourseStore, grade_quiz, quiz_public
+from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, quiz_public
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise, exercise_title, grade,
                                public_view, reveal)
@@ -760,6 +760,35 @@ def create_app(settings: Settings | None = None,
         result = grade(x["answers"], marks)
         attempt = course_progress.for_user(current_user()).add_attempt(course_id, exercise_id, marks, result["counts"])
         return {**result, "marks": marks, "reveal": reveal(x), "attempt": attempt}
+
+    def find_chapter_quiz(course_id: str, number: int) -> tuple[Any, list[dict[str, Any]]]:
+        try:
+            return course_store(course_id).chapter_quiz(number)
+        except CourseNotFound:
+            raise HTTPException(404, "Chương này chưa có bài kiểm tra.") from None
+
+    @app.get("/api/courses/{course_id}/chapters/{number}/quiz")
+    def chapter_quiz_get(course_id: str, number: int) -> dict[str, Any]:
+        """Bài kiểm tra cuối chương: câu hỏi (không có đáp án, không lộ bài nguồn) và kết quả lần nộp gần nhất."""
+        chapter, questions = find_chapter_quiz(course_id, number)
+        result = course_progress.for_user(current_user()).get(course_id)["quiz"].get(chapter_quiz_key(number))
+        return {"course": {"id": course_id, "title": courses[course_id].meta["title"]},
+                "chapter": {"number": chapter.number, "title": chapter.title, "lessons": len(chapter.lessons)},
+                "questions": quiz_public(questions), "result": result}
+
+    @app.post("/api/courses/{course_id}/chapters/{number}/quiz/attempts")
+    def chapter_quiz_submit(course_id: str, number: int, body: QuizAnswers) -> dict[str, Any]:
+        """Chấm bài kiểm tra cuối chương như quiz của bài; mỗi kết quả kèm bài nguồn để ôn lại."""
+        chapter, questions = find_chapter_quiz(course_id, number)
+        if len(body.answers) != len(questions) or any(not 0 <= a < len(q["options"]) for q, a in zip(questions, body.answers)):
+            raise HTTPException(422, "Cần chọn một đáp án cho mỗi câu.")
+        graded = grade_quiz(questions, body.answers)
+        refs = {x.id: {"id": x.id, "number": x.number, "title": x.title} for x in chapter.lessons}
+        for r, q in zip(graded["results"], questions):
+            r["lesson"] = refs[q["lesson"]]
+        result = course_progress.for_user(current_user()).add_quiz_attempt(
+            course_id, chapter_quiz_key(number), body.answers, graded["score"], graded["total"])
+        return {**graded, "result": result}
 
     def find_quiz(course_id: str, lesson_id: str) -> tuple[Any, list[dict[str, Any]]]:
         try:
