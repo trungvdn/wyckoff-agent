@@ -27,7 +27,7 @@ from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, Portfol
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.service import TIMEFRAMES, DataUnavailable
 from wyckoff.web.auth import COOKIE_NAME, MAX_PASSWORD_CHARS, Auth
-from wyckoff.web.store import AnalysisStore, Settings, default_client_factory, load_app_config, scan_runner
+from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
 UNSUPPORTED_TF = {"15m": "15 phút", "1H": "Giờ"}
@@ -123,17 +123,17 @@ def create_app(settings: Settings | None = None,
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.store = store
-    holdings = PortfolioStore(settings.portfolio_db)
-    scans = ScanStore(settings.scanner_db)
+    holdings = PortfolioStore(database(settings, settings.portfolio_db))
+    scans = ScanStore(database(settings, settings.scanner_db))
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
-    auth = Auth(settings.auth_user, settings.auth_password_hash, settings.auth_db,
+    auth = Auth(settings.auth_user, settings.auth_password_hash, database(settings, settings.auth_db),
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
     plans = load_plans(settings.plans_path)
     gateway = make_gateway(settings.payment_gateway)
     tz = ZoneInfo(cfg.data.timezone)
-    billing = BillingStore(settings.billing_db, now=lambda: datetime.now(tz))
+    billing = BillingStore(database(settings, settings.billing_db), now=lambda: datetime.now(tz))
     app.state.billing = billing
     app.state.gateway = gateway
 

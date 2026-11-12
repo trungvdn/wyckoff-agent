@@ -11,9 +11,7 @@ from __future__ import annotations
 
 import argparse
 import os
-import sqlite3
 import sys
-from contextlib import closing
 from datetime import datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -22,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from wyckoff.billing import BillingStore, load_plans, new_end  # noqa: E402
+from wyckoff.db import DatabaseError  # noqa: E402
+from wyckoff.web.store import Settings, database  # noqa: E402
 from wyckoff.fmt import vn_int  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
@@ -36,18 +36,19 @@ def main() -> int:
     p.add_argument("user", nargs="?", help="tên tài khoản")
     p.add_argument("plan", nargs="?", help="id gói trong config/plans.yaml")
     p.add_argument("--days", type=int, default=None, help="số ngày cộng thêm (mặc định theo gói)")
-    p.add_argument("--db", default=os.environ.get("WYCKOFF_BILLING_DB", str(ROOT / "data" / "billing.db")))
+    p.add_argument("--db", default=None, help="file SQLite (mặc định WYCKOFF_BILLING_DB); bỏ qua khi đặt WYCKOFF_DATABASE_URL")
     p.add_argument("--plans", default=os.environ.get("WYCKOFF_PLANS") or None)
     p.add_argument("--dry-run", action="store_true", help="chỉ in, không ghi")
     args = p.parse_args()
 
-    store = BillingStore(args.db, now=lambda: datetime.now(TZ))
+    settings = Settings()
+    db = database(settings, args.db or settings.billing_db)
+    store = BillingStore(db, now=lambda: datetime.now(TZ))
     plans = load_plans(args.plans)
     if not args.user:
-        with closing(store._connect()) as conn:
-            users = [r[0] for r in conn.execute("SELECT username FROM users ORDER BY username")]
+        users = store.usernames()
         if not users:
-            print("Chưa có tài khoản nào trong billing.db.")
+            print(f"Chưa có tài khoản nào trong {db.describe()}.")
         for u in users:
             s = store.subscription(u)
             print(f"{u}: {s['status']}, {s['plan_name'] or '—'}, hết hạn {vn_date(s['end'])}, còn {s['days_left']} ngày")
@@ -66,8 +67,8 @@ def main() -> int:
         return 0
     try:
         period = store.grant(args.user, plan, args.days)
-    except sqlite3.Error as exc:
-        print(f"Không ghi được billing.db: {exc}", file=sys.stderr)
+    except DatabaseError as exc:
+        print(f"Không ghi được {db.describe()}: {type(exc).__name__}", file=sys.stderr)
         return 1
     print(f"{args.user}: {plan.name}, {vn_date(period.start)} – {vn_date(period.end)}")
     return 0

@@ -26,3 +26,43 @@ def ohlcv() -> pd.DataFrame:
 @pytest.fixture
 def ind(ohlcv: pd.DataFrame) -> pd.DataFrame:
     return add_indicators(ohlcv)
+
+
+# ------------------------------------------------------------------ Postgres (roadmap #39)
+# Test Postgres chạy khi có WYCKOFF_TEST_DATABASE_URL (CI luôn đặt). Database này bị xóa sạch trước mỗi test:
+# chỉ trỏ vào một database dành riêng cho test.
+PG_TEST_URL = os.environ.get("WYCKOFF_TEST_DATABASE_URL", "").strip()
+
+
+@pytest.fixture
+def pg_db():
+    if not PG_TEST_URL:
+        if os.environ.get("CI"):
+            pytest.fail("CI phải đặt WYCKOFF_TEST_DATABASE_URL để chạy test Postgres.")
+        pytest.skip("Chưa đặt WYCKOFF_TEST_DATABASE_URL")
+    import psycopg
+
+    from wyckoff import db as db_mod
+
+    def drop_shared() -> None:   # Database dùng chung theo url nhớ đã migrate: bỏ đi vì schema bị xóa
+        for shared in db_mod._shared.values():
+            shared.close()
+        db_mod._shared.clear()
+
+    drop_shared()
+    with psycopg.connect(PG_TEST_URL, autocommit=True) as conn:
+        conn.execute("DROP SCHEMA public CASCADE")
+        conn.execute("CREATE SCHEMA public")
+    db = db_mod.Database.from_url(PG_TEST_URL)
+    yield db
+    db.close()
+    drop_shared()
+
+
+@pytest.fixture(params=["sqlite", "postgres"])
+def any_db(request, tmp_path):
+    """Chạy cùng một test trên SQLite và Postgres."""
+    if request.param == "postgres":
+        return request.getfixturevalue("pg_db")
+    from wyckoff.db import Database
+    return Database.sqlite(tmp_path / "data.db")

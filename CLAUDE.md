@@ -30,6 +30,8 @@ python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc c�
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/set_password.py --write      # đặt tài khoản đăng nhập vào .env (docs/deploy.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
+python scripts/migrate_to_postgres.py --dry-run     # chép các file SQLite sang WYCKOFF_DATABASE_URL (docs/database.md)
+WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test trên cả Postgres (database riêng cho test, bị xóa sạch)
 ```
 
 ## Kiến trúc
@@ -52,6 +54,7 @@ python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng t
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
 | `wyckoff/web/auth.py` | Một tài khoản (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), băm scrypt, phiên trong `data/auth.db`; để trống thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
 | `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu (`data/billing.db`, gitignore); cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
+| `wyckoff/db.py` | Lớp database chung: SQLite (mặc định, mỗi phần một file trong `data/`) hoặc Postgres khi đặt `WYCKOFF_DATABASE_URL`; migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
 | `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
 | `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
@@ -84,8 +87,8 @@ python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng t
   | `chore/` | Dependency, cấu hình, dọn dẹp |
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
-- CI (`.github/workflows/ci.yml`) chạy `pytest -q` và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho `tests/test_database.py`) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

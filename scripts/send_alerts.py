@@ -40,7 +40,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     # Nhập muộn: các lệnh --test, --chat-id không cần tới phần phân tích
     from sync_cache import index_symbols, update
 
-    from wyckoff.web.store import AnalysisStore, Settings, load_app_config
+    from wyckoff.web.store import AnalysisStore, Settings, database, load_app_config
 
     send = _sender()
     if send is None and not dry_run:
@@ -49,7 +49,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
 
     settings = Settings(no_llm=True)
     cfg = load_app_config(settings)
-    holdings = PortfolioStore(settings.portfolio_db)
+    holdings = PortfolioStore(database(settings, settings.portfolio_db))
     symbols = [h.symbol for h in holdings.list() if h.alerts_enabled]
     problems: list[str] = []
     if symbols and not no_update:

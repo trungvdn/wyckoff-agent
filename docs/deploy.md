@@ -8,6 +8,8 @@ Mục tiêu: xem dashboard từ mọi thiết bị khi máy cá nhân đang tắ
 Máy cá nhân (có vnstock)  --ssh, sau 15:00-->  VPS: data/cache/*.csv  (chỉ đọc)
                                                        |
 Trình duyệt --> Cloudflare Access --> Tunnel --> web (Next.js) --> api (FastAPI) --> Anthropic
+                                                                      |
+                                                                      +--> db (Postgres)
 ```
 
 - **Server không cài vnstock.** PyPI đang để gói này ở trạng thái `quarantined`, không có file để cài, và chỉ mục của nhà cung cấp không có bản 5.2.1 cho Linux (kiểm tra ngày 06/11/2026).
@@ -36,6 +38,8 @@ mkdir -p data/cache
 Điền `ANTHROPIC_API_KEY` vào `.env`. Nên dùng một khóa riêng cho server và đặt hạn mức chi tiêu trong Anthropic Console.
 
 Đặt tài khoản đăng nhập theo mục [Đăng nhập](#đăng-nhập) trước khi khởi động: thiếu tài khoản thì container `api` không chạy.
+
+Đặt `WYCKOFF_DB_PASSWORD` (chỉ chữ và số, ví dụ `python3 -c "import secrets; print(secrets.token_hex(24))"`): thiếu thì Docker Compose không chạy. Danh mục, kết quả quét, phiên đăng nhập và gói đăng ký nằm trong service `db` (Postgres, [chi tiết](database.md)). Đã có file SQLite từ trước thì chép sang theo [hướng dẫn](database.md#chuyển-dữ-liệu-đang-có-sang-postgres).
 
 ## 2. Tạo Access trước, tunnel sau
 
@@ -81,7 +85,7 @@ python scripts/set_password.py           # chỉ in hai dòng để tự dán
 - **Trên máy cá nhân:** chạy lệnh có `--write`, rồi khởi động lại `python serve.py`. Chưa đặt tài khoản thì dashboard không hỏi đăng nhập và `serve.py` chỉ chạy được trên `127.0.0.1`; `--host 0.0.0.0` sẽ báo lỗi và dừng.
 - **Trên VPS:** chạy lệnh không có `--write` trên máy cá nhân, dán hai dòng `WYCKOFF_AUTH_USER=...` và `WYCKOFF_AUTH_PASSWORD_HASH=...` vào `.env` trên VPS, rồi `docker compose --profile tunnel up -d`.
 - **Đổi mật khẩu:** chạy lại lệnh và khởi động lại API. Mọi phiên đang đăng nhập hết hiệu lực.
-- **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong `data/auth.db` (trên VPS: volume `portfolio`). Xóa file này để đăng xuất mọi thiết bị.
+- **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong `data/auth.db`; trên VPS lưu trong bảng `sessions` của Postgres. Xóa file (hoặc `DELETE FROM sessions`) để đăng xuất mọi thiết bị.
 - **Cookie** trên VPS chỉ gửi qua HTTPS (`WYCKOFF_AUTH_COOKIE_SECURE=1` trong `docker-compose.yml`); bản chạy thử cục bộ tắt cờ này.
 - Sai mật khẩu 5 lần liên tiếp thì phải chờ 60 giây.
 
@@ -135,4 +139,4 @@ Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không 
 
 - **Chưa mở công khai được.** API đã có đăng nhập nhưng chưa có giới hạn tần suất chung và CSP (`docs/roadmap.md`, mục #23), nên vẫn giữ Cloudflare Access ở phía trước.
 - **Giấy phép vnstock.** Bản cập nhật 11/2026 (dự kiến hiệu lực 30/11/2026) không cho phân phối lại dữ liệu của nguồn và giới hạn bản Cộng đồng ở mục đích cá nhân, học tập, nghiên cứu. Đây là một lý do nữa để giữ trang riêng tư ([phân tích nguồn dữ liệu](data-source.md)).
-- **Chỉ có một bản dữ liệu.** `data/cache` tạo lại được từ máy cá nhân, nên không cần sao lưu trên server. Riêng danh mục nằm trong volume `portfolio` và không tạo lại được: tự sao lưu file `portfolio.db` nếu dùng trên server.
+- **Chỉ có một bản dữ liệu.** `data/cache` tạo lại được từ máy cá nhân, nên không cần sao lưu trên server. Riêng danh mục, gói đăng ký và bộ lọc nằm trong Postgres (volume `pgdata`) và không tạo lại được: sao lưu bằng `pg_dump` theo [hướng dẫn](database.md#sao-lưu).
