@@ -80,6 +80,8 @@ Xếp theo thứ tự làm.
 | 42 | Trang quản trị | Xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa hoặc gia hạn tài khoản bằng tay | M | #34, #35, #41 |
 | 37 | Trang khóa học Wyckoff | Còn lại: slide do AI soạn cho 202 bài đang dùng slide theo mẫu (`scripts/build_course.py`), rồi video dạy học từ slide và lời giảng. Đã xong ngày 11/11/2026: trang danh sách khóa `/khoa-hoc`, mục lục `/khoa-hoc/wyckoff` và bài học `/khoa-hoc/wyckoff/<mã bài>` (219 bài từ 9 chương, trình chiếu slide, tab Bài đọc, sơ đồ Accumulation và Distribution, tiến độ lưu ở trình duyệt), slide theo mẫu cho mọi bài, slide do AI soạn cho chương 1 (12 bài) và chương 2 Part I (5 bài) ([hướng dẫn](course.md), [#35](https://github.com/trungvdn/wyckoff-agent/pull/35)) | L | – |
 | 45 | Bài tập gắn với khóa học | Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật rồi so với engine và lớp đánh giá lại; quiz và theo dõi tiến độ; bấm nhãn sự kiện, pha trên dashboard mở đúng bài học | M | #37 |
+| 50 | Thiết kế lại phần thông tin người dùng và cài đặt | Gom thông tin tài khoản, gói và hạn dùng, các cài đặt và Đăng xuất vào một chỗ thay cho các mục rời trên menu trái. Phạm vi chốt ở mockup, duyệt trước khi code | M | #34, #35 |
+| 51 | Xây dựng lại phần "Kịch bản" trên trang cổ phiếu | Bảng nhiều kịch bản (A, B, C...), mỗi kịch bản có ba cột: Kịch bản, Diễn biến dự kiến, Bằng chứng cần quan sát; diễn giải bằng ngôn ngữ tự nhiên cho dễ hiểu thay vì đưa con số kỹ thuật. Ví dụ: A. Markup tiếp diễn: giá tạo HH và HL mới; Demand hiệu quả, Supply ở các nhịp điều chỉnh. B. Re-accumulation: giá hình thành trading range để tiếp tục Markup. Kịch bản lấy từ kết quả của engine, chỉ mô tả, không phải khuyến nghị mua bán | M | – |
 
 ## Giai đoạn sau
 
@@ -99,6 +101,7 @@ Mọi tín hiệu ở trên đều dựa vào range và sự kiện, nên các v
 |---|---|---|---|---|
 | 3 | Khung kiểm định chuẩn | Gom `scripts/h*_eval.py` thành một khung, mặc định có placebo và kiểm soát vị trí giá. Phần placebo đã có ở `wyckoff/backtest/placebo.py` (làm cùng #4); còn lại: gom script và kiểm soát vị trí giá | M | – |
 | 18 | Định nghĩa lại các sự kiện còn thiếu | Còn lại: số đo khám phá so với placebo cho PS, UT, UTAD, SOW, LPSY (`scripts/event_explore.py`, cần cache H8). Đã xong: BC ([#19](https://github.com/trungvdn/wyckoff-agent/pull/19)), SOS ([#20](https://github.com/trungvdn/wyckoff-agent/pull/20)) ngày 10/11/2026, AR(d), ST(d) theo BC mới, LPS theo SOS mới; PS ([#24](https://github.com/trungvdn/wyckoff-agent/pull/24)) ngày 11/11/2026; UT và UTAD ([#25](https://github.com/trungvdn/wyckoff-agent/pull/25)) ngày 11/11/2026; SOW và LPSY ([#26](https://github.com/trungvdn/wyckoff-agent/pull/26)) ngày 11/11/2026 | L | – |
+| 52 | Cải thiện bộ phát hiện trading range | Làm tiếp sau H9 (#4, không chấp nhận). Trọng tâm: các trường hợp thoát trading range chưa hợp lý. Bước đầu gom các ca thoát range sai trên biểu đồ thật, rồi mới đề xuất quy tắc; giả thuyết mới đăng ký trước, so với placebo và kiểm soát vị trí giá | L | #4 |
 
 ## Để sau
 
