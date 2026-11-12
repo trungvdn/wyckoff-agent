@@ -64,9 +64,11 @@ export const ACCOUNT_PAGES = [SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF]
 /** Trang đồng ý điều khoản sau khi đăng nhập. */
 export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);
-/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý. */
+/** Khung một slide để scripts/build_video.py chụp ảnh (#37): không gọi API, dữ liệu do script đẩy vào. */
+export const SLIDE_FRAME_HREF = "/khung-slide";
+/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide. */
 export const isBarePage = (pathname: string) =>
-  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname);
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF;
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */

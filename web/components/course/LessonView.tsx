@@ -8,10 +8,11 @@ import { recordProgress, useCourseProgress } from "@/lib/course";
 import { COURSE_HREF, chapterQuizHref, chapterQuizKey, courseHref, lessonHref } from "@/lib/market";
 import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
+import { LessonVideo } from "./LessonVideo";
 import { QuizView } from "./QuizView";
 import { SlideView } from "./SlideView";
 
-type Tab = "slides" | "reading" | "quiz";
+type Tab = "slides" | "video" | "reading" | "quiz";
 
 const label = (x: LessonRef) => (x.number ? `${x.number} ${x.title}` : x.title);
 
@@ -42,7 +43,7 @@ function LessonLink({ courseId, to, dir }: { courseId: string; to: LessonRef | n
   );
 }
 
-/** Một bài học: trình chiếu slide (phím ← →), tab Bài đọc hiện nguyên văn, tab Quiz khi bài có quiz (#45). */
+/** Một bài học: trình chiếu slide (phím ← →), tab Video khi đã dựng (#37), tab Bài đọc hiện nguyên văn, tab Quiz khi bài có quiz (#45). */
 export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const [tab, setTab] = useState<Tab>("slides");
   const [index, setIndex] = useState(0);
@@ -101,6 +102,9 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
           </div>
           <div role="tablist" aria-label="Cách xem" className="flex gap-2">
             <button type="button" role="tab" aria-selected={tab === "slides"} onClick={() => setTab("slides")} className={tabClass(tab === "slides")}>Slide</button>
+            {lesson.video && (
+              <button type="button" role="tab" aria-selected={tab === "video"} onClick={() => setTab("video")} className={tabClass(tab === "video")}>Video</button>
+            )}
             <button type="button" role="tab" aria-selected={tab === "reading"} onClick={() => setTab("reading")} className={tabClass(tab === "reading")}>Bài đọc</button>
             {lesson.quiz > 0 && (
               <button
@@ -162,6 +166,8 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
                 <p className="m-0 text-[13px] text-muted">Bài này chưa có slide do AI soạn: slide dựng tự động từ đề mục và gạch đầu dòng của bài, chưa có lời giảng.</p>
               )}
             </div>
+          ) : tab === "video" && lesson.video ? (
+            <LessonVideo lesson={lesson} video={lesson.video} onFinished={() => go(total - 1)} />
           ) : tab === "reading" ? (
             <Card className="min-w-0 sm:p-8"><LessonReading markdown={lesson.markdown} /></Card>
           ) : (

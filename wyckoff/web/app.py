@@ -19,7 +19,7 @@ from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
-from fastapi.responses import JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
@@ -814,6 +814,24 @@ def create_app(settings: Settings | None = None,
         result = course_progress.for_user(current_user()).add_quiz_attempt(
             course_id, lesson_id, body.answers, graded["score"], graded["total"])
         return {**graded, "result": result}
+
+    def video_response(course_id: str, lesson_id: str, kind: Literal["mp4", "vtt"]) -> FileResponse:
+        try:
+            path = course_store(course_id).video_file(lesson_id, kind)
+        except CourseNotFound:
+            raise HTTPException(404, "Bài này chưa có video.") from None
+        media = "video/mp4" if kind == "mp4" else "text/vtt; charset=utf-8"
+        return FileResponse(path, media_type=media, headers={"Cache-Control": "private, max-age=300"})
+
+    @app.get("/api/courses/{course_id}/{lesson_id}/video.mp4")
+    def course_video(course_id: str, lesson_id: str) -> FileResponse:
+        """Video bài giảng (#37), hỗ trợ tải từng đoạn (Range) để tua. Chỉ trả khi video còn khớp slide hiện tại."""
+        return video_response(course_id, lesson_id, "mp4")
+
+    @app.get("/api/courses/{course_id}/{lesson_id}/video.vtt")
+    def course_video_captions(course_id: str, lesson_id: str) -> FileResponse:
+        """Phụ đề của video bài giảng."""
+        return video_response(course_id, lesson_id, "vtt")
 
     @app.get("/api/courses/{course_id}/{lesson_id}")
     def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:

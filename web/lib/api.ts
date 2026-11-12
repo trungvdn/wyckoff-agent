@@ -188,6 +188,11 @@ export function getQuiz(courseId: string, lessonId: string, signal?: AbortSignal
   return request<Quiz>(`${base()}/api/courses/${enc(courseId)}/${enc(lessonId)}/quiz`, { cache: "no-store", signal });
 }
 
+/** Đường dẫn video bài giảng hoặc phụ đề cho thẻ `<video>` ở trình duyệt (qua rewrite, có cookie phiên). */
+export function lessonVideoUrl(courseId: string, lessonId: string, kind: "mp4" | "vtt") {
+  return `/api/courses/${enc(courseId)}/${enc(lessonId)}/video.${kind}`;
+}
+
 export function submitQuiz(courseId: string, lessonId: string, answers: number[]) {
   return request<QuizGraded>(`${base()}/api/courses/${enc(courseId)}/${enc(lessonId)}/quiz/attempts`, jsonBody("POST", { answers }));
 }
