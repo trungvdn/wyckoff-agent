@@ -37,8 +37,13 @@ function entry(courseId: string): Entry {
   return e;
 }
 
-function set(courseId: string, value: CourseProgress) {
-  entry(courseId).value = value;
+/** Chuẩn hóa tiến độ: API bản trước quiz (máy chủ chưa khởi động lại sau khi cập nhật) không có `quiz`. */
+function normalize(value: Partial<CourseProgress>): CourseProgress {
+  return { done: value.done ?? [], last: value.last ?? null, quiz: value.quiz ?? {} };
+}
+
+function set(courseId: string, value: Partial<CourseProgress>) {
+  entry(courseId).value = normalize(value);
   listeners.forEach((fn) => fn());
 }
 
