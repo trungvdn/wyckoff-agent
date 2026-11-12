@@ -40,9 +40,8 @@ def main() -> int:
 
     s = Settings()
     try:
-        db = database(s, s.auth_db)
-        if s.database_url:   # Postgres: kiểm tra kết nối trước, báo gọn một dòng
-            db.check()
+        db = database(s)   # bắt buộc Postgres (#49): thiếu WYCKOFF_DATABASE_URL thì báo cách đặt
+        db.check()         # kiểm tra kết nối trước, báo gọn một dòng
         Auth(s.auth_user, s.auth_password_hash, db, required=s.auth_required)
     except (AuthConfigError, DatabaseConfigError) as exc:
         print(f"Không khởi động: {exc}", file=sys.stderr)
@@ -63,7 +62,7 @@ def main() -> int:
 
     import uvicorn
 
-    uvicorn.run("wyckoff.web.app:app", host=args.host, port=args.port, reload=args.reload)
+    uvicorn.run("wyckoff.web.app:create_app", factory=True, host=args.host, port=args.port, reload=args.reload)
     return 0
 
 

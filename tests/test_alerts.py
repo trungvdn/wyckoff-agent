@@ -41,8 +41,8 @@ class Outbox:
 
 
 @pytest.fixture
-def store(tmp_path):
-    return PortfolioStore(tmp_path / "p.db")
+def store(db):
+    return PortfolioStore(db)
 
 
 def _run(store, rows, out=None, **kw):
@@ -175,16 +175,11 @@ def test_store_alerts_flag(store):
     assert not store.set_alerts("ZZZ", True)
 
 
-def test_old_database_gets_alerts_column(tmp_path):
-    import sqlite3
-
-    path = tmp_path / "old.db"
-    conn = sqlite3.connect(path)
-    conn.execute("CREATE TABLE holdings (symbol TEXT PRIMARY KEY, quantity INTEGER NOT NULL, cost REAL NOT NULL, bought_on TEXT NOT NULL)")
-    conn.execute("INSERT INTO holdings VALUES ('AAA', 1, 1.0, '2026-01-01')")
-    conn.commit()
-    conn.close()
-    assert PortfolioStore(path).list()[0].alerts_enabled is True
+def test_old_database_gets_alerts_column(db):
+    with db.connect() as conn:   # bảng holdings từ trước khi có bật/tắt thông báo
+        conn.execute("CREATE TABLE holdings (symbol TEXT PRIMARY KEY, quantity BIGINT NOT NULL, cost DOUBLE PRECISION NOT NULL, bought_on TEXT NOT NULL)")
+        conn.execute("INSERT INTO holdings VALUES ('AAA', 1, 1.0, '2026-01-01')")
+    assert PortfolioStore(db).list()[0].alerts_enabled is True
 
 
 def test_current_summary_lists_all_and_keeps_state(store):
@@ -216,7 +211,7 @@ def test_telegram_from_env_reads_file_each_time(tmp_path, monkeypatch):
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
-def api(tmp_path, monkeypatch):
+def api(tmp_path, monkeypatch, db, db_url):
     from fastapi.testclient import TestClient
 
     import wyckoff.web.app as web
@@ -233,9 +228,9 @@ def api(tmp_path, monkeypatch):
 
     box = {"sender": Fake()}
     monkeypatch.setattr(web, "telegram_from_env", lambda: box["sender"])
-    client = TestClient(web.create_app(web.Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"))))
+    client = TestClient(web.create_app(web.Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)))
     assert client.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 70.0, "bought_on": "2023-01-02"}).status_code == 201
-    return client, sent, box, Fake, tmp_path
+    return client, sent, box, Fake, db
 
 
 def test_api_toggle(api):
@@ -254,10 +249,10 @@ def test_api_preview_does_not_send(api):
 
 
 def test_api_send_and_log(api):
-    client, sent, _, _, tmp_path = api
+    client, sent, _, _, db = api
     r = client.post("/api/alerts/send", json={"confirm": True})
     assert r.status_code == 200 and len(sent) == 1 and "Tình trạng hiện tại" in sent[0]
-    s = PortfolioStore(tmp_path / "p.db")
+    s = PortfolioStore(db)
     assert len(s.alert_log()) == 1 and s.alert_states() == {}   # gửi tay không đổi trạng thái của lịch tự động
 
 
@@ -278,11 +273,11 @@ def test_api_send_without_config(api):
 
 
 def test_api_send_failure_is_reported_and_not_logged(api):
-    client, _, _, Fake, tmp_path = api
+    client, _, _, Fake, db = api
     Fake.fail = True
     r = client.post("/api/alerts/send", json={"confirm": True})
     assert r.status_code == 502 and "403" in r.json()["detail"]
-    assert PortfolioStore(tmp_path / "p.db").alert_log() == []
+    assert PortfolioStore(db).alert_log() == []
 
 
 def test_api_send_when_all_muted(api):

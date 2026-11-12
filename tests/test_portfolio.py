@@ -24,8 +24,8 @@ def _lv(kind, price, label="x"):
 
 # ------------------------------------------------------------------ lưu trữ
 
-def test_store_roundtrip(tmp_path):
-    s = PortfolioStore(tmp_path / "sub" / "p.db")   # tự tạo thư mục
+def test_store_roundtrip(db):
+    s = PortfolioStore(db)
     assert s.list() == []
     s.add(Holding("HPG", 2000, 22.4, "2026-08-12"))
     s.add(Holding("FPT", 300, 78.0, "2026-02-10"))
@@ -33,7 +33,7 @@ def test_store_roundtrip(tmp_path):
     with pytest.raises(DuplicateHolding):
         s.add(Holding("HPG", 1, 1.0, "2026-01-01"))
     assert s.update(Holding("HPG", 100, 20.0, "2026-01-02")) and not s.update(Holding("ZZZ", 1, 1.0, "2026-01-01"))
-    assert PortfolioStore(tmp_path / "sub" / "p.db").list()[1] == Holding("HPG", 100, 20.0, "2026-01-02")   # còn sau khi mở lại
+    assert PortfolioStore(db).list()[1] == Holding("HPG", 100, 20.0, "2026-01-02")   # còn sau khi mở lại
     assert s.delete("FPT") and not s.delete("FPT")
 
 
@@ -116,8 +116,8 @@ def test_portfolio_view_empty():
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
-def client(tmp_path) -> TestClient:
-    return TestClient(create_app(Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"))))
+def client(tmp_path, db_url) -> TestClient:
+    return TestClient(create_app(Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)))
 
 
 BODY = {"symbol": "demo", "quantity": 1000, "cost": 70.5, "bought_on": "2023-05-02"}
@@ -165,10 +165,10 @@ def test_portfolio_api_does_not_save_symbol_without_data(client: TestClient, mon
     assert r.status_code == 404 and client.get("/api/portfolio").json()["rows"] == []
 
 
-def test_portfolio_api_keeps_row_when_data_fails_later(client: TestClient, tmp_path, monkeypatch):
+def test_portfolio_api_keeps_row_when_data_fails_later(client: TestClient, db, monkeypatch):
     import wyckoff.service as service
 
-    PortfolioStore(tmp_path / "p.db").add(Holding("ZZZZ", 100, 10.0, "2026-01-01"))
+    PortfolioStore(db).add(Holding("ZZZZ", 100, 10.0, "2026-01-01"))
 
     def boom(*a, **k):
         raise RuntimeError("mạng lỗi")

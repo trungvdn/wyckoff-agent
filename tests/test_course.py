@@ -243,7 +243,7 @@ def test_store_reloads_when_source_changes(dirs):
     assert store.outline()["total_lessons"] == 7
 
 
-def test_api_course(dirs):
+def test_api_course(dirs, pg_env):
     src, out = dirs
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
     listing = c.get("/api/courses").json()
@@ -261,7 +261,7 @@ def test_api_course(dirs):
     assert c.get("/api/courses/khong-co").status_code == 404 and c.get("/api/courses/khong-co/7-1").status_code == 404
 
 
-def test_api_course_without_material(tmp_path):
+def test_api_course_without_material(tmp_path, pg_env):
     """Chưa có tài liệu (máy mới, CI): danh sách và mục lục rỗng chứ không lỗi."""
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
                                        course_slides_dir=str(tmp_path / "slides"))))

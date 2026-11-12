@@ -3,13 +3,13 @@ Email gửi qua FakeMailer, không gọi mạng."""
 from __future__ import annotations
 
 import re
-import sqlite3
 
 import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_auth import HASH, PASSWORD, USER, agree, login, settings
 from wyckoff.legal import load_docs
+from wyckoff.db import open_database
 from wyckoff.mailer import FakeMailer
 from wyckoff.portfolio import Holding, PortfolioStore
 from wyckoff.web.app import create_app
@@ -19,9 +19,9 @@ PW = "mat-khau-cua-lan"
 VERSIONS = {d.slug: d.version for d in load_docs().values()}
 
 
-def make(tmp_path, **kw):
+def make(tmp_path, db_url, **kw):
     mailer = FakeMailer()
-    app = create_app(settings(tmp_path, auth_user=USER, auth_password_hash=HASH, **kw), mailer_override=mailer)
+    app = create_app(settings(tmp_path, db_url, auth_user=USER, auth_password_hash=HASH, **kw), mailer_override=mailer)
     return TestClient(app), mailer
 
 
@@ -46,8 +46,8 @@ def new_user(c: TestClient, mailer: FakeMailer, email: str) -> None:
 
 # ------------------------------------------------------------------ đăng ký và xác minh
 
-def test_dang_ky_can_ma_moi_xac_minh_roi_moi_dang_nhap(tmp_path):
-    c, mailer = make(tmp_path)
+def test_dang_ky_can_ma_moi_xac_minh_roi_moi_dang_nhap(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     assert signup(c, "lan@vidu.vn", "WYK-SAI0-0000").status_code == 422
     assert signup(c, "lan@vidu.vn", invite(c), password="ngan").status_code == 422
     assert signup(c, "khong-phai-email", invite(c)).status_code == 422
@@ -70,8 +70,8 @@ def test_dang_ky_can_ma_moi_xac_minh_roi_moi_dang_nhap(tmp_path):
     assert login(c, "LAN@vidu.vn", PW).status_code == 200
 
 
-def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path):
-    c, mailer = make(tmp_path)
+def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     code = invite(c)
     r = signup(c, "lan@vidu.vn", code, password="mat-khau-khac-han")
@@ -81,18 +81,18 @@ def test_email_da_co_tai_khoan_tra_ket_qua_giong_nhau(tmp_path):
     assert signup(c, "moi@vidu.vn", code).status_code == 202            # mã mời chưa bị dùng
 
 
-def test_che_do_dang_ky(tmp_path):
-    c, _ = make(tmp_path, signup_mode="off")
+def test_che_do_dang_ky(tmp_path, db_url):
+    c, _ = make(tmp_path, db_url, signup_mode="off")
     assert signup(c, "lan@vidu.vn", "").status_code == 403
-    c, _ = make(tmp_path / "mo", signup_mode="open")
+    c, _ = make(tmp_path, db_url, signup_mode="open")
     assert c.get("/api/auth/session").json()["signup"] == "open"
     assert signup(c, "lan@vidu.vn", "").status_code == 202              # không cần mã mời
     with pytest.raises(Exception):
-        create_app(settings(tmp_path / "sai", signup_mode="ai-cung-duoc"))
+        create_app(settings(tmp_path, db_url, signup_mode="ai-cung-duoc"))
 
 
-def test_ma_moi_nhieu_lan_va_thu_hoi(tmp_path):
-    a = Auth(USER, HASH, str(tmp_path / "a.db"), hash_cost=2 ** 4)
+def test_ma_moi_nhieu_lan_va_thu_hoi(tmp_path, db_url):
+    a = Auth(USER, HASH, open_database(db_url), hash_cost=2 ** 4)
     code = a.create_invite(max_uses=2, note="nhóm thử")
     assert re.fullmatch(r"WYK-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}", code)
     a.signup("a@vd.vn", PW, code.lower())                 # nhập thường hay hoa đều được
@@ -106,8 +106,8 @@ def test_ma_moi_nhieu_lan_va_thu_hoi(tmp_path):
     assert [i.used for i in a.invites()] == [2, 0]
 
 
-def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path):
-    c, mailer = make(tmp_path)
+def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     signup(c, "lan@vidu.vn", invite(c))
     old = token_from(mailer.sent[-1])
     assert c.post("/api/auth/resend", json={"email": "lan@vidu.vn"}).status_code == 202
@@ -117,18 +117,20 @@ def test_gui_lai_link_va_link_cu_het_hieu_luc(tmp_path):
     assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
 
 
-def test_token_chi_luu_ban_bam(tmp_path):
-    c, mailer = make(tmp_path)
+def test_token_chi_luu_ban_bam(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     signup(c, "lan@vidu.vn", invite(c))
     token = token_from(mailer.sent[-1])
-    raw = (tmp_path / "auth.db").read_bytes()
-    assert token.encode() not in raw and PW.encode() not in raw
+    with c.app.state.auth._db.connect() as conn:
+        stored = " ".join(str(v) for t in ("auth_tokens", "accounts", "sessions")
+                          for row in conn.execute(f"SELECT * FROM {t}").fetchall() for v in row)
+    assert token not in stored and PW not in stored
 
 
 # ------------------------------------------------------------------ quên mật khẩu
 
-def test_quen_va_dat_lai_mat_khau(tmp_path):
-    c, mailer = make(tmp_path)
+def test_quen_va_dat_lai_mat_khau(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     old_session = dict(c.cookies)
     sent = len(mailer.sent)
@@ -149,16 +151,16 @@ def test_quen_va_dat_lai_mat_khau(tmp_path):
     assert login(c, "lan@vidu.vn", "mat-khau-moi-cua-lan").status_code == 200
 
 
-def test_admin_khong_dat_lai_qua_email(tmp_path):
-    c, mailer = make(tmp_path)
+def test_admin_khong_dat_lai_qua_email(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     c.post("/api/auth/forgot", json={"email": USER})
     assert mailer.sent == []
 
 
 # ------------------------------------------------------------------ giới hạn tần suất
 
-def test_gioi_han_dang_ky_theo_ip(tmp_path):
-    c, _ = make(tmp_path)
+def test_gioi_han_dang_ky_theo_ip(tmp_path, db_url):
+    c, _ = make(tmp_path, db_url)
     codes = [invite(c) for _ in range(6)]
     for i, code in enumerate(codes[:5]):
         assert signup(c, f"u{i}@vidu.vn", code).status_code == 202
@@ -168,8 +170,8 @@ def test_gioi_han_dang_ky_theo_ip(tmp_path):
 
 # ------------------------------------------------------------------ tách dữ liệu theo người dùng
 
-def test_hai_nguoi_dung_khong_thay_du_lieu_cua_nhau(tmp_path):
-    c, mailer = make(tmp_path)
+def test_hai_nguoi_dung_khong_thay_du_lieu_cua_nhau(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "a@vidu.vn")
     a_cookie = dict(c.cookies)
     assert c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 10, "bought_on": "2026-01-02"}).status_code == 201
@@ -196,15 +198,15 @@ def test_hai_nguoi_dung_khong_thay_du_lieu_cua_nhau(tmp_path):
     assert [f["name"] for f in c.get("/api/filters").json()] == ["Lọc của A"]
 
 
-def test_du_lieu_mot_nguoi_dung_cu_thuoc_ve_admin(tmp_path):
-    """File SQLite tạo trước #34 (bảng holdings không có user_key) được gán cho admin trong .env."""
-    path = tmp_path / "p.db"
-    with sqlite3.connect(path) as conn:
-        conn.execute("CREATE TABLE holdings (symbol TEXT PRIMARY KEY, quantity INTEGER NOT NULL, cost REAL NOT NULL, bought_on TEXT NOT NULL)")
+def test_du_lieu_mot_nguoi_dung_cu_thuoc_ve_admin(tmp_path, db_url):
+    """Dữ liệu tạo trước #34 (bảng holdings không có user_key) được gán cho admin trong .env."""
+    path = open_database(db_url)
+    with path.connect() as conn:   # bảng một người dùng như trước #34, chưa có schema_version
+        conn.execute("CREATE TABLE holdings (symbol TEXT PRIMARY KEY, quantity BIGINT NOT NULL, cost DOUBLE PRECISION NOT NULL, bought_on TEXT NOT NULL)")
         conn.execute("INSERT INTO holdings VALUES ('DEMO', 300, 12.5, '2026-01-02')")
-        conn.execute("CREATE TABLE rules (id INTEGER PRIMARY KEY, symbol TEXT NOT NULL, kind TEXT NOT NULL, value REAL)")
+        conn.execute("CREATE TABLE rules (id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, symbol TEXT NOT NULL, kind TEXT NOT NULL, value DOUBLE PRECISION)")
         conn.execute("INSERT INTO rules VALUES (7, 'DEMO', 'profit_pct', 10)")
-    c, mailer = make(tmp_path)
+    c, mailer = make(tmp_path, db_url)
     login(c)
     agree(c)
     assert [(r["symbol"], r["quantity"]) for r in c.get("/api/portfolio").json()["rows"]] == [("DEMO", 300)]
@@ -216,9 +218,9 @@ def test_du_lieu_mot_nguoi_dung_cu_thuoc_ve_admin(tmp_path):
     assert PortfolioStore(path, USER).list() == [Holding("DEMO", 300, 12.5, "2026-01-02")]
 
 
-def test_doi_mat_khau_admin_trong_env_dang_xuat_phien_cu(tmp_path):
-    a = Auth(USER, HASH, str(tmp_path / "a.db"), hash_cost=2 ** 4)
+def test_doi_mat_khau_admin_trong_env_dang_xuat_phien_cu(tmp_path, db_url):
+    a = Auth(USER, HASH, open_database(db_url), hash_cost=2 ** 4)
     token = a.login(USER, PASSWORD)
     assert a.valid(token)
-    b = Auth(USER, hash_password("mat-khau-moi-khac", n=2 ** 4), str(tmp_path / "a.db"), hash_cost=2 ** 4)
+    b = Auth(USER, hash_password("mat-khau-moi-khac", n=2 ** 4), open_database(db_url), hash_cost=2 ** 4)
     assert not b.valid(token) and b.login(USER, "mat-khau-moi-khac")

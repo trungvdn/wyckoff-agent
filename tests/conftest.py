@@ -13,10 +13,8 @@ os.environ["WYCKOFF_CONFIG"] = ""   # test web chạy trên Config(), dữ liệ
 os.environ["WYCKOFF_AUTH_USER"] = os.environ["WYCKOFF_AUTH_PASSWORD_HASH"] = ""
 os.environ.pop("WYCKOFF_AUTH_REQUIRED", None)
 os.environ.pop("WYCKOFF_PAYMENT_GATEWAY", None)
-# Store mới (gói đăng ký, đồng ý điều khoản) không ghi vào data/ thật khi test dùng Settings mặc định
-_TEST_DATA = __import__("tempfile").mkdtemp(prefix="wyckoff-test-")
-os.environ.setdefault("WYCKOFF_BILLING_DB", os.path.join(_TEST_DATA, "billing.db"))
-os.environ.setdefault("WYCKOFF_LEGAL_DB", os.path.join(_TEST_DATA, "legal.db"))   # gói đăng ký: luôn chạy cổng giả lập trong test
+# Test không bao giờ dùng database trong .env của máy: test cần database lấy từ fixture `db_url` / `db` bên dưới
+os.environ["WYCKOFF_DATABASE_URL"] = ""
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402
@@ -32,41 +30,94 @@ def ind(ohlcv: pd.DataFrame) -> pd.DataFrame:
     return add_indicators(ohlcv)
 
 
-# ------------------------------------------------------------------ Postgres (roadmap #39)
-# Test Postgres chạy khi có WYCKOFF_TEST_DATABASE_URL (CI luôn đặt). Database này bị xóa sạch trước mỗi test:
-# chỉ trỏ vào một database dành riêng cho test.
+# ------------------------------------------------------------------ Postgres (roadmap #39, #49)
+# Test có database chạy trên Postgres:
+# - Có WYCKOFF_TEST_DATABASE_URL (CI luôn đặt): dùng server đó.
+# - Không có: tự chạy một container Postgres tạm bằng Docker (cần Docker Desktop đang chạy), xóa khi xong.
+# Mỗi test có một schema riêng (search_path), xóa sau test, nên không đụng dữ liệu khác trên server.
+# Test engine, backtest, detector không dùng fixture này nên vẫn chạy khi không có Postgres.
 PG_TEST_URL = os.environ.get("WYCKOFF_TEST_DATABASE_URL", "").strip()
+PG_IMAGE = "postgres:17.6"
+
+
+def _docker_postgres():
+    """Chạy container Postgres tạm, trả (url, tên container). Lỗi thì ném RuntimeError có hướng dẫn."""
+    import secrets
+    import shutil
+    import subprocess
+    import time
+
+    import psycopg
+
+    if not shutil.which("docker"):
+        raise RuntimeError("Test cần Postgres: cài Docker Desktop (và mở nó) hoặc đặt WYCKOFF_TEST_DATABASE_URL (docs/database.md).")
+    name = f"wyckoff-test-{secrets.token_hex(4)}"
+    run = subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=test",
+                          "-e", "POSTGRES_USER=wyckoff", "-e", "POSTGRES_DB=wyckoff_test",
+                          "-p", "127.0.0.1::5432", PG_IMAGE], capture_output=True, text=True)
+    if run.returncode != 0:
+        raise RuntimeError(f"Không chạy được container Postgres (Docker Desktop đã mở chưa?): {run.stderr.strip()[:300]}")
+    port = subprocess.run(["docker", "port", name, "5432/tcp"], capture_output=True, text=True).stdout.strip().splitlines()[0].rsplit(":", 1)[1]
+    url = f"postgresql://wyckoff:test@127.0.0.1:{port}/wyckoff_test"
+    deadline = time.time() + 60
+    while True:
+        try:
+            psycopg.connect(url, connect_timeout=2).close()
+            return url, name
+        except psycopg.Error:
+            if time.time() > deadline:
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+                raise RuntimeError("Container Postgres không sẵn sàng sau 60 giây.") from None
+            time.sleep(0.5)
+
+
+@pytest.fixture(scope="session")
+def pg_server_url():
+    if PG_TEST_URL:
+        yield PG_TEST_URL
+        return
+    if os.environ.get("CI"):
+        pytest.fail("CI phải đặt WYCKOFF_TEST_DATABASE_URL để chạy test Postgres.")
+    try:
+        url, name = _docker_postgres()
+    except RuntimeError as exc:
+        pytest.fail(str(exc))
+    yield url
+    import subprocess
+    subprocess.run(["docker", "rm", "-f", name], capture_output=True)
 
 
 @pytest.fixture
-def pg_db():
-    if not PG_TEST_URL:
-        if os.environ.get("CI"):
-            pytest.fail("CI phải đặt WYCKOFF_TEST_DATABASE_URL để chạy test Postgres.")
-        pytest.skip("Chưa đặt WYCKOFF_TEST_DATABASE_URL")
+def db_url(pg_server_url):
+    """URL Postgres trỏ vào một schema mới, trống, chỉ của test này."""
+    import uuid
+
     import psycopg
 
     from wyckoff import db as db_mod
 
-    def drop_shared() -> None:   # Database dùng chung theo url nhớ đã migrate: bỏ đi vì schema bị xóa
-        for shared in db_mod._shared.values():
-            shared.close()
-        db_mod._shared.clear()
-
-    drop_shared()
-    with psycopg.connect(PG_TEST_URL, autocommit=True) as conn:
-        conn.execute("DROP SCHEMA public CASCADE")
-        conn.execute("CREATE SCHEMA public")
-    db = db_mod.Database.from_url(PG_TEST_URL)
-    yield db
-    db.close()
-    drop_shared()
+    schema = f"t_{uuid.uuid4().hex[:12]}"
+    with psycopg.connect(pg_server_url, autocommit=True) as conn:
+        conn.execute(f"CREATE SCHEMA {schema}")
+    sep = "&" if "?" in pg_server_url else "?"
+    url = f"{pg_server_url}{sep}options=-csearch_path%3D{schema}"
+    yield url
+    shared = db_mod._shared.pop(url, None)   # pool do create_app / script mở theo url này
+    if shared is not None:
+        shared.close()
+    with psycopg.connect(pg_server_url, autocommit=True) as conn:
+        conn.execute(f"DROP SCHEMA {schema} CASCADE")
 
 
-@pytest.fixture(params=["sqlite", "postgres"])
-def any_db(request, tmp_path):
-    """Chạy cùng một test trên SQLite và Postgres."""
-    if request.param == "postgres":
-        return request.getfixturevalue("pg_db")
-    from wyckoff.db import Database
-    return Database.sqlite(tmp_path / "data.db")
+@pytest.fixture
+def db(db_url):
+    """Database Postgres trên schema riêng của test."""
+    from wyckoff.db import open_database
+    return open_database(db_url)
+
+
+@pytest.fixture
+def pg_env(db_url, monkeypatch):
+    """Đặt WYCKOFF_DATABASE_URL cho test dựng app bằng Settings() mặc định."""
+    monkeypatch.setenv("WYCKOFF_DATABASE_URL", db_url)
+    return db_url

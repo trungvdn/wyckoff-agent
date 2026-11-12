@@ -98,7 +98,7 @@ def test_ask_rejects_unknown_event_and_field_names(payload: dict):
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
-def client() -> TestClient:
+def client(pg_env) -> TestClient:
     return TestClient(create_app(Settings(no_llm=True, no_market=True, cache_dir="cache", out_dir="output")))
 
 
@@ -165,7 +165,7 @@ def test_explanation_and_ask_without_llm(client: TestClient):
     assert client.post("/api/ask", json={"symbol": "DEMO", "question": "x" * 501}).status_code == 422
 
 
-def test_ask_uses_llm_client(ohlcv: pd.DataFrame):
+def test_ask_uses_llm_client(ohlcv: pd.DataFrame, pg_env):
     answer = json.dumps({"answer": "DEMO đang ở pha E.", "event_ids": []})
     fake = FakeClient([answer], model="fake-model")
     app = create_app(Settings(no_market=True), client_factory=lambda: (fake, ""))
@@ -189,7 +189,7 @@ def test_data_error_message_is_short(monkeypatch):
 # ------------------------------------------------------------------ trang thị trường
 
 @pytest.fixture
-def market_app(monkeypatch):
+def market_app(monkeypatch, pg_env):
     import wyckoff.service as service
 
     calls: list[bool] = []
@@ -216,12 +216,12 @@ def test_market_api(market_app):
     assert calls == [False, True]
 
 
-def test_market_api_disabled():
+def test_market_api_disabled(pg_env):
     r = TestClient(create_app(Settings(no_llm=True, no_market=True))).get("/api/market")
     assert r.status_code == 404 and "tắt" in r.json()["detail"]
 
 
-def test_market_api_source_error_is_short(monkeypatch):
+def test_market_api_source_error_is_short(monkeypatch, pg_env):
     import wyckoff.service as service
 
     def boom(*a, **k):

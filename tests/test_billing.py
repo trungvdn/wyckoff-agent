@@ -32,8 +32,8 @@ def clock() -> Clock:
 
 
 @pytest.fixture
-def store(tmp_path, clock) -> BillingStore:
-    return BillingStore(tmp_path / "billing.db", now=clock)
+def store(db, clock) -> BillingStore:
+    return BillingStore(db, now=clock)
 
 
 def pay(store: BillingStore, gw: SandboxGateway, order, **kw) -> str:
@@ -189,9 +189,8 @@ def test_giai_doan_1_chi_cho_cong_gia_lap():
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
-def client(tmp_path) -> TestClient:
-    s = Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"),
-                 scanner_db=str(tmp_path / "s.db"), auth_db=str(tmp_path / "auth.db"), billing_db=str(tmp_path / "b.db"))
+def client(tmp_path, db_url) -> TestClient:
+    s = Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)
     return TestClient(create_app(s))
 
 

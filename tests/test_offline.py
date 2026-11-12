@@ -45,7 +45,7 @@ def test_offline_missing_symbol_is_404_with_clear_message(tmp_path):
     assert e.value.status == 404 and "đồng bộ" in str(e.value)
 
 
-def test_api_offline_shows_data_date(tmp_path, ohlcv):
+def test_api_offline_shows_data_date(tmp_path, ohlcv, pg_env):
     save_cache(ohlcv, cache_path(tmp_path, "HPG"))
     app = create_app(Settings(no_llm=True, no_market=True, offline=True, cache_dir=str(tmp_path), out_dir=str(tmp_path)))
     client = TestClient(app)

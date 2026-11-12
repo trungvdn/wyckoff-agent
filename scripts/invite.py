@@ -5,7 +5,7 @@
     python scripts/invite.py --list                     # danh sách mã mời và tài khoản
     python scripts/invite.py --revoke WYK-ABCD-EFGH     # thu hồi một mã
 
-Dùng chung database với máy chủ (file data/auth.db hoặc WYCKOFF_DATABASE_URL).
+Dùng chung database Postgres với máy chủ (WYCKOFF_DATABASE_URL).
 """
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from wyckoff.db import DatabaseConfigError  # noqa: E402
 from wyckoff.web.auth import Auth, AuthConfigError  # noqa: E402
 from wyckoff.web.store import Settings, database  # noqa: E402
 
@@ -31,8 +32,8 @@ def main() -> int:
 
     s = Settings()
     try:
-        auth = Auth(s.auth_user, s.auth_password_hash, database(s, s.auth_db))
-    except AuthConfigError as exc:
+        auth = Auth(s.auth_user, s.auth_password_hash, database(s))
+    except (AuthConfigError, DatabaseConfigError) as exc:
         print(f"Lỗi cấu hình: {exc}", file=sys.stderr)
         return 2
     if not auth.enabled:
