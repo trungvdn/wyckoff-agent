@@ -563,6 +563,38 @@ export interface CourseProgress {
   done: string[];
   /** Bài mở gần nhất và slide đang xem (tính từ 0) */
   last: { id: string; slide: number } | null;
+  /** Kết quả quiz theo mã bài (#45); bài chưa làm quiz không có trong bảng */
+  quiz: Record<string, QuizResultSummary>;
+}
+
+// Quiz trắc nghiệm theo bài (wyckoff/course.py, #45)
+/** Lần nộp gần nhất và điểm cao nhất của người dùng cho một bài. */
+export interface QuizResultSummary {
+  count: number;
+  score: number;
+  total: number;
+  best: number;
+  /** ISO, giờ VN */
+  at: string;
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+}
+
+export interface Quiz {
+  lesson: LessonRef;
+  questions: QuizQuestion[];
+  result: QuizResultSummary | null;
+}
+
+export interface QuizGraded {
+  score: number;
+  total: number;
+  /** Theo thứ tự câu hỏi; `chosen`, `answer` là chỉ số trong `options` */
+  results: { chosen: number; answer: number; correct: boolean; explain: string; evidence: string }[];
+  result: QuizResultSummary;
 }
 
 // Bài tập đánh dấu sự kiện (wyckoff/exercises.py, #45)
@@ -638,7 +670,7 @@ export interface CourseOutline extends CourseInfo {
   chapters: {
     number: number;
     title: string;
-    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource })[] }[];
+    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number })[] }[];
   }[];
   total_lessons: number;
 }
@@ -651,6 +683,8 @@ export interface CourseLesson extends LessonRef {
   slides: Slide[];
   source: SlideSource;
   markdown: string;
+  /** Số câu quiz; 0 là bài chưa có quiz */
+  quiz: number;
   prev: LessonRef | null;
   next: LessonRef | null;
 }

@@ -5,7 +5,7 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { useCourseProgress } from "@/lib/course";
 import { COURSE_HREF, exercisesHref, lessonHref } from "@/lib/market";
-import type { CourseOutline } from "@/lib/types";
+import type { CourseOutline, QuizResultSummary } from "@/lib/types";
 
 type Chapter = CourseOutline["chapters"][number];
 
@@ -19,6 +19,16 @@ function Bar({ value, total }: { value: number; total: number }) {
   );
 }
 
+/** Điểm quiz cao nhất của bài, hoặc "Quiz" khi bài có quiz mà chưa làm. */
+function QuizBadge({ result }: { result?: QuizResultSummary }) {
+  return (
+    <span className={cx("mr-2 rounded-full border px-2 py-0.5 font-mono text-xs tabular-nums", result ? (result.best === result.total ? "border-pos-dim text-pos" : "border-line-strong text-fg-2") : "border-line text-muted")}>
+      {result ? <>Quiz {result.best}/{result.total}<span className="sr-only"> câu đúng (lần cao nhất)</span></> : "Quiz"}
+      <span className="sr-only">, </span>
+    </span>
+  );
+}
+
 /** /khoa-hoc/<khóa>: tiến độ, thẻ từng chương, danh sách bài theo Part. Tiến độ đọc từ server (#45). */
 export function CourseOverview({ outline }: { outline: CourseOutline }) {
   const progress = useCourseProgress(outline.id);
@@ -29,6 +39,8 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
   const last = all.find((x) => x.id === progress.last?.id);
   const resume = last && !done.has(last.id) ? last : (all.find((x) => !done.has(x.id)) ?? all[0]);
   const started = doneCount > 0 || progress.last !== null;
+  const quizLessons = all.filter((x) => x.quiz > 0);
+  const quizDone = quizLessons.filter((x) => progress.quiz[x.id]).length;
 
   return (
     <>
@@ -44,6 +56,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
             <p className="m-0 max-w-2xl leading-relaxed text-fg-2">{outline.description}</p>
             <p className="m-0 text-[13px] text-muted">
               {outline.chapters.length} chương · {outline.total_lessons} bài · đã học {doneCount}
+              {quizLessons.length > 0 && ` · quiz đã làm ${quizDone}/${quizLessons.length} bài`}
             </p>
             <div className="w-full max-w-sm"><Bar value={doneCount} total={outline.total_lessons} /></div>
           </div>
@@ -107,6 +120,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
                             {done.has(x.id) && <span className="sr-only"> (đã học)</span>}
                           </span>
                           <span className="flex-none text-right text-[13px] text-muted">
+                            {x.quiz > 0 && <QuizBadge result={progress.quiz[x.id]} />}
                             {x.slides} slide
                             <span className={cx("ml-2 max-sm:hidden", x.source === "llm" ? "text-pos" : "text-faint")}>{x.source === "llm" ? "AI soạn" : "theo mẫu"}</span>
                           </span>

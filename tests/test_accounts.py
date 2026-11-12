@@ -2,6 +2,7 @@
 Email gửi qua FakeMailer, không gọi mạng."""
 from __future__ import annotations
 
+import json
 import re
 
 import pytest
@@ -227,24 +228,32 @@ def test_doi_mat_khau_admin_trong_env_dang_xuat_phien_cu(tmp_path, db_url):
 
 
 def test_tien_do_khoa_hoc_tach_theo_nguoi_dung(tmp_path, db_url):
-    """Tiến độ khóa học (#45) của người này không hiện với người khác."""
+    """Tiến độ khóa học và điểm quiz (#45) của người này không hiện với người khác."""
     src = tmp_path / "course"
     src.mkdir()
     (src / "chapter-01-intro.md").write_text("# Chương 1 – Thử\n\n## 1. Một\n\n- a\n\n## 2. Hai\n\n- b\n", encoding="utf-8")
+    quiz = [{"question": f"Câu {k}?", "options": ["a", "b", "c"], "answer": 1, "explain": "Vì bài ghi b.", "evidence": "b"}
+            for k in range(3)]
+    (tmp_path / "slides" / "quiz").mkdir(parents=True)
+    (tmp_path / "slides" / "quiz" / "1-2.json").write_text(json.dumps({"version": 1, "questions": quiz}), encoding="utf-8")
     c, mailer = make(tmp_path, db_url, course_dir=str(src), course_slides_dir=str(tmp_path / "slides"))
     new_user(c, mailer, "a@vidu.vn")
     a_cookie = dict(c.cookies)
     body = {"lesson_id": "1-2", "slide": 1, "finished": True}
     assert c.put("/api/courses/wyckoff/progress", json=body).json()["done"] == ["1-2"]
+    assert c.post("/api/courses/wyckoff/1-2/quiz/attempts", json={"answers": [1, 1, 0]}).json()["score"] == 2
 
     c.cookies.clear()
     new_user(c, mailer, "b@vidu.vn")
-    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None}
+    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}}
+    assert c.get("/api/courses/wyckoff/1-2/quiz").json()["result"] is None
     c.put("/api/courses/wyckoff/progress", json={"lesson_id": "1-1", "slide": 0})
 
     c.cookies.clear()
     c.cookies.update(a_cookie)
-    assert c.get("/api/courses/wyckoff/progress").json() == {"done": ["1-2"], "last": {"id": "1-2", "slide": 1}}
+    mine = c.get("/api/courses/wyckoff/progress").json()
+    assert (mine["done"], mine["last"]) == (["1-2"], {"id": "1-2", "slide": 1})
+    assert {k: mine["quiz"]["1-2"][k] for k in ("count", "score", "total", "best")} == {"count": 1, "score": 2, "total": 3, "best": 2}
 
 
 def test_bai_tap_tach_theo_nguoi_dung(tmp_path, db_url):
