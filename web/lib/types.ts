@@ -511,6 +511,73 @@ export interface ScanData {
   sma_periods: [number, number];
 }
 
+// Khóa học (wyckoff/course.py)
+export type SlideKind = "title" | "bullets" | "flow" | "compare" | "quote" | "schematic" | "summary";
+export type SlideSource = "llm" | "template";
+
+export interface Slide {
+  kind: SlideKind;
+  title: string;
+  /** title: câu dẫn; quote: câu trích nguyên văn */
+  text: string;
+  items: string[];
+  left_label: string;
+  left: string[];
+  right_label: string;
+  right: string[];
+  diagram: "" | "accumulation" | "distribution";
+  /** Điểm (SC, Spring...) hoặc pha (A–E) được tô sáng trên sơ đồ */
+  highlight: string;
+  /** Lời giảng; rỗng với slide theo mẫu */
+  notes: string;
+}
+
+export interface LessonRef {
+  id: string;
+  /** "5.24"; rỗng với bài mở đầu Part */
+  number: string;
+  title: string;
+}
+
+/** Thông tin chung của một khóa học (wyckoff/course.py::COURSES). */
+export interface CourseInfo {
+  id: string;
+  title: string;
+  provider: string;
+  /** Loại nội dung hiện trên thẻ, ví dụ "Khóa học" */
+  kind: string;
+  description: string;
+}
+
+/** Thẻ khóa học ở trang danh sách. */
+export interface CourseSummary extends CourseInfo {
+  chapters: number;
+  total_lessons: number;
+  /** Mã mọi bài, để tính tiến độ từ localStorage */
+  lesson_ids: string[];
+}
+
+export interface CourseOutline extends CourseInfo {
+  chapters: {
+    number: number;
+    title: string;
+    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource })[] }[];
+  }[];
+  total_lessons: number;
+}
+
+export interface CourseLesson extends LessonRef {
+  course: { id: string; title: string };
+  chapter: { number: number; title: string };
+  part: { number: string; title: string };
+  siblings: LessonRef[];
+  slides: Slide[];
+  source: SlideSource;
+  markdown: string;
+  prev: LessonRef | null;
+  next: LessonRef | null;
+}
+
 export interface SavedFilter<F = unknown> {
   id: number;
   name: string;

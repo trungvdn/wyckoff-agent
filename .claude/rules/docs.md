@@ -22,7 +22,7 @@ paths:
 
 ## Tài liệu theo tính năng
 
-- Đổi giao diện hoặc API thì cập nhật `docs/handoff-dashboard.md` (đặc tả và bảng API) trong cùng thay đổi; lọc cổ phiếu: `docs/screener.md`; cảnh báo: `docs/alerts.md`; triển khai: `docs/deploy.md`.
+- Đổi giao diện hoặc API thì cập nhật `docs/handoff-dashboard.md` (đặc tả và bảng API) trong cùng thay đổi; lọc cổ phiếu: `docs/screener.md`; cảnh báo: `docs/alerts.md`; khóa học: `docs/course.md`; triển khai: `docs/deploy.md`.
 - Đổi logic sự kiện, giai đoạn hay đánh giá lại thì cập nhật `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 - File `docs/h*-preregistration.md` là bản chốt trước khi chạy: không sửa quy tắc sau khi đã có kết quả, chỉ thêm phần kết quả hoặc ghi chú có ngày.
 - Thêm lệnh, module hay quy ước quan trọng thì cập nhật `CLAUDE.md` hoặc rule tương ứng trong `.claude/rules/`.

@@ -22,7 +22,7 @@ Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts
 - Breakpoint `wide` (> 1080px) khai báo trong `globals.css`; giao diện phải dùng được ở màn hình hẹp.
 - Dùng lại `components/ui` (`Button`, `Card`, `Skeleton`) trước khi viết thành phần mới.
 - Chữ trên giao diện viết tiếng Việt. Không có lời khuyên mua bán hay xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa.
-- Trang `/danh-muc` và `/loc-co-phieu` tự có hàng tiêu đề nên `Header` trả `null` ở hai trang này; thêm trang tương tự thì cập nhật `Header`.
+- Trang `/danh-muc`, `/loc-co-phieu` và các trang `/khoa-hoc` tự có hàng tiêu đề nên `Header` trả `null` ở các trang này; thêm trang tương tự thì cập nhật `Header`.
 - Trang `/dang-nhap` không có `Sidebar` và `Header`. `proxy.ts` chỉ điều hướng; dữ liệu do FastAPI khóa. Trang server gọi API qua `lib/api.ts` để cookie phiên được chuyển tiếp, không tự `fetch` thẳng FastAPI.
 
 ## Kiểm tra trước khi xong
