@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import type { Subscription } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, BILLING_HREF, LOGIN_HREF, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, BILLING_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -67,14 +67,14 @@ export function Sidebar() {
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<Subscription | null>(null);
   useEffect(() => {
-    if (pathname === LOGIN_HREF) return;
+    if (isBarePage(pathname)) return;
     const ctrl = new AbortController();
     const load = () => { getSubscription(ctrl.signal).then(setSub).catch(() => {}); };
     load();
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
   }, [pathname]);
-  if (pathname === LOGIN_HREF) return null;
+  if (isBarePage(pathname)) return null;
   return (
     <aside className="flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0 xl:sticky xl:top-0 xl:h-screen xl:w-[220px] xl:flex-none xl:gap-6 xl:border-r xl:px-4 xl:py-6">
       <a

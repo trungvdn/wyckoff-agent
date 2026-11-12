@@ -10,7 +10,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     WYCKOFF_PORTFOLIO_DB=/data/portfolio/portfolio.db \
     WYCKOFF_AUTH_DB=/data/portfolio/auth.db \
     WYCKOFF_SCANNER_DB=/data/portfolio/scanner.db \
-    WYCKOFF_BILLING_DB=/data/portfolio/billing.db
+    WYCKOFF_BILLING_DB=/data/portfolio/billing.db \
+    WYCKOFF_LEGAL_DB=/data/portfolio/legal.db
 
 WORKDIR /app
 COPY requirements-prod.txt .

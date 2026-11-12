@@ -4,7 +4,7 @@ Roadmap #39. Dữ liệu người dùng (danh mục, quy tắc bán, cảnh báo
 
 | | Khi nào | Nơi lưu |
 |---|---|---|
-| SQLite | Không đặt `WYCKOFF_DATABASE_URL` (mặc định trên máy phát triển và trong `pytest`) | Mỗi phần một file như trước: `data/portfolio.db`, `data/scanner.db`, `data/auth.db`, `data/billing.db` |
+| SQLite | Không đặt `WYCKOFF_DATABASE_URL` (mặc định trên máy phát triển và trong `pytest`) | Mỗi phần một file như trước: `data/portfolio.db`, `data/scanner.db`, `data/auth.db`, `data/billing.db`, `data/legal.db` |
 | Postgres | Đặt `WYCKOFF_DATABASE_URL=postgresql://...` (server chạy bằng Docker Compose) | Mọi phần chung một database; tên bảng không trùng nhau |
 
 Lý do chuyển: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `scan_market.py`, `send_alerts.py`) dễ gặp khóa ghi của SQLite. Postgres cũng cho sao lưu một chỗ bằng `pg_dump`.
@@ -46,7 +46,7 @@ python scripts/migrate_to_postgres.py --dry-run   # đếm số dòng sẽ chép
 python scripts/migrate_to_postgres.py             # chép vào WYCKOFF_DATABASE_URL
 ```
 
-- Đọc 4 file SQLite theo `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`, `WYCKOFF_AUTH_DB`, `WYCKOFF_BILLING_DB`. File nào không có thì bỏ qua.
+- Đọc các file SQLite theo `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`, `WYCKOFF_AUTH_DB`, `WYCKOFF_BILLING_DB`, `WYCKOFF_LEGAL_DB`. File nào không có thì bỏ qua.
 - Chép trong một giao dịch, giữ nguyên `id`, đặt lại bộ đếm `id`, rồi so số dòng từng bảng. Lệch thì hủy toàn bộ, không ghi gì.
 - Bảng đích đã có dữ liệu thì dừng, để không trộn hay ghi đè.
 - File SQLite giữ nguyên để quay lại được, chỉ được thêm bảng `schema_version` và cột còn thiếu như máy chủ vẫn tự làm. Muốn quay về SQLite thì bỏ `WYCKOFF_DATABASE_URL`; dữ liệu ghi trên Postgres sau đó không tự chép ngược lại.

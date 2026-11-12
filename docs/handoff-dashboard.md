@@ -17,6 +17,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | StagePhaseCard, EventsCard, Banner | `components/dashboard/*` | Server |
 | ScenarioCard, AskAgent (dùng chung diễn giải qua ExplanationContext) | `components/dashboard/*` | Client |
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
+| Trang văn bản pháp lý (`/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru`) và trang đồng ý `/dong-y` | `app/dieu-khoan/` ..., `app/dong-y/`, `components/legal/*` | Server + client (form đồng ý) |
 | Trang Gói dịch vụ và phiếu thu | `app/goi-dang-ky/`, `components/billing/*` | Server + client (thanh toán) |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
@@ -175,6 +176,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
+| GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
+| GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |
 | GET | `/api/billing` | Trang Gói dịch vụ: `user`, `gateway`, `sandbox`, `today`, `subscription`, `plans`, `orders` ([chi tiết](subscription.md)) |
 | GET | `/api/plans`, `/api/subscription` | Bảng giá kèm `per_day`, `savings_pct`, `new_end`; gói hiện tại `{status, plan_name, start, end, days_left, total_days}` |
 | GET, POST | `/api/orders` | Lịch sử đơn; tạo đơn `{plan_id, confirm: true}` → đơn kèm `qr`, `transfer_note`, `expires` |
@@ -276,6 +279,17 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | "Đạt từ" | Phiên đầu của chuỗi đạt liên tục đến nay, không sớm hơn ngày mua. Mức vô hiệu tính theo mức của phiên cuối vì không lưu mức của các phiên trước |
 | "Vừa đạt" | Quy tắc giá: chuỗi đạt dài 1 phiên. Quy tắc giai đoạn: phiên trước chưa đạt. Không lưu lịch sử; giá quay lại thì về "Chưa đạt" |
 | Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó |
+
+## Văn bản pháp lý và trang đồng ý
+
+Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu trái và thanh mã (`isBarePage` trong `lib/market.ts`).
+
+| Thành phần | Hành vi |
+|---|---|
+| `/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru` | Xem được khi chưa đăng nhập. Hàng link giữa ba văn bản và về trang chủ; băng "Bản nháp"; cảnh báo khi chưa điền đơn vị vận hành, email liên hệ; tiêu đề, phiên bản, ngày cập nhật; nội dung Markdown (`components/legal/Markdown.tsx`: tiêu đề, đoạn, danh sách, bảng, đậm, link; không chèn HTML) |
+| `/dong-y` | Đăng nhập xong mà chưa đồng ý bản hiện hành thì `proxy.ts` chuyển tới đây (kèm `?next=`). Ba văn bản mở ở thẻ mới, nhãn "Mới" cho văn bản vừa tăng phiên bản; ô tích "Tôi đã đọc và đồng ý..." bật nút "Đồng ý và tiếp tục"; nút Đăng xuất. Đã đồng ý thì trang tự chuyển tiếp |
+| API trả 403 `consent_required` giữa chừng | `lib/api.ts` chuyển tới `/dong-y?next=<trang đang mở>` |
+| Chân trang | Dòng miễn trừ và link tới ba văn bản, trên mọi trang |
 
 ## Gói dịch vụ
 

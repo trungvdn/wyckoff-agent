@@ -7,6 +7,28 @@ export interface SessionInfo {
   enabled: boolean;
   authenticated: boolean;
   username: string | null;
+  consent_pending: boolean;
+}
+
+// Điều khoản, quyền riêng tư, miễn trừ (#40)
+export interface LegalDocSummary {
+  slug: string;
+  title: string;
+  version: number;
+  updated: string;
+}
+
+export interface LegalDoc extends LegalDocSummary {
+  markdown: string;
+  draft: boolean;
+  missing_contact: boolean;
+}
+
+export interface ConsentStatus {
+  required: boolean;
+  pending: LegalDocSummary[];
+  docs: LegalDocSummary[];
+  history: { doc: string; version: number; accepted_at: string }[];
 }
 
 export interface Bar {

@@ -30,7 +30,8 @@ def make_auth(tmp_path, **kw) -> Auth:
 
 def settings(tmp_path, **kw) -> Settings:
     base = dict(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"),
-                scanner_db=str(tmp_path / "s.db"), auth_db=str(tmp_path / "auth.db"))
+                scanner_db=str(tmp_path / "s.db"), auth_db=str(tmp_path / "auth.db"),
+                billing_db=str(tmp_path / "b.db"), legal_db=str(tmp_path / "legal.db"))
     return Settings(**{**base, **kw})
 
 
@@ -41,6 +42,13 @@ def client(tmp_path) -> TestClient:
 
 def login(c: TestClient, username: str = USER, password: str = PASSWORD):
     return c.post("/api/auth/login", json={"username": username, "password": password})
+
+
+def agree(c: TestClient) -> None:
+    """Đồng ý điều khoản bản hiện hành (#40) để mở các route dữ liệu."""
+    docs = c.get("/api/legal").json()
+    r = c.post("/api/legal/consent", json={"confirm": True, "versions": {d["slug"]: d["version"] for d in docs}})
+    assert r.status_code == 200
 
 
 # ------------------------------------------------------------------ băm mật khẩu
@@ -138,7 +146,8 @@ def test_success_resets_failure_count(tmp_path):
 def test_api_open_when_auth_disabled(tmp_path):
     c = TestClient(create_app(settings(tmp_path)))
     assert c.get("/api/portfolio").status_code == 200
-    assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None}
+    assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None,
+                                                 "consent_pending": False}
     assert login(c).status_code == 409
 
 
@@ -164,17 +173,21 @@ def test_every_route_locked_except_public(client):
 
 def test_public_paths(client):
     assert client.get("/api/health").status_code == 200
-    assert client.get("/api/auth/session").json() == {"enabled": True, "authenticated": False, "username": None}
+    assert client.get("/api/auth/session").json() == {"enabled": True, "authenticated": False, "username": None,
+                                                      "consent_pending": False}
+    assert client.get("/api/legal").status_code == 200 and client.get("/api/legal/mien-tru").status_code == 200
     assert client.post("/api/auth/logout").status_code == 204
 
 
 def test_login_sets_cookie_and_unlocks(client):
     r = login(client)
-    assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER}
+    assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER,
+                                                 "consent_pending": True}
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=") and "HttpOnly" in cookie and "SameSite=lax" in cookie
     assert "Max-Age=2592000" in cookie and "Secure" not in cookie
     assert PASSWORD not in r.text and HASH not in r.text
+    agree(client)
     assert client.get("/api/portfolio").status_code == 200
     assert client.get("/api/auth/session").json()["authenticated"] is True
 
