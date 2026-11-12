@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { LessonHint, LessonLink } from "@/components/course/LessonLink";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtPrice } from "@/lib/format";
 import type { Confidence, PhaseInfo, StageInfo, StepStatus, TrendStrength } from "@/lib/types";
@@ -97,7 +98,11 @@ function AccumulationPhase({ stage, phase: p, confidence: c, heading }: { stage:
       <div className="flex items-end justify-between gap-3">
         <div className="flex-1">
           <p className="m-0 text-[13px] text-muted">{heading}</p>
-          <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">{p.title}</p>
+          <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">
+            <LessonLink group="accumulation" label={p.phase ?? ""}>
+              {p.title}
+            </LessonLink>
+          </p>
         </div>
         <div className="flex flex-col items-end gap-1">
           {(c.score != null || !stage.evidence) && (
@@ -129,7 +134,11 @@ function DistributionPhase({ phase: d, heading }: { phase: NonNullable<StageInfo
     <div className="flex flex-col gap-3">
       <div>
         <p className="m-0 text-[13px] text-muted">{heading}</p>
-        <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">{d.title}</p>
+        <p className="m-0 text-[22px] leading-tight font-bold tracking-tight">
+          <LessonLink group="distribution" label={d.phase ?? ""}>
+            {d.title}
+          </LessonLink>
+        </p>
       </div>
       <p className="m-0 leading-relaxed text-fg-2">
         {d.reason}.{d.since ? ` Từ ${fmtDate(d.since)}.` : ""}
@@ -151,6 +160,7 @@ function EvidenceDetails({ verdict: v }: { verdict: Verdict }) {
       <div className="mt-2 flex flex-col gap-2">
         <ConditionList conditions={v.conditions} />
         {v.supporting.length > 0 && <p className="m-0 text-[13px] text-muted">Sự kiện làm bằng chứng, không bắt buộc: {v.supporting.join(", ")}.</p>}
+        <LessonHint group="structures" label={shortType(v)} />
       </div>
     </details>
   );

@@ -25,6 +25,7 @@ from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
 from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
 from wyckoff.course import CourseNotFound, CourseStore
+from wyckoff.course_progress import CourseProgressStore
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -134,6 +135,25 @@ class NewOrder(BaseModel):
 
 
 MAX_FILTER_JSON = 4000
+MAX_SLIDE_INDEX = 99          # slide đang xem tính từ 0; một bài tối đa 14 slide (course.MAX_SLIDES)
+MAX_IMPORT_LESSONS = 1000
+
+
+class LessonPosition(BaseModel):
+    id: str = Field(min_length=1, max_length=16)
+    slide: int = Field(ge=0, le=MAX_SLIDE_INDEX)
+
+
+class ProgressBody(BaseModel):
+    lesson_id: str = Field(min_length=1, max_length=16)
+    slide: int = Field(ge=0, le=MAX_SLIDE_INDEX)
+    finished: bool = False
+
+
+class ProgressImport(BaseModel):
+    """Tiến độ cũ ở localStorage của trình duyệt (trước #45)."""
+    done: list[str] = Field(default_factory=list, max_length=MAX_IMPORT_LESSONS)
+    last: LessonPosition | None = None
 
 
 class RuleFields(BaseModel):
@@ -196,6 +216,7 @@ def create_app(settings: Settings | None = None,
     tz = ZoneInfo(cfg.data.timezone)
     billing = BillingStore(db, now=lambda: datetime.now(tz))
     app.state.billing = billing
+    course_progress = CourseProgressStore(db, now=lambda: datetime.now(tz))
     legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
     consents = ConsentStore(db, legal_docs, now=lambda: datetime.now(tz))
     app.state.consents = consents
@@ -643,6 +664,35 @@ def create_app(settings: Settings | None = None,
     def course_outline(course_id: str) -> dict[str, Any]:
         """Mục lục một khóa: chương, Part, bài, số slide. Chưa có tài liệu thì `chapters` rỗng."""
         return course_store(course_id).outline()
+
+    # Khai báo trước route bài học: "links", "progress" không phải mã bài
+    @app.get("/api/courses/{course_id}/links")
+    def course_links(course_id: str) -> dict[str, Any]:
+        """Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học (#45). Chưa có tài liệu thì mọi nhóm rỗng."""
+        return course_store(course_id).links()
+
+    def my_progress(course_id: str) -> CourseProgressStore:
+        course_store(course_id)   # 404 nếu không có khóa
+        return course_progress.for_user(current_user())
+
+    @app.get("/api/courses/{course_id}/progress")
+    def progress_get(course_id: str) -> dict[str, Any]:
+        return my_progress(course_id).get(course_id)
+
+    @app.put("/api/courses/{course_id}/progress")
+    def progress_record(course_id: str, body: ProgressBody) -> dict[str, Any]:
+        store_ = my_progress(course_id)
+        if body.lesson_id not in courses[course_id].lesson_ids():
+            raise HTTPException(404, "Không có bài học này.")
+        return store_.record(course_id, body.lesson_id, body.slide, body.finished)
+
+    @app.post("/api/courses/{course_id}/progress/import")
+    def progress_import(course_id: str, body: ProgressImport) -> dict[str, Any]:
+        """Gộp tiến độ cũ ở trình duyệt; bài không còn trong tài liệu thì bỏ qua."""
+        store_ = my_progress(course_id)
+        known = courses[course_id].lesson_ids()
+        last = body.last.model_dump() if body.last and body.last.id in known else None
+        return store_.merge(course_id, [x for x in body.done if x in known], last)
 
     @app.get("/api/courses/{course_id}/{lesson_id}")
     def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:

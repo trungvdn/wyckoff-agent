@@ -1,63 +1,142 @@
 "use client";
 
-// Tiến độ học của từng khóa lưu ở localStorage của trình duyệt (giai đoạn 1 chỉ có một người dùng; #45 chuyển lên server).
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+// Tiến độ học lưu ở server theo tài khoản (#45), đồng bộ giữa các máy. Trước #45 tiến độ nằm ở localStorage:
+// lần đầu tải, bản đó được gộp lên server (POST .../progress/import) rồi xóa khỏi trình duyệt.
+// Kèm bảng nhãn dashboard -> bài học (GET .../links), tải một lần cho mỗi khóa.
+import { useCallback, useSyncExternalStore } from "react";
+import { getCourseLinks, getCourseProgress, importCourseProgress, recordCourseProgress } from "./api";
+import type { CourseLinks, CourseProgress } from "./types";
 
-const key = (courseId: string) => `wyckoff.course.${courseId}.v1`;
-const EMPTY = '{"done":[],"last":null}';
+export type { CourseProgress } from "./types";
 
-export interface CourseProgress {
-  /** Mã các bài đã xem tới slide cuối */
-  done: string[];
-  /** Bài mở gần nhất và slide đang xem (tính từ 0) */
-  last: { id: string; slide: number } | null;
+/** Khóa học mà nhãn trên dashboard trỏ tới. */
+export const DASHBOARD_COURSE = "wyckoff";
+
+const EMPTY: CourseProgress = { done: [], last: null };
+const legacyKey = (courseId: string) => `wyckoff.course.${courseId}.v1`;
+
+interface Entry {
+  value: CourseProgress;
+  /** Đang tải hoặc đã tải xong; lỗi thì về null để lần sau thử lại */
+  loading: Promise<void> | null;
+  /** Số lần ghi; chỉ lần ghi mới nhất được lấy kết quả server đè lên */
+  seq: number;
+  /** Chuỗi ghi tuần tự, để các PUT tới server đúng thứ tự xem slide */
+  queue: Promise<unknown>;
 }
 
+const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
 
-function read(courseId: string): string {
-  try {
-    return window.localStorage.getItem(key(courseId)) ?? EMPTY;
-  } catch {
-    return EMPTY; // trình duyệt chặn localStorage
+function entry(courseId: string): Entry {
+  let e = entries.get(courseId);
+  if (!e) {
+    e = { value: EMPTY, loading: null, seq: 0, queue: Promise.resolve() };
+    entries.set(courseId, e);
   }
+  return e;
 }
 
-function parse(raw: string): CourseProgress {
+function set(courseId: string, value: CourseProgress) {
+  entry(courseId).value = value;
+  listeners.forEach((fn) => fn());
+}
+
+/** Tiến độ cũ ở localStorage; không có hoặc hỏng thì null. */
+function readLegacy(courseId: string): CourseProgress | null {
   try {
+    const raw = window.localStorage.getItem(legacyKey(courseId));
+    if (raw == null) return null;
     const v = JSON.parse(raw) as Partial<CourseProgress>;
     const done = Array.isArray(v.done) ? v.done.filter((x): x is string => typeof x === "string") : [];
-    const last = v.last && typeof v.last.id === "string" && Number.isInteger(v.last.slide) ? { id: v.last.id, slide: v.last.slide } : null;
+    const last = v.last && typeof v.last.id === "string" && Number.isInteger(v.last.slide) && v.last.slide >= 0 ? { id: v.last.id, slide: v.last.slide } : null;
     return { done, last };
   } catch {
-    return { done: [], last: null };
+    return null; // trình duyệt chặn localStorage hoặc dữ liệu hỏng
   }
 }
 
-function subscribe(onChange: () => void) {
-  listeners.add(onChange);
-  window.addEventListener("storage", onChange);
-  return () => {
-    listeners.delete(onChange);
-    window.removeEventListener("storage", onChange);
-  };
-}
-
-/** Tiến độ của một khóa; trên server và lúc hydrate trả về tiến độ rỗng. */
-export function useCourseProgress(courseId: string): CourseProgress {
-  const snapshot = useCallback(() => read(courseId), [courseId]);
-  const raw = useSyncExternalStore(subscribe, snapshot, () => EMPTY);
-  return useMemo(() => parse(raw), [raw]);
-}
-
-/** Ghi nhận slide đang xem; `finished` đánh dấu bài đã học xong. */
-export function recordProgress(courseId: string, id: string, slide: number, finished: boolean) {
-  const current = parse(read(courseId));
-  const done = finished && !current.done.includes(id) ? [...current.done, id] : current.done;
+function dropLegacy(courseId: string) {
   try {
-    window.localStorage.setItem(key(courseId), JSON.stringify({ done, last: { id, slide } } satisfies CourseProgress));
+    window.localStorage.removeItem(legacyKey(courseId));
   } catch {
-    return;
+    // không xóa được thì lần sau gộp lại; server bỏ qua bài đã có
   }
-  listeners.forEach((fn) => fn());
+}
+
+function load(courseId: string): Promise<void> {
+  const e = entry(courseId);
+  e.loading ??= (async () => {
+    try {
+      const old = readLegacy(courseId);
+      const seq = e.seq;
+      const value = old ? await importCourseProgress(courseId, old) : await getCourseProgress(courseId);
+      if (old) dropLegacy(courseId);
+      if (e.seq === seq) set(courseId, value); // đã ghi trong lúc tải thì giữ bản vừa ghi
+    } catch {
+      e.loading = null;
+    }
+  })();
+  return e.loading;
+}
+
+/** Tiến độ của một khóa; trên server và trước khi tải xong trả về tiến độ rỗng. */
+export function useCourseProgress(courseId: string): CourseProgress {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      listeners.add(onChange);
+      void load(courseId);
+      return () => listeners.delete(onChange);
+    },
+    [courseId],
+  );
+  const snapshot = useCallback(() => entry(courseId).value, [courseId]);
+  return useSyncExternalStore(subscribe, snapshot, () => EMPTY);
+}
+
+/** Ghi nhận slide đang xem; `finished` đánh dấu bài đã học xong. Hiện ngay trên giao diện rồi gửi lên server. */
+export function recordProgress(courseId: string, id: string, slide: number, finished: boolean) {
+  const e = entry(courseId);
+  const current = e.value;
+  const done = finished && !current.done.includes(id) ? [...current.done, id] : current.done;
+  const seq = ++e.seq;
+  set(courseId, { done, last: { id, slide } });
+  e.queue = e.queue
+    .then(() => load(courseId))
+    .then(() => recordCourseProgress(courseId, id, slide, finished))
+    .then((value) => {
+      if (e.seq === seq) set(courseId, value);
+    })
+    .catch(() => {
+      // mất kết nối: giữ bản trên giao diện, lần ghi sau gửi lại vị trí mới nhất
+    });
+}
+
+const links = new Map<string, CourseLinks | "loading">();
+const linkListeners = new Set<() => void>();
+
+function loadLinks(courseId: string) {
+  if (links.has(courseId)) return;
+  links.set(courseId, "loading");
+  getCourseLinks(courseId)
+    .then((v) => links.set(courseId, v))
+    .catch(() => links.delete(courseId)) // lỗi: nhãn hiện như chữ thường, lần sau thử lại
+    .finally(() => linkListeners.forEach((fn) => fn()));
+}
+
+/** Nhãn dashboard -> bài học; null khi chưa tải xong hoặc lỗi. */
+export function useCourseLinks(courseId: string = DASHBOARD_COURSE): CourseLinks | null {
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      linkListeners.add(onChange);
+      loadLinks(courseId);
+      return () => linkListeners.delete(onChange);
+    },
+    [courseId],
+  );
+  const snapshot = useCallback(() => {
+    const v = links.get(courseId);
+    return v === undefined || v === "loading" ? null : v;
+  }, [courseId]);
+  return useSyncExternalStore(subscribe, snapshot, () => null);
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LessonLink } from "@/components/course/LessonLink";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtRatio } from "@/lib/format";
 import type { RevisionChange, WyckoffEvent } from "@/lib/types";
@@ -29,7 +30,11 @@ export function EventsCard({ events: all, changes }: { events: WyckoffEvent[]; c
         )}
         {events.map((e) => (
           <li key={e.id} className={cx("grid grid-cols-[64px_minmax(0,1fr)] gap-3 border-t border-line py-[11px]", e.status === "rejected" && "opacity-60")}>
-            <span className="font-mono text-[13px] font-semibold wrap-anywhere text-event">{e.kind}</span>
+            <span className="font-mono text-[13px] font-semibold wrap-anywhere text-event">
+              <LessonLink group="events" label={e.kind}>
+                {e.kind}
+              </LessonLink>
+            </span>
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex justify-between gap-2">
                 <span className="text-fg">{e.text}</span>
