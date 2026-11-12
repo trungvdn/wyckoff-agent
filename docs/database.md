@@ -60,11 +60,59 @@ docker compose run --rm api python scripts/migrate_to_postgres.py
 docker compose up -d
 ```
 
+## Postgres trên máy phát triển
+
+Không bắt buộc: không đặt `WYCKOFF_DATABASE_URL` thì máy phát triển vẫn dùng SQLite. Muốn thử trên Postgres thì chạy Postgres bằng Docker, chỉ mở cổng cho máy mình (`127.0.0.1`).
+
+**Cách 1: một container** (nhanh nhất, PowerShell):
+
+```powershell
+docker run -d --name wyckoff-db `
+  -e POSTGRES_USER=wyckoff -e POSTGRES_PASSWORD=matkhaudev123 -e POSTGRES_DB=wyckoff `
+  -p 127.0.0.1:5432:5432 -v wyckoff-pgdata:/var/lib/postgresql/data `
+  --restart unless-stopped postgres:17.6
+```
+
+**Cách 2: service `db` của Docker Compose** (giống server). Đặt `WYCKOFF_DB_PASSWORD` trong `.env`, rồi:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.local.yml up -d db
+```
+
+`docker-compose.local.yml` mở cổng `127.0.0.1:5432`. Cổng 5432 đã bận thì đặt `WYCKOFF_DB_PORT=5433` trong `.env`. File `docker-compose.yml` dùng trên VPS không mở cổng này.
+
+**Sau đó, với cả hai cách:**
+
+1. Cài thư viện: `pip install "psycopg[binary]==3.3.6" "psycopg-pool==3.3.3"`.
+2. Thêm vào `.env`: `WYCKOFF_DATABASE_URL=postgresql://wyckoff:<mật khẩu>@127.0.0.1:5432/wyckoff`. Bỏ dòng này đi thì app quay về SQLite.
+3. Muốn mang dữ liệu SQLite đang có sang thì chạy `python scripts/migrate_to_postgres.py --dry-run`, rồi chạy lại không có `--dry-run`. Không cần dữ liệu cũ thì bảng tự tạo khi chạy `serve.py`.
+4. Chạy `python serve.py --no-llm` như bình thường. Không kết nối được thì máy chủ báo một dòng và không khởi động.
+
+**Chạy test trên Postgres:** tạo database riêng cho test, vì database này bị xóa sạch trước mỗi test. Không trỏ vào database `wyckoff` đang dùng.
+
+```powershell
+docker exec -it wyckoff-db psql -U wyckoff -d wyckoff -c "create database wyckoff_test;"
+$env:WYCKOFF_TEST_DATABASE_URL = "postgresql://wyckoff:matkhaudev123@127.0.0.1:5432/wyckoff_test"
+pytest tests/test_database.py
+```
+
+Với cách 2, tên container là `wyckoff-db-1`: thay `docker exec -it wyckoff-db` bằng `docker compose exec db`.
+
+| Việc | Lệnh (cách 1) |
+|---|---|
+| Dừng / chạy lại | `docker stop wyckoff-db` / `docker start wyckoff-db` |
+| Mở psql | `docker exec -it wyckoff-db psql -U wyckoff -d wyckoff` |
+| Sao lưu | `docker exec wyckoff-db pg_dump -U wyckoff wyckoff > backup.sql` |
+| Xóa hẳn cả dữ liệu | `docker rm -f wyckoff-db; docker volume rm wyckoff-pgdata` |
+
+Công cụ như DBeaver, pgAdmin kết nối bằng host `127.0.0.1`, cổng `5432`, user và database `wyckoff`.
+
 ## Cấu hình
 
 | Biến | Ý nghĩa |
 |---|---|
 | `WYCKOFF_DATABASE_URL` | `postgresql://user:mật-khẩu@host:5432/tên-db`. Đọc từ biến môi trường hoặc `.env`. Để trống thì dùng SQLite |
+| `WYCKOFF_DB_PORT` | Cổng trên máy phát triển khi chạy service `db` bằng `docker-compose.local.yml` (mặc định 5432) |
 | `WYCKOFF_DB_PASSWORD` | Mật khẩu của service `db` trong `docker-compose.yml` (bắt buộc khi chạy Docker). Chỉ dùng chữ và số để không phải mã hóa trong URL, ví dụ `python -c "import secrets; print(secrets.token_hex(24))"` |
 | `WYCKOFF_TEST_DATABASE_URL` | Database **dành riêng cho test**, bị xóa sạch trước mỗi test Postgres. CI luôn đặt; trên máy không đặt thì các test Postgres được bỏ qua |
 
