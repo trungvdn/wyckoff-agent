@@ -76,4 +76,4 @@ Không muốn báo gần đạt: thêm `WYCKOFF_ALERT_NEAR=0` vào `.env`.
 
 Tin nhắn có mã, tên quy tắc, % và ngưỡng giá. **Không có** số lượng, giá vốn hay số tiền. Tin nhắn với bot Telegram không mã hóa đầu cuối; ngưỡng của quy tắc theo giá vốn (ví dụ "Lỗ quá 7%") vẫn cho phép suy ra giá vốn.
 
-Trạng thái và lịch sử tin đã gửi nằm trong `data/portfolio.db`, chỉ ở trên máy này.
+Trạng thái và lịch sử tin đã gửi nằm trong Postgres (`WYCKOFF_DATABASE_URL`), cùng chỗ với danh mục.

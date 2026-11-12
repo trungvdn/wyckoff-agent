@@ -3,13 +3,14 @@
     python scripts/migrate_to_postgres.py --dry-run     # chỉ đếm số dòng sẽ chép, không ghi gì
     python scripts/migrate_to_postgres.py               # chép vào WYCKOFF_DATABASE_URL (đọc từ biến môi trường hoặc .env)
 
-File SQLite lấy theo WYCKOFF_PORTFOLIO_DB, WYCKOFF_SCANNER_DB, WYCKOFF_AUTH_DB, WYCKOFF_BILLING_DB, WYCKOFF_LEGAL_DB (mặc định trong data/).
-Database đích phải chưa có dữ liệu ở các bảng này. File SQLite giữ nguyên để quay lại được; chỉ được thêm bảng
-schema_version và các cột còn thiếu (như máy chủ tự làm khi mở file).
+Từ #49 máy chủ chỉ dùng Postgres; script này chép một lần các file SQLite đang có (mặc định data/portfolio.db,
+scanner.db, auth.db, billing.db, legal.db; đổi bằng --data-dir hoặc WYCKOFF_PORTFOLIO_DB...).
+Database đích phải chưa có dữ liệu ở các bảng này. File SQLite chỉ được đọc, không bị sửa.
 """
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -26,6 +27,7 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Chép dữ liệu SQLite sang Postgres")
     p.add_argument("--database-url", default=None, help="mặc định WYCKOFF_DATABASE_URL")
     p.add_argument("--dry-run", action="store_true", help="chỉ đếm, không ghi")
+    p.add_argument("--data-dir", default="data", help="thư mục chứa các file SQLite cũ (mặc định data/)")
     args = p.parse_args()
 
     s = Settings()
@@ -33,8 +35,9 @@ def main() -> int:
     if not url:
         print("Thiếu WYCKOFF_DATABASE_URL (đặt trong .env hoặc truyền --database-url).", file=sys.stderr)
         return 2
-    sources = {"portfolio": s.portfolio_db, "scanner": s.scanner_db, "auth": s.auth_db, "billing": s.billing_db,
-               "legal": s.legal_db}
+    folder = Path(args.data_dir)
+    sources = {area: os.environ.get(f"WYCKOFF_{area.upper()}_DB") or str(folder / f"{area}.db")
+               for area in ("portfolio", "scanner", "auth", "billing", "legal")}
     try:
         target = Database.from_url(url)
         # Dữ liệu một người dùng (trước #34) thuộc về admin trong .env, hoặc `local` khi chưa bật đăng nhập

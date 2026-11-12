@@ -19,7 +19,7 @@ Hoặc bấm **Quét lại** trên trang. Server chạy lượt quét nền và 
 - Danh sách mã: mọi file `*_1D.csv` trong `cache/`, trừ các chỉ số (VNINDEX, HNXINDEX, UPCOMINDEX, VNSMALLCAP).
 - Cập nhật giá: tăng dần từng mã, giống `sync_cache.py`. Hết hạn mức theo phút thì chờ rồi thử lại. Mã không cập nhật được vẫn được phân tích trên dữ liệu cũ và được ghi chú. Server chạy `WYCKOFF_OFFLINE` thì không tải giá.
 - VN-Index được cập nhật và phân tích một lần cho cả lượt. Đo ngày 07/11/2026: 316 mã mất 99 giây khi không tải giá, khoảng 2 phút khi có tải giá.
-- Mỗi phiên lưu một lượt; quét lại cùng phiên thì thay lượt cũ. Lịch sử giữ trong `data/scanner.db` (`WYCKOFF_SCANNER_DB`, đã có trong `.gitignore`). Chưa đặt lịch chạy tự động.
+- Mỗi phiên lưu một lượt; quét lại cùng phiên thì thay lượt cũ. Lịch sử giữ trong Postgres (bảng `scans`, `scan_rows`; [database.md](database.md)). Chưa đặt lịch chạy tự động.
 
 ## Điều kiện lọc
 
@@ -40,7 +40,7 @@ Mọi điều kiện kết hợp bằng "và". Nhóm chọn nhiều giá trị (
 | Thanh khoản | GTGD TB20 | Trung bình 20 phiên của giá đóng cửa × khối lượng, tỷ đồng |
 | | Giá | Giá đóng cửa, nghìn đồng |
 | | KL phiên so TB20 | Khối lượng phiên cuối so với trung bình |
-| Danh mục | Bỏ mã đang giữ | Theo `data/portfolio.db` lúc mở trang |
+| Danh mục | Bỏ mã đang giữ | Theo danh mục của tài khoản lúc mở trang |
 
 Mỗi dòng còn có lợi suất 20/60 phiên, RS 20 phiên, so SMA200, EMA ngắn trên EMA dài, vị trí trong range, mục tiêu P&F và khoảng cách tới đỉnh 52 tuần. Các số này có trong API nhưng chưa có điều kiện lọc riêng.
 

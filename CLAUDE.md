@@ -14,7 +14,7 @@ Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python t
 ## Lệnh
 
 ```bash
-pytest -q                                   # toàn bộ test (~30 giây), không gọi mạng
+pytest -q                                   # toàn bộ test, không gọi mạng; test có database tự chạy Postgres bằng Docker hoặc dùng WYCKOFF_TEST_DATABASE_URL
 pytest tests/test_detectors.py::test_no_lookahead   # một test
 python run.py --demo                        # CLI trên dữ liệu tổng hợp -> output/
 python run.py HPG --explain --no-llm        # báo cáo HTML, diễn giải theo mẫu
@@ -32,8 +32,7 @@ python scripts/build_course.py --check      # kiểm tra slide khóa học đã 
 python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
 python scripts/invite.py [--uses 5] [--list] # mã mời đăng ký tài khoản (docs/accounts.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
-python scripts/migrate_to_postgres.py --dry-run     # chép các file SQLite sang WYCKOFF_DATABASE_URL (docs/database.md)
-WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test trên cả Postgres (database riêng cho test, bị xóa sạch)
+python scripts/migrate_to_postgres.py --dry-run     # chép một lần các file SQLite cũ (data/*.db) sang WYCKOFF_DATABASE_URL (docs/database.md)
 ```
 
 ## Kiến trúc
@@ -57,11 +56,9 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
 | `wyckoff/web/auth.py` | Tài khoản: admin trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), người dùng tự đăng ký bằng email và mã mời; băm scrypt, phiên, token xác minh và đặt lại mật khẩu (`docs/accounts.md`). Để trống admin thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
 | `wyckoff/mailer.py`, `wyckoff/web/ratelimit.py` | Gửi email qua SMTP (chưa cấu hình thì ghi ra log); giới hạn tần suất cho các route tài khoản |
 | `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `COURSES` và `CourseStore` cho `/api/courses`. Tài liệu và `data/course/` không commit |
-| `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu (`data/billing.db`, gitignore); cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
-| `wyckoff/db.py` | Lớp database chung: SQLite (mặc định, mỗi phần một file trong `data/`) hoặc Postgres khi đặt `WYCKOFF_DATABASE_URL`; migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
+| `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu; cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
+| `wyckoff/db.py` | Postgres (`WYCKOFF_DATABASE_URL`, bắt buộc với API và script dùng dữ liệu; #49 bỏ SQLite): pool dùng chung, `Conn` (tham số `?`, `insert`, `lock`), migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
 | `wyckoff/legal.py` | Điều khoản, quyền riêng tư, miễn trừ (văn bản ở `config/legal/*.md`, bản nháp) và ghi đồng ý theo phiên bản; chưa đồng ý thì API trả 403 `consent_required` (`docs/legal.md`) |
-| `data/portfolio.db` | Danh mục, quy tắc bán, trạng thái cảnh báo (gitignore) |
-| `data/scanner.db` | Kết quả quét theo phiên, bộ lọc đã lưu (gitignore) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |
 
 ## Bất biến (áp dụng mọi lúc)
@@ -92,7 +89,7 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
   | `chore/` | Dependency, cấu hình, dọn dẹp |
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
-- CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho `tests/test_database.py`) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
+- CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho mọi test có database) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
 - Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
@@ -102,7 +99,7 @@ WYCKOFF_TEST_DATABASE_URL=postgresql://... pytest tests/test_database.py  # test
 | `engine.md` | detectors, indicators, backtest, pipeline, pha, revision, stages | Chống look-ahead, ba test bất biến, lớp chỉ ghi nhận |
 | `config.md` | `config.py`, `config/`, `backtest.py`, script kiểm định | Mặc định giữ hành vi cũ, quy trình giả thuyết |
 | `agent.md` | `wyckoff/agent/` | Payload tất định, version, `validate.py`, `FakeClient` |
-| `data-privacy.md` | portfolio, alerts, scanner, `wyckoff/web/` | Quyền riêng tư, migrate SQLite, `{confirm: true}`, `--dry-run` |
+| `data-privacy.md` | portfolio, alerts, scanner, `wyckoff/web/`, `db.py` | Quyền riêng tư, schema và migration Postgres, `{confirm: true}`, `--dry-run` |
 | `web.md` | `web/` | Luồng dữ liệu, `lib/format.ts`, token màu, lệnh kiểm tra |
 | `tests.md` | `tests/` | Không gọi mạng, dữ liệu DEMO, `Config()`, không nới test bất biến |
 | `docs.md` | `docs/`, `README.md`, `CLAUDE.md` | Định dạng, CRLF, roadmap, tài liệu theo tính năng |

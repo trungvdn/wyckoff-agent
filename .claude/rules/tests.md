@@ -10,7 +10,7 @@ paths:
 - Test không gọi mạng: không `vnstock`, không API Claude, không Telegram. Dữ liệu giá dùng mã DEMO / `wyckoff/synthetic.py` (fixture `ohlcv` và `ind` trong `conftest.py`) hoặc CSV tự ghi vào `tmp_path`.
 - Chặn nguồn dữ liệu bằng `monkeypatch` cho hàm fetch ném lỗi (xem `_no_fetch` trong `test_offline.py`) khi cần chứng minh một luồng không gọi mạng.
 - LLM dùng `FakeClient` (`wyckoff/agent/llm.py`); Telegram và các thao tác gửi ra ngoài phải được thay bằng bản giả.
-- SQLite (`portfolio.db`, `scanner.db`) tạo trong `tmp_path`, không đụng tới `data/` thật. Cache phân tích không đọc `cache/` thật trừ khi test đó chính là test đọc cache và đã trỏ thư mục vào `tmp_path`.
+- Database là Postgres qua fixture `db` / `db_url` (`pg_env` cho test dựng app bằng `Settings()`): mỗi test một schema riêng, không đụng database thật trong `.env` (conftest xóa `WYCKOFF_DATABASE_URL`). Test engine không dùng các fixture này để vẫn chạy khi không có Postgres. Cache phân tích không đọc `cache/` thật trừ khi test đó chính là test đọc cache và đã trỏ thư mục vào `tmp_path`.
 - Không phụ thuộc giờ hệ thống: hàm có tham số `now` (ví dụ `drop_incomplete_today`) thì truyền `now` cố định.
 
 ## Cấu hình

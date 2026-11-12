@@ -192,8 +192,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
 
-OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_PORTFOLIO_DB`, `WYCKOFF_SCANNER_DB`,
-`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình). Đặt `WYCKOFF_DATABASE_URL` thì mọi dữ liệu lưu trong Postgres thay cho các file SQLite ([database.md](database.md)).
+OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
+`WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).
 
 Khi đã bật đăng nhập, mọi đường dẫn khác (gồm `/api/docs`) trả 401 `{detail}` nếu thiếu cookie phiên hợp lệ.
 
@@ -213,7 +213,7 @@ Quy tắc phía API:
 
 - Một tài khoản: `WYCKOFF_AUTH_USER` và `WYCKOFF_AUTH_PASSWORD_HASH` (chuỗi `scrypt:N:r:p:salt:hash`). Để trống cả hai thì không bật đăng nhập; đặt thiếu một trong hai hoặc chuỗi băm sai thì máy chủ không khởi động.
 - `serve.py --host` khác `127.0.0.1` đặt `WYCKOFF_AUTH_REQUIRED=1`: chưa có tài khoản thì không khởi động.
-- Phiên: token ngẫu nhiên, chỉ lưu bản băm SHA-256 trong `WYCKOFF_AUTH_DB` (mặc định `data/auth.db`), hạn `WYCKOFF_AUTH_SESSION_DAYS` (mặc định 30). Đổi tên hoặc mật khẩu thì mọi phiên cũ hết hiệu lực.
+- Phiên: token ngẫu nhiên, chỉ lưu bản băm SHA-256 trong bảng `sessions` của Postgres, hạn `WYCKOFF_AUTH_SESSION_DAYS` (mặc định 30). Đổi tên hoặc mật khẩu thì mọi phiên cũ hết hiệu lực.
 - Cookie `wyckoff_session`: `HttpOnly`, `SameSite=Lax`, thêm `Secure` khi `WYCKOFF_AUTH_COOKIE_SECURE=1`.
 - Sai 5 lần liên tiếp thì khóa đăng nhập 60 giây (đếm trong bộ nhớ, đặt lại khi khởi động lại). Đây chưa phải giới hạn tần suất chung (roadmap #23).
 
@@ -245,7 +245,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 
 ## Danh mục nắm giữ
 
-Đường dẫn `/danh-muc`, mã nguồn `app/danh-muc/` và `components/portfolio/`, logic và lưu trữ ở `wyckoff/portfolio.py`. Dữ liệu nằm trong SQLite (`WYCKOFF_PORTFOLIO_DB`, mặc định `data/portfolio.db`, đã có trong `.gitignore`) và không gửi cho LLM. Mỗi mã một dòng với giá vốn trung bình.
+Đường dẫn `/danh-muc`, mã nguồn `app/danh-muc/` và `components/portfolio/`, logic và lưu trữ ở `wyckoff/portfolio.py`. Dữ liệu nằm trong Postgres theo từng tài khoản ([database.md](database.md), [accounts.md](accounts.md)) và không gửi cho LLM. Mỗi mã một dòng với giá vốn trung bình.
 
 | Khối | Nội dung | Ghi chú |
 |---|---|---|

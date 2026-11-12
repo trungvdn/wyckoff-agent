@@ -96,7 +96,7 @@ services:
 
 volumes:
   llm_output:
-  portfolio:     # file SQLite cũ, giữ lại để chép sang Postgres hoặc quay lại
+  portfolio:     # file SQLite cũ (trước #49), chỉ để chép sang Postgres một lần (docs/database.md)
   pgdata:
 
 networks:

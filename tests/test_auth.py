@@ -25,20 +25,19 @@ class Clock:
         return self.t
 
 
-def make_auth(tmp_path, **kw) -> Auth:
-    return Auth(USER, HASH, str(tmp_path / "auth.db"), **kw)
+def make_auth(db, **kw) -> Auth:
+    return Auth(USER, HASH, db, **kw)
 
 
-def settings(tmp_path, **kw) -> Settings:
-    base = dict(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"),
-                scanner_db=str(tmp_path / "s.db"), auth_db=str(tmp_path / "auth.db"),
-                billing_db=str(tmp_path / "b.db"), legal_db=str(tmp_path / "legal.db"))
+def settings(tmp_path, db_url: str, **kw) -> Settings:
+    """Settings cho test: Postgres trên schema riêng của test (fixture `db_url`)."""
+    base = dict(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)
     return Settings(**{**base, **kw})
 
 
 @pytest.fixture
-def client(tmp_path) -> TestClient:
-    return TestClient(create_app(settings(tmp_path, auth_user=USER, auth_password_hash=HASH)))
+def client(tmp_path, db_url) -> TestClient:
+    return TestClient(create_app(settings(tmp_path, db_url, auth_user=USER, auth_password_hash=HASH)))
 
 
 def login(c: TestClient, username: str = USER, password: str = PASSWORD):
@@ -74,30 +73,31 @@ def test_bad_hash_never_verifies(bad):
 
 # ------------------------------------------------------------------ cấu hình
 
-def test_disabled_when_not_configured(tmp_path):
-    a = Auth("", "", str(tmp_path / "auth.db"))
+def test_disabled_when_not_configured(db):
+    a = Auth("", "", db)
     assert not a.enabled and a.valid(None)
-    assert not (tmp_path / "auth.db").exists()
+    with db.connect() as c:
+        assert "accounts" not in c.tables()      # chưa bật đăng nhập thì không tạo bảng
 
 
-def test_required_without_account_refuses_to_start(tmp_path):
+def test_required_without_account_refuses_to_start(tmp_path, db, db_url):
     with pytest.raises(AuthConfigError):
-        Auth("", "", str(tmp_path / "auth.db"), required=True)
+        Auth("", "", db, required=True)
     with pytest.raises(AuthConfigError):
-        create_app(settings(tmp_path, auth_required=True))
+        create_app(settings(tmp_path, db_url, auth_required=True))
 
 
 @pytest.mark.parametrize("user, pw_hash", [(USER, ""), ("", HASH), (USER, "khong-phai-chuoi-bam")])
-def test_incomplete_or_invalid_config_refuses_to_start(tmp_path, user, pw_hash):
+def test_incomplete_or_invalid_config_refuses_to_start(db, user, pw_hash):
     with pytest.raises(AuthConfigError):
-        Auth(user, pw_hash, str(tmp_path / "auth.db"))
+        Auth(user, pw_hash, db)
 
 
 # ------------------------------------------------------------------ phiên
 
-def test_session_lifecycle(tmp_path):
+def test_session_lifecycle(db):
     clock = Clock()
-    a = make_auth(tmp_path, session_days=1, now=clock)
+    a = make_auth(db, session_days=1, now=clock)
     assert a.login(USER, "sai") is None and a.login("khac", PASSWORD) is None
     token = a.login(USER, PASSWORD)
     assert token and a.valid(token) and not a.valid(token + "x") and not a.valid(None)
@@ -108,15 +108,17 @@ def test_session_lifecycle(tmp_path):
     assert not a.valid(token)
 
 
-def test_token_stored_hashed_and_survives_restart(tmp_path):
-    token = make_auth(tmp_path).login(USER, PASSWORD)
-    assert token.encode() not in (tmp_path / "auth.db").read_bytes()
-    assert make_auth(tmp_path).valid(token)      # khởi động lại vẫn còn phiên
+def test_token_stored_hashed_and_survives_restart(db):
+    token = make_auth(db).login(USER, PASSWORD)
+    with db.connect() as c:
+        stored = [r[0] for r in c.execute("SELECT token_hash FROM sessions").fetchall()]
+    assert stored and token not in stored
+    assert make_auth(db).valid(token)      # khởi động lại vẫn còn phiên
 
 
-def test_changing_password_invalidates_sessions(tmp_path):
-    token = make_auth(tmp_path).login(USER, PASSWORD)
-    changed = Auth(USER, hash_password("mat-khau-moi-khac", n=2 ** 4), str(tmp_path / "auth.db"))
+def test_changing_password_invalidates_sessions(db):
+    token = make_auth(db).login(USER, PASSWORD)
+    changed = Auth(USER, hash_password("mat-khau-moi-khac", n=2 ** 4), db)
     assert not changed.valid(token)
 
 
@@ -136,8 +138,8 @@ def test_rate_limiter_window():
 
 # ------------------------------------------------------------------ API
 
-def test_api_open_when_auth_disabled(tmp_path):
-    c = TestClient(create_app(settings(tmp_path)))
+def test_api_open_when_auth_disabled(tmp_path, db_url):
+    c = TestClient(create_app(settings(tmp_path, db_url)))
     assert c.get("/api/portfolio").status_code == 200
     assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None, "email": None,
                                                  "role": None, "signup": "off", "consent_pending": False}
@@ -228,8 +230,8 @@ def test_forged_cookie_rejected(client):
     assert client.get("/api/portfolio").status_code == 401
 
 
-def test_secure_cookie_flag(tmp_path):
-    c = TestClient(create_app(settings(tmp_path, auth_user=USER, auth_password_hash=HASH, auth_cookie_secure=True)),
+def test_secure_cookie_flag(tmp_path, db_url):
+    c = TestClient(create_app(settings(tmp_path, db_url, auth_user=USER, auth_password_hash=HASH, auth_cookie_secure=True)),
                    base_url="https://testserver")
     assert "Secure" in login(c).headers["set-cookie"]
 

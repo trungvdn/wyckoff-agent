@@ -85,7 +85,7 @@ python scripts/set_password.py           # chỉ in hai dòng để tự dán
 - **Trên máy cá nhân:** chạy lệnh có `--write`, rồi khởi động lại `python serve.py`. Chưa đặt tài khoản thì dashboard không hỏi đăng nhập và `serve.py` chỉ chạy được trên `127.0.0.1`; `--host 0.0.0.0` sẽ báo lỗi và dừng.
 - **Trên VPS:** chạy lệnh không có `--write` trên máy cá nhân, dán hai dòng `WYCKOFF_AUTH_USER=...` và `WYCKOFF_AUTH_PASSWORD_HASH=...` vào `.env` trên VPS, rồi `docker compose --profile tunnel up -d`.
 - **Đổi mật khẩu:** chạy lại lệnh và khởi động lại API. Mọi phiên đang đăng nhập hết hiệu lực.
-- **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong `data/auth.db`; trên VPS lưu trong bảng `sessions` của Postgres. Xóa file (hoặc `DELETE FROM sessions`) để đăng xuất mọi thiết bị.
+- **Phiên** kéo dài 30 ngày (`WYCKOFF_AUTH_SESSION_DAYS`), lưu trong bảng `sessions` của Postgres. `DELETE FROM sessions` để đăng xuất mọi thiết bị.
 - **Cookie** trên VPS chỉ gửi qua HTTPS (`WYCKOFF_AUTH_COOKIE_SECURE=1` trong `docker-compose.yml`); bản chạy thử cục bộ tắt cờ này.
 - Sai mật khẩu 5 lần cho một tài khoản thì phải chờ 60 giây; có thêm giới hạn theo IP cho đăng nhập, đăng ký và quên mật khẩu ([accounts.md](accounts.md#bảo-vệ)).
 

@@ -1,7 +1,9 @@
 """API JSON cho dashboard (giao diện Next.js ở web/ gọi qua /api/*).
 
     python serve.py                      # http://127.0.0.1:8000/api/docs
-    uvicorn wyckoff.web.app:app          # dùng biến môi trường WYCKOFF_* (xem Settings)
+    uvicorn --factory wyckoff.web.app:create_app   # dùng biến môi trường WYCKOFF_* (xem Settings)
+
+App dựng bằng create_app() khi chạy, không dựng lúc import: cần Postgres (WYCKOFF_DATABASE_URL, #49).
 """
 from __future__ import annotations
 
@@ -177,24 +179,25 @@ def create_app(settings: Settings | None = None,
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.store = store
     courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
-    auth = Auth(settings.auth_user, settings.auth_password_hash, database(settings, settings.auth_db),
+    db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
+    auth = Auth(settings.auth_user, settings.auth_password_hash, db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
     # Chủ dữ liệu một người dùng có từ trước #34: admin trong .env, hoặc `local` khi chưa bật đăng nhập
     if settings.signup_mode not in {"invite", "open", "off"}:
         raise AuthConfigError("WYCKOFF_SIGNUP phải là invite, open hoặc off.")
     owner = auth.user if auth.enabled else LOCAL_USER
-    portfolios = PortfolioStore(database(settings, settings.portfolio_db), owner, owner)
-    scans = ScanStore(database(settings, settings.scanner_db), owner, owner)
+    portfolios = PortfolioStore(db, owner, owner)
+    scans = ScanStore(db, owner, owner)
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
     plans = load_plans(settings.plans_path)
     gateway = make_gateway(settings.payment_gateway)
     tz = ZoneInfo(cfg.data.timezone)
-    billing = BillingStore(database(settings, settings.billing_db), now=lambda: datetime.now(tz))
+    billing = BillingStore(db, now=lambda: datetime.now(tz))
     app.state.billing = billing
     legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
-    consents = ConsentStore(database(settings, settings.legal_db), legal_docs, now=lambda: datetime.now(tz))
+    consents = ConsentStore(db, legal_docs, now=lambda: datetime.now(tz))
     app.state.consents = consents
     app.state.gateway = gateway
     mailer: Mailer = mailer_override or make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user,
@@ -764,5 +767,3 @@ def create_app(settings: Settings | None = None,
 
     return app
 
-
-app = create_app()

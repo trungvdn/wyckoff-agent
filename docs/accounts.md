@@ -64,7 +64,7 @@ Mã có dạng `WYK-XXXX-XXXX`, không có ký tự dễ nhầm (0, 1, I, O); nh
 
 ## Dữ liệu
 
-Bảng mới, trong phần dữ liệu `auth` (`data/auth.db` hoặc Postgres):
+Bảng mới, trong phần dữ liệu `auth` (Postgres):
 
 - `accounts`: `login` (email chữ thường, hoặc tên admin), `email`, `password_hash`, `role`, `status` (`pending`, `active`, `locked`), `verified_at`, `created`.
 - `invites`, `auth_tokens`. Bảng `sessions` có thêm cột `account_id`.

@@ -19,7 +19,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Postgres cho test của lớp database (#39): tests/test_database.py chạy cả SQLite lẫn Postgres
+    # Postgres cho mọi test có database (#49): mỗi test một schema riêng (tests/conftest.py)
     services:
       postgres:
         image: postgres:17

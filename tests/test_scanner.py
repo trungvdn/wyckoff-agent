@@ -104,8 +104,8 @@ def _row(symbol: str, as_of: str = "2026-11-06") -> dict:
     return {"symbol": symbol, "as_of": as_of, "close": 10.0}
 
 
-def test_scan_store_keeps_history_and_replaces_same_session(tmp_path):
-    s = ScanStore(tmp_path / "s.db")
+def test_scan_store_keeps_history_and_replaces_same_session(db):
+    s = ScanStore(db)
     assert s.scan() is None and s.sessions() == []
     assert s.save_scan([], [], started="a", finished="b", universe=0) is None
     s.save_scan([_row("AAA", "2026-11-05")], [], started="a", finished="b", universe=1)
@@ -119,8 +119,8 @@ def test_scan_store_keeps_history_and_replaces_same_session(tmp_path):
     assert [r["symbol"] for r in s.scan("2026-11-05")["rows"]] == ["AAA"]
 
 
-def test_scan_store_filters(tmp_path):
-    s = ScanStore(tmp_path / "s.db")
+def test_scan_store_filters(db):
+    s = ScanStore(db)
     a = s.add_filter("Tích lũy", {"stages": ["Accumulation"]})
     s.add_filter("Markup", {"stages": ["Markup"]})
     assert [f.name for f in s.filters()] == ["Markup", "Tích lũy"]
@@ -164,7 +164,7 @@ def test_run_scan_stops():
     assert len(rows) == 1 and p.stopped
 
 
-def test_scan_job_saves_and_refuses_second_run(tmp_path):
+def test_scan_job_saves_and_refuses_second_run(db):
     gate = threading.Event()
 
     def make(progress):
@@ -173,7 +173,7 @@ def test_scan_job_saves_and_refuses_second_run(tmp_path):
             return _row(symbol)
         return ["AAA", "BBB"], analyze, None
 
-    job = ScanJob(ScanStore(tmp_path / "s.db"), make)
+    job = ScanJob(ScanStore(db), make)
     assert job.start() and not job.start()
     gate.set()
     job.wait(5)
@@ -181,8 +181,8 @@ def test_scan_job_saves_and_refuses_second_run(tmp_path):
     assert len(job.store.scan()["rows"]) == 2
 
 
-def test_scan_job_stopped_keeps_previous_scan(tmp_path):
-    store = ScanStore(tmp_path / "s.db")
+def test_scan_job_stopped_keeps_previous_scan(db):
+    store = ScanStore(db)
     store.save_scan([_row("OLD")], [], started="a", finished="b", universe=1)
     gate = threading.Event()
 
@@ -202,11 +202,11 @@ def test_scan_job_stopped_keeps_previous_scan(tmp_path):
     assert not job.stop()
 
 
-def test_scan_job_reports_runner_error(tmp_path):
+def test_scan_job_reports_runner_error(db):
     def make(progress):
         raise RuntimeError("không đọc được cache")
 
-    job = ScanJob(ScanStore(tmp_path / "s.db"), make)
+    job = ScanJob(ScanStore(db), make)
     job.start()
     job.wait(5)
     assert job.progress.error == "không đọc được cache" and not job.progress.running
@@ -215,9 +215,8 @@ def test_scan_job_reports_runner_error(tmp_path):
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
-def client(tmp_path) -> TestClient:
-    settings = Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), portfolio_db=str(tmp_path / "p.db"),
-                        scanner_db=str(tmp_path / "s.db"), cache_dir=str(tmp_path))
+def client(tmp_path, db_url) -> TestClient:
+    settings = Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), cache_dir=str(tmp_path), database_url=db_url)
     app = create_app(settings)
     app.state.scan_job._make_runner = lambda progress: (["DEMO"], lambda s: {**_row(s), "close": 1.0}, None)
     return TestClient(app)

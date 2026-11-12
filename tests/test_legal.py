@@ -40,10 +40,10 @@ def test_van_ban_sai_phan_dau_thi_bao_loi(tmp_path):
         load_docs(directory=tmp_path)
 
 
-def test_dong_y_theo_phien_ban(any_db, tmp_path):
+def test_dong_y_theo_phien_ban(db, tmp_path):
     now = lambda: datetime(2026, 11, 12, 9, 0)
     docs = load_docs()
-    store = ConsentStore(any_db, docs, now)
+    store = ConsentStore(db, docs, now)
     assert [d.slug for d in store.pending("trung")] == ["dieu-khoan", "quyen-rieng-tu", "mien-tru"]
     with pytest.raises(LegalError):
         store.accept("trung", {"dieu-khoan": 1})                       # thiếu văn bản
@@ -52,14 +52,14 @@ def test_dong_y_theo_phien_ban(any_db, tmp_path):
     assert store.pending("trung") == [] and len(store.history("trung")) == 3
     # Tăng phiên bản điều khoản: phải đồng ý lại đúng văn bản đó
     bumped = load_docs(directory=_copy_docs(tmp_path, bump="dieu-khoan"))
-    store2 = ConsentStore(any_db, bumped, now)
+    store2 = ConsentStore(db, bumped, now)
     assert [(d.slug, d.version) for d in store2.pending("trung")] == [("dieu-khoan", 2)]
     with pytest.raises(LegalError, match="bản mới"):
         store2.accept("trung", {d.slug: d.version for d in docs.values()})   # trang cũ gửi phiên bản cũ
 
 
-def test_api_chan_du_lieu_cho_toi_khi_dong_y(tmp_path):
-    c = TestClient(create_app(settings(tmp_path, auth_user="trung", auth_password_hash=HASH)))
+def test_api_chan_du_lieu_cho_toi_khi_dong_y(tmp_path, db_url):
+    c = TestClient(create_app(settings(tmp_path, db_url, auth_user="trung", auth_password_hash=HASH)))
     assert c.get("/api/legal/dieu-khoan").json()["draft"] is True     # đọc được khi chưa đăng nhập
     assert c.get("/api/legal/consent").status_code == 401              # đồng ý thì phải đăng nhập
     login(c)
@@ -74,7 +74,7 @@ def test_api_chan_du_lieu_cho_toi_khi_dong_y(tmp_path):
     assert c.get("/api/auth/session").json()["consent_pending"] is False
 
 
-def test_khong_bat_dang_nhap_thi_khong_chan(tmp_path):
-    c = TestClient(create_app(settings(tmp_path)))
+def test_khong_bat_dang_nhap_thi_khong_chan(tmp_path, db_url):
+    c = TestClient(create_app(settings(tmp_path, db_url)))
     assert c.get("/api/portfolio").status_code == 200
     assert c.get("/api/legal/consent").json()["required"] is False

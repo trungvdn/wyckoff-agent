@@ -13,7 +13,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 | File | Vai trò |
 |---|---|
 | `config/legal/dieu-khoan.md`, `quyen-rieng-tu.md`, `mien-tru.md` | Nội dung văn bản (Markdown), phần đầu YAML `title`, `version`, `updated` |
-| `wyckoff/legal.py` | `load_docs` (đọc, thay `{{operator}}`, `{{contact}}`), `ConsentStore` (bảng `consents`, chạy trên SQLite hoặc Postgres) |
+| `wyckoff/legal.py` | `load_docs` (đọc, thay `{{operator}}`, `{{contact}}`), `ConsentStore` (bảng `consents` trong Postgres) |
 | `wyckoff/web/app.py` | Các route `/api/legal*`; middleware trả 403 `consent_required` khi chưa đồng ý |
 | `web/app/dieu-khoan`, `quyen-rieng-tu`, `mien-tru` | Trang văn bản, không có menu trái, xem được khi chưa đăng nhập |
 | `web/app/dong-y` | Trang đồng ý sau khi đăng nhập |
@@ -53,7 +53,6 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 |---|---|
 | `WYCKOFF_LEGAL_OPERATOR` | Tên đơn vị (hoặc cá nhân) vận hành, thay `{{operator}}` |
 | `WYCKOFF_LEGAL_CONTACT` | Email liên hệ về dữ liệu cá nhân, thay `{{contact}}` |
-| `WYCKOFF_LEGAL_DB` | File SQLite ghi đồng ý (mặc định `data/legal.db`). Khi có `WYCKOFF_DATABASE_URL` thì ghi vào Postgres |
 
 Hai biến đầu đọc từ biến môi trường hoặc `.env`. Chưa đặt thì văn bản hiện `[TÊN ĐƠN VỊ VẬN HÀNH]`, `[EMAIL LIÊN HỆ]` và cảnh báo trên trang. Văn bản sai phần đầu thì `serve.py` báo lỗi và không khởi động.
 

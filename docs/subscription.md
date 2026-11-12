@@ -13,7 +13,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 | File | Vai trò |
 |---|---|
 | `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `enabled` |
-| `wyckoff/billing.py` | `BillingStore` (SQLite `data/billing.db`): người dùng, đơn, các khoảng hạn dùng, phiếu thu, nhật ký thông báo thanh toán; quy tắc cộng hạn |
+| `wyckoff/billing.py` | `BillingStore` (Postgres, docs/database.md): người dùng, đơn, các khoảng hạn dùng, phiếu thu, nhật ký thông báo thanh toán; quy tắc cộng hạn |
 | `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (chưa bật), kiểm tra chữ ký thông báo |
 | `wyckoff/web/app.py` | Các route `/api/billing`, `/api/orders`, `/api/payments/webhook`, `/api/invoices` |
 | `web/app/goi-dang-ky/` | Trang Gói dịch vụ và trang phiếu thu |
@@ -57,7 +57,6 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `WYCKOFF_BILLING_DB` | `data/billing.db` | File SQLite (đã gitignore) |
 | `WYCKOFF_PLANS` | `config/plans.yaml` | Danh sách gói |
 | `WYCKOFF_PAYMENT_GATEWAY` | `sandbox` | Cổng thanh toán. Giai đoạn 1 chỉ nhận `sandbox`: đặt `payos` thì máy chủ không khởi động |
 | `WYCKOFF_PUBLIC_URL` | `http://localhost:3000` | Địa chỉ giao diện, để cổng chuyển người dùng về sau khi trả tiền |

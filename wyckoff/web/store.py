@@ -51,10 +51,8 @@ class Settings:
     no_llm: bool = field(default_factory=lambda: _env_flag("WYCKOFF_NO_LLM"))
     no_market: bool = field(default_factory=lambda: _env_flag("WYCKOFF_NO_MARKET"))
     offline: bool = field(default_factory=lambda: _env_flag("WYCKOFF_OFFLINE"))
-    # Postgres dùng chung cho mọi phần dữ liệu (roadmap #39, docs/database.md). Để trống: mỗi phần một file SQLite dưới đây
+    # Postgres chứa mọi dữ liệu người dùng (roadmap #39, #49, docs/database.md). Bắt buộc với API và script dùng dữ liệu
     database_url: str = field(default_factory=lambda: _auth_env("WYCKOFF_DATABASE_URL").strip())
-    portfolio_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PORTFOLIO_DB", "data/portfolio.db"))
-    scanner_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_SCANNER_DB", "data/scanner.db"))
     # Khóa học (wyckoff/course.py): tài liệu Markdown và slide đã sinh, cả hai không commit
     course_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_COURSE_DIR", "docs/wyckoff"))
     course_slides_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_COURSE_SLIDES_DIR", "data/course"))
@@ -63,7 +61,6 @@ class Settings:
     # Đăng nhập (wyckoff/web/auth.py). Để trống cả hai: không bật đăng nhập, chỉ dùng khi lắng nghe 127.0.0.1
     auth_user: str = field(default_factory=lambda: _auth_env("WYCKOFF_AUTH_USER"))
     auth_password_hash: str = field(default_factory=lambda: _auth_env("WYCKOFF_AUTH_PASSWORD_HASH"))
-    auth_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_AUTH_DB", "data/auth.db"))
     # serve.py bật khi --host không phải loopback: thiếu tài khoản thì không khởi động
     auth_required: bool = field(default_factory=lambda: _env_flag("WYCKOFF_AUTH_REQUIRED"))
     # Cookie chỉ gửi qua HTTPS; bật khi triển khai sau Cloudflare Tunnel
@@ -81,18 +78,16 @@ class Settings:
     # Điều khoản, quyền riêng tư (#40, docs/legal.md): tên đơn vị vận hành và email liên hệ ghi vào văn bản
     legal_operator: str = field(default_factory=lambda: _auth_env("WYCKOFF_LEGAL_OPERATOR"))
     legal_contact: str = field(default_factory=lambda: _auth_env("WYCKOFF_LEGAL_CONTACT"))
-    legal_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_LEGAL_DB", "data/legal.db"))
     # Gói đăng ký (#35, docs/subscription.md). Giai đoạn 1 chỉ chạy cổng giả lập `sandbox`
-    billing_db: str = field(default_factory=lambda: os.environ.get("WYCKOFF_BILLING_DB", "data/billing.db"))
     plans_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_PLANS") or None)
     payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
     # Địa chỉ giao diện người dùng mở được, để cổng thanh toán chuyển về sau khi trả tiền
     public_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
 
 
-def database(settings: Settings, path: str) -> Database:
-    """Database cho một phần dữ liệu: Postgres dùng chung khi có WYCKOFF_DATABASE_URL, không thì file SQLite `path`."""
-    return open_database(path, settings.database_url or None)
+def database(settings: Settings) -> Database:
+    """Postgres dùng chung theo WYCKOFF_DATABASE_URL; chưa đặt thì ném DatabaseConfigError."""
+    return open_database(settings.database_url)
 
 
 def load_app_config(settings: Settings) -> Config:
