@@ -182,7 +182,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/courses/{course_id}/links` | Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học ([chi tiết](course.md#liên-kết-từ-dashboard)) |
 | GET, PUT | `/api/courses/{course_id}/progress` | Tiến độ học của người dùng đang đăng nhập; PUT `{lesson_id, slide, finished}` |
 | POST | `/api/courses/{course_id}/progress/import` | Gộp tiến độ cũ ở `localStorage` của trình duyệt `{done, last}` |
-| GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS: danh sách đề; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
+| GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS (bộ tích lũy) và BC, UTAD, SOW (bộ phân phối): danh sách đề kèm `sets`; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Nộp bài `{marks: [{i, kind}]}`: kết quả so với engine, mã và ngày của đoạn |
 | GET | `/api/courses/{course_id}/chapters/{number}/quiz` | Kiểm tra cuối chương: câu hỏi và lựa chọn, không có đáp án và bài nguồn; kết quả lần trước ([chi tiết](course.md#kiểm-tra-cuối-chương)) |
 | POST | `/api/courses/{course_id}/chapters/{number}/quiz/attempts` | Nộp `{answers}`: như quiz của bài, mỗi câu kèm bài nguồn để ôn lại |

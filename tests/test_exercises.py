@@ -1,5 +1,5 @@
-"""Bài tập đánh dấu SC, Spring, SOS (#45): chọn đoạn, đáp án của engine, chấm bài, ngân hàng đề, API.
-Dữ liệu là DEMO hoặc sự kiện giả; không gọi mạng."""
+"""Bài tập đánh dấu SC, Spring, SOS (#45) và BC, UTAD, SOW (#55): chọn đoạn, đáp án của engine, chấm bài, ngân hàng đề,
+API. Dữ liệu là DEMO, dữ liệu tổng hợp phía phân phối hoặc sự kiện giả; không gọi mạng."""
 from __future__ import annotations
 
 import json
@@ -12,10 +12,12 @@ from fastapi.testclient import TestClient
 
 from wyckoff.config import Config
 from wyckoff.detectors.models import EventType
-from wyckoff.exercises import (DEMO_ID, EXERCISES_VERSION, MAX_MARKS, ExerciseBank, ExerciseNotFound, build_bank,
-                               clean_marks, demo_exercise, grade, make_exercise, merge_close, pick_window, public_view,
-                               save_bank)
+from wyckoff.exercises import (DEMO_ID, DISTRIBUTION, EXERCISES_VERSION, MAX_MARKS, ExerciseBank, ExerciseNotFound,
+                               build_bank, clean_marks, demo_exercise, grade, make_exercise, merge_close, pick_window,
+                               public_view, read_bank, save_bank)
+from wyckoff.pipeline import analyze
 from wyckoff.service import run_analysis
+from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.web.app import Settings, create_app
 
 
@@ -70,14 +72,16 @@ def test_dau_hop_le_bo_trung():
 # ------------------------------------------------------------------ chọn đoạn và đáp án
 
 def fake_result(n: int, events: list[tuple[str, int, str, dict]]) -> SimpleNamespace:
-    """Kết quả giả: `events` là (loại, phiên, trạng thái, details); SC nằm ở nhật ký, mọi loại có ở lớp đánh giá lại."""
+    """Kết quả giả: `events` là (loại, phiên, trạng thái, details); SC nằm ở nhật ký, BC ở nhật ký phân phối, mọi loại
+    có ở lớp đánh giá lại."""
     idx = pd.bdate_range("2024-01-01", periods=n)
     df = pd.DataFrame({"open": 10.0, "high": 11.0, "low": 9.0, "close": 10.5, "volume": 1000}, index=idx)
     evs = [SimpleNamespace(kind=EventType(k), idx=i, date=idx[i], confirmed_idx=i + 2, details=d, event_id=f"{k}-{i}")
            for k, i, _, d in events]
     status = {e.event_id: s for e, (_, _, s, _) in zip(evs, events)}
     rv = SimpleNamespace(events=evs, status_of=lambda e: status[e.event_id])
-    return SimpleNamespace(df=df, events=[e for e in evs if e.kind == EventType.SC], revision=rv)
+    return SimpleNamespace(df=df, events=[e for e in evs if e.kind == EventType.SC],
+                           distribution=[e for e in evs if e.kind == EventType.BC], revision=rv)
 
 
 def test_chon_doan_gan_nhat_du_sc_spring_sos():
@@ -98,8 +102,9 @@ def test_de_chi_co_su_kien_biet_duoc_trong_doan():
     x = make_exercise(r, "AAA", 40, 150)
     assert [(a["kind"], a["i"], a["status"]) for a in x["answers"]] == [("SC", 10, "confirmed"), ("Spring", 60, "rejected")]
     assert len(x["bars"]) == 111 and x["start"] == "2024-02-26" and x["symbol"] == "AAA"   # SOS xác nhận ở phiên 151
-    view = public_view(2, x)
-    assert view["title"] == "Bài tập 1" and set(view["bars"][0]) == {"o", "h", "l", "c", "v"}
+    view = public_view(1, x)
+    assert view["title"] == "Bài tập tích lũy 1" and view["set"] == "tich-luy" and view["kinds"] == ["SC", "Spring", "SOS"]
+    assert set(view["bars"][0]) == {"o", "h", "l", "c", "v"}
     assert "AAA" not in json.dumps(view) and "2024" not in json.dumps(view) and "answers" not in view
 
 
@@ -119,19 +124,27 @@ def test_ngan_hang_de_moi_ma_mot_de_rai_deu_va_bo_ma_loi():
         return good if sym != "KHONG" else fake_result(600, [])
 
     seen = []
-    bank = build_bank(["A1", "LOI", "KHONG", "A2", "A3", "A4"], analyze, 2, lambda s, x, e: seen.append((s, x is not None, e)))
-    assert [x["symbol"] for x in bank] == ["A1", "A3"]
-    assert ("LOI", False, "hỏng") in seen and ("KHONG", False, None) in seen
+    bank = build_bank(["A1", "LOI", "KHONG", "A2", "A3", "A4"], analyze, 2, lambda s, xs, e: seen.append((s, len(xs), e)))
+    assert [x["symbol"] for x in bank] == ["A1", "A3"] and {x["set"] for x in bank} == {"tich-luy"}
+    assert ("LOI", 0, "hỏng") in seen and ("KHONG", 0, None) in seen
+
+
+def test_ngan_hang_moi_bo_gioi_han_rieng():
+    both = fake_result(600, [("SC", 300, "confirmed", {}), ("Spring", 320, "confirmed", {}), ("SOS", 340, "confirmed", {}),
+                             ("BC", 400, "confirmed", {}), ("SOW", 440, "confirmed", {"scope": "breakdown"})])
+    bank = build_bank(["A1", "A2", "A3"], lambda s: both, 2)
+    assert [(x["set"], x["symbol"]) for x in bank] == [("tich-luy", "A1"), ("tich-luy", "A2"), ("phan-phoi", "A1"), ("phan-phoi", "A2")]
+    assert len({x["id"] for x in bank}) == 4             # cùng mã, cùng ngày đầu nhưng khác bộ: khác mã đề
 
 
 def test_ngan_hang_doc_file_va_nap_lai(tmp_path):
     path = tmp_path / "exercises.json"
     demo = {"id": DEMO_ID, "symbol": "DEMO", "start": "", "end": "", "bars": [], "answers": []}
-    bank = ExerciseBank(path, lambda: demo)
+    bank = ExerciseBank(path, lambda: [demo])
     assert [x["id"] for x in bank.all()] == [DEMO_ID]
     one = {"id": "abc", "symbol": "AAA", "start": "", "end": "", "bars": [], "answers": []}
     save_bank(path, [one], {})
-    assert [x["id"] for x in bank.all()] == [DEMO_ID, "abc"] and bank.get("abc")[0] == 2
+    assert [x["id"] for x in bank.all()] == [DEMO_ID, "abc"] and bank.get("abc")[0] == 1
     def rewrite(text: str) -> None:
         # ghi đè tại chỗ (cùng inode) rồi đẩy mtime lên: không phụ thuộc độ phân giải đồng hồ
         before = path.stat().st_mtime_ns
@@ -146,6 +159,62 @@ def test_ngan_hang_doc_file_va_nap_lai(tmp_path):
         bank.get("abc")
 
 
+# ------------------------------------------------------------------ phía phân phối (#55)
+
+def test_chon_doan_phan_phoi_bc_roi_sow_breakdown():
+    r = fake_result(600, [("BC", 100, "confirmed", {}), ("SOW", 150, "confirmed", {"scope": "breakdown"}),
+                          ("BC", 400, "confirmed", {}), ("UT", 420, "rejected", {}), ("SOW", 430, "confirmed", {"scope": "internal"}),
+                          ("SOW", 440, "rejected", {"scope": "breakdown"}),
+                          ("SC", 300, "confirmed", {}), ("Spring", 320, "confirmed", {}), ("SOS", 340, "confirmed", {})])
+    # BC 400 không có SOW breakdown xác nhận (SOW nội bộ 430 không tính, SOW 440 bị bác bỏ); UT/UTAD không bắt buộc
+    assert pick_window(r, DISTRIBUTION) == (60, 162)       # 40 phiên trước BC 100, 10 phiên sau ngày xác nhận SOW (152)
+    assert pick_window(r) == (260, 352)                    # bộ tích lũy không đổi
+
+
+def test_dau_utad_khop_ca_ut_cua_engine():
+    r = fake_result(300, [("BC", 50, "confirmed", {}), ("UT", 80, "rejected", {}), ("UTAD", 82, "confirmed", {}),
+                          ("UT", 120, "confirmed", {}), ("SOW", 130, "confirmed", {"scope": "internal"}),
+                          ("SOW", 150, "confirmed", {"scope": "breakdown"}), ("SC", 60, "confirmed", {})])
+    x = make_exercise(r, "AAA", 10, 170, xset=DISTRIBUTION)
+    assert x["set"] == "phan-phoi"
+    assert [(a["kind"], a["label"], a["i"], a["alts"]) for a in x["answers"]] == [
+        ("BC", "BC", 40, []), ("UTAD", "UTAD", 72, [70]), ("UTAD", "UT", 110, []),
+        ("SOW", "SOW nội bộ", 120, []), ("SOW", "SOW", 140, [])]       # SC không thuộc bộ phân phối
+    res = grade(x["answers"], [{"i": 70, "kind": "UTAD"}, {"i": 111, "kind": "UTAD"}, {"i": 140, "kind": "SOW"}])
+    assert res["counts"] == {"matched": 3, "missed": 2, "extra": 0, "engine": 5}
+    assert [(m["label"], m["offset"]) for m in res["matched"]] == [("UTAD", 0), ("UT", 1), ("SOW", 0)]
+    tl = make_exercise(r, "AAA", 10, 170)
+    assert tl["id"] != x["id"] and [a["kind"] for a in tl["answers"]] == ["SC"]
+
+
+def test_dau_phan_phoi_chi_nhan_loai_cua_bo():
+    assert clean_marks([{"i": 3, "kind": "SOW"}, {"i": 3, "kind": "BC"}], 10, DISTRIBUTION.kinds) ==         [{"i": 3, "kind": "BC"}, {"i": 3, "kind": "SOW"}]
+    for kind in ("SC", "UT", "SOS"):
+        with pytest.raises(ValueError):
+            clean_marks([{"i": 1, "kind": kind}], 10, DISTRIBUTION.kinds)
+
+
+def test_de_mau_phan_phoi_tu_du_lieu_tong_hop():
+    x = demo_exercise(analyze(make_wyckoff_distribution(), Config()), DISTRIBUTION)
+    assert x["id"] == "demo-phan-phoi" and x["set"] == "phan-phoi"
+    kinds = {a["kind"] for a in x["answers"]}
+    assert kinds <= {"BC", "UTAD", "SOW"} and {"BC", "SOW"} <= kinds
+    assert public_view(0, x)["title"] == "Bài mẫu phân phối (dữ liệu tổng hợp)"
+
+
+def test_file_de_ban_1_van_doc_duoc_la_bo_tich_luy(tmp_path):
+    path = tmp_path / "exercises.json"
+    old = {"id": "cu", "symbol": "AAA", "start": "", "end": "", "bars": [], "answers": []}
+    path.write_text(json.dumps({"version": 1, "exercises": [old]}), encoding="utf-8")
+    dist = {**old, "id": "pp", "set": "phan-phoi"}
+    assert read_bank(path) == [old]
+    save_bank(path, [dist, old], {})
+    demo = {"id": DEMO_ID, "symbol": "DEMO", "start": "", "end": "", "bars": [], "answers": []}
+    bank = ExerciseBank(path, lambda: [demo])
+    # tích lũy trước phân phối; số thứ tự đếm trong từng bộ, đề mẫu là 0
+    assert [(n, x["id"]) for n, x in bank.numbered()] == [(0, DEMO_ID), (1, "cu"), (1, "pp")]
+
+
 # ------------------------------------------------------------------ API
 
 @pytest.fixture
@@ -155,8 +224,11 @@ def client(tmp_path, pg_env):
 
 
 def test_api_bai_tap_an_dap_an_roi_cham_va_luu(client):
-    listing = client.get("/api/courses/wyckoff/exercises").json()["exercises"]
-    assert [(x["id"], x["title"], x["attempt"]) for x in listing] == [(DEMO_ID, "Bài mẫu (dữ liệu tổng hợp)", None)]
+    body = client.get("/api/courses/wyckoff/exercises").json()
+    assert [(s["id"], s["kinds"]) for s in body["sets"]] == [("tich-luy", ["SC", "Spring", "SOS"]), ("phan-phoi", ["BC", "UTAD", "SOW"])]
+    assert [(x["id"], x["set"], x["title"], x["attempt"]) for x in body["exercises"]] == [
+        (DEMO_ID, "tich-luy", "Bài mẫu tích lũy (dữ liệu tổng hợp)", None),
+        ("demo-phan-phoi", "phan-phoi", "Bài mẫu phân phối (dữ liệu tổng hợp)", None)]
     r = client.get(f"/api/courses/wyckoff/exercises/{DEMO_ID}").json()
     assert "answers" not in r and "symbol" not in r and r["kinds"] == ["SC", "Spring", "SOS"] and r["tolerance"] == 3
     answers = client.app.state.exercises["wyckoff"].get(DEMO_ID)[1]["answers"]
@@ -168,6 +240,18 @@ def test_api_bai_tap_an_dap_an_roi_cham_va_luu(client):
     client.post(f"/api/courses/wyckoff/exercises/{DEMO_ID}/attempts", json={"marks": []})
     after = client.get("/api/courses/wyckoff/exercises").json()["exercises"][0]["attempt"]
     assert after["count"] == 2 and after["matched"] == 0 and after["missed"] == len(answers)
+
+
+def test_api_bai_tap_phan_phoi(client):
+    r = client.get("/api/courses/wyckoff/exercises/demo-phan-phoi").json()
+    assert r["kinds"] == ["BC", "UTAD", "SOW"] and r["set"] == "phan-phoi" and "answers" not in r
+    url = "/api/courses/wyckoff/exercises/demo-phan-phoi/attempts"
+    assert client.post(url, json={"marks": [{"i": 1, "kind": "SC"}]}).status_code == 422
+    answers = client.app.state.exercises["wyckoff"].get("demo-phan-phoi")[1]["answers"]
+    res = client.post(url, json={"marks": [{"i": a["i"], "kind": a["kind"]} for a in answers]}).json()
+    assert res["counts"]["matched"] == len(answers) and res["counts"]["extra"] == 0
+    listing = client.get("/api/courses/wyckoff/exercises").json()["exercises"]
+    assert [x["attempt"] is not None for x in listing] == [False, True]
 
 
 def test_api_bai_tap_tu_choi_dau_sai_va_ma_la(client):

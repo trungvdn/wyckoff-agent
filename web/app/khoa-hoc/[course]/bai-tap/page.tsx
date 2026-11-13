@@ -9,7 +9,7 @@ type Props = { params: Promise<{ course: string }> };
 
 export const metadata: Metadata = { title: "Bài tập" };
 
-/** /khoa-hoc/wyckoff/bai-tap: danh sách đề đánh dấu SC, Spring, SOS (wyckoff/exercises.py). */
+/** /khoa-hoc/wyckoff/bai-tap: danh sách đề đánh dấu sự kiện, chia bộ tích lũy và phân phối (wyckoff/exercises.py). */
 export default async function ExercisesPage({ params }: Props) {
   const courseId = (await params).course;
   if (!COURSE_ID_RE.test(courseId)) notFound();
@@ -24,5 +24,5 @@ export default async function ExercisesPage({ params }: Props) {
   if (!result.exercises.length) {
     return <ErrorPanel title="Chưa có bài tập" message="Máy chủ chưa có đề bài tập. Dựng đề bằng `python scripts/build_exercises.py`." status="Chưa có bài tập" />;
   }
-  return <ExerciseList courseId={courseId} courseTitle={result.course.title} items={result.exercises} />;
+  return <ExerciseList courseId={courseId} courseTitle={result.course.title} sets={result.sets} items={result.exercises} />;
 }

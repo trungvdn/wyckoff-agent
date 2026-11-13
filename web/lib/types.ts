@@ -630,7 +630,15 @@ export interface ChapterQuiz {
 }
 
 // Bài tập đánh dấu sự kiện (wyckoff/exercises.py, #45)
-export type ExerciseKind = "SC" | "Spring" | "SOS";
+/** Loại dấu: bộ tích lũy SC, Spring, SOS; bộ phân phối BC, UTAD (so với cả UT, UTAD của engine), SOW. */
+export type ExerciseKind = "SC" | "Spring" | "SOS" | "BC" | "UTAD" | "SOW";
+
+/** Bộ đề (#55): tích lũy hoặc phân phối. */
+export interface ExerciseSet {
+  id: "tich-luy" | "phan-phoi";
+  title: string;
+  kinds: ExerciseKind[];
+}
 
 /** Kết quả lần nộp gần nhất của người dùng. */
 export interface ExerciseAttemptSummary {
@@ -643,6 +651,7 @@ export interface ExerciseAttemptSummary {
 
 export interface ExerciseListItem {
   id: string;
+  set: ExerciseSet["id"];
   title: string;
   bars: number;
   attempt: ExerciseAttemptSummary | null;
@@ -651,6 +660,7 @@ export interface ExerciseListItem {
 /** Đề: nến đã ẩn mã và ngày, không có đáp án. */
 export interface Exercise {
   id: string;
+  set: ExerciseSet["id"];
   title: string;
   bars: { o: number; h: number; l: number; c: number; v: number }[];
   kinds: ExerciseKind[];
@@ -668,7 +678,7 @@ export interface ExerciseMark {
 /** Sự kiện engine ghi nhận trong đoạn. `alts`: phiên của sự kiện cùng loại sát bên đã gộp vào. */
 export interface ExerciseAnswer {
   kind: ExerciseKind;
-  /** Nhãn hiển thị: SC, Spring, SOS, SOS nội bộ */
+  /** Nhãn engine: SC, Spring, SOS, SOS nội bộ, BC, UT, UTAD, SOW, SOW nội bộ */
   label: string;
   i: number;
   date: string;
