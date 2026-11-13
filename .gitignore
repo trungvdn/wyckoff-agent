@@ -18,3 +18,4 @@ docs/wyckoff/
 _to_delete/
 .claude/*
 !.claude/rules/
+!.claude/skills/

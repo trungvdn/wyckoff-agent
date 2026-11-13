@@ -48,7 +48,7 @@ Có hai nguồn slide, trang web ghi rõ nguồn của từng bài:
 - **Theo mẫu** (`template_slides`): dựng thẳng từ đề mục, gạch đầu dòng, khối ` ``` ` và trích dẫn của bài. Tất định, không dùng LLM, không có lời giảng. Mọi bài đều có.
 - **AI soạn**: file `data/course/<mã bài>.json`. Chỉ được dùng khi qua `validate_slides`; file hỏng, sai phiên bản (`SLIDES_VERSION`) hoặc không qua kiểm tra thì bài quay về slide theo mẫu.
 
-Ngày 11/11/2026: 17 bài có slide AI soạn (cả chương 1: `1-1` đến `1-12`; chương 2 Part I: `2-p1`, `2-1` đến `2-4`), 202 bài dùng slide theo mẫu. Mười bảy bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API. Sửa nội dung một bài thì chạy `python scripts/build_course.py --check`: slide không còn khớp bài (trích dẫn, con số) sẽ bị báo sai và bài quay về slide theo mẫu.
+Ngày 13/11/2026: 41 bài có slide AI soạn (cả chương 1: `1-1` đến `1-12`; cả chương 2: 29 bài, `2-p1` đến `2-p5` và `2-1` đến `2-24`), 178 bài dùng slide theo mẫu (đếm bằng `lesson.py --list --todo`). Các bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API; cách làm đó đóng gói thành skill `/soan-slide` (`.claude/skills/soan-slide/`: script in bài, script kiểm tra bằng `validate_slides` rồi ghi file). Sửa nội dung một bài thì chạy `python scripts/build_course.py --check`: slide không còn khớp bài (trích dẫn, con số) sẽ bị báo sai và bài quay về slide theo mẫu.
 
 ### Kiểm tra slide (`validate_slides`)
 
@@ -191,11 +191,13 @@ python scripts/build_video.py 1-1 --tts edge --force    # nghe thử bằng edge
 python scripts/build_video.py --check         # video nào còn khớp slide
 ```
 
+Skill `/dung-video` (`.claude/skills/dung-video/`) chạy các bước này: kiểm tra thư viện, khóa Azure, web đang chạy, ước tính, dựng, `--check` rồi cập nhật mục "Nội dung hiện có".
+
 Lời giảng được gửi tới dịch vụ đọc bên ngoài (nội dung khóa học, không có dữ liệu người dùng). Giọng tiếng Việt của `edge-tts` hay trả "No audio was received" (khoảng 3/4 số lần gọi, 11/2026) nên script thử lại tối đa 15 lần mỗi slide.
 
 **Giao diện.** Bài có video hợp lệ thêm tab Video cạnh Slide: thẻ `<video>` có phụ đề tiếng Việt bật sẵn, dưới là danh sách slide kèm thời điểm, bấm để nhảy tới; slide đang chiếu được tô. Xem hết video ghi bài đã học như xem tới slide cuối.
 
-**Nội dung hiện có.** Ngày 12/11/2026: 12 bài chương 1 (`1-1` đến `1-12`, 85 slide, tổng 16 phút 12 giây, 18,6 MB), giọng Azure `vi-VN-NamMinhNeural`. Azure không lỗi lần nào; dùng khoảng 12.800 ký tự, trong hạn mức miễn phí của gói F0.
+**Nội dung hiện có.** Ngày 12/11/2026: 12 bài chương 1 (`1-1` đến `1-12`, 85 slide, tổng 16 phút 12 giây, 18,6 MB), giọng Azure `vi-VN-NamMinhNeural`. Azure không lỗi lần nào; dùng khoảng 12.800 ký tự, trong hạn mức miễn phí của gói F0. Ngày 13/11/2026: thêm cả 29 bài chương 2 (`2-p1` đến `2-p5`, `2-1` đến `2-24`; 188 slide, tổng 37 phút 41 giây, 39,3 MB), cùng giọng, lệnh `python scripts/build_video.py --chapter 2` qua skill `/dung-video`; khoảng 29.900 ký tự lời giảng. Lần chạy đầu 3 bài (`2-p3`, `2-10`, `2-13`) lỗi mạng `IncompleteRead` khi tải âm thanh từ Azure; chạy lại lệnh thì bỏ qua bài đã xong, dùng lại âm thanh đã đọc và dựng đủ.
 
 ## API
 
@@ -231,8 +233,8 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 ## Chưa làm
 
-- Slide AI soạn cho 202 bài còn lại.
-- Video cho các chương 2 trở đi (cần slide do AI soạn trước); phát âm thuật ngữ tiếng Anh (bảng phát âm hoặc giọng đa ngôn ngữ của Azure) nếu giọng hiện tại đọc chưa chuẩn.
+- Slide AI soạn cho 178 bài còn lại (chương 3 trở đi).
+- Video cho các chương 3 trở đi (cần slide do AI soạn trước); phát âm thuật ngữ tiếng Anh (bảng phát âm hoặc giọng đa ngôn ngữ của Azure) nếu giọng hiện tại đọc chưa chuẩn.
 - Quiz cho các bài ngoài 14 bài sự kiện; kiểm tra cuối chương cho chương 2 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).
