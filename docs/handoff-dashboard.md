@@ -19,6 +19,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Trang Hôm nay (trang chủ `/`) | `app/(hom-nay)/page.tsx`, `components/today/TodayView.tsx`, `lib/today.ts` | Server |
 | Trang văn bản pháp lý (`/dieu-khoan`, `/quyen-rieng-tu`, `/mien-tru`) và trang đồng ý `/dong-y` | `app/dieu-khoan/` ..., `app/dong-y/`, `components/legal/*` | Server + client (form đồng ý) |
 | Trang Gói dịch vụ và phiếu thu | `app/goi-dang-ky/`, `components/billing/*` | Server + client (thanh toán) |
+| Trang quản trị `/quan-tri` (chỉ admin) | `app/quan-tri/`, `components/admin/AdminView.tsx` | Server + client (lọc, hộp chi tiết, thao tác) |
 | Trang mã: kiểm tra mã, URL chuẩn, gọi API | `app/co-phieu/[symbol]/page.tsx` | Server, động |
 | Khóa học: danh sách khóa, mục lục, bài học (slide, bài đọc, sơ đồ Wyckoff) | `app/khoa-hoc/page.tsx`, `app/khoa-hoc/[course]/page.tsx`, `app/khoa-hoc/[course]/[lesson]/page.tsx`, `app/khoa-hoc/[course]/bai-tap/**`, `components/course/*`, `lib/course.ts` | Server; `CourseCatalog`, `CourseOverview`, `LessonView`, `LessonLink`, `ExerciseView`, `QuizView` là Client |
 | Đang tải / lỗi / 404 | `loading.tsx`, `error.tsx`, `app/not-found.tsx` | – |
@@ -206,6 +207,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
 | POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors, quota}`; 429 `ask_quota_exceeded` khi hết lượt ([llm-usage.md](llm-usage.md)) |
 | GET | `/api/usage` | Hạn mức hỏi Agent của người đang đăng nhập: `{tier, unlimited, day, month}` |
+| GET | `/api/admin`, `/api/admin/users/{login}` | Trang quản trị: tổng quan, người dùng, doanh thu, lượt dùng Agent, nhật ký; chi tiết một tài khoản. 403 `admin_required` với người không phải admin ([admin.md](admin.md#api)) |
+| POST | `/api/admin/users/{login}/lock`, `/unlock`, `/grant` | Khóa (đăng xuất mọi phiên), mở khóa, gia hạn bằng tay `{plan_id, days?}`; đều cần `{confirm: true}` và ghi nhật ký |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).
@@ -336,6 +339,18 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 | Lịch sử | Bảng thời gian, mã đơn, gói, số tiền, trạng thái, link phiếu thu; cuộn ngang trên màn hình hẹp |
 | Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
 | Menu trái | Mục "Gói dịch vụ" ("Gói" trên màn hình hẹp, menu thành 2 hàng 3 cột dưới 640px). Màn hình rộng có ô nhỏ cuối menu: gói, số ngày còn lại, ngày hết hạn; tô màu cảnh báo khi sắp hết hoặc đã hết hạn |
+
+## Trang quản trị
+
+Đường dẫn `/quan-tri` (roadmap #42), chỉ admin; người khác thấy "Trang này chỉ dành cho admin". Mã nguồn `app/quan-tri/`, `components/admin/AdminView.tsx`. Nội dung, thao tác và API ở [admin.md](admin.md). Trang tự có hàng tiêu đề nên `Header` trả `null`.
+
+| Khối / trạng thái | Hành vi |
+|---|---|
+| Tổng quan | Bốn ô: tài khoản, có gói còn hạn, doanh thu tháng này (so với tháng trước, kèm tiền thử), chi phí Agent tháng này và hôm nay |
+| Người dùng | Ô tìm theo email và ô chọn bộ lọc; bảng cuộn ngang trên màn hình hẹp; nhãn trạng thái Đang dùng, Chưa xác minh, Bị khóa; nút Chi tiết |
+| Hộp chi tiết | Gói, hạn mức hỏi Agent, chi phí 30 ngày, bảng kỳ hạn và đơn. Gia hạn (chọn gói, số ngày tùy chọn), Khóa / Mở khóa (ẩn với chính mình và admin). Bấm thao tác thì hiện dòng xác nhận ngay trong hộp; xong hiện thông báo, tải lại chi tiết và trang |
+| Doanh thu, Lượt dùng, Nhật ký | Bảng theo tháng và theo gói (cột Thử cho cổng giả lập); bảng 30 ngày theo ngày và theo model; 50 thao tác gần nhất |
+| Menu trái | Mục Quản trị (biểu tượng khiên) chỉ hiện cho admin: màn hình rộng nằm trên ô hạn dùng, màn hình hẹp chỉ có biểu tượng cạnh nút Đăng xuất |
 
 ## Lọc cổ phiếu
 

@@ -3,6 +3,7 @@ const nf = (d: number) => new Intl.NumberFormat("vi-VN", { minimumFractionDigits
 const P2 = nf(2);
 const P1 = nf(1);
 const P0 = nf(0);
+const P4 = nf(4);
 
 type Num = number | null | undefined;
 
@@ -24,6 +25,9 @@ export function fmtMillion(vnd: Num, signed = false): string {
   if (vnd == null) return "—";
   return `${signed && vnd > 0 ? "+" : ""}${P2.format(vnd / 1e6)} tr`;
 }
+
+/** Chi phí LLM (USD, #41): dưới 1 USD lấy 4 chữ số thập phân để không thành 0,00. 0.0123 -> "0,0123 USD". */
+export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 : P2).format(x)} USD`);
 
 /** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */
 export const fmtVnd = (vnd: Num) => (vnd == null ? "—" : `${P0.format(vnd)} đ`);

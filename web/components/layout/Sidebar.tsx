@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import type { Subscription } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { ADMIN_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -53,15 +53,38 @@ function PlanBadge({ sub }: { sub: Subscription }) {
   );
 }
 
+/** Mục Quản trị (#42): chỉ admin thấy; nằm cạnh nút Đăng xuất để hàng tab của người dùng thường không đổi. */
+function AdminLink({ active, className }: { active: boolean; className?: string }) {
+  return (
+    <Link
+      href={ADMIN_HREF}
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-colors max-sm:w-11 max-sm:justify-center max-sm:px-0",
+        active ? "bg-pos-soft font-semibold text-pos-hover" : "font-medium text-fg-2 hover:bg-raised hover:text-fg",
+        className,
+      )}
+    >
+      <svg {...ICON}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z" /><polyline points="9 12 11 14 15 10" /></svg>
+      <span className="max-sm:sr-only">Quản trị</span>
+    </Link>
+  );
+}
+
 /** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng, bốn và ba tab). */
 export function Sidebar() {
   const pathname = usePathname();
   const { symbol } = useParams<{ symbol?: string }>();
   // Nút Đăng xuất chỉ hiện khi máy chủ bật đăng nhập
   const [canLogout, setCanLogout] = useState(false);
+  // Mục Quản trị: admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên máy này); API vẫn tự kiểm quyền
+  const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
-    getSession(ctrl.signal).then((s) => setCanLogout(s.enabled && s.authenticated)).catch(() => {});
+    getSession(ctrl.signal).then((s) => {
+      setCanLogout(s.enabled && s.authenticated);
+      setIsAdmin(!s.enabled || s.role === "admin");
+    }).catch(() => {});
     return () => ctrl.abort();
   }, []);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
@@ -91,7 +114,10 @@ export function Sidebar() {
           </svg>
           <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
         </Link>
-        {canLogout && <LogoutButton className="xl:hidden" />}
+        <div className="flex items-center gap-1 xl:hidden">
+          {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
+          {canLogout && <LogoutButton />}
+        </div>
       </div>
       <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[900px] sm:grid-cols-7 xl:max-w-none xl:grid-cols-1">
         <NavItem
@@ -147,6 +173,7 @@ export function Sidebar() {
         </NavItem>
       </nav>
       <div className="mt-auto flex flex-col gap-3 max-xl:hidden">
+        {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
         {sub && <PlanBadge sub={sub} />}
         {canLogout && <LogoutButton />}
       </div>

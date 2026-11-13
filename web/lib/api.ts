@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AdminData, AdminUserDetail, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -273,6 +273,23 @@ export function deleteFilter(id: number) {
 }
 
 // Gói đăng ký (#35) ------------------------------------------------------------
+
+// Quản trị (#42): chỉ admin, người khác nhận 403 admin_required
+export function getAdmin() {
+  return request<AdminData>(`${base()}/api/admin`, { cache: "no-store" });
+}
+
+export function getAdminUser(login: string, signal?: AbortSignal) {
+  return request<AdminUserDetail>(`${base()}/api/admin/users/${enc(login)}`, { cache: "no-store", signal });
+}
+
+export function setAccountLocked(login: string, locked: boolean) {
+  return request<{ login: string; status: string }>(`${base()}/api/admin/users/${enc(login)}/${locked ? "lock" : "unlock"}`, jsonBody("POST", { confirm: true }));
+}
+
+export function grantPlan(login: string, planId: string, days: number | null) {
+  return request<{ subscription: Subscription }>(`${base()}/api/admin/users/${enc(login)}/grant`, jsonBody("POST", { plan_id: planId, days, confirm: true }));
+}
 
 export function getBilling() {
   return request<Billing>(`${base()}/api/billing`, { cache: "no-store" });

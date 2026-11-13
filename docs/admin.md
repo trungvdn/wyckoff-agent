@@ -1,0 +1,61 @@
+# Trang quản trị
+
+Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng, doanh thu, lượt dùng và chi phí Agent; khóa, mở khóa hoặc gia hạn tài khoản bằng tay. Mọi thao tác ghi vào nhật ký.
+
+## Ai vào được
+
+- Admin trong `.env` (`WYCKOFF_AUTH_USER`), tài khoản có `role = admin`, hoặc máy chủ chưa bật đăng nhập (chạy trên `127.0.0.1`).
+- Người khác: API trả 403 `{detail, code: "admin_required"}`, trang hiện "Trang này chỉ dành cho admin". Menu trái chỉ hiện mục Quản trị cho admin (biểu tượng khiên; trên màn hình hẹp chỉ có biểu tượng, cạnh nút Đăng xuất).
+
+## Trang
+
+| Khối | Nội dung |
+|---|---|
+| Tổng quan | Bốn ô: số tài khoản (đang dùng, chưa xác minh, bị khóa); số người có gói còn hạn (sắp hết hạn trong 3 ngày); doanh thu tháng này so với tháng trước, kèm tiền thử của cổng giả lập; chi phí Agent tháng này và hôm nay (USD) |
+| Người dùng | Bảng: tài khoản, trạng thái, ngày đăng ký, lần đăng nhập gần nhất, gói, hạn dùng, đã trả, lượt hỏi Agent hôm nay và tháng này, chi phí LLM 30 ngày. Tìm theo email, lọc theo trạng thái tài khoản hoặc gói. Nút Chi tiết mở hộp chi tiết |
+| Chi tiết người dùng | Gói hiện tại, hạn mức hỏi Agent còn lại, chi phí 30 ngày; bảng kỳ hạn (nguồn Thanh toán hay Cộng tay) và bảng đơn; các thao tác bên dưới |
+| Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
+| Lượt dùng và chi phí Agent | 30 ngày gần nhất theo ngày và theo model: lượt hỏi, lần diễn giải, lần gọi API, token, chi phí (cùng số với `scripts/llm_usage.py`) |
+| Nhật ký quản trị | 50 thao tác gần nhất: thời điểm, admin, thao tác, tài khoản, chi tiết |
+
+Số và ngày theo kiểu Việt Nam; chi phí USD hiện 4 chữ số thập phân khi nhỏ hơn 1.
+
+## Thao tác
+
+Mỗi thao tác có bước xác nhận trên giao diện và API cần thân JSON `{confirm: true}`.
+
+| Thao tác | Kết quả |
+|---|---|
+| Khóa | `status = locked`, xóa mọi phiên của tài khoản (đăng xuất ngay), không đăng nhập lại được. Không khóa được chính mình hay tài khoản admin |
+| Mở khóa | Về `active` nếu đã xác minh email (hoặc là admin), ngược lại về `pending` |
+| Gia hạn | Chọn gói và số ngày (để trống thì dùng số ngày của gói, 1 đến 3.650). Cộng theo cùng quy tắc nối tiếp hạn dùng như `scripts/grant_plan.py` (`BillingStore.grant`), nguồn `manual`, không tạo đơn hay phiếu thu |
+
+Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản và chi tiết (trạng thái mới; tên gói, số ngày, từ, đến).
+
+## Doanh thu
+
+- Chỉ cộng đơn `paid`, theo tháng của ngày thanh toán (`paid_at`).
+- Đơn qua cổng giả lập (`sandbox`) không tính vào doanh thu, đếm riêng ở cột "Thử".
+- Cộng tay không có đơn nên không vào doanh thu.
+
+## API
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log` |
+| GET | `/api/admin/users/{login}` | `subscription`, `periods` (mới nhất trước), `orders`, `quota` (như `/api/usage`), `usage` (30 ngày theo ngày); 404 khi không có tài khoản |
+| POST | `/api/admin/users/{login}/lock`, `/unlock` | `{confirm: true}` → `{login, status}`; 422 khi tự khóa mình hoặc khóa admin |
+| POST | `/api/admin/users/{login}/grant` | `{plan_id, days?, confirm: true}` → `{period, subscription}`; 422 khi gói không có |
+
+Mọi route trả 403 `admin_required` với người không phải admin.
+
+## Dữ liệu
+
+- `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
+- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`), `target`, `detail` (JSON).
+- Bảng `accounts` thêm cột `last_login` (cập nhật mỗi lần tạo phiên; tài khoản chưa đăng nhập lại sau khi nâng cấp thì để trống).
+
+## Còn lại
+
+- Sửa email, đặt lại mật khẩu thay người dùng, xóa tài khoản, hoàn tiền.
+- Tạo và xem mã mời trên giao diện (hiện dùng `scripts/invite.py`).

@@ -17,7 +17,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 | `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (chưa bật), kiểm tra chữ ký thông báo |
 | `wyckoff/web/app.py` | Các route `/api/billing`, `/api/orders`, `/api/payments/webhook`, `/api/invoices` |
 | `web/app/goi-dang-ky/` | Trang Gói dịch vụ và trang phiếu thu |
-| `scripts/grant_plan.py` | Cộng hạn bằng tay khi chưa có trang quản trị (#42) |
+| `scripts/grant_plan.py` | Cộng hạn bằng tay từ dòng lệnh; trên giao diện dùng nút Gia hạn ở trang quản trị ([admin.md](admin.md)) |
 
 ## Quy tắc
 
@@ -101,6 +101,6 @@ Cộng bằng tay theo cùng quy tắc nối tiếp hạn dùng, ghi nguồn là
 ## Còn lại
 
 - Đăng ký nhiều tài khoản (#34). Bảng `users` hiện chỉ có tên đăng nhập, #34 mở rộng tiếp.
-- Chặn tính năng theo gói (#36), trang quản trị (#42).
+- Chặn tính năng theo gói (#36). Doanh thu và gia hạn bằng tay đã có ở trang quản trị ([admin.md](admin.md)).
 - Chọn cổng thật và thu tiền thật, hóa đơn điện tử: giai đoạn 3.
 - Chuyển sang Postgres cùng các DB khác (#39).

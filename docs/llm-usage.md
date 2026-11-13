@@ -1,6 +1,6 @@
 # Chi phí LLM và hạn mức hỏi Agent
 
-Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng người dùng; chặn khi vượt hạn mức; báo cáo chi phí theo ngày. Trang quản trị (#42) sẽ đọc cùng dữ liệu này.
+Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng người dùng; chặn khi vượt hạn mức; báo cáo chi phí theo ngày. Trang quản trị (#42, [admin.md](admin.md)) đọc cùng dữ liệu này.
 
 ## Tóm tắt
 
@@ -79,4 +79,4 @@ Bảng `llm_usage` (phần dữ liệu `llm_usage`, `wyckoff/llm_usage.py`): `us
 - Lượt đã giữ chỗ mà máy chủ dừng giữa chừng (trước khi ghi token) vẫn bị tính. Hiếm gặp, chấp nhận.
 - Chi phí là ước tính theo bảng giá; số chính xác xem trên trang hóa đơn của Anthropic.
 - Script sinh slide, quiz, video khóa học (`build_course.py`...) không ghi vào bảng này.
-- Báo cáo trên giao diện thuộc trang quản trị (#42).
+- Báo cáo trên giao diện: mục Lượt dùng và chi phí Agent của trang quản trị ([admin.md](admin.md)).

@@ -224,8 +224,8 @@ class UsageStore:
                 "day": part(day_used, None if quota is None else quota.per_day, today + timedelta(days=1)),
                 "month": part(month_used, None if quota is None else quota.per_month, next_month(today))}
 
-    def report(self, days: int = 30, by: str = "day") -> list[dict[str, Any]]:
-        """Tổng theo ngày, người dùng hoặc model trong `days` ngày gần nhất (tính cả hôm nay)."""
+    def report(self, days: int = 30, by: str = "day", user: str | None = None) -> list[dict[str, Any]]:
+        """Tổng theo ngày, người dùng hoặc model trong `days` ngày gần nhất (tính cả hôm nay); `user` lọc một người."""
         column = {"day": "day", "user": "user_key", "model": "COALESCE(model, '')"}[by]
         since = (self.today() - timedelta(days=max(days, 1) - 1)).isoformat()
         with self._connect() as c:
@@ -235,7 +235,8 @@ class UsageStore:
                 "SUM(CASE WHEN kind = 'explain' THEN 1 ELSE 0 END), "
                 "SUM(calls), SUM(input_tokens), SUM(output_tokens), SUM(cache_write_tokens), SUM(cache_read_tokens), "
                 "COALESCE(SUM(cost_usd), 0), SUM(CASE WHEN calls > 0 AND cost_usd IS NULL THEN 1 ELSE 0 END) "
-                f"FROM llm_usage WHERE day >= ? AND calls > 0 GROUP BY {column} ORDER BY k", (since,)).fetchall()
+                f"FROM llm_usage WHERE day >= ? AND calls > 0 {'AND user_key = ?' if user is not None else ''} "
+                f"GROUP BY {column} ORDER BY k", (since,) if user is None else (since, user)).fetchall()
         keys = ("key", "asks", "explains", "calls", "input_tokens", "output_tokens", "cache_write_tokens",
                 "cache_read_tokens", "cost_usd", "unpriced")
         return [dict(zip(keys, (r[0], *(int(v or 0) for v in r[1:8]), float(r[8] or 0), int(r[9] or 0)))) for r in rows]
