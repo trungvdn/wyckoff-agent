@@ -40,6 +40,7 @@ class Plan:
     name: str
     days: int
     price: int    # đồng, đã gồm thuế
+    tier: str = "paid"   # hạng quyền (#36, wyckoff/access.py): tính năng, chương khóa học, hạn mức hỏi Agent
 
 
 @dataclass(frozen=True)
@@ -100,18 +101,19 @@ class Invoice:
     reference: str | None
 
 
-def load_plans(path: str | Path | None = None) -> list[Plan]:
-    """Đọc `config/plans.yaml`. Sai định dạng thì ném BillingError để máy chủ không khởi động với giá sai."""
+def load_plans(path: str | Path | None = None, include_disabled: bool = False) -> list[Plan]:
+    """Đọc `config/plans.yaml`. Sai định dạng thì ném BillingError để máy chủ không khởi động với giá sai.
+    `include_disabled`: lấy cả gói `enabled: false` (để người đã mua gói đó giữ đúng hạng quyền)."""
     raw = yaml.safe_load(Path(path or DEFAULT_PLANS_PATH).read_text(encoding="utf-8")) or {}
     plans: list[Plan] = []
     for item in raw.get("plans") or []:
         try:
-            plan = Plan(str(item["id"]), str(item["name"]), int(item["days"]), int(item["price"]))
+            plan = Plan(str(item["id"]), str(item["name"]), int(item["days"]), int(item["price"]), str(item.get("tier", "paid")))
         except (KeyError, TypeError, ValueError) as exc:
             raise BillingError(f"Gói trong plans.yaml thiếu id, name, days hoặc price: {item!r}") from exc
         if not plan.id.isascii() or not plan.id.replace("_", "").isalnum() or plan.days <= 0 or plan.price <= 0:
             raise BillingError(f"Gói {plan.id!r}: id chỉ gồm chữ, số, '_'; days và price phải dương.")
-        if not item.get("enabled", True):
+        if not item.get("enabled", True) and not include_disabled:
             continue
         plans.append(plan)
     if not plans:
@@ -400,7 +402,7 @@ class BillingStore:
         return max(_d(p.end) for p in periods) if periods else None
 
     def has_active_plan(self, username: str) -> bool:
-        """Cho phân quyền ở #36: còn hạn tới hết hôm nay."""
+        """Còn hạn tới hết hôm nay (gói nào cũng được). Quyền theo hạng gói ở `wyckoff/access.py`."""
         end = self.current_end(username)
         return end is not None and end >= self.today()
 

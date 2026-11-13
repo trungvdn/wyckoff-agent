@@ -7,7 +7,7 @@ import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, cancelOrder, createOrder, getBilling, getOrder, simulatePaid } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtVnd } from "@/lib/format";
 import { BILLING_CHANGED_EVENT, BILLING_HREF } from "@/lib/market";
-import type { Billing, Order, OrderStatus, Subscription, SubscriptionStatus } from "@/lib/types";
+import type { Billing, Order, OrderStatus, PlanFeature, PlanRow, Subscription, SubscriptionStatus } from "@/lib/types";
 import { QrCode } from "./QrCode";
 
 const POLL_MS = 3000;
@@ -110,6 +110,29 @@ function CurrentCard({ sub }: { sub: Subscription }) {
   );
 }
 
+const FEATURE_LABEL: Record<PlanFeature, string> = {
+  portfolio: "Danh mục, quy tắc bán, cảnh báo",
+  screener: "Lọc cổ phiếu",
+  exercises: "Bài tập khóa học",
+};
+
+/** Quyền của một gói (#36): lượt hỏi Agent, chương khóa học, tính năng. Trong nút nên chỉ dùng span. */
+function PlanAccess({ access }: { access: PlanRow["access"] }) {
+  const items = [
+    access.ask_per_day == null ? "Hỏi Agent không giới hạn" : `Hỏi Agent ${fmtInt(access.ask_per_day)} lượt/ngày`,
+    access.course_chapters == null ? "Toàn bộ khóa học"
+      : access.course_chapters.length ? `Khóa học: chương ${access.course_chapters.join(", ")}` : "Chưa mở khóa học",
+    ...access.features.map((f) => FEATURE_LABEL[f]),
+  ];
+  return (
+    <span className="flex flex-col gap-1 border-t border-line pt-2.5 text-[13px] text-fg-2">
+      {items.map((x) => (
+        <span key={x} className="flex gap-2"><span aria-hidden="true" className="text-pos">✓</span>{x}</span>
+      ))}
+    </span>
+  );
+}
+
 function PlansCard({ data, onOrder }: { data: Billing; onOrder: (o: Order) => void }) {
   const sub = data.subscription;
   const renewing = sub.status === "active" || sub.status === "expiring";
@@ -165,6 +188,7 @@ function PlansCard({ data, onOrder }: { data: Billing; onOrder: (o: Order) => vo
                 <span className="font-sans text-[13px] font-normal text-muted"> / {fmtInt(p.days)} ngày</span>
               </span>
               <span className="text-[13px] text-muted">{p.days === 1 ? "Dùng 1 ngày" : `≈ ${fmtVnd(p.per_day)}/ngày`}</span>
+              <PlanAccess access={p.access} />
             </button>
           );
         })}

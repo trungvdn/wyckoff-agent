@@ -6,13 +6,14 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 
 - Chỉ chạy **cổng giả lập** (`sandbox`). Không có tiền thật, mã QR không quét được bằng ứng dụng ngân hàng.
 - Chưa có đăng ký tài khoản (#34). Gói gắn với tài khoản đăng nhập duy nhất (`WYCKOFF_AUTH_USER`); chưa bật đăng nhập thì là tài khoản `local`.
-- Chưa chặn trang theo gói. Việc đó thuộc #36, dùng hàm `BillingStore.has_active_plan(user)`. Riêng hạn mức hỏi Agent đã theo gói từ #41 (13/11/2026, [llm-usage.md](llm-usage.md)).
+- Tính năng chia theo hạng gói từ #36 (13/11/2026): xem [Phân quyền](#phân-quyền). Hạn mức hỏi Agent theo hạng từ #41 ([llm-usage.md](llm-usage.md)).
 
 ## Thành phần
 
 | File | Vai trò |
 |---|---|
-| `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `enabled` |
+| `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `tier`, `enabled`; mục `tiers`: hạng quyền (#36) |
+| `wyckoff/access.py` | Phân quyền theo hạng gói: đọc `tiers`, hạng của từng người dùng, đường dẫn API nào cần gì (#36) |
 | `wyckoff/billing.py` | `BillingStore` (Postgres, docs/database.md): người dùng, đơn, các khoảng hạn dùng, phiếu thu, nhật ký thông báo thanh toán; quy tắc cộng hạn |
 | `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (chưa bật), kiểm tra chữ ký thông báo |
 | `wyckoff/web/app.py` | Các route `/api/billing`, `/api/orders`, `/api/payments/webhook`, `/api/invoices` |
@@ -81,6 +82,59 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
   3. Chạy thử một giao dịch nhỏ.
   4. Đối chiếu chuỗi ký với tài liệu mới nhất của PayOS.
 
+## Phân quyền
+
+Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `config/plans.yaml`, thiếu thì là `paid`). Hạng quy định hạn mức hỏi Agent, tính năng được dùng và các chương khóa học được đọc. Không có gói còn hạn thì dùng hạng `free`.
+
+| Phần | Không có gói (`free`) | Gói ngày (`basic`) | Gói tháng, năm (`paid`) |
+|---|---|---|---|
+| Hôm nay, Thị trường, trang cổ phiếu (1D, 1W), mục lục khóa học | ✓ | ✓ | ✓ |
+| Hỏi Agent mỗi ngày / mỗi tháng | 5 / 50 | 10 / 300 | 50 / 1.000 |
+| Khóa học: chương 1 (slide, video, quiz, kiểm tra cuối chương) | ✓ | ✓ | ✓ |
+| Khóa học: chương 2 trở đi | — | — | ✓ |
+| Danh mục, quy tắc bán, cảnh báo Telegram và email (`portfolio`) | — | ✓ | ✓ |
+| Lọc cổ phiếu, bộ lọc đã lưu (`screener`) | — | ✓ | ✓ |
+| Bài tập đánh dấu sự kiện (`exercises`) | — | ✓ | ✓ |
+| Gói dịch vụ, tài khoản, văn bản pháp lý | ✓ | ✓ | ✓ |
+
+Admin (trong `.env` hoặc `role = admin`) và máy chủ chưa bật đăng nhập dùng được mọi phần, hỏi Agent không giới hạn.
+
+**Cấu hình.** Mục `tiers` của `config/plans.yaml`; đổi cách chia chỉ cần sửa file và khởi động lại API:
+
+```yaml
+tiers:
+  free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [], course_chapters: [1]}
+  basic: {name: Gói ngày, ask_quota: {per_day: 10, per_month: 300}, features: [portfolio, screener, exercises], course_chapters: [1]}
+  paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises], course_chapters: all}
+```
+
+- `features`: `portfolio`, `screener`, `exercises`. `course_chapters`: `all` hoặc danh sách số chương.
+- Bắt buộc có hạng `free`; `admin` là tên dành riêng. Gói trỏ tới hạng không có (hoặc tới `free`) thì `serve.py` không khởi động.
+- Thiếu cả mục `tiers` thì dùng mặc định: `free` như bảng, `paid` mở mọi phần.
+
+**Quy tắc.**
+- Hạng tính theo kỳ hạn chứa hôm nay. Mua gói tháng khi gói ngày còn hạn: hôm nay vẫn là hạng của gói ngày, hôm sau mới sang `paid`.
+- Hết hạn thì về `free`. Danh mục, quy tắc, bộ lọc, cài đặt cảnh báo, tiến độ học **không bị xóa**; gia hạn là dùng lại ngay.
+- Gói tắt bằng `enabled: false`: người đã mua vẫn giữ hạng của gói đó tới hết hạn. Gói đã xóa khỏi file thì coi như hạng `paid`.
+- Job `scripts/send_alerts.py` bỏ qua tài khoản không có `portfolio` (ghi log, `--dry-run` in "bỏ qua"), không gửi và không đổi trạng thái đã báo.
+
+**API.** Middleware chặn theo đường dẫn (`wyckoff/access.py::requirement`), sau bước đăng nhập và đồng ý điều khoản:
+
+| Đường dẫn | Cần |
+|---|---|
+| `/api/portfolio*`, `/api/rules*`, `/api/alerts*` | `portfolio` |
+| `/api/scan*`, `/api/filters*` | `screener` |
+| `/api/courses/{khóa}/exercises*` | `exercises` |
+| `/api/courses/{khóa}/{chương}-{bài}*`, `/api/courses/{khóa}/chapters/{chương}/*` | chương đó có trong `course_chapters` |
+
+Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters}`; mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.
+
+**Giao diện.**
+- Trang cần gói hiện thẻ "Cần gói dịch vụ" với lý do và nút Xem các gói, không chuyển trang. Trang Hôm nay hiện dòng tương tự trong từng khối.
+- Menu trái có biểu tượng khóa cạnh Danh mục, Lọc cổ phiếu khi gói chưa mở.
+- Mục lục khóa học: chương chưa mở có biểu tượng khóa và dòng "Gói hiện tại chưa mở chương này".
+- Thẻ chọn gói ghi quyền của từng gói: lượt hỏi Agent mỗi ngày, chương khóa học, tính năng.
+
 ## Bảo mật
 
 - `/api/payments/webhook` là route duy nhất của tính năng này mở khi chưa đăng nhập, vì cổng gọi về không có cookie. Route chỉ nhận thông báo có chữ ký đúng, sai thì trả 400. Kết quả luôn là `{"success": true}`, không lộ dữ liệu đơn.
@@ -101,6 +155,6 @@ Cộng bằng tay theo cùng quy tắc nối tiếp hạn dùng, ghi nguồn là
 ## Còn lại
 
 - Đăng ký nhiều tài khoản (#34). Bảng `users` hiện chỉ có tên đăng nhập, #34 mở rộng tiếp.
-- Chặn tính năng theo gói (#36). Doanh thu và gia hạn bằng tay đã có ở trang quản trị ([admin.md](admin.md)).
+- Dùng thử miễn phí N ngày, tin báo sắp hết hạn, giới hạn số mã trong danh mục theo hạng. Doanh thu và gia hạn bằng tay đã có ở trang quản trị ([admin.md](admin.md)).
 - Chọn cổng thật và thu tiền thật, hóa đơn điện tử: giai đoạn 3.
 - Chuyển sang Postgres cùng các DB khác (#39).

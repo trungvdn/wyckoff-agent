@@ -196,8 +196,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/courses/{course_id}/{lesson_id}/video.mp4`, `.vtt` | Video bài giảng và phụ đề; 404 khi chưa dựng hoặc lỗi thời ([chi tiết](course.md#video)) |
 | GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
 | GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |
-| GET | `/api/billing` | Trang Gói dịch vụ: `user`, `gateway`, `sandbox`, `today`, `subscription`, `plans`, `orders` ([chi tiết](subscription.md)) |
-| GET | `/api/plans`, `/api/subscription` | Bảng giá kèm `per_day`, `savings_pct`, `new_end`; gói hiện tại `{status, plan_name, start, end, days_left, total_days}` |
+| GET | `/api/billing` | Trang Gói dịch vụ: `user`, `gateway`, `sandbox`, `today`, `subscription`, `access`, `plans`, `orders` ([chi tiết](subscription.md)) |
+| GET | `/api/plans`, `/api/subscription` | Bảng giá kèm `per_day`, `savings_pct`, `new_end`, `access` (quyền của gói); gói hiện tại `{status, plan_name, start, end, days_left, total_days, access}` |
+| – | Route cần gói | 403 `{detail, code: "plan_required", feature, chapter}` khi gói hiện tại chưa mở tính năng hoặc chương đó ([phân quyền](subscription.md#phân-quyền)) |
 | GET, POST | `/api/orders` | Lịch sử đơn; tạo đơn `{plan_id, confirm: true}` → đơn kèm `qr`, `transfer_note`, `expires` |
 | GET | `/api/orders/{id}` | Trạng thái đơn (`pending`, `paid`, `expired`, `canceled`, `failed`), trang hỏi lại mỗi 3 giây |
 | POST | `/api/orders/{id}/cancel`, `/api/orders/{id}/simulate-paid` | Hủy đơn đang chờ; giả lập đã nhận tiền `{confirm: true}` (chỉ cổng giả lập) |
@@ -338,6 +339,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 | Đã thanh toán | Số tiền và thời điểm nhận, hạn mới (kèm hạn trước đó khi gia hạn), nút Xem phiếu thu, Về trang gói. Menu trái tải lại hạn dùng |
 | Lịch sử | Bảng thời gian, mã đơn, gói, số tiền, trạng thái, link phiếu thu; cuộn ngang trên màn hình hẹp |
 | Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
+| Cần gói (#36) | Trang Danh mục, Lọc cổ phiếu, Bài tập, bài và kiểm tra của chương chưa mở hiện thẻ "Cần gói dịch vụ" (`components/billing/PlanRequired.tsx`): lý do từ API, nút Xem các gói. Thẻ chọn gói ghi quyền của từng gói. Menu trái có biểu tượng khóa cạnh mục chưa mở; mục lục khóa học khóa chương chưa mở ([phân quyền](subscription.md#phân-quyền)) |
 | Menu trái | Mục "Gói dịch vụ" ("Gói" trên màn hình hẹp, menu thành 2 hàng 3 cột dưới 640px). Màn hình rộng có ô nhỏ cuối menu: gói, số ngày còn lại, ngày hết hạn; tô màu cảnh báo khi sắp hết hoặc đã hết hạn |
 
 ## Trang quản trị

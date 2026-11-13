@@ -31,8 +31,9 @@ from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
+from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
-from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_ask_quota, load_prices
+from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
@@ -254,7 +255,6 @@ def create_app(settings: Settings | None = None,
     course_progress = CourseProgressStore(db, now=lambda: datetime.now(tz))
     # Chi phí LLM và hạn mức hỏi Agent (#41, docs/llm-usage.md)
     llm_usage = UsageStore(db, now=lambda: datetime.now(tz), prices=load_prices(settings.llm_prices_path))
-    ask_quotas = load_ask_quota(settings.plans_path)
     app.state.llm_usage = llm_usage
     admin_store = AdminStore(db, now=lambda: datetime.now(tz))   # trang quản trị (#42, docs/admin.md)
     app.state.admin = admin_store
@@ -321,12 +321,15 @@ def create_app(settings: Settings | None = None,
             raise CodedError(403, "Trang quản trị chỉ dành cho admin.", "admin_required")
         return user
 
+    # Phân quyền theo hạng gói (#36, wyckoff/access.py): tính năng, chương khóa học, hạn mức hỏi Agent
+    tiers = load_tiers(settings.plans_path)
+    access = AccessPolicy(tiers, load_plans(settings.plans_path, include_disabled=True), billing, is_admin)
+    app.state.access = access
+
     def ask_tier(user: str) -> tuple[str, AskQuota | None]:
-        """Hạng hạn mức hỏi Agent: admin (không giới hạn), paid (còn hạn gói), free."""
-        if is_admin(user):
-            return "admin", None
-        tier = "paid" if billing.has_active_plan(user) else "free"
-        return tier, ask_quotas[tier]
+        """Hạng hạn mức hỏi Agent: admin (không giới hạn) hoặc hạng của gói còn hạn (`free` khi không có gói)."""
+        tier = access.tier(user)
+        return tier.id, tier.ask_quota
 
     def budget_blocked() -> str | None:
         """Lý do không gọi LLM khi tổng chi phí hôm nay đã chạm trần WYCKOFF_LLM_DAILY_BUDGET_USD."""
@@ -388,6 +391,12 @@ def create_app(settings: Settings | None = None,
             if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
                 return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",
                                      "code": CONSENT_REQUIRED}, status_code=403)
+            # Tính năng cần gói (#36): dữ liệu vẫn giữ, chỉ chặn đọc và sửa tới khi có gói phù hợp
+            need = requirement(path)
+            if need and not access.allows(account.login, *need):
+                feature, chapter = need
+                return JSONResponse({"detail": access.message(feature, chapter, plans), "code": PLAN_REQUIRED,
+                                     "feature": feature, "chapter": chapter}, status_code=403)
         return await call_next(request)
 
     @app.middleware("http")
@@ -830,7 +839,11 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/courses/{course_id}")
     def course_outline(course_id: str) -> dict[str, Any]:
         """Mục lục một khóa: chương, Part, bài, số slide. Chưa có tài liệu thì `chapters` rỗng."""
-        return course_store(course_id).outline()
+        outline = course_store(course_id).outline()
+        tier = access.tier(current_user())
+        for ch in outline["chapters"]:   # chương ngoài hạng của gói: mục lục vẫn hiện, bài khóa (#36)
+            ch["locked"] = not tier.allows(COURSE, ch["number"])
+        return outline
 
     # Khai báo trước route bài học: "links", "progress" không phải mã bài
     @app.get("/api/courses/{course_id}/links")
@@ -982,7 +995,13 @@ def create_app(settings: Settings | None = None,
     # Gói đăng ký (#35) --------------------------------------------------------
 
     def plans_view(user: str) -> list[dict[str, Any]]:
-        return plan_rows(plans, billing.current_end(user), billing.today())
+        rows = plan_rows(plans, billing.current_end(user), billing.today())
+        for row in rows:   # quyền của từng gói (#36) để thẻ chọn gói ghi rõ
+            t = tiers[row["tier"]]
+            row["access"] = {"tier_name": t.name, "ask_per_day": t.ask_quota.per_day if t.ask_quota else None,
+                             "features": [f for f in FEATURES if f in t.features],
+                             "course_chapters": None if t.chapters is None else sorted(t.chapters)}
+        return rows
 
     def own_order(order_id: int) -> Any:
         order = billing.order(current_user(), order_id)
@@ -995,7 +1014,7 @@ def create_app(settings: Settings | None = None,
         """Dữ liệu trang Gói dịch vụ: gói hiện tại, bảng giá, lịch sử đơn."""
         user = current_user()
         return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "today": billing.today().isoformat(),
-                "subscription": billing.subscription(user), "plans": plans_view(user),
+                "subscription": billing.subscription(user), "access": access.view(user), "plans": plans_view(user),
                 "orders": [order_view(o) for o in billing.orders(user)]}
 
     @app.get("/api/plans")
@@ -1004,7 +1023,8 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/subscription")
     def subscription() -> dict[str, Any]:
-        return billing.subscription(current_user())
+        user = current_user()
+        return {**billing.subscription(user), "access": access.view(user)}
 
     @app.get("/api/orders")
     def list_orders() -> list[dict[str, Any]]:

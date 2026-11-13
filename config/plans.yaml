@@ -1,26 +1,44 @@
 # Gói đăng ký (roadmap #35, docs/subscription.md). Giá tính bằng đồng, đã gồm thuế.
 # Giá dưới đây là giá ví dụ cho giai đoạn 1 (chỉ chạy cổng giả lập sandbox).
-# Đổi giá chỉ áp dụng cho đơn tạo sau đó: đơn cũ giữ số tiền lúc tạo. `enabled: false` để ẩn một gói.
+# Đổi giá chỉ áp dụng cho đơn tạo sau đó: đơn cũ giữ số tiền lúc tạo. `enabled: false` để ẩn một gói
+# (người đã mua vẫn giữ hạng của gói đó tới hết hạn).
+# `tier`: hạng quyền của gói, khai báo ở mục `tiers` bên dưới (thiếu thì là `paid`).
 plans:
   - id: day
     name: Gói ngày
     days: 1
     price: 15000
+    tier: basic
   - id: month
     name: Gói tháng
     days: 30
     price: 199000
+    tier: paid
   - id: year
     name: Gói năm
     days: 365
     price: 1990000
+    tier: paid
 
-# Hạn mức hỏi Agent (#41, docs/llm-usage.md). `paid`: còn hạn một gói ở trên; `free`: không có gói.
-# Ngày, tháng tính theo giờ Việt Nam, đặt lại lúc 00:00. Admin không giới hạn. Diễn giải tự động không tính lượt.
-ask_quota:
-  paid:
-    per_day: 50
-    per_month: 1000
+# Hạng quyền (#36, docs/subscription.md#phân-quyền). `free`: không có gói còn hạn (bắt buộc).
+# - ask_quota: lượt hỏi Agent (#41, docs/llm-usage.md); ngày, tháng theo giờ Việt Nam, đặt lại lúc 00:00.
+#   Diễn giải tự động không tính lượt. Admin không giới hạn và dùng được mọi phần.
+# - features: portfolio (danh mục, quy tắc bán, cảnh báo), screener (lọc cổ phiếu), exercises (bài tập khóa học).
+# - course_chapters: `all` hoặc danh sách số chương được đọc (slide, video, quiz, kiểm tra cuối chương).
+# Trang Hôm nay, Thị trường, trang cổ phiếu, mục lục khóa học luôn mở cho người đã đăng nhập.
+tiers:
   free:
-    per_day: 5
-    per_month: 50
+    name: Miễn phí
+    ask_quota: {per_day: 5, per_month: 50}
+    features: []
+    course_chapters: [1]
+  basic:
+    name: Gói ngày
+    ask_quota: {per_day: 10, per_month: 300}
+    features: [portfolio, screener, exercises]
+    course_chapters: [1]
+  paid:
+    name: Đầy đủ
+    ask_quota: {per_day: 50, per_month: 1000}
+    features: [portfolio, screener, exercises]
+    course_chapters: all

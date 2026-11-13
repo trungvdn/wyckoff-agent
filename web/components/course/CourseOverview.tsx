@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { LockIcon } from "@/components/billing/PlanRequired";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { useCourseProgress } from "@/lib/course";
-import { COURSE_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
+import { BILLING_HREF, COURSE_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, QuizResultSummary } from "@/lib/types";
 
 type Chapter = CourseOutline["chapters"][number];
@@ -79,7 +80,10 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
             return (
               <a key={ch.number} href={`#chuong-${ch.number}`} className="rounded-xl outline-offset-2">
                 <Card className={cx("h-full gap-2 transition-colors hover:border-muted", resume && lessons.some((x) => x.id === resume.id) && "border-pos-dim")}>
-                  <Eyebrow>Chương {ch.number}</Eyebrow>
+                  <span className="flex items-center justify-between gap-2">
+                    <Eyebrow>Chương {ch.number}</Eyebrow>
+                    {ch.locked && <><LockIcon size={14} /><span className="sr-only">Cần gói dịch vụ</span></>}
+                  </span>
                   <p className="m-0 text-base font-semibold text-fg">{ch.title}</p>
                   <p className="m-0 text-[13px] text-muted">{n === lessons.length ? `${lessons.length} bài · đã xong` : `${n}/${lessons.length} bài`}</p>
                   <Bar value={n} total={lessons.length} />
@@ -94,6 +98,14 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
             <h2 id={`chuong-${ch.number}-ten`} className="m-0 mb-2 text-lg font-semibold text-fg">
               Chương {ch.number}: {ch.title}
             </h2>
+            {ch.locked && (
+              // Gói hiện tại chưa mở chương này (#36): mục lục vẫn hiện để xem nội dung, mở bài thì báo cần gói
+              <p className="m-0 mb-2 flex flex-wrap items-center gap-2 text-sm text-muted">
+                <LockIcon size={14} />
+                Gói hiện tại chưa mở chương này.
+                <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link>
+              </p>
+            )}
             {ch.parts.map((p) => {
               const here = resume !== undefined && p.lessons.some((x) => x.id === resume.id);
               const n = p.lessons.filter((x) => done.has(x.id)).length;

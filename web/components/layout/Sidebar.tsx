@@ -4,15 +4,16 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
+import { LockIcon } from "@/components/billing/PlanRequired";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
-import type { Subscription } from "@/lib/types";
+import type { Subscription, SubscriptionWithAccess } from "@/lib/types";
 import { ADMIN_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
-function NavItem({ href, active, icon, children }: { href: string; active: boolean; icon: ReactNode; children: ReactNode }) {
+function NavItem({ href, active, icon, locked = false, children }: { href: string; active: boolean; icon: ReactNode; locked?: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -24,6 +25,12 @@ function NavItem({ href, active, icon, children }: { href: string; active: boole
     >
       <span className="flex max-sm:hidden">{icon}</span>
       {children}
+      {locked && (
+        <>
+          <LockIcon className="max-[399px]:hidden" />
+          <span className="sr-only">(cần gói dịch vụ)</span>
+        </>
+      )}
     </Link>
   );
 }
@@ -88,7 +95,9 @@ export function Sidebar() {
     return () => ctrl.abort();
   }, []);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
-  const [sub, setSub] = useState<Subscription | null>(null);
+  const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
+  // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ
+  const locked = (f: "portfolio" | "screener") => sub != null && !sub.access.features[f];
   useEffect(() => {
     if (isBarePage(pathname)) return;
     const ctrl = new AbortController();
@@ -137,6 +146,7 @@ export function Sidebar() {
         <NavItem
           href={PORTFOLIO_HREF}
           active={pathname === PORTFOLIO_HREF}
+          locked={locked("portfolio")}
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
         >
           Danh mục
@@ -144,6 +154,7 @@ export function Sidebar() {
         <NavItem
           href={SCREENER_HREF}
           active={pathname === SCREENER_HREF}
+          locked={locked("screener")}
           icon={<svg {...ICON}><path d="M3 5h18l-7 8v6l-4 2v-8Z" /></svg>}
         >
           <span className="sm:hidden">Lọc mã</span>

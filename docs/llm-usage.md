@@ -12,12 +12,13 @@ Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng ngườ
 
 ## Hạn mức
 
-Đặt trong mục `ask_quota` của `config/plans.yaml`. Thiếu mục này thì dùng mặc định như bảng.
+Đặt trong `ask_quota` của từng hạng ở mục `tiers` của `config/plans.yaml` (#36, [subscription.md](subscription.md#phân-quyền)). Thiếu mục `tiers` thì dùng mặc định `free` 5/50, `paid` 50/1.000.
 
 | Hạng | Điều kiện | Mỗi ngày | Mỗi tháng |
 |---|---|---|---|
 | `admin` | Admin trong `.env`, tài khoản có `role = admin`, hoặc máy chủ chưa bật đăng nhập | Không giới hạn | Không giới hạn |
-| `paid` | Còn hạn một gói (`BillingStore.has_active_plan`) | 50 | 1.000 |
+| `paid` | Còn hạn gói tháng hoặc gói năm | 50 | 1.000 |
+| `basic` | Còn hạn gói ngày | 10 | 300 |
 | `free` | Không có gói còn hạn | 5 | 50 |
 
 - Một lượt là một câu hỏi có ít nhất một lần gọi LLM được tính tiền, dù gọi 1 hay 2 lần.
@@ -25,7 +26,7 @@ Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng ngườ
 - Ngày và tháng tính theo giờ Việt Nam, đặt lại lúc 00:00 (đầu ngày, đầu tháng).
 - Lượt được giữ chỗ trước khi gọi LLM, trong một giao dịch có khóa theo người dùng (`Conn.lock`), nên hai câu hỏi gửi cùng lúc không vượt hạn mức. Gọi xong thì ghi token; không có lần gọi nào thành công thì trả lại lượt.
 - Hết lượt: `/api/ask` trả 429 `{detail, code: "ask_quota_exceeded"}` và không gọi LLM. `detail` ghi số lượt và lúc đặt lại.
-- Việc trang nào miễn phí, trang nào cần gói vẫn thuộc #36.
+- Trang và tính năng theo hạng gói: [subscription.md](subscription.md#phân-quyền).
 
 ## Bảng giá
 
@@ -40,7 +41,7 @@ Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng ngườ
 
 - Chi phí được tính và lưu lúc ghi, nên đổi giá chỉ ảnh hưởng các lượt về sau.
 - Model không có trong file: vẫn ghi token, chi phí để trống, log cảnh báo một lần. Báo cáo ghi số lượt "chưa có giá".
-- Máy chủ không khởi động nếu bảng giá hoặc `ask_quota` sai định dạng (`serve.py`).
+- Máy chủ không khởi động nếu bảng giá hoặc mục `tiers` sai định dạng (`serve.py`).
 
 ## Trần chi phí ngày
 

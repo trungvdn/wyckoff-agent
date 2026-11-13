@@ -9,7 +9,7 @@ async function section<T>(p: Promise<T>): Promise<Section<T>> {
   try {
     return { ok: true, data: await p };
   } catch (err) {
-    if (err instanceof ApiError) return { ok: false, error: err.message };
+    if (err instanceof ApiError) return { ok: false, error: err.message, code: err.code };
     throw err;
   }
 }

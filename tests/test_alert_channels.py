@@ -220,7 +220,7 @@ def _link(c: TestClient, bot: FakeBot, chat_id: int) -> None:
 def test_api_gui_tay_chi_toi_kenh_cua_chinh_minh(site):
     """Lỗi trước #44: nút Gửi thông báo của mọi người đều gửi vào chat của admin."""
     c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     s = c.get("/api/alerts/settings").json()
     assert s["telegram"] == {"can_link": True, "linked": False, "name": "", "linked_at": None, "enabled": True, "via_env": False}
@@ -258,7 +258,7 @@ def test_api_admin_chua_lien_ket_van_dung_chat_trong_env(site):
 
 def test_api_lien_ket_can_confirm_va_co_gioi_han(site):
     c, mailer, _, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     assert c.post("/api/alerts/telegram/link").status_code == 422
     assert c.post("/api/alerts/telegram/link", json={"confirm": False}).status_code == 422
     for _ in range(5):
@@ -269,14 +269,14 @@ def test_api_lien_ket_can_confirm_va_co_gioi_han(site):
 
 def test_api_hai_nguoi_dung_khong_nhan_tin_va_cai_dat_cua_nhau(site):
     c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     a_cookie = dict(c.cookies)
     c.post("/api/portfolio", json=HOLDING)
     _link(c, bot, 111)
     c.put("/api/alerts/settings", json={"near_enabled": False})
 
     c.cookies.clear()
-    new_user(c, mailer, "b@vidu.vn")
+    new_user(c, mailer, "b@vidu.vn", plan="month")
     s = c.get("/api/alerts/settings").json()
     assert s["telegram"]["linked"] is False and s["near_enabled"] is True and s["email"]["address"] == "b@vidu.vn"
     c.post("/api/portfolio", json={**HOLDING, "quantity": 5})
@@ -294,7 +294,7 @@ def test_api_hai_nguoi_dung_khong_nhan_tin_va_cai_dat_cua_nhau(site):
 
 def test_api_email_can_dia_chi_da_xac_minh_va_khong_co_so_luong_gia_von(site):
     c, mailer, bot, box = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     c.post("/api/portfolio", json=HOLDING)
     s = c.get("/api/alerts/settings").json()
     assert s["email"] == {"address": "a@vidu.vn", "available": True, "enabled": False, "smtp": True}
@@ -340,11 +340,11 @@ def _job_script():
 
 def test_job_gui_cho_tung_tai_khoan_theo_kenh_cua_ho(site, tmp_path, db_url, monkeypatch, capsys):
     c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     c.post("/api/portfolio", json=HOLDING)
     _link(c, bot, 111)
     c.cookies.clear()
-    new_user(c, mailer, "b@vidu.vn")                                     # có danh mục nhưng chưa có kênh nhận
+    new_user(c, mailer, "b@vidu.vn", plan="month")                                     # có danh mục nhưng chưa có kênh nhận
     c.post("/api/portfolio", json=HOLDING)
     c.cookies.clear()
     login(c)
@@ -376,3 +376,26 @@ def test_job_gui_cho_tung_tai_khoan_theo_kenh_cua_ho(site, tmp_path, db_url, mon
         mp.setattr(job, "telegram_from_env", lambda: None)
         mp.setattr(job, "telegram_bot_from_env", lambda: None)
         assert job.run_once(dry_run=False, no_update=True) == 2          # không còn ai có kênh nhận
+
+def test_job_bo_qua_tai_khoan_khong_con_goi(site, tmp_path, db_url, monkeypatch, capsys):
+    """#36: hết gói thì job không gửi cảnh báo danh mục; liên kết Telegram và danh mục vẫn giữ."""
+    c, mailer, bot, _ = site
+    new_user(c, mailer, "a@vidu.vn", plan="day")
+    c.post("/api/portfolio", json=HOLDING)
+    _link(c, bot, 111)
+    bot.box["sent"].clear()
+    with c.app.state.billing._connect(write=True) as conn:   # như đã hết hạn: không còn kỳ hạn nào
+        conn.execute("DELETE FROM periods")
+
+    for key, value in {"WYCKOFF_DATABASE_URL": db_url, "WYCKOFF_AUTH_USER": USER, "WYCKOFF_AUTH_PASSWORD_HASH": HASH,
+                       "WYCKOFF_NO_MARKET": "1", "WYCKOFF_CACHE_DIR": str(tmp_path), "WYCKOFF_OUT_DIR": str(tmp_path),
+                       "WYCKOFF_SMTP_HOST": ""}.items():
+        monkeypatch.setenv(key, value)
+    job = _job_script()
+    monkeypatch.setattr(job, "telegram_bot_from_env", lambda: bot)
+    monkeypatch.setattr(job, "telegram_from_env", lambda: None)
+    job.run_once(dry_run=True, no_update=True)
+    assert "a@vidu.vn: bỏ qua, không có gói mở cảnh báo danh mục" in capsys.readouterr().out
+    assert job.run_once(dry_run=False, no_update=True) == 2              # không còn ai nhận
+    assert bot.box["sent"] == []
+    assert PortfolioStore(c.app.state.billing.db, USER).for_user("a@vidu.vn").list()

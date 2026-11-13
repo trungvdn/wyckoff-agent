@@ -301,7 +301,8 @@ export interface AskQuotaPart {
 }
 
 export interface AskQuota {
-  tier: "admin" | "paid" | "free";
+  /** `admin` hoặc id hạng trong config/plans.yaml (`free`, `basic`, `paid`...) */
+  tier: string;
   unlimited: boolean;
   day: AskQuotaPart;
   month: AskQuotaPart;
@@ -751,6 +752,8 @@ export interface CourseOutline extends CourseInfo {
     parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number })[] }[];
     /** Số câu kiểm tra cuối chương; 0 là chương chưa có bài kiểm tra */
     quiz: number;
+    /** Gói hiện tại không đọc được chương này (#36) */
+    locked: boolean;
   }[];
   total_lessons: number;
 }
@@ -801,6 +804,23 @@ export interface Subscription {
   expiring_days: number;
 }
 
+/** Tính năng cần gói (#36, wyckoff/access.py: FEATURES) */
+export type PlanFeature = "portfolio" | "screener" | "exercises";
+
+/** Quyền của người đang đăng nhập theo hạng gói (#36) */
+export interface Access {
+  tier: string;
+  tier_name: string;
+  features: Record<PlanFeature, boolean>;
+  /** Chương khóa học được đọc; `null` là mọi chương */
+  course_chapters: number[] | null;
+}
+
+/** /api/subscription: gói hiện tại kèm quyền */
+export interface SubscriptionWithAccess extends Subscription {
+  access: Access;
+}
+
 export interface PlanRow {
   id: string;
   name: string;
@@ -810,6 +830,8 @@ export interface PlanRow {
   savings_pct: number | null;
   new_start: string;    // nếu mua hôm nay
   new_end: string;
+  /** Quyền của gói (#36) */
+  access: { tier_name: string; ask_per_day: number | null; features: PlanFeature[]; course_chapters: number[] | null };
 }
 
 export type OrderStatus = "pending" | "paid" | "expired" | "canceled" | "failed";
@@ -940,6 +962,7 @@ export interface Billing {
   sandbox: boolean;
   today: string;
   subscription: Subscription;
+  access: Access;
   plans: PlanRow[];
   orders: Order[];
 }

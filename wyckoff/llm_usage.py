@@ -2,7 +2,7 @@
 
 - Mỗi lần hỏi Agent hoặc diễn giải có gọi LLM ghi một dòng `llm_usage`: người dùng, loại, model, số lần gọi, token,
   chi phí (USD, theo `config/llm_prices.yaml`). Không lưu câu hỏi, câu trả lời hay mã cổ phiếu.
-- Hạn mức chỉ áp cho hỏi Agent, theo ngày và tháng giờ Việt Nam (`ask_quota` trong `config/plans.yaml`).
+- Hạn mức chỉ áp cho hỏi Agent, theo ngày và tháng giờ Việt Nam (`ask_quota` của từng hạng trong `config/plans.yaml`, #36).
   Một lượt là một câu hỏi có ít nhất một lần gọi LLM được tính tiền; câu trả lời theo mẫu không gọi LLM thì không tính.
 - Lượt được giữ chỗ (`reserve_ask`) trong một giao dịch có khóa theo người dùng, nên hai câu hỏi gửi cùng lúc không
   vượt hạn mức; xong thì `finish_ask` ghi token và bỏ lượt nếu không gọi được LLM.
@@ -27,7 +27,6 @@ logger = logging.getLogger(__name__)
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PRICES_PATH = ROOT / "config" / "llm_prices.yaml"
-DEFAULT_PLANS_PATH = ROOT / "config" / "plans.yaml"
 KINDS = ("ask", "explain")
 
 MIGRATIONS = [
@@ -71,9 +70,6 @@ class AskQuota:
     per_month: int
 
 
-DEFAULT_QUOTA = {"paid": AskQuota(50, 1000), "free": AskQuota(5, 50)}
-
-
 class QuotaExceeded(Exception):
     def __init__(self, scope: str, used: int, limit: int, resets: date) -> None:
         self.scope, self.used, self.limit, self.resets = scope, used, limit, resets
@@ -93,25 +89,6 @@ def load_prices(path: str | Path | None = None) -> dict[str, Price]:
         if min(price.input, price.output, price.cache_write, price.cache_read) < 0:
             raise UsageConfigError(f"Giá model {model!r} không được âm.")
         out[str(model)] = price
-    return out
-
-
-def load_ask_quota(path: str | Path | None = None) -> dict[str, AskQuota]:
-    """Đọc `ask_quota` trong plans.yaml; thiếu mục nào thì dùng mặc định của mục đó."""
-    raw = yaml.safe_load(Path(path or DEFAULT_PLANS_PATH).read_text(encoding="utf-8")) or {}
-    section = raw.get("ask_quota") or {}
-    out = dict(DEFAULT_QUOTA)
-    for tier in ("paid", "free"):
-        if tier not in section:
-            continue
-        item = section[tier] or {}
-        try:
-            q = AskQuota(int(item["per_day"]), int(item["per_month"]))
-        except (KeyError, TypeError, ValueError) as exc:
-            raise UsageConfigError(f"ask_quota.{tier} trong plans.yaml cần per_day và per_month là số nguyên") from exc
-        if q.per_day < 0 or q.per_month < 0:
-            raise UsageConfigError(f"ask_quota.{tier}: hạn mức không được âm.")
-        out[tier] = q
     return out
 
 
@@ -211,7 +188,7 @@ class UsageStore:
         return float(row[0])
 
     def ask_view(self, user: str, quota: AskQuota | None, tier: str) -> dict[str, Any]:
-        """Số lượt đã dùng và còn lại cho giao diện. `tier`: admin | paid | free."""
+        """Số lượt đã dùng và còn lại cho giao diện. `tier`: `admin` hoặc id hạng trong plans.yaml (`free`, `basic`, `paid`)."""
         today = self.today()
         with self._connect() as c:
             day_used, month_used = self._counts(c, user, today)

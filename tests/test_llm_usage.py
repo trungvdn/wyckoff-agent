@@ -16,8 +16,9 @@ from tests.test_auth import agree, login
 from wyckoff.agent.ask import answer_question
 from wyckoff.agent.explain import explain
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, FakeClient, LLMError, Usage
-from wyckoff.llm_usage import (DEFAULT_QUOTA, AskQuota, Price, QuotaExceeded, UsageConfigError, UsageStore, cost_usd,
-                               load_ask_quota, load_prices, next_month)
+from wyckoff.access import DEFAULT_TIERS, AccessConfigError, load_tiers
+from wyckoff.llm_usage import (AskQuota, Price, QuotaExceeded, UsageConfigError, UsageStore, cost_usd, load_prices,
+                               next_month)
 from wyckoff.pipeline import analyze
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config
@@ -113,11 +114,12 @@ def test_bang_gia_va_han_muc_sai_dinh_dang(tmp_path):
         load_prices(bad)
     plans = tmp_path / "plans.yaml"
     plans.write_text("plans: []\n", encoding="utf-8")
-    assert load_ask_quota(plans) == DEFAULT_QUOTA                 # thiếu ask_quota: dùng mặc định
-    assert load_ask_quota()["free"] == AskQuota(5, 50)            # config/plans.yaml
-    plans.write_text("ask_quota:\n  free:\n    per_day: x\n", encoding="utf-8")
-    with pytest.raises(UsageConfigError):
-        load_ask_quota(plans)
+    assert load_tiers(plans) == DEFAULT_TIERS                     # thiếu tiers: dùng mặc định
+    assert load_tiers()["free"].ask_quota == AskQuota(5, 50)       # config/plans.yaml
+    assert load_tiers()["basic"].ask_quota == AskQuota(10, 300)    # gói ngày (#36)
+    plans.write_text("tiers:\n  free:\n    ask_quota: {per_day: x}\n", encoding="utf-8")
+    with pytest.raises(AccessConfigError):
+        load_tiers(plans)
 
 
 # ------------------------------------------------------------------ UsageStore
@@ -223,7 +225,8 @@ def ask(c: TestClient):
 def plans_file(tmp_path):
     p = tmp_path / "plans.yaml"
     p.write_text("plans:\n  - {id: month, name: Gói tháng, days: 30, price: 199000}\n"
-                 "ask_quota:\n  paid: {per_day: 3, per_month: 10}\n  free: {per_day: 1, per_month: 10}\n", encoding="utf-8")
+                 "tiers:\n  paid: {ask_quota: {per_day: 3, per_month: 10}, course_chapters: all}\n"
+                 "  free: {ask_quota: {per_day: 1, per_month: 10}}\n", encoding="utf-8")
     return str(p)
 
 
