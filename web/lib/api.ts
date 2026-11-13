@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -206,7 +206,7 @@ export function submitChapterQuiz(courseId: string, chapter: number, answers: nu
 }
 
 export function getExercises(courseId: string) {
-  return request<{ course: { id: string; title: string }; exercises: ExerciseListItem[] }>(`${base()}/api/courses/${enc(courseId)}/exercises`, { cache: "no-store" });
+  return request<{ course: { id: string; title: string }; sets: ExerciseSet[]; exercises: ExerciseListItem[] }>(`${base()}/api/courses/${enc(courseId)}/exercises`, { cache: "no-store" });
 }
 
 export function getExercise(courseId: string, id: string) {
