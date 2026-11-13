@@ -12,6 +12,7 @@ Trang đọc kết quả quét đã lưu, không phân tích lại khi mở tran
 python scripts/scan_market.py                    # cập nhật giá rồi quét mọi cổ phiếu trong cache/
 python scripts/scan_market.py --no-update        # quét trên dữ liệu đang có
 python scripts/scan_market.py --symbols HPG,FPT  # chỉ vài mã
+python scripts/scan_market.py --dry-run          # chỉ liệt kê mã sẽ quét, không tải giá, không ghi database
 ```
 
 Hoặc bấm **Quét lại** trên trang. Server chạy lượt quét nền và hiện tiến độ, có nút Dừng. Trong lúc quét, bảng cũ vẫn hiện. Dừng giữa chừng thì không lưu gì.
@@ -19,7 +20,24 @@ Hoặc bấm **Quét lại** trên trang. Server chạy lượt quét nền và 
 - Danh sách mã: mọi file `*_1D.csv` trong `cache/`, trừ các chỉ số (VNINDEX, HNXINDEX, UPCOMINDEX, VNSMALLCAP).
 - Cập nhật giá: tăng dần từng mã, giống `sync_cache.py`. Hết hạn mức theo phút thì chờ rồi thử lại. Mã không cập nhật được vẫn được phân tích trên dữ liệu cũ và được ghi chú. Server chạy `WYCKOFF_OFFLINE` thì không tải giá.
 - VN-Index được cập nhật và phân tích một lần cho cả lượt. Đo ngày 07/11/2026: 316 mã mất 99 giây khi không tải giá, khoảng 2 phút khi có tải giá.
-- Mỗi phiên lưu một lượt; quét lại cùng phiên thì thay lượt cũ. Lịch sử giữ trong Postgres (bảng `scans`, `scan_rows`; [database.md](database.md)). Chưa đặt lịch chạy tự động.
+- Mỗi phiên lưu một lượt; quét lại cùng phiên thì thay lượt cũ. Lịch sử giữ trong Postgres (bảng `scans`, `scan_rows`; [database.md](database.md)).
+
+## Chạy tự động
+
+Tạo tác vụ Task Scheduler chạy 15:15 từ thứ Hai đến thứ Sáu, trước job cảnh báo 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)). Chạy trong PowerShell, sửa đường dẫn `python.exe` nếu cần:
+
+```powershell
+$action = New-ScheduledTaskAction -Execute "python" -Argument '"C:\Backend Engineer\wyckoff_agent\scripts\scan_market.py"'
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 15:15
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName "Wyckoff Scan" -Action $action -Trigger $trigger -Settings $settings
+```
+
+- **Chạy bù:** `-StartWhenAvailable` cho tác vụ chạy ngay khi máy bật lại nếu lỡ giờ hẹn. Chỉ chạy một lượt; các phiên đã lỡ không có lượt quét riêng.
+- **Cuối tuần, ngày nghỉ:** không có phiên mới thì lượt quét ghi đè lượt của phiên gần nhất, không tạo phiên mới.
+- **Nhật ký:** `output/scan.log` ghi giờ bắt đầu, số mã đã lưu, phiên, mã lỗi và thời gian chạy. Script tự chuyển về thư mục gốc dự án và đọc `.env`.
+- **Thử trước:** `python scripts/scan_market.py --dry-run`. Chạy tay tác vụ: `Start-ScheduledTask -TaskName "Wyckoff Scan"`. Gỡ: `Unregister-ScheduledTask -TaskName "Wyckoff Scan"`.
+- **Trên VPS:** chưa có lịch. Server chạy `WYCKOFF_OFFLINE` nên không tự tải giá; kết quả quét lấy từ lượt chạy trên máy có khóa nguồn dữ liệu.
 
 ## Điều kiện lọc
 
@@ -71,4 +89,4 @@ Mã nguồn: `wyckoff/scanner.py` (dòng quét, lưu trữ, job), `scan_runner` 
 
 - Kiểm thử bộ lọc: kết quả lịch sử của mỗi bộ lọc so với nền (#15).
 - Lọc theo lịch sử nhiều phiên (ví dụ "mới khớp bộ lọc hôm nay"), dùng cho trang "Hôm nay" (#17).
-- Đặt lịch quét tự động.
+- Lịch quét trên VPS (cần server tự có dữ liệu giá).

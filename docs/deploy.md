@@ -99,6 +99,8 @@ Lệnh này chạy tuần tự mọi mã trong `cache/`; `--symbols HPG,FPT` ch�
 
 Để tự chạy trên Windows, tạo tác vụ trong Task Scheduler vào khoảng 15:30 các ngày giao dịch. Bật "Run task as soon as possible after a scheduled start is missed" để chạy bù khi máy bật lại.
 
+Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự.
+
 ## Cập nhật phiên bản
 
 ```bash
