@@ -9,7 +9,7 @@ Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `
 | File | Vai trò |
 |---|---|
 | `wyckoff/db.py` | `Database` (pool kết nối psycopg), `Conn`, migration, `open_database` (một pool dùng chung theo url) |
-| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py` | Các bước schema của từng phần, đánh số từ 1 |
+| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py`, `alert_channels.py` | Các bước schema của từng phần, đánh số từ 1 |
 | `wyckoff/migrate.py`, `scripts/migrate_to_postgres.py` | Chép các file SQLite cũ sang Postgres một lần (chỗ duy nhất còn đọc SQLite) |
 | `wyckoff/web/store.py::database` | Database của app và script theo `Settings.database_url` |
 

@@ -6,6 +6,7 @@ số tiền vì danh mục là thông tin riêng; ngưỡng giá vẫn có vì �
 from __future__ import annotations
 
 import json
+import logging
 import os
 import time
 import urllib.error
@@ -19,6 +20,9 @@ from typing import Any, Callable
 from wyckoff.fmt import vn_num
 from wyckoff.portfolio import PortfolioStore
 
+logger = logging.getLogger(__name__)
+
+EMAIL_SUBJECT = "Wyckoff Agent: cảnh báo danh mục"
 TELEGRAM_LIMIT = 4000   # Telegram giới hạn 4096 ký tự mỗi tin
 DISCLAIMER = "ℹ️ Chỉ mô tả theo quy tắc bạn đặt, không phải khuyến nghị."
 NOTHING_NOW = "Hiện chưa có mã nào đủ điều kiện chốt hoặc gần đạt."
@@ -141,6 +145,54 @@ def current_summary(view: dict[str, Any], include_near: bool = True) -> dict[str
             "muted_count": len(view["rows"]) - len(rows), "muted": [r["symbol"] for r in view["rows"] if not r.get("alerts_enabled", True)]}
 
 
+# ------------------------------------------------------------------ kênh gửi
+
+@dataclass(frozen=True)
+class Channel:
+    """Một nơi nhận của một người dùng. `send` nhận cả tin; kênh tự chia nhỏ nếu cần."""
+    name: str   # telegram | email
+    send: Callable[[str], None]
+
+
+def telegram_channel(sender: "TelegramSender") -> Channel:
+    def send(text: str) -> None:
+        for chunk in split_message(text):
+            sender.send(chunk)
+    return Channel("telegram", send)
+
+
+def email_channel(mailer: Any, to: str) -> Channel:
+    def send(text: str) -> None:
+        try:
+            # SmtpMailer.send nuốt lỗi (dùng cho email tài khoản gửi ở nền); cảnh báo cần biết lỗi để lần sau gửi lại
+            (getattr(mailer, "send_strict", None) or mailer.send)(to, EMAIL_SUBJECT, text)
+        except Exception as exc:  # noqa: BLE001 - lỗi SMTP có thể chứa địa chỉ, máy chủ: chỉ giữ tên lỗi
+            raise AlertSendError(f"Không gửi được email: {type(exc).__name__}") from None
+    return Channel("email", send)
+
+
+def deliver(text: str, channels: list[Channel]) -> list[str]:
+    """Gửi tới mọi kênh, trả tên các kênh gửi được. Một kênh lỗi không chặn kênh khác; lỗi hết mới ném AlertSendError."""
+    if not channels:
+        raise AlertSendError("Chưa cấu hình nơi gửi")
+    ok, errors = [], []
+    for ch in channels:
+        try:
+            ch.send(text)
+            ok.append(ch.name)
+        except AlertSendError as exc:
+            errors.append(str(exc))
+            logger.warning("Kênh %s không gửi được: %s", ch.name, exc)
+    if not ok:
+        raise AlertSendError("; ".join(errors))
+    return ok
+
+
+def near_default() -> bool:
+    """Mặc định có báo "gần đạt" hay không, khi người dùng chưa tự chọn (WYCKOFF_ALERT_NEAR=0 để tắt)."""
+    return os.environ.get("WYCKOFF_ALERT_NEAR", "1").strip().lower() not in {"0", "false", "no"}
+
+
 # ------------------------------------------------------------------ chạy một lượt
 
 @dataclass
@@ -150,10 +202,12 @@ class AlertResult:
 
 
 def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str], None] | None, *, include_near: bool = True,
-               dry_run: bool = False, extra_problems: list[str] | None = None) -> AlertResult:
+               dry_run: bool = False, extra_problems: list[str] | None = None,
+               channels: list[Channel] | None = None) -> AlertResult:
     """So danh mục với trạng thái đã lưu, gửi nếu có gì mới, rồi mới lưu trạng thái.
 
-    Gửi lỗi thì không lưu, để lần chạy sau báo lại. Không có phiên mới (ngày nghỉ, chạy lại trong ngày) thì
+    `send` nhận từng đoạn tin (một nơi nhận); `channels` (#44) gửi cả tin tới các kênh của người dùng, chỉ cần
+    một kênh gửi được. Gửi lỗi thì không lưu, để lần chạy sau báo lại. Không có phiên mới (ngày nghỉ, chạy lại trong ngày) thì
     không xét thay đổi, chỉ báo lỗi dữ liệu nếu có.
     """
     if not view["rows"]:
@@ -180,10 +234,13 @@ def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str]
         return AlertResult("dry_run", text)
 
     if text:
-        if send is None:
+        if channels is not None:
+            deliver(text, channels)
+        elif send is None:
             raise AlertSendError("Chưa cấu hình nơi gửi")
-        for chunk in split_message(text):
-            send(chunk)
+        else:
+            for chunk in split_message(text):
+                send(chunk)
         store.log_alert(latest, text)
     held = {r["symbol"] for r in rows}
     if new_session:
@@ -218,6 +275,24 @@ class TelegramSender:
             raise AlertSendError(f"Telegram báo lỗi {exc.code}: {detail}") from None
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
             raise AlertSendError(f"Không kết nối được Telegram: {type(exc).__name__}") from None
+
+    def to(self, chat_id: str) -> "TelegramSender":
+        """Cùng bot, gửi tới chat khác (mỗi người dùng một chat, #44)."""
+        return TelegramSender(self.token, chat_id, self.timeout, self.retries)
+
+    def username(self) -> str:
+        """Tên bot, để dựng link https://t.me/<bot>?start=<mã>."""
+        name = (self._call("getMe").get("result") or {}).get("username", "")
+        if not name:
+            raise AlertSendError("Telegram không trả tên bot")
+        return name
+
+    def updates(self, offset: int | None = None) -> list[dict[str, Any]]:
+        """Tin mới gửi cho bot. Truyền `offset` = update_id cuối + 1 để Telegram bỏ các tin đã đọc."""
+        payload: dict[str, Any] = {"timeout": 0, "allowed_updates": ["message"]}
+        if offset is not None:
+            payload["offset"] = offset
+        return self._call("getUpdates", payload).get("result", [])
 
     def send(self, text: str) -> None:
         for attempt in range(self.retries):
@@ -265,3 +340,9 @@ def telegram_from_env(env_file: str | Path = Path(__file__).resolve().parents[1]
     values = {**read_env_file(env_file), **os.environ}
     token, chat_id = values.get("TELEGRAM_BOT_TOKEN", ""), values.get("TELEGRAM_CHAT_ID", "")
     return TelegramSender(token, chat_id) if token and chat_id else None
+
+
+def telegram_bot_from_env(env_file: str | Path = Path(__file__).resolve().parents[1] / ".env") -> TelegramSender | None:
+    """Bot dùng chung (chỉ cần TELEGRAM_BOT_TOKEN), chưa gắn chat: dùng `.to(chat_id)` cho từng người dùng."""
+    token = {**read_env_file(env_file), **os.environ}.get("TELEGRAM_BOT_TOKEN", "")
+    return TelegramSender(token, "") if token else None

@@ -37,6 +37,10 @@ class FakeMailer:
         self.sent.append((to, subject, body))
 
 
+class MailError(RuntimeError):
+    """Không gửi được email. Nội dung chỉ có tên lỗi, không có địa chỉ hay thông tin đăng nhập."""
+
+
 class SmtpMailer:
     def __init__(self, host: str, port: int, user: str, password: str, sender: str, *, security: str = "starttls",
                  timeout: float = 15) -> None:
@@ -46,6 +50,14 @@ class SmtpMailer:
         self.sender, self.security, self.timeout = sender, security, timeout
 
     def send(self, to: str, subject: str, body: str) -> None:
+        """Gửi ở nền cho các email tài khoản: lỗi chỉ ghi log, người dùng vẫn nhận phản hồi chung."""
+        try:
+            self.send_strict(to, subject, body)
+        except MailError:
+            pass
+
+    def send_strict(self, to: str, subject: str, body: str) -> None:
+        """Như `send` nhưng ném MailError khi không gửi được (cảnh báo cần biết để lần sau gửi lại)."""
         msg = EmailMessage()
         msg["From"] = formataddr(("Wyckoff Agent", self.sender))
         msg["To"] = to
@@ -67,6 +79,7 @@ class SmtpMailer:
         except (smtplib.SMTPException, OSError) as exc:
             # Không có thông tin đăng nhập trong thông báo; người dùng vẫn nhận phản hồi chung
             logger.error("Không gửi được email tới %s qua %s:%s (%s).", to, self.host, self.port, type(exc).__name__)
+            raise MailError(type(exc).__name__) from None
 
 
 def make_mailer(host: str, port: int, user: str, password: str, sender: str, security: str) -> Mailer:

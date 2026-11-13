@@ -78,6 +78,5 @@ Tách dữ liệu theo người dùng bằng bảng mới có `user_key` (là `l
 ## Còn lại
 
 - Đăng nhập bằng Google (#34, PR sau).
-- Mỗi người tự liên kết Telegram (#44). Hiện `scripts/send_alerts.py` chỉ gửi cảnh báo danh mục của admin.
 - Phân quyền theo gói (#36), trang quản trị và khóa tài khoản bằng tay (#42).
 - Tự đổi email, đổi mật khẩu khi đang đăng nhập, xóa tài khoản theo yêu cầu.

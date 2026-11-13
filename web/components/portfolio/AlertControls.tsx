@@ -1,12 +1,14 @@
 "use client";
 
-// Thông báo Telegram trên trang danh mục: nút chuông bật/tắt theo mã, hộp xem trước rồi gửi.
+// Thông báo trên trang danh mục: nút chuông bật/tắt theo mã, hộp xem trước rồi gửi tới kênh của người dùng.
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { ApiError, getAlertPreview, sendAlert, setHoldingAlerts } from "@/lib/api";
-import type { AlertPreview } from "@/lib/types";
+import type { AlertChannel, AlertPreview } from "@/lib/types";
+
+const CHANNEL_NAME: Record<AlertChannel, string> = { telegram: "Telegram", email: "email" };
 
 /** Chuông sáng là đang bật; gạch chéo là đã tắt. Luôn có nhãn cho trình đọc màn hình. */
 export function AlertToggle({ symbol, enabled }: { symbol: string; enabled: boolean }) {
@@ -96,22 +98,23 @@ export function AlertDialog({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       className="m-auto w-[520px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60"
     >
-      <h2 id={titleId} className="m-0 text-lg font-semibold">Gửi thông báo qua Telegram</h2>
+      <h2 id={titleId} className="m-0 text-lg font-semibold">Gửi thông báo</h2>
       <div className="mt-4 flex flex-col gap-3">
         {!preview && !error && <p className="m-0 text-muted" role="status">Đang lấy nội dung…</p>}
         {preview && (
           <>
             <pre className="m-0 max-h-[50vh] overflow-auto rounded-lg bg-sunken p-3 font-sans text-sm leading-relaxed whitespace-pre-wrap text-fg-2">{preview.text}</pre>
             <p className="m-0 text-xs text-muted">
+              {preview.channels.length > 0 && `Gửi qua ${preview.channels.map((c) => CHANNEL_NAME[c]).join(", ")}. `}
               Gửi {preview.enabled_count} mã đang bật thông báo{preview.muted_count > 0 && `; bỏ qua ${preview.muted.join(", ")} vì đã tắt`}.
               {" "}Dùng dữ liệu đang có, không làm thay đổi lịch gửi tự động.
             </p>
             {preview.enabled_count === 0 && <p className="m-0 text-event">Không có mã nào đang bật thông báo.</p>}
-            {!preview.configured && <p className="m-0 text-event">Chưa cấu hình Telegram: cần TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong file .env.</p>}
+            {!preview.configured && <p className="m-0 text-event">Chưa có nơi nhận. Mở Cài đặt thông báo để liên kết Telegram hoặc bật email.</p>}
           </>
         )}
         {error && <p role="alert" className="m-0 text-neg">{error}</p>}
-        {sent && <p role="status" className="m-0 font-semibold text-pos">Đã gửi. Kiểm tra Telegram của bạn.</p>}
+        {sent && <p role="status" className="m-0 font-semibold text-pos">Đã gửi.</p>}
         <div className="mt-1 flex justify-end gap-2">
           <Button variant="ghost" disabled={sending} onClick={() => ref.current?.close()}>{sent ? "Đóng" : "Hủy"}</Button>
           {!sent && <Button disabled={!canSend || sending} onClick={() => void send()}>{sending ? "Đang gửi…" : "Gửi"}</Button>}

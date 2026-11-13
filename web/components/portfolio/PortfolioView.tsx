@@ -14,6 +14,7 @@ import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
 import { AlertDialog, AlertToggle } from "./AlertControls";
+import { AlertSettingsDialog } from "./AlertSettingsDialog";
 import { HoldingDialog, type DialogValue } from "./HoldingDialog";
 import { RuleDialog } from "./RuleDialog";
 import { AttentionIcon, RuleBadges, RulesInline, RulesPanel, attentionTint, ruleCount } from "./RulesPanel";
@@ -252,6 +253,7 @@ export function PortfolioView({ data }: { data: Portfolio }) {
   const [, startTransition] = useTransition();
   const [dialog, setDialog] = useState<{ value: DialogValue | null } | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
+  const [alertSettingsOpen, setAlertSettingsOpen] = useState(false);
   const [ruleDialog, setRuleDialog] = useState<{ symbol: string; rule: RuleItem | null } | null>(null);
   const [pickedRaw, setPicked] = useState<string | null>(null);
   // Mặc định: mã đầu tiên trong danh mục. Mã đang chọn bị xóa thì quay về mã đầu tiên
@@ -324,6 +326,13 @@ export function PortfolioView({ data }: { data: Portfolio }) {
       <SetStatus kind="ok" text={data.as_of ? `Dữ liệu đến ${fmtDate(data.as_of)}` : "Không tải được dữ liệu"} />
       <PageBar showStatus>
         <div className="flex gap-2 max-sm:w-full">
+          <Button variant="ghost" onClick={() => setAlertSettingsOpen(true)} aria-label="Cài đặt thông báo" title="Cài đặt thông báo" className="grid w-11 flex-none place-items-center px-0">
+            {/* Chuông có bánh răng: nơi nhận và nội dung thông báo */}
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z" />
+              <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+            </svg>
+          </Button>
           <Button variant="ghost" onClick={() => setAlertOpen(true)} className={cx(BAR_BUTTON, "max-sm:flex-1")}>
             {/* Máy bay giấy: gửi qua Telegram */}
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-pos">
@@ -360,6 +369,7 @@ export function PortfolioView({ data }: { data: Portfolio }) {
       {form}
       {ruleForm}
       {alertOpen && <AlertDialog onClose={() => setAlertOpen(false)} />}
+      {alertSettingsOpen && <AlertSettingsDialog onClose={() => setAlertSettingsOpen(false)} />}
     </>
   );
 }

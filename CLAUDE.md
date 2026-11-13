@@ -27,7 +27,7 @@ cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
-python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
+python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
 python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và lời giảng, cần web đang chạy (docs/course.md#video)
 python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS từ cache/; bỏ --dry-run để ghi data/course/exercises.json
@@ -56,6 +56,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 | `wyckoff/web/viewmodel.py` | `build_view`: JSON cho dashboard; danh mục, cảnh báo và trình quét đều đọc view model này |
 | `wyckoff/web/app.py` | Các route `/api/*`; middleware trả 401 khi chưa đăng nhập, trừ `PUBLIC_PATHS` |
 | `wyckoff/web/auth.py` | Tài khoản: admin trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`), người dùng tự đăng ký bằng email và mã mời; băm scrypt, phiên, token xác minh và đặt lại mật khẩu (`docs/accounts.md`). Để trống admin thì không bật đăng nhập và chỉ chạy trên `127.0.0.1` |
+| `wyckoff/alerts.py`, `wyckoff/alert_channels.py` | Cảnh báo sau phiên: so trạng thái, soạn tin, gửi Telegram; nơi nhận theo từng người dùng (chat Telegram tự liên kết bằng mã một lần, email, công tắc gần đạt), `user_channels` chọn kênh (`docs/alerts.md`) |
 | `wyckoff/mailer.py`, `wyckoff/web/ratelimit.py` | Gửi email qua SMTP (chưa cấu hình thì ghi ra log); giới hạn tần suất cho các route tài khoản |
 | `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `COURSES` và `CourseStore` cho `/api/courses`, `COURSE_LINKS` (nhãn dashboard -> bài học); quiz theo bài (`validate_quiz`, `data/course/quiz/`) và kiểm tra cuối chương (`validate_chapter_quiz`, `quiz/chuong-N.json`); tiến độ học, lượt làm bài tập và quiz theo người dùng ở `wyckoff/course_progress.py`; bài tập đánh dấu sự kiện (chọn đoạn, đáp án của engine, chấm) ở `wyckoff/exercises.py`; video bài giảng (dòng thời gian, phụ đề, manifest) ở `wyckoff/course_video.py`. Tài liệu và `data/course/` không commit |
 | `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu; cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |

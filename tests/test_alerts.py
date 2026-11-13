@@ -228,6 +228,7 @@ def api(tmp_path, monkeypatch, db, db_url):
 
     box = {"sender": Fake()}
     monkeypatch.setattr(web, "telegram_from_env", lambda: box["sender"])
+    monkeypatch.setattr(web, "telegram_bot_from_env", lambda: None)   # không đọc token trong .env của máy
     client = TestClient(web.create_app(web.Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)))
     assert client.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 70.0, "bought_on": "2023-01-02"}).status_code == 201
     return client, sent, box, Fake, db
@@ -269,7 +270,7 @@ def test_api_send_without_config(api):
     box["sender"] = None
     assert client.get("/api/alerts/preview").json()["configured"] is False
     r = client.post("/api/alerts/send", json={"confirm": True})
-    assert r.status_code == 503 and "TELEGRAM_CHAT_ID" in r.json()["detail"]
+    assert r.status_code == 503 and "Chưa có nơi nhận" in r.json()["detail"]
 
 
 def test_api_send_failure_is_reported_and_not_logged(api):
