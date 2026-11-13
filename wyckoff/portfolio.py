@@ -21,6 +21,10 @@ PRICE_UNIT_VND = 1000
 NEAR_RULE_PCT = 2.0   # giá còn cách ngưỡng không quá chừng này (%) thì báo "gần đạt"
 
 
+class PortfolioFull(ValueError):
+    """Đã đủ số mã nắm giữ của hạng gói (`portfolio_max`, #43)."""
+
+
 class DuplicateHolding(ValueError):
     """Mã đã có trong danh mục."""
 
@@ -165,9 +169,15 @@ class PortfolioStore:
                                 "WHERE user_key = ? ORDER BY symbol", (self.user,)).fetchall()
         return [Holding(r[0], int(r[1]), float(r[2]), r[3], bool(r[4])) for r in rows]
 
-    def add(self, h: Holding) -> None:
+    def add(self, h: Holding, limit: int | None = None) -> None:
+        """`limit`: số mã tối đa (None: không giới hạn), kiểm trong cùng giao dịch có khóa theo người dùng."""
         try:
             with self._connect(write=True) as conn:
+                if limit is not None:
+                    conn.lock(f"portfolio:{self.user}")
+                    held = conn.execute("SELECT symbol FROM user_holdings WHERE user_key = ?", (self.user,)).fetchall()
+                    if len(held) >= limit and h.symbol not in {r[0] for r in held}:
+                        raise PortfolioFull(h.symbol)
                 conn.execute("INSERT INTO user_holdings (user_key, symbol, quantity, cost, bought_on, alerts_enabled) "
                              "VALUES (?, ?, ?, ?, ?, ?)",
                              (self.user, h.symbol, h.quantity, h.cost, h.bought_on, int(h.alerts_enabled)))

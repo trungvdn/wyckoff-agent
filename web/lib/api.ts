@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -108,6 +108,23 @@ export function updateHolding(symbol: string, fields: HoldingFields) {
 
 export function deleteHolding(symbol: string) {
   return request<unknown>(`${base()}/api/portfolio/${enc(symbol)}`, { method: "DELETE" });
+}
+
+export function getWatchlist() {
+  return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store" });
+}
+
+/** Chỉ danh sách mã, không phân tích: cho nút Theo dõi. */
+export function getWatchedSymbols(signal?: AbortSignal) {
+  return request<{ symbols: string[]; limit: number | null }>(`${base()}/api/watchlist/symbols`, { cache: "no-store", signal });
+}
+
+export function addWatch(symbol: string) {
+  return request<{ symbol: string; added: string }>(`${base()}/api/watchlist`, jsonBody("POST", { symbol }));
+}
+
+export function removeWatch(symbol: string) {
+  return request<unknown>(`${base()}/api/watchlist/${enc(symbol)}`, { method: "DELETE" });
 }
 
 export function setHoldingAlerts(symbol: string, enabled: boolean) {

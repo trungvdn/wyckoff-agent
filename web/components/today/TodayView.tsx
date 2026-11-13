@@ -1,4 +1,4 @@
-// Trang "Hôm nay": bốn khối gom từ các trang khác. Chỉ mô tả trạng thái và quy tắc đạt hay chưa,
+// Trang "Hôm nay": năm khối gom từ các trang khác. Chỉ mô tả trạng thái và quy tắc đạt hay chưa,
 // không xếp hạng, không khuyến nghị mua bán. Mỗi khối tự báo lỗi riêng, khối khác vẫn hiện.
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -8,9 +8,9 @@ import { INDEX_NAME, TREND, signColor } from "@/components/market/trend";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtPct2, fmtPrice } from "@/lib/format";
-import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, screenerFilterHref, symbolHref } from "@/lib/market";
+import { MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, WATCHLIST_HREF, screenerFilterHref, symbolHref } from "@/lib/market";
 import { attentionRows, changeText, changedRows, filterDiffs, nearDetail, nearRules, readyRules, ruleDetail } from "@/lib/today";
-import type { HoldingRow, MarketOverview, Portfolio, SavedFilter, ScanData, ScanRow } from "@/lib/types";
+import type { HoldingChange, HoldingRow, MarketOverview, Portfolio, SavedFilter, ScanData, ScanRow, Watchlist } from "@/lib/types";
 
 /** Dữ liệu của một khối, hoặc thông báo lỗi khi API của khối đó không trả được. */
 export type Section<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
@@ -18,6 +18,7 @@ export type Section<T> = { ok: true; data: T } | { ok: false; error: string; cod
 export interface TodayData {
   market: Section<MarketOverview>;
   portfolio: Section<Portfolio>;
+  watchlist: Section<Watchlist>;
   scan: Section<{ latest: ScanData; previous: ScanData | null; saved: SavedFilter[] }>;
 }
 
@@ -172,6 +173,22 @@ function RulesBlock({ s }: { s: Section<Portfolio> }) {
   );
 }
 
+/** Danh sách mã kèm các thay đổi ở phiên cuối (đổi giai đoạn, đổi pha, cắt qua mức giá). */
+function ChangeList({ rows }: { rows: { symbol: string; changes: HoldingChange[] | null }[] }) {
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {rows.map((r) => (
+        <li key={r.symbol} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0 first:pt-0 sm:flex-row sm:items-baseline sm:gap-4">
+          <span className="sm:w-16 sm:flex-none"><SymbolLink symbol={r.symbol} /></span>
+          <ul className="m-0 flex min-w-0 list-none flex-col gap-1 p-0 text-[13px] text-fg-2">
+            {r.changes!.map((c, i) => <li key={i}>{changeText(c)}</li>)}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ChangesBlock({ s }: { s: Section<Portfolio> }) {
   const title = "Thay đổi trong danh mục";
   if (!s.ok) return <Block id="today-changes" title={title}><Failed message={s.error} code={s.code} /></Block>;
@@ -182,22 +199,30 @@ function ChangesBlock({ s }: { s: Section<Portfolio> }) {
   if (!p.rows.length) body = <Empty>Chưa có mã nào trong danh mục.</Empty>;
   else if (!comparable) body = <Empty>Chưa so được với phiên trước.</Empty>;
   else if (!rows.length) body = <Empty>Ở phiên cuối, không mã nào đổi giai đoạn, đổi pha hoặc cắt qua một mức giá.</Empty>;
-  else {
-    body = (
-      <ul className="m-0 flex list-none flex-col p-0">
-        {rows.map((r) => (
-          <li key={r.symbol} className="flex flex-col gap-1 border-t border-line py-2 first:border-t-0 first:pt-0 sm:flex-row sm:items-baseline sm:gap-4">
-            <span className="sm:w-16 sm:flex-none"><SymbolLink symbol={r.symbol} /></span>
-            <ul className="m-0 flex min-w-0 list-none flex-col gap-1 p-0 text-[13px] text-fg-2">
-              {r.changes!.map((c, i) => <li key={i}>{changeText(c)}</li>)}
-            </ul>
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  else body = <ChangeList rows={rows} />;
   return (
     <Block id="today-changes" title={title} link={p.as_of ? <span className="text-[13px] text-muted">phiên {fmtDate(p.as_of)} so với phiên trước</span> : undefined}>
+      {body}
+    </Block>
+  );
+}
+
+/** Thay đổi trong danh sách theo dõi (#43): cùng cách so phiên như danh mục, không có số lượng hay giá vốn. */
+function WatchChangesBlock({ s }: { s: Section<Watchlist> }) {
+  const title = "Thay đổi trong danh sách theo dõi";
+  const link = <MoreLink href={WATCHLIST_HREF}>Theo dõi</MoreLink>;
+  if (!s.ok) return <Block id="today-watch" title={title} link={link}><Failed message={s.error} code={s.code} /></Block>;
+  const w = s.data;
+  const rows = w.rows.filter((r) => r.changes && r.changes.length > 0);
+  const comparable = w.rows.some((r) => r.changes != null);
+  let body: ReactNode;
+  if (!w.rows.length) body = <Empty>Chưa theo dõi mã nào. Bấm Theo dõi ở trang cổ phiếu hoặc thêm mã ở trang <Link href={WATCHLIST_HREF} className="text-pos hover:text-pos-hover">Theo dõi</Link>.</Empty>;
+  else if (!comparable) body = <Empty>Chưa so được với phiên trước.</Empty>;
+  else if (!rows.length) body = <Empty>Ở phiên cuối, không mã nào trong {w.rows.length} mã theo dõi đổi giai đoạn, đổi pha hoặc cắt qua một mức giá.</Empty>;
+  else body = <ChangeList rows={rows} />;
+  return (
+    <Block id="today-watch" title={title} link={link}>
+      {w.as_of && w.rows.length > 0 && <p className="m-0 text-[13px] text-muted">Phiên {fmtDate(w.as_of)} so với phiên trước</p>}
       {body}
     </Block>
   );
@@ -269,17 +294,18 @@ function FiltersBlock({ s, priceAsOf }: { s: TodayData["scan"]; priceAsOf: strin
 
 /** Phiên mới nhất trong các khối đã tải được, dùng cho pill trạng thái và cảnh báo lượt quét cũ. */
 function priceSession(d: TodayData): string | null {
-  const xs = [d.market.ok ? d.market.data.as_of : null, d.portfolio.ok ? d.portfolio.data.as_of : null].filter((x): x is string => !!x);
+  const xs = [d.market.ok ? d.market.data.as_of : null, d.portfolio.ok ? d.portfolio.data.as_of : null, d.watchlist.ok ? d.watchlist.data.as_of : null].filter((x): x is string => !!x);
   return xs.length ? xs.sort().at(-1)!.slice(0, 10) : null;
 }
 
-/** Trang "Hôm nay": cột trái thị trường, quy tắc bán; cột phải thay đổi trong danh mục, mã mới khớp bộ lọc. Một cột khi ≤ 1080px. */
+/** Trang "Hôm nay": cột trái thị trường, quy tắc bán; cột phải thay đổi trong danh mục và danh sách theo dõi, mã mới khớp bộ lọc. Một cột khi ≤ 1080px. */
 export function TodayView({ data }: { data: TodayData }) {
   const session = priceSession(data);
-  const failed = [data.market, data.portfolio, data.scan].filter((s) => !s.ok).length;
+  const blocks = [data.market, data.portfolio, data.watchlist, data.scan];
+  const failed = blocks.filter((s) => !s.ok).length;
   return (
     <>
-      <SetStatus kind={failed === 3 ? "error" : "ok"} text={session ? `Dữ liệu đến ${fmtDate(session)}` : "Không tải được dữ liệu"} />
+      <SetStatus kind={failed === blocks.length ? "error" : "ok"} text={session ? `Dữ liệu đến ${fmtDate(session)}` : "Không tải được dữ liệu"} />
       <h1 className="sr-only">Hôm nay</h1>
       <main className="grid grid-cols-1 items-start gap-4 sm:gap-5 wide:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -288,6 +314,7 @@ export function TodayView({ data }: { data: TodayData }) {
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <ChangesBlock s={data.portfolio} />
+          <WatchChangesBlock s={data.watchlist} />
           <FiltersBlock s={data.scan} priceAsOf={session} />
         </div>
       </main>

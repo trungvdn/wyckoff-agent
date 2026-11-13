@@ -36,7 +36,7 @@ from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, 
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
-from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
+from wyckoff.portfolio import (DuplicateHolding, PortfolioFull, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
@@ -46,6 +46,7 @@ from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
                               SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
+from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -108,6 +109,10 @@ class HoldingFields(BaseModel):
 
 
 class NewHolding(HoldingFields):
+    symbol: str = Field(min_length=1, max_length=10)
+
+
+class WatchBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
 
 
@@ -290,6 +295,11 @@ def create_app(settings: Settings | None = None,
 
     def my_portfolio() -> PortfolioStore:
         return portfolios.for_user(current_user())
+
+    watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
+
+    def my_watchlist() -> WatchlistStore:
+        return watchlists.for_user(current_user())
 
     def my_scans() -> ScanStore:
         return scans.for_user(current_user())
@@ -625,12 +635,61 @@ def create_app(settings: Settings | None = None,
     @app.post("/api/portfolio", status_code=201)
     def add_holding(body: NewHolding) -> dict[str, Any]:
         h = holding(_symbol(body.symbol), body)
+        user = current_user()
+        limit = access.tier(user).portfolio_max
+        full = CodedError(409, access.limit_message("portfolio", user, plans), "portfolio_full")
+        if limit is not None and len(my_portfolio().list()) >= limit:
+            raise full   # báo ngay, trước khi tải dữ liệu của mã; `add` kiểm lại trong giao dịch
         store.get(h.symbol, "1D")   # mã không có dữ liệu -> báo lỗi, không lưu
         try:
-            my_portfolio().add(h)
+            my_portfolio().add(h, limit)
         except DuplicateHolding as exc:
             raise HTTPException(409, f"{h.symbol} đã có trong danh mục. Hãy sửa dòng hiện có.") from exc
+        except PortfolioFull as exc:
+            raise full from exc
         return asdict(h)
+
+    # Danh sách theo dõi (#43): mọi hạng dùng được, số mã tối đa theo hạng (`watchlist_max`)
+    @app.get("/api/watchlist")
+    def watchlist() -> dict[str, Any]:
+        user = current_user()
+        held_symbols = {h.symbol for h in portfolios.for_user(user).list()}
+        notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
+        rows = [{**store.watch_row(w), "held": w.symbol in held_symbols} for w in my_watchlist().list()]
+        rows.sort(key=lambda r: not r["changes"])   # mã có thay đổi trong phiên lên trước, còn lại mới thêm trước
+        return {"rows": rows, "count": len(rows), "limit": access.tier(user).watchlist_max,
+                "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
+
+    @app.get("/api/watchlist/symbols")
+    def watchlist_symbols() -> dict[str, Any]:
+        """Chỉ danh sách mã (không phân tích): cho nút ☆ Theo dõi ở trang cổ phiếu và Lọc cổ phiếu."""
+        return {"symbols": [w.symbol for w in my_watchlist().list()], "limit": access.tier(current_user()).watchlist_max}
+
+    @app.post("/api/watchlist", status_code=201)
+    def add_watch(body: WatchBody) -> dict[str, Any]:
+        s = _symbol(body.symbol)
+        user = current_user()
+        limit = access.tier(user).watchlist_max
+        full = CodedError(409, access.limit_message("watchlist", user, plans), "watchlist_full")
+        current = {w.symbol for w in my_watchlist().list()}
+        if s in current:
+            raise HTTPException(409, f"{s} đã có trong danh sách theo dõi.")
+        if limit is not None and len(current) >= limit:
+            raise full   # báo ngay, trước khi tải dữ liệu của mã; `add` kiểm lại trong giao dịch
+        store.get(s, "1D")   # mã không có dữ liệu -> báo lỗi, không lưu
+        try:
+            w = my_watchlist().add(s, datetime.now(ZoneInfo(cfg.data.timezone)).date().isoformat(), limit)
+        except DuplicateWatch as exc:
+            raise HTTPException(409, f"{s} đã có trong danh sách theo dõi.") from exc
+        except WatchlistFull as exc:
+            raise full from exc
+        return {"symbol": w.symbol, "added": w.added}
+
+    @app.delete("/api/watchlist/{symbol}", status_code=204)
+    def delete_watch(symbol: str) -> None:
+        s = _symbol(symbol)
+        if not my_watchlist().delete(s):
+            raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
@@ -1000,7 +1059,8 @@ def create_app(settings: Settings | None = None,
             t = tiers[row["tier"]]
             row["access"] = {"tier_name": t.name, "ask_per_day": t.ask_quota.per_day if t.ask_quota else None,
                              "features": [f for f in FEATURES if f in t.features],
-                             "course_chapters": None if t.chapters is None else sorted(t.chapters)}
+                             "course_chapters": None if t.chapters is None else sorted(t.chapters),
+                             "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max}
         return rows
 
     def own_order(order_id: int) -> Any:

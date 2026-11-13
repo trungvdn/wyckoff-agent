@@ -8,7 +8,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thành phần | File | Loại |
 |---|---|---|
 | Layout gốc: font, Sidebar, Header, Footer, StatusProvider | `app/layout.tsx` | Server |
-| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục / Lọc cổ phiếu / Cổ phiếu / Khóa học / Gói dịch vụ, ô hạn dùng của gói) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/subscription` |
+| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục (mục con Nắm giữ, Theo dõi khi rộng từ 1280px) / Lọc cổ phiếu / Cổ phiếu / Khóa học / Gói dịch vụ, ô hạn dùng của gói) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/subscription` |
 | Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -168,7 +168,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown`, `bars`, `trend_segments`, `notices` |
 | GET | `/api/portfolio` | Danh mục: `summary`, `rows`, `as_of`, `notices`, `warnings` |
-| POST | `/api/portfolio` | `{symbol, quantity, cost, bought_on}`; 409 nếu mã đã có, 404 nếu mã không có dữ liệu |
+| POST | `/api/portfolio` | `{symbol, quantity, cost, bought_on}`; 409 nếu mã đã có hoặc đã đủ số mã của gói (`code: "portfolio_full"`), 404 nếu mã không có dữ liệu |
+| GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
+| GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
+| POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |
 | PUT | `/api/portfolio/{symbol}/alerts` | Bật/tắt thông báo của một mã: `{enabled}` |
@@ -238,13 +241,14 @@ Quy tắc phía API:
 
 ## Trang Hôm nay
 
-Đường dẫn `/` (trước đây chuyển hướng sang mã mặc định; mã mặc định vẫn mở qua `/co-phieu`). Mã nguồn `app/(hom-nay)/` (route group để `loading.tsx`, `error.tsx` chỉ áp cho trang này), `components/today/TodayView.tsx`, logic chọn và so sánh ở `lib/today.ts`. Không có endpoint mới: trang gọi song song `/api/market`, `/api/portfolio`, `/api/scan` (phiên mới nhất và phiên quét liền trước) và `/api/filters`. Mỗi khối tự báo lỗi nếu API của nó lỗi, các khối khác vẫn hiện.
+Đường dẫn `/` (trước đây chuyển hướng sang mã mặc định; mã mặc định vẫn mở qua `/co-phieu`). Mã nguồn `app/(hom-nay)/` (route group để `loading.tsx`, `error.tsx` chỉ áp cho trang này), `components/today/TodayView.tsx`, logic chọn và so sánh ở `lib/today.ts`. Không có endpoint mới: trang gọi song song `/api/market`, `/api/portfolio`, `/api/watchlist`, `/api/scan` (phiên mới nhất và phiên quét liền trước) và `/api/filters`. Mỗi khối tự báo lỗi nếu API của nó lỗi, các khối khác vẫn hiện.
 
 | Khối | Nội dung | Trạng thái trống |
 |---|---|---|
 | Thị trường | Điểm chỉ số, thay đổi phiên, nhãn xu hướng kèm ngày bắt đầu, lợi suất 20/60/120 phiên, mức giảm so với đỉnh, mốc SMA gần nhất làm hết xu hướng | Chưa đủ lịch sử: "Chưa đủ dữ liệu"; chỉ số tắt: thông báo lỗi trong khối |
 | Quy tắc bán | Mã đủ chốt lỗ, đủ chốt lãi, rồi gần đủ (mã vừa đủ ở phiên cuối lên trước), kèm quy tắc làm nhóm đủ điều kiện và con số (giống tin Telegram) | Chưa có mã; chưa đặt quy tắc; chưa mã nào đạt hoặc gần đạt |
 | Thay đổi trong danh mục | `changes` của từng mã: đổi giai đoạn, đổi pha, giá đóng cửa vừa cắt qua mức hỗ trợ / kháng cự / xác nhận / vô hiệu | Chưa so được với phiên trước; không có thay đổi |
+| Thay đổi trong danh sách theo dõi | Như khối trên, cho các mã ở trang Theo dõi (#43); link sang `/danh-muc/theo-doi` | Chưa theo dõi mã nào; chưa so được; không có thay đổi |
 | Mã mới khớp bộ lọc | Mỗi bộ lọc đã lưu: số mã khớp ở phiên quét mới nhất và các mã khớp mà phiên quét trước chưa khớp (tối đa 12 chip, còn lại ghi "+N mã"). Lọc bằng đúng `matches()` của trang Lọc cổ phiếu; tên bộ lọc mở `/loc-co-phieu?bo-loc=<id>` | Chưa có lượt quét; mới có một phiên quét; chưa lưu bộ lọc |
 
 Lượt quét cũ hơn phiên giá mới nhất của thị trường hoặc danh mục thì khối bộ lọc có dòng nhắc quét lại. Trang chỉ mô tả, không xếp hạng và không khuyến nghị mua bán; dữ liệu danh mục vẫn chỉ đọc từ API cục bộ.
@@ -339,6 +343,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 | Đã thanh toán | Số tiền và thời điểm nhận, hạn mới (kèm hạn trước đó khi gia hạn), nút Xem phiếu thu, Về trang gói. Menu trái tải lại hạn dùng |
 | Lịch sử | Bảng thời gian, mã đơn, gói, số tiền, trạng thái, link phiếu thu; cuộn ngang trên màn hình hẹp |
 | Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
+| Danh sách theo dõi (#43) | Trang `/danh-muc/theo-doi` (`components/watchlist/WatchlistView.tsx`), hàng tab Nắm giữ / Theo dõi ở đầu cả hai trang Danh mục (`components/portfolio/PortfolioTabs.tsx`), nút ☆ Theo dõi ở trang cổ phiếu và hàng Lọc cổ phiếu (`components/watchlist/WatchButton.tsx`) ([chi tiết](watchlist.md)) |
 | Cần gói (#36) | Trang Danh mục, Lọc cổ phiếu, Bài tập, bài và kiểm tra của chương chưa mở hiện thẻ "Cần gói dịch vụ" (`components/billing/PlanRequired.tsx`): lý do từ API, nút Xem các gói. Thẻ chọn gói ghi quyền của từng gói. Menu trái có biểu tượng khóa cạnh mục chưa mở; mục lục khóa học khóa chương chưa mở ([phân quyền](subscription.md#phân-quyền)) |
 | Menu trái | Mục "Gói dịch vụ" ("Gói" trên màn hình hẹp, menu thành 2 hàng 3 cột dưới 640px). Màn hình rộng có ô nhỏ cuối menu: gói, số ngày còn lại, ngày hết hạn; tô màu cảnh báo khi sắp hết hoặc đã hết hạn |
 

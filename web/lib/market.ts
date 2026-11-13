@@ -6,6 +6,10 @@ export const DEFAULT_SYMBOL = process.env.NEXT_PUBLIC_DEFAULT_SYMBOL || "HPG";
 export const TODAY_HREF = "/";
 export const MARKET_HREF = "/thi-truong";
 export const PORTFOLIO_HREF = "/danh-muc";
+/** Danh sách theo dõi (#43): mục con của Danh mục, cạnh Nắm giữ. */
+export const WATCHLIST_HREF = "/danh-muc/theo-doi";
+/** Mã lỗi 409 khi Nắm giữ hoặc Theo dõi đã đủ số mã của gói (#43). */
+export const LIMIT_CODES = ["portfolio_full", "watchlist_full"];
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
