@@ -6,6 +6,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, useTransition
 import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
+import { StarButton, WatchNotice, useWatched } from "@/components/watchlist/WatchButton";
 import { cx } from "@/components/ui/Card";
 import { ApiError, deleteFilter } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
@@ -96,6 +97,11 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
   const [sheet, setSheet] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const onDone = useCallback(() => startTransition(() => router.refresh()), [router]);
+  // Nút Theo dõi trên từng mã (#43)
+  const watched = useWatched();
+  const star = (symbol: string) => (
+    <StarButton compact symbol={symbol} watched={watched.symbols?.has(symbol) ?? false} disabled={!watched.symbols || watched.busy === symbol} onClick={() => watched.toggle(symbol)} />
+  );
   const job = useScanJob(data.job, onDone);
   // Chỉ báo dừng / lỗi của lượt quét vừa kết thúc khi đang mở trang, không phải lượt cũ
   const [initialFinished] = useState(data.job.finished);
@@ -234,8 +240,9 @@ export function ScreenerView({ data, saved: initialSaved, initialId = null }: { 
             </div>
           ) : (
             <>
-              <ResultsTable rows={rows} asOf={asOf} sort={sort} onSort={onSort} smaLabel={smaLabel} />
-              <ResultCards rows={rows} asOf={asOf} />
+              <WatchNotice notice={watched.notice} onClose={watched.clearNotice} className="px-5 pb-2 max-sm:px-0" />
+              <ResultsTable rows={rows} asOf={asOf} sort={sort} onSort={onSort} smaLabel={smaLabel} star={star} />
+              <ResultCards rows={rows} asOf={asOf} star={star} />
             </>
           )}
 

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TodayView, type Section, type TodayData } from "@/components/today/TodayView";
-import { ApiError, getFilters, getMarket, getPortfolio, getScan } from "@/lib/api";
+import { ApiError, getFilters, getMarket, getPortfolio, getScan, getWatchlist } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Hôm nay" };
 
@@ -22,9 +22,11 @@ async function loadScan() {
   return { latest, previous, saved };
 }
 
-/** "/": trang Hôm nay, gom thị trường, quy tắc bán, thay đổi trong danh mục và mã mới khớp bộ lọc. */
+/** "/": trang Hôm nay, gom thị trường, quy tắc bán, thay đổi trong danh mục và danh sách theo dõi, mã mới khớp bộ lọc. */
 export default async function TodayPage() {
-  const [market, portfolio, scan] = await Promise.all([section(getMarket()), section(getPortfolio()), section(loadScan())]);
-  const data: TodayData = { market, portfolio, scan };
+  const [market, portfolio, watchlist, scan] = await Promise.all([
+    section(getMarket()), section(getPortfolio()), section(getWatchlist()), section(loadScan()),
+  ]);
+  const data: TodayData = { market, portfolio, watchlist, scan };
   return <TodayView data={data} />;
 }

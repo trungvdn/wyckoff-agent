@@ -2,6 +2,7 @@
 
 // Kết quả lọc: bảng từ 640px trở lên, thẻ trên điện thoại. Chỉ mô tả trạng thái, không xếp hạng.
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
@@ -44,12 +45,14 @@ const COLS: Col[] = [
   { key: "value20", label: "GTGD TB20", right: true },
 ];
 
-export function ResultsTable({ rows, asOf, sort, onSort, smaLabel }: {
+/** `star`: nút Theo dõi (#43) của một mã, đặt cạnh mã. */
+export function ResultsTable({ rows, asOf, sort, onSort, smaLabel, star }: {
   rows: ScanRow[];
   asOf: string;
   sort: { key: SortKey; dir: 1 | -1 };
   onSort: (key: SortKey) => void;
   smaLabel: string;
+  star?: (symbol: string) => ReactNode;
 }) {
   const TD = "border-b border-line px-3 py-2.5 align-top";
   return (
@@ -85,8 +88,11 @@ export function ResultsTable({ rows, asOf, sort, onSort, smaLabel }: {
           {rows.map((r) => (
             <tr key={r.symbol} className="hover:bg-raised/40">
               <th scope="row" className={cx(TD, "pl-5 text-left font-normal")}>
-                <Link href={symbolHref(r.symbol)} className="font-mono text-sm font-semibold text-fg hover:text-pos-hover">{r.symbol}</Link>
-                {r.held && <span className="ml-1.5 rounded bg-raised px-1.5 py-0.5 text-2xs text-fg-2">đang giữ</span>}
+                <div className="-my-2.5 flex items-center">
+                  <Link href={symbolHref(r.symbol)} className="font-mono text-sm font-semibold text-fg hover:text-pos-hover">{r.symbol}</Link>
+                  {r.held && <span className="ml-1.5 rounded bg-raised px-1.5 py-0.5 text-2xs text-fg-2">đang giữ</span>}
+                  {star?.(r.symbol)}
+                </div>
                 <div className="font-mono text-xs text-muted">{fmtPrice(r.close)}</div>
                 <Stale r={r} asOf={asOf} />
               </th>
@@ -109,16 +115,17 @@ export function ResultsTable({ rows, asOf, sort, onSort, smaLabel }: {
   );
 }
 
-export function ResultCards({ rows, asOf }: { rows: ScanRow[]; asOf: string }) {
+export function ResultCards({ rows, asOf, star }: { rows: ScanRow[]; asOf: string; star?: (symbol: string) => ReactNode }) {
   return (
     <ul className="m-0 flex list-none flex-col gap-2.5 p-0 sm:hidden">
       {rows.map((r) => (
         <li key={r.symbol} className="flex flex-col gap-1.5 rounded-xl border border-line bg-sunken px-3.5 py-3 text-sm">
-          <div className="flex items-baseline gap-2">
+          <div className="-my-2 flex items-center gap-2">
             <Link href={symbolHref(r.symbol)} className="font-mono text-[15px] font-semibold text-fg">{r.symbol}</Link>
             <span className="font-mono text-muted">{fmtPrice(r.close)}</span>
             {r.held && <span className="rounded bg-raised px-1.5 py-0.5 text-2xs text-fg-2">đang giữ</span>}
             <span className="ml-auto font-mono">{fmtValue(r.value20)}</span>
+            {star?.(r.symbol)}
           </div>
           <div>{r.stage} <span className="text-muted">· {r.phase_title}</span></div>
           <Stale r={r} asOf={asOf} />

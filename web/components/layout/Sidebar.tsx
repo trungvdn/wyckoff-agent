@@ -9,7 +9,7 @@ import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import type { Subscription, SubscriptionWithAccess } from "@/lib/types";
-import { ADMIN_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF } from "@/lib/market";
+import { ADMIN_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -31,6 +31,22 @@ function NavItem({ href, active, icon, locked = false, children }: { href: strin
           <span className="sr-only">(cần gói dịch vụ)</span>
         </>
       )}
+    </Link>
+  );
+}
+
+/** Mục con của Danh mục (#43): chỉ hiện ở cột trái (từ 1280px); màn hẹp dùng hàng tab đầu trang Danh mục. */
+function SubItem({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "flex h-9 items-center rounded-lg border-l-2 pl-3 text-sm transition-colors",
+        active ? "border-pos font-semibold text-pos-hover" : "border-line font-medium text-muted hover:text-fg",
+      )}
+    >
+      {children}
     </Link>
   );
 }
@@ -96,8 +112,8 @@ export function Sidebar() {
   }, []);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
-  // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ
-  const locked = (f: "portfolio" | "screener") => sub != null && !sub.access.features[f];
+  // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục luôn mở (#43: bản miễn phí giữ được 1 mã)
+  const locked = (f: "screener") => sub != null && !sub.access.features[f];
   useEffect(() => {
     if (isBarePage(pathname)) return;
     const ctrl = new AbortController();
@@ -145,12 +161,15 @@ export function Sidebar() {
         </NavItem>
         <NavItem
           href={PORTFOLIO_HREF}
-          active={pathname === PORTFOLIO_HREF}
-          locked={locked("portfolio")}
+          active={pathname.startsWith(PORTFOLIO_HREF)}
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
         >
           Danh mục
         </NavItem>
+        <div className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
+          <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
+          <SubItem href={WATCHLIST_HREF} active={pathname === WATCHLIST_HREF}>Theo dõi</SubItem>
+        </div>
         <NavItem
           href={SCREENER_HREF}
           active={pathname === SCREENER_HREF}

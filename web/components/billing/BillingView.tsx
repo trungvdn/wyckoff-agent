@@ -116,13 +116,17 @@ const FEATURE_LABEL: Record<PlanFeature, string> = {
   exercises: "Bài tập khóa học",
 };
 
-/** Quyền của một gói (#36): lượt hỏi Agent, chương khóa học, tính năng. Trong nút nên chỉ dùng span. */
+const limitText = (n: number | null, what: string) => (n == null ? `${what} không giới hạn` : `${what} tối đa ${fmtInt(n)} mã`);
+
+/** Quyền của một gói (#36): lượt hỏi Agent, chương khóa học, tính năng, số mã Nắm giữ và Theo dõi (#43). Trong nút nên chỉ dùng span. */
 function PlanAccess({ access }: { access: PlanRow["access"] }) {
   const items = [
     access.ask_per_day == null ? "Hỏi Agent không giới hạn" : `Hỏi Agent ${fmtInt(access.ask_per_day)} lượt/ngày`,
     access.course_chapters == null ? "Toàn bộ khóa học"
       : access.course_chapters.length ? `Khóa học: chương ${access.course_chapters.join(", ")}` : "Chưa mở khóa học",
     ...access.features.map((f) => FEATURE_LABEL[f]),
+    limitText(access.portfolio_max, "Nắm giữ"),
+    limitText(access.watchlist_max, "Theo dõi"),
   ];
   return (
     <span className="flex flex-col gap-1 border-t border-line pt-2.5 text-[13px] text-fg-2">
