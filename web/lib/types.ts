@@ -236,10 +236,32 @@ export interface Analysis {
   phase: PhaseInfo;
   confidence: Confidence;
   events: WyckoffEvent[];
+  scenarios: Scenarios;
   levels: Level[];
   target: Target | null;
   target_down: Target | null;
   market: { benchmark: string; trend: string; rs_change_60d_pct: number | null } | null;
+}
+
+// Kịch bản theo trạng thái engine (wyckoff/web/scenarios.py, #51): chỉ mô tả bằng lời, không có con số
+export interface ScenarioEvidence {
+  text: string;
+  seen: boolean | null; // true: điều kiện đã đạt; false: chưa; null: engine không theo dõi trực tiếp
+}
+
+export interface ScenarioItem {
+  key: string;
+  letter: string;
+  title: string;
+  narrative: string;
+  evidence: ScenarioEvidence[];
+  current: boolean; // kịch bản ứng với nhận định hiện tại của engine
+  badge: string | null;
+}
+
+export interface Scenarios {
+  items: ScenarioItem[];
+  note: string;
 }
 
 export interface Scenario {
