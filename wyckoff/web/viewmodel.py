@@ -13,6 +13,7 @@ from wyckoff.phases_distribution import DistStructure
 from wyckoff.pipeline import AnalysisResult
 from wyckoff.pnf import cause_effect_target, cause_effect_target_down
 from wyckoff.revision import CONFIRMED, DEVELOPING, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
+from wyckoff.web.scenarios import build_scenarios
 
 # API trả toàn bộ lịch sử đã phân tích; đây chỉ là khung nhìn mặc định khi mở biểu đồ
 VIEW_BARS = {"1D": 160, "1W": 156}
@@ -394,6 +395,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
                   "range_context": cp["range_context"]},
         "confidence": payload["confidence"],
         "events": events,
+        "scenarios": build_scenarios(stage, revision["phase"]["phase"], events),
         "levels": payload["levels"],
         "target": target,
         "target_down": target_down,
