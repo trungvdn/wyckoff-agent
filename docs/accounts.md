@@ -66,7 +66,7 @@ Mã có dạng `WYK-XXXX-XXXX`, không có ký tự dễ nhầm (0, 1, I, O); nh
 
 Bảng mới, trong phần dữ liệu `auth` (Postgres):
 
-- `accounts`: `login` (email chữ thường, hoặc tên admin), `email`, `password_hash`, `role`, `status` (`pending`, `active`, `locked`), `verified_at`, `created`.
+- `accounts`: `login` (email chữ thường, hoặc tên admin), `email`, `password_hash`, `role`, `status` (`pending`, `active`, `locked`), `verified_at`, `created`, `last_login` (#42).
 - `invites`, `auth_tokens`. Bảng `sessions` có thêm cột `account_id`.
 
 Tách dữ liệu theo người dùng bằng bảng mới có `user_key` (là `login` của tài khoản): `user_holdings`, `user_rules`, `user_alert_state`, `user_alert_log` (danh mục) và `user_filters` (quét).
@@ -78,5 +78,5 @@ Tách dữ liệu theo người dùng bằng bảng mới có `user_key` (là `l
 ## Còn lại
 
 - Đăng nhập bằng Google (#34, PR sau).
-- Phân quyền theo gói (#36), trang quản trị và khóa tài khoản bằng tay (#42).
+- Phân quyền theo gói (#36). Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)).
 - Tự đổi email, đổi mật khẩu khi đang đăng nhập, xóa tài khoản theo yêu cầu.

@@ -22,6 +22,7 @@ from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
 
+from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
@@ -148,6 +149,12 @@ class NewOrder(BaseModel):
     confirm: Literal[True]
 
 
+class GrantBody(BaseModel):
+    plan_id: str = Field(min_length=1, max_length=32)
+    days: int | None = Field(default=None, ge=1, le=3650)   # để trống: số ngày của gói
+    confirm: Literal[True]
+
+
 MAX_FILTER_JSON = 4000
 MAX_SLIDE_INDEX = 99          # slide đang xem tính từ 0; một bài tối đa 14 slide (course.MAX_SLIDES)
 MAX_IMPORT_LESSONS = 1000
@@ -249,6 +256,8 @@ def create_app(settings: Settings | None = None,
     llm_usage = UsageStore(db, now=lambda: datetime.now(tz), prices=load_prices(settings.llm_prices_path))
     ask_quotas = load_ask_quota(settings.plans_path)
     app.state.llm_usage = llm_usage
+    admin_store = AdminStore(db, now=lambda: datetime.now(tz))   # trang quản trị (#42, docs/admin.md)
+    app.state.admin = admin_store
 
     def demo_exercises() -> list[dict[str, Any]]:
         """Đề mẫu tích lũy (DEMO) và phân phối (dữ liệu tổng hợp phía phân phối); đề nào lỗi thì bỏ, trang vẫn chạy."""
@@ -299,12 +308,22 @@ def create_app(settings: Settings | None = None,
         account = auth.account_by_login(current_user())
         return account.email if account and account.active and account.email and account.verified_at else None
 
+    def is_admin(user: str) -> bool:
+        """Admin trong .env, tài khoản role admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên 127.0.0.1)."""
+        if not auth.enabled or user == owner:
+            return True
+        account = auth.account_by_login(user)
+        return account is not None and account.role == "admin"
+
+    def require_admin() -> str:
+        user = current_user()
+        if not is_admin(user):
+            raise CodedError(403, "Trang quản trị chỉ dành cho admin.", "admin_required")
+        return user
+
     def ask_tier(user: str) -> tuple[str, AskQuota | None]:
         """Hạng hạn mức hỏi Agent: admin (không giới hạn), paid (còn hạn gói), free."""
-        if not auth.enabled or user == owner:
-            return "admin", None
-        account = auth.account_by_login(user)
-        if account is not None and account.role == "admin":
+        if is_admin(user):
             return "admin", None
         tier = "paid" if billing.has_active_plan(user) else "free"
         return tier, ask_quotas[tier]
@@ -1058,6 +1077,67 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404, "Không tìm thấy phiếu thu.")
         order = own_order(inv.order_id)
         return {**asdict(inv), "order_code": order.display_code, "sandbox": inv.gateway == "sandbox"}
+
+    # Quản trị (#42, docs/admin.md) --------------------------------------------------------
+
+    def admin_target(login: str) -> Account:
+        account = auth.account_by_login(login) if auth.enabled else None
+        if account is None:
+            raise HTTPException(404, "Không có tài khoản này.")
+        return account
+
+    @app.get("/api/admin")
+    def admin_overview() -> dict[str, Any]:
+        require_admin()
+        users = admin_store.users()
+        revenue = admin_store.revenue()
+        return {"today": admin_store.today().isoformat(), "auth_enabled": auth.enabled, "gateway": gateway.name,
+                "overview": admin_store.overview(users, revenue), "users": users, "revenue": revenue,
+                "usage": {"days": llm_usage.report(30, "day"), "models": llm_usage.report(30, "model")},
+                "plans": [asdict(p) for p in plans], "log": admin_store.log()}
+
+    @app.get("/api/admin/users/{login}")
+    def admin_user(login: str) -> dict[str, Any]:
+        require_admin()
+        account = admin_target(login)
+        tier, quota = ask_tier(account.login)
+        return {"login": account.login, "subscription": billing.subscription(account.login),
+                "periods": [asdict(p) for p in reversed(billing.periods(account.login))],
+                "orders": [order_view(o) for o in billing.orders(account.login)],
+                "quota": llm_usage.ask_view(account.login, quota, tier),
+                "usage": llm_usage.report(30, "day", user=account.login)}
+
+    def set_locked(login: str, locked: bool) -> dict[str, Any]:
+        actor = require_admin()
+        account = admin_target(login)
+        if account.login == actor:
+            raise HTTPException(422, "Không tự khóa hay mở khóa tài khoản của chính mình.")
+        try:
+            updated = auth.set_locked(account.login, locked)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        admin_store.add_log(actor, "lock" if locked else "unlock", account.login, {"status": updated.status})
+        return {"login": updated.login, "status": updated.status}
+
+    @app.post("/api/admin/users/{login}/lock")
+    def admin_lock(login: str, body: Confirm) -> dict[str, Any]:
+        return set_locked(login, True)
+
+    @app.post("/api/admin/users/{login}/unlock")
+    def admin_unlock(login: str, body: Confirm) -> dict[str, Any]:
+        return set_locked(login, False)
+
+    @app.post("/api/admin/users/{login}/grant")
+    def admin_grant(login: str, body: GrantBody) -> dict[str, Any]:
+        actor = require_admin()
+        account = admin_target(login)
+        plan = next((p for p in plans if p.id == body.plan_id), None)
+        if plan is None:
+            raise HTTPException(422, "Không có gói này.")
+        period = billing.grant(account.login, plan, body.days)
+        admin_store.add_log(actor, "grant", account.login,
+                            {"plan_name": plan.name, "days": body.days or plan.days, "start": period.start, "end": period.end})
+        return {"period": asdict(period), "subscription": billing.subscription(account.login)}
 
     @app.get("/api/analysis/{symbol}")
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:

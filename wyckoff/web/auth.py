@@ -106,6 +106,8 @@ MIGRATIONS = [
                  used_at DOUBLE PRECISION,
                  created DOUBLE PRECISION NOT NULL)"""),
     add_column_step(3, "phiên gắn với tài khoản", "sessions", "account_id", "BIGINT NOT NULL DEFAULT 0"),
+    # #42: trang quản trị hiện lần đăng nhập gần nhất (phiên bị xóa khi đăng xuất hay hết hạn nên không đọc từ sessions)
+    add_column_step(4, "lần đăng nhập gần nhất", "accounts", "last_login", "TEXT"),
 ]
 TABLES = ["accounts", "invites", "auth_tokens", "sessions"]
 
@@ -272,6 +274,7 @@ class Auth:
             c.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
             c.execute("INSERT INTO sessions (token_hash, cred, created, expires, account_id) VALUES (?, ?, ?, ?, ?)",
                       (self._digest(token), self._cred(account), now, now + self._ttl, account.id))
+            c.execute("UPDATE accounts SET last_login = ? WHERE id = ?", (_iso(now), account.id))
         return token
 
     def login(self, username: str, password: str) -> str | None:
@@ -300,6 +303,24 @@ class Auth:
         if self.enabled and token and len(token) <= 200:
             with self._conn(write=True) as c:
                 c.execute("DELETE FROM sessions WHERE token_hash = ?", (self._digest(token),))
+
+    # Quản trị (#42) -------------------------------------------------------------
+
+    def set_locked(self, login: str, locked: bool) -> Account | None:
+        """Khóa: đặt `locked` và xóa mọi phiên (đăng xuất ngay). Mở khóa: về `active` nếu đã xác minh email
+        (hoặc là admin), không thì `pending`. Không có tài khoản thì None; admin không khóa được (ném ValueError)."""
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            account = self._account(c, "login", login)
+            if account is None:
+                return None
+            if locked and account.role == "admin":
+                raise ValueError("Không khóa được tài khoản admin.")
+            status = "locked" if locked else ("active" if account.verified_at or account.role == "admin" else "pending")
+            c.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account.id))
+            if locked:
+                c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
+            return self._account(c, "id", account.id)
 
     # Đăng ký -------------------------------------------------------------------
 

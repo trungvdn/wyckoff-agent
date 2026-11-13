@@ -835,6 +835,105 @@ export interface Order {
   invoice_id: number | null;
 }
 
+// Trang quản trị (#42, wyckoff/admin.py, /api/admin)
+export type AccountStatus = "pending" | "active" | "locked";
+
+export interface AdminUser {
+  id: number;
+  login: string;
+  email: string | null;
+  role: "admin" | "user";
+  status: AccountStatus;
+  verified: boolean;
+  created: string | null;
+  last_login: string | null;
+  plan: { status: SubscriptionStatus; plan_name: string | null; end: string | null; days_left: number };
+  paid_total: number;       // đồng, chỉ cổng thật
+  paid_orders: number;
+  sandbox_total: number;    // đồng, cổng giả lập
+  asks_today: number;
+  asks_month: number;
+  cost_30d_usd: number;
+}
+
+export interface RevenueRow {
+  amount: number;
+  orders: number;
+  sandbox_amount: number;
+  sandbox_orders: number;
+}
+
+export interface UsageRow {
+  key: string;              // ngày (YYYY-MM-DD), người dùng hoặc model
+  asks: number;
+  explains: number;
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+  cost_usd: number;
+  unpriced: number;
+}
+
+export interface AdminLogEntry {
+  id: number;
+  created: string;
+  actor: string;
+  action: "lock" | "unlock" | "grant";
+  target: string;
+  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string };
+}
+
+export interface AdminData {
+  today: string;
+  auth_enabled: boolean;
+  gateway: string;
+  overview: {
+    accounts: number;
+    active: number;
+    pending: number;
+    locked: number;
+    with_plan: number;
+    expiring: number;
+    expiring_days: number;
+    revenue_month: number;
+    revenue_last_month: number;
+    sandbox_month: number;
+    llm_cost_today_usd: number;
+    llm_cost_month_usd: number;
+  };
+  users: AdminUser[];
+  revenue: {
+    months: (RevenueRow & { month: string })[];
+    plans: (RevenueRow & { plan_name: string })[];
+    gateways: { gateway: string; sandbox: boolean; amount: number; orders: number }[];
+  };
+  usage: { days: UsageRow[]; models: UsageRow[] };
+  plans: { id: string; name: string; days: number; price: number }[];
+  log: AdminLogEntry[];
+}
+
+export interface AdminPeriod {
+  id: number;
+  user: string;
+  plan_id: string;
+  plan_name: string;
+  start: string;
+  end: string;
+  source: "order" | "manual" | string;
+  order_id: number | null;
+}
+
+export interface AdminUserDetail {
+  login: string;
+  subscription: Subscription;
+  periods: AdminPeriod[];
+  orders: Order[];
+  quota: AskQuota;
+  usage: UsageRow[];
+}
+
 export interface Billing {
   user: string;
   gateway: string;
