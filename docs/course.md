@@ -153,7 +153,7 @@ Trắc nghiệm theo bài (#45): 3 đến 5 câu, mỗi câu 3 hoặc 4 lựa ch
 
 `python scripts/build_course.py --check` kiểm tra cả file slide và file quiz; sửa bài thì chạy lại để biết quiz còn khớp không.
 
-**Nội dung hiện có.** Ngày 12/11/2026: 14 bài sự kiện có quiz, tổng 60 câu: `5-21` đến `5-27` (SC, AR, ST, Spring, Test, SOS, LPS) và `6-21` đến `6-27` (BC, AR, ST, UT, UTAD, SOW, LPSY). Claude soạn trong phiên làm việc Claude Code, không gọi API; `build_course.py --check` báo 14 file đạt. Chưa có lệnh sinh quiz bằng LLM.
+**Nội dung hiện có.** Ngày 12/11/2026: 14 bài sự kiện có quiz, tổng 60 câu: `5-21` đến `5-27` (SC, AR, ST, Spring, Test, SOS, LPS) và `6-21` đến `6-27` (BC, AR, ST, UT, UTAD, SOW, LPSY). Claude soạn trong phiên làm việc Claude Code, không gọi API; `build_course.py --check` báo 14 file đạt. Ngày 13/11/2026 (skill `/soan-quiz`, `claude-opus-5-5`): thêm 25 bài chương 2, 84 câu (`2-p1`, `2-1` đến `2-24`; bỏ 4 bài mở đầu Part II đến V dưới 900 ký tự); tổng 39 bài, 144 câu; `build_course.py --check --chapter 2` báo 54 file (29 slide, 25 quiz), 0 file sai. Đáp án chương 2 rải ở vị trí 0, 1, 2, 3 lần lượt 23, 24, 21, 16 câu. Chưa có lệnh sinh quiz bằng LLM; soạn thêm quiz theo bài hoặc kiểm tra cuối chương trong phiên Claude Code bằng skill `/soan-quiz` (`.claude/skills/soan-quiz/`: `scripts/save.py` kiểm tra bằng `validate_quiz` hoặc `validate_chapter_quiz` rồi ghi file, cảnh báo khi đáp án dồn vào một vị trí).
 
 **Làm bài.** Trình duyệt chỉ nhận câu hỏi và lựa chọn; đáp án, giải thích và trích dẫn trả về sau khi nộp. Phải chọn đủ mọi câu mới nộp được. Kết quả hiện đúng bao nhiêu câu, tô đáp án, lựa chọn sai, kèm giải thích và câu trích; nút Làm lại xóa lựa chọn. Mỗi lần nộp ghi vào bảng `quiz_attempts` theo tài khoản (các lựa chọn, số câu đúng). Tiến độ khóa học trả kèm kết quả quiz từng bài: lần gần nhất, điểm cao nhất, số lần nộp.
 
@@ -167,7 +167,7 @@ Trắc nghiệm ôn lại cả chương: 8 đến 12 câu, mỗi câu lấy từ
 
 **Làm bài.** Câu hỏi không lộ bài nguồn; nộp xong mỗi câu kèm link bài nguồn để ôn lại. Lượt nộp lưu chung bảng `quiz_attempts` với khóa `chuong-<số chương>`, nên tiến độ khóa học có thêm mục `quiz["chuong-1"]`.
 
-**Nội dung hiện có.** Ngày 12/11/2026: chương 1 có 10 câu, mỗi câu một bài từ `1-1` đến `1-10`. Claude soạn trong phiên làm việc Claude Code, không gọi API. Chưa có lệnh sinh bằng LLM.
+**Nội dung hiện có.** Ngày 12/11/2026: chương 1 có 10 câu, mỗi câu một bài từ `1-1` đến `1-10`. Claude soạn trong phiên làm việc Claude Code, không gọi API. Ngày 13/11/2026: chương 2 có 11 câu, mỗi câu một bài, rải qua cả năm Part (`2-2`, `2-3`, `2-6`, `2-8`, `2-10`, `2-11`, `2-14`, `2-16`, `2-18`, `2-19`, `2-24`), soạn bằng skill `/soan-quiz` (`claude-opus-5-5`); `build_course.py --check --chapter 2` báo 55 file, 0 file sai. Chưa có lệnh sinh bằng LLM.
 
 ## Video
 
@@ -235,6 +235,6 @@ Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn
 
 - Slide AI soạn cho 178 bài còn lại (chương 3 trở đi).
 - Video cho các chương 3 trở đi (cần slide do AI soạn trước); phát âm thuật ngữ tiếng Anh (bảng phát âm hoặc giọng đa ngôn ngữ của Azure) nếu giọng hiện tại đọc chưa chuẩn.
-- Quiz cho các bài ngoài 14 bài sự kiện; kiểm tra cuối chương cho chương 2 trở đi; lệnh sinh quiz bằng LLM.
+- Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

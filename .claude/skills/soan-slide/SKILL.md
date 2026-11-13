@@ -34,7 +34,8 @@ hoặc một bài dài.
 
 ## 3. Soạn
 
-Viết bản nháp vào thư mục scratchpad của phiên (không ghi vào repo), một file một bài, dạng:
+Viết bản nháp vào thư mục scratchpad của phiên (không ghi vào repo) bằng công cụ Write (không dùng heredoc trong shell:
+dấu nháy trong tiếng Việt dễ làm hỏng lệnh), một file một bài, dạng:
 
 ```json
 {"lesson": "2-5", "slides": [

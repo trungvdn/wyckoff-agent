@@ -3,6 +3,8 @@
     python .claude/skills/soan-slide/scripts/lesson.py --list --chapter 2 --part II   # danh sách bài, nguồn slide, độ dài
     python .claude/skills/soan-slide/scripts/lesson.py --list --todo                  # mọi bài còn dùng slide theo mẫu
     python .claude/skills/soan-slide/scripts/lesson.py 2-5                            # toàn văn một bài kèm bối cảnh
+
+Dùng chung cho skill soan-slide, soan-quiz và dung-video: danh sách có cột slide, video, quiz và dòng kiểm tra cuối chương.
 """
 from __future__ import annotations
 
@@ -63,9 +65,13 @@ def main() -> int:
         for ch, x in picked:
             d = info[x.id]
             video = "có video" if d["video"] else "chưa video"
+            quiz = f"quiz {d['quiz']} câu" if d["quiz"] else "chưa quiz"
             print(f"{x.id:6} ch.{ch.number} Part {x.part or '-':4} {d['source']:8} {len(x.markdown):6} ký tự  "
-                  f"gợi ý {suggested_slides(len(x.markdown)):5} slide  {video}  {x.number} {x.title}")
+                  f"gợi ý {suggested_slides(len(x.markdown)):5} slide  {video:10} {quiz:11} {x.number} {x.title}")
         print(f"{len(picked)} bài.")
+        for ch in {ch.number: ch for ch, _ in picked}.values():
+            last = store.lesson(ch.lessons[-1].id)["chapter"]
+            print(f"Kiểm tra cuối chương {ch.number}: " + (f"{last['quiz']} câu" if last["quiz"] else "chưa có"))
         return 0
 
     for ch, x in picked:
@@ -74,7 +80,8 @@ def main() -> int:
         print(f"===== BÀI {x.id} =====")
         print(f"Chương {ch.number}: {ch.title}" + (f" · Part {x.part}: {d['part']['title']}" if d.get("part") else ""))
         print(f"Bài: {x.number} {x.title}")
-        print(f"Slide hiện tại: {d['source']} ({len(d['slides'])} slide); video: {'có' if d['video'] else 'chưa'}")
+        print(f"Slide hiện tại: {d['source']} ({len(d['slides'])} slide); video: {'có' if d['video'] else 'chưa'}; "
+              f"quiz: {str(d['quiz']) + ' câu' if d['quiz'] else 'chưa'}")
         print(f"Độ dài: {len(x.markdown)} ký tự, gợi ý {suggested_slides(len(x.markdown))} slide")
         print(f"Cùng Part: {siblings}")
         print("--- NỘI DUNG BÀI ---")
