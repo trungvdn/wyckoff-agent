@@ -19,6 +19,7 @@ from wyckoff.config import Config, load_config
 from wyckoff.db import Database, open_database
 from wyckoff.pipeline import analyze
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, error_row, holding_row, portfolio_view, rule_catalog
+from wyckoff.watchlist import Watch, error_watch_row, watch_row
 from wyckoff.scanner import ScanProgress, scan_row
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, cached_symbols, is_index, load_market,
                              load_market_overview, load_ohlcv, prepare_index, run_analysis, update_symbol)
@@ -199,6 +200,13 @@ class AnalysisStore:
             return holding_row(h, self.get(h.symbol, "1D").view, self.previous_view(h.symbol), rules, catalog, self.sma_periods)
         except DataUnavailable as exc:
             return error_row(h, str(exc), rules, catalog)
+
+    def watch_row(self, w: Watch) -> dict[str, Any]:
+        """Một dòng của danh sách theo dõi (#43), cùng nguồn phân tích với danh mục."""
+        try:
+            return watch_row(w, self.get(w.symbol, "1D").view, self.previous_view(w.symbol))
+        except DataUnavailable as exc:
+            return error_watch_row(w, str(exc))
 
     def portfolio(self, holdings: PortfolioStore) -> dict[str, Any]:
         """Toàn bộ danh mục, gồm trạng thái quy tắc bán. API và job cảnh báo cùng dùng hàm này."""

@@ -1,12 +1,13 @@
 "use client";
 
 // Form thêm / sửa / xóa một mã, dùng <dialog> gốc của trình duyệt (khóa focus, phím Esc).
+import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { ApiError, addHolding, deleteHolding, getQuote, updateHolding } from "@/lib/api";
 import { fmtMillion, fmtPrice } from "@/lib/format";
-import { SYMBOL_RE } from "@/lib/market";
+import { BILLING_HREF, SYMBOL_RE } from "@/lib/market";
 
 export interface DialogValue {
   symbol: string;
@@ -43,6 +44,8 @@ export function HoldingDialog({ initial, onClose, onSaved }: { initial: DialogVa
   const [close, setClose] = useState<number | null>(initial?.close ?? null);
   const [symbolError, setSymbolError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Bản miễn phí đã đủ số mã đang giữ (#43): kèm link Xem các gói
+  const [full, setFull] = useState(false);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const lookup = useRef<AbortController | null>(null);
@@ -79,11 +82,13 @@ export function HoldingDialog({ initial, onClose, onSaved }: { initial: DialogVa
   async function run(action: () => Promise<unknown>) {
     setSaving(true);
     setError(null);
+    setFull(false);
     try {
       await action();
       onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
+      setFull(err instanceof ApiError && err.code === "portfolio_full");
       setSaving(false);
     }
   }
@@ -147,7 +152,12 @@ export function HoldingDialog({ initial, onClose, onSaved }: { initial: DialogVa
           </p>
         ) : null}
         <p className="m-0 text-xs text-faint">Dữ liệu danh mục chỉ lưu trên máy chạy ứng dụng, không đưa vào git.</p>
-        {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+        {error && (
+          <p role="alert" className="m-0 text-neg">
+            {error}
+            {full && <> <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link></>}
+          </p>
+        )}
 
         {confirmDelete ? (
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2">

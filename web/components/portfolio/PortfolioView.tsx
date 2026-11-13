@@ -30,7 +30,7 @@ function levelTitle(l: LevelRef, side: "below" | "above"): string {
   return side === "below" ? "Kháng cự của range cũ" : "Kháng cự";
 }
 
-function LevelCell({ level, side }: { level: LevelRef | null; side: "below" | "above" }) {
+export function LevelCell({ level, side }: { level: LevelRef | null; side: "below" | "above" }) {
   if (!level) return <><div className="text-muted">Chưa có mức</div><div className="font-mono">—</div></>;
   return (
     <>

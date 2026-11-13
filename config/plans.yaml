@@ -25,20 +25,25 @@ plans:
 #   Diễn giải tự động không tính lượt. Admin không giới hạn và dùng được mọi phần.
 # - features: portfolio (danh mục, quy tắc bán, cảnh báo), screener (lọc cổ phiếu), exercises (bài tập khóa học).
 # - course_chapters: `all` hoặc danh sách số chương được đọc (slide, video, quiz, kiểm tra cuối chương).
+# - portfolio_max, watchlist_max: số mã tối đa ở Nắm giữ và Theo dõi (#43); bỏ trống là không giới hạn.
 # Trang Hôm nay, Thị trường, trang cổ phiếu, mục lục khóa học luôn mở cho người đã đăng nhập.
 tiers:
   free:
     name: Miễn phí
     ask_quota: {per_day: 5, per_month: 50}
-    features: []
+    features: [portfolio]
     course_chapters: [1]
+    portfolio_max: 1
+    watchlist_max: 10
   basic:
     name: Gói ngày
     ask_quota: {per_day: 10, per_month: 300}
     features: [portfolio, screener, exercises]
     course_chapters: [1]
+    watchlist_max: 30
   paid:
     name: Đầy đủ
     ask_quota: {per_day: 50, per_month: 1000}
     features: [portfolio, screener, exercises]
     course_chapters: all
+    watchlist_max: 100

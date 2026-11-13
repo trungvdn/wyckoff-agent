@@ -4,7 +4,8 @@ Mỗi gói thuộc một hạng (`tier` trong `config/plans.yaml`). Hạng quy �
 - hạn mức hỏi Agent mỗi ngày, mỗi tháng (#41);
 - tính năng mở: `portfolio` (danh mục, quy tắc bán, cảnh báo), `screener` (lọc cổ phiếu, bộ lọc), `exercises`
   (bài tập đánh dấu sự kiện);
-- các chương khóa học được đọc (`course_chapters`: danh sách số chương, hoặc `all`).
+- các chương khóa học được đọc (`course_chapters`: danh sách số chương, hoặc `all`);
+- số mã tối đa: `portfolio_max` (Nắm giữ), `watchlist_max` (Theo dõi, #43); không ghi là không giới hạn.
 
 Không có gói còn hạn thì dùng hạng `free`. Admin (trong `.env`, `role = admin`) và máy chủ chưa bật đăng nhập luôn
 dùng được mọi phần. Hết hạn không xóa dữ liệu: gia hạn là dùng lại được ngay.
@@ -46,6 +47,11 @@ class Tier:
     ask_quota: AskQuota | None          # None: không giới hạn
     features: frozenset[str]
     chapters: frozenset[int] | None     # None: mọi chương
+    portfolio_max: int | None = None    # số mã Nắm giữ tối đa; None: không giới hạn
+    watchlist_max: int | None = None    # số mã Theo dõi tối đa (#43); None: không giới hạn
+
+    def limit(self, kind: str) -> int | None:
+        return self.portfolio_max if kind == "portfolio" else self.watchlist_max
 
     def allows(self, feature: str, chapter: int | None = None) -> bool:
         if feature == COURSE:
@@ -55,8 +61,8 @@ class Tier:
 
 ADMIN_TIER = Tier(ADMIN, "Admin", None, frozenset(FEATURES), None)
 DEFAULT_TIERS = {
-    FREE: Tier(FREE, "Miễn phí", AskQuota(5, 50), frozenset(), frozenset({1})),
-    PAID: Tier(PAID, "Đầy đủ", AskQuota(50, 1000), frozenset(FEATURES), None),
+    FREE: Tier(FREE, "Miễn phí", AskQuota(5, 50), frozenset({"portfolio"}), frozenset({1}), 1, 10),
+    PAID: Tier(PAID, "Đầy đủ", AskQuota(50, 1000), frozenset(FEATURES), None, None, 100),
 }
 
 
@@ -82,7 +88,13 @@ def _tier(tid: str, item: Any) -> Tier:
             chapters = frozenset(int(n) for n in (raw_ch or []))
         except (TypeError, ValueError) as exc:
             raise AccessConfigError(f"tiers.{tid}.course_chapters là `all` hoặc danh sách số chương") from exc
-    return Tier(tid, str(item.get("name") or tid), ask, frozenset(features), chapters)
+    limits = []
+    for key in ("portfolio_max", "watchlist_max"):
+        raw = item.get(key)
+        if raw is not None and (isinstance(raw, bool) or not isinstance(raw, int) or raw < 0):
+            raise AccessConfigError(f"tiers.{tid}.{key} là số nguyên không âm (bỏ trống: không giới hạn).")
+        limits.append(raw)
+    return Tier(tid, str(item.get("name") or tid), ask, frozenset(features), chapters, *limits)
 
 
 def load_tiers(path: str | Path | None = None) -> dict[str, Tier]:
@@ -165,8 +177,22 @@ class AccessPolicy:
             return f"{what} cần một gói dịch vụ."
         return f"{what} cần {names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' hoặc ' + names[-1]}."
 
+    def limit_message(self, kind: str, user: str, enabled: list[Plan] | None = None) -> str:
+        """Đã đủ số mã của hạng hiện tại: ghi giới hạn và các gói cho thêm mã."""
+        t = self.tier(user)
+        n = t.limit(kind) or 0
+        what = "Nắm giữ" if kind == "portfolio" else "Theo dõi"
+        pool = list(enabled if enabled is not None else self.plans.values())
+        more = [p.name for p in pool if p.tier in self.tiers
+                and (self.tiers[p.tier].limit(kind) is None or self.tiers[p.tier].limit(kind) > n)]
+        base = f"{'Bản miễn phí' if t.id == FREE else 'Gói hiện tại'} cho tối đa {n} mã ở {what}."
+        if not more:
+            return base
+        return base + f" {more[0] if len(more) == 1 else ', '.join(more[:-1]) + ' hoặc ' + more[-1]} cho thêm mã."
+
     def view(self, user: str) -> dict[str, Any]:
         """Cho giao diện: hạng hiện tại, tính năng mở, chương được đọc (`null`: mọi chương)."""
         t = self.tier(user)
         return {"tier": t.id, "tier_name": t.name, "features": {f: f in t.features for f in FEATURES},
-                "course_chapters": None if t.chapters is None else sorted(t.chapters)}
+                "course_chapters": None if t.chapters is None else sorted(t.chapters),
+                "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max}

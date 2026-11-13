@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
+import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
@@ -93,20 +94,21 @@ export function StatusPill() {
   );
 }
 
-/** Thanh trên nội dung: ô mã (trừ trang thị trường), khung thời gian (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
+/** Thanh trên nội dung: ô mã (trừ trang thị trường), khung thời gian và nút Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
 export function Header() {
   const params = useParams<{ symbol?: string }>();
   const search = useSearchParams();
   const pathname = usePathname();
   // Trang danh mục và trang lọc tự có hàng tiêu đề, gồm pill trạng thái; trang đăng nhập không có thanh này
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
-  if (pathname === PORTFOLIO_HREF || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF) return null;
+  if (pathname.startsWith(PORTFOLIO_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   return (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
       {pathname !== MARKET_HREF && <TickerForm key={symbol} current={symbol} tf={tf} />} {/* key: đặt lại ô nhập khi đổi mã (kể cả Back / Forward) */}
       {symbol && <TimeframeNav symbol={symbol} tf={tf} />}
+      {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
     </header>
   );

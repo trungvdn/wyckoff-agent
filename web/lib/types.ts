@@ -450,6 +450,43 @@ export interface Portfolio {
   warnings: string[];
 }
 
+// Danh sách theo dõi (#43, wyckoff/watchlist.py): chỉ mã và ngày thêm, không có số lượng hay giá vốn.
+interface WatchBase {
+  symbol: string;
+  added: string;
+  /** Mã này cũng có trong Nắm giữ */
+  held: boolean;
+  changes: HoldingChange[] | null; // null: không so được với phiên trước
+}
+
+export interface WatchOk extends WatchBase {
+  error: null;
+  as_of: string;
+  price: number;
+  prev_close: number;
+  day_pct: number;
+  stage: string;
+  phase: string;
+  below: LevelRef | null;
+  above: LevelRef | null;
+}
+
+export interface WatchError extends WatchBase {
+  error: string;
+}
+
+export type WatchRow = WatchOk | WatchError;
+
+export interface Watchlist {
+  /** Mã có thay đổi trong phiên trước, rồi mới thêm trước */
+  rows: WatchRow[];
+  count: number;
+  /** Số mã tối đa theo gói; `null` là không giới hạn */
+  limit: number | null;
+  as_of: string | null;
+  notices: string[];
+}
+
 export interface HoldingFields {
   quantity: number;
   cost: number;
@@ -814,6 +851,9 @@ export interface Access {
   features: Record<PlanFeature, boolean>;
   /** Chương khóa học được đọc; `null` là mọi chương */
   course_chapters: number[] | null;
+  /** Số mã tối đa ở Nắm giữ và Theo dõi (#43); `null` là không giới hạn */
+  portfolio_max: number | null;
+  watchlist_max: number | null;
 }
 
 /** /api/subscription: gói hiện tại kèm quyền */
@@ -831,7 +871,7 @@ export interface PlanRow {
   new_start: string;    // nếu mua hôm nay
   new_end: string;
   /** Quyền của gói (#36) */
-  access: { tier_name: string; ask_per_day: number | null; features: PlanFeature[]; course_chapters: number[] | null };
+  access: { tier_name: string; ask_per_day: number | null; features: PlanFeature[]; course_chapters: number[] | null; portfolio_max: number | null; watchlist_max: number | null };
 }
 
 export type OrderStatus = "pending" | "paid" | "expired" | "canceled" | "failed";

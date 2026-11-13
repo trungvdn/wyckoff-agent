@@ -84,7 +84,7 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 
 ## Phân quyền
 
-Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `config/plans.yaml`, thiếu thì là `paid`). Hạng quy định hạn mức hỏi Agent, tính năng được dùng và các chương khóa học được đọc. Không có gói còn hạn thì dùng hạng `free`.
+Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `config/plans.yaml`, thiếu thì là `paid`). Hạng quy định hạn mức hỏi Agent, tính năng được dùng, các chương khóa học được đọc và số mã ở Nắm giữ, Theo dõi (#43). Không có gói còn hạn thì dùng hạng `free`.
 
 | Phần | Không có gói (`free`) | Gói ngày (`basic`) | Gói tháng, năm (`paid`) |
 |---|---|---|---|
@@ -92,7 +92,9 @@ Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `confi
 | Hỏi Agent mỗi ngày / mỗi tháng | 5 / 50 | 10 / 300 | 50 / 1.000 |
 | Khóa học: chương 1 (slide, video, quiz, kiểm tra cuối chương) | ✓ | ✓ | ✓ |
 | Khóa học: chương 2 trở đi | — | — | ✓ |
-| Danh mục, quy tắc bán, cảnh báo Telegram và email (`portfolio`) | — | ✓ | ✓ |
+| Danh mục Nắm giữ, quy tắc bán, cảnh báo Telegram và email (`portfolio`) | ✓ | ✓ | ✓ |
+| Số mã ở Nắm giữ (`portfolio_max`) | 1 | Không giới hạn | Không giới hạn |
+| Danh sách theo dõi: số mã (`watchlist_max`, [watchlist.md](watchlist.md)) | 10 | 30 | 100 |
 | Lọc cổ phiếu, bộ lọc đã lưu (`screener`) | — | ✓ | ✓ |
 | Bài tập đánh dấu sự kiện (`exercises`) | — | ✓ | ✓ |
 | Gói dịch vụ, tài khoản, văn bản pháp lý | ✓ | ✓ | ✓ |
@@ -103,20 +105,22 @@ Admin (trong `.env` hoặc `role = admin`) và máy chủ chưa bật đăng nh�
 
 ```yaml
 tiers:
-  free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [], course_chapters: [1]}
-  basic: {name: Gói ngày, ask_quota: {per_day: 10, per_month: 300}, features: [portfolio, screener, exercises], course_chapters: [1]}
-  paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises], course_chapters: all}
+  free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [portfolio], course_chapters: [1], portfolio_max: 1, watchlist_max: 10}
+  basic: {name: Gói ngày, ask_quota: {per_day: 10, per_month: 300}, features: [portfolio, screener, exercises], course_chapters: [1], watchlist_max: 30}
+  paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises], course_chapters: all, watchlist_max: 100}
 ```
 
 - `features`: `portfolio`, `screener`, `exercises`. `course_chapters`: `all` hoặc danh sách số chương.
+- `portfolio_max`, `watchlist_max`: số nguyên không âm; bỏ trống là không giới hạn. Đủ số mã thì thêm mã trả 409 `portfolio_full` hoặc `watchlist_full`.
 - Bắt buộc có hạng `free`; `admin` là tên dành riêng. Gói trỏ tới hạng không có (hoặc tới `free`) thì `serve.py` không khởi động.
 - Thiếu cả mục `tiers` thì dùng mặc định: `free` như bảng, `paid` mở mọi phần.
 
 **Quy tắc.**
 - Hạng tính theo kỳ hạn chứa hôm nay. Mua gói tháng khi gói ngày còn hạn: hôm nay vẫn là hạng của gói ngày, hôm sau mới sang `paid`.
-- Hết hạn thì về `free`. Danh mục, quy tắc, bộ lọc, cài đặt cảnh báo, tiến độ học **không bị xóa**; gia hạn là dùng lại ngay.
+- Hết hạn thì về `free`. Danh mục, danh sách theo dõi, quy tắc, bộ lọc, cài đặt cảnh báo, tiến độ học **không bị xóa**; gia hạn là dùng lại ngay.
+- Có nhiều mã hơn giới hạn của hạng hiện tại (ví dụ hết gói khi đang giữ 5 mã): vẫn xem, sửa, xóa và nhận cảnh báo cho mọi mã, chỉ không thêm được mã mới.
 - Gói tắt bằng `enabled: false`: người đã mua vẫn giữ hạng của gói đó tới hết hạn. Gói đã xóa khỏi file thì coi như hạng `paid`.
-- Job `scripts/send_alerts.py` bỏ qua tài khoản không có `portfolio` (ghi log, `--dry-run` in "bỏ qua"), không gửi và không đổi trạng thái đã báo.
+- Job `scripts/send_alerts.py` bỏ qua tài khoản mà hạng không có `portfolio` (ghi log, `--dry-run` in "bỏ qua"), không gửi và không đổi trạng thái đã báo. Với cấu hình mặc định, bản miễn phí có `portfolio` nên vẫn nhận cảnh báo.
 
 **API.** Middleware chặn theo đường dẫn (`wyckoff/access.py::requirement`), sau bước đăng nhập và đồng ý điều khoản:
 
@@ -127,13 +131,14 @@ tiers:
 | `/api/courses/{khóa}/exercises*` | `exercises` |
 | `/api/courses/{khóa}/{chương}-{bài}*`, `/api/courses/{khóa}/chapters/{chương}/*` | chương đó có trong `course_chapters` |
 
-Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters}`; mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.
+Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters, portfolio_max, watchlist_max}`; mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters, portfolio_max, watchlist_max}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.
 
 **Giao diện.**
 - Trang cần gói hiện thẻ "Cần gói dịch vụ" với lý do và nút Xem các gói, không chuyển trang. Trang Hôm nay hiện dòng tương tự trong từng khối.
-- Menu trái có biểu tượng khóa cạnh Danh mục, Lọc cổ phiếu khi gói chưa mở.
+- Menu trái có biểu tượng khóa cạnh Lọc cổ phiếu khi gói chưa mở (Danh mục luôn mở từ #43).
 - Mục lục khóa học: chương chưa mở có biểu tượng khóa và dòng "Gói hiện tại chưa mở chương này".
-- Thẻ chọn gói ghi quyền của từng gói: lượt hỏi Agent mỗi ngày, chương khóa học, tính năng.
+- Thẻ chọn gói ghi quyền của từng gói: lượt hỏi Agent mỗi ngày, chương khóa học, tính năng, số mã ở Nắm giữ và Theo dõi.
+- Thêm mã khi đã đủ: hộp thêm mã ở Nắm giữ, ô thêm mã và nút Theo dõi hiện lời nhắn kèm link Xem các gói.
 
 ## Bảo mật
 
@@ -155,6 +160,6 @@ Cộng bằng tay theo cùng quy tắc nối tiếp hạn dùng, ghi nguồn là
 ## Còn lại
 
 - Đăng ký nhiều tài khoản (#34). Bảng `users` hiện chỉ có tên đăng nhập, #34 mở rộng tiếp.
-- Dùng thử miễn phí N ngày, tin báo sắp hết hạn, giới hạn số mã trong danh mục theo hạng. Doanh thu và gia hạn bằng tay đã có ở trang quản trị ([admin.md](admin.md)).
+- Dùng thử miễn phí N ngày, tin báo sắp hết hạn. Doanh thu và gia hạn bằng tay đã có ở trang quản trị ([admin.md](admin.md)).
 - Chọn cổng thật và thu tiền thật, hóa đơn điện tử: giai đoạn 3.
 - Chuyển sang Postgres cùng các DB khác (#39).
