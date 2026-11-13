@@ -6,7 +6,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 
 - Chỉ chạy **cổng giả lập** (`sandbox`). Không có tiền thật, mã QR không quét được bằng ứng dụng ngân hàng.
 - Chưa có đăng ký tài khoản (#34). Gói gắn với tài khoản đăng nhập duy nhất (`WYCKOFF_AUTH_USER`); chưa bật đăng nhập thì là tài khoản `local`.
-- Chưa chặn tính năng theo gói. Việc đó thuộc #36, dùng hàm `BillingStore.has_active_plan(user)`.
+- Chưa chặn trang theo gói. Việc đó thuộc #36, dùng hàm `BillingStore.has_active_plan(user)`. Riêng hạn mức hỏi Agent đã theo gói từ #41 (13/11/2026, [llm-usage.md](llm-usage.md)).
 
 ## Thành phần
 
@@ -57,7 +57,7 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
-| `WYCKOFF_PLANS` | `config/plans.yaml` | Danh sách gói |
+| `WYCKOFF_PLANS` | `config/plans.yaml` | Danh sách gói, và hạn mức hỏi Agent theo gói (`ask_quota`, [llm-usage.md](llm-usage.md)) |
 | `WYCKOFF_PAYMENT_GATEWAY` | `sandbox` | Cổng thanh toán. Giai đoạn 1 chỉ nhận `sandbox`: đặt `payos` thì máy chủ không khởi động |
 | `WYCKOFF_PUBLIC_URL` | `http://localhost:3000` | Địa chỉ giao diện, để cổng chuyển người dùng về sau khi trả tiền |
 

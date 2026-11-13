@@ -12,7 +12,7 @@ from typing import Any, Callable
 
 import pandas as pd
 
-from wyckoff.agent.explain import explain
+from wyckoff.agent.explain import ExplainResult, explain
 from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMClient, LLMError
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config, load_config
@@ -83,6 +83,9 @@ class Settings:
     payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
     # Địa chỉ giao diện người dùng mở được, để cổng thanh toán chuyển về sau khi trả tiền
     public_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
+    # Chi phí LLM (#41, docs/llm-usage.md): bảng giá, và trần chi phí toàn hệ thống mỗi ngày (USD, 0 là không đặt)
+    llm_prices_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_LLM_PRICES") or None)
+    llm_daily_budget_usd: float = field(default_factory=lambda: float(_auth_env("WYCKOFF_LLM_DAILY_BUDGET_USD") or "0"))
 
 
 def database(settings: Settings) -> Database:
@@ -203,11 +206,19 @@ class AnalysisStore:
         rules = holdings.rules()
         return portfolio_view([self.holding_row(h, rules.get(h.symbol, [])) for h in holdings.list()], notices, self.rule_catalog())
 
-    def explanation(self, symbol: str, tf: str) -> dict[str, Any]:
+    def explanation(self, symbol: str, tf: str, *, blocked: Callable[[], str | None] | None = None,
+                    record: Callable[[ExplainResult], None] | None = None) -> dict[str, Any]:
+        """Diễn giải dùng chung cho mọi người (giữ trong bộ nhớ theo mã và khung).
+
+        `blocked()` trả lý do thì không gọi LLM (trần chi phí, #41); `record` nhận kết quả để ghi token và chi phí.
+        """
         e = self.get(symbol, tf)
         if e.explanation is None:
-            client, reason = self.client()
+            reason_blocked = blocked() if blocked else None
+            client, reason = (None, reason_blocked) if reason_blocked else self.client()
             res = explain(e.payload, client, cache_dir=Path(self.settings.out_dir) / "llm_cache", no_llm_reason=reason)
+            if record:
+                record(res)
             e.explanation = {"source": res.source, "model": res.model, "attempts": res.attempts,
                              "errors": res.errors if res.source == "template" else [], **res.explanation}
         return e.explanation

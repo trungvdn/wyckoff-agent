@@ -34,6 +34,7 @@ python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, 
 python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
 python scripts/invite.py [--uses 5] [--list] # mã mời đăng ký tài khoản (docs/accounts.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
+python scripts/llm_usage.py --days 7 --by user     # lượt dùng và chi phí LLM theo ngày, người dùng, model (docs/llm-usage.md)
 python scripts/migrate_to_postgres.py --dry-run     # chép một lần các file SQLite cũ (data/*.db) sang WYCKOFF_DATABASE_URL (docs/database.md)
 ```
 
@@ -59,6 +60,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 | `wyckoff/alerts.py`, `wyckoff/alert_channels.py` | Cảnh báo sau phiên: so trạng thái, soạn tin, gửi Telegram; nơi nhận theo từng người dùng (chat Telegram tự liên kết bằng mã một lần, email, công tắc gần đạt), `user_channels` chọn kênh (`docs/alerts.md`) |
 | `wyckoff/mailer.py`, `wyckoff/web/ratelimit.py` | Gửi email qua SMTP (chưa cấu hình thì ghi ra log); giới hạn tần suất cho các route tài khoản |
 | `wyckoff/course.py` | Khóa học: tách `docs/wyckoff/chapter-NN-*.md` thành bài, slide theo mẫu, kiểm tra slide do LLM sinh (`validate_slides`), `COURSES` và `CourseStore` cho `/api/courses`, `COURSE_LINKS` (nhãn dashboard -> bài học); quiz theo bài (`validate_quiz`, `data/course/quiz/`) và kiểm tra cuối chương (`validate_chapter_quiz`, `quiz/chuong-N.json`); tiến độ học, lượt làm bài tập và quiz theo người dùng ở `wyckoff/course_progress.py`; bài tập đánh dấu sự kiện (chọn đoạn, đáp án của engine, chấm) ở `wyckoff/exercises.py`; video bài giảng (dòng thời gian, phụ đề, manifest) ở `wyckoff/course_video.py`. Tài liệu và `data/course/` không commit |
+| `wyckoff/llm_usage.py` | Chi phí LLM và hạn mức hỏi Agent (#41): bảng `llm_usage` (token, chi phí USD theo `config/llm_prices.yaml`, không lưu câu hỏi), giữ chỗ lượt hỏi có khóa theo người dùng, hạn mức `ask_quota` trong `config/plans.yaml`, trần chi phí ngày `WYCKOFF_LLM_DAILY_BUDGET_USD` (`docs/llm-usage.md`) |
 | `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu; cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
 | `wyckoff/db.py` | Postgres (`WYCKOFF_DATABASE_URL`, bắt buộc với API và script dùng dữ liệu; #49 bỏ SQLite): pool dùng chung, `Conn` (tham số `?`, `insert`, `lock`), migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
 | `wyckoff/legal.py` | Điều khoản, quyền riêng tư, miễn trừ (văn bản ở `config/legal/*.md`, bản nháp) và ghi đồng ý theo phiên bản; chưa đồng ý thì API trả 403 `consent_required` (`docs/legal.md`) |
@@ -93,7 +95,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho mọi test có database) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`, `docs/llm-usage.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 

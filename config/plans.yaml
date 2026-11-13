@@ -14,3 +14,13 @@ plans:
     name: Gói năm
     days: 365
     price: 1990000
+
+# Hạn mức hỏi Agent (#41, docs/llm-usage.md). `paid`: còn hạn một gói ở trên; `free`: không có gói.
+# Ngày, tháng tính theo giờ Việt Nam, đặt lại lúc 00:00. Admin không giới hạn. Diễn giải tự động không tính lượt.
+ask_quota:
+  paid:
+    per_day: 50
+    per_month: 1000
+  free:
+    per_day: 5
+    per_month: 50

@@ -7,6 +7,7 @@ API key lấy từ biến môi trường ANTHROPIC_API_KEY, không ghi trong cod
 from __future__ import annotations
 
 import os
+from dataclasses import dataclass
 from typing import Any, Protocol
 
 DEFAULT_MODEL = "claude-sonnet-5-5"
@@ -16,11 +17,29 @@ class LLMError(RuntimeError):
     pass
 
 
+@dataclass
+class Usage:
+    """Token đã tính tiền, cộng dồn qua các lần gọi (kể cả lần bị validate.py loại). Roadmap #41."""
+    calls: int = 0                 # số lần API trả lời (bị tính tiền); lỗi mạng hay lỗi API không tính
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cache_write_tokens: int = 0    # usage.cache_creation_input_tokens
+    cache_read_tokens: int = 0     # usage.cache_read_input_tokens
+
+    def add(self, input_tokens: int = 0, output_tokens: int = 0, cache_write_tokens: int = 0,
+            cache_read_tokens: int = 0) -> None:
+        self.calls += 1
+        self.input_tokens += int(input_tokens or 0)
+        self.output_tokens += int(output_tokens or 0)
+        self.cache_write_tokens += int(cache_write_tokens or 0)
+        self.cache_read_tokens += int(cache_read_tokens or 0)
+
+
 class LLMClient(Protocol):
     model: str
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> str:
-        """Trả về chuỗi JSON (chưa parse)."""
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
+        """Trả về chuỗi JSON (chưa parse). Có `usage` thì cộng token của lần gọi này vào đó."""
         ...
 
 
@@ -38,7 +57,7 @@ class AnthropicClient:
         self.model = model
         self.max_tokens = max_tokens
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> str:
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
         try:
             resp = self._client.messages.create(
                 model=self.model,
@@ -49,6 +68,10 @@ class AnthropicClient:
             )
         except Exception as exc:  # noqa: BLE001 - gói mọi lỗi API thành LLMError
             raise LLMError(f"Lỗi gọi API: {type(exc).__name__}: {exc}") from exc
+        if usage is not None:   # ghi trước khi kiểm tra: câu trả lời bị cắt vẫn bị tính tiền
+            u = getattr(resp, "usage", None)
+            usage.add(getattr(u, "input_tokens", 0), getattr(u, "output_tokens", 0),
+                      getattr(u, "cache_creation_input_tokens", 0), getattr(u, "cache_read_input_tokens", 0))
         if getattr(resp, "stop_reason", None) == "max_tokens":
             raise LLMError("Câu trả lời bị cắt (max_tokens)")
         text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
@@ -58,18 +81,25 @@ class AnthropicClient:
 
 
 class FakeClient:
-    """Client giả cho test: trả lần lượt các chuỗi trong `responses` (Exception thì raise)."""
+    """Client giả cho test: trả lần lượt các chuỗi trong `responses` (Exception thì raise).
 
-    def __init__(self, responses: list[str | Exception], model: str = "fake-model") -> None:
+    Mỗi câu trả lời (không phải Exception) tính `tokens` = (vào, ra) vào `usage`.
+    """
+
+    def __init__(self, responses: list[str | Exception], model: str = "fake-model",
+                 tokens: tuple[int, int] = (1000, 200)) -> None:
         self.responses = list(responses)
         self.model = model
+        self.tokens = tokens
         self.calls: list[dict[str, Any]] = []
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any]) -> str:
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
         self.calls.append({"system": system, "user": user, "schema": schema})
         if not self.responses:
             raise LLMError("FakeClient hết câu trả lời")
         r = self.responses.pop(0)
         if isinstance(r, Exception):
             raise r
+        if usage is not None:
+            usage.add(*self.tokens)
         return r

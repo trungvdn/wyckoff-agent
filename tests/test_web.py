@@ -170,7 +170,9 @@ def test_ask_uses_llm_client(ohlcv: pd.DataFrame, pg_env):
     fake = FakeClient([answer], model="fake-model")
     app = create_app(Settings(no_market=True), client_factory=lambda: (fake, ""))
     r = TestClient(app).post("/api/ask", json={"symbol": "DEMO", "question": "Pha nào?"}).json()
+    quota = r.pop("quota")
     assert r == {"answer": "DEMO đang ở pha E.", "event_ids": [], "source": "llm", "model": "fake-model", "errors": []}
+    assert quota["tier"] == "admin" and quota["unlimited"] and quota["day"]["used"] == 1   # chưa bật đăng nhập: chủ hệ thống
 
 
 def test_data_error_message_is_short(monkeypatch):

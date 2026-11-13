@@ -289,6 +289,22 @@ export interface AskResponse {
   source: "llm" | "template";
   model: string | null;
   errors: string[];
+  quota: AskQuota;
+}
+
+// Hạn mức hỏi Agent (#41, wyckoff/llm_usage.py: UsageStore.ask_view). `limit`, `remaining` là null khi không giới hạn
+export interface AskQuotaPart {
+  used: number;
+  limit: number | null;
+  remaining: number | null;
+  resets: string; // ngày đặt lại lượt, 00:00 giờ Việt Nam
+}
+
+export interface AskQuota {
+  tier: "admin" | "paid" | "free";
+  unlimited: boolean;
+  day: AskQuotaPart;
+  month: AskQuotaPart;
 }
 
 // Trang thị trường (wyckoff/market.py: market_overview)
