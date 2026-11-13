@@ -1,6 +1,7 @@
 """Cảnh báo sau phiên qua Telegram và email: cập nhật giá, kiểm tra quy tắc bán, báo khi có thay đổi (docs/alerts.md).
 
-Chạy trên máy có nguồn dữ liệu, sau 15:00. Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44).
+Chạy trên máy có nguồn dữ liệu, sau 15:00. Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44). Tài khoản không có gói mở tính năng danh mục
+(#36, `portfolio` trong `tiers` của config/plans.yaml) thì bỏ qua; dữ liệu và cài đặt của họ vẫn giữ.
 
     python scripts/send_alerts.py                       # chạy một lượt cho mọi tài khoản có kênh nhận
     python scripts/send_alerts.py --dry-run             # in tin của từng tài khoản, không gửi, không lưu trạng thái
@@ -41,6 +42,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     # Nhập muộn: các lệnh --test, --chat-id không cần tới phần phân tích
     from sync_cache import index_symbols, update
 
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from wyckoff.access import AccessPolicy, load_tiers
+    from wyckoff.billing import BillingStore, load_plans
     from wyckoff.mailer import LogMailer, make_mailer
     from wyckoff.web.auth import Auth
     from wyckoff.web.store import AnalysisStore, Settings, database, load_app_config
@@ -55,6 +61,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         users = [(a.login, a.email if a.email and a.verified_at else None) for a in auth.accounts() if a.active]
     else:
         users = [(LOCAL_USER, None)]
+    roles = {a.login: a.role for a in auth.accounts()} if auth.enabled else {}
+    tz = ZoneInfo(cfg.data.timezone)
+    access = AccessPolicy(load_tiers(settings.plans_path), load_plans(settings.plans_path, include_disabled=True),
+                          BillingStore(db, now=lambda: datetime.now(tz)),
+                          lambda u: not auth.enabled or u == owner or roles.get(u) == "admin")
 
     bot, env_sender = telegram_bot_from_env(), telegram_from_env()
     mailer = make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password,
@@ -69,6 +80,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     portfolios = PortfolioStore(db, owner, owner)
     jobs = []
     for login, email in users:
+        if not access.allows(login, "portfolio"):   # hết hạn hoặc không có gói: không gửi, không đổi trạng thái đã báo
+            logger.info("Bỏ qua một tài khoản: gói không có cảnh báo danh mục")
+            if dry_run:
+                print(f"== {login}: bỏ qua, không có gói mở cảnh báo danh mục ==")
+            continue
         prefs = channel_store.for_user(login).settings()
         channels = user_channels(prefs, bot=bot, env_sender=env_sender if login == owner else None,
                                  mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)

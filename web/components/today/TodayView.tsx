@@ -2,6 +2,7 @@
 // không xếp hạng, không khuyến nghị mua bán. Mỗi khối tự báo lỗi riêng, khối khác vẫn hiện.
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { PLAN_REQUIRED, PlanRequired } from "@/components/billing/PlanRequired";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { INDEX_NAME, TREND, signColor } from "@/components/market/trend";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
@@ -12,7 +13,7 @@ import { attentionRows, changeText, changedRows, filterDiffs, nearDetail, nearRu
 import type { HoldingRow, MarketOverview, Portfolio, SavedFilter, ScanData, ScanRow } from "@/lib/types";
 
 /** Dữ liệu của một khối, hoặc thông báo lỗi khi API của khối đó không trả được. */
-export type Section<T> = { ok: true; data: T } | { ok: false; error: string };
+export type Section<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
 
 export interface TodayData {
   market: Section<MarketOverview>;
@@ -49,13 +50,14 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="m-0 text-fg-2">{children}</p>;
 }
 
-function Failed({ message }: { message: string }) {
+function Failed({ message, code }: { message: string; code?: string }) {
+  if (code === PLAN_REQUIRED) return <PlanRequired compact message={message} />; // khối cần gói (#36)
   return <p role="alert" className="m-0 text-event">Không tải được: {message}</p>;
 }
 
 function MarketBlock({ s }: { s: Section<MarketOverview> }) {
   const link = <MoreLink href={MARKET_HREF}>Thị trường</MoreLink>;
-  if (!s.ok) return <Block id="today-market" title="Thị trường" link={link}><Failed message={s.error} /></Block>;
+  if (!s.ok) return <Block id="today-market" title="Thị trường" link={link}><Failed message={s.error} code={s.code} /></Block>;
   const d = s.data;
   const t = d.trend.kind ? TREND[d.trend.kind] : null;
   const name = INDEX_NAME[d.symbol] ?? d.symbol;
@@ -134,7 +136,7 @@ function RuleLines({ row }: { row: HoldingRow }) {
 function RulesBlock({ s }: { s: Section<Portfolio> }) {
   const link = <MoreLink href={PORTFOLIO_HREF}>Danh mục</MoreLink>;
   const title = "Quy tắc bán";
-  if (!s.ok) return <Block id="today-rules" title={title} link={link}><Failed message={s.error} /></Block>;
+  if (!s.ok) return <Block id="today-rules" title={title} link={link}><Failed message={s.error} code={s.code} /></Block>;
   const p = s.data;
   const rows = attentionRows(p.rows);
   const failed = p.rows.filter((r) => r.error);
@@ -172,7 +174,7 @@ function RulesBlock({ s }: { s: Section<Portfolio> }) {
 
 function ChangesBlock({ s }: { s: Section<Portfolio> }) {
   const title = "Thay đổi trong danh mục";
-  if (!s.ok) return <Block id="today-changes" title={title}><Failed message={s.error} /></Block>;
+  if (!s.ok) return <Block id="today-changes" title={title}><Failed message={s.error} code={s.code} /></Block>;
   const p = s.data;
   const rows = changedRows(p.rows);
   const comparable = p.rows.some((r) => r.changes != null);
@@ -224,7 +226,7 @@ function Chips({ rows }: { rows: ScanRow[] }) {
 function FiltersBlock({ s, priceAsOf }: { s: TodayData["scan"]; priceAsOf: string | null }) {
   const title = "Mã mới khớp bộ lọc";
   const link = <MoreLink href={SCREENER_HREF}>Lọc cổ phiếu</MoreLink>;
-  if (!s.ok) return <Block id="today-filters" title={title} link={link}><Failed message={s.error} /></Block>;
+  if (!s.ok) return <Block id="today-filters" title={title} link={link}><Failed message={s.error} code={s.code} /></Block>;
   const { latest, previous, saved } = s.data;
   if (!latest.as_of) {
     return <Block id="today-filters" title={title} link={link}><Empty>Chưa có lượt quét nào. Bấm Quét lại ở trang Lọc cổ phiếu.</Empty></Block>;

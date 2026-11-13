@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from tests.test_auth import HASH, PASSWORD, USER, agree, login, settings
+from wyckoff.billing import load_plans
 from wyckoff.legal import load_docs
 from wyckoff.db import open_database
 from wyckoff.mailer import FakeMailer
@@ -39,10 +40,18 @@ def token_from(mail: tuple[str, str, str]) -> str:
     return re.search(r"token=(\S+)", mail[2]).group(1)
 
 
-def new_user(c: TestClient, mailer: FakeMailer, email: str) -> None:
-    """Đăng ký, xác minh; sau hàm này cookie của client là phiên của người dùng mới."""
+def new_user(c: TestClient, mailer: FakeMailer, email: str, plan: str | None = None) -> None:
+    """Đăng ký, xác minh; sau hàm này cookie của client là phiên của người dùng mới.
+    `plan`: cộng sẵn một gói (id trong config/plans.yaml) để dùng các tính năng cần gói (#36)."""
     assert signup(c, email, invite(c)).status_code == 202
     assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
+    if plan:
+        give_plan(c, email, plan)
+
+
+def give_plan(c: TestClient, login: str, plan_id: str = "month") -> None:
+    plan = next(p for p in load_plans() if p.id == plan_id)
+    c.app.state.billing.grant(login, plan)
 
 
 # ------------------------------------------------------------------ đăng ký và xác minh
@@ -65,7 +74,7 @@ def test_dang_ky_can_ma_moi_xac_minh_roi_moi_dang_nhap(tmp_path, db_url):
     r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
     assert r.status_code == 200 and r.json()["username"] == "lan@vidu.vn" and r.json()["role"] == "user"
     assert r.json()["consent_pending"] is False                        # đã đồng ý điều khoản lúc đăng ký
-    assert c.get("/api/portfolio").status_code == 200
+    assert c.get("/api/analysis/DEMO").status_code == 200
     assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).json()["code"] == "invalid_token"
     c.post("/api/auth/logout")
     assert login(c, "LAN@vidu.vn", PW).status_code == 200
@@ -173,14 +182,14 @@ def test_gioi_han_dang_ky_theo_ip(tmp_path, db_url):
 
 def test_hai_nguoi_dung_khong_thay_du_lieu_cua_nhau(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     a_cookie = dict(c.cookies)
     assert c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 10, "bought_on": "2026-01-02"}).status_code == 201
     rule = c.post("/api/rules", json={"symbol": "DEMO", "kind": "profit_pct", "value": 10}).json()
     flt = c.post("/api/filters", json={"name": "Lọc của A", "filters": {}}).json()
 
     c.cookies.clear()
-    new_user(c, mailer, "b@vidu.vn")
+    new_user(c, mailer, "b@vidu.vn", plan="month")
     assert c.get("/api/portfolio").json()["rows"] == []
     assert c.get("/api/filters").json() == []
     assert c.put(f"/api/rules/{rule['id']}", json={"kind": "profit_pct", "value": 20}).status_code == 404
@@ -213,7 +222,7 @@ def test_du_lieu_mot_nguoi_dung_cu_thuoc_ve_admin(tmp_path, db_url):
     assert [(r["symbol"], r["quantity"]) for r in c.get("/api/portfolio").json()["rows"]] == [("DEMO", 300)]
     assert PortfolioStore(path, USER).rules()["DEMO"][0].id == 7          # giữ id quy tắc
     c.post("/api/auth/logout")
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")
     assert c.get("/api/portfolio").json()["rows"] == []
     assert PortfolioStore(path, "lan@vidu.vn").list() == []
     assert PortfolioStore(path, USER).list() == [Holding("DEMO", 300, 12.5, "2026-01-02")]
@@ -259,12 +268,12 @@ def test_tien_do_khoa_hoc_tach_theo_nguoi_dung(tmp_path, db_url):
 def test_bai_tap_tach_theo_nguoi_dung(tmp_path, db_url):
     """Lượt làm bài tập (#45) của người này không hiện với người khác."""
     c, mailer = make(tmp_path, db_url, course_dir=str(tmp_path / "none"), course_slides_dir=str(tmp_path / "slides"))
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")
     a_cookie = dict(c.cookies)
     assert c.post("/api/courses/wyckoff/exercises/demo/attempts", json={"marks": [{"i": 0, "kind": "SC"}]}).status_code == 200
 
     c.cookies.clear()
-    new_user(c, mailer, "b@vidu.vn")
+    new_user(c, mailer, "b@vidu.vn", plan="month")
     assert c.get("/api/courses/wyckoff/exercises").json()["exercises"][0]["attempt"] is None
     assert c.get("/api/courses/wyckoff/exercises/demo").json()["attempt"] is None
 

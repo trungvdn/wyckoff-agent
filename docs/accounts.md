@@ -78,5 +78,5 @@ Tách dữ liệu theo người dùng bằng bảng mới có `user_key` (là `l
 ## Còn lại
 
 - Đăng nhập bằng Google (#34, PR sau).
-- Phân quyền theo gói (#36). Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)).
+- Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)); phân quyền theo gói ở [subscription.md](subscription.md#phân-quyền).
 - Tự đổi email, đổi mật khẩu khi đang đăng nhập, xóa tài khoản theo yêu cầu.
