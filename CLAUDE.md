@@ -30,7 +30,7 @@ python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho tr
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
 python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và lời giảng, cần web đang chạy (docs/course.md#video)
-python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS từ cache/; bỏ --dry-run để ghi data/course/exercises.json
+python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS và BC, UTAD, SOW từ cache/; bỏ --dry-run để ghi data/course/exercises.json
 python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
 python scripts/invite.py [--uses 5] [--list] # mã mời đăng ký tài khoản (docs/accounts.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)

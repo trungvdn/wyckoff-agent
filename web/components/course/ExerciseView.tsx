@@ -29,6 +29,9 @@ const KIND_HINT: Record<ExerciseKind, string> = {
   SC: "Cao trào bán: phiên giảm mạnh, khối lượng rất lớn, thường dừng nhịp giảm",
   Spring: "Giá thủng hỗ trợ của vùng đi ngang rồi nhanh chóng quay lại trong vùng",
   SOS: "Phiên tăng mạnh với khối lượng lớn, thường vượt kháng cự của vùng",
+  BC: "Cao trào mua: phiên tăng mạnh, khối lượng rất lớn sau nhịp tăng dài, thường dừng nhịp tăng",
+  UTAD: "Giá vượt kháng cự của vùng đi ngang rồi nhanh chóng quay lại trong vùng; engine gọi là UT hoặc UTAD đều tính",
+  SOW: "Phiên giảm mạnh với khối lượng lớn, thường thủng hỗ trợ của vùng",
 };
 const STATUS_LABEL: Record<RevisionChange["status"], string> = { potential: "Tiềm năng", developing: "Đang hình thành", confirmed: "Xác nhận", rejected: "Bác bỏ" };
 const STATUS_STYLE: Record<RevisionChange["status"], string> = { potential: "text-event", developing: "text-event", confirmed: "text-pos", rejected: "text-neg" };
@@ -37,9 +40,9 @@ const DAY = 86400;
 // Thời gian giả cho thư viện biểu đồ: mỗi phiên một ngày, không lộ ngày thật trước khi nộp
 const timeOf = (i: number) => ((i + 1) * DAY) as UTCTimestamp;
 const indexOf = (t: Time) => (typeof t === "number" ? t / DAY - 1 : 0);
-const below = (kind: ExerciseKind) => kind !== "SOS"; // SC, Spring ở đáy nến; SOS ở đỉnh
+const below = (kind: ExerciseKind) => kind === "SC" || kind === "Spring" || kind === "SOW"; // SC, Spring, SOW ở đáy nến; SOS, BC, UTAD ở đỉnh
 
-/** /khoa-hoc/<khóa>/bai-tap/<mã đề>: đánh dấu SC, Spring, SOS trên biểu đồ rồi so với engine (#45). */
+/** /khoa-hoc/<khóa>/bai-tap/<mã đề>: đánh dấu SC, Spring, SOS (#45) hoặc BC, UTAD, SOW (#55) trên biểu đồ rồi so với engine. */
 export function ExerciseView({ courseId, exercise: x }: { courseId: string; exercise: Exercise }) {
   const n = x.bars.length;
   const [kind, setKind] = useState<ExerciseKind>(x.kinds[0]);

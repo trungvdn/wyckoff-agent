@@ -93,7 +93,7 @@ Trên trang cổ phiếu, nhãn có bài học tương ứng được gạch ch�
 | Nhãn | Bài |
 |---|---|
 | Sự kiện SC (cả SC failed), AR, ST, Spring, Test, SOS (cả SOS nội bộ), LPS | `5-21` đến `5-27` |
-| Sự kiện BC (cả BC failed), AR(d), ST(d), UT, UTAD, SOW, LPSY | `6-21` đến `6-27` |
+| Sự kiện BC (cả BC failed), AR(d), ST(d), UT, UTAD, SOW (cả SOW nội bộ của bài tập), LPSY | `6-21` đến `6-27` |
 | Pha A–E theo sơ đồ tích lũy | `5-7` đến `5-11` |
 | Pha A–E theo sơ đồ phân phối | `6-7` đến `6-11` |
 | Loại cấu trúc Accumulation, Re-accumulation, Distribution, Re-distribution | `5-6`, `5-36`, `6-6`, `6-36` |
@@ -104,30 +104,39 @@ Trên trang cổ phiếu, nhãn có bài học tương ứng được gạch ch�
 
 ## Bài tập
 
-Bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật (#45, `wyckoff/exercises.py`). Không gọi LLM, không đổi engine.
+Bài tập đánh dấu sự kiện trên biểu đồ thật (`wyckoff/exercises.py`). Không gọi LLM, không đổi engine. Hai bộ đề (`SETS`):
 
-**Đề.** Một đoạn biểu đồ ngày của một cổ phiếu, đã ẩn mã và ngày (trục ghi "Phiên 1", "Phiên 2"...). Mỗi mã tối đa một đề: đoạn gần nhất có SC, rồi Spring, rồi SOS breakout hoặc reclaim, cả ba đã xác nhận ở lớp đánh giá lại, Spring và SOS nằm trong 140 phiên sau SC. Đoạn bắt đầu 40 phiên trước SC, kết thúc 10 phiên sau ngày xác nhận SOS (ít nhất 80, nhiều nhất 240 phiên) và trước phiên cuối của dữ liệu ít nhất 20 phiên để lớp đánh giá lại kịp kết luận.
+| Bộ | Đánh dấu | Đoạn biểu đồ (mọi sự kiện neo đã xác nhận ở lớp đánh giá lại) |
+|---|---|---|
+| Tích lũy (#45) | SC, Spring, SOS | SC, rồi Spring, rồi SOS breakout hoặc reclaim; Spring và SOS nằm trong 140 phiên sau SC |
+| Phân phối (#55) | BC, UTAD, SOW | BC, rồi SOW breakdown (không tính SOW nội bộ) trong 140 phiên sau BC; UT, UTAD không bắt buộc |
 
-**Đáp án của engine.** Mọi SC, Spring, SOS mà dashboard vẽ (SC của nhật ký và của lớp đánh giá lại; Spring, SOS của lớp đánh giá lại) có phiên trong đoạn và được ghi nhận trước khi đoạn kết thúc, kể cả sự kiện về sau bị bác bỏ. Sự kiện cùng loại cách nhau tối đa 3 phiên được gộp thành một (ví dụ SC được phát hiện ở hai phiên liền nhau; SOS nội bộ ngay trước SOS breakout): giữ sự kiện có trạng thái tốt nhất, các phiên còn lại vẫn được tính khi chấm.
+**Đề.** Một đoạn biểu đồ ngày của một cổ phiếu, đã ẩn mã và ngày (trục ghi "Phiên 1", "Phiên 2"...). Mỗi mã tối đa một đề cho mỗi bộ: đoạn gần nhất đủ điều kiện ở bảng trên. Đoạn bắt đầu 40 phiên trước cao trào (SC hoặc BC), kết thúc 10 phiên sau ngày xác nhận SOS hoặc SOW (ít nhất 80, nhiều nhất 240 phiên) và trước phiên cuối của dữ liệu ít nhất 20 phiên để lớp đánh giá lại kịp kết luận.
+
+**Đáp án của engine.** Mọi sự kiện của bộ mà dashboard vẽ, có phiên trong đoạn và được ghi nhận trước khi đoạn kết thúc, kể cả sự kiện về sau bị bác bỏ: SC, BC của nhật ký (BC ở nhật ký phân phối) và của lớp đánh giá lại; Spring, SOS, UT, UTAD, SOW theo định nghĩa mới (lớp đánh giá lại). SOS, SOW trong range ghi là "SOS nội bộ", "SOW nội bộ". Sự kiện cùng loại cách nhau tối đa 3 phiên được gộp thành một (ví dụ SC được phát hiện ở hai phiên liền nhau; SOS nội bộ ngay trước SOS breakout; UT ngay trước UTAD): giữ sự kiện có trạng thái tốt nhất, các phiên còn lại vẫn được tính khi chấm.
+
+**UT và UTAD.** Dấu UTAD được so với cả UT và UTAD của engine; kết quả ghi đúng nhãn engine. Lý do: engine chỉ gọi là UTAD khi có Markup trước range và range đã qua pha B, còn lại là UT, nên UTAD đã xác nhận rất hiếm (đo ngày 13/11/2026 trên 317 mã: 1 mã có đoạn BC, UTAD, SOW breakdown đều xác nhận; 7 mã nếu tính cả UT; 91 mã có BC rồi SOW breakdown).
 
 **Chấm.** Dấu của người học khớp với sự kiện engine cùng loại nếu lệch tối đa 3 phiên; ghép cặp gần nhất trước, mỗi dấu và mỗi sự kiện dùng một lần. Kết quả chia ba nhóm: khớp, engine có mà người học chưa đánh dấu, người học đánh dấu mà engine không ghi nhận; mỗi sự kiện kèm trạng thái của lớp đánh giá lại và link sang bài học. Sau khi nộp mới hiện mã và ngày. Trang ghi rõ đây là mức khớp với engine, không phải đáp án đúng hay sai.
 
 **Lưu.** Mỗi lần nộp ghi vào bảng `exercise_attempts` theo tài khoản (các dấu, số khớp, bỏ sót, thừa). Danh sách đề và trang làm bài hiện kết quả lần nộp gần nhất và số lần nộp.
 
-**Giao diện.** Chọn loại (SC, Spring, SOS) rồi bấm vào nến để đánh dấu, bấm lại để bỏ; bàn phím: ←, →, PageUp, PageDown, Home, End chọn phiên, Enter đánh dấu. Sau khi nộp, biểu đồ hiện ngày thật, dấu khớp màu xanh, dấu thừa màu đỏ, sự kiện engine là mũi tên vàng ghi "(engine)".
+**Giao diện.** Trang danh sách chia hai nhóm Tích lũy và Phân phối, mỗi nhóm có đề mẫu đứng đầu rồi "Bài tập tích lũy 1", "Bài tập phân phối 1"... API `GET /api/courses/<khóa>/exercises` trả `sets` (mã bộ, tên, loại dấu) và `set` của từng đề; nộp dấu không thuộc bộ của đề thì trả 422. Trên trang làm bài, chọn loại (SC, Spring, SOS hoặc BC, UTAD, SOW) rồi bấm vào nến để đánh dấu, bấm lại để bỏ; bàn phím: ←, →, PageUp, PageDown, Home, End chọn phiên, Enter đánh dấu. Sau khi nộp, biểu đồ hiện ngày thật, dấu khớp màu xanh, dấu thừa màu đỏ, sự kiện engine là mũi tên vàng ghi "(engine)".
 
 ### Ngân hàng đề
 
 ```bash
 python scripts/build_exercises.py --dry-run                  # chỉ in các đề sẽ dựng
-python scripts/build_exercises.py                            # ghi data/course/exercises.json, tối đa 60 đề
+python scripts/build_exercises.py                            # ghi data/course/exercises.json, mỗi bộ tối đa 60 đề
 python scripts/build_exercises.py --limit 100 --symbols HPG,FPT
+python scripts/build_exercises.py --set phan-phoi            # chỉ dựng lại một bộ, giữ đề của bộ kia trong file
 ```
 
-- Script chỉ đọc `cache/` (chế độ offline, không gọi vnstock), dùng cấu hình của dashboard (`config/v3.yaml`). Nhiều đề hơn `--limit` thì lấy rải đều theo danh sách mã.
-- File ghi vào `<WYCKOFF_COURSE_SLIDES_DIR>/exercises.json`, không commit. Server đọc lại khi file đổi; file sai phiên bản (`EXERCISES_VERSION`) bị bỏ qua.
-- Đề mẫu `demo` dựng lúc chạy từ dữ liệu tổng hợp DEMO, luôn đứng đầu danh sách, để máy chưa có file đề vẫn có bài.
+- Script chỉ đọc `cache/` (chế độ offline, không gọi vnstock), dùng cấu hình của dashboard (`config/v3.yaml`), phân tích mỗi mã một lần cho cả hai bộ. Bộ nào nhiều đề hơn `--limit` thì lấy rải đều theo danh sách mã.
+- File ghi vào `<WYCKOFF_COURSE_SLIDES_DIR>/exercises.json`, không commit. Server đọc lại khi file đổi. File bản 1 (trước #55, chưa có trường `set`) vẫn đọc được và coi là bộ tích lũy; phiên bản khác bị bỏ qua. Mã đề tích lũy giữ cách đặt cũ nên dựng lại không làm mất lượt nộp đã có.
+- Đề mẫu dựng lúc chạy từ dữ liệu tổng hợp, đứng đầu nhóm của nó, để máy chưa có file đề vẫn có bài: `demo` từ DEMO (tích lũy), `demo-phan-phoi` từ `make_wyckoff_distribution` (BC, UT bị bác bỏ, UTAD, SOW breakdown).
 - Ngày 12/11/2026: `python scripts/build_exercises.py` trên 317 cổ phiếu trong `cache/` ghi 60 đề (giới hạn mặc định).
+- Ngày 13/11/2026 (#55): chạy lại trên 317 cổ phiếu ghi 120 đề, tích lũy 60 và phân phối 60 (91 mã đủ điều kiện, lấy rải đều). Đáp án của 60 đề phân phối: 84 BC, 60 SOW, 3 SOW nội bộ, 9 UT, 1 UTAD; 10 đề có UT hoặc UTAD.
 
 ## Quiz
 

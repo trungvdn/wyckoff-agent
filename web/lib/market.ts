@@ -25,7 +25,7 @@ export function lessonHref(courseId: string, id: string): string {
 }
 
 /** Bài tập đánh dấu sự kiện của một khóa (#45). Mã đề: "demo" hoặc 10 ký tự hex. */
-export const EXERCISE_ID_RE = /^[a-z0-9]{1,16}$/;
+export const EXERCISE_ID_RE = /^[a-z0-9-]{1,16}$/;
 
 export function exercisesHref(courseId: string): string {
   return `${COURSE_HREF}/${courseId}/bai-tap`;

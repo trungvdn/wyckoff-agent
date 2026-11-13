@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPrice } from "@/lib/format";
-import type { Level, Target } from "@/lib/types";
+import type { Level, ScenarioEvidence, ScenarioItem, Scenarios, Target } from "@/lib/types";
 import { useExplanation } from "./ExplanationContext";
 
 function Block({ tone, title, children }: { tone: "confirm" | "invalid" | "target"; title: ReactNode; children: ReactNode }) {
@@ -63,8 +63,77 @@ function TargetBlock({ t }: { t: Target | null }) {
   );
 }
 
-/** Điều kiện xác nhận / vô hiệu (mức giá do code tính, diễn giải do agent) và mục tiêu P&F. */
-export function ScenarioCard({ levels, target, targetDown }: { levels: Level[]; target: Target | null; targetDown: Target | null }) {
+function EvidenceList({ items }: { items: ScenarioEvidence[] }) {
+  if (!items.length) return <span className="text-[13px] text-fg-2">—</span>;
+  return (
+    <ul className="m-0 flex list-none flex-col gap-1 p-0">
+      {items.map((ev) => {
+        const mark = ev.seen === true ? "✓" : ev.seen === false ? "○" : "–";
+        const state = ev.seen === true ? "đã thấy" : ev.seen === false ? "chưa thấy" : "cần theo dõi";
+        return (
+          <li key={ev.text} className="flex gap-2 text-[13px]">
+            <span aria-hidden="true" className={cx("w-3 flex-none text-center font-semibold", ev.seen ? "text-pos" : "text-muted")}>
+              {mark}
+            </span>
+            <span className={ev.seen ? "text-fg" : "text-fg-2"}>
+              {ev.text}
+              <span className="sr-only"> ({state})</span>
+            </span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+const COLS = "sm:grid sm:grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_minmax(0,1.4fr)] sm:gap-4";
+
+function MobileLabel({ children }: { children: ReactNode }) {
+  return <span className="text-2xs font-semibold tracking-[0.08em] text-muted uppercase sm:hidden">{children}</span>;
+}
+
+function ScenarioRow({ s }: { s: ScenarioItem }) {
+  return (
+    <div role="row" className={cx("flex flex-col gap-2 border-t border-line py-3", COLS)}>
+      <div role="cell" className="flex flex-col items-start gap-1">
+        <span className="text-[14px] font-semibold text-fg">
+          {s.letter}. {s.title}
+        </span>
+        {s.badge && (
+          <span
+            className={cx(
+              "rounded border px-1.5 text-2xs font-medium",
+              s.current ? "border-event-dim bg-event-soft text-event" : "border-line-strong text-muted",
+            )}
+          >
+            {s.badge}
+          </span>
+        )}
+      </div>
+      <div role="cell" className="flex flex-col gap-0.5">
+        <MobileLabel>Diễn biến dự kiến</MobileLabel>
+        <span className="text-[13px] text-fg-2">{s.narrative}</span>
+      </div>
+      <div role="cell" className="flex flex-col gap-1">
+        <MobileLabel>Bằng chứng cần quan sát</MobileLabel>
+        <EvidenceList items={s.evidence} />
+      </div>
+    </div>
+  );
+}
+
+/** Bảng kịch bản bằng lời (engine chọn, #51); mức xác nhận / vô hiệu và mục tiêu P&F nằm trong phần gập. */
+export function ScenarioCard({
+  scenarios,
+  levels,
+  target,
+  targetDown,
+}: {
+  scenarios: Scenarios;
+  levels: Level[];
+  target: Target | null;
+  targetDown: Target | null;
+}) {
   const { state: ex } = useExplanation();
   const narratives = new Map<string, string>();
   if (ex.status === "ok") {
@@ -72,17 +141,36 @@ export function ScenarioCard({ levels, target, targetDown }: { levels: Level[]; 
   }
   return (
     <Card labelledBy="scenario-h">
-      <Eyebrow id="scenario-h">Kịch bản</Eyebrow>
-      <div className="flex flex-col">
-        <Block tone="confirm" title="Xác nhận">
-          <LevelList levels={levels.filter((l) => l.type === "confirm")} narratives={narratives} empty="Không có mức xác nhận cho pha hiện tại." />
-        </Block>
-        <Block tone="invalid" title="Vô hiệu">
-          <LevelList levels={levels.filter((l) => l.type === "invalidate")} narratives={narratives} empty="Không có mức vô hiệu cho pha hiện tại." />
-        </Block>
-        {(target || !targetDown) && <TargetBlock t={target} />}
-        {targetDown && <TargetBlock t={targetDown} />}
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+        <Eyebrow id="scenario-h">Kịch bản</Eyebrow>
+        <span className="text-xs text-muted">{scenarios.note}</span>
       </div>
+      <div role="table" aria-labelledby="scenario-h" className="flex flex-col">
+        <div role="row" className={cx("hidden pb-2 text-2xs font-semibold tracking-[0.08em] text-muted uppercase", COLS)}>
+          <span role="columnheader">Kịch bản</span>
+          <span role="columnheader">Diễn biến dự kiến</span>
+          <span role="columnheader">Bằng chứng cần quan sát</span>
+        </div>
+        {scenarios.items.map((s) => (
+          <ScenarioRow key={s.key} s={s} />
+        ))}
+      </div>
+      <p className="m-0 text-xs text-muted">✓ đã thấy · ○ chưa thấy · – engine chưa theo dõi trực tiếp</p>
+      <details className="group border-t border-line pt-3">
+        <summary className="cursor-pointer text-[13px] font-semibold text-fg-2 select-none hover:text-fg">
+          Mức giá tham chiếu (xác nhận, vô hiệu, mục tiêu P&amp;F)
+        </summary>
+        <div className="mt-3 flex flex-col">
+          <Block tone="confirm" title="Xác nhận">
+            <LevelList levels={levels.filter((l) => l.type === "confirm")} narratives={narratives} empty="Không có mức xác nhận cho pha hiện tại." />
+          </Block>
+          <Block tone="invalid" title="Vô hiệu">
+            <LevelList levels={levels.filter((l) => l.type === "invalidate")} narratives={narratives} empty="Không có mức vô hiệu cho pha hiện tại." />
+          </Block>
+          {(target || !targetDown) && <TargetBlock t={target} />}
+          {targetDown && <TargetBlock t={targetDown} />}
+        </div>
+      </details>
     </Card>
   );
 }

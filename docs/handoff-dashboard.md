@@ -49,7 +49,7 @@ mọi số hiển thị lấy từ API.
 - Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên; hẹp hơn thì thành logo và hàng năm tab ở đầu trang (điện thoại: chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
 - Container nội dung: `max-width: 1384px`, căn giữa phần còn lại, padding `24px 28px 32px`, khoảng cách khối `--sp-5` (20px).
 - Hàng chính: grid `minmax(0,2fr) minmax(0,1fr)`: biểu đồ (≈2/3) | cột phải (Pha hiện tại, Sự kiện).
-- Hàng dưới: grid `minmax(0,1fr) minmax(0,1.6fr)`: Kịch bản | Hỏi Agent.
+- Dưới biểu đồ: thẻ Kịch bản rộng hết hàng, rồi Hỏi Agent.
 - Cột phải: flex dọc, thẻ Sự kiện `flex: 1` để đáy thẳng hàng với thẻ biểu đồ.
 - Biểu đồ: cao 540px (480 ≤1080px, 400 ≤640px); vùng giá 78%, khối lượng 22% (kéo được đường phân cách); hàng nút khoảng thời gian cao 44px phía trên.
 
@@ -95,7 +95,7 @@ Khai báo trong `web/app/globals.css` (`@theme`, tên lớp Tailwind: bỏ tiề
 | Readout OHLC | – | nến dưới con trỏ, mặc định nến cuối | % thay đổi xanh/đỏ |
 | Thẻ Giai đoạn (`StagePhaseCard`) | range / Markup / Markdown / chưa có xu hướng | `stage`, `phase`, `confidence` | Mỗi lúc chỉ hiện một giai đoạn. **Trong range:** giả thuyết chính (`stage.primary`: cấu trúc còn hiệu lực; không thì mức cao hơn, rồi tỷ lệ bằng chứng đạt, rồi hướng nghiêng, cuối cùng là phía tích lũy) kèm dải pha A đến E; bằng chứng nằm trong `<details>`, giả thuyết còn lại gập thành dòng "Giả thuyết khác (1)", bấm mới hiện pha và bằng chứng. Điểm tin cậy và yếu tố tin cậy luôn đi cùng khối pha tích lũy. **Markup:** dải bốn trạng thái Early, Established, Extended, Weakening (`stage.trend_steps`), chỉ tô trạng thái hiện tại vì Markup không đi tuần tự; không hiện dòng Market State. **Markup, Markdown:** dòng "Điều kiện …: đạt m/n" gập lại, bấm mới hiện từng tiêu chí và sự kiện hỗ trợ. Tên pha (Pha A đến E, theo sơ đồ tích lũy hoặc phân phối) mở bài học của pha đó; trong phần bằng chứng có dòng "Bài học: …" theo loại cấu trúc (#45) |
 | Dòng sự kiện | – | `events[]` | Tên (hổ phách, mono; gạch chân chấm khi có bài học, bấm để mở bài, #45) · mô tả · ngày · KL ×TB20 · biên độ ×ATR · vị trí đóng cửa · ngày xác nhận nếu khác |
-| Kịch bản | confirm / invalidate / target | `levels[]`, `target`, diễn giải LLM theo `level_id` | Diễn giải chèn vào sau khi `/api/explanation` trả về |
+| Kịch bản (`ScenarioCard`, #51) | Markup / Markdown / range / chưa có xu hướng | `scenarios.items[]` (`letter`, `title`, `narrative`, `evidence[]` có `seen`, `current`, `badge`), `scenarios.note`; `levels[]`, `target`, diễn giải LLM theo `level_id` | Bảng ba cột Kịch bản, Diễn biến dự kiến, Bằng chứng cần quan sát (≤ `sm` xếp dọc từng kịch bản). Kịch bản do `wyckoff/web/scenarios.py` chọn theo trạng thái engine, mẫu câu tất định, không con số, không xác suất; trong range giả thuyết chính đứng đầu. Bằng chứng: ✓ điều kiện engine đã đạt, ○ chưa đạt, – engine không theo dõi trực tiếp. Kịch bản ứng với nhận định hiện tại có nhãn "Engine đang theo dõi". Mức xác nhận, vô hiệu và mục tiêu P&F nằm trong `<details>` "Mức giá tham chiếu"; diễn giải LLM chèn vào sau khi `/api/explanation` trả về |
 | Chat | agent / user / pending / error | `/api/explanation`, `/api/ask` | Tối đa 500 ký tự; khung chat cao tối đa 360px, tự cuộn |
 
 ## States and Interactions
@@ -164,7 +164,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/auth/session` | `{enabled, authenticated, username}`. Không cần đăng nhập |
 | POST | `/api/auth/login` | `{username, password}` (JSON); đặt cookie `wyckoff_session`. 401 sai tên hoặc mật khẩu, 429 kèm `Retry-After` khi đang bị khóa, 409 nếu máy chủ chưa bật đăng nhập |
 | POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
-| GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `levels`, `target`, `market`, `notices`, `warnings` |
+| GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown`, `bars`, `trend_segments`, `notices` |
 | GET | `/api/portfolio` | Danh mục: `summary`, `rows`, `as_of`, `notices`, `warnings` |
 | POST | `/api/portfolio` | `{symbol, quantity, cost, bought_on}`; 409 nếu mã đã có, 404 nếu mã không có dữ liệu |
@@ -186,7 +186,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/courses/{course_id}/links` | Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học ([chi tiết](course.md#liên-kết-từ-dashboard)) |
 | GET, PUT | `/api/courses/{course_id}/progress` | Tiến độ học của người dùng đang đăng nhập; PUT `{lesson_id, slide, finished}` |
 | POST | `/api/courses/{course_id}/progress/import` | Gộp tiến độ cũ ở `localStorage` của trình duyệt `{done, last}` |
-| GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS: danh sách đề; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
+| GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS (bộ tích lũy) và BC, UTAD, SOW (bộ phân phối): danh sách đề kèm `sets`; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Nộp bài `{marks: [{i, kind}]}`: kết quả so với engine, mã và ngày của đoạn |
 | GET | `/api/courses/{course_id}/chapters/{number}/quiz` | Kiểm tra cuối chương: câu hỏi và lựa chọn, không có đáp án và bài nguồn; kết quả lần trước ([chi tiết](course.md#kiểm-tra-cuối-chương)) |
 | POST | `/api/courses/{course_id}/chapters/{number}/quiz/attempts` | Nộp `{answers}`: như quiz của bài, mỗi câu kèm bài nguồn để ôn lại |

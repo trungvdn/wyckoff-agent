@@ -28,15 +28,17 @@ from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
 from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, quiz_public
 from wyckoff.course_progress import CourseProgressStore
-from wyckoff.exercises import (ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise, exercise_title, grade,
-                               public_view, reveal)
+from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
+                               exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
+from wyckoff.pipeline import analyze
 from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_analysis
+from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
                               SignupError, normalize_email)
@@ -243,15 +245,20 @@ def create_app(settings: Settings | None = None,
     app.state.billing = billing
     course_progress = CourseProgressStore(db, now=lambda: datetime.now(tz))
 
-    def demo_exercise_or_none() -> dict[str, Any] | None:
-        try:
-            return demo_exercise(run_analysis("DEMO", "1D", cfg, start=DEFAULT_START["1D"]))
-        except Exception:  # noqa: BLE001 - đề mẫu lỗi thì chỉ còn đề trong file, trang vẫn chạy
-            logging.getLogger(__name__).exception("Không dựng được bài tập mẫu DEMO")
-            return None
+    def demo_exercises() -> list[dict[str, Any]]:
+        """Đề mẫu tích lũy (DEMO) và phân phối (dữ liệu tổng hợp phía phân phối); đề nào lỗi thì bỏ, trang vẫn chạy."""
+        out = []
+        makers = [lambda: demo_exercise(run_analysis("DEMO", "1D", cfg, start=DEFAULT_START["1D"])),
+                  lambda: demo_exercise(analyze(make_wyckoff_distribution(), cfg), DISTRIBUTION)]
+        for make in makers:
+            try:
+                out.append(make())
+            except Exception:  # noqa: BLE001
+                logging.getLogger(__name__).exception("Không dựng được bài tập mẫu")
+        return out
 
-    # Bài tập đánh dấu sự kiện (#45): đề mẫu DEMO và đề dựng bằng scripts/build_exercises.py
-    exercise_banks = {"wyckoff": ExerciseBank(Path(settings.course_slides_dir) / "exercises.json", demo_exercise_or_none)}
+    # Bài tập đánh dấu sự kiện (#45, #55): đề mẫu và đề dựng bằng scripts/build_exercises.py
+    exercise_banks = {"wyckoff": ExerciseBank(Path(settings.course_slides_dir) / "exercises.json", demo_exercises)}
     app.state.exercises = exercise_banks
     legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
     consents = ConsentStore(db, legal_docs, now=lambda: datetime.now(tz))
@@ -825,11 +832,12 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/courses/{course_id}/exercises")
     def exercise_list(course_id: str) -> dict[str, Any]:
         """Danh sách đề (không có mã, ngày, đáp án) kèm kết quả lần nộp gần nhất của người dùng."""
-        items = exercise_bank(course_id).all()
+        items = exercise_bank(course_id).numbered()
         done = course_progress.for_user(current_user()).attempts(course_id)
         course = {"id": course_id, "title": courses[course_id].meta["title"]}
-        return {"course": course, "exercises": [{"id": x["id"], "title": exercise_title(n, x), "bars": len(x["bars"]), "attempt": done.get(x["id"])}
-                              for n, x in enumerate(items, start=1)]}
+        return {"course": course, "sets": [set_info(s) for s in SETS.values()],
+                "exercises": [{"id": x["id"], "set": set_of(x).id, "title": exercise_title(n, x), "bars": len(x["bars"]),
+                               "attempt": done.get(x["id"])} for n, x in items]}
 
     @app.get("/api/courses/{course_id}/exercises/{exercise_id}")
     def exercise_get(course_id: str, exercise_id: str) -> dict[str, Any]:
@@ -842,7 +850,7 @@ def create_app(settings: Settings | None = None,
         """Chấm bài: so với sự kiện engine trong đoạn; trả kết quả, mã và ngày của đoạn biểu đồ."""
         _, x = find_exercise(course_id, exercise_id)
         try:
-            marks = clean_marks([m.model_dump() for m in body.marks], len(x["bars"]))
+            marks = clean_marks([m.model_dump() for m in body.marks], len(x["bars"]), set_of(x).kinds)
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
         result = grade(x["answers"], marks)

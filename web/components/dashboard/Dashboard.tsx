@@ -9,7 +9,7 @@ import { PriceChart } from "./PriceChart";
 import { ScenarioCard } from "./ScenarioCard";
 import { StagePhaseCard } from "./StagePhaseCard";
 
-/** Bố cục dashboard: biểu đồ ≈2/3 | cột phải; hàng dưới Kịch bản | Hỏi Agent. Một cột khi ≤ 1080px. */
+/** Bố cục dashboard: biểu đồ ≈2/3 | cột phải; dưới là Kịch bản, rồi Hỏi Agent. Một cột khi ≤ 1080px. */
 export function Dashboard({ data }: { data: Analysis }) {
   return (
     <ExplanationProvider symbol={data.symbol} tf={data.timeframe}>
@@ -22,10 +22,8 @@ export function Dashboard({ data }: { data: Analysis }) {
           <EventsCard events={data.events} changes={data.revision_changes} />
         </div>
       </main>
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <ScenarioCard levels={data.levels} target={data.target} targetDown={data.target_down} />
-        <AskAgent symbol={data.symbol} tf={data.timeframe} />
-      </div>
+      <ScenarioCard scenarios={data.scenarios} levels={data.levels} target={data.target} targetDown={data.target_down} />
+      <AskAgent symbol={data.symbol} tf={data.timeframe} />
     </ExplanationProvider>
   );
 }
