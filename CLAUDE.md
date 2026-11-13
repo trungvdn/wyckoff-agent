@@ -111,3 +111,5 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 | `web.md` | `web/` | Luồng dữ liệu, `lib/format.ts`, token màu, lệnh kiểm tra |
 | `tests.md` | `tests/` | Không gọi mạng, dữ liệu DEMO, `Config()`, không nới test bất biến |
 | `docs.md` | `docs/`, `README.md`, `CLAUDE.md` | Định dạng, CRLF, roadmap, tài liệu theo tính năng |
+
+Skill (`.claude/skills/`, gọi bằng `/tên`): `/soan-slide` soạn slide khóa học ngay trong phiên, không gọi API; `/soan-quiz` soạn quiz theo bài hoặc kiểm tra cuối chương, cũng không gọi API; `/dung-video` dựng video bài giảng từ slide (`docs/course.md`).
