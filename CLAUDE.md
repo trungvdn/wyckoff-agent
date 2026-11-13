@@ -26,7 +26,7 @@ cd web && npm run dev                       # giao diện http://localhost:3000,
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
-python scripts/scan_market.py [--no-update] # quét mọi mã cho trang Lọc cổ phiếu
+python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram, chỉ in
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
 python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và lời giảng, cần web đang chạy (docs/course.md#video)

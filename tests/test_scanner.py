@@ -249,3 +249,45 @@ def test_filters_api_flow(client: TestClient):
     assert client.put("/api/filters/999", json={"name": "x", "filters": {}}).status_code == 404
     assert client.delete(f"/api/filters/{fid}").status_code == 204
     assert client.delete(f"/api/filters/{fid}").status_code == 404
+
+
+# ------------------------------------------------------------------ script chạy theo lịch (#22)
+
+def _scan_script():
+    import importlib.util
+    from pathlib import Path
+
+    spec = importlib.util.spec_from_file_location("scan_market", Path(__file__).resolve().parents[1] / "scripts" / "scan_market.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _script_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("WYCKOFF_CACHE_DIR", str(tmp_path))
+    monkeypatch.setenv("WYCKOFF_NO_MARKET", "1")
+    monkeypatch.setenv("WYCKOFF_AUTH_USER", "")   # không đọc tài khoản trong .env của máy
+
+
+def test_scan_script_dry_run_lists_symbols_without_database(tmp_path, monkeypatch, capsys):
+    """--dry-run chỉ in danh sách mã: không cần database, không tải giá, không phân tích."""
+    _script_env(monkeypatch, tmp_path)
+    for name in ("HPG", "VNINDEX", "FPT"):
+        (tmp_path / f"{name}_1D.csv").write_text("")
+    script = _scan_script()
+    monkeypatch.setattr(script, "database", lambda settings: pytest.fail("dry-run không được mở database"))
+    monkeypatch.setattr(script, "run_scan", lambda *a, **k: pytest.fail("dry-run không được quét"))
+    assert script.run_once(script.parse_args(["--dry-run"])) == 0
+    out = capsys.readouterr().out
+    assert "Sẽ quét 2 mã" in out and "FPT HPG" in out
+
+
+def test_scan_script_saves_scan_and_logs(tmp_path, monkeypatch, pg_env, db, caplog):
+    """Một lượt chạy lưu kết quả vào database và ghi tóm tắt vào nhật ký."""
+    _script_env(monkeypatch, tmp_path)
+    script = _scan_script()
+    with caplog.at_level("INFO", logger="scan_market"):
+        assert script.run_once(script.parse_args(["--symbols", "demo", "--no-update"])) == 0
+    saved = ScanStore(db).scan()
+    assert [r["symbol"] for r in saved["rows"]] == ["DEMO"]
+    assert "Bắt đầu quét 1 mã, không tải giá" in caplog.text and f"Đã lưu 1/1 mã, phiên {saved['as_of']}" in caplog.text

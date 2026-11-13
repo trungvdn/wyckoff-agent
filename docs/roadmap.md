@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 12/11/2026.
+Cập nhật: 13/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -56,6 +56,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 34 | Đăng ký tài khoản (email) | `/dang-ky` có mã mời (`scripts/invite.py`, `WYCKOFF_SIGNUP`), xác minh email, quên và đặt lại mật khẩu, gửi email qua SMTP (chưa cấu hình thì ghi ra log); giới hạn tần suất cho các route tài khoản, không lộ email đã đăng ký; danh mục, quy tắc bán, cảnh báo, bộ lọc tách theo người dùng (bảng mới có `user_key`, dữ liệu cũ gán cho admin) ([hướng dẫn](accounts.md)). Còn đăng nhập Google (dòng #34 ở mục Tiếp theo) | 12/11/2026 | [#34](https://github.com/trungvdn/wyckoff-agent/pull/34) |
 | 49 | Bỏ SQLite, chỉ dùng Postgres | Mọi dữ liệu người dùng chỉ lưu trong Postgres (`WYCKOFF_DATABASE_URL` bắt buộc với `serve.py` và script dùng dữ liệu); bỏ nhánh SQLite và các biến `WYCKOFF_*_DB`; migration giữ nguyên số bước nên database đang chạy không bị làm lại; `scripts/migrate_to_postgres.py` chép một lần file SQLite cũ ở mọi phiên bản schema (`--data-dir`). `pytest` tự chạy Postgres bằng Docker hoặc dùng `WYCKOFF_TEST_DATABASE_URL`, mỗi test một schema; test engine vẫn chạy không cần Postgres; `run.py`, `backtest.py` không cần database ([hướng dẫn](database.md)). Đổi kiểu cột sang `DATE`, `TIMESTAMPTZ`, `JSONB` để việc sau | 12/11/2026 | [#36](https://github.com/trungvdn/wyckoff-agent/pull/36) |
 | 45 | Bài tập gắn với khóa học | Bấm nhãn sự kiện, pha, loại cấu trúc trên trang cổ phiếu mở đúng bài học; tiến độ học lưu ở server theo tài khoản, gộp tiến độ cũ ở trình duyệt ([hướng dẫn](course.md#liên-kết-từ-dashboard)); bài tập đánh dấu SC, Spring, SOS trên biểu đồ thật đã ẩn mã và ngày, so với engine và lớp đánh giá lại, 60 đề dựng từ `cache/` ([hướng dẫn](course.md#bài-tập)); quiz trắc nghiệm theo bài, kiểm tra bằng `validate_quiz` (trích nguyên văn, con số có trong bài), 14 bài sự kiện với 60 câu, điểm hiện trên mục lục ([hướng dẫn](course.md#quiz)); kiểm tra cuối chương (`validate_chapter_quiz`, mỗi câu ghi bài nguồn), chương 1 có 10 câu ([hướng dẫn](course.md#kiểm-tra-cuối-chương)). Phần còn lại ở #53 (quiz các bài khác, kiểm tra chương 2–9), #54 (lệnh sinh quiz), #55 (bài tập phía phân phối) | 12/11/2026 | [#38](https://github.com/trungvdn/wyckoff-agent/pull/38), [#39](https://github.com/trungvdn/wyckoff-agent/pull/39), [#40](https://github.com/trungvdn/wyckoff-agent/pull/40), [#42](https://github.com/trungvdn/wyckoff-agent/pull/42) |
+| 22 | Lịch quét tự động | `scripts/scan_market.py` chạy được không cần người trông (tự về thư mục gốc, đọc `.env`, nhật ký `output/scan.log`, thêm `--dry-run`); tác vụ Task Scheduler 15:15 thứ Hai đến thứ Sáu, chạy bù khi máy bật lại ([hướng dẫn](screener.md#chạy-tự-động)). Phần còn lại của #1. Chưa có lịch trên VPS | 13/11/2026 | (chờ PR) |
 
 ## Tiếp theo
 
@@ -66,7 +67,6 @@ Xếp theo thứ tự làm.
 | 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | – |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
 | 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu. Đề xuất chỉ dùng cho tài khoản chủ hệ thống, không mở cho người dùng đăng ký ở #34 | L | #10, #19, #21 |
-| 22 | Lịch quét tự động | Đặt lịch chạy `scripts/scan_market.py` sau 15:00 mỗi phiên (phần còn lại của #1) | S | #1 |
 | 14 | Kiểm thử quy tắc bán | So sánh bán theo quy tắc với tiếp tục giữ trên dữ liệu lịch sử, dùng lại event study | M | #13 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
