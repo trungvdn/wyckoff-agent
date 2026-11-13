@@ -365,7 +365,27 @@ export interface AlertPreview {
   enabled_count: number;
   muted_count: number;
   muted: string[];
+  /** Người đang đăng nhập có ít nhất một kênh nhận dùng được. */
   configured: boolean;
+  channels: AlertChannel[];
+}
+
+export type AlertChannel = "telegram" | "email";
+
+/** Cài đặt thông báo của tài khoản (#44). */
+export interface AlertSettings {
+  telegram: {
+    /** Máy chủ có bot nên tạo được link liên kết. */
+    can_link: boolean;
+    linked: boolean;
+    name: string;
+    linked_at: string | null;
+    enabled: boolean;
+    /** Chủ hệ thống chưa tự liên kết: đang gửi tới chat đặt trong .env. */
+    via_env: boolean;
+  };
+  email: { address: string | null; available: boolean; enabled: boolean; smtp: boolean };
+  near_enabled: boolean;
 }
 
 interface HoldingBase {

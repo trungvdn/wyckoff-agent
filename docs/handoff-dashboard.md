@@ -171,8 +171,12 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |
 | PUT | `/api/portfolio/{symbol}/alerts` | Bật/tắt thông báo của một mã: `{enabled}` |
-| GET | `/api/alerts/preview` | Nội dung sẽ gửi, số mã bật/tắt, đã cấu hình Telegram chưa |
-| POST | `/api/alerts/send` | `{confirm: true}`: gửi tình trạng hiện tại qua Telegram ([hướng dẫn](alerts.md)) |
+| GET | `/api/alerts/preview` | Nội dung sẽ gửi, số mã bật/tắt, `configured` (người gọi có kênh nhận chưa), `channels` |
+| POST | `/api/alerts/send` | `{confirm: true}`: gửi tình trạng hiện tại tới các kênh của người gọi; 503 khi chưa có kênh ([hướng dẫn](alerts.md)) |
+| GET, PUT | `/api/alerts/settings` | Cài đặt thông báo của người gọi: `telegram` (`can_link`, `linked`, `name`, `linked_at`, `enabled`, `via_env`), `email` (`address`, `available`, `enabled`, `smtp`), `near_enabled`. PUT nhận `{telegram_enabled?, email_enabled?, near_enabled?}`; 422 khi bật email mà chưa có email đã xác minh hoặc chưa có SMTP |
+| POST | `/api/alerts/telegram/link` | `{confirm: true}`: trả `{url, expires_in}`, link mở bot kèm mã dùng một lần; 429 khi quá 5 lần trong 15 phút, 503 khi chưa có bot |
+| POST | `/api/alerts/telegram/check` | Đọc tin mới của bot, hoàn tất liên kết đang chờ, trả cài đặt |
+| DELETE | `/api/alerts/telegram` | Hủy liên kết, xóa chat ID, trả cài đặt |
 | POST | `/api/rules` | `{symbol, kind, value}`; 409 nếu trùng, 404 nếu mã chưa có trong danh mục |
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |

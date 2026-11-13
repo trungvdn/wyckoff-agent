@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -120,6 +120,27 @@ export function getAlertPreview(signal?: AbortSignal) {
 
 export function sendAlert() {
   return request<unknown>(`${base()}/api/alerts/send`, jsonBody("POST", { confirm: true }));
+}
+
+export function getAlertSettings(signal?: AbortSignal) {
+  return request<AlertSettings>(`${base()}/api/alerts/settings`, { cache: "no-store", signal });
+}
+
+export function updateAlertSettings(patch: { telegram_enabled?: boolean; email_enabled?: boolean; near_enabled?: boolean }) {
+  return request<AlertSettings>(`${base()}/api/alerts/settings`, jsonBody("PUT", patch));
+}
+
+/** Link mở bot kèm mã dùng một lần; người dùng bấm Start rồi gọi `checkTelegramLink`. */
+export function createTelegramLink() {
+  return request<{ url: string; expires_in: number }>(`${base()}/api/alerts/telegram/link`, jsonBody("POST", { confirm: true }));
+}
+
+export function checkTelegramLink() {
+  return request<AlertSettings>(`${base()}/api/alerts/telegram/check`, { method: "POST" });
+}
+
+export function unlinkTelegram() {
+  return request<AlertSettings>(`${base()}/api/alerts/telegram`, { method: "DELETE" });
 }
 
 export function addRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean) {

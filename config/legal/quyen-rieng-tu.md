@@ -1,7 +1,7 @@
 ---
 title: Chính sách quyền riêng tư
-version: 1
-updated: 2026-11-12
+version: 2
+updated: 2026-11-13
 ---
 Chính sách này giải thích Dịch vụ Wyckoff Agent thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
 
@@ -16,6 +16,7 @@ Chính sách này giải thích Dịch vụ Wyckoff Agent thu thập dữ liệu
 | Tài khoản | Tên đăng nhập; mật khẩu (chỉ lưu bản băm, không lưu mật khẩu gốc) | Đăng nhập, bảo vệ tài khoản |
 | Phiên đăng nhập | Mã phiên (chỉ lưu bản băm), thời điểm tạo và hết hạn | Giữ trạng thái đăng nhập |
 | Danh mục và quy tắc | Mã cổ phiếu, số lượng, giá vốn, ngày mua, quy tắc bán, bật/tắt thông báo | Tính lãi lỗ, kiểm tra quy tắc, gửi cảnh báo theo yêu cầu của bạn |
+| Kênh nhận cảnh báo | Mã cuộc trò chuyện Telegram và tên hiển thị khi bạn liên kết, lựa chọn nhận qua Telegram hay email | Gửi cảnh báo tới đúng nơi bạn chọn; hủy liên kết thì mã cuộc trò chuyện bị xóa |
 | Bộ lọc | Tên và điều kiện bộ lọc đã lưu | Lọc cổ phiếu theo tiêu chí của bạn |
 | Gói đăng ký | Đơn, số tiền, thời điểm thanh toán, mã giao dịch của cổng, phiếu thu, hạn dùng | Cung cấp gói, đối soát, lưu chứng từ |
 | Câu hỏi gửi Agent | Nội dung câu hỏi | Trả lời câu hỏi |
@@ -27,9 +28,10 @@ Chúng tôi không thu thập dữ liệu cá nhân nhạy cảm. Chúng tôi kh
 ## 3. Chia sẻ với bên thứ ba
 
 1. **Nhà cung cấp mô hình AI (Anthropic, Hoa Kỳ):** nhận câu hỏi của bạn cùng số liệu phân tích kỹ thuật công khai của mã cổ phiếu để tạo phần diễn giải. **Dữ liệu danh mục (số lượng, giá vốn, lãi lỗ) không được gửi.** Đây là việc chuyển dữ liệu ra nước ngoài, được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
-2. **Telegram:** chỉ khi bạn bật cảnh báo. Tin nhắn gồm mã cổ phiếu, trạng thái quy tắc và mức giá cần đối chiếu, không có số lượng hay giá vốn.
-3. **Cổng thanh toán:** nhận mã đơn và số tiền để tạo mã QR và xác nhận thanh toán.
-4. **Cơ quan nhà nước có thẩm quyền:** khi pháp luật yêu cầu.
+2. **Telegram:** chỉ khi bạn liên kết Telegram và bật cảnh báo. Tin nhắn gồm mã cổ phiếu, trạng thái quy tắc và mức giá cần đối chiếu, không có số lượng hay giá vốn.
+3. **Nhà cung cấp dịch vụ gửi email:** chỉ khi bạn bật nhận cảnh báo qua email; nội dung giống tin Telegram. Email xác minh và đặt lại mật khẩu cũng đi qua nhà cung cấp này.
+4. **Cổng thanh toán:** nhận mã đơn và số tiền để tạo mã QR và xác nhận thanh toán.
+5. **Cơ quan nhà nước có thẩm quyền:** khi pháp luật yêu cầu.
 
 Chúng tôi không bán dữ liệu cá nhân và không dùng dữ liệu của bạn cho quảng cáo.
 

@@ -24,7 +24,8 @@ from pydantic import BaseModel, Field
 
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
 from wyckoff.agent.llm import LLMClient
-from wyckoff.alerts import AlertSendError, current_summary, split_message, telegram_from_env
+from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
+from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
 from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, quiz_public
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
@@ -38,7 +39,7 @@ from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_analysis
 from wyckoff.synthetic import make_wyckoff_distribution
-from wyckoff.mailer import Mailer, make_mailer
+from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
                               SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
@@ -114,6 +115,13 @@ class AlertToggle(BaseModel):
 class SendAlert(BaseModel):
     # Bắt buộc có thân JSON: trang web khác không gửi được yêu cầu này nếu không qua kiểm tra CORS
     confirm: Literal[True]
+
+
+class AlertSettingsBody(BaseModel):
+    # Công tắc không gửi lên thì giữ nguyên
+    telegram_enabled: bool | None = None
+    email_enabled: bool | None = None
+    near_enabled: bool | None = None
 
 
 class FilterFields(BaseModel):
@@ -271,6 +279,38 @@ def create_app(settings: Settings | None = None,
 
     def my_scans() -> ScanStore:
         return scans.for_user(current_user())
+
+    channels = ChannelStore(db, owner, default_near=near_default())
+    # Chưa cấu hình SMTP thì LogMailer in email ra log: không dùng cho cảnh báo (nội dung danh mục không vào log)
+    alert_mailer: Mailer | None = None if isinstance(mailer, LogMailer) else mailer
+
+    def my_channels() -> ChannelStore:
+        return channels.for_user(current_user())
+
+    def my_email() -> str | None:
+        """Email đã xác minh của tài khoản đang đăng nhập; admin trong .env và chế độ không đăng nhập thì không có."""
+        if not auth.enabled:
+            return None
+        account = auth.account_by_login(current_user())
+        return account.email if account and account.active and account.email and account.verified_at else None
+
+    def env_sender():
+        """Chat trong .env (TELEGRAM_CHAT_ID) chỉ thuộc về chủ hệ thống, không bao giờ dùng cho người khác."""
+        return telegram_from_env() if current_user() == owner else None
+
+    def my_alert_channels():
+        return user_channels(my_channels().settings(), bot=telegram_bot_from_env(), env_sender=env_sender(),
+                             mailer=alert_mailer, email=my_email())
+
+    def alert_settings_view() -> dict[str, Any]:
+        cfg, bot, env, email = my_channels().settings(), telegram_bot_from_env(), env_sender(), my_email()
+        return {"telegram": {"can_link": bot is not None, "linked": bool(cfg.telegram_chat_id), "name": cfg.telegram_name,
+                             "linked_at": cfg.telegram_linked_at, "enabled": cfg.telegram_enabled,
+                             # Chủ hệ thống chưa tự liên kết: vẫn nhận ở chat đặt trong .env như trước #44
+                             "via_env": not cfg.telegram_chat_id and env is not None},
+                "email": {"address": email, "available": bool(email) and alert_mailer is not None, "enabled": cfg.email_enabled,
+                          "smtp": alert_mailer is not None},
+                "near_enabled": cfg.near_enabled}
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -561,23 +601,71 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/alerts/preview")
     def preview_alert() -> dict[str, Any]:
-        return {**current_summary(store.portfolio(my_portfolio())), "configured": telegram_from_env() is not None}
+        names = [ch.name for ch in my_alert_channels()]
+        summary = current_summary(store.portfolio(my_portfolio()), my_channels().settings().near_enabled)
+        return {**summary, "configured": bool(names), "channels": names}
 
     @app.post("/api/alerts/send")
     def send_alert(body: SendAlert) -> dict[str, Any]:
-        sender = telegram_from_env()
-        if sender is None:
-            raise HTTPException(503, "Chưa cấu hình Telegram: cần TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong file .env.")
-        summary = current_summary(store.portfolio(my_portfolio()))
+        """Gửi tay tình trạng hiện tại tới các kênh của chính người đang đăng nhập."""
+        targets = my_alert_channels()
+        if not targets:
+            raise HTTPException(503, "Chưa có nơi nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo.")
+        summary = current_summary(store.portfolio(my_portfolio()), my_channels().settings().near_enabled)
         if not summary["enabled_count"]:
             raise HTTPException(422, "Không có mã nào đang bật thông báo.")
         try:
-            for chunk in split_message(summary["text"]):
-                sender.send(chunk)
+            sent_to = deliver(summary["text"], targets)
         except AlertSendError as exc:
             raise HTTPException(502, str(exc)) from None
         my_portfolio().log_alert(summary["as_of"], summary["text"])
-        return {"sent": True, "enabled_count": summary["enabled_count"]}
+        return {"sent": True, "enabled_count": summary["enabled_count"], "channels": sent_to}
+
+    @app.get("/api/alerts/settings")
+    def get_alert_settings() -> dict[str, Any]:
+        return alert_settings_view()
+
+    @app.put("/api/alerts/settings")
+    def put_alert_settings(body: AlertSettingsBody) -> dict[str, Any]:
+        if body.email_enabled:
+            if alert_mailer is None:
+                raise HTTPException(422, "Máy chủ chưa cấu hình gửi email.")
+            if not my_email():
+                raise HTTPException(422, "Tài khoản chưa có email đã xác minh.")
+        my_channels().update(telegram_enabled=body.telegram_enabled, email_enabled=body.email_enabled,
+                             near_enabled=body.near_enabled)
+        return alert_settings_view()
+
+    @app.post("/api/alerts/telegram/link")
+    def link_telegram(body: Confirm) -> dict[str, Any]:
+        """Phát mã liên kết dùng một lần và trả link mở bot. Mã chỉ có trong phản hồi này, database giữ bản băm."""
+        throttle(f"tg-link:{current_user()}", 5, 900, "Đã tạo nhiều link liên kết.")
+        bot = telegram_bot_from_env()
+        if bot is None:
+            raise HTTPException(503, "Máy chủ chưa cấu hình bot Telegram (TELEGRAM_BOT_TOKEN).")
+        try:
+            name = bot.username()
+        except AlertSendError as exc:
+            raise HTTPException(502, str(exc)) from None
+        return {"url": f"https://t.me/{name}?start={my_channels().issue_link_code()}", "expires_in": LINK_TTL_S}
+
+    @app.post("/api/alerts/telegram/check")
+    def check_telegram() -> dict[str, Any]:
+        """Đọc tin mới của bot để hoàn tất các liên kết đang chờ, rồi trả cài đặt của người gọi."""
+        throttle(f"tg-check:{current_user()}", 30, 300)
+        bot = telegram_bot_from_env()
+        if bot is None:
+            raise HTTPException(503, "Máy chủ chưa cấu hình bot Telegram (TELEGRAM_BOT_TOKEN).")
+        try:
+            sync_telegram_links(bot, channels)
+        except AlertSendError as exc:
+            raise HTTPException(502, str(exc)) from None
+        return alert_settings_view()
+
+    @app.delete("/api/alerts/telegram")
+    def unlink_telegram() -> dict[str, Any]:
+        my_channels().unlink()
+        return alert_settings_view()
 
     def filter_fields(body: FilterFields) -> tuple[str, dict[str, Any]]:
         name = " ".join(body.name.split())

@@ -1,9 +1,9 @@
-"""Cảnh báo sau phiên qua Telegram: cập nhật giá, kiểm tra quy tắc bán, nhắn khi có thay đổi (docs/alerts.md).
+"""Cảnh báo sau phiên qua Telegram và email: cập nhật giá, kiểm tra quy tắc bán, báo khi có thay đổi (docs/alerts.md).
 
-Chạy trên máy có nguồn dữ liệu và file danh mục, sau 15:00.
+Chạy trên máy có nguồn dữ liệu, sau 15:00. Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44).
 
-    python scripts/send_alerts.py                       # chạy một lượt
-    python scripts/send_alerts.py --dry-run             # in tin nhắn, không gửi, không lưu trạng thái
+    python scripts/send_alerts.py                       # chạy một lượt cho mọi tài khoản có kênh nhận
+    python scripts/send_alerts.py --dry-run             # in tin của từng tài khoản, không gửi, không lưu trạng thái
     python scripts/send_alerts.py --dry-run --no-update # như trên, không tải giá
     python scripts/send_alerts.py --test                # gửi một tin thử
     python scripts/send_alerts.py --chat-id             # xem chat ID sau khi đã nhắn cho bot
@@ -21,8 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from wyckoff.alerts import AlertSendError, TelegramSender, load_env_file, run_alerts  # noqa: E402
-from wyckoff.portfolio import PortfolioStore  # noqa: E402
+from wyckoff.alert_channels import ChannelStore, sync_telegram_links, user_channels  # noqa: E402
+from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_default, run_alerts,  # noqa: E402
+                            telegram_bot_from_env, telegram_from_env)
+from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
 
@@ -32,43 +34,79 @@ def _sender() -> TelegramSender | None:
     return TelegramSender(token, chat_id) if token and chat_id else None
 
 
-def _near_enabled() -> bool:
-    return os.environ.get("WYCKOFF_ALERT_NEAR", "1").strip().lower() not in {"0", "false", "no"}
+STATUS_TEXT = {"quiet": "Không có gì mới.", "no_holdings": "Danh mục trống.", "dry_run": "Không có gì mới."}
 
 
 def run_once(*, dry_run: bool, no_update: bool) -> int:
     # Nhập muộn: các lệnh --test, --chat-id không cần tới phần phân tích
     from sync_cache import index_symbols, update
 
+    from wyckoff.mailer import LogMailer, make_mailer
+    from wyckoff.web.auth import Auth
     from wyckoff.web.store import AnalysisStore, Settings, database, load_app_config
-
-    send = _sender()
-    if send is None and not dry_run:
-        print("Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
-        return 2
 
     settings = Settings(no_llm=True)
     cfg = load_app_config(settings)
-    # Telegram cấu hình một chat cho admin: chỉ gửi cảnh báo danh mục của admin (mỗi người tự liên kết ở #44)
-    owner = settings.auth_user.strip() or "local"
-    holdings = PortfolioStore(database(settings), owner, owner)
-    symbols = [h.symbol for h in holdings.list() if h.alerts_enabled]
-    problems: list[str] = []
-    if symbols and not no_update:
-        failed = update(sorted(set(symbols) | index_symbols(cfg)), Path(settings.cache_dir), cfg)
-        problems = [f"{s}: không cập nhật được giá" for s in failed]
+    db = database(settings)
+    auth = Auth(settings.auth_user, settings.auth_password_hash, db, session_days=settings.auth_session_days)
+    # Chủ hệ thống: admin trong .env, hoặc `local` khi chưa bật đăng nhập. Chat TELEGRAM_CHAT_ID trong .env chỉ là của họ
+    owner = auth.user if auth.enabled else LOCAL_USER
+    if auth.enabled:
+        users = [(a.login, a.email if a.email and a.verified_at else None) for a in auth.accounts() if a.active]
+    else:
+        users = [(LOCAL_USER, None)]
+
+    bot, env_sender = telegram_bot_from_env(), telegram_from_env()
+    mailer = make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password,
+                         settings.smtp_from, settings.smtp_security)
+    channel_store = ChannelStore(db, owner, default_near=near_default())
+    if bot is not None and not dry_run:
+        try:   # hoàn tất các liên kết Telegram đang chờ trước khi gửi
+            sync_telegram_links(bot, channel_store)
+        except AlertSendError as exc:
+            logger.warning("Không đọc được tin của bot: %s", exc)
+
+    portfolios = PortfolioStore(db, owner, owner)
+    jobs = []
+    for login, email in users:
+        prefs = channel_store.for_user(login).settings()
+        channels = user_channels(prefs, bot=bot, env_sender=env_sender if login == owner else None,
+                                 mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)
+        holdings = portfolios.for_user(login)
+        symbols = {h.symbol for h in holdings.list() if h.alerts_enabled}
+        if channels or (dry_run and symbols):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
+            jobs.append((login, prefs, channels, holdings, symbols))
+    if not jobs:
+        print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
+              "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
+        return 2
+
+    wanted = set().union(*(symbols for *_, symbols in jobs))
+    failed: set[str] = set()
+    indices = index_symbols(cfg)
+    if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
+        failed = set(update(sorted(wanted | indices), Path(settings.cache_dir), cfg))
 
     # Giá vừa được cập nhật ở trên: phần phân tích chỉ đọc cache, tránh gọi nguồn thêm lần nữa
     cfg = replace(cfg, data=replace(cfg.data, offline=True))
     store = AnalysisStore(settings, cfg, lambda: (None, "job cảnh báo không dùng LLM"))
-    result = run_alerts(store.portfolio(holdings), holdings, send.send if send else None, dry_run=dry_run,
-                        include_near=_near_enabled(), extra_problems=problems)
-    logger.info("Kết quả: %s", result.status)
-    if result.text:
-        print(result.text)
-    else:
-        print({"quiet": "Không có gì mới.", "no_holdings": "Danh mục trống.", "dry_run": "Không có gì mới."}.get(result.status, result.status))
-    return 0
+    errors = 0
+    for login, prefs, channels, holdings, symbols in jobs:
+        names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
+        if len(jobs) > 1 or dry_run:
+            print(f"== {login} ({names}) ==")
+        problems = [f"{s}: không cập nhật được giá" for s in sorted(failed & (symbols | indices))]
+        try:
+            result = run_alerts(store.portfolio(holdings), holdings, None, channels=channels, dry_run=dry_run,
+                                include_near=prefs.near_enabled, extra_problems=problems)
+        except AlertSendError as exc:   # lỗi của một tài khoản không dừng các tài khoản khác; lần sau gửi lại
+            errors += 1
+            logger.error("Không gửi được cho một tài khoản (%s): %s", names, exc)
+            print(f"Không gửi được: {exc}", file=sys.stderr)
+            continue
+        logger.info("Kết quả (%s): %s", names, result.status)
+        print(result.text or STATUS_TEXT.get(result.status, result.status))
+    return 1 if errors else 0
 
 
 def main() -> int:

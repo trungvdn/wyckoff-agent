@@ -2,6 +2,7 @@
 paths:
   - "wyckoff/portfolio.py"
   - "wyckoff/alerts.py"
+  - "wyckoff/alert_channels.py"
   - "wyckoff/scanner.py"
   - "wyckoff/billing.py"
   - "wyckoff/payments.py"
@@ -34,6 +35,8 @@ paths:
 - Route gửi Telegram, bắt đầu quét và các thao tác tương tự nhận thân JSON có `confirm: Literal[True]` (xem `SendAlert`, `StartScan` trong `app.py`). Thân JSON bắt buộc để trang web khác không gửi được yêu cầu nếu không qua CORS; không đổi sang query string hay form.
 - Script có tác động ra ngoài có chế độ `--dry-run` chỉ in kết quả; giữ chế độ này khi sửa script.
 - Cảnh báo chỉ gửi khi trạng thái thay đổi so với lần báo trước (`alert_state`); không làm mất cơ chế chống gửi trùng.
+- Cảnh báo của ai chỉ tới kênh của người đó (`wyckoff/alert_channels.py::user_channels`). Chat `TELEGRAM_CHAT_ID` trong `.env` chỉ thuộc về chủ hệ thống: không dùng làm nơi nhận dự phòng cho tài khoản khác. Mã liên kết Telegram chỉ lưu bản băm, dùng một lần, có hạn; chỉ nhận chat riêng với bot.
+- Email cảnh báo không đi qua `LogMailer` (nội dung danh mục không vào log) và dùng `send_strict` để biết lỗi gửi.
 
 ## Nội dung
 
