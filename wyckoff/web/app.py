@@ -23,7 +23,7 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
-from wyckoff.agent.llm import LLMClient
+from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
 from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, quiz_public
@@ -31,6 +31,7 @@ from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
+from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_ask_quota, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (DuplicateHolding, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
@@ -244,6 +245,10 @@ def create_app(settings: Settings | None = None,
     billing = BillingStore(db, now=lambda: datetime.now(tz))
     app.state.billing = billing
     course_progress = CourseProgressStore(db, now=lambda: datetime.now(tz))
+    # Chi phí LLM và hạn mức hỏi Agent (#41, docs/llm-usage.md)
+    llm_usage = UsageStore(db, now=lambda: datetime.now(tz), prices=load_prices(settings.llm_prices_path))
+    ask_quotas = load_ask_quota(settings.plans_path)
+    app.state.llm_usage = llm_usage
 
     def demo_exercises() -> list[dict[str, Any]]:
         """Đề mẫu tích lũy (DEMO) và phân phối (dữ liệu tổng hợp phía phân phối); đề nào lỗi thì bỏ, trang vẫn chạy."""
@@ -293,6 +298,26 @@ def create_app(settings: Settings | None = None,
             return None
         account = auth.account_by_login(current_user())
         return account.email if account and account.active and account.email and account.verified_at else None
+
+    def ask_tier(user: str) -> tuple[str, AskQuota | None]:
+        """Hạng hạn mức hỏi Agent: admin (không giới hạn), paid (còn hạn gói), free."""
+        if not auth.enabled or user == owner:
+            return "admin", None
+        account = auth.account_by_login(user)
+        if account is not None and account.role == "admin":
+            return "admin", None
+        tier = "paid" if billing.has_active_plan(user) else "free"
+        return tier, ask_quotas[tier]
+
+    def budget_blocked() -> str | None:
+        """Lý do không gọi LLM khi tổng chi phí hôm nay đã chạm trần WYCKOFF_LLM_DAILY_BUDGET_USD."""
+        budget = settings.llm_daily_budget_usd
+        if budget > 0:
+            spent = llm_usage.spent_today()
+            if spent >= budget:
+                logger.warning("Chi phí LLM hôm nay %.4f USD đã chạm trần %.2f USD: dùng trả lời theo mẫu", spent, budget)
+                return "đã chạm trần chi phí LLM trong ngày"
+        return None
 
     def env_sender():
         """Chat trong .env (TELEGRAM_CHAT_ID) chỉ thuộc về chủ hệ thống, không bao giờ dùng cho người khác."""
@@ -1040,15 +1065,40 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/explanation/{symbol}")
     def explanation(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:
-        return store.explanation(_symbol(symbol), _tf(tf))
+        user = current_user()
+        return store.explanation(_symbol(symbol), _tf(tf), blocked=budget_blocked,
+                                 record=lambda r: llm_usage.record(user, "explain", r.model, r.usage, r.source))
+
+    @app.get("/api/usage")
+    def usage_view() -> dict[str, Any]:
+        user = current_user()
+        tier, quota = ask_tier(user)
+        return llm_usage.ask_view(user, quota, tier)
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:
         e = store.get(_symbol(body.symbol), _tf(body.timeframe))
-        client, reason = store.client()
-        res = answer_question(e.payload, body.question, client, no_llm_reason=reason)
+        user = current_user()
+        tier, quota = ask_tier(user)
+        blocked = budget_blocked()
+        client, reason = (None, blocked) if blocked else store.client()
+        if client is None:
+            # Trả lời theo mẫu, không gọi LLM: không tính lượt
+            res = answer_question(e.payload, body.question, None, no_llm_reason=reason)
+        else:
+            try:
+                row_id = llm_usage.reserve_ask(user, quota)
+            except QuotaExceeded as exc:
+                raise CodedError(429, str(exc), "ask_quota_exceeded") from exc
+            usage = Usage()
+            res = None
+            try:
+                res = answer_question(e.payload, body.question, client, usage=usage)
+            finally:
+                llm_usage.finish_ask(row_id, client.model, usage, res.source if res else "error")
         return {"answer": res.answer, "event_ids": res.event_ids, "source": res.source, "model": res.model,
-                "errors": res.errors if res.source == "template" else []}
+                "errors": res.errors if res.source == "template" else [],
+                "quota": llm_usage.ask_view(user, quota, tier)}
 
     return app
 

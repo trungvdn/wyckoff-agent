@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from wyckoff.agent.llm import LLMClient, LLMError
+from wyckoff.agent.llm import LLMClient, LLMError, Usage
 from wyckoff.agent.payload import payload_json
 from wyckoff.agent.prompts import OUTPUT_SCHEMA, PROMPT_VERSION, SYSTEM_PROMPT, user_prompt
 from wyckoff.agent.report import template_explanation
@@ -25,6 +25,7 @@ class ExplainResult:
     model: str | None
     attempts: int
     errors: list[str] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)   # token của mọi lần gọi LLM (#41); dùng cache thì bằng 0
 
 
 def cache_key(payload: dict[str, Any], model: str) -> str:
@@ -39,9 +40,11 @@ def explain(
     cache_dir: str | Path | None = None,
     max_attempts: int = 2,
     no_llm_reason: str = "không có LLM client",
+    usage: Usage | None = None,
 ) -> ExplainResult:
+    usage = usage if usage is not None else Usage()
     if client is None:
-        return ExplainResult(payload, template_explanation(payload), "template", None, 0, [f"Không gọi LLM: {no_llm_reason}"])
+        return ExplainResult(payload, template_explanation(payload), "template", None, 0, [f"Không gọi LLM: {no_llm_reason}"], usage)
 
     pj = payload_json(payload)
     cache_path = Path(cache_dir) / f"{cache_key(payload, client.model)}.json" if cache_dir else None
@@ -49,13 +52,13 @@ def explain(
         cached = json.loads(cache_path.read_text(encoding="utf-8"))
         if not validate_explanation(cached, payload):
             logger.info("Dùng diễn giải trong cache %s", cache_path.name)
-            return ExplainResult(payload, cached, "cache", client.model, 0)
+            return ExplainResult(payload, cached, "cache", client.model, 0, usage=usage)
 
     errors: list[str] = []
     feedback: list[str] | None = None
     for attempt in range(1, max_attempts + 1):
         try:
-            raw = client.complete_json(SYSTEM_PROMPT, user_prompt(pj, feedback), OUTPUT_SCHEMA)
+            raw = client.complete_json(SYSTEM_PROMPT, user_prompt(pj, feedback), OUTPUT_SCHEMA, usage)
         except LLMError as exc:
             errors.append(f"Lần {attempt}: {exc}")
             feedback = None
@@ -70,10 +73,10 @@ def explain(
             if cache_path:
                 cache_path.parent.mkdir(parents=True, exist_ok=True)
                 cache_path.write_text(json.dumps(expl, ensure_ascii=False, indent=1), encoding="utf-8")
-            return ExplainResult(payload, expl, "llm", client.model, attempt, errors)
+            return ExplainResult(payload, expl, "llm", client.model, attempt, errors, usage)
         errors += [f"Lần {attempt}: {e}" for e in errs]
         feedback = errs[:12]
         logger.warning("Diễn giải lần %d không đạt kiểm tra (%d lỗi)", attempt, len(errs))
 
     logger.warning("Dùng báo cáo theo mẫu sau %d lần thử", max_attempts)
-    return ExplainResult(payload, template_explanation(payload), "template", client.model, max_attempts, errors)
+    return ExplainResult(payload, template_explanation(payload), "template", client.model, max_attempts, errors, usage)

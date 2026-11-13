@@ -51,12 +51,15 @@ def main() -> int:
         return 2
     from wyckoff.billing import BillingError, load_plans
     from wyckoff.legal import LegalError, load_docs
+    from wyckoff.llm_usage import UsageConfigError, load_ask_quota, load_prices
     from wyckoff.payments import GatewayConfigError, make_gateway
     try:
         load_plans(s.plans_path)
+        load_ask_quota(s.plans_path)
+        load_prices(s.llm_prices_path)
         make_gateway(s.payment_gateway)
         load_docs(s.legal_operator, s.legal_contact)
-    except (BillingError, GatewayConfigError, LegalError) as exc:
+    except (BillingError, GatewayConfigError, LegalError, UsageConfigError) as exc:
         print(f"Không khởi động: {exc}", file=sys.stderr)
         return 2
 

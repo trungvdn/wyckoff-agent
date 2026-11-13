@@ -96,7 +96,7 @@ Khai báo trong `web/app/globals.css` (`@theme`, tên lớp Tailwind: bỏ tiề
 | Thẻ Giai đoạn (`StagePhaseCard`) | range / Markup / Markdown / chưa có xu hướng | `stage`, `phase`, `confidence` | Mỗi lúc chỉ hiện một giai đoạn. **Trong range:** giả thuyết chính (`stage.primary`: cấu trúc còn hiệu lực; không thì mức cao hơn, rồi tỷ lệ bằng chứng đạt, rồi hướng nghiêng, cuối cùng là phía tích lũy) kèm dải pha A đến E; bằng chứng nằm trong `<details>`, giả thuyết còn lại gập thành dòng "Giả thuyết khác (1)", bấm mới hiện pha và bằng chứng. Điểm tin cậy và yếu tố tin cậy luôn đi cùng khối pha tích lũy. **Markup:** dải bốn trạng thái Early, Established, Extended, Weakening (`stage.trend_steps`), chỉ tô trạng thái hiện tại vì Markup không đi tuần tự; không hiện dòng Market State. **Markup, Markdown:** dòng "Điều kiện …: đạt m/n" gập lại, bấm mới hiện từng tiêu chí và sự kiện hỗ trợ. Tên pha (Pha A đến E, theo sơ đồ tích lũy hoặc phân phối) mở bài học của pha đó; trong phần bằng chứng có dòng "Bài học: …" theo loại cấu trúc (#45) |
 | Dòng sự kiện | – | `events[]` | Tên (hổ phách, mono; gạch chân chấm khi có bài học, bấm để mở bài, #45) · mô tả · ngày · KL ×TB20 · biên độ ×ATR · vị trí đóng cửa · ngày xác nhận nếu khác |
 | Kịch bản (`ScenarioCard`, #51) | Markup / Markdown / range / chưa có xu hướng | `scenarios.items[]` (`letter`, `title`, `narrative`, `evidence[]` có `seen`, `current`, `badge`), `scenarios.note`; `levels[]`, `target`, diễn giải LLM theo `level_id` | Bảng ba cột Kịch bản, Diễn biến dự kiến, Bằng chứng cần quan sát (≤ `sm` xếp dọc từng kịch bản). Kịch bản do `wyckoff/web/scenarios.py` chọn theo trạng thái engine, mẫu câu tất định, không con số, không xác suất; trong range giả thuyết chính đứng đầu. Bằng chứng: ✓ điều kiện engine đã đạt, ○ chưa đạt, – engine không theo dõi trực tiếp. Kịch bản ứng với nhận định hiện tại có nhãn "Engine đang theo dõi". Mức xác nhận, vô hiệu và mục tiêu P&F nằm trong `<details>` "Mức giá tham chiếu"; diễn giải LLM chèn vào sau khi `/api/explanation` trả về |
-| Chat | agent / user / pending / error | `/api/explanation`, `/api/ask` | Tối đa 500 ký tự; khung chat cao tối đa 360px, tự cuộn |
+| Chat | agent / user / pending / error / hết lượt | `/api/explanation`, `/api/ask`, `/api/usage` | Tối đa 500 ký tự; khung chat cao tối đa 360px, tự cuộn. Dưới ô nhập: "Còn 42/50 lượt hỏi hôm nay" (thêm số còn trong tháng khi ít hơn); hết lượt thì khóa nút Gửi và hiện ngày đặt lại; admin không có dòng này ([#41](llm-usage.md)) |
 
 ## States and Interactions
 
@@ -204,7 +204,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/invoices/{id}` | Phiếu thu của đơn đã thanh toán |
 | GET | `/api/quote/{symbol}` | Giá đóng cửa gần nhất: `{symbol, close, as_of}` |
 | GET | `/api/explanation/{symbol}?tf=` | Diễn giải (LLM / cache / theo mẫu) theo schema prompt v4 |
-| POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors}` |
+| POST | `/api/ask` | `{symbol, timeframe, question}` → `{answer, event_ids, source, model, errors, quota}`; 429 `ask_quota_exceeded` khi hết lượt ([llm-usage.md](llm-usage.md)) |
+| GET | `/api/usage` | Hạn mức hỏi Agent của người đang đăng nhập: `{tier, unlimited, day, month}` |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).
@@ -346,6 +347,6 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 
 ## Chưa làm (cần quyết định trước khi mở ra Internet)
 
-- Giới hạn tần suất cho `/api/ask` (mỗi câu hỏi là một lần gọi LLM có phí); đăng nhập đã có, xem mục Trang đăng nhập.
+- Giới hạn tần suất chung cho `/api/ask`; hạn mức lượt hỏi theo gói đã có ở #41 ([llm-usage.md](llm-usage.md)), đăng nhập đã có, xem mục Trang đăng nhập.
 - Khung 15 phút / giờ: cần nguồn dữ liệu trong ngày và hiệu chỉnh lại ngưỡng.
 - Content-Security-Policy cho giao diện Next.js (cần nonce cho script nội tuyến của Next); hiện chỉ đặt `X-Frame-Options`, `nosniff`, `Referrer-Policy`.

@@ -5,9 +5,9 @@ import { useEffect, useRef, useState, useTransition, type FormEvent } from "reac
 import { useStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { ApiError, ask, getAnalysis } from "@/lib/api";
-import { readyText } from "@/lib/format";
-import type { Explanation, Timeframe } from "@/lib/types";
+import { ApiError, ask, getAnalysis, getAskQuota } from "@/lib/api";
+import { fmtDate, fmtInt, readyText } from "@/lib/format";
+import type { AskQuota, Explanation, Timeframe } from "@/lib/types";
 import { useExplanation } from "./ExplanationContext";
 
 const MAX_QUESTION = 500;
@@ -30,6 +30,21 @@ function AgentBubble({ text, sub, error, pending }: { text: string; sub?: string
   );
 }
 
+/** Hết lượt theo ngày hoặc theo tháng thì trả câu báo (kèm ngày đặt lại); còn lượt thì null. */
+function quotaBlocked(q: AskQuota): string | null {
+  if (q.unlimited) return null;
+  if (q.month.remaining === 0) return `Đã hết ${fmtInt(q.month.limit)} lượt hỏi tháng này. Đặt lại lúc 00:00 ngày ${fmtDate(q.month.resets)}.`;
+  if (q.day.remaining === 0) return `Đã hết ${fmtInt(q.day.limit)} lượt hỏi hôm nay. Đặt lại lúc 00:00 ngày ${fmtDate(q.day.resets)}.`;
+  return null;
+}
+
+/** "Còn 42/50 lượt hôm nay"; thêm số còn lại trong tháng khi nó ít hơn số còn lại hôm nay. */
+function quotaText(q: AskQuota): string | null {
+  if (q.unlimited || q.day.remaining == null || q.day.limit == null) return null;
+  const month = q.month.remaining != null && q.month.remaining < q.day.remaining ? `, còn ${fmtInt(q.month.remaining)} lượt trong tháng` : "";
+  return `Còn ${fmtInt(q.day.remaining)}/${fmtInt(q.day.limit)} lượt hỏi hôm nay${month}`;
+}
+
 function UserBubble({ text }: { text: string }) {
   return <div className="max-w-[80%] self-end rounded-[10px] border border-line-strong bg-raised px-3.5 py-2.5 leading-relaxed wrap-anywhere">{text}</div>;
 }
@@ -42,9 +57,16 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
+  const [quota, setQuota] = useState<AskQuota | null>(null);
   const [refreshing, startRefresh] = useTransition();
   const nextId = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getAskQuota(ctrl.signal).then(setQuota, () => {}); // không lấy được thì vẫn cho hỏi; máy chủ vẫn kiểm hạn mức
+    return () => ctrl.abort();
+  }, []);
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
@@ -53,7 +75,7 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
   async function onAsk(e: FormEvent) {
     e.preventDefault();
     const q = question.trim();
-    if (!q || asking) return;
+    if (!q || asking || (quota && quotaBlocked(quota))) return;
     setQuestion("");
     setAsking(true);
     const uid = nextId.current++;
@@ -62,6 +84,7 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
     let reply: Msg;
     try {
       const r = await ask(symbol, tf, q);
+      setQuota(r.quota);
       reply = {
         id: aid,
         role: "agent",
@@ -70,6 +93,7 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
       };
     } catch (err) {
       reply = { id: aid, role: "agent", text: `Không trả lời được: ${(err as Error).message}`, error: true };
+      if (err instanceof ApiError && err.code === "ask_quota_exceeded") getAskQuota().then(setQuota, () => {});
     }
     setMsgs((m) => m.map((x) => (x.id === aid ? reply : x)));
     setAsking(false);
@@ -88,6 +112,8 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
       }
     });
   }
+
+  const blocked = quota ? quotaBlocked(quota) : null;
 
   return (
     <Card labelledBy="ask-h">
@@ -113,11 +139,14 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
           placeholder="Ví dụ: Spring này có đáng tin không?"
           className="h-11 min-w-0 flex-[1_1_100%] rounded-lg border border-line-strong bg-sunken px-3.5 outline-none transition-colors placeholder:text-faint focus:border-pos sm:flex-1"
         />
-        <Button type="submit" variant="ghost" disabled={asking} className="flex-1 sm:flex-none">Gửi</Button>
+        <Button type="submit" variant="ghost" disabled={asking || !!blocked} className="flex-1 sm:flex-none">Gửi</Button>
         <Button onClick={onReanalyze} disabled={refreshing} className="flex-1 sm:flex-none">
           {refreshing ? "Đang phân tích…" : "Phân tích lại"}
         </Button>
       </form>
+      {quota && (blocked || quotaText(quota)) && (
+        <p role="status" className={cx("m-0 text-xs", blocked ? "text-neg" : "text-muted")}>{blocked ?? quotaText(quota)}</p>
+      )}
     </Card>
   );
 }

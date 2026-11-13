@@ -9,7 +9,7 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-from wyckoff.agent.llm import LLMClient, LLMError
+from wyckoff.agent.llm import LLMClient, LLMError, Usage
 from wyckoff.agent.payload import payload_json
 from wyckoff.agent.report import template_explanation
 from wyckoff.agent.validate import allowed_values, style_issues, ungrounded
@@ -57,6 +57,7 @@ class AskResult:
     model: str | None
     attempts: int
     errors: list[str] = field(default_factory=list)
+    usage: Usage = field(default_factory=Usage)   # token của mọi lần gọi LLM cho câu hỏi này (#41)
 
 
 def ask_prompt(payload_json_text: str, question: str, feedback: list[str] | None = None) -> str:
@@ -97,16 +98,21 @@ def template_answer(payload: dict[str, Any], reason: str) -> AskResult:
 
 
 def answer_question(payload: dict[str, Any], question: str, client: LLMClient | None, *,
-                    max_attempts: int = 2, no_llm_reason: str = "không có LLM client") -> AskResult:
+                    max_attempts: int = 2, no_llm_reason: str = "không có LLM client",
+                    usage: Usage | None = None) -> AskResult:
+    """`usage`: nơi cộng token (truyền vào để vẫn đọc được khi có lỗi bất ngờ giữa chừng); mặc định tạo mới."""
     question = question.strip()[:MAX_QUESTION_CHARS]
+    usage = usage if usage is not None else Usage()
     if client is None:
-        return template_answer(payload, f"Không gọi LLM: {no_llm_reason}")
+        res = template_answer(payload, f"Không gọi LLM: {no_llm_reason}")
+        res.usage = usage
+        return res
     pj = payload_json(payload)
     errors: list[str] = []
     feedback: list[str] | None = None
     for attempt in range(1, max_attempts + 1):
         try:
-            raw = client.complete_json(ASK_SYSTEM, ask_prompt(pj, question, feedback), ASK_SCHEMA)
+            raw = client.complete_json(ASK_SYSTEM, ask_prompt(pj, question, feedback), ASK_SCHEMA, usage)
         except LLMError as exc:
             errors.append(f"Lần {attempt}: {exc}")
             feedback = None
@@ -118,9 +124,9 @@ def answer_question(payload: dict[str, Any], question: str, client: LLMClient | 
         else:
             errs = validate_answer(ans, payload, question)
         if not errs:
-            return AskResult(ans["answer"].strip(), list(ans["event_ids"]), "llm", client.model, attempt, errors)
+            return AskResult(ans["answer"].strip(), list(ans["event_ids"]), "llm", client.model, attempt, errors, usage)
         errors += [f"Lần {attempt}: {e}" for e in errs]
         feedback = errs[:12]
     res = template_answer(payload, "Câu trả lời của LLM không đạt kiểm tra")
-    res.model, res.attempts, res.errors = client.model, max_attempts, errors + res.errors
+    res.model, res.attempts, res.errors, res.usage = client.model, max_attempts, errors + res.errors, usage
     return res
