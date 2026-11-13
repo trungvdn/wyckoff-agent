@@ -25,17 +25,16 @@ export function DashboardSkeleton() {
           </Card>
         </div>
       </main>
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <Card>
-          <Eyebrow>Kịch bản</Eyebrow>
-          <Skeleton />
-          <Skeleton />
-        </Card>
-        <Card>
-          <Eyebrow>Hỏi Agent</Eyebrow>
-          <Skeleton className="h-20" />
-        </Card>
-      </div>
+      <Card>
+        <Eyebrow>Kịch bản</Eyebrow>
+        <Skeleton />
+        <Skeleton />
+        <Skeleton />
+      </Card>
+      <Card>
+        <Eyebrow>Hỏi Agent</Eyebrow>
+        <Skeleton className="h-20" />
+      </Card>
     </>
   );
 }
