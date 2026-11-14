@@ -22,6 +22,7 @@ alias dc='docker compose -f /opt/wyckoff-agent/docker-compose.azure.yml --projec
 | Giá cổ phiếu (`cache/`) | Không | `scripts/sync_cache.py --host ...` | Không | Không |
 | Khóa học (`docs/wyckoff/`, `data/course/`) | Không | `scripts/sync_course.py --host ...` | Không | Không |
 | Tài khoản, mã mời, gói | Không | Không | `dc exec api python scripts/...` | Không |
+| Lịch quét (`deploy/wyckoff-scan.*`) | Có | Merge PR | `git pull`, chép unit, `daemon-reload` | Không |
 
 `dc up -d` chỉ tạo lại container có image hoặc cấu hình đổi. Trong lúc `api` khởi động lại, trang báo lỗi tạm thời và người dùng chỉ cần tải lại.
 
@@ -104,6 +105,8 @@ python scripts/sync_cache.py --host azureuser@<ip-VM>
 ```
 
 Không cần khởi động lại; cache phân tích hết hạn theo TTL. Chi tiết và lịch chạy tự động ở [deploy.md](deploy.md#đồng-bộ-hằng-ngày).
+
+Trang Lọc cổ phiếu trên VM lấy từ lượt quét của timer `wyckoff-scan` lúc 16:15 ([screener.md](screener.md#trên-vm-azure)). Đồng bộ trễ hơn giờ đó thì quét tay: `sudo systemctl start wyckoff-scan`. Sửa file unit trong `deploy/` thì sau `git pull` chép lại vào `/etc/systemd/system/` và chạy `sudo systemctl daemon-reload`.
 
 ## Khóa học
 

@@ -35,9 +35,33 @@ Register-ScheduledTask -TaskName "Wyckoff Scan" -Action $action -Trigger $trigge
 
 - **Chạy bù:** `-StartWhenAvailable` cho tác vụ chạy ngay khi máy bật lại nếu lỡ giờ hẹn. Chỉ chạy một lượt; các phiên đã lỡ không có lượt quét riêng.
 - **Cuối tuần, ngày nghỉ:** không có phiên mới thì lượt quét ghi đè lượt của phiên gần nhất, không tạo phiên mới.
-- **Nhật ký:** `output/scan.log` ghi giờ bắt đầu, số mã đã lưu, phiên, mã lỗi và thời gian chạy. Script tự chuyển về thư mục gốc dự án và đọc `.env`.
+- **Nhật ký:** `output/scan.log` (hoặc `$WYCKOFF_OUT_DIR/scan.log`) ghi giờ bắt đầu, số mã đã lưu, phiên, mã lỗi và thời gian chạy. Script tự chuyển về thư mục gốc dự án và đọc `.env`.
 - **Thử trước:** `python scripts/scan_market.py --dry-run`. Chạy tay tác vụ: `Start-ScheduledTask -TaskName "Wyckoff Scan"`. Gỡ: `Unregister-ScheduledTask -TaskName "Wyckoff Scan"`.
-- **Trên VPS:** chưa có lịch. Server chạy `WYCKOFF_OFFLINE` nên không tự tải giá; kết quả quét lấy từ lượt chạy trên máy có khóa nguồn dữ liệu.
+
+### Trên VM Azure
+
+Server chạy `WYCKOFF_OFFLINE`, không có khóa nguồn dữ liệu, nên chỉ quét trên giá do máy cá nhân đẩy lên lúc 15:45 ([deploy.md](deploy.md#đồng-bộ-hằng-ngày)). Lượt quét trên máy cá nhân ghi vào Postgres của máy đó, không phải database của VM. Systemd timer [deploy/wyckoff-scan.timer](../deploy/wyckoff-scan.timer) chạy 16:15 giờ Việt Nam từ thứ Hai đến thứ Sáu:
+
+```bash
+docker compose -f docker-compose.azure.yml exec -T api python scripts/scan_market.py --no-update
+```
+
+Lệnh chạy trong container `api` đang chạy: dùng chung secrets, `WYCKOFF_AUTH_USER` và `mem_limit` 512 MB (quét 318 mã đỉnh khoảng 100 MB), không bật thêm container trên VM 1 GiB. Kết quả ghi thẳng vào Postgres, trang Lọc cổ phiếu thấy ngay.
+
+Cài một lần trên VM (cần image có `scripts/scan_market.py`; `dc` là alias trong [release.md](release.md)):
+
+```bash
+cd /opt/wyckoff-agent && git pull && dc pull && dc up -d
+dc exec -T api python scripts/scan_market.py --dry-run     # danh sách mã, không ghi database
+dc exec -T api python scripts/scan_market.py --no-update   # chạy thật một lượt, in phiên mới nhất
+sudo cp deploy/wyckoff-scan.service deploy/wyckoff-scan.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-scan.timer
+systemctl list-timers wyckoff-scan.timer                   # lần chạy kế tiếp
+```
+
+- **Nhật ký:** `journalctl -u wyckoff-scan` (từng mã và dòng tóm tắt), và `/data/output/scan.log` trong container (volume `llm_output`): `dc exec api tail /data/output/scan.log`.
+- **Chạy tay:** `sudo systemctl start wyckoff-scan`. **Gỡ:** `sudo systemctl disable --now wyckoff-scan.timer`.
+- **Chạy bù:** `Persistent=true`, VM tắt lúc 16:15 thì quét một lượt khi bật lại. Đồng bộ giá chưa tới thì lượt quét chỉ ghi lại phiên cũ, không hỏng dữ liệu; quét tay sau khi đồng bộ xong.
 
 ## Điều kiện lọc
 

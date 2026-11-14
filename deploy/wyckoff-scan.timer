@@ -1,0 +1,11 @@
+# Lịch cho wyckoff-scan.service: 16:15 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau lần đồng bộ giá lúc 15:45.
+# VM chạy giờ UTC nên ghi rõ múi giờ. Persistent: VM tắt lúc đến giờ thì chạy bù một lượt khi bật lại.
+[Unit]
+Description=Wyckoff: lịch quét thị trường sau phiên
+
+[Timer]
+OnCalendar=Mon..Fri 16:15 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target

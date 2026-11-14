@@ -291,3 +291,12 @@ def test_scan_script_saves_scan_and_logs(tmp_path, monkeypatch, pg_env, db, capl
     saved = ScanStore(db).scan()
     assert [r["symbol"] for r in saved["rows"]] == ["DEMO"]
     assert "Bắt đầu quét 1 mã, không tải giá" in caplog.text and f"Đã lưu 1/1 mã, phiên {saved['as_of']}" in caplog.text
+
+
+def test_scan_script_log_follows_out_dir(tmp_path, monkeypatch):
+    """Nhật ký theo WYCKOFF_OUT_DIR: trong image API /app chỉ đọc nên phải ghi vào /data/output."""
+    script = _scan_script()
+    monkeypatch.delenv("WYCKOFF_OUT_DIR", raising=False)
+    assert script.log_path().as_posix() == "output/scan.log"
+    monkeypatch.setenv("WYCKOFF_OUT_DIR", str(tmp_path))
+    assert script.log_path() == tmp_path / "scan.log"
