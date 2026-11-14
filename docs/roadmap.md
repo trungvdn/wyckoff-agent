@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 13/11/2026.
+Cập nhật: 14/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -66,6 +66,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 | 36 | Phân quyền miễn phí và trả phí | Hạng gói trong mục `tiers` của `config/plans.yaml` (`free`, `basic` cho gói ngày, `paid` cho gói tháng và năm): hạn mức hỏi Agent (5, 10, 50 lượt/ngày), tính năng (danh mục và cảnh báo, lọc cổ phiếu, bài tập cần gói), chương khóa học (không gói và gói ngày chỉ chương 1); API trả 403 `plan_required` theo đường dẫn (`wyckoff/access.py`), thẻ Cần gói dịch vụ, khóa trên menu và mục lục, thẻ chọn gói ghi quyền; hết hạn không xóa dữ liệu, job cảnh báo bỏ qua tài khoản không có gói ([hướng dẫn](subscription.md#phân-quyền)). Chưa làm: dùng thử N ngày, tin báo sắp hết hạn | 13/11/2026 | [#50](https://github.com/trungvdn/wyckoff-agent/pull/50) |
 | 43 | Danh sách theo dõi | Danh mục chia hai trang con Nắm giữ và Theo dõi (`/danh-muc/theo-doi`): mã quan tâm không có số lượng, giá vốn; giá, giai đoạn, pha, mức gần nhất, thay đổi trong phiên, nhãn Đang giữ; nút ☆ Theo dõi ở trang cổ phiếu và Lọc cổ phiếu; khối thay đổi ở trang Hôm nay. Giới hạn số mã theo hạng: bản miễn phí dùng Nắm giữ với 1 mã, Theo dõi 10 / 30 / 100 mã; đủ thì 409 kèm link Xem các gói ([hướng dẫn](watchlist.md)). Chưa làm: cảnh báo cho mã theo dõi, nhiều danh sách | 13/11/2026 | [#51](https://github.com/trungvdn/wyckoff-agent/pull/51) |
 | 57 | Đưa nội dung khóa học lên máy chủ | `scripts/sync_course.py` đẩy tài liệu, slide, quiz, bài tập và video qua ssh (`--no-video` giữ video đang có, `--dry-run`), server thay thư mục bằng `mv` nên không cần khởi động lại; `docker-compose.yml` và `docker-compose.azure.yml` mount `data/course` chỉ đọc, kèm `WYCKOFF_SMTP_SECURITY` ([hướng dẫn](deploy.md#khóa-học)) | 14/11/2026 | [#54](https://github.com/trungvdn/wyckoff-agent/pull/54) |
+| 58 | Trang chủ nhtrunginvest.com | Trang tĩnh công khai ở tên miền gốc giới thiệu dự án, dẫn sang `wyckoff.nhtrunginvest.com`; điều khoản, quyền riêng tư, miễn trừ (bản nháp) sinh từ `config/legal/`. Repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site), chạy bằng Cloudflare Worker static assets, `www` chuyển về tên miền gốc ([hướng dẫn](deploy.md#trang-chủ-ở-tên-miền-gốc)) | 14/11/2026 | [#56](https://github.com/trungvdn/wyckoff-agent/pull/56) |
 
 ## Tiếp theo
 
