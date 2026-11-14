@@ -228,7 +228,7 @@ Script quản trị chạy trong container, ví dụ `docker compose -f docker-c
 
 ## Trang chủ ở tên miền gốc
 
-Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code ở repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site). Trang tĩnh chạy trên Cloudflare Pages, không dùng VM, tunnel hay Postgres; cách deploy ở README của repo đó.
+Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code ở repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site). Trang tĩnh chạy bằng Cloudflare Worker `nhtrunginvest-site` (static assets), deploy tự động khi push vào `main` của repo đó, không dùng VM, tunnel hay Postgres. `www` không gắn vào Worker: bản ghi `AAAA www 100::` bật Proxied và một Redirect Rule chuyển 301 về tên miền gốc. Chi tiết ở README của repo trang chủ.
 
 - **Access chỉ áp cho tên miền con của app.** Application trong Cloudflare Access phải là `wyckoff.nhtrunginvest.com`, không dùng `*.nhtrunginvest.com` hay tên miền gốc, nếu không trang chủ cũng bị chặn sau màn hình đăng nhập.
 - **Văn bản pháp lý có hai bản.** App đọc `config/legal/*.md`; trang chủ có bản HTML sinh từ các file đó bằng `scripts/build_pages.py` của repo trang chủ. Sửa văn bản ở đây thì sinh lại và đẩy repo trang chủ, với cùng giá trị `WYCKOFF_LEGAL_OPERATOR`, `WYCKOFF_LEGAL_CONTACT`.
