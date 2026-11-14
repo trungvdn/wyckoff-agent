@@ -24,7 +24,7 @@ from wyckoff.llm_usage import month_start
 from wyckoff.web import auth as auth_mod
 
 SANDBOX = "sandbox"
-ACTIONS = ("lock", "unlock", "grant")
+ACTIONS = ("lock", "unlock", "grant", "invite_approve", "invite_reject")   # duyệt, từ chối yêu cầu mã mời (#59)
 LOG_LIMIT = 50
 
 MIGRATIONS = [
@@ -66,7 +66,7 @@ class AdminStore:
     def today(self) -> date:
         return self.now().date()
 
-    def _local(self, iso: str | None) -> str | None:
+    def local(self, iso: str | None) -> str | None:
         """Giờ UTC của bảng tài khoản -> giờ Việt Nam, để giao diện hiện như các thời điểm khác."""
         if not iso:
             return None
@@ -111,7 +111,7 @@ class AdminStore:
             test = [v for (u, sb), v in paid.items() if u == login and sb]
             out.append({
                 "id": int(a[0]), "login": login, "email": a[2], "role": a[3], "status": a[4],
-                "verified": a[5] is not None, "created": self._local(a[6]), "last_login": self._local(a[7]),
+                "verified": a[5] is not None, "created": self.local(a[6]), "last_login": self.local(a[7]),
                 "plan": {"status": sub["status"], "plan_name": sub["plan_name"], "end": sub["end"], "days_left": sub["days_left"]},
                 "paid_total": sum(v[0] for v in real), "paid_orders": sum(v[1] for v in real),
                 "sandbox_total": sum(v[0] for v in test),

@@ -8,8 +8,11 @@ import { LOGIN_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Đăng ký" };
 
-/** /dang-ky: tạo tài khoản bằng email (#34). Chế độ đăng ký (mã mời, mở, đóng) do máy chủ quyết định. */
-export default async function SignupPage() {
+/** /dang-ky: tạo tài khoản bằng email (#34). Chế độ đăng ký (mã mời, mở, đóng) do máy chủ quyết định.
+ *  `?invite=`: mã mời trong email duyệt yêu cầu (#59), điền sẵn vào ô Mã mời. */
+export default async function SignupPage({ searchParams }: { searchParams: Promise<{ invite?: string | string[] }> }) {
+  const { invite } = await searchParams;
+  const code = (typeof invite === "string" ? invite : "").replace(/[^0-9A-Za-z-]/g, "").slice(0, 40);
   const data = await Promise.all([getSession(), getLegalDocs()]).catch((err: unknown) => {
     if (err instanceof ApiError) return err;
     throw err;
@@ -23,5 +26,5 @@ export default async function SignupPage() {
       </AuthShell>
     );
   }
-  return <SignupForm needInvite={session.signup === "invite"} docs={docs} />;
+  return <SignupForm needInvite={session.signup === "invite"} docs={docs} initialInvite={code} />;
 }

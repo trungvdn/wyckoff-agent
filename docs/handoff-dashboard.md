@@ -185,7 +185,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
-| POST | `/api/auth/signup`, `/api/auth/verify`, `/api/auth/resend`, `/api/auth/forgot`, `/api/auth/reset/info`, `/api/auth/reset` | Đăng ký bằng email và mã mời, xác minh, gửi lại link, quên và đặt lại mật khẩu. Không cần đăng nhập, có giới hạn tần suất; lỗi có mã trả `{detail, code}` ([chi tiết](accounts.md)) |
+| POST | `/api/auth/signup`, `/api/auth/verify`, `/api/auth/resend`, `/api/auth/forgot`, `/api/auth/reset/info`, `/api/auth/reset`, `/api/auth/invite-request` | Xin mã mời (#59), đăng ký bằng email và mã mời, xác minh, gửi lại link, quên và đặt lại mật khẩu. Không cần đăng nhập, có giới hạn tần suất; lỗi có mã trả `{detail, code}` ([chi tiết](accounts.md)) |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
 | GET | `/api/courses/{course_id}/links` | Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học ([chi tiết](course.md#liên-kết-từ-dashboard)) |
 | GET, PUT | `/api/courses/{course_id}/progress` | Tiến độ học của người dùng đang đăng nhập; PUT `{lesson_id, slide, finished}` |
@@ -213,6 +213,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/usage` | Hạn mức hỏi Agent của người đang đăng nhập: `{tier, unlimited, day, month}` |
 | GET | `/api/admin`, `/api/admin/users/{login}` | Trang quản trị: tổng quan, người dùng, doanh thu, lượt dùng Agent, nhật ký; chi tiết một tài khoản. 403 `admin_required` với người không phải admin ([admin.md](admin.md#api)) |
 | POST | `/api/admin/users/{login}/lock`, `/unlock`, `/grant` | Khóa (đăng xuất mọi phiên), mở khóa, gia hạn bằng tay `{plan_id, days?}`; đều cần `{confirm: true}` và ghi nhật ký |
+| POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | Duyệt (tạo mã gắn email, gửi email) hoặc từ chối yêu cầu mã mời (#59); cần `{confirm: true}`, ghi nhật ký |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).

@@ -3,15 +3,79 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { ApiError, signup } from "@/lib/api";
+import { ApiError, requestInvite, signup } from "@/lib/api";
 import { LEGAL_PAGES, LOGIN_HREF } from "@/lib/market";
 import type { LegalDocSummary } from "@/lib/types";
 import { AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter } from "./AuthShell";
 import { CheckEmail } from "./CheckEmail";
 
-/** Đăng ký: mã mời (khi cần), email, mật khẩu, đồng ý ba văn bản bản hiện hành (#40). Xong thì chờ xác minh email. */
-export function SignupForm({ needInvite, docs }: { needInvite: boolean; docs: LegalDocSummary[] }) {
-  const [invite, setInvite] = useState("");
+/** Xin mã mời (#59): ghi yêu cầu chờ admin duyệt; duyệt xong mã gửi qua email. Phản hồi như nhau với mọi email. */
+function RequestInvite({ onBack }: { onBack: () => void }) {
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [sentTo, setSentTo] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (!email.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await requestInvite(email.trim());
+      setSentTo(email.trim());
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không gửi được yêu cầu. Thử lại sau.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <AuthShell
+      titleId="invite-request-title"
+      title="Xin mã mời"
+      lead="Nhập email của bạn. Khi admin duyệt, mã mời được gửi tới email này; tài khoản mới được dùng thử gói Khách mời."
+    >
+      {sentTo ? (
+        <p role="status" className="m-0 leading-relaxed text-fg-2">
+          Đã ghi nhận yêu cầu cho <b className="font-semibold text-fg">{sentTo}</b>. Khi được duyệt, bạn sẽ nhận email có mã mời
+          (dùng một lần, có hạn). Không thấy email thì kiểm tra thư mục Spam.
+        </p>
+      ) : (
+        <form onSubmit={submit} className="flex flex-col gap-4">
+          <label className={LABEL}>
+            Email
+            <input
+              name="email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              autoComplete="email"
+              autoCapitalize="none"
+              spellCheck={false}
+              maxLength={254}
+              required
+              autoFocus
+              className={FIELD}
+            />
+          </label>
+          {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+          <Button type="submit" disabled={!email.trim() || busy} className="w-full">{busy ? "Đang gửi…" : "Gửi yêu cầu"}</Button>
+        </form>
+      )}
+      <p className="m-0 text-[13px] text-muted">
+        Đã có mã? <button type="button" onClick={onBack} className={`${LINK} cursor-pointer`}>Đăng ký</button>
+      </p>
+    </AuthShell>
+  );
+}
+
+/** Đăng ký: mã mời (khi cần), email, mật khẩu, đồng ý ba văn bản bản hiện hành (#40). Xong thì chờ xác minh email.
+ *  `initialInvite`: mã trong link của email duyệt yêu cầu (`/dang-ky?invite=`, #59). */
+export function SignupForm({ needInvite, docs, initialInvite = "" }: { needInvite: boolean; docs: LegalDocSummary[]; initialInvite?: string }) {
+  const [asking, setAsking] = useState(false);
+  const [invite, setInvite] = useState(initialInvite.toUpperCase());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [agreed, setAgreed] = useState(false);
@@ -37,6 +101,7 @@ export function SignupForm({ needInvite, docs }: { needInvite: boolean; docs: Le
   }
 
   if (sentTo) return <CheckEmail email={sentTo} />;
+  if (asking) return <RequestInvite onBack={() => setAsking(false)} />;
 
   return (
     <AuthShell
@@ -57,10 +122,14 @@ export function SignupForm({ needInvite, docs }: { needInvite: boolean; docs: Le
               spellCheck={false}
               maxLength={40}
               required
-              autoFocus
+              autoFocus={!initialInvite}
               placeholder="WYK-XXXX-XXXX"
               className={`${FIELD} font-mono tracking-wider`}
             />
+            <span>
+              Chưa có mã?{" "}
+              <button type="button" onClick={() => setAsking(true)} className={`${LINK} cursor-pointer`}>Xin mã mời qua email</button>
+            </span>
           </label>
         )}
         <label className={LABEL}>
@@ -75,7 +144,7 @@ export function SignupForm({ needInvite, docs }: { needInvite: boolean; docs: Le
             spellCheck={false}
             maxLength={254}
             required
-            autoFocus={!needInvite}
+            autoFocus={!needInvite || Boolean(initialInvite)}
             className={FIELD}
           />
         </label>

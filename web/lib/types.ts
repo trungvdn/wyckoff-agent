@@ -942,9 +942,20 @@ export interface AdminLogEntry {
   id: number;
   created: string;
   actor: string;
-  action: "lock" | "unlock" | "grant";
+  action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject";
   target: string;
-  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string };
+  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number };
+}
+
+/** Yêu cầu mã mời (#59): chờ admin duyệt; duyệt xong mã gửi qua email (API không trả mã). */
+export interface InviteRequest {
+  id: number;
+  email: string;
+  status: "pending" | "approved" | "rejected";
+  created: string | null;
+  requested: string | null;
+  decided: string | null;
+  actor: string | null;
 }
 
 export interface AdminData {
@@ -974,6 +985,9 @@ export interface AdminData {
   usage: { days: UsageRow[]; models: UsageRow[] };
   plans: { id: string; name: string; days: number; price: number }[];
   log: AdminLogEntry[];
+  invite_requests: InviteRequest[];
+  /** Gói khách mời (#59) cộng cho tài khoản đăng ký bằng mã; null khi plans.yaml không có mục guest. */
+  guest: { name: string; days: number; code_hours: number } | null;
 }
 
 export interface AdminPeriod {

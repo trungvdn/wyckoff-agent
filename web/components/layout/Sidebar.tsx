@@ -76,6 +76,28 @@ function PlanBadge({ sub }: { sub: Subscription }) {
   );
 }
 
+/** Gói khách mời (#59): không có ở bảng giá nên hiện ở menu, cạnh chỗ mục Quản trị; mọi cỡ màn hình.
+ *  `compact`: nhãn gọn ở hàng đầu trang khi màn hẹp. Bấm vào mở trang Gói dịch vụ để chọn gói khi sắp hết hạn. */
+function GuestBadge({ sub, compact = false }: { sub: Subscription; compact?: boolean }) {
+  const expired = sub.status === "expired";
+  const warn = expired || sub.status === "expiring";
+  const text = expired ? "đã hết hạn" : `còn ${fmtInt(sub.days_left)} ngày`;
+  return (
+    <Link
+      href={BILLING_HREF}
+      title={expired ? `${sub.plan_name} đã hết hạn ${fmtDate(sub.end)}` : `${sub.plan_name}, hết hạn ${fmtDate(sub.end)}`}
+      className={cx(
+        "items-center rounded-lg border text-xs whitespace-nowrap",
+        compact ? "inline-flex h-9 px-2.5 xl:hidden" : "flex h-11 px-3 max-xl:hidden",
+        warn ? "border-event-dim bg-event-soft text-event" : "border-line text-fg-2 hover:border-line-strong",
+      )}
+    >
+      <b className="font-semibold">{sub.plan_name}</b>
+      <span className={cx(compact && "max-sm:hidden")}>&nbsp;· {text}</span>
+    </Link>
+  );
+}
+
 /** Mục Quản trị (#42): chỉ admin thấy; nằm cạnh nút Đăng xuất để hàng tab của người dùng thường không đổi. */
 function AdminLink({ active, className }: { active: boolean; className?: string }) {
   return (
@@ -114,6 +136,8 @@ export function Sidebar() {
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
   // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục luôn mở (#43: bản miễn phí giữ được 1 mã)
   const locked = (f: "screener") => sub != null && !sub.access.features[f];
+  // Gói khách mời (#59): cộng một lần khi đăng ký bằng mã mời; hết hạn vẫn hiện để người dùng biết vì sao bị khóa
+  const guest = sub != null && sub.plan_id === "guest" && !isAdmin ? sub : null;
   useEffect(() => {
     if (isBarePage(pathname)) return;
     const ctrl = new AbortController();
@@ -141,6 +165,7 @@ export function Sidebar() {
         </Link>
         <div className="flex items-center gap-1 xl:hidden">
           {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
+          {guest && <GuestBadge sub={guest} compact />}
           {canLogout && <LogoutButton />}
         </div>
       </div>
@@ -204,7 +229,7 @@ export function Sidebar() {
       </nav>
       <div className="mt-auto flex flex-col gap-3 max-xl:hidden">
         {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
-        {sub && <PlanBadge sub={sub} />}
+        {guest ? <GuestBadge sub={guest} /> : sub && <PlanBadge sub={sub} />}
         {canLogout && <LogoutButton />}
       </div>
     </aside>
