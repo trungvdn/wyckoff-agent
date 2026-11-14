@@ -226,6 +226,13 @@ Nếu `pull` báo `denied`, package trên GHCR đang để riêng tư. Đặt pa
 
 Script quản trị chạy trong container, ví dụ `docker compose -f docker-compose.azure.yml exec api python scripts/invite.py --list`.
 
+## Trang chủ ở tên miền gốc
+
+Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code ở repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site). Trang tĩnh chạy trên Cloudflare Pages, không dùng VM, tunnel hay Postgres; cách deploy ở README của repo đó.
+
+- **Access chỉ áp cho tên miền con của app.** Application trong Cloudflare Access phải là `wyckoff.nhtrunginvest.com`, không dùng `*.nhtrunginvest.com` hay tên miền gốc, nếu không trang chủ cũng bị chặn sau màn hình đăng nhập.
+- **Văn bản pháp lý có hai bản.** App đọc `config/legal/*.md`; trang chủ có bản HTML sinh từ các file đó bằng `scripts/build_pages.py` của repo trang chủ. Sửa văn bản ở đây thì sinh lại và đẩy repo trang chủ, với cùng giá trị `WYCKOFF_LEGAL_OPERATOR`, `WYCKOFF_LEGAL_CONTACT`.
+
 ## Xử lý sự cố
 
 | Hiện tượng | Kiểm tra |

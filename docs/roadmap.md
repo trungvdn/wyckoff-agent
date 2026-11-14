@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 13/11/2026.
+Cập nhật: 14/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -24,6 +24,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 
 - [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 dùng `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
 - [ ] Môi trường thử nghiệm trên Azure for Students ([hướng dẫn](deploy.md#azure-môi-trường-thử-nghiệm)), bắt đầu ngày 14/11/2026: VM B2ats_v2 (1 GiB RAM) chạy api, web, cloudflared; Postgres là Azure Database for PostgreSQL Flexible B1ms; image build sẵn trên GitHub Actions và đẩy lên GHCR. Đã có `docker-compose.azure.yml` và workflow `images.yml`; còn tạo tài nguyên Azure, Cloudflare Access và tunnel, đồng bộ dữ liệu, chạy thử. Mục triển khai VPS bên dưới vẫn tạm hoãn.
+- [ ] Trang chủ nhtrunginvest.com (#58): trang tĩnh giới thiệu dự án, dẫn sang `wyckoff.nhtrunginvest.com`, kèm điều khoản, quyền riêng tư, miễn trừ (bản nháp, sinh từ `config/legal/`). Code ở repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site), xong ngày 14/11/2026. Còn lại: tạo project Cloudflare Pages, gắn tên miền gốc và `www`, điền tên đơn vị vận hành và email liên hệ vào văn bản pháp lý ([hướng dẫn](deploy.md#trang-chủ-ở-tên-miền-gốc)).
 
 ## Tạm hoãn
 
