@@ -23,6 +23,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 ## Đang làm
 
 - [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 dùng `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
+- [ ] Môi trường thử nghiệm trên Azure for Students ([hướng dẫn](deploy.md#azure-môi-trường-thử-nghiệm)), bắt đầu ngày 14/11/2026: VM B2ats_v2 (1 GiB RAM) chạy api, web, cloudflared; Postgres là Azure Database for PostgreSQL Flexible B1ms; image build sẵn trên GitHub Actions và đẩy lên GHCR. Đã có `docker-compose.azure.yml` và workflow `images.yml`; còn tạo tài nguyên Azure, Cloudflare Access và tunnel, đồng bộ dữ liệu, chạy thử. Mục triển khai VPS bên dưới vẫn tạm hoãn.
 
 ## Tạm hoãn
 

@@ -1,0 +1,51 @@
+# Build image api và web rồi đẩy lên GHCR cho môi trường thử nghiệm Azure (docs/deploy.md, mục Azure).
+# VM B2ats_v2 chỉ có 1 GiB RAM, không đủ để `next build`, nên VM chỉ kéo image đã build sẵn (chỉ amd64).
+# Tag: `main` (bản mới nhất của nhánh main) và `sha-<7 ký tự commit>` để quay lại bản cũ.
+name: Images
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: images-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - name: api
+            context: .
+          - name: web
+            context: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: sha
+        run: echo "short=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          # Mã mặc định được chốt lúc build (web/Dockerfile); đổi bằng biến repo NEXT_PUBLIC_DEFAULT_SYMBOL
+          build-args: |
+            NEXT_PUBLIC_DEFAULT_SYMBOL=${{ vars.NEXT_PUBLIC_DEFAULT_SYMBOL || 'HPG' }}
+          tags: |
+            ghcr.io/${{ github.repository }}-${{ matrix.name }}:main
+            ghcr.io/${{ github.repository }}-${{ matrix.name }}:sha-${{ steps.sha.outputs.short }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
