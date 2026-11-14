@@ -99,7 +99,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 
   Ứng dụng Claude desktop tự tạo nhánh `claude/<tên>` cho mỗi phiên. Trước lần push đầu tiên, đổi sang tên đúng quy tắc bằng `git branch -m <loại>/<mô-tả>`. Không mở PR từ nhánh `claude/`.
 - CI (`.github/workflows/ci.yml`) chạy `pytest -q` (có service Postgres cho mọi test có database) và `typecheck`, `lint`, `build` của `web/` trên mỗi PR vào `main`. Nhánh `main` được bảo vệ: mọi thay đổi đi qua PR, chỉ merge khi check `python` và `web` xanh. Dependency mới mà test cần phải có trong `requirements-prod.txt`.
-- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`, `docs/llm-usage.md`, `docs/admin.md`, `docs/watchlist.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
+- Tài liệu: đặc tả giao diện và bảng API ở `docs/handoff-dashboard.md`; tính năng ở `docs/screener.md`, `docs/alerts.md`, `docs/deploy.md`, `docs/release.md` (đưa từng loại thay đổi lên server), `docs/subscription.md`, `docs/database.md`, `docs/legal.md`, `docs/course.md`, `docs/accounts.md`, `docs/llm-usage.md`, `docs/admin.md`, `docs/watchlist.md`; định nghĩa ở `docs/event-definitions.md`, `docs/stage-definitions.md`, `docs/revision-rules.md`.
 
 ## Quy tắc theo vùng (`.claude/rules/`)
 
