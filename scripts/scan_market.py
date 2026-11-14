@@ -1,7 +1,8 @@
 """Quét thị trường cho trang Lọc cổ phiếu: cập nhật giá, phân tích mọi mã trong cache, lưu vào Postgres (docs/screener.md).
 
 Chạy sau 15:00 khi đã có nến ngày. Trang web cũng có nút "Quét lại" làm cùng việc này.
-Chạy tự động bằng Task Scheduler: docs/screener.md#chạy-tự-động. Nhật ký ở output/scan.log.
+Chạy tự động bằng Task Scheduler, trên VM Azure bằng systemd timer: docs/screener.md#chạy-tự-động.
+Nhật ký ở $WYCKOFF_OUT_DIR/scan.log (mặc định output/scan.log).
 
     python scripts/scan_market.py                    # mọi cổ phiếu trong cache/
     python scripts/scan_market.py --no-update        # không tải giá, quét trên dữ liệu đang có
@@ -77,15 +78,21 @@ def run_once(args: argparse.Namespace) -> int:
     return 0
 
 
+def log_path() -> Path:
+    """Nhật ký nằm trong WYCKOFF_OUT_DIR: mặc định output/; trong image API là /data/output vì /app chỉ đọc với user app."""
+    return Path(os.environ.get("WYCKOFF_OUT_DIR") or "output") / "scan.log"
+
+
 def main() -> int:
     args = parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     os.chdir(ROOT)   # Task Scheduler chạy từ thư mục khác; đường dẫn cache/ và output/ tính từ gốc dự án
-    Path("output").mkdir(exist_ok=True)
-    logging.basicConfig(filename="output/scan.log", level=logging.INFO, encoding="utf-8",
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     load_env_file(".env")
+    log = log_path()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=log, level=logging.INFO, encoding="utf-8",
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from wyckoff.logredact import install as redact_logs
     redact_logs()   # che khóa bí mật nếu lỡ lọt vào log (#21)
     try:

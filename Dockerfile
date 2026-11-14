@@ -19,7 +19,8 @@ RUN useradd --create-home --uid 1000 app \
 COPY serve.py .
 COPY config ./config
 COPY wyckoff ./wyckoff
-COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py ./scripts/
+# scan_market.py: quét theo lịch trên VM bằng `exec api ... --no-update` (deploy/wyckoff-scan.timer, docs/screener.md)
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py ./scripts/
 
 USER app
 EXPOSE 8000

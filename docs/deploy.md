@@ -99,7 +99,7 @@ Lệnh này chạy tuần tự mọi mã trong `cache/`; `--symbols HPG,FPT` ch�
 
 Để tự chạy trên Windows, tạo tác vụ trong Task Scheduler vào khoảng 15:30 các ngày giao dịch. Bật "Run task as soon as possible after a scheduled start is missed" để chạy bù khi máy bật lại.
 
-Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự.
+Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự. Lượt quét trên máy cá nhân ghi vào database của máy đó; VM Azure tự quét lúc 16:15 trên giá vừa đồng bộ ([screener.md](screener.md#trên-vm-azure)).
 
 ## Khóa học
 
@@ -228,6 +228,8 @@ Lần đầu, API tự tạo bảng trong Postgres. Kiểm tra theo [mục 5](#5
 Nếu `pull` báo `denied`, package trên GHCR đang để riêng tư. Đặt package thành Public trong tab Packages của GitHub, hoặc chạy `docker login ghcr.io` trên VM bằng token có quyền `read:packages`. Image không chứa `.env` hay dữ liệu (`.dockerignore`).
 
 Script quản trị chạy trong container, ví dụ `docker compose -f docker-compose.azure.yml exec api python scripts/invite.py --list`.
+
+Cài lịch quét trang Lọc cổ phiếu (systemd timer 16:15 giờ Việt Nam, sau đồng bộ giá) theo [screener.md](screener.md#trên-vm-azure).
 
 ## Trang chủ ở tên miền gốc
 

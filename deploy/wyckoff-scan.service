@@ -1,0 +1,16 @@
+# Quét thị trường cho trang Lọc cổ phiếu trên VM Azure, chạy trong container api đang chạy (dùng chung secrets và mem_limit).
+# Không tải giá (--no-update): giá do máy cá nhân đẩy lên bằng scripts/sync_cache.py. Kích hoạt bởi wyckoff-scan.timer.
+# Cài đặt: docs/screener.md, mục Chạy tự động.
+#   sudo cp deploy/wyckoff-scan.service deploy/wyckoff-scan.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-scan.timer
+[Unit]
+Description=Wyckoff: quét thị trường cho trang Lọc cổ phiếu
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/scan_market.py --no-update
+# Khoảng 320 mã mất vài phút; quá 30 phút thì coi như treo
+TimeoutStartSec=30min
