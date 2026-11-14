@@ -233,6 +233,36 @@ Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code 
 - **Access chỉ áp cho tên miền con của app.** Application trong Cloudflare Access phải là `wyckoff.nhtrunginvest.com`, không dùng `*.nhtrunginvest.com` hay tên miền gốc, nếu không trang chủ cũng bị chặn sau màn hình đăng nhập.
 - **Văn bản pháp lý có hai bản.** App đọc `config/legal/*.md`; trang chủ có bản HTML sinh từ các file đó bằng `scripts/build_pages.py` của repo trang chủ. Sửa văn bản ở đây thì sinh lại và đẩy repo trang chủ, với cùng giá trị `WYCKOFF_LEGAL_OPERATOR`, `WYCKOFF_LEGAL_CONTACT`.
 
+## Khóa bí mật
+
+Khóa nằm ở dạng chữ rõ trong `.env` trên server (roadmap #21, bước 1). Bước 2 chuyển sang Azure Key Vault, bước 3 mã hóa thông tin DNSE cùng #19.
+
+Người đọc được khóa: ai SSH được vào server, ai trong nhóm `docker` (`docker inspect` và `docker compose config` in ra mọi biến môi trường), ai có quyền Run Command hay Contributor trên VM, và bản sao lưu, ảnh chụp đĩa.
+
+Kiểm tra trên server:
+
+```bash
+stat -c '%a %U' /opt/wyckoff-agent/.env    # phải là 600 và chủ là tài khoản chạy docker
+getent group docker                         # chỉ tài khoản quản trị
+```
+
+- Khóa Anthropic riêng cho từng môi trường, có hạn mức chi tiêu trong Anthropic Console. `WYCKOFF_LLM_DAILY_BUDGET_USD` chỉ chặn trong app, không chặn người dùng khóa ở nơi khác.
+- SMTP dùng mật khẩu ứng dụng riêng, không dùng mật khẩu tài khoản email.
+- Không chép `.env` của server về máy cá nhân. Không chạy `docker compose config` hay `docker inspect` khi đang chia sẻ màn hình.
+
+**Che trong log.** `serve.py`, `create_app`, `send_alerts.py` và `scan_market.py` bật `wyckoff/logredact.py`. Bộ lọc thay giá trị các biến có tên chứa `KEY`, `TOKEN`, `PASSWORD`, `SECRET` (từ 8 ký tự), mật khẩu trong URL `scheme://user:...@`, khóa `sk-ant-...` và token bot Telegram bằng `***`, kể cả trong traceback. Đây là lớp thứ hai: code vẫn không được đưa khóa vào log. Bộ lọc không che link xác minh khi chưa cấu hình SMTP (`LogMailer`): server có người dùng thật thì cấu hình SMTP.
+
+**Đổi khóa.** Sửa `.env` rồi chạy `docker compose -f docker-compose.azure.yml up -d` (container có biến đổi sẽ được tạo lại). Đổi xong mới thu hồi khóa cũ.
+
+| Khóa | Cách đổi |
+|---|---|
+| `ANTHROPIC_API_KEY` | Tạo khóa mới trong Anthropic Console, thay vào `.env`, rồi xóa khóa cũ |
+| Mật khẩu trong `WYCKOFF_DATABASE_URL` | `az postgres flexible-server update -g <nhóm> -n <tên-server> --admin-password <mới>` (chỉ chữ và số), sửa URL trong `.env` |
+| `TUNNEL_TOKEN` | Cloudflare Zero Trust, **Networks > Tunnels**: lấy token mới cho tunnel, hoặc tạo tunnel mới rồi xóa tunnel cũ |
+| `WYCKOFF_SMTP_PASSWORD` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
+| `TELEGRAM_BOT_TOKEN` | `/revoke` với BotFather, chép token mới |
+| Tài khoản admin | `python scripts/set_password.py` trên máy cá nhân, dán hai dòng vào `.env`; `DELETE FROM sessions` để đăng xuất mọi thiết bị |
+
 ## Xử lý sự cố
 
 | Hiện tượng | Kiểm tra |

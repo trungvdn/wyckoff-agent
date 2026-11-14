@@ -32,6 +32,8 @@ def main() -> int:
     if args.host not in {"127.0.0.1", "localhost", "::1"}:
         os.environ["WYCKOFF_AUTH_REQUIRED"] = "1"
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    from wyckoff.logredact import install as redact_logs
+    redact_logs()   # che khóa bí mật nếu lỡ lọt vào log (#21)
 
     # Báo lỗi cấu hình đăng nhập gọn một dòng thay vì traceback lúc uvicorn nạp app
     from wyckoff.db import DatabaseConfigError, DatabaseError

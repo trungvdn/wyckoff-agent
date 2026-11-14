@@ -42,6 +42,7 @@ from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_analysis
 from wyckoff.synthetic import make_wyckoff_distribution
+from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
                               SignupError, normalize_email)
@@ -235,6 +236,7 @@ def create_app(settings: Settings | None = None,
                client_factory: Callable[[], tuple[LLMClient | None, str]] | None = None,
                mailer_override: Mailer | None = None) -> FastAPI:
     settings = settings or Settings()
+    redact_logs()   # cả khi uvicorn dựng app trong tiến trình con (--reload), #21
     cfg = load_app_config(settings)
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
