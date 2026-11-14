@@ -277,6 +277,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `TUNNEL_TOKEN` | `tunnel-token` | Cloudflare Zero Trust, **Networks > Tunnels**: lấy token mới cho tunnel, hoặc tạo tunnel mới rồi xóa tunnel cũ |
 | `WYCKOFF_SMTP_PASSWORD` | `wyckoff-smtp-password` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
 | `WYCKOFF_AUTH_PASSWORD_HASH` | `wyckoff-auth-password-hash` | `python scripts/set_password.py` trên máy cá nhân, đặt chuỗi băm vào vault (`WYCKOFF_AUTH_USER` vẫn ở `.env`); `DELETE FROM sessions` để đăng xuất mọi thiết bị |
+| `WYCKOFF_DATA_KEY` | `wyckoff-data-key` | Không chỉ thay giá trị: chuyển khóa cũ sang `wyckoff-data-key-old` rồi chạy `scripts/rotate_data_key.py`, theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). Mất khóa thì không đọc lại được token của người dùng |
 | `TELEGRAM_BOT_TOKEN` | (chỉ `.env`) | `/revoke` với BotFather, chép token mới |
 
 ### Khóa trong Key Vault
@@ -299,10 +300,17 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
 
 VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
 
-**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log.
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu).
 
 ```bash
 read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V
+```
+
+Khóa mã hóa token của người dùng (`wyckoff-data-key`, [database.md](database.md#khóa-bí-mật-của-người-dùng)) do bạn tự tạo, không lấy từ dịch vụ nào. Tạo thẳng vào vault để khóa không hiện ra màn hình, rồi chép một bản từ portal vào trình quản lý mật khẩu:
+
+```bash
+az keyvault secret set --vault-name <tên-vault> -n wyckoff-data-key -o none \
+  --value "$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
 ```
 
 **3. Cài unit trên VM** ([deploy/wyckoff-secrets.service](../deploy/wyckoff-secrets.service)). Unit chạy trước Docker mỗi lần khởi động máy:
@@ -320,7 +328,7 @@ sudo ls -l /run/wyckoff/secrets
 
 #### Đổi giá trị một khóa
 
-Dùng khi đổi khóa định kỳ, khi khóa bị lộ hoặc khi đổi mật khẩu. Tên khóa không đổi nên không phải sửa code. Cách lấy giá trị mới của từng khóa có ở bảng trong mục [Khóa bí mật](#khóa-bí-mật).
+Dùng khi đổi khóa định kỳ, khi khóa bị lộ hoặc khi đổi mật khẩu. Tên khóa không đổi nên không phải sửa code. Riêng `wyckoff-data-key` làm theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu), vì token trong database đang được mã hóa bằng khóa cũ. Cách lấy giá trị mới của từng khóa có ở bảng trong mục [Khóa bí mật](#khóa-bí-mật).
 
 1. Trên máy cá nhân hoặc trong Cloud Shell, đặt giá trị mới. Vault tạo một phiên bản mới, còn phiên bản cũ vẫn được giữ:
 
