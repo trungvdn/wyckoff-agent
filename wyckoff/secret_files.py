@@ -15,7 +15,7 @@ from pathlib import Path
 
 DEFAULT_DIR = "/run/secrets"
 NAMES = ("WYCKOFF_DATABASE_URL", "WYCKOFF_AUTH_PASSWORD_HASH", "ANTHROPIC_API_KEY", "WYCKOFF_SMTP_PASSWORD",
-         "TELEGRAM_BOT_TOKEN")
+         "TELEGRAM_BOT_TOKEN", "WYCKOFF_DATA_KEY", "WYCKOFF_DATA_KEY_OLD")
 
 
 def secrets_dir() -> Path:

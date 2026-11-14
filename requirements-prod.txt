@@ -1,9 +1,11 @@
 # Sinh tự động từ requirements-prod.in trong python:3.12-slim (cách làm: docs/deploy.md). Không sửa tay.
-annotated-doc==0.0.5
+annotated-doc==0.0.6
 annotated-types==0.8.0
 anthropic==2.4.0
 anyio==4.16.0
-click==8.5.0
+cffi==2.1.1
+click==8.5.1
+cryptography==48.0.0
 docstring_parser==0.18.0
 fastapi==0.136.3
 h11==0.16.0
@@ -20,6 +22,7 @@ plotly==7.1.0
 psycopg==3.3.6
 psycopg-binary==3.3.6
 psycopg-pool==3.3.3
+pycparser==3.12
 pydantic==2.14.3
 pydantic_core==2.50.4
 python-dateutil==4.0.0
