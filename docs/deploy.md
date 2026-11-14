@@ -1,6 +1,6 @@
 # Triển khai riêng tư trên VPS
 
-Mục tiêu: xem dashboard từ mọi thiết bị khi máy cá nhân đang tắt, chỉ mình bạn đăng nhập được. Chưa dùng được để mở công khai (xem cuối file).
+Mục tiêu: xem dashboard từ mọi thiết bị khi máy cá nhân đang tắt, chỉ mình bạn đăng nhập được. Chưa dùng được để mở công khai (xem cuối file). Môi trường thử nghiệm trên Azure ở mục [Azure](#azure-môi-trường-thử-nghiệm).
 
 ## Kiến trúc
 
@@ -124,6 +124,91 @@ docker compose -f docker-compose.yml -f docker-compose.local.yml up --build
 ```
 
 Mở `http://127.0.0.1:3000`. Bản này đọc `./cache`, tắt LLM và không dùng tunnel. Vẫn cần tài khoản trong `.env` (mục [Đăng nhập](#đăng-nhập)).
+
+## Azure (môi trường thử nghiệm)
+
+Chạy trên tài khoản Azure for Students (100 USD, 12 tháng, không cần thẻ). Khác bản VPS ở ba điểm:
+
+- **VM Linux B2ats_v2** (2 vCPU AMD x64, 1 GiB RAM) chỉ chạy `api`, `web`, `cloudflared` theo [docker-compose.azure.yml](../docker-compose.azure.yml).
+- **Postgres là Azure Database for PostgreSQL Flexible Server** (Burstable B1ms, 32 GB), không có service `db`. Azure tự sao lưu.
+- **Image build sẵn** trên GitHub Actions ([images.yml](../.github/workflows/images.yml)) và đẩy lên GHCR mỗi lần merge vào `main`. VM chỉ kéo về: 1 GB RAM không đủ cho `next build`.
+
+VM B1s và B2ats_v2, Postgres B1ms đều có 750 giờ miễn phí mỗi tháng trong 12 tháng. Ở `eastasia`, B1s không tạo được (14/11/2026); portal chỉ cho chọn B2ats_v2 (x64) và B2pts_v2. Không dùng B2pts_v2: máy này chạy ARM64, còn image trên GHCR chỉ build cho amd64. Kiểm tra lại ở mục **Free services** của portal trước khi tạo, vì danh sách thay đổi theo thời gian.
+
+RAM đo ngày 14/11/2026 bằng `docker stats`: chạy compose trên máy phát triển, phân tích 40 mã ở cả hai khung rồi quét 318 mã. Đỉnh của `api` là 97 MiB, `web` 56 MiB, `db` 49 MiB. Giới hạn trong file compose Azure (512, 256, 128 MiB) vẫn để dư.
+
+### 1. Tạo tài nguyên
+
+Dùng portal hoặc Azure CLI (`az login` trước). Tài khoản Students chỉ được tạo ở một số region: xem chính sách **Allowed locations** trong Subscription > Policies. Tài khoản đang dùng không được tạo ở `southeastasia`, nên mọi lệnh dưới đây dùng `eastasia` (Hong Kong). VM và Postgres phải cùng region.
+
+Tạo khóa SSH trên máy cá nhân, là máy sẽ SSH vào VM và chạy `sync_cache.py`. Dùng RSA 4096: khi không tìm thấy file khóa, `az vm create` báo "An RSA key file or key value must be supplied" (gặp ngày 14/11/2026), và khóa RSA được mọi phiên bản `az` chấp nhận.
+
+```powershell
+New-Item -ItemType Directory -Force $env:USERPROFILE\.ssh   # ssh-keygen trên Windows không tự tạo thư mục
+ssh-keygen -t rsa -b 4096 -f $env:USERPROFILE\.ssh\id_rsa
+Get-Content $env:USERPROFILE\.ssh\id_rsa.pub   # chuỗi bắt đầu bằng ssh-rsa
+```
+
+Chạy `az` trên máy cá nhân thì truyền đường dẫn tới file `id_rsa.pub`. Chạy trong Azure Cloud Shell thì dán nguyên chuỗi `ssh-rsa ...` trong ngoặc kép, vì Cloud Shell không thấy file trên máy bạn. Không dùng `--generate-ssh-keys` trong Cloud Shell: khóa riêng sẽ nằm trên Cloud Shell chứ không nằm trên máy cá nhân.
+
+```bash
+az group create -n rg-wyckoff-staging -l eastasia
+az vm create -g rg-wyckoff-staging -n wyckoff-vm --image Ubuntu2404 --size Standard_B2ats_v2 \
+  --admin-username azureuser --ssh-key-values "ssh-rsa AAAA..."   # hoặc đường dẫn tới id_rsa.pub
+```
+
+Chỉ cho SSH từ IP của bạn (lệnh tạo VM mặc định mở cổng 22 cho mọi nơi). Không mở 80 hay 443:
+
+```bash
+az network nsg rule update -g rg-wyckoff-staging --nsg-name wyckoff-vmNSG -n default-allow-ssh \
+  --source-address-prefixes <ip-của-bạn>/32
+```
+
+Postgres: mật khẩu chỉ gồm chữ và số (`python -c "import secrets; print(secrets.token_hex(24))"`); ký tự như `@` làm hỏng chuỗi kết nối. `--public-access` chỉ cho IP công khai của VM:
+
+```bash
+az postgres flexible-server create -g rg-wyckoff-staging -n <tên-server> -l eastasia \
+  --tier Burstable --sku-name Standard_B1ms --storage-size 32 --version 17 \
+  --admin-user wyckoff --admin-password <mật-khẩu> --database-name wyckoff \
+  --public-access <ip-công-khai-của-VM>
+```
+
+Tên server là duy nhất trên toàn Azure. Cờ của `az` đổi theo phiên bản, nên báo lỗi thì xem `--help`.
+
+Trong **Cost Management > Budgets**, đặt ngân sách cho subscription, cảnh báo ở 10, 25 và 50 USD.
+
+### 2. Chuẩn bị VM
+
+```bash
+ssh azureuser@<ip-VM>
+sudo fallocate -l 2G /swapfile && sudo chmod 600 /swapfile && sudo mkswap /swapfile && sudo swapon /swapfile
+echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab
+curl -fsSL https://get.docker.com | sudo sh
+sudo usermod -aG docker "$USER"    # đăng xuất rồi vào lại
+```
+
+Lấy code và tạo `.env` như [mục 1](#1-đưa-code-lên-vps). Khác bản VPS:
+
+- Đặt `WYCKOFF_DATABASE_URL=postgresql://wyckoff:<mật-khẩu>@<tên-server>.postgres.database.azure.com:5432/wyckoff?sslmode=require`. Azure bắt buộc TLS. Không cần `WYCKOFF_DB_PASSWORD`.
+- Đặt `WYCKOFF_LLM_DAILY_BUDGET_USD` (file compose mặc định 1 USD) và dùng khóa Anthropic riêng có hạn mức chi tiêu.
+- Để trống `TELEGRAM_BOT_TOKEN` để không gửi cảnh báo trùng với máy cá nhân. Để trống SMTP thì email được ghi ra log của `api`.
+
+Tạo Access và tunnel theo [mục 2](#2-tạo-access-trước-tunnel-sau), rồi đồng bộ dữ liệu theo [mục 3](#3-đồng-bộ-dữ-liệu-lần-đầu) với `--host azureuser@<ip-VM>`.
+
+### 3. Khởi động và cập nhật
+
+```bash
+cd /opt/wyckoff-agent
+docker compose -f docker-compose.azure.yml pull
+docker compose -f docker-compose.azure.yml up -d
+docker compose -f docker-compose.azure.yml ps
+```
+
+Lần đầu, API tự tạo bảng trong Postgres. Kiểm tra theo [mục 5](#5-kiểm-tra). Cập nhật: `git pull` (khi file compose đổi), rồi chạy lại `pull` và `up -d`. Quay về bản cũ: đặt `WYCKOFF_IMAGE_TAG=sha-<7 ký tự commit>` trong `.env`.
+
+Nếu `pull` báo `denied`, package trên GHCR đang để riêng tư. Đặt package thành Public trong tab Packages của GitHub, hoặc chạy `docker login ghcr.io` trên VM bằng token có quyền `read:packages`. Image không chứa `.env` hay dữ liệu (`.dockerignore`).
+
+Script quản trị chạy trong container, ví dụ `docker compose -f docker-compose.azure.yml exec api python scripts/invite.py --list`.
 
 ## Xử lý sự cố
 

@@ -4,5 +4,9 @@
 !serve.py
 !config/
 !wyckoff/
+# Các script Dockerfile chép vào image (chạy bằng `docker compose exec api python scripts/...`)
+!scripts/migrate_to_postgres.py
+!scripts/grant_plan.py
+!scripts/invite.py
 **/__pycache__
 **/*.pyc
