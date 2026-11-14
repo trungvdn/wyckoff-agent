@@ -5,7 +5,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
@@ -13,6 +13,13 @@ function TickerForm({ current, tf }: { current: string; tf: Timeframe }) {
   const router = useRouter();
   const { setStatus } = useStatus();
   const [value, setValue] = useState(current);
+  // Đổi mã (kể cả Back / Forward) thì đặt lại ô nhập theo mã mới. Không dùng key={symbol} để dựng lại form:
+  // bản production giữ lại form cũ khi gửi form trong transition, header hiện hai ô mã.
+  const [shown, setShown] = useState(current);
+  if (shown !== current) {
+    setShown(current);
+    setValue(current);
+  }
   const [, startTransition] = useTransition();
 
   function submit(e: FormEvent) {
@@ -94,7 +101,7 @@ export function StatusPill() {
   );
 }
 
-/** Thanh trên nội dung: ô mã (trừ trang thị trường), khung thời gian và nút Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
+/** Thanh trên nội dung: ô mã, khung thời gian và nút Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
 export function Header() {
   const params = useParams<{ symbol?: string }>();
   const search = useSearchParams();
@@ -106,7 +113,8 @@ export function Header() {
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   return (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-      {pathname !== MARKET_HREF && <TickerForm key={symbol} current={symbol} tf={tf} />} {/* key: đặt lại ô nhập khi đổi mã (kể cả Back / Forward) */}
+      {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
+      {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} />}
       {symbol && <TimeframeNav symbol={symbol} tf={tf} />}
       {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
