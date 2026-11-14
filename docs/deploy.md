@@ -1,6 +1,6 @@
 # Triển khai riêng tư trên VPS
 
-Mục tiêu: xem dashboard từ mọi thiết bị khi máy cá nhân đang tắt, chỉ mình bạn đăng nhập được. Chưa dùng được để mở công khai (xem cuối file). Môi trường thử nghiệm trên Azure ở mục [Azure](#azure-môi-trường-thử-nghiệm).
+Mục tiêu: xem dashboard từ mọi thiết bị khi máy cá nhân đang tắt, chỉ mình bạn đăng nhập được. Chưa dùng được để mở công khai (xem cuối file). Môi trường thử nghiệm trên Azure ở mục [Azure](#azure-môi-trường-thử-nghiệm); đưa từng loại thay đổi lên server ở [release.md](release.md).
 
 ## Kiến trúc
 
