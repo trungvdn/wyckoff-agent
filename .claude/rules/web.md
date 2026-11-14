@@ -23,6 +23,7 @@ Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts
 - Dùng lại `components/ui` (`Button`, `Card`, `Skeleton`) trước khi viết thành phần mới.
 - Chữ trên giao diện viết tiếng Việt. Không có lời khuyên mua bán hay xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa.
 - Trang `/danh-muc`, `/loc-co-phieu` và các trang `/khoa-hoc` tự có hàng tiêu đề nên `Header` trả `null` ở các trang này; thêm trang tương tự thì cập nhật `Header`.
+- Ô nhập mã của `Header` chỉ hiện ở trang `/co-phieu/[symbol]`; trang khác chỉ có pill trạng thái. Không gắn `key={symbol}` để dựng lại ô mã: bản production giữ lại form cũ khi gửi trong transition, header hiện hai ô.
 - Trang `/dang-nhap` không có `Sidebar` và `Header`. `proxy.ts` chỉ điều hướng; dữ liệu do FastAPI khóa. Trang server gọi API qua `lib/api.ts` để cookie phiên được chuyển tiếp, không tự `fetch` thẳng FastAPI.
 
 ## Kiểm tra trước khi xong
