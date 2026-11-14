@@ -101,6 +101,22 @@ Lệnh này chạy tuần tự mọi mã trong `cache/`; `--symbols HPG,FPT` ch�
 
 Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự.
 
+## Khóa học
+
+Tài liệu (`docs/wyckoff/chapter-*.md`) và slide, quiz, bài tập, video (`data/course/`) không commit, nên trang `/khoa-hoc` trên server chỉ có nội dung khi bạn đẩy lên từ máy cá nhân:
+
+```bash
+python scripts/sync_course.py --dry-run                        # liệt kê file và dung lượng, không gửi
+python scripts/sync_course.py --host user@server               # gửi tất cả, kể cả video
+python scripts/sync_course.py --host user@server --no-video    # chỉ sửa slide, quiz: giữ video đang có trên server
+```
+
+- Trên server, nội dung nằm ở `/opt/wyckoff-agent/data/course/docs` và `.../slides` (`--remote-dir` để đổi). Container `api` mount `data/course` chỉ đọc và đặt `WYCKOFF_COURSE_DIR`, `WYCKOFF_COURSE_SLIDES_DIR` trỏ vào hai thư mục con.
+- Server giải nén vào thư mục tạm rồi thay `docs/` và `slides/` bằng `mv`, nên không cần khởi động lại container. File đã xóa trên máy cá nhân cũng mất trên server.
+- Chỉ gửi đúng file khóa học dùng: `chapter-*.md`, slide `*.json`, `quiz/*.json`, `exercises.json`, video `<mã bài>.mp4|vtt|json`. File thử giọng (`1-1.edge.mp4`) và thư mục làm việc `video/.work` ở lại máy cá nhân.
+- Chạy lần đầu **trước** `docker compose up`. Nếu Docker khởi động trước, nó tự tạo `data/course` với chủ sở hữu root và script không ghi được: chạy `sudo rm -rf /opt/wyckoff-agent/data/course` rồi đồng bộ lại.
+- Đo ngày 14/11/2026 bằng `--dry-run`: 216 file, 57,5 MB (video 55,3 MB); bỏ video còn 2,2 MB.
+
 ## Cập nhật phiên bản
 
 ```bash
@@ -193,7 +209,7 @@ Lấy code và tạo `.env` như [mục 1](#1-đưa-code-lên-vps). Khác bản 
 - Đặt `WYCKOFF_LLM_DAILY_BUDGET_USD` (file compose mặc định 1 USD) và dùng khóa Anthropic riêng có hạn mức chi tiêu.
 - Để trống `TELEGRAM_BOT_TOKEN` để không gửi cảnh báo trùng với máy cá nhân. Để trống SMTP thì email được ghi ra log của `api`.
 
-Tạo Access và tunnel theo [mục 2](#2-tạo-access-trước-tunnel-sau), rồi đồng bộ dữ liệu theo [mục 3](#3-đồng-bộ-dữ-liệu-lần-đầu) với `--host azureuser@<ip-VM>`.
+Tạo Access và tunnel theo [mục 2](#2-tạo-access-trước-tunnel-sau), rồi đồng bộ dữ liệu theo [mục 3](#3-đồng-bộ-dữ-liệu-lần-đầu) và khóa học theo mục [Khóa học](#khóa-học), cùng `--host azureuser@<ip-VM>`.
 
 ### 3. Khởi động và cập nhật
 
@@ -226,5 +242,5 @@ Script quản trị chạy trong container, ví dụ `docker compose -f docker-c
 
 - **Chưa mở công khai được.** API đã có đăng nhập nhưng chưa có giới hạn tần suất chung và CSP (`docs/roadmap.md`, mục #23), nên vẫn giữ Cloudflare Access ở phía trước.
 - **Giấy phép vnstock.** Bản cập nhật 11/2026 (dự kiến hiệu lực 30/11/2026) không cho phân phối lại dữ liệu của nguồn và giới hạn bản Cộng đồng ở mục đích cá nhân, học tập, nghiên cứu. Đây là một lý do nữa để giữ trang riêng tư ([phân tích nguồn dữ liệu](data-source.md)).
-- **Khóa học chưa có trong bản Docker.** Tài liệu (`docs/wyckoff/`) và slide (`data/course/`) không commit và chưa được mount vào container, nên trang `/khoa-hoc` trên server báo "Chưa có tài liệu khóa học". Khi triển khai cần mount hai thư mục này và đặt `WYCKOFF_COURSE_DIR`, `WYCKOFF_COURSE_SLIDES_DIR` ([course.md](course.md#cấu-hình)).
+- **Khóa học chỉ có khi đã đồng bộ.** Chưa chạy `scripts/sync_course.py` thì trang `/khoa-hoc` trên server báo "Chưa có tài liệu khóa học" (mục [Khóa học](#khóa-học)).
 - **Chỉ có một bản dữ liệu.** `data/cache` tạo lại được từ máy cá nhân, nên không cần sao lưu trên server. Riêng danh mục, gói đăng ký và bộ lọc nằm trong Postgres (volume `pgdata`) và không tạo lại được: sao lưu bằng `pg_dump` theo [hướng dẫn](database.md#sao-lưu).

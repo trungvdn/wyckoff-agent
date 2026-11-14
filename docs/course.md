@@ -229,7 +229,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | `WYCKOFF_COURSE_DIR` | `docs/wyckoff` | Thư mục tài liệu `chapter-NN-*.md` |
 | `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/`, `video/` và `exercises.json` |
 
-Bản Docker chưa mount hai thư mục này ([deploy.md](deploy.md#giới-hạn)).
+Bản Docker đặt hai biến thành `/data/course/docs` và `/data/course/slides`, nội dung đẩy lên bằng `scripts/sync_course.py` ([deploy.md](deploy.md#khóa-học)). `docker-compose.local.yml` mount thẳng `docs/wyckoff` và `data/course` của máy phát triển.
 
 ## Chưa làm
 

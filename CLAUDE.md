@@ -25,6 +25,7 @@ python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
+python scripts/sync_course.py --host user@server [--no-video]  # đẩy tài liệu, slide, quiz, video khóa học lên server (docs/deploy.md#khóa-học)
 python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in

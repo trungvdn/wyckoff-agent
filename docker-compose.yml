@@ -32,9 +32,13 @@ services:
       WYCKOFF_SMTP_USER: ${WYCKOFF_SMTP_USER:-}
       WYCKOFF_SMTP_PASSWORD: ${WYCKOFF_SMTP_PASSWORD:-}
       WYCKOFF_SMTP_FROM: ${WYCKOFF_SMTP_FROM:-}
+      WYCKOFF_SMTP_SECURITY: ${WYCKOFF_SMTP_SECURITY:-starttls}
       # Văn bản pháp lý (docs/legal.md)
       WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
       WYCKOFF_LEGAL_CONTACT: ${WYCKOFF_LEGAL_CONTACT:-}
+      # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
+      WYCKOFF_COURSE_DIR: /data/course/docs
+      WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
       # Danh mục, quét, đăng nhập, gói đăng ký nằm trong Postgres (docs/database.md)
       WYCKOFF_DATABASE_URL: postgresql://wyckoff:${WYCKOFF_DB_PASSWORD:?Đặt WYCKOFF_DB_PASSWORD trong .env (docs/database.md)}@db:5432/wyckoff
     depends_on:
@@ -44,6 +48,8 @@ services:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
       - llm_output:/data/output
+      # Mount cả thư mục cha: sync_course.py thay docs/ và slides/ bên trong bằng mv nên container thấy ngay
+      - ${WYCKOFF_COURSE_HOST_DIR:-./data/course}:/data/course:ro
       - portfolio:/data/portfolio
     mem_limit: 768m
     networks: [backend]

@@ -35,14 +35,20 @@ services:
       WYCKOFF_SMTP_USER: ${WYCKOFF_SMTP_USER:-}
       WYCKOFF_SMTP_PASSWORD: ${WYCKOFF_SMTP_PASSWORD:-}
       WYCKOFF_SMTP_FROM: ${WYCKOFF_SMTP_FROM:-}
+      WYCKOFF_SMTP_SECURITY: ${WYCKOFF_SMTP_SECURITY:-starttls}
       WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
       WYCKOFF_LEGAL_CONTACT: ${WYCKOFF_LEGAL_CONTACT:-}
+      # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
+      WYCKOFF_COURSE_DIR: /data/course/docs
+      WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
       # Azure Database for PostgreSQL bắt buộc TLS: chuỗi kết nối phải có ?sslmode=require (docs/deploy.md, mục Azure)
       WYCKOFF_DATABASE_URL: ${WYCKOFF_DATABASE_URL:?Đặt WYCKOFF_DATABASE_URL tới Azure PostgreSQL trong .env}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
       - llm_output:/data/output
+      # Mount cả thư mục cha: sync_course.py thay docs/ và slides/ bên trong bằng mv nên container thấy ngay
+      - ${WYCKOFF_COURSE_HOST_DIR:-./data/course}:/data/course:ro
     # Đo ngày 14/11/2026 khi quét 318 mã: api đỉnh khoảng 100 MB, web khoảng 60 MB
     mem_limit: 512m
     networks: [backend]

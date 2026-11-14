@@ -8,8 +8,13 @@ services:
       WYCKOFF_NO_LLM: "1"
       # Chạy thử qua http://127.0.0.1:3000 nên cookie không đặt cờ Secure
       WYCKOFF_AUTH_COOKIE_SECURE: "0"
-    volumes:
+    # !override thay cả danh sách volume: máy phát triển đọc khóa học thẳng từ docs/wyckoff và data/course
+    volumes: !override
       - ${WYCKOFF_CACHE_HOST_DIR:-./cache}:/data/cache:ro
+      - llm_output:/data/output
+      - portfolio:/data/portfolio
+      - ./docs/wyckoff:/data/course/docs:ro
+      - ./data/course:/data/course/slides:ro
   web:
     ports:
       - "127.0.0.1:3000:3000"
