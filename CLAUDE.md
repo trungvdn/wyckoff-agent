@@ -27,6 +27,7 @@ cd web && npm run dev                       # giao diện http://localhost:3000,
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/sync_course.py --host user@server [--no-video]  # đẩy tài liệu, slide, quiz, video khóa học lên server (docs/deploy.md#khóa-học)
+python scripts/rotate_data_key.py --dry-run   # mã hóa lại token của người dùng sau khi đổi WYCKOFF_DATA_KEY (docs/database.md#đổi-khóa-dữ-liệu)
 sudo WYCKOFF_KEYVAULT=<vault> python3 scripts/keyvault_secrets.py --dry-run  # trên VM Azure: khóa từ Key Vault ra /run/wyckoff/secrets (docs/deploy.md#khóa-trong-key-vault)
 python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
@@ -68,6 +69,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 | `wyckoff/billing.py`, `wyckoff/payments.py` | Gói đăng ký: đơn, hạn dùng, phiếu thu; cổng thanh toán, giai đoạn 1 chỉ cổng giả lập (`docs/subscription.md`) |
 | `wyckoff/access.py` | Phân quyền theo hạng gói (#36): `tiers` trong `config/plans.yaml` (hạn mức hỏi Agent, tính năng, chương khóa học, số mã `portfolio_max` / `watchlist_max` của #43), middleware trả 403 `plan_required` theo đường dẫn (`requirement`); hết hạn không xóa dữ liệu (`docs/subscription.md#phân-quyền`) |
 | `wyckoff/watchlist.py` | Danh sách theo dõi (#43): bảng `user_watchlist` (mã, ngày thêm; không số lượng, giá vốn), `watch_row` từ view model; trang `/danh-muc/theo-doi`, `/api/watchlist` (`docs/watchlist.md`) |
+| `wyckoff/sealed.py` | Token của từng người dùng (DNSE #19, OAuth #47) mã hóa AES-256-GCM bằng `WYCKOFF_DATA_KEY` vào bảng `user_secrets`; `SecretStore.for_user`, `SecretValue` không in được giá trị; không route nào trả giá trị gốc (`docs/database.md#khóa-bí-mật-của-người-dùng`) |
 | `wyckoff/db.py` | Postgres (`WYCKOFF_DATABASE_URL`, bắt buộc với API và script dùng dữ liệu; #49 bỏ SQLite): pool dùng chung, `Conn` (tham số `?`, `insert`, `lock`), migration đánh số `MIGRATIONS` theo từng module (`docs/database.md`) |
 | `wyckoff/legal.py` | Điều khoản, quyền riêng tư, miễn trừ (văn bản ở `config/legal/*.md`, bản nháp) và ghi đồng ý theo phiên bản; chưa đồng ý thì API trả 403 `consent_required` (`docs/legal.md`) |
 | `web/` | Next 16 App Router, React 19, Tailwind 4; trình duyệt gọi `/api/*` qua rewrite sang FastAPI; `proxy.ts` chuyển về `/dang-nhap` khi chưa đăng nhập |

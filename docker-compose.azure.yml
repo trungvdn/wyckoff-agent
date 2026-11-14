@@ -48,6 +48,8 @@ services:
       - {source: wyckoff_auth_password_hash, target: WYCKOFF_AUTH_PASSWORD_HASH}
       - {source: anthropic_api_key, target: ANTHROPIC_API_KEY}
       - {source: wyckoff_smtp_password, target: WYCKOFF_SMTP_PASSWORD}
+      - {source: wyckoff_data_key, target: WYCKOFF_DATA_KEY}
+      - {source: wyckoff_data_key_old, target: WYCKOFF_DATA_KEY_OLD}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
@@ -98,6 +100,10 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/ANTHROPIC_API_KEY
   wyckoff_smtp_password:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_SMTP_PASSWORD
+  wyckoff_data_key:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DATA_KEY
+  wyckoff_data_key_old:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DATA_KEY_OLD
   tunnel_token:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TUNNEL_TOKEN
 

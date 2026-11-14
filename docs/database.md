@@ -9,9 +9,10 @@ Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `
 | File | Vai trò |
 |---|---|
 | `wyckoff/db.py` | `Database` (pool kết nối psycopg), `Conn`, migration, `open_database` (một pool dùng chung theo url) |
-| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py`, `alert_channels.py` | Các bước schema của từng phần, đánh số từ 1 |
+| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py`, `alert_channels.py`, `sealed.py` | Các bước schema của từng phần, đánh số từ 1 |
 | `wyckoff/migrate.py`, `scripts/migrate_to_postgres.py` | Chép các file SQLite cũ sang Postgres một lần (chỗ duy nhất còn đọc SQLite) |
 | `wyckoff/web/store.py::database` | Database của app và script theo `Settings.database_url` |
+| `wyckoff/sealed.py` | Token và thông tin đăng nhập của từng người dùng, mã hóa bằng `WYCKOFF_DATA_KEY` (bảng `user_secrets`, mục [Khóa bí mật của người dùng](#khóa-bí-mật-của-người-dùng)) |
 
 ## Viết SQL trong các store
 
@@ -100,6 +101,55 @@ Với cách 2, tên container là `wyckoff-db-1`: thay `docker exec -it wyckoff-
 
 Công cụ như DBeaver, pgAdmin kết nối bằng host `127.0.0.1`, cổng `5432`, user và database `wyckoff`.
 
+## Khóa bí mật của người dùng
+
+Roadmap #21, bước 3. Dữ liệu mà hệ thống phải đọc lại ở dạng gốc, ví dụ token DNSE (#19) hay token OAuth của công ty chứng khoán (#47), được mã hóa trước khi vào Postgres. Mật khẩu đăng nhập của người dùng thì băm (`wyckoff/web/auth.py`), không mã hóa.
+
+- **Thuật toán:** AES-256-GCM (thư viện `cryptography`), nonce ngẫu nhiên mỗi lần ghi. Dữ liệu xác thực đi kèm là `người dùng:loại`, nên chép bản mã sang dòng của người khác thì không giải mã được.
+- **Bảng `user_secrets`:** `user_key`, `kind` (ví dụ `dnse`), `ciphertext` dạng `v1.<mã khóa>.<base64>`, `key_id`, `updated`. Không có cột nào chứa chữ rõ.
+- **Khóa:** `WYCKOFF_DATA_KEY`, 32 byte viết bằng base64. Trên Azure, khóa nằm trong Key Vault với tên `wyckoff-data-key` ([deploy.md](deploy.md#khóa-trong-key-vault)). Máy phát triển đặt trong `.env`. Database và bản sao lưu chỉ có bản mã: lộ bản `pg_dump` mà không lộ khóa thì không đọc được token.
+
+Dùng trong code:
+
+```python
+from wyckoff.sealed import DataKeyMissing, SecretStore
+
+secrets = SecretStore(database(settings), user)   # khóa đọc từ WYCKOFF_DATA_KEY
+secrets.put("dnse", token)                        # ghi đè; thiếu khóa thì DataKeyMissing, không ghi gì
+value = secrets.get("dnse")                       # SecretValue hoặc None
+call_dnse(value.reveal())                         # chỉ reveal() ngay chỗ gửi đi
+```
+
+Quy tắc:
+
+- Thiếu `WYCKOFF_DATA_KEY` thì `put` và `get` ném `DataKeyMissing`. Route cần token trả 503 với thông báo rõ ràng, phần còn lại của app vẫn chạy.
+- `SecretValue` in ra hay `repr` chỉ được `***`, và không pickle được. `get` thêm giá trị vào bộ lọc log (`logredact.register`). Đừng gọi `reveal()` sớm rồi truyền chuỗi đi khắp nơi.
+- Không có route nào trả giá trị gốc. Giao diện chỉ cần biết "đã kết nối" thì dùng `list()` (loại và thời điểm cập nhật).
+- Không gửi giá trị cho LLM, không đưa vào tin Telegram, `output/` hay tham số URL.
+- Ngắt kết nối thì gọi `delete(kind)`. Xóa tài khoản thì gọi `delete_all()`.
+
+### Đổi khóa dữ liệu
+
+Không chỉ thay giá trị như các khóa khác: token trong database đang được mã hóa bằng khóa cũ, nên phải giữ khóa cũ tới khi mã hóa lại xong.
+
+1. Tạo khóa mới. Trên Azure, chuyển khóa đang dùng sang `wyckoff-data-key-old` rồi đặt khóa mới, không in khóa ra màn hình:
+
+   ```bash
+   az keyvault secret set --vault-name <tên-vault> -n wyckoff-data-key-old -o none \
+     --value "$(az keyvault secret show --vault-name <tên-vault> -n wyckoff-data-key --query value -o tsv)"
+   az keyvault secret set --vault-name <tên-vault> -n wyckoff-data-key -o none \
+     --value "$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
+   ```
+
+   Máy phát triển: chép giá trị cũ sang `WYCKOFF_DATA_KEY_OLD` trong `.env`, rồi đặt `WYCKOFF_DATA_KEY` bằng `python scripts/rotate_data_key.py --new-key`.
+2. Trên VM, lấy lại file khóa và khởi động lại `api`: `sudo systemctl restart wyckoff-secrets`, rồi `docker compose -f docker-compose.azure.yml restart api`. Lúc này app đọc được cả hai khóa và ghi bằng khóa mới.
+3. Chạy `docker compose -f docker-compose.azure.yml exec api python scripts/rotate_data_key.py --dry-run`, rồi chạy lại không có `--dry-run`. Script chỉ in số dòng, không in token.
+4. Chạy lại `--dry-run`. Khi mọi dòng đã dùng khóa hiện tại, ghi đè `wyckoff-data-key-old` bằng chính khóa hiện tại (lệnh đầu ở bước 1 với nguồn là `wyckoff-data-key`), rồi làm lại bước 2. App bỏ khóa cũ trùng khóa hiện tại. Đừng xóa secret này: purge protection giữ tên đã xóa 90 ngày, lần đổi khóa sau sẽ không tạo lại được.
+
+Script báo có dòng **không đọc được** nghĩa là dòng đó được mã hóa bằng một khóa không còn trong `WYCKOFF_DATA_KEY` hay `WYCKOFF_DATA_KEY_OLD`. Đừng bỏ khóa cũ. Tìm lại phiên bản khóa đã dùng (`az keyvault secret list-versions`) và đặt nó vào `WYCKOFF_DATA_KEY_OLD`.
+
+**Mất khóa.** Không có cách nào khôi phục token đã mã hóa: người dùng phải kết nối lại tài khoản của họ. Hãy giữ bản sao khóa trong trình quản lý mật khẩu, tách khỏi bản sao lưu database.
+
 ## Cấu hình
 
 | Biến | Ý nghĩa |
@@ -107,6 +157,8 @@ Công cụ như DBeaver, pgAdmin kết nối bằng host `127.0.0.1`, cổng `54
 | `WYCKOFF_DATABASE_URL` | Bắt buộc với API và script dùng dữ liệu: `postgresql://user:mật-khẩu@host:5432/tên-db`. Đọc từ biến môi trường hoặc `.env` |
 | `WYCKOFF_DB_PORT` | Cổng trên máy phát triển khi chạy service `db` bằng `docker-compose.local.yml` (mặc định 5432) |
 | `WYCKOFF_DB_PASSWORD` | Mật khẩu của service `db` trong `docker-compose.yml` (bắt buộc khi chạy Docker). Chỉ dùng chữ và số để không phải mã hóa trong URL, ví dụ `python -c "import secrets; print(secrets.token_hex(24))"` |
+| `WYCKOFF_DATA_KEY` | Khóa mã hóa token của người dùng (mục [Khóa bí mật của người dùng](#khóa-bí-mật-của-người-dùng)). Không đặt thì tính năng cần token báo lỗi, phần còn lại vẫn chạy |
+| `WYCKOFF_DATA_KEY_OLD` | Khóa cũ, chỉ đặt trong lúc [đổi khóa dữ liệu](#đổi-khóa-dữ-liệu); nhiều khóa cách nhau bằng dấu phẩy |
 | `WYCKOFF_TEST_DATABASE_URL` | Postgres cho `pytest` (mỗi test tạo rồi xóa một schema riêng). Không đặt thì test tự chạy container Docker tạm. CI luôn đặt |
 
 `serve.py` kiểm tra kết nối Postgres trước khi chạy. Không kết nối được thì báo một dòng, ẩn mật khẩu, và không khởi động.

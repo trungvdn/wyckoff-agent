@@ -260,7 +260,7 @@ getent group docker                         # chỉ tài khoản quản trị
 
 **Đổi khóa.** Đổi xong mới thu hồi khóa cũ.
 
-- **Key Vault (Azure):** đặt giá trị mới (vault giữ các phiên bản cũ), rồi lấy lại file và khởi động lại container:
+- **Key Vault (Azure):** đặt giá trị mới theo [Đổi giá trị một khóa](#đổi-giá-trị-một-khóa) (vault giữ các phiên bản cũ), rồi lấy lại file và khởi động lại container:
 
   ```bash
   sudo systemctl restart wyckoff-secrets
@@ -277,6 +277,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `TUNNEL_TOKEN` | `tunnel-token` | Cloudflare Zero Trust, **Networks > Tunnels**: lấy token mới cho tunnel, hoặc tạo tunnel mới rồi xóa tunnel cũ |
 | `WYCKOFF_SMTP_PASSWORD` | `wyckoff-smtp-password` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
 | `WYCKOFF_AUTH_PASSWORD_HASH` | `wyckoff-auth-password-hash` | `python scripts/set_password.py` trên máy cá nhân, đặt chuỗi băm vào vault (`WYCKOFF_AUTH_USER` vẫn ở `.env`); `DELETE FROM sessions` để đăng xuất mọi thiết bị |
+| `WYCKOFF_DATA_KEY` | `wyckoff-data-key` | Không chỉ thay giá trị: chuyển khóa cũ sang `wyckoff-data-key-old` rồi chạy `scripts/rotate_data_key.py`, theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). Mất khóa thì không đọc lại được token của người dùng |
 | `TELEGRAM_BOT_TOKEN` | (chỉ `.env`) | `/revoke` với BotFather, chép token mới |
 
 ### Khóa trong Key Vault
@@ -299,10 +300,17 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
 
 VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
 
-**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log.
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu).
 
 ```bash
 read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V
+```
+
+Khóa mã hóa token của người dùng (`wyckoff-data-key`, [database.md](database.md#khóa-bí-mật-của-người-dùng)) do bạn tự tạo, không lấy từ dịch vụ nào. Tạo thẳng vào vault để khóa không hiện ra màn hình, rồi chép một bản từ portal vào trình quản lý mật khẩu:
+
+```bash
+az keyvault secret set --vault-name <tên-vault> -n wyckoff-data-key -o none \
+  --value "$(python3 -c 'import base64, os; print(base64.urlsafe_b64encode(os.urandom(32)).decode())')"
 ```
 
 **3. Cài unit trên VM** ([deploy/wyckoff-secrets.service](../deploy/wyckoff-secrets.service)). Unit chạy trước Docker mỗi lần khởi động máy:
@@ -317,6 +325,60 @@ sudo ls -l /run/wyckoff/secrets
 ```
 
 **4. Chuyển từ `.env`.** Xóa các dòng khóa khỏi `.env` trên VM (`WYCKOFF_DATABASE_URL`, `WYCKOFF_AUTH_PASSWORD_HASH`, `TUNNEL_TOKEN`, `ANTHROPIC_API_KEY`, `WYCKOFF_SMTP_PASSWORD`), rồi chạy `docker compose -f docker-compose.azure.yml up -d`. Kiểm tra theo [mục 5](#5-kiểm-tra). Sau đó đổi cả năm khóa theo bảng trên, vì chúng đã từng nằm trên đĩa.
+
+#### Đổi giá trị một khóa
+
+Dùng khi đổi khóa định kỳ, khi khóa bị lộ hoặc khi đổi mật khẩu. Tên khóa không đổi nên không phải sửa code. Riêng `wyckoff-data-key` làm theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu), vì token trong database đang được mã hóa bằng khóa cũ. Cách lấy giá trị mới của từng khóa có ở bảng trong mục [Khóa bí mật](#khóa-bí-mật).
+
+1. Trên máy cá nhân hoặc trong Cloud Shell, đặt giá trị mới. Vault tạo một phiên bản mới, còn phiên bản cũ vẫn được giữ:
+
+   ```bash
+   read -rs V && az keyvault secret set --vault-name <tên-vault> -n <tên-khóa> --value "$V" -o none; unset V
+   ```
+
+2. Trên VM, lấy lại file rồi khởi động lại các container đọc khóa đó (`cloudflared` chỉ đọc `tunnel-token`):
+
+   ```bash
+   sudo systemctl restart wyckoff-secrets
+   docker compose -f docker-compose.azure.yml restart api cloudflared
+   ```
+
+3. Kiểm tra theo [mục 5](#5-kiểm-tra), rồi thu hồi giá trị cũ ở nơi cấp nó (Anthropic Console, Cloudflare, nhà cung cấp email, Postgres).
+4. Cập nhật bản sao trong trình quản lý mật khẩu của bạn.
+
+Nếu giá trị mới sai, quay về phiên bản cũ. Lệnh đầu liệt kê các phiên bản, lệnh sau chép giá trị của phiên bản cũ thành phiên bản mới nhất mà không in giá trị ra màn hình. Sau đó chạy lại bước 2.
+
+```bash
+az keyvault secret list-versions --vault-name <tên-vault> -n <tên-khóa> --query "[].{id:id, tao:attributes.created}" -o table
+az keyvault secret set --vault-name <tên-vault> -n <tên-khóa> -o none   --value "$(az keyvault secret show --id <id-phiên-bản-cũ> --query value -o tsv)"
+```
+
+#### Thêm khóa mới
+
+Dùng khi một tính năng cần một bí mật mới, ví dụ token Telegram hoặc khóa của cổng thanh toán. Tên biến phải chứa `KEY`, `TOKEN`, `PASSWORD` hoặc `SECRET` để bộ lọc log che được giá trị. Tên trong vault là tên biến viết thường, `_` đổi thành `-`: `TELEGRAM_BOT_TOKEN` thành `telegram-bot-token`.
+
+Sửa code trong một PR, theo đúng thứ tự dưới đây. Thiếu một chỗ thì khóa không vào được container, và app chạy như chưa đặt khóa.
+
+| Chỗ sửa | Việc cần làm |
+|---|---|
+| `scripts/keyvault_secrets.py`, `SECRETS` | Thêm `Secret("<TÊN_BIẾN>", API_UID, False)`. Đặt `True` chỉ khi app không chạy được nếu thiếu khóa: thiếu khóa bắt buộc thì script không ghi file nào và app không khởi động. |
+| `wyckoff/secret_files.py`, `NAMES` | Thêm tên biến. App chỉ nạp file có tên trong danh sách này. |
+| Code đọc khóa | `serve.py` nạp file vào biến môi trường lúc khởi động, và `Settings` đọc file qua `read_secret`. Script chạy bằng `docker compose exec api python scripts/...` không đi qua `serve.py`. Nếu script đó đọc khóa bằng `os.environ`, gọi `load_secret_files()` ở đầu script hoặc đọc khóa qua `Settings`. Ví dụ, `send_alerts.py` đang đọc `TELEGRAM_BOT_TOKEN` bằng `os.environ`. |
+| `docker-compose.azure.yml` | Thêm khóa vào `secrets:` của service đọc nó (`source: telegram_bot_token`, `target: TELEGRAM_BOT_TOKEN`) và vào mục `secrets:` cuối file (`file: .../<TÊN_BIẾN>`). Xóa biến khỏi `environment:` nếu đang có. |
+| `tests/test_keyvault_secrets.py` | Kiểm tra lại các test đếm số khóa hoặc liệt kê tên khóa. |
+| `docs/deploy.md` | Thêm một dòng vào bảng đổi khóa trong mục [Khóa bí mật](#khóa-bí-mật), và thêm tên vào danh sách ở bước 2 và bước 4 trên đây. |
+| `.env.example` | Ghi tên biến với giá trị trống, có chú thích rằng trên Azure khóa nằm trong vault. |
+
+Chạy `python scripts/check.py` cho xanh, rồi mở PR. Sau khi merge, đưa khóa lên server theo thứ tự sau:
+
+1. Đặt khóa vào vault như bước 1 của [Đổi giá trị một khóa](#đổi-giá-trị-một-khóa).
+2. Trên VM, `git pull`, rồi `sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py --dry-run`. Lệnh in tên khóa mới và cho biết vault đã có khóa đó chưa.
+3. Chạy `sudo systemctl restart wyckoff-secrets`, rồi `docker compose -f docker-compose.azure.yml pull` và `up -d`. Lần này phải dùng `up -d`, không dùng `restart`, vì compose phải tạo lại container để mount file mới.
+4. Nếu khóa từng nằm trong `.env` trên VM, xóa dòng đó và đổi giá trị khóa, vì nó đã từng nằm trên đĩa.
+
+Đặt khóa vào vault trước khi pull image mới. Nếu làm ngược lại, file của khóa mới chưa có và `up -d` sẽ báo không tìm thấy file secret.
+
+**Bỏ một khóa.** Làm ngược lại: xóa khóa khỏi ba chỗ trong code, merge, `up -d`, rồi `az keyvault secret delete`. Purge protection vẫn giữ khóa đã xóa trong 90 ngày.
 
 **Khi lỗi.** `sudo journalctl -u wyckoff-secrets` cho biết lý do:
 
