@@ -12,6 +12,7 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 | Khối | Nội dung |
 |---|---|
 | Tổng quan | Bốn ô: số tài khoản (đang dùng, chưa xác minh, bị khóa); số người có gói còn hạn (sắp hết hạn trong 3 ngày); doanh thu tháng này so với tháng trước, kèm tiền thử của cổng giả lập; chi phí Agent tháng này và hôm nay (USD) |
+| Yêu cầu mã mời | Yêu cầu chờ duyệt (xin sớm nhất trước) và 10 yêu cầu đã xử lý gần nhất: email, thời điểm xin, trạng thái, ai xử lý. Nút Duyệt, Từ chối (#59, [accounts.md](accounts.md#mã-mời-qua-email)) |
 | Người dùng | Bảng: tài khoản, trạng thái, ngày đăng ký, lần đăng nhập gần nhất, gói, hạn dùng, đã trả, lượt hỏi Agent hôm nay và tháng này, chi phí LLM 30 ngày. Tìm theo email, lọc theo trạng thái tài khoản hoặc gói. Nút Chi tiết mở hộp chi tiết |
 | Chi tiết người dùng | Gói hiện tại, hạn mức hỏi Agent còn lại, chi phí 30 ngày; bảng kỳ hạn (nguồn Thanh toán hay Cộng tay) và bảng đơn; các thao tác bên dưới |
 | Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
@@ -28,9 +29,11 @@ Mỗi thao tác có bước xác nhận trên giao diện và API cần thân JS
 |---|---|
 | Khóa | `status = locked`, xóa mọi phiên của tài khoản (đăng xuất ngay), không đăng nhập lại được. Không khóa được chính mình hay tài khoản admin |
 | Mở khóa | Về `active` nếu đã xác minh email (hoặc là admin), ngược lại về `pending` |
+| Duyệt yêu cầu mã mời | Tạo mã gắn email (dùng 1 lần, hạn 48 giờ, kèm gói Khách mời 7 ngày) và gửi email cho người xin. Admin không thấy mã |
+| Từ chối yêu cầu mã mời | Không gửi gì; người đó xin lại cũng không tạo yêu cầu mới |
 | Gia hạn | Chọn gói và số ngày (để trống thì dùng số ngày của gói, 1 đến 3.650). Cộng theo cùng quy tắc nối tiếp hạn dùng như `scripts/grant_plan.py` (`BillingStore.grant`), nguồn `manual`, không tạo đơn hay phiếu thu |
 
-Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản và chi tiết (trạng thái mới; tên gói, số ngày, từ, đến).
+Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản (email người xin với yêu cầu mã mời) và chi tiết (trạng thái mới; tên gói, số ngày, từ, đến; số ngày khách mời).
 
 ## Doanh thu
 
@@ -42,20 +45,21 @@ Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản và chi ti�
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log` |
+| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log`, `invite_requests` (không có mã), `guest` (`name`, `days`, `code_hours`, hoặc `null`) |
 | GET | `/api/admin/users/{login}` | `subscription`, `periods` (mới nhất trước), `orders`, `quota` (như `/api/usage`), `usage` (30 ngày theo ngày); 404 khi không có tài khoản |
 | POST | `/api/admin/users/{login}/lock`, `/unlock` | `{confirm: true}` → `{login, status}`; 422 khi tự khóa mình hoặc khóa admin |
 | POST | `/api/admin/users/{login}/grant` | `{plan_id, days?, confirm: true}` → `{period, subscription}`; 422 khi gói không có |
+| POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | `{confirm: true}` → yêu cầu sau khi xử lý; 404 khi không có, 409 khi đã xử lý |
 
 Mọi route trả 403 `admin_required` với người không phải admin.
 
 ## Dữ liệu
 
 - `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
-- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`), `target`, `detail` (JSON).
+- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`), `target`, `detail` (JSON).
 - Bảng `accounts` thêm cột `last_login` (cập nhật mỗi lần tạo phiên; tài khoản chưa đăng nhập lại sau khi nâng cấp thì để trống).
 
 ## Còn lại
 
 - Sửa email, đặt lại mật khẩu thay người dùng, xóa tài khoản, hoàn tiền.
-- Tạo và xem mã mời trên giao diện (hiện dùng `scripts/invite.py`).
+- Tạo mã mời không gắn email trên giao diện (hiện dùng `scripts/invite.py`); duyệt lại yêu cầu đã từ chối.

@@ -5,9 +5,9 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { ApiError, getAdminUser, grantPlan, setAccountLocked } from "@/lib/api";
+import { ApiError, decideInviteRequest, getAdminUser, grantPlan, setAccountLocked } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtUsd, fmtVnd } from "@/lib/format";
-import type { AccountStatus, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, SubscriptionStatus, UsageRow } from "@/lib/types";
+import type { AccountStatus, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, InviteRequest, SubscriptionStatus, UsageRow } from "@/lib/types";
 
 const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có lỗi, thử lại sau.");
 
@@ -162,6 +162,90 @@ function UsersCard({ users, authEnabled, onOpen }: { users: AdminUser[]; authEna
   );
 }
 
+const REQUEST: Record<InviteRequest["status"], { label: string; className: string }> = {
+  pending: { label: "Chờ duyệt", className: "bg-event-soft text-event" },
+  approved: { label: "Đã gửi mã", className: "bg-pos-soft text-pos" },
+  rejected: { label: "Từ chối", className: "bg-raised text-muted" },
+};
+const DECIDED_SHOWN = 10;
+
+/** Yêu cầu mã mời (#59): duyệt thì tạo mã gắn email và gửi email; từ chối thì không gửi gì. Mỗi thao tác cần xác nhận. */
+function InviteRequestsCard({ data, onChanged }: { data: AdminData; onChanged: () => void }) {
+  const pending = data.invite_requests.filter((r) => r.status === "pending");
+  const decided = data.invite_requests.filter((r) => r.status !== "pending").slice(0, DECIDED_SHOWN);
+  const [ask, setAsk] = useState<{ req: InviteRequest; approve: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const guest = data.guest;
+
+  async function run() {
+    if (!ask) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await decideInviteRequest(ask.req.id, ask.approve);
+      setNotice(ask.approve ? `Đã gửi mã mời tới ${ask.req.email}.` : `Đã từ chối ${ask.req.email}.`);
+      setAsk(null);
+      onChanged();
+    } catch (err) {
+      setError(errText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const confirmText = !ask ? null
+    : ask.approve
+      ? `Gửi mã mời tới ${ask.req.email}? Mã dùng một lần, hạn ${fmtInt(guest?.code_hours ?? 48)} giờ`
+        + (guest ? `; tài khoản mới được ${guest.name} ${fmtInt(guest.days)} ngày khi xác minh email.` : ".")
+      : `Từ chối ${ask.req.email}? Không gửi email; người này xin lại cũng không tạo yêu cầu mới.`;
+
+  return (
+    <Card labelledBy="admin-invites">
+      <CardHeader>
+        <Eyebrow id="admin-invites">Yêu cầu mã mời</Eyebrow>
+        <span className="text-xs text-muted">
+          {fmtInt(pending.length)} chờ duyệt{guest && ` · tài khoản mới được ${guest.name} ${fmtInt(guest.days)} ngày`}
+        </span>
+      </CardHeader>
+      {data.invite_requests.length === 0 ? (
+        <p className="m-0 py-2 text-muted">Chưa có ai xin mã mời. Người dùng xin ở trang Đăng ký.</p>
+      ) : (
+        <Table head={[["Email"], ["Xin lúc"], ["Trạng thái"], [""]]} minWidth={560}>
+          {[...pending, ...decided].map((r) => (
+            <tr key={r.id}>
+              <td className={cx(TD, "max-w-[280px]")}><span className="block truncate font-medium" title={r.email}>{r.email}</span></td>
+              <td className={cx(TD, "font-mono whitespace-nowrap")}>{fmtDateTime(r.requested)}</td>
+              <td className={TD}>
+                <Badge className={REQUEST[r.status].className}>{REQUEST[r.status].label}</Badge>
+                {r.decided && <span className="block text-xs text-muted">{r.actor} · {fmtDateTime(r.decided)}</span>}
+              </td>
+              <td className={cx(TD, "text-right whitespace-nowrap")}>
+                {r.status === "pending" && (
+                  <span className="inline-flex gap-2">
+                    <Button disabled={busy} onClick={() => { setNotice(null); setError(null); setAsk({ req: r, approve: true }); }}>Duyệt</Button>
+                    <Button variant="ghost" disabled={busy} onClick={() => { setNotice(null); setError(null); setAsk({ req: r, approve: false }); }}>Từ chối</Button>
+                  </span>
+                )}
+              </td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      {confirmText && (
+        <div role="alertdialog" aria-label="Xác nhận" className="flex flex-wrap items-center gap-2.5 rounded-lg border border-event-dim bg-event-soft p-3">
+          <p className="m-0 min-w-0 flex-[1_1_260px]">{confirmText}</p>
+          <Button variant="ghost" disabled={busy} onClick={() => setAsk(null)}>Hủy</Button>
+          <Button disabled={busy} onClick={() => void run()}>{busy ? "Đang làm…" : "Xác nhận"}</Button>
+        </div>
+      )}
+      {notice && <p role="status" className="m-0 font-semibold text-pos">{notice}</p>}
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+    </Card>
+  );
+}
+
 function RevenueCard({ data }: { data: AdminData }) {
   const months = data.revenue.months.filter((m) => m.orders + m.sandbox_orders > 0 || m === data.revenue.months[0]);
   return (
@@ -240,6 +324,8 @@ function UsageCard({ data }: { data: AdminData }) {
 function logText(e: AdminLogEntry): string {
   if (e.action === "lock") return `khóa ${e.target}`;
   if (e.action === "unlock") return `mở khóa ${e.target}`;
+  if (e.action === "invite_approve") return `gửi mã mời tới ${e.target}${e.detail.guest_days ? ` (khách mời ${fmtInt(e.detail.guest_days)} ngày)` : ""}`;
+  if (e.action === "invite_reject") return `từ chối yêu cầu mã mời của ${e.target}`;
   const d = e.detail;
   return `gia hạn ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (${fmtDate(d.start)} – ${fmtDate(d.end)})`;
 }
@@ -483,6 +569,7 @@ export function AdminView({ data, self }: { data: AdminData; self: string | null
       </div>
       <main id="content" className="flex flex-col gap-4 sm:gap-5">
         <Overview data={data} />
+        {data.auth_enabled && <InviteRequestsCard data={data} onChanged={() => startTransition(() => router.refresh())} />}
         <UsersCard users={data.users} authEnabled={data.auth_enabled} onOpen={setOpen} />
         <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">
           <RevenueCard data={data} />

@@ -26,6 +26,7 @@ LOCAL_USER = "local"         # tên dùng khi máy chủ chưa bật đăng nh�
 ORDER_TTL_MINUTES = 15       # mã QR của một đơn có hiệu lực bấy nhiêu phút
 EXPIRING_DAYS = 3            # còn từ bấy nhiêu ngày trở xuống thì báo "sắp hết hạn"
 DEFAULT_PLANS_PATH = Path(__file__).resolve().parents[1] / "config" / "plans.yaml"
+GUEST_PLAN_ID = "guest"      # gói khách mời (#59): không bán, không có trong bảng giá
 
 ORDER_STATUSES = ("pending", "paid", "expired", "canceled", "failed")
 
@@ -121,6 +122,25 @@ def load_plans(path: str | Path | None = None, include_disabled: bool = False) -
     if len({p.id for p in plans}) != len(plans):
         raise BillingError("plans.yaml có id gói bị trùng.")
     return sorted(plans, key=lambda p: p.days)
+
+
+def load_guest_plan(path: str | Path | None = None) -> Plan | None:
+    """Gói khách mời (#59), mục `guest` của plans.yaml: cộng khi tài khoản đăng ký bằng mã mời kích hoạt.
+    Không nằm trong `plans` nên không có giá, không hiện ở bảng giá, không mua được. Thiếu mục thì None."""
+    raw = yaml.safe_load(Path(path or DEFAULT_PLANS_PATH).read_text(encoding="utf-8")) or {}
+    item = raw.get("guest")
+    if not item:
+        return None
+    try:
+        plan = Plan(GUEST_PLAN_ID, str(item.get("name") or "Khách mời"), int(item.get("days", 7)), 0,
+                    str(item.get("tier", GUEST_PLAN_ID)))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise BillingError(f"Mục guest trong plans.yaml sai định dạng: {item!r}") from exc
+    if plan.days <= 0:
+        raise BillingError("guest.days trong plans.yaml phải dương.")
+    if any(str(p.get("id")) == GUEST_PLAN_ID for p in raw.get("plans") or [] if isinstance(p, dict)):
+        raise BillingError(f"`{GUEST_PLAN_ID}` dành cho gói khách mời, không dùng làm id gói bán.")
+    return plan
 
 
 def _d(iso: str) -> date:
@@ -373,17 +393,18 @@ class BillingStore:
                          (now.isoformat(timespec="seconds"), gateway, order_code, amount, reference, outcome))
         return outcome
 
-    def grant(self, username: str, plan: Plan, days: int | None = None) -> Period:
-        """Cộng hạn bằng tay (scripts/grant_plan.py), không tạo đơn hay phiếu thu."""
+    def grant(self, username: str, plan: Plan, days: int | None = None, source: str = "manual") -> Period:
+        """Cộng hạn bằng tay (scripts/grant_plan.py, trang quản trị) hoặc gói khách mời (`source="guest"`, #59),
+        không tạo đơn hay phiếu thu."""
         now = self.now()
         with self._connect(write=True) as conn:
             uid = self._user_id(conn, username)
             last_end = conn.execute('SELECT MAX("end") FROM periods WHERE user_id = ?', (uid,)).fetchone()[0]
             start, end = new_end(_d(last_end) if last_end else None, now.date(), days or plan.days)
             pid = conn.insert('INSERT INTO periods (user_id, plan_id, plan_name, start, "end", source, created) '
-                              "VALUES (?, ?, ?, ?, ?, 'manual', ?)",
-                              (uid, plan.id, plan.name, start.isoformat(), end.isoformat(), now.isoformat(timespec="seconds")))
-        return Period(pid, username, plan.id, plan.name, start.isoformat(), end.isoformat(), "manual")
+                              "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                              (uid, plan.id, plan.name, start.isoformat(), end.isoformat(), source, now.isoformat(timespec="seconds")))
+        return Period(pid, username, plan.id, plan.name, start.isoformat(), end.isoformat(), source)
 
     # Hạn dùng và phiếu thu -------------------------------------------------------
 

@@ -101,6 +101,8 @@ Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `confi
 
 Admin (trong `.env` hoặc `role = admin`) và máy chủ chưa bật đăng nhập dùng được mọi phần, hỏi Agent không giới hạn.
 
+Hạng `guest` (gói Khách mời, #59) giống `paid` nhưng hỏi Agent 20 / 300: xem [Gói khách mời](#gói-khách-mời).
+
 **Cấu hình.** Mục `tiers` của `config/plans.yaml`; đổi cách chia chỉ cần sửa file và khởi động lại API:
 
 ```yaml
@@ -139,6 +141,16 @@ Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `
 - Mục lục khóa học: chương chưa mở có biểu tượng khóa và dòng "Gói hiện tại chưa mở chương này".
 - Thẻ chọn gói ghi quyền của từng gói: lượt hỏi Agent mỗi ngày, chương khóa học, tính năng, số mã ở Nắm giữ và Theo dõi.
 - Thêm mã khi đã đủ: hộp thêm mã ở Nắm giữ, ô thêm mã và nút Theo dõi hiện lời nhắn kèm link Xem các gói.
+
+## Gói khách mời
+
+Roadmap #59. Tài khoản đăng ký bằng mã mời được gói **Khách mời** khi xác minh email ([luồng](accounts.md#mã-mời-qua-email)).
+
+- Khai báo ở mục `guest` của `config/plans.yaml` (`name`, `days`, `tier`), tách khỏi `plans` nên không có giá, không hiện ở bảng giá và không mua được. `guest` là id dành riêng, không dùng cho gói bán.
+- Hạng `guest`: mọi tính năng và mọi chương khóa học, hỏi Agent 20/ngày, 300/tháng, Theo dõi tối đa 100 mã. Quản trị vẫn chỉ cho admin.
+- Cộng một lần cho mỗi tài khoản bằng `BillingStore.grant` với nguồn `guest`, số ngày theo mã mời (mã gửi theo yêu cầu dùng `days` của mục `guest`, mặc định 7). Không tạo đơn hay phiếu thu, không vào doanh thu.
+- Menu hiện "Khách mời · còn N ngày" ở chỗ mục Quản trị (màn hẹp: hàng đầu trang; từ 1280px: cuối cột trái, thay ô gói). Trang Gói dịch vụ vẫn hiện gói hiện tại là Khách mời và hạn dùng.
+- Mua gói khi còn hạn khách mời thì hạn mới nối tiếp sau ngày hết hạn như mọi lần gia hạn. Hết hạn thì về hạng `free`, không xóa dữ liệu. Không tự gia hạn khách mời; admin cộng thêm bằng nút Gia hạn (gói thường).
 
 ## Bảo mật
 

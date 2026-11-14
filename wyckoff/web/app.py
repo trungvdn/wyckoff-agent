@@ -32,7 +32,7 @@ from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
-from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_plans, order_view, plan_rows
+from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -44,8 +44,8 @@ from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_anal
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
-from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS, Account, Auth,
-                              SignupError, normalize_email)
+from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS,
+                              REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
@@ -61,7 +61,7 @@ WEBHOOK_PATH = "/api/payments/webhook"
 LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_ORDER)})
 # Đăng ký, xác minh email, quên mật khẩu (#34): mở khi chưa đăng nhập, có giới hạn tần suất, không trả dữ liệu người dùng
 ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot",
-                           "/api/auth/reset", "/api/auth/reset/info"})
+                           "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH,
                           *LEGAL_PATHS, *ACCOUNT_PATHS})
 logger = logging.getLogger(__name__)
@@ -87,6 +87,11 @@ class SignupBody(BaseModel):
 
 class EmailBody(BaseModel):
     email: str = Field(min_length=3, max_length=MAX_EMAIL_CHARS)
+
+
+class InviteRequestBody(BaseModel):
+    email: str = Field(min_length=3, max_length=MAX_EMAIL_CHARS)
+    confirm: Literal[True]
 
 
 class TokenBody(BaseModel):
@@ -335,7 +340,10 @@ def create_app(settings: Settings | None = None,
 
     # Phân quyền theo hạng gói (#36, wyckoff/access.py): tính năng, chương khóa học, hạn mức hỏi Agent
     tiers = load_tiers(settings.plans_path)
-    access = AccessPolicy(tiers, load_plans(settings.plans_path, include_disabled=True), billing, is_admin)
+    # Gói khách mời (#59): không bán nên không có trong `plans`, nhưng cần hạng quyền như mọi gói
+    guest_plan = load_guest_plan(settings.plans_path)
+    access = AccessPolicy(tiers, [*load_plans(settings.plans_path, include_disabled=True), *([guest_plan] if guest_plan else [])],
+                          billing, is_admin)
     app.state.access = access
 
     def ask_tier(user: str) -> tuple[str, AskQuota | None]:
@@ -485,6 +493,21 @@ def create_app(settings: Settings | None = None,
                        "Chào bạn,\n\nMở link dưới đây trong 1 giờ để đặt mật khẩu mới:\n\n"
                        f"{url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n")
 
+    def send_invite(tasks: BackgroundTasks, email: str, code: str) -> None:
+        tasks.add_task(mailer.send, email, "Mã mời đăng ký Wyckoff Agent",
+                       f"Chào bạn,\n\nYêu cầu mã mời của bạn đã được duyệt. Mã mời: {code}\n\n"
+                       f"Đăng ký trong {REQUEST_INVITE_HOURS} giờ tại {settings.public_url}/dang-ky?invite={code} "
+                       "bằng đúng email này (mã chỉ dùng một lần)."
+                       + (f" Tài khoản mới được dùng thử {guest_plan.name} {guest_plan.days} ngày kể từ khi xác minh email."
+                          if guest_plan else "")
+                       + "\n\nNếu bạn không xin mã, hãy bỏ qua email này.\n")
+
+    def grant_guest(account: Account) -> None:
+        """Tài khoản đăng ký bằng mã mời vừa kích hoạt: cộng gói khách mời một lần (#59)."""
+        days = auth.claim_guest_days(account) if guest_plan else 0
+        if days and guest_plan:
+            billing.grant(account.login, guest_plan, days, source="guest")
+
     @app.get("/api/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
         return session_view(auth.session_account(request.cookies.get(COOKIE_NAME)))
@@ -545,6 +568,7 @@ def create_app(settings: Settings | None = None,
         account = auth.verify_email(body.token)
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        grant_guest(account)
         set_session_cookie(response, account)
         return session_view(account)
 
@@ -588,8 +612,27 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, str(exc)) from None
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        grant_guest(account)   # mở link đặt lại cũng kích hoạt tài khoản chưa xác minh
         set_session_cookie(response, account)
         return session_view(account)
+
+    @app.post("/api/auth/invite-request", status_code=202)
+    def auth_invite_request(body: InviteRequestBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
+        """Xin mã mời (#59): ghi yêu cầu chờ admin duyệt; duyệt xong mã mới gửi qua email. Luôn trả cùng một kết quả;
+        email đã có tài khoản thì gửi thư báo "đã có tài khoản" như khi đăng ký."""
+        require_accounts()
+        if settings.signup_mode != "invite":
+            raise HTTPException(403, "Không cần xin mã mời." if settings.signup_mode == "open" else "Đăng ký đang tạm đóng.")
+        throttle(f"invite-req-ip:{client_ip(request)}", 5, 3600)
+        try:
+            outcome = auth.request_invite(body.email)
+        except SignupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if outcome == "exists":
+            account = auth.account_by_email(body.email)
+            if account is not None and not limiter.hit(f"mail:{account.login}", 3, 900):
+                send_exists(tasks, account)
+        return {"sent": True}
 
     # Điều khoản, quyền riêng tư, miễn trừ (#40) --------------------------------
 
@@ -1168,6 +1211,11 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404, "Không có tài khoản này.")
         return account
 
+    def request_view(r: InviteRequest) -> dict[str, Any]:
+        # Không trả mã: mã chỉ đi qua email của người xin
+        return {"id": r.id, "email": r.email, "status": r.status, "created": admin_store.local(r.created),
+                "requested": admin_store.local(r.requested), "decided": admin_store.local(r.decided), "actor": r.actor}
+
     @app.get("/api/admin")
     def admin_overview() -> dict[str, Any]:
         require_admin()
@@ -1176,7 +1224,32 @@ def create_app(settings: Settings | None = None,
         return {"today": admin_store.today().isoformat(), "auth_enabled": auth.enabled, "gateway": gateway.name,
                 "overview": admin_store.overview(users, revenue), "users": users, "revenue": revenue,
                 "usage": {"days": llm_usage.report(30, "day"), "models": llm_usage.report(30, "model")},
-                "plans": [asdict(p) for p in plans], "log": admin_store.log()}
+                "plans": [asdict(p) for p in plans], "log": admin_store.log(),
+                "invite_requests": [request_view(r) for r in auth.invite_requests()] if auth.enabled else [],
+                "guest": {"name": guest_plan.name, "days": guest_plan.days, "code_hours": REQUEST_INVITE_HOURS} if guest_plan else None}
+
+    def decide_request(request_id: int, approve: bool, tasks: BackgroundTasks) -> dict[str, Any]:
+        actor = require_admin()
+        require_accounts()
+        try:
+            req, code = auth.decide_invite_request(request_id, approve, actor, guest_days=guest_plan.days if guest_plan else 0)
+        except LookupError:
+            raise HTTPException(404, "Không có yêu cầu này.") from None
+        except ValueError as exc:
+            raise HTTPException(409, str(exc)) from None
+        if code:
+            send_invite(tasks, req.email, code)
+        admin_store.add_log(actor, "invite_approve" if approve else "invite_reject", req.email,
+                            {"guest_days": guest_plan.days if approve and guest_plan else 0})
+        return request_view(req)
+
+    @app.post("/api/admin/invite-requests/{request_id}/approve")
+    def admin_invite_approve(request_id: int, body: Confirm, tasks: BackgroundTasks) -> dict[str, Any]:
+        return decide_request(request_id, True, tasks)
+
+    @app.post("/api/admin/invite-requests/{request_id}/reject")
+    def admin_invite_reject(request_id: int, body: Confirm, tasks: BackgroundTasks) -> dict[str, Any]:
+        return decide_request(request_id, False, tasks)
 
     @app.get("/api/admin/users/{login}")
     def admin_user(login: str) -> dict[str, Any]:

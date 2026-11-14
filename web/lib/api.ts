@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -304,6 +304,11 @@ export function setAccountLocked(login: string, locked: boolean) {
   return request<{ login: string; status: string }>(`${base()}/api/admin/users/${enc(login)}/${locked ? "lock" : "unlock"}`, jsonBody("POST", { confirm: true }));
 }
 
+/** Duyệt (tạo mã, gửi email) hoặc từ chối một yêu cầu mã mời (#59); cần admin bấm xác nhận. */
+export function decideInviteRequest(id: number, approve: boolean) {
+  return request<InviteRequest>(`${base()}/api/admin/invite-requests/${id}/${approve ? "approve" : "reject"}`, jsonBody("POST", { confirm: true }));
+}
+
 export function grantPlan(login: string, planId: string, days: number | null) {
   return request<{ subscription: Subscription }>(`${base()}/api/admin/users/${enc(login)}/grant`, jsonBody("POST", { plan_id: planId, days, confirm: true }));
 }
@@ -378,6 +383,11 @@ function postJson<T>(path: string, body: unknown) {
 /** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
 export function signup(email: string, password: string, invite: string, versions: Record<string, number>) {
   return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true });
+}
+
+/** Xin mã mời (#59): admin duyệt rồi mã gửi qua email. Luôn trả `{sent: true}`. */
+export function requestInvite(email: string) {
+  return postJson<{ sent: boolean }>("/api/auth/invite-request", { email, confirm: true });
 }
 
 export function verifyEmail(token: string) {
