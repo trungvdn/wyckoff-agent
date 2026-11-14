@@ -8,5 +8,6 @@
 !scripts/migrate_to_postgres.py
 !scripts/grant_plan.py
 !scripts/invite.py
+!scripts/scan_market.py
 **/__pycache__
 **/*.pyc
