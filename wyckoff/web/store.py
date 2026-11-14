@@ -34,7 +34,14 @@ def _env_flag(name: str) -> bool:
 
 
 def _auth_env(name: str) -> str:
-    """Biến đăng nhập: ưu tiên biến môi trường, không có thì đọc file .env ở gốc repo (như token Telegram)."""
+    """Biến đăng nhập: ưu tiên biến môi trường có giá trị, rồi file khóa trong /run/secrets (Key Vault, #21),
+    không có thì đọc file .env ở gốc repo (như token Telegram)."""
+    if os.environ.get(name):
+        return os.environ[name]
+    from wyckoff.secret_files import read_secret
+    secret = read_secret(name)
+    if secret:
+        return secret
     if name in os.environ:
         return os.environ[name]
     from wyckoff.alerts import read_env_file

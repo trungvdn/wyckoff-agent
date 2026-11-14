@@ -74,7 +74,7 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
-| 21 | Lưu khóa bí mật | Thông tin đăng nhập và token DNSE mã hóa trên máy, đưa vào `.gitignore`; không ghi log, không gửi cho LLM, không đưa vào tin Telegram. Tạm hoãn ngày 13/11/2026: làm khi triển khai lên VPS, #19 và #20 chờ theo | S | Triển khai VPS (mục Tạm hoãn) |
+| 21 | Lưu khóa bí mật | Bước 1 xong 14/11/2026: che khóa trong log (`wyckoff/logredact.py`), kiểm tra quyền `.env` và cách đổi từng khóa ([hướng dẫn](deploy.md#khóa-bí-mật)). Bước 2 xong 14/11/2026 (code, chưa chuyển trên VM): khóa của bản Azure nằm trong Azure Key Vault, VM đọc bằng Managed Identity ra `/run` qua `scripts/keyvault_secrets.py` và unit systemd, compose mount thành file nên container không có khóa trong biến môi trường ([hướng dẫn](deploy.md#khóa-trong-key-vault)). Còn bước 3, làm cùng #19: token DNSE mã hóa trong Postgres bằng khóa giữ trong Key Vault; không ghi log, không gửi cho LLM, không đưa vào tin Telegram | S | Triển khai Azure (đã có) |
 | 19 | Kết nối DNSE chỉ đọc | Đăng nhập DNSE qua REST API, lấy số dư, mã đang giữ, lệnh đã khớp và đồng bộ vào `/danh-muc` thay cho nhập tay. Đọc tài liệu API DNSE trước khi thiết kế | M | #10, #21 |
 | 20 | Đặt lệnh qua DNSE | Đặt, sửa, hủy lệnh LO bằng REST API DNSE. Trước khi gửi kiểm tra lô 100, bước giá, giá trần/sàn, sức mua; cần `{confirm: true}`, màn hình xác nhận lại lệnh, OTP do người dùng tự nhập; có nhật ký lệnh. Hệ thống không tự đặt lệnh theo tín hiệu. Đề xuất chỉ dùng cho tài khoản chủ hệ thống, không mở cho người dùng đăng ký ở #34 | L | #10, #19, #21 |
 | 14 | Kiểm thử quy tắc bán | So sánh bán theo quy tắc với tiếp tục giữ trên dữ liệu lịch sử, dùng lại event study | M | #13 |

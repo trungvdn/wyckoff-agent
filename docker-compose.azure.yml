@@ -4,6 +4,9 @@
 # VM 1 GB không đủ RAM cho `next build`.
 #   docker compose -f docker-compose.azure.yml pull && docker compose -f docker-compose.azure.yml up -d
 # Không service nào mở cổng ra ngoài; truy cập đi qua Cloudflare Tunnel.
+# Khóa bí mật (#21) không nằm trong .env: scripts/keyvault_secrets.py lấy từ Azure Key Vault ra /run/wyckoff/secrets
+# (tmpfs, systemd deploy/wyckoff-secrets.service chạy lúc khởi động), mục secrets bên dưới mount từng file vào
+# /run/secrets của container. Container vì thế không có khóa trong biến môi trường (docker inspect không thấy).
 name: wyckoff
 
 x-common: &common
@@ -21,19 +24,16 @@ services:
     <<: *common
     image: ghcr.io/trungvdn/wyckoff-agent-api:${WYCKOFF_IMAGE_TAG:-main}
     environment:
-      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       WYCKOFF_NO_LLM: ${WYCKOFF_NO_LLM:-}
       # Trần chi phí LLM mỗi ngày cho cả hệ thống (docs/llm-usage.md)
       WYCKOFF_LLM_DAILY_BUDGET_USD: ${WYCKOFF_LLM_DAILY_BUDGET_USD:-1}
       WYCKOFF_AUTH_USER: ${WYCKOFF_AUTH_USER:?Đặt tài khoản admin trong .env (docs/deploy.md, mục Đăng nhập)}
-      WYCKOFF_AUTH_PASSWORD_HASH: ${WYCKOFF_AUTH_PASSWORD_HASH:?Đặt tài khoản admin trong .env (docs/deploy.md, mục Đăng nhập)}
       WYCKOFF_AUTH_COOKIE_SECURE: "1"
       WYCKOFF_SIGNUP: ${WYCKOFF_SIGNUP:-invite}
       WYCKOFF_PUBLIC_URL: ${WYCKOFF_PUBLIC_URL:-}
       WYCKOFF_SMTP_HOST: ${WYCKOFF_SMTP_HOST:-}
       WYCKOFF_SMTP_PORT: ${WYCKOFF_SMTP_PORT:-587}
       WYCKOFF_SMTP_USER: ${WYCKOFF_SMTP_USER:-}
-      WYCKOFF_SMTP_PASSWORD: ${WYCKOFF_SMTP_PASSWORD:-}
       WYCKOFF_SMTP_FROM: ${WYCKOFF_SMTP_FROM:-}
       WYCKOFF_SMTP_SECURITY: ${WYCKOFF_SMTP_SECURITY:-starttls}
       WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
@@ -41,8 +41,13 @@ services:
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
-      # Azure Database for PostgreSQL bắt buộc TLS: chuỗi kết nối phải có ?sslmode=require (docs/deploy.md, mục Azure)
-      WYCKOFF_DATABASE_URL: ${WYCKOFF_DATABASE_URL:?Đặt WYCKOFF_DATABASE_URL tới Azure PostgreSQL trong .env}
+      # wyckoff/secret_files.py đọc khóa ở đây. Chuỗi kết nối Azure PostgreSQL phải có ?sslmode=require
+      WYCKOFF_SECRETS_DIR: /run/secrets
+    secrets:
+      - {source: wyckoff_database_url, target: WYCKOFF_DATABASE_URL}
+      - {source: wyckoff_auth_password_hash, target: WYCKOFF_AUTH_PASSWORD_HASH}
+      - {source: anthropic_api_key, target: ANTHROPIC_API_KEY}
+      - {source: wyckoff_smtp_password, target: WYCKOFF_SMTP_PASSWORD}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
@@ -70,7 +75,10 @@ services:
     image: cloudflare/cloudflared:2026.10.7
     command: tunnel --no-autoupdate run
     environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Đặt TUNNEL_TOKEN trong .env (docs/deploy.md, mục 2)}
+      # cloudflared đọc token từ file (có từ bản 2025): token không nằm trong biến môi trường
+      TUNNEL_TOKEN_FILE: /run/secrets/TUNNEL_TOKEN
+    secrets:
+      - {source: tunnel_token, target: TUNNEL_TOKEN}
     depends_on:
       web:
         condition: service_healthy
@@ -79,6 +87,19 @@ services:
 
 volumes:
   llm_output:
+
+# File do scripts/keyvault_secrets.py ghi (quyền 0400, chủ là user của container đọc file đó)
+secrets:
+  wyckoff_database_url:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DATABASE_URL
+  wyckoff_auth_password_hash:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_AUTH_PASSWORD_HASH
+  anthropic_api_key:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/ANTHROPIC_API_KEY
+  wyckoff_smtp_password:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_SMTP_PASSWORD
+  tunnel_token:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TUNNEL_TOKEN
 
 networks:
   backend:

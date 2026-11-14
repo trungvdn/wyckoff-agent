@@ -140,6 +140,8 @@ def main() -> int:
     logging.basicConfig(filename="output/alerts.log", level=logging.INFO, encoding="utf-8",
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     load_env_file(".env")
+    from wyckoff.logredact import install as redact_logs
+    redact_logs()   # che khóa bí mật nếu lỡ lọt vào log (#21)
 
     try:
         if args.chat_id:

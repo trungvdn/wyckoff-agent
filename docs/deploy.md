@@ -205,13 +205,16 @@ sudo usermod -aG docker "$USER"    # đăng xuất rồi vào lại
 
 Lấy code và tạo `.env` như [mục 1](#1-đưa-code-lên-vps). Khác bản VPS:
 
-- Đặt `WYCKOFF_DATABASE_URL=postgresql://wyckoff:<mật-khẩu>@<tên-server>.postgres.database.azure.com:5432/wyckoff?sslmode=require`. Azure bắt buộc TLS. Không cần `WYCKOFF_DB_PASSWORD`.
+- **Khóa bí mật không để trong `.env`** mà để trong Azure Key Vault, theo mục [Khóa trong Key Vault](#khóa-trong-key-vault): chuỗi kết nối Postgres, chuỗi băm mật khẩu admin, `TUNNEL_TOKEN`, khóa Anthropic, mật khẩu SMTP. `.env` chỉ còn cấu hình không bí mật, ví dụ `WYCKOFF_AUTH_USER`, `WYCKOFF_PUBLIC_URL`, `WYCKOFF_SMTP_HOST`.
+- Chuỗi kết nối có dạng `postgresql://wyckoff:<mật-khẩu>@<tên-server>.postgres.database.azure.com:5432/wyckoff?sslmode=require`. Azure bắt buộc TLS. Không cần `WYCKOFF_DB_PASSWORD`.
 - Đặt `WYCKOFF_LLM_DAILY_BUDGET_USD` (file compose mặc định 1 USD) và dùng khóa Anthropic riêng có hạn mức chi tiêu.
 - Để trống `TELEGRAM_BOT_TOKEN` để không gửi cảnh báo trùng với máy cá nhân. Để trống SMTP thì email được ghi ra log của `api`.
 
 Tạo Access và tunnel theo [mục 2](#2-tạo-access-trước-tunnel-sau), rồi đồng bộ dữ liệu theo [mục 3](#3-đồng-bộ-dữ-liệu-lần-đầu) và khóa học theo mục [Khóa học](#khóa-học), cùng `--host azureuser@<ip-VM>`.
 
 ### 3. Khởi động và cập nhật
+
+Trước lần đầu, cài unit lấy khóa theo mục [Khóa trong Key Vault](#khóa-trong-key-vault): thiếu file trong `/run/wyckoff/secrets` thì `up` báo lỗi không tìm thấy file secret.
 
 ```bash
 cd /opt/wyckoff-agent
@@ -232,6 +235,98 @@ Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code 
 
 - **Access chỉ áp cho tên miền con của app.** Application trong Cloudflare Access phải là `wyckoff.nhtrunginvest.com`, không dùng `*.nhtrunginvest.com` hay tên miền gốc, nếu không trang chủ cũng bị chặn sau màn hình đăng nhập.
 - **Văn bản pháp lý có hai bản.** App đọc `config/legal/*.md`; trang chủ có bản HTML sinh từ các file đó bằng `scripts/build_pages.py` của repo trang chủ. Sửa văn bản ở đây thì sinh lại và đẩy repo trang chủ, với cùng giá trị `WYCKOFF_LEGAL_OPERATOR`, `WYCKOFF_LEGAL_CONTACT`.
+
+## Khóa bí mật
+
+Trên Azure, khóa nằm trong Azure Key Vault và chỉ ra file trong `/run` (bộ nhớ) lúc VM chạy, mục [Khóa trong Key Vault](#khóa-trong-key-vault). Trên VPS (`docker-compose.yml`), khóa vẫn ở dạng chữ rõ trong `.env`. Bước 3 của roadmap #21, mã hóa thông tin DNSE, làm cùng #19.
+
+Người đọc được khóa:
+
+- **Bản `.env`:** ai SSH được vào server, ai trong nhóm `docker` (`docker inspect` và `docker compose config` in ra mọi biến môi trường), ai có quyền Run Command hay Contributor trên VM, bản sao lưu và ảnh chụp đĩa.
+- **Bản Key Vault:** bạn (chủ subscription) và Managed Identity của VM. Ai có root trên VM vẫn đọc được: mọi tiến trình trên VM đều xin được token của identity, và file trong `/run/wyckoff/secrets` nằm trên chính VM đó. Không còn bản rõ trên đĩa, sao lưu hay trong cấu hình container.
+
+Kiểm tra trên server dùng `.env`:
+
+```bash
+stat -c '%a %U' /opt/wyckoff-agent/.env    # phải là 600 và chủ là tài khoản chạy docker
+getent group docker                         # chỉ tài khoản quản trị
+```
+
+- Khóa Anthropic riêng cho từng môi trường, có hạn mức chi tiêu trong Anthropic Console. `WYCKOFF_LLM_DAILY_BUDGET_USD` chỉ chặn trong app, không chặn người dùng khóa ở nơi khác.
+- SMTP dùng mật khẩu ứng dụng riêng, không dùng mật khẩu tài khoản email.
+- Không chép `.env` của server về máy cá nhân. Không chạy `docker compose config` hay `docker inspect` khi đang chia sẻ màn hình.
+
+**Che trong log.** `serve.py`, `create_app`, `send_alerts.py` và `scan_market.py` bật `wyckoff/logredact.py`. Bộ lọc thay giá trị các biến có tên chứa `KEY`, `TOKEN`, `PASSWORD`, `SECRET` (từ 8 ký tự), mật khẩu trong URL `scheme://user:...@`, khóa `sk-ant-...` và token bot Telegram bằng `***`, kể cả trong traceback. Đây là lớp thứ hai: code vẫn không được đưa khóa vào log. Bộ lọc không che link xác minh khi chưa cấu hình SMTP (`LogMailer`): server có người dùng thật thì cấu hình SMTP.
+
+**Đổi khóa.** Đổi xong mới thu hồi khóa cũ.
+
+- **Key Vault (Azure):** đặt giá trị mới (vault giữ các phiên bản cũ), rồi lấy lại file và khởi động lại container:
+
+  ```bash
+  sudo systemctl restart wyckoff-secrets
+  docker compose -f docker-compose.azure.yml restart api cloudflared
+  ```
+
+  `restart` là bắt buộc: script thay file mới, còn container đang chạy vẫn giữ file cũ.
+- **`.env` (VPS):** sửa `.env` rồi chạy `docker compose up -d` (container có biến đổi sẽ được tạo lại).
+
+| Khóa | Tên trong Key Vault | Cách đổi |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | `anthropic-api-key` | Tạo khóa mới trong Anthropic Console, đặt vào vault hoặc `.env`, rồi xóa khóa cũ |
+| `WYCKOFF_DATABASE_URL` | `wyckoff-database-url` | `az postgres flexible-server update -g <nhóm> -n <tên-server> --admin-password <mới>` (chỉ chữ và số), rồi đặt lại cả chuỗi kết nối |
+| `TUNNEL_TOKEN` | `tunnel-token` | Cloudflare Zero Trust, **Networks > Tunnels**: lấy token mới cho tunnel, hoặc tạo tunnel mới rồi xóa tunnel cũ |
+| `WYCKOFF_SMTP_PASSWORD` | `wyckoff-smtp-password` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
+| `WYCKOFF_AUTH_PASSWORD_HASH` | `wyckoff-auth-password-hash` | `python scripts/set_password.py` trên máy cá nhân, đặt chuỗi băm vào vault (`WYCKOFF_AUTH_USER` vẫn ở `.env`); `DELETE FROM sessions` để đăng xuất mọi thiết bị |
+| `TELEGRAM_BOT_TOKEN` | (chỉ `.env`) | `/revoke` với BotFather, chép token mới |
+
+### Khóa trong Key Vault
+
+Chỉ cho bản Azure (roadmap #21, bước 2). Managed Identity của VM đọc vault, nên trên VM không có mật khẩu nào để đăng nhập vault. [scripts/keyvault_secrets.py](../scripts/keyvault_secrets.py) chạy bằng python3 của Ubuntu (chỉ thư viện chuẩn) và ghi mỗi khóa một file quyền 0400 vào `/run/wyckoff/secrets`. Chủ file là user của container đọc nó: 1000 cho `api`, 65532 cho `cloudflared`. `docker-compose.azure.yml` mount các file vào `/run/secrets` của container. `api` nạp chúng bằng `wyckoff/secret_files.py`, còn `cloudflared` đọc qua `TUNNEL_TOKEN_FILE`.
+
+**1. Tạo vault và cấp quyền** (máy cá nhân, `az login`). Tên vault duy nhất trên toàn Azure, từ 3 đến 24 ký tự:
+
+```bash
+az vm identity assign -g rg-wyckoff-staging -n wyckoff-vm
+az keyvault create -g rg-wyckoff-staging -n <tên-vault> -l eastasia \
+  --enable-rbac-authorization true --enable-purge-protection true
+VAULT_ID=$(az keyvault show -n <tên-vault> --query id -o tsv)
+VM_PRINCIPAL=$(az vm show -g rg-wyckoff-staging -n wyckoff-vm --query identity.principalId -o tsv)
+az role assignment create --assignee-object-id "$VM_PRINCIPAL" --assignee-principal-type ServicePrincipal \
+  --role "Key Vault Secrets User" --scope "$VAULT_ID"
+az role assignment create --assignee "$(az ad signed-in-user show --query id -o tsv)" \
+  --role "Key Vault Secrets Officer" --scope "$VAULT_ID"
+```
+
+VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
+
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log.
+
+```bash
+read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V
+```
+
+**3. Cài unit trên VM** ([deploy/wyckoff-secrets.service](../deploy/wyckoff-secrets.service)). Unit chạy trước Docker mỗi lần khởi động máy:
+
+```bash
+cd /opt/wyckoff-agent && git pull
+sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py --dry-run   # chỉ in tên khóa và có hay chưa
+sudo mkdir -p /etc/wyckoff && echo 'WYCKOFF_KEYVAULT=<tên-vault>' | sudo tee /etc/wyckoff/keyvault.env
+sudo cp deploy/wyckoff-secrets.service /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-secrets
+sudo ls -l /run/wyckoff/secrets
+```
+
+**4. Chuyển từ `.env`.** Xóa các dòng khóa khỏi `.env` trên VM (`WYCKOFF_DATABASE_URL`, `WYCKOFF_AUTH_PASSWORD_HASH`, `TUNNEL_TOKEN`, `ANTHROPIC_API_KEY`, `WYCKOFF_SMTP_PASSWORD`), rồi chạy `docker compose -f docker-compose.azure.yml up -d`. Kiểm tra theo [mục 5](#5-kiểm-tra). Sau đó đổi cả năm khóa theo bảng trên, vì chúng đã từng nằm trên đĩa.
+
+**Khi lỗi.** `sudo journalctl -u wyckoff-secrets` cho biết lý do:
+
+- `IMDS trả 400`: VM chưa bật identity.
+- `Key Vault từ chối (403)`: chưa có vai trò, quyền chưa có hiệu lực, hoặc vault chặn mạng.
+- `vault thiếu ...`: chưa đặt khóa bắt buộc.
+
+Sửa xong thì chạy `sudo systemctl restart wyckoff-secrets` rồi `up -d`.
+
+**Giới hạn.** Subscription Students hết hạn hoặc hết tín dụng thì vault bị khóa và VM không khởi động được app. Hãy giữ bản sao khóa trong trình quản lý mật khẩu của bạn, không giữ trên VM. Nếu muốn vault chỉ nhận kết nối từ IP của VM và máy bạn, dùng `az keyvault network-rule add` và `az keyvault update --default-action Deny`.
 
 ## Xử lý sự cố
 
