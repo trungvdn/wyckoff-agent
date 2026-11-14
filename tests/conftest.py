@@ -15,6 +15,8 @@ os.environ.pop("WYCKOFF_AUTH_REQUIRED", None)
 os.environ.pop("WYCKOFF_PAYMENT_GATEWAY", None)
 # Test không bao giờ dùng database trong .env của máy: test cần database lấy từ fixture `db_url` / `db` bên dưới
 os.environ["WYCKOFF_DATABASE_URL"] = ""
+# Không đọc khóa từ /run/secrets của máy (#21): test cần file khóa tự trỏ WYCKOFF_SECRETS_DIR vào tmp_path
+os.environ["WYCKOFF_SECRETS_DIR"] = str(Path(__file__).resolve().parent / "_khong_co_thu_muc_khoa")
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402

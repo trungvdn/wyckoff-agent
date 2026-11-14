@@ -32,8 +32,14 @@ def main() -> int:
     if args.host not in {"127.0.0.1", "localhost", "::1"}:
         os.environ["WYCKOFF_AUTH_REQUIRED"] = "1"
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    # Khóa từ file mount vào /run/secrets (Azure Key Vault, #21): nạp trước khi bật bộ lọc log để bộ lọc biết giá trị cần che.
+    # Đặt vào os.environ của tiến trình (uvicorn --reload kế thừa), không ghi ra đâu cả.
+    from wyckoff.secret_files import load_secret_files
+    loaded = load_secret_files()
     from wyckoff.logredact import install as redact_logs
     redact_logs()   # che khóa bí mật nếu lỡ lọt vào log (#21)
+    if loaded:
+        logging.getLogger("serve").info("Đọc khóa từ file: %s", ", ".join(loaded))
 
     # Báo lỗi cấu hình đăng nhập gọn một dòng thay vì traceback lúc uvicorn nạp app
     from wyckoff.db import DatabaseConfigError, DatabaseError
