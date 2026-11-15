@@ -143,3 +143,58 @@ def test_settings_doc_chuoi_ket_noi_tu_file_khi_bien_rong(tmp_path, monkeypatch)
     assert s.smtp_password == "smtp-tu-file"
     monkeypatch.setenv("WYCKOFF_DATABASE_URL", "postgresql://bien-thang")
     assert Settings().database_url == "postgresql://bien-thang"
+
+
+# ------------------------------------------------------------------ khóa phải đi đủ đường: vault -> file -> container
+
+def test_moi_khoa_cua_api_trong_vault_deu_toi_duoc_container():
+    """Thiếu một chỗ (docs/deploy.md#thêm-khóa-mới) thì khóa không vào container và app chạy như chưa đặt khóa."""
+    from wyckoff.secret_files import NAMES
+    compose = (ROOT / "docker-compose.azure.yml").read_text(encoding="utf-8").splitlines()
+    for s in kv.SECRETS:
+        assert any(line.strip().endswith(f"target: {s.env}}}") for line in compose), s.env
+        assert any(line.strip().endswith(f"/{s.env}") for line in compose), s.env
+        if s.uid == kv.API_UID:
+            assert s.env in NAMES, s.env
+    assert "TELEGRAM_BOT_TOKEN" in {s.env for s in kv.SECRETS}
+
+
+def _alerts_script():
+    spec = importlib.util.spec_from_file_location("send_alerts_kv", ROOT / "scripts" / "send_alerts.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_send_alerts_doc_token_tu_file_khoa_va_ghi_log_vao_out_dir(tmp_path, monkeypatch, capsys):
+    """Trên VM, `exec api python scripts/send_alerts.py` không đi qua serve.py: script tự nạp /run/secrets."""
+    import logging
+    d = _write(tmp_path / "run", TELEGRAM_BOT_TOKEN="123:token-tu-file")
+    monkeypatch.setenv("WYCKOFF_SECRETS_DIR", str(d))
+    monkeypatch.setenv("WYCKOFF_OUT_DIR", str(tmp_path / "out"))
+    monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "")      # rỗng như trong container; monkeypatch trả lại sau test
+    monkeypatch.setenv("TELEGRAM_CHAT_ID", "42")
+    monkeypatch.chdir(tmp_path)                      # main() chdir về gốc dự án; trả lại thư mục cũ sau test
+    monkeypatch.setattr(sys, "argv", ["send_alerts.py", "--test"])
+    job = _alerts_script()
+    sent = []
+
+    class FakeSender:
+        def __init__(self, token, chat_id):
+            self.token, self.chat_id = token, chat_id
+
+        def send(self, text):
+            sent.append((self.token, self.chat_id, text))
+
+    monkeypatch.setattr(job, "TelegramSender", FakeSender)
+    root = logging.getLogger()
+    before = list(root.handlers)
+    try:
+        assert job.main() == 0
+    finally:
+        for h in root.handlers[len(before):]:
+            root.removeHandler(h)
+            h.close()
+    assert [(t, c) for t, c, _ in sent] == [("123:token-tu-file", "42")]
+    assert job.log_path() == tmp_path / "out" / "alerts.log"
+    assert "123:token-tu-file" not in capsys.readouterr().out

@@ -1,0 +1,17 @@
+# Cảnh báo sau phiên trên VM Azure, chạy trong container api đang chạy (dùng chung secrets, TELEGRAM_BOT_TOKEN từ Key Vault).
+# Không tải giá (--no-update): giá do máy cá nhân đẩy lên bằng scripts/sync_cache.py. Kích hoạt bởi wyckoff-alerts.timer.
+# Cài đặt: docs/alerts.md, mục Trên VM Azure.
+#   sudo cp deploy/wyckoff-alerts.service deploy/wyckoff-alerts.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-alerts.timer
+[Unit]
+Description=Wyckoff: cảnh báo danh mục sau phiên qua Telegram và email
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/send_alerts.py --no-update
+# Mã 2 là chưa có tài khoản nào có kênh nhận: không coi là lỗi của unit
+SuccessExitStatus=2
+TimeoutStartSec=15min

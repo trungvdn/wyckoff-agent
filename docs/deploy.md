@@ -205,10 +205,10 @@ sudo usermod -aG docker "$USER"    # đăng xuất rồi vào lại
 
 Lấy code và tạo `.env` như [mục 1](#1-đưa-code-lên-vps). Khác bản VPS:
 
-- **Khóa bí mật không để trong `.env`** mà để trong Azure Key Vault, theo mục [Khóa trong Key Vault](#khóa-trong-key-vault): chuỗi kết nối Postgres, chuỗi băm mật khẩu admin, `TUNNEL_TOKEN`, khóa Anthropic, mật khẩu SMTP. `.env` chỉ còn cấu hình không bí mật, ví dụ `WYCKOFF_AUTH_USER`, `WYCKOFF_PUBLIC_URL`, `WYCKOFF_SMTP_HOST`.
+- **Khóa bí mật không để trong `.env`** mà để trong Azure Key Vault, theo mục [Khóa trong Key Vault](#khóa-trong-key-vault): chuỗi kết nối Postgres, chuỗi băm mật khẩu admin, `TUNNEL_TOKEN`, khóa Anthropic, mật khẩu SMTP, token bot Telegram. `.env` chỉ còn cấu hình không bí mật, ví dụ `WYCKOFF_AUTH_USER`, `WYCKOFF_PUBLIC_URL`, `WYCKOFF_SMTP_HOST`.
 - Chuỗi kết nối có dạng `postgresql://wyckoff:<mật-khẩu>@<tên-server>.postgres.database.azure.com:5432/wyckoff?sslmode=require`. Azure bắt buộc TLS. Không cần `WYCKOFF_DB_PASSWORD`.
 - Đặt `WYCKOFF_LLM_DAILY_BUDGET_USD` (file compose mặc định 1 USD) và dùng khóa Anthropic riêng có hạn mức chi tiêu.
-- Để trống `TELEGRAM_BOT_TOKEN` để không gửi cảnh báo trùng với máy cá nhân. Để trống SMTP thì email được ghi ra log của `api`.
+- Bot Telegram chỉ chạy ở một nơi: bật trên VM thì gỡ job cảnh báo ở máy cá nhân, theo [alerts.md](alerts.md#trên-vm-azure). Chưa đặt `telegram-bot-token` thì trang Thông báo báo máy chủ chưa có bot. Để trống SMTP thì email được ghi ra log của `api`.
 
 Tạo Access và tunnel theo [mục 2](#2-tạo-access-trước-tunnel-sau), rồi đồng bộ dữ liệu theo [mục 3](#3-đồng-bộ-dữ-liệu-lần-đầu) và khóa học theo mục [Khóa học](#khóa-học), cùng `--host azureuser@<ip-VM>`.
 
@@ -229,7 +229,7 @@ Nếu `pull` báo `denied`, package trên GHCR đang để riêng tư. Đặt pa
 
 Script quản trị chạy trong container, ví dụ `docker compose -f docker-compose.azure.yml exec api python scripts/invite.py --list`.
 
-Cài lịch quét trang Lọc cổ phiếu (systemd timer 16:15 giờ Việt Nam, sau đồng bộ giá) theo [screener.md](screener.md#trên-vm-azure).
+Cài lịch quét trang Lọc cổ phiếu (systemd timer 16:15 giờ Việt Nam, sau đồng bộ giá) theo [screener.md](screener.md#trên-vm-azure), và lịch cảnh báo Telegram (16:25) theo [alerts.md](alerts.md#trên-vm-azure).
 
 ## Trang chủ ở tên miền gốc
 
@@ -280,7 +280,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `WYCKOFF_SMTP_PASSWORD` | `wyckoff-smtp-password` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
 | `WYCKOFF_AUTH_PASSWORD_HASH` | `wyckoff-auth-password-hash` | `python scripts/set_password.py` trên máy cá nhân, đặt chuỗi băm vào vault (`WYCKOFF_AUTH_USER` vẫn ở `.env`); `DELETE FROM sessions` để đăng xuất mọi thiết bị |
 | `WYCKOFF_DATA_KEY` | `wyckoff-data-key` | Không chỉ thay giá trị: chuyển khóa cũ sang `wyckoff-data-key-old` rồi chạy `scripts/rotate_data_key.py`, theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). Mất khóa thì không đọc lại được token của người dùng |
-| `TELEGRAM_BOT_TOKEN` | (chỉ `.env`) | `/revoke` với BotFather, chép token mới |
+| `TELEGRAM_BOT_TOKEN` | `telegram-bot-token` | `/revoke` với BotFather, đặt token mới vào vault hoặc `.env`. Chat ID và liên kết của người dùng giữ nguyên |
 
 ### Khóa trong Key Vault
 
@@ -302,7 +302,7 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
 
 VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
 
-**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu).
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`, `telegram-bot-token`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log, thiếu token Telegram thì không có cảnh báo Telegram. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu).
 
 ```bash
 read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V
@@ -326,7 +326,7 @@ sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-secrets
 sudo ls -l /run/wyckoff/secrets
 ```
 
-**4. Chuyển từ `.env`.** Xóa các dòng khóa khỏi `.env` trên VM (`WYCKOFF_DATABASE_URL`, `WYCKOFF_AUTH_PASSWORD_HASH`, `TUNNEL_TOKEN`, `ANTHROPIC_API_KEY`, `WYCKOFF_SMTP_PASSWORD`), rồi chạy `docker compose -f docker-compose.azure.yml up -d`. Kiểm tra theo [mục 5](#5-kiểm-tra). Sau đó đổi cả năm khóa theo bảng trên, vì chúng đã từng nằm trên đĩa.
+**4. Chuyển từ `.env`.** Xóa các dòng khóa khỏi `.env` trên VM (`WYCKOFF_DATABASE_URL`, `WYCKOFF_AUTH_PASSWORD_HASH`, `TUNNEL_TOKEN`, `ANTHROPIC_API_KEY`, `WYCKOFF_SMTP_PASSWORD`, `TELEGRAM_BOT_TOKEN`), rồi chạy `docker compose -f docker-compose.azure.yml up -d`. Kiểm tra theo [mục 5](#5-kiểm-tra). Sau đó đổi các khóa đó theo bảng trên, vì chúng đã từng nằm trên đĩa.
 
 #### Đổi giá trị một khóa
 
@@ -365,7 +365,7 @@ Sửa code trong một PR, theo đúng thứ tự dưới đây. Thiếu một c
 |---|---|
 | `scripts/keyvault_secrets.py`, `SECRETS` | Thêm `Secret("<TÊN_BIẾN>", API_UID, False)`. Đặt `True` chỉ khi app không chạy được nếu thiếu khóa: thiếu khóa bắt buộc thì script không ghi file nào và app không khởi động. |
 | `wyckoff/secret_files.py`, `NAMES` | Thêm tên biến. App chỉ nạp file có tên trong danh sách này. |
-| Code đọc khóa | `serve.py` nạp file vào biến môi trường lúc khởi động, và `Settings` đọc file qua `read_secret`. Script chạy bằng `docker compose exec api python scripts/...` không đi qua `serve.py`. Nếu script đó đọc khóa bằng `os.environ`, gọi `load_secret_files()` ở đầu script hoặc đọc khóa qua `Settings`. Ví dụ, `send_alerts.py` đang đọc `TELEGRAM_BOT_TOKEN` bằng `os.environ`. |
+| Code đọc khóa | `serve.py` nạp file vào biến môi trường lúc khởi động, và `Settings` đọc file qua `read_secret`. Script chạy bằng `docker compose exec api python scripts/...` không đi qua `serve.py`. Nếu script đó đọc khóa bằng `os.environ`, gọi `load_secret_files()` ở đầu script hoặc đọc khóa qua `Settings`. Ví dụ, `send_alerts.py` gọi `load_secret_files()` vì đọc `TELEGRAM_BOT_TOKEN` bằng `os.environ`. |
 | `docker-compose.azure.yml` | Thêm khóa vào `secrets:` của service đọc nó (`source: telegram_bot_token`, `target: TELEGRAM_BOT_TOKEN`) và vào mục `secrets:` cuối file (`file: .../<TÊN_BIẾN>`). Xóa biến khỏi `environment:` nếu đang có. |
 | `tests/test_keyvault_secrets.py` | Kiểm tra lại các test đếm số khóa hoặc liệt kê tên khóa. |
 | `docs/deploy.md` | Thêm một dòng vào bảng đổi khóa trong mục [Khóa bí mật](#khóa-bí-mật), và thêm tên vào danh sách ở bước 2 và bước 4 trên đây. |

@@ -1,6 +1,7 @@
 """Cảnh báo sau phiên qua Telegram và email: cập nhật giá, kiểm tra quy tắc bán, báo khi có thay đổi (docs/alerts.md).
 
-Chạy trên máy có nguồn dữ liệu, sau 15:00. Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44). Tài khoản không có gói mở tính năng danh mục
+Chạy trên máy có nguồn dữ liệu, sau 15:00, hoặc trên VM Azure bằng `exec api ... --no-update` trên giá do máy cá nhân đẩy lên
+(deploy/wyckoff-alerts.timer, docs/alerts.md#trên-vm-azure). Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44). Tài khoản không có gói mở tính năng danh mục
 (#36, `portfolio` trong `tiers` của config/plans.yaml) thì bỏ qua; dữ liệu và cài đặt của họ vẫn giữ.
 
     python scripts/send_alerts.py                       # chạy một lượt cho mọi tài khoản có kênh nhận
@@ -40,14 +41,13 @@ STATUS_TEXT = {"quiet": "Không có gì mới.", "no_holdings": "Danh mục tr�
 
 def run_once(*, dry_run: bool, no_update: bool) -> int:
     # Nhập muộn: các lệnh --test, --chat-id không cần tới phần phân tích
-    from sync_cache import index_symbols, update
-
     from datetime import datetime
     from zoneinfo import ZoneInfo
 
     from wyckoff.access import AccessPolicy, load_tiers
     from wyckoff.billing import BillingStore, load_plans
     from wyckoff.mailer import LogMailer, make_mailer
+    from wyckoff.service import index_symbols
     from wyckoff.web.auth import Auth
     from wyckoff.web.store import AnalysisStore, Settings, database, load_app_config
 
@@ -101,6 +101,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     failed: set[str] = set()
     indices = index_symbols(cfg)
     if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
+        from sync_cache import update   # image API không có sync_cache.py: trên VM luôn chạy --no-update
         failed = set(update(sorted(wanted | indices), Path(settings.cache_dir), cfg))
 
     # Giá vừa được cập nhật ở trên: phần phân tích chỉ đọc cache, tránh gọi nguồn thêm lần nữa
@@ -125,6 +126,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     return 1 if errors else 0
 
 
+def log_path() -> Path:
+    """Nhật ký nằm trong WYCKOFF_OUT_DIR: mặc định output/; trong image API là /data/output vì /app chỉ đọc với user app."""
+    return Path(os.environ.get("WYCKOFF_OUT_DIR") or "output") / "alerts.log"
+
+
 def main() -> int:
     p = argparse.ArgumentParser(description="Cảnh báo sau phiên qua Telegram")
     p.add_argument("--dry-run", action="store_true", help="in tin nhắn, không gửi, không lưu trạng thái")
@@ -136,10 +142,14 @@ def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     os.chdir(ROOT)   # Task Scheduler chạy từ thư mục khác; đường dẫn dữ liệu tính từ gốc dự án
-    Path("output").mkdir(exist_ok=True)
-    logging.basicConfig(filename="output/alerts.log", level=logging.INFO, encoding="utf-8",
-                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # Khóa từ file mount vào /run/secrets (VM Azure, Key Vault) trước .env, như serve.py; không có thư mục thì bỏ qua
+    from wyckoff.secret_files import load_secret_files
+    load_secret_files()
     load_env_file(".env")
+    log = log_path()
+    log.parent.mkdir(parents=True, exist_ok=True)
+    logging.basicConfig(filename=log, level=logging.INFO, encoding="utf-8",
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     from wyckoff.logredact import install as redact_logs
     redact_logs()   # che khóa bí mật nếu lỡ lọt vào log (#21)
 

@@ -48,7 +48,58 @@ Tạo tác vụ chạy 15:30 từ thứ Hai đến thứ Sáu (sửa đường d
 schtasks /Create /TN "Wyckoff Alerts" /SC WEEKLY /D MON,TUE,WED,THU,FRI /ST 15:30 /TR "python \"C:\Backend Engineer\wyckoff_agent\scripts\send_alerts.py\""
 ```
 
-Sau đó mở Task Scheduler, vào tab Settings của tác vụ và bật **Run task as soon as possible after a scheduled start is missed** để chạy bù khi máy bật lại. Nhật ký nằm ở `output/alerts.log`.
+Sau đó mở Task Scheduler, vào tab Settings của tác vụ và bật **Run task as soon as possible after a scheduled start is missed** để chạy bù khi máy bật lại. Nhật ký nằm ở `output/alerts.log` (hoặc `$WYCKOFF_OUT_DIR/alerts.log`).
+
+## Trên VM Azure
+
+Một bot chỉ chạy ở một nơi. Máy chủ đọc tin của bot bằng `getUpdates`, và Telegram xóa tin đã đọc: máy cá nhân và VM cùng dùng một token thì máy này lấy mất mã liên kết của máy kia, còn chủ hệ thống nhận tin hai lần. Khi bật bot trên VM, gỡ tác vụ trên máy cá nhân. Nếu cần bot để thử trên máy cá nhân, tạo bot khác bằng BotFather.
+
+Token nằm trong Key Vault (`telegram-bot-token`), không nằm trong `.env` của VM. VM không có nguồn dữ liệu, nên job chạy với `--no-update` trên giá do máy cá nhân đẩy lên lúc 15:45 ([deploy.md](deploy.md#đồng-bộ-hằng-ngày)). Systemd timer [deploy/wyckoff-alerts.timer](../deploy/wyckoff-alerts.timer) chạy lúc 16:25 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau lượt quét 16:15. Job chạy trong container `api` đang chạy, dùng chung secrets và database.
+
+Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image có `scripts/send_alerts.py`:
+
+1. Trên máy cá nhân, đặt token vào vault. Token cũ từng nằm trong `.env` của máy cá nhân, nên có thể lấy token mới bằng `/revoke` với BotFather trước:
+
+   ```bash
+   read -rs V && az keyvault secret set --vault-name <tên-vault> -n telegram-bot-token --value "$V" -o none; unset V
+   ```
+
+2. Trên VM, lấy file khóa rồi tạo lại container để mount file mới (`up -d`, không dùng `restart`):
+
+   ```bash
+   cd /opt/wyckoff-agent && git pull
+   sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py --dry-run   # TELEGRAM_BOT_TOKEN: có
+   sudo systemctl restart wyckoff-secrets
+   dc pull && dc up -d
+   ```
+
+3. Chat của chủ hệ thống (admin trong `.env`): nhắn một tin cho bot, lấy chat ID, thêm `TELEGRAM_CHAT_ID=...` vào `.env` của VM, chạy `dc up -d` rồi gửi thử. Bỏ qua bước này nếu admin tự liên kết ở trang Thông báo như mọi tài khoản.
+
+   ```bash
+   dc exec -T api python scripts/send_alerts.py --chat-id
+   dc exec -T api python scripts/send_alerts.py --test
+   ```
+
+4. Xem trước rồi cài lịch:
+
+   ```bash
+   dc exec -T api python scripts/send_alerts.py --dry-run --no-update
+   sudo cp deploy/wyckoff-alerts.service deploy/wyckoff-alerts.timer /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-alerts.timer
+   systemctl list-timers wyckoff-alerts.timer
+   ```
+
+5. Trên máy cá nhân, gỡ tác vụ và xóa token khỏi `.env` để máy này không đọc tin của bot nữa:
+
+   ```bash
+   schtasks /Delete /TN "Wyckoff Alerts" /F
+   ```
+
+- **Nhật ký:** `journalctl -u wyckoff-alerts` và `dc exec api tail /data/output/alerts.log` (volume `llm_output`).
+- **Chạy tay:** `sudo systemctl start wyckoff-alerts`. **Gỡ:** `sudo systemctl disable --now wyckoff-alerts.timer`.
+- **Chưa có ai có kênh nhận:** job thoát với mã 2, unit vẫn coi là thành công.
+- **Đồng bộ giá trễ:** job chạy trên phiên cũ thì không có phiên mới nên không báo gì. Chạy tay sau khi đồng bộ xong.
+- **Database riêng:** liên kết Telegram, trạng thái đã báo và danh mục nằm trong Postgres của VM, không chung với máy cá nhân. Người dùng liên kết lại ở trang Thông báo trên web của VM.
 
 ## Khi nào có tin nhắn
 

@@ -23,7 +23,7 @@ paths:
 - Tin Telegram (`alerts.py::format_message`) không chứa số lượng, giá vốn hay số tiền; chỉ có mã, trạng thái quy tắc và ngưỡng giá người dùng cần đối chiếu.
 - Không ghi dữ liệu danh mục vào log, `output/`, tên file hay tham số URL.
 - Token, thông tin đăng nhập của người dùng ở dịch vụ ngoài (DNSE, OAuth) chỉ lưu qua `wyckoff/sealed.py::SecretStore`, không lưu chữ rõ trong bảng nào khác. Giữ giá trị trong `SecretValue`, chỉ `reveal()` ngay chỗ gửi đi; không route nào trả giá trị gốc.
-- Không commit file trong `data/` hay file `.env`; token Telegram đọc từ `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`).
+- Không commit file trong `data/` hay file `.env`; token Telegram đọc từ `.env` (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`); trên VM Azure token nằm trong Key Vault (`telegram-bot-token`, `docs/alerts.md#trên-vm-azure`).
 
 ## Schema (Postgres, `wyckoff/db.py`, docs/database.md)
 
