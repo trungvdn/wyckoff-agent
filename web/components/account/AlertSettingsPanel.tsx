@@ -1,10 +1,14 @@
 "use client";
 
 // Cài đặt thông báo của tài khoản (#44): liên kết Telegram bằng link một lần, bật/tắt Telegram, email, gần đạt.
-import { useEffect, useId, useRef, useState } from "react";
+// Từ #50 nằm ở trang Tài khoản > Thông báo (trước đó là hộp thoại ở trang Danh mục).
+import Link from "next/link";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
+import { Card } from "@/components/ui/Card";
 import { ApiError, checkTelegramLink, createTelegramLink, getAlertSettings, unlinkTelegram, updateAlertSettings } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
+import { PORTFOLIO_HREF } from "@/lib/market";
 import type { AlertSettings } from "@/lib/types";
 
 function Switch({ label, note, checked, disabled, onChange }: {
@@ -32,9 +36,7 @@ function Switch({ label, note, checked, disabled, onChange }: {
   );
 }
 
-export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-  const titleId = useId();
+export function AlertSettingsPanel() {
   const [settings, setSettings] = useState<AlertSettings | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -43,8 +45,6 @@ export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
   const [confirmUnlink, setConfirmUnlink] = useState(false);
 
   useEffect(() => {
-    const d = ref.current;
-    if (d && !d.open) d.showModal();
     const ctl = new AbortController();
     getAlertSettings(ctl.signal)
       .then(setSettings)
@@ -97,19 +97,16 @@ export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
   const email = settings?.email;
 
   return (
-    <dialog
-      ref={ref}
-      aria-labelledby={titleId}
-      onClose={onClose}
-      className="m-auto w-[520px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60"
-    >
-      <h2 id={titleId} className="m-0 text-lg font-semibold">Cài đặt thông báo</h2>
-      <p className="mt-1 mb-0 text-xs text-muted">Tin báo sau mỗi phiên khi quy tắc của bạn đổi trạng thái. Tin không có số lượng hay giá vốn.</p>
-      {!settings && !error && <p className="mt-4 mb-0 text-muted" role="status">Đang tải…</p>}
+    <div className="flex max-w-[720px] flex-col gap-4 text-sm">
+      <p className="m-0 text-muted">
+        Tin báo sau mỗi phiên khi quy tắc của bạn đổi trạng thái. Tin không có số lượng hay giá vốn.
+        Chọn mã nhận cảnh báo ở <Link href={PORTFOLIO_HREF} className="text-pos underline">Danh mục</Link>.
+      </p>
+      {!settings && !error && <p className="m-0 text-muted" role="status">Đang tải…</p>}
       {settings && tg && email && (
-        <div className="mt-4 flex flex-col gap-5">
-          <section aria-label="Telegram" className="flex flex-col gap-2">
-            <h3 className="m-0 text-sm font-semibold">Telegram</h3>
+        <>
+          <Card labelledBy="tb-telegram">
+            <h2 id="tb-telegram" className="m-0 text-base font-semibold">Telegram</h2>
             {tg.linked && (
               <>
                 <p className="m-0 text-muted">
@@ -163,10 +160,9 @@ export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
                 {notFound && <p role="status" className="m-0 text-event">Chưa thấy. Bấm Start trong Telegram rồi kiểm tra lại.</p>}
               </>
             )}
-          </section>
-
-          <section aria-label="Email" className="flex flex-col gap-1 border-t border-line pt-4">
-            <h3 className="m-0 text-sm font-semibold">Email</h3>
+          </Card>
+          <Card labelledBy="tb-email">
+            <h2 id="tb-email" className="m-0 text-base font-semibold">Email</h2>
             <Switch
               label="Nhận qua email"
               note={
@@ -178,10 +174,9 @@ export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
               disabled={busy || !email.available}
               onChange={(v) => void save({ email_enabled: v })}
             />
-          </section>
-
-          <section aria-label="Nội dung" className="flex flex-col gap-1 border-t border-line pt-4">
-            <h3 className="m-0 text-sm font-semibold">Nội dung</h3>
+          </Card>
+          <Card labelledBy="tb-noi-dung">
+            <h2 id="tb-noi-dung" className="m-0 text-base font-semibold">Nội dung</h2>
             <Switch
               label="Báo khi gần đạt"
               note="Tắt thì chỉ báo khi đủ điều kiện chốt và khi đổi giai đoạn, pha."
@@ -189,13 +184,10 @@ export function AlertSettingsDialog({ onClose }: { onClose: () => void }) {
               disabled={busy}
               onChange={(v) => void save({ near_enabled: v })}
             />
-          </section>
-        </div>
+          </Card>
+        </>
       )}
-      {error && <p role="alert" className="mt-3 mb-0 text-neg">{error}</p>}
-      <div className="mt-5 flex justify-end">
-        <Button variant="ghost" onClick={() => ref.current?.close()}>Đóng</Button>
-      </div>
-    </dialog>
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+    </div>
   );
 }

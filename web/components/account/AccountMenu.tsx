@@ -1,0 +1,184 @@
+"use client";
+
+// Thẻ tài khoản trên menu (#50): gom tài khoản, gói và hạn dùng, thông báo, Quản trị và Đăng xuất vào một chỗ.
+// Màn hình rộng (từ 1280px): thẻ cuối menu trái, bấm mở menu nổi phía trên. Màn hẹp: nút tròn ở hàng logo, mở bảng từ dưới lên.
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { LogoutButton } from "@/components/auth/LogoutButton";
+import { cx } from "@/components/ui/Card";
+import { fmtDate, fmtInt } from "@/lib/format";
+import { ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ADMIN_HREF, BILLING_HREF } from "@/lib/market";
+import type { Subscription } from "@/lib/types";
+
+const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
+
+export interface AccountMenuProps {
+  /** Email hoặc tên đăng nhập; null khi máy chủ chưa bật đăng nhập */
+  login: string | null;
+  isAdmin: boolean;
+  canLogout: boolean;
+  sub: Subscription | null;
+}
+
+/** Hai chữ cái đầu của phần trước @: "trung.vd@..." -> "TR". */
+function initials(login: string | null): string {
+  const letters = (login ?? "").split("@")[0].replace(/[^\p{L}\p{N}]/gu, "");
+  return letters.slice(0, 2).toUpperCase() || "?";
+}
+
+/** Một dòng về gói: tên gói và số ngày còn lại; `warn` khi sắp hết hoặc đã hết hạn. */
+function planLine(sub: Subscription | null, isAdmin: boolean): { text: string; warn: boolean } | null {
+  if (isAdmin && (!sub || sub.status === "none")) return { text: "Quản trị viên", warn: false };
+  if (!sub) return null;
+  if (sub.status === "none") return { text: "Chưa có gói", warn: false };
+  if (sub.status === "expired") return { text: `${sub.plan_name} · đã hết hạn`, warn: true };
+  return { text: `${sub.plan_name} · còn ${fmtInt(sub.days_left)} ngày`, warn: sub.status === "expiring" };
+}
+
+function MenuLink({ href, icon, active, note, children }: { href: string; icon: ReactNode; active: boolean; note?: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      aria-current={active ? "page" : undefined}
+      className={cx(
+        "flex min-h-11 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors",
+        active ? "bg-pos-soft font-semibold text-pos-hover" : "font-medium text-fg-2 hover:bg-raised hover:text-fg",
+      )}
+    >
+      {icon}
+      {children}
+      {note && <span className="ml-auto text-2xs text-muted">{note}</span>}
+    </Link>
+  );
+}
+
+export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }: AccountMenuProps & { compact?: boolean }) {
+  const pathname = usePathname();
+  // Menu gắn với trang lúc mở: đổi trang (bấm một mục) thì tự đóng, không cần effect
+  const [openOn, setOpenOn] = useState<string | null>(null);
+  const open = openOn === pathname;
+  const setOpen = (v: boolean) => setOpenOn(v ? pathname : null);
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const plan = planLine(sub, isAdmin);
+  const name = login ?? "Máy này";
+  const here = pathname.startsWith(ACCOUNT_HREF) || pathname.startsWith(BILLING_HREF) || pathname === ADMIN_HREF;
+
+  // Esc đóng và trả focus về nút; bấm ra ngoài thì đóng
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpenOn(null);
+        button.current?.focus();
+      }
+    };
+    const onDown = (e: PointerEvent) => {
+      if (box.current && !box.current.contains(e.target as Node)) setOpenOn(null);
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+
+  const avatar = (size: string) => (
+    <span aria-hidden="true" className={cx("grid flex-none place-items-center rounded-full bg-pos-soft font-semibold text-pos-hover", size)}>
+      {login ? initials(login) : (
+        <svg {...ICON} width={16} height={16}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
+      )}
+    </span>
+  );
+
+  return (
+    <div ref={box} className={cx("relative", compact ? "xl:hidden" : "max-xl:hidden")}>
+      {compact ? (
+        <button
+          ref={button}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
+          onClick={() => setOpen(!open)}
+          className={cx(
+            "relative grid size-11 cursor-pointer place-items-center rounded-full border-2 bg-transparent p-0",
+            open || here ? "border-pos" : "border-line-strong hover:border-muted",
+          )}
+        >
+          {avatar("size-9 text-[13px]")}
+          {plan?.warn && <span aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-event" />}
+        </button>
+      ) : (
+        <button
+          ref={button}
+          type="button"
+          aria-expanded={open}
+          aria-controls={panelId}
+          onClick={() => setOpen(!open)}
+          className={cx(
+            "flex min-h-14 w-full cursor-pointer items-center gap-2.5 rounded-[10px] border px-2.5 py-2 text-left text-fg transition-colors",
+            plan?.warn ? "border-event-dim bg-event-soft" : open || here ? "border-line-strong bg-raised" : "border-line bg-transparent hover:border-line-strong",
+          )}
+        >
+          {avatar("size-8 text-[13px]")}
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="truncate text-[13px] font-semibold">{name}</span>
+            {plan && <span className={cx("truncate text-xs", plan.warn ? "text-event" : "text-muted")}>{plan.text}</span>}
+          </span>
+          <svg {...ICON} width={16} height={16} className={cx("flex-none text-muted transition-transform", !open && "rotate-180")}><polyline points="18 15 12 9 6 15" /></svg>
+        </button>
+      )}
+
+      {open && (
+        <>
+          {/* Màn hẹp: nền tối phía sau bảng, bấm vào thì đóng */}
+          <div aria-hidden="true" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-black/60 xl:hidden" />
+          <div
+            id={panelId}
+            className={cx(
+              "z-40 flex flex-col gap-0.5 border border-line-strong bg-surface p-2 text-fg shadow-2xl",
+              "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:px-4 max-xl:pb-6",
+              "xl:absolute xl:bottom-full xl:left-0 xl:mb-2 xl:w-[280px] xl:rounded-xl",
+            )}
+          >
+            <span aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong xl:hidden" />
+            <div className="mb-1 flex flex-col gap-1 border-b border-line px-2.5 pt-1.5 pb-3">
+              <span className="truncate font-semibold">{name}</span>
+              <span className="text-xs text-muted">
+                {!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : isAdmin ? "Quản trị viên" : "Người dùng"}
+              </span>
+              {sub && sub.status !== "none" && (
+                <span className={cx("mt-1.5 self-start rounded-md px-2 py-0.5 text-xs font-semibold", plan?.warn ? "bg-event-soft text-event" : "bg-pos-soft text-pos-hover")}>
+                  {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>
+                </span>
+              )}
+            </div>
+            <MenuLink href={ACCOUNT_HREF} active={pathname === ACCOUNT_HREF} icon={<svg {...ICON}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}>
+              Tài khoản
+            </MenuLink>
+            <MenuLink href={BILLING_HREF} active={pathname.startsWith(BILLING_HREF)} icon={<svg {...ICON}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}>
+              Gói dịch vụ và hóa đơn
+            </MenuLink>
+            <MenuLink href={ACCOUNT_NOTIFY_HREF} active={pathname === ACCOUNT_NOTIFY_HREF} icon={<svg {...ICON}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>}>
+              Thông báo
+            </MenuLink>
+            {isAdmin && (
+              <MenuLink href={ADMIN_HREF} active={pathname === ADMIN_HREF} icon={<svg {...ICON}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z" /><polyline points="9 12 11 14 15 10" /></svg>}>
+                Quản trị
+              </MenuLink>
+            )}
+            {canLogout && (
+              <div className="mt-1 border-t border-line pt-1">
+                <LogoutButton className="w-full px-2.5" />
+              </div>
+            )}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}

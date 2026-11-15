@@ -3,13 +3,12 @@
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
-import { LogoutButton } from "@/components/auth/LogoutButton";
+import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
-import { fmtDate, fmtInt } from "@/lib/format";
-import type { Subscription, SubscriptionWithAccess } from "@/lib/types";
-import { ADMIN_HREF, BILLING_CHANGED_EVENT, BILLING_HREF, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import type { SubscriptionWithAccess } from "@/lib/types";
+import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -51,83 +50,21 @@ function SubItem({ href, active, children }: { href: string; active: boolean; ch
   );
 }
 
-/** Ô nhỏ cuối menu (màn hình rộng): gói đang dùng và hạn dùng; sắp hết hoặc đã hết hạn thì tô màu cảnh báo. */
-function PlanBadge({ sub }: { sub: Subscription }) {
-  const warn = sub.status === "expiring" || sub.status === "expired";
-  return (
-    <Link
-      href={BILLING_HREF}
-      className={cx(
-        "grid gap-0.5 rounded-[10px] border px-3 py-2.5 text-xs text-muted max-xl:hidden",
-        warn ? "border-event-dim bg-event-soft" : "border-line hover:border-line-strong",
-      )}
-    >
-      {sub.status === "none" ? (
-        <><b className="font-semibold text-fg">Chưa có gói</b>Chọn gói để dùng tiếp</>
-      ) : (
-        <>
-          <b className={cx("font-semibold", warn ? "text-event" : "text-fg")}>{sub.plan_name}</b>
-          {sub.status === "expired"
-            ? <>Đã hết hạn <span className="font-mono">{fmtDate(sub.end)}</span></>
-            : <>Còn {fmtInt(sub.days_left)} ngày · hết hạn <span className="font-mono">{fmtDate(sub.end)}</span></>}
-        </>
-      )}
-    </Link>
-  );
-}
-
-/** Gói khách mời (#59): không có ở bảng giá nên hiện ở menu, cạnh chỗ mục Quản trị; mọi cỡ màn hình.
- *  `compact`: nhãn gọn ở hàng đầu trang khi màn hẹp. Bấm vào mở trang Gói dịch vụ để chọn gói khi sắp hết hạn. */
-function GuestBadge({ sub, compact = false }: { sub: Subscription; compact?: boolean }) {
-  const expired = sub.status === "expired";
-  const warn = expired || sub.status === "expiring";
-  const text = expired ? "đã hết hạn" : `còn ${fmtInt(sub.days_left)} ngày`;
-  return (
-    <Link
-      href={BILLING_HREF}
-      title={expired ? `${sub.plan_name} đã hết hạn ${fmtDate(sub.end)}` : `${sub.plan_name}, hết hạn ${fmtDate(sub.end)}`}
-      className={cx(
-        "items-center rounded-lg border text-xs whitespace-nowrap",
-        compact ? "inline-flex h-9 px-2.5 xl:hidden" : "flex h-11 px-3 max-xl:hidden",
-        warn ? "border-event-dim bg-event-soft text-event" : "border-line text-fg-2 hover:border-line-strong",
-      )}
-    >
-      <b className="font-semibold">{sub.plan_name}</b>
-      <span className={cx(compact && "max-sm:hidden")}>&nbsp;· {text}</span>
-    </Link>
-  );
-}
-
-/** Mục Quản trị (#42): chỉ admin thấy; nằm cạnh nút Đăng xuất để hàng tab của người dùng thường không đổi. */
-function AdminLink({ active, className }: { active: boolean; className?: string }) {
-  return (
-    <Link
-      href={ADMIN_HREF}
-      aria-current={active ? "page" : undefined}
-      className={cx(
-        "inline-flex h-11 items-center gap-2 rounded-lg px-3 text-sm whitespace-nowrap transition-colors max-sm:w-11 max-sm:justify-center max-sm:px-0",
-        active ? "bg-pos-soft font-semibold text-pos-hover" : "font-medium text-fg-2 hover:bg-raised hover:text-fg",
-        className,
-      )}
-    >
-      <svg {...ICON}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z" /><polyline points="9 12 11 14 15 10" /></svg>
-      <span className="max-sm:sr-only">Quản trị</span>
-    </Link>
-  );
-}
-
-/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng, bốn và ba tab). */
+/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng ba tab).
+ *  Tài khoản, gói, thông báo, Quản trị và Đăng xuất nằm trong thẻ tài khoản (#50): cuối cột trái, hoặc nút tròn cạnh logo khi màn hẹp. */
 export function Sidebar() {
   const pathname = usePathname();
   const { symbol } = useParams<{ symbol?: string }>();
   // Nút Đăng xuất chỉ hiện khi máy chủ bật đăng nhập
   const [canLogout, setCanLogout] = useState(false);
+  const [login, setLogin] = useState<string | null>(null);
   // Mục Quản trị: admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên máy này); API vẫn tự kiểm quyền
   const [isAdmin, setIsAdmin] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
     getSession(ctrl.signal).then((s) => {
       setCanLogout(s.enabled && s.authenticated);
+      setLogin(s.enabled ? (s.email ?? s.username) : null);
       setIsAdmin(!s.enabled || s.role === "admin");
     }).catch(() => {});
     return () => ctrl.abort();
@@ -136,8 +73,6 @@ export function Sidebar() {
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
   // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục luôn mở (#43: bản miễn phí giữ được 1 mã)
   const locked = (f: "screener") => sub != null && !sub.access.features[f];
-  // Gói khách mời (#59): cộng một lần khi đăng ký bằng mã mời; hết hạn vẫn hiện để người dùng biết vì sao bị khóa
-  const guest = sub != null && sub.plan_id === "guest" && !isAdmin ? sub : null;
   useEffect(() => {
     if (isBarePage(pathname)) return;
     const ctrl = new AbortController();
@@ -163,13 +98,9 @@ export function Sidebar() {
           </svg>
           <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
         </Link>
-        <div className="flex items-center gap-1 xl:hidden">
-          {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
-          {guest && <GuestBadge sub={guest} compact />}
-          {canLogout && <LogoutButton />}
-        </div>
+        <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
       </div>
-      <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[900px] sm:grid-cols-7 xl:max-w-none xl:grid-cols-1">
+      <nav aria-label="Trang" className="grid grid-cols-3 gap-1 sm:max-w-[780px] sm:grid-cols-6 xl:max-w-none xl:grid-cols-1">
         <NavItem
           href={TODAY_HREF}
           active={pathname === TODAY_HREF}
@@ -218,19 +149,9 @@ export function Sidebar() {
         >
           Khóa học
         </NavItem>
-        <NavItem
-          href={BILLING_HREF}
-          active={pathname.startsWith(BILLING_HREF)}
-          icon={<svg {...ICON}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}
-        >
-          <span className="xl:hidden">Gói</span>
-          <span className="max-xl:hidden">Gói dịch vụ</span>
-        </NavItem>
       </nav>
-      <div className="mt-auto flex flex-col gap-3 max-xl:hidden">
-        {isAdmin && <AdminLink active={pathname === ADMIN_HREF} />}
-        {guest ? <GuestBadge sub={guest} /> : sub && <PlanBadge sub={sub} />}
-        {canLogout && <LogoutButton />}
+      <div className="mt-auto max-xl:hidden">
+        <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
       </div>
     </aside>
   );

@@ -14,6 +14,25 @@ export interface SessionInfo {
   consent_pending: boolean;
 }
 
+/** /api/account: trang Tài khoản (#50). Chỉ thông tin của chính người đang đăng nhập. */
+export interface AccountInfo {
+  /** false: máy chủ chưa bật đăng nhập (chạy trên máy này) */
+  enabled: boolean;
+  login: string;
+  email: string | null;
+  role: "admin" | "user";
+  status: "active" | "pending" | "locked";
+  verified_at: string | null;
+  created: string | null;
+  /** false với admin cấu hình trong .env (đổi bằng scripts/set_password.py) */
+  can_change_password: boolean;
+  /** Phiên còn hiệu lực của tài khoản; null khi chưa bật đăng nhập */
+  sessions: { count: number; current_expires: string | null } | null;
+  /** Số mã ở Nắm giữ và Theo dõi */
+  holdings: number;
+  watchlist: number;
+}
+
 // Điều khoản, quyền riêng tư, miễn trừ (#40)
 export interface LegalDocSummary {
   slug: string;

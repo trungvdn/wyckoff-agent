@@ -21,6 +21,8 @@ Roadmap #34, phần 1: đăng ký bằng email, xác minh email, quên mật kh�
 | Quên mật khẩu | `/quen-mat-khau` | `POST /api/auth/forgot` `{email}` | Luôn trả `{sent: true}`. Không gửi cho email không có tài khoản. Admin đổi mật khẩu bằng script, không qua email |
 | Đặt lại | `/dat-lai-mat-khau?token=` | `POST /api/auth/reset/info`, `POST /api/auth/reset` | Link có hạn 1 giờ, dùng một lần. Đặt xong thì đăng xuất mọi phiên cũ của tài khoản rồi đăng nhập phiên mới |
 
+Khi đã đăng nhập, trang **Tài khoản** (`/tai-khoan`, #50) có đổi mật khẩu và đăng xuất thiết bị khác ([Trang tài khoản](#trang-tài-khoản)).
+
 `/api/auth/session` trả thêm `email`, `role` (`admin` hoặc `user`) và `signup` (`invite`, `open` hoặc `off`).
 
 Token trong link chỉ lưu bản băm SHA-256 trong bảng `auth_tokens`. Trang xác minh và đặt lại xóa token khỏi thanh địa chỉ ngay khi mở.
@@ -36,6 +38,8 @@ Giới hạn tần suất trong bộ nhớ (`wyckoff/web/ratelimit.py`), khóa t
 | Xin mã mời | 5 lần mỗi IP trong 1 giờ; tối đa 500 yêu cầu chờ duyệt (quá thì không ghi thêm, vẫn trả như thường) |
 | Gửi lại link, quên mật khẩu | 10 lần mỗi IP trong 1 giờ; tối đa 3 email cho một địa chỉ trong 15 phút |
 | Xác minh, đặt lại | 20 lần mỗi IP trong 15 phút |
+| Đổi mật khẩu khi đang đăng nhập | 5 lần sai mật khẩu hiện tại cho một tài khoản trong 5 phút (rồi khóa tạm) |
+| Đăng xuất thiết bị khác | 10 lần mỗi tài khoản trong 1 giờ |
 
 - Không lộ email nào đã đăng ký: đăng ký, gửi lại và quên mật khẩu đều trả cùng một kết quả. Email gửi ở nền nên thời gian phản hồi như nhau. Đăng nhập sai tên hay sai mật khẩu đều băm mật khẩu và báo cùng một câu.
 - Bộ đếm mất khi khởi động lại máy chủ và chỉ đúng với một tiến trình API. Giới hạn chung cho `/api/ask` và CSP vẫn thuộc #23.
@@ -98,8 +102,20 @@ Tách dữ liệu theo người dùng bằng bảng mới có `user_key` (là `l
 - Bảng cũ giữ nguyên, không xóa, để quay lại được.
 - Mọi truy vấn của store lọc theo người dùng của phiên (`PortfolioStore.for_user`, `ScanStore.for_user`). Có test chéo: người này không đọc, sửa hay xóa được dữ liệu của người kia.
 
+## Trang tài khoản
+
+Roadmap #50. Giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-tài-khoản-50).
+
+| Thao tác | API | Ghi chú |
+|---|---|---|
+| Xem thông tin | `GET /api/account` | Chỉ của phiên đang dùng: email, vai trò, trạng thái, ngày xác minh, ngày tạo, số phiên còn hiệu lực và hạn phiên này, số mã Nắm giữ và Theo dõi. Không trả chuỗi băm, token hay thông tin thiết bị |
+| Đổi mật khẩu | `POST /api/account/password` `{current, password}` | Cần mật khẩu hiện tại; mật khẩu mới theo quy tắc đăng ký (từ 10 ký tự). Phiên gắn với mật khẩu (`Auth._cred`) nên mọi phiên cũ hết hiệu lực; thiết bị đang dùng nhận phiên mới. Admin trong `.env` trả 403 `admin_env_password`: đổi bằng `scripts/set_password.py` |
+| Đăng xuất thiết bị khác | `POST /api/account/logout-others` `{confirm: true}` | Xóa mọi phiên khác của tài khoản, giữ phiên đang dùng; trả `{closed, sessions}` |
+
+Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migration 3), không thêm cột hay bảng mới.
+
 ## Còn lại
 
 - Đăng nhập bằng Google (#34, PR sau).
 - Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)); phân quyền theo gói ở [subscription.md](subscription.md#phân-quyền).
-- Tự đổi email, đổi mật khẩu khi đang đăng nhập, xóa tài khoản theo yêu cầu.
+- Tự đổi email, xóa tài khoản theo yêu cầu (đổi mật khẩu khi đang đăng nhập đã có ở #50).

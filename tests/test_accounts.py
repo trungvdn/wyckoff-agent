@@ -161,6 +161,73 @@ def test_quen_va_dat_lai_mat_khau(tmp_path, db_url):
     assert login(c, "lan@vidu.vn", "mat-khau-moi-cua-lan").status_code == 200
 
 
+def test_trang_tai_khoan_thong_tin_cua_chinh_minh(tmp_path, db_url):
+    """#50: /api/account chỉ trả thông tin của phiên đang dùng, không có chuỗi băm hay token."""
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    r = c.get("/api/account")
+    assert r.status_code == 200
+    info = r.json()
+    assert info["login"] == "lan@vidu.vn" and info["role"] == "user" and info["status"] == "active"
+    assert info["verified_at"] and info["can_change_password"] is True
+    assert info["holdings"] == 0 and info["watchlist"] == 0
+    assert info["sessions"]["count"] == 1 and info["sessions"]["current_expires"]
+    assert "password_hash" not in json.dumps(info) and "token" not in json.dumps(info)
+    c.cookies.clear()
+    assert c.get("/api/account").status_code == 401
+
+
+def test_doi_mat_khau_khi_dang_nhap(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    other = TestClient(c.app)                                           # thiết bị thứ hai
+    assert login(other, "lan@vidu.vn", PW).status_code == 200
+    assert c.get("/api/account").json()["sessions"]["count"] == 2
+    assert c.post("/api/account/password", json={"current": "sai-mat-khau", "password": "mat-khau-moi-cua-lan"}).status_code == 400
+    assert c.post("/api/account/password", json={"current": PW, "password": "ngan"}).status_code == 422
+    r = c.post("/api/account/password", json={"current": PW, "password": "mat-khau-moi-cua-lan"})
+    assert r.status_code == 200 and r.json()["username"] == "lan@vidu.vn"
+    assert c.get("/api/account").json()["sessions"]["count"] == 1      # thiết bị này nhận phiên mới
+    assert other.get("/api/portfolio").status_code == 401              # thiết bị khác bị đăng xuất
+    c.cookies.clear()
+    assert login(c, "lan@vidu.vn", PW).status_code == 401
+    assert login(c, "lan@vidu.vn", "mat-khau-moi-cua-lan").status_code == 200
+
+
+def test_doi_mat_khau_sai_nhieu_lan_bi_khoa_tam(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    for _ in range(5):
+        assert c.post("/api/account/password", json={"current": "sai", "password": "mat-khau-moi-cua-lan"}).status_code == 400
+    r = c.post("/api/account/password", json={"current": PW, "password": "mat-khau-moi-cua-lan"})
+    assert r.status_code == 429
+
+
+def test_admin_khong_doi_mat_khau_qua_api(tmp_path, db_url):
+    c, _ = make(tmp_path, db_url)
+    assert login(c).status_code == 200
+    agree(c)
+    assert c.get("/api/account").json()["can_change_password"] is False
+    r = c.post("/api/account/password", json={"current": PASSWORD, "password": "mat-khau-moi-khac"})
+    assert r.status_code == 403 and r.json()["code"] == "admin_env_password"
+    assert login(c).status_code == 200
+
+
+def test_dang_xuat_thiet_bi_khac(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    other = TestClient(c.app)
+    assert login(other, "lan@vidu.vn", PW).status_code == 200
+    stranger = TestClient(c.app)
+    new_user(stranger, mailer, "minh@vidu.vn")
+    assert c.post("/api/account/logout-others", json={}).status_code == 422    # cần {confirm: true}
+    r = c.post("/api/account/logout-others", json={"confirm": True})
+    assert r.status_code == 200 and r.json()["closed"] == 1 and r.json()["sessions"]["count"] == 1
+    assert other.get("/api/portfolio").status_code == 401
+    assert c.get("/api/portfolio").status_code == 200
+    assert stranger.get("/api/portfolio").status_code == 200           # phiên của người khác không bị đụng tới
+
+
 def test_admin_khong_dat_lai_qua_email(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     c.post("/api/auth/forgot", json={"email": USER})
