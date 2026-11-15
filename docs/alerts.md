@@ -72,7 +72,7 @@ Sau đó mở Task Scheduler, vào tab Settings của tác vụ và bật **Run 
 
 ## Theo từng tài khoản
 
-Mỗi tài khoản mở **Cài đặt thông báo** (nút chuông cạnh nút Gửi thông báo trên trang Danh mục):
+Mỗi tài khoản mở **Tài khoản > Thông báo** (`/tai-khoan/thong-bao`, từ thẻ tài khoản trên menu hoặc nút chuông cạnh nút Gửi thông báo trên trang Danh mục; trước #50 là hộp thoại ở trang Danh mục):
 
 | Mục | Hành vi |
 |---|---|

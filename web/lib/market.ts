@@ -51,6 +51,9 @@ export function chapterQuizKey(chapter: number): string {
   return `chuong-${chapter}`;
 }
 export const BILLING_HREF = "/goi-dang-ky";
+/** Trang Tài khoản (#50): thông tin tài khoản, gói, bảo mật; thông báo ở trang con. */
+export const ACCOUNT_HREF = "/tai-khoan";
+export const ACCOUNT_NOTIFY_HREF = "/tai-khoan/thong-bao";
 /** Trang quản trị (#42): chỉ admin thấy mục này trên menu, API trả 403 với người khác. */
 export const ADMIN_HREF = "/quan-tri";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */

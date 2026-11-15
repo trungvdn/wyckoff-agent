@@ -110,7 +110,7 @@ function CurrentCard({ sub }: { sub: Subscription }) {
   );
 }
 
-const FEATURE_LABEL: Record<PlanFeature, string> = {
+export const FEATURE_LABEL: Record<PlanFeature, string> = {
   portfolio: "Danh mục, quy tắc bán, cảnh báo",
   screener: "Lọc cổ phiếu",
   exercises: "Bài tập khóa học",

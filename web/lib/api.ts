@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -368,6 +368,21 @@ export function acceptConsent(versions: Record<string, number>) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ confirm: true, versions }),
   });
+}
+
+// Trang Tài khoản (#50) ---------------------------------------------------------
+
+export function getAccount(signal?: AbortSignal) {
+  return request<AccountInfo>(`${base()}/api/account`, { cache: "no-store", signal });
+}
+
+/** Cần mật khẩu hiện tại; xong thì mọi phiên khác bị đăng xuất, thiết bị này nhận phiên mới. */
+export function changePassword(current: string, password: string) {
+  return request<SessionInfo>(`${base()}/api/account/password`, jsonBody("POST", { current, password }));
+}
+
+export function logoutOtherSessions() {
+  return request<{ closed: number; sessions: AccountInfo["sessions"] }>(`${base()}/api/account/logout-others`, jsonBody("POST", { confirm: true }));
 }
 
 // Tài khoản (#34) ---------------------------------------------------------------

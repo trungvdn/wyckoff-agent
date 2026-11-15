@@ -336,6 +336,53 @@ class Auth:
             with self._conn(write=True) as c:
                 c.execute("DELETE FROM sessions WHERE token_hash = ?", (self._digest(token),))
 
+    # Trang Tài khoản (#50) -------------------------------------------------------
+
+    def session_summary(self, account: Account, token: str | None) -> dict[str, object]:
+        """Số phiên còn hiệu lực của tài khoản (chưa hết hạn, khớp mật khẩu hiện tại) và hạn của phiên đang dùng.
+        Không trả token hay thông tin nhận dạng thiết bị."""
+        now = self._now()
+        with self._conn() as c:
+            rows = c.execute("SELECT token_hash, cred, expires FROM sessions WHERE account_id = ? AND expires > ?",
+                             (account.id, now)).fetchall()
+        cred = self._cred(account)
+        live = [r for r in rows if hmac.compare_digest(r[1], cred)]
+        mine = self._digest(token) if token and len(token) <= 200 else None
+        current = next((float(r[2]) for r in live if mine is not None and r[0] == mine), None)
+        return {"count": len(live), "current_expires": _iso(current) if current is not None else None}
+
+    def logout_others(self, account: Account, token: str | None) -> int:
+        """Xóa mọi phiên khác của tài khoản, giữ phiên `token`; trả số phiên đã xóa (kể cả phiên đã hết hiệu lực)."""
+        keep = self._digest(token) if token and len(token) <= 200 else ""
+        with self._conn(write=True) as c:
+            before = c.execute("SELECT COUNT(*) FROM sessions WHERE account_id = ? AND token_hash <> ?",
+                               (account.id, keep)).fetchone()[0]
+            c.execute("DELETE FROM sessions WHERE account_id = ? AND token_hash <> ?", (account.id, keep))
+        return int(before)
+
+    def can_change_password(self, account: Account) -> bool:
+        """Mật khẩu admin cấu hình trong .env đặt bằng scripts/set_password.py, không đổi qua API."""
+        return account.login != self.user
+
+    def change_password(self, account: Account, current: str, password: str) -> Account | None:
+        """Đổi mật khẩu khi đang đăng nhập: cần mật khẩu hiện tại. Mọi phiên của tài khoản bị xóa (phiên gắn với
+        mật khẩu, `_cred`); người gọi tạo phiên mới cho thiết bị đang dùng. Sai mật khẩu hiện tại thì None.
+        Mật khẩu mới không hợp lệ thì SignupError; admin trong .env thì ValueError."""
+        if not self.can_change_password(account):
+            raise ValueError("Mật khẩu admin đặt bằng scripts/set_password.py.")
+        problem = password_problem(password)
+        if problem:
+            raise SignupError(problem)
+        password_hash = hash_password(password, n=self._hash_cost)
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            fresh = self._account(c, "id", account.id)
+            if fresh is None or not fresh.active or not verify_password(current, fresh.password_hash):
+                return None
+            c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (password_hash, fresh.id))
+            c.execute("DELETE FROM sessions WHERE account_id = ?", (fresh.id,))
+            return self._account(c, "id", fresh.id)
+
     # Quản trị (#42) -------------------------------------------------------------
 
     def set_locked(self, login: str, locked: bool) -> Account | None:

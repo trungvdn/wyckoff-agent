@@ -102,6 +102,16 @@ class ResetBody(TokenBody):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
 
 
+class PasswordBody(BaseModel):
+    """Đổi mật khẩu khi đang đăng nhập (#50)."""
+    current: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
+    password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
+
+
+class ConfirmBody(BaseModel):
+    confirm: Literal[True]
+
+
 class AskBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
     timeframe: str = "1D"
@@ -633,6 +643,57 @@ def create_app(settings: Settings | None = None,
             if account is not None and not limiter.hit(f"mail:{account.login}", 3, 900):
                 send_exists(tasks, account)
         return {"sent": True}
+
+    # Trang Tài khoản (#50, docs/accounts.md#trang-tài-khoản) ------------------------
+
+    def session_or_401(request: Request) -> tuple[Account, str]:
+        token = request.cookies.get(COOKIE_NAME) or ""
+        account = auth.session_account(token)
+        if account is None:
+            raise HTTPException(401, "Chưa đăng nhập hoặc phiên đã hết hạn.")
+        return account, token
+
+    @app.get("/api/account")
+    def account_info(request: Request) -> dict[str, Any]:
+        """Thông tin của chính tài khoản đang đăng nhập; không trả chuỗi băm, token hay dữ liệu danh mục (chỉ số mã)."""
+        counts = {"holdings": len(my_portfolio().list()), "watchlist": len(my_watchlist().list())}
+        if not auth.enabled:
+            return {"enabled": False, "login": LOCAL_USER, "email": None, "role": "admin", "status": "active",
+                    "verified_at": None, "created": None, "can_change_password": False, "sessions": None, **counts}
+        account, token = session_or_401(request)
+        return {"enabled": True, "login": account.login, "email": account.email, "role": account.role,
+                "status": account.status, "verified_at": account.verified_at, "created": account.created,
+                "can_change_password": auth.can_change_password(account),
+                "sessions": auth.session_summary(account, token), **counts}
+
+    @app.post("/api/account/password")
+    def account_password(body: PasswordBody, request: Request, response: Response) -> dict[str, Any]:
+        """Cần mật khẩu hiện tại. Mọi phiên cũ (kể cả thiết bị khác) hết hiệu lực; thiết bị này nhận phiên mới."""
+        require_accounts()
+        account, _ = session_or_401(request)
+        if not auth.can_change_password(account):
+            raise CodedError(403, "Mật khẩu admin đặt bằng scripts/set_password.py.", "admin_env_password")
+        key = f"password-fail:{account.login}"
+        wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 5)
+        if wait:
+            raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+        try:
+            updated = auth.change_password(account, body.current, body.password)
+        except SignupError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if updated is None:
+            limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 5)
+            raise CodedError(400, "Mật khẩu hiện tại không đúng.", "wrong_password")
+        limiter.reset(key)
+        set_session_cookie(response, updated)
+        return session_view(updated)
+
+    @app.post("/api/account/logout-others")
+    def account_logout_others(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        require_accounts()
+        account, token = session_or_401(request)
+        throttle(f"logout-others:{account.login}", 10, 3600)
+        return {"closed": auth.logout_others(account, token), "sessions": auth.session_summary(account, token)}
 
     # Điều khoản, quyền riêng tư, miễn trừ (#40) --------------------------------
 

@@ -5,7 +5,7 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
@@ -108,7 +108,7 @@ export function Header() {
   const pathname = usePathname();
   // Trang danh mục và trang lọc tự có hàng tiêu đề, gồm pill trạng thái; trang đăng nhập không có thanh này
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
-  if (pathname.startsWith(PORTFOLIO_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF) return null;
+  if (pathname.startsWith(PORTFOLIO_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF)) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   return (

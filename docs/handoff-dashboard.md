@@ -8,7 +8,9 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thành phần | File | Loại |
 |---|---|---|
 | Layout gốc: font, Sidebar, Header, Footer, StatusProvider | `app/layout.tsx` | Server |
-| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục (mục con Nắm giữ, Theo dõi khi rộng từ 1280px) / Lọc cổ phiếu / Cổ phiếu / Khóa học / Gói dịch vụ, ô hạn dùng của gói) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/subscription` |
+| Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục (mục con Nắm giữ, Theo dõi khi rộng từ 1280px) / Lọc cổ phiếu / Cổ phiếu / Khóa học, thẻ tài khoản) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/auth/session`, `/api/subscription` |
+| Thẻ tài khoản (#50): email, gói và số ngày còn lại; menu Tài khoản / Gói dịch vụ và hóa đơn / Thông báo / Quản trị / Đăng xuất | `components/account/AccountMenu.tsx` | Client |
+| Trang Tài khoản `/tai-khoan` (Tổng quan) và `/tai-khoan/thong-bao` | `app/tai-khoan/`, `components/account/*` | Server + client (đổi mật khẩu, đăng xuất thiết bị khác, cài đặt thông báo) |
 | Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -47,7 +49,7 @@ mọi số hiển thị lấy từ API.
 
 ## Layout
 
-- Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên; hẹp hơn thì thành logo và hàng năm tab ở đầu trang (điện thoại: chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
+- Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên, thẻ tài khoản ở cuối; hẹp hơn thì thành logo, nút tài khoản tròn bên phải và hàng sáu tab ở đầu trang (điện thoại: hai hàng ba tab, chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
 - Container nội dung: `max-width: 1384px`, căn giữa phần còn lại, padding `24px 28px 32px`, khoảng cách khối `--sp-5` (20px).
 - Hàng chính: grid `minmax(0,2fr) minmax(0,1fr)`: biểu đồ (≈2/3) | cột phải (Pha hiện tại, Sự kiện).
 - Dưới biểu đồ: thẻ Kịch bản rộng hết hàng, rồi Hỏi Agent.
@@ -185,6 +187,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
+| GET | `/api/account` | Trang Tài khoản (#50): `enabled`, `login`, `email`, `role`, `status`, `verified_at`, `created`, `can_change_password` (false với admin trong `.env`), `sessions` (`count`, `current_expires`), số mã `holdings`, `watchlist`. Không có chuỗi băm hay token ([chi tiết](accounts.md#trang-tài-khoản)) |
+| POST | `/api/account/password`, `/api/account/logout-others` | Đổi mật khẩu `{current, password}`: đăng xuất mọi phiên rồi cấp phiên mới cho thiết bị này; 400 `wrong_password`, 403 `admin_env_password`, 422 mật khẩu mới không hợp lệ, 429 sau 5 lần sai. Đăng xuất thiết bị khác `{confirm: true}` trả `{closed, sessions}` |
 | POST | `/api/auth/signup`, `/api/auth/verify`, `/api/auth/resend`, `/api/auth/forgot`, `/api/auth/reset/info`, `/api/auth/reset`, `/api/auth/invite-request` | Xin mã mời (#59), đăng ký bằng email và mã mời, xác minh, gửi lại link, quên và đặt lại mật khẩu. Không cần đăng nhập, có giới hạn tần suất; lỗi có mã trả `{detail, code}` ([chi tiết](accounts.md)) |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
 | GET | `/api/courses/{course_id}/links` | Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học ([chi tiết](course.md#liên-kết-từ-dashboard)) |
@@ -319,6 +323,19 @@ Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`
 | `/quen-mat-khau` | Ô Email; luôn báo "Nếu email này có tài khoản, link đặt lại đã được gửi" |
 | `/dat-lai-mat-khau?token=` | Hiện email của tài khoản, Mật khẩu mới kèm thanh độ dài, Nhập lại; báo khi hai ô khác nhau. Lưu xong thì vào trang chủ. Link hỏng thì có link nhận link mới |
 
+### Trang Tài khoản (#50)
+
+Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu đề nên `Header` trả `null`. Hàng tab: Tổng quan, Thông báo, Gói dịch vụ (mở `/goi-dang-ky`).
+
+| Khối | Hành vi |
+|---|---|
+| Thẻ tài khoản ở menu | Màn hình rộng: cuối cột trái, chữ cái đầu của email, email, "tên gói · còn N ngày" (Khách mời cũng hiện ở đây); tô màu cảnh báo khi sắp hết hoặc đã hết hạn. Bấm mở menu nổi phía trên. Màn hẹp: nút tròn cạnh logo (chấm vàng khi sắp hết hạn), mở bảng từ dưới lên có nền tối. Esc, bấm ra ngoài hay chọn mục thì đóng. Chưa bật đăng nhập: "Máy này", không có Đăng xuất |
+| Thông tin tài khoản | Email kèm nhãn Đã xác minh, vai trò, ngày tạo, cách đăng nhập |
+| Gói dịch vụ | Gói đang dùng và ngày hết hạn, lượt hỏi Agent hôm nay (thanh tiến độ, hoặc Không giới hạn), số mã Nắm giữ · Theo dõi so với giới hạn của gói, các tính năng đã mở; nút Gia hạn hoặc đổi gói |
+| Bảo mật (`#bao-mat`) | Đổi mật khẩu (mật khẩu hiện tại, mới, nhập lại; báo khi hai ô khác nhau); admin trong `.env` chỉ có dòng hướng dẫn `scripts/set_password.py`. Số phiên đang mở, hạn phiên này; "Đăng xuất thiết bị khác" cần bấm xác nhận, tắt khi chỉ có một phiên; nút Đăng xuất |
+| Điều khoản và dữ liệu (`#dieu-khoan`) | Ba văn bản kèm bản và ngày đã đồng ý gần nhất |
+| `/tai-khoan/thong-bao` | Nội dung hộp thoại Cài đặt thông báo cũ (Telegram, Email, Nội dung) thành ba thẻ. Nút chuông ở trang Danh mục mở trang này |
+
 ## Văn bản pháp lý và trang đồng ý
 
 Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu trái và thanh mã (`isBarePage` trong `lib/market.ts`).
@@ -346,7 +363,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 | Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
 | Danh sách theo dõi (#43) | Trang `/danh-muc/theo-doi` (`components/watchlist/WatchlistView.tsx`), hàng tab Nắm giữ / Theo dõi ở đầu cả hai trang Danh mục (`components/portfolio/PortfolioTabs.tsx`), nút ☆ Theo dõi ở trang cổ phiếu và hàng Lọc cổ phiếu (`components/watchlist/WatchButton.tsx`) ([chi tiết](watchlist.md)) |
 | Cần gói (#36) | Trang Danh mục, Lọc cổ phiếu, Bài tập, bài và kiểm tra của chương chưa mở hiện thẻ "Cần gói dịch vụ" (`components/billing/PlanRequired.tsx`): lý do từ API, nút Xem các gói. Thẻ chọn gói ghi quyền của từng gói. Menu trái có biểu tượng khóa cạnh mục chưa mở; mục lục khóa học khóa chương chưa mở ([phân quyền](subscription.md#phân-quyền)) |
-| Menu trái | Mục "Gói dịch vụ" ("Gói" trên màn hình hẹp, menu thành 2 hàng 3 cột dưới 640px). Màn hình rộng có ô nhỏ cuối menu: gói, số ngày còn lại, ngày hết hạn; tô màu cảnh báo khi sắp hết hoặc đã hết hạn |
+| Menu trái | Từ #50 không còn mục "Gói dịch vụ" riêng: mở từ thẻ tài khoản (Gói dịch vụ và hóa đơn) hoặc tab Gói dịch vụ của trang Tài khoản. Thẻ tài khoản hiện gói, số ngày còn lại, tô màu cảnh báo khi sắp hết hoặc đã hết hạn ([Trang Tài khoản](#trang-tài-khoản-50)) |
 
 ## Trang quản trị
 
