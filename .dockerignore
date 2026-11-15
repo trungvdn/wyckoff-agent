@@ -9,5 +9,6 @@
 !scripts/grant_plan.py
 !scripts/invite.py
 !scripts/scan_market.py
+!scripts/send_alerts.py
 **/__pycache__
 **/*.pyc

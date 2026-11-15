@@ -38,6 +38,9 @@ services:
       WYCKOFF_SMTP_SECURITY: ${WYCKOFF_SMTP_SECURITY:-starttls}
       WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
       WYCKOFF_LEGAL_CONTACT: ${WYCKOFF_LEGAL_CONTACT:-}
+      # Cảnh báo Telegram (docs/alerts.md#trên-vm-azure): token trong Key Vault, chat ID của chủ hệ thống không bí mật
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      WYCKOFF_ALERT_NEAR: ${WYCKOFF_ALERT_NEAR:-1}
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
@@ -48,6 +51,7 @@ services:
       - {source: wyckoff_auth_password_hash, target: WYCKOFF_AUTH_PASSWORD_HASH}
       - {source: anthropic_api_key, target: ANTHROPIC_API_KEY}
       - {source: wyckoff_smtp_password, target: WYCKOFF_SMTP_PASSWORD}
+      - {source: telegram_bot_token, target: TELEGRAM_BOT_TOKEN}
       - {source: wyckoff_data_key, target: WYCKOFF_DATA_KEY}
       - {source: wyckoff_data_key_old, target: WYCKOFF_DATA_KEY_OLD}
     volumes:
@@ -100,6 +104,8 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/ANTHROPIC_API_KEY
   wyckoff_smtp_password:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_SMTP_PASSWORD
+  telegram_bot_token:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TELEGRAM_BOT_TOKEN
   wyckoff_data_key:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DATA_KEY
   wyckoff_data_key_old:

@@ -1,0 +1,11 @@
+# Lịch cho wyckoff-alerts.service: 16:25 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau đồng bộ giá lúc 15:45 và lượt quét 16:15.
+# VM chạy giờ UTC nên ghi rõ múi giờ. Persistent: VM tắt lúc đến giờ thì chạy bù một lượt khi bật lại.
+[Unit]
+Description=Wyckoff: lịch cảnh báo sau phiên
+
+[Timer]
+OnCalendar=Mon..Fri 16:25 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target
