@@ -37,7 +37,7 @@ Xu hướng kết thúc mà chưa đủ điều kiện thì giữ nguyên tiềm
 
 ## Biên range theo close
 
-`ranges.pivot_source: close` trong `config/v3.yaml`, dùng cho dashboard và `run.py`. `Config()` và `config/default.yaml` giữ `high_low`, nên `backtest.py`, `config/h*.yaml` và test tái lập như cũ. Muốn dashboard dùng cấu hình mặc định: đặt `WYCKOFF_CONFIG` rỗng.
+`ranges.pivot_source: close` trong `config/v3.yaml`, dùng cho dashboard và `run.py`. Từ 16/11/2026 (#52), pivot của close chỉ dùng để tìm cửa sổ range; biên là High cao nhất, Low thấp nhất của cửa sổ (`ranges.boundary: structural`, [định nghĩa](stage-definitions.md#biên-trading-range)). Số đo khám phá bên dưới đo trước ngày đó. `Config()` và `config/default.yaml` giữ `high_low`, nên `backtest.py`, `config/h*.yaml` và test tái lập như cũ. Muốn dashboard dùng cấu hình mặc định: đặt `WYCKOFF_CONFIG` rỗng.
 
 ## Số đo khám phá
 

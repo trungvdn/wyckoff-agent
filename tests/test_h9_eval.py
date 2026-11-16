@@ -117,6 +117,7 @@ def test_variant_config_only_changes_range_formation(h9):
     assert (a.ranges.exit_atr, a.ranges.exit_bars, a.ranges.max_height_atr) == (Config().ranges.exit_atr, Config().ranges.exit_bars, Config().ranges.max_height_atr)
     v3 = h9.variant_config("H9b", "v3")
     assert v3.ranges.pivot_source == "close" and v3.ranges.contraction_lookback == 60 and v3.ranges.min_bars == 30
+    assert v3.ranges.boundary == "pivot"  # tái lập H9: v3 trước #52
 
 
 def test_one_runs_real_and_placebo_on_a_cache_file(h9, tmp_path):

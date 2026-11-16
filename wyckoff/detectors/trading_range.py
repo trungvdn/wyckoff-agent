@@ -11,7 +11,10 @@ Duyệt từng phiên t:
     * H9 (docs/h9-preregistration.md, mặc định tắt): `min_boundary_touches` swing trong `touch_tolerance_atr` ATR quanh mỗi biên;
       `contraction_lookback` > 0 thì thêm ATR_t <= `contraction_max_atr_ratio` x ATR trung bình của đoạn trước s, và volume
       trung bình của [s, t] không cao hơn đoạn trước s
-  -> range được xác nhận tại t, biên cố định từ đây. Bối cảnh (sau nhịp giảm / sau nhịp tăng /
+    * `boundary: structural` (#52): resistance = High cao nhất, support = Low thấp nhất của mọi phiên trong [s, t]
+      (Structural Boundary); cửa sổ vẫn tìm bằng swing như trên
+  -> range được xác nhận tại t, biên cố định từ đây: râu vượt biên về sau mà close không được chấp nhận ngoài biên
+  (quy tắc thoát bên dưới) không nới biên. Acceptance Boundary (phân vị close, chỉ ghi nhận) chốt cùng lúc. Bối cảnh (sau nhịp giảm / sau nhịp tăng /
   trung tính / chưa rõ) tính từ lợi suất `context_lookback` phiên trước s.
 - Đang có range: nếu close vượt resistance + exit_atr*ATR (hoặc dưới support - exit_atr*ATR)
   exit_bars phiên liên tiếp thì range kết thúc tại phiên trước chuỗi đó, xác nhận tại t.
@@ -25,7 +28,7 @@ from dataclasses import dataclass, replace
 import numpy as np
 import pandas as pd
 
-from wyckoff.config import RangeConfig
+from wyckoff.config import RANGE_BOUNDARIES, RangeConfig
 from wyckoff.detectors.models import CTX_AFTER_DECLINE, CTX_AFTER_RISE, CTX_NEUTRAL, CTX_UNKNOWN, Swing, TradingRange
 
 
@@ -46,8 +49,10 @@ def _slope(values: np.ndarray) -> float:
 def _try_form_range(
     t: int, swings: list[Swing], close: np.ndarray, atr_t: float, cfg: RangeConfig,
     atr: np.ndarray | None = None, volume: np.ndarray | None = None,
+    high: np.ndarray | None = None, low: np.ndarray | None = None,
 ) -> tuple[int, float, float] | None:
-    """`atr`, `volume`: chỉ cần khi bật `contraction_lookback` (H9b); mọi phép tính chỉ đọc các phiên <= t."""
+    """`atr`, `volume`: chỉ cần khi bật `contraction_lookback` (H9b); `high`, `low`: chỉ cần khi `boundary` là
+    `structural` (#52). Mọi phép tính chỉ đọc các phiên <= t."""
     for j in range(len(swings)):
         window = swings[j:]
         s_idx = window[0].idx
@@ -57,7 +62,11 @@ def _try_form_range(
         lows = [s.price for s in window if s.kind == "low"]
         if len(highs) < cfg.min_swing_highs or len(lows) < cfg.min_swing_lows:
             continue
-        resistance, support = max(highs), min(lows)
+        if cfg.boundary == "structural" and high is not None and low is not None:
+            # Structural Boundary: High cao nhất và Low thấp nhất của mọi phiên trong [s, t], kể cả phiên không phải pivot
+            resistance, support = float(high[s_idx:t + 1].max()), float(low[s_idx:t + 1].min())
+        else:
+            resistance, support = max(highs), min(lows)
         if resistance - support > cfg.max_height_atr * atr_t:
             continue
         if cfg.min_boundary_touches > 0:
@@ -102,9 +111,21 @@ def detect_trading_ranges(
 ) -> list[TradingRange]:
     """`df` phải có cột `atr` (từ add_indicators)."""
     cfg = cfg or RangeConfig()
+    if cfg.boundary not in RANGE_BOUNDARIES:
+        raise ValueError(f"ranges.boundary không hợp lệ: {cfg.boundary!r}, chọn một trong {RANGE_BOUNDARIES}")
+    if not 0 < cfg.acceptance_quantile < 0.5:
+        raise ValueError(f"ranges.acceptance_quantile phải trong (0; 0,5): {cfg.acceptance_quantile!r}")
     close = df["close"].to_numpy(dtype=float)
     atr = df["atr"].to_numpy(dtype=float)
     volume = df["volume"].to_numpy(dtype=float) if cfg.contraction_lookback > 0 else None
+    structural = cfg.boundary == "structural"
+    high = df["high"].to_numpy(dtype=float) if structural else None
+    low = df["low"].to_numpy(dtype=float) if structural else None
+
+    def acceptance(s_idx: int, t: int) -> dict[str, float]:
+        seg = close[s_idx:t + 1]
+        q = cfg.acceptance_quantile
+        return {"upper_acceptance": float(np.quantile(seg, 1 - q)), "lower_acceptance": float(np.quantile(seg, q))}
     dates = df.index
     n = len(df)
     swings = sorted(swings, key=lambda s: s.idx)
@@ -128,6 +149,7 @@ def detect_trading_ranges(
                     end_idx=t, end_date=dates[t], confirmed_idx=t, confirmed_date=dates[t],
                     support=anchor.support, resistance=anchor.resistance, atr_at_confirm=float(atr[t]),
                     context=context, prior_return=prior_return, anchored=True,  # type: ignore[arg-type]
+                    **acceptance(anchor.start_idx, t),
                 )
                 outside_dir, outside_count = None, 0
                 continue
@@ -135,7 +157,7 @@ def detect_trading_ranges(
                 s for s in swings
                 if s.confirmed_idx <= t and s.idx > last_end_idx and s.idx >= t - cfg.max_lookback
             ]
-            found = _try_form_range(t, avail, close, atr[t], cfg, atr, volume)
+            found = _try_form_range(t, avail, close, atr[t], cfg, atr, volume, high, low)
             if found:
                 s_idx, support, resistance = found
                 context, prior_return = classify_context(close, s_idx, cfg)
@@ -144,6 +166,7 @@ def detect_trading_ranges(
                     end_idx=t, end_date=dates[t], confirmed_idx=t, confirmed_date=dates[t],
                     support=support, resistance=resistance, atr_at_confirm=float(atr[t]),
                     context=context, prior_return=prior_return,  # type: ignore[arg-type]
+                    **acceptance(s_idx, t),
                 )
                 outside_dir, outside_count = None, 0
             continue

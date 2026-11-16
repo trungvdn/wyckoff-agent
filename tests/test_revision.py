@@ -49,6 +49,7 @@ def test_find_swings_source_close_uses_close_series() -> None:
 def test_default_config_stays_high_low_v3_uses_close() -> None:
     assert Config().ranges.pivot_source == "high_low"
     assert load_config("config/v3.yaml").ranges.pivot_source == "close"
+    assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "structural"  # #52
     assert replace(load_config("config/v3.yaml"), ranges=Config().ranges) == Config()
 
 
@@ -1849,7 +1850,10 @@ def test_log_upthrust_is_reassessed_and_view_shows_only_new_ones() -> None:
     from wyckoff.agent.payload import build_payload
     from wyckoff.web.viewmodel import build_view
 
-    res = analyze(make_wyckoff_accumulation(), load_config("config/v3.yaml"))
+    # Biên theo pivot của close: DEMO có upthrust trong nhật ký. Với biên cấu trúc của v3 (#52) resistance là High cao
+    # nhất nên DEMO không còn cú vượt nào để kiểm tra việc đánh giá lại.
+    v3 = load_config("config/v3.yaml")
+    res = analyze(make_wyckoff_accumulation(), replace(v3, ranges=replace(v3.ranges, boundary="pivot")))
     log = [e for e in res.events if e.kind in (EventType.UT, EventType.UTAD)]
     new = {(e.range_id, e.idx) for e in res.revision.events if e.kind in (EventType.UT, EventType.UTAD)}
     assert log and all(res.revision.status_of(e) == REJECTED for e in log if (e.range_id, e.idx) not in new)
