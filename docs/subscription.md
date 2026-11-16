@@ -70,7 +70,7 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 
 - Không gọi mạng. Khóa ký sinh ngẫu nhiên mỗi lần khởi động máy chủ.
 - Nút "Giả lập đã thanh toán" (`POST /api/orders/{id}/simulate-paid`) dựng một thông báo giống cổng thật, ký bằng khóa đó rồi cho đi qua đúng đường kiểm tra chữ ký và cộng hạn như webhook thật.
-- Route này trả 404 khi dùng cổng thật.
+- Route này trả 404 khi dùng cổng thật. Chỉ admin dùng được: người dùng khác, kể cả khách mời, nhận 403 `admin_required`, và `GET /api/billing` trả `can_simulate: false` nên giao diện ẩn nút.
 
 ## PayOS
 

@@ -1101,6 +1101,7 @@ export interface Billing {
   user: string;
   gateway: string;
   sandbox: boolean;
+  can_simulate: boolean;   // chỉ admin trên cổng giả lập thấy nút "Giả lập đã thanh toán"
   today: string;
   subscription: Subscription;
   access: Access;

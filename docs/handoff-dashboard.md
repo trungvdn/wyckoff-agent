@@ -212,7 +212,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | – | Route cần gói | 403 `{detail, code: "plan_required", feature, chapter}` khi gói hiện tại chưa mở tính năng hoặc chương đó ([phân quyền](subscription.md#phân-quyền)) |
 | GET, POST | `/api/orders` | Lịch sử đơn; tạo đơn `{plan_id, confirm: true}` → đơn kèm `qr`, `transfer_note`, `expires` |
 | GET | `/api/orders/{id}` | Trạng thái đơn (`pending`, `paid`, `expired`, `canceled`, `failed`), trang hỏi lại mỗi 3 giây |
-| POST | `/api/orders/{id}/cancel`, `/api/orders/{id}/simulate-paid` | Hủy đơn đang chờ; giả lập đã nhận tiền `{confirm: true}` (chỉ cổng giả lập) |
+| POST | `/api/orders/{id}/cancel`, `/api/orders/{id}/simulate-paid` | Hủy đơn đang chờ; giả lập đã nhận tiền `{confirm: true}` (chỉ cổng giả lập và chỉ admin; `/api/billing` có `can_simulate`) |
 | POST | `/api/payments/webhook` | Cổng thanh toán báo kết quả; chỉ nhận chữ ký hợp lệ (400 nếu sai). Không cần đăng nhập |
 | GET | `/api/invoices/{id}` | Phiếu thu của đơn đã thanh toán |
 | GET | `/api/quote/{symbol}` | Giá đóng cửa gần nhất: `{symbol, close, as_of}` |

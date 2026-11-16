@@ -347,3 +347,21 @@ def test_bai_tap_tach_theo_nguoi_dung(tmp_path, db_url):
     c.cookies.clear()
     c.cookies.update(a_cookie)
     assert c.get("/api/courses/wyckoff/exercises/demo").json()["attempt"]["count"] == 1
+
+
+def test_gia_lap_da_thanh_toan_chi_cho_admin(tmp_path, db_url):
+    """Người dùng thường (kể cả khách mời) không tự cấp gói bằng nút giả lập; admin vẫn dùng được."""
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    agree(c)
+    assert c.get("/api/billing").json()["can_simulate"] is False
+    order = c.post("/api/orders", json={"plan_id": "month", "confirm": True}).json()
+    r = c.post(f"/api/orders/{order['id']}/simulate-paid", json={"confirm": True})
+    assert r.status_code == 403 and r.json()["code"] == "admin_required"
+    assert c.get("/api/subscription").json()["status"] == "none"
+    c.cookies.clear()
+    assert login(c, USER, PASSWORD).status_code == 200
+    agree(c)
+    assert c.get("/api/billing").json()["can_simulate"] is True
+    order = c.post("/api/orders", json={"plan_id": "month", "confirm": True}).json()
+    assert c.post(f"/api/orders/{order['id']}/simulate-paid", json={"confirm": True}).status_code == 200
