@@ -168,7 +168,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `_range_verdicts` trong `wyckoff/r
 
 | Yếu tố | Cách đo |
 |---|---|
-| Có Markdown trước đó | Close đầu range thấp hơn close cao nhất 120 phiên trước từ 15%, và một trong: xu hướng trước range là Markdown, SMA50 đang giảm, có SC xác nhận gần đầu range |
+| Có Markdown trước đó | Close đầu range thấp hơn close cao nhất 120 phiên trước từ 15%, và một trong: xu hướng trước range là Markdown, SMA50 đang giảm, có SC xác nhận gần đầu range. Dashboard (`acc_markdown_context`, từ 16/11/2026): xu hướng trước range là Markdown thì đủ, không đòi mức giảm 15%; mức giảm chỉ bắt buộc khi bối cảnh dựa vào SMA50 hoặc SC |
 | Áp lực bán suy yếu | Phiên giảm gần đây có volume hoặc biên độ không cao hơn đoạn 20 phiên trước range; 10 phiên gần nhất không close dưới support − 0,5 ATR |
 | TR được duy trì | Range còn hoạt động; hoặc đã thoát lên; hoặc thoát xuống nhưng Markdown đang bị bác bỏ. Markdown được mở lại thì điều kiện này không còn đạt |
 | Hấp thụ cung | Có phiên volume >= 1,5 lần ở nửa dưới range, với close_pos >= 0,5 hoặc giá chỉ đổi dưới 0,5 ATR; hoặc có SC, ST, Spring, Test đã xác nhận làm bằng chứng |
@@ -244,6 +244,8 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 | Mọi range thoát lên | 52,8% | 53,5% |
 
 Các tỷ lệ gần như bằng placebo, nên định nghĩa này mô tả hành vi của quy tắc, chưa phân biệt được thị trường thật với dữ liệu xáo trộn, và Developing chưa cho thông tin về hướng thoát. Nhóm Confirmed có LPS cho lợi suất +11,7% (n = 89), nhưng placebo cũng +12,1% (n = 56), nên đó chủ yếu là hiệu ứng cơ học.
+
+**Bối cảnh Markdown không đòi mức giảm (16/11/2026):** `python scripts/event_explore.py --event lps --cache-dir output/h8/cache` (biên cấu trúc #52, cùng lúc bật LPS xuyên nhẹ). Range có nhãn Accumulation từ 2018 tăng từ 2.488 lên 3.153 (+26,7%), từng Confirmed từ 1.046 lên 1.399; placebo tăng từ 2.761 lên 3.357 (+21,6%), từng Confirmed từ 1.105 lên 1.379. Mức tăng trên placebo gần tương đương, nên quy tắc mới chủ yếu gán nhãn cho nhiều range hơn, không phân biệt tốt hơn. Ví dụ VJC: TR 28/07–18/09/2026 sau Markdown, giảm 14,2% (dưới 15%) nên trước đây hiện `TR ?`; nay là Initial Accumulation, Confirmed 02/10/2026, dải kéo tới LPS 07/10/2026.
 
 ## Markup
 

@@ -50,7 +50,9 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     assert Config().ranges.pivot_source == "high_low"
     assert load_config("config/v3.yaml").ranges.pivot_source == "close"
     assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "structural"  # #52
-    assert replace(load_config("config/v3.yaml"), ranges=Config().ranges) == Config()
+    v3 = load_config("config/v3.yaml")
+    # Ngoài ranges, v3 chỉ đổi hai khóa revision (chỉ ghi nhận, 16/11/2026)
+    assert replace(v3, ranges=Config().ranges, revision=replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False)) == Config()
 
 
 def test_unknown_pivot_source_rejected() -> None:
@@ -1150,6 +1152,73 @@ def test_lps_candidate_rejected_when_support_breaks(pullback: list[float], why: 
     assert not _lps_reclaim(res)
     cand = _lps_candidates(res)
     assert cand and why in cand[0].history[-1].reason
+
+
+def _reclaim_cfg(bars: int = 10) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, lps_reclaim_bars=bars))
+
+
+def test_lps_xuyen_nhe_roi_lay_lai_ho_tro_van_la_lps() -> None:
+    """lps_reclaim_bars > 0: 5 close liên tiếp hơi dưới hỗ trợ, rồi lấy lại hỗ trợ và cầu quay lại: vẫn là LPS.
+    Mặc định (hành vi cũ) cùng dữ liệu bị bác bỏ vì quá 4 close liên tiếp dưới hỗ trợ."""
+    pullback = PULLBACK + [21.85] * 5
+    vols = PULL_VOLS + [0.4] * 5
+    df, back = _sos_then_pullback(pullback=pullback, vols=vols, after=[22.1, 22.9, 23.5])   # phiên `back` lấy lại hỗ trợ, cầu quay lại
+    old = analyze(df, _cfg())
+    assert not _lps_reclaim(old) and "liên tiếp" in _lps_candidates(old)[0].history[-1].reason
+    res = analyze(df, _reclaim_cfg())
+    lps = _lps_reclaim(res)
+    assert len(lps) == 1 and lps[0].confirmed_idx == back
+    assert lps[0].details["reclaim_date"] == f"{df.index[back]:%Y-%m-%d}" and lps[0].details["depth_close_pct"] > 0
+
+
+def test_lps_xac_nhan_can_close_tren_ho_tro() -> None:
+    """Phiên tăng vượt high ứng viên nhưng close còn dưới hỗ trợ chưa xác nhận LPS; cửa sổ chờ cầu chưa chạy khi còn dưới hỗ trợ."""
+    pullback = PULLBACK + [21.6, 21.97]    # 21,97 vượt high ứng viên (21,95), volume lớn, nhưng vẫn dưới hỗ trợ 22
+    vols = PULL_VOLS + [0.3, 3.0]
+    df, back = _sos_then_pullback(pullback=pullback, vols=vols, demand_vol=None, after=[21.8, 21.7, 21.8, 21.75, 21.8, 21.7, 22.4, 23.0])
+    df.loc[df.index[back + 6], "volume"] = 3_000_000.0
+    lps = _lps_reclaim(analyze(df, _reclaim_cfg()))
+    assert len(lps) == 1 and lps[0].confirmed_idx == back + 6 and back + 6 - lps[0].idx > 5
+
+
+def test_lps_khong_lay_lai_ho_tro_trong_n_phien_bi_bac_bo() -> None:
+    pullback = PULLBACK + [21.85] * 4
+    vols = PULL_VOLS + [0.4] * 4
+    df, _ = _sos_then_pullback(pullback=pullback, vols=vols, demand_vol=None, after=[21.85, 21.8, 21.85])
+    res = analyze(df, _reclaim_cfg(5))
+    assert not _lps_reclaim(res)
+    assert "không lấy lại hỗ trợ" in _lps_candidates(res)[0].history[-1].reason
+
+
+def test_lps_xuyen_sau_van_bi_bac_bo_khi_bat_lay_lai_ho_tro() -> None:
+    df, _ = _sos_then_pullback(pullback=PULLBACK + [20.8], vols=PULL_VOLS + [0.4], demand_vol=None, after=[21.8, 22.5])
+    res = analyze(df, _reclaim_cfg())
+    assert not _lps_reclaim(res) and "sâu hơn" in _lps_candidates(res)[0].history[-1].reason
+
+
+@pytest.mark.parametrize("markdown_ctx", [False, True])
+def test_boi_canh_markdown_khong_doi_muc_giam(markdown_ctx: bool) -> None:
+    """Range sau Markdown nhưng mức giảm chưa tới sc.min_decline: mặc định không xét Accumulation;
+    acc_markdown_context bật thì Markdown đủ làm bối cảnh."""
+    df, _ = _sos_then_pullback(prefix=DECLINE)
+    base = analyze(df, _cfg())
+    rid = _lps_reclaim(base)[0].range_id
+    assert rid in base.revision.range_verdicts
+    cfg = _cfg()
+    cfg = replace(cfg, sc=replace(cfg.sc, min_decline=0.95), revision=replace(cfg.revision, acc_markdown_context=markdown_ctx))
+    got = analyze(df, cfg).revision.range_verdicts.get(rid)
+    if markdown_ctx:
+        assert got is not None and got.structure_type == "Initial Accumulation" and "Markdown trước range" in got.history[0].reason
+    else:
+        assert got is None
+
+
+def test_v3_bat_lps_lay_lai_ho_tro_va_boi_canh_markdown() -> None:
+    v3 = load_config("config/v3.yaml")
+    assert Config().revision.lps_reclaim_bars == 0 and not Config().revision.acc_markdown_context
+    assert v3.revision.lps_reclaim_bars == 10 and v3.revision.acc_markdown_context
 
 
 def test_lps_not_confirmed_without_reaction() -> None:

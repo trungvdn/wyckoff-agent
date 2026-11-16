@@ -303,7 +303,9 @@ class RevisionConfig:
     weak_break_vol_ratio: float = 1.0 # chỉ để mô tả: volume TB dưới support < 1.0 x TB20 là "thoát yếu"
     # LPS (docs/event-definitions.md)
     lps_window: int = 20              # điều chỉnh bắt đầu trong 20 phiên sau SOS hoặc SOS nội bộ
-    lps_max_bars: int = 4             # thủng nhẹ: tối đa 4 close liên tiếp dưới hỗ trợ
+    lps_max_bars: int = 4             # thủng nhẹ: tối đa 4 close liên tiếp dưới hỗ trợ (LPS đã xác nhận luôn dùng ngưỡng này)
+    lps_reclaim_bars: int = 0         # ứng viên: > 0 thì xuyên nhẹ chỉ bác bỏ khi chưa lấy lại hỗ trợ trong N phiên (thay lps_max_bars)
+                                      # và cửa sổ chờ cầu tính từ phiên lấy lại hỗ trợ; 0 = hành vi cũ (v3: 10, 16/11/2026)
     lps_max_depth: float = 0.03       # thủng nhẹ: close không sâu quá 3% dưới hỗ trợ
     lps_near_atr: float = 1.0         # về vùng hỗ trợ: close <= hỗ trợ + 1 ATR
     lps_confirm_bars: int = 5         # phản ứng của cầu trong 5 phiên sau ứng viên
@@ -314,6 +316,8 @@ class RevisionConfig:
     # Markup trước đó, dùng chung cho Re-accumulation và Distribution
     prior_up_min_rise: float = 0.30   # hoặc đã có HH-HL, hoặc tăng từ 30% so với đáy `context_lookback` phiên trước range
     # Accumulation (docs/stage-definitions.md)
+    acc_markdown_context: bool = False    # True: Markdown ngay trước range đủ làm bối cảnh giảm, không đòi mức giảm sc.min_decline
+                                          # (mức giảm chỉ bắt buộc khi dựa vào SMA50 dốc xuống hoặc SC; v3: true, 16/11/2026)
     acc_window: int = 20              # so sánh cung cầu trên 20 phiên gần nhất
     acc_absorb_vol_ratio: float = 1.5 # hấp thụ cung: phiên volume >= 1,5x TB20 ở nửa dưới range, giá không giảm tương ứng
     acc_hold_bars: int = 10           # giữ hỗ trợ: tối thiểu 10 phiên sau breakout không sâu quá lps_max_depth dưới resistance

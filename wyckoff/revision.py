@@ -1193,6 +1193,7 @@ def _lps_events(
     value_bn = (df["vol_ma"] * df["close"] * 1000 / 1e9).to_numpy(dtype=float)    # giá trị giao dịch TB20, tỷ đồng
     dates = df.index
     last = len(df) - 1
+    reclaim = rc.lps_reclaim_bars > 0
     out: list[Event] = []
     cands: list[Event] = []
     seen: set[tuple[int, int]] = set()
@@ -1205,15 +1206,23 @@ def _lps_events(
         cand: int | None = None
         first: int | None = None
         run = 0
+        reclaim_at = -1    # phiên close lấy lại hỗ trợ gần nhất sau khi xuyên nhẹ (chỉ dùng khi lps_reclaim_bars > 0)
         conf: int | None = None
         fail: tuple[int, str] | None = None
         for t in range(st["conf"] + 1, last + 1):
+            below = c[t] < sup - _EPS
+            if reclaim:
+                if run > 0 and not below:
+                    reclaim_at = t
+                run = run + 1 if below else 0
             if cand is not None:
-                if c[t] > h[cand] + _EPS and c[t] > o[t] and cp[t] >= rc.demand_min_close_pos and (ceiling_locked[t] or vr[t] > vr[cand] + _EPS):
+                # Xuyên nhẹ: cầu phải đưa close về lại trên hỗ trợ; cửa sổ chờ cầu chỉ chạy khi close đang ở trên hỗ trợ
+                if c[t] > h[cand] + _EPS and c[t] > o[t] and cp[t] >= rc.demand_min_close_pos and (ceiling_locked[t] or vr[t] > vr[cand] + _EPS) \
+                        and not (reclaim and below):
                     conf = t
                     break
-                if t - cand > rc.lps_confirm_bars:
-                    fail = t, f"không có phản ứng tăng từ cầu trong {rc.lps_confirm_bars} phiên"
+                if (t - max(cand, reclaim_at) > rc.lps_confirm_bars and not below) if reclaim else t - cand > rc.lps_confirm_bars:
+                    fail = t, f"không có phản ứng tăng từ cầu trong {rc.lps_confirm_bars} phiên" + (" sau khi lấy lại hỗ trợ" if reclaim_at > cand else "")
                     break
             if c[t] >= c[peak] - _EPS:
                 if cand is not None:
@@ -1227,11 +1236,16 @@ def _lps_events(
                 if t > st["idx"] + rc.lps_window:
                     break
                 pull = t
-            run = run + 1 if c[t] < sup - _EPS else 0
+            if not reclaim:
+                run = run + 1 if below else 0
             if (sup - c[t]) / sup > rc.lps_max_depth + _EPS:
                 fail = t, f"close {vn_num(c[t])} sâu hơn {vn_g(rc.lps_max_depth * 100)}% dưới hỗ trợ {vn_num(sup)}"
                 break
-            if run > rc.lps_max_bars:
+            if reclaim:
+                if run > rc.lps_reclaim_bars:
+                    fail = t, f"không lấy lại hỗ trợ {vn_num(sup)} trong {rc.lps_reclaim_bars} phiên"
+                    break
+            elif run > rc.lps_max_bars:
                 fail = t, f"quá {rc.lps_max_bars} close liên tiếp dưới hỗ trợ {vn_num(sup)}"
                 break
             if floor_locked[t]:
@@ -1270,6 +1284,10 @@ def _lps_events(
             continue
         details.update({"demand_date": f"{dates[demand_at]:%Y-%m-%d}", "demand_vol_ratio": float(vr[demand_at]), "demand_close_pos": float(cp[demand_at]),
                         "demand_ceiling_locked": bool(ceiling_locked[demand_at])})
+        if reclaim_at > cand:
+            # Xuyên nhẹ sau ứng viên rồi lấy lại hỗ trợ: độ sâu tính tới phiên cầu quay lại
+            details.update({"reclaim_date": f"{dates[reclaim_at]:%Y-%m-%d}",
+                            "depth_close_pct": round(max(float((sup - c[pull:demand_at + 1].min()) / sup * 100), 0.0), 2)})
         hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"close {vn_num(c[demand_at])} đảo chiều tăng, volume cao hơn phiên LPS")]
         broke = _lps_break(c, sup, demand_at, cfg.lifecycle.watch_bars, cfg)
         if broke is not None:
@@ -2254,14 +2272,18 @@ def _range_verdicts(
         stage_before = prior.get(rid)
         # Có Markup trước đó: xét Re-accumulation (song song với Distribution). Không có thì xét Accumulation.
         reacc, prior_up_text = _prior_markup(rng, c, hyps, stage_before, cfg)
-        prior_ok = decline >= sc.min_decline and (stage_before == MARKDOWN or bool(falling) or bool(near_sc))
+        # Markdown trong nhật ký đã là bối cảnh giảm; mức giảm sc.min_decline chỉ bắt buộc khi dựa vào SMA50 hoặc SC.
+        markdown_ctx = rc.acc_markdown_context and stage_before == MARKDOWN
+        prior_ok = markdown_ctx or (decline >= sc.min_decline and (stage_before == MARKDOWN or bool(falling) or bool(near_sc)))
         if not reacc and not prior_ok:
             continue
         if reacc:
             near_sc = []
             prior_text = prior_up_text
         else:
-            prior_text = f"giảm {vn_g(round(decline * 100, 1))}% trước range" + (f", SC {vn_ts(near_sc[-1].date)}" if near_sc else "")
+            prior_text = (("Markdown trước range, " if markdown_ctx and decline < sc.min_decline else "")
+                          + f"giảm {vn_g(round(decline * 100, 1))}% trước range"
+                          + (f", SC {vn_ts(near_sc[-1].date)}" if near_sc else ""))
         # Cấu trúc tăng: đáy swing gần nhất trước range, là HL cuối cùng của xu hướng
         last_hl = next((s.price for s in reversed(lows) if s.idx < start and s.confirmed_idx <= rng.confirmed_idx), sup)
 

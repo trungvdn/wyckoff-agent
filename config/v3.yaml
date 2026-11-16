@@ -4,3 +4,8 @@
 ranges:
   pivot_source: close
   boundary: structural
+# Từ 16/11/2026 (chỉ ghi nhận, docs/event-definitions.md#lps, docs/stage-definitions.md#accumulation):
+# LPS xuyên nhẹ dưới hỗ trợ vẫn hợp lệ nếu lấy lại hỗ trợ trong 10 phiên; Markdown trước range đủ làm bối cảnh Accumulation.
+revision:
+  lps_reclaim_bars: 10
+  acc_markdown_context: true
