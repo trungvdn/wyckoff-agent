@@ -1,14 +1,15 @@
 "use client";
 
-// Hai trang con của Danh mục (#43): Nắm giữ (/danh-muc) và Theo dõi (/danh-muc/theo-doi).
+// Các trang con của Danh mục: Nắm giữ (/danh-muc), Theo dõi (/danh-muc/theo-doi, #43), Bộ quy tắc (/danh-muc/bo-quy-tac, #38).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
-import { PORTFOLIO_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { PORTFOLIO_HREF, RULE_SETS_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const TABS = [
   { href: PORTFOLIO_HREF, label: "Nắm giữ" },
   { href: WATCHLIST_HREF, label: "Theo dõi" },
+  { href: RULE_SETS_HREF, label: "Bộ quy tắc" },
 ];
 
 export function PortfolioTabs() {

@@ -34,9 +34,11 @@ export function attentionRows(rows: HoldingRow[]): HoldingRow[] {
 
 /** Các quy tắc làm nhóm đủ điều kiện: quy tắc "đạt là đủ" đã đạt, hoặc toàn bộ quy tắc của nhóm (giống tin Telegram). */
 export function readyRules(row: HoldingRow, side: RuleItem["side"]): RuleItem[] {
-  const items = row.rules.filter((r) => r.side === side && r.met);
-  return row.exit[side].by_sufficient ? items.filter((r) => r.sufficient) : items;
+  return row.rules.filter((r) => r.side === side && r.in_ready);
 }
+
+/** Quy tắc trong một bộ (#38): tên bộ ở đầu, giống tin Telegram. */
+const setPrefix = (r: RuleItem) => (r.set_name ? `[${r.set_name}] ` : "");
 
 export function nearRules(row: HoldingRow, side: RuleItem["side"]): RuleItem[] {
   return row.rules.filter((r) => r.side === side && r.near && !r.met);
@@ -45,6 +47,10 @@ export function nearRules(row: HoldingRow, side: RuleItem["side"]): RuleItem[] {
 /** "Lãi đạt 10%: +12,30% (ngưỡng 10,00)"; quy tắc dạng chữ chỉ ghi nhãn; số phiên, khối lượng, RS ghi theo `detail`
  * (giống tin Telegram, `alerts.py::_rule_detail`). */
 export function ruleDetail(r: RuleItem): string {
+  return setPrefix(r) + ruleDetailBare(r);
+}
+
+function ruleDetailBare(r: RuleItem): string {
   if (r.now_type === "text") return r.label;
   if (r.threshold == null || r.now_type === "sessions" || r.now_type === "ratio" || r.now == null) return r.detail ? `${r.label}: ${r.detail}` : r.label;
   const now = r.now_type === "pct" ? fmtPct2(r.now as number) : fmtPrice(r.now as number);
@@ -70,6 +76,10 @@ export function ruleThresholdText(r: RuleItem): string {
 }
 
 export function nearDetail(r: RuleItem): string {
+  return setPrefix(r) + nearDetailBare(r);
+}
+
+function nearDetailBare(r: RuleItem): string {
   if (r.now_type === "text") return r.now == null ? r.label : `${r.label}, đang ${r.now}`;
   if (r.gap_pct != null) return `${r.label}, giá còn cách ${fmtPct2(r.gap_pct)}`;
   return r.detail ? `${r.label}: ${r.detail}` : r.label;

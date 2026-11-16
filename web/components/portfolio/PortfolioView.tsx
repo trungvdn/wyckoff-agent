@@ -14,6 +14,7 @@ import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
 import { AlertDialog, AlertToggle } from "./AlertControls";
+import { AttachSetsDialog } from "./AttachSetsDialog";
 import { HoldingDialog, type DialogValue } from "./HoldingDialog";
 import { RuleDialog } from "./RuleDialog";
 import { AttentionIcon, RuleBadges, RulesInline, RulesPanel, attentionTint, ruleCount } from "./RulesPanel";
@@ -184,13 +185,14 @@ function HoldingsTable({ rows, picked, onPick, onEdit }: { rows: HoldingRow[]; p
   );
 }
 
-function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule }: {
+function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onAttach }: {
   rows: HoldingRow[];
   picked: string;
   onPick: (s: string) => void;
   onEdit: (r: HoldingRow) => void;
   onAddRule: (symbol: string) => void;
   onEditRule: (r: RuleItem) => void;
+  onAttach: (r: HoldingRow) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 sm:hidden">
@@ -226,7 +228,7 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule }: {
             <RuleButton row={r} selected={r.symbol === picked} onPick={() => onPick(r.symbol)} wide />
             <span className="flex flex-none flex-col items-end gap-1 empty:hidden"><RuleBadges row={r} /></span>
           </div>
-          {r.symbol === picked && <RulesInline row={r} onAdd={() => onAddRule(r.symbol)} onEdit={onEditRule} />}
+          {r.symbol === picked && <RulesInline row={r} onAdd={() => onAddRule(r.symbol)} onEdit={onEditRule} onAttach={() => onAttach(r)} />}
         </article>
       ))}
     </div>
@@ -253,6 +255,7 @@ export function PortfolioView({ data }: { data: Portfolio }) {
   const [dialog, setDialog] = useState<{ value: DialogValue | null } | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
   const [ruleDialog, setRuleDialog] = useState<{ symbol: string; rule: RuleItem | null } | null>(null);
+  const [attachFor, setAttachFor] = useState<HoldingRow | null>(null);
   const [pickedRaw, setPicked] = useState<string | null>(null);
   // Mặc định: mã đầu tiên trong danh mục. Mã đang chọn bị xóa thì quay về mã đầu tiên
   const pickedRow = data.rows.find((r) => r.symbol === pickedRaw) ?? data.rows[0];
@@ -293,6 +296,18 @@ export function PortfolioView({ data }: { data: Portfolio }) {
       onClose={() => setRuleDialog(null)}
       onSaved={() => {
         setRuleDialog(null);
+        startTransition(() => router.refresh());
+      }}
+    />
+  );
+  const attachForm = attachFor && (
+    <AttachSetsDialog
+      symbol={attachFor.symbol}
+      sets={data.rule_sets ?? []}
+      selected={(attachFor.exit_groups ?? []).flatMap((g) => (g.set_id == null ? [] : [g.set_id]))}
+      onClose={() => setAttachFor(null)}
+      onSaved={() => {
+        setAttachFor(null);
         startTransition(() => router.refresh());
       }}
     />
@@ -359,13 +374,14 @@ export function PortfolioView({ data }: { data: Portfolio }) {
         <section aria-labelledby="holdings-h" className="flex flex-col gap-3 overflow-hidden sm:gap-0 sm:rounded-xl sm:border sm:border-line sm:bg-surface">
           <h2 id="holdings-h" className="m-0 text-sm font-semibold sm:px-5 sm:pt-4 sm:pb-3">Các mã đang giữ</h2>
           <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} />
-          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} />
+          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} />
           <p className="m-0 text-xs text-faint sm:px-5 sm:pt-3 sm:pb-3.5">Lãi/lỗ chưa tính phí và thuế. Mức vô hiệu chỉ cho biết cấu trúc không còn hiệu lực, chưa phải tín hiệu bán đã kiểm chứng.</p>
         </section>
-        <RulesPanel row={pickedRow} nearPct={data.near_pct} onAdd={() => addRule(pickedRow.symbol)} onEdit={editRule} />
+        <RulesPanel row={pickedRow} nearPct={data.near_pct} onAdd={() => addRule(pickedRow.symbol)} onEdit={editRule} onAttach={() => setAttachFor(pickedRow)} />
       </main>
       {form}
       {ruleForm}
+      {attachForm}
       {alertOpen && <AlertDialog onClose={() => setAlertOpen(false)} />}
     </>
   );
