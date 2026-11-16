@@ -71,7 +71,7 @@ def test_ask_accepts_grounded_answer(payload: dict):
     good = json.dumps({"answer": "SOS có volume 2,05x TB20 và biên độ 2,05 ATR.", "event_ids": [sos["id"]]})
     client = FakeClient([good])
     res = answer_question(payload, "SOS có mạnh không?", client)
-    assert res.source == "llm" and res.attempts == 1 and res.event_ids == [sos["id"]]
+    assert res.source == "llm" and res.attempts == 1 and res.event_ids == [f"DEMO:{sos['id']}"]   # #8: event_id kèm mã
     assert "<question>" in client.calls[0]["user"]
 
 
@@ -171,7 +171,8 @@ def test_ask_uses_llm_client(ohlcv: pd.DataFrame, pg_env):
     app = create_app(Settings(no_market=True), client_factory=lambda: (fake, ""))
     r = TestClient(app).post("/api/ask", json={"symbol": "DEMO", "question": "Pha nào?"}).json()
     quota = r.pop("quota")
-    assert r == {"answer": "DEMO đang ở pha E.", "event_ids": [], "source": "llm", "model": "fake-model", "errors": []}
+    assert r == {"answer": "DEMO đang ở pha E.", "event_ids": [], "source": "llm", "model": "fake-model", "errors": [],
+                 "symbols": ["DEMO"], "dropped_symbols": [], "max_symbols": 3, "history_used": 0}
     assert quota["tier"] == "admin" and quota["unlimited"] and quota["day"]["used"] == 1   # chưa bật đăng nhập: chủ hệ thống
 
 

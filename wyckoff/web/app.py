@@ -23,7 +23,8 @@ from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Resp
 from pydantic import BaseModel, Field
 
 from wyckoff.admin import AdminStore
-from wyckoff.agent.ask import MAX_QUESTION_CHARS, answer_question
+from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
+                               build_ask_payload, find_symbols)
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
@@ -40,7 +41,8 @@ from wyckoff.portfolio import (DuplicateHolding, PortfolioFull, DuplicateRule, H
                                normalize_rule_side, normalize_rule_value, validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
-from wyckoff.service import DEFAULT_START, TIMEFRAMES, DataUnavailable, run_analysis
+from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
+                             run_analysis)
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -112,10 +114,18 @@ class ConfirmBody(BaseModel):
     confirm: Literal[True]
 
 
+class AskTurn(BaseModel):
+    """Một lượt hỏi–đáp trước đó (#8). Trình duyệt giữ lịch sử, server không lưu."""
+    question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    answer: str = Field(min_length=1, max_length=MAX_ANSWER_CHARS)
+
+
 class AskBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
     timeframe: str = "1D"
     question: str = Field(min_length=1, max_length=MAX_QUESTION_CHARS)
+    # Nhận tới 20 lượt để client cũ không lỗi; chỉ MAX_HISTORY lượt gần nhất được dùng
+    history: list[AskTurn] = Field(default_factory=list, max_length=20)
 
 
 class HoldingFields(BaseModel):
@@ -1371,16 +1381,30 @@ def create_app(settings: Settings | None = None,
         tier, quota = ask_tier(user)
         return llm_usage.ask_view(user, quota, tier)
 
+    def known_symbols() -> set[str]:
+        """Mã có dữ liệu trong cache (không gồm chỉ số), cộng mã DEMO; dùng để nhận ra mã trong câu hỏi (#8)."""
+        return {s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)} | {DEMO_SYMBOL}
+
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:
-        e = store.get(_symbol(body.symbol), _tf(body.timeframe))
+        page, tf = _symbol(body.symbol), _tf(body.timeframe)
+        e = store.get(page, tf)
+        history = [Turn(t.question, t.answer) for t in body.history][-MAX_HISTORY:]
+        symbols, dropped = find_symbols(page, body.question, history, known_symbols())
+        payloads = {page: e.payload}
+        for sym in symbols[1:]:
+            try:
+                payloads[sym] = store.get(sym, tf).payload
+            except DataUnavailable as exc:   # trước khi giữ lượt: lỗi dữ liệu không tính lượt
+                raise CodedError(422, f"Không có dữ liệu mã {sym} để so sánh: {exc}", "unknown_symbol") from exc
+        ask_payload = build_ask_payload(payloads, symbols, tf)
         user = current_user()
         tier, quota = ask_tier(user)
         blocked = budget_blocked()
         client, reason = (None, blocked) if blocked else store.client()
         if client is None:
             # Trả lời theo mẫu, không gọi LLM: không tính lượt
-            res = answer_question(e.payload, body.question, None, no_llm_reason=reason)
+            res = answer_question(ask_payload, body.question, None, no_llm_reason=reason)
         else:
             try:
                 row_id = llm_usage.reserve_ask(user, quota)
@@ -1389,11 +1413,13 @@ def create_app(settings: Settings | None = None,
             usage = Usage()
             res = None
             try:
-                res = answer_question(e.payload, body.question, client, usage=usage)
+                res = answer_question(ask_payload, body.question, client, history=history, usage=usage)
             finally:
                 llm_usage.finish_ask(row_id, client.model, usage, res.source if res else "error")
         return {"answer": res.answer, "event_ids": res.event_ids, "source": res.source, "model": res.model,
                 "errors": res.errors if res.source == "template" else [],
+                "symbols": symbols, "dropped_symbols": dropped, "max_symbols": MAX_SYMBOLS,
+                "history_used": len(history),
                 "quota": llm_usage.ask_view(user, quota, tier)}
 
     return app

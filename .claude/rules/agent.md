@@ -28,5 +28,7 @@ Nguyên tắc gốc: **code tính mọi con số, LLM chỉ diễn giải.**
 ## Model và test
 
 - Model mặc định ở `llm.py::DEFAULT_MODEL`. Đổi model hay tham số gọi API thì đọc skill `claude-api` trước.
+- `complete_json(..., cached_prefix=...)`: phần ít đổi giữa các lần gọi (payload của hỏi đáp, #8) đứng trước và được gắn `cache_control`; giữ phần này tất định (`payload_json`), đưa lịch sử, câu hỏi, lỗi cần sửa vào `user` phía sau.
+- Hỏi đáp nhiều mã (`ask.py`): đổi prompt, schema hay payload hỏi đáp thì tăng `ASK_VERSION`. Bảng `comparison` xếp theo thứ tự mã được nhắc, không xếp theo chỉ số nào (không xếp hạng mã).
 - `complete_json(..., usage)` cộng token vào `Usage` (kể cả lần bị loại, lần bị cắt `max_tokens`); `answer_question` và `explain` trả `usage` trong kết quả để `wyckoff/llm_usage.py` ghi chi phí và tính lượt (#41). Thêm chỗ gọi LLM mới trong API thì ghi qua `UsageStore` như `/api/ask`, `/api/explanation`. Đổi model thì thêm giá vào `config/llm_prices.yaml`.
 - Test dùng `FakeClient` trong `llm.py`, không bao giờ gọi API thật. Thêm luồng mới thì có test cho cả nhánh đúng, nhánh thử lại và nhánh về báo cáo theo mẫu.

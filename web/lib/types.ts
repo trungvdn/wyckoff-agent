@@ -302,12 +302,22 @@ export interface Explanation {
   errors: string[];
 }
 
+// Một lượt hỏi–đáp trước đó, trình duyệt gửi kèm câu hỏi mới (#8). Server không lưu lịch sử
+export interface AskTurn {
+  question: string;
+  answer: string;
+}
+
 export interface AskResponse {
   answer: string;
-  event_ids: string[];
+  event_ids: string[]; // dạng "MÃ:ev_N" (#8)
   source: "llm" | "template";
   model: string | null;
   errors: string[];
+  symbols: string[]; // mã đã dùng, mã của trang đứng đầu
+  dropped_symbols: string[]; // mã bị bỏ vì quá max_symbols
+  max_symbols: number;
+  history_used: number;
   quota: AskQuota;
 }
 
