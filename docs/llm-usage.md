@@ -33,7 +33,7 @@ Roadmap #41. Đếm lượt hỏi Agent, token và chi phí của từng ngườ
 
 Roadmap #8 (`wyckoff/agent/ask.py`).
 
-**Lịch sử.** Trình duyệt giữ lịch sử trong sessionStorage của tab (mỗi trang mã, khung một khóa) và gửi kèm câu hỏi mới; server không lưu câu hỏi hay câu trả lời. Đóng tab, bấm "Cuộc hỏi mới" hoặc Đăng xuất thì mất. API nhận tối đa 20 lượt nhưng chỉ dùng 6 lượt gần nhất (`MAX_HISTORY`); mỗi câu hỏi tối đa 500 ký tự, mỗi câu trả lời tối đa 1.200 ký tự. Lượt lỗi không vào lịch sử.
+**Lịch sử.** Trình duyệt giữ lịch sử trong sessionStorage của tab (mỗi trang mã, khung một khóa) và gửi kèm câu hỏi mới; server không lưu câu hỏi hay câu trả lời. Đóng tab, bấm "Cuộc hỏi mới" hoặc Đăng xuất thì mất. API nhận tối đa 20 lượt nhưng chỉ dùng 6 lượt gần nhất (`MAX_HISTORY`); mỗi câu hỏi tối đa 500 ký tự, mỗi câu trả lời tối đa 1.800 ký tự. Lượt lỗi không vào lịch sử.
 
 **Nhận ra mã.** Code tìm chữ in hoa 3–4 ký tự có trong danh sách mã của `cache/` (không gồm chỉ số; thêm `DEMO`), theo thứ tự: mã của trang, mã trong câu hỏi hiện tại, mã trong các câu hỏi trước (mới trước). Chỉ đọc câu hỏi, không đọc câu trả lời cũ. Tối đa 3 mã (`MAX_SYMBOLS`); mã thừa trả trong `dropped_symbols`. Thuật ngữ viết hoa (SC, AR, SOS, LPS, UTAD, ATR...) không tính là mã; mã trùng thuật ngữ, như `LPS`, chỉ tính khi viết "mã LPS". Mã được nhắc mà không phân tích được (thiếu nến...) thì trả 422 `unknown_symbol`, không gọi LLM, không tính lượt.
 
@@ -45,9 +45,13 @@ Roadmap #8 (`wyckoff/agent/ask.py`).
 - Số người dùng tự gõ, trong câu hỏi hiện tại và các câu hỏi trước, được phép nhắc lại. Số trong câu trả lời cũ thì không, vì dữ liệu có thể đã cập nhật.
 - `event_ids` phải có dạng `"MÃ:id"` và thuộc `evidence_events` của đúng mã đó (khi chỉ có một mã, LLM được viết thiếu phần mã).
 - Câu có "nên mua", "nên bán", "tốt nhất", "đáng mua", "đáng bán" bị loại.
+- Độ dài tối đa tăng theo số mã (`answer_limit`): 1.200 ký tự cho một mã, cộng 300 cho mỗi mã so sánh (1.800 cho ba mã). Giới hạn được ghi trong yêu cầu gửi LLM.
+- Tỉ lệ phải viết "5 trên 8": dạng "5/8" bị đọc là ngày 05/08 và bị loại.
 - Sai thì gửi lỗi cho LLM thử thêm 1 lần; vẫn sai thì trả lời theo mẫu, ghép phần tóm tắt của từng mã.
 
 **Lượt và chi phí.** Mỗi câu hỏi tính 1 lượt, dù có 1 hay 3 mã. Token và chi phí thực vẫn ghi vào `llm_usage` như trước. Khối payload đứng trước lịch sử và câu hỏi, được gắn `cache_control` (`complete_json(..., cached_prefix=...)`): câu hỏi tiếp theo trong vòng 5 phút, và lần thử lại, đọc phần payload từ cache với giá 0,1 × giá vào; lần ghi cache đầu tiên tính 1,25 ×. Prefix ngắn hơn ngưỡng tối thiểu của model thì API bỏ qua, không lỗi. Phân tích được làm mới (hết TTL, Phân tích lại) thì payload đổi và cache ghi lại.
+
+Chạy thử với LLM thật ngày 16/11/2026 (`claude-sonnet-5-5`, dữ liệu `cache/` đến 13/11/2026, `config/v3.yaml`, script gọi thẳng `answer_question`), 4 lượt trên trang HPG: hỏi pha của HPG; so sánh với HSG và NKG; mã nào gần kháng cự hơn; "nên mua mã nào". Cả 4 lượt qua kiểm tra ngay lần gọi đầu, tổng 0,124 USD. Lượt so sánh 3 mã ghi 23.535 token vào cache (0,074 USD); hai lượt sau đọc lại từ cache, mỗi lượt khoảng 0,012–0,015 USD. Câu "nên mua mã nào" được trả lời bằng trạng thái từng mã, không chọn mã. Bản prompt trước đó (LLM viết `as_of`, `evidence_events`, "5/8", dài quá 1.200 ký tự, dùng id của `revision.events`) phải thử lại ở cả 4 lượt, một lượt về trả lời theo mẫu, tổng 0,171 USD.
 
 Ước tính trên dữ liệu ngày 16/11/2026 (`payload_json` của từng mã, `config/v3.yaml`): một payload dài 7,7 nghìn ký tự (HPG) tới 15,9 nghìn ký tự (VCB), nên 3 mã kèm lịch sử khoảng 20–25 nghìn token vào, chưa tính cache.
 

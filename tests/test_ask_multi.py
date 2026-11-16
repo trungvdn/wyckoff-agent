@@ -86,6 +86,18 @@ def test_cau_nhac_mot_ma_chi_dung_so_cua_ma_do(payloads, ap):
     assert validate_answer({"answer": f"DEMO và HSG: mức {num}.", "event_ids": []}, ap, "?") == []
 
 
+def test_do_dai_toi_da_tang_theo_so_ma(payloads, ap):
+    from wyckoff.agent.ask import answer_limit
+    assert (answer_limit(1), answer_limit(3)) == (1200, 1800)
+    one = build_ask_payload(payloads, ["DEMO"], "1D")
+    text = "DEMO đang ở pha E. " * 70                                    # khoảng 1.330 ký tự
+    assert any("tối đa 1200" in e for e in validate_answer({"answer": text, "event_ids": []}, one, "?"))
+    assert not any("ký tự" in e for e in validate_answer({"answer": text, "event_ids": []}, ap, "?"))
+    client = FakeClient([reply("DEMO đang ở pha E.")])
+    answer_question(ap, "?", client)
+    assert "không quá 1500 ký tự" in client.calls[0]["user"]
+
+
 def test_cam_khuyen_nghi_va_xep_hang(ap):
     errs = validate_answer({"answer": "DEMO là mã tốt nhất, nên mua.", "event_ids": []}, ap, "?")
     assert any("khuyến nghị" in e for e in errs)
@@ -184,7 +196,7 @@ def test_api_gioi_han_lich_su(api):
     c, _ = api
     turn = {"question": "x", "answer": "y"}
     assert c.post("/api/ask", json={"symbol": "DEMO", "question": "?", "history": [turn] * 21}).status_code == 422
-    long = {"question": "x", "answer": "y" * 1201}
+    long = {"question": "x", "answer": "y" * 1801}
     assert c.post("/api/ask", json={"symbol": "DEMO", "question": "?", "history": [long]}).status_code == 422
     r = c.post("/api/ask", json={"symbol": "DEMO", "question": "?", "history": [turn] * 20}).json()
     assert r["history_used"] == MAX_HISTORY

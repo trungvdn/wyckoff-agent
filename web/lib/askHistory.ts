@@ -8,6 +8,8 @@ const PREFIX = "wyckoff:ask:";
 const MAX_STORED = 40;
 /** Số lượt gửi kèm câu hỏi, khớp `MAX_HISTORY` trong wyckoff/agent/ask.py. */
 export const ASK_HISTORY_TURNS = 6;
+/** Độ dài tối đa của câu trả lời cũ gửi kèm, khớp `MAX_ANSWER_CHARS` (1.800 ký tự cho ba mã). */
+const MAX_ANSWER_CHARS = 1800;
 
 export type StoredMsg =
   | { role: "user"; text: string }
@@ -56,7 +58,7 @@ export function toTurns(msgs: StoredMsg[]): AskTurn[] {
   for (let i = 1; i < msgs.length; i++) {
     const q = msgs[i - 1];
     const a = msgs[i];
-    if (q.role === "user" && a.role === "agent") turns.push({ question: q.text, answer: a.text.slice(0, 1200) });
+    if (q.role === "user" && a.role === "agent") turns.push({ question: q.text, answer: a.text.slice(0, MAX_ANSWER_CHARS) });
   }
   return turns.slice(-ASK_HISTORY_TURNS);
 }
