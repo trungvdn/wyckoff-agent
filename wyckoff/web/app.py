@@ -1292,11 +1292,16 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404, "Không tìm thấy đơn.")
         return order
 
+    def can_simulate(user: str) -> bool:
+        """Nút "Giả lập đã thanh toán" chỉ cho admin trên cổng giả lập: người dùng khác (kể cả khách mời) không tự cấp gói."""
+        return isinstance(gateway, SandboxGateway) and is_admin(user)
+
     @app.get("/api/billing")
     def billing_overview() -> dict[str, Any]:
         """Dữ liệu trang Gói dịch vụ: gói hiện tại, bảng giá, lịch sử đơn."""
         user = current_user()
-        return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "today": billing.today().isoformat(),
+        return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "can_simulate": can_simulate(user),
+                "today": billing.today().isoformat(),
                 "subscription": billing.subscription(user), "access": access.view(user), "plans": plans_view(user),
                 "orders": [order_view(o) for o in billing.orders(user)]}
 
@@ -1355,6 +1360,8 @@ def create_app(settings: Settings | None = None,
         """Chỉ có ở cổng giả lập: tạo thông báo "đã nhận tiền" có chữ ký rồi đi qua đúng đường xử lý webhook."""
         if not isinstance(gateway, SandboxGateway):
             raise HTTPException(404, "Chỉ dùng được với cổng giả lập.")
+        if not can_simulate(current_user()):
+            raise CodedError(403, "Giả lập thanh toán chỉ dành cho admin.", "admin_required")
         order = own_order(order_id)
         if order.status == "paid":
             raise HTTPException(409, "Đơn đã được thanh toán.")
