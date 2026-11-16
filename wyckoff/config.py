@@ -292,6 +292,8 @@ class RevisionConfig:
     spring_window: int = 30           # tối đa 30 phiên sau phiên xác nhận thoát
     spring_quick_bars: int = 4        # nhãn Spring hồi phục nhanh: lấy lại hỗ trợ trong 4 phiên, tính cả phiên thủng; lâu hơn là kéo dài
     spring_max_bars: int = 15         # Spring (docs/event-definitions.md): phải lấy lại hỗ trợ trong 15 phiên, tính cả phiên thủng
+    early_penetration: bool = False   # Spring, UT/UTAD: cú xuyên bắt đầu trước mốc min_bars_after_confirm và còn diễn ra khi
+                                      # cửa sổ mở vẫn được xét, trạng thái chỉ biết từ mốc đó; False = bỏ qua như cũ (v3: true, 16/11/2026)
     spring_reaction_atr: float = 2.0  # xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
     # AR (docs/event-definitions.md): cửa sổ và pivot theo ar.window, ar.pivot_bars; phía BC theo distribution
     ar_min_spread_atr: float = 1.0    # phiên phản ứng: biên độ (True Range) từ 1 ATR

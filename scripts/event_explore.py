@@ -7,6 +7,7 @@
     python scripts/event_explore.py --event sow --cache-dir output/h8/cache         # SOW và LPSY
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
     python scripts/event_explore.py --event lps --cache-dir output/h8/cache         # LPS xuyên nhẹ, bối cảnh Markdown: bật so với tắt
+    python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -252,7 +253,39 @@ def lps_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows}
+_EARLY_KINDS = (EventType.SPRING, EventType.UT, EventType.UTAD)
+
+
+def early_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Cú xuyên bắt đầu trước mốc min_bars_after_confirm (16/11/2026): so v3 (`early_penetration` bật) với chính v3 khi tắt.
+    Khóa so sánh: (loại, range, phiên xuyên đầu). `lost`: Spring có close dưới đáy, UT/UTAD có close trên đỉnh, trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, early_penetration=False)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+
+    def keyed(r) -> dict:  # noqa: ANN001
+        return {(e.kind, e.range_id, e.details["penetration_date"]): e for e in r.revision.events + r.revision.candidates
+                if e.kind in _EARLY_KINDS and dates[e.idx] >= START and "penetration_date" in e.details}
+
+    on_k, off_k = keyed(res), keyed(off)
+    rows: list[dict] = []
+    for k, e in on_k.items():
+        ever = any(h.status == EventStatus.CONFIRMED for h in e.history)
+        spring = e.kind == EventType.SPRING
+        out = {"full": False, "lost": None, "ret": None}
+        if ever:
+            conf = next(h.idx for h in e.history if h.status == EventStatus.CONFIRMED)
+            level = float(e.details["lowest_low"] if spring else e.details["highest_high"])
+            out = _after(close, conf, level, horizon, below=spring)
+        rows.append({"group": "new" if k not in off_k else "same", "kind": "Spring" if spring else "UT/UTAD", "ever": ever,
+                     "alive": res.revision.status_of(e) == CONFIRMED, **out})
+    rows += [{"group": "gone", "kind": "Spring" if k[0] == EventType.SPRING else "UT/UTAD"} for k in off_k if k not in on_k]
+    return rows
+
+
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
+          "early": early_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -538,8 +571,35 @@ def lps_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def early_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def sel(d: pd.DataFrame, g: str, kind: str) -> pd.DataFrame:
+        return d[(d["group"] == g) & (d["kind"] == kind)]
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         "| Nhóm | n, thật / placebo | Từng xác nhận, thật / placebo (%) | Mất mốc, thật / placebo (%) | "
+         f"Lợi suất {horizon} phiên, thật / placebo (%) |", "|---|---|---|---|---|"]
+    for kind, lost in (("Spring", "close dưới đáy"), ("UT/UTAD", "close trên đỉnh")):
+        for g, name in (("same", "có cả khi tắt"), ("new", "chỉ có khi bật")):
+            a, b = sel(real, g, kind), sel(plc, g, kind)
+            ca, cb = a[a["ever"] == True], b[b["ever"] == True]  # noqa: E712
+            fa, fb = ca[ca["full"] == True], cb[cb["full"] == True]  # noqa: E712
+            L.append(f"| {kind} {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['ever']), _pct(b['ever']))} | "
+                     f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(ca), ret(cb))} |")
+    L.append("")
+    L.append("Mất mốc: Spring có " + "close dưới đáy, UT/UTAD có close trên đỉnh trong "
+             f"{horizon} phiên sau xác nhận. Sự kiện chỉ có khi tắt (mất đi khi bật): thật "
+             f"{_n(len(real[real['group'] == 'gone']))}, placebo {_n(len(plc[plc['group'] == 'gone']))}.")
+    return L
+
+
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report}
+           "lps": lps_report, "early": early_report}
 
 
 def main() -> None:
