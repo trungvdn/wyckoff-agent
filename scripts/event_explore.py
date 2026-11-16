@@ -6,6 +6,7 @@
     python scripts/event_explore.py --event ut --cache-dir output/h8/cache          # UT và UTAD
     python scripts/event_explore.py --event sow --cache-dir output/h8/cache         # SOW và LPSY
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
+    python scripts/event_explore.py --event lps --cache-dir output/h8/cache         # LPS xuyên nhẹ, bối cảnh Markdown: bật so với tắt
     python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
@@ -229,6 +230,29 @@ def structure_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001, ARG001
     return rows
 
 
+def lps_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """LPS xuyên nhẹ rồi lấy lại hỗ trợ (16/11/2026): so v3 (`lps_reclaim_bars`, `acc_markdown_context`) với chính v3 khi tắt hai khóa này.
+    `lost`: có close dưới hỗ trợ quá `lps_max_depth` trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    old_cfg = replace(cfg, revision=replace(cfg.revision, lps_reclaim_bars=0, acc_markdown_context=False))
+    old = analyze(res.df[["open", "high", "low", "close", "volume"]], old_cfg)
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    rows: list[dict] = []
+    for version, r in (("new", res), ("old", old)):
+        rv = r.revision
+        for e in rv.events:
+            if e.kind != EventType.LPS or dates[e.idx] < START:
+                continue
+            floor = float(e.details["support_level"]) * (1 - cfg.revision.lps_max_depth)
+            rows.append({"group": f"{version}_lps", "reclaim": "reclaim_date" in e.details, "alive": rv.status_of(e) == CONFIRMED,
+                         **_after(close, e.confirmed_idx, floor, horizon, below=True)})
+        for v in rv.range_verdicts.values():
+            if dates[v.start_idx] >= START and v.structure_type != "Re-accumulation":
+                rows.append({"group": f"{version}_acc", "ever_confirmed": any(h.status == CONFIRMED for h in v.history)})
+    return rows
+
+
 _EARLY_KINDS = (EventType.SPRING, EventType.UT, EventType.UTAD)
 
 
@@ -260,7 +284,8 @@ def early_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
-EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "early": early_rows}
+EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
+          "early": early_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -515,6 +540,37 @@ def structure_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]: 
     return L
 
 
+def lps_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        return (f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['alive']), _pct(b['alive']))} | "
+                f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |")
+
+    def grp(d: pd.DataFrame, g: str, **kw: object) -> pd.DataFrame:
+        d = d[d["group"] == g]
+        for k, v in kw.items():
+            d = d[d[k] == v]
+        return d
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Còn xác nhận ở cuối, thật / placebo (%) | Close thủng hỗ trợ quá 3%, thật / placebo (%) | Lợi suất {horizon} phiên, thật / placebo (%) |",
+         "|---|---|---|---|---|",
+         line("LPS khi tắt (tối đa 4 close dưới hỗ trợ)", grp(real, "old_lps"), grp(plc, "old_lps")),
+         line("LPS khi bật (lấy lại hỗ trợ trong 10 phiên)", grp(real, "new_lps"), grp(plc, "new_lps")),
+         line("  trong đó xuyên rồi lấy lại hỗ trợ", grp(real, "new_lps", reclaim=True), grp(plc, "new_lps", reclaim=True)), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        a, b = grp(d, "old_acc"), grp(d, "new_acc")
+        L.append(f"- Dữ liệu {name}: range nhãn Accumulation {_n(len(a))} -> {_n(len(b))}, từng Confirmed "
+                 f"{_n(int(a['ever_confirmed'].sum()))} -> {_n(int(b['ever_confirmed'].sum()))}.")
+    return L
+
+
 def early_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
 
@@ -543,7 +599,7 @@ def early_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "early": early_report}
+           "lps": lps_report, "early": early_report}
 
 
 def main() -> None:

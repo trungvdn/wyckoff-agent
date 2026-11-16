@@ -93,8 +93,10 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `wyckoff/revision.py`.
 | Điều chỉnh về hỗ trợ | Điều chỉnh bắt đầu trong 20 phiên sau nền sức mạnh; close <= hỗ trợ + 1 ATR; đã giảm >= 0,5 ATR từ đỉnh |
 | Volume giảm | Volume phiên ứng viên thấp hơn trung bình các phiên điều chỉnh trước đó; trung bình nhịp điều chỉnh thấp hơn trung bình nhịp tăng từ nền sức mạnh. Volume tính theo tỷ lệ TB20 |
 | Spread thu hẹp | Biên độ phiên ứng viên nhỏ hơn trung bình các phiên điều chỉnh trước đó |
-| Hỗ trợ giữ hoặc thủng nhẹ | Close không sâu quá 3% dưới hỗ trợ, không quá 4 close liên tiếp dưới hỗ trợ |
-| Phản ứng của cầu | Trong 5 phiên: nến tăng, close vượt đỉnh phiên ứng viên, close_pos >= 0,7, volume cao hơn phiên ứng viên |
+| Hỗ trợ giữ hoặc thủng nhẹ | Close không sâu quá 3% dưới hỗ trợ, không quá 4 close liên tiếp dưới hỗ trợ. Dashboard (`config/v3.yaml`, từ 16/11/2026): xuyên nhẹ không giới hạn số phiên, chỉ cần lấy lại hỗ trợ (close >= hỗ trợ) trong 10 phiên (`lps_reclaim_bars`) |
+| Phản ứng của cầu | Trong 5 phiên: nến tăng, close vượt đỉnh phiên ứng viên, close_pos >= 0,7, volume cao hơn phiên ứng viên. Dashboard: phiên cầu phải close trên hỗ trợ; 5 phiên tính từ phiên lấy lại hỗ trợ nếu giá đã xuyên sau ứng viên, và không đếm khi close còn dưới hỗ trợ |
+
+**Xuyên nhẹ (16/11/2026, chỉ dashboard):** LPS được xác định bởi hành vi kiểm tra cung tại hỗ trợ sau SOS, không phải bởi việc giá tuyệt đối không xuyên hỗ trợ. Xuyên nhẹ không làm mất hiệu lực LPS nếu giá nhanh chóng lấy lại hỗ trợ và không có áp lực cung đáng kể. Vì vậy với ứng viên, giới hạn 4 close liên tiếp dưới hỗ trợ được thay bằng "lấy lại hỗ trợ trong 10 phiên"; độ sâu 3%, phiên cung mạnh và phiên khóa sàn vẫn bác bỏ như cũ. LPS có xuyên sau ứng viên ghi thêm `reclaim_date`, và `depth_close_pct` tính tới phiên cầu quay lại. Bác bỏ sau xác nhận (`_lps_break`) không đổi. Ví dụ VJC: SOS 18/09/2026 vượt 128,5; ứng viên 07/10; 7 close liên tiếp dưới hỗ trợ từ 13/10 đến 21/10, sâu nhất 127,3 (0,93%); lấy lại hỗ trợ 22/10; cầu quay lại 23/10 (close 129,7). Quy tắc cũ bác bỏ ngày 15/10 vì hết 5 phiên chờ cầu.
 
 Phiên ứng viên được dời xuống phiên đủ điều kiện có close thấp hơn, nên LPS là điểm cung yếu nhất ở vùng hỗ trợ.
 
@@ -119,13 +121,23 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 
 Định nghĩa này chọn lọc mạnh hơn nhiều: số LPS sau SOS chỉ còn khoảng 1/6, và tỷ lệ thật so với placebo tăng từ 1,34 lên 1,76 lần. Lợi suất và tỷ lệ thủng hỗ trợ không tốt hơn quy tắc cũ, một phần vì LPS mới luôn nằm sát hỗ trợ. LPS sau SOS nội bộ không vượt placebo.
 
+**Xuyên nhẹ rồi lấy lại hỗ trợ (16/11/2026):** `python scripts/event_explore.py --event lps --cache-dir output/h8/cache`, cùng `config/v3.yaml` (biên cấu trúc #52), so khi bật và khi tắt `lps_reclaim_bars` và `acc_markdown_context`. "Thủng hỗ trợ quá 3%" tính trong 60 phiên sau xác nhận.
+
+| Nhóm | n, thật / placebo | Còn xác nhận ở cuối, thật / placebo (%) | Thủng hỗ trợ quá 3%, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| LPS khi tắt (tối đa 4 close dưới hỗ trợ) | 708 / 380 | 36,6 / 39,7 | 61,5 / 58,2 | +1,5 / +2,0 |
+| LPS khi bật (lấy lại hỗ trợ trong 10 phiên) | 793 / 416 | 36,4 / 39,7 | 60,6 / 57,7 | +2,2 / +2,4 |
+| Trong đó có xuyên sau ứng viên rồi lấy lại | 298 / 158 | 26,2 / 32,9 | 67,5 / 63,2 | +1,2 / +1,5 |
+
+Số LPS tăng 12,0% (placebo 9,5%), tỷ lệ thật so với placebo gần như giữ nguyên (1,86 và 1,91 lần). Cả hai cách đều **không vượt placebo** về lợi suất và tỷ lệ thủng hỗ trợ; nhóm có xuyên rồi lấy lại kém hơn LPS không xuyên. Thay đổi này theo định nghĩa lý thuyết của người dùng, không phải vì cho kết quả tốt hơn, và chỉ dùng cho dashboard.
+
 ### Phạm vi
 
 Áp dụng cho dashboard và nhãn Accumulation qua lớp đánh giá lại; với Accumulation, LPS chỉ là một bằng chứng, không bắt buộc. Nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc LPS cũ (`detect_lps`); dashboard chỉ hiện LPS theo định nghĩa mới.
 
 ### Giới hạn
 
-- Các ngưỡng trên là diễn giải định lượng do Claude đề xuất, trừ 3% và 4 phiên do người dùng đặt; cần được rà soát cùng người dùng.
+- Các ngưỡng trên là diễn giải định lượng do Claude đề xuất, trừ 3% và 4 phiên do người dùng đặt; cần được rà soát cùng người dùng. Mức 10 phiên lấy lại hỗ trợ (16/11/2026) cũng do Claude đề xuất.
 - Mức "volume cao hơn phiên ứng viên" nhẹ hơn nhiều so với ngưỡng 1,5 lần TB20 trước đây, vì sau một nhịp volume cạn, nhịp đảo chiều thường có volume dưới trung bình.
 
 ---
