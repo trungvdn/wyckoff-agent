@@ -83,6 +83,7 @@ Quy tắc (ngưỡng trong `RevisionConfig`, là khám phá trên mẫu H8, chư
 from __future__ import annotations
 
 from bisect import bisect_right
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from typing import Any
 
@@ -738,6 +739,27 @@ def _lps_break(close: np.ndarray, res: float, start: int, watch: int, cfg: Confi
     return None
 
 
+def _early_start(b0: int, confirmed_idx: int, penetrating: Callable[[int], bool], enabled: bool, last: int) -> tuple[int, int | None]:
+    """Phiên bắt đầu dò Spring, UT/UTAD. Mặc định là mốc b0 (đủ số phiên sau xác nhận range), và chỉ nhận cú xuyên "mới"
+    (phiên trước chưa xuyên). Khi `enabled` và phiên ngay trước b0 đang xuyên, cú xuyên đó sẽ bị bỏ qua hoàn toàn;
+    lùi về phiên bắt đầu thật của nó (sau phiên xác nhận range) để vẫn xét được. Trả về (phiên bắt đầu, phiên đó nếu là cú xuyên sớm).
+    Chỉ đọc các phiên < b0, không nhìn trước. Dữ liệu chưa tới mốc (b0 > last) thì không lùi: trạng thái chỉ được biết từ b0."""
+    if not enabled or b0 > last:
+        return b0, None
+    s = b0
+    while s - 1 > confirmed_idx and penetrating(s - 1):
+        s -= 1
+    return (s, s) if s < b0 else (b0, None)
+
+
+def _known_from(
+    b0: int, cand: int | None, conf: int | None, fail: tuple[int, str] | None
+) -> tuple[int | None, int | None, tuple[int, str] | None]:
+    """Trạng thái của cú xuyên sớm chỉ được biết từ mốc b0; với cú xuyên bình thường (từ b0 trở đi) không đổi gì."""
+    return (None if cand is None else max(cand, b0), None if conf is None else max(conf, b0),
+            None if fail is None else (max(fail[0], b0), fail[1]))
+
+
 def _springs(
     df: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], scs: list[Event], cfg: Config
 ) -> tuple[list[Event], list[Event], list[Event]]:
@@ -778,10 +800,11 @@ def _springs(
             return max(sp.min_penetration_atr * atr_ref[j], sp.min_penetration_ticks * tick)
 
         kept: list[Event] = []
-        b = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
+        b0 = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
+        b, early = _early_start(b0, rng.confirmed_idx, lambda j: low[j] < sup - pen(j) - _EPS, rc.early_penetration, last)
         while b <= limit:
             eligible = x is None or b <= x or (hyp is not None and hyp.status_at(b - 1) == REJECTED)
-            if not (eligible and low[b] < sup - pen(b) - _EPS and low[b - 1] >= sup - pen(b - 1) - _EPS):
+            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == early or low[b - 1] >= sup - pen(b - 1) - _EPS)):
                 b += 1
                 continue
             later_scs = [s for s in scs if s.idx >= b]
@@ -833,6 +856,8 @@ def _springs(
                 if t - reclaim >= sp.test_window:
                     fail = t, f"không có phản ứng cầu trong {sp.test_window} phiên sau khi quay lại"
                     break
+            # Cú xuyên bắt đầu trước mốc: mọi trạng thái chỉ được biết từ khi cửa sổ mở (b0)
+            cand, conf, fail = _known_from(b0, cand, conf, fail)
             next_b = end + 1
             if cand is None:
                 b = next_b           # breakdown thông thường, chưa từng từ chối giá thấp
@@ -950,8 +975,9 @@ def _upthrusts(
             return max(ut.min_penetration_atr * atr_ref[j], ut.min_penetration_ticks * tick)
 
         kept: list[Event] = []
-        b = max(rng.confirmed_idx + rc.ut_min_bars_after_confirm, 1)
-        restart = -1        # phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới): xét như một cú vượt mới
+        b0 = max(rng.confirmed_idx + rc.ut_min_bars_after_confirm, 1)
+        b, early = _early_start(b0, rng.confirmed_idx, lambda j: not np.isnan(atr_ref[j]) and h_[j] > res + pen(j) + _EPS, rc.early_penetration, last)
+        restart = -1 if early is None else early   # phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới): xét như một cú vượt mới
         while b <= limit:
             fresh = b == restart or h_[b - 1] <= res + pen(b - 1) + _EPS
             if np.isnan(atr_ref[b]) or np.isnan(atr_ref[b - 1]) or not (h_[b] > res + pen(b) + _EPS and fresh):
@@ -995,6 +1021,7 @@ def _upthrusts(
                 if t - ret >= rc.ut_weakness_bars:
                     fail = t, f"không có yếu kém trong {rc.ut_weakness_bars} phiên sau khi quay lại"
                     break
+            cand, conf, fail = _known_from(b0, cand, conf, fail)
             next_b = end if new_high else end + 1     # end > b khi có đỉnh mới, nên vòng lặp luôn tiến
             if new_high or conf is not None:
                 restart = next_b

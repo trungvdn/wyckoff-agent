@@ -245,6 +245,8 @@ Ngưỡng trong `SpringConfig` và `RevisionConfig`. Mã nguồn: `_springs` tro
 
 **Nhãn:** hồi phục nhanh khi lấy lại hỗ trợ trong 4 phiên, kéo dài khi lâu hơn. `volume_profile` ghi thấp hoặc cao theo mức 1 lần TB20. Hai nhãn này chỉ để mô tả, không quyết định trạng thái.
 
+**Cú xuyên bắt đầu trước mốc 5 phiên (16/11/2026, chỉ dashboard, `revision.early_penetration`):** bước dò chỉ mở từ phiên thứ 5 sau xác nhận range và chỉ nhận cú xuyên "mới" (phiên trước chưa xuyên). Hai điều kiện ghép lại làm cú xuyên bắt đầu trong 4 phiên đầu và còn kéo dài qua mốc bị bỏ qua hoàn toàn: không có ứng viên, không có lý do bác bỏ. Khi bật, nếu phiên ngay trước mốc đang xuyên thì lùi về phiên bắt đầu thật của cú xuyên (sau phiên xác nhận range) và xét như mọi cú xuyên khác: 15 phiên lấy lại hỗ trợ tính từ phiên xuyên thật, `penetration_date` là phiên đó. Mọi trạng thái (ứng viên, xác nhận, bác bỏ) chỉ được biết từ phiên mở cửa sổ. Áp dụng đối xứng cho UT/UTAD. Ví dụ SZC: TR 10/08–30/09/2026 xác nhận 22/09, support 17,50; low thủng từ 28/09 (phiên thứ 4) liên tục tới 20/10. Trước đây không có Spring nào; nay có ứng viên Spring 06/10, bác bỏ 16/10 vì không lấy lại hỗ trợ trong 15 phiên (close cao nhất 17,45, thiếu 1 bước giá). Biểu đồ vẫn hiện ST 06/10 vì đáy 16,20 giữ trên đáy SC 16,03.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Đã bỏ các ca gộp. Các cột cuối đo trong 60 phiên sau xác nhận. "Về sau bị bác bỏ" là tỷ lệ cuối cùng bị bác bỏ trong số đã xác nhận.
@@ -266,6 +268,19 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - Lý do Failed phổ biến nhất khi chưa xác nhận: đáy mới sau khi quay lại (2.480 / 2.500), không lấy lại hỗ trợ trong 15 phiên (1.310 / 1.485).
 - So mức thời hạn lấy lại hỗ trợ: 5, 10, 15, 30 phiên xác nhận 47,1%, 51,6%, 54,2%, 57,5% (placebo 45,9%, 51,9%, 55,1%, 58,7%), lợi suất khoảng +1,6%. Không khác biệt, nên 15 phiên được chọn theo mô tả "nhanh chóng", không phải vì kết quả tốt hơn.
 - 74,1% Spring của nhật ký trùng phiên với Spring mới (placebo 77,6%). Con số này giảm vì Spring mới đặt tại phiên có high thấp nhất, nên không đo được độ khớp của hai định nghĩa.
+
+**Cú xuyên bắt đầu trước mốc 5 phiên (16/11/2026):** `python scripts/event_explore.py --event early --cache-dir output/h8/cache`, cùng `config/v3.yaml` (biên cấu trúc #52), so khi bật và khi tắt `early_penetration`. Tính cả ứng viên không xác nhận; khóa so sánh là loại, range và phiên xuyên đầu. "Mất mốc": Spring có close dưới đáy, UT/UTAD có close trên đỉnh trong 60 phiên sau xác nhận.
+
+| Nhóm | n, thật / placebo | Từng xác nhận, thật / placebo (%) | Mất mốc, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| Spring có cả khi tắt | 9.227 / 9.683 | 51,9 / 51,7 | 61,4 / 62,3 | +0,9 / +3,1 |
+| Spring chỉ có khi bật | 662 / 831 | 45,8 / 50,8 | 51,5 / 61,9 | +5,2 / +3,1 |
+| UT/UTAD có cả khi tắt | 7.646 / 8.366 | 36,5 / 34,0 | 60,3 / 65,6 | +4,1 / +3,5 |
+| UT/UTAD chỉ có khi bật | 1.065 / 1.198 | 27,2 / 27,0 | 58,2 / 66,6 | +4,2 / +1,3 |
+
+- Khe hở không nhỏ: khi bật có thêm 662 Spring (7,2%) và 1.065 UT/UTAD (13,9%) trước đây bị bỏ qua không dấu vết. Placebo cũng có tỷ lệ tương tự (8,6% và 14,3%), nên đây là hệ quả cơ học của cách dò, không riêng dữ liệu thật.
+- 197 sự kiện (placebo 252) chỉ có khi tắt: cú xuyên sớm nay được xét trước nên các cú xuyên sau đó bị gộp hoặc thay.
+- Spring mới được xác nhận ít hơn placebo (45,8% so với 50,8%). Trong số đã xác nhận, mất đáy ít hơn và lợi suất cao hơn placebo, nhưng mẫu nhỏ (khoảng 300 ca). UT/UTAD mới có lợi suất sau xác nhận cao hơn placebo, tức ngược chiều UT. **Không có nhóm nào vượt placebo một cách thuyết phục.** Thay đổi này là sửa lỗi cách dò, không phải vì cho kết quả tốt hơn.
 
 ### Phạm vi
 
@@ -957,7 +972,7 @@ Ngưỡng trong `RevisionConfig` (các trường `ut_*`, `utad_*`); mức xuyên
 | Yếu tố | Cách đo |
 |---|---|
 | Bối cảnh | Range đã xác nhận tối thiểu 5 phiên và còn hoạt động (quy tắc cũ: 20 phiên) |
-| Vượt resistance | High trên resistance hơn max(0,1 ATR, 1 tick), phiên trước chưa vượt. Phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới) cũng được xét như một cú vượt mới |
+| Vượt resistance | High trên resistance hơn max(0,1 ATR, 1 tick), phiên trước chưa vượt. Phiên ngay sau một upthrust đã quay lại (đã xác nhận, hoặc thất bại vì đỉnh mới) cũng được xét như một cú vượt mới. Dashboard (`early_penetration`, từ 16/11/2026): cú vượt bắt đầu trong 5 phiên đầu sau xác nhận range và còn diễn ra khi cửa sổ mở cũng được xét, như với Spring |
 | Candidate | Trong cú vượt có phiên close_pos <= 0,5 hoặc close từ resistance trở xuống. Chưa có dấu hiệu này thì là breakout thông thường, không ghi sự kiện |
 | Quay lại | Close <= resistance − 1 tick, trong 5 phiên tính cả phiên vượt |
 | Phiên đặt sự kiện | Phiên có high cao nhất của cú vượt. Phiên vượt đầu tiên lưu ở `penetration_date`, đỉnh ở `highest_high` |
@@ -980,6 +995,8 @@ python scripts/event_explore.py --event ut --cache-dir output/h8/cache
 ```
 
 Báo cáo so dữ liệu thật với placebo, tách UT và UTAD: số sự kiện, tỷ lệ về sau bị bác bỏ, tỷ lệ close vượt đỉnh upthrust, tỷ lệ range thoát xuống và lợi suất 60 phiên sau xác nhận; theo cách xác nhận và theo volume; tỷ lệ ứng viên được xác nhận và kết cục của ứng viên chưa xác nhận; độ khớp với UTAD cũ.
+
+Cú vượt bắt đầu trước mốc 5 phiên (16/11/2026): số đo chung với Spring ở mục Spring, "Số đo khám phá".
 
 Theo `docs/h8-investigation.md`, UTAD cũ chủ yếu cho biết giá đang ở sát biên trên của range (range có UTAD thoát lên 84%, placebo cũng 84%). Cần xem số đo mới có khác placebo không trước khi đọc UTAD như một dấu hiệu.
 

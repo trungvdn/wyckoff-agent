@@ -50,7 +50,10 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     assert Config().ranges.pivot_source == "high_low"
     assert load_config("config/v3.yaml").ranges.pivot_source == "close"
     assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "structural"  # #52
-    assert replace(load_config("config/v3.yaml"), ranges=Config().ranges) == Config()
+    v3 = load_config("config/v3.yaml")
+    # Ngoài ranges, v3 chỉ đổi khóa revision chỉ ghi nhận (16/11/2026)
+    assert replace(v3, ranges=Config().ranges, revision=replace(v3.revision, early_penetration=False)) == Config()
+    assert v3.revision.early_penetration and not Config().revision.early_penetration
 
 
 def test_unknown_pivot_source_rejected() -> None:
@@ -344,6 +347,59 @@ def test_high_volume_spring_is_valid_and_confirmed_by_test() -> None:
     e = found[0]
     assert res.revision.status_of(e) == CONFIRMED and e.details["volume_profile"] == "cao" and e.details["confirmation"].startswith("Test")
     assert [t for t in res.revision.events if t.kind == EventType.TEST and t.details.get("spring_date") == f"{e.date:%Y-%m-%d}"]
+
+
+def _early_cfg(on: bool = True) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, early_penetration=on))
+
+
+def test_early_start_lui_ve_dau_cu_xuyen_dang_dien_ra() -> None:
+    from wyckoff.revision import _early_start, _known_from
+
+    below = {12, 13, 14}.__contains__
+    assert _early_start(15, 10, below, False, 30) == (15, None)          # tắt: như cũ
+    assert _early_start(15, 10, below, True, 30) == (12, 12)             # phiên 14 đang xuyên: lùi về 12
+    assert _early_start(15, 10, {16}.__contains__, True, 30) == (15, None)
+    assert _early_start(15, 10, lambda j: True, True, 30) == (11, 11)    # không lùi qua phiên xác nhận range
+    assert _early_start(15, 10, below, True, 14) == (15, None)           # dữ liệu chưa tới mốc (range xác nhận sát phiên cuối)
+    assert _known_from(15, 12, 13, (14, "x")) == (15, 15, (15, "x"))
+    assert _known_from(15, 16, None, None) == (16, None, None)
+
+
+def _early_dip_frame(dip: list[float], after: list[float], demand_at: int) -> tuple[pd.DataFrame, int]:
+    """Range dao động 20–22; cú xuyên support bắt đầu 2 phiên sau phiên xác nhận range. Trả về (frame, mốc mở cửa sổ b0)."""
+    base = _range_closes()
+    conf = next(r for r in analyze(_frame(base), _cfg()).ranges).confirmed_idx
+    head = base[:conf + 2]
+    df = _frame(head + dip + after, overrides={len(head) + demand_at: 3.0})
+    return df, conf + Config().spring.min_bars_after_confirm
+
+
+def test_spring_xuyen_truoc_moc_5_phien_van_duoc_xet() -> None:
+    """Cú xuyên bắt đầu trong 5 phiên đầu sau xác nhận range và còn kéo dài khi cửa sổ mở: trước đây bị bỏ qua không dấu vết."""
+    df, b0 = _early_dip_frame([19.7] * 6, [20.8, 20.8, 20.7], demand_at=6)
+
+    def springs(res) -> list:
+        return [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SPRING]
+
+    assert not springs(analyze(df, _early_cfg(False)))
+    assert not springs(analyze(df.iloc[:b0 - 1], _early_cfg()))      # dữ liệu dừng trước mốc: chưa xét, không lỗi
+    (e,) = springs(analyze(df, _early_cfg()))
+    assert pd.Timestamp(e.details["penetration_date"]) < df.index[b0]
+    assert all(h.idx >= b0 for h in e.history)                   # trạng thái chỉ biết từ khi cửa sổ mở
+    assert e.history[1].status == EventStatus.CONFIRMED
+
+
+def test_ut_vuot_truoc_moc_5_phien_van_duoc_xet() -> None:
+    base = _range_closes()
+    conf = next(r for r in analyze(_frame(base), _cfg()).ranges).confirmed_idx
+    head = base[:conf + 2]
+    df = _frame(head + [22.3] * 5 + [21.6, 21.2, 20.9, 20.7, 20.6, 20.6])
+    b0 = conf + Config().revision.ut_min_bars_after_confirm
+    assert not _ups(analyze(df, _early_cfg(False)))
+    (e,) = _ups(analyze(df, _early_cfg()))
+    assert pd.Timestamp(e.details["penetration_date"]) < df.index[b0] and all(h.idx >= b0 for h in e.history)
 
 
 def test_quick_spring_rejected_when_close_breaks_low() -> None:

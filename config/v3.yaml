@@ -4,3 +4,7 @@
 ranges:
   pivot_source: close
   boundary: structural
+# Từ 16/11/2026 (chỉ ghi nhận, docs/event-definitions.md#spring): cú xuyên support / resistance bắt đầu trong 5 phiên đầu sau
+# xác nhận range và còn diễn ra khi cửa sổ mở vẫn được xét là Spring, UT/UTAD.
+revision:
+  early_penetration: true
