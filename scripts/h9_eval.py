@@ -48,7 +48,8 @@ def variant_config(variant: str, base: str) -> Config:
         return cfg
     v3 = load_config(str(ROOT / "config" / "v3.yaml"))
     r = cfg.ranges
-    return replace(v3, ranges=replace(v3.ranges, min_bars=r.min_bars, min_boundary_touches=r.min_boundary_touches,
+    # boundary="pivot": v3 lúc chạy H9 (10/11/2026), trước khi #52 đổi sang biên cấu trúc, để kết quả tái lập được
+    return replace(v3, ranges=replace(v3.ranges, boundary="pivot", min_bars=r.min_bars, min_boundary_touches=r.min_boundary_touches,
                                       touch_tolerance_atr=r.touch_tolerance_atr, contraction_lookback=r.contraction_lookback,
                                       contraction_max_atr_ratio=r.contraction_max_atr_ratio))
 

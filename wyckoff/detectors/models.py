@@ -86,6 +86,10 @@ class TradingRange:
     context: str = "chưa rõ"              # một trong CONTEXTS
     prior_return: float | None = None      # lợi suất `context_lookback` phiên trước start_idx
     anchored: bool = False                 # biên lấy từ đáy SC và đỉnh AR, không phải từ swing
+    # Acceptance Boundary (#52, chỉ ghi nhận, chưa dùng cho quyết định nào): vùng close tập trung phía trên và phía dưới,
+    # phân vị (1 - q) và q của close trong [start_idx, confirmed_idx], chốt lúc xác nhận
+    upper_acceptance: float | None = None
+    lower_acceptance: float | None = None
 
     @property
     def height(self) -> float:
