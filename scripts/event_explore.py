@@ -9,6 +9,7 @@
     python scripts/event_explore.py --event lps --cache-dir output/h8/cache         # LPS xuyên nhẹ, bối cảnh Markdown: bật so với tắt
     python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
     python scripts/event_explore.py --event behavior --cache-dir output/h8/cache    # LPS phiên từ chối giá thấp, Markup lấy lại kháng cự: bật so với tắt
+    python scripts/event_explore.py --event ar --cache-dir output/h8/cache          # AR dời lên đỉnh cao hơn trước ST, SOW trùng phiên SC: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -310,8 +311,46 @@ def behavior_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+_SC_CONFLICT = "đã xác nhận cùng phiên"
+
+
+def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """AR dời lên đỉnh nhịp phản ứng cao hơn trước ST, SOW trùng phiên SC (16/11/2026): so v3 với chính v3 khi tắt `ar_extend` và
+    `sow_sc_conflict`. AR đang hiệu lực (không REVISED): `lost` = close vượt `ar_high` (AR(d): xuống dưới `ar_low`) trong `horizon` phiên
+    sau xác nhận, tức biên range ban đầu bị phá. SOW: `lost` = close trên mức đã thủng."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]],
+                  replace(cfg, revision=replace(cfg.revision, ar_extend=False, sow_sc_conflict=False)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    rows: list[dict] = []
+    for version, r in (("new", res), ("old", off)):
+        rv = r.revision
+        for e in rv.events:
+            if dates[e.idx] < START:
+                continue
+            if e.kind in (EventType.AR, EventType.AR_D) and not any(h.status == EventStatus.REVISED for h in e.history):
+                up = e.kind == EventType.AR
+                level = float(e.details["ar_high" if up else "ar_low"])
+                rows.append({"group": f"{version}_ar", "kind": "AR" if up else "AR(d)", "moved": "extended_from" in e.details,
+                             "bars": e.idx - int(next(x.idx for x in rv.events + rv.candidates
+                                                      if x.kind in (EventType.SC, EventType.BC) and f"{x.date:%Y-%m-%d}" == e.details["sc_date" if up else "bc_date"])),
+                             **_after(close, e.confirmed_idx, level, horizon, below=not up)})
+            elif e.kind in (EventType.ST, EventType.ST_D):
+                rows.append({"group": f"{version}_st", "alive": rv.status_of(e) == CONFIRMED})
+            elif e.kind == EventType.SOW and version == "new" and e.details["scope"] == "breakdown":
+                hit = e.invalidated is not None and _SC_CONFLICT in e.invalidated.reason
+                rows.append({"group": "sow_sc" if hit else "sow_other", **_after(close, e.confirmed_idx, float(e.details["level"]), horizon)})
+        if version == "new":
+            continue
+        new_lpsy = {(x.idx, x.details.get("sow_date")) for x in res.revision.events if x.kind == EventType.LPSY}
+        rows += [{"group": "lpsy_gone"} for x in rv.events if x.kind == EventType.LPSY and dates[x.idx] >= START
+                 and (x.idx, x.details.get("sow_date")) not in new_lpsy]
+    return rows
+
+
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -652,8 +691,47 @@ def behavior_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["kind", "moved", "bars", "full", "lost", "ret", "alive"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def sel(d: pd.DataFrame, g: str, **kw: object) -> pd.DataFrame:
+        d = d[d["group"] == g]
+        for k, v in kw.items():
+            d = d[d[k] == v]
+        return d
+
+    def bars(d: pd.DataFrame) -> str:
+        b = d["bars"].dropna()
+        return "–" if b.empty else f"{b.astype(float).median():.0f}"
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(bars(a), bars(b))} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |"
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Số phiên từ cao trào tới AR (trung vị) | Close phá biên AR, thật / placebo (%) | Lợi suất {horizon} phiên (%) |",
+         "|---|---|---|---|---|"]
+    for kind in ("AR", "AR(d)"):
+        L.append(line(f"{kind} khi tắt", sel(real, "old_ar", kind=kind), sel(plc, "old_ar", kind=kind)))
+        L.append(line(f"{kind} khi bật", sel(real, "new_ar", kind=kind), sel(plc, "new_ar", kind=kind)))
+        L.append(line(f"  trong đó đã dời lên đỉnh mới" if kind == "AR" else "  trong đó đã dời xuống đáy mới",
+                      sel(real, "new_ar", kind=kind, moved=True), sel(plc, "new_ar", kind=kind, moved=True)))
+    L += ["", f"| SOW breakdown | n, thật / placebo | — | Close trên mức đã thủng (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|---|",
+          line("Trùng phiên SC đã xác nhận (bị bác bỏ khi bật)", sel(real, "sow_sc"), sel(plc, "sow_sc")),
+          line("Còn lại", sel(real, "sow_other"), sel(plc, "sow_other")), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        o, n = sel(d, "old_st"), sel(d, "new_st")
+        L.append(f"- Dữ liệu {name}: ST từng xác nhận {_n(len(o))} -> {_n(len(n))}; LPSY mất đi khi bật (nền là SOW trùng SC) {_n(len(sel(d, 'lpsy_gone')))}.")
+    return L
+
+
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report}
 
 
 def main() -> None:

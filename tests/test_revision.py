@@ -53,7 +53,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     v3 = load_config("config/v3.yaml")
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
-                  lps_rejection_exempt=False, mk_reclaim_resets=False)
+                  lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -174,6 +174,103 @@ def test_ar_events_store_range_bound_and_follow_parent() -> None:
     gone = dc_replace(sc, history=sc.history + (StatusChange(EventStatus.INVALIDATED, 47, df.index[47], "x"),))
     (ar2,), _ = _ar_events(df, [gone], [], cfg)
     assert ar2.history[-1].status == EventStatus.INVALIDATED and ar2.history[-1].idx == 48
+
+
+_AR_FIRST = [20.0, 20.1, 21.5, 22.0, 22.4, 22.2, 22.1, 22.0, 21.9, 21.8]
+
+
+def _extend(cfg: Config, on: bool = True) -> Config:
+    return replace(cfg, revision=replace(cfg.revision, ar_extend=on))
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_ar_doi_len_dinh_nhip_hoi_cao_hon_truoc_st(on: bool) -> None:
+    """Sau AR đầu (đỉnh phiên 45), giá điều chỉnh nông rồi lên đỉnh cao hơn ở phiên 53 mà chưa về vùng SC: bật `ar_extend` thì
+    AR dời lên phiên 53 (biết ở phiên 56), AR cũ ghi đã dời; tắt thì giữ AR cũ."""
+    from wyckoff.revision import _ar_events
+
+    df, sc, cfg = _reaction_setup(_AR_FIRST + [22.5, 23.0, 23.2, 23.0, 22.8, 22.7, 22.6])
+    ars, others = _ar_events(df, [sc], [], _extend(cfg, on))
+    assert not others
+    if not on:
+        assert [a.idx for a in ars] == [45]
+        return
+    old, ar = ars          # AR cũ vẫn thuộc nhóm đã từng xác nhận, kết thúc bằng REVISED
+    assert ar.idx == 53 and ar.confirmed_idx == 56 and ar.details["ar_high"] == df["high"].iloc[53]
+    assert ar.details["extended_from"] == f"{df.index[45]:%Y-%m-%d}"
+    assert old.idx == 45 and old.confirmed_idx == 48 and old.details["ar_high"] == df["high"].iloc[45]
+    assert old.history[-1].status == EventStatus.REVISED and old.history[-1].idx == 56 and "dời lên đỉnh" in old.history[-1].reason
+
+
+def test_ar_khong_doi_khi_gia_da_ve_vung_sc() -> None:
+    """Giá về dải ST quanh đáy SC trước khi lên đỉnh cao hơn: đó là ST, AR giữ nguyên."""
+    from wyckoff.revision import _ar_events
+
+    df, sc, cfg = _reaction_setup(_AR_FIRST + [20.5, 20.0, 20.1, 21.5, 22.5, 23.0, 23.2, 23.0, 22.8, 22.7])
+    (ar,), others = _ar_events(df, [sc], [], _extend(cfg))
+    assert ar.idx == 45 and not others
+
+
+def test_ar_moves_chi_dung_du_lieu_toi_phien_xet() -> None:
+    """Cắt dữ liệu tại phiên trước khi đỉnh mới hoàn tất pivot thì chưa dời; đủ `k` phiên sau đỉnh mới dời."""
+    from wyckoff.revision import _ar_events
+
+    tail = _AR_FIRST + [22.5, 23.0, 23.2, 23.0, 22.8, 22.7, 22.6]
+    df, sc, cfg = _reaction_setup(tail)
+    (ar,), _ = _ar_events(df.iloc[:56], [sc], [], _extend(cfg))
+    assert ar.idx == 45
+    _, ar = _ar_events(df.iloc[:57], [sc], [], _extend(cfg))[0]
+    assert ar.idx == 53
+
+
+def _sow_sc_pair(sow_hist: list[tuple[EventStatus, int]], sc_conf: int):
+    from wyckoff.detectors.events import _make_event
+    from wyckoff.detectors.models import StatusChange
+    from wyckoff.indicators.core import add_indicators
+
+    df = add_indicators(_frame([20.0] * 60), Config().indicators)
+
+    def mk(kind: EventType, h: list[tuple[EventStatus, int]]):
+        conf = next((i for s, i in h if s == EventStatus.CONFIRMED), -1)
+        return replace(_make_event(df, kind, 40, conf, None, {"scope": "breakdown"}),
+                       history=tuple(StatusChange(s, i, df.index[i], "x") for s, i in h))
+    return df, mk(EventType.SOW, sow_hist), mk(EventType.SC, [(EventStatus.CANDIDATE, 40), (EventStatus.CONFIRMED, sc_conf)])
+
+
+def test_sow_cung_phien_sc_da_xac_nhan_bi_bac_bo_tai_phien_sc_xac_nhan() -> None:
+    from wyckoff.revision import _sow_sc_conflicts
+
+    df, sow, sc = _sow_sc_pair([(EventStatus.CANDIDATE, 40), (EventStatus.CONFIRMED, 42)], sc_conf=48)
+    (out,), hit = _sow_sc_conflicts(df, [sow], [sc])
+    assert hit == {40} and out.confirmed_idx == 42
+    assert out.history[-1].status == EventStatus.INVALIDATED and out.history[-1].idx == 48 and "SC" in out.history[-1].reason
+    # SOW bị bác bỏ muộn hơn vì lý do khác: thay bằng mốc SC xác nhận
+    df, sow, sc = _sow_sc_pair([(EventStatus.CANDIDATE, 40), (EventStatus.CONFIRMED, 42), (EventStatus.INVALIDATED, 55)], sc_conf=48)
+    (out,), _ = _sow_sc_conflicts(df, [sow], [sc])
+    assert [h.idx for h in out.history] == [40, 42, 48]
+
+
+def test_sow_da_bac_bo_truoc_sc_hoac_khac_phien_giu_nguyen() -> None:
+    from wyckoff.revision import _sow_sc_conflicts
+
+    df, sow, sc = _sow_sc_pair([(EventStatus.CANDIDATE, 40), (EventStatus.INVALIDATED, 44)], sc_conf=48)
+    (out,), hit = _sow_sc_conflicts(df, [sow], [sc])
+    assert out is sow and not hit
+    (out,), hit = _sow_sc_conflicts(df, [replace(sow, idx=41)], [sc])
+    assert not hit and out.history == sow.history
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_sow_sc_conflict_cong_tac_trong_build_revision(monkeypatch, on: bool) -> None:
+    """Bật `sow_sc_conflict`: SOW trùng phiên SC không làm nền LPSY; tắt thì giữ hành vi cũ."""
+    import wyckoff.revision as rv
+
+    called = []
+    real = rv._sow_sc_conflicts
+    monkeypatch.setattr(rv, "_sow_sc_conflicts", lambda *a: called.append(1) or real(*a))
+    cfg = replace(Config(), revision=replace(Config().revision, sow_sc_conflict=on))
+    analyze(make_wyckoff_distribution(), cfg)
+    assert bool(called) == on
 
 
 def _st_setup(tail: list[float], overrides: dict[int, float] | None = None, flip: bool = False, floor_at: int | None = None):
@@ -1445,10 +1542,39 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sow_internal": (_internal_sow_frame()[0], _cfg()),
         "sow_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
+        "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
     }
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal"])
+# SC phiên 70, AR đầu phiên 79 (biết 82), dời lên đỉnh phiên 86 (biết 89), ST phiên 117
+_AR_EXTEND_TAIL = [12.0, 11.95, 12.2, 12.8, 13.2, 13.6, 14.0, 14.2, 14.3, 14.2, 14.1, 14.0, 14.0, 14.4, 14.8, 15.0, 14.9, 14.7, 14.6, 14.5] \
+    + [14.4] * 25 + [12.3, 12.2, 12.5, 13.0, 13.5]
+
+
+def _ar_sow_cfg() -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, ar_extend=True, sow_sc_conflict=True))
+
+
+def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
+    """Qua pipeline: AR cũ đã dời không làm mốc ST, ST tìm sau AR mới; mỗi phiên quanh lần dời, sự kiện đã xác nhận khớp lần chạy cắt."""
+    df, cfg = _scenarios()["ar_extend"]
+    full = analyze(df, cfg).revision
+    ars = sorted((e for e in full.events if e.kind == EventType.AR), key=lambda e: e.idx)
+    assert [(a.idx, a.confirmed_idx) for a in ars] == [(79, 82), (86, 89)]
+    assert full.status_of(ars[0]) == REJECTED and full.status_of(ars[1]) == CONFIRMED
+    (st,) = [e for e in full.events if e.kind == EventType.ST]
+    assert st.idx > 89
+    for t in range(80, 92):
+        cut = analyze(df.iloc[:t + 1], cfg).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in full.assessments:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
+
+
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]

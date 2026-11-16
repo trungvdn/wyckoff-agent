@@ -525,6 +525,8 @@ Ngưỡng trong `RevisionConfig`, `ARConfig` và `DistributionConfig`. Mã ngu�
 
 Không đạt ứng viên thì không có sự kiện nào, nên hồi nhẹ không được ghi là AR. SC xác nhận bằng đường "có AR" cũng dùng định nghĩa này. ST được tìm sau AR theo định nghĩa này.
 
+**AR kéo dài** (từ 16/11/2026, khóa `revision.ar_extend`, bật trong `config/v3.yaml`): nhịp phản ứng sau cao trào chưa kết thúc ở đỉnh pivot đầu tiên nếu giá còn lên đỉnh cao hơn trước khi quay về vùng cao trào. Sau khi AR xác nhận, mỗi đỉnh pivot 3 phiên mỗi bên cao hơn `ar_high` hiện tại, nằm trong 30 phiên sau SC, là một lần dời: AR mới đặt ở đỉnh đó (biết sau 3 phiên), `ar_high` và `rally_atr` cập nhật, `extended_from` ghi ngày AR đầu. AR cũ giữ lịch sử xác nhận và kết thúc bằng "dời lên đỉnh nhịp phản ứng ...", hiển thị như sự kiện đã bị bác bỏ. Dừng xét dời khi low về dải ST quanh đáy SC (đáy SC + `st.band_above_atr` ATR) hoặc close thủng đáy SC quá 1 ATR, vì từ đó giá đang kiểm tra lại (ST). ST chỉ được tìm sau AR cuối. Phía BC đối xứng (đáy thấp hơn, dải `distribution.st_band_below_atr`). Ví dụ SSI: SC 20/07/2026 (đáy 17,34), AR đầu 13/08 (20,38), giá chưa về vùng SC và lên 21,75 ngày 27/08, nên AR dời lên 27/08, biết ngày 04/09.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận. Dòng AR(d) đo ngày 06/11/2026 khi còn dựa vào BC cũ; số AR(d) theo BC mới ở mục BC.
@@ -541,9 +543,24 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - Mức rời vùng 3 ATR cho 798 AR xác nhận, chiều cao 4,6 ATR, trễ 11 phiên, vượt biên 71,6% / 71,9%, lợi suất +5,7% / +3,4%. Kết quả tương tự, nên chọn 2 ATR để không bỏ qua phản ứng sớm.
 - So với quy tắc cũ, 55,3% AR của nhật ký đạt định nghĩa này (placebo 40,6%), và 83,3% với AR(d) (placebo 72,4%).
 
+**AR kéo dài (16/11/2026):** `python scripts/event_explore.py --event ar --cache-dir output/h8/cache`, `config/v3.yaml`, so khi bật và khi tắt `ar_extend` (cùng `sow_sc_conflict`). Chỉ tính AR đang hiệu lực (AR cuối). "Phá biên": close vượt `ar_high` (AR(d): dưới `ar_low`) trong 60 phiên sau xác nhận.
+
+| Nhóm | n, thật / placebo | Số phiên từ cao trào tới AR (trung vị) | Phá biên, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| AR khi tắt | 933 / 1.182 | 8 / 10 | 71,9 / 73,3 | +5,6 / +3,9 |
+| AR khi bật | 933 / 1.185 | 13 / 14 | 60,5 / 63,3 | +3,3 / +2,3 |
+| trong đó đã dời lên đỉnh mới | 365 / 449 | 22 / 23 | 67,0 / 67,7 | +6,5 / +3,6 |
+| AR(d) khi tắt | 1.038 / 898 | 6 / 8 | 66,7 / 68,4 | +6,5 / +3,4 |
+| AR(d) khi bật | 1.039 / 902 | 11 / 12 | 53,4 / 57,0 | +9,3 / +5,1 |
+| trong đó đã dời xuống đáy mới | 427 / 337 | 20 / 22 | 63,3 / 59,3 | +3,7 / +4,5 |
+
+- Khoảng 39% AR và 41% AR(d) dời ít nhất một lần, tỷ lệ gần như nhau trên placebo: việc dời là hệ quả hình học của nhịp phản ứng nhiều đỉnh, không riêng dữ liệu thật.
+- Biên AR bị phá ít hơn khoảng 11–13 điểm phần trăm khi bật, nhưng placebo giảm tương tự (10–11 điểm): biên cao hơn thì khó phá hơn, không phải lợi thế thống kê. Thay đổi này để nhãn khớp cách đọc biểu đồ (đỉnh nhịp phản ứng thật), không dựa trên số đo.
+- ST từng xác nhận tăng nhẹ (thật 950 -> 994, placebo 1.350 -> 1.416) vì ST được tìm sau AR cuối.
+
 ### Phạm vi
 
-Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại. Nhật ký, điểm tin cậy, backtest và cách dựng range (`detect_ar`, `sc_ar_anchors`) vẫn theo quy tắc cũ. Vì vậy `ar_high`, `ar_low` được lưu và đưa vào payload, nhưng khung range trên biểu đồ chưa dùng các giá trị này, và có thể khác biên ban đầu (ví dụ SSI: SC 17,34, AR 20,38; khung range 19,40 – 21,65).
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại. Nhật ký, điểm tin cậy, backtest và cách dựng range (`detect_ar`, `sc_ar_anchors`) vẫn theo quy tắc cũ. Vì vậy `ar_high`, `ar_low` được lưu và đưa vào payload, nhưng khung range trên biểu đồ chưa dùng các giá trị này, và có thể khác biên ban đầu (ví dụ SSI: SC 17,34, AR 21,75 sau khi dời; range 12/08 – 16/11/2026 có hỗ trợ 19,20, kháng cự 21,75).
 
 ### Giới hạn
 
@@ -1089,6 +1106,8 @@ Ngưỡng nến và dạng chuỗi khóa sàn trong `DistributionConfig` (các t
 
 SOW của nhật ký (`detect_sow`, xác nhận ngay trong phiên) trùng phiên với SOW mới thì lấy trạng thái của SOW mới; không trùng thì bị bác bỏ trong lớp đánh giá lại và không vẽ trên biểu đồ.
 
+**SOW trùng phiên SC** (từ 16/11/2026, khóa `revision.sow_sc_conflict`, bật trong `config/v3.yaml`): một nến không thể vừa là cung kiểm soát (SOW) vừa là cung cạn kiệt (SC). Khi SC cùng phiên được xác nhận (giá phản ứng tăng), SOW bị bác bỏ tại phiên SC xác nhận với lý do "SC ... đã xác nhận cùng phiên"; SOW đã bị bác bỏ trước đó giữ nguyên. SOW này không làm nền LPSY. Ví dụ SSI: nến 20/07/2026 thủng hỗ trợ 20,14 là ứng viên SOW (xác nhận 22/07) và SC (xác nhận 30/07); khi bật, SOW bị bác bỏ ngày 30/07.
+
 ### Số đo khám phá
 
 Chưa chạy: container làm tính năng này không có cache H8. Lệnh (gồm cả LPSY):
@@ -1098,6 +1117,16 @@ python scripts/event_explore.py --event sow --cache-dir output/h8/cache
 ```
 
 Báo cáo so dữ liệu thật với placebo: số SOW và LPSY cũ và mới theo phạm vi, tỷ lệ về sau bị bác bỏ, tỷ lệ close quay lại trên mức đã thủng, lợi suất 60 phiên sau xác nhận, tỷ lệ ứng viên được xác nhận, độ khớp với quy tắc cũ.
+
+**SOW trùng phiên SC (16/11/2026):** `python scripts/event_explore.py --event ar --cache-dir output/h8/cache`, `config/v3.yaml`. Chỉ SOW thủng support đã xác nhận; số đo trong 60 phiên sau xác nhận SOW.
+
+| Nhóm | n, thật / placebo | Close trên mức đã thủng, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|
+| Trùng phiên SC đã xác nhận (bị bác bỏ khi bật) | 93 / 138 | 83,7 / 92,8 | +7,5 / +9,7 |
+| Còn lại | 1.076 / 1.039 | 64,9 / 71,1 | +4,0 / +4,2 |
+
+- 8% SOW thủng support trùng phiên một SC đã xác nhận. Nhóm này quay lại trên mức đã thủng nhiều hơn và lợi suất cao hơn nhóm còn lại, đúng với cách đọc là cao trào bán, không phải cung kiểm soát. Placebo cho chênh lệch cùng chiều (92,8% so với 71,1%), nên đây là hệ quả của việc SC đã xác nhận (giá đã phản ứng tăng), không phải lợi thế riêng.
+- LPSY mất đi khi bật: thật 9, placebo 14.
 
 ### Phạm vi
 

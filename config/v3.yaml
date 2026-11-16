@@ -11,7 +11,10 @@ ranges:
 #   khi cửa sổ mở vẫn được xét là Spring, UT/UTAD.
 # - docs/event-definitions.md#lps, docs/stage-definitions.md#markup: phiên từ chối giá thấp close sâu quá 3% không bác bỏ LPS;
 #   Markup "breakout được duy trì" tính từ lần lấy lại kháng cự gần nhất.
+# - docs/event-definitions.md#sow, #ar: SOW cùng phiên với SC đã xác nhận bị bác bỏ; AR dời lên đỉnh nhịp hồi cao hơn trước ST.
 revision:
+  sow_sc_conflict: true
+  ar_extend: true
   lps_reclaim_bars: 10
   lps_rejection_exempt: true
   mk_reclaim_resets: true
