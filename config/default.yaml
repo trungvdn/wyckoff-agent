@@ -86,7 +86,7 @@ ranges:
   max_height_atr: 6.0
   anchor_sc_ar: false        # H4b: AR xác nhận -> mở range theo đáy SC và đỉnh AR
   pivot_source: high_low     # biên range theo pivot của high_low | close (config/v3.yaml, dùng cho dashboard)
-  boundary: pivot            # #52: pivot (swing cao/thấp nhất) | structural (High cao nhất, Low thấp nhất của mọi phiên)
+  boundary: pivot            # #52: pivot (swing cao/thấp nhất) | structural (High cao nhất, Low thấp nhất của mọi phiên) | close (close cao nhất, thấp nhất) | close_support (support theo close, resistance theo High)
   acceptance_quantile: 0.2   # #52, chỉ ghi nhận: Acceptance Boundary = phân vị 20% và 80% của close trong range
   min_bars: 20
   min_swing_highs: 2

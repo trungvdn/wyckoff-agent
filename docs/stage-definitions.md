@@ -57,7 +57,7 @@ Cách dựng:
     | lên | hủy (lấy lại range) | 872 / 1.052 | – | +1,4 / +0,5 | 29,0 / 29,0 |
 
     Khoảng một phần tư số lần thoát bị hủy. Lần thoát vẫn đứng ngoài biên sau thời gian chờ đi tiếp theo chiều thoát rõ hơn placebo (xuống +3,5% so với +0,1%, lên +9,9% so với +6,7%) và rõ hơn nhóm bị hủy (xuống −3,4%, tức giá hồi lên; lên +1,4%). Trễ trung vị 2–3 phiên. Thoát xuống thoát sâu trên thị trường này thường hồi lại (−3,9%), placebo cũng vậy. Đây là số đo khám phá, chưa phải kiểm định; pha, giai đoạn và backtest của `Config()` không đổi.
-- **Dashboard và `run.py` dùng biên cấu trúc từ 16/11/2026** (`boundary: structural` trong `config/v3.yaml`). Các mục "Số đo khám phá" khác trong tài liệu này và trong `docs/event-definitions.md`, `docs/revision-rules.md` đo trước ngày đó, trên biên theo pivot của close, chưa đo lại.
+- **Dashboard và `run.py` dùng biên cấu trúc từ 16/11/2026** (`boundary: structural` trong `config/v3.yaml`), rồi biên lai cùng ngày (`boundary: close_support`, mục Biên lai bên dưới). Các mục "Số đo khám phá" khác trong tài liệu này và trong `docs/event-definitions.md`, `docs/revision-rules.md` đo trước ngày đó, trên biên theo pivot của close, chưa đo lại.
 - `boundary: pivot` (mặc định của `Config()`, dùng cho backtest, `config/h*.yaml`, test) giữ cách cũ: biên là swing cao nhất và thấp nhất. Với `pivot_source: high_low`, biên này đã gần trùng biên cấu trúc; với `pivot_source: close` (dashboard trước #52), biên là close cao nhất và thấp nhất của các pivot nên nằm trong thân nến.
 
 ### Số đo khám phá của biên range
@@ -78,6 +78,79 @@ Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --
 - **Biên theo pivot của close cho 1.165 cú thoát mà close vẫn nằm trong cấu trúc** (15,1%; 659 thoát xuống, 506 thoát lên). 67,6% số cú thoát này quay lại biên cũ trong 30 phiên, so với 55,0% của mọi cú thoát. Biên cấu trúc loại hẳn nhóm này. Danh sách: `output/range52/exits_inside_structure.csv`.
 - **Tỷ lệ 15% cũng có trên placebo**, nên đây là lỗi cơ học của việc đặt biên trong thân nến, không phải tính chất riêng của dữ liệu thật.
 - **Biên cấu trúc không làm cú thoát bớt nhiễu so với placebo:** quay lại biên cũ 55,9%, so với 54,7% của bản xáo khối 20 phiên. Kết quả này khớp với dòng đối chứng của H9 (biên high/low của `Config()`, 55,4% so với 55,0%). Range theo biên cấu trúc vẫn chỉ nên đọc là mô tả.
+
+### Biên theo close (đo 16/11/2026, chưa bật)
+
+`boundary: close`: cửa sổ range vẫn tìm và kiểm tra chiều cao, độ lệch close bằng High/Low như biên cấu trúc; chỉ biên cuối cùng là close cao nhất và thấp nhất của cửa sổ. Râu nến vượt biên mà close bị kéo lại không nới biên. Ví dụ VJC: biên cấu trúc cho TR 28/07–18/09/2026 là 118,1–128,5 (một râu ngày 29/07) và TR từ 21/09/2026 là 124,2–138,0 (râu ngày 20/10); biên theo close là 123,1–127,7 và 127,3–138,0.
+
+Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --variants structural,close --out output/range_close --workers 10`, chạy ngày 16/11/2026, `config/v3.yaml` (đã bật thoát nông chờ). Số đo mô tả, placebo chỉ để tham khảo.
+
+| Biên | Dữ liệu | Range | Chiều cao trung vị (ATR) | Thời gian trong range, trung vị (phiên) | Thoát mà close vẫn trong [Low thấp nhất, High cao nhất] (%) | Quay lại biên cũ trong 30 phiên (%) |
+|---|---|---|---|---|---|---|
+| cấu trúc | thật | 6.378 | 4,80 | 32 | 0,0 | 48,6 |
+| cấu trúc | xáo từng ngày, seed 1 / seed 2 | 6.821 / 6.884 | 5,02 / 4,99 | 27 / 27 | 0,0 / 0,0 | 51,3 / 52,2 |
+| cấu trúc | xáo khối 20 phiên | 6.868 | 4,80 | 30 | 0,0 | 48,3 |
+| theo close | thật | 7.191 | 3,61 | 24 | 5,5 | 47,9 |
+| theo close | xáo từng ngày, seed 1 / seed 2 | 7.582 / 7.668 | 3,77 / 3,77 | 20 / 21 | 3,6 / 3,7 | 51,8 / 52,2 |
+| theo close | xáo khối 20 phiên | 7.667 | 3,62 | 23 | 5,5 | 48,5 |
+
+- Range hẹp hơn khoảng một phần tư (3,61 so với 4,80 ATR), nhiều hơn 12,7% và ngắn hơn (trung vị 24 so với 32 phiên).
+- Độ nhiễu của cú thoát gần như không đổi: quay lại biên cũ 47,9% so với 48,6%; khoảng cách với bản xáo khối 20 phiên cũng không đổi (−0,6 so với +0,3 điểm).
+- 5,5% cú thoát có close vẫn trong vùng râu của cửa sổ, bằng bản xáo khối 20 phiên; thoát nông chờ đã loại phần lớn nhóm này (biên theo pivot của close trước khi có thoát nông chờ: 15,1%).
+- Sự kiện dựa vào biên tăng: Spring +12,4%, SOS +11,1%, LPS +12,2%, Test +11,5%; UTAD −6,0%. SC, AR, ST, PS không đổi. Pha giống nhau ở 79,2% số phiên, giai đoạn 91,7%.
+
+Chất lượng sự kiện: `python scripts/event_explore.py --event closebound --cache-dir output/h8/cache --workers 10`, chạy ngày 16/11/2026. Sự kiện đã xác nhận từ 2018, so khớp theo loại và phiên sự kiện; mất mốc là close dưới Low của phiên sự kiện (UTAD: trên High) trong 60 phiên sau xác nhận, không phụ thuộc biên. Thật / placebo xáo từng ngày (seed 1).
+
+| Sự kiện | Nhóm | n | Mất mốc (%) | Lợi suất 60 phiên (%) |
+|---|---|---|---|---|
+| Spring | biên cấu trúc, tất cả | 4.415 / 5.024 | 55,7 / 59,1 | +1,8 / +3,5 |
+| Spring | biên theo close, tất cả | 4.942 / 5.582 | 55,4 / 58,9 | +2,3 / +3,5 |
+| Spring | chỉ có với biên theo close | 2.188 / 2.343 | 59,7 / 63,8 | +2,9 / +3,5 |
+| Spring | chỉ có với biên cấu trúc | 1.661 / 1.785 | 61,9 / 65,7 | +1,1 / +2,6 |
+| SOS | biên cấu trúc, tất cả | 5.485 / 3.569 | 59,0 / 61,9 | +5,3 / +3,3 |
+| SOS | biên theo close, tất cả | 5.012 / 3.280 | 59,5 / 61,1 | +4,9 / +3,5 |
+| SOS | chỉ có với biên theo close | 767 / 583 | 64,1 / 64,1 | +3,5 / +3,7 |
+| SOS | chỉ có với biên cấu trúc | 1.240 / 872 | 60,0 / 66,3 | +5,8 / +2,7 |
+| LPS | biên cấu trúc, tất cả | 848 / 458 | 72,2 / 71,9 | +2,5 / +3,1 |
+| LPS | biên theo close, tất cả | 768 / 410 | 74,0 / 71,3 | +1,3 / +2,7 |
+| LPS | chỉ có với biên cấu trúc | 278 / 176 | 66,3 / 72,9 | +6,0 / +2,6 |
+| Test | biên cấu trúc, tất cả | 4.007 / 3.948 | 70,3 / 70,8 | +1,8 / +3,8 |
+| Test | biên theo close, tất cả | 4.752 / 4.360 | 68,7 / 71,4 | +2,4 / +3,5 |
+| UTAD | biên cấu trúc, tất cả | 575 / 704 | 58,3 / 66,5 | +4,5 / +5,5 |
+| UTAD | biên theo close, tất cả | 539 / 597 | 58,6 / 66,4 | +4,6 / +5,8 |
+
+- **Phía dưới (Spring, Test) nhích tốt hơn một chút:** Spring có lợi suất +2,3% so với +1,8%, Test mất mốc 68,7% so với 70,3%; khoảng cách với placebo gần như không đổi.
+- **Phía trên (SOS, LPS) kém đi:** SOS chỉ có với biên theo close (vượt close cao nhất nhưng chưa vượt râu) không khác placebo (mất mốc 64,1% cả hai, +3,5% so với +3,7%). SOS và LPS bị mất (chỉ có với biên cấu trúc) lại là nhóm tốt (SOS +5,8% so với +2,7%, LPS +6,0% so với +2,6%). Vượt đỉnh râu mới là breakout có nghĩa.
+- **Không bật** `boundary: close` trong `config/v3.yaml`.
+
+### Biên lai (bật trong v3 từ 16/11/2026)
+
+`boundary: close_support`: support là close thấp nhất như `close`, resistance giữ High cao nhất như biên cấu trúc. Biến thể này đặt ra **sau khi** thấy kết quả của biên theo close (phía dưới nhích tốt, phía trên kém), nên là số đo khám phá, không phải kiểm định. VJC: 123,1–128,5 và 127,3–138,0; VCI: 19,25–23,15.
+
+Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --variants structural,close_support --out output/range_hybrid --workers 10` và `python scripts/event_explore.py --event hybridbound --cache-dir output/h8/cache --workers 10`, chạy ngày 16/11/2026, `config/v3.yaml`.
+
+| Biên | Dữ liệu | Range | Chiều cao trung vị (ATR) | Quay lại biên cũ trong 30 phiên (%) | Thoát lên (%) |
+|---|---|---|---|---|---|
+| cấu trúc | thật / xáo khối 20 phiên | 6.378 / 6.868 | 4,80 / 4,80 | 48,6 / 48,3 | 52,7 / 55,5 |
+| lai | thật / xáo khối 20 phiên | 6.810 / 7.298 | 4,20 / 4,21 | 47,8 / 48,2 | 49,2 / 51,7 |
+
+| Sự kiện | Biên | n | Mất mốc (%) | Lợi suất 60 phiên (%) |
+|---|---|---|---|---|
+| Spring | cấu trúc | 4.415 / 5.024 | 55,7 / 59,1 | +1,8 / +3,5 |
+| Spring | lai | 4.967 / 5.668 | 55,4 / 58,6 | +2,2 / +3,5 |
+| SOS | cấu trúc | 5.485 / 3.569 | 59,0 / 61,9 | +5,3 / +3,3 |
+| SOS | lai | 5.276 / 3.423 | 58,9 / 61,8 | +5,3 / +3,1 |
+| LPS | cấu trúc | 848 / 458 | 72,2 / 71,9 | +2,5 / +3,1 |
+| LPS | lai | 818 / 439 | 72,5 / 71,5 | +2,3 / +3,1 |
+| Test | cấu trúc | 4.007 / 3.948 | 70,3 / 70,8 | +1,8 / +3,8 |
+| Test | lai | 4.779 / 4.459 | 68,6 / 71,4 | +2,3 / +3,5 |
+| UTAD | cấu trúc | 575 / 704 | 58,3 / 66,5 | +4,5 / +5,5 |
+| UTAD | lai | 516 / 617 | 57,8 / 67,4 | +4,8 / +6,0 |
+
+- SOS, LPS gần như không đổi: giữ resistance theo High tránh được nhóm SOS nhiễu của biên theo close.
+- Test tách khỏi placebo rõ hơn (mất mốc 68,6% so với 71,4%, trước là 70,3% so với 70,8%); Spring nhích nhẹ (+2,2% so với +1,8%), vẫn dưới placebo về lợi suất như biên cấu trúc.
+- Độ nhiễu của cú thoát không đổi; thoát xuống nhiều hơn vì support hẹp lại (thoát lên 49,2% so với 52,7%, placebo cũng giảm). Pha giống nhau ở 88,1% số phiên, giai đoạn 95,2%.
+- **Bật trong `config/v3.yaml` từ 16/11/2026** (`boundary: close_support`) vì không số đo nào kém đi và biên khớp cách đọc biểu đồ (râu dưới bị từ chối không nới hỗ trợ). `Config()`, backtest và test giữ `boundary: pivot`.
 - **Ảnh hưởng tới các lớp sau trên dữ liệu thật** (sự kiện xác nhận từ 2018): SOS giảm 11,5%, LPS giảm 11,9%, Spring giảm 9,0%, Test giảm 7,2%, UTAD tăng 9,1%; phía phân phối SOW giảm 8,2%, LPSY giảm 7,8%. SC, AR, ST, PS, BC không đổi vì không dựa vào range. Pha giống nhau ở 71,2% số phiên, giai đoạn giống nhau ở 86,6% số phiên.
 
 ## Markdown

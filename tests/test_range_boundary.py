@@ -88,8 +88,9 @@ def test_acceptance_chi_ghi_nhan(ohlcv: pd.DataFrame) -> None:
 
 @pytest.mark.parametrize("cutoff", list(range(110, 212, 7)))
 @pytest.mark.parametrize("pivot_source", ["high_low", "close"])
-def test_bien_cau_truc_khong_nhin_truoc(cutoff: int, pivot_source: str) -> None:
-    cfg = replace(Config(), ranges=RangeConfig(boundary="structural", pivot_source=pivot_source))
+@pytest.mark.parametrize("boundary", ["structural", "close", "close_support"])
+def test_bien_cau_truc_khong_nhin_truoc(cutoff: int, pivot_source: str, boundary: str) -> None:
+    cfg = replace(Config(), ranges=RangeConfig(boundary=boundary, pivot_source=pivot_source))
     full_df = make_wyckoff_accumulation()
     full, part = analyze(full_df, cfg), analyze(full_df.iloc[:cutoff], cfg)
 
@@ -106,3 +107,40 @@ def test_bien_cau_truc_khong_nhin_truoc(cutoff: int, pivot_source: str) -> None:
 def test_tu_choi_cau_hinh_sai(ind: pd.DataFrame, bad: RangeConfig) -> None:
     with pytest.raises(ValueError, match="ranges"):
         detect_trading_ranges(ind, find_swings(ind), bad)
+
+
+def test_bien_theo_close_la_close_cao_nhat_va_thap_nhat(ind: pd.DataFrame) -> None:
+    """`boundary: close`: biên là close cao nhất, thấp nhất của cửa sổ, nằm trong biên cấu trúc; râu ngoài biên không nới biên."""
+    swings = find_swings(ind, source="close")
+    ranges = detect_trading_ranges(ind, swings, RangeConfig(boundary="close"))
+    assert ranges
+    for r in ranges:
+        seg = ind.iloc[r.start_idx:r.confirmed_idx + 1]
+        assert r.resistance == seg["close"].max() and r.support == seg["close"].min()
+        assert seg["low"].min() <= r.support and r.resistance <= seg["high"].max()
+
+
+def test_bien_theo_close_giu_cua_so_cua_bien_cau_truc(ind: pd.DataFrame) -> None:
+    """Cửa sổ range (bắt đầu, xác nhận) giống biên cấu trúc: chiều cao vẫn kiểm tra bằng High/Low, chỉ biên lấy theo close."""
+    swings = find_swings(ind, source="close")
+    by_close = detect_trading_ranges(ind, swings, RangeConfig(boundary="close"))
+    structural = detect_trading_ranges(ind, swings, STRUCTURAL)
+    assert by_close[0].start_idx == structural[0].start_idx
+    assert by_close[0].confirmed_idx == structural[0].confirmed_idx
+
+
+def test_bien_lai_ho_tro_theo_close_khang_cu_theo_high(ind: pd.DataFrame) -> None:
+    """`boundary: close_support`: support là close thấp nhất, resistance là High cao nhất của cửa sổ biên cấu trúc."""
+    swings = find_swings(ind, source="close")
+    hybrid = detect_trading_ranges(ind, swings, RangeConfig(boundary="close_support"))
+    structural = detect_trading_ranges(ind, swings, STRUCTURAL)
+    assert hybrid
+    assert [(r.start_idx, r.confirmed_idx) for r in hybrid[:1]] == [(r.start_idx, r.confirmed_idx) for r in structural[:1]]
+    for r in hybrid:
+        seg = ind.iloc[r.start_idx:r.confirmed_idx + 1]
+        assert r.support == seg["close"].min() and r.resistance == seg["high"].max()
+
+
+def test_bien_khong_hop_le_bi_tu_choi(ind: pd.DataFrame) -> None:
+    with pytest.raises(ValueError):
+        detect_trading_ranges(ind, find_swings(ind), RangeConfig(boundary="body"))
