@@ -284,14 +284,19 @@ def _event_text(e: dict[str, Any]) -> str:
 
 
 def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf: str,
-               notices: list[str] | None = None) -> dict[str, Any]:
+               notices: list[str] | None = None, rs: pd.DataFrame | None = None) -> dict[str, Any]:
+    """`rs`: `market.relative_strength` của mã (cột `rs`, `rs_sma`), cho quy tắc RS yếu (#38). Chỉ nằm trong view,
+    không vào payload gửi LLM."""
     df = result.df
     s = current_structure(result)
+    rs_cols = rs.reindex(df.index) if rs is not None else None
     bars = [
         {"t": _date(ts), "o": _f(r.open), "h": _f(r.high), "l": _f(r.low), "c": _f(r.close),
          "v": int(r.volume), "vr": _f(r.vol_ratio), "vma": None if pd.isna(r.vol_ma) else int(r.vol_ma),
-         "ema_fast": None if pd.isna(r.ema_fast) else round(float(r.ema_fast), 4), "ema_slow": None if pd.isna(r.ema_slow) else round(float(r.ema_slow), 4)}
-        for ts, r in df.iterrows()
+         "ema_fast": None if pd.isna(r.ema_fast) else round(float(r.ema_fast), 4), "ema_slow": None if pd.isna(r.ema_slow) else round(float(r.ema_slow), 4),
+         "rs": None if rs_cols is None else _f(rs_cols["rs"].iat[k], 6),
+         "rs_sma": None if rs_cols is None else _f(rs_cols["rs_sma"].iat[k], 6)}
+        for k, (ts, r) in enumerate(df.iterrows())
     ]
     rv = result.revision
     struct_ids = {(e.kind, e.idx) for e in s.events} if s is not None else set()

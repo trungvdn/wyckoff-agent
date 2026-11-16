@@ -48,17 +48,21 @@ def _pct(x: float) -> str:
 
 
 def _rule_detail(r: dict[str, Any]) -> str:
+    detail = r.get("detail")
     if r["now_type"] == "text":
         return r["label"]
-    if r["now_type"] == "pct":
-        return f"{r['label']}: {_pct(r['now'])} (ngưỡng {vn_num(r['threshold'])})"
-    return f"{r['label']}: {vn_num(r['now'])} (ngưỡng {vn_num(r['threshold'])})"
+    if r["threshold"] is None or r["now_type"] in ("sessions", "ratio"):   # số phiên, khối lượng, RS: con số nằm trong `detail`
+        return f"{r['label']}: {detail}" if detail else r["label"]
+    now = _pct(r["now"]) if r["now_type"] == "pct" else vn_num(r["now"])
+    return f"{r['label']}: {now} (ngưỡng {vn_num(r['threshold'])})" + (f" · {detail}" if detail else "")
 
 
 def _near_detail(r: dict[str, Any]) -> str:
     if r["now_type"] == "text":
         return f"{r['label']}, đang {r['now']}"
-    return f"{r['label']}, giá còn cách {_pct(r['gap_pct'])}"
+    if r.get("gap_pct") is not None:
+        return f"{r['label']}, giá còn cách {_pct(r['gap_pct'])}"
+    return f"{r['label']}: {r['detail']}" if r.get("detail") else r["label"]
 
 
 def _ready_rules(row: dict[str, Any], side: str) -> list[dict[str, Any]]:

@@ -65,6 +65,8 @@ export interface Bar {
   vma: number | null; // TB20 volume
   ema_fast: number | null; // EMA ngắn, chu kỳ trong ema_periods
   ema_slow: number | null; // EMA dài
+  rs: number | null; // RS = giá đóng cửa / chỉ số so sánh (#38); không có bối cảnh thị trường thì null
+  rs_sma: number | null; // đường trung bình của RS
 }
 
 export interface ChartEvent {
@@ -540,13 +542,17 @@ export interface RuleItem {
   value: number | null;
   side: "profit" | "loss"; // chốt lãi hay chốt lỗ
   sufficient: boolean; // "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện
+  vol_min: number; // quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức từ bấy nhiêu lần trung bình, 0 là không xét (#38)
+  min_sessions: number; // quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
   near: boolean; // gần đạt
   label: string;
   now: number | string | null;
-  now_type: "pct" | "price" | "text";
+  now_type: "pct" | "price" | "text" | "sessions" | "ratio"; // sessions: số phiên; ratio: lần khối lượng trung bình
   threshold: number | null;
   threshold_text: string | null;
-  reference: number | null; // giá trị đường trung bình khi quy tắc có mức % so với đường
+  reference: number | null; // giá trị đường trung bình khi quy tắc có mức % so với đường; đỉnh với quy tắc giảm từ đỉnh
+  reference_date: string | null; // phiên tham chiếu: đỉnh, phiên khối lượng lớn, phiên gap
+  detail: string | null; // con số kèm theo, đã viết thành câu (đỉnh, khối lượng, RS, số phiên nằm dưới)
   met: boolean;
   fresh: boolean; // vừa đạt ở phiên cuối
   since: string | null;
@@ -558,7 +564,17 @@ export interface RuleItem {
 
 export interface RuleCatalogGroup {
   group: string;
-  kinds: { kind: string; label: string; value_label?: string | null; default_value?: number; value_hint?: string; line?: string; fixed_side?: "profit" | "loss" }[];
+  kinds: {
+    kind: string;
+    label: string;
+    value_label?: string | null;
+    default_value?: number;
+    value_hint?: string;
+    value_step?: number;
+    line?: string;
+    fixed_side?: "profit" | "loss";
+    below_options?: boolean; // có thêm ô khối lượng và số phiên nằm dưới
+  }[];
 }
 
 // Lọc cổ phiếu (wyckoff/scanner.py). Mỗi mã một dòng mô tả trạng thái tại phiên cuối; lọc làm ở trình duyệt.

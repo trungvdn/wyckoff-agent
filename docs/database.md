@@ -39,7 +39,7 @@ python scripts/migrate_to_postgres.py             # chép vào WYCKOFF_DATABASE_
 ```
 
 - Đọc `data/portfolio.db`, `scanner.db`, `auth.db`, `billing.db`, `legal.db` (đổi thư mục bằng `--data-dir`, hoặc từng file bằng `WYCKOFF_PORTFOLIO_DB`...). File nào không có thì bỏ qua. File chỉ được đọc, không bị sửa.
-- File cũ ở phiên bản schema nào cũng chép được: cột thêm về sau (`alerts_enabled`, `sufficient`, `side`) được điền như migration vẫn làm. Danh mục và bộ lọc một người dùng (trước #34) được gán cho admin trong `.env` (`WYCKOFF_AUTH_USER`), hoặc `local` khi chưa bật đăng nhập.
+- File cũ ở phiên bản schema nào cũng chép được: cột thêm về sau (`alerts_enabled`, `sufficient`, `side`, `vol_min` và `min_sessions` của #38) được điền như migration vẫn làm. Danh mục và bộ lọc một người dùng (trước #34) được gán cho admin trong `.env` (`WYCKOFF_AUTH_USER`), hoặc `local` khi chưa bật đăng nhập.
 - Chép trong một giao dịch, giữ nguyên `id`, đặt lại bộ đếm `id`, rồi so số dòng từng bảng. Lệch thì hủy toàn bộ, không ghi gì.
 - Bảng đích đã có dữ liệu thì dừng, để không trộn hay ghi đè.
 

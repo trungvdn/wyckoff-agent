@@ -160,20 +160,34 @@ export function unlinkTelegram() {
   return request<AlertSettings>(`${base()}/api/alerts/telegram`, { method: "DELETE" });
 }
 
-export function addRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean) {
-  return request<unknown>(`${base()}/api/rules`, jsonBody("POST", { symbol, kind, value, side, sufficient }));
+/** Điều kiện thêm của quy tắc "đóng cửa dưới" (#38). */
+export interface RuleOptions {
+  vol_min: number;
+  min_sessions: number;
 }
 
-export function updateRule(id: number, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean) {
-  return request<unknown>(`${base()}/api/rules/${id}`, jsonBody("PUT", { kind, value, side, sufficient }));
+export const NO_RULE_OPTIONS: RuleOptions = { vol_min: 0, min_sessions: 1 };
+
+export function addRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean, options: RuleOptions = NO_RULE_OPTIONS) {
+  return request<unknown>(`${base()}/api/rules`, jsonBody("POST", { symbol, kind, value, side, sufficient, ...options }));
+}
+
+export function updateRule(id: number, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean, options: RuleOptions = NO_RULE_OPTIONS) {
+  return request<unknown>(`${base()}/api/rules/${id}`, jsonBody("PUT", { kind, value, side, sufficient, ...options }));
 }
 
 export function deleteRule(id: number) {
   return request<unknown>(`${base()}/api/rules/${id}`, { method: "DELETE" });
 }
 
-export function previewRule(symbol: string, kind: string, value: number | null, signal?: AbortSignal) {
-  const q = new URLSearchParams({ symbol, kind, ...(value === null ? {} : { value: String(value) }) });
+export function previewRule(symbol: string, kind: string, value: number | null, signal?: AbortSignal, options: RuleOptions = NO_RULE_OPTIONS) {
+  const q = new URLSearchParams({
+    symbol,
+    kind,
+    ...(value === null ? {} : { value: String(value) }),
+    vol_min: String(options.vol_min),
+    min_sessions: String(options.min_sessions),
+  });
   return request<RuleItem>(`${base()}/api/rules/preview?${q}`, { cache: "no-store", signal });
 }
 

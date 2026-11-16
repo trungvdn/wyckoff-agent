@@ -145,7 +145,18 @@ Tài khoản bật cả hai kênh: trạng thái được lưu khi ít nhất m�
 
 ## Dữ liệu gửi đi
 
-Tin nhắn có mã, tên quy tắc, % và ngưỡng giá. **Không có** số lượng, giá vốn hay số tiền. Tin nhắn với bot Telegram không mã hóa đầu cuối; ngưỡng của quy tắc theo giá vốn (ví dụ "Lỗ quá 7%") vẫn cho phép suy ra giá vốn.
+Tin nhắn có mã, tên quy tắc, % và ngưỡng giá. **Không có** số lượng, giá vốn hay số tiền. Tin nhắn với bot Telegram không mã hóa đầu cuối; ngưỡng của quy tắc theo giá vốn (ví dụ "Lỗ quá 7%", "Lãi dưới 5%") vẫn cho phép suy ra giá vốn.
+
+Các kiểu quy tắc của #38 ghi thêm con số kèm theo sau dấu `·` hoặc dấu hai chấm (`detail` trong `portfolio.py`): đỉnh và ngày đỉnh của quy tắc giảm từ đỉnh, "18/20 phiên" của quy tắc số phiên nắm giữ, ngày và số lần khối lượng trung bình của quy tắc khối lượng, ngày gap, RS 60 phiên và vị trí so với đường trung bình của RS, số phiên đã nằm dưới mức. Ví dụ:
+
+```text
+🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ
+HPG  Giảm 10% từ đỉnh kể từ lúc mua: 24,10 (ngưỡng 24,30) · Đỉnh 27,00 ngày 05/11/2026
+HPG  Nắm giữ đủ 20 phiên: đã nắm giữ 21 phiên
+
+⚠️ GẦN ĐẠT
+🔴 FPT  Gần chốt lỗ: Đóng cửa dưới SMA50 · 3 phiên: Dưới mức 2/3 phiên
+```
 
 Email đi qua máy chủ SMTP đã cấu hình và có cùng nội dung với tin Telegram.
 
