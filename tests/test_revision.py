@@ -1933,6 +1933,21 @@ def test_sc_nhieu_phien_nguong_volume_rieng(last: float, total: float, found: bo
         assert scs[0].idx == 72 and scs[0].details["multi_bar_vol"] >= 3.0
 
 
+@pytest.mark.parametrize(("last", "wide", "found"), [(0.0, True, False), (1.5, False, False), (1.5, True, True)])
+def test_sc_nhieu_phien_xet_ca_phien_du_bien_do_thieu_volume(last: float, wide: bool, found: bool) -> None:
+    """Phiên cuối chuỗi đủ biên độ SC một phiên nhưng volume 1,9 lần (dưới 2 lần): mặc định bị bỏ qua cả hai dạng; bật
+    `sc_multi_wide_low_vol` cùng ngưỡng volume riêng thì xét dạng nhiều phiên, `form` là `multi_bar` (ví dụ VCI 16/07/2026)."""
+    chain = [12.85, 12.7, 12.1]
+    react = [chain[-1] + x for x in (0.1, 0.5, 1.0, 1.5, 1.8, 2.0, 2.1, 2.0, 1.9, 1.9, 1.9, 1.9)]
+    df = _frame(list(np.linspace(20.0, 13.0, 70)) + chain + react, overrides={70: 1.4, 71: 1.6, 72: 1.9})
+    cfg = _multi_cfg(3, last, 3.0 if last else 0.0)
+    res = analyze(df, replace(cfg, revision=replace(cfg.revision, sc_multi_wide_low_vol=wide)))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert bool(scs) == found
+    if found:
+        assert scs[0].idx == 72 and scs[0].details["form"] == "multi_bar" and scs[0].details["width_atr"] > 1.5
+
+
 def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:
     from types import SimpleNamespace
 

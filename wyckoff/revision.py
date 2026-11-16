@@ -1759,16 +1759,18 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             and (stage[i] == MARKDOWN or falling)
         wide = width[i] > sc.min_spread_atr and c[i] < c[i - 1]
         chain = floor_count[i] >= sc.floor_chain_min_days and cp[i] >= sc.min_close_pos
-        heavy = vr[i] > sc.min_vol_ratio
-        multi_vol = vr[i] >= rc.sc_multi_last_vol_ratio - _EPS if rc.sc_multi_last_vol_ratio > 0 else heavy
-        multi = None if wide or chain or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
-        if not prior or not ((heavy and (wide or chain)) or multi):
+        single = vr[i] > sc.min_vol_ratio and (wide or chain)
+        multi_vol = vr[i] >= rc.sc_multi_last_vol_ratio - _EPS if rc.sc_multi_last_vol_ratio > 0 else vr[i] > sc.min_vol_ratio
+        # Phiên đủ biên độ một phiên mà thiếu volume chỉ xét dạng nhiều phiên khi bật `sc_multi_wide_low_vol` (ví dụ VCI 16/07/2026)
+        skip = single or ((wide or chain) and not rc.sc_multi_wide_low_vol)
+        multi = None if skip or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
+        if not prior or not (single or multi):
             continue
         span = h[i] - lo[i]
         wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
         absorbed = bool(cp[i] >= sc.min_close_pos or wick >= 1 / 3)
         stubs.append(_make_event(df, EventType.SC, i, i, None, {
-            "sc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "floor_chain" if chain else "multi_bar",
+            "sc_definition": "candidate_confirmed", "form": "multi_bar" if multi else "wide_spread" if wide else "floor_chain",
             "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]), "lower_wick": round(float(wick), 3),
             "absorption": "cùng phiên" if absorbed else "chờ phản ứng", "floor_days_before": int(floor_count[i]),
             **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1],
