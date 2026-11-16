@@ -296,6 +296,8 @@ class RevisionConfig:
     spring_max_bars: int = 15         # Spring (docs/event-definitions.md): phải lấy lại hỗ trợ trong 15 phiên, tính cả phiên thủng
     early_penetration: bool = False   # Spring, UT/UTAD: cú xuyên bắt đầu trước mốc min_bars_after_confirm và còn diễn ra khi
                                       # cửa sổ mở vẫn được xét, trạng thái chỉ biết từ mốc đó; False = bỏ qua như cũ (v3: true, 16/11/2026)
+    spring_new_low_restart: bool = False  # Spring thất bại vì đáy mới sau khi lấy lại hỗ trợ: phiên tạo đáy mới được xét như một cú xuyên
+                                          # mới (đối xứng UT/UTAD); False = bỏ qua cú xuyên đó như cũ (v3: true, 16/11/2026)
     spring_reaction_atr: float = 2.0  # xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
     # AR (docs/event-definitions.md): cửa sổ và pivot theo ar.window, ar.pivot_bars; phía BC theo distribution
     ar_min_spread_atr: float = 1.0    # phiên phản ứng: biên độ (True Range) từ 1 ATR

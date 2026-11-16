@@ -263,6 +263,8 @@ Ngưỡng trong `SpringConfig` và `RevisionConfig`. Mã nguồn: `_springs` tro
 
 **Cú xuyên bắt đầu trước mốc 5 phiên (16/11/2026, chỉ dashboard, `revision.early_penetration`):** bước dò chỉ mở từ phiên thứ 5 sau xác nhận range và chỉ nhận cú xuyên "mới" (phiên trước chưa xuyên). Hai điều kiện ghép lại làm cú xuyên bắt đầu trong 4 phiên đầu và còn kéo dài qua mốc bị bỏ qua hoàn toàn: không có ứng viên, không có lý do bác bỏ. Khi bật, nếu phiên ngay trước mốc đang xuyên thì lùi về phiên bắt đầu thật của cú xuyên (sau phiên xác nhận range) và xét như mọi cú xuyên khác: 15 phiên lấy lại hỗ trợ tính từ phiên xuyên thật, `penetration_date` là phiên đó. Mọi trạng thái (ứng viên, xác nhận, bác bỏ) chỉ được biết từ phiên mở cửa sổ. Áp dụng đối xứng cho UT/UTAD. Ví dụ SZC: TR 10/08–30/09/2026 xác nhận 22/09, support 17,50; low thủng từ 28/09 (phiên thứ 4) liên tục tới 20/10. Trước đây không có Spring nào; nay có ứng viên Spring 06/10, bác bỏ 16/10 vì không lấy lại hỗ trợ trong 15 phiên (close cao nhất 17,45, thiếu 1 bước giá). Biểu đồ vẫn hiện ST 06/10 vì đáy 16,20 giữ trên đáy SC 16,03.
 
+**Cú xuyên mới sau đáy mới (16/11/2026, chỉ dashboard, `revision.spring_new_low_restart`):** Spring thất bại vì "đáy mới sau khi quay lại hỗ trợ" thì chính phiên tạo đáy mới đó đang xuyên hỗ trợ. Trước đây bước dò tiếp tục từ phiên sau, và vì phiên trước đang xuyên nên cú xuyên này không bao giờ được coi là "mới": cả nhịp xuống đó bị bỏ qua. Khi bật, phiên tạo đáy mới được xét như một cú xuyên mới (15 phiên lấy lại hỗ trợ tính từ phiên đó), như UT/UTAD vẫn làm với đỉnh mới. Ví dụ VIX: TR 12/08–01/10/2026, support 12,29. Ứng viên 28/10 lấy lại hỗ trợ rồi thất bại ngày 30/10 vì đáy mới 12,00; giá xuống 11,45 ngày 02/11, rồi 04/11 close 12,60 với volume 1,82 lần TB20. Trước đây không có Spring nào sau 30/10; nay có Spring 02/11 xác nhận 04/11 bằng phiên demand. Ứng viên 29/09 (thất bại 01/10) cũng mở cú xuyên mới từ 01/10, thành Spring kéo dài 14/10 xác nhận 21/10.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Đã bỏ các ca gộp. Các cột cuối đo trong 60 phiên sau xác nhận. "Về sau bị bác bỏ" là tỷ lệ cuối cùng bị bác bỏ trong số đã xác nhận.
@@ -297,6 +299,17 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - Khe hở không nhỏ: khi bật có thêm 662 Spring (7,2%) và 1.065 UT/UTAD (13,9%) trước đây bị bỏ qua không dấu vết. Placebo cũng có tỷ lệ tương tự (8,6% và 14,3%), nên đây là hệ quả cơ học của cách dò, không riêng dữ liệu thật.
 - 197 sự kiện (placebo 252) chỉ có khi tắt: cú xuyên sớm nay được xét trước nên các cú xuyên sau đó bị gộp hoặc thay.
 - Spring mới được xác nhận ít hơn placebo (45,8% so với 50,8%). Trong số đã xác nhận, mất đáy ít hơn và lợi suất cao hơn placebo, nhưng mẫu nhỏ (khoảng 300 ca). UT/UTAD mới có lợi suất sau xác nhận cao hơn placebo, tức ngược chiều UT. **Không có nhóm nào vượt placebo một cách thuyết phục.** Thay đổi này là sửa lỗi cách dò, không phải vì cho kết quả tốt hơn.
+
+**Cú xuyên mới sau đáy mới (16/11/2026):** `python scripts/event_explore.py --event restart --cache-dir output/h8/cache`, `config/v3.yaml`, so khi bật và khi tắt `spring_new_low_restart`, cùng cách so như trên.
+
+| Nhóm | n, thật / placebo | Từng xác nhận, thật / placebo (%) | Mất đáy, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| Spring có cả khi tắt | 9.636 / 10.289 | 50,6 / 50,6 | 61,1 / 62,5 | +1,0 / +2,9 |
+| Spring chỉ có khi bật | 2.578 / 2.715 | 50,5 / 52,9 | 56,5 / 59,7 | +1,0 / +3,2 |
+
+- Khe hở lớn: khi bật có thêm 2.578 Spring (26,8% số Spring khi tắt), placebo 2.715 (26,4%). "Đáy mới sau khi quay lại" là lý do thất bại phổ biến nhất, nên nhịp xuống tiếp theo hay bị bỏ qua; tỷ lệ gần như nhau trên placebo nên đây là hệ quả cơ học của cách dò.
+- 253 Spring (placebo 225) chỉ có khi tắt: cú xuyên mới được xét trước nên Spring sau đó bị gộp hoặc thay.
+- Spring mới có tỷ lệ xác nhận, mất đáy và lợi suất tương đương Spring cũ và không vượt placebo. UT/UTAD không đổi. Thay đổi này là sửa lỗi cách dò, không phải vì cho kết quả tốt hơn.
 
 ### Phạm vi
 

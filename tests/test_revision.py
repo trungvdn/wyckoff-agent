@@ -53,7 +53,8 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     v3 = load_config("config/v3.yaml")
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
-                  lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False)
+                  lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
+                  spring_new_low_restart=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -434,6 +435,47 @@ def test_spring_fails_when_support_not_reclaimed_or_new_low() -> None:
     assert found and found[0].history[-1].status == EventStatus.INVALIDATED
     _, found = _dip([19.7, 19.7, 19.7, 20.1, 19.0, 19.0])
     assert found and "đáy mới" in found[0].history[-1].reason
+
+
+_NEW_LOW_DIP = [19.7, 19.7, 19.7, 20.1, 19.0, 19.0, 19.2, 20.8, 20.8, 20.7]   # xuyên, lấy lại, đáy mới, lấy lại có demand
+
+
+def _dip_cfg(restart: bool) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, spring_new_low_restart=restart))
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_spring_that_bai_vi_day_moi_thi_phien_day_moi_la_cu_xuyen_moi(on: bool) -> None:
+    """Spring đầu thất bại vì đáy mới 19,0 sau khi lấy lại hỗ trợ. Bật `spring_new_low_restart`: phiên đáy mới mở cú xuyên mới,
+    lấy lại hỗ trợ với phiên demand thì Spring xác nhận; tắt: cú xuyên này bị bỏ qua như cũ (phiên trước đang dưới hỗ trợ)."""
+    b = len(_DIP_HEAD)
+    frame = _frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={b + 7: 3.0})
+    res = analyze(frame, _dip_cfg(on))
+    found = sorted((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SPRING and e.idx >= b), key=lambda e: e.idx)
+    assert "đáy mới" in found[0].history[-1].reason and found[0].history[-1].idx == b + 4
+    if not on:
+        assert len(found) == 1
+        return
+    first, second = found
+    assert pd.Timestamp(second.details["penetration_date"]) == frame.index[b + 4]
+    assert res.revision.status_of(second) == CONFIRMED and second.confirmed_idx == b + 7
+    assert second.details["lowest_low"] < first.details["lowest_low"]
+
+
+def test_spring_cu_xuyen_moi_sau_day_moi_khong_look_ahead() -> None:
+    """Trạng thái Spring tại từng phiên quanh lần thất bại và cú xuyên mới khớp lần chạy cắt dữ liệu."""
+    b = len(_DIP_HEAD)
+    frame = _frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={b + 7: 3.0})
+    cfg = _dip_cfg(True)
+    full = analyze(frame, cfg).revision
+    for t in range(b, len(frame)):
+        cut = analyze(frame.iloc[:t + 1], cfg).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in full.assessments:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
 
 
 def test_plain_breakdown_is_not_spring() -> None:
@@ -1543,6 +1585,7 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sow_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
         "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
+        "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
     }
 
 
@@ -1574,7 +1617,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]

@@ -10,6 +10,7 @@
     python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
     python scripts/event_explore.py --event behavior --cache-dir output/h8/cache    # LPS phiên từ chối giá thấp, Markup lấy lại kháng cự: bật so với tắt
     python scripts/event_explore.py --event ar --cache-dir output/h8/cache          # AR dời lên đỉnh cao hơn trước ST, SOW trùng phiên SC: bật so với tắt
+    python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -259,10 +260,20 @@ _EARLY_KINDS = (EventType.SPRING, EventType.UT, EventType.UTAD)
 
 
 def early_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
-    """Cú xuyên bắt đầu trước mốc min_bars_after_confirm (16/11/2026): so v3 (`early_penetration` bật) với chính v3 khi tắt.
-    Khóa so sánh: (loại, range, phiên xuyên đầu). `lost`: Spring có close dưới đáy, UT/UTAD có close trên đỉnh, trong `horizon` phiên sau xác nhận."""
+    """Cú xuyên bắt đầu trước mốc min_bars_after_confirm (16/11/2026): so v3 (`early_penetration` bật) với chính v3 khi tắt."""
+    return _toggle_rows(res, horizon, "early_penetration")
+
+
+def restart_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới (16/11/2026): so v3 (`spring_new_low_restart` bật) với chính v3 khi tắt."""
+    return _toggle_rows(res, horizon, "spring_new_low_restart")
+
+
+def _toggle_rows(res, horizon: int, key: str) -> list[dict]:  # noqa: ANN001
+    """So v3 với chính v3 khi tắt khóa `key` của revision. Khóa so sánh: (loại, range, phiên xuyên đầu).
+    `lost`: Spring có close dưới đáy, UT/UTAD có close trên đỉnh, trong `horizon` phiên sau xác nhận."""
     cfg = load_config(str(CONFIG))
-    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, early_penetration=False)))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, **{key: False})))
     close = res.df["close"].to_numpy(dtype=float)
     dates = res.df.index
 
@@ -350,7 +361,7 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -731,7 +742,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report}
 
 
 def main() -> None:

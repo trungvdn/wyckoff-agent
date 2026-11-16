@@ -817,9 +817,10 @@ def _springs(
         kept: list[Event] = []
         b0 = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
         b, early = _early_start(b0, rng.confirmed_idx, lambda j: low[j] < sup - pen(j) - _EPS, rc.early_penetration, last)
+        restart = -1 if early is None else early   # phiên tạo đáy mới làm Spring trước thất bại (`spring_new_low_restart`): xét như cú xuyên mới
         while b <= limit:
             eligible = x is None or b <= x or (hyp is not None and hyp.status_at(b - 1) == REJECTED)
-            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == early or low[b - 1] >= sup - pen(b - 1) - _EPS)):
+            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == restart or low[b - 1] >= sup - pen(b - 1) - _EPS)):
                 b += 1
                 continue
             later_scs = [s for s in scs if s.idx >= b]
@@ -827,6 +828,7 @@ def _springs(
             cand = reclaim = conf = None
             how = ""
             fail: tuple[int, str] | None = None
+            new_low = False
             end = b
             for t in range(b, last + 1):
                 end = t
@@ -845,6 +847,7 @@ def _springs(
                     break
                 if reclaim is not None and t > reclaim and low[t] < lowest - _EPS:
                     fail = t, f"tạo đáy mới {vn_num(low[t])} sau khi quay lại hỗ trợ"
+                    new_low = True
                     break
                 lowest = min(lowest, float(low[t]))
                 if reclaim is None:
@@ -874,6 +877,8 @@ def _springs(
             # Cú xuyên bắt đầu trước mốc: mọi trạng thái chỉ được biết từ khi cửa sổ mở (b0)
             cand, conf, fail = _known_from(b0, cand, conf, fail)
             next_b = end + 1
+            if new_low and rc.spring_new_low_restart:
+                next_b = restart = end   # end > b khi có đáy mới (sau phiên lấy lại), nên vòng lặp luôn tiến
             if cand is None:
                 b = next_b           # breakdown thông thường, chưa từng từ chối giá thấp
                 continue
