@@ -1,4 +1,6 @@
 # Cấu hình của dashboard và run.py từ 05/11/2026: biên range theo pivot của close. Các khóa khác = mặc định.
 # Backtest và H1–H8 vẫn dùng high_low (mặc định) để tái lập được; số liệu backtest chưa đo trên cấu hình này.
+# Từ 16/11/2026 (#52): biên range là High cao nhất, Low thấp nhất của cửa sổ (Structural Boundary); cửa sổ vẫn tìm bằng pivot của close.
 ranges:
   pivot_source: close
+  boundary: structural

@@ -65,9 +65,14 @@ class RangeConfig:
     touch_tolerance_atr: float = 0.5         # swing tính là chạm biên khi cách biên không quá 0,5 ATR
     contraction_lookback: int = 0            # H9b: so với đoạn bao nhiêu phiên trước range (0 = không xét; H9 dùng 60)
     contraction_max_atr_ratio: float = 0.8   # H9b: ATR lúc xác nhận <= 0,8 x ATR trung bình của đoạn trước range
+    # #52 (docs/stage-definitions.md#biên-trading-range): pivot = biên là swing cao/thấp nhất của cửa sổ (hành vi cũ);
+    # structural = Structural Boundary, biên là High cao nhất và Low thấp nhất của mọi phiên trong cửa sổ
+    boundary: str = "pivot"
+    acceptance_quantile: float = 0.2         # Acceptance Boundary (chỉ ghi nhận): phân vị 20% và 80% của close trong range
 
 
 PIVOT_SOURCES = ("close", "high_low")
+RANGE_BOUNDARIES = ("pivot", "structural")
 
 
 @dataclass(frozen=True)

@@ -22,6 +22,50 @@ Mỗi nhãn đi qua ba trạng thái: **tiềm năng → xác nhận → bác b�
 
 Quy tắc chi tiết của từng sự kiện: `docs/revision-rules.md`.
 
+## Biên Trading Range
+
+Định nghĩa ngày 16/11/2026 (roadmap #52). Mã nguồn: `wyckoff/detectors/trading_range.py`, khóa `ranges.boundary` và `ranges.acceptance_quantile` trong `RangeConfig`.
+
+Nguyên tắc khi dựng thuật toán:
+
+- Dùng **High/Low** để xác định biên cấu trúc.
+- Dùng **Close** để đánh giá acceptance và rejection.
+- Dùng **Volume và Spread** để đánh giá cung cầu (ở các detector sự kiện, không ở range).
+- Dùng **hành vi giá các phiên tiếp theo** để xác nhận sự kiện (vòng đời sự kiện và `revision.py`).
+
+| Biên | Định nghĩa | Dùng để |
+|---|---|---|
+| **Structural Boundary** (biên cấu trúc) | Range High = High cao nhất, Range Low = Low thấp nhất của mọi phiên trong cửa sổ `[s, t]`, kể cả phiên không phải pivot | Biên trên, biên dưới của Trading Range |
+| **Acceptance Boundary** (biên chấp nhận giá) | Upper Acceptance = phân vị 80% của close trong `[s, t]`, Lower Acceptance = phân vị 20% (`acceptance_quantile: 0.2`) | Chỉ ghi nhận (`TradingRange.upper_acceptance`, `lower_acceptance`); để dành cho đánh giá hành vi giá về sau |
+
+Cách dựng:
+
+- Cửa sổ `[s, t]` vẫn tìm bằng swing như trước: đủ swing high, swing low, đủ 20 phiên, độ dốc close nhỏ, chiều cao không quá 6 ATR. Với biên cấu trúc, chiều cao tính bằng High cao nhất trừ Low thấp nhất.
+- Biên chốt tại phiên xác nhận `t` và giữ cố định. Về sau, râu vượt biên mà close không được chấp nhận ngoài biên không nới biên: đó là chỗ của Spring, UT, UTAD.
+- **Thoát range** (acceptance ngoài biên): close vượt biên cấu trúc quá 0,5 ATR trong 3 phiên liên tiếp. Ngưỡng không đổi so với trước.
+- **Dashboard và `run.py` dùng biên cấu trúc từ 16/11/2026** (`boundary: structural` trong `config/v3.yaml`). Các mục "Số đo khám phá" khác trong tài liệu này và trong `docs/event-definitions.md`, `docs/revision-rules.md` đo trước ngày đó, trên biên theo pivot của close, chưa đo lại.
+- `boundary: pivot` (mặc định của `Config()`, dùng cho backtest, `config/h*.yaml`, test) giữ cách cũ: biên là swing cao nhất và thấp nhất. Với `pivot_source: high_low`, biên này đã gần trùng biên cấu trúc; với `pivot_source: close` (dashboard trước #52), biên là close cao nhất và thấp nhất của các pivot nên nằm trong thân nến.
+
+### Số đo khám phá của biên range
+
+Lệnh: `python scripts/range_boundary_compare.py --cache-dir output/h8/cache --out output/range52 --workers 10`, chạy ngày 16/11/2026. Mẫu: 311 mã của cache đóng băng H8, range xác nhận từ 01/01/2018, `config/v3.yaml` (pivot của close) so với cùng cấu hình thêm `boundary: structural`. Đây là số đo mô tả, không phải kiểm định đã đăng ký; placebo chỉ để tham khảo.
+
+| Biên | Dữ liệu | Range đã kết thúc | Chiều cao trung vị (ATR) | Thoát mà close vẫn trong [Low thấp nhất, High cao nhất] (%) | Quay lại biên cũ trong 30 phiên (%) |
+|---|---|---|---|---|---|
+| hiện tại | thật | 7.713 | 3,92 | 15,1 | 55,0 |
+| hiện tại | xáo từng ngày, seed 1 / seed 2 | 8.420 / 8.450 | 4,19 / 4,19 | 15,5 / 15,4 | 59,2 / 60,1 |
+| hiện tại | xáo khối 20 phiên | 8.141 | 3,91 | 14,5 | 55,2 |
+| cấu trúc | thật | 6.714 | 4,80 | 0,0 | 55,9 |
+| cấu trúc | xáo từng ngày, seed 1 / seed 2 | 7.263 / 7.351 | 5,02 / 4,99 | 0,0 / 0,0 | 59,0 / 59,6 |
+| cấu trúc | xáo khối 20 phiên | 7.192 | 4,80 | 0,0 | 54,7 |
+
+Đọc kết quả:
+
+- **Biên theo pivot của close cho 1.165 cú thoát mà close vẫn nằm trong cấu trúc** (15,1%; 659 thoát xuống, 506 thoát lên). 67,6% số cú thoát này quay lại biên cũ trong 30 phiên, so với 55,0% của mọi cú thoát. Biên cấu trúc loại hẳn nhóm này. Danh sách: `output/range52/exits_inside_structure.csv`.
+- **Tỷ lệ 15% cũng có trên placebo**, nên đây là lỗi cơ học của việc đặt biên trong thân nến, không phải tính chất riêng của dữ liệu thật.
+- **Biên cấu trúc không làm cú thoát bớt nhiễu so với placebo:** quay lại biên cũ 55,9%, so với 54,7% của bản xáo khối 20 phiên. Kết quả này khớp với dòng đối chứng của H9 (biên high/low của `Config()`, 55,4% so với 55,0%). Range theo biên cấu trúc vẫn chỉ nên đọc là mô tả.
+- **Ảnh hưởng tới các lớp sau trên dữ liệu thật** (sự kiện xác nhận từ 2018): SOS giảm 11,5%, LPS giảm 11,9%, Spring giảm 9,0%, Test giảm 7,2%, UTAD tăng 9,1%; phía phân phối SOW giảm 8,2%, LPSY giảm 7,8%. SC, AR, ST, PS, BC không đổi vì không dựa vào range. Pha giống nhau ở 71,2% số phiên, giai đoạn giống nhau ở 86,6% số phiên.
+
 ## Markdown
 
 **Quy tắc quan trọng: không xác định Markdown chỉ vì giá giảm mạnh vài phiên.**
