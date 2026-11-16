@@ -55,7 +55,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
                   spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
-                  sc_multi_bars=0, st_spring_conflict=False)
+                  sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, st_spring_conflict=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -1697,6 +1697,7 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
         "spring_test_below": (_two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)[0], _spring_cfg(True)),
         "sc_multi": (_multi_climax_frame(), _multi_cfg(3)),
+        "sc_multi_vol": (_multi_climax_frame(vols={70: 1.4, 71: 1.6, 72: 1.9}), _multi_cfg(3, 1.5, 3.0)),
     }
 
 
@@ -1728,7 +1729,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1892,9 +1893,9 @@ def _multi_climax_frame(step: float = 0.15, vols: dict[int, float] | None = None
     return _frame(list(np.linspace(20.0, 13.0, 70)) + chain + react, overrides=vols or {70: 1.5, 71: 1.6, 72: 2.6})
 
 
-def _multi_cfg(n: int) -> Config:
+def _multi_cfg(n: int, last: float = 0.0, total: float = 0.0) -> Config:
     cfg = _cfg()
-    return replace(cfg, revision=replace(cfg.revision, sc_multi_bars=n))
+    return replace(cfg, revision=replace(cfg.revision, sc_multi_bars=n, sc_multi_last_vol_ratio=last, sc_multi_total_vol_ratio=total))
 
 
 @pytest.mark.parametrize("n", [3, 0])
@@ -1920,6 +1921,18 @@ def test_sc_nhieu_phien_can_volume_lon_nhat_o_phien_cuoi_va_du_bien_do() -> None
                     if e.kind == EventType.SC and e.details.get("form") == "multi_bar"]
 
 
+@pytest.mark.parametrize(("last", "total", "found"), [(0.0, 0.0, False), (1.5, 3.0, True), (1.5, 6.0, False), (2.0, 3.0, False)])
+def test_sc_nhieu_phien_nguong_volume_rieng(last: float, total: float, found: bool) -> None:
+    """Phiên cuối chuỗi volume 1,9 lần (dưới 2 lần của SC một phiên), tổng chuỗi 4,9 lần: chỉ thành SC nhiều phiên khi
+    `sc_multi_last_vol_ratio` <= 1,9 và `sc_multi_total_vol_ratio` <= 4,9 (ví dụ GEX 20–22/07/2026)."""
+    df = _multi_climax_frame(vols={70: 1.4, 71: 1.6, 72: 1.9})
+    res = analyze(df, _multi_cfg(3, last, total))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC and e.details.get("form") == "multi_bar"]
+    assert bool(scs) == found
+    if found:
+        assert scs[0].idx == 72 and scs[0].details["multi_bar_vol"] >= 3.0
+
+
 def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:
     from types import SimpleNamespace
 
@@ -1928,13 +1941,15 @@ def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:
     c = np.array([20.0, 19.5, 18.8, 18.0])
     h, lo, atr = c + 0.1, c - 0.1, np.full(4, 0.5)
     vr = np.array([1.0, 1.5, 1.6, 2.5])
-    rc = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5)
+    rc = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=0.0)
     assert _multi_bar_climax(3, h, lo, c, vr, atr, rc) == (2, 3.2)                    # 2 phiên đã đủ: (19,5 − 17,9) / 0,5
-    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0)) == (1, 4.2)
-    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=0, sc_multi_spread_atr=2.5)) is None
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0, sc_multi_total_vol_ratio=0.0)) == (1, 4.2)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=0, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=0.0)) is None
     assert _multi_bar_climax(3, h, lo, c, np.array([1.0, 1.5, 3.0, 2.5]), atr, rc) is None   # phiên cuối không có volume lớn nhất
+    total = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=5.0)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, total) == (1, 4.2)                  # 2 phiên chỉ 4,1 lần TB20, cần cả 3 phiên (5,6)
     up = np.array([20.0, 19.5, 19.6, 18.0])
-    assert _multi_bar_climax(3, up + 0.1, up - 0.1, up, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0)) is None
+    assert _multi_bar_climax(3, up + 0.1, up - 0.1, up, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0, sc_multi_total_vol_ratio=0.0)) is None
 
 
 def test_rejected_sc_propagates_to_ar_and_st_status_only() -> None:

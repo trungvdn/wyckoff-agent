@@ -408,7 +408,9 @@ def scmulti_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
             continue
         ok = e.confirmed_idx >= 0
         out = _after(close, e.confirmed_idx, float(e.details.get("lowest_low", e.low)), horizon, below=True) if ok else {"full": False, "lost": None, "ret": None}
-        rows.append({"group": "sc", "form": e.details.get("form"), "ever": ok, "alive": res.revision.status_of(e) == CONFIRMED, **out})
+        relaxed = e.details.get("form") == "multi_bar" and float(res.df["vol_ratio"].iloc[e.idx]) <= cfg.sc.min_vol_ratio + 0.005
+        rows.append({"group": "sc", "form": "multi_bar_relaxed" if relaxed else e.details.get("form"), "ever": ok,
+                     "alive": res.revision.status_of(e) == CONFIRMED, **out})
     for version, r in (("new", res), ("old", off)):
         rv = r.revision
         for e in rv.events:
@@ -442,7 +444,8 @@ def scmulti_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
          f"| SC | n ứng viên, thật / placebo | Từng xác nhận (%) | Close dưới đáy SC (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|---|",
          line("Một phiên (biên độ rộng)", sc(real, "wide_spread"), sc(plc, "wide_spread")),
          line("Chuỗi khóa sàn", sc(real, "floor_chain"), sc(plc, "floor_chain")),
-         line("Nhiều phiên (mới)", sc(real, "multi_bar"), sc(plc, "multi_bar")), ""]
+         line("Nhiều phiên, phiên cuối volume > 2 lần TB20", sc(real, "multi_bar"), sc(plc, "multi_bar")),
+         line("Nhiều phiên, phiên cuối volume 1,5–2 lần, tổng chuỗi từ 3 lần (nới)", sc(real, "multi_bar_relaxed"), sc(plc, "multi_bar_relaxed")), ""]
     for name, d in (("thật", real), ("placebo", plc)):
         cnt = {g: int((d["group"] == g).sum()) for g in ("old_ar", "new_ar", "old_st", "new_st")}
         oa, na = d[d["group"] == "old_acc"], d[d["group"] == "new_acc"]

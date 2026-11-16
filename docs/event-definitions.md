@@ -686,15 +686,17 @@ Ngưỡng ứng viên dùng `SellingClimaxConfig`, ngưỡng xác nhận dùng `
 
 PS, AR, ST của một SC bị bác bỏ cũng bị bác bỏ theo. Trên biểu đồ hồi cứu, pha A bắt đầu từ phiên SC đã xác nhận còn hiệu lực; đoạn A mở bởi SC không còn hiệu lực thì được bỏ.
 
-**SC nhiều phiên (16/11/2026, chỉ dashboard, `revision.sc_multi_bars` = 3 trong `config/v3.yaml`, mặc định 0 = tắt):** cao trào bán có thể trải trên vài phiên mà không phiên nào đủ biên độ 1,5 ATR. ATR cũng phình ra trong chính nhịp bán tháo nên từng phiên trông hẹp đi. Dạng này chỉ xét khi phiên không đạt hai dạng trên, mọi điều kiện còn lại (bối cảnh giảm, volume > 2 lần TB20 ở phiên đặt SC) giữ nguyên:
+**SC nhiều phiên (16/11/2026, chỉ dashboard, `revision.sc_multi_bars` = 3 trong `config/v3.yaml`, mặc định 0 = tắt):** cao trào bán có thể trải trên vài phiên mà không phiên nào đủ biên độ 1,5 ATR. ATR cũng phình ra trong chính nhịp bán tháo nên từng phiên trông hẹp đi. Dạng này chỉ xét khi phiên không đạt hai dạng trên, bối cảnh giảm giữ nguyên:
 
 | Yếu tố | Cách đo |
 |---|---|
 | Chuỗi | 2 hoặc 3 phiên close giảm liên tiếp, kết thúc ở phiên đang xét |
-| Volume | Phiên cuối có volume tương đối lớn nhất chuỗi và > 2 lần TB20; SC đặt tại phiên này |
+| Volume | Phiên cuối có volume tương đối lớn nhất chuỗi và > 2 lần TB20; SC đặt tại phiên này. Dashboard từ 16/11/2026 (`sc_multi_last_vol_ratio` 1,5, `sc_multi_total_vol_ratio` 3,0; mặc định 0 = như trên): phiên cuối từ 1,5 lần TB20 và tổng volume tương đối cả chuỗi từ 3 lần |
 | Biên độ gộp | Từ max(close trước chuỗi, high cao nhất chuỗi) tới low thấp nhất chuỗi, >= 2,5 ATR tính tại phiên đầu chuỗi. Chuỗi ngắn nhất đạt ngưỡng được chọn |
 
-`form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi) và `multi_bar_atr` (biên độ gộp). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10 bị bác bỏ vì trùng phiên Spring 09/10 (mục ST).
+`form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi), `multi_bar_atr` (biên độ gộp) và `multi_bar_vol` (tổng volume tương đối của chuỗi). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10 bị bác bỏ vì trùng phiên Spring 09/10 (mục ST).
+
+Volume nới cho dạng nhiều phiên: cao trào bán trải trên vài phiên thì volume cũng trải ra, không phiên nào vượt 2 lần TB20. Ví dụ GEX: 20–22/07/2026 giảm 25,00 -> 20,75 (biên độ gộp 3,47 ATR), volume 1,21 / 0,86 / 1,92 lần TB20, tổng 3,99. Trước đây không có SC vì phiên 22/07 dưới 2 lần; nay có SC 22/07, xác nhận 31/07 bằng phản ứng tăng mạnh, AR dời tới 28/08 (27,20, trùng kháng cự range).
 
 ### Số đo khám phá
 
@@ -718,8 +720,16 @@ Khoảng 55% ứng viên được xác nhận, trên cả dữ liệu thật và
 | Chuỗi khóa sàn | 187 / 26 | 81,8 / 88,5 | 34,0 / 54,5 | +14,4 / +11,9 |
 | Nhiều phiên (mới) | 268 / 316 | 55,2 / 57,3 | 44,1 / 57,1 | +7,1 / +2,3 |
 
+Đo lại sau khi nới volume (cùng lệnh, cùng ngày):
+
+| Dạng SC | n ứng viên, thật / placebo | Từng xác nhận, thật / placebo (%) | Close dưới đáy SC, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| Nhiều phiên, phiên cuối > 2 lần TB20 | 263 / 277 | 55,1 / 59,6 | 43,0 / 58,5 | +7,3 / +1,7 |
+| Nhiều phiên, phiên cuối 1,5–2 lần, tổng chuỗi từ 3 lần (nới) | 165 / 55 | 48,5 / 43,6 | 38,5 / 47,8 | +9,9 / +8,1 |
+
 - Dạng nhiều phiên thêm 268 ứng viên (16,3% so với SC một phiên), tỷ lệ xác nhận như SC một phiên. Sau xác nhận, giá ít thủng đáy hơn placebo (44,1% so với 57,1%) và lợi suất cao hơn (+7,1% so với +2,3%); chênh lệch so với placebo lớn hơn của SC một phiên. Mẫu khoảng 150 SC đã xác nhận, là số đo khám phá, chưa phải kiểm định.
 - Kéo theo: AR từng xác nhận 1.453 -> 1.650 (kể cả AR đã dời), ST 492 -> 565; placebo 1.781 -> 2.016 và 828 -> 926. Số range nhãn Accumulation từng Confirmed không đổi (1.400), vì nhãn không cần SC.
+- Nới volume thêm 165 ứng viên trên dữ liệu thật, gấp 3 placebo (55): chuỗi giảm có volume tăng dần ít khi xuất hiện ngẫu nhiên. SC đã xác nhận thủng đáy ít hơn placebo (38,5% so với 47,8%) và ít hơn SC một phiên (48,7%); lợi suất cao hơn placebo nhưng chênh lệch nhỏ (+9,9% so với +8,1%). Mẫu placebo nhỏ (khoảng 25 SC đã xác nhận) nên số đo thô. Điều kiện tổng chuỗi cũng bỏ 5 SC nhiều phiên có phiên cuối > 2 lần (268 -> 263). AR 1.650 -> 1.773, ST 565 -> 600; placebo 2.016 -> 2.026 và 926 -> 930.
 
 ### Phạm vi
 

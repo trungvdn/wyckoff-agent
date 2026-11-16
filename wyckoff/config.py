@@ -348,6 +348,8 @@ class RevisionConfig:
     st_spring_conflict: bool = False  # ST cùng phiên với Spring đã xác nhận bị bác bỏ tại phiên Spring xác nhận (v3: true, 16/11/2026)
     sc_multi_bars: int = 0            # SC nhiều phiên: 2..N phiên giảm liên tiếp kết thúc ở phiên volume đột biến; 0 = tắt (v3: 3, 16/11/2026)
     sc_multi_spread_atr: float = 2.5  # ... biên độ gộp (từ close trước chuỗi hoặc high cao nhất tới low thấp nhất) >= 2,5 ATR tại phiên đầu chuỗi
+    sc_multi_last_vol_ratio: float = 0.0   # ... volume phiên cuối >= mức này x TB20; 0 = như SC một phiên (> sc.min_vol_ratio) (v3: 1,5)
+    sc_multi_total_vol_ratio: float = 0.0  # ... tổng volume cả chuỗi >= mức này x TB20; 0 = không xét (v3: 3,0)
     # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`
     ps_min_decline: float = 0.10      # bối cảnh giảm: close thấp hơn close cao nhất 60 phiên từ 10% (SC: 15%)
     ps_low_lookback: int = 20         # vùng đáy mới: low <= low thấp nhất 20 phiên trước ...

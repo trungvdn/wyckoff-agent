@@ -1722,6 +1722,8 @@ def _multi_bar_climax(
             return None
         if vr[s:i].max() > vr[i] + _EPS:    # phiên cuối là phiên volume lớn nhất chuỗi
             continue
+        if rc.sc_multi_total_vol_ratio > 0 and vr[s:i + 1].sum() < rc.sc_multi_total_vol_ratio - _EPS:   # tổng volume chuỗi
+            continue
         span = (max(c[s - 1], h[s:i + 1].max()) - lo[s:i + 1].min()) / atr_ref[s]
         if span >= rc.sc_multi_spread_atr - _EPS:
             return s, round(float(span), 3)
@@ -1757,8 +1759,10 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             and (stage[i] == MARKDOWN or falling)
         wide = width[i] > sc.min_spread_atr and c[i] < c[i - 1]
         chain = floor_count[i] >= sc.floor_chain_min_days and cp[i] >= sc.min_close_pos
-        multi = None if wide or chain or not prior or vr[i] <= sc.min_vol_ratio else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
-        if not prior or vr[i] <= sc.min_vol_ratio or not (wide or chain or multi):
+        heavy = vr[i] > sc.min_vol_ratio
+        multi_vol = vr[i] >= rc.sc_multi_last_vol_ratio - _EPS if rc.sc_multi_last_vol_ratio > 0 else heavy
+        multi = None if wide or chain or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
+        if not prior or not ((heavy and (wide or chain)) or multi):
             continue
         span = h[i] - lo[i]
         wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
@@ -1767,7 +1771,8 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             "sc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "floor_chain" if chain else "multi_bar",
             "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]), "lower_wick": round(float(wick), 3),
             "absorption": "cùng phiên" if absorbed else "chờ phản ứng", "floor_days_before": int(floor_count[i]),
-            **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1]}),
+            **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1],
+                                    "multi_bar_vol": round(float(vr[multi[0]:i + 1].sum()), 2)}),
         }))
     ar_conf = {f"{dates[r['parent'].idx]:%Y-%m-%d}": r["conf"] for r in _ar_reactions(df, stubs, "up", cfg) if r["conf"] is not None}
 

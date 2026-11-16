@@ -291,6 +291,8 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   st_spring_conflict: false  #   true: ST cùng phiên với Spring đã xác nhận bị bác bỏ (cú xuyên hỗ trợ range là Spring)
   sc_multi_bars: 0           #   SC nhiều phiên: 2..N phiên giảm liên tiếp kết thúc ở phiên volume đột biến; 0 = tắt
   sc_multi_spread_atr: 2.5   #   ... biên độ gộp >= 2,5 ATR tại phiên đầu chuỗi
+  sc_multi_last_vol_ratio: 0.0   #   ... volume phiên cuối >= mức này x TB20; 0 = như SC một phiên
+  sc_multi_total_vol_ratio: 0.0  #   ... tổng volume cả chuỗi >= mức này x TB20; 0 = không xét
   utad_watch_bars: 60        # UT/UTAD: theo dõi close vượt đỉnh upthrust 60 phiên
 
 lifecycle:                   # vòng đời event (quy chuẩn 04/11/2026) – chỉ ghi trạng thái, không đổi pha/tin cậy/backtest
