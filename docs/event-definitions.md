@@ -570,7 +570,7 @@ Ngưỡng trong `RevisionConfig`, `ARConfig` và `DistributionConfig`. Mã ngu�
 | Rời vùng cao trào | Close cách đáy vùng (đỉnh vùng với BC) tối thiểu 2 ATR, tính từ đáy thấp nhất kể từ SC. Có đáy mới thì phiên phản ứng phải có lại từ đáy đó |
 | Ứng viên | Đã có phiên phản ứng và đã rời vùng đủ xa, có thể ở bất kỳ phiên nào trong 30 phiên |
 | Xác nhận | Đỉnh pivot (đáy pivot với BC) 3 phiên mỗi bên, từ phiên ứng viên trở đi; biết sau 3 phiên, không sớm hơn SC xác nhận |
-| Bác bỏ ứng viên | Close thủng đáy SC quá 1 ATR (vượt đỉnh BC quá 0,5 ATR), hoặc hết 33 phiên chưa tạo swing |
+| Bác bỏ ứng viên | Close thủng đáy SC quá 1 ATR (vượt đỉnh BC quá 0,5 ATR), hoặc hết 33 phiên chưa tạo swing. Phía SC với `sc_undercut_reclaim` (dashboard): phiên cầu ngay sau lấy lại ngưỡng thì không bác bỏ (mục SC) |
 | Bác bỏ sau xác nhận | SC hoặc BC bị bác bỏ |
 | Biên ban đầu | `ar_high` và `sc_low`; `ar_low` và `bc_high` trong `details` |
 
@@ -679,7 +679,7 @@ Ngưỡng ứng viên dùng `SellingClimaxConfig`, ngưỡng xác nhận dùng `
 | Volume đột biến | Volume > 2 lần TB20 |
 | Hấp thụ cung | close_pos >= 0,5 hoặc bóng dưới >= 1/3 biên độ phiên. **Không bắt buộc**: không có thì ghi "chờ phản ứng" |
 | Xác nhận, một trong ba | Close >= đáy vùng + 2 ATR trong 10 phiên; hoặc có AR đã xác nhận; hoặc giá ổn định: tối thiểu 5 phiên trong 10 phiên đầu, không close dưới đáy ứng viên, volume trung bình <= 0,5 lần volume ứng viên. Riêng ổn định chỉ áp dụng khi có hấp thụ ngay trong phiên |
-| Được phép giảm thêm | Close không thấp hơn đáy ứng viên quá 1 ATR |
+| Được phép giảm thêm | Close không thấp hơn đáy ứng viên quá 1 ATR. Dashboard từ 16/11/2026 (`sc_undercut_reclaim`): close thủng ngưỡng chờ phiên sau; phiên sau là phiên cầu (volume từ 1,5 lần TB20, close ở nửa trên, close > open) lấy lại ngưỡng thì không bác bỏ, đáy vùng dời xuống low phiên thủng; không thì bác bỏ tại phiên sau. Áp dụng cả trước và sau xác nhận, và cho AR phía SC |
 | Bác bỏ | Trước xác nhận: close thủng ngưỡng trên, hoặc hết 30 phiên không có phản ứng. Sau xác nhận: close thủng ngưỡng trên trước khi giá hồi được đáy vùng + 3 ATR, trong 30 phiên |
 
 Ứng viên xuất hiện trong 10 phiên sau một ứng viên khác mà chưa thủng ngưỡng thì được gộp vào ứng viên trước.
@@ -691,7 +691,7 @@ PS, AR, ST của một SC bị bác bỏ cũng bị bác bỏ theo. Trên biểu
 | Yếu tố | Cách đo |
 |---|---|
 | Chuỗi | 2 hoặc 3 phiên close giảm liên tiếp, kết thúc ở phiên đang xét |
-| Volume | Phiên cuối có volume tương đối lớn nhất chuỗi và > 2 lần TB20; SC đặt tại phiên này. Dashboard từ 16/11/2026 (`sc_multi_last_vol_ratio` 1,5, `sc_multi_total_vol_ratio` 3,0; mặc định 0 = như trên): phiên cuối từ 1,5 lần TB20 và tổng volume tương đối cả chuỗi từ 3 lần |
+| Volume | Phiên cuối có volume lớn nhất chuỗi (dashboard từ 16/11/2026, `sc_multi_raw_volume`: so volume thật, vì TB20 tăng dần trong chính chuỗi bán; mặc định so tỷ lệ TB20) và > 2 lần TB20; SC đặt tại phiên này. Dashboard từ 16/11/2026 (`sc_multi_last_vol_ratio` 1,5, `sc_multi_total_vol_ratio` 3,0; mặc định 0 = như trên): phiên cuối từ 1,5 lần TB20 và tổng volume tương đối cả chuỗi từ 3 lần |
 | Biên độ gộp | Từ max(close trước chuỗi, high cao nhất chuỗi) tới low thấp nhất chuỗi, >= 2,5 ATR tính tại phiên đầu chuỗi. Chuỗi ngắn nhất đạt ngưỡng được chọn |
 
 `form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi), `multi_bar_atr` (biên độ gộp) và `multi_bar_vol` (tổng volume tương đối của chuỗi). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10 bị bác bỏ vì trùng phiên Spring 09/10 (mục ST).
@@ -731,6 +731,17 @@ Khoảng 55% ứng viên được xác nhận, trên cả dữ liệu thật và
 - Kéo theo: AR từng xác nhận 1.453 -> 1.650 (kể cả AR đã dời), ST 492 -> 565; placebo 1.781 -> 2.016 và 828 -> 926. Số range nhãn Accumulation từng Confirmed không đổi (1.400), vì nhãn không cần SC.
 - Nới volume thêm 165 ứng viên trên dữ liệu thật, gấp 3 placebo (55): chuỗi giảm có volume tăng dần ít khi xuất hiện ngẫu nhiên. SC đã xác nhận thủng đáy ít hơn placebo (38,5% so với 47,8%) và ít hơn SC một phiên (48,7%); lợi suất cao hơn placebo nhưng chênh lệch nhỏ (+9,9% so với +8,1%). Mẫu placebo nhỏ (khoảng 25 SC đã xác nhận) nên số đo thô. Điều kiện tổng chuỗi cũng bỏ 5 SC nhiều phiên có phiên cuối > 2 lần (268 -> 263). AR 1.650 -> 1.773, ST 565 -> 600; placebo 2.016 -> 2.026 và 926 -> 930.
 - Biến thể không chấp nhận (`sc_multi_wide_low_vol`, để tắt): xét dạng nhiều phiên cả khi phiên cuối đủ biên độ SC một phiên nhưng volume 1,5–2 lần, ví dụ VCI 16/07/2026 (chuỗi 15–16/07, tổng volume 3,24 lần, biên độ gộp 3,54 ATR; ứng viên này bị bác bỏ ngày 20/07 vì close thủng đáy quá 1 ATR). Đo cùng lệnh: nhóm nới tăng 165 -> 416 ca thật, 55 -> 113 placebo; SC đã xác nhận thủng đáy 47,0% / 51,9%, lợi suất 60 phiên +5,4% / +7,5%, tức phần thêm vào kém placebo về lợi suất.
+- So volume thật và phiên cầu phủ định cú thủng (16/11/2026): `python scripts/event_explore.py --event scvol --cache-dir output/h8/cache`, so từng biến thể với v3 lúc đo. "Mới" là SC đã xác nhận mà v3 không có hoặc chưa xác nhận.
+
+| Biến thể | SC đã xác nhận, thật / placebo | Close dưới đáy SC (%) | Lợi suất 60 phiên (%) | SC mới | Close dưới đáy, mới (%) | Lợi suất, mới (%) |
+|---|---|---|---|---|---|---|
+| v3 lúc đo | 1.297 / 1.507 | 45,7 / 56,1 | +6,4 / +3,7 | – | – | – |
+| So volume thật (bật) | 1.311 / 1.515 | 45,4 / 56,1 | +6,5 / +3,7 | 19 / 11 | 21,1 / 54,5 | +13,2 / +6,8 |
+| So volume thật, xét cả phiên đủ biên độ (tắt) | 1.443 / 1.544 | 46,2 / 56,1 | +6,2 / +3,8 | 157 / 41 | 49,7 / 55,0 | +4,1 / +7,0 |
+| Phiên cầu phủ định cú thủng (bật) | 1.339 / 1.539 | 45,5 / 56,2 | +6,6 / +3,8 | 42 / 32 | 40,5 / 62,5 | +12,7 / +5,1 |
+| Cả ba | 1.495 / 1.576 | 45,9 / 56,2 | +6,3 / +3,8 | 209 / 73 | 46,8 / 58,3 | +5,6 / +6,1 |
+
+  So volume thật và phiên cầu phủ định đều thêm ít SC nhưng vượt placebo rõ (mẫu nhỏ: 19 và 42 ca thật); xét cả phiên đủ biên độ lại kém placebo về lợi suất như lần đo trước nên vẫn tắt. AR thật 1.773 -> 1.796 (so volume thật), 1.846 (phủ định); ST 600 -> 605, 623. Ví dụ VCI 16–20/07/2026: volume thật 20/07 (14,31 triệu) lớn hơn 16/07 (14,09 triệu) nhưng tỷ lệ TB20 nhỏ hơn (1,88 so với 1,97); 27/07 close 18,45 thủng đáy 19,80 quá 1 ATR, 28/07 phiên cầu (1,86 lần, close ở đỉnh) lấy lại. Chỉ khi bật cả ba khóa mới có SC 20/07 (xác nhận 29/07, AR 28/08 tại 23,15, ST 06/10); với hai khóa bật, VCI vẫn không có SC vì 20/07 tự đủ biên độ một phiên mà thiếu volume.
 
 ### Phạm vi
 

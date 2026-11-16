@@ -294,6 +294,8 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   sc_multi_last_vol_ratio: 0.0   #   ... volume phiên cuối >= mức này x TB20; 0 = như SC một phiên
   sc_multi_total_vol_ratio: 0.0  #   ... tổng volume cả chuỗi >= mức này x TB20; 0 = không xét
   sc_multi_wide_low_vol: false   #   ... xét cả phiên đủ biên độ một phiên nhưng thiếu volume (đo kém placebo, để tắt)
+  sc_multi_raw_volume: false     #   ... phiên cuối volume lớn nhất chuỗi so bằng volume thật thay cho tỷ lệ TB20
+  sc_undercut_reclaim: false     # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ
   utad_watch_bars: 60        # UT/UTAD: theo dõi close vượt đỉnh upthrust 60 phiên
 
 lifecycle:                   # vòng đời event (quy chuẩn 04/11/2026) – chỉ ghi trạng thái, không đổi pha/tin cậy/backtest

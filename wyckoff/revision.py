@@ -1707,11 +1707,14 @@ def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list
 
 def _multi_bar_climax(
     i: int, h: np.ndarray, lo: np.ndarray, c: np.ndarray, vr: np.ndarray, atr_ref: np.ndarray, rc: Any,
+    volume: np.ndarray | None = None,
 ) -> tuple[int, float] | None:
     """SC nhiều phiên (`sc_multi_bars`): cao trào bán trải trên 2..N phiên giảm liên tiếp, kết thúc ở phiên i có volume lớn nhất chuỗi.
     Biên độ gộp tính kiểu True Range: từ max(close trước chuỗi, high cao nhất) tới low thấp nhất, theo ATR tại phiên đầu chuỗi
     (ATR chưa bị chính chuỗi giảm làm phình). Chuỗi ngắn nhất đạt ngưỡng được chọn. Trả về (phiên đầu chuỗi, biên độ ATR) hoặc None.
+    `volume` (khi bật `sc_multi_raw_volume`): phiên cuối so volume thật với các phiên trong chuỗi thay cho tỷ lệ TB20.
     Chỉ dùng dữ liệu đến phiên i."""
+    peak = vr if volume is None else volume
     if rc.sc_multi_bars < 2 or c[i] >= c[i - 1] - _EPS:
         return None
     for k in range(2, rc.sc_multi_bars + 1):
@@ -1720,7 +1723,7 @@ def _multi_bar_climax(
             return None
         if c[s] >= c[s - 1] - _EPS:          # chuỗi chỉ gồm phiên close giảm
             return None
-        if vr[s:i].max() > vr[i] + _EPS:    # phiên cuối là phiên volume lớn nhất chuỗi
+        if peak[s:i].max() > peak[i] + _EPS:    # phiên cuối là phiên volume lớn nhất chuỗi
             continue
         if rc.sc_multi_total_vol_ratio > 0 and vr[s:i + 1].sum() < rc.sc_multi_total_vol_ratio - _EPS:   # tổng volume chuỗi
             continue
@@ -1742,6 +1745,7 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
     sma = df["sma"].to_numpy(dtype=float)
     dates = df.index
     last = len(df) - 1
+    raw_vol = df["volume"].to_numpy(dtype=float) if rc.sc_multi_raw_volume else None
     max_close = df["close"].rolling(sc.trend_lookback, min_periods=sc.trend_lookback).max().to_numpy(dtype=float)
     lowest = df["low"].rolling(sc.lowest_low_lookback, min_periods=sc.lowest_low_lookback).min().to_numpy(dtype=float)
     floors = floor_days(df, cfg.data.price_limit, cfg.data.limit_tolerance).astype(int)
@@ -1763,7 +1767,7 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
         multi_vol = vr[i] >= rc.sc_multi_last_vol_ratio - _EPS if rc.sc_multi_last_vol_ratio > 0 else vr[i] > sc.min_vol_ratio
         # Phiên đủ biên độ một phiên mà thiếu volume chỉ xét dạng nhiều phiên khi bật `sc_multi_wide_low_vol` (ví dụ VCI 16/07/2026)
         skip = single or ((wide or chain) and not rc.sc_multi_wide_low_vol)
-        multi = None if skip or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
+        multi = None if skip or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc, raw_vol)
         if not prior or not (single or multi):
             continue
         span = h[i] - lo[i]
@@ -1796,9 +1800,21 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
         conf: int | None = None
         rej: tuple[int, str] | None = None
         horizon = max(rc.sc_confirm_window, cfg.ar.window)
+        waiting = False
+        expire = i + horizon                   # phiên hết hạn; thủng ở phiên cuối cửa sổ thì kết luận dời sang phiên sau
         for t in range(i + 1, min(i + horizon, last) + 1):
             if c[t] < floor - _EPS:
-                rej = t, f"close {vn_num(c[t])} thủng đáy ứng viên {vn_num(lo[i])} quá {vn_g(rc.sc_max_undercut_atr)} ATR"
+                why = f"close {vn_num(c[t])} thủng đáy ứng viên {vn_num(lo[i])} quá {vn_g(rc.sc_max_undercut_atr)} ATR"
+                if not rc.sc_undercut_reclaim:
+                    rej = t, why
+                elif t == last:
+                    waiting = True             # chờ phiên sau: có phủ định cú thủng không
+                elif _is_demand(t + 1, vr, cp, o, c, cfg) and c[t + 1] >= floor - _EPS:
+                    zone = min(zone, lo[t])    # phiên cầu lấy lại ngưỡng: rũ bỏ, đáy vùng dời xuống
+                    expire = max(expire, t + 1)
+                    continue
+                else:
+                    rej = t + 1, f"{why}, phiên sau không lấy lại"
                 break
             zone = min(zone, lo[t])
             if ar_conf.get(day) == t:
@@ -1812,8 +1828,8 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             if how:
                 conf = t
                 break
-        if conf is None and rej is None and i + horizon <= last:
-            rej = i + horizon, f"không có phản ứng tăng hoặc AR trong {horizon} phiên"
+        if conf is None and rej is None and not waiting and expire <= last:
+            rej = expire, f"không có phản ứng tăng hoặc AR trong {horizon} phiên"
         details = {**stub.details, "lowest_low": float(zone)}
         if conf is None:
             hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, rej[0], dates[rej[0]], rej[1])] if rej else [])
@@ -1828,16 +1844,23 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             if peak >= level:
                 break
             if c[t] < floor - _EPS:
+                if rc.sc_undercut_reclaim:
+                    if t == last:
+                        break
+                    if _is_demand(t + 1, vr, cp, o, c, cfg) and c[t + 1] >= floor - _EPS:
+                        continue
                 after = t
                 break
             peak = max(peak, c[t])
         details["confirmation"] = how
         hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
-        if after is not None:
-            hist.append(StatusChange(EventStatus.INVALIDATED, after, dates[after], f"close {vn_num(c[after])} thủng đáy SC {vn_num(lo[i])} trước khi có AR"))
+        at = None if after is None else after + 1 if rc.sc_undercut_reclaim else after   # bật phủ định: kết luận tại phiên sau
+        if at is not None:
+            hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"close {vn_num(c[after])} thủng đáy SC {vn_num(lo[i])} trước khi có AR"
+                                     + (", phiên sau không lấy lại" if rc.sc_undercut_reclaim else "")))
         e = replace(_make_event(df, EventType.SC, i, conf, None, details), low=float(zone), history=tuple(hist))
         confirmed.append(e)
-        prev = (i, float(lo[i]), conf, after)
+        prev = (i, float(lo[i]), conf, at)
     return confirmed, others
 
 
@@ -1966,6 +1989,10 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
     atr_ref = df["atr_ref"].to_numpy(dtype=float)
     width = (df["tr"] / df["atr_ref"]).round(cfg.indicators.ratio_decimals).to_numpy(dtype=float)
     last = len(c) - 1
+    # `sc_undercut_reclaim` (phía SC): close thủng ngưỡng mà phiên sau là phiên cầu lấy lại ngưỡng thì không bác bỏ
+    reclaim = rc.sc_undercut_reclaim and side == "up"
+    vr_ = r_["vol_ratio"].to_numpy(dtype=float)
+    o_ = df["open"].to_numpy(dtype=float)
     out: list[dict[str, Any]] = []
     for par in parents:
         i = par.idx
@@ -1975,9 +2002,19 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
         t0: int | None = None
         conf: int | None = None
         rej: tuple[int, str] | None = None
+        waiting = False
+        expire = i + window + k
         for t in range(i + 1, min(i + window + k, last) + 1):
             if c[t] < floor - _EPS:
-                rej = t, "lost"
+                if reclaim and t == last:
+                    waiting = True
+                    break
+                if reclaim and _is_demand(t + 1, vr_, cp_raw, o_, c, cfg) and c[t + 1] >= floor - _EPS:
+                    if t0 is None and bottom[t] < zone - _EPS:
+                        zone, wide = float(bottom[t]), None
+                    expire = max(expire, t + 1)
+                    continue
+                rej = (t + 1 if reclaim else t), "lost"
                 break
             if t0 is None:
                 if t > i + window:
@@ -1994,8 +2031,8 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
                 break
         if t0 is None:
             continue
-        if conf is None and rej is None and i + window + k <= last:
-            rej = i + window + k, "no_swing"
+        if conf is None and rej is None and not waiting and expire <= last:
+            rej = expire, "no_swing"
         moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last)
         out.append({"parent": par, "wide": wide, "t0": t0, "conf": conf, "peak": None if conf is None else conf - k, "zone": sign * zone, "rej": rej,
                     "moves": moves})

@@ -41,7 +41,7 @@ from h8_investigate import INDEX_SYMBOLS, MIN_BARS, START, shuffle_days  # noqa:
 
 from wyckoff.config import load_config  # noqa: E402
 from wyckoff.data.cache import load_cache  # noqa: E402
-from wyckoff.detectors.models import EventStatus, EventType  # noqa: E402
+from wyckoff.detectors.models import Event, EventStatus, EventType  # noqa: E402
 from wyckoff.pipeline import analyze  # noqa: E402
 from wyckoff.revision import CONFIRMED, REJECTED  # noqa: E402
 
@@ -454,6 +454,72 @@ def scmulti_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+_SCVOL_VARIANTS = {
+    "raw": {"sc_multi_raw_volume": True},
+    "raw_wide": {"sc_multi_raw_volume": True, "sc_multi_wide_low_vol": True},
+    "reclaim": {"sc_undercut_reclaim": True},
+    "all": {"sc_multi_raw_volume": True, "sc_multi_wide_low_vol": True, "sc_undercut_reclaim": True},
+}
+
+
+def scvol_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SC nhiều phiên so volume thật, phiên cầu phủ định cú thủng đáy SC (16/11/2026): so từng biến thể với v3. Mọi SC từ 2018 (bỏ ca gộp);
+    `new`: phiên SC không có ở v3 hoặc có mà chưa từng xác nhận. `lost`: close dưới đáy SC (`lowest_low`) trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    raw = res.df[["open", "high", "low", "close", "volume"]]
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+
+    def scs(r) -> dict[int, Event]:  # noqa: ANN001
+        return {e.idx: e for e in r.revision.events + r.revision.candidates
+                if e.kind == EventType.SC and dates[e.idx] >= START and not any(h.status == EventStatus.REVISED for h in e.history)}
+
+    base = scs(res)
+    base_ok = {i for i, e in base.items() if e.confirmed_idx >= 0}
+    rows: list[dict] = []
+    for name, kw in [("v3", None), *_SCVOL_VARIANTS.items()]:
+        r = res if kw is None else analyze(raw, replace(cfg, revision=replace(cfg.revision, **kw)))
+        for i, e in scs(r).items():
+            ok = e.confirmed_idx >= 0
+            out = _after(close, e.confirmed_idx, float(e.details.get("lowest_low", e.low)), horizon, below=True) if ok else {"full": False, "lost": None, "ret": None}
+            rows.append({"group": "sc", "variant": name, "new": ok and i not in base_ok, "ever": ok, **out})
+        for e in r.revision.events:
+            if e.kind in (EventType.AR, EventType.ST) and dates[e.idx] >= START:
+                rows.append({"group": e.kind.value.lower(), "variant": name})
+    return rows
+
+
+def scvol_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["variant", "new", "ever", "full", "lost", "ret"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def stats(d: pd.DataFrame) -> tuple[str, str, str]:
+        ok = d[d["ever"] == True]  # noqa: E712
+        return _n(len(ok)), _pct(ok[ok["full"] == True]["lost"]), ret(ok)  # noqa: E712
+
+    def sel(d: pd.DataFrame, v: str, new: bool = False) -> pd.DataFrame:
+        d = d[(d["group"] == "sc") & (d["variant"] == v)]
+        return d[d["new"] == True] if new else d  # noqa: E712
+
+    names = {"v3": "v3 hiện tại", "raw": "+ so volume thật", "raw_wide": "+ so volume thật, xét cả phiên đủ biên độ",
+             "reclaim": "+ phiên cầu phủ định cú thủng", "all": "cả ba"}
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         "| Biến thể | SC đã xác nhận, thật / placebo | Close dưới đáy SC (%) | Lợi suất (%) | SC xác nhận mới so với v3 | Close dưới đáy, mới (%) | Lợi suất, mới (%) | AR, ST thật |",
+         "|---|---|---|---|---|---|---|---|"]
+    for v, name in names.items():
+        a, b = stats(sel(real, v)), stats(sel(plc, v))
+        na, nb = stats(sel(real, v, True)), stats(sel(plc, v, True))
+        ar = int(((real["group"] == "ar") & (real["variant"] == v)).sum())
+        st = int(((real["group"] == "st") & (real["variant"] == v)).sum())
+        L.append(f"| {name} | {_pair(a[0], b[0])} | {_pair(a[1], b[1])} | {_pair(a[2], b[2])} | {_pair(na[0], nb[0])} | {_pair(na[1], nb[1])} | "
+                 f"{_pair(na[2], nb[2])} | {_n(ar)}, {_n(st)} |")
+    return L
+
+
 def stspring_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """ST cùng phiên với Spring đã xác nhận bị bác bỏ (16/11/2026, `st_spring_conflict`). Mọi ST từng xác nhận từ 2018;
     `lost`: close dưới giá kiểm tra (`test_price`) trong `horizon` phiên sau xác nhận ST."""
@@ -524,7 +590,8 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
+          "scvol": scvol_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -905,7 +972,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report}
 
 
 def main() -> None:

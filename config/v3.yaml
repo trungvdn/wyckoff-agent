@@ -11,7 +11,8 @@ ranges:
 #   khi cửa sổ mở vẫn được xét là Spring, UT/UTAD. Spring thất bại vì đáy mới: phiên tạo đáy mới là cú xuyên mới (như UT/UTAD).
 #   Spring đặt tại phiên low thấp nhất; cú xuyên sau Spring có đáy cao hơn là Spring Test.
 # - docs/event-definitions.md#sc: SC nhiều phiên (2–3 phiên giảm liên tiếp, biên độ gộp từ 2,5 ATR, phiên cuối volume lớn nhất
-#   chuỗi từ 1,5 lần TB20, tổng chuỗi từ 3 lần);
+#   chuỗi (so volume thật) từ 1,5 lần TB20, tổng chuỗi từ 3 lần); close thủng đáy SC mà phiên sau là phiên cầu lấy lại thì
+#   không bác bỏ SC;
 #   ST cùng phiên với Spring đã xác nhận bị bác bỏ.
 # - docs/event-definitions.md#lps, docs/stage-definitions.md#markup: phiên từ chối giá thấp close sâu quá 3% không bác bỏ LPS;
 #   Markup "breakout được duy trì" tính từ lần lấy lại kháng cự gần nhất.
@@ -30,4 +31,6 @@ revision:
   sc_multi_bars: 3
   sc_multi_last_vol_ratio: 1.5
   sc_multi_total_vol_ratio: 3.0
+  sc_multi_raw_volume: true
+  sc_undercut_reclaim: true
   st_spring_conflict: true

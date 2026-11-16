@@ -55,7 +55,8 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
                   spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
-                  sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, st_spring_conflict=False)
+                  sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
+                  sc_undercut_reclaim=False, st_spring_conflict=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -1698,6 +1699,9 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "spring_test_below": (_two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)[0], _spring_cfg(True)),
         "sc_multi": (_multi_climax_frame(), _multi_cfg(3)),
         "sc_multi_vol": (_multi_climax_frame(vols={70: 1.4, 71: 1.6, 72: 1.9}), _multi_cfg(3, 1.5, 3.0)),
+        "sc_raw_volume": (_multi_climax_frame(vols={70: 1.0, 71: 2.0, 72: 2.05}), _raw_cfg(True)),
+        "sc_reclaim": (_undercut_frame(12.6, 2.2), _undercut_cfg(True)),
+        "sc_reclaim_fail": (_undercut_frame(12.1, 0.8), _undercut_cfg(True)),
     }
 
 
@@ -1729,7 +1733,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1946,6 +1950,59 @@ def test_sc_nhieu_phien_xet_ca_phien_du_bien_do_thieu_volume(last: float, wide: 
     assert bool(scs) == found
     if found:
         assert scs[0].idx == 72 and scs[0].details["form"] == "multi_bar" and scs[0].details["width_atr"] > 1.5
+
+
+def _raw_cfg(raw: bool) -> Config:
+    cfg = _multi_cfg(3, 1.5, 3.0)
+    return replace(cfg, revision=replace(cfg.revision, sc_multi_raw_volume=raw))
+
+
+@pytest.mark.parametrize("raw", [False, True])
+def test_sc_nhieu_phien_so_volume_that_khi_tb20_tang_trong_chuoi(raw: bool) -> None:
+    """Phiên cuối chuỗi có volume thật lớn hơn phiên trước (2,05 so với 2,0 triệu) nhưng tỷ lệ TB20 nhỏ hơn vì TB20 đã tăng theo
+    phiên trước: so tỷ lệ thì không phải phiên volume lớn nhất, không có SC; bật `sc_multi_raw_volume` thì có (ví dụ VCI 20/07/2026)."""
+    df = _multi_climax_frame(vols={70: 1.0, 71: 2.0, 72: 2.05})
+    res = analyze(df, _raw_cfg(raw))
+    assert res.df["vol_ratio"].iloc[72] < res.df["vol_ratio"].iloc[71]
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert bool(scs) == raw
+    if raw:
+        assert scs[0].idx == 72 and scs[0].details["form"] == "multi_bar" and res.revision.status_of(scs[0]) == CONFIRMED
+
+
+def _undercut_frame(reclaim_close: float, reclaim_vol: float) -> pd.DataFrame:
+    """SC nhiều phiên tại phiên 72 (low 12,5), phiên 73 close 12,0 thủng đáy quá 1 ATR, phiên 74 close `reclaim_close` volume
+    `reclaim_vol` lần, rồi hồi lên."""
+    chain = [13.0 - 0.15 * (k + 1) for k in range(3)]
+    tail = [12.0, reclaim_close] + [reclaim_close + x for x in (0.3, 0.6, 0.9, 1.2, 1.4, 1.5, 1.5, 1.4, 1.4, 1.4, 1.4, 1.4)]
+    return _frame(list(np.linspace(20.0, 13.0, 70)) + chain + tail, overrides={70: 1.5, 71: 1.6, 72: 2.6, 73: 1.2, 74: reclaim_vol})
+
+
+def _undercut_cfg(on: bool) -> Config:
+    cfg = _multi_cfg(3)
+    return replace(cfg, revision=replace(cfg.revision, sc_undercut_reclaim=on))
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_phien_cau_phu_dinh_cu_thung_day_sc(on: bool) -> None:
+    """Phiên 73 close thủng đáy SC quá 1 ATR, phiên 74 là phiên cầu (volume 2,2 lần, đóng ở đỉnh) lấy lại ngưỡng: mặc định SC bị
+    bác bỏ tại 73; bật `sc_undercut_reclaim` thì SC không bị bác bỏ, đáy vùng dời xuống low phiên 73, xác nhận và có AR (ví dụ VCI 27–28/07/2026)."""
+    df = _undercut_frame(12.6, 2.2)
+    res = analyze(df, _undercut_cfg(on))
+    (sc,) = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    ars = [e for e in res.revision.events if e.kind == EventType.AR]
+    if not on:
+        assert sc.invalidated is not None and sc.invalidated.idx == 73 and not ars
+        return
+    assert res.revision.status_of(sc) == CONFIRMED and sc.details["lowest_low"] == pytest.approx(df["low"].iloc[73])
+    assert ars and all(a.idx > 74 for a in ars)
+
+
+def test_phien_sau_khong_lay_lai_thi_sc_bi_bac_bo_tai_phien_sau() -> None:
+    """Bật `sc_undercut_reclaim` mà phiên sau cú thủng không phải phiên cầu: SC bị bác bỏ, kết luận tại phiên sau (74), không phải 73."""
+    res = analyze(_undercut_frame(12.1, 0.8), _undercut_cfg(True))
+    (sc,) = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert sc.invalidated is not None and sc.invalidated.idx == 74 and "phiên sau không lấy lại" in sc.invalidated.reason
 
 
 def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:

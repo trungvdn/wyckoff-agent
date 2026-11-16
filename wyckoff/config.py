@@ -351,6 +351,8 @@ class RevisionConfig:
     sc_multi_last_vol_ratio: float = 0.0   # ... volume phiên cuối >= mức này x TB20; 0 = như SC một phiên (> sc.min_vol_ratio) (v3: 1,5)
     sc_multi_total_vol_ratio: float = 0.0  # ... tổng volume cả chuỗi >= mức này x TB20; 0 = không xét (v3: 3,0)
     sc_multi_wide_low_vol: bool = False    # ... xét cả phiên đủ biên độ SC một phiên nhưng thiếu volume; đo 16/11/2026 kém placebo, để tắt
+    sc_multi_raw_volume: bool = False      # ... "phiên cuối volume lớn nhất chuỗi" so volume thật thay cho tỷ lệ TB20 (TB20 tăng trong chuỗi bán)
+    sc_undercut_reclaim: bool = False # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ, đáy vùng dời xuống
     # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`
     ps_min_decline: float = 0.10      # bối cảnh giảm: close thấp hơn close cao nhất 60 phiên từ 10% (SC: 15%)
     ps_low_lookback: int = 20         # vùng đáy mới: low <= low thấp nhất 20 phiên trước ...
