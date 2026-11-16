@@ -71,9 +71,20 @@ python -X utf8 scripts/build_video.py --check --chapter 2
 Mọi bài vừa dựng phải "khớp slide". Nếu web và API (`wyckoff-web`) đang chạy và đã đăng nhập, mở
 `/khoa-hoc/wyckoff/<mã bài>` xem tab Video: phát được, phụ đề bật, bấm danh sách slide nhảy đúng chỗ.
 
-Muốn nghe thử phát âm thuật ngữ tiếng Anh (Composite Man, Spring...), mở file
-`data/course/video/<mã bài>.mp4` cho người dùng; ghi lại từ đọc sai để làm bảng phát âm (mục "Chưa làm" của
-`docs/course.md`).
+## Phát âm thuật ngữ
+
+Mặc định không dùng bảng phát âm: giọng tự đọc thuật ngữ tiếng Anh (Composite Man, Spring, SC...). Người dùng chọn
+như vậy ngày 16/11/2026 sau khi nghe thử (`docs/course.md#phát-âm-thuật-ngữ`). Không thêm `--lexicon` khi dựng, trừ khi
+người dùng yêu cầu.
+
+Người dùng muốn thử lại bảng `config/pronunciation.yaml` thì:
+
+1. Sửa hoặc thêm mục trong bảng (khớp nguyên từ, phân biệt hoa thường; cách đọc là âm tiết tiếng Việt).
+2. Nghe thử một câu có từ đó trước khi dựng lại cả bài:
+   `python -X utf8 scripts/build_video.py --say "Sau SC là AR." --lexicon --out output/phat-am/thu.mp3` (bỏ `--lexicon`
+   để so), rồi mở file cho người dùng nghe.
+3. Dựng bằng bảng thì mọi lệnh (`--check`, dựng) đều phải kèm `--lexicon`; thiếu thì bài dựng theo bảng bị coi là
+   "PHÁT ÂM CŨ" và bị dựng lại theo kiểu không bảng.
 
 ## 6. Cập nhật tài liệu
 

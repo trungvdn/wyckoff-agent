@@ -1,0 +1,103 @@
+# Bảng phát âm thuật ngữ tiếng Anh cho video bài giảng (#56, docs/course.md#phát-âm-thuật-ngữ).
+#
+# Giọng tiếng Việt (vi-VN-NamMinhNeural) đọc chữ tiếng Anh theo kiểu tiếng Việt. Mỗi mục: thuật ngữ như viết trong
+# lời giảng -> cách đọc phiên âm bằng âm tiết tiếng Việt. Chỉ phần gửi dịch vụ đọc bị thay; phụ đề và slide giữ chữ gốc.
+#
+# - Khớp nguyên từ, phân biệt hoa thường (`framework` và `Framework` là hai mục), cụm dài khớp trước cụm ngắn.
+# - Viết tắt sự kiện đọc theo chữ cái tiếng Anh (SC -> "ét xi").
+# - Chỉ dùng khi chạy `build_video.py --lexicon`. Mặc định không dùng: ngày 16/11/2026, sau khi nghe thử, chọn để giọng
+#   tự đọc thuật ngữ (docs/course.md#phát-âm-thuật-ngữ).
+# - Nghe thử một câu: `python scripts/build_video.py --say "..." --lexicon --out output/thu.mp3`.
+#
+# Bản đầu ngày 16/11/2026, soạn theo các cụm tiếng Anh có trong lời giảng chương 1, 2 và các sự kiện Wyckoff.
+
+terms:
+  # --- Tên riêng, nhân vật
+  Wyckoff: "oai cóp"
+  Composite Man: "câm pó dít men"
+  Composite Operator: "câm pó dít óp pơ rây tờ"
+  Smart Money: "xì mát ma ni"
+
+  # --- Giai đoạn, cấu trúc
+  Accumulation: "ơ kiu miu lây sần"
+  Re-accumulation: "ri ơ kiu miu lây sần"
+  Distribution: "đít tri biu sần"
+  Re-distribution: "ri đít tri biu sần"
+  Markup: "mác ắp"
+  Markdown: "mác đao"
+  Trading Range: "trây đing rên"
+  Phase: "phây"
+  Part: "pát"
+  Part I: "pát một"
+  Part II: "pát hai"
+  Part III: "pát ba"
+  Part IV: "pát bốn"
+  Part V: "pát năm"
+
+  # --- Sự kiện Wyckoff (viết tắt đọc theo chữ cái tiếng Anh)
+  PS: "pi ét"
+  SC: "ét xi"
+  AR: "ây a"
+  AR(d): "ây a đi"
+  ST: "ét ti"
+  ST(d): "ét ti đi"
+  SOS: "ét âu ét"
+  LPS: "eo pi ét"
+  PSY: "pi ét oai"
+  BC: "bi xi"
+  UT: "diu ti"
+  UTAD: "diu ti ây đi"
+  SOW: "ét âu đáp bồ liu"
+  LPSY: "eo pi ét oai"
+  Spring: "xờ pờ ring"
+  Upthrust: "ắp thờ rát"
+  Shakeout: "sếch ao"
+  Test: "tét"
+  Creek: "cờ ríc"
+  Selling Climax: "xe linh cờ lai mác"
+  Buying Climax: "bai inh cờ lai mác"
+  Automatic Rally: "o tô ma tích ra li"
+  Automatic Reaction: "o tô ma tích ri ác sần"
+  Secondary Test: "xe cần đơ ri tét"
+  Preliminary Support: "pri li mi nơ ri xơ pót"
+  Preliminary Supply: "pri li mi nơ ri xờ pờ lai"
+  Sign of Strength: "xai óp xờ treng"
+  Sign of Weakness: "xai óp uých nịt"
+  Last Point of Support: "lát poi óp xơ pót"
+  Last Point of Supply: "lát poi óp xờ pờ lai"
+
+  # --- Cung cầu, khối lượng
+  Supply: "xờ pờ lai"
+  Demand: "đi men"
+  Volume: "vó li um"
+  Effort: "é phợt"
+  Result: "ri dôn"
+  Liquidity: "li quýt đi ti"
+
+  # --- Tư duy đầu tư (chương 1, 2)
+  Evidence: "é vi đần"
+  Evidence-Based Investing: "é vi đần bết in vét tinh"
+  Confidence: "cón phi đần"
+  Hypothesis: "hai pó thờ xít"
+  Risk: "rít"
+  Return: "ri tơn"
+  Expected Return: "ích pếch tịt ri tơn"
+  Expected Value: "ích pếch tịt va liu"
+  Opportunity Cost: "óp pơ tiu ni ti cót"
+  Inventory: "in vần tô ri"
+  Allocation: "a lô kê sần"
+  Mental Model: "men tồ mo đồ"
+  Decision Process: "đi xi giần pờ rô xét"
+  Decision Framework: "đi xi giần phờ rêm uốc"
+  Investment Decision Framework: "in vét mần đi xi giần phờ rêm uốc"
+  framework: "phờ rêm uốc"
+  Framework: "phờ rêm uốc"
+  Retail: "ri têu"
+  Retail Investor: "ri têu in vét tờ"
+  Retail Thinking: "ri têu thing king"
+  Institutional Thinking: "in xờ ti tiu sần nồ thing king"
+  Portfolio Manager: "pót phô li ô ma nơ giơ"
+  Portfolio Management: "pót phô li ô ma nịt mần"
+  Chief Investment Officer: "chíp in vét mần óp phi xơ"
+  CIO: "xi ai âu"
+  AI: "ây ai"
