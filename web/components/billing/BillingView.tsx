@@ -234,7 +234,7 @@ function useCountdown(expires: string): string {
   return `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`;
 }
 
-function PendingCard({ order, sandbox, onDone }: { order: Order; sandbox: boolean; onDone: (o: Order) => void }) {
+function PendingCard({ order, sandbox, canSimulate, onDone }: { order: Order; sandbox: boolean; canSimulate: boolean; onDone: (o: Order) => void }) {
   const left = useCountdown(order.expires);
   const [copied, setCopied] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -309,7 +309,7 @@ function PendingCard({ order, sandbox, onDone }: { order: Order; sandbox: boolea
           </p>
           <div className="flex flex-wrap gap-2">
             <Button variant="ghost" disabled={busy} onClick={() => void act(() => cancelOrder(order.id))}>Hủy đơn</Button>
-            {sandbox && (
+            {canSimulate && (
               <Button variant="ghost" disabled={busy} onClick={() => void act(() => simulatePaid(order.id))}>
                 Giả lập đã thanh toán
               </Button>
@@ -441,7 +441,7 @@ export function BillingView({ data: initial }: { data: Billing }) {
       <BillingTitle sandbox={data.sandbox} />
       <main className="flex flex-col gap-4 sm:gap-5">
         {pending ? (
-          <PendingCard order={pending} sandbox={data.sandbox} onDone={finished} />
+          <PendingCard order={pending} sandbox={data.sandbox} canSimulate={data.can_simulate} onDone={finished} />
         ) : paid ? (
           <PaidCard order={paid.order} previousEnd={paid.previousEnd} newEnd={paidEnd} onBack={() => setPaid(null)} />
         ) : (
