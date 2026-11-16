@@ -6,6 +6,7 @@ import { useStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, ask, getAnalysis, getAskQuota } from "@/lib/api";
+import { ASK_HISTORY_TURNS, loadAskHistory, saveAskHistory, toTurns, type StoredMsg } from "@/lib/askHistory";
 import { fmtDate, fmtInt, readyText } from "@/lib/format";
 import type { AskQuota, Explanation, Timeframe } from "@/lib/types";
 import { useExplanation } from "./ExplanationContext";
@@ -14,16 +15,35 @@ const MAX_QUESTION = 500;
 
 type Msg =
   | { id: number; role: "user"; text: string }
-  | { id: number; role: "agent"; text: string; sub?: string; error?: boolean; pending?: boolean };
+  | { id: number; role: "agent"; text: string; sub?: string; symbols?: string[]; template?: boolean; error?: boolean; pending?: boolean };
+
+const TEMPLATE_SUB = "Trả lời theo mẫu: LLM chưa sẵn sàng hoặc câu trả lời không qua kiểm tra số liệu.";
+
+/** Tin nhắn đã xong (bỏ tin đang chờ và tin lỗi) để lưu và gửi làm lịch sử. */
+function stored(msgs: Msg[]): StoredMsg[] {
+  const out: StoredMsg[] = [];
+  msgs.forEach((m, i) => {
+    if (m.role === "user") {
+      const next = msgs[i + 1];
+      if (next?.role === "agent" && !next.error && !next.pending) out.push({ role: "user", text: m.text });
+    } else if (!m.error && !m.pending) {
+      out.push({ role: "agent", text: m.text, sub: m.sub, symbols: m.symbols, template: m.template });
+    }
+  });
+  return out;
+}
 
 function sourceText(e: Pick<Explanation, "source" | "model">) {
   return e.source === "llm" || e.source === "cache" ? `Diễn giải bởi ${e.model}` : "Diễn giải theo mẫu (không dùng LLM)";
 }
 
-function AgentBubble({ text, sub, error, pending }: { text: string; sub?: string; error?: boolean; pending?: boolean }) {
+function AgentBubble({ text, sub, symbols, error, pending }: { text: string; sub?: string; symbols?: string[]; error?: boolean; pending?: boolean }) {
   return (
     <div aria-busy={pending || undefined} className={cx("flex flex-col gap-1.5 rounded-[10px] border bg-sunken px-4 py-3 leading-relaxed wrap-anywhere", error ? "border-neg-dim" : "border-line")}>
-      <span className={cx("text-[13px] font-semibold", error ? "text-neg" : "text-pos")}>Agent</span>
+      <span className={cx("text-[13px] font-semibold", error ? "text-neg" : "text-pos")}>
+        Agent
+        {symbols && symbols.length > 1 && <span className="ml-2 font-normal text-muted">Dữ liệu: {symbols.join(" · ")}</span>}
+      </span>
       <p className={cx("m-0", pending && "after:content-['…'] motion-safe:after:animate-blink")}>{text}</p>
       {sub && <p className="m-0 text-xs text-muted">{sub}</p>}
     </div>
@@ -68,9 +88,27 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
     return () => ctrl.abort();
   }, []);
 
+  // Lịch sử của trang này trong tab (#8): đọc sau khi gắn vào trang để HTML server và client khớp nhau
+  useEffect(() => {
+    const restored = loadAskHistory(symbol, tf).map((m): Msg => ({ ...m, id: nextId.current++ }));
+    setMsgs(restored);
+  }, [symbol, tf]);
+
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight });
   }, [msgs, ex]);
+
+  function update(fn: (m: Msg[]) => Msg[]) {
+    setMsgs((m) => {
+      const next = fn(m);
+      saveAskHistory(symbol, tf, stored(next));
+      return next;
+    });
+  }
+
+  function onNewConversation() {
+    update(() => []);
+  }
 
   async function onAsk(e: FormEvent) {
     e.preventDefault();
@@ -80,22 +118,24 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
     setAsking(true);
     const uid = nextId.current++;
     const aid = nextId.current++;
-    setMsgs((m) => [...m, { id: uid, role: "user", text: q }, { id: aid, role: "agent", text: "Agent đang trả lời", pending: true }]);
+    const history = toTurns(stored(msgs));
+    update((m) => [...m, { id: uid, role: "user", text: q }, { id: aid, role: "agent", text: "Agent đang trả lời", pending: true }]);
     let reply: Msg;
     try {
-      const r = await ask(symbol, tf, q);
+      const r = await ask(symbol, tf, q, history);
       setQuota(r.quota);
-      reply = {
-        id: aid,
-        role: "agent",
-        text: r.answer,
-        sub: r.source === "template" ? "Trả lời theo mẫu: LLM chưa sẵn sàng hoặc câu trả lời không qua kiểm tra số liệu." : undefined,
-      };
+      const notes = [
+        r.source === "template" ? TEMPLATE_SUB : null,
+        r.dropped_symbols.length
+          ? `Chỉ so sánh tối đa ${fmtInt(r.max_symbols)} mã mỗi câu hỏi: chưa dùng ${r.dropped_symbols.join(", ")}.`
+          : null,
+      ].filter(Boolean);
+      reply = { id: aid, role: "agent", text: r.answer, symbols: r.symbols, template: r.source === "template", sub: notes.join(" ") || undefined };
     } catch (err) {
       reply = { id: aid, role: "agent", text: `Không trả lời được: ${(err as Error).message}`, error: true };
       if (err instanceof ApiError && err.code === "ask_quota_exceeded") getAskQuota().then(setQuota, () => {});
     }
-    setMsgs((m) => m.map((x) => (x.id === aid ? reply : x)));
+    update((m) => m.map((x) => (x.id === aid ? reply : x)));
     setAsking(false);
   }
 
@@ -136,7 +176,7 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
           maxLength={MAX_QUESTION}
-          placeholder="Ví dụ: Spring này có đáng tin không?"
+          placeholder={`Ví dụ: Spring này có đáng tin không? So sánh ${symbol} với HPG?`}
           className="h-11 min-w-0 flex-[1_1_100%] rounded-lg border border-line-strong bg-sunken px-3.5 outline-none transition-colors placeholder:text-faint focus:border-pos sm:flex-1"
         />
         <Button type="submit" variant="ghost" disabled={asking || !!blocked} className="flex-1 sm:flex-none">Gửi</Button>
@@ -144,9 +184,18 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
           {refreshing ? "Đang phân tích…" : "Phân tích lại"}
         </Button>
       </form>
-      {quota && (blocked || quotaText(quota)) && (
-        <p role="status" className={cx("m-0 text-xs", blocked ? "text-neg" : "text-muted")}>{blocked ?? quotaText(quota)}</p>
-      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
+        <p role="status" className={cx("m-0", blocked ? "text-neg" : "text-muted")}>
+          {[quota ? (blocked ?? quotaText(quota)) : null, `Agent nhớ ${ASK_HISTORY_TURNS} lượt gần nhất trong tab này, so sánh tối đa 3 mã mỗi câu hỏi`]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
+        {msgs.length > 0 && (
+          <button type="button" onClick={onNewConversation} disabled={asking} className="cursor-pointer text-muted underline-offset-2 hover:text-fg hover:underline disabled:cursor-progress disabled:opacity-60">
+            Cuộc hỏi mới
+          </button>
+        )}
+      </div>
     </Card>
   );
 }

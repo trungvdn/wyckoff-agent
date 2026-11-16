@@ -38,9 +38,22 @@ class Usage:
 class LLMClient(Protocol):
     model: str
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
-        """Trả về chuỗi JSON (chưa parse). Có `usage` thì cộng token của lần gọi này vào đó."""
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None,
+                      cached_prefix: str | None = None) -> str:
+        """Trả về chuỗi JSON (chưa parse). Có `usage` thì cộng token của lần gọi này vào đó.
+
+        `cached_prefix`: phần đầu tin nhắn người dùng, đứng trước `user`, ít đổi giữa các lần gọi (payload của hỏi đáp,
+        #8). Client thật đánh dấu để dùng prompt caching; nội dung gửi đi vẫn là `cached_prefix + user`."""
         ...
+
+
+def _content(user: str, cached_prefix: str | None) -> str | list[dict[str, Any]]:
+    """Có `cached_prefix` thì tách thành hai khối, khối đầu gắn `cache_control` (cache 5 phút, tính phí ghi cache
+    1,25 × giá vào, đọc lại 0,1 ×). Prefix ngắn hơn ngưỡng tối thiểu của model thì API bỏ qua, không báo lỗi."""
+    if not cached_prefix:
+        return user
+    return [{"type": "text", "text": cached_prefix, "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": user}]
 
 
 class AnthropicClient:
@@ -57,13 +70,14 @@ class AnthropicClient:
         self.model = model
         self.max_tokens = max_tokens
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None,
+                      cached_prefix: str | None = None) -> str:
         try:
             resp = self._client.messages.create(
                 model=self.model,
                 max_tokens=self.max_tokens,
                 system=system,
-                messages=[{"role": "user", "content": user}],
+                messages=[{"role": "user", "content": _content(user, cached_prefix)}],
                 output_config={"format": {"type": "json_schema", "schema": schema}},
             )
         except Exception as exc:  # noqa: BLE001 - gói mọi lỗi API thành LLMError
@@ -93,8 +107,9 @@ class FakeClient:
         self.tokens = tokens
         self.calls: list[dict[str, Any]] = []
 
-    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None) -> str:
-        self.calls.append({"system": system, "user": user, "schema": schema})
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None,
+                      cached_prefix: str | None = None) -> str:
+        self.calls.append({"system": system, "user": user, "schema": schema, "cached_prefix": cached_prefix})
         if not self.responses:
             raise LLMError("FakeClient hết câu trả lời")
         r = self.responses.pop(0)

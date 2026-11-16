@@ -51,7 +51,7 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 - `result.revision`: đánh giá lại nhãn bằng dữ liệu về sau (tiềm năng → xác nhận → bác bỏ), dashboard vẽ theo lớp này. Cùng nhóm "chỉ ghi nhận" với phía phân phối, vòng đời và giai đoạn.
 - Cấu hình: ngưỡng trong dataclass `wyckoff/config.py`. Dashboard và `run.py` dùng `config/v3.yaml`; `Config()`, `config/default.yaml`, `backtest.py` và test giữ hành vi cũ.
 
-**LLM** (`wyckoff/agent/`): `payload.py` dựng JSON tất định → `explain.py` / `ask.py` gọi Claude → `validate.py` kiểm tra mọi con số, ngày và ID có trong payload → sai thì thử lại 1 lần rồi về báo cáo theo mẫu (`report.py`).
+**LLM** (`wyckoff/agent/`): `payload.py` dựng JSON tất định → `explain.py` / `ask.py` gọi Claude → `validate.py` kiểm tra mọi con số, ngày và ID có trong payload → sai thì thử lại 1 lần rồi về báo cáo theo mẫu (`report.py`). Hỏi Agent (#8) nhớ 6 lượt do trình duyệt gửi kèm (server không lưu) và so sánh tới 3 mã: `build_ask_payload` ghép payload từng mã và bảng so sánh, câu nhắc đúng một mã thì số phải thuộc payload của mã đó (`docs/llm-usage.md#hội-thoại-nhiều-lượt`).
 
 **Dịch vụ và web:**
 

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { clearAskHistory } from "@/lib/askHistory";
 import { logout } from "@/lib/api";
 import { LOGIN_HREF } from "@/lib/market";
 
@@ -11,6 +12,7 @@ export function LogoutButton({ className }: { className?: string }) {
 
   async function onClick() {
     setBusy(true);
+    clearAskHistory(); // lịch sử Hỏi Agent nằm trong tab: không để lại cho người đăng nhập sau
     try {
       await logout();
     } finally {
