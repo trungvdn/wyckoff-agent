@@ -1462,6 +1462,30 @@ def _lpsy_break(close: np.ndarray, level: float, start: int, watch: int, cfg: Co
     return None
 
 
+def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
+    """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
+    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó; lần bác bỏ muộn hơn của SOW (nếu có) được thay. Trả về (SOW, phiên bị bác bỏ)."""
+    dates = df.index
+    sc_at = {s.idx: s for s in scs}
+    out: list[Event] = []
+    hit: set[int] = set()
+    for e in sows:
+        sc = sc_at.get(e.idx)
+        if sc is None:
+            out.append(e)
+            continue
+        ended = next((h for h in e.history if h.status in (EventStatus.INVALIDATED, EventStatus.REVISED)), None)
+        if ended is not None and ended.idx <= sc.confirmed_idx:
+            out.append(e)          # đã bị bác bỏ trước khi SC xác nhận
+            continue
+        base = [h for h in e.history if h.status not in (EventStatus.INVALIDATED, EventStatus.REVISED)]
+        at = max(sc.confirmed_idx, max(h.idx for h in base))
+        why = f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW"
+        out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why),)))
+        hit.add(e.idx)
+    return out, hit
+
+
 def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
     """LPSY theo định nghĩa 11/11/2026 (docs/event-definitions.md), đối xứng với `_lps_events`: (đã từng xác nhận, ứng viên chưa / không xác nhận).
     Nền là SOW đã xác nhận theo định nghĩa mới; kháng cự là mức SOW đã thủng. Mỗi SOW tối đa một LPSY. Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
@@ -1779,6 +1803,7 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
     sign = 1.0 if side == "up" else -1.0
     window, k = (cfg.ar.window, cfg.ar.pivot_bars) if side == "up" else (cfg.distribution.ar_window, cfg.distribution.ar_pivot_bars)
     undercut = rc.sc_max_undercut_atr if side == "up" else rc.bc_max_overshoot_atr
+    band = cfg.st.band_above_atr if side == "up" else cfg.distribution.st_band_below_atr    # dải ST phía trong vùng cao trào
     r_ = _rounded(df, cfg.indicators.ratio_decimals)
     cp_raw = r_["close_pos"].to_numpy(dtype=float)
     cp = cp_raw if side == "up" else 1.0 - cp_raw
@@ -1818,8 +1843,29 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
             continue
         if conf is None and rej is None and i + window + k <= last:
             rej = i + window + k, "no_swing"
-        out.append({"parent": par, "wide": wide, "t0": t0, "conf": conf, "peak": None if conf is None else conf - k, "zone": sign * zone, "rej": rej})
+        moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last)
+        out.append({"parent": par, "wide": wide, "t0": t0, "conf": conf, "peak": None if conf is None else conf - k, "zone": sign * zone, "rej": rej,
+                    "moves": moves})
     return out
+
+
+def _ar_moves(
+    c: np.ndarray, top: np.ndarray, bottom: np.ndarray, atr_ref: np.ndarray, peak: int, conf: int, max_peak: int, k: int,
+    floor: float, zone: float, band: float, last: int,
+) -> list[tuple[int, int]]:
+    """AR kéo dài (`ar_extend`): nhịp phản ứng sau cao trào chưa kết thúc ở pivot đầu tiên nếu giá còn tạo đỉnh cao hơn trước khi
+    quay về vùng cao trào. Từ sau phiên xác nhận, mỗi pivot `k` phiên mỗi bên cao hơn đỉnh hiện tại, với đỉnh nằm trong cửa sổ AR
+    (`max_peak`), là một lần dời. Dừng khi low về dải ST quanh đáy SC (`zone` + `band` ATR) hoặc close mất vùng cao trào.
+    Trả về [(phiên đỉnh mới, phiên biết)]; chỉ dùng dữ liệu đến phiên đang xét. Phía BC truyền giá đổi dấu."""
+    moves: list[tuple[int, int]] = []
+    for t in range(conf + 1, min(max_peak + k, last) + 1):
+        if c[t] < floor - _EPS or bottom[t] <= zone + band * atr_ref[t] + _EPS:
+            break
+        p = t - k
+        if peak < p <= max_peak and top[p] > top[peak] + _EPS and top[p] > top[p - k:p].max() + _EPS and top[p] >= top[p + 1:t + 1].max() - _EPS:
+            moves.append((p, t))
+            peak = p
+    return moves
 
 
 def _ar_events(df: pd.DataFrame, scs: list[Event], bcs: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -1857,6 +1903,22 @@ def _ar_events(df: pd.DataFrame, scs: list[Event], bcs: list[Event], cfg: Config
             known = max(conf, parent_conf)
             hist = [pending, StatusChange(EventStatus.CONFIRMED, known, dates[known], "hoàn tất nhịp phản ứng, " + ("tạo swing high" if side == "up" else "tạo swing low"))]
             gone = None if par.invalidated is None else par.invalidated.idx
+            # AR kéo dài: đỉnh cao hơn trước khi giá về vùng cao trào thì AR dời lên đỉnh đó; AR cũ ghi "đã dời", không còn là mốc
+            for p, t in r["moves"]:
+                moved = max(t, known)
+                if gone is not None and gone <= moved:
+                    break
+                new_end = float(df["high"].iloc[p] if side == "up" else df["low"].iloc[p])
+                why = f"dời lên {'đỉnh' if side == 'up' else 'đáy'} nhịp phản ứng {vn_num(new_end)} ngày {vn_ts(dates[p])}, giá chưa về vùng {name}"
+                # vẫn thuộc nhóm "đã từng xác nhận" để trạng thái tại từng phiên khớp lần chạy cắt dữ liệu (không look-ahead)
+                confirmed.append(replace(_make_event(df, kind, peak, known, None, dict(details)),
+                                      history=tuple(hist) + (StatusChange(EventStatus.REVISED, moved, dates[moved], why),)))
+                details = {**details, "ar_high" if side == "up" else "ar_low": new_end, "extended_from": f"{dates[peak]:%Y-%m-%d}",
+                           ("rally_atr" if side == "up" else "reaction_atr"): round(abs(new_end - r["zone"]) / float(atr_ref[par.idx]), 3)}
+                hist = [pending, StatusChange(EventStatus.CONFIRMED, moved, dates[moved],
+                                              f"{'đỉnh' if side == 'up' else 'đáy'} nhịp phản ứng {'cao' if side == 'up' else 'thấp'} hơn AR {vn_ts(dates[peak])}, "
+                                              f"giá chưa về vùng {name}")]
+                peak, known = p, moved
             if gone is not None:
                 gone = max(int(gone), known)
                 hist.append(StatusChange(EventStatus.INVALIDATED, gone, dates[gone], f"{name} {vn_ts(par.date)} bị bác bỏ"))
@@ -2909,9 +2971,16 @@ def build_revision(
     events = [e for e in log_events if e.kind != EventType.SOS] + sos_outer
     lps, lps_cands = _lps_events(df, ranges, sos, cfg)
     sows_raw, sow_others = _signs_of_weakness(df, ranges, swings, cfg)
+    # SC không phụ thuộc SOW hay xu hướng, nên tính trước để SOW trùng phiên SC được bác bỏ trước khi dùng ở các bước sau
+    scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
+    sow_vs_sc: set[int] = set()
+    if cfg.revision.sow_sc_conflict:
+        sows_raw, sow_vs_sc = _sow_sc_conflicts(df, sows_raw, scs_raw)
+        sow_others, hit = _sow_sc_conflicts(df, sow_others, scs_raw)
+        sow_vs_sc |= hit
     # SOW nội bộ (thủng đáy swing trong range) chỉ là nền cho LPSY và sự kiện hiển thị, như SOS nội bộ;
-    # nhãn Distribution, pha D phân phối và xu hướng Markdown chỉ dùng SOW thủng support
-    lpsy_base = [e for e in sows_raw if e.details["scope"] != "internal" or cfg.revision.lpsy_internal_weakness]
+    # nhãn Distribution, pha D phân phối và xu hướng Markdown chỉ dùng SOW thủng support. SOW trùng phiên SC không làm nền LPSY.
+    lpsy_base = [e for e in sows_raw if (e.details["scope"] != "internal" or cfg.revision.lpsy_internal_weakness) and e.idx not in sow_vs_sc]
     lpsy_raw, lpsy_others = _lpsy_events(df, lpsy_base, cfg)
     sows = _with_ids(sows_raw, rng_by_id, "V2")
     sows_outer = [e for e in sows if e.details["scope"] != "internal"]
@@ -2922,7 +2991,6 @@ def build_revision(
     # SOW, LPSY của nhật ký phân phối được thay bằng định nghĩa mới trong mọi phần của lớp đánh giá lại
     dist_new = [e for e in distribution if e.kind not in (EventType.SOW, EventType.LPSY)] + sows_outer + lpsys
     hyps = _trend_hypotheses(df, stages, ranges, events, swings, dist_new, cfg, lps)
-    scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
     ups_raw, up_others = _upthrusts(df, ranges, hyps, stages, cfg)
     ups = _with_ids(ups_raw, rng_by_id, "V2")
     up_others = _with_ids(up_others, rng_by_id, "V2C")
@@ -2949,7 +3017,9 @@ def build_revision(
     ps_others = _with_ids(ps_others, rng_by_id, "V2C")
     taken_ps = {e.event_id for e in sc_children}
     ps_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_ps else c for c in ps_others]
-    sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, ars_raw, cfg)
+    # ST chỉ tìm sau AR cuối của mỗi cao trào: AR đã dời lên đỉnh cao hơn (REVISED) không còn là mốc
+    live_ars = [a for a in ars_raw if not any(h.status == EventStatus.REVISED for h in a.history)]
+    sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, live_ars, cfg)
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")

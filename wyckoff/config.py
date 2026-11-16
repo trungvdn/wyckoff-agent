@@ -301,6 +301,8 @@ class RevisionConfig:
     ar_min_spread_atr: float = 1.0    # phiên phản ứng: biên độ (True Range) từ 1 ATR
     ar_min_close_pos: float = 0.5     # phiên phản ứng: đóng cửa ở nửa thuận chiều của phiên
     ar_min_displacement_atr: float = 2.0   # ứng viên: close rời đáy SC / đỉnh BC tối thiểu 2 ATR
+    ar_extend: bool = False           # True: sau xác nhận, đỉnh swing cao hơn (đáy thấp hơn với BC) trong cửa sổ AR, trước khi giá
+                                      # về vùng SC / BC (dải ST), thì AR dời lên đỉnh mới; False = AR ở pivot đầu tiên (v3: true, 16/11/2026)
     # ST (docs/event-definitions.md): vùng, volume, biên độ theo st và distribution
     st_reaction_atr: float = 1.0      # xác nhận: close phản ứng tối thiểu 1 ATR khỏi điểm kiểm tra
     st_confirm_bars: int = 10         # trong 10 phiên từ khi bắt đầu kiểm tra
@@ -364,6 +366,8 @@ class RevisionConfig:
     sow_watch_bars: int = 60          # sau xác nhận, bác bỏ khi close trên giữa range (nội bộ: trên resistance) trong 60 phiên
     # LPSY (docs/event-definitions.md), đối xứng với LPS
     lpsy_internal_weakness: bool = True   # tính cả SOW nội bộ trong range làm nền cho LPSY trên support
+    sow_sc_conflict: bool = False     # True: SOW cùng phiên với SC đã xác nhận bị bác bỏ tại phiên SC xác nhận (cao trào bán,
+                                      # cung cạn kiệt) và không làm nền cho LPSY; False = giữ cả hai (v3: true, 16/11/2026)
     lpsy_window: int = 20            # nhịp hồi bắt đầu trong 20 phiên sau SOW
     lpsy_near_atr: float = 1.0        # hồi về kháng cự: close >= kháng cự - 1 ATR ...
     lpsy_min_rally_atr: float = 0.5   # ... và đã hồi >= 0,5 ATR từ đáy
