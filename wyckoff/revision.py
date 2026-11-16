@@ -1692,6 +1692,29 @@ def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list
     return out, cands
 
 
+def _multi_bar_climax(
+    i: int, h: np.ndarray, lo: np.ndarray, c: np.ndarray, vr: np.ndarray, atr_ref: np.ndarray, rc: Any,
+) -> tuple[int, float] | None:
+    """SC nhiều phiên (`sc_multi_bars`): cao trào bán trải trên 2..N phiên giảm liên tiếp, kết thúc ở phiên i có volume lớn nhất chuỗi.
+    Biên độ gộp tính kiểu True Range: từ max(close trước chuỗi, high cao nhất) tới low thấp nhất, theo ATR tại phiên đầu chuỗi
+    (ATR chưa bị chính chuỗi giảm làm phình). Chuỗi ngắn nhất đạt ngưỡng được chọn. Trả về (phiên đầu chuỗi, biên độ ATR) hoặc None.
+    Chỉ dùng dữ liệu đến phiên i."""
+    if rc.sc_multi_bars < 2 or c[i] >= c[i - 1] - _EPS:
+        return None
+    for k in range(2, rc.sc_multi_bars + 1):
+        s = i - k + 1
+        if s < 1 or np.isnan(atr_ref[s]) or atr_ref[s] <= 0:
+            return None
+        if c[s] >= c[s - 1] - _EPS:          # chuỗi chỉ gồm phiên close giảm
+            return None
+        if vr[s:i].max() > vr[i] + _EPS:    # phiên cuối là phiên volume lớn nhất chuỗi
+            continue
+        span = (max(c[s - 1], h[s:i + 1].max()) - lo[s:i + 1].min()) / atr_ref[s]
+        if span >= rc.sc_multi_spread_atr - _EPS:
+            return s, round(float(span), 3)
+    return None
+
+
 def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tuple[list[Event], list[Event]]:
     """SC theo định nghĩa 05/11/2026: (đã từng xác nhận, ứng viên chưa / không xác nhận). Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
     rc, sc = cfg.revision, cfg.sc
@@ -1721,15 +1744,17 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             and (stage[i] == MARKDOWN or falling)
         wide = width[i] > sc.min_spread_atr and c[i] < c[i - 1]
         chain = floor_count[i] >= sc.floor_chain_min_days and cp[i] >= sc.min_close_pos
-        if not prior or vr[i] <= sc.min_vol_ratio or not (wide or chain):
+        multi = None if wide or chain or not prior or vr[i] <= sc.min_vol_ratio else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc)
+        if not prior or vr[i] <= sc.min_vol_ratio or not (wide or chain or multi):
             continue
         span = h[i] - lo[i]
         wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
         absorbed = bool(cp[i] >= sc.min_close_pos or wick >= 1 / 3)
         stubs.append(_make_event(df, EventType.SC, i, i, None, {
-            "sc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "floor_chain",
+            "sc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "floor_chain" if chain else "multi_bar",
             "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]), "lower_wick": round(float(wick), 3),
             "absorption": "cùng phiên" if absorbed else "chờ phản ứng", "floor_days_before": int(floor_count[i]),
+            **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1]}),
         }))
     ar_conf = {f"{dates[r['parent'].idx]:%Y-%m-%d}": r["conf"] for r in _ar_reactions(df, stubs, "up", cfg) if r["conf"] is not None}
 

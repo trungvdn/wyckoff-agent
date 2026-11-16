@@ -288,6 +288,8 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   sc_reaction_atr: 2.0       #   phản ứng tăng mạnh: close >= đáy vùng + 2 ATR
   sc_stabilize_bars: 5       #   ổn định: tối thiểu 5 phiên không có close dưới đáy ứng viên ...
   sc_stabilize_vol_factor: 0.5  #   ... và volume TB <= 0,5 x volume ứng viên
+  sc_multi_bars: 0           #   SC nhiều phiên: 2..N phiên giảm liên tiếp kết thúc ở phiên volume đột biến; 0 = tắt
+  sc_multi_spread_atr: 2.5   #   ... biên độ gộp >= 2,5 ATR tại phiên đầu chuỗi
   utad_watch_bars: 60        # UT/UTAD: theo dõi close vượt đỉnh upthrust 60 phiên
 
 lifecycle:                   # vòng đời event (quy chuẩn 04/11/2026) – chỉ ghi trạng thái, không đổi pha/tin cậy/backtest

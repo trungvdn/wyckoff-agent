@@ -675,6 +675,16 @@ Ngưỡng ứng viên dùng `SellingClimaxConfig`, ngưỡng xác nhận dùng `
 
 PS, AR, ST của một SC bị bác bỏ cũng bị bác bỏ theo. Trên biểu đồ hồi cứu, pha A bắt đầu từ phiên SC đã xác nhận còn hiệu lực; đoạn A mở bởi SC không còn hiệu lực thì được bỏ.
 
+**SC nhiều phiên (16/11/2026, chỉ dashboard, `revision.sc_multi_bars` = 3 trong `config/v3.yaml`, mặc định 0 = tắt):** cao trào bán có thể trải trên vài phiên mà không phiên nào đủ biên độ 1,5 ATR. ATR cũng phình ra trong chính nhịp bán tháo nên từng phiên trông hẹp đi. Dạng này chỉ xét khi phiên không đạt hai dạng trên, mọi điều kiện còn lại (bối cảnh giảm, volume > 2 lần TB20 ở phiên đặt SC) giữ nguyên:
+
+| Yếu tố | Cách đo |
+|---|---|
+| Chuỗi | 2 hoặc 3 phiên close giảm liên tiếp, kết thúc ở phiên đang xét |
+| Volume | Phiên cuối có volume tương đối lớn nhất chuỗi và > 2 lần TB20; SC đặt tại phiên này |
+| Biên độ gộp | Từ max(close trước chuỗi, high cao nhất chuỗi) tới low thấp nhất chuỗi, >= 2,5 ATR tính tại phiên đầu chuỗi. Chuỗi ngắn nhất đạt ngưỡng được chọn |
+
+`form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi) và `multi_bar_atr` (biên độ gộp). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. "Mất đáy" là close dưới đáy SC trong 60 phiên sau xác nhận.
@@ -688,6 +698,17 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 | Xác nhận bằng giá ổn định | 149 / 169 | 70,9 / 72,7 | +2,0 / +4,4 |
 
 Khoảng 55% ứng viên được xác nhận, trên cả dữ liệu thật và placebo. 60,5% SC xác nhận trùng phiên với SC cũ; 39,5% còn lại là SC cũ không nhận ra. Đường xác nhận bằng giá ổn định yếu nhất và không vượt placebo về lợi suất.
+
+**SC nhiều phiên (16/11/2026):** `python scripts/event_explore.py --event scmulti --cache-dir output/h8/cache`, `config/v3.yaml` (gồm các khóa revision khác của ngày này), so khi bật và khi tắt `sc_multi_bars`. Mọi ứng viên SC từ 2018 (bỏ ca gộp); hai cột cuối chỉ tính SC đã xác nhận.
+
+| Dạng SC | n ứng viên, thật / placebo | Từng xác nhận, thật / placebo (%) | Close dưới đáy SC, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| Một phiên (biên độ rộng) | 1.648 / 2.206 | 55,9 / 58,7 | 48,6 / 55,9 | +4,6 / +3,8 |
+| Chuỗi khóa sàn | 187 / 26 | 81,8 / 88,5 | 34,0 / 54,5 | +14,4 / +11,9 |
+| Nhiều phiên (mới) | 268 / 316 | 55,2 / 57,3 | 44,1 / 57,1 | +7,1 / +2,3 |
+
+- Dạng nhiều phiên thêm 268 ứng viên (16,3% so với SC một phiên), tỷ lệ xác nhận như SC một phiên. Sau xác nhận, giá ít thủng đáy hơn placebo (44,1% so với 57,1%) và lợi suất cao hơn (+7,1% so với +2,3%); chênh lệch so với placebo lớn hơn của SC một phiên. Mẫu khoảng 150 SC đã xác nhận, là số đo khám phá, chưa phải kiểm định.
+- Kéo theo: AR từng xác nhận 1.453 -> 1.650 (kể cả AR đã dời), ST 492 -> 565; placebo 1.781 -> 2.016 và 828 -> 926. Số range nhãn Accumulation từng Confirmed không đổi (1.400), vì nhãn không cần SC.
 
 ### Phạm vi
 

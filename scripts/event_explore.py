@@ -12,6 +12,7 @@
     python scripts/event_explore.py --event ar --cache-dir output/h8/cache          # AR dời lên đỉnh cao hơn trước ST, SOW trùng phiên SC: bật so với tắt
     python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
     python scripts/event_explore.py --event springtest --cache-dir output/h8/cache  # Spring tại phiên low thấp nhất, Spring Test xuyên hỗ trợ: bật so với tắt
+    python scripts/event_explore.py --event scmulti --cache-dir output/h8/cache     # SC nhiều phiên: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -393,6 +394,62 @@ def springtest_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def scmulti_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SC nhiều phiên (16/11/2026): so v3 (`sc_multi_bars` 3) với chính v3 khi tắt. Mọi SC (đã và chưa xác nhận) từ 2018 của lần bật,
+    `lost`: close dưới đáy SC (`lowest_low`) trong `horizon` phiên sau xác nhận. Đếm AR, ST, range Accumulation từng Confirmed ở hai lần chạy."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, sc_multi_bars=0)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    rows: list[dict] = []
+    for e in res.revision.events + res.revision.candidates:
+        if e.kind != EventType.SC or dates[e.idx] < START or any(h.status == EventStatus.REVISED for h in e.history):
+            continue
+        ok = e.confirmed_idx >= 0
+        out = _after(close, e.confirmed_idx, float(e.details.get("lowest_low", e.low)), horizon, below=True) if ok else {"full": False, "lost": None, "ret": None}
+        rows.append({"group": "sc", "form": e.details.get("form"), "ever": ok, "alive": res.revision.status_of(e) == CONFIRMED, **out})
+    for version, r in (("new", res), ("old", off)):
+        rv = r.revision
+        for e in rv.events:
+            if e.kind in (EventType.AR, EventType.ST) and dates[e.idx] >= START:
+                rows.append({"group": f"{version}_{e.kind.value.lower()}"})
+        for v in rv.range_verdicts.values():
+            if dates[v.start_idx] >= START and v.structure_type != "Re-accumulation":
+                rows.append({"group": f"{version}_acc", "ever": any(h.status == CONFIRMED for h in v.history)})
+    return rows
+
+
+def scmulti_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["form", "ever", "alive", "full", "lost", "ret"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame) -> str:
+        ca, cb = a[a["ever"] == True], b[b["ever"] == True]  # noqa: E712
+        fa, fb = ca[ca["full"] == True], cb[cb["full"] == True]  # noqa: E712
+        return (f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['ever']), _pct(b['ever']))} | "
+                f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(ca), ret(cb))} |")
+
+    def sc(d: pd.DataFrame, form: str | None = None) -> pd.DataFrame:
+        d = d[d["group"] == "sc"]
+        return d if form is None else d[d["form"] == form]
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| SC | n ứng viên, thật / placebo | Từng xác nhận (%) | Close dưới đáy SC (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|---|",
+         line("Một phiên (biên độ rộng)", sc(real, "wide_spread"), sc(plc, "wide_spread")),
+         line("Chuỗi khóa sàn", sc(real, "floor_chain"), sc(plc, "floor_chain")),
+         line("Nhiều phiên (mới)", sc(real, "multi_bar"), sc(plc, "multi_bar")), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        cnt = {g: int((d["group"] == g).sum()) for g in ("old_ar", "new_ar", "old_st", "new_st")}
+        oa, na = d[d["group"] == "old_acc"], d[d["group"] == "new_acc"]
+        L.append(f"- Dữ liệu {name}: AR {_n(cnt['old_ar'])} -> {_n(cnt['new_ar'])}, ST {_n(cnt['old_st'])} -> {_n(cnt['new_st'])}; "
+                 f"range nhãn Accumulation từng Confirmed {_n(int(oa['ever'].sum()))} -> {_n(int(na['ever'].sum()))} (trên {_n(len(oa))} -> {_n(len(na))} range).")
+    return L
+
+
 _SC_CONFLICT = "đã xác nhận cùng phiên"
 
 
@@ -432,7 +489,7 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -813,7 +870,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report}
 
 
 def main() -> None:

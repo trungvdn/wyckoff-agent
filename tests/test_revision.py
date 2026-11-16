@@ -54,7 +54,8 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
-                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False)
+                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
+                  sc_multi_bars=0)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -1671,6 +1672,7 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
         "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
         "spring_test_below": (_two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)[0], _spring_cfg(True)),
+        "sc_multi": (_multi_climax_frame(), _multi_cfg(3)),
     }
 
 
@@ -1702,7 +1704,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1856,6 +1858,59 @@ def test_sc_candidate_stays_open_without_enough_bars() -> None:
     df, i = _climax_frame([12.1])
     sc = _new_sc(analyze(df, _cfg()), i)
     assert sc is not None and sc.status == EventStatus.CANDIDATE
+
+
+def _multi_climax_frame(step: float = 0.15, vols: dict[int, float] | None = None) -> pd.DataFrame:
+    """Giảm đều 70 phiên từ 20 xuống 13, rồi 3 phiên giảm mỗi phiên `step` (từng phiên chưa đủ biên độ SC), volume tăng dần tới
+    phiên cuối, sau đó hồi mạnh."""
+    chain = [13.0 - step * (k + 1) for k in range(3)]
+    react = [chain[-1] + x for x in (0.1, 0.5, 1.0, 1.5, 1.8, 2.0, 2.1, 2.0, 1.9, 1.9, 1.9, 1.9)]
+    return _frame(list(np.linspace(20.0, 13.0, 70)) + chain + react, overrides=vols or {70: 1.5, 71: 1.6, 72: 2.6})
+
+
+def _multi_cfg(n: int) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, sc_multi_bars=n))
+
+
+@pytest.mark.parametrize("n", [3, 0])
+def test_sc_nhieu_phien_khi_tung_phien_chua_du_bien_do(n: int) -> None:
+    """Ba phiên giảm liên tiếp, mỗi phiên chưa đủ 1,5 ATR, gộp lại từ 2,5 ATR, phiên cuối volume 2,6 lần: bật `sc_multi_bars`
+    thì là SC dạng nhiều phiên tại phiên cuối, xác nhận khi giá hồi; tắt thì không có SC."""
+    df = _multi_climax_frame()
+    res = analyze(df, _multi_cfg(n))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    if n == 0:
+        assert not scs
+        return
+    (sc,) = scs
+    assert sc.idx == 72 and sc.details["form"] == "multi_bar" and sc.details["multi_bar_start"] == f"{df.index[70]:%Y-%m-%d}"
+    assert sc.details["multi_bar_atr"] >= 2.5 and res.revision.status_of(sc) == CONFIRMED and sc.confirmed_idx > 72
+
+
+def test_sc_nhieu_phien_can_volume_lon_nhat_o_phien_cuoi_va_du_bien_do() -> None:
+    no_peak = _multi_climax_frame(vols={70: 2.8, 71: 1.6, 72: 2.6})       # volume lớn nhất ở đầu chuỗi
+    narrow = _multi_climax_frame(step=0.05)                               # gộp lại vẫn chưa đủ 2,5 ATR
+    for df in (no_peak, narrow):
+        assert not [e for e in analyze(df, _multi_cfg(3)).revision.candidates + analyze(df, _multi_cfg(3)).revision.events
+                    if e.kind == EventType.SC and e.details.get("form") == "multi_bar"]
+
+
+def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:
+    from types import SimpleNamespace
+
+    from wyckoff.revision import _multi_bar_climax
+
+    c = np.array([20.0, 19.5, 18.8, 18.0])
+    h, lo, atr = c + 0.1, c - 0.1, np.full(4, 0.5)
+    vr = np.array([1.0, 1.5, 1.6, 2.5])
+    rc = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, rc) == (2, 3.2)                    # 2 phiên đã đủ: (19,5 − 17,9) / 0,5
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0)) == (1, 4.2)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=0, sc_multi_spread_atr=2.5)) is None
+    assert _multi_bar_climax(3, h, lo, c, np.array([1.0, 1.5, 3.0, 2.5]), atr, rc) is None   # phiên cuối không có volume lớn nhất
+    up = np.array([20.0, 19.5, 19.6, 18.0])
+    assert _multi_bar_climax(3, up + 0.1, up - 0.1, up, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0)) is None
 
 
 def test_rejected_sc_propagates_to_ar_and_st_status_only() -> None:
