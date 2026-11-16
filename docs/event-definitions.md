@@ -1068,7 +1068,11 @@ Báo cáo so dữ liệu thật với placebo: số SOW và LPSY cũ và mới t
 
 ### Phạm vi
 
-Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution, mốc pha D của Distribution và sự kiện của cấu trúc hiện tại trong payload (v15). Nhật ký phân phối (`detect_sow`), pha theo sơ đồ phân phối của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc cũ.
+Định nghĩa này áp dụng cho dashboard qua lớp đánh giá lại: biểu đồ, danh sách sự kiện, nền của LPSY, sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution, mốc pha D của Distribution và sự kiện của cấu trúc hiện tại trong payload (v15).
+
+**SOW nội bộ** (từ 16/11/2026, đối xứng với SOS nội bộ): sự kiện hỗ trợ của Markdown, bằng chứng của nhãn Distribution và mốc pha D của Distribution chỉ dùng SOW thủng support. SOW nội bộ chỉ là nền cho LPSY (khóa `revision.lpsy_internal_weakness`, mặc định bật) và hiện trên biểu đồ, danh sách sự kiện với nhãn riêng "SOW nội bộ". Trước ngày này SOW nội bộ được tính như SOW thủng support ở mọi phần trên. Đo ngày 16/11/2026 trên cache H8 (311 mã, từ 2018, `config/v3.yaml`, so code trước và sau thay đổi): 640 SOW nội bộ (445 đã xác nhận, 195 về sau bị bác bỏ) so với 1.246 SOW thủng support; không range nào đổi nhãn cấu trúc hay mức (2.560 range), pha hồi cứu giống nhau ở 99,93% số phiên, số LPSY không đổi (179).
+
+Nhật ký phân phối (`detect_sow`), pha theo sơ đồ phân phối của nhật ký, điểm tin cậy và backtest vẫn dùng quy tắc cũ.
 
 ### Giới hạn
 
@@ -1114,7 +1118,7 @@ Ngưỡng trong `RevisionConfig` (các trường `lpsy_*`), mã nguồn `_lpsy_e
 
 | Yếu tố | Cách đo |
 |---|---|
-| Nền | SOW đã xác nhận theo định nghĩa mới, cả breakdown và nội bộ. Kháng cự là mức SOW đã thủng. Nhịp hồi được dò ngay sau phiên SOW, nhưng LPSY chỉ được biết từ phiên SOW xác nhận |
+| Nền | SOW đã xác nhận theo định nghĩa mới, cả breakdown và nội bộ (SOW nội bộ tắt được bằng `revision.lpsy_internal_weakness: false`). Kháng cự là mức SOW đã thủng. Nhịp hồi được dò ngay sau phiên SOW, nhưng LPSY chỉ được biết từ phiên SOW xác nhận |
 | Hồi về kháng cự | Nhịp hồi bắt đầu trong 20 phiên sau SOW; close >= kháng cự − 1 ATR; đã hồi >= 0,5 ATR từ đáy |
 | Volume giảm | Volume phiên ứng viên thấp hơn trung bình các phiên hồi trước đó; trung bình nhịp hồi thấp hơn trung bình nhịp giảm từ SOW. Volume tính theo tỷ lệ TB20 |
 | Biên độ thu hẹp | Biên độ phiên ứng viên nhỏ hơn trung bình các phiên hồi trước đó |

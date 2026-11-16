@@ -1967,3 +1967,91 @@ def test_internal_sow_breaks_swing_low_inside_range() -> None:
     (sow,) = _weak(res, EventType.SOW)
     assert sow.idx == n + 1 and sow.details["scope"] == "internal" and res.revision.status_of(sow) == CONFIRMED
     assert sow.details["support"] < sow.close < sow.details["level"]
+
+
+def test_internal_sow_is_shown_separately_and_is_not_distribution_evidence() -> None:
+    """SOW nội bộ đối xứng với SOS nội bộ: nhãn riêng, không làm bằng chứng Distribution hay xu hướng Markdown."""
+    from wyckoff.agent.payload import build_payload
+    from wyckoff.web.viewmodel import build_view
+
+    df, n = _internal_sow_frame()
+    res = analyze(df, _cfg())
+    (sow,) = _weak(res, EventType.SOW)
+    assert sow.details["scope"] == "internal" and res.revision.status_of(sow) == CONFIRMED
+    assert res.revision.labels[sow.event_id] == f"SOW nội bộ {sow.date:%d/%m/%Y}"
+    for v in list(res.revision.range_verdicts.values()) + list(res.revision.distribution_verdicts.values()):
+        assert not any(s.startswith("SOW") for s in v.supporting)
+    assert not any(s.startswith("SOW") for h in res.revision.hypotheses for s in h.supporting)
+    view = build_view(res, build_payload(res, "X"), "X", "1D")
+    assert [e["kind"] for e in view["chart_events"] if e["i"] == sow.idx] == ["SOW nội bộ"]
+    (item,) = [e for e in view["events"] if e["kind"] == "SOW nội bộ"]
+    assert "chưa thủng hỗ trợ" in item["text"]
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_lpsy_internal_weakness_switch(monkeypatch, on: bool) -> None:
+    """`lpsy_internal_weakness` quyết định SOW nội bộ có làm nền cho LPSY hay không; SOW thủng support luôn là nền."""
+    import wyckoff.revision as revision
+
+    seen: list[str] = []
+    real = revision._lpsy_events
+
+    def spy(df, sows, cfg):  # noqa: ANN001
+        seen.extend(e.details["scope"] for e in sows)
+        return real(df, sows, cfg)
+
+    monkeypatch.setattr(revision, "_lpsy_events", spy)
+    cfg = _cfg()
+    cfg = replace(cfg, revision=replace(cfg.revision, lpsy_internal_weakness=on))
+    analyze(_internal_sow_frame()[0], cfg)
+    assert ("internal" in seen) is on
+    seen.clear()
+    analyze(_sow_frame()[0], cfg)
+    assert seen == ["breakdown"]
+
+
+def test_accumulation_band_runs_from_sc_to_first_lps() -> None:
+    """Dải Accumulation: từ SC (nếu có) tới LPS đầu tiên (nếu có), kể cả khi LPS nằm sau phiên Markup bắt đầu."""
+    from wyckoff.web.viewmodel import stage_segments
+
+    df, _ = _sos_then_pullback(prefix=DECLINE)
+    res = analyze(df, _cfg())
+    v = res.revision.range_verdicts[0]
+    (lps,) = [e for e in res.revision.events if e.kind == EventType.LPS and res.revision.status_of(e) == CONFIRMED]
+    markup = next(h for h in res.revision.hypotheses if h.stage == "Markup")
+    assert v.status == CONFIRMED and lps.idx > markup.start_idx
+    assert v.band == (v.start_idx, lps.idx)
+    seg = next(s for s in stage_segments(res) if s["kind"] == "accumulation")
+    assert (seg["i0"], seg["i1"]) == (v.start_idx, lps.idx)
+    # DEMO: SC ở phiên đầu range, chưa có LPS: dải giữ điểm cuối cũ
+    demo = analyze(make_wyckoff_accumulation(), Config())
+    dv = demo.revision.range_verdicts[0]
+    (sc,) = [e for e in demo.revision.events if e.kind == EventType.SC]
+    assert dv.band_start_idx == sc.idx and dv.band_end_idx is None and dv.band == (sc.idx, dv.end_idx)
+
+
+def test_band_starts_at_sc_before_range_on_chart() -> None:
+    """SC trước khung range: dải bắt đầu từ SC, không từ đầu range."""
+    from wyckoff.web.viewmodel import stage_segments
+
+    res = analyze(make_wyckoff_accumulation(), Config())
+    v = res.revision.range_verdicts[0]
+    res.revision.range_verdicts[0] = replace(v, band_start_idx=v.start_idx - 5)
+    seg = next(s for s in stage_segments(res) if s["kind"] == "accumulation")
+    assert seg["i0"] == v.start_idx - 5
+    # LPS giữa range: dải không bị cắt ngắn trước điểm cuối cũ (trước Markup)
+    res.revision.range_verdicts[0] = replace(v, band_end_idx=v.end_idx - 20)
+    assert res.revision.range_verdicts[0].band == (v.start_idx, v.end_idx)
+    seg = next(s for s in stage_segments(res) if s["kind"] == "accumulation")
+    assert seg["i1"] == v.end_idx
+
+
+def test_distribution_band_runs_to_first_lpsy() -> None:
+    sup = analyze(_dist_frame(after=[28.0])[0], _cfg()).ranges[-1].support
+    df, *_ = _dist_frame(after=[x + sup - 20.0 for x in _SOW_AFTER], after_vols=dict(_SOW_VOLS))
+    res = analyze(df, _cfg())
+    rng = res.ranges[-1]
+    v = res.revision.distribution_verdicts[rng.range_id]
+    (lpsy,) = [e for e in res.revision.events if e.kind == EventType.LPSY and e.range_id == rng.range_id]
+    assert res.revision.primary_of(rng.range_id)[0] is v and lpsy.idx > rng.end_idx
+    assert v.band == (rng.start_idx, lpsy.idx)

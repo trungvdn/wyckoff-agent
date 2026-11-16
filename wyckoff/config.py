@@ -352,7 +352,8 @@ class RevisionConfig:
     sow_merge_bars: int = 10          # phiên đạt ngưỡng trong 10 phiên sau SOW còn hiệu lực cùng phạm vi thì gộp
     sow_watch_bars: int = 60          # sau xác nhận, bác bỏ khi close trên giữa range (nội bộ: trên resistance) trong 60 phiên
     # LPSY (docs/event-definitions.md), đối xứng với LPS
-    lpsy_window: int = 20             # nhịp hồi bắt đầu trong 20 phiên sau SOW
+    lpsy_internal_weakness: bool = True   # tính cả SOW nội bộ trong range làm nền cho LPSY trên support
+    lpsy_window: int = 20            # nhịp hồi bắt đầu trong 20 phiên sau SOW
     lpsy_near_atr: float = 1.0        # hồi về kháng cự: close >= kháng cự - 1 ATR ...
     lpsy_min_rally_atr: float = 0.5   # ... và đã hồi >= 0,5 ATR từ đáy
     lpsy_max_bars: int = 4            # vượt nhẹ: tối đa 4 close liên tiếp trên kháng cự
