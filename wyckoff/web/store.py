@@ -90,6 +90,11 @@ class Settings:
     # Gói đăng ký (#35, docs/subscription.md). Giai đoạn 1 chỉ chạy cổng giả lập `sandbox`
     plans_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_PLANS") or None)
     payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
+    # Thu tiền thật qua PayOS: cần cờ xác nhận và ba khóa của kênh thanh toán (trên VM lấy từ Key Vault)
+    payments_live: bool = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENTS_LIVE", "").strip() == "1")
+    payos_client_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_PAYOS_CLIENT_ID"))
+    payos_api_key: str = field(default_factory=lambda: _auth_env("WYCKOFF_PAYOS_API_KEY"))
+    payos_checksum_key: str = field(default_factory=lambda: _auth_env("WYCKOFF_PAYOS_CHECKSUM_KEY"))
     # Địa chỉ giao diện người dùng mở được, để cổng thanh toán chuyển về sau khi trả tiền
     public_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PUBLIC_URL", "http://localhost:3000").rstrip("/"))
     # Chi phí LLM (#41, docs/llm-usage.md): bảng giá, và trần chi phí toàn hệ thống mỗi ngày (USD, 0 là không đặt)

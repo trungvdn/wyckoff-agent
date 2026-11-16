@@ -53,6 +53,9 @@ SECRETS = (
     # Mã hóa token của người dùng (wyckoff/sealed.py, #21 bước 3). Khóa cũ chỉ đặt khi đang đổi khóa
     Secret("WYCKOFF_DATA_KEY", API_UID, False),
     Secret("WYCKOFF_DATA_KEY_OLD", API_UID, False),
+    # Thu tiền thật qua PayOS (docs/subscription.md#payos). Thiếu thì cổng payos không khởi động, sandbox không cần
+    Secret("WYCKOFF_PAYOS_API_KEY", API_UID, False),
+    Secret("WYCKOFF_PAYOS_CHECKSUM_KEY", API_UID, False),
 )
 
 # fetch(url, headers) -> (mã HTTP, thân). Thay bằng bản giả trong test.

@@ -178,12 +178,56 @@ def test_payos_than_yeu_cau_tao_link_co_chu_ky(store):
     assert len(body["description"]) <= 25
 
 
-def test_giai_doan_1_chi_cho_cong_gia_lap():
+def test_cong_that_mac_dinh_tat():
     assert make_gateway("sandbox").sandbox
-    with pytest.raises(GatewayConfigError, match="Giai đoạn 1"):
-        make_gateway("payos")
+    keys = ("client", "api", "checksum")
+    with pytest.raises(GatewayConfigError, match="WYCKOFF_PAYMENTS_LIVE"):
+        make_gateway("payos", payos=keys)   # đủ khóa nhưng chưa có cờ xác nhận
+    with pytest.raises(GatewayConfigError, match="WYCKOFF_PAYOS"):
+        make_gateway("payos", live=True)    # có cờ nhưng thiếu khóa
     with pytest.raises(GatewayConfigError):
         make_gateway("momo")
+    gw = make_gateway("payos", live=True, payos=keys)
+    assert isinstance(gw, PayOSGateway) and not gw.sandbox
+
+
+def test_payos_webhook_ky_dung_cong_don_khop_tien(store):
+    gw = PayOSGateway("client", "api", "checksum")
+    order = store.create_order("admin", MONTH, "payos")
+    data = {"orderCode": order.code, "amount": order.amount, "code": "00", "desc": "success", "reference": "FT1"}
+    notice = gw.parse_webhook({"success": True, "data": data, "signature": hmac_hex("checksum", payos_signature_data(data))})
+    assert notice is not None
+    assert store.apply_payment("payos", notice.order_code, notice.amount, notice.reference) == "credited"
+    assert store.apply_payment("payos", notice.order_code, notice.amount, notice.reference) == "duplicate"
+    with pytest.raises(InvalidSignature):   # ký bằng khóa khác
+        gw.parse_webhook({"success": True, "data": data, "signature": hmac_hex("khac", payos_signature_data(data))})
+
+
+def test_payos_webhook_lech_tien_khong_cong_han(store):
+    gw = PayOSGateway("client", "api", "checksum")
+    order = store.create_order("admin", MONTH, "payos")
+    data = {"orderCode": order.code, "amount": order.amount - 1000, "code": "00", "desc": "success"}
+    notice = gw.parse_webhook({"success": True, "data": data, "signature": hmac_hex("checksum", payos_signature_data(data))})
+    assert notice is not None
+    assert store.apply_payment("payos", notice.order_code, notice.amount, None) == "amount_mismatch"
+
+
+def test_payos_dang_ky_webhook_gui_dung_khoa(monkeypatch):
+    sent = {}
+
+    class Resp:
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self): return b'{"code":"00","desc":"success"}'
+
+    def fake_urlopen(req, timeout):
+        sent["url"], sent["body"], sent["id"] = req.full_url, req.data, req.get_header("X-client-id")
+        return Resp()
+
+    monkeypatch.setattr("wyckoff.payments.urllib.request.urlopen", fake_urlopen)
+    PayOSGateway("client", "api", "checksum").confirm_webhook("https://vd.vn/api/payments/webhook")
+    assert sent["url"].endswith("/confirm-webhook") and b"https://vd.vn/api/payments/webhook" in sent["body"]
+    assert sent["id"] == "client"
 
 
 # ------------------------------------------------------------------ API
