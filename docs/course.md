@@ -176,11 +176,11 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 **Cách dựng** (`scripts/build_video.py`, logic thuần ở `wyckoff/course_video.py`):
 
 1. Chụp từng slide ở trang `/khung-slide` của web bằng Playwright: khung 1280×720, tỉ lệ điểm ảnh 1,5 nên ảnh 1920×1080; khung rộng hơn 1080px nên slide dùng bố cục màn rộng như trang bài học (sơ đồ nằm cạnh chữ, sơ đồ luồng xếp ngang). Trang không gọi API và không cần đăng nhập; script đẩy slide vào qua `window.__showSlide`, chờ `data-slide-ready` rồi chụp. Slide vẫn dài hơn khung thì được thu nhỏ cho vừa vì video không cuộn được.
-2. Đọc lời giảng từng slide bằng dịch vụ đọc, chọn bằng `--tts`: `azure` (mặc định; Azure AI Speech qua REST, khóa `AZURE_SPEECH_KEY` và vùng `AZURE_SPEECH_REGION` trong `.env`, ví dụ `southeastasia`) hoặc `edge` (gói `edge-tts`, không cần khóa, chỉ để nghe thử). Giọng mặc định `vi-VN-NamMinhNeural` (chọn ngày 12/11/2026 sau khi nghe thử bài 1-1 với edge HoaiMy, Azure HoaiMy và Azure NamMinh), đổi bằng `--voice` (giọng nữ `vi-VN-HoaiMyNeural`); tốc độ `--rate` (ví dụ `-5%`). Âm thanh lưu theo mã băm của giọng và lời giảng nên dựng lại không đọc lại.
+2. Đọc lời giảng từng slide bằng dịch vụ đọc, chọn bằng `--tts`: `azure` (mặc định; Azure AI Speech qua REST, khóa `AZURE_SPEECH_KEY` và vùng `AZURE_SPEECH_REGION` trong `.env`, ví dụ `southeastasia`) hoặc `edge` (gói `edge-tts`, không cần khóa, chỉ để nghe thử). Giọng mặc định `vi-VN-NamMinhNeural` (chọn ngày 12/11/2026 sau khi nghe thử bài 1-1 với edge HoaiMy, Azure HoaiMy và Azure NamMinh), đổi bằng `--voice` (giọng nữ `vi-VN-HoaiMyNeural`); tốc độ `--rate` (ví dụ `-5%`). Thuật ngữ tiếng Anh mặc định đọc như giọng tự đọc; bảng phát âm là tùy chọn ([mục dưới](#phát-âm-thuật-ngữ)). Âm thanh lưu theo mã băm của giọng, lời giảng và cách đọc các thuật ngữ có trong câu nên dựng lại không đọc lại.
 3. Mỗi slide thành một đoạn: nghỉ 0,5 giây, giọng đọc, nghỉ 0,9 giây; slide không có lời giảng đứng 3 giây. ffmpeg (`imageio-ffmpeg`) mã hóa H.264 và AAC rồi ghép các đoạn.
 4. Phụ đề `.vtt` chia lời giảng theo câu, thời gian chia theo độ dài câu trong khoảng giọng đọc.
 
-**File.** `<WYCKOFF_COURSE_SLIDES_DIR>/video/<mã bài>.mp4`, `.vtt` và `.json` (manifest: phiên bản, mã băm slide, giọng, thời điểm bắt đầu từng slide), không commit. Sửa slide hay lời giảng thì mã băm đổi: video coi như lỗi thời, không hiện trên web cho tới khi dựng lại.
+**File.** `<WYCKOFF_COURSE_SLIDES_DIR>/video/<mã bài>.mp4`, `.vtt` và `.json` (manifest: phiên bản, mã băm slide, giọng, mã băm bảng phát âm, thời điểm bắt đầu từng slide), không commit. Sửa slide hay lời giảng thì mã băm đổi: video coi như lỗi thời, không hiện trên web cho tới khi dựng lại.
 
 **Lệnh.** Cần `npm run dev` (hoặc `--web-url`) đang chạy và cài thêm `edge-tts`, `playwright` (rồi `python -m playwright install chromium`), `imageio-ffmpeg` (có trong `requirements.txt`, không có trong `requirements-prod.txt`).
 
@@ -188,12 +188,33 @@ Video bài giảng (#37) dựng từ slide và lời giảng (`notes`) của bà
 python scripts/build_video.py 1-1 --dry-run   # thời lượng ước tính, không gọi dịch vụ đọc
 python scripts/build_video.py 1-1             # dựng một bài; --chapter 1 cho cả chương, --force dựng lại
 python scripts/build_video.py 1-1 --tts edge --force    # nghe thử bằng edge-tts, không cần khóa
-python scripts/build_video.py --check         # video nào còn khớp slide
+python scripts/build_video.py --check         # video nào còn khớp slide, bài nào phát âm cũ
+python scripts/build_video.py --say "Sau SC là AR." --out output/thu.mp3   # nghe thử một câu; --lexicon để so với bảng phát âm
 ```
 
 Skill `/dung-video` (`.claude/skills/dung-video/`) chạy các bước này: kiểm tra thư viện, khóa Azure, web đang chạy, ước tính, dựng, `--check` rồi cập nhật mục "Nội dung hiện có".
 
 Lời giảng được gửi tới dịch vụ đọc bên ngoài (nội dung khóa học, không có dữ liệu người dùng). Giọng tiếng Việt của `edge-tts` hay trả "No audio was received" (khoảng 3/4 số lần gọi, 11/2026) nên script thử lại tối đa 15 lần mỗi slide.
+
+### Phát âm thuật ngữ
+
+Giọng tiếng Việt đọc chữ tiếng Anh (Composite Man, Spring, SC...) theo kiểu tiếng Việt. **Mặc định giữ cách đọc này, không dùng bảng phát âm:** ngày 16/11/2026, sau khi nghe bốn mẫu bên dưới, người dùng chọn kiểu không bảng. Video chương 1, 2 đều đọc theo kiểu này.
+
+Bảng phát âm `config/pronunciation.yaml` (#56) vẫn có, bật bằng `--lexicon` (hoặc `--lexicon <file>` dùng bảng khác). Bảng ghi mỗi thuật ngữ một cách đọc bằng âm tiết tiếng Việt, ví dụ `Composite Man: "câm pó dít men"`, `SC: "ét xi"`. Bảng chỉ đổi phần gửi dịch vụ đọc; phụ đề và slide giữ chữ gốc.
+
+- Khớp nguyên từ, phân biệt hoa thường, cụm dài khớp trước (`Retail Investor` trước `Retail`, `Part II` trước `Part I`).
+- Azure: thuật ngữ thành `<sub alias="...">` trong SSML. edge-tts không nhận SSML riêng nên thay thẳng vào văn bản.
+- Giọng đa ngôn ngữ của Azure (tên có `Multilingual`, ví dụ `--voice en-US-AndrewMultilingualNeural`): không dùng cách đọc trong bảng mà đặt thuật ngữ trong `<lang xml:lang='en-US'>`, phần còn lại trong `<lang xml:lang='vi-VN'>`, để giọng đọc thuật ngữ bằng tiếng Anh.
+- Manifest ghi mã băm các mục bảng có trong bài (rỗng khi không dùng bảng). `--check` và lệnh dựng so với cách đọc của lần chạy hiện tại: video đọc theo bảng khác (hoặc theo bảng khi lần chạy không dùng bảng) thì `--check` báo "PHÁT ÂM CŨ", lần dựng sau (không cần `--force`) dựng lại bài đó. Video vẫn hiện trên web trong lúc chờ.
+
+Bản đầu của bảng (16/11/2026) có các cụm tiếng Anh trong lời giảng chương 1, 2 và các sự kiện Wyckoff. Đếm trong lời giảng của 41 bài có video (42.682 ký tự), các cụm gặp nhiều nhất là Composite Man (110 lần), Wyckoff (28), Evidence (25), Confidence (19), Retail Investor (13). Bốn mẫu nghe thử cùng một câu (`--say`, giọng NamMinh), ở `output/phat-am/`, không commit:
+
+- không bảng (được chọn);
+- có bảng, viết tắt đọc như chữ cái tiếng Anh ("ét xi", "ây a");
+- giọng `en-US-AndrewMultilingualNeural`;
+- viết tắt kiểu tiếng Việt ("ét xê", "a rờ").
+
+Cùng ngày đã dựng 17 bài chương 1, 2 theo bảng, sau đó dựng lại theo kiểu không bảng.
 
 **Giao diện.** Bài có video hợp lệ thêm tab Video cạnh Slide: thẻ `<video>` có phụ đề tiếng Việt bật sẵn, dưới là danh sách slide kèm thời điểm, bấm để nhảy tới; slide đang chiếu được tô. Xem hết video ghi bài đã học như xem tới slide cuối.
 
@@ -234,7 +255,7 @@ Bản Docker đặt hai biến thành `/data/course/docs` và `/data/course/slid
 ## Chưa làm
 
 - Slide AI soạn cho 151 bài còn lại (chương 4 trở đi).
-- Video cho các chương 3 trở đi (cần slide do AI soạn trước); phát âm thuật ngữ tiếng Anh (bảng phát âm hoặc giọng đa ngôn ngữ của Azure) nếu giọng hiện tại đọc chưa chuẩn.
+- Video cho các chương 3 trở đi (cần slide do AI soạn trước).
 - Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

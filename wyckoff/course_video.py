@@ -4,6 +4,8 @@ Mỗi slide thành một đoạn: ảnh slide 1920×1080 (chụp trang `/khung-s
 Đoạn dài bằng giọng đọc cộng khoảng nghỉ đầu và cuối; slide không có lời giảng đứng yên `SILENT` giây.
 Các đoạn ghép thành `<WYCKOFF_COURSE_SLIDES_DIR>/video/<mã bài>.mp4`, kèm phụ đề `.vtt` và manifest `.json`.
 Manifest ghi mã băm của slide: sửa slide hay lời giảng thì video coi như lỗi thời và không hiện trên web.
+Bảng phát âm thuật ngữ tiếng Anh `config/pronunciation.yaml` (#56) là tùy chọn (`--lexicon`), mặc định không dùng;
+phụ đề giữ chữ gốc. Đổi cách đọc thì video vẫn hiện, nhưng `--check` báo "phát âm cũ" và lần dựng sau dựng lại bài đó.
 
 Phần trong file này là logic thuần (dòng thời gian, phụ đề, manifest, lệnh ffmpeg) để test không cần mạng;
 việc chụp ảnh, gọi dịch vụ đọc và chạy ffmpeg nằm ở `scripts/build_video.py`.
@@ -18,7 +20,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
-VIDEO_VERSION = 1           # tăng khi đổi cách dựng: video cũ coi như lỗi thời
+VIDEO_VERSION = 1           # tăng khi đổi cách dựng: video cũ coi như lỗi thời (đổi bảng phát âm thì không: `lexicon_stale`)
 WIDTH, HEIGHT, FPS = 1920, 1080, 25
 LEAD, TAIL, SILENT = 0.5, 0.9, 3.0      # giây: nghỉ trước lời giảng, nghỉ sau, slide không có lời giảng
 AUDIO_RATE = 24000
@@ -97,9 +99,10 @@ def to_vtt(items: list[tuple[float, float, str]]) -> str:
 
 
 def make_manifest(lesson_id: str, slides: list[dict[str, Any]], spans: list[tuple[float, float]],
-                  engine: str, voice: str) -> dict[str, Any]:
+                  engine: str, voice: str, lexicon: str = "") -> dict[str, Any]:
+    """`lexicon`: mã băm các mục bảng phát âm có trong bài (`lesson_lexicon_digest`), rỗng khi không dùng bảng."""
     return {"version": VIDEO_VERSION, "lesson": lesson_id, "slides_hash": slides_hash(slides),
-            "tts": {"engine": engine, "voice": voice}, "duration": spans[-1][1] if spans else 0.0,
+            "tts": {"engine": engine, "voice": voice}, "lexicon": lexicon, "duration": spans[-1][1] if spans else 0.0,
             "slides": [{"start": a, "end": b} for a, b in spans]}
 
 
@@ -155,11 +158,113 @@ def probe_duration(ffmpeg: str, path: Path) -> float:
     return int(h) * 3600 + int(mi) * 60 + float(s)
 
 
+# ------------------------------------------------------------------ bảng phát âm (#56)
+
+DEFAULT_LEXICON_PATH = Path(__file__).resolve().parents[1] / "config" / "pronunciation.yaml"
+
+
+class Lexicon:
+    """Bảng phát âm thuật ngữ tiếng Anh: thuật ngữ -> cách đọc phiên âm cho giọng tiếng Việt.
+
+    Khớp nguyên từ (không khớp giữa từ), phân biệt hoa thường, cụm dài khớp trước (`Retail Investor` trước `Retail`).
+    Chỉ đổi phần gửi dịch vụ đọc; phụ đề và slide giữ chữ gốc."""
+
+    def __init__(self, terms: dict[str, str] | None = None) -> None:
+        self.terms: dict[str, str] = {}
+        for term, alias in (terms or {}).items():
+            term, alias = str(term).strip(), " ".join(str(alias or "").split())
+            if not term or not alias:
+                raise ValueError(f"Bảng phát âm: thuật ngữ {term!r} thiếu cách đọc")
+            if term in self.terms:
+                raise ValueError(f"Bảng phát âm: {term!r} khai báo hai lần")
+            self.terms[term] = alias
+        keys = sorted(self.terms, key=len, reverse=True)
+        self._re = (re.compile(r"(?<!\w)(" + "|".join(re.escape(k) for k in keys) + r")(?!\w)")
+                    if keys else None)
+
+    def __len__(self) -> int:
+        return len(self.terms)
+
+    def used(self, text: str) -> list[str]:
+        """Các thuật ngữ trong bảng xuất hiện trong `text`, theo thứ tự gặp, không lặp."""
+        if self._re is None:
+            return []
+        return list(dict.fromkeys(m.group(1) for m in self._re.finditer(text)))
+
+    def spoken(self, text: str) -> str:
+        """Văn bản thuần sau khi thay thuật ngữ bằng cách đọc (cho edge-tts, không nhận SSML riêng)."""
+        return self._re.sub(lambda m: self.terms[m.group(1)], text) if self._re else text
+
+    def ssml(self, text: str, english_lang: bool = False) -> str:
+        """Phần thân SSML, chữ thường được thoát XML.
+
+        Mặc định thuật ngữ thành `<sub alias>`. Với giọng đa ngôn ngữ (`english_lang`), văn bản chia thành các đoạn
+        `<lang xml:lang='vi-VN'>` và thuật ngữ nằm trong `<lang xml:lang='en-US'>` để đọc bằng tiếng Anh
+        (Azure không cho lồng `lang`)."""
+        from xml.sax.saxutils import escape, quoteattr
+
+        def vi(chunk: str) -> str:
+            if not english_lang or not chunk.strip():
+                return escape(chunk)
+            return f"<lang xml:lang='vi-VN'>{escape(chunk)}</lang>"
+
+        if self._re is None:
+            return vi(text)
+        out, pos = [], 0
+        for m in self._re.finditer(text):
+            out.append(vi(text[pos:m.start()]))
+            term = m.group(1)
+            if english_lang:
+                out.append(f"<lang xml:lang='en-US'>{escape(term)}</lang>")
+            else:
+                out.append(f"<sub alias={quoteattr(self.terms[term])}>{escape(term)}</sub>")
+            pos = m.end()
+        out.append(vi(text[pos:]))
+        return "".join(out)
+
+    def digest(self, texts: list[str] | None = None) -> str:
+        """Mã băm của các mục trong bảng; có `texts` thì chỉ tính mục xuất hiện trong đó (rỗng nếu không có mục nào).
+        Ghi vào manifest để biết video đọc theo bảng cũ."""
+        terms = self.terms if texts is None else {t: self.terms[t] for t in sorted({u for x in texts for u in self.used(x)})}
+        if not terms:
+            return ""
+        return hashlib.sha1(json.dumps(terms, ensure_ascii=False, sort_keys=True).encode("utf-8")).hexdigest()[:12]
+
+
+def load_lexicon(path: str | Path | None = None) -> Lexicon:
+    import yaml
+
+    raw = yaml.safe_load(Path(path or DEFAULT_LEXICON_PATH).read_text(encoding="utf-8")) or {}
+    terms = raw.get("terms") or {}
+    if not isinstance(terms, dict):
+        raise ValueError("Bảng phát âm: mục `terms` phải là bảng thuật ngữ -> cách đọc")
+    return Lexicon(terms)
+
+
+def lesson_lexicon_digest(lexicon: Lexicon, slides: list[dict[str, Any]]) -> str:
+    return lexicon.digest([s.get("notes", "") for s in slides])
+
+
+def lexicon_stale(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, Any]], lexicon: Lexicon) -> bool:
+    """Video đang có đọc theo bảng phát âm khác bảng hiện tại (chỉ xét thuật ngữ có trong bài)."""
+    p = video_paths(slides_dir, lesson_id)
+    try:
+        doc = json.loads(p.manifest.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    return doc.get("lexicon", "") != lesson_lexicon_digest(lexicon, slides)
+
+
+def is_multilingual(voice: str) -> bool:
+    return "multilingual" in voice.lower()
+
+
 # ------------------------------------------------------------------ giọng đọc
 
 class Speaker(Protocol):
     engine: str
     voice: str
+    lexicon: Lexicon
 
     def synthesize(self, text: str, out: Path) -> None: ...
 
@@ -168,18 +273,20 @@ class EdgeSpeaker:
     """Giọng đọc qua gói `edge-tts` (dịch vụ đọc của trình duyệt Edge, không chính thức): chỉ để nghe thử."""
     engine = "edge"
 
-    def __init__(self, voice: str = DEFAULT_VOICE, rate: str = "+0%") -> None:
-        self.voice, self.rate = voice, rate
+    def __init__(self, voice: str = DEFAULT_VOICE, rate: str = "+0%", lexicon: Lexicon | None = None) -> None:
+        self.voice, self.rate, self.lexicon = voice, rate, lexicon or Lexicon()
 
     ATTEMPTS = 15       # giọng tiếng Việt lỗi khoảng 3/4 số lần gọi (11/2026)
 
     def synthesize(self, text: str, out: Path) -> None:
-        """Dịch vụ hay trả "No audio was received" ngẫu nhiên: thử lại tối đa `ATTEMPTS` lần, chờ tăng dần."""
+        """Dịch vụ hay trả "No audio was received" ngẫu nhiên: thử lại tối đa `ATTEMPTS` lần, chờ tăng dần.
+        edge-tts không nhận SSML riêng nên thuật ngữ được thay thẳng bằng cách đọc."""
         import asyncio
         import time
 
         import edge_tts     # chỉ cần khi dựng video, không có trong requirements-prod.txt
 
+        text = self.lexicon.spoken(text)
         tmp = out.with_suffix(".part")
         for attempt in range(1, self.ATTEMPTS + 1):
             try:
@@ -195,12 +302,13 @@ class EdgeSpeaker:
 AZURE_FORMAT = "audio-24khz-96kbitrate-mono-mp3"
 
 
-def azure_ssml(text: str, voice: str, rate: str = "+0%") -> str:
-    """SSML cho Azure: lời giảng thoát ký tự XML; tốc độ khác mặc định thì bọc `prosody`."""
-    from xml.sax.saxutils import escape, quoteattr
+def azure_ssml(text: str, voice: str, rate: str = "+0%", lexicon: Lexicon | None = None) -> str:
+    """SSML cho Azure: lời giảng thoát ký tự XML, thuật ngữ trong bảng phát âm thành `<sub alias>` (giọng đa ngôn ngữ:
+    đọc bằng tiếng Anh, phần còn lại tiếng Việt); tốc độ khác mặc định thì bọc `prosody`."""
+    from xml.sax.saxutils import quoteattr
 
     lang = "-".join(voice.split("-")[:2])
-    body = escape(text)
+    body = (lexicon or Lexicon()).ssml(text, english_lang=is_multilingual(voice))
     if rate not in ("", "+0%", "0%"):
         body = f"<prosody rate={quoteattr(rate)}>{body}</prosody>"
     return (f"<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang={quoteattr(lang)}>"
@@ -213,10 +321,12 @@ class AzureSpeaker:
     engine = "azure"
     ATTEMPTS = 4
 
-    def __init__(self, key: str, region: str, voice: str = DEFAULT_VOICE, rate: str = "+0%") -> None:
+    def __init__(self, key: str, region: str, voice: str = DEFAULT_VOICE, rate: str = "+0%",
+                 lexicon: Lexicon | None = None) -> None:
         if not key or not region:
             raise ValueError("Thiếu AZURE_SPEECH_KEY hoặc AZURE_SPEECH_REGION (đặt trong .env).")
         self._key, self.region, self.voice, self.rate = key, region, voice, rate
+        self.lexicon = lexicon or Lexicon()
 
     def synthesize(self, text: str, out: Path) -> None:
         import time
@@ -224,7 +334,7 @@ class AzureSpeaker:
         url = f"https://{self.region}.tts.speech.microsoft.com/cognitiveservices/v1"
         headers = {"Ocp-Apim-Subscription-Key": self._key, "Content-Type": "application/ssml+xml",
                    "X-Microsoft-OutputFormat": AZURE_FORMAT, "User-Agent": "wyckoff-course-video"}
-        ssml = azure_ssml(text, self.voice, self.rate).encode("utf-8")
+        ssml = azure_ssml(text, self.voice, self.rate, self.lexicon).encode("utf-8")
         for attempt in range(1, self.ATTEMPTS + 1):
             status, body = _post(url, ssml, headers)
             if status == 200 and body:
@@ -253,6 +363,10 @@ def _post(url: str, body: bytes, headers: dict[str, str]) -> tuple[int, bytes]:
 
 
 def audio_name(speaker: Speaker, text: str, index: int) -> str:
-    """Tên file âm thanh theo nội dung: lời giảng và giọng không đổi thì dùng lại, không gọi dịch vụ đọc lần nữa."""
-    key = hashlib.sha1(f"{speaker.engine}|{speaker.voice}|{getattr(speaker, 'rate', '')}|{text}".encode("utf-8")).hexdigest()[:12]
+    """Tên file âm thanh theo nội dung: lời giảng, giọng và cách đọc thuật ngữ không đổi thì dùng lại, không gọi dịch vụ
+    đọc lần nữa. Lời giảng không có thuật ngữ trong bảng phát âm giữ tên như trước khi có bảng."""
+    lexicon = getattr(speaker, "lexicon", None)
+    tag = lexicon.digest([text]) if lexicon is not None else ""
+    spoken = f"{text}|{tag}" if tag else text
+    key = hashlib.sha1(f"{speaker.engine}|{speaker.voice}|{getattr(speaker, 'rate', '')}|{spoken}".encode("utf-8")).hexdigest()[:12]
     return f"slide-{index:02d}-{key}.mp3"

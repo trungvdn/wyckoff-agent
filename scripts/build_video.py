@@ -8,7 +8,8 @@ Chỉ bài có slide do AI soạn (có lời giảng) mới dựng được. Gi�
     python scripts/build_video.py 1-1 --dry-run         # thời lượng ước tính, không gọi dịch vụ đọc
     python scripts/build_video.py 1-1                   # dựng một bài
     python scripts/build_video.py --chapter 1           # cả chương
-    python scripts/build_video.py --check               # video nào còn khớp slide hiện tại
+    python scripts/build_video.py --check               # video nào còn khớp slide và bảng phát âm hiện tại
+    python scripts/build_video.py --say "Composite Man gom hàng." --out output/thu.mp3   # nghe thử một câu
 
 Cần cài thêm (không có trong requirements-prod.txt): edge-tts, playwright (rồi `python -m playwright install chromium`),
 imageio-ffmpeg. Xem docs/course.md#video.
@@ -28,8 +29,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from wyckoff.course import CourseStore, Lesson  # noqa: E402
-from wyckoff.course_video import (DEFAULT_VOICE, HEIGHT, WIDTH, AzureSpeaker, EdgeSpeaker, Speaker, audio_name,  # noqa: E402
-                                  concat_cmd, concat_list, cues, estimate_seconds, load_video, make_manifest,
+from wyckoff.course_video import (DEFAULT_LEXICON_PATH, DEFAULT_VOICE, HEIGHT, WIDTH, AzureSpeaker, EdgeSpeaker, Lexicon, Speaker,  # noqa: E402
+                                  audio_name, azure_ssml, concat_cmd, concat_list, cues, estimate_seconds,
+                                  lesson_lexicon_digest, lexicon_stale, load_lexicon, load_video, make_manifest,
                                   probe_duration, segment_cmd, timeline, to_vtt, video_paths)
 from wyckoff.web.store import Settings  # noqa: E402
 
@@ -65,13 +67,39 @@ def env(name: str) -> str:
     return read_env_file(ROOT / ".env").get(name, "").strip()
 
 
-def make_speaker(args: argparse.Namespace) -> Speaker:
+def make_lexicon(args: argparse.Namespace) -> Lexicon:
+    """Mặc định không dùng bảng phát âm (chọn ngày 16/11/2026 sau khi nghe thử, docs/course.md#phát-âm-thuật-ngữ)."""
+    if args.lexicon is None:
+        return Lexicon()
+    try:
+        return load_lexicon(args.lexicon)
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f"Không đọc được bảng phát âm: {exc}") from None
+
+
+def make_speaker(args: argparse.Namespace, lexicon: Lexicon) -> Speaker:
     if args.tts == "azure":
         try:
-            return AzureSpeaker(env("AZURE_SPEECH_KEY"), env("AZURE_SPEECH_REGION"), args.voice, args.rate)
+            return AzureSpeaker(env("AZURE_SPEECH_KEY"), env("AZURE_SPEECH_REGION"), args.voice, args.rate, lexicon)
         except ValueError as exc:
             raise SystemExit(str(exc)) from None
-    return EdgeSpeaker(args.voice, args.rate)
+    return EdgeSpeaker(args.voice, args.rate, lexicon)
+
+
+def say(args: argparse.Namespace, lexicon: Lexicon) -> int:
+    """Đọc một câu ra file để nghe thử cách phát âm, không dựng video."""
+    text = " ".join(args.say.split())
+    out = Path(args.out or "output/thu-phat-am.mp3")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    used = lexicon.used(text)
+    print(f"Thuật ngữ theo bảng: {', '.join(f'{t} -> {lexicon.terms[t]}' for t in used) if used else 'không có'}")
+    if args.tts == "azure":
+        print(azure_ssml(text, args.voice, args.rate, lexicon))
+    else:
+        print(lexicon.spoken(text))
+    make_speaker(args, lexicon).synthesize(text, out)
+    print(f"Đã ghi {out} ({out.stat().st_size / 1e3:.0f} kB).")
+    return 0
 
 
 def render_slides(web_url: str, frames: list[dict], out_dir: Path) -> list[Path]:
@@ -139,8 +167,9 @@ def build(store: CourseStore, lesson: Lesson, speaker: Speaker, ffmpeg: str, web
     subprocess.run(concat_cmd(ffmpeg, lst, tmp), check=True)
     tmp.replace(paths.mp4)
     paths.vtt.write_text(to_vtt(cues(slides, spans, durations)), encoding="utf-8")
-    paths.manifest.write_text(json.dumps(make_manifest(lesson.id, slides, spans, speaker.engine, speaker.voice),
-                                         ensure_ascii=False, indent=1), encoding="utf-8")
+    doc = make_manifest(lesson.id, slides, spans, speaker.engine, speaker.voice,
+                        lesson_lexicon_digest(speaker.lexicon, slides))
+    paths.manifest.write_text(json.dumps(doc, ensure_ascii=False, indent=1), encoding="utf-8")
     return spans[-1][1]
 
 
@@ -157,9 +186,17 @@ def main() -> int:
     p.add_argument("--rate", default="+0%", help="tốc độ đọc của edge-tts, ví dụ -5%%")
     p.add_argument("--web-url", default="http://localhost:3000", help="địa chỉ giao diện web đang chạy")
     p.add_argument("--keep-work", action="store_true", help="giữ ảnh và âm thanh tạm trong video/.work")
+    p.add_argument("--lexicon", nargs="?", const=str(DEFAULT_LEXICON_PATH), metavar="FILE",
+                   help="đọc thuật ngữ tiếng Anh theo bảng phát âm (mặc định không dùng; không ghi FILE thì "
+                        "dùng config/pronunciation.yaml)")
+    p.add_argument("--say", help="chỉ đọc câu này ra file để nghe thử phát âm, không dựng video")
+    p.add_argument("--out", help="file mp3 cho --say, mặc định output/thu-phat-am.mp3")
     args = p.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
+    lexicon = make_lexicon(args)
+    if args.say:
+        return say(args, lexicon)
 
     settings = Settings(no_llm=True)
     store = CourseStore(settings.course_dir, settings.course_slides_dir)
@@ -174,8 +211,14 @@ def main() -> int:
             if not p_.manifest.is_file():
                 continue
             found += 1
-            v = load_video(settings.course_slides_dir, x.id, store.lesson(x.id)["slides"])
-            print(f"{x.id}: {'khớp slide, ' + fmt_secs(v['duration']) if v else 'LỖI THỜI hoặc thiếu file, cần dựng lại'}")
+            slides = store.lesson(x.id)["slides"]
+            v = load_video(settings.course_slides_dir, x.id, slides)
+            if not v:
+                print(f"{x.id}: LỖI THỜI hoặc thiếu file, cần dựng lại")
+            elif lexicon_stale(settings.course_slides_dir, x.id, slides, lexicon):
+                print(f"{x.id}: khớp slide, {fmt_secs(v['duration'])}, PHÁT ÂM CŨ (bảng phát âm đã đổi), nên dựng lại")
+            else:
+                print(f"{x.id}: khớp slide, {fmt_secs(v['duration'])}")
         print(f"{found} video.")
         return 0
 
@@ -185,8 +228,9 @@ def main() -> int:
         if info["source"] != "llm":
             print(f"{x.id}: bỏ qua, slide theo mẫu chưa có lời giảng")
             continue
-        if not args.force and load_video(settings.course_slides_dir, x.id, info["slides"]):
-            print(f"{x.id}: đã có video khớp slide (--force để dựng lại)")
+        if (not args.force and load_video(settings.course_slides_dir, x.id, info["slides"])
+                and not lexicon_stale(settings.course_slides_dir, x.id, info["slides"], lexicon)):
+            print(f"{x.id}: đã có video khớp slide và bảng phát âm (--force để dựng lại)")
             continue
         est = estimate_seconds(info["slides"])
         total += est
@@ -200,7 +244,7 @@ def main() -> int:
     import imageio_ffmpeg
 
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    speaker = make_speaker(args)
+    speaker = make_speaker(args, lexicon)
     failed = 0
     for i, x in enumerate(todo, 1):
         print(f"[{i}/{len(todo)}] {x.id}: {x.number} {x.title}")

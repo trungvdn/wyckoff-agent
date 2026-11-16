@@ -8,9 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wyckoff.course import BuildResult, CourseStore, load_chapters, save_slides
-from wyckoff.course_video import (LEAD, SILENT, TAIL, VIDEO_VERSION, AzureSpeaker, audio_name, azure_ssml, concat_cmd, concat_list, cues,
-                                  estimate_seconds, load_video, make_manifest, segment_cmd, slides_hash,
-                                  split_sentences, timeline, to_vtt, video_paths)
+from wyckoff.course_video import (DEFAULT_LEXICON_PATH, LEAD, SILENT, TAIL, VIDEO_VERSION, AzureSpeaker, EdgeSpeaker, Lexicon,
+                                  audio_name, azure_ssml, concat_cmd, concat_list, cues, estimate_seconds,
+                                  lesson_lexicon_digest, lexicon_stale, load_lexicon, load_video, make_manifest,
+                                  segment_cmd, slides_hash, split_sentences, timeline, to_vtt, video_paths)
 from wyckoff.web.app import Settings, create_app
 
 from tests.test_course import dirs, good_slides  # noqa: F401  (fixture dùng chung)
@@ -95,6 +96,93 @@ def test_ssml_azure_thoat_ky_tu_va_toc_do():
     assert "xml:lang='vi-VN'" in s or 'xml:lang="vi-VN"' in s
     assert "Giá &lt;10 &amp; \"SOS\"" in s and "prosody" not in s
     assert "<prosody rate=\"-5%\">" in azure_ssml("a", "vi-VN-NamMinhNeural", "-5%")
+
+
+LEX = Lexicon({"Composite Man": "câm pó dít men", "Retail": "ri têu", "Retail Investor": "ri têu in vét tờ",
+               "SC": "ét xi", "Part I": "pát một", "Part II": "pát hai", "A&B": "ây <và> bi"})
+
+
+def test_bang_phat_am_khop_nguyen_tu_cum_dai_truoc():
+    text = "Composite Man và Retail Investor, Retail; SCA không phải SC. Part II rồi Part I."
+    assert LEX.used(text) == ["Composite Man", "Retail Investor", "Retail", "SC", "Part II", "Part I"]
+    assert LEX.spoken(text) == "câm pó dít men và ri têu in vét tờ, ri têu; SCA không phải ét xi. pát hai rồi pát một."
+    assert LEX.used("sc, Sc, Composite Many, xSC") == []            # phân biệt hoa thường, không khớp giữa từ
+    assert LEX.spoken("Lời giảng không có thuật ngữ.") == "Lời giảng không có thuật ngữ."
+    assert Lexicon().spoken("SC") == "SC" and Lexicon().digest() == ""
+
+
+def test_ssml_co_bang_phat_am_thoat_xml_trong_alias():
+    s = azure_ssml("Sau SC <1> là A&B.", "vi-VN-NamMinhNeural", lexicon=LEX)
+    assert '<sub alias="ét xi">SC</sub> &lt;1&gt; là <sub alias="ây &lt;và&gt; bi">A&amp;B</sub>.' in s
+    # Giọng đa ngôn ngữ: thuật ngữ đọc tiếng Anh, phần còn lại tiếng Việt, không lồng lang
+    m = azure_ssml("Sau SC là gì", "en-US-AndrewMultilingualNeural", lexicon=LEX)
+    assert "<lang xml:lang='vi-VN'>Sau </lang><lang xml:lang='en-US'>SC</lang><lang xml:lang='vi-VN'> là gì</lang>" in m
+    assert "sub" not in m
+
+
+def test_bang_phat_am_tu_file(tmp_path):
+    lex = load_lexicon()                         # bảng thật trong config/ phải hợp lệ
+    assert DEFAULT_LEXICON_PATH.is_file() and lex.terms["Composite Man"] and lex.terms["SC"]
+    assert lex.used("Composite Man") == ["Composite Man"]
+    bad = tmp_path / "p.yaml"
+    bad.write_text("terms:\n  SC: ''\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_lexicon(bad)
+    bad.write_text("terms: [SC]\n", encoding="utf-8")
+    with pytest.raises(ValueError):
+        load_lexicon(bad)
+
+
+def test_ten_am_thanh_doi_khi_doi_cach_doc_thuat_ngu_trong_cau():
+    """Sửa cách đọc một thuật ngữ chỉ làm đọc lại câu có thuật ngữ đó; câu không có thuật ngữ giữ tên cũ."""
+    class S:
+        engine, voice, rate = "azure", "vi-VN-NamMinhNeural", "+0%"
+
+    def name(lex, text):
+        s = S()
+        s.lexicon = lex
+        return audio_name(s, text, 1)
+
+    old, new = LEX, Lexicon({**LEX.terms, "SC": "ét xê"})
+    assert name(old, "Sau SC.") != name(new, "Sau SC.")
+    assert name(old, "Composite Man.") == name(new, "Composite Man.")
+    assert name(old, "Không có gì.") == name(Lexicon(), "Không có gì.") == audio_name(S(), "Không có gì.", 1)
+
+
+def test_edge_doc_van_ban_da_thay_thuat_ngu(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    said = []
+
+    class Comm:
+        def __init__(self, text, voice, rate):
+            said.append(text)
+
+        async def save(self, path):
+            Path(path).write_bytes(b"mp3")
+
+    fake = types.SimpleNamespace(Communicate=Comm, exceptions=types.SimpleNamespace(NoAudioReceived=RuntimeError))
+    monkeypatch.setitem(sys.modules, "edge_tts", fake)
+    EdgeSpeaker(lexicon=LEX).synthesize("Sau SC.", tmp_path / "a.mp3")
+    assert said == ["Sau ét xi."] and (tmp_path / "a.mp3").read_bytes() == b"mp3"
+
+
+def test_phat_am_cu_khi_doi_bang(tmp_path):
+    """Manifest ghi mã băm các thuật ngữ có trong bài: đổi thuật ngữ bài không dùng thì không báo phát âm cũ."""
+    slides = [{"notes": "Composite Man gom hàng."}, {"notes": ""}]
+    p = video_paths(tmp_path, "1-1")
+    p.mp4.parent.mkdir(parents=True)
+    doc = make_manifest("1-1", slides, timeline([3.0, None]), "azure", "vi-VN-NamMinhNeural", lesson_lexicon_digest(LEX, slides))
+    p.manifest.write_text(json.dumps(doc), encoding="utf-8")
+    assert doc["lexicon"] and not lexicon_stale(tmp_path, "1-1", slides, LEX)
+    assert not lexicon_stale(tmp_path, "1-1", slides, Lexicon({**LEX.terms, "SC": "ét xê"}))
+    assert lexicon_stale(tmp_path, "1-1", slides, Lexicon({**LEX.terms, "Composite Man": "com pô dít men"}))
+    # Video dựng trước khi có bảng (không có khóa lexicon): bài có thuật ngữ thì phát âm cũ, bài không có thì không
+    del doc["lexicon"]
+    p.manifest.write_text(json.dumps(doc), encoding="utf-8")
+    assert lexicon_stale(tmp_path, "1-1", slides, LEX)
+    assert not lexicon_stale(tmp_path, "1-1", [{"notes": "Không có thuật ngữ."}], LEX)
 
 
 def test_azure_thu_lai_khi_bi_gioi_han_roi_ghi_file(tmp_path, monkeypatch):
