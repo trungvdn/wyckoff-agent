@@ -200,6 +200,17 @@ class RangeVerdict:
     demand_idx: int | None = None            # phiên đầu tiên cầu bắt đầu kiểm soát, không cần SOS (mốc pha D)
     leaning: str | None = None               # chỉ với range sau Markup: Re-accumulation | Distribution | chưa rõ
     watch_end: pd.Timestamp | None = None    # phiên cuối còn đánh giá; sau đó `conditions` không còn cập nhật
+    # Dải giai đoạn trên biểu đồ hồi cứu (docs/stage-definitions.md): Accumulation từ SC tới LPS đầu tiên, Distribution từ BC
+    # tới LPSY đầu tiên; thiếu sự kiện thì về start_idx / end_idx. Chỉ để vẽ.
+    band_start_idx: int | None = None
+    band_end_idx: int | None = None
+
+    @property
+    def band(self) -> tuple[int, int]:
+        """(đầu, cuối) của dải giai đoạn. LPS / LPSY nằm giữa range không cắt ngắn dải: cuối dải là mốc muộn hơn
+        giữa LPS / LPSY đầu tiên và `end_idx` (trước Markup / Markdown)."""
+        return (self.start_idx if self.band_start_idx is None else self.band_start_idx,
+                self.end_idx if self.band_end_idx is None else max(self.band_end_idx, self.end_idx))
 
     def active_on(self, date: pd.Timestamp) -> bool:
         return self.watch_end is None or date <= self.watch_end
@@ -320,6 +331,8 @@ def event_status(e: Event) -> str:
 
 
 def _event_name(e: Event) -> str:
+    if e.kind in (EventType.SOS, EventType.SOW) and e.details.get("scope") == "internal":
+        return f"{e.kind.value} nội bộ"
     return {"extended": "Spring kéo dài", "quick": "Spring hồi phục nhanh"}.get(e.details.get("spring_type", ""), e.kind.value)
 
 
@@ -2424,7 +2437,13 @@ def _range_verdicts(
             else:
                 leaning = "chưa rõ"
         watch_end = dates[min(conf_at + rc.trend_watch_bars, last) if conf_at is not None else stop]
-        out[rid] = RangeVerdict(rid, typ, start, max(end, start), tuple(hist), conds, supporting, demand_idx, leaning, watch_end)
+        # Dải giai đoạn: từ SC (nếu có, có thể trước khung range) tới LPS đầu tiên đã xác nhận (nếu có)
+        sc_ok = [e for e in near_sc if _final(assessments.get(e.event_id, (Verdict(CONFIRMED, 0, e.date),))) == CONFIRMED]
+        lps_ok = sorted(e.idx for e in lps_list if e.idx >= start and _final(assessments.get(e.event_id, (Verdict(CONFIRMED, 0, e.date),))) == CONFIRMED)
+        band_start = min(sc_ok[-1].idx, start) if sc_ok else None
+        band_end = lps_ok[0] if lps_ok else None
+        out[rid] = RangeVerdict(rid, typ, start, max(end, start), tuple(hist), conds, supporting, demand_idx, leaning, watch_end,
+                                band_start, band_end)
     return out
 
 
@@ -2595,7 +2614,17 @@ def _distribution_verdicts(
         # Mốc pha D: phiên đầu tiên cung chiếm ưu thế sau khi TR xác nhận, không cần SOW
         d_mark = next((Verdict(DEVELOPING, v.idx, v.date).idx for v in hist if v.status == DEVELOPING), None)
         watch_end = dates[min(conf_at + rc.trend_watch_bars, last) if conf_at is not None else stop]
-        out[rid] = RangeVerdict(rid, "Distribution", start, max(rng.end_idx, start), tuple(hist), conds, supporting, d_mark, leaning, watch_end)
+        # Dải giai đoạn: từ BC (nếu có, có thể trước khung range) tới LPSY đầu tiên còn hiệu lực (nếu có)
+        def alive(e: Event) -> bool:
+            return e.confirmed_idx >= 0 and _final(assessments.get(e.event_id, (Verdict(CONFIRMED, 0, e.date),))) != REJECTED
+
+        bc_ok = [e for e in dist_events if e.kind == EventType.BC and alive(e) and start - cfg.ar.window <= e.idx <= rng.confirmed_idx
+                 and e.confirmed_idx <= rng.confirmed_idx]
+        lpsy_ok = sorted(e.idx for e in own if e.kind == EventType.LPSY and e.idx >= start and alive(e))
+        band_start = min(bc_ok[-1].idx, start) if bc_ok else None
+        band_end = lpsy_ok[0] if lpsy_ok else None
+        out[rid] = RangeVerdict(rid, "Distribution", start, max(rng.end_idx, start), tuple(hist), conds, supporting, d_mark, leaning, watch_end,
+                                band_start, band_end)
     return out
 
 
@@ -2814,14 +2843,18 @@ def build_revision(
     events = [e for e in log_events if e.kind != EventType.SOS] + sos_outer
     lps, lps_cands = _lps_events(df, ranges, sos, cfg)
     sows_raw, sow_others = _signs_of_weakness(df, ranges, swings, cfg)
-    lpsy_raw, lpsy_others = _lpsy_events(df, sows_raw, cfg)
+    # SOW nội bộ (thủng đáy swing trong range) chỉ là nền cho LPSY và sự kiện hiển thị, như SOS nội bộ;
+    # nhãn Distribution, pha D phân phối và xu hướng Markdown chỉ dùng SOW thủng support
+    lpsy_base = [e for e in sows_raw if e.details["scope"] != "internal" or cfg.revision.lpsy_internal_weakness]
+    lpsy_raw, lpsy_others = _lpsy_events(df, lpsy_base, cfg)
     sows = _with_ids(sows_raw, rng_by_id, "V2")
+    sows_outer = [e for e in sows if e.details["scope"] != "internal"]
     lpsys = _with_ids(lpsy_raw, rng_by_id, "V2")
     weak_others = _with_ids(sow_others + lpsy_others, rng_by_id, "V2C")
     taken_weak = {e.event_id for e in sows + lpsys}
     weak_others = [replace(c, event_id=f"{c.event_id}-C") if c.event_id in taken_weak else c for c in weak_others]
     # SOW, LPSY của nhật ký phân phối được thay bằng định nghĩa mới trong mọi phần của lớp đánh giá lại
-    dist_new = [e for e in distribution if e.kind not in (EventType.SOW, EventType.LPSY)] + sows + lpsys
+    dist_new = [e for e in distribution if e.kind not in (EventType.SOW, EventType.LPSY)] + sows_outer + lpsys
     hyps = _trend_hypotheses(df, stages, ranges, events, swings, dist_new, cfg, lps)
     scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
     ups_raw, up_others = _upthrusts(df, ranges, hyps, stages, cfg)

@@ -142,20 +142,23 @@ def stage_segments(result: AnalysisResult) -> list[dict[str, Any]]:
     for r in result.ranges:
         end = last if r.range_id == reopened else max(r.end_idx, range_seg_end.get(r.range_id, r.end_idx))
         out = _overlay_segment(out, {"kind": "range", "label": range_label.get(r.range_id, "TR ?"), "i0": r.start_idx, "i1": end})
-    # Cấu trúc đại diện đã phân định: một đoạn liền từ đầu range đến trước Markup, đè lên các đoạn cũ
+    # Cấu trúc đại diện đã phân định: một đoạn liền, đè lên các đoạn cũ. Accumulation từ SC (nếu có) tới LPS đầu tiên (nếu có),
+    # Distribution từ BC tới LPSY đầu tiên; không có thì từ đầu range đến trước Markup / Markdown (`RangeVerdict.band`)
     for rid in sorted(set(result.revision.range_verdicts) | set(result.revision.distribution_verdicts)):
         v, decided = result.revision.primary_of(rid)
         if v is None:
             continue
         name = "distribution" if v.is_distribution else "reaccumulation" if v.is_reaccumulation else "accumulation"
         short = v.structure_type.replace("Initial ", "")
-        end = last if rid == reopened else v.end_idx if v.status == CONFIRMED else max(v.end_idx, range_seg_end.get(rid, v.end_idx))
+        i0, i1 = v.band
+        # LPS / LPSY giữa range: cấu trúc chưa kết thúc, dải vẫn kéo tới điểm cuối cũ (trước Markup / Markdown)
+        i1 = max(i1, last if rid == reopened else v.end_idx if v.status == CONFIRMED else max(v.end_idx, range_seg_end.get(rid, v.end_idx)))
         if v.status == CONFIRMED:
-            out = _overlay_segment(out, {"kind": name, "label": v.structure_type, "i0": v.start_idx, "i1": end})
+            out = _overlay_segment(out, {"kind": name, "label": v.structure_type, "i0": i0, "i1": i1})
         elif v.status == DEVELOPING:
-            out = _overlay_segment(out, {"kind": f"{name}_developing", "label": f"{short}?", "i0": v.start_idx, "i1": end})
+            out = _overlay_segment(out, {"kind": f"{name}_developing", "label": f"{short}?", "i0": i0, "i1": i1})
         elif v.status == POTENTIAL and decided:
-            out = _overlay_segment(out, {"kind": f"{name}_potential", "label": f"{short}?", "i0": v.start_idx, "i1": end})
+            out = _overlay_segment(out, {"kind": f"{name}_potential", "label": f"{short}?", "i0": i0, "i1": i1})
     # Các đoạn liền nhau cùng nhãn gộp làm một
     merged: list[dict[str, Any]] = []
     for s in out:
@@ -258,10 +261,19 @@ def _ema_crosses(df: pd.DataFrame) -> list[dict[str, Any]]:
 
 INTERNAL_SOS_KIND = "SOS nội bộ"   # nhãn hiển thị; trong engine vẫn là EventType.SOS với details.scope = "internal"
 INTERNAL_SOS_TEXT = "Vượt đỉnh swing trong range với volume cao, chưa tới kháng cự"
+INTERNAL_SOW_KIND = "SOW nội bộ"   # đối xứng: EventType.SOW với details.scope = "internal"
+INTERNAL_SOW_TEXT = "Thủng đáy swing trong range với volume cao, chưa thủng hỗ trợ"
+_INTERNAL = {EventType.SOS.value: (INTERNAL_SOS_KIND, INTERNAL_SOS_TEXT), EventType.SOW.value: (INTERNAL_SOW_KIND, INTERNAL_SOW_TEXT)}
+
+
+def _internal(kind: str, details: dict[str, Any]) -> tuple[str, str] | None:
+    """Nhãn và câu mô tả của SOS, SOW nội bộ (trong range, chưa vượt kháng cự / chưa thủng hỗ trợ)."""
+    return _INTERNAL.get(kind) if details.get("scope") == "internal" else None
 
 
 def _display_kind(kind: str, details: dict[str, Any]) -> str:
-    return INTERNAL_SOS_KIND if kind == EventType.SOS.value and details.get("scope") == "internal" else kind
+    internal = _internal(kind, details)
+    return internal[0] if internal else kind
 
 
 def _chart_event(e: Any, above_set: set[str], current: bool, status: str) -> dict[str, Any]:
@@ -278,8 +290,9 @@ def _event_text(e: dict[str, Any]) -> str:
         return QUICK_SPRING_TEXT
     if details.get("lps_definition"):
         return LPS_TEXT
-    if details.get("scope") == "internal" and e["kind"] == EventType.SOS.value:
-        return INTERNAL_SOS_TEXT
+    internal = _internal(e["kind"], details)
+    if internal:
+        return internal[1]
     return RECLAIM_TEXT if details.get("reclaim") else EVENT_TEXT.get(e["kind"], e["kind"])
 
 

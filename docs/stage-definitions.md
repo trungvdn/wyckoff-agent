@@ -142,7 +142,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `_range_verdicts` trong `wyckoff/r
 
 **Nhãn:** Initial Accumulation khi trước range là Markdown theo nhật ký, Accumulation khi bối cảnh giảm đến từ SMA50 hoặc SC. Range sau Markup đã rõ được xét là Re-accumulation (mục riêng bên dưới).
 
-**Trên biểu đồ hồi cứu:** dải giai đoạn bám theo khung range, từ đầu range chứ không chỉ từ phiên xác nhận range. Candidate, Developing và Confirmed đã phân định phủ một đoạn liền từ đầu range đến trước Markup (`Accumulation?` khi chưa xác nhận, `Initial Accumulation` khi Confirmed). Range không đạt hoặc bị bác bỏ hiện `TR ?`. Xu hướng bị bác bỏ không tô, kể cả khi giá đang giảm, vì dải chỉ hiện giả thuyết của hệ thống. Thẻ giai đoạn liệt kê từng bằng chứng "Đạt" hoặc "Chưa", kèm sự kiện làm bằng chứng.
+**Trên biểu đồ hồi cứu:** dải giai đoạn bám theo khung range, từ đầu range chứ không chỉ từ phiên xác nhận range. Candidate, Developing và Confirmed đã phân định phủ một đoạn liền từ đầu range đến trước Markup (`Accumulation?` khi chưa xác nhận, `Initial Accumulation` khi Confirmed). Từ 16/11/2026 dải Accumulation **bắt đầu từ SC** đã xác nhận của range (nếu có; SC có thể nằm trước khung range) và **kéo tới LPS đầu tiên** đã xác nhận (nếu có), kể cả khi LPS nằm sau phiên Markup bắt đầu. LPS nằm giữa range không cắt ngắn dải: cuối dải là mốc muộn hơn giữa LPS đầu tiên và điểm cuối cũ, vì cấu trúc vẫn tiếp diễn sau LPS đó (`RangeVerdict.band`). Đoạn cuối của dải là thứ quy tắc bán "Giai đoạn là …" và trình quét đọc, nên quy tắc này giữ đoạn cuối như cũ. Range không đạt hoặc bị bác bỏ hiện `TR ?`. Xu hướng bị bác bỏ không tô, kể cả khi giá đang giảm, vì dải chỉ hiện giả thuyết của hệ thống. Thẻ giai đoạn liệt kê từng bằng chứng "Đạt" hoặc "Chưa", kèm sự kiện làm bằng chứng.
 
 **Spring trong Accumulation:** định nghĩa đầy đủ ở `docs/event-definitions.md`. Spring được xét cả khi range đã thoát xuống mà Markdown đang bị bác bỏ. Có SC mới thì giá đã sang cấu trúc mới. Biểu đồ hồi cứu vẽ từ phiên Spring sớm nhất liên quan đến cú thoát đến trước SOS là pha C.
 
@@ -459,6 +459,8 @@ UTAD thuộc pha C trong cấu trúc Distribution cổ điển, không phải đ
 | **Candidate** | Xu hướng trước đó là Markup; giá bắt đầu hình thành Trading Range; đà tăng suy yếu; xuất hiện dấu hiệu cung gia tăng | `Dist?` trong đoạn range |
 | **Developing** | Trading Range được duy trì; các nhịp tăng ngày càng yếu; xuất hiện dấu hiệu Supply Dominance; giá bắt đầu thất bại khi kiểm tra vùng kháng cự; có thể xuất hiện UT, UTAD hoặc SOW | `Distribution?`, nhạt |
 | **Confirmed** | Có bằng chứng rõ ràng cung chiếm ưu thế; giá phá vỡ vùng hỗ trợ quan trọng; breakdown có sự xác nhận của volume và price spread; giá hình thành LH–LL hoặc tiếp tục duy trì cấu trúc giảm | `Distribution`, đậm |
+
+**Trên biểu đồ hồi cứu** (từ 16/11/2026, đối xứng với Accumulation): dải Distribution bắt đầu từ BC còn hiệu lực của range (nếu có; BC có thể nằm trước khung range) và kéo tới LPSY đầu tiên còn hiệu lực (nếu có), kể cả khi LPSY nằm sau phiên range thoát xuống. LPSY nằm giữa range không cắt ngắn dải. Không có BC, LPSY thì dải từ đầu range đến hết range như trước.
 
 **Distribution Confirmed không đồng nghĩa Markdown đã được xác nhận hoàn toàn.** Cần tiếp tục quan sát hành vi giá sau breakdown; Markdown có 5 điều kiện riêng ở trên.
 
