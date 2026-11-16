@@ -95,6 +95,8 @@ ranges:
   close_tolerance_atr: 0.5
   exit_atr: 0.5
   exit_bars: 3
+  shallow_exit_wait: 0       # thoát nông (chưa close nào vượt biên quá shallow_exit_atr ATR): chờ tối đa N phiên lấy lại range; 0 = tắt
+  shallow_exit_atr: 1.5      # close vượt biên từ 1,5 ATR là thoát sâu, xác nhận ngay
   max_lookback: 250
   context_lookback: 120      # bối cảnh range = lợi suất 120 phiên trước phiên bắt đầu range
   after_decline_max_return: -0.15   # nhãn "sau nhịp giảm" (chỉ là đà giá, không phải accumulation)
@@ -249,11 +251,15 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   spring_quick_bars: 4       # nhãn Spring hồi phục nhanh: lấy lại hỗ trợ trong 4 phiên, tính cả phiên thủng; lâu hơn là kéo dài
   spring_max_bars: 15        # Spring (docs/event-definitions.md): phải lấy lại hỗ trợ trong 15 phiên, tính cả phiên thủng
   early_penetration: false   # Spring, UT/UTAD: true thì xét cả cú xuyên bắt đầu trước mốc 5 phiên sau xác nhận range, còn diễn ra khi cửa sổ mở
+  spring_new_low_restart: false  # Spring thất bại vì đáy mới sau khi lấy lại hỗ trợ: true thì phiên tạo đáy mới được xét như một cú xuyên mới
+  spring_at_lowest_low: false    # Spring xuyên nhiều phiên: true đặt tại phiên low thấp nhất (phiên rũ bỏ), false tại phiên high thấp nhất
+  spring_test_below_support: false  # true: cú xuyên hỗ trợ có đáy trên đáy Spring đã xác nhận là Spring Test, không phải Spring mới
   spring_reaction_atr: 2.0   #   xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
   ar_min_spread_atr: 1.0     # AR (docs/event-definitions.md): phiên phản ứng có True Range từ 1 ATR
   ar_min_close_pos: 0.5      #   đóng cửa ở nửa thuận chiều của phiên
   ar_min_displacement_atr: 2.0   #   ứng viên: close rời đáy SC / đỉnh BC tối thiểu 2 ATR
   ar_extend: false           #   true: đỉnh swing cao hơn trước khi giá về vùng SC (dải ST), trong cửa sổ AR, thì AR dời lên đỉnh mới
+  ar_extend_min_atr: 0.0     #   ... chỉ dời khi đỉnh mới vượt đỉnh AR hiện tại tối thiểu mức này x ATR; 0 = cao hơn là đủ
   st_reaction_atr: 1.0       # ST (docs/event-definitions.md): close phản ứng tối thiểu 1 ATR khỏi điểm kiểm tra
   st_confirm_bars: 10        #   trong 10 phiên từ khi bắt đầu kiểm tra
   spring_window: 30          # Spring kéo dài: trong 30 phiên sau phiên xác nhận thoát xuống
@@ -285,6 +291,15 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   sc_reaction_atr: 2.0       #   phản ứng tăng mạnh: close >= đáy vùng + 2 ATR
   sc_stabilize_bars: 5       #   ổn định: tối thiểu 5 phiên không có close dưới đáy ứng viên ...
   sc_stabilize_vol_factor: 0.5  #   ... và volume TB <= 0,5 x volume ứng viên
+  st_spring_conflict: false  #   true: ST cùng phiên với Spring đã xác nhận bị bác bỏ (cú xuyên hỗ trợ range là Spring)
+  sc_multi_bars: 0           #   SC nhiều phiên: 2..N phiên giảm liên tiếp kết thúc ở phiên volume đột biến; 0 = tắt
+  sc_multi_spread_atr: 2.5   #   ... biên độ gộp >= 2,5 ATR tại phiên đầu chuỗi
+  sc_multi_last_vol_ratio: 0.0   #   ... volume phiên cuối >= mức này x TB20; 0 = như SC một phiên
+  sc_multi_total_vol_ratio: 0.0  #   ... tổng volume cả chuỗi >= mức này x TB20; 0 = không xét
+  sc_multi_wide_low_vol: false   #   ... xét cả phiên đủ biên độ một phiên nhưng thiếu volume (đo kém placebo, để tắt)
+  sc_multi_raw_volume: false     #   ... phiên cuối volume lớn nhất chuỗi so bằng volume thật thay cho tỷ lệ TB20
+  sc_undercut_reclaim: false     # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ
+  sc_low_vol_min_ratio: 0.0      # SC một phiên đủ biên độ, volume từ mức này đến 2 lần TB20: chỉ xác nhận bằng phản ứng tăng mạnh; 0 = tắt
   utad_watch_bars: 60        # UT/UTAD: theo dõi close vượt đỉnh upthrust 60 phiên
 
 lifecycle:                   # vòng đời event (quy chuẩn 04/11/2026) – chỉ ghi trạng thái, không đổi pha/tin cậy/backtest

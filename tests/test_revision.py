@@ -53,7 +53,11 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     v3 = load_config("config/v3.yaml")
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
-                  lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False)
+                  lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
+                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
+                  sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
+                  sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
+                  st_spring_conflict=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -202,6 +206,18 @@ def test_ar_doi_len_dinh_nhip_hoi_cao_hon_truoc_st(on: bool) -> None:
     assert old.history[-1].status == EventStatus.REVISED and old.history[-1].idx == 56 and "dời lên đỉnh" in old.history[-1].reason
 
 
+@pytest.mark.parametrize(("min_atr", "moved"), [(0.0, True), (5.0, False)])
+def test_ar_chi_doi_khi_dinh_moi_vuot_du_xa(min_atr: float, moved: bool) -> None:
+    """`ar_extend_min_atr`: đỉnh mới chỉ cao hơn AR hiện tại chút ít (dưới ngưỡng ATR) thì AR giữ nguyên (ví dụ VCI 28/08/2026 chỉ
+    vượt 11/08 0,39 ATR)."""
+    from wyckoff.revision import _ar_events
+
+    df, sc, cfg = _reaction_setup(_AR_FIRST + [22.5, 23.0, 23.2, 23.0, 22.8, 22.7, 22.6])
+    cfg = _extend(cfg, True)
+    ars, _ = _ar_events(df, [sc], [], replace(cfg, revision=replace(cfg.revision, ar_extend_min_atr=min_atr)))
+    assert [a.idx for a in ars] == ([45, 53] if moved else [45])
+
+
 def test_ar_khong_doi_khi_gia_da_ve_vung_sc() -> None:
     """Giá về dải ST quanh đáy SC trước khi lên đỉnh cao hơn: đó là ST, AR giữ nguyên."""
     from wyckoff.revision import _ar_events
@@ -258,6 +274,30 @@ def test_sow_da_bac_bo_truoc_sc_hoac_khac_phien_giu_nguyen() -> None:
     assert out is sow and not hit
     (out,), hit = _sow_sc_conflicts(df, [replace(sow, idx=41)], [sc])
     assert not hit and out.history == sow.history
+
+
+def test_st_cung_phien_spring_da_xac_nhan_bi_bac_bo() -> None:
+    """ST và Spring cùng nến: khi Spring xác nhận, ST bị bác bỏ tại phiên đó; ST khác phiên giữ nguyên."""
+    from wyckoff.revision import _st_spring_conflicts
+
+    df, st, sp = _sow_sc_pair([(EventStatus.CANDIDATE, 39), (EventStatus.CONFIRMED, 40)], sc_conf=50)
+    st, sp = replace(st, kind=EventType.ST), replace(sp, kind=EventType.SPRING)
+    (out,), hit = _st_spring_conflicts(df, [st], [sp])
+    assert hit == {40} and out.history[-1].status == EventStatus.INVALIDATED and out.history[-1].idx == 50
+    assert "Spring" in out.history[-1].reason and out.history[:2] == st.history
+    (out,), hit = _st_spring_conflicts(df, [replace(st, idx=41)], [sp])
+    assert not hit and out.history == st.history
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_st_spring_conflict_cong_tac_trong_build_revision(monkeypatch, on: bool) -> None:
+    import wyckoff.revision as rv
+
+    called = []
+    real = rv._st_spring_conflicts
+    monkeypatch.setattr(rv, "_st_spring_conflicts", lambda *a: called.append(1) or real(*a))
+    analyze(make_wyckoff_accumulation(), replace(Config(), revision=replace(Config().revision, st_spring_conflict=on)))
+    assert bool(called) == on
 
 
 @pytest.mark.parametrize("on", [True, False])
@@ -434,6 +474,131 @@ def test_spring_fails_when_support_not_reclaimed_or_new_low() -> None:
     assert found and found[0].history[-1].status == EventStatus.INVALIDATED
     _, found = _dip([19.7, 19.7, 19.7, 20.1, 19.0, 19.0])
     assert found and "đáy mới" in found[0].history[-1].reason
+
+
+_NEW_LOW_DIP = [19.7, 19.7, 19.7, 20.1, 19.0, 19.0, 19.2, 20.8, 20.8, 20.7]   # xuyên, lấy lại, đáy mới, lấy lại có demand
+
+
+def _dip_cfg(restart: bool) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, spring_new_low_restart=restart))
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_spring_that_bai_vi_day_moi_thi_phien_day_moi_la_cu_xuyen_moi(on: bool) -> None:
+    """Spring đầu thất bại vì đáy mới 19,0 sau khi lấy lại hỗ trợ. Bật `spring_new_low_restart`: phiên đáy mới mở cú xuyên mới,
+    lấy lại hỗ trợ với phiên demand thì Spring xác nhận; tắt: cú xuyên này bị bỏ qua như cũ (phiên trước đang dưới hỗ trợ)."""
+    b = len(_DIP_HEAD)
+    frame = _frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={b + 7: 3.0})
+    res = analyze(frame, _dip_cfg(on))
+    found = sorted((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SPRING and e.idx >= b), key=lambda e: e.idx)
+    assert "đáy mới" in found[0].history[-1].reason and found[0].history[-1].idx == b + 4
+    if not on:
+        assert len(found) == 1
+        return
+    first, second = found
+    assert pd.Timestamp(second.details["penetration_date"]) == frame.index[b + 4]
+    assert res.revision.status_of(second) == CONFIRMED and second.confirmed_idx == b + 7
+    assert second.details["lowest_low"] < first.details["lowest_low"]
+
+
+def test_spring_cu_xuyen_moi_sau_day_moi_khong_look_ahead() -> None:
+    """Trạng thái Spring tại từng phiên quanh lần thất bại và cú xuyên mới khớp lần chạy cắt dữ liệu."""
+    b = len(_DIP_HEAD)
+    frame = _frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={b + 7: 3.0})
+    cfg = _dip_cfg(True)
+    full = analyze(frame, cfg).revision
+    for t in range(b, len(frame)):
+        cut = analyze(frame.iloc[:t + 1], cfg).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in full.assessments:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
+
+
+_RANGE_HEAD = _range_closes()                     # range 20–22 xác nhận ở phiên 41, chưa có Spring nào
+_SPRING_FIRST = [19.7, 19.7, 19.7, 20.8, 20.8, 20.7, 20.6, 20.6, 20.5, 20.4, 20.3]   # Spring, demand ở phiên thứ 3
+
+
+def _spring_cfg(on: bool) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, spring_at_lowest_low=on, spring_test_below_support=on))
+
+
+def _two_dips(second: list[float], demand_at: int) -> tuple[pd.DataFrame, int]:
+    """Range sạch, Spring (đáy 19,50 ở phiên b+1), rồi cú xuyên thứ hai `second` với phiên demand ở vị trí `demand_at`."""
+    b = len(_RANGE_HEAD)
+    df = _frame(_RANGE_HEAD + _SPRING_FIRST + second, overrides={b + 3: 3.0, b + len(_SPRING_FIRST) + demand_at: 3.0})
+    df.loc[df.index[b + 1], "low"] = 19.5
+    return df, b
+
+
+def _spring_like(res, b: int) -> list:
+    return sorted((e for e in res.revision.events + res.revision.candidates if e.kind in (EventType.SPRING, EventType.TEST) and e.idx >= b),
+                  key=lambda e: e.idx)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_spring_dat_tai_phien_ru_bo_low_thap_nhat(on: bool) -> None:
+    """Xuyên nhiều phiên: bật `spring_at_lowest_low` thì Spring đặt tại phiên low thấp nhất (phiên rũ bỏ); tắt thì phiên high thấp nhất."""
+    b = len(_RANGE_HEAD)
+    df = _frame(_RANGE_HEAD + [19.8, 19.6, 19.5, 19.4, 20.4, 20.5], overrides={b + 4: 3.0})
+    df.loc[df.index[b + 1], "low"] = 18.8
+    (sp,) = [e for e in analyze(df, _spring_cfg(on)).revision.events if e.kind == EventType.SPRING and e.idx >= b]
+    assert sp.idx == (b + 1 if on else b + 3) and sp.details["lowest_low"] == 18.8
+    assert sp.details["penetration_date"] == f"{df.index[b]:%Y-%m-%d}" and sp.confirmed_idx == b + 4
+
+
+def test_shakeout_bar_bang_nhau_lay_volume_lon_hon() -> None:
+    from wyckoff.revision import _shakeout_bar
+
+    low, vol = np.array([5.0, 4.0, 4.0, 4.5]), np.array([1.0, 2.0, 3.0, 9.0])
+    assert _shakeout_bar([0, 1, 2, 3], low, vol) == 2
+    assert _shakeout_bar([0, 1, 2, 3], low, np.ones(4)) == 1
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_cu_xuyen_sau_spring_day_cao_hon_la_spring_test(on: bool) -> None:
+    """Sau Spring đã xác nhận, cú xuyên hỗ trợ thứ hai có đáy 19,75 trên đáy Spring 19,50 rồi lấy lại với phiên demand:
+    bật `spring_test_below_support` thì là Spring Test xuyên hỗ trợ; tắt thì là Spring thứ hai như cũ."""
+    df, b = _two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)
+    res = analyze(df, _spring_cfg(on))
+    found = _spring_like(res, b)
+    if not on:
+        assert [e.kind for e in found] == [EventType.SPRING, EventType.SPRING]
+        return
+    sp, test = found
+    assert sp.kind == EventType.SPRING and test.kind == EventType.TEST and test.details["test_form"] == "below_support"
+    k = b + len(_SPRING_FIRST)
+    assert test.idx == k and test.confirmed_idx == k + 2 and res.revision.status_of(test) == CONFIRMED
+    assert test.details["spring_date"] == f"{sp.date:%Y-%m-%d}" and test.details["lowest_low"] > sp.details["lowest_low"]
+    assert test.history[0].status == EventStatus.CANDIDATE and "giữ trên đáy Spring" in test.history[0].reason
+    assert sum(e.kind == EventType.SPRING for e in found) == 1
+
+
+def test_cu_xuyen_thung_day_spring_khong_con_la_test() -> None:
+    """Cú xuyên thứ hai thủng đáy Spring: không phải Test; từ phiên thủng xét như cú xuyên mới (Spring mới)."""
+    df, b = _two_dips([19.8, 19.3, 19.2, 20.8, 20.8, 20.7], demand_at=3)
+    res = analyze(df, _spring_cfg(True))
+    found = _spring_like(res, b)
+    assert not [e for e in found if e.kind == EventType.TEST and e.details.get("test_form") == "below_support"
+                and res.revision.status_of(e) == CONFIRMED]
+    last = found[-1]
+    assert last.kind == EventType.SPRING and res.revision.status_of(last) == CONFIRMED and last.details["lowest_low"] < 19.5
+
+
+def test_spring_test_xuyen_ho_tro_khong_look_ahead() -> None:
+    df, _ = _two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)
+    cfg = _spring_cfg(True)
+    full = analyze(df, cfg).revision
+    for t in range(len(_RANGE_HEAD), len(df)):
+        cut = analyze(df.iloc[:t + 1], cfg).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in full.assessments:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
 
 
 def test_plain_breakdown_is_not_spring() -> None:
@@ -1543,6 +1708,16 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sow_fail": (_sow_frame(after=[20.6, 20.3, 19.2, 18.9, 18.7, 19.5, 20.3, 20.8, 21.3, 21.5], vols={2: 3.0, 3: 2.0})[0], _cfg()),
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
         "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
+        "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
+        "spring_test_below": (_two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)[0], _spring_cfg(True)),
+        "sc_multi": (_multi_climax_frame(), _multi_cfg(3)),
+        "sc_multi_vol": (_multi_climax_frame(vols={70: 1.4, 71: 1.6, 72: 1.9}), _multi_cfg(3, 1.5, 3.0)),
+        "sc_raw_volume": (_multi_climax_frame(vols={70: 1.0, 71: 2.0, 72: 2.05}), _raw_cfg(True)),
+        "sc_reclaim": (_undercut_frame(12.6, 2.2), _undercut_cfg(True)),
+        "sc_reclaim_fail": (_undercut_frame(12.1, 0.8), _undercut_cfg(True)),
+        "sc_low_vol": (_climax_frame(_STRONG_REACTION, volume_mult=1.8)[0], _low_vol_cfg(1.5)),
+        "range_shallow_exit": (_frame(_range_closes(80) + [19.7, 19.6, 19.6, 19.65, 19.7, 20.3, 20.8, 21.2] + _range_closes(20)),
+                               replace(_cfg(), ranges=replace(_cfg().ranges, shallow_exit_wait=10))),
     }
 
 
@@ -1574,7 +1749,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
@@ -1692,6 +1867,36 @@ def _new_sc(res, i: int):
     return next((e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC and e.idx == i), None)
 
 
+def _low_vol_cfg(ratio: float) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, sc_low_vol_min_ratio=ratio))
+
+
+_STRONG_REACTION = [12.0, 11.95, 12.2, 12.8, 13.2, 13.6, 14.0, 14.2, 14.3, 14.2, 14.1, 14.0, 14.0]
+
+
+@pytest.mark.parametrize("ratio", [0.0, 1.5])
+def test_sc_mot_phien_volume_thap_xac_nhan_bang_phan_ung_manh(ratio: float) -> None:
+    """Phiên giảm đủ biên độ, volume 1,8 lần (dưới 2 lần): mặc định không có SC; bật `sc_low_vol_min_ratio` 1,5 thì là SC dạng
+    `wide_low_vol`, xác nhận khi giá hồi mạnh từ 2 ATR (ví dụ VCI 20/07/2026)."""
+    df, i = _climax_frame(_STRONG_REACTION, volume_mult=1.8)
+    res = analyze(df, _low_vol_cfg(ratio))
+    sc = _new_sc(res, i)
+    if not ratio:
+        assert sc is None
+        return
+    assert sc is not None and sc.details["form"] == "wide_low_vol" and res.revision.status_of(sc) == CONFIRMED
+    assert "phản ứng tăng mạnh" in sc.details["confirmation"]
+
+
+def test_sc_volume_thap_khong_xac_nhan_khi_chi_hoi_nhe() -> None:
+    """SC volume thấp không được xác nhận bằng giá ổn định hay AR: giá chỉ nhích nhẹ, chưa đủ 2 ATR, thì hết hạn bị bác bỏ."""
+    df, i = _climax_frame([12.15 + 0.02 * k for k in range(40)], volume_mult=1.8)
+    res = analyze(df, _low_vol_cfg(1.5))
+    sc = _new_sc(res, i)
+    assert sc is not None and sc.details["form"] == "wide_low_vol" and sc.confirmed_idx < 0 and sc.invalidated is not None
+
+
 def test_sc_close_near_low_waits_for_reaction_then_confirms() -> None:
     """Đóng cửa gần Low vẫn là ứng viên; giảm thêm một ít rồi hồi mạnh thì xác nhận."""
     df, i = _climax_frame([12.0, 11.95, 12.2, 12.8, 13.2, 13.6, 14.0, 14.2, 14.3, 14.2, 14.1, 14.0, 14.0])
@@ -1728,6 +1933,141 @@ def test_sc_candidate_stays_open_without_enough_bars() -> None:
     df, i = _climax_frame([12.1])
     sc = _new_sc(analyze(df, _cfg()), i)
     assert sc is not None and sc.status == EventStatus.CANDIDATE
+
+
+def _multi_climax_frame(step: float = 0.15, vols: dict[int, float] | None = None) -> pd.DataFrame:
+    """Giảm đều 70 phiên từ 20 xuống 13, rồi 3 phiên giảm mỗi phiên `step` (từng phiên chưa đủ biên độ SC), volume tăng dần tới
+    phiên cuối, sau đó hồi mạnh."""
+    chain = [13.0 - step * (k + 1) for k in range(3)]
+    react = [chain[-1] + x for x in (0.1, 0.5, 1.0, 1.5, 1.8, 2.0, 2.1, 2.0, 1.9, 1.9, 1.9, 1.9)]
+    return _frame(list(np.linspace(20.0, 13.0, 70)) + chain + react, overrides=vols or {70: 1.5, 71: 1.6, 72: 2.6})
+
+
+def _multi_cfg(n: int, last: float = 0.0, total: float = 0.0) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, sc_multi_bars=n, sc_multi_last_vol_ratio=last, sc_multi_total_vol_ratio=total))
+
+
+@pytest.mark.parametrize("n", [3, 0])
+def test_sc_nhieu_phien_khi_tung_phien_chua_du_bien_do(n: int) -> None:
+    """Ba phiên giảm liên tiếp, mỗi phiên chưa đủ 1,5 ATR, gộp lại từ 2,5 ATR, phiên cuối volume 2,6 lần: bật `sc_multi_bars`
+    thì là SC dạng nhiều phiên tại phiên cuối, xác nhận khi giá hồi; tắt thì không có SC."""
+    df = _multi_climax_frame()
+    res = analyze(df, _multi_cfg(n))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    if n == 0:
+        assert not scs
+        return
+    (sc,) = scs
+    assert sc.idx == 72 and sc.details["form"] == "multi_bar" and sc.details["multi_bar_start"] == f"{df.index[70]:%Y-%m-%d}"
+    assert sc.details["multi_bar_atr"] >= 2.5 and res.revision.status_of(sc) == CONFIRMED and sc.confirmed_idx > 72
+
+
+def test_sc_nhieu_phien_can_volume_lon_nhat_o_phien_cuoi_va_du_bien_do() -> None:
+    no_peak = _multi_climax_frame(vols={70: 2.8, 71: 1.6, 72: 2.6})       # volume lớn nhất ở đầu chuỗi
+    narrow = _multi_climax_frame(step=0.05)                               # gộp lại vẫn chưa đủ 2,5 ATR
+    for df in (no_peak, narrow):
+        assert not [e for e in analyze(df, _multi_cfg(3)).revision.candidates + analyze(df, _multi_cfg(3)).revision.events
+                    if e.kind == EventType.SC and e.details.get("form") == "multi_bar"]
+
+
+@pytest.mark.parametrize(("last", "total", "found"), [(0.0, 0.0, False), (1.5, 3.0, True), (1.5, 6.0, False), (2.0, 3.0, False)])
+def test_sc_nhieu_phien_nguong_volume_rieng(last: float, total: float, found: bool) -> None:
+    """Phiên cuối chuỗi volume 1,9 lần (dưới 2 lần của SC một phiên), tổng chuỗi 4,9 lần: chỉ thành SC nhiều phiên khi
+    `sc_multi_last_vol_ratio` <= 1,9 và `sc_multi_total_vol_ratio` <= 4,9 (ví dụ GEX 20–22/07/2026)."""
+    df = _multi_climax_frame(vols={70: 1.4, 71: 1.6, 72: 1.9})
+    res = analyze(df, _multi_cfg(3, last, total))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC and e.details.get("form") == "multi_bar"]
+    assert bool(scs) == found
+    if found:
+        assert scs[0].idx == 72 and scs[0].details["multi_bar_vol"] >= 3.0
+
+
+@pytest.mark.parametrize(("last", "wide", "found"), [(0.0, True, False), (1.5, False, False), (1.5, True, True)])
+def test_sc_nhieu_phien_xet_ca_phien_du_bien_do_thieu_volume(last: float, wide: bool, found: bool) -> None:
+    """Phiên cuối chuỗi đủ biên độ SC một phiên nhưng volume 1,9 lần (dưới 2 lần): mặc định bị bỏ qua cả hai dạng; bật
+    `sc_multi_wide_low_vol` cùng ngưỡng volume riêng thì xét dạng nhiều phiên, `form` là `multi_bar` (ví dụ VCI 16/07/2026)."""
+    chain = [12.85, 12.7, 12.1]
+    react = [chain[-1] + x for x in (0.1, 0.5, 1.0, 1.5, 1.8, 2.0, 2.1, 2.0, 1.9, 1.9, 1.9, 1.9)]
+    df = _frame(list(np.linspace(20.0, 13.0, 70)) + chain + react, overrides={70: 1.4, 71: 1.6, 72: 1.9})
+    cfg = _multi_cfg(3, last, 3.0 if last else 0.0)
+    res = analyze(df, replace(cfg, revision=replace(cfg.revision, sc_multi_wide_low_vol=wide)))
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert bool(scs) == found
+    if found:
+        assert scs[0].idx == 72 and scs[0].details["form"] == "multi_bar" and scs[0].details["width_atr"] > 1.5
+
+
+def _raw_cfg(raw: bool) -> Config:
+    cfg = _multi_cfg(3, 1.5, 3.0)
+    return replace(cfg, revision=replace(cfg.revision, sc_multi_raw_volume=raw))
+
+
+@pytest.mark.parametrize("raw", [False, True])
+def test_sc_nhieu_phien_so_volume_that_khi_tb20_tang_trong_chuoi(raw: bool) -> None:
+    """Phiên cuối chuỗi có volume thật lớn hơn phiên trước (2,05 so với 2,0 triệu) nhưng tỷ lệ TB20 nhỏ hơn vì TB20 đã tăng theo
+    phiên trước: so tỷ lệ thì không phải phiên volume lớn nhất, không có SC; bật `sc_multi_raw_volume` thì có (ví dụ VCI 20/07/2026)."""
+    df = _multi_climax_frame(vols={70: 1.0, 71: 2.0, 72: 2.05})
+    res = analyze(df, _raw_cfg(raw))
+    assert res.df["vol_ratio"].iloc[72] < res.df["vol_ratio"].iloc[71]
+    scs = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert bool(scs) == raw
+    if raw:
+        assert scs[0].idx == 72 and scs[0].details["form"] == "multi_bar" and res.revision.status_of(scs[0]) == CONFIRMED
+
+
+def _undercut_frame(reclaim_close: float, reclaim_vol: float) -> pd.DataFrame:
+    """SC nhiều phiên tại phiên 72 (low 12,5), phiên 73 close 12,0 thủng đáy quá 1 ATR, phiên 74 close `reclaim_close` volume
+    `reclaim_vol` lần, rồi hồi lên."""
+    chain = [13.0 - 0.15 * (k + 1) for k in range(3)]
+    tail = [12.0, reclaim_close] + [reclaim_close + x for x in (0.3, 0.6, 0.9, 1.2, 1.4, 1.5, 1.5, 1.4, 1.4, 1.4, 1.4, 1.4)]
+    return _frame(list(np.linspace(20.0, 13.0, 70)) + chain + tail, overrides={70: 1.5, 71: 1.6, 72: 2.6, 73: 1.2, 74: reclaim_vol})
+
+
+def _undercut_cfg(on: bool) -> Config:
+    cfg = _multi_cfg(3)
+    return replace(cfg, revision=replace(cfg.revision, sc_undercut_reclaim=on))
+
+
+@pytest.mark.parametrize("on", [False, True])
+def test_phien_cau_phu_dinh_cu_thung_day_sc(on: bool) -> None:
+    """Phiên 73 close thủng đáy SC quá 1 ATR, phiên 74 là phiên cầu (volume 2,2 lần, đóng ở đỉnh) lấy lại ngưỡng: mặc định SC bị
+    bác bỏ tại 73; bật `sc_undercut_reclaim` thì SC không bị bác bỏ, đáy vùng dời xuống low phiên 73, xác nhận và có AR (ví dụ VCI 27–28/07/2026)."""
+    df = _undercut_frame(12.6, 2.2)
+    res = analyze(df, _undercut_cfg(on))
+    (sc,) = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    ars = [e for e in res.revision.events if e.kind == EventType.AR]
+    if not on:
+        assert sc.invalidated is not None and sc.invalidated.idx == 73 and not ars
+        return
+    assert res.revision.status_of(sc) == CONFIRMED and sc.details["lowest_low"] == pytest.approx(df["low"].iloc[73])
+    assert ars and all(a.idx > 74 for a in ars)
+
+
+def test_phien_sau_khong_lay_lai_thi_sc_bi_bac_bo_tai_phien_sau() -> None:
+    """Bật `sc_undercut_reclaim` mà phiên sau cú thủng không phải phiên cầu: SC bị bác bỏ, kết luận tại phiên sau (74), không phải 73."""
+    res = analyze(_undercut_frame(12.1, 0.8), _undercut_cfg(True))
+    (sc,) = [e for e in res.revision.events + res.revision.candidates if e.kind == EventType.SC]
+    assert sc.invalidated is not None and sc.invalidated.idx == 74 and "phiên sau không lấy lại" in sc.invalidated.reason
+
+
+def test_multi_bar_climax_chon_chuoi_ngan_nhat_dat_nguong() -> None:
+    from types import SimpleNamespace
+
+    from wyckoff.revision import _multi_bar_climax
+
+    c = np.array([20.0, 19.5, 18.8, 18.0])
+    h, lo, atr = c + 0.1, c - 0.1, np.full(4, 0.5)
+    vr = np.array([1.0, 1.5, 1.6, 2.5])
+    rc = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=0.0)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, rc) == (2, 3.2)                    # 2 phiên đã đủ: (19,5 − 17,9) / 0,5
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0, sc_multi_total_vol_ratio=0.0)) == (1, 4.2)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, SimpleNamespace(sc_multi_bars=0, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=0.0)) is None
+    assert _multi_bar_climax(3, h, lo, c, np.array([1.0, 1.5, 3.0, 2.5]), atr, rc) is None   # phiên cuối không có volume lớn nhất
+    total = SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=2.5, sc_multi_total_vol_ratio=5.0)
+    assert _multi_bar_climax(3, h, lo, c, vr, atr, total) == (1, 4.2)                  # 2 phiên chỉ 4,1 lần TB20, cần cả 3 phiên (5,6)
+    up = np.array([20.0, 19.5, 19.6, 18.0])
+    assert _multi_bar_climax(3, up + 0.1, up - 0.1, up, vr, atr, SimpleNamespace(sc_multi_bars=3, sc_multi_spread_atr=4.0, sc_multi_total_vol_ratio=0.0)) is None
 
 
 def test_rejected_sc_propagates_to_ar_and_st_status_only() -> None:

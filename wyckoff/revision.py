@@ -775,6 +775,72 @@ def _known_from(
             None if fail is None else (max(fail[0], b0), fail[1]))
 
 
+def _shakeout_bar(bars: list[int], low: np.ndarray, volume: np.ndarray) -> int:
+    """Phiên rũ bỏ của một cú xuyên: low thấp nhất; bằng nhau thì volume lớn hơn, rồi phiên sớm hơn."""
+    return min(bars, key=lambda j: (low[j], -volume[j], j))
+
+
+def _below_support_test(
+    b: int, parent: Event, later_scs: list[Event], sup: float, tick: float, limit: int, next_range: int, conf_md: int | None,
+    low: np.ndarray, c: np.ndarray, cp: np.ndarray, vr: np.ndarray, o: np.ndarray, atr_ref: np.ndarray, cfg: Config,
+) -> dict[str, Any]:
+    """Spring Test xuyên hỗ trợ (`spring_test_below_support`): cú xuyên bắt đầu ở b sau một Spring đã xác nhận, đáy giữ trên đáy Spring.
+    Đáy sâu hơn mà vẫn trên đáy Spring không làm thất bại, chỉ cần lấy lại hỗ trợ lần nữa. Xác nhận như Spring (phiên demand trên
+    hỗ trợ hoặc phản ứng tăng đủ xa sau khi lấy lại). `broke`: phiên thủng đáy Spring, không còn là Test. Chỉ dùng dữ liệu đến phiên đang xét."""
+    rc, sp = cfg.revision, cfg.spring
+    last = len(c) - 1
+    floor = float(parent.details["lowest_low"])
+    lowest = float(low[b])
+    cand = reclaim = conf = broke = None
+    how = ""
+    fail: tuple[int, str] | None = None
+    end = b
+    for t in range(b, last + 1):
+        end = t
+        if t > limit and reclaim is None:
+            fail = t, "hết thời hạn đánh giá range"
+            break
+        if t >= next_range:
+            fail = t, "range mới đã xác nhận"
+            break
+        if conf_md is not None and t >= conf_md:
+            fail = t, "Markdown đã xác nhận"
+            break
+        sc_new = next((s for s in later_scs if s.confirmed_idx <= t and (s.invalidated is None or s.invalidated.idx > t)), None)
+        if sc_new is not None:
+            fail = t, f"đã có SC mới {vn_ts(sc_new.date)}: cấu trúc mới"
+            break
+        if low[t] < floor - _EPS:
+            broke = t
+            fail = t, f"thủng đáy Spring {vn_num(floor)}: không còn là Test"
+            break
+        if reclaim is not None and t > reclaim and low[t] < lowest - _EPS:
+            reclaim = None            # xuống sâu hơn nhưng giữ trên đáy Spring: lần Test còn tiếp diễn
+        lowest = min(lowest, float(low[t]))
+        if reclaim is None:
+            if cand is None and (cp[t] >= sp.recovery_min_close_pos - _EPS or c[t] >= sup - _EPS):
+                cand = t
+            if c[t] >= sup + sp.recovery_min_ticks * tick - _EPS:
+                reclaim = t
+                cand = t if cand is None else cand
+            elif t - b + 1 >= rc.spring_max_bars:
+                fail = t, f"không lấy lại hỗ trợ trong {rc.spring_max_bars} phiên"
+                break
+        if reclaim is None:
+            continue
+        if _is_demand(t, vr, cp, o, c, cfg) and c[t] >= sup - _EPS:
+            conf, how = t, "phiên demand trên hỗ trợ"
+        elif c[t] >= lowest + rc.spring_reaction_atr * atr_ref[b] - _EPS:
+            conf, how = t, f"phản ứng tăng tối thiểu {vn_g(rc.spring_reaction_atr)} ATR từ đáy"
+        if conf is not None:
+            break
+        if t - reclaim >= sp.test_window:
+            fail = t, f"không có phản ứng cầu trong {sp.test_window} phiên sau khi quay lại"
+            break
+    stop = conf if conf is not None else (broke - 1 if broke is not None else end)
+    return {"cand": cand, "conf": conf, "how": how, "fail": fail, "broke": broke, "end": end, "lowest": lowest, "stop": max(stop, b)}
+
+
 def _springs(
     df: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], scs: list[Event], cfg: Config
 ) -> tuple[list[Event], list[Event], list[Event]]:
@@ -817,16 +883,53 @@ def _springs(
         kept: list[Event] = []
         b0 = max(rng.confirmed_idx + sp.min_bars_after_confirm, 1)
         b, early = _early_start(b0, rng.confirmed_idx, lambda j: low[j] < sup - pen(j) - _EPS, rc.early_penetration, last)
+        restart = -1 if early is None else early   # phiên tạo đáy mới làm Spring trước thất bại (`spring_new_low_restart`): xét như cú xuyên mới
         while b <= limit:
             eligible = x is None or b <= x or (hyp is not None and hyp.status_at(b - 1) == REJECTED)
-            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == early or low[b - 1] >= sup - pen(b - 1) - _EPS)):
+            if not (eligible and low[b] < sup - pen(b) - _EPS and (b == restart or low[b - 1] >= sup - pen(b - 1) - _EPS)):
                 b += 1
                 continue
             later_scs = [s for s in scs if s.idx >= b]
+            # Spring đã xác nhận còn hiệu lực tại b và cú xuyên này chưa thủng đáy của nó: đây là Spring Test xuyên hỗ trợ
+            parent = None if not rc.spring_test_below_support else next(
+                (s for s in reversed(kept) if s.confirmed_idx <= b and (s.invalidated is None or s.invalidated.idx > b)
+                 and b - s.confirmed_idx <= cfg.lifecycle.watch_bars and low[b] >= s.details["lowest_low"] - _EPS), None)
+            if parent is not None:
+                tb = _below_support_test(b, parent, later_scs, sup, tick, limit, next_range, conf_md, low, c, cp, vr, o, atr_ref, cfg)
+                if tb["cand"] is not None:
+                    seg = [j for j in range(b, (tb["stop"]) + 1) if low[j] < sup]
+                    at = _shakeout_bar(seg, low, volume)
+                    shake = parent.details.get("max_vol_ratio_below_support")
+                    peak_vr = float(max(vr[j] for j in seg))
+                    details = {
+                        "test_definition": "spring_test", "test_form": "below_support", "spring_date": f"{parent.date:%Y-%m-%d}",
+                        "spring_low": float(parent.details["lowest_low"]), "support": round(sup, 4), "lowest_low": tb["lowest"],
+                        "penetration_date": f"{dates[b]:%Y-%m-%d}", "max_vol_ratio_below_support": peak_vr,
+                        "vol_vs_spring": None if not shake else round(peak_vr / shake, 3),
+                        "volume_profile": None if not shake else "thấp" if peak_vr < sp.test_vol_factor * shake else "cao",
+                    }
+                    pending = StatusChange(EventStatus.CANDIDATE, tb["cand"], dates[tb["cand"]],
+                                           f"xuyên hỗ trợ, giữ trên đáy Spring {vn_num(parent.details['lowest_low'])} {vn_ts(parent.date)}")
+                    if tb["conf"] is not None:
+                        details["confirmation"] = tb["how"]
+                        tests.append(replace(_make_event(df, EventType.TEST, at, tb["conf"], rng.range_id, details),
+                                             history=(pending, StatusChange(EventStatus.CONFIRMED, tb["conf"], dates[tb["conf"]], tb["how"]))))
+                    else:
+                        fail = tb["fail"]
+                        others.append(_candidate(df, EventType.TEST, at, rng.range_id, details,
+                                                 [pending] + ([StatusChange(EventStatus.INVALIDATED, fail[0], dates[fail[0]], fail[1])] if fail else [])))
+                if tb["broke"] is not None:
+                    b = restart = tb["broke"]     # thủng đáy Spring: từ phiên đó xét như một cú xuyên mới (có thể là Spring mới)
+                    continue
+                if tb["fail"] is None and tb["conf"] is None:
+                    break                          # dữ liệu hết khi lần Test còn mở
+                b = tb["end"] + 1
+                continue
             lowest = float(low[b])
             cand = reclaim = conf = None
             how = ""
             fail: tuple[int, str] | None = None
+            new_low = False
             end = b
             for t in range(b, last + 1):
                 end = t
@@ -845,6 +948,7 @@ def _springs(
                     break
                 if reclaim is not None and t > reclaim and low[t] < lowest - _EPS:
                     fail = t, f"tạo đáy mới {vn_num(low[t])} sau khi quay lại hỗ trợ"
+                    new_low = True
                     break
                 lowest = min(lowest, float(low[t]))
                 if reclaim is None:
@@ -874,6 +978,8 @@ def _springs(
             # Cú xuyên bắt đầu trước mốc: mọi trạng thái chỉ được biết từ khi cửa sổ mở (b0)
             cand, conf, fail = _known_from(b0, cand, conf, fail)
             next_b = end + 1
+            if new_low and rc.spring_new_low_restart:
+                next_b = restart = end   # end > b khi có đáy mới (sau phiên lấy lại), nên vòng lặp luôn tiến
             if cand is None:
                 b = next_b           # breakdown thông thường, chưa từng từ chối giá thấp
                 continue
@@ -881,8 +987,9 @@ def _springs(
             seg = range(b, stop + 1)
             below = [j for j in seg if c[j] < sup]
             pen_all = [j for j in seg if low[j] < sup]
-            # Xuyên nhiều phiên: Spring đặt tại phiên xa range nhất, tức phiên có high thấp nhất. Mốc này chốt tại phiên lấy lại hỗ trợ
-            at = min(pen_all, key=lambda j: (h_[j], j)) if pen_all else b
+            # Xuyên nhiều phiên: Spring đặt tại phiên xa range nhất, tức phiên có high thấp nhất; `spring_at_lowest_low`: tại phiên rũ bỏ
+            # (low thấp nhất, bằng nhau thì volume lớn hơn). Mốc này chốt tại phiên lấy lại hỗ trợ
+            at = (_shakeout_bar(pen_all, low, volume) if rc.spring_at_lowest_low else min(pen_all, key=lambda j: (h_[j], j))) if pen_all else b
             max_vr = float(max(vr[j] for j in pen_all)) if pen_all else None
             details: dict[str, Any] = {
                 "spring_definition": "candidate_confirmed",
@@ -943,17 +1050,18 @@ def _springs(
                         and volume[t] < sp.test_vol_factor * shake_vol and spread[t] < shake_spread:
                     tests.append(_make_event(df, EventType.TEST, t, t, rng.range_id, {
                         "test_definition": "spring_test", "spring_date": f"{dates[at]:%Y-%m-%d}", "spring_low": lowest,
-                        "volume_vs_shakeout": round(float(volume[t] / shake_vol), 3), "support": round(sup, 4)}))
+                        "volume_vs_shakeout": round(float(volume[t] / shake_vol), 3), "support": round(sup, 4),
+                        **({"test_form": "near_support"} if rc.spring_test_below_support else {})}))
                     break
             b = next_b
     # Spring bị bác bỏ thì Test của nó bị bác bỏ theo
     by_spring = {(e.range_id, f"{e.date:%Y-%m-%d}"): e for e in confirmed}
     linked: list[Event] = []
     for t in tests:
-        hist = [StatusChange(EventStatus.CONFIRMED, t.idx, t.date)]
+        hist = list(t.history) or [StatusChange(EventStatus.CONFIRMED, t.idx, t.date)]
         gone = by_spring[(t.range_id, t.details["spring_date"])].invalidated
         if gone is not None:
-            at = max(gone.idx, t.idx)
+            at = max(gone.idx, t.confirmed_idx)
             hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"Spring {vn_ts(pd.Timestamp(t.details['spring_date']))} bị bác bỏ"))
         linked.append(replace(t, history=tuple(hist)))
     return confirmed, others, linked
@@ -1462,28 +1570,41 @@ def _lpsy_break(close: np.ndarray, level: float, start: int, watch: int, cfg: Co
     return None
 
 
-def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
-    """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
-    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó; lần bác bỏ muộn hơn của SOW (nếu có) được thay. Trả về (SOW, phiên bị bác bỏ)."""
+def _same_bar_conflicts(
+    df: pd.DataFrame, losers: list[Event], winners: list[Event], why: Callable[[Event], str]
+) -> tuple[list[Event], set[int]]:
+    """Hai cách đọc cùng một nến: khi sự kiện thắng (`winners`, đã xác nhận) xác nhận, sự kiện thua cùng phiên bị bác bỏ tại phiên đó;
+    lần bác bỏ muộn hơn của nó (nếu có) được thay, lần bác bỏ sớm hơn giữ nguyên. Trả về (sự kiện thua, các phiên bị bác bỏ)."""
     dates = df.index
-    sc_at = {s.idx: s for s in scs}
+    win_at = {w.idx: w for w in winners if w.confirmed_idx >= 0}
     out: list[Event] = []
     hit: set[int] = set()
-    for e in sows:
-        sc = sc_at.get(e.idx)
-        if sc is None:
+    for e in losers:
+        w = win_at.get(e.idx)
+        if w is None:
             out.append(e)
             continue
         ended = next((h for h in e.history if h.status in (EventStatus.INVALIDATED, EventStatus.REVISED)), None)
-        if ended is not None and ended.idx <= sc.confirmed_idx:
-            out.append(e)          # đã bị bác bỏ trước khi SC xác nhận
+        if ended is not None and ended.idx <= w.confirmed_idx:
+            out.append(e)          # đã bị bác bỏ trước khi sự kiện kia xác nhận
             continue
         base = [h for h in e.history if h.status not in (EventStatus.INVALIDATED, EventStatus.REVISED)]
-        at = max(sc.confirmed_idx, max(h.idx for h in base))
-        why = f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW"
-        out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why),)))
+        at = max(w.confirmed_idx, max(h.idx for h in base))
+        out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why(w)),)))
         hit.add(e.idx)
     return out, hit
+
+
+def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
+    """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
+    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó. Trả về (SOW, phiên bị bác bỏ)."""
+    return _same_bar_conflicts(df, sows, scs, lambda sc: f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW")
+
+
+def _st_spring_conflicts(df: pd.DataFrame, sts: list[Event], springs: list[Event]) -> tuple[list[Event], set[int]]:
+    """ST cùng phiên với Spring đã xác nhận (`st_spring_conflict`): range đã có hỗ trợ, cú xuyên hỗ trợ rồi lấy lại là Spring (pha C),
+    không phải ST của pha A/B. ST bị bác bỏ tại phiên Spring xác nhận."""
+    return _same_bar_conflicts(df, sts, springs, lambda sp: f"Spring {vn_ts(sp.date)} đã xác nhận cùng phiên: cú xuyên hỗ trợ range, không phải ST")
 
 
 def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -1584,6 +1705,34 @@ def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list
     return out, cands
 
 
+def _multi_bar_climax(
+    i: int, h: np.ndarray, lo: np.ndarray, c: np.ndarray, vr: np.ndarray, atr_ref: np.ndarray, rc: Any,
+    volume: np.ndarray | None = None,
+) -> tuple[int, float] | None:
+    """SC nhiều phiên (`sc_multi_bars`): cao trào bán trải trên 2..N phiên giảm liên tiếp, kết thúc ở phiên i có volume lớn nhất chuỗi.
+    Biên độ gộp tính kiểu True Range: từ max(close trước chuỗi, high cao nhất) tới low thấp nhất, theo ATR tại phiên đầu chuỗi
+    (ATR chưa bị chính chuỗi giảm làm phình). Chuỗi ngắn nhất đạt ngưỡng được chọn. Trả về (phiên đầu chuỗi, biên độ ATR) hoặc None.
+    `volume` (khi bật `sc_multi_raw_volume`): phiên cuối so volume thật với các phiên trong chuỗi thay cho tỷ lệ TB20.
+    Chỉ dùng dữ liệu đến phiên i."""
+    peak = vr if volume is None else volume
+    if rc.sc_multi_bars < 2 or c[i] >= c[i - 1] - _EPS:
+        return None
+    for k in range(2, rc.sc_multi_bars + 1):
+        s = i - k + 1
+        if s < 1 or np.isnan(atr_ref[s]) or atr_ref[s] <= 0:
+            return None
+        if c[s] >= c[s - 1] - _EPS:          # chuỗi chỉ gồm phiên close giảm
+            return None
+        if peak[s:i].max() > peak[i] + _EPS:    # phiên cuối là phiên volume lớn nhất chuỗi
+            continue
+        if rc.sc_multi_total_vol_ratio > 0 and vr[s:i + 1].sum() < rc.sc_multi_total_vol_ratio - _EPS:   # tổng volume chuỗi
+            continue
+        span = (max(c[s - 1], h[s:i + 1].max()) - lo[s:i + 1].min()) / atr_ref[s]
+        if span >= rc.sc_multi_spread_atr - _EPS:
+            return s, round(float(span), 3)
+    return None
+
+
 def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tuple[list[Event], list[Event]]:
     """SC theo định nghĩa 05/11/2026: (đã từng xác nhận, ứng viên chưa / không xác nhận). Mọi điều kiện tại t chỉ dùng dữ liệu <= t."""
     rc, sc = cfg.revision, cfg.sc
@@ -1596,6 +1745,7 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
     sma = df["sma"].to_numpy(dtype=float)
     dates = df.index
     last = len(df) - 1
+    raw_vol = df["volume"].to_numpy(dtype=float) if rc.sc_multi_raw_volume else None
     max_close = df["close"].rolling(sc.trend_lookback, min_periods=sc.trend_lookback).max().to_numpy(dtype=float)
     lowest = df["low"].rolling(sc.lowest_low_lookback, min_periods=sc.lowest_low_lookback).min().to_numpy(dtype=float)
     floors = floor_days(df, cfg.data.price_limit, cfg.data.limit_tolerance).astype(int)
@@ -1613,15 +1763,24 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             and (stage[i] == MARKDOWN or falling)
         wide = width[i] > sc.min_spread_atr and c[i] < c[i - 1]
         chain = floor_count[i] >= sc.floor_chain_min_days and cp[i] >= sc.min_close_pos
-        if not prior or vr[i] <= sc.min_vol_ratio or not (wide or chain):
+        single = vr[i] > sc.min_vol_ratio and (wide or chain)
+        multi_vol = vr[i] >= rc.sc_multi_last_vol_ratio - _EPS if rc.sc_multi_last_vol_ratio > 0 else vr[i] > sc.min_vol_ratio
+        # Phiên đủ biên độ một phiên mà thiếu volume chỉ xét dạng nhiều phiên khi bật `sc_multi_wide_low_vol` (ví dụ VCI 16/07/2026)
+        skip = single or ((wide or chain) and not rc.sc_multi_wide_low_vol)
+        multi = None if skip or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc, raw_vol)
+        # SC một phiên đủ biên độ mà volume chỉ từ `sc_low_vol_min_ratio` (ví dụ VCI 20/07/2026): chỉ xác nhận bằng phản ứng tăng mạnh
+        low_vol = bool(rc.sc_low_vol_min_ratio > 0 and wide and not single and not multi and vr[i] >= rc.sc_low_vol_min_ratio - _EPS)
+        if not prior or not (single or multi or low_vol):
             continue
         span = h[i] - lo[i]
         wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
         absorbed = bool(cp[i] >= sc.min_close_pos or wick >= 1 / 3)
         stubs.append(_make_event(df, EventType.SC, i, i, None, {
-            "sc_definition": "candidate_confirmed", "form": "wide_spread" if wide else "floor_chain",
+            "sc_definition": "candidate_confirmed", "form": "multi_bar" if multi else "wide_low_vol" if low_vol else "wide_spread" if wide else "floor_chain",
             "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]), "lower_wick": round(float(wick), 3),
             "absorption": "cùng phiên" if absorbed else "chờ phản ứng", "floor_days_before": int(floor_count[i]),
+            **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1],
+                                    "multi_bar_vol": round(float(vr[multi[0]:i + 1].sum()), 2)}),
         }))
     ar_conf = {f"{dates[r['parent'].idx]:%Y-%m-%d}": r["conf"] for r in _ar_reactions(df, stubs, "up", cfg) if r["conf"] is not None}
 
@@ -1643,24 +1802,37 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
         conf: int | None = None
         rej: tuple[int, str] | None = None
         horizon = max(rc.sc_confirm_window, cfg.ar.window)
+        waiting = False
+        expire = i + horizon                   # phiên hết hạn; thủng ở phiên cuối cửa sổ thì kết luận dời sang phiên sau
         for t in range(i + 1, min(i + horizon, last) + 1):
             if c[t] < floor - _EPS:
-                rej = t, f"close {vn_num(c[t])} thủng đáy ứng viên {vn_num(lo[i])} quá {vn_g(rc.sc_max_undercut_atr)} ATR"
+                why = f"close {vn_num(c[t])} thủng đáy ứng viên {vn_num(lo[i])} quá {vn_g(rc.sc_max_undercut_atr)} ATR"
+                if not rc.sc_undercut_reclaim:
+                    rej = t, why
+                elif t == last:
+                    waiting = True             # chờ phiên sau: có phủ định cú thủng không
+                elif _is_demand(t + 1, vr, cp, o, c, cfg) and c[t + 1] >= floor - _EPS:
+                    zone = min(zone, lo[t])    # phiên cầu lấy lại ngưỡng: rũ bỏ, đáy vùng dời xuống
+                    expire = max(expire, t + 1)
+                    continue
+                else:
+                    rej = t + 1, f"{why}, phiên sau không lấy lại"
                 break
             zone = min(zone, lo[t])
-            if ar_conf.get(day) == t:
+            strict = stub.details["form"] == "wide_low_vol"     # volume thấp: chỉ phản ứng tăng mạnh mới xác nhận
+            if ar_conf.get(day) == t and not strict:
                 how = "có Automatic Rally"
             elif t - i <= rc.sc_confirm_window:
                 if c[t] >= zone + rc.sc_reaction_atr * atr_ref[t] - _EPS:
                     how = f"phản ứng tăng mạnh: close {vn_num(c[t])} cách đáy vùng tối thiểu {vn_g(rc.sc_reaction_atr)} ATR"
-                elif stub.details["absorption"] == "cùng phiên" and t - i >= rc.sc_stabilize_bars \
+                elif not strict and stub.details["absorption"] == "cùng phiên" and t - i >= rc.sc_stabilize_bars \
                         and c[i + 1:t + 1].min() >= lo[i] - _EPS and np.nanmean(vr[i + 1:t + 1]) <= rc.sc_stabilize_vol_factor * vr[i]:
                     how = "giá ổn định, volume giảm"
             if how:
                 conf = t
                 break
-        if conf is None and rej is None and i + horizon <= last:
-            rej = i + horizon, f"không có phản ứng tăng hoặc AR trong {horizon} phiên"
+        if conf is None and rej is None and not waiting and expire <= last:
+            rej = expire, f"không có phản ứng tăng hoặc AR trong {horizon} phiên"
         details = {**stub.details, "lowest_low": float(zone)}
         if conf is None:
             hist = [pending] + ([StatusChange(EventStatus.INVALIDATED, rej[0], dates[rej[0]], rej[1])] if rej else [])
@@ -1675,16 +1847,23 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
             if peak >= level:
                 break
             if c[t] < floor - _EPS:
+                if rc.sc_undercut_reclaim:
+                    if t == last:
+                        break
+                    if _is_demand(t + 1, vr, cp, o, c, cfg) and c[t + 1] >= floor - _EPS:
+                        continue
                 after = t
                 break
             peak = max(peak, c[t])
         details["confirmation"] = how
         hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], how)]
-        if after is not None:
-            hist.append(StatusChange(EventStatus.INVALIDATED, after, dates[after], f"close {vn_num(c[after])} thủng đáy SC {vn_num(lo[i])} trước khi có AR"))
+        at = None if after is None else after + 1 if rc.sc_undercut_reclaim else after   # bật phủ định: kết luận tại phiên sau
+        if at is not None:
+            hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"close {vn_num(c[after])} thủng đáy SC {vn_num(lo[i])} trước khi có AR"
+                                     + (", phiên sau không lấy lại" if rc.sc_undercut_reclaim else "")))
         e = replace(_make_event(df, EventType.SC, i, conf, None, details), low=float(zone), history=tuple(hist))
         confirmed.append(e)
-        prev = (i, float(lo[i]), conf, after)
+        prev = (i, float(lo[i]), conf, at)
     return confirmed, others
 
 
@@ -1813,6 +1992,10 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
     atr_ref = df["atr_ref"].to_numpy(dtype=float)
     width = (df["tr"] / df["atr_ref"]).round(cfg.indicators.ratio_decimals).to_numpy(dtype=float)
     last = len(c) - 1
+    # `sc_undercut_reclaim` (phía SC): close thủng ngưỡng mà phiên sau là phiên cầu lấy lại ngưỡng thì không bác bỏ
+    reclaim = rc.sc_undercut_reclaim and side == "up"
+    vr_ = r_["vol_ratio"].to_numpy(dtype=float)
+    o_ = df["open"].to_numpy(dtype=float)
     out: list[dict[str, Any]] = []
     for par in parents:
         i = par.idx
@@ -1822,9 +2005,19 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
         t0: int | None = None
         conf: int | None = None
         rej: tuple[int, str] | None = None
+        waiting = False
+        expire = i + window + k
         for t in range(i + 1, min(i + window + k, last) + 1):
             if c[t] < floor - _EPS:
-                rej = t, "lost"
+                if reclaim and t == last:
+                    waiting = True
+                    break
+                if reclaim and _is_demand(t + 1, vr_, cp_raw, o_, c, cfg) and c[t + 1] >= floor - _EPS:
+                    if t0 is None and bottom[t] < zone - _EPS:
+                        zone, wide = float(bottom[t]), None
+                    expire = max(expire, t + 1)
+                    continue
+                rej = (t + 1 if reclaim else t), "lost"
                 break
             if t0 is None:
                 if t > i + window:
@@ -1841,9 +2034,10 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
                 break
         if t0 is None:
             continue
-        if conf is None and rej is None and i + window + k <= last:
-            rej = i + window + k, "no_swing"
-        moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last)
+        if conf is None and rej is None and not waiting and expire <= last:
+            rej = expire, "no_swing"
+        moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last,
+                                                                                rc.ar_extend_min_atr)
         out.append({"parent": par, "wide": wide, "t0": t0, "conf": conf, "peak": None if conf is None else conf - k, "zone": sign * zone, "rej": rej,
                     "moves": moves})
     return out
@@ -1851,18 +2045,18 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
 
 def _ar_moves(
     c: np.ndarray, top: np.ndarray, bottom: np.ndarray, atr_ref: np.ndarray, peak: int, conf: int, max_peak: int, k: int,
-    floor: float, zone: float, band: float, last: int,
+    floor: float, zone: float, band: float, last: int, min_atr: float = 0.0,
 ) -> list[tuple[int, int]]:
     """AR kéo dài (`ar_extend`): nhịp phản ứng sau cao trào chưa kết thúc ở pivot đầu tiên nếu giá còn tạo đỉnh cao hơn trước khi
     quay về vùng cao trào. Từ sau phiên xác nhận, mỗi pivot `k` phiên mỗi bên cao hơn đỉnh hiện tại, với đỉnh nằm trong cửa sổ AR
-    (`max_peak`), là một lần dời. Dừng khi low về dải ST quanh đáy SC (`zone` + `band` ATR) hoặc close mất vùng cao trào.
+    (`max_peak`) và vượt đỉnh hiện tại tối thiểu `min_atr` ATR (`ar_extend_min_atr`, ATR tại đỉnh mới), là một lần dời. Dừng khi low về dải ST quanh đáy SC (`zone` + `band` ATR) hoặc close mất vùng cao trào.
     Trả về [(phiên đỉnh mới, phiên biết)]; chỉ dùng dữ liệu đến phiên đang xét. Phía BC truyền giá đổi dấu."""
     moves: list[tuple[int, int]] = []
     for t in range(conf + 1, min(max_peak + k, last) + 1):
         if c[t] < floor - _EPS or bottom[t] <= zone + band * atr_ref[t] + _EPS:
             break
         p = t - k
-        if peak < p <= max_peak and top[p] > top[peak] + _EPS and top[p] > top[p - k:p].max() + _EPS and top[p] >= top[p + 1:t + 1].max() - _EPS:
+        if peak < p <= max_peak and top[p] > top[peak] + min_atr * atr_ref[p] + _EPS and top[p] > top[p - k:p].max() + _EPS and top[p] >= top[p + 1:t + 1].max() - _EPS:
             moves.append((p, t))
             peak = p
     return moves
@@ -3020,6 +3214,9 @@ def build_revision(
     # ST chỉ tìm sau AR cuối của mỗi cao trào: AR đã dời lên đỉnh cao hơn (REVISED) không còn là mốc
     live_ars = [a for a in ars_raw if not any(h.status == EventStatus.REVISED for h in a.history)]
     sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, live_ars, cfg)
+    if cfg.revision.st_spring_conflict:
+        sts_raw = _st_spring_conflicts(df, sts_raw, springs)[0]
+        st_others = _st_spring_conflicts(df, st_others, springs)[0]
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")
