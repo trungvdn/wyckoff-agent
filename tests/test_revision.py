@@ -55,7 +55,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
                   spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
-                  sc_multi_bars=0)
+                  sc_multi_bars=0, st_spring_conflict=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -260,6 +260,30 @@ def test_sow_da_bac_bo_truoc_sc_hoac_khac_phien_giu_nguyen() -> None:
     assert out is sow and not hit
     (out,), hit = _sow_sc_conflicts(df, [replace(sow, idx=41)], [sc])
     assert not hit and out.history == sow.history
+
+
+def test_st_cung_phien_spring_da_xac_nhan_bi_bac_bo() -> None:
+    """ST và Spring cùng nến: khi Spring xác nhận, ST bị bác bỏ tại phiên đó; ST khác phiên giữ nguyên."""
+    from wyckoff.revision import _st_spring_conflicts
+
+    df, st, sp = _sow_sc_pair([(EventStatus.CANDIDATE, 39), (EventStatus.CONFIRMED, 40)], sc_conf=50)
+    st, sp = replace(st, kind=EventType.ST), replace(sp, kind=EventType.SPRING)
+    (out,), hit = _st_spring_conflicts(df, [st], [sp])
+    assert hit == {40} and out.history[-1].status == EventStatus.INVALIDATED and out.history[-1].idx == 50
+    assert "Spring" in out.history[-1].reason and out.history[:2] == st.history
+    (out,), hit = _st_spring_conflicts(df, [replace(st, idx=41)], [sp])
+    assert not hit and out.history == st.history
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_st_spring_conflict_cong_tac_trong_build_revision(monkeypatch, on: bool) -> None:
+    import wyckoff.revision as rv
+
+    called = []
+    real = rv._st_spring_conflicts
+    monkeypatch.setattr(rv, "_st_spring_conflicts", lambda *a: called.append(1) or real(*a))
+    analyze(make_wyckoff_accumulation(), replace(Config(), revision=replace(Config().revision, st_spring_conflict=on)))
+    assert bool(called) == on
 
 
 @pytest.mark.parametrize("on", [True, False])

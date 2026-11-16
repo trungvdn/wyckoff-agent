@@ -1570,28 +1570,41 @@ def _lpsy_break(close: np.ndarray, level: float, start: int, watch: int, cfg: Co
     return None
 
 
-def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
-    """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
-    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó; lần bác bỏ muộn hơn của SOW (nếu có) được thay. Trả về (SOW, phiên bị bác bỏ)."""
+def _same_bar_conflicts(
+    df: pd.DataFrame, losers: list[Event], winners: list[Event], why: Callable[[Event], str]
+) -> tuple[list[Event], set[int]]:
+    """Hai cách đọc cùng một nến: khi sự kiện thắng (`winners`, đã xác nhận) xác nhận, sự kiện thua cùng phiên bị bác bỏ tại phiên đó;
+    lần bác bỏ muộn hơn của nó (nếu có) được thay, lần bác bỏ sớm hơn giữ nguyên. Trả về (sự kiện thua, các phiên bị bác bỏ)."""
     dates = df.index
-    sc_at = {s.idx: s for s in scs}
+    win_at = {w.idx: w for w in winners if w.confirmed_idx >= 0}
     out: list[Event] = []
     hit: set[int] = set()
-    for e in sows:
-        sc = sc_at.get(e.idx)
-        if sc is None:
+    for e in losers:
+        w = win_at.get(e.idx)
+        if w is None:
             out.append(e)
             continue
         ended = next((h for h in e.history if h.status in (EventStatus.INVALIDATED, EventStatus.REVISED)), None)
-        if ended is not None and ended.idx <= sc.confirmed_idx:
-            out.append(e)          # đã bị bác bỏ trước khi SC xác nhận
+        if ended is not None and ended.idx <= w.confirmed_idx:
+            out.append(e)          # đã bị bác bỏ trước khi sự kiện kia xác nhận
             continue
         base = [h for h in e.history if h.status not in (EventStatus.INVALIDATED, EventStatus.REVISED)]
-        at = max(sc.confirmed_idx, max(h.idx for h in base))
-        why = f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW"
-        out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why),)))
+        at = max(w.confirmed_idx, max(h.idx for h in base))
+        out.append(replace(e, history=tuple(base) + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why(w)),)))
         hit.add(e.idx)
     return out, hit
+
+
+def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> tuple[list[Event], set[int]]:
+    """SOW cùng phiên với SC đã xác nhận: cùng một nến không thể vừa là cung kiểm soát vừa là cung cạn kiệt. Khi SC xác nhận
+    (giá phản ứng tăng), cách đọc SOW bị bác bỏ tại phiên đó. Trả về (SOW, phiên bị bác bỏ)."""
+    return _same_bar_conflicts(df, sows, scs, lambda sc: f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW")
+
+
+def _st_spring_conflicts(df: pd.DataFrame, sts: list[Event], springs: list[Event]) -> tuple[list[Event], set[int]]:
+    """ST cùng phiên với Spring đã xác nhận (`st_spring_conflict`): range đã có hỗ trợ, cú xuyên hỗ trợ rồi lấy lại là Spring (pha C),
+    không phải ST của pha A/B. ST bị bác bỏ tại phiên Spring xác nhận."""
+    return _same_bar_conflicts(df, sts, springs, lambda sp: f"Spring {vn_ts(sp.date)} đã xác nhận cùng phiên: cú xuyên hỗ trợ range, không phải ST")
 
 
 def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -3153,6 +3166,9 @@ def build_revision(
     # ST chỉ tìm sau AR cuối của mỗi cao trào: AR đã dời lên đỉnh cao hơn (REVISED) không còn là mốc
     live_ars = [a for a in ars_raw if not any(h.status == EventStatus.REVISED for h in a.history)]
     sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, live_ars, cfg)
+    if cfg.revision.st_spring_conflict:
+        sts_raw = _st_spring_conflicts(df, sts_raw, springs)[0]
+        st_others = _st_spring_conflicts(df, st_others, springs)[0]
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")

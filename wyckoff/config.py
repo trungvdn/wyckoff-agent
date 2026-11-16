@@ -345,6 +345,7 @@ class RevisionConfig:
     sc_reaction_atr: float = 2.0      # phản ứng tăng mạnh: close >= đáy vùng + 2 ATR
     sc_stabilize_bars: int = 5        # ổn định: tối thiểu 5 phiên không có close dưới đáy ứng viên ...
     sc_stabilize_vol_factor: float = 0.5  # ... và volume TB <= 0,5 x volume ứng viên
+    st_spring_conflict: bool = False  # ST cùng phiên với Spring đã xác nhận bị bác bỏ tại phiên Spring xác nhận (v3: true, 16/11/2026)
     sc_multi_bars: int = 0            # SC nhiều phiên: 2..N phiên giảm liên tiếp kết thúc ở phiên volume đột biến; 0 = tắt (v3: 3, 16/11/2026)
     sc_multi_spread_atr: float = 2.5  # ... biên độ gộp (từ close trước chuỗi hoặc high cao nhất tới low thấp nhất) >= 2,5 ATR tại phiên đầu chuỗi
     # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`

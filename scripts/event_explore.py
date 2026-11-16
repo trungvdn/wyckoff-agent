@@ -13,6 +13,7 @@
     python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
     python scripts/event_explore.py --event springtest --cache-dir output/h8/cache  # Spring tại phiên low thấp nhất, Spring Test xuyên hỗ trợ: bật so với tắt
     python scripts/event_explore.py --event scmulti --cache-dir output/h8/cache     # SC nhiều phiên: bật so với tắt
+    python scripts/event_explore.py --event stspring --cache-dir output/h8/cache    # ST trùng phiên Spring đã xác nhận
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -450,6 +451,37 @@ def scmulti_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def stspring_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """ST cùng phiên với Spring đã xác nhận bị bác bỏ (16/11/2026, `st_spring_conflict`). Mọi ST từng xác nhận từ 2018;
+    `lost`: close dưới giá kiểm tra (`test_price`) trong `horizon` phiên sau xác nhận ST."""
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    rows: list[dict] = []
+    for e in res.revision.events:
+        if e.kind == EventType.ST and dates[e.idx] >= START:
+            hit = e.invalidated is not None and "Spring" in e.invalidated.reason
+            rows.append({"group": "st_spring" if hit else "st_other", **_after(close, e.confirmed_idx, float(e.details["test_price"]), horizon, below=True)})
+    return rows
+
+
+def stspring_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["full", "lost", "ret"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def line(name: str, g: str) -> str:
+        a, b = real[real["group"] == g], plc[plc["group"] == g]
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |"
+
+    return [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận ST.", "",
+            f"| ST từng xác nhận | n, thật / placebo | Close dưới giá kiểm tra (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|",
+            line("Trùng phiên Spring đã xác nhận (bị bác bỏ)", "st_spring"), line("Còn lại", "st_other")]
+
+
 _SC_CONFLICT = "đã xác nhận cùng phiên"
 
 
@@ -489,7 +521,7 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -870,7 +902,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report}
 
 
 def main() -> None:

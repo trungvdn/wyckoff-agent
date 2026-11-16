@@ -435,6 +435,8 @@ Ngưỡng vùng, volume, biên độ trong `STConfig` và `DistributionConfig`; 
 
 Sự kiện đặt tại phiên có điểm kiểm tra sâu nhất. Xuyên sâu hơn vùng thì không phải ST; hành vi đó được xét theo Spring, UTAD. ST gắn với range đã xác nhận tại lúc biết sự kiện. ST thất bại không làm đổi nhãn Accumulation, Distribution.
 
+**ST trùng phiên Spring (16/11/2026, chỉ dashboard, `revision.st_spring_conflict`, bật trong `config/v3.yaml`):** cùng một nến có thể vừa về vùng đáy SC (ST) vừa xuyên hỗ trợ của range đã xác nhận rồi được lấy lại (Spring). Khi Spring cùng phiên xác nhận, ST bị bác bỏ tại phiên đó với lý do "Spring ... đã xác nhận cùng phiên: cú xuyên hỗ trợ range, không phải ST": range đã có hỗ trợ thì cú xuyên này là pha C, không phải kiểm tra của pha A/B. ST đã bị bác bỏ trước đó giữ nguyên. Ví dụ VIX: phiên 09/10/2026 low 11,00 bằng đáy SC 22/07 và thủng hỗ trợ 12,29; ST xác nhận ngày 09/10, bị bác bỏ ngày 21/10 khi Spring 09/10 xác nhận.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Lợi suất và "mất đáy, đỉnh" đo trong 60 phiên sau xác nhận. Dòng ST(d) đo ngày 06/11/2026 khi còn dựa vào BC cũ; số ST(d) theo BC mới ở mục BC.
@@ -457,6 +459,15 @@ So sánh các SC có AR, đo sau 60 phiên kể từ AR xác nhận:
 - Nhóm chưa có ST tốt hơn rõ, nhưng một phần là cơ học: giá chưa quay lại vùng SC thì còn cách đáy SC xa hơn. Đây không phải bằng chứng rằng ST có hại.
 - Sau ST(d), lợi suất dương và cao hơn placebo, nên ST(d) không cho thấy giá giảm tiếp.
 - Chỉ 6,4% ST của nhật ký trùng phiên với ST mới (ST(d) 11,0%), vì sự kiện mới đặt ở điểm kiểm tra sâu nhất nên con số này không đo được độ khớp của hai định nghĩa.
+
+**ST trùng phiên Spring (16/11/2026):** `python scripts/event_explore.py --event stspring --cache-dir output/h8/cache`, `config/v3.yaml`. ST từng xác nhận từ 2018; "close dưới giá kiểm tra" trong 60 phiên sau xác nhận ST.
+
+| ST từng xác nhận | n, thật / placebo | Close dưới giá kiểm tra, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|
+| Trùng phiên Spring đã xác nhận (bị bác bỏ) | 40 / 100 | 37,1 / 59,0 | +11,0 / +8,4 |
+| Còn lại | 525 / 826 | 68,3 / 70,1 | +0,4 / +0,8 |
+
+- Hiếm: 7,1% ST từng xác nhận trùng phiên Spring (placebo 10,8%). Nhóm này giữ giá tốt hơn hẳn nhóm còn lại và tốt hơn placebo, đúng với cách đọc là Spring đã xác nhận (giá đã lấy lại hỗ trợ), không phải ST. Mẫu 40 ca, là số đo khám phá.
 
 ### Phạm vi
 
@@ -683,7 +694,7 @@ PS, AR, ST của một SC bị bác bỏ cũng bị bác bỏ theo. Trên biểu
 | Volume | Phiên cuối có volume tương đối lớn nhất chuỗi và > 2 lần TB20; SC đặt tại phiên này |
 | Biên độ gộp | Từ max(close trước chuỗi, high cao nhất chuỗi) tới low thấp nhất chuỗi, >= 2,5 ATR tính tại phiên đầu chuỗi. Chuỗi ngắn nhất đạt ngưỡng được chọn |
 
-`form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi) và `multi_bar_atr` (biên độ gộp). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10.
+`form` ghi `multi_bar`, kèm `multi_bar_start` (phiên đầu chuỗi) và `multi_bar_atr` (biên độ gộp). Xác nhận, bác bỏ, gộp như SC một phiên. Ví dụ VIX: 20–22/07/2026 giảm 13,10 -> 11,52, các phiên có True Range 1,48 / 1,35 / 1,32 ATR, phiên 22/07 volume 2,38 lần TB20. Trước đây không có SC nên không có AR, ST. Nay có SC 22/07 (biên độ gộp 2,80 ATR), xác nhận 30/07; AR dời từ 05/08 lên 11/08 rồi 27/08 (14,65, trùng kháng cự range); ST 09/10 bị bác bỏ vì trùng phiên Spring 09/10 (mục ST).
 
 ### Số đo khám phá
 
