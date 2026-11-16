@@ -257,6 +257,7 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   ar_min_close_pos: 0.5      #   đóng cửa ở nửa thuận chiều của phiên
   ar_min_displacement_atr: 2.0   #   ứng viên: close rời đáy SC / đỉnh BC tối thiểu 2 ATR
   ar_extend: false           #   true: đỉnh swing cao hơn trước khi giá về vùng SC (dải ST), trong cửa sổ AR, thì AR dời lên đỉnh mới
+  ar_extend_min_atr: 0.0     #   ... chỉ dời khi đỉnh mới vượt đỉnh AR hiện tại tối thiểu mức này x ATR; 0 = cao hơn là đủ
   st_reaction_atr: 1.0       # ST (docs/event-definitions.md): close phản ứng tối thiểu 1 ATR khỏi điểm kiểm tra
   st_confirm_bars: 10        #   trong 10 phiên từ khi bắt đầu kiểm tra
   spring_window: 30          # Spring kéo dài: trong 30 phiên sau phiên xác nhận thoát xuống
@@ -296,6 +297,7 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   sc_multi_wide_low_vol: false   #   ... xét cả phiên đủ biên độ một phiên nhưng thiếu volume (đo kém placebo, để tắt)
   sc_multi_raw_volume: false     #   ... phiên cuối volume lớn nhất chuỗi so bằng volume thật thay cho tỷ lệ TB20
   sc_undercut_reclaim: false     # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ
+  sc_low_vol_min_ratio: 0.0      # SC một phiên đủ biên độ, volume từ mức này đến 2 lần TB20: chỉ xác nhận bằng phản ứng tăng mạnh; 0 = tắt
   utad_watch_bars: 60        # UT/UTAD: theo dõi close vượt đỉnh upthrust 60 phiên
 
 lifecycle:                   # vòng đời event (quy chuẩn 04/11/2026) – chỉ ghi trạng thái, không đổi pha/tin cậy/backtest

@@ -1768,13 +1768,15 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
         # Phiên đủ biên độ một phiên mà thiếu volume chỉ xét dạng nhiều phiên khi bật `sc_multi_wide_low_vol` (ví dụ VCI 16/07/2026)
         skip = single or ((wide or chain) and not rc.sc_multi_wide_low_vol)
         multi = None if skip or not prior or not multi_vol else _multi_bar_climax(i, h, lo, c, vr, atr_ref, rc, raw_vol)
-        if not prior or not (single or multi):
+        # SC một phiên đủ biên độ mà volume chỉ từ `sc_low_vol_min_ratio` (ví dụ VCI 20/07/2026): chỉ xác nhận bằng phản ứng tăng mạnh
+        low_vol = bool(rc.sc_low_vol_min_ratio > 0 and wide and not single and not multi and vr[i] >= rc.sc_low_vol_min_ratio - _EPS)
+        if not prior or not (single or multi or low_vol):
             continue
         span = h[i] - lo[i]
         wick = (min(o[i], c[i]) - lo[i]) / span if span > 0 else 0.0
         absorbed = bool(cp[i] >= sc.min_close_pos or wick >= 1 / 3)
         stubs.append(_make_event(df, EventType.SC, i, i, None, {
-            "sc_definition": "candidate_confirmed", "form": "multi_bar" if multi else "wide_spread" if wide else "floor_chain",
+            "sc_definition": "candidate_confirmed", "form": "multi_bar" if multi else "wide_low_vol" if low_vol else "wide_spread" if wide else "floor_chain",
             "decline_from_high": round(float(decline), 4), "width_atr": float(width[i]), "lower_wick": round(float(wick), 3),
             "absorption": "cùng phiên" if absorbed else "chờ phản ứng", "floor_days_before": int(floor_count[i]),
             **({} if not multi else {"multi_bar_start": f"{dates[multi[0]]:%Y-%m-%d}", "multi_bar_atr": multi[1],
@@ -1817,12 +1819,13 @@ def _selling_climaxes(df: pd.DataFrame, stages: StageResult, cfg: Config) -> tup
                     rej = t + 1, f"{why}, phiên sau không lấy lại"
                 break
             zone = min(zone, lo[t])
-            if ar_conf.get(day) == t:
+            strict = stub.details["form"] == "wide_low_vol"     # volume thấp: chỉ phản ứng tăng mạnh mới xác nhận
+            if ar_conf.get(day) == t and not strict:
                 how = "có Automatic Rally"
             elif t - i <= rc.sc_confirm_window:
                 if c[t] >= zone + rc.sc_reaction_atr * atr_ref[t] - _EPS:
                     how = f"phản ứng tăng mạnh: close {vn_num(c[t])} cách đáy vùng tối thiểu {vn_g(rc.sc_reaction_atr)} ATR"
-                elif stub.details["absorption"] == "cùng phiên" and t - i >= rc.sc_stabilize_bars \
+                elif not strict and stub.details["absorption"] == "cùng phiên" and t - i >= rc.sc_stabilize_bars \
                         and c[i + 1:t + 1].min() >= lo[i] - _EPS and np.nanmean(vr[i + 1:t + 1]) <= rc.sc_stabilize_vol_factor * vr[i]:
                     how = "giá ổn định, volume giảm"
             if how:
@@ -2033,7 +2036,8 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
             continue
         if conf is None and rej is None and not waiting and expire <= last:
             rej = expire, "no_swing"
-        moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last)
+        moves = [] if conf is None or not rc.ar_extend else _ar_moves(c, top, bottom, atr_ref, conf - k, conf, i + window, k, floor, zone, band, last,
+                                                                                rc.ar_extend_min_atr)
         out.append({"parent": par, "wide": wide, "t0": t0, "conf": conf, "peak": None if conf is None else conf - k, "zone": sign * zone, "rej": rej,
                     "moves": moves})
     return out
@@ -2041,18 +2045,18 @@ def _ar_reactions(df: pd.DataFrame, parents: list[Event], side: str, cfg: Config
 
 def _ar_moves(
     c: np.ndarray, top: np.ndarray, bottom: np.ndarray, atr_ref: np.ndarray, peak: int, conf: int, max_peak: int, k: int,
-    floor: float, zone: float, band: float, last: int,
+    floor: float, zone: float, band: float, last: int, min_atr: float = 0.0,
 ) -> list[tuple[int, int]]:
     """AR kéo dài (`ar_extend`): nhịp phản ứng sau cao trào chưa kết thúc ở pivot đầu tiên nếu giá còn tạo đỉnh cao hơn trước khi
     quay về vùng cao trào. Từ sau phiên xác nhận, mỗi pivot `k` phiên mỗi bên cao hơn đỉnh hiện tại, với đỉnh nằm trong cửa sổ AR
-    (`max_peak`), là một lần dời. Dừng khi low về dải ST quanh đáy SC (`zone` + `band` ATR) hoặc close mất vùng cao trào.
+    (`max_peak`) và vượt đỉnh hiện tại tối thiểu `min_atr` ATR (`ar_extend_min_atr`, ATR tại đỉnh mới), là một lần dời. Dừng khi low về dải ST quanh đáy SC (`zone` + `band` ATR) hoặc close mất vùng cao trào.
     Trả về [(phiên đỉnh mới, phiên biết)]; chỉ dùng dữ liệu đến phiên đang xét. Phía BC truyền giá đổi dấu."""
     moves: list[tuple[int, int]] = []
     for t in range(conf + 1, min(max_peak + k, last) + 1):
         if c[t] < floor - _EPS or bottom[t] <= zone + band * atr_ref[t] + _EPS:
             break
         p = t - k
-        if peak < p <= max_peak and top[p] > top[peak] + _EPS and top[p] > top[p - k:p].max() + _EPS and top[p] >= top[p + 1:t + 1].max() - _EPS:
+        if peak < p <= max_peak and top[p] > top[peak] + min_atr * atr_ref[p] + _EPS and top[p] > top[p - k:p].max() + _EPS and top[p] >= top[p + 1:t + 1].max() - _EPS:
             moves.append((p, t))
             peak = p
     return moves

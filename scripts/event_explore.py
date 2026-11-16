@@ -463,8 +463,18 @@ _SCVOL_VARIANTS = {
 
 
 def scvol_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
-    """SC nhiều phiên so volume thật, phiên cầu phủ định cú thủng đáy SC (16/11/2026): so từng biến thể với v3. Mọi SC từ 2018 (bỏ ca gộp);
-    `new`: phiên SC không có ở v3 hoặc có mà chưa từng xác nhận. `lost`: close dưới đáy SC (`lowest_low`) trong `horizon` phiên sau xác nhận."""
+    """SC nhiều phiên so volume thật, phiên cầu phủ định cú thủng đáy SC (16/11/2026): so từng biến thể với v3."""
+    return _sc_variant_rows(res, horizon, _SCVOL_VARIANTS)
+
+
+def sclowvol_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SC một phiên đủ biên độ, volume 1,5–2 lần TB20, chỉ xác nhận bằng phản ứng tăng mạnh (16/11/2026): so với v3."""
+    return _sc_variant_rows(res, horizon, {"lowvol": {"sc_low_vol_min_ratio": 1.5}})
+
+
+def _sc_variant_rows(res, horizon: int, variants: dict[str, dict]) -> list[dict]:  # noqa: ANN001
+    """Mọi SC từ 2018 (bỏ ca gộp) của v3 và từng biến thể; `new`: SC đã xác nhận mà v3 không có hoặc chưa từng xác nhận.
+    `lost`: close dưới đáy SC (`lowest_low`) trong `horizon` phiên sau xác nhận. Đếm AR, ST của mỗi lần chạy."""
     cfg = load_config(str(CONFIG))
     raw = res.df[["open", "high", "low", "close", "volume"]]
     close = res.df["close"].to_numpy(dtype=float)
@@ -477,7 +487,7 @@ def scvol_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     base = scs(res)
     base_ok = {i for i, e in base.items() if e.confirmed_idx >= 0}
     rows: list[dict] = []
-    for name, kw in [("v3", None), *_SCVOL_VARIANTS.items()]:
+    for name, kw in [("v3", None), *variants.items()]:
         r = res if kw is None else analyze(raw, replace(cfg, revision=replace(cfg.revision, **kw)))
         for i, e in scs(r).items():
             ok = e.confirmed_idx >= 0
@@ -506,11 +516,14 @@ def scvol_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
         return d[d["new"] == True] if new else d  # noqa: E712
 
     names = {"v3": "v3 hiện tại", "raw": "+ so volume thật", "raw_wide": "+ so volume thật, xét cả phiên đủ biên độ",
-             "reclaim": "+ phiên cầu phủ định cú thủng", "all": "cả ba"}
+             "reclaim": "+ phiên cầu phủ định cú thủng", "all": "cả ba",
+             "lowvol": "+ SC một phiên volume 1,5–2 lần, chỉ xác nhận bằng phản ứng mạnh"}
     L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
          "| Biến thể | SC đã xác nhận, thật / placebo | Close dưới đáy SC (%) | Lợi suất (%) | SC xác nhận mới so với v3 | Close dưới đáy, mới (%) | Lợi suất, mới (%) | AR, ST thật |",
          "|---|---|---|---|---|---|---|---|"]
     for v, name in names.items():
+        if not (real["variant"] == v).any():
+            continue
         a, b = stats(sel(real, v)), stats(sel(plc, v))
         na, nb = stats(sel(real, v, True)), stats(sel(plc, v, True))
         ar = int(((real["group"] == "ar") & (real["variant"] == v)).sum())
@@ -554,6 +567,13 @@ def stspring_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 _SC_CONFLICT = "đã xác nhận cùng phiên"
 
 
+def armargin_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """AR chỉ dời khi đỉnh mới vượt AR hiện tại từ 0,5 ATR (16/11/2026, `ar_extend_min_atr`): "new" là v3 bật khóa, "old" là v3."""
+    cfg = load_config(str(CONFIG))
+    new = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, ar_extend_min_atr=0.5)))
+    return _ar_compare_rows(new, res, horizon)
+
+
 def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """AR dời lên đỉnh nhịp phản ứng cao hơn trước ST, SOW trùng phiên SC (16/11/2026): so v3 với chính v3 khi tắt `ar_extend` và
     `sow_sc_conflict`. AR đang hiệu lực (không REVISED): `lost` = close vượt `ar_high` (AR(d): xuống dưới `ar_low`) trong `horizon` phiên
@@ -561,6 +581,10 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     cfg = load_config(str(CONFIG))
     off = analyze(res.df[["open", "high", "low", "close", "volume"]],
                   replace(cfg, revision=replace(cfg.revision, ar_extend=False, sow_sc_conflict=False)))
+    return _ar_compare_rows(res, off, horizon)
+
+
+def _ar_compare_rows(res, off, horizon: int) -> list[dict]:  # noqa: ANN001
     close = res.df["close"].to_numpy(dtype=float)
     dates = res.df.index
     rows: list[dict] = []
@@ -591,7 +615,7 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
-          "scvol": scvol_rows}
+          "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -972,7 +996,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report}
 
 
 def main() -> None:

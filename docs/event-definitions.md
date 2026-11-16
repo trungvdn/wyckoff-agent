@@ -578,6 +578,8 @@ Không đạt ứng viên thì không có sự kiện nào, nên hồi nhẹ kh�
 
 **AR kéo dài** (từ 16/11/2026, khóa `revision.ar_extend`, bật trong `config/v3.yaml`): nhịp phản ứng sau cao trào chưa kết thúc ở đỉnh pivot đầu tiên nếu giá còn lên đỉnh cao hơn trước khi quay về vùng cao trào. Sau khi AR xác nhận, mỗi đỉnh pivot 3 phiên mỗi bên cao hơn `ar_high` hiện tại, nằm trong 30 phiên sau SC, là một lần dời: AR mới đặt ở đỉnh đó (biết sau 3 phiên), `ar_high` và `rally_atr` cập nhật, `extended_from` ghi ngày AR đầu. AR cũ giữ lịch sử xác nhận và kết thúc bằng "dời lên đỉnh nhịp phản ứng ...", hiển thị như sự kiện đã bị bác bỏ. Dừng xét dời khi low về dải ST quanh đáy SC (đáy SC + `st.band_above_atr` ATR) hoặc close thủng đáy SC quá 1 ATR, vì từ đó giá đang kiểm tra lại (ST). ST chỉ được tìm sau AR cuối. Phía BC đối xứng (đáy thấp hơn, dải `distribution.st_band_below_atr`). Ví dụ SSI: SC 20/07/2026 (đáy 17,34), AR đầu 13/08 (20,38), giá chưa về vùng SC và lên 21,75 ngày 27/08, nên AR dời lên 27/08, biết ngày 04/09.
 
+**Ngưỡng dời AR** (từ 16/11/2026, `revision.ar_extend_min_atr` = 0,5 trong `config/v3.yaml`, mặc định 0 = cao hơn là đủ): đỉnh mới chỉ là lần dời khi vượt `ar_high` hiện tại tối thiểu 0,5 ATR (ATR tại đỉnh mới); phía BC đối xứng. Đỉnh chỉ nhích hơn chút ít rồi quay lại range là kiểm tra lại đỉnh AR, không phải nhịp phản ứng mới. Ví dụ VCI: AR 05/08 (22,25) dời lên 11/08 (22,85, vượt 0,67 ATR); 28/08 (23,15) chỉ vượt 0,39 ATR nên AR giữ ở 11/08. SSI vẫn dời 13/08 -> 27/08.
+
 ### Số đo khám phá
 
 Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫu cũ, không phải kiểm định. Các cột cuối đo trong 60 phiên sau xác nhận. Dòng AR(d) đo ngày 06/11/2026 khi còn dựa vào BC cũ; số AR(d) theo BC mới ở mục BC.
@@ -608,6 +610,17 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - Khoảng 39% AR và 41% AR(d) dời ít nhất một lần, tỷ lệ gần như nhau trên placebo: việc dời là hệ quả hình học của nhịp phản ứng nhiều đỉnh, không riêng dữ liệu thật.
 - Biên AR bị phá ít hơn khoảng 11–13 điểm phần trăm khi bật, nhưng placebo giảm tương tự (10–11 điểm): biên cao hơn thì khó phá hơn, không phải lợi thế thống kê. Thay đổi này để nhãn khớp cách đọc biểu đồ (đỉnh nhịp phản ứng thật), không dựa trên số đo.
 - ST từng xác nhận tăng nhẹ (thật 950 -> 994, placebo 1.350 -> 1.416) vì ST được tìm sau AR cuối.
+
+**Ngưỡng dời AR 0,5 ATR (16/11/2026):** `python scripts/event_explore.py --event armargin --cache-dir output/h8/cache`, so v3 lúc đo ("khi tắt") với v3 thêm `ar_extend_min_atr` 0,5 ("khi bật").
+
+| Nhóm | n, thật / placebo | Số phiên từ cao trào tới AR (trung vị) | Phá biên, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|---|
+| AR khi tắt | 1.178 / 1.380 | 14 / 14 | 61,8 / 63,2 | +3,1 / +2,0 |
+| AR khi bật | 1.178 / 1.380 | 13 / 14 | 62,6 / 63,6 | +3,0 / +2,0 |
+| AR(d) khi tắt | 1.039 / 902 | 11 / 12 | 53,4 / 57,0 | +9,3 / +5,1 |
+| AR(d) khi bật | 1.039 / 902 | 9 / 11 | 55,5 / 58,5 | +9,1 / +5,2 |
+
+- Số đo gần như không đổi (chênh dưới 2 điểm phần trăm, placebo đổi tương tự): ngưỡng là lựa chọn định nghĩa cho đúng cách đọc biểu đồ, không tạo hay mất lợi thế thống kê.
 
 ### Phạm vi
 
@@ -742,6 +755,7 @@ Khoảng 55% ứng viên được xác nhận, trên cả dữ liệu thật và
 | Cả ba | 1.495 / 1.576 | 45,9 / 56,2 | +6,3 / +3,8 | 209 / 73 | 46,8 / 58,3 | +5,6 / +6,1 |
 
   So volume thật và phiên cầu phủ định đều thêm ít SC nhưng vượt placebo rõ (mẫu nhỏ: 19 và 42 ca thật); xét cả phiên đủ biên độ lại kém placebo về lợi suất như lần đo trước nên vẫn tắt. AR thật 1.773 -> 1.796 (so volume thật), 1.846 (phủ định); ST 600 -> 605, 623. Ví dụ VCI 16–20/07/2026: volume thật 20/07 (14,31 triệu) lớn hơn 16/07 (14,09 triệu) nhưng tỷ lệ TB20 nhỏ hơn (1,88 so với 1,97); 27/07 close 18,45 thủng đáy 19,80 quá 1 ATR, 28/07 phiên cầu (1,86 lần, close ở đỉnh) lấy lại. Chỉ khi bật cả ba khóa mới có SC 20/07 (xác nhận 29/07, AR 28/08 tại 23,15, ST 06/10); với hai khóa bật, VCI vẫn không có SC vì 20/07 tự đủ biên độ một phiên mà thiếu volume.
+- **SC một phiên volume thấp** (16/11/2026, `revision.sc_low_vol_min_ratio` = 1,5 trong `config/v3.yaml`, mặc định 0 = tắt): phiên giảm đủ biên độ SC một phiên, volume từ 1,5 đến 2 lần TB20, là SC dạng `wide_low_vol`. Bù cho volume thấp, chỉ xác nhận bằng phản ứng tăng mạnh (close cách đáy vùng từ 2 ATR trong 10 phiên), không qua AR hay giá ổn định. Ví dụ VCI 20/07/2026 (1,75 ATR, 1,88 lần): xác nhận 29/07 (close 20,80), AR 11/08, ST 06/10. Đo `python scripts/event_explore.py --event sclowvol --cache-dir output/h8/cache` (so với v3 lúc đo, đã có hai khóa trên): thêm 415 SC đã xác nhận trên dữ liệu thật, 298 placebo; thủng đáy 44,9% / 52,6%, lợi suất 60 phiên +4,9% / +4,5%. Ít thủng đáy hơn placebo, lợi suất ngang placebo: lợi thế yếu hơn SC volume lớn (toàn bộ SC đã xác nhận thủng đáy 45,1% / 55,9%, lợi suất +6,3% / +3,8%), nhưng không kém placebo như biến thể đi qua dạng nhiều phiên. AR thật 1.869 -> 2.422, ST 628 -> 816.
 
 ### Phạm vi
 

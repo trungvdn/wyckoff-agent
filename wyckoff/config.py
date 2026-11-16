@@ -309,6 +309,7 @@ class RevisionConfig:
     ar_min_displacement_atr: float = 2.0   # ứng viên: close rời đáy SC / đỉnh BC tối thiểu 2 ATR
     ar_extend: bool = False           # True: sau xác nhận, đỉnh swing cao hơn (đáy thấp hơn với BC) trong cửa sổ AR, trước khi giá
                                       # về vùng SC / BC (dải ST), thì AR dời lên đỉnh mới; False = AR ở pivot đầu tiên (v3: true, 16/11/2026)
+    ar_extend_min_atr: float = 0.0    # ... chỉ dời khi đỉnh mới vượt đỉnh AR hiện tại tối thiểu mức này x ATR; 0 = đỉnh cao hơn là đủ (v3: 0,5)
     # ST (docs/event-definitions.md): vùng, volume, biên độ theo st và distribution
     st_reaction_atr: float = 1.0      # xác nhận: close phản ứng tối thiểu 1 ATR khỏi điểm kiểm tra
     st_confirm_bars: int = 10         # trong 10 phiên từ khi bắt đầu kiểm tra
@@ -353,6 +354,8 @@ class RevisionConfig:
     sc_multi_wide_low_vol: bool = False    # ... xét cả phiên đủ biên độ SC một phiên nhưng thiếu volume; đo 16/11/2026 kém placebo, để tắt
     sc_multi_raw_volume: bool = False      # ... "phiên cuối volume lớn nhất chuỗi" so volume thật thay cho tỷ lệ TB20 (TB20 tăng trong chuỗi bán)
     sc_undercut_reclaim: bool = False # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ, đáy vùng dời xuống
+    sc_low_vol_min_ratio: float = 0.0 # SC một phiên đủ biên độ, volume từ mức này x TB20 nhưng chưa vượt `sc.min_vol_ratio`: chỉ xác nhận
+                                      # bằng phản ứng tăng mạnh (không qua AR, giá ổn định); 0 = tắt (v3: 1,5)
     # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`
     ps_min_decline: float = 0.10      # bối cảnh giảm: close thấp hơn close cao nhất 60 phiên từ 10% (SC: 15%)
     ps_low_lookback: int = 20         # vùng đáy mới: low <= low thấp nhất 20 phiên trước ...
