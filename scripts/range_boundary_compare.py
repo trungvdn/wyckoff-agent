@@ -2,6 +2,7 @@
 không phải kiểm định đã đăng ký.
 
     python scripts/range_boundary_compare.py --cache-dir output/h8/cache --out output/range52 --workers 10
+    python scripts/range_boundary_compare.py --variants structural,close --out output/range_close --workers 10   # 16/11/2026
 
 Hai biến thể trên `config/v3.yaml` (cửa sổ tìm bằng pivot của close): biên theo pivot ("hiện tại", cách của dashboard
 trước 16/11/2026) và `ranges.boundary: structural` (dashboard từ 16/11/2026). Trên dữ liệu thật
@@ -41,10 +42,13 @@ BACK_WINDOW = 30
 DATASETS = ("thật",) + tuple(name for name, _, _ in STANDARD_PLACEBOS)
 
 
-def variants() -> dict[str, Config]:
+LABELS = {"pivot": "hiện tại", "structural": "cấu trúc", "close": "theo close", "close_support": "lai (hỗ trợ theo close)"}
+VARIANTS = ("pivot", "structural")   # `--variants`: biến thể đầu để tìm ca thoát sai, biến thể sau để so
+
+
+def variants(names: tuple[str, ...] = VARIANTS) -> dict[str, Config]:
     v3 = load_config(ROOT / "config" / "v3.yaml")
-    return {"hiện tại": replace(v3, ranges=replace(v3.ranges, boundary="pivot")),
-            "cấu trúc": replace(v3, ranges=replace(v3.ranges, boundary="structural"))}
+    return {LABELS[b]: replace(v3, ranges=replace(v3.ranges, boundary=b)) for b in names}
 
 
 def range_rows(res: AnalysisResult) -> list[dict]:
@@ -100,12 +104,13 @@ def _labels(res: AnalysisResult) -> tuple[pd.Series, pd.Series]:
     return res.phases.series["phase"], res.stages.series["stage"]
 
 
-def run_one(job: tuple[str, str]) -> dict | None:
-    sym, path = job
+def run_one(job: tuple[str, str, tuple[str, ...]]) -> dict | None:
+    sym, path, names = job
     df = load_cache(Path(path))
     if df is None or len(df) < MIN_BARS:
         return None
-    cfgs = variants()
+    cfgs = variants(names)
+    first, second = (LABELS[b] for b in names)
     out: dict = {"sym": sym, "ranges": {}, "events": {}, "cases": [], "agree": {}}
     for dname in DATASETS:
         if dname == "thật":
@@ -121,7 +126,7 @@ def run_one(job: tuple[str, str]) -> dict | None:
                 return None
             out["ranges"][(vname, dname)] = range_rows(res)
         if dname == "thật":
-            cur, new = results["hiện tại"], results["cấu trúc"]
+            cur, new = results[first], results[second]
             for vname, res in results.items():
                 out["events"][vname] = Counter(e.kind.value for e in res.events if e.confirmed_date >= START) + Counter(
                     f"{e.kind.value} (phân phối)" for e in res.distribution if e.confirmed_date >= START)
@@ -146,20 +151,23 @@ def main() -> None:
     ap.add_argument("--cache-dir", default="output/h8/cache")
     ap.add_argument("--out", default="output/range52")
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--variants", default=",".join(VARIANTS), help="hai biên cần so, ví dụ structural,close")
     a = ap.parse_args()
+    names = tuple(a.variants.split(","))
+    first, second = (LABELS[b] for b in names)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(p.name.split("_")[0], str(p)) for p in sorted(Path(a.cache_dir).glob("*_1D.csv"))
+    jobs = [(p.name.split("_")[0], str(p), names) for p in sorted(Path(a.cache_dir).glob("*_1D.csv"))
             if p.name.split("_")[0] not in INDEX_SYMBOLS]
     with ProcessPoolExecutor(a.workers) as ex:
         results = [r for r in ex.map(run_one, jobs, chunksize=4) if r is not None]
 
-    lines = [f"# So biên range theo pivot và theo cấu trúc (#52)\n",
-             f"Lệnh: `python scripts/range_boundary_compare.py --cache-dir {a.cache_dir}`. {len(results)} mã có >= "
+    lines = [f"# So biên range {first} và {second} (#52)\n",
+             f"Lệnh: `python scripts/range_boundary_compare.py --cache-dir {a.cache_dir} --variants {a.variants}`. {len(results)} mã có >= "
              f"{MIN_BARS} phiên, range xác nhận từ 01/01/2018, `config/v3.yaml`. Placebo chỉ để tham khảo.\n",
              "| Biên | Dữ liệu | Range | Đã kết thúc | Số mã có range | Chiều cao trung vị (ATR) | Thời gian trong range sau xác nhận, trung vị (phiên) | Thoát mà close vẫn trong [LL, HH] (%) | Quay lại biên cũ trong 30 phiên (%) | Thoát lên (%) |",
              "|---|---|---|---|---|---|---|---|---|---|"]
-    for vname in variants():
+    for vname in variants(names):
         for dname in DATASETS:
             rows = [dict(x, sym=r["sym"]) for r in results for x in r["ranges"][(vname, dname)]]
             t = pd.DataFrame(rows)
@@ -168,12 +176,12 @@ def main() -> None:
                          f"{num(t.height_atr.median())} | {num(t.len.median(), 0)} | {pct(e.inside_hl.mean())} | "
                          f"{pct(e.back.mean())} | {pct((e.dir == 'up').mean())} |")
 
-    ev = {v: sum((r["events"][v] for r in results), Counter()) for v in variants()}
-    kinds = sorted(set(ev["hiện tại"]) | set(ev["cấu trúc"]))
-    lines += ["\n## Sự kiện đã xác nhận từ 2018, dữ liệu thật\n", "| Sự kiện | Biên hiện tại | Biên cấu trúc | Thay đổi (%) |",
+    ev = {v: sum((r["events"][v] for r in results), Counter()) for v in variants(names)}
+    kinds = sorted(set(ev[first]) | set(ev[second]))
+    lines += ["\n## Sự kiện đã xác nhận từ 2018, dữ liệu thật\n", f"| Sự kiện | Biên {first} | Biên {second} | Thay đổi (%) |",
               "|---|---|---|---|"]
     for k in kinds:
-        x, y = ev["hiện tại"][k], ev["cấu trúc"][k]
+        x, y = ev[first][k], ev[second][k]
         lines.append(f"| {k} | {num(x, 0)} | {num(y, 0)} | {pct((y - x) / x) if x else '–'} |")
     days = sum(r["agree"]["days"] for r in results)
     lines += ["\n## Nhãn theo từng phiên từ 2018, dữ liệu thật\n",

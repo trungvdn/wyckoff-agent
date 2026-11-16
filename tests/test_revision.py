@@ -49,7 +49,7 @@ def test_find_swings_source_close_uses_close_series() -> None:
 def test_default_config_stays_high_low_v3_uses_close() -> None:
     assert Config().ranges.pivot_source == "high_low"
     assert load_config("config/v3.yaml").ranges.pivot_source == "close"
-    assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "structural"  # #52
+    assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "close_support"  # #52, biên lai
     v3 = load_config("config/v3.yaml")
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,

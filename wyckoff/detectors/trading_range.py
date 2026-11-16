@@ -13,6 +13,10 @@ Duyệt từng phiên t:
       trung bình của [s, t] không cao hơn đoạn trước s
     * `boundary: structural` (#52): resistance = High cao nhất, support = Low thấp nhất của mọi phiên trong [s, t]
       (Structural Boundary); cửa sổ vẫn tìm bằng swing như trên
+    * `boundary: close`: resistance = close cao nhất, support = close thấp nhất của mọi phiên trong [s, t]; râu vượt ra
+      ngoài là cú xuyên bị từ chối (Spring, UT), không nới biên; cửa sổ vẫn kiểm tra chiều cao và độ lệch close
+      bằng High/Low như `structural`, chỉ biên cuối cùng lấy theo close
+    * `boundary: close_support`: như `close` cho support, resistance giữ High cao nhất như `structural`
   -> range được xác nhận tại t, biên cố định từ đây: râu vượt biên về sau mà close không được chấp nhận ngoài biên
   (quy tắc thoát bên dưới) không nới biên. Acceptance Boundary (phân vị close, chỉ ghi nhận) chốt cùng lúc. Bối cảnh (sau nhịp giảm / sau nhịp tăng /
   trung tính / chưa rõ) tính từ lợi suất `context_lookback` phiên trước s.
@@ -56,7 +60,7 @@ def _try_form_range(
     high: np.ndarray | None = None, low: np.ndarray | None = None,
 ) -> tuple[int, float, float] | None:
     """`atr`, `volume`: chỉ cần khi bật `contraction_lookback` (H9b); `high`, `low`: chỉ cần khi `boundary` là
-    `structural` (#52). Mọi phép tính chỉ đọc các phiên <= t."""
+    `structural` (#52), `close` hoặc `close_support`. Mọi phép tính chỉ đọc các phiên <= t."""
     for j in range(len(swings)):
         window = swings[j:]
         s_idx = window[0].idx
@@ -66,7 +70,7 @@ def _try_form_range(
         lows = [s.price for s in window if s.kind == "low"]
         if len(highs) < cfg.min_swing_highs or len(lows) < cfg.min_swing_lows:
             continue
-        if cfg.boundary == "structural" and high is not None and low is not None:
+        if cfg.boundary in ("structural", "close", "close_support") and high is not None and low is not None:
             # Structural Boundary: High cao nhất và Low thấp nhất của mọi phiên trong [s, t], kể cả phiên không phải pivot
             resistance, support = float(high[s_idx:t + 1].max()), float(low[s_idx:t + 1].min())
         else:
@@ -94,6 +98,12 @@ def _try_form_range(
             continue
         if abs(_slope(seg)) / atr_t > cfg.max_slope_atr:
             continue
+        if cfg.boundary == "close":
+            # Cửa sổ đã qua kiểm tra bằng High/Low; biên đặt theo close cao nhất, thấp nhất để bỏ râu nến bị từ chối
+            return s_idx, float(seg.min()), float(seg.max())
+        if cfg.boundary == "close_support":
+            # Hỗ trợ theo close thấp nhất (bỏ râu dưới bị từ chối), kháng cự giữ High cao nhất (vượt râu mới là breakout)
+            return s_idx, float(seg.min()), resistance
         return s_idx, support, resistance
     return None
 
@@ -122,7 +132,7 @@ def detect_trading_ranges(
     close = df["close"].to_numpy(dtype=float)
     atr = df["atr"].to_numpy(dtype=float)
     volume = df["volume"].to_numpy(dtype=float) if cfg.contraction_lookback > 0 else None
-    structural = cfg.boundary == "structural"
+    structural = cfg.boundary in ("structural", "close", "close_support")
     high = df["high"].to_numpy(dtype=float) if structural else None
     low = df["low"].to_numpy(dtype=float) if structural else None
 

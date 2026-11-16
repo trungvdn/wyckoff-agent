@@ -672,10 +672,83 @@ def _ar_compare_rows(res, off, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+_CLOSEBOUND_KINDS = {EventType.SPRING: "Spring", EventType.SOS: "SOS", EventType.LPS: "LPS", EventType.TEST: "Test", EventType.UTAD: "UTAD"}
+
+
+_BOUNDARY_LABELS = {"close": "biên theo close", "close_support": "biên lai (hỗ trợ theo close, kháng cự theo High)"}
+
+
+def closebound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    return _boundary_rows(res, horizon, "close")
+
+
+def hybridbound_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Biên lai (`boundary: close_support`, 16/11/2026): support theo close, resistance theo High."""
+    return _boundary_rows(res, horizon, "close_support")
+
+
+def _boundary_rows(res, horizon: int, boundary: str) -> list[dict]:  # noqa: ANN001
+    """Biên range thử (`boundary`, 16/11/2026): so v3 (biên cấu trúc) với chính v3 khi đổi `ranges.boundary`.
+    Sự kiện đã xác nhận, khóa (loại, phiên sự kiện). `lost` không phụ thuộc biên: Spring, SOS, LPS, Test có close dưới Low
+    của phiên sự kiện, UTAD có close trên High, trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    other = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, ranges=replace(cfg.ranges, boundary=boundary)))
+    close = res.df["close"].to_numpy(dtype=float)
+    high, low = res.df["high"].to_numpy(dtype=float), res.df["low"].to_numpy(dtype=float)
+    dates = res.df.index
+
+    def events(r) -> dict:  # noqa: ANN001
+        return {(e.kind, e.idx): e for e in r.revision.events if e.kind in _CLOSEBOUND_KINDS and dates[e.idx] >= START}
+
+    by = {"structural": events(res), "close": events(other)}
+    status = {"structural": res.revision.status_of, "close": other.revision.status_of}
+    rows: list[dict] = []
+    for variant, evs in by.items():
+        twin = by["close" if variant == "structural" else "structural"]
+        for k, e in evs.items():
+            up = e.kind == EventType.UTAD
+            level = float(high[e.idx] if up else low[e.idx])
+            rows.append({"group": variant, "label": _BOUNDARY_LABELS[boundary], "kind": _CLOSEBOUND_KINDS[e.kind], "shared": k in twin,
+                         "alive": status[variant](e) == CONFIRMED,
+                         **_after(close, e.confirmed_idx, level, horizon, below=not up)})
+    return rows
+
+
+def closebound_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def sel(d: pd.DataFrame, kind: str, variant: str, shared: bool | None) -> pd.DataFrame:
+        d = d[(d["group"] == variant) & (d["kind"] == kind)]
+        return d if shared is None else d[d["shared"] == shared]
+
+    L = [f"Cache {n_syms} mã, sự kiện đã xác nhận từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). "
+         f"Số đo trong {horizon} phiên sau xác nhận.", "",
+         "| Sự kiện | Nhóm | n, thật / placebo | Còn xác nhận, thật / placebo (%) | Mất mốc, thật / placebo (%) | "
+         f"Lợi suất {horizon} phiên, thật / placebo (%) |", "|---|---|---|---|---|---|"]
+    label = df["label"].dropna().iloc[0]
+    groups = (("structural", None, "biên cấu trúc, tất cả"), ("close", None, f"{label}, tất cả"),
+              ("close", False, f"chỉ có với {label}"), ("structural", False, "chỉ có với biên cấu trúc"))
+    for kind in _CLOSEBOUND_KINDS.values():
+        for variant, shared, name in groups:
+            a, b = sel(real, kind, variant, shared), sel(plc, kind, variant, shared)
+            fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+            L.append(f"| {kind} | {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['alive']), _pct(b['alive']))} | "
+                     f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |")
+    L.append("")
+    L.append(f"Mất mốc: Spring, SOS, LPS, Test có close dưới Low của phiên sự kiện, UTAD có close trên High, trong {horizon} phiên "
+             "sau xác nhận (không phụ thuộc biên). Khóa so khớp: loại sự kiện và phiên sự kiện.")
+    return L
+
+
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
           "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
-          "shallowexit": shallowexit_rows}
+          "shallowexit": shallowexit_rows, "closebound": closebound_rows,
+          "hybridbound": hybridbound_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -1056,7 +1129,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "closebound": closebound_report, "hybridbound": closebound_report}
 
 
 def main() -> None:
