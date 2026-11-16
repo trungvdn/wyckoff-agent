@@ -11,6 +11,7 @@
     python scripts/event_explore.py --event behavior --cache-dir output/h8/cache    # LPS phiên từ chối giá thấp, Markup lấy lại kháng cự: bật so với tắt
     python scripts/event_explore.py --event ar --cache-dir output/h8/cache          # AR dời lên đỉnh cao hơn trước ST, SOW trùng phiên SC: bật so với tắt
     python scripts/event_explore.py --event restart --cache-dir output/h8/cache     # Spring thất bại vì đáy mới, phiên đáy mới là cú xuyên mới: bật so với tắt
+    python scripts/event_explore.py --event springtest --cache-dir output/h8/cache  # Spring tại phiên low thấp nhất, Spring Test xuyên hỗ trợ: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -322,6 +323,76 @@ def behavior_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+def springtest_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Spring đặt tại phiên low thấp nhất, cú xuyên có đáy trên đáy Spring là Spring Test (16/11/2026): so v3 với chính v3 khi tắt
+    `spring_at_lowest_low` và `spring_test_below_support`. Khóa so Spring: (range, phiên xuyên đầu). `lost`: close dưới đáy (Spring)
+    hoặc dưới đáy Spring mẹ (Test) trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]],
+                  replace(cfg, revision=replace(cfg.revision, spring_at_lowest_low=False, spring_test_below_support=False)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+
+    def springs(r) -> dict:  # noqa: ANN001
+        return {(e.range_id, e.details["penetration_date"]): e for e in r.revision.events if e.kind == EventType.SPRING and dates[e.idx] >= START}
+
+    on_s, off_s = springs(res), springs(off)
+    tests = {(e.range_id, e.details["penetration_date"]) for e in res.revision.events + res.revision.candidates
+             if e.kind == EventType.TEST and e.details.get("test_form") == "below_support"}
+    rows: list[dict] = []
+    for k, e in on_s.items():
+        o = off_s.get(k)
+        rows.append({"group": "spring_on", "shift": None if o is None else int(o.idx - e.idx),
+                     **_after(close, e.confirmed_idx, float(e.details["lowest_low"]), horizon, below=True)})
+    for k, e in off_s.items():
+        if k not in on_s:
+            rows.append({"group": "spring_off_only", "to_test": k in tests,
+                         **_after(close, e.confirmed_idx, float(e.details["lowest_low"]), horizon, below=True)})
+    for e in res.revision.events + res.revision.candidates:
+        if e.kind == EventType.TEST and e.details.get("test_form") == "below_support" and dates[e.idx] >= START:
+            ok = e.confirmed_idx >= 0
+            out = _after(close, e.confirmed_idx, float(e.details["spring_low"]), horizon, below=True) if ok else {"full": False, "lost": None, "ret": None}
+            rows.append({"group": "test_below", "ever": ok, "profile": e.details.get("volume_profile"), **out})
+    return rows
+
+
+def springtest_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["shift", "to_test", "ever", "profile", "full", "lost", "ret"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def sel(d: pd.DataFrame, g: str, **kw: object) -> pd.DataFrame:
+        d = d[d["group"] == g]
+        for k, v in kw.items():
+            d = d[d[k] == v]
+        return d
+
+    def line(name: str, a: pd.DataFrame, b: pd.DataFrame) -> str:
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |"
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| Nhóm | n, thật / placebo | Close dưới đáy (Test: đáy Spring), thật / placebo (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|",
+         line("Spring khi bật", sel(real, "spring_on"), sel(plc, "spring_on")),
+         line("Spring khi tắt, mất đi khi bật", sel(real, "spring_off_only"), sel(plc, "spring_off_only")),
+         line("  trong đó thành Spring Test xuyên hỗ trợ", sel(real, "spring_off_only", to_test=True), sel(plc, "spring_off_only", to_test=True)),
+         line("Spring Test xuyên hỗ trợ đã xác nhận", sel(real, "test_below", ever=True), sel(plc, "test_below", ever=True)),
+         line("  volume thấp", sel(real, "test_below", ever=True, profile="thấp"), sel(plc, "test_below", ever=True, profile="thấp")),
+         line("  volume cao", sel(real, "test_below", ever=True, profile="cao"), sel(plc, "test_below", ever=True, profile="cao")), ""]
+    for name, d in (("thật", real), ("placebo", plc)):
+        on = sel(d, "spring_on")
+        sh = on["shift"].dropna().astype(float)
+        moved = sh[sh != 0]
+        tb = sel(d, "test_below")
+        L.append(f"- Dữ liệu {name}: {_n(len(on))} Spring khi bật, {_n(len(sh))} khớp được với khi tắt, {_n(len(moved))} đổi phiên đặt "
+                 f"({'–' if moved.empty else f'{moved.abs().median():.0f}'} phiên trung vị, phiên mới sớm hơn ở {_n(int((moved > 0).sum()))} ca). "
+                 f"Spring Test xuyên hỗ trợ: {_n(len(tb))} ứng viên, {_pct(tb['ever'])}% xác nhận.")
+    return L
+
+
 _SC_CONFLICT = "đã xác nhận cùng phiên"
 
 
@@ -361,7 +432,7 @@ def ar_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
 
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows}
+          "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -742,7 +813,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report}
 
 
 def main() -> None:

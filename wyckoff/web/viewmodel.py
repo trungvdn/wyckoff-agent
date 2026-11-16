@@ -290,6 +290,8 @@ def _event_text(e: dict[str, Any]) -> str:
         return QUICK_SPRING_TEXT
     if details.get("lps_definition"):
         return LPS_TEXT
+    if details.get("test_form") == "below_support":
+        return "Kiểm định Spring: xuyên hỗ trợ, đáy cao hơn đáy Spring rồi lấy lại"
     internal = _internal(e["kind"], details)
     if internal:
         return internal[1]

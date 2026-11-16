@@ -775,6 +775,72 @@ def _known_from(
             None if fail is None else (max(fail[0], b0), fail[1]))
 
 
+def _shakeout_bar(bars: list[int], low: np.ndarray, volume: np.ndarray) -> int:
+    """Phiên rũ bỏ của một cú xuyên: low thấp nhất; bằng nhau thì volume lớn hơn, rồi phiên sớm hơn."""
+    return min(bars, key=lambda j: (low[j], -volume[j], j))
+
+
+def _below_support_test(
+    b: int, parent: Event, later_scs: list[Event], sup: float, tick: float, limit: int, next_range: int, conf_md: int | None,
+    low: np.ndarray, c: np.ndarray, cp: np.ndarray, vr: np.ndarray, o: np.ndarray, atr_ref: np.ndarray, cfg: Config,
+) -> dict[str, Any]:
+    """Spring Test xuyên hỗ trợ (`spring_test_below_support`): cú xuyên bắt đầu ở b sau một Spring đã xác nhận, đáy giữ trên đáy Spring.
+    Đáy sâu hơn mà vẫn trên đáy Spring không làm thất bại, chỉ cần lấy lại hỗ trợ lần nữa. Xác nhận như Spring (phiên demand trên
+    hỗ trợ hoặc phản ứng tăng đủ xa sau khi lấy lại). `broke`: phiên thủng đáy Spring, không còn là Test. Chỉ dùng dữ liệu đến phiên đang xét."""
+    rc, sp = cfg.revision, cfg.spring
+    last = len(c) - 1
+    floor = float(parent.details["lowest_low"])
+    lowest = float(low[b])
+    cand = reclaim = conf = broke = None
+    how = ""
+    fail: tuple[int, str] | None = None
+    end = b
+    for t in range(b, last + 1):
+        end = t
+        if t > limit and reclaim is None:
+            fail = t, "hết thời hạn đánh giá range"
+            break
+        if t >= next_range:
+            fail = t, "range mới đã xác nhận"
+            break
+        if conf_md is not None and t >= conf_md:
+            fail = t, "Markdown đã xác nhận"
+            break
+        sc_new = next((s for s in later_scs if s.confirmed_idx <= t and (s.invalidated is None or s.invalidated.idx > t)), None)
+        if sc_new is not None:
+            fail = t, f"đã có SC mới {vn_ts(sc_new.date)}: cấu trúc mới"
+            break
+        if low[t] < floor - _EPS:
+            broke = t
+            fail = t, f"thủng đáy Spring {vn_num(floor)}: không còn là Test"
+            break
+        if reclaim is not None and t > reclaim and low[t] < lowest - _EPS:
+            reclaim = None            # xuống sâu hơn nhưng giữ trên đáy Spring: lần Test còn tiếp diễn
+        lowest = min(lowest, float(low[t]))
+        if reclaim is None:
+            if cand is None and (cp[t] >= sp.recovery_min_close_pos - _EPS or c[t] >= sup - _EPS):
+                cand = t
+            if c[t] >= sup + sp.recovery_min_ticks * tick - _EPS:
+                reclaim = t
+                cand = t if cand is None else cand
+            elif t - b + 1 >= rc.spring_max_bars:
+                fail = t, f"không lấy lại hỗ trợ trong {rc.spring_max_bars} phiên"
+                break
+        if reclaim is None:
+            continue
+        if _is_demand(t, vr, cp, o, c, cfg) and c[t] >= sup - _EPS:
+            conf, how = t, "phiên demand trên hỗ trợ"
+        elif c[t] >= lowest + rc.spring_reaction_atr * atr_ref[b] - _EPS:
+            conf, how = t, f"phản ứng tăng tối thiểu {vn_g(rc.spring_reaction_atr)} ATR từ đáy"
+        if conf is not None:
+            break
+        if t - reclaim >= sp.test_window:
+            fail = t, f"không có phản ứng cầu trong {sp.test_window} phiên sau khi quay lại"
+            break
+    stop = conf if conf is not None else (broke - 1 if broke is not None else end)
+    return {"cand": cand, "conf": conf, "how": how, "fail": fail, "broke": broke, "end": end, "lowest": lowest, "stop": max(stop, b)}
+
+
 def _springs(
     df: pd.DataFrame, ranges: list[TradingRange], hyps: list[TrendHypothesis], scs: list[Event], cfg: Config
 ) -> tuple[list[Event], list[Event], list[Event]]:
@@ -824,6 +890,41 @@ def _springs(
                 b += 1
                 continue
             later_scs = [s for s in scs if s.idx >= b]
+            # Spring đã xác nhận còn hiệu lực tại b và cú xuyên này chưa thủng đáy của nó: đây là Spring Test xuyên hỗ trợ
+            parent = None if not rc.spring_test_below_support else next(
+                (s for s in reversed(kept) if s.confirmed_idx <= b and (s.invalidated is None or s.invalidated.idx > b)
+                 and b - s.confirmed_idx <= cfg.lifecycle.watch_bars and low[b] >= s.details["lowest_low"] - _EPS), None)
+            if parent is not None:
+                tb = _below_support_test(b, parent, later_scs, sup, tick, limit, next_range, conf_md, low, c, cp, vr, o, atr_ref, cfg)
+                if tb["cand"] is not None:
+                    seg = [j for j in range(b, (tb["stop"]) + 1) if low[j] < sup]
+                    at = _shakeout_bar(seg, low, volume)
+                    shake = parent.details.get("max_vol_ratio_below_support")
+                    peak_vr = float(max(vr[j] for j in seg))
+                    details = {
+                        "test_definition": "spring_test", "test_form": "below_support", "spring_date": f"{parent.date:%Y-%m-%d}",
+                        "spring_low": float(parent.details["lowest_low"]), "support": round(sup, 4), "lowest_low": tb["lowest"],
+                        "penetration_date": f"{dates[b]:%Y-%m-%d}", "max_vol_ratio_below_support": peak_vr,
+                        "vol_vs_spring": None if not shake else round(peak_vr / shake, 3),
+                        "volume_profile": None if not shake else "thấp" if peak_vr < sp.test_vol_factor * shake else "cao",
+                    }
+                    pending = StatusChange(EventStatus.CANDIDATE, tb["cand"], dates[tb["cand"]],
+                                           f"xuyên hỗ trợ, giữ trên đáy Spring {vn_num(parent.details['lowest_low'])} {vn_ts(parent.date)}")
+                    if tb["conf"] is not None:
+                        details["confirmation"] = tb["how"]
+                        tests.append(replace(_make_event(df, EventType.TEST, at, tb["conf"], rng.range_id, details),
+                                             history=(pending, StatusChange(EventStatus.CONFIRMED, tb["conf"], dates[tb["conf"]], tb["how"]))))
+                    else:
+                        fail = tb["fail"]
+                        others.append(_candidate(df, EventType.TEST, at, rng.range_id, details,
+                                                 [pending] + ([StatusChange(EventStatus.INVALIDATED, fail[0], dates[fail[0]], fail[1])] if fail else [])))
+                if tb["broke"] is not None:
+                    b = restart = tb["broke"]     # thủng đáy Spring: từ phiên đó xét như một cú xuyên mới (có thể là Spring mới)
+                    continue
+                if tb["fail"] is None and tb["conf"] is None:
+                    break                          # dữ liệu hết khi lần Test còn mở
+                b = tb["end"] + 1
+                continue
             lowest = float(low[b])
             cand = reclaim = conf = None
             how = ""
@@ -886,8 +987,9 @@ def _springs(
             seg = range(b, stop + 1)
             below = [j for j in seg if c[j] < sup]
             pen_all = [j for j in seg if low[j] < sup]
-            # Xuyên nhiều phiên: Spring đặt tại phiên xa range nhất, tức phiên có high thấp nhất. Mốc này chốt tại phiên lấy lại hỗ trợ
-            at = min(pen_all, key=lambda j: (h_[j], j)) if pen_all else b
+            # Xuyên nhiều phiên: Spring đặt tại phiên xa range nhất, tức phiên có high thấp nhất; `spring_at_lowest_low`: tại phiên rũ bỏ
+            # (low thấp nhất, bằng nhau thì volume lớn hơn). Mốc này chốt tại phiên lấy lại hỗ trợ
+            at = (_shakeout_bar(pen_all, low, volume) if rc.spring_at_lowest_low else min(pen_all, key=lambda j: (h_[j], j))) if pen_all else b
             max_vr = float(max(vr[j] for j in pen_all)) if pen_all else None
             details: dict[str, Any] = {
                 "spring_definition": "candidate_confirmed",
@@ -948,17 +1050,18 @@ def _springs(
                         and volume[t] < sp.test_vol_factor * shake_vol and spread[t] < shake_spread:
                     tests.append(_make_event(df, EventType.TEST, t, t, rng.range_id, {
                         "test_definition": "spring_test", "spring_date": f"{dates[at]:%Y-%m-%d}", "spring_low": lowest,
-                        "volume_vs_shakeout": round(float(volume[t] / shake_vol), 3), "support": round(sup, 4)}))
+                        "volume_vs_shakeout": round(float(volume[t] / shake_vol), 3), "support": round(sup, 4),
+                        **({"test_form": "near_support"} if rc.spring_test_below_support else {})}))
                     break
             b = next_b
     # Spring bị bác bỏ thì Test của nó bị bác bỏ theo
     by_spring = {(e.range_id, f"{e.date:%Y-%m-%d}"): e for e in confirmed}
     linked: list[Event] = []
     for t in tests:
-        hist = [StatusChange(EventStatus.CONFIRMED, t.idx, t.date)]
+        hist = list(t.history) or [StatusChange(EventStatus.CONFIRMED, t.idx, t.date)]
         gone = by_spring[(t.range_id, t.details["spring_date"])].invalidated
         if gone is not None:
-            at = max(gone.idx, t.idx)
+            at = max(gone.idx, t.confirmed_idx)
             hist.append(StatusChange(EventStatus.INVALIDATED, at, dates[at], f"Spring {vn_ts(pd.Timestamp(t.details['spring_date']))} bị bác bỏ"))
         linked.append(replace(t, history=tuple(hist)))
     return confirmed, others, linked

@@ -298,6 +298,10 @@ class RevisionConfig:
                                       # cửa sổ mở vẫn được xét, trạng thái chỉ biết từ mốc đó; False = bỏ qua như cũ (v3: true, 16/11/2026)
     spring_new_low_restart: bool = False  # Spring thất bại vì đáy mới sau khi lấy lại hỗ trợ: phiên tạo đáy mới được xét như một cú xuyên
                                           # mới (đối xứng UT/UTAD); False = bỏ qua cú xuyên đó như cũ (v3: true, 16/11/2026)
+    spring_at_lowest_low: bool = False    # Spring xuyên nhiều phiên đặt tại phiên low thấp nhất (bằng nhau: volume lớn hơn), tức phiên rũ bỏ;
+                                          # False = phiên high thấp nhất như cũ (v3: true, 16/11/2026)
+    spring_test_below_support: bool = False  # Spring đã xác nhận còn hiệu lực: cú xuyên hỗ trợ sau đó có đáy trên đáy Spring, trong
+                                             # lifecycle.watch_bars phiên, là Spring Test (xuyên hỗ trợ), không phải Spring mới (v3: true)
     spring_reaction_atr: float = 2.0  # xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
     # AR (docs/event-definitions.md): cửa sổ và pivot theo ar.window, ar.pivot_bars; phía BC theo distribution
     ar_min_spread_atr: float = 1.0    # phiên phản ứng: biên độ (True Range) từ 1 ATR

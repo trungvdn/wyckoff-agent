@@ -54,7 +54,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
     off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
                   lps_rejection_exempt=False, mk_reclaim_resets=False, sow_sc_conflict=False, ar_extend=False,
-                  spring_new_low_restart=False)
+                  spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -471,6 +471,90 @@ def test_spring_cu_xuyen_moi_sau_day_moi_khong_look_ahead() -> None:
     full = analyze(frame, cfg).revision
     for t in range(b, len(frame)):
         cut = analyze(frame.iloc[:t + 1], cfg).revision
+        assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
+        for eid, hist in cut.assessments.items():
+            if eid in full.assessments:
+                now = next((v.status for v in reversed(full.assessments[eid]) if v.idx <= t), None)
+                assert now == hist[-1].status, (t, eid)
+
+
+_RANGE_HEAD = _range_closes()                     # range 20–22 xác nhận ở phiên 41, chưa có Spring nào
+_SPRING_FIRST = [19.7, 19.7, 19.7, 20.8, 20.8, 20.7, 20.6, 20.6, 20.5, 20.4, 20.3]   # Spring, demand ở phiên thứ 3
+
+
+def _spring_cfg(on: bool) -> Config:
+    cfg = _cfg()
+    return replace(cfg, revision=replace(cfg.revision, spring_at_lowest_low=on, spring_test_below_support=on))
+
+
+def _two_dips(second: list[float], demand_at: int) -> tuple[pd.DataFrame, int]:
+    """Range sạch, Spring (đáy 19,50 ở phiên b+1), rồi cú xuyên thứ hai `second` với phiên demand ở vị trí `demand_at`."""
+    b = len(_RANGE_HEAD)
+    df = _frame(_RANGE_HEAD + _SPRING_FIRST + second, overrides={b + 3: 3.0, b + len(_SPRING_FIRST) + demand_at: 3.0})
+    df.loc[df.index[b + 1], "low"] = 19.5
+    return df, b
+
+
+def _spring_like(res, b: int) -> list:
+    return sorted((e for e in res.revision.events + res.revision.candidates if e.kind in (EventType.SPRING, EventType.TEST) and e.idx >= b),
+                  key=lambda e: e.idx)
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_spring_dat_tai_phien_ru_bo_low_thap_nhat(on: bool) -> None:
+    """Xuyên nhiều phiên: bật `spring_at_lowest_low` thì Spring đặt tại phiên low thấp nhất (phiên rũ bỏ); tắt thì phiên high thấp nhất."""
+    b = len(_RANGE_HEAD)
+    df = _frame(_RANGE_HEAD + [19.8, 19.6, 19.5, 19.4, 20.4, 20.5], overrides={b + 4: 3.0})
+    df.loc[df.index[b + 1], "low"] = 18.8
+    (sp,) = [e for e in analyze(df, _spring_cfg(on)).revision.events if e.kind == EventType.SPRING and e.idx >= b]
+    assert sp.idx == (b + 1 if on else b + 3) and sp.details["lowest_low"] == 18.8
+    assert sp.details["penetration_date"] == f"{df.index[b]:%Y-%m-%d}" and sp.confirmed_idx == b + 4
+
+
+def test_shakeout_bar_bang_nhau_lay_volume_lon_hon() -> None:
+    from wyckoff.revision import _shakeout_bar
+
+    low, vol = np.array([5.0, 4.0, 4.0, 4.5]), np.array([1.0, 2.0, 3.0, 9.0])
+    assert _shakeout_bar([0, 1, 2, 3], low, vol) == 2
+    assert _shakeout_bar([0, 1, 2, 3], low, np.ones(4)) == 1
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_cu_xuyen_sau_spring_day_cao_hon_la_spring_test(on: bool) -> None:
+    """Sau Spring đã xác nhận, cú xuyên hỗ trợ thứ hai có đáy 19,75 trên đáy Spring 19,50 rồi lấy lại với phiên demand:
+    bật `spring_test_below_support` thì là Spring Test xuyên hỗ trợ; tắt thì là Spring thứ hai như cũ."""
+    df, b = _two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)
+    res = analyze(df, _spring_cfg(on))
+    found = _spring_like(res, b)
+    if not on:
+        assert [e.kind for e in found] == [EventType.SPRING, EventType.SPRING]
+        return
+    sp, test = found
+    assert sp.kind == EventType.SPRING and test.kind == EventType.TEST and test.details["test_form"] == "below_support"
+    k = b + len(_SPRING_FIRST)
+    assert test.idx == k and test.confirmed_idx == k + 2 and res.revision.status_of(test) == CONFIRMED
+    assert test.details["spring_date"] == f"{sp.date:%Y-%m-%d}" and test.details["lowest_low"] > sp.details["lowest_low"]
+    assert test.history[0].status == EventStatus.CANDIDATE and "giữ trên đáy Spring" in test.history[0].reason
+    assert sum(e.kind == EventType.SPRING for e in found) == 1
+
+
+def test_cu_xuyen_thung_day_spring_khong_con_la_test() -> None:
+    """Cú xuyên thứ hai thủng đáy Spring: không phải Test; từ phiên thủng xét như cú xuyên mới (Spring mới)."""
+    df, b = _two_dips([19.8, 19.3, 19.2, 20.8, 20.8, 20.7], demand_at=3)
+    res = analyze(df, _spring_cfg(True))
+    found = _spring_like(res, b)
+    assert not [e for e in found if e.kind == EventType.TEST and e.details.get("test_form") == "below_support"
+                and res.revision.status_of(e) == CONFIRMED]
+    last = found[-1]
+    assert last.kind == EventType.SPRING and res.revision.status_of(last) == CONFIRMED and last.details["lowest_low"] < 19.5
+
+
+def test_spring_test_xuyen_ho_tro_khong_look_ahead() -> None:
+    df, _ = _two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)
+    cfg = _spring_cfg(True)
+    full = analyze(df, cfg).revision
+    for t in range(len(_RANGE_HEAD), len(df)):
+        cut = analyze(df.iloc[:t + 1], cfg).revision
         assert {e.event_id for e in cut.events} == {e.event_id for e in full.events if e.confirmed_idx <= t}, t
         for eid, hist in cut.assessments.items():
             if eid in full.assessments:
@@ -1586,6 +1670,7 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "ps_two": (_ps_frame(down=[14.0, 13.8, 13.5, 13.3, 13.2] + [13.25, 13.6, 13.7, 13.5, 13.2, 13.0, 12.8, 12.6])[0], _cfg()),
         "ar_extend": (_climax_frame(_AR_EXTEND_TAIL)[0], _ar_sow_cfg()),
         "spring_restart": (_frame(_DIP_HEAD + _NEW_LOW_DIP, overrides={len(_DIP_HEAD) + 7: 3.0}), _dip_cfg(True)),
+        "spring_test_below": (_two_dips([19.8, 19.85, 20.8, 20.8, 20.7], demand_at=2)[0], _spring_cfg(True)),
     }
 
 
@@ -1617,7 +1702,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]

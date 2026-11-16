@@ -250,6 +250,8 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   spring_max_bars: 15        # Spring (docs/event-definitions.md): phải lấy lại hỗ trợ trong 15 phiên, tính cả phiên thủng
   early_penetration: false   # Spring, UT/UTAD: true thì xét cả cú xuyên bắt đầu trước mốc 5 phiên sau xác nhận range, còn diễn ra khi cửa sổ mở
   spring_new_low_restart: false  # Spring thất bại vì đáy mới sau khi lấy lại hỗ trợ: true thì phiên tạo đáy mới được xét như một cú xuyên mới
+  spring_at_lowest_low: false    # Spring xuyên nhiều phiên: true đặt tại phiên low thấp nhất (phiên rũ bỏ), false tại phiên high thấp nhất
+  spring_test_below_support: false  # true: cú xuyên hỗ trợ có đáy trên đáy Spring đã xác nhận là Spring Test, không phải Spring mới
   spring_reaction_atr: 2.0   #   xác nhận bằng phản ứng: close cách đáy Spring tối thiểu 2 ATR
   ar_min_spread_atr: 1.0     # AR (docs/event-definitions.md): phiên phản ứng có True Range từ 1 ATR
   ar_min_close_pos: 0.5      #   đóng cửa ở nửa thuận chiều của phiên

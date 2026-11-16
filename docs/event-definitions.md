@@ -252,18 +252,30 @@ Ngưỡng trong `SpringConfig` và `RevisionConfig`. Mã nguồn: `_springs` tro
 | Xuyên hỗ trợ | Low dưới support hơn max(0,1 ATR, 1 tick), phiên trước chưa xuyên. Mức này loại nhiễu |
 | Candidate | Trong cú xuyên, có phiên close_pos >= 0,5 hoặc close từ support trở lên. Chưa có dấu hiệu này thì là breakdown thông thường, không ghi sự kiện |
 | Lấy lại hỗ trợ | Close từ support + 1 tick, trong 15 phiên tính cả phiên xuyên |
-| Phiên đặt Spring | Xuyên nhiều phiên: phiên xa range nhất, tức phiên có high thấp nhất trong các phiên xuyên, đến phiên lấy lại hỗ trợ. Phiên xuyên đầu tiên lưu ở `penetration_date`, đáy thấp nhất của cú xuyên lưu ở `lowest_low` |
+| Phiên đặt Spring | Xuyên nhiều phiên: phiên xa range nhất, tức phiên có high thấp nhất trong các phiên xuyên, đến phiên lấy lại hỗ trợ. Dashboard (`spring_at_lowest_low`, từ 16/11/2026): phiên rũ bỏ, tức phiên low thấp nhất; bằng nhau thì volume lớn hơn, rồi phiên sớm hơn. Phiên xuyên đầu tiên lưu ở `penetration_date`, đáy thấp nhất của cú xuyên lưu ở `lowest_low` |
 | Confirmed, một trong ba | Sau khi lấy lại: phiên demand (nến tăng, volume >= 1,5 lần TB20, close_pos >= 0,7); hoặc close cách đáy tối thiểu 2 ATR (ATR tại phiên xuyên); hoặc Test: low về sát support (trong 0,1 ATR), giữ đáy, close trong range, volume dưới 0,6 lần và biên độ hẹp hơn phiên xuyên lớn nhất |
 | Failed | Không lấy lại hỗ trợ trong 15 phiên; đáy mới sau khi đã quay lại; 15 phiên sau khi quay lại không có phản ứng; hết thời hạn của range; Markdown xác nhận; có SC mới; có range mới |
 | Bác bỏ sau xác nhận | Trong 60 phiên, close dưới đáy − 0,5 ATR; hoặc có SC xác nhận tạo sau cú xuyên |
 | Gộp | Cú xuyên mới cách cú trước dưới 10 phiên: đáy không thấp hơn thì gộp vào cú trước; đáy thấp hơn thì thay cú trước |
 | Spring Test | Lần kiểm tra đầu tiên theo tiêu chí trên, trong 15 phiên sau khi lấy lại. Spring bị bác bỏ thì Test bị bác bỏ theo |
+| Spring Test xuyên hỗ trợ | Dashboard (`spring_test_below_support`, từ 16/11/2026), xem đoạn dưới bảng |
 
 **Nhãn:** hồi phục nhanh khi lấy lại hỗ trợ trong 4 phiên, kéo dài khi lâu hơn. `volume_profile` ghi thấp hoặc cao theo mức 1 lần TB20. Hai nhãn này chỉ để mô tả, không quyết định trạng thái.
 
 **Cú xuyên bắt đầu trước mốc 5 phiên (16/11/2026, chỉ dashboard, `revision.early_penetration`):** bước dò chỉ mở từ phiên thứ 5 sau xác nhận range và chỉ nhận cú xuyên "mới" (phiên trước chưa xuyên). Hai điều kiện ghép lại làm cú xuyên bắt đầu trong 4 phiên đầu và còn kéo dài qua mốc bị bỏ qua hoàn toàn: không có ứng viên, không có lý do bác bỏ. Khi bật, nếu phiên ngay trước mốc đang xuyên thì lùi về phiên bắt đầu thật của cú xuyên (sau phiên xác nhận range) và xét như mọi cú xuyên khác: 15 phiên lấy lại hỗ trợ tính từ phiên xuyên thật, `penetration_date` là phiên đó. Mọi trạng thái (ứng viên, xác nhận, bác bỏ) chỉ được biết từ phiên mở cửa sổ. Áp dụng đối xứng cho UT/UTAD. Ví dụ SZC: TR 10/08–30/09/2026 xác nhận 22/09, support 17,50; low thủng từ 28/09 (phiên thứ 4) liên tục tới 20/10. Trước đây không có Spring nào; nay có ứng viên Spring 06/10, bác bỏ 16/10 vì không lấy lại hỗ trợ trong 15 phiên (close cao nhất 17,45, thiếu 1 bước giá). Biểu đồ vẫn hiện ST 06/10 vì đáy 16,20 giữ trên đáy SC 16,03.
 
 **Cú xuyên mới sau đáy mới (16/11/2026, chỉ dashboard, `revision.spring_new_low_restart`):** Spring thất bại vì "đáy mới sau khi quay lại hỗ trợ" thì chính phiên tạo đáy mới đó đang xuyên hỗ trợ. Trước đây bước dò tiếp tục từ phiên sau, và vì phiên trước đang xuyên nên cú xuyên này không bao giờ được coi là "mới": cả nhịp xuống đó bị bỏ qua. Khi bật, phiên tạo đáy mới được xét như một cú xuyên mới (15 phiên lấy lại hỗ trợ tính từ phiên đó), như UT/UTAD vẫn làm với đỉnh mới. Ví dụ VIX: TR 12/08–01/10/2026, support 12,29. Ứng viên 28/10 lấy lại hỗ trợ rồi thất bại ngày 30/10 vì đáy mới 12,00; giá xuống 11,45 ngày 02/11, rồi 04/11 close 12,60 với volume 1,82 lần TB20. Trước đây không có Spring nào sau 30/10; nay có Spring 02/11 xác nhận 04/11 bằng phiên demand. Ứng viên 29/09 (thất bại 01/10) cũng mở cú xuyên mới từ 01/10, thành Spring kéo dài 14/10 xác nhận 21/10.
+
+**Phiên rũ bỏ và Spring Test xuyên hỗ trợ (16/11/2026, chỉ dashboard, `revision.spring_at_lowest_low`, `revision.spring_test_below_support`):**
+
+- Spring xuyên nhiều phiên đặt tại phiên low thấp nhất, tức phiên rũ bỏ, thay cho phiên high thấp nhất. Phiên high thấp nhất thường là một phiên hẹp, volume thấp sau cú rũ bỏ, giống một lần kiểm tra lặng hơn là chính Spring. Ngày xác nhận, trạng thái và `penetration_date` không đổi; mốc pha C trên biểu đồ hồi cứu dời theo.
+- Có Spring đã xác nhận, chưa bị bác bỏ, trong 60 phiên (`lifecycle.watch_bars`) sau xác nhận: cú xuyên hỗ trợ mới có low giữ trên đáy Spring (`lowest_low`) là **Spring Test xuyên hỗ trợ** (`test_form: below_support`), không phải Spring mới. Trước đây cú xuyên này là Spring thứ hai, hoặc gộp vào Spring trước nếu cách dưới 10 phiên.
+  - Ứng viên: như Spring (close_pos >= 0,5 hoặc close từ support trở lên trong cú xuyên). Đặt tại phiên low thấp nhất của cú xuyên.
+  - Xác nhận: lấy lại hỗ trợ, rồi phiên demand trên hỗ trợ hoặc close cách đáy tối thiểu 2 ATR. Đáy sâu hơn mà vẫn trên đáy Spring không làm thất bại, chỉ cần lấy lại hỗ trợ lần nữa.
+  - Thất bại: không lấy lại hỗ trợ trong 15 phiên, không có phản ứng cầu trong 15 phiên sau khi lấy lại, range hết hạn, Markdown xác nhận, có SC mới. Low thủng đáy Spring: không còn là Test, từ phiên đó xét như một cú xuyên mới (có thể là Spring mới).
+  - Volume không là điều kiện. `vol_vs_spring` là volume tương đối lớn nhất của cú xuyên so với của Spring, `volume_profile` thấp khi dưới 0,6 lần.
+  - Spring Test sát hỗ trợ cũ giữ nguyên, ghi `test_form: near_support`. Một Spring có thể có nhiều Test. Spring bị bác bỏ thì các Test bị bác bỏ theo.
+- Ví dụ VIX (support 12,29): phiên 09/10/2026 low 11,00, volume 45,7 triệu (1,53 lần TB20, lớn nhất cú xuyên), biên độ 2,17 ATR, close hồi lên 11,65. Trước đây Spring đặt ở 14/10 (high thấp nhất 11,65, volume 0,76 lần), nay ở 09/10, xác nhận 21/10. Test 27/10 sát hỗ trợ. Cú xuyên 28/10–04/11 xuống 11,45, giữ trên đáy Spring 11,00, là Spring Test xuyên hỗ trợ đặt ở 02/11, xác nhận 04/11 bằng phiên demand; volume 0,93 lần Spring (cao).
 
 ### Số đo khám phá
 
@@ -310,6 +322,21 @@ Cache H8, 311 mã, từ 2018, `config/v3.yaml`. Đây là phân tích trên mẫ
 - Khe hở lớn: khi bật có thêm 2.578 Spring (26,8% số Spring khi tắt), placebo 2.715 (26,4%). "Đáy mới sau khi quay lại" là lý do thất bại phổ biến nhất, nên nhịp xuống tiếp theo hay bị bỏ qua; tỷ lệ gần như nhau trên placebo nên đây là hệ quả cơ học của cách dò.
 - 253 Spring (placebo 225) chỉ có khi tắt: cú xuyên mới được xét trước nên Spring sau đó bị gộp hoặc thay.
 - Spring mới có tỷ lệ xác nhận, mất đáy và lợi suất tương đương Spring cũ và không vượt placebo. UT/UTAD không đổi. Thay đổi này là sửa lỗi cách dò, không phải vì cho kết quả tốt hơn.
+
+**Phiên rũ bỏ và Spring Test xuyên hỗ trợ (16/11/2026):** `python scripts/event_explore.py --event springtest --cache-dir output/h8/cache`, `config/v3.yaml`, so khi bật và khi tắt cả `spring_at_lowest_low` và `spring_test_below_support`. Chỉ Spring đã xác nhận; "Close dưới đáy": Spring có close dưới đáy của nó, Test có close dưới đáy Spring mẹ, trong 60 phiên sau xác nhận.
+
+| Nhóm | n, thật / placebo | Close dưới đáy, thật / placebo (%) | Lợi suất 60 phiên, thật / placebo (%) |
+|---|---|---|---|
+| Spring khi bật | 4.493 / 5.007 | 55,7 / 59,3 | +1,9 / +3,5 |
+| Spring khi tắt, mất đi khi bật | 1.996 / 2.080 | 68,1 / 66,9 | −1,0 / +1,7 |
+| trong đó thành Spring Test xuyên hỗ trợ | 1.324 / 1.354 | 71,3 / 69,7 | −1,3 / +0,8 |
+| Spring Test xuyên hỗ trợ đã xác nhận | 1.840 / 1.864 | 42,5 / 44,4 | +2,6 / +4,5 |
+| volume thấp (dưới 0,6 lần Spring) | 559 / 815 | 36,0 / 43,7 | +4,9 / +3,5 |
+| volume cao | 1.281 / 1.038 | 45,2 / 45,1 | +1,6 / +5,1 |
+
+- Đổi phiên đặt: 1.194 trên 4.176 Spring khớp được (28,6%, placebo 32,0%) đổi phiên, lệch trung vị 1 phiên. Phiên mới sớm hơn ở 747 ca (62,6%, placebo 49,0%): trên dữ liệu thật, phiên rũ bỏ thường đến trước phiên hẹp.
+- 1.996 Spring (placebo 2.080) mất đi khi bật, phần lớn thành Spring Test xuyên hỗ trợ. Nhóm này có kết quả kém (68,1% close dưới đáy, lợi suất −1,0%), trên placebo cũng kém tương tự (66,9%), nên tách nhóm này ra làm Spring còn lại trông tốt hơn mà không phải lợi thế riêng của dữ liệu thật.
+- Spring Test xuyên hỗ trợ volume thấp ít mất đáy Spring hơn placebo (36,0% so với 43,7%) và lợi suất cao hơn (+4,9% so với +3,5%), đúng với mô tả kiểm tra với volume thấp. Mẫu 559 ca, là số đo khám phá, chưa phải kiểm định. Volume cao không khác placebo.
 
 ### Phạm vi
 
