@@ -276,6 +276,8 @@ class RevisionConfig:
     # Markup (docs/stage-definitions.md)
     mk_pivot_bars: int = 3            # đỉnh, đáy swing của Markup: 3 phiên mỗi bên (biên range vẫn theo `swings`)
     mk_min_swings: int = 2            # HH-HL qua nhiều nhịp: tối thiểu 2 đỉnh và 2 đáy cao dần
+    mk_reclaim_resets: bool = False   # True: "breakout được duy trì" tính từ lần close lấy lại kháng cự gần nhất sau khi
+                                      # thủng quá lps_max_depth; False = tính từ breakout đầu tiên (v3: true, 16/11/2026)
     mk_base_lookback: int = 60        # xu hướng theo SMA: nền giá là range kết thúc trong 60 phiên trước
     mk_extended_bars: int = 60        # Extended Markup: từ 60 phiên sau breakout ...
     mk_extended_atr: float = 1.5      # ... hoặc ATR gấp 1,5 lần lúc breakout
@@ -315,6 +317,9 @@ class RevisionConfig:
     lps_supply_spread_atr: float = 1.5    # ... và biên độ >= 1,5 ATR: cung còn mạnh, không phải LPS
     lps_min_value_bn: float = 1.0     # thanh khoản: giá trị giao dịch TB20 >= 1 tỷ đồng
     lps_internal_strength: bool = True    # tính cả SOS nội bộ trong range làm nền cho LPS dưới resistance
+    lps_rejection_exempt: bool = False    # True: phiên từ chối giá thấp (nến không giảm, close_pos >= lps_reject_close_pos) có close sâu
+                                          # quá lps_max_depth không bác bỏ LPS, trước và sau xác nhận (v3: true, 16/11/2026)
+    lps_reject_close_pos: float = 0.5     # phiên từ chối giá thấp: close ở nửa trên của nến
     # Markup trước đó, dùng chung cho Re-accumulation và Distribution
     prior_up_min_rise: float = 0.30   # hoặc đã có HH-HL, hoặc tăng từ 30% so với đáy `context_lookback` phiên trước range
     # Accumulation (docs/stage-definitions.md)

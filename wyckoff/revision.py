@@ -507,6 +507,7 @@ class _MarkupTest:
         swings = find_swings(df, replace(cfg.swings, left=k, right=k), source=cfg.ranges.pivot_source)
         self.c = df["close"].to_numpy(dtype=float)
         self.atr = df["atr"].to_numpy(dtype=float)
+        self.dates = df.index
         self.stats = stats
         self.rc = cfg.revision
         self.window = cfg.revision.acc_window
@@ -536,6 +537,17 @@ class _MarkupTest:
         breaks = Condition("breaks_lh", "Phá đỉnh cấu trúc trước đó", lh_ok, "chưa có đỉnh trước" if not before else f"đỉnh trước {vn_num(before[-1])}")
         low_b = c[b:t + 1].min()
         kept = Condition("maintained", "Breakout được duy trì", low_b >= floor_b - _EPS, f"close thấp nhất sau breakout {vn_num(low_b)}")
+        if rc.mk_reclaim_resets and not kept.met:
+            # Thủng quá ngưỡng rồi close lấy lại kháng cự: breakout được thiết lập lại, tính từ lần lấy lại gần nhất
+            k = b + int(np.flatnonzero(c[b:t + 1] < floor_b - _EPS)[-1])
+            back = np.flatnonzero(c[k + 1:t + 1] > res + _EPS)
+            day = f"{self.dates[k]:%d/%m/%Y}"
+            kept = (Condition("maintained", "Breakout được duy trì", True,
+                              f"close {vn_num(c[k])} ngày {day} thủng quá {vn_g(rc.lps_max_depth * 100)}%, "
+                              f"lấy lại kháng cự {vn_num(res)} ngày {self.dates[k + 1 + int(back[0])]:%d/%m/%Y}")
+                    if back.size else
+                    Condition("maintained", "Breakout được duy trì", False,
+                              f"close {vn_num(c[k])} ngày {day} thủng quá {vn_g(rc.lps_max_depth * 100)}%, chưa lấy lại kháng cự {vn_num(res)}"))
         n_hh, n_hl = _ascending_run(highs, b), _ascending_run(lows, b)
         pair = Condition("hh_hl", "Hình thành HH–HL", n_hh >= 1 and n_hl >= 1, f"{n_hh} đỉnh cao hơn, {n_hl} đáy cao hơn liên tiếp")
         supply = Condition("supply_weak", "Điều chỉnh yếu về cung", bool(vd is None or (vu is not None and vd <= vu + _EPS and sd <= su + _EPS)),
@@ -723,8 +735,11 @@ def _first_close_below(close: np.ndarray, start: int, watch: int, level_fn: Any)
     return None
 
 
-def _lps_break(close: np.ndarray, res: float, start: int, watch: int, cfg: Config) -> tuple[int, str] | None:
-    """LPS đã xác nhận bị bác bỏ khi close sâu quá `lps_max_depth` dưới resistance, hoặc quá `lps_max_bars` close liên tiếp dưới resistance."""
+def _lps_break(
+    close: np.ndarray, res: float, start: int, watch: int, cfg: Config, rejection: np.ndarray | None = None
+) -> tuple[int, str] | None:
+    """LPS đã xác nhận bị bác bỏ khi close sâu quá `lps_max_depth` dưới resistance, hoặc quá `lps_max_bars` close liên tiếp dưới resistance.
+    `rejection`: phiên từ chối giá thấp, không bị bác bỏ vì độ sâu (`lps_rejection_exempt`)."""
     rc = cfg.revision
     run = 0
     for t in range(start + 1, min(start + watch, len(close) - 1) + 1):
@@ -732,7 +747,7 @@ def _lps_break(close: np.ndarray, res: float, start: int, watch: int, cfg: Confi
             run = 0
             continue
         run += 1
-        if (res - close[t]) / res > rc.lps_max_depth + _EPS:
+        if (res - close[t]) / res > rc.lps_max_depth + _EPS and not (rejection is not None and rejection[t]):
             return t, f"close {vn_num(close[t])} sâu hơn {vn_g(rc.lps_max_depth * 100)}% dưới resistance {vn_num(res)}"
         if run > rc.lps_max_bars:
             return t, f"quá {rc.lps_max_bars} close liên tiếp dưới resistance {vn_num(res)}"
@@ -1221,6 +1236,8 @@ def _lps_events(
     dates = df.index
     last = len(df) - 1
     reclaim = rc.lps_reclaim_bars > 0
+    # Phiên từ chối giá thấp: nến không giảm, close ở nửa trên. Close sâu quá lps_max_depth ở phiên này là cầu hấp thụ, không phải cung
+    rejection = (c >= o - _EPS) & (cp >= rc.lps_reject_close_pos - _EPS) if rc.lps_rejection_exempt else None
     out: list[Event] = []
     cands: list[Event] = []
     seen: set[tuple[int, int]] = set()
@@ -1265,7 +1282,7 @@ def _lps_events(
                 pull = t
             if not reclaim:
                 run = run + 1 if below else 0
-            if (sup - c[t]) / sup > rc.lps_max_depth + _EPS:
+            if (sup - c[t]) / sup > rc.lps_max_depth + _EPS and not (rejection is not None and rejection[t]):
                 fail = t, f"close {vn_num(c[t])} sâu hơn {vn_g(rc.lps_max_depth * 100)}% dưới hỗ trợ {vn_num(sup)}"
                 break
             if reclaim:
@@ -1316,7 +1333,7 @@ def _lps_events(
             details.update({"reclaim_date": f"{dates[reclaim_at]:%Y-%m-%d}",
                             "depth_close_pct": round(max(float((sup - c[pull:demand_at + 1].min()) / sup * 100), 0.0), 2)})
         hist = [pending, StatusChange(EventStatus.CONFIRMED, conf, dates[conf], f"close {vn_num(c[demand_at])} đảo chiều tăng, volume cao hơn phiên LPS")]
-        broke = _lps_break(c, sup, demand_at, cfg.lifecycle.watch_bars, cfg)
+        broke = _lps_break(c, sup, demand_at, cfg.lifecycle.watch_bars, cfg, rejection)
         if broke is not None:
             hist.append(StatusChange(EventStatus.INVALIDATED, max(broke[0], conf), dates[max(broke[0], conf)], broke[1]))
         out.append(replace(_make_event(df, EventType.LPS, cand, conf, st["range_id"], details), history=tuple(hist)))

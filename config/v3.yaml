@@ -9,7 +9,11 @@ ranges:
 #   hỗ trợ trong 10 phiên; Markdown trước range đủ làm bối cảnh Accumulation.
 # - docs/event-definitions.md#spring: cú xuyên support / resistance bắt đầu trong 5 phiên đầu sau xác nhận range và còn diễn ra
 #   khi cửa sổ mở vẫn được xét là Spring, UT/UTAD.
+# - docs/event-definitions.md#lps, docs/stage-definitions.md#markup: phiên từ chối giá thấp close sâu quá 3% không bác bỏ LPS;
+#   Markup "breakout được duy trì" tính từ lần lấy lại kháng cự gần nhất.
 revision:
   lps_reclaim_bars: 10
+  lps_rejection_exempt: true
+  mk_reclaim_resets: true
   acc_markdown_context: true
   early_penetration: true

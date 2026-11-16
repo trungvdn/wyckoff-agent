@@ -51,8 +51,9 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
     assert load_config("config/v3.yaml").ranges.pivot_source == "close"
     assert Config().ranges.boundary == "pivot" and load_config("config/v3.yaml").ranges.boundary == "structural"  # #52
     v3 = load_config("config/v3.yaml")
-    # Ngoài ranges, v3 chỉ đổi ba khóa revision (chỉ ghi nhận, 16/11/2026)
-    off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False)
+    # Ngoài ranges, v3 chỉ đổi các khóa revision chỉ ghi nhận (16/11/2026)
+    off = replace(v3.revision, lps_reclaim_bars=0, acc_markdown_context=False, early_penetration=False,
+                  lps_rejection_exempt=False, mk_reclaim_resets=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -785,6 +786,23 @@ def test_markup_weakening_on_lower_high() -> None:
     assert h.status == CONFIRMED and h.state == "Markup Weakening"
 
 
+@pytest.mark.parametrize("resets", [False, True])
+def test_markup_thung_qua_3_phan_tram_roi_lay_lai_khang_cu(resets: bool) -> None:
+    """Close thủng quá 3% dưới kháng cự 22 ngay sau breakout rồi lấy lại: mặc định chặn Developing và Confirmed mãi mãi;
+    mk_reclaim_resets bật thì breakout được thiết lập lại từ phiên lấy lại kháng cự."""
+    base = DECLINE + _range_closes()
+    shake = [22.6, 23.0, 22.3, 21.2, 22.0, 22.5]          # 21,2 < 22 x 0,97 = 21,34
+    up, mult = _uptrend(start=22.6)
+    df = _frame(base + shake + up, overrides={len(base) + len(shake) + i: m for i, m in enumerate(mult)})
+    cfg = _cfg()
+    h = _markup(analyze(df, replace(cfg, revision=replace(cfg.revision, mk_reclaim_resets=resets))))
+    kept = next(c for c in h.conditions if c.key == "maintained")
+    if resets:
+        assert h.status == CONFIRMED and kept.met and "lấy lại kháng cự" in kept.detail
+    else:
+        assert CONFIRMED not in [v.status for v in h.history] and not kept.met
+
+
 def test_markup_rejected_below_support() -> None:
     drop = [24.0, 22.0, 20.0, 19.0, 18.0, 17.0, 16.0]
     res = analyze(_markup_frame(legs=2, tail=drop), _cfg())
@@ -1268,6 +1286,38 @@ def test_boi_canh_markdown_khong_doi_muc_giam(markdown_ctx: bool) -> None:
         assert got is not None and got.structure_type == "Initial Accumulation" and "Markdown trước range" in got.history[0].reason
     else:
         assert got is None
+
+
+@pytest.mark.parametrize("exempt", [False, True])
+def test_lps_phien_tu_choi_gia_thap_sau_qua_3_phan_tram(exempt: bool) -> None:
+    """Phiên nến tăng, close ở nửa trên nhưng close sâu quá 3% dưới hỗ trợ 22: cầu hấp thụ, không phải cung.
+    lps_rejection_exempt bật thì không bác bỏ LPS; tắt thì bác bỏ như cũ."""
+    df, back = _sos_then_pullback(pullback=PULLBACK + [21.3], vols=PULL_VOLS + [0.3], after=[22.1, 22.9, 23.5])
+    i = back - 1                                         # 21,3 < 22 x 0,97 = 21,34
+    df.loc[df.index[i], ["open", "high", "low"]] = [21.25, 21.4, 20.9]
+    cfg = _reclaim_cfg()
+    res = analyze(df, replace(cfg, revision=replace(cfg.revision, lps_rejection_exempt=exempt)))
+    if exempt:
+        assert _lps_reclaim(res) and not any("sâu hơn" in h.reason for e in _lps_candidates(res) for h in e.history)
+    else:
+        assert not _lps_reclaim(res) and "sâu hơn" in _lps_candidates(res)[0].history[-1].reason
+
+
+def test_lps_xuyen_sau_bang_nen_giam_van_bi_bac_bo_khi_mien_tu_choi() -> None:
+    cfg = _reclaim_cfg()
+    cfg = replace(cfg, revision=replace(cfg.revision, lps_rejection_exempt=True))
+    df, _ = _sos_then_pullback(pullback=PULLBACK + [20.8], vols=PULL_VOLS + [0.4], demand_vol=None, after=[21.8, 22.5])
+    res = analyze(df, cfg)
+    assert not _lps_reclaim(res) and "sâu hơn" in _lps_candidates(res)[0].history[-1].reason
+
+
+def test_lps_break_bo_qua_phien_tu_choi_gia_thap() -> None:
+    from wyckoff.revision import _lps_break
+
+    close = np.array([22.5, 22.3, 21.0, 22.4, 22.6])
+    rejection = np.array([False, False, True, False, False])
+    assert _lps_break(close, 22.0, 0, 10, Config()) == (2, "close 21,00 sâu hơn 3% dưới resistance 22,00")
+    assert _lps_break(close, 22.0, 0, 10, Config(), rejection) is None
 
 
 def test_v3_bat_lps_lay_lai_ho_tro_va_boi_canh_markdown() -> None:

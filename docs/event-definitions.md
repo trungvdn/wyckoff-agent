@@ -104,6 +104,10 @@ Phiên ứng viên được dời xuống phiên đủ điều kiện có close 
 
 **Bác bỏ sau xác nhận:** trong 60 phiên, phá giới hạn hỗ trợ như trên.
 
+**Phiên từ chối giá thấp (16/11/2026, chỉ dashboard, `lps_rejection_exempt`):** close sâu quá 3% dưới hỗ trợ không bác bỏ LPS, cả ứng viên lẫn sau xác nhận, nếu phiên đó là phiên từ chối giá thấp: nến không giảm (close >= open) và close_pos >= 0,5 (`lps_reject_close_pos`). Đó là cầu hấp thụ ở vùng thấp, không phải áp lực cung. Phiên giảm sâu quá 3% vẫn bác bỏ như cũ; giới hạn số phiên dưới hỗ trợ, phiên cung mạnh và phiên khóa sàn không đổi. Ví dụ SZC: SOS 23/10/2026 vượt 19,59; ngày 02/11 low 18,30, close 19,00 (19,59 x 0,97 = 19,0023, hụt chưa tới 1 bước giá), nến tăng, close_pos 0,87; cầu quay lại 04/11 (close 20,55, volume 2,54 lần). Quy tắc cũ bác bỏ ngày 02/11; nay LPS 02/11 xác nhận 04/11.
+
+Số đo ngày 16/11/2026 (`python scripts/event_explore.py --event behavior --cache-dir output/h8/cache`, 311 mã, từ 2018, `config/v3.yaml`): LPS từ 793 lên 795 (placebo 416 lên 418), các tỷ lệ gần như không đổi (lợi suất 60 phiên +2,2% so với placebo +2,5%). Quy tắc này hiếm khi có tác dụng; nó sửa ca kiểu SZC chứ không đổi thống kê, và không vượt placebo.
+
 **Đặc thù Việt Nam:**
 - Phiên khóa sàn volume thấp không được xem là cung yếu, nên ứng viên bị bác bỏ.
 - Phiên khóa trần volume thấp vẫn tính là cầu quay lại, vì không có người bán.

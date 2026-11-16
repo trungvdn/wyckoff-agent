@@ -8,6 +8,7 @@
     python scripts/event_explore.py --event structure --cache-dir output/h8/cache   # đếm LPS, nhãn Accumulation, pha D
     python scripts/event_explore.py --event lps --cache-dir output/h8/cache         # LPS xuyên nhẹ, bối cảnh Markdown: bật so với tắt
     python scripts/event_explore.py --event early --cache-dir output/h8/cache       # Spring, UT/UTAD xuyên trước mốc 5 phiên: bật so với tắt
+    python scripts/event_explore.py --event behavior --cache-dir output/h8/cache    # LPS phiên từ chối giá thấp, Markup lấy lại kháng cự: bật so với tắt
 
 Placebo: xáo trộn thứ tự các ngày giao dịch của từng mã (`shuffle_days` của scripts/h8_investigate.py) rồi chạy lại toàn bộ pipeline.
 Dùng `config/v3.yaml`, sự kiện từ 2018. Mọi số đo sau sự kiện tính từ phiên xác nhận, trong `--horizon` phiên.
@@ -284,8 +285,33 @@ def early_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
+def behavior_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """LPS miễn phiên từ chối giá thấp, Markup duy trì tính từ lần lấy lại kháng cự (16/11/2026): so v3 với chính v3 khi tắt
+    `lps_rejection_exempt` và `mk_reclaim_resets`. LPS `lost`: close dưới hỗ trợ quá `lps_max_depth` trong `horizon` phiên sau xác nhận."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]],
+                  replace(cfg, revision=replace(cfg.revision, lps_rejection_exempt=False, mk_reclaim_resets=False)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    rows: list[dict] = []
+    for version, r in (("new", res), ("old", off)):
+        rv = r.revision
+        for e in rv.events:
+            if e.kind == EventType.LPS and dates[e.idx] >= START:
+                floor = float(e.details["support_level"]) * (1 - cfg.revision.lps_max_depth)
+                rows.append({"group": f"{version}_lps", "alive": rv.status_of(e) == CONFIRMED, **_after(close, e.confirmed_idx, floor, horizon, below=True)})
+        for h in rv.hypotheses:
+            if h.stage != "Markup" or dates[h.start_idx] < START:
+                continue
+            conf = next((v.idx for v in h.history if v.status == CONFIRMED), None)
+            out = {"full": False, "lost": None, "ret": None} if conf is None else _after(close, conf, close[conf], horizon, below=True)
+            rows.append({"group": f"{version}_mk", "ever": conf is not None, "alive": h.status == CONFIRMED,
+                         "established": h.state in ("Established Markup", "Extended Markup"), **out})
+    return rows
+
+
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
-          "early": early_rows}
+          "early": early_rows, "behavior": behavior_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -598,8 +624,36 @@ def early_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def behavior_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def g(d: pd.DataFrame, name: str) -> pd.DataFrame:
+        return d[d["group"] == name]
+
+    L = [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml`, placebo xáo trộn từng ngày (seed 1). Số đo trong {horizon} phiên sau xác nhận.", "",
+         f"| LPS | n, thật / placebo | Còn xác nhận ở cuối (%) | Close thủng hỗ trợ quá 3% (%) | Lợi suất {horizon} phiên (%) |", "|---|---|---|---|---|"]
+    for v, name in (("old", "khi tắt"), ("new", "khi bật")):
+        a, b = g(real, f"{v}_lps"), g(plc, f"{v}_lps")
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        L.append(f"| LPS {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['alive']), _pct(b['alive']))} | "
+                 f"{_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |")
+    L += ["", f"| Markup | n, thật / placebo | Từng Confirmed (%) | Established hoặc Extended ở cuối (%) | Close dưới mức lúc Confirmed (%) | Lợi suất {horizon} phiên sau Confirmed (%) |",
+          "|---|---|---|---|---|---|"]
+    for v, name in (("old", "khi tắt"), ("new", "khi bật")):
+        a, b = g(real, f"{v}_mk"), g(plc, f"{v}_mk")
+        ca, cb = a[a["ever"] == True], b[b["ever"] == True]  # noqa: E712
+        fa, fb = ca[ca["full"] == True], cb[cb["full"] == True]  # noqa: E712
+        L.append(f"| Markup {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(a['ever']), _pct(b['ever']))} | "
+                 f"{_pair(_pct(a['established']), _pct(b['established']))} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(ca), ret(cb))} |")
+    return L
+
+
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report}
 
 
 def main() -> None:

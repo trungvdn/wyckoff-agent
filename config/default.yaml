@@ -235,6 +235,7 @@ backtest:
 revision:                    # đánh giá lại tiềm năng / xác nhận / bác bỏ: chỉ ghi nhận, không đổi pha / tin cậy / backtest
   mk_pivot_bars: 3           # Markup (docs/stage-definitions.md): đỉnh, đáy swing theo 3 phiên mỗi bên (biên range vẫn theo swings)
   mk_min_swings: 2           #   HH-HL qua nhiều nhịp, tối thiểu 2 đỉnh và 2 đáy cao dần
+  mk_reclaim_resets: false   #   true: breakout được duy trì tính từ lần lấy lại kháng cự gần nhất sau khi thủng quá 3%
   mk_base_lookback: 60       #   xu hướng theo SMA: nền giá là range kết thúc trong 60 phiên trước
   mk_extended_bars: 60       #   Extended Markup: từ 60 phiên sau breakout ...
   mk_extended_atr: 1.5       #   ... hoặc ATR gấp 1,5 lần lúc breakout
@@ -266,6 +267,8 @@ revision:                    # đánh giá lại tiềm năng / xác nhận / b�
   lps_supply_spread_atr: 1.5 #   ... và biên độ >= 1,5 ATR: cung còn mạnh, không phải LPS
   lps_min_value_bn: 1.0      #   thanh khoản: giá trị giao dịch TB20 >= 1 tỷ đồng
   lps_internal_strength: true  #   tính cả SOS nội bộ trong range làm nền cho LPS
+  lps_rejection_exempt: false  #   true: phiên từ chối giá thấp có close sâu quá 3% không bác bỏ LPS
+  lps_reject_close_pos: 0.5  #   phiên từ chối giá thấp: nến không giảm, close_pos >= 0,5
   lpsy_internal_weakness: true #   LPSY: tính cả SOW nội bộ trong range làm nền cho LPSY
   prior_up_min_rise: 0.30    # Markup trước đó (Re-accumulation, Distribution): có HH-HL, hoặc tăng từ 30% so với đáy trước range
   acc_markdown_context: false  # Accumulation: true thì Markdown trước range đủ làm bối cảnh, không đòi mức giảm sc.min_decline

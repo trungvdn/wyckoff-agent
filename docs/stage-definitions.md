@@ -322,7 +322,7 @@ Ngưỡng trong `RevisionConfig`, mã nguồn `_MarkupTest` trong `wyckoff/revis
 | Phá vỡ kháng cự | Có close trên resistance của nền kể từ khi range kết thúc, và hiện không sâu quá 3% dưới resistance |
 | Cầu mở rộng | Phiên tăng gần đây có volume và biên độ không thấp hơn phiên giảm; rất ít phiên giảm cũng được tính |
 | Phá đỉnh cấu trúc | Close vượt đỉnh swing gần nhất trước breakout |
-| Breakout được duy trì | Từ breakout đến nay, close không sâu quá 3% dưới resistance |
+| Breakout được duy trì | Từ breakout đến nay, close không sâu quá 3% dưới resistance. Dashboard (`mk_reclaim_resets`, từ 16/11/2026): close thủng quá 3% rồi close lấy lại resistance thì breakout được thiết lập lại, tính từ lần lấy lại gần nhất; chưa lấy lại thì chưa đạt |
 | HH–HL | Pivot theo close, 3 phiên mỗi bên (`mk_pivot_bars`), ngắn hơn pivot của biên range để không bỏ sót nhịp điều chỉnh ngắn khi giá tăng theo bậc thang. Tính từ pivot mới nhất ngược lại: tối thiểu 1 đỉnh và 1 đáy cao dần liên tiếp sau breakout |
 | Điều chỉnh yếu về cung | Phiên giảm gần đây có volume và biên độ không cao hơn phiên tăng |
 | HH–HL qua nhiều nhịp | Tối thiểu 2 đỉnh và 2 đáy cao dần liên tiếp |
@@ -352,6 +352,15 @@ Quy tắc trước đó (10 phiên + 3 ATR) xác nhận 55,1% với lợi suất
 Đã so ba mức pivot: 5 phiên xác nhận 13,3%, trễ 37 phiên, 19,3% close quay lại dưới resistance; 3 phiên như bảng trên; 2 phiên xác nhận 33,5%, trễ 15 phiên, 34,6%. Lợi suất 60 phiên đều khoảng +7%. Chọn 3 phiên vì pivot 5 phiên bỏ sót nhịp điều chỉnh ngắn của xu hướng tăng theo bậc thang (ca MSB tháng 10/2026), còn 2 phiên coi cả dao động nhỏ là một nhịp. Đánh đổi là xác nhận sớm hơn nên giá dễ quay lại dưới resistance hơn.
 
 Xu hướng tăng thẳng, không có nhịp điều chỉnh nào đủ 3 phiên, vẫn không tạo được đỉnh và đáy swing nên chỉ dừng ở tiềm năng.
+
+**Breakout thiết lập lại sau khi lấy lại kháng cự (16/11/2026):** trước đây một close thủng quá 3% dưới resistance sau breakout chặn Developing và Confirmed vĩnh viễn, kể cả khi giá đã lấy lại kháng cự và tạo HH–HL mới. Ví dụ SZC: close 19,00 ngày 02/11/2026 (ngưỡng 19,0023) giữ Markup ở Early dù 9/10 điều kiện đã đạt; nay lên Developing 09/11, Confirmed 12/11 (Established Markup). Số đo (`python scripts/event_explore.py --event behavior --cache-dir output/h8/cache`, mọi giả thuyết Markup từ 2018, cả theo range và theo SMA50):
+
+| Markup | n, thật / placebo | Từng Confirmed, thật / placebo (%) | Established hoặc Extended ở cuối, thật / placebo (%) | Lợi suất 60 phiên sau Confirmed, thật / placebo (%) |
+|---|---|---|---|---|
+| Khi tắt | 4.997 / 6.009 | 22,3 / 20,5 | 8,1 / 7,3 | +7,5 / +3,9 |
+| Khi bật | 4.997 / 6.009 | 25,8 / 24,6 | 9,3 / 8,6 | +7,4 / +3,8 |
+
+Tỷ lệ Confirmed tăng 3,5 điểm, placebo tăng 4,1 điểm; lợi suất sau Confirmed không đổi. Khoảng cách với placebo về lợi suất đã có từ trước, quy tắc mới không làm nó tốt hơn. Thay đổi này theo định nghĩa (pullback sau breakout rồi lấy lại kháng cự là bình thường), không phải vì kết quả tốt hơn.
 
 ## Re-accumulation
 
