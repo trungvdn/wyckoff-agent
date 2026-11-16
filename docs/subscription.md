@@ -4,7 +4,7 @@ Roadmap #35. Người dùng đăng ký gói ngày, tháng hoặc năm, xem hạn
 
 Trạng thái ngày 12/11/2026, giai đoạn 1:
 
-- Chỉ chạy **cổng giả lập** (`sandbox`). Không có tiền thật, mã QR không quét được bằng ứng dụng ngân hàng.
+- Mặc định chạy **cổng giả lập** (`sandbox`): không có tiền thật, mã QR không quét được bằng ứng dụng ngân hàng. Cổng thật PayOS có sẵn nhưng tắt, bật bằng cờ ([PayOS](#payos)).
 - Chưa có đăng ký tài khoản (#34). Gói gắn với tài khoản đăng nhập duy nhất (`WYCKOFF_AUTH_USER`); chưa bật đăng nhập thì là tài khoản `local`.
 - Tính năng chia theo hạng gói từ #36 (13/11/2026): xem [Phân quyền](#phân-quyền). Hạn mức hỏi Agent theo hạng từ #41 ([llm-usage.md](llm-usage.md)).
 
@@ -15,7 +15,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 | `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `tier`, `enabled`; mục `tiers`: hạng quyền (#36) |
 | `wyckoff/access.py` | Phân quyền theo hạng gói: đọc `tiers`, hạng của từng người dùng, đường dẫn API nào cần gì (#36) |
 | `wyckoff/billing.py` | `BillingStore` (Postgres, docs/database.md): người dùng, đơn, các khoảng hạn dùng, phiếu thu, nhật ký thông báo thanh toán; quy tắc cộng hạn |
-| `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (chưa bật), kiểm tra chữ ký thông báo |
+| `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (thu tiền thật, mặc định tắt), kiểm tra chữ ký thông báo |
 | `wyckoff/web/app.py` | Các route `/api/billing`, `/api/orders`, `/api/payments/webhook`, `/api/invoices` |
 | `web/app/goi-dang-ky/` | Trang Gói dịch vụ và trang phiếu thu |
 | `scripts/grant_plan.py` | Cộng hạn bằng tay từ dòng lệnh; trên giao diện dùng nút Gia hạn ở trang quản trị ([admin.md](admin.md)) |
@@ -59,7 +59,9 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `WYCKOFF_PLANS` | `config/plans.yaml` | Danh sách gói, và hạn mức hỏi Agent theo gói (`ask_quota`, [llm-usage.md](llm-usage.md)) |
-| `WYCKOFF_PAYMENT_GATEWAY` | `sandbox` | Cổng thanh toán. Giai đoạn 1 chỉ nhận `sandbox`: đặt `payos` thì máy chủ không khởi động |
+| `WYCKOFF_PAYMENT_GATEWAY` | `sandbox` | Cổng thanh toán: `sandbox` hoặc `payos` |
+| `WYCKOFF_PAYMENTS_LIVE` | (trống) | Đặt `1` để cho phép cổng `payos` thu tiền thật. Đặt `payos` mà thiếu cờ hoặc thiếu khóa thì máy chủ không khởi động |
+| `WYCKOFF_PAYOS_CLIENT_ID`, `WYCKOFF_PAYOS_API_KEY`, `WYCKOFF_PAYOS_CHECKSUM_KEY` | (trống) | Khóa kênh thanh toán PayOS. Đặt trong `.env`, trên VM lấy từ Key Vault (`/run/secrets`); không ghi log, không trả qua API |
 | `WYCKOFF_PUBLIC_URL` | `http://localhost:3000` | Địa chỉ giao diện, để cổng chuyển người dùng về sau khi trả tiền |
 
 `plans.yaml` sai định dạng (thiếu trường, `days` hoặc `price` không dương, trùng `id`, không còn gói nào bật) thì `serve.py` báo lỗi một dòng và không khởi động. Giá trong file hiện là giá ví dụ: ngày 15.000 đ, tháng 199.000 đ, năm 1.990.000 đ.
@@ -70,17 +72,20 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 - Nút "Giả lập đã thanh toán" (`POST /api/orders/{id}/simulate-paid`) dựng một thông báo giống cổng thật, ký bằng khóa đó rồi cho đi qua đúng đường kiểm tra chữ ký và cộng hạn như webhook thật.
 - Route này trả 404 khi dùng cổng thật.
 
-## PayOS (chưa bật)
+## PayOS
 
-`PayOSGateway` làm theo tài liệu PayOS. Phần này chưa chạy thử với tài khoản thật, vì máy phát triển không truy cập được `payos.vn`. Test chỉ kiểm tra cách tính chữ ký.
+`PayOSGateway` làm theo tài liệu PayOS. **Thu tiền thật**, nên mặc định tắt: phải đặt `WYCKOFF_PAYMENT_GATEWAY=payos`, `WYCKOFF_PAYMENTS_LIVE=1` và đủ ba khóa. Test không gọi mạng, chỉ kiểm tra chữ ký, số tiền lệch, thông báo lặp và lời gọi đăng ký webhook (bản giả).
 
 - **Tạo link:** `POST https://api-merchant.payos.vn/v2/payment-requests` với header `x-client-id`, `x-api-key`. Chuỗi ký là `amount=…&cancelUrl=…&description=…&orderCode=…&returnUrl=…`, ký HMAC-SHA256 bằng checksum key. Kết quả nhận về gồm `checkoutUrl` và `qrCode`.
-- **Webhook:** xếp các khóa của `data` theo bảng chữ cái, nối `k=v` bằng `&` (giá trị rỗng ghi `''`), ký HMAC-SHA256 bằng checksum key rồi so với `signature`.
-- **Để bật ở giai đoạn 3:**
-  1. Sửa `make_gateway` để nhận `payos`, đọc `WYCKOFF_PAYOS_CLIENT_ID`, `WYCKOFF_PAYOS_API_KEY`, `WYCKOFF_PAYOS_CHECKSUM_KEY` từ `.env`.
-  2. Đăng ký địa chỉ webhook `https://<tên miền>/api/payments/webhook` với PayOS.
-  3. Chạy thử một giao dịch nhỏ.
-  4. Đối chiếu chuỗi ký với tài liệu mới nhất của PayOS.
+- **Webhook:** xếp các khóa của `data` theo bảng chữ cái, nối `k=v` bằng `&` (giá trị rỗng ghi `''`), ký HMAC-SHA256 bằng checksum key rồi so với `signature`. Hạn chỉ cộng qua `apply_payment` khi chữ ký đúng và số tiền khớp đơn.
+- **Đường webhook công khai:** `POST /api/payments/webhook` nằm trong `PUBLIC_PATHS`, chỉ trả `{"success": true}`. Nếu hệ thống chạy sau Cloudflare Access thì tạo chính sách Bypass riêng cho đúng đường dẫn này; mọi đường khác vẫn khóa ([deploy.md](deploy.md)).
+- **Các bước bật:**
+  1. Lấy Client ID, API Key, Checksum Key ở kênh thanh toán PayOS; đặt vào `.env` hoặc Key Vault, kèm `WYCKOFF_PAYMENT_GATEWAY=payos` và `WYCKOFF_PAYMENTS_LIVE=1`, rồi khởi động lại api.
+  2. Mở đường webhook ra internet (Cloudflare Bypass).
+  3. Đăng ký webhook: `python scripts/payos_webhook.py --url https://<tên miền> --dry-run`, rồi bỏ `--dry-run` và thêm `--yes`. PayOS gọi thử địa chỉ khi đăng ký.
+  4. Tạo một đơn gói nhỏ nhất, tự chuyển khoản số tiền thật và kiểm tra hạn dùng, phiếu thu, `payment_events`.
+  5. Đối chiếu chuỗi ký với tài liệu mới nhất của PayOS nếu PayOS đổi quy cách.
+- Chưa chạy thử với tài khoản PayOS thật (cập nhật ngày chạy thử vào đây khi có).
 
 ## Phân quyền
 

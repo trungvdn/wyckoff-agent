@@ -57,6 +57,6 @@ paths:
 ## Gói đăng ký và thanh toán (`wyckoff/billing.py`, `wyckoff/payments.py`)
 
 - Chỉ cộng hạn trong `BillingStore.apply_payment`, sau khi cổng kiểm chữ ký (`parse_webhook`) và số tiền khớp đơn; thông báo lặp không cộng lần hai. Không thêm đường cộng hạn nào khác ngoài `grant` (script cộng tay).
-- Giai đoạn 1 chỉ `make_gateway("sandbox")`; không nới để thu tiền thật trước giai đoạn 3.
+- Mặc định `make_gateway("sandbox")`. Cổng PayOS thu tiền thật chỉ tạo được khi có `live=True` (`WYCKOFF_PAYMENTS_LIVE=1`) và đủ ba khóa; không bỏ điều kiện này, không bật mặc định.
 - Không lưu, ghi log hay trả về khóa API, checksum key của cổng. Người dùng chỉ đọc được đơn và phiếu thu của chính mình.
 - Hạn dùng tính theo giờ Việt Nam qua `now` truyền vào `BillingStore`; test dùng đồng hồ cố định.

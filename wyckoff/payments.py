@@ -2,8 +2,8 @@
 
 - `SandboxGateway` (mặc định, giai đoạn 1): giả lập trong máy, không gọi mạng, không có tiền thật.
   Thông báo thanh toán được ký HMAC như cổng thật nên đi qua đúng đường kiểm tra chữ ký của webhook.
-- `PayOSGateway`: tạo link thanh toán VietQR qua PayOS và kiểm tra chữ ký webhook. Giai đoạn 1 chưa bật
-  (thu tiền thật thuộc giai đoạn 3); code và test chữ ký có sẵn để bật bằng cấu hình khi tới lúc.
+- `PayOSGateway`: tạo link thanh toán VietQR qua PayOS và kiểm tra chữ ký webhook. Thu tiền thật nên mặc định tắt:
+  chỉ bật khi đặt `WYCKOFF_PAYMENTS_LIVE=1` cùng ba khóa PayOS (xem `make_gateway`).
 
 Không ghi khóa API hay checksum key vào log, thông báo lỗi hay cơ sở dữ liệu.
 """
@@ -157,6 +157,20 @@ class PayOSGateway:
     def parse_webhook(self, body: dict[str, Any]) -> PaymentNotice | None:
         return _verified_notice(body, self._key)
 
+    def confirm_webhook(self, webhook_url: str) -> None:
+        """Đăng ký địa chỉ webhook với PayOS (`POST /confirm-webhook`); PayOS gọi thử địa chỉ đó khi đăng ký."""
+        req = urllib.request.Request(
+            f"{self.BASE_URL}/confirm-webhook", data=json.dumps({"webhookUrl": webhook_url}).encode("utf-8"),
+            headers={"x-client-id": self._client_id, "x-api-key": self._api_key, "Content-Type": "application/json"},
+            method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=self._timeout) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+            raise GatewayError(f"Không đăng ký được webhook PayOS ({type(exc).__name__}).") from None
+        if not isinstance(body, dict) or str(body.get("code")) != "00":
+            raise GatewayError(f"PayOS từ chối webhook: {str(body.get('desc', '') if isinstance(body, dict) else '')[:120]}")
+
 
 class GatewayConfigError(RuntimeError):
     """Cấu hình cổng thanh toán sai hoặc chưa được phép ở giai đoạn hiện tại; máy chủ không khởi động."""
@@ -165,11 +179,17 @@ class GatewayConfigError(RuntimeError):
 GATEWAYS = ("sandbox", "payos")
 
 
-def make_gateway(name: str) -> PaymentGateway:
-    """Giai đoạn 1 (docs/roadmap.md) chỉ cho phép cổng giả lập: không thu tiền thật."""
+def make_gateway(name: str, *, live: bool = False, payos: tuple[str, str, str] | None = None) -> PaymentGateway:
+    """Mặc định là cổng giả lập. Cổng thật (PayOS) thu tiền thật nên chỉ bật khi có cờ `live`
+    (`WYCKOFF_PAYMENTS_LIVE=1`) và đủ ba khóa `payos` = (client id, api key, checksum key); thiếu thì ném lỗi."""
     if name == "sandbox":
         return SandboxGateway()
     if name == "payos":
-        raise GatewayConfigError("Giai đoạn 1 chỉ chạy cổng giả lập: đặt WYCKOFF_PAYMENT_GATEWAY=sandbox. "
-                                 "Thu tiền thật qua PayOS thuộc giai đoạn 3.")
+        if not live:
+            raise GatewayConfigError("WYCKOFF_PAYMENT_GATEWAY=payos thu tiền thật: phải đặt thêm WYCKOFF_PAYMENTS_LIVE=1 "
+                                     "để xác nhận. Không đặt cờ thì chỉ chạy cổng giả lập (sandbox).")
+        try:
+            return PayOSGateway(*(payos or ("", "", "")))
+        except GatewayError as exc:
+            raise GatewayConfigError(str(exc)) from None
     raise GatewayConfigError(f"WYCKOFF_PAYMENT_GATEWAY không hợp lệ: {name!r}. Chọn một trong {', '.join(GATEWAYS)}.")

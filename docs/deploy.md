@@ -357,6 +357,8 @@ az keyvault secret set --vault-name <tên-vault> -n <tên-khóa> -o none   --val
 
 #### Thêm khóa mới
 
+Khóa PayOS (`wyckoff-payos-api-key`, `wyckoff-payos-checksum-key`) đã đi theo cách này; `WYCKOFF_PAYOS_CLIENT_ID` không bí mật nên đặt trong `.env`. Đường webhook thanh toán phải mở khỏi Cloudflare Access: tạo một Application hoặc chính sách **Bypass** chỉ cho đường dẫn `/api/payments/webhook` của tên miền con, các đường khác vẫn qua Access ([subscription.md](subscription.md#payos)).
+
 Dùng khi một tính năng cần một bí mật mới, ví dụ token Telegram hoặc khóa của cổng thanh toán. Tên biến phải chứa `KEY`, `TOKEN`, `PASSWORD` hoặc `SECRET` để bộ lọc log che được giá trị. Tên trong vault là tên biến viết thường, `_` đổi thành `-`: `TELEGRAM_BOT_TOKEN` thành `telegram-bot-token`.
 
 Sửa code trong một PR, theo đúng thứ tự dưới đây. Thiếu một chỗ thì khóa không vào được container, và app chạy như chưa đặt khóa.

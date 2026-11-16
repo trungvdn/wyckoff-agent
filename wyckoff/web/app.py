@@ -292,7 +292,8 @@ def create_app(settings: Settings | None = None,
     scan_job = ScanJob(scans, scan_runner(settings, cfg))
     app.state.scan_job = scan_job
     plans = load_plans(settings.plans_path)
-    gateway = make_gateway(settings.payment_gateway)
+    gateway = make_gateway(settings.payment_gateway, live=settings.payments_live,
+                           payos=(settings.payos_client_id, settings.payos_api_key, settings.payos_checksum_key))
     tz = ZoneInfo(cfg.data.timezone)
     billing = BillingStore(db, now=lambda: datetime.now(tz))
     app.state.billing = billing
