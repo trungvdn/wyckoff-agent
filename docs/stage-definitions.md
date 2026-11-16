@@ -43,6 +43,20 @@ Cách dựng:
 - Cửa sổ `[s, t]` vẫn tìm bằng swing như trước: đủ swing high, swing low, đủ 20 phiên, độ dốc close nhỏ, chiều cao không quá 6 ATR. Với biên cấu trúc, chiều cao tính bằng High cao nhất trừ Low thấp nhất.
 - Biên chốt tại phiên xác nhận `t` và giữ cố định. Về sau, râu vượt biên mà close không được chấp nhận ngoài biên không nới biên: đó là chỗ của Spring, UT, UTAD.
 - **Thoát range** (acceptance ngoài biên): close vượt biên cấu trúc quá 0,5 ATR trong 3 phiên liên tiếp. Ngưỡng không đổi so với trước.
+- **Thoát nông chờ xác nhận** (từ 16/11/2026, `ranges.shallow_exit_wait` = 10 trong `config/v3.yaml`, mặc định 0 = tắt; `shallow_exit_atr` 1,5): đủ 3 phiên ngoài biên mà chưa close nào vượt biên quá 1,5 ATR thì chưa xác nhận thoát. Chờ tối đa 10 phiên: close quay lại trong biên (từ support trở lên với thoát xuống, từ resistance trở xuống với thoát lên) thì range tiếp tục, cú xuyên là Spring, UT; close vượt biên quá 1,5 ATR hoặc hết 10 phiên thì xác nhận thoát tại phiên đó, phiên cuối trong range vẫn là phiên trước chuỗi ngoài biên. Trong lúc chờ range vẫn hoạt động, nên không cần dữ liệu tương lai. Thoát sâu xác nhận như cũ.
+  - Ví dụ VCI: TR 10/08/2026 (support 19,15, resistance 23,15). Close 08, 09, 12/10 (18,55, 18,55, 18,45) dưới support khoảng 1 ATR: trước đây thoát xuống 12/10 và mở range mới 13/10 (18,05–20,85); nay chờ, 21/10 close 19,70 lấy lại support nên range tiếp tục, Spring 09/10 thuộc range này.
+  - Đo `python scripts/event_explore.py --event shallowexit --cache-dir output/h8/cache` (16/11/2026), so với khi tắt; lợi suất 60 phiên từ phiên thoát khi tắt, theo chiều thoát (dương = đi tiếp):
+
+    | Thoát | Khi bật | n, thật / placebo | Trễ (phiên, trung vị) | Lợi suất theo chiều thoát (%) | Close quay lại range sau 60 phiên (%) |
+    |---|---|---|---|---|---|
+    | xuống | giữ nguyên (thoát sâu) | 1.623 / 1.444 | 0 / 0 | −3,9 / −4,6 | 24,1 / 24,5 |
+    | xuống | xác nhận trễ | 758 / 907 | 3 / 2 | +3,5 / +0,1 | 21,1 / 26,6 |
+    | xuống | hủy (lấy lại range) | 865 / 970 | – | −3,4 / −6,4 | 26,9 / 27,9 |
+    | lên | giữ nguyên (thoát sâu) | 2.100 / 2.082 | 0 / 0 | +6,3 / +3,5 | 22,9 / 22,4 |
+    | lên | xác nhận trễ | 616 / 895 | 2 / 2 | +9,9 / +6,7 | 23,2 / 23,0 |
+    | lên | hủy (lấy lại range) | 872 / 1.052 | – | +1,4 / +0,5 | 29,0 / 29,0 |
+
+    Khoảng một phần tư số lần thoát bị hủy. Lần thoát vẫn đứng ngoài biên sau thời gian chờ đi tiếp theo chiều thoát rõ hơn placebo (xuống +3,5% so với +0,1%, lên +9,9% so với +6,7%) và rõ hơn nhóm bị hủy (xuống −3,4%, tức giá hồi lên; lên +1,4%). Trễ trung vị 2–3 phiên. Thoát xuống thoát sâu trên thị trường này thường hồi lại (−3,9%), placebo cũng vậy. Đây là số đo khám phá, chưa phải kiểm định; pha, giai đoạn và backtest của `Config()` không đổi.
 - **Dashboard và `run.py` dùng biên cấu trúc từ 16/11/2026** (`boundary: structural` trong `config/v3.yaml`). Các mục "Số đo khám phá" khác trong tài liệu này và trong `docs/event-definitions.md`, `docs/revision-rules.md` đo trước ngày đó, trên biên theo pivot của close, chưa đo lại.
 - `boundary: pivot` (mặc định của `Config()`, dùng cho backtest, `config/h*.yaml`, test) giữ cách cũ: biên là swing cao nhất và thấp nhất. Với `pivot_source: high_low`, biên này đã gần trùng biên cấu trúc; với `pivot_source: close` (dashboard trước #52), biên là close cao nhất và thấp nhất của các pivot nên nằm trong thân nến.
 

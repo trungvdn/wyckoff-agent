@@ -53,6 +53,10 @@ class RangeConfig:
     close_tolerance_atr: float = 0.5  # close trong range được phép lệch khỏi biên tối đa 0.5 ATR
     exit_atr: float = 0.5             # thoát range: close ngoài biên > 0.5 ATR ...
     exit_bars: int = 3                # ... trong 3 phiên liên tiếp
+    # Thoát nông chờ xác nhận (16/11/2026, v3: 10 phiên): đủ `exit_bars` phiên ngoài biên mà chưa close nào vượt biên quá
+    # `shallow_exit_atr` ATR thì chờ tối đa `shallow_exit_wait` phiên; close quay lại trong range thì không thoát (Spring / UT)
+    shallow_exit_wait: int = 0        # 0 = tắt: thoát ngay khi đủ exit_bars như cũ
+    shallow_exit_atr: float = 1.5     # close vượt biên từ 1,5 ATR là thoát sâu: xác nhận ngay
     max_lookback: int = 250
     # Bối cảnh range: lợi suất `context_lookback` phiên trước phiên bắt đầu range
     context_lookback: int = 120

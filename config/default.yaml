@@ -95,6 +95,8 @@ ranges:
   close_tolerance_atr: 0.5
   exit_atr: 0.5
   exit_bars: 3
+  shallow_exit_wait: 0       # thoát nông (chưa close nào vượt biên quá shallow_exit_atr ATR): chờ tối đa N phiên lấy lại range; 0 = tắt
+  shallow_exit_atr: 1.5      # close vượt biên từ 1,5 ATR là thoát sâu, xác nhận ngay
   max_lookback: 250
   context_lookback: 120      # bối cảnh range = lợi suất 120 phiên trước phiên bắt đầu range
   after_decline_max_return: -0.15   # nhãn "sau nhịp giảm" (chỉ là đà giá, không phải accumulation)

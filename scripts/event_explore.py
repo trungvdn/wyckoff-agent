@@ -533,6 +533,65 @@ def scvol_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
     return L
 
 
+def shallowexit_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Thoát range nông chờ xác nhận (16/11/2026, `ranges.shallow_exit_wait`): so v3 với chính v3 khi tắt. Mỗi lần thoát khi tắt
+    (từ 2018), ghép range cùng phiên bắt đầu và xác nhận khi bật: `same` thoát cùng phiên, `delayed` thoát muộn hơn (`lag` phiên),
+    `cancelled` không thoát ở lần đó. Từ phiên thoát x khi tắt: `ret` lợi suất `horizon` phiên theo chiều thoát (dương = đi tiếp
+    theo chiều thoát), `back` close tại x + horizon đã quay lại trong [support, resistance]."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, ranges=replace(cfg.ranges, shallow_exit_wait=0)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    on = {(r.start_idx, r.confirmed_idx): r for r in res.ranges}
+    rows: list[dict] = []
+    for r in off.ranges:
+        x = r.end_confirmed_idx
+        if x is None or dates[x] < START:
+            continue
+        m = on.get((r.start_idx, r.confirmed_idx))
+        if m is not None and m.end_confirmed_idx == x:
+            group, lag = "same", 0
+        elif m is not None and m.end_confirmed_idx is not None and m.exit_direction == r.exit_direction and m.end_idx == r.end_idx:
+            group, lag = "delayed", m.end_confirmed_idx - x
+        else:
+            group, lag = "cancelled", None
+        sign = 1.0 if r.exit_direction == "up" else -1.0
+        full = x + horizon < len(close)
+        ret = sign * (close[x + horizon] / close[x] - 1) if full else None
+        back = bool(r.support <= close[x + horizon] <= r.resistance) if full else None
+        rows.append({"group": group, "dir": r.exit_direction, "lag": lag, "full": full, "ret": ret, "back": back})
+    return rows
+
+
+def shallowexit_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["dir", "lag", "full", "ret", "back"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def sel(d: pd.DataFrame, g: str, direction: str) -> pd.DataFrame:
+        return d[(d["group"] == g) & (d["dir"] == direction)]
+
+    def lag(d: pd.DataFrame) -> str:
+        v = d["lag"].dropna()
+        return "–" if v.empty else f"{v.astype(float).median():.0f}"
+
+    L = [f"Cache {n_syms} mã, thoát range từ {START:%Y}, `config/v3.yaml` so với khi tắt `shallow_exit_wait`, placebo xáo trộn từng ngày (seed 1).",
+         f"Lợi suất và \"quay lại range\" tính tại phiên thoát khi tắt + {horizon} phiên; lợi suất theo chiều thoát (dương = đi tiếp).", "",
+         f"| Thoát | Nhóm khi bật | n, thật / placebo | Trễ (phiên, trung vị) | Lợi suất {horizon} phiên theo chiều thoát (%) | Quay lại range (%) |",
+         "|---|---|---|---|---|---|"]
+    names = {"same": "giữ nguyên (thoát sâu)", "delayed": "xác nhận trễ", "cancelled": "hủy (lấy lại range)"}
+    for direction, dn in (("down", "xuống"), ("up", "lên")):
+        for g, gn in names.items():
+            a, b = sel(real, g, direction), sel(plc, g, direction)
+            fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+            L.append(f"| {dn} | {gn} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(lag(a), lag(b))} | {_pair(ret(a), ret(b))} | "
+                     f"{_pair(_pct(fa['back']), _pct(fb['back']))} |")
+    return L
+
+
 def stspring_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """ST cùng phiên với Spring đã xác nhận bị bác bỏ (16/11/2026, `st_spring_conflict`). Mọi ST từng xác nhận từ 2018;
     `lost`: close dưới giá kiểm tra (`test_price`) trong `horizon` phiên sau xác nhận ST."""
@@ -615,7 +674,8 @@ def _ar_compare_rows(res, off, horizon: int) -> list[dict]:  # noqa: ANN001
 
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
-          "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows}
+          "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
+          "shallowexit": shallowexit_rows}
 
 
 def one(job: tuple[str, str, str, int, int | None]) -> list[dict]:
@@ -996,7 +1056,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report}
 
 
 def main() -> None:

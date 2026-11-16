@@ -4,6 +4,7 @@
 ranges:
   pivot_source: close
   boundary: structural
+  shallow_exit_wait: 10       # docs/stage-definitions.md#biên-trading-range: thoát nông chờ tối đa 10 phiên lấy lại range
 # Từ 16/11/2026 (chỉ ghi nhận):
 # - docs/event-definitions.md#lps, docs/stage-definitions.md#accumulation: LPS xuyên nhẹ dưới hỗ trợ vẫn hợp lệ nếu lấy lại
 #   hỗ trợ trong 10 phiên; Markdown trước range đủ làm bối cảnh Accumulation.

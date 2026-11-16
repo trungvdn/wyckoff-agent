@@ -18,6 +18,10 @@ Duyệt từng phiên t:
   trung tính / chưa rõ) tính từ lợi suất `context_lookback` phiên trước s.
 - Đang có range: nếu close vượt resistance + exit_atr*ATR (hoặc dưới support - exit_atr*ATR)
   exit_bars phiên liên tiếp thì range kết thúc tại phiên trước chuỗi đó, xác nhận tại t.
+  `shallow_exit_wait` > 0 (thoát nông chờ xác nhận): nếu chưa close nào trong chuỗi vượt biên quá `shallow_exit_atr` ATR thì
+  chưa xác nhận; chờ tối đa `shallow_exit_wait` phiên: close quay lại trong [support, resistance] thì range tiếp tục (cú xuyên là
+  Spring / UT), close vượt biên quá `shallow_exit_atr` ATR hoặc hết hạn thì xác nhận thoát tại phiên đó. Trong lúc chờ range vẫn
+  hoạt động, biên không đổi.
 - Neo SC–AR (`anchors`): tại phiên AR xác nhận, nếu chưa có range và chiều cao <= max_height_atr * ATR_t thì mở range
   theo đáy SC và đỉnh AR, ưu tiên trước cách dựng từ swing.
 """
@@ -135,6 +139,8 @@ def detect_trading_ranges(
     active: TradingRange | None = None
     outside_dir: str | None = None
     outside_count = 0
+    pending: int | None = None      # phiên đủ exit_bars của cú thoát nông đang chờ xác nhận
+    deep_run = False                # chuỗi ngoài biên hiện tại đã có close vượt biên quá shallow_exit_atr ATR
     last_end_idx = -1
 
     for t in range(n):
@@ -173,19 +179,37 @@ def detect_trading_ranges(
 
         thr = cfg.exit_atr * atr[t]
         direction = "up" if close[t] > active.resistance + thr else "down" if close[t] < active.support - thr else None
-        if direction is None:
-            outside_dir, outside_count = None, 0
+        deep = cfg.shallow_exit_wait > 0 and (close[t] > active.resistance + cfg.shallow_exit_atr * atr[t]
+                                              or close[t] < active.support - cfg.shallow_exit_atr * atr[t])
+        if pending is not None:
+            inside = close[t] >= active.support if outside_dir == "down" else close[t] <= active.resistance
+            if inside:                          # lấy lại range: thoát nông thất bại, range tiếp tục
+                pending, outside_dir, outside_count, deep_run = None, None, 0, False
+                active = replace(active, end_idx=t, end_date=dates[t])
+                continue
+            deep = deep and direction == outside_dir
+            if not deep and t - pending < cfg.shallow_exit_wait:
+                continue                        # vẫn chờ: end_idx giữ ở phiên trước chuỗi ngoài biên
+            direction = outside_dir
+            outside_count = cfg.exit_bars
+        elif direction is None:
+            outside_dir, outside_count, deep_run = None, 0, False
             active = replace(active, end_idx=t, end_date=dates[t])
             continue
-        outside_count = outside_count + 1 if direction == outside_dir else 1
-        outside_dir = direction
+        else:
+            outside_count = outside_count + 1 if direction == outside_dir else 1
+            deep_run = deep or (deep_run and direction == outside_dir)
+            outside_dir = direction
+            if outside_count >= cfg.exit_bars and cfg.shallow_exit_wait > 0 and not deep_run:
+                pending = t                     # thoát nông: chờ xác nhận
+                continue
         if outside_count >= cfg.exit_bars:
             ended = replace(
                 active, end_confirmed_idx=t, end_confirmed_date=dates[t], exit_direction=direction  # type: ignore[arg-type]
             )
             ranges.append(ended)
             last_end_idx = ended.end_idx
-            active, outside_dir, outside_count = None, None, 0
+            active, outside_dir, outside_count, pending, deep_run = None, None, 0, None, False
 
     if active is not None:
         ranges.append(replace(active, end_idx=n - 1, end_date=dates[n - 1]))

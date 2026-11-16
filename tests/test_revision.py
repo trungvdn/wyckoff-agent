@@ -1716,6 +1716,8 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sc_reclaim": (_undercut_frame(12.6, 2.2), _undercut_cfg(True)),
         "sc_reclaim_fail": (_undercut_frame(12.1, 0.8), _undercut_cfg(True)),
         "sc_low_vol": (_climax_frame(_STRONG_REACTION, volume_mult=1.8)[0], _low_vol_cfg(1.5)),
+        "range_shallow_exit": (_frame(_range_closes(80) + [19.7, 19.6, 19.6, 19.65, 19.7, 20.3, 20.8, 21.2] + _range_closes(20)),
+                               replace(_cfg(), ranges=replace(_cfg().ranges, shallow_exit_wait=10))),
     }
 
 
@@ -1747,7 +1749,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]
