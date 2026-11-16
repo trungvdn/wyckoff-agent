@@ -3,7 +3,8 @@
 // Quy tắc bán của một mã, tách chốt lãi và chốt lỗ: bảng trên máy tính, danh sách gọn trong thẻ trên điện thoại.
 // Màu: đạt chốt lãi xanh, đạt chốt lỗ đỏ, gần đạt hổ phách. Luôn kèm chữ, không chỉ dựa vào màu.
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtDateShort, fmtPct2, fmtPrice } from "@/lib/format";
+import { fmtDate, fmtDateShort, fmtPct2 } from "@/lib/format";
+import { ruleNowText, ruleThresholdText } from "@/lib/today";
 import type { HoldingRow, RuleItem } from "@/lib/types";
 
 export type Attention = HoldingRow["attention"];
@@ -112,13 +113,10 @@ function groupStatus(g: HoldingRow["exit"]["profit"], title: string): { text: st
   return { text: `${count} · ${need} để ${title.toLowerCase()}`, className: "text-muted" };
 }
 
-function nowText(r: RuleItem): string {
-  if (r.now === null) return "—";
-  if (r.now_type === "text") return String(r.now);
-  return r.now_type === "pct" ? fmtPct2(r.now as number) : fmtPrice(r.now as number);
-}
-
-const thresholdText = (r: RuleItem) => r.threshold_text ?? (r.threshold !== null ? fmtPrice(r.threshold) : "—");
+const nowText = ruleNowText;
+const thresholdText = ruleThresholdText;
+/** Cột số dùng chữ đơn sắc; quy tắc giai đoạn và ngưỡng bằng chữ thì không. */
+const monoNow = (r: RuleItem) => r.now_type !== "text";
 
 function sinceText(r: RuleItem): string {
   if (!r.since) return "—";
@@ -142,7 +140,7 @@ const TH = "border-y border-line px-3 py-2 font-medium";
 const TD = "border-b border-line px-3 py-1";
 
 function rulesNote(nearPct: number) {
-  return `Quy tắc do bạn đặt. Một nhóm đủ điều kiện chốt khi đạt toàn bộ quy tắc trong nhóm, hoặc khi một quy tắc "Đạt là đủ" đạt; quyết định bán thuộc về bạn. "Gần đạt": giá còn cách ngưỡng không quá ${String(nearPct).replace(".", ",")}%, hoặc giai đoạn đang ở mức tiềm năng. "Đạt từ": phiên đầu của chuỗi đạt liên tục đến nay, tính từ ngày mua.`;
+  return `Quy tắc do bạn đặt. Một nhóm đủ điều kiện chốt khi đạt toàn bộ quy tắc trong nhóm, hoặc khi một quy tắc "Đạt là đủ" đạt; quyết định bán thuộc về bạn. "Gần đạt": giá còn cách ngưỡng không quá ${String(nearPct).replace(".", ",")}%, giai đoạn đang ở mức tiềm năng, còn không quá 3 phiên là đủ số phiên nắm giữ, hoặc đã dưới mức nhưng chưa đủ số phiên nằm dưới. "Đạt từ": phiên đầu của chuỗi đạt liên tục đến nay, tính từ ngày mua.`;
 }
 
 /** Khối dưới bảng trên máy tính. */
@@ -193,10 +191,11 @@ export function RulesPanel({ row, nearPct, onAdd, onEdit }: { row: HoldingRow; n
                         {r.label}
                         {r.sufficient && <SufficientTag />}
                         {r.note && <div className="text-xs text-faint">{r.note}</div>}
+                        {!r.note && r.detail && <div className="text-xs text-muted">{r.detail}</div>}
                       </th>
                       <td className={TD}><StatusChip rule={r} groupReady={group.ready} /></td>
-                      <td className={cx(TD, "text-right", r.now_type !== "text" && "font-mono tabular-nums")}>{nowText(r)}</td>
-                      <td className={cx(TD, "text-right", !r.threshold_text && "font-mono tabular-nums")}>{thresholdText(r)}</td>
+                      <td className={cx(TD, "text-right whitespace-nowrap", monoNow(r) && "font-mono tabular-nums")}>{nowText(r)}</td>
+                      <td className={cx(TD, "text-right", r.threshold_text ? "text-xs" : "font-mono whitespace-nowrap tabular-nums")}>{thresholdText(r)}</td>
                       <td className={cx(TD, "text-right font-mono tabular-nums", r.near ? "font-semibold text-event" : "text-muted")}>{r.gap_pct !== null ? fmtPct2(r.gap_pct) : "—"}</td>
                       <td className={cx(TD, "text-muted")}>{sinceText(r)}</td>
                       <td className="border-b border-line py-0 pr-5 pl-1 text-right"><MoreButton label={`Sửa hoặc xóa quy tắc ${r.label} của ${r.symbol}`} onClick={() => onEdit(r)} /></td>
@@ -216,7 +215,11 @@ export function RulesPanel({ row, nearPct, onAdd, onEdit }: { row: HoldingRow; n
 function shortDetail(r: RuleItem): string {
   if (r.note) return r.note;
   if (r.now_type === "text") return r.met ? `từ ${fmtDateShort(r.since)}` : `đang ${r.now}`;
-  if (r.met) return `${nowText(r)} · ngưỡng ${thresholdText(r)}${r.fresh ? "" : ` · từ ${fmtDateShort(r.since)}`}`;
+  const since = r.met && !r.fresh ? ` · từ ${fmtDateShort(r.since)}` : "";
+  if (r.threshold == null || r.now_type === "sessions" || r.now_type === "ratio" || r.gap_pct == null) {
+    return `${r.detail ?? `${nowText(r)} · ngưỡng ${thresholdText(r)}`}${since}`;
+  }
+  if (r.met) return `${nowText(r)} · ngưỡng ${thresholdText(r)}${since}`;
   return `ngưỡng ${thresholdText(r)} · ${fmtPct2(r.gap_pct)}`;
 }
 

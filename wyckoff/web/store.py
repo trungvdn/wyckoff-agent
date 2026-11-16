@@ -17,6 +17,7 @@ from wyckoff.agent.llm import DEFAULT_MODEL, AnthropicClient, LLMClient, LLMErro
 from wyckoff.agent.payload import build_payload
 from wyckoff.config import Config, load_config
 from wyckoff.db import Database, open_database
+from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
@@ -165,20 +166,25 @@ class AnalysisStore:
         start = DEFAULT_START[tf]
         result = run_analysis(symbol, tf, self.cfg, start=start, cache_dir=st.cache_dir)
         notices: list[str] = []
-        market = None
+        market = rs = None
         if tf != "1D":
             notices.append(f"Khung {TF_LABEL[tf].lower()}: ngưỡng detector được hiệu chỉnh cho khung ngày, kết quả chỉ để tham khảo.")
         elif not st.no_market and self.cfg.market.enabled:
-            market, _, _ = load_market(result, symbol, self.cfg, start=start, cache_dir=st.cache_dir,
-                                       demo=symbol == DEMO_SYMBOL)
+            market, index, _ = load_market(result, symbol, self.cfg, start=start, cache_dir=st.cache_dir,
+                                           demo=symbol == DEMO_SYMBOL)
             if market is None:
                 notices.append("Không tải được dữ liệu chỉ số: bỏ qua bối cảnh thị trường.")
+            else:   # chuỗi RS cho quy tắc RS yếu; chỉ số sau phiên cuối của mã bị bỏ
+                try:
+                    rs = relative_strength(result.df, index.loc[:result.df.index[-1]], self.cfg.market)
+                except Exception as exc:  # noqa: BLE001 - thiếu RS chỉ làm quy tắc RS yếu báo chưa có dữ liệu
+                    logger.warning("Không tính được RS của %s: %s", symbol, exc)
         if symbol == DEMO_SYMBOL:
             notices.append("Dữ liệu tổng hợp (DEMO), không phải giá thật.")
         elif self.cfg.data.offline:
             notices.append(f"Dữ liệu đồng bộ đến phiên {result.df.index[-1]:%d/%m/%Y}; máy chủ không tự cập nhật giá.")
         payload = build_payload(result, symbol, market)
-        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices), payload)
+        return Entry(time.monotonic(), build_view(result, payload, symbol, tf, notices, rs), payload)
 
     def previous_view(self, symbol: str) -> dict[str, Any] | None:
         """View model tính đến phiên liền trước, để so sánh. Lỗi hoặc thiếu nến -> None (không so được)."""

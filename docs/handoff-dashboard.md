@@ -293,10 +293,20 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | Nhóm | Quy tắc | Đạt khi |
 |---|---|---|
 | Theo giá vốn | Lỗ quá X%, lãi đạt X% | Đóng cửa ≤ giá vốn × (1 − X%), hoặc ≥ giá vốn × (1 + X%) |
+| Theo giá vốn | Lãi dưới X% (#38) | Đóng cửa < giá vốn × (1 + X%), tính cả khi đang lỗ; X nhận 0 và số âm. Đặt cùng "Nắm giữ đủ N phiên" để dừng theo thời gian |
+| Theo đỉnh và thời gian nắm giữ | Giảm X% từ đỉnh kể từ lúc mua (#38) | Đóng cửa ≤ đóng cửa cao nhất từ ngày mua × (1 − X%). Đỉnh tính đến từng phiên nên "đạt từ" đúng với đỉnh lúc đó; ghi đỉnh và ngày đỉnh |
+| Theo đỉnh và thời gian nắm giữ | Nắm giữ đủ N phiên (#38) | Số phiên từ ngày mua ≥ N. Gần đạt: còn không quá 3 phiên (`HOLD_NEAR_SESSIONS`). Hiện "18/20 phiên", đạt rồi thì "đã nắm giữ 21 phiên" |
 | Theo mức giá | Đóng cửa dưới mức tự nhập | Đóng cửa < mức đó |
 | Theo đường trung bình | Đóng cửa dưới SMA50, SMA200, EMA9, EMA21, kèm mức % (mặc định 0) | Đóng cửa < đường cùng phiên × (1 + %). 0%: chỉ cần dưới đường; -4%: dưới đường 4%. Chỉ nhận 0 hoặc số âm |
 | Theo cấu trúc Wyckoff | Đóng cửa dưới mức vô hiệu | Đóng cửa < mức vô hiệu cao nhất của phiên cuối |
+| Theo cấu trúc Wyckoff | Đóng cửa dưới hỗ trợ của trading range (#38) | Đóng cửa < hỗ trợ của range hiện tại (`phase.support`); không có range thì ghi chú |
 | Theo cấu trúc Wyckoff | Giai đoạn là Distribution, Markdown | Đoạn cuối của dải giai đoạn đã xác nhận; "tiềm năng" và "đang hình thành" chưa tính |
+| Theo khối lượng và khoảng trống giá | Phiên giảm có khối lượng từ X lần trung bình (#38) | Trong 5 phiên gần nhất (`VOLUME_WINDOW`, không trước ngày mua) có phiên đóng cửa giảm với `vr` ≥ X. Quá 5 phiên thì về Chưa đạt; không có gần đạt |
+| Theo khối lượng và khoảng trống giá | Phiên khối lượng lớn nhất từ lúc mua là phiên giảm (#38) | Phiên có khối lượng lớn nhất từ ngày mua đóng cửa thấp hơn phiên trước. Chỉ xét khi đã nắm giữ từ 10 phiên (`MAX_VOLUME_MIN_HELD`) |
+| Theo khối lượng và khoảng trống giá | Đóng cửa dưới đáy phiên giảm có khối lượng lớn nhất (#38) | Đóng cửa < giá thấp nhất của phiên giảm có khối lượng lớn nhất từ ngày mua, xét các phiên sau phiên đó |
+| Theo khối lượng và khoảng trống giá | Khoảng trống kiệt sức sau đợt tăng X% (#38) | Gap tăng (đáy phiên > đỉnh phiên trước) có khối lượng từ 1,5 lần trung bình, sau khi đóng cửa tăng ≥ X% so với đáy đóng cửa 20 phiên trước gap, rồi đóng cửa dưới đỉnh phiên trước gap trong 5 phiên. Gap chưa lấp: gần đạt khi giá cách mép gap ≤ 2%; quá 5 phiên chưa lấp thì bỏ. Mô tả theo mẫu hình, chưa được kiểm định |
+| Theo thị trường | RS yếu so với chỉ số (#38) | RS (giá / chỉ số) dưới SMA50 của RS và RS 60 phiên giảm quá X% (mặc định 0: chỉ cần giảm). Gần đạt: RS đã dưới đường hoặc cách đường ≤ 2%. Chuỗi RS (`bars[].rs`, `rs_sma`) chỉ nằm trong view model, không vào payload LLM; tắt bối cảnh thị trường thì ghi chú "Chưa có dữ liệu RS" |
+| Điều kiện thêm (#38) | Khối lượng phiên xuống dưới từ x lần, nằm dưới ít nhất N phiên | Cho mọi quy tắc "đóng cửa dưới một mức" (mức tự nhập, đường trung bình, mức vô hiệu, hỗ trợ, đáy phiên khối lượng lớn). Khối lượng xét ở phiên đầu tiên thực sự xuống dưới mức (kể cả trước ngày mua); đạt khi đã dưới mức liên tục N phiên, "đạt từ" là phiên thứ N. Dưới mức mà chưa đủ N phiên: gần đạt. Khối lượng không đủ: chưa đạt cho tới khi giá lên lại rồi xuống lần nữa |
 
 | Thành phần | Hành vi |
 |---|---|
@@ -309,7 +319,8 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | Bảng các mã | Dòng tô theo mức cần chú ý nhất (đủ chốt lỗ, đủ chốt lãi, gần đủ), có biểu tượng cạnh mã và nhãn "Chốt lỗ", "Chốt lãi", "Gần chốt lỗ", "Gần chốt lãi". Thứ tự: vừa đủ, đã đủ, gần đủ, còn lại |
 | "Đạt từ" | Phiên đầu của chuỗi đạt liên tục đến nay, không sớm hơn ngày mua. Mức vô hiệu tính theo mức của phiên cuối vì không lưu mức của các phiên trước |
 | "Vừa đạt" | Quy tắc giá: chuỗi đạt dài 1 phiên. Quy tắc giai đoạn: phiên trước chưa đạt. Không lưu lịch sử; giá quay lại thì về "Chưa đạt" |
-| Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó |
+| Chi tiết (#38) | `detail`: con số kèm theo viết thành câu (đỉnh, số phiên, khối lượng, RS, số phiên nằm dưới), hiện dưới tên quy tắc và trong tin cảnh báo. `now_type` thêm `sessions` (số phiên) và `ratio` (lần khối lượng trung bình) |
+| Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó. Loại có `below_options` hiện thêm hai ô "Khối lượng từ (lần TB)" (tính ở phiên đầu tiên xuống dưới mức, trống là không xét) và "Nằm dưới ít nhất (phiên)" (mặc định 1), gửi kèm `vol_min`, `min_sessions`. Cùng mã, cùng loại, cùng giá trị chỉ đặt được một quy tắc, đổi điều kiện thêm thì sửa quy tắc đó |
 
 ## Trang tài khoản
 

@@ -1,6 +1,6 @@
 // Trang "Hôm nay": gom số liệu đã có từ API (thị trường, danh mục, kết quả quét, bộ lọc đã lưu).
 // Không tính chỉ báo mới: chỉ chọn và so hai phiên quét bằng đúng hàm lọc của trang Lọc cổ phiếu.
-import { fmtPct2, fmtPrice } from "./format";
+import { fmtInt, fmtPct2, fmtPrice, fmtRatio } from "./format";
 import { matches, normalizeFilters } from "./screener";
 import type { HoldingChange, HoldingRow, LevelKind, RuleItem, SavedFilter, ScanRow } from "./types";
 
@@ -42,17 +42,37 @@ export function nearRules(row: HoldingRow, side: RuleItem["side"]): RuleItem[] {
   return row.rules.filter((r) => r.side === side && r.near && !r.met);
 }
 
-/** "Lãi đạt 10%: +12,30% (ngưỡng 10,00)"; quy tắc dạng chữ chỉ ghi nhãn. */
+/** "Lãi đạt 10%: +12,30% (ngưỡng 10,00)"; quy tắc dạng chữ chỉ ghi nhãn; số phiên, khối lượng, RS ghi theo `detail`
+ * (giống tin Telegram, `alerts.py::_rule_detail`). */
 export function ruleDetail(r: RuleItem): string {
-  if (r.now_type === "text" || r.now == null) return r.label;
+  if (r.now_type === "text") return r.label;
+  if (r.threshold == null || r.now_type === "sessions" || r.now_type === "ratio" || r.now == null) return r.detail ? `${r.label}: ${r.detail}` : r.label;
   const now = r.now_type === "pct" ? fmtPct2(r.now as number) : fmtPrice(r.now as number);
-  const threshold = r.threshold_text ?? (r.threshold != null ? fmtPrice(r.threshold) : null);
-  return threshold ? `${r.label}: ${now} (ngưỡng ${threshold})` : `${r.label}: ${now}`;
+  return `${r.label}: ${now} (ngưỡng ${fmtPrice(r.threshold)})${r.detail ? ` · ${r.detail}` : ""}`;
+}
+
+/** Giá trị "Hiện tại" của một quy tắc theo đơn vị của nó. */
+export function ruleNowText(r: RuleItem): string {
+  if (r.now == null) return "—";
+  if (r.now_type === "text") return String(r.now);
+  if (r.now_type === "sessions") return `${fmtInt(r.now as number)} phiên`;
+  if (r.now_type === "ratio") return `${fmtRatio(r.now as number)} lần`;
+  return r.now_type === "pct" ? fmtPct2(r.now as number) : fmtPrice(r.now as number);
+}
+
+/** Ngưỡng theo đơn vị của quy tắc; quy tắc không có ngưỡng số thì ghi bằng chữ. */
+export function ruleThresholdText(r: RuleItem): string {
+  if (r.threshold_text) return r.threshold_text;
+  if (r.threshold == null) return "—";
+  if (r.now_type === "sessions") return `${fmtInt(r.threshold)} phiên`;
+  if (r.now_type === "ratio") return `${fmtRatio(r.threshold)} lần`;
+  return fmtPrice(r.threshold);
 }
 
 export function nearDetail(r: RuleItem): string {
   if (r.now_type === "text") return r.now == null ? r.label : `${r.label}, đang ${r.now}`;
-  return r.gap_pct == null ? r.label : `${r.label}, giá còn cách ${fmtPct2(r.gap_pct)}`;
+  if (r.gap_pct != null) return `${r.label}, giá còn cách ${fmtPct2(r.gap_pct)}`;
+  return r.detail ? `${r.label}: ${r.detail}` : r.label;
 }
 
 const LEVEL_NAME: Record<LevelKind, string> = { support: "hỗ trợ", resistance: "kháng cự", confirm: "xác nhận", invalidate: "vô hiệu" };

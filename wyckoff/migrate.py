@@ -34,6 +34,7 @@ ID_TABLES = {"consents", "rules", "alert_log", "filters", "users", "orders", "pe
 _FILL: dict[str, dict[str, Any]] = {
     "holdings": {"alerts_enabled": lambda row: 1},
     "rules": {"sufficient": lambda row: 0, "side": lambda row: "profit" if row.get("kind") == "profit_pct" else "loss"},
+    "user_rules": {"vol_min": lambda row: 0.0, "min_sessions": lambda row: 1},   # #38: quy tắc cũ không có điều kiện thêm
     "sessions": {"account_id": lambda row: 0},
     "invites": {"guest_days": lambda row: 0},   # #59: mã mời cũ không kèm gói khách mời
 }

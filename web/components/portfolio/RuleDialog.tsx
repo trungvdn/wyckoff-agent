@@ -4,8 +4,9 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { ApiError, addRule, deleteRule, previewRule, updateRule } from "@/lib/api";
+import { ApiError, addRule, deleteRule, previewRule, updateRule, type RuleOptions } from "@/lib/api";
 import { fmtPct2, fmtPrice } from "@/lib/format";
+import { ruleNowText } from "@/lib/today";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { parseCost } from "./HoldingDialog";
 
@@ -17,6 +18,36 @@ export function parseOffset(raw: string): number | null {
   return n <= 0 && n > -100 ? n || 0 : null;
 }
 
+/** Số có dấu, dấu thập phân là phẩy hoặc chấm: "-10", "2,5", "−3". */
+export function parseNumber(raw: string): number | null {
+  const s = raw.trim().replace("−", "-").replace("%", "").replace(",", ".").trim();
+  return /^-?\d+(\.\d+)?$/.test(s) ? Number(s) || 0 : null;
+}
+
+/** Giá trị theo loại: đường trung bình nhận 0 hoặc số âm; lãi dưới nhận cả số âm; RS nhận 0; còn lại số dương. */
+function parseValue(kind: string, isOffset: boolean, raw: string): number | null {
+  if (isOffset) return parseOffset(raw);
+  if (kind === "pl_below") {
+    const n = parseNumber(raw);
+    return n !== null && n > -100 ? n : null;
+  }
+  if (kind === "rs_weak") {
+    const n = parseNumber(raw);
+    return n !== null && n >= 0 ? n : null;
+  }
+  return parseCost(raw);
+}
+
+/** Hai ô thêm của quy tắc "đóng cửa dưới": để trống khối lượng là không xét; số phiên là số nguyên từ 1. */
+function parseOptions(volRaw: string, sessRaw: string): RuleOptions | null {
+  const vol = volRaw.trim() === "" ? 0 : parseNumber(volRaw);
+  const sess = sessRaw.trim() === "" ? 1 : Number(sessRaw.trim());
+  if (vol === null || vol < 0 || !Number.isInteger(sess) || sess < 1) return null;
+  return { vol_min: vol, min_sessions: sess };
+}
+
+const NO_OPTIONS: RuleOptions = { vol_min: 0, min_sessions: 1 };
+
 const FIELD = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors focus:border-pos disabled:text-muted";
 const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 
@@ -24,25 +55,30 @@ function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; li
   const status = item.met ? `đạt${item.since ? ` từ ${item.since.split("-").reverse().join("/")}` : ""}` : "chưa đạt";
   const mono = "font-mono font-semibold tabular-nums";
   if (item.note) return <p className="m-0 rounded-lg bg-sunken px-3 py-2.5 text-fg-2">{item.note}.</p>;
+  const priced = item.threshold !== null && (item.now_type === "price" || item.now_type === "pct");
   return (
     <div className="flex flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5 text-fg-2">
-      {item.threshold_text ? (
+      {item.now_type === "text" ? (
         <div>Cần giai đoạn <span className="font-semibold">{item.threshold_text}</span></div>
-      ) : (
+      ) : priced ? (
         <div>
           {item.now_type === "pct" && cost !== null && <>Giá vốn <span className={mono}>{fmtPrice(cost)}</span> → </>}
           {line && item.reference !== null && <>{line} <span className={mono}>{fmtPrice(item.reference)}</span> → </>}
           ngưỡng giá <span className={mono}>{fmtPrice(item.threshold)}</span>
         </div>
-      )}
+      ) : item.threshold_text ? (
+        <div>Cần {item.threshold_text}</div>
+      ) : null}
       <div>
-        Hiện tại{" "}
-        <span className={item.now_type === "text" ? "font-semibold" : mono}>
-          {item.now_type === "text" ? item.now : item.now_type === "pct" ? fmtPct2(item.now as number) : fmtPrice(item.now as number)}
-        </span>
-        : <span className="font-semibold">{status}</span>
+        {item.now !== null && (
+          <>
+            Hiện tại <span className={item.now_type === "text" ? "font-semibold" : mono}>{ruleNowText(item)}</span>:{" "}
+          </>
+        )}
+        <span className="font-semibold">{status}</span>
         {item.gap_pct !== null && <>, giá còn cách <span className={mono}>{fmtPct2(item.gap_pct)}</span></>}
       </div>
+      {item.detail && <div>{item.detail}</div>}
     </div>
   );
 }
@@ -68,6 +104,8 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
   const [raw, setRaw] = useState(rule?.value != null ? String(rule.value).replace(".", ",") : defaultOf(kind));
   const [sideRaw, setSide] = useState<RuleItem["side"]>(rule?.side ?? "loss");
   const [sufficient, setSufficient] = useState(rule?.sufficient ?? false);
+  const [volRaw, setVolRaw] = useState(rule?.vol_min ? String(rule.vol_min).replace(".", ",") : "");
+  const [sessRaw, setSessRaw] = useState(rule && rule.min_sessions > 1 ? String(rule.min_sessions) : "1");
   const [preview, setPreview] = useState<{ key: string; item: RuleItem | null; error: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -75,11 +113,15 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
 
   const def = catalog.flatMap((g) => g.kinds).find((k) => k.kind === kind);
   const needsValue = def?.value_label != null;
-  const isOffset = def?.default_value !== undefined;
-  const value = !needsValue ? null : isOffset ? parseOffset(raw) : parseCost(raw);
-  const ready = !needsValue || value !== null;
+  const isOffset = def?.line !== undefined; // đường trung bình: % so với đường, 0 hoặc số âm
+  const value = !needsValue ? null : parseValue(kind, isOffset, raw);
+  const hasOptions = Boolean(def?.below_options);
+  const options = hasOptions ? parseOptions(volRaw, sessRaw) : NO_OPTIONS;
+  const ready = (!needsValue || value !== null) && options !== null;
   const side = def?.fixed_side ?? sideRaw;
-  const key = `${symbol}|${kind}|${value}`;
+  const volMin = options?.vol_min ?? 0;
+  const minSessions = options?.min_sessions ?? 1;
+  const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}`;
 
   useEffect(() => {
     const d = ref.current;
@@ -90,7 +132,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
     if (!ready) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      previewRule(symbol, kind, value, ctl.signal)
+      previewRule(symbol, kind, value, ctl.signal, { vol_min: volMin, min_sessions: minSessions })
         .then((item) => setPreview({ key, item, error: null }))
         .catch((err: unknown) => {
           if (err instanceof ApiError) setPreview({ key, item: null, error: err.message });
@@ -100,7 +142,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [key, ready, symbol, kind, value]);
+  }, [key, ready, symbol, kind, value, volMin, minSessions]);
 
   async function run(action: () => Promise<unknown>) {
     setSaving(true);
@@ -116,8 +158,14 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    if (!ready) return setError(isOffset ? "Nhập 0 hoặc số âm, ví dụ -4 là đóng cửa dưới đường 4%." : "Nhập một số lớn hơn 0.");
-    void run(() => (rule ? updateRule(rule.id, kind, value, side, sufficient) : addRule(symbol, kind, value, side, sufficient)));
+    if (options === null) return setError("Khối lượng nhập 0 hoặc số dương; số phiên là số nguyên từ 1.");
+    if (!ready) {
+      const hint = isOffset
+        ? "Nhập 0 hoặc số âm, ví dụ -4 là đóng cửa dưới đường 4%."
+        : kind === "pl_below" ? "Nhập một số lớn hơn -100." : kind === "rs_weak" ? "Nhập 0 hoặc số dương." : "Nhập một số lớn hơn 0.";
+      return setError(hint);
+    }
+    void run(() => (rule ? updateRule(rule.id, kind, value, side, sufficient, options) : addRule(symbol, kind, value, side, sufficient, options)));
   }
 
   const shown = preview?.key === key && ready ? preview : null;
@@ -142,6 +190,10 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
           <select value={kind} onChange={(e) => {
               setKind(e.target.value);
               setRaw(defaultOf(e.target.value)); // đơn vị mỗi loại mỗi khác nên không giữ số cũ
+              if (!catalog.flatMap((g) => g.kinds).find((k) => k.kind === e.target.value)?.below_options) {
+                setVolRaw("");
+                setSessRaw("1");
+              }
               setError(null);
             }} className={`${FIELD} [color-scheme:dark]`}>
             {catalog.map((g) => (
@@ -183,6 +235,20 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
             <input value={raw} onChange={(e) => { setRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" className={`${FIELD} font-mono`} />
             {def?.value_hint && <span className="text-xs text-faint">{def.value_hint}</span>}
           </label>
+        )}
+        {!needsValue && def?.value_hint && <p className="m-0 text-xs text-faint">{def.value_hint}</p>}
+        {hasOptions && (
+          <div className="grid grid-cols-2 gap-3 max-[420px]:grid-cols-1">
+            <label className={LABEL}>
+              Khối lượng từ (lần TB)
+              <input value={volRaw} onChange={(e) => { setVolRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" placeholder="Không xét" className={`${FIELD} font-mono`} />
+            </label>
+            <label className={LABEL}>
+              Nằm dưới ít nhất (phiên)
+              <input value={sessRaw} onChange={(e) => { setSessRaw(e.target.value); setError(null); }} inputMode="numeric" autoComplete="off" className={`${FIELD} font-mono`} />
+            </label>
+            <span className="col-span-full -mt-1.5 text-xs text-faint">Khối lượng tính ở phiên đầu tiên đóng cửa dưới mức. Để trống là không xét; 1 phiên là chỉ cần đóng cửa dưới mức.</span>
+          </div>
         )}
         {shown?.item && <Preview item={shown.item} cost={costOf(symbol)} line={def?.line} />}
         {shown?.error && <p className="m-0 rounded-lg bg-sunken px-3 py-2.5 text-event">{shown.error}</p>}

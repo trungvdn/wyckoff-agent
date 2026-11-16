@@ -51,6 +51,10 @@ class Rule:
     value: float | None = None
     side: str = "loss"           # "profit": chốt lãi; "loss": chốt lỗ
     sufficient: bool = False     # "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện chốt
+    # Hai điều kiện thêm cho quy tắc "đóng cửa dưới một mức" (#38): khối lượng phiên đầu tiên xuống dưới mức
+    # ít nhất bấy nhiêu lần trung bình (0: không xét), và nằm dưới mức ít nhất bấy nhiêu phiên liên tục
+    vol_min: float = 0.0
+    min_sessions: int = 1
 
 
 LOCAL_USER = "local"   # chủ dữ liệu khi máy chủ chưa bật đăng nhập (chỉ chạy trên 127.0.0.1)
@@ -135,7 +139,10 @@ def copy_legacy(c: Conn, owner: str) -> None:
 
 def migrations(owner: str) -> list[Migration]:
     """Các bước schema; bước 6 gán danh mục, quy tắc, cảnh báo cũ (một người dùng) cho `owner`."""
-    return [*_LEGACY_STEPS, Migration(6, "chép dữ liệu cũ cho chủ dữ liệu", lambda c: copy_legacy(c, owner))]
+    return [*_LEGACY_STEPS, Migration(6, "chép dữ liệu cũ cho chủ dữ liệu", lambda c: copy_legacy(c, owner)),
+            # #38: quy tắc cũ không xét khối lượng, chỉ cần một phiên
+            add_column_step(7, "khối lượng của quy tắc đóng cửa dưới", "user_rules", "vol_min", "DOUBLE PRECISION NOT NULL DEFAULT 0"),
+            add_column_step(8, "số phiên nằm dưới của quy tắc", "user_rules", "min_sessions", "INTEGER NOT NULL DEFAULT 1")]
 
 
 MIGRATIONS = migrations(LOCAL_USER)   # cho tài liệu và script; store dùng migrations(owner) của chính nó
@@ -200,14 +207,16 @@ class PortfolioStore:
             conn.execute("DELETE FROM user_rules WHERE user_key = ? AND symbol = ?", (self.user, symbol))
             return conn.execute("DELETE FROM user_holdings WHERE user_key = ? AND symbol = ?", (self.user, symbol)).rowcount > 0
 
+    _RULE_COLS = "id, symbol, kind, value, side, sufficient, vol_min, min_sessions"
+
     @staticmethod
     def _rule(r: Any) -> Rule:
-        return Rule(int(r[0]), r[1], r[2], None if r[3] is None else float(r[3]), r[4], bool(r[5]))
+        return Rule(int(r[0]), r[1], r[2], None if r[3] is None else float(r[3]), r[4], bool(r[5]), float(r[6]), int(r[7]))
 
     def rules(self) -> dict[str, list[Rule]]:
         """Mọi quy tắc, gom theo mã."""
         with self._connect() as conn:
-            rows = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM user_rules WHERE user_key = ? ORDER BY id",
+            rows = conn.execute(f"SELECT {self._RULE_COLS} FROM user_rules WHERE user_key = ? ORDER BY id",
                                 (self.user,)).fetchall()
         out: dict[str, list[Rule]] = {}
         for r in rows:
@@ -216,24 +225,28 @@ class PortfolioStore:
 
     def rule(self, rule_id: int) -> Rule | None:
         with self._connect() as conn:
-            row = conn.execute("SELECT id, symbol, kind, value, side, sufficient FROM user_rules WHERE id = ? AND user_key = ?",
+            row = conn.execute(f"SELECT {self._RULE_COLS} FROM user_rules WHERE id = ? AND user_key = ?",
                                (rule_id, self.user)).fetchone()
         return self._rule(row) if row else None
 
-    def add_rule(self, symbol: str, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> Rule:
+    def add_rule(self, symbol: str, kind: str, value: float | None, side: str = "loss", sufficient: bool = False,
+                 vol_min: float = 0.0, min_sessions: int = 1) -> Rule:
         try:
             with self._connect(write=True) as conn:
-                rid = conn.insert("INSERT INTO user_rules (user_key, symbol, kind, value, side, sufficient) VALUES (?, ?, ?, ?, ?, ?)",
-                                  (self.user, symbol, kind, value, side, int(sufficient)))
+                rid = conn.insert("INSERT INTO user_rules (user_key, symbol, kind, value, side, sufficient, vol_min, min_sessions) "
+                                  "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                                  (self.user, symbol, kind, value, side, int(sufficient), vol_min, min_sessions))
         except IntegrityError as exc:
             raise DuplicateRule(symbol) from exc
-        return Rule(int(rid), symbol, kind, value, side, sufficient)
+        return Rule(int(rid), symbol, kind, value, side, sufficient, vol_min, min_sessions)
 
-    def update_rule(self, rule_id: int, kind: str, value: float | None, side: str = "loss", sufficient: bool = False) -> bool:
+    def update_rule(self, rule_id: int, kind: str, value: float | None, side: str = "loss", sufficient: bool = False,
+                    vol_min: float = 0.0, min_sessions: int = 1) -> bool:
         try:
             with self._connect(write=True) as conn:
-                return conn.execute("UPDATE user_rules SET kind = ?, value = ?, side = ?, sufficient = ? WHERE id = ? AND user_key = ?",
-                                    (kind, value, side, int(sufficient), rule_id, self.user)).rowcount > 0
+                return conn.execute("UPDATE user_rules SET kind = ?, value = ?, side = ?, sufficient = ?, vol_min = ?, min_sessions = ? "
+                                    "WHERE id = ? AND user_key = ?",
+                                    (kind, value, side, int(sufficient), vol_min, min_sessions, rule_id, self.user)).rowcount > 0
         except IntegrityError as exc:
             raise DuplicateRule(str(rule_id)) from exc
 
@@ -321,23 +334,47 @@ COST_KINDS = {"loss_pct", "profit_pct"}
 VALUE_KINDS = COST_KINDS | {"close_below"}
 MA_KINDS = {"below_sma_fast": "sma_fast", "below_sma_slow": "sma_slow", "below_ema_fast": "ema_fast", "below_ema_slow": "ema_slow"}
 STAGE_KINDS = {"stage_distribution": ("Distribution", "distribution"), "stage_markdown": ("Markdown", "down")}
-RULE_KINDS = VALUE_KINDS | set(MA_KINDS) | set(STAGE_KINDS) | {"below_invalidate"}
+# #38: loại cần nhập số, và loại không cần
+NUMBER_KINDS = {"trailing_pct", "held_sessions", "pl_below", "volume_down", "exhaustion_gap", "rs_weak"}
+PLAIN_KINDS = {"below_support", "max_volume_down", "below_max_volume_down_low"}
+# Quy tắc dạng "đóng cửa dưới một mức": nhận thêm điều kiện khối lượng và số phiên nằm dưới
+BELOW_KINDS = {"close_below", "below_invalidate", "below_support", "below_max_volume_down_low"} | set(MA_KINDS)
+RULE_KINDS = VALUE_KINDS | set(MA_KINDS) | set(STAGE_KINDS) | {"below_invalidate"} | NUMBER_KINDS | PLAIN_KINDS
 FIXED_SIDE = {"loss_pct": "loss", "profit_pct": "profit"}   # hai loại này tự nó đã là chốt lỗ, chốt lãi
 RULE_SIDES = {"profit", "loss"}
 
+HOLD_NEAR_SESSIONS = 3        # nắm giữ đủ N phiên: còn từng này phiên trở xuống thì báo "gần đạt"
+VOLUME_WINDOW = 5             # phiên giảm khối lượng lớn: xét trong từng này phiên gần nhất
+MAX_VOLUME_MIN_HELD = 10      # khối lượng lớn nhất từ lúc mua: chỉ xét khi đã nắm giữ từng này phiên
+GAP_RUN_SESSIONS = 20         # khoảng trống kiệt sức: đợt tăng tính trong từng này phiên trước gap
+GAP_VOL_RATIO = 1.5           # khối lượng phiên gap ít nhất từng này lần trung bình
+GAP_FILL_SESSIONS = 5         # gap phải bị lấp trong từng này phiên, quá hạn thì không còn là ứng viên
+RS_CHANGE_SESSIONS = 60       # RS yếu: thay đổi RS trong từng này phiên
+MAX_VOL_MIN = 50.0
+MAX_MIN_SESSIONS = 250
+
 
 def rule_catalog(sma_periods: tuple[int, int], ema_periods: tuple[int, int]) -> list[dict[str, Any]]:
-    """Các loại quy tắc cho form: mỗi nhóm một danh sách, `value_label` khác None nghĩa là cần nhập số."""
+    """Các loại quy tắc cho form: mỗi nhóm một danh sách, `value_label` khác None nghĩa là cần nhập số.
+    `below_options`: có thêm hai ô khối lượng và số phiên nằm dưới."""
     f, s = sma_periods
     ef, es = ema_periods
-    offset = {"value_label": "Dưới đường bao nhiêu (%)", "default_value": 0, "value_hint": "0: chỉ cần đóng cửa dưới đường. -4: đóng cửa dưới đường 4%."}
+    below = {"below_options": True}
+    offset = {"value_label": "Dưới đường bao nhiêu (%)", "default_value": 0, "value_hint": "0: chỉ cần đóng cửa dưới đường. -4: đóng cửa dưới đường 4%.", **below}
     return [
         {"group": "Theo giá vốn", "kinds": [
             {"kind": "loss_pct", "label": "Lỗ quá (%)", "value_label": "Mức lỗ (%)", "fixed_side": "loss"},
             {"kind": "profit_pct", "label": "Lãi đạt (%)", "value_label": "Mức lãi (%)", "fixed_side": "profit"},
+            {"kind": "pl_below", "label": "Lãi dưới (%)", "value_label": "Mức lãi (%)", "default_value": 5,
+             "value_hint": "Đạt khi lãi dưới mức này, kể cả khi đang lỗ. 0: đang lỗ. Đặt cùng \"Nắm giữ đủ N phiên\" để dừng theo thời gian."},
+        ]},
+        {"group": "Theo đỉnh và thời gian nắm giữ", "kinds": [
+            {"kind": "trailing_pct", "label": "Giảm từ đỉnh kể từ lúc mua (%)", "value_label": "Mức giảm từ đỉnh (%)", "default_value": 10,
+             "value_hint": "Đỉnh là giá đóng cửa cao nhất từ ngày mua."},
+            {"kind": "held_sessions", "label": "Nắm giữ đủ số phiên", "value_label": "Số phiên", "default_value": 20, "value_step": 1},
         ]},
         {"group": "Theo mức giá", "kinds": [
-            {"kind": "close_below", "label": "Đóng cửa dưới mức giá tự nhập", "value_label": "Mức giá (nghìn đồng)"},
+            {"kind": "close_below", "label": "Đóng cửa dưới mức giá tự nhập", "value_label": "Mức giá (nghìn đồng)", **below},
         ]},
         {"group": "Theo đường trung bình", "kinds": [
             {"kind": "below_sma_fast", "label": f"Đóng cửa dưới SMA{f}", "line": f"SMA{f}", **offset},
@@ -346,19 +383,61 @@ def rule_catalog(sma_periods: tuple[int, int], ema_periods: tuple[int, int]) -> 
             {"kind": "below_ema_slow", "label": f"Đóng cửa dưới EMA{es}", "line": f"EMA{es}", **offset},
         ]},
         {"group": "Theo cấu trúc Wyckoff", "kinds": [
-            {"kind": "below_invalidate", "label": "Đóng cửa dưới mức vô hiệu", "value_label": None},
+            {"kind": "below_invalidate", "label": "Đóng cửa dưới mức vô hiệu", "value_label": None, **below},
+            {"kind": "below_support", "label": "Đóng cửa dưới hỗ trợ của trading range", "value_label": None, **below},
             {"kind": "stage_distribution", "label": "Giai đoạn là Distribution", "value_label": None},
             {"kind": "stage_markdown", "label": "Giai đoạn là Markdown", "value_label": None},
+        ]},
+        {"group": "Theo khối lượng và khoảng trống giá", "kinds": [
+            {"kind": "volume_down", "label": "Phiên giảm có khối lượng lớn", "value_label": "Khối lượng từ (lần trung bình)", "default_value": 2,
+             "value_hint": f"Xét {VOLUME_WINDOW} phiên gần nhất, không tính phiên trước ngày mua."},
+            {"kind": "max_volume_down", "label": "Phiên khối lượng lớn nhất từ lúc mua là phiên giảm", "value_label": None,
+             "value_hint": f"Chỉ xét khi đã nắm giữ từ {MAX_VOLUME_MIN_HELD} phiên."},
+            {"kind": "below_max_volume_down_low", "label": "Đóng cửa dưới đáy phiên giảm có khối lượng lớn nhất", "value_label": None,
+             "value_hint": "Phiên giảm có khối lượng lớn nhất kể từ ngày mua.", **below},
+            {"kind": "exhaustion_gap", "label": "Khoảng trống kiệt sức", "value_label": "Đợt tăng trước gap từ (%)", "default_value": 20,
+             "value_hint": f"Gap tăng có khối lượng từ {vn_g(GAP_VOL_RATIO)} lần trung bình sau đợt tăng trong {GAP_RUN_SESSIONS} phiên, "
+                           f"rồi bị lấp trong {GAP_FILL_SESSIONS} phiên. Chỉ là mô tả theo mẫu hình, chưa được kiểm định."},
+        ]},
+        {"group": "Theo thị trường", "kinds": [
+            {"kind": "rs_weak", "label": "RS yếu so với chỉ số", "value_label": f"RS {RS_CHANGE_SESSIONS} phiên giảm quá (%)", "default_value": 0,
+             "value_hint": f"Đạt khi RS nằm dưới đường trung bình của nó và RS {RS_CHANGE_SESSIONS} phiên giảm quá mức này. 0: chỉ cần RS giảm."},
         ]},
     ]
 
 
-def validate_rule(kind: str, value: float | None) -> str | None:
-    """Lỗi của cặp loại / giá trị, không có lỗi trả về None."""
+def _number_error(kind: str, value: float) -> str | None:
+    if kind == "trailing_pct" and not 0 < value < 100:
+        return "Mức giảm từ đỉnh phải lớn hơn 0 và nhỏ hơn 100%."
+    if kind == "held_sessions" and (value != int(value) or not 1 <= value <= 1000):
+        return "Số phiên là số nguyên từ 1 đến 1.000."
+    if kind == "pl_below" and not -100 < value <= 10_000:
+        return "Mức lãi phải lớn hơn -100%."
+    if kind == "volume_down" and not 0 < value <= MAX_VOL_MIN:
+        return f"Khối lượng tính bằng số lần trung bình, lớn hơn 0 và không quá {vn_g(MAX_VOL_MIN)}."
+    if kind == "exhaustion_gap" and not 0 < value <= 1000:
+        return "Mức tăng phải lớn hơn 0."
+    if kind == "rs_weak" and not 0 <= value < 100:
+        return "Nhập 0 hoặc số dương nhỏ hơn 100, ví dụ 5 là RS giảm quá 5%."
+    return None
+
+
+def validate_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1) -> str | None:
+    """Lỗi của loại / giá trị / điều kiện thêm, không có lỗi trả về None."""
     if kind not in RULE_KINDS:
         return f"Loại quy tắc không hợp lệ: {kind}."
+    if kind not in BELOW_KINDS and (vol_min or min_sessions != 1):
+        return "Loại quy tắc này không có điều kiện khối lượng, số phiên nằm dưới."
+    if not 0 <= vol_min <= MAX_VOL_MIN:
+        return f"Khối lượng tính bằng số lần trung bình, từ 0 đến {vn_g(MAX_VOL_MIN)}."
+    if not 1 <= min_sessions <= MAX_MIN_SESSIONS:
+        return f"Số phiên nằm dưới từ 1 đến {MAX_MIN_SESSIONS}."
     if kind in MA_KINDS:
         return None if value is None or -100 < value <= 0 else "Nhập 0 hoặc số âm, ví dụ -4 là đóng cửa dưới đường 4%."
+    if kind == "rs_weak" and value is None:
+        return None
+    if kind in NUMBER_KINDS:
+        return "Nhập một số." if value is None else _number_error(kind, value)
     if kind in VALUE_KINDS and (value is None or value <= 0):
         return "Nhập một số lớn hơn 0."
     if kind not in VALUE_KINDS and value is not None:
@@ -373,8 +452,8 @@ def validate_rule(kind: str, value: float | None) -> str | None:
 
 
 def normalize_rule_value(kind: str, value: float | None) -> float | None:
-    """Đường trung bình không nhập gì nghĩa là 0%, để hai cách gửi không thành hai quy tắc khác nhau."""
-    return 0.0 if kind in MA_KINDS and value is None else value
+    """Đường trung bình, RS không nhập gì nghĩa là 0, để hai cách gửi không thành hai quy tắc khác nhau."""
+    return 0.0 if (kind in MA_KINDS or kind == "rs_weak") and value is None else value
 
 
 def normalize_rule_side(kind: str, side: str | None) -> str:
@@ -382,15 +461,37 @@ def normalize_rule_side(kind: str, side: str | None) -> str:
     return FIXED_SIDE.get(kind) or side or "loss"
 
 
-def _rule_label(rule: Rule, catalog: list[dict[str, Any]]) -> str:
+def _base_label(rule: Rule, catalog: list[dict[str, Any]]) -> str:
+    v = rule.value
     if rule.kind == "loss_pct":
-        return f"Lỗ quá {vn_g(rule.value)}%"
+        return f"Lỗ quá {vn_g(v)}%"
     if rule.kind == "profit_pct":
-        return f"Lãi đạt {vn_g(rule.value)}%"
+        return f"Lãi đạt {vn_g(v)}%"
+    if rule.kind == "pl_below":
+        return f"Lãi dưới {vn_g(v)}%"
     if rule.kind == "close_below":
-        return f"Đóng cửa dưới {vn_num(rule.value)}"
+        return f"Đóng cửa dưới {vn_num(v)}"
+    if rule.kind == "trailing_pct":
+        return f"Giảm {vn_g(v)}% từ đỉnh kể từ lúc mua"
+    if rule.kind == "held_sessions":
+        return f"Nắm giữ đủ {vn_g(v)} phiên"
+    if rule.kind == "volume_down":
+        return f"Phiên giảm có khối lượng từ {vn_g(v)} lần trung bình"
+    if rule.kind == "exhaustion_gap":
+        return f"Khoảng trống kiệt sức sau đợt tăng {vn_g(v)}%"
+    if rule.kind == "rs_weak":
+        return f"RS yếu so với chỉ số, RS {RS_CHANGE_SESSIONS} phiên giảm quá {vn_g(v)}%" if v else "RS yếu so với chỉ số"
     label = next(k["label"] for g in catalog for k in g["kinds"] if k["kind"] == rule.kind)
-    return f"{label} {vn_g(abs(rule.value))}%" if rule.kind in MA_KINDS and rule.value else label
+    return f"{label} {vn_g(abs(v))}%" if rule.kind in MA_KINDS and v else label
+
+
+def _rule_label(rule: Rule, catalog: list[dict[str, Any]]) -> str:
+    label = _base_label(rule, catalog)
+    if rule.vol_min:
+        label += f" · khối lượng từ {vn_g(rule.vol_min)} lần"
+    if rule.min_sessions > 1:
+        label += f" · {rule.min_sessions} phiên"
+    return label
 
 
 def _streak(dates: list[str], flags: list[bool], bought_on: str) -> tuple[str, int] | None:
@@ -401,6 +502,15 @@ def _streak(dates: list[str], flags: list[bool], bought_on: str) -> tuple[str, i
     while i > 0 and flags[i - 1] and dates[i - 1] >= bought_on:
         i -= 1
     return dates[i], len(flags) - i
+
+
+def _start(dates: list[str], bought_on: str) -> int:
+    """Phiên đầu tiên từ ngày mua; ngày mua sau phiên cuối -> len(dates) (chưa nắm giữ phiên nào)."""
+    return next((i for i, d in enumerate(dates) if d >= bought_on), len(dates))
+
+
+def _vn_date(iso: str) -> str:
+    return date.fromisoformat(iso).strftime("%d/%m/%Y")
 
 
 def _ma_series(view: dict[str, Any], name: str, sma_periods: tuple[int, int]) -> list[float | None]:
@@ -417,16 +527,162 @@ def _stage_kind(view: dict[str, Any]) -> str | None:
     return segments[-1]["kind"] if segments else None
 
 
+def _met_from_flags(out: dict[str, Any], dates: list[str], flags: list[bool], bought_on: str) -> bool:
+    streak = _streak(dates, flags, bought_on)
+    if streak:
+        out.update(met=True, since=streak[0], sessions=streak[1], fresh=streak[1] == 1)
+    return bool(streak)
+
+
+def _eval_held(out: dict[str, Any], rule: Rule, dates: list[str], bought_on: str) -> dict[str, Any]:
+    s = _start(dates, bought_on)
+    held, n = len(dates) - s, int(rule.value)
+    out.update(now=held, now_type="sessions", threshold=n, detail=f"{held}/{n} phiên")
+    if held >= n:
+        sessions = held - n + 1
+        out.update(met=True, since=dates[s + n - 1], sessions=sessions, fresh=sessions == 1, detail=f"đã nắm giữ {held} phiên")
+    else:
+        out["near"] = n - held <= HOLD_NEAR_SESSIONS
+    return out
+
+
+def _down(closes: list[float], i: int) -> bool:
+    return i > 0 and closes[i] < closes[i - 1]
+
+
+def _change(closes: list[float], i: int) -> float:
+    return (closes[i] / closes[i - 1] - 1) * 100
+
+
+def _eval_volume_down(out: dict[str, Any], rule: Rule, bars: list[dict[str, Any]], dates: list[str], closes: list[float],
+                      bought_on: str) -> dict[str, Any]:
+    n = len(bars)
+    s = _start(dates, bought_on)
+
+    def hits_until(last: int) -> list[int]:
+        lo = max(s, last - VOLUME_WINDOW + 1, 1)
+        return [i for i in range(lo, last + 1) if _down(closes, i) and (bars[i].get("vr") or 0) >= rule.value]
+
+    hits = hits_until(n - 1)
+    out.update(now_type="ratio", now=None, threshold=rule.value)
+    if hits:
+        i = hits[-1]
+        out.update(now=bars[i].get("vr"), reference_date=dates[i], met=True, since=dates[hits[0]], sessions=n - hits[0],
+                   fresh=hits[0] == n - 1 and not hits_until(n - 2),
+                   detail=f"Phiên {_vn_date(dates[i])}: giảm {vn_num(abs(_change(closes, i)))}%, khối lượng {vn_num(bars[i].get('vr'))} lần trung bình")
+        return out
+    downs = [i for i in range(max(s, n - VOLUME_WINDOW, 1), n) if _down(closes, i) and bars[i].get("vr") is not None]
+    if downs:
+        i = max(downs, key=lambda k: bars[k]["vr"])
+        out.update(now=bars[i]["vr"], reference_date=dates[i],
+                   detail=f"Phiên giảm có khối lượng lớn nhất trong {VOLUME_WINDOW} phiên: {vn_num(bars[i]['vr'])} lần trung bình")
+    else:
+        out["detail"] = f"Không có phiên giảm trong {VOLUME_WINDOW} phiên gần nhất"
+    return out
+
+
+def _eval_max_volume_down(out: dict[str, Any], bars: list[dict[str, Any]], dates: list[str], closes: list[float],
+                          bought_on: str) -> dict[str, Any]:
+    n = len(bars)
+    s = _start(dates, bought_on)
+    held = n - s
+    out.update(now_type="ratio", now=None)
+    if held < MAX_VOLUME_MIN_HELD:
+        out["note"] = f"Cần nắm giữ từ {MAX_VOLUME_MIN_HELD} phiên, đang {held} phiên"
+        return out
+    # Phiên khối lượng lớn nhất tính đến từng phiên (phiên trước nếu bằng nhau), để biết "đạt từ"
+    flags, top = [False] * n, s
+    for i in range(s, n):
+        if bars[i]["v"] > bars[top]["v"]:
+            top = i
+        flags[i] = i - s + 1 >= MAX_VOLUME_MIN_HELD and _down(closes, top)
+    down = _down(closes, top)
+    move = f"{'giảm' if down else 'tăng'} {vn_num(abs(_change(closes, top)))}%" if top > 0 else "phiên đầu dữ liệu"
+    out.update(now=bars[top].get("vr"), reference_date=dates[top],
+               detail=f"Phiên {_vn_date(dates[top])}: khối lượng {vn_num(bars[top].get('vr'))} lần trung bình, {move}")
+    _met_from_flags(out, dates, flags, bought_on)
+    return out
+
+
+def _exhaustion_gap(bars: list[dict[str, Any]], closes: list[float], s: int, run_min: float) -> tuple[int, float, float, int | None] | None:
+    """Gap kiệt sức gần nhất từ ngày mua: (phiên gap, mép gap, mức tăng %, phiên lấp gap hoặc None khi còn chờ).
+    Gap chưa lấp mà quá hạn thì bỏ qua, xét gap trước đó."""
+    n = len(bars)
+    for g in range(n - 1, max(s, GAP_RUN_SESSIONS, 1) - 1, -1):
+        edge = bars[g - 1]["h"]
+        if not (bars[g]["l"] > edge and (bars[g].get("vr") or 0) >= GAP_VOL_RATIO):
+            continue
+        run = (closes[g - 1] / min(closes[g - GAP_RUN_SESSIONS:g]) - 1) * 100
+        if run < run_min:
+            continue
+        fill = next((f for f in range(g + 1, min(g + GAP_FILL_SESSIONS, n - 1) + 1) if closes[f] < edge), None)
+        if fill is None and n - 1 - g > GAP_FILL_SESSIONS:
+            continue
+        return g, edge, run, fill
+    return None
+
+
+def _eval_rs(out: dict[str, Any], rule: Rule, bars: list[dict[str, Any]], dates: list[str], bought_on: str) -> dict[str, Any]:
+    rs = [b.get("rs") for b in bars]
+    sma = [b.get("rs_sma") for b in bars]
+    w = RS_CHANGE_SESSIONS
+    x = rule.value or 0
+    chg = [(rs[i] / rs[i - w] - 1) * 100 if i >= w and rs[i] is not None and rs[i - w] else None for i in range(len(bars))]
+    out.update(now_type="pct", now=None, threshold_text=f"RS {w} phiên giảm quá {vn_g(x)}%, RS dưới đường trung bình" if x
+               else "RS giảm và dưới đường trung bình")
+    if chg[-1] is None or sma[-1] is None:
+        out["note"] = "Chưa có dữ liệu RS so với chỉ số"
+        return out
+    flags = [c is not None and m is not None and r < m and c <= -x for r, m, c in zip(rs, sma, chg)]
+    vs = (rs[-1] / sma[-1] - 1) * 100
+    out.update(now=round(chg[-1], 1), reference=round(vs, 2),
+               detail=f"RS {w} phiên {'+' if chg[-1] > 0 else ''}{vn_num(chg[-1], 1)}%, RS {'dưới' if vs < 0 else 'trên'} đường trung bình {vn_num(abs(vs))}%")
+    if not _met_from_flags(out, dates, flags, bought_on):
+        out["near"] = vs < 0 or abs(round(vs, 2)) <= NEAR_RULE_PCT
+    return out
+
+
+def _finish_below(out: dict[str, Any], rule: Rule, bars: list[dict[str, Any]], dates: list[str], flags: list[bool],
+                  bought_on: str) -> None:
+    """Quy tắc "đóng cửa dưới một mức" kèm điều kiện khối lượng và số phiên nằm dưới (mặc định không đổi gì)."""
+    streak = _streak(dates, flags, bought_on)
+    if streak is None:
+        return
+    n = streak[1]
+    i0 = len(dates) - n
+    j = i0   # phiên đầu tiên thực sự xuống dưới mức, kể cả trước ngày mua, để xét khối lượng
+    while j > 0 and flags[j - 1]:
+        j -= 1
+    vr = bars[j].get("vr")
+    parts = []
+    vol_ok = rule.vol_min <= 0 or (vr is not None and vr >= rule.vol_min)
+    if rule.min_sessions > 1:
+        parts.append(f"dưới mức {min(n, rule.min_sessions)}/{rule.min_sessions} phiên")
+    if rule.vol_min > 0:
+        parts.append(f"khối lượng phiên {_vn_date(dates[j])} {'chưa có' if vr is None else vn_num(vr)} lần trung bình"
+                     + ("" if vol_ok else f", cần từ {vn_g(rule.vol_min)} lần"))
+    if parts:
+        text = ", ".join(parts)
+        out["detail"] = text[0].upper() + text[1:]
+    if vol_ok and n >= rule.min_sessions:
+        sessions = n - rule.min_sessions + 1
+        out.update(met=True, since=dates[i0 + rule.min_sessions - 1], sessions=sessions, fresh=sessions == 1)
+    else:
+        out["near"] = vol_ok   # đã dưới mức, chỉ còn thiếu số phiên
+    out["below"] = True
+
+
 def evaluate_rule(rule: Rule, h: Holding, view: dict[str, Any], prev_view: dict[str, Any] | None,
                   catalog: list[dict[str, Any]], sma_periods: tuple[int, int] = (50, 200)) -> dict[str, Any]:
-    """Trạng thái của một quy tắc tại phiên cuối. Chỉ tính theo giá đóng cửa."""
+    """Trạng thái của một quy tắc tại phiên cuối. Chỉ tính theo giá đóng cửa (đáy, đỉnh phiên chỉ dùng làm mức tham chiếu)."""
     bars = view["bars"]
     dates = [b["t"] for b in bars]
     closes = [b["c"] for b in bars]
     close = closes[-1]
     out: dict[str, Any] = {**asdict(rule), "label": _rule_label(rule, catalog), "now": close, "now_type": "price",
-                           "threshold": None, "threshold_text": None, "reference": None, "met": False, "fresh": False,
-                           "near": False, "since": None, "sessions": None, "gap_pct": None, "note": None, "error": None}
+                           "threshold": None, "threshold_text": None, "reference": None, "reference_date": None,
+                           "detail": None, "met": False, "fresh": False, "near": False, "since": None, "sessions": None,
+                           "gap_pct": None, "note": None, "error": None}
 
     if rule.kind in STAGE_KINDS:
         name, seg_kind = STAGE_KINDS[rule.kind]
@@ -439,23 +695,69 @@ def evaluate_rule(rule: Rule, h: Holding, view: dict[str, Any], prev_view: dict[
         else:   # giai đoạn đang hình thành hoặc còn tiềm năng là bước ngay trước khi đạt
             out["near"] = _stage_kind(view) in (f"{seg_kind}_potential", f"{seg_kind}_developing")
         return out
+    if rule.kind == "held_sessions":
+        return _eval_held(out, rule, dates, h.bought_on)
+    if rule.kind == "volume_down":
+        return _eval_volume_down(out, rule, bars, dates, closes, h.bought_on)
+    if rule.kind == "max_volume_down":
+        return _eval_max_volume_down(out, bars, dates, closes, h.bought_on)
+    if rule.kind == "rs_weak":
+        return _eval_rs(out, rule, bars, dates, h.bought_on)
 
-    if rule.kind in COST_KINDS:
+    if rule.kind in COST_KINDS | {"pl_below"}:
         factor = 1 - rule.value / 100 if rule.kind == "loss_pct" else 1 + rule.value / 100
         threshold = h.cost * factor
-        flags = [c <= threshold if rule.kind == "loss_pct" else c >= threshold for c in closes]
+        flags = [c <= threshold if rule.kind == "loss_pct" else c >= threshold if rule.kind == "profit_pct" else c < threshold
+                 for c in closes]
         out.update(now=round((close / h.cost - 1) * 100, 2), now_type="pct")
+    elif rule.kind == "trailing_pct":
+        s = _start(dates, h.bought_on)
+        if s >= len(dates):
+            out["note"] = "Chưa có phiên nào từ ngày mua"
+            return out
+        factor, peak, top, flags = 1 - rule.value / 100, closes[s], s, [False] * len(closes)
+        for i in range(s, len(closes)):   # đỉnh tính đến từng phiên, để biết "đạt từ"
+            if closes[i] > peak:
+                peak, top = closes[i], i
+            flags[i] = closes[i] <= peak * factor
+        threshold = peak * factor
+        out.update(reference=peak, reference_date=dates[top], detail=f"Đỉnh {vn_num(peak)} ngày {_vn_date(dates[top])}")
+    elif rule.kind == "exhaustion_gap":
+        gap = _exhaustion_gap(bars, closes, _start(dates, h.bought_on), rule.value)
+        if gap is None:
+            out["detail"] = "Chưa có khoảng trống kiệt sức từ ngày mua"
+            return out
+        g, threshold, run, fill = gap
+        out.update(reference_date=dates[g], detail=f"Gap tăng {_vn_date(dates[g])} sau đợt tăng {vn_num(run, 1)}%, "
+                                                     + ("chưa lấp" if fill is None else f"lấp ngày {_vn_date(dates[fill])}"))
+        flags = [fill is not None and i >= fill and c < threshold for i, c in enumerate(closes)]
     elif rule.kind == "close_below":
         threshold = rule.value
         flags = [c < threshold for c in closes]
-    elif rule.kind == "below_invalidate":
-        levels = [p for kind, p in _named_levels(view) if kind == "invalidate"]
-        if not levels:
-            out["note"] = "Cấu trúc hiện tại chưa có mức vô hiệu"
+    elif rule.kind in ("below_invalidate", "below_support"):
+        if rule.kind == "below_invalidate":
+            levels = [p for kind, p in _named_levels(view) if kind == "invalidate"]
+            # Mức của phiên cuối; "đạt từ" tính theo mức này vì không lưu lại mức của các phiên trước
+            level = max(levels) if levels else None
+        else:
+            level = view["phase"].get("support")
+        if level is None:
+            out["note"] = "Cấu trúc hiện tại chưa có mức vô hiệu" if rule.kind == "below_invalidate" else "Không có trading range hiện tại"
             return out
-        # Mức của phiên cuối; "đạt từ" tính theo mức này vì không lưu lại mức của các phiên trước
-        threshold = max(levels)
+        threshold = level
         flags = [c < threshold for c in closes]
+    elif rule.kind == "below_max_volume_down_low":
+        s = _start(dates, h.bought_on)
+        downs = [i for i in range(max(s, 1), len(bars)) if _down(closes, i)]
+        if not downs:
+            out["note"] = "Chưa có phiên giảm nào từ ngày mua"
+            return out
+        ref = max(downs, key=lambda i: (bars[i]["v"], -i))
+        threshold = bars[ref]["l"]
+        out.update(reference_date=dates[ref],
+                   detail=f"Phiên {_vn_date(dates[ref])}: giảm {vn_num(abs(_change(closes, ref)))}%, đáy {vn_num(threshold)}, "
+                          f"khối lượng {vn_num(bars[ref].get('vr'))} lần trung bình")
+        flags = [i > ref and c < threshold for i, c in enumerate(closes)]
     else:
         ma = _ma_series(view, MA_KINDS[rule.kind], sma_periods)
         if ma[-1] is None:
@@ -467,12 +769,14 @@ def evaluate_rule(rule: Rule, h: Holding, view: dict[str, Any], prev_view: dict[
         flags = [m is not None and c < m * factor for c, m in zip(closes, ma)]
 
     out["threshold"] = round(threshold, 2)
-    streak = _streak(dates, flags, h.bought_on)
-    if streak:
-        out.update(met=True, since=streak[0], sessions=streak[1], fresh=streak[1] == 1)
-    else:
-        out["gap_pct"] = round((threshold / close - 1) * 100, 2)
-        out["near"] = abs(out["gap_pct"]) <= NEAR_RULE_PCT   # so số đã làm tròn để khớp với con số hiển thị
+    if rule.kind in BELOW_KINDS:
+        _finish_below(out, rule, bars, dates, flags, h.bought_on)
+        if out.pop("below", False):
+            return out
+    elif _met_from_flags(out, dates, flags, h.bought_on):
+        return out
+    out["gap_pct"] = round((threshold / close - 1) * 100, 2)
+    out["near"] = abs(out["gap_pct"]) <= NEAR_RULE_PCT   # so số đã làm tròn để khớp với con số hiển thị
     return out
 
 
@@ -549,7 +853,8 @@ def holding_row(h: Holding, view: dict[str, Any], prev_view: dict[str, Any] | No
 def error_row(h: Holding, message: str, rules: Iterable[Rule] = (), catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     """Mã không tải được dữ liệu: vẫn hiện để sửa hoặc xóa, không tính vào tổng."""
     items = [{**asdict(r), "label": _rule_label(r, catalog or []), "now": None, "now_type": "price", "threshold": None,
-              "threshold_text": None, "reference": None, "met": False, "fresh": False, "near": False, "since": None, "sessions": None, "gap_pct": None,
+              "threshold_text": None, "reference": None, "reference_date": None, "detail": None, "met": False, "fresh": False,
+              "near": False, "since": None, "sessions": None, "gap_pct": None,
               "note": "Không tải được dữ liệu của mã", "error": message} for r in rules]
     return {**asdict(h), "cost_value": round(h.quantity * h.cost * PRICE_UNIT_VND), "changes": None, "rules": items, **exit_status(items), "error": message}
 

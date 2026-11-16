@@ -228,6 +228,8 @@ class RuleFields(BaseModel):
     value: float | None = None
     side: Literal["profit", "loss"] | None = None   # None: theo loại quy tắc
     sufficient: bool = False                        # "đạt là đủ"
+    vol_min: float = Field(default=0.0, ge=0)       # quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức (#38)
+    min_sessions: int = Field(default=1, ge=1)      # quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
 
 
 class NewRule(RuleFields):
@@ -404,10 +406,10 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày mua không được sau hôm nay.")
         return Holding(symbol, body.quantity, body.cost, body.bought_on.isoformat())
 
-    def checked_rule(kind: str, value: float | None) -> float | None:
-        if value is not None and not math.isfinite(value):
+    def checked_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1) -> float | None:
+        if (value is not None and not math.isfinite(value)) or not math.isfinite(vol_min):
             raise HTTPException(422, "Giá trị của quy tắc không hợp lệ.")
-        error = validate_rule(kind, value)
+        error = validate_rule(kind, value, vol_min, min_sessions)
         if error:
             raise HTTPException(422, error)
         return normalize_rule_value(kind, value)
@@ -965,36 +967,39 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404, "Bộ lọc không còn tồn tại.")
 
     @app.get("/api/rules/preview")
-    def preview_rule(symbol: str, kind: str, value: float | None = None, side: Literal["profit", "loss"] | None = None) -> dict[str, Any]:
+    def preview_rule(symbol: str, kind: str, value: float | None = None, side: Literal["profit", "loss"] | None = None,
+                     vol_min: float = 0.0, min_sessions: int = 1) -> dict[str, Any]:
         """Xem trước trạng thái của một quy tắc, không lưu."""
         s = _symbol(symbol)
-        value = checked_rule(kind, value)
+        value = checked_rule(kind, value, vol_min, min_sessions)
         h = held(s)
         view = store.get(s, "1D").view
-        return evaluate_rule(Rule(0, s, kind, value, normalize_rule_side(kind, side)), h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods)
+        rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions)
+        return evaluate_rule(rule, h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods)
 
     @app.post("/api/rules", status_code=201)
     def add_rule(body: NewRule) -> dict[str, Any]:
         s = _symbol(body.symbol)
-        value = checked_rule(body.kind, body.value)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
         held(s)
         try:
-            return asdict(my_portfolio().add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient))
+            return asdict(my_portfolio().add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
+                                                  body.vol_min, body.min_sessions))
         except DuplicateRule as exc:
             raise HTTPException(409, f"{s} đã có quy tắc này.") from exc
 
     @app.put("/api/rules/{rule_id}")
     def update_rule(rule_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
         current = my_portfolio().rule(rule_id)
         if current is None:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
         try:
             side = normalize_rule_side(body.kind, body.side)
-            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient)
+            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
         except DuplicateRule as exc:
             raise HTTPException(409, f"{current.symbol} đã có quy tắc này.") from exc
-        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient))
+        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions))
 
     @app.delete("/api/rules/{rule_id}", status_code=204)
     def delete_rule(rule_id: int) -> None:
