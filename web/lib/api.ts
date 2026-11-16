@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -178,6 +178,40 @@ export function updateRule(id: number, kind: string, value: number | null, side:
 
 export function deleteRule(id: number) {
   return request<unknown>(`${base()}/api/rules/${id}`, { method: "DELETE" });
+}
+
+// Bộ quy tắc dùng chung cho nhiều mã (#38)
+export function getRuleSets() {
+  return request<RuleSets>(`${base()}/api/rule-sets`, { cache: "no-store" });
+}
+
+export function addRuleSet(name: string) {
+  return request<RuleSetInfo>(`${base()}/api/rule-sets`, jsonBody("POST", { name }));
+}
+
+export function renameRuleSet(id: number, name: string) {
+  return request<RuleSetInfo>(`${base()}/api/rule-sets/${id}`, jsonBody("PUT", { name }));
+}
+
+export function deleteRuleSet(id: number) {
+  return request<unknown>(`${base()}/api/rule-sets/${id}`, { method: "DELETE" });
+}
+
+export function addSetRule(setId: number, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean, options: RuleOptions = NO_RULE_OPTIONS) {
+  return request<unknown>(`${base()}/api/rule-sets/${setId}/rules`, jsonBody("POST", { kind, value, side, sufficient, ...options }));
+}
+
+export function updateSetRule(setId: number, id: number, kind: string, value: number | null, side: RuleItem["side"], sufficient: boolean, options: RuleOptions = NO_RULE_OPTIONS) {
+  return request<unknown>(`${base()}/api/rule-sets/${setId}/rules/${id}`, jsonBody("PUT", { kind, value, side, sufficient, ...options }));
+}
+
+export function deleteSetRule(setId: number, id: number) {
+  return request<unknown>(`${base()}/api/rule-sets/${setId}/rules/${id}`, { method: "DELETE" });
+}
+
+/** Thay các bộ quy tắc gắn vào một mã trong danh mục. */
+export function setSymbolRuleSets(symbol: string, setIds: number[]) {
+  return request<unknown>(`${base()}/api/portfolio/${encodeURIComponent(symbol)}/rule-sets`, jsonBody("PUT", { set_ids: setIds }));
 }
 
 export function previewRule(symbol: string, kind: string, value: number | null, signal?: AbortSignal, options: RuleOptions = NO_RULE_OPTIONS) {

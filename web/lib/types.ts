@@ -445,7 +445,8 @@ interface HoldingBase {
   cost_value: number;
   changes: HoldingChange[] | null; // null: không so được với phiên trước
   rules: RuleItem[];
-  exit: { profit: ExitGroup; loss: ExitGroup };
+  exit: { profit: ExitGroup; loss: ExitGroup }; // gộp mọi nhóm: đủ khi một nhóm bất kỳ đủ
+  exit_groups: ExitGroupSet[]; // quy tắc riêng trước, rồi từng bộ quy tắc gắn vào mã
   attention: "loss" | "profit" | "near" | null;
 }
 
@@ -477,6 +478,7 @@ export interface Portfolio {
   near_pct: number;
   rows: HoldingRow[];
   rule_catalog: RuleCatalogGroup[];
+  rule_sets: { id: number; name: string; count: number }[]; // các bộ quy tắc của người dùng, cho nút Gắn bộ quy tắc
   notices: string[];
   warnings: string[];
 }
@@ -560,6 +562,46 @@ export interface RuleItem {
   gap_pct: number | null;
   note: string | null;
   error: string | null;
+  set_id: number | null; // thuộc bộ quy tắc nào (#38); null: quy tắc riêng của mã
+  set_name: string | null;
+  key: string; // không trùng giữa quy tắc riêng và quy tắc trong bộ
+  in_ready: boolean; // là một trong các quy tắc làm nhóm của nó đủ điều kiện chốt
+}
+
+/** Trạng thái chốt của một nhóm: quy tắc riêng (`set_id` null) hoặc một bộ quy tắc gắn vào mã. */
+export interface ExitGroupSet {
+  set_id: number | null;
+  name: string | null;
+  profit: ExitGroup;
+  loss: ExitGroup;
+}
+
+/** Quy tắc trong một bộ (chỉ cấu hình, chưa đánh giá trên mã nào). */
+export interface RuleSetRule {
+  id: number;
+  kind: string;
+  value: number | null;
+  side: "profit" | "loss";
+  sufficient: boolean;
+  vol_min: number;
+  min_sessions: number;
+  label: string;
+}
+
+export interface RuleSetInfo {
+  id: number;
+  name: string;
+  symbols: string[]; // các mã đang gắn bộ này
+  rules: RuleSetRule[];
+}
+
+/** /api/rule-sets */
+export interface RuleSets {
+  sets: RuleSetInfo[];
+  limit: number;
+  rule_limit: number;
+  rule_catalog: RuleCatalogGroup[];
+  symbols: string[]; // các mã trong danh mục, để xem trước và gắn bộ
 }
 
 export interface RuleCatalogGroup {

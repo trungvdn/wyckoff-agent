@@ -123,7 +123,7 @@ def check_plans(plans: list[Plan], tiers: dict[str, Tier]) -> None:
 _LESSON = re.compile(r"^/api/courses/[^/]+/(\d+)-[^/]+(/.*)?$")
 _CHAPTER = re.compile(r"^/api/courses/[^/]+/chapters/(\d+)(/.*)?$")
 _EXERCISES = re.compile(r"^/api/courses/[^/]+/exercises(/.*)?$")
-_PREFIXES = (("/api/portfolio", "portfolio"), ("/api/rules", "portfolio"), ("/api/alerts", "portfolio"),
+_PREFIXES = (("/api/portfolio", "portfolio"), ("/api/rules", "portfolio"), ("/api/rule-sets", "portfolio"), ("/api/alerts", "portfolio"),
              ("/api/scan", "screener"), ("/api/filters", "screener"))
 
 

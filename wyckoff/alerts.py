@@ -66,9 +66,13 @@ def _near_detail(r: dict[str, Any]) -> str:
 
 
 def _ready_rules(row: dict[str, Any], side: str) -> list[dict[str, Any]]:
-    """Các quy tắc làm nhóm đủ điều kiện: quy tắc "đạt là đủ" đã đạt, hoặc toàn bộ quy tắc của nhóm."""
-    items = [r for r in row["rules"] if r["side"] == side and r["met"]]
-    return [r for r in items if r["sufficient"]] if row["exit"][side]["by_sufficient"] else items
+    """Các quy tắc làm nhóm đủ điều kiện: quy tắc "đạt là đủ" đã đạt, hoặc toàn bộ quy tắc của nhóm (`in_ready`)."""
+    return [r for r in row["rules"] if r["side"] == side and r.get("in_ready")]
+
+
+def _set_prefix(r: dict[str, Any]) -> str:
+    """Quy tắc thuộc một bộ quy tắc (#38): ghi tên bộ ở đầu."""
+    return f"[{r['set_name']}] " if r.get("set_name") else ""
 
 
 @dataclass
@@ -91,9 +95,9 @@ def build_sections(rows: list[dict[str, Any]], previous: dict[str, dict[str, Any
         now, prev = row_state(row), previous.get(sym, {})
         for side, bucket in (("loss", out.ready_loss), ("profit", out.ready_profit)):
             if now[f"{side}_ready"] and not prev.get(f"{side}_ready"):
-                bucket.extend(f"{sym}  {_rule_detail(r)}" for r in _ready_rules(row, side))
+                bucket.extend(f"{sym}  {_set_prefix(r)}{_rule_detail(r)}" for r in _ready_rules(row, side))
             if include_near and now[f"{side}_near"] and not prev.get(f"{side}_near"):
-                out.near.extend(f"{SIDE_ICON[side]} {sym}  Gần {SIDE_NAME[side]}: {_near_detail(r)}"
+                out.near.extend(f"{SIDE_ICON[side]} {sym}  Gần {SIDE_NAME[side]}: {_set_prefix(r)}{_near_detail(r)}"
                                 for r in row["rules"] if r["side"] == side and r["near"])
         for key in ("stage", "phase"):
             if prev.get(key) and prev[key] != now[key]:

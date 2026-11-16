@@ -1,10 +1,11 @@
 "use client";
 
-// Form thêm / sửa / xóa một quy tắc bán. Xem trước trạng thái bằng API, chưa lưu gì cho tới khi bấm Lưu.
+// Form thêm / sửa / xóa một quy tắc bán, của một mã hoặc trong một bộ quy tắc (#38).
+// Xem trước trạng thái trên một mã bằng API, chưa lưu gì cho tới khi bấm Lưu.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { ApiError, addRule, deleteRule, previewRule, updateRule, type RuleOptions } from "@/lib/api";
+import { ApiError, addRule, addSetRule, deleteRule, deleteSetRule, previewRule, updateRule, updateSetRule, type RuleOptions } from "@/lib/api";
 import { fmtPct2, fmtPrice } from "@/lib/format";
 import { ruleNowText } from "@/lib/today";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
@@ -83,10 +84,15 @@ function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; li
   );
 }
 
-export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, costOf, onClose, onSaved }: {
+/** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
+export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions"> & { symbol?: string };
+
+export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved }: {
   symbols: string[];
   symbol: string;
-  rule: RuleItem | null;
+  rule: RuleDraft | null;
+  /** Có: quy tắc trong bộ này; mã chỉ dùng để xem trước. */
+  ruleSet?: { id: number; name: string };
   catalog: RuleCatalogGroup[];
   costOf: (symbol: string) => number | null;
   onClose: () => void;
@@ -122,6 +128,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
   const volMin = options?.vol_min ?? 0;
   const minSessions = options?.min_sessions ?? 1;
   const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}`;
+  const canPreview = ready && symbol !== "";
 
   useEffect(() => {
     const d = ref.current;
@@ -129,7 +136,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
   }, []);
 
   useEffect(() => {
-    if (!ready) return;
+    if (!canPreview) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
       previewRule(symbol, kind, value, ctl.signal, { vol_min: volMin, min_sessions: minSessions })
@@ -142,7 +149,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [key, ready, symbol, kind, value, volMin, minSessions]);
+  }, [key, canPreview, symbol, kind, value, volMin, minSessions]);
 
   async function run(action: () => Promise<unknown>) {
     setSaving(true);
@@ -165,10 +172,16 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
         : kind === "pl_below" ? "Nhập một số lớn hơn -100." : kind === "rs_weak" ? "Nhập 0 hoặc số dương." : "Nhập một số lớn hơn 0.";
       return setError(hint);
     }
-    void run(() => (rule ? updateRule(rule.id, kind, value, side, sufficient, options) : addRule(symbol, kind, value, side, sufficient, options)));
+    void run(() => {
+      if (ruleSet) return rule ? updateSetRule(ruleSet.id, rule.id, kind, value, side, sufficient, options) : addSetRule(ruleSet.id, kind, value, side, sufficient, options);
+      return rule ? updateRule(rule.id, kind, value, side, sufficient, options) : addRule(symbol, kind, value, side, sufficient, options);
+    });
   }
 
-  const shown = preview?.key === key && ready ? preview : null;
+  const shown = preview?.key === key && canPreview ? preview : null;
+  const title = ruleSet
+    ? (editing ? `Sửa quy tắc trong bộ ${ruleSet.name}` : `Thêm quy tắc vào bộ ${ruleSet.name}`)
+    : (editing ? `Sửa quy tắc của ${rule.symbol}` : "Thêm quy tắc bán");
 
   return (
     <dialog
@@ -177,14 +190,19 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
       onClose={onClose}
       className="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60"
     >
-      <h2 id={titleId} className="m-0 text-lg font-semibold">{editing ? `Sửa quy tắc của ${rule.symbol}` : "Thêm quy tắc bán"}</h2>
+      <h2 id={titleId} className="m-0 text-lg font-semibold">{title}</h2>
       <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3.5">
-        <label className={LABEL}>
-          Mã trong danh mục
-          <select value={symbol} disabled={editing} onChange={(e) => setSymbol(e.target.value)} className={`${FIELD} font-mono font-semibold [color-scheme:dark]`}>
-            {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
-        </label>
+        {symbols.length > 0 ? (
+          <label className={LABEL}>
+            {ruleSet ? "Xem trước trên mã" : "Mã trong danh mục"}
+            <select value={symbol} disabled={editing && !ruleSet} onChange={(e) => setSymbol(e.target.value)} className={`${FIELD} font-mono font-semibold [color-scheme:dark]`}>
+              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+            {ruleSet && <span className="text-xs text-faint">Quy tắc áp dụng cho mọi mã gắn bộ này; mã ở đây chỉ để xem trước.</span>}
+          </label>
+        ) : (
+          <p className="m-0 text-xs text-faint">Danh mục chưa có mã nào để xem trước.</p>
+        )}
         <label className={LABEL}>
           Loại quy tắc
           <select value={kind} onChange={(e) => {
@@ -226,7 +244,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
           <input type="checkbox" checked={sufficient} onChange={(e) => setSufficient(e.target.checked)} className="mt-0.5 size-[18px] flex-none accent-pos" />
           <span className="flex flex-col">
             <span className="font-semibold">Đạt là đủ</span>
-            <span className="text-xs text-muted">Chỉ cần quy tắc này đạt là đủ điều kiện {side === "profit" ? "chốt lãi" : "chốt lỗ"}, bất kể các quy tắc khác trong nhóm.</span>
+            <span className="text-xs text-muted">Chỉ cần quy tắc này đạt là đủ điều kiện {side === "profit" ? "chốt lãi" : "chốt lỗ"}, bất kể các quy tắc khác trong {ruleSet ? "bộ" : "nhóm"}.</span>
           </span>
         </label>
         {needsValue && (
@@ -260,7 +278,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, catalog, cost
             <span className="font-medium">Xóa quy tắc này?</span>
             <div className="flex gap-2">
               <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(false)}>Không</Button>
-              <Button disabled={saving} onClick={() => void run(() => deleteRule(rule.id))} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
+              <Button disabled={saving} onClick={() => void run(() => (ruleSet ? deleteSetRule(ruleSet.id, rule.id) : deleteRule(rule.id)))} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
             </div>
           </div>
         ) : (

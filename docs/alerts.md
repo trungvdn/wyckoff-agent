@@ -158,6 +158,13 @@ HPG  Nắm giữ đủ 20 phiên: đã nắm giữ 21 phiên
 🔴 FPT  Gần chốt lỗ: Đóng cửa dưới SMA50 · 3 phiên: Dưới mức 2/3 phiên
 ```
 
+Quy tắc thuộc một bộ quy tắc (#38) có tên bộ trong ngoặc vuông ở đầu, cả ở dòng đủ điều kiện và gần đạt. Chỉ quy tắc của nhóm làm mã đủ điều kiện mới được liệt kê:
+
+```text
+🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ
+AAA  [Phá vỡ hỗ trợ] Đóng cửa dưới 95,00: 94,00 (ngưỡng 95,00)
+```
+
 Email đi qua máy chủ SMTP đã cấu hình và có cùng nội dung với tin Telegram.
 
 Trạng thái, lịch sử tin đã gửi, chat ID và các công tắc (bảng `user_alert_channels`, `user_telegram_links`) nằm trong Postgres (`WYCKOFF_DATABASE_URL`), cùng chỗ với danh mục.

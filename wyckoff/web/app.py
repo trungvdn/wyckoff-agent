@@ -37,8 +37,10 @@ from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_p
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
-from wyckoff.portfolio import (DuplicateHolding, PortfolioFull, DuplicateRule, Holding, PortfolioStore, Rule, evaluate_rule,
-                               normalize_rule_side, normalize_rule_value, validate_rule)
+from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, DuplicateHolding, DuplicateRule,
+                               DuplicateRuleSet, Holding, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
+                               UnknownRuleSet, evaluate_rule, normalize_rule_side, normalize_rule_value, rule_label,
+                               validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
@@ -234,6 +236,14 @@ class RuleFields(BaseModel):
 
 class NewRule(RuleFields):
     symbol: str = Field(min_length=1, max_length=10)
+
+
+class RuleSetName(BaseModel):
+    name: str = Field(min_length=1, max_length=RULE_SET_NAME_MAX)
+
+
+class SymbolRuleSets(BaseModel):
+    set_ids: list[int] = Field(default_factory=list, max_length=MAX_RULE_SETS)
 
 
 class CodedError(Exception):
@@ -1005,6 +1015,97 @@ def create_app(settings: Settings | None = None,
     def delete_rule(rule_id: int) -> None:
         if not my_portfolio().delete_rule(rule_id):
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
+
+    # Bộ quy tắc dùng chung cho nhiều mã (#38). Mỗi bộ là một nhóm điều kiện riêng của mã được gắn.
+    def set_name(raw: str) -> str:
+        name = " ".join(raw.split())
+        if not name:
+            raise HTTPException(422, "Nhập tên bộ quy tắc.")
+        return name
+
+    def rule_set_json(s: RuleSet) -> dict[str, Any]:
+        catalog = store.rule_catalog()
+        return {"id": s.id, "name": s.name, "symbols": list(s.symbols),
+                "rules": [{**asdict(r), "label": rule_label(r, catalog)} for r in s.rules]}
+
+    def own_set(set_id: int) -> RuleSet:
+        s = my_portfolio().rule_set(set_id)
+        if s is None:
+            raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
+        return s
+
+    @app.get("/api/rule-sets")
+    def rule_sets() -> dict[str, Any]:
+        return {"sets": [rule_set_json(s) for s in my_portfolio().rule_sets()], "limit": MAX_RULE_SETS,
+                "rule_limit": MAX_SET_RULES, "rule_catalog": store.rule_catalog(),
+                "symbols": [h.symbol for h in my_portfolio().list()]}
+
+    @app.post("/api/rule-sets", status_code=201)
+    def add_rule_set(body: RuleSetName) -> dict[str, Any]:
+        name = set_name(body.name)
+        try:
+            return rule_set_json(my_portfolio().add_rule_set(name))
+        except DuplicateRuleSet as exc:
+            raise HTTPException(409, f"Đã có bộ quy tắc tên \"{name}\".") from exc
+        except RuleSetsFull as exc:
+            raise HTTPException(409, f"Đã đủ {MAX_RULE_SETS} bộ quy tắc. Xóa bớt bộ không dùng để tạo bộ mới.") from exc
+
+    @app.put("/api/rule-sets/{set_id}")
+    def rename_rule_set(set_id: int, body: RuleSetName) -> dict[str, Any]:
+        name = set_name(body.name)
+        try:
+            if not my_portfolio().rename_rule_set(set_id, name):
+                raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
+        except DuplicateRuleSet as exc:
+            raise HTTPException(409, f"Đã có bộ quy tắc tên \"{name}\".") from exc
+        return rule_set_json(own_set(set_id))
+
+    @app.delete("/api/rule-sets/{set_id}", status_code=204)
+    def delete_rule_set(set_id: int) -> None:
+        if not my_portfolio().delete_rule_set(set_id):
+            raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
+
+    @app.post("/api/rule-sets/{set_id}/rules", status_code=201)
+    def add_set_rule(set_id: int, body: RuleFields) -> dict[str, Any]:
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        try:
+            r = my_portfolio().add_set_rule(set_id, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
+                                            body.vol_min, body.min_sessions)
+        except UnknownRuleSet as exc:
+            raise HTTPException(404, "Bộ quy tắc không còn tồn tại.") from exc
+        except DuplicateRule as exc:
+            raise HTTPException(409, "Bộ này đã có quy tắc này.") from exc
+        except RuleSetsFull as exc:
+            raise HTTPException(409, f"Mỗi bộ có tối đa {MAX_SET_RULES} quy tắc.") from exc
+        return {**asdict(r), "label": rule_label(r, store.rule_catalog())}
+
+    @app.put("/api/rule-sets/{set_id}/rules/{rule_id}")
+    def update_set_rule(set_id: int, rule_id: int, body: RuleFields) -> dict[str, Any]:
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        side = normalize_rule_side(body.kind, body.side)
+        try:
+            ok = my_portfolio().update_set_rule(set_id, rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+        except DuplicateRule as exc:
+            raise HTTPException(409, "Bộ này đã có quy tắc này.") from exc
+        if not ok:
+            raise HTTPException(404, "Quy tắc không còn tồn tại.")
+        r = Rule(rule_id, "", body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+        return {**asdict(r), "label": rule_label(r, store.rule_catalog())}
+
+    @app.delete("/api/rule-sets/{set_id}/rules/{rule_id}", status_code=204)
+    def delete_set_rule(set_id: int, rule_id: int) -> None:
+        if not my_portfolio().delete_set_rule(set_id, rule_id):
+            raise HTTPException(404, "Quy tắc không còn tồn tại.")
+
+    @app.put("/api/portfolio/{symbol}/rule-sets")
+    def set_symbol_rule_sets(symbol: str, body: SymbolRuleSets) -> dict[str, Any]:
+        s = _symbol(symbol)
+        try:
+            if not my_portfolio().set_symbol_rule_sets(s, body.set_ids):
+                raise HTTPException(404, f"{s} không có trong danh mục.")
+        except UnknownRuleSet as exc:
+            raise HTTPException(404, "Bộ quy tắc không còn tồn tại.") from exc
+        return {"symbol": s, "set_ids": sorted(set(body.set_ids))}
 
     def course_store(course_id: str) -> CourseStore:
         if course_id not in courses:

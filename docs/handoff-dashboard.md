@@ -185,6 +185,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | DELETE | `/api/alerts/telegram` | Hủy liên kết, xóa chat ID, trả cài đặt |
 | POST | `/api/rules` | `{symbol, kind, value}`; 409 nếu trùng, 404 nếu mã chưa có trong danh mục |
 | PUT, DELETE | `/api/rules/{id}` | Sửa `{kind, value}` hoặc xóa một quy tắc |
+| GET, POST | `/api/rule-sets` | Bộ quy tắc của người gọi (#38): `sets` (`id`, `name`, `symbols` đang gắn, `rules` kèm `label`), `limit`, `rule_limit`, `rule_catalog`, `symbols` trong danh mục. POST `{name}`; 409 nếu trùng tên hoặc đã đủ 10 bộ |
+| PUT, DELETE | `/api/rule-sets/{id}` | Đổi tên `{name}` hoặc xóa bộ (gỡ khỏi mọi mã đang gắn); 404 nếu không phải bộ của người gọi |
+| POST, PUT, DELETE | `/api/rule-sets/{id}/rules`, `/api/rule-sets/{id}/rules/{rule_id}` | Thêm, sửa, xóa quy tắc trong bộ, cùng thân với `/api/rules` (không có `symbol`); 409 nếu trùng hoặc đã đủ 10 quy tắc |
+| PUT | `/api/portfolio/{symbol}/rule-sets` | Gắn bộ cho một mã `{set_ids}` (thay toàn bộ danh sách); 404 nếu mã chưa có trong danh mục hoặc có bộ không tồn tại |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
 | GET | `/api/account` | Trang Tài khoản (#50): `enabled`, `login`, `email`, `role`, `status`, `verified_at`, `created`, `can_change_password` (false với admin trong `.env`), `sessions` (`count`, `current_expires`), số mã `holdings`, `watchlist`. Không có chuỗi băm hay token ([chi tiết](accounts.md#trang-tài-khoản)) |
@@ -320,6 +324,7 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | "Đạt từ" | Phiên đầu của chuỗi đạt liên tục đến nay, không sớm hơn ngày mua. Mức vô hiệu tính theo mức của phiên cuối vì không lưu mức của các phiên trước |
 | "Vừa đạt" | Quy tắc giá: chuỗi đạt dài 1 phiên. Quy tắc giai đoạn: phiên trước chưa đạt. Không lưu lịch sử; giá quay lại thì về "Chưa đạt" |
 | Chi tiết (#38) | `detail`: con số kèm theo viết thành câu (đỉnh, số phiên, khối lượng, RS, số phiên nằm dưới), hiện dưới tên quy tắc và trong tin cảnh báo. `now_type` thêm `sessions` (số phiên) và `ratio` (lần khối lượng trung bình) |
+| Bộ quy tắc (#38) | Trang `/danh-muc/bo-quy-tac` (tab thứ ba cạnh Nắm giữ, Theo dõi; `components/portfolio/RuleSetsView.tsx`): tạo bộ có tên, đổi tên, xóa (bước xác nhận ghi các mã đang gắn), thêm và sửa quy tắc trong bộ bằng cùng form, xem trước trên một mã trong danh mục. Tối đa 10 bộ, mỗi bộ 10 quy tắc. Ở trang Nắm giữ, nút "Gắn bộ quy tắc" chọn nhiều bộ cho một mã (`AttachSetsDialog.tsx`). Mỗi bộ là một nhóm riêng: khối quy tắc hiện "Quy tắc riêng" rồi từng bộ với tiêu đề "Bộ: tên · 1/2 đạt" và link sửa bộ. Một phía đủ điều kiện khi nhóm quy tắc riêng hoặc một bộ bất kỳ đủ; "vừa đủ" khi mọi nhóm đang đủ đều vừa đủ. Quy tắc của nhóm làm phía đó đủ có `in_ready`; mỗi quy tắc có `set_id`, `set_name`, `key`; mỗi dòng có `exit_groups`. Bảng `user_rule_sets`, `user_rule_set_items`, `user_symbol_rule_sets` (bước 9 của `portfolio.py`); xóa mã khỏi danh mục thì gỡ bộ khỏi mã, bộ vẫn còn |
 | Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó. Loại có `below_options` hiện thêm hai ô "Khối lượng từ (lần TB)" (tính ở phiên đầu tiên xuống dưới mức, trống là không xét) và "Nằm dưới ít nhất (phiên)" (mặc định 1), gửi kèm `vol_min`, `min_sessions`. Cùng mã, cùng loại, cùng giá trị chỉ đặt được một quy tắc, đổi điều kiện thêm thì sửa quy tắc đó |
 
 ## Trang tài khoản

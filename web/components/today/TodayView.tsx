@@ -117,9 +117,9 @@ function RuleLines({ row }: { row: HoldingRow }) {
   for (const side of ["loss", "profit"] as const) {
     const g = row.exit[side];
     if (g.ready) {
-      for (const r of readyRules(row, side)) lines.push({ key: `r${r.id}`, text: ruleDetail(r), tone: side === "loss" ? "text-neg" : "text-pos" });
+      for (const r of readyRules(row, side)) lines.push({ key: `r${r.key}`, text: ruleDetail(r), tone: side === "loss" ? "text-neg" : "text-pos" });
     } else if (g.near) {
-      for (const r of nearRules(row, side)) lines.push({ key: `n${r.id}`, text: nearDetail(r), tone: "text-event" });
+      for (const r of nearRules(row, side)) lines.push({ key: `n${r.key}`, text: nearDetail(r), tone: "text-event" });
     }
   }
   return (

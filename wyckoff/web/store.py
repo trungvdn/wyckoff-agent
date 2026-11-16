@@ -19,7 +19,7 @@ from wyckoff.config import Config, load_config
 from wyckoff.db import Database, open_database
 from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
-from wyckoff.portfolio import Holding, PortfolioStore, Rule, error_row, holding_row, portfolio_view, rule_catalog
+from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
 from wyckoff.scanner import ScanProgress, scan_row
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, DataUnavailable, cached_symbols, is_index, load_market,
@@ -207,12 +207,14 @@ class AnalysisStore:
         ind = self.cfg.indicators
         return rule_catalog(self.sma_periods, (ind.ema_fast, ind.ema_slow))
 
-    def holding_row(self, h: Holding, rules: list[Rule]) -> dict[str, Any]:
+    def holding_row(self, h: Holding, rules: list[Rule], rule_sets: list[RuleSet] | None = None) -> dict[str, Any]:
         catalog = self.rule_catalog()
+        rule_sets = rule_sets or []
         try:
-            return holding_row(h, self.get(h.symbol, "1D").view, self.previous_view(h.symbol), rules, catalog, self.sma_periods)
+            return holding_row(h, self.get(h.symbol, "1D").view, self.previous_view(h.symbol), rules, catalog, self.sma_periods,
+                               rule_sets)
         except DataUnavailable as exc:
-            return error_row(h, str(exc), rules, catalog)
+            return error_row(h, str(exc), rules, catalog, rule_sets)
 
     def watch_row(self, w: Watch) -> dict[str, Any]:
         """Một dòng của danh sách theo dõi (#43), cùng nguồn phân tích với danh mục."""
@@ -225,7 +227,11 @@ class AnalysisStore:
         """Toàn bộ danh mục, gồm trạng thái quy tắc bán. API và job cảnh báo cùng dùng hàm này."""
         notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if self.cfg.data.offline else []
         rules = holdings.rules()
-        return portfolio_view([self.holding_row(h, rules.get(h.symbol, [])) for h in holdings.list()], notices, self.rule_catalog())
+        sets = holdings.rule_sets()
+        rows = [self.holding_row(h, rules.get(h.symbol, []), [s for s in sets if h.symbol in s.symbols]) for h in holdings.list()]
+        view = portfolio_view(rows, notices, self.rule_catalog())
+        view["rule_sets"] = [{"id": s.id, "name": s.name, "count": len(s.rules)} for s in sets]   # cho nút Gắn bộ quy tắc
+        return view
 
     def explanation(self, symbol: str, tf: str, *, blocked: Callable[[], str | None] | None = None,
                     record: Callable[[ExplainResult], None] | None = None) -> dict[str, Any]:
