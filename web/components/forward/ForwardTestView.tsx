@@ -252,6 +252,16 @@ function browserPref<T extends string>(key: string, fallback: T, valid: (v: stri
 
 const sortPref = browserPref<Sort>("wyckoff.forward-test.sort", "added", (v) => SORTS.some((o) => o.key === v));
 const queryPref = browserPref<string>("wyckoff.forward-test.symbol", "", (v) => /^[A-Z0-9]{0,10}$/.test(v));
+const rulePref = browserPref<string>("wyckoff.forward-test.rule", "", (v) => v.length <= 200);
+
+/** Quy tắc để lọc: thẻ Bán theo quy tắc lấy quy tắc đã bán vị thế; thẻ khác lấy mọi quy tắc gắn với vị thế. */
+function rulesOf(r: ForwardRow, group: Group): string[] {
+  const labels = r.rules.map((x) => x.label);
+  if (group !== "rule") return labels;
+  // Nhiều quy tắc đạt cùng phiên thì tên lệnh bán ghép các nhãn bằng " · "
+  const sold = r.sale ? ` · ${r.sale.rule} · ` : "";
+  return labels.filter((l) => sold.includes(` · ${l} · `));
+}
 
 /** Sắp xếp theo số API trả về; vị thế chưa có lãi lỗ (lỗi dữ liệu) luôn ở cuối. */
 function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
@@ -401,8 +411,15 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const sort = useSyncExternalStore(sortPref.subscribe, sortPref.read, sortPref.server);
   const query = useSyncExternalStore(queryPref.subscribe, queryPref.read, queryPref.server);
   const q = query.trim().toUpperCase();
+  const chosenRule = useSyncExternalStore(rulePref.subscribe, rulePref.read, rulePref.server);
   const inGroup = data.rows.filter((r) => groupOf(r) === group);
-  const shown = sortRows(q ? inGroup.filter((r) => r.symbol.includes(q)) : inGroup, sort);
+  const ruleOptions = [...new Set(inGroup.flatMap((r) => rulesOf(r, group)))].sort((a, b) => a.localeCompare(b, "vi"));
+  const rule = ruleOptions.includes(chosenRule) ? chosenRule : ""; // quy tắc đã nhớ không có trong thẻ này: không lọc
+  const shown = sortRows(
+    inGroup.filter((r) => (!q || r.symbol.includes(q)) && (!rule || rulesOf(r, group).includes(rule))),
+    sort,
+  );
+  const filtering = !!q || !!rule;
   const current = GROUPS.find((g) => g.key === group)!;
 
   async function remove(id: number) {
@@ -492,9 +509,9 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
-            {(inGroup.length > 1 || q) && (
+            {(inGroup.length > 1 || filtering) && (
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                {q && <span className="mr-auto text-[13px] text-muted">Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế</span>}
+                {filtering && <span className="mr-auto text-[13px] text-muted">Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế</span>}
                 <label className="flex items-center gap-2 text-[13px] text-muted">
                   Mã
                   <input
@@ -508,6 +525,19 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
                     className="h-9 w-32 rounded-lg border border-line-strong bg-surface px-2 font-mono text-[13px] text-fg outline-none placeholder:font-sans placeholder:text-faint focus:border-pos"
                   />
                 </label>
+                {ruleOptions.length > 0 && (
+                  <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+                    {group === "rule" ? "Bán bởi" : "Quy tắc"}
+                    <select
+                      value={rule}
+                      onChange={(e) => rulePref.write(e.target.value)}
+                      className="h-9 max-w-[260px] min-w-0 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
+                    >
+                      <option value="">Tất cả quy tắc</option>
+                      {ruleOptions.map((o) => <option key={o} value={o}>{o}</option>)}
+                    </select>
+                  </label>
+                )}
                 <label className="flex items-center gap-2 text-[13px] text-muted">
                   Sắp xếp
                   <select
@@ -521,7 +551,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
               </div>
             )}
             {shown.length === 0 ? (
-              <p className="m-0 py-6 text-center text-muted">{q && inGroup.length ? `Không có mã nào khớp "${q}" trong thẻ này.` : current.empty}</p>
+              <p className="m-0 py-6 text-center text-muted">{filtering && inGroup.length ? "Không có vị thế nào khớp bộ lọc trong thẻ này." : current.empty}</p>
             ) : (
               shown.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} onChanged={reload} />)
             )}
