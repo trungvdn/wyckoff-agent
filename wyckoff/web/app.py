@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field
@@ -43,8 +44,9 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
+from wyckoff.indicators.core import add_indicators
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
-                             run_analysis)
+                             load_ohlcv, run_analysis)
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -52,6 +54,8 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
+from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull,
+                                  bars_for, price_rules_only, summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -142,6 +146,24 @@ class NewHolding(HoldingFields):
 
 class WatchBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
+
+
+class ForwardRule(BaseModel):
+    kind: str = Field(max_length=32)
+    value: float | None = None
+    side: Literal["profit", "loss"] | None = None
+    vol_min: float = Field(default=0.0, ge=0)
+    min_sessions: int = Field(default=1, ge=1)
+
+
+class NewForwardPosition(BaseModel):
+    """Vị thế giả định (#60): quy tắc nhập tay và/hoặc chép từ một bộ quy tắc của trang Danh mục."""
+    symbol: str = Field(min_length=1, max_length=10)
+    quantity: int = Field(gt=0, le=1_000_000_000)
+    buy_price: float = Field(gt=0, le=100_000)   # nghìn đồng
+    buy_date: date
+    rules: list[ForwardRule] = Field(default_factory=list, max_length=MAX_RULES)
+    rule_set_id: int | None = None
 
 
 class AlertToggle(BaseModel):
@@ -340,6 +362,11 @@ def create_app(settings: Settings | None = None,
 
     def my_watchlist() -> WatchlistStore:
         return watchlists.for_user(current_user())
+
+    forward_tests = ForwardTestStore(db, owner)   # kiểm tra quy tắc bán (#60, docs/forward-test.md)
+
+    def forward_store() -> ForwardTestStore:
+        return forward_tests.for_user(current_user())
 
     def my_scans() -> ScanStore:
         return scans.for_user(current_user())
@@ -819,6 +846,75 @@ def create_app(settings: Settings | None = None,
         s = _symbol(symbol)
         if not my_watchlist().delete(s):
             raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
+
+    # Kiểm tra quy tắc bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
+    def forward_tester() -> ForwardTester:
+        def load(symbol: str, buy_date: str) -> list[dict[str, Any]]:
+            start = (pd.Timestamp(buy_date) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")
+            df = load_ohlcv(symbol, "1D", cfg, start=start, cache_dir=settings.cache_dir)
+            return bars_for(add_indicators(df, cfg.indicators))
+        return ForwardTester(load, store.rule_catalog(), cfg.backtest.cost_pct, store.sma_periods)
+
+    def forward_catalog() -> list[dict[str, Any]]:
+        out = []
+        for g in store.rule_catalog():
+            kinds = [k for k in g["kinds"] if k["kind"] in PRICE_KINDS]
+            if kinds:
+                out.append({**g, "kinds": kinds})
+        return out
+
+    @app.get("/api/forward-test")
+    def forward_test() -> dict[str, Any]:
+        rows = forward_tester().rows(forward_store().list())
+        notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
+        return {"rows": rows, "summary": forward_summary(rows), "limit": MAX_POSITIONS, "rule_limit": MAX_RULES,
+                "cost_pct": cfg.backtest.cost_pct, "rule_catalog": forward_catalog(),
+                "rule_sets": [{"id": x.id, "name": x.name, "usable": len(price_rules_only(list(x.rules))), "total": len(x.rules)}
+                              for x in my_portfolio().rule_sets()],
+                "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
+
+    @app.post("/api/forward-test", status_code=201)
+    def add_forward_position(body: NewForwardPosition) -> dict[str, Any]:
+        sym = _symbol(body.symbol)
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        if body.buy_date > today:
+            raise HTTPException(422, "Ngày mua không được sau hôm nay.")
+        rules: list[Rule] = []
+        for r in body.rules:
+            value = checked_rule(r.kind, r.value, r.vol_min, r.min_sessions)
+            if r.kind not in PRICE_KINDS:
+                raise HTTPException(422, "Loại quy tắc này chưa dùng được khi kiểm tra quy tắc bán (cần dữ liệu cấu trúc hoặc chỉ số).")
+            rules.append(Rule(0, sym, r.kind, value, normalize_rule_side(r.kind, r.side), False, r.vol_min, r.min_sessions))
+        if body.rule_set_id is not None:
+            chosen = my_portfolio().rule_set(body.rule_set_id)
+            if chosen is None:
+                raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
+            rules += [Rule(0, sym, r.kind, r.value, r.side, False, r.vol_min, r.min_sessions) for r in price_rules_only(list(chosen.rules))]
+        seen: set[tuple[str, float | None]] = set()
+        rules = [r for r in rules if not ((r.kind, r.value) in seen or seen.add((r.kind, r.value)))]
+        if not rules:
+            raise HTTPException(422, "Chọn ít nhất một quy tắc bán.")
+        if len(rules) > MAX_RULES:
+            raise HTTPException(422, f"Tối đa {MAX_RULES} quy tắc cho một vị thế.")
+        try:
+            forward_tester().load_bars(sym, body.buy_date.isoformat())   # mã không có dữ liệu -> báo lỗi, không lưu
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        try:
+            p = forward_store().add(sym, body.quantity, body.buy_price, body.buy_date.isoformat(), today.isoformat(), rules)
+        except PositionsFull as exc:
+            raise CodedError(409, f"Tối đa {MAX_POSITIONS} vị thế giả định. Xóa bớt một vị thế để thêm mới.", "forward_full") from exc
+        return {"id": p.id, "symbol": p.symbol}
+
+    @app.delete("/api/forward-test/{position_id}", status_code=204)
+    def delete_forward_position(position_id: int) -> None:
+        if not forward_store().delete(position_id):
+            raise HTTPException(404, "Vị thế không còn tồn tại.")
+
+    @app.post("/api/forward-test/refresh")
+    def refresh_forward_test(body: ConfirmBody) -> dict[str, Any]:
+        """Quét tới phiên mới nhất và ghi các lệnh bán giả định mới (cần `{confirm: true}`)."""
+        return {"recorded": forward_tester().update(forward_store())}
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:

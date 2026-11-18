@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -108,6 +108,23 @@ export function updateHolding(symbol: string, fields: HoldingFields) {
 
 export function deleteHolding(symbol: string) {
   return request<unknown>(`${base()}/api/portfolio/${enc(symbol)}`, { method: "DELETE" });
+}
+
+export function getForwardTest() {
+  return request<ForwardTest>(`${base()}/api/forward-test`, { cache: "no-store" });
+}
+
+export function addForwardPosition(body: NewForwardPosition) {
+  return request<{ id: number; symbol: string }>(`${base()}/api/forward-test`, jsonBody("POST", body));
+}
+
+export function deleteForwardPosition(id: number) {
+  return request<unknown>(`${base()}/api/forward-test/${id}`, { method: "DELETE" });
+}
+
+/** Quét tới phiên mới nhất và ghi các lệnh bán giả định mới (cần xác nhận của người dùng). */
+export function refreshForwardTest() {
+  return request<{ recorded: { symbol: string }[] }>(`${base()}/api/forward-test/refresh`, jsonBody("POST", { confirm: true }));
 }
 
 export function getWatchlist() {

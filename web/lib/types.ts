@@ -520,6 +520,94 @@ export interface Watchlist {
   notices: string[];
 }
 
+// Kiểm tra quy tắc bán (wyckoff/forward_test.py, #60): vị thế giả định, bán theo quy tắc so với giữ tiếp.
+export interface ForwardMark {
+  label: string;
+  sessions: number | null; // null: phiên mới nhất
+  date: string | null; // null: chưa đủ phiên
+  close: number | null;
+  hold_ret_pct: number | null; // lợi suất nếu giữ tiếp tới mốc này, đã trừ chi phí khứ hồi
+  diff_pct: number | null; // bán theo quy tắc trừ giữ tiếp, điểm %; dương: bán có lợi hơn
+  diff_value: number | null; // đồng
+}
+
+export interface ForwardRuleState {
+  id: number;
+  kind: string;
+  value: number | null;
+  side: "profit" | "loss";
+  label: string;
+  met?: boolean;
+  near?: boolean;
+  gap_pct?: number | null;
+  threshold?: number | null;
+  note?: string | null;
+}
+
+export interface ForwardRow {
+  id: number;
+  symbol: string;
+  quantity: number;
+  buy_price: number;
+  buy_date: string;
+  /** holding: đang giữ; pending: quy tắc đạt, chờ phiên sau khớp; sold: đã bán giả định; waiting: chưa có phiên từ ngày mua */
+  status: "holding" | "pending" | "sold" | "waiting" | "error";
+  error: string | null;
+  as_of?: string;
+  price?: number;
+  cost_value: number;
+  value?: number; // đồng; đã bán: giá trị sau khi trừ chi phí
+  pl?: number;
+  pl_pct?: number;
+  rules: ForwardRuleState[];
+  sale: { signal_date: string; sell_date: string; sell_price: number; rule: string; side: "profit" | "loss" } | null;
+  pending: { signal_date: string; rule: string; side: "profit" | "loss" } | null;
+  comparison: { rule_ret_pct: number; sessions_since_sale: number; marks: ForwardMark[]; now: ForwardMark } | null;
+}
+
+export interface ForwardSummaryMark {
+  label: string;
+  sessions: number | null;
+  n: number;
+  better: number;
+  worse: number;
+  mean_diff_pct: number | null;
+}
+
+export interface ForwardSummary {
+  count: number;
+  holding: number;
+  sold: number;
+  cost: number;
+  value: number;
+  pl: number;
+  pl_pct: number | null;
+  hold_all_pl: number;
+  rule_vs_hold: number;
+  marks: ForwardSummaryMark[];
+}
+
+export interface ForwardTest {
+  rows: ForwardRow[];
+  summary: ForwardSummary;
+  limit: number;
+  rule_limit: number;
+  cost_pct: number;
+  rule_catalog: RuleCatalogGroup[];
+  rule_sets: { id: number; name: string; usable: number; total: number }[];
+  as_of: string | null;
+  notices: string[];
+}
+
+export interface NewForwardPosition {
+  symbol: string;
+  quantity: number;
+  buy_price: number;
+  buy_date: string;
+  rules: { kind: string; value: number | null; side?: "profit" | "loss"; vol_min?: number; min_sessions?: number }[];
+  rule_set_id?: number | null;
+}
+
 export interface HoldingFields {
   quantity: number;
   cost: number;

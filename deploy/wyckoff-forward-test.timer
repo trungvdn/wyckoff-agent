@@ -1,0 +1,10 @@
+# Lịch cho wyckoff-forward-test.service: 16:35 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau đồng bộ giá, lượt quét 16:15 và cảnh báo 16:25.
+[Unit]
+Description=Wyckoff: lịch cập nhật Kiểm tra quy tắc bán
+
+[Timer]
+OnCalendar=Mon..Fri 16:35 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target

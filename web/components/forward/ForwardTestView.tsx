@@ -1,0 +1,287 @@
+"use client";
+
+// Trang Kiểm tra quy tắc bán (#60): vị thế giả định, hiệu suất đầu tư (tổng giá vốn, lợi nhuận) và so sánh bán theo
+// quy tắc với giữ tiếp. Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
+import { Banner } from "@/components/dashboard/Banner";
+import { SetStatus } from "@/components/layout/StatusContext";
+import { Button } from "@/components/ui/Button";
+import { Card, cx } from "@/components/ui/Card";
+import { ApiError, deleteForwardPosition, refreshForwardTest } from "@/lib/api";
+import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
+import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
+import type { ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
+import { ForwardDialog } from "./ForwardDialog";
+
+const signColor = (x: number | null | undefined) => (x == null || x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
+const STATUS: Record<ForwardRow["status"], string> = {
+  holding: "Đang giữ",
+  pending: "Quy tắc đã đạt, chờ phiên sau",
+  sold: "Đã bán giả định",
+  waiting: "Chưa có phiên từ ngày mua",
+  error: "Không tải được dữ liệu",
+};
+
+function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-[13px] text-muted">{label}</span>
+      <span className={cx("font-mono text-lg font-semibold tabular-nums", tone)}>{value}</span>
+      {sub && <span className="text-xs text-faint">{sub}</span>}
+    </div>
+  );
+}
+
+function Summary({ s, costPct }: { s: ForwardSummary; costPct: number }) {
+  const sold = s.marks.filter((m) => m.n > 0);
+  return (
+    <Card labelledBy="ft-sum">
+      <h2 id="ft-sum" className="m-0 text-sm font-semibold">Hiệu suất đầu tư giả định</h2>
+      <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
+        <Stat label="Tổng giá vốn" value={fmtMillion(s.cost)} sub={`${fmtInt(s.holding)} đang giữ · ${fmtInt(s.sold)} đã bán`} />
+        <Stat label="Giá trị hiện tại" value={fmtMillion(s.value)} sub="Đã bán: theo giá bán, sau chi phí" />
+        <Stat label="Lợi nhuận" value={fmtMillion(s.pl, true)} sub={fmtPct2(s.pl_pct)} tone={signColor(s.pl)} />
+        <Stat
+          label="Nếu giữ tiếp các mã đã bán"
+          value={s.sold ? fmtMillion(s.hold_all_pl, true) : "—"}
+          sub={s.sold ? `Bán theo quy tắc ${s.rule_vs_hold >= 0 ? "hơn" : "kém"} ${fmtMillion(Math.abs(s.rule_vs_hold))}` : "Chưa có lệnh bán giả định"}
+          tone={s.sold ? signColor(s.hold_all_pl) : undefined}
+        />
+      </div>
+      {sold.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[520px] border-collapse text-[13px]">
+            <caption className="pb-2 text-left text-muted">Bán theo quy tắc so với giữ tiếp, trung bình các lệnh đã bán (điểm %, dương: bán có lợi hơn)</caption>
+            <thead>
+              <tr className="text-left text-muted">
+                <th scope="col" className="border-y border-line px-2 py-1.5 font-medium">Mốc</th>
+                <th scope="col" className="border-y border-line px-2 py-1.5 text-right font-medium">Số lệnh</th>
+                <th scope="col" className="border-y border-line px-2 py-1.5 text-right font-medium">Bán hơn</th>
+                <th scope="col" className="border-y border-line px-2 py-1.5 text-right font-medium">Bán kém</th>
+                <th scope="col" className="border-y border-line px-2 py-1.5 text-right font-medium">Chênh lệch trung bình</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sold.map((m) => (
+                <tr key={m.label}>
+                  <th scope="row" className="border-b border-line px-2 py-2 text-left font-normal">{m.label}</th>
+                  <td className="border-b border-line px-2 py-2 text-right font-mono tabular-nums">{fmtInt(m.n)}</td>
+                  <td className="border-b border-line px-2 py-2 text-right font-mono tabular-nums">{fmtInt(m.better)}</td>
+                  <td className="border-b border-line px-2 py-2 text-right font-mono tabular-nums">{fmtInt(m.worse)}</td>
+                  <td className={cx("border-b border-line px-2 py-2 text-right font-mono tabular-nums", signColor(m.mean_diff_pct))}>{fmtPct2(m.mean_diff_pct)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="m-0 text-xs text-faint">
+        Cả hai nhánh đều trừ chi phí khứ hồi {fmtPct2(costPct).replace("+", "")}. Số lệnh còn ít nên chỉ để tham khảo; đây là mô tả kết quả, không phải khuyến nghị mua bán.
+      </p>
+    </Card>
+  );
+}
+
+function MarkCell({ m }: { m: ForwardMark }) {
+  return (
+    <div className="flex min-w-0 flex-col text-[13px]" title={m.date ? `Đóng cửa ${fmtDate(m.date)}: ${fmtPrice(m.close)}` : undefined}>
+      <span className="text-muted">{m.label}</span>
+      {m.diff_pct == null ? (
+        <span className="text-faint">Chưa đủ phiên</span>
+      ) : (
+        <>
+          <span className={cx("font-mono font-semibold tabular-nums", signColor(m.diff_pct))}>{fmtPct2(m.diff_pct)}</span>
+          <span className="font-mono text-xs text-faint tabular-nums">{fmtMillion(m.diff_value, true)}</span>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RuleChips({ row }: { row: ForwardRow }) {
+  return (
+    <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+      {row.rules.map((r) => (
+        <li
+          key={r.id}
+          className={cx(
+            "rounded-full border px-2.5 py-0.5 text-xs",
+            r.met ? "border-event text-event" : r.near ? "border-line-strong text-fg" : "border-line text-muted",
+          )}
+        >
+          {r.side === "profit" ? "Chốt lãi" : "Chốt lỗ"}: {r.label}
+          {r.met ? " · đã đạt" : r.near ? " · gần đạt" : ""}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PositionCard({ row, busy, onDelete }: { row: ForwardRow; busy: boolean; onDelete: () => void }) {
+  const [confirm, setConfirm] = useState(false);
+  const cmp = row.comparison;
+  return (
+    <article className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <Link href={symbolHref(row.symbol)} className="font-mono text-base font-semibold hover:text-pos-hover">{row.symbol}</Link>
+            <span className={cx("rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap", row.status === "sold" ? "text-event" : "text-fg-2")}>{STATUS[row.status]}</span>
+          </span>
+          <span className="text-xs text-faint">
+            {fmtInt(row.quantity)} cp · mua {fmtDate(row.buy_date)} giá {fmtPrice(row.buy_price)} · giá vốn {fmtMillion(row.cost_value)}
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          {row.status !== "error" && row.pl != null && (
+            <div className="text-right font-mono tabular-nums">
+              <div className={cx("text-[15px] font-semibold", signColor(row.pl))}>{fmtMillion(row.pl, true)}</div>
+              <div className={cx("text-xs", signColor(row.pl_pct))}>{fmtPct2(row.pl_pct)}</div>
+            </div>
+          )}
+          {confirm ? (
+            <span className="flex items-center gap-1.5 text-[13px]">
+              Xóa?
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>Không</Button>
+              <Button disabled={busy} onClick={onDelete} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
+            </span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirm(true)}
+              aria-label={`Xóa vị thế giả định ${row.symbol}`}
+              title="Xóa vị thế"
+              className="inline-grid size-11 flex-none cursor-pointer place-items-center rounded-lg text-muted hover:bg-raised hover:text-neg"
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M4 7h16" /><path d="M10 11v6M14 11v6" /><path d="M6 7l1 13h10l1-13" /><path d="M9 7V4h6v3" />
+              </svg>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {row.status === "error" && <p className="m-0 text-event">Không tải được dữ liệu: {row.error}</p>}
+      {row.price != null && row.status !== "sold" && (
+        <p className="m-0 text-[13px] text-fg-2">
+          Giá đóng cửa <span className="font-mono">{fmtPrice(row.price)}</span> ngày {fmtDate(row.as_of)}
+        </p>
+      )}
+      {row.pending && (
+        <p className="m-0 text-[13px] text-event">
+          Quy tắc &quot;{row.pending.rule}&quot; đạt ở đóng cửa {fmtDate(row.pending.signal_date)}. Lệnh bán giả định khớp ở giá mở cửa phiên kế tiếp.
+        </p>
+      )}
+      <RuleChips row={row} />
+
+      {row.sale && cmp && (
+        <div className="flex flex-col gap-2 rounded-lg bg-sunken p-3">
+          <p className="m-0 text-[13px]">
+            Bán giả định ngày {fmtDate(row.sale.sell_date)} giá <span className="font-mono">{fmtPrice(row.sale.sell_price)}</span> theo quy tắc
+            &quot;{row.sale.rule}&quot; (đạt ngày {fmtDate(row.sale.signal_date)}). Lợi suất sau chi phí{" "}
+            <span className={cx("font-mono font-semibold", signColor(cmp.rule_ret_pct))}>{fmtPct2(cmp.rule_ret_pct)}</span>.
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {[...cmp.marks, cmp.now].map((m) => <MarkCell key={m.label} m={m} />)}
+          </div>
+          <p className="m-0 text-xs text-faint">
+            Chênh lệch = bán theo quy tắc trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn. Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
+          </p>
+        </div>
+      )}
+    </article>
+  );
+}
+
+export function ForwardTestView({ data }: { data: ForwardTest }) {
+  const router = useRouter();
+  const [, startTransition] = useTransition();
+  const [adding, setAdding] = useState(false);
+  const [busy, setBusy] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [confirmRefresh, setConfirmRefresh] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const reload = () => startTransition(() => router.refresh());
+  const full = data.rows.length >= data.limit;
+
+  async function remove(id: number) {
+    setBusy(id);
+    setError(null);
+    try {
+      await deleteForwardPosition(id);
+    } catch (err) {
+      if (!(err instanceof ApiError && err.status === 404)) setError(err instanceof ApiError ? err.message : "Không xóa được. Thử lại sau.");
+    } finally {
+      setBusy(null);
+      reload();
+    }
+  }
+
+  async function refresh() {
+    setRefreshing(true);
+    setConfirmRefresh(false);
+    setError(null);
+    setMessage(null);
+    try {
+      const r = await refreshForwardTest();
+      setMessage(r.recorded.length ? `Đã ghi ${fmtInt(r.recorded.length)} lệnh bán giả định: ${r.recorded.map((x) => x.symbol).join(", ")}.` : "Không có lệnh bán giả định mới.");
+      reload();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không cập nhật được. Thử lại sau.");
+    } finally {
+      setRefreshing(false);
+    }
+  }
+
+  return (
+    <>
+      <SetStatus kind="ok" text={data.as_of ? `Dữ liệu đến ${fmtDate(data.as_of)}` : "Chưa có vị thế"} />
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+        <h1 className="m-0 w-full text-lg font-semibold sm:w-auto">Kiểm tra quy tắc bán</h1>
+        <span className={cx("text-[13px]", full ? "text-event" : "text-muted")}>{fmtInt(data.rows.length)}/{fmtInt(data.limit)} vị thế</span>
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+          {data.rows.length > 0 && (confirmRefresh ? (
+            <span className="flex items-center gap-1.5 text-[13px]">
+              Ghi các lệnh bán giả định mới?
+              <Button variant="ghost" onClick={() => setConfirmRefresh(false)}>Không</Button>
+              <Button disabled={refreshing} onClick={() => void refresh()}>Ghi</Button>
+            </span>
+          ) : (
+            <Button variant="ghost" disabled={refreshing} onClick={() => setConfirmRefresh(true)}>{refreshing ? "Đang cập nhật…" : "Cập nhật và ghi nhận"}</Button>
+          ))}
+          <Button disabled={full} title={full ? "Đã đủ số vị thế giả định" : undefined} onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>
+        </div>
+      </div>
+      <Banner notices={data.notices} warnings={[]} />
+      {message && <p role="status" className="m-0 text-pos">{message}</p>}
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+
+      {data.rows.length === 0 ? (
+        <Card className="items-center gap-3 py-16 text-center">
+          <h2 className="m-0 text-lg font-semibold">Chưa có vị thế giả định nào</h2>
+          <p className="m-0 max-w-[560px] text-fg-2">
+            Nhập một mã với giá mua, ngày mua và các quy tắc bán. Khi một quy tắc đạt theo giá đóng cửa, hệ thống ghi lệnh bán giả định ở giá
+            mở cửa phiên kế tiếp rồi theo dõi giá sau đó, để biết bán theo quy tắc hơn hay kém giữ tiếp. Có thể chép quy tắc từ{" "}
+            <Link href={RULE_SETS_HREF} className="text-pos underline underline-offset-2">Bộ quy tắc</Link>.
+          </p>
+          <Button onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>
+        </Card>
+      ) : (
+        <main className="flex flex-col gap-4 sm:gap-5">
+          <Summary s={data.summary} costPct={data.cost_pct} />
+          <section aria-label="Các vị thế giả định" className="flex flex-col gap-3 sm:gap-4">
+            {data.rows.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} />)}
+          </section>
+          <p className="m-0 text-xs text-faint">
+            Vị thế giả định chỉ để kiểm tra quy tắc, không phải lệnh thật và không phải khuyến nghị mua bán; dữ liệu này riêng của tài khoản,
+            không gửi cho AI hay tin cảnh báo. Quy tắc theo cấu trúc Wyckoff và RS chưa dùng được ở đây.
+          </p>
+        </main>
+      )}
+      {adding && <ForwardDialog data={data} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); reload(); }} />}
+    </>
+  );
+}
