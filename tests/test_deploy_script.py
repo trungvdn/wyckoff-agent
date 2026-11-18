@@ -99,8 +99,7 @@ class Vm:
     def run(self, *args: str, now: str = "0900") -> subprocess.CompletedProcess[str]:
         env = {**os.environ, "WYCKOFF_APP_DIR": str(self.app), "FAKE_STATE": str(self.state),
                "WYCKOFF_DEPLOY_NOW": now, "WYCKOFF_DEPLOY_HEALTH_TIMEOUT": "6",
-               "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}",
-               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+               "PATH": f"{self.bin}{os.pathsep}{os.environ['PATH']}"}
         out = subprocess.run([BASH, str(SCRIPT), *args], env=env, capture_output=True, text=True, encoding="utf-8")
         sys.stdout.write(out.stdout + out.stderr)
         return out
@@ -123,6 +122,13 @@ class Vm:
 def vm(tmp_path, monkeypatch):
     for key in ("GIT_DIR", "GIT_WORK_TREE"):
         monkeypatch.delenv(key, raising=False)
+    # Không dựa vào cấu hình git của máy: runner CI không có user.name, user.email; máy cá nhân có thể bật gpgsign
+    empty = tmp_path / "gitconfig"
+    empty.write_bytes(b"")
+    for key, value in {"GIT_CONFIG_GLOBAL": str(empty), "GIT_CONFIG_NOSYSTEM": "1",
+                       "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+                       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}.items():
+        monkeypatch.setenv(key, value)
     v = Vm(tmp_path)
     # Commit mới trên origin/main, VM vẫn ở c1
     v.c2 = v.commit("v2")
