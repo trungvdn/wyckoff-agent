@@ -1,6 +1,6 @@
 "use client";
 
-// Các trang con của Danh mục: Nắm giữ (/danh-muc), Theo dõi (/danh-muc/theo-doi, #43), Bộ quy tắc (/danh-muc/bo-quy-tac, #38), Kiểm tra quy tắc bán (/danh-muc/kiem-tra-quy-tac-ban, #60).
+// Các trang con của Danh mục: Nắm giữ (/danh-muc), Theo dõi (/danh-muc/theo-doi, #43), Bộ quy tắc (/danh-muc/bo-quy-tac, #38), Giả lập mua bán (/danh-muc/kiem-tra-quy-tac-ban, #60).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
@@ -10,7 +10,7 @@ const TABS = [
   { href: PORTFOLIO_HREF, label: "Nắm giữ" },
   { href: WATCHLIST_HREF, label: "Theo dõi" },
   { href: RULE_SETS_HREF, label: "Bộ quy tắc" },
-  { href: FORWARD_TEST_HREF, label: "Kiểm tra quy tắc bán" },
+  { href: FORWARD_TEST_HREF, label: "Giả lập mua bán" },
 ];
 
 export function PortfolioTabs() {

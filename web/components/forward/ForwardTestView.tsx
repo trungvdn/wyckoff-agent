@@ -1,6 +1,6 @@
 "use client";
 
-// Trang Kiểm tra quy tắc bán (#60): vị thế giả định, hiệu suất đầu tư (tổng giá vốn, lợi nhuận). Hệ thống không tự bán:
+// Trang Giả lập mua bán (#60): vị thế giả định, hiệu suất đầu tư (tổng giá vốn, lợi nhuận). Hệ thống không tự bán:
 // quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ như trang Nắm giữ, người dùng tự chốt; lệnh chốt so với giữ tiếp và với bán
 // ngay khi quy tắc đạt. Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
 import Link from "next/link";
@@ -502,7 +502,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
     <>
       <SetStatus kind="ok" text={data.as_of ? `Dữ liệu đến ${fmtDate(data.as_of)}` : "Chưa có vị thế"} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <h1 className="m-0 w-full text-lg font-semibold sm:w-auto">Kiểm tra quy tắc bán</h1>
+        <h1 className="m-0 w-full text-lg font-semibold sm:w-auto">Giả lập mua bán</h1>
         <span className={cx("text-[13px]", full ? "text-event" : "text-muted")}>{fmtInt(data.rows.length)}/{fmtInt(data.limit)} vị thế</span>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
           <Button disabled={full} title={full ? "Đã đủ số vị thế giả định" : undefined} onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>

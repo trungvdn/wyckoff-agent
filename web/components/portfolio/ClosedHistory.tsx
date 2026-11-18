@@ -1,7 +1,7 @@
 "use client";
 
 // Chốt lãi, chốt lỗ ở Nắm giữ (#61): nút chốt cho mã đang giữ và thẻ Đã chốt (lịch sử chốt). Lịch sử dùng chung cách so
-// sánh với trang Kiểm tra quy tắc bán: so với giữ tiếp ở 5/20/60 phiên và hiện tại, so với bán ngay khi quy tắc đạt.
+// sánh với trang Giả lập mua bán: so với giữ tiếp ở 5/20/60 phiên và hiện tại, so với bán ngay khi quy tắc đạt.
 // Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -194,7 +194,7 @@ function ClosedCard({ row, onChanged }: { row: ForwardRow; onChanged: () => void
   );
 }
 
-// Lọc và sắp xếp nhớ ở trình duyệt này, khóa riêng với trang Kiểm tra quy tắc bán
+// Lọc và sắp xếp nhớ ở trình duyệt này, khóa riêng với trang Giả lập mua bán
 const sortPref = browserPref<Sort>("wyckoff.portfolio-closed.sort", "added", (v) => SORTS.some((o) => o.key === v));
 const queryPref = browserPref<string>("wyckoff.portfolio-closed.symbol", "", (v) => /^[A-Z0-9]{0,10}$/.test(v));
 const rulePref = browserPref<string>("wyckoff.portfolio-closed.rule", "", (v) => v.length <= 200);

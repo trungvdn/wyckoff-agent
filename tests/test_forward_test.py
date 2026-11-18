@@ -1,4 +1,4 @@
-"""Kiểm tra quy tắc bán (#60): chỉ bán thủ công; quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ và ghi tín hiệu (lần đầu đạt theo
+"""Giả lập mua bán (#60): chỉ bán thủ công; quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ và ghi tín hiệu (lần đầu đạt theo
 đóng cửa, bán theo quy tắc giả định ở mở cửa phiên sau) để so; so với giữ tiếp; tách người dùng."""
 from __future__ import annotations
 

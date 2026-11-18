@@ -215,7 +215,7 @@ class AnalysisStore:
         return rule_catalog(self.sma_periods, (ind.ema_fast, ind.ema_slow))
 
     def forward_tester(self) -> ForwardTester:
-        """Kiểm tra quy tắc bán (#60): nến 1D từ 420 ngày trước ngày mua (đủ cho SMA tự chọn) tới phiên mới nhất trong cache.
+        """Giả lập mua bán (#60): nến 1D từ 420 ngày trước ngày mua (đủ cho SMA tự chọn) tới phiên mới nhất trong cache.
         Dùng chung cho API và `scripts/send_alerts.py` (#64)."""
         def load(symbol: str, buy_date: str) -> list[dict[str, Any]]:
             start = (pd.Timestamp(buy_date) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")

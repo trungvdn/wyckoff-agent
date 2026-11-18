@@ -522,7 +522,7 @@ export interface Watchlist {
   notices: string[];
 }
 
-// Kiểm tra quy tắc bán (wyckoff/forward_test.py, #60): vị thế giả định; hệ thống không tự bán, quy tắc đạt thì hiện nhãn
+// Giả lập mua bán (wyckoff/forward_test.py, #60): vị thế giả định; hệ thống không tự bán, quy tắc đạt thì hiện nhãn
 // Chốt lãi / Chốt lỗ, người dùng tự chốt; so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt.
 export interface ForwardMark {
   label: string;
@@ -580,7 +580,7 @@ export interface ForwardRow {
     now: ForwardMark;
     vs_rule: (ForwardSignal & { diff_pct: number; diff_value: number }) | null;
   } | null;
-  /** Lịch sử chốt của Nắm giữ: lệnh bán một phần (#63), null là bán toàn bộ; trang Kiểm tra quy tắc bán không có trường này */
+  /** Lịch sử chốt của Nắm giữ: lệnh bán một phần (#63), null là bán toàn bộ; trang Giả lập mua bán không có trường này */
   partial?: { sold: number; before: number } | null;
   /** Kỷ luật bán (#62), chỉ quy tắc theo giá; `lag`: số phiên từ phiên quy tắc đạt tới phiên chốt (đang giữ: tới phiên mới nhất) */
   discipline: {
@@ -668,7 +668,7 @@ export interface ForwardTest {
   notices: string[];
 }
 
-// Lịch sử chốt của Nắm giữ (#61): cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán
+// Lịch sử chốt của Nắm giữ (#61): cùng dạng dòng và tổng hợp với thẻ Đã chốt của Giả lập mua bán
 export interface ClosedHoldings {
   rows: ForwardRow[];
   summary: ForwardSummary;
@@ -783,7 +783,7 @@ export interface RuleCatalogGroup {
     line?: string;
     fixed_side?: "profit" | "loss";
     below_options?: boolean; // có thêm ô khối lượng và số phiên nằm dưới
-    period_label?: string; // SMA chu kỳ tự chọn (Kiểm tra quy tắc bán, #60)
+    period_label?: string; // SMA chu kỳ tự chọn (Giả lập mua bán, #60)
     default_period?: number;
     period_min?: number;
     period_max?: number;

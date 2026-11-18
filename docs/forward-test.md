@@ -1,4 +1,4 @@
-# Kiểm tra quy tắc bán trên thực tế
+# Giả lập mua bán
 
 Roadmap #60. Trang `/danh-muc/kiem-tra-quy-tac-ban` là phiên bản theo dõi thực tế (forward test) của câu hỏi mà [exit-backtest.md](exit-backtest.md) (#14) trả lời trên dữ liệu lịch sử: bán theo quy tắc hơn hay kém giữ tiếp. Người dùng tự nhập vị thế giả định và quy tắc. **Hệ thống không tự bán**: quy tắc đạt thì vị thế hiện nhãn Chốt lãi hoặc Chốt lỗ như trang Nắm giữ, người dùng tự quyết chốt hay giữ. Sau khi chốt, trang so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt.
 
@@ -10,7 +10,7 @@ Mọi tài khoản đã đăng nhập, kể cả bản miễn phí: không có t
 
 ## Vị trí trên giao diện
 
-Mục con thứ tư của Danh mục, tên **Kiểm tra quy tắc bán**: có trong hàng tab của `/danh-muc` và trong menu trái (từ 1280px), cạnh Nắm giữ, Theo dõi, Bộ quy tắc. Tách khỏi danh mục thật và danh sách theo dõi (#43): không đồng bộ DNSE, không ảnh hưởng cảnh báo của Nắm giữ.
+Mục con thứ tư của Danh mục, tên **Giả lập mua bán** (trước 18/11/2026 là Kiểm tra quy tắc bán): có trong hàng tab của `/danh-muc` và trong menu trái (từ 1280px), cạnh Nắm giữ, Theo dõi, Bộ quy tắc. Tách khỏi danh mục thật và danh sách theo dõi (#43): không đồng bộ DNSE, không ảnh hưởng cảnh báo của Nắm giữ.
 
 ## Vị thế giả định
 

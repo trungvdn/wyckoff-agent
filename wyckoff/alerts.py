@@ -123,7 +123,7 @@ def format_message(as_of: str | None, sections: Sections, problems: list[str], i
         parts.append(intro)
     for title, lines in (("🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ", sections.ready_loss), ("🟢 ĐỦ ĐIỀU KIỆN CHỐT LÃI", sections.ready_profit),
                          ("⚠️ GẦN ĐẠT", sections.near), ("🔄 ĐỔI GIAI ĐOẠN, PHA", sections.changes),
-                         ("🧪 KIỂM TRA QUY TẮC BÁN", sections.forward),
+                         ("🧪 GIẢ LẬP MUA BÁN", sections.forward),
                          ("❗ CẦN KIỂM TRA", problems)):
         if lines:
             parts.append("\n".join([title, *lines]))

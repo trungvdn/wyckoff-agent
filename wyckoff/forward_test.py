@@ -1,4 +1,4 @@
-"""Kiểm tra quy tắc bán trên thực tế (roadmap #60, docs/forward-test.md): theo dõi vị thế giả định của người dùng.
+"""Giả lập mua bán, trước là Kiểm tra quy tắc bán (roadmap #60, docs/forward-test.md): theo dõi vị thế giả định của người dùng.
 
 Người dùng nhập mã, số lượng, giá mua, ngày mua và các quy tắc bán (cùng bộ quy tắc của trang Danh mục, #38). Hệ thống
 không tự bán: quy tắc đạt thì vị thế mang nhãn Chốt lãi / Chốt lỗ như trang Nắm giữ, người dùng tự quyết bán (bán thủ công).

@@ -97,8 +97,8 @@ Xếp theo thứ tự làm.
 | 53 | Quiz cho các bài còn lại và kiểm tra cuối chương 2–9 | Hiện có quiz cho 14 bài sự kiện (`5-21` đến `5-27`, `6-21` đến `6-27`) và kiểm tra cuối chương 1 (10 câu). Còn lại: quiz cho các bài khác và file `quiz/chuong-N.json` cho chương 2 đến 9; nội dung phải qua `validate_quiz`, `validate_chapter_quiz` và `build_course.py --check` ([hướng dẫn](course.md#quiz)). Soạn trong phiên Claude Code (không tốn API) hoặc bằng #54 | M | #45 |
 | 54 | Lệnh sinh quiz bằng LLM | `scripts/build_quiz.py` sinh quiz theo bài và kiểm tra cuối chương từ nội dung bài; sai kiểm tra thì thử lại 1 lần, vẫn sai thì bỏ qua bài đó; có `--dry-run` liệt kê bài và ước tính chi phí trước khi gọi API. Tốn tiền API | M | #45 |
 | 65 | Mua thêm ở Nắm giữ | Phần còn lại của đề xuất chốt một phần (#63): mua thêm một mã đang giữ, giá vốn bình quân gia quyền, ghi lệnh mua để xem lại; ngày mua dùng cho quy tắc theo phiên nắm giữ phải có cách tính rõ (ngày mua đầu hay bình quân), trình bày trước khi code | M | #61, #63 |
-| 66 | Ghi chú và xuất CSV cho lệnh chốt | Ô ghi chú lý do chốt cho mỗi lệnh ở Nắm giữ và Kiểm tra quy tắc bán (dữ liệu riêng, không gửi LLM, không vào tin cảnh báo); nút xuất lịch sử chốt và danh mục ra CSV theo định dạng số Việt Nam, chỉ dữ liệu của người đang đăng nhập | S | #61 |
-| 67 | Test giao diện tự động với tài khoản thử | Tài khoản thử tạo bằng dữ liệu seed, chỉ chạy ở localhost, dùng mã `DEMO`; vài test giao diện (ví dụ Playwright) cho Nắm giữ, hộp thoại chốt, Kiểm tra quy tắc bán, Cài đặt thông báo, chạy được trong `scripts/check.py` và CI | M | – |
+| 66 | Ghi chú và xuất CSV cho lệnh chốt | Ô ghi chú lý do chốt cho mỗi lệnh ở Nắm giữ và Giả lập mua bán (dữ liệu riêng, không gửi LLM, không vào tin cảnh báo); nút xuất lịch sử chốt và danh mục ra CSV theo định dạng số Việt Nam, chỉ dữ liệu của người đang đăng nhập | S | #61 |
+| 67 | Test giao diện tự động với tài khoản thử | Tài khoản thử tạo bằng dữ liệu seed, chỉ chạy ở localhost, dùng mã `DEMO`; vài test giao diện (ví dụ Playwright) cho Nắm giữ, hộp thoại chốt, Giả lập mua bán, Cài đặt thông báo, chạy được trong `scripts/check.py` và CI | M | – |
 
 ## Giai đoạn sau
 
