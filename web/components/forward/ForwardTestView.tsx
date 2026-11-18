@@ -511,7 +511,21 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
             {(inGroup.length > 1 || filtering) && (
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
-                {filtering && <span className="mr-auto text-[13px] text-muted">Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế</span>}
+                {filtering && (
+                  <span className="mr-auto flex items-center gap-2 text-[13px] text-muted">
+                    Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế
+                    <Button
+                      variant="ghost"
+                      onClick={() => {
+                        queryPref.write("");
+                        rulePref.write("");
+                      }}
+                      className="h-8 px-2.5 text-[13px]"
+                    >
+                      Xóa bộ lọc
+                    </Button>
+                  </span>
+                )}
                 <label className="flex items-center gap-2 text-[13px] text-muted">
                   Mã
                   <input
