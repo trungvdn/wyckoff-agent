@@ -74,6 +74,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
     if (!spec) return;
     const v = needsValue || value.trim() ? parseRuleValue(value) : null;
     if (needsValue && v === null) return setError("Nhập giá trị của quy tắc.");
+    if (spec.line && v !== null && v > 0) return setError("Nhập 0 hoặc số âm, ví dụ -4 là đóng cửa dưới đường 4%.");
     if (picked.length >= data.rule_limit) return setError(`Tối đa ${data.rule_limit} quy tắc cho một vị thế.`);
     let n: number | null = null;
     if (needsPeriod) {
