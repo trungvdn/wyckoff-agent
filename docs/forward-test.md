@@ -104,6 +104,21 @@ python scripts/forward_test_ready.py               # tải giá của các mã �
 
 Script chỉ in mã và quy tắc, không in số lượng hay giá vốn. Nhật ký `output/forward_test.log`.
 
+## Kỷ luật bán
+
+Khối "Kỷ luật bán" (#62) ở thẻ Đã chốt của trang này và của Nắm giữ cho biết các lệnh chốt có theo quy tắc đã đặt không. Chỉ
+xét quy tắc theo giá; tính từ dữ liệu đã lưu, không thêm bảng (`discipline_of`, `discipline` trong `wyckoff/forward_test.py`).
+
+| Nhóm | Điều kiện | Số đo |
+|---|---|---|
+| Chốt khi quy tắc đã đạt | Có quy tắc đạt tới ngày chốt | Số phiên chậm từ phiên quy tắc đạt tới phiên chốt; 0 hoặc 1 phiên là "đúng lúc" (`ON_TIME_LAG`). Tách quy tắc chốt lỗ, chốt lãi; so với bán ngay khi quy tắc đạt (mở cửa phiên sau) |
+| Chốt trước khi quy tắc đạt | Chưa quy tắc nào đạt tới ngày chốt | So với giữ tiếp tới phiên mới nhất |
+| Không có quy tắc theo giá | Vị thế không có quy tắc nào dùng được | Chỉ đếm |
+| Đang giữ đã đạt quy tắc | Vị thế giả định chưa chốt mà quy tắc đã đạt | Số vị thế, số phiên lâu nhất kể từ lần đầu quy tắc đạt (chỉ trang này; Nắm giữ dùng nhãn Chốt lãi / Chốt lỗ) |
+
+Trung bình (số phiên chậm, chênh lệch) chỉ tính khi có từ 3 lệnh (`MIN_FOR_MEAN`); ít hơn thì chỉ đếm hơn, kém. Giá chốt ở Nắm
+giữ do người dùng nhập nên chênh lệch phụ thuộc vào giá đó. Chỉ mô tả các lệnh đã ghi, không phải khuyến nghị mua bán.
+
 ## Chốt ở Nắm giữ
 
 Trang Nắm giữ (`/danh-muc`) dùng cùng cách so sánh cho lệnh bán thật của người dùng (#61): nút Chốt lãi, Chốt lỗ chốt toàn bộ

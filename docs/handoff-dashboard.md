@@ -174,7 +174,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
-| GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
+| GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
 | POST | `/api/forward-test/{id}/sell` | Chốt lãi hoặc chốt lỗ thủ công `{side, sell_date?, sell_price?}` (mặc định phiên mới nhất, giá đóng cửa); 409 đã chốt. Hệ thống không tự bán |
@@ -292,7 +292,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 | Tổng quan | Giá trị, tổng vốn, lãi/lỗ tạm tính, thay đổi trong phiên | Mã không tải được dữ liệu không tính vào tổng, có cảnh báo trên đầu trang |
 | Bảng (thẻ khi ≤ 640px) | SL, giá vốn, giá, % trong phiên, lãi/lỗ, giai đoạn, pha, mức gần nhất ở dưới và trên giá, ô Quy tắc | Mặc định mã có quy tắc vừa đạt trước, rồi theo giá trị; bấm tiêu đề Mã, Giá, Lãi/lỗ để đổi cách xếp |
 | Mức gần nhất | Ưu tiên mức vô hiệu, xác nhận; không có thì dùng hỗ trợ, kháng cự | Vô hiệu nằm trên giá: "đã thủng". Hỗ trợ nằm trên giá: "của range cũ" |
-| Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Kiểm tra quy tắc bán](forward-test.md) (tổng lợi nhuận sau chi phí, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt) | Lọc, sắp xếp nhớ ở trình duyệt |
+| Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Kiểm tra quy tắc bán](forward-test.md) (tổng lợi nhuận sau chi phí, khối Kỷ luật bán của #62, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt) | Lọc, sắp xếp nhớ ở trình duyệt |
 | Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại ngày bán, giá bán, chốt toàn bộ số lượng | Mã rời Nắm giữ và thôi cảnh báo; chỉ quy tắc theo giá so được với bán theo quy tắc |
 | Form (`<dialog>`) | Mã, số lượng, giá vốn, ngày mua; xem trước tổng vốn và giá gần nhất | Nhận "2.000" và "22,40". Mã không có dữ liệu thì không lưu. Sửa không đổi được mã. Xóa có bước xác nhận |
 

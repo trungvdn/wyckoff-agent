@@ -16,6 +16,7 @@ import { ApiError, deleteForwardPosition, sellForwardPosition, undoForwardSale }
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
 import type { ForwardGroupTotal, ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
+import { DisciplineCard } from "./DisciplineCard";
 import { ForwardDialog } from "./ForwardDialog";
 
 export const signColor = (x: number | null | undefined) => (x == null || x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
@@ -542,6 +543,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
+            {group === "sold" && <DisciplineCard d={data.summary.discipline} />}
             {(inGroup.length > 1 || filtering) && (
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
                 {filtering && (
