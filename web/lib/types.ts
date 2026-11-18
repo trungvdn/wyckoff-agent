@@ -578,6 +578,8 @@ export interface ForwardRow {
     now: ForwardMark;
     vs_rule: (ForwardSignal & { diff_pct: number; diff_value: number }) | null;
   } | null;
+  /** Lịch sử chốt của Nắm giữ: lệnh bán một phần (#63), null là bán toàn bộ; trang Kiểm tra quy tắc bán không có trường này */
+  partial?: { sold: number; before: number } | null;
   /** Kỷ luật bán (#62), chỉ quy tắc theo giá; `lag`: số phiên từ phiên quy tắc đạt tới phiên chốt (đang giữ: tới phiên mới nhất) */
   discipline: {
     kind: "after_signal" | "before_signal" | "no_rule" | "pending";

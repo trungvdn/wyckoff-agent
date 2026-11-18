@@ -155,12 +155,14 @@ export function RuleChips({ row }: { row: ForwardRow }) {
 }
 
 export const SIDE_TEXT = { profit: "Chốt lãi", loss: "Chốt lỗ" } as const;
-const SELL_FIELD = "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[15px] text-fg outline-none focus:border-pos";
+export const SELL_FIELD = "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[15px] text-fg outline-none focus:border-pos";
 
 /** Chốt lãi hoặc chốt lỗ bằng tay: ngày bán (mặc định phiên mới nhất) và giá bán (mặc định giá đóng cửa). Dùng cho vị thế
  * giả định và cho Nắm giữ (#61); `submit` gửi lệnh lên API. */
-export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel, onDone }: {
+export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel, onDone, children }: {
   title: string;
+  /** Ô nhập thêm đặt dưới tiêu đề, ví dụ số lượng bán của Nắm giữ (#63) */
+  children?: React.ReactNode;
   buyDate: string;
   asOf: string | null;
   close: number | null;
@@ -192,6 +194,7 @@ export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-2.5 rounded-lg border border-line-strong bg-sunken p-3">
       <p className="m-0 text-[13px] font-semibold">{title}</p>
+      {children}
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5 text-[13px] text-muted">
           Ngày bán

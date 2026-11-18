@@ -9,6 +9,7 @@ import {
   GroupTotal,
   ManualSell,
   RuleChips,
+  SELL_FIELD,
   SIDE_TEXT,
   SORTS,
   SaleBlock,
@@ -22,6 +23,7 @@ import {
 import { DisciplineCard } from "@/components/forward/DisciplineCard";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { parseQuantity } from "@/components/portfolio/HoldingDialog";
 import { ApiError, closeHolding, reopenClosed } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
@@ -69,6 +71,10 @@ export function CloseButtons({ symbol, onPick }: { symbol: string; onPick: (side
 /** Hộp thoại chốt toàn bộ số lượng một mã: ngày bán, giá bán; xong thì mã rời Nắm giữ và vào thẻ Đã chốt. */
 export function CloseDialog({ row, side, onClose, onDone }: { row: HoldingOk; side: CloseSide; onClose: () => void; onDone: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [qtyText, setQtyText] = useState(fmtInt(row.quantity));
+  const qty = parseQuantity(qtyText);
+  const valid = qty !== null && qty <= row.quantity;
+  const all = valid && qty === row.quantity;
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
@@ -82,18 +88,49 @@ export function CloseDialog({ row, side, onClose, onDone }: { row: HoldingOk; si
     >
       <div className="flex flex-col gap-3">
         <ManualSell
-          title={`${SIDE_TEXT[side]} ${row.symbol}: toàn bộ ${fmtInt(row.quantity)} cp, giá vốn ${fmtPrice(row.cost)}`}
+          title={`${SIDE_TEXT[side]} ${row.symbol} · đang giữ ${fmtInt(row.quantity)} cp, giá vốn ${fmtPrice(row.cost)}`}
           buyDate={row.bought_on}
           asOf={row.as_of}
           close={row.price}
           side={side}
-          submit={(d, p) => closeHolding(row.symbol, side, d, p)}
+          submit={(d, p) => {
+            if (!valid) return Promise.reject(new ApiError(`Số lượng bán từ 1 tới ${fmtInt(row.quantity)} cp.`, 422));
+            return closeHolding(row.symbol, side, d, p, all ? null : qty);
+          }}
           onCancel={() => ref.current?.close()}
           onDone={onDone}
-        />
-        <p className="m-0 text-xs text-faint">
-          Lưu lệnh thì mã rời Nắm giữ, thôi cảnh báo và chuyển sang thẻ Đã chốt; quy tắc của mã được giữ lại để Bỏ lệnh chốt trả về như cũ.
-        </p>
+        >
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="close-qty" className="text-[13px] text-muted">Số lượng bán (cp)</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-40 flex-none">
+              <input
+                id="close-qty"
+                value={qtyText}
+                onChange={(e) => setQtyText(e.target.value)}
+                inputMode="numeric"
+                autoComplete="off"
+                aria-invalid={!valid}
+                className={cx(SELL_FIELD, !valid && "border-neg!")}
+              />
+              </div>
+              <Button variant="ghost" onClick={() => setQtyText(fmtInt(Math.max(1, Math.floor(row.quantity / 2))))} className="h-11 px-3 text-[13px]">
+                Một nửa
+              </Button>
+              <Button variant="ghost" onClick={() => setQtyText(fmtInt(row.quantity))} className="h-11 px-3 text-[13px]">
+                Toàn bộ
+              </Button>
+            </div>
+            <p className={cx("m-0 text-xs", valid ? "text-faint" : "text-neg")}>
+              {!valid
+                ? `Nhập số nguyên từ 1 tới ${fmtInt(row.quantity)} cp.`
+                : all
+                  ? "Bán toàn bộ: mã rời Nắm giữ, thôi cảnh báo; quy tắc của mã được lưu kèm để Bỏ lệnh chốt trả về như cũ."
+                  : `Còn lại sau khi bán: ${fmtInt(row.quantity - qty)} cp, giá vốn giữ ${fmtPrice(row.cost)}; quy tắc và cảnh báo giữ nguyên.`}
+            </p>
+          </div>
+        </ManualSell>
+        <p className="m-0 text-xs text-faint">Lệnh chốt chuyển sang thẻ Đã chốt để so với giữ tiếp và với bán theo quy tắc.</p>
       </div>
     </dialog>
   );
@@ -125,6 +162,11 @@ function ClosedCard({ row, onChanged }: { row: ForwardRow; onChanged: () => void
             <span className="rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap text-event">
               {row.sale ? `Đã ${SIDE_TEXT[row.sale.side].toLowerCase()}` : "Không tải được dữ liệu"}
             </span>
+            {row.partial && (
+              <span className="rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap text-fg-2">
+                Một phần {fmtInt(row.partial.sold)}/{fmtInt(row.partial.before)} cp
+              </span>
+            )}
           </span>
           <span className="text-xs text-faint">
             {fmtInt(row.quantity)} cp · mua {fmtDate(row.buy_date)} giá {fmtPrice(row.buy_price)} · giá vốn {fmtMillion(row.cost_value)}
@@ -252,7 +294,8 @@ export function ClosedHistory({ data, onChanged }: { data: ClosedHoldings | null
         shown.map((r) => <ClosedCard key={r.id} row={r} onChanged={onChanged} />)
       )}
       <p className="m-0 text-xs text-faint">
-        Bỏ lệnh chốt trả mã về Nắm giữ cùng số lượng, giá vốn, quy tắc và bộ quy tắc như trước khi chốt. Lịch sử chốt là dữ liệu riêng
+        Bỏ lệnh chốt trả mã về Nắm giữ cùng số lượng, giá vốn, quy tắc và bộ quy tắc như trước khi chốt; lệnh bán một phần thì
+        cộng lại số lượng vào mã đang giữ (giá vốn bình quân). Lịch sử chốt là dữ liệu riêng
         của tài khoản, không gửi cho AI hay tin cảnh báo.
       </p>
     </div>

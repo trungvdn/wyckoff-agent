@@ -29,6 +29,14 @@ class DuplicateHolding(ValueError):
     """Mã đã có trong danh mục."""
 
 
+class HoldingGone(ValueError):
+    """Bỏ lệnh chốt một phần (#63) khi mã không còn trong danh mục (đã bán hết hoặc đã xóa)."""
+
+
+class BadQuantity(ValueError):
+    """Số lượng bán không hợp lệ (#63): phải từ 1 tới số đang giữ."""
+
+
 class DuplicateRule(ValueError):
     """Mã đã có quy tắc giống hệt."""
 
@@ -96,6 +104,8 @@ class ClosedPosition:
     rules: tuple[Rule, ...] = ()
     set_ids: tuple[int, ...] = ()
     alerts_enabled: bool = True
+    quantity_before: int | None = None   # số đang giữ trước lệnh này (#63); lệnh cũ của #61 là None (bán toàn bộ)
+    partial: bool = False                # bán một phần: mã còn ở Nắm giữ, quy tắc ở lại với mã
 
 
 MAX_RULE_SETS = 10     # số bộ quy tắc tối đa của một người dùng
@@ -238,7 +248,11 @@ def migrations(owner: str) -> list[Migration]:
                          set_ids_json TEXT NOT NULL DEFAULT '[]',
                          alerts_enabled INTEGER NOT NULL DEFAULT 1,
                          created TEXT NOT NULL)""",
-                     "CREATE INDEX IF NOT EXISTS user_closed_positions_user ON user_closed_positions (user_key)")]
+                     "CREATE INDEX IF NOT EXISTS user_closed_positions_user ON user_closed_positions (user_key)"),
+            # #63: chốt một phần; lệnh cũ là bán toàn bộ (partial = 0, quantity_before để trống)
+            sql_step(14, "chốt một phần",
+                     "ALTER TABLE user_closed_positions ADD COLUMN IF NOT EXISTS quantity_before BIGINT",
+                     "ALTER TABLE user_closed_positions ADD COLUMN IF NOT EXISTS partial INTEGER NOT NULL DEFAULT 0")]
 
 
 MIGRATIONS = migrations(LOCAL_USER)   # cho tài liệu và script; store dùng migrations(owner) của chính nó
@@ -353,29 +367,38 @@ class PortfolioStore:
 
     # -------------------------------------------------------------- chốt lãi, chốt lỗ (#61)
     _CLOSED_COLS = ("id, symbol, quantity, cost, bought_on, sell_date, sell_price, side, signal_date, signal_rule, signal_side, "
-                    "rules_json, set_ids_json, alerts_enabled")
+                    "rules_json, set_ids_json, alerts_enabled, quantity_before, partial")
 
     def close(self, symbol: str, sell_date: str, sell_price: float, side: str, signal: tuple[str, str, str] | None,
-              created: str) -> int | None:
-        """Chốt toàn bộ mã: ghi lịch sử kèm quy tắc và bộ quy tắc đang gắn, rồi bỏ mã khỏi Nắm giữ (thôi cảnh báo).
-        Không giữ mã này thì None."""
+              created: str, quantity: int | None = None) -> int | None:
+        """Chốt `quantity` cổ phiếu của mã (mặc định toàn bộ), ghi lịch sử kèm quy tắc và bộ quy tắc đang gắn. Bán toàn bộ thì
+        bỏ mã khỏi Nắm giữ (thôi cảnh báo); bán một phần (#63) thì chỉ giảm số lượng, giá vốn, quy tắc, cảnh báo giữ nguyên.
+        Không giữ mã này thì None; số lượng ngoài khoảng 1 tới số đang giữ thì BadQuantity."""
         with self._connect(write=True) as conn:
             conn.lock(f"portfolio:{self.user}")
             h = conn.execute("SELECT quantity, cost, bought_on, alerts_enabled FROM user_holdings WHERE user_key = ? AND symbol = ?",
                              (self.user, symbol)).fetchone()
             if h is None:
                 return None
+            held = int(h[0])
+            sold = held if quantity is None else int(quantity)
+            if not 1 <= sold <= held:
+                raise BadQuantity(symbol)
+            partial = sold < held
             rules = conn.execute(f"SELECT {self._RULE_COLS} FROM user_rules WHERE user_key = ? AND symbol = ? ORDER BY id",
                                  (self.user, symbol)).fetchall()
             set_ids = [int(r[0]) for r in conn.execute("SELECT set_id FROM user_symbol_rule_sets WHERE user_key = ? AND symbol = ? "
                                                          "ORDER BY set_id", (self.user, symbol)).fetchall()]
             snapshot = [{k: v for k, v in asdict(self._rule(r)).items() if k not in ("id", "symbol")} for r in rules]
             cid = conn.insert("INSERT INTO user_closed_positions (user_key, symbol, quantity, cost, bought_on, sell_date, sell_price, side, "
-                              "signal_date, signal_rule, signal_side, rules_json, set_ids_json, alerts_enabled, created) "
-                              "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                              (self.user, symbol, int(h[0]), float(h[1]), h[2], sell_date, sell_price, side,
+                              "signal_date, signal_rule, signal_side, rules_json, set_ids_json, alerts_enabled, created, "
+                              "quantity_before, partial) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              (self.user, symbol, sold, float(h[1]), h[2], sell_date, sell_price, side,
                                *(signal or (None, None, None)), json.dumps(snapshot, ensure_ascii=False), json.dumps(set_ids),
-                               int(h[3]), created))
+                               int(h[3]), created, held, int(partial)))
+            if partial:   # quy tắc lưu kèm chỉ để hiện và so sánh; mã, quy tắc, cảnh báo ở lại Nắm giữ
+                conn.execute("UPDATE user_holdings SET quantity = ? WHERE user_key = ? AND symbol = ?", (held - sold, self.user, symbol))
+                return int(cid)
             conn.execute("DELETE FROM user_rules WHERE user_key = ? AND symbol = ?", (self.user, symbol))
             conn.execute("DELETE FROM user_symbol_rule_sets WHERE user_key = ? AND symbol = ?", (self.user, symbol))
             conn.execute("DELETE FROM user_holdings WHERE user_key = ? AND symbol = ?", (self.user, symbol))
@@ -391,12 +414,14 @@ class PortfolioStore:
             rules = tuple(Rule(0, r[1], **x) for x in json.loads(r[11] or "[]"))
             out.append(ClosedPosition(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], float(r[6]), r[7],
                                       (r[8], r[9] or "", r[10] or "loss") if r[8] else None, rules,
-                                      tuple(int(x) for x in json.loads(r[12] or "[]")), bool(r[13])))
+                                      tuple(int(x) for x in json.loads(r[12] or "[]")), bool(r[13]),
+                                      None if r[14] is None else int(r[14]), bool(r[15])))
         return out
 
     def reopen(self, closed_id: int, limit: int | None = None) -> str | None:
-        """Bỏ lệnh chốt: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc (bộ đã xóa thì bỏ qua). Không có lệnh thì None;
-        đang giữ lại mã đó thì DuplicateHolding; đủ số mã thì PortfolioFull."""
+        """Bỏ lệnh chốt. Bán toàn bộ: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc (bộ đã xóa thì bỏ qua); đang giữ lại mã đó
+        thì DuplicateHolding; đủ số mã thì PortfolioFull. Bán một phần (#63): cộng lại số lượng vào mã đang giữ, giá vốn bình
+        quân gia quyền; mã không còn giữ thì HoldingGone. Không có lệnh thì None."""
         with self._connect(write=True) as conn:
             conn.lock(f"portfolio:{self.user}")
             row = conn.execute(f"SELECT {self._CLOSED_COLS} FROM user_closed_positions WHERE user_key = ? AND id = ?",
@@ -404,6 +429,17 @@ class PortfolioStore:
             if row is None:
                 return None
             symbol = row[1]
+            if row[15]:
+                h = conn.execute("SELECT quantity, cost FROM user_holdings WHERE user_key = ? AND symbol = ?",
+                                 (self.user, symbol)).fetchone()
+                if h is None:
+                    raise HoldingGone(symbol)
+                qty = int(h[0]) + int(row[2])
+                cost = (int(h[0]) * float(h[1]) + int(row[2]) * float(row[3])) / qty
+                conn.execute("UPDATE user_holdings SET quantity = ?, cost = ? WHERE user_key = ? AND symbol = ?",
+                             (qty, round(cost, 4), self.user, symbol))
+                conn.execute("DELETE FROM user_closed_positions WHERE user_key = ? AND id = ?", (self.user, closed_id))
+                return symbol
             held = {r[0] for r in conn.execute("SELECT symbol FROM user_holdings WHERE user_key = ?", (self.user,)).fetchall()}
             if symbol in held:
                 raise DuplicateHolding(symbol)

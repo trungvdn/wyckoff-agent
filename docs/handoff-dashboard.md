@@ -181,9 +181,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh chốt |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |
-| POST | `/api/portfolio/{symbol}/close` | Chốt lãi hoặc chốt lỗ toàn bộ mã (#61) `{side, sell_date?, sell_price?}` (mặc định phiên mới nhất, giá đóng cửa): mã rời danh mục, quy tắc và bộ quy tắc gắn với mã lưu kèm lệnh chốt; 404 mã không có, 409 ngày bán trước ngày mua |
+| POST | `/api/portfolio/{symbol}/close` | Chốt lãi hoặc chốt lỗ (#61) `{side, sell_date?, sell_price?, quantity?}` (mặc định phiên mới nhất, giá đóng cửa, toàn bộ số lượng): bán toàn bộ thì mã rời danh mục, quy tắc và bộ quy tắc gắn với mã lưu kèm lệnh chốt; `quantity` nhỏ hơn số đang giữ là bán một phần (#63), mã ở lại với số còn lại. Trả `quantity`, `remaining`; 404 mã không có, 409 ngày bán trước ngày mua, 422 số lượng ngoài khoảng 1 tới số đang giữ |
 | GET | `/api/portfolio/closed` | Lịch sử chốt: `rows`, `summary` cùng dạng `/api/forward-test` (so với giữ tiếp ở 5/20/60 phiên, hiện tại và với bán theo quy tắc), `cost_pct`, `as_of` |
-| DELETE | `/api/portfolio/closed/{id}` | Bỏ lệnh chốt: mã trở lại danh mục cùng quy tắc và bộ quy tắc còn tồn tại; 409 nếu mã đang có trong danh mục hoặc đã đủ số mã của gói (`portfolio_full`) |
+| DELETE | `/api/portfolio/closed/{id}` | Bỏ lệnh chốt: mã trở lại danh mục cùng quy tắc và bộ quy tắc còn tồn tại; 409 nếu mã đang có trong danh mục hoặc đã đủ số mã của gói (`portfolio_full`). Lệnh bán một phần (#63): cộng lại số lượng vào mã đang giữ, giá vốn bình quân gia quyền; 409 nếu mã đã bán hết |
 | PUT | `/api/portfolio/{symbol}/alerts` | Bật/tắt thông báo của một mã: `{enabled}` |
 | GET | `/api/alerts/preview` | Nội dung sẽ gửi, số mã bật/tắt, `configured` (người gọi có kênh nhận chưa), `channels` |
 | POST | `/api/alerts/send` | `{confirm: true}`: gửi tình trạng hiện tại tới các kênh của người gọi; 503 khi chưa có kênh ([hướng dẫn](alerts.md)) |
@@ -293,7 +293,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 | Bảng (thẻ khi ≤ 640px) | SL, giá vốn, giá, % trong phiên, lãi/lỗ, giai đoạn, pha, mức gần nhất ở dưới và trên giá, ô Quy tắc | Mặc định mã có quy tắc vừa đạt trước, rồi theo giá trị; bấm tiêu đề Mã, Giá, Lãi/lỗ để đổi cách xếp |
 | Mức gần nhất | Ưu tiên mức vô hiệu, xác nhận; không có thì dùng hỗ trợ, kháng cự | Vô hiệu nằm trên giá: "đã thủng". Hỗ trợ nằm trên giá: "của range cũ" |
 | Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Kiểm tra quy tắc bán](forward-test.md) (tổng lợi nhuận sau chi phí, khối Kỷ luật bán của #62, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt) | Lọc, sắp xếp nhớ ở trình duyệt |
-| Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại ngày bán, giá bán, chốt toàn bộ số lượng | Mã rời Nắm giữ và thôi cảnh báo; chỉ quy tắc theo giá so được với bán theo quy tắc |
+| Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại số lượng bán (nút Một nửa, Toàn bộ; dòng "Còn lại sau khi bán"), ngày bán, giá bán | Bán toàn bộ thì mã rời Nắm giữ và thôi cảnh báo; bán một phần (#63) thì mã ở lại với số còn lại, thẻ lệnh chốt có nhãn "Một phần 1.000/2.000 cp". Chỉ quy tắc theo giá so được với bán theo quy tắc |
 | Form (`<dialog>`) | Mã, số lượng, giá vốn, ngày mua; xem trước tổng vốn và giá gần nhất | Nhận "2.000" và "22,40". Mã không có dữ liệu thì không lưu. Sửa không đổi được mã. Xóa có bước xác nhận |
 
 Lãi/lỗ chưa tính phí và thuế. Trang chỉ mô tả, không gợi ý mua bán; mức vô hiệu chưa phải tín hiệu bán đã kiểm chứng.
