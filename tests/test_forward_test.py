@@ -111,6 +111,27 @@ def test_tong_hop_hieu_suat():
     assert s["marks"][-1]["label"] == "Hiện tại" and s["marks"][-1]["n"] == 1
 
 
+def test_tong_loi_nhuan_theo_the():
+    """Mỗi thẻ có tổng riêng; cộng ba thẻ bằng tổng chung."""
+    bars = bars_of([10, 10, 9.4, 9.0, 9.5, 10.0], [10, 10, 9.9, 9.2, 9.0, 9.5])
+    t = make_tester(bars)
+    by_rule = position([LOSS5])
+    held = Position(2, "ABC", 50, 9.6, "2026-01-05", "2026-01-05", rules=(PROFIT10,))
+    manual = Position(3, "ABC", 10, 10.0, "2026-01-05", "2026-01-05", rules=(PROFIT10,),
+                      sale=t.manual_sale(Position(3, "ABC", 10, 10.0, "2026-01-05", "2026-01-05", rules=(PROFIT10,)), "loss",
+                                         "2026-01-06", 9.8))
+    rows = t.rows([by_rule, held, manual])
+    by_id = {r["id"]: r for r in rows}
+    s = summary(rows)
+    g = s["groups"]
+    assert {k: v["count"] for k, v in g.items()} == {"holding": 1, "rule": 1, "manual": 1}
+    assert g["holding"]["pl"] == by_id[2]["pl"] and g["holding"]["cost"] == 480_000 and g["holding"]["vs_hold"] is None
+    assert g["rule"]["pl"] == by_id[1]["pl"] and g["manual"]["pl"] == by_id[3]["pl"]
+    assert g["manual"]["pl_pct"] == pytest.approx(by_id[3]["pl"] / by_id[3]["cost_value"] * 100, abs=0.01)
+    assert sum(v["pl"] for v in g.values()) == s["pl"]
+    assert g["rule"]["vs_hold"] + g["manual"]["vs_hold"] == s["rule_vs_hold"]
+
+
 def test_ma_loi_du_lieu_van_hien():
     def boom(*a):
         raise RuntimeError("không có dữ liệu")

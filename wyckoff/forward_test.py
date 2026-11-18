@@ -316,17 +316,44 @@ def _status(rule: Rule, holding: Holding, view: dict[str, Any], catalog: list[di
             "note": ev["note"]}
 
 
+def group_of(row: dict[str, Any]) -> str:
+    """Thẻ trên trang: `manual` (chốt thủ công), `rule` (bán theo quy tắc), còn lại `holding` (đang giữ, chờ, lỗi)."""
+    if row.get("sale") is None:
+        return "holding"
+    return "manual" if row["sale"]["manual"] else "rule"
+
+
+def _hold_value(sold: list[dict[str, Any]]) -> int:
+    """Phần chênh của giá trị nếu không bán các vị thế đã bán: giữ tới phiên mới nhất, cùng chi phí khứ hồi."""
+    out = 0
+    for r in sold:
+        now = r["comparison"]["now"]
+        if now["hold_ret_pct"] is not None:
+            out += int(round(r["cost_value"] * now["hold_ret_pct"] / 100)) - r["pl"]
+    return out
+
+
+def group_totals(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """Tổng của từng thẻ: số vị thế, giá vốn, lãi lỗ (đang giữ theo giá đóng cửa, chưa trừ chi phí; đã bán sau chi phí) và,
+    với thẻ đã bán, hơn hay kém giữ tiếp tới phiên mới nhất bao nhiêu."""
+    out = {}
+    for g in ("holding", "rule", "manual"):
+        mine = [r for r in rows if group_of(r) == g]
+        ok = [r for r in mine if r["error"] is None]
+        cost = sum(r["cost_value"] for r in ok)
+        pl = sum(r["pl"] for r in ok)
+        out[g] = {"count": len(mine), "cost": cost, "pl": pl, "pl_pct": _round(pl / cost * 100) if cost else None,
+                  "vs_hold": None if g == "holding" else -_hold_value(ok)}
+    return out
+
+
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Hiệu suất chung của các vị thế: tổng giá vốn, giá trị, lãi lỗ, và so với giữ tất cả."""
+    """Hiệu suất chung của các vị thế: tổng giá vốn, giá trị, lãi lỗ, và so với giữ tất cả; kèm tổng theo từng thẻ."""
     ok = [r for r in rows if r["error"] is None]
     cost = sum(r["cost_value"] for r in ok)
     value = sum(r["value"] for r in ok)
     sold = [r for r in ok if r["status"] == "sold"]
-    hold_value = value
-    for r in sold:   # nếu không bán: giữ tới phiên mới nhất, cùng chi phí khứ hồi
-        now = r["comparison"]["now"]
-        if now["hold_ret_pct"] is not None:
-            hold_value += int(round(r["cost_value"] * now["hold_ret_pct"] / 100)) - r["pl"]
+    hold_value = value + _hold_value(sold)
     marks = []
     for k in (*MILESTONES, None):
         diffs = [(r["comparison"]["now"] if k is None else next(m for m in r["comparison"]["marks"] if m["sessions"] == k))
@@ -338,7 +365,8 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     return {"count": len(rows), "holding": sum(r["status"] in ("holding", "pending", "waiting") for r in ok), "sold": len(sold),
             "manual": sum(bool(r["sale"]["manual"]) for r in sold),
             "cost": cost, "value": value, "pl": value - cost, "pl_pct": _round((value / cost - 1) * 100) if cost else None,
-            "hold_all_pl": hold_value - cost, "rule_vs_hold": value - hold_value, "marks": marks}
+            "hold_all_pl": hold_value - cost, "rule_vs_hold": value - hold_value, "marks": marks,
+            "groups": group_totals(rows)}
 
 
 class ForwardTester:

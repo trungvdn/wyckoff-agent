@@ -590,6 +590,16 @@ export interface ForwardSummary {
   hold_all_pl: number;
   rule_vs_hold: number;
   marks: ForwardSummaryMark[];
+  /** Tổng của từng thẻ trên trang: đang giữ, bán theo quy tắc, chốt thủ công */
+  groups: Record<"holding" | "rule" | "manual", ForwardGroupTotal>;
+}
+
+export interface ForwardGroupTotal {
+  count: number;
+  cost: number; // đồng, bỏ vị thế lỗi dữ liệu
+  pl: number; // đang giữ: theo giá đóng cửa, chưa trừ chi phí; đã bán: sau chi phí khứ hồi
+  pl_pct: number | null;
+  vs_hold: number | null; // thẻ đã bán: hơn (+) hay kém (-) giữ tiếp tới phiên mới nhất, đồng; thẻ đang giữ là null
 }
 
 export interface ForwardTest {

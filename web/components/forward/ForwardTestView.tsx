@@ -13,7 +13,7 @@ import { parseCost } from "@/components/portfolio/HoldingDialog";
 import { ApiError, deleteForwardPosition, refreshForwardTest, sellForwardPosition, undoForwardSale } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
-import type { ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
+import type { ForwardGroupTotal, ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
 import { ForwardDialog } from "./ForwardDialog";
 
 const signColor = (x: number | null | undefined) => (x == null || x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
@@ -185,6 +185,28 @@ const GROUPS: { key: Group; label: string; empty: string }[] = [
   { key: "manual", label: "Chốt thủ công", empty: "Chưa có lệnh chốt lãi, chốt lỗ thủ công." },
 ];
 
+/** Tổng của thẻ đang mở: giá vốn, lợi nhuận, và với thẻ đã bán thì hơn hay kém giữ tiếp. */
+function GroupTotal({ t, sold }: { t: ForwardGroupTotal; sold: boolean }) {
+  return (
+    <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-sunken px-4 py-2.5 text-[13px] text-muted">
+      <span>
+        Giá vốn <span className="font-mono text-fg tabular-nums">{fmtMillion(t.cost)}</span>
+      </span>
+      <span>
+        {sold ? "Lợi nhuận sau chi phí" : "Lãi lỗ tạm tính"}{" "}
+        <span className={cx("font-mono font-semibold tabular-nums", signColor(t.pl))}>{fmtMillion(t.pl, true)}</span>{" "}
+        <span className={cx("font-mono tabular-nums", signColor(t.pl_pct))}>({fmtPct2(t.pl_pct)})</span>
+      </span>
+      {sold && t.vs_hold != null && (
+        <span>
+          So với giữ tiếp tới nay{" "}
+          <span className={cx("font-mono font-semibold tabular-nums", signColor(t.vs_hold))}>{fmtMillion(t.vs_hold, true)}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 /** Nhóm của vị thế: đã bán thủ công, đã bán theo quy tắc, còn lại (đang giữ, chờ phiên sau, chưa có dữ liệu, lỗi) là đang giữ. */
 function groupOf(r: ForwardRow): Group {
   if (!r.sale) return "holding";
@@ -317,8 +339,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const reload = () => startTransition(() => router.refresh());
   const full = data.rows.length >= data.limit;
   const [group, setGroup] = useState<Group>("holding");
-  const counts = { holding: 0, rule: 0, manual: 0 };
-  for (const r of data.rows) counts[groupOf(r)] += 1;
+  const totals = data.summary.groups;
   const shown = data.rows.filter((r) => groupOf(r) === group);
   const current = GROUPS.find((g) => g.key === group)!;
 
@@ -400,11 +421,15 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
                   group === g.key ? "border-pos font-semibold text-fg" : "border-transparent text-muted hover:text-fg",
                 )}
               >
-                {g.label} <span className="font-mono text-[13px] text-faint">{fmtInt(counts[g.key])}</span>
+                {g.label} <span className="font-mono text-[13px] text-faint">{fmtInt(totals[g.key].count)}</span>
+                {totals[g.key].cost > 0 && (
+                  <span className={cx("ml-1.5 font-mono text-[13px] tabular-nums", signColor(totals[g.key].pl))}>{fmtMillion(totals[g.key].pl, true)}</span>
+                )}
               </button>
             ))}
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
+            {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
             {shown.length === 0 ? (
               <p className="m-0 py-6 text-center text-muted">{current.empty}</p>
             ) : (
