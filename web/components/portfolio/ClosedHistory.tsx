@@ -1,0 +1,215 @@
+"use client";
+
+// Chốt lãi, chốt lỗ ở Nắm giữ (#61): nút chốt cho mã đang giữ và thẻ Đã chốt (lịch sử chốt). Lịch sử dùng chung cách so
+// sánh với trang Kiểm tra quy tắc bán: so với giữ tiếp ở 5/20/60 phiên và hiện tại, so với bán ngay khi quy tắc đạt.
+// Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
+import Link from "next/link";
+import { useState, useSyncExternalStore } from "react";
+import {
+  GroupTotal,
+  ManualSell,
+  RuleChips,
+  SIDE_TEXT,
+  SORTS,
+  SaleBlock,
+  SoldComparison,
+  browserPref,
+  rulesOf,
+  signColor,
+  sortRows,
+  type Sort,
+} from "@/components/forward/ForwardTestView";
+import { Button } from "@/components/ui/Button";
+import { Card, cx } from "@/components/ui/Card";
+import { ApiError, closeHolding, reopenClosed } from "@/lib/api";
+import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
+import { symbolHref } from "@/lib/market";
+import type { ClosedHoldings, ForwardRow, HoldingOk } from "@/lib/types";
+
+/** Nút Chốt lãi / Chốt lỗ của một mã đang giữ: chốt toàn bộ số lượng, mã rời Nắm giữ và vào thẻ Đã chốt. */
+export function CloseActions({ row, onDone }: { row: HoldingOk; onDone: () => void }) {
+  const [side, setSide] = useState<"profit" | "loss" | null>(null);
+  if (side) {
+    return (
+      <ManualSell
+        title={`${SIDE_TEXT[side]} ${row.symbol}: toàn bộ ${fmtInt(row.quantity)} cp`}
+        buyDate={row.bought_on}
+        asOf={row.as_of}
+        close={row.price}
+        side={side}
+        submit={(d, p) => closeHolding(row.symbol, side, d, p)}
+        onCancel={() => setSide(null)}
+        onDone={() => {
+          setSide(null);
+          onDone();
+        }}
+      />
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="ghost" onClick={() => setSide("profit")} className="text-pos">Chốt lãi</Button>
+      <Button variant="ghost" onClick={() => setSide("loss")} className="text-neg">Chốt lỗ</Button>
+      <span className="text-xs text-faint">Ghi lệnh đã bán: mã rời Nắm giữ, thôi cảnh báo, chuyển sang thẻ Đã chốt.</span>
+    </div>
+  );
+}
+
+function ClosedCard({ row, onChanged }: { row: ForwardRow; onChanged: () => void }) {
+  const [undoing, setUndoing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function undo() {
+    setUndoing(true);
+    setError(null);
+    try {
+      await reopenClosed(row.id);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không bỏ được lệnh chốt. Thử lại sau.");
+    } finally {
+      setUndoing(false);
+    }
+  }
+
+  return (
+    <article className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <span className="flex flex-wrap items-center gap-2">
+            <Link href={symbolHref(row.symbol)} className="font-mono text-base font-semibold hover:text-pos-hover">{row.symbol}</Link>
+            <span className="rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap text-event">
+              {row.sale ? `Đã ${SIDE_TEXT[row.sale.side].toLowerCase()}` : "Không tải được dữ liệu"}
+            </span>
+          </span>
+          <span className="text-xs text-faint">
+            {fmtInt(row.quantity)} cp · mua {fmtDate(row.buy_date)} giá {fmtPrice(row.buy_price)} · giá vốn {fmtMillion(row.cost_value)}
+          </span>
+        </div>
+        {row.pl != null && (
+          <div className="text-right font-mono tabular-nums">
+            <div className={cx("text-[15px] font-semibold", signColor(row.pl))}>{fmtMillion(row.pl, true)}</div>
+            <div className={cx("text-xs", signColor(row.pl_pct))}>{fmtPct2(row.pl_pct)}</div>
+          </div>
+        )}
+      </div>
+      {row.status === "error" && (
+        <>
+          <p className="m-0 text-event">Không tải được dữ liệu: {row.error}</p>
+          <div>
+            <Button variant="ghost" disabled={undoing} onClick={() => void undo()}>{undoing ? "Đang bỏ…" : "Bỏ lệnh chốt"}</Button>
+          </div>
+        </>
+      )}
+      {row.rules.length > 0 && <RuleChips row={row} />}
+      <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} />
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+    </article>
+  );
+}
+
+// Lọc và sắp xếp nhớ ở trình duyệt này, khóa riêng với trang Kiểm tra quy tắc bán
+const sortPref = browserPref<Sort>("wyckoff.portfolio-closed.sort", "added", (v) => SORTS.some((o) => o.key === v));
+const queryPref = browserPref<string>("wyckoff.portfolio-closed.symbol", "", (v) => /^[A-Z0-9]{0,10}$/.test(v));
+const rulePref = browserPref<string>("wyckoff.portfolio-closed.rule", "", (v) => v.length <= 200);
+
+/** Thẻ Đã chốt của Nắm giữ: tổng lợi nhuận sau chi phí, so với giữ tiếp và với bán theo quy tắc, từng lệnh chốt. */
+export function ClosedHistory({ data, onChanged }: { data: ClosedHoldings | null; onChanged: () => void }) {
+  const sort = useSyncExternalStore(sortPref.subscribe, sortPref.read, sortPref.server);
+  const query = useSyncExternalStore(queryPref.subscribe, queryPref.read, queryPref.server);
+  const chosenRule = useSyncExternalStore(rulePref.subscribe, rulePref.read, rulePref.server);
+  if (!data) return <p role="alert" className="m-0 py-6 text-center text-event">Không tải được lịch sử chốt. Tải lại trang để thử lại.</p>;
+  if (data.rows.length === 0) {
+    return (
+      <p className="m-0 py-6 text-center text-muted">
+        Chưa có lệnh chốt nào. Bấm Chốt lãi hoặc Chốt lỗ ở mã đang giữ để ghi lại lệnh đã bán và so với giữ tiếp.
+      </p>
+    );
+  }
+  const q = query.trim().toUpperCase();
+  const ruleOptions = [...new Set(data.rows.flatMap((r) => rulesOf(r)))].sort((a, b) => a.localeCompare(b, "vi"));
+  const rule = ruleOptions.includes(chosenRule) ? chosenRule : "";
+  const shown = sortRows(data.rows.filter((r) => (!q || r.symbol.includes(q)) && (!rule || rulesOf(r).includes(rule))), sort);
+  const filtering = !!q || !!rule;
+  const total = data.summary.groups.sold;
+
+  return (
+    <div className="flex flex-col gap-3 sm:gap-4">
+      {total.cost > 0 && <GroupTotal t={total} sold />}
+      {data.summary.sold > 0 && (
+        <Card labelledBy="closed-cmp">
+          <h2 id="closed-cmp" className="m-0 text-sm font-semibold">So với giữ tiếp và với bán theo quy tắc</h2>
+          <SoldComparison s={data.summary} />
+          <p className="m-0 text-xs text-faint">
+            Cả hai nhánh đều trừ chi phí khứ hồi {fmtPct2(data.cost_pct).replace("+", "")}. Chỉ quy tắc theo giá (lãi, lỗ, đường trung bình,
+            khối lượng) so được với bán theo quy tắc. Đây là mô tả kết quả, không phải khuyến nghị mua bán.
+          </p>
+        </Card>
+      )}
+      {(data.rows.length > 1 || filtering) && (
+        <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+          {filtering && (
+            <span className="mr-auto flex items-center gap-2 text-[13px] text-muted">
+              Đang lọc {fmtInt(shown.length)}/{fmtInt(data.rows.length)} lệnh
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  queryPref.write("");
+                  rulePref.write("");
+                }}
+                className="h-8 px-2.5 text-[13px]"
+              >
+                Xóa bộ lọc
+              </Button>
+            </span>
+          )}
+          <label className="flex items-center gap-2 text-[13px] text-muted">
+            Mã
+            <input
+              value={query}
+              onChange={(e) => queryPref.write(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))}
+              type="search"
+              placeholder="Lọc theo mã"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={10}
+              className="h-9 w-32 rounded-lg border border-line-strong bg-surface px-2 font-mono text-[13px] text-fg outline-none placeholder:font-sans placeholder:text-faint focus:border-pos"
+            />
+          </label>
+          {ruleOptions.length > 0 && (
+            <label className="flex min-w-0 items-center gap-2 text-[13px] text-muted">
+              Quy tắc
+              <select
+                value={rule}
+                onChange={(e) => rulePref.write(e.target.value)}
+                className="h-9 max-w-[260px] min-w-0 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
+              >
+                <option value="">Tất cả quy tắc</option>
+                {ruleOptions.map((o) => <option key={o} value={o}>{o}</option>)}
+              </select>
+            </label>
+          )}
+          <label className="flex items-center gap-2 text-[13px] text-muted">
+            Sắp xếp
+            <select
+              value={sort}
+              onChange={(e) => sortPref.write(e.target.value as Sort)}
+              className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
+            >
+              {SORTS.map((o) => <option key={o.key} value={o.key}>{o.key === "added" ? "Mới chốt trước" : o.label}</option>)}
+            </select>
+          </label>
+        </div>
+      )}
+      {shown.length === 0 ? (
+        <p className="m-0 py-6 text-center text-muted">Không có lệnh chốt nào khớp bộ lọc.</p>
+      ) : (
+        shown.map((r) => <ClosedCard key={r.id} row={r} onChanged={onChanged} />)
+      )}
+      <p className="m-0 text-xs text-faint">
+        Bỏ lệnh chốt trả mã về Nắm giữ cùng số lượng, giá vốn, quy tắc và bộ quy tắc như trước khi chốt. Lịch sử chốt là dữ liệu riêng
+        của tài khoản, không gửi cho AI hay tin cảnh báo.
+      </p>
+    </div>
+  );
+}

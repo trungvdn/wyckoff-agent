@@ -104,6 +104,13 @@ python scripts/forward_test_ready.py               # tải giá của các mã �
 
 Script chỉ in mã và quy tắc, không in số lượng hay giá vốn. Nhật ký `output/forward_test.log`.
 
+## Chốt ở Nắm giữ
+
+Trang Nắm giữ (`/danh-muc`) dùng cùng cách so sánh cho lệnh bán thật của người dùng (#61): nút Chốt lãi, Chốt lỗ chốt toàn bộ
+một mã, mã rời Nắm giữ (thôi cảnh báo) và vào thẻ Đã chốt. Quy tắc riêng và bộ quy tắc gắn với mã được lưu kèm lệnh chốt
+(bảng `user_closed_positions`, `wyckoff/portfolio.py`); Bỏ lệnh chốt trả mã về Nắm giữ như trước khi chốt (bộ quy tắc đã xóa
+thì bỏ qua). Tín hiệu quy tắc được tính một lần lúc chốt, từ ngày mua tới ngày chốt, chỉ với quy tắc theo giá.
+
 ## API
 
 | Method | Đường dẫn | Nội dung |

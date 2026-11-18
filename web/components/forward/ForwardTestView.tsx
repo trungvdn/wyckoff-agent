@@ -18,7 +18,7 @@ import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
 import type { ForwardGroupTotal, ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
 import { ForwardDialog } from "./ForwardDialog";
 
-const signColor = (x: number | null | undefined) => (x == null || x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
+export const signColor = (x: number | null | undefined) => (x == null || x === 0 ? "text-muted" : x < 0 ? "text-neg" : "text-pos");
 const STATUS: Record<ForwardRow["status"], string> = {
   holding: "Đang giữ",
   sold: "Đã chốt",
@@ -37,7 +37,6 @@ function Stat({ label, value, sub, tone }: { label: string; value: string; sub?:
 }
 
 function Summary({ s, costPct }: { s: ForwardSummary; costPct: number }) {
-  const sold = s.marks.filter((m) => m.n > 0);
   return (
     <Card labelledBy="ft-sum">
       <h2 id="ft-sum" className="m-0 text-sm font-semibold">Hiệu suất đầu tư giả định</h2>
@@ -63,6 +62,19 @@ function Summary({ s, costPct }: { s: ForwardSummary; costPct: number }) {
           {s.loss_ready > 0 && <span className="font-semibold text-neg">{fmtInt(s.loss_ready)} Chốt lỗ</span>}. Bạn tự quyết chốt hay giữ.
         </p>
       )}
+      <SoldComparison s={s} />
+      <p className="m-0 text-xs text-faint">
+        Cả hai nhánh đều trừ chi phí khứ hồi {fmtPct2(costPct).replace("+", "")}. Số lệnh còn ít nên chỉ để tham khảo; đây là mô tả kết quả, không phải khuyến nghị mua bán.
+      </p>
+    </Card>
+  );
+}
+
+/** Lệnh chốt so với giữ tiếp (bảng theo mốc) và với bán ngay khi quy tắc đạt, trung bình các lệnh đã chốt. */
+export function SoldComparison({ s }: { s: ForwardSummary }) {
+  const sold = s.marks.filter((m) => m.n > 0);
+  return (
+    <>
       {sold.length > 0 && (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[520px] border-collapse text-[13px]">
@@ -97,14 +109,11 @@ function Summary({ s, costPct }: { s: ForwardSummary; costPct: number }) {
           <span className={cx("font-mono font-semibold", signColor(s.vs_rule.mean_diff_pct))}>{fmtPct2(s.vs_rule.mean_diff_pct)}</span>.
         </p>
       )}
-      <p className="m-0 text-xs text-faint">
-        Cả hai nhánh đều trừ chi phí khứ hồi {fmtPct2(costPct).replace("+", "")}. Số lệnh còn ít nên chỉ để tham khảo; đây là mô tả kết quả, không phải khuyến nghị mua bán.
-      </p>
-    </Card>
+    </>
   );
 }
 
-function MarkCell({ m }: { m: ForwardMark }) {
+export function MarkCell({ m }: { m: ForwardMark }) {
   return (
     <div className="flex min-w-0 flex-col text-[13px]" title={m.date ? `Đóng cửa ${fmtDate(m.date)}: ${fmtPrice(m.close)}` : undefined}>
       <span className="text-muted">{m.label}</span>
@@ -125,7 +134,7 @@ function MarkCell({ m }: { m: ForwardMark }) {
   );
 }
 
-function RuleChips({ row }: { row: ForwardRow }) {
+export function RuleChips({ row }: { row: ForwardRow }) {
   return (
     <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
       {row.rules.map((r) => (
@@ -144,13 +153,23 @@ function RuleChips({ row }: { row: ForwardRow }) {
   );
 }
 
-const SIDE_TEXT = { profit: "Chốt lãi", loss: "Chốt lỗ" } as const;
+export const SIDE_TEXT = { profit: "Chốt lãi", loss: "Chốt lỗ" } as const;
 const SELL_FIELD = "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[15px] text-fg outline-none focus:border-pos";
 
-/** Chốt lãi hoặc chốt lỗ bằng tay: ngày bán (mặc định phiên mới nhất) và giá bán (mặc định giá đóng cửa). */
-function ManualSell({ row, side, onCancel, onDone }: { row: ForwardRow; side: "profit" | "loss"; onCancel: () => void; onDone: () => void }) {
-  const [day, setDay] = useState(row.as_of ?? "");
-  const [price, setPrice] = useState(row.price != null ? fmtPrice(row.price) : "");
+/** Chốt lãi hoặc chốt lỗ bằng tay: ngày bán (mặc định phiên mới nhất) và giá bán (mặc định giá đóng cửa). Dùng cho vị thế
+ * giả định và cho Nắm giữ (#61); `submit` gửi lệnh lên API. */
+export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel, onDone }: {
+  title: string;
+  buyDate: string;
+  asOf: string | null;
+  close: number | null;
+  side: "profit" | "loss";
+  submit: (sellDate: string | null, sellPrice: number | null) => Promise<unknown>;
+  onCancel: () => void;
+  onDone: () => void;
+}) {
+  const [day, setDay] = useState(asOf ?? "");
+  const [price, setPrice] = useState(close != null ? fmtPrice(close) : "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -161,7 +180,7 @@ function ManualSell({ row, side, onCancel, onDone }: { row: ForwardRow; side: "p
     setSaving(true);
     setError(null);
     try {
-      await sellForwardPosition(row.id, side, day || null, p);
+      await submit(day || null, p);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
@@ -171,18 +190,18 @@ function ManualSell({ row, side, onCancel, onDone }: { row: ForwardRow; side: "p
 
   return (
     <form onSubmit={save} noValidate className="flex flex-col gap-2.5 rounded-lg border border-line-strong bg-sunken p-3">
-      <p className="m-0 text-[13px] font-semibold">{SIDE_TEXT[side]} {row.symbol} (bán giả định, không phải lệnh thật)</p>
+      <p className="m-0 text-[13px] font-semibold">{title}</p>
       <div className="grid grid-cols-2 gap-3">
         <label className="flex flex-col gap-1.5 text-[13px] text-muted">
           Ngày bán
-          <input type="date" value={day} min={row.buy_date} max={row.as_of} onChange={(e) => setDay(e.target.value)} className={cx(SELL_FIELD, "[color-scheme:dark]")} />
+          <input type="date" value={day} min={buyDate} max={asOf ?? undefined} onChange={(e) => setDay(e.target.value)} className={cx(SELL_FIELD, "[color-scheme:dark]")} />
         </label>
         <label className="flex flex-col gap-1.5 text-[13px] text-muted">
           Giá bán (nghìn đồng)
           <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Giá đóng cửa" className={SELL_FIELD} />
         </label>
       </div>
-      <p className="m-0 text-xs text-faint">Bỏ trống giá thì lấy giá đóng cửa của ngày bán; ngày nghỉ lấy phiên kế tiếp. Lợi suất trừ chi phí khứ hồi như lệnh bán theo quy tắc.</p>
+      <p className="m-0 text-xs text-faint">Bỏ trống giá thì lấy giá đóng cửa của ngày bán; ngày nghỉ lấy phiên kế tiếp. Lợi suất trừ chi phí khứ hồi như bán theo quy tắc.</p>
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" disabled={saving} onClick={onCancel}>Hủy</Button>
@@ -200,7 +219,7 @@ const GROUPS: { key: Group; label: string; empty: string }[] = [
 ];
 
 /** Tổng của thẻ đang mở: giá vốn, lợi nhuận, và với thẻ đã bán thì hơn hay kém giữ tiếp. */
-function GroupTotal({ t, sold }: { t: ForwardGroupTotal; sold: boolean }) {
+export function GroupTotal({ t, sold }: { t: ForwardGroupTotal; sold: boolean }) {
   return (
     <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-sunken px-4 py-2.5 text-[13px] text-muted">
       <span>
@@ -221,9 +240,9 @@ function GroupTotal({ t, sold }: { t: ForwardGroupTotal; sold: boolean }) {
   );
 }
 
-type Sort = "added" | "pl_desc" | "pl_asc" | "pct_desc" | "pct_asc";
+export type Sort = "added" | "pl_desc" | "pl_asc" | "pct_desc" | "pct_asc";
 
-const SORTS: { key: Sort; label: string }[] = [
+export const SORTS: { key: Sort; label: string }[] = [
   { key: "added", label: "Mới thêm trước" },
   { key: "pl_desc", label: "Lợi nhuận cao nhất (đồng)" },
   { key: "pl_asc", label: "Lợi nhuận thấp nhất (đồng)" },
@@ -233,7 +252,7 @@ const SORTS: { key: Sort; label: string }[] = [
 
 // Sắp xếp và ô lọc mã nhớ ở trình duyệt này (tiện ích riêng mỗi người xem, không lưu server). Trình duyệt chặn
 // localStorage thì vẫn đổi được trong lúc mở trang, chỉ không nhớ khi tải lại.
-function browserPref<T extends string>(key: string, fallback: T, valid: (v: string) => boolean) {
+export function browserPref<T extends string>(key: string, fallback: T, valid: (v: string) => boolean) {
   const listeners = new Set<() => void>();
   let inMemory: T | null = null;
   const read = (): T => {
@@ -269,12 +288,12 @@ const queryPref = browserPref<string>("wyckoff.forward-test.symbol", "", (v) => 
 const rulePref = browserPref<string>("wyckoff.forward-test.rule", "", (v) => v.length <= 200);
 
 /** Quy tắc để lọc: mọi quy tắc gắn với vị thế. */
-function rulesOf(r: ForwardRow): string[] {
+export function rulesOf(r: ForwardRow): string[] {
   return r.rules.map((x) => x.label);
 }
 
 /** Sắp xếp theo số API trả về; vị thế chưa có lãi lỗ (lỗi dữ liệu) luôn ở cuối. */
-function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
+export function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
   if (sort === "added") return rows;
   const pick = (r: ForwardRow) => (sort.startsWith("pl") ? r.pl : r.pl_pct);
   const dir = sort.endsWith("desc") ? -1 : 1;
@@ -385,10 +404,30 @@ function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; bus
           <Button variant="ghost" onClick={() => setSelling("loss")} className="text-neg">Chốt lỗ</Button>
         </div>
       )}
-      {canSell && selling && <ManualSell row={row} side={selling} onCancel={() => setSelling(null)} onDone={() => { setSelling(null); onChanged(); }} />}
+      {canSell && selling && (
+        <ManualSell
+          title={`${SIDE_TEXT[selling]} ${row.symbol} (bán giả định, không phải lệnh thật)`}
+          buyDate={row.buy_date}
+          asOf={row.as_of ?? null}
+          close={row.price ?? null}
+          side={selling}
+          submit={(d, p) => sellForwardPosition(row.id, selling, d, p)}
+          onCancel={() => setSelling(null)}
+          onDone={() => { setSelling(null); onChanged(); }}
+        />
+      )}
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
 
-      {row.sale && cmp && (
+      {row.sale && cmp && <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} />}
+    </article>
+  );
+}
+
+/** Lệnh chốt đã ghi: lợi suất, so với bán ngay khi quy tắc đạt, so với giữ tiếp ở từng mốc, nút Bỏ lệnh chốt. */
+export function SaleBlock({ row, undoing, onUndo }: { row: ForwardRow; undoing: boolean; onUndo: () => void }) {
+  const cmp = row.comparison;
+  if (!row.sale || !cmp) return null;
+  return (
         <div className="flex flex-col gap-2 rounded-lg bg-sunken p-3">
           <p className="m-0 text-[13px]">
             {SIDE_TEXT[row.sale.side]} ngày {fmtDate(row.sale.sell_date)} giá <span className="font-mono">{fmtPrice(row.sale.sell_price)}</span>.{" "}
@@ -412,11 +451,9 @@ function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; bus
             Chênh lệch = lệnh chốt trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn, âm: giữ tiếp có lợi hơn (không phải lỗ). Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
           </p>
           <div>
-            <Button variant="ghost" disabled={undoing} onClick={() => void undo()}>{undoing ? "Đang bỏ…" : "Bỏ lệnh chốt"}</Button>
+            <Button variant="ghost" disabled={undoing} onClick={onUndo}>{undoing ? "Đang bỏ…" : "Bỏ lệnh chốt"}</Button>
           </div>
         </div>
-      )}
-    </article>
   );
 }
 

@@ -119,7 +119,7 @@ def test_migration_chay_mot_lan_va_ghi_phien_ban(db):
     PortfolioStore(db).list()
     with db.connect() as c:
         rows = c.execute("SELECT area, version FROM schema_version ORDER BY area, version").fetchall()
-    assert [tuple(r) for r in rows] == [("portfolio", v) for v in range(1, 13)]
+    assert [tuple(r) for r in rows] == [("portfolio", v) for v in range(1, 14)]
 
 
 # ------------------------------------------------------------------ chép SQLite sang Postgres

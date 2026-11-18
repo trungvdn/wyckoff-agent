@@ -54,8 +54,9 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull, SaleError,
-                                  bars_for, price_rules_only, summary as forward_summary)
+from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
+                                  PositionsFull, Sale, SaleError, Signal, bars_for, price_rules_only, scan as ft_scan,
+                                  summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -818,6 +819,66 @@ def create_app(settings: Settings | None = None,
         except PortfolioFull as exc:
             raise full from exc
         return asdict(h)
+
+    # Chốt lãi, chốt lỗ ở Nắm giữ (#61): mã rời danh mục, lịch sử chốt so với giữ tiếp và với bán theo quy tắc như #60
+    @app.post("/api/portfolio/{symbol}/close")
+    def close_holding(symbol: str, body: ManualSale) -> dict[str, Any]:
+        sym = _symbol(symbol)
+        mine = my_portfolio()
+        h = next((x for x in mine.list() if x.symbol == sym), None)
+        if h is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        if body.sell_date is not None and body.sell_date > today:
+            raise HTTPException(422, "Ngày bán không được sau hôm nay.")
+        linked = [s for s in mine.rule_sets() if sym in s.symbols]
+        rules = price_rules_only([*mine.rules().get(sym, []), *(r for s in linked for r in s.rules)])
+        tester = forward_tester()
+        p = Position(0, sym, h.quantity, h.cost, h.bought_on, today.isoformat(), rules=tuple(rules))
+        try:
+            sale = tester.manual_sale(p, body.side, body.sell_date.isoformat() if body.sell_date else None, body.sell_price)
+            bars = tester.load_bars(sym, h.bought_on)
+        except SaleError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        until = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
+        signal = ft_scan(p, bars, tester.catalog, tester.sma_periods, until)[0]   # chỉ quy tắc theo giá, tới ngày chốt
+        cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
+                         (signal.date, signal.rule, signal.side) if signal else None, today.isoformat())
+        if cid is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side}
+
+    @app.get("/api/portfolio/closed")
+    def closed_holdings() -> dict[str, Any]:
+        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán."""
+        mine = my_portfolio()
+        sets = {x.id: x.rules for x in mine.rule_sets()}
+
+        def rules_of(c: Any) -> tuple[Rule, ...]:   # quy tắc của mã và của bộ quy tắc còn tồn tại, chỉ loại theo giá
+            return tuple(price_rules_only([*c.rules, *(r for sid in c.set_ids for r in sets.get(sid, ()))]))
+
+        positions = [Position(c.id, c.symbol, c.quantity, c.cost, c.bought_on, c.sell_date, checked_through=c.sell_date,
+                              sale=Sale(c.sell_date, c.sell_date, c.sell_price, MANUAL_RULE, c.side, True), rules=rules_of(c),
+                              signal=Signal(*c.signal) if c.signal else None)
+                     for c in mine.closed()]
+        rows = forward_tester().rows(positions)
+        return {"rows": rows, "summary": forward_summary(rows), "cost_pct": cfg.backtest.cost_pct,
+                "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None)}
+
+    @app.delete("/api/portfolio/closed/{closed_id}", status_code=204)
+    def reopen_holding(closed_id: int) -> None:
+        """Bỏ lệnh chốt: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc."""
+        user = current_user()
+        try:
+            sym = my_portfolio().reopen(closed_id, access.tier(user).portfolio_max)
+        except DuplicateHolding as exc:
+            raise HTTPException(409, f"{exc} đang có trong danh mục. Xóa hoặc chốt mã đó trước khi bỏ lệnh chốt này.") from exc
+        except PortfolioFull as exc:
+            raise CodedError(409, access.limit_message("portfolio", user, plans), "portfolio_full") from exc
+        if sym is None:
+            raise HTTPException(404, "Lệnh chốt không còn tồn tại.")
 
     # Danh sách theo dõi (#43): mọi hạng dùng được, số mã tối đa theo hạng (`watchlist_max`)
     @app.get("/api/watchlist")

@@ -636,6 +636,14 @@ export interface ForwardTest {
   notices: string[];
 }
 
+// Lịch sử chốt của Nắm giữ (#61): cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán
+export interface ClosedHoldings {
+  rows: ForwardRow[];
+  summary: ForwardSummary;
+  cost_pct: number;
+  as_of: string | null;
+}
+
 export interface NewForwardPosition {
   symbol: string;
   quantity: number;
