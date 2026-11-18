@@ -185,27 +185,27 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
               ))}
             </select>
           </label>
-          <div className="flex flex-wrap items-end gap-2">
-            {needsValue && (
-              <label className={cx(LABEL, "min-w-0 flex-1")}>
-                {spec?.value_label}
-                <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" className={FIELD} />
-              </label>
-            )}
+          <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-2">
             {needsPeriod && (
-              <label className={cx(LABEL, "w-32")}>
+              <label className={LABEL}>
                 {spec?.period_label}
                 <input value={period} onChange={(e) => setPeriod(e.target.value)} inputMode="numeric" autoComplete="off" className={FIELD} />
               </label>
             )}
+            {needsValue && (
+              <label className={LABEL}>
+                {spec?.value_label}
+                <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" className={FIELD} />
+              </label>
+            )}
             {spec?.below_options && (
               <>
-                <label className={cx(LABEL, "min-w-0 flex-1")}>
+                <label className={LABEL}>
                   Khối lượng từ (lần TB20 phiên)
                   <input value={volMin} onChange={(e) => setVolMin(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Bỏ trống: không xét" className={cx(FIELD, "placeholder:font-sans placeholder:text-xs placeholder:text-faint")} />
                 </label>
-                <label className={cx(LABEL, "w-32")}>
-                  Số phiên dưới
+                <label className={LABEL}>
+                  Số phiên nằm dưới liên tục
                   <input value={minSessions} onChange={(e) => setMinSessions(e.target.value)} inputMode="numeric" autoComplete="off" className={FIELD} />
                 </label>
               </>
@@ -219,7 +219,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
                 </select>
               </label>
             )}
-            <Button variant="ghost" onClick={addRule}>Thêm quy tắc</Button>
+            <Button variant="ghost" onClick={addRule} className={cx("h-11", fixedSide && "sm:col-span-2")}>Thêm quy tắc</Button>
           </div>
           {spec?.value_hint && <p className="m-0 text-xs text-faint">{spec.value_hint}</p>}
           {picked.length > 0 && (
