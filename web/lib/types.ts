@@ -537,6 +537,9 @@ export interface ForwardRuleState {
   value: number | null;
   side: "profit" | "loss";
   label: string;
+  vol_min: number; // đóng cửa dưới: khối lượng phiên đầu tiên dưới mức từ bấy nhiêu lần TB20 phiên (0: không xét)
+  min_sessions: number;
+  period: number; // chu kỳ SMA tự chọn (0: SMA mặc định)
   met?: boolean;
   near?: boolean;
   gap_pct?: number | null;
@@ -604,7 +607,7 @@ export interface NewForwardPosition {
   quantity: number;
   buy_price: number;
   buy_date: string;
-  rules: { kind: string; value: number | null; side?: "profit" | "loss"; vol_min?: number; min_sessions?: number }[];
+  rules: { kind: string; value: number | null; side?: "profit" | "loss"; vol_min?: number; min_sessions?: number; period?: number | null }[];
   rule_set_id?: number | null;
 }
 
@@ -704,6 +707,10 @@ export interface RuleCatalogGroup {
     line?: string;
     fixed_side?: "profit" | "loss";
     below_options?: boolean; // có thêm ô khối lượng và số phiên nằm dưới
+    period_label?: string; // SMA chu kỳ tự chọn (Kiểm tra quy tắc bán, #60)
+    default_period?: number;
+    period_min?: number;
+    period_max?: number;
   }[];
 }
 

@@ -19,7 +19,7 @@ from typing import Any, Callable, Iterator
 import pandas as pd
 
 from wyckoff.backtest.exits import LOOKBACK, SMA_PERIODS, bars_from_frame
-from wyckoff.db import Conn, Database, sql_step
+from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.portfolio import PRICE_UNIT_VND, Holding, Rule, evaluate_rule, rule_label
 
 MAX_POSITIONS = 50      # số vị thế giả định tối đa của một người dùng; mọi hạng gói như nhau
@@ -58,7 +58,31 @@ MIGRATIONS = [
                  vol_min DOUBLE PRECISION NOT NULL DEFAULT 0,
                  min_sessions INTEGER NOT NULL DEFAULT 1)""",
              "CREATE INDEX IF NOT EXISTS ft_rules_position ON ft_rules (user_key, position_id)"),
+    add_column_step(2, "chu kỳ SMA tự chọn của quy tắc", "ft_rules", "period", "INTEGER NOT NULL DEFAULT 0"),
 ]
+
+SMA_PERIOD_RANGE = (2, 250)   # chu kỳ SMA tự chọn; LOOKBACK (260 phiên) đủ để tính
+
+
+@dataclass(frozen=True)
+class FtRule(Rule):
+    """Quy tắc của vị thế giả định. `period` > 0 (chỉ với `below_sma_fast`): đường SMA chu kỳ tự chọn thay cho SMA mặc định."""
+    period: int = 0
+
+
+def _eval(rule: Rule, holding: Holding, view: dict[str, Any], catalog: list[dict[str, Any]],
+          sma_periods: tuple[int, int]) -> dict[str, Any]:
+    period = getattr(rule, "period", 0)
+    if period and rule.kind == "below_sma_fast":
+        sma_periods = (period, sma_periods[1])
+    return evaluate_rule(rule, holding, view, None, catalog, sma_periods)
+
+
+def label_of(rule: Rule, catalog: list[dict[str, Any]], sma_periods: tuple[int, int] = SMA_PERIODS) -> str:
+    """Tên quy tắc như trang Danh mục; SMA tự chọn thì thay chu kỳ mặc định bằng chu kỳ đã chọn."""
+    label = rule_label(rule, catalog)
+    period = getattr(rule, "period", 0)
+    return label.replace(f"SMA{sma_periods[0]}", f"SMA{period}", 1) if period and rule.kind == "below_sma_fast" else label
 
 
 class PositionsFull(ValueError):
@@ -116,13 +140,13 @@ class ForwardTestStore:
             rows = c.execute("SELECT id, symbol, quantity, buy_price, buy_date, created, checked_through, signal_date, "
                              "sell_date, sell_price, sell_rule, sell_side FROM ft_positions WHERE user_key = ? "
                              "ORDER BY buy_date DESC, id DESC", (self.user,)).fetchall()
-            rules = c.execute("SELECT id, position_id, kind, value, side, vol_min, min_sessions FROM ft_rules "
+            rules = c.execute("SELECT id, position_id, kind, value, side, vol_min, min_sessions, period FROM ft_rules "
                               "WHERE user_key = ? ORDER BY id", (self.user,)).fetchall()
         symbols = {int(r[0]): r[1] for r in rows}
-        by_pos: dict[int, list[Rule]] = {}
+        by_pos: dict[int, list[Rule]] = {}   # FtRule
         for r in rules:
             pid = int(r[1])
-            by_pos.setdefault(pid, []).append(Rule(int(r[0]), symbols.get(pid, ""), r[2], r[3], r[4], False, float(r[5]), int(r[6])))
+            by_pos.setdefault(pid, []).append(FtRule(int(r[0]), symbols.get(pid, ""), r[2], r[3], r[4], False, float(r[5]), int(r[6]), int(r[7])))
         out = []
         for r in rows:
             sale = Sale(r[7], r[8], float(r[9]), r[10], r[11]) if r[8] is not None else None
@@ -139,9 +163,10 @@ class ForwardTestStore:
                     raise PositionsFull(symbol)
             pid = c.insert("INSERT INTO ft_positions (user_key, symbol, quantity, buy_price, buy_date, created) "
                            "VALUES (?, ?, ?, ?, ?, ?)", (self.user, symbol, quantity, buy_price, buy_date, created))
-            c.executemany("INSERT INTO ft_rules (user_key, position_id, kind, value, side, vol_min, min_sessions) "
-                          "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                          [(self.user, pid, r.kind, r.value, r.side, r.vol_min, r.min_sessions) for r in rules])
+            c.executemany("INSERT INTO ft_rules (user_key, position_id, kind, value, side, vol_min, min_sessions, period) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                          [(self.user, pid, r.kind, r.value, r.side, r.vol_min, r.min_sessions, getattr(r, "period", 0))
+                           for r in rules])
         return next(p for p in self.list() if p.id == pid)
 
     def delete(self, position_id: int) -> bool:
@@ -195,9 +220,9 @@ def scan(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
     lo = max(0, s - LOOKBACK)
     for j in range(first, len(bars)):
         view = {"bars": bars[lo:j + 1]}
-        met = [r for r in p.rules if evaluate_rule(r, holding, view, None, catalog, sma_periods)["met"]]
+        met = [r for r in p.rules if _eval(r, holding, view, catalog, sma_periods)["met"]]
         if met:
-            return j, " · ".join(rule_label(r, catalog) for r in met), met[0].side, bars[j - 1]["t"] if j > first else p.checked_through
+            return j, " · ".join(label_of(r, catalog, sma_periods) for r in met), met[0].side, bars[j - 1]["t"] if j > first else p.checked_through
     return None, None, None, bars[-1]["t"]
 
 
@@ -259,7 +284,8 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
     row: dict[str, Any] = {
         "id": p.id, "symbol": p.symbol, "quantity": p.quantity, "buy_price": p.buy_price, "buy_date": p.buy_date,
         "as_of": last["t"], "price": last["c"], "cost_value": cost_value, "error": None,
-        "rules": [{"id": r.id, "kind": r.kind, "value": r.value, "side": r.side, "label": rule_label(r, catalog)} for r in p.rules],
+        "rules": [{"id": r.id, "kind": r.kind, "value": r.value, "side": r.side, "label": label_of(r, catalog, sma_periods),
+                   "vol_min": r.vol_min, "min_sessions": r.min_sessions, "period": getattr(r, "period", 0)} for r in p.rules],
         "sale": None, "pending": outcome["pending"], "comparison": None,
     }
     if sale is not None:
@@ -283,7 +309,7 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
 
 def _status(rule: Rule, holding: Holding, view: dict[str, Any], catalog: list[dict[str, Any]],
             sma_periods: tuple[int, int]) -> dict[str, Any]:
-    ev = evaluate_rule(rule, holding, view, None, catalog, sma_periods)
+    ev = _eval(rule, holding, view, catalog, sma_periods)
     return {"met": bool(ev["met"]), "near": bool(ev["near"]), "gap_pct": _round(ev["gap_pct"]), "threshold": _round(ev["threshold"]),
             "note": ev["note"]}
 

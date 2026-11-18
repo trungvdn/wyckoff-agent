@@ -19,6 +19,9 @@ interface Picked {
   value: number | null;
   label: string;
   side: "profit" | "loss";
+  period: number | null;
+  volMin: number;
+  minSessions: number;
 }
 
 /** "-4", "5,5", "5.5" -> số; không phải số -> null. */
@@ -38,6 +41,9 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
   const [kind, setKind] = useState(kinds[0]?.kind ?? "");
   const [value, setValue] = useState(kinds[0]?.default_value != null ? String(kinds[0].default_value) : "");
   const [side, setSide] = useState<"profit" | "loss">("loss");
+  const [period, setPeriod] = useState("");
+  const [volMin, setVolMin] = useState("");
+  const [minSessions, setMinSessions] = useState("1");
   const [picked, setPicked] = useState<Picked[]>([]);
   const [setId, setSetId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +56,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
 
   const spec = kinds.find((k) => k.kind === kind);
   const needsValue = !!spec?.value_label;
+  const needsPeriod = !!spec?.period_label;
   const fixedSide = spec?.fixed_side;
   const q = parseQuantity(quantity);
   const c = parseCost(price);
@@ -58,17 +65,40 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
     const s = kinds.find((k) => k.kind === next);
     setKind(next);
     setValue(s?.default_value != null ? String(s.default_value).replace(".", ",") : "");
+    setPeriod(s?.default_period != null ? String(s.default_period) : "");
+    setVolMin("");
+    setMinSessions("1");
   }
 
   function addRule() {
     if (!spec) return;
     const v = needsValue || value.trim() ? parseRuleValue(value) : null;
     if (needsValue && v === null) return setError("Nhập giá trị của quy tắc.");
-    if (picked.some((p) => p.kind === kind && p.value === v)) return setError("Quy tắc này đã có trong danh sách.");
     if (picked.length >= data.rule_limit) return setError(`Tối đa ${data.rule_limit} quy tắc cho một vị thế.`);
-    const label = needsValue && v !== null ? `${spec.label.replace(/\s*\(.*\)$/, "")} ${v}` : spec.label;
+    let n: number | null = null;
+    if (needsPeriod) {
+      n = /^\d+$/.test(period.trim()) ? Number(period.trim()) : null;
+      const [lo, hi] = [spec.period_min ?? 2, spec.period_max ?? 250];
+      if (n === null || n < lo || n > hi) return setError(`Chu kỳ SMA là số nguyên từ ${lo} đến ${hi} phiên.`);
+    }
+    let vol = 0;
+    let sessions = 1;
+    if (spec.below_options) {
+      vol = volMin.trim() ? (parseRuleValue(volMin) ?? -1) : 0;
+      if (vol < 0 || vol > 100) return setError("Khối lượng tính bằng số lần trung bình 20 phiên, từ 0 đến 100.");
+      sessions = /^\d+$/.test(minSessions.trim()) ? Number(minSessions.trim()) : 0;
+      if (sessions < 1 || sessions > 250) return setError("Số phiên nằm dưới là số nguyên từ 1 đến 250.");
+    }
+    const key = (p: { kind: string; value: number | null; period: number | null; volMin: number; minSessions: number }) =>
+      `${p.kind}|${p.value}|${p.period}|${p.volMin}|${p.minSessions}`;
+    const item = { kind, value: v, period: n, volMin: vol, minSessions: sessions };
+    if (picked.some((p) => key(p) === key(item))) return setError("Quy tắc này đã có trong danh sách.");
+    const base = spec.line
+      ? `Đóng cửa dưới ${spec.line}${n ?? ""}${v ? ` ${Math.abs(v)}%` : ""}`
+      : needsValue && v !== null ? `${spec.label.replace(/\s*\(.*\)$/, "")} ${v}` : spec.label;
+    const label = `${base}${vol ? ` · khối lượng từ ${vol} lần TB20` : ""}${sessions > 1 ? ` · ${sessions} phiên` : ""}`;
     setError(null);
-    setPicked([...picked, { kind, value: v, label, side: fixedSide ?? side }]);
+    setPicked([...picked, { ...item, label, side: fixedSide ?? side }]);
   }
 
   async function submit(e: FormEvent) {
@@ -84,7 +114,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
     try {
       await addForwardPosition({
         symbol: s, quantity: q, buy_price: c, buy_date: buyDate,
-        rules: picked.map((p) => ({ kind: p.kind, value: p.value, side: p.side })),
+        rules: picked.map((p) => ({ kind: p.kind, value: p.value, side: p.side, period: p.period, vol_min: p.volMin, min_sessions: p.minSessions })),
         rule_set_id: setId,
       });
       onSaved();
@@ -161,6 +191,24 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
                 {spec?.value_label}
                 <input value={value} onChange={(e) => setValue(e.target.value)} inputMode="decimal" autoComplete="off" className={FIELD} />
               </label>
+            )}
+            {needsPeriod && (
+              <label className={cx(LABEL, "w-32")}>
+                {spec?.period_label}
+                <input value={period} onChange={(e) => setPeriod(e.target.value)} inputMode="numeric" autoComplete="off" className={FIELD} />
+              </label>
+            )}
+            {spec?.below_options && (
+              <>
+                <label className={cx(LABEL, "min-w-0 flex-1")}>
+                  Khối lượng từ (lần TB20 phiên)
+                  <input value={volMin} onChange={(e) => setVolMin(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Bỏ trống: không xét" className={cx(FIELD, "placeholder:font-sans placeholder:text-xs placeholder:text-faint")} />
+                </label>
+                <label className={cx(LABEL, "w-32")}>
+                  Số phiên dưới
+                  <input value={minSessions} onChange={(e) => setMinSessions(e.target.value)} inputMode="numeric" autoComplete="off" className={FIELD} />
+                </label>
+              </>
             )}
             {!fixedSide && (
               <label className={LABEL}>

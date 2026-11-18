@@ -175,7 +175,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
 | GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows`, `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
-| POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}` (409 `forward_full`) |
+| POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, và `period` với `below_sma_n` (SMA chu kỳ tự chọn); 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
 | POST | `/api/forward-test/refresh` | `{confirm: true}`: quét và ghi các lệnh bán giả định mới |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |

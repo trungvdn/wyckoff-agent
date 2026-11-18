@@ -54,7 +54,8 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull,
+from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, SMA_PERIOD_RANGE, ForwardTester, ForwardTestStore,
+                                  FtRule, PositionsFull,
                                   bars_for, price_rules_only, summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
@@ -149,7 +150,8 @@ class WatchBody(BaseModel):
 
 
 class ForwardRule(BaseModel):
-    kind: str = Field(max_length=32)
+    kind: str = Field(max_length=32)   # `below_sma_n`: đóng cửa dưới SMA chu kỳ `period` tự chọn
+    period: int | None = None
     value: float | None = None
     side: Literal["profit", "loss"] | None = None
     vol_min: float = Field(default=0.0, ge=0)
@@ -859,6 +861,11 @@ def create_app(settings: Settings | None = None,
         out = []
         for g in store.rule_catalog():
             kinds = [k for k in g["kinds"] if k["kind"] in PRICE_KINDS]
+            sma = next((k for k in kinds if k["kind"] == "below_sma_fast"), None)
+            if sma:   # SMA chu kỳ tự chọn, cùng điều kiện biên độ, khối lượng và số phiên nằm dưới
+                kinds.insert(kinds.index(sma) + 1, {**sma, "kind": "below_sma_n", "label": "Đóng cửa dưới SMA chu kỳ tự chọn",
+                                                    "line": "SMA", "period_label": "Chu kỳ SMA (phiên)", "default_period": 9,
+                                                    "period_min": SMA_PERIOD_RANGE[0], "period_max": SMA_PERIOD_RANGE[1]})
             if kinds:
                 out.append({**g, "kinds": kinds})
         return out
@@ -881,17 +888,26 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày mua không được sau hôm nay.")
         rules: list[Rule] = []
         for r in body.rules:
-            value = checked_rule(r.kind, r.value, r.vol_min, r.min_sessions)
-            if r.kind not in PRICE_KINDS:
+            kind, period = r.kind, 0
+            if kind == "below_sma_n":
+                lo, hi = SMA_PERIOD_RANGE
+                if r.period is None or not lo <= r.period <= hi:
+                    raise HTTPException(422, f"Chu kỳ SMA là số nguyên từ {lo} đến {hi} phiên.")
+                kind, period = "below_sma_fast", r.period
+            elif r.period is not None:
+                raise HTTPException(422, "Chỉ quy tắc SMA chu kỳ tự chọn có chu kỳ.")
+            value = checked_rule(kind, r.value, r.vol_min, r.min_sessions)
+            if kind not in PRICE_KINDS:
                 raise HTTPException(422, "Loại quy tắc này chưa dùng được khi kiểm tra quy tắc bán (cần dữ liệu cấu trúc hoặc chỉ số).")
-            rules.append(Rule(0, sym, r.kind, value, normalize_rule_side(r.kind, r.side), False, r.vol_min, r.min_sessions))
+            rules.append(FtRule(0, sym, kind, value, normalize_rule_side(kind, r.side), False, r.vol_min, r.min_sessions, period))
         if body.rule_set_id is not None:
             chosen = my_portfolio().rule_set(body.rule_set_id)
             if chosen is None:
                 raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
             rules += [Rule(0, sym, r.kind, r.value, r.side, False, r.vol_min, r.min_sessions) for r in price_rules_only(list(chosen.rules))]
-        seen: set[tuple[str, float | None]] = set()
-        rules = [r for r in rules if not ((r.kind, r.value) in seen or seen.add((r.kind, r.value)))]
+        seen: set[tuple] = set()
+        keyed = [(r, (r.kind, r.value, r.vol_min, r.min_sessions, getattr(r, "period", 0))) for r in rules]
+        rules = [r for r, k in keyed if not (k in seen or seen.add(k))]
         if not rules:
             raise HTTPException(422, "Chọn ít nhất một quy tắc bán.")
         if len(rules) > MAX_RULES:

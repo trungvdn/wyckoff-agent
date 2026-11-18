@@ -7,7 +7,7 @@ import pytest
 from tests.test_accounts import make, new_user
 from tests.test_auth import agree, login
 from wyckoff.backtest.exits import make_catalog
-from wyckoff.forward_test import (MAX_POSITIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, advance,
+from wyckoff.forward_test import (MAX_POSITIONS, FtRule, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, advance,
                                   comparison, summary)
 from wyckoff.portfolio import Rule
 
@@ -119,6 +119,24 @@ def test_ma_loi_du_lieu_van_hien():
     assert summary(rows)["count"] == 1 and summary(rows)["cost"] == 0
 
 
+def sma_bars(drop_vr: float) -> list[dict]:
+    bars = bars_of([10.0] * 12 + [9.5, 9.4, 9.3], [10.0] * 12 + [10.0, 9.5, 9.4])
+    bars[12]["vr"] = drop_vr          # phiên đầu tiên đóng cửa dưới đường SMA
+    return bars
+
+
+SMA9 = FtRule(5, "ABC", "below_sma_fast", -3, "loss", False, 1.5, 1, 9)
+
+
+def test_dong_cua_duoi_sma_tu_chon_kem_khoi_luong():
+    """Đóng cửa dưới SMA9 biên độ -3% và khối lượng từ 1,5 lần TB20 phiên: chỉ đạt khi phiên đầu tiên dưới đường đủ khối lượng."""
+    out = advance(position([SMA9]), sma_bars(2.0), CATALOG)
+    assert out["sale"].signal_date == "2026-01-21" and out["sale"].rule == "Đóng cửa dưới SMA9 3% · khối lượng từ 1,5 lần"
+    assert advance(position([SMA9]), sma_bars(1.0), CATALOG)["sale"] is None      # khối lượng 1,0 lần: chưa đạt
+    sma5 = FtRule(6, "ABC", "below_sma_fast", -3, "loss", False, 1.5, 1, 5)       # chu kỳ khác cho đường khác
+    assert advance(position([sma5]), sma_bars(2.0), CATALOG)["sale"] is not None
+
+
 # ------------------------------------------------------------------ store
 
 def test_store_tach_nguoi_dung_va_gioi_han(db):
@@ -188,6 +206,25 @@ def test_api_kiem_tra_dau_vao(tmp_path, db_url):
     assert c.post("/api/forward-test", json={**BODY, "buy_date": "2999-01-01"}).status_code == 422
     assert c.post("/api/forward-test", json={**BODY, "buy_price": -1}).status_code == 422
     assert c.post("/api/forward-test", json={**BODY, "rule_set_id": 99999}).status_code == 404
+
+
+def test_api_sma_tu_chon_va_khoi_luong(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    sma = {"kind": "below_sma_n", "period": 9, "value": -3, "vol_min": 1.5}
+    assert c.post("/api/forward-test", json={**BODY, "rules": [sma]}).status_code == 201
+    row = c.get("/api/forward-test").json()["rows"][0]
+    got = row["rules"][0]
+    assert got["label"].startswith("Đóng cửa dưới SMA9 3%") and "khối lượng từ 1,5 lần" in got["label"]
+    assert (got["period"], got["vol_min"], got["min_sessions"], got["kind"]) == (9, 1.5, 1, "below_sma_fast")
+    kinds = [k["kind"] for g in c.get("/api/forward-test").json()["rule_catalog"] for k in g["kinds"]]
+    assert "below_sma_n" in kinds and "below_sma_fast" in kinds
+    for bad in ({**sma, "period": 1}, {**sma, "period": 999}, {"kind": "below_sma_n", "value": -3},
+                {"kind": "loss_pct", "value": 5, "period": 9}):
+        assert c.post("/api/forward-test", json={**BODY, "rules": [bad]}).status_code == 422
+    two = [sma, {**sma, "period": 20}, sma]                                     # trùng hoàn toàn thì gộp, khác chu kỳ thì giữ
+    assert c.post("/api/forward-test", json={**BODY, "rules": two}).status_code == 201
+    assert len(c.get("/api/forward-test").json()["rows"][0]["rules"]) == 2
 
 
 def test_api_chep_bo_quy_tac(tmp_path, db_url):
