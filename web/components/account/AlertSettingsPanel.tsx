@@ -184,6 +184,13 @@ export function AlertSettingsPanel() {
               disabled={busy}
               onChange={(v) => void save({ near_enabled: v })}
             />
+            <Switch
+              label="Vị thế giả định đạt quy tắc"
+              note="Báo một lần khi vị thế ở trang Kiểm tra quy tắc bán đạt quy tắc chốt lãi hoặc chốt lỗ; chỉ mã, quy tắc và ngày."
+              checked={settings.forward_enabled}
+              disabled={busy}
+              onChange={(v) => void save({ forward_enabled: v })}
+            />
           </Card>
         </>
       )}

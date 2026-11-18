@@ -19,6 +19,8 @@ from wyckoff.config import Config, load_config
 from wyckoff.db import Database, open_database
 from wyckoff.market import relative_strength
 from wyckoff.pipeline import analyze
+from wyckoff.forward_test import ForwardTester, bars_for
+from wyckoff.indicators.core import add_indicators
 from wyckoff.portfolio import Holding, PortfolioStore, Rule, RuleSet, error_row, holding_row, portfolio_view, rule_catalog
 from wyckoff.watchlist import Watch, error_watch_row, watch_row
 from wyckoff.scanner import ScanProgress, scan_row
@@ -211,6 +213,15 @@ class AnalysisStore:
     def rule_catalog(self) -> list[dict[str, Any]]:
         ind = self.cfg.indicators
         return rule_catalog(self.sma_periods, (ind.ema_fast, ind.ema_slow))
+
+    def forward_tester(self) -> ForwardTester:
+        """Kiểm tra quy tắc bán (#60): nến 1D từ 420 ngày trước ngày mua (đủ cho SMA tự chọn) tới phiên mới nhất trong cache.
+        Dùng chung cho API và `scripts/send_alerts.py` (#64)."""
+        def load(symbol: str, buy_date: str) -> list[dict[str, Any]]:
+            start = (pd.Timestamp(buy_date) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")
+            df = load_ohlcv(symbol, "1D", self.cfg, start=start, cache_dir=self.settings.cache_dir)
+            return bars_for(add_indicators(df, self.cfg.indicators))
+        return ForwardTester(load, self.rule_catalog(), self.cfg.backtest.cost_pct, self.sma_periods)
 
     def holding_row(self, h: Holding, rules: list[Rule], rule_sets: list[RuleSet] | None = None) -> dict[str, Any]:
         catalog = self.rule_catalog()

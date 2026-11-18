@@ -18,7 +18,6 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
-import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
 from pydantic import BaseModel, Field, field_validator
@@ -44,9 +43,8 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
-from wyckoff.indicators.core import add_indicators
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
-                             load_ohlcv, run_analysis)
+                             run_analysis)
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -55,7 +53,7 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
-                                  PositionsFull, Sale, SaleError, Signal, bars_for, price_rules_only, scan as ft_scan,
+                                  PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
                                   summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
@@ -199,6 +197,7 @@ class AlertSettingsBody(BaseModel):
     telegram_enabled: bool | None = None
     email_enabled: bool | None = None
     near_enabled: bool | None = None
+    forward_enabled: bool | None = None   # #64: vị thế giả định đạt quy tắc
 
 
 class FilterFields(BaseModel):
@@ -457,7 +456,7 @@ def create_app(settings: Settings | None = None,
                              "via_env": not cfg.telegram_chat_id and env is not None},
                 "email": {"address": email, "available": bool(email) and alert_mailer is not None, "enabled": cfg.email_enabled,
                           "smtp": alert_mailer is not None},
-                "near_enabled": cfg.near_enabled}
+                "near_enabled": cfg.near_enabled, "forward_enabled": cfg.forward_enabled}
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -940,11 +939,7 @@ def create_app(settings: Settings | None = None,
 
     # Kiểm tra quy tắc bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:
-        def load(symbol: str, buy_date: str) -> list[dict[str, Any]]:
-            start = (pd.Timestamp(buy_date) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")
-            df = load_ohlcv(symbol, "1D", cfg, start=start, cache_dir=settings.cache_dir)
-            return bars_for(add_indicators(df, cfg.indicators))
-        return ForwardTester(load, store.rule_catalog(), cfg.backtest.cost_pct, store.sma_periods)
+        return store.forward_tester()
 
     def forward_catalog() -> list[dict[str, Any]]:
         out = []
@@ -1083,7 +1078,7 @@ def create_app(settings: Settings | None = None,
             if not my_email():
                 raise HTTPException(422, "Tài khoản chưa có email đã xác minh.")
         my_channels().update(telegram_enabled=body.telegram_enabled, email_enabled=body.email_enabled,
-                             near_enabled=body.near_enabled)
+                             near_enabled=body.near_enabled, forward_enabled=body.forward_enabled)
         return alert_settings_view()
 
     @app.post("/api/alerts/telegram/link")

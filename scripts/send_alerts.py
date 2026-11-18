@@ -2,10 +2,11 @@
 
 Chạy trên máy có nguồn dữ liệu, sau 15:00, hoặc trên VM Azure bằng `exec api ... --no-update` trên giá do máy cá nhân đẩy lên
 (deploy/wyckoff-alerts.timer, docs/alerts.md#trên-vm-azure). Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44). Tài khoản không có gói mở tính năng danh mục
-(#36, `portfolio` trong `tiers` của config/plans.yaml) thì bỏ qua; dữ liệu và cài đặt của họ vẫn giữ.
+(#36, `portfolio` trong `tiers` của config/plans.yaml) thì không nhận phần Nắm giữ; dữ liệu và cài đặt của họ vẫn giữ. Vị thế giả định
+đạt quy tắc lần đầu (#64, trang Kiểm tra quy tắc bán, mọi gói) được báo thêm một lần nếu công tắc của người dùng đang bật.
 
     python scripts/send_alerts.py                       # chạy một lượt cho mọi tài khoản có kênh nhận
-    python scripts/send_alerts.py --dry-run             # in tin của từng tài khoản, không gửi, không lưu trạng thái
+    python scripts/send_alerts.py --dry-run             # in tin của từng tài khoản, không gửi, không lưu trạng thái đã báo
     python scripts/send_alerts.py --dry-run --no-update # như trên, không tải giá
     python scripts/send_alerts.py --test                # gửi một tin thử
     python scripts/send_alerts.py --chat-id             # xem chat ID sau khi đã nhắn cho bot
@@ -26,6 +27,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wyckoff.alert_channels import ChannelStore, sync_telegram_links, user_channels  # noqa: E402
 from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_default, run_alerts,  # noqa: E402
                             telegram_bot_from_env, telegram_from_env)
+from wyckoff.alerts import forward_lines  # noqa: E402
+from wyckoff.forward_test import ForwardTestStore  # noqa: E402
 from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
@@ -36,7 +39,8 @@ def _sender() -> TelegramSender | None:
     return TelegramSender(token, chat_id) if token and chat_id else None
 
 
-STATUS_TEXT = {"quiet": "Không có gì mới.", "no_holdings": "Danh mục trống.", "dry_run": "Không có gì mới."}
+STATUS_TEXT = {"quiet": "Không có gì mới.", "no_holdings": "Danh mục trống, không có vị thế giả định mới đạt quy tắc.",
+               "dry_run": "Không có gì mới."}
 
 
 def run_once(*, dry_run: bool, no_update: bool) -> int:
@@ -78,26 +82,32 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             logger.warning("Không đọc được tin của bot: %s", exc)
 
     portfolios = PortfolioStore(db, owner, owner)
+    forwards = ForwardTestStore(db, owner)
     jobs = []
     for login, email in users:
-        if not access.allows(login, "portfolio"):   # hết hạn hoặc không có gói: không gửi, không đổi trạng thái đã báo
-            logger.info("Bỏ qua một tài khoản: gói không có cảnh báo danh mục")
+        prefs = channel_store.for_user(login).settings()
+        # Hết hạn hoặc không có gói: không báo phần Nắm giữ, không đổi trạng thái đã báo của nó. Kiểm tra quy tắc bán mở cho
+        # mọi gói (#60) nên phần vị thế giả định (#64) vẫn báo nếu công tắc bật
+        allowed = access.allows(login, "portfolio")
+        holdings = portfolios.for_user(login)
+        symbols = {h.symbol for h in holdings.list() if h.alerts_enabled} if allowed else set()
+        ft = forwards.for_user(login) if prefs.forward_enabled else None
+        ft_symbols = {p.symbol for p in ft.list() if p.sale is None} if ft is not None else set()
+        if not allowed and not ft_symbols:
+            logger.info("Bỏ qua một tài khoản: gói không có cảnh báo danh mục, không có vị thế giả định cần báo")
             if dry_run:
                 print(f"== {login}: bỏ qua, không có gói mở cảnh báo danh mục ==")
             continue
-        prefs = channel_store.for_user(login).settings()
         channels = user_channels(prefs, bot=bot, env_sender=env_sender if login == owner else None,
                                  mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)
-        holdings = portfolios.for_user(login)
-        symbols = {h.symbol for h in holdings.list() if h.alerts_enabled}
-        if channels or (dry_run and symbols):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
-            jobs.append((login, prefs, channels, holdings, symbols))
+        if channels or (dry_run and (symbols or ft_symbols)):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
+            jobs.append((login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols))
     if not jobs:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
         return 2
 
-    wanted = set().union(*(symbols for *_, symbols in jobs))
+    wanted = set().union(*(job[4] | job[7] for job in jobs))
     failed: set[str] = set()
     indices = index_symbols(cfg)
     if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
@@ -108,19 +118,30 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     cfg = replace(cfg, data=replace(cfg.data, offline=True))
     store = AnalysisStore(settings, cfg, lambda: (None, "job cảnh báo không dùng LLM"))
     errors = 0
-    for login, prefs, channels, holdings, symbols in jobs:
+    for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:
             print(f"== {login} ({names}) ==")
-        problems = [f"{s}: không cập nhật được giá" for s in sorted(failed & (symbols | indices))]
+        problems = [f"{s}: không cập nhật được giá" for s in sorted(failed & ((symbols | indices) if allowed else ft_symbols))]
+        lines, alerted, ft_as_of = [], [], None
+        if ft is not None and ft_symbols:
+            # Quét như khi mở trang (lưu tiến độ và tín hiệu, là bộ nhớ đệm), rồi lấy tín hiệu chưa báo
+            rows = store.forward_tester().rows(ft.list(), ft)
+            ft_as_of = max((r["as_of"] for r in rows if r.get("as_of")), default=None)
+            pending = ft.unalerted_signals()
+            lines = forward_lines([(sym, sig) for _, sym, sig in pending])
+            alerted = [pid for pid, *_ in pending]
+        view = store.portfolio(holdings) if allowed else {"rows": []}
         try:
-            result = run_alerts(store.portfolio(holdings), holdings, None, channels=channels, dry_run=dry_run,
-                                include_near=prefs.near_enabled, extra_problems=problems)
+            result = run_alerts(view, holdings, None, channels=channels, dry_run=dry_run,
+                                include_near=prefs.near_enabled, extra_problems=problems, forward=lines, forward_as_of=ft_as_of)
         except AlertSendError as exc:   # lỗi của một tài khoản không dừng các tài khoản khác; lần sau gửi lại
             errors += 1
             logger.error("Không gửi được cho một tài khoản (%s): %s", names, exc)
             print(f"Không gửi được: {exc}", file=sys.stderr)
             continue
+        if result.status == "sent" and alerted:   # chỉ đánh dấu sau khi gửi được; chạy thử không đánh dấu
+            ft.mark_alerted(alerted)
         logger.info("Kết quả (%s): %s", names, result.status)
         print(result.text or STATUS_TEXT.get(result.status, result.status))
     return 1 if errors else 0

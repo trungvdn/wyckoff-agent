@@ -71,6 +71,10 @@ MIGRATIONS = [
              """UPDATE ft_positions SET rule_signal_date = signal_date, rule_signal_rule = sell_rule, rule_signal_side = sell_side,
                     signal_date = NULL, sell_date = NULL, sell_price = NULL, sell_rule = NULL, sell_side = NULL
                 WHERE sell_manual = 0 AND sell_date IS NOT NULL"""),
+    # #64: tín hiệu đã báo trong tin cảnh báo sau phiên. Tín hiệu có trước bản này coi như đã báo để không gửi dồn
+    sql_step(5, "cảnh báo tín hiệu vị thế giả định",
+             "ALTER TABLE ft_positions ADD COLUMN IF NOT EXISTS signal_alerted INTEGER NOT NULL DEFAULT 0",
+             "UPDATE ft_positions SET signal_alerted = 1 WHERE rule_signal_date IS NOT NULL"),
 ]
 
 MANUAL_RULE = "Bán thủ công"
@@ -191,6 +195,22 @@ class ForwardTestStore:
                       "WHERE user_key = ? AND id = ? AND rule_signal_date IS NULL",
                       (checked_through, signal.date if signal else None, signal.rule if signal else None,
                        signal.side if signal else None, self.user, position_id))
+
+    def unalerted_signals(self) -> list[tuple[int, str, Signal]]:
+        """Vị thế đang giữ đã có tín hiệu mà chưa báo trong tin cảnh báo (#64): (id, mã, tín hiệu), tín hiệu cũ trước."""
+        with self._connect() as c:
+            rows = c.execute("SELECT id, symbol, rule_signal_date, rule_signal_rule, rule_signal_side FROM ft_positions "
+                             "WHERE user_key = ? AND sell_date IS NULL AND rule_signal_date IS NOT NULL AND signal_alerted = 0 "
+                             "ORDER BY rule_signal_date, id", (self.user,)).fetchall()
+        return [(int(r[0]), r[1], Signal(r[2], r[3] or "", r[4] or "loss")) for r in rows]
+
+    def mark_alerted(self, position_ids: list[int]) -> None:
+        """Đánh dấu đã báo, gọi sau khi gửi được tin."""
+        if not position_ids:
+            return
+        with self._connect(write=True) as c:
+            c.executemany("UPDATE ft_positions SET signal_alerted = 1 WHERE user_key = ? AND id = ?",
+                          [(self.user, pid) for pid in position_ids])
 
     def sell_manually(self, position_id: int, sale: Sale) -> bool:
         """Ghi lệnh bán thủ công; vị thế đã có lệnh bán (hoặc không phải của mình) thì False."""
