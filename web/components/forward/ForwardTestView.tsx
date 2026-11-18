@@ -396,7 +396,10 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const [group, setGroup] = useState<Group>("holding");
   const totals = data.summary.groups;
   const sort = useSyncExternalStore(subscribeSort, readSort, () => "added" as Sort);
-  const shown = sortRows(data.rows.filter((r) => groupOf(r) === group), sort);
+  const [query, setQuery] = useState("");
+  const q = query.trim().toUpperCase();
+  const inGroup = data.rows.filter((r) => groupOf(r) === group);
+  const shown = sortRows(q ? inGroup.filter((r) => r.symbol.includes(q)) : inGroup, sort);
   const current = GROUPS.find((g) => g.key === group)!;
 
   async function remove(id: number) {
@@ -486,20 +489,36 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
-            {shown.length > 1 && (
-              <label className="flex items-center gap-2 self-end text-[13px] text-muted">
-                Sắp xếp
-                <select
-                  value={sort}
-                  onChange={(e) => writeSort(e.target.value as Sort)}
-                  className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
-                >
-                  {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
-                </select>
-              </label>
+            {inGroup.length > 1 && (
+              <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
+                {q && <span className="mr-auto text-[13px] text-muted">Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế</span>}
+                <label className="flex items-center gap-2 text-[13px] text-muted">
+                  Mã
+                  <input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value.toUpperCase())}
+                    type="search"
+                    placeholder="Lọc theo mã"
+                    autoComplete="off"
+                    spellCheck={false}
+                    maxLength={10}
+                    className="h-9 w-32 rounded-lg border border-line-strong bg-surface px-2 font-mono text-[13px] text-fg outline-none placeholder:font-sans placeholder:text-faint focus:border-pos"
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-[13px] text-muted">
+                  Sắp xếp
+                  <select
+                    value={sort}
+                    onChange={(e) => writeSort(e.target.value as Sort)}
+                    className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
+                  >
+                    {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                  </select>
+                </label>
+              </div>
             )}
             {shown.length === 0 ? (
-              <p className="m-0 py-6 text-center text-muted">{current.empty}</p>
+              <p className="m-0 py-6 text-center text-muted">{q && inGroup.length ? `Không có mã nào khớp "${q}" trong thẻ này.` : current.empty}</p>
             ) : (
               shown.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} onChanged={reload} />)
             )}
