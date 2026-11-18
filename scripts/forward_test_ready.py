@@ -1,5 +1,5 @@
 """Liệt kê vị thế giả định đạt tiêu chí Chốt lãi / Chốt lỗ của mọi tài khoản (#60, docs/forward-test.md). Chỉ in, không ghi gì:
-hệ thống không tự bán, người dùng tự quyết trên trang Kiểm tra quy tắc bán. Không gửi tin, không dùng LLM.
+hệ thống không tự bán, người dùng tự quyết trên trang Giả lập mua bán. Không gửi tin, không dùng LLM.
 
     python scripts/forward_test_ready.py --no-update           # dùng giá trong cache đang có
     python scripts/forward_test_ready.py                       # tải giá của các mã đang theo dõi rồi in
@@ -91,7 +91,7 @@ def main() -> int:
     try:
         return run_once(no_update=args.no_update)
     except Exception:
-        logger.exception("Job kiểm tra quy tắc bán lỗi")
+        logger.exception("Job giả lập mua bán lỗi")
         raise
 
 

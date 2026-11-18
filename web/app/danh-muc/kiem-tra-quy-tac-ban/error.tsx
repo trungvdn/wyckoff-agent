@@ -8,7 +8,7 @@ export default function ForwardTestError({ error, reset }: { error: Error & { di
   useEffect(() => console.error(error), [error]);
   return (
     <ErrorPanel
-      title="Đã có lỗi khi hiển thị trang Kiểm tra quy tắc bán"
+      title="Đã có lỗi khi hiển thị trang Giả lập mua bán"
       message={error.digest ? `Mã lỗi: ${error.digest}` : error.message}
       onRetry={reset}
     />

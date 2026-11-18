@@ -1,5 +1,5 @@
-"""Cảnh báo cho vị thế giả định (#64): vị thế ở trang Kiểm tra quy tắc bán đạt quy tắc lần đầu thì tin sau phiên có thêm mục
-"KIỂM TRA QUY TẮC BÁN", báo một lần, không số lượng hay giá mua; công tắc theo người dùng, mặc định bật."""
+"""Cảnh báo cho vị thế giả định (#64): vị thế ở trang Giả lập mua bán đạt quy tắc lần đầu thì tin sau phiên có thêm mục
+"GIẢ LẬP MUA BÁN", báo một lần, không số lượng hay giá mua; công tắc theo người dùng, mặc định bật."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,7 +25,7 @@ def test_dong_tin_chi_co_ma_quy_tac_va_ngay():
     assert lines == ["🔴 FPT  đạt quy tắc chốt lỗ: Lỗ quá 5% · đóng cửa 18/11/2026",
                      "🟢 HPG  đạt quy tắc chốt lãi: Lãi trên 10% · đóng cửa 17/11/2026"]
     text = format_message("2026-11-18", Sections([], [], [], [], lines), [], None)
-    assert "🧪 KIỂM TRA QUY TẮC BÁN" in text and "FPT" in text
+    assert "🧪 GIẢ LẬP MUA BÁN" in text and "FPT" in text
 
 
 def test_run_alerts_chi_co_vi_the_gia_dinh_van_gui(db):
@@ -35,7 +35,7 @@ def test_run_alerts_chi_co_vi_the_gia_dinh_van_gui(db):
     r = run_alerts({"rows": []}, holdings, sent.append, forward=forward_lines([("FPT", Signal("2026-11-18", "Lỗ quá 5%", "loss"))]),
                    forward_as_of="2026-11-18")
     assert r.status == "sent" and len(sent) == 1
-    assert "18/11/2026" in sent[0] and "KIỂM TRA QUY TẮC BÁN" in sent[0]
+    assert "18/11/2026" in sent[0] and "GIẢ LẬP MUA BÁN" in sent[0]
 
 
 def test_store_tin_hieu_chua_bao_va_danh_dau(db):
@@ -111,14 +111,14 @@ def test_job_bao_mot_lan_khong_so_luong_gia_mua(site, tmp_path, db_url, monkeypa
     job = _job(monkeypatch, bot)
 
     assert job.run_once(dry_run=True, no_update=True) == 0
-    assert "KIỂM TRA QUY TẮC BÁN" in capsys.readouterr().out and bot.box["sent"] == []
+    assert "GIẢ LẬP MUA BÁN" in capsys.readouterr().out and bot.box["sent"] == []
     ft = ForwardTestStore(c.app.state.billing.db, USER).for_user("a@vidu.vn")
     assert len(ft.unalerted_signals()) == 1                             # chạy thử không đánh dấu
 
     assert job.run_once(dry_run=False, no_update=True) == 0
     assert [chat for chat, _ in bot.box["sent"]] == ["111"]
     text = bot.box["sent"][0][1]
-    assert "KIỂM TRA QUY TẮC BÁN" in text and "DEMO  đạt quy tắc" in text
+    assert "GIẢ LẬP MUA BÁN" in text and "DEMO  đạt quy tắc" in text
     assert "4321" not in text and "4.321" not in text and "60,12" not in text and "60.12" not in text
     assert ft.unalerted_signals() == []
 
@@ -146,11 +146,11 @@ def test_job_tat_cong_tac_thi_khong_bao(site, tmp_path, db_url, monkeypatch):  #
     bot.box["sent"].clear()
     _env(monkeypatch, tmp_path, db_url)
     assert _job(monkeypatch, bot).run_once(dry_run=False, no_update=True) == 0
-    assert all("KIỂM TRA QUY TẮC BÁN" not in text for _, text in bot.box["sent"])
+    assert all("GIẢ LẬP MUA BÁN" not in text for _, text in bot.box["sent"])
 
 
 def test_job_hang_khong_co_danh_muc_van_nhan_phan_gia_dinh(site, tmp_path, db_url, monkeypatch):  # noqa: F811
-    """Hạng không có `portfolio`: không báo phần Nắm giữ nhưng vẫn báo vị thế giả định (Kiểm tra quy tắc bán mở cho mọi gói)."""
+    """Hạng không có `portfolio`: không báo phần Nắm giữ nhưng vẫn báo vị thế giả định (Giả lập mua bán mở cho mọi gói)."""
     c, mailer, bot, _ = site
     new_user(c, mailer, "a@vidu.vn")
     c.post("/api/portfolio", json={"symbol": "DEMO", "quantity": 100, "cost": 50, "bought_on": "2023-01-02"})
@@ -163,5 +163,5 @@ def test_job_hang_khong_co_danh_muc_van_nhan_phan_gia_dinh(site, tmp_path, db_ur
     _env(monkeypatch, tmp_path, db_url, WYCKOFF_PLANS=str(plans))
     assert _job(monkeypatch, bot).run_once(dry_run=False, no_update=True) == 0
     [(chat, msg)] = bot.box["sent"]
-    assert chat == "111" and "KIỂM TRA QUY TẮC BÁN" in msg and "Bắt đầu theo dõi" not in msg
+    assert chat == "111" and "GIẢ LẬP MUA BÁN" in msg and "Bắt đầu theo dõi" not in msg
 

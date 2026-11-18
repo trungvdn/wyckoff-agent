@@ -3,7 +3,7 @@
 Chạy trên máy có nguồn dữ liệu, sau 15:00, hoặc trên VM Azure bằng `exec api ... --no-update` trên giá do máy cá nhân đẩy lên
 (deploy/wyckoff-alerts.timer, docs/alerts.md#trên-vm-azure). Mỗi tài khoản nhận cảnh báo danh mục của mình ở kênh họ đã bật (#44). Tài khoản không có gói mở tính năng danh mục
 (#36, `portfolio` trong `tiers` của config/plans.yaml) thì không nhận phần Nắm giữ; dữ liệu và cài đặt của họ vẫn giữ. Vị thế giả định
-đạt quy tắc lần đầu (#64, trang Kiểm tra quy tắc bán, mọi gói) được báo thêm một lần nếu công tắc của người dùng đang bật.
+đạt quy tắc lần đầu (#64, trang Giả lập mua bán, mọi gói) được báo thêm một lần nếu công tắc của người dùng đang bật.
 
     python scripts/send_alerts.py                       # chạy một lượt cho mọi tài khoản có kênh nhận
     python scripts/send_alerts.py --dry-run             # in tin của từng tài khoản, không gửi, không lưu trạng thái đã báo
@@ -86,7 +86,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     jobs = []
     for login, email in users:
         prefs = channel_store.for_user(login).settings()
-        # Hết hạn hoặc không có gói: không báo phần Nắm giữ, không đổi trạng thái đã báo của nó. Kiểm tra quy tắc bán mở cho
+        # Hết hạn hoặc không có gói: không báo phần Nắm giữ, không đổi trạng thái đã báo của nó. Giả lập mua bán mở cho
         # mọi gói (#60) nên phần vị thế giả định (#64) vẫn báo nếu công tắc bật
         allowed = access.allows(login, "portfolio")
         holdings = portfolios.for_user(login)

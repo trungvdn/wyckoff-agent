@@ -863,7 +863,7 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/portfolio/closed")
     def closed_holdings() -> dict[str, Any]:
-        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán."""
+        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Giả lập mua bán."""
         mine = my_portfolio()
         sets = {x.id: x.rules for x in mine.rule_sets()}
 
@@ -937,7 +937,7 @@ def create_app(settings: Settings | None = None,
         if not my_watchlist().delete(s):
             raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
 
-    # Kiểm tra quy tắc bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
+    # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:
         return store.forward_tester()
 
@@ -970,7 +970,7 @@ def create_app(settings: Settings | None = None,
         for r in body.rules:
             value = checked_rule(r.kind, r.value, r.vol_min, r.min_sessions, r.period)
             if r.kind not in PRICE_KINDS:
-                raise HTTPException(422, "Loại quy tắc này chưa dùng được khi kiểm tra quy tắc bán (cần dữ liệu cấu trúc hoặc chỉ số).")
+                raise HTTPException(422, "Loại quy tắc này chưa dùng được ở trang Giả lập mua bán (cần dữ liệu cấu trúc hoặc chỉ số).")
             rules.append(Rule(0, sym, r.kind, value, normalize_rule_side(r.kind, r.side), False, r.vol_min, r.min_sessions, r.period))
         if body.rule_set_id is not None:
             chosen = my_portfolio().rule_set(body.rule_set_id)

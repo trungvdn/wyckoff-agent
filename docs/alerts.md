@@ -109,7 +109,7 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 | Gần đạt | Mã chuyển sang "Gần chốt lãi", "Gần chốt lỗ" |
 | Đổi giai đoạn, pha | Khác với lần báo trước |
 | Cần kiểm tra | Không cập nhật được giá, mã lỗi, hoặc dữ liệu của mã chậm hơn các mã khác |
-| Vị thế giả định đạt quy tắc (#64) | Vị thế đang giữ ở trang Kiểm tra quy tắc bán đạt quy tắc chốt lãi hoặc chốt lỗ lần đầu |
+| Vị thế giả định đạt quy tắc (#64) | Vị thế đang giữ ở trang Giả lập mua bán đạt quy tắc chốt lãi hoặc chốt lỗ lần đầu |
 
 - **Không báo lặp:** mã đang đủ điều kiện chỉ báo một lần. Thoát rồi quay lại thì báo lại.
 - **Chạy bù:** so với trạng thái đã lưu, nên máy tắt vài ngày không bỏ sót.
@@ -124,17 +124,17 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 
 ### Vị thế giả định (#64)
 
-Mỗi lần chạy, job chấm các vị thế đang giữ của trang Kiểm tra quy tắc bán ([forward-test.md](forward-test.md)) như khi mở trang,
+Mỗi lần chạy, job chấm các vị thế đang giữ của trang Giả lập mua bán ([forward-test.md](forward-test.md)) như khi mở trang,
 rồi thêm mục cuối tin cho tín hiệu chưa báo:
 
 ```text
-🧪 KIỂM TRA QUY TẮC BÁN
+🧪 GIẢ LẬP MUA BÁN
 🔴 FPT  đạt quy tắc chốt lỗ: Lỗ quá 5% · đóng cửa 18/11/2026
 ```
 
 - Mỗi vị thế báo một lần (cột `signal_alerted` của `ft_positions`), chỉ đánh dấu sau khi gửi được; `--dry-run` không đánh dấu.
   Tín hiệu có trước bản này được coi là đã báo. Vị thế đã chốt không báo. Không có mục gần đạt cho vị thế giả định.
-- Kiểm tra quy tắc bán mở cho mọi gói nên tài khoản không có gói mở cảnh báo danh mục vẫn nhận mục này (không có phần Nắm giữ).
+- Giả lập mua bán mở cho mọi gói nên tài khoản không có gói mở cảnh báo danh mục vẫn nhận mục này (không có phần Nắm giữ).
 - Chỉ có mã, tên quy tắc và ngày: không số lượng, giá mua hay lãi lỗ.
 - Nút Gửi thông báo trên trang Danh mục chỉ gửi phần Nắm giữ.
 
@@ -150,7 +150,7 @@ Mỗi tài khoản mở **Tài khoản > Thông báo** (`/tai-khoan/thong-bao`, 
 | Hủy liên kết | Xóa chat ID khỏi database. Chủ hệ thống hủy liên kết thì quay về chat trong `.env` nếu có |
 | Email | Gửi tới email đã xác minh của tài khoản, mặc định tắt. Cần máy chủ đã cấu hình SMTP ([accounts.md](accounts.md)); admin trong `.env` không có email nên không bật được |
 | Báo khi gần đạt | Tắt thì chỉ báo khi đủ điều kiện chốt và khi đổi giai đoạn, pha |
-| Vị thế giả định đạt quy tắc | Mặc định bật (#64); tắt thì tin sau phiên không có mục Kiểm tra quy tắc bán |
+| Vị thế giả định đạt quy tắc | Mặc định bật (#64); tắt thì tin sau phiên không có mục Giả lập mua bán |
 
 Máy chủ đọc tin của bot bằng `getUpdates` khi người dùng bấm "Kiểm tra" và mỗi lần job chạy, nên không cần địa chỉ công khai. Bot đã đặt webhook thì `getUpdates` báo lỗi; chuyển sang webhook là việc khi lên VPS.
 
