@@ -15,7 +15,7 @@ import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { ClosedHoldings, HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
 import { AlertDialog, AlertToggle } from "./AlertControls";
 import { AttachSetsDialog } from "./AttachSetsDialog";
-import { CloseActions, ClosedHistory } from "./ClosedHistory";
+import { CloseButtons, CloseDialog, ClosedHistory, type CloseSide } from "./ClosedHistory";
 import { HoldingDialog, type DialogValue } from "./HoldingDialog";
 import { RuleDialog } from "./RuleDialog";
 import { AttentionIcon, RuleBadges, RulesInline, RulesPanel, attentionTint, ruleCount } from "./RulesPanel";
@@ -98,7 +98,13 @@ function RuleButton({ row, selected, onPick, wide }: { row: HoldingRow; selected
   );
 }
 
-function HoldingsTable({ rows, picked, onPick, onEdit }: { rows: HoldingRow[]; picked: string; onPick: (s: string) => void; onEdit: (r: HoldingRow) => void }) {
+function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding }: {
+  rows: HoldingRow[];
+  picked: string;
+  onPick: (s: string) => void;
+  onEdit: (r: HoldingRow) => void;
+  onCloseHolding: (r: HoldingOk, side: CloseSide) => void;
+}) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const sorted = useMemo(() => sortRows(rows, sort?.key ?? null, sort?.desc ?? false), [rows, sort]);
 
@@ -120,7 +126,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit }: { rows: HoldingRow[]; p
 
   return (
     <div className="relative overflow-x-auto max-sm:hidden">
-      <table className="w-full min-w-[1100px] border-collapse text-[13px]">
+      <table className="w-full min-w-[1280px] border-collapse text-[13px]">
         <thead>
           <tr className="text-left text-muted">
             {header("symbol", "Mã")}
@@ -172,6 +178,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit }: { rows: HoldingRow[]; p
                 <div className="flex items-center gap-2">
                   <RuleButton row={r} selected={r.symbol === picked} onPick={() => onPick(r.symbol)} />
                   <span className="flex flex-col items-start gap-1 empty:hidden"><RuleBadges row={r} /></span>
+                  {isOk(r) && <CloseButtons symbol={r.symbol} onPick={(side) => onCloseHolding(r, side)} />}
                 </div>
               </td>
               <td className="border-b border-line py-1 pr-3 pl-1 text-right align-middle whitespace-nowrap">
@@ -186,7 +193,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit }: { rows: HoldingRow[]; p
   );
 }
 
-function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onAttach, onClosed }: {
+function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onAttach, onCloseHolding }: {
   rows: HoldingRow[];
   picked: string;
   onPick: (s: string) => void;
@@ -194,7 +201,7 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onA
   onAddRule: (symbol: string) => void;
   onEditRule: (r: RuleItem) => void;
   onAttach: (r: HoldingRow) => void;
-  onClosed: () => void;
+  onCloseHolding: (r: HoldingOk, side: CloseSide) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 sm:hidden">
@@ -230,8 +237,8 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onA
             <RuleButton row={r} selected={r.symbol === picked} onPick={() => onPick(r.symbol)} wide />
             <span className="flex flex-none flex-col items-end gap-1 empty:hidden"><RuleBadges row={r} /></span>
           </div>
+          {isOk(r) && <div className="pr-2 pb-1"><CloseButtons symbol={r.symbol} onPick={(side) => onCloseHolding(r, side)} /></div>}
           {r.symbol === picked && <RulesInline row={r} onAdd={() => onAddRule(r.symbol)} onEdit={onEditRule} onAttach={() => onAttach(r)} />}
-          {r.symbol === picked && isOk(r) && <div className="pr-2 pb-1"><CloseActions row={r} onDone={onClosed} /></div>}
         </article>
       ))}
     </div>
@@ -288,6 +295,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [tab, setTab] = useState<Tab>("holding");
+  const [closing, setClosing] = useState<{ row: HoldingOk; side: CloseSide } | null>(null);
   const refresh = () => startTransition(() => router.refresh());
   const [dialog, setDialog] = useState<{ value: DialogValue | null } | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
@@ -432,22 +440,28 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
         </section>
         <section aria-labelledby="holdings-h" className="flex flex-col gap-3 overflow-hidden sm:gap-0 sm:rounded-xl sm:border sm:border-line sm:bg-surface">
           <h2 id="holdings-h" className="m-0 text-sm font-semibold sm:px-5 sm:pt-4 sm:pb-3">Các mã đang giữ</h2>
-          <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} />
-          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onClosed={refresh} />
+          <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onCloseHolding={(row, side) => setClosing({ row, side })} />
+          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onCloseHolding={(row, side) => setClosing({ row, side })} />
           <p className="m-0 text-xs text-faint sm:px-5 sm:pt-3 sm:pb-3.5">Lãi/lỗ chưa tính phí và thuế. Mức vô hiệu chỉ cho biết cấu trúc không còn hiệu lực, chưa phải tín hiệu bán đã kiểm chứng.</p>
         </section>
-        {isOk(pickedRow) && (
-          <section aria-labelledby="close-h" className="flex flex-col gap-2.5 rounded-xl border border-line bg-surface px-5 py-4 max-sm:hidden">
-            <h2 id="close-h" className="m-0 text-sm font-semibold">Chốt {pickedRow.symbol}</h2>
-            <CloseActions key={pickedRow.symbol} row={pickedRow} onDone={refresh} />
-          </section>
-        )}
         <RulesPanel row={pickedRow} nearPct={data.near_pct} onAdd={() => addRule(pickedRow.symbol)} onEdit={editRule} onAttach={() => setAttachFor(pickedRow)} />
       </main>
       )}
       {form}
       {ruleForm}
       {attachForm}
+      {closing && (
+        <CloseDialog
+          key={`${closing.row.symbol}-${closing.side}`}
+          row={closing.row}
+          side={closing.side}
+          onClose={() => setClosing(null)}
+          onDone={() => {
+            setClosing(null);
+            refresh();
+          }}
+        />
+      )}
       {alertOpen && <AlertDialog onClose={() => setAlertOpen(false)} />}
     </>
   );

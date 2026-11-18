@@ -293,7 +293,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 | Bảng (thẻ khi ≤ 640px) | SL, giá vốn, giá, % trong phiên, lãi/lỗ, giai đoạn, pha, mức gần nhất ở dưới và trên giá, ô Quy tắc | Mặc định mã có quy tắc vừa đạt trước, rồi theo giá trị; bấm tiêu đề Mã, Giá, Lãi/lỗ để đổi cách xếp |
 | Mức gần nhất | Ưu tiên mức vô hiệu, xác nhận; không có thì dùng hỗ trợ, kháng cự | Vô hiệu nằm trên giá: "đã thủng". Hỗ trợ nằm trên giá: "của range cũ" |
 | Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Kiểm tra quy tắc bán](forward-test.md) (tổng lợi nhuận sau chi phí, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt) | Lọc, sắp xếp nhớ ở trình duyệt |
-| Chốt lãi, Chốt lỗ (#61) | Nút cho mã đang chọn (khối "Chốt mã" trên màn hình rộng, trong thẻ mã trên điện thoại): ngày bán, giá bán, chốt toàn bộ số lượng | Mã rời Nắm giữ và thôi cảnh báo; chỉ quy tắc theo giá so được với bán theo quy tắc |
+| Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại ngày bán, giá bán, chốt toàn bộ số lượng | Mã rời Nắm giữ và thôi cảnh báo; chỉ quy tắc theo giá so được với bán theo quy tắc |
 | Form (`<dialog>`) | Mã, số lượng, giá vốn, ngày mua; xem trước tổng vốn và giá gần nhất | Nhận "2.000" và "22,40". Mã không có dữ liệu thì không lưu. Sửa không đổi được mã. Xóa có bước xác nhận |
 
 Lãi/lỗ chưa tính phí và thuế. Trang chỉ mô tả, không gợi ý mua bán; mức vô hiệu chưa phải tín hiệu bán đã kiểm chứng.

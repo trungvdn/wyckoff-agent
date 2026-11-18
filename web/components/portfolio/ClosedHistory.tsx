@@ -4,7 +4,7 @@
 // sánh với trang Kiểm tra quy tắc bán: so với giữ tiếp ở 5/20/60 phiên và hiện tại, so với bán ngay khi quy tắc đạt.
 // Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
 import Link from "next/link";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   GroupTotal,
   ManualSell,
@@ -26,32 +26,75 @@ import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { ClosedHoldings, ForwardRow, HoldingOk } from "@/lib/types";
 
-/** Nút Chốt lãi / Chốt lỗ của một mã đang giữ: chốt toàn bộ số lượng, mã rời Nắm giữ và vào thẻ Đã chốt. */
-export function CloseActions({ row, onDone }: { row: HoldingOk; onDone: () => void }) {
-  const [side, setSide] = useState<"profit" | "loss" | null>(null);
-  if (side) {
-    return (
-      <ManualSell
-        title={`${SIDE_TEXT[side]} ${row.symbol}: toàn bộ ${fmtInt(row.quantity)} cp`}
-        buyDate={row.bought_on}
-        asOf={row.as_of}
-        close={row.price}
-        side={side}
-        submit={(d, p) => closeHolding(row.symbol, side, d, p)}
-        onCancel={() => setSide(null)}
-        onDone={() => {
-          setSide(null);
-          onDone();
-        }}
-      />
-    );
-  }
+export type CloseSide = "profit" | "loss";
+
+/** Icon mũi tên lên (chốt lãi) hoặc xuống (chốt lỗ), cùng nét với các icon khác của trang. */
+function SideIcon({ side }: { side: CloseSide }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Button variant="ghost" onClick={() => setSide("profit")} className="text-pos">Chốt lãi</Button>
-      <Button variant="ghost" onClick={() => setSide("loss")} className="text-neg">Chốt lỗ</Button>
-      <span className="text-xs text-faint">Ghi lệnh đã bán: mã rời Nắm giữ, thôi cảnh báo, chuyển sang thẻ Đã chốt.</span>
-    </div>
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {side === "profit" ? (
+        <><path d="M3 17l6-6 4 4 8-8" /><path d="M15 7h6v6" /></>
+      ) : (
+        <><path d="M3 7l6 6 4-4 8 8" /><path d="M15 17h6v-6" /></>
+      )}
+    </svg>
+  );
+}
+
+/** Hai nút Chốt lãi / Chốt lỗ đặt cạnh ô Quy tắc của một mã đang giữ; bấm thì mở hộp thoại chốt. */
+export function CloseButtons({ symbol, onPick }: { symbol: string; onPick: (side: CloseSide) => void }) {
+  return (
+    <span className="flex flex-none items-center gap-1.5">
+      {(["profit", "loss"] as const).map((side) => (
+        <button
+          key={side}
+          type="button"
+          onClick={() => onPick(side)}
+          aria-label={`${SIDE_TEXT[side]} ${symbol}`}
+          title={`${SIDE_TEXT[side]} ${symbol}: ghi lệnh đã bán, mã chuyển sang thẻ Đã chốt`}
+          className={cx(
+            "inline-flex min-h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-2.5 text-[13px] whitespace-nowrap transition-colors hover:border-muted",
+            side === "profit" ? "text-pos" : "text-neg",
+          )}
+        >
+          <SideIcon side={side} />
+          {SIDE_TEXT[side]}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+/** Hộp thoại chốt toàn bộ số lượng một mã: ngày bán, giá bán; xong thì mã rời Nắm giữ và vào thẻ Đã chốt. */
+export function CloseDialog({ row, side, onClose, onDone }: { row: HoldingOk; side: CloseSide; onClose: () => void; onDone: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = ref.current;
+    if (d && !d.open) d.showModal();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      aria-label={`${SIDE_TEXT[side]} ${row.symbol}`}
+      onClose={onClose}
+      className="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-5 text-sm text-fg backdrop:bg-black/60"
+    >
+      <div className="flex flex-col gap-3">
+        <ManualSell
+          title={`${SIDE_TEXT[side]} ${row.symbol}: toàn bộ ${fmtInt(row.quantity)} cp, giá vốn ${fmtPrice(row.cost)}`}
+          buyDate={row.bought_on}
+          asOf={row.as_of}
+          close={row.price}
+          side={side}
+          submit={(d, p) => closeHolding(row.symbol, side, d, p)}
+          onCancel={() => ref.current?.close()}
+          onDone={onDone}
+        />
+        <p className="m-0 text-xs text-faint">
+          Lưu lệnh thì mã rời Nắm giữ, thôi cảnh báo và chuyển sang thẻ Đã chốt; quy tắc của mã được giữ lại để Bỏ lệnh chốt trả về như cũ.
+        </p>
+      </div>
+    </dialog>
   );
 }
 
