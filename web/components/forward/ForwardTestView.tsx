@@ -217,38 +217,41 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: "pct_asc", label: "Lợi nhuận thấp nhất (%)" },
 ];
 
-// Lựa chọn sắp xếp nhớ ở trình duyệt này (tiện ích riêng mỗi người xem, không lưu server). Trình duyệt chặn
+// Sắp xếp và ô lọc mã nhớ ở trình duyệt này (tiện ích riêng mỗi người xem, không lưu server). Trình duyệt chặn
 // localStorage thì vẫn đổi được trong lúc mở trang, chỉ không nhớ khi tải lại.
-const SORT_KEY = "wyckoff.forward-test.sort";
-const sortListeners = new Set<() => void>();
-let sortInMemory: Sort | null = null;
-
-function readSort(): Sort {
-  if (sortInMemory) return sortInMemory;
-  try {
-    const v = window.localStorage.getItem(SORT_KEY);
-    return SORTS.some((o) => o.key === v) ? (v as Sort) : "added";
-  } catch {
-    return "added";
-  }
-}
-
-function writeSort(v: Sort) {
-  sortInMemory = v;
-  try {
-    window.localStorage.setItem(SORT_KEY, v);
-  } catch {
-    // trình duyệt chặn lưu: giữ trong bộ nhớ
-  }
-  sortListeners.forEach((f) => f());
-}
-
-function subscribeSort(f: () => void) {
-  sortListeners.add(f);
-  return () => {
-    sortListeners.delete(f);
+function browserPref<T extends string>(key: string, fallback: T, valid: (v: string) => boolean) {
+  const listeners = new Set<() => void>();
+  let inMemory: T | null = null;
+  const read = (): T => {
+    if (inMemory !== null) return inMemory;
+    try {
+      const v = window.localStorage.getItem(key);
+      return v !== null && valid(v) ? (v as T) : fallback;
+    } catch {
+      return fallback;
+    }
   };
+  const write = (v: T) => {
+    inMemory = v;
+    try {
+      if (v === fallback) window.localStorage.removeItem(key);
+      else window.localStorage.setItem(key, v);
+    } catch {
+      // trình duyệt chặn lưu: giữ trong bộ nhớ
+    }
+    listeners.forEach((f) => f());
+  };
+  const subscribe = (f: () => void) => {
+    listeners.add(f);
+    return () => {
+      listeners.delete(f);
+    };
+  };
+  return { read, write, subscribe, server: () => fallback };
 }
+
+const sortPref = browserPref<Sort>("wyckoff.forward-test.sort", "added", (v) => SORTS.some((o) => o.key === v));
+const queryPref = browserPref<string>("wyckoff.forward-test.symbol", "", (v) => /^[A-Z0-9]{0,10}$/.test(v));
 
 /** Sắp xếp theo số API trả về; vị thế chưa có lãi lỗ (lỗi dữ liệu) luôn ở cuối. */
 function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
@@ -395,8 +398,8 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const full = data.rows.length >= data.limit;
   const [group, setGroup] = useState<Group>("holding");
   const totals = data.summary.groups;
-  const sort = useSyncExternalStore(subscribeSort, readSort, () => "added" as Sort);
-  const [query, setQuery] = useState("");
+  const sort = useSyncExternalStore(sortPref.subscribe, sortPref.read, sortPref.server);
+  const query = useSyncExternalStore(queryPref.subscribe, queryPref.read, queryPref.server);
   const q = query.trim().toUpperCase();
   const inGroup = data.rows.filter((r) => groupOf(r) === group);
   const shown = sortRows(q ? inGroup.filter((r) => r.symbol.includes(q)) : inGroup, sort);
@@ -489,14 +492,14 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
-            {inGroup.length > 1 && (
+            {(inGroup.length > 1 || q) && (
               <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-2">
                 {q && <span className="mr-auto text-[13px] text-muted">Đang lọc {fmtInt(shown.length)}/{fmtInt(inGroup.length)} vị thế</span>}
                 <label className="flex items-center gap-2 text-[13px] text-muted">
                   Mã
                   <input
                     value={query}
-                    onChange={(e) => setQuery(e.target.value.toUpperCase())}
+                    onChange={(e) => queryPref.write(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 10))}
                     type="search"
                     placeholder="Lọc theo mã"
                     autoComplete="off"
@@ -509,7 +512,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
                   Sắp xếp
                   <select
                     value={sort}
-                    onChange={(e) => writeSort(e.target.value as Sort)}
+                    onChange={(e) => sortPref.write(e.target.value as Sort)}
                     className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
                   >
                     {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
