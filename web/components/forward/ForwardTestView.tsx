@@ -207,6 +207,28 @@ function GroupTotal({ t, sold }: { t: ForwardGroupTotal; sold: boolean }) {
   );
 }
 
+type Sort = "added" | "pl_desc" | "pl_asc" | "pct_desc" | "pct_asc";
+
+const SORTS: { key: Sort; label: string }[] = [
+  { key: "added", label: "Mới thêm trước" },
+  { key: "pl_desc", label: "Lợi nhuận cao nhất (đồng)" },
+  { key: "pl_asc", label: "Lợi nhuận thấp nhất (đồng)" },
+  { key: "pct_desc", label: "Lợi nhuận cao nhất (%)" },
+  { key: "pct_asc", label: "Lợi nhuận thấp nhất (%)" },
+];
+
+/** Sắp xếp theo số API trả về; vị thế chưa có lãi lỗ (lỗi dữ liệu) luôn ở cuối. */
+function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
+  if (sort === "added") return rows;
+  const pick = (r: ForwardRow) => (sort.startsWith("pl") ? r.pl : r.pl_pct);
+  const dir = sort.endsWith("desc") ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    const [x, y] = [pick(a), pick(b)];
+    if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
+    return (x - y) * dir;
+  });
+}
+
 /** Nhóm của vị thế: đã bán thủ công, đã bán theo quy tắc, còn lại (đang giữ, chờ phiên sau, chưa có dữ liệu, lỗi) là đang giữ. */
 function groupOf(r: ForwardRow): Group {
   if (!r.sale) return "holding";
@@ -340,7 +362,8 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const full = data.rows.length >= data.limit;
   const [group, setGroup] = useState<Group>("holding");
   const totals = data.summary.groups;
-  const shown = data.rows.filter((r) => groupOf(r) === group);
+  const [sort, setSort] = useState<Sort>("added");
+  const shown = sortRows(data.rows.filter((r) => groupOf(r) === group), sort);
   const current = GROUPS.find((g) => g.key === group)!;
 
   async function remove(id: number) {
@@ -430,6 +453,18 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
           </div>
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
+            {shown.length > 1 && (
+              <label className="flex items-center gap-2 self-end text-[13px] text-muted">
+                Sắp xếp
+                <select
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value as Sort)}
+                  className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
+                >
+                  {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
+                </select>
+              </label>
+            )}
             {shown.length === 0 ? (
               <p className="m-0 py-6 text-center text-muted">{current.empty}</p>
             ) : (
