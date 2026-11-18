@@ -85,7 +85,7 @@ function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; li
 }
 
 /** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
-export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions"> & { symbol?: string };
+export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions" | "period"> & { symbol?: string };
 
 export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved }: {
   symbols: string[];
@@ -112,6 +112,11 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const [sufficient, setSufficient] = useState(rule?.sufficient ?? false);
   const [volRaw, setVolRaw] = useState(rule?.vol_min ? String(rule.vol_min).replace(".", ",") : "");
   const [sessRaw, setSessRaw] = useState(rule && rule.min_sessions > 1 ? String(rule.min_sessions) : "1");
+  const periodOf = (k: string) => {
+    const p = catalog.flatMap((g) => g.kinds).find((x) => x.kind === k)?.default_period;
+    return p === undefined ? "" : String(p);
+  };
+  const [periodRaw, setPeriodRaw] = useState(rule?.period ? String(rule.period) : periodOf(kind));
   const [preview, setPreview] = useState<{ key: string; item: RuleItem | null; error: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -122,12 +127,17 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const isOffset = def?.line !== undefined; // đường trung bình: % so với đường, 0 hoặc số âm
   const value = !needsValue ? null : parseValue(kind, isOffset, raw);
   const hasOptions = Boolean(def?.below_options);
-  const options = hasOptions ? parseOptions(volRaw, sessRaw) : NO_OPTIONS;
+  const needsPeriod = def?.period_label != null;
+  const [periodMin, periodMax] = [def?.period_min ?? 2, def?.period_max ?? 250];
+  const periodNum = /^\d+$/.test(periodRaw.trim()) ? Number(periodRaw.trim()) : null;
+  const period = needsPeriod && periodNum !== null && periodNum >= periodMin && periodNum <= periodMax ? periodNum : null;
+  const baseOptions = hasOptions ? parseOptions(volRaw, sessRaw) : NO_OPTIONS;
+  const options = baseOptions && (!needsPeriod || period !== null) ? { ...baseOptions, period: period ?? 0 } : null;
   const ready = (!needsValue || value !== null) && options !== null;
   const side = def?.fixed_side ?? sideRaw;
   const volMin = options?.vol_min ?? 0;
   const minSessions = options?.min_sessions ?? 1;
-  const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}`;
+  const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}|${period ?? 0}`;
   const canPreview = ready && symbol !== "";
 
   useEffect(() => {
@@ -139,7 +149,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     if (!canPreview) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      previewRule(symbol, kind, value, ctl.signal, { vol_min: volMin, min_sessions: minSessions })
+      previewRule(symbol, kind, value, ctl.signal, { vol_min: volMin, min_sessions: minSessions, period: period ?? 0 })
         .then((item) => setPreview({ key, item, error: null }))
         .catch((err: unknown) => {
           if (err instanceof ApiError) setPreview({ key, item: null, error: err.message });
@@ -149,7 +159,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [key, canPreview, symbol, kind, value, volMin, minSessions]);
+  }, [key, canPreview, symbol, kind, value, volMin, minSessions, period]);
 
   async function run(action: () => Promise<unknown>) {
     setSaving(true);
@@ -165,6 +175,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
 
   function submit(e: FormEvent) {
     e.preventDefault();
+    if (needsPeriod && period === null) return setError(`Chu kỳ SMA là số nguyên từ ${periodMin} đến ${periodMax} phiên.`);
     if (options === null) return setError("Khối lượng nhập 0 hoặc số dương; số phiên là số nguyên từ 1.");
     if (!ready) {
       const hint = isOffset
@@ -208,6 +219,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
           <select value={kind} onChange={(e) => {
               setKind(e.target.value);
               setRaw(defaultOf(e.target.value)); // đơn vị mỗi loại mỗi khác nên không giữ số cũ
+              setPeriodRaw(periodOf(e.target.value));
               if (!catalog.flatMap((g) => g.kinds).find((k) => k.kind === e.target.value)?.below_options) {
                 setVolRaw("");
                 setSessRaw("1");
@@ -247,6 +259,13 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             <span className="text-xs text-muted">Chỉ cần quy tắc này đạt là đủ điều kiện {side === "profit" ? "chốt lãi" : "chốt lỗ"}, bất kể các quy tắc khác trong {ruleSet ? "bộ" : "nhóm"}.</span>
           </span>
         </label>
+        {needsPeriod && (
+          <label className={LABEL}>
+            {def?.period_label}
+            <input value={periodRaw} onChange={(e) => { setPeriodRaw(e.target.value); setError(null); }} inputMode="numeric" autoComplete="off" className={`${FIELD} font-mono`} />
+            <span className="text-xs text-faint">Số nguyên từ {periodMin} đến {periodMax}, ví dụ 9 là SMA9.</span>
+          </label>
+        )}
         {needsValue && (
           <label className={LABEL}>
             {def?.value_label}
@@ -258,7 +277,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         {hasOptions && (
           <div className="grid grid-cols-2 gap-3 max-[420px]:grid-cols-1">
             <label className={LABEL}>
-              Khối lượng từ (lần TB)
+              Khối lượng từ (lần TB20 phiên)
               <input value={volRaw} onChange={(e) => { setVolRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" placeholder="Không xét" className={`${FIELD} font-mono`} />
             </label>
             <label className={LABEL}>
@@ -268,7 +287,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             <span className="col-span-full -mt-1.5 text-xs text-faint">Khối lượng tính ở phiên đầu tiên đóng cửa dưới mức. Để trống là không xét; 1 phiên là chỉ cần đóng cửa dưới mức.</span>
           </div>
         )}
-        {shown?.item && <Preview item={shown.item} cost={costOf(symbol)} line={def?.line} />}
+        {shown?.item && <Preview item={shown.item} cost={costOf(symbol)} line={needsPeriod && period ? `SMA${period}` : def?.line} />}
         {shown?.error && <p className="m-0 rounded-lg bg-sunken px-3 py-2.5 text-event">{shown.error}</p>}
         <p className="m-0 text-xs text-faint">Tính theo giá đóng cửa. Hệ thống chỉ báo đạt hay chưa, quyết định bán thuộc về bạn.</p>
         {error && <p role="alert" className="m-0 text-neg">{error}</p>}

@@ -520,6 +520,139 @@ export interface Watchlist {
   notices: string[];
 }
 
+// Kiểm tra quy tắc bán (wyckoff/forward_test.py, #60): vị thế giả định; hệ thống không tự bán, quy tắc đạt thì hiện nhãn
+// Chốt lãi / Chốt lỗ, người dùng tự chốt; so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt.
+export interface ForwardMark {
+  label: string;
+  sessions: number | null; // null: phiên mới nhất
+  date: string | null; // null: chưa đủ phiên
+  close: number | null;
+  hold_ret_pct: number | null; // lợi suất nếu giữ tiếp tới mốc này, đã trừ chi phí khứ hồi
+  diff_pct: number | null; // lệnh chốt trừ giữ tiếp, điểm %; dương: bán có lợi hơn
+  diff_value: number | null; // đồng
+}
+
+export interface ForwardRuleState {
+  id: number;
+  kind: string;
+  value: number | null;
+  side: "profit" | "loss";
+  label: string;
+  vol_min: number; // đóng cửa dưới: khối lượng phiên đầu tiên dưới mức từ bấy nhiêu lần TB20 phiên (0: không xét)
+  min_sessions: number;
+  period: number; // chu kỳ SMA tự chọn (0: SMA mặc định)
+  met?: boolean;
+  near?: boolean;
+  gap_pct?: number | null;
+  threshold?: number | null;
+  note?: string | null;
+}
+
+export interface ForwardRow {
+  id: number;
+  symbol: string;
+  quantity: number;
+  buy_price: number;
+  buy_date: string;
+  /** holding: đang giữ; sold: đã chốt thủ công; waiting: chưa có phiên từ ngày mua */
+  status: "holding" | "sold" | "waiting" | "error";
+  error: string | null;
+  as_of?: string;
+  price?: number;
+  cost_value: number;
+  value?: number; // đồng; đã bán: giá trị sau khi trừ chi phí
+  pl?: number;
+  pl_pct?: number;
+  rules: ForwardRuleState[];
+  /** Lệnh chốt thủ công (chốt lãi hoặc chốt lỗ) */
+  sale: { signal_date: string; sell_date: string; sell_price: number; rule: string; side: "profit" | "loss"; manual: boolean } | null;
+  /** Lần đầu quy tắc đạt kể từ ngày mua, kèm lệnh bán theo quy tắc giả định (đã chốt: chỉ xét tới ngày chốt) */
+  signal: ForwardSignal | null;
+  /** Nhãn như trang Nắm giữ, theo phiên mới nhất; vị thế đã chốt luôn false */
+  exit: Record<"profit" | "loss", { ready: boolean; near: boolean }>;
+  /** `rule_ret_pct`: lợi suất của lệnh chốt sau chi phí; `vs_rule`: so với bán ngay khi quy tắc đạt */
+  comparison: {
+    rule_ret_pct: number;
+    sessions_since_sale: number;
+    marks: ForwardMark[];
+    now: ForwardMark;
+    vs_rule: (ForwardSignal & { diff_pct: number; diff_value: number }) | null;
+  } | null;
+}
+
+export interface ForwardSignal {
+  date: string; // đóng cửa phiên quy tắc đạt
+  rule: string; // các nhãn đạt cùng phiên, nối bằng " · "
+  side: "profit" | "loss";
+  sell_date: string | null; // mở cửa phiên sau; null: chưa có phiên đó
+  sell_price: number | null;
+  ret_pct: number | null; // lợi suất sau chi phí nếu bán theo quy tắc
+}
+
+export interface ForwardSummaryMark {
+  label: string;
+  sessions: number | null;
+  n: number;
+  better: number;
+  worse: number;
+  mean_diff_pct: number | null;
+}
+
+export interface ForwardSummary {
+  count: number;
+  holding: number;
+  sold: number;
+  profit_ready: number; // số vị thế đang giữ có nhãn Chốt lãi
+  loss_ready: number;
+  cost: number;
+  value: number;
+  pl: number;
+  pl_pct: number | null;
+  hold_all_pl: number;
+  sold_vs_hold: number; // các lệnh chốt hơn (+) hay kém (-) giữ tiếp tới nay, đồng
+  marks: ForwardSummaryMark[];
+  vs_rule: Omit<ForwardSummaryMark, "label" | "sessions">; // lệnh chốt so với bán ngay khi quy tắc đạt
+  /** Tổng của từng thẻ trên trang: đang giữ, đã chốt */
+  groups: Record<"holding" | "sold", ForwardGroupTotal>;
+}
+
+export interface ForwardGroupTotal {
+  count: number;
+  cost: number; // đồng, bỏ vị thế lỗi dữ liệu
+  pl: number; // đang giữ: theo giá đóng cửa, chưa trừ chi phí; đã bán: sau chi phí khứ hồi
+  pl_pct: number | null;
+  vs_hold: number | null; // thẻ đã bán: hơn (+) hay kém (-) giữ tiếp tới phiên mới nhất, đồng; thẻ đang giữ là null
+}
+
+export interface ForwardTest {
+  rows: ForwardRow[];
+  summary: ForwardSummary;
+  limit: number;
+  rule_limit: number;
+  cost_pct: number;
+  rule_catalog: RuleCatalogGroup[];
+  rule_sets: { id: number; name: string; usable: number; total: number }[];
+  as_of: string | null;
+  notices: string[];
+}
+
+// Lịch sử chốt của Nắm giữ (#61): cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán
+export interface ClosedHoldings {
+  rows: ForwardRow[];
+  summary: ForwardSummary;
+  cost_pct: number;
+  as_of: string | null;
+}
+
+export interface NewForwardPosition {
+  symbol: string;
+  quantity: number;
+  buy_price: number;
+  buy_date: string;
+  rules: { kind: string; value: number | null; side?: "profit" | "loss"; vol_min?: number; min_sessions?: number; period?: number | null }[];
+  rule_set_id?: number | null;
+}
+
 export interface HoldingFields {
   quantity: number;
   cost: number;
@@ -546,6 +679,7 @@ export interface RuleItem {
   sufficient: boolean; // "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện
   vol_min: number; // quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức từ bấy nhiêu lần trung bình, 0 là không xét (#38)
   min_sessions: number; // quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
+  period: number; // chu kỳ của "đóng cửa dưới SMA chu kỳ tự chọn" (`below_sma_n`); loại khác là 0
   near: boolean; // gần đạt
   label: string;
   now: number | string | null;
@@ -585,6 +719,7 @@ export interface RuleSetRule {
   sufficient: boolean;
   vol_min: number;
   min_sessions: number;
+  period: number; // chu kỳ SMA tự chọn (`below_sma_n`), loại khác là 0
   label: string;
 }
 
@@ -616,6 +751,10 @@ export interface RuleCatalogGroup {
     line?: string;
     fixed_side?: "profit" | "loss";
     below_options?: boolean; // có thêm ô khối lượng và số phiên nằm dưới
+    period_label?: string; // SMA chu kỳ tự chọn (Kiểm tra quy tắc bán, #60)
+    default_period?: number;
+    period_min?: number;
+    period_max?: number;
   }[];
 }
 

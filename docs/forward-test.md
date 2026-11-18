@@ -1,0 +1,128 @@
+# Kiểm tra quy tắc bán trên thực tế
+
+Roadmap #60. Trang `/danh-muc/kiem-tra-quy-tac-ban` là phiên bản theo dõi thực tế (forward test) của câu hỏi mà [exit-backtest.md](exit-backtest.md) (#14) trả lời trên dữ liệu lịch sử: bán theo quy tắc hơn hay kém giữ tiếp. Người dùng tự nhập vị thế giả định và quy tắc. **Hệ thống không tự bán**: quy tắc đạt thì vị thế hiện nhãn Chốt lãi hoặc Chốt lỗ như trang Nắm giữ, người dùng tự quyết chốt hay giữ. Sau khi chốt, trang so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt.
+
+Chỉ là mô tả kết quả, không phải khuyến nghị mua bán, và không phải lệnh thật. Mọi quyết định bán thuộc về người dùng.
+
+## Ai dùng được
+
+Mọi tài khoản đã đăng nhập, kể cả bản miễn phí: không có tính năng `forward_test` trong `tiers` của `config/plans.yaml` và không đường dẫn nào trả 403 `plan_required`. Giới hạn chung `MAX_POSITIONS = 50` vị thế mỗi người, không đổi theo gói (đủ thì thêm trả 409 `forward_full`). Hết hạn gói không ảnh hưởng.
+
+## Vị trí trên giao diện
+
+Mục con thứ tư của Danh mục, tên **Kiểm tra quy tắc bán**: có trong hàng tab của `/danh-muc` và trong menu trái (từ 1280px), cạnh Nắm giữ, Theo dõi, Bộ quy tắc. Tách khỏi danh mục thật và danh sách theo dõi (#43): không đồng bộ DNSE, không ảnh hưởng cảnh báo của Nắm giữ.
+
+## Vị thế giả định
+
+| Trường | Ghi chú |
+|---|---|
+| Mã | Phải có dữ liệu giá (mã không có thì từ chối, không lưu) |
+| Số lượng, giá mua (nghìn đồng), ngày mua | Ngày mua không sau hôm nay |
+| Quy tắc bán | Nhập tay từng quy tắc, và/hoặc chép từ một bộ quy tắc của trang Danh mục (#38) |
+
+- Một mã có thể có nhiều vị thế (nhiều lần mua giả định).
+- Quy tắc chép từ bộ quy tắc là bản sao tại lúc thêm; sửa bộ sau đó không đổi vị thế.
+- Chỉ nhận quy tắc tính được từ chuỗi giá (`PRICE_KINDS` trong `wyckoff/forward_test.py`): theo giá vốn (lỗ, lãi, lãi dưới), giảm từ đỉnh, số phiên nắm giữ, đóng cửa dưới mức giá và đường trung bình, khối lượng, phiên giảm lớn nhất, khoảng trống kiệt sức. Quy tắc theo cấu trúc Wyckoff (giai đoạn, mức vô hiệu, hỗ trợ) và RS yếu cần lớp đánh giá lại hoặc chuỗi chỉ số nên chưa dùng được, như #14. Bộ quy tắc chứa các loại này vẫn chép được phần theo giá.
+- **Đóng cửa dưới đường trung bình kèm khối lượng.** Các quy tắc "đóng cửa dưới" (SMA, EMA, mức giá, đáy phiên giảm lớn nhất) có thêm ba điều kiện: biên độ so với đường (ví dụ -3 là đóng cửa dưới đường 3%), khối lượng phiên đầu tiên xuống dưới đường từ N lần trung bình 20 phiên (`vol_ratio`, TB20 tính tới phiên liền trước), và số phiên liền nằm dưới. Loại **Đóng cửa dưới SMA chu kỳ tự chọn** (`below_sma_n`, chu kỳ 2 đến 250 phiên ở `Rule.period`) cho chọn đường như SMA9 thay vì SMA50 và SMA200 mặc định; dùng chung với trang Nắm giữ và Bộ quy tắc, bộ quy tắc có loại này chép sang được. Ví dụ "đóng cửa dưới SMA9 với biên độ -3% và khối lượng 1,5 lần TB20": loại SMA tự chọn, chu kỳ 9, biên độ -3, khối lượng 1,5, số phiên 1. Khối lượng xét ở phiên đầu tiên của đợt đóng cửa dưới đường, như trang Nắm giữ.
+- Mỗi quy tắc là một điều kiện độc lập: một quy tắc đạt là đủ hiện nhãn. Không xét "đạt là đủ" như trang Nắm giữ.
+
+## Nhãn Chốt lãi, Chốt lỗ
+
+Vị thế đang giữ được chấm quy tắc bằng `portfolio.evaluate_rule` theo phiên mới nhất, giá vốn là giá mua người dùng nhập:
+
+- Có quy tắc chốt lãi đang đạt: nhãn **Chốt lãi**; quy tắc chốt lỗ đang đạt: nhãn **Chốt lỗ** (cùng kiểu nhãn `RuleBadges` của trang Nắm giữ). Chưa đạt nhưng gần đạt: **Gần chốt lãi**, **Gần chốt lỗ**.
+- Nhãn theo trạng thái hiện tại: giá quay lại thì nhãn tắt. Hệ thống không tự ghi lệnh bán.
+- Đầu trang đếm số vị thế đang có nhãn Chốt lãi và Chốt lỗ (`summary.profit_ready`, `summary.loss_ready`).
+
+## Tín hiệu quy tắc
+
+Để biết quyết định của người dùng hơn hay kém quy tắc, trang ghi lại **lần đầu quy tắc đạt** kể từ ngày mua (`row.signal`), cùng quy ước `wyckoff/backtest/exits.py`:
+
+1. Mỗi phiên từ ngày mua (phiên đầu tiên có ngày ≥ ngày mua), chấm quy tắc với dữ liệu tới phiên đó (không nhìn trước).
+2. Quy tắc đạt theo đóng cửa phiên `j`: tín hiệu `date` là phiên `j`; lệnh bán theo quy tắc giả định ở **giá mở cửa phiên `j + 1`** (`sell_date`, `sell_price`), lợi suất `ret_pct` trừ chi phí khứ hồi. Phiên `j + 1` chưa có thì giá là `null`.
+3. Nhiều quy tắc đạt cùng phiên thì `rule` ghép các nhãn bằng " · ".
+4. Tín hiệu và tiến độ quét (`checked_through`) được lưu đệm vào `ft_positions` khi mở trang (`rule_signal_date`, `rule_signal_rule`, `rule_signal_side`): tính lại được từ giá, chỉ để lần sau khỏi quét lại. Đã có tín hiệu thì không đổi.
+5. Vị thế đã chốt chỉ xét tới ngày chốt.
+
+Vị thế đang giữ có tín hiệu hiện một dòng: quy tắc nào đạt ngày nào, nếu bán theo quy tắc thì giá và lợi suất bao nhiêu.
+
+## Chốt thủ công
+
+Vị thế đang giữ có nút **Chốt lãi** và **Chốt lỗ**, có hay không có nhãn:
+
+- Ngày bán mặc định là phiên mới nhất; ngày nghỉ lấy phiên kế tiếp có dữ liệu. Không được trước ngày mua hay sau hôm nay.
+- Giá bán mặc định là giá đóng cửa của ngày bán; nhập giá khác được (nghìn đồng).
+- Lệnh lưu với `sell_manual = 1`, `sell_rule = "Bán thủ công"`, `sell_side` là `profit` hoặc `loss`; lợi suất trừ chi phí khứ hồi `backtest.cost_pct` (mặc định 0,3%). Vị thế đang giữ hiển thị lãi lỗ theo giá đóng cửa, chưa trừ chi phí.
+- "Bỏ lệnh chốt" xóa lệnh đó để vị thế được theo dõi tiếp.
+
+## So sánh sau khi chốt
+
+Với vị thế đã chốt (`row.comparison`):
+
+- **Với giữ tiếp**, tại 5, 20, 60 phiên sau ngày chốt và tại phiên mới nhất: `hold_ret_pct` là lợi suất nếu giữ tới mốc đó (đóng cửa), đã trừ chi phí khứ hồi; `diff_pct` = lợi suất lệnh chốt − `hold_ret_pct`, điểm %. Dương: chốt có lợi hơn; âm: giữ tiếp có lợi hơn (không phải lỗ). `diff_value` là số tiền (đồng) theo số lượng. Mốc chưa đủ phiên hiển thị "Chưa đủ phiên".
+- **Với bán theo quy tắc** (`vs_rule`, khi có tín hiệu trước ngày chốt và đã có giá mở cửa phiên sau): `diff_pct` = lợi suất lệnh chốt − lợi suất bán theo quy tắc. Dương: chốt theo ý mình có lợi hơn; âm: bán ngay khi quy tắc đạt có lợi hơn.
+
+## Hiệu suất đầu tư
+
+Đầu trang tổng hợp mọi vị thế: tổng giá vốn, giá trị hiện tại (đang giữ theo giá đóng cửa gần nhất, đã chốt theo giá chốt sau chi phí), lợi nhuận và %, lợi nhuận nếu giữ tiếp các mã đã chốt (`hold_all_pl`) và lệnh chốt hơn hay kém bao nhiêu (`sold_vs_hold`). Bảng mốc cho số lệnh chốt hơn, kém và chênh lệch trung bình so với giữ tiếp; một dòng cho số lệnh chốt hơn, kém và chênh lệch trung bình so với bán theo quy tắc (`summary.vs_rule`). Số lệnh ít thì chỉ để tham khảo, không có khoảng tin cậy.
+
+## Thẻ, sắp xếp và lọc
+
+Danh sách chia hai thẻ kèm số lượng: **Đang giữ** (gồm chưa có phiên từ ngày mua và lỗi dữ liệu) và **Đã chốt**. Mở trang thì ở thẻ Đang giữ. Mỗi thẻ ghi lãi lỗ cạnh tên thẻ và một dòng tổng (`summary.groups`): giá vốn, lãi lỗ (Đang giữ là tạm tính theo giá đóng cửa, chưa trừ chi phí; Đã chốt là sau chi phí khứ hồi), và với thẻ Đã chốt thì hơn hay kém giữ tiếp tới nay bao nhiêu (`vs_hold`). Vị thế lỗi dữ liệu được đếm nhưng không cộng vào tiền.
+
+Thẻ có từ hai vị thế thì có:
+
+- **Sắp xếp**: mới thêm trước (mặc định), lợi nhuận cao hoặc thấp nhất theo đồng hoặc theo %; vị thế lỗi dữ liệu luôn ở cuối.
+- **Mã**: lọc theo mã cổ phiếu (chứa chuỗi đã gõ, không phân biệt hoa thường).
+- **Quy tắc**: lọc vị thế có gắn quy tắc đó; danh sách lấy từ các vị thế của thẻ, bỏ qua ở thẻ không có quy tắc đó.
+- Khi đang lọc: nút **Xóa bộ lọc** bỏ cả lọc mã và lọc quy tắc (giữ cách sắp xếp). Dòng tổng của thẻ vẫn tính trên mọi vị thế của thẻ.
+
+Cả ba lựa chọn dùng chung cho hai thẻ và được nhớ ở trình duyệt (localStorage `wyckoff.forward-test.sort`, `.symbol`, `.rule`) khi tải lại trang; không lưu ở server nên máy khác vẫn là mặc định.
+
+## Dữ liệu và quyền riêng tư
+
+- Bảng Postgres `ft_positions` (vị thế, tiến độ quét, tín hiệu, lệnh chốt), `ft_rules` (quy tắc của từng vị thế); migration `forward_test` trong `wyckoff/forward_test.py`. Mọi dòng có `user_key`, mọi truy vấn qua `ForwardTestStore.for_user`; test chéo hai người dùng ở `tests/test_forward_test.py`.
+- Bước 4 của migration (18/11/2026) chuyển các lệnh bán do hệ thống tự ghi trước đây thành tín hiệu và mở lại vị thế; lệnh bán thủ công giữ nguyên.
+- Số lượng, giá mua và kết quả là thông tin riêng: không vào payload LLM (`wyckoff/agent`), không vào tin Telegram hay email (`wyckoff/alerts.py`); có test kiểm hai module này không nhắc tới dữ liệu này.
+
+## Không có lịch chạy
+
+Trang tự chấm quy tắc theo giá mới nhất mỗi lần mở, không có gì phải ghi định kỳ. Lịch 16:35 và nút "Cập nhật và ghi nhận" của bản đầu đã bỏ. VM đã cài unit cũ thì gỡ:
+
+```bash
+sudo systemctl disable --now wyckoff-forward-test.timer
+sudo rm /etc/systemd/system/wyckoff-forward-test.service /etc/systemd/system/wyckoff-forward-test.timer
+sudo systemctl daemon-reload
+```
+
+Muốn xem nhanh mọi tài khoản có vị thế nào đang đạt tiêu chí chốt (chỉ in, không ghi):
+
+```bash
+python scripts/forward_test_ready.py --no-update   # dùng giá trong cache đang có
+python scripts/forward_test_ready.py               # tải giá của các mã đang theo dõi rồi in
+```
+
+Script chỉ in mã và quy tắc, không in số lượng hay giá vốn. Nhật ký `output/forward_test.log`.
+
+## Chốt ở Nắm giữ
+
+Trang Nắm giữ (`/danh-muc`) dùng cùng cách so sánh cho lệnh bán thật của người dùng (#61): nút Chốt lãi, Chốt lỗ chốt toàn bộ
+một mã, mã rời Nắm giữ (thôi cảnh báo) và vào thẻ Đã chốt. Quy tắc riêng và bộ quy tắc gắn với mã được lưu kèm lệnh chốt
+(bảng `user_closed_positions`, `wyckoff/portfolio.py`); Bỏ lệnh chốt trả mã về Nắm giữ như trước khi chốt (bộ quy tắc đã xóa
+thì bỏ qua). Tín hiệu quy tắc được tính một lần lúc chốt, từ ngày mua tới ngày chốt, chỉ với quy tắc theo giá.
+
+## API
+
+| Method | Đường dẫn | Nội dung |
+|---|---|---|
+| GET | `/api/forward-test` | `rows` (mỗi dòng có `exit`, `signal`, `sale`, `comparison`), `summary`, `limit`, `rule_limit`, `cost_pct`, `rule_catalog` (chỉ quy tắc theo giá), `rule_sets`, `as_of`, `notices`; lưu đệm tín hiệu và tiến độ quét |
+| POST | `/api/forward-test` | Thêm `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; 422 sai dữ liệu hoặc loại quy tắc chưa dùng được, 409 `forward_full` |
+| DELETE | `/api/forward-test/{id}` | Xóa vị thế (404 nếu không phải của mình) |
+| POST | `/api/forward-test/{id}/sell` | Chốt thủ công `{side: "profit"\|"loss", sell_date?, sell_price?}`; 404 không phải của mình, 422 ngày sau hôm nay, 409 đã chốt |
+| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh chốt (404 nếu không có) |
+
+## Giới hạn
+
+- Giá lấy theo dữ liệu đã điều chỉnh của hệ thống, nên giá mua người dùng nhập nên cùng cơ sở điều chỉnh; cổ tức và quyền mua không được mô hình hóa riêng.
+- Mở cửa phiên sau là giá khớp lý tưởng cho lệnh bán theo quy tắc; giá trần, sàn, thanh khoản và khối lượng khớp thật không được mô hình hóa.
+- Ít lệnh chốt nên kết quả dao động mạnh; kết quả lịch sử trên số mẫu lớn xem [exit-backtest.md](exit-backtest.md).

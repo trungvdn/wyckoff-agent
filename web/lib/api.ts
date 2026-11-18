@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -110,6 +110,49 @@ export function deleteHolding(symbol: string) {
   return request<unknown>(`${base()}/api/portfolio/${enc(symbol)}`, { method: "DELETE" });
 }
 
+export function getForwardTest() {
+  return request<ForwardTest>(`${base()}/api/forward-test`, { cache: "no-store" });
+}
+
+export function addForwardPosition(body: NewForwardPosition) {
+  return request<{ id: number; symbol: string }>(`${base()}/api/forward-test`, jsonBody("POST", body));
+}
+
+export function deleteForwardPosition(id: number) {
+  return request<unknown>(`${base()}/api/forward-test/${id}`, { method: "DELETE" });
+}
+
+/** Chốt lãi hoặc chốt lỗ vị thế giả định bằng tay; bỏ trống ngày, giá: phiên mới nhất, giá đóng cửa. */
+export function sellForwardPosition(id: number, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null) {
+  return request<{ sell_date: string; sell_price: number }>(
+    `${base()}/api/forward-test/${id}/sell`,
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice }),
+  );
+}
+
+/** Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp. */
+export function undoForwardSale(id: number) {
+  return request<unknown>(`${base()}/api/forward-test/${id}/sell`, { method: "DELETE" });
+}
+
+
+/** Chốt lãi hoặc chốt lỗ toàn bộ một mã đang giữ (#61): mã rời Nắm giữ, vào lịch sử chốt. */
+export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null) {
+  return request<{ id: number; sell_date: string; sell_price: number }>(
+    `${base()}/api/portfolio/${encodeURIComponent(symbol)}/close`,
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice }),
+  );
+}
+
+export function getClosedHoldings() {
+  return request<ClosedHoldings>(`${base()}/api/portfolio/closed`, { cache: "no-store" });
+}
+
+/** Bỏ lệnh chốt: mã trở lại Nắm giữ cùng quy tắc và bộ quy tắc. */
+export function reopenClosed(id: number) {
+  return request<unknown>(`${base()}/api/portfolio/closed/${id}`, { method: "DELETE" });
+}
+
 export function getWatchlist() {
   return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store" });
 }
@@ -164,6 +207,7 @@ export function unlinkTelegram() {
 export interface RuleOptions {
   vol_min: number;
   min_sessions: number;
+  period?: number; // chu kỳ của `below_sma_n` (SMA chu kỳ tự chọn)
 }
 
 export const NO_RULE_OPTIONS: RuleOptions = { vol_min: 0, min_sessions: 1 };
@@ -221,6 +265,7 @@ export function previewRule(symbol: string, kind: string, value: number | null, 
     ...(value === null ? {} : { value: String(value) }),
     vol_min: String(options.vol_min),
     min_sessions: String(options.min_sessions),
+    ...(options.period ? { period: String(options.period) } : {}),
   });
   return request<RuleItem>(`${base()}/api/rules/preview?${q}`, { cache: "no-store", signal });
 }

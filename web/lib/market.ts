@@ -10,6 +10,8 @@ export const PORTFOLIO_HREF = "/danh-muc";
 export const WATCHLIST_HREF = "/danh-muc/theo-doi";
 /** Bộ quy tắc bán dùng chung cho nhiều mã (#38): mục con thứ ba của Danh mục. */
 export const RULE_SETS_HREF = "/danh-muc/bo-quy-tac";
+/** Kiểm tra quy tắc bán trên vị thế giả định (#60): mục con của Danh mục, mọi người dùng. */
+export const FORWARD_TEST_HREF = "/danh-muc/kiem-tra-quy-tac-ban";
 /** Mã lỗi 409 khi Nắm giữ hoặc Theo dõi đã đủ số mã của gói (#43). */
 export const LIMIT_CODES = ["portfolio_full", "watchlist_full"];
 export const STOCKS_HREF = "/co-phieu";

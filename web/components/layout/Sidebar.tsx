@@ -8,7 +8,7 @@ import { LockIcon } from "@/components/billing/PlanRequired";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import type { SubscriptionWithAccess } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, COURSE_HREF, FORWARD_TEST_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -125,6 +125,7 @@ export function Sidebar() {
         <div className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
           <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
           <SubItem href={WATCHLIST_HREF} active={pathname === WATCHLIST_HREF}>Theo dõi</SubItem>
+          <SubItem href={FORWARD_TEST_HREF} active={pathname === FORWARD_TEST_HREF}>Kiểm tra quy tắc bán</SubItem>
         </div>
         <NavItem
           href={SCREENER_HREF}

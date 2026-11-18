@@ -18,9 +18,10 @@ from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
+import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -43,8 +44,9 @@ from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, 
                                validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
+from wyckoff.indicators.core import add_indicators
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
-                             run_analysis)
+                             load_ohlcv, run_analysis)
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -52,6 +54,9 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
+from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
+                                  PositionsFull, Sale, SaleError, Signal, bars_for, price_rules_only, scan as ft_scan,
+                                  summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -144,6 +149,37 @@ class WatchBody(BaseModel):
     symbol: str = Field(min_length=1, max_length=10)
 
 
+class ForwardRule(BaseModel):
+    kind: str = Field(max_length=32)
+    period: int = Field(default=0, ge=0)   # chỉ với `below_sma_n`: chu kỳ SMA tự chọn
+
+    @field_validator("period", mode="before")
+    @classmethod
+    def _no_period(cls, v: Any) -> Any:
+        return 0 if v is None else v   # loại khác không có chu kỳ: null như 0
+    value: float | None = None
+    side: Literal["profit", "loss"] | None = None
+    vol_min: float = Field(default=0.0, ge=0)
+    min_sessions: int = Field(default=1, ge=1)
+
+
+class NewForwardPosition(BaseModel):
+    """Vị thế giả định (#60): quy tắc nhập tay và/hoặc chép từ một bộ quy tắc của trang Danh mục."""
+    symbol: str = Field(min_length=1, max_length=10)
+    quantity: int = Field(gt=0, le=1_000_000_000)
+    buy_price: float = Field(gt=0, le=100_000)   # nghìn đồng
+    buy_date: date
+    rules: list[ForwardRule] = Field(default_factory=list, max_length=MAX_RULES)
+    rule_set_id: int | None = None
+
+
+class ManualSale(BaseModel):
+    """Chốt lãi hoặc chốt lỗ vị thế giả định bằng tay (#60). Bỏ trống ngày, giá: phiên mới nhất, giá đóng cửa."""
+    side: Literal["profit", "loss"]
+    sell_date: date | None = None
+    sell_price: float | None = Field(default=None, gt=0, le=100_000)   # nghìn đồng
+
+
 class AlertToggle(BaseModel):
     enabled: bool
 
@@ -232,6 +268,7 @@ class RuleFields(BaseModel):
     sufficient: bool = False                        # "đạt là đủ"
     vol_min: float = Field(default=0.0, ge=0)       # quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức (#38)
     min_sessions: int = Field(default=1, ge=1)      # quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
+    period: int = Field(default=0, ge=0)            # chỉ với `below_sma_n`: chu kỳ SMA tự chọn
 
 
 class NewRule(RuleFields):
@@ -341,6 +378,11 @@ def create_app(settings: Settings | None = None,
     def my_watchlist() -> WatchlistStore:
         return watchlists.for_user(current_user())
 
+    forward_tests = ForwardTestStore(db, owner)   # kiểm tra quy tắc bán (#60, docs/forward-test.md)
+
+    def forward_store() -> ForwardTestStore:
+        return forward_tests.for_user(current_user())
+
     def my_scans() -> ScanStore:
         return scans.for_user(current_user())
 
@@ -417,10 +459,10 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày mua không được sau hôm nay.")
         return Holding(symbol, body.quantity, body.cost, body.bought_on.isoformat())
 
-    def checked_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1) -> float | None:
+    def checked_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1, period: int = 0) -> float | None:
         if (value is not None and not math.isfinite(value)) or not math.isfinite(vol_min):
             raise HTTPException(422, "Giá trị của quy tắc không hợp lệ.")
-        error = validate_rule(kind, value, vol_min, min_sessions)
+        error = validate_rule(kind, value, vol_min, min_sessions, period)
         if error:
             raise HTTPException(422, error)
         return normalize_rule_value(kind, value)
@@ -778,6 +820,66 @@ def create_app(settings: Settings | None = None,
             raise full from exc
         return asdict(h)
 
+    # Chốt lãi, chốt lỗ ở Nắm giữ (#61): mã rời danh mục, lịch sử chốt so với giữ tiếp và với bán theo quy tắc như #60
+    @app.post("/api/portfolio/{symbol}/close")
+    def close_holding(symbol: str, body: ManualSale) -> dict[str, Any]:
+        sym = _symbol(symbol)
+        mine = my_portfolio()
+        h = next((x for x in mine.list() if x.symbol == sym), None)
+        if h is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        if body.sell_date is not None and body.sell_date > today:
+            raise HTTPException(422, "Ngày bán không được sau hôm nay.")
+        linked = [s for s in mine.rule_sets() if sym in s.symbols]
+        rules = price_rules_only([*mine.rules().get(sym, []), *(r for s in linked for r in s.rules)])
+        tester = forward_tester()
+        p = Position(0, sym, h.quantity, h.cost, h.bought_on, today.isoformat(), rules=tuple(rules))
+        try:
+            sale = tester.manual_sale(p, body.side, body.sell_date.isoformat() if body.sell_date else None, body.sell_price)
+            bars = tester.load_bars(sym, h.bought_on)
+        except SaleError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        until = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
+        signal = ft_scan(p, bars, tester.catalog, tester.sma_periods, until)[0]   # chỉ quy tắc theo giá, tới ngày chốt
+        cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
+                         (signal.date, signal.rule, signal.side) if signal else None, today.isoformat())
+        if cid is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side}
+
+    @app.get("/api/portfolio/closed")
+    def closed_holdings() -> dict[str, Any]:
+        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Kiểm tra quy tắc bán."""
+        mine = my_portfolio()
+        sets = {x.id: x.rules for x in mine.rule_sets()}
+
+        def rules_of(c: Any) -> tuple[Rule, ...]:   # quy tắc của mã và của bộ quy tắc còn tồn tại, chỉ loại theo giá
+            return tuple(price_rules_only([*c.rules, *(r for sid in c.set_ids for r in sets.get(sid, ()))]))
+
+        positions = [Position(c.id, c.symbol, c.quantity, c.cost, c.bought_on, c.sell_date, checked_through=c.sell_date,
+                              sale=Sale(c.sell_date, c.sell_date, c.sell_price, MANUAL_RULE, c.side, True), rules=rules_of(c),
+                              signal=Signal(*c.signal) if c.signal else None)
+                     for c in mine.closed()]
+        rows = forward_tester().rows(positions)
+        return {"rows": rows, "summary": forward_summary(rows), "cost_pct": cfg.backtest.cost_pct,
+                "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None)}
+
+    @app.delete("/api/portfolio/closed/{closed_id}", status_code=204)
+    def reopen_holding(closed_id: int) -> None:
+        """Bỏ lệnh chốt: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc."""
+        user = current_user()
+        try:
+            sym = my_portfolio().reopen(closed_id, access.tier(user).portfolio_max)
+        except DuplicateHolding as exc:
+            raise HTTPException(409, f"{exc} đang có trong danh mục. Xóa hoặc chốt mã đó trước khi bỏ lệnh chốt này.") from exc
+        except PortfolioFull as exc:
+            raise CodedError(409, access.limit_message("portfolio", user, plans), "portfolio_full") from exc
+        if sym is None:
+            raise HTTPException(404, "Lệnh chốt không còn tồn tại.")
+
     # Danh sách theo dõi (#43): mọi hạng dùng được, số mã tối đa theo hạng (`watchlist_max`)
     @app.get("/api/watchlist")
     def watchlist() -> dict[str, Any]:
@@ -819,6 +921,97 @@ def create_app(settings: Settings | None = None,
         s = _symbol(symbol)
         if not my_watchlist().delete(s):
             raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
+
+    # Kiểm tra quy tắc bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
+    def forward_tester() -> ForwardTester:
+        def load(symbol: str, buy_date: str) -> list[dict[str, Any]]:
+            start = (pd.Timestamp(buy_date) - pd.Timedelta(days=420)).strftime("%Y-%m-%d")
+            df = load_ohlcv(symbol, "1D", cfg, start=start, cache_dir=settings.cache_dir)
+            return bars_for(add_indicators(df, cfg.indicators))
+        return ForwardTester(load, store.rule_catalog(), cfg.backtest.cost_pct, store.sma_periods)
+
+    def forward_catalog() -> list[dict[str, Any]]:
+        out = []
+        for g in store.rule_catalog():
+            kinds = [k for k in g["kinds"] if k["kind"] in PRICE_KINDS]
+            if kinds:
+                out.append({**g, "kinds": kinds})
+        return out
+
+    @app.get("/api/forward-test")
+    def forward_test() -> dict[str, Any]:
+        mine = forward_store()
+        rows = forward_tester().rows(mine.list(), mine)   # lưu đệm tiến độ quét và tín hiệu quy tắc
+        notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
+        return {"rows": rows, "summary": forward_summary(rows), "limit": MAX_POSITIONS, "rule_limit": MAX_RULES,
+                "cost_pct": cfg.backtest.cost_pct, "rule_catalog": forward_catalog(),
+                "rule_sets": [{"id": x.id, "name": x.name, "usable": len(price_rules_only(list(x.rules))), "total": len(x.rules)}
+                              for x in my_portfolio().rule_sets()],
+                "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
+
+    @app.post("/api/forward-test", status_code=201)
+    def add_forward_position(body: NewForwardPosition) -> dict[str, Any]:
+        sym = _symbol(body.symbol)
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        if body.buy_date > today:
+            raise HTTPException(422, "Ngày mua không được sau hôm nay.")
+        rules: list[Rule] = []
+        for r in body.rules:
+            value = checked_rule(r.kind, r.value, r.vol_min, r.min_sessions, r.period)
+            if r.kind not in PRICE_KINDS:
+                raise HTTPException(422, "Loại quy tắc này chưa dùng được khi kiểm tra quy tắc bán (cần dữ liệu cấu trúc hoặc chỉ số).")
+            rules.append(Rule(0, sym, r.kind, value, normalize_rule_side(r.kind, r.side), False, r.vol_min, r.min_sessions, r.period))
+        if body.rule_set_id is not None:
+            chosen = my_portfolio().rule_set(body.rule_set_id)
+            if chosen is None:
+                raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
+            rules += [Rule(0, sym, r.kind, r.value, r.side, False, r.vol_min, r.min_sessions, r.period)
+                      for r in price_rules_only(list(chosen.rules))]
+        seen: set[tuple] = set()
+        keyed = [(r, (r.kind, r.value, r.vol_min, r.min_sessions, r.period)) for r in rules]
+        rules = [r for r, k in keyed if not (k in seen or seen.add(k))]
+        if not rules:
+            raise HTTPException(422, "Chọn ít nhất một quy tắc bán.")
+        if len(rules) > MAX_RULES:
+            raise HTTPException(422, f"Tối đa {MAX_RULES} quy tắc cho một vị thế.")
+        try:
+            forward_tester().load_bars(sym, body.buy_date.isoformat())   # mã không có dữ liệu -> báo lỗi, không lưu
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        try:
+            p = forward_store().add(sym, body.quantity, body.buy_price, body.buy_date.isoformat(), today.isoformat(), rules)
+        except PositionsFull as exc:
+            raise CodedError(409, f"Tối đa {MAX_POSITIONS} vị thế giả định. Xóa bớt một vị thế để thêm mới.", "forward_full") from exc
+        return {"id": p.id, "symbol": p.symbol}
+
+    @app.delete("/api/forward-test/{position_id}", status_code=204)
+    def delete_forward_position(position_id: int) -> None:
+        if not forward_store().delete(position_id):
+            raise HTTPException(404, "Vị thế không còn tồn tại.")
+
+    @app.post("/api/forward-test/{position_id}/sell")
+    def sell_forward_position(position_id: int, body: ManualSale) -> dict[str, Any]:
+        """Bán thủ công một vị thế giả định (chốt lãi hoặc chốt lỗ): hệ thống không tự bán, người dùng quyết định."""
+        p = next((x for x in forward_store().list() if x.id == position_id), None)
+        if p is None:
+            raise HTTPException(404, "Vị thế không còn tồn tại.")
+        if body.sell_date is not None and body.sell_date > datetime.now(ZoneInfo(cfg.data.timezone)).date():
+            raise HTTPException(422, "Ngày bán không được sau hôm nay.")
+        try:
+            sale = forward_tester().manual_sale(p, body.side, body.sell_date.isoformat() if body.sell_date else None, body.sell_price)
+        except SaleError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        if not forward_store().sell_manually(position_id, sale):
+            raise HTTPException(409, "Vị thế này đã có lệnh bán giả định.")
+        return {"sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": sale.side, "manual": True}
+
+    @app.delete("/api/forward-test/{position_id}/sell", status_code=204)
+    def undo_forward_sale(position_id: int) -> None:
+        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp."""
+        if not forward_store().undo_manual_sale(position_id):
+            raise HTTPException(404, "Vị thế không có lệnh bán thủ công.")
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
@@ -979,38 +1172,39 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/rules/preview")
     def preview_rule(symbol: str, kind: str, value: float | None = None, side: Literal["profit", "loss"] | None = None,
-                     vol_min: float = 0.0, min_sessions: int = 1) -> dict[str, Any]:
+                     vol_min: float = 0.0, min_sessions: int = 1, period: int = 0) -> dict[str, Any]:
         """Xem trước trạng thái của một quy tắc, không lưu."""
         s = _symbol(symbol)
-        value = checked_rule(kind, value, vol_min, min_sessions)
+        value = checked_rule(kind, value, vol_min, min_sessions, period)
         h = held(s)
         view = store.get(s, "1D").view
-        rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions)
+        rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions, period=period)
         return evaluate_rule(rule, h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods)
 
     @app.post("/api/rules", status_code=201)
     def add_rule(body: NewRule) -> dict[str, Any]:
         s = _symbol(body.symbol)
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         held(s)
         try:
             return asdict(my_portfolio().add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
-                                                  body.vol_min, body.min_sessions))
+                                                  body.vol_min, body.min_sessions, body.period))
         except DuplicateRule as exc:
             raise HTTPException(409, f"{s} đã có quy tắc này.") from exc
 
     @app.put("/api/rules/{rule_id}")
     def update_rule(rule_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         current = my_portfolio().rule(rule_id)
         if current is None:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
         try:
             side = normalize_rule_side(body.kind, body.side)
-            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions, body.period)
         except DuplicateRule as exc:
             raise HTTPException(409, f"{current.symbol} đã có quy tắc này.") from exc
-        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions))
+        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions,
+                           body.period))
 
     @app.delete("/api/rules/{rule_id}", status_code=204)
     def delete_rule(rule_id: int) -> None:
@@ -1068,10 +1262,10 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/api/rule-sets/{set_id}/rules", status_code=201)
     def add_set_rule(set_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         try:
             r = my_portfolio().add_set_rule(set_id, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
-                                            body.vol_min, body.min_sessions)
+                                            body.vol_min, body.min_sessions, body.period)
         except UnknownRuleSet as exc:
             raise HTTPException(404, "Bộ quy tắc không còn tồn tại.") from exc
         except DuplicateRule as exc:
@@ -1082,15 +1276,16 @@ def create_app(settings: Settings | None = None,
 
     @app.put("/api/rule-sets/{set_id}/rules/{rule_id}")
     def update_set_rule(set_id: int, rule_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         side = normalize_rule_side(body.kind, body.side)
         try:
-            ok = my_portfolio().update_set_rule(set_id, rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+            ok = my_portfolio().update_set_rule(set_id, rule_id, body.kind, value, side, body.sufficient, body.vol_min,
+                                                body.min_sessions, body.period)
         except DuplicateRule as exc:
             raise HTTPException(409, "Bộ này đã có quy tắc này.") from exc
         if not ok:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
-        r = Rule(rule_id, "", body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+        r = Rule(rule_id, "", body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions, body.period)
         return {**asdict(r), "label": rule_label(r, store.rule_catalog())}
 
     @app.delete("/api/rule-sets/{set_id}/rules/{rule_id}", status_code=204)
