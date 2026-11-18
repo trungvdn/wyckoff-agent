@@ -223,7 +223,7 @@ docker compose -f docker-compose.azure.yml up -d
 docker compose -f docker-compose.azure.yml ps
 ```
 
-Lần đầu, API tự tạo bảng trong Postgres. Kiểm tra theo [mục 5](#5-kiểm-tra). Cập nhật: `git pull` (khi file compose đổi), rồi chạy lại `pull` và `up -d`. Quay về bản cũ: đặt `WYCKOFF_IMAGE_TAG=sha-<7 ký tự commit>` trong `.env`.
+Lần đầu, API tự tạo bảng trong Postgres. Kiểm tra theo [mục 5](#5-kiểm-tra). Cập nhật và quay về bản cũ bằng workflow Deploy hoặc `deploy/deploy.sh` trên VM, theo [release.md](release.md#deploy-tự-động); cài đặt một lần (app Entra, quyền run-command trên VM) cũng ở đó.
 
 Nếu `pull` báo `denied`, package trên GHCR đang để riêng tư. Đặt package thành Public trong tab Packages của GitHub, hoặc chạy `docker login ghcr.io` trên VM bằng token có quyền `read:packages`. Image không chứa `.env` hay dữ liệu (`.dockerignore`).
 
