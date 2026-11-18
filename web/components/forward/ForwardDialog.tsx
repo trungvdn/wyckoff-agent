@@ -133,7 +133,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
       className="m-auto max-h-[calc(100dvh-32px)] w-[520px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60"
     >
       <h2 id={titleId} className="m-0 text-lg font-semibold">Thêm vị thế giả định</h2>
-      <p className="mt-1 mb-0 text-xs text-faint">Không phải lệnh thật. Hệ thống ghi nhận lệnh bán giả định khi quy tắc đạt, rồi so với việc giữ tiếp.</p>
+      <p className="mt-1 mb-0 text-xs text-faint">Không phải lệnh thật. Quy tắc đạt thì vị thế hiện nhãn Chốt lãi hoặc Chốt lỗ; bạn tự quyết chốt hay giữ.</p>
       <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3.5">
         <label className={LABEL}>
           Mã cổ phiếu
@@ -241,7 +241,8 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
             </ul>
           )}
           <p className="m-0 text-xs text-faint">
-            Quy tắc nào đạt trước (theo giá đóng cửa) thì bán ở giá mở cửa phiên sau, trừ chi phí khứ hồi {pctCost(data.cost_pct)}.
+            Hệ thống không tự bán. Lần đầu quy tắc đạt (theo giá đóng cửa) được ghi lại cùng giá mở cửa phiên sau, để so lệnh chốt
+            của bạn với bán theo quy tắc; lợi suất trừ chi phí khứ hồi {pctCost(data.cost_pct)}.
           </p>
         </fieldset>
 

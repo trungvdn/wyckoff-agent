@@ -879,7 +879,8 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/forward-test")
     def forward_test() -> dict[str, Any]:
-        rows = forward_tester().rows(forward_store().list())
+        mine = forward_store()
+        rows = forward_tester().rows(mine.list(), mine)   # lưu đệm tiến độ quét và tín hiệu quy tắc
         notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
         return {"rows": rows, "summary": forward_summary(rows), "limit": MAX_POSITIONS, "rule_limit": MAX_RULES,
                 "cost_pct": cfg.backtest.cost_pct, "rule_catalog": forward_catalog(),
@@ -929,7 +930,7 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/api/forward-test/{position_id}/sell")
     def sell_forward_position(position_id: int, body: ManualSale) -> dict[str, Any]:
-        """Bán thủ công một vị thế giả định (chốt lãi hoặc chốt lỗ); vẫn so với giữ tiếp như lệnh bán theo quy tắc."""
+        """Bán thủ công một vị thế giả định (chốt lãi hoặc chốt lỗ): hệ thống không tự bán, người dùng quyết định."""
         p = next((x for x in forward_store().list() if x.id == position_id), None)
         if p is None:
             raise HTTPException(404, "Vị thế không còn tồn tại.")
@@ -947,14 +948,9 @@ def create_app(settings: Settings | None = None,
 
     @app.delete("/api/forward-test/{position_id}/sell", status_code=204)
     def undo_forward_sale(position_id: int) -> None:
-        """Bỏ lệnh bán thủ công; lệnh bán do quy tắc thì không bỏ được."""
+        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp."""
         if not forward_store().undo_manual_sale(position_id):
             raise HTTPException(404, "Vị thế không có lệnh bán thủ công.")
-
-    @app.post("/api/forward-test/refresh")
-    def refresh_forward_test(body: ConfirmBody) -> dict[str, Any]:
-        """Quét tới phiên mới nhất và ghi các lệnh bán giả định mới (cần `{confirm: true}`)."""
-        return {"recorded": forward_tester().update(forward_store())}
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:

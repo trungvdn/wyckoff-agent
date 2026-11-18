@@ -1,4 +1,5 @@
-"""Kiểm tra quy tắc bán (#60): quét quy tắc theo đóng cửa, bán ở mở cửa phiên sau, so với giữ tiếp, tách người dùng."""
+"""Kiểm tra quy tắc bán (#60): chỉ bán thủ công; quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ và ghi tín hiệu (lần đầu đạt theo
+đóng cửa, bán theo quy tắc giả định ở mở cửa phiên sau) để so; so với giữ tiếp; tách người dùng."""
 from __future__ import annotations
 
 import pandas as pd
@@ -7,8 +8,8 @@ import pytest
 from tests.test_accounts import make, new_user
 from tests.test_auth import agree, login
 from wyckoff.backtest.exits import make_catalog
-from wyckoff.forward_test import (MAX_POSITIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, SaleError, advance,
-                                  comparison, summary)
+from wyckoff.forward_test import (MAX_POSITIONS, MIGRATIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale,
+                                  SaleError, Signal, comparison, rule_exit, scan, summary)
 from wyckoff.portfolio import Rule
 
 CATALOG = make_catalog((12, 26))
@@ -28,108 +29,105 @@ def position(rules: list[Rule], buy_date: str = "2026-01-05", price: float = 10.
 
 LOSS5 = Rule(1, "ABC", "loss_pct", 5, "loss")
 PROFIT10 = Rule(2, "ABC", "profit_pct", 10, "profit")
-
-
-def test_ban_o_mo_cua_phien_sau_tin_hieu():
-    closes = [10, 10, 9.4, 9.0, 9.5, 10.2, 10.5]            # phiên 2 đóng cửa 9,4 <= 9,5: tín hiệu
-    opens = [10, 10, 9.9, 9.2, 9.0, 9.5, 10.2]
-    out = advance(position([LOSS5]), bars_of(closes, opens), CATALOG)
-    assert out["new"] and out["pending"] is None
-    s: Sale = out["sale"]
-    assert (s.signal_date, s.sell_date, s.sell_price, s.side) == ("2026-01-07", "2026-01-08", 9.2, "loss")
-    assert s.rule == "Lỗ quá 5%"
-
-
-def test_tin_hieu_o_phien_cuoi_cho_phien_sau():
-    out = advance(position([LOSS5]), bars_of([10, 10, 9.4]), CATALOG)
-    assert out["sale"] is None and out["pending"]["signal_date"] == "2026-01-07"
-    assert out["checked_through"] == "2026-01-06"           # phiên tín hiệu quét lại lần sau
-
-
-def test_khong_quy_tac_nao_dat():
-    out = advance(position([LOSS5, PROFIT10]), bars_of([10, 10.2, 10.4, 10.6]), CATALOG)
-    assert out["sale"] is None and out["pending"] is None and out["checked_through"] == "2026-01-08"
-
-
-def test_khong_nhin_truoc_va_quet_tiep_tu_checked_through():
-    full = bars_of([10, 10, 9.4, 9.0, 9.5, 10.2])
-    early = advance(position([LOSS5]), full[:2], CATALOG)    # mới tới phiên 1: chưa có gì
-    assert early["sale"] is None
-    p = position([LOSS5], checked_through=early["checked_through"])
-    resumed = advance(p, full, CATALOG)
-    assert resumed["sale"] == advance(position([LOSS5]), full, CATALOG)["sale"]   # quét lại từ đầu cho cùng kết quả
-    # cắt bớt phần sau phiên tín hiệu không đổi tín hiệu
-    assert advance(position([LOSS5]), full[:4], CATALOG)["sale"].signal_date == "2026-01-07"
-
-
-def test_ngay_mua_chua_co_phien():
-    out = advance(position([LOSS5], buy_date="2026-03-02"), bars_of([10, 9, 8]), CATALOG)
-    assert out["sale"] is None and out["pending"] is None
-
-
-def test_so_voi_giu_tiep():
-    closes = [10, 10, 9.4, 9.0] + [9.0] * 4 + [11.0] * 80   # sau bán giá hồi mạnh
-    bars = bars_of(closes, [10, 10, 9.9, 9.2] + [9.0] * 84)
-    p = position([LOSS5])
-    sale = advance(p, bars, CATALOG)["sale"]
-    cmp = comparison(p, sale, bars, COST)
-    assert cmp["rule_ret_pct"] == pytest.approx((9.2 / 10 - 1) * 100 - COST)
-    assert cmp["marks"][0]["sessions"] == 5
-    # tại mốc 60 phiên giá đóng cửa 11: giữ lãi 10% - chi phí; bán lỗ 8% - chi phí → bán kém hơn 18 điểm
-    sixty = cmp["marks"][2]
-    assert sixty["hold_ret_pct"] == pytest.approx(10 - COST)
-    assert sixty["diff_pct"] == pytest.approx(-18.0)
-    assert sixty["diff_value"] == round(100 * 10 * 1000 * -18.0 / 100)
-    assert cmp["now"]["diff_pct"] == pytest.approx(-18.0)
-
-
-def test_moc_chua_du_phien():
-    bars = bars_of([10, 10, 9.4, 9.0, 9.1])
-    p = position([LOSS5])
-    cmp = comparison(p, advance(p, bars, CATALOG)["sale"], bars, COST)
-    assert all(m["diff_pct"] is None for m in cmp["marks"]) and cmp["now"]["diff_pct"] is not None
+CLOSES = [10, 10, 9.4, 9.0, 9.5, 10.2, 10.5]            # phiên 2 đóng cửa 9,4 <= 9,5: tín hiệu chốt lỗ
+OPENS = [10, 10, 9.9, 9.2, 9.0, 9.5, 10.2]
 
 
 def make_tester(bars: list[dict]) -> ForwardTester:
     return ForwardTester(lambda s, d: bars, CATALOG, COST)
 
 
-def test_tong_hop_hieu_suat():
-    bars = bars_of([10, 10, 9.4, 9.0, 9.5, 10.0], [10, 10, 9.9, 9.2, 9.0, 9.5])
-    sold = position([LOSS5])
-    open_ = Position(2, "ABC", 50, 9.6, "2026-01-05", "2026-01-05", rules=(PROFIT10,))
-    rows = make_tester(bars).rows([sold, open_])
+def test_tin_hieu_lan_dau_dat_va_ban_theo_quy_tac_gia_dinh():
+    bars = bars_of(CLOSES, OPENS)
+    p = position([LOSS5])
+    sig, _ = scan(p, bars, CATALOG)
+    assert sig == Signal("2026-01-07", "Lỗ quá 5%", "loss")
+    ex = rule_exit(p, sig, bars, COST)
+    assert (ex["sell_date"], ex["sell_price"]) == ("2026-01-08", 9.2)
+    assert ex["ret_pct"] == pytest.approx((9.2 / 10 - 1) * 100 - COST)
+
+
+def test_he_thong_khong_tu_ban_chi_hien_nhan():
+    """Quy tắc đạt thì vị thế vẫn đang giữ, mang nhãn Chốt lỗ; giá hồi về thì nhãn tắt nhưng tín hiệu vẫn giữ."""
+    t = make_tester(bars_of(CLOSES[:4], OPENS[:4]))
+    row = t.rows([position([LOSS5, PROFIT10])])[0]
+    assert row["status"] == "holding" and row["sale"] is None
+    assert row["exit"]["loss"]["ready"] and not row["exit"]["profit"]["ready"]
+    assert row["signal"]["date"] == "2026-01-07" and row["signal"]["sell_price"] == 9.2
+    later = make_tester(bars_of(CLOSES, OPENS)).rows([position([LOSS5, PROFIT10])])[0]
+    assert later["status"] == "holding" and not later["exit"]["loss"]["ready"]
+    assert later["signal"]["date"] == "2026-01-07"
+    s = summary([row])
+    assert (s["holding"], s["sold"], s["loss_ready"], s["profit_ready"]) == (1, 0, 1, 0)
+
+
+def test_tin_hieu_o_phien_cuoi_chua_co_gia_ban_theo_quy_tac():
+    row = make_tester(bars_of([10, 10, 9.4])).rows([position([LOSS5])])[0]
+    assert row["signal"]["date"] == "2026-01-07" and row["signal"]["sell_price"] is None and row["signal"]["ret_pct"] is None
+
+
+def test_khong_quy_tac_nao_dat():
+    sig, checked = scan(position([LOSS5, PROFIT10]), bars_of([10, 10.2, 10.4, 10.6]), CATALOG)
+    assert sig is None and checked == "2026-01-08"
+
+
+def test_khong_nhin_truoc_va_quet_tiep_tu_checked_through():
+    full = bars_of([10, 10, 9.4, 9.0, 9.5, 10.2])
+    sig, checked = scan(position([LOSS5]), full[:2], CATALOG)    # mới tới phiên 1: chưa có gì
+    assert sig is None
+    resumed, _ = scan(position([LOSS5], checked_through=checked), full, CATALOG)
+    assert resumed == scan(position([LOSS5]), full, CATALOG)[0]   # quét tiếp cho cùng kết quả quét từ đầu
+    assert scan(position([LOSS5]), full[:4], CATALOG)[0].date == "2026-01-07"   # cắt phần sau không đổi tín hiệu
+    stored = Signal("2026-01-05", "đã lưu", "profit")
+    assert scan(position([LOSS5], signal=stored), full, CATALOG)[0] == stored   # tín hiệu đã lưu thì không quét lại
+
+
+def test_ngay_mua_chua_co_phien():
+    row = make_tester(bars_of([10, 9, 8])).rows([position([LOSS5], buy_date="2026-03-02")])[0]
+    assert row["status"] == "waiting" and row["signal"] is None
+
+
+def test_so_voi_giu_tiep_va_voi_ban_theo_quy_tac():
+    closes = [10, 10, 9.4, 9.0] + [9.0] * 4 + [11.0] * 80   # quy tắc đạt phiên 2, bán thủ công phiên 4, sau đó giá hồi mạnh
+    bars = bars_of(closes, [10, 10, 9.9, 9.2] + [9.0] * 84)
+    p = position([LOSS5])
+    sale = Sale(bars[4]["t"], bars[4]["t"], 9.0, "Bán thủ công", "loss", True)
+    by_rule = rule_exit(p, scan(p, bars, CATALOG)[0], bars, COST)
+    cmp = comparison(p, sale, bars, COST, by_rule)
+    assert cmp["rule_ret_pct"] == pytest.approx((9.0 / 10 - 1) * 100 - COST)
+    sixty = cmp["marks"][2]                                   # mốc 60 phiên đóng cửa 11: giữ lãi 10%, bán lỗ 10% → kém 20 điểm
+    assert sixty["hold_ret_pct"] == pytest.approx(10 - COST) and sixty["diff_pct"] == pytest.approx(-20.0)
+    assert sixty["diff_value"] == round(100 * 10 * 1000 * -20.0 / 100)
+    assert cmp["vs_rule"]["sell_price"] == 9.2 and cmp["vs_rule"]["diff_pct"] == pytest.approx(-2.0)   # bán thủ công 9,0 kém 9,2
+    assert comparison(p, sale, bars, COST)["vs_rule"] is None
+
+
+def test_moc_chua_du_phien():
+    bars = bars_of([10, 10, 9.4, 9.0, 9.1])
+    cmp = comparison(position([LOSS5]), Sale(bars[3]["t"], bars[3]["t"], 9.0, "Bán thủ công", "loss", True), bars, COST)
+    assert all(m["diff_pct"] is None for m in cmp["marks"]) and cmp["now"]["diff_pct"] is not None
+
+
+def test_tong_hop_hieu_suat_va_theo_the():
+    """Hai thẻ Đang giữ và Đã chốt; cộng hai thẻ bằng tổng chung; so lệnh chốt với bán theo quy tắc."""
+    bars = bars_of(CLOSES[:6], OPENS[:6])
+    t = make_tester(bars)
+    held = Position(2, "ABC", 50, 9.6, "2026-01-05", "2026-01-05", rules=(PROFIT10,))
+    sold = Position(1, "ABC", 100, 10.0, "2026-01-05", "2026-01-05", rules=(LOSS5,),
+                    sale=t.manual_sale(position([LOSS5]), "loss", "2026-01-09", 9.5))
+    rows = t.rows([sold, held])
     by_id = {r["id"]: r for r in rows}
     assert by_id[1]["status"] == "sold" and by_id[2]["status"] == "holding"
-    assert by_id[1]["cost_value"] == 100 * 10 * 1000
-    assert by_id[2]["value"] == 50 * 10.0 * 1000 and by_id[2]["pl"] == round(50 * 0.4 * 1000)
+    assert by_id[2]["value"] == 510_000 and by_id[2]["pl"] == round(50 * 0.6 * 1000)
     s = summary(rows)
     assert (s["count"], s["sold"], s["holding"]) == (2, 1, 1)
-    assert s["cost"] == 1_000_000 + 480_000
-    assert s["pl"] == s["value"] - s["cost"]
-    assert s["rule_vs_hold"] == s["value"] - (s["value"] + (round(1_000_000 * ((10 / 10 - 1) * 100 - COST) / 100) - by_id[1]["pl"]))
-    assert s["marks"][-1]["label"] == "Hiện tại" and s["marks"][-1]["n"] == 1
-
-
-def test_tong_loi_nhuan_theo_the():
-    """Mỗi thẻ có tổng riêng; cộng ba thẻ bằng tổng chung."""
-    bars = bars_of([10, 10, 9.4, 9.0, 9.5, 10.0], [10, 10, 9.9, 9.2, 9.0, 9.5])
-    t = make_tester(bars)
-    by_rule = position([LOSS5])
-    held = Position(2, "ABC", 50, 9.6, "2026-01-05", "2026-01-05", rules=(PROFIT10,))
-    manual = Position(3, "ABC", 10, 10.0, "2026-01-05", "2026-01-05", rules=(PROFIT10,),
-                      sale=t.manual_sale(Position(3, "ABC", 10, 10.0, "2026-01-05", "2026-01-05", rules=(PROFIT10,)), "loss",
-                                         "2026-01-06", 9.8))
-    rows = t.rows([by_rule, held, manual])
-    by_id = {r["id"]: r for r in rows}
-    s = summary(rows)
+    assert s["cost"] == 1_000_000 + 480_000 and s["pl"] == s["value"] - s["cost"]
     g = s["groups"]
-    assert {k: v["count"] for k, v in g.items()} == {"holding": 1, "rule": 1, "manual": 1}
-    assert g["holding"]["pl"] == by_id[2]["pl"] and g["holding"]["cost"] == 480_000 and g["holding"]["vs_hold"] is None
-    assert g["rule"]["pl"] == by_id[1]["pl"] and g["manual"]["pl"] == by_id[3]["pl"]
-    assert g["manual"]["pl_pct"] == pytest.approx(by_id[3]["pl"] / by_id[3]["cost_value"] * 100, abs=0.01)
-    assert sum(v["pl"] for v in g.values()) == s["pl"]
-    assert g["rule"]["vs_hold"] + g["manual"]["vs_hold"] == s["rule_vs_hold"]
+    assert set(g) == {"holding", "sold"} and g["holding"]["count"] == 1 and g["sold"]["count"] == 1
+    assert g["holding"]["vs_hold"] is None and sum(v["pl"] for v in g.values()) == s["pl"]
+    assert g["sold"]["vs_hold"] == s["sold_vs_hold"]
+    assert s["vs_rule"]["n"] == 1 and s["vs_rule"]["better"] == 1          # bán 9,5 hơn bán theo quy tắc 9,2
+    assert s["marks"][-1]["label"] == "Hiện tại" and s["marks"][-1]["n"] == 1
 
 
 def test_ma_loi_du_lieu_van_hien():
@@ -151,11 +149,11 @@ SMA9 = Rule(5, "ABC", "below_sma_n", -3, "loss", False, 1.5, 1, 9)
 
 def test_dong_cua_duoi_sma_tu_chon_kem_khoi_luong():
     """Đóng cửa dưới SMA9 biên độ -3% và khối lượng từ 1,5 lần TB20 phiên: chỉ đạt khi phiên đầu tiên dưới đường đủ khối lượng."""
-    out = advance(position([SMA9]), sma_bars(2.0), CATALOG)
-    assert out["sale"].signal_date == "2026-01-21" and out["sale"].rule == "Đóng cửa dưới SMA9 3% · khối lượng từ 1,5 lần"
-    assert advance(position([SMA9]), sma_bars(1.0), CATALOG)["sale"] is None      # khối lượng 1,0 lần: chưa đạt
+    sig = scan(position([SMA9]), sma_bars(2.0), CATALOG)[0]
+    assert sig.date == "2026-01-21" and sig.rule == "Đóng cửa dưới SMA9 3% · khối lượng từ 1,5 lần"
+    assert scan(position([SMA9]), sma_bars(1.0), CATALOG)[0] is None      # khối lượng 1,0 lần: chưa đạt
     sma5 = Rule(6, "ABC", "below_sma_n", -3, "loss", False, 1.5, 1, 5)       # chu kỳ khác cho đường khác
-    assert advance(position([sma5]), sma_bars(2.0), CATALOG)["sale"] is not None
+    assert scan(position([sma5]), sma_bars(2.0), CATALOG)[0] is not None
 
 
 # ------------------------------------------------------------------ store
@@ -166,13 +164,14 @@ def test_store_tach_nguoi_dung_va_gioi_han(db):
     assert [r.kind for r in p.rules] == ["loss_pct", "profit_pct"] and p.rules[0].symbol == "HPG"
     assert a.for_user("b").list() == []
     assert not a.for_user("b").delete(p.id)                  # người khác không xóa được
-    a.for_user("b").save_progress(p.id, "2026-02-01", Sale("x", "y", 1.0, "r", "loss"))
-    assert a.list()[0].sale is None and a.list()[0].checked_through is None   # cũng không ghi được
-    a.save_progress(p.id, "2026-02-01", Sale("2026-02-01", "2026-02-02", 9.0, "Lỗ quá 5%", "loss"))
-    got = a.list()[0]
-    assert got.sale and got.sale.sell_price == 9.0 and got.checked_through == "2026-02-01"
-    a.save_progress(p.id, "2026-03-01", Sale("2026-03-01", "2026-03-02", 8.0, "khác", "loss"))
-    assert a.list()[0].sale.sell_price == 9.0                # lệnh bán đã ghi thì không đổi
+    a.for_user("b").save_scan(p.id, "2026-02-01", Signal("2026-02-01", "r", "loss"))
+    assert a.list()[0].signal is None and a.list()[0].checked_through is None   # cũng không ghi được
+    a.save_scan(p.id, "2026-01-31", None)
+    assert a.list()[0].checked_through == "2026-01-31" and a.list()[0].signal is None
+    a.save_scan(p.id, "2026-02-01", Signal("2026-02-02", "Lỗ quá 5%", "loss"))
+    assert a.list()[0].signal == Signal("2026-02-02", "Lỗ quá 5%", "loss")
+    a.save_scan(p.id, "2026-03-01", Signal("2026-03-02", "khác", "loss"))
+    assert a.list()[0].signal.date == "2026-02-02"           # tín hiệu đã lưu thì không đổi
     assert a.delete(p.id) and a.list() == []
     for i in range(3):
         a.add(f"M{i}", 1, 1.0, "2026-01-05", "2026-01-06", [LOSS5], limit=3)
@@ -181,16 +180,27 @@ def test_store_tach_nguoi_dung_va_gioi_han(db):
     assert MAX_POSITIONS >= 10
 
 
-def test_update_ghi_lenh_ban_va_dry_run(db):
+def test_rows_luu_dem_tin_hieu(db):
     s = ForwardTestStore(db, "a")
     s.add("ABC", 100, 10.0, "2026-01-05", "2026-01-06", [LOSS5])
-    bars = bars_of([10, 10, 9.4, 9.0, 9.5], [10, 10, 9.9, 9.2, 9.0])
-    t = make_tester(bars)
-    dry = t.update(s, dry_run=True)
-    assert len(dry) == 1 and s.list()[0].sale is None
-    done = t.update(s)
-    assert done[0]["sell_price"] == 9.2 and s.list()[0].sale.sell_date == "2026-01-08"
-    assert t.update(s) == []                                 # chạy lại không ghi thêm
+    t = make_tester(bars_of(CLOSES, OPENS))
+    assert t.rows(s.list())[0]["signal"]["date"] == "2026-01-07" and s.list()[0].signal is None   # không có store: không ghi
+    t.rows(s.list(), s)
+    assert s.list()[0].signal == Signal("2026-01-07", "Lỗ quá 5%", "loss")
+
+
+def test_migration_mo_lai_lenh_ban_tu_dong(db):
+    """Lệnh bán do hệ thống tự ghi trước đây thành tín hiệu, vị thế mở lại; lệnh bán thủ công giữ nguyên."""
+    db.migrate("forward_test", MIGRATIONS[:3])
+    db._migrated.discard("forward_test")                    # cho chạy tiếp bước 4 như khi nâng cấp
+    with db.connect(write=True) as c:
+        c.execute("INSERT INTO ft_positions (id, user_key, symbol, quantity, buy_price, buy_date, created, signal_date, sell_date, "
+                  "sell_price, sell_rule, sell_side, sell_manual) VALUES (1, 'a', 'ABC', 100, 10, '2026-01-05', '2026-01-05', "
+                  "'2026-01-07', '2026-01-08', 9.2, 'Lỗ quá 5%', 'loss', 0), (2, 'a', 'ABC', 100, 10, '2026-01-05', '2026-01-05', "
+                  "'2026-01-09', '2026-01-09', 9.5, 'Bán thủ công', 'loss', 1)")
+    got = {p.id: p for p in ForwardTestStore(db, "a").list()}
+    assert got[1].sale is None and got[1].signal == Signal("2026-01-07", "Lỗ quá 5%", "loss")
+    assert got[2].sale is not None and got[2].sale.manual and got[2].signal is None
 
 
 # ------------------------------------------------------------------ bán thủ công
@@ -206,13 +216,13 @@ def test_ban_thu_cong_mac_dinh_phien_moi_nhat_va_so_voi_giu_tiep():
     row = t.rows([Position(1, "ABC", 100, 10.0, "2026-01-05", "2026-01-05", sale=early, rules=(LOSS5,))])[0]
     assert row["status"] == "sold" and row["sale"]["manual"] and row["sale"]["rule"] == "Bán thủ công"
     assert row["comparison"]["now"]["diff_pct"] == pytest.approx((11.2 - 13.5) / 10 * 100)   # giữ tiếp có lợi hơn
-    assert summary([row])["manual"] == 1
+    assert row["comparison"]["vs_rule"] is None                      # quy tắc chưa đạt trước ngày bán
+    assert summary([row])["sold"] == 1
 
 
-def test_ban_thu_cong_bi_tu_choi():
-    t = make_tester(bars_of([10, 10, 9.4, 9.0, 9.5], [10, 10, 9.9, 9.2, 9.0]))
-    with pytest.raises(SaleError, match="Quy tắc đã bán"):          # quy tắc chốt lỗ đã bán trước đó
-        t.manual_sale(position([LOSS5]), "loss")
+def test_ban_thu_cong_khi_quy_tac_da_dat_hoac_bi_tu_choi():
+    t = make_tester(bars_of(CLOSES[:5], OPENS[:5]))
+    assert t.manual_sale(position([LOSS5]), "loss").manual          # quy tắc đã đạt: vẫn bán thủ công được
     with pytest.raises(SaleError, match="trước ngày mua"):
         t.manual_sale(position([PROFIT10]), "loss", "2026-01-01")
     with pytest.raises(SaleError, match="Chưa có dữ liệu"):
@@ -228,11 +238,10 @@ def test_store_ban_thu_cong_va_huy(db):
     assert not s.for_user("b").sell_manually(p.id, manual)          # người khác không bán được
     assert s.sell_manually(p.id, manual) and s.list()[0].sale == manual
     assert not s.sell_manually(p.id, manual)                         # đã bán thì không ghi đè
-    assert s.user_keys() == []                                       # script sau phiên bỏ qua vị thế đã bán
+    assert s.user_keys() == []                                       # script bỏ qua vị thế đã bán
     assert not s.for_user("b").undo_manual_sale(p.id)
     assert s.undo_manual_sale(p.id) and s.list()[0].sale is None
-    s.save_progress(p.id, "2026-01-08", Sale("2026-01-08", "2026-01-09", 11.0, "Lãi đạt 10%", "profit"))
-    assert not s.undo_manual_sale(p.id)                              # lệnh bán do quy tắc không bỏ được
+    assert not s.undo_manual_sale(p.id)                              # không còn lệnh để bỏ
 
 
 # ------------------------------------------------------------------ API
@@ -249,12 +258,11 @@ def test_api_them_xem_xoa_mien_phi(tmp_path, db_url):
     body = c.get("/api/forward-test").json()
     row = body["rows"][0]
     assert row["symbol"] == "DEMO" and row["error"] is None and row["cost_value"] == 6_000_000
-    assert row["status"] in ("holding", "pending", "sold") and body["summary"]["count"] == 1
+    assert row["status"] == "holding" and row["sale"] is None and body["summary"]["count"] == 1   # không tự bán
+    assert set(row["exit"]) == {"profit", "loss"} and "signal" in row
     assert body["cost_pct"] == 0.3 and body["limit"] == MAX_POSITIONS
     assert all(k["kind"] not in ("stage_distribution", "rs_weak") for g in body["rule_catalog"] for k in g["kinds"])
-    rec = c.post("/api/forward-test/refresh", json={"confirm": True}).json()
-    assert isinstance(rec["recorded"], list)
-    assert c.post("/api/forward-test/refresh", json={}).status_code == 422   # cần xác nhận
+    assert c.post("/api/forward-test/refresh", json={"confirm": True}).status_code in (404, 405, 422)   # không còn ghi lệnh tự động
     assert c.delete(f"/api/forward-test/{row['id']}").status_code == 204
     assert c.delete(f"/api/forward-test/{row['id']}").status_code == 404
     assert c.get("/api/forward-test").json()["rows"] == []

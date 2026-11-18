@@ -61,7 +61,7 @@ export function ruleCount(r: HoldingRow): { text: string; note: string; color: s
 }
 
 /** Nhãn nhỏ trong ô Quy tắc của mã. */
-export function RuleBadges({ row }: { row: HoldingRow }) {
+export function RuleBadges({ row }: { row: { exit: Record<"profit" | "loss", { ready: boolean; near: boolean }> } }) {
   const { profit, loss } = row.exit;
   const base = "inline-flex h-5 items-center gap-1 rounded-full px-2 text-xs font-semibold whitespace-nowrap";
   const nearBadge = cx(base, "border border-event text-event");

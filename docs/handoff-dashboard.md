@@ -174,12 +174,11 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
-| GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows`, `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
+| GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
-| POST | `/api/forward-test/{id}/sell` | Chốt lãi hoặc chốt lỗ thủ công `{side, sell_date?, sell_price?}` (mặc định phiên mới nhất, giá đóng cửa); 409 đã bán |
-| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh bán thủ công |
-| POST | `/api/forward-test/refresh` | `{confirm: true}`: quét và ghi các lệnh bán giả định mới |
+| POST | `/api/forward-test/{id}/sell` | Chốt lãi hoặc chốt lỗ thủ công `{side, sell_date?, sell_price?}` (mặc định phiên mới nhất, giá đóng cửa); 409 đã chốt. Hệ thống không tự bán |
+| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh chốt |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |
 | PUT | `/api/portfolio/{symbol}/alerts` | Bật/tắt thông báo của một mã: `{enabled}` |
@@ -384,7 +383,7 @@ Roadmap #40, quy tắc ở [legal.md](legal.md). Các trang này không có menu
 | Lịch sử | Bảng thời gian, mã đơn, gói, số tiền, trạng thái, link phiếu thu; cuộn ngang trên màn hình hẹp |
 | Phiếu thu | Số, ngày, mã đơn, người mua, cổng và mã giao dịch, nội dung, thời hạn, tổng tiền; ghi chú chưa phải hóa đơn điện tử |
 | Danh sách theo dõi (#43) | Trang `/danh-muc/theo-doi` (`components/watchlist/WatchlistView.tsx`), hàng tab Nắm giữ / Theo dõi ở đầu cả hai trang Danh mục (`components/portfolio/PortfolioTabs.tsx`), nút ☆ Theo dõi ở trang cổ phiếu và hàng Lọc cổ phiếu (`components/watchlist/WatchButton.tsx`) ([chi tiết](watchlist.md)) |
-| Kiểm tra quy tắc bán (#60) | Trang `/danh-muc/kiem-tra-quy-tac-ban` (`components/forward/ForwardTestView.tsx`, `ForwardDialog.tsx`), mục con thứ tư của Danh mục trong hàng tab và menu trái: thẻ tổng hợp hiệu suất, thẻ từng vị thế (quy tắc, lệnh bán giả định, chênh lệch so với giữ tiếp ở 5/20/60 phiên và hiện tại), form thêm vị thế; nút Cập nhật và ghi nhận hỏi xác nhận trước khi gửi `{confirm: true}` ([chi tiết](forward-test.md)) |
+| Kiểm tra quy tắc bán (#60) | Trang `/danh-muc/kiem-tra-quy-tac-ban` (`components/forward/ForwardTestView.tsx`, `ForwardDialog.tsx`), mục con thứ tư của Danh mục trong hàng tab và menu trái: thẻ tổng hợp hiệu suất, hai thẻ Đang giữ và Đã chốt (sắp xếp, lọc theo mã và quy tắc), thẻ từng vị thế (nhãn Chốt lãi / Chốt lỗ như Nắm giữ, tín hiệu quy tắc, nút Chốt lãi và Chốt lỗ, sau khi chốt thì so với giữ tiếp ở 5/20/60 phiên, hiện tại và với bán theo quy tắc), form thêm vị thế. Hệ thống không tự bán ([chi tiết](forward-test.md)) |
 | Cần gói (#36) | Trang Danh mục, Lọc cổ phiếu, Bài tập, bài và kiểm tra của chương chưa mở hiện thẻ "Cần gói dịch vụ" (`components/billing/PlanRequired.tsx`): lý do từ API, nút Xem các gói. Thẻ chọn gói ghi quyền của từng gói. Menu trái có biểu tượng khóa cạnh mục chưa mở; mục lục khóa học khóa chương chưa mở ([phân quyền](subscription.md#phân-quyền)) |
 | Menu trái | Từ #50 không còn mục "Gói dịch vụ" riêng: mở từ thẻ tài khoản (Gói dịch vụ và hóa đơn) hoặc tab Gói dịch vụ của trang Tài khoản. Thẻ tài khoản hiện gói, số ngày còn lại, tô màu cảnh báo khi sắp hết hoặc đã hết hạn ([Trang Tài khoản](#trang-tài-khoản-50)) |
 

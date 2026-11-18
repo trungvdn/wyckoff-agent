@@ -1,11 +1,10 @@
-"""Cập nhật sau phiên cho trang Kiểm tra quy tắc bán (#60, docs/forward-test.md): quét quy tắc của mọi vị thế giả định chưa bán,
-ghi lệnh bán giả định (mở cửa phiên sau tín hiệu, trừ chi phí khứ hồi). Không gửi tin, không dùng LLM.
+"""Liệt kê vị thế giả định đạt tiêu chí Chốt lãi / Chốt lỗ của mọi tài khoản (#60, docs/forward-test.md). Chỉ in, không ghi gì:
+hệ thống không tự bán, người dùng tự quyết trên trang Kiểm tra quy tắc bán. Không gửi tin, không dùng LLM.
 
-    python scripts/update_forward_test.py --dry-run             # chỉ in lệnh bán sẽ ghi, không lưu gì
-    python scripts/update_forward_test.py --no-update           # không tải giá, dùng cache đang có
-    python scripts/update_forward_test.py                       # tải giá của các mã đang theo dõi rồi ghi
+    python scripts/forward_test_ready.py --no-update           # dùng giá trong cache đang có
+    python scripts/forward_test_ready.py                       # tải giá của các mã đang theo dõi rồi in
 
-Chạy sau `scan_market.py` (lịch 16:15, docs/forward-test.md#cập-nhật-sau-phiên). Mọi tài khoản đều được cập nhật, không phân gói.
+Không có lịch chạy; trang tự chấm quy tắc theo giá mới nhất mỗi lần mở.
 """
 from __future__ import annotations
 
@@ -22,10 +21,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from wyckoff.alerts import load_env_file  # noqa: E402
 
-logger = logging.getLogger("update_forward_test")
+logger = logging.getLogger("forward_test_ready")
 
 
-def run_once(*, dry_run: bool, no_update: bool) -> int:
+def run_once(*, no_update: bool) -> int:
     from wyckoff.forward_test import ForwardTester, ForwardTestStore, bars_for
     from wyckoff.indicators.core import add_indicators
     from wyckoff.portfolio import LOCAL_USER
@@ -60,19 +59,21 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     tester = ForwardTester(load, catalog, cfg.backtest.cost_pct, (cfg.market.sma_fast, cfg.market.sma_slow))
     total = 0
     for u in users:
-        recorded = tester.update(store.for_user(u), dry_run=dry_run)
-        total += len(recorded)
-        for r in recorded:   # chỉ in mã và quy tắc, không in số lượng hay giá vốn
-            print(f"{'[chạy thử] ' if dry_run else ''}{r['symbol']}: {r['rule']} đạt ngày {r['signal_date']}, "
-                  f"bán giả định ngày {r['sell_date']} giá {r['sell_price']}")
-    logger.info("Đã %s %d lệnh bán giả định cho %d tài khoản", "tìm thấy" if dry_run else "ghi", total, len(users))
-    print(f"{'Sẽ ghi' if dry_run else 'Đã ghi'} {total} lệnh bán giả định.")
+        for r in tester.rows(store.for_user(u).list()):
+            ready = [s for s in ("profit", "loss") if r["status"] == "holding" and r["exit"][s]["ready"]]
+            if not ready:
+                continue
+            total += 1
+            met = ", ".join(x["label"] for x in r["rules"] if x.get("met"))
+            # chỉ in mã và quy tắc, không in số lượng hay giá vốn
+            print(f"{r['symbol']}: {' và '.join('Chốt lãi' if s == 'profit' else 'Chốt lỗ' for s in ready)} ({met})")
+    logger.info("%d vị thế đạt tiêu chí chốt ở %d tài khoản", total, len(users))
+    print(f"{total} vị thế đạt tiêu chí chốt lãi hoặc chốt lỗ.")
     return 0
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Cập nhật Kiểm tra quy tắc bán sau phiên")
-    p.add_argument("--dry-run", action="store_true", help="chỉ in lệnh bán sẽ ghi, không lưu")
+    p = argparse.ArgumentParser(description="Liệt kê vị thế giả định đạt tiêu chí chốt (chỉ in)")
     p.add_argument("--no-update", action="store_true", help="không tải giá, dùng dữ liệu đang có")
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -88,7 +89,7 @@ def main() -> int:
     from wyckoff.logredact import install as redact_logs
     redact_logs()
     try:
-        return run_once(dry_run=args.dry_run, no_update=args.no_update)
+        return run_once(no_update=args.no_update)
     except Exception:
         logger.exception("Job kiểm tra quy tắc bán lỗi")
         raise

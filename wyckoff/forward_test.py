@@ -1,13 +1,14 @@
 """Kiểm tra quy tắc bán trên thực tế (roadmap #60, docs/forward-test.md): theo dõi vị thế giả định của người dùng.
 
-Người dùng nhập mã, số lượng, giá mua, ngày mua và các quy tắc bán (cùng bộ quy tắc của trang Danh mục, #38). Mỗi phiên,
-nếu một quy tắc đạt theo đóng cửa phiên `j` thì ghi lệnh bán giả định ở giá mở cửa phiên `j + 1`, trừ chi phí khứ hồi
-`backtest.cost_pct` (cùng quy ước `wyckoff/backtest/exits.py`). Sau ngày bán, so bán theo quy tắc với giữ tiếp tại các
-mốc 5, 20, 60 phiên và tại phiên mới nhất.
+Người dùng nhập mã, số lượng, giá mua, ngày mua và các quy tắc bán (cùng bộ quy tắc của trang Danh mục, #38). Hệ thống
+không tự bán: quy tắc đạt thì vị thế mang nhãn Chốt lãi / Chốt lỗ như trang Nắm giữ, người dùng tự quyết bán (bán thủ công).
+Lần đầu một quy tắc đạt theo đóng cửa phiên `j` được ghi lại làm tín hiệu, kèm lệnh bán theo quy tắc giả định ở giá mở
+cửa phiên `j + 1` (cùng quy ước `wyckoff/backtest/exits.py`), để so bán thủ công với bán ngay khi quy tắc đạt. Lợi suất
+trừ chi phí khứ hồi `backtest.cost_pct`. Sau ngày bán, so với giữ tiếp tại 5, 20, 60 phiên và phiên mới nhất.
 
 Chỉ nhận quy tắc tính được từ chuỗi giá (giá vốn, đỉnh, đường trung bình, khối lượng, gap, số phiên nắm giữ), như #14:
 quy tắc theo cấu trúc Wyckoff và RS dùng lớp đánh giá lại hay chuỗi chỉ số nên chưa đưa vào.
-Mỗi quy tắc là một điều kiện bán độc lập: quy tắc đầu tiên đạt là bán, không xét "đạt là đủ".
+Mỗi quy tắc là một điều kiện độc lập: một quy tắc đạt là đủ hiện nhãn, không xét "đạt là đủ" như trang Nắm giữ.
 Dữ liệu riêng của từng người dùng (`user_key`); không vào payload LLM hay tin cảnh báo. Chỉ là mô tả, không phải khuyến nghị.
 """
 from __future__ import annotations
@@ -60,6 +61,14 @@ MIGRATIONS = [
              "CREATE INDEX IF NOT EXISTS ft_rules_position ON ft_rules (user_key, position_id)"),
     add_column_step(2, "chu kỳ SMA tự chọn của quy tắc", "ft_rules", "period", "INTEGER NOT NULL DEFAULT 0"),
     add_column_step(3, "bán thủ công", "ft_positions", "sell_manual", "INTEGER NOT NULL DEFAULT 0"),
+    # Chỉ bán thủ công: tín hiệu quy tắc ghi riêng; lệnh bán tự động cũ chuyển thành tín hiệu và vị thế mở lại
+    sql_step(4, "tín hiệu quy tắc, bỏ lệnh bán tự động",
+             "ALTER TABLE ft_positions ADD COLUMN IF NOT EXISTS rule_signal_date TEXT",
+             "ALTER TABLE ft_positions ADD COLUMN IF NOT EXISTS rule_signal_rule TEXT",
+             "ALTER TABLE ft_positions ADD COLUMN IF NOT EXISTS rule_signal_side TEXT",
+             """UPDATE ft_positions SET rule_signal_date = signal_date, rule_signal_rule = sell_rule, rule_signal_side = sell_side,
+                    signal_date = NULL, sell_date = NULL, sell_price = NULL, sell_rule = NULL, sell_side = NULL
+                WHERE sell_manual = 0 AND sell_date IS NOT NULL"""),
 ]
 
 MANUAL_RULE = "Bán thủ công"
@@ -76,8 +85,16 @@ class PositionsFull(ValueError):
 
 
 @dataclass(frozen=True)
+class Signal:
+    """Lần đầu quy tắc đạt (theo đóng cửa `date`) kể từ ngày mua; `rule` ghép các nhãn đạt cùng phiên bằng " · "."""
+    date: str
+    rule: str
+    side: str
+
+
+@dataclass(frozen=True)
 class Sale:
-    """Lệnh bán giả định đã ghi nhận: tín hiệu ở đóng cửa `signal_date`, khớp ở mở cửa `sell_date`."""
+    """Lệnh bán thủ công: bán ở `sell_date` giá `sell_price` (`signal_date` = `sell_date`)."""
     signal_date: str
     sell_date: str
     sell_price: float
@@ -97,6 +114,7 @@ class Position:
     checked_through: str | None = None   # các phiên tới ngày này đã quét và chưa có quy tắc nào đạt
     sale: Sale | None = None
     rules: tuple[Rule, ...] = field(default_factory=tuple)
+    signal: Signal | None = None         # tín hiệu đã lưu (lần đầu quy tắc đạt)
 
 
 class ForwardTestStore:
@@ -116,7 +134,7 @@ class ForwardTestStore:
             yield c
 
     def user_keys(self) -> list[str]:
-        """Người dùng có vị thế chưa bán (cho script cập nhật sau phiên)."""
+        """Người dùng có vị thế chưa bán (cho script liệt kê sau phiên)."""
         with self._connect() as c:
             rows = c.execute("SELECT DISTINCT user_key FROM ft_positions WHERE sell_date IS NULL ORDER BY user_key").fetchall()
         return [r[0] for r in rows]
@@ -125,7 +143,8 @@ class ForwardTestStore:
         """Mới mua trước."""
         with self._connect() as c:
             rows = c.execute("SELECT id, symbol, quantity, buy_price, buy_date, created, checked_through, signal_date, "
-                             "sell_date, sell_price, sell_rule, sell_side, sell_manual FROM ft_positions WHERE user_key = ? "
+                             "sell_date, sell_price, sell_rule, sell_side, sell_manual, rule_signal_date, rule_signal_rule, rule_signal_side "
+                             "FROM ft_positions WHERE user_key = ? "
                              "ORDER BY buy_date DESC, id DESC", (self.user,)).fetchall()
             rules = c.execute("SELECT id, position_id, kind, value, side, vol_min, min_sessions, period FROM ft_rules "
                               "WHERE user_key = ? ORDER BY id", (self.user,)).fetchall()
@@ -137,7 +156,9 @@ class ForwardTestStore:
         out = []
         for r in rows:
             sale = Sale(r[7], r[8], float(r[9]), r[10], r[11], bool(r[12])) if r[8] is not None else None
-            out.append(Position(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], r[6], sale, tuple(by_pos.get(int(r[0]), []))))
+            sig = Signal(r[13], r[14] or "", r[15] or "loss") if r[13] is not None else None
+            out.append(Position(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], r[6], sale, tuple(by_pos.get(int(r[0]), [])),
+                                sig))
         return out
 
     def add(self, symbol: str, quantity: int, buy_price: float, buy_date: str, created: str, rules: list[Rule],
@@ -161,17 +182,13 @@ class ForwardTestStore:
             c.execute("DELETE FROM ft_rules WHERE user_key = ? AND position_id = ?", (self.user, position_id))
             return c.execute("DELETE FROM ft_positions WHERE user_key = ? AND id = ?", (self.user, position_id)).rowcount > 0
 
-    def save_progress(self, position_id: int, checked_through: str | None, sale: Sale | None) -> None:
-        """Ghi tiến độ quét và lệnh bán (nếu có). Vị thế đã có lệnh bán thì không ghi đè."""
+    def save_scan(self, position_id: int, checked_through: str | None, signal: Signal | None) -> None:
+        """Lưu tiến độ quét và tín hiệu (bộ nhớ đệm, tính lại được từ giá). Tín hiệu đã lưu thì không ghi đè."""
         with self._connect(write=True) as c:
-            if sale is not None:
-                c.execute("UPDATE ft_positions SET checked_through = ?, signal_date = ?, sell_date = ?, sell_price = ?, "
-                          "sell_rule = ?, sell_side = ? WHERE user_key = ? AND id = ? AND sell_date IS NULL",
-                          (checked_through, sale.signal_date, sale.sell_date, sale.sell_price, sale.rule, sale.side,
-                           self.user, position_id))
-            else:
-                c.execute("UPDATE ft_positions SET checked_through = ? WHERE user_key = ? AND id = ? AND sell_date IS NULL",
-                          (checked_through, self.user, position_id))
+            c.execute("UPDATE ft_positions SET checked_through = ?, rule_signal_date = ?, rule_signal_rule = ?, rule_signal_side = ? "
+                      "WHERE user_key = ? AND id = ? AND rule_signal_date IS NULL",
+                      (checked_through, signal.date if signal else None, signal.rule if signal else None,
+                       signal.side if signal else None, self.user, position_id))
 
     def sell_manually(self, position_id: int, sale: Sale) -> bool:
         """Ghi lệnh bán thủ công; vị thế đã có lệnh bán (hoặc không phải của mình) thì False."""
@@ -182,7 +199,7 @@ class ForwardTestStore:
                               position_id)).rowcount > 0
 
     def undo_manual_sale(self, position_id: int) -> bool:
-        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp; lệnh bán do quy tắc thì không bỏ được."""
+        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp."""
         with self._connect(write=True) as c:
             return c.execute("UPDATE ft_positions SET signal_date = NULL, sell_date = NULL, sell_price = NULL, sell_rule = NULL, "
                              "sell_side = NULL, sell_manual = 0 WHERE user_key = ? AND id = ? AND sell_manual = 1",
@@ -209,57 +226,50 @@ def _start_index(bars: list[dict[str, Any]], buy_date: str) -> int | None:
 
 
 def scan(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
-         sma_periods: tuple[int, int] = SMA_PERIODS) -> tuple[int | None, str | None, str | None, str | None]:
-    """Quét các phiên chưa quét: (phiên tín hiệu, tên quy tắc, bên, `checked_through`).
-    Mỗi phiên chỉ dùng nến tới phiên đó (không nhìn trước). Không quy tắc nào đạt thì phiên tín hiệu là None."""
+         sma_periods: tuple[int, int] = SMA_PERIODS, until: int | None = None) -> tuple[Signal | None, str | None]:
+    """Tìm lần đầu quy tắc đạt từ phiên chưa quét tới phiên `until` (mặc định phiên mới nhất): (tín hiệu, `checked_through`).
+    Mỗi phiên chỉ dùng nến tới phiên đó (không nhìn trước). Tín hiệu đã lưu thì trả lại, không quét."""
+    if p.signal is not None:
+        return p.signal, p.checked_through
     s = _start_index(bars, p.buy_date)
     if s is None or not p.rules:
-        return None, None, None, bars[-1]["t"] if bars and s is not None else p.checked_through
+        return None, bars[-1]["t"] if bars and s is not None else p.checked_through
+    last = len(bars) - 1 if until is None else min(until, len(bars) - 1)
     first = s
     if p.checked_through is not None:
         first = max(s, next((i for i, b in enumerate(bars) if b["t"] > p.checked_through), len(bars)))
     holding = Holding(p.symbol, p.quantity, p.buy_price, p.buy_date)
     lo = max(0, s - LOOKBACK)
-    for j in range(first, len(bars)):
+    for j in range(first, last + 1):
         view = {"bars": bars[lo:j + 1]}
         met = [r for r in p.rules if evaluate_rule(r, holding, view, None, catalog, sma_periods)["met"]]
         if met:
-            return j, " · ".join(rule_label(r, catalog) for r in met), met[0].side, bars[j - 1]["t"] if j > first else p.checked_through
-    return None, None, None, bars[-1]["t"]
+            return Signal(bars[j]["t"], " · ".join(rule_label(r, catalog) for r in met), met[0].side), \
+                bars[j - 1]["t"] if j > first else p.checked_through
+    return None, bars[last]["t"] if last >= first else p.checked_through
 
 
-def sale_from_signal(bars: list[dict[str, Any]], j: int, rule: str, side: str) -> Sale | None:
-    """Lệnh bán ở mở cửa phiên sau tín hiệu; phiên đó chưa có thì chưa khớp (None)."""
-    if j + 1 >= len(bars):
-        return None
-    return Sale(bars[j]["t"], bars[j + 1]["t"], bars[j + 1]["o"], rule, side)
-
-
-def advance(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
-            sma_periods: tuple[int, int] = SMA_PERIODS) -> dict[str, Any]:
-    """Cập nhật vị thế tới phiên mới nhất, không ghi gì. Trả `sale` (đã khớp), `pending` (tín hiệu chờ phiên sau) và
-    `checked_through` mới."""
-    if p.sale is not None:
-        return {"sale": p.sale, "pending": None, "checked_through": p.checked_through, "new": False}
-    j, rule, side, checked = scan(p, bars, catalog, sma_periods)
-    if j is None:
-        return {"sale": None, "pending": None, "checked_through": checked, "new": False}
-    sale = sale_from_signal(bars, j, rule or "", side or "loss")
-    if sale is None:
-        return {"sale": None, "pending": {"signal_date": bars[j]["t"], "rule": rule, "side": side},
-                "checked_through": checked, "new": False}
-    return {"sale": sale, "pending": None, "checked_through": checked, "new": True}
+def rule_exit(p: Position, signal: Signal, bars: list[dict[str, Any]], cost_pct: float) -> dict[str, Any]:
+    """Nếu bán ngay khi quy tắc đạt: mở cửa phiên sau tín hiệu (chưa có phiên đó thì giá None), lợi suất sau chi phí."""
+    j = next((i for i, b in enumerate(bars) if b["t"] >= signal.date), None)
+    out = {"date": signal.date, "rule": signal.rule, "side": signal.side, "sell_date": None, "sell_price": None, "ret_pct": None}
+    if j is not None and j + 1 < len(bars):
+        price = bars[j + 1]["o"]
+        out.update(sell_date=bars[j + 1]["t"], sell_price=price, ret_pct=_round((price / p.buy_price - 1) * 100 - cost_pct))
+    return out
 
 
 def _round(x: float | None, n: int = 2) -> float | None:
     return None if x is None else round(float(x), n)
 
 
-def comparison(p: Position, sale: Sale, bars: list[dict[str, Any]], cost_pct: float) -> dict[str, Any]:
-    """Bán theo quy tắc so với giữ tiếp. Lợi suất cả hai nhánh đều trừ chi phí khứ hồi; `diff_pct` > 0: bán có lợi hơn."""
+def comparison(p: Position, sale: Sale, bars: list[dict[str, Any]], cost_pct: float,
+               by_rule: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Bán thủ công so với giữ tiếp, và với bán ngay khi quy tắc đạt (`by_rule`, nếu có). Lợi suất cả hai nhánh đều trừ chi
+    phí khứ hồi; `diff_pct` > 0: bán thủ công có lợi hơn."""
     sell_idx = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
     cost_value = p.quantity * p.buy_price * PRICE_UNIT_VND
-    rule_ret = (sale.sell_price / p.buy_price - 1) * 100 - cost_pct
+    sold_ret = (sale.sell_price / p.buy_price - 1) * 100 - cost_pct
 
     def at(label: str, idx: int, sessions: int | None) -> dict[str, Any]:
         if idx >= len(bars):
@@ -267,31 +277,47 @@ def comparison(p: Position, sale: Sale, bars: list[dict[str, Any]], cost_pct: fl
                     "diff_pct": None, "diff_value": None}
         close = bars[idx]["c"]
         hold_ret = (close / p.buy_price - 1) * 100 - cost_pct
-        diff = rule_ret - hold_ret
+        diff = sold_ret - hold_ret
         return {"label": label, "sessions": sessions, "date": bars[idx]["t"], "close": close,
                 "hold_ret_pct": _round(hold_ret), "diff_pct": _round(diff), "diff_value": int(round(cost_value * diff / 100))}
 
+    vs_rule = None
+    if by_rule is not None and by_rule["ret_pct"] is not None:
+        diff = sold_ret - by_rule["ret_pct"]
+        vs_rule = {**by_rule, "diff_pct": _round(diff), "diff_value": int(round(cost_value * diff / 100))}
     marks = [at(f"{k} phiên sau bán", sell_idx + k, k) for k in MILESTONES]
-    return {"rule_ret_pct": _round(rule_ret), "sessions_since_sale": len(bars) - 1 - sell_idx, "marks": marks,
-            "now": at("Hiện tại", len(bars) - 1, None)}
+    return {"rule_ret_pct": _round(sold_ret), "sessions_since_sale": len(bars) - 1 - sell_idx, "marks": marks,
+            "now": at("Hiện tại", len(bars) - 1, None), "vs_rule": vs_rule}
+
+
+def _exit_state(rules: list[dict[str, Any]]) -> dict[str, dict[str, bool]]:
+    """Nhãn như trang Nắm giữ: `ready` khi có quy tắc của bên đó đang đạt, `near` khi có quy tắc gần đạt."""
+    out = {}
+    for side in ("profit", "loss"):
+        mine = [r for r in rules if r["side"] == side]
+        ready = any(r.get("met") for r in mine)
+        out[side] = {"ready": ready, "near": not ready and any(r.get("near") for r in mine)}
+    return out
 
 
 def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str, Any]], cost_pct: float,
-                 outcome: dict[str, Any], sma_periods: tuple[int, int] = SMA_PERIODS) -> dict[str, Any]:
-    """Một dòng của bảng: giá trị, lãi lỗ, trạng thái quy tắc, lệnh bán và so sánh với giữ tiếp."""
+                 signal: Signal | None, sma_periods: tuple[int, int] = SMA_PERIODS) -> dict[str, Any]:
+    """Một vị thế: giá trị, lãi lỗ, trạng thái quy tắc và nhãn chốt, tín hiệu quy tắc, lệnh bán thủ công và so sánh."""
     last = bars[-1]
     cost_value = round(p.quantity * p.buy_price * PRICE_UNIT_VND)
-    sale: Sale | None = outcome["sale"]
+    sale = p.sale
     s = _start_index(bars, p.buy_date)
+    by_rule = rule_exit(p, signal, bars, cost_pct) if signal is not None else None
+    no_exit = {"profit": {"ready": False, "near": False}, "loss": {"ready": False, "near": False}}
     row: dict[str, Any] = {
         "id": p.id, "symbol": p.symbol, "quantity": p.quantity, "buy_price": p.buy_price, "buy_date": p.buy_date,
         "as_of": last["t"], "price": last["c"], "cost_value": cost_value, "error": None,
         "rules": [{"id": r.id, "kind": r.kind, "value": r.value, "side": r.side, "label": rule_label(r, catalog),
                    "vol_min": r.vol_min, "min_sessions": r.min_sessions, "period": r.period} for r in p.rules],
-        "sale": None, "pending": outcome["pending"], "comparison": None,
+        "sale": None, "signal": by_rule, "exit": no_exit, "comparison": None,
     }
     if sale is not None:
-        cmp = comparison(p, sale, bars, cost_pct)
+        cmp = comparison(p, sale, bars, cost_pct, by_rule)
         pl = int(round(cost_value * cmp["rule_ret_pct"] / 100))
         row.update(status="sold", value=cost_value + pl, pl=pl, pl_pct=cmp["rule_ret_pct"], comparison=cmp,
                    sale={"signal_date": sale.signal_date, "sell_date": sale.sell_date, "sell_price": sale.sell_price,
@@ -301,11 +327,11 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
         row.update(status="waiting", value=cost_value, pl=0, pl_pct=0.0)
         return row
     value = int(round(p.quantity * last["c"] * PRICE_UNIT_VND))
-    row.update(status="pending" if outcome["pending"] else "holding", value=value, pl=value - cost_value,
-               pl_pct=_round((last["c"] / p.buy_price - 1) * 100))
+    row.update(status="holding", value=value, pl=value - cost_value, pl_pct=_round((last["c"] / p.buy_price - 1) * 100))
     holding = Holding(p.symbol, p.quantity, p.buy_price, p.buy_date)
     view = {"bars": bars[max(0, s - LOOKBACK):]}
     row["rules"] = [{**x, **_status(r, holding, view, catalog, sma_periods)} for x, r in zip(row["rules"], p.rules)]
+    row["exit"] = _exit_state(row["rules"])
     return row
 
 
@@ -316,11 +342,12 @@ def _status(rule: Rule, holding: Holding, view: dict[str, Any], catalog: list[di
             "note": ev["note"]}
 
 
+GROUPS = ("holding", "sold")
+
+
 def group_of(row: dict[str, Any]) -> str:
-    """Thẻ trên trang: `manual` (chốt thủ công), `rule` (bán theo quy tắc), còn lại `holding` (đang giữ, chờ, lỗi)."""
-    if row.get("sale") is None:
-        return "holding"
-    return "manual" if row["sale"]["manual"] else "rule"
+    """Thẻ trên trang: `sold` (đã chốt thủ công), còn lại `holding` (đang giữ, chưa có phiên, lỗi dữ liệu)."""
+    return "holding" if row.get("sale") is None else "sold"
 
 
 def _hold_value(sold: list[dict[str, Any]]) -> int:
@@ -334,10 +361,10 @@ def _hold_value(sold: list[dict[str, Any]]) -> int:
 
 
 def group_totals(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Tổng của từng thẻ: số vị thế, giá vốn, lãi lỗ (đang giữ theo giá đóng cửa, chưa trừ chi phí; đã bán sau chi phí) và,
-    với thẻ đã bán, hơn hay kém giữ tiếp tới phiên mới nhất bao nhiêu."""
+    """Tổng của từng thẻ: số vị thế, giá vốn, lãi lỗ (đang giữ theo giá đóng cửa, chưa trừ chi phí; đã chốt sau chi phí) và,
+    với thẻ đã chốt, hơn hay kém giữ tiếp tới phiên mới nhất bao nhiêu."""
     out = {}
-    for g in ("holding", "rule", "manual"):
+    for g in GROUPS:
         mine = [r for r in rows if group_of(r) == g]
         ok = [r for r in mine if r["error"] is None]
         cost = sum(r["cost_value"] for r in ok)
@@ -347,30 +374,37 @@ def group_totals(rows: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     return out
 
 
+def _tally(diffs: list[float]) -> dict[str, Any]:
+    return {"n": len(diffs), "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs),
+            "mean_diff_pct": _round(sum(diffs) / len(diffs)) if diffs else None}
+
+
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Hiệu suất chung của các vị thế: tổng giá vốn, giá trị, lãi lỗ, và so với giữ tất cả; kèm tổng theo từng thẻ."""
+    """Hiệu suất chung: tổng giá vốn, giá trị, lãi lỗ; lệnh chốt so với giữ tiếp và với bán ngay khi quy tắc đạt; tổng
+    theo từng thẻ."""
     ok = [r for r in rows if r["error"] is None]
     cost = sum(r["cost_value"] for r in ok)
     value = sum(r["value"] for r in ok)
     sold = [r for r in ok if r["status"] == "sold"]
+    holding = [r for r in ok if r["status"] != "sold"]
     hold_value = value + _hold_value(sold)
     marks = []
     for k in (*MILESTONES, None):
         diffs = [(r["comparison"]["now"] if k is None else next(m for m in r["comparison"]["marks"] if m["sessions"] == k))
                  for r in sold]
-        diffs = [d["diff_pct"] for d in diffs if d["diff_pct"] is not None]
-        marks.append({"label": "Hiện tại" if k is None else f"{k} phiên sau bán", "sessions": k, "n": len(diffs),
-                      "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs),
-                      "mean_diff_pct": _round(sum(diffs) / len(diffs)) if diffs else None})
-    return {"count": len(rows), "holding": sum(r["status"] in ("holding", "pending", "waiting") for r in ok), "sold": len(sold),
-            "manual": sum(bool(r["sale"]["manual"]) for r in sold),
+        marks.append({"label": "Hiện tại" if k is None else f"{k} phiên sau bán", "sessions": k,
+                      **_tally([d["diff_pct"] for d in diffs if d["diff_pct"] is not None])})
+    vs_rule = [r["comparison"]["vs_rule"]["diff_pct"] for r in sold if r["comparison"]["vs_rule"] is not None]
+    return {"count": len(rows), "holding": len(holding), "sold": len(sold),
+            "profit_ready": sum(r["exit"]["profit"]["ready"] for r in holding),
+            "loss_ready": sum(r["exit"]["loss"]["ready"] for r in holding),
             "cost": cost, "value": value, "pl": value - cost, "pl_pct": _round((value / cost - 1) * 100) if cost else None,
-            "hold_all_pl": hold_value - cost, "rule_vs_hold": value - hold_value, "marks": marks,
-            "groups": group_totals(rows)}
+            "hold_all_pl": hold_value - cost, "sold_vs_hold": value - hold_value, "marks": marks,
+            "vs_rule": _tally(vs_rule), "groups": group_totals(rows)}
 
 
 class ForwardTester:
-    """Nối dữ liệu giá với vị thế: dùng chung cho API và script cập nhật."""
+    """Nối dữ liệu giá với vị thế: dùng chung cho API và script."""
 
     def __init__(self, load_bars: Callable[[str, str], list[dict[str, Any]]], catalog: list[dict[str, Any]],
                  cost_pct: float, sma_periods: tuple[int, int] = SMA_PERIODS) -> None:
@@ -379,8 +413,15 @@ class ForwardTester:
         self.cost_pct = cost_pct
         self.sma_periods = sma_periods
 
-    def evaluate(self, positions: list[Position]) -> list[tuple[Position, dict[str, Any] | None, dict[str, Any] | None, str | None]]:
-        """(vị thế, dòng, kết quả cập nhật, lỗi). Mã không tải được thì dòng None kèm lỗi."""
+    def _signal(self, p: Position, bars: list[dict[str, Any]]) -> tuple[Signal | None, str | None]:
+        """Tín hiệu của vị thế; đã bán thủ công thì chỉ xét tới ngày bán."""
+        until = None
+        if p.sale is not None:
+            until = next((i for i, b in enumerate(bars) if b["t"] >= p.sale.sell_date), len(bars) - 1)
+        return scan(p, bars, self.catalog, self.sma_periods, until)
+
+    def evaluate(self, positions: list[Position]) -> list[tuple[Position, dict[str, Any] | None, tuple | None, str | None]]:
+        """(vị thế, dòng, (tín hiệu, `checked_through`) để lưu đệm, lỗi). Mã không tải được thì dòng None kèm lỗi."""
         out = []
         cache: dict[str, list[dict[str, Any]] | Exception] = {}
         for p in positions:
@@ -393,16 +434,23 @@ class ForwardTester:
             if isinstance(bars, Exception) or not bars:
                 out.append((p, None, None, str(bars) if isinstance(bars, Exception) else "Không có dữ liệu giá."))
                 continue
-            outcome = advance(p, bars, self.catalog, self.sma_periods)
-            out.append((p, position_row(p, bars, self.catalog, self.cost_pct, outcome, self.sma_periods), outcome, None))
+            signal, checked = self._signal(p, bars)
+            out.append((p, position_row(p, bars, self.catalog, self.cost_pct, signal, self.sma_periods), (signal, checked), None))
         return out
 
-    def rows(self, positions: list[Position]) -> list[dict[str, Any]]:
+    def rows(self, positions: list[Position], store: ForwardTestStore | None = None) -> list[dict[str, Any]]:
+        """Các dòng của trang. Có `store` thì lưu tiến độ quét và tín hiệu mới (bộ nhớ đệm, lần sau khỏi quét lại)."""
         rows = []
-        for p, row, _, err in self.evaluate(positions):
+        for p, row, scanned, err in self.evaluate(positions):
+            if store is not None and scanned is not None and p.signal is None:
+                signal, checked = scanned
+                if signal is not None or checked != p.checked_through:
+                    store.save_scan(p.id, checked, signal)
             rows.append(row or {"id": p.id, "symbol": p.symbol, "quantity": p.quantity, "buy_price": p.buy_price,
                                 "buy_date": p.buy_date, "status": "error", "error": err, "rules": [], "sale": None,
-                                "pending": None, "comparison": None, "cost_value": round(p.quantity * p.buy_price * PRICE_UNIT_VND)})
+                                "signal": None, "exit": {"profit": {"ready": False, "near": False},
+                                                         "loss": {"ready": False, "near": False}},
+                                "comparison": None, "cost_value": round(p.quantity * p.buy_price * PRICE_UNIT_VND)})
         return rows
 
     def manual_sale(self, p: Position, side: str, sell_date: str | None = None, sell_price: float | None = None) -> Sale:
@@ -413,10 +461,6 @@ class ForwardTester:
         bars = self.load_bars(p.symbol, p.buy_date)
         if not bars:
             raise SaleError("Không có dữ liệu giá.")
-        auto = advance(p, bars, self.catalog, self.sma_periods)["sale"]
-        if auto is not None:
-            raise SaleError(f"Quy tắc đã bán giả định vị thế này ngày {auto.sell_date[8:10]}/{auto.sell_date[5:7]}/{auto.sell_date[:4]}. "
-                            "Bấm Cập nhật và ghi nhận để lưu lệnh đó.")
         day = sell_date or bars[-1]["t"]
         if day < p.buy_date:
             raise SaleError("Ngày bán không được trước ngày mua.")
@@ -425,17 +469,3 @@ class ForwardTester:
             raise SaleError("Chưa có dữ liệu giá của ngày bán này.")
         price = sell_price if sell_price is not None else bars[idx]["c"]
         return Sale(bars[idx]["t"], bars[idx]["t"], float(price), MANUAL_RULE, side, True)
-
-    def update(self, store: ForwardTestStore, dry_run: bool = False) -> list[dict[str, Any]]:
-        """Ghi tiến độ quét và các lệnh bán mới; trả danh sách lệnh bán vừa ghi (`dry_run`: chỉ trả, không ghi)."""
-        recorded = []
-        for p, _row, outcome, _err in self.evaluate(store.list()):
-            if outcome is None:
-                continue
-            if not dry_run:
-                store.save_progress(p.id, outcome["checked_through"], outcome["sale"] if outcome["new"] else None)
-            if outcome["new"]:
-                s: Sale = outcome["sale"]
-                recorded.append({"symbol": p.symbol, "position_id": p.id, "signal_date": s.signal_date,
-                                 "sell_date": s.sell_date, "sell_price": s.sell_price, "rule": s.rule})
-        return recorded

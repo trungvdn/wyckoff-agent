@@ -135,10 +135,6 @@ export function undoForwardSale(id: number) {
   return request<unknown>(`${base()}/api/forward-test/${id}/sell`, { method: "DELETE" });
 }
 
-/** Quét tới phiên mới nhất và ghi các lệnh bán giả định mới (cần xác nhận của người dùng). */
-export function refreshForwardTest() {
-  return request<{ recorded: { symbol: string }[] }>(`${base()}/api/forward-test/refresh`, jsonBody("POST", { confirm: true }));
-}
 
 export function getWatchlist() {
   return request<Watchlist>(`${base()}/api/watchlist`, { cache: "no-store" });
