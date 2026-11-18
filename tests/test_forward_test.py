@@ -7,7 +7,7 @@ import pytest
 from tests.test_accounts import make, new_user
 from tests.test_auth import agree, login
 from wyckoff.backtest.exits import make_catalog
-from wyckoff.forward_test import (MAX_POSITIONS, FtRule, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, advance,
+from wyckoff.forward_test import (MAX_POSITIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, advance,
                                   comparison, summary)
 from wyckoff.portfolio import Rule
 
@@ -125,7 +125,7 @@ def sma_bars(drop_vr: float) -> list[dict]:
     return bars
 
 
-SMA9 = FtRule(5, "ABC", "below_sma_fast", -3, "loss", False, 1.5, 1, 9)
+SMA9 = Rule(5, "ABC", "below_sma_n", -3, "loss", False, 1.5, 1, 9)
 
 
 def test_dong_cua_duoi_sma_tu_chon_kem_khoi_luong():
@@ -133,7 +133,7 @@ def test_dong_cua_duoi_sma_tu_chon_kem_khoi_luong():
     out = advance(position([SMA9]), sma_bars(2.0), CATALOG)
     assert out["sale"].signal_date == "2026-01-21" and out["sale"].rule == "Đóng cửa dưới SMA9 3% · khối lượng từ 1,5 lần"
     assert advance(position([SMA9]), sma_bars(1.0), CATALOG)["sale"] is None      # khối lượng 1,0 lần: chưa đạt
-    sma5 = FtRule(6, "ABC", "below_sma_fast", -3, "loss", False, 1.5, 1, 5)       # chu kỳ khác cho đường khác
+    sma5 = Rule(6, "ABC", "below_sma_n", -3, "loss", False, 1.5, 1, 5)       # chu kỳ khác cho đường khác
     assert advance(position([sma5]), sma_bars(2.0), CATALOG)["sale"] is not None
 
 
@@ -216,10 +216,10 @@ def test_api_sma_tu_chon_va_khoi_luong(tmp_path, db_url):
     row = c.get("/api/forward-test").json()["rows"][0]
     got = row["rules"][0]
     assert got["label"].startswith("Đóng cửa dưới SMA9 3%") and "khối lượng từ 1,5 lần" in got["label"]
-    assert (got["period"], got["vol_min"], got["min_sessions"], got["kind"]) == (9, 1.5, 1, "below_sma_fast")
+    assert (got["period"], got["vol_min"], got["min_sessions"], got["kind"]) == (9, 1.5, 1, "below_sma_n")
     kinds = [k["kind"] for g in c.get("/api/forward-test").json()["rule_catalog"] for k in g["kinds"]]
     assert "below_sma_n" in kinds and "below_sma_fast" in kinds
-    for bad in ({**sma, "period": 1}, {**sma, "period": 999}, {"kind": "below_sma_n", "value": -3},
+    for bad in ({**sma, "period": 1}, {**sma, "period": 999}, {"kind": "below_sma_n", "value": -3}, {**sma, "period": 0},
                 {"kind": "loss_pct", "value": 5, "period": 9}):
         assert c.post("/api/forward-test", json={**BODY, "rules": [bad]}).status_code == 422
     two = [sma, {**sma, "period": 20}, sma]                                     # trùng hoàn toàn thì gộp, khác chu kỳ thì giữ

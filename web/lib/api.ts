@@ -181,6 +181,7 @@ export function unlinkTelegram() {
 export interface RuleOptions {
   vol_min: number;
   min_sessions: number;
+  period?: number; // chu kỳ của `below_sma_n` (SMA chu kỳ tự chọn)
 }
 
 export const NO_RULE_OPTIONS: RuleOptions = { vol_min: 0, min_sessions: 1 };
@@ -238,6 +239,7 @@ export function previewRule(symbol: string, kind: string, value: number | null, 
     ...(value === null ? {} : { value: String(value) }),
     vol_min: String(options.vol_min),
     min_sessions: String(options.min_sessions),
+    ...(options.period ? { period: String(options.period) } : {}),
   });
   return request<RuleItem>(`${base()}/api/rules/preview?${q}`, { cache: "no-store", signal });
 }

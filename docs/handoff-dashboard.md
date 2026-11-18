@@ -175,7 +175,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
 | GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows`, `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
-| POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, và `period` với `below_sma_n` (SMA chu kỳ tự chọn); 409 `forward_full` |
+| POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
 | POST | `/api/forward-test/refresh` | `{confirm: true}`: quét và ghi các lệnh bán giả định mới |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
@@ -305,7 +305,7 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | Theo đỉnh và thời gian nắm giữ | Giảm X% từ đỉnh kể từ lúc mua (#38) | Đóng cửa ≤ đóng cửa cao nhất từ ngày mua × (1 − X%). Đỉnh tính đến từng phiên nên "đạt từ" đúng với đỉnh lúc đó; ghi đỉnh và ngày đỉnh |
 | Theo đỉnh và thời gian nắm giữ | Nắm giữ đủ N phiên (#38) | Số phiên từ ngày mua ≥ N. Gần đạt: còn không quá 3 phiên (`HOLD_NEAR_SESSIONS`). Hiện "18/20 phiên", đạt rồi thì "đã nắm giữ 21 phiên" |
 | Theo mức giá | Đóng cửa dưới mức tự nhập | Đóng cửa < mức đó |
-| Theo đường trung bình | Đóng cửa dưới SMA50, SMA200, EMA9, EMA21, kèm mức % (mặc định 0) | Đóng cửa < đường cùng phiên × (1 + %). 0%: chỉ cần dưới đường; -4%: dưới đường 4%. Chỉ nhận 0 hoặc số âm |
+| Theo đường trung bình | Đóng cửa dưới SMA50, SMA200, EMA9, EMA21, hoặc SMA chu kỳ tự chọn (`below_sma_n`, 2 đến 250 phiên, ví dụ SMA9), kèm mức % (mặc định 0) | Đóng cửa < đường cùng phiên × (1 + %). 0%: chỉ cần dưới đường; -4%: dưới đường 4%. Chỉ nhận 0 hoặc số âm |
 | Theo cấu trúc Wyckoff | Đóng cửa dưới mức vô hiệu | Đóng cửa < mức vô hiệu cao nhất của phiên cuối |
 | Theo cấu trúc Wyckoff | Đóng cửa dưới hỗ trợ của trading range (#38) | Đóng cửa < hỗ trợ của range hiện tại (`phase.support`); không có range thì ghi chú |
 | Theo cấu trúc Wyckoff | Giai đoạn là Distribution, Markdown | Đoạn cuối của dải giai đoạn đã xác nhận; "tiềm năng" và "đang hình thành" chưa tính |

@@ -637,6 +637,7 @@ export interface RuleItem {
   sufficient: boolean; // "đạt là đủ": chỉ cần quy tắc này đạt là cả nhóm đủ điều kiện
   vol_min: number; // quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức từ bấy nhiêu lần trung bình, 0 là không xét (#38)
   min_sessions: number; // quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
+  period: number; // chu kỳ của "đóng cửa dưới SMA chu kỳ tự chọn" (`below_sma_n`); loại khác là 0
   near: boolean; // gần đạt
   label: string;
   now: number | string | null;
@@ -676,6 +677,7 @@ export interface RuleSetRule {
   sufficient: boolean;
   vol_min: number;
   min_sessions: number;
+  period: number; // chu kỳ SMA tự chọn (`below_sma_n`), loại khác là 0
   label: string;
 }
 

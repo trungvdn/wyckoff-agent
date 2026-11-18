@@ -54,8 +54,7 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, SMA_PERIOD_RANGE, ForwardTester, ForwardTestStore,
-                                  FtRule, PositionsFull,
+from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull,
                                   bars_for, price_rules_only, summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
@@ -150,8 +149,8 @@ class WatchBody(BaseModel):
 
 
 class ForwardRule(BaseModel):
-    kind: str = Field(max_length=32)   # `below_sma_n`: đóng cửa dưới SMA chu kỳ `period` tự chọn
-    period: int | None = None
+    kind: str = Field(max_length=32)
+    period: int = Field(default=0, ge=0)   # chỉ với `below_sma_n`: chu kỳ SMA tự chọn
     value: float | None = None
     side: Literal["profit", "loss"] | None = None
     vol_min: float = Field(default=0.0, ge=0)
@@ -256,6 +255,7 @@ class RuleFields(BaseModel):
     sufficient: bool = False                        # "đạt là đủ"
     vol_min: float = Field(default=0.0, ge=0)       # quy tắc "đóng cửa dưới": khối lượng phiên xuống dưới mức (#38)
     min_sessions: int = Field(default=1, ge=1)      # quy tắc "đóng cửa dưới": số phiên nằm dưới liên tục
+    period: int = Field(default=0, ge=0)            # chỉ với `below_sma_n`: chu kỳ SMA tự chọn
 
 
 class NewRule(RuleFields):
@@ -446,10 +446,10 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày mua không được sau hôm nay.")
         return Holding(symbol, body.quantity, body.cost, body.bought_on.isoformat())
 
-    def checked_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1) -> float | None:
+    def checked_rule(kind: str, value: float | None, vol_min: float = 0.0, min_sessions: int = 1, period: int = 0) -> float | None:
         if (value is not None and not math.isfinite(value)) or not math.isfinite(vol_min):
             raise HTTPException(422, "Giá trị của quy tắc không hợp lệ.")
-        error = validate_rule(kind, value, vol_min, min_sessions)
+        error = validate_rule(kind, value, vol_min, min_sessions, period)
         if error:
             raise HTTPException(422, error)
         return normalize_rule_value(kind, value)
@@ -861,11 +861,6 @@ def create_app(settings: Settings | None = None,
         out = []
         for g in store.rule_catalog():
             kinds = [k for k in g["kinds"] if k["kind"] in PRICE_KINDS]
-            sma = next((k for k in kinds if k["kind"] == "below_sma_fast"), None)
-            if sma:   # SMA chu kỳ tự chọn, cùng điều kiện biên độ, khối lượng và số phiên nằm dưới
-                kinds.insert(kinds.index(sma) + 1, {**sma, "kind": "below_sma_n", "label": "Đóng cửa dưới SMA chu kỳ tự chọn",
-                                                    "line": "SMA", "period_label": "Chu kỳ SMA (phiên)", "default_period": 9,
-                                                    "period_min": SMA_PERIOD_RANGE[0], "period_max": SMA_PERIOD_RANGE[1]})
             if kinds:
                 out.append({**g, "kinds": kinds})
         return out
@@ -888,25 +883,18 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày mua không được sau hôm nay.")
         rules: list[Rule] = []
         for r in body.rules:
-            kind, period = r.kind, 0
-            if kind == "below_sma_n":
-                lo, hi = SMA_PERIOD_RANGE
-                if r.period is None or not lo <= r.period <= hi:
-                    raise HTTPException(422, f"Chu kỳ SMA là số nguyên từ {lo} đến {hi} phiên.")
-                kind, period = "below_sma_fast", r.period
-            elif r.period is not None:
-                raise HTTPException(422, "Chỉ quy tắc SMA chu kỳ tự chọn có chu kỳ.")
-            value = checked_rule(kind, r.value, r.vol_min, r.min_sessions)
-            if kind not in PRICE_KINDS:
+            value = checked_rule(r.kind, r.value, r.vol_min, r.min_sessions, r.period)
+            if r.kind not in PRICE_KINDS:
                 raise HTTPException(422, "Loại quy tắc này chưa dùng được khi kiểm tra quy tắc bán (cần dữ liệu cấu trúc hoặc chỉ số).")
-            rules.append(FtRule(0, sym, kind, value, normalize_rule_side(kind, r.side), False, r.vol_min, r.min_sessions, period))
+            rules.append(Rule(0, sym, r.kind, value, normalize_rule_side(r.kind, r.side), False, r.vol_min, r.min_sessions, r.period))
         if body.rule_set_id is not None:
             chosen = my_portfolio().rule_set(body.rule_set_id)
             if chosen is None:
                 raise HTTPException(404, "Bộ quy tắc không còn tồn tại.")
-            rules += [Rule(0, sym, r.kind, r.value, r.side, False, r.vol_min, r.min_sessions) for r in price_rules_only(list(chosen.rules))]
+            rules += [Rule(0, sym, r.kind, r.value, r.side, False, r.vol_min, r.min_sessions, r.period)
+                      for r in price_rules_only(list(chosen.rules))]
         seen: set[tuple] = set()
-        keyed = [(r, (r.kind, r.value, r.vol_min, r.min_sessions, getattr(r, "period", 0))) for r in rules]
+        keyed = [(r, (r.kind, r.value, r.vol_min, r.min_sessions, r.period)) for r in rules]
         rules = [r for r, k in keyed if not (k in seen or seen.add(k))]
         if not rules:
             raise HTTPException(422, "Chọn ít nhất một quy tắc bán.")
@@ -1091,38 +1079,39 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/rules/preview")
     def preview_rule(symbol: str, kind: str, value: float | None = None, side: Literal["profit", "loss"] | None = None,
-                     vol_min: float = 0.0, min_sessions: int = 1) -> dict[str, Any]:
+                     vol_min: float = 0.0, min_sessions: int = 1, period: int = 0) -> dict[str, Any]:
         """Xem trước trạng thái của một quy tắc, không lưu."""
         s = _symbol(symbol)
-        value = checked_rule(kind, value, vol_min, min_sessions)
+        value = checked_rule(kind, value, vol_min, min_sessions, period)
         h = held(s)
         view = store.get(s, "1D").view
-        rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions)
+        rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions, period=period)
         return evaluate_rule(rule, h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods)
 
     @app.post("/api/rules", status_code=201)
     def add_rule(body: NewRule) -> dict[str, Any]:
         s = _symbol(body.symbol)
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         held(s)
         try:
             return asdict(my_portfolio().add_rule(s, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
-                                                  body.vol_min, body.min_sessions))
+                                                  body.vol_min, body.min_sessions, body.period))
         except DuplicateRule as exc:
             raise HTTPException(409, f"{s} đã có quy tắc này.") from exc
 
     @app.put("/api/rules/{rule_id}")
     def update_rule(rule_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         current = my_portfolio().rule(rule_id)
         if current is None:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
         try:
             side = normalize_rule_side(body.kind, body.side)
-            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+            my_portfolio().update_rule(rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions, body.period)
         except DuplicateRule as exc:
             raise HTTPException(409, f"{current.symbol} đã có quy tắc này.") from exc
-        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions))
+        return asdict(Rule(rule_id, current.symbol, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions,
+                           body.period))
 
     @app.delete("/api/rules/{rule_id}", status_code=204)
     def delete_rule(rule_id: int) -> None:
@@ -1180,10 +1169,10 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/api/rule-sets/{set_id}/rules", status_code=201)
     def add_set_rule(set_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         try:
             r = my_portfolio().add_set_rule(set_id, body.kind, value, normalize_rule_side(body.kind, body.side), body.sufficient,
-                                            body.vol_min, body.min_sessions)
+                                            body.vol_min, body.min_sessions, body.period)
         except UnknownRuleSet as exc:
             raise HTTPException(404, "Bộ quy tắc không còn tồn tại.") from exc
         except DuplicateRule as exc:
@@ -1194,15 +1183,16 @@ def create_app(settings: Settings | None = None,
 
     @app.put("/api/rule-sets/{set_id}/rules/{rule_id}")
     def update_set_rule(set_id: int, rule_id: int, body: RuleFields) -> dict[str, Any]:
-        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions)
+        value = checked_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
         side = normalize_rule_side(body.kind, body.side)
         try:
-            ok = my_portfolio().update_set_rule(set_id, rule_id, body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+            ok = my_portfolio().update_set_rule(set_id, rule_id, body.kind, value, side, body.sufficient, body.vol_min,
+                                                body.min_sessions, body.period)
         except DuplicateRule as exc:
             raise HTTPException(409, "Bộ này đã có quy tắc này.") from exc
         if not ok:
             raise HTTPException(404, "Quy tắc không còn tồn tại.")
-        r = Rule(rule_id, "", body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions)
+        r = Rule(rule_id, "", body.kind, value, side, body.sufficient, body.vol_min, body.min_sessions, body.period)
         return {**asdict(r), "label": rule_label(r, store.rule_catalog())}
 
     @app.delete("/api/rule-sets/{set_id}/rules/{rule_id}", status_code=204)
