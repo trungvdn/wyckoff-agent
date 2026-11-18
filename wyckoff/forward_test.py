@@ -26,6 +26,8 @@ from wyckoff.portfolio import PRICE_UNIT_VND, Holding, Rule, evaluate_rule, rule
 MAX_POSITIONS = 50      # số vị thế giả định tối đa của một người dùng; mọi hạng gói như nhau
 MAX_RULES = 10          # số quy tắc tối đa của một vị thế
 MILESTONES = (5, 20, 60)   # số phiên sau ngày bán để so với giữ tiếp
+ON_TIME_LAG = 1            # kỷ luật bán (#62): chốt cùng phiên quy tắc đạt hoặc phiên ngay sau đó là "đúng lúc"
+MIN_FOR_MEAN = 3           # ít lệnh hơn thì chỉ đếm, không tính trung bình
 
 # Quy tắc tính được chỉ từ chuỗi giá (trừ stage_*, below_invalidate, below_support, rs_weak)
 PRICE_KINDS = {"loss_pct", "profit_pct", "pl_below", "trailing_pct", "held_sessions", "close_below", "below_sma_fast",
@@ -290,6 +292,27 @@ def comparison(p: Position, sale: Sale, bars: list[dict[str, Any]], cost_pct: fl
             "now": at("Hiện tại", len(bars) - 1, None), "vs_rule": vs_rule}
 
 
+def _index_on(bars: list[dict[str, Any]], day: str) -> int:
+    """Phiên của ngày `day` (ngày nghỉ thì phiên kế tiếp; sau phiên cuối thì phiên cuối)."""
+    return next((i for i, b in enumerate(bars) if b["t"] >= day), len(bars) - 1)
+
+
+def discipline_of(p: Position, bars: list[dict[str, Any]], signal: Signal | None) -> dict[str, Any] | None:
+    """Kỷ luật bán của một vị thế (#62), chỉ xét quy tắc theo giá. Đã chốt: `after_signal` (chốt khi quy tắc đã đạt, `lag` =
+    số phiên từ phiên quy tắc đạt tới phiên chốt), `before_signal` (chưa quy tắc nào đạt tới ngày chốt) hoặc `no_rule`. Đang
+    giữ mà quy tắc đã đạt: `pending`, `lag` = số phiên từ phiên quy tắc đạt tới phiên mới nhất. Còn lại None."""
+    if p.sale is None:
+        if signal is None or not bars:
+            return None
+        return {"kind": "pending", "side": signal.side, "lag": len(bars) - 1 - _index_on(bars, signal.date)}
+    if not p.rules:
+        return {"kind": "no_rule", "side": None, "lag": None}
+    if signal is None or signal.date > p.sale.sell_date:
+        return {"kind": "before_signal", "side": None, "lag": None}
+    return {"kind": "after_signal", "side": signal.side,
+            "lag": _index_on(bars, p.sale.sell_date) - _index_on(bars, signal.date)}
+
+
 def _exit_state(rules: list[dict[str, Any]]) -> dict[str, dict[str, bool]]:
     """Nhãn như trang Nắm giữ: `ready` khi có quy tắc của bên đó đang đạt, `near` khi có quy tắc gần đạt."""
     out = {}
@@ -315,6 +338,7 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
         "rules": [{"id": r.id, "kind": r.kind, "value": r.value, "side": r.side, "label": rule_label(r, catalog),
                    "vol_min": r.vol_min, "min_sessions": r.min_sessions, "period": r.period} for r in p.rules],
         "sale": None, "signal": by_rule, "exit": no_exit, "comparison": None,
+        "discipline": discipline_of(p, bars, signal),
     }
     if sale is not None:
         cmp = comparison(p, sale, bars, cost_pct, by_rule)
@@ -379,6 +403,45 @@ def _tally(diffs: list[float]) -> dict[str, Any]:
             "mean_diff_pct": _round(sum(diffs) / len(diffs)) if diffs else None}
 
 
+def _mean(xs: list[float], n: int = 2) -> float | None:
+    return _round(sum(xs) / len(xs), n) if len(xs) >= MIN_FOR_MEAN else None
+
+
+def discipline(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    """Kỷ luật bán (#62): các lệnh chốt xếp theo chốt khi quy tắc đã đạt (đúng lúc hay chậm, tách quy tắc chốt lãi và chốt
+    lỗ, so với bán ngay khi quy tắc đạt), chốt trước khi quy tắc đạt (so với giữ tiếp tới nay), không có quy tắc theo giá; và
+    các vị thế đang giữ đã đạt quy tắc mà chưa chốt. Trung bình chỉ tính khi đủ `MIN_FOR_MEAN` lệnh. Chỉ mô tả."""
+    ok = [r for r in rows if r["error"] is None and r.get("discipline")]
+    sold = [r for r in ok if r["status"] == "sold"]
+    after = [r for r in sold if r["discipline"]["kind"] == "after_signal"]
+    before = [r for r in sold if r["discipline"]["kind"] == "before_signal"]
+    pending = [r for r in ok if r["discipline"]["kind"] == "pending"]
+
+    def side_of(side: str) -> dict[str, Any]:
+        mine = [r for r in after if r["discipline"]["side"] == side]
+        lags = [r["discipline"]["lag"] for r in mine]
+        diffs = [r["comparison"]["vs_rule"]["diff_pct"] for r in mine if r["comparison"]["vs_rule"] is not None]
+        values = [r["comparison"]["vs_rule"]["diff_value"] for r in mine if r["comparison"]["vs_rule"] is not None]
+        return {"n": len(mine), "on_time": sum(x <= ON_TIME_LAG for x in lags), "late": sum(x > ON_TIME_LAG for x in lags),
+                "mean_lag": _mean(lags, 1), "max_lag": max(lags, default=None),
+                "vs_rule": {"n": len(diffs), "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs),
+                            "mean_diff_pct": _mean(diffs), "total_diff_value": sum(values) if len(values) >= MIN_FOR_MEAN else None}}
+
+    now = [r["comparison"]["now"]["diff_pct"] for r in before if r["comparison"]["now"]["diff_pct"] is not None]
+    by_side = {side: side_of(side) for side in ("loss", "profit")}
+    return {
+        "sold": len(sold), "min_for_mean": MIN_FOR_MEAN, "on_time_lag": ON_TIME_LAG,
+        "after": {"n": len(after), "on_time": sum(s["on_time"] for s in by_side.values()),
+                  "late": sum(s["late"] for s in by_side.values()), "by_side": by_side},
+        "before": {"n": len(before), "vs_hold_now": {"n": len(now), "better": sum(d > 0 for d in now),
+                                                     "worse": sum(d < 0 for d in now), "mean_diff_pct": _mean(now)}},
+        "no_rule": sum(r["discipline"]["kind"] == "no_rule" for r in sold),
+        "pending": {side: {"n": len(mine), "max_lag": max((r["discipline"]["lag"] for r in mine), default=None)}
+                    for side in ("loss", "profit")
+                    for mine in [[r for r in pending if r["discipline"]["side"] == side]]},
+    }
+
+
 def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
     """Hiệu suất chung: tổng giá vốn, giá trị, lãi lỗ; lệnh chốt so với giữ tiếp và với bán ngay khi quy tắc đạt; tổng
     theo từng thẻ."""
@@ -400,7 +463,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
             "loss_ready": sum(r["exit"]["loss"]["ready"] for r in holding),
             "cost": cost, "value": value, "pl": value - cost, "pl_pct": _round((value / cost - 1) * 100) if cost else None,
             "hold_all_pl": hold_value - cost, "sold_vs_hold": value - hold_value, "marks": marks,
-            "vs_rule": _tally(vs_rule), "groups": group_totals(rows)}
+            "vs_rule": _tally(vs_rule), "groups": group_totals(rows), "discipline": discipline(rows)}
 
 
 class ForwardTester:
@@ -450,7 +513,8 @@ class ForwardTester:
                                 "buy_date": p.buy_date, "status": "error", "error": err, "rules": [], "sale": None,
                                 "signal": None, "exit": {"profit": {"ready": False, "near": False},
                                                          "loss": {"ready": False, "near": False}},
-                                "comparison": None, "cost_value": round(p.quantity * p.buy_price * PRICE_UNIT_VND)})
+                                "comparison": None, "discipline": None,
+                                "cost_value": round(p.quantity * p.buy_price * PRICE_UNIT_VND)})
         return rows
 
     def manual_sale(self, p: Position, side: str, sell_date: str | None = None, sell_price: float | None = None) -> Sale:

@@ -19,6 +19,7 @@ import {
   sortRows,
   type Sort,
 } from "@/components/forward/ForwardTestView";
+import { DisciplineCard } from "@/components/forward/DisciplineCard";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { ApiError, closeHolding, reopenClosed } from "@/lib/api";
@@ -179,6 +180,7 @@ export function ClosedHistory({ data, onChanged }: { data: ClosedHoldings | null
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
       {total.cost > 0 && <GroupTotal t={total} sold />}
+      <DisciplineCard d={data.summary.discipline} />
       {data.summary.sold > 0 && (
         <Card labelledBy="closed-cmp">
           <h2 id="closed-cmp" className="m-0 text-sm font-semibold">So với giữ tiếp và với bán theo quy tắc</h2>

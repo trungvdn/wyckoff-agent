@@ -578,6 +578,32 @@ export interface ForwardRow {
     now: ForwardMark;
     vs_rule: (ForwardSignal & { diff_pct: number; diff_value: number }) | null;
   } | null;
+  /** Kỷ luật bán (#62), chỉ quy tắc theo giá; `lag`: số phiên từ phiên quy tắc đạt tới phiên chốt (đang giữ: tới phiên mới nhất) */
+  discipline: {
+    kind: "after_signal" | "before_signal" | "no_rule" | "pending";
+    side: "profit" | "loss" | null;
+    lag: number | null;
+  } | null;
+}
+
+/** Lệnh chốt khi quy tắc của một bên đã đạt; trung bình là null khi chưa đủ `min_for_mean` lệnh */
+export interface DisciplineSide {
+  n: number;
+  on_time: number;
+  late: number;
+  mean_lag: number | null;
+  max_lag: number | null;
+  vs_rule: { n: number; better: number; worse: number; mean_diff_pct: number | null; total_diff_value: number | null };
+}
+
+export interface Discipline {
+  sold: number;
+  min_for_mean: number;
+  on_time_lag: number;
+  after: { n: number; on_time: number; late: number; by_side: Record<"loss" | "profit", DisciplineSide> };
+  before: { n: number; vs_hold_now: { n: number; better: number; worse: number; mean_diff_pct: number | null } };
+  no_rule: number;
+  pending: Record<"loss" | "profit", { n: number; max_lag: number | null }>;
 }
 
 export interface ForwardSignal {
@@ -614,6 +640,8 @@ export interface ForwardSummary {
   vs_rule: Omit<ForwardSummaryMark, "label" | "sessions">; // lệnh chốt so với bán ngay khi quy tắc đạt
   /** Tổng của từng thẻ trên trang: đang giữ, đã chốt */
   groups: Record<"holding" | "sold", ForwardGroupTotal>;
+  /** Kỷ luật bán (#62) */
+  discipline: Discipline;
 }
 
 export interface ForwardGroupTotal {
