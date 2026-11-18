@@ -35,6 +35,16 @@ Cùng quy ước `wyckoff/backtest/exits.py`:
 3. Lợi suất trừ chi phí khứ hồi `backtest.cost_pct` (mặc định 0,3%) ở cả hai nhánh (bán và giữ tiếp). Vị thế chưa bán hiển thị lãi lỗ theo giá đóng cửa, chưa trừ chi phí.
 4. Đã ghi lệnh bán thì không đổi; quét lại chỉ từ phiên chưa quét (`checked_through`).
 
+## Bán thủ công (chốt lãi, chốt lỗ)
+
+Vị thế đang giữ (kể cả "quy tắc đã đạt, chờ phiên sau") có nút **Chốt lãi** và **Chốt lỗ**: người dùng tự ghi lệnh bán giả định, không chờ quy tắc.
+
+- Ngày bán mặc định là phiên mới nhất; ngày nghỉ lấy phiên kế tiếp có dữ liệu. Không được trước ngày mua hay sau hôm nay.
+- Giá bán mặc định là giá đóng cửa của ngày bán; nhập giá khác được (nghìn đồng).
+- Quy tắc đã bán vị thế trước đó (chưa bấm "Cập nhật và ghi nhận") thì từ chối, báo ngày quy tắc bán để ghi lệnh đó trước.
+- Lệnh lưu với `sell_manual = 1`, `sell_rule = "Bán thủ công"`, `sell_side` là `profit` hoặc `loss`; vẫn trừ chi phí khứ hồi và so với giữ tiếp như lệnh theo quy tắc. Tổng hợp đầu trang đếm riêng số lệnh thủ công.
+- "Bỏ lệnh bán thủ công" xóa lệnh đó để vị thế được theo dõi tiếp; lệnh do quy tắc ghi thì không bỏ được.
+
 ## So với giữ tiếp
 
 Với vị thế đã bán, tại 5, 20, 60 phiên sau ngày bán và tại phiên mới nhất:
@@ -81,6 +91,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-forward-test
 | GET | `/api/forward-test` | `rows`, `summary`, `limit`, `rule_limit`, `cost_pct`, `rule_catalog` (chỉ quy tắc theo giá), `rule_sets`, `as_of`, `notices` |
 | POST | `/api/forward-test` | Thêm `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; 422 sai dữ liệu hoặc loại quy tắc chưa dùng được, 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế (404 nếu không phải của mình) |
+| POST | `/api/forward-test/{id}/sell` | Bán thủ công `{side: "profit"\|"loss", sell_date?, sell_price?}`; 404 không phải của mình, 422 ngày sau hôm nay, 409 đã bán hoặc quy tắc đã bán trước |
+| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh bán thủ công (404 nếu không có) |
 | POST | `/api/forward-test/refresh` | `{confirm: true}`: ghi lệnh bán mới, trả `{recorded}` |
 
 ## Giới hạn

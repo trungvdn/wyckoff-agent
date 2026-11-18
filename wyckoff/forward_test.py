@@ -59,7 +59,14 @@ MIGRATIONS = [
                  min_sessions INTEGER NOT NULL DEFAULT 1)""",
              "CREATE INDEX IF NOT EXISTS ft_rules_position ON ft_rules (user_key, position_id)"),
     add_column_step(2, "chu kỳ SMA tự chọn của quy tắc", "ft_rules", "period", "INTEGER NOT NULL DEFAULT 0"),
+    add_column_step(3, "bán thủ công", "ft_positions", "sell_manual", "INTEGER NOT NULL DEFAULT 0"),
 ]
+
+MANUAL_RULE = "Bán thủ công"
+
+
+class SaleError(ValueError):
+    """Không bán thủ công được: thông báo cho người dùng."""
 
 # SMA chu kỳ tự chọn (`below_sma_n`) tối đa 250 phiên (`portfolio.SMA_PERIOD_RANGE`): LOOKBACK 260 phiên đủ để tính
 
@@ -76,6 +83,7 @@ class Sale:
     sell_price: float
     rule: str
     side: str
+    manual: bool = False   # người dùng tự bấm Chốt lãi / Chốt lỗ, không phải quy tắc đạt
 
 
 @dataclass(frozen=True)
@@ -117,7 +125,7 @@ class ForwardTestStore:
         """Mới mua trước."""
         with self._connect() as c:
             rows = c.execute("SELECT id, symbol, quantity, buy_price, buy_date, created, checked_through, signal_date, "
-                             "sell_date, sell_price, sell_rule, sell_side FROM ft_positions WHERE user_key = ? "
+                             "sell_date, sell_price, sell_rule, sell_side, sell_manual FROM ft_positions WHERE user_key = ? "
                              "ORDER BY buy_date DESC, id DESC", (self.user,)).fetchall()
             rules = c.execute("SELECT id, position_id, kind, value, side, vol_min, min_sessions, period FROM ft_rules "
                               "WHERE user_key = ? ORDER BY id", (self.user,)).fetchall()
@@ -128,7 +136,7 @@ class ForwardTestStore:
             by_pos.setdefault(pid, []).append(Rule(int(r[0]), symbols.get(pid, ""), r[2], r[3], r[4], False, float(r[5]), int(r[6]), int(r[7])))
         out = []
         for r in rows:
-            sale = Sale(r[7], r[8], float(r[9]), r[10], r[11]) if r[8] is not None else None
+            sale = Sale(r[7], r[8], float(r[9]), r[10], r[11], bool(r[12])) if r[8] is not None else None
             out.append(Position(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], r[6], sale, tuple(by_pos.get(int(r[0]), []))))
         return out
 
@@ -164,6 +172,21 @@ class ForwardTestStore:
             else:
                 c.execute("UPDATE ft_positions SET checked_through = ? WHERE user_key = ? AND id = ? AND sell_date IS NULL",
                           (checked_through, self.user, position_id))
+
+    def sell_manually(self, position_id: int, sale: Sale) -> bool:
+        """Ghi lệnh bán thủ công; vị thế đã có lệnh bán (hoặc không phải của mình) thì False."""
+        with self._connect(write=True) as c:
+            return c.execute("UPDATE ft_positions SET signal_date = ?, sell_date = ?, sell_price = ?, sell_rule = ?, sell_side = ?, "
+                             "sell_manual = 1 WHERE user_key = ? AND id = ? AND sell_date IS NULL",
+                             (sale.signal_date, sale.sell_date, sale.sell_price, sale.rule, sale.side, self.user,
+                              position_id)).rowcount > 0
+
+    def undo_manual_sale(self, position_id: int) -> bool:
+        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp; lệnh bán do quy tắc thì không bỏ được."""
+        with self._connect(write=True) as c:
+            return c.execute("UPDATE ft_positions SET signal_date = NULL, sell_date = NULL, sell_price = NULL, sell_rule = NULL, "
+                             "sell_side = NULL, sell_manual = 0 WHERE user_key = ? AND id = ? AND sell_manual = 1",
+                             (self.user, position_id)).rowcount > 0
 
 
 # ------------------------------------------------------------------ tính toán
@@ -234,7 +257,7 @@ def _round(x: float | None, n: int = 2) -> float | None:
 
 def comparison(p: Position, sale: Sale, bars: list[dict[str, Any]], cost_pct: float) -> dict[str, Any]:
     """Bán theo quy tắc so với giữ tiếp. Lợi suất cả hai nhánh đều trừ chi phí khứ hồi; `diff_pct` > 0: bán có lợi hơn."""
-    sell_idx = next(i for i, b in enumerate(bars) if b["t"] == sale.sell_date)
+    sell_idx = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
     cost_value = p.quantity * p.buy_price * PRICE_UNIT_VND
     rule_ret = (sale.sell_price / p.buy_price - 1) * 100 - cost_pct
 
@@ -272,7 +295,7 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
         pl = int(round(cost_value * cmp["rule_ret_pct"] / 100))
         row.update(status="sold", value=cost_value + pl, pl=pl, pl_pct=cmp["rule_ret_pct"], comparison=cmp,
                    sale={"signal_date": sale.signal_date, "sell_date": sale.sell_date, "sell_price": sale.sell_price,
-                         "rule": sale.rule, "side": sale.side})
+                         "rule": sale.rule, "side": sale.side, "manual": sale.manual})
         return row
     if s is None:
         row.update(status="waiting", value=cost_value, pl=0, pl_pct=0.0)
@@ -313,6 +336,7 @@ def summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
                       "better": sum(d > 0 for d in diffs), "worse": sum(d < 0 for d in diffs),
                       "mean_diff_pct": _round(sum(diffs) / len(diffs)) if diffs else None})
     return {"count": len(rows), "holding": sum(r["status"] in ("holding", "pending", "waiting") for r in ok), "sold": len(sold),
+            "manual": sum(bool(r["sale"]["manual"]) for r in sold),
             "cost": cost, "value": value, "pl": value - cost, "pl_pct": _round((value / cost - 1) * 100) if cost else None,
             "hold_all_pl": hold_value - cost, "rule_vs_hold": value - hold_value, "marks": marks}
 
@@ -352,6 +376,27 @@ class ForwardTester:
                                 "buy_date": p.buy_date, "status": "error", "error": err, "rules": [], "sale": None,
                                 "pending": None, "comparison": None, "cost_value": round(p.quantity * p.buy_price * PRICE_UNIT_VND)})
         return rows
+
+    def manual_sale(self, p: Position, side: str, sell_date: str | None = None, sell_price: float | None = None) -> Sale:
+        """Lệnh bán thủ công (chốt lãi hoặc chốt lỗ) tại phiên `sell_date` (mặc định phiên mới nhất; ngày nghỉ thì lấy phiên
+        kế tiếp), giá `sell_price` (mặc định giá đóng cửa phiên đó). Không ghi gì; lỗi thì SaleError."""
+        if p.sale is not None:
+            raise SaleError("Vị thế này đã có lệnh bán giả định.")
+        bars = self.load_bars(p.symbol, p.buy_date)
+        if not bars:
+            raise SaleError("Không có dữ liệu giá.")
+        auto = advance(p, bars, self.catalog, self.sma_periods)["sale"]
+        if auto is not None:
+            raise SaleError(f"Quy tắc đã bán giả định vị thế này ngày {auto.sell_date[8:10]}/{auto.sell_date[5:7]}/{auto.sell_date[:4]}. "
+                            "Bấm Cập nhật và ghi nhận để lưu lệnh đó.")
+        day = sell_date or bars[-1]["t"]
+        if day < p.buy_date:
+            raise SaleError("Ngày bán không được trước ngày mua.")
+        idx = next((i for i, b in enumerate(bars) if b["t"] >= day), None)
+        if idx is None:
+            raise SaleError("Chưa có dữ liệu giá của ngày bán này.")
+        price = sell_price if sell_price is not None else bars[idx]["c"]
+        return Sale(bars[idx]["t"], bars[idx]["t"], float(price), MANUAL_RULE, side, True)
 
     def update(self, store: ForwardTestStore, dry_run: bool = False) -> list[dict[str, Any]]:
         """Ghi tiến độ quét và các lệnh bán mới; trả danh sách lệnh bán vừa ghi (`dry_run`: chỉ trả, không ghi)."""

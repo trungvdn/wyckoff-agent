@@ -177,6 +177,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/forward-test` | Kiểm tra quy tắc bán (#60): `rows`, `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
+| POST | `/api/forward-test/{id}/sell` | Chốt lãi hoặc chốt lỗ thủ công `{side, sell_date?, sell_price?}` (mặc định phiên mới nhất, giá đóng cửa); 409 đã bán |
+| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh bán thủ công |
 | POST | `/api/forward-test/refresh` | `{confirm: true}`: quét và ghi các lệnh bán giả định mới |
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |

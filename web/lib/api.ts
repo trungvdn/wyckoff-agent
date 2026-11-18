@@ -122,6 +122,19 @@ export function deleteForwardPosition(id: number) {
   return request<unknown>(`${base()}/api/forward-test/${id}`, { method: "DELETE" });
 }
 
+/** Chốt lãi hoặc chốt lỗ vị thế giả định bằng tay; bỏ trống ngày, giá: phiên mới nhất, giá đóng cửa. */
+export function sellForwardPosition(id: number, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null) {
+  return request<{ sell_date: string; sell_price: number }>(
+    `${base()}/api/forward-test/${id}/sell`,
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice }),
+  );
+}
+
+/** Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp. */
+export function undoForwardSale(id: number) {
+  return request<unknown>(`${base()}/api/forward-test/${id}/sell`, { method: "DELETE" });
+}
+
 /** Quét tới phiên mới nhất và ghi các lệnh bán giả định mới (cần xác nhận của người dùng). */
 export function refreshForwardTest() {
   return request<{ recorded: { symbol: string }[] }>(`${base()}/api/forward-test/refresh`, jsonBody("POST", { confirm: true }));

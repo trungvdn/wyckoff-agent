@@ -7,7 +7,7 @@ import pytest
 from tests.test_accounts import make, new_user
 from tests.test_auth import agree, login
 from wyckoff.backtest.exits import make_catalog
-from wyckoff.forward_test import (MAX_POSITIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, advance,
+from wyckoff.forward_test import (MAX_POSITIONS, ForwardTester, ForwardTestStore, Position, PositionsFull, Sale, SaleError, advance,
                                   comparison, summary)
 from wyckoff.portfolio import Rule
 
@@ -172,6 +172,48 @@ def test_update_ghi_lenh_ban_va_dry_run(db):
     assert t.update(s) == []                                 # chạy lại không ghi thêm
 
 
+# ------------------------------------------------------------------ bán thủ công
+
+def test_ban_thu_cong_mac_dinh_phien_moi_nhat_va_so_voi_giu_tiep():
+    bars = bars_of([10, 10.5, 11, 11.5, 12, 12.5, 13, 13.5])
+    t = make_tester(bars)
+    p = position([LOSS5])
+    sale = t.manual_sale(p, "profit")
+    assert (sale.sell_date, sale.sell_price, sale.side, sale.manual) == (bars[-1]["t"], 13.5, "profit", True)
+    early = t.manual_sale(p, "profit", "2026-01-10", 11.2)          # thứ Bảy: lấy phiên kế tiếp
+    assert (early.sell_date, early.sell_price) == ("2026-01-12", 11.2)
+    row = t.rows([Position(1, "ABC", 100, 10.0, "2026-01-05", "2026-01-05", sale=early, rules=(LOSS5,))])[0]
+    assert row["status"] == "sold" and row["sale"]["manual"] and row["sale"]["rule"] == "Bán thủ công"
+    assert row["comparison"]["now"]["diff_pct"] == pytest.approx((11.2 - 13.5) / 10 * 100)   # giữ tiếp có lợi hơn
+    assert summary([row])["manual"] == 1
+
+
+def test_ban_thu_cong_bi_tu_choi():
+    t = make_tester(bars_of([10, 10, 9.4, 9.0, 9.5], [10, 10, 9.9, 9.2, 9.0]))
+    with pytest.raises(SaleError, match="Quy tắc đã bán"):          # quy tắc chốt lỗ đã bán trước đó
+        t.manual_sale(position([LOSS5]), "loss")
+    with pytest.raises(SaleError, match="trước ngày mua"):
+        t.manual_sale(position([PROFIT10]), "loss", "2026-01-01")
+    with pytest.raises(SaleError, match="Chưa có dữ liệu"):
+        t.manual_sale(position([PROFIT10]), "loss", "2026-03-01")
+    with pytest.raises(SaleError, match="đã có lệnh bán"):
+        t.manual_sale(position([PROFIT10], sale=Sale("a", "2026-01-06", 10.0, "r", "loss")), "loss")
+
+
+def test_store_ban_thu_cong_va_huy(db):
+    s = ForwardTestStore(db, "a")
+    p = s.add("ABC", 100, 10.0, "2026-01-05", "2026-01-06", [PROFIT10])
+    manual = Sale("2026-01-08", "2026-01-08", 10.5, "Bán thủ công", "profit", True)
+    assert not s.for_user("b").sell_manually(p.id, manual)          # người khác không bán được
+    assert s.sell_manually(p.id, manual) and s.list()[0].sale == manual
+    assert not s.sell_manually(p.id, manual)                         # đã bán thì không ghi đè
+    assert s.user_keys() == []                                       # script sau phiên bỏ qua vị thế đã bán
+    assert not s.for_user("b").undo_manual_sale(p.id)
+    assert s.undo_manual_sale(p.id) and s.list()[0].sale is None
+    s.save_progress(p.id, "2026-01-08", Sale("2026-01-08", "2026-01-09", 11.0, "Lãi đạt 10%", "profit"))
+    assert not s.undo_manual_sale(p.id)                              # lệnh bán do quy tắc không bỏ được
+
+
 # ------------------------------------------------------------------ API
 
 BODY = {"symbol": "demo", "quantity": 100, "buy_price": 60, "buy_date": "2023-03-01",
@@ -195,6 +237,24 @@ def test_api_them_xem_xoa_mien_phi(tmp_path, db_url):
     assert c.delete(f"/api/forward-test/{row['id']}").status_code == 204
     assert c.delete(f"/api/forward-test/{row['id']}").status_code == 404
     assert c.get("/api/forward-test").json()["rows"] == []
+
+
+def test_api_ban_thu_cong(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    pid = c.post("/api/forward-test", json={**BODY, "rules": [{"kind": "loss_pct", "value": 99}]}).json()["id"]
+    assert c.post(f"/api/forward-test/{pid}/sell", json={"side": "profit", "sell_date": "2999-01-01"}).status_code == 422
+    assert c.post(f"/api/forward-test/{pid}/sell", json={"side": "khac"}).status_code == 422
+    r = c.post(f"/api/forward-test/{pid}/sell", json={"side": "profit", "sell_date": "2023-06-01", "sell_price": 80})
+    assert r.status_code == 200, r.text
+    assert r.json()["sell_price"] == 80 and r.json()["sell_date"] >= "2023-06-01"
+    row = c.get("/api/forward-test").json()["rows"][0]
+    assert row["status"] == "sold" and row["sale"]["manual"] and row["sale"]["side"] == "profit"
+    assert row["comparison"]["marks"][0]["diff_pct"] is not None
+    assert c.post(f"/api/forward-test/{pid}/sell", json={"side": "loss"}).status_code == 409   # đã bán
+    new_user(c, mailer, "minh@vidu.vn")                                                        # người khác
+    assert c.post(f"/api/forward-test/{pid}/sell", json={"side": "loss"}).status_code == 404
+    assert c.delete(f"/api/forward-test/{pid}/sell").status_code == 404
 
 
 def test_api_kiem_tra_dau_vao(tmp_path, db_url):

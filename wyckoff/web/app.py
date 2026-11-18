@@ -54,7 +54,7 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull,
+from wyckoff.forward_test import (MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, PositionsFull, SaleError,
                                   bars_for, price_rules_only, summary as forward_summary)
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
@@ -165,6 +165,13 @@ class NewForwardPosition(BaseModel):
     buy_date: date
     rules: list[ForwardRule] = Field(default_factory=list, max_length=MAX_RULES)
     rule_set_id: int | None = None
+
+
+class ManualSale(BaseModel):
+    """Chốt lãi hoặc chốt lỗ vị thế giả định bằng tay (#60). Bỏ trống ngày, giá: phiên mới nhất, giá đóng cửa."""
+    side: Literal["profit", "loss"]
+    sell_date: date | None = None
+    sell_price: float | None = Field(default=None, gt=0, le=100_000)   # nghìn đồng
 
 
 class AlertToggle(BaseModel):
@@ -914,6 +921,30 @@ def create_app(settings: Settings | None = None,
     def delete_forward_position(position_id: int) -> None:
         if not forward_store().delete(position_id):
             raise HTTPException(404, "Vị thế không còn tồn tại.")
+
+    @app.post("/api/forward-test/{position_id}/sell")
+    def sell_forward_position(position_id: int, body: ManualSale) -> dict[str, Any]:
+        """Bán thủ công một vị thế giả định (chốt lãi hoặc chốt lỗ); vẫn so với giữ tiếp như lệnh bán theo quy tắc."""
+        p = next((x for x in forward_store().list() if x.id == position_id), None)
+        if p is None:
+            raise HTTPException(404, "Vị thế không còn tồn tại.")
+        if body.sell_date is not None and body.sell_date > datetime.now(ZoneInfo(cfg.data.timezone)).date():
+            raise HTTPException(422, "Ngày bán không được sau hôm nay.")
+        try:
+            sale = forward_tester().manual_sale(p, body.side, body.sell_date.isoformat() if body.sell_date else None, body.sell_price)
+        except SaleError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        except DataUnavailable as exc:
+            raise HTTPException(exc.status, str(exc)) from exc
+        if not forward_store().sell_manually(position_id, sale):
+            raise HTTPException(409, "Vị thế này đã có lệnh bán giả định.")
+        return {"sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": sale.side, "manual": True}
+
+    @app.delete("/api/forward-test/{position_id}/sell", status_code=204)
+    def undo_forward_sale(position_id: int) -> None:
+        """Bỏ lệnh bán thủ công; lệnh bán do quy tắc thì không bỏ được."""
+        if not forward_store().undo_manual_sale(position_id):
+            raise HTTPException(404, "Vị thế không có lệnh bán thủ công.")
 
     @app.post("/api/forward-test/refresh")
     def refresh_forward_test(body: ConfirmBody) -> dict[str, Any]:

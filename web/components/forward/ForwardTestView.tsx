@@ -4,12 +4,13 @@
 // quy tắc với giữ tiếp. Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useState, useTransition, type FormEvent } from "react";
 import { Banner } from "@/components/dashboard/Banner";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
-import { ApiError, deleteForwardPosition, refreshForwardTest } from "@/lib/api";
+import { parseCost } from "@/components/portfolio/HoldingDialog";
+import { ApiError, deleteForwardPosition, refreshForwardTest, sellForwardPosition, undoForwardSale } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
 import type { ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
@@ -40,7 +41,11 @@ function Summary({ s, costPct }: { s: ForwardSummary; costPct: number }) {
     <Card labelledBy="ft-sum">
       <h2 id="ft-sum" className="m-0 text-sm font-semibold">Hiệu suất đầu tư giả định</h2>
       <div className="grid grid-cols-2 gap-x-6 gap-y-4 lg:grid-cols-4">
-        <Stat label="Tổng giá vốn" value={fmtMillion(s.cost)} sub={`${fmtInt(s.holding)} đang giữ · ${fmtInt(s.sold)} đã bán`} />
+        <Stat
+          label="Tổng giá vốn"
+          value={fmtMillion(s.cost)}
+          sub={`${fmtInt(s.holding)} đang giữ · ${fmtInt(s.sold)} đã bán${s.manual ? ` (${fmtInt(s.manual)} thủ công)` : ""}`}
+        />
         <Stat label="Giá trị hiện tại" value={fmtMillion(s.value)} sub="Đã bán: theo giá bán, sau chi phí" />
         <Stat label="Lợi nhuận" value={fmtMillion(s.pl, true)} sub={fmtPct2(s.pl_pct)} tone={signColor(s.pl)} />
         <Stat
@@ -119,16 +124,81 @@ function RuleChips({ row }: { row: ForwardRow }) {
   );
 }
 
-function PositionCard({ row, busy, onDelete }: { row: ForwardRow; busy: boolean; onDelete: () => void }) {
+const SIDE_TEXT = { profit: "Chốt lãi", loss: "Chốt lỗ" } as const;
+const SELL_FIELD = "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[15px] text-fg outline-none focus:border-pos";
+
+/** Chốt lãi hoặc chốt lỗ bằng tay: ngày bán (mặc định phiên mới nhất) và giá bán (mặc định giá đóng cửa). */
+function ManualSell({ row, side, onCancel, onDone }: { row: ForwardRow; side: "profit" | "loss"; onCancel: () => void; onDone: () => void }) {
+  const [day, setDay] = useState(row.as_of ?? "");
+  const [price, setPrice] = useState(row.price != null ? fmtPrice(row.price) : "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(e: FormEvent) {
+    e.preventDefault();
+    const p = price.trim() ? parseCost(price) : null;
+    if (price.trim() && p === null) return setError("Giá bán phải lớn hơn 0, tính bằng nghìn đồng.");
+    setSaving(true);
+    setError(null);
+    try {
+      await sellForwardPosition(row.id, side, day || null, p);
+      onDone();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} noValidate className="flex flex-col gap-2.5 rounded-lg border border-line-strong bg-sunken p-3">
+      <p className="m-0 text-[13px] font-semibold">{SIDE_TEXT[side]} {row.symbol} (bán giả định, không phải lệnh thật)</p>
+      <div className="grid grid-cols-2 gap-3">
+        <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+          Ngày bán
+          <input type="date" value={day} min={row.buy_date} max={row.as_of} onChange={(e) => setDay(e.target.value)} className={cx(SELL_FIELD, "[color-scheme:dark]")} />
+        </label>
+        <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+          Giá bán (nghìn đồng)
+          <input value={price} onChange={(e) => setPrice(e.target.value)} inputMode="decimal" autoComplete="off" placeholder="Giá đóng cửa" className={SELL_FIELD} />
+        </label>
+      </div>
+      <p className="m-0 text-xs text-faint">Bỏ trống giá thì lấy giá đóng cửa của ngày bán; ngày nghỉ lấy phiên kế tiếp. Lợi suất trừ chi phí khứ hồi như lệnh bán theo quy tắc.</p>
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" disabled={saving} onClick={onCancel}>Hủy</Button>
+        <Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : `Lưu lệnh ${SIDE_TEXT[side].toLowerCase()}`}</Button>
+      </div>
+    </form>
+  );
+}
+
+function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; busy: boolean; onDelete: () => void; onChanged: () => void }) {
   const [confirm, setConfirm] = useState(false);
+  const [selling, setSelling] = useState<"profit" | "loss" | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const cmp = row.comparison;
+  const canSell = row.status === "holding" || row.status === "pending";
+
+  async function undo() {
+    setUndoing(true);
+    setError(null);
+    try {
+      await undoForwardSale(row.id);
+      onChanged();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không bỏ được lệnh bán. Thử lại sau.");
+    } finally {
+      setUndoing(false);
+    }
+  }
   return (
     <article className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="flex flex-wrap items-center gap-2">
             <Link href={symbolHref(row.symbol)} className="font-mono text-base font-semibold hover:text-pos-hover">{row.symbol}</Link>
-            <span className={cx("rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap", row.status === "sold" ? "text-event" : "text-fg-2")}>{STATUS[row.status]}</span>
+            <span className={cx("rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap", row.status === "sold" ? "text-event" : "text-fg-2")}>{row.sale?.manual ? `${SIDE_TEXT[row.sale.side]} thủ công` : STATUS[row.status]}</span>
           </span>
           <span className="text-xs text-faint">
             {fmtInt(row.quantity)} cp · mua {fmtDate(row.buy_date)} giá {fmtPrice(row.buy_price)} · giá vốn {fmtMillion(row.cost_value)}
@@ -175,20 +245,41 @@ function PositionCard({ row, busy, onDelete }: { row: ForwardRow; busy: boolean;
         </p>
       )}
       <RuleChips row={row} />
+      {canSell && !selling && (
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => setSelling("profit")} className="text-pos">Chốt lãi</Button>
+          <Button variant="ghost" onClick={() => setSelling("loss")} className="text-neg">Chốt lỗ</Button>
+        </div>
+      )}
+      {canSell && selling && <ManualSell row={row} side={selling} onCancel={() => setSelling(null)} onDone={() => { setSelling(null); onChanged(); }} />}
+      {error && <p role="alert" className="m-0 text-neg">{error}</p>}
 
       {row.sale && cmp && (
         <div className="flex flex-col gap-2 rounded-lg bg-sunken p-3">
           <p className="m-0 text-[13px]">
-            Bán giả định ngày {fmtDate(row.sale.sell_date)} giá <span className="font-mono">{fmtPrice(row.sale.sell_price)}</span> theo quy tắc
-            &quot;{row.sale.rule}&quot; (đạt ngày {fmtDate(row.sale.signal_date)}). Lợi suất sau chi phí{" "}
-            <span className={cx("font-mono font-semibold", signColor(cmp.rule_ret_pct))}>{fmtPct2(cmp.rule_ret_pct)}</span>.
+            {row.sale.manual ? (
+              <>
+                {SIDE_TEXT[row.sale.side]} thủ công ngày {fmtDate(row.sale.sell_date)} giá <span className="font-mono">{fmtPrice(row.sale.sell_price)}</span>.
+              </>
+            ) : (
+              <>
+                Bán giả định ngày {fmtDate(row.sale.sell_date)} giá <span className="font-mono">{fmtPrice(row.sale.sell_price)}</span> theo quy tắc
+                &quot;{row.sale.rule}&quot; (đạt ngày {fmtDate(row.sale.signal_date)}).
+              </>
+            )}{" "}
+            Lợi suất sau chi phí <span className={cx("font-mono font-semibold", signColor(cmp.rule_ret_pct))}>{fmtPct2(cmp.rule_ret_pct)}</span>.
           </p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[...cmp.marks, cmp.now].map((m) => <MarkCell key={m.label} m={m} />)}
           </div>
           <p className="m-0 text-xs text-faint">
-            Chênh lệch = bán theo quy tắc trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn. Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
+            Chênh lệch = {row.sale.manual ? "bán thủ công" : "bán theo quy tắc"} trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn. Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
           </p>
+          {row.sale.manual && (
+            <div>
+              <Button variant="ghost" disabled={undoing} onClick={() => void undo()}>{undoing ? "Đang bỏ…" : "Bỏ lệnh bán thủ công"}</Button>
+            </div>
+          )}
         </div>
       )}
     </article>
@@ -273,7 +364,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
         <main className="flex flex-col gap-4 sm:gap-5">
           <Summary s={data.summary} costPct={data.cost_pct} />
           <section aria-label="Các vị thế giả định" className="flex flex-col gap-3 sm:gap-4">
-            {data.rows.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} />)}
+            {data.rows.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} onChanged={reload} />)}
           </section>
           <p className="m-0 text-xs text-faint">
             Vị thế giả định chỉ để kiểm tra quy tắc, không phải lệnh thật và không phải khuyến nghị mua bán; dữ liệu này riêng của tài khoản,

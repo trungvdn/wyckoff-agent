@@ -563,7 +563,8 @@ export interface ForwardRow {
   pl?: number;
   pl_pct?: number;
   rules: ForwardRuleState[];
-  sale: { signal_date: string; sell_date: string; sell_price: number; rule: string; side: "profit" | "loss" } | null;
+  /** `manual`: người dùng tự bấm Chốt lãi / Chốt lỗ; còn lại là quy tắc đạt */
+  sale: { signal_date: string; sell_date: string; sell_price: number; rule: string; side: "profit" | "loss"; manual: boolean } | null;
   pending: { signal_date: string; rule: string; side: "profit" | "loss" } | null;
   comparison: { rule_ret_pct: number; sessions_since_sale: number; marks: ForwardMark[]; now: ForwardMark } | null;
 }
@@ -581,6 +582,7 @@ export interface ForwardSummary {
   count: number;
   holding: number;
   sold: number;
+  manual: number; // số lệnh bán thủ công trong `sold`
   cost: number;
   value: number;
   pl: number;
