@@ -6,7 +6,7 @@ import { parseCost, parseQuantity } from "@/components/portfolio/HoldingDialog";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { ApiError, addForwardPosition } from "@/lib/api";
-import { fmtMillion } from "@/lib/format";
+import { fmtMillion, fmtRatio } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import type { ForwardTest } from "@/lib/types";
 
@@ -96,7 +96,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
     const base = spec.line
       ? `Đóng cửa dưới ${spec.line}${n ?? ""}${v ? ` ${Math.abs(v)}%` : ""}`
       : needsValue && v !== null ? `${spec.label.replace(/\s*\(.*\)$/, "")} ${v}` : spec.label;
-    const label = `${base}${vol ? ` · khối lượng từ ${vol} lần TB20` : ""}${sessions > 1 ? ` · ${sessions} phiên` : ""}`;
+    const label = `${base}${vol ? ` · khối lượng từ ${fmtRatio(vol)} lần TB20` : ""}${sessions > 1 ? ` · ${sessions} phiên` : ""}`;
     setError(null);
     setPicked([...picked, { ...item, label, side: fixedSide ?? side }]);
   }
@@ -114,7 +114,7 @@ export function ForwardDialog({ data, onClose, onSaved }: { data: ForwardTest; o
     try {
       await addForwardPosition({
         symbol: s, quantity: q, buy_price: c, buy_date: buyDate,
-        rules: picked.map((p) => ({ kind: p.kind, value: p.value, side: p.side, period: p.period, vol_min: p.volMin, min_sessions: p.minSessions })),
+        rules: picked.map((p) => ({ kind: p.kind, value: p.value, side: p.side, period: p.period ?? 0, vol_min: p.volMin, min_sessions: p.minSessions })),
         rule_set_id: setId,
       });
       onSaved();

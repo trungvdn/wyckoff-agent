@@ -21,7 +21,7 @@ from zoneinfo import ZoneInfo
 import pandas as pd
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from wyckoff.admin import AdminStore
 from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS, MAX_SYMBOLS, Turn, answer_question,
@@ -151,6 +151,11 @@ class WatchBody(BaseModel):
 class ForwardRule(BaseModel):
     kind: str = Field(max_length=32)
     period: int = Field(default=0, ge=0)   # chỉ với `below_sma_n`: chu kỳ SMA tự chọn
+
+    @field_validator("period", mode="before")
+    @classmethod
+    def _no_period(cls, v: Any) -> Any:
+        return 0 if v is None else v   # loại khác không có chu kỳ: null như 0
     value: float | None = None
     side: Literal["profit", "loss"] | None = None
     vol_min: float = Field(default=0.0, ge=0)

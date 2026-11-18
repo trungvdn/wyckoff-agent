@@ -239,6 +239,16 @@ def test_api_them_xem_xoa_mien_phi(tmp_path, db_url):
     assert c.get("/api/forward-test").json()["rows"] == []
 
 
+def test_api_quy_tac_khong_co_chu_ky_gui_null(tmp_path, db_url):
+    """Quy tắc không phải SMA tự chọn mà gửi `period: null` (giao diện cũ) vẫn lưu được, chu kỳ coi là 0."""
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    rule = {"kind": "below_ema_slow", "value": -5, "side": "profit", "period": None, "vol_min": 1.5, "min_sessions": 5}
+    r = c.post("/api/forward-test", json={**BODY, "rules": [rule]})
+    assert r.status_code == 201, r.text
+    assert c.get("/api/forward-test").json()["rows"][0]["rules"][0]["period"] == 0
+
+
 def test_api_ban_thu_cong(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
