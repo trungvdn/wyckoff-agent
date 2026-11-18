@@ -126,6 +126,13 @@ một mã, mã rời Nắm giữ (thôi cảnh báo) và vào thẻ Đã chốt.
 (bảng `user_closed_positions`, `wyckoff/portfolio.py`); Bỏ lệnh chốt trả mã về Nắm giữ như trước khi chốt (bộ quy tắc đã xóa
 thì bỏ qua). Tín hiệu quy tắc được tính một lần lúc chốt, từ ngày mua tới ngày chốt, chỉ với quy tắc theo giá.
 
+Chốt một phần (#63): hộp thoại chốt có ô số lượng bán (mặc định toàn bộ, nút Một nửa, Toàn bộ; số nguyên từ 1 tới số đang
+giữ, không bắt buộc lô 100). Bán ít hơn số đang giữ thì mã ở lại Nắm giữ với số còn lại; giá vốn bình quân, ngày mua, quy tắc,
+bộ quy tắc và cảnh báo giữ nguyên. Lệnh chốt ghi số đã bán và số đang giữ trước đó (cột `quantity_before`, `partial`), so sánh
+và kỷ luật bán (#62) tính theo số đã bán. Bỏ lệnh chốt một phần cộng lại số lượng vào mã đang giữ, giá vốn bình quân gia quyền
+nếu giá vốn đã đổi; mã đã bán hết thì phải bỏ lệnh chốt phần còn lại trước. Lệnh chốt ghi trước #63 là bán toàn bộ. Vị thế giả
+định của trang này vẫn chốt toàn bộ.
+
 ## API
 
 | Method | Đường dẫn | Nội dung |

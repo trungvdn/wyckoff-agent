@@ -136,11 +136,12 @@ export function undoForwardSale(id: number) {
 }
 
 
-/** Chốt lãi hoặc chốt lỗ toàn bộ một mã đang giữ (#61): mã rời Nắm giữ, vào lịch sử chốt. */
-export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null) {
-  return request<{ id: number; sell_date: string; sell_price: number }>(
+/** Chốt lãi hoặc chốt lỗ một mã đang giữ (#61): `quantity` null là bán toàn bộ (mã rời Nắm giữ), nhỏ hơn số đang giữ là
+ * bán một phần (#63, mã ở lại với số còn lại). */
+export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null, quantity: number | null = null) {
+  return request<{ id: number; sell_date: string; sell_price: number; quantity: number; remaining: number }>(
     `${base()}/api/portfolio/${encodeURIComponent(symbol)}/close`,
-    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice }),
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, quantity }),
   );
 }
 

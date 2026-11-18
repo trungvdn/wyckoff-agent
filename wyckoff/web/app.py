@@ -38,8 +38,8 @@ from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_p
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
-from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, DuplicateHolding, DuplicateRule,
-                               DuplicateRuleSet, Holding, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
+from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, BadQuantity, DuplicateHolding, DuplicateRule,
+                               DuplicateRuleSet, Holding, HoldingGone, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
                                UnknownRuleSet, evaluate_rule, normalize_rule_side, normalize_rule_value, rule_label,
                                validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
@@ -178,6 +178,11 @@ class ManualSale(BaseModel):
     side: Literal["profit", "loss"]
     sell_date: date | None = None
     sell_price: float | None = Field(default=None, gt=0, le=100_000)   # nghìn đồng
+
+
+class CloseHolding(ManualSale):
+    """Chốt lãi hoặc chốt lỗ một mã ở Nắm giữ (#61); `quantity` bỏ trống là bán toàn bộ, nhỏ hơn là bán một phần (#63)."""
+    quantity: int | None = Field(default=None, ge=1, le=1_000_000_000)
 
 
 class AlertToggle(BaseModel):
@@ -822,7 +827,7 @@ def create_app(settings: Settings | None = None,
 
     # Chốt lãi, chốt lỗ ở Nắm giữ (#61): mã rời danh mục, lịch sử chốt so với giữ tiếp và với bán theo quy tắc như #60
     @app.post("/api/portfolio/{symbol}/close")
-    def close_holding(symbol: str, body: ManualSale) -> dict[str, Any]:
+    def close_holding(symbol: str, body: CloseHolding) -> dict[str, Any]:
         sym = _symbol(symbol)
         mine = my_portfolio()
         h = next((x for x in mine.list() if x.symbol == sym), None)
@@ -831,6 +836,8 @@ def create_app(settings: Settings | None = None,
         today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
         if body.sell_date is not None and body.sell_date > today:
             raise HTTPException(422, "Ngày bán không được sau hôm nay.")
+        if body.quantity is not None and body.quantity > h.quantity:
+            raise HTTPException(422, f"Số lượng bán không được lớn hơn số đang giữ ({h.quantity:,} cp).".replace(",", "."))
         linked = [s for s in mine.rule_sets() if sym in s.symbols]
         rules = price_rules_only([*mine.rules().get(sym, []), *(r for s in linked for r in s.rules)])
         tester = forward_tester()
@@ -844,11 +851,16 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(exc.status, str(exc)) from exc
         until = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
         signal = ft_scan(p, bars, tester.catalog, tester.sma_periods, until)[0]   # chỉ quy tắc theo giá, tới ngày chốt
-        cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
-                         (signal.date, signal.rule, signal.side) if signal else None, today.isoformat())
+        try:
+            cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
+                             (signal.date, signal.rule, signal.side) if signal else None, today.isoformat(), body.quantity)
+        except BadQuantity as exc:   # số lượng đổi giữa lúc kiểm tra và lúc ghi
+            raise HTTPException(422, "Số lượng bán không được lớn hơn số đang giữ.") from exc
         if cid is None:
             raise HTTPException(404, f"{sym} không có trong danh mục.")
-        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side}
+        sold = body.quantity or h.quantity
+        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side,
+                "quantity": sold, "remaining": h.quantity - sold}
 
     @app.get("/api/portfolio/closed")
     def closed_holdings() -> dict[str, Any]:
@@ -859,17 +871,19 @@ def create_app(settings: Settings | None = None,
         def rules_of(c: Any) -> tuple[Rule, ...]:   # quy tắc của mã và của bộ quy tắc còn tồn tại, chỉ loại theo giá
             return tuple(price_rules_only([*c.rules, *(r for sid in c.set_ids for r in sets.get(sid, ()))]))
 
+        closed = mine.closed()
         positions = [Position(c.id, c.symbol, c.quantity, c.cost, c.bought_on, c.sell_date, checked_through=c.sell_date,
                               sale=Sale(c.sell_date, c.sell_date, c.sell_price, MANUAL_RULE, c.side, True), rules=rules_of(c),
                               signal=Signal(*c.signal) if c.signal else None)
-                     for c in mine.closed()]
-        rows = forward_tester().rows(positions)
+                     for c in closed]
+        partial = {c.id: {"sold": c.quantity, "before": c.quantity_before} for c in closed if c.partial}   # #63
+        rows = [{**r, "partial": partial.get(r["id"])} for r in forward_tester().rows(positions)]
         return {"rows": rows, "summary": forward_summary(rows), "cost_pct": cfg.backtest.cost_pct,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None)}
 
     @app.delete("/api/portfolio/closed/{closed_id}", status_code=204)
     def reopen_holding(closed_id: int) -> None:
-        """Bỏ lệnh chốt: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc."""
+        """Bỏ lệnh chốt: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc; lệnh bán một phần thì cộng lại số lượng (#63)."""
         user = current_user()
         try:
             sym = my_portfolio().reopen(closed_id, access.tier(user).portfolio_max)
@@ -877,6 +891,8 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, f"{exc} đang có trong danh mục. Xóa hoặc chốt mã đó trước khi bỏ lệnh chốt này.") from exc
         except PortfolioFull as exc:
             raise CodedError(409, access.limit_message("portfolio", user, plans), "portfolio_full") from exc
+        except HoldingGone as exc:
+            raise HTTPException(409, f"{exc} không còn trong danh mục. Bỏ lệnh chốt phần còn lại trước khi bỏ lệnh chốt một phần này.") from exc
         if sym is None:
             raise HTTPException(404, "Lệnh chốt không còn tồn tại.")
 
