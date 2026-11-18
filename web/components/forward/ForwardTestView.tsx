@@ -97,8 +97,13 @@ function MarkCell({ m }: { m: ForwardMark }) {
         <span className="text-faint">Chưa đủ phiên</span>
       ) : (
         <>
-          <span className={cx("font-mono font-semibold tabular-nums", signColor(m.diff_pct))}>{fmtPct2(m.diff_pct)}</span>
-          <span className="font-mono text-xs text-faint tabular-nums">{fmtMillion(m.diff_value, true)}</span>
+          <span className="text-xs text-muted">
+            Nếu giữ tiếp: <span className={cx("font-mono font-semibold tabular-nums", signColor(m.hold_ret_pct))}>{fmtPct2(m.hold_ret_pct)}</span>
+          </span>
+          <span className="text-xs text-muted">
+            Chênh lệch: <span className={cx("font-mono font-semibold tabular-nums", signColor(m.diff_pct))}>{fmtPct2(m.diff_pct)}</span>{" "}
+            <span className="font-mono text-faint tabular-nums">({fmtMillion(m.diff_value, true)})</span>
+          </span>
         </>
       )}
     </div>
@@ -273,7 +278,7 @@ function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; bus
             {[...cmp.marks, cmp.now].map((m) => <MarkCell key={m.label} m={m} />)}
           </div>
           <p className="m-0 text-xs text-faint">
-            Chênh lệch = {row.sale.manual ? "bán thủ công" : "bán theo quy tắc"} trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn. Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
+            Chênh lệch = {row.sale.manual ? "bán thủ công" : "bán theo quy tắc"} trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn, âm: giữ tiếp có lợi hơn (không phải lỗ). Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
           </p>
           {row.sale.manual && (
             <div>

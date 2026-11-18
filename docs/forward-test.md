@@ -50,7 +50,7 @@ Vị thế đang giữ (kể cả "quy tắc đã đạt, chờ phiên sau") có
 Với vị thế đã bán, tại 5, 20, 60 phiên sau ngày bán và tại phiên mới nhất:
 
 - `hold_ret_pct`: lợi suất nếu giữ tới mốc đó (đóng cửa), đã trừ chi phí khứ hồi.
-- `diff_pct` = lợi suất bán theo quy tắc − `hold_ret_pct`, điểm %. Dương: bán có lợi hơn; âm: giữ tiếp có lợi hơn. `diff_value` là số tiền (đồng) theo số lượng.
+- `diff_pct` = lợi suất bán theo quy tắc − `hold_ret_pct`, điểm %. Dương: bán có lợi hơn; âm: giữ tiếp có lợi hơn. `diff_value` là số tiền (đồng) theo số lượng. Mỗi mốc trên trang hiện cả hai dòng: "Nếu giữ tiếp" (`hold_ret_pct`) và "Chênh lệch" (`diff_pct`, `diff_value`).
 - Mốc chưa đủ phiên hiển thị "Chưa đủ phiên".
 
 ## Hiệu suất đầu tư
