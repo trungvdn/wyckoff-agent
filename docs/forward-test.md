@@ -45,6 +45,8 @@ Vị thế đang giữ (kể cả "quy tắc đã đạt, chờ phiên sau") có
 - Lệnh lưu với `sell_manual = 1`, `sell_rule = "Bán thủ công"`, `sell_side` là `profit` hoặc `loss`; vẫn trừ chi phí khứ hồi và so với giữ tiếp như lệnh theo quy tắc. Tổng hợp đầu trang đếm riêng số lệnh thủ công.
 - "Bỏ lệnh bán thủ công" xóa lệnh đó để vị thế được theo dõi tiếp; lệnh do quy tắc ghi thì không bỏ được.
 
+Danh sách chia ba thẻ kèm số lượng: **Đang giữ** (gồm chờ phiên sau, chưa có dữ liệu, lỗi), **Bán theo quy tắc**, **Chốt thủ công**. Mở trang thì ở thẻ Đang giữ.
+
 ## So với giữ tiếp
 
 Với vị thế đã bán, tại 5, 20, 60 phiên sau ngày bán và tại phiên mới nhất:

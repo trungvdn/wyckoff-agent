@@ -177,6 +177,20 @@ function ManualSell({ row, side, onCancel, onDone }: { row: ForwardRow; side: "p
   );
 }
 
+type Group = "holding" | "rule" | "manual";
+
+const GROUPS: { key: Group; label: string; empty: string }[] = [
+  { key: "holding", label: "Đang giữ", empty: "Không có vị thế nào đang giữ." },
+  { key: "rule", label: "Bán theo quy tắc", empty: "Chưa có quy tắc nào đạt." },
+  { key: "manual", label: "Chốt thủ công", empty: "Chưa có lệnh chốt lãi, chốt lỗ thủ công." },
+];
+
+/** Nhóm của vị thế: đã bán thủ công, đã bán theo quy tắc, còn lại (đang giữ, chờ phiên sau, chưa có dữ liệu, lỗi) là đang giữ. */
+function groupOf(r: ForwardRow): Group {
+  if (!r.sale) return "holding";
+  return r.sale.manual ? "manual" : "rule";
+}
+
 function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; busy: boolean; onDelete: () => void; onChanged: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const [selling, setSelling] = useState<"profit" | "loss" | null>(null);
@@ -302,6 +316,11 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const [error, setError] = useState<string | null>(null);
   const reload = () => startTransition(() => router.refresh());
   const full = data.rows.length >= data.limit;
+  const [group, setGroup] = useState<Group>("holding");
+  const counts = { holding: 0, rule: 0, manual: 0 };
+  for (const r of data.rows) counts[groupOf(r)] += 1;
+  const shown = data.rows.filter((r) => groupOf(r) === group);
+  const current = GROUPS.find((g) => g.key === group)!;
 
   async function remove(id: number) {
     setBusy(id);
@@ -368,8 +387,29 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
       ) : (
         <main className="flex flex-col gap-4 sm:gap-5">
           <Summary s={data.summary} costPct={data.cost_pct} />
-          <section aria-label="Các vị thế giả định" className="flex flex-col gap-3 sm:gap-4">
-            {data.rows.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} onChanged={reload} />)}
+          <div role="tablist" aria-label="Nhóm vị thế" className="flex gap-1 overflow-x-auto border-b border-line">
+            {GROUPS.map((g) => (
+              <button
+                key={g.key}
+                type="button"
+                role="tab"
+                aria-selected={group === g.key}
+                onClick={() => setGroup(g.key)}
+                className={cx(
+                  "-mb-px cursor-pointer border-b-2 bg-transparent px-3 py-2 text-[14px] whitespace-nowrap",
+                  group === g.key ? "border-pos font-semibold text-fg" : "border-transparent text-muted hover:text-fg",
+                )}
+              >
+                {g.label} <span className="font-mono text-[13px] text-faint">{fmtInt(counts[g.key])}</span>
+              </button>
+            ))}
+          </div>
+          <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
+            {shown.length === 0 ? (
+              <p className="m-0 py-6 text-center text-muted">{current.empty}</p>
+            ) : (
+              shown.map((r) => <PositionCard key={r.id} row={r} busy={busy === r.id} onDelete={() => void remove(r.id)} onChanged={reload} />)
+            )}
           </section>
           <p className="m-0 text-xs text-faint">
             Vị thế giả định chỉ để kiểm tra quy tắc, không phải lệnh thật và không phải khuyến nghị mua bán; dữ liệu này riêng của tài khoản,
