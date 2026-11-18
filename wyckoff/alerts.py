@@ -12,7 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path
 from typing import Any, Callable
@@ -82,9 +82,10 @@ class Sections:
     ready_profit: list[str]
     near: list[str]
     changes: list[str]
+    forward: list[str] = field(default_factory=list)   # #64: vị thế giả định đạt quy tắc lần đầu
 
     def any(self) -> bool:
-        return bool(self.ready_loss or self.ready_profit or self.near or self.changes)
+        return bool(self.ready_loss or self.ready_profit or self.near or self.changes or self.forward)
 
 
 def build_sections(rows: list[dict[str, Any]], previous: dict[str, dict[str, Any]], include_near: bool = True) -> Sections:
@@ -105,6 +106,13 @@ def build_sections(rows: list[dict[str, Any]], previous: dict[str, dict[str, Any
     return out
 
 
+def forward_lines(signals: list[tuple[str, Any]]) -> list[str]:
+    """Dòng tin cho vị thế giả định đạt quy tắc lần đầu (#64): (mã, tín hiệu có `date`, `rule`, `side`). Chỉ mã, tên quy tắc
+    và ngày: không số lượng, giá mua hay lãi lỗ bằng tiền (dữ liệu riêng)."""
+    return [f"{SIDE_ICON.get(sig.side, '')} {sym}  đạt quy tắc {SIDE_NAME.get(sig.side, sig.side)}: {sig.rule} · đóng cửa "
+            f"{_session(sig.date)}" for sym, sig in signals]
+
+
 def _session(iso: str | None) -> str:
     return date.fromisoformat(iso).strftime("%d/%m/%Y") if iso else "chưa có dữ liệu"
 
@@ -115,6 +123,7 @@ def format_message(as_of: str | None, sections: Sections, problems: list[str], i
         parts.append(intro)
     for title, lines in (("🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ", sections.ready_loss), ("🟢 ĐỦ ĐIỀU KIỆN CHỐT LÃI", sections.ready_profit),
                          ("⚠️ GẦN ĐẠT", sections.near), ("🔄 ĐỔI GIAI ĐOẠN, PHA", sections.changes),
+                         ("🧪 KIỂM TRA QUY TẮC BÁN", sections.forward),
                          ("❗ CẦN KIỂM TRA", problems)):
         if lines:
             parts.append("\n".join([title, *lines]))
@@ -211,14 +220,17 @@ class AlertResult:
 
 def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str], None] | None, *, include_near: bool = True,
                dry_run: bool = False, extra_problems: list[str] | None = None,
-               channels: list[Channel] | None = None) -> AlertResult:
+               channels: list[Channel] | None = None, forward: list[str] | None = None,
+               forward_as_of: str | None = None) -> AlertResult:
     """So danh mục với trạng thái đã lưu, gửi nếu có gì mới, rồi mới lưu trạng thái.
 
     `send` nhận từng đoạn tin (một nơi nhận); `channels` (#44) gửi cả tin tới các kênh của người dùng, chỉ cần
     một kênh gửi được. Gửi lỗi thì không lưu, để lần chạy sau báo lại. Không có phiên mới (ngày nghỉ, chạy lại trong ngày) thì
-    không xét thay đổi, chỉ báo lỗi dữ liệu nếu có.
+    không xét thay đổi, chỉ báo lỗi dữ liệu nếu có. `forward` (#64): dòng vị thế giả định đạt quy tắc, luôn gửi khi có (nơi gọi
+    tự đánh dấu đã báo sau khi gửi được); `forward_as_of` là phiên dùng cho tiêu đề khi không có mã nào ở Nắm giữ.
     """
-    if not view["rows"]:
+    forward = forward or []
+    if not view["rows"] and not forward:
         return AlertResult("no_holdings")
     rows = enabled_rows(view)
     saved = store.alert_states()
@@ -230,6 +242,7 @@ def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str]
 
     previous = {s: state for s, (state, _) in saved.items()}
     sections = build_sections(ok, previous, include_near) if new_session else Sections([], [], [], [])
+    sections.forward = forward
     problems = [*(extra_problems or []), *(f"{r['symbol']}: {r['error']}" for r in rows if r["error"])]
     if new_session:
         problems += [f"{r['symbol']}: dữ liệu chỉ đến {_session(r['as_of'])}" for r in ok if r["as_of"] != latest]
@@ -237,6 +250,7 @@ def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str]
     text = None
     if sections.any() or problems or first_run:
         intro = f"Bắt đầu theo dõi {len(rows)} mã." + ("" if sections.any() else f" {NOTHING_NOW}") if first_run else None
+        latest = latest or forward_as_of
         text = format_message(latest, sections, problems, intro)
     if dry_run:
         return AlertResult("dry_run", text)

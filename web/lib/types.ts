@@ -434,6 +434,8 @@ export interface AlertSettings {
   };
   email: { address: string | null; available: boolean; enabled: boolean; smtp: boolean };
   near_enabled: boolean;
+  /** #64: báo vị thế giả định đạt quy tắc lần đầu */
+  forward_enabled: boolean;
 }
 
 interface HoldingBase {

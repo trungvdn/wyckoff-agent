@@ -87,7 +87,9 @@ Cả ba lựa chọn dùng chung cho hai thẻ và được nhớ ở trình duy
 
 ## Không có lịch chạy
 
-Trang tự chấm quy tắc theo giá mới nhất mỗi lần mở, không có gì phải ghi định kỳ. Lịch 16:35 và nút "Cập nhật và ghi nhận" của bản đầu đã bỏ. VM đã cài unit cũ thì gỡ:
+Trang tự chấm quy tắc theo giá mới nhất mỗi lần mở, không có gì phải ghi định kỳ. Từ #64, job cảnh báo sau phiên (16:25)
+cũng chấm như vậy và báo một lần khi vị thế đang giữ đạt quy tắc lần đầu, nếu người dùng bật "Vị thế giả định đạt quy tắc"
+trong Cài đặt thông báo (mặc định bật; [alerts.md](alerts.md#vị-thế-giả-định-64)). Tin chỉ có mã, tên quy tắc và ngày. Lịch 16:35 và nút "Cập nhật và ghi nhận" của bản đầu đã bỏ. VM đã cài unit cũ thì gỡ:
 
 ```bash
 sudo systemctl disable --now wyckoff-forward-test.timer

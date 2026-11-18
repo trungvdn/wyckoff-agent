@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterator
 
 from wyckoff.alerts import AlertSendError, Channel, TelegramSender, email_channel, telegram_channel
-from wyckoff.db import Conn, Database, sql_step
+from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.portfolio import LOCAL_USER
 
 LINK_TTL_S = 900   # mã liên kết có hạn 15 phút
@@ -38,6 +38,8 @@ MIGRATIONS = [
                  code_hash TEXT PRIMARY KEY,
                  user_key TEXT NOT NULL,
                  expires DOUBLE PRECISION NOT NULL)"""),
+    # #64: báo vị thế giả định đạt quy tắc; NULL là bật
+    add_column_step(2, "cảnh báo vị thế giả định", "user_alert_channels", "forward_enabled", "INTEGER"),
 ]
 
 
@@ -49,6 +51,7 @@ class ChannelSettings:
     telegram_enabled: bool = True
     email_enabled: bool = False
     near_enabled: bool = True
+    forward_enabled: bool = True   # #64: vị thế giả định đạt quy tắc lần đầu
 
 
 def _digest(code: str) -> str:
@@ -72,24 +75,25 @@ class ChannelStore:
             yield c
 
     def _read(self, c: Conn) -> ChannelSettings:
-        row = c.execute("SELECT telegram_chat_id, telegram_name, telegram_linked_at, telegram_enabled, email_enabled, near_enabled "
-                        "FROM user_alert_channels WHERE user_key = ?", (self.user,)).fetchone()
+        row = c.execute("SELECT telegram_chat_id, telegram_name, telegram_linked_at, telegram_enabled, email_enabled, near_enabled, "
+                        "forward_enabled FROM user_alert_channels WHERE user_key = ?", (self.user,)).fetchone()
         if row is None:
             return ChannelSettings(near_enabled=self.default_near)
         return ChannelSettings(row[0] or None, row[1], row[2], bool(row[3]), bool(row[4]),
-                               self.default_near if row[5] is None else bool(row[5]))
+                               self.default_near if row[5] is None else bool(row[5]), row[6] is None or bool(row[6]))
 
     def settings(self) -> ChannelSettings:
         with self._connect() as c:
             return self._read(c)
 
     def update(self, *, telegram_enabled: bool | None = None, email_enabled: bool | None = None,
-               near_enabled: bool | None = None) -> ChannelSettings:
+               near_enabled: bool | None = None, forward_enabled: bool | None = None) -> ChannelSettings:
         """Đổi các công tắc được truyền vào; công tắc để None giữ nguyên."""
         with self._connect(write=True) as c:
             c.lock(f"alert_channels:{self.user}")
             c.execute("INSERT INTO user_alert_channels (user_key) VALUES (?) ON CONFLICT (user_key) DO NOTHING", (self.user,))
-            for column, value in (("telegram_enabled", telegram_enabled), ("email_enabled", email_enabled), ("near_enabled", near_enabled)):
+            for column, value in (("telegram_enabled", telegram_enabled), ("email_enabled", email_enabled), ("near_enabled", near_enabled),
+                                  ("forward_enabled", forward_enabled)):
                 if value is not None:
                     c.execute(f"UPDATE user_alert_channels SET {column} = ? WHERE user_key = ?", (int(value), self.user))
             return self._read(c)
