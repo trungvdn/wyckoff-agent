@@ -4,7 +4,7 @@
 // quy tắc với giữ tiếp. Mọi con số lấy từ API; giao diện chỉ định dạng. Chỉ mô tả, không phải khuyến nghị mua bán.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition, type FormEvent } from "react";
+import { useState, useSyncExternalStore, useTransition, type FormEvent } from "react";
 import { Banner } from "@/components/dashboard/Banner";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
@@ -217,6 +217,39 @@ const SORTS: { key: Sort; label: string }[] = [
   { key: "pct_asc", label: "Lợi nhuận thấp nhất (%)" },
 ];
 
+// Lựa chọn sắp xếp nhớ ở trình duyệt này (tiện ích riêng mỗi người xem, không lưu server). Trình duyệt chặn
+// localStorage thì vẫn đổi được trong lúc mở trang, chỉ không nhớ khi tải lại.
+const SORT_KEY = "wyckoff.forward-test.sort";
+const sortListeners = new Set<() => void>();
+let sortInMemory: Sort | null = null;
+
+function readSort(): Sort {
+  if (sortInMemory) return sortInMemory;
+  try {
+    const v = window.localStorage.getItem(SORT_KEY);
+    return SORTS.some((o) => o.key === v) ? (v as Sort) : "added";
+  } catch {
+    return "added";
+  }
+}
+
+function writeSort(v: Sort) {
+  sortInMemory = v;
+  try {
+    window.localStorage.setItem(SORT_KEY, v);
+  } catch {
+    // trình duyệt chặn lưu: giữ trong bộ nhớ
+  }
+  sortListeners.forEach((f) => f());
+}
+
+function subscribeSort(f: () => void) {
+  sortListeners.add(f);
+  return () => {
+    sortListeners.delete(f);
+  };
+}
+
 /** Sắp xếp theo số API trả về; vị thế chưa có lãi lỗ (lỗi dữ liệu) luôn ở cuối. */
 function sortRows(rows: ForwardRow[], sort: Sort): ForwardRow[] {
   if (sort === "added") return rows;
@@ -362,7 +395,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
   const full = data.rows.length >= data.limit;
   const [group, setGroup] = useState<Group>("holding");
   const totals = data.summary.groups;
-  const [sort, setSort] = useState<Sort>("added");
+  const sort = useSyncExternalStore(subscribeSort, readSort, () => "added" as Sort);
   const shown = sortRows(data.rows.filter((r) => groupOf(r) === group), sort);
   const current = GROUPS.find((g) => g.key === group)!;
 
@@ -458,7 +491,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
                 Sắp xếp
                 <select
                   value={sort}
-                  onChange={(e) => setSort(e.target.value as Sort)}
+                  onChange={(e) => writeSort(e.target.value as Sort)}
                   className="h-9 rounded-lg border border-line-strong bg-surface px-2 text-[13px] text-fg outline-none focus:border-pos"
                 >
                   {SORTS.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
