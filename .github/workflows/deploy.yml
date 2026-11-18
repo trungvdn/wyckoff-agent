@@ -1,0 +1,132 @@
+# Deploy lên VM Azure bằng `az vm run-command` (không SSH, không mở cổng): VM chạy deploy/deploy.sh với commit đã chọn.
+# Hướng dẫn và cài đặt một lần (app Entra, federated credential, quyền trên VM): docs/release.md#deploy-tự-động.
+#
+# Ba cách chạy:
+#   - Bấm tay: tab Actions > Deploy > Run workflow (hoặc `gh workflow run deploy.yml -f commit=abc1234`).
+#   - Sau khi workflow Images xanh trên main: chỉ khi biến repo AUTO_DEPLOY=on_merge.
+#   - Cuối ngày 17:30 giờ VN: chỉ khi biến repo AUTO_DEPLOY=nightly; commit mới nhất của main, không đổi thì không làm gì.
+# Chạy tự động thì bỏ qua bản có migration (--block-migrations): job đỏ, phải deploy tay.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit trên main (7-40 ký tự). Để trống: commit mới nhất của main"
+        required: false
+        default: ""
+      force:
+        description: "Chạy cả trong khung 16:10-16:40 giờ VN (quét, cảnh báo)"
+        type: boolean
+        default: false
+  workflow_run:
+    workflows: [Images]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "30 10 * * *"   # 17:30 giờ VN
+
+permissions:
+  contents: read
+  packages: read
+  id-token: write   # đăng nhập Azure bằng OIDC
+
+# Không hủy lần đang chạy: deploy dở dang tệ hơn chờ
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: >-
+      github.ref == 'refs/heads/main' && (
+        github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success' && vars.AUTO_DEPLOY == 'on_merge') ||
+        (github.event_name == 'schedule' && vars.AUTO_DEPLOY == 'nightly'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      RESOURCE_GROUP: ${{ vars.AZURE_RESOURCE_GROUP || 'rg-wyckoff-staging' }}
+      VM_NAME: ${{ vars.AZURE_VM_NAME || 'wyckoff-vm' }}
+      VM_USER: ${{ vars.DEPLOY_VM_USER || 'azureuser' }}
+      APP_DIR: /opt/wyckoff-agent   # khớp mặc định trong deploy/deploy.sh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Chọn commit
+        id: pick
+        env:
+          EVENT: ${{ github.event_name }}
+          INPUT_COMMIT: ${{ inputs.commit }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          case "$EVENT" in
+            workflow_dispatch) ref=${INPUT_COMMIT:-origin/main} ;;
+            workflow_run) ref=$RUN_SHA ;;
+            *) ref=origin/main ;;
+          esac
+          if [ "$ref" != origin/main ] && ! [[ "$ref" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::Commit phải là 7-40 ký tự hex: $ref"; exit 1
+          fi
+          sha=$(git rev-parse --verify -q "$ref^{commit}") || { echo "::error::Không có commit $ref"; exit 1; }
+          git merge-base --is-ancestor "$sha" origin/main || { echo "::error::Commit ${sha:0:7} không nằm trên main"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${sha:0:7}" >> "$GITHUB_OUTPUT"
+          echo "Commit: ${sha:0:7} $(git log -1 --format=%s "$sha")"
+
+      - name: Kiểm tra image đã có trên GHCR
+        env:
+          TAG: ${{ steps.pick.outputs.tag }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin >/dev/null
+          repo=${GITHUB_REPOSITORY,,}
+          for name in api web; do
+            docker manifest inspect "ghcr.io/$repo-$name:$TAG" >/dev/null \
+              || { echo "::error::Chưa có image $name:$TAG. Chờ workflow Images của commit này xanh rồi chạy lại."; exit 1; }
+          done
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Chạy deploy/deploy.sh trên VM
+        env:
+          SHA: ${{ steps.pick.outputs.sha }}
+          FORCE: ${{ inputs.force && '--force' || '' }}
+          BLOCK: ${{ github.event_name != 'workflow_dispatch' && '--block-migrations' || '' }}
+        run: |
+          # Script lấy từ origin/main (bản mới nhất), kể cả khi quay về commit cũ chưa có script.
+          # run-command chạy bằng root; git và docker chạy bằng user sở hữu repo.
+          cat > run.sh <<EOF
+          set -u
+          tmp=\$(mktemp)
+          sudo -u $VM_USER -H git -C $APP_DIR fetch -q origin main \
+            && sudo -u $VM_USER -H git -C $APP_DIR show origin/main:deploy/deploy.sh > "\$tmp" \
+            && chmod 644 "\$tmp" \
+            && sudo -u $VM_USER -H bash "\$tmp" $FORCE $BLOCK $SHA 2>&1
+          code=\$?
+          rm -f "\$tmp"
+          echo "DEPLOY_EXIT=\$code"
+          EOF
+          cat run.sh
+          az vm run-command invoke -g "$RESOURCE_GROUP" -n "$VM_NAME" --command-id RunShellScript \
+            --scripts @run.sh --query 'value[0].message' -o tsv | tee out.txt
+          code=$(sed -n 's/^DEPLOY_EXIT=//p' out.txt | tail -n 1)
+          {
+            echo "### Deploy ${SHA:0:7}"
+            echo '```'
+            grep -v '^DEPLOY_EXIT=' out.txt | sed -n '/\[stdout\]/,/\[stderr\]/p' | sed '1d;$d'
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          case "$code" in
+            0) echo "Xong." ;;
+            1) echo "::error::Bản mới không healthy, VM đã quay về bản trước."; exit 1 ;;
+            2) echo "::error::deploy.sh từ chối (xem log ở trên), VM không đổi gì."; exit 1 ;;
+            3) echo "::error::Quay về bản trước cũng lỗi: cần xử lý tay trên VM."; exit 1 ;;
+            *) echo "::error::Không đọc được kết quả từ VM (VM tắt? agent lỗi?)."; exit 1 ;;
+          esac

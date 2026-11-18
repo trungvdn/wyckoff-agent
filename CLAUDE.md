@@ -40,6 +40,7 @@ python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và
 python scripts/build_video.py --say "Sau SC là AR." --out output/thu.mp3  # nghe thử một câu; --lexicon đọc theo config/pronunciation.yaml (#56, mặc định không dùng)
 python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS và BC, UTAD, SOW từ cache/; bỏ --dry-run để ghi data/course/exercises.json
 python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
+gh workflow run deploy.yml [-f commit=abc1234]  # deploy lên VM Azure qua az vm run-command; trên VM: deploy/deploy.sh main|<commit>|--status (docs/release.md#deploy-tự-động)
 python scripts/invite.py [--uses 5] [--list] # mã mời đăng ký tài khoản (docs/accounts.md)
 python scripts/grant_plan.py admin month --dry-run  # cộng hạn gói bằng tay (docs/subscription.md)
 python scripts/llm_usage.py --days 7 --by user     # lượt dùng và chi phí LLM theo ngày, người dùng, model (docs/llm-usage.md)

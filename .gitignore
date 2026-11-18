@@ -20,3 +20,4 @@ _to_delete/
 !.claude/rules/
 !.claude/skills/
 CLAUDE.local.md
+.deploy-history

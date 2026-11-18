@@ -8,21 +8,23 @@ Lệnh trên VM viết gọn với biến `dc`. Đặt một lần trong `~/.bas
 alias dc='docker compose -f /opt/wyckoff-agent/docker-compose.azure.yml --project-directory /opt/wyckoff-agent'
 ```
 
+Code, giao diện, cấu hình và file compose lên VM bằng workflow **Deploy** (mục [Deploy tự động](#deploy-tự-động)): bấm Run workflow trên GitHub, hoặc để tự chạy sau khi merge hay cuối ngày. Không cần SSH.
+
 ## Bảng tra nhanh
 
 | Thay đổi | Qua PR? | Làm trên máy cá nhân | Làm trên VM | Gián đoạn |
 |---|---|---|---|---|
-| Code API (`wyckoff/`, `serve.py`) | Có | Merge PR, chờ workflow Images | `dc pull && dc up -d` | Vài giây |
-| Giao diện (`web/`) | Có | Như trên | `dc pull && dc up -d` | Vài giây |
-| Dependency (`requirements-prod.*`, `web/package*.json`) | Có | Như trên | `dc pull && dc up -d` | Vài giây |
-| Schema database (`MIGRATIONS`) | Có | Như trên | Như trên, API tự chạy migration khi khởi động | Vài giây |
-| Cấu hình trong repo (`config/*.yaml`, `config/legal/*.md`) | Có | Như trên | `dc pull && dc up -d` | Vài giây |
-| File compose | Có | Merge PR | `git pull && dc up -d` | Chỉ service đổi |
-| Biến môi trường, bí mật (`.env`) | Không | Không | Sửa `.env`, `dc up -d` | Chỉ service đổi |
+| Code API (`wyckoff/`, `serve.py`) | Có | Merge PR, chờ workflow Images, chạy workflow Deploy | Không | Vài giây |
+| Giao diện (`web/`) | Có | Như trên | Không | Vài giây |
+| Dependency (`requirements-prod.*`, `web/package*.json`) | Có | Như trên | Không | Vài giây |
+| Schema database (`MIGRATIONS`) | Có | Như trên, Deploy bấm tay (chạy tự động bỏ qua bản có migration) | Không, API tự chạy migration khi khởi động | Vài giây |
+| Cấu hình trong repo (`config/*.yaml`, `config/legal/*.md`) | Có | Như trên | Không | Vài giây |
+| File compose | Có | Như trên | Không | Chỉ service đổi |
+| Biến môi trường, bí mật (`.env`) | Không | Không | Sửa `.env` (giữ dòng `WYCKOFF_IMAGE_TAG`), `dc up -d` | Chỉ service đổi |
 | Giá cổ phiếu (`cache/`) | Không | `scripts/sync_cache.py --host ...` | Không | Không |
 | Khóa học (`docs/wyckoff/`, `data/course/`) | Không | `scripts/sync_course.py --host ...` | Không | Không |
 | Tài khoản, mã mời, gói | Không | Không | `dc exec api python scripts/...` | Không |
-| Lịch quét, cảnh báo (`deploy/wyckoff-scan.*`, `deploy/wyckoff-alerts.*`; unit `wyckoff-forward-test.*` đã bỏ, gỡ theo [forward-test.md](forward-test.md#không-có-lịch-chạy)) | Có | Merge PR | `git pull`, chép unit, `daemon-reload` | Không |
+| Lịch quét, cảnh báo (`deploy/wyckoff-scan.*`, `deploy/wyckoff-alerts.*`; unit `wyckoff-forward-test.*` đã bỏ, gỡ theo [forward-test.md](forward-test.md#không-có-lịch-chạy)) | Có | Merge PR, chạy workflow Deploy | Chép unit, `daemon-reload` | Không |
 
 `dc up -d` chỉ tạo lại container có image hoặc cấu hình đổi. Trong lúc `api` khởi động lại, trang báo lỗi tạm thời và người dùng chỉ cần tải lại.
 
@@ -32,13 +34,8 @@ Mọi thứ đóng gói trong image đi theo một đường: PR, merge, image m
 
 1. Chạy `python scripts/check.py` trước khi push, rồi mở PR vào `main`. Repo private trên gói GitHub Free nên `main` không bắt buộc check xanh: tự xem check `python`, `web` của PR trước khi merge.
 2. Sau khi merge, workflow **Images** ([images.yml](../.github/workflows/images.yml)) build hai image và gắn tag `main` cùng `sha-<7 ký tự commit>`. Chờ workflow xanh trong tab Actions: lần chạy đầu ngày 14/11/2026 mất 2 phút 40 giây, lần sau có cache chỉ khoảng 30 giây.
-3. Trên VM:
-   ```bash
-   cd /opt/wyckoff-agent && git pull     # để file compose và tài liệu khớp với image
-   dc pull && dc up -d
-   dc ps                                   # api và web phải (healthy)
-   ```
-4. Kiểm tra theo mục [Sau mỗi lần cập nhật](#sau-mỗi-lần-cập-nhật).
+3. Chạy workflow **Deploy** (tab Actions > Deploy > Run workflow, để trống ô commit), hoặc để nó tự chạy theo mục [Deploy tự động](#deploy-tự-động). Workflow đưa repo trên VM về đúng commit, kéo image `sha-<7 ký tự>`, chờ `api`, `web` healthy và tự quay về bản trước nếu không healthy.
+4. Kiểm tra theo mục [Sau mỗi lần cập nhật](#sau-mỗi-lần-cập-nhật) (bước 1, 2 đã nằm trong log của workflow).
 
 Những gì nằm trong image, nên chỉ đổi được bằng cách này:
 
@@ -65,13 +62,75 @@ Sửa `config/legal/*.md` theo quy tắc ở [legal.md](legal.md): sửa câu ch
 
 ## Thay đổi file compose
 
-Ví dụ thêm biến môi trường, đổi volume, đổi `mem_limit`. File compose trên VM lấy từ git nên phải qua PR:
+Ví dụ thêm biến môi trường, đổi volume, đổi `mem_limit`. File compose trên VM lấy từ git nên phải qua PR, rồi chạy workflow Deploy như code: `deploy.sh` đưa repo về đúng commit trước khi `dc up -d`.
+
+## Deploy tự động
+
+Workflow **Deploy** ([deploy.yml](../.github/workflows/deploy.yml)) đăng nhập Azure bằng OIDC rồi gọi `az vm run-command`. Lệnh chạy qua agent của Azure trên VM nên không cần SSH, không mở thêm cổng, và GitHub không giữ mật khẩu hay khóa nào. Trên VM, workflow chạy [deploy/deploy.sh](../deploy/deploy.sh) lấy từ `origin/main` bằng user `azureuser`.
+
+### Cách chạy
+
+| Cách | Khi nào | Bật bằng |
+|---|---|---|
+| Bấm tay | Tab Actions > Deploy > **Run workflow**. Ô commit để trống là commit mới nhất của `main`; điền 7 ký tự để quay lại bản cũ | Luôn có |
+| Sau khi merge | Workflow Images xanh trên `main` thì deploy đúng commit đó | Biến repo `AUTO_DEPLOY=on_merge` |
+| Cuối ngày | 17:30 giờ VN mỗi ngày, commit mới nhất của `main`; đang chạy bản đó thì không làm gì | Biến repo `AUTO_DEPLOY=nightly` |
+
+Biến `AUTO_DEPLOY` đặt ở Settings > Secrets and variables > Actions > Variables. Không đặt (hoặc giá trị khác) thì chỉ deploy bằng tay. Bấm từ dòng lệnh:
 
 ```bash
-cd /opt/wyckoff-agent && git pull && dc up -d
+gh workflow run deploy.yml
 ```
 
-Nếu PR đổi cả image, chạy thêm `dc pull` trước `dc up -d`.
+```bash
+gh workflow run deploy.yml -f commit=abc1234
+```
+
+### `deploy.sh` làm gì
+
+1. Từ chối và không đổi gì (mã thoát 2) khi: đang trong khung 16:10–16:40 giờ VN (quét 16:15, cảnh báo 16:25; ô **force** của Run workflow bỏ qua khung này), có lần deploy khác đang chạy, file đã commit trên VM bị sửa tay, commit không nằm trên `origin/main`, hoặc GHCR chưa có image `sha-<7 ký tự>` của commit.
+2. Chạy tự động (sau merge, cuối ngày) thì thêm `--block-migrations`: chạy `python -m wyckoff.schema_manifest` trong image đang chạy và image mới. Khác nhau nghĩa là bản mới có migration, nên từ chối, job đỏ và GitHub gửi email báo. Ghi lại giờ theo mục [Schema database](#schema-database) rồi bấm tay. Image đang chạy cũ hơn bản có `schema_manifest` thì cũng từ chối: lần deploy đầu tiên làm bằng tay.
+3. Đưa repo trên VM về đúng commit (`git reset --hard` trên nhánh `main`), ghi `WYCKOFF_IMAGE_TAG=sha-<7 ký tự>` vào `.env`, `dc up -d`.
+4. Chờ `api`, `web` healthy (tối đa 4 phút). Không healthy thì in log `api`, quay về commit và tag trước (mã thoát 1). Quay về cũng lỗi thì mã thoát 3, phải xử lý tay.
+5. Ghi một dòng vào `/opt/wyckoff-agent/.deploy-history`, nhắc nếu unit systemd trong `deploy/` có đổi (chép lại tay theo bảng trên), rồi `docker image prune -f`.
+
+`.env` vì vậy luôn ghim một tag `sha-...`: `dc pull && dc up -d` bằng tay không còn lấy bản mới. Trên VM, deploy tay bằng chính script này:
+
+```bash
+cd /opt/wyckoff-agent && git pull && deploy/deploy.sh main     # hoặc một commit: deploy/deploy.sh abc1234
+deploy/deploy.sh --status                                        # tag, commit, trạng thái container, 5 lần deploy gần nhất
+```
+
+Log của mỗi lần chạy nằm trong job của workflow và phần Summary. Workflow không chạy được khi VM đang tắt (`az vm deallocate`): bật VM rồi chạy lại.
+
+### Cài đặt một lần
+
+Cần quyền tạo app trong Microsoft Entra ID của tài khoản Azure. Tài khoản Azure for Students thường được tạo app trong tenant của mình. Nếu bị chặn thì chuyển sang cách VM tự kéo bản mới theo lịch (chưa làm).
+
+1. VM phải `git fetch` được repo private bằng user `azureuser` (đã có nếu `git pull` đang chạy được) và `docker pull` được từ GHCR (package Public hoặc đã `docker login ghcr.io`).
+2. Tạo app và federated credential cho nhánh `main` của repo (chạy trên máy cá nhân sau `az login`):
+
+   ```bash
+   app=$(az ad app create --display-name wyckoff-deploy --query appId -o tsv)
+   az ad sp create --id "$app"
+   az ad app federated-credential create --id "$app" --parameters '{"name":"main","issuer":"https://token.actions.githubusercontent.com","subject":"repo:trungvdn/wyckoff-agent:ref:refs/heads/main","audiences":["api://AzureADTokenExchange"]}'
+   ```
+
+3. Cấp quyền chỉ trên VM, chỉ đủ đọc VM và chạy run-command. Ai chạy được run-command là root trên VM, nên không cấp ở mức resource group hay subscription:
+
+   ```bash
+   sub=$(az account show --query id -o tsv)
+   vm=$(az vm show -g rg-wyckoff-staging -n wyckoff-vm --query id -o tsv)
+   az role definition create --role-definition "{\"Name\":\"Wyckoff VM Run Command\",\"Actions\":[\"Microsoft.Compute/virtualMachines/read\",\"Microsoft.Compute/virtualMachines/runCommand/action\"],\"AssignableScopes\":[\"/subscriptions/$sub\"]}"
+   az role assignment create --assignee "$app" --role "Wyckoff VM Run Command" --scope "$vm"
+   ```
+
+   Không tạo được vai trò riêng thì dùng vai trò có sẵn `Virtual Machine Contributor`, vẫn chỉ ở scope `$vm`.
+
+4. Thêm biến repo (Variables, không phải Secrets, vì đây không phải giá trị bí mật): `AZURE_CLIENT_ID` (`$app`), `AZURE_TENANT_ID` (`az account show --query tenantId -o tsv`), `AZURE_SUBSCRIPTION_ID` (`$sub`). Tên resource group, VM và user khác mặc định thì thêm `AZURE_RESOURCE_GROUP`, `AZURE_VM_NAME`, `DEPLOY_VM_USER`.
+5. Lần đầu: trên VM `git pull`, rồi bấm Run workflow để có bản chạy có `schema_manifest`. Sau đó mới đặt `AUTO_DEPLOY` nếu muốn.
+
+Federated credential chỉ nhận token của nhánh `main`, nên workflow chạy từ nhánh khác hay từ PR không đăng nhập được Azure. Ai push được vào `main` thì deploy được.
 
 ## Thay đổi `.env` (biến môi trường, bí mật)
 
@@ -139,15 +198,13 @@ dc exec api python scripts/grant_plan.py <tài-khoản> month --dry-run
 
 ## Quay lại bản trước
 
-Image cũ vẫn còn trên GHCR theo tag `sha-<7 ký tự commit>` (xem trong tab Actions hoặc `git log --oneline`).
+Image cũ vẫn còn trên GHCR theo tag `sha-<7 ký tự commit>` (xem trong tab Actions, `git log --oneline` hoặc `deploy/deploy.sh --status`). Chạy workflow Deploy với ô commit là commit của bản chạy tốt gần nhất, hoặc trên VM:
 
 ```bash
-cd /opt/wyckoff-agent
-echo 'WYCKOFF_IMAGE_TAG=sha-abc1234' >> .env    # tag của bản chạy tốt gần nhất
-dc pull && dc up -d
+cd /opt/wyckoff-agent && deploy/deploy.sh abc1234
 ```
 
-Khi bản sửa đã merge, xóa dòng `WYCKOFF_IMAGE_TAG` trong `.env` để quay về tag `main`, rồi `dc pull && dc up -d`. Nếu bản lỗi đã chạy migration, xem mục [Schema database](#schema-database).
+Repo trên VM và `WYCKOFF_IMAGE_TAG` trong `.env` cùng về commit đó. Khi bản sửa đã merge, deploy lại commit mới nhất như thường. Đang bật `AUTO_DEPLOY=nightly` thì lần chạy cuối ngày đưa VM lên commit mới nhất của `main`: muốn giữ bản cũ thì tắt biến này trước. Nếu bản lỗi đã chạy migration, xem mục [Schema database](#schema-database).
 
 ## Dọn dẹp
 
