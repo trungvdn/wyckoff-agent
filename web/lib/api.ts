@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, TradingStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -584,4 +584,41 @@ export function previewDnse(refresh = false) {
 export function syncDnse(symbols: string[]) {
   return request<{ results: BrokerSyncResult[]; status: BrokerStatus }>(`${base()}/api/broker/dnse/sync`,
     jsonBody("POST", { symbols, confirm: true }));
+}
+
+// Đặt lệnh qua DNSE (#20): chỉ admin. Mọi thao tác gửi ra DNSE kèm {confirm: true} sau bước xác nhận trên giao diện. ------
+
+export function getDnseTrading(signal?: AbortSignal) {
+  return request<TradingStatus>(`${base()}/api/broker/dnse/trading`, { cache: "no-store", signal });
+}
+
+/** DNSE gửi mã OTP tới email của tài khoản (Smart OTP thì lấy mã trong app DNSE). */
+export function sendDnseOtp() {
+  return request<{ sent: boolean }>(`${base()}/api/broker/dnse/otp`, jsonBody("POST", { confirm: true }));
+}
+
+/** Đổi OTP lấy phiên đặt lệnh 8 giờ; mã OTP không được lưu. */
+export function verifyDnseOtp(otpType: "email" | "smart", passcode: string) {
+  return request<TradingStatus>(`${base()}/api/broker/dnse/trading-token`,
+    jsonBody("POST", { otp_type: otpType, passcode, confirm: true }));
+}
+
+export function checkDnseOrder(order: OrderInput) {
+  return request<OrderCheck>(`${base()}/api/broker/dnse/orders/check`, jsonBody("POST", order));
+}
+
+export function placeDnseOrder(order: OrderInput) {
+  return request<OrderResult>(`${base()}/api/broker/dnse/orders`, jsonBody("POST", { ...order, confirm: true }));
+}
+
+export function getDnseOrders() {
+  return request<OrderBook>(`${base()}/api/broker/dnse/orders`, { cache: "no-store" });
+}
+
+export function replaceDnseOrder(id: string, price: number, quantity: number) {
+  return request<OrderResult>(`${base()}/api/broker/dnse/orders/${enc(id)}`, jsonBody("PUT", { price, quantity, confirm: true }));
+}
+
+export function cancelDnseOrder(id: string) {
+  return request<OrderResult>(`${base()}/api/broker/dnse/orders/${enc(id)}/cancel`, jsonBody("POST", { confirm: true }));
 }

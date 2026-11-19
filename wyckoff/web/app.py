@@ -14,7 +14,7 @@ import re
 import time
 from contextvars import ContextVar
 from dataclasses import asdict, replace
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
@@ -55,7 +55,10 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.dnse import DnseAuthError, DnseClient, DnseError, RemoteHolding, parse_accounts, parse_balances, parse_positions
+from wyckoff.dnse import (DnseAuthError, DnseClient, DnseError, RemoteHolding, parse_accounts, parse_balances, parse_positions,
+                          position_price)
+from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
+                                  exchange_of, is_sandbox, parse_order, parse_orders, to_vnd)
 from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
                                   PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
@@ -134,6 +137,32 @@ class DnseConnectBody(BaseModel):
 
 class DnseAccountBody(BaseModel):
     account_no: str = Field(min_length=1, max_length=40)
+
+
+class DnseTokenBody(BaseModel):
+    """Đổi OTP lấy trading token (#20). Mã OTP chỉ đi qua một lần: không lưu, không ghi log."""
+    otp_type: Literal["email", "smart"]
+    passcode: str = Field(min_length=4, max_length=12, pattern=r"^[0-9A-Za-z]+$")
+    confirm: Literal[True]
+
+
+class DnseOrderBody(BaseModel):
+    """Lệnh LO cổ phiếu (#20). Giá nghìn đồng như phần còn lại của app; đổi ra đồng khi gửi DNSE."""
+    symbol: str = Field(min_length=3, max_length=10)
+    side: Literal["buy", "sell"]
+    price: float = Field(gt=0, le=10_000)
+    quantity: int = Field(gt=0, le=10_000_000)
+
+
+class DnsePlaceBody(DnseOrderBody):
+    confirm: Literal[True]
+
+
+class DnseReplaceBody(BaseModel):
+    """Sửa giá, khối lượng; mã và chiều lệnh lấy lại từ sổ lệnh DNSE, không nhận từ trình duyệt."""
+    price: float = Field(gt=0, le=10_000)
+    quantity: int = Field(gt=0, le=10_000_000)
+    confirm: Literal[True]
 
 
 class BrokerSyncBody(BaseModel):
@@ -1059,7 +1088,8 @@ def create_app(settings: Settings | None = None,
         except DnseAuthError as exc:
             raise CodedError(400, str(exc), exc.code) from exc
         except DnseError as exc:
-            raise CodedError(429 if exc.code == "dnse_rate_limited" else 502, str(exc), exc.code) from exc
+            status = {"dnse_rate_limited": 429, "dnse_otp_required": 409, "dnse_otp_invalid": 400}.get(exc.code, 502)
+            raise CodedError(status, str(exc), exc.code) from exc
 
     def broker_status() -> dict[str, Any]:
         link = my_broker().link()
@@ -1152,6 +1182,191 @@ def create_app(settings: Settings | None = None,
         if done:
             my_broker().mark_synced(done, datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds"))
         return {"results": results, "status": broker_status()}
+
+    # Đặt lệnh qua DNSE (#20, docs/broker-dnse.md#đặt-lệnh-20): chỉ admin, tắt mặc định (WYCKOFF_DNSE_TRADING=1); ngoài
+    # Sandbox cần thêm WYCKOFF_DNSE_TRADING_LIVE=1. Mã OTP không lưu, không ghi log; trading token mã hóa qua SecretStore,
+    # không route nào trả lại. Hệ thống không tự đặt lệnh: mỗi lệnh do người dùng nhập và gửi kèm {confirm: true}.
+    trading_sandbox = is_sandbox(settings.dnse_base_url)
+    app.state.dnse_send = None   # test thay bằng hàm giả, không gọi mạng
+
+    def trading_allowed() -> bool:
+        return settings.dnse_trading and (trading_sandbox or settings.dnse_trading_live)
+
+    def require_trading() -> str:
+        user = current_user()
+        if not trading_allowed():
+            raise CodedError(403, "Máy chủ này chưa bật đặt lệnh qua DNSE.", "dnse_trading_disabled")
+        if not is_admin(user):
+            raise CodedError(403, "Đặt lệnh chỉ dành cho tài khoản chủ hệ thống.", "admin_required")
+        return user
+
+    def trading_client() -> DnseTradingClient:
+        return DnseTradingClient(*dnse_creds(), settings.dnse_base_url, app.state.dnse_send)
+
+    def trading_account() -> str:
+        link = my_broker().link()
+        if link is None:
+            raise CodedError(409, "Chưa kết nối DNSE.", "dnse_not_connected")
+        return link.account_no
+
+    def vn_stamp() -> str:
+        return datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds")
+
+    def current_token() -> tuple[Any, datetime] | None:
+        return dnse_call(lambda: my_broker().trading_token(datetime.now(timezone.utc), TOKEN_HOURS))
+
+    def trading_call(fn: Callable[[], Any]) -> Any:
+        """Như `dnse_call`; DNSE không nhận token thì xóa token đã lưu để giao diện xin OTP lại."""
+        try:
+            return dnse_call(fn)
+        except CodedError as exc:
+            if exc.code == "dnse_otp_required":
+                my_broker().drop_trading_token()
+            raise
+
+    def token_value() -> str:
+        token = current_token()
+        if token is None:
+            raise CodedError(409, "Cần nhập OTP để đặt lệnh (phiên đặt lệnh hiệu lực 8 giờ).", "dnse_otp_required")
+        return token[0].reveal()
+
+    def trading_status() -> dict[str, Any]:
+        user = current_user()
+        link = my_broker().link()
+        enabled = trading_allowed() and is_admin(user)
+        token = current_token() if enabled and link is not None else None
+        return {"enabled": enabled, "sandbox": trading_sandbox, "connected": link is not None,
+                "account_no": link.account_no if link else None,
+                "token_expires": token[1].astimezone(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds") if token else None}
+
+    def order_check(client: DnseTradingClient, account_no: str, symbol: str, side: str, price: float,
+                    quantity: int) -> dict[str, Any]:
+        """Kiểm tra trước khi gửi: lô 100, bước giá, trần/sàn (khi DNSE có `secdef`), sức mua/bán; gói tiền mặt."""
+        package = cash_package(trading_call(lambda: client.loan_packages(account_no, symbol)))
+        if package is None:
+            raise CodedError(409, f"Không tìm thấy gói giao dịch tiền mặt cho {symbol} trên DNSE.", "dnse_no_cash_package")
+        secdef = trading_call(lambda: client.secdef(symbol))
+        ppse = trading_call(lambda: client.ppse(account_no, symbol, int(package["id"]), to_vnd(price)))
+        checks = check_order(side, price, quantity, secdef=secdef, ppse=ppse)
+        return {"symbol": symbol, "side": side, "price": price, "quantity": quantity, "value": round(price * quantity, 3),
+                "checks": checks, "blocked": blocked(checks), "exchange": exchange_of(secdef),
+                "reference": position_price(secdef.get("basicPrice")) if secdef else None,
+                "ceiling": position_price(secdef.get("ceilingPrice")) if secdef else None,
+                "floor": position_price(secdef.get("floorPrice")) if secdef else None,
+                "loan_package": {"id": int(package["id"]), "name": str(package.get("name") or "")},
+                "account_no": account_no, "sandbox": trading_sandbox}
+
+    def log_rows() -> list[dict[str, Any]]:
+        return [{"id": e.id, "account_no": e.account_no, "action": e.action, "order_id": e.order_id, "symbol": e.symbol,
+                 "side": e.side, "price": e.price, "quantity": e.quantity, "result": e.result, "message": e.message,
+                 "sandbox": e.sandbox, "at": e.at} for e in my_broker().order_log()]
+
+    def find_open_order(client: DnseTradingClient, account_no: str, order_id: str) -> dict[str, Any]:
+        if not re.fullmatch(r"[0-9A-Za-z_-]{1,40}", order_id):
+            raise HTTPException(422, "Mã lệnh không hợp lệ.")
+        row = next((o for o in parse_orders(trading_call(lambda: client.orders(account_no))) if o["id"] == order_id), None)
+        if row is None:
+            raise CodedError(404, "Không có lệnh này trong sổ lệnh hôm nay.", "dnse_order_not_found")
+        if not row["open"]:
+            raise CodedError(409, f"Lệnh đang ở trạng thái {row['status_label']}, không sửa hay hủy được.", "dnse_order_closed")
+        return row
+
+    def run_order(account_no: str, action: str, symbol: str, side: str | None, price: float | None,
+                  quantity: int | None, order_id: str | None, fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        """Gửi một lệnh và ghi nhật ký, kể cả khi DNSE từ chối."""
+        log = {"account_no": account_no, "action": action, "symbol": symbol, "side": side, "price": price,
+               "quantity": quantity, "sandbox": trading_sandbox}
+        try:
+            result = trading_call(fn)
+        except CodedError as exc:
+            my_broker().log_order(**log, order_id=order_id, result="error", message=exc.detail, at=vn_stamp())
+            raise
+        order = parse_order(result) if result else None
+        my_broker().log_order(**log, order_id=(order or {}).get("id") or order_id, result="ok",
+                              message=(order or {}).get("status_label"), at=vn_stamp())
+        return {"order": order, "log": log_rows(), "status": trading_status()}
+
+    @app.get("/api/broker/dnse/trading")
+    def dnse_trading_status() -> dict[str, Any]:
+        return trading_status()
+
+    @app.post("/api/broker/dnse/otp")
+    def dnse_send_otp(body: ConfirmBody) -> dict[str, Any]:
+        """DNSE gửi mã OTP tới email của tài khoản (tài khoản dùng Smart OTP thì lấy mã trong app DNSE, không cần bước này)."""
+        user = require_trading()
+        throttle(f"dnse-otp:{user}", 3, 300, "Gửi OTP quá nhiều lần.")
+        client = trading_client()
+        trading_call(client.send_email_otp)
+        return {"sent": True}
+
+    @app.post("/api/broker/dnse/trading-token")
+    def dnse_trading_token(body: DnseTokenBody) -> dict[str, Any]:
+        user = require_trading()
+        throttle(f"dnse-otp-verify:{user}", 5, 300, "Nhập OTP quá nhiều lần.")
+        client = trading_client()
+        token = trading_call(lambda: client.trading_token(OTP_TYPES[body.otp_type], body.passcode))
+        dnse_call(lambda: my_broker().save_trading_token(token))
+        return trading_status()
+
+    @app.post("/api/broker/dnse/orders/check")
+    def dnse_order_check(body: DnseOrderBody) -> dict[str, Any]:
+        user = require_trading()
+        throttle(f"dnse-order-check:{user}", 20, 60, "Kiểm tra lệnh quá nhiều lần.")
+        return order_check(trading_client(), trading_account(), _symbol(body.symbol), body.side, body.price, body.quantity)
+
+    @app.post("/api/broker/dnse/orders")
+    def dnse_place_order(body: DnsePlaceBody) -> dict[str, Any]:
+        """Kiểm tra lại ở server rồi mới gửi; mục nào `fail` thì không gửi. Không có đường nào đặt lệnh tự động."""
+        user = require_trading()
+        throttle(f"dnse-order:{user}", 10, 60, "Gửi lệnh quá nhiều lần.")
+        symbol, account_no, client = _symbol(body.symbol), trading_account(), trading_client()
+        token = token_value()
+        check = order_check(client, account_no, symbol, body.side, body.price, body.quantity)
+        if check["blocked"]:
+            reasons = "; ".join(c["detail"] for c in check["checks"] if c["status"] == "fail")
+            my_broker().log_order(account_no=account_no, action="place", symbol=symbol, side=body.side, price=body.price,
+                                  quantity=body.quantity, result="error", message=reasons, sandbox=trading_sandbox, at=vn_stamp())
+            raise CodedError(400, f"Lệnh chưa gửi: {reasons}", "dnse_order_blocked")
+        package_id = check["loan_package"]["id"]
+        return run_order(account_no, "place", symbol, body.side, body.price, body.quantity, None,
+                         lambda: client.place(account_no, token, symbol=symbol, side=SIDES[body.side],
+                                              price_vnd=to_vnd(body.price), quantity=body.quantity,
+                                              loan_package_id=package_id))
+
+    @app.get("/api/broker/dnse/orders")
+    def dnse_orders() -> dict[str, Any]:
+        user = require_trading()
+        throttle(f"dnse-book:{user}", 20, 60, "Tải sổ lệnh quá nhiều lần.")
+        client, account_no = trading_client(), trading_account()
+        return {"orders": parse_orders(trading_call(lambda: client.orders(account_no))), "log": log_rows(),
+                "status": trading_status()}
+
+    @app.put("/api/broker/dnse/orders/{order_id}")
+    def dnse_replace_order(order_id: str, body: DnseReplaceBody) -> dict[str, Any]:
+        user = require_trading()
+        throttle(f"dnse-order:{user}", 10, 60, "Gửi lệnh quá nhiều lần.")
+        client, account_no = trading_client(), trading_account()
+        token = token_value()
+        row = find_open_order(client, account_no, order_id)
+        side = row["side"] if row["side"] in SIDES else "buy"
+        check = order_check(client, account_no, row["symbol"], side, body.price, body.quantity)
+        failed = [c for c in check["checks"] if c["status"] == "fail" and c["name"] != "power"]   # sức mua đã giữ cho lệnh cũ
+        if failed:
+            reasons = "; ".join(c["detail"] for c in failed)
+            raise CodedError(400, f"Lệnh chưa sửa: {reasons}", "dnse_order_blocked")
+        return run_order(account_no, "replace", row["symbol"], row["side"], body.price, body.quantity, order_id,
+                         lambda: client.replace(account_no, token, order_id, price_vnd=to_vnd(body.price),
+                                                quantity=body.quantity))
+
+    @app.post("/api/broker/dnse/orders/{order_id}/cancel")
+    def dnse_cancel_order(order_id: str, body: ConfirmBody) -> dict[str, Any]:
+        user = require_trading()
+        throttle(f"dnse-order:{user}", 10, 60, "Gửi lệnh quá nhiều lần.")
+        client, account_no = trading_client(), trading_account()
+        token = token_value()
+        row = find_open_order(client, account_no, order_id)
+        return run_order(account_no, "cancel", row["symbol"], row["side"], row["price"], row["remaining"] or row["quantity"],
+                         order_id, lambda: client.cancel(account_no, token, order_id))
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:

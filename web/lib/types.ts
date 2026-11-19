@@ -1366,3 +1366,94 @@ export interface BrokerSyncResult {
   result: "added" | "updated" | "unchanged" | "error";
   message?: string;
 }
+
+// Đặt lệnh qua DNSE (#20, wyckoff/dnse_trading.py, docs/broker-dnse.md#đặt-lệnh-20) -----------------------------
+
+export interface TradingStatus {
+  /** Chỉ admin, máy chủ đặt WYCKOFF_DNSE_TRADING=1 (ngoài Sandbox cần thêm cờ live) */
+  enabled: boolean;
+  /** Máy chủ DNSE Sandbox: tiền và lệnh giả lập */
+  sandbox: boolean;
+  connected: boolean;
+  account_no: string | null;
+  /** Giờ hết hạn phiên đặt lệnh (trading token, 8 giờ); null: cần nhập OTP */
+  token_expires: string | null;
+}
+
+export type OrderSide = "buy" | "sell";
+
+export interface OrderInput {
+  symbol: string;
+  side: OrderSide;
+  /** Nghìn đồng */
+  price: number;
+  quantity: number;
+}
+
+export interface OrderCheckItem {
+  name: "lot" | "tick" | "band" | "power";
+  label: string;
+  /** fail: chặn gửi; unknown: không có dữ liệu để kiểm tra, DNSE kiểm tra lần cuối */
+  status: "ok" | "fail" | "unknown";
+  detail: string;
+}
+
+export interface OrderCheck extends OrderInput {
+  /** Giá trị lệnh, nghìn đồng */
+  value: number;
+  checks: OrderCheckItem[];
+  blocked: boolean;
+  exchange: string | null;
+  reference: number | null;
+  ceiling: number | null;
+  floor: number | null;
+  loan_package: { id: number; name: string };
+  account_no: string;
+  sandbox: boolean;
+}
+
+export interface BrokerOrder {
+  id: string;
+  symbol: string;
+  side: OrderSide | string;
+  order_type: string;
+  status: string;
+  status_label: string;
+  /** Còn sửa, hủy được */
+  open: boolean;
+  price: number | null;
+  average_price: number | null;
+  quantity: number;
+  filled: number;
+  remaining: number;
+  canceled: number;
+  created: string;
+  modified: string;
+}
+
+export interface OrderLogEntry {
+  id: number;
+  account_no: string;
+  action: "place" | "replace" | "cancel";
+  order_id: string | null;
+  symbol: string;
+  side: OrderSide | null;
+  price: number | null;
+  quantity: number | null;
+  result: "ok" | "error";
+  message: string | null;
+  sandbox: boolean;
+  at: string;
+}
+
+export interface OrderBook {
+  orders: BrokerOrder[];
+  log: OrderLogEntry[];
+  status: TradingStatus;
+}
+
+export interface OrderResult {
+  order: BrokerOrder | null;
+  log: OrderLogEntry[];
+  status: TradingStatus;
+}

@@ -106,6 +106,9 @@ class Settings:
     # Đọc cả .env như biến đăng nhập: serve.py không nạp .env vào os.environ, khóa Sandbox cần đổi URL trên máy phát triển
     dnse_base_url: str = field(default_factory=lambda: (_auth_env("WYCKOFF_DNSE_BASE_URL").strip()
                                                         or "https://openapi.dnse.com.vn").rstrip("/"))
+    # Đặt lệnh qua DNSE (#20): chỉ admin, tắt mặc định. Ngoài Sandbox (sb-openapi) phải có thêm WYCKOFF_DNSE_TRADING_LIVE=1
+    dnse_trading: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING").strip() == "1")
+    dnse_trading_live: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING_LIVE").strip() == "1")
 
 
 def database(settings: Settings) -> Database:
