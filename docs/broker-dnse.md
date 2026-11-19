@@ -148,8 +148,15 @@ Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_requ
 
 ## Chạy trên server
 
-- Đặt `WYCKOFF_DATA_KEY` (trên Azure nằm trong Key Vault, [deploy.md](deploy.md#khóa-trong-key-vault)).
-- VM cần ra được `https://openapi.dnse.com.vn` (cổng 443).
+- Đặt `WYCKOFF_DATA_KEY` (trên Azure là khóa `wyckoff-data-key` trong Key Vault,
+  [deploy.md](deploy.md#khóa-trong-key-vault)). Khóa của server khác khóa trên máy phát triển vì mỗi database có khóa
+  riêng. Đặt khóa vào vault rồi chạy `sudo systemctl restart wyckoff-secrets` trước khi deploy.
+- `WYCKOFF_DNSE_BASE_URL`, `WYCKOFF_DNSE_TRADING`, `WYCKOFF_DNSE_TRADING_LIVE` đặt trong `.env` của VM, không phải bí
+  mật. `docker-compose.azure.yml` chuyển ba biến này vào container `api`; container không đọc `.env` của VM, nên
+  biến không có trong `environment:` của compose thì không tới được API. Dùng khóa Sandbox thì đặt
+  `WYCKOFF_DNSE_BASE_URL=https://sb-openapi.dnse.com.vn`, sửa `.env` xong chạy `dc up -d` ([release.md](release.md)).
+- Key, secret DNSE không đặt trên server: mỗi người dùng nhập ở `/tai-khoan/ket-noi`.
+- VM cần ra được `https://openapi.dnse.com.vn` hoặc `https://sb-openapi.dnse.com.vn` (cổng 443).
 - Điều khoản DNSE: dữ liệu chỉ phục vụ mục đích của chính khách hàng ([data-source.md](data-source.md)). Mỗi người dùng
   dùng key của chính mình; giai đoạn 1 chỉ chủ hệ thống dùng. Mở cho người khác thì chờ kết luận pháp lý (#48).
 

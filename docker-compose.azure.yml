@@ -45,6 +45,11 @@ services:
       # Cảnh báo Telegram (docs/alerts.md#trên-vm-azure): token trong Key Vault, chat ID của chủ hệ thống không bí mật
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
       WYCKOFF_ALERT_NEAR: ${WYCKOFF_ALERT_NEAR:-1}
+      # DNSE (docs/broker-dnse.md#chạy-trên-server): Sandbox là https://sb-openapi.dnse.com.vn, để trống là production.
+      # Đặt lệnh (#20) chỉ admin, bật bằng WYCKOFF_DNSE_TRADING=1; ngoài Sandbox cần thêm WYCKOFF_DNSE_TRADING_LIVE=1
+      WYCKOFF_DNSE_BASE_URL: ${WYCKOFF_DNSE_BASE_URL:-}
+      WYCKOFF_DNSE_TRADING: ${WYCKOFF_DNSE_TRADING:-}
+      WYCKOFF_DNSE_TRADING_LIVE: ${WYCKOFF_DNSE_TRADING_LIVE:-}
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
