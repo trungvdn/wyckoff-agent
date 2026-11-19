@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -143,6 +143,19 @@ export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: 
     `${base()}/api/portfolio/${encodeURIComponent(symbol)}/close`,
     jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, quantity }),
   );
+}
+
+/** Mua thêm một mã đang giữ (#65): cộng số lượng, giá vốn bình quân gia quyền; ngày mua đầu giữ nguyên. */
+export function buyMore(symbol: string, buyDate: string, quantity: number, price: number) {
+  return request<HoldingBuy>(
+    `${base()}/api/portfolio/${encodeURIComponent(symbol)}/buy`,
+    jsonBody("POST", { buy_date: buyDate, quantity, price }),
+  );
+}
+
+/** Bỏ lệnh mua thêm: số lượng, giá vốn về như trước lệnh; chỉ được khi mã chưa đổi sau lệnh đó. */
+export function undoBuy(id: number) {
+  return request<unknown>(`${base()}/api/portfolio/buys/${id}`, { method: "DELETE" });
 }
 
 export function getClosedHoldings() {

@@ -135,6 +135,21 @@ và kỷ luật bán (#62) tính theo số đã bán. Bỏ lệnh chốt một p
 nếu giá vốn đã đổi; mã đã bán hết thì phải bỏ lệnh chốt phần còn lại trước. Lệnh chốt ghi trước #63 là bán toàn bộ. Vị thế giả
 định của trang này vẫn chốt toàn bộ.
 
+### Mua thêm
+
+Mua thêm (#65): mục Mua thêm trong menu ⋯ cuối dòng của mã mở hộp thoại ngày mua (từ ngày mua đầu tới phiên mới nhất), số lượng, giá
+mua (mặc định giá đóng cửa), có dòng xem trước số lượng và giá vốn sau lệnh. Số lượng cộng thêm, giá vốn bình quân gia quyền
+(làm tròn 4 chữ số, như khi bỏ lệnh chốt một phần). **Ngày mua đầu giữ nguyên**: quy tắc nắm giữ đủ N phiên, giảm X% từ đỉnh
+kể từ lúc mua, phiên khối lượng lớn từ lúc mua, khoảng trống kiệt sức, RS yếu và "đạt từ" vẫn tính từ ngày mua đầu, không đặt
+lại khi mua thêm. Quy tắc, bộ quy tắc và cảnh báo của mã không đổi; lệnh chốt sau đó lưu giá vốn bình quân lúc chốt và ngày mua
+đầu.
+
+Mỗi lệnh lưu ở bảng `user_holding_buys` (bước 15 của `portfolio.py`) kèm số lượng, giá vốn trước và sau lệnh. Khối "Lệnh mua
+thêm" dưới quy tắc bán của mã đang chọn liệt kê các lệnh, mới trước; lệnh mới nhất có nút Bỏ lệnh trả số lượng, giá vốn về như
+trước lệnh. Chỉ bỏ được khi mã chưa đổi sau lệnh đó (chưa chốt, sửa hay mua thêm); nếu không thì 409. Chốt hết rồi Bỏ lệnh chốt
+thì lệnh mua vẫn gắn với mã; xóa mã hoặc thêm lại mã như vị thế mới thì lệnh mua cũ bị xóa. Không tính vào số mã của gói; dữ
+liệu riêng, không gửi LLM hay Telegram.
+
 ## API
 
 | Method | Đường dẫn | Nội dung |

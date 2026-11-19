@@ -450,6 +450,20 @@ interface HoldingBase {
   exit: { profit: ExitGroup; loss: ExitGroup }; // gộp mọi nhóm: đủ khi một nhóm bất kỳ đủ
   exit_groups: ExitGroupSet[]; // quy tắc riêng trước, rồi từng bộ quy tắc gắn vào mã
   attention: "loss" | "profit" | "near" | null;
+  buys: HoldingBuy[]; // lệnh mua thêm (#65), mới trước
+}
+
+/** Lệnh mua thêm một mã đang giữ (#65): giá vốn sau lệnh là bình quân gia quyền, ngày mua đầu giữ nguyên. */
+export interface HoldingBuy {
+  id: number;
+  symbol: string;
+  buy_date: string;
+  quantity: number;
+  price: number;
+  quantity_before: number;
+  cost_before: number;
+  quantity_after: number;
+  cost_after: number;
 }
 
 export interface HoldingOk extends HoldingBase {

@@ -37,8 +37,8 @@ from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_p
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
-from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, BadQuantity, DuplicateHolding, DuplicateRule,
-                               DuplicateRuleSet, Holding, HoldingGone, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
+from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, BadBuyDate, BadQuantity, DuplicateHolding,
+                               DuplicateRule, DuplicateRuleSet, Holding, HoldingChanged, HoldingGone, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
                                UnknownRuleSet, evaluate_rule, normalize_rule_side, normalize_rule_value, rule_label,
                                validate_rule)
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
@@ -176,6 +176,13 @@ class ManualSale(BaseModel):
     side: Literal["profit", "loss"]
     sell_date: date | None = None
     sell_price: float | None = Field(default=None, gt=0, le=100_000)   # nghìn đồng
+
+
+class BuyMore(BaseModel):
+    """Mua thêm một mã đang giữ (#65): giá vốn bình quân gia quyền, ngày mua đầu giữ nguyên."""
+    buy_date: date
+    quantity: int = Field(ge=1, le=1_000_000_000)
+    price: float = Field(gt=0, le=100_000)      # nghìn đồng
 
 
 class CloseHolding(ManualSale):
@@ -819,10 +826,40 @@ def create_app(settings: Settings | None = None,
         try:
             my_portfolio().add(h, limit)
         except DuplicateHolding as exc:
-            raise HTTPException(409, f"{h.symbol} đã có trong danh mục. Hãy sửa dòng hiện có.") from exc
+            raise HTTPException(409, f"{h.symbol} đã có trong danh mục. Dùng nút Mua thêm ở dòng của mã để cộng thêm, hoặc sửa dòng hiện có.") from exc
         except PortfolioFull as exc:
             raise full from exc
         return asdict(h)
+
+    # Mua thêm ở Nắm giữ (#65): cộng số lượng, giá vốn bình quân gia quyền; ngày mua đầu, quy tắc, cảnh báo giữ nguyên
+    @app.post("/api/portfolio/{symbol}/buy", status_code=201)
+    def buy_more(symbol: str, body: BuyMore) -> dict[str, Any]:
+        sym = _symbol(symbol)
+        mine = my_portfolio()
+        h = next((x for x in mine.list() if x.symbol == sym), None)
+        if h is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        now = datetime.now(ZoneInfo(cfg.data.timezone))
+        if body.buy_date > now.date():
+            raise HTTPException(422, "Ngày mua không được sau hôm nay.")
+        try:
+            b = mine.buy(sym, body.buy_date.isoformat(), body.quantity, body.price, now.isoformat(timespec="seconds"))
+        except BadBuyDate as exc:
+            raise HTTPException(422, f"Ngày mua thêm không được trước ngày mua đầu ({date.fromisoformat(h.bought_on):%d/%m/%Y}).") from exc
+        if b is None:
+            raise HTTPException(404, f"{sym} không có trong danh mục.")
+        return asdict(b)
+
+    @app.delete("/api/portfolio/buys/{buy_id}", status_code=204)
+    def undo_buy(buy_id: int) -> None:
+        """Bỏ lệnh mua thêm: trả số lượng, giá vốn về trước lệnh; chỉ khi mã chưa đổi sau lệnh đó."""
+        try:
+            sym = my_portfolio().undo_buy(buy_id)
+        except HoldingChanged as exc:
+            raise HTTPException(409, f"{exc} đã thay đổi sau lệnh mua này (chốt, sửa hoặc mua thêm). "
+                                     "Chỉ bỏ được lệnh mua gần nhất khi mã chưa đổi.") from exc
+        if sym is None:
+            raise HTTPException(404, "Lệnh mua không còn tồn tại.")
 
     # Chốt lãi, chốt lỗ ở Nắm giữ (#61): mã rời danh mục, lịch sử chốt so với giữ tiếp và với bán theo quy tắc như #60
     @app.post("/api/portfolio/{symbol}/close")
