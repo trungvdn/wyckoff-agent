@@ -24,3 +24,9 @@ paths:
 - Không sửa, bỏ qua (`skip`) hay nới điều kiện của các test bất biến: `test_no_lookahead`, `test_lifecycle_no_lookahead`, `test_point_in_time_ignores_future`. Test đỏ nghĩa là code sai.
 - Tên test và docstring viết tiếng Việt, mô tả hành vi mong đợi (theo kiểu các file sẵn có).
 - Chạy nhanh trước khi xong: `pytest -q` (~30 giây); khi sửa một vùng thì chạy file test tương ứng trước.
+
+## Test giao diện (`tests_ui/`)
+
+- Playwright trên bản build của `web/` và API thật, tài khoản thử từ `scripts/seed_demo.py`, chỉ mã DEMO (`docs/ui-tests.md`). `pytest -q` không chạy thư mục này (`pytest.ini`); chạy bằng `pytest -q tests_ui` hoặc `python scripts/check.py`.
+- Tìm phần tử theo role và nhãn, không theo class CSS. Fixture `page` đưa dữ liệu về trạng thái seed trước mỗi test; cài đặt nằm ngoài seed thì test tự trả về như cũ.
+- Máy chủ test không đọc `.env` và không có khóa Telegram, SMTP, PayOS, Anthropic: không viết test gửi ra ngoài.
