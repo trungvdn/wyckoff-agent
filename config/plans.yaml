@@ -31,7 +31,8 @@ guest:
 # Hạng quyền (#36, docs/subscription.md#phân-quyền). `free`: không có gói còn hạn (bắt buộc).
 # - ask_quota: lượt hỏi Agent (#41, docs/llm-usage.md); ngày, tháng theo giờ Việt Nam, đặt lại lúc 00:00.
 #   Diễn giải tự động không tính lượt. Admin không giới hạn và dùng được mọi phần.
-# - features: portfolio (danh mục, quy tắc bán, cảnh báo), screener (lọc cổ phiếu), exercises (bài tập khóa học).
+# - features: portfolio (danh mục, quy tắc bán, cảnh báo), screener (lọc cổ phiếu), exercises (bài tập khóa học),
+#   broker (kết nối DNSE chỉ đọc, #19).
 # - course_chapters: `all` hoặc danh sách số chương được đọc (slide, video, quiz, kiểm tra cuối chương).
 # - portfolio_max, watchlist_max: số mã tối đa ở Nắm giữ và Theo dõi (#43); bỏ trống là không giới hạn.
 # Trang Hôm nay, Thị trường, trang cổ phiếu, mục lục khóa học luôn mở cho người đã đăng nhập.
@@ -52,12 +53,12 @@ tiers:
   paid:
     name: Đầy đủ
     ask_quota: {per_day: 50, per_month: 1000}
-    features: [portfolio, screener, exercises]
+    features: [portfolio, screener, exercises, broker]
     course_chapters: all
     watchlist_max: 100
   guest:
     name: Khách mời
     ask_quota: {per_day: 20, per_month: 300}
-    features: [portfolio, screener, exercises]
+    features: [portfolio, screener, exercises, broker]
     course_chapters: all
     watchlist_max: 100

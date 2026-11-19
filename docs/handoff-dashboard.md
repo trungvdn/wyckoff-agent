@@ -174,6 +174,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
+| GET, PUT, DELETE | `/api/broker/dnse` | Kết nối DNSE chỉ đọc (#19): trạng thái, kết nối `{api_key, api_secret, confirm: true}` (kiểm tra với DNSE rồi mới lưu, mã hóa), ngắt kết nối. Không trả lại key hay secret ([chi tiết](broker-dnse.md#api)) |
+| GET, PUT | `/api/broker/dnse/accounts`, `/api/broker/dnse/account` | Tiểu khoản của key đã lưu; đổi tiểu khoản `{account_no}` |
+| GET, POST | `/api/broker/dnse/preview`, `/api/broker/dnse/sync` | Xem trước so DNSE với Nắm giữ (`rows`, `balances`); đồng bộ các mã đã chọn `{symbols, confirm: true}` |
 | GET | `/api/forward-test` | Giả lập mua bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |
@@ -300,6 +303,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 | Mức gần nhất | Ưu tiên mức vô hiệu, xác nhận; không có thì dùng hỗ trợ, kháng cự | Vô hiệu nằm trên giá: "đã thủng". Hỗ trợ nằm trên giá: "của range cũ" |
 | Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Giả lập mua bán](forward-test.md) (tổng lợi nhuận sau chi phí, khối Kỷ luật bán của #62, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt; dòng "Ghi chú: …" với nút Sửa ghi chú, #66). Hàng nút cạnh tiêu đề trang: chuông Cài đặt thông báo, Gửi thông báo, Xuất CSV (`ExportLink`, tải danh mục hay lịch sử chốt theo thẻ đang xem), Thêm mã; cùng cao 44px, mỗi nút có icon trước chữ (`components/ui/Icons.tsx`), màn hẹp các nút viền chỉ còn icon, Thêm mã chiếm phần còn lại | Lọc, sắp xếp nhớ ở trình duyệt. CSV tải qua link `/api/portfolio/export/*` ([định dạng](forward-test.md#xuất-csv)) |
 | Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại số lượng bán (nút Một nửa, Toàn bộ; dòng "Còn lại sau khi bán"), ngày bán, giá bán, ô "Ghi chú lý do chốt (không bắt buộc)" có bộ đếm 500 ký tự (#66) | Bán toàn bộ thì mã rời Nắm giữ và thôi cảnh báo; bán một phần (#63) thì mã ở lại với số còn lại, thẻ lệnh chốt có nhãn "Một phần 1.000/2.000 cp". Chỉ quy tắc theo giá so được với bán theo quy tắc |
+| Đồng bộ DNSE (#19) | Nút Đồng bộ DNSE (icon hai mũi tên vòng) trong hàng nút và ở màn hình chưa có mã; hộp thoại `BrokerSyncDialog` (`components/portfolio/BrokerSync.tsx`): dòng tiền mặt, rút được, nợ; bảng Mã, Trên DNSE, Trong Nắm giữ, Việc (Thêm mới, Cập nhật, Đã khớp, Không có trên DNSE) với ô chọn cho Thêm mới và Cập nhật (mặc định chọn); nút Lấy lại, Hủy, "Đồng bộ N mã"; xong thì hiện kết quả từng mã và tải lại trang | Chưa kết nối thì có link sang `/tai-khoan/ket-noi`; không có gói thì thẻ Cần gói dịch vụ. Cập nhật giữ ngày mua; không xóa mã ([chi tiết](broker-dnse.md#đồng-bộ-vào-nắm-giữ)) |
 | Mua thêm (#65) | Nút ⋯ cuối dòng (bảng và thẻ điện thoại) mở menu "Sửa hoặc xóa" / "Mua thêm" (`RowMenu`, popover của trình duyệt nên không bị khung cuộn của bảng cắt; mã lỗi dữ liệu chỉ có Sửa hoặc xóa); hộp thoại ngày mua, số lượng, giá mua, dòng "Sau lệnh: … cp, giá vốn …" (`components/portfolio/BuyMore.tsx`). Khối "Lệnh mua thêm của HPG" dưới khối quy tắc bán, lệnh mới nhất có nút Bỏ lệnh | Giá vốn bình quân gia quyền, ngày mua đầu giữ nguyên nên quy tắc theo thời gian nắm giữ không đặt lại ([chi tiết](forward-test.md#mua-thêm)) |
 | Form (`<dialog>`) | Mã, số lượng, giá vốn, ngày mua; xem trước tổng vốn và giá gần nhất | Nhận "2.000" và "22,40". Mã không có dữ liệu thì không lưu. Sửa không đổi được mã. Xóa có bước xác nhận |
 
@@ -358,7 +362,7 @@ Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`
 
 ### Trang Tài khoản (#50)
 
-Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu đề nên `Header` trả `null`. Hàng tab: Tổng quan, Thông báo, Gói dịch vụ (mở `/goi-dang-ky`).
+Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu đề nên `Header` trả `null`. Hàng tab: Tổng quan, Thông báo, Kết nối DNSE, Gói dịch vụ (mở `/goi-dang-ky`).
 
 | Khối | Hành vi |
 |---|---|
@@ -368,6 +372,7 @@ Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu
 | Bảo mật (`#bao-mat`) | Đổi mật khẩu (mật khẩu hiện tại, mới, nhập lại; báo khi hai ô khác nhau); admin trong `.env` chỉ có dòng hướng dẫn `scripts/set_password.py`. Số phiên đang mở, hạn phiên này; "Đăng xuất thiết bị khác" cần bấm xác nhận, tắt khi chỉ có một phiên; nút Đăng xuất |
 | Điều khoản và dữ liệu (`#dieu-khoan`) | Ba văn bản kèm bản và ngày đã đồng ý gần nhất |
 | `/tai-khoan/thong-bao` | Nội dung hộp thoại Cài đặt thông báo cũ (Telegram, Email, Nội dung) thành ba thẻ. Nút chuông ở trang Danh mục mở trang này |
+| `/tai-khoan/ket-noi` (#19) | `BrokerPanel`: chưa kết nối thì ba bước tạo key trên Entrade X, ô API key, API secret (kiểu mật khẩu), nút Kết nối ("Đang kiểm tra với DNSE…"). Đã kết nối: "…1234" (4 ký tự cuối của key), ngày kết nối, lần đồng bộ cuối; Tiểu khoản kèm nút Đổi tiểu khoản (mở ô chọn); Ngắt kết nối cần bấm xác nhận. Không có gói thì thẻ Cần gói dịch vụ ([chi tiết](broker-dnse.md)) |
 
 ## Văn bản pháp lý và trang đồng ý
 

@@ -22,7 +22,9 @@ import subprocess
 import sys
 import time
 import urllib.request
+import threading
 import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Iterator
 
@@ -125,8 +127,48 @@ def db_url(pg_server_url: str) -> Iterator[str]:
         conn.execute(f"DROP SCHEMA {schema} CASCADE")
 
 
+# DNSE giả cho test kết nối (#19): chỉ nhận GET, chỉ đúng API key này; một vị thế DEMO, giá theo đồng như DNSE thật
+DNSE_KEY = "ui-khoa-dnse-0001"
+DNSE_SECRET = "ui-bi-mat-dnse-0001"
+DNSE_POSITIONS = [{"symbol": "DEMO", "marketType": "STOCK", "status": "OPEN", "openQuantity": 1500, "costPrice": 72500,
+                   "createdDate": "2026-01-05T02:00:00Z"}]
+
+
+class _FakeDnse(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802
+        path = self.path.split("?")[0]
+        if self.headers.get("X-API-Key") != DNSE_KEY or "X-Signature" not in self.headers:
+            body, code = {"code": "OA-001"}, 401
+        elif path == "/accounts":
+            body, code = {"accounts": [{"id": "0001", "dealAccount": False}]}, 200
+        elif path.endswith("/positions"):
+            body, code = {"positions": DNSE_POSITIONS}, 200
+        elif path.endswith("/balances"):
+            body, code = {"stock": {"totalCash": 25_000_000, "withdrawableCash": 20_000_000, "totalDebt": 0}}, 200
+        else:
+            body, code = {}, 404
+        data = json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, *a) -> None:
+        pass
+
+
 @pytest.fixture(scope="session")
-def server_env(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+def dnse_url() -> Iterator[str]:
+    srv = ThreadingHTTPServer((HOST, 0), _FakeDnse)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    yield f"http://{HOST}:{srv.server_address[1]}"
+    srv.shutdown()
+
+
+@pytest.fixture(scope="session")
+def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFactory) -> dict[str, str]:
+    from wyckoff.sealed import new_key
     from wyckoff.web.auth import hash_password
 
     tmp = tmp_path_factory.mktemp("ui")
@@ -148,6 +190,8 @@ def server_env(db_url: str, tmp_path_factory: pytest.TempPathFactory) -> dict[st
         "WYCKOFF_SIGNUP": "invite",
         "WYCKOFF_NO_LLM": "1",
         "WYCKOFF_NO_MARKET": "1",
+        "WYCKOFF_DATA_KEY": new_key(),                    # khóa dữ liệu ngẫu nhiên của phiên test (kết nối DNSE, #19)
+        "WYCKOFF_DNSE_BASE_URL": dnse_url,
         "PYTHONIOENCODING": "utf-8",
     })
     return env

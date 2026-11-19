@@ -31,7 +31,7 @@ CI có job `ui` riêng (`.github/workflows/ci.yml`): Postgres service, `npm run 
 
 1. **Postgres:** `WYCKOFF_TEST_DATABASE_URL`, hoặc container Docker tạm như `tests/conftest.py`. Mỗi lần chạy dùng một schema riêng, xong thì xóa.
 2. **Tài khoản thử:** `scripts/seed_demo.py` (mục dưới).
-3. **API:** `serve.py --no-llm --no-market` ở cổng trống trên `127.0.0.1`. Biến môi trường được đặt tường minh: khóa SMTP, PayOS, Telegram, Anthropic để rỗng, thư mục cache và khóa học trỏ vào thư mục tạm. Máy chủ test không đọc `.env`, `/run/secrets` hay `cache/` của máy, và không gửi gì ra ngoài.
+3. **API:** `serve.py --no-llm --no-market` ở cổng trống trên `127.0.0.1`. Biến môi trường được đặt tường minh: khóa SMTP, PayOS, Telegram, Anthropic để rỗng, thư mục cache và khóa học trỏ vào thư mục tạm. Máy chủ test không đọc `.env`, `/run/secrets` hay `cache/` của máy, và không gửi gì ra ngoài. `WYCKOFF_DATA_KEY` là khóa ngẫu nhiên của phiên test; `WYCKOFF_DNSE_BASE_URL` trỏ tới DNSE giả chạy trên `127.0.0.1` (`dnse_url`, chỉ nhận GET với `DNSE_KEY` của conftest, một vị thế DEMO 1.500 cp) cho test kết nối DNSE (#19).
 4. **Web:** `npm run start` trên bản build trong `web/.next`, `WYCKOFF_API_URL` trỏ vào API của test.
 5. **Trình duyệt:** Chromium không giao diện. Mỗi tài khoản đăng nhập qua trang `/dang-nhap` một lần rồi dùng lại phiên.
 
@@ -63,6 +63,7 @@ python scripts/seed_demo.py --out output/ui-demo.json
 | `test_portfolio_ui.py` | Nắm giữ hiện DEMO, lãi/lỗ, quy tắc 1/2 đạt; xóa mã rồi thêm lại qua hộp thoại; chốt một nửa có ghi chú (mã ở lại 500 cp, thẻ Đã chốt có nhãn "Một phần" và ghi chú), Bỏ lệnh chốt trả về 1.000 cp; chốt toàn bộ đưa mã sang Đã chốt |
 | `test_forward_ui.py` | Vị thế seed đạt quy tắc chốt lãi; thêm vị thế giả định có quy tắc; chốt vị thế có ghi chú |
 | `test_account_ui.py` | Công tắc Báo khi gần đạt giữ nguyên sau khi tải lại trang; tài khoản không gói thấy thẻ Cần gói dịch vụ ở Lọc cổ phiếu; chưa đăng nhập thì về `/dang-nhap` |
+| `test_broker_ui.py` | Kết nối DNSE ở `/tai-khoan/ket-noi` (hiện "…0001", ô secret biến mất), Đồng bộ DNSE ở Nắm giữ: dòng DEMO "Cập nhật" đã chọn, đồng bộ xong bảng hiện 1.500 cp; cuối test ngắt kết nối |
 
 `tests/test_seed_demo.py` kiểm tra phần chặn database ở máy khác và việc chạy seed hai lần cho cùng một trạng thái. File này nằm trong `pytest -q`, không cần trình duyệt.
 

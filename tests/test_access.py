@@ -78,7 +78,7 @@ def test_khong_co_goi_chi_dung_phan_mien_phi(tmp_path, db_url):
     assert c.get("/api/analysis/DEMO").status_code == 200
     sub = c.get("/api/subscription").json()
     assert sub["access"] == {"tier": "free", "tier_name": "Miễn phí", "course_chapters": [1],
-                             "features": {"portfolio": True, "screener": False, "exercises": False},
+                             "features": {"portfolio": True, "screener": False, "exercises": False, "broker": False},
                              "portfolio_max": 1, "watchlist_max": 10}
     assert c.get("/api/usage").json()["day"]["limit"] == 5
 

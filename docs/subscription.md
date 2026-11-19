@@ -102,6 +102,7 @@ Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `confi
 | Danh sách theo dõi: số mã (`watchlist_max`, [watchlist.md](watchlist.md)) | 10 | 30 | 100 |
 | Lọc cổ phiếu, bộ lọc đã lưu (`screener`) | — | ✓ | ✓ |
 | Bài tập đánh dấu sự kiện (`exercises`) | — | ✓ | ✓ |
+| Kết nối DNSE chỉ đọc (`broker`, [broker-dnse.md](broker-dnse.md)) | — | — | ✓ |
 | Gói dịch vụ, tài khoản, văn bản pháp lý | ✓ | ✓ | ✓ |
 
 Admin (trong `.env` hoặc `role = admin`) và máy chủ chưa bật đăng nhập dùng được mọi phần, hỏi Agent không giới hạn.
@@ -114,10 +115,10 @@ Hạng `guest` (gói Khách mời, #59) giống `paid` nhưng hỏi Agent 20 / 3
 tiers:
   free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [portfolio], course_chapters: [1], portfolio_max: 1, watchlist_max: 10}
   basic: {name: Gói ngày, ask_quota: {per_day: 10, per_month: 300}, features: [portfolio, screener, exercises], course_chapters: [1], watchlist_max: 30}
-  paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises], course_chapters: all, watchlist_max: 100}
+  paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises, broker], course_chapters: all, watchlist_max: 100}
 ```
 
-- `features`: `portfolio`, `screener`, `exercises`. `course_chapters`: `all` hoặc danh sách số chương.
+- `features`: `portfolio`, `screener`, `exercises`, `broker`. `course_chapters`: `all` hoặc danh sách số chương.
 - `portfolio_max`, `watchlist_max`: số nguyên không âm; bỏ trống là không giới hạn. Đủ số mã thì thêm mã trả 409 `portfolio_full` hoặc `watchlist_full`.
 - Bắt buộc có hạng `free`; `admin` là tên dành riêng. Gói trỏ tới hạng không có (hoặc tới `free`) thì `serve.py` không khởi động.
 - Thiếu cả mục `tiers` thì dùng mặc định: `free` như bảng, `paid` mở mọi phần.
@@ -136,6 +137,7 @@ tiers:
 | `/api/portfolio*`, `/api/rules*`, `/api/alerts*` | `portfolio` |
 | `/api/scan*`, `/api/filters*` | `screener` |
 | `/api/courses/{khóa}/exercises*` | `exercises` |
+| `/api/broker*` | `broker` |
 | `/api/courses/{khóa}/{chương}-{bài}*`, `/api/courses/{khóa}/chapters/{chương}/*` | chương đó có trong `course_chapters` |
 
 Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters, portfolio_max, watchlist_max}`; mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters, portfolio_max, watchlist_max}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.

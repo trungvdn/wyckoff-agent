@@ -114,6 +114,7 @@ export const FEATURE_LABEL: Record<PlanFeature, string> = {
   portfolio: "Danh mục, quy tắc bán, cảnh báo",
   screener: "Lọc cổ phiếu",
   exercises: "Bài tập khóa học",
+  broker: "Kết nối DNSE",
 };
 
 const limitText = (n: number | null, what: string) => (n == null ? `${what} không giới hạn` : `${what} tối đa ${fmtInt(n)} mã`);
