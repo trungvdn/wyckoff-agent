@@ -29,8 +29,9 @@ Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` t
 
 - **Giới hạn tần suất:** đặc tả ghi `X-Ratelimit-Limit: 300` cho các route tài khoản. Hệ thống giữ ảnh chụp 60 giây
   theo người dùng và tự giới hạn 10 lần gọi DNSE mỗi phút, 5 lần kết nối mỗi 5 phút.
-- **Base URL:** `https://openapi.dnse.com.vn` (mặc định của SDK). Môi trường thử của DNSE là
-  `https://openapi-uat.dnse.com.vn`; đổi bằng `WYCKOFF_DNSE_BASE_URL`.
+- **Base URL:** `https://openapi.dnse.com.vn` (mặc định của SDK). Môi trường Sandbox của DNSE là
+  `https://sb-openapi.dnse.com.vn`; đổi bằng `WYCKOFF_DNSE_BASE_URL`. Khóa Sandbox chỉ chạy trên Sandbox, khóa
+  production chỉ chạy trên production; dữ liệu Sandbox là giả lập (trang Sandbox của DNSE, đọc ngày 19/11/2026).
 
 Chưa kiểm chứng với tài khoản thật (19/11/2026): đơn vị của `costPrice` cho cổ phiếu. Đặc tả chỉ có ví dụ phái sinh
 (`1834.5`) và lệnh cổ phiếu tính bằng đồng (`price: 27200` cho HPG). `position_price` coi giá từ 500 trở lên là đồng
