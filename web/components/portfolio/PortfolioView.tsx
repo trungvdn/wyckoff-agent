@@ -4,7 +4,7 @@
 // Đã chốt (lịch sử chốt lãi, chốt lỗ, #61). Mọi con số lấy từ API; giao diện chỉ định dạng và sắp xếp.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { Banner } from "@/components/dashboard/Banner";
 import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
@@ -15,6 +15,7 @@ import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { ClosedHoldings, HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
 import { AlertDialog, AlertToggle } from "./AlertControls";
 import { AttachSetsDialog } from "./AttachSetsDialog";
+import { BuyDialog, BuyLog } from "./BuyMore";
 import { CloseButtons, CloseDialog, ClosedHistory, type CloseSide } from "./ClosedHistory";
 import { HoldingDialog, type DialogValue } from "./HoldingDialog";
 import { RuleDialog } from "./RuleDialog";
@@ -65,11 +66,68 @@ function sortRows(rows: HoldingRow[], key: SortKey | null, desc: boolean): Holdi
   });
 }
 
-function MoreButton({ symbol, onClick }: { symbol: string; onClick: () => void }) {
+const MENU_ITEM = "flex min-h-10 w-full cursor-pointer items-center rounded-md px-3 text-left text-sm whitespace-nowrap text-fg hover:bg-raised focus-visible:bg-raised focus-visible:outline-none";
+
+/** Nút ⋯ cuối dòng mở menu Sửa hoặc xóa / Mua thêm (#65). Menu dùng popover của trình duyệt (lớp trên cùng) nên không bị
+ * khung cuộn ngang của bảng cắt; vị trí đặt theo nút, cuộn trang hay đổi cỡ cửa sổ thì đóng. */
+function RowMenu({ symbol, onEdit, onBuy }: { symbol: string; onEdit: () => void; onBuy: (() => void) | null }) {
+  const id = useId();
+  const btn = useRef<HTMLButtonElement>(null);
+  const pop = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = pop.current;
+    if (!el) return;
+    const hide = () => el.hidePopover();
+    const onToggle = (e: Event) => {
+      if ((e as ToggleEvent).newState !== "open") {
+        window.removeEventListener("scroll", hide, true);
+        window.removeEventListener("resize", hide);
+        return;
+      }
+      const r = btn.current?.getBoundingClientRect();
+      if (r) {
+        const below = r.bottom + 4 + el.offsetHeight <= window.innerHeight;
+        el.style.top = `${below ? r.bottom + 4 : r.top - 4 - el.offsetHeight}px`;
+        el.style.left = `${Math.max(8, r.right - el.offsetWidth)}px`;
+      }
+      el.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
+      window.addEventListener("scroll", hide, true);
+      window.addEventListener("resize", hide);
+    };
+    el.addEventListener("toggle", onToggle);
+    return () => {
+      el.removeEventListener("toggle", onToggle);
+      hide();
+    };
+  }, []);
+  const pick = (fn: () => void) => () => {
+    pop.current?.hidePopover();
+    fn();
+  };
   return (
-    <button type="button" aria-label={`Sửa hoặc xóa ${symbol}`} onClick={onClick} className="inline-grid size-11 flex-none cursor-pointer place-items-center rounded-lg text-muted hover:bg-raised hover:text-fg">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
-    </button>
+    <>
+      <button
+        ref={btn}
+        type="button"
+        popoverTarget={id}
+        aria-haspopup="menu"
+        aria-label={`Thao tác với ${symbol}`}
+        className="inline-grid size-11 flex-none cursor-pointer place-items-center rounded-lg text-muted hover:bg-raised hover:text-fg"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+      </button>
+      <div
+        ref={pop}
+        id={id}
+        popover="auto"
+        role="menu"
+        aria-label={`Thao tác với ${symbol}`}
+        className="fixed inset-auto m-0 min-w-40 rounded-lg border border-line-strong bg-surface p-1 shadow-lg"
+      >
+        <button type="button" role="menuitem" onClick={pick(onEdit)} className={MENU_ITEM}>Sửa hoặc xóa</button>
+        {onBuy && <button type="button" role="menuitem" onClick={pick(onBuy)} className={MENU_ITEM}>Mua thêm</button>}
+      </div>
+    </>
   );
 }
 
@@ -98,12 +156,13 @@ function RuleButton({ row, selected, onPick, wide }: { row: HoldingRow; selected
   );
 }
 
-function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding }: {
+function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding, onBuy }: {
   rows: HoldingRow[];
   picked: string;
   onPick: (s: string) => void;
   onEdit: (r: HoldingRow) => void;
   onCloseHolding: (r: HoldingOk, side: CloseSide) => void;
+  onBuy: (r: HoldingOk) => void;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
   const sorted = useMemo(() => sortRows(rows, sort?.key ?? null, sort?.desc ?? false), [rows, sort]);
@@ -183,7 +242,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding }: {
               </td>
               <td className="border-b border-line py-1 pr-3 pl-1 text-right align-middle whitespace-nowrap">
                 <AlertToggle symbol={r.symbol} enabled={r.alerts_enabled} />
-                <MoreButton symbol={r.symbol} onClick={() => onEdit(r)} />
+                <RowMenu symbol={r.symbol} onEdit={() => onEdit(r)} onBuy={isOk(r) ? () => onBuy(r) : null} />
               </td>
             </tr>
           ))}
@@ -193,7 +252,7 @@ function HoldingsTable({ rows, picked, onPick, onEdit, onCloseHolding }: {
   );
 }
 
-function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onAttach, onCloseHolding }: {
+function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onAttach, onCloseHolding, onBuy }: {
   rows: HoldingRow[];
   picked: string;
   onPick: (s: string) => void;
@@ -202,6 +261,7 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onA
   onEditRule: (r: RuleItem) => void;
   onAttach: (r: HoldingRow) => void;
   onCloseHolding: (r: HoldingOk, side: CloseSide) => void;
+  onBuy: (r: HoldingOk) => void;
 }) {
   return (
     <div className="flex flex-col gap-3 sm:hidden">
@@ -215,7 +275,7 @@ function HoldingCards({ rows, picked, onPick, onEdit, onAddRule, onEditRule, onA
             <div className="flex items-center gap-1">
               {isOk(r) && <span className={cx("font-mono text-[13px] font-semibold tabular-nums", signColor(r.pl))}>{fmtMillion(r.pl, true)} · {fmtPct2(r.pl_pct)}</span>}
               <AlertToggle symbol={r.symbol} enabled={r.alerts_enabled} />
-              <MoreButton symbol={r.symbol} onClick={() => onEdit(r)} />
+              <RowMenu symbol={r.symbol} onEdit={() => onEdit(r)} onBuy={isOk(r) ? () => onBuy(r) : null} />
             </div>
           </div>
           <div className="flex justify-between gap-2 pr-2 font-mono text-[13px] text-muted tabular-nums">
@@ -296,6 +356,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
   const [, startTransition] = useTransition();
   const [tab, setTab] = useState<Tab>("holding");
   const [closing, setClosing] = useState<{ row: HoldingOk; side: CloseSide } | null>(null);
+  const [buying, setBuying] = useState<HoldingOk | null>(null);
   const refresh = () => startTransition(() => router.refresh());
   const [dialog, setDialog] = useState<{ value: DialogValue | null } | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
@@ -440,11 +501,12 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
         </section>
         <section aria-labelledby="holdings-h" className="flex flex-col gap-3 overflow-hidden sm:gap-0 sm:rounded-xl sm:border sm:border-line sm:bg-surface">
           <h2 id="holdings-h" className="m-0 text-sm font-semibold sm:px-5 sm:pt-4 sm:pb-3">Các mã đang giữ</h2>
-          <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onCloseHolding={(row, side) => setClosing({ row, side })} />
-          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onCloseHolding={(row, side) => setClosing({ row, side })} />
+          <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
+          <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
           <p className="m-0 text-xs text-faint sm:px-5 sm:pt-3 sm:pb-3.5">Lãi/lỗ chưa tính phí và thuế. Mức vô hiệu chỉ cho biết cấu trúc không còn hiệu lực, chưa phải tín hiệu bán đã kiểm chứng.</p>
         </section>
         <RulesPanel row={pickedRow} nearPct={data.near_pct} onAdd={() => addRule(pickedRow.symbol)} onEdit={editRule} onAttach={() => setAttachFor(pickedRow)} />
+        <BuyLog key={pickedRow.symbol} row={pickedRow} onChanged={refresh} />
       </main>
       )}
       {form}
@@ -458,6 +520,17 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
           onClose={() => setClosing(null)}
           onDone={() => {
             setClosing(null);
+            refresh();
+          }}
+        />
+      )}
+      {buying && (
+        <BuyDialog
+          key={buying.symbol}
+          row={buying}
+          onClose={() => setBuying(null)}
+          onDone={() => {
+            setBuying(null);
             refresh();
           }}
         />

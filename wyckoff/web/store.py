@@ -6,7 +6,7 @@ import logging
 import os
 import threading
 import time
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import Any, Callable
 
@@ -244,7 +244,10 @@ class AnalysisStore:
         notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if self.cfg.data.offline else []
         rules = holdings.rules()
         sets = holdings.rule_sets()
+        buys = holdings.buys()
         rows = [self.holding_row(h, rules.get(h.symbol, []), [s for s in sets if h.symbol in s.symbols]) for h in holdings.list()]
+        for r in rows:   # lệnh mua thêm (#65), mới trước
+            r["buys"] = [asdict(b) for b in buys.get(r["symbol"], [])]
         view = portfolio_view(rows, notices, self.rule_catalog())
         view["rule_sets"] = [{"id": s.id, "name": s.name, "count": len(s.rules)} for s in sets]   # cho nút Gắn bộ quy tắc
         return view

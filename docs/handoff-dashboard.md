@@ -169,7 +169,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown`, `bars`, `trend_segments`, `notices` |
-| GET | `/api/portfolio` | Danh mục: `summary`, `rows`, `as_of`, `notices`, `warnings` |
+| GET | `/api/portfolio` | Danh mục: `summary`, `rows` (mỗi dòng có `buys`: lệnh mua thêm, mới trước), `as_of`, `notices`, `warnings` |
 | POST | `/api/portfolio` | `{symbol, quantity, cost, bought_on}`; 409 nếu mã đã có hoặc đã đủ số mã của gói (`code: "portfolio_full"`), 404 nếu mã không có dữ liệu |
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
@@ -182,6 +182,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT, DELETE | `/api/portfolio/{symbol}` | Sửa `{quantity, cost, bought_on}` hoặc xóa một mã |
 | GET | `/api/rules/preview?symbol=&kind=&value=` | Trạng thái của một quy tắc, không lưu |
 | POST | `/api/portfolio/{symbol}/close` | Chốt lãi hoặc chốt lỗ (#61) `{side, sell_date?, sell_price?, quantity?}` (mặc định phiên mới nhất, giá đóng cửa, toàn bộ số lượng): bán toàn bộ thì mã rời danh mục, quy tắc và bộ quy tắc gắn với mã lưu kèm lệnh chốt; `quantity` nhỏ hơn số đang giữ là bán một phần (#63), mã ở lại với số còn lại. Trả `quantity`, `remaining`; 404 mã không có, 409 ngày bán trước ngày mua, 422 số lượng ngoài khoảng 1 tới số đang giữ |
+| POST | `/api/portfolio/{symbol}/buy` | Mua thêm (#65) `{buy_date, quantity, price}`: cộng số lượng, giá vốn bình quân gia quyền, ngày mua đầu giữ nguyên. Trả lệnh mua (`quantity_before`, `cost_before`, `quantity_after`, `cost_after`); 404 mã không có, 422 ngày sau hôm nay hoặc trước ngày mua đầu |
+| DELETE | `/api/portfolio/buys/{id}` | Bỏ lệnh mua thêm: số lượng, giá vốn về như trước lệnh; 409 nếu mã đã đổi sau lệnh (chốt, sửa, mua thêm), 404 không có |
 | GET | `/api/portfolio/closed` | Lịch sử chốt: `rows`, `summary` cùng dạng `/api/forward-test` (so với giữ tiếp ở 5/20/60 phiên, hiện tại và với bán theo quy tắc), `cost_pct`, `as_of` |
 | DELETE | `/api/portfolio/closed/{id}` | Bỏ lệnh chốt: mã trở lại danh mục cùng quy tắc và bộ quy tắc còn tồn tại; 409 nếu mã đang có trong danh mục hoặc đã đủ số mã của gói (`portfolio_full`). Lệnh bán một phần (#63): cộng lại số lượng vào mã đang giữ, giá vốn bình quân gia quyền; 409 nếu mã đã bán hết |
 | PUT | `/api/portfolio/{symbol}/alerts` | Bật/tắt thông báo của một mã: `{enabled}` |
@@ -294,6 +296,7 @@ Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa
 | Mức gần nhất | Ưu tiên mức vô hiệu, xác nhận; không có thì dùng hỗ trợ, kháng cự | Vô hiệu nằm trên giá: "đã thủng". Hỗ trợ nằm trên giá: "của range cũ" |
 | Thẻ Đang giữ, Đã chốt | Đang giữ: các khối trên. Đã chốt (#61): lịch sử chốt lãi, chốt lỗ như thẻ Đã chốt của [Giả lập mua bán](forward-test.md) (tổng lợi nhuận sau chi phí, khối Kỷ luật bán của #62, so với giữ tiếp và với bán theo quy tắc, lọc theo mã, quy tắc, sắp xếp, nút Bỏ lệnh chốt) | Lọc, sắp xếp nhớ ở trình duyệt |
 | Chốt lãi, Chốt lỗ (#61) | Hai nút có icon mũi tên lên, xuống cạnh ô Quy tắc của từng mã (trong bảng và thẻ mã trên điện thoại); bấm thì mở hộp thoại số lượng bán (nút Một nửa, Toàn bộ; dòng "Còn lại sau khi bán"), ngày bán, giá bán | Bán toàn bộ thì mã rời Nắm giữ và thôi cảnh báo; bán một phần (#63) thì mã ở lại với số còn lại, thẻ lệnh chốt có nhãn "Một phần 1.000/2.000 cp". Chỉ quy tắc theo giá so được với bán theo quy tắc |
+| Mua thêm (#65) | Nút ⋯ cuối dòng (bảng và thẻ điện thoại) mở menu "Sửa hoặc xóa" / "Mua thêm" (`RowMenu`, popover của trình duyệt nên không bị khung cuộn của bảng cắt; mã lỗi dữ liệu chỉ có Sửa hoặc xóa); hộp thoại ngày mua, số lượng, giá mua, dòng "Sau lệnh: … cp, giá vốn …" (`components/portfolio/BuyMore.tsx`). Khối "Lệnh mua thêm của HPG" dưới khối quy tắc bán, lệnh mới nhất có nút Bỏ lệnh | Giá vốn bình quân gia quyền, ngày mua đầu giữ nguyên nên quy tắc theo thời gian nắm giữ không đặt lại ([chi tiết](forward-test.md#mua-thêm)) |
 | Form (`<dialog>`) | Mã, số lượng, giá vốn, ngày mua; xem trước tổng vốn và giá gần nhất | Nhận "2.000" và "22,40". Mã không có dữ liệu thì không lưu. Sửa không đổi được mã. Xóa có bước xác nhận |
 
 Lãi/lỗ chưa tính phí và thuế. Trang chỉ mô tả, không gợi ý mua bán; mức vô hiệu chưa phải tín hiệu bán đã kiểm chứng.
