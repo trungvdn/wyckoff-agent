@@ -889,7 +889,7 @@ def _springs(
             if not (eligible and low[b] < sup - pen(b) - _EPS and (b == restart or low[b - 1] >= sup - pen(b - 1) - _EPS)):
                 b += 1
                 continue
-            later_scs = [s for s in scs if s.idx >= b]
+            later_scs = [s for s in scs if s.idx >= b and s.details.get("in_range_id") != rng.range_id]
             # Spring đã xác nhận còn hiệu lực tại b và cú xuyên này chưa thủng đáy của nó: đây là Spring Test xuyên hỗ trợ
             parent = None if not rc.spring_test_below_support else next(
                 (s for s in reversed(kept) if s.confirmed_idx <= b and (s.invalidated is None or s.invalidated.idx > b)
@@ -1601,10 +1601,44 @@ def _sow_sc_conflicts(df: pd.DataFrame, sows: list[Event], scs: list[Event]) -> 
     return _same_bar_conflicts(df, sows, scs, lambda sc: f"SC {vn_ts(sc.date)} đã xác nhận cùng phiên: cao trào bán, cung cạn kiệt, không phải SOW")
 
 
+def _sc_in_range_springs(df: pd.DataFrame, ranges: list[TradingRange], scs: list[Event], cfg: Config) -> list[Event]:
+    """SC rũ bỏ trong range (`sc_in_range_spring`): SC đã xác nhận có đáy dưới hỗ trợ của range đang hoạt động tại phiên SC, và range
+    lấy lại hỗ trợ (close >= support) trong `revision.spring_max_bars` phiên tính từ phiên SC, trước khi range
+    xác nhận thoát: cú giảm là rũ bỏ của range đó (Spring), không phải cao trào mở cấu trúc mới. SC bị bác bỏ tại phiên lấy lại (hoặc
+    phiên xác nhận nếu muộn hơn); `details["in_range_id"]` ghi range để Spring của range đó không bị coi là "đã có SC mới".
+    Chỉ dùng dữ liệu đến phiên lấy lại."""
+    c = df["close"].to_numpy(dtype=float)
+    dates = df.index
+    last = len(df) - 1
+    out: list[Event] = []
+    for sc in scs:
+        if sc.invalidated is not None:
+            out.append(sc)
+            continue
+        rng = next((r for r in reversed(ranges) if r.confirmed_idx <= sc.idx
+                    and (r.end_confirmed_idx is None or r.end_confirmed_idx > sc.idx) and sc.low < r.support - _EPS), None)
+        if rng is None:
+            out.append(sc)
+            continue
+        stop = min(sc.idx + cfg.revision.spring_max_bars - 1, last)
+        if rng.end_confirmed_idx is not None:
+            stop = min(stop, rng.end_confirmed_idx - 1)
+        back = next((t for t in range(sc.idx + 1, stop + 1) if c[t] >= rng.support - _EPS), None)
+        if back is None:
+            out.append(sc)
+            continue
+        at = max(back, sc.confirmed_idx)
+        why = (f"close {vn_num(c[back])} lấy lại hỗ trợ {vn_num(rng.support)} của TR {vn_ts(rng.start_date)} khi range chưa thoát: "
+               "rũ bỏ trong range (Spring), không phải SC mới")
+        out.append(replace(sc, details={**sc.details, "in_range_id": rng.range_id},
+                           history=sc.history + (StatusChange(EventStatus.INVALIDATED, at, dates[at], why),)))
+    return out
+
+
 def _st_spring_conflicts(df: pd.DataFrame, sts: list[Event], springs: list[Event]) -> tuple[list[Event], set[int]]:
-    """ST cùng phiên với Spring đã xác nhận (`st_spring_conflict`): range đã có hỗ trợ, cú xuyên hỗ trợ rồi lấy lại là Spring (pha C),
-    không phải ST của pha A/B. ST bị bác bỏ tại phiên Spring xác nhận."""
-    return _same_bar_conflicts(df, sts, springs, lambda sp: f"Spring {vn_ts(sp.date)} đã xác nhận cùng phiên: cú xuyên hỗ trợ range, không phải ST")
+    """ST cùng phiên với Spring hoặc Spring Test đã xác nhận (`st_spring_conflict`): range đã có hỗ trợ, cú xuyên hỗ trợ rồi lấy lại là
+    Spring (pha C), không phải ST của pha A/B. ST bị bác bỏ tại phiên Spring (Test) xác nhận."""
+    return _same_bar_conflicts(df, sts, springs, lambda sp: f"{sp.kind.value} {vn_ts(sp.date)} đã xác nhận cùng phiên: cú xuyên hỗ trợ range, không phải ST")
 
 
 def _lpsy_events(df: pd.DataFrame, sows: list[Event], cfg: Config) -> tuple[list[Event], list[Event]]:
@@ -3167,6 +3201,8 @@ def build_revision(
     sows_raw, sow_others = _signs_of_weakness(df, ranges, swings, cfg)
     # SC không phụ thuộc SOW hay xu hướng, nên tính trước để SOW trùng phiên SC được bác bỏ trước khi dùng ở các bước sau
     scs_raw, sc_others = _selling_climaxes(df, stages, cfg)
+    if cfg.revision.sc_in_range_spring:
+        scs_raw = _sc_in_range_springs(df, ranges, scs_raw, cfg)
     sow_vs_sc: set[int] = set()
     if cfg.revision.sow_sc_conflict:
         sows_raw, sow_vs_sc = _sow_sc_conflicts(df, sows_raw, scs_raw)
@@ -3215,8 +3251,8 @@ def build_revision(
     live_ars = [a for a in ars_raw if not any(h.status == EventStatus.REVISED for h in a.history)]
     sts_raw, st_others = _st_events(df, ranges, scs_raw, bcs_raw, live_ars, cfg)
     if cfg.revision.st_spring_conflict:
-        sts_raw = _st_spring_conflicts(df, sts_raw, springs)[0]
-        st_others = _st_spring_conflicts(df, st_others, springs)[0]
+        sts_raw = _st_spring_conflicts(df, sts_raw, springs + spring_tests)[0]
+        st_others = _st_spring_conflicts(df, st_others, springs + spring_tests)[0]
     sts = _with_ids(sts_raw, rng_by_id, "V2")
     st_others = _with_ids(st_others, rng_by_id, "V2C")
     sc_others = _with_ids(sc_others, rng_by_id, "V2C")

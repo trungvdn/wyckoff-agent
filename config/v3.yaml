@@ -7,6 +7,7 @@ ranges:
   pivot_source: close
   boundary: close_support
   shallow_exit_wait: 10       # docs/stage-definitions.md#biên-trading-range: thoát nông chờ tối đa 10 phiên lấy lại range
+  deep_exit_negation: true    # 19/11/2026: phiên sau phủ định cú thoát sâu (phiên cầu lấy lại thân nến thoát) thì tính như thoát nông
 # Từ 16/11/2026 (chỉ ghi nhận):
 # - docs/event-definitions.md#lps, docs/stage-definitions.md#accumulation: LPS xuyên nhẹ dưới hỗ trợ vẫn hợp lệ nếu lấy lại
 #   hỗ trợ trong 10 phiên; Markdown trước range đủ làm bối cảnh Accumulation.
@@ -23,6 +24,7 @@ ranges:
 #   (vượt từ 0,5 ATR) trước ST.
 revision:
   sow_sc_conflict: true
+  sc_in_range_spring: true    # 19/11/2026: SC dưới hỗ trợ range đang hoạt động, range lấy lại hỗ trợ trong 15 phiên: Spring, không phải SC mới
   ar_extend: true
   lps_reclaim_bars: 10
   lps_rejection_exempt: true

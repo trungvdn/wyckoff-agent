@@ -537,14 +537,29 @@ def shallowexit_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     """Thoát range nông chờ xác nhận (16/11/2026, `ranges.shallow_exit_wait`): so v3 với chính v3 khi tắt. Mỗi lần thoát khi tắt
     (từ 2018), ghép range cùng phiên bắt đầu và xác nhận khi bật: `same` thoát cùng phiên, `delayed` thoát muộn hơn (`lag` phiên),
     `cancelled` không thoát ở lần đó. Từ phiên thoát x khi tắt: `ret` lợi suất `horizon` phiên theo chiều thoát (dương = đi tiếp
-    theo chiều thoát), `back` close tại x + horizon đã quay lại trong [support, resistance]."""
+    theo chiều thoát), `back` close tại x + horizon đã quay lại trong [support, resistance]. Đo như ngày 16/11/2026: phía bật tắt
+    `deep_exit_negation` (bật trong v3 từ 19/11/2026)."""
     cfg = load_config(str(CONFIG))
-    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, ranges=replace(cfg.ranges, shallow_exit_wait=0)))
+    ohlcv = res.df[["open", "high", "low", "close", "volume"]]
+    base = replace(cfg, ranges=replace(cfg.ranges, deep_exit_negation=False))
+    on = analyze(ohlcv, base).ranges if cfg.ranges.deep_exit_negation else res.ranges
+    return _exit_compare_rows(res, horizon, on, analyze(ohlcv, replace(base, ranges=replace(base.ranges, shallow_exit_wait=0))).ranges)
+
+
+def deepnegate_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """Phủ định cú thoát sâu (19/11/2026, `ranges.deep_exit_negation`): so v3 với chính v3 khi tắt quy tắc này, cách ghép và số đo
+    như `shallowexit_rows`."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, ranges=replace(cfg.ranges, deep_exit_negation=False)))
+    return _exit_compare_rows(res, horizon, res.ranges, off.ranges)
+
+
+def _exit_compare_rows(res, horizon: int, on_ranges, off_ranges) -> list[dict]:  # noqa: ANN001
     close = res.df["close"].to_numpy(dtype=float)
     dates = res.df.index
-    on = {(r.start_idx, r.confirmed_idx): r for r in res.ranges}
+    on = {(r.start_idx, r.confirmed_idx): r for r in on_ranges}
     rows: list[dict] = []
-    for r in off.ranges:
+    for r in off_ranges:
         x = r.end_confirmed_idx
         if x is None or dates[x] < START:
             continue
@@ -563,7 +578,8 @@ def shallowexit_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
     return rows
 
 
-def shallowexit_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+def shallowexit_report(df: pd.DataFrame, horizon: int, n_syms: int, rule: str = "shallow_exit_wait",
+                       same: str = "giữ nguyên (thoát sâu)") -> list[str]:
     df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["dir", "lag", "full", "ret", "back"])))
     real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
 
@@ -578,11 +594,11 @@ def shallowexit_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]
         v = d["lag"].dropna()
         return "–" if v.empty else f"{v.astype(float).median():.0f}"
 
-    L = [f"Cache {n_syms} mã, thoát range từ {START:%Y}, `config/v3.yaml` so với khi tắt `shallow_exit_wait`, placebo xáo trộn từng ngày (seed 1).",
+    L = [f"Cache {n_syms} mã, thoát range từ {START:%Y}, `config/v3.yaml` so với khi tắt `{rule}`, placebo xáo trộn từng ngày (seed 1).",
          f"Lợi suất và \"quay lại range\" tính tại phiên thoát khi tắt + {horizon} phiên; lợi suất theo chiều thoát (dương = đi tiếp).", "",
          f"| Thoát | Nhóm khi bật | n, thật / placebo | Trễ (phiên, trung vị) | Lợi suất {horizon} phiên theo chiều thoát (%) | Quay lại range (%) |",
          "|---|---|---|---|---|---|"]
-    names = {"same": "giữ nguyên (thoát sâu)", "delayed": "xác nhận trễ", "cancelled": "hủy (lấy lại range)"}
+    names = {"same": same, "delayed": "xác nhận trễ", "cancelled": "hủy (lấy lại range)"}
     for direction, dn in (("down", "xuống"), ("up", "lên")):
         for g, gn in names.items():
             a, b = sel(real, g, direction), sel(plc, g, direction)
@@ -590,6 +606,56 @@ def shallowexit_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]
             L.append(f"| {dn} | {gn} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(lag(a), lag(b))} | {_pair(ret(a), ret(b))} | "
                      f"{_pair(_pct(fa['back']), _pct(fb['back']))} |")
     return L
+
+
+def deepnegate_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    return shallowexit_report(df, horizon, n_syms, rule="deep_exit_negation", same="giữ nguyên")
+
+
+def scinrange_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
+    """SC rũ bỏ trong range (19/11/2026, `revision.sc_in_range_spring`): so v3 với chính v3 khi tắt khóa này. SC đã xác nhận khi tắt
+    (từ 2018): `sc_in_range` bị bác bỏ khi bật (là Spring của range đang hoạt động), `sc_other` giữ nguyên; `lost` = close dưới đáy
+    SC (`low`) trong `horizon` phiên sau xác nhận. Spring đã xác nhận chỉ có khi bật (`spring_new`, khóa: phiên Spring): `lost` = close
+    dưới đáy Spring. `ret` lợi suất `horizon` phiên từ phiên xác nhận."""
+    cfg = load_config(str(CONFIG))
+    off = analyze(res.df[["open", "high", "low", "close", "volume"]], replace(cfg, revision=replace(cfg.revision, sc_in_range_spring=False)))
+    close = res.df["close"].to_numpy(dtype=float)
+    dates = res.df.index
+    hit = {e.idx for e in res.revision.events if e.kind == EventType.SC and "in_range_id" in e.details}
+    rows: list[dict] = []
+    for e in off.revision.events:
+        if e.kind == EventType.SC and dates[e.idx] >= START:
+            rows.append({"group": "sc_in_range" if e.idx in hit else "sc_other", **_after(close, e.confirmed_idx, e.low, horizon, below=True)})
+    old_springs = {e.idx for e in off.revision.events if e.kind == EventType.SPRING}
+    for e in res.revision.events:
+        if e.kind == EventType.SPRING and dates[e.idx] >= START and e.idx not in old_springs:
+            rows.append({"group": "spring_new", **_after(close, e.confirmed_idx, e.low, horizon, below=True)})
+    for e in off.revision.events:
+        if e.kind == EventType.SPRING and dates[e.idx] >= START:
+            rows.append({"group": "spring_old", **_after(close, e.confirmed_idx, e.low, horizon, below=True)})
+    return rows
+
+
+def scinrange_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
+    df = df.reindex(columns=list(dict.fromkeys(list(df.columns) + ["full", "lost", "ret"])))
+    real, plc = df[df["data"] == "thật"], df[df["data"] == "placebo"]
+
+    def ret(d: pd.DataFrame) -> str:
+        d = d[d["full"] == True]  # noqa: E712
+        return "–" if d.empty else ("+" if d["ret"].mean() >= 0 else "−") + f"{abs(100 * d['ret'].mean()):.1f}".replace(".", ",")
+
+    def line(name: str, g: str) -> str:
+        a, b = real[real["group"] == g], plc[plc["group"] == g]
+        fa, fb = a[a["full"] == True], b[b["full"] == True]  # noqa: E712
+        return f"| {name} | {_pair(_n(len(a)), _n(len(b)))} | {_pair(_pct(fa['lost']), _pct(fb['lost']))} | {_pair(ret(a), ret(b))} |"
+
+    return [f"Cache {n_syms} mã, sự kiện từ {START:%Y}, `config/v3.yaml` so với khi tắt `sc_in_range_spring`, placebo xáo trộn từng ngày (seed 1).", "",
+            f"| Nhóm | n, thật / placebo | Close dưới đáy sự kiện trong {horizon} phiên (%) | Lợi suất {horizon} phiên từ xác nhận (%) |",
+            "|---|---|---|---|",
+            line("SC bị bác bỏ khi bật (rũ bỏ trong range)", "sc_in_range"),
+            line("SC giữ nguyên", "sc_other"),
+            line("Spring mới khi bật", "spring_new"),
+            line("Spring khi tắt (tham chiếu)", "spring_old")]
 
 
 def stspring_rows(res, horizon: int) -> list[dict]:  # noqa: ANN001
@@ -747,7 +813,7 @@ def closebound_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 EVENTS = {"bc": bc_rows, "sos": sos_rows, "ps": ps_rows, "ut": ut_rows, "sow": sow_rows, "structure": structure_rows, "lps": lps_rows,
           "early": early_rows, "behavior": behavior_rows, "ar": ar_rows, "restart": restart_rows, "springtest": springtest_rows, "scmulti": scmulti_rows, "stspring": stspring_rows,
           "scvol": scvol_rows, "sclowvol": sclowvol_rows, "armargin": armargin_rows,
-          "shallowexit": shallowexit_rows, "closebound": closebound_rows,
+          "shallowexit": shallowexit_rows, "deepnegate": deepnegate_rows, "scinrange": scinrange_rows, "closebound": closebound_rows,
           "hybridbound": hybridbound_rows}
 
 
@@ -1129,7 +1195,7 @@ def ar_report(df: pd.DataFrame, horizon: int, n_syms: int) -> list[str]:
 
 
 REPORTS = {"bc": bc_report, "sos": sos_report, "ps": ps_report, "ut": ut_report, "sow": sow_report, "structure": structure_report,
-           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "closebound": closebound_report, "hybridbound": closebound_report}
+           "lps": lps_report, "early": early_report, "behavior": behavior_report, "ar": ar_report, "restart": early_report, "springtest": springtest_report, "scmulti": scmulti_report, "stspring": stspring_report, "scvol": scvol_report, "sclowvol": scvol_report, "armargin": ar_report, "shallowexit": shallowexit_report, "deepnegate": deepnegate_report, "scinrange": scinrange_report, "closebound": closebound_report, "hybridbound": closebound_report}
 
 
 def main() -> None:
