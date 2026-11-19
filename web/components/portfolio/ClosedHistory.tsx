@@ -6,7 +6,6 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  ExportLink,
   GroupTotal,
   ManualSell,
   RuleChips,
@@ -25,7 +24,7 @@ import { DisciplineCard } from "@/components/forward/DisciplineCard";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { parseQuantity } from "@/components/portfolio/HoldingDialog";
-import { ApiError, EXPORT_HREF, closeHolding, reopenClosed, setClosedNote } from "@/lib/api";
+import { ApiError, closeHolding, reopenClosed, setClosedNote } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { ClosedHoldings, ForwardRow, HoldingOk } from "@/lib/types";
@@ -222,9 +221,6 @@ export function ClosedHistory({ data, onChanged }: { data: ClosedHoldings | null
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
-      <div className="flex justify-end">
-        <ExportLink href={EXPORT_HREF.closed} label="Xuất lịch sử chốt" title="Tải mọi lệnh chốt kèm ghi chú, dạng CSV" />
-      </div>
       {total.cost > 0 && <GroupTotal t={total} sold />}
       <DisciplineCard d={data.summary.discipline} />
       {data.summary.sold > 0 && (

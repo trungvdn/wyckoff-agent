@@ -10,7 +10,8 @@ import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
-import { ExportLink } from "@/components/forward/ForwardTestView";
+import { BAR_BUTTON, ExportLink } from "@/components/forward/ForwardTestView";
+import { PlusIcon } from "@/components/ui/Icons";
 import { EXPORT_HREF } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
@@ -134,8 +135,6 @@ function RowMenu({ symbol, onEdit, onBuy }: { symbol: string; onEdit: () => void
 }
 
 const TH = "border-y border-line px-3 py-2 font-medium whitespace-nowrap";
-/** Nút trên hàng tiêu đề: icon bên trái chữ, cao 44px, bo góc như các control khác. */
-const BAR_BUTTON = "inline-flex items-center justify-center gap-2";
 const TD = "border-b border-line px-3 py-2.5 align-top";
 
 function RuleButton({ row, selected, onPick, wide }: { row: HoldingRow; selected: boolean; onPick: () => void; wide?: boolean }) {
@@ -371,13 +370,17 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
 
   const addButton = (label: string, className?: string) => (
     <Button onClick={() => setDialog({ value: null })} className={cx(BAR_BUTTON, className)}>
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-        <line x1="12" y1="5" x2="12" y2="19" />
-        <line x1="5" y1="12" x2="19" y2="12" />
-      </svg>
+      <PlusIcon />
       {label}
     </Button>
   );
+  // Xuất CSV (#66) theo thẻ đang xem: Đang giữ -> danh mục, Đã chốt -> lịch sử chốt kèm ghi chú
+  const exportButton = (closedOnly = false) =>
+    tab === "closed" || closedOnly ? (
+      <ExportLink compact href={EXPORT_HREF.closed} title="Tải lịch sử chốt kèm ghi chú, dạng CSV" />
+    ) : (
+      <ExportLink compact href={EXPORT_HREF.holdings} title="Tải các mã đang giữ (số lượng, giá vốn, lãi/lỗ, giai đoạn), dạng CSV" />
+    );
   const edit = (r: HoldingRow) => setDialog({
     value: { symbol: r.symbol, quantity: r.quantity, cost: r.cost, bought_on: r.bought_on, close: isOk(r) ? r.price : null },
   });
@@ -432,7 +435,10 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
       <>
         <SetStatus kind="ok" text="Chưa có mã đang giữ" />
         <PageBar showStatus={false}>
-          <div className="flex gap-2 max-sm:w-full sm:ml-auto">{addButton("Thêm mã", "max-sm:flex-1")}</div>
+          <div className="flex gap-2 max-sm:w-full sm:ml-auto">
+            {tab === "closed" && exportButton(true)}
+            {addButton("Thêm mã", "max-sm:flex-1")}
+          </div>
         </PageBar>
         {tabs}
         {tab === "closed" ? history : <p className="m-0 py-6 text-center text-muted">Không còn mã nào đang giữ.</p>}
@@ -472,14 +478,16 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
               <path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
             </svg>
           </Link>
-          <Button variant="ghost" onClick={() => setAlertOpen(true)} className={cx(BAR_BUTTON, "max-sm:flex-1")}>
+          {/* Màn hẹp: chỉ icon (ô vuông 44px) như Xuất CSV để hàng nút vừa một dòng */}
+          <Button variant="ghost" onClick={() => setAlertOpen(true)} title="Gửi thông báo" className={cx(BAR_BUTTON, "flex-none max-sm:w-11 max-sm:px-0")}>
             {/* Máy bay giấy: gửi qua Telegram */}
             <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-pos">
               <path d="M21.5 3.5 10.5 13.5" />
               <path d="M21.5 3.5 14.5 21l-4-7.5-7.5-4Z" />
             </svg>
-            Gửi thông báo
+            <span className="max-sm:sr-only">Gửi thông báo</span>
           </Button>
+          {exportButton()}
           {addButton("Thêm mã", "max-sm:flex-1")}
         </div>
       </PageBar>
@@ -502,10 +510,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
           />
         </section>
         <section aria-labelledby="holdings-h" className="flex flex-col gap-3 overflow-hidden sm:gap-0 sm:rounded-xl sm:border sm:border-line sm:bg-surface">
-          <div className="flex flex-wrap items-center justify-between gap-2 sm:px-5 sm:pt-3 sm:pb-2">
-            <h2 id="holdings-h" className="m-0 text-sm font-semibold">Các mã đang giữ</h2>
-            <ExportLink href={EXPORT_HREF.holdings} label="Xuất danh mục" title="Tải các mã đang giữ (số lượng, giá vốn, lãi/lỗ, giai đoạn), dạng CSV" />
-          </div>
+          <h2 id="holdings-h" className="m-0 text-sm font-semibold sm:px-5 sm:pt-4 sm:pb-3">Các mã đang giữ</h2>
           <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
           <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
           <p className="m-0 text-xs text-faint sm:px-5 sm:pt-3 sm:pb-3.5">Lãi/lỗ chưa tính phí và thuế. Mức vô hiệu chỉ cho biết cấu trúc không còn hiệu lực, chưa phải tín hiệu bán đã kiểm chứng.</p>

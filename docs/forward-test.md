@@ -165,12 +165,14 @@ không phải bỏ lệnh chốt.
 
 ## Xuất CSV
 
-Ba nút tải CSV (#66), chỉ chứa dữ liệu của người đang đăng nhập; server dựng file mỗi lần tải, không lưu lại:
+Nút **Xuất CSV** (#66) nằm trên hàng nút cạnh tiêu đề trang, cùng kiểu nút viền và icon với các nút khác trên hàng (màn hẹp
+chỉ hiện icon). Ở Nắm giữ, nút tải theo thẻ đang xem: Đang giữ là danh mục, Đã chốt là lịch sử chốt. File chỉ chứa dữ liệu
+của người đang đăng nhập; server dựng file mỗi lần tải, không lưu lại:
 
 | Nút | File | Cột |
 |---|---|---|
-| Xuất danh mục (khối Các mã đang giữ ở Nắm giữ) | `danh-muc-<ngày>.csv` | Mã, Số lượng, Giá vốn, Ngày mua, Giá đóng cửa, Ngày giá, Giá trị vốn, Giá trị hiện tại, Lãi/lỗ (đồng và %), Giai đoạn, Pha, Cảnh báo, Lỗi dữ liệu |
-| Xuất lịch sử chốt (thẻ Đã chốt ở Nắm giữ) | `lich-su-chot-<ngày>.csv` | Ngày bán, Mã, Loại, Một phần, Số lượng bán, Giá vốn, Ngày mua, Giá bán, Giá trị vốn, Lợi nhuận sau chi phí (đồng và %), Quy tắc đạt đầu tiên và ngày đạt, Giữ tới hiện tại (%), Ghi chú |
+| Xuất CSV ở thẻ Đang giữ (Nắm giữ) | `danh-muc-<ngày>.csv` | Mã, Số lượng, Giá vốn, Ngày mua, Giá đóng cửa, Ngày giá, Giá trị vốn, Giá trị hiện tại, Lãi/lỗ (đồng và %), Giai đoạn, Pha, Cảnh báo, Lỗi dữ liệu |
+| Xuất CSV ở thẻ Đã chốt (Nắm giữ) | `lich-su-chot-<ngày>.csv` | Ngày bán, Mã, Loại, Một phần, Số lượng bán, Giá vốn, Ngày mua, Giá bán, Giá trị vốn, Lợi nhuận sau chi phí (đồng và %), Quy tắc đạt đầu tiên và ngày đạt, Giữ tới hiện tại (%), Ghi chú |
 | Xuất CSV (Giả lập mua bán) | `gia-lap-mua-ban-<ngày>.csv` | Mã, Trạng thái, Số lượng, Giá mua, Ngày mua, Giá trị vốn, Loại chốt, Ngày bán, Giá bán, Giá đóng cửa gần nhất và ngày giá (vị thế đang giữ), Lãi/lỗ (đồng và %), Quy tắc đạt đầu tiên và ngày đạt, Giữ tới hiện tại (%), Ghi chú |
 
 - Định dạng cho Excel tiếng Việt: UTF-8 có BOM, phân cách `;`, số kiểu `1.725,36`, ngày `19/11/2026`. Giá tính bằng nghìn

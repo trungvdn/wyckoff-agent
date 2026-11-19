@@ -10,6 +10,7 @@ import { Banner } from "@/components/dashboard/Banner";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { DownloadIcon, PlusIcon } from "@/components/ui/Icons";
 import { parseCost } from "@/components/portfolio/HoldingDialog";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { ApiError, EXPORT_HREF, deleteForwardPosition, sellForwardPosition, setForwardNote, undoForwardSale } from "@/lib/api";
@@ -232,19 +233,26 @@ export function SaleNote({ note, save, onSaved }: { note: string | null; save: (
   );
 }
 
-/** Nút tải CSV (#66): link thường, trình duyệt tải qua rewrite `/api/*` kèm cookie phiên. */
-export function ExportLink({ href, label = "Xuất CSV", title }: { href: string; label?: string; title?: string }) {
+/** Hàng nút trên tiêu đề trang: icon đứng trước chữ như `Button`, cùng chiều cao 44px */
+export const BAR_BUTTON = "inline-flex items-center justify-center gap-2";
+
+/** Nút tải CSV (#66), cùng kiểu nút viền (`Button variant="ghost"`) với các nút khác trên hàng. Link thường: trình duyệt tải
+ * qua rewrite `/api/*` kèm cookie phiên. `compact`: màn hẹp chỉ hiện icon (ô vuông 44px), chữ vẫn có cho trình đọc màn hình. */
+export function ExportLink({ href, title, compact, className }: { href: string; title?: string; compact?: boolean; className?: string }) {
   return (
     <a
       href={href}
       download
       title={title}
-      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] text-fg-2 no-underline hover:bg-raised hover:text-fg"
+      className={cx(
+        BAR_BUTTON,
+        "h-11 flex-none rounded-lg border border-line-strong bg-transparent px-[18px] text-sm font-semibold whitespace-nowrap text-fg no-underline transition-colors duration-150 hover:border-muted",
+        compact && "max-sm:w-11 max-sm:px-0",
+        className,
+      )}
     >
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" />
-      </svg>
-      {label}
+      <DownloadIcon className="text-fg-2" />
+      <span className={cx(compact && "max-sm:sr-only")}>Xuất CSV</span>
     </a>
   );
 }
@@ -610,9 +618,12 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h1 className="m-0 w-full text-lg font-semibold sm:w-auto">Giả lập mua bán</h1>
         <span className={cx("text-[13px]", full ? "text-event" : "text-muted")}>{fmtInt(data.rows.length)}/{fmtInt(data.limit)} vị thế</span>
-        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
-          {data.rows.length > 0 && <ExportLink href={EXPORT_HREF.forward} title="Tải mọi vị thế giả định (đang giữ và đã chốt) kèm ghi chú, dạng CSV" />}
-          <Button disabled={full} title={full ? "Đã đủ số vị thế giả định" : undefined} onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>
+        <div className="flex items-center gap-2 max-sm:w-full sm:ml-auto">
+          {data.rows.length > 0 && <ExportLink compact href={EXPORT_HREF.forward} title="Tải mọi vị thế giả định (đang giữ và đã chốt) kèm ghi chú, dạng CSV" />}
+          <Button disabled={full} title={full ? "Đã đủ số vị thế giả định" : undefined} onClick={() => setAdding(true)} className={cx(BAR_BUTTON, "max-sm:flex-1")}>
+            <PlusIcon />
+            Thêm vị thế giả định
+          </Button>
         </div>
       </div>
       <Banner notices={data.notices} warnings={[]} />
@@ -626,7 +637,10 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
             Chốt lỗ; bạn tự quyết chốt hay giữ. Sau khi chốt, trang so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt. Có thể chép quy tắc từ{" "}
             <Link href={RULE_SETS_HREF} className="text-pos underline underline-offset-2">Bộ quy tắc</Link>.
           </p>
-          <Button onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>
+          <Button onClick={() => setAdding(true)} className={BAR_BUTTON}>
+            <PlusIcon />
+            Thêm vị thế giả định
+          </Button>
         </Card>
       ) : (
         <main className="flex flex-col gap-4 sm:gap-5">
