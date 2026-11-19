@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { parseCost } from "@/components/portfolio/HoldingDialog";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
-import { ApiError, deleteForwardPosition, sellForwardPosition, undoForwardSale } from "@/lib/api";
+import { ApiError, EXPORT_HREF, deleteForwardPosition, sellForwardPosition, setForwardNote, undoForwardSale } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { RULE_SETS_HREF, symbolHref } from "@/lib/market";
 import type { ForwardGroupTotal, ForwardMark, ForwardRow, ForwardSummary, ForwardTest } from "@/lib/types";
@@ -155,6 +155,99 @@ export function RuleChips({ row }: { row: ForwardRow }) {
 }
 
 export const SIDE_TEXT = { profit: "Chốt lãi", loss: "Chốt lỗ" } as const;
+/** Ghi chú lý do chốt tối đa bấy nhiêu ký tự, khớp `NOTE_MAX_CHARS` ở wyckoff/portfolio.py (#66) */
+export const NOTE_MAX = 500;
+
+/** Ô ghi chú lý do chốt (#66): dữ liệu riêng, không gửi AI, không vào tin cảnh báo. */
+function NoteField({ value, onChange, autoFocus }: { value: string; onChange: (v: string) => void; autoFocus?: boolean }) {
+  const over = value.length > NOTE_MAX;
+  return (
+    <label className="flex flex-col gap-1.5 text-[13px] text-muted">
+      <span className="flex justify-between gap-2">
+        Ghi chú lý do chốt (không bắt buộc)
+        <span className={cx("font-mono text-xs", over ? "text-neg" : "text-faint")}>{fmtInt(value.length)}/{fmtInt(NOTE_MAX)}</span>
+      </span>
+      <textarea
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        rows={2}
+        autoFocus={autoFocus}
+        aria-invalid={over}
+        placeholder="Ví dụ: thủng hỗ trợ của range, đủ mục tiêu P&F"
+        className={cx(
+          "min-h-16 w-full resize-y rounded-lg border border-line-strong bg-surface px-3 py-2 text-[14px] text-fg outline-none placeholder:text-faint focus:border-pos",
+          over && "border-neg!",
+        )}
+      />
+    </label>
+  );
+}
+
+/** Ghi chú của lệnh chốt đã ghi (#66): hiện, sửa hoặc xóa mà không phải bỏ lệnh chốt. */
+export function SaleNote({ note, save, onSaved }: { note: string | null; save: (note: string | null) => Promise<unknown>; onSaved: () => void }) {
+  const [editing, setEditing] = useState(false);
+  const [text, setText] = useState(note ?? "");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (text.length > NOTE_MAX) return setError(`Ghi chú tối đa ${fmtInt(NOTE_MAX)} ký tự.`);
+    setSaving(true);
+    setError(null);
+    try {
+      await save(text.trim() || null);
+      setEditing(false);
+      onSaved();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không lưu được ghi chú. Thử lại sau.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (editing) {
+    return (
+      <form onSubmit={submit} noValidate className="flex flex-col gap-2">
+        <NoteField value={text} onChange={setText} autoFocus />
+        {error && <p role="alert" className="m-0 text-neg">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" disabled={saving} onClick={() => { setEditing(false); setText(note ?? ""); setError(null); }}>Hủy</Button>
+          <Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu ghi chú"}</Button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className="flex items-start gap-2 text-[13px]">
+      {note ? (
+        <p className="m-0 min-w-0 flex-1 whitespace-pre-line break-words text-fg-2"><span className="text-muted">Ghi chú: </span>{note}</p>
+      ) : (
+        <p className="m-0 flex-1 text-faint">Chưa có ghi chú lý do chốt.</p>
+      )}
+      <Button variant="ghost" onClick={() => { setText(note ?? ""); setEditing(true); }} className="h-8 flex-none px-2.5 text-[13px]">
+        {note ? "Sửa ghi chú" : "Thêm ghi chú"}
+      </Button>
+    </div>
+  );
+}
+
+/** Nút tải CSV (#66): link thường, trình duyệt tải qua rewrite `/api/*` kèm cookie phiên. */
+export function ExportLink({ href, label = "Xuất CSV", title }: { href: string; label?: string; title?: string }) {
+  return (
+    <a
+      href={href}
+      download
+      title={title}
+      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line-strong px-3 text-[13px] text-fg-2 no-underline hover:bg-raised hover:text-fg"
+    >
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 4v11" /><path d="M7 10l5 5 5-5" /><path d="M5 20h14" />
+      </svg>
+      {label}
+    </a>
+  );
+}
 export const SELL_FIELD = "h-11 w-full rounded-lg border border-line-strong bg-surface px-3 font-mono text-[15px] text-fg outline-none focus:border-pos";
 
 /** Chốt lãi hoặc chốt lỗ bằng tay: ngày bán (mặc định phiên mới nhất) và giá bán (mặc định giá đóng cửa). Dùng cho vị thế
@@ -167,12 +260,13 @@ export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel
   asOf: string | null;
   close: number | null;
   side: "profit" | "loss";
-  submit: (sellDate: string | null, sellPrice: number | null) => Promise<unknown>;
+  submit: (sellDate: string | null, sellPrice: number | null, note: string | null) => Promise<unknown>;
   onCancel: () => void;
   onDone: () => void;
 }) {
   const [day, setDay] = useState(asOf ?? "");
   const [price, setPrice] = useState(close != null ? fmtPrice(close) : "");
+  const [note, setNote] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -180,10 +274,11 @@ export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel
     e.preventDefault();
     const p = price.trim() ? parseCost(price) : null;
     if (price.trim() && p === null) return setError("Giá bán phải lớn hơn 0, tính bằng nghìn đồng.");
+    if (note.length > NOTE_MAX) return setError(`Ghi chú tối đa ${fmtInt(NOTE_MAX)} ký tự.`);
     setSaving(true);
     setError(null);
     try {
-      await submit(day || null, p);
+      await submit(day || null, p, note.trim() || null);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
@@ -206,6 +301,7 @@ export function ManualSell({ title, buyDate, asOf, close, side, submit, onCancel
         </label>
       </div>
       <p className="m-0 text-xs text-faint">Bỏ trống giá thì lấy giá đóng cửa của ngày bán; ngày nghỉ lấy phiên kế tiếp. Lợi suất trừ chi phí khứ hồi như bán theo quy tắc.</p>
+      <NoteField value={note} onChange={setNote} />
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" disabled={saving} onClick={onCancel}>Hủy</Button>
@@ -415,20 +511,29 @@ function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; bus
           asOf={row.as_of ?? null}
           close={row.price ?? null}
           side={selling}
-          submit={(d, p) => sellForwardPosition(row.id, selling, d, p)}
+          submit={(d, p, n) => sellForwardPosition(row.id, selling, d, p, n)}
           onCancel={() => setSelling(null)}
           onDone={() => { setSelling(null); onChanged(); }}
         />
       )}
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
 
-      {row.sale && cmp && <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} />}
+      {row.sale && cmp && (
+        <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} saveNote={(n) => setForwardNote(row.id, n)} onChanged={onChanged} />
+      )}
     </article>
   );
 }
 
 /** Lệnh chốt đã ghi: lợi suất, so với bán ngay khi quy tắc đạt, so với giữ tiếp ở từng mốc, nút Bỏ lệnh chốt. */
-export function SaleBlock({ row, undoing, onUndo }: { row: ForwardRow; undoing: boolean; onUndo: () => void }) {
+export function SaleBlock({ row, undoing, onUndo, saveNote, onChanged }: {
+  row: ForwardRow;
+  undoing: boolean;
+  onUndo: () => void;
+  /** Lưu ghi chú lý do chốt (#66) */
+  saveNote: (note: string | null) => Promise<unknown>;
+  onChanged: () => void;
+}) {
   const cmp = row.comparison;
   if (!row.sale || !cmp) return null;
   return (
@@ -454,6 +559,7 @@ export function SaleBlock({ row, undoing, onUndo }: { row: ForwardRow; undoing: 
           <p className="m-0 text-xs text-faint">
             Chênh lệch = lệnh chốt trừ giữ tiếp tới mốc đó; dương: bán có lợi hơn, âm: giữ tiếp có lợi hơn (không phải lỗ). Đã {fmtInt(cmp.sessions_since_sale)} phiên kể từ ngày bán.
           </p>
+          <SaleNote key={row.sale.note ?? ""} note={row.sale.note} save={saveNote} onSaved={onChanged} />
           <div>
             <Button variant="ghost" disabled={undoing} onClick={onUndo}>{undoing ? "Đang bỏ…" : "Bỏ lệnh chốt"}</Button>
           </div>
@@ -505,6 +611,7 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
         <h1 className="m-0 w-full text-lg font-semibold sm:w-auto">Giả lập mua bán</h1>
         <span className={cx("text-[13px]", full ? "text-event" : "text-muted")}>{fmtInt(data.rows.length)}/{fmtInt(data.limit)} vị thế</span>
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
+          {data.rows.length > 0 && <ExportLink href={EXPORT_HREF.forward} title="Tải mọi vị thế giả định (đang giữ và đã chốt) kèm ghi chú, dạng CSV" />}
           <Button disabled={full} title={full ? "Đã đủ số vị thế giả định" : undefined} onClick={() => setAdding(true)}>Thêm vị thế giả định</Button>
         </div>
       </div>

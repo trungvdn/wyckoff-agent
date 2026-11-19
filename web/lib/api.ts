@@ -123,12 +123,24 @@ export function deleteForwardPosition(id: number) {
 }
 
 /** Chốt lãi hoặc chốt lỗ vị thế giả định bằng tay; bỏ trống ngày, giá: phiên mới nhất, giá đóng cửa. */
-export function sellForwardPosition(id: number, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null) {
+export function sellForwardPosition(id: number, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null, note: string | null = null) {
   return request<{ sell_date: string; sell_price: number }>(
     `${base()}/api/forward-test/${id}/sell`,
-    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice }),
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, note }),
   );
 }
+
+/** Sửa hoặc xóa ghi chú lý do chốt của vị thế giả định đã chốt (#66); null hoặc chuỗi rỗng là xóa. */
+export function setForwardNote(id: number, note: string | null) {
+  return request<{ id: number; note: string | null }>(`${base()}/api/forward-test/${id}/note`, jsonBody("PUT", { note }));
+}
+
+/** Link tải CSV (#66): trình duyệt tải qua rewrite `/api/*`, cookie phiên đi kèm. */
+export const EXPORT_HREF = {
+  holdings: "/api/portfolio/export/holdings",
+  closed: "/api/portfolio/export/closed",
+  forward: "/api/forward-test/export",
+} as const;
 
 /** Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp. */
 export function undoForwardSale(id: number) {
@@ -138,11 +150,16 @@ export function undoForwardSale(id: number) {
 
 /** Chốt lãi hoặc chốt lỗ một mã đang giữ (#61): `quantity` null là bán toàn bộ (mã rời Nắm giữ), nhỏ hơn số đang giữ là
  * bán một phần (#63, mã ở lại với số còn lại). */
-export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null, quantity: number | null = null) {
+export function closeHolding(symbol: string, side: "profit" | "loss", sellDate: string | null, sellPrice: number | null, quantity: number | null = null, note: string | null = null) {
   return request<{ id: number; sell_date: string; sell_price: number; quantity: number; remaining: number }>(
     `${base()}/api/portfolio/${encodeURIComponent(symbol)}/close`,
-    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, quantity }),
+    jsonBody("POST", { side, sell_date: sellDate, sell_price: sellPrice, quantity, note }),
   );
+}
+
+/** Sửa hoặc xóa ghi chú lý do chốt của một lệnh chốt ở Nắm giữ (#66). */
+export function setClosedNote(id: number, note: string | null) {
+  return request<{ id: number; note: string | null }>(`${base()}/api/portfolio/closed/${id}/note`, jsonBody("PUT", { note }));
 }
 
 /** Mua thêm một mã đang giữ (#65): cộng số lượng, giá vốn bình quân gia quyền; ngày mua đầu giữ nguyên. */

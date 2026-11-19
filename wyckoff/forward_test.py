@@ -21,7 +21,7 @@ import pandas as pd
 
 from wyckoff.backtest.exits import LOOKBACK, SMA_PERIODS, bars_from_frame
 from wyckoff.db import Conn, Database, add_column_step, sql_step
-from wyckoff.portfolio import PRICE_UNIT_VND, Holding, Rule, evaluate_rule, rule_label
+from wyckoff.portfolio import PRICE_UNIT_VND, Holding, Rule, clean_note, evaluate_rule, rule_label
 
 MAX_POSITIONS = 50      # số vị thế giả định tối đa của một người dùng; mọi hạng gói như nhau
 MAX_RULES = 10          # số quy tắc tối đa của một vị thế
@@ -75,6 +75,8 @@ MIGRATIONS = [
     sql_step(5, "cảnh báo tín hiệu vị thế giả định",
              "ALTER TABLE ft_positions ADD COLUMN IF NOT EXISTS signal_alerted INTEGER NOT NULL DEFAULT 0",
              "UPDATE ft_positions SET signal_alerted = 1 WHERE rule_signal_date IS NOT NULL"),
+    # #66: ghi chú lý do chốt của lệnh bán thủ công
+    add_column_step(6, "ghi chú lệnh chốt", "ft_positions", "sell_note", "TEXT"),
 ]
 
 MANUAL_RULE = "Bán thủ công"
@@ -107,6 +109,7 @@ class Sale:
     rule: str
     side: str
     manual: bool = False   # người dùng tự bấm Chốt lãi / Chốt lỗ, không phải quy tắc đạt
+    note: str | None = None   # ghi chú lý do chốt (#66): dữ liệu riêng, không gửi LLM, không vào tin cảnh báo
 
 
 @dataclass(frozen=True)
@@ -149,7 +152,8 @@ class ForwardTestStore:
         """Mới mua trước."""
         with self._connect() as c:
             rows = c.execute("SELECT id, symbol, quantity, buy_price, buy_date, created, checked_through, signal_date, "
-                             "sell_date, sell_price, sell_rule, sell_side, sell_manual, rule_signal_date, rule_signal_rule, rule_signal_side "
+                             "sell_date, sell_price, sell_rule, sell_side, sell_manual, rule_signal_date, rule_signal_rule, rule_signal_side, "
+                             "sell_note "
                              "FROM ft_positions WHERE user_key = ? "
                              "ORDER BY buy_date DESC, id DESC", (self.user,)).fetchall()
             rules = c.execute("SELECT id, position_id, kind, value, side, vol_min, min_sessions, period FROM ft_rules "
@@ -161,7 +165,7 @@ class ForwardTestStore:
             by_pos.setdefault(pid, []).append(Rule(int(r[0]), symbols.get(pid, ""), r[2], r[3], r[4], False, float(r[5]), int(r[6]), int(r[7])))
         out = []
         for r in rows:
-            sale = Sale(r[7], r[8], float(r[9]), r[10], r[11], bool(r[12])) if r[8] is not None else None
+            sale = Sale(r[7], r[8], float(r[9]), r[10], r[11], bool(r[12]), r[16]) if r[8] is not None else None
             sig = Signal(r[13], r[14] or "", r[15] or "loss") if r[13] is not None else None
             out.append(Position(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], r[6], sale, tuple(by_pos.get(int(r[0]), [])),
                                 sig))
@@ -216,16 +220,23 @@ class ForwardTestStore:
         """Ghi lệnh bán thủ công; vị thế đã có lệnh bán (hoặc không phải của mình) thì False."""
         with self._connect(write=True) as c:
             return c.execute("UPDATE ft_positions SET signal_date = ?, sell_date = ?, sell_price = ?, sell_rule = ?, sell_side = ?, "
-                             "sell_manual = 1 WHERE user_key = ? AND id = ? AND sell_date IS NULL",
-                             (sale.signal_date, sale.sell_date, sale.sell_price, sale.rule, sale.side, self.user,
-                              position_id)).rowcount > 0
+                             "sell_manual = 1, sell_note = ? WHERE user_key = ? AND id = ? AND sell_date IS NULL",
+                             (sale.signal_date, sale.sell_date, sale.sell_price, sale.rule, sale.side, clean_note(sale.note),
+                              self.user, position_id)).rowcount > 0
 
     def undo_manual_sale(self, position_id: int) -> bool:
-        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp."""
+        """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp; ghi chú lý do chốt (#66) bỏ theo."""
         with self._connect(write=True) as c:
             return c.execute("UPDATE ft_positions SET signal_date = NULL, sell_date = NULL, sell_price = NULL, sell_rule = NULL, "
-                             "sell_side = NULL, sell_manual = 0 WHERE user_key = ? AND id = ? AND sell_manual = 1",
+                             "sell_side = NULL, sell_manual = 0, sell_note = NULL WHERE user_key = ? AND id = ? AND sell_manual = 1",
                              (self.user, position_id)).rowcount > 0
+
+    def set_note(self, position_id: int, note: str | None) -> bool:
+        """Sửa hoặc xóa ghi chú lý do chốt (#66); vị thế chưa chốt, không có hoặc của người khác thì False."""
+        note = clean_note(note)
+        with self._connect(write=True) as c:
+            return c.execute("UPDATE ft_positions SET sell_note = ? WHERE user_key = ? AND id = ? AND sell_date IS NOT NULL",
+                             (note, self.user, position_id)).rowcount > 0
 
 
 # ------------------------------------------------------------------ tính toán
@@ -365,7 +376,7 @@ def position_row(p: Position, bars: list[dict[str, Any]], catalog: list[dict[str
         pl = int(round(cost_value * cmp["rule_ret_pct"] / 100))
         row.update(status="sold", value=cost_value + pl, pl=pl, pl_pct=cmp["rule_ret_pct"], comparison=cmp,
                    sale={"signal_date": sale.signal_date, "sell_date": sale.sell_date, "sell_price": sale.sell_price,
-                         "rule": sale.rule, "side": sale.side, "manual": sale.manual})
+                         "rule": sale.rule, "side": sale.side, "manual": sale.manual, "note": sale.note})
         return row
     if s is None:
         row.update(status="waiting", value=cost_value, pl=0, pl_pct=0.0)

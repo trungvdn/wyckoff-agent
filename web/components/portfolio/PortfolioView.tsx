@@ -10,6 +10,8 @@ import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { ExportLink } from "@/components/forward/ForwardTestView";
+import { EXPORT_HREF } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { ClosedHoldings, HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
@@ -500,7 +502,10 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
           />
         </section>
         <section aria-labelledby="holdings-h" className="flex flex-col gap-3 overflow-hidden sm:gap-0 sm:rounded-xl sm:border sm:border-line sm:bg-surface">
-          <h2 id="holdings-h" className="m-0 text-sm font-semibold sm:px-5 sm:pt-4 sm:pb-3">Các mã đang giữ</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 sm:px-5 sm:pt-3 sm:pb-2">
+            <h2 id="holdings-h" className="m-0 text-sm font-semibold">Các mã đang giữ</h2>
+            <ExportLink href={EXPORT_HREF.holdings} label="Xuất danh mục" title="Tải các mã đang giữ (số lượng, giá vốn, lãi/lỗ, giai đoạn), dạng CSV" />
+          </div>
           <HoldingsTable rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
           <HoldingCards rows={data.rows} picked={pickedRow.symbol} onPick={setPicked} onEdit={edit} onAddRule={addRule} onEditRule={editRule} onAttach={setAttachFor} onCloseHolding={(row, side) => setClosing({ row, side })} onBuy={setBuying} />
           <p className="m-0 text-xs text-faint sm:px-5 sm:pt-3 sm:pb-3.5">Lãi/lỗ chưa tính phí và thuế. Mức vô hiệu chỉ cho biết cấu trúc không còn hiệu lực, chưa phải tín hiệu bán đã kiểm chứng.</p>

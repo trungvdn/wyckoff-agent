@@ -6,6 +6,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  ExportLink,
   GroupTotal,
   ManualSell,
   RuleChips,
@@ -24,7 +25,7 @@ import { DisciplineCard } from "@/components/forward/DisciplineCard";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { parseQuantity } from "@/components/portfolio/HoldingDialog";
-import { ApiError, closeHolding, reopenClosed } from "@/lib/api";
+import { ApiError, EXPORT_HREF, closeHolding, reopenClosed, setClosedNote } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice } from "@/lib/format";
 import { symbolHref } from "@/lib/market";
 import type { ClosedHoldings, ForwardRow, HoldingOk } from "@/lib/types";
@@ -93,9 +94,9 @@ export function CloseDialog({ row, side, onClose, onDone }: { row: HoldingOk; si
           asOf={row.as_of}
           close={row.price}
           side={side}
-          submit={(d, p) => {
+          submit={(d, p, n) => {
             if (!valid) return Promise.reject(new ApiError(`Số lượng bán từ 1 tới ${fmtInt(row.quantity)} cp.`, 422));
-            return closeHolding(row.symbol, side, d, p, all ? null : qty);
+            return closeHolding(row.symbol, side, d, p, all ? null : qty, n);
           }}
           onCancel={() => ref.current?.close()}
           onDone={onDone}
@@ -188,7 +189,7 @@ function ClosedCard({ row, onChanged }: { row: ForwardRow; onChanged: () => void
         </>
       )}
       {row.rules.length > 0 && <RuleChips row={row} />}
-      <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} />
+      <SaleBlock row={row} undoing={undoing} onUndo={() => void undo()} saveNote={(n) => setClosedNote(row.id, n)} onChanged={onChanged} />
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
     </article>
   );
@@ -221,6 +222,9 @@ export function ClosedHistory({ data, onChanged }: { data: ClosedHoldings | null
 
   return (
     <div className="flex flex-col gap-3 sm:gap-4">
+      <div className="flex justify-end">
+        <ExportLink href={EXPORT_HREF.closed} label="Xuất lịch sử chốt" title="Tải mọi lệnh chốt kèm ghi chú, dạng CSV" />
+      </div>
       {total.cost > 0 && <GroupTotal t={total} sold />}
       <DisciplineCard d={data.summary.discipline} />
       {data.summary.sold > 0 && (

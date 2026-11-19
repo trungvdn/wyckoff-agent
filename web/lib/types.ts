@@ -581,7 +581,16 @@ export interface ForwardRow {
   pl_pct?: number;
   rules: ForwardRuleState[];
   /** Lệnh chốt thủ công (chốt lãi hoặc chốt lỗ) */
-  sale: { signal_date: string; sell_date: string; sell_price: number; rule: string; side: "profit" | "loss"; manual: boolean } | null;
+  sale: {
+    signal_date: string;
+    sell_date: string;
+    sell_price: number;
+    rule: string;
+    side: "profit" | "loss";
+    manual: boolean;
+    /** Ghi chú lý do chốt (#66), dữ liệu riêng */
+    note: string | null;
+  } | null;
   /** Lần đầu quy tắc đạt kể từ ngày mua, kèm lệnh bán theo quy tắc giả định (đã chốt: chỉ xét tới ngày chốt) */
   signal: ForwardSignal | null;
   /** Nhãn như trang Nắm giữ, theo phiên mới nhất; vị thế đã chốt luôn false */

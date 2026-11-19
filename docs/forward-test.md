@@ -150,6 +150,37 @@ trước lệnh. Chỉ bỏ được khi mã chưa đổi sau lệnh đó (chưa
 thì lệnh mua vẫn gắn với mã; xóa mã hoặc thêm lại mã như vị thế mới thì lệnh mua cũ bị xóa. Không tính vào số mã của gói; dữ
 liệu riêng, không gửi LLM hay Telegram.
 
+## Ghi chú lý do chốt
+
+Ghi chú lý do chốt (#66): hộp thoại Chốt lãi / Chốt lỗ ở Nắm giữ và ở Giả lập mua bán có ô "Ghi chú lý do chốt (không bắt
+buộc)", tối đa 500 ký tự (`NOTE_MAX_CHARS` trong `wyckoff/portfolio.py`), có xuống dòng. Server bỏ khoảng trắng hai đầu; ô trống
+lưu là không có ghi chú. Mỗi lệnh chốt trong thẻ Đã chốt hiện ghi chú kèm nút Sửa ghi chú (hoặc Thêm ghi chú), sửa hay xóa mà
+không phải bỏ lệnh chốt.
+
+- Lưu ở cột `note` của `user_closed_positions` (bước 16 của `portfolio.py`) và cột `sell_note` của `ft_positions` (bước 6 của
+  `forward_test.py`). Lệnh chốt có trước #66 không có ghi chú.
+- Bỏ lệnh chốt thì ghi chú mất theo: ở Nắm giữ lệnh chốt bị xóa, ở Giả lập mua bán `sell_note` về rỗng.
+- Dữ liệu riêng như số lượng, giá vốn: chỉ người tạo đọc và sửa được, không vào payload LLM, tin Telegram hay email (tin của #64
+  chỉ đọc mã và tín hiệu). Có test ở `tests/test_trade_notes.py`.
+
+## Xuất CSV
+
+Ba nút tải CSV (#66), chỉ chứa dữ liệu của người đang đăng nhập; server dựng file mỗi lần tải, không lưu lại:
+
+| Nút | File | Cột |
+|---|---|---|
+| Xuất danh mục (khối Các mã đang giữ ở Nắm giữ) | `danh-muc-<ngày>.csv` | Mã, Số lượng, Giá vốn, Ngày mua, Giá đóng cửa, Ngày giá, Giá trị vốn, Giá trị hiện tại, Lãi/lỗ (đồng và %), Giai đoạn, Pha, Cảnh báo, Lỗi dữ liệu |
+| Xuất lịch sử chốt (thẻ Đã chốt ở Nắm giữ) | `lich-su-chot-<ngày>.csv` | Ngày bán, Mã, Loại, Một phần, Số lượng bán, Giá vốn, Ngày mua, Giá bán, Giá trị vốn, Lợi nhuận sau chi phí (đồng và %), Quy tắc đạt đầu tiên và ngày đạt, Giữ tới hiện tại (%), Ghi chú |
+| Xuất CSV (Giả lập mua bán) | `gia-lap-mua-ban-<ngày>.csv` | Mã, Trạng thái, Số lượng, Giá mua, Ngày mua, Giá trị vốn, Loại chốt, Ngày bán, Giá bán, Giá đóng cửa gần nhất và ngày giá (vị thế đang giữ), Lãi/lỗ (đồng và %), Quy tắc đạt đầu tiên và ngày đạt, Giữ tới hiện tại (%), Ghi chú |
+
+- Định dạng cho Excel tiếng Việt: UTF-8 có BOM, phân cách `;`, số kiểu `1.725,36`, ngày `19/11/2026`. Giá tính bằng nghìn
+  đồng như trên trang, tiền tính bằng đồng. Excel đặt vùng tiếng Anh sẽ đọc sai số; khi đó nhập bằng Data > From Text/CSV và chọn
+  vùng Vietnamese.
+- Lãi/lỗ của mã đang giữ tính theo giá đóng cửa, chưa trừ chi phí; lệnh đã chốt trừ chi phí khứ hồi `backtest.cost_pct`, như
+  trên trang.
+- Ô chữ bắt đầu bằng `=`, `+`, `-`, `@` (ghi chú, tên quy tắc) được thêm `'` ở đầu để Excel không chạy như công thức.
+- Module `wyckoff/export_csv.py`; tên file chỉ có loại và ngày, không có mã hay số liệu.
+
 ## API
 
 | Method | Đường dẫn | Nội dung |
@@ -157,8 +188,12 @@ liệu riêng, không gửi LLM hay Telegram.
 | GET | `/api/forward-test` | `rows` (mỗi dòng có `exit`, `signal`, `sale`, `comparison`), `summary`, `limit`, `rule_limit`, `cost_pct`, `rule_catalog` (chỉ quy tắc theo giá), `rule_sets`, `as_of`, `notices`; lưu đệm tín hiệu và tiến độ quét |
 | POST | `/api/forward-test` | Thêm `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; 422 sai dữ liệu hoặc loại quy tắc chưa dùng được, 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế (404 nếu không phải của mình) |
-| POST | `/api/forward-test/{id}/sell` | Chốt thủ công `{side: "profit"\|"loss", sell_date?, sell_price?}`; 404 không phải của mình, 422 ngày sau hôm nay, 409 đã chốt |
-| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh chốt (404 nếu không có) |
+| POST | `/api/forward-test/{id}/sell` | Chốt thủ công `{side: "profit"\|"loss", sell_date?, sell_price?, note?}`; 404 không phải của mình, 422 ngày sau hôm nay hoặc ghi chú quá 500 ký tự, 409 đã chốt |
+| DELETE | `/api/forward-test/{id}/sell` | Bỏ lệnh chốt (404 nếu không có); ghi chú bỏ theo |
+| PUT | `/api/forward-test/{id}/note` | Sửa ghi chú lý do chốt `{note}` (null hoặc rỗng là xóa); 404 vị thế chưa chốt hoặc không phải của mình |
+| GET | `/api/forward-test/export` | CSV mọi vị thế giả định kèm ghi chú (#66) |
+| PUT | `/api/portfolio/closed/{id}/note` | Sửa ghi chú của một lệnh chốt ở Nắm giữ `{note}`; 404 không có hoặc không phải của mình |
+| GET | `/api/portfolio/export/holdings`, `/api/portfolio/export/closed` | CSV danh mục Nắm giữ, lịch sử chốt kèm ghi chú (#66); cần quyền danh mục như các route `/api/portfolio` khác |
 
 ## Giới hạn
 
