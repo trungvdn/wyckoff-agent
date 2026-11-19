@@ -278,3 +278,17 @@ def test_phan_quyen_va_tach_nguoi_dung(tmp_path, db_url, monkeypatch):
     assert c.delete("/api/broker/dnse").status_code == 204
     assert login(c).status_code == 200
     assert c.get("/api/broker/dnse").json()["connected"] is True              # người khác ngắt không ảnh hưởng admin
+
+
+def test_dnse_base_url_doc_tu_env_file(monkeypatch):
+    """serve.py không nạp .env vào os.environ: URL Sandbox ghi trong .env vẫn phải được dùng."""
+    from wyckoff import alerts, secret_files
+    from wyckoff.web.store import Settings
+    monkeypatch.delenv("WYCKOFF_DNSE_BASE_URL", raising=False)
+    monkeypatch.setattr(secret_files, "read_secret", lambda name, *a, **kw: None)
+    monkeypatch.setattr(alerts, "read_env_file", lambda path: {"WYCKOFF_DNSE_BASE_URL": "https://sb-openapi.dnse.com.vn/"})
+    assert Settings().dnse_base_url == "https://sb-openapi.dnse.com.vn"
+    monkeypatch.setattr(alerts, "read_env_file", lambda path: {})
+    assert Settings().dnse_base_url == "https://openapi.dnse.com.vn"
+    monkeypatch.setenv("WYCKOFF_DNSE_BASE_URL", "https://dnse.test")
+    assert Settings().dnse_base_url == "https://dnse.test"                   # biến môi trường được ưu tiên

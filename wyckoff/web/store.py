@@ -103,7 +103,9 @@ class Settings:
     llm_prices_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_LLM_PRICES") or None)
     llm_daily_budget_usd: float = field(default_factory=lambda: float(_auth_env("WYCKOFF_LLM_DAILY_BUDGET_USD") or "0"))
     # Kết nối DNSE chỉ đọc (#19, docs/broker-dnse.md); đổi sang https://sb-openapi.dnse.com.vn để thử bằng khóa Sandbox
-    dnse_base_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DNSE_BASE_URL", "https://openapi.dnse.com.vn").rstrip("/"))
+    # Đọc cả .env như biến đăng nhập: serve.py không nạp .env vào os.environ, khóa Sandbox cần đổi URL trên máy phát triển
+    dnse_base_url: str = field(default_factory=lambda: (_auth_env("WYCKOFF_DNSE_BASE_URL").strip()
+                                                        or "https://openapi.dnse.com.vn").rstrip("/"))
 
 
 def database(settings: Settings) -> Database:
