@@ -57,7 +57,7 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
                   spring_new_low_restart=False, spring_at_lowest_low=False, spring_test_below_support=False,
                   sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
                   sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
-                  st_spring_conflict=False)
+                  st_spring_conflict=False, sc_in_range_spring=False)
     assert replace(v3, ranges=Config().ranges, revision=off) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
@@ -1718,7 +1718,19 @@ def _scenarios() -> dict[str, tuple[pd.DataFrame, Config]]:
         "sc_low_vol": (_climax_frame(_STRONG_REACTION, volume_mult=1.8)[0], _low_vol_cfg(1.5)),
         "range_shallow_exit": (_frame(_range_closes(80) + [19.7, 19.6, 19.6, 19.65, 19.7, 20.3, 20.8, 21.2] + _range_closes(20)),
                                replace(_cfg(), ranges=replace(_cfg().ranges, shallow_exit_wait=10))),
+        "range_deep_negation": (_deep_negation_frame(), replace(_cfg(), ranges=replace(_cfg().ranges, shallow_exit_wait=10, deep_exit_negation=True))),
     }
+
+
+def _deep_negation_frame() -> pd.DataFrame:
+    """Range 20–22, phiên 81 thoát sâu (mở 19,40, close 18,80), phiên 82 là phiên cầu lấy lại thân nến (như tests/test_deep_exit_negation.py)."""
+    df = _frame(_range_closes(80) + [19.6, 18.8, 19.5, 19.6, 20.3, 20.8, 21.2] + _range_closes(20))
+    for i, o in {81: 19.4, 82: 18.7}.items():
+        df.iloc[i, df.columns.get_loc("open")] = o
+        df.iloc[i, df.columns.get_loc("high")] = max(o, df["close"].iloc[i]) + 0.05
+        df.iloc[i, df.columns.get_loc("low")] = min(o, df["close"].iloc[i]) - 0.05
+    df.iloc[82, df.columns.get_loc("volume")] = 2.5 * df["volume"].iloc[0]
+    return df
 
 
 # SC phiên 70, AR đầu phiên 79 (biết 82), dời lên đỉnh phiên 86 (biết 89), ST phiên 117
@@ -1749,7 +1761,7 @@ def test_ar_extend_trong_pipeline_va_khong_look_ahead() -> None:
                 assert now == hist[-1].status, (t, eid)
 
 
-@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit"])
+@pytest.mark.parametrize("name", ["demo", "demo_close", "return", "sos", "downtrend", "climax", "buying_climax", "demo_dist", "accumulation", "markup", "reacc", "dist", "ps", "ps_two", "utad", "ut_restart", "ut_again", "sow", "sow_fail", "sow_internal", "ar_extend", "spring_restart", "spring_test_below", "sc_multi", "sc_multi_vol", "sc_raw_volume", "sc_reclaim", "sc_reclaim_fail", "sc_low_vol", "range_shallow_exit", "range_deep_negation"])
 def test_no_lookahead(name: str) -> None:
     """Trạng thái tại phiên t trên dữ liệu đầy đủ = trạng thái cuối khi chạy trên dữ liệu cắt tại t."""
     df, cfg = _scenarios()[name]

@@ -57,6 +57,12 @@ class RangeConfig:
     # `shallow_exit_atr` ATR thì chờ tối đa `shallow_exit_wait` phiên; close quay lại trong range thì không thoát (Spring / UT)
     shallow_exit_wait: int = 0        # 0 = tắt: thoát ngay khi đủ exit_bars như cũ
     shallow_exit_atr: float = 1.5     # close vượt biên từ 1,5 ATR là thoát sâu: xác nhận ngay
+    # Phủ định cú thoát sâu (19/11/2026, v3: bật; chỉ có tác dụng khi shallow_exit_wait > 0): phiên thoát sâu chờ phiên sau;
+    # phiên sau là phiên cầu (cung với thoát lên) lấy lại toàn bộ thân nến thoát (close >= open phiên thoát, hoặc khóa trần;
+    # đối xứng với thoát lên) thì cú thoát sâu được tính như thoát nông, range chờ lấy lại như trên
+    deep_exit_negation: bool = False  # False = tắt: thoát sâu xác nhận ngay như cũ
+    negation_min_vol_ratio: float = 1.5   # phiên phủ định: volume >= 1,5 x TB20 ...
+    negation_close_pos: float = 0.7       # ... close ở 70% trên của biên độ phiên (thoát lên: 30% dưới)
     max_lookback: int = 250
     # Bối cảnh range: lợi suất `context_lookback` phiên trước phiên bắt đầu range
     context_lookback: int = 120
@@ -360,6 +366,9 @@ class RevisionConfig:
     sc_multi_wide_low_vol: bool = False    # ... xét cả phiên đủ biên độ SC một phiên nhưng thiếu volume; đo 16/11/2026 kém placebo, để tắt
     sc_multi_raw_volume: bool = False      # ... "phiên cuối volume lớn nhất chuỗi" so volume thật thay cho tỷ lệ TB20 (TB20 tăng trong chuỗi bán)
     sc_undercut_reclaim: bool = False # close thủng ngưỡng bác bỏ SC chờ phiên sau: phiên cầu lấy lại ngưỡng thì không bác bỏ, đáy vùng dời xuống
+    sc_in_range_spring: bool = False  # SC có đáy dưới hỗ trợ của range đang hoạt động, range lấy lại hỗ trợ (close >= support) trong
+                                      # `spring_max_bars` phiên trước khi xác nhận thoát: rũ bỏ trong range (Spring), không phải SC mới,
+                                      # bác bỏ tại phiên lấy lại (v3: true, 19/11/2026)
     sc_low_vol_min_ratio: float = 0.0 # SC một phiên đủ biên độ, volume từ mức này x TB20 nhưng chưa vượt `sc.min_vol_ratio`: chỉ xác nhận
                                       # bằng phản ứng tăng mạnh (không qua AR, giá ổn định); 0 = tắt (v3: 1,5)
     # PS (docs/event-definitions.md): close dưới SMA50, cửa sổ đỉnh 60 phiên theo `sc.trend_lookback`, độ dốc SMA theo `stage.slope_bars`

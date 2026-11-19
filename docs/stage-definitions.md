@@ -57,6 +57,20 @@ Cách dựng:
     | lên | hủy (lấy lại range) | 872 / 1.052 | – | +1,4 / +0,5 | 29,0 / 29,0 |
 
     Khoảng một phần tư số lần thoát bị hủy. Lần thoát vẫn đứng ngoài biên sau thời gian chờ đi tiếp theo chiều thoát rõ hơn placebo (xuống +3,5% so với +0,1%, lên +9,9% so với +6,7%) và rõ hơn nhóm bị hủy (xuống −3,4%, tức giá hồi lên; lên +1,4%). Trễ trung vị 2–3 phiên. Thoát xuống thoát sâu trên thị trường này thường hồi lại (−3,9%), placebo cũng vậy. Đây là số đo khám phá, chưa phải kiểm định; pha, giai đoạn và backtest của `Config()` không đổi.
+- **Phủ định cú thoát sâu** (từ 19/11/2026, `ranges.deep_exit_negation` bật trong `config/v3.yaml`, mặc định tắt; chỉ có tác dụng khi `shallow_exit_wait` > 0): phiên close vượt biên quá 1,5 ATR chưa được tính là thoát sâu ngay, mà chờ phiên sau. Phiên sau **phủ định** cú thoát xuống khi là phiên cầu lấy lại toàn bộ thân nến thoát: volume từ 1,5 lần TB20 (`negation_min_vol_ratio`), close ở 70% trên của biên độ phiên (`negation_close_pos`), close > open, và close >= open phiên thoát hoặc phiên khóa trần. Thoát lên đối xứng: phiên cung, close ở 30% dưới, close < open, close <= open phiên thoát hoặc khóa sàn. Bị phủ định thì cú thoát sâu tính như thoát nông: chờ tối đa 10 phiên lấy lại range như mục trên. Không bị phủ định thì xác nhận thoát tại phiên sau, nên phiên thoát sâu là phiên thứ ba của chuỗi thì xác nhận trễ 1 phiên so với trước. Quyết định tại phiên sau, không cần dữ liệu tương lai.
+  - Ví dụ GEE: TR 27/07/2026 (support 63,00, resistance 77,08). 14/09 giảm sàn close 57,24, quá 1,5 ATR dưới support; 15/09 tăng trần close 61,21 >= open 14/09 61,01, volume 1,61 lần TB20. Trước đây TR thoát xuống 15/09 và mở TR mới 30/09 (65,30–76,60) gần như trùng biên; nay 15/09 phủ định cú thoát, 17/09 close 65,00 lấy lại support nên TR 27/07 tiếp tục. Phiên 14/09 là SC trong lớp đánh giá lại, nhưng với `revision.sc_in_range_spring` (docs/event-definitions.md#sc-selling-climax) SC này bị bác bỏ 17/09 và Spring 15/09 của TR 27/07 xác nhận 17/09.
+  - Đo `python scripts/event_explore.py --event deepnegate --cache-dir output/h8/cache --workers 8` (19/11/2026, 311 mã), so với v3 khi tắt quy tắc này; lợi suất 60 phiên từ phiên thoát khi tắt, theo chiều thoát (dương = đi tiếp):
+
+    | Thoát | Khi bật | n, thật / placebo | Trễ (phiên, trung vị) | Lợi suất theo chiều thoát (%) | Close quay lại range sau 60 phiên (%) |
+    |---|---|---|---|---|---|
+    | xuống | giữ nguyên | 1.770 / 1.627 | 0 / 0 | −3,6 / −3,2 | 23,1 / 21,9 |
+    | xuống | xác nhận trễ | 1.586 / 1.807 | 1 / 1 | −0,4 / −3,8 | 19,0 / 22,2 |
+    | xuống | hủy (lấy lại range) | 88 / 106 | – | −3,6 / −8,6 | 24,7 / 28,3 |
+    | lên | giữ nguyên | 2.106 / 1.956 | 0 / 0 | +6,4 / +3,5 | 20,3 / 21,0 |
+    | lên | xác nhận trễ | 1.155 / 1.631 | 1 / 1 | +6,1 / +3,5 | 21,5 / 20,5 |
+    | lên | hủy (lấy lại range) | 78 / 107 | – | −0,1 / −1,0 | 39,5 / 24,8 |
+
+    Quy tắc chỉ hủy khoảng 2,5% số lần thoát (88 xuống, 78 lên), tỷ lệ gần placebo (khoảng 3%). Lần thoát xuống bị hủy không đi tiếp xuống (−3,6%, tức giá hồi lên), nhưng placebo còn hồi mạnh hơn (−8,6%), nên chưa vượt placebo. Lần thoát lên bị hủy quay lại range sau 60 phiên nhiều hơn placebo (39,5% so với 24,8%). Giá phải trả là gần một nửa số lần thoát sâu xác nhận trễ 1 phiên. Đây là số đo khám phá, chưa phải kiểm định; pha, giai đoạn và backtest của `Config()` không đổi.
 - **Dashboard và `run.py` dùng biên cấu trúc từ 16/11/2026** (`boundary: structural` trong `config/v3.yaml`), rồi biên lai cùng ngày (`boundary: close_support`, mục Biên lai bên dưới). Các mục "Số đo khám phá" khác trong tài liệu này và trong `docs/event-definitions.md`, `docs/revision-rules.md` đo trước ngày đó, trên biên theo pivot của close, chưa đo lại.
 - `boundary: pivot` (mặc định của `Config()`, dùng cho backtest, `config/h*.yaml`, test) giữ cách cũ: biên là swing cao nhất và thấp nhất. Với `pivot_source: high_low`, biên này đã gần trùng biên cấu trúc; với `pivot_source: close` (dashboard trước #52), biên là close cao nhất và thấp nhất của các pivot nên nằm trong thân nến.
 

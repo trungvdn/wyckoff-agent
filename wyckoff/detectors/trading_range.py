@@ -26,6 +26,10 @@ Duyệt từng phiên t:
   chưa xác nhận; chờ tối đa `shallow_exit_wait` phiên: close quay lại trong [support, resistance] thì range tiếp tục (cú xuyên là
   Spring / UT), close vượt biên quá `shallow_exit_atr` ATR hoặc hết hạn thì xác nhận thoát tại phiên đó. Trong lúc chờ range vẫn
   hoạt động, biên không đổi.
+  `deep_exit_negation` (cùng với `shallow_exit_wait` > 0): phiên close vượt biên quá `shallow_exit_atr` ATR chỉ được tính là thoát
+  sâu ở phiên sau, nếu phiên sau không phủ định nó. Phủ định cú thoát xuống: phiên sau có volume >= `negation_min_vol_ratio` x TB20,
+  close_pos >= `negation_close_pos`, close > open, và close >= open phiên thoát (hoặc khóa trần); đối xứng với thoát lên. Bị phủ
+  định thì cú thoát sâu tính như thoát nông (chờ lấy lại range như trên). Quyết định tại phiên sau, chỉ dùng dữ liệu đến đó.
 - Neo SC–AR (`anchors`): tại phiên AR xác nhận, nếu chưa có range và chiều cao <= max_height_atr * ATR_t thì mở range
   theo đáy SC và đỉnh AR, ưu tiên trước cách dựng từ swing.
 """
@@ -136,6 +140,23 @@ def detect_trading_ranges(
     high = df["high"].to_numpy(dtype=float) if structural else None
     low = df["low"].to_numpy(dtype=float) if structural else None
 
+    negation = cfg.deep_exit_negation and cfg.shallow_exit_wait > 0
+    if negation:
+        n_all = len(df)
+        opn = df["open"].to_numpy(dtype=float)
+        vr = df["vol_ratio"].to_numpy(dtype=float)
+        cp = df["close_pos"].to_numpy(dtype=float)
+        ceil_lock = df["ceiling_locked"].to_numpy(dtype=bool) if "ceiling_locked" in df.columns else np.zeros(n_all, dtype=bool)
+        floor_lock = df["floor_locked"].to_numpy(dtype=bool) if "floor_locked" in df.columns else np.zeros(n_all, dtype=bool)
+
+    def negated(d: int, t: int, direction: str) -> bool:
+        """Phiên t phủ định cú thoát sâu ở phiên d (= t - 1) theo chiều `direction`."""
+        if not vr[t] >= cfg.negation_min_vol_ratio:
+            return False
+        if direction == "down":
+            return bool(cp[t] >= cfg.negation_close_pos and close[t] > opn[t] and (close[t] >= opn[d] or ceil_lock[t]))
+        return bool(cp[t] <= 1 - cfg.negation_close_pos and close[t] < opn[t] and (close[t] <= opn[d] or floor_lock[t]))
+
     def acceptance(s_idx: int, t: int) -> dict[str, float]:
         seg = close[s_idx:t + 1]
         q = cfg.acceptance_quantile
@@ -151,6 +172,8 @@ def detect_trading_ranges(
     outside_count = 0
     pending: int | None = None      # phiên đủ exit_bars của cú thoát nông đang chờ xác nhận
     deep_run = False                # chuỗi ngoài biên hiện tại đã có close vượt biên quá shallow_exit_atr ATR
+    deep_cand: tuple[int, str | None] | None = None   # deep_exit_negation: phiên thoát sâu và chiều, chờ phiên sau phủ định
+    prev_deep = False
     last_end_idx = -1
 
     for t in range(n):
@@ -191,13 +214,18 @@ def detect_trading_ranges(
         direction = "up" if close[t] > active.resistance + thr else "down" if close[t] < active.support - thr else None
         deep = cfg.shallow_exit_wait > 0 and (close[t] > active.resistance + cfg.shallow_exit_atr * atr[t]
                                               or close[t] < active.support - cfg.shallow_exit_atr * atr[t])
+        if negation:
+            # Cú thoát sâu ở phiên trước được tính từ phiên này nếu không bị phủ định; cú thoát sâu ở phiên này chờ phiên sau
+            prev_deep = (deep_cand is not None and deep_cand[0] == t - 1 and deep_cand[1] == outside_dir
+                         and not negated(deep_cand[0], t, deep_cand[1]))
+            deep_cand = (t, direction) if deep else None
         if pending is not None:
             inside = close[t] >= active.support if outside_dir == "down" else close[t] <= active.resistance
             if inside:                          # lấy lại range: thoát nông thất bại, range tiếp tục
-                pending, outside_dir, outside_count, deep_run = None, None, 0, False
+                pending, outside_dir, outside_count, deep_run, deep_cand = None, None, 0, False, None
                 active = replace(active, end_idx=t, end_date=dates[t])
                 continue
-            deep = deep and direction == outside_dir
+            deep = prev_deep if negation else deep and direction == outside_dir
             if not deep and t - pending < cfg.shallow_exit_wait:
                 continue                        # vẫn chờ: end_idx giữ ở phiên trước chuỗi ngoài biên
             direction = outside_dir
@@ -207,6 +235,8 @@ def detect_trading_ranges(
             active = replace(active, end_idx=t, end_date=dates[t])
             continue
         else:
+            if negation:
+                deep = prev_deep and direction == outside_dir
             outside_count = outside_count + 1 if direction == outside_dir else 1
             deep_run = deep or (deep_run and direction == outside_dir)
             outside_dir = direction
@@ -219,7 +249,7 @@ def detect_trading_ranges(
             )
             ranges.append(ended)
             last_end_idx = ended.end_idx
-            active, outside_dir, outside_count, pending, deep_run = None, None, 0, None, False
+            active, outside_dir, outside_count, pending, deep_run, deep_cand = None, None, 0, None, False, None
 
     if active is not None:
         ranges.append(replace(active, end_idx=n - 1, end_date=dates[n - 1]))
