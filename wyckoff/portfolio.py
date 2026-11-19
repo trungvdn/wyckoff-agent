@@ -19,6 +19,18 @@ from wyckoff.fmt import vn_g, vn_num
 
 PRICE_UNIT_VND = 1000
 NEAR_RULE_PCT = 2.0   # giá còn cách ngưỡng không quá chừng này (%) thì báo "gần đạt"
+NOTE_MAX_CHARS = 500  # ghi chú lý do chốt (#66)
+
+
+def clean_note(note: str | None) -> str | None:
+    """Ghi chú lý do chốt (#66): bỏ khoảng trắng hai đầu, thống nhất xuống dòng; rỗng thì None. Dài quá `NOTE_MAX_CHARS`
+    thì ValueError (API đã kiểm trước)."""
+    if note is None:
+        return None
+    s = note.replace("\r\n", "\n").replace("\r", "\n").strip()
+    if len(s) > NOTE_MAX_CHARS:
+        raise ValueError(f"Ghi chú tối đa {NOTE_MAX_CHARS} ký tự.")
+    return s or None
 
 
 class PortfolioFull(ValueError):
@@ -114,6 +126,7 @@ class ClosedPosition:
     alerts_enabled: bool = True
     quantity_before: int | None = None   # số đang giữ trước lệnh này (#63); lệnh cũ của #61 là None (bán toàn bộ)
     partial: bool = False                # bán một phần: mã còn ở Nắm giữ, quy tắc ở lại với mã
+    note: str | None = None              # ghi chú lý do chốt (#66): dữ liệu riêng, không gửi LLM, không vào tin cảnh báo
 
 
 @dataclass(frozen=True)
@@ -291,7 +304,9 @@ def migrations(owner: str) -> list[Migration]:
                          quantity_after BIGINT NOT NULL,
                          cost_after DOUBLE PRECISION NOT NULL,
                          created TEXT NOT NULL)""",
-                     "CREATE INDEX IF NOT EXISTS user_holding_buys_user ON user_holding_buys (user_key, symbol)")]
+                     "CREATE INDEX IF NOT EXISTS user_holding_buys_user ON user_holding_buys (user_key, symbol)"),
+            # #66: ghi chú lý do chốt; lệnh cũ không có ghi chú
+            add_column_step(16, "ghi chú lệnh chốt", "user_closed_positions", "note", "TEXT")]
 
 
 MIGRATIONS = migrations(LOCAL_USER)   # cho tài liệu và script; store dùng migrations(owner) của chính nó
@@ -470,13 +485,14 @@ class PortfolioStore:
 
     # -------------------------------------------------------------- chốt lãi, chốt lỗ (#61)
     _CLOSED_COLS = ("id, symbol, quantity, cost, bought_on, sell_date, sell_price, side, signal_date, signal_rule, signal_side, "
-                    "rules_json, set_ids_json, alerts_enabled, quantity_before, partial")
+                    "rules_json, set_ids_json, alerts_enabled, quantity_before, partial, note")
 
     def close(self, symbol: str, sell_date: str, sell_price: float, side: str, signal: tuple[str, str, str] | None,
-              created: str, quantity: int | None = None) -> int | None:
+              created: str, quantity: int | None = None, note: str | None = None) -> int | None:
         """Chốt `quantity` cổ phiếu của mã (mặc định toàn bộ), ghi lịch sử kèm quy tắc và bộ quy tắc đang gắn. Bán toàn bộ thì
         bỏ mã khỏi Nắm giữ (thôi cảnh báo); bán một phần (#63) thì chỉ giảm số lượng, giá vốn, quy tắc, cảnh báo giữ nguyên.
-        Không giữ mã này thì None; số lượng ngoài khoảng 1 tới số đang giữ thì BadQuantity."""
+        Không giữ mã này thì None; số lượng ngoài khoảng 1 tới số đang giữ thì BadQuantity. `note`: ghi chú lý do chốt (#66)."""
+        note = clean_note(note)
         with self._connect(write=True) as conn:
             conn.lock(f"portfolio:{self.user}")
             h = conn.execute("SELECT quantity, cost, bought_on, alerts_enabled FROM user_holdings WHERE user_key = ? AND symbol = ?",
@@ -495,10 +511,10 @@ class PortfolioStore:
             snapshot = [{k: v for k, v in asdict(self._rule(r)).items() if k not in ("id", "symbol")} for r in rules]
             cid = conn.insert("INSERT INTO user_closed_positions (user_key, symbol, quantity, cost, bought_on, sell_date, sell_price, side, "
                               "signal_date, signal_rule, signal_side, rules_json, set_ids_json, alerts_enabled, created, "
-                              "quantity_before, partial) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                              "quantity_before, partial, note) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                               (self.user, symbol, sold, float(h[1]), h[2], sell_date, sell_price, side,
                                *(signal or (None, None, None)), json.dumps(snapshot, ensure_ascii=False), json.dumps(set_ids),
-                               int(h[3]), created, held, int(partial)))
+                               int(h[3]), created, held, int(partial), note))
             if partial:   # quy tắc lưu kèm chỉ để hiện và so sánh; mã, quy tắc, cảnh báo ở lại Nắm giữ
                 conn.execute("UPDATE user_holdings SET quantity = ? WHERE user_key = ? AND symbol = ?", (held - sold, self.user, symbol))
                 return int(cid)
@@ -518,8 +534,15 @@ class PortfolioStore:
             out.append(ClosedPosition(int(r[0]), r[1], int(r[2]), float(r[3]), r[4], r[5], float(r[6]), r[7],
                                       (r[8], r[9] or "", r[10] or "loss") if r[8] else None, rules,
                                       tuple(int(x) for x in json.loads(r[12] or "[]")), bool(r[13]),
-                                      None if r[14] is None else int(r[14]), bool(r[15])))
+                                      None if r[14] is None else int(r[14]), bool(r[15]), r[16]))
         return out
+
+    def set_note(self, closed_id: int, note: str | None) -> bool:
+        """Sửa hoặc xóa ghi chú của một lệnh chốt (#66); lệnh không có hoặc của người khác thì False."""
+        note = clean_note(note)
+        with self._connect(write=True) as conn:
+            return conn.execute("UPDATE user_closed_positions SET note = ? WHERE user_key = ? AND id = ?",
+                                (note, self.user, closed_id)).rowcount > 0
 
     def reopen(self, closed_id: int, limit: int | None = None) -> str | None:
         """Bỏ lệnh chốt. Bán toàn bộ: trả mã về Nắm giữ cùng quy tắc và bộ quy tắc (bộ đã xóa thì bỏ qua); đang giữ lại mã đó

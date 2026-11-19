@@ -12,7 +12,7 @@ import logging
 import math
 import re
 from contextvars import ContextVar
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Literal
@@ -39,8 +39,9 @@ from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, BadBuyDate, BadQuantity, DuplicateHolding,
                                DuplicateRule, DuplicateRuleSet, Holding, HoldingChanged, HoldingGone, PortfolioFull, PortfolioStore, Rule, RuleSet, RuleSetsFull,
-                               UnknownRuleSet, evaluate_rule, normalize_rule_side, normalize_rule_value, rule_label,
-                               validate_rule)
+                               UnknownRuleSet, NOTE_MAX_CHARS, clean_note, evaluate_rule, normalize_rule_side, normalize_rule_value,
+                               rule_label, validate_rule)
+from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
@@ -176,6 +177,12 @@ class ManualSale(BaseModel):
     side: Literal["profit", "loss"]
     sell_date: date | None = None
     sell_price: float | None = Field(default=None, gt=0, le=100_000)   # nghìn đồng
+    note: str | None = Field(default=None, max_length=NOTE_MAX_CHARS)   # lý do chốt (#66), dữ liệu riêng
+
+
+class SaleNote(BaseModel):
+    """Sửa hoặc xóa ghi chú lý do chốt (#66); null hoặc chuỗi rỗng là xóa."""
+    note: str | None = Field(default=None, max_length=NOTE_MAX_CHARS)
 
 
 class BuyMore(BaseModel):
@@ -889,7 +896,8 @@ def create_app(settings: Settings | None = None,
         signal = ft_scan(p, bars, tester.catalog, tester.sma_periods, until)[0]   # chỉ quy tắc theo giá, tới ngày chốt
         try:
             cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
-                             (signal.date, signal.rule, signal.side) if signal else None, today.isoformat(), body.quantity)
+                             (signal.date, signal.rule, signal.side) if signal else None, today.isoformat(), body.quantity,
+                             body.note)
         except BadQuantity as exc:   # số lượng đổi giữa lúc kiểm tra và lúc ghi
             raise HTTPException(422, "Số lượng bán không được lớn hơn số đang giữ.") from exc
         if cid is None:
@@ -898,9 +906,8 @@ def create_app(settings: Settings | None = None,
         return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side,
                 "quantity": sold, "remaining": h.quantity - sold}
 
-    @app.get("/api/portfolio/closed")
-    def closed_holdings() -> dict[str, Any]:
-        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Giả lập mua bán."""
+    def closed_rows() -> tuple[list[Any], list[dict[str, Any]]]:
+        """Lệnh chốt đã lưu và dòng tính được (cùng thứ tự): so với giữ tiếp, với bán theo quy tắc như Giả lập mua bán."""
         mine = my_portfolio()
         sets = {x.id: x.rules for x in mine.rule_sets()}
 
@@ -909,13 +916,44 @@ def create_app(settings: Settings | None = None,
 
         closed = mine.closed()
         positions = [Position(c.id, c.symbol, c.quantity, c.cost, c.bought_on, c.sell_date, checked_through=c.sell_date,
-                              sale=Sale(c.sell_date, c.sell_date, c.sell_price, MANUAL_RULE, c.side, True), rules=rules_of(c),
-                              signal=Signal(*c.signal) if c.signal else None)
+                              sale=Sale(c.sell_date, c.sell_date, c.sell_price, MANUAL_RULE, c.side, True, c.note),
+                              rules=rules_of(c), signal=Signal(*c.signal) if c.signal else None)
                      for c in closed]
         partial = {c.id: {"sold": c.quantity, "before": c.quantity_before} for c in closed if c.partial}   # #63
         rows = [{**r, "partial": partial.get(r["id"])} for r in forward_tester().rows(positions)]
+        return closed, rows
+
+    @app.get("/api/portfolio/closed")
+    def closed_holdings() -> dict[str, Any]:
+        """Lịch sử chốt: cùng dạng dòng và tổng hợp với thẻ Đã chốt của Giả lập mua bán."""
+        rows = closed_rows()[1]
         return {"rows": rows, "summary": forward_summary(rows), "cost_pct": cfg.backtest.cost_pct,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None)}
+
+    @app.put("/api/portfolio/closed/{closed_id}/note")
+    def closed_note(closed_id: int, body: SaleNote) -> dict[str, Any]:
+        """Sửa hoặc xóa ghi chú lý do chốt (#66) mà không phải bỏ lệnh chốt."""
+        if not my_portfolio().set_note(closed_id, body.note):
+            raise HTTPException(404, "Lệnh chốt không còn tồn tại.")
+        return {"id": closed_id, "note": clean_note(body.note)}
+
+    def csv_file(content: bytes, name: str) -> Response:
+        """File CSV tải về (#66): tên file chỉ có loại và ngày, không có dữ liệu danh mục; không lưu đệm."""
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date().isoformat()
+        return Response(content, media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}-{today}.csv"',
+                                 "Cache-Control": "no-store"})
+
+    @app.get("/api/portfolio/export/holdings")
+    def export_holdings() -> Response:
+        """Danh mục Nắm giữ ra CSV (#66), chỉ của người đang đăng nhập."""
+        return csv_file(holdings_csv(store.portfolio(my_portfolio())["rows"]), "danh-muc")
+
+    @app.get("/api/portfolio/export/closed")
+    def export_closed() -> Response:
+        """Lịch sử chốt của Nắm giữ ra CSV (#66), kèm ghi chú."""
+        closed, rows = closed_rows()
+        return csv_file(closed_csv(list(zip(closed, rows))), "lich-su-chot")
 
     @app.delete("/api/portfolio/closed/{closed_id}", status_code=204)
     def reopen_holding(closed_id: int) -> None:
@@ -1051,7 +1089,7 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, str(exc)) from exc
         except DataUnavailable as exc:
             raise HTTPException(exc.status, str(exc)) from exc
-        if not forward_store().sell_manually(position_id, sale):
+        if not forward_store().sell_manually(position_id, replace(sale, note=body.note)):
             raise HTTPException(409, "Vị thế này đã có lệnh bán giả định.")
         return {"sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": sale.side, "manual": True}
 
@@ -1060,6 +1098,21 @@ def create_app(settings: Settings | None = None,
         """Bỏ lệnh bán thủ công để vị thế được theo dõi tiếp."""
         if not forward_store().undo_manual_sale(position_id):
             raise HTTPException(404, "Vị thế không có lệnh bán thủ công.")
+
+    @app.put("/api/forward-test/{position_id}/note")
+    def forward_note(position_id: int, body: SaleNote) -> dict[str, Any]:
+        """Sửa hoặc xóa ghi chú lý do chốt của vị thế giả định đã chốt (#66)."""
+        if not forward_store().set_note(position_id, body.note):
+            raise HTTPException(404, "Vị thế không có lệnh chốt.")
+        return {"id": position_id, "note": clean_note(body.note)}
+
+    @app.get("/api/forward-test/export")
+    def export_forward() -> Response:
+        """Vị thế giả định (đang giữ và đã chốt) ra CSV (#66), chỉ của người đang đăng nhập."""
+        mine = forward_store()
+        positions = mine.list()
+        rows = forward_tester().rows(positions, mine)
+        return csv_file(forward_csv(list(zip(positions, rows))), "gia-lap-mua-ban")
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
