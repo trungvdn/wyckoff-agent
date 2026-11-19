@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 16/11/2026.
+Cập nhật: 19/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -94,6 +94,9 @@ Xếp theo thứ tự làm.
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
 | 69 | Khớp đồng bộ DNSE với lịch sử lệnh | Phần còn lại của #19: đọc `GET /accounts/{acc}/orders/history`, phần số lượng tăng thành lệnh Mua thêm (#65), phần giảm thành lệnh Chốt (#63) với ngày và giá khớp thật thay cho sửa thẳng số lượng, giá vốn ([kế hoạch](broker-dnse.md#đồng-bộ-vào-nắm-giữ)) | L | #19, #63, #65 |
+| 71 | Menu Danh mục gọn hơn | Sub menu bên trái dưới Danh mục (Nắm giữ, Theo dõi, Giả lập mua bán) chỉ mở khi đang ở một trang `/danh-muc/*`; ở trang khác chỉ còn mục Danh mục. Thêm Sổ lệnh (`/danh-muc/so-lenh`) vào sub menu, chỉ hiện với admin khi bật `WYCKOFF_DNSE_TRADING`, cùng điều kiện với tab Sổ lệnh của #20. Màn hình hẹp vẫn dùng được | S | #20 |
+| 72 | Đặt lệnh ở trang Cổ phiếu | Nút Mua, Bán ở `/co-phieu/[symbol]` mở form đặt lệnh của #20 với mã điền sẵn, dùng lại bước kiểm tra, hộp xác nhận, OTP và nhật ký lệnh. Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không đặt nút cạnh nhãn sự kiện theo kiểu gợi ý (mục Nguyên tắc). Cùng điều kiện với #20: chỉ admin, bật `WYCKOFF_DNSE_TRADING`, đã kết nối DNSE | M | #20 |
+| 73 | Cài đặt giao diện Sáng, Tối | Mục Cài đặt trong phần tài khoản (`/tai-khoan/cai-dat`): chọn giao diện Tối (hiện tại), Sáng hoặc Theo hệ thống. Cần bộ token màu sáng trong `app/globals.css` (hiện chỉ có `color-scheme: dark`), màu biểu đồ `lightweight-charts`, slide khóa học và trang in; lưu lựa chọn theo tài khoản và áp trước khi vẽ trang để không nháy màu. Mục Cài đặt là chỗ cho các tùy chọn cá nhân về sau | M | – |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
 | 5 | Tua lại theo thời gian | Xem hệ thống nói gì tại một ngày bất kỳ, so với nhãn đã đánh giá lại | M | – |
