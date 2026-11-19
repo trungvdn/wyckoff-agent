@@ -15,7 +15,7 @@ Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
 | Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
 |---|---|---|---|
 | 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống (từ 11/11/2026; trước đó VCI, KBS qua `vnstock` 5) | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
-| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48) |
+| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48); xong các mục bảo mật #23, #78–#82 |
 | 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
 
 Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](data-source.md).
@@ -118,6 +118,11 @@ Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-
 | 46 | Đối chiếu dữ liệu với công ty chứng khoán | Fetcher đã chuyển sang `vnstock` 6 (DNSE, dự phòng SSI) ngày 11/11/2026. Còn lại: so OHLCV, giá điều chỉnh, VN-Index với `cache/` cũ tải bằng VCI, KBS (`scripts/check_vnstock.py --compare-cache`), báo chênh lệch và ảnh hưởng tới swing, range, sự kiện | 2 | M | #21 |
 | 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
 | 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
+| 78 | Xác thực hai lớp | TOTP (app Authenticator) kèm mã khôi phục; bắt buộc với admin và với tài khoản đã kết nối DNSE hoặc đặt lệnh, tùy chọn với người dùng khác. Nhập lại mật khẩu hoặc mã TOTP trước thao tác nhạy cảm: kết nối, ngắt DNSE, đặt lệnh, đổi email, đổi mật khẩu | 3 | M | #34 |
+| 79 | Quản lý phiên và nhật ký bảo mật | Danh sách phiên đang đăng nhập (thiết bị, IP, lần dùng cuối), đăng xuất từ xa, phiên admin ngắn hơn. Nhật ký sự kiện bảo mật không chứa bí mật: đăng nhập, sai mật khẩu, đổi mật khẩu, bật tắt hai lớp, kết nối DNSE, đặt lệnh; email báo khi đăng nhập từ thiết bị mới. Người dùng xem được nhật ký của mình | 2 | M | – |
+| 80 | Quét bảo mật tự động | Thêm vào CI và `scripts/check.py`: `pip-audit`, `npm audit`, quét bí mật lỡ commit (gitleaks), quét image (Trivy), phân tích mã tĩnh (CodeQL hoặc Semgrep); Dependabot cho dependency. Lỗi mức cao thì check đỏ | 2 | S | – |
+| 81 | Hạ tầng production | Môi trường production tách khỏi staging, subscription trả phí thay Azure for Students. Postgres không có IP công khai (private endpoint), VM không mở SSH ra Internet (Bastion hoặc just-in-time), WAF và giới hạn tần suất ở Cloudflare cho route công khai. Sao lưu mã hóa, diễn tập khôi phục định kỳ; giám sát và cảnh báo khi lỗi 5xx tăng, dịch vụ ngừng hay đăng nhập bất thường | 3 | L | #21, #79 |
+| 82 | Đánh giá và ứng phó sự cố | Threat model cho đặt lệnh và token của người dùng; kiểm thử xâm nhập độc lập trước khi mở đăng ký. Kế hoạch ứng phó sự cố: thu hồi hàng loạt token DNSE, đổi `WYCKOFF_DATA_KEY`, khóa tài khoản, báo cơ quan quản lý và người dùng theo Nghị định 13/2023 (trong 72 giờ). Không phải chỉ là việc code | 3 | M | #48, #78, #81 |
 
 ## Chạy song song
 
