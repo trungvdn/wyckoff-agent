@@ -1,0 +1,213 @@
+"""Kết nối thử luồng market data WebSocket của DNSE (bước 0b của #70, nến đang hình thành). Chỉ đọc và in, không ghi database.
+
+    python scripts/dnse_stream_probe.py                          # HPG VNM FPT, 90 giây
+    python scripts/dnse_stream_probe.py HPG SZC --seconds 120 --save   # lưu message thô vào output/dnse_probe/
+
+Khóa đọc từ `WYCKOFF_DNSE_API_KEY`, `WYCKOFF_DNSE_API_SECRET` (biến môi trường hoặc `.env`); script không in giá trị khóa.
+Chạy trong giờ giao dịch (9:00-14:45) để trả lời ba câu hỏi:
+
+1. Khóa có quyền vào kênh market data không (auth và subscribe có lỗi không).
+2. Đăng ký xong có nhận ngay nến hiện tại không (thời gian tới message đầu của từng kênh, từng mã).
+3. `volume` của nến `ohlc.1D` là tổng cả ngày hay phần thay đổi (so với `totalVolumeTraded` của kênh `tick`).
+
+Giao thức theo https://developers.dnse.com.vn/docs/sdk/build_websocket/ (đọc ngày 19/11/2026).
+"""
+from __future__ import annotations
+
+import argparse
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import sys
+import time
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+from typing import Any
+from zoneinfo import ZoneInfo
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from wyckoff.alerts import load_env_file  # noqa: E402
+
+DEFAULT_URL = "wss://ws-openapi.dnse.com.vn/v1/stream?encoding=json"
+TZ = ZoneInfo("Asia/Ho_Chi_Minh")
+CONTROL_ACTIONS = {"welcome", "auth_success", "subscribed", "unsubscribed", "ping", "pong", "error",
+                   "connection_expired", "subscribe_success", "unsubscribe_success"}
+
+
+def auth_message(api_key: str, api_secret: str, now: float | None = None) -> dict[str, Any]:
+    """Ký `{api_key}:{timestamp}:{nonce}` bằng HMAC-SHA256 (hex); timestamp giây, nonce micro giây."""
+    now = time.time() if now is None else now
+    timestamp, nonce = int(now), str(int(now * 1_000_000))
+    signature = hmac.new(api_secret.encode(), f"{api_key}:{timestamp}:{nonce}".encode(), hashlib.sha256).hexdigest()
+    return {"action": "auth", "api_key": api_key, "signature": signature, "timestamp": timestamp, "nonce": nonce}
+
+
+def channels(symbols: list[str], board: str) -> list[dict[str, Any]]:
+    return [
+        {"name": "ohlc.1D.json", "symbols": symbols},
+        {"name": "ohlc.1W.json", "symbols": symbols},
+        {"name": f"security_definition.{board}.json", "symbols": symbols},
+        {"name": f"tick.{board}.json", "symbols": symbols},
+    ]
+
+
+def _ts(raw: Any) -> str:
+    try:
+        return datetime.fromtimestamp(float(raw), TZ).strftime("%d/%m/%Y %H:%M:%S")
+    except (TypeError, ValueError, OSError):
+        return str(raw)
+
+
+class Probe:
+    def __init__(self, symbols: list[str], save: Path | None) -> None:
+        self.symbols = symbols
+        self.t_subscribed: float | None = None
+        self.first: dict[tuple[str, str], float] = {}           # (loại, mã) -> giây sau khi subscribe
+        self.count: dict[tuple[str, str], int] = defaultdict(int)
+        self.last: dict[tuple[str, str], dict[str, Any]] = {}
+        self.errors: list[dict[str, Any]] = []
+        self.save = save
+
+    def kind(self, msg: dict[str, Any]) -> str:
+        if "resolution" in msg or {"open", "close"} <= msg.keys():
+            return f"ohlc.{msg.get('resolution', '?')}"
+        if "basicPrice" in msg:
+            return "security_definition"
+        if "matchPrice" in msg:
+            return "tick"
+        return f"T={msg.get('T', '?')}"
+
+    def on_data(self, msg: dict[str, Any]) -> None:
+        key = (self.kind(msg), str(msg.get("symbol", "?")))
+        if key not in self.first and self.t_subscribed is not None:
+            self.first[key] = time.monotonic() - self.t_subscribed
+        self.count[key] += 1
+        self.last[key] = msg
+        if self.save:
+            with self.save.open("a", encoding="utf-8") as f:
+                f.write(json.dumps(msg, ensure_ascii=False) + "\n")
+        kind, sym = key
+        if kind.startswith("ohlc"):
+            print(f"  {kind:<20} {sym:<5} t={_ts(msg.get('time'))} O={msg.get('open')} H={msg.get('high')} "
+                  f"L={msg.get('low')} C={msg.get('close')} V={msg.get('volume')} cập nhật={_ts(msg.get('lastUpdated'))}")
+        elif kind == "security_definition" and self.count[key] == 1:
+            print(f"  {kind:<20} {sym:<5} tham chiếu={msg.get('basicPrice')} trần={msg.get('ceilingPrice')} "
+                  f"sàn={msg.get('floorPrice')}")
+        elif kind == "tick" and self.count[key] <= 3:
+            print(f"  {kind:<20} {sym:<5} khớp={msg.get('matchPrice')} KL={msg.get('matchQtty')} "
+                  f"tổng KL={msg.get('totalVolumeTraded')}")
+
+    def summary(self) -> None:
+        print("\n=== Tổng kết ===")
+        if self.errors:
+            print("Lỗi từ server:")
+            for e in self.errors:
+                print(f"  {e.get('code')}: {e.get('message')}")
+        if not self.count:
+            print("Không nhận được message dữ liệu nào (ngoài giờ giao dịch, khóa không có quyền, hoặc sai kênh).")
+            return
+        print(f"{'Kênh':<22}{'Mã':<7}{'Số msg':>8}{'Msg đầu sau (s)':>18}")
+        for key in sorted(self.count):
+            first = self.first.get(key)
+            print(f"{key[0]:<22}{key[1]:<7}{self.count[key]:>8}{(f'{first:.1f}' if first is not None else '-'):>18}")
+        print("\nSo volume nến 1D với tổng KL của tick (bằng nhau => volume là tổng cả ngày):")
+        for sym in self.symbols:
+            bar, tick = self.last.get(("ohlc.1D", sym)), self.last.get(("tick", sym))
+            print(f"  {sym:<5} ohlc.1D volume={bar.get('volume') if bar else '-'}  "
+                  f"tick totalVolumeTraded={tick.get('totalVolumeTraded') if tick else '-'}")
+
+
+async def run(args: argparse.Namespace, api_key: str, api_secret: str) -> int:
+    from websockets.asyncio.client import connect
+    from websockets.exceptions import ConnectionClosed
+
+    save = None
+    if args.save:
+        out = ROOT / "output" / "dnse_probe"
+        out.mkdir(parents=True, exist_ok=True)
+        save = out / f"{datetime.now(TZ):%Y%m%d_%H%M%S}.jsonl"
+    probe = Probe(args.symbols, save)
+    deadline = time.monotonic() + args.seconds
+    authed = False
+
+    async with connect(args.url, open_timeout=15, ping_interval=25) as ws:
+        async def send(msg: dict[str, Any]) -> None:
+            await ws.send(json.dumps(msg))
+
+        try:
+            while (remaining := deadline - time.monotonic()) > 0:
+                try:
+                    raw = await asyncio.wait_for(ws.recv(), timeout=remaining)
+                except TimeoutError:
+                    break
+                msg = json.loads(raw)
+                action = msg.get("action") if isinstance(msg, dict) else None
+                if action in CONTROL_ACTIONS:
+                    if action == "welcome":
+                        print(f"Đã kết nối, session {msg.get('session_id')}")
+                        await send(auth_message(api_key, api_secret))
+                    elif action == "auth_success":
+                        authed = True
+                        print(f"Xác thực xong, giới hạn: {msg.get('rate_limit')}")
+                        await send({"action": "subscribe", "channels": channels(args.symbols, args.board)})
+                        probe.t_subscribed = time.monotonic()
+                        print(f"Đã gửi subscribe cho {', '.join(args.symbols)}, nghe {args.seconds} giây...\n")
+                    elif action == "ping":
+                        await send({"action": "pong", "timestamp": msg.get("timestamp")})
+                    elif action == "error":
+                        probe.errors.append(msg)
+                        print(f"Lỗi: {msg.get('code')}: {msg.get('message')}")
+                        if msg.get("code") in {"AUTH_FAILED", "AUTH_TIMEOUT"}:
+                            break
+                    elif action == "connection_expired":
+                        print("Server báo hết hạn kết nối")
+                        break
+                    else:
+                        print(f"[{action}] {json.dumps({k: v for k, v in msg.items() if k != 'action'}, ensure_ascii=False)}")
+                    continue
+                for item in msg if isinstance(msg, list) else [msg]:
+                    if isinstance(item, dict):
+                        probe.on_data(item)
+        except ConnectionClosed as e:
+            print(f"Server đóng kết nối: code={e.rcvd.code if e.rcvd else '?'} {e.rcvd.reason if e.rcvd else ''}")
+
+    probe.summary()
+    if save:
+        print(f"\nMessage thô: {save}")
+    return 0 if authed else 1
+
+
+def main() -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252, không in được tiếng Việt
+    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    p.add_argument("symbols", nargs="*", default=["HPG", "VNM", "FPT"], help="mã cổ phiếu (mặc định HPG VNM FPT)")
+    p.add_argument("--seconds", type=int, default=90, help="thời gian nghe (mặc định 90)")
+    p.add_argument("--board", default="G1", help="boardId cho security_definition và tick (mặc định G1)")
+    p.add_argument("--url", default=os.environ.get("WYCKOFF_DNSE_WS_URL", DEFAULT_URL))
+    p.add_argument("--save", action="store_true", help="lưu message dữ liệu thô vào output/dnse_probe/*.jsonl")
+    args = p.parse_args()
+    args.symbols = [s.upper() for s in args.symbols]
+
+    load_env_file(ROOT / ".env")
+    api_key, api_secret = os.environ.get("WYCKOFF_DNSE_API_KEY", ""), os.environ.get("WYCKOFF_DNSE_API_SECRET", "")
+    if not api_key or not api_secret:
+        print("Thiếu WYCKOFF_DNSE_API_KEY hoặc WYCKOFF_DNSE_API_SECRET trong môi trường hoặc .env", file=sys.stderr)
+        return 2
+    now = datetime.now(TZ)
+    if now.weekday() >= 5 or not (9 <= now.hour < 15):
+        print(f"Lưu ý: bây giờ là {now:%H:%M %d/%m/%Y}, ngoài giờ giao dịch nên có thể không có nến nào.\n")
+    try:
+        return asyncio.run(run(args, api_key, api_secret))
+    except KeyboardInterrupt:
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main())
