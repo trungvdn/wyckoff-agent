@@ -1,0 +1,4 @@
+# Test giao diện (roadmap #67, docs/ui-tests.md): cài thêm sau requirements-prod.txt, rồi `python -m playwright install chromium`.
+# Không đưa vào requirements-prod.txt: image Docker và job CI `python` không cần trình duyệt.
+playwright==1.65.1
+pytest
