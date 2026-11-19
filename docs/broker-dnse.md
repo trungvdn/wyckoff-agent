@@ -15,10 +15,13 @@ Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` t
   hiện một lần lúc tạo; tạo key mới hoặc thu hồi thì key cũ mất hiệu lực ngay. Hệ thống không dùng mật khẩu DNSE.
 - **Chữ ký:** mỗi yêu cầu gửi `X-API-Key`, `X-Aux-Date` (RFC 2822, UTC) và `X-Signature`:
   `Signature keyId="<key>",algorithm="hmac-sha256",headers="(request-target) x-aux-date",signature="<base64 đã URL-encode>",nonce="<uuid4 hex>"`.
-  Chuỗi ký là ba dòng nối bằng `\n`: `(request-target): get <đường dẫn kèm query>`, `x-aux-date: <ngày>`, `nonce: <nonce>`.
-- **Chỉ đọc không cần OTP.** Đặt, sửa, hủy lệnh cần thêm trading token lấy qua OTP (`/registration/*`). Client của
-  hệ thống chỉ có ba hàm GET, không gọi `/registration/*` hay route lệnh; test `test_client_chi_co_lenh_doc` và
-  `test_transport_that_chi_gui_get` giữ điều này. Đặt lệnh là #20, làm riêng.
+  Chuỗi ký là ba dòng nối bằng `\n`: `(request-target): <method> <đường dẫn, không kèm query>`, `x-aux-date: <ngày>`,
+  `nonce: <nonce>`. SDK ghi là ký cả query string, nhưng Sandbox trả 401 khi ký cả query và chấp nhận khi chỉ ký đường
+  dẫn (thử ngày 19/11/2026 với `GET /accounts/{acc}/positions?marketType=STOCK`).
+- **Chỉ đọc không cần OTP.** Đặt, sửa, hủy lệnh cần thêm trading token lấy qua OTP (`/registration/*`). Client
+  `DnseClient` chỉ có ba hàm GET, không gọi `/registration/*` hay route lệnh; test `test_client_chi_co_lenh_doc` và
+  `test_transport_that_chi_gui_get` giữ điều này. Đặt lệnh (#20) dùng client riêng, xem [Đặt lệnh](#đặt-lệnh-20).
+- **Vị thế:** đặc tả ghi danh sách nằm ở `positions`, Sandbox trả ở `deals`; client đọc cả hai.
 - **Endpoint dùng:**
 
   | Endpoint | Dùng cho |
@@ -86,6 +89,61 @@ Cần tính năng `broker` (hạng `paid`, `guest` và admin; `config/plans.yaml
 Mã lỗi: `dnse_not_connected`, `dnse_reconnect` (409, không đọc được khóa đã lưu), `dnse_auth` (400),
 `dnse_rate_limited` (429), `dnse_unavailable`, `dnse_error` (502), `data_key_missing` (503).
 
+## Đặt lệnh (#20)
+
+Đặt, sửa, hủy lệnh LO cổ phiếu ở trang Sổ lệnh (`/danh-muc/so-lenh`). Code: `wyckoff/dnse_trading.py` (client riêng,
+kiểm tra trước khi gửi, sổ lệnh), nhật ký và trading token trong `wyckoff/broker.py`, giao diện
+`components/portfolio/OrderBookView.tsx`.
+
+**Giới hạn:**
+
+- Chỉ admin (tài khoản chủ hệ thống), tắt mặc định: bật bằng `WYCKOFF_DNSE_TRADING=1`. Base URL không phải Sandbox
+  (`sb-openapi...`) thì phải có thêm `WYCKOFF_DNSE_TRADING_LIVE=1`, như cổng PayOS thu tiền thật. Production là việc
+  của giai đoạn 3.
+- Chỉ lệnh LO, `marketType=STOCK`, `orderCategory=NORMAL`, gói vay tiền mặt (`initialRate` = 1, trên Sandbox là
+  "GD Tiền mặt"). Không có lệnh thị trường, phái sinh, chốt lời/cắt lỗ tự động, đóng hay đảo vị thế.
+- Hệ thống không tự đặt lệnh theo tín hiệu và không gợi ý mua bán. Mỗi lệnh do người dùng nhập, qua bước kiểm tra
+  và hộp xác nhận, gửi kèm `{confirm: true}`. Mỗi người dùng tối đa 10 thao tác lệnh mỗi phút.
+
+**OTP và trading token:** đặt, sửa, hủy cần header `trading-token`, lấy bằng `POST /registration/trading-token`
+`{otpType: email_otp | smart_otp, passcode}`; Email OTP gửi bằng `POST /registration/send-email-otp`, Smart OTP lấy
+mã trong app DNSE. Token hiệu lực 8 giờ. Mã OTP chỉ đi qua một lần, không lưu, không ghi log. Token lưu bằng
+`SecretStore` (loại `dnse_trading_token`), hết hạn tính từ lúc lưu trừ 10 phút. DNSE trả 401/403 cho lệnh có token
+thì token bị xóa và giao diện xin OTP lại (409 `dnse_otp_required`). Ngắt kết nối xóa cả token.
+
+**Kiểm tra trước khi gửi** (`check_order`, server kiểm tra lại khi gửi; mục `fail` thì không gửi):
+
+| Mục | Nguồn | Khi thiếu dữ liệu |
+|---|---|---|
+| Lô 100 | Khối lượng | Luôn kiểm tra; lô lẻ chưa hỗ trợ |
+| Bước giá | Sàn niêm yết từ `GET /price/{symbol}/secdef` (`marketId`: STO HOSE, STX HNX, UPX UPCoM) | Chỉ kiểm tra bội số 10 đồng, ghi "Chưa kiểm tra được" |
+| Trần, sàn | `ceilingPrice`, `floorPrice` của `secdef` | "Chưa kiểm tra được" |
+| Sức mua, sức bán | `GET /accounts/{acc}/ppse` (`qmaxBuy`, `qmaxSell`) tại giá đặt | "Chưa kiểm tra được" |
+
+Sandbox không có `secdef` (404, thử ngày 19/11/2026) nên bước giá và trần/sàn để DNSE kiểm tra lần cuối. Giá trên
+giao diện tính bằng nghìn đồng, gửi DNSE bằng đồng (`27,05` thành `27050`). Sửa lệnh bỏ qua mục sức mua vì lệnh cũ đã
+giữ sức mua.
+
+**Nhật ký:** bảng `user_broker_orders` (bước 2 của migration `broker`) ghi mỗi lần đặt, sửa, hủy, kể cả lệnh bị chặn
+hay DNSE từ chối: tiểu khoản, mã lệnh, mã, chiều, giá (nghìn đồng), khối lượng, kết quả, lời báo, cờ Sandbox, thời
+điểm. Không có token. Dữ liệu riêng của người dùng; ngắt kết nối không xóa nhật ký.
+
+**Đồng bộ sau khi khớp:** lệnh khớp thì bấm Đồng bộ DNSE ở Nắm giữ như #19; không có đường tự ghi vào Nắm giữ.
+
+| Phương thức | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/broker/dnse/trading` | `{enabled, sandbox, connected, account_no, token_expires}`; người không phải admin nhận `enabled: false` |
+| POST | `/api/broker/dnse/otp` | `{confirm: true}`: DNSE gửi Email OTP |
+| POST | `/api/broker/dnse/trading-token` | `{otp_type: email \| smart, passcode, confirm: true}` → trạng thái; sai mã: 400 `dnse_otp_invalid` |
+| POST | `/api/broker/dnse/orders/check` | `{symbol, side: buy \| sell, price, quantity}` → `{checks, blocked, value, loan_package, reference, ceiling, floor, exchange, ...}`; không gửi lệnh |
+| POST | `/api/broker/dnse/orders` | Như trên kèm `confirm: true`: kiểm tra lại rồi gửi; mục `fail` thì 400 `dnse_order_blocked` |
+| GET | `/api/broker/dnse/orders` | `{orders, log, status}`: sổ lệnh hôm nay (giá nghìn đồng, giờ Việt Nam) và 50 dòng nhật ký mới nhất |
+| PUT | `/api/broker/dnse/orders/{id}` | `{price, quantity, confirm: true}`: sửa lệnh còn mở; mã và chiều lấy lại từ sổ lệnh DNSE |
+| POST | `/api/broker/dnse/orders/{id}/cancel` | `{confirm: true}`: hủy lệnh còn mở; lệnh đã đóng thì 409 `dnse_order_closed` |
+
+Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_required`, `dnse_no_cash_package`,
+`dnse_order_closed` (409), `dnse_order_not_found` (404), `dnse_otp_invalid`, `dnse_order_blocked` (400).
+
 ## Chạy trên server
 
 - Đặt `WYCKOFF_DATA_KEY` (trên Azure nằm trong Key Vault, [deploy.md](deploy.md#khóa-trong-key-vault)).
@@ -97,5 +155,7 @@ Mã lỗi: `dnse_not_connected`, `dnse_reconnect` (409, không đọc được k
 
 - `tests/test_dnse.py`: chữ ký, client chỉ GET, đọc vị thế (gộp, đổi đơn vị, mốc 9 chữ số lẻ, ngày theo giờ Việt
   Nam), xem trước, khóa mã hóa và tách người dùng, luồng API với DNSE giả, phân quyền.
+- `tests/test_dnse_trading.py` (#20): chữ ký và token của lệnh ghi, kiểm tra trước khi gửi, sổ lệnh, token hết hạn,
+  tắt mặc định, chặn ngoài Sandbox, chỉ admin, OTP và token không vào log, luồng đặt, sửa, hủy với DNSE giả.
 - `tests_ui/test_broker_ui.py`: kết nối ở `/tai-khoan/ket-noi`, đồng bộ ở `/danh-muc`; DNSE giả là máy chủ HTTP trên
   127.0.0.1 (`dnse_url` trong `tests_ui/conftest.py`).

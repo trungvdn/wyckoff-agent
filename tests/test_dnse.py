@@ -45,7 +45,7 @@ class FakeDnse:
             return self.status, b'{"code": "OA-009"}'
         m = re.search(r'keyId="([^"]+)".*signature="([^"]+)",nonce="([^"]+)"', headers["X-Signature"])
         key, sig, nonce = m.groups()
-        text = f"(request-target): get {path}\nx-aux-date: {headers['X-Aux-Date']}\nnonce: {nonce}"
+        text = f"(request-target): get {path.split('?')[0]}\nx-aux-date: {headers['X-Aux-Date']}\nnonce: {nonce}"
         want = base64.b64encode(hmac.new(SECRET.encode(), text.encode(), hashlib.sha256).digest()).decode()
         if key != KEY or headers["X-API-Key"] != KEY or urllib.parse.unquote(sig) != want:
             return 401, b'{"code": "OA-001"}'
@@ -173,8 +173,11 @@ def test_store_ma_hoa_va_tach_nguoi_dung(db):
 def admin(tmp_path, db_url, monkeypatch, *, data_key: bool = True):
     if data_key:
         monkeypatch.setenv("WYCKOFF_DATA_KEY", new_key())
-    else:
+    else:   # không đọc .env, /run/secrets thật của máy đang chạy test: máy phát triển có thể đã đặt khóa
+        from wyckoff import alerts, secret_files
         monkeypatch.delenv("WYCKOFF_DATA_KEY", raising=False)
+        monkeypatch.setattr(alerts, "read_env_file", lambda path: {})
+        monkeypatch.setattr(secret_files, "read_secret", lambda name, *a, **kw: None)
     c, mailer = make(tmp_path, db_url, dnse_base_url="https://dnse.test")
     fake = FakeDnse()
     c.app.state.dnse_transport = fake

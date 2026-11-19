@@ -177,6 +177,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET, PUT, DELETE | `/api/broker/dnse` | Kết nối DNSE chỉ đọc (#19): trạng thái, kết nối `{api_key, api_secret, confirm: true}` (kiểm tra với DNSE rồi mới lưu, mã hóa), ngắt kết nối. Không trả lại key hay secret ([chi tiết](broker-dnse.md#api)) |
 | GET, PUT | `/api/broker/dnse/accounts`, `/api/broker/dnse/account` | Tiểu khoản của key đã lưu; đổi tiểu khoản `{account_no}` |
 | GET, POST | `/api/broker/dnse/preview`, `/api/broker/dnse/sync` | Xem trước so DNSE với Nắm giữ (`rows`, `balances`); đồng bộ các mã đã chọn `{symbols, confirm: true}` |
+| GET | `/api/broker/dnse/trading` | Đặt lệnh qua DNSE (#20): `{enabled, sandbox, connected, account_no, token_expires}`; chỉ admin và máy chủ bật `WYCKOFF_DNSE_TRADING` mới `enabled` ([chi tiết](broker-dnse.md#đặt-lệnh-20)) |
+| POST | `/api/broker/dnse/otp`, `/api/broker/dnse/trading-token` | Gửi Email OTP `{confirm: true}`; đổi OTP lấy phiên đặt lệnh 8 giờ `{otp_type, passcode, confirm: true}` (mã OTP không lưu, token không trả về) |
+| POST | `/api/broker/dnse/orders/check`, `/api/broker/dnse/orders` | Kiểm tra lệnh LO `{symbol, side, price, quantity}` (lô 100, bước giá, trần/sàn, sức mua); gửi lệnh kèm `confirm: true`, mục không đạt thì 400 `dnse_order_blocked` |
+| GET, PUT, POST | `/api/broker/dnse/orders`, `/api/broker/dnse/orders/{id}`, `/api/broker/dnse/orders/{id}/cancel` | Sổ lệnh hôm nay và nhật ký; sửa `{price, quantity, confirm: true}`; hủy `{confirm: true}` |
 | GET | `/api/forward-test` | Giả lập mua bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |

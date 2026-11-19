@@ -50,13 +50,40 @@ def rfc2822_now() -> str:
 
 
 def sign(method: str, path: str, api_key: str, api_secret: str, *, date_value: str, nonce: str) -> dict[str, str]:
-    """Header xác thực cho một yêu cầu; `path` gồm cả query string. Giống `build_signature_headers` của SDK."""
+    """Header xác thực cho một yêu cầu, giống `build_signature_headers` của SDK. `path` **không** gồm query string:
+    SDK ghi là có, nhưng DNSE (Sandbox, thử ngày 19/11/2026) trả 401 khi ký cả query và chấp nhận khi chỉ ký đường dẫn."""
     parts = [f"(request-target): {method.lower()} {path}", f"{DATE_HEADER}: {date_value}", f"nonce: {nonce}"]
     raw = hmac.new(api_secret.encode(), "\n".join(parts).encode(), hashlib.sha256).digest()
     sig = urllib.parse.quote(base64.b64encode(raw).decode(), safe="")
     header = (f'Signature keyId="{api_key}",algorithm="hmac-sha256",headers="(request-target) {DATE_HEADER}",'
               f'signature="{sig}",nonce="{nonce}"')
     return {"X-API-Key": api_key, "X-Aux-Date": date_value, "X-Signature": header}
+
+
+def dnse_message(data: Any) -> str:
+    """Mã và lời báo lỗi DNSE gửi về (không chứa khóa), rút gọn để hiện cho người dùng."""
+    if not isinstance(data, dict):
+        return ""
+    code = str(data.get("code") or "").strip()
+    msg = str(data.get("message") or data.get("error") or "").strip()[:200]
+    return f"{code}: {msg}" if code and msg else code or msg
+
+
+def check_response(status: int, body: bytes) -> dict[str, Any]:
+    """JSON của một phản hồi DNSE; mã HTTP lỗi thành `DnseError` có `code` cho API của mình."""
+    try:
+        data = json.loads(body.decode("utf-8")) if body else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        data = {}
+    if status in (401, 403):
+        raise DnseAuthError("DNSE từ chối API key hoặc secret (sai, đã thu hồi hoặc chưa đăng ký Open API).",
+                            "dnse_auth", status)
+    if status == 429:
+        raise DnseError("DNSE đang giới hạn số yêu cầu. Thử lại sau ít phút.", "dnse_rate_limited", status)
+    if status >= 400:
+        detail = dnse_message(data)
+        raise DnseError(f"DNSE báo lỗi {status}{f' ({detail})' if detail else ''}.", "dnse_error", status)
+    return data if isinstance(data, dict) else {"data": data}
 
 
 # (url, headers) -> (status, body). Test thay bằng hàm giả, không gọi mạng.
@@ -89,24 +116,12 @@ class DnseClient:
 
     def _get(self, path: str, query: dict[str, str] | None = None) -> dict[str, Any]:
         full = path + ("?" + urllib.parse.urlencode(query) if query else "")
-        headers = sign("GET", full, self._key, self._secret, date_value=rfc2822_now(), nonce=uuid.uuid4().hex)
+        headers = sign("GET", path, self._key, self._secret, date_value=rfc2822_now(), nonce=uuid.uuid4().hex)
         try:
             status, body = self._transport(self._base + full, headers)
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
             raise DnseError("Không kết nối được DNSE. Thử lại sau.", "dnse_unavailable") from exc
-        try:
-            data = json.loads(body.decode("utf-8")) if body else {}
-        except (UnicodeDecodeError, json.JSONDecodeError):
-            data = {}
-        if status in (401, 403):
-            raise DnseAuthError("DNSE từ chối API key hoặc secret (sai, đã thu hồi hoặc chưa đăng ký Open API).",
-                                "dnse_auth", status)
-        if status == 429:
-            raise DnseError("DNSE đang giới hạn số yêu cầu. Thử lại sau ít phút.", "dnse_rate_limited", status)
-        if status >= 400:
-            code = data.get("code") if isinstance(data, dict) else None
-            raise DnseError(f"DNSE báo lỗi {status}{f' ({code})' if code else ''}.", "dnse_error", status)
-        return data if isinstance(data, dict) else {"data": data}
+        return check_response(status, body)
 
     def accounts(self) -> dict[str, Any]:
         """`GET /accounts`: họ tên, các tiểu khoản."""
@@ -120,7 +135,7 @@ class DnseClient:
         """`GET /accounts/{accountNo}/positions?marketType=STOCK`: vị thế cơ sở."""
         data = self._get(f"/accounts/{urllib.parse.quote(account_no, safe='')}/positions",
                          {"marketType": "STOCK", "pageSize": str(PAGE_SIZE)})
-        items = data.get("positions") or []
+        items = data.get("positions") or data.get("deals") or []   # đặc tả ghi `positions`, Sandbox trả `deals`
         return [p for p in items if isinstance(p, dict)]
 
 

@@ -12,6 +12,8 @@ export const WATCHLIST_HREF = "/danh-muc/theo-doi";
 export const RULE_SETS_HREF = "/danh-muc/bo-quy-tac";
 /** Giả lập mua bán trên vị thế giả định (#60): mục con của Danh mục, mọi người dùng. */
 export const FORWARD_TEST_HREF = "/danh-muc/kiem-tra-quy-tac-ban";
+/** Sổ lệnh DNSE (#20): đặt, sửa, hủy lệnh LO; chỉ admin, máy chủ bật WYCKOFF_DNSE_TRADING. */
+export const ORDER_BOOK_HREF = "/danh-muc/so-lenh";
 /** Mã lỗi 409 khi Nắm giữ hoặc Theo dõi đã đủ số mã của gói (#43). */
 export const LIMIT_CODES = ["portfolio_full", "watchlist_full"];
 export const STOCKS_HREF = "/co-phieu";
