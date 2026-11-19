@@ -102,6 +102,8 @@ class Settings:
     # Chi phí LLM (#41, docs/llm-usage.md): bảng giá, và trần chi phí toàn hệ thống mỗi ngày (USD, 0 là không đặt)
     llm_prices_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_LLM_PRICES") or None)
     llm_daily_budget_usd: float = field(default_factory=lambda: float(_auth_env("WYCKOFF_LLM_DAILY_BUDGET_USD") or "0"))
+    # Kết nối DNSE chỉ đọc (#19, docs/broker-dnse.md); đổi sang https://openapi-uat.dnse.com.vn để thử trên môi trường UAT
+    dnse_base_url: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DNSE_BASE_URL", "https://openapi.dnse.com.vn").rstrip("/"))
 
 
 def database(settings: Settings) -> Database:

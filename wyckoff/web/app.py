@@ -11,6 +11,7 @@ import json
 import logging
 import math
 import re
+import time
 from contextvars import ContextVar
 from dataclasses import asdict, replace
 from datetime import date, datetime
@@ -33,6 +34,7 @@ from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
+from wyckoff.broker import BrokerStore, apply_sync, build_preview
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
@@ -53,6 +55,8 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
+from wyckoff.dnse import DnseAuthError, DnseClient, DnseError, RemoteHolding, parse_accounts, parse_balances, parse_positions
+from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
                                   PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
                                   summary as forward_summary)
@@ -117,6 +121,24 @@ class PasswordBody(BaseModel):
 
 
 class ConfirmBody(BaseModel):
+    confirm: Literal[True]
+
+
+class DnseConnectBody(BaseModel):
+    """Kết nối DNSE chỉ đọc (#19): key, secret của chính người dùng; kiểm tra với DNSE trước khi lưu (mã hóa)."""
+    api_key: str = Field(min_length=8, max_length=200)
+    api_secret: str = Field(min_length=8, max_length=400)
+    account_no: str | None = Field(default=None, max_length=40)
+    confirm: Literal[True]
+
+
+class DnseAccountBody(BaseModel):
+    account_no: str = Field(min_length=1, max_length=40)
+
+
+class BrokerSyncBody(BaseModel):
+    """Mã được chọn ở bước xem trước; số lượng, giá vốn lấy lại từ ảnh chụp DNSE ở server, không nhận từ trình duyệt."""
+    symbols: list[str] = Field(min_length=1, max_length=200)
     confirm: Literal[True]
 
 
@@ -1011,6 +1033,125 @@ def create_app(settings: Settings | None = None,
         s = _symbol(symbol)
         if not my_watchlist().delete(s):
             raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
+
+    # Kết nối DNSE chỉ đọc (#19, docs/broker-dnse.md). Key, secret mã hóa bằng sealed.py, không route nào trả lại;
+    # số dư, vị thế là dữ liệu riêng, không gửi LLM hay Telegram. Ảnh chụp vị thế giữ SNAPSHOT_TTL_S giây theo người
+    # dùng: đồng bộ dùng lại đúng ảnh chụp vừa xem trước, không lấy số từ trình duyệt.
+    brokers = BrokerStore(db, owner, SecretStore(db, owner))
+    snapshots: dict[str, tuple[float, str, list[RemoteHolding], dict[str, Any]]] = {}
+    snapshot_ttl_s = 60.0
+    app.state.dnse_transport = None   # test thay bằng hàm giả, không gọi mạng
+
+    def my_broker() -> BrokerStore:
+        return brokers.for_user(current_user())
+
+    def dnse_client(api_key: str, api_secret: str) -> DnseClient:
+        return DnseClient(api_key, api_secret, settings.dnse_base_url, app.state.dnse_transport)
+
+    def dnse_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except DataKeyMissing as exc:
+            raise CodedError(503, "Máy chủ chưa đặt khóa dữ liệu (WYCKOFF_DATA_KEY) nên chưa lưu được khóa DNSE.",
+                             "data_key_missing") from exc
+        except SecretUnreadable as exc:
+            raise CodedError(409, "Không đọc được khóa DNSE đã lưu. Ngắt kết nối rồi kết nối lại.", "dnse_reconnect") from exc
+        except DnseAuthError as exc:
+            raise CodedError(400, str(exc), exc.code) from exc
+        except DnseError as exc:
+            raise CodedError(429 if exc.code == "dnse_rate_limited" else 502, str(exc), exc.code) from exc
+
+    def broker_status() -> dict[str, Any]:
+        link = my_broker().link()
+        if link is None:
+            return {"connected": False}
+        return {"connected": True, "broker": link.broker, "account_no": link.account_no, "key_tail": link.key_tail,
+                "connected_at": link.connected_at, "synced_at": link.synced_at}
+
+    def dnse_creds() -> tuple[str, str]:
+        creds = dnse_call(my_broker().credentials)
+        if creds is None:
+            raise CodedError(409, "Chưa kết nối DNSE.", "dnse_not_connected")
+        return creds[0].reveal(), creds[1].reveal()
+
+    def snapshot(refresh: bool = False) -> tuple[str, list[RemoteHolding], dict[str, Any]]:
+        user = current_user()
+        link = my_broker().link()
+        if link is None:
+            raise CodedError(409, "Chưa kết nối DNSE.", "dnse_not_connected")
+        cached = snapshots.get(user)
+        if cached and cached[1] == link.account_no and time.monotonic() - cached[0] < snapshot_ttl_s and not refresh:
+            return cached[1], cached[2], cached[3]
+        throttle(f"dnse:{user}", 10, 60, "Gọi DNSE quá nhiều lần.")
+        client = dnse_client(*dnse_creds())
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        remote = parse_positions(dnse_call(lambda: client.positions(link.account_no)), today)
+        balances = parse_balances(dnse_call(lambda: client.balances(link.account_no)))
+        snapshots[user] = (time.monotonic(), link.account_no, remote, balances)
+        return link.account_no, remote, balances
+
+    def account_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
+        return [{"id": a.id, "deal": a.deal} for a in parse_accounts(data)]
+
+    @app.get("/api/broker/dnse")
+    def dnse_status() -> dict[str, Any]:
+        return broker_status()
+
+    @app.put("/api/broker/dnse")
+    def dnse_connect(body: DnseConnectBody) -> dict[str, Any]:
+        """Kiểm tra key bằng `GET /accounts` rồi mới lưu; key sai thì không ghi gì."""
+        user = current_user()
+        throttle(f"dnse-connect:{user}", 5, 300, "Kết nối DNSE quá nhiều lần.")
+        key, secret = body.api_key.strip(), body.api_secret.strip()
+        accounts = account_rows(dnse_call(lambda: dnse_client(key, secret).accounts()))
+        if not accounts:
+            raise CodedError(400, "Tài khoản DNSE này chưa có tiểu khoản nào.", "dnse_no_account")
+        ids = [a["id"] for a in accounts]
+        if body.account_no and body.account_no not in ids:
+            raise CodedError(400, "Tiểu khoản không thuộc tài khoản DNSE này.", "dnse_bad_account")
+        chosen = body.account_no or ids[0]
+        at = datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds")
+        dnse_call(lambda: my_broker().connect(key, secret, chosen, at))
+        snapshots.pop(user, None)
+        return {**broker_status(), "accounts": accounts}
+
+    @app.get("/api/broker/dnse/accounts")
+    def dnse_accounts() -> dict[str, Any]:
+        key, secret = dnse_creds()
+        throttle(f"dnse:{current_user()}", 10, 60, "Gọi DNSE quá nhiều lần.")
+        return {"accounts": account_rows(dnse_call(lambda: dnse_client(key, secret).accounts()))}
+
+    @app.put("/api/broker/dnse/account")
+    def dnse_set_account(body: DnseAccountBody) -> dict[str, Any]:
+        if body.account_no not in [a["id"] for a in dnse_accounts()["accounts"]]:
+            raise CodedError(400, "Tiểu khoản không thuộc tài khoản DNSE này.", "dnse_bad_account")
+        my_broker().set_account(body.account_no)
+        snapshots.pop(current_user(), None)
+        return broker_status()
+
+    @app.delete("/api/broker/dnse", status_code=204)
+    def dnse_disconnect() -> None:
+        """Xóa key, secret và tiểu khoản. Mã đã đồng bộ ở lại Nắm giữ như nhập tay."""
+        snapshots.pop(current_user(), None)
+        my_broker().disconnect()
+
+    @app.get("/api/broker/dnse/preview")
+    def dnse_preview(refresh: bool = False) -> dict[str, Any]:
+        account_no, remote, balances = snapshot(refresh)
+        rows = build_preview(my_portfolio().list(), remote, my_broker().synced_symbols())
+        return {"account_no": account_no, "rows": rows, "balances": balances,
+                "limit": access.tier(current_user()).portfolio_max, "status": broker_status()}
+
+    @app.post("/api/broker/dnse/sync")
+    def dnse_sync(body: BrokerSyncBody) -> dict[str, Any]:
+        symbols = [_symbol(s) for s in body.symbols]
+        _, remote, _ = snapshot()
+        results = apply_sync(my_portfolio(), remote, symbols, access.tier(current_user()).portfolio_max,
+                             lambda s: store.get(s, "1D"))
+        done = [r["symbol"] for r in results if r["result"] in ("added", "updated", "unchanged")]
+        if done:
+            my_broker().mark_synced(done, datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds"))
+        return {"results": results, "status": broker_status()}
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:

@@ -3,7 +3,7 @@
 Mỗi gói thuộc một hạng (`tier` trong `config/plans.yaml`). Hạng quy định:
 - hạn mức hỏi Agent mỗi ngày, mỗi tháng (#41);
 - tính năng mở: `portfolio` (danh mục, quy tắc bán, cảnh báo), `screener` (lọc cổ phiếu, bộ lọc), `exercises`
-  (bài tập đánh dấu sự kiện);
+  (bài tập đánh dấu sự kiện), `broker` (kết nối DNSE chỉ đọc, #19);
 - các chương khóa học được đọc (`course_chapters`: danh sách số chương, hoặc `all`);
 - số mã tối đa: `portfolio_max` (Nắm giữ), `watchlist_max` (Theo dõi, #43); không ghi là không giới hạn.
 
@@ -32,6 +32,7 @@ FEATURES = {
     "portfolio": "Danh mục, quy tắc bán và cảnh báo",
     "screener": "Lọc cổ phiếu",
     "exercises": "Bài tập đánh dấu sự kiện",
+    "broker": "Kết nối DNSE",
 }
 COURSE = "course"   # yêu cầu đọc một chương khóa học; không khai báo trong `features`
 
@@ -124,7 +125,7 @@ _LESSON = re.compile(r"^/api/courses/[^/]+/(\d+)-[^/]+(/.*)?$")
 _CHAPTER = re.compile(r"^/api/courses/[^/]+/chapters/(\d+)(/.*)?$")
 _EXERCISES = re.compile(r"^/api/courses/[^/]+/exercises(/.*)?$")
 _PREFIXES = (("/api/portfolio", "portfolio"), ("/api/rules", "portfolio"), ("/api/rule-sets", "portfolio"), ("/api/alerts", "portfolio"),
-             ("/api/scan", "screener"), ("/api/filters", "screener"))
+             ("/api/scan", "screener"), ("/api/filters", "screener"), ("/api/broker", "broker"))
 
 
 def requirement(path: str) -> tuple[str, int | None] | None:

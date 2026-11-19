@@ -1123,7 +1123,7 @@ export interface Subscription {
 }
 
 /** Tính năng cần gói (#36, wyckoff/access.py: FEATURES) */
-export type PlanFeature = "portfolio" | "screener" | "exercises";
+export type PlanFeature = "portfolio" | "screener" | "exercises" | "broker";
 
 /** Quyền của người đang đăng nhập theo hạng gói (#36) */
 export interface Access {
@@ -1318,4 +1318,51 @@ export interface Invoice {
   gateway: string;
   reference: string | null;
   sandbox: boolean;
+}
+
+// Kết nối DNSE chỉ đọc (#19, wyckoff/broker.py, docs/broker-dnse.md) ------------------------------------
+
+export interface BrokerStatus {
+  connected: boolean;
+  broker?: "dnse";
+  account_no?: string;
+  /** 4 ký tự cuối của API key; API không bao giờ trả key hay secret */
+  key_tail?: string;
+  connected_at?: string;
+  synced_at?: string | null;
+}
+
+export interface BrokerAccount {
+  id: string;
+  deal: boolean;
+}
+
+export interface BrokerSide {
+  quantity: number;
+  cost: number; // nghìn đồng
+  bought_on: string;
+}
+
+export interface BrokerPreviewRow {
+  symbol: string;
+  /** add: chỉ có trên DNSE; update: khác số lượng hoặc giá vốn; same: khớp; missing: chỉ có trong Nắm giữ (không xóa) */
+  action: "add" | "update" | "same" | "missing";
+  remote: BrokerSide | null;
+  local: BrokerSide | null;
+  synced: boolean;
+}
+
+export interface BrokerPreview {
+  account_no: string;
+  rows: BrokerPreviewRow[];
+  /** Đồng; trường thiếu là null */
+  balances: Record<"totalCash" | "availableCash" | "withdrawableCash" | "totalDebt" | "cashDividendReceiving", number | null>;
+  limit: number | null;
+  status: BrokerStatus;
+}
+
+export interface BrokerSyncResult {
+  symbol: string;
+  result: "added" | "updated" | "unchanged" | "error";
+  message?: string;
 }

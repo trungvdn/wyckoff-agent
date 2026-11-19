@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -551,4 +551,37 @@ export function resetPassword(token: string, password: string) {
 
 export function getLegalDocs() {
   return request<LegalDocSummary[]>(`${base()}/api/legal`, { cache: "no-store" });
+}
+
+// Kết nối DNSE chỉ đọc (#19) ------------------------------------------------------
+
+export function getBrokerStatus(signal?: AbortSignal) {
+  return request<BrokerStatus>(`${base()}/api/broker/dnse`, { cache: "no-store", signal });
+}
+
+/** Kiểm tra key với DNSE rồi mới lưu (mã hóa ở server). */
+export function connectDnse(apiKey: string, apiSecret: string) {
+  return request<BrokerStatus & { accounts: BrokerAccount[] }>(`${base()}/api/broker/dnse`,
+    jsonBody("PUT", { api_key: apiKey, api_secret: apiSecret, confirm: true }));
+}
+
+export function getDnseAccounts() {
+  return request<{ accounts: BrokerAccount[] }>(`${base()}/api/broker/dnse/accounts`, { cache: "no-store" });
+}
+
+export function setDnseAccount(accountNo: string) {
+  return request<BrokerStatus>(`${base()}/api/broker/dnse/account`, jsonBody("PUT", { account_no: accountNo }));
+}
+
+export function disconnectDnse() {
+  return request<null>(`${base()}/api/broker/dnse`, { method: "DELETE" });
+}
+
+export function previewDnse(refresh = false) {
+  return request<BrokerPreview>(`${base()}/api/broker/dnse/preview${refresh ? "?refresh=true" : ""}`, { cache: "no-store" });
+}
+
+export function syncDnse(symbols: string[]) {
+  return request<{ results: BrokerSyncResult[]; status: BrokerStatus }>(`${base()}/api/broker/dnse/sync`,
+    jsonBody("POST", { symbols, confirm: true }));
 }

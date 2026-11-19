@@ -18,6 +18,7 @@ import { ACCOUNT_NOTIFY_HREF, symbolHref } from "@/lib/market";
 import type { ClosedHoldings, HoldingOk, HoldingRow, LevelRef, Portfolio, RuleItem } from "@/lib/types";
 import { AlertDialog, AlertToggle } from "./AlertControls";
 import { AttachSetsDialog } from "./AttachSetsDialog";
+import { BrokerSyncDialog } from "./BrokerSync";
 import { BuyDialog, BuyLog } from "./BuyMore";
 import { CloseButtons, CloseDialog, ClosedHistory, type CloseSide } from "./ClosedHistory";
 import { HoldingDialog, type DialogValue } from "./HoldingDialog";
@@ -361,6 +362,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
   const refresh = () => startTransition(() => router.refresh());
   const [dialog, setDialog] = useState<{ value: DialogValue | null } | null>(null);
   const [alertOpen, setAlertOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false); // đồng bộ từ DNSE (#19)
   const [ruleDialog, setRuleDialog] = useState<{ symbol: string; rule: RuleItem | null } | null>(null);
   const [attachFor, setAttachFor] = useState<HoldingRow | null>(null);
   const [pickedRaw, setPicked] = useState<string | null>(null);
@@ -374,6 +376,19 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
       {label}
     </Button>
   );
+  const syncButton = (className?: string) => (
+    <Button variant="ghost" onClick={() => setSyncOpen(true)} title="Đồng bộ mã đang giữ từ tài khoản DNSE" className={cx(BAR_BUTTON, className)}>
+      {/* Hai mũi tên vòng: đồng bộ */}
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8" />
+        <path d="M4 3v5h5" />
+        <path d="M4 13a8 8 0 0 0 14.3 4.9L20 16" />
+        <path d="M20 21v-5h-5" />
+      </svg>
+      <span className="max-sm:sr-only">Đồng bộ DNSE</span>
+    </Button>
+  );
+  const syncDialog = syncOpen && <BrokerSyncDialog onClose={() => setSyncOpen(false)} onDone={refresh} />;
   // Xuất CSV (#66) theo thẻ đang xem: Đang giữ -> danh mục, Đã chốt -> lịch sử chốt kèm ghi chú
   const exportButton = (closedOnly = false) =>
     tab === "closed" || closedOnly ? (
@@ -437,12 +452,14 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
         <PageBar showStatus={false}>
           <div className="flex gap-2 max-sm:w-full sm:ml-auto">
             {tab === "closed" && exportButton(true)}
+            {syncButton("flex-none max-sm:w-11 max-sm:px-0")}
             {addButton("Thêm mã", "max-sm:flex-1")}
           </div>
         </PageBar>
         {tabs}
         {tab === "closed" ? history : <p className="m-0 py-6 text-center text-muted">Không còn mã nào đang giữ.</p>}
         {form}
+        {syncDialog}
       </>
     );
   }
@@ -459,9 +476,13 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
           </svg>
           <h2 className="m-0 text-lg font-semibold">Chưa có mã nào trong danh mục</h2>
           <p className="m-0 max-w-[460px] text-fg-2">Thêm mã, số lượng, giá vốn và ngày mua để theo dõi lãi/lỗ, giai đoạn, pha và khoảng cách tới các mức giá.</p>
-          {addButton("Thêm mã đầu tiên", "mt-1")}
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            {addButton("Thêm mã đầu tiên")}
+            {syncButton()}
+          </div>
         </Card>
         {form}
+        {syncDialog}
       </>
     );
   }
@@ -488,6 +509,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
             <span className="max-sm:sr-only">Gửi thông báo</span>
           </Button>
           {exportButton()}
+          {syncButton("flex-none max-sm:w-11 max-sm:px-0")}
           {addButton("Thêm mã", "max-sm:flex-1")}
         </div>
       </PageBar>
@@ -546,6 +568,7 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
         />
       )}
       {alertOpen && <AlertDialog onClose={() => setAlertOpen(false)} />}
+      {syncDialog}
     </>
   );
 }
