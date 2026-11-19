@@ -60,7 +60,7 @@ function Modal({ label, onClose, children }: { label: string; onClose: () => voi
 
 // ------------------------------------------------------------------ OTP
 
-function OtpDialog({ onClose, onDone }: { onClose: () => void; onDone: (s: TradingStatus) => void }) {
+function OtpDialog({ sandbox, onClose, onDone }: { sandbox: boolean; onClose: () => void; onDone: (s: TradingStatus) => void }) {
   const [type, setType] = useState<"email" | "smart">("email");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
@@ -72,7 +72,7 @@ function OtpDialog({ onClose, onDone }: { onClose: () => void; onDone: (s: Tradi
     setError(null);
     try {
       await sendDnseOtp();
-      setNote("DNSE đã gửi mã OTP tới email của tài khoản.");
+      setNote(sandbox ? "Sandbox không gửi email thật: nhập mã 666666." : "DNSE đã gửi mã OTP tới email đăng ký tài khoản DNSE.");
     } catch (err) {
       setError(errMessage(err, "Không gửi được OTP.").message);
     } finally {
@@ -97,6 +97,11 @@ function OtpDialog({ onClose, onDone }: { onClose: () => void; onDone: (s: Tradi
       <p className="m-0 text-xs text-muted">
         Phiên đặt lệnh của DNSE hiệu lực 8 giờ. Mã OTP chỉ dùng một lần, hệ thống không lưu mã này.
       </p>
+      {sandbox && (
+        <p className="m-0 text-xs text-event">
+          Sandbox: DNSE không gửi OTP thật qua email hay app. Dùng mã cố định 666666 cho cả Email OTP và Smart OTP.
+        </p>
+      )}
       <form onSubmit={(e) => void verify(e)} className="flex flex-col gap-3">
         <fieldset className="m-0 flex flex-wrap gap-4 border-0 p-0">
           <legend className="sr-only">Phương thức OTP</legend>
@@ -532,6 +537,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
 
       {open?.kind === "otp" && (
         <OtpDialog
+          sandbox={status.sandbox}
           onClose={() => setOpen(null)}
           onDone={(s) => {
             setStatus(s);

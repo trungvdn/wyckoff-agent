@@ -113,7 +113,8 @@ class DnseTradingClient:
             if exc.status in (400, 401, 403):
                 raise DnseError("Mã OTP không đúng hoặc đã hết hạn.", "dnse_otp_invalid", exc.status) from exc
             raise
-        token = data.get("tradingToken")
+        # Sandbox trả `tradingToken` (thử ngày 20/11/2026); trang Sandbox của DNSE ghi ví dụ là `trading-token`
+        token = data.get("tradingToken") or data.get("trading-token")
         if not isinstance(token, str) or not token:
             raise DnseError("DNSE không trả trading token.", "dnse_error")
         return token

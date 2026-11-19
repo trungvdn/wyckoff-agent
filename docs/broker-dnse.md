@@ -107,7 +107,9 @@ kiểm tra trước khi gửi, sổ lệnh), nhật ký và trading token trong 
 
 **OTP và trading token:** đặt, sửa, hủy cần header `trading-token`, lấy bằng `POST /registration/trading-token`
 `{otpType: email_otp | smart_otp, passcode}`; Email OTP gửi bằng `POST /registration/send-email-otp`, Smart OTP lấy
-mã trong app DNSE. Token hiệu lực 8 giờ. Mã OTP chỉ đi qua một lần, không lưu, không ghi log. Token lưu bằng
+mã trong app DNSE; email là email đăng ký tài khoản DNSE. **Sandbox không gửi OTP thật**: dùng mã cố định `666666`
+cho cả `email_otp` và `smart_otp` (trang Sandbox của DNSE, đọc ngày 20/11/2026), hộp OTP nhắc mã này khi chạy Sandbox.
+Token trả ở `tradingToken` (trang Sandbox ghi ví dụ `trading-token`, client nhận cả hai). Token hiệu lực 8 giờ. Mã OTP chỉ đi qua một lần, không lưu, không ghi log. Token lưu bằng
 `SecretStore` (loại `dnse_trading_token`), hết hạn tính từ lúc lưu trừ 10 phút. DNSE trả 401/403 cho lệnh có token
 thì token bị xóa và giao diện xin OTP lại (409 `dnse_otp_required`). Ngắt kết nối xóa cả token.
 

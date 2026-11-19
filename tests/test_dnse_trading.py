@@ -113,6 +113,9 @@ def test_client_dat_lenh_ky_duong_dan_va_gui_token():
     with pytest.raises(ValueError):
         c.place("0001", TOKEN, symbol="HPG", side="BUY", price_vnd=27050, quantity=200, loan_package_id=8386)
     assert c.secdef("HPG") is None                                        # Sandbox không có secdef
+    assert c.trading_token("email_otp", OTP) == TOKEN
+    fake.ok = lambda body: (200, json.dumps({"trading-token": TOKEN} if "tradingToken" in body else body).encode())
+    assert c.trading_token("smart_otp", OTP) == TOKEN                   # tên trường như ví dụ trên trang Sandbox
     assert KEY not in repr(c) and SECRET not in repr(c)
 
 
