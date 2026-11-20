@@ -52,7 +52,7 @@ def update_symbol(symbol: str, cfg: Config, *, cache_dir: str | Path = "cache",
                   on_wait: Callable[[int, float, Exception], None] | None = None) -> None:
     """Cập nhật tăng dần nến ngày của một mã vào cache; hết hạn mức theo phút thì chờ rồi thử lại."""
     from wyckoff.data.cache import cache_path, load_cache
-    from wyckoff.data.fetcher import vnstock_index_source
+    from wyckoff.data.fetcher import index_price_source
     from wyckoff.data.loader import with_rate_limit_retry
 
     cached = load_cache(cache_path(Path(cache_dir), symbol))
@@ -61,9 +61,7 @@ def update_symbol(symbol: str, cfg: Config, *, cache_dir: str | Path = "cache",
              else warmup_start(DEFAULT_START["1D"], cfg.data.warmup_bars))
     kw: dict[str, Any] = {}
     if is_index(symbol, cfg):
-        kw = {"check_limits": False, "source_fn": vnstock_index_source(
-            cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days,
-            fallback_sources=cfg.data.fallback_sources)}
+        kw = {"check_limits": False, "source_fn": index_price_source(cfg.data, cfg.market.index_source)}
     with_rate_limit_retry(lambda: get_ohlcv(symbol, start, cache_dir=Path(cache_dir), cfg=cfg.data, **kw), on_wait=on_wait)
 
 
@@ -121,10 +119,9 @@ def run_analysis(symbol: str, tf: str, cfg: Config, **kw: Any) -> AnalysisResult
 def load_index(bench: str, cfg: Config, *, start: str, end: str | None = None, cache_dir: str = "cache",
                refresh: bool = False) -> pd.DataFrame:
     """OHLCV ngày của chỉ số `bench`, gồm phần khởi động đủ cho SMA dài."""
-    from wyckoff.data.fetcher import vnstock_index_source
+    from wyckoff.data.fetcher import index_price_source
 
-    src = vnstock_index_source(cfg.market.index_source, cfg.data.chunk_days, cfg.data.coverage_tolerance_days,
-                               fallback_sources=cfg.data.fallback_sources)
+    src = index_price_source(cfg.data, cfg.market.index_source)
     return get_ohlcv(bench, warmup_start(start, max(cfg.data.warmup_bars, cfg.market.sma_slow)), end,
                      cache_dir=cache_dir, source_fn=src, cfg=cfg.data, refresh=refresh, check_limits=False)
 

@@ -4,10 +4,52 @@ Cập nhật: 11/11/2026. Tài liệu này phục vụ việc "Quyết định n
 
 ## Hiện trạng
 
+- Từ 20/11/2026, cấu hình của dashboard và script đồng bộ lấy giá thẳng từ DNSE Open API, `vnstock` chỉ còn là dự phòng ([Nguồn DNSE trực tiếp](#nguồn-dnse-trực-tiếp)).
 - Từ 11/11/2026, giá lấy qua `vnstock` 6, nguồn chính DNSE, dự phòng SSI, cả cổ phiếu và VN-Index (`wyckoff/data/fetcher.py`). Trước đó dùng `vnstock` 5.x với nguồn VCI, KBS; `cache/` hiện có được tải bằng nguồn cũ.
 - `vnstock` 6.0.0 bỏ `Quote`, `Vnstock`, `Listing` và các nguồn VCI, KBS. Nguồn còn lại là Open API chính thức của công ty chứng khoán (`dnse`, `ssi`, `tcbs`, `fhsc`), mỗi nguồn cần khóa của chính người dùng (`vnstock-oapi keys set <nguồn>`). Điều khoản DNSE mà `vnstock-oapi` tóm tắt (§2(đ)): dữ liệu chỉ phục vụ mục đích của chính khách hàng, không cung cấp cho bên thứ ba khi chưa được DNSE chấp thuận bằng văn bản.
 - `cache/` có 321 file `*_1D.csv`, khoảng 31 MB, lịch sử từ 11/2016 (đếm ngày 11/11/2026). Giá đã điều chỉnh, tính bằng nghìn đồng.
 - Từ 24/09/2026, PyPI để `vnstock` ở trạng thái `quarantined`, nên máy mới không cài được bằng `pip`. Server chỉ đọc CSV, không cần gói này ([deploy](deploy.md)).
+
+## Nguồn DNSE trực tiếp
+
+Từ 20/11/2026 (#46), dashboard, `scripts/sync_cache.py` và `scripts/scan_market.py` (cấu hình `config/v3.yaml`,
+`data.provider: dnse`) lấy giá ngày thẳng từ `GET /price/ohlc` của DNSE Open API (`wyckoff/data/dnse_ohlc.py`), không qua
+`vnstock`. Nguồn `dnse` của `vnstock` cũng gọi đúng endpoint này; đi thẳng thì bỏ được lõi Rust đóng của `vnstock` chạy
+chung tiến trình với khóa và các lần gọi về `vnstocks.com`. `Config()`, `config/default.yaml` và `backtest.py` vẫn dùng
+`vnstock` để giữ hành vi cũ.
+
+**Khóa.** Dùng chung khóa market data production của nến realtime (#70): `WYCKOFF_DNSE_MD_API_KEY`,
+`WYCKOFF_DNSE_MD_API_SECRET` (biến môi trường hoặc `.env`). DNSE chỉ cấp một khóa production tại một thời điểm, nên đổi
+khóa chỉ sửa `.env` (và Key Vault khi lên Azure). Khóa không còn nằm trong Windows Credential Manager như khi đặt bằng
+`vnstock-oapi keys set`.
+
+**Số đo ngày 20/11/2026** (`scripts/check_dnse_data.py`, khóa production):
+
+| Điểm | Kết quả |
+|---|---|
+| Lịch sử | Một lần gọi trả trọn lịch sử: cổ phiếu từ 03/2012, VNINDEX từ 01/2010, VN30 từ 05/2020; dưới 1 giây mỗi lần |
+| Chỉ số | Gửi `type=INDEX`; `type=STOCK` với VNINDEX trả 400 `invalid symbol` |
+| Điều chỉnh giá | Đã điều chỉnh. Tỉ lệ close `cache/`/DNSE của 19 mã trong năm 2026 nằm trong 0,9991–1,0005, khớp hoàn toàn từ 08/2023 |
+| Khối lượng | Cổ phiếu khớp 1:1; VNINDEX khoảng 0,92–0,93 lần `cache/` (định nghĩa khối lượng chỉ số khác) |
+| Tần suất | 40 lần gọi liên tiếp trong 6,4 giây, không bị chặn; 320 mã khoảng 1 phút |
+
+**Chênh lệch với `cache/` cũ** (tải bằng VCI, KBS): BSR lệch khoảng 10% giai đoạn 2018–2022 (cách điều chỉnh khác);
+`cache/` của VHM có 155 phiên 2016–2017 trước khi VHM niêm yết (05/2018), nhiều khả năng của mã cũ trùng tên; VNINDEX trên
+DNSE thiếu 33 phiên cũ (gần nhất 12/08/2024). Đổi nguồn không ghi đè lịch sử đã có: `get_ohlcv` chỉ tải phần mới và
+nối vào khi vùng chồng lấn khớp. Khi có sự kiện quyền, vùng chồng lấn lệch thì tải lại trọn lịch sử từ DNSE (một lần
+gọi), nên lịch sử cũ của mã đó theo DNSE và kết quả backtest có thể dịch nhẹ.
+
+**Dự phòng.** DNSE lỗi (mạng, khóa) thì thử `vnstock` nếu máy có cài (`data.vnstock_fallback`, mặc định bật). Có dữ
+liệu DNSE thì dùng luôn dù mã niêm yết sau ngày bắt đầu, không rơi sang `vnstock`. Sau khoảng hai tuần chạy ổn thì tắt
+dự phòng, bỏ `vnstock` khỏi `requirements.txt` và xóa khóa cũ bằng `vnstock-oapi keys delete dnse`. `wyckoff/backtest/universe.py`
+(danh sách rổ VN30) vẫn dùng `vnstock`; DNSE có `/market/instruments` để thay sau.
+
+Kiểm tra trước khi đồng bộ:
+
+```bash
+python scripts/check_dnse_data.py HPG FPT VNINDEX     # khóa, độ phủ, độ khớp với cache/
+python scripts/check_dnse_data.py --all --since 2025-01-01
+```
 
 ## Vì sao phải quyết định
 

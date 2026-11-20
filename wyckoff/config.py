@@ -13,6 +13,8 @@ T = TypeVar("T")
 @dataclass(frozen=True)
 class DataConfig:
     offline: bool = False               # chỉ đọc CSV đã đồng bộ, không gọi nguồn dữ liệu (server, docs/deploy.md)
+    provider: str = "vnstock"           # vnstock | dnse (DNSE Open API trực tiếp, #46; config/v3.yaml dùng dnse)
+    vnstock_fallback: bool = True       # provider dnse: DNSE lỗi thì thử vnstock nếu máy có cài
     source: str = "DNSE"                # nguồn vnstock 6 (Open API công ty chứng khoán, cần khóa)
     fallback_sources: tuple[str, ...] = ("SSI",)  # thử thêm khi nguồn chính thiếu lịch sử
     exchange: str = "HOSE"              # quyết định bước giá (tick)
