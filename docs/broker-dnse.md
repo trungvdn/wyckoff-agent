@@ -29,6 +29,7 @@ Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` t
   | `GET /accounts` | Kiểm tra key khi kết nối, danh sách tiểu khoản (`id`, `dealAccount`) |
   | `GET /accounts/{acc}/positions?marketType=STOCK&pageSize=200` | Vị thế cơ sở: `symbol`, `openQuantity`, `costPrice`, `createdDate`, `status` |
   | `GET /accounts/{acc}/balances` | Mục `stock`: `totalCash`, `availableCash`, `withdrawableCash`, `totalDebt`, `cashDividendReceiving` (đồng) |
+  | `GET /accounts/{acc}/orders/history?marketType=STOCK&from=&to=` | Lệnh đã khớp để đồng bộ theo lịch sử lệnh (#69): `id`, `symbol`, `side`, `fillQuantity`, `averagePrice`, `price`, `transDate` |
 
 - **Giới hạn tần suất:** đặc tả ghi `X-Ratelimit-Limit: 300` cho các route tài khoản. Hệ thống giữ ảnh chụp 60 giây
   theo người dùng và tự giới hạn 10 lần gọi DNSE mỗi phút, 5 lần kết nối mỗi 5 phút.
@@ -61,16 +62,44 @@ deal mở sớm nhất theo giờ Việt Nam) với Nắm giữ:
 | Việc | Khi nào | Đồng bộ làm gì |
 |---|---|---|
 | Thêm mới | Mã chỉ có trên DNSE | Thêm mã với số lượng, giá vốn, ngày mua của DNSE. Mã không có dữ liệu giá thì báo lỗi theo dòng. Đủ `portfolio_max` thì báo lỗi theo dòng |
-| Cập nhật | Khác số lượng hoặc giá vốn (chênh từ 0,5 đồng) | Đổi số lượng, giá vốn; **giữ ngày mua**, quy tắc, bộ quy tắc, cảnh báo |
+| Cập nhật | Khác số lượng hoặc giá vốn (chênh từ 0,5 đồng) | Khớp được lịch sử lệnh: ghi lệnh Mua thêm, Chốt (mục dưới). Không khớp được: đổi thẳng số lượng, giá vốn. Cả hai cách đều **giữ ngày mua**, quy tắc, bộ quy tắc, cảnh báo |
 | Đã khớp | Cùng số lượng, giá vốn | Không làm gì |
-| Không có trên DNSE | Mã trong Nắm giữ không có ở tiểu khoản này | Chỉ báo, không xóa. Đã bán thì người dùng tự Chốt lãi / Chốt lỗ (#61) |
+| Không có trên DNSE | Mã trong Nắm giữ không có ở tiểu khoản này | Khớp được lệnh bán trong lịch sử lệnh: ghi lệnh Chốt, mã rời Nắm giữ. Không khớp được: chỉ báo, không xóa; đã bán thì người dùng tự Chốt lãi / Chốt lỗ (#61) |
 
 Giữ ngày mua khi cập nhật để quy tắc theo số phiên nắm giữ và đỉnh từ lúc mua (#38) không bị đặt lại. Giao diện chỉ gửi
 danh sách mã đã chọn; số lượng, giá vốn lấy lại từ ảnh chụp DNSE ở server (đúng ảnh chụp người dùng vừa xem nếu còn
 trong 60 giây).
 
-Chưa làm (bước 2 trong kế hoạch #19): khớp phần chênh với lịch sử lệnh khớp (`GET /accounts/{acc}/orders/history`) để
-tăng số lượng thành lệnh Mua thêm (#65) và giảm số lượng thành lệnh Chốt (#63) với ngày, giá khớp thật.
+### Khớp với lịch sử lệnh (#69)
+
+Code: `parse_fills` (`wyckoff/dnse.py`), `plan_steps`, `apply_sync` (`wyckoff/broker.py`). Mỗi lần lấy ảnh chụp, server
+đọc thêm lịch sử lệnh từ ngày mua sớm nhất (Nắm giữ hoặc DNSE), tối đa 1 năm theo đặc tả.
+
+- **Lệnh khớp:** chỉ phần `fillQuantity` của lệnh cổ phiếu, kể cả lệnh khớp một phần rồi hủy. Giá là `averagePrice`
+  (giá khớp trung bình); thiếu thì lấy `price` (giá đặt LO). Ngày là `transDate` theo giờ Việt Nam.
+- **Khớp:** với mã Cập nhật hoặc Không có trên DNSE, chỉ xét lệnh khớp chưa dùng của mã, từ ngày mua đầu trở đi. Lấy
+  đoạn lệnh mới nhất ngắn nhất có (mua − bán) đúng bằng phần chênh số lượng và chạy hợp lệ (không bán quá số đang giữ,
+  không mua sau khi đã bán hết). Lệnh cũ hơn đoạn đó coi như đã có sẵn trong Nắm giữ, ví dụ người dùng tự nhập.
+- **Ghi:** theo thứ tự thời gian, lệnh mua thành Mua thêm (#65: giá vốn bình quân gia quyền, ngày mua đầu giữ nguyên),
+  lệnh bán thành Chốt (#61, #63) qua cùng hàm với nút Chốt nên lần đầu quy tắc theo giá đạt vẫn được lưu kèm. Chốt lãi
+  khi giá bán từ giá vốn lúc bán trở lên, Chốt lỗ khi thấp hơn. Một lệnh lỗi thì dừng ở mã đó, giữ các lệnh đã ghi và
+  báo theo dòng.
+- **Giá vốn:** sau khi ghi theo lịch sử lệnh, giá vốn tính từ giá khớp nên có thể lệch giá vốn DNSE (DNSE có thể cộng
+  phí). Hệ thống không tự sửa: bước xem trước hiện "Giá vốn sau khi ghi … DNSE …"; lần xem trước sau, mã đó là Cập nhật
+  chỉ lệch giá vốn, không được chọn sẵn, người dùng tự chọn nếu muốn lấy giá vốn DNSE.
+- **Không ghi hai lần:** bảng `user_broker_fills` (bước 3 của migration `broker`) ghi mã lệnh, mã cổ phiếu, việc
+  (`buy`, `close`, hoặc `absorbed` khi phần khớp đã nằm trong số lượng lúc Thêm mới, Đã khớp hay sửa thẳng), khối
+  lượng và id lệnh Mua thêm hoặc Chốt. Lệnh khớp thêm sau lần đồng bộ trước chỉ còn phần mới. Ngắt kết nối không xóa
+  bảng này.
+- **Không khớp được** (lịch sử thiếu dòng, lỗi khi đọc, mua bán ngoài tiểu khoản, lệnh cũ hơn 1 năm): quay về cách
+  trên, sửa thẳng với Cập nhật, chỉ báo với Không có trên DNSE. Bước xem trước ghi rõ từng dòng đi cách nào, và ghi
+  khi lịch sử lệnh thiếu hay không đọc được.
+
+Kiểm trên Sandbox ngày 20/11/2026 (gọi `GET /accounts/{acc}/orders/history`): danh sách nằm ở `data`, có `total`,
+`transDate` dạng `2026-11-19T00:00:00.000Z`, `id` là số, không có `averagePrice`; Sandbox bỏ qua `from`, `to`. Đặc tả
+(`docs/dnseopenapi-en.yaml` của `dnse-tech/dnse-py`, đọc cùng ngày) ghi `from`, `to`, `marketType` là bắt buộc, `id`
+là chuỗi, có `averagePrice` và không có tham số phân trang. `parse_fills` nhận cả hai dạng; `total` lớn hơn số dòng
+nhận được thì coi là thiếu và sửa thẳng. Chưa chạy với tài khoản thật.
 
 ## API
 
@@ -83,8 +112,8 @@ Cần tính năng `broker` (hạng `paid`, `guest` và admin; `config/plans.yaml
 | GET | `/api/broker/dnse/accounts` | Tiểu khoản của key đã lưu |
 | PUT | `/api/broker/dnse/account` | `{account_no}`: đổi tiểu khoản; không thuộc key thì 400 `dnse_bad_account` |
 | DELETE | `/api/broker/dnse` | Ngắt kết nối (204) |
-| GET | `/api/broker/dnse/preview?refresh=` | `{account_no, rows, balances, limit, status}`; mỗi dòng `{symbol, action, remote, local, synced}`, giá nghìn đồng, số dư bằng đồng |
-| POST | `/api/broker/dnse/sync` | `{symbols, confirm: true}` → `{results: [{symbol, result, message?}], status}`; `result` là `added`, `updated`, `unchanged`, `error` |
+| GET | `/api/broker/dnse/preview?refresh=` | `{account_no, rows, balances, history, limit, status}`; mỗi dòng `{symbol, action, remote, local, synced, method, steps, cost_after}`, giá nghìn đồng, số dư bằng đồng. `history`: `ok`, `incomplete`, `unavailable`. `method`: `history` (kèm `steps`: `[{kind, side, date, quantity, price, order_id}]`, `kind` là `buy` hoặc `close`, và `cost_after`), `direct` hoặc null |
+| POST | `/api/broker/dnse/sync` | `{symbols, confirm: true}` → `{results: [{symbol, result, steps?, message?}], status}`; `result` là `added`, `updated` (sửa thẳng), `replayed` (ghi theo lịch sử lệnh, `steps` là số lệnh), `unchanged`, `error` |
 
 Mã lỗi: `dnse_not_connected`, `dnse_reconnect` (409, không đọc được khóa đã lưu), `dnse_auth` (400),
 `dnse_rate_limited` (429), `dnse_unavailable`, `dnse_error` (502), `data_key_missing` (503).
@@ -130,7 +159,8 @@ giữ sức mua.
 hay DNSE từ chối: tiểu khoản, mã lệnh, mã, chiều, giá (nghìn đồng), khối lượng, kết quả, lời báo, cờ Sandbox, thời
 điểm. Không có token. Dữ liệu riêng của người dùng; ngắt kết nối không xóa nhật ký.
 
-**Đồng bộ sau khi khớp:** lệnh khớp thì bấm Đồng bộ DNSE ở Nắm giữ như #19; không có đường tự ghi vào Nắm giữ.
+**Đồng bộ sau khi khớp:** lệnh khớp thì bấm Đồng bộ DNSE ở Nắm giữ; bước xem trước khớp lệnh đó thành Mua thêm hoặc
+Chốt (#69). Không có đường tự ghi vào Nắm giữ.
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
@@ -163,8 +193,10 @@ Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_requ
 ## Test
 
 - `tests/test_dnse.py`: chữ ký, client chỉ GET, đọc vị thế (gộp, đổi đơn vị, mốc 9 chữ số lẻ, ngày theo giờ Việt
-  Nam), xem trước, khóa mã hóa và tách người dùng, luồng API với DNSE giả, phân quyền.
+  Nam), xem trước, khóa mã hóa và tách người dùng, luồng API với DNSE giả, phân quyền; #69: đọc lịch sử lệnh (dạng
+  Sandbox và đặc tả, thiếu dòng), khớp Mua thêm và Chốt, lệnh khớp thêm, lệnh đã dùng tách người dùng, luồng đồng bộ
+  mua thêm, chốt một phần rồi bán hết, lịch sử thiếu thì sửa thẳng.
 - `tests/test_dnse_trading.py` (#20): chữ ký và token của lệnh ghi, kiểm tra trước khi gửi, sổ lệnh, token hết hạn,
   tắt mặc định, chặn ngoài Sandbox, chỉ admin, OTP và token không vào log, luồng đặt, sửa, hủy với DNSE giả.
-- `tests_ui/test_broker_ui.py`: kết nối ở `/tai-khoan/ket-noi`, đồng bộ ở `/danh-muc`; DNSE giả là máy chủ HTTP trên
+- `tests_ui/test_broker_ui.py`: kết nối ở `/tai-khoan/ket-noi`, đồng bộ ở `/danh-muc` (lệnh mua thêm từ lịch sử lệnh); DNSE giả là máy chủ HTTP trên
   127.0.0.1 (`dnse_url` trong `tests_ui/conftest.py`).

@@ -15,8 +15,9 @@ import pytest
 from tests.test_accounts import give_plan, make, new_user
 from tests.test_auth import agree, login
 from wyckoff import dnse
-from wyckoff.broker import BrokerStore, build_preview
-from wyckoff.dnse import DnseAuthError, DnseClient, DnseError, RemoteHolding, parse_balances, parse_positions, sign
+from wyckoff.broker import BrokerStore, Step, build_preview, open_fills, plan_steps
+from wyckoff.dnse import (DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_balances, parse_fills,
+                          parse_positions, sign)
 from wyckoff.portfolio import Holding, PortfolioStore
 from wyckoff.sealed import Keyring, SecretStore, new_key
 
@@ -35,6 +36,8 @@ class FakeDnse:
 
     def __init__(self, positions: list[dict] | None = None) -> None:
         self.positions = positions if positions is not None else [pos("DEMO", 1000, 12500)]
+        self.history: list[dict] = []
+        self.history_total: int | None = None
         self.calls: list[str] = []
         self.status = 200
 
@@ -53,6 +56,9 @@ class FakeDnse:
             body = {"name": "Nguyễn Văn A", "accounts": [{"id": "0001", "dealAccount": True}, {"id": "0002", "dealAccount": False}]}
         elif path.startswith("/accounts/0001/positions") or path.startswith("/accounts/0002/positions"):
             body = {"positions": self.positions if "/0001/" in path else []}
+        elif path.startswith("/accounts/0001/orders/history") or path.startswith("/accounts/0002/orders/history"):
+            items = self.history if "/0001/" in path else []
+            body = {"data": items, "total": len(items) if self.history_total is None else self.history_total}
         elif path.endswith("/balances"):
             body = {"stock": {"totalCash": 5_000_000, "availableCash": 4_000_000, "withdrawableCash": 3_000_000,
                               "totalDebt": 0, "cashDividendReceiving": None}}
@@ -74,13 +80,15 @@ def test_chu_ky_dung_dinh_dang_sdk():
 
 def test_client_chi_co_lenh_doc():
     public = {n for n in dir(DnseClient) if not n.startswith("_")}
-    assert public == {"accounts", "balances", "positions"}       # không có hàm đặt, sửa, hủy lệnh hay OTP
+    assert public == {"accounts", "balances", "positions", "order_history"}   # không có hàm đặt, sửa, hủy lệnh hay OTP
     fake = FakeDnse()
     c = DnseClient(KEY, SECRET, "https://dnse.test", fake)
     assert [a for a in c.accounts()["accounts"]][0]["id"] == "0001"
     assert len(c.positions("0001")) == 1
     assert fake.calls[-1] == "/accounts/0001/positions?marketType=STOCK&pageSize=200"
-    assert not any("registration" in p or "orders" in p for p in fake.calls)
+    c.order_history("0001", "2026-01-01", "2026-11-19")
+    assert fake.calls[-1] == "/accounts/0001/orders/history?marketType=STOCK&from=2026-01-01&to=2026-11-19"
+    assert not any("registration" in p or ("orders" in p and "/orders/history" not in p) for p in fake.calls)
     assert KEY not in repr(c) and SECRET not in repr(c)
 
 
@@ -240,7 +248,7 @@ def test_ket_noi_xem_truoc_dong_bo(tmp_path, db_url, monkeypatch):
     assert c.delete("/api/broker/dnse").status_code == 204
     assert c.get("/api/broker/dnse").json() == {"connected": False}
     assert len(c.get("/api/portfolio").json()["rows"]) == 1
-    assert not any("registration" in x or "orders" in x for x in fake.calls)
+    assert not any("registration" in x or ("orders" in x and "/orders/history" not in x) for x in fake.calls)
 
 
 def test_ma_khong_co_du_lieu_bao_theo_dong(tmp_path, db_url, monkeypatch):
@@ -295,3 +303,144 @@ def test_dnse_base_url_doc_tu_env_file(monkeypatch):
     assert Settings().dnse_base_url == "https://openapi.dnse.com.vn"
     monkeypatch.setenv("WYCKOFF_DNSE_BASE_URL", "https://dnse.test")
     assert Settings().dnse_base_url == "https://dnse.test"                   # biến môi trường được ưu tiên
+
+
+# ------------------------------------------------------------------ khớp với lịch sử lệnh (#69)
+
+def order(oid, symbol: str, side: str, qty: int, price: float, day: str, *, filled: int | None = None,
+          status: str = "Filled", **kw) -> dict:
+    """Một dòng lịch sử lệnh theo đặc tả DNSE (`transDate` yyyy-mm-dd, giá bằng đồng)."""
+    return {"id": oid, "symbol": symbol, "side": side, "orderType": "LO", "price": price, "quantity": qty,
+            "fillQuantity": qty if filled is None else filled, "orderStatus": status, "marketType": "STOCK",
+            "transDate": day, "createdDate": f"{day}T02:15:00Z", **kw}
+
+
+def fill(oid: str, side: str, qty: int, price: float, day: str, symbol: str = "HPG") -> Fill:
+    return Fill(oid, symbol, side, qty, price, day, f"{day}T02:15:00Z")
+
+
+def test_doc_lich_su_lenh():
+    """Chỉ giữ phần đã khớp của lệnh cổ phiếu; giá khớp trung bình nếu có, không thì giá đặt; xếp theo ngày giao dịch."""
+    data = {"total": 7, "data": [
+        order("20261112_9", "FPT", "NS", 200, 98000, "2026-11-12", averagePrice=98300),
+        order(16110, "HPG", "NB", 1000, 27200, "2026-11-19T00:00:00.000Z", createdDate="2026-11-19T14:55:08.255Z"),           # Sandbox: id số, không có averagePrice
+        order("20261110_3", "SSI", "NB", 500, 25000, "2026-11-10", filled=200, status="Canceled"),
+        order("20261110_4", "VNM", "NB", 100, 60000, "2026-11-10", filled=0, status="Rejected"),
+        order("20261110_5", "VN30F2612", "NB", 1, 1834500, "2026-11-10", marketType="DERIVATIVE"),
+        order("20261110_6", "MWG", "XX", 100, 50000, "2026-11-10"),
+        order("20261231_1", "HPG", "NS", 100, 28000, "2026-12-31"),                   # sau hôm nay: lấy hôm nay
+    ]}
+    fills, complete = parse_fills(data, TODAY)
+    assert complete
+    assert fills == [Fill("20261110_3", "SSI", "buy", 200, 25.0, "2026-11-10", "2026-11-10T02:15:00Z"),
+                     Fill("20261112_9", "FPT", "sell", 200, 98.3, "2026-11-12", "2026-11-12T02:15:00Z"),
+                     Fill("16110", "HPG", "buy", 1000, 27.2, "2026-11-19", "2026-11-19T14:55:08.255Z"),
+                     Fill("20261231_1", "HPG", "sell", 100, 28.0, "2026-11-19", "2026-12-31T02:15:00Z")]
+    assert parse_fills({"total": 9, "data": data["data"]}, TODAY)[1] is False   # DNSE trả thiếu dòng
+
+
+def test_khop_lenh_mua_them_va_chot():
+    h = Holding("HPG", 1000, 27.0, "2026-01-02")
+    fills = [fill("A1", "buy", 1000, 27.0, "2026-01-02"),     # lệnh mua đầu: đã nằm trong Nắm giữ
+             fill("B0", "buy", 100, 20.0, "2025-12-30"),      # trước ngày mua đầu: không xét
+             fill("A2", "buy", 500, 30.0, "2026-03-01"),
+             fill("A3", "sell", 300, 32.0, "2026-04-01"),
+             fill("A4", "sell", 100, 25.0, "2026-05-01")]
+    steps, cost = plan_steps(h, 1200, fills[:4])
+    assert steps == [Step("buy", "A2", "2026-03-01", 500, 30.0), Step("close", "A3", "2026-04-01", 300, 32.0, "profit")]
+    assert cost == 28.0
+    steps, _ = plan_steps(h, 1100, fills)
+    assert [(s.order_id, s.side) for s in steps] == [("A2", None), ("A3", "profit"), ("A4", "loss")]   # 25 < giá vốn 28
+    assert plan_steps(h, 1100, fills[:4]) is None                       # không đoạn lệnh nào giải thích được
+    assert plan_steps(h, 1000, fills[:2]) is None                       # không chênh: không có gì để ghi
+    assert plan_steps(h, 0, [fill("S1", "sell", 1000, 30.0, "2026-06-01")])[0][0].kind == "close"
+    assert plan_steps(h, 0, [fill("S1", "sell", 1500, 30.0, "2026-06-01")]) is None   # bán quá số đang giữ
+    assert plan_steps(h, 300, [fill("S1", "sell", 1000, 30.0, "2026-06-01"),
+                               fill("S2", "buy", 300, 31.0, "2026-06-02")]) is None   # mua sau khi đã bán hết
+
+
+def test_lenh_khop_them_chi_con_phan_moi():
+    fills = [fill("A1", "buy", 500, 27.0, "2026-03-01"), fill("A2", "buy", 300, 28.0, "2026-03-02")]
+    assert open_fills(fills, {"A1": 200, "A2": 300}) == [fill("A1", "buy", 300, 27.0, "2026-03-01")]
+
+
+def test_xem_truoc_theo_lich_su_lenh():
+    local = [Holding("HPG", 1000, 27.0, "2026-01-02"), Holding("FPT", 100, 90, "2026-02-01"), Holding("VNM", 50, 60, "2026-03-01"),
+             Holding("SSI", 100, 25, "2026-03-01")]
+    remote = [RemoteHolding("HPG", 1500, 28.1, "2026-01-02"), RemoteHolding("FPT", 200, 92, "2026-02-01")]
+    fills = [fill("A2", "buy", 500, 30.0, "2026-03-01"), fill("V1", "sell", 50, 70.0, "2026-04-01", "VNM")]
+    rows = {r["symbol"]: r for r in build_preview(local, remote, set(), fills)}
+    assert rows["HPG"]["method"] == "history" and rows["HPG"]["cost_after"] == 28.0
+    assert rows["HPG"]["steps"] == [{"kind": "buy", "side": None, "date": "2026-03-01", "quantity": 500, "price": 30.0,
+                                     "order_id": "A2"}]
+    assert (rows["FPT"]["method"], rows["FPT"]["steps"]) == ("direct", None)
+    assert rows["VNM"]["action"] == "missing" and rows["VNM"]["method"] == "history"
+    assert rows["VNM"]["steps"][0]["side"] == "profit"
+    assert rows["SSI"]["action"] == "missing" and rows["SSI"]["method"] is None
+
+
+def test_lenh_khop_da_dung_tach_nguoi_dung(db):
+    s = BrokerStore(db, "a", SecretStore(db, "a", Keyring.from_values(new_key())))
+    s.record_fills([("A1", "HPG", "absorbed", 1000, None), ("A2", "HPG", "buy", 300, 7)], "2026-11-19T10:00:00+07:00")
+    s.record_fills([("A2", "HPG", "buy", 200, 8)], "2026-11-20T10:00:00+07:00")
+    assert s.used_fills() == {"A1": 1000, "A2": 500}
+    assert s.for_user("b").used_fills() == {}
+    s.connect(KEY, SECRET, "0001", "2026-11-19T10:00:00+07:00")
+    assert s.disconnect() and s.used_fills() == {"A1": 1000, "A2": 500}   # lịch sử đã ghi vào Nắm giữ, giữ lại
+
+
+def test_dong_bo_theo_lich_su_lenh(tmp_path, db_url, monkeypatch):
+    """Phần chênh số lượng thành lệnh Mua thêm và Chốt với ngày, giá khớp thật; không ghi một lệnh hai lần."""
+    c, _, fake = admin(tmp_path, db_url, monkeypatch)
+    fake.positions = [pos("DEMO", 1000, 12500, "2023-03-01T03:00:00Z")]
+    fake.history = [order("A1", "DEMO", "NB", 1000, 12500, "2023-03-01")]
+    connect(c)
+    p = c.get("/api/broker/dnse/preview").json()
+    assert p["history"] == "ok" and p["rows"][0]["action"] == "add"
+    assert c.post("/api/broker/dnse/sync", json={"symbols": ["DEMO"], "confirm": True}).json()["results"][0]["result"] == "added"
+
+    # Mua thêm 500, bán 300: lệnh A1 đã nằm trong lần thêm mới nên không đem ra khớp nữa
+    fake.history += [order("A2", "DEMO", "NB", 500, 13000, "2023-06-01", averagePrice=13100),
+                     order("A3", "DEMO", "NS", 300, 15000, "2023-06-05")]
+    fake.positions = [pos("DEMO", 1200, 12700, "2023-03-01T03:00:00Z")]
+    p = c.get("/api/broker/dnse/preview?refresh=true").json()
+    row = p["rows"][0]
+    assert (row["action"], row["method"]) == ("update", "history")
+    assert [(s["kind"], s["side"], s["date"], s["quantity"], s["price"]) for s in row["steps"]] == [
+        ("buy", None, "2023-06-01", 500, 13.1), ("close", "profit", "2023-06-05", 300, 15.0)]
+    r = c.post("/api/broker/dnse/sync", json={"symbols": ["DEMO"], "confirm": True}).json()
+    assert r["results"] == [{"symbol": "DEMO", "result": "replayed", "steps": 2}]
+    h = c.get("/api/portfolio").json()["rows"][0]
+    assert (h["quantity"], h["cost"], h["bought_on"]) == (1200, 12.7, "2023-03-01")   # ngày mua đầu giữ nguyên
+    closed = c.get("/api/portfolio/closed").json()["rows"]
+    assert [(x["quantity"], x["sale"]["sell_price"], x["sale"]["sell_date"], x["sale"]["side"], x["partial"]) for x in closed] == [
+        (300, 15.0, "2023-06-05", "profit", {"sold": 300, "before": 1500})]
+    p = c.get("/api/broker/dnse/preview?refresh=true").json()
+    assert p["rows"][0]["action"] == "same"                                       # không ghi lại A2, A3
+
+    # Bán hết: mã rời Nắm giữ qua lệnh Chốt
+    fake.history.append(order("A4", "DEMO", "NS", 1200, 11000, "2023-06-06"))
+    fake.positions = []
+    row = c.get("/api/broker/dnse/preview?refresh=true").json()["rows"][0]
+    assert (row["action"], row["method"], row["steps"][0]["side"]) == ("missing", "history", "loss")
+    r = c.post("/api/broker/dnse/sync", json={"symbols": ["DEMO"], "confirm": True}).json()
+    assert r["results"][0]["result"] == "replayed"
+    assert c.get("/api/portfolio").json()["rows"] == []
+    assert len(c.get("/api/portfolio/closed").json()["rows"]) == 2
+
+
+def test_lich_su_thieu_thi_sua_thang(tmp_path, db_url, monkeypatch):
+    c, _, fake = admin(tmp_path, db_url, monkeypatch)
+    fake.positions = [pos("DEMO", 1000, 12500, "2023-03-01T03:00:00Z")]
+    connect(c)
+    c.get("/api/broker/dnse/preview")
+    c.post("/api/broker/dnse/sync", json={"symbols": ["DEMO"], "confirm": True})
+    fake.positions = [pos("DEMO", 1500, 12666.7, "2023-03-01T03:00:00Z")]
+    fake.history = [order("A2", "DEMO", "NB", 500, 13000, "2023-06-01")]
+    fake.history_total = 5                                                        # DNSE trả thiếu dòng
+    p = c.get("/api/broker/dnse/preview?refresh=true").json()
+    assert p["history"] == "incomplete" and p["rows"][0]["method"] == "direct"
+    assert c.post("/api/broker/dnse/sync", json={"symbols": ["DEMO"], "confirm": True}).json()["results"][0]["result"] == "updated"
+    fake.history_total = None
+    p = c.get("/api/broker/dnse/preview?refresh=true").json()
+    assert p["history"] == "ok" and p["rows"][0]["action"] == "same"            # đã khớp: không có gì để ghi

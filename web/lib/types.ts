@@ -1349,13 +1349,29 @@ export interface BrokerSide {
   bought_on: string;
 }
 
+/** Lệnh sẽ ghi vào Nắm giữ từ lịch sử lệnh khớp DNSE (#69). Giá nghìn đồng. */
+export interface BrokerSyncStep {
+  kind: "buy" | "close";
+  /** Với close: profit khi giá bán từ giá vốn lúc bán trở lên, loss khi thấp hơn */
+  side: "profit" | "loss" | null;
+  date: string;
+  quantity: number;
+  price: number;
+  order_id: string;
+}
+
 export interface BrokerPreviewRow {
   symbol: string;
-  /** add: chỉ có trên DNSE; update: khác số lượng hoặc giá vốn; same: khớp; missing: chỉ có trong Nắm giữ (không xóa) */
+  /** add: chỉ có trên DNSE; update: khác số lượng hoặc giá vốn; same: khớp; missing: chỉ có trong Nắm giữ */
   action: "add" | "update" | "same" | "missing";
   remote: BrokerSide | null;
   local: BrokerSide | null;
   synced: boolean;
+  /** history: ghi lệnh Mua thêm, Chốt theo lịch sử lệnh; direct: sửa thẳng số lượng, giá vốn; null: không có gì để ghi */
+  method: "history" | "direct" | null;
+  steps: BrokerSyncStep[] | null;
+  /** Giá vốn sau khi ghi theo lịch sử lệnh, có thể lệch giá vốn DNSE vì phí */
+  cost_after: number | null;
 }
 
 export interface BrokerPreview {
@@ -1364,12 +1380,16 @@ export interface BrokerPreview {
   /** Đồng; trường thiếu là null */
   balances: Record<"totalCash" | "availableCash" | "withdrawableCash" | "totalDebt" | "cashDividendReceiving", number | null>;
   limit: number | null;
+  /** ok; incomplete: DNSE trả thiếu dòng; unavailable: không đọc được. Hai trạng thái sau thì đồng bộ sửa thẳng */
+  history: "ok" | "incomplete" | "unavailable";
   status: BrokerStatus;
 }
 
 export interface BrokerSyncResult {
   symbol: string;
-  result: "added" | "updated" | "unchanged" | "error";
+  result: "added" | "updated" | "replayed" | "unchanged" | "error";
+  /** Số lệnh đã ghi khi result là replayed */
+  steps?: number;
   message?: string;
 }
 

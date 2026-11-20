@@ -138,6 +138,13 @@ class DnseClient:
         items = data.get("positions") or data.get("deals") or []   # đặc tả ghi `positions`, Sandbox trả `deals`
         return [p for p in items if isinstance(p, dict)]
 
+    def order_history(self, account_no: str, from_date: str, to_date: str) -> dict[str, Any]:
+        """`GET /accounts/{accountNo}/orders/history?marketType=STOCK&from=&to=` (yyyy-mm-dd, tối đa 1 năm tính từ hôm
+        nay, `to` không sau hôm nay): lệnh đã đặt kèm khối lượng, giá khớp (#69). Đặc tả không có tham số phân trang, chỉ
+        có `total`; `parse_fills` báo lịch sử thiếu khi `total` lớn hơn số dòng nhận được."""
+        return self._get(f"/accounts/{urllib.parse.quote(account_no, safe='')}/orders/history",
+                         {"marketType": "STOCK", "from": from_date, "to": to_date})
+
 
 @dataclass(frozen=True)
 class Account:
@@ -218,6 +225,49 @@ def parse_positions(items: list[dict[str, Any]], today: date) -> list[RemoteHold
         cost = round(sum(r[0] * r[1] for r in rows) / qty, 4)
         out.append(RemoteHolding(symbol, qty, cost, min(r[2] for r in rows)))
     return out
+
+
+HISTORY_DAYS = 364   # đặc tả: tra cứu tối đa 1 năm tính từ hôm nay
+
+
+@dataclass(frozen=True)
+class Fill:
+    """Phần đã khớp của một lệnh cổ phiếu trong lịch sử lệnh DNSE (#69). Giá nghìn đồng."""
+    order_id: str
+    symbol: str
+    side: str        # buy | sell
+    quantity: int    # khối lượng đã khớp
+    price: float     # giá khớp trung bình; DNSE không trả thì là giá đặt
+    day: str         # YYYY-MM-DD ngày giao dịch, giờ Việt Nam
+    at: str          # thời điểm tạo lệnh (chuỗi DNSE), chỉ để xếp thứ tự trong ngày
+
+
+def parse_fills(data: dict[str, Any], today: date) -> tuple[list[Fill], bool]:
+    """Các lệnh có khớp (kể cả khớp một phần rồi hủy), xếp theo ngày giao dịch rồi thời điểm tạo. Trả kèm `complete`:
+    False khi `total` lớn hơn số dòng nhận được (lịch sử thiếu, không dùng để khớp)."""
+    items = [o for o in data.get("data") or data.get("orders") or [] if isinstance(o, dict)]
+    try:
+        total = int(data.get("total")) if data.get("total") is not None else len(items)
+    except (TypeError, ValueError):
+        total = len(items)
+    out = []
+    for o in items:
+        if str(o.get("marketType") or "STOCK").upper() != "STOCK":
+            continue
+        side = {"NB": "buy", "NS": "sell"}.get(str(o.get("side") or "").upper())
+        symbol = str(o.get("symbol") or "").strip().upper()
+        try:
+            qty = int(float(o.get("fillQuantity") or 0))
+        except (TypeError, ValueError):
+            qty = 0
+        price = position_price(o.get("averagePrice")) or position_price(o.get("price"))
+        oid = str(o.get("id") or "").strip()
+        if side is None or not _SYMBOL.match(symbol) or qty <= 0 or price is None or not oid:
+            continue
+        day = _day(o.get("transDate") or o.get("createdDate"), today)
+        out.append(Fill(oid, symbol, side, qty, price, day, str(o.get("createdDate") or "")))
+    out.sort(key=lambda f: (f.day, f.at, f.order_id))
+    return out, total <= len(items)
 
 
 BALANCE_FIELDS = ("totalCash", "availableCash", "withdrawableCash", "totalDebt", "cashDividendReceiving")
