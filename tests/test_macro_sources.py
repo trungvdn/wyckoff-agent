@@ -1,0 +1,162 @@
+"""Tách số liệu vĩ mô từ từng nguồn (#83, wyckoff/macro_sources.py). Không gọi mạng: `get` là hàm giả."""
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+
+from wyckoff import macro_sources as ms
+
+
+def fake_get(pages: dict[str, bytes]):
+    def get(url: str, accept: str) -> bytes:
+        for prefix, body in pages.items():
+            if url.startswith(prefix):
+                return body
+        raise AssertionError(f"không được gọi {url}")
+    return get
+
+
+def test_so_kieu_viet_nam():
+    assert ms.vn_number("25.659") == 25659
+    assert ms.vn_number("26.891,00") == 26891.0
+    assert ms.vn_number("5,09") == 5.09
+
+
+SBV_PAGE = """<div><p>Ngân hàng Nhà nước Việt Nam công bố tỷ giá trung tâm của Đồng Việt Nam với Đô la Mỹ,
+áp dụng cho ngày 20/11/2026 như sau:</p><td>Tỷ giá</td><td>1 Đô la Mỹ = 25.659 VND</td>
+<script>var x = "1 Đô la Mỹ = 1 VND";</script></div>"""
+
+
+def test_ty_gia_trung_tam_lay_ngay_ap_dung_lam_ngay_cong_bo():
+    assert ms.parse_sbv_central_rate(SBV_PAGE) == ("2026-11-20", 25659.0)
+    [obs] = ms.fetch_sbv(fake_get({ms.SBV_RATE_URL: SBV_PAGE.encode()}))
+    assert (obs.series, obs.period, obs.value, obs.published) == ("vn_central_rate", "2026-11-20", 25659.0, "2026-11-20")
+
+
+def test_trang_nhnn_khong_co_ty_gia_thi_bao_loi():
+    with pytest.raises(ValueError):
+        ms.parse_sbv_central_rate("<p>Trang bảo trì</p>")
+
+
+def test_ty_gia_vietcombank():
+    xml = """<ExrateList><DateTime>11/20/2026 8:44:23 PM</DateTime>
+    <Exrate CurrencyCode="AUD" Buy="16,743.86" Transfer="16,912.99" Sell="17,455.16" />
+    <Exrate CurrencyCode="USD" Buy="25,570.00" Transfer="25,600.00" Sell="25,980.00" /></ExrateList>"""
+    assert ms.parse_vcb_usd(xml) == ("11/20/2026 8:44:23 PM", 25600.0, 25980.0)
+
+
+def test_link_giu_thu_tu_va_bo_trung():
+    page = '<a href="https://x/a.xlsx">1</a><a href="https://x/b.pdf">2</a><a href="https://x/a.xlsx">3</a>'
+    assert ms.links(page, r"\.(xlsx?|pdf)$") == ["https://x/a.xlsx", "https://x/b.pdf"]
+
+
+# Rút gọn từ file Excel của Cục Thống kê (CPI tháng 10/2026, báo cáo tháng 10/2026, báo cáo quý II/2026)
+CPI_ROWS = [
+    ["Biểu 1", None, None, None, None, None],
+    ["Tháng 10 năm 2026", None, None, None, None, None],
+    [None, "CHỈ SỐ GIÁ THÁNG 10 NĂM 2026 SO VỚI:", None, None, None, "Bình quân 10 tháng"],
+    [None, "Kỳ gốc\nnăm 2024", "Tháng 10\nnăm 2025", "Tháng 12\nnăm 2025", "Tháng 9\nnăm 2026", None],
+    ["CHỈ SỐ GIÁ TIÊU DÙNG", 108.878355, 105.085098, 104.410323, 100.204, 104.574565],
+]
+XK_ROWS = [
+    ["14. Hàng hóa xuất khẩu", None, None, None, None, None, None],
+    [None, None, "Sơ bộ", None, None, None, None],
+    [None, None, "Tháng 10", None, None, "10 tháng ", None],
+    [None, None, "năm 2026", None, None, "năm 2026", None],
+    [None, None, "Lượng", "Trị giá", None, "Lượng", "Trị giá"],
+    [None, None, None, None, None, None, None],
+    ["TỔNG TRỊ GIÁ", None, None, 64670.426411, None, None, 499234.889004],
+]
+GDP_ROWS = [
+    ["2. Tổng sản phẩm trong nước", None, None, None, None, None, None],
+    [None, None, "Sơ bộ", "Ước tính", "Cộng dồn ", "So với cùng kỳ", None],
+    [None, None, "quý I", "quý II", "6 tháng", "năm trước (%)", None],
+    [None, None, "năm", "năm", "năm", "Quý I", "Quý II"],
+    [None, None, "2026", "2026", "2026", "năm", "năm"],
+    [None, None, None, None, None, "2026", "2026"],
+    ["TỔNG SỐ", None, 2592640.17, 2854515.46, 5447155, 107.93956305388595, 108.39239041393938],
+]
+
+
+def test_cpi_so_cung_ky_tu_excel():
+    assert ms.parse_nso_cpi_table(CPI_ROWS) == ("2026-10", 5.0851)
+
+
+def test_cpi_thieu_cot_so_cung_ky_thi_bao_loi():
+    with pytest.raises(ValueError):
+        ms.parse_nso_cpi_table([["Tháng 10 năm 2026"], [None, "Tháng 9\nnăm 2026"], ["CHỈ SỐ GIÁ TIÊU DÙNG", 100.2]])
+
+
+def test_xuat_khau_lay_cot_thang_khong_lay_luy_ke():
+    assert ms.parse_nso_trade_sheet(XK_ROWS) == (2026, 10, 64670.426411)
+
+
+def test_xuat_khau_khong_thay_cot_thang_thi_bao_loi():
+    rows = [r[:2] for r in XK_ROWS]
+    with pytest.raises(ValueError):
+        ms.parse_nso_trade_sheet(rows)
+
+
+def test_gdp_so_cung_ky_theo_quy():
+    assert ms.parse_nso_gdp_sheet(GDP_ROWS) == [(2026, 1, 7.9396), (2026, 2, 8.3924)]
+
+
+def test_gdp_khong_lay_cot_gia_tri_tuyet_doi():
+    rows = [r[:5] for r in GDP_ROWS]   # bỏ khối so cùng kỳ
+    with pytest.raises(ValueError):
+        ms.parse_nso_gdp_sheet(rows)
+
+
+def imf_body(periods: list[str], values: list[str]) -> dict:
+    return {"dataSets": [{"series": {"0:0:0": {"observations": {str(i): [v] for i, v in enumerate(values)}}}}],
+            "structure": {"dimensions": {"observation": [{"values": [{"id": p} for p in periods]}]}}}
+
+
+def test_imf_tang_dan_theo_ky_va_boc_data():
+    body = imf_body(["2026-M08", "2026-M07", "2026-M09"], ["107.99", "107.5", "108.66"])
+    assert ms.parse_imf(body) == [("2026-M07", 107.5), ("2026-M08", 107.99), ("2026-M09", 108.66)]
+    assert ms.parse_imf({"data": body}) == ms.parse_imf(body)
+    with pytest.raises(ValueError):
+        ms.parse_imf({"dataSets": [{"series": {}}], "structure": {}})
+
+
+def test_imf_doi_ky_va_tinh_cpi_so_cung_ky():
+    months = [f"{y}-M{m:02d}" for y in (2025, 2026) for m in range(1, 13)][:21]       # 01/2025 .. 09/2026
+    cpi = [str(100 + i) for i in range(21)]
+    pages = {f"{ms.IMF}/{ms.IMF_KEYS['cpi_index']}": json.dumps(imf_body(months, cpi)).encode()}
+    for key in ("vn_usd_avg", "vn_exports", "vn_imports"):
+        pages[f"{ms.IMF}/{ms.IMF_KEYS[key]}"] = json.dumps(imf_body(["2026-M07"], ["53095000000"])).encode()
+    obs = ms.fetch_imf(2026, fake_get(pages))
+    cpi_yoy = [(o.period, o.value) for o in obs if o.series == "vn_cpi_yoy"]
+    assert cpi_yoy[0] == ("2026-01-31", 12.0)            # 112 / 100 - 1
+    assert cpi_yoy[-1] == ("2026-09-30", round((120 / 108 - 1) * 100, 4))
+    assert all(o.published is None for o in obs)          # IMF không ghi ngày công bố
+    [exp] = [o for o in obs if o.series == "vn_exports"]
+    assert (exp.period, exp.value) == ("2026-07-31", 53095.0)   # triệu USD
+
+
+def test_fred_bo_ngay_khong_co_so_va_doi_cpi_ve_cuoi_thang():
+    def page(sid: str) -> bytes:
+        if sid == "CPIAUCSL":
+            return json.dumps({"observations": [{"date": "2026-10-01", "value": "337.48"}]}).encode()
+        return json.dumps({"observations": [{"date": "2026-11-17", "value": "4.10"},
+                                            {"date": "2026-11-18", "value": "."}]}).encode()
+
+    def get(url: str, accept: str) -> bytes:
+        assert "api_key=K" in url
+        return page(url.split("series_id=")[1].split("&")[0])
+
+    obs = ms.fetch_fred("K", "2026-01-01", get)
+    assert {(o.series, o.period, o.value) for o in obs if o.series in ("us_10y", "us_cpi_index")} == {
+        ("us_10y", "2026-11-17", 4.10), ("us_cpi_index", "2026-10-31", 337.48)}
+
+
+def test_so_thang_cham():
+    today = date(2026, 11, 20)
+    assert ms.months_behind("2026-M09", today) == 2
+    assert ms.months_behind("2026-08-31", today) == 3
+    assert ms.months_behind("2026-Q2", today) == 5
+    assert ms.months_behind("2025", today) == 11
+    assert ms.months_behind("không rõ", today) is None
