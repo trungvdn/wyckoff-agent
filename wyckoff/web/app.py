@@ -14,7 +14,7 @@ import re
 import time
 from contextvars import ContextVar
 from dataclasses import asdict, replace
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
@@ -34,7 +34,7 @@ from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
-from wyckoff.broker import BrokerStore, apply_sync, build_preview
+from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
@@ -55,8 +55,8 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
-from wyckoff.dnse import (DnseAuthError, DnseClient, DnseError, RemoteHolding, parse_accounts, parse_balances, parse_positions,
-                          position_price)
+from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
+                          parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   exchange_of, is_sandbox, parse_order, parse_orders, to_vnd)
 from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
@@ -932,13 +932,23 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, "Ngày bán không được sau hôm nay.")
         if body.quantity is not None and body.quantity > h.quantity:
             raise HTTPException(422, f"Số lượng bán không được lớn hơn số đang giữ ({h.quantity:,} cp).".replace(",", "."))
-        linked = [s for s in mine.rule_sets() if sym in s.symbols]
-        rules = price_rules_only([*mine.rules().get(sym, []), *(r for s in linked for r in s.rules)])
+        cid, sale = close_with_signal(mine, h, body.side, body.sell_date.isoformat() if body.sell_date else None,
+                                      body.sell_price, body.quantity, body.note)
+        sold = body.quantity or h.quantity
+        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side,
+                "quantity": sold, "remaining": h.quantity - sold}
+
+    def close_with_signal(mine: PortfolioStore, h: Holding, side: str, sell_date: str | None, sell_price: float | None,
+                          quantity: int | None, note: str | None) -> tuple[int, Any]:
+        """Ghi lệnh chốt kèm lần đầu quy tắc theo giá đạt tới ngày chốt; dùng chung cho nút Chốt và đồng bộ DNSE (#69)."""
+        today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
+        linked = [s for s in mine.rule_sets() if h.symbol in s.symbols]
+        rules = price_rules_only([*mine.rules().get(h.symbol, []), *(r for s in linked for r in s.rules)])
         tester = forward_tester()
-        p = Position(0, sym, h.quantity, h.cost, h.bought_on, today.isoformat(), rules=tuple(rules))
+        p = Position(0, h.symbol, h.quantity, h.cost, h.bought_on, today.isoformat(), rules=tuple(rules))
         try:
-            sale = tester.manual_sale(p, body.side, body.sell_date.isoformat() if body.sell_date else None, body.sell_price)
-            bars = tester.load_bars(sym, h.bought_on)
+            sale = tester.manual_sale(p, side, sell_date, sell_price)
+            bars = tester.load_bars(h.symbol, h.bought_on)
         except SaleError as exc:
             raise HTTPException(409, str(exc)) from exc
         except DataUnavailable as exc:
@@ -946,16 +956,13 @@ def create_app(settings: Settings | None = None,
         until = next((i for i, b in enumerate(bars) if b["t"] >= sale.sell_date), len(bars) - 1)
         signal = ft_scan(p, bars, tester.catalog, tester.sma_periods, until)[0]   # chỉ quy tắc theo giá, tới ngày chốt
         try:
-            cid = mine.close(sym, sale.sell_date, sale.sell_price, body.side,
-                             (signal.date, signal.rule, signal.side) if signal else None, today.isoformat(), body.quantity,
-                             body.note)
+            cid = mine.close(h.symbol, sale.sell_date, sale.sell_price, side,
+                             (signal.date, signal.rule, signal.side) if signal else None, today.isoformat(), quantity, note)
         except BadQuantity as exc:   # số lượng đổi giữa lúc kiểm tra và lúc ghi
             raise HTTPException(422, "Số lượng bán không được lớn hơn số đang giữ.") from exc
         if cid is None:
-            raise HTTPException(404, f"{sym} không có trong danh mục.")
-        sold = body.quantity or h.quantity
-        return {"id": cid, "symbol": sym, "sell_date": sale.sell_date, "sell_price": sale.sell_price, "side": body.side,
-                "quantity": sold, "remaining": h.quantity - sold}
+            raise HTTPException(404, f"{h.symbol} không có trong danh mục.")
+        return cid, sale
 
     def closed_rows() -> tuple[list[Any], list[dict[str, Any]]]:
         """Lệnh chốt đã lưu và dòng tính được (cùng thứ tự): so với giữ tiếp, với bán theo quy tắc như Giả lập mua bán."""
@@ -1067,7 +1074,7 @@ def create_app(settings: Settings | None = None,
     # số dư, vị thế là dữ liệu riêng, không gửi LLM hay Telegram. Ảnh chụp vị thế giữ SNAPSHOT_TTL_S giây theo người
     # dùng: đồng bộ dùng lại đúng ảnh chụp vừa xem trước, không lấy số từ trình duyệt.
     brokers = BrokerStore(db, owner, SecretStore(db, owner))
-    snapshots: dict[str, tuple[float, str, list[RemoteHolding], dict[str, Any]]] = {}
+    snapshots: dict[str, tuple[float, str, list[RemoteHolding], dict[str, Any], list[Fill], str]] = {}
     snapshot_ttl_s = 60.0
     app.state.dnse_transport = None   # test thay bằng hàm giả, không gọi mạng
 
@@ -1104,21 +1111,35 @@ def create_app(settings: Settings | None = None,
             raise CodedError(409, "Chưa kết nối DNSE.", "dnse_not_connected")
         return creds[0].reveal(), creds[1].reveal()
 
-    def snapshot(refresh: bool = False) -> tuple[str, list[RemoteHolding], dict[str, Any]]:
+    def snapshot(refresh: bool = False) -> tuple[str, list[RemoteHolding], dict[str, Any], list[Fill], str]:
+        """Vị thế, số dư và lệnh khớp (#69) của tiểu khoản. Trạng thái lịch sử lệnh: `ok`, `incomplete` (DNSE trả thiếu
+        dòng) hoặc `unavailable` (lỗi khi đọc); hai trạng thái sau thì không khớp, đồng bộ sửa thẳng như #19."""
         user = current_user()
         link = my_broker().link()
         if link is None:
             raise CodedError(409, "Chưa kết nối DNSE.", "dnse_not_connected")
         cached = snapshots.get(user)
         if cached and cached[1] == link.account_no and time.monotonic() - cached[0] < snapshot_ttl_s and not refresh:
-            return cached[1], cached[2], cached[3]
+            return cached[1], cached[2], cached[3], cached[4], cached[5]
         throttle(f"dnse:{user}", 10, 60, "Gọi DNSE quá nhiều lần.")
         client = dnse_client(*dnse_creds())
         today = datetime.now(ZoneInfo(cfg.data.timezone)).date()
         remote = parse_positions(dnse_call(lambda: client.positions(link.account_no)), today)
         balances = parse_balances(dnse_call(lambda: client.balances(link.account_no)))
-        snapshots[user] = (time.monotonic(), link.account_no, remote, balances)
-        return link.account_no, remote, balances
+        # Lịch sử từ ngày mua sớm nhất (Nắm giữ hoặc DNSE), tối đa 1 năm theo đặc tả DNSE
+        days = [h.bought_on for h in my_portfolio().list()] + [r.bought_on for r in remote]
+        start = max([min(days, default=today.isoformat()), (today - timedelta(days=HISTORY_DAYS)).isoformat()])
+        try:
+            fills, complete = parse_fills(client.order_history(link.account_no, start, today.isoformat()), today)
+            history = "ok" if complete else "incomplete"
+        except DnseAuthError as exc:
+            raise CodedError(400, str(exc), exc.code) from exc
+        except DnseError:   # không đọc được lịch sử lệnh: vẫn xem trước, đồng bộ sửa thẳng
+            fills, history = [], "unavailable"
+        if history != "ok":
+            fills = []
+        snapshots[user] = (time.monotonic(), link.account_no, remote, balances, fills, history)
+        return link.account_no, remote, balances, fills, history
 
     def account_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
         return [{"id": a.id, "deal": a.deal} for a in parse_accounts(data)]
@@ -1167,20 +1188,34 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/broker/dnse/preview")
     def dnse_preview(refresh: bool = False) -> dict[str, Any]:
-        account_no, remote, balances = snapshot(refresh)
-        rows = build_preview(my_portfolio().list(), remote, my_broker().synced_symbols())
-        return {"account_no": account_no, "rows": rows, "balances": balances,
+        account_no, remote, balances, fills, history = snapshot(refresh)
+        broker = my_broker()
+        rows = build_preview(my_portfolio().list(), remote, broker.synced_symbols(), open_fills(fills, broker.used_fills()))
+        return {"account_no": account_no, "rows": rows, "balances": balances, "history": history,
                 "limit": access.tier(current_user()).portfolio_max, "status": broker_status()}
 
     @app.post("/api/broker/dnse/sync")
     def dnse_sync(body: BrokerSyncBody) -> dict[str, Any]:
+        """Ghi các mã đã chọn từ ảnh chụp vừa xem trước: thêm mới, ghi lệnh Mua thêm, Chốt theo lịch sử lệnh khớp (#69)
+        hoặc sửa thẳng khi không khớp được."""
         symbols = [_symbol(s) for s in body.symbols]
-        _, remote, _ = snapshot()
-        results = apply_sync(my_portfolio(), remote, symbols, access.tier(current_user()).portfolio_max,
-                             lambda s: store.get(s, "1D"))
-        done = [r["symbol"] for r in results if r["result"] in ("added", "updated", "unchanged")]
+        _, remote, _, fills, _ = snapshot()
+        mine, broker = my_portfolio(), my_broker()
+        now = datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds")
+
+        def close(sym: str, day: str, price: float, side: str, qty: int) -> int:
+            h = next((x for x in mine.list() if x.symbol == sym), None)
+            if h is None:
+                raise HTTPException(404, f"{sym} không có trong danh mục.")
+            return close_with_signal(mine, h, side, day, price, qty, None)[0]
+
+        results, used = apply_sync(mine, remote, symbols, access.tier(current_user()).portfolio_max,
+                                   lambda s: store.get(s, "1D"), fills=open_fills(fills, broker.used_fills()),
+                                   close=close, created=now)
+        broker.record_fills(used, now)
+        done = [r["symbol"] for r in results if r["result"] in ("added", "updated", "replayed", "unchanged")]
         if done:
-            my_broker().mark_synced(done, datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds"))
+            broker.mark_synced(done, now)
         return {"results": results, "status": broker_status()}
 
     # Đặt lệnh qua DNSE (#20, docs/broker-dnse.md#đặt-lệnh-20): chỉ admin, tắt mặc định (WYCKOFF_DNSE_TRADING=1); ngoài

@@ -1,4 +1,5 @@
-"""Kết nối DNSE chỉ đọc (#19): kết nối ở trang Tài khoản, xem trước và đồng bộ ở Nắm giữ. DNSE là máy chủ giả trên
+"""Kết nối DNSE chỉ đọc (#19): kết nối ở trang Tài khoản, xem trước và đồng bộ ở Nắm giữ; phần chênh số lượng ghi
+thành lệnh Mua thêm theo lịch sử lệnh (#69). DNSE là máy chủ giả trên
 127.0.0.1 (`dnse_url` trong conftest), không gọi mạng."""
 from __future__ import annotations
 
@@ -26,12 +27,15 @@ def test_ket_noi_roi_dong_bo_vao_nam_giu(page: Page) -> None:
         expect(dialog).to_contain_text("25,00 tr")
         expect(dialog.get_by_role("checkbox", name="Đồng bộ DEMO")).to_be_checked()
         expect(dialog).to_contain_text("Cập nhật")
+        expect(dialog).to_contain_text("Theo lịch sử lệnh")
+        expect(dialog).to_contain_text("Mua thêm 500 cp · 77,50 · 01/08/2023")
         dialog.get_by_role("button", name="Đồng bộ 1 mã").click()
-        expect(dialog.get_by_role("list", name="Kết quả đồng bộ")).to_contain_text("DEMO: đã cập nhật")
+        expect(dialog.get_by_role("list", name="Kết quả đồng bộ")).to_contain_text("DEMO: đã ghi theo lịch sử lệnh (1 lệnh)")
         dialog.get_by_role("button", name="Đóng").click()
         expect(dialog).to_be_hidden()
         row = page.get_by_role("row").filter(has=page.get_by_role("rowheader", name="DEMO"))
         expect(row).to_contain_text("1.500")
+        expect(row).to_contain_text("72,50")                                  # giá vốn bình quân sau lệnh mua thêm
     finally:
         # Trả về như cũ cho test sau: ngắt kết nối (Nắm giữ được reset_demo đưa về seed)
         page.goto("/tai-khoan/ket-noi")

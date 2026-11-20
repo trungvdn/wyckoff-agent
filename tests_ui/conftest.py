@@ -132,6 +132,10 @@ DNSE_KEY = "ui-khoa-dnse-0001"
 DNSE_SECRET = "ui-bi-mat-dnse-0001"
 DNSE_POSITIONS = [{"symbol": "DEMO", "marketType": "STOCK", "status": "OPEN", "openQuantity": 1500, "costPrice": 72500,
                    "createdDate": "2026-01-05T02:00:00Z"}]
+# Lịch sử lệnh (#69): seed có DEMO 1.000 cp giá vốn 70 mua 01/06/2023; lệnh mua thêm 500 cp giá 77,5 giải thích phần chênh
+DNSE_HISTORY = [{"id": "20230801_1", "symbol": "DEMO", "side": "NB", "orderType": "LO", "price": 77500, "quantity": 500,
+                 "fillQuantity": 500, "averagePrice": 77500, "orderStatus": "Filled", "marketType": "STOCK",
+                 "transDate": "2023-08-01", "createdDate": "2023-08-01T02:15:00Z"}]
 
 
 class _FakeDnse(BaseHTTPRequestHandler):
@@ -141,6 +145,8 @@ class _FakeDnse(BaseHTTPRequestHandler):
             body, code = {"code": "OA-001"}, 401
         elif path == "/accounts":
             body, code = {"accounts": [{"id": "0001", "dealAccount": False}]}, 200
+        elif path.endswith("/orders/history"):
+            body, code = {"data": DNSE_HISTORY, "total": len(DNSE_HISTORY)}, 200
         elif path.endswith("/positions"):
             body, code = {"positions": DNSE_POSITIONS}, 200
         elif path.endswith("/balances"):
