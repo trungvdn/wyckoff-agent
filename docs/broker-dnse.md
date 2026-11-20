@@ -255,7 +255,9 @@ DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và
 
 Đã làm phần server (PR 1): `wyckoff/realtime.py`, hai route ở bảng dưới, bảng `realtime_sessions`, test ở
 `tests/test_realtime.py`. Chạy thử với khóa production ngày 20/11/2026 lúc 11:25: ảnh chụp REST và nến từ WebSocket khớp
-nhau (HPG mở 20,3, cao 20,45, thấp 20,15). Còn giao diện (PR 2) và đưa lên Azure (PR 3).
+nhau (HPG mở 20,3, cao 20,45, thấp 20,15). Đã làm giao diện (PR 2): `lib/useRealtime.ts`, `PriceChart`, token
+`--color-live`; thử trên máy cá nhân cùng ngày, nhãn "Trực tiếp · cập nhật 11:30:00" và nến HPG khớp API. Còn đưa lên
+Azure (PR 3).
 
 **Luồng dữ liệu.**
 
@@ -307,6 +309,8 @@ tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format
 - Nhãn cạnh tiêu đề biểu đồ: "Trực tiếp · cập nhật 11:01:36", "Chờ lệnh khớp đầu tiên", "Giá hôm nay đã điều chỉnh,
   chờ đồng bộ" hoặc ẩn khi `closed`. Chú giải khi rê chuột: "Nến đang hình thành, chưa dùng cho phân tích".
 - Không thêm chữ gợi ý mua bán; nhãn chỉ mô tả trạng thái dữ liệu.
+- Chỉ hỏi khi tab đang hiện (`document.visibilityState`); tab ẩn thì ngừng và hub tự bỏ mã sau 30 giây. Mã DEMO không
+  hỏi. Đặc tả trạng thái ở [handoff-dashboard.md](handoff-dashboard.md#components).
 
 **Cấu hình và lưu trữ:**
 
@@ -320,8 +324,8 @@ tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format
 **Chia PR:** (1) `RealtimeHub`, API, nhật ký, test với DNSE giả, kiểm tra REST ảnh chụp; (2) giao diện; (3) đưa lên
 Azure: Key Vault, compose, Access, sau #78.
 
-**Cần chốt:** hỏi định kỳ 3 giây hay SSE; nút Trực tiếp mặc định bật hay tắt; giữ `held` hay vẽ nến kèm cảnh báo khi
-nghi giá đã điều chỉnh.
+**Đã chốt khi duyệt:** hỏi định kỳ 3 giây (chưa cần SSE); nút Trực tiếp mặc định bật; nghi giá đã điều chỉnh thì
+`held`, không vẽ nến.
 
 ## Chạy trên server
 

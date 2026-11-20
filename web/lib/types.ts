@@ -1483,3 +1483,30 @@ export interface OrderResult {
   log: OrderLogEntry[];
   status: TradingStatus;
 }
+
+// Nến realtime (#70, wyckoff/realtime.py, docs/broker-dnse.md#nến-realtime-70) ----------------------------------
+
+export interface RealtimeStatus {
+  /** Chỉ admin, máy chủ đặt WYCKOFF_REALTIME=1 và có khóa market data */
+  enabled: boolean;
+  /** Đang trong 09:00–15:05 giờ Việt Nam */
+  market_open: boolean;
+}
+
+export interface RealtimeCandle {
+  t: string; // YYYY-MM-DD (khung 1W: ngày hôm nay, nến gộp cả tuần)
+  o: number;
+  h: number;
+  l: number;
+  c: number;
+  v: number;
+}
+
+export interface RealtimeBar {
+  /** live: đang khớp lệnh; waiting: chưa có lệnh khớp; closed: ngoài giờ hoặc cache đã có nến hôm nay; held: giá đã điều chỉnh, chờ đồng bộ */
+  status: "live" | "waiting" | "closed" | "held";
+  bar: RealtimeCandle | null;
+  /** Giờ lệnh khớp gần nhất (ISO, giờ Việt Nam) */
+  updated: string | null;
+  note: string | null;
+}

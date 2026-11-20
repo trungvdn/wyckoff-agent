@@ -1,0 +1,116 @@
+"use client";
+
+// Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin trên máy chủ đã bật. Hỏi nến đang hình thành mỗi
+// 3 giây khi nút Trực tiếp bật, đang trong giờ giao dịch và tab đang hiện. Nến này chỉ để xem, không dùng cho phân tích.
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { getRealtime, getRealtimeBar } from "@/lib/api";
+import type { RealtimeBar, Timeframe } from "@/lib/types";
+
+const POLL_MS = 3000;
+const STATUS_MS = 60_000;      // ngoài giờ: hỏi lại trạng thái để tự bắt đầu lúc 09:00
+const STORAGE_KEY = "wyckoff_realtime";
+const SYNTHETIC = "DEMO";      // dữ liệu tổng hợp, không có trên sàn
+
+function readSaved(): boolean {
+  try {
+    return window.localStorage.getItem(STORAGE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+let memory: boolean | null = null;   // localStorage bị chặn: nhớ trong phiên này
+const listeners = new Set<() => void>();
+
+function save(on: boolean) {
+  memory = on;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, on ? "1" : "0");
+  } catch {
+    // bỏ qua, đã nhớ trong memory
+  }
+  for (const f of listeners) f();
+}
+
+function subscribeSaved(f: () => void) {
+  listeners.add(f);
+  return () => listeners.delete(f);
+}
+
+const savedSnapshot = () => memory ?? readSaved();
+
+function subscribeVisibility(f: () => void) {
+  document.addEventListener("visibilitychange", f);
+  return () => document.removeEventListener("visibilitychange", f);
+}
+
+const visibleSnapshot = () => document.visibilityState === "visible";
+
+export interface Realtime {
+  /** Tài khoản và máy chủ cho phép: mới hiện nút Trực tiếp */
+  enabled: boolean;
+  on: boolean;
+  toggle: () => void;
+  /** Kết quả gần nhất khi đang bật; null khi tắt hoặc chưa có */
+  data: RealtimeBar | null;
+}
+
+export function useRealtime(symbol: string, tf: Timeframe): Realtime {
+  const [enabled, setEnabled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const on = useSyncExternalStore(subscribeSaved, savedSnapshot, () => true);
+  const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
+  const key = `${symbol}|${tf}`;
+  const [result, setResult] = useState<{ key: string; bar: RealtimeBar } | null>(null);
+  const allowed = symbol !== SYNTHETIC;
+
+  // Trạng thái: 403 (không phải admin, chưa bật) coi như tắt và không hỏi lại
+  useEffect(() => {
+    if (!allowed) return;
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = () => {
+      getRealtime(ctl.signal)
+        .then((s) => {
+          setEnabled(s.enabled);
+          setOpen(s.market_open);
+          if (s.enabled && !s.market_open) timer = setTimeout(check, STATUS_MS);
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) setEnabled(false);
+        });
+    };
+    check();
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
+  }, [allowed]);
+
+  const polling = allowed && enabled && on && open && visible;
+  useEffect(() => {
+    if (!polling) return;
+    const ctl = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = () => {
+      getRealtimeBar(symbol, tf, ctl.signal)
+        .then((r) => {
+          setResult({ key: `${symbol}|${tf}`, bar: r });
+          if (r.status === "closed") setOpen(false); // hết phiên hoặc cache đã có nến hôm nay
+          else timer = setTimeout(poll, POLL_MS);
+        })
+        .catch(() => {
+          if (!ctl.signal.aborted) timer = setTimeout(poll, POLL_MS * 5);
+        });
+    };
+    poll();
+    return () => {
+      ctl.abort();
+      clearTimeout(timer);
+    };
+  }, [polling, symbol, tf]);
+
+  const toggle = useCallback(() => save(!savedSnapshot()), []);
+  const data = on && result?.key === key ? result.bar : null;
+  return { enabled: enabled && allowed, on, toggle, data };
+}
