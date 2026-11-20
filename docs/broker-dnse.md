@@ -201,6 +201,40 @@ hộp OTP mở ra rồi quay lại hộp xác nhận. Hộp xác nhận và OTP 
 khối lượng vừa nhập vẫn còn. Gửi xong hộp báo "Đã gửi lệnh" kèm link Sổ lệnh để xem khớp, sửa, hủy. Nhật ký do server
 ghi như mọi lệnh. Không có API mới.
 
+## Nến realtime (#70)
+
+Kế hoạch, chưa code (chốt ngày 20/11/2026). Mã đang xem ở `/co-phieu/[symbol]` có thêm nến đang hình thành, nối vào biểu
+đồ ngày. Nến này chỉ để xem: engine Wyckoff vẫn chạy trên nến đã đóng, quy tắc bỏ nến hôm nay khi chạy trước 15:00 và
+các test không look-ahead giữ nguyên. Chạy được cả trên máy cá nhân và trên Azure, chỉ admin xem.
+
+**Hai bộ khóa, không dùng chéo:**
+
+| Việc | Khóa | Máy chủ DNSE | Nơi lưu |
+|---|---|---|---|
+| Stream market data (#70) | Khóa production của chủ hệ thống, chỉ có quyền market data | `wss://ws-openapi.dnse.com.vn` | Máy cá nhân: `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` trong `.env`. Azure: Key Vault `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` |
+| Kết nối, đồng bộ Nắm giữ, đặt lệnh (#19, #20) | Khóa Sandbox, mỗi người dùng nhập ở `/tai-khoan/ket-noi` | `https://sb-openapi.dnse.com.vn` (`WYCKOFF_DNSE_BASE_URL`) | `SecretStore` trong Postgres |
+
+Code market data chỉ đọc khóa `WYCKOFF_DNSE_MD_*`; code kết nối và đặt lệnh chỉ đọc khóa của người dùng. Script
+`scripts/dnse_stream_probe.py` chuyển sang đọc `WYCKOFF_DNSE_MD_*` (vẫn nhận tên cũ `WYCKOFF_DNSE_API_*` một thời gian).
+
+**Chỉ chủ tài khoản dùng được.** Dữ liệu lấy bằng khóa của chủ hệ thống, cho người khác xem là phân phối lại
+([data-source.md](data-source.md)). Các lớp dưới đây để người khác về kỹ thuật không thấy được dữ liệu realtime, và có
+nhật ký chứng minh khi DNSE hỏi:
+
+1. **API:** route realtime (dự kiến `GET /api/realtime/{symbol}`, Server-Sent Events) trả 403 với mọi tài khoản không
+   phải admin, có test. Máy cá nhân không đặt admin thì chỉ chạy trên `127.0.0.1` như hiện nay.
+2. **Cloudflare Access:** một Application riêng cho đường dẫn `/api/realtime/*` trên Azure, chỉ cho email của chủ hệ thống.
+3. **Hai lớp:** bắt buộc cho admin trước khi bật realtime trên Azure (#78).
+4. **Kết nối theo yêu cầu:** server chỉ mở WebSocket tới DNSE khi có phiên admin đang xem, đóng khi không còn ai xem.
+5. **Không lưu, không chia sẻ:** nến realtime không ghi vào `cache/`, database, không vào trình quét, cảnh báo hay trang
+   nào khác.
+6. **Nhật ký:** mỗi lần mở luồng realtime ghi tài khoản, giờ bắt đầu, giờ kết thúc, IP; cùng log của Cloudflare Access
+   là bằng chứng chỉ chủ tài khoản dùng.
+
+**Còn lại trước khi code:** chạy `scripts/dnse_stream_probe.py` bằng khóa production trong giờ giao dịch để trả lời ba
+câu hỏi ở đầu script (nhận nến hiện tại ngay khi subscribe không, `volume` là tổng ngày hay phần thay đổi); hỏi DNSE
+bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
+
 ## Chạy trên server
 
 - Đặt `WYCKOFF_DATA_KEY` (trên Azure là khóa `wyckoff-data-key` trong Key Vault,
