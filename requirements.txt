@@ -10,6 +10,7 @@ uvicorn>=0.29
 psycopg[binary]>=3.2      # Postgres khi đặt WYCKOFF_DATABASE_URL (docs/database.md)
 psycopg-pool>=3.2
 cryptography>=42      # mã hóa token của người dùng (wyckoff/sealed.py)
+segno>=1.6            # QR cho xác thực hai lớp (wyckoff/mfa.py, #78)
 httpx>=0.27            # TestClient cho tests/test_web.py
 # Chỉ để dựng video bài giảng (scripts/build_video.py, docs/course.md#video); không cần cho server và test
 edge-tts>=7.0
