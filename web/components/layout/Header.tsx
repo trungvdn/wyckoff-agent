@@ -117,7 +117,9 @@ export function Header() {
       {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
       {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} />}
       {symbol && <TimeframeNav symbol={symbol} tf={tf} />}
-      {symbol && <TradeButtons key={symbol} symbol={symbol} />} {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh */}
+      {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
+          nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
+      {symbol && <TradeButtons symbol={symbol} />}
       {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
     </header>

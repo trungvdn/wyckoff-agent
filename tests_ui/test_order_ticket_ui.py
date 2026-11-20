@@ -93,3 +93,17 @@ def test_ban_tu_trang_co_phieu_qua_otp(page: Page) -> None:
     expect(ticket.get_by_role("link", name="Sổ lệnh")).to_have_attribute("href", "/danh-muc/so-lenh")
     ticket.get_by_role("button", name="Đóng").click()
     expect(ticket).to_be_hidden()
+
+
+def test_doi_ma_khong_nhan_doi_nut(page: Page) -> None:
+    """Nhập mã mới ở ô mã (chuyển trang trong transition): vẫn chỉ một cặp Mua, Bán, theo mã mới."""
+    page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
+    page.goto("/co-phieu/DEMO")
+    expect(page.get_by_role("button", name="Mua DEMO")).to_be_visible()
+    for code in ("ABC", "XYZ"):
+        page.get_by_label("Mã", exact=True).fill(code)
+        page.get_by_label("Mã", exact=True).press("Enter")
+        page.wait_for_url(f"**/co-phieu/{code}")
+        expect(page.get_by_role("button", name=f"Mua {code}")).to_be_visible()
+        expect(page.get_by_role("button", name=re.compile("^Mua "))).to_have_count(1)
+        expect(page.get_by_role("button", name=re.compile("^Bán "))).to_have_count(1)

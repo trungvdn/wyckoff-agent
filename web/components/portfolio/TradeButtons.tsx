@@ -14,6 +14,12 @@ export function TradeButtons({ symbol }: { symbol: string }) {
   // Trạng thái mới sau OTP (hạn phiên đặt lệnh) ghi đè bản đã tải
   const [fresh, setFresh] = useState<TradingStatus | null>(null);
   const [side, setSide] = useState<OrderSide | null>(null);
+  // Đổi mã thì đóng hộp đặt lệnh của mã cũ (không dùng key={symbol}, xem Header)
+  const [shown, setShown] = useState(symbol);
+  if (shown !== symbol) {
+    setShown(symbol);
+    setSide(null);
+  }
   const status = fresh ?? loaded;
   if (!status?.enabled || !status.connected) return null;
   return (
