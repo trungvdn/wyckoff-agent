@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { ApiError, login, resendVerification } from "@/lib/api";
+import { ApiError, login, loginMfa, resendVerification } from "@/lib/api";
 import { FORGOT_HREF, SIGNUP_HREF } from "@/lib/market";
 import { AuthShell, FIELD, LABEL, LINK } from "./AuthShell";
 
-/** Form đăng nhập. Thành công thì tải lại toàn trang tới `next` để các trang server đọc cookie mới. */
+/** Form đăng nhập. Tài khoản đã bật hai lớp (#78) thì sang bước nhập mã. Thành công thì tải lại toàn trang tới `next`
+ * để các trang server đọc cookie mới. */
 export function LoginForm({ next, signupOpen }: { next: string; signupOpen: boolean }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -15,6 +16,7 @@ export function LoginForm({ next, signupOpen }: { next: string; signupOpen: bool
   const [unverified, setUnverified] = useState(false);
   const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState<"password" | "code">("password");
 
   async function resend() {
     setResent(true);
@@ -28,7 +30,13 @@ export function LoginForm({ next, signupOpen }: { next: string; signupOpen: bool
     setError("");
     setUnverified(false);
     try {
-      await login(username.trim(), password);
+      const r = await login(username.trim(), password);
+      setPassword("");
+      if (r.mfa_required) {
+        setStep("code");
+        setBusy(false);
+        return;
+      }
       window.location.assign(next);
     } catch (err) {
       setPassword("");
@@ -37,6 +45,18 @@ export function LoginForm({ next, signupOpen }: { next: string; signupOpen: bool
       setError(err instanceof ApiError ? err.message : "Không đăng nhập được. Thử lại sau.");
       setBusy(false);
     }
+  }
+
+  if (step === "code") {
+    return (
+      <CodeStep
+        next={next}
+        onRestart={(message) => {
+          setStep("password");
+          setError(message);
+        }}
+      />
+    );
   }
 
   return (
@@ -84,6 +104,77 @@ export function LoginForm({ next, signupOpen }: { next: string; signupOpen: bool
       <div className="flex flex-wrap justify-between gap-2 text-[13px] text-muted">
         <Link href={FORGOT_HREF} className={LINK}>Quên mật khẩu?</Link>
         {signupOpen && <span>Có mã mời? <Link href={SIGNUP_HREF} className={LINK}>Đăng ký</Link></span>}
+      </div>
+    </AuthShell>
+  );
+}
+
+/** Bước hai (#78): mã 6 số trong ứng dụng xác thực, hoặc một mã khôi phục. Bước này có hạn 5 phút. */
+function CodeStep({ next, onRestart }: { next: string; onRestart: (message: string) => void }) {
+  const [recovery, setRecovery] = useState(false);
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await loginMfa(code.trim());
+      window.location.assign(next);
+    } catch (err) {
+      setCode("");
+      setBusy(false);
+      if (err instanceof ApiError && err.code === "mfa_challenge_expired") return onRestart(err.message);
+      setError(err instanceof ApiError ? err.message : "Không kiểm tra được mã. Thử lại sau.");
+    }
+  }
+
+  return (
+    <AuthShell
+      titleId="login-title"
+      title="Xác thực hai lớp"
+      lead={recovery
+        ? "Nhập một mã khôi phục bạn đã lưu khi bật xác thực hai lớp. Mỗi mã chỉ dùng được một lần."
+        : "Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Wyckoff Agent."}
+    >
+      <form onSubmit={submit} className="flex flex-col gap-4">
+        <label className={LABEL}>
+          {recovery ? "Mã khôi phục" : "Mã xác thực"}
+          <input
+            key={recovery ? "recovery" : "totp"}
+            name="code"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            autoComplete="one-time-code"
+            inputMode={recovery ? "text" : "numeric"}
+            autoCapitalize={recovery ? "characters" : "none"}
+            spellCheck={false}
+            maxLength={recovery ? 32 : 7}
+            placeholder={recovery ? "ABCDE-FGHJK" : "123456"}
+            required
+            autoFocus
+            className={`${FIELD} font-mono tracking-widest`}
+          />
+        </label>
+        {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+        <Button type="submit" disabled={busy} className="w-full">
+          {busy ? "Đang kiểm tra…" : "Xác nhận"}
+        </Button>
+      </form>
+      <div className="flex flex-wrap justify-between gap-2 text-[13px] text-muted">
+        <button
+          type="button"
+          onClick={() => { setRecovery(!recovery); setCode(""); setError(""); }}
+          className={`border-0 bg-transparent p-0 ${LINK} cursor-pointer`}
+        >
+          {recovery ? "Dùng mã trong ứng dụng" : "Dùng mã khôi phục"}
+        </button>
+        <button type="button" onClick={() => onRestart("")} className={`border-0 bg-transparent p-0 ${LINK} cursor-pointer`}>
+          Đăng nhập lại
+        </button>
       </div>
     </AuthShell>
   );
