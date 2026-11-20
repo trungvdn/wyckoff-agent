@@ -35,6 +35,7 @@ python scripts/rotate_data_key.py --dry-run   # mã hóa lại token của ngư�
 sudo WYCKOFF_KEYVAULT=<vault> python3 scripts/keyvault_secrets.py --dry-run  # trên VM Azure: khóa từ Key Vault ra /run/wyckoff/secrets (docs/deploy.md#khóa-trong-key-vault)
 python scripts/check_dnse_data.py HPG FPT VNINDEX  # nguồn DNSE trực tiếp (#46): khóa, độ phủ, độ khớp với cache/
 python scripts/check_vnstock.py HPG --compare-cache  # vnstock (dự phòng): khóa từng nguồn, độ phủ, độ khớp với cache/
+python scripts/check_macro.py [--source nso imf]   # #83: thử từng nguồn vĩ mô (NHNN, Cục Thống kê, IMF, World Bank, FRED), kỳ mới nhất, độ trễ; chỉ đọc (docs/macro.md#kiểm-tra-nguồn)
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in
 python scripts/forward_test_ready.py --no-update  # chỉ in vị thế giả định đang đạt tiêu chí Chốt lãi / Chốt lỗ của trang Giả lập mua bán (#60), không ghi, không có lịch
