@@ -68,11 +68,36 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 - Dữ liệu vĩ mô là dữ liệu chung, không có thông tin riêng của người dùng. Danh mục không đi vào payload của trang này.
 - `scripts/sync_macro.py` chạy theo lịch hằng ngày, có `--dry-run`; server chỉ đọc Postgres, không gọi nguồn ngoài khi có request.
 
+## Kiểm tra nguồn
+
+Chạy ngày 20/11/2026 bằng `python scripts/check_macro.py` (chỉ đọc, `--source` chọn nguồn, `--json` ghi kết quả). 16/19 chuỗi lấy được, 3 lỗi (FRED chạy lại sau khi có khóa, cùng ngày).
+
+| Nguồn | Chuỗi | Kết quả | Kỳ mới nhất | Ghi chú |
+|---|---|---|---|---|
+| NHNN `sbv.gov.vn` | Tỷ giá trung tâm USD/VND | Lấy được | 20/11/2026: 25.659 | HTML, cập nhật mỗi ngày, tách được bằng regex |
+| NHNN `dttktt.sbv.gov.vn` | Lãi suất điều hành, liên ngân hàng, dư nợ tín dụng | Không kết nối được | – | Hết thời gian kết nối từ máy phát triển (curl và Python), trình duyệt của chủ hệ thống cũng không mở được. Coi như không dùng được; thay bằng IMF `MFS_IR` (lúc thử trả lỗi 400 khi lấy cả bộ, cần thử theo từng chỉ tiêu) hoặc thông cáo báo chí hằng tuần của NHNN trên `sbv.gov.vn` |
+| Vietcombank XML | USD/VND mua, bán | Lấy được | Trong ngày: mua chuyển khoản 25.600, bán 25.980 | Nguồn ghi "For reference only", tối đa một lần mỗi 5 phút. Điều khoản sử dụng chưa rõ, nên dùng tỷ giá trung tâm làm chuỗi chính |
+| Cục Thống kê `nso.gov.vn` | CPI so cùng kỳ | Lấy được | 10/2026: 5,09% | File Excel đính kèm bài công bố CPI tháng, sheet "Cả nước"; khớp số trong bài (5,09%). Tên miền cũ `gso.gov.vn` không còn phân giải |
+| Cục Thống kê | Báo cáo kinh tế xã hội tháng | Có file Excel | 10/2026 | 20 sheet: xuất khẩu, nhập khẩu, CPI, bán lẻ, FDI, IIP. Chưa viết bộ tách số |
+| Cục Thống kê | Báo cáo quý | Có file Excel | Quý III/2026 | 48 sheet, có GDP. Chưa viết bộ tách số |
+| IMF SDMX API | CPI, USD/VND bình quân tháng, xuất khẩu, nhập khẩu | Lấy được | CPI 09/2026, tỷ giá 08/2026, xuất nhập khẩu 07/2026 | Chậm 2–4 tháng: dùng để dựng lịch sử nhiều năm, không dùng làm số mới nhất |
+| World Bank API | GDP tăng trưởng | Lấy được | 2025: 8,02% | Chỉ có số năm |
+| FRED API | Lãi suất Fed, lợi suất 2 và 10 năm, CPI Mỹ, dầu Brent, chỉ số USD | Lấy được | Lãi suất Fed 3,88%, lợi suất 2 năm 4,80%, 10 năm 5,07% (18/11/2026); CPI Mỹ 10/2026; Brent 92,94 (17/11/2026); chỉ số USD 122,65 (13/11/2026) | Khóa miễn phí `WYCKOFF_FRED_API_KEY` trong `.env`; tải CSV không khóa (`fredgraph.csv`) bị ngắt kết nối |
+
+Kết luận cho bước 2:
+
+- **Số mới nhất** lấy từ nguồn Việt Nam: tỷ giá trung tâm (NHNN, ngày), CPI, xuất nhập khẩu (Excel tháng của Cục Thống kê), GDP (Excel quý).
+- **Lịch sử** dựng một lần từ IMF (CPI, tỷ giá, xuất nhập khẩu, theo tháng), rồi nối tiếp bằng số của Cục Thống kê.
+- **Thế giới** lấy từ FRED, đủ cả sáu chuỗi.
+- **Chưa có nguồn:** lãi suất điều hành, liên ngân hàng và tín dụng (`dttktt.sbv.gov.vn` không mở được; thử IMF `MFS_IR` và thông cáo của NHNN ở bước 2), PMI.
+- File Excel của Cục Thống kê đổi bố cục theo từng kỳ, nên bộ tách số phải tìm theo tiêu đề hàng và cột, không theo vị trí ô, và báo lỗi khi không thấy thay vì đoán.
+- Script đọc Excel cần `openpyxl`; gói này chưa có trong `requirements-prod.txt`, sẽ thêm ở bước 2.
+
 ## Các bước
 
 | Bước | Nội dung |
 |---|---|
-| 1. Kiểm tra nguồn | `scripts/check_macro.py`: lấy thử từng chuỗi, ghi độ phủ, kỳ mới nhất, định dạng; chốt nguồn cho tỷ giá NHTM và PMI. Kết quả ghi vào file này |
+| 1. Kiểm tra nguồn | `scripts/check_macro.py`: lấy thử từng chuỗi, ghi kỳ mới nhất, giá trị, độ trễ. Đã chạy ngày 20/11/2026, kết quả ở mục [Kiểm tra nguồn](#kiểm-tra-nguồn) |
 | 2. Dữ liệu | `wyckoff/macro.py`, migration, `scripts/sync_macro.py`, test không gọi mạng bằng dữ liệu mẫu |
 | 3. API và giao diện | `/api/macro` (danh sách chỉ số, chuỗi theo khoảng thời gian, gộp theo năm do server tính), tab Vĩ mô Việt Nam và Thế giới; cập nhật `docs/handoff-dashboard.md` |
 | 4. Diễn giải LLM | Khối Tóm tắt kỳ này, PR riêng |
