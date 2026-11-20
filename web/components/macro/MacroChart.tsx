@@ -1,0 +1,113 @@
+"use client";
+
+// Biểu đồ một chỉ số vĩ mô (#83): đường theo tháng (quý với chỉ số theo quý), cột theo năm; năm chưa đủ kỳ tô nhạt.
+// Màu trung tính (token macro): chiều tăng giảm không mang nghĩa tốt xấu.
+import { ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart, type Time } from "lightweight-charts";
+import { useEffect, useRef, useState } from "react";
+import { timeToIso } from "@/components/dashboard/chartTime";
+import { cx } from "@/components/ui/Card";
+import { macroAxis, macroAxisUnit, macroPeriod, macroValue } from "@/lib/macro";
+import type { MacroPoint, MacroSeries } from "@/lib/types";
+import { useTheme } from "@/lib/useTheme";
+
+/** Mốc thời gian trên trục: năm vẽ ở giữa năm để cột nằm cân. */
+const toTime = (p: MacroPoint) => (p.period.length === 4 ? `${p.period}-07-01` : p.period) as Time;
+
+export function MacroChart({ data: s, className }: { data: MacroSeries; className?: string }) {
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<number | null>(null);
+  const theme = useTheme();
+  const year = s.mode === "year";
+  const freq = s.freq === "Q" ? "Q" : "M";
+
+  useEffect(() => {
+    const box = boxRef.current;
+    if (!box || !s.points.length) return;
+    const css = getComputedStyle(document.documentElement);
+    const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
+    const label = (t: Time) => {
+      const iso = timeToIso(t);
+      return year ? iso.slice(0, 4) : macroPeriod(iso, freq);
+    };
+    const chart = createChart(box, {
+      width: box.clientWidth,
+      height: box.clientHeight,
+      layout: {
+        background: { type: ColorType.Solid, color: color("surface") },
+        textColor: color("muted"),
+        fontFamily: getComputedStyle(box).fontFamily,
+        fontSize: 11,
+        attributionLogo: false,
+      },
+      grid: { vertLines: { visible: false }, horzLines: { color: color("grid") } },
+      crosshair: {
+        mode: CrosshairMode.Magnet,
+        vertLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
+        horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
+      },
+      rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0.08 } },
+      timeScale: { borderColor: color("line-strong"), fixLeftEdge: true, fixRightEdge: true, tickMarkFormatter: label },
+      localization: { locale: "vi-VN", timeFormatter: label },
+      handleScroll: { vertTouchDrag: false },
+    });
+    const priceFormat = { type: "custom", formatter: (v: number) => macroAxis(v, s.unit), minMove: 0.01 } as const;
+    if (year) {
+      const bars = chart.addSeries(HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false });
+      bars.setData(s.points.map((p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
+    } else {
+      const line = chart.addSeries(LineSeries, { color: color("macro"), lineWidth: 2, priceFormat, priceLineVisible: false, lastValueVisible: false });
+      line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value })));
+    }
+    chart.timeScale().fitContent();
+    chart.subscribeCrosshairMove((param) => {
+      const i = param.point && param.logical !== undefined ? Math.round(param.logical) : null;
+      setHover(i !== null && i >= 0 && i < s.points.length ? i : null);
+    });
+    const ro = new ResizeObserver(() => {
+      chart.resize(box.clientWidth, box.clientHeight);
+      chart.timeScale().fitContent();
+    });
+    ro.observe(box);
+    return () => {
+      ro.disconnect();
+      chart.remove();
+    };
+  }, [s, theme, year, freq]);
+
+  const p = s.points[hover ?? s.points.length - 1];
+  const summary = s.points.length
+    ? `Biểu đồ ${s.name} ${year ? "theo năm" : "theo kỳ"}, ${s.points.length} điểm, từ ${macroPeriod(s.points[0].period, freq)} đến ${macroPeriod(s.points[s.points.length - 1].period, freq)}.`
+    : `Biểu đồ ${s.name}: chưa có số trong khoảng đã chọn.`;
+
+  return (
+    <div className={cx("flex flex-col gap-2", className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-muted">
+        {p ? (
+          <span className="font-mono text-[13px] text-fg tabular-nums">
+            {macroPeriod(p.period, freq)} · {macroValue(p.value, s.unit)}
+            {p.partial && <span className="ml-2 font-sans text-muted">({p.count} {freq === "Q" ? "quý" : "tháng"}, chưa đủ năm)</span>}
+          </span>
+        ) : <span />}
+        <span>Đơn vị trục: {macroAxisUnit(s.unit)}</span>
+      </div>
+      {s.points.length ? (
+        <div ref={boxRef} role="img" aria-label={summary} className="h-[300px] w-full overflow-hidden rounded-lg font-mono sm:h-[380px]" />
+      ) : (
+        <p className="m-0 flex h-[300px] items-center justify-center rounded-lg border border-dashed border-line text-muted sm:h-[380px]">
+          Chưa có số trong khoảng đã chọn.
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        {year && (
+          <ul aria-label="Chú giải" className="m-0 flex list-none flex-wrap gap-x-4 p-0">
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-3 bg-macro" />Năm đủ kỳ</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-3 bg-macro-dim" />Năm chưa đủ kỳ trong khoảng</li>
+          </ul>
+        )}
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="text-faint hover:text-fg-2 sm:ml-auto">
+          Biểu đồ: TradingView Lightweight Charts
+        </a>
+      </div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -86,6 +86,17 @@ export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boo
 
 export function getMarket() {
   return request<MarketOverview>(`${base()}/api/market`, { cache: "no-store" });
+}
+
+export function getMacro(region: MacroRegion) {
+  return request<MacroOverview>(`${base()}/api/macro?region=${region}`, { cache: "no-store" });
+}
+
+export function getMacroSeries(key: string, q: { mode: "month" | "year"; start?: string; end?: string }, signal?: AbortSignal) {
+  const p = new URLSearchParams({ mode: q.mode });
+  if (q.start) p.set("start", q.start);
+  if (q.end) p.set("end", q.end);
+  return request<MacroSeries>(`${base()}/api/macro/series/${enc(key)}?${p}`, { cache: "no-store", signal });
 }
 
 export function getPortfolio() {

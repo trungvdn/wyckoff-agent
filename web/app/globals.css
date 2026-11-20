@@ -30,6 +30,8 @@
   --color-market-ema-slow: #F472B6;  /* EMA dài trên biểu đồ thị trường */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
+  --color-macro: #5AB4F0;        /* đường và cột của biểu đồ vĩ mô (#83), trung tính: tăng giảm không mang nghĩa tốt xấu */
+  --color-macro-dim: #2A5A7A;    /* cột năm chưa đủ kỳ trên biểu đồ vĩ mô */
   --color-event-dim: #6B5320;
   --color-event-soft: #2A2210;   /* nền dòng có quy tắc gần đạt */
   --color-neg: #F87171;          /* nến giảm, vô hiệu */
@@ -99,6 +101,8 @@
     --color-market-ema-slow: #DB2777;
     --color-ema-fast: #1D74B8;
     --color-ema-slow: #8A4FC4;
+    --color-macro: #1D74B8;
+    --color-macro-dim: #9CC3E2;
     --color-event-dim: #E2BE70;
     --color-event-soft: #FBF1DA;
     --color-neg: #C53030;

@@ -1,0 +1,16 @@
+# Đồng bộ số liệu vĩ mô (#83) vào Postgres trên VM Azure, chạy trong container api đang chạy (dùng chung secrets).
+# Lấy NHNN, Cục Thống kê, FRED từ năm trước; server chỉ đọc database. Kích hoạt bởi wyckoff-macro.timer.
+# Cài đặt: docs/macro.md, mục Đồng bộ.
+#   sudo cp deploy/wyckoff-macro.service deploy/wyckoff-macro.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-macro.timer
+[Unit]
+Description=Wyckoff: đồng bộ số liệu vĩ mô
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py
+# Vài nguồn, mỗi nguồn vài chục giây; quá 15 phút thì coi như treo
+TimeoutStartSec=15min

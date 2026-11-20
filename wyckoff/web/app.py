@@ -38,6 +38,8 @@ from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_t
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
+from wyckoff import macro_view
+from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
 from wyckoff.portfolio import (MAX_RULE_SETS, MAX_SET_RULES, RULE_SET_NAME_MAX, BadBuyDate, BadQuantity, DuplicateHolding,
@@ -1092,6 +1094,27 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/market")
     def market(refresh: bool = False) -> dict[str, Any]:
         return store.market(refresh=refresh)
+
+    macro_store = MacroStore(db)   # vĩ mô (#83, docs/macro.md): chỉ đọc, số do scripts/sync_macro.py ghi
+
+    def macro_day() -> str:
+        return datetime.now(ZoneInfo(cfg.data.timezone)).date().isoformat()
+
+    @app.get("/api/macro")
+    def macro(region: str = "vn") -> dict[str, Any]:
+        if region not in macro_view.REGIONS:
+            raise HTTPException(422, f"Vùng không hợp lệ: {region}. Chọn {', '.join(macro_view.REGIONS)}.")
+        return macro_view.overview(macro_store, region, macro_day())
+
+    @app.get("/api/macro/series/{key}")
+    def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None) -> dict[str, Any]:
+        if key not in macro_view.INDICATORS:
+            raise HTTPException(404, f"Không có chỉ số {key}.")
+        if mode not in ("month", "year"):
+            raise HTTPException(422, "Cách xem là month hoặc year.")
+        if not (macro_view.valid_month(start) and macro_view.valid_month(end)):
+            raise HTTPException(422, "Tháng có dạng YYYY-MM, ví dụ 2026-10.")
+        return macro_view.series(macro_store, key, macro_day(), mode=mode, start=start, end=end)
 
     @app.get("/api/quote/{symbol}")
     def quote(symbol: str) -> dict[str, Any]:

@@ -13,6 +13,7 @@ export const fmtPct = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${P1.
 export const fmtPct2 = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${P2.format(x)}%`);
 export const fmtInt = (x: Num) => (x == null ? "—" : P0.format(x));
 export const fmtDec1 = (x: Num) => (x == null ? "—" : P1.format(x)); // một chữ số thập phân: 1,7
+export const fmtDec2 = (x: Num) => (x == null ? "—" : P2.format(x)); // hai chữ số thập phân, không dấu +: 5,09
 
 export function fmtVolume(v: Num): string {
   if (v == null) return "—";

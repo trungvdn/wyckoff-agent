@@ -374,6 +374,58 @@ export interface MarketBar {
   sma_slow: number | null;
 }
 
+export type MacroRegion = "vn" | "world";
+export type MacroFreq = "D" | "M" | "Q";
+export type MacroChangeKind = "pt" | "pct" | "abs";
+
+/** Một thẻ chỉ số vĩ mô (#83, wyckoff/macro_view.py `card`). Kỳ là ngày cuối kỳ YYYY-MM-DD. */
+export interface MacroIndicator {
+  key: string;
+  name: string;
+  unit: string;
+  freq: MacroFreq;
+  change_kind: MacroChangeKind;
+  desc: string;
+  latest: { period: string; value: number; published: string; published_est: boolean } | null;
+  prev: { period: string; value: number } | null;
+  change: number | null;
+  streak: { dir: "up" | "down" | "flat"; n: number } | null;
+  extreme: { kind: "max" | "min"; n: number } | null;
+  spark: number[];
+  source: string | null;
+}
+
+export interface MacroOverview {
+  region: MacroRegion;
+  as_of: string;
+  updated: string | null;
+  indicators: MacroIndicator[];
+}
+
+export interface MacroPoint {
+  period: string;   // YYYY-MM-DD cuối kỳ khi xem theo tháng, YYYY khi xem theo năm
+  value: number;
+  count: number;
+  partial: boolean;
+}
+
+export interface MacroSeries {
+  key: string;
+  name: string;
+  unit: string;
+  freq: MacroFreq;
+  year_agg: "avg" | "end" | "sum";
+  change_kind: MacroChangeKind;
+  desc: string;
+  mode: "month" | "year";
+  start: string | null;
+  end: string | null;
+  available: { first: string | null; last: string | null };
+  points: MacroPoint[];
+  /** theo năm: chỉ tính năm đủ kỳ khi còn năm đủ (`partial_excluded`) */
+  stats: { first: MacroPoint; last: MacroPoint; max: MacroPoint; min: MacroPoint; change: number | null; partial_excluded: boolean } | null;
+}
+
 export interface MarketOverview {
   symbol: string;
   as_of: string;

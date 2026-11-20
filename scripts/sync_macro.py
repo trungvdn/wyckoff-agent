@@ -51,7 +51,7 @@ def fetchers(start_year: int, reports: int) -> dict[str, Callable[[], list[Obser
     def fred() -> list[Observation]:
         key = env_value(ms.FRED_KEY_ENV)
         if not key:
-            raise ValueError(f"thiếu {ms.FRED_KEY_ENV} trong .env")
+            raise ValueError(f"thiếu {ms.FRED_KEY_ENV} (.env, hoặc Key Vault trên VM)")
         return ms.fetch_fred(key, f"{start_year}-01-01")
     return {"sbv": ms.fetch_sbv, "nso": lambda: ms.fetch_nso(reports=reports),
             "imf": lambda: ms.fetch_imf(start_year), "fred": fred}
@@ -71,6 +71,9 @@ def main(argv: list[str] | None = None) -> int:
     start = args.backfill or now.year - 1
     order = args.source or (BACKFILL if args.backfill else DAILY)
     run = fetchers(start, reports=24 if args.backfill else 1)   # dựng lịch sử: mọi bài trên trang danh sách
+
+    from wyckoff.secret_files import load_secret_files
+    load_secret_files()   # VM Azure: khóa FRED, chuỗi kết nối database từ /run/secrets của container
 
     store = None
     if not args.dry_run:

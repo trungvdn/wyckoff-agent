@@ -114,7 +114,7 @@ export function Sidebar() {
         </NavItem>
         <NavItem
           href={MARKET_HREF}
-          active={pathname === MARKET_HREF}
+          active={pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)}
           icon={<svg {...ICON}><line x1="4" y1="20" x2="20" y2="20" /><polyline points="4 15 9 10 13 13 20 6" /></svg>}
         >
           Thị trường

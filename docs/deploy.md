@@ -282,6 +282,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `WYCKOFF_DATA_KEY` | `wyckoff-data-key` | Không chỉ thay giá trị: chuyển khóa cũ sang `wyckoff-data-key-old` rồi chạy `scripts/rotate_data_key.py`, theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). Mất khóa thì không đọc lại được token của người dùng |
 | `TELEGRAM_BOT_TOKEN` | `telegram-bot-token` | `/revoke` với BotFather, đặt token mới vào vault hoặc `.env`. Chat ID và liên kết của người dùng giữ nguyên |
 | `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` | `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` | Tạo khóa mới ở trang Open API của DNSE. DNSE chỉ cấp một khóa production tại một thời điểm nên khóa cũ hết hiệu lực ngay: đặt khóa mới vào vault và vào `.env` máy cá nhân (lấy giá ngày, #46) cùng lúc ([broker-dnse.md](broker-dnse.md#bật-trên-azure)) |
+| `WYCKOFF_FRED_API_KEY` | `wyckoff-fred-api-key` | Tạo khóa mới ở trang API Keys của tài khoản FRED, đặt vào vault và `.env` máy cá nhân, rồi xóa khóa cũ. Thiếu khóa thì `scripts/sync_macro.py` báo lỗi nguồn `fred`, các nguồn khác vẫn chạy ([macro.md](macro.md#đồng-bộ)) |
 
 ### Khóa trong Key Vault
 
@@ -303,7 +304,7 @@ az role assignment create --assignee "$(az ad signed-in-user show --query id -o 
 
 VM chỉ có quyền đọc, và chỉ trên vault này. Purge protection giữ khóa đã xóa trong 90 ngày, không xóa vĩnh viễn được. Quyền vừa cấp có thể mất vài phút mới có hiệu lực.
 
-**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`, `telegram-bot-token`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log, thiếu token Telegram thì không có cảnh báo Telegram. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` chỉ cần khi bật nến realtime ([broker-dnse.md](broker-dnse.md#bật-trên-azure)).
+**2. Đặt khóa** (máy cá nhân). Nhập giá trị bằng `read -rs` để giá trị không vào lịch sử shell. Lặp lại cho `wyckoff-database-url`, `wyckoff-auth-password-hash`, `tunnel-token`, `anthropic-api-key`, `wyckoff-smtp-password`, `telegram-bot-token`. Ba khóa đầu bắt buộc. Thiếu khóa Anthropic thì Agent trả lời theo mẫu, thiếu SMTP thì email ghi ra log, thiếu token Telegram thì không có cảnh báo Telegram. `wyckoff-data-key-old` chỉ đặt khi [đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` chỉ cần khi bật nến realtime ([broker-dnse.md](broker-dnse.md#bật-trên-azure)). `wyckoff-fred-api-key` cần cho số liệu vĩ mô thế giới ([macro.md](macro.md#đồng-bộ)).
 
 ```bash
 read -rs V && az keyvault secret set --vault-name <tên-vault> -n anthropic-api-key --value "$V" -o none; unset V
