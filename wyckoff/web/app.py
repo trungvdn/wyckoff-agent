@@ -53,7 +53,8 @@ from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS,
-                              REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
+                              MFA_TTL, REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
+from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
@@ -80,14 +81,20 @@ LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_OR
 # Đăng ký, xác minh email, quên mật khẩu (#34): mở khi chưa đăng nhập, có giới hạn tần suất, không trả dữ liệu người dùng
 ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot",
                            "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request"})
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/logout", "/api/auth/session", WEBHOOK_PATH,
-                          *LEGAL_PATHS, *ACCOUNT_PATHS})
+PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
+                          WEBHOOK_PATH, *LEGAL_PATHS, *ACCOUNT_PATHS})
 logger = logging.getLogger(__name__)
 # Tài khoản của yêu cầu đang xử lý (middleware đặt), để route đọc mà không phải truyền Request
 _CURRENT_LOGIN: ContextVar[str | None] = ContextVar("current_login", default=None)
 # Dùng được khi đã đăng nhập mà chưa đồng ý điều khoản bản hiện hành
 CONSENT_FREE_PATHS = PUBLIC_PATHS | {"/api/legal/consent"}
 CONSENT_REQUIRED = "consent_required"
+# Hai lớp (#78): cookie giữ bước hai của đăng nhập (đã đúng mật khẩu, chờ mã), chỉ gửi kèm /api/auth/*
+MFA_COOKIE = "wyckoff_mfa"
+MFA_SETUP_REQUIRED = "mfa_setup_required"
+# Dùng được khi bắt buộc hai lớp mà tài khoản chưa bật: xem tài khoản, cài hai lớp, xác nhận lại, cài đặt giao diện
+MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
+                                       "/api/account/mfa/setup", "/api/account/mfa/enable", "/api/auth/reauth"}
 
 
 class SettingsBody(BaseModel):
@@ -128,6 +135,17 @@ class PasswordBody(BaseModel):
     """Đổi mật khẩu khi đang đăng nhập (#50)."""
     current: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
+
+
+class CodeBody(BaseModel):
+    """Mã 6 số trong ứng dụng xác thực, hoặc mã khôi phục (#78)."""
+    code: str = Field(min_length=1, max_length=32)
+
+
+class ReauthBody(BaseModel):
+    """Xác nhận lại trước thao tác nhạy cảm (#78): mã hai lớp khi đã bật, không thì mật khẩu."""
+    code: str | None = Field(default=None, max_length=32)
+    password: str | None = Field(default=None, max_length=MAX_PASSWORD_CHARS)
 
 
 class ConfirmBody(BaseModel):
@@ -567,6 +585,11 @@ def create_app(settings: Settings | None = None,
             if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
                 return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",
                                      "code": CONSENT_REQUIRED}, status_code=403)
+            # Hai lớp (#78): khi máy chủ bắt buộc, admin và mọi route DNSE cần tài khoản đã bật
+            if (settings.mfa_enforce and not account.mfa and path not in MFA_FREE_PATHS
+                    and (path.startswith("/api/broker/") or is_admin(account.login))):
+                return JSONResponse({"detail": "Cần bật xác thực hai lớp ở trang Tài khoản trước.",
+                                     "code": MFA_SETUP_REQUIRED}, status_code=403)
             # Tính năng cần gói (#36): dữ liệu vẫn giữ, chỉ chặn đọc và sửa tới khi có gói phù hợp
             need = requirement(path)
             if need and not access.allows(account.login, *need):
@@ -608,16 +631,17 @@ def create_app(settings: Settings | None = None,
                 "email": account.email if account else None,
                 "role": account.role if account else None,
                 "signup": settings.signup_mode if auth.enabled else "off",
-                "consent_pending": bool(account and consents.pending(account.login))}
+                "consent_pending": bool(account and consents.pending(account.login)),
+                "mfa": bool(account and account.mfa)}
 
     def set_theme_cookie(response: Response, theme: str) -> None:
         # Giao diện web đọc cookie này ở server để đặt <html data-theme> trước khi vẽ (#73); chỉ có tên giao diện
         response.set_cookie(THEME_COOKIE, theme, max_age=THEME_COOKIE_MAX_AGE, path="/", httponly=True,
                             samesite="lax", secure=settings.auth_cookie_secure)
 
-    def set_session_cookie(response: Response, account: Account) -> None:
-        response.set_cookie(COOKIE_NAME, auth.create_session(account), max_age=auth.max_age, path="/", httponly=True,
-                            samesite="lax", secure=settings.auth_cookie_secure)
+    def set_session_cookie(response: Response, account: Account, *, mfa: bool = False) -> None:
+        response.set_cookie(COOKIE_NAME, auth.create_session(account, mfa=mfa), max_age=auth.max_age, path="/",
+                            httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
         set_theme_cookie(response, user_settings.for_user(account.login).get().theme)   # máy mới nhận giao diện đã lưu
 
     def client_ip(request: Request) -> str:
@@ -633,6 +657,57 @@ def create_app(settings: Settings | None = None,
     def require_accounts() -> None:
         if not auth.enabled:
             raise HTTPException(409, "Máy chủ chưa bật đăng nhập (chưa đặt WYCKOFF_AUTH_USER và WYCKOFF_AUTH_PASSWORD_HASH).")
+
+    # Xác thực hai lớp (#78, docs/accounts.md#xác-thực-hai-lớp). Khóa TOTP mã hóa bằng WYCKOFF_DATA_KEY (sealed.py)
+    mfa_secrets = SecretStore(db, owner)
+    app.state.mfa_clock = time.time   # test thay để điều khiển bước TOTP
+
+    def secret_call(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except DataKeyMissing as exc:
+            raise CodedError(503, "Máy chủ chưa đặt khóa dữ liệu (WYCKOFF_DATA_KEY) nên chưa bật được xác thực hai lớp.",
+                             "data_key_missing") from exc
+        except SecretUnreadable as exc:
+            raise CodedError(409, "Không đọc được khóa hai lớp đã lưu. Liên hệ admin để đặt lại.", "mfa_unreadable") from exc
+
+    def second_factor(account: Account, code: str) -> str:
+        """Kiểm mã TOTP (mỗi mã dùng một lần) hoặc mã khôi phục; sai thì 400, sai 5 lần trong 5 phút thì khóa tạm.
+        Trả `totp` hoặc `recovery`."""
+        key = f"mfa-fail:{account.login}"
+        wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 5)
+        if wait:
+            raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+        if mfa_lib.is_totp_code(code):
+            kind = "totp"
+            secret = secret_call(lambda: mfa_secrets.for_user(account.login).get(mfa_lib.SECRET_KIND))
+            step = mfa_lib.match_step(secret.reveal(), code, app.state.mfa_clock()) if secret else None
+            ok = step is not None and auth.mfa_use_step(account.id, step)
+        else:
+            kind = "recovery"
+            ok = auth.mfa_use_recovery(account.id, mfa_lib.hash_recovery(code))
+        if not ok:
+            limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 5)
+            raise CodedError(400, "Mã không đúng hoặc đã được dùng.", "mfa_code_invalid")
+        limiter.reset(key)
+        return kind
+
+    def require_recent(request: Request) -> None:
+        """Thao tác nhạy cảm (#78): phải nhập mật khẩu hoặc mã hai lớp trong 10 phút qua (đăng nhập cũng tính)."""
+        if auth.enabled and not auth.recent(request.cookies.get(COOKIE_NAME), mfa_lib.REAUTH_SECONDS):
+            raise CodedError(403, "Xác nhận lại bằng mã hai lớp hoặc mật khẩu để tiếp tục.", "reauth_required")
+
+    def mfa_required_for(account: Account) -> bool:
+        """Tài khoản không được tắt hai lớp khi máy chủ bắt buộc: admin, hoặc đang kết nối DNSE."""
+        return settings.mfa_enforce and (is_admin(account.login) or brokers.for_user(account.login).link() is not None)
+
+    def mfa_view(account: Account) -> dict[str, Any]:
+        return {"available": True, **auth.mfa_status(account), "required": mfa_required_for(account),
+                "enforced": settings.mfa_enforce}
+
+    def clear_mfa_cookie(response: Response) -> None:
+        response.delete_cookie(MFA_COOKIE, path="/api/auth", httponly=True, samesite="lax",
+                               secure=settings.auth_cookie_secure)
 
     def link(path: str, token: str) -> str:
         return f"{settings.public_url}{path}?token={token}"
@@ -689,12 +764,55 @@ def create_app(settings: Settings | None = None,
         if account.status == "pending":   # đúng mật khẩu nên báo được lý do
             raise CodedError(403, "Email chưa được xác minh. Mở link trong email hoặc gửi lại link.", "email_unverified")
         limiter.reset(key)
+        if account.mfa:   # bước hai (#78): chưa tạo phiên, chỉ đặt cookie chờ mã trong MFA_TTL giây
+            response.set_cookie(MFA_COOKIE, auth.issue_token(account, "mfa"), max_age=MFA_TTL, path="/api/auth",
+                                httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+            return {**session_view(None), "authenticated": False, "mfa_required": True}
         set_session_cookie(response, account)
         return session_view(account)
+
+    @app.post("/api/auth/login/mfa")
+    def auth_login_mfa(body: CodeBody, request: Request, response: Response) -> dict[str, Any]:
+        """Bước hai của đăng nhập: mã 6 số hoặc mã khôi phục. Cookie chờ mã dùng một lần."""
+        require_accounts()
+        throttle(f"mfa-ip:{client_ip(request)}", 30, 300)
+        token = request.cookies.get(MFA_COOKIE) or ""
+        account = auth.peek_token(token, "mfa")
+        if account is None or not account.active or not account.mfa:
+            raise CodedError(401, "Bước đăng nhập đã hết hạn. Nhập lại email và mật khẩu.", "mfa_challenge_expired")
+        second_factor(account, body.code)
+        if auth.consume_token(token, "mfa") is None:
+            raise CodedError(401, "Bước đăng nhập đã hết hạn. Nhập lại email và mật khẩu.", "mfa_challenge_expired")
+        clear_mfa_cookie(response)
+        set_session_cookie(response, account, mfa=True)
+        return session_view(account)
+
+    @app.post("/api/auth/reauth")
+    def auth_reauth(body: ReauthBody, request: Request) -> dict[str, Any]:
+        """Xác nhận lại (#78): mã hai lớp khi đã bật, không thì mật khẩu. Có hiệu lực REAUTH_SECONDS giây."""
+        require_accounts()
+        account, token = session_or_401(request)
+        if account.mfa:
+            if not body.code:
+                raise CodedError(400, "Nhập mã trong ứng dụng xác thực.", "mfa_code_required")
+            second_factor(account, body.code)
+        else:
+            key = f"reauth-fail:{account.login}"
+            wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 5)
+            if wait:
+                raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+            if not body.password or auth.authenticate(account.login, body.password) is None:
+                limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 5)
+                raise CodedError(400, "Mật khẩu không đúng.", "wrong_password")
+            limiter.reset(key)
+        at = auth.mark_reauth(token, mfa=account.mfa)
+        until = datetime.fromtimestamp(at + mfa_lib.REAUTH_SECONDS, tz).isoformat(timespec="seconds")
+        return {"reauth_until": until}
 
     @app.post("/api/auth/logout", status_code=204)
     def auth_logout(request: Request, response: Response) -> None:
         auth.logout(request.cookies.get(COOKIE_NAME))
+        clear_mfa_cookie(response)
         response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
 
     # Đăng ký tài khoản (#34) ----------------------------------------------------
@@ -775,6 +893,8 @@ def create_app(settings: Settings | None = None,
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
         grant_guest(account)   # mở link đặt lại cũng kích hoạt tài khoản chưa xác minh
+        if account.mfa:   # link trong email không thay được bước hai (#78): đăng nhập lại kèm mã
+            return {**session_view(None), "authenticated": False, "mfa_login": True}
         set_session_cookie(response, account)
         return session_view(account)
 
@@ -836,6 +956,8 @@ def create_app(settings: Settings | None = None,
         account, _ = session_or_401(request)
         if not auth.can_change_password(account):
             raise CodedError(403, "Mật khẩu admin đặt bằng scripts/set_password.py.", "admin_env_password")
+        if account.mfa:   # mật khẩu hiện tại chưa đủ khi đã bật hai lớp (#78)
+            require_recent(request)
         key = f"password-fail:{account.login}"
         wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 5)
         if wait:
@@ -848,7 +970,7 @@ def create_app(settings: Settings | None = None,
             limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 5)
             raise CodedError(400, "Mật khẩu hiện tại không đúng.", "wrong_password")
         limiter.reset(key)
-        set_session_cookie(response, updated)
+        set_session_cookie(response, updated, mfa=updated.mfa)
         return session_view(updated)
 
     @app.post("/api/account/logout-others")
@@ -857,6 +979,85 @@ def create_app(settings: Settings | None = None,
         account, token = session_or_401(request)
         throttle(f"logout-others:{account.login}", 10, 3600)
         return {"closed": auth.logout_others(account, token), "sessions": auth.session_summary(account, token)}
+
+    # Xác thực hai lớp (#78) ------------------------------------------------------
+
+    @app.get("/api/account/mfa")
+    def account_mfa(request: Request) -> dict[str, Any]:
+        if not auth.enabled:
+            return {"available": False, "enabled": False, "enabled_at": None, "recovery_left": 0, "required": False,
+                    "enforced": False}
+        account, _ = session_or_401(request)
+        return mfa_view(account)
+
+    @app.post("/api/account/mfa/setup")
+    def account_mfa_setup(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        """Tạo khóa mới chờ xác nhận. Khóa chỉ trả ở bước này để người dùng quét QR hoặc nhập tay; sau đó không route
+        nào trả lại."""
+        require_accounts()
+        account, _ = session_or_401(request)
+        if account.mfa:
+            raise CodedError(409, "Xác thực hai lớp đã bật.", "mfa_already_enabled")
+        require_recent(request)
+        throttle(f"mfa-setup:{account.login}", 10, 3600, "Tạo khóa quá nhiều lần.")
+        secret = mfa_lib.new_secret()
+        secret_call(lambda: mfa_secrets.for_user(account.login).put(mfa_lib.PENDING_KIND, secret))
+        uri = mfa_lib.otpauth_uri(secret, account.email or account.login)
+        return {"secret": mfa_lib.group_secret(secret), "uri": uri, "qr_svg": mfa_lib.qr_svg(uri)}
+
+    @app.post("/api/account/mfa/enable")
+    def account_mfa_enable(body: CodeBody, request: Request) -> dict[str, Any]:
+        """Nhập mã đầu tiên để bật. Trả 10 mã khôi phục đúng một lần; các phiên khác bị đăng xuất."""
+        require_accounts()
+        account, token = session_or_401(request)
+        if account.mfa:
+            raise CodedError(409, "Xác thực hai lớp đã bật.", "mfa_already_enabled")
+        store_ = mfa_secrets.for_user(account.login)
+        pending = secret_call(lambda: store_.get(mfa_lib.PENDING_KIND))
+        if pending is None:
+            raise CodedError(409, "Chưa tạo khóa hoặc khóa đã hết hiệu lực. Bắt đầu bật lại từ đầu.", "mfa_setup_missing")
+        key = f"mfa-fail:{account.login}"
+        wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 5)
+        if wait:
+            raise HTTPException(429, f"Sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+        step = mfa_lib.match_step(pending.reveal(), body.code, app.state.mfa_clock())
+        if step is None:
+            limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 5)
+            raise CodedError(400, "Mã không đúng. Kiểm tra giờ trên điện thoại rồi nhập mã mới.", "mfa_code_invalid")
+        limiter.reset(key)
+        codes = mfa_lib.new_recovery_codes()
+        secret_call(lambda: store_.put(mfa_lib.SECRET_KIND, pending.reveal()))
+        store_.delete(mfa_lib.PENDING_KIND)
+        auth.mark_reauth(token, mfa=True)
+        updated = auth.mfa_enable(account, step, [mfa_lib.hash_recovery(x) for x in codes])
+        auth.logout_others(updated, token)
+        return {**mfa_view(updated), "recovery_codes": codes}
+
+    @app.post("/api/account/mfa/disable")
+    def account_mfa_disable(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        require_accounts()
+        account, _ = session_or_401(request)
+        if not account.mfa:
+            return mfa_view(account)
+        if mfa_required_for(account):
+            raise CodedError(409, "Tài khoản admin hoặc đang kết nối DNSE phải giữ xác thực hai lớp.", "mfa_required")
+        require_recent(request)
+        auth.mfa_disable(account.id)
+        mfa_secrets.for_user(account.login).delete(mfa_lib.SECRET_KIND)
+        return mfa_view(auth.account_by_login(account.login) or account)
+
+    @app.post("/api/account/mfa/recovery")
+    def account_mfa_recovery(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        """Tạo 10 mã khôi phục mới; mã cũ hết hiệu lực."""
+        require_accounts()
+        account, _ = session_or_401(request)
+        if not account.mfa:
+            raise CodedError(409, "Chưa bật xác thực hai lớp.", "mfa_not_enabled")
+        require_recent(request)
+        throttle(f"mfa-recovery:{account.login}", 5, 3600, "Tạo mã khôi phục quá nhiều lần.")
+        codes = mfa_lib.new_recovery_codes()
+        auth.mfa_replace_recovery(account.id, [mfa_lib.hash_recovery(x) for x in codes])
+        return {**mfa_view(account), "recovery_codes": codes}
 
     # Điều khoản, quyền riêng tư, miễn trừ (#40) --------------------------------
 
@@ -1178,8 +1379,9 @@ def create_app(settings: Settings | None = None,
         return broker_status()
 
     @app.put("/api/broker/dnse")
-    def dnse_connect(body: DnseConnectBody) -> dict[str, Any]:
-        """Kiểm tra key bằng `GET /accounts` rồi mới lưu; key sai thì không ghi gì."""
+    def dnse_connect(body: DnseConnectBody, request: Request) -> dict[str, Any]:
+        """Kiểm tra key bằng `GET /accounts` rồi mới lưu; key sai thì không ghi gì. Cần xác nhận lại (#78)."""
+        require_recent(request)
         user = current_user()
         throttle(f"dnse-connect:{user}", 5, 300, "Kết nối DNSE quá nhiều lần.")
         key, secret = body.api_key.strip(), body.api_secret.strip()
@@ -1210,8 +1412,9 @@ def create_app(settings: Settings | None = None,
         return broker_status()
 
     @app.delete("/api/broker/dnse", status_code=204)
-    def dnse_disconnect() -> None:
-        """Xóa key, secret và tiểu khoản. Mã đã đồng bộ ở lại Nắm giữ như nhập tay."""
+    def dnse_disconnect(request: Request) -> None:
+        """Xóa key, secret và tiểu khoản. Mã đã đồng bộ ở lại Nắm giữ như nhập tay. Cần xác nhận lại (#78)."""
+        require_recent(request)
         snapshots.pop(current_user(), None)
         my_broker().disconnect()
 
@@ -1364,8 +1567,9 @@ def create_app(settings: Settings | None = None,
         return {"sent": True}
 
     @app.post("/api/broker/dnse/trading-token")
-    def dnse_trading_token(body: DnseTokenBody) -> dict[str, Any]:
+    def dnse_trading_token(body: DnseTokenBody, request: Request) -> dict[str, Any]:
         user = require_trading()
+        require_recent(request)   # #78
         throttle(f"dnse-otp-verify:{user}", 5, 300, "Nhập OTP quá nhiều lần.")
         client = trading_client()
         token = trading_call(lambda: client.trading_token(OTP_TYPES[body.otp_type], body.passcode))
@@ -1452,21 +1656,24 @@ def create_app(settings: Settings | None = None,
                 connect=app.state.realtime_connect, transport=app.state.realtime_transport, clock=app.state.realtime_clock)
         return app.state.realtime_hub
 
-    def realtime_admin() -> str:
+    def realtime_admin(request: Request) -> str:
         user = current_user()
         if not is_admin(user):
             raise CodedError(403, "Nến realtime chỉ dành cho tài khoản chủ hệ thống.", "admin_required")
+        # Lớp 3 của #70: phiên phải qua bước hai khi máy chủ bắt buộc hai lớp (#78)
+        if settings.mfa_enforce and auth.enabled and auth.session_auth(request.cookies.get(COOKIE_NAME)).mfa_at is None:
+            raise CodedError(403, "Nến realtime cần phiên đăng nhập có xác thực hai lớp.", MFA_SETUP_REQUIRED)
         return user
 
     @app.get("/api/realtime")
-    def realtime_status() -> dict[str, Any]:
-        realtime_admin()
+    def realtime_status(request: Request) -> dict[str, Any]:
+        realtime_admin(request)
         now = app.state.realtime_clock() if app.state.realtime_clock else datetime.now(ZoneInfo(cfg.data.timezone))
         return {"enabled": realtime_ready(), "market_open": in_session(now)}
 
     @app.get("/api/realtime/{symbol}")
     async def realtime_symbol(symbol: str, request: Request, tf: str = "1D") -> dict[str, Any]:
-        user = realtime_admin()
+        user = realtime_admin(request)
         if not realtime_ready():
             raise CodedError(403, "Máy chủ này chưa bật nến realtime.", "realtime_disabled")
         throttle(f"realtime:{user}", 120, 60, "Gọi nến realtime quá nhiều lần.")

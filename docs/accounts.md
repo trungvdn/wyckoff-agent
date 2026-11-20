@@ -114,6 +114,69 @@ Roadmap #50. Giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-t
 
 Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migration 3), không thêm cột hay bảng mới.
 
+## Xác thực hai lớp
+
+Roadmap #78. Mã 6 số theo TOTP (RFC 6238, 30 giây, HMAC-SHA1) từ ứng dụng xác thực như Google Authenticator hay
+Microsoft Authenticator, kèm 10 mã khôi phục. Code ở `wyckoff/mfa.py` (tính mã, QR bằng `segno`) và `wyckoff/web/auth.py`
+(lưu trạng thái); test ở `tests/test_mfa.py`.
+
+**Đăng nhập hai bước.** Tài khoản đã bật mà nhập đúng mật khẩu thì `POST /api/auth/login` trả `{mfa_required: true}`,
+chưa tạo phiên. Máy chủ đặt cookie `wyckoff_mfa` (chỉ gửi kèm `/api/auth/*`, có hạn 5 phút, dùng một lần; bản băm nằm
+trong `auth_tokens` với `kind = 'mfa'`). `POST /api/auth/login/mfa {code}` nhận mã 6 số hoặc một mã khôi phục rồi tạo
+phiên. Link đặt lại mật khẩu qua email không thay được bước này: đặt xong trả `{mfa_login: true}` và người dùng đăng
+nhập lại kèm mã.
+
+**Cài đặt** (trang Tài khoản, thẻ Bảo mật):
+
+| Thao tác | API | Ghi chú |
+|---|---|---|
+| Trạng thái | `GET /api/account/mfa` | `{available, enabled, enabled_at, recovery_left, required, enforced}`. `required`: tài khoản không được tắt (admin hoặc đang kết nối DNSE, khi máy chủ bắt buộc) |
+| Tạo khóa | `POST /api/account/mfa/setup` `{confirm: true}` | Trả `{secret, uri, qr_svg}`. Đây là lần duy nhất khóa rời máy chủ; khóa lưu tạm (`totp_pending`) tới khi xác nhận. Cần xác nhận lại |
+| Bật | `POST /api/account/mfa/enable` `{code}` | Mã đúng thì bật, trả `recovery_codes` đúng một lần, đăng xuất mọi thiết bị khác. Sai trả 400 `mfa_code_invalid` |
+| Tạo lại mã khôi phục | `POST /api/account/mfa/recovery` `{confirm: true}` | 10 mã mới, mã cũ hết hiệu lực. Cần xác nhận lại |
+| Tắt | `POST /api/account/mfa/disable` `{confirm: true}` | Cần xác nhận lại. 409 `mfa_required` với tài khoản bắt buộc |
+
+**Xác nhận lại** (`POST /api/auth/reauth`): đã bật hai lớp thì gửi `{code}`, chưa bật thì `{password}`. Có hiệu lực
+10 phút; vừa đăng nhập cũng tính. Hết hạn thì route nhạy cảm trả 403 `reauth_required` để giao diện hỏi lại. Áp dụng
+cho: kết nối và ngắt DNSE, lấy trading token (#20), tạo khóa, tạo lại mã khôi phục, tắt hai lớp, đổi mật khẩu khi đã
+bật hai lớp (chưa bật thì mật khẩu hiện tại trong thân yêu cầu là đủ). Đặt, sửa, hủy lệnh không hỏi lại vì đã cần
+trading token lấy bằng OTP của DNSE. Chưa có route đổi email.
+
+**Bắt buộc** khi đặt `WYCKOFF_MFA_ENFORCE=1`. Phần server (PR 1) để tắt mặc định vì chưa có giao diện; giao diện
+(PR 2) sẽ đổi mặc định thành bật.
+
+- Admin chưa bật hai lớp: mọi `/api/*` trả 403 `mfa_setup_required`, trừ đăng nhập, đăng xuất, điều khoản, `/api/account`,
+  `/api/account/settings`, các route cài hai lớp và `/api/auth/reauth`.
+- Mọi tài khoản: `/api/broker/*` (kết nối, đồng bộ, đặt lệnh DNSE) trả 403 `mfa_setup_required` tới khi bật. Dữ liệu
+  Nắm giữ không bị đụng.
+- Nến realtime (#70) cần phiên đã qua bước hai.
+- Người dùng khác: tùy chọn.
+
+**Bảo vệ.**
+
+- Khóa TOTP mã hóa AES-GCM bằng `WYCKOFF_DATA_KEY` (`SecretStore`, kind `totp`). Chưa đặt khóa dữ liệu thì tạo khóa
+  trả 503 `data_key_missing`.
+- Mỗi bước 30 giây chỉ dùng được một lần (`accounts.mfa_last_step`, cập nhật bằng một câu lệnh nên hai yêu cầu cùng
+  mã chỉ một yêu cầu qua). Nhận lệch một bước mỗi phía.
+- Mã khôi phục chỉ lưu SHA-256, mỗi mã dùng một lần, không phân biệt hoa thường và dấu gạch.
+- Sai 5 lần trong 5 phút (bước hai, xác nhận lại, bật) thì khóa tạm theo tài khoản; bước hai còn giới hạn 30 lần mỗi IP
+  trong 5 phút.
+- Phiên tạo trước khi bật hai lớp không còn hiệu lực (`sessions.mfa_at` trống).
+
+**Mất điện thoại và mất cả mã khôi phục.** Chỉ người quản trị máy chủ đặt lại được, sau khi xác minh chủ tài khoản qua
+kênh khác:
+
+```bash
+python scripts/reset_mfa.py                        # tài khoản đã bật hai lớp
+python scripts/reset_mfa.py lan@vidu.vn --dry-run
+python scripts/reset_mfa.py lan@vidu.vn            # tắt hai lớp, xóa khóa và mã khôi phục, đăng xuất mọi phiên
+```
+
+Trên VM: `docker compose -f docker-compose.azure.yml exec api python scripts/reset_mfa.py <login>`.
+
+**Dữ liệu** (migration 10–14 của phần `auth`): `accounts.mfa_enabled_at`, `accounts.mfa_last_step`, `sessions.mfa_at`,
+`sessions.reauth_at`, bảng `auth_recovery_codes` (`account_id`, `code_hash`, `created`, `used_at`).
+
 ## Còn lại
 
 - Đăng nhập bằng Google (#34, PR sau).

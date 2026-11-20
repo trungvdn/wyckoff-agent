@@ -109,6 +109,8 @@ class Settings:
     # Đặt lệnh qua DNSE (#20): chỉ admin, tắt mặc định. Ngoài Sandbox (sb-openapi) phải có thêm WYCKOFF_DNSE_TRADING_LIVE=1
     dnse_trading: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING").strip() == "1")
     dnse_trading_live: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING_LIVE").strip() == "1")
+    # Bắt buộc xác thực hai lớp (#78, docs/accounts.md#xác-thực-hai-lớp) với admin và với mọi route DNSE
+    mfa_enforce: bool = field(default_factory=lambda: _auth_env("WYCKOFF_MFA_ENFORCE").strip() == "1")
     # Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin, tắt mặc định. Khóa production của chủ hệ thống
     # chỉ để stream market data, tách khỏi khóa Sandbox của người dùng; repr=False để khóa không lọt vào log
     realtime: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME").strip() == "1")

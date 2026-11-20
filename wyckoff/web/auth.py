@@ -24,6 +24,7 @@ MAX_FAILURES = 5          # số lần sai trong LOCK_SECONDS cho một tên đ�
 LOCK_SECONDS = 60
 VERIFY_TTL = 24 * 3600    # link xác minh email
 RESET_TTL = 3600          # link đặt lại mật khẩu
+MFA_TTL = 300             # từ lúc nhập đúng mật khẩu tới lúc nhập mã hai lớp (#78)
 REQUEST_INVITE_HOURS = 48    # mã mời gửi sau khi admin duyệt yêu cầu (#59) còn hiệu lực bấy nhiêu giờ
 MAX_PENDING_REQUESTS = 500   # quá số yêu cầu chờ duyệt này thì không nhận thêm (chặn ghi rác vào database)
 MAX_EMAIL_CHARS = 254
@@ -125,6 +126,20 @@ MIGRATIONS = [
                  decided TEXT,
                  actor TEXT,
                  code TEXT)"""),
+    # #78: xác thực hai lớp. Khóa TOTP mã hóa trong user_secrets (wyckoff/sealed.py); ở đây chỉ có ngày bật, bước TOTP
+    # cuối đã dùng (chặn dùng lại mã), bản băm mã khôi phục, và trên phiên: lúc qua bước hai, lúc xác nhận lại gần nhất
+    add_column_step(10, "ngày bật hai lớp", "accounts", "mfa_enabled_at", "TEXT"),
+    add_column_step(11, "bước TOTP cuối đã dùng", "accounts", "mfa_last_step", "BIGINT"),
+    add_column_step(12, "phiên đã qua bước hai", "sessions", "mfa_at", "DOUBLE PRECISION"),
+    add_column_step(13, "lần xác nhận lại gần nhất", "sessions", "reauth_at", "DOUBLE PRECISION",
+                    "UPDATE sessions SET reauth_at = created WHERE reauth_at IS NULL"),
+    sql_step(14, "mã khôi phục hai lớp",
+             """CREATE TABLE IF NOT EXISTS auth_recovery_codes (
+                 account_id BIGINT NOT NULL,
+                 code_hash TEXT NOT NULL,
+                 created DOUBLE PRECISION NOT NULL,
+                 used_at DOUBLE PRECISION,
+                 PRIMARY KEY (account_id, code_hash))"""),
 ]
 TABLES = ["accounts", "invites", "auth_tokens", "sessions"]   # bảng chép từ file SQLite cũ (wyckoff/migrate.py)
 
@@ -147,10 +162,22 @@ class Account:
     status: str      # pending (chưa xác minh email) | active | locked
     verified_at: str | None
     created: str
+    mfa_enabled_at: str | None = None   # #78: đã bật xác thực hai lớp
 
     @property
     def active(self) -> bool:
         return self.status == "active"
+
+    @property
+    def mfa(self) -> bool:
+        return self.mfa_enabled_at is not None
+
+
+@dataclass(frozen=True)
+class SessionAuth:
+    """Mức xác thực của một phiên (#78): qua bước hai lúc nào, xác nhận lại gần nhất lúc nào (giây Unix)."""
+    mfa_at: float | None
+    reauth_at: float | None
 
 
 @dataclass(frozen=True)
@@ -203,7 +230,7 @@ def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
 
-_ACCOUNT_COLS = "id, login, email, password_hash, role, status, verified_at, created"
+_ACCOUNT_COLS = "id, login, email, password_hash, role, status, verified_at, created, mfa_enabled_at"
 
 
 class Auth:
@@ -299,13 +326,16 @@ class Auth:
 
     # Phiên ---------------------------------------------------------------------
 
-    def create_session(self, account: Account) -> str:
+    def create_session(self, account: Account, *, mfa: bool = False) -> str:
+        """Phiên mới. Vừa nhập mật khẩu (và mã hai lớp khi `mfa`) nên phiên tính là vừa xác nhận lại (#78)."""
         token = secrets.token_urlsafe(32)
         now = self._now()
         with self._conn(write=True) as c:
             c.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
-            c.execute("INSERT INTO sessions (token_hash, cred, created, expires, account_id) VALUES (?, ?, ?, ?, ?)",
-                      (self._digest(token), self._cred(account), now, now + self._ttl, account.id))
+            c.execute("INSERT INTO sessions (token_hash, cred, created, expires, account_id, mfa_at, reauth_at) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                      (self._digest(token), self._cred(account), now, now + self._ttl, account.id,
+                       now if mfa else None, now))
             c.execute("UPDATE accounts SET last_login = ? WHERE id = ?", (_iso(now), account.id))
         return token
 
@@ -320,13 +350,37 @@ class Auth:
         if not self.enabled or not token or len(token) > 200:
             return None
         with self._conn() as c:
-            row = c.execute("SELECT account_id, cred, expires FROM sessions WHERE token_hash = ?", (self._digest(token),)).fetchone()
+            row = c.execute("SELECT account_id, cred, expires, mfa_at FROM sessions WHERE token_hash = ?",
+                            (self._digest(token),)).fetchone()
             if row is None or row[2] <= self._now():
                 return None
             account = self._account(c, "id", int(row[0]))
         if account is None or not account.active or not hmac.compare_digest(row[1], self._cred(account)):
             return None
+        if account.mfa and row[3] is None:   # phiên tạo trước khi bật hai lớp (#78)
+            return None
         return account
+
+    def session_auth(self, token: str | None) -> SessionAuth:
+        """Mức xác thực của phiên `token`; phiên không có thì cả hai là None. Người gọi đã kiểm tra phiên còn hiệu lực."""
+        if not token or len(token) > 200:
+            return SessionAuth(None, None)
+        with self._conn() as c:
+            row = c.execute("SELECT mfa_at, reauth_at FROM sessions WHERE token_hash = ?", (self._digest(token),)).fetchone()
+        return SessionAuth(*(None if v is None else float(v) for v in row)) if row else SessionAuth(None, None)
+
+    def recent(self, token: str | None, seconds: float) -> bool:
+        """Phiên đã nhập mật khẩu hoặc mã hai lớp trong `seconds` giây qua (lúc đăng nhập hoặc xác nhận lại)."""
+        at = self.session_auth(token).reauth_at
+        return at is not None and self._now() - at <= seconds
+
+    def mark_reauth(self, token: str, *, mfa: bool = False) -> float:
+        """Ghi lần xác nhận lại của phiên; `mfa` thì phiên cũng tính là đã qua bước hai. Trả thời điểm ghi."""
+        now = self._now()
+        with self._conn(write=True) as c:
+            c.execute("UPDATE sessions SET reauth_at = ?" + (", mfa_at = ?" if mfa else "") + " WHERE token_hash = ?",
+                      (now, now, self._digest(token)) if mfa else (now, self._digest(token)))
+        return now
 
     def valid(self, token: str | None) -> bool:
         return True if not self.enabled else self.session_account(token) is not None
@@ -562,7 +616,7 @@ class Auth:
 
     def issue_token(self, account: Account, kind: str) -> str:
         """Token dùng một lần; token cùng loại phát trước đó của tài khoản hết hiệu lực."""
-        ttl = VERIFY_TTL if kind == "verify" else RESET_TTL
+        ttl = {"verify": VERIFY_TTL, "mfa": MFA_TTL}.get(kind, RESET_TTL)
         token = secrets.token_urlsafe(32)
         now = self._now()
         with self._conn(write=True) as c:
@@ -583,6 +637,65 @@ class Auth:
     def peek_token(self, token: str, kind: str) -> Account | None:
         with self._conn() as c:
             return self._token_account(c, token, kind)
+
+    def consume_token(self, token: str, kind: str) -> Account | None:
+        """Dùng token một lần (ví dụ bước hai của đăng nhập); sai, đã dùng hoặc hết hạn thì None."""
+        with self._conn(write=True) as c:
+            account = self._token_account(c, token, kind)
+            if account is None:
+                return None
+            c.execute("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ? AND used_at IS NULL",
+                      (self._now(), self._digest(token)))
+            return account
+
+    # Xác thực hai lớp (#78) ----------------------------------------------------
+
+    def mfa_status(self, account: Account) -> dict[str, object]:
+        """Đã bật chưa, bật ngày nào, còn bao nhiêu mã khôi phục. Không trả khóa hay mã."""
+        with self._conn() as c:
+            fresh = self._account(c, "id", account.id)
+            left = c.execute("SELECT COUNT(*) FROM auth_recovery_codes WHERE account_id = ? AND used_at IS NULL",
+                             (account.id,)).fetchone()[0]
+        enabled_at = fresh.mfa_enabled_at if fresh else None
+        return {"enabled": enabled_at is not None, "enabled_at": enabled_at,
+                "recovery_left": int(left) if enabled_at else 0}
+
+    def _put_recovery(self, c: Conn, account_id: int, hashes: list[str]) -> None:
+        c.execute("DELETE FROM auth_recovery_codes WHERE account_id = ?", (account_id,))
+        now = self._now()
+        for h in hashes:
+            c.execute("INSERT INTO auth_recovery_codes (account_id, code_hash, created) VALUES (?, ?, ?)",
+                      (account_id, h, now))
+
+    def mfa_enable(self, account: Account, step: int, recovery_hashes: list[str]) -> Account:
+        """Bật hai lớp: lưu bước vừa dùng để xác nhận, thay toàn bộ mã khôi phục."""
+        with self._conn(write=True) as c:
+            c.execute("UPDATE accounts SET mfa_enabled_at = ?, mfa_last_step = ? WHERE id = ?",
+                      (_iso(self._now()), step, account.id))
+            self._put_recovery(c, account.id, recovery_hashes)
+            fresh = self._account(c, "id", account.id)
+        assert fresh is not None
+        return fresh
+
+    def mfa_disable(self, account_id: int) -> None:
+        with self._conn(write=True) as c:
+            c.execute("UPDATE accounts SET mfa_enabled_at = NULL, mfa_last_step = NULL WHERE id = ?", (account_id,))
+            c.execute("DELETE FROM auth_recovery_codes WHERE account_id = ?", (account_id,))
+
+    def mfa_replace_recovery(self, account_id: int, recovery_hashes: list[str]) -> None:
+        with self._conn(write=True) as c:
+            self._put_recovery(c, account_id, recovery_hashes)
+
+    def mfa_use_step(self, account_id: int, step: int) -> bool:
+        """Nhận bước TOTP khi lớn hơn bước cuối đã dùng; cập nhật trong một câu nên hai yêu cầu cùng mã chỉ một qua."""
+        with self._conn(write=True) as c:
+            return c.execute("UPDATE accounts SET mfa_last_step = ? WHERE id = ? AND mfa_enabled_at IS NOT NULL "
+                             "AND (mfa_last_step IS NULL OR mfa_last_step < ?)", (step, account_id, step)).rowcount == 1
+
+    def mfa_use_recovery(self, account_id: int, code_hash: str) -> bool:
+        with self._conn(write=True) as c:
+            return c.execute("UPDATE auth_recovery_codes SET used_at = ? WHERE account_id = ? AND code_hash = ? "
+                             "AND used_at IS NULL", (self._now(), account_id, code_hash)).rowcount == 1
 
     def verify_email(self, token: str) -> Account | None:
         """Kích hoạt tài khoản; token sai, đã dùng hoặc hết hạn thì None."""
