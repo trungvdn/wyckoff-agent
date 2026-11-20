@@ -53,11 +53,14 @@ def test_lai_suat_nhnn_va_lien_ngan_hang():
     assert day == "2026-11-19" and tenors == {"Qua đêm": (4.68, 876147.0), "1 Tuần": (4.8, 15911.0), "3 Tháng": (7.85, 14268.0)}
     obs = {o.series: o for o in ms.fetch_sbv(fake_get({ms.SBV_RATE_URL: SBV_PAGE.encode(),
                                                        ms.SBV_POLICY_URL: SBV_POLICY_PAGE.encode()}))}
-    # kỳ là ngày áp dụng, công bố không sớm hơn ngày ký quyết định
+    # trang ghi áp dụng 19/03/2023, trước ngày ký 16/06/2023: lấy ngày áp dụng theo bảng quyết định; công bố là ngày ký
     refi = obs["vn_refi_rate"]
-    assert (refi.period, refi.value, refi.published) == ("2023-03-19", 4.5, "2023-06-16")
+    assert (refi.period, refi.value, refi.published) == ("2023-06-19", 4.5, "2023-06-16")
+    assert obs["vn_rediscount_rate"].period == "2023-06-19"
     ib = obs["vn_interbank_on"]
     assert (ib.period, ib.value, ib.published) == ("2026-11-19", 4.68, "2026-11-19")
+    assert (obs["vn_rediscount_rate"].value, obs["vn_interbank_1w"].value) == (3.0, 4.8)
+    assert "vn_interbank_1m" not in obs                      # bảng ngày đó không có kỳ hạn 1 tháng: bỏ qua
 
 
 def test_trang_lai_suat_thieu_bang_thi_bao_loi():
@@ -192,3 +195,49 @@ def test_so_thang_cham():
     assert ms.months_behind("2026-Q2", today) == 5
     assert ms.months_behind("2025", today) == 11
     assert ms.months_behind("không rõ", today) is None
+
+
+def test_ngay_ap_dung_truoc_ngay_ky():
+    assert ms.policy_applied("2023-06-16", "2023-03-19") == "2023-06-19"     # có trong bảng quyết định
+    assert ms.policy_applied("2027-01-05", "2026-12-01") == "2027-01-05"     # chưa có: lấy ngày ký
+    assert ms.policy_applied("2027-01-05", "2027-01-06") == "2027-01-06"
+
+
+def test_lich_su_lai_suat_dieu_hanh_chi_ghi_lan_doi():
+    """Mỗi lần mức đổi một kỳ; 313/QĐ-NHNN (15/03/2023) chỉ đổi tái chiết khấu nên tái cấp vốn không có kỳ đó."""
+    obs = ms.sbv_policy_history()
+    refi = [(o.period, o.value, o.published) for o in obs if o.series == "vn_refi_rate"]
+    assert refi[0] == ("2014-03-18", 6.5, "2014-03-17") and refi[-1] == ("2023-06-19", 4.5, "2023-06-16")
+    assert len(refi) == 11 and "2023-03-15" not in [p for p, *_ in refi]
+    redis = {o.period: o.value for o in obs if o.series == "vn_rediscount_rate"}
+    assert redis["2023-03-15"] == 3.5 and "2023-04-03" not in redis and redis["2023-06-19"] == 3.0
+    assert all(o.published <= o.period for o in obs)                     # ký trước hoặc cùng ngày áp dụng
+    # bảng khớp với mức trang NHNN đang ghi
+    now = ms.parse_sbv_policy_rates(SBV_POLICY_PAGE)
+    assert (refi[-1][1], redis["2023-06-19"]) == (now["tái cấp vốn"][0], now["tái chiết khấu"][0])
+
+
+def test_ngay_cong_bo_pmi_la_ngay_lam_viec_dau_thang_sau():
+    assert ms.pmi_release_day("2025-11") == "2025-12-01"          # thứ Hai
+    assert ms.pmi_release_day("2026-10") == "2026-11-02"          # 01/11 là Chủ nhật
+    assert ms.pmi_release_day("2025-12") == "2026-01-02"          # bỏ ngày 01/01
+
+
+def test_lich_su_pmi_24_thang_lien_tiep():
+    obs = ms.pmi_history()
+    periods = [o.period for o in obs]
+    assert len(obs) == 24 and periods == sorted(periods) and len(set(periods)) == 24
+    assert (periods[0], periods[-1]) == ("2024-11-30", "2026-10-31")
+    assert all(o.series == "vn_pmi" and o.source == "spglobal" and o.published_est and o.published > o.period for o in obs)
+    assert all(40 < o.value < 60 for o in obs)
+    # bản tin tháng 10/2026: tháng thứ 16 liên tiếp trên 50 (từ 07/2025)
+    assert [o.value > 50 for o in obs][-16:] == [True] * 16 and obs[-17].value < 50
+
+
+def test_nhap_tay_chi_chuoi_cho_phep():
+    o = ms.manual_observation("vn_pmi", "2026-11", "52,0", "2026-12-01")
+    assert (o.period, o.value, o.published, o.published_est) == ("2026-11-30", 52.0, "2026-12-01", False)
+    for args in (("vn_cpi_yoy", "2026-11", "3,1", "2026-12-06"), ("vn_pmi", "2026-13", "52", "2027-01-04"),
+                 ("vn_pmi", "2026-11", "52", "2026-11-15")):
+        with pytest.raises(ValueError):
+            ms.manual_observation(*args)

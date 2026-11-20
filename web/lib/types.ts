@@ -402,6 +402,10 @@ export interface MacroOverview {
   as_of: string;
   updated: string | null;
   indicators: MacroIndicator[];
+  /** bố cục thẻ của người dùng (#83): mã theo thứ tự, `custom` khi khác mặc định */
+  layout: { cards: string[]; custom: boolean; defaults: string[] };
+  /** mọi chỉ số thêm được thành thẻ ở vùng này */
+  catalog: { key: string; name: string; unit: string; freq: MacroFreq; desc: string }[];
 }
 
 export interface MacroPoint {

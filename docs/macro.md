@@ -20,14 +20,14 @@ Không thêm mục menu. Mảng này nằm trong app hiện tại để dùng ch
 
 | Chỉ số | Kỳ | Nguồn dự kiến | Gộp theo năm |
 |---|---|---|---|
-| Lãi suất tái cấp vốn | Khi đổi | NHNN | Giá trị cuối năm |
-| Lãi suất liên ngân hàng qua đêm | Ngày, hiện bình quân tháng | NHNN | Trung bình |
+| Lãi suất tái cấp vốn, tái chiết khấu | Khi đổi | NHNN | Giá trị cuối năm |
+| Lãi suất liên ngân hàng qua đêm, 1 tuần, 1 tháng | Ngày, hiện bình quân tháng | NHNN | Trung bình |
 | Tỷ giá USD/VND (trung tâm, NHTM) | Ngày, hiện cuối tháng | NHNN; giá NHTM cần chốt nguồn | Giá trị cuối năm |
 | CPI so cùng kỳ | Tháng | Cục Thống kê | Trung bình |
 | GDP so cùng kỳ | Quý | Cục Thống kê | Trung bình |
 | Tăng trưởng tín dụng từ đầu năm | Tháng | NHNN | Giá trị cuối năm |
 | Cán cân thương mại | Tháng | Cục Thống kê | Tổng |
-| PMI sản xuất | Tháng | Chưa có nguồn được phép dùng (S&P Global giữ bản quyền) | Trung bình |
+| PMI sản xuất | Tháng | S&P Global, nhập tay ([PMI](#pmi)); chưa có văn bản đồng ý | Trung bình |
 
 Giao dịch khối ngoại để ở #11.
 
@@ -40,8 +40,12 @@ Lấy từ FRED API, chỉ dùng chuỗi thuộc phạm vi công cộng:
 | Lãi suất Fed | `DFF` | Trung bình |
 | Lợi suất trái phiếu Mỹ 2 năm, 10 năm | `DGS2`, `DGS10` | Trung bình |
 | CPI Mỹ | `CPIAUCSL` (tính % so cùng kỳ) | Trung bình |
-| Dầu Brent | `DCOILBRENTEU` | Trung bình |
+| Dầu Brent, dầu WTI | `DCOILBRENTEU`, `DCOILWTICO` | Trung bình |
 | Chỉ số USD (rộng) | `DTWEXBGS` | Giá trị cuối năm |
+| EUR/USD, USD/CNY, USD/JPY | `DEXUSEU`, `DEXCHUS`, `DEXJPUS` | Trung bình |
+| Lợi suất tín phiếu Mỹ 3 tháng | `DGS3MO` | Trung bình |
+| Thất nghiệp Mỹ | `UNRATE` (tháng) | Trung bình |
+| VIX | `VIXCLS` | Trung bình |
 
 Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ bản quyền riêng và cần xin phép trước khi dùng cho dịch vụ thu phí ở giai đoạn 3. Điều khoản FRED chỉ cho dùng miễn phí với mục đích phi thương mại, vì vậy bản quyền từng chuỗi phải được kiểm tra lại cùng #48.
 
@@ -51,6 +55,7 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 |---|---|
 | Tóm tắt kỳ này (bước 4, chưa làm) | LLM diễn giải 3–4 câu: chỉ số nào đổi chiều, chỉ số nào cao hoặc thấp nhất 24 tháng, kỳ công bố tiếp theo. Payload tất định, `validate.py` kiểm tra mọi con số; tắt LLM thì hiện bản theo mẫu |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ |
+| Bố cục thẻ | Mỗi tab mặc định 8 thẻ (4 × 2 trên màn hình rộng). Nút **Tùy chỉnh**: thêm thẻ từ danh mục của tab, bỏ thẻ (giữ ít nhất một), đổi chỗ bằng ← →, **Khôi phục mặc định**; quá 8 thẻ thì lưới xuống hàng mới. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
 | Lịch công bố (chưa làm, chưa có nguồn lịch) | Các kỳ công bố sắp tới, ngày dự kiến theo lịch của cơ quan công bố |
@@ -58,6 +63,19 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 - Thẻ và biểu đồ dùng màu trung tính, không tô xanh/đỏ theo chiều tăng giảm: CPI hay tỷ giá tăng không tự nó là tốt hay xấu.
 - Số hiển thị kiểu Việt Nam qua `lib/format.ts`. Thay đổi của chỉ số tính bằng % ghi theo điểm phần trăm (`+0,35 điểm`).
 - Số liệu theo quý (GDP) giữ nguyên trong ba tháng của quý khi xem theo tháng.
+
+### Bố cục thẻ
+
+Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view.py`:
+
+| Tab | Mặc định (theo thứ tự) | Thêm được |
+|---|---|---|
+| Việt Nam | Tái cấp vốn, Liên ngân hàng qua đêm, Tỷ giá trung tâm, Tỷ giá USD/VND, CPI, GDP, Xuất khẩu, Cán cân thương mại | PMI sản xuất, Nhập khẩu, Tái chiết khấu, Liên ngân hàng 1 tuần, 1 tháng |
+| Thế giới | Lãi suất Fed, Lợi suất 2 năm, 10 năm, CPI Mỹ, Dầu Brent, Chỉ số USD, Dầu WTI, EUR/USD | USD/CNY, USD/JPY, Lợi suất 3 tháng, Thất nghiệp Mỹ, VIX |
+
+- Bố cục lưu ở cột `user_settings.macro_cards` (JSON `{vùng: [mã]}`, migration bước 2 của `wyckoff/user_settings.py`), mỗi tài khoản một bản. Vùng chưa tùy chỉnh, hoặc lưu đúng bằng mặc định, thì không lưu gì: đổi mặc định về sau người dùng nhận bản mới.
+- `PUT /api/macro/layout` kiểm tra danh sách bằng `valid_cards`: ít nhất một thẻ, không trùng, mọi mã thuộc danh mục của vùng; sai thì 422. Mã đã bỏ khỏi danh mục trong bố cục cũ được bỏ qua khi đọc.
+- Thêm chỉ số mới vào danh mục: thêm `Series` ở `wyckoff/macro.py`, nguồn ở `macro_sources.py`, `Indicator` và `CATALOG` ở `macro_view.py`; chuỗi FRED mới cần chạy lại `sync_macro.py --source fred --backfill 2015` một lần.
 
 ## Dữ liệu
 
@@ -76,10 +94,13 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 ```
 python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
 python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), FRED từ năm trước
+python scripts/sync_macro.py --source qd          # lịch sử lãi suất điều hành từ bảng quyết định (không gọi mạng)
 python scripts/sync_macro.py --backfill 2015      # một lần: IMF, FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
 ```
 
 Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi.
+
+Nguồn `qd` là bảng `SBV_POLICY_DECISIONS` trong `wyckoff/macro_sources.py` ([Lịch sử lãi suất tái cấp vốn](#lịch-sử-lãi-suất-tái-cấp-vốn-20112026)). Nó chạy trong cả đồng bộ hằng ngày (kỳ đã có thì bỏ qua) và xóa các kỳ sai liệt kê ở `SBV_WRONG_PERIODS`, nên VM tự có lịch sử và tự sửa ở lần chạy lịch kế tiếp.
 
 **Trên VM Azure.** Khóa FRED nằm trong Key Vault (`wyckoff-fred-api-key`), vào container theo [Thêm khóa mới](deploy.md#thêm-khóa-mới): đặt khóa vào vault, `sudo systemctl restart wyckoff-secrets` rồi `docker compose -f docker-compose.azure.yml pull && up -d` (phải `up -d` vì có file secret mới). Dựng lịch sử một lần, rồi cài lịch hằng ngày lúc 16:40 ([deploy/wyckoff-macro.timer](../deploy/wyckoff-macro.timer)):
 
@@ -139,9 +160,58 @@ Thử thêm sau bước 3, cho ba thẻ còn thiếu so với mockup. Trang củ
 Đề xuất:
 
 - **Đã làm (20/11/2026):** thẻ Lãi suất tái cấp vốn (`vn_refi_rate`) và Liên ngân hàng qua đêm (`vn_interbank_on`). `fetch_sbv` đọc thêm trang lãi suất mỗi lần đồng bộ hằng ngày. Kỳ của tái cấp vốn là ngày áp dụng; ngày công bố không sớm hơn ngày ký quyết định. Tái cấp vốn là chỉ số "giữ mức" (`step` trong `wyckoff/macro_view.py`): mỗi tháng tới ngày xem lấy mức đang áp dụng, thẻ ghi "Hiện hành", "Áp dụng từ", "Giữ nguyên N tháng", biểu đồ vẽ bậc thang. Liên ngân hàng chỉ có số từ ngày bắt đầu đồng bộ. Tab Việt Nam còn 8 thẻ (4 × 2); thẻ Nhập khẩu bỏ khỏi lưới, số vẫn lưu và vẫn dùng cho cán cân thương mại.
+- **Đã làm (20/11/2026):** bố cục thẻ tùy chỉnh ([Bố cục thẻ](#bố-cục-thẻ)). Thêm chuỗi tái chiết khấu, liên ngân hàng 1 tuần, 1 tháng (cùng trang lãi suất NHNN; bảng ngày nào thiếu kỳ hạn thì bỏ qua kỳ hạn đó) và bảy chuỗi FRED (WTI, EUR/USD, USD/CNY, USD/JPY, lợi suất 3 tháng, thất nghiệp Mỹ, VIX). Tab Thế giới có 8 thẻ mặc định.
 - Tường lửa của NHNN trả 403 cho cả trang tỷ giá sau khoảng 20 lần gọi liên tiếp từ một máy; đồng bộ hằng ngày chỉ gọi 2 trang nên không gặp, khi thử bằng tay thì giãn các lần gọi.
 - **Tín dụng:** chưa có nguồn định kỳ còn cập nhật. Theo dõi trang thống kê của NHNN; khi có số mới thì dùng, không tách số từ thông cáo.
-- **PMI:** chỉ đưa vào sau khi S&P Global đồng ý bằng văn bản.
+- **PMI:** đã thêm thẻ trước khi có giấy phép theo quyết định của chủ hệ thống (20/11/2026), xem [PMI](#pmi); xin S&P Global đồng ý bằng văn bản trước giai đoạn 3.
+
+### PMI
+
+Thẻ "PMI sản xuất" (`vn_pmi`, điểm, theo tháng) là thẻ thêm được ở tab Việt Nam, không nằm trong 8 thẻ mặc định. Mô tả thẻ ghi mốc 50 (trên 50 là điều kiện kinh doanh cải thiện so với tháng trước), không gắn tốt xấu.
+
+- **Bản quyền:** số liệu thuộc S&P Global. Chủ hệ thống quyết định hiển thị trước và sẽ xin đồng ý bằng văn bản ở giai đoạn 3; chưa có văn bản thì đây là rủi ro đã biết. Không hiện thẻ trong tin Telegram, email hay payload LLM.
+- **Không lấy tự động được:** `pmi.spglobal.com` (trang danh sách và file PDF bản tin) trả 403 từ CloudFront cho mọi yêu cầu không phải trình duyệt (thử ngày 20/11/2026 bằng curl với nhiều User-Agent). Đây là chặn truy cập tự động, không tìm cách vượt.
+- **Lịch sử:** `PMI_HISTORY` trong `wyckoff/macro_sources.py`, 24 tháng 11/2024 – 10/2026, mỗi tháng đối chiếu ít nhất hai bài đưa tin bản tin S&P Global (VnEconomy, VietnamPlus, Vietnam News, VCCI, VIR) ngày 20/11/2026. Kiểm tra chéo: bản tin 10/2026 ghi tháng thứ 16 liên tiếp trên 50 (từ 07/2025), bản 03/2026 ghi tháng thứ chín. Ngày công bố ước tính là ngày làm việc đầu tiên của tháng sau, bỏ 01/01 (`pmi_release_day`), thẻ ghi "khoảng". Nguồn `pmi` của `sync_macro.py` nạp bảng này, chạy cả hằng ngày (kỳ đã có thì bỏ qua).
+- **Tháng mới:** sau khi S&P Global công bố (ngày làm việc đầu tháng, 07:30 giờ VN), nhập tay trên VM:
+
+```bash
+docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --manual vn_pmi 2026-11 52,0 --published 2026-12-01
+```
+
+`--manual` chỉ nhận chuỗi trong `MANUAL_SERIES`, tháng YYYY-MM, ngày công bố sau cuối kỳ; số đã có mà khác thì ghi thêm dòng công bố mới như số bị sửa. Số nhập tay không đánh dấu ước tính.
+
+### Lịch sử lãi suất tái cấp vốn (20/11/2026)
+
+Trang lãi suất NHNN chỉ hiện mức đang áp dụng, nên lịch sử phải dựng từ các quyết định của Thống đốc. Tìm ngày 20/11/2026:
+
+| Nguồn | Có gì | Dùng được không |
+|---|---|---|
+| NHNN `sbv.gov.vn/lãi-suất1` | Mức hiện hành 4,5%, số quyết định, ngày áp dụng | Có, đang dùng. **Lỗi trên trang:** dòng tái cấp vốn và tái chiết khấu ghi Quyết định 1123/QĐ-NHNN ngày 16/06/2023 nhưng ngày áp dụng là 19/03/2023 (trước ngày ký); đúng là 19/06/2023. `fetch_sbv` sửa bằng `policy_applied`: ngày áp dụng trước ngày ký thì lấy theo bảng quyết định, không có trong bảng thì lấy ngày ký |
+| Quyết định của Thống đốc (văn bản pháp luật, đăng lại trên `thuvienphapluat.vn`, `luatvietnam.vn`, báo ngành) | Mức, ngày ký, ngày hiệu lực từng lần đổi | Có: văn bản quy phạm và số liệu điều hành không thuộc đối tượng bảo hộ bản quyền. Nhập tay một lần, ghi số quyết định để đối chiếu |
+| Trading Economics `tradingeconomics.com/vietnam/interest-rate` | Mức hiện tại 4,50%, cao nhất 15,00% (06/2008), thấp nhất 4,00% (09/2020), chuỗi 2000–2026; trang công khai chỉ có biểu đồ, không có bảng | Không: điều khoản chỉ cấp "limited, personal, nontransferable" license; tải lịch sử và phân phối lại cần gói API trả phí (phân phối lại chỉ ở gói doanh nghiệp) |
+| MacroMicro `macromicro.me` | Biểu đồ (trang chặn trình duyệt tự động bằng Cloudflare, không mở được) | Không: điều khoản cấm dùng dữ liệu của mọi gói cho mục đích thương mại và cấm dựng lại cơ sở dữ liệu; cấp phép thương mại phải xin riêng |
+| CEIC, FocusEconomics | Chuỗi tháng từ 1997, số cuối năm | Không: dữ liệu thuê bao |
+
+Các quyết định từ 2014 (đủ cho lịch sử từ 2015 của trang), mỗi dòng đối chiếu ít nhất hai nguồn (trang văn bản pháp luật và báo) ngày 20/11/2026. Đã nạp: `SBV_POLICY_DECISIONS` trong `wyckoff/macro_sources.py`, nguồn `qd` của `sync_macro.py`:
+
+| Áp dụng từ | Quyết định | Tái cấp vốn | Tái chiết khấu |
+|---|---|---|---|
+| 18/03/2014 | 496/QĐ-NHNN ngày 17/03/2014 | 6,50 | 4,50 |
+| 10/07/2017 | 1424/QĐ-NHNN ngày 07/07/2017 | 6,25 | 4,25 |
+| 16/09/2019 | 1870/QĐ-NHNN ngày 12/09/2019 | 6,00 | 4,00 |
+| 17/03/2020 | 418/QĐ-NHNN ngày 16/03/2020 | 5,00 | 3,50 |
+| 13/05/2020 | 918/QĐ-NHNN ngày 12/05/2020 | 4,50 | 3,00 |
+| 01/10/2020 | 1728/QĐ-NHNN ngày 30/09/2020 | 4,00 | 2,50 |
+| 23/09/2022 | 1606/QĐ-NHNN ngày 22/09/2022 | 5,00 | 3,50 |
+| 25/10/2022 | 1809/QĐ-NHNN ngày 24/10/2022 | 6,00 | 4,50 |
+| 15/03/2023 | 313/QĐ-NHNN ngày 14/03/2023 | 6,00 (giữ) | 3,50 |
+| 03/04/2023 | 574/QĐ-NHNN ngày 31/03/2023 | 5,50 | 3,50 (giữ) |
+| 25/05/2023 | 950/QĐ-NHNN ngày 23/05/2023 | 5,00 | 3,50 (giữ) |
+| 19/06/2023 | 1123/QĐ-NHNN ngày 16/06/2023 | 4,50 | 3,00 |
+
+- Mỗi lần mức đổi là một kỳ (ngày áp dụng); ngày công bố là ngày ký. Mức giữ nguyên không ghi kỳ.
+- Quyết định mới sau này `fetch_sbv` tự lấy từ trang NHNN, không cần thêm dòng vào bảng (trừ khi trang lại ghi sai ngày áp dụng).
+- Kỳ sai `2023-03-19` đã lưu trước khi sửa (`SBV_WRONG_PERIODS`) bị xóa khi chạy nguồn `qd`. Máy phát triển ngày 20/11/2026: xóa 1 dòng, nạp 21 kỳ (tái cấp vốn 11, tái chiết khấu 10); thẻ ghi "Áp dụng từ 19/06/2023", giảm 0,5 điểm so với mức trước, biểu đồ từ 03/2014.
 
 Kết luận cho bước 2:
 

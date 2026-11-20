@@ -3,11 +3,15 @@
 // Trang Vĩ mô Việt Nam / Thế giới (#83, docs/macro.md#giao-diện): thẻ chỉ số, bấm thẻ thì xem biểu đồ của chỉ số đó
 // với khoảng thời gian (12 tháng, 3, 5, 10 năm, tất cả, hoặc tháng bắt đầu / kết thúc) và cách xem theo tháng / năm.
 // Mọi con số do API tính; trang chỉ mô tả diễn biến, không gắn tốt xấu cho chiều tăng giảm.
+// "Tùy chỉnh": thêm, bỏ, đổi chỗ thẻ trong danh mục của vùng, lưu theo tài khoản ngay sau mỗi thao tác; quá 8 thẻ thì
+// lưới tự xuống hàng.
 import { useEffect, useMemo, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
+import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { PlusIcon } from "@/components/ui/Icons";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { ApiError, getMacroSeries } from "@/lib/api";
+import { ApiError, getMacroSeries, saveMacroLayout } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { macroChange, macroNote, macroPeriod, macroPeriodLong, macroValue } from "@/lib/macro";
 import type { MacroIndicator, MacroOverview, MacroSeries } from "@/lib/types";
@@ -46,17 +50,18 @@ function Spark({ values, label }: { values: number[]; label: string }) {
   );
 }
 
-function IndicatorCard({ c, selected, onSelect }: { c: MacroIndicator; selected: boolean; onSelect: () => void }) {
+function IndicatorCard({ c, selected, onSelect, editing }: { c: MacroIndicator; selected: boolean; onSelect: () => void; editing?: boolean }) {
   const note = macroNote(c);
   const word = c.freq === "Q" ? "quý" : "tháng";
+  // Đang tùy chỉnh: thẻ chỉ để nhìn, không chọn biểu đồ (nút sửa nằm ở thanh trên thẻ)
+  const Tag = editing ? "div" : "button";
   return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      onClick={onSelect}
+    <Tag
+      {...(editing ? {} : { type: "button" as const, "aria-pressed": selected, onClick: onSelect })}
       className={cx(
-        "flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border bg-surface p-4 text-left transition-colors sm:p-5",
-        selected ? "border-macro ring-1 ring-macro" : "border-line hover:border-line-strong",
+        "flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-surface p-4 text-left transition-colors sm:p-5",
+        editing ? "border-line" : "cursor-pointer",
+        !editing && (selected ? "border-macro ring-1 ring-macro" : "border-line hover:border-line-strong"),
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
@@ -92,7 +97,60 @@ function IndicatorCard({ c, selected, onSelect }: { c: MacroIndicator; selected:
       ) : (
         <span className="text-sm text-muted">Chưa có số liệu</span>
       )}
-    </button>
+    </Tag>
+  );
+}
+
+const tool =
+  "grid h-11 min-w-11 cursor-pointer place-items-center rounded-md border border-line-strong px-2 text-sm text-fg-2 " +
+  "transition-colors hover:enabled:border-muted hover:enabled:text-fg disabled:cursor-not-allowed disabled:opacity-40 sm:h-8 sm:min-w-8";
+
+/** Thanh sửa trên mỗi thẻ khi tùy chỉnh: đổi chỗ trái / phải, bỏ thẻ (giữ ít nhất một thẻ). */
+function EditBar({ name, index, count, busy, onMove, onRemove }: {
+  name: string; index: number; count: number; busy: boolean; onMove: (by: -1 | 1) => void; onRemove: () => void;
+}) {
+  return (
+    <div role="group" aria-label={`Sửa thẻ ${name}`} className="flex items-center justify-between gap-2 px-1">
+      <span className="font-mono text-xs text-muted tabular-nums">{index + 1}/{count}</span>
+      <span className="flex gap-1">
+        <button type="button" className={tool} aria-label={`Đưa ${name} lên trước`} disabled={busy || index === 0} onClick={() => onMove(-1)}>←</button>
+        <button type="button" className={tool} aria-label={`Đưa ${name} ra sau`} disabled={busy || index === count - 1} onClick={() => onMove(1)}>→</button>
+        <button type="button" className={cx(tool, "hover:enabled:text-neg")} aria-label={`Bỏ thẻ ${name}`} disabled={busy || count === 1} onClick={onRemove}>×</button>
+      </span>
+    </div>
+  );
+}
+
+/** Ô "Thêm thẻ": mở danh sách chỉ số trong danh mục chưa có trên trang. */
+function AddTile({ options, busy, onAdd }: { options: MacroOverview["catalog"]; busy: boolean; onAdd: (key: string) => void }) {
+  const [open, setOpen] = useState(false);
+  if (!options.length) return null;
+  if (!open)
+    return (
+      <button type="button" disabled={busy} onClick={() => setOpen(true)}
+        className="flex min-h-40 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-line-strong text-sm text-fg-2 transition-colors hover:border-muted hover:text-fg">
+        <PlusIcon className="size-5" />
+        Thêm thẻ
+      </button>
+    );
+  return (
+    <div role="group" aria-label="Chọn chỉ số để thêm" className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-line-strong bg-surface p-3">
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-sm font-semibold">Thêm thẻ</span>
+        <button type="button" className={tool} aria-label="Đóng danh sách" onClick={() => setOpen(false)}>×</button>
+      </span>
+      <ul className="m-0 flex max-h-72 list-none flex-col gap-1 overflow-y-auto p-0">
+        {options.map((o) => (
+          <li key={o.key}>
+            <button type="button" disabled={busy} onClick={() => { onAdd(o.key); setOpen(false); }}
+              className="flex w-full cursor-pointer flex-col gap-0.5 rounded-md px-2 py-2 text-left transition-colors hover:bg-raised disabled:cursor-progress">
+              <span className="text-sm text-fg">{o.name}</span>
+              <span className="text-xs text-muted">{o.desc}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -112,8 +170,10 @@ const toggle = (on: boolean) =>
     on ? "border-macro bg-raised font-semibold text-fg" : "border-line-strong text-fg-2 hover:border-muted",
   );
 
-function SeriesPanel({ c }: { c: MacroIndicator }) {
-  const last = c.latest?.period.slice(0, 7) ?? null;
+function SeriesPanel({ c, asOf }: { c: MacroIndicator; asOf: string }) {
+  // Tháng cuối của khoảng mặc định: kỳ mới nhất; chỉ số giữ mức (lãi suất điều hành) thì tới tháng đang xem, vì kỳ là
+  // ngày áp dụng lần đổi gần nhất (06/2023) còn mức vẫn giữ tới nay
+  const last = c.latest ? (c.step ? asOf : c.latest.period).slice(0, 7) : null;
   const [mode, setMode] = useState<Mode>("month");
   const [preset, setPreset] = useState<PresetId | null>("5y");
   const [range, setRange] = useState<{ start?: string; end?: string }>(() => (last ? { start: monthsBack(last, 60), end: last } : {}));
@@ -230,13 +290,37 @@ function SeriesPanel({ c }: { c: MacroIndicator }) {
   );
 }
 
-export function MacroView({ data: d }: { data: MacroOverview }) {
+export function MacroView({ data: initial }: { data: MacroOverview }) {
+  const [d, setD] = useState(initial);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   // Mặc định chỉ số đầu tiên có diễn biến (ít nhất hai kỳ): tỷ giá trung tâm mới đồng bộ vài ngày thì chưa có biểu đồ
   const first = useMemo(() => d.indicators.find((c) => c.spark.length > 1) ?? d.indicators.find((c) => c.latest) ?? d.indicators[0], [d]);
   const [key, setKey] = useState(first?.key);
   const selected = d.indicators.find((c) => c.key === key) ?? first;
   const empty = d.indicators.every((c) => !c.latest);
   const title = d.region === "vn" ? "Vĩ mô Việt Nam" : "Thế giới";
+  const cards = d.layout.cards;
+  const options = d.catalog.filter((o) => !cards.includes(o.key));
+
+  async function save(next: string[] | null) {
+    setBusy(true);
+    try {
+      setD(await saveMacroLayout(d.region, next));
+      setSaveError(null);
+    } catch (err) {
+      setSaveError(err instanceof ApiError ? err.message : "Không lưu được bố cục thẻ");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function move(i: number, by: -1 | 1) {
+    const next = [...cards];
+    [next[i], next[i + by]] = [next[i + by], next[i]];
+    void save(next);
+  }
 
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
@@ -252,18 +336,42 @@ export function MacroView({ data: d }: { data: MacroOverview }) {
       ) : (
         <>
           <section aria-labelledby="macro-cards-h" className="flex flex-col gap-3">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="macro-cards-h" className="m-0 text-base font-semibold">Chỉ số chính</h2>
-              <span className="text-xs text-muted">Bấm vào một thẻ để xem biểu đồ</span>
+              <span className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted">
+                  {editing ? "Thêm, bỏ hoặc đổi chỗ thẻ; thay đổi được lưu ngay" : "Bấm vào một thẻ để xem biểu đồ"}
+                </span>
+                {editing ? (
+                  <>
+                    <Button variant="ghost" className="h-9" disabled={busy || !d.layout.custom} onClick={() => void save(null)}>
+                      Khôi phục mặc định
+                    </Button>
+                    <Button className="h-9" onClick={() => { setEditing(false); setSaveError(null); }}>Xong</Button>
+                  </>
+                ) : (
+                  <Button variant="ghost" className="h-9" onClick={() => setEditing(true)}>Tùy chỉnh</Button>
+                )}
+              </span>
             </div>
+            {saveError && <p role="alert" className="m-0 text-sm text-neg">{saveError}</p>}
             {/* sm:max-wide: breakpoint wide (px) đứng trước sm (rem) trong CSS, viết sm:grid-cols-2 thì đè mất 4 cột */}
-            <div className="grid grid-cols-1 gap-3 sm:max-wide:grid-cols-2 wide:grid-cols-4">
-              {d.indicators.map((c) => (
-                <IndicatorCard key={c.key} c={c} selected={c.key === selected?.key} onSelect={() => setKey(c.key)} />
-              ))}
+            <div className="grid grid-cols-1 gap-3 sm:max-wide:grid-cols-2 wide:grid-cols-4" aria-busy={busy}>
+              {d.indicators.map((c, i) =>
+                editing ? (
+                  <div key={c.key} className="flex min-w-0 flex-col gap-2 rounded-xl border border-dashed border-line-strong p-2">
+                    <EditBar name={c.name} index={i} count={d.indicators.length} busy={busy} onMove={(by) => move(i, by)}
+                      onRemove={() => void save(cards.filter((k) => k !== c.key))} />
+                    <IndicatorCard c={c} selected={false} onSelect={() => {}} editing />
+                  </div>
+                ) : (
+                  <IndicatorCard key={c.key} c={c} selected={c.key === selected?.key} onSelect={() => setKey(c.key)} />
+                ),
+              )}
+              {editing && <AddTile options={options} busy={busy} onAdd={(k) => void save([...cards, k])} />}
             </div>
           </section>
-          {selected?.latest && <SeriesPanel key={selected.key} c={selected} />}
+          {selected?.latest && <SeriesPanel key={selected.key} c={selected} asOf={d.as_of} />}
         </>
       )}
       <p className="m-0 text-xs text-faint">

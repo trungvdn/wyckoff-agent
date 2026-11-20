@@ -103,6 +103,11 @@ class SettingsBody(BaseModel):
     theme: Literal["dark", "light", "system"]   # THEMES; Tối, Sáng, Theo hệ thống (#73)
 
 
+class MacroLayoutBody(BaseModel):
+    region: str
+    cards: list[str] | None = Field(default=None, max_length=40)   # None: về bố cục mặc định (#83)
+
+
 class LoginBody(BaseModel):
     username: str = Field(min_length=1, max_length=MAX_EMAIL_CHARS)   # email, hoặc tên của admin trong .env
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
@@ -1100,11 +1105,30 @@ def create_app(settings: Settings | None = None,
     def macro_day() -> str:
         return datetime.now(ZoneInfo(cfg.data.timezone)).date().isoformat()
 
-    @app.get("/api/macro")
-    def macro(region: str = "vn") -> dict[str, Any]:
+    def macro_region(region: str) -> str:
         if region not in macro_view.REGIONS:
             raise HTTPException(422, f"Vùng không hợp lệ: {region}. Chọn {', '.join(macro_view.REGIONS)}.")
-        return macro_view.overview(macro_store, region, macro_day())
+        return region
+
+    @app.get("/api/macro")
+    def macro(region: str = "vn") -> dict[str, Any]:
+        region = macro_region(region)
+        return macro_view.overview(macro_store, region, macro_day(), my_settings().macro_cards(region))
+
+    @app.put("/api/macro/layout")
+    def macro_layout(body: MacroLayoutBody) -> dict[str, Any]:
+        """Bố cục thẻ của người dùng (#83): danh sách mã theo thứ tự; `cards: null` về mặc định."""
+        region = macro_region(body.region)
+        cards = None
+        if body.cards is not None:
+            try:
+                cards = macro_view.valid_cards(region, body.cards)
+            except ValueError as exc:
+                raise HTTPException(422, str(exc)) from exc
+            if cards == macro_view.DEFAULTS[region]:
+                cards = None      # trùng mặc định: không lưu, sau này đổi mặc định thì người dùng nhận bản mới
+        my_settings().set_macro_cards(region, cards)
+        return macro_view.overview(macro_store, region, macro_day(), cards)
 
     @app.get("/api/macro/series/{key}")
     def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None) -> dict[str, Any]:

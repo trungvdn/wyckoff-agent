@@ -1,0 +1,66 @@
+"""scripts/sync_macro.py (#83): nguồn `qd` (bảng quyết định lãi suất điều hành NHNN) nạp lịch sử, xóa kỳ sai do trang
+NHNN ghi ngày áp dụng trước ngày ký. Không gọi mạng."""
+from __future__ import annotations
+
+import importlib.util
+from pathlib import Path
+
+import pytest
+
+from wyckoff import macro_view as mv
+from wyckoff.macro import MacroStore, Observation
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+@pytest.fixture(scope="module")
+def sync():
+    spec = importlib.util.spec_from_file_location("sync_macro", ROOT / "scripts" / "sync_macro.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_nguon_qd_nap_lich_su_va_xoa_ky_sai(sync, db, pg_env, capsys):
+    store = MacroStore(db)
+    # kho cũ: dòng sai từ trang NHNN trước khi sửa ngày áp dụng
+    store.save([Observation("vn_refi_rate", "2023-03-19", 4.5, "sbv", published="2023-06-16"),
+                Observation("vn_rediscount_rate", "2023-03-19", 3.0, "sbv", published="2023-06-16"),
+                Observation("vn_cpi_yoy", "2023-03-31", 3.4, "nso", published="2023-04-01")], fetched="2026-11-20")
+
+    assert sync.main(["--source", "qd"]) == 0
+    assert "xóa 1 dòng kỳ sai" in capsys.readouterr().out
+    rows = store.history("vn_refi_rate", "2026-11-20")
+    assert "2023-03-19" not in [r["period"] for r in rows] and len(rows) == 11
+    assert store.history("vn_cpi_yoy", "2026-11-20")[0]["value"] == 3.4          # chuỗi khác không đụng tới
+
+    # chạy lại: không có gì mới, không xóa gì
+    assert sync.main(["--source", "qd"]) == 0
+    out = capsys.readouterr().out
+    assert "xóa" not in out and "mới 0" in out
+
+    # thẻ: mức hiện hành từ 19/06/2023, so với mức trước 5,0; biểu đồ bậc thang từ 2014
+    c = mv.card(store, "vn_refi_rate", "2026-11-20")
+    assert (c["latest"]["period"], c["latest"]["value"], c["change"]) == ("2023-06-19", 4.5, -0.5)
+    s = mv.series(store, "vn_refi_rate", "2026-11-20", start="2020-01", end="2020-12")
+    assert [p["value"] for p in s["points"]][:6] == [6.0, 6.0, 5.0, 5.0, 4.5, 4.5]
+
+
+def test_nguon_qd_dry_run_khong_ghi(sync, capsys):
+    assert sync.main(["--source", "qd", "--dry-run"]) == 0
+    out = capsys.readouterr().out
+    assert "sẽ xóa kỳ sai" in out and "chưa ghi (--dry-run)" in out
+
+
+def test_nguon_pmi_va_nhap_tay_thang_moi(sync, db, pg_env, capsys):
+    store = MacroStore(db)
+    assert sync.main(["--source", "pmi"]) == 0
+    assert len(store.history("vn_pmi", "2026-11-20")) == 24
+    assert store.history("vn_pmi", "2026-10-31")[-1]["period"] == "2026-09-30"   # tháng 10 công bố 02/11
+
+    assert sync.main(["--manual", "vn_pmi", "2026-11", "52,0", "--published", "2026-12-01"]) == 0
+    capsys.readouterr()
+    c = mv.card(store, "vn_pmi", "2026-12-01")
+    assert (c["latest"]["value"], c["change"], c["source"]) == (52.0, -0.3, "S&P Global")
+    assert c["latest"]["published_est"] is False
+    assert sync.main(["--manual", "vn_cpi_yoy", "2026-11", "3,1"]) == 2              # chuỗi không nhập tay được

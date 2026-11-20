@@ -1,11 +1,12 @@
 """Cài đặt cá nhân của từng tài khoản (roadmap #73, trang /tai-khoan/cai-dat).
 
-Hiện có một tùy chọn: giao diện Tối (mặc định), Sáng hoặc Theo hệ thống. Lựa chọn lưu theo tài khoản và được chép
+Giao diện Tối (mặc định), Sáng hoặc Theo hệ thống; bố cục thẻ trang Vĩ mô (#83, `macro_cards`). Lựa chọn lưu theo tài khoản và được chép
 vào cookie `THEME_COOKIE` (lúc lưu và lúc đăng nhập) để giao diện web đặt `<html data-theme>` ngay khi server dựng
 trang, không nháy màu. Cookie chỉ chứa tên giao diện, không có thông tin tài khoản.
 """
 from __future__ import annotations
 
+import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -24,6 +25,8 @@ MIGRATIONS = [
                  user_key TEXT PRIMARY KEY,
                  theme TEXT NOT NULL,
                  updated TEXT NOT NULL)"""),
+    # Bố cục thẻ trang Vĩ mô (#83): JSON {vùng: [mã chỉ số]}; vùng chưa có là bố cục mặc định
+    sql_step(2, "bố cục thẻ vĩ mô", "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS macro_cards TEXT"),
 ]
 
 
@@ -54,6 +57,29 @@ class SettingsStore:
             row = c.execute("SELECT theme FROM user_settings WHERE user_key = ?", (self.user,)).fetchone()
         theme = row[0] if row and row[0] in THEMES else DEFAULT_THEME
         return UserSettings(theme=theme)
+
+    def macro_cards(self, region: str) -> list[str] | None:
+        """Bố cục thẻ vĩ mô đã lưu của vùng; None là chưa tùy chỉnh (dùng mặc định). Mã kiểm tra ở `macro_view`."""
+        with self._connect() as c:
+            row = c.execute("SELECT macro_cards FROM user_settings WHERE user_key = ?", (self.user,)).fetchone()
+        cards = json.loads(row[0]).get(region) if row and row[0] else None
+        return [k for k in cards if isinstance(k, str)] if isinstance(cards, list) else None
+
+    def set_macro_cards(self, region: str, cards: list[str] | None) -> None:
+        """Lưu bố cục của vùng; None xóa bố cục vùng đó (về mặc định). Giữ nguyên giao diện và vùng khác."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._connect(write=True) as c:
+            c.lock("user_settings")
+            row = c.execute("SELECT macro_cards FROM user_settings WHERE user_key = ?", (self.user,)).fetchone()
+            data = json.loads(row[0]) if row and row[0] else {}
+            if cards is None:
+                data.pop(region, None)
+            else:
+                data[region] = list(cards)
+            c.execute("""INSERT INTO user_settings (user_key, theme, updated, macro_cards) VALUES (?, ?, ?, ?)
+                         ON CONFLICT (user_key) DO UPDATE SET macro_cards = excluded.macro_cards,
+                         updated = excluded.updated""",
+                      (self.user, DEFAULT_THEME, now, json.dumps(data) if data else None))
 
     def set_theme(self, theme: str) -> UserSettings:
         if theme not in THEMES:

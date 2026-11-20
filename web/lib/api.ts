@@ -99,6 +99,11 @@ export function getMacroSeries(key: string, q: { mode: "month" | "year"; start?:
   return request<MacroSeries>(`${base()}/api/macro/series/${enc(key)}?${p}`, { cache: "no-store", signal });
 }
 
+/** Lưu bố cục thẻ vĩ mô (#83); `cards: null` về mặc định. Trả lại trang vĩ mô theo bố cục mới. */
+export function saveMacroLayout(region: MacroRegion, cards: string[] | null) {
+  return request<MacroOverview>(`${base()}/api/macro/layout`, jsonBody("PUT", { region, cards }));
+}
+
 export function getPortfolio() {
   return request<Portfolio>(`${base()}/api/portfolio`, { cache: "no-store" });
 }

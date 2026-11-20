@@ -13,7 +13,7 @@ from typing import Any
 from wyckoff.macro import SERIES, MacroStore, period_end
 from wyckoff.macro_sources import yoy
 
-SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED"}
+SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
 EXTREME = 24        # "cao nhất / thấp nhất N kỳ" xét trong N kỳ gần nhất
 
@@ -43,6 +43,12 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("vn_refi_rate", "pt", "Lãi suất NHNN cho tổ chức tín dụng vay tái cấp vốn, %/năm; giữ nguyên tới quyết định sau",
          step=True),
     _ind("vn_interbank_on", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn qua đêm, %/năm"),
+    _ind("vn_rediscount_rate", "pt", "Lãi suất NHNN tái chiết khấu giấy tờ có giá cho tổ chức tín dụng, %/năm",
+         step=True),
+    _ind("vn_interbank_1w", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn 1 tuần, %/năm"),
+    _ind("vn_interbank_1m", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn 1 tháng, %/năm"),
+    _ind("vn_pmi", "abs", "Chỉ số nhà quản trị mua hàng ngành sản xuất (S&P Global); trên 50 điểm là điều kiện kinh "
+         "doanh cải thiện so với tháng trước, dưới 50 là suy giảm"),
     _ind("vn_central_rate", "pct", "Tỷ giá trung tâm NHNN công bố mỗi ngày, đồng"),
     _ind("vn_usd_avg", "pct", "Tỷ giá USD/VND bình quân tháng, đồng"),
     _ind("vn_cpi_yoy", "pt", "Chỉ số giá tiêu dùng, % so cùng kỳ năm trước"),
@@ -58,13 +64,38 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
          year_agg="avg", base=("us_cpi_index",)),
     _ind("brent", "pct", "Giá dầu Brent giao ngay, USD/thùng"),
     _ind("usd_broad", "pct", "Chỉ số USD so với rổ tiền tệ rộng (Fed)"),
+    _ind("wti", "pct", "Giá dầu WTI giao ngay, USD/thùng"),
+    _ind("eur_usd", "pct", "Số USD đổi một EUR (Fed H.10)"),
+    _ind("usd_cny", "pct", "Số nhân dân tệ đổi một USD (Fed H.10)"),
+    _ind("usd_jpy", "pct", "Số yên đổi một USD (Fed H.10)"),
+    _ind("us_3m", "pt", "Lợi suất tín phiếu kho bạc Mỹ kỳ hạn 3 tháng, %"),
+    _ind("us_unrate", "pt", "Tỷ lệ thất nghiệp Mỹ, %, theo tháng"),
+    _ind("vix", "pct", "Chỉ số biến động kỳ vọng của S&P 500 (CBOE)"),
 ]}
-REGIONS = {
-    # 8 thẻ, 4 x 2 trên màn hình rộng; nhập khẩu vẫn có trong database và trong cán cân thương mại
+# Thẻ mặc định: 8 thẻ, 4 x 2 trên màn hình rộng. Người dùng thêm, bỏ, đổi chỗ trong CATALOG của vùng (lưu theo tài
+# khoản ở user_settings.macro_cards); quá 8 thẻ thì lưới tự xuống hàng.
+DEFAULTS = {
     "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_exports",
            "vn_trade_balance"],
-    "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad"],
+    "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
 }
+CATALOG = {
+    "vn": DEFAULTS["vn"] + ["vn_pmi", "vn_imports", "vn_rediscount_rate", "vn_interbank_1w", "vn_interbank_1m"],
+    "world": DEFAULTS["world"] + ["usd_cny", "usd_jpy", "us_3m", "us_unrate", "vix"],
+}
+REGIONS = tuple(DEFAULTS)
+
+
+def valid_cards(region: str, cards: list[str]) -> list[str]:
+    """Kiểm tra bố cục người dùng gửi: ít nhất một thẻ, không trùng, mọi mã thuộc danh mục của vùng."""
+    if not cards:
+        raise ValueError("Cần giữ ít nhất một thẻ.")
+    if len(set(cards)) != len(cards):
+        raise ValueError("Mỗi chỉ số chỉ có một thẻ.")
+    unknown = [k for k in cards if k not in CATALOG[region]]
+    if unknown:
+        raise ValueError(f"Chỉ số không có trong danh mục: {', '.join(unknown)}.")
+    return list(cards)
 
 
 def _rows(store: MacroStore, ind: Indicator, day: str) -> list[dict]:
@@ -180,11 +211,20 @@ def card(store: MacroStore, key: str, day: str) -> dict[str, Any]:
     }
 
 
-def overview(store: MacroStore, region: str, day: str) -> dict[str, Any]:
-    """`/api/macro?region=`: thẻ chỉ số của một vùng, số đã công bố tới ngày `day`."""
-    cards = [card(store, k, day) for k in REGIONS[region]]
+def overview(store: MacroStore, region: str, day: str, layout: list[str] | None = None) -> dict[str, Any]:
+    """`/api/macro?region=`: thẻ của một vùng theo bố cục (`layout`, None là mặc định), số đã công bố tới `day`.
+
+    Kèm `catalog` (mọi chỉ số thêm được) để giao diện dựng danh sách "Thêm thẻ". Mã lạ trong bố cục đã lưu (chỉ số đã
+    bỏ khỏi danh mục) thì bỏ qua; không còn mã nào thì về mặc định.
+    """
+    keys = [k for k in (layout or []) if k in CATALOG[region]] or DEFAULTS[region]
+    cards = [card(store, k, day) for k in keys]
     published = [c["latest"]["published"] for c in cards if c["latest"]]
-    return {"region": region, "as_of": day, "updated": max(published) if published else None, "indicators": cards}
+    catalog = [{"key": k, "name": INDICATORS[k].name, "unit": INDICATORS[k].unit, "freq": INDICATORS[k].freq,
+                "desc": INDICATORS[k].desc} for k in CATALOG[region]]
+    return {"region": region, "as_of": day, "updated": max(published) if published else None, "indicators": cards,
+            "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
+            "catalog": catalog}
 
 
 def _aggregate(points: list[dict], how: str) -> float:

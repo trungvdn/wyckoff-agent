@@ -4,11 +4,17 @@
     python scripts/sync_macro.py                      # đồng bộ hằng ngày: NHNN, Cục Thống kê, FRED (từ năm trước)
     python scripts/sync_macro.py --backfill 2015      # dựng lịch sử một lần: IMF, FRED từ năm 2015, rồi nguồn hằng ngày
     python scripts/sync_macro.py --source fred        # chỉ một số nguồn
+    python scripts/sync_macro.py --source qd          # chỉ lịch sử lãi suất điều hành (bảng quyết định, không gọi mạng)
+    python scripts/sync_macro.py --manual vn_pmi 2026-11 52,0 [--published 2026-12-01]   # nhập tay PMI tháng mới
 
 Ghi vào database của máy chủ (`WYCKOFF_DATABASE_URL`). Server chỉ đọc database, không gọi nguồn ngoài. Một nguồn
 lỗi thì in lỗi, các nguồn khác vẫn ghi; thoát mã 1 nếu có nguồn lỗi.
 
-Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; kỳ mới gặp lần đầu lấy ngày chạy; `--backfill` ước tính
+Nguồn `qd` là bảng quyết định lãi suất điều hành của NHNN trong code (`SBV_POLICY_DECISIONS`), chạy cả hằng ngày vì
+không gọi mạng và kỳ đã có thì bỏ qua; nguồn này cũng xóa các kỳ sai trong `SBV_WRONG_PERIODS`. Nguồn `pmi` tương tự
+với lịch sử PMI (`PMI_HISTORY`); tháng mới nhập bằng `--manual` vì trang S&P Global chặn truy cập tự động.
+
+Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; lãi suất điều hành lấy ngày ký quyết định; kỳ mới gặp lần đầu lấy ngày chạy; `--backfill` ước tính
 bằng cuối kỳ cộng độ trễ công bố của chuỗi (`wyckoff/macro.py`). Kỳ đã có mà số khác: đồng bộ hằng ngày ghi thêm
 dòng công bố mới, `--backfill` giữ số đã lưu.
 """
@@ -31,8 +37,8 @@ from wyckoff.db import DatabaseConfigError, DatabaseError  # noqa: E402
 from wyckoff.macro import SERIES, MacroStore, Observation  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-DAILY = ("sbv", "nso", "fred")
-BACKFILL = ("imf", "fred", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
+DAILY = ("qd", "pmi", "sbv", "nso", "fred")
+BACKFILL = ("imf", "fred", "qd", "pmi", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
 
 
 def env_value(name: str) -> str:
@@ -54,14 +60,18 @@ def fetchers(start_year: int, reports: int) -> dict[str, Callable[[], list[Obser
             raise ValueError(f"thiếu {ms.FRED_KEY_ENV} (.env, hoặc Key Vault trên VM)")
         return ms.fetch_fred(key, f"{start_year}-01-01")
     return {"sbv": ms.fetch_sbv, "nso": lambda: ms.fetch_nso(reports=reports),
-            "imf": lambda: ms.fetch_imf(start_year), "fred": fred}
+            "imf": lambda: ms.fetch_imf(start_year), "fred": fred, "qd": ms.sbv_policy_history,
+            "pmi": ms.pmi_history}
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", nargs="+", choices=["sbv", "nso", "imf", "fred"], help="chỉ các nguồn này")
+    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "sbv", "nso", "imf", "fred"], help="chỉ các nguồn này")
     ap.add_argument("--backfill", type=int, metavar="NĂM", help="dựng lịch sử từ năm này (có IMF)")
     ap.add_argument("--dry-run", action="store_true", help="lấy số và in, không ghi database")
+    ap.add_argument("--manual", nargs=3, metavar=("CHUỖI", "THÁNG", "SỐ"),
+                    help=f"nhập tay một kỳ ({', '.join(ms.MANUAL_SERIES)}), ví dụ vn_pmi 2026-11 52,0; chỉ ghi kỳ này")
+    ap.add_argument("--published", metavar="NGÀY", help="ngày công bố của số nhập tay (mặc định hôm nay)")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -71,6 +81,14 @@ def main(argv: list[str] | None = None) -> int:
     start = args.backfill or now.year - 1
     order = args.source or (BACKFILL if args.backfill else DAILY)
     run = fetchers(start, reports=24 if args.backfill else 1)   # dựng lịch sử: mọi bài trên trang danh sách
+    if args.manual:
+        try:
+            obs = ms.manual_observation(*args.manual, args.published or today)
+        except ValueError as exc:
+            print(f"--manual: {exc}", file=sys.stderr)
+            return 2
+        order = ("manual",)
+        run = {"manual": lambda: [obs]}
 
     from wyckoff.secret_files import load_secret_files
     load_secret_files()   # VM Azure: khóa FRED, chuỗi kết nối database từ /run/secrets của container
@@ -83,6 +101,13 @@ def main(argv: list[str] | None = None) -> int:
         except (DatabaseConfigError, DatabaseError) as exc:
             print(f"Không mở được database: {exc}", file=sys.stderr)
             return 2
+
+    if "qd" in order:
+        for series, period in ms.SBV_WRONG_PERIODS:
+            if store is None:
+                print(f"qd: sẽ xóa kỳ sai {SERIES[series].name} {period} nếu có (--dry-run)")
+            elif n := store.delete(series, period):
+                print(f"qd: xóa {n} dòng kỳ sai {SERIES[series].name} {period}")
 
     failed = 0
     for name in order:

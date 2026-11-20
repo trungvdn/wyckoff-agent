@@ -43,3 +43,53 @@ def test_can_dang_nhap(tmp_path, db_url):
     c, _ = make(tmp_path, db_url)
     assert c.get("/api/account/settings").status_code == 401
     assert c.put("/api/account/settings", json={"theme": "light"}).status_code == 401
+
+
+def test_bo_cuc_the_vi_mo_theo_vung_va_nguoi_dung(db):
+    s = SettingsStore(db, "a")
+    assert s.macro_cards("vn") is None
+    s.set_macro_cards("vn", ["vn_cpi_yoy", "vn_exports"])
+    s.set_macro_cards("world", ["vix"])
+    assert s.macro_cards("vn") == ["vn_cpi_yoy", "vn_exports"] and s.macro_cards("world") == ["vix"]
+    assert s.get().theme == "dark"                            # lưu bố cục không đổi giao diện
+    s.set_theme("light")
+    s.set_macro_cards("vn", None)                             # về mặc định, vùng khác giữ nguyên
+    assert s.macro_cards("vn") is None and s.macro_cards("world") == ["vix"] and s.get().theme == "light"
+    assert s.for_user("b").macro_cards("world") is None
+
+
+def test_them_cot_bo_cuc_tu_bang_cu(db):
+    """Bảng user_settings kiểu cũ (chỉ bước 1) vẫn giữ giao diện đã lưu sau khi thêm cột macro_cards."""
+    with db.connect(write=True) as c:
+        c.execute("CREATE TABLE user_settings (user_key TEXT PRIMARY KEY, theme TEXT NOT NULL, updated TEXT NOT NULL)")
+        c.execute("INSERT INTO user_settings VALUES ('a', 'light', '2026-11-01T00:00:00+00:00')")
+    s = SettingsStore(db, "a")
+    assert s.get().theme == "light" and s.macro_cards("vn") is None
+    s.set_macro_cards("vn", ["vn_gdp_yoy"])
+    assert s.macro_cards("vn") == ["vn_gdp_yoy"] and s.get().theme == "light"
+
+
+def test_api_bo_cuc_the_vi_mo(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    body = c.get("/api/macro?region=world").json()
+    assert body["layout"]["custom"] is False and len(body["indicators"]) == 8
+    assert "vix" in [x["key"] for x in body["catalog"]]
+
+    cards = body["layout"]["cards"] + ["vix", "usd_jpy"]       # thẻ thứ 9, 10 xuống hàng mới
+    r = c.put("/api/macro/layout", json={"region": "world", "cards": cards})
+    assert r.status_code == 200 and [x["key"] for x in r.json()["indicators"]] == cards
+    assert c.get("/api/macro?region=world").json()["layout"] == {
+        "cards": cards, "custom": True, "defaults": body["layout"]["defaults"]}
+    assert c.get("/api/macro?region=vn").json()["layout"]["custom"] is False
+
+    for bad in ([], ["vix", "vix"], ["vn_cpi_yoy"], ["khong_co"]):
+        assert c.put("/api/macro/layout", json={"region": "world", "cards": bad}).status_code == 422
+    assert c.put("/api/macro/layout", json={"region": "eu", "cards": ["vix"]}).status_code == 422
+
+    new_user(c, mailer, "minh@vidu.vn")                        # người khác giữ mặc định
+    assert c.get("/api/macro?region=world").json()["layout"]["custom"] is False
+
+    c.cookies.clear()
+    login(c, "lan@vidu.vn", PW)
+    assert c.put("/api/macro/layout", json={"region": "world", "cards": None}).json()["layout"]["custom"] is False
