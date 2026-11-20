@@ -4,9 +4,8 @@
 // Sổ lệnh (/danh-muc/so-lenh, #20) chỉ hiện khi API báo được đặt lệnh (admin, máy chủ bật WYCKOFF_DNSE_TRADING).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { getDnseTrading } from "@/lib/api";
+import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import { FORWARD_TEST_HREF, ORDER_BOOK_HREF, PORTFOLIO_HREF, RULE_SETS_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const TABS = [
@@ -18,13 +17,8 @@ const TABS = [
 
 export function PortfolioTabs() {
   const pathname = usePathname();
-  const [trading, setTrading] = useState(false);
-  useEffect(() => {
-    const ctrl = new AbortController();
-    // Gói không có tính năng broker thì API trả 403: chỉ ẩn tab, không báo lỗi
-    getDnseTrading(ctrl.signal).then((s) => setTrading(s.enabled), () => setTrading(false));
-    return () => ctrl.abort();
-  }, []);
+  // Gói không có tính năng broker thì API trả 403: chỉ ẩn tab, không báo lỗi
+  const trading = useDnseTradingEnabled();
   const tabs = trading || pathname === ORDER_BOOK_HREF ? [...TABS, { href: ORDER_BOOK_HREF, label: "Sổ lệnh" }] : TABS;
   return (
     <nav aria-label="Danh mục" className="flex gap-1 overflow-x-auto border-b border-line">

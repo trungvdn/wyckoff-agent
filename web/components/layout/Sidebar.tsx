@@ -7,8 +7,9 @@ import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
+import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, COURSE_HREF, FORWARD_TEST_HREF, isBarePage, MARKET_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, COURSE_HREF, FORWARD_TEST_HREF, isBarePage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -34,7 +35,7 @@ function NavItem({ href, active, icon, locked = false, children }: { href: strin
   );
 }
 
-/** Mục con của Danh mục (#43): chỉ hiện ở cột trái (từ 1280px); màn hẹp dùng hàng tab đầu trang Danh mục. */
+/** Mục con của Danh mục (#43): chỉ hiện ở cột trái (từ 1280px) và chỉ khi đang ở trang /danh-muc/* (#71); màn hẹp dùng hàng tab đầu trang Danh mục. */
 function SubItem({ href, active, children }: { href: string; active: boolean; children: ReactNode }) {
   return (
     <Link
@@ -81,6 +82,9 @@ export function Sidebar() {
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
   }, [pathname]);
+  // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
+  const inPortfolio = isPortfolioPage(pathname);
+  const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   if (isBarePage(pathname)) return null;
   return (
     <aside className="flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0 xl:sticky xl:top-0 xl:h-screen xl:w-[220px] xl:flex-none xl:gap-6 xl:border-r xl:px-4 xl:py-6">
@@ -117,16 +121,21 @@ export function Sidebar() {
         </NavItem>
         <NavItem
           href={PORTFOLIO_HREF}
-          active={pathname.startsWith(PORTFOLIO_HREF)}
+          active={inPortfolio}
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
         >
           Danh mục
         </NavItem>
-        <div className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
-          <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
-          <SubItem href={WATCHLIST_HREF} active={pathname === WATCHLIST_HREF}>Theo dõi</SubItem>
-          <SubItem href={FORWARD_TEST_HREF} active={pathname === FORWARD_TEST_HREF}>Giả lập mua bán</SubItem>
-        </div>
+        {inPortfolio && (
+          <div aria-label="Mục con Danh mục" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
+            <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
+            <SubItem href={WATCHLIST_HREF} active={pathname === WATCHLIST_HREF}>Theo dõi</SubItem>
+            <SubItem href={FORWARD_TEST_HREF} active={pathname === FORWARD_TEST_HREF}>Giả lập mua bán</SubItem>
+            {(trading || pathname === ORDER_BOOK_HREF) && (
+              <SubItem href={ORDER_BOOK_HREF} active={pathname === ORDER_BOOK_HREF}>Sổ lệnh</SubItem>
+            )}
+          </div>
+        )}
         <NavItem
           href={SCREENER_HREF}
           active={pathname === SCREENER_HREF}
