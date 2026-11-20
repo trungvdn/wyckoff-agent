@@ -139,7 +139,7 @@ function SetCard({ set, ruleLimit, onAddRule, onEditRule, refresh }: {
             </span>
             <div className="flex gap-2">
               <Button variant="ghost" disabled={busy} onClick={() => setMode("view")}>Không</Button>
-              <Button disabled={busy} onClick={() => void remove()} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
+              <Button disabled={busy} onClick={() => void remove()} className="bg-neg! text-on-neg! hover:enabled:opacity-90">Xóa</Button>
             </div>
           </div>
         )}

@@ -55,6 +55,7 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
+from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
@@ -85,6 +86,10 @@ _CURRENT_LOGIN: ContextVar[str | None] = ContextVar("current_login", default=Non
 # Dùng được khi đã đăng nhập mà chưa đồng ý điều khoản bản hiện hành
 CONSENT_FREE_PATHS = PUBLIC_PATHS | {"/api/legal/consent"}
 CONSENT_REQUIRED = "consent_required"
+
+
+class SettingsBody(BaseModel):
+    theme: Literal["dark", "light", "system"]   # THEMES; Tối, Sáng, Theo hệ thống (#73)
 
 
 class LoginBody(BaseModel):
@@ -447,6 +452,11 @@ def create_app(settings: Settings | None = None,
     def my_watchlist() -> WatchlistStore:
         return watchlists.for_user(current_user())
 
+    user_settings = SettingsStore(db, owner)   # cài đặt cá nhân (#73): giao diện
+
+    def my_settings() -> SettingsStore:
+        return user_settings.for_user(current_user())
+
     forward_tests = ForwardTestStore(db, owner)   # kiểm tra quy tắc bán (#60, docs/forward-test.md)
 
     def forward_store() -> ForwardTestStore:
@@ -598,9 +608,15 @@ def create_app(settings: Settings | None = None,
                 "signup": settings.signup_mode if auth.enabled else "off",
                 "consent_pending": bool(account and consents.pending(account.login))}
 
+    def set_theme_cookie(response: Response, theme: str) -> None:
+        # Giao diện web đọc cookie này ở server để đặt <html data-theme> trước khi vẽ (#73); chỉ có tên giao diện
+        response.set_cookie(THEME_COOKIE, theme, max_age=THEME_COOKIE_MAX_AGE, path="/", httponly=True,
+                            samesite="lax", secure=settings.auth_cookie_secure)
+
     def set_session_cookie(response: Response, account: Account) -> None:
         response.set_cookie(COOKIE_NAME, auth.create_session(account), max_age=auth.max_age, path="/", httponly=True,
                             samesite="lax", secure=settings.auth_cookie_secure)
+        set_theme_cookie(response, user_settings.for_user(account.login).get().theme)   # máy mới nhận giao diện đã lưu
 
     def client_ip(request: Request) -> str:
         # Trình duyệt đi qua Next.js (rewrite) nên địa chỉ thật nằm trong X-Forwarded-For; API không mở ra ngoài
@@ -799,6 +815,17 @@ def create_app(settings: Settings | None = None,
                 "status": account.status, "verified_at": account.verified_at, "created": account.created,
                 "can_change_password": auth.can_change_password(account),
                 "sessions": auth.session_summary(account, token), **counts}
+
+    # Cài đặt cá nhân (#73): mọi tài khoản dùng được, không phân gói; lưu xong chép giao diện vào cookie
+    @app.get("/api/account/settings")
+    def account_settings() -> dict[str, Any]:
+        return {"theme": my_settings().get().theme, "themes": list(THEMES)}
+
+    @app.put("/api/account/settings")
+    def account_settings_update(body: SettingsBody, response: Response) -> dict[str, Any]:
+        saved = my_settings().set_theme(body.theme)
+        set_theme_cookie(response, saved.theme)
+        return {"theme": saved.theme, "themes": list(THEMES)}
 
     @app.post("/api/account/password")
     def account_password(body: PasswordBody, request: Request, response: Response) -> dict[str, Any]:

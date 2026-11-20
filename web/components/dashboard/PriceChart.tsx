@@ -18,6 +18,7 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
+import { useTheme } from "@/lib/useTheme";
 import type { Analysis, Bar } from "@/lib/types";
 import { EventLabels, PaneLabel, PhaseBands, RangeBoxes, StageStrip } from "./chartPrimitives";
 import { tickLabel, timeToIso } from "./chartTime";
@@ -122,6 +123,7 @@ export function PriceChart({ data: d }: { data: Analysis }) {
   const gestureRef = useRef(false);                // đã có thao tác trên biểu đồ (phân biệt với đổi kích thước)
   const cursorRef = useRef<number | null>(null);   // con trỏ điều khiển bằng bàn phím
   const [hover, setHover] = useState<number | null>(null);
+  const theme = useTheme();   // đổi giao diện (#73): dựng lại biểu đồ với màu mới
   const [preset, setPreset] = useState<PresetId | null>("default");
   const [showRejected, setShowRejected] = useState(false);
   const n = d.bars.length;
@@ -293,7 +295,7 @@ export function PriceChart({ data: d }: { data: Analysis }) {
       chartRef.current = null;
       chart.remove();
     };
-  }, [d, showRejected]);
+  }, [d, showRejected, theme]);
 
   function applySpan(span: Span) {
     chartRef.current?.chart.timeScale().setVisibleLogicalRange(span);

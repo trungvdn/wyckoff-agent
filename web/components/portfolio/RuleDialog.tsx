@@ -297,7 +297,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             <span className="font-medium">Xóa quy tắc này?</span>
             <div className="flex gap-2">
               <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(false)}>Không</Button>
-              <Button disabled={saving} onClick={() => void run(() => (ruleSet ? deleteSetRule(ruleSet.id, rule.id) : deleteRule(rule.id)))} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
+              <Button disabled={saving} onClick={() => void run(() => (ruleSet ? deleteSetRule(ruleSet.id, rule.id) : deleteRule(rule.id)))} className="bg-neg! text-on-neg! hover:enabled:opacity-90">Xóa</Button>
             </div>
           </div>
         ) : (

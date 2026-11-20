@@ -15,6 +15,12 @@ export interface SessionInfo {
 }
 
 /** /api/account: trang Tài khoản (#50). Chỉ thông tin của chính người đang đăng nhập. */
+/** GET/PUT /api/account/settings (#73). */
+export interface UserSettings {
+  theme: "dark" | "light" | "system";
+  themes: ("dark" | "light" | "system")[];
+}
+
 export interface AccountInfo {
   /** false: máy chủ chưa bật đăng nhập (chạy trên máy này) */
   enabled: boolean;

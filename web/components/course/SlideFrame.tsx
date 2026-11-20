@@ -51,6 +51,9 @@ export function SlideFrame() {
 
   useEffect(() => {
     window.__showSlide = setData;
+    // Video bài giảng luôn dựng ở bộ màu Tối (#73), dù trình duyệt đang chọn giao diện nào
+    document.documentElement.setAttribute("data-theme-choice", "dark");
+    window.__applyTheme?.();
     document.body.dataset.frameReady = "1";
     return () => {
       delete window.__showSlide;

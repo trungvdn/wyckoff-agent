@@ -18,6 +18,7 @@ import { PaneLabel, StageStrip } from "@/components/dashboard/chartPrimitives";
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { fmtDate, fmtPct2, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
+import { useTheme } from "@/lib/useTheme";
 import type { MarketOverview } from "@/lib/types";
 
 const RIGHT_GAP = 4;
@@ -101,6 +102,7 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
   const expectedRef = useRef<Span | null>(null);  // khung nhìn của nút đang chọn; người dùng zoom / kéo -> bỏ chọn
   const gestureRef = useRef(false);               // đã có thao tác trên biểu đồ (phân biệt với đổi kích thước)
   const [hover, setHover] = useState<number | null>(null);
+  const theme = useTheme();   // đổi giao diện (#73): dựng lại biểu đồ với màu mới
   const [preset, setPreset] = useState<PresetId | null>("1y");
   const n = d.bars.length;
 
@@ -225,7 +227,7 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
       chartRef.current = null;
       chart.remove();
     };
-  }, [d]);
+  }, [d, theme]);
 
   function selectPreset(id: PresetId) {
     const span = presetSpan(id, d);

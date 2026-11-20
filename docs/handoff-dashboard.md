@@ -59,7 +59,9 @@ mọi số hiển thị lấy từ API.
 
 ## Design Tokens Used
 
-Khai báo trong `web/app/globals.css` (`@theme`, tên lớp Tailwind: bỏ tiền tố `--color-`, vd. `bg-surface`; `--surface-sunken` → `bg-sunken`, `--border` → `border-line`). Chỉ có giao diện tối, theo thiết kế.
+Khai báo trong `web/app/globals.css` (`@theme`, tên lớp Tailwind: bỏ tiền tố `--color-`, vd. `bg-surface`; `--surface-sunken` → `bg-sunken`, `--border` → `border-line`). Bảng dưới là bộ Tối (mặc định). Bộ Sáng (#73) ghi đè cùng tên token ở `:root[data-theme="light"]` cuối `globals.css`, màu tín hiệu (pos, neg, event, EMA, pha) đậm hơn để đủ tương phản trên nền trắng; token mới phải có giá trị ở cả hai bộ.
+
+Chọn giao diện (#73): `app/layout.tsx` đọc cookie `wyckoff_theme` (`dark` | `light` | `system`, API đặt lúc lưu cài đặt và lúc đăng nhập), đặt `<html data-theme-choice>` và chạy `THEME_SCRIPT` (`lib/theme.ts`) trong `<head>` để `data-theme` (`dark` | `light`, bộ màu thực dùng) đúng trước khi vẽ, không nháy màu. Theo hệ thống thì script theo `prefers-color-scheme` và đổi ngay khi máy đổi; lúc in luôn dùng bộ Sáng. `themeColor` và `colorScheme` của viewport theo lựa chọn. Root layout đọc cookie nên mọi trang render động. Biểu đồ `lightweight-charts` (`PriceChart`, `MarketChart`, `ExerciseView`) đọc màu từ biến CSS lúc dựng nên dùng `useTheme()` (`lib/useTheme.ts`) làm dependency để dựng lại khi đổi giao diện. `/khung-slide` (dựng video) luôn ép bộ Tối.
 
 | Token | Value | Usage |
 |---|---|---|
@@ -214,6 +216,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
 | GET | `/api/account` | Trang Tài khoản (#50): `enabled`, `login`, `email`, `role`, `status`, `verified_at`, `created`, `can_change_password` (false với admin trong `.env`), `sessions` (`count`, `current_expires`), số mã `holdings`, `watchlist`. Không có chuỗi băm hay token ([chi tiết](accounts.md#trang-tài-khoản)) |
+| GET, PUT | `/api/account/settings` | Cài đặt cá nhân (#73): `{theme, themes}`, `theme` là `dark` (mặc định) \| `light` \| `system`. PUT `{theme}` lưu theo tài khoản (bảng `user_settings`, `wyckoff/user_settings.py`) và đặt cookie `wyckoff_theme` (httponly, 400 ngày); đăng nhập cũng đặt cookie này từ giá trị đã lưu. Giá trị khác: 422 |
 | POST | `/api/account/password`, `/api/account/logout-others` | Đổi mật khẩu `{current, password}`: đăng xuất mọi phiên rồi cấp phiên mới cho thiết bị này; 400 `wrong_password`, 403 `admin_env_password`, 422 mật khẩu mới không hợp lệ, 429 sau 5 lần sai. Đăng xuất thiết bị khác `{confirm: true}` trả `{closed, sessions}` |
 | POST | `/api/auth/signup`, `/api/auth/verify`, `/api/auth/resend`, `/api/auth/forgot`, `/api/auth/reset/info`, `/api/auth/reset`, `/api/auth/invite-request` | Xin mã mời (#59), đăng ký bằng email và mã mời, xác minh, gửi lại link, quên và đặt lại mật khẩu. Không cần đăng nhập, có giới hạn tần suất; lỗi có mã trả `{detail, code}` ([chi tiết](accounts.md)) |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)) |
@@ -367,7 +370,7 @@ Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`
 
 ### Trang Tài khoản (#50)
 
-Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu đề nên `Header` trả `null`. Hàng tab: Tổng quan, Thông báo, Kết nối DNSE, Gói dịch vụ (mở `/goi-dang-ky`).
+Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu đề nên `Header` trả `null`. Hàng tab: Tổng quan, Thông báo, Kết nối DNSE, Cài đặt, Gói dịch vụ (mở `/goi-dang-ky`).
 
 | Khối | Hành vi |
 |---|---|
@@ -377,6 +380,7 @@ Mã nguồn `app/tai-khoan/`, `components/account/*`. Trang tự có hàng tiêu
 | Bảo mật (`#bao-mat`) | Đổi mật khẩu (mật khẩu hiện tại, mới, nhập lại; báo khi hai ô khác nhau); admin trong `.env` chỉ có dòng hướng dẫn `scripts/set_password.py`. Số phiên đang mở, hạn phiên này; "Đăng xuất thiết bị khác" cần bấm xác nhận, tắt khi chỉ có một phiên; nút Đăng xuất |
 | Điều khoản và dữ liệu (`#dieu-khoan`) | Ba văn bản kèm bản và ngày đã đồng ý gần nhất |
 | `/tai-khoan/thong-bao` | Nội dung hộp thoại Cài đặt thông báo cũ (Telegram, Email, Nội dung) thành ba thẻ. Nút chuông ở trang Danh mục mở trang này |
+| `/tai-khoan/cai-dat` (#73) | `SettingsPanel`: thẻ Giao diện, ba lựa chọn dạng radio có icon (Tối · Mặc định, Sáng, Theo hệ thống). Chọn là áp ngay rồi `PUT /api/account/settings`; lỗi thì trả về lựa chọn đã lưu và báo lỗi. Lúc mở trang đọc lựa chọn của tài khoản (có thể khác cookie nếu đổi ở máy khác) và áp lại. Menu tài khoản có mục Cài đặt. Chỗ cho các tùy chọn cá nhân về sau |
 | `/tai-khoan/ket-noi` (#19) | `BrokerPanel`: chưa kết nối thì ba bước tạo key trên Entrade X, ô API key, API secret (kiểu mật khẩu), nút Kết nối ("Đang kiểm tra với DNSE…"). Đã kết nối: "…1234" (4 ký tự cuối của key), ngày kết nối, lần đồng bộ cuối; Tiểu khoản kèm nút Đổi tiểu khoản (mở ô chọn); Ngắt kết nối cần bấm xác nhận. Không có gói thì thẻ Cần gói dịch vụ ([chi tiết](broker-dnse.md)) |
 
 ## Văn bản pháp lý và trang đồng ý

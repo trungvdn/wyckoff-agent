@@ -480,7 +480,7 @@ function PositionCard({ row, busy, onDelete, onChanged }: { row: ForwardRow; bus
             <span className="flex items-center gap-1.5 text-[13px]">
               Xóa?
               <Button variant="ghost" disabled={busy} onClick={() => setConfirm(false)}>Không</Button>
-              <Button disabled={busy} onClick={onDelete} className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90">Xóa</Button>
+              <Button disabled={busy} onClick={onDelete} className="bg-neg! text-on-neg! hover:enabled:opacity-90">Xóa</Button>
             </span>
           ) : (
             <button
