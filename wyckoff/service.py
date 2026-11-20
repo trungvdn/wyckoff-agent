@@ -91,7 +91,8 @@ def load_ohlcv(symbol: str, tf: str, cfg: Config, *, start: str | None = None, e
         fetch_from = (warmup_start(start, cfg.data.warmup_bars) if tf == "1D"
                       else f"{pd.Timestamp(start) - timedelta(days=WEEKLY_WARMUP_DAYS):%Y-%m-%d}")
         try:
-            daily = get_ohlcv(symbol, fetch_from, end, cache_dir=cache_dir, cfg=cfg.data, refresh=refresh)
+            # Cập nhật lỗi thì phân tích trên cache đã có (trang ghi "dữ liệu đến <ngày>"), không trả 502
+            daily = get_ohlcv(symbol, fetch_from, end, cache_dir=cache_dir, cfg=cfg.data, refresh=refresh, stale_ok=True)
         except Exception as exc:  # noqa: BLE001 - lỗi nguồn dữ liệu (mạng, hạn mức, mã sai)
             # Chi tiết (từng nguồn / cách gọi vnstock) chỉ ghi log; người dùng nhận thông báo ngắn
             logger.warning("Không tải được dữ liệu %s: %s", symbol, exc)
@@ -123,7 +124,8 @@ def load_index(bench: str, cfg: Config, *, start: str, end: str | None = None, c
 
     src = index_price_source(cfg.data, cfg.market.index_source)
     return get_ohlcv(bench, warmup_start(start, max(cfg.data.warmup_bars, cfg.market.sma_slow)), end,
-                     cache_dir=cache_dir, source_fn=src, cfg=cfg.data, refresh=refresh, check_limits=False)
+                     cache_dir=cache_dir, source_fn=src, cfg=cfg.data, refresh=refresh, check_limits=False,
+                     stale_ok=True)
 
 
 def load_market_overview(cfg: Config, *, cache_dir: str = "cache", refresh: bool = False) -> dict[str, Any]:

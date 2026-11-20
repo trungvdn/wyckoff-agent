@@ -72,6 +72,7 @@ def get_ohlcv(
     refresh: bool = False,
     now: datetime | None = None,
     check_limits: bool = True,
+    stale_ok: bool = False,
 ) -> pd.DataFrame:
     """Trả về OHLCV ngày (đã điều chỉnh) của `symbol` trong [start, end].
 
@@ -79,6 +80,8 @@ def get_ohlcv(
     - Lần sau chỉ tải từ (ngày cuối cache - overlap_days). Nếu close vùng chồng lấn lệch
       (có sự kiện quyền mới làm giá lịch sử bị điều chỉnh lại) thì tải lại toàn bộ.
     - `check_limits=False` cho chỉ số (không có biên độ trần/sàn).
+    - `stale_ok=True` (API, CLI phân tích): cache đã phủ `start` mà tải phần mới lỗi (mạng, hạn mức, thiếu khóa) thì
+      trả dữ liệu trong cache và chỉ ghi log. Script đồng bộ để mặc định `False` để biết nguồn lỗi.
     """
     cfg = cfg or DataConfig()
     symbol = symbol.upper()
@@ -96,20 +99,27 @@ def get_ohlcv(
         logger.info("Tải toàn bộ %s %s -> %s", symbol, start, end)
         return normalize_ohlcv(source_fn(symbol, start, end))
 
-    # Cache phủ từ start (dung sai coverage_tolerance_days: start có thể rơi vào cuối tuần / lễ)
-    if cached is None or cached.empty or not covers(cached, start, cfg.coverage_tolerance_days):
-        data = full_fetch()
-    elif cached.index[-1] >= pd.Timestamp(end):
-        data = cached
-    else:
-        inc_start = _fmt(cached.index[-1] - timedelta(days=cfg.overlap_days))
-        logger.info("Cập nhật %s %s -> %s", symbol, inc_start, end)
-        new = normalize_ohlcv(source_fn(symbol, inc_start, end))
-        if _overlap_matches(cached, new, cfg.adjust_check_tolerance):
-            data = pd.concat([cached[cached.index < new.index[0]], new])
-        else:
-            logger.warning("Giá vùng chồng lấn của %s đã thay đổi (sự kiện quyền?) -> tải lại toàn bộ", symbol)
+    try:
+        # Cache phủ từ start (dung sai coverage_tolerance_days: start có thể rơi vào cuối tuần / lễ)
+        if cached is None or cached.empty or not covers(cached, start, cfg.coverage_tolerance_days):
             data = full_fetch()
+        elif cached.index[-1] >= pd.Timestamp(end):
+            data = cached
+        else:
+            inc_start = _fmt(cached.index[-1] - timedelta(days=cfg.overlap_days))
+            logger.info("Cập nhật %s %s -> %s", symbol, inc_start, end)
+            new = normalize_ohlcv(source_fn(symbol, inc_start, end))
+            if _overlap_matches(cached, new, cfg.adjust_check_tolerance):
+                data = pd.concat([cached[cached.index < new.index[0]], new])
+            else:
+                logger.warning("Giá vùng chồng lấn của %s đã thay đổi (sự kiện quyền?) -> tải lại toàn bộ", symbol)
+                data = full_fetch()
+    except Exception as exc:  # noqa: BLE001 - lỗi nguồn dữ liệu (mạng, hạn mức, thiếu khóa)
+        stale = load_cache(path) if stale_ok else None   # đọc lại từ đĩa: refresh=True bỏ qua cache ở trên
+        if stale is None or stale.empty:
+            raise
+        logger.warning("Không cập nhật được %s, dùng cache đến %s: %s", symbol, _fmt(stale.index[-1]), exc)
+        return stale.loc[pd.Timestamp(start):pd.Timestamp(end)]
 
     data = data[~data.index.duplicated(keep="last")].sort_index()
     data = drop_incomplete_today(data, now=now, close_hour=cfg.market_close_hour, tz=cfg.timezone)

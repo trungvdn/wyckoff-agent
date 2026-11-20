@@ -311,3 +311,67 @@ def test_retry_gives_up_and_quota_not_retried() -> None:
     with pytest.raises(QuotaExhaustedError):
         with_rate_limit_retry(daily, retries=2, wait_s=1, sleep=slept.append)
     assert slept == []
+
+
+# Nguồn lỗi khi cập nhật tăng dần: trang cổ phiếu trả 502 dù cache đã đủ (khóa vnstock DNSE chưa đặt, 20/11/2026) --------
+
+class BrokenSource:
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def __call__(self, symbol: str, start: str, end: str) -> pd.DataFrame:
+        self.calls += 1
+        raise RuntimeError("dnse từ chối xác thực: API key not found in storage")
+
+
+def test_cap_nhat_loi_mac_dinh_van_bao_loi(tmp_path) -> None:
+    """Mặc định giữ hành vi cũ: script đồng bộ cần biết nguồn lỗi để không báo đã cập nhật."""
+    get_ohlcv("HPG", "2024-01-01", "2024-02-09", cache_dir=tmp_path, source_fn=FakeSource(_raw("2024-01-01", 30)),
+              now=AFTER_CLOSE)
+    with pytest.raises(RuntimeError):
+        get_ohlcv("HPG", "2024-01-01", "2024-03-22", cache_dir=tmp_path, source_fn=BrokenSource(), now=AFTER_CLOSE)
+
+
+def test_cap_nhat_loi_stale_ok_dung_cache(tmp_path) -> None:
+    """stale_ok: nguồn lỗi khi tải phần mới thì trả dữ liệu đã có trong cache, không ghi đè cache."""
+    get_ohlcv("HPG", "2024-01-01", "2024-02-09", cache_dir=tmp_path, source_fn=FakeSource(_raw("2024-01-01", 30)),
+              now=AFTER_CLOSE)
+    before = load_cache(cache_path(tmp_path, "HPG"))
+    src = BrokenSource()
+    out = get_ohlcv("HPG", "2024-01-01", "2024-03-22", cache_dir=tmp_path, source_fn=src, now=AFTER_CLOSE,
+                    stale_ok=True)
+    assert src.calls == 1
+    assert out.index[-1] == before.index[-1] and len(out) == len(before)
+    pd.testing.assert_frame_equal(load_cache(cache_path(tmp_path, "HPG")), before, check_freq=False)
+
+
+def test_phan_tich_lai_nguon_loi_stale_ok_dung_cache(tmp_path) -> None:
+    """Nút Phân tích lại (refresh=True) tải lại toàn bộ; nguồn lỗi thì vẫn dùng cache trên đĩa."""
+    get_ohlcv("HPG", "2024-01-01", "2024-02-09", cache_dir=tmp_path, source_fn=FakeSource(_raw("2024-01-01", 30)),
+              now=AFTER_CLOSE)
+    out = get_ohlcv("HPG", "2024-01-01", "2024-03-22", cache_dir=tmp_path, source_fn=BrokenSource(), now=AFTER_CLOSE,
+                    refresh=True, stale_ok=True)
+    assert out.index[-1] == pd.Timestamp("2024-02-09")
+
+
+def test_chua_co_cache_stale_ok_van_bao_loi(tmp_path) -> None:
+    """Không có cache để dùng thì vẫn báo lỗi."""
+    with pytest.raises(RuntimeError):
+        get_ohlcv("HPG", "2024-01-01", "2024-03-22", cache_dir=tmp_path, source_fn=BrokenSource(), now=AFTER_CLOSE,
+                  stale_ok=True)
+
+
+def test_load_ohlcv_nguon_loi_dung_cache(tmp_path, monkeypatch) -> None:
+    """Trang cổ phiếu (service.load_ohlcv) phân tích trên cache khi vnstock lỗi, thay vì 502."""
+    from wyckoff import service
+    from wyckoff.config import Config
+    from wyckoff.data import loader
+
+    cfg = Config()
+    start = "2024-03-01"
+    fetch_from = loader.warmup_start(start, cfg.data.warmup_bars)
+    get_ohlcv("HPG", fetch_from, "2024-06-28", cache_dir=tmp_path, source_fn=FakeSource(_raw(fetch_from, 400)),
+              cfg=cfg.data, now=AFTER_CLOSE)
+    monkeypatch.setattr(loader, "vnstock_source", lambda *a, **k: BrokenSource())
+    out = service.load_ohlcv("HPG", "1D", cfg, start=start, end="2024-12-31", cache_dir=str(tmp_path))
+    assert out.index[-1] == pd.Timestamp("2024-06-28")
