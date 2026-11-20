@@ -56,6 +56,10 @@ SECRETS = (
     # Thu tiền thật qua PayOS (docs/subscription.md#payos). Thiếu thì cổng payos không khởi động, sandbox không cần
     Secret("WYCKOFF_PAYOS_API_KEY", API_UID, False),
     Secret("WYCKOFF_PAYOS_CHECKSUM_KEY", API_UID, False),
+    # Nến realtime (#70, docs/broker-dnse.md#bật-trên-azure): khóa market data production của chủ hệ thống. Thiếu khóa
+    # thì /api/realtime trả enabled=false; có khóa mà chưa đặt WYCKOFF_REALTIME=1 thì cũng không kết nối tới DNSE
+    Secret("WYCKOFF_DNSE_MD_API_KEY", API_UID, False),
+    Secret("WYCKOFF_DNSE_MD_API_SECRET", API_UID, False),
 )
 
 # fetch(url, headers) -> (mã HTTP, thân). Thay bằng bản giả trong test.

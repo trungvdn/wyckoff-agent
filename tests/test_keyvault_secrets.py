@@ -159,6 +159,17 @@ def test_moi_khoa_cua_api_trong_vault_deu_toi_duoc_container():
     assert "TELEGRAM_BOT_TOKEN" in {s.env for s in kv.SECRETS}
 
 
+def test_khoa_realtime_qua_vault_va_mac_dinh_tat_tren_azure():
+    """#70: khóa market data đi qua Key Vault, không bắt buộc; compose không tự bật realtime (chờ Access và #78)."""
+    md = {s.env: s for s in kv.SECRETS if s.env.startswith("WYCKOFF_DNSE_MD_")}
+    assert set(md) == {"WYCKOFF_DNSE_MD_API_KEY", "WYCKOFF_DNSE_MD_API_SECRET"}
+    assert not any(s.required for s in md.values())
+    assert md["WYCKOFF_DNSE_MD_API_SECRET"].vault_name == "wyckoff-dnse-md-api-secret"
+    compose = (ROOT / "docker-compose.azure.yml").read_text(encoding="utf-8")
+    assert "WYCKOFF_REALTIME: ${WYCKOFF_REALTIME:-}" in compose
+    assert "WYCKOFF_DNSE_MD_API_KEY: " not in compose     # khóa không nằm trong environment của container
+
+
 def _alerts_script():
     spec = importlib.util.spec_from_file_location("send_alerts_kv", ROOT / "scripts" / "send_alerts.py")
     module = importlib.util.module_from_spec(spec)
