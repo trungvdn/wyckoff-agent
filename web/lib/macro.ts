@@ -32,6 +32,16 @@ export function macroPeriod(period: string, freq: MacroFreq | "M"): string {
   return `${String(m).padStart(2, "0")}/${y}`;
 }
 
+const ROMAN = ["I", "II", "III", "IV"];
+
+/** Kỳ ghi đủ chữ cho đầu thẻ: "Ngày 19/11/2026", "Tháng 10/2026", "Quý III/2026". */
+export function macroPeriodLong(period: string, freq: MacroFreq): string {
+  const m = Number(period.slice(5, 7));
+  if (freq === "D") return `Ngày ${fmtDate(period)}`;
+  if (freq === "Q") return `Quý ${ROMAN[Math.ceil(m / 3) - 1]}/${period.slice(0, 4)}`;
+  return `Tháng ${macroPeriod(period, "M")}`;
+}
+
 /** Thay đổi: điểm % (pt), % thay đổi (pct) hoặc chênh lệch theo đơn vị (abs). */
 export function macroChange(c: number | null | undefined, kind: MacroChangeKind, unit: string): string {
   if (c == null) return "—";
