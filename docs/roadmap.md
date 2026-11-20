@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 19/11/2026.
+Cập nhật: 20/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -102,6 +102,7 @@ Xếp theo thứ tự làm.
 | 75 | Báo lệnh khớp qua Telegram | Dùng kênh cảnh báo theo người dùng (`docs/alerts.md`): tin chỉ có mã, chiều, trạng thái (khớp một phần, khớp hết, bị từ chối), không có số lượng, giá hay giá vốn. Có công tắc bật, tắt ở trang Thông báo | S | #20 |
 | 76 | Giới hạn an toàn khi đặt lệnh | Trần giá trị một lệnh và tổng giá trị lệnh mỗi ngày do chủ tài khoản đặt; vượt trần thì `check_order` báo lỗi và không gửi DNSE. Làm trước khi bật `WYCKOFF_DNSE_TRADING_LIVE` cho production | S | #20 |
 | 77 | Trạng thái quy tắc bán trong form lệnh Bán | Form Bán (Sổ lệnh và #72) hiện các quy tắc bán đang đạt hay chưa của mã, theo bộ quy tắc đã gắn (#38). Chỉ mô tả trạng thái, không khuyên bán (mục Nguyên tắc) | M | #20, #38 |
+| 83 | Vĩ mô trong nước và thế giới | Hai tab mới ở `/thi-truong`: Vĩ mô Việt Nam (lãi suất, tỷ giá, CPI, GDP, tín dụng, cán cân thương mại) và Thế giới (lãi suất Fed, lợi suất trái phiếu Mỹ, CPI Mỹ, dầu Brent, chỉ số USD qua FRED). Thẻ chỉ số bấm mở biểu đồ, chọn khoảng thời gian, xem theo tháng hoặc theo năm; lưu ngày công bố để không look-ahead; diễn giải LLM làm sau, PR riêng. Chỉ mô tả, không dự báo ([thiết kế](macro.md)) | M | Kiểm tra nguồn và bản quyền từng chuỗi (bước 1), #48 trước giai đoạn 3 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
 | 5 | Tua lại theo thời gian | Xem hệ thống nói gì tại một ngày bất kỳ, so với nhãn đã đánh giá lại | M | – |
