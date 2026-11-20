@@ -251,6 +251,72 @@ nhật ký chứng minh khi DNSE hỏi:
 **Còn lại trước khi code:** nguồn ảnh chụp nến khi mở trang; cách nối giá chưa điều chỉnh vào biểu đồ đã điều chỉnh; hỏi
 DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
 
+### Thiết kế (chờ duyệt, 20/11/2026)
+
+**Luồng dữ liệu.**
+
+```
+DNSE ws-openapi ──(1 kết nối, chỉ khi có người xem)──> RealtimeHub (RAM của api)
+                                                           │  nến 1D mới nhất của từng mã đang xem
+trình duyệt admin ──GET /api/realtime/{symbol}?tf= mỗi 3 giây──┘  (qua rewrite của Next, như mọi /api/*)
+```
+
+- **`wyckoff/realtime.py`, `RealtimeHub`:** một kết nối WebSocket tới DNSE dùng chung cho mọi tab. Mỗi lần gọi API gia
+  hạn "đang xem" mã đó thêm 30 giây; mã hết hạn thì `unsubscribe`, không còn mã nào thì đóng kết nối. Chỉ mở trong
+  09:00–15:05 ngày giao dịch. Giữ nến mới nhất của từng mã trong RAM, không ghi đĩa, không ghi database; khởi động lại
+  api là mất.
+- **Hỏi định kỳ 3 giây thay vì Server-Sent Events:** đi qua rewrite của Next và Cloudflare Tunnel như các route khác,
+  không lo bộ đệm cắt luồng; nến ngày chậm 3 giây là đủ. Đổi sang SSE sau nếu cần.
+- **Không đụng engine:** nến realtime không vào `AnalysisStore`, `cache/`, trình quét, cảnh báo. `drop_incomplete_today`,
+  `test_no_lookahead`, `test_lifecycle_no_lookahead` giữ nguyên; thêm test chứng minh phân tích không thấy nến realtime.
+
+**API** (chỉ admin; người khác nhận 403 `admin_required`, có test):
+
+| Phương thức | Đường dẫn | Trả về |
+|---|---|---|
+| GET | `/api/realtime` | `{enabled, market_open}`: bật khi có `WYCKOFF_REALTIME=1`, đủ khóa `WYCKOFF_DNSE_MD_*` và là admin |
+| GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note}` |
+
+`status`: `live` (có nến), `waiting` (đã subscribe, chưa có lệnh khớp), `closed` (ngoài giờ, hoặc nến hôm nay đã có trong
+`cache/`), `held` (nghi giá hôm nay đã điều chỉnh, xem dưới). `bar` là `{t, o, h, l, c, v}` cùng chuẩn với `bars` của
+view model; khung 1W thì server gộp nến hôm nay vào nến tuần hiện tại (high, low, close, volume), giao diện không tự
+tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format.ts`.
+
+**Hai vấn đề từ lần thử production:**
+
+- *Không có nến lúc mới subscribe.* Bước đầu khi code là thử REST của production để lấy ảnh chụp nến ngày; có thì
+  `RealtimeHub` lấy một lần lúc bắt đầu xem mã. Không có thì trả `waiting` tới lệnh khớp đầu tiên.
+- *Giá chưa điều chỉnh.* Ngày bình thường giá realtime và `cache/` (lấy sau 15:00 hôm trước) cùng mặt bằng giá. Ngày
+  giao dịch không hưởng quyền thì lịch sử trong `cache/` còn ở mặt bằng cũ tới lần đồng bộ sau. Có giá tham chiếu (từ `security_definition`
+  hoặc REST) thì so với giá đóng cửa cuối trong `cache/`: lệch quá một bước giá thì trả `held`, không vẽ nến và ghi chú
+  "Giá hôm nay đã điều chỉnh, chờ đồng bộ". Chưa có giá tham chiếu thì dùng biên độ của sàn (HOSE 7%, HNX 10%, UPCOM
+  15%): giá mở cửa realtime vượt biên so với giá đóng cửa trong `cache/` thì cũng `held`.
+
+**Giao diện** (`PriceChart` ở `/co-phieu/[symbol]`):
+
+- Chỉ hiện khi `/api/realtime` trả `enabled`. Nút bật tắt **Trực tiếp** trên thanh của biểu đồ, mặc định bật, nhớ lựa
+  chọn bằng `localStorage`; tắt thì ngừng gọi API và hub tự đóng sau 30 giây.
+- Nến hôm nay vẽ khác nến đã đóng (thân rỗng, màu token mới `--color-live` có comment công dụng), cột volume cùng kiểu.
+  Không có nhãn sự kiện, pha hay giai đoạn trên nến này.
+- Nhãn cạnh tiêu đề biểu đồ: "Trực tiếp · cập nhật 11:01:36", "Chờ lệnh khớp đầu tiên", "Giá hôm nay đã điều chỉnh,
+  chờ đồng bộ" hoặc ẩn khi `closed`. Chú giải khi rê chuột: "Nến đang hình thành, chưa dùng cho phân tích".
+- Không thêm chữ gợi ý mua bán; nhãn chỉ mô tả trạng thái dữ liệu.
+
+**Cấu hình và lưu trữ:**
+
+- `WYCKOFF_REALTIME=1` bật tính năng, mặc định tắt. Khóa `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET`,
+  `WYCKOFF_DNSE_MD_WS_URL`; trên Azure khóa vào Key Vault theo [Thêm khóa mới](deploy.md#thêm-khóa-mới)
+  (`keyvault_secrets.py`, `secret_files.py`, `docker-compose.azure.yml`).
+- Bảng `realtime_sessions` (migration mới): tài khoản, IP, giờ bắt đầu, giờ kết thúc, số mã đã xem. Đây là lớp 6.
+- Trên Azure chỉ đặt `WYCKOFF_REALTIME=1` sau khi có Cloudflare Access riêng cho `/api/realtime*` và hai lớp cho admin
+  (#78). Máy cá nhân bật được ngay.
+
+**Chia PR:** (1) `RealtimeHub`, API, nhật ký, test với DNSE giả, kiểm tra REST ảnh chụp; (2) giao diện; (3) đưa lên
+Azure: Key Vault, compose, Access, sau #78.
+
+**Cần chốt:** hỏi định kỳ 3 giây hay SSE; nút Trực tiếp mặc định bật hay tắt; giữ `held` hay vẽ nến kèm cảnh báo khi
+nghi giá đã điều chỉnh.
+
 ## Chạy trên server
 
 - Đặt `WYCKOFF_DATA_KEY` (trên Azure là khóa `wyckoff-data-key` trong Key Vault,
