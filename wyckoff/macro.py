@@ -155,6 +155,15 @@ class MacroStore:
         with self._connect() as c:
             return [(r[0], float(r[1])) for r in c.execute(query, params).fetchall()]
 
+    def history(self, key: str, day: str) -> list[dict]:
+        """Như `series_as_of` nhưng kèm ngày công bố, cờ ước tính và nguồn của số đang dùng ở mỗi kỳ."""
+        with self._connect() as c:
+            rows = c.execute("SELECT DISTINCT ON (period) period, value, published, published_est, source "
+                             "FROM macro_observations WHERE series = ? AND published <= ? "
+                             "ORDER BY period, published DESC", (key, day)).fetchall()
+        return [{"period": r[0], "value": float(r[1]), "published": r[2], "published_est": bool(r[3]), "source": r[4]}
+                for r in rows]
+
     def latest(self, key: str, day: str) -> tuple[str, float, str] | None:
         """(kỳ, giá trị, ngày công bố) của kỳ mới nhất đã công bố tới ngày `day`."""
         with self._connect() as c:

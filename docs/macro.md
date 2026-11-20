@@ -49,11 +49,11 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 
 | Khối | Nội dung |
 |---|---|
-| Tóm tắt kỳ này | LLM diễn giải 3–4 câu: chỉ số nào đổi chiều, chỉ số nào cao hoặc thấp nhất 24 tháng, kỳ công bố tiếp theo. Payload tất định, `validate.py` kiểm tra mọi con số; tắt LLM thì hiện bản theo mẫu |
+| Tóm tắt kỳ này (bước 4, chưa làm) | LLM diễn giải 3–4 câu: chỉ số nào đổi chiều, chỉ số nào cao hoặc thấp nhất 24 tháng, kỳ công bố tiếp theo. Payload tất định, `validate.py` kiểm tra mọi con số; tắt LLM thì hiện bản theo mẫu |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ |
-| Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột có ghi giá trị, gộp theo cột "Gộp theo năm"; năm chưa đủ 12 tháng có dấu `*` và màu nhạt) |
-| Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng |
-| Lịch công bố | Các kỳ công bố sắp tới, ngày dự kiến theo lịch của cơ quan công bố |
+| Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột) |
+| Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
+| Lịch công bố (chưa làm, chưa có nguồn lịch) | Các kỳ công bố sắp tới, ngày dự kiến theo lịch của cơ quan công bố |
 
 - Thẻ và biểu đồ dùng màu trung tính, không tô xanh/đỏ theo chiều tăng giảm: CPI hay tỷ giá tăng không tự nó là tốt hay xấu.
 - Số hiển thị kiểu Việt Nam qua `lib/format.ts`. Thay đổi của chỉ số tính bằng % ghi theo điểm phần trăm (`+0,35 điểm`).
@@ -79,7 +79,16 @@ python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Th
 python scripts/sync_macro.py --backfill 2015      # một lần: IMF, FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
 ```
 
-Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi. Lịch chạy trên VM làm cùng bước 3.
+Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi.
+
+**Trên VM Azure.** Khóa FRED nằm trong Key Vault (`wyckoff-fred-api-key`), vào container theo [Thêm khóa mới](deploy.md#thêm-khóa-mới): đặt khóa vào vault, `sudo systemctl restart wyckoff-secrets` rồi `docker compose -f docker-compose.azure.yml pull && up -d` (phải `up -d` vì có file secret mới). Dựng lịch sử một lần, rồi cài lịch hằng ngày lúc 16:40 ([deploy/wyckoff-macro.timer](../deploy/wyckoff-macro.timer)):
+
+```bash
+docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --backfill 2015
+sudo cp deploy/wyckoff-macro.service deploy/wyckoff-macro.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-macro.timer
+journalctl -u wyckoff-macro.service -n 50   # kết quả lần chạy gần nhất
+```
 
 Lần dựng lịch sử đầu tiên ngày 20/11/2026 trên máy phát triển (`--backfill 2015`, khoảng 1 phút):
 
@@ -95,7 +104,7 @@ Lần dựng lịch sử đầu tiên ngày 20/11/2026 trên máy phát triển 
 
 Chạy lại ngay sau đó không ghi thêm dòng nào (mọi kỳ "không đổi").
 
-**Còn thiếu:** lịch sử GDP theo quý trước năm 2026 (IMF `QNEA` trả lỗi 400 khi lấy cả bộ, cần thử theo từng chỉ tiêu); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
+**Còn thiếu:** tỷ giá trung tâm chỉ có số từ ngày bắt đầu đồng bộ (NHNN chỉ hiện số trong ngày), thẻ chưa có thay đổi và biểu đồ cho tới khi tích lũy đủ; xuất nhập khẩu trên máy phát triển thiếu kỳ 09/2026 (thẻ ghi so với 08/2026; chưa rõ nguyên nhân, kiểm tra lại bằng `sync_macro.py --dry-run --source nso` khi `nso.gov.vn` truy cập được); lịch sử GDP theo quý trước năm 2026 (IMF `QNEA` trả lỗi 400 khi lấy cả bộ, cần thử theo từng chỉ tiêu); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
 
 ## Kiểm tra nguồn
 
@@ -128,7 +137,7 @@ Kết luận cho bước 2:
 |---|---|
 | 1. Kiểm tra nguồn | `scripts/check_macro.py`: lấy thử từng chuỗi, ghi kỳ mới nhất, giá trị, độ trễ. Đã chạy ngày 20/11/2026, kết quả ở mục [Kiểm tra nguồn](#kiểm-tra-nguồn) |
 | 2. Dữ liệu | `wyckoff/macro.py` (danh mục chuỗi, `MacroStore`, migration), `wyckoff/macro_sources.py`, `scripts/sync_macro.py`, test không gọi mạng. Xong ngày 20/11/2026, mục [Dữ liệu](#dữ-liệu) |
-| 3. API và giao diện | `/api/macro` (danh sách chỉ số, chuỗi theo khoảng thời gian, gộp theo năm do server tính), tab Vĩ mô Việt Nam và Thế giới; cập nhật `docs/handoff-dashboard.md` |
+| 3. API và giao diện | `wyckoff/macro_view.py`, `/api/macro`, `/api/macro/series/{key}`, tab Vĩ mô Việt Nam và Thế giới ([handoff-dashboard.md](handoff-dashboard.md#vĩ-mô-83)), khóa FRED qua Key Vault, lịch `wyckoff-macro.timer`. Xong ngày 20/11/2026 |
 | 4. Diễn giải LLM | Khối Tóm tắt kỳ này, PR riêng |
 
-Phân quyền theo hạng gói (`config/plans.yaml`) chốt ở bước 3.
+Phân quyền: trang vĩ mô mở cho mọi người dùng đã đăng nhập, không phân gói (chốt ở bước 3). Lịch công bố chưa làm vì chưa có nguồn lịch của các cơ quan.

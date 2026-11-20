@@ -176,6 +176,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
 | GET | `/api/market?refresh=` | Trang thị trường: `close`, `change_pct`, `trend`, `conditions`, `returns`, `drawdown`, `bars`, `trend_segments`, `notices` |
+| GET | `/api/macro?region=vn\|world` | Vĩ mô (#83): `as_of`, `updated` (ngày công bố mới nhất), `indicators` (mỗi thẻ: `latest` kèm `published`, `published_est`; `prev`, `change`, `change_kind` pt/pct/abs, `streak`, `extreme`, `spark` 24 kỳ, `source`). Chỉ số đã công bố tới hôm nay. 422 vùng lạ |
+| GET | `/api/macro/series/{key}?mode=month\|year&start=YYYY-MM&end=YYYY-MM` | Chuỗi cho biểu đồ: `points` (`period`, `value`, `count`, `partial`), `available`, `stats` (kỳ cuối, cao nhất, thấp nhất, thay đổi; theo năm chỉ tính năm đủ kỳ, `partial_excluded`). Số ngày gộp theo tháng, theo năm gộp bằng `year_agg`. 404 mã lạ, 422 tham số sai |
 | GET | `/api/portfolio` | Danh mục: `summary`, `rows` (mỗi dòng có `buys`: lệnh mua thêm, mới trước), `as_of`, `notices`, `warnings` |
 | POST | `/api/portfolio` | `{symbol, quantity, cost, bought_on}`; 409 nếu mã đã có hoặc đã đủ số mã của gói (`code: "portfolio_full"`), 404 nếu mã không có dữ liệu |
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
@@ -307,6 +309,18 @@ Lượt quét cũ hơn phiên giá mới nhất của thị trường hoặc dan
 | Thẻ điều kiện | Giảm: "Vì sao là xu hướng giảm" và "Điều kiện đảo chiều tăng" kèm khoảng cách và mốc gần nhất. Tăng: đối xứng. Đi ngang: điều kiện của cả hai chiều | Đây là quy tắc đặt nhãn của `market_regime`, trang ghi rõ chưa phải tín hiệu đã kiểm định |
 
 Chưa đưa pha Wyckoff của chỉ số vào trang vì ngưỡng detector chưa hiệu chỉnh cho chỉ số. `WYCKOFF_NO_MARKET` hoặc `market.enabled: false`: API trả 404, trang hiện thông báo lỗi.
+
+### Vĩ mô (#83)
+
+Tab trong `/thi-truong` (`app/thi-truong/layout.tsx`, `components/macro/MarketTabs.tsx`): **VN-Index** (`/thi-truong`), **Vĩ mô Việt Nam** (`/thi-truong/vi-mo`), **Thế giới** (`/thi-truong/the-gioi`). Menu Thị trường sáng ở cả ba trang. Mã nguồn `components/macro/`, định dạng ở `lib/macro.ts`, số liệu từ `wyckoff/macro_view.py` ([macro.md](macro.md#giao-diện)). Mọi người dùng đã đăng nhập, không phân gói.
+
+| Khối | Nội dung | Ghi chú |
+|---|---|---|
+| Thẻ chỉ số | Tên, kỳ, giá trị, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, mô tả ("Cao nhất 24 tháng, tăng 5 tháng liên tiếp"), nguồn và ngày công bố ("khoảng" khi là ước tính). Là nút `aria-pressed`, bấm để chọn chỉ số cho biểu đồ | "triệu USD" hiển thị thành tỷ USD; thay đổi của chỉ số % ghi "điểm %". Mặc định chọn chỉ số đầu tiên có từ hai kỳ |
+| Biểu đồ | Đường theo tháng (theo quý với GDP), cột theo năm; năm chưa đủ kỳ trong khoảng tô `macro-dim`. Khoảng: 12 tháng, 3, 5 (mặc định), 10 năm, Tất cả, hoặc ô Từ / đến (`input type=month`) | Theo năm, nút khoảng bắt đầu từ tháng 1 để năm đầu đủ kỳ |
+| Bốn ô số | Kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi trong khoảng | Theo năm chỉ tính năm đủ kỳ, có ghi chú dưới biểu đồ |
+
+Màu trung tính: token `macro`, `macro-dim` cho đường, cột, viền thẻ đang chọn; không tô xanh đỏ theo chiều tăng giảm. Chưa có số liệu thì trang hiện hướng dẫn chạy `scripts/sync_macro.py --backfill`. Chưa làm: khối Tóm tắt kỳ này (LLM, bước 4) và lịch công bố (chưa có nguồn lịch).
 
 ## Danh mục nắm giữ
 

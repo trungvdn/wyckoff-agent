@@ -60,6 +60,8 @@ SECRETS = (
     # thì /api/realtime trả enabled=false; có khóa mà chưa đặt WYCKOFF_REALTIME=1 thì cũng không kết nối tới DNSE
     Secret("WYCKOFF_DNSE_MD_API_KEY", API_UID, False),
     Secret("WYCKOFF_DNSE_MD_API_SECRET", API_UID, False),
+    # Số liệu vĩ mô thế giới (#83, docs/macro.md#đồng-bộ). Thiếu thì scripts/sync_macro.py báo lỗi nguồn fred, nguồn khác vẫn chạy
+    Secret("WYCKOFF_FRED_API_KEY", API_UID, False),
 )
 
 # fetch(url, headers) -> (mã HTTP, thân). Thay bằng bản giả trong test.

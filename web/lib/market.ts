@@ -5,6 +5,8 @@ export const SYMBOL_RE = /^[A-Z0-9]{3,10}$/;
 export const DEFAULT_SYMBOL = process.env.NEXT_PUBLIC_DEFAULT_SYMBOL || "HPG";
 export const TODAY_HREF = "/";
 export const MARKET_HREF = "/thi-truong";
+export const MACRO_VN_HREF = "/thi-truong/vi-mo";      // vĩ mô Việt Nam (#83)
+export const MACRO_WORLD_HREF = "/thi-truong/the-gioi"; // vĩ mô thế giới (#83)
 export const PORTFOLIO_HREF = "/danh-muc";
 /** Danh sách theo dõi (#43): mục con của Danh mục, cạnh Nắm giữ. */
 export const WATCHLIST_HREF = "/danh-muc/theo-doi";

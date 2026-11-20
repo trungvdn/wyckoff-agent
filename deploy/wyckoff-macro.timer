@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-macro.service: 16:40 giờ Việt Nam mỗi ngày, sau quét (16:15) và cảnh báo (16:25).
+# NHNN công bố tỷ giá trung tâm buổi sáng ngày làm việc, Cục Thống kê đầu tháng, FRED hằng ngày (giờ Mỹ).
+# VM chạy giờ UTC nên ghi rõ múi giờ. Persistent: VM tắt lúc đến giờ thì chạy bù một lượt khi bật lại.
+[Unit]
+Description=Wyckoff: lịch đồng bộ số liệu vĩ mô
+
+[Timer]
+OnCalendar=*-*-* 16:40 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target

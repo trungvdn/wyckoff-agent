@@ -1,0 +1,122 @@
+"""Trang Vĩ mô (#83): view model (wyckoff/macro_view.py) và route /api/macro*. Không gọi mạng."""
+from __future__ import annotations
+
+import pytest
+from fastapi.testclient import TestClient
+
+from wyckoff import macro_view as mv
+from wyckoff.macro import MacroStore, Observation, period_end
+from wyckoff.web.app import Settings, create_app
+
+
+def monthly(series: str, values: list[float], year: int = 2024, month: int = 1, published: str = "2025-06-01"):
+    out = []
+    for i, v in enumerate(values):
+        y, m = year + (month - 1 + i) // 12, (month - 1 + i) % 12 + 1
+        out.append(Observation(series, period_end(y, m), v, "nso", published=published))
+    return out
+
+
+@pytest.fixture
+def store(db) -> MacroStore:
+    return MacroStore(db)
+
+
+def test_chuoi_lien_tiep_va_cao_nhat():
+    assert mv.streak([1, 2, 3, 4]) == {"dir": "up", "n": 3}
+    assert mv.streak([5, 4, 4, 4]) == {"dir": "flat", "n": 2}
+    assert mv.streak([1]) is None
+    assert mv.extreme(list(range(24))) == {"kind": "max", "n": 24}
+    assert mv.extreme(list(range(24, 0, -1))) == {"kind": "min", "n": 24}
+    assert mv.extreme(list(range(10))) is None            # chưa đủ 24 kỳ
+    assert mv.extreme([1, 3, 2] * 8) is None
+
+
+def test_thay_doi_theo_loai():
+    assert mv.change(5.0, 5.35, "pt") == 0.35
+    assert mv.change(25000, 25250, "pct") == 1.0
+    assert mv.change(-1.0, 2.0, "abs") == 3.0
+    assert mv.change(None, 1.0, "pt") is None
+
+
+def test_the_chi_so_dung_so_da_cong_bo_toi_ngay_hoi(store):
+    store.save(monthly("vn_cpi_yoy", [3.0, 3.2, 3.5]), fetched="2025-06-01")
+    store.save([Observation("vn_cpi_yoy", "2024-04-30", 3.9, "nso", published="2025-07-01")], fetched="2025-07-01")
+    before = mv.card(store, "vn_cpi_yoy", "2025-06-30")
+    assert before["latest"]["period"] == "2024-03-31" and before["latest"]["value"] == 3.5
+    assert before["change"] == 0.3 and before["streak"] == {"dir": "up", "n": 2}
+    after = mv.card(store, "vn_cpi_yoy", "2025-07-01")
+    assert after["latest"]["value"] == 3.9 and after["source"] == "Cục Thống kê"
+    assert after["spark"] == [3.0, 3.2, 3.5, 3.9]
+
+
+def test_the_chua_co_so(store):
+    c = mv.card(store, "vn_gdp_yoy", "2025-06-01")
+    assert c["latest"] is None and c["spark"] == []
+
+
+def test_can_can_thuong_mai_tinh_tu_xuat_nhap_khau(store):
+    store.save(monthly("vn_exports", [100, 120]) + monthly("vn_imports", [90, 130]), fetched="2025-06-01")
+    c = mv.card(store, "vn_trade_balance", "2025-06-01")
+    assert c["latest"]["value"] == -10 and c["prev"]["value"] == 10 and c["change"] == -20
+
+
+def test_so_theo_ngay_gop_thanh_thang(store):
+    days = [("2025-01-02", 4.0), ("2025-01-03", 4.2), ("2025-02-03", 4.5)]
+    store.save([Observation("us_10y", d, v, "fred", published=d) for d, v in days], fetched="2025-03-01")
+    s = mv.series(store, "us_10y", "2025-03-01")
+    assert [(p["period"], p["value"], p["count"]) for p in s["points"]] == [("2025-01-31", 4.1, 2), ("2025-02-28", 4.5, 1)]
+    # tỷ giá trung tâm gộp tháng bằng ngày cuối tháng
+    store.save([Observation("vn_central_rate", d, v, "sbv", published=d) for d, v in
+                (("2025-01-02", 24000), ("2025-01-31", 24100))], fetched="2025-02-01")
+    assert mv.series(store, "vn_central_rate", "2025-02-01")["points"][0]["value"] == 24100
+
+
+def test_xem_theo_nam_va_nam_thieu_ky(store):
+    store.save(monthly("vn_exports", [10.0] * 14), fetched="2025-06-01")    # 01/2024 .. 02/2025
+    s = mv.series(store, "vn_exports", "2025-06-01", mode="year")
+    assert [(p["period"], p["value"], p["partial"]) for p in s["points"]] == [("2024", 120.0, False), ("2025", 20.0, True)]
+    cpi = mv.series(store, "vn_exports", "2025-06-01", mode="year", start="2024-07", end="2024-12")
+    assert cpi["points"] == [{"period": "2024", "value": 60.0, "count": 6, "partial": True}]
+    # số đo bỏ năm thiếu kỳ: 2025 chỉ có hai tháng
+    assert s["stats"]["last"]["period"] == "2024" and s["stats"]["min"]["value"] == 120.0
+    assert s["stats"]["partial_excluded"] is True and cpi["stats"]["partial_excluded"] is False
+
+
+def test_khoang_thoi_gian_va_so_do(store):
+    store.save(monthly("vn_cpi_yoy", [3.0, 4.0, 2.0, 3.5]), fetched="2025-06-01")
+    s = mv.series(store, "vn_cpi_yoy", "2025-06-01", start="2024-04", end="2024-02")   # đảo ngược thì tự đổi
+    assert (s["start"], s["end"]) == ("2024-02", "2024-04")
+    assert [p["value"] for p in s["points"]] == [4.0, 2.0, 3.5]
+    st = s["stats"]
+    assert (st["max"]["period"], st["min"]["value"], st["change"]) == ("2024-02-29", 2.0, -0.5)
+    assert s["available"] == {"first": "2024-01", "last": "2024-04"}
+
+
+@pytest.fixture
+def client(pg_env) -> TestClient:
+    return TestClient(create_app(Settings(no_llm=True, no_market=True, cache_dir="cache", out_dir="output")))
+
+
+def test_api_vi_mo(client, db):
+    MacroStore(db).save(monthly("vn_cpi_yoy", [3.0, 3.2]), fetched="2025-06-01")
+    r = client.get("/api/macro?region=vn")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["region"] == "vn" and [c["key"] for c in body["indicators"]] == mv.REGIONS["vn"]
+    cpi = next(c for c in body["indicators"] if c["key"] == "vn_cpi_yoy")
+    assert cpi["latest"]["value"] == 3.2
+    assert client.get("/api/macro?region=world").json()["indicators"][0]["key"] == "us_fed_rate"
+
+
+def test_api_vi_mo_tham_so_sai(client):
+    assert client.get("/api/macro?region=eu").status_code == 422
+    assert client.get("/api/macro/series/khong-co").status_code == 404
+    assert client.get("/api/macro/series/vn_cpi_yoy?mode=week").status_code == 422
+    assert client.get("/api/macro/series/vn_cpi_yoy?start=2024-13").status_code == 422
+
+
+def test_api_chuoi(client, db):
+    MacroStore(db).save(monthly("vn_cpi_yoy", [3.0, 3.2, 3.4]), fetched="2025-06-01")
+    s = client.get("/api/macro/series/vn_cpi_yoy?start=2024-02").json()
+    assert [p["value"] for p in s["points"]] == [3.2, 3.4] and s["mode"] == "month"
