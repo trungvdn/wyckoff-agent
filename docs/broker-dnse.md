@@ -215,7 +215,9 @@ các test không look-ahead giữ nguyên. Chạy được cả trên máy cá n
 | Kết nối, đồng bộ Nắm giữ, đặt lệnh (#19, #20) | Khóa Sandbox, mỗi người dùng nhập ở `/tai-khoan/ket-noi` | `https://sb-openapi.dnse.com.vn` (`WYCKOFF_DNSE_BASE_URL`) | `SecretStore` trong Postgres |
 
 Code market data chỉ đọc khóa `WYCKOFF_DNSE_MD_*`; code kết nối và đặt lệnh chỉ đọc khóa của người dùng. Script
-`scripts/dnse_stream_probe.py` chuyển sang đọc `WYCKOFF_DNSE_MD_*` (vẫn nhận tên cũ `WYCKOFF_DNSE_API_*` một thời gian).
+`scripts/dnse_stream_probe.py` đọc `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` với máy chủ
+`WYCKOFF_DNSE_MD_WS_URL` (để trống là production); thiếu một trong hai khóa thì dùng trọn bộ tên cũ
+`WYCKOFF_DNSE_API_*`, `WYCKOFF_DNSE_WS_URL` và in lời nhắc. Dòng đầu in máy chủ và tên biến khóa đang dùng.
 
 **Chỉ chủ tài khoản dùng được.** Dữ liệu lấy bằng khóa của chủ hệ thống, cho người khác xem là phân phối lại
 ([data-source.md](data-source.md)). Các lớp dưới đây để người khác về kỹ thuật không thấy được dữ liệu realtime, và có
