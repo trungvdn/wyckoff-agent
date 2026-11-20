@@ -256,8 +256,9 @@ DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và
 Đã làm phần server (PR 1): `wyckoff/realtime.py`, hai route ở bảng dưới, bảng `realtime_sessions`, test ở
 `tests/test_realtime.py`. Chạy thử với khóa production ngày 20/11/2026 lúc 11:25: ảnh chụp REST và nến từ WebSocket khớp
 nhau (HPG mở 20,3, cao 20,45, thấp 20,15). Đã làm giao diện (PR 2): `lib/useRealtime.ts`, `PriceChart`, token
-`--color-live`; thử trên máy cá nhân cùng ngày, nhãn "Trực tiếp · cập nhật 11:30:00" và nến HPG khớp API. Còn đưa lên
-Azure (PR 3).
+`--color-live`; thử trên máy cá nhân cùng ngày, nhãn "Trực tiếp · cập nhật 11:30:00" và nến HPG khớp API. Đã làm phần
+đưa lên Azure (PR 3): khóa qua Key Vault, biến trong compose, `WYCKOFF_REALTIME` mặc định tắt; bật theo
+[Bật trên Azure](#bật-trên-azure) sau #78.
 
 **Luồng dữ liệu.**
 
@@ -326,6 +327,53 @@ Azure: Key Vault, compose, Access, sau #78.
 
 **Đã chốt khi duyệt:** hỏi định kỳ 3 giây (chưa cần SSE); nút Trực tiếp mặc định bật; nghi giá đã điều chỉnh thì
 `held`, không vẽ nến.
+
+### Bật trên Azure
+
+PR 3 đưa sẵn khóa và biến vào `docker-compose.azure.yml`, nhưng `WYCKOFF_REALTIME` để trống: VM không mở kết nối nào tới
+DNSE và `/api/realtime` trả `enabled: false`. Khóa có trong Key Vault mà chưa bật thì không được dùng.
+
+Không cần đổi gì ở Cloudflare Tunnel hay Next: trình duyệt chỉ gọi HTTP `/api/realtime/*` mỗi 3 giây, WebSocket chỉ nằm
+giữa container `api` và DNSE (kết nối đi ra, NSG mặc định cho phép). `serve.py` chạy một tiến trình uvicorn nên chỉ có
+một `RealtimeHub` và một kết nối WebSocket.
+
+Làm theo thứ tự; thiếu bước nào thì chưa bật:
+
+1. **Hai lớp cho admin (#78)** đã lên Azure và đã bật cho tài khoản admin.
+2. **Hỏi DNSE bằng văn bản (#48)** về việc xem nến realtime bằng khóa của mình trên server riêng, chỉ mình xem.
+3. **Cloudflare Access riêng.** Trong Zero Trust, **Access > Applications**, tạo Application **Self-hosted** cho
+   `wyckoff.nhtrunginvest.com` với đường dẫn `api/realtime`, chính sách **Allow** chỉ email của chủ hệ thống. Access ưu
+   tiên Application có đường dẫn cụ thể hơn, nên đường này không theo chính sách chung của tên miền con. Thử bằng một
+   email khác: `https://wyckoff.nhtrunginvest.com/api/realtime` phải dừng ở màn hình Access.
+4. **Đặt khóa vào Key Vault** (máy cá nhân), cùng khóa với `.env` máy cá nhân:
+
+   ```bash
+   read -rs V && az keyvault secret set --vault-name <tên-vault> -n wyckoff-dnse-md-api-key --value "$V" -o none; unset V
+   read -rs V && az keyvault secret set --vault-name <tên-vault> -n wyckoff-dnse-md-api-secret --value "$V" -o none; unset V
+   ```
+
+5. **Tắt realtime ở máy cá nhân:** bỏ `WYCKOFF_REALTIME=1` khỏi `.env` rồi khởi động lại `serve.py`. Chưa thử DNSE có
+   cho hai kết nối WebSocket cùng lúc bằng một khóa không. Lấy giá ngày bằng REST (#46) vẫn dùng chung khóa được.
+6. **Bật trên VM** (thư mục `/opt/wyckoff-agent`):
+
+   ```bash
+   sudo systemctl restart wyckoff-secrets
+   sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py --dry-run   # hai khóa dnse-md phải là "có"
+   echo 'WYCKOFF_REALTIME=1' >> .env
+   docker compose -f docker-compose.azure.yml up -d api
+   ```
+
+7. **Kiểm tra** trong giờ giao dịch:
+   - Đăng nhập admin, mở `/co-phieu/HPG`: có nút Trực tiếp và nhãn "Trực tiếp · cập nhật ...".
+   - Tài khoản không phải admin gọi `/api/realtime/HPG` nhận 403.
+   - Nhật ký có phiên vừa xem:
+
+     ```bash
+     psql "host=<tên-server>.postgres.database.azure.com port=5432 dbname=wyckoff user=wyckoff sslmode=require" \
+       -c "SELECT ip, started_at, ended_at, symbols FROM realtime_sessions ORDER BY started_at DESC LIMIT 10"
+     ```
+
+Tắt lại: xóa dòng `WYCKOFF_REALTIME=1` khỏi `.env` trên VM rồi chạy `docker compose -f docker-compose.azure.yml up -d api`.
 
 ## Chạy trên server
 

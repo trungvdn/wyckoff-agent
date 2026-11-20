@@ -50,6 +50,11 @@ services:
       WYCKOFF_DNSE_BASE_URL: ${WYCKOFF_DNSE_BASE_URL:-}
       WYCKOFF_DNSE_TRADING: ${WYCKOFF_DNSE_TRADING:-}
       WYCKOFF_DNSE_TRADING_LIVE: ${WYCKOFF_DNSE_TRADING_LIVE:-}
+      # Nến realtime (#70) chỉ admin, mặc định tắt. Chỉ đặt WYCKOFF_REALTIME=1 sau khi có Cloudflare Access riêng cho
+      # /api/realtime* và hai lớp cho admin (#78): docs/broker-dnse.md#bật-trên-azure. Hai URL để trống là production
+      WYCKOFF_REALTIME: ${WYCKOFF_REALTIME:-}
+      WYCKOFF_DNSE_MD_WS_URL: ${WYCKOFF_DNSE_MD_WS_URL:-}
+      WYCKOFF_DNSE_MD_BASE_URL: ${WYCKOFF_DNSE_MD_BASE_URL:-}
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
@@ -65,6 +70,8 @@ services:
       - {source: wyckoff_data_key_old, target: WYCKOFF_DATA_KEY_OLD}
       - {source: wyckoff_payos_api_key, target: WYCKOFF_PAYOS_API_KEY}
       - {source: wyckoff_payos_checksum_key, target: WYCKOFF_PAYOS_CHECKSUM_KEY}
+      - {source: wyckoff_dnse_md_api_key, target: WYCKOFF_DNSE_MD_API_KEY}
+      - {source: wyckoff_dnse_md_api_secret, target: WYCKOFF_DNSE_MD_API_SECRET}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
@@ -125,6 +132,10 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_PAYOS_API_KEY
   wyckoff_payos_checksum_key:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_PAYOS_CHECKSUM_KEY
+  wyckoff_dnse_md_api_key:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DNSE_MD_API_KEY
+  wyckoff_dnse_md_api_secret:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_DNSE_MD_API_SECRET
   tunnel_token:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TUNNEL_TOKEN
 
