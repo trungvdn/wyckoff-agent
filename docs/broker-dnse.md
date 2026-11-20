@@ -36,6 +36,11 @@ Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` t
 - **Base URL:** `https://openapi.dnse.com.vn` (mặc định của SDK). Môi trường Sandbox của DNSE là
   `https://sb-openapi.dnse.com.vn`; đổi bằng `WYCKOFF_DNSE_BASE_URL`. Khóa Sandbox chỉ chạy trên Sandbox, khóa
   production chỉ chạy trên production; dữ liệu Sandbox là giả lập (trang Sandbox của DNSE, đọc ngày 19/11/2026).
+- **WebSocket:** production `wss://ws-openapi.dnse.com.vn/v1/stream`, Sandbox `wss://ws-sb-openapi.dnse.com.vn`
+  (`WYCKOFF_DNSE_WS_URL`). Sandbox không có market data: trang Sandbox chỉ liệt kê kênh `order.*`, `position.*`. Thử
+  ngày 20/11/2026 lúc 10:17 (trong giờ giao dịch) bằng `scripts/dnse_stream_probe.py`: Sandbox xác thực được,
+  `ohlc.1D`, `ohlc.1W`, `security_definition.G1`, `tick.G1` đều trả `subscribed` nhưng không có message dữ liệu nào.
+  Thử nến đang hình thành (#70) cần khóa production; khóa chỉ dùng để đọc, không cần bật đặt lệnh.
 
 Chưa kiểm chứng với tài khoản thật (19/11/2026): đơn vị của `costPrice` cho cổ phiếu. Đặc tả chỉ có ví dụ phái sinh
 (`1834.5`) và lệnh cổ phiếu tính bằng đồng (`price: 27200` cho HPG). `position_price` coi giá từ 500 trở lên là đồng
@@ -195,6 +200,122 @@ Luồng giống Sổ lệnh: Kiểm tra lệnh (`POST /api/broker/dnse/orders/ch
 hộp OTP mở ra rồi quay lại hộp xác nhận. Hộp xác nhận và OTP mở chồng lên hộp đặt lệnh nên đóng chúng thì giá,
 khối lượng vừa nhập vẫn còn. Gửi xong hộp báo "Đã gửi lệnh" kèm link Sổ lệnh để xem khớp, sửa, hủy. Nhật ký do server
 ghi như mọi lệnh. Không có API mới.
+
+## Nến realtime (#70)
+
+Kế hoạch, chưa code (chốt ngày 20/11/2026). Mã đang xem ở `/co-phieu/[symbol]` có thêm nến đang hình thành, nối vào biểu
+đồ ngày. Nến này chỉ để xem: engine Wyckoff vẫn chạy trên nến đã đóng, quy tắc bỏ nến hôm nay khi chạy trước 15:00 và
+các test không look-ahead giữ nguyên. Chạy được cả trên máy cá nhân và trên Azure, chỉ admin xem.
+
+**Hai bộ khóa, không dùng chéo:**
+
+| Việc | Khóa | Máy chủ DNSE | Nơi lưu |
+|---|---|---|---|
+| Stream market data (#70) | Khóa production của chủ hệ thống, chỉ có quyền market data | `wss://ws-openapi.dnse.com.vn` | Máy cá nhân: `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` trong `.env`. Azure: Key Vault `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` |
+| Kết nối, đồng bộ Nắm giữ, đặt lệnh (#19, #20) | Khóa Sandbox, mỗi người dùng nhập ở `/tai-khoan/ket-noi` | `https://sb-openapi.dnse.com.vn` (`WYCKOFF_DNSE_BASE_URL`) | `SecretStore` trong Postgres |
+
+Code market data chỉ đọc khóa `WYCKOFF_DNSE_MD_*`; code kết nối và đặt lệnh chỉ đọc khóa của người dùng. Script
+`scripts/dnse_stream_probe.py` đọc `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` với máy chủ
+`WYCKOFF_DNSE_MD_WS_URL` (để trống là production); thiếu một trong hai khóa thì dùng trọn bộ tên cũ
+`WYCKOFF_DNSE_API_*`, `WYCKOFF_DNSE_WS_URL` và in lời nhắc. Dòng đầu in máy chủ và tên biến khóa đang dùng.
+
+**Chỉ chủ tài khoản dùng được.** Dữ liệu lấy bằng khóa của chủ hệ thống, cho người khác xem là phân phối lại
+([data-source.md](data-source.md)). Các lớp dưới đây để người khác về kỹ thuật không thấy được dữ liệu realtime, và có
+nhật ký chứng minh khi DNSE hỏi:
+
+1. **API:** route realtime (dự kiến `GET /api/realtime/{symbol}`, Server-Sent Events) trả 403 với mọi tài khoản không
+   phải admin, có test. Máy cá nhân không đặt admin thì chỉ chạy trên `127.0.0.1` như hiện nay.
+2. **Cloudflare Access:** một Application riêng cho đường dẫn `/api/realtime/*` trên Azure, chỉ cho email của chủ hệ thống.
+3. **Hai lớp:** bắt buộc cho admin trước khi bật realtime trên Azure (#78).
+4. **Kết nối theo yêu cầu:** server chỉ mở WebSocket tới DNSE khi có phiên admin đang xem, đóng khi không còn ai xem.
+5. **Không lưu, không chia sẻ:** nến realtime không ghi vào `cache/`, database, không vào trình quét, cảnh báo hay trang
+   nào khác.
+6. **Nhật ký:** mỗi lần mở luồng realtime ghi tài khoản, giờ bắt đầu, giờ kết thúc, IP; cùng log của Cloudflare Access
+   là bằng chứng chỉ chủ tài khoản dùng.
+
+**Thử bằng khóa production** (20/11/2026, 11:01–11:03, `scripts/dnse_stream_probe.py HPG VNM FPT --seconds 120 --save`,
+94 message trong `output/dnse_probe/20261120_110125.jsonl`):
+
+- Khóa production chỉ có quyền market data xác thực và subscribe được cả bốn kênh.
+- `ohlc.1D` (`T: "b"`) có `open`, `high`, `low`, `close`, `volume`, `time` (đầu phiên 09:00, giây Unix), `lastUpdated`.
+  Giá tính bằng nghìn đồng như `cache/` nhưng **chưa điều chỉnh**: ngày có chia cổ tức, tách cổ phiếu thì nến realtime
+  lệch với nến đã điều chỉnh, phải xử lý khi nối vào biểu đồ.
+- `volume` của `ohlc.1D` là **tổng khối lượng từ đầu ngày, tính bằng cổ phiếu**, tăng dần qua từng message, không phải
+  phần thay đổi. `totalVolumeTraded` và `matchQtty` của `tick` tính theo đơn vị 10 cổ phiếu: cả ba mã đều đúng tỉ lệ
+  10 lần (HPG 562.250 so với 5.622.500).
+- **Không có nến hiện tại ngay khi subscribe:** mỗi mã có số message `ohlc.1D` bằng đúng số message `tick` (HPG 13 và 13,
+  VNM 6 và 6, FPT 28 và 28), tức nến chỉ được gửi khi có lệnh khớp. Mã ít giao dịch có thể chờ lâu mới có nến đầu tiên,
+  nên lúc mở trang cần một nguồn ảnh chụp ban đầu (REST của production, chưa thử).
+- Không nhận message nào của `ohlc.1W`. `security_definition` cũng không có, đúng tài liệu (gửi theo lô lúc 08:00 và 20:00).
+
+**Còn lại trước khi code:** nguồn ảnh chụp nến khi mở trang; cách nối giá chưa điều chỉnh vào biểu đồ đã điều chỉnh; hỏi
+DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
+
+### Thiết kế (chờ duyệt, 20/11/2026)
+
+**Luồng dữ liệu.**
+
+```
+DNSE ws-openapi ──(1 kết nối, chỉ khi có người xem)──> RealtimeHub (RAM của api)
+                                                           │  nến 1D mới nhất của từng mã đang xem
+trình duyệt admin ──GET /api/realtime/{symbol}?tf= mỗi 3 giây──┘  (qua rewrite của Next, như mọi /api/*)
+```
+
+- **`wyckoff/realtime.py`, `RealtimeHub`:** một kết nối WebSocket tới DNSE dùng chung cho mọi tab. Mỗi lần gọi API gia
+  hạn "đang xem" mã đó thêm 30 giây; mã hết hạn thì `unsubscribe`, không còn mã nào thì đóng kết nối. Chỉ mở trong
+  09:00–15:05 ngày giao dịch. Giữ nến mới nhất của từng mã trong RAM, không ghi đĩa, không ghi database; khởi động lại
+  api là mất.
+- **Hỏi định kỳ 3 giây thay vì Server-Sent Events:** đi qua rewrite của Next và Cloudflare Tunnel như các route khác,
+  không lo bộ đệm cắt luồng; nến ngày chậm 3 giây là đủ. Đổi sang SSE sau nếu cần.
+- **Không đụng engine:** nến realtime không vào `AnalysisStore`, `cache/`, trình quét, cảnh báo. `drop_incomplete_today`,
+  `test_no_lookahead`, `test_lifecycle_no_lookahead` giữ nguyên; thêm test chứng minh phân tích không thấy nến realtime.
+
+**API** (chỉ admin; người khác nhận 403 `admin_required`, có test):
+
+| Phương thức | Đường dẫn | Trả về |
+|---|---|---|
+| GET | `/api/realtime` | `{enabled, market_open}`: bật khi có `WYCKOFF_REALTIME=1`, đủ khóa `WYCKOFF_DNSE_MD_*` và là admin |
+| GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note}` |
+
+`status`: `live` (có nến), `waiting` (đã subscribe, chưa có lệnh khớp), `closed` (ngoài giờ, hoặc nến hôm nay đã có trong
+`cache/`), `held` (nghi giá hôm nay đã điều chỉnh, xem dưới). `bar` là `{t, o, h, l, c, v}` cùng chuẩn với `bars` của
+view model; khung 1W thì server gộp nến hôm nay vào nến tuần hiện tại (high, low, close, volume), giao diện không tự
+tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format.ts`.
+
+**Hai vấn đề từ lần thử production:**
+
+- *Không có nến lúc mới subscribe.* Bước đầu khi code là thử REST của production để lấy ảnh chụp nến ngày; có thì
+  `RealtimeHub` lấy một lần lúc bắt đầu xem mã. Không có thì trả `waiting` tới lệnh khớp đầu tiên.
+- *Giá chưa điều chỉnh.* Ngày bình thường giá realtime và `cache/` (lấy sau 15:00 hôm trước) cùng mặt bằng giá. Ngày
+  giao dịch không hưởng quyền thì lịch sử trong `cache/` còn ở mặt bằng cũ tới lần đồng bộ sau. Có giá tham chiếu (từ `security_definition`
+  hoặc REST) thì so với giá đóng cửa cuối trong `cache/`: lệch quá một bước giá thì trả `held`, không vẽ nến và ghi chú
+  "Giá hôm nay đã điều chỉnh, chờ đồng bộ". Chưa có giá tham chiếu thì dùng biên độ của sàn (HOSE 7%, HNX 10%, UPCOM
+  15%): giá mở cửa realtime vượt biên so với giá đóng cửa trong `cache/` thì cũng `held`.
+
+**Giao diện** (`PriceChart` ở `/co-phieu/[symbol]`):
+
+- Chỉ hiện khi `/api/realtime` trả `enabled`. Nút bật tắt **Trực tiếp** trên thanh của biểu đồ, mặc định bật, nhớ lựa
+  chọn bằng `localStorage`; tắt thì ngừng gọi API và hub tự đóng sau 30 giây.
+- Nến hôm nay vẽ khác nến đã đóng (thân rỗng, màu token mới `--color-live` có comment công dụng), cột volume cùng kiểu.
+  Không có nhãn sự kiện, pha hay giai đoạn trên nến này.
+- Nhãn cạnh tiêu đề biểu đồ: "Trực tiếp · cập nhật 11:01:36", "Chờ lệnh khớp đầu tiên", "Giá hôm nay đã điều chỉnh,
+  chờ đồng bộ" hoặc ẩn khi `closed`. Chú giải khi rê chuột: "Nến đang hình thành, chưa dùng cho phân tích".
+- Không thêm chữ gợi ý mua bán; nhãn chỉ mô tả trạng thái dữ liệu.
+
+**Cấu hình và lưu trữ:**
+
+- `WYCKOFF_REALTIME=1` bật tính năng, mặc định tắt. Khóa `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET`,
+  `WYCKOFF_DNSE_MD_WS_URL`; trên Azure khóa vào Key Vault theo [Thêm khóa mới](deploy.md#thêm-khóa-mới)
+  (`keyvault_secrets.py`, `secret_files.py`, `docker-compose.azure.yml`).
+- Bảng `realtime_sessions` (migration mới): tài khoản, IP, giờ bắt đầu, giờ kết thúc, số mã đã xem. Đây là lớp 6.
+- Trên Azure chỉ đặt `WYCKOFF_REALTIME=1` sau khi có Cloudflare Access riêng cho `/api/realtime*` và hai lớp cho admin
+  (#78). Máy cá nhân bật được ngay.
+
+**Chia PR:** (1) `RealtimeHub`, API, nhật ký, test với DNSE giả, kiểm tra REST ảnh chụp; (2) giao diện; (3) đưa lên
+Azure: Key Vault, compose, Access, sau #78.
+
+**Cần chốt:** hỏi định kỳ 3 giây hay SSE; nút Trực tiếp mặc định bật hay tắt; giữ `held` hay vẽ nến kèm cảnh báo khi
+nghi giá đã điều chỉnh.
 
 ## Chạy trên server
 

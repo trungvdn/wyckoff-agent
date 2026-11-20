@@ -3,7 +3,10 @@
     python scripts/dnse_stream_probe.py                          # HPG VNM FPT, 90 giây
     python scripts/dnse_stream_probe.py HPG SZC --seconds 120 --save   # lưu message thô vào output/dnse_probe/
 
-Khóa đọc từ `WYCKOFF_DNSE_API_KEY`, `WYCKOFF_DNSE_API_SECRET` (biến môi trường hoặc `.env`); script không in giá trị khóa.
+Khóa market data production của chủ hệ thống đọc từ `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET`, máy chủ từ
+`WYCKOFF_DNSE_MD_WS_URL` (mặc định production), biến môi trường hoặc `.env`; tách khỏi khóa Sandbox dùng để đặt lệnh
+(docs/broker-dnse.md#nến-realtime-70). Chưa đặt thì dùng tên cũ `WYCKOFF_DNSE_API_*` với `WYCKOFF_DNSE_WS_URL`. Script
+không in giá trị khóa.
 Chạy trong giờ giao dịch (9:00-14:45) để trả lời ba câu hỏi:
 
 1. Khóa có quyền vào kênh market data không (auth và subscribe có lỗi không).
@@ -11,6 +14,8 @@ Chạy trong giờ giao dịch (9:00-14:45) để trả lời ba câu hỏi:
 3. `volume` của nến `ohlc.1D` là tổng cả ngày hay phần thay đổi (so với `totalVolumeTraded` của kênh `tick`).
 
 Giao thức theo https://developers.dnse.com.vn/docs/sdk/build_websocket/ (đọc ngày 19/11/2026).
+Sandbox (`ws-sb-openapi`) không phát market data, chỉ có kênh `order.*`, `position.*`: subscribe vẫn trả `subscribed`
+nhưng không có message nào (thử trong giờ giao dịch ngày 20/11/2026). Câu trả lời cho ba câu hỏi trên cần khóa production.
 """
 from __future__ import annotations
 
@@ -26,6 +31,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -182,24 +188,40 @@ async def run(args: argparse.Namespace, api_key: str, api_secret: str) -> int:
     return 0 if authed else 1
 
 
+MD_NAMES = ("WYCKOFF_DNSE_MD_API_KEY", "WYCKOFF_DNSE_MD_API_SECRET", "WYCKOFF_DNSE_MD_WS_URL")
+OLD_NAMES = ("WYCKOFF_DNSE_API_KEY", "WYCKOFF_DNSE_API_SECRET", "WYCKOFF_DNSE_WS_URL")
+
+
+def key_names() -> tuple[str, str, str]:
+    """Bộ tên biến của khóa market data (#70); thiếu một trong hai khóa thì về bộ tên cũ của bước 0b."""
+    return MD_NAMES if all(os.environ.get(n) for n in MD_NAMES[:2]) else OLD_NAMES
+
+
 def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252, không in được tiếng Việt
+    # Nạp .env trước khi dựng argparse: mặc định của --url đọc biến URL; nạp sau thì khóa Sandbox
+    # bị gửi tới WebSocket production và nhận AUTH_FAILED (20/11/2026)
+    load_env_file(ROOT / ".env")
+    key_name, secret_name, url_name = key_names()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("symbols", nargs="*", default=["HPG", "VNM", "FPT"], help="mã cổ phiếu (mặc định HPG VNM FPT)")
     p.add_argument("--seconds", type=int, default=90, help="thời gian nghe (mặc định 90)")
     p.add_argument("--board", default="G1", help="boardId cho security_definition và tick (mặc định G1)")
-    p.add_argument("--url", default=os.environ.get("WYCKOFF_DNSE_WS_URL", DEFAULT_URL))
+    p.add_argument("--url", default=os.environ.get(url_name) or DEFAULT_URL)
     p.add_argument("--save", action="store_true", help="lưu message dữ liệu thô vào output/dnse_probe/*.jsonl")
     args = p.parse_args()
     args.symbols = [s.upper() for s in args.symbols]
 
-    load_env_file(ROOT / ".env")
-    api_key, api_secret = os.environ.get("WYCKOFF_DNSE_API_KEY", ""), os.environ.get("WYCKOFF_DNSE_API_SECRET", "")
+    api_key, api_secret = os.environ.get(key_name, ""), os.environ.get(secret_name, "")
     if not api_key or not api_secret:
-        print("Thiếu WYCKOFF_DNSE_API_KEY hoặc WYCKOFF_DNSE_API_SECRET trong môi trường hoặc .env", file=sys.stderr)
+        print(f"Thiếu {MD_NAMES[0]}, {MD_NAMES[1]} (khóa market data production) trong môi trường hoặc .env",
+              file=sys.stderr)
         return 2
+    print(f"Máy chủ: {urlparse(args.url).hostname}, khóa: {key_name}")
+    if key_name == OLD_NAMES[0]:
+        print(f"Lưu ý: đang dùng tên cũ {key_name}; khóa market data đặt ở {MD_NAMES[0]}, {MD_NAMES[1]}")
     now = datetime.now(TZ)
     if now.weekday() >= 5 or not (9 <= now.hour < 15):
         print(f"Lưu ý: bây giờ là {now:%H:%M %d/%m/%Y}, ngoài giờ giao dịch nên có thể không có nến nào.\n")
