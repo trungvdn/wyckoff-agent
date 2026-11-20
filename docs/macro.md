@@ -61,12 +61,41 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 
 ## Dữ liệu
 
-- Hai bảng Postgres trong `wyckoff/macro.py`, có migration riêng:
-  - `macro_series`: mã chuỗi, tên, nguồn, đơn vị, kỳ, cách gộp theo năm.
-  - `macro_observations`: chuỗi, kỳ, giá trị, **ngày công bố**, ngày lấy về.
-- **Không look-ahead:** số liệu tại một ngày chỉ gồm các kỳ đã công bố tới ngày đó. Cơ quan thống kê sửa lại số liệu thì ghi thêm một dòng với ngày công bố mới, không ghi đè dòng cũ.
+- Danh mục chuỗi (`SERIES` trong `wyckoff/macro.py`): mã, tên, vùng, đơn vị, kỳ (ngày, tháng, quý), cách gộp theo năm, nguồn, độ trễ công bố ước tính. Danh mục nằm trong code, không có bảng riêng.
+- Bảng `macro_observations` (migration phần `macro`): chuỗi, kỳ (ngày cuối kỳ), giá trị, **ngày công bố**, `published_est` (1 nếu ngày công bố là ước tính), nguồn, ngày lấy về. Khóa chính (chuỗi, kỳ, ngày công bố).
+- **Không look-ahead:** `MacroStore.series_as_of(chuỗi, ngày)` chỉ trả các kỳ đã công bố tới hết ngày đó, mỗi kỳ lấy số công bố mới nhất. Cơ quan thống kê sửa số thì ghi thêm một dòng với ngày công bố mới, không ghi đè dòng cũ.
+- **Ngày công bố:**
+  - Nguồn có ghi thì lấy của nguồn (tỷ giá trung tâm: ngày áp dụng của NHNN).
+  - Đồng bộ hằng ngày gặp kỳ mới: ngày lấy về, là chặn trên đúng của ngày công bố.
+  - Dựng lịch sử (`--backfill`): cuối kỳ cộng độ trễ của chuỗi, đánh dấu ước tính; kỳ đã có thì giữ số đã lưu.
+- Bộ tách số và hàm lấy từ nguồn ở `wyckoff/macro_sources.py`, dùng chung cho `scripts/check_macro.py` và `scripts/sync_macro.py`. Server chỉ đọc Postgres, không gọi nguồn ngoài khi có request.
 - Dữ liệu vĩ mô là dữ liệu chung, không có thông tin riêng của người dùng. Danh mục không đi vào payload của trang này.
-- `scripts/sync_macro.py` chạy theo lịch hằng ngày, có `--dry-run`; server chỉ đọc Postgres, không gọi nguồn ngoài khi có request.
+
+### Đồng bộ
+
+```
+python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
+python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), FRED từ năm trước
+python scripts/sync_macro.py --backfill 2015      # một lần: IMF, FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
+```
+
+Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi. Lịch chạy trên VM làm cùng bước 3.
+
+Lần dựng lịch sử đầu tiên ngày 20/11/2026 trên máy phát triển (`--backfill 2015`, khoảng 1 phút):
+
+| Chuỗi | Số kỳ | Kỳ mới nhất | Nguồn |
+|---|---|---|---|
+| Tỷ giá trung tâm USD/VND | 1 | 20/11/2026 | NHNN (chỉ có số trong ngày, lịch sử tích lũy dần) |
+| USD/VND bình quân tháng | 139 | 08/2026 | IMF |
+| CPI so cùng kỳ | 142 | 10/2026 | IMF, Cục Thống kê |
+| Xuất khẩu, nhập khẩu | 142 mỗi chuỗi | 10/2026 | IMF tới 07/2026, Cục Thống kê từ 08/2026 |
+| GDP so cùng kỳ | 2 | Quý II/2026 | Cục Thống kê (trang danh sách chỉ còn báo cáo quý I, II năm 2026) |
+| Lãi suất Fed, lợi suất 2 và 10 năm, dầu Brent, chỉ số USD | 2.959–4.340 | 13–18/11/2026 | FRED, theo ngày |
+| CPI Mỹ | 141 | 10/2026 | FRED |
+
+Chạy lại ngay sau đó không ghi thêm dòng nào (mọi kỳ "không đổi").
+
+**Còn thiếu:** lịch sử GDP theo quý trước năm 2026 (IMF `QNEA` trả lỗi 400 khi lấy cả bộ, cần thử theo từng chỉ tiêu); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
 
 ## Kiểm tra nguồn
 
@@ -98,7 +127,7 @@ Kết luận cho bước 2:
 | Bước | Nội dung |
 |---|---|
 | 1. Kiểm tra nguồn | `scripts/check_macro.py`: lấy thử từng chuỗi, ghi kỳ mới nhất, giá trị, độ trễ. Đã chạy ngày 20/11/2026, kết quả ở mục [Kiểm tra nguồn](#kiểm-tra-nguồn) |
-| 2. Dữ liệu | `wyckoff/macro.py`, migration, `scripts/sync_macro.py`, test không gọi mạng bằng dữ liệu mẫu |
+| 2. Dữ liệu | `wyckoff/macro.py` (danh mục chuỗi, `MacroStore`, migration), `wyckoff/macro_sources.py`, `scripts/sync_macro.py`, test không gọi mạng. Xong ngày 20/11/2026, mục [Dữ liệu](#dữ-liệu) |
 | 3. API và giao diện | `/api/macro` (danh sách chỉ số, chuỗi theo khoảng thời gian, gộp theo năm do server tính), tab Vĩ mô Việt Nam và Thế giới; cập nhật `docs/handoff-dashboard.md` |
 | 4. Diễn giải LLM | Khối Tóm tắt kỳ này, PR riêng |
 

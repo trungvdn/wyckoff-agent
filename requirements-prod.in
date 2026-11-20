@@ -5,6 +5,8 @@ anthropic==2.4.0
 cryptography==48.0.0
 fastapi==0.136.3
 numpy==2.4.3
+# Đọc file Excel của Cục Thống kê khi đồng bộ số liệu vĩ mô (scripts/sync_macro.py, #83)
+openpyxl==3.1.5
 pandas==2.3.3
 plotly==7.1.0
 # Postgres khi đặt WYCKOFF_DATABASE_URL (roadmap #39, docs/database.md)

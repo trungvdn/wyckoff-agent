@@ -1,0 +1,170 @@
+"""Số liệu vĩ mô trong nước và thế giới (roadmap #83, docs/macro.md).
+
+Mỗi quan sát là một kỳ của một chuỗi, kèm **ngày công bố**: số liệu tại một ngày chỉ gồm các kỳ đã công bố tới ngày
+đó (`series_as_of`), nên đọc lại lịch sử không bị look-ahead. Cơ quan thống kê sửa số thì thêm một dòng với ngày công
+bố mới, không ghi đè dòng cũ.
+
+Ngày công bố lấy từ nguồn khi nguồn có (tỷ giá trung tâm của NHNN ghi ngày áp dụng). Không có thì:
+- lần đồng bộ hằng ngày gặp một kỳ mới: lấy ngày lấy về (chặn trên đúng của ngày công bố);
+- dựng lịch sử (`--backfill`): ước tính bằng ngày cuối kỳ cộng độ trễ công bố của chuỗi (`publish_lag_days`), ghi
+  `published_est = 1`.
+
+Dữ liệu ở đây là dữ liệu chung, không có thông tin của người dùng.
+"""
+from __future__ import annotations
+
+import calendar
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import date, timedelta
+from typing import Iterable, Iterator
+
+from wyckoff.db import Conn, Database, sql_step
+
+MIGRATIONS = [
+    sql_step(1, "quan sát vĩ mô",
+             """CREATE TABLE IF NOT EXISTS macro_observations (
+                 series TEXT NOT NULL,
+                 period TEXT NOT NULL,
+                 value DOUBLE PRECISION NOT NULL,
+                 published TEXT NOT NULL,
+                 published_est INTEGER NOT NULL DEFAULT 0,
+                 source TEXT NOT NULL,
+                 fetched TEXT NOT NULL,
+                 PRIMARY KEY (series, period, published))""",
+             "CREATE INDEX IF NOT EXISTS macro_observations_published ON macro_observations (series, published)"),
+]
+
+
+@dataclass(frozen=True)
+class Series:
+    key: str
+    name: str
+    region: str            # vn, world
+    unit: str              # %, VND, USD, tỷ USD, chỉ số
+    freq: str              # D, M, Q
+    year_agg: str          # avg, end, sum: cách gộp khi xem theo năm
+    sources: tuple[str, ...]
+    publish_lag_days: int  # độ trễ công bố ước tính từ ngày cuối kỳ, chỉ dùng khi dựng lịch sử
+
+
+SERIES: dict[str, Series] = {s.key: s for s in [
+    Series("vn_central_rate", "Tỷ giá trung tâm USD/VND", "vn", "VND", "D", "end", ("sbv",), 0),
+    Series("vn_usd_avg", "USD/VND bình quân tháng", "vn", "VND", "M", "avg", ("imf",), 75),
+    Series("vn_cpi_yoy", "CPI so cùng kỳ", "vn", "%", "M", "avg", ("nso", "imf"), 6),
+    Series("vn_exports", "Xuất khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),
+    Series("vn_imports", "Nhập khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),
+    Series("vn_gdp_yoy", "GDP so cùng kỳ", "vn", "%", "Q", "avg", ("nso",), 6),
+    Series("us_fed_rate", "Lãi suất Fed", "world", "%", "D", "avg", ("fred",), 1),
+    Series("us_2y", "Lợi suất TP Mỹ 2 năm", "world", "%", "D", "avg", ("fred",), 1),
+    Series("us_10y", "Lợi suất TP Mỹ 10 năm", "world", "%", "D", "avg", ("fred",), 1),
+    Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
+    Series("brent", "Dầu Brent", "world", "USD/thùng", "D", "avg", ("fred",), 7),
+    Series("usd_broad", "Chỉ số USD (rộng)", "world", "chỉ số", "D", "end", ("fred",), 7),
+]}
+
+
+@dataclass(frozen=True)
+class Observation:
+    series: str
+    period: str            # ngày cuối kỳ YYYY-MM-DD (ngày, cuối tháng, cuối quý)
+    value: float
+    source: str
+    published: str | None = None   # None: chưa biết, `MacroStore.save` điền theo quy tắc ở docstring module
+    published_est: bool = False
+
+
+def period_end(year: int, month: int) -> str:
+    """Ngày cuối tháng dạng YYYY-MM-DD."""
+    return f"{year}-{month:02d}-{calendar.monthrange(year, month)[1]:02d}"
+
+
+def quarter_end(year: int, quarter: int) -> str:
+    return period_end(year, quarter * 3)
+
+
+def estimate_published(obs: Observation) -> Observation:
+    """Ngày công bố ước tính = cuối kỳ + độ trễ của chuỗi (dựng lịch sử)."""
+    lag = SERIES[obs.series].publish_lag_days
+    day = date.fromisoformat(obs.period) + timedelta(days=lag)
+    return Observation(obs.series, obs.period, obs.value, obs.source, day.isoformat(), True)
+
+
+@dataclass
+class SaveReport:
+    new: int = 0          # kỳ lần đầu có số
+    revised: int = 0      # kỳ đã có, số khác số mới nhất: thêm dòng công bố mới
+    unchanged: int = 0
+
+
+class MacroStore:
+    """Quan sát vĩ mô trong Postgres. Không có dữ liệu theo người dùng nên không có `for_user`."""
+
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    @contextmanager
+    def _connect(self, *, write: bool = False) -> Iterator[Conn]:
+        self.db.migrate("macro", MIGRATIONS)
+        with self.db.connect(write=write) as c:
+            yield c
+
+    def save(self, observations: Iterable[Observation], *, fetched: str, backfill: bool = False) -> SaveReport:
+        """Ghi quan sát mới hoặc đã sửa; trùng số mới nhất của kỳ thì bỏ qua.
+
+        `fetched` là ngày lấy về (YYYY-MM-DD). Quan sát chưa có ngày công bố: dựng lịch sử thì ước tính, đồng bộ
+        hằng ngày thì lấy `fetched`. Một kỳ không được có ngày công bố trước dòng mới nhất đã lưu của nó.
+        """
+        report = SaveReport()
+        with self._connect(write=True) as c:
+            c.lock("macro_observations")
+            for obs in observations:
+                if obs.series not in SERIES:
+                    raise ValueError(f"chuỗi lạ: {obs.series}")
+                if obs.published is None:
+                    obs = estimate_published(obs) if backfill else Observation(
+                        obs.series, obs.period, obs.value, obs.source, fetched, False)
+                last = c.execute("SELECT value, published FROM macro_observations WHERE series = ? AND period = ? "
+                                 "ORDER BY published DESC LIMIT 1", (obs.series, obs.period)).fetchone()
+                if last is None:
+                    published, est = obs.published, obs.published_est
+                elif abs(last[0] - obs.value) < 1e-9 or backfill:
+                    # cùng số, hoặc dựng lịch sử gặp kỳ đã có: giữ số đã lưu, không viết lại quá khứ
+                    report.unchanged += 1
+                    continue
+                else:
+                    # số bị sửa: công bố mới nhất là hôm nay, không sớm hơn dòng đã lưu
+                    published, est = max(fetched, last[1]), False
+                    if published == last[1]:
+                        published = (date.fromisoformat(last[1]) + timedelta(days=1)).isoformat()
+                c.execute("INSERT INTO macro_observations (series, period, value, published, published_est, source, fetched) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                          (obs.series, obs.period, obs.value, published, int(est), obs.source, fetched))
+                if last is None:
+                    report.new += 1
+                else:
+                    report.revised += 1
+        return report
+
+    def series_as_of(self, key: str, day: str, *, start: str | None = None) -> list[tuple[str, float]]:
+        """[(kỳ, giá trị)] tăng dần theo kỳ, mỗi kỳ lấy số mới nhất đã công bố tới hết ngày `day`."""
+        query = ("SELECT DISTINCT ON (period) period, value FROM macro_observations "
+                 "WHERE series = ? AND published <= ?" + (" AND period >= ?" if start else "") +
+                 " ORDER BY period, published DESC")
+        params: tuple = (key, day, start) if start else (key, day)
+        with self._connect() as c:
+            return [(r[0], float(r[1])) for r in c.execute(query, params).fetchall()]
+
+    def latest(self, key: str, day: str) -> tuple[str, float, str] | None:
+        """(kỳ, giá trị, ngày công bố) của kỳ mới nhất đã công bố tới ngày `day`."""
+        with self._connect() as c:
+            row = c.execute("SELECT period, value, published FROM macro_observations WHERE series = ? AND published <= ? "
+                            "ORDER BY period DESC, published DESC LIMIT 1", (key, day)).fetchone()
+        return (row[0], float(row[1]), row[2]) if row else None
+
+    def counts(self) -> dict[str, tuple[int, str | None]]:
+        """Chuỗi -> (số kỳ, kỳ mới nhất), cho script in tình trạng."""
+        with self._connect() as c:
+            rows = c.execute("SELECT series, COUNT(DISTINCT period), MAX(period) FROM macro_observations "
+                             "GROUP BY series").fetchall()
+        return {r[0]: (int(r[1]), r[2]) for r in rows}
