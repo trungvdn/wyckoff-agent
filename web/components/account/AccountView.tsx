@@ -4,6 +4,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { MfaPanel } from "@/components/account/MfaPanel";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { FEATURE_LABEL } from "@/components/billing/BillingView";
 import { Button } from "@/components/ui/Button";
@@ -11,7 +12,7 @@ import { Card, cx } from "@/components/ui/Card";
 import { ApiError, changePassword, logoutOtherSessions } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { BILLING_HREF, LEGAL_PAGES, PORTFOLIO_HREF, WATCHLIST_HREF } from "@/lib/market";
-import type { AccountInfo, AskQuota, ConsentStatus, PlanFeature, SubscriptionWithAccess } from "@/lib/types";
+import type { AccountInfo, AskQuota, ConsentStatus, MfaStatus, PlanFeature, SubscriptionWithAccess } from "@/lib/types";
 
 const INPUT = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-sm text-fg outline-none focus:border-pos";
 
@@ -163,7 +164,7 @@ function PasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
   );
 }
 
-function SecurityCard({ account }: { account: AccountInfo }) {
+function SecurityCard({ account, mfa, mfaPrompt }: { account: AccountInfo; mfa: MfaStatus; mfaPrompt: boolean }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -191,7 +192,8 @@ function SecurityCard({ account }: { account: AccountInfo }) {
   return (
     <Card id="bao-mat" labelledBy="tk-bao-mat" className="scroll-mt-4">
       <h2 id="tk-bao-mat" className="m-0 text-base font-semibold">Bảo mật</h2>
-      <div className="flex flex-wrap items-start justify-between gap-3 text-sm">
+      <MfaPanel status={mfa} prompt={mfaPrompt} />
+      <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line pt-3 text-sm">
         <div className="flex flex-col">
           <span>Mật khẩu</span>
           <span className="text-xs text-muted">
@@ -265,12 +267,19 @@ function LegalCard({ consent }: { consent: ConsentStatus }) {
   );
 }
 
-export function AccountView({ account, sub, quota, consent }: { account: AccountInfo; sub: SubscriptionWithAccess; quota: AskQuota; consent: ConsentStatus }) {
+export function AccountView({ account, sub, quota, consent, mfa, mfaPrompt }: {
+  account: AccountInfo;
+  sub: SubscriptionWithAccess;
+  quota: AskQuota;
+  consent: ConsentStatus;
+  mfa: MfaStatus;
+  mfaPrompt: boolean;
+}) {
   return (
     <main className="flex max-w-[880px] flex-col gap-4 sm:gap-5">
       <InfoCard account={account} />
       <PlanCard account={account} sub={sub} quota={quota} />
-      <SecurityCard account={account} />
+      <SecurityCard account={account} mfa={mfa} mfaPrompt={mfaPrompt} />
       <LegalCard consent={consent} />
     </main>
   );

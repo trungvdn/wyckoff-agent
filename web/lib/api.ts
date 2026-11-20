@@ -1,8 +1,8 @@
 // Gọi API FastAPI. Trên server: gọi thẳng WYCKOFF_API_URL. Trên trình duyệt: đường dẫn tương đối /api/*
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
-import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules } from "./types";
+import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -44,7 +44,20 @@ function toConsent(): void {
   window.location.assign(here === "/" ? CONSENT_HREF : `${CONSENT_HREF}?next=${encodeURIComponent(here)}`);
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+/** Cần bật xác thực hai lớp (#78): về thẻ Bảo mật của trang Tài khoản (đang ở đó thì để trang tự báo lỗi). */
+function toMfaSetup(): void {
+  if (typeof window === "undefined") redirect(MFA_HREF);
+  if (window.location.pathname !== ACCOUNT_HREF) window.location.assign(MFA_HREF);
+}
+
+/** Hộp thoại xác nhận lại (#78, `ReauthDialog`) đăng ký ở đây; trả true khi người dùng đã xác nhận. */
+let reauthHandler: (() => Promise<boolean>) | null = null;
+
+export function setReauthHandler(fn: (() => Promise<boolean>) | null): void {
+  reauthHandler = fn;
+}
+
+async function request<T>(url: string, init?: RequestInit, retried = false): Promise<T> {
   const cookie = await sessionHeader();
   let res: Response;
   try {
@@ -57,6 +70,11 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
   // Người chơi thử (#88) gọi route ngoài phạm vi: báo lỗi tại chỗ, không đẩy về trang đăng nhập
   if (res.status === 401 && !url.includes("/api/auth/") && body?.code !== "trial_limited") toLogin();
   if (res.status === 403 && body?.code === "consent_required") toConsent();
+  if (res.status === 403 && body?.code === "mfa_setup_required") toMfaSetup();
+  // Thao tác nhạy cảm cần nhập lại mật khẩu hoặc mã hai lớp (#78): hỏi rồi gửi lại đúng một lần
+  if (res.status === 403 && body?.code === "reauth_required" && !retried && typeof window !== "undefined" && reauthHandler) {
+    if (await reauthHandler()) return request<T>(url, init, true);
+  }
   if (!res.ok) {
     let msg = body?.detail;
     if (Array.isArray(msg)) msg = msg.map((d: { msg: string }) => d.msg).join("; ");
@@ -79,6 +97,41 @@ export function login(username: string, password: string) {
     body: JSON.stringify({ username, password }),
   });
 }
+
+/** Bước hai của đăng nhập (#78): mã 6 số hoặc mã khôi phục. */
+export function loginMfa(code: string) {
+  return request<SessionInfo>(`${base()}/api/auth/login/mfa`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ code }),
+  });
+}
+
+/** Xác nhận lại (#78): `code` khi đã bật hai lớp, không thì `password`. */
+export function reauth(body: { code: string } | { password: string }) {
+  return request<{ reauth_until: string }>(`${base()}/api/auth/reauth`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export function getMfa(signal?: AbortSignal) {
+  return request<MfaStatus>(`${base()}/api/account/mfa`, { cache: "no-store", signal });
+}
+
+function mfaPost<T>(path: string, body: object) {
+  return request<T>(`${base()}/api/account/mfa${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+export const startMfaSetup = () => mfaPost<MfaSetup>("/setup", { confirm: true });
+export const enableMfa = (code: string) => mfaPost<MfaCodes>("/enable", { code });
+export const newRecoveryCodes = () => mfaPost<MfaCodes>("/recovery", { confirm: true });
+export const disableMfa = () => mfaPost<MfaStatus>("/disable", { confirm: true });
 
 export function logout() {
   return request<unknown>(`${base()}/api/auth/logout`, { method: "POST" });

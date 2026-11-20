@@ -394,7 +394,8 @@ một `RealtimeHub` và một kết nối WebSocket.
 
 Làm theo thứ tự; thiếu bước nào thì chưa bật:
 
-1. **Hai lớp cho admin (#78)** đã lên Azure và đã bật cho tài khoản admin.
+1. **Hai lớp cho admin (#78)** đã lên Azure và đã bật cho tài khoản admin. Bắt buộc mặc định: deploy bản có #78
+   xong, admin đăng nhập là được chuyển tới thẻ Bảo mật để bật ([accounts.md](accounts.md#xác-thực-hai-lớp)).
 2. **Hỏi DNSE bằng văn bản (#48)** về việc xem nến realtime bằng khóa của mình trên server riêng, chỉ mình xem.
 3. **Cloudflare Access riêng.** Trong Zero Trust, **Access > Applications**, tạo Application **Self-hosted** cho
    `wyckoff.nhtrunginvest.com` với đường dẫn `api/realtime`, chính sách **Allow** chỉ email của chủ hệ thống. Access ưu
