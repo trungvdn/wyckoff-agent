@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, TradingStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, TradingStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -211,6 +211,15 @@ export function getAlertPreview(signal?: AbortSignal) {
 
 export function sendAlert() {
   return request<unknown>(`${base()}/api/alerts/send`, jsonBody("POST", { confirm: true }));
+}
+
+/** Cài đặt cá nhân (#73); PUT cũng đặt cookie giao diện để lần tải sau không nháy màu. */
+export function getUserSettings(signal?: AbortSignal) {
+  return request<UserSettings>(`${base()}/api/account/settings`, { cache: "no-store", signal });
+}
+
+export function updateUserSettings(patch: { theme: UserSettings["theme"] }) {
+  return request<UserSettings>(`${base()}/api/account/settings`, jsonBody("PUT", patch));
 }
 
 export function getAlertSettings(signal?: AbortSignal) {

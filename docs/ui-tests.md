@@ -64,6 +64,7 @@ python scripts/seed_demo.py --out output/ui-demo.json
 | `test_forward_ui.py` | Vị thế seed đạt quy tắc chốt lãi; thêm vị thế giả định có quy tắc; chốt vị thế có ghi chú |
 | `test_account_ui.py` | Công tắc Báo khi gần đạt giữ nguyên sau khi tải lại trang; tài khoản không gói thấy thẻ Cần gói dịch vụ ở Lọc cổ phiếu; chưa đăng nhập thì về `/dang-nhap` |
 | `test_broker_ui.py` | Kết nối DNSE ở `/tai-khoan/ket-noi` (hiện "…0001", ô secret biến mất), Đồng bộ DNSE ở Nắm giữ: dòng DEMO "Cập nhật" đã chọn, đồng bộ xong bảng hiện 1.500 cp; cuối test ngắt kết nối |
+| `test_theme_ui.py` | Giao diện (#73): mở Cài đặt từ hàng tab, Tối mặc định; chọn Sáng thì `data-theme` và nền đổi ngay, tải lại vẫn Sáng; Theo hệ thống đổi theo `prefers-color-scheme`; cuối test trả về Tối. Biểu đồ ở `/co-phieu/DEMO` dựng lại khi đổi giao diện |
 | `test_menu_ui.py` | Menu trái (#71): ở `/` không có mục con của Danh mục; ở `/danh-muc/theo-doi` có Nắm giữ, Theo dõi, Giả lập mua bán (không admin nên không có Sổ lệnh), mục đang xem có `aria-current`; màn 390px không có mục con, hàng tab Danh mục vẫn dùng được |
 
 `tests/test_seed_demo.py` kiểm tra phần chặn database ở máy khác và việc chạy seed hai lần cho cùng một trạng thái. File này nằm trong `pytest -q`, không cần trình duyệt.

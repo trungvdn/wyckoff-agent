@@ -1,0 +1,64 @@
+"""Cài đặt giao diện (#73): Tối mặc định, Sáng áp ngay và giữ sau khi tải lại, Theo hệ thống theo máy, biểu đồ đổi màu."""
+from __future__ import annotations
+
+import re
+
+from playwright.sync_api import Page, expect
+
+LIGHT_BG = "rgb(244, 246, 248)"   # --color-bg của bộ Sáng
+DARK_BG = "rgb(11, 16, 21)"       # --color-bg của bộ Tối
+
+
+def _choose(page: Page, label: str) -> None:
+    with page.expect_response(lambda r: r.url.endswith("/api/account/settings") and r.request.method == "PUT"):
+        page.locator("label").filter(has_text=re.compile(rf"^{label}")).click()
+
+
+def _radio(page: Page, label: str):
+    return page.get_by_role("radio", name=re.compile(rf"^{label}"))
+
+
+def _body_bg(page: Page) -> str:
+    return page.evaluate("getComputedStyle(document.body).backgroundColor")
+
+
+def test_chon_giao_dien_sang_va_theo_he_thong(page: Page) -> None:
+    html = page.locator("html")
+    page.goto("/tai-khoan")
+    page.get_by_role("navigation", name="Tài khoản").get_by_role("link", name="Cài đặt").click()
+    page.wait_for_url("**/tai-khoan/cai-dat")
+    expect(_radio(page, "Tối")).to_be_checked()
+    expect(html).to_have_attribute("data-theme", "dark")
+    try:
+        _choose(page, "Sáng")
+        expect(html).to_have_attribute("data-theme", "light")
+        assert _body_bg(page) == LIGHT_BG
+        page.reload()                                         # cookie: server đặt bộ Sáng ngay từ đầu
+        expect(_radio(page, "Sáng")).to_be_checked()
+        assert page.evaluate("document.documentElement.dataset.theme") == "light"
+
+        _choose(page, "Theo hệ thống")
+        page.emulate_media(color_scheme="dark")
+        expect(html).to_have_attribute("data-theme", "dark")
+        page.emulate_media(color_scheme="light")
+        expect(html).to_have_attribute("data-theme", "light")
+        page.reload()
+        expect(html).to_have_attribute("data-theme-choice", "system")
+        expect(html).to_have_attribute("data-theme", "light")
+    finally:
+        page.emulate_media(color_scheme="dark")
+        if not _radio(page, "Tối").is_checked():
+            _choose(page, "Tối")                              # trả về như cũ cho lần chạy sau
+    expect(html).to_have_attribute("data-theme", "dark")
+    assert _body_bg(page) == DARK_BG
+
+
+def test_bieu_do_dung_lai_khi_doi_giao_dien(page: Page) -> None:
+    """Biểu đồ canvas đọc màu từ biến CSS lúc dựng: đổi giao diện thì dựng lại (canvas cũ bị gỡ), không cần tải trang."""
+    page.goto("/co-phieu/DEMO")
+    chart = page.get_by_role("img", name=re.compile("^Biểu đồ nến DEMO"))
+    expect(chart.locator("canvas").first).to_be_attached()
+    chart.evaluate("el => { window.__oldCanvas = el.querySelector('canvas'); }")
+    page.evaluate("document.documentElement.setAttribute('data-theme-choice', 'light'); window.__applyTheme()")
+    expect(page.locator("html")).to_have_attribute("data-theme", "light")
+    page.wait_for_function("!document.contains(window.__oldCanvas) && document.querySelector('[role=img] canvas') !== null")

@@ -8,7 +8,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ADMIN_HREF, BILLING_HREF } from "@/lib/market";
+import { ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SETTINGS_HREF, ADMIN_HREF, BILLING_HREF } from "@/lib/market";
 import type { Subscription } from "@/lib/types";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -165,6 +165,9 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
             </MenuLink>
             <MenuLink href={ACCOUNT_NOTIFY_HREF} active={pathname === ACCOUNT_NOTIFY_HREF} icon={<svg {...ICON}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>}>
               Thông báo
+            </MenuLink>
+            <MenuLink href={ACCOUNT_SETTINGS_HREF} active={pathname === ACCOUNT_SETTINGS_HREF} icon={<svg {...ICON}><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" /></svg>}>
+              Cài đặt
             </MenuLink>
             {isAdmin && (
               <MenuLink href={ADMIN_HREF} active={pathname === ADMIN_HREF} icon={<svg {...ICON}><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6Z" /><polyline points="9 12 11 14 15 10" /></svg>}>

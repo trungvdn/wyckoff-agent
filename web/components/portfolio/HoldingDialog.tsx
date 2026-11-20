@@ -167,7 +167,7 @@ export function HoldingDialog({ initial, onClose, onSaved }: { initial: DialogVa
               <Button
                 disabled={saving}
                 onClick={() => void run(() => deleteHolding(symbol))}
-                className="bg-neg! text-[#2A0B0B]! hover:enabled:opacity-90"
+                className="bg-neg! text-on-neg! hover:enabled:opacity-90"
               >
                 Xóa
               </Button>

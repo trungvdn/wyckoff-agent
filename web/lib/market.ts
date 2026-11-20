@@ -65,6 +65,7 @@ export const BILLING_HREF = "/goi-dang-ky";
 export const ACCOUNT_HREF = "/tai-khoan";
 export const ACCOUNT_NOTIFY_HREF = "/tai-khoan/thong-bao";
 export const ACCOUNT_BROKER_HREF = "/tai-khoan/ket-noi";
+export const ACCOUNT_SETTINGS_HREF = "/tai-khoan/cai-dat";   // cài đặt cá nhân (#73)
 /** Trang quản trị (#42): chỉ admin thấy mục này trên menu, API trả 403 với người khác. */
 export const ADMIN_HREF = "/quan-tri";
 /** Điều khoản, quyền riêng tư, miễn trừ (#40): xem được khi chưa đăng nhập. */
