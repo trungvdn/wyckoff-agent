@@ -21,7 +21,8 @@ COPY config ./config
 COPY wyckoff ./wyckoff
 # scan_market.py, send_alerts.py: chạy theo lịch trên VM bằng `exec api ... --no-update`
 # (deploy/wyckoff-scan.timer, deploy/wyckoff-alerts.timer; docs/screener.md, docs/alerts.md)
-COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py ./scripts/
+# sync_macro.py theo deploy/wyckoff-macro.timer, check_macro.py thử nguồn vĩ mô bằng tay (#83, docs/macro.md)
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py scripts/sync_macro.py scripts/check_macro.py ./scripts/
 
 USER app
 EXPOSE 8000

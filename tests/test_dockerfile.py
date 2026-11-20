@@ -16,3 +16,14 @@ def test_scripts_copied_into_image_are_not_dockerignored():
     assert copied, "Dockerfile không còn chép script nào: sửa test"
     assert [s for s in copied if s not in allowed] == [], "thêm dòng !scripts/... vào .dockerignore"
     assert all(re.fullmatch(r"scripts/\w+\.py", s) for s in copied)
+
+
+def test_scripts_run_by_systemd_units_are_in_image():
+    """Unit systemd chạy `exec api python scripts/X.py` trong container: X phải được chép vào image (lỗi #83: sync_macro.py)."""
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    copied = {src for line in dockerfile.splitlines() if line.startswith("COPY ")
+              for src in line.split()[1:-1] if src.startswith("scripts/")}
+    used = {m for unit in (ROOT / "deploy").glob("*.service")
+            for m in re.findall(r"exec -T api python (scripts/\w+\.py)", unit.read_text(encoding="utf-8"))}
+    assert used, "không tìm thấy unit nào chạy script trong container: sửa test"
+    assert sorted(used - copied) == [], "thêm script vào lệnh COPY của Dockerfile và dòng !scripts/... của .dockerignore"

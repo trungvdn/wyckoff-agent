@@ -10,5 +10,7 @@
 !scripts/invite.py
 !scripts/scan_market.py
 !scripts/send_alerts.py
+!scripts/sync_macro.py
+!scripts/check_macro.py
 **/__pycache__
 **/*.pyc
