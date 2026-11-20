@@ -2,7 +2,9 @@
 
 /* Token thiết kế (giữ nguyên giá trị của bản HTML/CSS). Tailwind sinh tiện ích theo tên:
    bg-surface, text-muted, border-line, font-mono, animate-shimmer...
-   `static`: luôn xuất biến CSS, vì biểu đồ canvas đọc màu trực tiếp từ các biến này. */
+   `static`: luôn xuất biến CSS, vì biểu đồ canvas đọc màu trực tiếp từ các biến này.
+   Giá trị dưới đây là bộ Tối (mặc định); bộ Sáng (#73) ghi đè cùng tên ở `:root[data-theme="light"]` cuối file.
+   Thêm token mới thì thêm giá trị Sáng tương ứng. */
 @theme static {
   --color-bg: #0B1015;
   --color-surface: #121A21;
@@ -19,6 +21,7 @@
   --color-pos-hover: #5EEAD4;
   --color-pos-dim: #1F6F67;
   --color-on-pos: #062A26;
+  --color-on-neg: #2A0B0B;       /* chữ trên nền neg (nút Xóa, nhãn Chốt lỗ) */
   --color-pos-soft: #12332F;     /* nền mục đang chọn, nhãn xu hướng tăng */
   --color-neg-soft: #2E1A1D;     /* nền nhãn xu hướng giảm */
   --color-event: #F5B841;        /* sự kiện Wyckoff */
@@ -64,6 +67,52 @@
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+}
+
+/* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
+   Theo hệ thống); lúc in cũng dùng bộ này. Màu tín hiệu đậm hơn bộ Tối để chữ đủ tương phản trên nền trắng. */
+@layer base {
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --color-bg: #F4F6F8;
+    --color-surface: #FFFFFF;
+    --color-sunken: #F0F3F6;
+    --color-raised: #E8EDF1;
+    --color-line: #D9E0E6;
+    --color-line-strong: #C3CDD6;
+    --color-grid: #EDF1F4;
+    --color-fg: #0F1A22;
+    --color-fg-2: #2B3A46;
+    --color-muted: #4F5E6A;
+    --color-faint: #63717D;
+    --color-pos: #0E7F74;
+    --color-pos-hover: #0A5F57;
+    --color-pos-dim: #8CCFC6;
+    --color-on-pos: #FFFFFF;
+    --color-on-neg: #FFFFFF;
+    --color-pos-soft: #DDF2EF;
+    --color-neg-soft: #FBE5E5;
+    --color-event: #9A6208;
+    --color-market-ema-fast: #4D7C0F;
+    --color-market-ema-slow: #DB2777;
+    --color-ema-fast: #1D74B8;
+    --color-ema-slow: #8A4FC4;
+    --color-event-dim: #E2BE70;
+    --color-event-soft: #FBF1DA;
+    --color-neg: #C53030;
+    --color-neg-dim: #EAA9A9;
+    --color-vol: #B7C3CD;
+    --color-pending: #DCE3E9;
+    --color-range: #C9ECE8;
+
+    --color-phase-a: #D97706;
+    --color-phase-b: #64748B;
+    --color-phase-c: #059669;
+    --color-phase-d: #0284C7;
+    --color-phase-e: #4F46E5;
+    --color-phase-invalid: #DC2626;
+    --color-phase-potential: #9333EA;
+  }
 }
 
 @layer base {

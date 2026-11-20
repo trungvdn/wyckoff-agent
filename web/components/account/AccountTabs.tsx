@@ -1,15 +1,16 @@
 "use client";
 
-// Trang Tài khoản (#50): Tổng quan, Thông báo, Kết nối DNSE (#19); Gói dịch vụ giữ trang riêng (/goi-dang-ky).
+// Trang Tài khoản (#50): Tổng quan, Thông báo, Kết nối DNSE (#19), Cài đặt (#73); Gói dịch vụ giữ trang riêng (/goi-dang-ky).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
-import { ACCOUNT_BROKER_HREF, ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, BILLING_HREF } from "@/lib/market";
+import { ACCOUNT_BROKER_HREF, ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SETTINGS_HREF, BILLING_HREF } from "@/lib/market";
 
 const TABS = [
   { href: ACCOUNT_HREF, label: "Tổng quan" },
   { href: ACCOUNT_NOTIFY_HREF, label: "Thông báo" },
   { href: ACCOUNT_BROKER_HREF, label: "Kết nối DNSE" },
+  { href: ACCOUNT_SETTINGS_HREF, label: "Cài đặt" },
   { href: BILLING_HREF, label: "Gói dịch vụ" },
 ];
 

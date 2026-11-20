@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, submitExercise } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtPrice, fmtVolume } from "@/lib/format";
+import { useTheme } from "@/lib/useTheme";
 import { COURSE_HREF, courseHref, exercisesHref, symbolHref } from "@/lib/market";
 import type { Exercise, ExerciseAnswer, ExerciseKind, ExerciseMark, ExerciseResult, RevisionChange } from "@/lib/types";
 
@@ -49,6 +50,7 @@ export function ExerciseView({ courseId, exercise: x }: { courseId: string; exer
   const [marks, setMarks] = useState<ExerciseMark[]>([]);
   const [cursor, setCursor] = useState<number | null>(null);
   const [hover, setHover] = useState<number | null>(null);
+  const theme = useTheme();   // đổi giao diện (#73): dựng lại biểu đồ với màu mới
   const [result, setResult] = useState<ExerciseResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -135,7 +137,7 @@ export function ExerciseView({ courseId, exercise: x }: { courseId: string; exer
       chart.remove();
       chartRef.current = candlesRef.current = markersRef.current = null;
     };
-  }, [x.bars]);
+  }, [x.bars, theme]);
 
   // Sau khi nộp: trục thời gian hiện ngày thật
   useEffect(() => {
@@ -180,7 +182,7 @@ export function ExerciseView({ courseId, exercise: x }: { courseId: string; exer
           return m;
         }),
     );
-  }, [marks, result, cursor]);
+  }, [marks, result, cursor, theme]);
 
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = { ArrowLeft: -1, ArrowRight: 1, PageUp: -20, PageDown: 20 }[e.key];

@@ -68,7 +68,7 @@ export function RuleBadges({ row }: { row: { exit: Record<"profit" | "loss", { r
   return (
     <>
       {profit.ready && <span className={cx(base, "bg-pos text-on-pos")}><ReadyIcon size={12} />Chốt lãi</span>}
-      {loss.ready && <span className={cx(base, "bg-neg text-[#2A0B0B]")}><ReadyIcon size={12} />Chốt lỗ</span>}
+      {loss.ready && <span className={cx(base, "bg-neg text-on-neg")}><ReadyIcon size={12} />Chốt lỗ</span>}
       {profit.near && <span className={nearBadge}><WarnIcon size={12} />Gần chốt lãi</span>}
       {loss.near && <span className={nearBadge}><WarnIcon size={12} />Gần chốt lỗ</span>}
     </>
@@ -84,7 +84,7 @@ function StatusChip({ rule, groupReady }: { rule: RuleItem; groupReady: boolean 
     const text = rule.fresh ? "Vừa đạt" : "Đạt";
     if (!groupReady) return <span className={cx(CHIP, "border-muted text-fg")}>{text}</span>;
     return (
-      <span className={cx(CHIP, rule.side === "profit" ? "border-pos bg-pos text-on-pos" : "border-neg bg-neg text-[#2A0B0B]")}>
+      <span className={cx(CHIP, rule.side === "profit" ? "border-pos bg-pos text-on-pos" : "border-neg bg-neg text-on-neg")}>
         <ReadyIcon size={13} />{text} {rule.side === "profit" ? "chốt lãi" : "chốt lỗ"}
       </span>
     );
