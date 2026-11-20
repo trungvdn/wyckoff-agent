@@ -58,7 +58,9 @@ def test_default_config_stays_high_low_v3_uses_close() -> None:
                   sc_multi_bars=0, sc_multi_last_vol_ratio=0.0, sc_multi_total_vol_ratio=0.0, sc_multi_raw_volume=False,
                   sc_undercut_reclaim=False, sc_low_vol_min_ratio=0.0, ar_extend_min_atr=0.0,
                   st_spring_conflict=False, sc_in_range_spring=False)
-    assert replace(v3, ranges=Config().ranges, revision=off) == Config()
+    # Từ 20/11/2026 (#46) v3 lấy giá thẳng từ DNSE: chỉ khóa data.provider khác, engine không đổi
+    assert v3.data.provider == "dnse"
+    assert replace(v3, ranges=Config().ranges, revision=off, data=replace(v3.data, provider=Config().data.provider)) == Config()
     assert v3.revision.early_penetration and not Config().revision.early_penetration
 
 

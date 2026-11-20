@@ -9,7 +9,7 @@ Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python t
 - Code, comment, tài liệu và giao diện viết tiếng Việt; thuật ngữ Wyckoff giữ tiếng Anh (SC, AR, Spring, SOS...).
 - Số hiển thị kiểu Việt Nam (`1.725,36`, `06/11/2026`), giá tính bằng nghìn đồng (đã điều chỉnh).
 - Máy chạy Windows. Mã `DEMO` dùng dữ liệu tổng hợp (`wyckoff/synthetic.py`) nên test và demo chạy không cần mạng.
-- Dữ liệu lấy qua `vnstock` 6 (Open API công ty chứng khoán, nguồn DNSE dự phòng SSI), cần khóa đặt bằng `vnstock-oapi keys set <nguồn>`; bản 6 không còn `Quote`, `Listing`, nguồn VCI, KBS. Gói đang bị PyPI cách ly; server chỉ đọc CSV trong `cache/`.
+- Giá ngày lấy thẳng từ DNSE Open API (`wyckoff/data/dnse_ohlc.py`, `data.provider: dnse` trong `config/v3.yaml`, #46) bằng khóa market data `WYCKOFF_DNSE_MD_*` trong `.env`, dùng chung với nến realtime #70. `vnstock` 6 chỉ còn là dự phòng và nguồn của `Config()` / `backtest.py` (khóa đặt bằng `vnstock-oapi keys set <nguồn>`); gói đang bị PyPI cách ly. Server chỉ đọc CSV trong `cache/` ([docs/data-source.md](docs/data-source.md#nguồn-dnse-trực-tiếp)).
 
 ## Lệnh
 
@@ -33,7 +33,8 @@ python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/sync_course.py --host user@server [--no-video]  # đẩy tài liệu, slide, quiz, video khóa học lên server (docs/deploy.md#khóa-học)
 python scripts/rotate_data_key.py --dry-run   # mã hóa lại token của người dùng sau khi đổi WYCKOFF_DATA_KEY (docs/database.md#đổi-khóa-dữ-liệu)
 sudo WYCKOFF_KEYVAULT=<vault> python3 scripts/keyvault_secrets.py --dry-run  # trên VM Azure: khóa từ Key Vault ra /run/wyckoff/secrets (docs/deploy.md#khóa-trong-key-vault)
-python scripts/check_vnstock.py HPG --compare-cache  # khóa từng nguồn, độ phủ, độ khớp với cache/
+python scripts/check_dnse_data.py HPG FPT VNINDEX  # nguồn DNSE trực tiếp (#46): khóa, độ phủ, độ khớp với cache/
+python scripts/check_vnstock.py HPG --compare-cache  # vnstock (dự phòng): khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in
 python scripts/forward_test_ready.py --no-update  # chỉ in vị thế giả định đang đạt tiêu chí Chốt lãi / Chốt lỗ của trang Giả lập mua bán (#60), không ghi, không có lịch

@@ -3,6 +3,11 @@
 # Từ 16/11/2026 (#52): biên range là High cao nhất, Low thấp nhất của cửa sổ (Structural Boundary); cửa sổ vẫn tìm bằng pivot của close.
 # Từ 16/11/2026 (docs/stage-definitions.md#biên-lai-đo-16112026): biên lai, support theo close thấp nhất (bỏ râu dưới bị từ chối),
 # resistance giữ High cao nhất.
+# Từ 20/11/2026 (#46, docs/data-source.md#nguồn-dnse-trực-tiếp): giá lấy thẳng từ DNSE Open API bằng khóa market data
+# (WYCKOFF_DNSE_MD_*); vnstock chỉ còn là dự phòng nếu máy có cài. Config() và default.yaml vẫn dùng vnstock.
+data:
+  provider: dnse
+  vnstock_fallback: true
 ranges:
   pivot_source: close
   boundary: close_support

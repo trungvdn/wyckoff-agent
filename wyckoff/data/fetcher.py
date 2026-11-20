@@ -1,4 +1,7 @@
-"""Lấy dữ liệu OHLCV ngày từ vnstock 6 và chuẩn hóa.
+"""Lấy dữ liệu OHLCV ngày và chuẩn hóa: DNSE Open API trực tiếp (`data.provider: dnse`, #46) hoặc vnstock 6.
+
+`price_source` / `index_price_source` chọn nguồn theo `DataConfig.provider`. Với `dnse`, nguồn chính là
+`wyckoff/data/dnse_ohlc.py`; vnstock (nếu có cài và `vnstock_fallback`) chỉ là dự phòng khi DNSE lỗi.
 
 vnstock 6 (từ 11/2026) chỉ lấy dữ liệu qua Open API chính thức của công ty chứng khoán
 (`dnse`, `ssi`, `tcbs`, `fhsc`), mỗi nguồn cần khóa riêng của người dùng
@@ -14,10 +17,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Callable
+from typing import TYPE_CHECKING, Callable
 from zoneinfo import ZoneInfo
 
 import pandas as pd
+
+if TYPE_CHECKING:
+    from wyckoff.config import DataConfig
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +91,7 @@ class Strategy:
     name: str
     fetch: OHLCVSource
     source: str = ""        # nguồn của chiến lược: thiếu khóa thì bỏ qua các chiến lược cùng nguồn
+    final: bool = False     # có dữ liệu là dùng luôn dù không phủ từ start (mã niêm yết muộn): nguồn chính thức
 
 
 # Lỗi vnstock 6 (thuộc tính `kind`) mà thử lại cùng nguồn không giúp được: thiếu khóa, sai khóa, nguồn bị tắt
@@ -121,12 +128,12 @@ def fetch_with_fallback(
             errors.append(f"{st.name}: rỗng")
             continue
         logger.info("Chiến lược '%s': %d phiên, %s -> %s", st.name, len(df), df.index[0].date(), df.index[-1].date())
-        if covers(df, start, tolerance_days):
+        if st.final or covers(df, start, tolerance_days):
             return df
         if best is None or df.index[0] < best[1].index[0]:
             best = (st.name, df)
     if best is None:
-        hint = f" {KEY_HINT}." if skipped else ""
+        hint = f" {KEY_HINT}." if skipped - {DNSE_API} else ""
         raise RuntimeError(f"Không lấy được dữ liệu {symbol}. " + " | ".join(errors) + hint)
     logger.warning(
         "%s: không chiến lược nào phủ từ %s; dùng '%s' (từ %s). Kiểm tra nguồn và khóa vnstock "
@@ -229,6 +236,48 @@ def vnstock_source(
 
     def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
         return fetch_with_fallback(symbol, start, end, strategies, tolerance_days)
+
+    return _fetch
+
+
+DNSE_API = "dnse_api"   # nhãn nguồn của DNSE trực tiếp, khác "dnse" của vnstock
+
+
+def _vnstock_installed() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("vnstock") is not None
+
+
+def price_source(cfg: "DataConfig") -> OHLCVSource:
+    """Nguồn cổ phiếu theo cấu hình: `dnse` thì DNSE trực tiếp, dự phòng vnstock; còn lại vnstock như cũ."""
+    if cfg.provider != "dnse":
+        return vnstock_source(cfg.source, cfg.fallback_sources, cfg.chunk_days, cfg.coverage_tolerance_days)
+    from wyckoff.data.dnse_ohlc import dnse_ohlcv
+
+    strategies = [Strategy("DNSE /price/ohlc", dnse_ohlcv("STOCK"), DNSE_API, final=True)]
+    if cfg.vnstock_fallback and _vnstock_installed():
+        strategies += _strategies(_equity_ohlcv, "Market.equity.ohlcv", (cfg.source, *cfg.fallback_sources), cfg.chunk_days)
+
+    def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
+        return fetch_with_fallback(symbol, start, end, strategies, cfg.coverage_tolerance_days)
+
+    return _fetch
+
+
+def index_price_source(cfg: "DataConfig", index_source: str = "DNSE") -> OHLCVSource:
+    """Nguồn chỉ số theo cấu hình, cùng thứ tự như `price_source` (`type=INDEX` với DNSE trực tiếp)."""
+    if cfg.provider != "dnse":
+        return vnstock_index_source(index_source, cfg.chunk_days, cfg.coverage_tolerance_days,
+                                    fallback_sources=cfg.fallback_sources)
+    from wyckoff.data.dnse_ohlc import dnse_ohlcv
+
+    strategies = [Strategy("DNSE /price/ohlc INDEX", dnse_ohlcv("INDEX"), DNSE_API, final=True)]
+    if cfg.vnstock_fallback and _vnstock_installed():
+        strategies += _strategies(_index_ohlcv, "Market.index.ohlcv", (index_source, *cfg.fallback_sources), cfg.chunk_days)
+
+    def _fetch(symbol: str, start: str, end: str) -> pd.DataFrame:
+        return fetch_with_fallback(symbol, start, end, strategies, cfg.coverage_tolerance_days)
 
     return _fetch
 

@@ -14,12 +14,12 @@ from wyckoff.data.cache import cache_path, load_cache, save_cache
 from wyckoff.data.fetcher import (
     OHLCVSource,
     RateLimitError,
+    price_source,
     check_adjustment,
     covers,
     drop_incomplete_today,
     normalize_ohlcv,
     validate_ohlcv,
-    vnstock_source,
 )
 
 logger = logging.getLogger(__name__)
@@ -89,9 +89,7 @@ def get_ohlcv(
         if synced is None or synced.empty:
             raise ValueError(f"Không có mã {symbol} trong dữ liệu đã đồng bộ")
         return synced.loc[pd.Timestamp(start):pd.Timestamp(end)]
-    source_fn = source_fn or vnstock_source(
-        cfg.source, cfg.fallback_sources, cfg.chunk_days, cfg.coverage_tolerance_days
-    )
+    source_fn = source_fn or price_source(cfg)
     cached = None if refresh else load_cache(path)
 
     def full_fetch() -> pd.DataFrame:
