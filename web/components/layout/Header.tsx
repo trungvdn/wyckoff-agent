@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useParams, usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
+import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
@@ -101,7 +102,7 @@ export function StatusPill() {
   );
 }
 
-/** Thanh trên nội dung: ô mã, khung thời gian và nút Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
+/** Thanh trên nội dung: ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
 export function Header() {
   const params = useParams<{ symbol?: string }>();
   const search = useSearchParams();
@@ -116,6 +117,7 @@ export function Header() {
       {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
       {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} />}
       {symbol && <TimeframeNav symbol={symbol} tf={tf} />}
+      {symbol && <TradeButtons key={symbol} symbol={symbol} />} {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh */}
       {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
     </header>

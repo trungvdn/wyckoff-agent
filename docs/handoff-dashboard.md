@@ -11,7 +11,8 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Sidebar (skip link, logo, menu Hôm nay / Thị trường / Danh mục (mục con Nắm giữ, Theo dõi, Giả lập mua bán, Sổ lệnh khi rộng từ 1280px và đang ở trang `/danh-muc/*`, #71) / Lọc cổ phiếu / Cổ phiếu / Khóa học, thẻ tài khoản) | `components/layout/Sidebar.tsx` | Client: đọc đường dẫn, `/api/auth/session`, `/api/subscription`, `/api/broker/dnse/trading` (chỉ admin, ở trang Danh mục) |
 | Thẻ tài khoản (#50): email, gói và số ngày còn lại; menu Tài khoản / Gói dịch vụ và hóa đơn / Thông báo / Quản trị / Đăng xuất | `components/account/AccountMenu.tsx` | Client |
 | Trang Tài khoản `/tai-khoan` (Tổng quan) và `/tai-khoan/thong-bao` | `app/tai-khoan/`, `components/account/*` | Server + client (đổi mật khẩu, đăng xuất thiết bị khác, cài đặt thông báo) |
-| Header (ô mã và khung thời gian ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx` | Client: đọc mã / khung từ URL |
+| Header (ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx`, `components/portfolio/TradeButtons.tsx` | Client: đọc mã / khung từ URL; `/api/broker/dnse/trading` cho nút Mua, Bán |
+| Hộp đặt lệnh (#72) và phần dùng chung với Sổ lệnh (#20): form, hộp xác nhận, OTP | `components/portfolio/OrderTicket.tsx` | Client |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
 | Dashboard (lưới 2/3 – 1/3, hàng dưới) | `components/dashboard/Dashboard.tsx` | Server |
@@ -50,7 +51,7 @@ mọi số hiển thị lấy từ API.
 ## Layout
 
 - Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên, thẻ tài khoản ở cuối; hẹp hơn thì thành logo, nút tài khoản tròn bên phải và hàng sáu tab ở đầu trang (điện thoại: hai hàng ba tab, chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
-- Mục con của Danh mục (#71): chỉ ở cột trái và chỉ mở khi đang ở `/danh-muc` hoặc `/danh-muc/*`, trang khác chỉ còn mục Danh mục. Thứ tự Nắm giữ, Theo dõi, Giả lập mua bán, Sổ lệnh; Sổ lệnh cùng điều kiện với tab của #20 (`GET /api/broker/dnse/trading` trả `enabled`: admin, máy chủ bật `WYCKOFF_DNSE_TRADING`) hoặc khi đang ở chính trang đó. Hook `useDnseTradingEnabled` (`lib/dnseTrading.ts`) nhớ kết quả trong lần tải trang, dùng chung cho menu và hàng tab. Màn hẹp dưới 1280px không có mục con: dùng hàng tab ở đầu trang Danh mục (`PortfolioTabs`, có cả Bộ quy tắc)
+- Mục con của Danh mục (#71): chỉ ở cột trái và chỉ mở khi đang ở `/danh-muc` hoặc `/danh-muc/*`, trang khác chỉ còn mục Danh mục. Thứ tự Nắm giữ, Theo dõi, Giả lập mua bán, Sổ lệnh; Sổ lệnh cùng điều kiện với tab của #20 (`GET /api/broker/dnse/trading` trả `enabled`: admin, máy chủ bật `WYCKOFF_DNSE_TRADING`) hoặc khi đang ở chính trang đó. Hook `useDnseTradingEnabled` (`lib/dnseTrading.ts`) nhớ kết quả trong lần tải trang, dùng chung cho menu, hàng tab và nút Mua, Bán của trang cổ phiếu (`useDnseTradingStatus`, #72). Màn hẹp dưới 1280px không có mục con: dùng hàng tab ở đầu trang Danh mục (`PortfolioTabs`, có cả Bộ quy tắc)
 - Container nội dung: `max-width: 1384px`, căn giữa phần còn lại, padding `24px 28px 32px`, khoảng cách khối `--sp-5` (20px).
 - Hàng chính: grid `minmax(0,2fr) minmax(0,1fr)`: biểu đồ (≈2/3) | cột phải (Pha hiện tại, Sự kiện).
 - Dưới biểu đồ: thẻ Kịch bản rộng hết hàng, rồi Hỏi Agent.
