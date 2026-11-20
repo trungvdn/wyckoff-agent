@@ -109,6 +109,15 @@ class Settings:
     # Đặt lệnh qua DNSE (#20): chỉ admin, tắt mặc định. Ngoài Sandbox (sb-openapi) phải có thêm WYCKOFF_DNSE_TRADING_LIVE=1
     dnse_trading: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING").strip() == "1")
     dnse_trading_live: bool = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_TRADING_LIVE").strip() == "1")
+    # Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin, tắt mặc định. Khóa production của chủ hệ thống
+    # chỉ để stream market data, tách khỏi khóa Sandbox của người dùng; repr=False để khóa không lọt vào log
+    realtime: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME").strip() == "1")
+    dnse_md_api_key: str = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_MD_API_KEY").strip(), repr=False)
+    dnse_md_api_secret: str = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_MD_API_SECRET").strip(), repr=False)
+    dnse_md_ws_url: str = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_MD_WS_URL").strip()
+                                or "wss://ws-openapi.dnse.com.vn/v1/stream?encoding=json")
+    dnse_md_base_url: str = field(default_factory=lambda: (_auth_env("WYCKOFF_DNSE_MD_BASE_URL").strip()
+                                                           or "https://openapi.dnse.com.vn").rstrip("/"))
 
 
 def database(settings: Settings) -> Database:

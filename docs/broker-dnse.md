@@ -251,7 +251,11 @@ nhật ký chứng minh khi DNSE hỏi:
 **Còn lại trước khi code:** nguồn ảnh chụp nến khi mở trang; cách nối giá chưa điều chỉnh vào biểu đồ đã điều chỉnh; hỏi
 DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
 
-### Thiết kế (chờ duyệt, 20/11/2026)
+### Thiết kế (duyệt ngày 20/11/2026)
+
+Đã làm phần server (PR 1): `wyckoff/realtime.py`, hai route ở bảng dưới, bảng `realtime_sessions`, test ở
+`tests/test_realtime.py`. Chạy thử với khóa production ngày 20/11/2026 lúc 11:25: ảnh chụp REST và nến từ WebSocket khớp
+nhau (HPG mở 20,3, cao 20,45, thấp 20,15). Còn giao diện (PR 2) và đưa lên Azure (PR 3).
 
 **Luồng dữ liệu.**
 
@@ -284,8 +288,10 @@ tính. Ngày giờ trả theo ISO, giao diện định dạng bằng `lib/format
 
 **Hai vấn đề từ lần thử production:**
 
-- *Không có nến lúc mới subscribe.* Bước đầu khi code là thử REST của production để lấy ảnh chụp nến ngày; có thì
-  `RealtimeHub` lấy một lần lúc bắt đầu xem mã. Không có thì trả `waiting` tới lệnh khớp đầu tiên.
+- *Không có nến lúc mới subscribe.* REST `/price/ohlc` của production (thử ngày 20/11/2026) trả nến ngày tới hết hôm
+  qua, chưa có hôm nay, nhưng có nến 1 phút của hôm nay. `RealtimeHub.prime` lấy nến 1 phút từ 09:00 rồi gộp (mở cửa
+  phút đầu, đóng cửa phút cuối, volume cộng dồn), một lần mỗi mã mỗi ngày, cùng giá tham chiếu `basicPrice` của
+  `GET /price/{mã}/secdef` (bảng G1, nghìn đồng). Không lấy được thì `waiting` tới lệnh khớp đầu tiên.
 - *Giá chưa điều chỉnh.* Ngày bình thường giá realtime và `cache/` (lấy sau 15:00 hôm trước) cùng mặt bằng giá. Ngày
   giao dịch không hưởng quyền thì lịch sử trong `cache/` còn ở mặt bằng cũ tới lần đồng bộ sau. Có giá tham chiếu (từ `security_definition`
   hoặc REST) thì so với giá đóng cửa cuối trong `cache/`: lệch quá một bước giá thì trả `held`, không vẽ nến và ghi chú
