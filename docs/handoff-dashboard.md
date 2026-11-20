@@ -316,7 +316,7 @@ Tab trong `/thi-truong` (`app/thi-truong/layout.tsx`, `components/macro/MarketTa
 
 | Khối | Nội dung | Ghi chú |
 |---|---|---|
-| Thẻ chỉ số | Tên, kỳ, giá trị, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, mô tả ("Cao nhất 24 tháng, tăng 5 tháng liên tiếp"), nguồn và ngày công bố ("khoảng" khi là ước tính). Là nút `aria-pressed`, bấm để chọn chỉ số cho biểu đồ | "triệu USD" hiển thị thành tỷ USD; thay đổi của chỉ số % ghi "điểm %". Mặc định chọn chỉ số đầu tiên có từ hai kỳ |
+| Thẻ chỉ số | Tên, kỳ, giá trị, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, mô tả ("Cao nhất 24 tháng, tăng 5 tháng liên tiếp"), nguồn và ngày công bố ("khoảng" khi là ước tính). Là nút `aria-pressed`, bấm để chọn chỉ số cho biểu đồ | "triệu USD" hiển thị thành tỷ USD; thay đổi của chỉ số % ghi "điểm %". Mặc định chọn chỉ số đầu tiên có từ hai kỳ. Chỉ số giữ mức (`step`, lãi suất tái cấp vốn): đầu thẻ ghi "Hiện hành", dòng dưới giá trị "Áp dụng từ dd/mm/yyyy", mô tả "Giữ nguyên N tháng", biểu đồ bậc thang |
 | Biểu đồ | Đường theo tháng (theo quý với GDP), cột theo năm; năm chưa đủ kỳ trong khoảng tô `macro-dim`. Khoảng: 12 tháng, 3, 5 (mặc định), 10 năm, Tất cả, hoặc ô Từ / đến (`input type=month`) | Theo năm, nút khoảng bắt đầu từ tháng 1 để năm đầu đủ kỳ |
 | Bốn ô số | Kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi trong khoảng | Theo năm chỉ tính năm đủ kỳ, có ghi chú dưới biểu đồ |
 

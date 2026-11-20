@@ -50,6 +50,9 @@ class Series:
 
 SERIES: dict[str, Series] = {s.key: s for s in [
     Series("vn_central_rate", "Tỷ giá trung tâm USD/VND", "vn", "VND", "D", "end", ("sbv",), 0),
+    # Lãi suất NHNN (sbv.gov.vn/lãi-suất1): tái cấp vốn lưu mỗi lần đổi, liên ngân hàng qua đêm theo ngày làm việc
+    Series("vn_refi_rate", "Lãi suất tái cấp vốn", "vn", "%", "D", "end", ("sbv",), 0),
+    Series("vn_interbank_on", "Liên ngân hàng qua đêm", "vn", "%", "D", "avg", ("sbv",), 0),
     Series("vn_usd_avg", "USD/VND bình quân tháng", "vn", "VND", "M", "avg", ("imf",), 75),
     Series("vn_cpi_yoy", "CPI so cùng kỳ", "vn", "%", "M", "avg", ("nso", "imf"), 6),
     Series("vn_exports", "Xuất khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),

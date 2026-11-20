@@ -60,8 +60,8 @@ export function macroNote(c: MacroIndicator): string | null {
   const parts: string[] = [];
   if (c.extreme) parts.push(`${c.extreme.kind === "max" ? "Cao nhất" : "Thấp nhất"} ${c.extreme.n} ${word}`);
   if (c.streak && c.streak.n >= 2) {
-    const dir = { up: "Tăng", down: "Giảm", flat: "Đi ngang" }[c.streak.dir];
-    parts.push(`${parts.length ? dir.toLowerCase() : dir} ${c.streak.n} ${word} liên tiếp`);
+    const dir = { up: "Tăng", down: "Giảm", flat: c.step ? "Giữ nguyên" : "Đi ngang" }[c.streak.dir];
+    parts.push(`${parts.length ? dir.toLowerCase() : dir} ${c.streak.n} ${word}${c.step ? "" : " liên tiếp"}`);
   }
   return parts.length ? parts.join(", ") : null;
 }

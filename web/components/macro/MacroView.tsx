@@ -61,17 +61,24 @@ function IndicatorCard({ c, selected, onSelect }: { c: MacroIndicator; selected:
     >
       <span className="flex items-baseline justify-between gap-2">
         <span className="text-sm font-semibold text-fg">{c.name}</span>
-        {c.latest && <span className="text-xs whitespace-nowrap text-muted">{macroPeriodLong(c.latest.period, c.freq)}</span>}
+        {c.latest && <span className="text-xs whitespace-nowrap text-muted">{c.step ? "Hiện hành" : macroPeriodLong(c.latest.period, c.freq)}</span>}
       </span>
       {c.latest ? (
         <>
           <span className="flex items-center justify-between gap-3">
             <span className="flex shrink-0 flex-col gap-1">
               <span className="font-mono text-2xl leading-tight font-semibold whitespace-nowrap tabular-nums">{macroValue(c.latest.value, c.unit)}</span>
-              <span className="text-xs text-fg-2">
-                <span className="font-mono tabular-nums">{macroChange(c.change, c.change_kind, c.unit)}</span>
-                {c.prev && <span className="text-muted"> so với {macroPeriod(c.prev.period, c.freq)}</span>}
-              </span>
+              {c.step ? (
+                <span className="text-xs text-fg-2">
+                  Áp dụng từ {fmtDate(c.latest.period)}
+                  {c.change != null && <span className="text-muted"> ({macroChange(c.change, c.change_kind, c.unit)} so với mức trước)</span>}
+                </span>
+              ) : (
+                <span className="text-xs text-fg-2">
+                  <span className="font-mono tabular-nums">{macroChange(c.change, c.change_kind, c.unit)}</span>
+                  {c.prev && <span className="text-muted"> so với {macroPeriod(c.prev.period, c.freq)}</span>}
+                </span>
+              )}
             </span>
             <Spark values={c.spark} label={`Diễn biến ${c.spark.length} ${word} gần nhất của ${c.name}`} />
           </span>
