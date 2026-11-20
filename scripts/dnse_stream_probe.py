@@ -26,6 +26,7 @@ from collections import defaultdict
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -186,6 +187,9 @@ def main() -> int:
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
             stream.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252, không in được tiếng Việt
+    # Nạp .env trước khi dựng argparse: mặc định của --url đọc WYCKOFF_DNSE_WS_URL; nạp sau thì khóa Sandbox
+    # bị gửi tới WebSocket production và nhận AUTH_FAILED (20/11/2026)
+    load_env_file(ROOT / ".env")
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("symbols", nargs="*", default=["HPG", "VNM", "FPT"], help="mã cổ phiếu (mặc định HPG VNM FPT)")
     p.add_argument("--seconds", type=int, default=90, help="thời gian nghe (mặc định 90)")
@@ -195,11 +199,11 @@ def main() -> int:
     args = p.parse_args()
     args.symbols = [s.upper() for s in args.symbols]
 
-    load_env_file(ROOT / ".env")
     api_key, api_secret = os.environ.get("WYCKOFF_DNSE_API_KEY", ""), os.environ.get("WYCKOFF_DNSE_API_SECRET", "")
     if not api_key or not api_secret:
         print("Thiếu WYCKOFF_DNSE_API_KEY hoặc WYCKOFF_DNSE_API_SECRET trong môi trường hoặc .env", file=sys.stderr)
         return 2
+    print(f"Máy chủ: {urlparse(args.url).hostname}")
     now = datetime.now(TZ)
     if now.weekday() >= 5 or not (9 <= now.hour < 15):
         print(f"Lưu ý: bây giờ là {now:%H:%M %d/%m/%Y}, ngoài giờ giao dịch nên có thể không có nến nào.\n")
