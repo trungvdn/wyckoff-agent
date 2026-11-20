@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from wyckoff import macro_sources as ms
 from wyckoff.macro import Observation
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,7 +29,7 @@ def test_thieu_khoa_fred_khong_tinh_la_loi(cm, monkeypatch, tmp_path):
     monkeypatch.delenv("WYCKOFF_FRED_API_KEY", raising=False)
     monkeypatch.setattr(cm, "ENV_FILE", tmp_path / ".env")
     checks = cm.check_fred(date(2026, 11, 20))
-    assert len(checks) == 6
+    assert len(checks) == len(ms.FRED_SERIES)
     assert all(c.status == "thieu-khoa" and not c.failed for c in checks)
 
 

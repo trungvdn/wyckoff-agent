@@ -53,6 +53,11 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     # Lãi suất NHNN (sbv.gov.vn/lãi-suất1): tái cấp vốn lưu mỗi lần đổi, liên ngân hàng qua đêm theo ngày làm việc
     Series("vn_refi_rate", "Lãi suất tái cấp vốn", "vn", "%", "D", "end", ("sbv",), 0),
     Series("vn_interbank_on", "Liên ngân hàng qua đêm", "vn", "%", "D", "avg", ("sbv",), 0),
+    Series("vn_rediscount_rate", "Lãi suất tái chiết khấu", "vn", "%", "D", "end", ("sbv",), 0),
+    Series("vn_interbank_1w", "Liên ngân hàng 1 tuần", "vn", "%", "D", "avg", ("sbv",), 0),
+    Series("vn_interbank_1m", "Liên ngân hàng 1 tháng", "vn", "%", "D", "avg", ("sbv",), 0),
+    # PMI sản xuất của S&P Global: nhập tay (trang công bố chặn truy cập tự động), docs/macro.md#pmi
+    Series("vn_pmi", "PMI sản xuất", "vn", "điểm", "M", "avg", ("spglobal",), 2),
     Series("vn_usd_avg", "USD/VND bình quân tháng", "vn", "VND", "M", "avg", ("imf",), 75),
     Series("vn_cpi_yoy", "CPI so cùng kỳ", "vn", "%", "M", "avg", ("nso", "imf"), 6),
     Series("vn_exports", "Xuất khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),
@@ -64,6 +69,13 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("us_cpi_index", "CPI Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
     Series("brent", "Dầu Brent", "world", "USD/thùng", "D", "avg", ("fred",), 7),
     Series("usd_broad", "Chỉ số USD (rộng)", "world", "chỉ số", "D", "end", ("fred",), 7),
+    Series("wti", "Dầu WTI", "world", "USD/thùng", "D", "avg", ("fred",), 7),
+    Series("eur_usd", "EUR/USD", "world", "USD", "D", "avg", ("fred",), 7),
+    Series("usd_cny", "USD/CNY", "world", "CNY", "D", "avg", ("fred",), 7),
+    Series("usd_jpy", "USD/JPY", "world", "JPY", "D", "avg", ("fred",), 7),
+    Series("us_3m", "Lợi suất TP Mỹ 3 tháng", "world", "%", "D", "avg", ("fred",), 1),
+    Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("fred",), 7),
+    Series("vix", "VIX", "world", "chỉ số", "D", "avg", ("fred",), 1),
 ]}
 
 
@@ -173,6 +185,15 @@ class MacroStore:
             row = c.execute("SELECT period, value, published FROM macro_observations WHERE series = ? AND published <= ? "
                             "ORDER BY period DESC, published DESC LIMIT 1", (key, day)).fetchone()
         return (row[0], float(row[1]), row[2]) if row else None
+
+    def delete(self, series: str, period: str) -> int:
+        """Xóa mọi dòng của một kỳ (kỳ sai do nguồn ghi nhầm, `SBV_WRONG_PERIODS`); trả số dòng đã xóa."""
+        with self._connect(write=True) as c:
+            c.lock("macro_observations")
+            n = c.execute("SELECT COUNT(*) FROM macro_observations WHERE series = ? AND period = ?",
+                          (series, period)).fetchone()[0]
+            c.execute("DELETE FROM macro_observations WHERE series = ? AND period = ?", (series, period))
+        return int(n)
 
     def counts(self) -> dict[str, tuple[int, str | None]]:
         """Chuỗi -> (số kỳ, kỳ mới nhất), cho script in tình trạng."""

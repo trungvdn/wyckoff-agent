@@ -14,7 +14,7 @@ import json
 import re
 import urllib.parse
 import urllib.request
-from datetime import date
+from datetime import date, timedelta
 from typing import Any, Callable
 
 from wyckoff.macro import Observation, period_end, quarter_end
@@ -25,6 +25,42 @@ TIMEOUT = 40
 SBV_RATE_URL = "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1"
 # Lãi suất NHNN quy định và lãi suất liên ngân hàng (sbv.gov.vn/lãi-suất1); trang chỉ có ngày gần nhất
 SBV_POLICY_URL = "https://sbv.gov.vn/l%C3%A3i-su%E1%BA%A5t1"
+
+# Các lần đổi lãi suất điều hành từ 2014, theo quyết định của Thống đốc NHNN (văn bản pháp luật, đối chiếu ít nhất hai
+# nguồn ngày 20/11/2026, docs/macro.md#lịch-sử-lãi-suất-tái-cấp-vốn-20112026). Trang lãi suất NHNN chỉ hiện mức đang
+# áp dụng nên lịch sử nhập tay; quyết định mới thì `fetch_sbv` tự lấy, không cần thêm dòng.
+# (ngày áp dụng, ngày ký, quyết định, tái cấp vốn %, tái chiết khấu %)
+SBV_POLICY_DECISIONS: tuple[tuple[str, str, str, float, float], ...] = (
+    ("2014-03-18", "2014-03-17", "496/QĐ-NHNN", 6.5, 4.5),
+    ("2017-07-10", "2017-07-07", "1424/QĐ-NHNN", 6.25, 4.25),
+    ("2019-09-16", "2019-09-12", "1870/QĐ-NHNN", 6.0, 4.0),
+    ("2020-03-17", "2020-03-16", "418/QĐ-NHNN", 5.0, 3.5),
+    ("2020-05-13", "2020-05-12", "918/QĐ-NHNN", 4.5, 3.0),
+    ("2020-10-01", "2020-09-30", "1728/QĐ-NHNN", 4.0, 2.5),
+    ("2022-09-23", "2022-09-22", "1606/QĐ-NHNN", 5.0, 3.5),
+    ("2022-10-25", "2022-10-24", "1809/QĐ-NHNN", 6.0, 4.5),
+    ("2023-03-15", "2023-03-14", "313/QĐ-NHNN", 6.0, 3.5),
+    ("2023-04-03", "2023-03-31", "574/QĐ-NHNN", 5.5, 3.5),
+    ("2023-05-25", "2023-05-23", "950/QĐ-NHNN", 5.0, 3.5),
+    ("2023-06-19", "2023-06-16", "1123/QĐ-NHNN", 4.5, 3.0),
+)
+# PMI sản xuất Việt Nam của S&P Global (dữ liệu có bản quyền, cần văn bản đồng ý trước giai đoạn 3, docs/macro.md#pmi).
+# Trang `pmi.spglobal.com` chặn truy cập tự động (CloudFront 403), nên số nhập tay: lịch sử ở đây, đối chiếu ít nhất hai
+# bài đưa tin bản tin S&P Global ngày 20/11/2026; tháng mới nhập bằng `sync_macro.py --manual vn_pmi YYYY-MM số`.
+# (tháng, PMI)
+PMI_HISTORY: tuple[tuple[str, float], ...] = (
+    ("2024-11", 50.8), ("2024-12", 49.8), ("2025-01", 48.9), ("2025-02", 49.2), ("2025-03", 50.5),
+    ("2025-04", 45.6), ("2025-05", 49.8), ("2025-06", 48.9), ("2025-07", 52.4), ("2025-08", 50.4),
+    ("2025-09", 50.4), ("2025-10", 54.5), ("2025-11", 53.8), ("2025-12", 53.0), ("2026-01", 52.5),
+    ("2026-02", 54.3), ("2026-03", 51.2), ("2026-04", 50.5), ("2026-05", 52.8), ("2026-06", 51.8),
+    ("2026-07", 52.9), ("2026-08", 53.3), ("2026-09", 51.9), ("2026-10", 52.3),
+)
+# Chuỗi nhập tay được: mã -> nguồn
+MANUAL_SERIES = {"vn_pmi": "spglobal"}
+
+# Kỳ sai đã lưu từ trang NHNN trước khi sửa ngày áp dụng (trang ghi 1123/QĐ-NHNN ký 16/06/2023 áp dụng từ 19/03/2023):
+# `sync_macro.py` xóa khi chạy nguồn `qd`.
+SBV_WRONG_PERIODS = (("vn_refi_rate", "2023-03-19"), ("vn_rediscount_rate", "2023-03-19"))
 VCB_URL = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx"
 NSO = "https://www.nso.gov.vn"
 NSO_CPI_LIST = f"{NSO}/cpi-vi/"
@@ -40,7 +76,10 @@ WB_GDP_URL = "https://api.worldbank.org/v2/country/VN/indicator/NY.GDP.MKTP.KD.Z
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
 FRED_SERIES = {"DFF": "us_fed_rate", "DGS2": "us_2y", "DGS10": "us_10y", "CPIAUCSL": "us_cpi_index",
-               "DCOILBRENTEU": "brent", "DTWEXBGS": "usd_broad"}
+               "DCOILBRENTEU": "brent", "DTWEXBGS": "usd_broad", "DCOILWTICO": "wti", "DEXUSEU": "eur_usd",
+               "DEXCHUS": "usd_cny", "DEXJPUS": "usd_jpy", "DGS3MO": "us_3m", "UNRATE": "us_unrate",
+               "VIXCLS": "vix"}
+FRED_MONTHLY = {"us_cpi_index", "us_unrate"}   # FRED ghi ngày đầu tháng, kho lưu ngày cuối kỳ
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 
 Fetch = Callable[[str, str], bytes]
@@ -268,12 +307,65 @@ def fetch_sbv(get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
     day, value = parse_sbv_central_rate(get(SBV_RATE_URL, "*/*").decode("utf-8", "replace"))
     out = [Observation("vn_central_rate", day, value, "sbv", published=day)]
     page = get(SBV_POLICY_URL, "*/*").decode("utf-8", "replace")
-    # Kỳ là ngày áp dụng; công bố không sớm hơn ngày ký quyết định (trang ghi quyết định 16/06/2023 áp dụng từ 19/03/2023)
-    refi, decided, applied = parse_sbv_policy_rates(page)["tái cấp vốn"]
-    out.append(Observation("vn_refi_rate", applied, refi, "sbv", published=max(decided, applied)))
+    policy = parse_sbv_policy_rates(page)
+    for name, key in (("tái cấp vốn", "vn_refi_rate"), ("tái chiết khấu", "vn_rediscount_rate")):
+        if name in policy:
+            value, decided, applied = policy[name]
+            out.append(Observation(key, policy_applied(decided, applied), value, "sbv", published=decided))
     ib_day, tenors = parse_sbv_interbank(page)
-    out.append(Observation("vn_interbank_on", ib_day, tenors["Qua đêm"][0], "sbv", published=ib_day))
+    for tenor, key in (("Qua đêm", "vn_interbank_on"), ("1 Tuần", "vn_interbank_1w"), ("1 Tháng", "vn_interbank_1m")):
+        if tenor in tenors:
+            out.append(Observation(key, ib_day, tenors[tenor][0], "sbv", published=ib_day))
     return out
+
+
+def policy_applied(decided: str, applied: str) -> str:
+    """Ngày áp dụng của quyết định ký ngày `decided`. Trang NHNN có lúc ghi ngày áp dụng trước ngày ký (1123/QĐ-NHNN ký
+    16/06/2023, trang ghi áp dụng từ 19/03/2023): lấy theo bảng quyết định nếu có, không thì lấy ngày ký."""
+    if applied >= decided:
+        return applied
+    known = [a for a, d, *_ in SBV_POLICY_DECISIONS if d == decided]
+    return known[0] if known else decided
+
+
+def sbv_policy_history() -> list[Observation]:
+    """Lịch sử tái cấp vốn, tái chiết khấu từ `SBV_POLICY_DECISIONS`: mỗi lần mức đổi một kỳ (ngày áp dụng), công bố
+    là ngày ký. Không gọi mạng."""
+    out: list[Observation] = []
+    prev: dict[str, float] = {}
+    for applied, decided, _, refi, rediscount in SBV_POLICY_DECISIONS:
+        for key, value in (("vn_refi_rate", refi), ("vn_rediscount_rate", rediscount)):
+            if prev.get(key) != value:
+                out.append(Observation(key, applied, value, "sbv", published=decided))
+                prev[key] = value
+    return out
+
+
+def pmi_release_day(month: str) -> str:
+    """Ngày S&P Global công bố PMI của tháng `month` (YYYY-MM): ngày làm việc đầu tiên của tháng sau, bỏ 01/01."""
+    y, m = int(month[:4]), int(month[5:7])
+    d = date(y + m // 12, m % 12 + 1, 1)
+    while d.weekday() >= 5 or (d.month == 1 and d.day == 1):
+        d += timedelta(days=1)
+    return d.isoformat()
+
+
+def pmi_history() -> list[Observation]:
+    """`PMI_HISTORY` thành quan sát; kỳ là ngày cuối tháng, ngày công bố ước tính theo lịch S&P Global. Không gọi mạng."""
+    return [Observation("vn_pmi", period_end(int(m[:4]), int(m[5:7])), v, "spglobal", pmi_release_day(m), True)
+            for m, v in PMI_HISTORY]
+
+
+def manual_observation(series: str, month: str, value: str, published: str) -> Observation:
+    """Một số nhập tay (`sync_macro.py --manual`): chỉ chuỗi trong `MANUAL_SERIES`, kỳ YYYY-MM, số kiểu `52,3` hay `52.3`."""
+    if series not in MANUAL_SERIES:
+        raise ValueError(f"chuỗi không nhập tay được: {series} (chọn {', '.join(MANUAL_SERIES)})")
+    if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
+        raise ValueError(f"tháng phải có dạng YYYY-MM: {month}")
+    period = period_end(int(month[:4]), int(month[5:7]))
+    if published <= period:
+        raise ValueError(f"ngày công bố {published} phải sau kỳ {period}")
+    return Observation(series, period, float(value.replace(",", ".")), MANUAL_SERIES[series], published)
 
 
 def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> list[Observation]:
@@ -346,7 +438,7 @@ def fetch_fred(api_key: str, start: str, get: Fetch = lambda u, a: http_get(u, a
         query = urllib.parse.urlencode({"series_id": sid, "api_key": api_key, "file_type": "json",
                                         "observation_start": start})
         for day, value in parse_fred(json.loads(get(f"{FRED_URL}?{query}", "application/json"))):
-            if key == "us_cpi_index":   # FRED ghi ngày đầu tháng, kho lưu ngày cuối kỳ
+            if key in FRED_MONTHLY:
                 day = period_end(int(day[:4]), int(day[5:7]))
             out.append(Observation(key, day, value, "fred"))
     return out

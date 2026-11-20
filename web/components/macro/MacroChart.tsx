@@ -13,6 +13,15 @@ import { useTheme } from "@/lib/useTheme";
 /** Mốc thời gian trên trục: năm vẽ ở giữa năm để cột nằm cân. */
 const toTime = (p: MacroPoint) => (p.period.length === 4 ? `${p.period}-07-01` : p.period) as Time;
 
+/** Theo năm: chen một điểm trống (whitespace) trước, giữa và sau các cột để cột chỉ chiếm khoảng nửa bước, có khe hở
+ *  giữa các năm. Cột thứ k nằm ở chỉ số logic 2k + 1. */
+const yearSlots = <T,>(points: MacroPoint[], bar: (p: MacroPoint) => T): (T | { time: Time })[] =>
+  points.flatMap((p, k) => [
+    ...(k === 0 ? [{ time: `${p.period}-01-01` as Time }] : []),
+    bar(p),
+    { time: `${p.period}-12-31` as Time },
+  ]);
+
 export function MacroChart({ data: s, className }: { data: MacroSeries; className?: string }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
@@ -27,7 +36,8 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
     const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
     const label = (t: Time) => {
       const iso = timeToIso(t);
-      return year ? iso.slice(0, 4) : macroPeriod(iso, freq);
+      if (year) return iso.slice(5, 7) === "07" ? iso.slice(0, 4) : "";   // điểm trống giữa các cột không có nhãn
+      return macroPeriod(iso, freq);
     };
     const chart = createChart(box, {
       width: box.clientWidth,
@@ -46,27 +56,34 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
         horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
       },
       rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0.08 } },
-      timeScale: { borderColor: color("line-strong"), fixLeftEdge: true, fixRightEdge: true, tickMarkFormatter: label },
+      // theo năm khung do `fit` đặt (có lề hai bên); ghim mép thì cột cuối dính trục giá
+      timeScale: { borderColor: color("line-strong"), fixLeftEdge: !year, fixRightEdge: !year, tickMarkFormatter: label },
       localization: { locale: "vi-VN", timeFormatter: label },
       handleScroll: { vertTouchDrag: false },
     });
     const priceFormat = { type: "custom", formatter: (v: number) => macroAxis(v, s.unit), minMove: 0.01 } as const;
     if (year) {
       const bars = chart.addSeries(HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false });
-      bars.setData(s.points.map((p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
+      bars.setData(yearSlots(s.points, (p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
     } else {
       // Lãi suất điều hành giữ mức tới lần đổi sau: vẽ bậc thang thay vì nối chéo
       const line = chart.addSeries(LineSeries, { color: color("macro"), lineWidth: 2, lineType: s.step ? LineType.WithSteps : LineType.Simple, priceFormat, priceLineVisible: false, lastValueVisible: false });
       line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value })));
     }
-    chart.timeScale().fitContent();
+    // Theo năm: cột k ở chỉ số logic 2k + 1, khung từ 0 tới 2n để hai mép cách cột đầu, cột cuối bằng nhau
+    // (fitContent dồn cột cuối sát trục giá)
+    const fit = () =>
+      year ? chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: 2 * s.points.length + 0.5 }) : chart.timeScale().fitContent();
+    fit();
     chart.subscribeCrosshairMove((param) => {
-      const i = param.point && param.logical !== undefined ? Math.round(param.logical) : null;
+      const logical = param.point && param.logical !== undefined ? param.logical : null;
+      // theo năm: chỉ số logic 2k + 1 là cột k; rê vào khe hở thì lấy cột gần nhất
+      const i = logical === null ? null : Math.round(year ? (logical - 1) / 2 : logical);
       setHover(i !== null && i >= 0 && i < s.points.length ? i : null);
     });
     const ro = new ResizeObserver(() => {
       chart.resize(box.clientWidth, box.clientHeight);
-      chart.timeScale().fitContent();
+      fit();
     });
     ro.observe(box);
     return () => {

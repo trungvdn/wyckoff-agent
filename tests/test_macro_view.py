@@ -103,7 +103,7 @@ def test_api_vi_mo(client, db):
     r = client.get("/api/macro?region=vn")
     assert r.status_code == 200
     body = r.json()
-    assert body["region"] == "vn" and [c["key"] for c in body["indicators"]] == mv.REGIONS["vn"]
+    assert body["region"] == "vn" and [c["key"] for c in body["indicators"]] == mv.DEFAULTS["vn"]
     cpi = next(c for c in body["indicators"] if c["key"] == "vn_cpi_yoy")
     assert cpi["latest"]["value"] == 3.2
     assert client.get("/api/macro?region=world").json()["indicators"][0]["key"] == "us_fed_rate"
@@ -137,3 +137,23 @@ def test_lai_suat_dieu_hanh_giu_muc_toi_ngay_xem(store):
 
 def test_di_ngang_ca_khoang_khong_phai_cao_nhat():
     assert mv.extreme([4.5] * 24) is None
+
+
+def test_danh_muc_va_kiem_tra_bo_cuc(store):
+    assert len(mv.DEFAULTS["vn"]) == 8 and len(mv.DEFAULTS["world"]) == 8
+    for region in mv.REGIONS:
+        assert set(mv.DEFAULTS[region]) <= set(mv.CATALOG[region]) and all(k in mv.INDICATORS for k in mv.CATALOG[region])
+    assert mv.valid_cards("vn", ["vn_imports", "vn_cpi_yoy"]) == ["vn_imports", "vn_cpi_yoy"]
+    for bad in ([], ["vn_cpi_yoy", "vn_cpi_yoy"], ["vix"]):
+        with pytest.raises(ValueError):
+            mv.valid_cards("vn", bad)
+    # mã đã bỏ khỏi danh mục trong bố cục cũ thì bỏ qua; không còn mã nào thì về mặc định
+    o = mv.overview(store, "vn", "2025-06-01", ["da_bo", "vn_imports"])
+    assert o["layout"]["cards"] == ["vn_imports"] and o["layout"]["custom"] is True
+    assert mv.overview(store, "vn", "2025-06-01", ["da_bo"])["layout"]["cards"] == mv.DEFAULTS["vn"]
+
+
+def test_the_pmi_trong_danh_muc_viet_nam():
+    assert "vn_pmi" in mv.CATALOG["vn"] and "vn_pmi" not in mv.DEFAULTS["vn"]
+    ind = mv.INDICATORS["vn_pmi"]
+    assert (ind.unit, ind.change, ind.freq) == ("điểm", "abs", "M") and "50" in ind.desc

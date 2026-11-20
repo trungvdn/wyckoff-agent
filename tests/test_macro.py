@@ -70,3 +70,13 @@ def test_series_as_of_loc_tu_ngay(db):
 def test_chuoi_la_bi_tu_choi(db):
     with pytest.raises(ValueError):
         MacroStore(db).save([Observation("khong_co", "2026-01-31", 1, "x")], fetched="2026-02-01")
+
+
+def test_xoa_ky(db):
+    s = MacroStore(db)
+    s.save([cpi("2024-01-31", 3.0, "2024-02-05")], fetched="2024-02-05")
+    s.save([cpi("2024-01-31", 3.1)], fetched="2024-03-01")                  # thêm dòng sửa số
+    s.save([cpi("2024-02-29", 3.2, "2024-03-05")], fetched="2024-03-05")
+    assert s.delete("vn_cpi_yoy", "2024-01-31") == 2
+    assert s.delete("vn_cpi_yoy", "2024-01-31") == 0
+    assert [p for p, _ in s.series_as_of("vn_cpi_yoy", "2024-12-31")] == ["2024-02-29"]
