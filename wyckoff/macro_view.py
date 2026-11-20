@@ -28,16 +28,21 @@ class Indicator:
     change: str         # pt: điểm %, pct: % thay đổi, abs: chênh lệch tuyệt đối
     desc: str
     base: tuple[str, ...]   # chuỗi lưu trong database dùng để tính
+    step: bool = False      # mức giữ nguyên tới lần đổi sau (lãi suất điều hành): mỗi tháng tới ngày xem lấy mức đang áp dụng
 
 
 def _ind(key: str, change: str, desc: str, *, name: str | None = None, unit: str | None = None,
-         freq: str | None = None, year_agg: str | None = None, base: tuple[str, ...] | None = None) -> Indicator:
+         freq: str | None = None, year_agg: str | None = None, base: tuple[str, ...] | None = None,
+         step: bool = False) -> Indicator:
     s = SERIES.get(key)
     return Indicator(key, name or s.name, unit or s.unit, freq or s.freq, year_agg or s.year_agg, change, desc,
-                     base or (key,))
+                     base or (key,), step)
 
 
 INDICATORS: dict[str, Indicator] = {i.key: i for i in [
+    _ind("vn_refi_rate", "pt", "Lãi suất NHNN cho tổ chức tín dụng vay tái cấp vốn, %/năm; giữ nguyên tới quyết định sau",
+         step=True),
+    _ind("vn_interbank_on", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn qua đêm, %/năm"),
     _ind("vn_central_rate", "pct", "Tỷ giá trung tâm NHNN công bố mỗi ngày, đồng"),
     _ind("vn_usd_avg", "pct", "Tỷ giá USD/VND bình quân tháng, đồng"),
     _ind("vn_cpi_yoy", "pt", "Chỉ số giá tiêu dùng, % so cùng kỳ năm trước"),
@@ -55,7 +60,9 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("usd_broad", "pct", "Chỉ số USD so với rổ tiền tệ rộng (Fed)"),
 ]}
 REGIONS = {
-    "vn": ["vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_exports", "vn_imports", "vn_trade_balance"],
+    # 8 thẻ, 4 x 2 trên màn hình rộng; nhập khẩu vẫn có trong database và trong cán cân thương mại
+    "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_exports",
+           "vn_trade_balance"],
     "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad"],
 }
 
@@ -76,8 +83,31 @@ def _rows(store: MacroStore, ind: Indicator, day: str) -> list[dict]:
     return store.history(ind.key, day)
 
 
-def periodic(rows: list[dict], ind: Indicator) -> list[dict]:
-    """Chuỗi theo kỳ để so sánh và vẽ: số ngày gộp thành tháng (bình quân, hoặc ngày cuối tháng với `end`)."""
+def _months(first: str, last: str) -> list[str]:
+    """Các tháng YYYY-MM từ `first` tới `last`, gồm cả hai đầu."""
+    y, m = int(first[:4]), int(first[5:7])
+    out = []
+    while f"{y}-{m:02d}" <= last:
+        out.append(f"{y}-{m:02d}")
+        y, m = (y + 1, 1) if m == 12 else (y, m + 1)
+    return out
+
+
+def periodic(rows: list[dict], ind: Indicator, day: str | None = None) -> list[dict]:
+    """Chuỗi theo kỳ để so sánh và vẽ: số ngày gộp thành tháng (bình quân, hoặc ngày cuối tháng với `end`).
+
+    Chỉ số `step` (mức giữ tới lần đổi sau): mỗi tháng từ lần có số đầu tiên tới tháng của `day` lấy mức đang áp dụng
+    cuối tháng (tháng của `day` lấy mức tại `day`); chỉ dùng các dòng đã công bố tới `day` nên không look-ahead.
+    """
+    if ind.step and rows and day:
+        out, i, level = [], 0, None
+        for ym in _months(rows[0]["period"][:7], day[:7]):
+            end = min(period_end(int(ym[:4]), int(ym[5:])), day)
+            while i < len(rows) and rows[i]["period"] <= end:
+                level = rows[i]["value"]
+                i += 1
+            out.append({"period": period_end(int(ym[:4]), int(ym[5:])), "value": level, "n": 1})
+        return out
     if ind.freq != "D":
         return [{"period": r["period"], "value": r["value"], "n": 1} for r in rows]
     months: dict[str, list[float]] = {}
@@ -118,6 +148,8 @@ def extreme(values: list[float], window: int = EXTREME) -> dict[str, Any] | None
     if len(values) < window:
         return None
     recent = values[-window:]
+    if max(recent) == min(recent):
+        return None         # đi ngang cả khoảng: không phải cao nhất hay thấp nhất
     if recent[-1] >= max(recent):
         return {"kind": "max", "n": window}
     if recent[-1] <= min(recent):
@@ -128,12 +160,13 @@ def extreme(values: list[float], window: int = EXTREME) -> dict[str, Any] | None
 def card(store: MacroStore, key: str, day: str) -> dict[str, Any]:
     ind = INDICATORS[key]
     rows = _rows(store, ind, day)
-    meta = {"key": key, "name": ind.name, "unit": ind.unit, "freq": ind.freq, "change_kind": ind.change, "desc": ind.desc}
+    meta = {"key": key, "name": ind.name, "unit": ind.unit, "freq": ind.freq, "change_kind": ind.change, "desc": ind.desc,
+            "step": ind.step}
     if not rows:
         return {**meta, "latest": None, "prev": None, "change": None, "streak": None, "extreme": None, "spark": [],
                 "source": None}
     last, prev = rows[-1], rows[-2] if len(rows) > 1 else None
-    per = [p["value"] for p in periodic(rows, ind)]
+    per = [p["value"] for p in periodic(rows, ind, day)]
     return {
         **meta,
         "latest": {"period": last["period"], "value": last["value"], "published": last["published"],
@@ -167,7 +200,7 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
     kỳ hơn một năm đủ (12 tháng, 4 quý) trong khoảng thì `partial`, và số đo (`stats`) bỏ năm thiếu kỳ khi còn năm đủ.
     """
     ind = INDICATORS[key]
-    per = periodic(_rows(store, ind, day), ind)
+    per = periodic(_rows(store, ind, day), ind, day)
     first = per[0]["period"][:7] if per else None
     last = per[-1]["period"][:7] if per else None
     lo, hi = start or first, end or last
@@ -195,7 +228,7 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
                  "change": change(full_points[0]["value"], full_points[-1]["value"], ind.change),
                  "partial_excluded": len(full_points) < len(points)}
     return {"key": key, "name": ind.name, "unit": ind.unit, "freq": ind.freq, "year_agg": ind.year_agg,
-            "change_kind": ind.change, "desc": ind.desc, "mode": mode, "start": lo, "end": hi,
+            "change_kind": ind.change, "desc": ind.desc, "step": ind.step, "mode": mode, "start": lo, "end": hi,
             "available": {"first": first, "last": last}, "points": points, "stats": stats}
 
 

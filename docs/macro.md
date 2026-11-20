@@ -122,12 +122,33 @@ Chạy ngày 20/11/2026 bằng `python scripts/check_macro.py` (chỉ đọc, `-
 | World Bank API | GDP tăng trưởng | Lấy được | 2025: 8,02% | Chỉ có số năm |
 | FRED API | Lãi suất Fed, lợi suất 2 và 10 năm, CPI Mỹ, dầu Brent, chỉ số USD | Lấy được | Lãi suất Fed 3,88%, lợi suất 2 năm 4,80%, 10 năm 5,07% (18/11/2026); CPI Mỹ 10/2026; Brent 92,94 (17/11/2026); chỉ số USD 122,65 (13/11/2026) | Khóa miễn phí `WYCKOFF_FRED_API_KEY` trong `.env`; tải CSV không khóa (`fredgraph.csv`) bị ngắt kết nối |
 
+### Lãi suất, tín dụng, PMI (20/11/2026)
+
+Thử thêm sau bước 3, cho ba thẻ còn thiếu so với mockup. Trang của NHNN chặn User-Agent của trình duyệt giả; gọi bằng `http_get` của `wyckoff/macro_sources.py` thì lấy được.
+
+| Chỉ tiêu | Nguồn | Kết quả | Ghi chú |
+|---|---|---|---|
+| Lãi suất tái cấp vốn, tái chiết khấu | NHNN `sbv.gov.vn/lãi-suất1` (mục Lãi suất NHNN quy định) | Lấy được: tái cấp vốn 4,500%, tái chiết khấu 3,000%, kèm số quyết định và ngày áp dụng | HTML cùng cổng với tỷ giá trung tâm, tách được bằng regex. Ít khi đổi: lưu mỗi lần đổi, ngày công bố là ngày áp dụng |
+| Lãi suất liên ngân hàng (qua đêm, 1, 2 tuần, 1, 3, 6, 9 tháng) | Cùng trang trên (mục Lãi suất thị trường liên ngân hàng) | Lấy được: ngày áp dụng 19/11/2026, qua đêm 4,68%/năm, doanh số 876.147 tỷ đồng | Mỗi ngày làm việc. Trang chỉ có ngày gần nhất: lịch sử tích lũy dần như tỷ giá trung tâm |
+| Dư nợ tín dụng | NHNN `sbv.gov.vn/du-no-tin-dung-doi-voi-nen-kt-dttktt` | Có bảng nhưng cũ: kỳ mới nhất 10/2025 (18.007.536,76 tỷ đồng, tăng 15,31% so với cuối năm 2024) | Không có ô chọn kỳ, trang không cập nhật hơn một năm |
+| Dư nợ tín dụng | Thông cáo, họp báo của NHNN (báo chí đưa lại) | Chỉ có trong văn bản: ví dụ 29/6/2026 tăng 7,73% so với cuối năm 2025 | Không định kỳ, không có bảng; tách bằng regex trên câu văn dễ sai. Không dùng |
+| Dư nợ tín dụng | Excel báo cáo tháng của Cục Thống kê | Không có | 20 sheet, không có sheet tiền tệ, tín dụng |
+| Lãi suất, tín dụng | IMF `MFS_IR`, MFS | Không lấy được | API trả 400 với mọi dạng khóa thử; số của IMF cũng chậm 2–4 tháng |
+| PMI sản xuất | S&P Global `pmi.spglobal.com` | Có thông cáo PDF hằng tháng (ngày làm việc đầu tháng, 07:30 giờ VN); bản 10/2026 công bố 02/11/2026 | Số liệu thuộc S&P Global ("All rights reserved"; số chi tiết phải liên hệ `economics@spglobal.com`). Hiển thị trong sản phẩm có thu phí cần hỏi giấy phép trước, chưa dùng |
+
+Đề xuất:
+
+- **Đã làm (20/11/2026):** thẻ Lãi suất tái cấp vốn (`vn_refi_rate`) và Liên ngân hàng qua đêm (`vn_interbank_on`). `fetch_sbv` đọc thêm trang lãi suất mỗi lần đồng bộ hằng ngày. Kỳ của tái cấp vốn là ngày áp dụng; ngày công bố không sớm hơn ngày ký quyết định. Tái cấp vốn là chỉ số "giữ mức" (`step` trong `wyckoff/macro_view.py`): mỗi tháng tới ngày xem lấy mức đang áp dụng, thẻ ghi "Hiện hành", "Áp dụng từ", "Giữ nguyên N tháng", biểu đồ vẽ bậc thang. Liên ngân hàng chỉ có số từ ngày bắt đầu đồng bộ. Tab Việt Nam còn 8 thẻ (4 × 2); thẻ Nhập khẩu bỏ khỏi lưới, số vẫn lưu và vẫn dùng cho cán cân thương mại.
+- Tường lửa của NHNN trả 403 cho cả trang tỷ giá sau khoảng 20 lần gọi liên tiếp từ một máy; đồng bộ hằng ngày chỉ gọi 2 trang nên không gặp, khi thử bằng tay thì giãn các lần gọi.
+- **Tín dụng:** chưa có nguồn định kỳ còn cập nhật. Theo dõi trang thống kê của NHNN; khi có số mới thì dùng, không tách số từ thông cáo.
+- **PMI:** chỉ đưa vào sau khi S&P Global đồng ý bằng văn bản.
+
 Kết luận cho bước 2:
 
 - **Số mới nhất** lấy từ nguồn Việt Nam: tỷ giá trung tâm (NHNN, ngày), CPI, xuất nhập khẩu (Excel tháng của Cục Thống kê), GDP (Excel quý).
 - **Lịch sử** dựng một lần từ IMF (CPI, tỷ giá, xuất nhập khẩu, theo tháng), rồi nối tiếp bằng số của Cục Thống kê.
 - **Thế giới** lấy từ FRED, đủ cả sáu chuỗi.
-- **Chưa có nguồn:** lãi suất điều hành, liên ngân hàng và tín dụng (`dttktt.sbv.gov.vn` không mở được; thử IMF `MFS_IR` và thông cáo của NHNN ở bước 2), PMI.
+- **Chưa có nguồn:** lãi suất điều hành, liên ngân hàng và tín dụng (`dttktt.sbv.gov.vn` không mở được; thử IMF `MFS_IR` và thông cáo của NHNN ở bước 2), PMI. Cập nhật 20/11/2026: lãi suất đã có nguồn, xem [Lãi suất, tín dụng, PMI](#lãi-suất-tín-dụng-pmi-20112026).
 - File Excel của Cục Thống kê đổi bố cục theo từng kỳ, nên bộ tách số phải tìm theo tiêu đề hàng và cột, không theo vị trí ô, và báo lỗi khi không thấy thay vì đoán.
 - Script đọc Excel cần `openpyxl`; gói này chưa có trong `requirements-prod.txt`, sẽ thêm ở bước 2.
 

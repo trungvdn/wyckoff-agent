@@ -120,3 +120,20 @@ def test_api_chuoi(client, db):
     MacroStore(db).save(monthly("vn_cpi_yoy", [3.0, 3.2, 3.4]), fetched="2025-06-01")
     s = client.get("/api/macro/series/vn_cpi_yoy?start=2024-02").json()
     assert [p["value"] for p in s["points"]] == [3.2, 3.4] and s["mode"] == "month"
+
+
+def test_lai_suat_dieu_hanh_giu_muc_toi_ngay_xem(store):
+    """Tái cấp vốn chỉ lưu lần đổi: mỗi tháng tới ngày xem lấy mức đang áp dụng, mức công bố sau ngày xem không dùng."""
+    store.save([Observation("vn_refi_rate", "2025-01-10", 4.5, "sbv", published="2025-01-10"),
+                Observation("vn_refi_rate", "2025-04-15", 4.0, "sbv", published="2025-04-20")], fetched="2025-04-20")
+    s = mv.series(store, "vn_refi_rate", "2025-04-18")       # trước ngày công bố mức 4,0
+    assert [(p["period"], p["value"]) for p in s["points"]] == [
+        ("2025-01-31", 4.5), ("2025-02-28", 4.5), ("2025-03-31", 4.5), ("2025-04-30", 4.5)]
+    c = mv.card(store, "vn_refi_rate", "2025-06-05")
+    assert c["step"] is True and c["latest"]["period"] == "2025-04-15" and c["change"] == -0.5
+    assert [p["value"] for p in mv.series(store, "vn_refi_rate", "2025-06-05")["points"]][-3:] == [4.0, 4.0, 4.0]
+    assert c["streak"] == {"dir": "flat", "n": 2} and c["extreme"] is None
+
+
+def test_di_ngang_ca_khoang_khong_phai_cao_nhat():
+    assert mv.extreme([4.5] * 24) is None

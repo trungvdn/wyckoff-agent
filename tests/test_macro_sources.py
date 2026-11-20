@@ -29,10 +29,42 @@ SBV_PAGE = """<div><p>Ngân hàng Nhà nước Việt Nam công bố tỷ giá t
 <script>var x = "1 Đô la Mỹ = 1 VND";</script></div>"""
 
 
+# Rút gọn từ sbv.gov.vn/lãi-suất1 ngày 20/11/2026 (hai bảng, giữ nguyên chữ)
+SBV_POLICY_PAGE = """<h3>Lãi suất Ngân hàng Nhà nước quy định</h3><table><tr><th>Loại lãi suất</th><th>Giá trị</th>
+<th>Văn bản quyết định</th><th>Ngày áp dụng</th></tr>
+<tr><td>Lãi suất tái chiết khấu</td><td>3,000%</td><td>1123/QĐ-NHNN ngày 16/06/2023</td><td>19/03/2023</td></tr>
+<tr><td>Lãi suất tái cấp vốn</td><td>4,500%</td><td>1123/QĐ-NHNN ngày 16/06/2023</td><td>19/03/2023</td></tr></table>
+<h3><a href="/x">Lãi suất thị trường liên ngân hàng</a></h3><div>Ngày áp dụng: <strong>19/11/2026</strong></div>
+<table><tr><th>Thời hạn</th><th>Lãi suất BQ liên Ngân hàng (% năm)</th><th>Doanh số (Tỷ đồng)</th></tr>
+<tr><td>Qua đêm</td><td>4,68</td><td>876.147,0</td></tr><tr><td>1 Tuần</td><td>4,8</td><td>15.911,0</td></tr>
+<tr><td>3 Tháng</td><td>7,85</td><td>14.268,0</td></tr></table><p>Ghi chú: null</p>"""
+
+
 def test_ty_gia_trung_tam_lay_ngay_ap_dung_lam_ngay_cong_bo():
     assert ms.parse_sbv_central_rate(SBV_PAGE) == ("2026-11-20", 25659.0)
-    [obs] = ms.fetch_sbv(fake_get({ms.SBV_RATE_URL: SBV_PAGE.encode()}))
-    assert (obs.series, obs.period, obs.value, obs.published) == ("vn_central_rate", "2026-11-20", 25659.0, "2026-11-20")
+    obs = ms.fetch_sbv(fake_get({ms.SBV_RATE_URL: SBV_PAGE.encode(), ms.SBV_POLICY_URL: SBV_POLICY_PAGE.encode()}))
+    assert (obs[0].series, obs[0].period, obs[0].value, obs[0].published) == ("vn_central_rate", "2026-11-20", 25659.0, "2026-11-20")
+
+
+def test_lai_suat_nhnn_va_lien_ngan_hang():
+    assert ms.parse_sbv_policy_rates(SBV_POLICY_PAGE) == {"tái chiết khấu": (3.0, "2023-06-16", "2023-03-19"),
+                                                          "tái cấp vốn": (4.5, "2023-06-16", "2023-03-19")}
+    day, tenors = ms.parse_sbv_interbank(SBV_POLICY_PAGE)
+    assert day == "2026-11-19" and tenors == {"Qua đêm": (4.68, 876147.0), "1 Tuần": (4.8, 15911.0), "3 Tháng": (7.85, 14268.0)}
+    obs = {o.series: o for o in ms.fetch_sbv(fake_get({ms.SBV_RATE_URL: SBV_PAGE.encode(),
+                                                       ms.SBV_POLICY_URL: SBV_POLICY_PAGE.encode()}))}
+    # kỳ là ngày áp dụng, công bố không sớm hơn ngày ký quyết định
+    refi = obs["vn_refi_rate"]
+    assert (refi.period, refi.value, refi.published) == ("2023-03-19", 4.5, "2023-06-16")
+    ib = obs["vn_interbank_on"]
+    assert (ib.period, ib.value, ib.published) == ("2026-11-19", 4.68, "2026-11-19")
+
+
+def test_trang_lai_suat_thieu_bang_thi_bao_loi():
+    with pytest.raises(ValueError):
+        ms.parse_sbv_policy_rates("<p>Lãi suất tái chiết khấu 3,000% 1/QĐ-NHNN ngày 01/01/2023 01/01/2023</p>")
+    with pytest.raises(ValueError):
+        ms.parse_sbv_interbank("<p>Trang bảo trì</p>")
 
 
 def test_trang_nhnn_khong_co_ty_gia_thi_bao_loi():

@@ -23,6 +23,8 @@ USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) wyckoff-macro"
 TIMEOUT = 40
 
 SBV_RATE_URL = "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1"
+# Lãi suất NHNN quy định và lãi suất liên ngân hàng (sbv.gov.vn/lãi-suất1); trang chỉ có ngày gần nhất
+SBV_POLICY_URL = "https://sbv.gov.vn/l%C3%A3i-su%E1%BA%A5t1"
 VCB_URL = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.aspx"
 NSO = "https://www.nso.gov.vn"
 NSO_CPI_LIST = f"{NSO}/cpi-vi/"
@@ -79,6 +81,37 @@ def parse_sbv_central_rate(page: str) -> tuple[str, float]:
     if not rate or not day:
         raise ValueError("không thấy tỷ giá trung tâm trong trang")
     return f"{day[3]}-{day[2]}-{day[1]}", vn_number(rate[1])
+
+
+def _vn_date(text: str) -> str:
+    d, m, y = text.split("/")
+    return f"{y}-{m}-{d}"
+
+
+def parse_sbv_policy_rates(page: str) -> dict[str, tuple[float, str, str]]:
+    """Lãi suất NHNN quy định: {tên: (giá trị %/năm, ngày quyết định, ngày áp dụng)}, ngày dạng YYYY-MM-DD.
+
+    Mỗi dòng có dạng `Lãi suất tái cấp vốn 4,500% 1123/QĐ-NHNN ngày 16/06/2023 19/03/2023`.
+    """
+    rows = re.findall(r"Lãi suất (tái cấp vốn|tái chiết khấu)\s+([\d,]+)\s*%\s+\S+\s+ngày (\d{2}/\d{2}/\d{4})\s+"
+                      r"(\d{2}/\d{2}/\d{4})", html_text(page))
+    if not any(name == "tái cấp vốn" for name, *_ in rows):
+        raise ValueError("không thấy lãi suất tái cấp vốn trong trang")
+    return {name: (vn_number(value), _vn_date(decided), _vn_date(applied)) for name, value, decided, applied in rows}
+
+
+def parse_sbv_interbank(page: str) -> tuple[str, dict[str, tuple[float, float]]]:
+    """(ngày áp dụng, {kỳ hạn: (lãi suất bình quân %/năm, doanh số tỷ đồng)}) của thị trường liên ngân hàng."""
+    text = html_text(page)
+    day = re.search(r"Ngày áp dụng: (\d{2}/\d{2}/\d{4}) Thời hạn Lãi suất BQ liên Ngân hàng", text)
+    if not day:
+        raise ValueError("không thấy bảng lãi suất liên ngân hàng trong trang")
+    table = text[day.end():].split("Ghi chú", 1)[0]
+    tenors = {t: (vn_number(r), vn_number(v)) for t, r, v in
+              re.findall(r"(Qua đêm|\d+ Tuần|\d+ Tháng) ([\d,]+) ([\d.,]+)", table)}
+    if "Qua đêm" not in tenors:
+        raise ValueError("không thấy kỳ hạn qua đêm")
+    return _vn_date(day[1]), tenors
 
 
 def parse_vcb_usd(xml: str) -> tuple[str, float, float]:
@@ -231,8 +264,16 @@ def _first_xlsx(get: Fetch, article: str) -> bytes:
 
 
 def fetch_sbv(get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
+    """Tỷ giá trung tâm, lãi suất tái cấp vốn và liên ngân hàng qua đêm của NHNN (chỉ ngày gần nhất)."""
     day, value = parse_sbv_central_rate(get(SBV_RATE_URL, "*/*").decode("utf-8", "replace"))
-    return [Observation("vn_central_rate", day, value, "sbv", published=day)]
+    out = [Observation("vn_central_rate", day, value, "sbv", published=day)]
+    page = get(SBV_POLICY_URL, "*/*").decode("utf-8", "replace")
+    # Kỳ là ngày áp dụng; công bố không sớm hơn ngày ký quyết định (trang ghi quyết định 16/06/2023 áp dụng từ 19/03/2023)
+    refi, decided, applied = parse_sbv_policy_rates(page)["tái cấp vốn"]
+    out.append(Observation("vn_refi_rate", applied, refi, "sbv", published=max(decided, applied)))
+    ib_day, tenors = parse_sbv_interbank(page)
+    out.append(Observation("vn_interbank_on", ib_day, tenors["Qua đêm"][0], "sbv", published=ib_day))
+    return out
 
 
 def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> list[Observation]:

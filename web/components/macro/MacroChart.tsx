@@ -2,7 +2,7 @@
 
 // Biểu đồ một chỉ số vĩ mô (#83): đường theo tháng (quý với chỉ số theo quý), cột theo năm; năm chưa đủ kỳ tô nhạt.
 // Màu trung tính (token macro): chiều tăng giảm không mang nghĩa tốt xấu.
-import { ColorType, CrosshairMode, HistogramSeries, LineSeries, createChart, type Time } from "lightweight-charts";
+import { ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType, createChart, type Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
@@ -55,7 +55,8 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
       const bars = chart.addSeries(HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false });
       bars.setData(s.points.map((p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
     } else {
-      const line = chart.addSeries(LineSeries, { color: color("macro"), lineWidth: 2, priceFormat, priceLineVisible: false, lastValueVisible: false });
+      // Lãi suất điều hành giữ mức tới lần đổi sau: vẽ bậc thang thay vì nối chéo
+      const line = chart.addSeries(LineSeries, { color: color("macro"), lineWidth: 2, lineType: s.step ? LineType.WithSteps : LineType.Simple, priceFormat, priceLineVisible: false, lastValueVisible: false });
       line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value })));
     }
     chart.timeScale().fitContent();

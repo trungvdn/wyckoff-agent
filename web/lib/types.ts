@@ -386,6 +386,8 @@ export interface MacroIndicator {
   freq: MacroFreq;
   change_kind: MacroChangeKind;
   desc: string;
+  /** mức giữ nguyên tới lần đổi sau (lãi suất điều hành): `latest.period` là ngày áp dụng, `prev` là mức trước */
+  step: boolean;
   latest: { period: string; value: number; published: string; published_est: boolean } | null;
   prev: { period: string; value: number } | null;
   change: number | null;
@@ -417,6 +419,7 @@ export interface MacroSeries {
   year_agg: "avg" | "end" | "sum";
   change_kind: MacroChangeKind;
   desc: string;
+  step: boolean;
   mode: "month" | "year";
   start: string | null;
   end: string | null;
