@@ -13,3 +13,5 @@ psycopg-pool==3.3.3
 PyYAML==6.0.3
 tzdata==2025.3
 uvicorn==0.49.0
+# Nến realtime từ DNSE (#70, wyckoff/realtime.py)
+websockets==16.0

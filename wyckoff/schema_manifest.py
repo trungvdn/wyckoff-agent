@@ -16,7 +16,7 @@ from wyckoff.db import Migration
 def areas() -> dict[str, list[Migration]]:
     """Phần dữ liệu -> các bước migration. Import trong hàm để `python -m` không nạp gì khi chỉ import module."""
     from wyckoff import (admin, alert_channels, billing, broker, course_progress, forward_test, legal, llm_usage, portfolio,
-                         scanner, sealed, user_settings, watchlist)
+                         realtime, scanner, sealed, user_settings, watchlist)
     from wyckoff.web import auth
 
     # Bước của portfolio, scanner phụ thuộc chủ dữ liệu nhưng số và tên bước thì không
@@ -31,6 +31,7 @@ def areas() -> dict[str, list[Migration]]:
         "legal": legal.MIGRATIONS,
         "llm_usage": llm_usage.MIGRATIONS,
         "portfolio": portfolio.migrations(portfolio.LOCAL_USER),
+        "realtime": realtime.MIGRATIONS,
         "scanner": scanner.migrations(portfolio.LOCAL_USER),
         "user_secrets": sealed.MIGRATIONS,
         "user_settings": user_settings.MIGRATIONS,

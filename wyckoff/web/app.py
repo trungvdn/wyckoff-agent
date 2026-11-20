@@ -7,6 +7,7 @@ App dựng bằng create_app() khi chạy, không dựng lúc import: cần Post
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
@@ -58,6 +59,7 @@ from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
+from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   exchange_of, is_sandbox, parse_order, parse_orders, to_vnd)
 from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
@@ -1429,6 +1431,60 @@ def create_app(settings: Settings | None = None,
         row = find_open_order(client, account_no, order_id)
         return run_order(account_no, "cancel", row["symbol"], row["side"], row["price"], row["remaining"] or row["quantity"],
                          order_id, lambda: client.cancel(account_no, token, order_id))
+
+    # Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin, tắt mặc định (WYCKOFF_REALTIME=1). Nến chỉ để
+    # xem, không vào store/cache nên phân tích vẫn chạy trên nến đã đóng. Mỗi lần xem ghi vào realtime_sessions.
+    app.state.realtime_connect = None     # test thay bằng kết nối giả, không gọi mạng
+    app.state.realtime_transport = None   # test thay REST giả
+    app.state.realtime_clock = None       # test cố định giờ
+    app.state.realtime_autostart = True   # test tắt để không chạy vòng lặp WebSocket nền
+    app.state.realtime_hub = None
+    realtime_log = RealtimeLog(db)
+    app.state.realtime_log = realtime_log
+
+    def realtime_ready() -> bool:
+        return settings.realtime and bool(settings.dnse_md_api_key and settings.dnse_md_api_secret)
+
+    def realtime_hub() -> RealtimeHub:
+        if app.state.realtime_hub is None:
+            app.state.realtime_hub = RealtimeHub(
+                settings.dnse_md_api_key, settings.dnse_md_api_secret, settings.dnse_md_ws_url, settings.dnse_md_base_url,
+                connect=app.state.realtime_connect, transport=app.state.realtime_transport, clock=app.state.realtime_clock)
+        return app.state.realtime_hub
+
+    def realtime_admin() -> str:
+        user = current_user()
+        if not is_admin(user):
+            raise CodedError(403, "Nến realtime chỉ dành cho tài khoản chủ hệ thống.", "admin_required")
+        return user
+
+    @app.get("/api/realtime")
+    def realtime_status() -> dict[str, Any]:
+        realtime_admin()
+        now = app.state.realtime_clock() if app.state.realtime_clock else datetime.now(ZoneInfo(cfg.data.timezone))
+        return {"enabled": realtime_ready(), "market_open": in_session(now)}
+
+    @app.get("/api/realtime/{symbol}")
+    async def realtime_symbol(symbol: str, request: Request, tf: str = "1D") -> dict[str, Any]:
+        user = realtime_admin()
+        if not realtime_ready():
+            raise CodedError(403, "Máy chủ này chưa bật nến realtime.", "realtime_disabled")
+        throttle(f"realtime:{user}", 120, 60, "Gọi nến realtime quá nhiều lần.")
+        s, t = _symbol(symbol), _tf(tf)
+        hub = realtime_hub()
+        now = hub.now()
+        daily = await asyncio.to_thread(lambda: store.get(s, "1D").view)
+        week = (await asyncio.to_thread(lambda: store.get(s, "1W").view)) if t == "1W" else None
+        last_bar = daily["bars"][-1] if daily.get("bars") else None
+        if in_session(now) and not (last_bar and str(last_bar["t"]) >= now.date().isoformat()):
+            hub.touch(s)
+            if hub.needs_prime(s):
+                await asyncio.to_thread(hub.prime, s)
+            if app.state.realtime_autostart:
+                hub.ensure_running()
+            await asyncio.to_thread(realtime_log.seen, user, client_ip(request), s, now)
+        week_bar = week["bars"][-1] if week and week.get("bars") else None
+        return realtime_bar(hub.candle(s), hub.info.get(s), last_bar, week_bar, t, now)
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:
