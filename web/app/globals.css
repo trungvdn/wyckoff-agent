@@ -25,6 +25,7 @@
   --color-pos-soft: #12332F;     /* nền mục đang chọn, nhãn xu hướng tăng */
   --color-neg-soft: #2E1A1D;     /* nền nhãn xu hướng giảm */
   --color-event: #F5B841;        /* sự kiện Wyckoff */
+  --color-live: #E6EDF3;         /* nến realtime đang hình thành (#70), viền thân rỗng */
   --color-market-ema-fast: #A3E635;  /* EMA ngắn trên biểu đồ thị trường */
   --color-market-ema-slow: #F472B6;  /* EMA dài trên biểu đồ thị trường */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
@@ -93,6 +94,7 @@
     --color-pos-soft: #DDF2EF;
     --color-neg-soft: #FBE5E5;
     --color-event: #9A6208;
+    --color-live: #22303B;
     --color-market-ema-fast: #4D7C0F;
     --color-market-ema-slow: #DB2777;
     --color-ema-fast: #1D74B8;

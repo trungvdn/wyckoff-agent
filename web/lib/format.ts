@@ -33,6 +33,12 @@ export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 
 /** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */
 export const fmtVnd = (vnd: Num) => (vnd == null ? "—" : `${P0.format(vnd)} đ`);
 
+/** "2026-11-20T11:01:36+07:00" -> "11:01:36" (giờ Việt Nam từ API). */
+export function fmtTime(iso: string | null | undefined): string {
+  if (!iso || iso.length < 19) return "—";
+  return iso.slice(11, 19);
+}
+
 /** "2026-11-12T14:05:00+07:00" -> "12/11/2026 14:05" (giờ đã là giờ Việt Nam từ API). */
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";
