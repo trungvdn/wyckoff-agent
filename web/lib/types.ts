@@ -12,6 +12,36 @@ export interface SessionInfo {
   /** Đăng ký tài khoản (#34): invite (cần mã mời), open, off */
   signup: "invite" | "open" | "off";
   consent_pending: boolean;
+  /** Phiên của tài khoản đã bật xác thực hai lớp (#78) */
+  mfa?: boolean;
+  /** Admin chưa bật hai lớp khi máy chủ bắt buộc: chỉ dùng được trang Tài khoản (#78) */
+  mfa_setup_required?: boolean;
+  /** POST /api/auth/login: đúng mật khẩu, chờ mã hai lớp */
+  mfa_required?: boolean;
+  /** POST /api/auth/reset: đã đặt mật khẩu, đăng nhập lại kèm mã hai lớp */
+  mfa_login?: boolean;
+}
+
+/** GET /api/account/mfa (#78). `required`: không được tắt (admin hoặc đang kết nối DNSE, khi máy chủ bắt buộc). */
+export interface MfaStatus {
+  available: boolean;
+  enabled: boolean;
+  enabled_at: string | null;
+  recovery_left: number;
+  required: boolean;
+  enforced: boolean;
+}
+
+/** POST /api/account/mfa/setup: khóa chỉ trả ở bước này. `qr_svg` là SVG do máy chủ dựng. */
+export interface MfaSetup {
+  secret: string;
+  uri: string;
+  qr_svg: string;
+}
+
+/** Bật hai lớp hoặc tạo lại mã: 10 mã khôi phục, chỉ trả đúng một lần. */
+export interface MfaCodes extends MfaStatus {
+  recovery_codes: string[];
 }
 
 /** /api/account: trang Tài khoản (#50). Chỉ thông tin của chính người đang đăng nhập. */

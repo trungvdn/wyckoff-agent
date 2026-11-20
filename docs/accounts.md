@@ -118,7 +118,7 @@ Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migrat
 
 Roadmap #78. Mã 6 số theo TOTP (RFC 6238, 30 giây, HMAC-SHA1) từ ứng dụng xác thực như Google Authenticator hay
 Microsoft Authenticator, kèm 10 mã khôi phục. Code ở `wyckoff/mfa.py` (tính mã, QR bằng `segno`) và `wyckoff/web/auth.py`
-(lưu trạng thái); test ở `tests/test_mfa.py`.
+(lưu trạng thái); test ở `tests/test_mfa.py` và `tests_ui/test_mfa_ui.py`.
 
 **Đăng nhập hai bước.** Tài khoản đã bật mà nhập đúng mật khẩu thì `POST /api/auth/login` trả `{mfa_required: true}`,
 chưa tạo phiên. Máy chủ đặt cookie `wyckoff_mfa` (chỉ gửi kèm `/api/auth/*`, có hạn 5 phút, dùng một lần; bản băm nằm
@@ -142,8 +142,9 @@ cho: kết nối và ngắt DNSE, lấy trading token (#20), tạo khóa, tạo 
 bật hai lớp (chưa bật thì mật khẩu hiện tại trong thân yêu cầu là đủ). Đặt, sửa, hủy lệnh không hỏi lại vì đã cần
 trading token lấy bằng OTP của DNSE. Chưa có route đổi email.
 
-**Bắt buộc** khi đặt `WYCKOFF_MFA_ENFORCE=1`. Phần server (PR 1) để tắt mặc định vì chưa có giao diện; giao diện
-(PR 2) sẽ đổi mặc định thành bật.
+**Bắt buộc** mặc định bật. `WYCKOFF_MFA_ENFORCE=0` chỉ dùng cho test (`tests/`, `tests_ui/`); máy chủ thật không
+đặt biến này. Lần đầu chạy bản có #78 (máy cá nhân và VM), admin đăng nhập xong được chuyển thẳng tới thẻ Bảo mật để
+bật hai lớp trước khi dùng trang khác.
 
 - Admin chưa bật hai lớp: mọi `/api/*` trả 403 `mfa_setup_required`, trừ đăng nhập, đăng xuất, điều khoản, `/api/account`,
   `/api/account/settings`, các route cài hai lớp và `/api/auth/reauth`.
@@ -162,6 +163,20 @@ trading token lấy bằng OTP của DNSE. Chưa có route đổi email.
 - Sai 5 lần trong 5 phút (bước hai, xác nhận lại, bật) thì khóa tạm theo tài khoản; bước hai còn giới hạn 30 lần mỗi IP
   trong 5 phút.
 - Phiên tạo trước khi bật hai lớp không còn hiệu lực (`sessions.mfa_at` trống).
+
+**Giao diện.**
+
+- Đăng nhập (`/dang-nhap`): đúng mật khẩu mà tài khoản đã bật thì sang bước "Xác thực hai lớp": ô Mã xác thực, link
+  "Dùng mã khôi phục" và "Đăng nhập lại". Bước hai hết hạn (5 phút) thì về lại ô mật khẩu kèm lời báo.
+- Trang Tài khoản, thẻ Bảo mật (`MfaPanel`): trạng thái và số mã khôi phục còn lại; nút "Bật xác thực hai lớp" mở mã QR
+  (nền trắng, quét được ở giao diện tối), khóa nhập tay và ô Mã 6 số. Bật xong hiện 10 mã khôi phục đúng một lần, có
+  "Tải về (.txt)", "Sao chép"; phải đánh dấu "Tôi đã lưu các mã này ở nơi an toàn" mới bấm được Xong. Đã bật thì có
+  "Tạo mã khôi phục mới" và "Tắt xác thực hai lớp" (bấm xác nhận; không hiện với tài khoản bắt buộc).
+- Hộp thoại "Xác nhận lại" (`ReauthDialog`, gắn ở `app/layout.tsx`): API trả 403 `reauth_required` thì `lib/api.ts`
+  mở hộp thoại, nhập mã (hoặc mật khẩu khi chưa bật), đúng thì gửi lại yêu cầu cũ đúng một lần; Hủy thì báo lỗi như cũ.
+- Bị chặn vì chưa bật: `proxy.ts` chuyển admin tới `/tai-khoan?hai-lop=1#bao-mat` (theo `mfa_setup_required` trong
+  `/api/auth/session`); `/api/broker/*` trả 403 `mfa_setup_required` thì `lib/api.ts` chuyển tới cùng trang. Ở đó thẻ
+  Bảo mật có lời nhắc lý do.
 
 **Mất điện thoại và mất cả mã khôi phục.** Chỉ người quản trị máy chủ đặt lại được, sau khi xác minh chủ tài khoản qua
 kênh khác:

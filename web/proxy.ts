@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, VERIFY_HREF, isLegalPath, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, MFA_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, VERIFY_HREF, isLegalPath, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -16,7 +16,7 @@ export async function proxy(request: NextRequest) {
   // Khung slide cho script dựng video: trang rỗng, không gọi API, nội dung do script đẩy vào (#37)
   if (pathname === SLIDE_FRAME_HREF) return NextResponse.next();
   const token = request.cookies.get(SESSION_COOKIE)?.value;
-  let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean };
+  let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean; mfa_setup_required?: boolean };
   try {
     const res = await fetch(`${API_URL}/api/auth/session`, {
       headers: token ? { Cookie: `${SESSION_COOKIE}=${token}` } : {},
@@ -36,6 +36,10 @@ export async function proxy(request: NextRequest) {
     const target = onLogin ? safeNext(request.nextUrl.searchParams.get("next")) : pathname + search;
     if (target !== "/") url.searchParams.set("next", target);
     return NextResponse.redirect(url);
+  }
+  // Admin chưa bật hai lớp khi máy chủ bắt buộc (#78): chỉ dùng được trang Tài khoản để bật
+  if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
+    return NextResponse.redirect(new URL(MFA_HREF, request.url));
   }
   if (!session.enabled || session.authenticated) {
     if (!onLogin) return NextResponse.next(); // /dong-y khi đã đồng ý: trang tự chuyển tiếp

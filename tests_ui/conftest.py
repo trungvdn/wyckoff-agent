@@ -198,6 +198,7 @@ def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFact
         "WYCKOFF_NO_MARKET": "1",
         "WYCKOFF_DATA_KEY": new_key(),                    # khóa dữ liệu ngẫu nhiên của phiên test (kết nối DNSE, #19)
         "WYCKOFF_DNSE_BASE_URL": dnse_url,
+        "WYCKOFF_MFA_ENFORCE": "0",                       # admin trong test không bật hai lớp (#78)
         "PYTHONIOENCODING": "utf-8",
     })
     return env
