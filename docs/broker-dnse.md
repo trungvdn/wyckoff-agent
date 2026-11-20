@@ -233,9 +233,23 @@ nhật ký chứng minh khi DNSE hỏi:
 6. **Nhật ký:** mỗi lần mở luồng realtime ghi tài khoản, giờ bắt đầu, giờ kết thúc, IP; cùng log của Cloudflare Access
    là bằng chứng chỉ chủ tài khoản dùng.
 
-**Còn lại trước khi code:** chạy `scripts/dnse_stream_probe.py` bằng khóa production trong giờ giao dịch để trả lời ba
-câu hỏi ở đầu script (nhận nến hiện tại ngay khi subscribe không, `volume` là tổng ngày hay phần thay đổi); hỏi DNSE
-bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
+**Thử bằng khóa production** (20/11/2026, 11:01–11:03, `scripts/dnse_stream_probe.py HPG VNM FPT --seconds 120 --save`,
+94 message trong `output/dnse_probe/20261120_110125.jsonl`):
+
+- Khóa production chỉ có quyền market data xác thực và subscribe được cả bốn kênh.
+- `ohlc.1D` (`T: "b"`) có `open`, `high`, `low`, `close`, `volume`, `time` (đầu phiên 09:00, giây Unix), `lastUpdated`.
+  Giá tính bằng nghìn đồng như `cache/` nhưng **chưa điều chỉnh**: ngày có chia cổ tức, tách cổ phiếu thì nến realtime
+  lệch với nến đã điều chỉnh, phải xử lý khi nối vào biểu đồ.
+- `volume` của `ohlc.1D` là **tổng khối lượng từ đầu ngày, tính bằng cổ phiếu**, tăng dần qua từng message, không phải
+  phần thay đổi. `totalVolumeTraded` và `matchQtty` của `tick` tính theo đơn vị 10 cổ phiếu: cả ba mã đều đúng tỉ lệ
+  10 lần (HPG 562.250 so với 5.622.500).
+- **Không có nến hiện tại ngay khi subscribe:** mỗi mã có số message `ohlc.1D` bằng đúng số message `tick` (HPG 13 và 13,
+  VNM 6 và 6, FPT 28 và 28), tức nến chỉ được gửi khi có lệnh khớp. Mã ít giao dịch có thể chờ lâu mới có nến đầu tiên,
+  nên lúc mở trang cần một nguồn ảnh chụp ban đầu (REST của production, chưa thử).
+- Không nhận message nào của `ohlc.1W`. `security_definition` cũng không có, đúng tài liệu (gửi theo lô lúc 08:00 và 20:00).
+
+**Còn lại trước khi code:** nguồn ảnh chụp nến khi mở trang; cách nối giá chưa điều chỉnh vào biểu đồ đã điều chỉnh; hỏi
+DNSE bằng văn bản về cách dùng này (#48); duyệt thiết kế API và giao diện.
 
 ## Chạy trên server
 
