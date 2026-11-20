@@ -221,3 +221,10 @@ def test_tu_choi_khi_file_tren_vm_bi_sua_tay(vm):
 def test_tu_choi_khi_chua_co_image(vm):
     (vm.state / f"missing_sha-{vm.c2[:7]}").touch()
     _unchanged(vm, vm.run(vm.c2))
+
+
+def test_deploy_script_co_quyen_chay_trong_git():
+    """docs/release.md chạy thẳng `deploy/deploy.sh main` trên VM: file phải có bit chạy trong git (mode 100755).
+    Commit từ Windows dễ mất bit này, VM báo `Permission denied`."""
+    out = subprocess.run(["git", "ls-files", "-s", "deploy/deploy.sh"], cwd=ROOT, capture_output=True, text=True, check=True)
+    assert out.stdout.split()[0] == "100755", "chạy: git update-index --chmod=+x deploy/deploy.sh"
