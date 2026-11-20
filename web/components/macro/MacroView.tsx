@@ -9,7 +9,7 @@ import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getMacroSeries } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { macroChange, macroNote, macroPeriod, macroValue } from "@/lib/macro";
+import { macroChange, macroNote, macroPeriod, macroPeriodLong, macroValue } from "@/lib/macro";
 import type { MacroIndicator, MacroOverview, MacroSeries } from "@/lib/types";
 import { MacroChart } from "./MacroChart";
 
@@ -34,13 +34,13 @@ function monthsBack(last: string, months: number): string {
 }
 
 function Spark({ values, label }: { values: number[]; label: string }) {
-  if (values.length < 2) return <div className="h-8" />;
+  if (values.length < 2) return null;
   const lo = Math.min(...values);
   const hi = Math.max(...values);
   const span = hi - lo || 1;
   const pts = values.map((v, i) => `${(i / (values.length - 1)) * 100},${28 - ((v - lo) / span) * 24}`).join(" ");
   return (
-    <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label} className="h-8 w-full">
+    <svg viewBox="0 0 100 30" preserveAspectRatio="none" role="img" aria-label={label} className="h-9 w-24 min-w-10 shrink self-center">
       <polyline points={pts} fill="none" className="stroke-macro" strokeWidth="1.6" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
     </svg>
   );
@@ -55,25 +55,31 @@ function IndicatorCard({ c, selected, onSelect }: { c: MacroIndicator; selected:
       aria-pressed={selected}
       onClick={onSelect}
       className={cx(
-        "flex min-w-0 cursor-pointer flex-col gap-1.5 rounded-xl border bg-surface p-4 text-left transition-colors",
+        "flex min-w-0 cursor-pointer flex-col gap-3 rounded-xl border bg-surface p-4 text-left transition-colors sm:p-5",
         selected ? "border-macro ring-1 ring-macro" : "border-line hover:border-line-strong",
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
-        <span className="text-[13px] font-medium text-fg-2">{c.name}</span>
-        {c.latest && <span className="font-mono text-xs text-muted tabular-nums">{macroPeriod(c.latest.period, c.freq)}</span>}
+        <span className="text-sm font-semibold text-fg">{c.name}</span>
+        {c.latest && <span className="text-xs whitespace-nowrap text-muted">{macroPeriodLong(c.latest.period, c.freq)}</span>}
       </span>
       {c.latest ? (
         <>
-          <span className="font-mono text-[22px] font-semibold tabular-nums">{macroValue(c.latest.value, c.unit)}</span>
-          <span className="font-mono text-xs text-fg-2 tabular-nums">
-            {macroChange(c.change, c.change_kind, c.unit)}
-            {c.prev && <span className="font-sans text-muted"> so với {macroPeriod(c.prev.period, c.freq)}</span>}
+          <span className="flex items-center justify-between gap-3">
+            <span className="flex shrink-0 flex-col gap-1">
+              <span className="font-mono text-2xl leading-tight font-semibold whitespace-nowrap tabular-nums">{macroValue(c.latest.value, c.unit)}</span>
+              <span className="text-xs text-fg-2">
+                <span className="font-mono tabular-nums">{macroChange(c.change, c.change_kind, c.unit)}</span>
+                {c.prev && <span className="text-muted"> so với {macroPeriod(c.prev.period, c.freq)}</span>}
+              </span>
+            </span>
+            <Spark values={c.spark} label={`Diễn biến ${c.spark.length} ${word} gần nhất của ${c.name}`} />
           </span>
-          <Spark values={c.spark} label={`Diễn biến ${c.spark.length} ${word} gần nhất của ${c.name}`} />
-          <span className="min-h-4 text-xs text-muted">{note}</span>
-          <span className="text-[11px] text-faint">
-            {c.source} · công bố {c.latest.published_est ? "khoảng " : ""}{fmtDate(c.latest.published)}
+          <span className="mt-auto flex flex-col gap-1.5 border-t border-line pt-3">
+            <span className="min-h-4 text-xs text-fg-2">{note}</span>
+            <span className="text-[11px] text-faint">
+              Nguồn: {c.source} · công bố {c.latest.published_est ? "khoảng " : ""}{fmtDate(c.latest.published)}
+            </span>
           </span>
         </>
       ) : (
@@ -238,11 +244,18 @@ export function MacroView({ data: d }: { data: MacroOverview }) {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 wide:grid-cols-4">
-            {d.indicators.map((c) => (
-              <IndicatorCard key={c.key} c={c} selected={c.key === selected?.key} onSelect={() => setKey(c.key)} />
-            ))}
-          </div>
+          <section aria-labelledby="macro-cards-h" className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="macro-cards-h" className="m-0 text-base font-semibold">Chỉ số chính</h2>
+              <span className="text-xs text-muted">Bấm vào một thẻ để xem biểu đồ</span>
+            </div>
+            {/* sm:max-wide: breakpoint wide (px) đứng trước sm (rem) trong CSS, viết sm:grid-cols-2 thì đè mất 4 cột */}
+            <div className="grid grid-cols-1 gap-3 sm:max-wide:grid-cols-2 wide:grid-cols-4">
+              {d.indicators.map((c) => (
+                <IndicatorCard key={c.key} c={c} selected={c.key === selected?.key} onSelect={() => setKey(c.key)} />
+              ))}
+            </div>
+          </section>
           {selected?.latest && <SeriesPanel key={selected.key} c={selected} />}
         </>
       )}
