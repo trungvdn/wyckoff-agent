@@ -1,32 +1,36 @@
-// Có hiện Sổ lệnh (/danh-muc/so-lenh, #20) hay không: tab ở đầu trang Danh mục và mục con ở menu trái (#71) dùng chung.
-// API chỉ trả enabled cho admin khi máy chủ bật WYCKOFF_DNSE_TRADING; gói không có tính năng broker thì trả 403.
-// Kết quả nhớ trong lần tải trang để hai nơi không gọi API hai lần; lỗi thì bỏ nhớ để lần sau hỏi lại.
+// Trạng thái đặt lệnh DNSE (#20) dùng chung: tab Sổ lệnh ở đầu trang Danh mục, mục con ở menu trái (#71) và nút Mua, Bán
+// ở trang Cổ phiếu (#72). API chỉ trả enabled cho admin khi máy chủ bật WYCKOFF_DNSE_TRADING; gói không có tính năng
+// broker thì trả 403. Kết quả nhớ trong lần tải trang để các nơi không gọi API nhiều lần; lỗi thì bỏ nhớ để lần sau hỏi lại.
 import { useEffect, useState } from "react";
 import { getDnseTrading } from "@/lib/api";
+import type { TradingStatus } from "@/lib/types";
 
-let cached: Promise<boolean> | null = null;
+let cached: Promise<TradingStatus | null> | null = null;
 
-function loadTradingEnabled(): Promise<boolean> {
+function loadTradingStatus(): Promise<TradingStatus | null> {
   if (!cached) {
-    cached = getDnseTrading().then(
-      (s) => s.enabled,
-      () => {
-        cached = null;
-        return false;
-      },
-    );
+    cached = getDnseTrading().catch(() => {
+      cached = null;
+      return null;
+    });
   }
   return cached;
 }
 
 /** `active` false thì không gọi API và trả false (menu trái ở trang ngoài Danh mục, người dùng không phải admin). */
 export function useDnseTradingEnabled(active = true): boolean {
-  const [enabled, setEnabled] = useState(false);
+  const status = useDnseTradingStatus(active);
+  return status?.enabled ?? false;
+}
+
+/** Trạng thái đầy đủ (kết nối, Sandbox, hạn phiên đặt lệnh); null khi chưa tải xong, lỗi hoặc `active` false. */
+export function useDnseTradingStatus(active = true): TradingStatus | null {
+  const [status, setStatus] = useState<TradingStatus | null>(null);
   useEffect(() => {
     if (!active) return;
     let alive = true;
-    loadTradingEnabled().then((v) => { if (alive) setEnabled(v); });
+    loadTradingStatus().then((s) => { if (alive) setStatus(s); });
     return () => { alive = false; };
   }, [active]);
-  return active && enabled;
+  return active ? status : null;
 }

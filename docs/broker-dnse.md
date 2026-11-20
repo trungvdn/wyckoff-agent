@@ -122,7 +122,8 @@ Mã lỗi: `dnse_not_connected`, `dnse_reconnect` (409, không đọc được k
 
 Đặt, sửa, hủy lệnh LO cổ phiếu ở trang Sổ lệnh (`/danh-muc/so-lenh`). Code: `wyckoff/dnse_trading.py` (client riêng,
 kiểm tra trước khi gửi, sổ lệnh), nhật ký và trading token trong `wyckoff/broker.py`, giao diện
-`components/portfolio/OrderBookView.tsx`.
+`components/portfolio/OrderBookView.tsx` (form, hộp xác nhận, OTP dùng chung ở `OrderTicket.tsx`). Trang Cổ phiếu cũng
+đặt được lệnh, xem [Đặt lệnh từ trang Cổ phiếu](#đặt-lệnh-từ-trang-cổ-phiếu-72).
 
 **Giới hạn:**
 
@@ -176,6 +177,25 @@ Chốt (#69). Không có đường tự ghi vào Nắm giữ.
 Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_required`, `dnse_no_cash_package`,
 `dnse_order_closed` (409), `dnse_order_not_found` (404), `dnse_otp_invalid`, `dnse_order_blocked` (400).
 
+### Đặt lệnh từ trang Cổ phiếu (#72)
+
+Nút **Mua** (nền `pos`) và **Bán** (nền `neg`) ở thanh trên trang `/co-phieu/[symbol]`, trước nút Theo dõi
+(`components/portfolio/TradeButtons.tsx`). Nút chỉ hiện khi `GET /api/broker/dnse/trading` trả `enabled` và
+`connected`, tức cùng điều kiện với Sổ lệnh: admin, máy chủ bật `WYCKOFF_DNSE_TRADING`, đã kết nối DNSE. Các trường
+hợp khác không vẽ gì. Trạng thái tải một lần mỗi lần tải trang (`useDnseTradingStatus` trong `lib/dnseTrading.ts`).
+
+Bấm nút thì mở hộp "Đặt lệnh <mã>" (`OrderTicketDialog` trong `components/portfolio/OrderTicket.tsx`). Hộp dùng
+chung form, hộp xác nhận và hộp OTP với Sổ lệnh. Mã điền sẵn và khóa lại (đổi mã ở ô tìm kiếm). Chiều lệnh theo nút
+đã bấm, đổi được trong hộp. **Giá để trống**, khối lượng mặc định 100 như Sổ lệnh. Không lấy giá, khối lượng từ tín
+hiệu, hỗ trợ, kháng cự hay mục tiêu của Wyckoff. Nút không đặt cạnh nhãn sự kiện trên biểu đồ hay thẻ Sự kiện (mục
+Nguyên tắc của `roadmap.md`).
+
+Luồng giống Sổ lệnh: Kiểm tra lệnh (`POST /api/broker/dnse/orders/check`) → hộp Xác nhận → Gửi
+(`POST /api/broker/dnse/orders` kèm `confirm: true`). Chưa có phiên đặt lệnh thì server trả 409 `dnse_otp_required`,
+hộp OTP mở ra rồi quay lại hộp xác nhận. Hộp xác nhận và OTP mở chồng lên hộp đặt lệnh nên đóng chúng thì giá,
+khối lượng vừa nhập vẫn còn. Gửi xong hộp báo "Đã gửi lệnh" kèm link Sổ lệnh để xem khớp, sửa, hủy. Nhật ký do server
+ghi như mọi lệnh. Không có API mới.
+
 ## Chạy trên server
 
 - Đặt `WYCKOFF_DATA_KEY` (trên Azure là khóa `wyckoff-data-key` trong Key Vault,
@@ -198,5 +218,7 @@ Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_requ
   mua thêm, chốt một phần rồi bán hết, lịch sử thiếu thì sửa thẳng.
 - `tests/test_dnse_trading.py` (#20): chữ ký và token của lệnh ghi, kiểm tra trước khi gửi, sổ lệnh, token hết hạn,
   tắt mặc định, chặn ngoài Sandbox, chỉ admin, OTP và token không vào log, luồng đặt, sửa, hủy với DNSE giả.
+- `tests_ui/test_order_ticket_ui.py` (#72): nút Mua, Bán ẩn khi chưa bật đặt lệnh hoặc chưa kết nối; hộp đặt lệnh
+  khóa mã, giá trống; Kiểm tra lệnh → Xác nhận → OTP → Gửi. Trạng thái và route lệnh giả ở trình duyệt.
 - `tests_ui/test_broker_ui.py`: kết nối ở `/tai-khoan/ket-noi`, đồng bộ ở `/danh-muc` (lệnh mua thêm từ lịch sử lệnh); DNSE giả là máy chủ HTTP trên
   127.0.0.1 (`dnse_url` trong `tests_ui/conftest.py`).
