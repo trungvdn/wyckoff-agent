@@ -372,6 +372,9 @@ def test_load_ohlcv_nguon_loi_dung_cache(tmp_path, monkeypatch) -> None:
     fetch_from = loader.warmup_start(start, cfg.data.warmup_bars)
     get_ohlcv("HPG", fetch_from, "2024-06-28", cache_dir=tmp_path, source_fn=FakeSource(_raw(fetch_from, 400)),
               cfg=cfg.data, now=AFTER_CLOSE)
-    monkeypatch.setattr(loader, "vnstock_source", lambda *a, **k: BrokenSource())
+    from wyckoff.data import fetcher
+
+    # Thay tầng gọi vnstock (mọi nguồn, mọi chiến lược đều lỗi) thay vì tên hàm chọn nguồn trong loader
+    monkeypatch.setattr(fetcher, "_equity_ohlcv", lambda source: BrokenSource())
     out = service.load_ohlcv("HPG", "1D", cfg, start=start, end="2024-12-31", cache_dir=str(tmp_path))
     assert out.index[-1] == pd.Timestamp("2024-06-28")
