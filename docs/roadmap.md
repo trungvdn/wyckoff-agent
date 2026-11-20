@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 16/11/2026.
+Cập nhật: 19/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -15,7 +15,7 @@ Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
 | Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
 |---|---|---|---|
 | 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống (từ 11/11/2026; trước đó VCI, KBS qua `vnstock` 5) | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
-| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48) |
+| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48); xong các mục bảo mật #23, #78–#82 |
 | 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
 
 Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](data-source.md).
@@ -94,6 +94,13 @@ Xếp theo thứ tự làm.
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
 | 69 | Khớp đồng bộ DNSE với lịch sử lệnh | Phần còn lại của #19: đọc `GET /accounts/{acc}/orders/history`, phần số lượng tăng thành lệnh Mua thêm (#65), phần giảm thành lệnh Chốt (#63) với ngày và giá khớp thật thay cho sửa thẳng số lượng, giá vốn ([kế hoạch](broker-dnse.md#đồng-bộ-vào-nắm-giữ)) | L | #19, #63, #65 |
+| 71 | Menu Danh mục gọn hơn | Sub menu bên trái dưới Danh mục (Nắm giữ, Theo dõi, Giả lập mua bán) chỉ mở khi đang ở một trang `/danh-muc/*`; ở trang khác chỉ còn mục Danh mục. Thêm Sổ lệnh (`/danh-muc/so-lenh`) vào sub menu, chỉ hiện với admin khi bật `WYCKOFF_DNSE_TRADING`, cùng điều kiện với tab Sổ lệnh của #20. Màn hình hẹp vẫn dùng được | S | #20 |
+| 72 | Đặt lệnh ở trang Cổ phiếu | Nút Mua, Bán ở `/co-phieu/[symbol]` mở form đặt lệnh của #20 với mã điền sẵn, dùng lại bước kiểm tra, hộp xác nhận, OTP và nhật ký lệnh. Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không đặt nút cạnh nhãn sự kiện theo kiểu gợi ý (mục Nguyên tắc). Cùng điều kiện với #20: chỉ admin, bật `WYCKOFF_DNSE_TRADING`, đã kết nối DNSE | M | #20 |
+| 73 | Cài đặt giao diện Sáng, Tối | Mục Cài đặt trong phần tài khoản (`/tai-khoan/cai-dat`): chọn giao diện Tối (hiện tại), Sáng hoặc Theo hệ thống. Cần bộ token màu sáng trong `app/globals.css` (hiện chỉ có `color-scheme: dark`), màu biểu đồ `lightweight-charts`, slide khóa học và trang in; lưu lựa chọn theo tài khoản và áp trước khi vẽ trang để không nháy màu. Mục Cài đặt là chỗ cho các tùy chọn cá nhân về sau | M | – |
+| 74 | Nhắc đồng bộ sau khi lệnh khớp | Sổ lệnh (#20) hiện lời nhắc và nút Đồng bộ Nắm giữ khi có lệnh chuyển sang Filled mà chưa đồng bộ; nút mở bước xem trước của #19, không tự ghi vào Nắm giữ | S | #20 |
+| 75 | Báo lệnh khớp qua Telegram | Dùng kênh cảnh báo theo người dùng (`docs/alerts.md`): tin chỉ có mã, chiều, trạng thái (khớp một phần, khớp hết, bị từ chối), không có số lượng, giá hay giá vốn. Có công tắc bật, tắt ở trang Thông báo | S | #20 |
+| 76 | Giới hạn an toàn khi đặt lệnh | Trần giá trị một lệnh và tổng giá trị lệnh mỗi ngày do chủ tài khoản đặt; vượt trần thì `check_order` báo lỗi và không gửi DNSE. Làm trước khi bật `WYCKOFF_DNSE_TRADING_LIVE` cho production | S | #20 |
+| 77 | Trạng thái quy tắc bán trong form lệnh Bán | Form Bán (Sổ lệnh và #72) hiện các quy tắc bán đang đạt hay chưa của mã, theo bộ quy tắc đã gắn (#38). Chỉ mô tả trạng thái, không khuyên bán (mục Nguyên tắc) | M | #20, #38 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |
 | 5 | Tua lại theo thời gian | Xem hệ thống nói gì tại một ngày bất kỳ, so với nhãn đã đánh giá lại | M | – |
@@ -111,6 +118,11 @@ Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-
 | 46 | Đối chiếu dữ liệu với công ty chứng khoán | Fetcher đã chuyển sang `vnstock` 6 (DNSE, dự phòng SSI) ngày 11/11/2026. Còn lại: so OHLCV, giá điều chỉnh, VN-Index với `cache/` cũ tải bằng VCI, KBS (`scripts/check_vnstock.py --compare-cache`), báo chênh lệch và ảnh hưởng tới swing, range, sự kiện | 2 | M | #21 |
 | 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
 | 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
+| 78 | Xác thực hai lớp | TOTP (app Authenticator) kèm mã khôi phục; bắt buộc với admin và với tài khoản đã kết nối DNSE hoặc đặt lệnh, tùy chọn với người dùng khác. Nhập lại mật khẩu hoặc mã TOTP trước thao tác nhạy cảm: kết nối, ngắt DNSE, đặt lệnh, đổi email, đổi mật khẩu | 3 | M | #34 |
+| 79 | Quản lý phiên và nhật ký bảo mật | Danh sách phiên đang đăng nhập (thiết bị, IP, lần dùng cuối), đăng xuất từ xa, phiên admin ngắn hơn. Nhật ký sự kiện bảo mật không chứa bí mật: đăng nhập, sai mật khẩu, đổi mật khẩu, bật tắt hai lớp, kết nối DNSE, đặt lệnh; email báo khi đăng nhập từ thiết bị mới. Người dùng xem được nhật ký của mình | 2 | M | – |
+| 80 | Quét bảo mật tự động | Thêm vào CI và `scripts/check.py`: `pip-audit`, `npm audit`, quét bí mật lỡ commit (gitleaks), quét image (Trivy), phân tích mã tĩnh (CodeQL hoặc Semgrep); Dependabot cho dependency. Lỗi mức cao thì check đỏ. Thêm lớp review bảo mật bằng Claude, không thay các công cụ quét trên: trên máy chạy `/security-review` trước khi push; trên GitHub một workflow dùng Claude Code GitHub Action review phần diff của mỗi PR vào `main` và ghi kết quả thành comment, không chặn merge (kết quả không tất định, có thể báo nhầm). Trọng tâm là bất biến riêng của dự án: thiếu `for_user` hay kiểm tra admin, token hoặc số lượng, giá vốn lọt vào log hay tin Telegram, thao tác ra ngoài thiếu `{confirm: true}`. Cần `ANTHROPIC_API_KEY` trong Secrets của repo, tốn tiền API mỗi PR | 2 | S | – |
+| 81 | Hạ tầng production | Môi trường production tách khỏi staging, subscription trả phí thay Azure for Students. Postgres không có IP công khai (private endpoint), VM không mở SSH ra Internet (Bastion hoặc just-in-time), WAF và giới hạn tần suất ở Cloudflare cho route công khai. Sao lưu mã hóa, diễn tập khôi phục định kỳ; giám sát và cảnh báo khi lỗi 5xx tăng, dịch vụ ngừng hay đăng nhập bất thường | 3 | L | #21, #79 |
+| 82 | Đánh giá và ứng phó sự cố | Threat model cho đặt lệnh và token của người dùng; kiểm thử xâm nhập độc lập trước khi mở đăng ký. Kế hoạch ứng phó sự cố: thu hồi hàng loạt token DNSE, đổi `WYCKOFF_DATA_KEY`, khóa tài khoản, báo cơ quan quản lý và người dùng theo Nghị định 13/2023 (trong 72 giờ). Không phải chỉ là việc code | 3 | M | #48, #78, #81 |
 
 ## Chạy song song
 
