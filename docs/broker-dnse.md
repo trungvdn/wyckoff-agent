@@ -36,6 +36,11 @@ Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` t
 - **Base URL:** `https://openapi.dnse.com.vn` (mặc định của SDK). Môi trường Sandbox của DNSE là
   `https://sb-openapi.dnse.com.vn`; đổi bằng `WYCKOFF_DNSE_BASE_URL`. Khóa Sandbox chỉ chạy trên Sandbox, khóa
   production chỉ chạy trên production; dữ liệu Sandbox là giả lập (trang Sandbox của DNSE, đọc ngày 19/11/2026).
+- **WebSocket:** production `wss://ws-openapi.dnse.com.vn/v1/stream`, Sandbox `wss://ws-sb-openapi.dnse.com.vn`
+  (`WYCKOFF_DNSE_WS_URL`). Sandbox không có market data: trang Sandbox chỉ liệt kê kênh `order.*`, `position.*`. Thử
+  ngày 20/11/2026 lúc 10:17 (trong giờ giao dịch) bằng `scripts/dnse_stream_probe.py`: Sandbox xác thực được,
+  `ohlc.1D`, `ohlc.1W`, `security_definition.G1`, `tick.G1` đều trả `subscribed` nhưng không có message dữ liệu nào.
+  Thử nến đang hình thành (#70) cần khóa production; khóa chỉ dùng để đọc, không cần bật đặt lệnh.
 
 Chưa kiểm chứng với tài khoản thật (19/11/2026): đơn vị của `costPrice` cho cổ phiếu. Đặc tả chỉ có ví dụ phái sinh
 (`1834.5`) và lệnh cổ phiếu tính bằng đồng (`price: 27200` cho HPG). `position_price` coi giá từ 500 trở lên là đồng

@@ -11,6 +11,8 @@ Chạy trong giờ giao dịch (9:00-14:45) để trả lời ba câu hỏi:
 3. `volume` của nến `ohlc.1D` là tổng cả ngày hay phần thay đổi (so với `totalVolumeTraded` của kênh `tick`).
 
 Giao thức theo https://developers.dnse.com.vn/docs/sdk/build_websocket/ (đọc ngày 19/11/2026).
+Sandbox (`ws-sb-openapi`) không phát market data, chỉ có kênh `order.*`, `position.*`: subscribe vẫn trả `subscribed`
+nhưng không có message nào (thử trong giờ giao dịch ngày 20/11/2026). Câu trả lời cho ba câu hỏi trên cần khóa production.
 """
 from __future__ import annotations
 
