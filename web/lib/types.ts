@@ -406,6 +406,17 @@ export interface MacroOverview {
   layout: { cards: string[]; custom: boolean; defaults: string[] };
   /** mọi chỉ số thêm được thành thẻ ở vùng này */
   catalog: { key: string; name: string; unit: string; freq: MacroFreq; desc: string }[];
+  /** Tóm tắt kỳ này (#83 bước 4): bản mới nhất viết tới `as_of`, null khi chưa có */
+  summary: MacroSummary | null;
+}
+
+export interface MacroSummary {
+  day: string;              // YYYY-MM-DD ngày viết (theo số liệu tới ngày này)
+  sentences: string[];
+  indicators: string[];     // mã chỉ số được nhắc
+  source: "llm" | "template";
+  model: string | null;
+  created: string;
 }
 
 export interface MacroPoint {

@@ -100,7 +100,7 @@ Chỉ đọc. Cột: số lượt hỏi được tính, số lần diễn giải
 
 ## Dữ liệu
 
-Bảng `llm_usage` (phần dữ liệu `llm_usage`, `wyckoff/llm_usage.py`): `user_key`, `kind` (`ask`, `explain`), `day` (ngày giờ Việt Nam), `created`, `model`, `source` (`llm`, `template`, `cache`), `calls`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `cost_usd`, `counted` (1 nếu tính vào hạn mức).
+Bảng `llm_usage` (phần dữ liệu `llm_usage`, `wyckoff/llm_usage.py`): `user_key`, `kind` (`ask`, `explain`, `macro_summary`: Tóm tắt kỳ này của trang Vĩ mô do `sync_macro.py` viết, `user_key` là `system`, [macro.md](macro.md#tóm-tắt-kỳ-này)), `day` (ngày giờ Việt Nam), `created`, `model`, `source` (`llm`, `template`, `cache`), `calls`, `input_tokens`, `output_tokens`, `cache_write_tokens`, `cache_read_tokens`, `cost_usd`, `counted` (1 nếu tính vào hạn mức).
 
 ## Giới hạn
 

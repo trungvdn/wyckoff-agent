@@ -53,7 +53,7 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 
 | Khối | Nội dung |
 |---|---|
-| Tóm tắt kỳ này (bước 4, chưa làm) | LLM diễn giải 3–4 câu: chỉ số nào đổi chiều, chỉ số nào cao hoặc thấp nhất 24 tháng, kỳ công bố tiếp theo. Payload tất định, `validate.py` kiểm tra mọi con số; tắt LLM thì hiện bản theo mẫu |
+| Tóm tắt kỳ này | 2–5 câu do LLM viết từ số của các thẻ mặc định: chỉ số đổi chiều, cao hoặc thấp nhất 24 tháng, chuỗi tăng giảm, kỳ công bố tiếp theo. Mọi con số đã kiểm tra; không dùng được LLM thì hiện bản theo mẫu. Chưa có bản nào thì không hiện khối (xem [Tóm tắt kỳ này](#tóm-tắt-kỳ-này)) |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ |
 | Bố cục thẻ | Mỗi tab mặc định 8 thẻ (4 × 2 trên màn hình rộng). Nút **Tùy chỉnh**: thêm thẻ từ danh mục của tab, bỏ thẻ (giữ ít nhất một), đổi chỗ bằng ← →, **Khôi phục mặc định**; quá 8 thẻ thì lưới xuống hàng mới. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
@@ -98,7 +98,10 @@ python scripts/sync_macro.py --source qd          # lịch sử lãi suất đi�
 python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
 python scripts/sync_macro.py --source gdp         # bảng GDP quý và cả năm của Cục Thống kê (không gọi mạng, chạy cả hằng ngày)
 python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05   # nhập tay GDP quý mới (tháng cuối quý)
+python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này; --dry-run in bản theo mẫu, không gọi LLM
 ```
+
+Sau khi ghi số, script viết Tóm tắt kỳ này cho từng vùng ([Tóm tắt kỳ này](#tóm-tắt-kỳ-này)); `--no-summary` bỏ bước này, `--dry-run` không viết.
 
 Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi.
 
@@ -273,6 +276,28 @@ Kết luận cho bước 2:
 - File Excel của Cục Thống kê đổi bố cục theo từng kỳ, nên bộ tách số phải tìm theo tiêu đề hàng và cột, không theo vị trí ô, và báo lỗi khi không thấy thay vì đoán.
 - Script đọc Excel cần `openpyxl`; gói này chưa có trong `requirements-prod.txt`, sẽ thêm ở bước 2.
 
+## Tóm tắt kỳ này
+
+Khối đầu trang Vĩ mô Việt Nam và Thế giới (bước 4, 21/11/2026). Luồng giống diễn giải mã ([llm-usage.md](llm-usage.md)): code tính mọi con số, LLM chỉ viết câu.
+
+1. **Payload** (`wyckoff/agent/macro_summary.py::build_payload`, `SUMMARY_VERSION`): các thẻ mặc định của vùng (`DEFAULTS`, không theo bố cục riêng của từng người), số đã công bố tới ngày chạy nên không look-ahead. Mỗi chỉ số có:
+   - số mới nhất (kỳ, giá trị đã định dạng, ngày công bố);
+   - thay đổi so với kỳ có số liền trước (`change`), kèm `gap` khi kỳ liền trước chưa có số (xuất khẩu 10/2026 so với 08/2026);
+   - diễn biến theo tháng hoặc quý (`trend`): chiều, số kỳ liên tiếp, đổi chiều kèm độ dài chuỗi trước (`reversal`), cao hoặc thấp nhất 24 kỳ, `partial` khi tháng hiện tại chưa trọn (số ngày);
+   - mức điều hành (lãi suất tái cấp vốn): `held_since` thay cho diễn biến;
+   - ngày công bố kỳ sau ước tính (`next_release`) cho CPI, xuất nhập khẩu (ngày 06 tháng sau) và GDP (ngày 06 tháng sau quý); quá ngày ước tính mà chưa có số thì bỏ;
+   - chỉ số mới có một kỳ (liên ngân hàng qua đêm) chỉ có `note`, không mô tả diễn biến.
+
+   Số tỷ, triệu USD có thêm số đầy đủ (`value_usd`) để bước kiểm tra nhận "64,67 tỷ USD".
+2. **Viết và kiểm tra:** LLM trả `{sentences: 2–5 câu, indicators: [mã]}`. `validate_summary` kiểm tra mọi con số và ngày có trong payload (`validate.py`, cả ngày dd/mm/yyyy), mã chỉ số, độ dài (tối đa 1.100 ký tự), văn phong và từ dự báo, khuyến nghị ("dự báo", "sẽ tăng", "nên mua"...). Sai thì gửi lỗi cho LLM viết lại một lần, vẫn sai thì dùng bản theo mẫu (`template_summary`).
+3. **Lưu:** bảng `macro_summaries` (`region`, `day`, `payload_hash`, `payload`, `summary`, `source`, `model`, `created`; migration 2 của phần `macro`). API trả bản mới nhất có `day` ≤ ngày xem (`summary` trong `GET /api/macro`), server không gọi LLM.
+4. **Khi nào viết lại:** `sync_macro.py` so `payload_hash` (bỏ ngày xem, gồm phiên bản, model và prompt) với bản đã lưu; số liệu không đổi thì giữ bản cũ, không gọi LLM. Bản theo mẫu lưu với hash không có model, nên lần chạy sau có LLM thì viết lại.
+5. **Chi phí:** `WYCKOFF_MODEL` (mặc định Sonnet 5.5), `max_tokens` 3.000 vì tiếng Việt tốn token. Chạy thử 21/11/2026: khoảng 2.600 token vào, 1.500 token ra, 0,02 USD mỗi vùng mỗi lần. Tỷ giá trung tâm và FRED đổi gần như mỗi ngày nên thường viết lại cả hai vùng mỗi ngày: khoảng 1,2 USD một tháng. Ghi vào `llm_usage` với người dùng `system`, loại `macro_summary`; trần `WYCKOFF_LLM_DAILY_BUDGET_USD` đã chạm thì dùng bản theo mẫu.
+
+Lần chạy thử đầu với `max_tokens` 1.500: bản Thế giới đạt kiểm tra ngay lần đầu; bản Việt Nam bị cắt cả hai lần và về bản theo mẫu, nên tăng lên 3.000.
+
+**CPI Mỹ 10/2026 chưa có:** BLS không công bố CPI tháng 10/2025 (chính phủ Mỹ đóng cửa), nên không tính được % so cùng kỳ của 10/2026. Thẻ và tóm tắt dừng ở 09/2026 cho tới khi có số 11/2026.
+
 ## Các bước
 
 | Bước | Nội dung |
@@ -280,6 +305,6 @@ Kết luận cho bước 2:
 | 1. Kiểm tra nguồn | `scripts/check_macro.py`: lấy thử từng chuỗi, ghi kỳ mới nhất, giá trị, độ trễ. Đã chạy ngày 20/11/2026, kết quả ở mục [Kiểm tra nguồn](#kiểm-tra-nguồn) |
 | 2. Dữ liệu | `wyckoff/macro.py` (danh mục chuỗi, `MacroStore`, migration), `wyckoff/macro_sources.py`, `scripts/sync_macro.py`, test không gọi mạng. Xong ngày 20/11/2026, mục [Dữ liệu](#dữ-liệu) |
 | 3. API và giao diện | `wyckoff/macro_view.py`, `/api/macro`, `/api/macro/series/{key}`, tab Vĩ mô Việt Nam và Thế giới ([handoff-dashboard.md](handoff-dashboard.md#vĩ-mô-83)), khóa FRED qua Key Vault, lịch `wyckoff-macro.timer`. Xong ngày 20/11/2026 |
-| 4. Diễn giải LLM | Khối Tóm tắt kỳ này, PR riêng |
+| 4. Diễn giải LLM | Khối Tóm tắt kỳ này: `wyckoff/agent/macro_summary.py`, bảng `macro_summaries`, viết trong `sync_macro.py`. Xong ngày 21/11/2026, mục [Tóm tắt kỳ này](#tóm-tắt-kỳ-này) |
 
 Phân quyền: trang vĩ mô mở cho mọi người dùng đã đăng nhập, không phân gói (chốt ở bước 3). Lịch công bố chưa làm vì chưa có nguồn lịch của các cơ quan.

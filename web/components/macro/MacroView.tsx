@@ -4,8 +4,8 @@
 // với khoảng thời gian (12 tháng, 3, 5, 10 năm, tất cả, hoặc tháng bắt đầu / kết thúc) và cách xem theo tháng / năm.
 // Mọi con số do API tính; trang chỉ mô tả diễn biến, không gắn tốt xấu cho chiều tăng giảm.
 // "Tùy chỉnh": thêm, bỏ, đổi chỗ thẻ trong danh mục của vùng, lưu theo tài khoản ngay sau mỗi thao tác; quá 8 thẻ thì
-// lưới tự xuống hàng.
-import { useEffect, useMemo, useState } from "react";
+// lưới tự xuống hàng. "Tóm tắt kỳ này" (bước 4): vài câu do LLM viết từ số của API, đã kiểm tra mọi con số ở server.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getMacroSeries, saveMacroLayout } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { macroChange, macroNote, macroPeriod, macroPeriodLong, macroValue } from "@/lib/macro";
-import type { MacroIndicator, MacroOverview, MacroSeries } from "@/lib/types";
+import type { MacroIndicator, MacroOverview, MacroSeries, MacroSummary } from "@/lib/types";
 import { MacroChart } from "./MacroChart";
 
 type Mode = "month" | "year";
@@ -290,6 +290,62 @@ function SeriesPanel({ c, asOf }: { c: MacroIndicator; asOf: string }) {
   );
 }
 
+// Số trong câu tóm tắt (giá trị, thay đổi, ngày, kỳ) in đậm hơn để mắt bắt được; chỉ đổi cách hiển thị, không tính gì.
+const SUMMARY_NUM = /\b[IV]+\/\d{4}\b|[+\-−]?\d[\d.,/]*(?:\s?(?:%|điểm %|tỷ USD|đồng|USD\/thùng))?/g;
+
+function Highlight({ text }: { text: string }) {
+  const parts: ReactNode[] = [];
+  let at = 0;
+  for (const m of text.matchAll(SUMMARY_NUM)) {
+    if (m.index > at) parts.push(text.slice(at, m.index));
+    parts.push(<span key={m.index} className="font-medium text-fg tabular-nums">{m[0]}</span>);
+    at = m.index + m[0].length;
+  }
+  parts.push(text.slice(at));
+  return <>{parts}</>;
+}
+
+/** Tóm tắt kỳ này: viết theo các thẻ mặc định của vùng tại ngày `day`; bản theo mẫu khi không dùng được LLM.
+ *  Mỗi câu một dòng (hai cột trên màn hình rộng); chip chỉ số được nhắc chọn thẻ đó và cuộn tới biểu đồ. */
+function SummaryBlock({ s, names, onPick }: { s: MacroSummary; names: Map<string, string>; onPick: (key: string) => void }) {
+  const picks = s.indicators.filter((k) => names.has(k));
+  return (
+    <Card labelledBy="macro-summary-h" className="gap-4">
+      <CardHeader className="items-baseline">
+        <h2 id="macro-summary-h" className="m-0 text-base font-semibold">Tóm tắt kỳ này</h2>
+        <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <span className="rounded-full border border-line px-2 py-0.5 text-fg-2">
+            {s.source === "llm" ? "Diễn giải bằng LLM" : "Bản theo mẫu"}
+          </span>
+          {s.source === "llm" && <span>Mọi con số đã kiểm tra với số liệu</span>}
+          <span>Cập nhật {fmtDate(s.day)}</span>
+        </span>
+      </CardHeader>
+      <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3 p-0 wide:grid-cols-2">
+        {s.sentences.map((t, i) => (
+          <li key={i} className="border-l-2 border-macro/60 pl-3 text-sm leading-relaxed text-fg-2">
+            <Highlight text={t} />
+          </li>
+        ))}
+      </ul>
+      <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
+        {picks.length > 0 ? (
+          <div role="group" aria-label="Xem biểu đồ chỉ số được nhắc" className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 text-xs text-muted">Xem biểu đồ:</span>
+            {picks.map((k) => (
+              <button key={k} type="button" onClick={() => onPick(k)}
+                className="rounded-full border border-line px-2.5 py-1 text-xs text-fg-2 hover:border-macro hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                {names.get(k)}
+              </button>
+            ))}
+          </div>
+        ) : <span />}
+        <p className="m-0 text-xs text-faint">Chỉ mô tả số đã công bố, không dự báo, không phải khuyến nghị đầu tư.</p>
+      </div>
+    </Card>
+  );
+}
+
 export function MacroView({ data: initial }: { data: MacroOverview }) {
   const [d, setD] = useState(initial);
   const [editing, setEditing] = useState(false);
@@ -303,6 +359,13 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
   const title = d.region === "vn" ? "Vĩ mô Việt Nam" : "Thế giới";
   const cards = d.layout.cards;
   const options = d.catalog.filter((o) => !cards.includes(o.key));
+  // chip của khối tóm tắt: chỉ các chỉ số đang có thẻ (người dùng có thể đã bỏ thẻ mặc định)
+  const names = useMemo(() => new Map(d.indicators.filter((c) => c.latest).map((c) => [c.key, c.name])), [d]);
+
+  function pick(k: string) {
+    setKey(k);
+    requestAnimationFrame(() => document.getElementById("macro-chart")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  }
 
   async function save(next: string[] | null) {
     setBusy(true);
@@ -335,6 +398,7 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
         </Card>
       ) : (
         <>
+          {d.summary && <SummaryBlock s={d.summary} names={names} onPick={pick} />}
           <section aria-labelledby="macro-cards-h" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="macro-cards-h" className="m-0 text-base font-semibold">Chỉ số chính</h2>
@@ -371,7 +435,9 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
               {editing && <AddTile options={options} busy={busy} onAdd={(k) => void save([...cards, k])} />}
             </div>
           </section>
-          {selected?.latest && <SeriesPanel key={selected.key} c={selected} asOf={d.as_of} />}
+          <div id="macro-chart" className="scroll-mt-4">
+            {selected?.latest && <SeriesPanel key={selected.key} c={selected} asOf={d.as_of} />}
+          </div>
         </>
       )}
       <p className="m-0 text-xs text-faint">
