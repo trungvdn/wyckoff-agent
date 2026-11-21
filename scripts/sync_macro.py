@@ -6,6 +6,7 @@
     python scripts/sync_macro.py --source fred        # chỉ một số nguồn
     python scripts/sync_macro.py --source qd          # chỉ lịch sử lãi suất điều hành (bảng quyết định, không gọi mạng)
     python scripts/sync_macro.py --manual vn_pmi 2026-11 52,0 [--published 2026-12-01]   # nhập tay PMI tháng mới
+    python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này (--dry-run: in bản theo mẫu)
 
 Ghi vào database của máy chủ (`WYCKOFF_DATABASE_URL`). Server chỉ đọc database, không gọi nguồn ngoài. Một nguồn
 lỗi thì in lỗi, các nguồn khác vẫn ghi; thoát mã 1 nếu có nguồn lỗi.
@@ -17,6 +18,12 @@ là bảng GDP theo quý của Cục Thống kê (`GDP_HISTORY`), quý mới cũ
 `--backfill` có thêm IMF (cả tỷ giá trung tâm cuối tháng từ 2016). Nguồn `wb` (World Bank) lấy quy mô GDP tỷ USD (hằng
 ngày từ năm trước, để năm mới tự vào khi World Bank công bố) và, khi dựng lịch sử, GDP tăng trưởng các năm trước bảng
 GDP quý.
+
+Sau khi ghi số, script viết "Tóm tắt kỳ này" cho từng vùng (`wyckoff/agent/macro_summary.py`, docs/macro.md#tóm-tắt-kỳ-này)
+khi số liệu của các thẻ mặc định đổi so với bản đã lưu: gọi LLM (`ANTHROPIC_API_KEY`, model `WYCKOFF_MODEL`), kiểm tra
+mọi con số, sai thì thử lại 1 lần rồi về bản theo mẫu; không có khóa, `WYCKOFF_NO_LLM=1` hay đã chạm trần
+`WYCKOFF_LLM_DAILY_BUDGET_USD` thì dùng bản theo mẫu. Chi phí ghi vào `llm_usage` (người dùng `system`, loại
+`macro_summary`). `--no-summary` bỏ bước này.
 
 Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; lãi suất điều hành lấy ngày ký quyết định; kỳ mới gặp lần đầu lấy ngày chạy; `--backfill` ước tính
 bằng cuối kỳ cộng độ trễ công bố của chuỗi (`wyckoff/macro.py`). Kỳ đã có mà số khác: đồng bộ hằng ngày ghi thêm
@@ -86,6 +93,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--manual", nargs=3, metavar=("CHUỖI", "THÁNG", "SỐ"),
                     help=f"nhập tay một kỳ ({', '.join(ms.MANUAL_SERIES)}), ví dụ vn_pmi 2026-11 52,0; chỉ ghi kỳ này")
     ap.add_argument("--published", metavar="NGÀY", help="ngày công bố của số nhập tay (mặc định hôm nay)")
+    ap.add_argument("--no-summary", action="store_true", help="không viết Tóm tắt kỳ này")
+    ap.add_argument("--summary-only", action="store_true",
+                    help="chỉ viết Tóm tắt kỳ này, không lấy số; với --dry-run thì in bản theo mẫu, không gọi LLM, không ghi")
     args = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -106,6 +116,15 @@ def main(argv: list[str] | None = None) -> int:
 
     from wyckoff.secret_files import load_secret_files
     load_secret_files()   # VM Azure: khóa FRED, chuỗi kết nối database từ /run/secrets của container
+
+    if args.summary_only:
+        from wyckoff.web.store import Settings, database
+        try:
+            ro = MacroStore(database(Settings(no_llm=True)))
+        except (DatabaseConfigError, DatabaseError) as exc:
+            print(f"Không mở được database: {exc}", file=sys.stderr)
+            return 2
+        return write_summaries(ro, today, dry_run=args.dry_run)
 
     store = None
     if not args.dry_run:
@@ -150,7 +169,70 @@ def main(argv: list[str] | None = None) -> int:
         for key, s in SERIES.items():
             n, last = counts.get(key, (0, None))
             print(f"  {s.name:<28} {n:>5} kỳ, mới nhất {last or '–'}")
+        if not args.no_summary:
+            print()
+            failed += write_summaries(store, today)
     return 1 if failed else 0
+
+
+def make_client(model: str):
+    """(client, lý do khi không có). Test thay hàm này bằng FakeClient. Tiếng Việt tốn token: 4 câu khoảng 1.500
+    token ra, nên `max_tokens` để 3.000."""
+    from wyckoff.agent.llm import AnthropicClient, LLMError
+    try:
+        return AnthropicClient(model=model, max_tokens=3000, api_key=env_value("ANTHROPIC_API_KEY") or None), ""
+    except LLMError as exc:
+        return None, str(exc)
+
+
+def write_summaries(store: MacroStore, today: str, *, dry_run: bool = False) -> int:
+    """Tóm tắt kỳ này cho từng vùng tại `today`; số liệu không đổi so với bản đã lưu thì bỏ qua. Trả số vùng lỗi."""
+    from wyckoff.agent import macro_summary as sm
+    from wyckoff.llm_usage import UsageStore, load_prices
+    from wyckoff.macro_view import REGIONS
+    from wyckoff.web.store import Settings
+
+    settings = Settings()
+    client, reason = None, ""
+    usage = UsageStore(store.db, now=lambda: datetime.now(TZ), prices=load_prices(settings.llm_prices_path))
+    if dry_run:
+        reason = "--dry-run"
+    elif settings.no_llm:
+        reason = "tắt LLM (WYCKOFF_NO_LLM)"
+    elif settings.llm_daily_budget_usd > 0 and usage.spent_today() >= settings.llm_daily_budget_usd:
+        reason = "đã chạm trần chi phí LLM trong ngày"
+    else:
+        client, reason = make_client(settings.model)
+    failed = 0
+    for region in REGIONS:
+        try:
+            payload = sm.build_payload(store, region, today)
+            if not payload["indicators"]:
+                print(f"tóm tắt {region}: chưa có số, bỏ qua")
+                continue
+            # bản theo mẫu lưu với hash không có model: có LLM ở lần chạy sau thì viết lại bằng LLM
+            want = sm.payload_hash(payload, client.model if client else None)
+            last = None if dry_run else store.summary(region, today)
+            if last and last["hash"] == want:
+                print(f"tóm tắt {region}: số liệu không đổi từ {last['day']}, giữ bản cũ")
+                continue
+            res = sm.summarize(payload, client, no_llm_reason=reason)
+            if res.usage.calls:
+                usage.record("system", "macro_summary", res.model, res.usage, res.source)
+            label = f"LLM {res.model}, {res.attempts} lần" if res.source == "llm" else f"theo mẫu ({'; '.join(res.errors)})"
+            if dry_run:
+                print(f"tóm tắt {region} ({label}), chưa ghi (--dry-run):")
+                for line in res.summary["sentences"]:
+                    print(f"  {line}")
+                continue
+            store.save_summary(region, today, sm.payload_hash(payload, res.model if res.source == "llm" else None),
+                               sm.payload_json(payload), res.summary, res.source, res.model if res.source == "llm" else None,
+                               datetime.now(TZ).isoformat(timespec="seconds"))
+            print(f"tóm tắt {region}: đã ghi ({label})")
+        except Exception as exc:  # noqa: BLE001 - một vùng lỗi không chặn vùng khác
+            failed += 1
+            print(f"tóm tắt {region}: LỖI {type(exc).__name__}: {exc}")
+    return failed
 
 
 if __name__ == "__main__":

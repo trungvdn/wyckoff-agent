@@ -219,16 +219,20 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
     """`/api/macro?region=`: thẻ của một vùng theo bố cục (`layout`, None là mặc định), số đã công bố tới `day`.
 
     Kèm `catalog` (mọi chỉ số thêm được) để giao diện dựng danh sách "Thêm thẻ". Mã lạ trong bố cục đã lưu (chỉ số đã
-    bỏ khỏi danh mục) thì bỏ qua; không còn mã nào thì về mặc định.
+    bỏ khỏi danh mục) thì bỏ qua; không còn mã nào thì về mặc định. `summary` là Tóm tắt kỳ này mới nhất viết tới
+    `day` (do `scripts/sync_macro.py` ghi, viết theo thẻ mặc định của vùng), None khi chưa có.
     """
     keys = [k for k in (layout or []) if k in CATALOG[region]] or DEFAULTS[region]
     cards = [card(store, k, day) for k in keys]
     published = [c["latest"]["published"] for c in cards if c["latest"]]
     catalog = [{"key": k, "name": INDICATORS[k].name, "unit": INDICATORS[k].unit, "freq": INDICATORS[k].freq,
                 "desc": INDICATORS[k].desc} for k in CATALOG[region]]
+    summary = store.summary(region, day)
+    if summary:
+        summary = {k: summary[k] for k in ("day", "sentences", "indicators", "source", "model", "created")}
     return {"region": region, "as_of": day, "updated": max(published) if published else None, "indicators": cards,
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
-            "catalog": catalog}
+            "catalog": catalog, "summary": summary}
 
 
 def _aggregate(points: list[dict], how: str) -> float:

@@ -14,6 +14,7 @@ Dữ liệu ở đây là dữ liệu chung, không có thông tin của ngườ
 from __future__ import annotations
 
 import calendar
+import json
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -33,6 +34,19 @@ MIGRATIONS = [
                  fetched TEXT NOT NULL,
                  PRIMARY KEY (series, period, published))""",
              "CREATE INDEX IF NOT EXISTS macro_observations_published ON macro_observations (series, published)"),
+    # Tóm tắt kỳ này (bước 4, docs/macro.md#tóm-tắt-kỳ-này): một bản mỗi vùng mỗi ngày số liệu đổi; trang đọc bản mới
+    # nhất có ngày <= ngày xem. `payload` là JSON đã gửi LLM, giữ để đối chiếu.
+    sql_step(2, "tóm tắt vĩ mô",
+             """CREATE TABLE IF NOT EXISTS macro_summaries (
+                 region TEXT NOT NULL,
+                 day TEXT NOT NULL,
+                 payload_hash TEXT NOT NULL,
+                 payload TEXT NOT NULL,
+                 summary TEXT NOT NULL,
+                 source TEXT NOT NULL,
+                 model TEXT,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (region, day))"""),
 ]
 
 
@@ -201,6 +215,27 @@ class MacroStore:
                           (series, period)).fetchone()[0]
             c.execute("DELETE FROM macro_observations WHERE series = ? AND period = ?", (series, period))
         return int(n)
+
+    def save_summary(self, region: str, day: str, payload_hash: str, payload: str, summary: dict, source: str,
+                     model: str | None, created: str) -> None:
+        """Ghi (hoặc thay bản cùng ngày) tóm tắt của `region`. `summary`: {sentences, indicators}."""
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO macro_summaries (region, day, payload_hash, payload, summary, source, model, created) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (region, day) DO UPDATE SET "
+                      "payload_hash = EXCLUDED.payload_hash, payload = EXCLUDED.payload, summary = EXCLUDED.summary, "
+                      "source = EXCLUDED.source, model = EXCLUDED.model, created = EXCLUDED.created",
+                      (region, day, payload_hash, payload, json.dumps(summary, ensure_ascii=False), source, model, created))
+
+    def summary(self, region: str, day: str) -> dict | None:
+        """Bản tóm tắt mới nhất của `region` có ngày <= `day` (không lộ bản viết sau ngày xem)."""
+        with self._connect() as c:
+            row = c.execute("SELECT day, payload_hash, summary, source, model, created FROM macro_summaries "
+                            "WHERE region = ? AND day <= ? ORDER BY day DESC LIMIT 1", (region, day)).fetchone()
+        if row is None:
+            return None
+        body = json.loads(row[2])
+        return {"day": row[0], "hash": row[1], "sentences": body.get("sentences", []),
+                "indicators": body.get("indicators", []), "source": row[3], "model": row[4], "created": row[5]}
 
     def counts(self) -> dict[str, tuple[int, str | None]]:
         """Chuỗi -> (số kỳ, kỳ mới nhất), cho script in tình trạng."""

@@ -13,6 +13,12 @@ from wyckoff.macro import MacroStore, Observation
 ROOT = Path(__file__).resolve().parents[1]
 
 
+@pytest.fixture(autouse=True)
+def _no_llm(monkeypatch):
+    """sync_macro viết Tóm tắt kỳ này sau khi ghi số: không gọi API Claude trong test (bản theo mẫu)."""
+    monkeypatch.setenv("WYCKOFF_NO_LLM", "1")
+
+
 @pytest.fixture(scope="module")
 def sync():
     spec = importlib.util.spec_from_file_location("sync_macro", ROOT / "scripts" / "sync_macro.py")
