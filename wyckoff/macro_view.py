@@ -13,7 +13,8 @@ from typing import Any
 from wyckoff.macro import SERIES, MacroStore, period_end
 from wyckoff.macro_sources import yoy
 
-SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global"}
+SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global",
+                "worldbank": "World Bank"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
 EXTREME = 24        # "cao nhất / thấp nhất N kỳ" xét trong N kỳ gần nhất
 
@@ -29,14 +30,16 @@ class Indicator:
     desc: str
     base: tuple[str, ...]   # chuỗi lưu trong database dùng để tính
     step: bool = False      # mức giữ nguyên tới lần đổi sau (lãi suất điều hành): mỗi tháng tới ngày xem lấy mức đang áp dụng
+    annual: str | None = None   # chuỗi số cả năm: xem theo năm dùng số này thay cho gộp các kỳ (GDP)
+    bar: str | None = None      # chuỗi năm vẽ thành cột cạnh đường % khi xem theo năm (quy mô GDP, tỷ USD)
 
 
 def _ind(key: str, change: str, desc: str, *, name: str | None = None, unit: str | None = None,
          freq: str | None = None, year_agg: str | None = None, base: tuple[str, ...] | None = None,
-         step: bool = False) -> Indicator:
+         step: bool = False, annual: str | None = None, bar: str | None = None) -> Indicator:
     s = SERIES.get(key)
     return Indicator(key, name or s.name, unit or s.unit, freq or s.freq, year_agg or s.year_agg, change, desc,
-                     base or (key,), step)
+                     base or (key,), step, annual, bar)
 
 
 INDICATORS: dict[str, Indicator] = {i.key: i for i in [
@@ -49,10 +52,11 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("vn_interbank_1m", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn 1 tháng, %/năm"),
     _ind("vn_pmi", "abs", "Chỉ số nhà quản trị mua hàng ngành sản xuất (S&P Global); trên 50 điểm là điều kiện kinh "
          "doanh cải thiện so với tháng trước, dưới 50 là suy giảm"),
-    _ind("vn_central_rate", "pct", "Tỷ giá trung tâm NHNN công bố mỗi ngày, đồng"),
+    _ind("vn_central_rate", "pct", "Tỷ giá trung tâm NHNN công bố mỗi ngày, đồng; theo tháng, theo năm là số cuối kỳ"),
     _ind("vn_usd_avg", "pct", "Tỷ giá USD/VND bình quân tháng, đồng"),
     _ind("vn_cpi_yoy", "pt", "Chỉ số giá tiêu dùng, % so cùng kỳ năm trước"),
-    _ind("vn_gdp_yoy", "pt", "Tổng sản phẩm trong nước, % so cùng kỳ năm trước, theo quý"),
+    _ind("vn_gdp_yoy", "pt", "Tổng sản phẩm trong nước, % so cùng kỳ năm trước, theo quý; theo năm là số cả năm",
+         annual="vn_gdp_annual", bar="vn_gdp_usd"),
     _ind("vn_exports", "pct", "Trị giá hàng hóa xuất khẩu trong tháng, triệu USD"),
     _ind("vn_imports", "pct", "Trị giá hàng hóa nhập khẩu trong tháng, triệu USD"),
     _ind("vn_trade_balance", "abs", "Xuất khẩu trừ nhập khẩu trong tháng, triệu USD", name="Cán cân thương mại",
@@ -238,9 +242,19 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
 
     Theo tháng: số ngày gộp thành tháng, số quý giữ theo quý. Theo năm: gộp theo `year_agg` của chỉ số; năm có ít
     kỳ hơn một năm đủ (12 tháng, 4 quý) trong khoảng thì `partial`, và số đo (`stats`) bỏ năm thiếu kỳ khi còn năm đủ.
+    Chỉ số có số cả năm (`annual`, GDP): năm có số cả năm đã công bố tới `day` lấy số đó (kể cả năm chưa có số quý),
+    năm chưa có thì gộp các quý như trên, điểm lấy số cả năm có `annual`.
+    Chỉ số có cột (`bar`, quy mô GDP tỷ USD): theo năm mỗi điểm có `bar` (None khi năm đó chưa có số), kèm `bar` ở
+    gốc response mô tả chuỗi cột; theo tháng `bar` là None.
     """
     ind = INDICATORS[key]
     per = periodic(_rows(store, ind, day), ind, day)
+    annual = {r["period"][:4]: r for r in store.history(ind.annual, day)} if ind.annual and mode == "year" else {}
+    if annual:
+        # năm chỉ có số cả năm (trước bảng quý) vẫn vẽ được: khoảng chọn mở rộng tới tháng 1 năm đầu của số cả năm
+        per_years = {p["period"][:4] for p in per}
+        per = sorted(per + [{"period": f"{y}-01-31", "value": None, "n": 0} for y in annual if y not in per_years],
+                     key=lambda p: p["period"])
     first = per[0]["period"][:7] if per else None
     last = per[-1]["period"][:7] if per else None
     lo, hi = start or first, end or last
@@ -253,10 +267,26 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
         years: dict[str, list[dict]] = {}
         for p in window:
             years.setdefault(p["period"][:4], []).append(p)
-        points = [{"period": y, "value": round(_aggregate(ps, ind.year_agg), 4), "count": len(ps),
-                   "partial": len(ps) < full} for y, ps in sorted(years.items())]
+        points = []
+        for y, ps in sorted(years.items()):
+            ps = [p for p in ps if p["value"] is not None]
+            whole = y in annual and (len(ps) >= full or not ps)   # cắt khoảng giữa năm thì vẫn gộp các quý trong khoảng
+            if whole:
+                points.append({"period": y, "value": round(annual[y]["value"], 4), "count": full, "partial": False,
+                               "annual": True})
+            elif ps:
+                points.append({"period": y, "value": round(_aggregate(ps, ind.year_agg), 4), "count": len(ps),
+                               "partial": len(ps) < full})
     else:
         points = [{"period": p["period"], "value": p["value"], "count": p["n"], "partial": False} for p in window]
+
+    bar = None
+    if mode == "year" and ind.bar:
+        values = {r["period"][:4]: r["value"] for r in store.history(ind.bar, day)}
+        for p in points:
+            p["bar"] = round(values[p["period"]], 4) if p["period"] in values else None
+        s = SERIES[ind.bar]
+        bar = {"key": ind.bar, "name": s.name, "unit": s.unit}
 
     # Số đo chỉ tính năm đủ kỳ (nếu có): năm thiếu kỳ có tổng nhỏ hơn hẳn, làm sai cao nhất, thấp nhất, thay đổi
     full_points = [p for p in points if not p["partial"]] or points
@@ -269,7 +299,7 @@ def series(store: MacroStore, key: str, day: str, *, mode: str = "month", start:
                  "partial_excluded": len(full_points) < len(points)}
     return {"key": key, "name": ind.name, "unit": ind.unit, "freq": ind.freq, "year_agg": ind.year_agg,
             "change_kind": ind.change, "desc": ind.desc, "step": ind.step, "mode": mode, "start": lo, "end": hi,
-            "available": {"first": first, "last": last}, "points": points, "stats": stats}
+            "available": {"first": first, "last": last}, "points": points, "stats": stats, "bar": bar}
 
 
 def valid_month(value: str | None) -> bool:

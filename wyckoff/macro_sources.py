@@ -17,7 +17,7 @@ import urllib.request
 from datetime import date, timedelta
 from typing import Any, Callable
 
-from wyckoff.macro import Observation, period_end, quarter_end
+from wyckoff.macro import SERIES, Observation, period_end, quarter_end
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) wyckoff-macro"
 TIMEOUT = 40
@@ -55,8 +55,28 @@ PMI_HISTORY: tuple[tuple[str, float], ...] = (
     ("2026-02", 54.3), ("2026-03", 51.2), ("2026-04", 50.5), ("2026-05", 52.8), ("2026-06", 51.8),
     ("2026-07", 52.9), ("2026-08", 53.3), ("2026-09", 51.9), ("2026-10", 52.3),
 )
+# GDP so cùng kỳ theo quý của Cục Thống kê (dữ liệu nhà nước). Trang danh sách báo cáo chỉ giữ vài bài gần nhất và
+# không có API (IMF QNEA không có số của Việt Nam, PX-Web không có tài khoản quốc gia), nên lịch sử nhập tay, đối chiếu
+# trang nso.gov.vn và ít nhất một báo ngày 21/11/2026 (docs/macro.md#gdp-theo-quý). Mỗi năm lấy bốn quý trong báo cáo
+# quý IV và cả năm (số các quý I–III ở đây đã được tính lại so với lần công bố đầu), kèm số cả năm của cùng báo cáo
+# (cột năm của thẻ GDP); ngày công bố là ngày họp báo của báo cáo đó; năm đang chạy lấy báo cáo mới nhất, chưa có số
+# cả năm. Quý mới: `sync_macro.py --manual vn_gdp_yoy YYYY-MM số`.
+# (ngày công bố, % cả năm hoặc None, ((quý, % so cùng kỳ), ...))
+GDP_HISTORY: tuple[tuple[str, float | None, tuple[tuple[str, float], ...]], ...] = (
+    ("2016-12-28", 6.21, (("2016-Q1", 5.48), ("2016-Q2", 5.78), ("2016-Q3", 6.56), ("2016-Q4", 6.68))),
+    ("2017-12-27", 6.81, (("2017-Q1", 5.15), ("2017-Q2", 6.28), ("2017-Q3", 7.46), ("2017-Q4", 7.65))),
+    ("2018-12-27", 7.08, (("2018-Q1", 7.45), ("2018-Q2", 6.73), ("2018-Q3", 6.88), ("2018-Q4", 7.31))),
+    ("2019-12-27", 7.02, (("2019-Q1", 6.82), ("2019-Q2", 6.73), ("2019-Q3", 7.48), ("2019-Q4", 6.97))),
+    ("2020-12-27", 2.91, (("2020-Q1", 3.68), ("2020-Q2", 0.39), ("2020-Q3", 2.69), ("2020-Q4", 4.48))),
+    ("2021-12-29", 2.58, (("2021-Q1", 4.72), ("2021-Q2", 6.73), ("2021-Q3", -6.02), ("2021-Q4", 5.22))),
+    ("2022-12-29", 8.02, (("2022-Q1", 5.05), ("2022-Q2", 7.83), ("2022-Q3", 13.71), ("2022-Q4", 5.92))),
+    ("2023-12-29", 5.05, (("2023-Q1", 3.41), ("2023-Q2", 4.25), ("2023-Q3", 5.47), ("2023-Q4", 6.72))),
+    ("2025-01-06", 7.09, (("2024-Q1", 5.98), ("2024-Q2", 7.25), ("2024-Q3", 7.43), ("2024-Q4", 7.55))),
+    ("2026-01-05", 8.02, (("2025-Q1", 7.05), ("2025-Q2", 8.16), ("2025-Q3", 8.25), ("2025-Q4", 8.46))),
+    ("2026-10-03", None, (("2026-Q1", 8.15), ("2026-Q2", 8.81), ("2026-Q3", 9.95))),
+)
 # Chuỗi nhập tay được: mã -> nguồn
-MANUAL_SERIES = {"vn_pmi": "spglobal"}
+MANUAL_SERIES = {"vn_pmi": "spglobal", "vn_gdp_yoy": "nso"}
 
 # Kỳ sai đã lưu từ trang NHNN trước khi sửa ngày áp dụng (trang ghi 1123/QĐ-NHNN ký 16/06/2023 áp dụng từ 19/03/2023):
 # `sync_macro.py` xóa khi chạy nguồn `qd`.
@@ -69,10 +89,17 @@ IMF = "https://api.imf.org/external/sdmx/2.1/data"
 IMF_KEYS = {
     "cpi_index": "IMF.STA,CPI/VNM.CPI._T.IX.M",
     "vn_usd_avg": "IMF.STA,ER/VNM.XDC_USD.PA_RT.M",
+    # tỷ giá chính thức cuối tháng = tỷ giá trung tâm NHNN (cuối 2024: 24.335), docs/macro.md#tỷ-giá-trung-tâm
+    "vn_central_rate": "IMF.STA,ER/VNM.XDC_USD.EOP_RT.M",
     "vn_exports": "IMF.STA,ITG/VNM.XG.FOB_USD.M",
     "vn_imports": "IMF.STA,ITG/VNM.MG.CIF_USD.M",
 }
+# NHNN công bố tỷ giá trung tâm từ 04/01/2016; trước đó tỷ giá chính thức là tỷ giá bình quân liên ngân hàng
+CENTRAL_RATE_FROM = "2016-01"
 WB_GDP_URL = "https://api.worldbank.org/v2/country/VN/indicator/NY.GDP.MKTP.KD.ZG?format=json&per_page=5"
+WB_HISTORY = "https://api.worldbank.org/v2/country/VN/indicator/{indicator}?format=json&per_page=100&date={start}:{end}"
+# chỉ tiêu World Bank -> (chuỗi, hệ số đổi đơn vị)
+WB_SERIES = {"NY.GDP.MKTP.KD.ZG": ("vn_gdp_annual", 1.0), "NY.GDP.MKTP.CD": ("vn_gdp_usd", 1e-9)}
 FRED_URL = "https://api.stlouisfed.org/fred/series/observations"
 FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
 FRED_SERIES = {"DFF": "us_fed_rate", "DGS2": "us_2y", "DGS10": "us_10y", "CPIAUCSL": "us_cpi_index",
@@ -356,12 +383,50 @@ def pmi_history() -> list[Observation]:
             for m, v in PMI_HISTORY]
 
 
+def gdp_history() -> list[Observation]:
+    """`GDP_HISTORY` thành quan sát: các quý (kỳ là ngày cuối quý) và số cả năm (kỳ 31/12); ngày công bố là ngày họp
+    báo của báo cáo. Không gọi mạng."""
+    out = []
+    for published, whole, quarters in GDP_HISTORY:
+        out += [Observation("vn_gdp_yoy", quarter_end(int(q[:4]), int(q[-1])), v, "nso", published) for q, v in quarters]
+        if whole is not None:
+            out.append(Observation("vn_gdp_annual", f"{quarters[0][0][:4]}-12-31", whole, "nso", published))
+    return out
+
+
+def gdp_first_year() -> int:
+    """Năm đầu của bảng `GDP_HISTORY`: World Bank chỉ lấy các năm trước đó."""
+    return min(int(q[:4]) for _, _, quarters in GDP_HISTORY for q, _ in quarters)
+
+
+def fetch_worldbank(start_year: int, end_year: int, get: Fetch = lambda u, a: http_get(u, a), *,
+                    indicator: str = "NY.GDP.MKTP.KD.ZG") -> list[Observation]:
+    """Một chỉ tiêu năm của World Bank (CC BY 4.0, `WB_SERIES`); kỳ là 31/12, năm chưa có số thì bỏ.
+
+    - `NY.GDP.MKTP.KD.ZG`: GDP tăng trưởng, %. World Bank dùng chuỗi đã tính lại sau lần đánh giá lại quy mô GDP năm
+      2021 (2016: 6,69% so với 6,21% Cục Thống kê công bố), lệch với số quý trong `GDP_HISTORY`; `sync_macro.py` chỉ
+      lấy các năm trước bảng đó.
+    - `NY.GDP.MKTP.CD`: quy mô GDP theo giá hiện hành, đổi ra tỷ USD (2024: 476,3, bằng số Cục Thống kê công bố).
+    """
+    series, scale = WB_SERIES[indicator]
+    data = json.loads(get(WB_HISTORY.format(indicator=indicator, start=start_year, end=end_year), "application/json"))
+    if not isinstance(data, list) or len(data) < 2 or data[1] is None:
+        raise ValueError(f"World Bank không trả số {indicator}")
+    return [Observation(series, f"{r['date']}-12-31", round(float(r["value"]) * scale, 4), "worldbank")
+            for r in sorted(data[1], key=lambda r: r["date"]) if r.get("value") is not None]
+
+
 def manual_observation(series: str, month: str, value: str, published: str) -> Observation:
-    """Một số nhập tay (`sync_macro.py --manual`): chỉ chuỗi trong `MANUAL_SERIES`, kỳ YYYY-MM, số kiểu `52,3` hay `52.3`."""
+    """Một số nhập tay (`sync_macro.py --manual`): chỉ chuỗi trong `MANUAL_SERIES`, kỳ YYYY-MM, số kiểu `52,3` hay `52.3`.
+
+    Chuỗi theo quý (GDP) nhập tháng cuối quý: 2026-12 là quý IV/2026.
+    """
     if series not in MANUAL_SERIES:
         raise ValueError(f"chuỗi không nhập tay được: {series} (chọn {', '.join(MANUAL_SERIES)})")
     if not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", month):
         raise ValueError(f"tháng phải có dạng YYYY-MM: {month}")
+    if SERIES[series].freq == "Q" and int(month[5:7]) % 3:
+        raise ValueError(f"chuỗi theo quý: nhập tháng cuối quý (03, 06, 09, 12), không phải {month}")
     period = period_end(int(month[:4]), int(month[5:7]))
     if published <= period:
         raise ValueError(f"ngày công bố {published} phải sau kỳ {period}")
@@ -425,6 +490,8 @@ def fetch_imf(start_year: int, get: Fetch = lambda u, a: http_get(u, a)) -> list
         return [(imf_month_end(p), v) for p, v in parse_imf(data)]
 
     out = [Observation("vn_usd_avg", p, v, "imf") for p, v in series("vn_usd_avg", start_year)]
+    out += [Observation("vn_central_rate", p, v, "imf")
+            for p, v in series("vn_central_rate", max(start_year, int(CENTRAL_RATE_FROM[:4]))) if p >= CENTRAL_RATE_FROM]
     out += [Observation("vn_cpi_yoy", p, v, "imf") for p, v in yoy(series("cpi_index", start_year - 1))
             if p >= f"{start_year}"]
     for key in ("vn_exports", "vn_imports"):

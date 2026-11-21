@@ -64,3 +64,19 @@ def test_nguon_pmi_va_nhap_tay_thang_moi(sync, db, pg_env, capsys):
     assert (c["latest"]["value"], c["change"], c["source"]) == (52.0, -0.3, "S&P Global")
     assert c["latest"]["published_est"] is False
     assert sync.main(["--manual", "vn_cpi_yoy", "2026-11", "3,1"]) == 2              # chuỗi không nhập tay được
+
+
+def test_nguon_gdp_va_nhap_tay_quy_moi(sync, db, pg_env, capsys):
+    store = MacroStore(db)
+    assert sync.main(["--source", "gdp"]) == 0
+    rows = store.history("vn_gdp_yoy", "2026-11-21")
+    assert len(rows) == 43 and rows[-1]["period"] == "2026-09-30" and rows[-1]["value"] == 9.95
+    assert len(store.history("vn_gdp_annual", "2026-11-21")) == 10
+    assert sync.main(["--source", "gdp"]) == 0
+    assert "không đổi 53" in capsys.readouterr().out                                  # chạy lại không ghi thêm
+    y = mv.series(store, "vn_gdp_yoy", "2026-11-21", mode="year")
+    assert [(p["period"], p["value"], p.get("annual", False)) for p in y["points"]][-3:] == [
+        ("2024", 7.09, True), ("2025", 8.02, True), ("2026", 8.97, False)]
+    assert sync.main(["--manual", "vn_gdp_yoy", "2026-12", "9,1", "--published", "2027-01-05"]) == 0
+    assert store.history("vn_gdp_yoy", "2027-01-05")[-1]["period"] == "2026-12-31"
+    assert sync.main(["--manual", "vn_gdp_yoy", "2026-11", "9,1"]) == 2              # không phải tháng cuối quý

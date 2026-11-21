@@ -42,14 +42,15 @@ class Series:
     name: str
     region: str            # vn, world
     unit: str              # %, VND, USD, tỷ USD, chỉ số
-    freq: str              # D, M, Q
+    freq: str              # D, M, Q, A
     year_agg: str          # avg, end, sum: cách gộp khi xem theo năm
     sources: tuple[str, ...]
     publish_lag_days: int  # độ trễ công bố ước tính từ ngày cuối kỳ, chỉ dùng khi dựng lịch sử
 
 
 SERIES: dict[str, Series] = {s.key: s for s in [
-    Series("vn_central_rate", "Tỷ giá trung tâm USD/VND", "vn", "VND", "D", "end", ("sbv",), 0),
+    # Tỷ giá trung tâm: số ngày của NHNN; lịch sử trước ngày đồng bộ là số cuối tháng IMF (tỷ giá chính thức EOP)
+    Series("vn_central_rate", "Tỷ giá trung tâm USD/VND", "vn", "VND", "D", "end", ("sbv", "imf"), 0),
     # Lãi suất NHNN (sbv.gov.vn/lãi-suất1): tái cấp vốn lưu mỗi lần đổi, liên ngân hàng qua đêm theo ngày làm việc
     Series("vn_refi_rate", "Lãi suất tái cấp vốn", "vn", "%", "D", "end", ("sbv",), 0),
     Series("vn_interbank_on", "Liên ngân hàng qua đêm", "vn", "%", "D", "avg", ("sbv",), 0),
@@ -63,6 +64,11 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("vn_exports", "Xuất khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),
     Series("vn_imports", "Nhập khẩu", "vn", "triệu USD", "M", "sum", ("nso", "imf"), 6),
     Series("vn_gdp_yoy", "GDP so cùng kỳ", "vn", "%", "Q", "avg", ("nso",), 6),
+    # Số cả năm: cột năm của thẻ GDP, không phải thẻ riêng. Kỳ là 31/12. Cục Thống kê (cùng báo cáo với số quý) từ năm
+    # đầu của bảng quý, World Bank cho các năm trước đó (docs/macro.md#gdp-theo-năm)
+    Series("vn_gdp_annual", "GDP cả năm", "vn", "%", "A", "end", ("nso", "worldbank"), 200),
+    # Quy mô GDP theo giá hiện hành, tỷ USD (World Bank NY.GDP.MKTP.CD): cột của biểu đồ GDP theo năm
+    Series("vn_gdp_usd", "Quy mô GDP", "vn", "tỷ USD", "A", "end", ("worldbank",), 200),
     Series("us_fed_rate", "Lãi suất Fed", "world", "%", "D", "avg", ("fred",), 1),
     Series("us_2y", "Lợi suất TP Mỹ 2 năm", "world", "%", "D", "avg", ("fred",), 1),
     Series("us_10y", "Lợi suất TP Mỹ 10 năm", "world", "%", "D", "avg", ("fred",), 1),
@@ -148,8 +154,9 @@ class MacroStore:
                     report.unchanged += 1
                     continue
                 else:
-                    # số bị sửa: công bố mới nhất là hôm nay, không sớm hơn dòng đã lưu
-                    published, est = max(fetched, last[1]), False
+                    # số bị sửa: ngày công bố của nguồn (đồng bộ hằng ngày chưa có thì là hôm nay), không sớm hơn
+                    # dòng đã lưu
+                    published, est = max(obs.published, last[1]), False
                     if published == last[1]:
                         published = (date.fromisoformat(last[1]) + timedelta(days=1)).isoformat()
                 c.execute("INSERT INTO macro_observations (series, period, value, published, published_est, source, fetched) "

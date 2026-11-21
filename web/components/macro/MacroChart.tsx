@@ -1,6 +1,7 @@
 "use client";
 
 // Biểu đồ một chỉ số vĩ mô (#83): đường theo tháng (quý với chỉ số theo quý), cột theo năm; năm chưa đủ kỳ tô nhạt.
+// Chỉ số có cột (`bar`, GDP): theo năm vẽ cột quy mô (tỷ USD, trục trái) và đường % có điểm (trục phải).
 // Màu trung tính (token macro): chiều tăng giảm không mang nghĩa tốt xấu.
 import { ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType, createChart, type Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
@@ -28,6 +29,7 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
   const theme = useTheme();
   const year = s.mode === "year";
   const freq = s.freq === "Q" ? "Q" : "M";
+  const bar = year ? s.bar : null;
 
   useEffect(() => {
     const box = boxRef.current;
@@ -56,13 +58,24 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
         horzLine: { color: color("fg-2"), labelBackgroundColor: color("raised") },
       },
       rightPriceScale: { borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0.08 } },
+      leftPriceScale: { visible: !!bar, borderColor: color("line-strong"), scaleMargins: { top: 0.12, bottom: 0 } },
       // theo năm khung do `fit` đặt (có lề hai bên); ghim mép thì cột cuối dính trục giá
       timeScale: { borderColor: color("line-strong"), fixLeftEdge: !year, fixRightEdge: !year, tickMarkFormatter: label },
       localization: { locale: "vi-VN", timeFormatter: label },
       handleScroll: { vertTouchDrag: false },
     });
     const priceFormat = { type: "custom", formatter: (v: number) => macroAxis(v, s.unit), minMove: 0.01 } as const;
-    if (year) {
+    if (bar) {
+      // cột quy mô ở trục trái (năm chưa có số là điểm trống), đường % có điểm ở trục phải; năm chưa đủ kỳ điểm nhạt
+      const barFormat = { type: "custom", formatter: (v: number) => macroAxis(v, bar.unit), minMove: 0.01 } as const;
+      const cols = chart.addSeries(HistogramSeries, { priceScaleId: "left", priceFormat: barFormat, priceLineVisible: false, lastValueVisible: false });
+      cols.setData(yearSlots(s.points, (p) => (p.bar == null ? { time: toTime(p) } : { time: toTime(p), value: p.bar, color: color("macro-bar") })));
+      const line = chart.addSeries(LineSeries, {
+        color: color("macro"), lineWidth: 2, pointMarkersVisible: true, pointMarkersRadius: 3.5, priceFormat,
+        priceLineVisible: false, lastValueVisible: false,
+      });
+      line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
+    } else if (year) {
       const bars = chart.addSeries(HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false });
       bars.setData(yearSlots(s.points, (p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
     } else {
@@ -90,11 +103,11 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
       ro.disconnect();
       chart.remove();
     };
-  }, [s, theme, year, freq]);
+  }, [s, theme, year, freq, bar]);
 
   const p = s.points[hover ?? s.points.length - 1];
   const summary = s.points.length
-    ? `Biểu đồ ${s.name} ${year ? "theo năm" : "theo kỳ"}, ${s.points.length} điểm, từ ${macroPeriod(s.points[0].period, freq)} đến ${macroPeriod(s.points[s.points.length - 1].period, freq)}.`
+    ? `Biểu đồ ${s.name} ${year ? "theo năm" : "theo kỳ"}${bar ? `, kèm cột ${bar.name} (${macroAxisUnit(bar.unit)})` : ""}, ${s.points.length} điểm, từ ${macroPeriod(s.points[0].period, freq)} đến ${macroPeriod(s.points[s.points.length - 1].period, freq)}.`
     : `Biểu đồ ${s.name}: chưa có số trong khoảng đã chọn.`;
 
   return (
@@ -104,9 +117,11 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
           <span className="font-mono text-[13px] text-fg tabular-nums">
             {macroPeriod(p.period, freq)} · {macroValue(p.value, s.unit)}
             {p.partial && <span className="ml-2 font-sans text-muted">({p.count} {freq === "Q" ? "quý" : "tháng"}, chưa đủ năm)</span>}
+            {p.annual && <span className="ml-2 font-sans text-muted">(số cả năm)</span>}
+            {bar && <> · {bar.name} {macroValue(p.bar, bar.unit)}</>}
           </span>
         ) : <span />}
-        <span>Đơn vị trục: {macroAxisUnit(s.unit)}</span>
+        <span>{bar ? `Trục trái: ${macroAxisUnit(bar.unit)} · trục phải: ${macroAxisUnit(s.unit)}` : `Đơn vị trục: ${macroAxisUnit(s.unit)}`}</span>
       </div>
       {s.points.length ? (
         <div ref={boxRef} role="img" aria-label={summary} className="h-[300px] w-full overflow-hidden rounded-lg font-mono sm:h-[380px]" />
@@ -116,7 +131,14 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
         </p>
       )}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-        {year && (
+        {bar && (
+          <ul aria-label="Chú giải" className="m-0 flex list-none flex-wrap gap-x-4 p-0">
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-3 bg-macro-bar" />{bar.name} ({macroAxisUnit(bar.unit)}, trục trái)</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-3 bg-macro" />{s.name} ({macroAxisUnit(s.unit)}, trục phải)</li>
+            <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-2 rounded-full bg-macro-dim" />Năm chưa đủ kỳ</li>
+          </ul>
+        )}
+        {year && !bar && (
           <ul aria-label="Chú giải" className="m-0 flex list-none flex-wrap gap-x-4 p-0">
             <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-3 bg-macro" />Năm đủ kỳ</li>
             <li className="flex items-center gap-1.5"><span aria-hidden="true" className="h-2 w-3 bg-macro-dim" />Năm chưa đủ kỳ trong khoảng</li>

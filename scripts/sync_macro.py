@@ -12,7 +12,11 @@ lỗi thì in lỗi, các nguồn khác vẫn ghi; thoát mã 1 nếu có nguồ
 
 Nguồn `qd` là bảng quyết định lãi suất điều hành của NHNN trong code (`SBV_POLICY_DECISIONS`), chạy cả hằng ngày vì
 không gọi mạng và kỳ đã có thì bỏ qua; nguồn này cũng xóa các kỳ sai trong `SBV_WRONG_PERIODS`. Nguồn `pmi` tương tự
-với lịch sử PMI (`PMI_HISTORY`); tháng mới nhập bằng `--manual` vì trang S&P Global chặn truy cập tự động.
+với lịch sử PMI (`PMI_HISTORY`); tháng mới nhập bằng `--manual` vì trang S&P Global chặn truy cập tự động. Nguồn `gdp`
+là bảng GDP theo quý của Cục Thống kê (`GDP_HISTORY`), quý mới cũng nhập bằng `--manual vn_gdp_yoy 2026-12 số`.
+`--backfill` có thêm IMF (cả tỷ giá trung tâm cuối tháng từ 2016). Nguồn `wb` (World Bank) lấy quy mô GDP tỷ USD (hằng
+ngày từ năm trước, để năm mới tự vào khi World Bank công bố) và, khi dựng lịch sử, GDP tăng trưởng các năm trước bảng
+GDP quý.
 
 Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; lãi suất điều hành lấy ngày ký quyết định; kỳ mới gặp lần đầu lấy ngày chạy; `--backfill` ước tính
 bằng cuối kỳ cộng độ trễ công bố của chuỗi (`wyckoff/macro.py`). Kỳ đã có mà số khác: đồng bộ hằng ngày ghi thêm
@@ -37,8 +41,8 @@ from wyckoff.db import DatabaseConfigError, DatabaseError  # noqa: E402
 from wyckoff.macro import SERIES, MacroStore, Observation  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-DAILY = ("qd", "pmi", "sbv", "nso", "fred")
-BACKFILL = ("imf", "fred", "qd", "pmi", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
+DAILY = ("qd", "pmi", "gdp", "wb", "sbv", "nso", "fred")
+BACKFILL = ("imf", "wb", "fred", "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
 
 
 def env_value(name: str) -> str:
@@ -61,12 +65,22 @@ def fetchers(start_year: int, reports: int) -> dict[str, Callable[[], list[Obser
         return ms.fetch_fred(key, f"{start_year}-01-01")
     return {"sbv": ms.fetch_sbv, "nso": lambda: ms.fetch_nso(reports=reports),
             "imf": lambda: ms.fetch_imf(start_year), "fred": fred, "qd": ms.sbv_policy_history,
-            "pmi": ms.pmi_history}
+            "pmi": ms.pmi_history, "gdp": ms.gdp_history,
+            "wb": lambda: world_bank(start_year)}
+
+
+def world_bank(start_year: int) -> list[Observation]:
+    """GDP tăng trưởng các năm trước bảng GDP quý (năm sau đó lấy số Cục Thống kê) và quy mô GDP tỷ USD mọi năm."""
+    out = []
+    if start_year < ms.gdp_first_year():
+        out += ms.fetch_worldbank(start_year, ms.gdp_first_year() - 1)
+    return out + ms.fetch_worldbank(start_year, datetime.now(TZ).year, indicator="NY.GDP.MKTP.CD")
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "sbv", "nso", "imf", "fred"], help="chỉ các nguồn này")
+    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", "fred"],
+                    help="chỉ các nguồn này")
     ap.add_argument("--backfill", type=int, metavar="NĂM", help="dựng lịch sử từ năm này (có IMF)")
     ap.add_argument("--dry-run", action="store_true", help="lấy số và in, không ghi database")
     ap.add_argument("--manual", nargs=3, metavar=("CHUỖI", "THÁNG", "SỐ"),

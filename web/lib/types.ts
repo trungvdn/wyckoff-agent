@@ -413,6 +413,10 @@ export interface MacroPoint {
   value: number;
   count: number;
   partial: boolean;
+  /** theo năm: số cả năm do nguồn công bố (GDP của Cục Thống kê, World Bank), không phải gộp các kỳ */
+  annual?: boolean;
+  /** theo năm, chỉ số có cột (`MacroSeries.bar`): giá trị cột của năm, null khi chưa có số */
+  bar?: number | null;
 }
 
 export interface MacroSeries {
@@ -431,6 +435,8 @@ export interface MacroSeries {
   points: MacroPoint[];
   /** theo năm: chỉ tính năm đủ kỳ khi còn năm đủ (`partial_excluded`) */
   stats: { first: MacroPoint; last: MacroPoint; max: MacroPoint; min: MacroPoint; change: number | null; partial_excluded: boolean } | null;
+  /** theo năm: chuỗi vẽ thành cột (trục trái) cạnh đường % (trục phải), ví dụ quy mô GDP tỷ USD; null nếu không có */
+  bar: { key: string; name: string; unit: string } | null;
 }
 
 export interface MarketOverview {

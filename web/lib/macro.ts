@@ -1,12 +1,13 @@
 // Định dạng số vĩ mô (#83): giá trị theo đơn vị, kỳ theo tần suất, thay đổi theo loại và câu mô tả diễn biến.
 // Mọi con số do API tính (wyckoff/macro_view.py); ở đây chỉ chọn cách viết.
-import { fmtDate, fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
+import { fmtDate, fmtDec1, fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
 import type { MacroChangeKind, MacroFreq, MacroIndicator } from "@/lib/types";
 
 /** Giá trị kèm đơn vị. Số "triệu USD" hiển thị thành tỷ USD cho gọn. */
 export function macroValue(v: number | null | undefined, unit: string): string {
   if (v == null) return "—";
   if (unit === "triệu USD") return `${fmtDec2(v / 1000)} tỷ USD`;
+  if (unit === "tỷ USD") return `${fmtDec1(v)} tỷ USD`;   // quy mô GDP: 514,7
   if (unit === "%") return `${fmtDec2(v)}%`;
   if (unit === "VND") return `${fmtInt(v)} đ`;
   if (unit === "chỉ số") return fmtDec2(v);
@@ -16,7 +17,7 @@ export function macroValue(v: number | null | undefined, unit: string): string {
 /** Giá trị cho trục và nhãn biểu đồ: không kèm đơn vị, "triệu USD" theo tỷ USD. */
 export function macroAxis(v: number, unit: string): string {
   if (unit === "triệu USD") return fmtDec2(v / 1000);
-  if (unit === "VND") return fmtInt(v);
+  if (unit === "VND" || unit === "tỷ USD") return fmtInt(v);
   return fmtDec2(v);
 }
 

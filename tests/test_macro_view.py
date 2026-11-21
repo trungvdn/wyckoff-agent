@@ -157,3 +157,56 @@ def test_the_pmi_trong_danh_muc_viet_nam():
     assert "vn_pmi" in mv.CATALOG["vn"] and "vn_pmi" not in mv.DEFAULTS["vn"]
     ind = mv.INDICATORS["vn_pmi"]
     assert (ind.unit, ind.change, ind.freq) == ("điểm", "abs", "M") and "50" in ind.desc
+
+
+def test_gdp_theo_nam_dung_so_ca_nam(store):
+    q = [Observation("vn_gdp_yoy", period_end(y, m), v, "nso", published="2026-10-03")
+         for y, m, v in ((2025, 3, 7.0), (2025, 6, 8.0), (2025, 9, 8.0), (2025, 12, 9.0), (2026, 3, 8.0), (2026, 6, 9.0))]
+    a = [Observation("vn_gdp_annual", f"{y}-12-31", v, "worldbank", published=p)
+         for y, v, p in ((2015, 6.99, "2016-07-01"), (2025, 8.02, "2026-11-01"))]
+    store.save(q + a, fetched="2026-10-03")
+    s = mv.series(store, "vn_gdp_yoy", "2026-11-21", mode="year")
+    assert [(p["period"], p["value"], p["partial"], p.get("annual", False)) for p in s["points"]] == [
+        ("2015", 6.99, False, True), ("2025", 8.02, False, True), ("2026", 8.5, True, False)]
+    assert s["available"]["first"] == "2015-01"
+    # trước ngày World Bank có số 2025: gộp bốn quý
+    early = mv.series(store, "vn_gdp_yoy", "2026-10-05", mode="year", start="2025-01")
+    assert early["points"][0] == {"period": "2025", "value": 8.0, "count": 4, "partial": False, "bar": None}
+    # khoảng cắt giữa năm: gộp các quý trong khoảng, không lấy số cả năm
+    half = mv.series(store, "vn_gdp_yoy", "2026-11-21", mode="year", start="2025-07", end="2025-12")
+    assert half["points"] == [{"period": "2025", "value": 8.5, "count": 2, "partial": True, "bar": None}]
+    # theo tháng không có số cả năm
+    month = mv.series(store, "vn_gdp_yoy", "2026-11-21")
+    assert [p["period"] for p in month["points"]][0] == "2025-03-31" and month["available"]["first"] == "2025-03"
+
+
+def test_ty_gia_trung_tam_noi_lich_su_cuoi_thang(store):
+    store.save([Observation("vn_central_rate", "2026-07-31", 25500.0, "imf", published="2026-10-15"),
+                Observation("vn_central_rate", "2026-08-31", 25610.0, "imf", published="2026-11-14"),
+                Observation("vn_central_rate", "2026-11-20", 25659.0, "sbv", published="2026-11-20"),
+                Observation("vn_central_rate", "2026-11-21", 25661.0, "sbv", published="2026-11-21")],
+               fetched="2026-11-21")
+    s = mv.series(store, "vn_central_rate", "2026-11-21")
+    assert [(p["period"], p["value"]) for p in s["points"]] == [
+        ("2026-07-31", 25500.0), ("2026-08-31", 25610.0), ("2026-11-30", 25661.0)]
+    y = mv.series(store, "vn_central_rate", "2026-11-21", mode="year")
+    assert y["points"] == [{"period": "2026", "value": 25661.0, "count": 3, "partial": True}]
+    c = mv.card(store, "vn_central_rate", "2026-11-21")
+    assert c["source"] == "NHNN" and c["spark"] == [25500.0, 25610.0, 25661.0]
+
+
+def test_gdp_theo_nam_co_cot_ty_usd(store):
+    store.save([Observation("vn_gdp_yoy", period_end(2025, m), 8.0, "nso", published="2026-01-05") for m in (3, 6, 9, 12)]
+               + [Observation("vn_gdp_annual", "2025-12-31", 8.02, "nso", published="2026-01-05"),
+                  Observation("vn_gdp_usd", "2024-12-31", 476.3, "worldbank", published="2025-07-01"),
+                  Observation("vn_gdp_usd", "2025-12-31", 514.7, "worldbank", published="2026-07-01")],
+               fetched="2026-07-01")
+    y = mv.series(store, "vn_gdp_yoy", "2026-11-21", mode="year")
+    assert y["bar"] == {"key": "vn_gdp_usd", "name": "Quy mô GDP", "unit": "tỷ USD"}
+    assert [(p["period"], p["value"], p["bar"]) for p in y["points"]] == [("2025", 8.02, 514.7)]
+    # trước ngày World Bank công bố năm 2025: chưa có cột
+    assert mv.series(store, "vn_gdp_yoy", "2026-06-30", mode="year")["points"][0]["bar"] is None
+    # theo tháng và chỉ số khác không có cột
+    assert mv.series(store, "vn_gdp_yoy", "2026-11-21")["bar"] is None
+    assert "bar" not in mv.series(store, "vn_gdp_yoy", "2026-11-21")["points"][0]
+    assert mv.series(store, "vn_cpi_yoy", "2026-11-21", mode="year")["bar"] is None
