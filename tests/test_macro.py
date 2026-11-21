@@ -80,3 +80,13 @@ def test_xoa_ky(db):
     assert s.delete("vn_cpi_yoy", "2024-01-31") == 2
     assert s.delete("vn_cpi_yoy", "2024-01-31") == 0
     assert [p for p, _ in s.series_as_of("vn_cpi_yoy", "2024-12-31")] == ["2024-02-29"]
+
+
+def test_so_sua_lay_ngay_cong_bo_cua_nguon(db):
+    from wyckoff.macro import MacroStore, Observation
+    store = MacroStore(db)
+    store.save([Observation("vn_gdp_yoy", "2026-03-31", 7.83, "nso", published="2026-04-04")], fetched="2026-04-04")
+    rep = store.save([Observation("vn_gdp_yoy", "2026-03-31", 8.15, "nso", published="2026-10-03")], fetched="2026-11-21")
+    assert rep.revised == 1
+    assert [(r["value"], r["published"]) for r in store.history("vn_gdp_yoy", "2026-11-21")] == [(8.15, "2026-10-03")]
+    assert store.history("vn_gdp_yoy", "2026-10-02")[0]["value"] == 7.83

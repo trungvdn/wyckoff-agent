@@ -161,7 +161,7 @@ def test_imf_doi_ky_va_tinh_cpi_so_cung_ky():
     months = [f"{y}-M{m:02d}" for y in (2025, 2026) for m in range(1, 13)][:21]       # 01/2025 .. 09/2026
     cpi = [str(100 + i) for i in range(21)]
     pages = {f"{ms.IMF}/{ms.IMF_KEYS['cpi_index']}": json.dumps(imf_body(months, cpi)).encode()}
-    for key in ("vn_usd_avg", "vn_exports", "vn_imports"):
+    for key in ("vn_usd_avg", "vn_central_rate", "vn_exports", "vn_imports"):
         pages[f"{ms.IMF}/{ms.IMF_KEYS[key]}"] = json.dumps(imf_body(["2026-M07"], ["53095000000"])).encode()
     obs = ms.fetch_imf(2026, fake_get(pages))
     cpi_yoy = [(o.period, o.value) for o in obs if o.series == "vn_cpi_yoy"]
@@ -241,3 +241,55 @@ def test_nhap_tay_chi_chuoi_cho_phep():
                  ("vn_pmi", "2026-11", "52", "2026-11-15")):
         with pytest.raises(ValueError):
             ms.manual_observation(*args)
+
+
+def test_ty_gia_trung_tam_cuoi_thang_tu_imf():
+    pages = {f"{ms.IMF}/{ms.IMF_KEYS[k]}": json.dumps(imf_body(["2026-M07", "2026-M08"], ["25500", "25610"])).encode()
+             for k in ("cpi_index", "vn_usd_avg", "vn_central_rate", "vn_exports", "vn_imports")}
+    obs = [(o.period, o.value, o.source) for o in ms.fetch_imf(2026, fake_get(pages)) if o.series == "vn_central_rate"]
+    assert obs == [("2026-07-31", 25500.0, "imf"), ("2026-08-31", 25610.0, "imf")]
+    assert ms.IMF_KEYS["vn_central_rate"].endswith("XDC_USD.EOP_RT.M")       # cuối tháng, không phải bình quân
+    # trước 2016 chưa có tỷ giá trung tâm: không lấy
+    old = {f"{ms.IMF}/{ms.IMF_KEYS[k]}": json.dumps(imf_body(["2015-M12", "2016-M01"], ["21890", "22000"])).encode()
+           for k in ("cpi_index", "vn_usd_avg", "vn_central_rate", "vn_exports", "vn_imports")}
+    assert [o.period for o in ms.fetch_imf(2015, fake_get(old)) if o.series == "vn_central_rate"] == ["2016-01-31"]
+
+
+def test_lich_su_gdp_theo_quy():
+    everything = ms.gdp_history()
+    obs = [o for o in everything if o.series == "vn_gdp_yoy"]
+    annual = {o.period[:4]: o.value for o in everything if o.series == "vn_gdp_annual"}
+    assert list(annual) == [str(y) for y in range(2016, 2026)] and ms.gdp_first_year() == 2016
+    keys = [(o.period, o.published) for o in obs]
+    assert len(keys) == len(set(keys)) == 43                                   # 2016 – quý III/2026
+    assert all(o.series == "vn_gdp_yoy" and o.source == "nso" and not o.published_est for o in obs)
+    # công bố cùng lúc với báo cáo quý cuối của năm (trước 2023 là cuối tháng 12, nên có thể trước ngày cuối quý)
+    assert all(o.published[:4] in (o.period[:4], str(int(o.period[:4]) + 1)) for o in obs)
+    by = {o.period: o.value for o in obs}
+    assert by["2021-09-30"] == -6.02 and by["2022-09-30"] == 13.71 and by["2026-09-30"] == 9.95
+    # trung bình bốn quý gần số cả năm của cùng báo cáo (số năm có trọng số theo quy mô quý, quý IV lớn hơn nên lệch
+    # tới 0,18 điểm năm 2017): nhập nhầm năm hay nhầm số thì lệch xa hơn
+    for year, whole in annual.items():
+        quarters = [v for p, v in by.items() if p.startswith(year)]
+        assert len(quarters) == 4 and abs(sum(quarters) / 4 - whole) < 0.25, year
+
+
+def test_gdp_ca_nam_tu_world_bank():
+    body = json.dumps([{"page": 1}, [{"date": "2025", "value": 8.0213}, {"date": "2024", "value": 7.04},
+                                     {"date": "2026", "value": None}]]).encode()
+    obs = ms.fetch_worldbank(2024, 2026, fake_get({"https://api.worldbank.org/": body}))
+    assert [(o.series, o.period, o.value) for o in obs] == [("vn_gdp_annual", "2024-12-31", 7.04),
+                                                             ("vn_gdp_annual", "2025-12-31", 8.0213)]
+    with pytest.raises(ValueError):
+        ms.fetch_worldbank(2024, 2026, fake_get({"https://api.worldbank.org/": b'[{"message": "x"}]'}))
+    usd = json.dumps([{"page": 1}, [{"date": "2024", "value": 476_300_000_000.0}]]).encode()
+    [o] = ms.fetch_worldbank(2024, 2026, fake_get({"https://api.worldbank.org/v2/country/VN/indicator/NY.GDP.MKTP.CD": usd}),
+                             indicator="NY.GDP.MKTP.CD")
+    assert (o.series, o.period, o.value, o.source) == ("vn_gdp_usd", "2024-12-31", 476.3, "worldbank")
+
+
+def test_nhap_tay_gdp_theo_thang_cuoi_quy():
+    o = ms.manual_observation("vn_gdp_yoy", "2026-12", "8,9", "2027-01-05")
+    assert (o.series, o.period, o.value, o.source) == ("vn_gdp_yoy", "2026-12-31", 8.9, "nso")
+    with pytest.raises(ValueError):
+        ms.manual_observation("vn_gdp_yoy", "2026-11", "8,9", "2027-01-05")

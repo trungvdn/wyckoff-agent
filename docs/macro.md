@@ -22,9 +22,9 @@ Không thêm mục menu. Mảng này nằm trong app hiện tại để dùng ch
 |---|---|---|---|
 | Lãi suất tái cấp vốn, tái chiết khấu | Khi đổi | NHNN | Giá trị cuối năm |
 | Lãi suất liên ngân hàng qua đêm, 1 tuần, 1 tháng | Ngày, hiện bình quân tháng | NHNN | Trung bình |
-| Tỷ giá USD/VND (trung tâm, NHTM) | Ngày, hiện cuối tháng | NHNN; giá NHTM cần chốt nguồn | Giá trị cuối năm |
+| Tỷ giá USD/VND (trung tâm, NHTM) | Ngày, hiện cuối tháng | NHNN; lịch sử cuối tháng từ IMF ([tỷ giá trung tâm](#tỷ-giá-trung-tâm)); giá NHTM cần chốt nguồn | Giá trị cuối năm |
 | CPI so cùng kỳ | Tháng | Cục Thống kê | Trung bình |
-| GDP so cùng kỳ | Quý | Cục Thống kê | Trung bình |
+| GDP so cùng kỳ, kèm quy mô tỷ USD theo năm | Quý | Cục Thống kê ([GDP theo quý](#gdp-theo-quý)); tỷ USD từ World Bank ([Quy mô GDP](#quy-mô-gdp-tỷ-usd)) | Số cả năm của Cục Thống kê, trước 2016 của World Bank ([GDP theo năm](#gdp-theo-năm)); năm chưa có thì trung bình các quý |
 | Tăng trưởng tín dụng từ đầu năm | Tháng | NHNN | Giá trị cuối năm |
 | Cán cân thương mại | Tháng | Cục Thống kê | Tổng |
 | PMI sản xuất | Tháng | S&P Global, nhập tay ([PMI](#pmi)); chưa có văn bản đồng ý | Trung bình |
@@ -56,7 +56,7 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 | Tóm tắt kỳ này (bước 4, chưa làm) | LLM diễn giải 3–4 câu: chỉ số nào đổi chiều, chỉ số nào cao hoặc thấp nhất 24 tháng, kỳ công bố tiếp theo. Payload tất định, `validate.py` kiểm tra mọi con số; tắt LLM thì hiện bản theo mẫu |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ |
 | Bố cục thẻ | Mỗi tab mặc định 8 thẻ (4 × 2 trên màn hình rộng). Nút **Tùy chỉnh**: thêm thẻ từ danh mục của tab, bỏ thẻ (giữ ít nhất một), đổi chỗ bằng ← →, **Khôi phục mặc định**; quá 8 thẻ thì lưới xuống hàng mới. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
-| Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột) |
+| Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
 | Lịch công bố (chưa làm, chưa có nguồn lịch) | Các kỳ công bố sắp tới, ngày dự kiến theo lịch của cơ quan công bố |
 
@@ -93,9 +93,11 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
 
 ```
 python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
-python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), FRED từ năm trước
+python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), FRED từ năm trước
 python scripts/sync_macro.py --source qd          # lịch sử lãi suất điều hành từ bảng quyết định (không gọi mạng)
-python scripts/sync_macro.py --backfill 2015      # một lần: IMF, FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
+python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
+python scripts/sync_macro.py --source gdp         # bảng GDP quý và cả năm của Cục Thống kê (không gọi mạng, chạy cả hằng ngày)
+python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05   # nhập tay GDP quý mới (tháng cuối quý)
 ```
 
 Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi.
@@ -125,7 +127,56 @@ Lần dựng lịch sử đầu tiên ngày 20/11/2026 trên máy phát triển 
 
 Chạy lại ngay sau đó không ghi thêm dòng nào (mọi kỳ "không đổi").
 
-**Còn thiếu:** tỷ giá trung tâm chỉ có số từ ngày bắt đầu đồng bộ (NHNN chỉ hiện số trong ngày), thẻ chưa có thay đổi và biểu đồ cho tới khi tích lũy đủ; xuất nhập khẩu trên máy phát triển thiếu kỳ 09/2026 (thẻ ghi so với 08/2026; chưa rõ nguyên nhân, kiểm tra lại bằng `sync_macro.py --dry-run --source nso` khi `nso.gov.vn` truy cập được); lịch sử GDP theo quý trước năm 2026 (IMF `QNEA` trả lỗi 400 khi lấy cả bộ, cần thử theo từng chỉ tiêu); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
+**Còn thiếu:** tỷ giá trung tâm thiếu các tháng giữa kỳ IMF mới nhất và ngày bắt đầu đồng bộ NHNN (09–10/2026 lúc viết, IMF cập nhật thì có; [tỷ giá trung tâm](#tỷ-giá-trung-tâm)); xuất nhập khẩu trên máy phát triển thiếu kỳ 09/2026 (thẻ ghi so với 08/2026; chưa rõ nguyên nhân, kiểm tra lại bằng `sync_macro.py --dry-run --source nso` khi `nso.gov.vn` truy cập được); GDP quý mới phải nhập tay khi trang danh sách không có báo cáo quý ([GDP theo quý](#gdp-theo-quý)); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
+
+### Lịch sử GDP và tỷ giá trung tâm (21/11/2026)
+
+Thử ngày 21/11/2026 từ máy phát triển, chỉ đọc.
+
+| Nguồn | Chuỗi | Kết quả | Độ phủ | Ghi chú |
+|---|---|---|---|---|
+| IMF `QNEA` (khóa `VNM`) | GDP theo quý | Không dùng được | – | Trả về danh sách chuỗi của Việt Nam (B1GQ, B1G theo ngành, giá so sánh và giá hiện hành) nhưng mọi chuỗi đều không có quan sát. Lỗi 400 trước đây là do khóa sai chiều (`COUNTRY.INDICATOR.PRICE_TYPE.S_ADJUSTMENT.TYPE_OF_TRANSFORMATION.FREQUENCY`) |
+| PX-Web Cục Thống kê `pxweb.nso.gov.vn/api/v1/vi/` | GDP | Không có | – | API chạy, nhưng chỉ có 8 cơ sở dữ liệu (công nghiệp, đầu tư, doanh nghiệp, dân số và lao động, giáo dục), không có tài khoản quốc gia |
+| Cục Thống kê, trang danh sách báo cáo | GDP theo quý | Chỉ năm hiện tại | Quý I, II/2026 | Trang danh sách chỉ giữ 9 bài, `page/N/` trả lại cùng 9 bài, tìm kiếm `?s=` không ra bài. Báo cáo quý III/2026 (có ngày 20/11) không còn trên trang danh sách nên đồng bộ hằng ngày đang dừng ở quý II |
+| World Bank `NY.GDP.MKTP.KD.ZG` | GDP tăng trưởng theo năm | Lấy được | 2000–2025 (2025: 8,02%, 2024: 7,04%, 2023: 4,98%) | Giấy phép CC BY 4.0, chỉ có số năm. Là chuỗi đã tính lại sau lần đánh giá lại quy mô GDP năm 2021: lệch số Cục Thống kê công bố (2016: 6,69% so với 6,21%; 2022: 8,54% so với 8,02%) |
+| IMF WEO (datamapper `NGDP_RPCH`, FRED `VNMNGDPRPCPPPT`) | GDP tăng trưởng theo năm | Lúc thử trả 503 (datamapper) | 1990–2031 | Có cả số dự báo của IMF, phải bỏ các năm chưa qua. World Bank đủ dùng nên không cần |
+| FRED | GDP Việt Nam | Chỉ có số năm | – | Không có chuỗi theo quý |
+| IMF `ER`, `VNM.XDC_USD.EOP_RT.M` | Tỷ giá chính thức cuối tháng | Lấy được | Tới 08/2026; `.Q`, `.A` cuối quý, cuối năm | Là tỷ giá trung tâm của NHNN: cuối 2024 là 24.335, 08/2026 là 25.610, khớp mức 25.659 ngày 20/11/2026 của NHNN (tỷ giá Vietcombank cao hơn khoảng 300 đồng). Chuỗi `PA_RT.M` cùng bộ đang dùng cho thẻ USD/VND bình quân tháng |
+| NHNN `sbv.gov.vn/tỷ-giá` | Tỷ giá trung tâm theo ngày | Chỉ ngày hiện tại | – | Trang không có ô chọn ngày, không có lịch sử |
+
+Chủ hệ thống duyệt ngày 21/11/2026; đã làm như ba mục dưới.
+
+### Tỷ giá trung tâm
+
+- Lịch sử là chuỗi IMF `IMF.STA,ER/VNM.XDC_USD.EOP_RT.M` (tỷ giá chính thức cuối tháng) ghi vào `vn_central_rate`, kỳ là ngày cuối tháng, nguồn `imf`, chỉ có trong `--backfill`. Số theo ngày của NHNN ghi tiếp từ ngày bắt đầu đồng bộ; theo tháng lấy ngày cuối tháng, theo năm lấy cuối năm.
+- Chỉ lấy từ 01/2016 (`CENTRAL_RATE_FROM`): NHNN công bố tỷ giá trung tâm từ 04/01/2016, trước đó tỷ giá chính thức là tỷ giá bình quân liên ngân hàng, khác cơ chế.
+- Máy phát triển ngày 21/11/2026 (`sync_macro.py --backfill 2000 --source imf wb gdp`): 128 tháng 01/2016 (21.881) – 08/2026 (25.610) cùng số NHNN 20/11/2026 (25.659). Thẻ ghi "+0,19% so với 31/08/2026" vì 09–10/2026 chưa có số, tới khi IMF cập nhật.
+- Ngày công bố ước tính bằng cuối tháng cộng 0 ngày (độ trễ của chuỗi NHNN). Tỷ giá trung tâm công bố mỗi sáng nên số cuối tháng đúng là đã biết vào ngày đó.
+
+### GDP theo quý
+
+- Bảng `GDP_HISTORY` trong `wyckoff/macro_sources.py`, nguồn `gdp` của `sync_macro.py` (không gọi mạng, chạy cả hằng ngày, kỳ đã có thì bỏ qua). 43 quý, quý I/2016 – quý III/2026.
+- Mỗi năm lấy bốn quý trong báo cáo quý IV và cả năm của Cục Thống kê. Số quý I–III ở đó đã tính lại so với lần công bố đầu (2016: quý III 6,40% lúc công bố, 6,56% cuối năm; 2021: quý III −6,17% rồi −6,02%). Ngày công bố là ngày họp báo của báo cáo cuối năm, nên khi xem lùi về giữa một năm cũ, các quý của năm đó chưa hiện: không look-ahead nhưng thiếu kỳ.
+- Năm 2026 lấy báo cáo quý III (họp báo 03/10/2026): quý I 8,15%, quý II 8,81% (đã tính lại từ 7,83% và 8,39% lúc công bố đầu), quý III 9,95%. Database đã có số quý I, II từ đồng bộ hằng ngày thì ghi thêm dòng sửa với ngày 03/10/2026 (`MacroStore.save` dùng ngày công bố của nguồn cho số bị sửa).
+- Đối chiếu ngày 21/11/2026: trang báo cáo trên `nso.gov.vn` và ít nhất một báo (VnExpress, VTC News, Báo Pháp luật, Nhà đầu tư, VCCI) cho từng năm. Test kiểm tra trung bình bốn quý cách số cả năm cùng báo cáo dưới 0,25 điểm (lệch lớn nhất 0,18 điểm năm 2017, vì số năm có trọng số theo quy mô quý).
+- Quý mới: đồng bộ hằng ngày tự lấy khi báo cáo quý có trên trang danh sách. Không có thì nhập tay trên VM sau họp báo, tháng là tháng cuối quý:
+
+```bash
+docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05
+```
+
+### GDP theo năm
+
+- Chuỗi `vn_gdp_annual` (kỳ 31/12, không phải thẻ riêng): cột năm của thẻ GDP dùng số này khi năm có đủ bốn quý trong khoảng chọn hoặc chỉ có số năm. Năm chưa có số cả năm (năm đang chạy) hoặc khoảng cắt giữa năm thì vẫn trung bình các quý, tô nhạt nếu chưa đủ kỳ. Rê chuột vào cột hiện "(số cả năm)".
+- 2016–2025: số cả năm trong cùng báo cáo cuối năm với số quý (6,21%, 6,81%, 7,08%, 7,02%, 2,91%, 2,58%, 8,02%, 5,05%, 7,09%, 8,02%), nguồn `nso`. Không dùng World Bank cho các năm này vì World Bank là chuỗi đã tính lại, lệch số quý (bảng trên).
+- 2000–2015: World Bank (nguồn `wb` của `--backfill`, chỉ lấy các năm trước `gdp_first_year()`), là chuỗi đã tính lại; không có số quý để lệch. Biểu đồ theo năm vì vậy bắt đầu từ 2000.
+
+### Quy mô GDP (tỷ USD)
+
+- Biểu đồ GDP theo năm vẽ hai chuỗi: cột quy mô GDP theo giá hiện hành, tỷ USD (trục trái, màu `macro-bar`), và đường % so cùng kỳ có điểm (trục phải; năm chưa đủ kỳ điểm nhạt). Rê chuột: "2025 · 8,02% (số cả năm) · Quy mô GDP 514,7 tỷ USD". Theo quý chỉ có đường %: số quý theo USD không có nguồn lấy tự động.
+- Chuỗi `vn_gdp_usd` từ World Bank `NY.GDP.MKTP.CD` đổi ra tỷ USD, 2000–2025 (2024: 476,3, bằng số Cục Thống kê công bố; 2025: 514,7). Chủ hệ thống chọn giá hiện hành thay cho giá so sánh 2015 (`NY.GDP.MKTP.KD`, 2025: 437,7) ngày 21/11/2026.
+- Nguồn `wb` chạy cả hằng ngày (từ năm trước) để năm mới tự vào khi World Bank công bố, thường giữa năm sau; năm chưa có thì cột trống. Ngày công bố ước tính cuối năm cộng 200 ngày khi dựng lịch sử.
+- API: `indicator.bar` ở `macro_view.py` (`vn_gdp_yoy` → `vn_gdp_usd`); theo năm mỗi điểm có `bar`, response có `bar` (`key`, `name`, `unit`).
 
 ## Kiểm tra nguồn
 
