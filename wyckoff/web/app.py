@@ -35,7 +35,7 @@ from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
 from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
-from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills
+from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_view
@@ -1659,7 +1659,8 @@ def create_app(settings: Settings | None = None,
         user = require_trading()
         throttle(f"dnse-book:{user}", 20, 60, "Tải sổ lệnh quá nhiều lần.")
         client, account_no = trading_client(), trading_account()
-        return {"orders": parse_orders(trading_call(lambda: client.orders(account_no))), "log": log_rows(),
+        orders = with_unsynced(parse_orders(trading_call(lambda: client.orders(account_no))), my_broker().used_fills())
+        return {"orders": orders, "unsynced_count": sum(1 for o in orders if o["unsynced"] > 0), "log": log_rows(),
                 "status": trading_status()}
 
     @app.put("/api/broker/dnse/orders/{order_id}")

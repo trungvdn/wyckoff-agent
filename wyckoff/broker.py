@@ -254,6 +254,12 @@ def open_fills(fills: Iterable[Fill], used: dict[str, int]) -> list[Fill]:
     return out
 
 
+def with_unsynced(orders: list[dict[str, Any]], used: dict[str, int]) -> list[dict[str, Any]]:
+    """Gắn `unsynced` vào từng dòng sổ lệnh (#74): số cổ phiếu đã khớp mà lần đồng bộ nào cũng chưa dùng tới. Lệnh khớp
+    một phần, khớp rồi hủy phần còn lại cũng tính; chỉ nhắc, không ghi gì vào Nắm giữ."""
+    return [{**o, "unsynced": max(0, int(o.get("filled") or 0) - used.get(str(o.get("id") or ""), 0))} for o in orders]
+
+
 def _simulate(h: Holding, fills: list[Fill]) -> tuple[list[Step], float] | None:
     """Chạy thử các lệnh khớp trên mã đang giữ. Không hợp lệ (bán quá số đang giữ, mua sau khi đã bán hết) thì None."""
     qty, cost = h.quantity, h.cost

@@ -84,7 +84,8 @@ function Side({ side }: { side: BrokerSide | null }) {
   );
 }
 
-export function BrokerSyncDialog({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+/** `fresh`: gọi DNSE lại ngay khi mở, không dùng ảnh chụp server đang giữ (Sổ lệnh mở sau khi lệnh vừa khớp, #74). */
+export function BrokerSyncDialog({ onClose, onDone, fresh = false }: { onClose: () => void; onDone: () => void; fresh?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [data, setData] = useState<BrokerPreview | null>(null);
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
@@ -117,8 +118,8 @@ export function BrokerSyncDialog({ onClose, onDone }: { onClose: () => void; onD
   useEffect(() => {
     const d = ref.current;
     if (d && !d.open) d.showModal();
-    previewDnse().then(show, fail);
-  }, []);
+    previewDnse(fresh).then(show, fail);
+  }, [fresh]);
 
   function toggle(symbol: string, on: boolean) {
     setPicked((prev) => {

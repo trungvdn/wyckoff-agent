@@ -168,6 +168,18 @@ hay DNSE từ chối: tiểu khoản, mã lệnh, mã, chiều, giá (nghìn đ�
 **Đồng bộ sau khi khớp:** lệnh khớp thì bấm Đồng bộ DNSE ở Nắm giữ; bước xem trước khớp lệnh đó thành Mua thêm hoặc
 Chốt (#69). Không có đường tự ghi vào Nắm giữ.
 
+**Nhắc đồng bộ (#74):** mỗi dòng sổ lệnh có `unsynced`, là số cổ phiếu đã khớp (`filled`) trừ phần các lần đồng bộ
+trước đã dùng (`user_broker_fills`, #69). Lệnh khớp một phần, hay khớp một phần rồi hủy, cũng tính. Có lệnh `unsynced`
+lớn hơn 0 thì thẻ Lệnh hôm nay hiện dải nhắc "N lệnh đã khớp chưa đồng bộ vào Nắm giữ: HPG Mua 500, ..." và nút Đồng
+bộ Nắm giữ; cột Đã khớp ghi thêm "Chưa đồng bộ". Nút mở đúng hộp xem trước của #19 ngay trên trang, gọi DNSE lại thay
+vì dùng ảnh chụp đang giữ, để lệnh vừa khớp có trong bản xem trước. Người dùng vẫn tự chọn mã và bấm đồng bộ. Đồng bộ
+xong sổ lệnh tải lại, lệnh đã dùng hết thì hết nhắc.
+
+- Mã không được chọn khi đồng bộ thì lệnh của mã đó vẫn được nhắc.
+- Khi lịch sử lệnh thiếu hoặc không đọc được, đồng bộ sửa thẳng và không ghi lệnh nào vào `user_broker_fills`, nên
+  lời nhắc còn đến khi lịch sử đọc được đủ và đồng bộ lại.
+- Trang không tự hỏi DNSE theo chu kỳ: lời nhắc cập nhật khi mở trang, bấm Tải lại, hoặc sau khi đặt, sửa, hủy lệnh.
+
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
 | GET | `/api/broker/dnse/trading` | `{enabled, sandbox, connected, account_no, token_expires}`; người không phải admin nhận `enabled: false` |
@@ -175,7 +187,7 @@ Chốt (#69). Không có đường tự ghi vào Nắm giữ.
 | POST | `/api/broker/dnse/trading-token` | `{otp_type: email \| smart, passcode, confirm: true}` → trạng thái; sai mã: 400 `dnse_otp_invalid` |
 | POST | `/api/broker/dnse/orders/check` | `{symbol, side: buy \| sell, price, quantity}` → `{checks, blocked, value, loan_package, reference, ceiling, floor, exchange, ...}`; không gửi lệnh |
 | POST | `/api/broker/dnse/orders` | Như trên kèm `confirm: true`: kiểm tra lại rồi gửi; mục `fail` thì 400 `dnse_order_blocked` |
-| GET | `/api/broker/dnse/orders` | `{orders, log, status}`: sổ lệnh hôm nay (giá nghìn đồng, giờ Việt Nam) và 50 dòng nhật ký mới nhất |
+| GET | `/api/broker/dnse/orders` | `{orders, unsynced_count, log, status}`: sổ lệnh hôm nay (giá nghìn đồng, giờ Việt Nam), mỗi lệnh có `unsynced` (số cổ phiếu khớp chưa đồng bộ, #74), và 50 dòng nhật ký mới nhất |
 | PUT | `/api/broker/dnse/orders/{id}` | `{price, quantity, confirm: true}`: sửa lệnh còn mở; mã và chiều lấy lại từ sổ lệnh DNSE |
 | POST | `/api/broker/dnse/orders/{id}/cancel` | `{confirm: true}`: hủy lệnh còn mở; lệnh đã đóng thì 409 `dnse_order_closed` |
 
