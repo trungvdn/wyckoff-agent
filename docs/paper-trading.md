@@ -151,7 +151,7 @@ Bảng `paper_events`: người dùng, ngày, loại sự kiện. Không lưu s�
 | Kích hoạt | Người dùng có lệnh khớp đầu tiên, tính trên số người mở trang |
 | Hoạt động | Mở trang hoặc đặt lệnh trong 30 ngày |
 | Quay lại | Hoạt động lại sau 7 ngày, 30 ngày kể từ lần đầu |
-| Chuyển đổi | Bấm "Kết nối DNSE" từ trang giả lập; kết nối xong (#19) trong 30 ngày sau |
+| Chuyển đổi | Bấm "Mở tài khoản tại …" ở màn hình Chuyển sang tài khoản thật và chuyển đổi được mạng tiếp thị liên kết hoặc đối tác xác nhận ([referral.md](referral.md), #87); bấm "Kết nối DNSE" và kết nối xong (#19) trong 30 ngày sau |
 
 Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 
