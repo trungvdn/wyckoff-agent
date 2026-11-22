@@ -78,7 +78,7 @@ export function RuleBadges({ row }: { row: { exit: Record<"profit" | "loss", { r
 const CHIP = "inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap";
 
 /** Quy tắc đã đạt chỉ mang màu chốt khi cả nhóm đều đạt; chưa đủ nhóm thì chỉ ghi "Đạt". */
-function StatusChip({ rule, groupReady }: { rule: RuleItem; groupReady: boolean }) {
+export function StatusChip({ rule, groupReady }: { rule: RuleItem; groupReady: boolean }) {
   if (rule.error || rule.note) return <span className={cx(CHIP, "border-line-strong text-muted")}>Chưa tính được</span>;
   if (rule.met) {
     const text = rule.fresh ? "Vừa đạt" : "Đạt";

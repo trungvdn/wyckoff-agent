@@ -107,3 +107,52 @@ def test_doi_ma_khong_nhan_doi_nut(page: Page) -> None:
         expect(page.get_by_role("button", name=f"Mua {code}")).to_be_visible()
         expect(page.get_by_role("button", name=re.compile("^Mua "))).to_have_count(1)
         expect(page.get_by_role("button", name=re.compile("^Bán "))).to_have_count(1)
+
+
+def _rule(label: str, side: str, met: bool, near: bool, threshold: float, set_id: int | None, set_name: str | None) -> dict:
+    return {"id": 1, "symbol": "DEMO", "kind": "loss_pct", "value": 7, "side": side, "sufficient": False, "vol_min": 0,
+            "min_sessions": 1, "period": 0, "near": near, "label": label, "now": 25.0, "now_type": "price",
+            "threshold": threshold, "threshold_text": None, "reference": None, "reference_date": None, "detail": None,
+            "met": met, "fresh": False, "since": None, "sessions": None, "gap_pct": None, "note": None, "error": None,
+            "set_id": set_id, "set_name": set_name, "key": f"{set_id}-{label}", "in_ready": met}
+
+
+def _group(set_id, name, loss_ready: bool) -> dict:
+    g = {"total": 1, "met": 0, "ready": False, "fresh": False, "near": False, "by_sufficient": False, "has_sufficient": False}
+    return {"set_id": set_id, "name": name, "profit": g, "loss": {**g, "met": int(loss_ready), "ready": loss_ready}}
+
+
+def test_form_ban_hien_trang_thai_quy_tac(page: Page) -> None:
+    """#77: chọn Bán thì form hiện quy tắc bán của mã (đạt, gần đạt, chưa đạt) theo nhóm; Mua thì không. Chỉ để xem."""
+    rules = {"symbol": "DEMO", "held": True, "as_of": "2026-11-21",
+             "rules": [_rule("Lỗ quá 7%", "loss", True, False, 25.1, None, None),
+                       _rule("Lãi trên 15%", "profit", False, True, 31.0, 4, "Ngắn hạn")],
+             "exit": {"profit": {"ready": False, "near": True}, "loss": {"ready": True, "near": False}},
+             "exit_groups": [_group(None, None, True), _group(4, "Ngắn hạn", False)]}
+    page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
+    page.route("**/api/portfolio/DEMO/rules", lambda r: _json(r, rules))
+    page.goto("/co-phieu/DEMO")
+    page.get_by_role("button", name="Mua DEMO").click()
+    ticket = page.get_by_role("dialog", name="Đặt lệnh DEMO")
+    expect(ticket.get_by_role("region", name="Quy tắc bán của DEMO")).to_have_count(0)
+    ticket.get_by_role("button", name="Bán", exact=True).click()
+    block = ticket.get_by_role("region", name="Quy tắc bán của DEMO")
+    expect(block).to_be_visible()
+    expect(block).to_contain_text("theo phiên 21/11/2026")
+    expect(block).to_contain_text("Quy tắc riêng của mã")
+    expect(block).to_contain_text('Bộ "Ngắn hạn"')
+    expect(block).to_contain_text("Đạt chốt lỗ")
+    expect(block).to_contain_text("Gần đạt")
+    expect(block).to_contain_text("không phải khuyến nghị")
+    expect(ticket.get_by_label("Giá (nghìn đồng)")).to_have_value("")      # không điền giá từ quy tắc
+    ticket.get_by_role("button", name="Mua", exact=True).click()
+    expect(block).to_have_count(0)
+
+
+def test_form_ban_ma_chua_nam_giu(page: Page) -> None:
+    page.route("**/api/broker/dnse/trading", lambda r: _json(r, STATUS))
+    page.route("**/api/portfolio/DEMO/rules", lambda r: _json(r, {"symbol": "DEMO", "held": False, "as_of": None, "rules": [],
+                                                                  "exit": None, "exit_groups": []}))
+    page.goto("/co-phieu/DEMO")
+    page.get_by_role("button", name="Bán DEMO").click()
+    expect(page.get_by_role("region", name="Quy tắc bán của DEMO")).to_contain_text("chưa có trong Nắm giữ")

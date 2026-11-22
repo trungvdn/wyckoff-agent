@@ -217,6 +217,19 @@ hộp OTP mở ra rồi quay lại hộp xác nhận. Hộp xác nhận và OTP 
 khối lượng vừa nhập vẫn còn. Gửi xong hộp báo "Đã gửi lệnh" kèm link Sổ lệnh để xem khớp, sửa, hủy. Nhật ký do server
 ghi như mọi lệnh. Không có API mới.
 
+### Quy tắc bán trong form Bán (#77)
+
+Chọn chiều **Bán** trong form lệnh (Sổ lệnh và hộp đặt lệnh ở trang Cổ phiếu) thì form hiện khối "Quy tắc bán của
+<mã>": các quy tắc riêng của mã và từng bộ quy tắc đã gắn (#38), mỗi quy tắc một chip Đạt, Gần đạt hay Chưa đạt như
+trang Nắm giữ, kèm nhãn Chốt lãi, Chốt lỗ khi một nhóm đủ điều kiện. Số liệu theo phiên đã đóng gần nhất, cùng nguồn với
+Nắm giữ (`GET /api/portfolio/{symbol}/rules`, code `components/portfolio/SellRules.tsx`).
+
+- Mã chưa có trong Nắm giữ: "chưa có quy tắc bán". Đang nắm giữ mà chưa gắn quy tắc: link sang Nắm giữ.
+- Form gọi route sau khi ngừng gõ mã 400 ms; ở trang Cổ phiếu mã đã khóa nên gọi ngay. Lỗi tải hoặc gói không có Nắm
+  giữ thì không hiện khối này và không chặn đặt lệnh.
+- Chỉ để xem: không đổi `check_order`, không điền giá hay khối lượng, không thêm nút; dòng cuối ghi "không phải khuyến
+  nghị mua bán" (mục Nguyên tắc). Route không trả số lượng, giá vốn hay lãi lỗ.
+
 ## Nến realtime (#70)
 
 Kế hoạch, chưa code (chốt ngày 20/11/2026). Mã đang xem ở `/co-phieu/[symbol]` có thêm nến đang hình thành, nối vào biểu

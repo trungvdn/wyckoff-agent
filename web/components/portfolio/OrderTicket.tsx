@@ -11,6 +11,7 @@ import { ApiError, checkDnseOrder, placeDnseOrder, sendDnseOtp, verifyDnseOtp } 
 import { fmtDateTime, fmtInt, fmtMillion, fmtPrice } from "@/lib/format";
 import { ORDER_BOOK_HREF, SYMBOL_RE } from "@/lib/market";
 import type { OrderBook, OrderCheck, OrderInput, OrderSide, TradingStatus } from "@/lib/types";
+import { SellRules } from "./SellRules";
 
 export const SIDE_LABEL: Record<string, string> = { buy: "Mua", sell: "Bán" };
 const CHECK_MARK: Record<OrderCheck["checks"][number]["status"], { text: string; cls: string }> = {
@@ -285,6 +286,7 @@ export function OrderForm({ onCheck, initialSymbol = "", initialSide = "buy", lo
             className={cx(inputCls, "font-mono")} />
         </label>
       </div>
+      {side === "sell" && <SellRules symbol={symbol.trim().toUpperCase()} immediate={lockSymbol} />}
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-faint">Chỉ lệnh LO, lô 100. Lệnh được kiểm tra rồi mới hiện hộp xác nhận.</span>
