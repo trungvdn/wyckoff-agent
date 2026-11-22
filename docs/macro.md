@@ -22,7 +22,7 @@ Không thêm mục menu. Mảng này nằm trong app hiện tại để dùng ch
 |---|---|---|---|
 | Lãi suất tái cấp vốn, tái chiết khấu | Khi đổi | NHNN | Giá trị cuối năm |
 | Lãi suất liên ngân hàng qua đêm, 1 tuần, 1 tháng | Ngày, hiện bình quân tháng | NHNN | Trung bình |
-| Tỷ giá USD/VND (trung tâm, NHTM) | Ngày, hiện cuối tháng | NHNN; lịch sử cuối tháng từ IMF ([tỷ giá trung tâm](#tỷ-giá-trung-tâm)); giá NHTM cần chốt nguồn | Giá trị cuối năm |
+| Tỷ giá trung tâm USD/VND | Ngày, hiện cuối tháng | NHNN; lịch sử cuối tháng từ IMF ([tỷ giá trung tâm](#tỷ-giá-trung-tâm)). Tỷ giá ngân hàng thương mại bỏ khỏi kế hoạch ngày 22/11/2026 (#84): nguồn duy nhất là Vietcombank, ghi "For reference only", điều khoản chưa rõ | Giá trị cuối năm |
 | CPI so cùng kỳ | Tháng | Cục Thống kê | Trung bình |
 | GDP so cùng kỳ, kèm quy mô tỷ USD theo năm | Quý | Cục Thống kê ([GDP theo quý](#gdp-theo-quý)); tỷ USD từ World Bank ([Quy mô GDP](#quy-mô-gdp-tỷ-usd)) | Số cả năm của Cục Thống kê, trước 2016 của World Bank ([GDP theo năm](#gdp-theo-năm)); năm chưa có thì trung bình các quý |
 | Tăng trưởng tín dụng từ đầu năm | Tháng | NHNN | Giá trị cuối năm |
@@ -45,9 +45,11 @@ Lấy từ FRED API, chỉ dùng chuỗi thuộc phạm vi công cộng:
 | EUR/USD, USD/CNY, USD/JPY | `DEXUSEU`, `DEXCHUS`, `DEXJPUS` | Trung bình |
 | Lợi suất tín phiếu Mỹ 3 tháng | `DGS3MO` | Trung bình |
 | Thất nghiệp Mỹ | `UNRATE` (tháng) | Trung bình |
-| VIX | `VIXCLS` | Trung bình |
+| VIX | `VIXCLS` (bản quyền CBOE, xem dưới bảng) | Trung bình |
 
 Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ bản quyền riêng và cần xin phép trước khi dùng cho dịch vụ thu phí ở giai đoạn 3. Điều khoản FRED chỉ cho dùng miễn phí với mục đích phi thương mại, vì vậy bản quyền từng chuỗi phải được kiểm tra lại cùng #48.
+
+Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/11/2026): chỉ `VIXCLS` ghi "Copyright, 2016, Chicago Board Options Exchange, Inc."; 12 chuỗi còn lại là số của Fed (H.15, H.10), BLS (CPI, việc làm) và EIA (giá dầu giao ngay), không ghi bản quyền. Trước giai đoạn 3: bỏ thẻ VIX khỏi danh mục hoặc xin phép CBOE; điều khoản chung của FRED vẫn xem cùng #48.
 
 ## Giao diện
 
@@ -86,6 +88,7 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
   - Nguồn có ghi thì lấy của nguồn (tỷ giá trung tâm: ngày áp dụng của NHNN).
   - Đồng bộ hằng ngày gặp kỳ mới: ngày lấy về, là chặn trên đúng của ngày công bố.
   - Dựng lịch sử (`--backfill`): cuối kỳ cộng độ trễ của chuỗi, đánh dấu ước tính; kỳ đã có thì giữ số đã lưu.
+- **Số bị sửa** (#84): một số chỉ sửa được dòng đã lưu khi ngày nguồn ghi nhận nó (ngày công bố của nguồn, hoặc `reported`: ngày 01 của tháng trong đường dẫn bài Cục Thống kê) sau ngày công bố của dòng đó. Đọc lại báo cáo cũ (còn số lần công bố đầu) hay bảng nhập tay có dòng sửa mới hơn không đưa số cũ trở lại. Số không có ngày nguồn (đồng bộ hằng ngày gặp số khác) vẫn coi là công bố hôm nay.
 - Bộ tách số và hàm lấy từ nguồn ở `wyckoff/macro_sources.py`, dùng chung cho `scripts/check_macro.py` và `scripts/sync_macro.py`. Server chỉ đọc Postgres, không gọi nguồn ngoài khi có request.
 - Dữ liệu vĩ mô là dữ liệu chung, không có thông tin riêng của người dùng. Danh mục không đi vào payload của trang này.
 
@@ -131,7 +134,7 @@ Lần dựng lịch sử đầu tiên ngày 20/11/2026 trên máy phát triển 
 
 Chạy lại ngay sau đó không ghi thêm dòng nào (mọi kỳ "không đổi").
 
-**Còn thiếu:** tỷ giá trung tâm thiếu các tháng giữa kỳ IMF mới nhất và ngày bắt đầu đồng bộ NHNN (09–10/2026 lúc viết, IMF cập nhật thì có; [tỷ giá trung tâm](#tỷ-giá-trung-tâm)); xuất nhập khẩu trên máy phát triển thiếu kỳ 09/2026 (thẻ ghi so với 08/2026; chưa rõ nguyên nhân, kiểm tra lại bằng `sync_macro.py --dry-run --source nso` khi `nso.gov.vn` truy cập được); GDP quý mới phải nhập tay khi trang danh sách không có báo cáo quý ([GDP theo quý](#gdp-theo-quý)); lãi suất trong nước và tín dụng (mục Kiểm tra nguồn).
+**Còn thiếu:** tỷ giá trung tâm thiếu các tháng giữa kỳ IMF mới nhất và ngày bắt đầu đồng bộ NHNN (09–10/2026 ngày 22/11/2026; IMF tới 08/2026). Từ #84 nguồn `imf` chạy cả hằng ngày ở chế độ chỉ lấp kỳ trống (như `--backfill`, không sửa số Cục Thống kê, NHNN đã có), nên các tháng này tự có khi IMF cập nhật ([tỷ giá trung tâm](#tỷ-giá-trung-tâm)); tăng trưởng tín dụng chưa có nguồn (mục Kiểm tra nguồn). Xuất nhập khẩu 09/2026 đã lấp ngày 22/11/2026 ([GDP theo quý](#gdp-theo-quý)).
 
 ### Lịch sử GDP và tỷ giá trung tâm (21/11/2026)
 
@@ -141,7 +144,7 @@ Thử ngày 21/11/2026 từ máy phát triển, chỉ đọc.
 |---|---|---|---|---|
 | IMF `QNEA` (khóa `VNM`) | GDP theo quý | Không dùng được | – | Trả về danh sách chuỗi của Việt Nam (B1GQ, B1G theo ngành, giá so sánh và giá hiện hành) nhưng mọi chuỗi đều không có quan sát. Lỗi 400 trước đây là do khóa sai chiều (`COUNTRY.INDICATOR.PRICE_TYPE.S_ADJUSTMENT.TYPE_OF_TRANSFORMATION.FREQUENCY`) |
 | PX-Web Cục Thống kê `pxweb.nso.gov.vn/api/v1/vi/` | GDP | Không có | – | API chạy, nhưng chỉ có 8 cơ sở dữ liệu (công nghiệp, đầu tư, doanh nghiệp, dân số và lao động, giáo dục), không có tài khoản quốc gia |
-| Cục Thống kê, trang danh sách báo cáo | GDP theo quý | Chỉ năm hiện tại | Quý I, II/2026 | Trang danh sách chỉ giữ 9 bài, `page/N/` trả lại cùng 9 bài, tìm kiếm `?s=` không ra bài. Báo cáo quý III/2026 (có ngày 20/11) không còn trên trang danh sách nên đồng bộ hằng ngày đang dừng ở quý II |
+| Cục Thống kê, trang danh sách báo cáo | GDP theo quý | Chỉ năm hiện tại | Quý I, II/2026 | Trang danh sách chỉ giữ 9 bài, `page/N/` trả lại cùng 9 bài, tìm kiếm `?s=` không ra bài. Báo cáo quý III/2026 (có ngày 20/11) không còn trên trang danh sách. Từ #84 danh sách báo cáo lấy từ sitemap `wp-sitemap.xml` (có cả bài đã rời trang danh sách), trang danh sách chỉ còn là dự phòng khi sitemap lỗi |
 | World Bank `NY.GDP.MKTP.KD.ZG` | GDP tăng trưởng theo năm | Lấy được | 2000–2025 (2025: 8,02%, 2024: 7,04%, 2023: 4,98%) | Giấy phép CC BY 4.0, chỉ có số năm. Là chuỗi đã tính lại sau lần đánh giá lại quy mô GDP năm 2021: lệch số Cục Thống kê công bố (2016: 6,69% so với 6,21%; 2022: 8,54% so với 8,02%) |
 | IMF WEO (datamapper `NGDP_RPCH`, FRED `VNMNGDPRPCPPPT`) | GDP tăng trưởng theo năm | Lúc thử trả 503 (datamapper) | 1990–2031 | Có cả số dự báo của IMF, phải bỏ các năm chưa qua. World Bank đủ dùng nên không cần |
 | FRED | GDP Việt Nam | Chỉ có số năm | – | Không có chuỗi theo quý |
@@ -154,7 +157,7 @@ Chủ hệ thống duyệt ngày 21/11/2026; đã làm như ba mục dưới.
 
 - Lịch sử là chuỗi IMF `IMF.STA,ER/VNM.XDC_USD.EOP_RT.M` (tỷ giá chính thức cuối tháng) ghi vào `vn_central_rate`, kỳ là ngày cuối tháng, nguồn `imf`, chỉ có trong `--backfill`. Số theo ngày của NHNN ghi tiếp từ ngày bắt đầu đồng bộ; theo tháng lấy ngày cuối tháng, theo năm lấy cuối năm.
 - Chỉ lấy từ 01/2016 (`CENTRAL_RATE_FROM`): NHNN công bố tỷ giá trung tâm từ 04/01/2016, trước đó tỷ giá chính thức là tỷ giá bình quân liên ngân hàng, khác cơ chế.
-- Máy phát triển ngày 21/11/2026 (`sync_macro.py --backfill 2000 --source imf wb gdp`): 128 tháng 01/2016 (21.881) – 08/2026 (25.610) cùng số NHNN 20/11/2026 (25.659). Thẻ ghi "+0,19% so với 31/08/2026" vì 09–10/2026 chưa có số, tới khi IMF cập nhật.
+- Máy phát triển ngày 21/11/2026 (`sync_macro.py --backfill 2000 --source imf wb gdp`): 128 tháng 01/2016 (21.881) – 08/2026 (25.610) cùng số NHNN 20/11/2026 (25.659). Thẻ ghi "+0,19% so với 31/08/2026" vì 09–10/2026 chưa có số; đồng bộ hằng ngày tự lấp khi IMF cập nhật (#84).
 - Ngày công bố ước tính bằng cuối tháng cộng 0 ngày (độ trễ của chuỗi NHNN). Tỷ giá trung tâm công bố mỗi sáng nên số cuối tháng đúng là đã biết vào ngày đó.
 
 ### GDP theo quý
@@ -163,7 +166,7 @@ Chủ hệ thống duyệt ngày 21/11/2026; đã làm như ba mục dưới.
 - Mỗi năm lấy bốn quý trong báo cáo quý IV và cả năm của Cục Thống kê. Số quý I–III ở đó đã tính lại so với lần công bố đầu (2016: quý III 6,40% lúc công bố, 6,56% cuối năm; 2021: quý III −6,17% rồi −6,02%). Ngày công bố là ngày họp báo của báo cáo cuối năm, nên khi xem lùi về giữa một năm cũ, các quý của năm đó chưa hiện: không look-ahead nhưng thiếu kỳ.
 - Năm 2026 lấy báo cáo quý III (họp báo 03/10/2026): quý I 8,15%, quý II 8,81% (đã tính lại từ 7,83% và 8,39% lúc công bố đầu), quý III 9,95%. Database đã có số quý I, II từ đồng bộ hằng ngày thì ghi thêm dòng sửa với ngày 03/10/2026 (`MacroStore.save` dùng ngày công bố của nguồn cho số bị sửa).
 - Đối chiếu ngày 21/11/2026: trang báo cáo trên `nso.gov.vn` và ít nhất một báo (VnExpress, VTC News, Báo Pháp luật, Nhà đầu tư, VCCI) cho từng năm. Test kiểm tra trung bình bốn quý cách số cả năm cùng báo cáo dưới 0,25 điểm (lệch lớn nhất 0,18 điểm năm 2017, vì số năm có trọng số theo quy mô quý).
-- Quý mới: đồng bộ hằng ngày tự lấy khi báo cáo quý có trên trang danh sách. Không có thì nhập tay trên VM sau họp báo, tháng là tháng cuối quý:
+- Quý mới: đồng bộ hằng ngày tự lấy từ báo cáo quý. Danh sách bài lấy từ sitemap WordPress của `nso.gov.vn` (`wp-sitemap.xml`, hằng ngày hai sitemap bài viết mới nhất, `--backfill` mọi sitemap) gộp với trang danh sách, vì trang danh sách có khi thiếu báo cáo quý: báo cáo quý III/2026 nằm ở `tin-tuc-thong-ke/2026/10/...`, không hiện trên trang danh sách nên đồng bộ đã lỡ xuất nhập khẩu 09/2026 (#84, lấp ngày 22/11/2026: xuất khẩu 59.477 triệu USD, nhập khẩu 58.207 triệu USD). Hằng ngày đọc 3 bài mới nhất nên một kỳ bị lỡ tự được lấp, với ngày công bố là ngày lấy về. Sitemap lỗi thì dùng trang danh sách như trước; vẫn không có thì nhập tay trên VM sau họp báo, tháng là tháng cuối quý:
 
 ```bash
 docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05
@@ -237,7 +240,7 @@ Thử thêm sau bước 3, cho ba thẻ còn thiếu so với mockup. Trang củ
 - **Đã làm (20/11/2026):** thẻ Lãi suất tái cấp vốn (`vn_refi_rate`) và Liên ngân hàng qua đêm (`vn_interbank_on`). `fetch_sbv` đọc thêm trang lãi suất mỗi lần đồng bộ hằng ngày. Kỳ của tái cấp vốn là ngày áp dụng; ngày công bố không sớm hơn ngày ký quyết định. Tái cấp vốn là chỉ số "giữ mức" (`step` trong `wyckoff/macro_view.py`): mỗi tháng tới ngày xem lấy mức đang áp dụng, thẻ ghi "Hiện hành", "Áp dụng từ", "Giữ nguyên N tháng", biểu đồ vẽ bậc thang. Liên ngân hàng chỉ có số từ ngày bắt đầu đồng bộ. Tab Việt Nam còn 8 thẻ (4 × 2); thẻ Nhập khẩu bỏ khỏi lưới, số vẫn lưu và vẫn dùng cho cán cân thương mại.
 - **Đã làm (20/11/2026):** bố cục thẻ tùy chỉnh ([Bố cục thẻ](#bố-cục-thẻ)). Thêm chuỗi tái chiết khấu, liên ngân hàng 1 tuần, 1 tháng (cùng trang lãi suất NHNN; bảng ngày nào thiếu kỳ hạn thì bỏ qua kỳ hạn đó) và bảy chuỗi FRED (WTI, EUR/USD, USD/CNY, USD/JPY, lợi suất 3 tháng, thất nghiệp Mỹ, VIX). Tab Thế giới có 8 thẻ mặc định.
 - Tường lửa của NHNN trả 403 cho cả trang tỷ giá sau khoảng 20 lần gọi liên tiếp từ một máy; đồng bộ hằng ngày chỉ gọi 2 trang nên không gặp, khi thử bằng tay thì giãn các lần gọi.
-- **Tín dụng:** chưa có nguồn định kỳ còn cập nhật. Theo dõi trang thống kê của NHNN; khi có số mới thì dùng, không tách số từ thông cáo.
+- **Tín dụng:** chưa có nguồn định kỳ còn cập nhật. Kiểm tra lại ngày 22/11/2026 (#84): `dttktt.sbv.gov.vn` vẫn không kết nối được, trang Thống kê của `sbv.gov.vn` chỉ trả trang chuyển hướng. Quyết định ngày 22/11/2026: để ngoài trang, không tách số từ thông cáo; có nguồn thống kê định kỳ thì thêm.
 - **PMI:** đã thêm thẻ trước khi có giấy phép theo quyết định của chủ hệ thống (20/11/2026), xem [PMI](#pmi); xin S&P Global đồng ý bằng văn bản trước giai đoạn 3.
 
 ### PMI

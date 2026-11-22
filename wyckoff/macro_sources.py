@@ -85,6 +85,10 @@ VCB_URL = "https://portal.vietcombank.com.vn/Usercontrols/TVPortal.TyGia/pXML.as
 NSO = "https://www.nso.gov.vn"
 NSO_CPI_LIST = f"{NSO}/cpi-vi/"
 NSO_REPORTS = f"{NSO}/bao-cao-tinh-hinh-kinh-te-xa-hoi-hang-thang/"
+# Sitemap WordPress của nso.gov.vn: có mọi bài, kể cả báo cáo quý không hiện trên trang danh sách (báo cáo quý III/2026
+# nằm ở mục tin-tuc-thong-ke), docs/macro.md#báo-cáo-quý
+NSO_SITEMAP = f"{NSO}/wp-sitemap.xml"
+NSO_REPORT_URL = r"https://www\.nso\.gov\.vn/[a-z0-9-]+/(20\d\d)/(\d\d)/bao-cao-tinh-hinh-kinh-te-xa-hoi-[a-z0-9-]+/"
 IMF = "https://api.imf.org/external/sdmx/2.1/data"
 IMF_KEYS = {
     "cpi_index": "IMF.STA,CPI/VNM.CPI._T.IX.M",
@@ -433,6 +437,40 @@ def manual_observation(series: str, month: str, value: str, published: str) -> O
     return Observation(series, period, float(value.replace(",", ".")), MANUAL_SERIES[series], published)
 
 
+def parse_sitemap_index(xml: str) -> list[str]:
+    """Các sitemap bài viết tiếng Việt (`wp-sitemap-posts-post-N.xml`, bỏ bản /en/) theo thứ tự N."""
+    locs = re.findall(r"<loc>\s*([^<\s]+)\s*</loc>", xml)
+    posts = [u for u in locs if re.search(r"/wp-sitemap-posts-post-\d+\.xml$", u) and "/en/" not in u]
+    return sorted(posts, key=lambda u: int(re.search(r"-(\d+)\.xml$", u)[1]))
+
+
+def report_articles(*pages: str) -> list[str]:
+    """Bài "Báo cáo tình hình kinh tế - xã hội" (tháng và quý) trong các trang hoặc sitemap, mới nhất trước theo
+    năm/tháng trong đường dẫn, không trùng."""
+    found: dict[str, tuple[int, int]] = {}
+    for page in pages:
+        for m in re.finditer(NSO_REPORT_URL, page):
+            found.setdefault(m[0], (int(m[1]), int(m[2])))
+    return sorted(found, key=lambda u: found[u], reverse=True)
+
+
+def article_month(url: str) -> str | None:
+    """Ngày 01 của tháng trong đường dẫn bài (`/.../2026/10/...`): chặn dưới của ngày đăng bài."""
+    m = re.search(r"/(20\d\d)/(\d\d)/", url)
+    return f"{m[1]}-{m[2]}-01" if m else None
+
+
+def nso_report_list(get: Fetch, listing: str, *, all_pages: bool = False) -> list[str]:
+    """Báo cáo kinh tế - xã hội từ sitemap (hằng ngày: hai sitemap mới nhất; dựng lịch sử: mọi sitemap) gộp với trang
+    danh sách. Sitemap lỗi thì chỉ dùng trang danh sách như trước."""
+    try:
+        posts = parse_sitemap_index(get(NSO_SITEMAP, "application/xml").decode("utf-8", "replace"))
+        maps = [get(u, "application/xml").decode("utf-8", "replace") for u in (posts if all_pages else posts[-2:])]
+    except Exception:  # noqa: BLE001 - sitemap chỉ bổ sung cho trang danh sách
+        maps = []
+    return report_articles(listing, *maps)
+
+
 def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> list[Observation]:
     """CPI, xuất nhập khẩu theo tháng và GDP theo quý từ `reports` bài công bố mới nhất của mỗi loại.
 
@@ -456,12 +494,15 @@ def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> 
 
     def cpi(article: str) -> list[Observation]:
         period, value = parse_nso_cpi_table(_xlsx_rows(_first_xlsx(get, article), r"^Cả nước$"))
-        return [Observation("vn_cpi_yoy", period_end(int(period[:4]), int(period[5:])), value, "nso")]
+        return [Observation("vn_cpi_yoy", period_end(int(period[:4]), int(period[5:])), value, "nso",
+                            reported=article_month(article))]
 
     each(cpi_articles, cpi)
 
     listing = get(NSO_REPORTS, "*/*").decode("utf-8", "replace")
-    monthly = links(listing, r"/bai-top/20\d\d/.*bao-cao-tinh-hinh-kinh-te-xa-hoi-")
+    # Báo cáo tháng và quý (báo cáo quý có cả số tháng cuối quý), mới nhất trước. Trang danh sách có khi thiếu báo cáo
+    # quý (quý III/2026), nên lấy thêm từ sitemap.
+    monthly = nso_report_list(get, listing, all_pages=reports > 1)
     if not monthly:
         raise ValueError("không thấy báo cáo kinh tế xã hội")
 
@@ -470,16 +511,16 @@ def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> 
         rows = []
         for key, pattern in (("vn_exports", r"\bXK\b"), ("vn_imports", r"\bNK\b")):
             year, month, value = parse_nso_trade_sheet(_xlsx_rows(book, pattern))
-            rows.append(Observation(key, period_end(year, month), value, "nso"))
+            rows.append(Observation(key, period_end(year, month), value, "nso", reported=article_month(article)))
         return rows
 
     each(monthly, trade)
 
     def gdp(article: str) -> list[Observation]:
-        return [Observation("vn_gdp_yoy", quarter_end(y, q), v, "nso")
+        return [Observation("vn_gdp_yoy", quarter_end(y, q), v, "nso", reported=article_month(article))
                 for y, q, v in parse_nso_gdp_sheet(_xlsx_rows(_first_xlsx(get, article), r"GDP-SS"))]
 
-    each(links(listing, r"/bai-top/20\d\d/.*bao-cao-tinh-hinh-kinh-te-xa-hoi-quy-"), gdp)
+    each([a for a in monthly if "bao-cao-tinh-hinh-kinh-te-xa-hoi-quy-" in a], gdp)
     return out
 
 

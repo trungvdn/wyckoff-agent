@@ -90,3 +90,25 @@ def test_so_sua_lay_ngay_cong_bo_cua_nguon(db):
     assert rep.revised == 1
     assert [(r["value"], r["published"]) for r in store.history("vn_gdp_yoy", "2026-11-21")] == [(8.15, "2026-10-03")]
     assert store.history("vn_gdp_yoy", "2026-10-02")[0]["value"] == 7.83
+
+
+def test_so_tu_bai_cu_khong_sua_so_da_luu_tu_bai_moi_hon(db):
+    """GDP quý II/2026: báo cáo quý III (10/2026) sửa 8,39 thành 8,81; đọc lại báo cáo quý II (07/2026) không được đưa
+    số lần công bố đầu trở lại. Báo cáo mới hơn vẫn sửa được."""
+    store = MacroStore(db)
+    q2 = "2026-06-30"
+    store.save([Observation("vn_gdp_yoy", q2, 8.39, "nso", published="2026-07-06")], fetched="2026-07-06")
+    store.save([Observation("vn_gdp_yoy", q2, 8.81, "nso", published="2026-10-03")], fetched="2026-11-21")
+    rep = store.save([Observation("vn_gdp_yoy", q2, 8.812, "nso", reported="2026-10-01"),    # cùng báo cáo quý III
+                      Observation("vn_gdp_yoy", q2, 8.39, "nso", reported="2026-07-01")],    # báo cáo quý II
+                     fetched="2026-11-22")
+    assert (rep.revised, rep.unchanged) == (0, 2)
+    assert store.latest("vn_gdp_yoy", "2026-11-22")[1] == 8.81
+    # bảng nhập tay có ngày công bố cũ hơn dòng đã lưu: không sửa
+    assert store.save([Observation("vn_gdp_yoy", q2, 8.5, "nso", published="2026-08-01")], fetched="2026-11-22").revised == 0
+    # báo cáo quý IV (01/2027) sửa tiếp: dòng mới ngày lấy về
+    rep = store.save([Observation("vn_gdp_yoy", q2, 8.9, "nso", reported="2027-01-01")], fetched="2027-01-06")
+    assert rep.revised == 1 and store.latest("vn_gdp_yoy", "2027-01-06")[1:] == (8.9, "2027-01-06")
+    # kỳ mới từ bài cũ (bài quý III bị lỡ): ghi với ngày lấy về, không lùi ngày
+    rep = store.save([Observation("vn_exports", "2026-09-30", 59477.4, "nso", reported="2026-10-01")], fetched="2026-11-22")
+    assert rep.new == 1 and store.latest("vn_exports", "2026-11-22")[2] == "2026-11-22"

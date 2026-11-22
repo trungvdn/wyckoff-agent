@@ -86,3 +86,19 @@ def test_nguon_gdp_va_nhap_tay_quy_moi(sync, db, pg_env, capsys):
     assert sync.main(["--manual", "vn_gdp_yoy", "2026-12", "9,1", "--published", "2027-01-05"]) == 0
     assert store.history("vn_gdp_yoy", "2027-01-05")[-1]["period"] == "2026-12-31"
     assert sync.main(["--manual", "vn_gdp_yoy", "2026-11", "9,1"]) == 2              # không phải tháng cuối quý
+
+
+def test_imf_hang_ngay_chi_lap_ky_trong(sync, db, pg_env, monkeypatch, capsys):
+    """Nguồn imf chạy hằng ngày (không --backfill) không ghi đè số Cục Thống kê, chỉ thêm kỳ còn trống."""
+    store = MacroStore(db)
+    store.save([Observation("vn_exports", "2026-08-31", 54794.8, "nso", published="2026-09-06"),
+                Observation("vn_exports", "2026-10-31", 64670.4, "nso", published="2026-11-06")], fetched="2026-11-06")
+    monkeypatch.setattr(sync.ms, "fetch_imf", lambda start: [
+        Observation("vn_exports", "2026-08-31", 54800.0, "imf"),          # số IMF khác số Cục Thống kê
+        Observation("vn_exports", "2026-09-30", 59477.4, "imf")])         # kỳ còn trống
+    assert sync.main(["--source", "imf", "--no-summary"]) == 0
+    assert "mới 1, sửa 0, không đổi 1" in capsys.readouterr().out
+    rows = {r["period"]: r for r in store.history("vn_exports", "2026-11-22")}
+    assert rows["2026-08-31"]["value"] == 54794.8 and rows["2026-08-31"]["source"] == "nso"
+    assert rows["2026-09-30"]["value"] == 59477.4 and rows["2026-09-30"]["published_est"] is True
+    assert "imf" in sync.DAILY and "imf" in sync.FILL_ONLY

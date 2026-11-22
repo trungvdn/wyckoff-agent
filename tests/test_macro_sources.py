@@ -293,3 +293,37 @@ def test_nhap_tay_gdp_theo_thang_cuoi_quy():
     assert (o.series, o.period, o.value, o.source) == ("vn_gdp_yoy", "2026-12-31", 8.9, "nso")
     with pytest.raises(ValueError):
         ms.manual_observation("vn_gdp_yoy", "2026-11", "8,9", "2027-01-05")
+
+
+SITEMAP_INDEX = """<?xml version="1.0"?><sitemapindex>
+<sitemap><loc>https://www.nso.gov.vn/en/wp-sitemap-posts-post-1.xml</loc></sitemap>
+<sitemap><loc>https://www.nso.gov.vn/wp-sitemap-posts-post-10.xml</loc></sitemap>
+<sitemap><loc>https://www.nso.gov.vn/wp-sitemap-posts-post-2.xml</loc></sitemap>
+<sitemap><loc>https://www.nso.gov.vn/wp-sitemap-posts-page-1.xml</loc></sitemap>
+</sitemapindex>"""
+SITEMAP_POSTS = """<urlset>
+<url><loc>https://www.nso.gov.vn/bai-top/2026/09/bao-cao-tinh-hinh-kinh-te-xa-hoi-thang-tam-va-8-thang-nam-2026/</loc></url>
+<url><loc>https://www.nso.gov.vn/tin-tuc-thong-ke/2026/10/bao-cao-tinh-hinh-kinh-te-xa-hoi-quy-iii-va-9-thang-nam-2026/</loc></url>
+<url><loc>https://www.nso.gov.vn/tin-tuc-khac/2026/10/nhung-tin-hieu-tich-cuc-cua-thi-truong-lao-dong/</loc></url>
+</urlset>"""
+REPORT_LISTING = """<a href="https://www.nso.gov.vn/bai-top/2026/11/bao-cao-tinh-hinh-kinh-te-xa-hoi-thang-muoi-va-10-thang-nam-2026/">T10</a>
+<a href="https://www.nso.gov.vn/bai-top/2026/09/bao-cao-tinh-hinh-kinh-te-xa-hoi-thang-tam-va-8-thang-nam-2026/">T8</a>"""
+
+
+def test_sitemap_cuc_thong_ke():
+    assert ms.parse_sitemap_index(SITEMAP_INDEX) == ["https://www.nso.gov.vn/wp-sitemap-posts-post-2.xml",
+                                                    "https://www.nso.gov.vn/wp-sitemap-posts-post-10.xml"]
+    assert [u.split("/")[4] + "/" + u.split("/")[5] for u in ms.report_articles(REPORT_LISTING, SITEMAP_POSTS)] == [
+        "2026/11", "2026/10", "2026/09"]
+
+
+def test_danh_sach_bao_cao_gop_sitemap_co_bao_cao_quy_thieu_tren_trang_danh_sach():
+    """Báo cáo quý III/2026 không có trên trang danh sách (chỉ có trong sitemap): vẫn lấy được, đúng thứ tự."""
+    get = fake_get({ms.NSO_SITEMAP: SITEMAP_INDEX.encode(), f"{ms.NSO}/wp-sitemap-posts-post-": SITEMAP_POSTS.encode()})
+    out = ms.nso_report_list(get, REPORT_LISTING)
+    assert len(out) == 3 and "quy-iii-va-9-thang-nam-2026" in out[1]
+
+
+def test_danh_sach_bao_cao_sitemap_loi_thi_dung_trang_danh_sach():
+    out = ms.nso_report_list(fake_get({}), REPORT_LISTING)            # mọi URL sitemap đều lỗi
+    assert [u.split("/")[5] for u in out] == ["11", "09"]
