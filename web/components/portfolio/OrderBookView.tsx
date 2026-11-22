@@ -4,6 +4,8 @@
 // WYCKOFF_DNSE_TRADING. Mỗi lệnh qua hai bước: Kiểm tra lệnh (server kiểm tra lô 100, bước giá, trần/sàn, sức mua) rồi
 // hộp xác nhận mới gửi. Hệ thống không tự đặt lệnh, không gợi ý mua bán: trang chỉ nhận lệnh người dùng nhập.
 // Form, hộp xác nhận và OTP nằm ở OrderTicket.tsx, dùng chung với nút Mua, Bán ở trang Cổ phiếu (#72).
+// Lệnh có phần khớp chưa đồng bộ (#74, `unsynced` do server tính) thì hiện lời nhắc và nút mở hộp xem trước của #19 ngay
+// trên trang; không tự ghi vào Nắm giữ.
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
@@ -13,6 +15,7 @@ import { cancelDnseOrder, getDnseOrders, replaceDnseOrder } from "@/lib/api";
 import { fmtDateTime, fmtInt, fmtPrice } from "@/lib/format";
 import { ACCOUNT_BROKER_HREF, PORTFOLIO_HREF } from "@/lib/market";
 import type { BrokerOrder, OrderBook, OrderCheck, OrderLogEntry, TradingStatus } from "@/lib/types";
+import { BrokerSyncDialog } from "./BrokerSync";
 import { ConfirmOrder, Modal, OrderForm, OtpDialog, SIDE_LABEL, errMessage, inputCls, parsePrice } from "./OrderTicket";
 
 const ACTION_LABEL: Record<OrderLogEntry["action"], string> = { place: "Đặt", replace: "Sửa", cancel: "Hủy" };
@@ -134,7 +137,10 @@ function OrdersTable({ orders, onReplace, onCancel }: {
               <td className={cx("px-2 py-2", o.side === "buy" ? "text-pos" : "text-neg")}>{SIDE_LABEL[o.side] ?? o.side}</td>
               <td className="px-2 py-2 text-right font-mono">{fmtPrice(o.price)}</td>
               <td className="px-2 py-2 text-right font-mono">{fmtInt(o.quantity)}</td>
-              <td className="px-2 py-2 text-right font-mono">{fmtInt(o.filled)}</td>
+              <td className="px-2 py-2 text-right font-mono">
+                {fmtInt(o.filled)}
+                {o.unsynced > 0 && <span className="block font-sans text-xs text-event">Chưa đồng bộ</span>}
+              </td>
               <td className="px-2 py-2">{o.status_label}</td>
               <td className="px-2 py-2 whitespace-nowrap">
                 {o.open && (
@@ -148,6 +154,21 @@ function OrdersTable({ orders, onReplace, onCancel }: {
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Lời nhắc #74: các lệnh đã khớp mà phần khớp chưa vào Nắm giữ. */
+function SyncReminder({ orders, onSync }: { orders: BrokerOrder[]; onSync: () => void }) {
+  const pending = orders.filter((o) => o.unsynced > 0);
+  if (pending.length === 0) return null;
+  return (
+    <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-event px-3 py-2 text-[13px]">
+      <p className="m-0 min-w-0 flex-1">
+        {fmtInt(pending.length)} lệnh đã khớp chưa đồng bộ vào Nắm giữ:{" "}
+        {pending.map((o) => `${o.symbol} ${SIDE_LABEL[o.side] ?? o.side} ${fmtInt(o.unsynced)}`).join(", ")}.
+      </p>
+      <Button onClick={onSync}>Đồng bộ Nắm giữ</Button>
     </div>
   );
 }
@@ -178,6 +199,7 @@ type Open =
   | { kind: "confirm"; check: OrderCheck }
   | { kind: "replace"; order: BrokerOrder }
   | { kind: "cancel"; order: BrokerOrder }
+  | { kind: "sync" }
   | null;
 
 export function OrderBookView({ initial }: { initial: TradingStatus }) {
@@ -244,6 +266,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
               </Button>
             </div>
             {error && <p role="alert" className="m-0 text-neg">{error.message}</p>}
+            {book && <SyncReminder orders={book.orders} onSync={() => setOpen({ kind: "sync" })} />}
             {book ? (
               <OrdersTable
                 orders={book.orders}
@@ -251,10 +274,10 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
                 onCancel={(order) => setOpen({ kind: "cancel", order })}
               />
             ) : !error && <p role="status" className="m-0 text-muted">Đang tải sổ lệnh…</p>}
-            <p className="m-0 text-xs text-faint">
+            {book?.unsynced_count === 0 && <p className="m-0 text-xs text-faint">
               Lệnh khớp thì vào <Link href={PORTFOLIO_HREF} className="text-pos underline">Nắm giữ</Link> và bấm Đồng bộ DNSE
               để cập nhật mã, số lượng, giá vốn.
-            </p>
+            </p>}
           </Card>
           <Card className="gap-3">
             <h2 className="m-0 text-[15px] font-semibold">Nhật ký</h2>
@@ -291,6 +314,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
           onNeedOtp={() => { const order = open.order; needOtp(() => setOpen({ kind: "replace", order })); }}
         />
       )}
+      {open?.kind === "sync" && <BrokerSyncDialog fresh onClose={() => setOpen(null)} onDone={() => void reload()} />}
       {open?.kind === "cancel" && (
         <CancelDialog
           order={open.order}

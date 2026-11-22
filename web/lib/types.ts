@@ -1563,6 +1563,8 @@ export interface BrokerOrder {
   canceled: number;
   created: string;
   modified: string;
+  /** Số cổ phiếu đã khớp mà chưa đồng bộ vào Nắm giữ (#74) */
+  unsynced: number;
 }
 
 export interface OrderLogEntry {
@@ -1582,6 +1584,8 @@ export interface OrderLogEntry {
 
 export interface OrderBook {
   orders: BrokerOrder[];
+  /** Số lệnh có `unsynced` > 0 (#74) */
+  unsynced_count: number;
   log: OrderLogEntry[];
   status: TradingStatus;
 }

@@ -298,3 +298,33 @@ def test_chi_admin_dat_lenh(tmp_path, db_url, monkeypatch):
     assert r.status_code == 403 and r.json()["code"] == "admin_required"
     assert c.get("/api/broker/dnse/orders").status_code == 403
     assert fake.posted() == []
+
+
+def test_so_lenh_nhac_lenh_khop_chua_dong_bo(tmp_path, db_url, monkeypatch):
+    """#74: lệnh có phần khớp chưa đồng bộ thì `unsynced` > 0; đồng bộ rồi thì về 0, khớp thêm chỉ đếm phần mới."""
+    from wyckoff.db import open_database
+    from tests.test_auth import USER
+
+    c, _, fake = app_client(tmp_path, db_url, monkeypatch)
+    base = {"symbol": "HPG", "orderType": "LO", "price": 27000, "quantity": 500, "canceledQuantity": 0, "accountNo": "0001"}
+    fake.orders = [
+        {**base, "id": 901, "side": "NB", "orderStatus": "Filled", "fillQuantity": 500, "leaveQuantity": 0,
+         "createdDate": "2026-11-20T02:30:00Z"},
+        {**base, "id": 902, "side": "NS", "orderStatus": "New", "fillQuantity": 0, "leaveQuantity": 500,
+         "createdDate": "2026-11-20T02:31:00Z"},
+    ]
+    book = c.get("/api/broker/dnse/orders").json()
+    assert {o["id"]: o["unsynced"] for o in book["orders"]} == {"901": 500, "902": 0}
+    assert book["unsynced_count"] == 1
+
+    store = BrokerStore(open_database(db_url), USER, SecretStore(open_database(db_url), USER, Keyring.from_values(new_key())))
+    store.record_fills([("901", "HPG", "buy", 500, 1)], "2026-11-20T10:00:00+07:00")
+    book = c.get("/api/broker/dnse/orders").json()
+    assert book["unsynced_count"] == 0 and book["orders"][-1]["unsynced"] == 0
+
+    fake.orders[1].update(orderStatus="PartiallyFilled", fillQuantity=200, leaveQuantity=300)
+    store.record_fills([("902", "HPG", "close", 100, 2)], "2026-11-20T10:05:00+07:00")
+    book = c.get("/api/broker/dnse/orders").json()
+    assert {o["id"]: o["unsynced"] for o in book["orders"]} == {"901": 0, "902": 100}
+    assert book["unsynced_count"] == 1
+    assert store.for_user("nguoi-khac").used_fills() == {}

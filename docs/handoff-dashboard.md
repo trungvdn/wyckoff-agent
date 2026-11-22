@@ -13,6 +13,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Trang Tài khoản `/tai-khoan` (Tổng quan) và `/tai-khoan/thong-bao` | `app/tai-khoan/`, `components/account/*` | Server + client (đổi mật khẩu, đăng xuất thiết bị khác, cài đặt thông báo) |
 | Header (ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx`, `components/portfolio/TradeButtons.tsx` | Client: đọc mã / khung từ URL; `/api/broker/dnse/trading` cho nút Mua, Bán |
 | Hộp đặt lệnh (#72) và phần dùng chung với Sổ lệnh (#20): form, hộp xác nhận, OTP | `components/portfolio/OrderTicket.tsx` | Client |
+| Sổ lệnh (#20): form, Lệnh hôm nay, nhật ký; dải nhắc lệnh khớp chưa đồng bộ, nút Đồng bộ Nắm giữ mở `BrokerSyncDialog` (`fresh`) ngay trên trang (#74, [chi tiết](broker-dnse.md#đặt-lệnh-20)) | `components/portfolio/OrderBookView.tsx` | Client: `/api/broker/dnse/orders`, `/api/broker/dnse/preview?refresh=true` |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
 | Dashboard (lưới 2/3 – 1/3, hàng dưới) | `components/dashboard/Dashboard.tsx` | Server |
@@ -190,7 +191,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/broker/dnse/trading` | Đặt lệnh qua DNSE (#20): `{enabled, sandbox, connected, account_no, token_expires}`; chỉ admin và máy chủ bật `WYCKOFF_DNSE_TRADING` mới `enabled` ([chi tiết](broker-dnse.md#đặt-lệnh-20)) |
 | POST | `/api/broker/dnse/otp`, `/api/broker/dnse/trading-token` | Gửi Email OTP `{confirm: true}`; đổi OTP lấy phiên đặt lệnh 8 giờ `{otp_type, passcode, confirm: true}` (mã OTP không lưu, token không trả về) |
 | POST | `/api/broker/dnse/orders/check`, `/api/broker/dnse/orders` | Kiểm tra lệnh LO `{symbol, side, price, quantity}` (lô 100, bước giá, trần/sàn, sức mua); gửi lệnh kèm `confirm: true`, mục không đạt thì 400 `dnse_order_blocked` |
-| GET, PUT, POST | `/api/broker/dnse/orders`, `/api/broker/dnse/orders/{id}`, `/api/broker/dnse/orders/{id}/cancel` | Sổ lệnh hôm nay và nhật ký; sửa `{price, quantity, confirm: true}`; hủy `{confirm: true}` |
+| GET, PUT, POST | `/api/broker/dnse/orders`, `/api/broker/dnse/orders/{id}`, `/api/broker/dnse/orders/{id}/cancel` | Sổ lệnh hôm nay và nhật ký; mỗi lệnh có `unsynced` và tổng `unsynced_count` (lệnh khớp chưa đồng bộ vào Nắm giữ, #74); sửa `{price, quantity, confirm: true}`; hủy `{confirm: true}` |
 | GET | `/api/realtime` | Nến realtime (#70), chỉ admin (người khác 403 `admin_required`): `{enabled, market_open}` |
 | GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note}`: `status` là `live`, `waiting`, `closed` hoặc `held`; `bar` `{t, o, h, l, c, v}` cùng chuẩn `bars`, khung 1W đã gộp vào nến tuần. Tắt thì 403 `realtime_disabled`; gọi mỗi 3 giây ([broker-dnse.md](broker-dnse.md#nến-realtime-70)) |
 | GET | `/api/forward-test` | Giả lập mua bán (#60): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
