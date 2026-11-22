@@ -16,6 +16,7 @@ import { fmtDateTime, fmtInt, fmtPrice } from "@/lib/format";
 import { ACCOUNT_BROKER_HREF, PORTFOLIO_HREF } from "@/lib/market";
 import type { BrokerOrder, OrderBook, OrderCheck, OrderLogEntry, TradingStatus } from "@/lib/types";
 import { BrokerSyncDialog } from "./BrokerSync";
+import { TradingLimitsCard } from "./TradingLimits";
 import { ConfirmOrder, Modal, OrderForm, OtpDialog, SIDE_LABEL, errMessage, inputCls, parsePrice } from "./OrderTicket";
 
 const ACTION_LABEL: Record<OrderLogEntry["action"], string> = { place: "Đặt", replace: "Sửa", cancel: "Hủy" };
@@ -208,6 +209,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
   const [error, setError] = useState<{ message: string; code?: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState<Open>(null);
+  const [version, setVersion] = useState(0);   // tăng sau mỗi lệnh để thẻ Giới hạn an toàn tính lại giá trị đã dùng
 
   const reload = useCallback(async () => {
     setLoading(true);
@@ -230,6 +232,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
   function after(partial: Partial<OrderBook>) {
     if (partial.status) setStatus(partial.status);
     setOpen(null);
+    setVersion((v) => v + 1);
     void reload();
   }
 
@@ -258,6 +261,7 @@ export function OrderBookView({ initial }: { initial: TradingStatus }) {
       ) : (
         <main className="flex flex-col gap-4 sm:gap-5">
           <OrderForm onCheck={(check) => setOpen({ kind: "confirm", check })} />
+          <TradingLimitsCard version={version} />
           <Card className="gap-3">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="m-0 text-[15px] font-semibold">Lệnh hôm nay</h2>

@@ -1527,11 +1527,24 @@ export interface OrderInput {
 }
 
 export interface OrderCheckItem {
-  name: "lot" | "tick" | "band" | "power";
+  /** order_cap, daily_cap: giới hạn an toàn (#76) */
+  name: "lot" | "tick" | "band" | "power" | "order_cap" | "daily_cap";
   label: string;
   /** fail: chặn gửi; unknown: không có dữ liệu để kiểm tra, DNSE kiểm tra lần cuối */
   status: "ok" | "fail" | "unknown";
   detail: string;
+}
+
+/** Giới hạn an toàn khi đặt lệnh (#76), đồng; null là chưa đặt. */
+export interface TradingLimits {
+  order_max_vnd: number | null;
+  daily_max_vnd: number | null;
+  updated_at: string | null;
+  /** Giá trị lệnh đã dùng hôm nay theo sổ lệnh DNSE; null khi chưa đặt trần ngày hoặc không đọc được */
+  used_today_vnd: number | null;
+  /** Ngoài Sandbox: chưa đặt đủ hai trần thì mọi lệnh bị chặn */
+  required: boolean;
+  complete: boolean;
 }
 
 export interface OrderCheck extends OrderInput {
