@@ -73,6 +73,15 @@ MIGRATIONS = [
                  ref_id BIGINT,
                  at TEXT NOT NULL)""",
              "CREATE INDEX IF NOT EXISTS user_broker_fills_user ON user_broker_fills (user_key, broker, order_id)"),
+    sql_step(4, "giới hạn an toàn khi đặt lệnh (#76)",
+             # NULL: chưa đặt. Ngoài Sandbox phải đặt đủ hai trần mới gửi được lệnh
+             """CREATE TABLE IF NOT EXISTS user_trading_limits (
+                 user_key TEXT NOT NULL,
+                 broker TEXT NOT NULL,
+                 order_max_vnd BIGINT,
+                 daily_max_vnd BIGINT,
+                 updated_at TEXT NOT NULL,
+                 PRIMARY KEY (user_key, broker))"""),
 ]
 
 TOKEN_KIND = "dnse_trading_token"
@@ -103,6 +112,18 @@ class Link:
     key_tail: str        # 4 ký tự cuối của API key, để người dùng nhận ra key đang dùng
     connected_at: str
     synced_at: str | None
+
+
+@dataclass(frozen=True)
+class Limits:
+    """Trần giá trị một lệnh và tổng giá trị lệnh trong ngày (đồng); None là chưa đặt."""
+    order_max_vnd: int | None = None
+    daily_max_vnd: int | None = None
+    updated_at: str | None = None
+
+    @property
+    def complete(self) -> bool:
+        return self.order_max_vnd is not None and self.daily_max_vnd is not None
 
 
 class BrokerStore:
@@ -169,6 +190,21 @@ class BrokerStore:
 
     def drop_trading_token(self) -> bool:
         return self.secrets.delete(TOKEN_KIND)
+
+    # ------------------------------------------------------------------ giới hạn an toàn (#76)
+    def limits(self) -> "Limits":
+        with self._connect() as c:
+            r = c.execute("SELECT order_max_vnd, daily_max_vnd, updated_at FROM user_trading_limits "
+                          "WHERE user_key = ? AND broker = ?", (self.user, DNSE)).fetchone()
+        return Limits(*(int(x) if x is not None else None for x in r[:2]), r[2]) if r else Limits()
+
+    def set_limits(self, order_max_vnd: int | None, daily_max_vnd: int | None, at: str) -> "Limits":
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO user_trading_limits (user_key, broker, order_max_vnd, daily_max_vnd, updated_at) "
+                      "VALUES (?, ?, ?, ?, ?) ON CONFLICT (user_key, broker) DO UPDATE SET "
+                      "order_max_vnd = EXCLUDED.order_max_vnd, daily_max_vnd = EXCLUDED.daily_max_vnd, "
+                      "updated_at = EXCLUDED.updated_at", (self.user, DNSE, order_max_vnd, daily_max_vnd, at))
+        return Limits(order_max_vnd, daily_max_vnd, at)
 
     def log_order(self, *, account_no: str, action: str, symbol: str, result: str, at: str, sandbox: bool,
                   order_id: str | None = None, side: str | None = None, price: float | None = None,

@@ -241,6 +241,51 @@ def check_order(side: str, price_k: float, quantity: int, *, secdef: dict[str, A
     return out
 
 
+def day_value_vnd(orders: list[dict[str, Any]], exclude_id: str | None = None) -> int:
+    """Giá trị lệnh đã dùng trong ngày (#76), đồng: giá đặt × (đã khớp + còn chờ) của mọi lệnh mua và bán trong sổ lệnh
+    DNSE, kể cả lệnh đặt trong app DNSE. Lệnh bị từ chối và phần đã hủy chưa khớp không tính. `exclude_id`: lệnh đang sửa."""
+    total = 0
+    for o in orders:
+        if o.get("status") == "Rejected" or (exclude_id is not None and o.get("id") == exclude_id) or o.get("price") is None:
+            continue
+        total += to_vnd(o["price"]) * (int(o.get("filled") or 0) + int(o.get("remaining") or 0))
+    return total
+
+
+def _vnd(x: int) -> str:
+    """Số tiền đồng kiểu Việt Nam: 50.000.000 đồng."""
+    return f"{x:,}".replace(",", ".") + " đồng"
+
+
+def limit_checks(value_vnd: int, used_vnd: int | None, order_max_vnd: int | None, daily_max_vnd: int | None, *,
+                 required: bool) -> list[dict[str, str]]:
+    """Hai mục giới hạn an toàn (#76). `used_vnd` None: không đọc được sổ lệnh, chặn. `required`: ngoài Sandbox, chưa đặt
+    trần thì chặn; trên Sandbox chưa đặt thì chỉ báo."""
+    out = []
+    if order_max_vnd is None:
+        out.append(_check("order_cap", "Trần một lệnh", "fail" if required else "unknown",
+                          "Chưa đặt giới hạn an toàn: đặt trần một lệnh trước khi đặt lệnh thật." if required
+                          else "Chưa đặt trần một lệnh."))
+    else:
+        ok = value_vnd <= order_max_vnd
+        out.append(_check("order_cap", "Trần một lệnh", "ok" if ok else "fail",
+                          f"{_vnd(value_vnd)}, trần {_vnd(order_max_vnd)}" if ok
+                          else f"Lệnh {_vnd(value_vnd)} vượt trần một lệnh {_vnd(order_max_vnd)}."))
+    if daily_max_vnd is None:
+        out.append(_check("daily_cap", "Trần trong ngày", "fail" if required else "unknown",
+                          "Chưa đặt giới hạn an toàn: đặt trần trong ngày trước khi đặt lệnh thật." if required
+                          else "Chưa đặt trần trong ngày."))
+    elif used_vnd is None:
+        out.append(_check("daily_cap", "Trần trong ngày", "fail", "Không đọc được sổ lệnh để tính giá trị đã dùng hôm nay."))
+    else:
+        after = used_vnd + value_vnd
+        ok = after <= daily_max_vnd
+        out.append(_check("daily_cap", "Trần trong ngày", "ok" if ok else "fail",
+                          f"Đã dùng {_vnd(used_vnd)}, sau lệnh này {_vnd(after)} / {_vnd(daily_max_vnd)}" if ok
+                          else f"Sau lệnh này tổng trong ngày {_vnd(after)} vượt trần {_vnd(daily_max_vnd)}."))
+    return out
+
+
 def blocked(checks: list[dict[str, str]]) -> bool:
     return any(c["status"] == "fail" for c in checks)
 
