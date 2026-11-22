@@ -242,7 +242,7 @@ export function getAlertSettings(signal?: AbortSignal) {
   return request<AlertSettings>(`${base()}/api/alerts/settings`, { cache: "no-store", signal });
 }
 
-export function updateAlertSettings(patch: { telegram_enabled?: boolean; email_enabled?: boolean; near_enabled?: boolean; forward_enabled?: boolean }) {
+export function updateAlertSettings(patch: { telegram_enabled?: boolean; email_enabled?: boolean; near_enabled?: boolean; forward_enabled?: boolean; fills_enabled?: boolean }) {
   return request<AlertSettings>(`${base()}/api/alerts/settings`, jsonBody("PUT", patch));
 }
 

@@ -1,0 +1,13 @@
+# Lịch cho wyckoff-fills.service (#75): 2 phút một lần, 09:00–15:04 giờ Việt Nam từ thứ Hai đến thứ Sáu.
+# VM chạy giờ UTC nên ghi rõ múi giờ. Không chạy bù khi VM tắt: tin lệnh khớp chỉ có ích trong phiên.
+[Unit]
+Description=Wyckoff: lịch báo lệnh DNSE khớp
+
+[Timer]
+OnCalendar=Mon..Fri 09..14:00/2 Asia/Ho_Chi_Minh
+OnCalendar=Mon..Fri 15:00,02,04 Asia/Ho_Chi_Minh
+AccuracySec=10s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

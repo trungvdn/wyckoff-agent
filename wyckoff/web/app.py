@@ -295,6 +295,7 @@ class AlertSettingsBody(BaseModel):
     email_enabled: bool | None = None
     near_enabled: bool | None = None
     forward_enabled: bool | None = None   # #64: vị thế giả định đạt quy tắc
+    fills_enabled: bool | None = None     # #75: báo lệnh DNSE khớp
 
 
 class FilterFields(BaseModel):
@@ -558,7 +559,14 @@ def create_app(settings: Settings | None = None,
                              "via_env": not cfg.telegram_chat_id and env is not None},
                 "email": {"address": email, "available": bool(email) and alert_mailer is not None, "enabled": cfg.email_enabled,
                           "smtp": alert_mailer is not None},
-                "near_enabled": cfg.near_enabled, "forward_enabled": cfg.forward_enabled}
+                "near_enabled": cfg.near_enabled, "forward_enabled": cfg.forward_enabled,
+                "fills": fills_view(cfg)}
+
+    def fills_view(cfg: Any) -> dict[str, Any]:
+        """Báo lệnh DNSE khớp (#75): bật được khi gói có tính năng `broker` và đã kết nối DNSE."""
+        allowed = access.allows(current_user(), "broker")
+        connected = allowed and my_broker().link() is not None
+        return {"enabled": cfg.fills_enabled, "since": cfg.fills_since, "allowed": allowed, "connected": connected}
 
     def holding(symbol: str, body: HoldingFields) -> Holding:
         if body.bought_on > datetime.now(ZoneInfo(cfg.data.timezone)).date():
@@ -1902,8 +1910,11 @@ def create_app(settings: Settings | None = None,
                 raise HTTPException(422, "Máy chủ chưa cấu hình gửi email.")
             if not my_email():
                 raise HTTPException(422, "Tài khoản chưa có email đã xác minh.")
+        if body.fills_enabled and not fills_view(my_channels().settings())["connected"]:
+            raise HTTPException(422, "Cần kết nối DNSE trước khi bật báo lệnh khớp.")
         my_channels().update(telegram_enabled=body.telegram_enabled, email_enabled=body.email_enabled,
-                             near_enabled=body.near_enabled, forward_enabled=body.forward_enabled)
+                             near_enabled=body.near_enabled, forward_enabled=body.forward_enabled,
+                             fills_enabled=body.fills_enabled)
         return alert_settings_view()
 
     @app.post("/api/alerts/telegram/link")

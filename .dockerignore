@@ -12,5 +12,6 @@
 !scripts/send_alerts.py
 !scripts/sync_macro.py
 !scripts/check_macro.py
+!scripts/notify_fills.py
 **/__pycache__
 **/*.pyc

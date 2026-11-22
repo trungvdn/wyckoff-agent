@@ -180,6 +180,10 @@ xong sổ lệnh tải lại, lệnh đã dùng hết thì hết nhắc.
   lời nhắc còn đến khi lịch sử đọc được đủ và đồng bộ lại.
 - Trang không tự hỏi DNSE theo chu kỳ: lời nhắc cập nhật khi mở trang, bấm Tải lại, hoặc sau khi đặt, sửa, hủy lệnh.
 
+**Báo lệnh khớp (#75):** bật ở trang Thông báo thì `scripts/notify_fills.py` hỏi sổ lệnh 2 phút một lần trong giờ giao
+dịch và nhắn khi lệnh khớp một phần, khớp hết hay bị từ chối; tin không có số lượng hay giá
+([alerts.md](alerts.md#lệnh-dnse-khớp)). Không cần OTP, cũng không cần bật đặt lệnh.
+
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
 | GET | `/api/broker/dnse/trading` | `{enabled, sandbox, connected, account_no, token_expires}`; người không phải admin nhận `enabled: false` |

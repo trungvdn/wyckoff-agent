@@ -138,6 +138,57 @@ rồi thêm mục cuối tin cho tín hiệu chưa báo:
 - Chỉ có mã, tên quy tắc và ngày: không số lượng, giá mua hay lãi lỗ.
 - Nút Gửi thông báo trên trang Danh mục chỉ gửi phần Nắm giữ.
 
+## Lệnh DNSE khớp
+
+#75. Tin riêng, gửi ngay trong phiên, không đi cùng tin sau phiên. Code: `wyckoff/fill_notices.py`,
+`scripts/notify_fills.py`.
+
+```text
+🔔 LỆNH DNSE
+HPG  Mua · Khớp hết · 10:32
+FPT  Bán · Khớp một phần · 10:34
+VNM  Mua · Bị từ chối · 10:35
+```
+
+- **Ai nhận:** tài khoản bật "Báo lệnh DNSE khớp" ở trang Thông báo, gói có tính năng `broker` và đã kết nối DNSE
+  ([broker-dnse.md](broker-dnse.md)). Mặc định tắt. Chưa kết nối thì công tắc bị khóa, API trả 422.
+- **Cách lấy:** script hỏi sổ lệnh trong ngày (`GET /accounts/{tiểu khoản}/orders`) bằng key của chính tài khoản đó. Đây
+  là lệnh đọc, không cần OTP hay trading token. Lệnh đặt trong app DNSE cũng được báo.
+- **Loại tin:** khớp một phần (`PartiallyFilled`, hoặc đã khớp một phần rồi hủy, hết hạn), khớp hết (`Filled`), bị từ
+  chối (`Rejected`). Mỗi lệnh báo tối đa một lần cho mỗi loại (bảng `user_order_notices`). Khớp thêm không báo lại.
+  Lệnh đã báo khớp hết thì không báo khớp một phần.
+- **Không gửi dồn khi vừa bật:** lúc bật lưu ở cột `fills_since` của `user_alert_channels`. Chỉ báo lệnh có giờ cập nhật
+  trên DNSE từ lúc đó. Tắt rồi bật lại thì tính từ lần bật mới.
+- **Gửi lỗi:** không đánh dấu, lượt sau báo lại. Lỗi DNSE hay kênh gửi của một tài khoản không dừng tài khoản khác.
+- **Dữ liệu gửi đi:** mã, chiều, loại và giờ cập nhật của lệnh. Không có số lượng, giá đặt, giá khớp hay giá vốn.
+- **Kênh:** Telegram đã liên kết và email nếu bật, như tin sau phiên. Chat `TELEGRAM_CHAT_ID` chỉ dùng cho chủ hệ thống.
+
+Chạy:
+
+```bash
+python scripts/notify_fills.py --dry-run             # in tin của từng tài khoản, không gửi, không đánh dấu
+python scripts/notify_fills.py --dry-run --any-time  # như trên, cả ngoài giờ giao dịch (thử trên Sandbox)
+python scripts/notify_fills.py                       # một lượt
+```
+
+Ngoài 09:00–15:05 thứ Hai đến thứ Sáu, script thoát ngay, không gọi DNSE (`--any-time` bỏ điều kiện này). Nhật ký ghi
+chung `output/alerts.log`.
+
+**Trên VM Azure:** [deploy/wyckoff-fills.timer](../deploy/wyckoff-fills.timer) chạy
+[deploy/wyckoff-fills.service](../deploy/wyckoff-fills.service) 2 phút một lần, 09:00–15:04 giờ Việt Nam, trong
+container `api` (dùng chung `WYCKOFF_DATA_KEY` để giải mã key DNSE). Không chạy bù khi VM tắt.
+
+```bash
+sudo cp deploy/wyckoff-fills.service deploy/wyckoff-fills.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-fills.timer
+systemctl list-timers wyckoff-fills.timer
+journalctl -u wyckoff-fills -n 50
+```
+
+**Trên Windows:** Task Scheduler, trigger hằng ngày lúc 09:00 thứ Hai đến thứ Sáu, lặp lại 2 phút một lần trong 6 giờ 6
+phút, chạy `python scripts\notify_fills.py` từ thư mục dự án. Máy và VM không nên cùng chạy: hai lượt gần nhau có thể
+gửi trùng một tin.
+
 ## Theo từng tài khoản
 
 Mỗi tài khoản mở **Tài khoản > Thông báo** (`/tai-khoan/thong-bao`, từ thẻ tài khoản trên menu hoặc nút chuông cạnh nút Gửi thông báo trên trang Danh mục; trước #50 là hộp thoại ở trang Danh mục):
