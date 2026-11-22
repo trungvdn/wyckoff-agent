@@ -32,7 +32,7 @@ Code, giao diện, cấu hình và file compose lên VM bằng workflow **Deploy
 
 Mọi thứ đóng gói trong image đi theo một đường: PR, merge, image mới trên GHCR, VM kéo về.
 
-1. Chạy `python scripts/check.py` trước khi push, rồi mở PR vào `main`. Repo private trên gói GitHub Free nên `main` không bắt buộc check xanh: tự xem check `python`, `web` của PR trước khi merge.
+1. Mở PR vào `main` (`python scripts/check.py` đang tắt từ 22/11/2026, chỉ chạy khi cần, xem `CLAUDE.md`). Repo private trên gói GitHub Free nên `main` không bắt buộc check xanh: tự xem check `python`, `web` của PR trước khi merge.
 2. Sau khi merge, workflow **Images** ([images.yml](../.github/workflows/images.yml)) build hai image và gắn tag `main` cùng `sha-<7 ký tự commit>`. Chờ workflow xanh trong tab Actions: lần chạy đầu ngày 14/11/2026 mất 2 phút 40 giây, lần sau có cache chỉ khoảng 30 giây.
 3. Chạy workflow **Deploy** (tab Actions > Deploy > Run workflow, để trống ô commit), hoặc để nó tự chạy theo mục [Deploy tự động](#deploy-tự-động). Workflow đưa repo trên VM về đúng commit, kéo image `sha-<7 ký tự>`, chờ `api`, `web` healthy và tự quay về bản trước nếu không healthy.
 4. Kiểm tra theo mục [Sau mỗi lần cập nhật](#sau-mỗi-lần-cập-nhật) (bước 1, 2 đã nằm trong log của workflow).

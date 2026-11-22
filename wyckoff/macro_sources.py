@@ -511,6 +511,27 @@ def fetch_fred(api_key: str, start: str, get: Fetch = lambda u, a: http_get(u, a
     return out
 
 
+FRED_RELEASE_DATES_URL = "https://api.stlouisfed.org/fred/release/dates"
+
+
+def parse_fred_release_dates(data: dict) -> list[str]:
+    """Ngày phát hành (YYYY-MM-DD) trong response `fred/release/dates`, tăng dần, không trùng."""
+    return sorted({r["date"] for r in data.get("release_dates", [])})
+
+
+def fetch_fred_calendar(api_key: str, start: str, releases: dict[int, str],
+                        get: Fetch = lambda u, a: http_get(u, a)) -> dict[str, list[str]]:
+    """Lịch phát hành FRED từ ngày `start`, cả các ngày sắp tới chưa có số: {mã dòng lịch: [ngày]}."""
+    out: dict[str, list[str]] = {}
+    for rid, item in releases.items():
+        query = urllib.parse.urlencode({"release_id": rid, "api_key": api_key, "file_type": "json",
+                                        "realtime_start": start, "realtime_end": "9999-12-31",
+                                        "include_release_dates_with_no_data": "true", "sort_order": "asc",
+                                        "limit": 1000})
+        out[item] = parse_fred_release_dates(json.loads(get(f"{FRED_RELEASE_DATES_URL}?{query}", "application/json")))
+    return out
+
+
 def months_behind(period: str, today: date) -> int | None:
     """Số tháng từ kỳ tới tháng hiện tại: `2026-M09`, `2026-09`, `2026-09-30`, `2026-Q2`, `2025`."""
     m = re.match(r"(\d{4})(?:-M?(\d{1,2})|-Q(\d))?", period)

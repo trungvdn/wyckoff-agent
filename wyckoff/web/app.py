@@ -38,7 +38,7 @@ from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_t
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
-from wyckoff import macro_view
+from wyckoff import macro_calendar, macro_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -1110,10 +1110,16 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, f"Vùng không hợp lệ: {region}. Chọn {', '.join(macro_view.REGIONS)}.")
         return region
 
+    def macro_page(region: str, cards: list[str] | None) -> dict[str, Any]:
+        """Thẻ, tóm tắt và lịch công bố (docs/macro.md#lịch-công-bố) của một vùng tại hôm nay."""
+        day = macro_day()
+        return {**macro_view.overview(macro_store, region, day, cards),
+                "calendar": macro_calendar.calendar(macro_store, region, day)}
+
     @app.get("/api/macro")
     def macro(region: str = "vn") -> dict[str, Any]:
         region = macro_region(region)
-        return macro_view.overview(macro_store, region, macro_day(), my_settings().macro_cards(region))
+        return macro_page(region, my_settings().macro_cards(region))
 
     @app.put("/api/macro/layout")
     def macro_layout(body: MacroLayoutBody) -> dict[str, Any]:
@@ -1128,7 +1134,7 @@ def create_app(settings: Settings | None = None,
             if cards == macro_view.DEFAULTS[region]:
                 cards = None      # trùng mặc định: không lưu, sau này đổi mặc định thì người dùng nhận bản mới
         my_settings().set_macro_cards(region, cards)
-        return macro_view.overview(macro_store, region, macro_day(), cards)
+        return macro_page(region, cards)
 
     @app.get("/api/macro/series/{key}")
     def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None) -> dict[str, Any]:

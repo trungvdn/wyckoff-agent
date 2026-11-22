@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getMacroSeries, saveMacroLayout } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { macroChange, macroNote, macroPeriod, macroPeriodLong, macroValue } from "@/lib/macro";
-import type { MacroIndicator, MacroOverview, MacroSeries, MacroSummary } from "@/lib/types";
+import type { MacroCalendar, MacroCalendarEntry, MacroIndicator, MacroOverview, MacroSeries, MacroSummary } from "@/lib/types";
 import { MacroChart } from "./MacroChart";
 
 type Mode = "month" | "year";
@@ -346,6 +346,99 @@ function SummaryBlock({ s, names, onPick }: { s: MacroSummary; names: Map<string
   );
 }
 
+/** Kỳ của dòng lịch: "Tháng 11/2026", "Quý IV/2026"; họp FOMC không có kỳ. */
+function entryPeriod(e: MacroCalendarEntry): string | null {
+  if (!e.period || e.freq === "E") return null;
+  return macroPeriodLong(e.period, e.freq);
+}
+
+function CalendarRow({ e, onPick }: { e: MacroCalendarEntry; onPick?: () => void }) {
+  const period = entryPeriod(e);
+  const label = [e.name, period && period.toLowerCase()].filter(Boolean).join(" ");
+  const body = (
+    <>
+      <span className="flex w-20 shrink-0 flex-col gap-0.5">
+        <span className="font-mono text-[13px] font-semibold tabular-nums text-fg">{fmtDate(e.date)}</span>
+        {e.days != null && (
+          <span className="text-[11px] text-muted">{e.days === 0 ? "Hôm nay" : `còn ${e.days} ngày`}</span>
+        )}
+      </span>
+      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+          <span className="text-sm text-fg">{e.name}</span>
+          {period && <span className="text-xs text-muted">{period}</span>}
+        </span>
+        {e.note && <span className="text-xs text-fg-2">{e.note}</span>}
+        <span className="text-[11px] text-faint">
+          {e.source} · {e.status === "published"
+            ? (e.estimated ? "Ngày công bố ước tính" : "Đã công bố")
+            : e.estimated ? "Dự kiến khoảng" : "Lịch chính thức"}
+        </span>
+      </span>
+      {e.status && (
+        <span className="flex shrink-0 flex-col items-end gap-0.5 text-right">
+          {e.status === "published" && e.unit ? (
+            <>
+              <span className="font-mono text-sm font-semibold tabular-nums">{macroValue(e.value, e.unit)}</span>
+              {e.change_kind && (
+                <span className="font-mono text-[11px] text-muted tabular-nums">{macroChange(e.change, e.change_kind, e.unit)}</span>
+              )}
+            </>
+          ) : (
+            <span className="rounded-full border border-line px-2 py-0.5 text-xs text-fg-2">
+              {e.status === "missing" ? "Chưa có số" : "Đã họp"}
+            </span>
+          )}
+        </span>
+      )}
+    </>
+  );
+  const row = "flex w-full items-start gap-3 rounded-md px-2 py-2.5 text-left";
+  return (
+    <li className="border-b border-line last:border-b-0">
+      {onPick ? (
+        <button type="button" onClick={onPick} aria-label={`${label}, ngày ${fmtDate(e.date)}: xem biểu đồ`}
+          className={cx(row, "cursor-pointer transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro")}>
+          {body}
+        </button>
+      ) : (
+        <div className={row}>{body}</div>
+      )}
+    </li>
+  );
+}
+
+/** Lịch công bố: kỳ sắp có số (ngày chính thức hoặc ước tính theo lịch quen thuộc của nguồn) và số vừa công bố.
+ *  Không có số dự báo; dòng có thẻ trên trang thì bấm để xem biểu đồ của chỉ số đó. */
+function CalendarBlock({ cal, cards, onPick }: { cal: MacroCalendar; cards: Set<string>; onPick: (key: string) => void }) {
+  const pickFor = (e: MacroCalendarEntry) => (e.card && cards.has(e.card) ? () => onPick(e.card as string) : undefined);
+  const list = (id: string, title: string, items: MacroCalendarEntry[], empty: string) => (
+    <section aria-labelledby={id} className="flex min-w-0 flex-col gap-1">
+      <h3 id={id} className="m-0 text-sm font-semibold text-fg-2">{title}</h3>
+      {items.length ? (
+        <ul className="m-0 list-none p-0">
+          {items.map((e) => <CalendarRow key={`${e.item}-${e.date}-${e.status ?? "up"}`} e={e} onPick={pickFor(e)} />)}
+        </ul>
+      ) : (
+        <p className="m-0 py-2 text-sm text-muted">{empty}</p>
+      )}
+    </section>
+  );
+  return (
+    <Card labelledBy="macro-calendar-h" className="gap-4">
+      <CardHeader className="items-baseline">
+        <h2 id="macro-calendar-h" className="m-0 text-base font-semibold">Lịch công bố</h2>
+        <span className="text-xs text-muted">Ngày &ldquo;dự kiến khoảng&rdquo; ước tính theo lịch quen thuộc của cơ quan công bố</span>
+      </CardHeader>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-4 wide:grid-cols-2">
+        {list("macro-cal-up", `Sắp công bố (${cal.ahead} ngày tới)`, cal.upcoming, "Không có kỳ nào sắp công bố.")}
+        {list("macro-cal-recent", `Vừa công bố (${cal.back} ngày qua)`, cal.recent, "Không có số mới.")}
+      </div>
+      <p className="m-0 text-xs text-faint">Lịch chỉ cho biết khi nào có số, không có số dự báo, không phải khuyến nghị đầu tư.</p>
+    </Card>
+  );
+}
+
 export function MacroView({ data: initial }: { data: MacroOverview }) {
   const [d, setD] = useState(initial);
   const [editing, setEditing] = useState(false);
@@ -361,6 +454,8 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
   const options = d.catalog.filter((o) => !cards.includes(o.key));
   // chip của khối tóm tắt: chỉ các chỉ số đang có thẻ (người dùng có thể đã bỏ thẻ mặc định)
   const names = useMemo(() => new Map(d.indicators.filter((c) => c.latest).map((c) => [c.key, c.name])), [d]);
+  // dòng lịch bấm được khi chỉ số có thẻ và có số trên trang
+  const charted = useMemo(() => new Set(names.keys()), [names]);
 
   function pick(k: string) {
     setKey(k);
@@ -440,6 +535,7 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
           </div>
         </>
       )}
+      {d.calendar && <CalendarBlock cal={d.calendar} cards={charted} onPick={pick} />}
       <p className="m-0 text-xs text-faint">
         Số liệu từ NHNN, Cục Thống kê, IMF và FRED, chỉ gồm số đã công bố; ngày công bố ghi &ldquo;khoảng&rdquo; là ước tính khi
         dựng lịch sử. Trang chỉ mô tả diễn biến, không phải khuyến nghị đầu tư.

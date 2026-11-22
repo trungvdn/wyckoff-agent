@@ -408,6 +408,38 @@ export interface MacroOverview {
   catalog: { key: string; name: string; unit: string; freq: MacroFreq; desc: string }[];
   /** Tóm tắt kỳ này (#83 bước 4): bản mới nhất viết tới `as_of`, null khi chưa có */
   summary: MacroSummary | null;
+  /** Lịch công bố (#83, wyckoff/macro_calendar.py): sắp công bố `ahead` ngày tới, vừa công bố `back` ngày qua */
+  calendar: MacroCalendar;
+}
+
+/** Một dòng lịch công bố. `period` là ngày cuối kỳ, null với họp FOMC; `estimated` khi ngày là ước tính. */
+export interface MacroCalendarEntry {
+  item: string;
+  name: string;
+  /** chỉ số có thẻ trên trang (bấm dòng để xem biểu đồ), null khi không có */
+  card: string | null;
+  date: string;
+  period: string | null;
+  /** M, Q; E là sự kiện (họp FOMC, quyết định lãi suất) */
+  freq: "M" | "Q" | "E";
+  estimated: boolean;
+  source: string;
+  note: string;
+  /** chỉ ở phần sắp công bố: số ngày từ hôm nay (0 là hôm nay) */
+  days?: number;
+  /** chỉ ở phần vừa công bố: có số, quá ngày ước tính chưa có số, họp đã diễn ra */
+  status?: "published" | "missing" | "held";
+  value?: number;
+  unit?: string;
+  change?: number | null;
+  change_kind?: MacroChangeKind;
+}
+
+export interface MacroCalendar {
+  upcoming: MacroCalendarEntry[];
+  recent: MacroCalendarEntry[];
+  ahead: number;
+  back: number;
 }
 
 export interface MacroSummary {
