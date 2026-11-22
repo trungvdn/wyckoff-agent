@@ -4,7 +4,7 @@ Roadmap #85. Menu mới **Đầu tư giả lập**, tách mục con Giả lập 
 
 Kế hoạch và mockup trình ngày 22/11/2026, người dùng chốt cùng ngày ([Quyết định](#quyết-định)). Mockup vẽ trong phiên Claude Code, chưa đăng; số liệu trong mockup chỉ để minh họa.
 
-Trang chỉ mô tả trạng thái tài khoản ảo và quy tắc bán đạt hay chưa. Không khuyến nghị mua bán, không bảng xếp hạng người dùng hay mã (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
+Trang chỉ mô tả trạng thái tài khoản ảo và quy tắc bán đạt hay chưa. Không khuyến nghị mua bán, không xếp hạng mã. Bảng xếp hạng người chỉ có ở giải đấu ([contests.md](contests.md), #86) và không hiện mã, lệnh hay danh mục của ai (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
 ## Mục tiêu sản phẩm
 
@@ -123,7 +123,7 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 
 **Lãi lỗ:** giá vốn bình quân gia quyền (như Nắm giữ, #65), gồm phí mua. Lãi lỗ chưa chốt theo giá đóng cửa gần nhất; lãi lỗ đã chốt trừ phí và thuế bán. Giai đoạn 1 cập nhật sau phiên, giai đoạn 2 cập nhật qua WebSocket.
 
-**Quyền (cổ tức, chia tách):** giai đoạn 1 chưa xử lý. Vị thế giữ qua ngày giao dịch không hưởng quyền mang ghi chú "Chưa tính quyền", vì giá thị trường đã điều chỉnh mà số cổ phiếu, tiền mặt chưa cộng. Xử lý quyền cần dữ liệu sự kiện quyền, để sau.
+**Quyền (cổ tức, chia tách):** giai đoạn 1 chưa xử lý. Vị thế giữ qua ngày giao dịch không hưởng quyền mang ghi chú "Chưa tính quyền", vì giá thị trường đã điều chỉnh mà số cổ phiếu, tiền mặt chưa cộng. Xử lý quyền cần dữ liệu sự kiện quyền; bắt buộc trước khi mở giải đấu (#86, [contests.md](contests.md#điều-kiện-trước-khi-mở-giải)).
 
 ## Biểu đồ cổ phiếu
 
