@@ -7,6 +7,7 @@
     python scripts/sync_macro.py --source qd          # chỉ lịch sử lãi suất điều hành (bảng quyết định, không gọi mạng)
     python scripts/sync_macro.py --manual vn_pmi 2026-11 52,0 [--published 2026-12-01]   # nhập tay PMI tháng mới
     python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này (--dry-run: in bản theo mẫu)
+    python scripts/sync_macro.py --source lich [--dry-run]    # chỉ lịch công bố chính thức (FRED: CPI, thất nghiệp Mỹ)
 
 Ghi vào database của máy chủ (`WYCKOFF_DATABASE_URL`). Server chỉ đọc database, không gọi nguồn ngoài. Một nguồn
 lỗi thì in lỗi, các nguồn khác vẫn ghi; thoát mã 1 nếu có nguồn lỗi.
@@ -28,6 +29,10 @@ mọi con số, sai thì thử lại 1 lần rồi về bản theo mẫu; không
 Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; lãi suất điều hành lấy ngày ký quyết định; kỳ mới gặp lần đầu lấy ngày chạy; `--backfill` ước tính
 bằng cuối kỳ cộng độ trễ công bố của chuỗi (`wyckoff/macro.py`). Kỳ đã có mà số khác: đồng bộ hằng ngày ghi thêm
 dòng công bố mới, `--backfill` giữ số đã lưu.
+
+Nguồn `lich` (chạy hằng ngày) lấy lịch phát hành FRED của CPI và thất nghiệp Mỹ từ `BACK` ngày trước tới các ngày sắp
+tới chưa có số, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ) vào bảng `macro_calendar`. Họp FOMC và
+lịch ước tính của Cục Thống kê, PMI tính trong `wyckoff/macro_calendar.py`, không cần đồng bộ (docs/macro.md#lịch-công-bố).
 """
 from __future__ import annotations
 
@@ -35,7 +40,7 @@ import argparse
 import os
 import sys
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Callable
 from zoneinfo import ZoneInfo
@@ -46,9 +51,12 @@ sys.path.insert(0, str(ROOT))
 from wyckoff import macro_sources as ms  # noqa: E402
 from wyckoff.db import DatabaseConfigError, DatabaseError  # noqa: E402
 from wyckoff.macro import SERIES, MacroStore, Observation  # noqa: E402
+from wyckoff.macro_calendar import BACK as CALENDAR_BACK  # noqa: E402
+from wyckoff.macro_calendar import FRED_RELEASES  # noqa: E402
+from wyckoff.macro_calendar import ITEMS as CALENDAR_ITEMS  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-DAILY = ("qd", "pmi", "gdp", "wb", "sbv", "nso", "fred")
+DAILY = ("qd", "pmi", "gdp", "wb", "sbv", "nso", "fred", "lich")
 BACKFILL = ("imf", "wb", "fred", "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
 
 
@@ -86,7 +94,7 @@ def world_bank(start_year: int) -> list[Observation]:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", "fred"],
+    ap.add_argument("--source", nargs="+", choices=["qd", "pmi", "gdp", "sbv", "nso", "imf", "wb", "fred", "lich"],
                     help="chỉ các nguồn này")
     ap.add_argument("--backfill", type=int, metavar="NĂM", help="dựng lịch sử từ năm này (có IMF)")
     ap.add_argument("--dry-run", action="store_true", help="lấy số và in, không ghi database")
@@ -144,6 +152,9 @@ def main(argv: list[str] | None = None) -> int:
 
     failed = 0
     for name in order:
+        if name == "lich":
+            failed += sync_calendar(store, now.date())
+            continue
         try:
             observations = run[name]()
         except Exception as exc:  # noqa: BLE001 - một nguồn lỗi không chặn nguồn khác
@@ -173,6 +184,37 @@ def main(argv: list[str] | None = None) -> int:
             print()
             failed += write_summaries(store, today)
     return 1 if failed else 0
+
+
+def fetch_calendar(start: str) -> dict[str, list[str]]:
+    """Lịch phát hành FRED (CPI, thất nghiệp Mỹ) từ `start`. Test thay hàm này để không gọi mạng."""
+    key = env_value(ms.FRED_KEY_ENV)
+    if not key:
+        raise ValueError(f"thiếu {ms.FRED_KEY_ENV} (.env, hoặc Key Vault trên VM)")
+    return ms.fetch_fred_calendar(key, start, FRED_RELEASES)
+
+
+def sync_calendar(store: MacroStore | None, today: date) -> int:
+    """Nguồn `lich`: lịch công bố chính thức vào `macro_calendar`; `store` None là --dry-run. Trả 1 nếu lỗi."""
+    start = (today - timedelta(days=CALENDAR_BACK)).isoformat()
+    try:
+        dates = fetch_calendar(start)
+    except Exception as exc:  # noqa: BLE001 - lỗi lịch không chặn nguồn khác
+        print(f"lich: LỖI {type(exc).__name__}: {exc}")
+        return 1
+    for item, days in dates.items():
+        ahead = [d for d in days if d >= today.isoformat()]
+        label = f"{CALENDAR_ITEMS[item].name}: {len(days)} ngày, sắp tới {', '.join(ahead[:3]) or '–'}"
+        if store is None:
+            print(f"lich: {label}, chưa ghi (--dry-run)")
+            continue
+        try:
+            new, gone = store.save_calendar(item, days, source="fred", start=start, fetched=today.isoformat())
+        except DatabaseError as exc:
+            print(f"lich: LỖI ghi database: {exc}")
+            return 1
+        print(f"lich: {label}; mới {new}, bỏ {gone}")
+    return 0
 
 
 def make_client(model: str):

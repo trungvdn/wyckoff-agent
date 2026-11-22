@@ -1,0 +1,43 @@
+"""Lịch công bố trang Vĩ mô Việt Nam (#83): kỳ sắp công bố theo quy tắc ước tính, số vừa công bố, bấm dòng để xem
+biểu đồ của chỉ số đó."""
+from __future__ import annotations
+
+import re
+from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
+
+import pytest
+from playwright.sync_api import Page, expect
+
+from wyckoff.db import open_database
+from wyckoff.macro import MacroStore, Observation, period_end
+
+
+@pytest.fixture(scope="module")
+def cpi_data(server_env: dict[str, str]) -> None:
+    """CPI hai tháng gần nhất, số mới nhất công bố hôm qua (theo ngày của máy chủ test, không gọi mạng)."""
+    today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
+    last = today.replace(day=1) - timedelta(days=1)             # cuối tháng trước
+    prev = last.replace(day=1) - timedelta(days=1)
+    yesterday = (today - timedelta(days=1)).isoformat()
+    obs = [Observation("vn_cpi_yoy", period_end(prev.year, prev.month), 3.1, "nso", published=yesterday),
+           Observation("vn_cpi_yoy", period_end(last.year, last.month), 3.3, "nso", published=yesterday)]
+    MacroStore(open_database(server_env["WYCKOFF_DATABASE_URL"])).save(obs, fetched=yesterday)
+
+
+def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
+    page.goto("/thi-truong/vi-mo")
+    block = page.get_by_role("region", name="Lịch công bố")
+    expect(block).to_be_visible()
+    upcoming = block.get_by_role("region", name=re.compile(r"^Sắp công bố"))
+    recent = block.get_by_role("region", name=re.compile(r"^Vừa công bố"))
+    expect(upcoming.get_by_text("Dự kiến khoảng").first).to_be_visible()
+    expect(recent.get_by_text("3,30%")).to_be_visible()
+    expect(block.get_by_text("không có số dự báo", exact=False)).to_be_visible()
+
+    cards = page.locator("button[aria-pressed]")                               # thẻ chỉ số (chip tóm tắt không có)
+    cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang thẻ khác trước
+    cpi = cards.filter(has_text="CPI so cùng kỳ")
+    expect(cpi).to_have_attribute("aria-pressed", "false")
+    recent.get_by_role("button", name=re.compile(r"^CPI tháng .*xem biểu đồ$")).click()
+    expect(cpi).to_have_attribute("aria-pressed", "true")

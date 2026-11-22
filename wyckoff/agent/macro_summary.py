@@ -23,6 +23,7 @@ from wyckoff.agent.llm import LLMClient, LLMError, Usage
 from wyckoff.agent.validate import allowed_values, style_issues, ungrounded
 from wyckoff.fmt import vn_num
 from wyckoff.macro import MacroStore, period_end
+from wyckoff.macro_calendar import next_period, nso_release_day
 from wyckoff.macro_view import DEFAULTS, INDICATORS, Indicator, _rows, change, extreme, periodic
 
 logger = logging.getLogger(__name__)
@@ -107,13 +108,8 @@ def _gap(ind: Indicator, prev: str, last: str) -> bool:
     return _months_between(prev, last) > (3 if ind.freq == "Q" else 1)
 
 
-def _sixth_after(month_end: str) -> str:
-    """Ngày 06 của tháng sau `month_end`: Cục Thống kê họp báo số liệu tháng, quý quanh ngày này (từ 2023)."""
-    d = date.fromisoformat(month_end) + timedelta(days=1)
-    return d.replace(day=6).isoformat()
-
-
-# Ngày công bố kỳ tiếp theo ước tính theo lịch quen thuộc của nguồn; chỉ các chuỗi Cục Thống kê có lịch đều
+# Ngày công bố kỳ tiếp theo ước tính theo lịch quen thuộc của nguồn (dùng chung với lịch công bố,
+# wyckoff/macro_calendar.py); chỉ các chuỗi Cục Thống kê có lịch đều
 _NEXT_RULES = {"vn_cpi_yoy": "M", "vn_exports": "M", "vn_imports": "M", "vn_trade_balance": "M", "vn_gdp_yoy": "Q"}
 
 
@@ -121,11 +117,8 @@ def _next_release(key: str, last_period: str, day: str) -> dict[str, Any] | None
     step = _NEXT_RULES.get(key)
     if not step:
         return None
-    months = 3 if step == "Q" else 1
-    y, m = int(last_period[:4]), int(last_period[5:7]) + months
-    y, m = y + (m - 1) // 12, (m - 1) % 12 + 1
-    nxt = period_end(y, m)
-    when = _sixth_after(nxt)
+    nxt = next_period(last_period, step)
+    when = nso_release_day(nxt)
     if when <= day:           # đã quá ngày ước tính mà chưa có số: không đoán thêm
         return None
     return {"period": _period(nxt, "Q" if step == "Q" else "M"), "date": _date(when), "estimated": True}

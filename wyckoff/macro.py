@@ -47,6 +47,15 @@ MIGRATIONS = [
                  model TEXT,
                  created TEXT NOT NULL,
                  PRIMARY KEY (region, day))"""),
+    # Lịch công bố chính thức lấy về (docs/macro.md#lịch-công-bố): một dòng mỗi lần phát hành của một chỉ số. Lịch
+    # theo quy tắc ước tính (Cục Thống kê, PMI) và họp FOMC tính trong code, không lưu.
+    sql_step(3, "lịch công bố vĩ mô",
+             """CREATE TABLE IF NOT EXISTS macro_calendar (
+                 item TEXT NOT NULL,
+                 release_date TEXT NOT NULL,
+                 source TEXT NOT NULL,
+                 fetched TEXT NOT NULL,
+                 PRIMARY KEY (item, release_date))"""),
 ]
 
 
@@ -236,6 +245,32 @@ class MacroStore:
         body = json.loads(row[2])
         return {"day": row[0], "hash": row[1], "sentences": body.get("sentences", []),
                 "indicators": body.get("indicators", []), "source": row[3], "model": row[4], "created": row[5]}
+
+    def save_calendar(self, item: str, dates: Iterable[str], *, source: str, start: str, fetched: str) -> tuple[int, int]:
+        """Thay lịch của `item` từ ngày `start` bằng `dates` (lịch nguồn có thể dời ngày); ngày trước `start` giữ nguyên.
+
+        Trả (số ngày mới, số ngày bỏ vì nguồn không còn ghi)."""
+        keep = sorted({d for d in dates if d >= start})
+        with self._connect(write=True) as c:
+            c.lock("macro_calendar")
+            old = {r[0] for r in c.execute("SELECT release_date FROM macro_calendar WHERE item = ? AND release_date >= ?",
+                                           (item, start)).fetchall()}
+            gone = old - set(keep)
+            for d in gone:
+                c.execute("DELETE FROM macro_calendar WHERE item = ? AND release_date = ?", (item, d))
+            for d in keep:
+                c.execute("INSERT INTO macro_calendar (item, release_date, source, fetched) VALUES (?, ?, ?, ?) "
+                          "ON CONFLICT (item, release_date) DO UPDATE SET source = EXCLUDED.source, "
+                          "fetched = EXCLUDED.fetched", (item, d, source, fetched))
+        return len(set(keep) - old), len(gone)
+
+    def calendar_rows(self, day: str, start: str, end: str) -> list[dict]:
+        """Dòng lịch đã lấy về tới hết ngày `day`, ngày phát hành trong [start, end], tăng dần."""
+        with self._connect() as c:
+            rows = c.execute("SELECT item, release_date, source FROM macro_calendar WHERE fetched <= ? "
+                             "AND release_date >= ? AND release_date <= ? ORDER BY release_date, item",
+                             (day, start, end)).fetchall()
+        return [{"item": r[0], "release_date": r[1], "source": r[2]} for r in rows]
 
     def counts(self) -> dict[str, tuple[int, str | None]]:
         """Chuỗi -> (số kỳ, kỳ mới nhất), cho script in tình trạng."""

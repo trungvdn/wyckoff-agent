@@ -58,7 +58,7 @@ Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ b�
 | Bố cục thẻ | Mỗi tab mặc định 8 thẻ (4 × 2 trên màn hình rộng). Nút **Tùy chỉnh**: thêm thẻ từ danh mục của tab, bỏ thẻ (giữ ít nhất một), đổi chỗ bằng ← →, **Khôi phục mặc định**; quá 8 thẻ thì lưới xuống hàng mới. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
-| Lịch công bố (chưa làm, chưa có nguồn lịch) | Các kỳ công bố sắp tới, ngày dự kiến theo lịch của cơ quan công bố |
+| Lịch công bố | Sắp công bố trong 60 ngày tới (ngày chính thức hoặc ước tính theo lịch quen thuộc của cơ quan công bố) và số vừa công bố trong 30 ngày qua; không có số dự báo (xem [Lịch công bố](#lịch-công-bố)) |
 
 - Thẻ và biểu đồ dùng màu trung tính, không tô xanh/đỏ theo chiều tăng giảm: CPI hay tỷ giá tăng không tự nó là tốt hay xấu.
 - Số hiển thị kiểu Việt Nam qua `lib/format.ts`. Thay đổi của chỉ số tính bằng % ghi theo điểm phần trăm (`+0,35 điểm`).
@@ -95,6 +95,7 @@ Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view
 python scripts/sync_macro.py --dry-run            # lấy số, in số kỳ, không ghi
 python scripts/sync_macro.py                      # hằng ngày: NHNN, Cục Thống kê (bài mới nhất), World Bank (GDP tỷ USD), FRED từ năm trước
 python scripts/sync_macro.py --source qd          # lịch sử lãi suất điều hành từ bảng quyết định (không gọi mạng)
+python scripts/sync_macro.py --source lich        # lịch phát hành FRED của CPI, thất nghiệp Mỹ (cần khóa FRED; chạy cả hằng ngày)
 python scripts/sync_macro.py --backfill 2015      # một lần: IMF (cả tỷ giá trung tâm cuối tháng từ 2016), World Bank (GDP năm trước 2016), FRED từ 2015, mọi bài trên trang danh sách của Cục Thống kê
 python scripts/sync_macro.py --source gdp         # bảng GDP quý và cả năm của Cục Thống kê (không gọi mạng, chạy cả hằng ngày)
 python scripts/sync_macro.py --manual vn_gdp_yoy 2026-12 9,1 --published 2027-01-05   # nhập tay GDP quý mới (tháng cuối quý)
@@ -180,6 +181,26 @@ docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro
 - Chuỗi `vn_gdp_usd` từ World Bank `NY.GDP.MKTP.CD` đổi ra tỷ USD, 2000–2025 (2024: 476,3, bằng số Cục Thống kê công bố; 2025: 514,7). Chủ hệ thống chọn giá hiện hành thay cho giá so sánh 2015 (`NY.GDP.MKTP.KD`, 2025: 437,7) ngày 21/11/2026.
 - Nguồn `wb` chạy cả hằng ngày (từ năm trước) để năm mới tự vào khi World Bank công bố, thường giữa năm sau; năm chưa có thì cột trống. Ngày công bố ước tính cuối năm cộng 200 ngày khi dựng lịch sử.
 - API: `indicator.bar` ở `macro_view.py` (`vn_gdp_yoy` → `vn_gdp_usd`); theo năm mỗi điểm có `bar`, response có `bar` (`key`, `name`, `unit`).
+
+## Lịch công bố
+
+Khối cuối mỗi tab Vĩ mô (`wyckoff/macro_calendar.py`, trong `calendar` của `GET /api/macro`): **Sắp công bố** trong 60 ngày tới và **Vừa công bố** trong 30 ngày qua. Lịch chỉ cho biết khi nào có số: không có số dự báo hay đồng thuận thị trường (các nguồn có số này đều là dịch vụ thương mại, điều khoản không cho phân phối lại, và trang không dự báo). Kế hoạch duyệt ngày 22/11/2026.
+
+| Dòng lịch | Vùng | Ngày lấy từ | Loại |
+|---|---|---|---|
+| CPI | Việt Nam | Ngày 06 tháng sau kỳ: Cục Thống kê họp báo số liệu kinh tế - xã hội tháng quanh ngày này từ 2023 | Ước tính, ghi "Dự kiến khoảng" |
+| Xuất nhập khẩu, cán cân thương mại | Việt Nam | Cùng họp báo với CPI | Ước tính |
+| GDP | Việt Nam | Ngày 06 tháng sau quý (họp báo quý; số quý III/2026 thực tế công bố 03/10/2026) | Ước tính |
+| PMI sản xuất | Việt Nam | Ngày làm việc đầu tiên của tháng sau, bỏ 01/01 (`pmi_release_day`, như [PMI](#pmi)) | Ước tính |
+| Lãi suất điều hành NHNN | Việt Nam | Không có lịch: chỉ hiện ở Vừa công bố khi có quyết định mới | – |
+| Họp FOMC | Thế giới | Bảng `FOMC_MEETINGS`, chép từ [lịch của Fed](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) ngày 22/11/2026: ngày thứ hai của cuộc họp (ngày ra tuyên bố, 14:00 giờ Washington, tức rạng sáng hôm sau giờ Việt Nam), đánh dấu cuộc họp có dự phóng kinh tế (SEP) | Chính thức; Fed ghi mỗi ngày họp là tạm định tới khi cuộc họp liền trước xác nhận, nên cuộc họp có cuộc họp liền trước chưa diễn ra ghi "Dự kiến khoảng" |
+| CPI Mỹ, Thất nghiệp Mỹ | Thế giới | Lịch phát hành FRED (`fred/release/dates`, release 10 Consumer Price Index và 50 Employment Situation, có cả ngày sắp tới chưa có số); kỳ là tháng trước tháng phát hành | Chính thức |
+
+- Chuỗi có số mỗi ngày làm việc (lãi suất, lợi suất, tỷ giá, dầu, VIX) không đưa vào lịch. FRED không có lịch họp FOMC dùng được: release 101 (FOMC Press Release) có dòng cho mọi ngày.
+- **FOMC:** 2026 đối chiếu thêm lịch đã công bố từ năm 2025; 2027 mới có một nguồn và trang Fed (cập nhật 18/11/2026) chưa ghi cuộc họp tháng 12/2027 (cuộc họp sau 16-17/11/2027 là 25-26/01/2028). Bảng có tới 26/01/2028: thêm năm mới thì chép lại từ trang Fed.
+- **Dữ liệu:** lịch FRED lưu ở bảng `macro_calendar` (migration bước 3 của phần `macro`: `item`, `release_date`, `source`, `fetched`), do nguồn `lich` của `sync_macro.py` ghi hằng ngày: lấy từ 30 ngày trước, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ). Lịch ước tính và họp FOMC tính trong code, không lưu. Trang chỉ đọc dòng lịch đã lấy về tới ngày xem và số đã công bố tới ngày xem.
+- **Vừa công bố:** kỳ mới nhất của chỉ số có ngày công bố trong 30 ngày qua, kèm số và thay đổi như thẻ chỉ số (ngày công bố ước tính thì ghi "Ngày công bố ước tính"). Kỳ đã qua ngày dự kiến (ước tính hoặc lịch FRED) mà kho chưa có số thì ghi **Chưa có số**; họp FOMC đã diễn ra ghi **Đã họp**.
+- Dòng có thẻ trên trang (và thẻ có số) bấm được: chọn thẻ đó và cuộn tới biểu đồ. Tóm tắt kỳ này dùng chung quy tắc ngày 06 (`next_period`, `nso_release_day`) nên câu "Số liệu tiếp theo … dự kiến khoảng" khớp với lịch.
 
 ## Kiểm tra nguồn
 
@@ -306,5 +327,6 @@ Lần chạy thử đầu với `max_tokens` 1.500: bản Thế giới đạt ki
 | 2. Dữ liệu | `wyckoff/macro.py` (danh mục chuỗi, `MacroStore`, migration), `wyckoff/macro_sources.py`, `scripts/sync_macro.py`, test không gọi mạng. Xong ngày 20/11/2026, mục [Dữ liệu](#dữ-liệu) |
 | 3. API và giao diện | `wyckoff/macro_view.py`, `/api/macro`, `/api/macro/series/{key}`, tab Vĩ mô Việt Nam và Thế giới ([handoff-dashboard.md](handoff-dashboard.md#vĩ-mô-83)), khóa FRED qua Key Vault, lịch `wyckoff-macro.timer`. Xong ngày 20/11/2026 |
 | 4. Diễn giải LLM | Khối Tóm tắt kỳ này: `wyckoff/agent/macro_summary.py`, bảng `macro_summaries`, viết trong `sync_macro.py`. Xong ngày 21/11/2026, mục [Tóm tắt kỳ này](#tóm-tắt-kỳ-này) |
+| 5. Lịch công bố | `wyckoff/macro_calendar.py`, bảng `macro_calendar`, nguồn `lich` của `sync_macro.py`, khối Lịch công bố ở hai tab. Xong ngày 22/11/2026, mục [Lịch công bố](#lịch-công-bố) |
 
-Phân quyền: trang vĩ mô mở cho mọi người dùng đã đăng nhập, không phân gói (chốt ở bước 3). Lịch công bố chưa làm vì chưa có nguồn lịch của các cơ quan.
+Phân quyền: trang vĩ mô mở cho mọi người dùng đã đăng nhập, không phân gói (chốt ở bước 3). Lịch công bố cũng không phân gói.
