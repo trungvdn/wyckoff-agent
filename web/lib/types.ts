@@ -841,6 +841,17 @@ export interface ExitGroup {
   near: boolean; // chưa đủ, nhưng mọi quy tắc còn lại đều gần đạt, hoặc có quy tắc "đạt là đủ" gần đạt
 }
 
+/** Quy tắc bán của một mã đang nắm giữ cho form lệnh Bán (#77); không có số lượng, giá vốn, lãi lỗ. */
+export interface HoldingRules {
+  symbol: string;
+  held: boolean;
+  as_of: string | null;
+  rules: RuleItem[];
+  exit: HoldingRow["exit"] | null;
+  exit_groups: ExitGroupSet[];
+  error?: string | null;
+}
+
 export interface RuleItem {
   id: number;
   symbol: string;

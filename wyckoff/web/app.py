@@ -1287,6 +1287,19 @@ def create_app(settings: Settings | None = None,
         return {"rows": rows, "summary": forward_summary(rows), "cost_pct": cfg.backtest.cost_pct,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None)}
 
+    @app.get("/api/portfolio/{symbol}/rules")
+    def holding_rules(symbol: str) -> dict[str, Any]:
+        """Trạng thái quy tắc bán của một mã đang nắm giữ cho form lệnh Bán (#77). Không có số lượng, giá vốn hay lãi lỗ;
+        mã không có trong Nắm giữ thì `held` false. Chỉ để xem, không ảnh hưởng kiểm tra hay gửi lệnh."""
+        sym = _symbol(symbol)
+        mine = my_portfolio()
+        h = next((x for x in mine.list() if x.symbol == sym), None)
+        if h is None:
+            return {"symbol": sym, "held": False, "as_of": None, "rules": [], "exit": None, "exit_groups": []}
+        row = store.holding_row(h, mine.rules().get(sym, []), [s for s in mine.rule_sets() if sym in s.symbols])
+        return {"symbol": sym, "held": True, "as_of": row.get("as_of"), "rules": row["rules"], "exit": row["exit"],
+                "exit_groups": row["exit_groups"], "error": row.get("error")}
+
     @app.put("/api/portfolio/closed/{closed_id}/note")
     def closed_note(closed_id: int, body: SaleNote) -> dict[str, Any]:
         """Sửa hoặc xóa ghi chú lý do chốt (#66) mà không phải bỏ lệnh chốt."""

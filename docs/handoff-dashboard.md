@@ -12,7 +12,7 @@ Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/`
 | Thẻ tài khoản (#50): email, gói và số ngày còn lại; menu Tài khoản / Gói dịch vụ và hóa đơn / Thông báo / Quản trị / Đăng xuất | `components/account/AccountMenu.tsx` | Client |
 | Trang Tài khoản `/tai-khoan` (Tổng quan) và `/tai-khoan/thong-bao` | `app/tai-khoan/`, `components/account/*` | Server + client (đổi mật khẩu, đăng xuất thiết bị khác, cài đặt thông báo) |
 | Header (ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi ở trang cổ phiếu, pill trạng thái) | `components/layout/Header.tsx`, `components/portfolio/TradeButtons.tsx` | Client: đọc mã / khung từ URL; `/api/broker/dnse/trading` cho nút Mua, Bán |
-| Hộp đặt lệnh (#72) và phần dùng chung với Sổ lệnh (#20): form, hộp xác nhận, OTP | `components/portfolio/OrderTicket.tsx` | Client |
+| Hộp đặt lệnh (#72) và phần dùng chung với Sổ lệnh (#20): form, hộp xác nhận, OTP; chiều Bán có khối Quy tắc bán của mã (#77, `SellRules.tsx`, dùng `StatusChip`, `RuleBadges` của `RulesPanel.tsx`) | `components/portfolio/OrderTicket.tsx` | Client: `/api/portfolio/{symbol}/rules` khi chọn Bán |
 | Sổ lệnh (#20): form, Lệnh hôm nay, nhật ký; dải nhắc lệnh khớp chưa đồng bộ, nút Đồng bộ Nắm giữ mở `BrokerSyncDialog` (`fresh`) ngay trên trang (#74, [chi tiết](broker-dnse.md#đặt-lệnh-20)); thẻ Giới hạn an toàn: hai trần, đã dùng hôm nay, hộp Sửa có ô xác nhận lại khi tăng trần (#76, `components/portfolio/TradingLimits.tsx`) | `components/portfolio/OrderBookView.tsx` | Client: `/api/broker/dnse/orders`, `/api/broker/dnse/preview?refresh=true`, `/api/broker/dnse/limits`, `/api/auth/reauth` |
 | Footer (dòng miễn trừ) | `components/layout/Footer.tsx` | Server |
 | Card, CardHeader, Eyebrow / Button / Skeleton | `components/ui/*` | Dùng chung |
@@ -223,6 +223,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET, POST | `/api/rule-sets` | Bộ quy tắc của người gọi (#38): `sets` (`id`, `name`, `symbols` đang gắn, `rules` kèm `label`), `limit`, `rule_limit`, `rule_catalog`, `symbols` trong danh mục. POST `{name}`; 409 nếu trùng tên hoặc đã đủ 10 bộ |
 | PUT, DELETE | `/api/rule-sets/{id}` | Đổi tên `{name}` hoặc xóa bộ (gỡ khỏi mọi mã đang gắn); 404 nếu không phải bộ của người gọi |
 | POST, PUT, DELETE | `/api/rule-sets/{id}/rules`, `/api/rule-sets/{id}/rules/{rule_id}` | Thêm, sửa, xóa quy tắc trong bộ, cùng thân với `/api/rules` (không có `symbol`); 409 nếu trùng hoặc đã đủ 10 quy tắc |
+| GET | `/api/portfolio/{symbol}/rules` | Quy tắc bán của một mã cho form lệnh Bán (#77): `{symbol, held, as_of, rules, exit, exit_groups}` cùng dạng dòng của `/api/portfolio`, không có số lượng, giá vốn, lãi lỗ; mã không nắm giữ thì `held: false`, `rules: []` |
 | PUT | `/api/portfolio/{symbol}/rule-sets` | Gắn bộ cho một mã `{set_ids}` (thay toàn bộ danh sách); 404 nếu mã chưa có trong danh mục hoặc có bộ không tồn tại |
 | GET | `/api/scan`, `/api/scan/status`; POST `/api/scan`, `/api/scan/stop` | Lọc cổ phiếu: kết quả quét, chạy quét nền ([chi tiết](screener.md#api)) |
 | GET, POST, PUT, DELETE | `/api/filters`, `/api/filters/{id}` | Bộ lọc đã lưu |
