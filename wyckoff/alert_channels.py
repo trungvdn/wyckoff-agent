@@ -40,6 +40,8 @@ MIGRATIONS = [
                  expires DOUBLE PRECISION NOT NULL)"""),
     # #64: báo vị thế giả định đạt quy tắc; NULL là bật
     add_column_step(2, "cảnh báo vị thế giả định", "user_alert_channels", "forward_enabled", "INTEGER"),
+    # #75: báo lệnh DNSE khớp; NULL là tắt, có giá trị là bật từ thời điểm đó (UTC, ISO) để không báo lệnh cũ hơn
+    add_column_step(3, "báo lệnh DNSE khớp", "user_alert_channels", "fills_since", "TEXT"),
 ]
 
 
@@ -52,6 +54,11 @@ class ChannelSettings:
     email_enabled: bool = False
     near_enabled: bool = True
     forward_enabled: bool = True   # #64: vị thế giả định đạt quy tắc lần đầu
+    fills_since: str | None = None  # #75: bật báo lệnh DNSE khớp từ lúc này (UTC, ISO); None là tắt
+
+    @property
+    def fills_enabled(self) -> bool:
+        return self.fills_since is not None
 
 
 def _digest(code: str) -> str:
@@ -76,19 +83,22 @@ class ChannelStore:
 
     def _read(self, c: Conn) -> ChannelSettings:
         row = c.execute("SELECT telegram_chat_id, telegram_name, telegram_linked_at, telegram_enabled, email_enabled, near_enabled, "
-                        "forward_enabled FROM user_alert_channels WHERE user_key = ?", (self.user,)).fetchone()
+                        "forward_enabled, fills_since FROM user_alert_channels WHERE user_key = ?", (self.user,)).fetchone()
         if row is None:
             return ChannelSettings(near_enabled=self.default_near)
         return ChannelSettings(row[0] or None, row[1], row[2], bool(row[3]), bool(row[4]),
-                               self.default_near if row[5] is None else bool(row[5]), row[6] is None or bool(row[6]))
+                               self.default_near if row[5] is None else bool(row[5]), row[6] is None or bool(row[6]),
+                               row[7] or None)
 
     def settings(self) -> ChannelSettings:
         with self._connect() as c:
             return self._read(c)
 
     def update(self, *, telegram_enabled: bool | None = None, email_enabled: bool | None = None,
-               near_enabled: bool | None = None, forward_enabled: bool | None = None) -> ChannelSettings:
-        """Đổi các công tắc được truyền vào; công tắc để None giữ nguyên."""
+               near_enabled: bool | None = None, forward_enabled: bool | None = None,
+               fills_enabled: bool | None = None) -> ChannelSettings:
+        """Đổi các công tắc được truyền vào; công tắc để None giữ nguyên. Bật báo lệnh khớp (#75) ghi thời điểm bật,
+        bật lại khi đang bật thì giữ thời điểm cũ."""
         with self._connect(write=True) as c:
             c.lock(f"alert_channels:{self.user}")
             c.execute("INSERT INTO user_alert_channels (user_key) VALUES (?) ON CONFLICT (user_key) DO NOTHING", (self.user,))
@@ -96,6 +106,10 @@ class ChannelStore:
                                   ("forward_enabled", forward_enabled)):
                 if value is not None:
                     c.execute(f"UPDATE user_alert_channels SET {column} = ? WHERE user_key = ?", (int(value), self.user))
+            if fills_enabled is not None:
+                since = datetime.fromtimestamp(self._now(), timezone.utc).isoformat(timespec="seconds") if fills_enabled else None
+                c.execute("UPDATE user_alert_channels SET fills_since = " + ("COALESCE(fills_since, ?)" if fills_enabled else "?")
+                          + " WHERE user_key = ?", (since, self.user))
             return self._read(c)
 
     def issue_link_code(self) -> str:

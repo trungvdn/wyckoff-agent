@@ -550,6 +550,8 @@ export interface AlertSettings {
   near_enabled: boolean;
   /** #64: báo vị thế giả định đạt quy tắc lần đầu */
   forward_enabled: boolean;
+  /** #75: báo lệnh DNSE khớp; `since` là lúc bật (UTC), chỉ báo lệnh cập nhật từ lúc đó */
+  fills: { enabled: boolean; since: string | null; allowed: boolean; connected: boolean };
 }
 
 interface HoldingBase {

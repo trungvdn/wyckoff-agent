@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ApiError, checkTelegramLink, createTelegramLink, getAlertSettings, unlinkTelegram, updateAlertSettings } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { PORTFOLIO_HREF } from "@/lib/market";
+import { ACCOUNT_BROKER_HREF, PORTFOLIO_HREF } from "@/lib/market";
 import type { AlertSettings } from "@/lib/types";
 
 function Switch({ label, note, checked, disabled, onChange }: {
@@ -191,6 +191,22 @@ export function AlertSettingsPanel() {
               disabled={busy}
               onChange={(v) => void save({ forward_enabled: v })}
             />
+            {settings.fills.allowed && (
+              <>
+                <Switch
+                  label="Báo lệnh DNSE khớp"
+                  note="Trong giờ giao dịch, báo khi lệnh khớp một phần, khớp hết hoặc bị từ chối; chỉ mã, chiều và giờ, không có số lượng hay giá. Chỉ báo lệnh cập nhật từ lúc bật."
+                  checked={settings.fills.enabled}
+                  disabled={busy || (!settings.fills.connected && !settings.fills.enabled)}
+                  onChange={(v) => void save({ fills_enabled: v })}
+                />
+                {!settings.fills.connected && (
+                  <p className="m-0 text-[13px] text-muted">
+                    Cần kết nối DNSE trước. <Link href={ACCOUNT_BROKER_HREF} className="text-pos underline">Mở trang Kết nối DNSE</Link>
+                  </p>
+                )}
+              </>
+            )}
           </Card>
         </>
       )}

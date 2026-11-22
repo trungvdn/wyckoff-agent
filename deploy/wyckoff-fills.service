@@ -1,0 +1,14 @@
+# Báo lệnh DNSE khớp trên VM Azure (#75), chạy trong container api đang chạy (dùng chung WYCKOFF_DATA_KEY để đọc key DNSE
+# của người dùng, TELEGRAM_BOT_TOKEN từ Key Vault). Kích hoạt bởi wyckoff-fills.timer. Cài đặt: docs/alerts.md#lệnh-dnse-khớp.
+#   sudo cp deploy/wyckoff-fills.service deploy/wyckoff-fills.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-fills.timer
+[Unit]
+Description=Wyckoff: báo lệnh DNSE khớp qua Telegram và email
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/notify_fills.py
+TimeoutStartSec=90s
