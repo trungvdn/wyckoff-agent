@@ -1,6 +1,6 @@
 # Giải đấu đầu tư giả lập
 
-Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia có một tài khoản 500.000.000 đồng tiền ảo riêng cho giải, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
+Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
 Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Chưa có mockup được duyệt.
 
@@ -34,14 +34,14 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 ## Tài khoản giải
 
-- Tham gia thì hệ thống tạo một tài khoản ảo 500.000.000 đồng riêng cho giải: bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
+- Tham gia thì hệ thống tạo một tài khoản ảo 100.000.000 đồng riêng cho giải (`contests.capital` trong `config/contests.yaml`; mỗi tháng chỉ cấp một lần, không nạp thêm): bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
 - Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng.
 - Cùng quy tắc đặt lệnh, khớp lệnh, phí, thuế, T+2 với #85. Trên giao diện có ô chọn tài khoản: Tập luyện / Giải tháng 12/2026.
 - Hết giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh), cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.
 
 ## Xếp hạng
 
-**ROI** = (tổng tài sản theo giá đóng cửa thật của phiên − 500.000.000) / 500.000.000. Tổng tài sản là tiền mặt cộng giá trị cổ phiếu (cả phần chờ về), đã trừ phí và thuế của các lệnh đã khớp.
+**ROI** = (tổng tài sản theo giá đóng cửa thật của phiên − 100.000.000) / 100.000.000. Tổng tài sản là tiền mặt cộng giá trị cổ phiếu (cả phần chờ về), đã trừ phí và thuế của các lệnh đã khớp.
 
 - Tính sau mỗi phiên, sau job khớp lệnh (`scripts/contest.py rank`). Mỗi phiên lưu một bản trong `contest_standings` (tài sản, ROI, mức sụt giảm lớn nhất, hạng, phân vị), không sửa bản cũ: kết quả tái lập được khi có thắc mắc.
 - **Mức sụt giảm lớn nhất:** sụt giảm lớn nhất của tổng tài sản từ đỉnh, tính theo giá đóng cửa từng phiên trong giải.
@@ -145,5 +145,6 @@ Người dùng chốt ngày 22/11/2026:
 | Cách xếp hạng | ROI là hạng chính; điều kiện nhận giải (ít nhất 5 phiên có lệnh, một người một tài khoản, admin kiểm tra); thêm giải Ổn định theo mức sụt giảm; giới hạn tỷ trọng một mã có sẵn trong config, mặc định tắt |
 | Chu kỳ | Bắt đầu với giải tháng; giải quý để sau |
 | Giải thưởng giai đoạn A | Gói dịch vụ |
+| Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 vẫn 500.000.000 đồng |
 | Tên hiện trên bảng xếp hạng | Biệt danh người dùng tự đặt |
 | Vị trí trên giao diện | Mục menu Giải đấu riêng (`/giai-dau`) chỉ để xem giải; đặt lệnh trong giải ở Đầu tư giả lập qua ô chọn tài khoản; mục menu ẩn khi không có giải |
