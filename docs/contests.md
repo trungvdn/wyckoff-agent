@@ -145,6 +145,6 @@ Người dùng chốt ngày 22/11/2026:
 | Cách xếp hạng | ROI là hạng chính; điều kiện nhận giải (ít nhất 5 phiên có lệnh, một người một tài khoản, admin kiểm tra); thêm giải Ổn định theo mức sụt giảm; giới hạn tỷ trọng một mã có sẵn trong config, mặc định tắt |
 | Chu kỳ | Bắt đầu với giải tháng; giải quý để sau |
 | Giải thưởng giai đoạn A | Gói dịch vụ |
-| Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 vẫn 500.000.000 đồng |
+| Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 cũng 100.000.000 đồng |
 | Tên hiện trên bảng xếp hạng | Biệt danh người dùng tự đặt |
 | Vị trí trên giao diện | Mục menu Giải đấu riêng (`/giai-dau`) chỉ để xem giải; đặt lệnh trong giải ở Đầu tư giả lập qua ô chọn tài khoản; mục menu ẩn khi không có giải |

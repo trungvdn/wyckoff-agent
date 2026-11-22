@@ -39,7 +39,7 @@ Tài liệu này mô tả chi tiết giai đoạn 1; giai đoạn 2, 3 chỉ ghi
 
 ## Tài khoản ảo
 
-- Mỗi người dùng một tài khoản, tạo khi mở trang lần đầu. Vốn ban đầu 500.000.000 đồng (trong config).
+- Mỗi người dùng một tài khoản, tạo khi mở trang lần đầu. Vốn ban đầu 100.000.000 đồng (trong config).
 - **Đặt lại vốn:** xóa lệnh, sổ cái, danh mục của tài khoản ảo, cấp lại vốn ban đầu. Cần `{confirm: true}`, ghi số lần đặt lại.
 - Tiền tính bằng đồng, lưu kiểu số nguyên (`BIGINT`) để không lệch do số thực; giá lệnh nhập theo nghìn đồng như phần còn lại của app (`61,00`).
 
@@ -194,7 +194,7 @@ Người dùng chốt ngày 22/11/2026:
 |---|---|
 | Trang Giả lập mua bán cũ (#60) | Bỏ khỏi giao diện, dữ liệu giữ trong database. Lúc đầu chốt đổi tên thành tab Vị thế nhập tay, bỏ cùng ngày sau khi xem lại mockup |
 | Cách khớp ở giai đoạn 1 | Tạm thời sau phiên theo nến 1 phút; khớp trong phiên chờ thỏa thuận dữ liệu với DNSE |
-| Vốn, phí, thuế, thanh khoản | 500.000.000 đồng; phí 0,15% mỗi chiều; thuế bán 0,1%; khớp tối đa 10% khối lượng mỗi phút |
+| Vốn, phí, thuế, thanh khoản | 100.000.000 đồng (sửa ngày 22/11/2026, trước là 500.000.000 đồng); phí 0,15% mỗi chiều; thuế bán 0,1%; khớp tối đa 10% khối lượng mỗi phút |
 | Lô lẻ, lệnh MP, lệnh điều kiện | Chưa làm |
 | Tiền bán | Tạm thời chờ T+2 như đặc tả, chưa cho mua ngay bằng tiền bán |
 | Phân quyền | Mọi người dùng, không phân gói |
