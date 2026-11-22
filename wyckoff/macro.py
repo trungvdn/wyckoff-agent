@@ -16,7 +16,7 @@ from __future__ import annotations
 import calendar
 import json
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from typing import Iterable, Iterator
 
@@ -116,6 +116,9 @@ class Observation:
     source: str
     published: str | None = None   # None: chưa biết, `MacroStore.save` điền theo quy tắc ở docstring module
     published_est: bool = False
+    # Ngày (chặn dưới) của bài nguồn chứa số này khi không biết ngày công bố chính xác (báo cáo Cục Thống kê: ngày 01
+    # của tháng trong đường dẫn bài). Chỉ dùng để số của bài cũ không sửa được số đã lưu từ bài mới hơn.
+    reported: str | None = None
 
 
 def period_end(year: int, month: int) -> str:
@@ -157,7 +160,9 @@ class MacroStore:
         """Ghi quan sát mới hoặc đã sửa; trùng số mới nhất của kỳ thì bỏ qua.
 
         `fetched` là ngày lấy về (YYYY-MM-DD). Quan sát chưa có ngày công bố: dựng lịch sử thì ước tính, đồng bộ
-        hằng ngày thì lấy `fetched`. Một kỳ không được có ngày công bố trước dòng mới nhất đã lưu của nó.
+        hằng ngày thì lấy `fetched`. Một kỳ không được có ngày công bố trước dòng mới nhất đã lưu của nó. Số chỉ sửa
+        được dòng đã lưu khi ngày nguồn ghi nhận nó (`published`, hoặc `reported` của bài nguồn) sau ngày công bố của
+        dòng đó; quan sát không có cả hai (đồng bộ hằng ngày gặp số khác) coi như mới công bố hôm nay.
         """
         report = SaveReport()
         with self._connect(write=True) as c:
@@ -165,15 +170,16 @@ class MacroStore:
             for obs in observations:
                 if obs.series not in SERIES:
                     raise ValueError(f"chuỗi lạ: {obs.series}")
+                source_day = obs.published or obs.reported   # ngày nguồn ghi nhận số này, nếu biết
                 if obs.published is None:
-                    obs = estimate_published(obs) if backfill else Observation(
-                        obs.series, obs.period, obs.value, obs.source, fetched, False)
+                    obs = estimate_published(obs) if backfill else replace(obs, published=fetched, published_est=False)
                 last = c.execute("SELECT value, published FROM macro_observations WHERE series = ? AND period = ? "
                                  "ORDER BY published DESC LIMIT 1", (obs.series, obs.period)).fetchone()
                 if last is None:
                     published, est = obs.published, obs.published_est
-                elif abs(last[0] - obs.value) < 1e-9 or backfill:
-                    # cùng số, hoặc dựng lịch sử gặp kỳ đã có: giữ số đã lưu, không viết lại quá khứ
+                elif abs(last[0] - obs.value) < 1e-9 or backfill or (source_day and source_day <= last[1]):
+                    # cùng số; dựng lịch sử gặp kỳ đã có; hoặc số từ bài nguồn không mới hơn dòng đã lưu (báo cáo cũ
+                    # còn số lần công bố đầu, bảng nhập tay đã có dòng sửa mới hơn): giữ số đã lưu, không viết lại quá khứ
                     report.unchanged += 1
                     continue
                 else:

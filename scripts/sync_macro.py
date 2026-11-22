@@ -30,6 +30,11 @@ Ngày công bố: tỷ giá trung tâm lấy ngày áp dụng của NHNN; lãi s
 bằng cuối kỳ cộng độ trễ công bố của chuỗi (`wyckoff/macro.py`). Kỳ đã có mà số khác: đồng bộ hằng ngày ghi thêm
 dòng công bố mới, `--backfill` giữ số đã lưu.
 
+Nguồn `imf` chạy cả hằng ngày (từ năm trước) ở chế độ chỉ lấp kỳ còn trống như `--backfill`: kỳ đã có số (Cục
+Thống kê, NHNN) giữ nguyên, kỳ trống (tỷ giá trung tâm giữa số IMF mới nhất và ngày bắt đầu đồng bộ NHNN) tự có khi
+IMF cập nhật, ngày công bố ước tính. Cục Thống kê: danh sách bài lấy từ sitemap của nso.gov.vn gộp với trang danh
+sách (báo cáo quý có khi không hiện trên trang danh sách), hằng ngày đọc 3 bài mới nhất.
+
 Nguồn `lich` (chạy hằng ngày) lấy lịch phát hành FRED của CPI và thất nghiệp Mỹ từ `BACK` ngày trước tới các ngày sắp
 tới chưa có số, thay lịch đã lưu từ ngày đó (FRED dời ngày thì ngày cũ bị bỏ) vào bảng `macro_calendar`. Họp FOMC và
 lịch ước tính của Cục Thống kê, PMI tính trong `wyckoff/macro_calendar.py`, không cần đồng bộ (docs/macro.md#lịch-công-bố).
@@ -56,7 +61,9 @@ from wyckoff.macro_calendar import FRED_RELEASES  # noqa: E402
 from wyckoff.macro_calendar import ITEMS as CALENDAR_ITEMS  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
-DAILY = ("qd", "pmi", "gdp", "wb", "sbv", "nso", "fred", "lich")
+# IMF chạy cả hằng ngày nhưng chỉ lấp kỳ còn trống (FILL_ONLY), đứng trước nguồn Việt Nam để không tạo dòng sửa
+DAILY = ("qd", "pmi", "gdp", "wb", "imf", "sbv", "nso", "fred", "lich")
+FILL_ONLY = {"imf"}
 BACKFILL = ("imf", "wb", "fred", "qd", "pmi", "gdp", "sbv", "nso")   # lịch sử trước, số mới nhất của nguồn Việt Nam sau
 
 
@@ -112,7 +119,8 @@ def main(argv: list[str] | None = None) -> int:
     today = now.date().isoformat()
     start = args.backfill or now.year - 1
     order = args.source or (BACKFILL if args.backfill else DAILY)
-    run = fetchers(start, reports=24 if args.backfill else 1)   # dựng lịch sử: mọi bài trên trang danh sách
+    # dựng lịch sử: mọi bài trong sitemap; hằng ngày: 3 bài mới nhất, tự lấp khi một kỳ bị lỡ (nguồn lỗi, bài đến muộn)
+    run = fetchers(start, reports=24 if args.backfill else 3)
     if args.manual:
         try:
             obs = ms.manual_observation(*args.manual, args.published or today)
@@ -167,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: {len(observations)} kỳ ({detail}), chưa ghi (--dry-run)")
             continue
         try:
-            rep = store.save(observations, fetched=today, backfill=bool(args.backfill))
+            rep = store.save(observations, fetched=today, backfill=bool(args.backfill) or name in FILL_ONLY)
         except DatabaseError as exc:
             failed += 1
             print(f"{name}: LỖI ghi database: {exc}")
