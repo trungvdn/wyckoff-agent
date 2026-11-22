@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 20/11/2026.
+Cập nhật: 22/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -103,6 +103,7 @@ Xếp theo thứ tự làm.
 
 | # | Tính năng | Nội dung | Công sức | Phụ thuộc |
 |---|---|---|---|---|
+| 85 | Đầu tư giả lập | Menu riêng `/dau-tu-gia-lap` thay mục con Giả lập mua bán của Danh mục: tài khoản tiền ảo (đặt lại được), đặt lệnh LO, ATO, ATC kiểm tra lô 100, bước giá, trần sàn, sức mua, phong tỏa tiền và cổ phiếu; khớp theo giá thật của HOSE, HNX, UPCOM, giai đoạn 1 sau phiên bằng nến 1 phút DNSE chỉ từ lúc đặt lệnh, giới hạn theo khối lượng thật; sổ cái, T+2 theo ngày giao dịch, phí và thuế bán, giá vốn bình quân; biểu đồ TradingView Lightweight Charts có dấu lệnh khớp, giá vốn, lệnh chờ; quy tắc bán như #60; đo kích hoạt, quay lại, chuyển sang kết nối DNSE. Trang vị thế nhập tay của #60 bỏ khỏi giao diện, dữ liệu giữ trong database. Khớp trong phiên (`tick.G1`, WebSocket) cần thỏa thuận dữ liệu với DNSE. Kế hoạch chốt ngày 22/11/2026 ([thiết kế](paper-trading.md)) | L | #60, #70, #48 |
 | 84 | Vĩ mô: bản quyền trước giai đoạn 3 | Phần còn lại của #83 ([macro.md](macro.md#thế-giới), [PMI](macro.md#pmi)): bỏ VIX khỏi danh mục hoặc xin CBOE cho phép (chuỗi FRED duy nhất có bản quyền); xin S&P Global đồng ý bằng văn bản cho thẻ PMI (thư nháp đã soạn, chủ hệ thống tự gửi); kiểm tra điều khoản FRED cho mục đích thương mại; S&P 500, giá vàng LBMA, DXY chưa thêm, cần giấy phép trước. Đã làm ngày 22/11/2026: danh sách báo cáo Cục Thống kê qua sitemap (lấp xuất nhập khẩu 09/2026), IMF đồng bộ hằng ngày chỉ lấp kỳ trống (tỷ giá trung tâm), số từ bài cũ không sửa số mới hơn; bỏ tỷ giá ngân hàng thương mại; tín dụng để ngoài trang tới khi có nguồn định kỳ | S | #48 |
 | 15 | Kiểm thử bộ lọc | Mỗi bộ lọc đã lưu có kết quả lịch sử so với nền (phần lưu bộ lọc, lọc thanh khoản, bỏ mã đang giữ đã làm ở #1) | M | #1 |
 | 7 | Độ rộng thị trường và ngành | Mở rộng #16: tỷ lệ mã ở từng giai đoạn, RS theo ngành | M | #1, #16 |

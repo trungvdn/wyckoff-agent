@@ -1,0 +1,201 @@
+# Đầu tư giả lập
+
+Roadmap #85. Menu mới **Đầu tư giả lập**, tách mục con Giả lập mua bán (#60) khỏi Danh mục thành mục riêng ở menu trái. Người dùng có tài khoản tiền ảo, đặt lệnh như ở công ty chứng khoán; lệnh khớp theo giá khớp thật trên HOSE, HNX, UPCOM; cổ phiếu và tiền về theo T+2. Mục tiêu là cho người mới tập đặt lệnh và kỷ luật dòng tiền trước khi đầu tư thật.
+
+Kế hoạch và mockup trình ngày 22/11/2026, người dùng chốt cùng ngày ([Quyết định](#quyết-định)). Mockup vẽ trong phiên Claude Code, chưa đăng; số liệu trong mockup chỉ để minh họa.
+
+Trang chỉ mô tả trạng thái tài khoản ảo và quy tắc bán đạt hay chưa. Không khuyến nghị mua bán, không bảng xếp hạng người dùng hay mã (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
+
+## Mục tiêu sản phẩm
+
+- Chứng minh tính năng giải quyết được nỗi đau của người mới (Product-Market Fit): sợ mất tiền khi chưa quen đặt lệnh, chưa hiểu T+2, bước giá, trần sàn.
+- Mốc: 10.000 – 50.000 người dùng hoạt động, tỷ lệ chuyển sang đầu tư thật cao (kết nối DNSE, #19).
+- Người dùng hoạt động: mở trang hoặc đặt lệnh ít nhất một lần trong 30 ngày.
+
+Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuyển giai đoạn của dự án ([Giai đoạn dự án](roadmap.md#giai-đoạn-dự-án)): hiện đăng ký chỉ bằng mã mời, VM có 1 GiB RAM, các mục bảo mật #23, #78–#82 chưa xong.
+
+## Vị trí
+
+| Tab | Đường dẫn | Nội dung |
+|---|---|---|
+| Tổng quan | `/dau-tu-gia-lap` | Thẻ tài sản, danh mục, form đặt lệnh, lệnh trong ngày |
+| Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
+| Lịch sử | `/dau-tu-gia-lap/lich-su` | Sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt, xuất CSV |
+
+- Mục menu "Đầu tư giả lập" ngang hàng Danh mục; Danh mục bỏ mục con Giả lập mua bán (còn Nắm giữ, Theo dõi, Sổ lệnh DNSE).
+- Trang Giả lập mua bán cũ (#60, vị thế nhập tay) bỏ khỏi giao diện, không chuyển sang menu mới. Bảng `ft_positions`, `ft_rules` giữ trong database, không xóa. `/danh-muc/kiem-tra-quy-tac-ban` chuyển hướng sang `/dau-tu-gia-lap`.
+- Mọi người dùng đã đăng nhập, không phân gói.
+- Màn hẹp dưới 1280px: hàng tab ở đầu trang như Danh mục (#71).
+
+## Giai đoạn
+
+| Giai đoạn | Khớp lệnh | Điều kiện |
+|---|---|---|
+| 1 | Sau phiên, theo nến 1 phút DNSE từ lúc đặt lệnh | Làm ngay |
+| 2 | Trong phiên, từng tick (`tick.G1`), báo khớp qua WebSocket | Thỏa thuận phân phối dữ liệu với DNSE ([Bản quyền dữ liệu](#bản-quyền-dữ-liệu)) |
+| 3 | Như giai đoạn 2, nhiều worker | Hạ tầng production (#81) |
+
+Tài liệu này mô tả chi tiết giai đoạn 1; giai đoạn 2, 3 chỉ ghi hướng làm.
+
+## Tài khoản ảo
+
+- Mỗi người dùng một tài khoản, tạo khi mở trang lần đầu. Vốn ban đầu 500.000.000 đồng (trong config).
+- **Đặt lại vốn:** xóa lệnh, sổ cái, danh mục của tài khoản ảo, cấp lại vốn ban đầu. Cần `{confirm: true}`, ghi số lần đặt lại.
+- Tiền tính bằng đồng, lưu kiểu số nguyên (`BIGINT`) để không lệch do số thực; giá lệnh nhập theo nghìn đồng như phần còn lại của app (`61,00`).
+
+| Số dư | Cách tính |
+|---|---|
+| Tiền mặt | Tổng sổ cái (vốn, mua, bán, phí, thuế) |
+| Phong tỏa | Tiền giữ cho lệnh mua đang chờ: giá đặt × khối lượng còn lại + phí |
+| Tiền chờ về | Tiền bán chưa tới mốc T+2 |
+| Tiền khả dụng (sức mua) | Tiền mặt − phong tỏa − tiền chờ về |
+| Giá trị cổ phiếu | Khối lượng × giá đóng cửa gần nhất trong `cache/` |
+| Tổng tài sản | Tiền mặt + giá trị cổ phiếu |
+
+## Quy tắc đặt lệnh (OMS)
+
+Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size` của #20 (`wyckoff/dnse_trading.py`, `wyckoff/indicators/ticks.py`). Lệnh sai thì trả từng dòng kiểm tra như form lệnh DNSE.
+
+| Kiểm tra | Quy tắc |
+|---|---|
+| Khối lượng | Lô chẵn, bội số của 100. Lô lẻ chưa làm |
+| Bước giá | HOSE: dưới 10.000đ bước 10đ; 10.000 – 49.950đ bước 50đ; từ 50.000đ bước 100đ. HNX, UPCOM: 100đ |
+| Trần, sàn | Giá tham chiếu là giá đóng cửa phiên trước; biên HOSE ±7%, HNX ±10%, UPCOM ±15% (cùng `BANDS` của `wyckoff/realtime.py`). Ngày đầu niêm yết và ngày giao dịch không hưởng quyền lấy giá tham chiếu từ `secdef` của DNSE |
+| Loại lệnh | LO mọi sàn; ATO chỉ HOSE; ATC HOSE, HNX. UPCOM không có ATO, ATC. MP chưa làm ở giai đoạn 1 vì cần giá trong phiên |
+| Lệnh mua | Tiền khả dụng ≥ giá đặt × khối lượng + phí mua. Đủ thì phong tỏa số tiền này. ATO, ATC phong tỏa theo giá trần |
+| Lệnh bán | Cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa) ≥ khối lượng. Đủ thì phong tỏa số cổ phiếu này |
+| Số lệnh | Tối đa 50 lệnh chờ một lúc, chống lạm dụng |
+
+**Phiên áp dụng của lệnh:**
+
+| Lúc đặt (giờ Việt Nam) | Lệnh thuộc phiên |
+|---|---|
+| Ngày giao dịch, trước 9:00 | Phiên hôm đó, khớp từ đầu phiên |
+| Trong giờ giao dịch (9:00 – 11:30, 13:00 – 14:45; UPCOM tới 15:00) | Phiên hôm đó, chỉ khớp với giá từ phút sau lúc đặt |
+| Nghỉ trưa | Phiên hôm đó, khớp từ 13:00 |
+| Sau giờ giao dịch, ngày nghỉ | Phiên giao dịch kế tiếp |
+
+ATO đặt sau 9:15 (HOSE), ATC đặt sau 14:45 thì sang phiên kế tiếp. Lệnh là lệnh trong ngày: chưa khớp hết thì phần còn lại hết hạn cuối phiên, mở phong tỏa. Hủy được lệnh đang chờ; lệnh đã bắt đầu khớp ở giai đoạn 1 chỉ được biết sau phiên, nên hủy trong phiên là hủy phần chưa khớp tính tới lúc hủy.
+
+## Khớp lệnh giai đoạn 1
+
+Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả lập khớp theo giá khớp thật của thị trường. Giai đoạn 1 chạy một lần sau phiên (`scripts/paper_match.py`, sau khi đồng bộ giá):
+
+1. Lấy các mã có lệnh thuộc phiên hôm nay.
+2. Tải nến 1 phút của hôm nay cho từng mã qua DNSE REST `/price/ohlc` (`resolution=1`, cùng cách `RealtimeHub.prime` làm) bằng khóa market data `WYCKOFF_DNSE_MD_*`. Chỉ server dùng, không trả nến phút cho trình duyệt.
+3. Với mỗi lệnh, chỉ xét các nến phút **bắt đầu sau lúc đặt lệnh**. Đây là chỗ chống look-ahead: lệnh đặt lúc 10:30 không được khớp nhờ giá thấp lúc 10:00.
+4. Ghi lệnh khớp vào sổ cái, cập nhật danh mục, mở phong tỏa phần thừa.
+
+| Lệnh | Quy tắc khớp |
+|---|---|
+| ATO | Giá mở cửa của phiên (khớp lệnh định kỳ mở cửa), toàn bộ khối lượng trong giới hạn thanh khoản |
+| ATC | Giá đóng cửa của phiên |
+| LO mua, giá đặt ≥ giá mở của phút đầu tiên được xét | Khớp ngay ở giá mở của phút đó (lệnh "chủ động", không trả cao hơn giá thị trường) |
+| LO mua, chờ | Phút nào có giá thấp nhất **nhỏ hơn** giá đặt thì khớp ở giá đặt. Giá thấp nhất **bằng** giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng ở mức giá đó) |
+| LO bán | Đối xứng: giá đặt ≤ giá mở thì khớp ở giá mở; chờ thì khớp khi giá cao nhất lớn hơn giá đặt, bằng giá đặt thì một phần |
+
+**Mô phỏng thanh khoản:** khối lượng khớp của một lệnh trong một phút không vượt quá 10% khối lượng khớp thật của phút đó (trong config); phần còn lại chuyển sang phút sau, hết phiên thì khớp một phần. Lệnh khớp ở mức giá đặt (giá chạm đúng mức) chỉ lấy tối đa một nửa giới hạn này. Lệnh của nhiều người dùng trên cùng mã không cộng dồn với nhau ở giai đoạn 1: mỗi lệnh xét riêng với khối lượng thật.
+
+**Thiếu dữ liệu:** không tải được nến phút thì thử lại ở lần chạy sau (lịch chạy hai lần sau phiên). Tới đầu phiên kế tiếp vẫn không có thì lệnh hết hạn với lý do "Thiếu dữ liệu khớp", mở phong tỏa. Không khớp bằng nến ngày cho lệnh đặt trong phiên.
+
+Nến phút của DNSE là giá thật chưa điều chỉnh, cùng mặt bằng với giá đặt của hôm nay. Sổ cái lưu giá thật lúc khớp, không đổi khi `cache/` điều chỉnh giá về sau.
+
+## Hạch toán và thanh toán T+2
+
+Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, không sửa). Đặt lệnh, khớp, hủy, hết hạn của cùng một tài khoản chạy tuần tự bằng khóa theo người dùng (`Conn.lock`), trong một transaction Postgres.
+
+| Thời điểm | Mua | Bán |
+|---|---|---|
+| Đặt lệnh | Phong tỏa tiền | Phong tỏa cổ phiếu |
+| Khớp (ngày T) | Trừ tiền (giá khớp × khối lượng + phí), cổ phiếu ở trạng thái Chờ về | Trừ cổ phiếu, tiền (sau phí, thuế) ở trạng thái Chờ về |
+| 13:00 ngày T+2 | Cổ phiếu Khả dụng, bán được từ phiên chiều | Tiền Khả dụng |
+
+- Không có cronjob chuyển trạng thái: mỗi lô cổ phiếu và mỗi khoản tiền bán lưu mốc `available_at`; trạng thái tính lúc đọc, nên không chạy sót hay chạy lặp.
+- T+2 tính theo ngày giao dịch: lịch nghỉ lễ ở `config/holidays.yaml` (thêm mới), cập nhật đầu năm theo thông báo của Sở giao dịch.
+- Mốc 13:00 T+2 (cổ phiếu về sau phiên sáng) theo quy định hiện hành; để trong config nếu quy định đổi.
+
+**Phí và thuế** (trong config `paper`):
+
+| Khoản | Mức |
+|---|---|
+| Phí giao dịch | 0,15% giá trị khớp, mỗi chiều |
+| Thuế thu nhập khi bán | 0,1% giá trị bán |
+
+**Lãi lỗ:** giá vốn bình quân gia quyền (như Nắm giữ, #65), gồm phí mua. Lãi lỗ chưa chốt theo giá đóng cửa gần nhất; lãi lỗ đã chốt trừ phí và thuế bán. Giai đoạn 1 cập nhật sau phiên, giai đoạn 2 cập nhật qua WebSocket.
+
+**Quyền (cổ tức, chia tách):** giai đoạn 1 chưa xử lý. Vị thế giữ qua ngày giao dịch không hưởng quyền mang ghi chú "Chưa tính quyền", vì giá thị trường đã điều chỉnh mà số cổ phiếu, tiền mặt chưa cộng. Xử lý quyền cần dữ liệu sự kiện quyền, để sau.
+
+## Biểu đồ cổ phiếu
+
+Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm một dòng danh mục hay sổ lệnh cũng đổi mã):
+
+- Nến ngày và khối lượng từ `cache/`, như trang Cổ phiếu; khung 3 tháng, 6 tháng, 1 năm.
+- Dấu mua (tam giác lên, dưới nến) và bán (tam giác xuống, trên nến) tại phiên có lệnh khớp của chính người dùng, kèm giá khớp khi rê chuột.
+- Đường ngang: giá vốn bình quân (nét liền), giá đặt của lệnh đang chờ (nét đứt), trần và sàn của phiên.
+- Giai đoạn 1 chỉ có nến đã đóng. Nến đang hình thành trong phiên chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).
+
+Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `PriceChart`, `MarketChart`, `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
+
+Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Charts) khi được TradingView cấp phép: thư viện này không có trên npm, phải đăng ký và được duyệt cho từng dự án, tự host file và viết datafeed. Để đổi gọn, biểu đồ của trang này nằm sau một component bọc (`PaperChart`) nhận dữ liệu nến, dấu khớp, đường giá; phần còn lại của trang không gọi thẳng thư viện.
+
+## Quy tắc bán
+
+Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluate_rule`, chỉ quy tắc tính được từ chuỗi giá). Quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ; hệ thống không tự bán, người dùng tự đặt lệnh bán. Form lệnh Bán hiện trạng thái quy tắc như #77. Cảnh báo "vị thế giả lập đạt quy tắc" (#60) áp dụng cho cả vị thế ở đây, tin chỉ có mã, quy tắc và ngày.
+
+## Đo lường
+
+Bảng `paper_events`: người dùng, ngày, loại sự kiện. Không lưu số tiền, mã hay khối lượng. Không dùng công cụ phân tích bên thứ ba.
+
+| Chỉ số | Định nghĩa |
+|---|---|
+| Kích hoạt | Người dùng có lệnh khớp đầu tiên, tính trên số người mở trang |
+| Hoạt động | Mở trang hoặc đặt lệnh trong 30 ngày |
+| Quay lại | Hoạt động lại sau 7 ngày, 30 ngày kể từ lần đầu |
+| Chuyển đổi | Bấm "Kết nối DNSE" từ trang giả lập; kết nối xong (#19) trong 30 ngày sau |
+
+Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
+
+## Dữ liệu và quyền riêng tư
+
+- Tài khoản ảo, lệnh, danh mục là dữ liệu riêng (`for_user`): không gửi LLM, không vào tin cảnh báo kèm số lượng hay giá.
+- Bảng mới (migration trong module): `paper_accounts`, `paper_orders`, `paper_fills`, `paper_ledger`, `paper_lots`, `paper_rules`, `paper_events`.
+- Đặt lệnh, hủy lệnh là thao tác trong app, không ra ngoài; đặt lại vốn cần `{confirm: true}`.
+
+## Bản quyền dữ liệu
+
+Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realtime (#70) chỉ cho admin vì cho người khác xem là phân phối lại ([broker-dnse.md](broker-dnse.md#nến-realtime-70)).
+
+- Giai đoạn 1: server dùng nến phút để khớp sau phiên, không hiện nến phút hay bảng giá; người dùng chỉ thấy giá khớp của lệnh mình (giá đặt, giá mở cửa, giá đóng cửa, hoặc giá mở của một phút). Vẫn cần hỏi DNSE việc dùng dữ liệu theo cách này cho người dùng khác, gộp vào #48.
+- Giai đoạn 2 (bảng giá, khớp từng tick, báo khớp tức thì) cần thỏa thuận phân phối dữ liệu với DNSE trước khi bật.
+
+## Giai đoạn 2, 3
+
+- **Giai đoạn 2:** mở rộng `RealtimeHub` từ "mã đang xem" sang "mã có lệnh chờ", subscribe `tick.G1` (khối lượng tính theo đơn vị 10 cổ phiếu). Mỗi tick giá `P`, khối lượng `V`: lệnh mua chờ khớp khi `P` < giá đặt, ở giá đặt; `P` bằng giá đặt thì khớp một phần theo `V`; bán đối xứng. Thêm lệnh MP (khớp ở giá khớp gần nhất lúc đặt). Báo khớp và lãi lỗ qua WebSocket. Sổ lệnh chờ giữ trong RAM theo mã, Postgres là nguồn gốc; khởi động lại thì nạp lại từ Postgres.
+- **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Làm cùng #81.
+
+## Các bước
+
+| Bước | Nội dung |
+|---|---|
+| 1. Tài liệu | File này, dòng #85 trong roadmap. Ngày 22/11/2026 |
+| 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt |
+| 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng |
+| 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)) |
+| 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |
+| 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị |
+
+Mỗi bước một PR. Liên quan nhưng khác: #9 Mô phỏng chiến lược là backtest một chiến lược trên dữ liệu lịch sử, không phải tài khoản người dùng tự đặt lệnh.
+
+## Quyết định
+
+Người dùng chốt ngày 22/11/2026:
+
+| Câu hỏi | Quyết định |
+|---|---|
+| Trang Giả lập mua bán cũ (#60) | Bỏ khỏi giao diện, dữ liệu giữ trong database. Lúc đầu chốt đổi tên thành tab Vị thế nhập tay, bỏ cùng ngày sau khi xem lại mockup |
+| Cách khớp ở giai đoạn 1 | Tạm thời sau phiên theo nến 1 phút; khớp trong phiên chờ thỏa thuận dữ liệu với DNSE |
+| Vốn, phí, thuế, thanh khoản | 500.000.000 đồng; phí 0,15% mỗi chiều; thuế bán 0,1%; khớp tối đa 10% khối lượng mỗi phút |
+| Lô lẻ, lệnh MP, lệnh điều kiện | Chưa làm |
+| Tiền bán | Tạm thời chờ T+2 như đặc tả, chưa cho mua ngay bằng tiền bán |
+| Phân quyền | Mọi người dùng, không phân gói |
+| Biểu đồ | TradingView Lightweight Charts; đổi sang Advanced Charts khi được cấp phép |
