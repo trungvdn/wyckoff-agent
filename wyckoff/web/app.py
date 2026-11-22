@@ -64,7 +64,8 @@ from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fi
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
-                                  exchange_of, is_sandbox, parse_order, parse_orders, to_vnd)
+                                  day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
+                                  parse_orders, to_vnd)
 from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
                                   PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
@@ -187,6 +188,13 @@ class DnseOrderBody(BaseModel):
 
 
 class DnsePlaceBody(DnseOrderBody):
+    confirm: Literal[True]
+
+
+class DnseLimitsBody(BaseModel):
+    """Giới hạn an toàn (#76), đồng; null là bỏ trần. Tăng hoặc bỏ trần cần xác nhận lại (#78)."""
+    order_max_vnd: int | None = Field(default=None, gt=0, le=1_000_000_000_000)
+    daily_max_vnd: int | None = Field(default=None, gt=0, le=1_000_000_000_000)
     confirm: Literal[True]
 
 
@@ -1567,15 +1575,27 @@ def create_app(settings: Settings | None = None,
                 "account_no": link.account_no if link else None,
                 "token_expires": token[1].astimezone(ZoneInfo(cfg.data.timezone)).isoformat(timespec="seconds") if token else None}
 
+    def used_today(client: DnseTradingClient, account_no: str, exclude_id: str | None = None) -> int | None:
+        """Giá trị lệnh đã dùng hôm nay theo sổ lệnh DNSE (#76); không đọc được thì None (trần trong ngày chặn lệnh)."""
+        try:
+            return day_value_vnd(parse_orders(client.orders(account_no)), exclude_id)
+        except DnseError:
+            return None
+
     def order_check(client: DnseTradingClient, account_no: str, symbol: str, side: str, price: float,
-                    quantity: int) -> dict[str, Any]:
-        """Kiểm tra trước khi gửi: lô 100, bước giá, trần/sàn (khi DNSE có `secdef`), sức mua/bán; gói tiền mặt."""
+                    quantity: int, replacing: str | None = None) -> dict[str, Any]:
+        """Kiểm tra trước khi gửi: lô 100, bước giá, trần/sàn (khi DNSE có `secdef`), sức mua/bán; gói tiền mặt; giới hạn an
+        toàn (#76): trần một lệnh, trần trong ngày, ngoài Sandbox bắt buộc đặt. `replacing`: lệnh đang sửa, không tính giá
+        trị cũ của nó vào tổng ngày."""
         package = cash_package(trading_call(lambda: client.loan_packages(account_no, symbol)))
         if package is None:
             raise CodedError(409, f"Không tìm thấy gói giao dịch tiền mặt cho {symbol} trên DNSE.", "dnse_no_cash_package")
         secdef = trading_call(lambda: client.secdef(symbol))
         ppse = trading_call(lambda: client.ppse(account_no, symbol, int(package["id"]), to_vnd(price)))
-        checks = check_order(side, price, quantity, secdef=secdef, ppse=ppse)
+        limits = my_broker().limits()
+        used = used_today(client, account_no, replacing) if limits.daily_max_vnd is not None else 0
+        checks = check_order(side, price, quantity, secdef=secdef, ppse=ppse) + limit_checks(
+            to_vnd(price) * quantity, used, limits.order_max_vnd, limits.daily_max_vnd, required=not trading_sandbox)
         return {"symbol": symbol, "side": side, "price": price, "quantity": quantity, "value": round(price * quantity, 3),
                 "checks": checks, "blocked": blocked(checks), "exchange": exchange_of(secdef),
                 "reference": position_price(secdef.get("basicPrice")) if secdef else None,
@@ -1617,6 +1637,33 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/broker/dnse/trading")
     def dnse_trading_status() -> dict[str, Any]:
         return trading_status()
+
+    def limits_view() -> dict[str, Any]:
+        limits = my_broker().limits()
+        used = None
+        if my_broker().link() is not None and limits.daily_max_vnd is not None:
+            used = used_today(trading_client(), trading_account())
+        return {"order_max_vnd": limits.order_max_vnd, "daily_max_vnd": limits.daily_max_vnd, "updated_at": limits.updated_at,
+                "used_today_vnd": used, "required": not trading_sandbox, "complete": limits.complete}
+
+    @app.get("/api/broker/dnse/limits")
+    def dnse_limits() -> dict[str, Any]:
+        require_trading()
+        return limits_view()
+
+    @app.put("/api/broker/dnse/limits")
+    def dnse_set_limits(body: DnseLimitsBody, request: Request) -> dict[str, Any]:
+        """Giảm trần thì ghi ngay; tăng hoặc bỏ trần (null) cần xác nhận lại trong 10 phút qua (#78)."""
+        user = require_trading()
+        throttle(f"dnse-limits:{user}", 10, 300, "Đổi giới hạn quá nhiều lần.")
+        old = my_broker().limits()
+
+        def raises(before: int | None, after: int | None) -> bool:
+            return before is not None and (after is None or after > before)
+        if raises(old.order_max_vnd, body.order_max_vnd) or raises(old.daily_max_vnd, body.daily_max_vnd):
+            require_recent(request)
+        my_broker().set_limits(body.order_max_vnd, body.daily_max_vnd, vn_stamp())
+        return limits_view()
 
     @app.post("/api/broker/dnse/otp")
     def dnse_send_otp(body: ConfirmBody) -> dict[str, Any]:
@@ -1679,7 +1726,7 @@ def create_app(settings: Settings | None = None,
         token = token_value()
         row = find_open_order(client, account_no, order_id)
         side = row["side"] if row["side"] in SIDES else "buy"
-        check = order_check(client, account_no, row["symbol"], side, body.price, body.quantity)
+        check = order_check(client, account_no, row["symbol"], side, body.price, body.quantity, replacing=order_id)
         failed = [c for c in check["checks"] if c["status"] == "fail" and c["name"] != "power"]   # sức mua đã giữ cho lệnh cũ
         if failed:
             reasons = "; ".join(c["detail"] for c in failed)

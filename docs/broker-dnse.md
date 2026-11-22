@@ -135,6 +135,7 @@ kiểm tra trước khi gửi, sổ lệnh), nhật ký và trading token trong 
 - Chỉ admin (tài khoản chủ hệ thống), tắt mặc định: bật bằng `WYCKOFF_DNSE_TRADING=1`. Base URL không phải Sandbox
   (`sb-openapi...`) thì phải có thêm `WYCKOFF_DNSE_TRADING_LIVE=1`, như cổng PayOS thu tiền thật. Production là việc
   của giai đoạn 3.
+- Ngoài Sandbox phải đặt đủ hai trần của [giới hạn an toàn](#giới-hạn-an-toàn-76) thì mới gửi được lệnh.
 - Chỉ lệnh LO, `marketType=STOCK`, `orderCategory=NORMAL`, gói vay tiền mặt (`initialRate` = 1, trên Sandbox là
   "GD Tiền mặt"). Không có lệnh thị trường, phái sinh, chốt lời/cắt lỗ tự động, đóng hay đảo vị thế.
 - Hệ thống không tự đặt lệnh theo tín hiệu và không gợi ý mua bán. Mỗi lệnh do người dùng nhập, qua bước kiểm tra
@@ -180,6 +181,30 @@ xong sổ lệnh tải lại, lệnh đã dùng hết thì hết nhắc.
   lời nhắc còn đến khi lịch sử đọc được đủ và đồng bộ lại.
 - Trang không tự hỏi DNSE theo chu kỳ: lời nhắc cập nhật khi mở trang, bấm Tải lại, hoặc sau khi đặt, sửa, hủy lệnh.
 
+### Giới hạn an toàn (#76)
+
+Thẻ **Giới hạn an toàn** ở Sổ lệnh có hai trần do chủ tài khoản đặt, nhập theo triệu đồng, lưu theo đồng ở bảng
+`user_trading_limits` (`order_max_vnd`, `daily_max_vnd`, NULL là chưa đặt):
+
+| Trần | Mục kiểm tra | Tính |
+|---|---|---|
+| Một lệnh | `order_cap` | Giá đặt × khối lượng của lệnh đang đặt, hoặc của lệnh sau khi sửa |
+| Trong ngày | `daily_cap` | Giá trị đã dùng hôm nay cộng lệnh này |
+
+**Giá trị đã dùng hôm nay** lấy từ sổ lệnh DNSE trong ngày (`day_value_vnd`), nên lệnh đặt trong app DNSE cũng được
+tính: giá đặt × (đã khớp + còn chờ) của mọi lệnh mua và bán. Lệnh bị từ chối và phần đã hủy chưa khớp không tính. Sửa
+lệnh thì bỏ giá trị cũ của chính lệnh đó rồi cộng giá trị mới.
+
+- Hai mục nằm trong `check_order` cùng lô, bước giá, trần/sàn, sức mua (`limit_checks`). Mục `fail` thì lệnh không
+  được gửi tới DNSE (400 `dnse_order_blocked`, nhật ký ghi lỗi), cả khi đặt từ Sổ lệnh và từ trang Cổ phiếu (#72).
+  Khi sửa lệnh, chỉ mục sức mua được bỏ qua như trước.
+- **Ngoài Sandbox chưa đặt đủ hai trần thì mọi lệnh bị chặn** ("Chưa đặt giới hạn an toàn"). Trên Sandbox chưa đặt thì
+  hai mục là `unknown`, vẫn đặt được.
+- Không đọc được sổ lệnh để tính tổng ngày thì `daily_cap` là `fail`: thiếu dữ liệu thì chặn.
+- Giảm trần ghi ngay. **Tăng hoặc bỏ trần** cần xác nhận lại bằng mật khẩu hoặc mã hai lớp trong 10 phút qua (#78);
+  hộp sửa hỏi thêm ô này khi server trả `reauth_required`.
+- Chỉ admin, cùng điều kiện với Sổ lệnh.
+
 **Báo lệnh khớp (#75):** bật ở trang Thông báo thì `scripts/notify_fills.py` hỏi sổ lệnh 2 phút một lần trong giờ giao
 dịch và nhắn khi lệnh khớp một phần, khớp hết hay bị từ chối; tin không có số lượng hay giá
 ([alerts.md](alerts.md#lệnh-dnse-khớp)). Không cần OTP, cũng không cần bật đặt lệnh.
@@ -194,6 +219,7 @@ dịch và nhắn khi lệnh khớp một phần, khớp hết hay bị từ ch�
 | GET | `/api/broker/dnse/orders` | `{orders, unsynced_count, log, status}`: sổ lệnh hôm nay (giá nghìn đồng, giờ Việt Nam), mỗi lệnh có `unsynced` (số cổ phiếu khớp chưa đồng bộ, #74), và 50 dòng nhật ký mới nhất |
 | PUT | `/api/broker/dnse/orders/{id}` | `{price, quantity, confirm: true}`: sửa lệnh còn mở; mã và chiều lấy lại từ sổ lệnh DNSE |
 | POST | `/api/broker/dnse/orders/{id}/cancel` | `{confirm: true}`: hủy lệnh còn mở; lệnh đã đóng thì 409 `dnse_order_closed` |
+| GET, PUT | `/api/broker/dnse/limits` | Giới hạn an toàn (#76): `{order_max_vnd, daily_max_vnd, updated_at, used_today_vnd, required, complete}`; PUT `{order_max_vnd, daily_max_vnd, confirm: true}` (đồng, null là bỏ trần), tăng hoặc bỏ trần cần xác nhận lại |
 
 Mã lỗi thêm: `dnse_trading_disabled`, `admin_required` (403), `dnse_otp_required`, `dnse_no_cash_package`,
 `dnse_order_closed` (409), `dnse_order_not_found` (404), `dnse_otp_invalid`, `dnse_order_blocked` (400).
@@ -396,6 +422,7 @@ Tắt lại: xóa dòng `WYCKOFF_REALTIME=1` khỏi `.env` trên VM rồi chạy
 - Đặt `WYCKOFF_DATA_KEY` (trên Azure là khóa `wyckoff-data-key` trong Key Vault,
   [deploy.md](deploy.md#khóa-trong-key-vault)). Khóa của server khác khóa trên máy phát triển vì mỗi database có khóa
   riêng. Đặt khóa vào vault rồi chạy `sudo systemctl restart wyckoff-secrets` trước khi deploy.
+- Trước khi bật `WYCKOFF_DNSE_TRADING_LIVE=1`, đặt hai trần ở thẻ Giới hạn an toàn; chưa đặt thì lệnh bị chặn (#76).
 - `WYCKOFF_DNSE_BASE_URL`, `WYCKOFF_DNSE_TRADING`, `WYCKOFF_DNSE_TRADING_LIVE` đặt trong `.env` của VM, không phải bí
   mật. `docker-compose.azure.yml` chuyển ba biến này vào container `api`; container không đọc `.env` của VM, nên
   biến không có trong `environment:` của compose thì không tới được API. Dùng khóa Sandbox thì đặt

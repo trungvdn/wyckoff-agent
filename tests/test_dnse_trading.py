@@ -228,7 +228,8 @@ def test_luong_dat_sua_huy_lenh_tren_sandbox(tmp_path, db_url, monkeypatch, capl
     check = c.post("/api/broker/dnse/orders/check", json=ORDER).json()
     assert check["blocked"] is False and check["value"] == pytest.approx(5410)
     assert check["loan_package"] == {"id": 8386, "name": "GD Tiền mặt"}
-    assert _status(check["checks"]) == {"lot": "ok", "tick": "unknown", "band": "unknown", "power": "ok"}
+    assert _status(check["checks"]) == {"lot": "ok", "tick": "unknown", "band": "unknown", "power": "ok",
+                                      "order_cap": "unknown", "daily_cap": "unknown"}   # Sandbox chưa đặt trần (#76)
 
     r = c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True})            # chưa có OTP
     assert r.status_code == 409 and r.json()["code"] == "dnse_otp_required" and fake.posted() == []
@@ -297,6 +298,8 @@ def test_chi_admin_dat_lenh(tmp_path, db_url, monkeypatch):
     r = c.post("/api/broker/dnse/orders/check", json=ORDER)
     assert r.status_code == 403 and r.json()["code"] == "admin_required"
     assert c.get("/api/broker/dnse/orders").status_code == 403
+    assert c.get("/api/broker/dnse/limits").status_code == 403                         # #76
+    assert c.put("/api/broker/dnse/limits", json={"order_max_vnd": 1, "confirm": True}).status_code == 403
     assert fake.posted() == []
 
 
@@ -328,3 +331,111 @@ def test_so_lenh_nhac_lenh_khop_chua_dong_bo(tmp_path, db_url, monkeypatch):
     assert {o["id"]: o["unsynced"] for o in book["orders"]} == {"901": 0, "902": 100}
     assert book["unsynced_count"] == 1
     assert store.for_user("nguoi-khac").used_fills() == {}
+
+
+# ------------------------------------------------------------------ giới hạn an toàn (#76)
+
+def _token(c) -> None:
+    assert c.post("/api/broker/dnse/trading-token", json={"otp_type": "email", "passcode": OTP, "confirm": True}).status_code == 200
+
+
+def test_gia_tri_da_dung_trong_ngay_va_muc_kiem_tra():
+    from wyckoff.dnse_trading import day_value_vnd, limit_checks
+    orders = parse_orders([
+        {"id": 1, "orderStatus": "Filled", "price": 27000, "fillQuantity": 300, "leaveQuantity": 0},           # 8,1 triệu
+        {"id": 2, "orderStatus": "New", "price": 10000, "fillQuantity": 0, "leaveQuantity": 100},              # 1 triệu
+        {"id": 3, "orderStatus": "Rejected", "price": 99000, "fillQuantity": 0, "leaveQuantity": 10000},       # không tính
+        {"id": 4, "orderStatus": "Canceled", "price": 50000, "fillQuantity": 100, "leaveQuantity": 0,
+         "canceledQuantity": 900},                                                                             # chỉ 100 đã khớp
+    ])
+    assert day_value_vnd(orders) == 8_100_000 + 1_000_000 + 5_000_000
+    assert day_value_vnd(orders, exclude_id="1") == 6_000_000
+    assert _status(limit_checks(5_000_000, 0, None, None, required=False)) == {"order_cap": "unknown", "daily_cap": "unknown"}
+    assert _status(limit_checks(5_000_000, 0, None, None, required=True)) == {"order_cap": "fail", "daily_cap": "fail"}
+    assert _status(limit_checks(5_000_000, 9_000_000, 5_000_000, 14_000_000, required=True)) == {"order_cap": "ok", "daily_cap": "ok"}
+    assert _status(limit_checks(5_000_001, 9_000_000, 5_000_000, 14_000_000, required=True))["order_cap"] == "fail"
+    assert _status(limit_checks(5_000_000, 9_000_001, 5_000_000, 14_000_000, required=True))["daily_cap"] == "fail"
+    assert _status(limit_checks(1, None, 5_000_000, 14_000_000, required=False))["daily_cap"] == "fail"   # không đọc được sổ lệnh
+
+
+def test_vuot_tran_thi_khong_gui_dnse(tmp_path, db_url, monkeypatch):
+    from tests.test_auth import PASSWORD
+    c, _, fake = app_client(tmp_path, db_url, monkeypatch)
+    _token(c)
+    # Lệnh đặt trong app DNSE (8,1 triệu) và lệnh bị từ chối (không tính)
+    fake.orders = [{"id": 800, "symbol": "FPT", "side": "NB", "orderType": "LO", "orderStatus": "Filled", "price": 27000,
+                    "quantity": 300, "fillQuantity": 300, "leaveQuantity": 0, "canceledQuantity": 0, "accountNo": "0001",
+                    "createdDate": "2026-11-20T02:10:00Z"},
+                   {"id": 801, "symbol": "VNM", "side": "NB", "orderType": "LO", "orderStatus": "Rejected", "price": 99000,
+                    "quantity": 9000, "fillQuantity": 0, "leaveQuantity": 9000, "canceledQuantity": 0, "accountNo": "0001",
+                    "createdDate": "2026-11-20T02:11:00Z"}]
+    r = c.put("/api/broker/dnse/limits", json={"order_max_vnd": 5_000_000, "daily_max_vnd": 12_000_000, "confirm": True})
+    assert r.status_code == 200 and r.json()["used_today_vnd"] == 8_100_000
+
+    check = c.post("/api/broker/dnse/orders/check", json=ORDER).json()          # 27,05 × 200 = 5,41 triệu
+    assert check["blocked"] is True and _status(check["checks"])["order_cap"] == "fail"
+    r = c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True})
+    assert r.status_code == 400 and r.json()["code"] == "dnse_order_blocked" and fake.posted() == []
+    assert c.get("/api/broker/dnse/orders").json()["log"][0]["result"] == "error"
+
+    # Tăng trần khi đã quá 10 phút từ lúc đăng nhập: cần xác nhận lại; giảm thì không
+    auth = c.app.state.auth
+    real = auth._now
+    auth._now = lambda: real() + 601
+    r = c.put("/api/broker/dnse/limits", json={"order_max_vnd": 6_000_000, "daily_max_vnd": 12_000_000, "confirm": True})
+    assert r.status_code == 403 and r.json()["code"] == "reauth_required"
+    r = c.put("/api/broker/dnse/limits", json={"order_max_vnd": 5_000_000, "daily_max_vnd": None, "confirm": True})
+    assert r.status_code == 403                                                        # bỏ trần cũng là tăng
+    assert c.put("/api/broker/dnse/limits", json={"order_max_vnd": 4_000_000, "daily_max_vnd": 12_000_000,
+                                                  "confirm": True}).status_code == 200
+    assert c.post("/api/auth/reauth", json={"password": PASSWORD}).status_code == 200
+    assert c.put("/api/broker/dnse/limits", json={"order_max_vnd": 6_000_000, "daily_max_vnd": 12_000_000,
+                                                  "confirm": True}).status_code == 200
+
+    check = c.post("/api/broker/dnse/orders/check", json=ORDER).json()          # 8,1 + 5,41 > 12
+    assert _status(check["checks"]) == {**_status(check["checks"]), "order_cap": "ok", "daily_cap": "fail"}
+    assert c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True}).status_code == 400 and fake.posted() == []
+
+    c.put("/api/broker/dnse/limits", json={"order_max_vnd": 9_000_000, "daily_max_vnd": 14_000_000, "confirm": True})
+    r = c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True})
+    assert r.status_code == 200, r.text
+    oid = r.json()["order"]["id"]
+    # Sửa lệnh: bỏ giá trị cũ của chính lệnh đó, cộng giá trị mới (8,1 + 8,115 > 14)
+    r = c.put(f"/api/broker/dnse/orders/{oid}", json={"price": 27.05, "quantity": 300, "confirm": True})
+    assert r.status_code == 400 and r.json()["code"] == "dnse_order_blocked"
+    assert c.put(f"/api/broker/dnse/orders/{oid}", json={"price": 27.05, "quantity": 100, "confirm": True}).status_code == 200
+
+
+def test_ngoai_sandbox_chua_dat_tran_thi_chan(tmp_path, db_url, monkeypatch):
+    c, _, fake = app_client(tmp_path, db_url, monkeypatch, base="https://openapi.dnse.test", live=True)
+    _token(c)
+    assert c.get("/api/broker/dnse/limits").json() == {**c.get("/api/broker/dnse/limits").json(), "required": True,
+                                                        "complete": False, "order_max_vnd": None}
+    check = c.post("/api/broker/dnse/orders/check", json=ORDER).json()
+    assert check["blocked"] is True and {_status(check["checks"])[k] for k in ("order_cap", "daily_cap")} == {"fail"}
+    assert c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True}).status_code == 400 and fake.posted() == []
+    c.put("/api/broker/dnse/limits", json={"order_max_vnd": 10_000_000, "daily_max_vnd": 50_000_000, "confirm": True})
+    assert c.post("/api/broker/dnse/orders", json={**ORDER, "confirm": True}).status_code == 200
+
+
+def test_khong_doc_duoc_so_lenh_thi_chan_tran_ngay(tmp_path, db_url, monkeypatch):
+    c, _, fake = app_client(tmp_path, db_url, monkeypatch)
+    c.put("/api/broker/dnse/limits", json={"order_max_vnd": 10_000_000, "daily_max_vnd": 50_000_000, "confirm": True})
+    inner = fake.send
+
+    def send(method, url, headers, body):
+        if method == "GET" and url.split("?")[0].endswith("/accounts/0001/orders"):
+            return 500, b"{}"
+        return inner(method, url, headers, body)
+    c.app.state.dnse_send = send
+    check = c.post("/api/broker/dnse/orders/check", json=ORDER).json()
+    assert _status(check["checks"])["daily_cap"] == "fail" and check["blocked"] is True
+
+
+def test_gioi_han_tach_nguoi_dung(db):
+    keyring = Keyring.from_values(new_key(), "")
+    a = BrokerStore(db, "an", SecretStore(db, "an", keyring))
+    assert a.limits().complete is False
+    a.set_limits(5_000_000, 20_000_000, "2026-11-22T09:00:00+07:00")
+    assert (a.limits().order_max_vnd, a.limits().daily_max_vnd, a.limits().complete) == (5_000_000, 20_000_000, True)
+    assert a.for_user("binh").limits().order_max_vnd is None
