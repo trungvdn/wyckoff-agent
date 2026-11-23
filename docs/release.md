@@ -24,7 +24,7 @@ Code, giao diện, cấu hình và file compose lên VM bằng workflow **Deploy
 | Giá cổ phiếu (`cache/`) | Không | `scripts/sync_cache.py --host ...` | Không | Không |
 | Khóa học (`docs/wyckoff/`, `data/course/`) | Không | `scripts/sync_course.py --host ...` | Không | Không |
 | Tài khoản, mã mời, gói | Không | Không | `dc exec api python scripts/...` | Không |
-| Lịch quét, cảnh báo (`deploy/wyckoff-scan.*`, `deploy/wyckoff-alerts.*`, `deploy/wyckoff-fills.*` của #75; unit `wyckoff-forward-test.*` đã bỏ, gỡ theo [forward-test.md](forward-test.md#không-có-lịch-chạy)) | Có | Merge PR, chạy workflow Deploy | Chép unit, `daemon-reload` | Không |
+| Lịch quét, cảnh báo (`deploy/wyckoff-scan.*`, `deploy/wyckoff-alerts.*`, `deploy/wyckoff-fills.*` của #75, `deploy/wyckoff-paper.*` của #85; unit `wyckoff-forward-test.*` đã bỏ, gỡ theo [forward-test.md](forward-test.md#không-có-lịch-chạy)) | Có | Merge PR, chạy workflow Deploy | Chép unit, `daemon-reload` | Không |
 
 `dc up -d` chỉ tạo lại container có image hoặc cấu hình đổi. Trong lúc `api` khởi động lại, trang báo lỗi tạm thời và người dùng chỉ cần tải lại.
 

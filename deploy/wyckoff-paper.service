@@ -1,0 +1,14 @@
+# Khớp lệnh Đầu tư giả lập sau phiên trên VM Azure (#85), chạy trong container api đang chạy (dùng khóa market data
+# WYCKOFF_DNSE_MD_* như nến realtime). Kích hoạt bởi wyckoff-paper.timer. Cài đặt: docs/paper-trading.md#job-khớp-sau-phiên.
+#   sudo cp deploy/wyckoff-paper.service deploy/wyckoff-paper.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-paper.timer
+[Unit]
+Description=Wyckoff: khớp lệnh Đầu tư giả lập sau phiên
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/paper_match.py
+TimeoutStartSec=15min

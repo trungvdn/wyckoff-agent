@@ -102,6 +102,37 @@ Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả 
 
 Nến phút của DNSE là giá thật chưa điều chỉnh, cùng mặt bằng với giá đặt của hôm nay. Sổ cái lưu giá thật lúc khớp, không đổi khi `cache/` điều chỉnh giá về sau.
 
+## Job khớp sau phiên
+
+`scripts/paper_match.py` (lõi ở `wyckoff/paper/job.py`, tải nến ở `wyckoff/paper/minutes.py`):
+
+- Gom các (phiên, mã) còn lệnh chờ, chỉ lấy phiên đã đóng cửa quá 5 phút. Mỗi cặp tải nến phút một lần rồi chốt lệnh của mọi người dùng.
+- Tải lỗi, hoặc DNSE trả rỗng, thì lệnh giữ nguyên để lần chạy sau thử lại; tới giờ mở cửa phiên kế tiếp vẫn thiếu thì hết hạn (`no_data`). Lỗi của một mã không chặn các mã khác; lần chạy có mã lỗi thoát mã 1.
+- Chạy lặp an toàn: lệnh đã chốt không xét lại, mỗi lệnh chốt dưới khóa của tài khoản.
+- `--dry-run` tải nến và in số lệnh sẽ khớp hết, khớp một phần, hết hạn của từng mã, không ghi. `--date` giới hạn phiên được chốt. Nhật ký ở `output/paper.log`, không có người dùng, số tiền hay khối lượng.
+
+```bash
+python scripts/paper_match.py --dry-run
+python scripts/paper_match.py
+```
+
+Lịch 15:10 và 16:40 thứ Hai – thứ Sáu; lần 16:40 thử lại mã tải lỗi lúc 15:10.
+
+- VM: `deploy/wyckoff-paper.service` và `.timer`, chạy trong container `api` (dùng khóa `WYCKOFF_DNSE_MD_*` như nến realtime), `Persistent=true` nên VM tắt thì chạy bù khi bật lại.
+
+  ```bash
+  sudo cp deploy/wyckoff-paper.service deploy/wyckoff-paper.timer /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-paper.timer
+  ```
+
+- Windows (máy phát triển):
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute "python" -Argument "scripts\paper_match.py" -WorkingDirectory "C:\Backend Engineer\wyckoff_agent"
+  $trigger = @((New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 15:10), (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 16:40))
+  Register-ScheduledTask -TaskName "Wyckoff Paper Match" -Action $action -Trigger $trigger
+  ```
+
 ## Hạch toán và thanh toán T+2
 
 Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, không sửa). Đặt lệnh, khớp, hủy, hết hạn của cùng một tài khoản chạy tuần tự bằng khóa theo người dùng (`Conn.lock`), trong một transaction Postgres.
@@ -184,7 +215,7 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 | 1. Tài liệu | File này, dòng #85 trong roadmap. Ngày 22/11/2026 |
 | 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt. Xong ngày 24/11/2026: thêm `wyckoff/paper/settings.py` (`config/paper.yaml`, khóa sai thì báo lỗi), phiên áp dụng nằm ở `calendar.session_for`, `tests/test_paper.py` |
 | 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng. Xong ngày 24/11/2026: bỏ bảng `paper_lots` (vị thế tính từ `paper_fills`), đặt lại vốn đóng tài khoản cũ và mở tài khoản mới, giữ lịch sử; `tests/test_paper_store.py` |
-| 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)) |
+| 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)). Xong ngày 24/11/2026: [Job khớp sau phiên](#job-khớp-sau-phiên), `tests/test_paper_job.py` (nến DNSE giả, không gọi mạng) |
 | 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |
 | 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị |
 
