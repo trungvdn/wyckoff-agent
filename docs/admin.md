@@ -18,6 +18,7 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 | Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
 | Lượt dùng và chi phí Agent | 30 ngày gần nhất theo ngày và theo model: lượt hỏi, lần diễn giải, lần gọi API, token, chi phí (cùng số với `scripts/llm_usage.py`) |
 | Nhật ký quản trị | 50 thao tác gần nhất: thời điểm, admin, thao tác, tài khoản, chi tiết |
+| Đầu tư giả lập | 8 tuần gần nhất (#85, [paper-trading.md](paper-trading.md#đo-lường)): người mới, kích hoạt, hoạt động 30 ngày, quay lại sau 7 và 30 ngày; tỷ lệ kích hoạt chung. Chỉ số đếm, không danh sách người dùng |
 
 Số và ngày theo kiểu Việt Nam; chi phí USD hiện 4 chữ số thập phân khi nhỏ hơn 1.
 
@@ -45,7 +46,7 @@ Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản (email ngư�
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log`, `invite_requests` (không có mã), `guest` (`name`, `days`, `code_hours`, hoặc `null`) |
+| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log`, `invite_requests` (không có mã), `guest` (`name`, `days`, `code_hours`, hoặc `null`), `paper` (`weeks[]`, `opened`, `activated`, `activation_pct`, `conversion` luôn `null`) |
 | GET | `/api/admin/users/{login}` | `subscription`, `periods` (mới nhất trước), `orders`, `quota` (như `/api/usage`), `usage` (30 ngày theo ngày); 404 khi không có tài khoản |
 | POST | `/api/admin/users/{login}/lock`, `/unlock` | `{confirm: true}` → `{login, status}`; 422 khi tự khóa mình hoặc khóa admin |
 | POST | `/api/admin/users/{login}/grant` | `{plan_id, days?, confirm: true}` → `{period, subscription}`; 422 khi gói không có |
@@ -55,7 +56,7 @@ Mọi route trả 403 `admin_required` với người không phải admin.
 
 ## Dữ liệu
 
-- `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
+- `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); thẻ Đầu tư giả lập đọc `paper_events` và ngày khớp đầu của từng người (`wyckoff/paper/metrics.py`); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
 - Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`), `target`, `detail` (JSON).
 - Bảng `accounts` thêm cột `last_login` (cập nhật mỗi lần tạo phiên; tài khoản chưa đăng nhập lại sau khi nâng cấp thì để trống).
 

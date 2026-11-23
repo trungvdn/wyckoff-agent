@@ -10,12 +10,19 @@ from dataclasses import asdict
 from datetime import date, datetime
 from typing import Any, Callable, Literal
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, Response
+from pydantic import BaseModel, Field, field_validator
 
+from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
+from wyckoff.forward_test import PRICE_KINDS
+from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import Balance, Order, OrderNotFound, OrderRejected, PaperStore
+from wyckoff.paper.store import MAX_RULES, Balance, Order, OrderNotFound, OrderRejected, PaperStore
+from wyckoff.portfolio import Rule
+
+RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
+CheckRule = Callable[[str, "float | None", float, int, int], "float | None"]   # kiểm tra, chuẩn hóa giá trị quy tắc
 
 CHART_BARS = 260          # khoảng 1 năm phiên
 MAX_QTY = 10_000_000
@@ -31,6 +38,22 @@ class PaperOrderBody(BaseModel):
 
 class PaperConfirm(BaseModel):
     confirm: Literal[True]
+
+
+class PaperRuleBody(BaseModel):
+    """Quy tắc bán của một mã trong tài khoản ảo: cùng trường với quy tắc ở Nắm giữ, chỉ loại tính từ chuỗi giá."""
+    symbol: str = Field(min_length=1, max_length=10)
+    kind: str = Field(max_length=32)
+    value: float | None = None
+    side: Literal["profit", "loss"] | None = None
+    vol_min: float = Field(default=0.0, ge=0)
+    min_sessions: int = Field(default=1, ge=1)
+    period: int = Field(default=0, ge=0)
+
+    @field_validator("period", mode="before")
+    @classmethod
+    def _no_period(cls, v: Any) -> Any:
+        return 0 if v is None else v
 
 
 def _quote_dict(q: Quote) -> dict[str, Any]:
@@ -68,8 +91,21 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
                  holidays: frozenset[date], bars: Callable[[str], list[dict[str, Any]]],
                  closes: CloseSource, secdef: Callable[[], SecdefSource],
                  throttle: Callable[[str, int, int, str], None], current_user: Callable[[], str],
-                 clean_symbol: Callable[[str], str]) -> APIRouter:
+                 clean_symbol: Callable[[str], str], rule_bars: RuleBars, catalog: Callable[[], list[dict[str, Any]]],
+                 sma_periods: tuple[int, int], check_rule: CheckRule, rule_side: Callable[[str, str | None], str],
+                 csv_file: Callable[[bytes, str], Response]) -> APIRouter:
     r = APIRouter()
+
+    def rule_state(sym: str, bal: Balance, rules: list[Rule]) -> dict[str, Any]:
+        """Trạng thái quy tắc của một mã; không có quy tắc thì không tải giá. Mã lỗi dữ liệu thì chỉ có tên quy tắc."""
+        pos = bal.positions.get(sym)
+        if not rules:
+            return {"rules": [], "exit": NO_EXIT, "as_of": None, "held": bool(pos and pos.quantity)}
+        try:
+            rows = rule_bars(sym, pos.opened) if pos and pos.opened else []
+        except Exception:  # noqa: BLE001 - mã mất dữ liệu: không chặn cả trang
+            rows = []
+        return rule_rows(pos, rules, rows, catalog(), sma_periods)
 
     def last_close(sym: str) -> float | None:
         try:
@@ -88,12 +124,19 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
     def paper_overview() -> dict[str, Any]:
         mine, now = my_store(), clock()
         acc = mine.account(now)
+        mine.log_event("open", now)
         bal = mine.balance(now)
         orders = mine.orders(limit=100)
         today = now.date().isoformat()
         recent = [_order_dict(o) for o in orders if o.status == "pending" or o.placed_at[:10] == today
                   or (o.closed_at or "")[:10] == today]
-        return {**summary(bal, acc.capital, last_close), "account": asdict(acc), "resets": mine.resets(),
+        out = summary(bal, acc.capital, last_close)
+        rules = mine.rules(now)
+        for row in out["positions"]:     # nhãn Chốt lãi / Chốt lỗ của mã đang giữ
+            mine_rules = [x for x in rules if x.symbol == row["symbol"]]
+            state = rule_state(row["symbol"], bal, mine_rules) if row["quantity"] else None
+            row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT)
+        return {**out, "account": asdict(acc), "resets": mine.resets(),
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "config": {"fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct, "liquidity_pct": cfg.liquidity_pct,
                            "max_open_orders": cfg.max_open_orders, "settle_days": cfg.settle_days,
@@ -115,11 +158,12 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
     def paper_place(body: PaperOrderBody) -> dict[str, Any]:
         throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
         q = get_quote(clean_symbol(body.symbol), body.kind)
+        mine, now = my_store(), clock()
         try:
-            o = my_store().place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
-                                 ref_k=q.ref_k, now=clock())
+            o = mine.place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity, ref_k=q.ref_k, now=now)
         except OrderRejected as exc:
             raise HTTPException(422, str(exc)) from None
+        mine.log_event("order", now)
         return _order_dict(o)
 
     @r.delete("/api/paper/orders/{order_id}")
@@ -152,9 +196,45 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
 
     @r.post("/api/paper/reset")
     def paper_reset(body: PaperConfirm) -> dict[str, Any]:
-        mine = my_store()
-        acc = mine.reset(clock())
+        mine, now = my_store(), clock()
+        acc = mine.reset(now)
+        mine.log_event("reset", now)
         return {"account": asdict(acc), "resets": mine.resets()}
+
+    # Quy tắc bán (#85 bước 6): gắn với mã trong tài khoản ảo đang mở; đặt lại vốn thì bắt đầu trống
+    @r.get("/api/paper/rules/{symbol}")
+    def paper_rules(symbol: str) -> dict[str, Any]:
+        sym = clean_symbol(symbol)
+        mine, now = my_store(), clock()
+        state = rule_state(sym, mine.balance(now), mine.rules(now, sym))
+        return {"symbol": sym, **state, "max": MAX_RULES, "catalog": price_catalog(catalog())}
+
+    @r.post("/api/paper/rules", status_code=201)
+    def paper_add_rule(body: PaperRuleBody) -> dict[str, Any]:
+        sym = clean_symbol(body.symbol)
+        if body.kind not in PRICE_KINDS:
+            raise HTTPException(422, "Loại quy tắc này chưa dùng được ở Đầu tư giả lập (cần dữ liệu cấu trúc hoặc chỉ số).")
+        value = check_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
+        rule = Rule(0, sym, body.kind, value, rule_side(body.kind, body.side), False, body.vol_min, body.min_sessions,
+                    body.period)
+        try:
+            return asdict(my_store().add_rule(rule, clock()))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @r.delete("/api/paper/rules/{rule_id}", status_code=204)
+    def paper_delete_rule(rule_id: int) -> None:
+        if not my_store().delete_rule(rule_id):
+            raise HTTPException(404, "Không có quy tắc này.")
+
+    # Xuất CSV (#66): chỉ tài khoản ảo đang mở của người đang đăng nhập; tên file không có dữ liệu
+    @r.get("/api/paper/export/orders")
+    def paper_export_orders() -> Response:
+        return csv_file(paper_orders_csv(my_store().orders(limit=10_000)), "dau-tu-gia-lap-so-lenh")
+
+    @r.get("/api/paper/export/fills")
+    def paper_export_fills() -> Response:
+        return csv_file(paper_fills_csv(list(reversed(my_store().fills()))), "dau-tu-gia-lap-lenh-khop")
 
     @r.get("/api/paper/chart/{symbol}")
     def paper_chart(symbol: str) -> dict[str, Any]:

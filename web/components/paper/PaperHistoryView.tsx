@@ -1,5 +1,7 @@
 // Tab Lịch sử của Đầu tư giả lập (#85): sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt của tài khoản ảo hiện tại.
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { ExportLink } from "@/components/forward/ForwardTestView";
+import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { PAPER_EXPORT_FILLS } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtMillion, fmtPrice, fmtVnd } from "@/lib/format";
 import type { PaperHistory } from "@/lib/types";
 import { LEDGER, SIDE } from "./labels";
@@ -24,7 +26,10 @@ export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
         <p className="m-0 text-xs text-muted">Sau phí mua, phí bán và thuế bán, tính trên giá vốn bình quân. Tài khoản mở ngày {fmtDate(d.account.created)}.</p>
       </Card>
       <Card labelledBy="paper-fills-h">
-        <Eyebrow id="paper-fills-h">Lệnh đã khớp</Eyebrow>
+        <CardHeader>
+          <Eyebrow id="paper-fills-h">Lệnh đã khớp</Eyebrow>
+          {fills.length > 0 && <ExportLink compact href={PAPER_EXPORT_FILLS} title="Tải lệnh đã khớp kèm phí, thuế, dạng CSV" />}
+        </CardHeader>
         {fills.length === 0 ? <p className="m-0 text-sm text-muted">Chưa có lệnh khớp.</p> : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-sm">

@@ -6,7 +6,7 @@ import { useEffect, useId, useMemo, useRef, useState, useTransition, type ReactN
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, decideInviteRequest, getAdminUser, grantPlan, setAccountLocked } from "@/lib/api";
-import { fmtDate, fmtDateTime, fmtInt, fmtUsd, fmtVnd } from "@/lib/format";
+import { fmtDate, fmtDateTime, fmtInt, fmtDec1, fmtUsd, fmtVnd } from "@/lib/format";
 import type { AccountStatus, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, InviteRequest, SubscriptionStatus, UsageRow } from "@/lib/types";
 
 const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có lỗi, thử lại sau.");
@@ -321,6 +321,41 @@ function UsageCard({ data }: { data: AdminData }) {
   );
 }
 
+function ratio(n: number, of: number): string {
+  return of === 0 ? "—" : `${fmtInt(n)}/${fmtInt(of)}`;
+}
+
+function PaperCard({ m }: { m: AdminData["paper"] }) {
+  const weeks = [...m.weeks].reverse(); // mới nhất trước
+  return (
+    <Card labelledBy="admin-paper">
+      <CardHeader>
+        <Eyebrow id="admin-paper">Đầu tư giả lập</Eyebrow>
+        <span className="text-xs text-muted">
+          Kích hoạt {fmtInt(m.activated)}/{fmtInt(m.opened)} người mở trang{m.activation_pct != null ? ` (${fmtDec1(m.activation_pct)}%)` : ""} · chuyển đổi chưa đo
+        </span>
+      </CardHeader>
+      {m.opened === 0 ? (
+        <p className="m-0 py-2 text-muted">Chưa có ai mở trang Đầu tư giả lập.</p>
+      ) : (
+        <Table head={[["Tuần"], ["Mới", true], ["Kích hoạt", true], ["Hoạt động 30 ngày", true], ["Quay lại sau 7 ngày", true], ["Sau 30 ngày", true]]} minWidth={640}>
+          {weeks.map((w) => (
+            <tr key={w.week}>
+              <td className={cx(TD, "font-mono")}>{fmtDate(w.week)}</td>
+              <td className={cx(TD, NUM)}>{fmtInt(w.new)}</td>
+              <td className={cx(TD, NUM)}>{fmtInt(w.activated)}</td>
+              <td className={cx(TD, NUM)}>{fmtInt(w.active_30d)}</td>
+              <td className={cx(TD, NUM)}>{ratio(w.returned_7, w.eligible_7)}</td>
+              <td className={cx(TD, NUM)}>{ratio(w.returned_30, w.eligible_30)}</td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <p className="m-0 text-xs text-muted">Quay lại: trong nhóm người mới của tuần, số người còn hoạt động sau 7, 30 ngày trên số người đã đủ ngày.</p>
+    </Card>
+  );
+}
+
 function logText(e: AdminLogEntry): string {
   if (e.action === "lock") return `khóa ${e.target}`;
   if (e.action === "unlock") return `mở khóa ${e.target}`;
@@ -576,6 +611,7 @@ export function AdminView({ data, self }: { data: AdminData; self: string | null
           <LogCard log={data.log} />
         </div>
         <UsageCard data={data} />
+        {data.paper && <PaperCard m={data.paper} />}
       </main>
       {open && (
         <UserDialog

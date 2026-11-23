@@ -83,9 +83,10 @@ class Sections:
     near: list[str]
     changes: list[str]
     forward: list[str] = field(default_factory=list)   # #64: vị thế giả định đạt quy tắc lần đầu
+    paper: list[str] = field(default_factory=list)     # #85: vị thế Đầu tư giả lập đạt quy tắc lần đầu
 
     def any(self) -> bool:
-        return bool(self.ready_loss or self.ready_profit or self.near or self.changes or self.forward)
+        return bool(self.ready_loss or self.ready_profit or self.near or self.changes or self.forward or self.paper)
 
 
 def build_sections(rows: list[dict[str, Any]], previous: dict[str, dict[str, Any]], include_near: bool = True) -> Sections:
@@ -113,6 +114,13 @@ def forward_lines(signals: list[tuple[str, Any]]) -> list[str]:
             f"{_session(sig.date)}" for sym, sig in signals]
 
 
+def paper_lines(hits: list[tuple[str, str, str, str]]) -> list[str]:
+    """Dòng tin cho vị thế Đầu tư giả lập đạt quy tắc lần đầu (#85): (mã, bên, tên quy tắc, phiên). Chỉ mã, quy tắc và
+    ngày: không số lượng, giá vốn hay lãi lỗ (dữ liệu riêng)."""
+    return [f"{SIDE_ICON.get(side, '')} {sym}  đạt quy tắc {SIDE_NAME.get(side, side)}: {label} · đóng cửa {_session(day)}"
+            for sym, side, label, day in hits]
+
+
 def _session(iso: str | None) -> str:
     return date.fromisoformat(iso).strftime("%d/%m/%Y") if iso else "chưa có dữ liệu"
 
@@ -124,6 +132,7 @@ def format_message(as_of: str | None, sections: Sections, problems: list[str], i
     for title, lines in (("🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ", sections.ready_loss), ("🟢 ĐỦ ĐIỀU KIỆN CHỐT LÃI", sections.ready_profit),
                          ("⚠️ GẦN ĐẠT", sections.near), ("🔄 ĐỔI GIAI ĐOẠN, PHA", sections.changes),
                          ("🧪 GIẢ LẬP MUA BÁN", sections.forward),
+                         ("🎯 ĐẦU TƯ GIẢ LẬP", sections.paper),
                          ("❗ CẦN KIỂM TRA", problems)):
         if lines:
             parts.append("\n".join([title, *lines]))
@@ -221,16 +230,18 @@ class AlertResult:
 def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str], None] | None, *, include_near: bool = True,
                dry_run: bool = False, extra_problems: list[str] | None = None,
                channels: list[Channel] | None = None, forward: list[str] | None = None,
-               forward_as_of: str | None = None) -> AlertResult:
+               forward_as_of: str | None = None, paper: list[str] | None = None) -> AlertResult:
     """So danh mục với trạng thái đã lưu, gửi nếu có gì mới, rồi mới lưu trạng thái.
 
     `send` nhận từng đoạn tin (một nơi nhận); `channels` (#44) gửi cả tin tới các kênh của người dùng, chỉ cần
     một kênh gửi được. Gửi lỗi thì không lưu, để lần chạy sau báo lại. Không có phiên mới (ngày nghỉ, chạy lại trong ngày) thì
     không xét thay đổi, chỉ báo lỗi dữ liệu nếu có. `forward` (#64): dòng vị thế giả định đạt quy tắc, luôn gửi khi có (nơi gọi
     tự đánh dấu đã báo sau khi gửi được); `forward_as_of` là phiên dùng cho tiêu đề khi không có mã nào ở Nắm giữ.
+    `paper` (#85): dòng vị thế Đầu tư giả lập đạt quy tắc, cùng cách như `forward`.
     """
     forward = forward or []
-    if not view["rows"] and not forward:
+    paper = paper or []
+    if not view["rows"] and not forward and not paper:
         return AlertResult("no_holdings")
     rows = enabled_rows(view)
     saved = store.alert_states()
@@ -243,6 +254,7 @@ def run_alerts(view: dict[str, Any], store: PortfolioStore, send: Callable[[str]
     previous = {s: state for s, (state, _) in saved.items()}
     sections = build_sections(ok, previous, include_near) if new_session else Sections([], [], [], [])
     sections.forward = forward
+    sections.paper = paper
     problems = [*(extra_problems or []), *(f"{r['symbol']}: {r['error']}" for r in rows if r["error"])]
     if new_session:
         problems += [f"{r['symbol']}: dữ liệu chỉ đến {_session(r['as_of'])}" for r in ok if r["as_of"] != latest]

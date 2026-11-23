@@ -1,4 +1,4 @@
-"""Đầu tư giả lập (#85) trên tài khoản thử: trang cũ chuyển hướng, đặt lệnh mua DEMO rồi hủy."""
+"""Đầu tư giả lập (#85) trên tài khoản thử: trang cũ chuyển hướng, đặt lệnh mua DEMO rồi hủy, quy tắc bán ở form Bán."""
 from __future__ import annotations
 
 import re
@@ -37,3 +37,21 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     expect(page.get_by_text(re.compile(r"Phong tỏa [1-9]")).first).to_be_visible()
     row.get_by_role("button", name="Hủy").click()
     expect(row.get_by_role("button", name="Hủy")).to_have_count(0)        # hủy ngay, hoặc chờ hủy sau phiên nếu đang trong phiên
+
+
+def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_label("Mã").fill("DEMO")
+    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("button", name="Bán", exact=True).click()
+    rules = page.get_by_role("region", name="Quy tắc bán của DEMO")
+    expect(rules).to_contain_text("Chưa đặt quy tắc bán")
+    rules.get_by_role("button", name="Thêm quy tắc").click()
+    dialog = page.get_by_role("dialog", name="Thêm quy tắc bán")
+    dialog.get_by_label("Mức lỗ (%)").fill("7")
+    dialog.get_by_role("button", name="Lưu").click()
+    expect(rules).to_contain_text("Lỗ quá 7%")
+    expect(rules).to_contain_text("Chưa đạt")
+    rules.get_by_role("button", name="Xóa quy tắc Lỗ quá 7%").click()
+    expect(rules).to_contain_text("Chưa đặt quy tắc bán")

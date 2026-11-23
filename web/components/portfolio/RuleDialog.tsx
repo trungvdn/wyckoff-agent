@@ -87,7 +87,7 @@ function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; li
 /** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
 export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions" | "period"> & { symbol?: string };
 
-export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved }: {
+export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save }: {
   symbols: string[];
   symbol: string;
   rule: RuleDraft | null;
@@ -97,6 +97,8 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   costOf: (symbol: string) => number | null;
   onClose: () => void;
   onSaved: () => void;
+  /** Có: lưu quy tắc mới qua hàm này (Đầu tư giả lập, #85), không có "Đạt là đủ", không xem trước theo Nắm giữ. */
+  save?: (symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions) => Promise<unknown>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -138,7 +140,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const volMin = options?.vol_min ?? 0;
   const minSessions = options?.min_sessions ?? 1;
   const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}|${period ?? 0}`;
-  const canPreview = ready && symbol !== "";
+  const canPreview = ready && symbol !== "" && !save;
 
   useEffect(() => {
     const d = ref.current;
@@ -184,6 +186,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
       return setError(hint);
     }
     void run(() => {
+      if (save) return save(symbol, kind, value, side, options);
       if (ruleSet) return rule ? updateSetRule(ruleSet.id, rule.id, kind, value, side, sufficient, options) : addSetRule(ruleSet.id, kind, value, side, sufficient, options);
       return rule ? updateRule(rule.id, kind, value, side, sufficient, options) : addRule(symbol, kind, value, side, sufficient, options);
     });
@@ -205,7 +208,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
       <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3.5">
         {symbols.length > 0 ? (
           <label className={LABEL}>
-            {ruleSet ? "Xem trước trên mã" : "Mã trong danh mục"}
+            {ruleSet ? "Xem trước trên mã" : save ? "Mã" : "Mã trong danh mục"}
             <select value={symbol} disabled={editing && !ruleSet} onChange={(e) => setSymbol(e.target.value)} className={`${FIELD} font-mono font-semibold [color-scheme:dark]`}>
               {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
             </select>
@@ -252,13 +255,13 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             ))}
           </div>
         </fieldset>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong px-3 py-2.5">
+        {!save && <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong px-3 py-2.5">
           <input type="checkbox" checked={sufficient} onChange={(e) => setSufficient(e.target.checked)} className="mt-0.5 size-[18px] flex-none accent-pos" />
           <span className="flex flex-col">
             <span className="font-semibold">Đạt là đủ</span>
             <span className="text-xs text-muted">Chỉ cần quy tắc này đạt là đủ điều kiện {side === "profit" ? "chốt lãi" : "chốt lỗ"}, bất kể các quy tắc khác trong {ruleSet ? "bộ" : "nhóm"}.</span>
           </span>
-        </label>
+        </label>}
         {needsPeriod && (
           <label className={LABEL}>
             {def?.period_label}

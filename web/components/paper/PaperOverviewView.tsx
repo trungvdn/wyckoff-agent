@@ -4,6 +4,7 @@
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { useCallback, useEffect, useState } from "react";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
+import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
@@ -169,7 +170,10 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                     {d.positions.map((p) => (
                       <tr key={p.symbol} className={cx("border-t border-line", p.symbol === symbol && "bg-raised")}>
                         <td className="py-2 pr-3 font-semibold">
-                          <button type="button" className="cursor-pointer text-fg hover:text-pos" onClick={() => setSymbol(p.symbol)}>{p.symbol}</button>
+                          <span className="flex flex-wrap items-center gap-1.5">
+                            <button type="button" className="cursor-pointer text-fg hover:text-pos" onClick={() => setSymbol(p.symbol)}>{p.symbol}</button>
+                            {p.exit && <RuleBadges row={{ exit: p.exit }} />}
+                          </span>
                         </td>
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">
                           {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
@@ -184,6 +188,9 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                   </tbody>
                 </table>
               </div>
+            )}
+            {d.positions.length > 0 && (
+              <p className="m-0 text-xs text-muted">Nhãn Chốt lãi, Chốt lỗ: có quy tắc bán của mã đang đạt. Đặt quy tắc ở form lệnh, chiều Bán; hệ thống không tự bán.</p>
             )}
           </Card>
         </div>

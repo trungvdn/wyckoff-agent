@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -710,6 +710,22 @@ export function getPaperHistory() {
 export function resetPaper() {
   return request<{ resets: number }>(`${base()}/api/paper/reset`, jsonBody("POST", { confirm: true }));
 }
+
+export function getPaperRules(symbol: string, signal?: AbortSignal) {
+  return request<PaperRules>(`${base()}/api/paper/rules/${enc(symbol)}`, { cache: "no-store", signal });
+}
+
+export function addPaperRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions = NO_RULE_OPTIONS) {
+  return request<unknown>(`${base()}/api/paper/rules`, jsonBody("POST", { symbol, kind, value, side, ...options }));
+}
+
+export function deletePaperRule(id: number) {
+  return request<unknown>(`${base()}/api/paper/rules/${id}`, { method: "DELETE" });
+}
+
+/** Tải CSV (#66): link thường, trình duyệt gửi cookie phiên qua rewrite `/api/*`. */
+export const PAPER_EXPORT_ORDERS = "/api/paper/export/orders";
+export const PAPER_EXPORT_FILLS = "/api/paper/export/fills";
 
 export function getPaperChart(symbol: string, signal?: AbortSignal) {
   return request<PaperChartData>(`${base()}/api/paper/chart/${enc(symbol)}`, { cache: "no-store", signal });

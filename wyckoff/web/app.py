@@ -64,6 +64,7 @@ from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fi
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.paper.calendar import load_holidays
+from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
@@ -1942,7 +1943,9 @@ def create_app(settings: Settings | None = None,
         my_store=lambda: papers.for_user(current_user()), cfg=paper_cfg,
         clock=lambda: app.state.paper_clock() if app.state.paper_clock else datetime.now(tz),
         holidays=paper_holidays, bars=paper_bars, closes=lambda s: view_closes(paper_bars(s)), secdef=paper_secdef,
-        throttle=throttle, current_user=current_user, clean_symbol=_symbol))
+        throttle=throttle, current_user=current_user, clean_symbol=_symbol,
+        rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
+        sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
@@ -2539,6 +2542,7 @@ def create_app(settings: Settings | None = None,
                 "overview": admin_store.overview(users, revenue), "users": users, "revenue": revenue,
                 "usage": {"days": llm_usage.report(30, "day"), "models": llm_usage.report(30, "model")},
                 "plans": [asdict(p) for p in plans], "log": admin_store.log(),
+                "paper": paper_weekly(db, admin_store.today()),
                 "invite_requests": [request_view(r) for r in auth.invite_requests()] if auth.enabled else [],
                 "guest": {"name": guest_plan.name, "days": guest_plan.days, "code_hours": REQUEST_INVITE_HOURS} if guest_plan else None}
 

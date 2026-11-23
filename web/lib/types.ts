@@ -1396,6 +1396,27 @@ export interface AdminData {
   invite_requests: InviteRequest[];
   /** Gói khách mời (#59) cộng cho tài khoản đăng ký bằng mã; null khi plans.yaml không có mục guest. */
   guest: { name: string; days: number; code_hours: number } | null;
+  /** Số đo Đầu tư giả lập theo tuần (#85, docs/paper-trading.md#đo-lường): chỉ số đếm. */
+  paper: PaperMetrics;
+}
+
+export interface PaperMetricsWeek {
+  week: string; // thứ Hai đầu tuần
+  new: number; // mở trang lần đầu trong tuần
+  activated: number; // lệnh khớp đầu tiên trong tuần
+  active_30d: number; // mở trang hoặc đặt lệnh trong 30 ngày tới cuối tuần
+  eligible_7: number;
+  returned_7: number;
+  eligible_30: number;
+  returned_30: number;
+}
+
+export interface PaperMetrics {
+  weeks: PaperMetricsWeek[];
+  opened: number;
+  activated: number;
+  activation_pct: number | null;
+  conversion: null; // chưa đo (#87, #19)
 }
 
 export interface AdminPeriod {
@@ -1693,6 +1714,22 @@ export interface PaperPosition {
   market_value: number;
   unrealized_vnd: number | null;
   realized_vnd: number;
+  /** Số quy tắc bán của mã (#85 bước 6) và nhãn Chốt lãi / Chốt lỗ theo phiên mới nhất */
+  rule_count: number;
+  exit: PaperExit;
+}
+
+export type PaperExit = Record<"profit" | "loss", { ready: boolean; near: boolean }>;
+
+/** Quy tắc bán của một mã trong tài khoản ảo (`/api/paper/rules/{symbol}`). Chưa giữ cổ phiếu thì quy tắc chưa đạt. */
+export interface PaperRules {
+  symbol: string;
+  rules: RuleItem[];
+  exit: PaperExit;
+  as_of: string | null;
+  held: boolean;
+  max: number;
+  catalog: RuleCatalogGroup[];
 }
 
 export interface PaperOverview {

@@ -2,9 +2,10 @@
 
 // Tab Sổ lệnh của Đầu tư giả lập (#85): mọi lệnh của tài khoản ảo hiện tại, lọc theo trạng thái, hủy lệnh chờ.
 import { useEffect, useState } from "react";
+import { ExportLink } from "@/components/forward/ForwardTestView";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
-import { cancelPaperOrder, getPaperOrders } from "@/lib/api";
+import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders } from "@/lib/api";
 import type { PaperOrder } from "@/lib/types";
 import { OrderRows } from "./PaperOverviewView";
 
@@ -48,6 +49,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
       <Card labelledBy="paper-orders-h">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Eyebrow id="paper-orders-h">Sổ lệnh giả lập</Eyebrow>
+          <div className="flex flex-wrap items-center gap-2">
           <div role="group" aria-label="Lọc theo trạng thái" className="flex gap-1">
             {FILTERS.map((f) => (
               <button
@@ -61,6 +63,8 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
                 {f.label}
               </button>
             ))}
+          </div>
+          <ExportLink compact href={PAPER_EXPORT_ORDERS} title="Tải mọi lệnh của tài khoản ảo hiện tại, dạng CSV" />
           </div>
         </div>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}

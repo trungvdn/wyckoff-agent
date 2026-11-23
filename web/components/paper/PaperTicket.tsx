@@ -11,6 +11,7 @@ import { checkPaperOrder, getPaperQuote, placePaperOrder } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
+import { PaperRules } from "./PaperRules";
 
 const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "ATO (mở cửa)", ATC: "ATC (đóng cửa)" };
 
@@ -118,92 +119,96 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
 
   const kinds = quote?.kinds ?? ["LO"];
   return (
-    <form onSubmit={runCheck} className="flex flex-col gap-3" aria-label="Đặt lệnh giả lập">
-      <div role="group" aria-label="Chiều lệnh" className="grid grid-cols-2 gap-1">
-        {(["buy", "sell"] as const).map((s) => (
-          <button
-            key={s}
-            type="button"
-            aria-pressed={side === s}
-            onClick={() => setSide(s)}
-            className={cx("h-11 cursor-pointer rounded-lg border text-sm font-semibold transition-colors",
-              side === s ? (s === "buy" ? "border-pos bg-pos-soft text-pos-hover" : "border-neg bg-neg-soft text-neg") : "border-line-strong text-fg-2 hover:border-muted")}
-          >
-            {s === "buy" ? "Mua" : "Bán"}
-          </button>
-        ))}
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Mã
-          <input className={cx(inputCls, "uppercase")} value={raw} maxLength={10} autoComplete="off"
-            onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
-            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Loại lệnh
-          <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as PaperKind)}>
-            {(["LO", "ATO", "ATC"] as const).map((k) => (
-              <option key={k} value={k} disabled={!kinds.includes(k)}>{KIND_LABEL[k]}</option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Giá (nghìn đồng)
-          <input className={inputCls} inputMode="decimal" value={kind === "LO" ? price : ""} disabled={kind !== "LO"}
-            placeholder={kind === "LO" ? "27,05" : kind} onChange={(e) => setPrice(e.target.value)} />
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted">
-          Khối lượng (lô 100)
-          <input className={inputCls} inputMode="numeric" value={qty} placeholder="100" onChange={(e) => setQty(e.target.value)} />
-        </label>
-      </div>
-      {quote && (
-        <dl className="m-0 grid grid-cols-3 gap-2 text-xs">
-          <div><dt className="text-muted">Tham chiếu</dt><dd className="m-0 font-mono text-event tabular-nums">{fmtPrice(quote.ref)}</dd></div>
-          <div><dt className="text-muted">Trần</dt><dd className="m-0 font-mono text-fg tabular-nums">{fmtPrice(quote.ceiling)}</dd></div>
-          <div><dt className="text-muted">Sàn</dt><dd className="m-0 font-mono text-fg tabular-nums">{fmtPrice(quote.floor)}</dd></div>
-          <p className="col-span-3 m-0 text-muted">
-            {quote.exchange} · phiên {fmtDate(quote.session_day)}, khớp với giá từ {fmtTime(quote.not_before).slice(0, 5)}
-          </p>
-        </dl>
-      )}
-      {quoteError && <p role="alert" className="m-0 text-xs text-neg">{quoteError}</p>}
-      <p className="m-0 text-xs text-muted">
-        {side === "buy"
-          ? <>Sức mua <span className="font-mono text-fg tabular-nums">{fmtVnd(account.available_cash)}</span></>
-          : <>Khả dụng <span className="font-mono text-fg tabular-nums">{fmtInt(pos?.available ?? 0)}</span> cp{pos?.pending ? `, chờ về ${fmtInt(pos.pending)} cp` : ""}</>}
-      </p>
-      {check && (
-        <ul aria-label="Kết quả kiểm tra lệnh" className="m-0 flex list-none flex-col gap-1 p-0 text-xs">
-          {check.checks.map((c) => (
-            <li key={c.name} className="flex gap-2">
-              <span className={cx("w-20 flex-none font-semibold", c.status === "ok" ? "text-pos" : "text-neg")}>{c.status === "ok" ? "Đạt" : "Không đạt"}</span>
-              <span className="text-fg-2">{c.label}: {c.detail}</span>
-            </li>
+    <div className="flex flex-col gap-3">
+      <form onSubmit={runCheck} className="flex flex-col gap-3" aria-label="Đặt lệnh giả lập">
+        <div role="group" aria-label="Chiều lệnh" className="grid grid-cols-2 gap-1">
+          {(["buy", "sell"] as const).map((s) => (
+            <button
+              key={s}
+              type="button"
+              aria-pressed={side === s}
+              onClick={() => setSide(s)}
+              className={cx("h-11 cursor-pointer rounded-lg border text-sm font-semibold transition-colors",
+                side === s ? (s === "buy" ? "border-pos bg-pos-soft text-pos-hover" : "border-neg bg-neg-soft text-neg") : "border-line-strong text-fg-2 hover:border-muted")}
+            >
+              {s === "buy" ? "Mua" : "Bán"}
+            </button>
           ))}
-        </ul>
-      )}
-      {error && <p role="alert" className="m-0 text-xs text-neg">{error}</p>}
-      {note && <p role="status" className="m-0 text-xs text-pos">{note}</p>}
-      <div className="flex flex-wrap gap-2">
-        <Button type="submit" variant="ghost" disabled={busy}>Kiểm tra lệnh</Button>
-        <Button disabled={busy || !check?.ok} onClick={() => setConfirming(true)}>Đặt lệnh</Button>
-      </div>
-      {confirming && check && (
-        <Modal label="Xác nhận lệnh giả lập" onClose={() => setConfirming(false)}>
-          <p className="m-0">
-            {side === "buy" ? "Mua" : "Bán"} {fmtInt(Number(qty.replace(/\./g, "")))} {symbol} · {kind === "LO" ? `giá ${price}` : kind} · phiên {fmtDate(check.quote.session_day)}
-          </p>
-          <p className="m-0 text-muted">
-            {side === "buy" ? `Phong tỏa ${fmtVnd(check.lock_vnd)} (gồm phí) tới khi khớp sau phiên.` : `Phong tỏa ${fmtInt(check.lock_shares)} cổ phiếu tới khi khớp sau phiên.`} Tiền ảo, không phải lệnh thật.
-          </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setConfirming(false)}>Quay lại</Button>
-            <Button disabled={busy} onClick={place}>Xác nhận đặt lệnh</Button>
-          </div>
-        </Modal>
-      )}
-    </form>
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            Mã
+            <input className={cx(inputCls, "uppercase")} value={raw} maxLength={10} autoComplete="off"
+              onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            Loại lệnh
+            <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as PaperKind)}>
+              {(["LO", "ATO", "ATC"] as const).map((k) => (
+                <option key={k} value={k} disabled={!kinds.includes(k)}>{KIND_LABEL[k]}</option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            Giá (nghìn đồng)
+            <input className={inputCls} inputMode="decimal" value={kind === "LO" ? price : ""} disabled={kind !== "LO"}
+              placeholder={kind === "LO" ? "27,05" : kind} onChange={(e) => setPrice(e.target.value)} />
+          </label>
+          <label className="flex flex-col gap-1 text-xs text-muted">
+            Khối lượng (lô 100)
+            <input className={inputCls} inputMode="numeric" value={qty} placeholder="100" onChange={(e) => setQty(e.target.value)} />
+          </label>
+        </div>
+        {quote && (
+          <dl className="m-0 grid grid-cols-3 gap-2 text-xs">
+            <div><dt className="text-muted">Tham chiếu</dt><dd className="m-0 font-mono text-event tabular-nums">{fmtPrice(quote.ref)}</dd></div>
+            <div><dt className="text-muted">Trần</dt><dd className="m-0 font-mono text-fg tabular-nums">{fmtPrice(quote.ceiling)}</dd></div>
+            <div><dt className="text-muted">Sàn</dt><dd className="m-0 font-mono text-fg tabular-nums">{fmtPrice(quote.floor)}</dd></div>
+            <p className="col-span-3 m-0 text-muted">
+              {quote.exchange} · phiên {fmtDate(quote.session_day)}, khớp với giá từ {fmtTime(quote.not_before).slice(0, 5)}
+            </p>
+          </dl>
+        )}
+        {quoteError && <p role="alert" className="m-0 text-xs text-neg">{quoteError}</p>}
+        <p className="m-0 text-xs text-muted">
+          {side === "buy"
+            ? <>Sức mua <span className="font-mono text-fg tabular-nums">{fmtVnd(account.available_cash)}</span></>
+            : <>Khả dụng <span className="font-mono text-fg tabular-nums">{fmtInt(pos?.available ?? 0)}</span> cp{pos?.pending ? `, chờ về ${fmtInt(pos.pending)} cp` : ""}</>}
+        </p>
+        {check && (
+          <ul aria-label="Kết quả kiểm tra lệnh" className="m-0 flex list-none flex-col gap-1 p-0 text-xs">
+            {check.checks.map((c) => (
+              <li key={c.name} className="flex gap-2">
+                <span className={cx("w-20 flex-none font-semibold", c.status === "ok" ? "text-pos" : "text-neg")}>{c.status === "ok" ? "Đạt" : "Không đạt"}</span>
+                <span className="text-fg-2">{c.label}: {c.detail}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {error && <p role="alert" className="m-0 text-xs text-neg">{error}</p>}
+        {note && <p role="status" className="m-0 text-xs text-pos">{note}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="ghost" disabled={busy}>Kiểm tra lệnh</Button>
+          <Button disabled={busy || !check?.ok} onClick={() => setConfirming(true)}>Đặt lệnh</Button>
+        </div>
+        {confirming && check && (
+          <Modal label="Xác nhận lệnh giả lập" onClose={() => setConfirming(false)}>
+            <p className="m-0">
+              {side === "buy" ? "Mua" : "Bán"} {fmtInt(Number(qty.replace(/\./g, "")))} {symbol} · {kind === "LO" ? `giá ${price}` : kind} · phiên {fmtDate(check.quote.session_day)}
+            </p>
+            <p className="m-0 text-muted">
+              {side === "buy" ? `Phong tỏa ${fmtVnd(check.lock_vnd)} (gồm phí) tới khi khớp sau phiên.` : `Phong tỏa ${fmtInt(check.lock_shares)} cổ phiếu tới khi khớp sau phiên.`} Tiền ảo, không phải lệnh thật.
+            </p>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setConfirming(false)}>Quay lại</Button>
+              <Button disabled={busy} onClick={place}>Xác nhận đặt lệnh</Button>
+            </div>
+          </Modal>
+        )}
+      </form>
+      {/* Ngoài form lệnh: hộp thoại thêm quy tắc có form riêng, form lồng nhau sẽ gửi cả form ngoài */}
+      {side === "sell" && <PaperRules symbol={symbol} onChanged={onPlaced} />}
+    </div>
   );
 }
