@@ -113,6 +113,8 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 | 13:00 ngày T+2 | Cổ phiếu Khả dụng, bán được từ phiên chiều | Tiền Khả dụng |
 
 - Không có cronjob chuyển trạng thái: mỗi lô cổ phiếu và mỗi khoản tiền bán lưu mốc `available_at`; trạng thái tính lúc đọc, nên không chạy sót hay chạy lặp.
+- Vị thế không có bảng riêng: số lượng, giá vốn bình quân (gồm phí mua) và lãi lỗ đã chốt tính lại từ `paper_fills` lúc đọc; tiền mặt bằng tổng `paper_ledger`. Tiền và cổ phiếu đang phong tỏa tính từ lệnh còn chờ.
+- Hủy lệnh trước giờ áp dụng của lệnh thì mở phong tỏa ngay; hủy trong phiên thì ghi mốc hủy, job sau phiên chỉ giữ phần khớp ở các nến phút bắt đầu trước mốc đó rồi mới mở phong tỏa.
 - T+2 tính theo ngày giao dịch: lịch nghỉ lễ ở `config/holidays.yaml`. Năm 2025, 2026 lấy từ các ngày thường không có phiên VNINDEX trong `cache/` (đối chiếu ngày 24/11/2026); năm sau thêm khi Sở giao dịch công bố.
 - Mốc 13:00 T+2 (cổ phiếu về sau phiên sáng) theo quy định hiện hành; để trong config nếu quy định đổi.
 
@@ -160,7 +162,7 @@ Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 ## Dữ liệu và quyền riêng tư
 
 - Tài khoản ảo, lệnh, danh mục là dữ liệu riêng (`for_user`): không gửi LLM, không vào tin cảnh báo kèm số lượng hay giá.
-- Bảng mới (migration trong module): `paper_accounts`, `paper_orders`, `paper_fills`, `paper_ledger`, `paper_lots`, `paper_rules`, `paper_events`.
+- Bảng mới (migration trong module): `paper_accounts`, `paper_orders`, `paper_fills`, `paper_ledger`, `paper_rules`, `paper_events`.
 - Đặt lệnh, hủy lệnh là thao tác trong app, không ra ngoài; đặt lại vốn cần `{confirm: true}`.
 
 ## Bản quyền dữ liệu
@@ -181,7 +183,7 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 |---|---|
 | 1. Tài liệu | File này, dòng #85 trong roadmap. Ngày 22/11/2026 |
 | 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt. Xong ngày 24/11/2026: thêm `wyckoff/paper/settings.py` (`config/paper.yaml`, khóa sai thì báo lỗi), phiên áp dụng nằm ở `calendar.session_for`, `tests/test_paper.py` |
-| 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng |
+| 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng. Xong ngày 24/11/2026: bỏ bảng `paper_lots` (vị thế tính từ `paper_fills`), đặt lại vốn đóng tài khoản cũ và mở tài khoản mới, giữ lịch sử; `tests/test_paper_store.py` |
 | 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)) |
 | 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |
 | 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị |

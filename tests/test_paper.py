@@ -40,7 +40,8 @@ def test_ngay_nghi_tet_2026_khong_phai_ngay_giao_dich():
 
 
 def test_t2_bo_qua_cuoi_tuan_va_ngay_nghi():
-    assert settle_at(date(2026, 11, 20), HOLIDAYS) == at("2026-11-24", 13, 0)          # thứ Sáu -> thứ Ba
+    assert settle_at(date(2026, 11, 18), HOLIDAYS) == at("2026-11-20", 13, 0)          # thứ Tư -> thứ Sáu
+    assert settle_at(date(2026, 11, 20), HOLIDAYS) == at("2026-11-25", 13, 0)          # qua cuối tuần và nghỉ 24/11
     assert add_trading_days(date(2026, 2, 12), 2, HOLIDAYS) == date(2026, 2, 23)       # qua Tết
     assert settle_at(date(2026, 12, 30), HOLIDAYS, at=time(13, 0)) == at("2027-01-04", 13, 0)  # qua 01/01/2027
 
@@ -49,10 +50,10 @@ def test_t2_bo_qua_cuoi_tuan_va_ngay_nghi():
     (at("2026-11-23", 8, 30), "HOSE", "LO", "2026-11-23", (9, 0)),       # trước giờ mở cửa
     (at("2026-11-23", 10, 30, 20), "HOSE", "LO", "2026-11-23", (10, 31)),  # trong phiên: phút sau
     (at("2026-11-23", 12, 0), "HOSE", "LO", "2026-11-23", (13, 0)),      # nghỉ trưa
-    (at("2026-11-23", 14, 50), "HOSE", "LO", "2026-11-24", (9, 0)),      # sau 14:45
+    (at("2026-11-23", 14, 50), "HOSE", "LO", "2026-11-25", (9, 0)),      # sau 14:45, 24/11 nghỉ
     (at("2026-11-23", 14, 50), "UPCOM", "LO", "2026-11-23", (14, 51)),   # UPCOM giao dịch tới 15:00
     (at("2026-11-23", 9, 10), "HOSE", "ATO", "2026-11-23", (9, 0)),      # còn trong đợt ATO
-    (at("2026-11-23", 9, 20), "HOSE", "ATO", "2026-11-24", (9, 0)),      # hết đợt ATO -> phiên sau
+    (at("2026-11-23", 9, 20), "HOSE", "ATO", "2026-11-25", (9, 0)),      # hết đợt ATO -> phiên sau
     (at("2026-11-21", 10, 0), "HNX", "LO", "2026-11-23", (9, 0)),        # thứ Bảy
 ])
 def test_phien_ap_dung_cua_lenh(placed, exchange, kind, day, not_before):
