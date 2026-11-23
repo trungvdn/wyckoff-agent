@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -675,4 +675,42 @@ export function getRealtime(signal?: AbortSignal) {
 /** Nến hôm nay đang hình thành của một mã, chưa dùng cho phân tích. */
 export function getRealtimeBar(symbol: string, tf: Timeframe, signal?: AbortSignal) {
   return request<RealtimeBar>(`${base()}/api/realtime/${enc(symbol)}?tf=${tf}`, { cache: "no-store", signal });
+}
+
+// ------------------------------------------------------------------ Đầu tư giả lập (#85)
+
+export function getPaper(signal?: AbortSignal) {
+  return request<PaperOverview>(`${base()}/api/paper`, { cache: "no-store", signal });
+}
+
+export function getPaperQuote(symbol: string, kind: PaperKind, signal?: AbortSignal) {
+  return request<PaperQuote>(`${base()}/api/paper/quote/${enc(symbol)}?kind=${kind}`, { cache: "no-store", signal });
+}
+
+export function checkPaperOrder(body: PaperOrderInput) {
+  return request<PaperCheck>(`${base()}/api/paper/orders/check`, jsonBody("POST", body));
+}
+
+export function placePaperOrder(body: PaperOrderInput) {
+  return request<PaperOrder>(`${base()}/api/paper/orders`, jsonBody("POST", body));
+}
+
+export function cancelPaperOrder(id: number) {
+  return request<PaperOrder>(`${base()}/api/paper/orders/${id}`, { method: "DELETE" });
+}
+
+export function getPaperOrders(status: "all" | "open" | "done" = "all", signal?: AbortSignal) {
+  return request<{ orders: PaperOrder[] }>(`${base()}/api/paper/orders?status=${status}`, { cache: "no-store", signal });
+}
+
+export function getPaperHistory() {
+  return request<PaperHistory>(`${base()}/api/paper/history`, { cache: "no-store" });
+}
+
+export function resetPaper() {
+  return request<{ resets: number }>(`${base()}/api/paper/reset`, jsonBody("POST", { confirm: true }));
+}
+
+export function getPaperChart(symbol: string, signal?: AbortSignal) {
+  return request<PaperChartData>(`${base()}/api/paper/chart/${enc(symbol)}`, { cache: "no-store", signal });
 }

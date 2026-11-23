@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from wyckoff.dnse_trading import LOT, to_vnd
+from wyckoff.fmt import vn_g, vn_num
 from wyckoff.indicators.ticks import tick_size
 from wyckoff.paper.calendar import KINDS, kind_supported
 from wyckoff.paper.settings import PaperConfig
@@ -94,8 +95,8 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
             out.append(_check("tick", "Bước giá", tick_ok, f"Sàn {ex}, bước {tick} đồng",
                               f"Sàn {ex}: giá phải là bội số của {tick} đồng."))
             band_ok = floor_k - 1e-9 <= price_k <= ceiling_k + 1e-9
-            out.append(_check("band", "Trần, sàn", band_ok, f"Trong khoảng sàn {floor_k:g} – trần {ceiling_k:g}",
-                              f"Giá ngoài khoảng sàn {floor_k:g} – trần {ceiling_k:g}."))
+            out.append(_check("band", "Trần, sàn", band_ok, f"Trong khoảng sàn {vn_num(floor_k)} – trần {vn_num(ceiling_k)}",
+                              f"Giá ngoài khoảng sàn {vn_num(floor_k)} – trần {vn_num(ceiling_k)}."))
             price_ok = tick_ok and band_ok
     else:
         price_ok = True
@@ -104,7 +105,7 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
         lock_vnd = buy_lock_vnd(kind, price_k, qty, ceiling_k, cfg) if price_ok and qty > 0 else 0
         basis = "giá trần" if kind != "LO" else "giá đặt"
         out.append(_check("power", "Sức mua", lock_vnd <= cash_available_vnd,
-                          f"Phong tỏa {_vnd(lock_vnd)} ({basis} + phí {cfg.fee_pct:g}%)",
+                          f"Phong tỏa {_vnd(lock_vnd)} ({basis} + phí {vn_g(cfg.fee_pct)}%)",
                           f"Cần {_vnd(lock_vnd)}, tiền khả dụng {_vnd(cash_available_vnd)}."))
     else:
         lock_shares = qty

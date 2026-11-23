@@ -12,8 +12,15 @@ export const PORTFOLIO_HREF = "/danh-muc";
 export const WATCHLIST_HREF = "/danh-muc/theo-doi";
 /** Bộ quy tắc bán dùng chung cho nhiều mã (#38): mục con thứ ba của Danh mục. */
 export const RULE_SETS_HREF = "/danh-muc/bo-quy-tac";
-/** Giả lập mua bán trên vị thế giả định (#60): mục con của Danh mục, mọi người dùng. */
+/** Giả lập mua bán cũ (#60): bỏ khỏi giao diện ở #85, đường dẫn chuyển hướng sang PAPER_HREF. */
 export const FORWARD_TEST_HREF = "/danh-muc/kiem-tra-quy-tac-ban";
+// Đầu tư giả lập (#85): menu riêng, ba tab; trang Giả lập mua bán cũ chuyển hướng về đây
+export const PAPER_HREF = "/dau-tu-gia-lap";
+export const PAPER_ORDERS_HREF = "/dau-tu-gia-lap/so-lenh";
+export const PAPER_HISTORY_HREF = "/dau-tu-gia-lap/lich-su";
+export function isPaperPage(pathname: string): boolean {
+  return pathname === PAPER_HREF || pathname.startsWith(`${PAPER_HREF}/`);
+}
 /** Sổ lệnh DNSE (#20): đặt, sửa, hủy lệnh LO; chỉ admin, máy chủ bật WYCKOFF_DNSE_TRADING. */
 export const ORDER_BOOK_HREF = "/danh-muc/so-lenh";
 /** Trang thuộc Danh mục (/danh-muc và /danh-muc/*): menu trái chỉ mở mục con ở các trang này (#71). */
