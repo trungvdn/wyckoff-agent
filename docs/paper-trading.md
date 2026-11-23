@@ -77,6 +77,14 @@ Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size`
 
 ATO đặt sau 9:15 (HOSE), ATC đặt sau 14:45 thì sang phiên kế tiếp. Lệnh là lệnh trong ngày: chưa khớp hết thì phần còn lại hết hạn cuối phiên, mở phong tỏa. Hủy được lệnh đang chờ; lệnh đã bắt đầu khớp ở giai đoạn 1 chỉ được biết sau phiên, nên hủy trong phiên là hủy phần chưa khớp tính tới lúc hủy.
 
+### Giá tham chiếu và sàn của mã
+
+`wyckoff/paper/quotes.py`, dùng cho form lệnh và kiểm tra trước khi nhận lệnh:
+
+- **Sàn:** `marketId` trong `/price/{mã}/secdef` của DNSE (khóa market data `WYCKOFF_DNSE_MD_*`), lưu đệm theo ngày; lỗi thì hỏi lại lần sau. Không lấy được thì báo "Chưa xác định được sàn", không đoán. Mã DEMO coi là HOSE để chạy thử không cần mạng.
+- **Giá tham chiếu:** lệnh thuộc phiên hôm nay dùng `basicPrice` của `secdef` (đúng cả ngày giao dịch không hưởng quyền). Lệnh thuộc phiên sau (đặt sau giờ đóng cửa, ngày nghỉ) hoặc không có `secdef`: giá đóng cửa phiên giao dịch liền trước trong `cache/`. Cache chưa có phiên đó (chưa đồng bộ giá sau phiên) thì báo lỗi và chờ đồng bộ.
+- Giá trị cổ phiếu trong thẻ tài sản tính theo đóng cửa gần nhất trong `cache/` (giá đã điều chỉnh); lệnh khớp lưu giá thật.
+
 ## Khớp lệnh giai đoạn 1
 
 Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả lập khớp theo giá khớp thật của thị trường. Giai đoạn 1 chạy một lần sau phiên (`scripts/paper_match.py`, sau khi đồng bộ giá):
@@ -101,6 +109,37 @@ Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả 
 **Thiếu dữ liệu:** không tải được nến phút thì thử lại ở lần chạy sau (lịch chạy hai lần sau phiên). Tới đầu phiên kế tiếp vẫn không có thì lệnh hết hạn với lý do "Thiếu dữ liệu khớp", mở phong tỏa. Không khớp bằng nến ngày cho lệnh đặt trong phiên.
 
 Nến phút của DNSE là giá thật chưa điều chỉnh, cùng mặt bằng với giá đặt của hôm nay. Sổ cái lưu giá thật lúc khớp, không đổi khi `cache/` điều chỉnh giá về sau.
+
+## Job khớp sau phiên
+
+`scripts/paper_match.py` (lõi ở `wyckoff/paper/job.py`, tải nến ở `wyckoff/paper/minutes.py`):
+
+- Gom các (phiên, mã) còn lệnh chờ, chỉ lấy phiên đã đóng cửa quá 5 phút. Mỗi cặp tải nến phút một lần rồi chốt lệnh của mọi người dùng.
+- Tải lỗi, hoặc DNSE trả rỗng, thì lệnh giữ nguyên để lần chạy sau thử lại; tới giờ mở cửa phiên kế tiếp vẫn thiếu thì hết hạn (`no_data`). Lỗi của một mã không chặn các mã khác; lần chạy có mã lỗi thoát mã 1.
+- Chạy lặp an toàn: lệnh đã chốt không xét lại, mỗi lệnh chốt dưới khóa của tài khoản.
+- `--dry-run` tải nến và in số lệnh sẽ khớp hết, khớp một phần, hết hạn của từng mã, không ghi. `--date` giới hạn phiên được chốt. Nhật ký ở `output/paper.log`, không có người dùng, số tiền hay khối lượng.
+
+```bash
+python scripts/paper_match.py --dry-run
+python scripts/paper_match.py
+```
+
+Lịch 15:10 và 16:40 thứ Hai – thứ Sáu; lần 16:40 thử lại mã tải lỗi lúc 15:10.
+
+- VM: `deploy/wyckoff-paper.service` và `.timer`, chạy trong container `api` (dùng khóa `WYCKOFF_DNSE_MD_*` như nến realtime), `Persistent=true` nên VM tắt thì chạy bù khi bật lại.
+
+  ```bash
+  sudo cp deploy/wyckoff-paper.service deploy/wyckoff-paper.timer /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-paper.timer
+  ```
+
+- Windows (máy phát triển):
+
+  ```powershell
+  $action = New-ScheduledTaskAction -Execute "python" -Argument "scripts\paper_match.py" -WorkingDirectory "C:\Backend Engineer\wyckoff_agent"
+  $trigger = @((New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 15:10), (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 16:40))
+  Register-ScheduledTask -TaskName "Wyckoff Paper Match" -Action $action -Trigger $trigger
+  ```
 
 ## Hạch toán và thanh toán T+2
 
@@ -146,6 +185,21 @@ Về sau chuyển sang thư viện đầy đủ của TradingView (Advanced Char
 
 Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluate_rule`, chỉ quy tắc tính được từ chuỗi giá). Quy tắc đạt thì hiện nhãn Chốt lãi / Chốt lỗ; hệ thống không tự bán, người dùng tự đặt lệnh bán. Form lệnh Bán hiện trạng thái quy tắc như #77. Cảnh báo "vị thế giả lập đạt quy tắc" (#60) áp dụng cho cả vị thế ở đây, tin chỉ có mã, quy tắc và ngày.
 
+- Quy tắc gắn với mã trong tài khoản ảo đang mở (bảng `paper_rules`), tối đa 10 quy tắc một mã; đặt trước khi mua cũng được. Đặt lại vốn thì tài khoản mới bắt đầu không có quy tắc.
+- Chấm theo giá vốn bình quân của tài khoản ảo (gồm phí mua) và phiên mua đầu của lần nắm giữ hiện tại (từ 0 cổ phiếu); nến ngày lấy như Giả lập mua bán (`ForwardTester.load_bars`). Khớp hôm nay mà cache chưa có phiên đó thì quy tắc chưa đạt.
+- Thêm, xóa quy tắc ở khối Quy tắc bán dưới form lệnh khi chọn chiều Bán (dùng lại hộp thoại thêm quy tắc của Nắm giữ, không có "Đạt là đủ"). Bảng Danh mục có nhãn Chốt lãi / Chốt lỗ cạnh mã khi có quy tắc của bên đó đang đạt.
+- Cảnh báo dùng công tắc "Vị thế giả định đạt quy tắc"; mỗi quy tắc báo một lần cho mỗi lần nắm giữ ([alerts.md](alerts.md#đầu-tư-giả-lập-85)).
+- Code: `wyckoff/paper/exits.py` (`rule_rows`, `unalerted`), route `/api/paper/rules*`, `web/components/paper/PaperRules.tsx`.
+
+## Xuất CSV
+
+Nút Xuất CSV ở tab Sổ lệnh và ở thẻ Lệnh đã khớp của tab Lịch sử, cùng định dạng với #66 (UTF-8 có BOM, `;`, số kiểu `1.725,36`, ngày `24/11/2026`; [forward-test.md](forward-test.md#xuất-csv)). Chỉ tài khoản ảo đang mở của người đăng nhập; tên file không có dữ liệu.
+
+| File | Cột |
+|---|---|
+| `dau-tu-gia-lap-so-lenh-<ngày>.csv` | Ngày đặt, Giờ đặt, Phiên, Mã, Sàn, Chiều, Loại lệnh, Giá đặt (nghìn đồng), Khối lượng, Đã khớp, Trạng thái, Lý do |
+| `dau-tu-gia-lap-lenh-khop-<ngày>.csv` | Phiên, Giờ khớp, Mã, Chiều, Khối lượng, Giá khớp (nghìn đồng), Giá trị, Phí, Thuế (đồng), Về tài khoản |
+
 ## Đo lường
 
 Bảng `paper_events`: người dùng, ngày, loại sự kiện. Không lưu số tiền, mã hay khối lượng. Không dùng công cụ phân tích bên thứ ba.
@@ -159,10 +213,15 @@ Bảng `paper_events`: người dùng, ngày, loại sự kiện. Không lưu s�
 
 Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 
+- Ghi sự kiện: `open` khi mở tab Tổng quan (`GET /api/paper`), `order` khi đặt lệnh, `reset` khi đặt lại vốn; mỗi người một dòng mỗi ngày cho mỗi loại.
+- Thẻ Đầu tư giả lập ở trang quản trị: 8 tuần gần nhất (tuần bắt đầu thứ Hai). Mới: mở trang lần đầu trong tuần. Kích hoạt: lệnh khớp đầu tiên trong tuần (ngày khớp đầu lấy từ `paper_fills`), cùng tỷ lệ chung trên số người đã mở trang. Hoạt động 30 ngày: mở trang hoặc đặt lệnh trong 30 ngày tới cuối tuần. Quay lại: trong nhóm người mới của tuần, số người còn hoạt động từ 7, 30 ngày sau ngày đầu, trên số người đã đủ ngày.
+- Chuyển đổi chưa đo, chờ #87 và nút Kết nối DNSE (#19).
+- Code: `wyckoff/paper/metrics.py`, `paper` trong `/api/admin`.
+
 ## Dữ liệu và quyền riêng tư
 
 - Tài khoản ảo, lệnh, danh mục là dữ liệu riêng (`for_user`): không gửi LLM, không vào tin cảnh báo kèm số lượng hay giá.
-- Bảng mới (migration trong module): `paper_accounts`, `paper_orders`, `paper_fills`, `paper_ledger`, `paper_rules`, `paper_events`.
+- Bảng mới (migration trong module): `paper_accounts`, `paper_orders`, `paper_fills`, `paper_ledger`, `paper_rules`, `paper_rule_alerts` (quy tắc đã báo), `paper_events`.
 - Đặt lệnh, hủy lệnh là thao tác trong app, không ra ngoài; đặt lại vốn cần `{confirm: true}`.
 
 ## Bản quyền dữ liệu
@@ -184,9 +243,9 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 | 1. Tài liệu | File này, dòng #85 trong roadmap. Ngày 22/11/2026 |
 | 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt. Xong ngày 24/11/2026: thêm `wyckoff/paper/settings.py` (`config/paper.yaml`, khóa sai thì báo lỗi), phiên áp dụng nằm ở `calendar.session_for`, `tests/test_paper.py` |
 | 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng. Xong ngày 24/11/2026: bỏ bảng `paper_lots` (vị thế tính từ `paper_fills`), đặt lại vốn đóng tài khoản cũ và mở tài khoản mới, giữ lịch sử; `tests/test_paper_store.py` |
-| 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)) |
-| 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |
-| 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị |
+| 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)). Xong ngày 24/11/2026: [Job khớp sau phiên](#job-khớp-sau-phiên), `tests/test_paper_job.py` (nến DNSE giả, không gọi mạng) |
+| 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/`. Xong ngày 24/11/2026: route ở `wyckoff/web/paper_routes.py`, giá tham chiếu và sàn ở `wyckoff/paper/quotes.py` ([Giá tham chiếu](#giá-tham-chiếu-và-sàn-của-mã)), `components/paper/` (form `PaperTicket` dùng lại ô nhập, cách đọc giá, hộp thoại của `OrderTicket.tsx`, không dùng cả form vì form đó gắn với OTP, gói vay DNSE); `tests/test_paper_api.py`, `tests_ui/test_paper_ui.py` thay `test_forward_ui.py`; `scripts/seed_demo.py` đặt lại tài khoản ảo của tài khoản thử |
+| 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị. Xong ngày 24/11/2026: [Quy tắc bán](#quy-tắc-bán), [Xuất CSV](#xuất-csv), [Đo lường](#đo-lường); bảng `paper_rule_alerts` để báo một lần mỗi lần nắm giữ; chuyển đổi chưa đo; `tests/test_paper_rules.py`, test giao diện thêm, xóa quy tắc ở form Bán |
 
 Mỗi bước một PR. Liên quan nhưng khác: #9 Mô phỏng chiến lược là backtest một chiến lược trên dữ liệu lịch sử, không phải tài khoản người dùng tự đặt lệnh.
 

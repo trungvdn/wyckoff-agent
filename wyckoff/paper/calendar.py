@@ -57,6 +57,15 @@ def next_trading_day(d: date, holidays: Iterable[date] = ()) -> date:
     return d
 
 
+def previous_trading_day(d: date, holidays: Iterable[date] = ()) -> date:
+    """Ngày giao dịch gần nhất trước `d` (không tính `d`)."""
+    hs = frozenset(holidays)
+    d -= timedelta(days=1)
+    while not is_trading_day(d, hs):
+        d -= timedelta(days=1)
+    return d
+
+
 def add_trading_days(d: date, n: int, holidays: Iterable[date] = ()) -> date:
     hs = frozenset(holidays)
     for _ in range(n):

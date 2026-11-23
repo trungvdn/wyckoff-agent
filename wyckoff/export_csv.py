@@ -1,4 +1,5 @@
-"""Xuất CSV danh mục, lịch sử chốt và Giả lập mua bán (roadmap #66, docs/forward-test.md#xuất-csv).
+"""Xuất CSV danh mục, lịch sử chốt, Giả lập mua bán (roadmap #66, docs/forward-test.md#xuất-csv) và Đầu tư giả lập
+(#85, docs/paper-trading.md#xuất-csv).
 
 Định dạng cho Excel tiếng Việt: UTF-8 có BOM, phân cách `;`, số kiểu `1.725,36`, ngày `19/11/2026`. Giá tính bằng nghìn
 đồng như trên trang, tiền tính bằng đồng. Ô chữ do người dùng nhập (ghi chú, tên quy tắc) bắt đầu bằng `=`, `+`, `-`, `@`
@@ -113,3 +114,38 @@ def forward_csv(items: list[tuple[Any, dict[str, Any]]]) -> bytes:
                     num(r.get("pl"), 0) if ok else "", num(r.get("pl_pct")) if ok else "", rule, rule_day, _hold_now(r),
                     text(sale.note) if sale else ""])
     return to_csv(FORWARD_HEADER, out)
+
+
+PAPER_SIDE = {"buy": "Mua", "sell": "Bán"}
+PAPER_STATUS = {"pending": "Chờ khớp", "filled": "Khớp hết", "partial": "Khớp một phần", "expired": "Hết hạn",
+                "canceled": "Đã hủy"}
+PAPER_REASON = {"canceled": "hủy giữa phiên", "locked": "giá ở trần hoặc sàn cả phiên", "expired": "hết phiên",
+                "no_data": "thiếu dữ liệu khớp", "reset": "đặt lại vốn"}
+PAPER_ORDERS_HEADER = ["Ngày đặt", "Giờ đặt", "Phiên", "Mã", "Sàn", "Chiều", "Loại lệnh", "Giá đặt (nghìn đồng)",
+                       "Khối lượng", "Đã khớp", "Trạng thái", "Lý do"]
+PAPER_FILLS_HEADER = ["Phiên", "Giờ khớp", "Mã", "Chiều", "Khối lượng", "Giá khớp (nghìn đồng)", "Giá trị (đồng)",
+                      "Phí (đồng)", "Thuế (đồng)", "Về tài khoản"]
+
+
+def _clock(iso: str | None) -> str:
+    return iso[11:16] if iso and len(iso) >= 16 else ""
+
+
+def paper_orders_csv(orders: list[Any]) -> bytes:
+    """Sổ lệnh của tài khoản ảo đang mở (`Order` của `wyckoff/paper/store.py`), mới nhất trước."""
+    out = []
+    for o in orders:
+        status = "Chờ hủy sau phiên" if o.status == "pending" and o.canceled_at else PAPER_STATUS.get(o.status, o.status)
+        out.append([day(o.placed_at), _clock(o.placed_at), day(o.session_date), o.symbol, o.exchange,
+                    PAPER_SIDE.get(o.side, o.side), o.kind, num(o.price) if o.price is not None else "",
+                    num(o.quantity, 0), num(o.filled, 0), status,
+                    PAPER_REASON.get(o.reason or "", "") if o.status != "filled" else ""])
+    return to_csv(PAPER_ORDERS_HEADER, out)
+
+
+def paper_fills_csv(fills: list[Any]) -> bytes:
+    """Lệnh khớp của tài khoản ảo đang mở (`FillRow`): giá trị, phí, thuế bằng đồng, mốc về tài khoản (T+2)."""
+    out = [[day(f.session_date), _clock(f.filled_at), f.symbol, PAPER_SIDE.get(f.side, f.side), num(f.quantity, 0),
+            num(f.price), num(f.value, 0), num(f.fee, 0), num(f.tax, 0),
+            f"{day(f.available_at)} {_clock(f.available_at)}".strip()] for f in fills]
+    return to_csv(PAPER_FILLS_HEADER, out)

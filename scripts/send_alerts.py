@@ -27,8 +27,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wyckoff.alert_channels import ChannelStore, sync_telegram_links, user_channels  # noqa: E402
 from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_default, run_alerts,  # noqa: E402
                             telegram_bot_from_env, telegram_from_env)
-from wyckoff.alerts import forward_lines  # noqa: E402
+from wyckoff.alerts import forward_lines, paper_lines  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
+from wyckoff.paper.calendar import load_holidays  # noqa: E402
+from wyckoff.paper.exits import unalerted  # noqa: E402
+from wyckoff.paper.settings import load_paper_config  # noqa: E402
+from wyckoff.paper.store import PaperStore  # noqa: E402
 from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
 
 logger = logging.getLogger("send_alerts")
@@ -83,6 +87,9 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
 
     portfolios = PortfolioStore(db, owner, owner)
     forwards = ForwardTestStore(db, owner)
+    papers = PaperStore(db, owner, load_paper_config(), load_holidays())
+    paper_users = set(papers.user_keys())
+    now = datetime.now(tz)
     jobs = []
     for login, email in users:
         prefs = channel_store.for_user(login).settings()
@@ -93,6 +100,11 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         symbols = {h.symbol for h in holdings.list() if h.alerts_enabled} if allowed else set()
         ft = forwards.for_user(login) if prefs.forward_enabled else None
         ft_symbols = {p.symbol for p in ft.list() if p.sale is None} if ft is not None else set()
+        # Đầu tư giả lập (#85): cùng công tắc với Giả lập mua bán, mọi gói; chỉ người đã mở tài khoản ảo
+        pp = papers.for_user(login) if prefs.forward_enabled and login in paper_users else None
+        if pp is not None:
+            held = {s for s, p in pp.balance(now).positions.items() if p.quantity > 0}
+            ft_symbols |= {r.symbol for r in pp.rules(now) if r.symbol in held}
         if not allowed and not ft_symbols:
             logger.info("Bỏ qua một tài khoản: gói không có cảnh báo danh mục, không có vị thế giả định cần báo")
             if dry_run:
@@ -101,7 +113,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
         channels = user_channels(prefs, bot=bot, env_sender=env_sender if login == owner else None,
                                  mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)
         if channels or (dry_run and (symbols or ft_symbols)):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
-            jobs.append((login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols))
+            jobs.append((login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp))
     if not jobs:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
@@ -118,7 +130,7 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
     cfg = replace(cfg, data=replace(cfg.data, offline=True))
     store = AnalysisStore(settings, cfg, lambda: (None, "job cảnh báo không dùng LLM"))
     errors = 0
-    for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols in jobs:
+    for login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp in jobs:
         names = ", ".join(ch.name for ch in channels) or "chưa có kênh nhận"
         if len(jobs) > 1 or dry_run:
             print(f"== {login} ({names}) ==")
@@ -131,10 +143,17 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             pending = ft.unalerted_signals()
             lines = forward_lines([(sym, sig) for _, sym, sig in pending])
             alerted = [pid for pid, *_ in pending]
+        paper, paper_marks, paper_account = [], [], None
+        if pp is not None:
+            tester = store.forward_tester()
+            paper_account, hits, paper_marks = unalerted(pp, now, tester.load_bars, tester.catalog, tester.sma_periods)
+            paper = paper_lines(hits)
+            ft_as_of = max([ft_as_of or "", *(h[3] or "" for h in hits)]) or None
         view = store.portfolio(holdings) if allowed else {"rows": []}
         try:
             result = run_alerts(view, holdings, None, channels=channels, dry_run=dry_run,
-                                include_near=prefs.near_enabled, extra_problems=problems, forward=lines, forward_as_of=ft_as_of)
+                                include_near=prefs.near_enabled, extra_problems=problems, forward=lines, forward_as_of=ft_as_of,
+                                paper=paper)
         except AlertSendError as exc:   # lỗi của một tài khoản không dừng các tài khoản khác; lần sau gửi lại
             errors += 1
             logger.error("Không gửi được cho một tài khoản (%s): %s", names, exc)
@@ -142,6 +161,8 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             continue
         if result.status == "sent" and alerted:   # chỉ đánh dấu sau khi gửi được; chạy thử không đánh dấu
             ft.mark_alerted(alerted)
+        if result.status == "sent" and paper_marks and pp is not None and paper_account is not None:
+            pp.mark_alerted(paper_account, paper_marks, now.date())
         logger.info("Kết quả (%s): %s", names, result.status)
         print(result.text or STATUS_TEXT.get(result.status, result.status))
     return 1 if errors else 0

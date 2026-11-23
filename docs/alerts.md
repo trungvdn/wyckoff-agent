@@ -110,6 +110,7 @@ Cài một lần (`dc` là alias trong [release.md](release.md)). Cần image c�
 | Đổi giai đoạn, pha | Khác với lần báo trước |
 | Cần kiểm tra | Không cập nhật được giá, mã lỗi, hoặc dữ liệu của mã chậm hơn các mã khác |
 | Vị thế giả định đạt quy tắc (#64) | Vị thế đang giữ ở trang Giả lập mua bán đạt quy tắc chốt lãi hoặc chốt lỗ lần đầu |
+| Vị thế Đầu tư giả lập đạt quy tắc (#85) | Mã đang giữ trong tài khoản ảo có quy tắc bán đạt lần đầu trong lần nắm giữ đó |
 
 - **Không báo lặp:** mã đang đủ điều kiện chỉ báo một lần. Thoát rồi quay lại thì báo lại.
 - **Chạy bù:** so với trạng thái đã lưu, nên máy tắt vài ngày không bỏ sót.
@@ -137,6 +138,18 @@ rồi thêm mục cuối tin cho tín hiệu chưa báo:
 - Giả lập mua bán mở cho mọi gói nên tài khoản không có gói mở cảnh báo danh mục vẫn nhận mục này (không có phần Nắm giữ).
 - Chỉ có mã, tên quy tắc và ngày: không số lượng, giá mua hay lãi lỗ.
 - Nút Gửi thông báo trên trang Danh mục chỉ gửi phần Nắm giữ.
+
+### Đầu tư giả lập (#85)
+
+Cùng công tắc với vị thế giả định. Job chấm quy tắc bán của các mã đang giữ trong tài khoản ảo ([paper-trading.md](paper-trading.md#quy-tắc-bán)) ở phiên mới nhất, thêm mục:
+
+```text
+🎯 ĐẦU TƯ GIẢ LẬP
+🔴 HPG  đạt quy tắc chốt lỗ: Lỗ quá 7% · đóng cửa 23/11/2026
+```
+
+- Mỗi quy tắc báo một lần cho mỗi lần nắm giữ (bảng `paper_rule_alerts`, khóa quy tắc và phiên mua đầu); bán hết rồi mua lại thì báo lại được. Chỉ đánh dấu sau khi gửi được; `--dry-run` không đánh dấu.
+- Chỉ người đã mở tài khoản ảo; mọi gói. Chỉ có mã, tên quy tắc và ngày: không số lượng, giá vốn hay lãi lỗ.
 
 ## Lệnh DNSE khớp
 
@@ -201,7 +214,7 @@ Mỗi tài khoản mở **Tài khoản > Thông báo** (`/tai-khoan/thong-bao`, 
 | Hủy liên kết | Xóa chat ID khỏi database. Chủ hệ thống hủy liên kết thì quay về chat trong `.env` nếu có |
 | Email | Gửi tới email đã xác minh của tài khoản, mặc định tắt. Cần máy chủ đã cấu hình SMTP ([accounts.md](accounts.md)); admin trong `.env` không có email nên không bật được |
 | Báo khi gần đạt | Tắt thì chỉ báo khi đủ điều kiện chốt và khi đổi giai đoạn, pha |
-| Vị thế giả định đạt quy tắc | Mặc định bật (#64); tắt thì tin sau phiên không có mục Giả lập mua bán |
+| Vị thế giả định đạt quy tắc | Mặc định bật (#64); tắt thì tin sau phiên không có mục Giả lập mua bán và mục Đầu tư giả lập (#85) |
 
 Máy chủ đọc tin của bot bằng `getUpdates` khi người dùng bấm "Kiểm tra" và mỗi lần job chạy, nên không cần địa chỉ công khai. Bot đã đặt webhook thì `getUpdates` báo lỗi; chuyển sang webhook là việc khi lên VPS.
 

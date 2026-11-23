@@ -1,18 +1,17 @@
 "use client";
 
-// Các trang con của Danh mục: Nắm giữ (/danh-muc), Theo dõi (/danh-muc/theo-doi, #43), Bộ quy tắc (/danh-muc/bo-quy-tac, #38), Giả lập mua bán (/danh-muc/kiem-tra-quy-tac-ban, #60).
+// Các trang con của Danh mục: Nắm giữ (/danh-muc), Theo dõi (/danh-muc/theo-doi, #43), Bộ quy tắc (/danh-muc/bo-quy-tac, #38). Giả lập mua bán (#60) đã bỏ, thay bằng menu Đầu tư giả lập (#85).
 // Sổ lệnh (/danh-muc/so-lenh, #20) chỉ hiện khi API báo được đặt lệnh (admin, máy chủ bật WYCKOFF_DNSE_TRADING).
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
-import { FORWARD_TEST_HREF, ORDER_BOOK_HREF, PORTFOLIO_HREF, RULE_SETS_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { ORDER_BOOK_HREF, PORTFOLIO_HREF, RULE_SETS_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const TABS = [
   { href: PORTFOLIO_HREF, label: "Nắm giữ" },
   { href: WATCHLIST_HREF, label: "Theo dõi" },
   { href: RULE_SETS_HREF, label: "Bộ quy tắc" },
-  { href: FORWARD_TEST_HREF, label: "Giả lập mua bán" },
 ];
 
 export function PortfolioTabs() {

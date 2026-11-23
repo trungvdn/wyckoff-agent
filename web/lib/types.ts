@@ -1396,6 +1396,27 @@ export interface AdminData {
   invite_requests: InviteRequest[];
   /** Gói khách mời (#59) cộng cho tài khoản đăng ký bằng mã; null khi plans.yaml không có mục guest. */
   guest: { name: string; days: number; code_hours: number } | null;
+  /** Số đo Đầu tư giả lập theo tuần (#85, docs/paper-trading.md#đo-lường): chỉ số đếm. */
+  paper: PaperMetrics;
+}
+
+export interface PaperMetricsWeek {
+  week: string; // thứ Hai đầu tuần
+  new: number; // mở trang lần đầu trong tuần
+  activated: number; // lệnh khớp đầu tiên trong tuần
+  active_30d: number; // mở trang hoặc đặt lệnh trong 30 ngày tới cuối tuần
+  eligible_7: number;
+  returned_7: number;
+  eligible_30: number;
+  returned_30: number;
+}
+
+export interface PaperMetrics {
+  weeks: PaperMetricsWeek[];
+  opened: number;
+  activated: number;
+  activation_pct: number | null;
+  conversion: null; // chưa đo (#87, #19)
 }
 
 export interface AdminPeriod {
@@ -1647,4 +1668,147 @@ export interface RealtimeBar {
   /** Giờ lệnh khớp gần nhất (ISO, giờ Việt Nam) */
   updated: string | null;
   note: string | null;
+}
+
+// ------------------------------------------------------------------ Đầu tư giả lập (#85, /api/paper*)
+
+export type PaperSide = "buy" | "sell";
+export type PaperKind = "LO" | "ATO" | "ATC";
+export type PaperOrderStatus = "pending" | "filled" | "partial" | "expired" | "canceled";
+
+export interface PaperOrder {
+  id: number;
+  symbol: string;
+  exchange: string;
+  side: PaperSide;
+  kind: PaperKind;
+  /** Giá đặt, nghìn đồng; ATO, ATC là null */
+  price: number | null;
+  quantity: number;
+  filled: number;
+  remaining: number;
+  status: PaperOrderStatus;
+  /** canceled, locked, expired, no_data */
+  reason: string | null;
+  ref_price: number;
+  floor_price: number;
+  ceiling_price: number;
+  session_date: string;
+  not_before: string;
+  placed_at: string;
+  canceled_at: string | null;
+  closed_at: string | null;
+}
+
+export interface PaperPosition {
+  symbol: string;
+  quantity: number;
+  available: number;
+  pending: number;
+  locked: number;
+  /** Giá vốn bình quân gồm phí mua, nghìn đồng */
+  avg_cost: number | null;
+  cost_vnd: number;
+  /** Đóng cửa gần nhất trong cache, nghìn đồng */
+  close: number | null;
+  market_value: number;
+  unrealized_vnd: number | null;
+  realized_vnd: number;
+  /** Số quy tắc bán của mã (#85 bước 6) và nhãn Chốt lãi / Chốt lỗ theo phiên mới nhất */
+  rule_count: number;
+  exit: PaperExit;
+}
+
+export type PaperExit = Record<"profit" | "loss", { ready: boolean; near: boolean }>;
+
+/** Quy tắc bán của một mã trong tài khoản ảo (`/api/paper/rules/{symbol}`). Chưa giữ cổ phiếu thì quy tắc chưa đạt. */
+export interface PaperRules {
+  symbol: string;
+  rules: RuleItem[];
+  exit: PaperExit;
+  as_of: string | null;
+  held: boolean;
+  max: number;
+  catalog: RuleCatalogGroup[];
+}
+
+export interface PaperOverview {
+  capital: number;
+  cash: number;
+  locked: number;
+  pending_cash: number;
+  available_cash: number;
+  stock_value: number;
+  total: number;
+  pnl_vnd: number;
+  pnl_pct: number | null;
+  positions: PaperPosition[];
+  account: { id: number; capital: number; created: string };
+  resets: number;
+  /** Lệnh chờ và lệnh đặt, chốt hôm nay */
+  orders: PaperOrder[];
+  as_of: string;
+  config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number };
+}
+
+export interface PaperQuote {
+  symbol: string;
+  exchange: string;
+  session_day: string;
+  not_before: string;
+  ref: number;
+  floor: number;
+  ceiling: number;
+  ref_source: "secdef" | "close";
+  last_close: number | null;
+  last_date: string | null;
+  kinds: PaperKind[];
+}
+
+export interface PaperOrderInput {
+  symbol: string;
+  side: PaperSide;
+  kind: PaperKind;
+  price: number | null;
+  quantity: number;
+}
+
+export interface PaperCheck {
+  checks: { name: string; label: string; status: "ok" | "fail"; detail: string }[];
+  ok: boolean;
+  lock_vnd: number;
+  lock_shares: number;
+  quote: PaperQuote;
+}
+
+export interface PaperFill {
+  id: number;
+  order_id: number;
+  symbol: string;
+  side: PaperSide;
+  quantity: number;
+  price: number;
+  value: number;
+  fee: number;
+  tax: number;
+  filled_at: string;
+  session_date: string;
+  available_at: string;
+}
+
+export interface PaperHistory {
+  account: { id: number; capital: number; created: string };
+  ledger: { at: string; kind: "capital" | "buy" | "sell" | "fee" | "tax"; amount: number; order_id: number | null; fill_id: number | null }[];
+  fills: PaperFill[];
+  realized: { symbol: string; realized_vnd: number }[];
+  realized_total: number;
+}
+
+export interface PaperChartData {
+  symbol: string;
+  bars: { t: string; o: number; h: number; l: number; c: number; v: number }[];
+  fills: { session_date: string; side: PaperSide; price: number; quantity: number; filled_at: string }[];
+  pending: { id: number; side: PaperSide; kind: PaperKind; price: number }[];
+  avg_cost: number | null;
+  quote: PaperQuote | null;
 }
