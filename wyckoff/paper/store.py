@@ -324,13 +324,7 @@ class PaperStore:
             acc = self._account(c, now, create=True)
             assert acc is not None
             c.lock(f"paper:{acc.id}")
-            bal = self._balance(c, acc, now)
-            open_orders = int(c.execute("SELECT COUNT(*) FROM paper_orders WHERE account_id = ? AND status = ?",
-                                        (acc.id, OPEN)).fetchone()[0])
-            pos = bal.positions.get(symbol)
-            check = check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
-                                cash_available_vnd=bal.available_cash, shares_available=pos.available if pos else 0,
-                                open_orders=open_orders, cfg=self.cfg)
+            check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now)
             if not check.ok:
                 raise OrderRejected(check)
             floor_k, ceiling_k = price_band(ref_k, exchange)
@@ -341,6 +335,24 @@ class PaperStore:
                 (acc.id, self.user, symbol, exchange, side, kind, price_k if kind == "LO" else None, quantity, OPEN,
                  ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now)))
             return self._get(c, oid)
+
+    def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
+               quantity: int, ref_k: float, now: datetime) -> OrderCheck:
+        bal = self._balance(c, acc, now)
+        open_orders = int(c.execute("SELECT COUNT(*) FROM paper_orders WHERE account_id = ? AND status = ?",
+                                    (acc.id, OPEN)).fetchone()[0])
+        pos = bal.positions.get(symbol)
+        return check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
+                           cash_available_vnd=bal.available_cash, shares_available=pos.available if pos else 0,
+                           open_orders=open_orders, cfg=self.cfg)
+
+    def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
+              ref_k: float, now: datetime) -> OrderCheck:
+        """Kiểm tra lệnh như `place` nhưng không lưu (nút Kiểm tra lệnh của form)."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            return self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now)
 
     def _get(self, c: Conn, oid: int) -> Order:
         r = c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ? AND user_key = ?", (oid, self.user)).fetchone()

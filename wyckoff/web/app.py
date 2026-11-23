@@ -63,6 +63,11 @@ from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, Se
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
+from wyckoff.paper.calendar import load_holidays
+from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
+from wyckoff.paper.settings import load_paper_config
+from wyckoff.paper.store import PaperStore
+from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
                                   parse_orders, to_vnd)
@@ -1916,6 +1921,28 @@ def create_app(settings: Settings | None = None,
         positions = mine.list()
         rows = forward_tester().rows(positions, mine)
         return csv_file(forward_csv(list(zip(positions, rows))), "gia-lap-mua-ban")
+
+    # Đầu tư giả lập (#85, docs/paper-trading.md): mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
+    paper_cfg = load_paper_config()
+    paper_holidays = load_holidays()
+    papers = PaperStore(db, owner, paper_cfg, paper_holidays)
+    app.state.paper_clock = None      # test cố định giờ
+    app.state.paper_secdef = None     # test thay secdef giả, không gọi mạng
+
+    def paper_secdef() -> SecdefSource:
+        if app.state.paper_secdef is None:
+            app.state.paper_secdef = dnse_secdef(settings.dnse_md_api_key, settings.dnse_md_api_secret,
+                                                 settings.dnse_md_base_url)
+        return app.state.paper_secdef
+
+    def paper_bars(sym: str) -> list[dict[str, Any]]:
+        return store.get(sym, "1D").view["bars"]
+
+    app.include_router(paper_router(
+        my_store=lambda: papers.for_user(current_user()), cfg=paper_cfg,
+        clock=lambda: app.state.paper_clock() if app.state.paper_clock else datetime.now(tz),
+        holidays=paper_holidays, bars=paper_bars, closes=lambda s: view_closes(paper_bars(s)), secdef=paper_secdef,
+        throttle=throttle, current_user=current_user, clean_symbol=_symbol))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:

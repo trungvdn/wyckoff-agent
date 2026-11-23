@@ -9,7 +9,7 @@ import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, COURSE_HREF, FORWARD_TEST_HREF, isBarePage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -51,7 +51,7 @@ function SubItem({ href, active, children }: { href: string; active: boolean; ch
   );
 }
 
-/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng ba tab).
+/** Menu trang: cột trái khi rộng từ 1280px, dưới mức đó thành logo và hàng tab ở đầu trang (điện thoại: hai hàng bốn tab).
  *  Tài khoản, gói, thông báo, Quản trị và Đăng xuất nằm trong thẻ tài khoản (#50): cuối cột trái, hoặc nút tròn cạnh logo khi màn hẹp. */
 export function Sidebar() {
   const pathname = usePathname();
@@ -84,6 +84,7 @@ export function Sidebar() {
   }, [pathname]);
   // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
   const inPortfolio = isPortfolioPage(pathname);
+  const inPaper = isPaperPage(pathname);
   const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   if (isBarePage(pathname)) return null;
   return (
@@ -104,7 +105,7 @@ export function Sidebar() {
         </Link>
         <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
       </div>
-      <nav aria-label="Trang" className="grid grid-cols-3 gap-1 sm:max-w-[780px] sm:grid-cols-6 xl:max-w-none xl:grid-cols-1">
+      <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[900px] sm:grid-cols-7 xl:max-w-none xl:grid-cols-1">
         <NavItem
           href={TODAY_HREF}
           active={pathname === TODAY_HREF}
@@ -130,10 +131,24 @@ export function Sidebar() {
           <div aria-label="Mục con Danh mục" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
             <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
             <SubItem href={WATCHLIST_HREF} active={pathname === WATCHLIST_HREF}>Theo dõi</SubItem>
-            <SubItem href={FORWARD_TEST_HREF} active={pathname === FORWARD_TEST_HREF}>Giả lập mua bán</SubItem>
             {(trading || pathname === ORDER_BOOK_HREF) && (
               <SubItem href={ORDER_BOOK_HREF} active={pathname === ORDER_BOOK_HREF}>Sổ lệnh</SubItem>
             )}
+          </div>
+        )}
+        <NavItem
+          href={PAPER_HREF}
+          active={inPaper}
+          icon={<svg {...ICON}><circle cx="12" cy="12" r="9" /><polyline points="7 14 10 11 13 13 17 9" /></svg>}
+        >
+          <span className="xl:hidden">Giả lập</span>
+          <span className="max-xl:hidden">Đầu tư giả lập</span>
+        </NavItem>
+        {inPaper && (
+          <div aria-label="Mục con Đầu tư giả lập" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
+            <SubItem href={PAPER_HREF} active={pathname === PAPER_HREF}>Tổng quan</SubItem>
+            <SubItem href={PAPER_ORDERS_HREF} active={pathname === PAPER_ORDERS_HREF}>Sổ lệnh</SubItem>
+            <SubItem href={PAPER_HISTORY_HREF} active={pathname === PAPER_HISTORY_HREF}>Lịch sử</SubItem>
           </div>
         )}
         <NavItem

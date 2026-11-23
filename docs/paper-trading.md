@@ -77,6 +77,14 @@ Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size`
 
 ATO đặt sau 9:15 (HOSE), ATC đặt sau 14:45 thì sang phiên kế tiếp. Lệnh là lệnh trong ngày: chưa khớp hết thì phần còn lại hết hạn cuối phiên, mở phong tỏa. Hủy được lệnh đang chờ; lệnh đã bắt đầu khớp ở giai đoạn 1 chỉ được biết sau phiên, nên hủy trong phiên là hủy phần chưa khớp tính tới lúc hủy.
 
+### Giá tham chiếu và sàn của mã
+
+`wyckoff/paper/quotes.py`, dùng cho form lệnh và kiểm tra trước khi nhận lệnh:
+
+- **Sàn:** `marketId` trong `/price/{mã}/secdef` của DNSE (khóa market data `WYCKOFF_DNSE_MD_*`), lưu đệm theo ngày; lỗi thì hỏi lại lần sau. Không lấy được thì báo "Chưa xác định được sàn", không đoán. Mã DEMO coi là HOSE để chạy thử không cần mạng.
+- **Giá tham chiếu:** lệnh thuộc phiên hôm nay dùng `basicPrice` của `secdef` (đúng cả ngày giao dịch không hưởng quyền). Lệnh thuộc phiên sau (đặt sau giờ đóng cửa, ngày nghỉ) hoặc không có `secdef`: giá đóng cửa phiên giao dịch liền trước trong `cache/`. Cache chưa có phiên đó (chưa đồng bộ giá sau phiên) thì báo lỗi và chờ đồng bộ.
+- Giá trị cổ phiếu trong thẻ tài sản tính theo đóng cửa gần nhất trong `cache/` (giá đã điều chỉnh); lệnh khớp lưu giá thật.
+
 ## Khớp lệnh giai đoạn 1
 
 Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả lập khớp theo giá khớp thật của thị trường. Giai đoạn 1 chạy một lần sau phiên (`scripts/paper_match.py`, sau khi đồng bộ giá):
@@ -216,7 +224,7 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 | 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt. Xong ngày 24/11/2026: thêm `wyckoff/paper/settings.py` (`config/paper.yaml`, khóa sai thì báo lỗi), phiên áp dụng nằm ở `calendar.session_for`, `tests/test_paper.py` |
 | 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng. Xong ngày 24/11/2026: bỏ bảng `paper_lots` (vị thế tính từ `paper_fills`), đặt lại vốn đóng tài khoản cũ và mở tài khoản mới, giữ lịch sử; `tests/test_paper_store.py` |
 | 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)). Xong ngày 24/11/2026: [Job khớp sau phiên](#job-khớp-sau-phiên), `tests/test_paper_job.py` (nến DNSE giả, không gọi mạng) |
-| 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |
+| 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/`. Xong ngày 24/11/2026: route ở `wyckoff/web/paper_routes.py`, giá tham chiếu và sàn ở `wyckoff/paper/quotes.py` ([Giá tham chiếu](#giá-tham-chiếu-và-sàn-của-mã)), `components/paper/` (form `PaperTicket` dùng lại ô nhập, cách đọc giá, hộp thoại của `OrderTicket.tsx`, không dùng cả form vì form đó gắn với OTP, gói vay DNSE); `tests/test_paper_api.py`, `tests_ui/test_paper_ui.py` thay `test_forward_ui.py`; `scripts/seed_demo.py` đặt lại tài khoản ảo của tài khoản thử |
 | 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị |
 
 Mỗi bước một PR. Liên quan nhưng khác: #9 Mô phỏng chiến lược là backtest một chiến lược trên dữ liệu lịch sử, không phải tài khoản người dùng tự đặt lệnh.

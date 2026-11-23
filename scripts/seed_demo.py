@@ -31,6 +31,9 @@ from wyckoff.billing import BillingStore, load_plans  # noqa: E402
 from wyckoff.db import Database, DatabaseConfigError, DatabaseError  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
 from wyckoff.legal import ConsentStore, load_docs  # noqa: E402
+from wyckoff.paper.calendar import load_holidays  # noqa: E402
+from wyckoff.paper.settings import load_paper_config  # noqa: E402
+from wyckoff.paper.store import PaperStore  # noqa: E402
 from wyckoff.portfolio import Holding, PortfolioStore, Rule  # noqa: E402
 from wyckoff.web.auth import Account, Auth  # noqa: E402
 from wyckoff.web.store import Settings, database  # noqa: E402
@@ -94,6 +97,9 @@ def seed_paid_data(db: Database, owner: str, user: str) -> None:
     rules = [Rule(0, SYMBOL, kind, value, side) for kind, value, side in POSITION_RULES]
     forward.add(SYMBOL, created=datetime.now(TZ).isoformat(timespec="seconds"), rules=rules, **POSITION)
 
+    # Đầu tư giả lập (#85): tài khoản ảo mới 100 triệu, không lệnh; tài khoản cũ đóng lại, lịch sử vẫn giữ
+    PaperStore(db, owner, load_paper_config(), load_holidays()).for_user(user).reset(datetime.now(TZ))
+
 
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -116,7 +122,7 @@ def main() -> int:
         return 2
 
     print(f"{PAID_EMAIL}: gói {PLAN_ID}, Nắm giữ {SYMBOL} {HOLDING.quantity} cp giá vốn {HOLDING.cost:g} "
-          f"({len(HOLDING_RULES)} quy tắc), 1 vị thế giả định")
+          f"({len(HOLDING_RULES)} quy tắc), 1 vị thế giả định, tài khoản Đầu tư giả lập mới")
     print(f"{FREE_EMAIL}: không gói")
     if args.dry_run:
         print("--dry-run: không ghi.")

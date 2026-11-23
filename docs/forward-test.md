@@ -10,7 +10,7 @@ Mọi tài khoản đã đăng nhập, kể cả bản miễn phí: không có t
 
 ## Vị trí trên giao diện
 
-Mục con thứ tư của Danh mục, tên **Giả lập mua bán** (trước 18/11/2026 là Kiểm tra quy tắc bán): có trong hàng tab của `/danh-muc` và trong menu trái (từ 1280px), cạnh Nắm giữ, Theo dõi, Bộ quy tắc. Tách khỏi danh mục thật và danh sách theo dõi (#43): không đồng bộ DNSE, không ảnh hưởng cảnh báo của Nắm giữ.
+**Bỏ khỏi giao diện ngày 24/11/2026 (#85):** đường dẫn chuyển sang [Đầu tư giả lập](paper-trading.md), bảng `ft_positions`, `ft_rules` và API `/api/forward-test*` giữ nguyên. Trước đó là mục con thứ tư của Danh mục, tên **Giả lập mua bán** (trước 18/11/2026 là Kiểm tra quy tắc bán): có trong hàng tab của `/danh-muc` và trong menu trái (từ 1280px), cạnh Nắm giữ, Theo dõi, Bộ quy tắc. Tách khỏi danh mục thật và danh sách theo dõi (#43): không đồng bộ DNSE, không ảnh hưởng cảnh báo của Nắm giữ.
 
 ## Vị thế giả định
 
