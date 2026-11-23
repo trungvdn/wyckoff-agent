@@ -1,0 +1,13 @@
+# Lịch cho wyckoff-paper.service (#85): 15:10 và 16:40 giờ Việt Nam từ thứ Hai đến thứ Sáu. Lần 16:40 thử lại mã tải lỗi
+# lúc 15:10. VM tắt thì chạy bù khi bật lại: lệnh còn chờ được chốt, quá giờ mở cửa phiên sau mà thiếu nến thì hết hạn.
+[Unit]
+Description=Wyckoff: lịch khớp lệnh Đầu tư giả lập
+
+[Timer]
+OnCalendar=Mon..Fri 15:10 Asia/Ho_Chi_Minh
+OnCalendar=Mon..Fri 16:40 Asia/Ho_Chi_Minh
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

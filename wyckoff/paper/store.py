@@ -423,6 +423,18 @@ class PaperStore:
                 done.append(_order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()))
         return done
 
+    def preview_session(self, day: date, symbol: str, bars: list[MinuteBar]) -> list[tuple[Order, Any]]:
+        """Như `settle_session` nhưng không ghi: (lệnh, `MatchResult`) của mọi lệnh chờ, cho `--dry-run`."""
+        with self._connect() as c:
+            rows = c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE symbol = ? AND session_date = ? "
+                             "AND status = ? ORDER BY id", (symbol.upper(), day.isoformat(), OPEN)).fetchall()
+        out = []
+        for o in map(_order, rows):
+            spec = OrderSpec(o.side, o.kind, o.price, o.remaining, _dt(o.not_before),
+                             _dt(o.canceled_at) if o.canceled_at else None)
+            out.append((o, match_order(spec, bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.cfg)))
+        return out
+
     def _settle(self, c: Conn, o: Order, user: str, bars: list[MinuteBar] | None, now: datetime) -> None:
         if bars is None:
             h = hours_of(o.exchange)
