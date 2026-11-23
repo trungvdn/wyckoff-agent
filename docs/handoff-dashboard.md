@@ -172,7 +172,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | Method | Path | Trả về |
 |---|---|---|
 | GET | `/api/health` | Trạng thái, LLM có sẵn không, mã mặc định. Không cần đăng nhập |
-| GET | `/api/auth/session` | `{enabled, authenticated, username}`. Không cần đăng nhập |
+| GET | `/api/auth/session` | `{enabled, authenticated, username}`; chơi thử (#88): `trial` (`{name, expires}` hoặc `null`), `trial_enabled`, `trial_capital`. Không cần đăng nhập |
+| POST | `/api/trial/start` | Chơi thử không cần đăng ký (#88): `{name, confirm: true}`, đặt cookie `wyckoff_trial` tới 23:59 hôm nay, trả `{name, expires}`; 404 khi chưa bật `WYCKOFF_TRIAL`, 409 khi đã đăng nhập. Phiên chơi thử chỉ gọi được `/api/paper*` và GET `/api/market`, `/api/macro*`; route khác trả 401 `trial_limited` ([chi tiết](trial.md#api)) |
 | POST | `/api/auth/login` | `{username, password}` (JSON); đặt cookie `wyckoff_session`. Tài khoản đã bật hai lớp (#78) thì trả `{mfa_required: true}` và cookie chờ `wyckoff_mfa` thay vì phiên. 401 sai tên hoặc mật khẩu, 429 kèm `Retry-After` khi đang bị khóa, 409 nếu máy chủ chưa bật đăng nhập |
 | POST | `/api/auth/logout` | Xóa phiên và cookie; trả 204 |
 | GET | `/api/analysis/{symbol}?tf=1D\|1W&refresh=` | View model: `bars`, `view_from`, `ranges`, `chart_events`, `phase`, `confidence`, `events`, `scenarios`, `levels`, `target`, `market`, `notices`, `warnings` |
@@ -405,7 +406,8 @@ Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`
 | Trang | Hành vi |
 |---|---|
 | `/dang-nhap` | Ô Email (nhận cả tên admin), Mật khẩu; link "Quên mật khẩu?" và "Đăng ký" (ẩn khi `signup` là `off`). Chưa xác minh email thì hiện lỗi kèm nút "Gửi lại link xác minh" |
-| `/dang-ky` | Mã mời (khi `signup` là `invite`), Email, Mật khẩu kèm thanh độ dài (từ 10 ký tự), ô đồng ý ba văn bản (mở ở thẻ mới). Nút "Tạo tài khoản" chỉ bấm được khi đủ điều kiện. Xong thì sang màn hình "Kiểm tra email của bạn" với nút gửi lại (mỗi lần cách 60 giây). `signup` là `off` thì báo đăng ký đang đóng |
+| `/bat-dau` | Chơi thử (#88): hình minh họa động, ô "Bạn tên là gì?", nút Bắt đầu sang `/dau-tu-gia-lap`. Không có menu trái ([trial.md](trial.md#trang-và-menu)) |
+| `/dang-ky` | Mã mời (khi `signup` là `invite` và không có phiên chơi thử), Email, Mật khẩu kèm thanh độ dài (từ 10 ký tự), ô đồng ý ba văn bản (mở ở thẻ mới). Nút "Tạo tài khoản" chỉ bấm được khi đủ điều kiện. Xong thì sang màn hình "Kiểm tra email của bạn" với nút gửi lại (mỗi lần cách 60 giây). `signup` là `off` thì báo đăng ký đang đóng |
 | `/xac-minh-email?token=` | Gửi token một lần rồi xóa khỏi thanh địa chỉ. Đúng: "Email đã được xác minh", nút vào app. Sai, đã dùng, hết hạn: "Link không còn hiệu lực" kèm ô xin link mới |
 | `/quen-mat-khau` | Ô Email; luôn báo "Nếu email này có tài khoản, link đặt lại đã được gửi" |
 | `/dat-lai-mat-khau?token=` | Hiện email của tài khoản, Mật khẩu mới kèm thanh độ dài, Nhập lại; báo khi hai ô khác nhau. Lưu xong thì vào trang chủ. Link hỏng thì có link nhận link mới |

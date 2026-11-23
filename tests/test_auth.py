@@ -143,7 +143,7 @@ def test_api_open_when_auth_disabled(tmp_path, db_url):
     assert c.get("/api/portfolio").status_code == 200
     assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None, "email": None,
                                                  "role": None, "signup": "off", "consent_pending": False,
-                                                     "mfa": False}
+                                                     "mfa": False, "trial": None, "trial_enabled": False, "trial_capital": None}
     assert login(c).status_code == 409
 
 
@@ -171,7 +171,8 @@ def test_public_paths(client):
     assert client.get("/api/health").status_code == 200
     assert client.get("/api/auth/session").json() == {"enabled": True, "authenticated": False, "username": None,
                                                       "email": None, "role": None, "signup": "invite",
-                                                      "consent_pending": False, "mfa": False}
+                                                      "consent_pending": False, "mfa": False, "trial": None, "trial_enabled": False,
+                                                      "trial_capital": None}
     assert client.get("/api/legal").status_code == 200 and client.get("/api/legal/mien-tru").status_code == 200
     assert client.post("/api/auth/logout").status_code == 204
 
@@ -179,7 +180,8 @@ def test_public_paths(client):
 def test_login_sets_cookie_and_unlocks(client):
     r = login(client)
     assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER, "email": None,
-                                                 "role": "admin", "signup": "invite", "consent_pending": True, "mfa": False}
+                                                 "role": "admin", "signup": "invite", "consent_pending": True, "mfa": False, "trial": None, "trial_enabled": False,
+                                                 "trial_capital": None}
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=") and "HttpOnly" in cookie and "SameSite=lax" in cookie
     assert "Max-Age=2592000" in cookie and "Secure" not in cookie

@@ -1,0 +1,41 @@
+"""Chơi thử không cần đăng ký (#88): trang Bắt đầu, nhập tên, vào Đầu tư giả lập, đặt lệnh DEMO; menu chỉ có Thị trường và
+Đầu tư giả lập, mục khác chuyển tới Đăng ký không cần mã mời."""
+from __future__ import annotations
+
+from playwright.sync_api import Page, expect
+
+
+def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
+    page = anon_page
+    page.goto("/")
+    page.wait_for_url("**/bat-dau")
+    expect(page.get_by_role("heading", name="Tập đầu tư chứng khoán với 100 triệu tiền ảo")).to_be_visible()
+    page.get_by_label("Bạn tên là gì?").fill("Lan")
+    page.get_by_role("button", name="Bắt đầu").click()
+    page.wait_for_url("**/dau-tu-gia-lap")
+    expect(page.get_by_role("region", name="Chơi thử")).to_contain_text("Chào Lan!")
+    nav = page.get_by_role("navigation", name="Trang")
+    expect(nav.get_by_role("link", name="Thị trường")).to_be_visible()
+    for name in ("Hôm nay", "Danh mục", "Lọc cổ phiếu", "Cổ phiếu", "Khóa học"):
+        expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
+    expect(page.get_by_role("link", name="Đăng ký").first).to_be_visible()
+
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_label("Mã").fill("DEMO")
+    form.get_by_label("Mã").press("Enter")
+    expect(form).to_contain_text("HOSE")
+    ref = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd").inner_text()
+    form.get_by_label("Giá (nghìn đồng)").fill(ref)
+    form.get_by_label("Khối lượng (lô 100)").fill("100")
+    form.get_by_role("button", name="Kiểm tra lệnh").click()
+    expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
+    form.get_by_role("button", name="Đặt lệnh").click()
+    page.get_by_role("dialog", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
+    expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
+
+    page.goto("/danh-muc")                                   # mục cần tài khoản: mời đăng ký
+    page.wait_for_url("**/dang-ky")
+    expect(page.get_by_role("heading", name="Đăng ký")).to_be_visible()
+    expect(page.get_by_label("Mã mời")).to_have_count(0)
+    page.get_by_role("link", name="Quay lại chơi thử").click()
+    page.wait_for_url("**/dau-tu-gia-lap")

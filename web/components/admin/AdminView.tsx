@@ -338,7 +338,7 @@ function PaperCard({ m }: { m: AdminData["paper"] }) {
       {m.opened === 0 ? (
         <p className="m-0 py-2 text-muted">Chưa có ai mở trang Đầu tư giả lập.</p>
       ) : (
-        <Table head={[["Tuần"], ["Mới", true], ["Kích hoạt", true], ["Hoạt động 30 ngày", true], ["Quay lại sau 7 ngày", true], ["Sau 30 ngày", true]]} minWidth={640}>
+        <Table head={[["Tuần"], ["Mới", true], ["Kích hoạt", true], ["Hoạt động 30 ngày", true], ["Quay lại sau 7 ngày", true], ["Sau 30 ngày", true], ["Chơi thử", true], ["Thành tài khoản", true]]} minWidth={800}>
           {weeks.map((w) => (
             <tr key={w.week}>
               <td className={cx(TD, "font-mono")}>{fmtDate(w.week)}</td>
@@ -347,6 +347,8 @@ function PaperCard({ m }: { m: AdminData["paper"] }) {
               <td className={cx(TD, NUM)}>{fmtInt(w.active_30d)}</td>
               <td className={cx(TD, NUM)}>{ratio(w.returned_7, w.eligible_7)}</td>
               <td className={cx(TD, NUM)}>{ratio(w.returned_30, w.eligible_30)}</td>
+              <td className={cx(TD, NUM)}>{fmtInt(w.trials)}</td>
+              <td className={cx(TD, NUM)}>{ratio(w.trial_claimed, w.trials)}</td>
             </tr>
           ))}
         </Table>

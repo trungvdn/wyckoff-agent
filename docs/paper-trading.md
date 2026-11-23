@@ -215,8 +215,13 @@ Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 
 - Ghi sự kiện: `open` khi mở tab Tổng quan (`GET /api/paper`), `order` khi đặt lệnh, `reset` khi đặt lại vốn; mỗi người một dòng mỗi ngày cho mỗi loại.
 - Thẻ Đầu tư giả lập ở trang quản trị: 8 tuần gần nhất (tuần bắt đầu thứ Hai). Mới: mở trang lần đầu trong tuần. Kích hoạt: lệnh khớp đầu tiên trong tuần (ngày khớp đầu lấy từ `paper_fills`), cùng tỷ lệ chung trên số người đã mở trang. Hoạt động 30 ngày: mở trang hoặc đặt lệnh trong 30 ngày tới cuối tuần. Quay lại: trong nhóm người mới của tuần, số người còn hoạt động từ 7, 30 ngày sau ngày đầu, trên số người đã đủ ngày.
+- Chơi thử (#88): số phiên chơi thử mở trong tuần và số phiên đã thành tài khoản ([trial.md](trial.md#đo-lường)).
 - Chuyển đổi chưa đo, chờ #87 và nút Kết nối DNSE (#19).
 - Code: `wyckoff/paper/metrics.py`, `paper` trong `/api/admin`.
+
+## Chơi thử
+
+Người chưa có tài khoản dùng được Đầu tư giả lập qua trang Bắt đầu (`/bat-dau`), chỉ cần nhập tên, dữ liệu giữ tới 23:59 hôm đó; đăng ký thì lệnh đã đặt chuyển sang tài khoản (#88, [trial.md](trial.md)).
 
 ## Dữ liệu và quyền riêng tư
 

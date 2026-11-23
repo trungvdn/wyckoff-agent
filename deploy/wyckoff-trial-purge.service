@@ -1,0 +1,14 @@
+# Dọn phiên chơi thử không ai nhận trên VM Azure (#88), chạy trong container api đang chạy.
+# Kích hoạt bởi wyckoff-trial-purge.timer. Cài đặt: docs/trial.md#dọn-dẹp.
+#   sudo cp deploy/wyckoff-trial-purge.service deploy/wyckoff-trial-purge.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-trial-purge.timer
+[Unit]
+Description=Wyckoff: dọn phiên chơi thử không ai nhận
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/purge_trials.py
+TimeoutStartSec=10min

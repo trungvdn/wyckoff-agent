@@ -12,6 +12,12 @@ export interface SessionInfo {
   /** Đăng ký tài khoản (#34): invite (cần mã mời), open, off */
   signup: "invite" | "open" | "off";
   consent_pending: boolean;
+  /** Phiên chơi thử không cần đăng ký (#88) khi chưa đăng nhập: tên khách và giờ hết hạn (23:59 hôm nay) */
+  trial: { name: string; expires: string } | null;
+  /** Máy chủ có bật chơi thử (`WYCKOFF_TRIAL=1`) */
+  trial_enabled: boolean;
+  /** Vốn ảo của tài khoản tập luyện (đồng) cho trang Bắt đầu; null khi không bật chơi thử */
+  trial_capital: number | null;
 }
 
 /** /api/account: trang Tài khoản (#50). Chỉ thông tin của chính người đang đăng nhập. */
@@ -1409,6 +1415,8 @@ export interface PaperMetricsWeek {
   returned_7: number;
   eligible_30: number;
   returned_30: number;
+  trials: number; // phiên chơi thử mở trong tuần (#88)
+  trial_claimed: number; // trong số đó, đã thành tài khoản
 }
 
 export interface PaperMetrics {

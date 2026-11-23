@@ -7,6 +7,7 @@ Roadmap #34, phần 1: đăng ký bằng email, xác minh email, quên mật kh�
 - **Admin** là tài khoản đặt trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`, tạo bằng `scripts/set_password.py`) như trước. Chưa đặt thì không bật đăng nhập: máy chủ chỉ chạy trên `127.0.0.1`, không có đăng ký, mọi dữ liệu thuộc người dùng `local`.
 - **Người dùng khác** tự đăng ký bằng email. Mặc định cần mã mời (`WYCKOFF_SIGNUP=invite`): người dùng xin mã ở trang đăng ký và admin duyệt ở trang quản trị (#59), hoặc admin tạo bằng `scripts/invite.py`. Tài khoản đăng ký bằng mã mời được gói Khách mời 7 ngày.
 - **Tách theo người dùng:** danh mục, quy tắc bán, trạng thái và nhật ký cảnh báo, bộ lọc. Gói đăng ký và đồng ý điều khoản vốn đã ghi theo tài khoản. Kết quả quét thị trường dùng chung.
+- **Chơi thử không cần đăng ký** (#88, `WYCKOFF_TRIAL=1`): nhập tên ở `/bat-dau` để dùng Đầu tư giả lập tới 23:59 hôm đó. Đăng ký từ phiên chơi thử không cần mã mời và không có gói Khách mời; xác minh email thì nhận lệnh đã đặt ([trial.md](trial.md)).
 - **Dữ liệu một người dùng có từ trước #34** được gán cho admin, hoặc cho `local` khi chưa bật đăng nhập.
 
 ## Luồng

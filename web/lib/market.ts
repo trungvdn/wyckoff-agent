@@ -96,13 +96,20 @@ export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);
 /** Khung một slide để scripts/build_video.py chụp ảnh (#37): không gọi API, dữ liệu do script đẩy vào. */
 export const SLIDE_FRAME_HREF = "/khung-slide";
-/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide. */
+/** Trang Bắt đầu chơi thử không cần đăng ký (#88): nhập tên rồi vào Đầu tư giả lập. */
+export const TRIAL_START_HREF = "/bat-dau";
+/** Trang người chơi thử (#88) mở được: Đầu tư giả lập và Thị trường; trang khác chuyển tới Đăng ký. */
+export const isTrialPage = (pathname: string) =>
+  isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`);
+/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu. */
 export const isBarePage = (pathname: string) =>
-  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF;
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF;
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
 export const SESSION_COOKIE = "wyckoff_session";
+/** Cookie phiên chơi thử (#88), khớp COOKIE trong wyckoff/trial.py. */
+export const TRIAL_COOKIE = "wyckoff_trial";
 
 /** Đích sau khi đăng nhập: chỉ nhận đường dẫn trong trang, tránh bị dẫn sang trang khác qua ?next=. */
 export function safeNext(next: string | null | undefined): string {

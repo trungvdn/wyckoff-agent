@@ -114,7 +114,8 @@ MIGRATIONS = [
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
-EVENTS = ("open", "order", "reset")   # đo lường (docs/paper-trading.md#đo-lường): không số tiền, mã, khối lượng
+# đo lường (docs/paper-trading.md#đo-lường): không số tiền, mã, khối lượng; trial, claim: chơi thử (#88)
+EVENTS = ("open", "order", "reset", "trial", "claim")
 RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 
 OPEN = "pending"
@@ -506,6 +507,39 @@ class PaperStore:
         with self._connect(write=True) as c:
             c.execute("INSERT INTO paper_events (user_key, day, kind) VALUES (?, ?, ?) ON CONFLICT DO NOTHING",
                       (self.user, now.astimezone(TZ).date().isoformat(), kind))
+
+    # ------------------------------------------------------------------ chơi thử (#88)
+
+    USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts")
+
+    def claim(self, source: str, now: datetime) -> bool:
+        """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở
+        của người nhận chưa có lệnh nào: tài khoản trống đó đóng lại, tài khoản của phiên thành tài khoản đang mở. Trả
+        False nếu người nhận đã có lệnh (giữ nguyên cả hai) hoặc phiên không có tài khoản ảo."""
+        with self._connect(write=True) as c:
+            c.lock(f"paper-user:{self.user}")
+            src = c.execute("SELECT id FROM paper_accounts WHERE user_key = ? AND contest_id IS NULL AND closed_at IS NULL",
+                            (source,)).fetchone()
+            if src is None:
+                return False
+            mine = c.execute("SELECT id FROM paper_accounts WHERE user_key = ? AND contest_id IS NULL AND closed_at IS NULL",
+                             (self.user,)).fetchone()
+            if mine is not None:
+                if c.execute("SELECT 1 FROM paper_orders WHERE account_id = ? LIMIT 1", (mine[0],)).fetchone():
+                    return False
+                c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), mine[0]))
+            for table in self.USER_TABLES:
+                c.execute(f"UPDATE {table} SET user_key = ? WHERE user_key = ?", (self.user, source))
+            c.execute("INSERT INTO paper_events (user_key, day, kind) SELECT ?, day, kind FROM paper_events "
+                      "WHERE user_key = ? ON CONFLICT DO NOTHING", (self.user, source))
+            c.execute("DELETE FROM paper_events WHERE user_key = ?", (source,))
+        return True
+
+    def purge(self) -> None:
+        """Xóa mọi dữ liệu Đầu tư giả lập của người dùng của store (phiên chơi thử không ai nhận)."""
+        with self._connect(write=True) as c:
+            for table in (*self.USER_TABLES, "paper_events"):
+                c.execute(f"DELETE FROM {table} WHERE user_key = ?", (self.user,))
 
     def user_keys(self) -> list[str]:
         """Người dùng có tài khoản ảo đang mở (cho job cảnh báo)."""

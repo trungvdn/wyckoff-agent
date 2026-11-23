@@ -32,6 +32,8 @@ services:
       # Bắt buộc xác thực hai lớp với admin và các route DNSE (#78, docs/accounts.md#xác-thực-hai-lớp)
       WYCKOFF_MFA_ENFORCE: ${WYCKOFF_MFA_ENFORCE:-}
       WYCKOFF_SIGNUP: ${WYCKOFF_SIGNUP:-invite}
+      # Chơi thử Đầu tư giả lập không cần đăng ký (#88, docs/trial.md), mặc định tắt
+      WYCKOFF_TRIAL: ${WYCKOFF_TRIAL:-}
       WYCKOFF_PUBLIC_URL: ${WYCKOFF_PUBLIC_URL:-}
       # Cổng thanh toán (docs/subscription.md#payos): mặc định sandbox. payos cần WYCKOFF_PAYMENTS_LIVE=1 và hai khóa trong Key Vault
       WYCKOFF_PAYMENT_GATEWAY: ${WYCKOFF_PAYMENT_GATEWAY:-sandbox}

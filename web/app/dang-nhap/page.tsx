@@ -9,5 +9,11 @@ export const metadata: Metadata = { title: "Đăng nhập" };
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string | string[] }> }) {
   const { next } = await searchParams;
   const session = await getSession().catch(() => null);
-  return <LoginForm next={safeNext(typeof next === "string" ? next : null)} signupOpen={session?.signup !== "off"} />;
+  return (
+    <LoginForm
+      next={safeNext(typeof next === "string" ? next : null)}
+      signupOpen={session?.signup !== "off"}
+      trialOpen={Boolean(session?.trial_enabled)}
+    />
+  );
 }
