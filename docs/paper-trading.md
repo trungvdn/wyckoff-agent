@@ -94,7 +94,9 @@ Khác sàn thật (lệnh của người dùng khớp với nhau), lệnh giả 
 | LO mua, chờ | Phút nào có giá thấp nhất **nhỏ hơn** giá đặt thì khớp ở giá đặt. Giá thấp nhất **bằng** giá đặt thì chỉ khớp một phần (lệnh phải xếp hàng ở mức giá đó) |
 | LO bán | Đối xứng: giá đặt ≤ giá mở thì khớp ở giá mở; chờ thì khớp khi giá cao nhất lớn hơn giá đặt, bằng giá đặt thì một phần |
 
-**Mô phỏng thanh khoản:** khối lượng khớp của một lệnh trong một phút không vượt quá 10% khối lượng khớp thật của phút đó (trong config); phần còn lại chuyển sang phút sau, hết phiên thì khớp một phần. Lệnh khớp ở mức giá đặt (giá chạm đúng mức) chỉ lấy tối đa một nửa giới hạn này. Lệnh của nhiều người dùng trên cùng mã không cộng dồn với nhau ở giai đoạn 1: mỗi lệnh xét riêng với khối lượng thật.
+**Mô phỏng thanh khoản:** khối lượng khớp của một lệnh trong một phút không vượt quá 10% khối lượng khớp thật của phút đó (trong config); phần còn lại chuyển sang phút sau, hết phiên thì khớp một phần. Lệnh khớp ở mức giá đặt (giá chạm đúng mức) chỉ lấy tối đa một nửa giới hạn này. Lệnh của nhiều người dùng trên cùng mã không cộng dồn với nhau ở giai đoạn 1: mỗi lệnh xét riêng với khối lượng thật. Khối lượng khớp làm tròn xuống lô 100.
+
+**Trần, sàn không còn đối ứng:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần thì lệnh mua không khớp (không còn người bán); đối xứng với giá sàn cho lệnh bán. Quy tắc này đề ra cho giải đấu ([contests.md](contests.md#xếp-hạng)), áp dụng cho mọi tài khoản.
 
 **Thiếu dữ liệu:** không tải được nến phút thì thử lại ở lần chạy sau (lịch chạy hai lần sau phiên). Tới đầu phiên kế tiếp vẫn không có thì lệnh hết hạn với lý do "Thiếu dữ liệu khớp", mở phong tỏa. Không khớp bằng nến ngày cho lệnh đặt trong phiên.
 
@@ -111,10 +113,10 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 | 13:00 ngày T+2 | Cổ phiếu Khả dụng, bán được từ phiên chiều | Tiền Khả dụng |
 
 - Không có cronjob chuyển trạng thái: mỗi lô cổ phiếu và mỗi khoản tiền bán lưu mốc `available_at`; trạng thái tính lúc đọc, nên không chạy sót hay chạy lặp.
-- T+2 tính theo ngày giao dịch: lịch nghỉ lễ ở `config/holidays.yaml` (thêm mới), cập nhật đầu năm theo thông báo của Sở giao dịch.
+- T+2 tính theo ngày giao dịch: lịch nghỉ lễ ở `config/holidays.yaml`. Năm 2025, 2026 lấy từ các ngày thường không có phiên VNINDEX trong `cache/` (đối chiếu ngày 24/11/2026); năm sau thêm khi Sở giao dịch công bố.
 - Mốc 13:00 T+2 (cổ phiếu về sau phiên sáng) theo quy định hiện hành; để trong config nếu quy định đổi.
 
-**Phí và thuế** (trong config `paper`):
+**Phí và thuế** (trong `config/paper.yaml`):
 
 | Khoản | Mức |
 |---|---|
@@ -178,7 +180,7 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 | Bước | Nội dung |
 |---|---|
 | 1. Tài liệu | File này, dòng #85 trong roadmap. Ngày 22/11/2026 |
-| 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt |
+| 2. Lõi tính | `wyckoff/paper/rules.py` (kiểm tra lệnh, phiên áp dụng), `wyckoff/paper/matching.py` (khớp theo nến phút, thanh khoản), `wyckoff/paper/calendar.py` (ngày giao dịch, T+2, `config/holidays.yaml`). Hàm thuần, test không gọi mạng, có test lệnh không khớp nhờ giá trước lúc đặt. Xong ngày 24/11/2026: thêm `wyckoff/paper/settings.py` (`config/paper.yaml`, khóa sai thì báo lỗi), phiên áp dụng nằm ở `calendar.session_for`, `tests/test_paper.py` |
 | 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng |
 | 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)) |
 | 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/` |

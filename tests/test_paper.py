@@ -1,0 +1,187 @@
+"""Lõi tính Đầu tư giả lập (#85): lịch giao dịch, T+2, phiên áp dụng, kiểm tra lệnh, khớp theo nến phút."""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pytest
+
+from wyckoff.paper.calendar import (TZ, add_trading_days, kind_supported, load_holidays, next_trading_day,
+                                    session_for, settle_at)
+from wyckoff.paper.matching import MinuteBar, OrderSpec, match_order
+from wyckoff.paper.rules import buy_lock_vnd, check_order, pct_of, price_band, sell_proceeds_vnd
+from wyckoff.paper.settings import PaperConfig, load_paper_config
+
+CFG = PaperConfig()
+HOLIDAYS = load_holidays()
+
+
+def at(d: str, hh: int, mm: int, ss: int = 0) -> datetime:
+    return datetime.combine(date.fromisoformat(d), time(hh, mm, ss), TZ)
+
+
+# ------------------------------------------------------------------ cấu hình, lịch
+
+def test_cau_hinh_mac_dinh_va_file_yaml_giong_nhau():
+    assert load_paper_config() == PaperConfig()
+    assert CFG.capital_vnd == 100_000_000
+
+
+def test_cau_hinh_tu_choi_khoa_sai(tmp_path):
+    p = tmp_path / "paper.yaml"
+    p.write_text("fee_pct: 0.2\nphi_sai: 1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="phi_sai"):
+        load_paper_config(p)
+
+
+def test_ngay_nghi_tet_2026_khong_phai_ngay_giao_dich():
+    assert date(2026, 2, 17) in HOLIDAYS
+    # Thứ Sáu 13/02/2026 -> phiên kế tiếp là thứ Hai 23/02/2026 (nghỉ Tết 16 – 20/02)
+    assert next_trading_day(date(2026, 2, 13), HOLIDAYS) == date(2026, 2, 23)
+
+
+def test_t2_bo_qua_cuoi_tuan_va_ngay_nghi():
+    assert settle_at(date(2026, 11, 20), HOLIDAYS) == at("2026-11-24", 13, 0)          # thứ Sáu -> thứ Ba
+    assert add_trading_days(date(2026, 2, 12), 2, HOLIDAYS) == date(2026, 2, 23)       # qua Tết
+    assert settle_at(date(2026, 12, 30), HOLIDAYS, at=time(13, 0)) == at("2027-01-04", 13, 0)  # qua 01/01/2027
+
+
+@pytest.mark.parametrize("placed, exchange, kind, day, not_before", [
+    (at("2026-11-23", 8, 30), "HOSE", "LO", "2026-11-23", (9, 0)),       # trước giờ mở cửa
+    (at("2026-11-23", 10, 30, 20), "HOSE", "LO", "2026-11-23", (10, 31)),  # trong phiên: phút sau
+    (at("2026-11-23", 12, 0), "HOSE", "LO", "2026-11-23", (13, 0)),      # nghỉ trưa
+    (at("2026-11-23", 14, 50), "HOSE", "LO", "2026-11-24", (9, 0)),      # sau 14:45
+    (at("2026-11-23", 14, 50), "UPCOM", "LO", "2026-11-23", (14, 51)),   # UPCOM giao dịch tới 15:00
+    (at("2026-11-23", 9, 10), "HOSE", "ATO", "2026-11-23", (9, 0)),      # còn trong đợt ATO
+    (at("2026-11-23", 9, 20), "HOSE", "ATO", "2026-11-24", (9, 0)),      # hết đợt ATO -> phiên sau
+    (at("2026-11-21", 10, 0), "HNX", "LO", "2026-11-23", (9, 0)),        # thứ Bảy
+])
+def test_phien_ap_dung_cua_lenh(placed, exchange, kind, day, not_before):
+    s = session_for(placed, exchange, kind, HOLIDAYS)
+    assert s.day == date.fromisoformat(day)
+    assert s.not_before == at(day, *not_before)
+
+
+def test_loai_lenh_theo_san():
+    assert kind_supported("ATO", "HOSE") and not kind_supported("ATO", "HNX") and not kind_supported("ATO", "UPCOM")
+    assert kind_supported("ATC", "HNX") and not kind_supported("ATC", "UPCOM")
+
+
+# ------------------------------------------------------------------ kiểm tra lệnh
+
+def test_tran_san_lam_tron_theo_buoc_gia():
+    assert price_band(27.10, "HOSE") == (25.25, 28.95)      # 28,997 -> 28,95; 25,203 -> 25,25
+    assert price_band(9.50, "HOSE") == (8.84, 10.15)        # trần vượt 10.000đ dùng bước 50đ
+    assert price_band(20.0, "UPCOM") == (17.0, 23.0)
+
+
+def test_lenh_mua_hop_le_phong_toa_gia_dat_cong_phi():
+    r = check_order("buy", "LO", 27.0, 500, exchange="HOSE", ref_k=27.10, cash_available_vnd=100_000_000,
+                    shares_available=0, open_orders=0, cfg=CFG)
+    assert r.ok
+    assert r.lock_vnd == 13_500_000 + 20_250
+
+
+@pytest.mark.parametrize("kw, failed", [
+    ({"qty": 150}, "lot"),
+    ({"price_k": 27.02}, "tick"),
+    ({"price_k": 29.5}, "band"),
+    ({"cash": 1_000_000}, "power"),
+    ({"open_orders": 50}, "open"),
+    ({"kind": "ATO", "exchange": "UPCOM", "price_k": None}, "kind"),
+])
+def test_lenh_sai_bao_dung_dong_kiem_tra(kw, failed):
+    r = check_order("buy", kw.get("kind", "LO"), kw.get("price_k", 27.0), kw.get("qty", 500),
+                    exchange=kw.get("exchange", "HOSE"), ref_k=27.10, cash_available_vnd=kw.get("cash", 100_000_000),
+                    shares_available=0, open_orders=kw.get("open_orders", 0), cfg=CFG)
+    assert not r.ok
+    assert [c["name"] for c in r.checks if c["status"] == "fail"] == [failed]
+
+
+def test_ato_phong_toa_theo_gia_tran():
+    assert buy_lock_vnd("ATO", None, 100, 28.95, CFG) == 2_895_000 + pct_of(2_895_000, 0.15)
+
+
+def test_lenh_ban_can_co_phieu_kha_dung():
+    r = check_order("sell", "LO", 27.0, 500, exchange="HOSE", ref_k=27.10, cash_available_vnd=0,
+                    shares_available=300, open_orders=0, cfg=CFG)
+    assert [c["name"] for c in r.checks if c["status"] == "fail"] == ["power"]
+    assert sell_proceeds_vnd(27.0, 300, CFG) == (8_100_000, 12_150, 8_100)
+
+
+# ------------------------------------------------------------------ khớp lệnh
+
+def bars(*rows, day="2026-11-23", start=(9, 15)):
+    """Mỗi dòng (o, h, l, c, v); nến liên tiếp từ `start`."""
+    t0 = at(day, *start)
+    return [MinuteBar(t0 + timedelta(minutes=i), *r) for i, r in enumerate(rows)]
+
+
+BAND = {"floor_k": 25.25, "ceiling_k": 28.95}
+
+
+def lo(side, price, qty, not_before, **kw):
+    return OrderSpec(side, "LO", price, qty, not_before, **kw)
+
+
+def test_khong_khop_nho_gia_truoc_luc_dat_lenh():
+    """Giá thấp 26,50 lúc 9:15 không được dùng cho lệnh đặt lúc 9:16."""
+    day = bars((27.0, 27.0, 26.5, 26.9, 100_000), (27.1, 27.2, 27.0, 27.1, 100_000))
+    r = match_order(lo("buy", 26.8, 500, at("2026-11-23", 9, 16)), day, cfg=CFG, **BAND)
+    assert r.fills == [] and r.remaining == 500
+
+
+def test_lenh_chu_dong_khop_o_gia_mo_cua_phut_dau():
+    day = bars((27.0, 27.1, 26.9, 27.0, 100_000))
+    r = match_order(lo("buy", 27.5, 500, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in r.fills] == [(27.0, 500)]
+
+
+def test_lenh_cho_khop_o_gia_dat_khi_gia_di_qua():
+    day = bars((27.2, 27.3, 27.1, 27.2, 50_000), (27.1, 27.1, 26.9, 27.0, 50_000))
+    r = match_order(lo("buy", 27.0, 1_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity, f.at.minute) for f in r.fills] == [(27.0, 1_000, 16)]
+
+
+def test_gia_cham_dung_gia_dat_chi_khop_mot_phan():
+    day = bars((27.2, 27.3, 27.1, 27.2, 50_000), (27.1, 27.1, 27.0, 27.0, 50_000))
+    r = match_order(lo("buy", 27.0, 5_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert r.filled == 2_500 and r.remaining == 2_500      # 10% × 50.000 × 0,5
+
+
+def test_gioi_han_thanh_khoan_khop_dan_qua_nhieu_nen():
+    day = bars((26.8, 26.9, 26.7, 26.8, 12_340), (26.8, 26.9, 26.7, 26.8, 12_340), (26.8, 26.9, 26.7, 26.8, 500))
+    r = match_order(lo("buy", 27.0, 3_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert [f.quantity for f in r.fills] == [1_200, 1_200]   # 1.234 -> 1.200; nến 500 cp -> 0
+    assert r.remaining == 600
+
+
+def test_ban_doi_xung_voi_mua():
+    day = bars((27.0, 27.0, 26.9, 27.0, 50_000), (27.0, 27.3, 27.0, 27.2, 50_000))
+    r = match_order(lo("sell", 27.2, 1_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.at.minute) for f in r.fills] == [(27.2, 16)]
+
+
+def test_tran_khong_con_nguoi_ban_thi_lenh_mua_khong_khop():
+    day = bars((28.95, 28.95, 28.95, 28.95, 80_000), (28.95, 28.95, 28.95, 28.95, 10_000))
+    r = match_order(lo("buy", 28.95, 1_000, at("2026-11-23", 9, 15)), day, cfg=CFG, **BAND)
+    assert r.fills == [] and r.reason == "locked"
+
+
+def test_ato_atc_khop_gia_mo_cua_dong_cua():
+    day = bars((27.0, 27.1, 26.9, 27.0, 20_000), (27.0, 27.4, 27.0, 27.3, 30_000))
+    ato = match_order(OrderSpec("buy", "ATO", None, 500, at("2026-11-23", 9, 0)), day, cfg=CFG, **BAND)
+    atc = match_order(OrderSpec("sell", "ATC", None, 500, at("2026-11-23", 9, 0)), day, cfg=CFG, **BAND)
+    assert [(f.price_k, f.quantity) for f in ato.fills] == [(27.0, 500)]
+    assert [(f.price_k, f.quantity) for f in atc.fills] == [(27.3, 500)]
+
+
+def test_huy_lenh_chi_giu_phan_khop_truoc_luc_huy():
+    day = bars((26.8, 26.9, 26.7, 26.8, 10_000), (26.8, 26.9, 26.7, 26.8, 10_000))
+    r = match_order(lo("buy", 27.0, 5_000, at("2026-11-23", 9, 15), cancel_at=at("2026-11-23", 9, 16, 30)),
+                    day, cfg=CFG, **BAND)
+    assert [f.at.minute for f in r.fills] == [15] and r.filled == 1_000
+
+
+def test_khong_co_nen_thi_bao_thieu_du_lieu():
+    r = match_order(lo("buy", 27.0, 500, at("2026-11-23", 9, 15)), [], cfg=CFG, **BAND)
+    assert r.reason == "no_data" and r.remaining == 500

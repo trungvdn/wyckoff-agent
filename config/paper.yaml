@@ -1,0 +1,9 @@
+# Đầu tư giả lập (#85, docs/paper-trading.md). Chỉ ghi khóa muốn đổi so với mặc định trong wyckoff/paper/settings.py.
+capital_vnd: 100000000      # vốn ban đầu của tài khoản tập luyện, đồng
+fee_pct: 0.15              # phí giao dịch mỗi chiều, % giá trị khớp
+sell_tax_pct: 0.1          # thuế thu nhập khi bán, % giá trị bán
+liquidity_pct: 10          # khớp tối đa % khối lượng thật của mỗi nến phút
+touch_fraction: 0.5        # giá chạm đúng giá đặt: chỉ lấy phần này của giới hạn thanh khoản
+max_open_orders: 50        # số lệnh chờ tối đa một lúc
+settle_days: 2             # T+2 theo ngày giao dịch
+settle_time: "13:00"       # giờ cổ phiếu, tiền về khả dụng ngày T+2
