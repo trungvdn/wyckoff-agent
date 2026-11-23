@@ -1,0 +1,150 @@
+# Giải đấu đầu tư giả lập
+
+Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
+
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Chưa có mockup được duyệt.
+
+Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
+
+## Điều kiện trước khi mở giải
+
+| Việc | Vì sao |
+|---|---|
+| #85 xong bước 2 – 5 | Giải dùng chung OMS, khớp lệnh, sổ cái, T+2, giao diện của Đầu tư giả lập |
+| Xử lý quyền (cổ tức tiền, cổ phiếu thưởng, chia tách) cho tài khoản ảo | Giai đoạn 1 của #85 chưa tính quyền ([paper-trading.md](paper-trading.md#hạch-toán-và-thanh-toán-t2)): người giữ mã qua ngày giao dịch không hưởng quyền thấy giá giảm mà không nhận quyền, ROI sai, kết quả giải không công bằng |
+| Mở đăng ký rộng | Hiện chỉ đăng ký bằng mã mời; điều kiện chuyển giai đoạn ở [roadmap](roadmap.md#giai-đoạn-dự-án), các mục bảo mật #23, #78 – #82 |
+| Thể lệ giải (văn bản ở `config/legal/`) và đồng ý thể lệ khi tham gia | Cùng cơ chế đồng ý theo phiên bản của `wyckoff/legal.py` |
+
+## Giai đoạn
+
+| Giai đoạn | Nội dung | Điều kiện |
+|---|---|---|
+| A | Giải tháng, bảng xếp hạng, thẻ chia sẻ; thưởng bằng gói dịch vụ | Các điều kiện ở trên |
+| B | Thưởng tiền mặt, voucher, sách: thể lệ chính thức, xác minh danh tính người thắng (CCCD), khấu trừ thuế thu nhập 10% với phần thưởng trên 10.000.000 đồng, admin duyệt trả thưởng | Kết luận pháp lý (#48): thi có thưởng có phải đăng ký như khuyến mại không, dữ liệu cá nhân theo Nghị định 13/2023 |
+| C | Nhà tài trợ (công ty chứng khoán): logo trên trang giải và thẻ chia sẻ; người dùng tự chọn "Nhận ưu đãi từ nhà tài trợ", không tự động chuyển dữ liệu cho nhà tài trợ | Khoảng 1.000 – 2.000 người tham gia một giải, hợp đồng tài trợ, #48 |
+
+Tài liệu này mô tả chi tiết giai đoạn A.
+
+## Lịch giải
+
+- Một giải mỗi tháng dương lịch, từ phiên giao dịch đầu tới phiên cuối của tháng. Tên giải: "Giải tháng 12/2026".
+- Đăng ký mở 7 ngày trước phiên đầu. Vào muộn được tới hết phiên thứ 5; ROI tính từ lúc vào giải, vẫn so với vốn ban đầu.
+- Giải tạo tự động bằng `scripts/contest.py create` (lịch đầu tháng), lịch nghỉ lễ lấy từ `config/holidays.yaml` của #85.
+- Trạng thái: Sắp mở, Đang diễn ra, Chờ duyệt (sau phiên cuối), Đã trao thưởng.
+
+## Tài khoản giải
+
+- Tham gia thì hệ thống tạo một tài khoản ảo 100.000.000 đồng riêng cho giải (`contests.capital` trong `config/contests.yaml`; mỗi tháng chỉ cấp một lần, không nạp thêm): bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
+- Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng.
+- Cùng quy tắc đặt lệnh, khớp lệnh, phí, thuế, T+2 với #85. Trên giao diện có ô chọn tài khoản: Tập luyện / Giải tháng 12/2026.
+- Hết giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh), cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.
+
+## Xếp hạng
+
+**ROI** = (tổng tài sản theo giá đóng cửa thật của phiên − 100.000.000) / 100.000.000. Tổng tài sản là tiền mặt cộng giá trị cổ phiếu (cả phần chờ về), đã trừ phí và thuế của các lệnh đã khớp.
+
+- Tính sau mỗi phiên, sau job khớp lệnh (`scripts/contest.py rank`). Mỗi phiên lưu một bản trong `contest_standings` (tài sản, ROI, mức sụt giảm lớn nhất, hạng, phân vị), không sửa bản cũ: kết quả tái lập được khi có thắc mắc.
+- **Mức sụt giảm lớn nhất:** sụt giảm lớn nhất của tổng tài sản từ đỉnh, tính theo giá đóng cửa từng phiên trong giải.
+- **Bằng ROI:** mức sụt giảm lớn nhất thấp hơn đứng trên; vẫn bằng thì người vào giải trước đứng trên.
+- Bảng hiện top 100 (hạng, biệt danh, ROI, số phiên có lệnh) và dòng của chính mình kèm phân vị. Không hiện tài sản tuyệt đối, mã, lệnh.
+
+**Điều kiện nhận giải:**
+
+| Điều kiện | Mức |
+|---|---|
+| Số phiên có lệnh khớp | Ít nhất 5 phiên trong giải |
+| Tài khoản | Email đã xác minh, một người một tài khoản; tài khoản bị khóa thì loại |
+| Kiểm tra trước khi trao | Admin xem lịch sử lệnh của người thắng ở trang quản trị; nghi ngờ nhiều tài khoản hay lợi dụng lỗi khớp thì loại, ghi lý do |
+
+Người chưa đủ điều kiện vẫn có hạng trên bảng, kèm ghi chú "Chưa đủ điều kiện nhận giải"; giải chuyển cho người kế tiếp đủ điều kiện.
+
+**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản.
+
+**Mã tăng trần, giảm sàn:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua ở giá trần không khớp; đối xứng với giá sàn cho lệnh bán. Quy tắc này thêm vào bộ khớp của #85 (khớp một phần khi giá chạm đúng giá đặt) để không lợi dụng được.
+
+## Giải thưởng giai đoạn A
+
+Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), không tạo đơn hay phiếu thu, không vướng thanh toán. Mức trong `config/contests.yaml`:
+
+| Giải | Thưởng |
+|---|---|
+| Hạng 1 | Gói năm (365 ngày) |
+| Hạng 2 – 3 | 90 ngày gói tháng |
+| Hạng 4 – 10 | 30 ngày gói tháng |
+| Giải Ổn định | 30 ngày gói tháng: người có ROI dương và mức sụt giảm lớn nhất thấp nhất, trong số người đủ điều kiện và chưa nhận giải hạng |
+
+- Sau phiên cuối, giải ở trạng thái Chờ duyệt. Admin xem danh sách người thắng ở trang quản trị (#42), bấm Trao thưởng (cần `{confirm: true}`, ghi `admin_log`); người thắng nhận email.
+- Giải "Kỷ luật" (bán đúng lúc quy tắc đạt, như [Kỷ luật bán](forward-test.md#kỷ-luật-bán)) để sau.
+
+## Biệt danh
+
+- Người dùng tự đặt khi tham gia giải đầu tiên; bảng xếp hạng và thẻ chia sẻ chỉ hiện biệt danh, không hiện email hay tên đăng nhập.
+- 3 – 20 ký tự: chữ (có dấu), số, dấu gạch dưới; không trùng (không phân biệt hoa thường).
+- Chặn: từ ngữ thô tục (danh sách trong config), tên giống tài khoản hệ thống ("admin", "wyckoff"), tên công ty chứng khoán, ngân hàng.
+- Đổi tối đa một lần mỗi giải. Admin ẩn được biệt danh vi phạm (thay bằng "Nhà đầu tư #<số>"), ghi `admin_log`.
+
+## Thẻ chia sẻ
+
+- Người dùng bấm "Tạo thẻ chia sẻ" ở trang giải thì mới có link công khai `/chia-se/<token>` (token ngẫu nhiên). Thẻ chụp lại số liệu lúc tạo, không đổi theo hạng về sau. Thu hồi được.
+- Nội dung: biệt danh, tên giải, ngày tính, ROI, hạng hoặc phân vị, dòng "Tiền ảo, không phải lợi nhuận thực". Không có mã, số lượng, giá vốn, tổng tài sản (bất biến 4).
+- Câu chữ ví dụ: "Top 5% Giải tháng 12/2026 · ROI +18,5% sau 15 phiên". Không dùng "nhà đầu tư xuất sắc" hay lời mời mua bán. Phân vị chỉ hiện khi giải có từ 50 người trở lên; ít hơn thì hiện hạng ("Hạng 3/42").
+- Ảnh xem trước cho Facebook, Threads, Zalo tạo bằng `next/og` (`ImageResponse`), kích thước 1200 × 630; thêm nút tải ảnh dọc 1080 × 1920 cho TikTok, story.
+- Trang và ảnh của link chia sẻ là route công khai: thêm tiền tố `/api/share/` vào danh sách không cần đăng nhập (hiện `PUBLIC_PATHS` so khớp đúng đường dẫn, cần thêm so khớp theo tiền tố), giới hạn tần suất (`wyckoff/web/ratelimit.py`).
+- Đếm lượt mở link và lượt đăng ký đến từ link (`paper_events` của #85, không lưu IP), để đo hiệu quả lan truyền.
+
+## Dữ liệu và quyền riêng tư
+
+- Bảng mới: `contests`, `contest_entries` (người tham gia, tài khoản giải, lúc vào, trạng thái đủ điều kiện, lý do loại), `contest_standings`, `contest_prizes`, `contest_profiles` (biệt danh), `share_cards`.
+- Lệnh, danh mục trong tài khoản giải là dữ liệu riêng như #85 (`for_user`); chỉ hạng, ROI, biệt danh là công khai trong giải. Không gửi LLM.
+- Admin xem được lịch sử lệnh của người thắng để kiểm tra, mỗi lần xem ghi `admin_log`.
+
+## Giao diện
+
+| Trang | Đường dẫn | Nội dung |
+|---|---|---|
+| Giải đấu | `/giai-dau` | Mục menu riêng: giải đang diễn ra, sắp mở, đã qua; nút Tham gia |
+| Chi tiết giải | `/giai-dau/<mã giải>` | Bảng xếp hạng top 100, dòng của mình, ROI theo phiên của mình, giải thưởng, thể lệ, nút Tạo thẻ chia sẻ |
+| Thẻ chia sẻ | `/chia-se/<token>` | Trang công khai: thẻ thành tích, nút "Tham gia giải tháng sau" dẫn tới đăng ký |
+
+**Mục menu riêng, đặt lệnh vẫn ở Đầu tư giả lập:**
+
+- "Giải đấu" là mục menu ngang hàng Đầu tư giả lập, đặt ngay sau nó. Trang Giải đấu chỉ để xem: bảng xếp hạng, giải thưởng, thể lệ, thẻ chia sẻ, và sau này logo nhà tài trợ (giai đoạn C). Tách khỏi trang tập luyện để người mới không bị bảng xếp hạng đẩy sang tâm lý đua ROI, và để người đến từ link chia sẻ thấy ngay giải.
+- Không có form lệnh hay sổ lệnh riêng cho giải. Các trang Tổng quan, Sổ lệnh, Lịch sử của #85 có ô chọn tài khoản (Tập luyện / giải đang tham gia). Nút "Giao dịch trong giải" ở trang Giải đấu mở `/dau-tu-gia-lap?tai-khoan=<mã giải>`, chọn sẵn tài khoản giải.
+- Mục menu chỉ hiện khi có giải Sắp mở hoặc Đang diễn ra, hoặc khi người dùng đã từng tham gia một giải; không thì ẩn, để không có trang trống trong lúc chưa đủ điều kiện mở giải. Cùng cách mục Sổ lệnh chỉ hiện khi bật đặt lệnh (#71). Menu có 9 mục; màn hẹp xếp 3 hàng 3 cột.
+
+## API
+
+| Route | Việc |
+|---|---|
+| `GET /api/contests` | Danh sách giải, trạng thái tham gia của mình |
+| `GET /api/contests/{id}` | Thông tin giải, top 100, dòng của mình |
+| `POST /api/contests/{id}/join` | Tham gia (cần đã đồng ý thể lệ và có biệt danh) |
+| `PUT /api/contests/profile` | Đặt, đổi biệt danh |
+| `POST /api/contests/{id}/share`, `DELETE /api/share/{token}` | Tạo, thu hồi thẻ chia sẻ |
+| `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ |
+| `GET /api/admin/contests/{id}`, `POST /api/admin/contests/{id}/prizes` | Admin: danh sách người thắng, trao thưởng (`{confirm: true}`) |
+
+## Các bước
+
+| Bước | Nội dung |
+|---|---|
+| 1. Tài liệu | File này, dòng #86 trong roadmap. Ngày 22/11/2026 |
+| 2. Xử lý quyền cho tài khoản ảo | Dữ liệu sự kiện quyền, cộng tiền, cổ phiếu vào tài khoản #85; làm cùng hoặc ngay sau #85 |
+| 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được |
+| 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM |
+| 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện |
+| 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở |
+| 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
+
+## Quyết định
+
+Người dùng chốt ngày 22/11/2026:
+
+| Câu hỏi | Quyết định |
+|---|---|
+| Cách xếp hạng | ROI là hạng chính; điều kiện nhận giải (ít nhất 5 phiên có lệnh, một người một tài khoản, admin kiểm tra); thêm giải Ổn định theo mức sụt giảm; giới hạn tỷ trọng một mã có sẵn trong config, mặc định tắt |
+| Chu kỳ | Bắt đầu với giải tháng; giải quý để sau |
+| Giải thưởng giai đoạn A | Gói dịch vụ |
+| Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 cũng 100.000.000 đồng |
+| Tên hiện trên bảng xếp hạng | Biệt danh người dùng tự đặt |
+| Vị trí trên giao diện | Mục menu Giải đấu riêng (`/giai-dau`) chỉ để xem giải; đặt lệnh trong giải ở Đầu tư giả lập qua ô chọn tài khoản; mục menu ẩn khi không có giải |
