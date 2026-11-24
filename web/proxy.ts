@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
     const value = request.cookies.get(name)?.value;
     return value ? [`${name}=${value}`] : [];
   }).join("; ");
-  let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean; trial?: object | null; trial_enabled?: boolean };
+  let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean; mfa_setup_required?: boolean; trial?: object | null; trial_enabled?: boolean };
   try {
     const res = await fetch(`${API_URL}/api/auth/session`, {
       headers: cookie ? { Cookie: cookie } : {},
@@ -45,8 +45,12 @@ export async function proxy(request: NextRequest) {
     if (target !== "/") url.searchParams.set("next", target);
     return NextResponse.redirect(url);
   }
+  // Admin chưa bật hai lớp khi máy chủ bắt buộc (#78): chỉ dùng được trang Tài khoản để bật
+  if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
+    return NextResponse.redirect(new URL(MFA_HREF, request.url));
+  }
   if (!session.enabled || session.authenticated) {
-    if (onStart) return to(PAPER_HREF); // đã có tài khoản: vào thẳng Đầu tư giả lập
+    if (onStart) return to(TODAY_HREF); // đã có tài khoản: về trang Hôm nay như sau khi đăng nhập
     if (!onLogin) return NextResponse.next(); // /dong-y khi đã đồng ý: trang tự chuyển tiếp
     return to(safeNext(request.nextUrl.searchParams.get("next")));
   }

@@ -72,6 +72,8 @@ export function chapterQuizKey(chapter: number): string {
 export const BILLING_HREF = "/goi-dang-ky";
 /** Trang Tài khoản (#50): thông tin tài khoản, gói, bảo mật; thông báo ở trang con. */
 export const ACCOUNT_HREF = "/tai-khoan";
+/** Trang Tài khoản, thẻ Bảo mật, kèm lời nhắc bật xác thực hai lớp (#78) */
+export const MFA_HREF = "/tai-khoan?hai-lop=1#bao-mat";
 export const ACCOUNT_NOTIFY_HREF = "/tai-khoan/thong-bao";
 export const ACCOUNT_BROKER_HREF = "/tai-khoan/ket-noi";
 export const ACCOUNT_SETTINGS_HREF = "/tai-khoan/cai-dat";   // cài đặt cá nhân (#73)

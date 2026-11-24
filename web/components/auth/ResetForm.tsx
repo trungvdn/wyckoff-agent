@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { ApiError, resetInfo, resetPassword } from "@/lib/api";
-import { FORGOT_HREF, TODAY_HREF } from "@/lib/market";
+import { FORGOT_HREF, LOGIN_HREF, TODAY_HREF } from "@/lib/market";
 import { AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter } from "./AuthShell";
 
 /** Đặt mật khẩu mới từ link trong email. Xong thì đăng nhập; mọi phiên cũ của tài khoản bị đăng xuất. */
@@ -32,8 +32,9 @@ export function ResetForm({ token: initial }: { token: string }) {
     setBusy(true);
     setError("");
     try {
-      await resetPassword(token.current, password);
-      window.location.assign(TODAY_HREF);
+      const r = await resetPassword(token.current, password);
+      // Đã bật hai lớp (#78): link trong email không thay được mã, đăng nhập lại bằng mật khẩu mới kèm mã
+      window.location.assign(r.mfa_login ? LOGIN_HREF : TODAY_HREF);
     } catch (err) {
       if (err instanceof ApiError && err.code === "invalid_token") setState("invalid");
       else setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");

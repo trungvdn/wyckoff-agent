@@ -118,7 +118,8 @@ def trial_allows(method: str, path: str) -> bool:
 
 
 MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
-                                       "/api/account/mfa/setup", "/api/account/mfa/enable", "/api/auth/reauth"}
+                                       "/api/account/mfa/setup", "/api/account/mfa/enable", "/api/auth/reauth",
+                                       "/api/subscription", "/api/usage"}   # hai route sau: trang Tài khoản, thanh bên
 
 
 class SettingsBody(BaseModel):
@@ -699,7 +700,9 @@ def create_app(settings: Settings | None = None,
                 "role": account.role if account else None,
                 "signup": settings.signup_mode if auth.enabled else "off",
                 "consent_pending": bool(account and consents.pending(account.login)),
-                "mfa": bool(account and account.mfa)}
+                "mfa": bool(account and account.mfa),
+                # Giao diện chuyển về trang Tài khoản để bật hai lớp (#78); API vẫn tự chặn bằng 403
+                "mfa_setup_required": bool(account and settings.mfa_enforce and not account.mfa and is_admin(account.login))}
 
     def set_theme_cookie(response: Response, theme: str) -> None:
         # Giao diện web đọc cookie này ở server để đặt <html data-theme> trước khi vẽ (#73); chỉ có tên giao diện

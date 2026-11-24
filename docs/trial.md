@@ -4,7 +4,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 
 ## Tóm tắt
 
-- Bật bằng `WYCKOFF_TRIAL=1`, mặc định tắt. Cần máy chủ có bật đăng nhập (admin trong `.env`); chưa bật đăng nhập thì mọi người đã vào được sẵn.
+- Bật bằng `WYCKOFF_TRIAL=1` (biến môi trường hoặc dòng trong `.env` ở gốc repo, đọc như các biến đăng nhập; đổi xong phải khởi động lại `serve.py`), mặc định tắt. Cần máy chủ có bật đăng nhập (admin trong `.env`); chưa bật đăng nhập thì mọi người đã vào được sẵn.
 - Phiên chơi thử là cookie `wyckoff_trial` (`HttpOnly`, `SameSite=Lax`), hết hạn 23:59:59 giờ Việt Nam của ngày bắt đầu. Database chỉ lưu bản băm SHA-256 của token.
 - Mỗi phiên là một người dùng riêng `trial:<ngẫu nhiên>`: tài khoản tập luyện 100 triệu đồng tiền ảo (`config/paper.yaml`), lệnh, khớp, sổ cái, quy tắc bán của Đầu tư giả lập. Hai phiên không thấy dữ liệu của nhau.
 - Không phải đồng ý Điều khoản và Chính sách quyền riêng tư để chơi thử. Khi đăng ký tài khoản thì vẫn đồng ý như trước ([legal.md](legal.md)).
@@ -22,7 +22,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 | `/dang-ky` | Không cần mã mời; dòng giới thiệu nói lệnh đã đặt sẽ chuyển sang tài khoản; link "Quay lại chơi thử" |
 | `/dang-nhap` | Thêm link "Chơi thử Đầu tư giả lập" khi máy chủ bật chơi thử |
 
-Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-dau` (khi bật chơi thử); trang khác vẫn tới `/dang-nhap`. Đã đăng nhập hoặc đang chơi thử mà mở `/bat-dau` thì tới `/dau-tu-gia-lap`.
+Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-dau` (khi bật chơi thử); trang khác vẫn tới `/dang-nhap`. Đang chơi thử mà mở `/bat-dau` thì tới `/dau-tu-gia-lap`; đã đăng nhập thì về trang Hôm nay (`/`).
 
 ## API
 
