@@ -4,7 +4,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 
 ## Tóm tắt
 
-- Bật bằng `WYCKOFF_TRIAL=1`, mặc định tắt. Cần máy chủ có bật đăng nhập (admin trong `.env`); chưa bật đăng nhập thì mọi người đã vào được sẵn.
+- Bật bằng `WYCKOFF_TRIAL=1` (biến môi trường hoặc dòng trong `.env` ở gốc repo, đọc như các biến đăng nhập; đổi xong phải khởi động lại `serve.py`), mặc định tắt. Cần máy chủ có bật đăng nhập (admin trong `.env`); chưa bật đăng nhập thì mọi người đã vào được sẵn.
 - Phiên chơi thử là cookie `wyckoff_trial` (`HttpOnly`, `SameSite=Lax`), hết hạn 23:59:59 giờ Việt Nam của ngày bắt đầu. Database chỉ lưu bản băm SHA-256 của token.
 - Mỗi phiên là một người dùng riêng `trial:<ngẫu nhiên>`: tài khoản tập luyện 100 triệu đồng tiền ảo (`config/paper.yaml`), lệnh, khớp, sổ cái, quy tắc bán của Đầu tư giả lập. Hai phiên không thấy dữ liệu của nhau.
 - Không phải đồng ý Điều khoản và Chính sách quyền riêng tư để chơi thử. Khi đăng ký tài khoản thì vẫn đồng ý như trước ([legal.md](legal.md)).

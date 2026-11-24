@@ -79,10 +79,11 @@ class Settings:
     auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
     # Đăng ký tài khoản (#34, docs/accounts.md): invite (cần mã mời) | open | off
     signup_mode: str = field(default_factory=lambda: (os.environ.get("WYCKOFF_SIGNUP", "invite").strip().lower() or "invite"))
-    # Chơi thử không cần đăng ký (#88, docs/trial.md): mặc định tắt; giới hạn số phiên theo IP và cả ngày
-    trial_enabled: bool = field(default_factory=lambda: os.environ.get("WYCKOFF_TRIAL", "0").strip() == "1")
-    trial_per_ip: int = field(default_factory=lambda: int(os.environ.get("WYCKOFF_TRIAL_PER_IP") or 10))
-    trial_per_day: int = field(default_factory=lambda: int(os.environ.get("WYCKOFF_TRIAL_PER_DAY") or 2000))
+    # Chơi thử không cần đăng ký (#88, docs/trial.md): mặc định tắt; giới hạn số phiên theo IP và cả ngày.
+    # Đọc cả file .env như các biến đăng nhập, để bật trên máy phát triển không phải đặt biến môi trường
+    trial_enabled: bool = field(default_factory=lambda: _auth_env("WYCKOFF_TRIAL").strip() == "1")
+    trial_per_ip: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_TRIAL_PER_IP") or 10))
+    trial_per_day: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_TRIAL_PER_DAY") or 2000))
     # Gửi email xác minh và đặt lại mật khẩu. Không đặt host: in email ra log (chỉ dùng khi phát triển)
     smtp_host: str = field(default_factory=lambda: _auth_env("WYCKOFF_SMTP_HOST"))
     smtp_port: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_SMTP_PORT") or "587"))
