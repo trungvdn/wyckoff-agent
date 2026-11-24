@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Chưa có mockup được duyệt.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script) xong ngày 24/11/2026. Chưa có API, giao diện, thẻ chia sẻ, trao thưởng, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -11,7 +11,7 @@ Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bả
 | Việc | Vì sao |
 |---|---|
 | #85 xong bước 2 – 5 | Giải dùng chung OMS, khớp lệnh, sổ cái, T+2, giao diện của Đầu tư giả lập |
-| Xử lý quyền (cổ tức tiền, cổ phiếu thưởng, chia tách) cho tài khoản ảo | Giai đoạn 1 của #85 chưa tính quyền ([paper-trading.md](paper-trading.md#hạch-toán-và-thanh-toán-t2)): người giữ mã qua ngày giao dịch không hưởng quyền thấy giá giảm mà không nhận quyền, ROI sai, kết quả giải không công bằng |
+| Xử lý quyền (cổ tức tiền, cổ phiếu thưởng, chia tách) cho tài khoản ảo | Xong ngày 24/11/2026: bù tiền theo giá đã điều chỉnh ([paper-trading.md](paper-trading.md#hạch-toán-và-thanh-toán-t2)). Không có thì người giữ mã qua ngày giao dịch không hưởng quyền thấy giá giảm mà không nhận quyền, ROI sai. Thể lệ phải ghi rõ mọi quyền đều quy ra tiền |
 | Mở đăng ký rộng | Hiện chỉ đăng ký bằng mã mời; điều kiện chuyển giai đoạn ở [roadmap](roadmap.md#giai-đoạn-dự-án), các mục bảo mật #23, #78 – #82 |
 | Thể lệ giải (văn bản ở `config/legal/`) và đồng ý thể lệ khi tham gia | Cùng cơ chế đồng ý theo phiên bản của `wyckoff/legal.py` |
 
@@ -29,13 +29,15 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 - Một giải mỗi tháng dương lịch, từ phiên giao dịch đầu tới phiên cuối của tháng. Tên giải: "Giải tháng 12/2026".
 - Đăng ký mở 7 ngày trước phiên đầu. Vào muộn được tới hết phiên thứ 5; ROI tính từ lúc vào giải, vẫn so với vốn ban đầu.
-- Giải tạo tự động bằng `scripts/contest.py create` (lịch đầu tháng), lịch nghỉ lễ lấy từ `config/holidays.yaml` của #85.
+- Giải tạo tự động bằng `scripts/contest.py create` (chạy trước ngày mở đăng ký, khoảng ngày 20 tháng trước), lịch nghỉ lễ lấy từ `config/holidays.yaml` của #85.
 - Trạng thái: Sắp mở, Đang diễn ra, Chờ duyệt (sau phiên cuối), Đã trao thưởng.
 
 ## Tài khoản giải
 
+- Cần biệt danh trước khi tham gia. Phiên chơi thử (#88) không tham gia được.
 - Tham gia thì hệ thống tạo một tài khoản ảo 100.000.000 đồng riêng cho giải (`contests.capital` trong `config/contests.yaml`; mỗi tháng chỉ cấp một lần, không nạp thêm): bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
-- Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng.
+- Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng. Vào lại thì dùng lại tài khoản cũ, không cấp vốn mới.
+- Code: `PaperStore.in_contest(id, phiên cuối)` dùng chung đặt, hủy, khớp, số dư của #85. Lệnh thuộc phiên sau phiên cuối bị từ chối (`AccountClosed`).
 - Cùng quy tắc đặt lệnh, khớp lệnh, phí, thuế, T+2 với #85. Trên giao diện có ô chọn tài khoản: Tập luyện / Giải tháng 12/2026.
 - Hết giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh), cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.
 
@@ -43,7 +45,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 **ROI** = (tổng tài sản theo giá đóng cửa thật của phiên − 100.000.000) / 100.000.000. Tổng tài sản là tiền mặt cộng giá trị cổ phiếu (cả phần chờ về), đã trừ phí và thuế của các lệnh đã khớp.
 
-- Tính sau mỗi phiên, sau job khớp lệnh (`scripts/contest.py rank`). Mỗi phiên lưu một bản trong `contest_standings` (tài sản, ROI, mức sụt giảm lớn nhất, hạng, phân vị), không sửa bản cũ: kết quả tái lập được khi có thắc mắc.
+- Tính sau mỗi phiên, sau job khớp lệnh (`scripts/contest.py rank`). Không xếp hạng phiên còn lệnh chờ khớp, hoặc phiên cache chưa có giá (theo `cache/VNINDEX_1D.csv`). Tài sản tính từ sổ cái có mốc tới hết ngày và lệnh khớp tới phiên đó, nên tính lại vẫn ra cùng số. Mỗi phiên lưu một bản trong `contest_standings` (tài sản, ROI, mức sụt giảm lớn nhất, hạng, phân vị), không sửa bản cũ: kết quả tái lập được khi có thắc mắc.
 - **Mức sụt giảm lớn nhất:** sụt giảm lớn nhất của tổng tài sản từ đỉnh, tính theo giá đóng cửa từng phiên trong giải.
 - **Bằng ROI:** mức sụt giảm lớn nhất thấp hơn đứng trên; vẫn bằng thì người vào giải trước đứng trên.
 - Bảng hiện top 100 (hạng, biệt danh, ROI, số phiên có lệnh) và dòng của chính mình kèm phân vị. Không hiện tài sản tuyệt đối, mã, lệnh.
@@ -58,7 +60,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 Người chưa đủ điều kiện vẫn có hạng trên bảng, kèm ghi chú "Chưa đủ điều kiện nhận giải"; giải chuyển cho người kế tiếp đủ điều kiện.
 
-**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản.
+**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm: OMS cần giá đóng cửa để tính tổng tài sản, làm cùng bước 5.
 
 **Mã tăng trần, giảm sàn:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua ở giá trần không khớp; đối xứng với giá sàn cho lệnh bán. Quy tắc này thêm vào bộ khớp của #85 (khớp một phần khi giá chạm đúng giá đặt) để không lợi dụng được.
 
@@ -78,9 +80,9 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 
 ## Biệt danh
 
-- Người dùng tự đặt khi tham gia giải đầu tiên; bảng xếp hạng và thẻ chia sẻ chỉ hiện biệt danh, không hiện email hay tên đăng nhập.
+- Người dùng tự đặt trước khi tham gia giải đầu tiên; bảng xếp hạng và thẻ chia sẻ chỉ hiện biệt danh, không hiện email hay tên đăng nhập.
 - 3 – 20 ký tự: chữ (có dấu), số, dấu gạch dưới; không trùng (không phân biệt hoa thường).
-- Chặn: từ ngữ thô tục (danh sách trong config), tên giống tài khoản hệ thống ("admin", "wyckoff"), tên công ty chứng khoán, ngân hàng.
+- Chặn: từ ngữ thô tục (`nickname_banned` trong `config/contests.yaml`), tên giống tài khoản hệ thống ("admin", "wyckoff"), tên công ty chứng khoán, ngân hàng (`nickname_reserved`). So sau khi bỏ dấu, đổi chữ thường, tách theo số và dấu gạch dưới.
 - Đổi tối đa một lần mỗi giải. Admin ẩn được biệt danh vi phạm (thay bằng "Nhà đầu tư #<số>"), ghi `admin_log`.
 
 ## Thẻ chia sẻ
@@ -129,12 +131,28 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 | Bước | Nội dung |
 |---|---|
 | 1. Tài liệu | File này, dòng #86 trong roadmap. Ngày 22/11/2026 |
-| 2. Xử lý quyền cho tài khoản ảo | Dữ liệu sự kiện quyền, cộng tiền, cổ phiếu vào tài khoản #85; làm cùng hoặc ngay sau #85 |
-| 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được |
-| 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM |
+| 2. Xử lý quyền cho tài khoản ảo | Dữ liệu sự kiện quyền, cộng tiền, cổ phiếu vào tài khoản #85; làm cùng hoặc ngay sau #85. Xong ngày 24/11/2026: không có nguồn sự kiện quyền nên bù tiền theo giá đã điều chỉnh của `cache/` (`wyckoff/paper/rights.py`, bảng `paper_marks`, `paper_rights`), chạy trong `scripts/paper_match.py`; `tests/test_paper_rights.py` |
+| 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được. Xong ngày 24/11/2026: `config/contests.yaml`, `ContestStore` (biệt danh, tham gia, rời, loại, `rank`, `board`, `history`, `close`), điều kiện tài khoản `account_issue_from`; `tests/test_contests.py` |
+| 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM. Script xong ngày 24/11/2026 ([Script](#script)); lịch bật khi mở giải |
 | 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện |
 | 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở |
 | 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
+
+## Script
+
+`scripts/contest.py` (lõi ở `wyckoff/contests.py`):
+
+```bash
+python scripts/contest.py list                        # các giải, trạng thái, số người tham gia
+python scripts/contest.py create --month 2026-12 --dry-run   # mặc định tháng sau; đã có thì không tạo lại
+python scripts/contest.py rank --dry-run              # xếp các phiên chưa xếp, tới phiên mới nhất cache đã có giá
+python scripts/contest.py close --code 2026-12 --dry-run      # sau khi đã xếp phiên cuối
+```
+
+- `rank` chạy sau khi đồng bộ giá và sau `scripts/paper_match.py` (khớp lệnh, điều chỉnh quyền). Gặp phiên còn lệnh chờ thì dừng, lần chạy sau thử lại. Phiên đã xếp không tính lại. `--dry-run` chỉ tính phiên đầu tiên chưa xếp, vì phiên sau cần đỉnh và sụt giảm đã lưu của phiên trước.
+- `close`: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem, người thắng ghi vào `contest_prizes`. Gói chưa được cộng, chờ trang quản trị ở bước 7. Điều kiện tài khoản: có trong bảng `accounts`, không phải admin, đã xác minh email, không bị khóa.
+- Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
+- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40.
 
 ## Quyết định
 

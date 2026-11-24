@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import Any, Iterable, Iterator
 
 from wyckoff.db import Conn, Database, sql_step
@@ -111,6 +111,24 @@ MIGRATIONS = [
                  kind TEXT NOT NULL,
                  PRIMARY KEY (user_key, day, kind))""",
              "CREATE INDEX IF NOT EXISTS paper_events_day ON paper_events (day)"),
+    sql_step(3, "đầu tư giả lập: mốc giá đóng cửa và điều chỉnh quyền (#86 bước 2)",
+             """CREATE TABLE IF NOT EXISTS paper_marks (
+                 symbol TEXT NOT NULL,
+                 day TEXT NOT NULL,
+                 close DOUBLE PRECISION NOT NULL,
+                 recorded TEXT NOT NULL,
+                 PRIMARY KEY (symbol, day))""",
+             """CREATE TABLE IF NOT EXISTS paper_rights (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 ex_day TEXT NOT NULL,
+                 quantity BIGINT NOT NULL,
+                 mark_close DOUBLE PRECISION NOT NULL,
+                 adjusted_close DOUBLE PRECISION NOT NULL,
+                 amount BIGINT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (account_id, symbol, ex_day))"""),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -135,12 +153,34 @@ class OrderNotFound(LookupError):
     pass
 
 
+class AccountClosed(ValueError):
+    """Tài khoản giải đã kết thúc (chỉ còn xem), lệnh thuộc phiên sau phiên cuối của giải, hoặc chưa tham gia giải."""
+
+
 @dataclass(frozen=True)
 class Account:
     id: int
     capital: int
     created: str
     contest_id: int | None = None
+    closed_at: str | None = None
+
+
+@dataclass(frozen=True)
+class Holding:
+    """Số cổ phiếu một tài khoản đang mở giữ cuối một phiên (cả phần chờ về), cho điều chỉnh quyền."""
+    account_id: int
+    user_key: str
+    quantity: int
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    """Tài khoản cuối phiên `day` cho xếp hạng giải: tiền mặt (sổ cái tới hết ngày), cổ phiếu (khớp tới phiên đó),
+    số phiên có lệnh khớp."""
+    cash: int
+    shares: dict[str, int]
+    active_sessions: int
 
 
 @dataclass(frozen=True)
@@ -243,16 +283,30 @@ def _lock_of(o: Order, cfg: PaperConfig) -> int:
 
 
 class PaperStore:
-    """Tài khoản giả lập của một người dùng. `for_user(key)` trả store cùng database cho người khác."""
+    """Tài khoản giả lập của một người dùng. `for_user(key)` trả store cùng database cho người khác.
 
-    def __init__(self, db: Database, user: str, cfg: PaperConfig, holidays: Iterable[date] = ()) -> None:
+    Mặc định là tài khoản tập luyện. `in_contest(id, last_session)` trả store của tài khoản giải (#86): cùng đặt, hủy,
+    khớp, số dư; không tự tạo (tạo khi tham gia, `wyckoff/contests.py`), không đặt lại vốn, không nhận lệnh thuộc phiên
+    sau `last_session`, đã đóng thì chỉ xem."""
+
+    def __init__(self, db: Database, user: str, cfg: PaperConfig, holidays: Iterable[date] = (), *,
+                 contest_id: int | None = None, last_session: date | None = None) -> None:
         self.db = db
         self.user = user
         self.cfg = cfg
         self.holidays = frozenset(holidays)
+        self.contest_id = contest_id
+        self.last_session = last_session
 
     def for_user(self, user: str) -> "PaperStore":
-        return PaperStore(self.db, user, self.cfg, self.holidays)
+        return PaperStore(self.db, user, self.cfg, self.holidays, contest_id=self.contest_id,
+                          last_session=self.last_session)
+
+    def in_contest(self, contest_id: int, last_session: date) -> "PaperStore":
+        return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session)
+
+    def practice(self) -> "PaperStore":
+        return PaperStore(self.db, self.user, self.cfg, self.holidays)
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -263,6 +317,14 @@ class PaperStore:
     # ------------------------------------------------------------------ tài khoản
 
     def _account(self, c: Conn, now: datetime, *, create: bool) -> Account | None:
+        if self.contest_id is not None:
+            r = c.execute("SELECT id, capital, created, closed_at FROM paper_accounts WHERE user_key = ? "
+                          "AND contest_id = ?", (self.user, self.contest_id)).fetchone()
+            if r is None:
+                if create:
+                    raise AccountClosed("Chưa tham gia giải này.")
+                return None
+            return Account(int(r[0]), int(r[1]), r[2], self.contest_id, r[3])
         r = c.execute("SELECT id, capital, created FROM paper_accounts WHERE user_key = ? AND contest_id IS NULL "
                       "AND closed_at IS NULL", (self.user,)).fetchone()
         if r is not None:
@@ -290,6 +352,8 @@ class PaperStore:
 
     def reset(self, now: datetime) -> Account:
         """Đặt lại vốn: đóng tài khoản cũ (giữ lịch sử), mở tài khoản mới. Route cần `{confirm: true}`."""
+        if self.contest_id is not None:
+            raise AccountClosed("Không đặt lại vốn được trong giải.")
         with self._connect(write=True) as c:
             c.lock(f"paper-user:{self.user}")
             old = self._account(c, now, create=False)
@@ -318,8 +382,20 @@ class PaperStore:
         fills = [_fill(r) for r in c.execute(
             "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
             "FROM paper_fills WHERE account_id = ? ORDER BY id", (acc.id,)).fetchall()]
+        rights = c.execute("SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ?", (acc.id,)).fetchall()
         bal = Balance(cash, sum(_lock_of(o, self.cfg) for o in orders), 0)
-        for f in fills:
+        # Điều chỉnh quyền ở ngày không hưởng quyền xét trước các lệnh khớp của phiên đó (người giữ tới hết phiên trước
+        # mới nhận); tiền bù trừ vào giá vốn để lãi lỗ chưa chốt của vị thế không lệch vì giá đã điều chỉnh.
+        timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
+        timeline += [(r[1], 0, i, (r[0], int(r[2]))) for i, r in enumerate(rights)]
+        for _, kind, _, item in sorted(timeline, key=lambda t: t[:3]):
+            if kind == 0:
+                sym, amount = item
+                rp = bal.positions.get(sym)
+                if rp is not None and rp.quantity:
+                    rp.cost_vnd -= amount
+                continue
+            f = item
             p = bal.positions.setdefault(f.symbol, Position(f.symbol))
             arrived = _dt(f.available_at) <= now
             if f.side == "buy":
@@ -361,10 +437,14 @@ class PaperStore:
         Không qua kiểm tra thì `OrderRejected` (kèm từng dòng kiểm tra)."""
         symbol, exchange = symbol.upper(), exchange.upper()
         session = session_for(now, exchange, kind, self.holidays)
+        if self.last_session is not None and session.day > self.last_session:
+            raise AccountClosed("Lệnh thuộc phiên sau phiên cuối của giải.")
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
             c.lock(f"paper:{acc.id}")
+            if acc.closed_at is not None:
+                raise AccountClosed("Giải đã kết thúc, tài khoản giải chỉ còn xem.")
             check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now)
             if not check.ok:
                 raise OrderRejected(check)
@@ -510,7 +590,8 @@ class PaperStore:
 
     # ------------------------------------------------------------------ chơi thử (#88)
 
-    USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts")
+    USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
+                   "paper_rights")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở
@@ -546,6 +627,118 @@ class PaperStore:
         with self._connect() as c:
             return [r[0] for r in c.execute("SELECT DISTINCT user_key FROM paper_accounts WHERE closed_at IS NULL "
                                             "AND contest_id IS NULL ORDER BY user_key").fetchall()]
+
+    # ------------------------------------------------------------------ quyền (#86 bước 2, mọi người dùng)
+
+    def held_symbols(self) -> list[str]:
+        """Mã đang có trong ít nhất một tài khoản ảo đang mở (tập luyện hoặc giải)."""
+        with self._connect() as c:
+            rows = c.execute("SELECT f.symbol FROM paper_fills f JOIN paper_accounts a ON a.id = f.account_id "
+                             "WHERE a.closed_at IS NULL GROUP BY f.symbol "
+                             "HAVING SUM(CASE WHEN f.side = 'buy' THEN f.quantity ELSE -f.quantity END) > 0 "
+                             "ORDER BY f.symbol").fetchall()
+        return [r[0] for r in rows]
+
+    def holdings_at(self, symbol: str, day: date) -> list[Holding]:
+        """Tài khoản đang mở giữ `symbol` cuối phiên `day`: khớp tới phiên đó, cả phần chờ về."""
+        with self._connect() as c:
+            rows = c.execute("SELECT f.account_id, f.user_key, "
+                             "SUM(CASE WHEN f.side = 'buy' THEN f.quantity ELSE -f.quantity END) "
+                             "FROM paper_fills f JOIN paper_accounts a ON a.id = f.account_id "
+                             "WHERE a.closed_at IS NULL AND f.symbol = ? AND f.session_date <= ? "
+                             "GROUP BY f.account_id, f.user_key ORDER BY f.account_id",
+                             (symbol.upper(), day.isoformat())).fetchall()
+        return [Holding(int(r[0]), r[1], int(r[2])) for r in rows if int(r[2]) > 0]
+
+    def last_mark(self, symbol: str, before: date) -> tuple[date, float] | None:
+        """Mốc giá đóng cửa gần nhất trước ngày `before`, ghi lúc phiên đó còn là phiên mới nhất trong cache."""
+        with self._connect() as c:
+            r = c.execute("SELECT day, close FROM paper_marks WHERE symbol = ? AND day < ? ORDER BY day DESC LIMIT 1",
+                          (symbol.upper(), before.isoformat())).fetchone()
+        return (date.fromisoformat(r[0]), float(r[1])) if r else None
+
+    def add_mark(self, symbol: str, day: date, close_k: float, now: datetime) -> bool:
+        """Ghi mốc lần đầu; mốc đã có không ghi đè (cache điều chỉnh về sau không làm đổi mốc)."""
+        with self._connect(write=True) as c:
+            return bool(c.execute("INSERT INTO paper_marks (symbol, day, close, recorded) VALUES (?, ?, ?, ?) "
+                                  "ON CONFLICT DO NOTHING", (symbol.upper(), day.isoformat(), close_k, _iso(now))
+                                  ).rowcount)
+
+    def add_rights(self, h: Holding, symbol: str, ex_day: date, mark_k: float, adjusted_k: float, amount: int,
+                   now: datetime) -> bool:
+        """Ghi một lần điều chỉnh quyền và dòng sổ cái `rights` (mốc giờ 15:00 ngày không hưởng quyền). Đã ghi thì
+        bỏ qua, nên chạy lặp an toàn."""
+        with self._connect(write=True) as c:
+            c.lock(f"paper:{h.account_id}")
+            n = c.execute("INSERT INTO paper_rights (account_id, user_key, symbol, ex_day, quantity, mark_close, "
+                          "adjusted_close, amount, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                          (h.account_id, h.user_key, symbol.upper(), ex_day.isoformat(), h.quantity, mark_k,
+                           adjusted_k, amount, _iso(now))).rowcount
+            if n:
+                c.execute("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount) VALUES (?, ?, ?, 'rights', ?)",
+                          (h.account_id, h.user_key, _iso(datetime.combine(ex_day, time(15, 0), TZ)), amount))
+        return bool(n)
+
+    def rights(self) -> list[dict[str, Any]]:
+        """Các lần điều chỉnh quyền của tài khoản đang xem."""
+        with self._connect() as c:
+            acc = self._account(c, datetime.now(TZ), create=False)
+            if acc is None:
+                return []
+            rows = c.execute("SELECT symbol, ex_day, quantity, mark_close, adjusted_close, amount FROM paper_rights "
+                             "WHERE account_id = ? ORDER BY ex_day, symbol", (acc.id,)).fetchall()
+        return [{"symbol": r[0], "ex_day": r[1], "quantity": int(r[2]), "mark_close": float(r[3]),
+                 "adjusted_close": float(r[4]), "amount": int(r[5])} for r in rows]
+
+    # ------------------------------------------------------------------ tài khoản giải (#86)
+
+    def open_contest_account(self, contest_id: int, capital: int, now: datetime) -> Account:
+        """Tài khoản giải của người dùng; chưa có thì tạo với vốn `capital` (mỗi giải chỉ cấp một lần)."""
+        with self._connect(write=True) as c:
+            c.lock(f"paper-user:{self.user}")
+            r = c.execute("SELECT id, capital, created, closed_at FROM paper_accounts WHERE user_key = ? "
+                          "AND contest_id = ?", (self.user, contest_id)).fetchone()
+            if r is not None:
+                return Account(int(r[0]), int(r[1]), r[2], contest_id, r[3])
+            created = _iso(now)
+            aid = c.insert("INSERT INTO paper_accounts (user_key, contest_id, capital, created) VALUES (?, ?, ?, ?)",
+                           (self.user, contest_id, capital, created))
+            c.execute("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount) VALUES (?, ?, ?, 'capital', ?)",
+                      (aid, self.user, created, capital))
+        return Account(aid, capital, created, contest_id)
+
+    def snapshot(self, account_id: int, day: date) -> Snapshot:
+        """Tài khoản cuối phiên `day`, tái lập được: sổ cái có mốc tới hết ngày, lệnh khớp của phiên tới ngày đó."""
+        end = _iso(datetime.combine(day, time(23, 59, 59), TZ))
+        with self._connect() as c:
+            cash = int(c.execute("SELECT COALESCE(SUM(amount), 0) FROM paper_ledger WHERE account_id = ? AND at <= ?",
+                                 (account_id, end)).fetchone()[0])
+            rows = c.execute("SELECT symbol, SUM(CASE WHEN side = 'buy' THEN quantity ELSE -quantity END) "
+                             "FROM paper_fills WHERE account_id = ? AND session_date <= ? GROUP BY symbol",
+                             (account_id, day.isoformat())).fetchall()
+            active = int(c.execute("SELECT COUNT(DISTINCT session_date) FROM paper_fills WHERE account_id = ? "
+                                   "AND session_date <= ?", (account_id, day.isoformat())).fetchone()[0])
+        return Snapshot(cash, {r[0]: int(r[1]) for r in rows if int(r[1])}, active)
+
+    def contest_pending(self, contest_id: int, through: date) -> int:
+        """Số lệnh chờ của tài khoản giải thuộc phiên tới `through` (còn thì chưa xếp hạng phiên đó được)."""
+        with self._connect() as c:
+            return int(c.execute("SELECT COUNT(*) FROM paper_orders o JOIN paper_accounts a ON a.id = o.account_id "
+                                 "WHERE a.contest_id = ? AND o.status = ? AND o.session_date <= ?",
+                                 (contest_id, OPEN, through.isoformat())).fetchone()[0])
+
+    def close_contest(self, contest_id: int, now: datetime) -> int:
+        """Hết giải: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem. Trả số lệnh hết hạn."""
+        with self._connect(write=True) as c:
+            ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_accounts WHERE contest_id = ? AND closed_at IS NULL",
+                                                (contest_id,)).fetchall()]
+            n = 0
+            for aid in ids:
+                c.lock(f"paper:{aid}")
+                n += c.execute("UPDATE paper_orders SET status = 'expired', reason = 'contest_end', closed_at = ? "
+                               "WHERE account_id = ? AND status = ?", (_iso(now), aid, OPEN)).rowcount
+                c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), aid))
+        return n
 
     # ------------------------------------------------------------------ job sau phiên (mọi người dùng)
 

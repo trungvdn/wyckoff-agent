@@ -1,0 +1,168 @@
+"""Giải đấu đầu tư giả lập (#86, docs/contests.md#script): tạo giải tháng, xếp hạng sau phiên, kết thúc giải.
+
+    python scripts/contest.py list                      # các giải, trạng thái, số người tham gia
+    python scripts/contest.py create [--month 2026-12] [--dry-run]   # mặc định tháng sau
+    python scripts/contest.py rank [--code 2026-12] [--date 2026-12-08] [--dry-run]
+    python scripts/contest.py close [--code 2026-12] [--dry-run]
+
+`rank` xếp mọi phiên chưa xếp của các giải chưa kết thúc, tới phiên mới nhất cache đã có giá (theo VNINDEX), dừng ở
+phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
+xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
+Chưa có lịch tự động: bật khi mở giải (docs/contests.md#điều-kiện-trước-khi-mở-giải).
+"""
+from __future__ import annotations
+
+import argparse
+import os
+import sys
+from datetime import date, datetime
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+from wyckoff.alerts import load_env_file  # noqa: E402
+
+
+def pct(x: float) -> str:
+    return f"{x:+.2f}%".replace(".", ",")
+
+
+def build():
+    from wyckoff.contests import ContestStore, load_contest_config
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.settings import load_paper_config
+    from wyckoff.paper.store import PaperStore
+    from wyckoff.web.store import Settings, database
+
+    settings = Settings(no_llm=True)
+    db = database(settings)
+    holidays = load_holidays()
+    papers = PaperStore(db, "contest-job", load_paper_config(), holidays)
+    return settings, db, ContestStore(db, papers, load_contest_config(), holidays)
+
+
+def cmd_list(store, now: datetime) -> int:
+    from wyckoff.contests import STATUS_LABELS
+    items = store.contests()
+    if not items:
+        print("Chưa có giải nào.")
+    for ct in items:
+        n = len([e for e in store.entries(ct) if e.left_at is None])
+        print(f"{ct.code} {ct.name}: {STATUS_LABELS[ct.status(now)]}, đăng ký từ {ct.open_day:%d/%m/%Y}, "
+              f"{ct.start_day:%d/%m/%Y} – {ct.end_day:%d/%m/%Y}, {n} người")
+    return 0
+
+
+def cmd_create(store, now: datetime, month: str | None, dry_run: bool) -> int:
+    if month:
+        y, m = (int(x) for x in month.split("-"))
+    else:
+        today = now.date()
+        y, m = (today.year + 1, 1) if today.month == 12 else (today.year, today.month + 1)
+    ct, created = store.create_month(y, m, now, dry_run=dry_run)
+    state = ("sẽ tạo (thử, không ghi)" if dry_run else "đã tạo") if created else "đã có"
+    print(f"{ct.name} ({ct.code}) {state}: đăng ký từ {ct.open_day:%d/%m/%Y}, phiên {ct.start_day:%d/%m/%Y} – "
+          f"{ct.end_day:%d/%m/%Y}")
+    return 0
+
+
+def cmd_rank(store, settings, now: datetime, code: str | None, through: date | None, dry_run: bool) -> int:
+    from wyckoff.contests import NotReady
+    from wyckoff.paper.calendar import is_trading_day
+    from wyckoff.paper.rights import cache_closes
+
+    closes = cache_closes(settings.cache_dir)
+    index = closes("VNINDEX")
+    if not index:
+        print("Không có cache/VNINDEX_1D.csv để biết cache đã đồng bộ tới phiên nào.", file=sys.stderr)
+        return 1
+    synced = index[-1][0]
+    targets = [store.get(code)] if code else [c for c in store.contests() if not c.closed_at]
+    if code and targets[0] is None:
+        print(f"Không có giải {code}.", file=sys.stderr)
+        return 1
+    status = 0
+    for ct in targets:
+        last = min(d for d in (through, synced, ct.end_day, now.date()) if d is not None)
+        done = set(store.ranked_days(ct.code))
+        days = [d for d in _days(ct.start_day, last) if is_trading_day(d, store.holidays) and d not in done]
+        if not days:
+            print(f"{ct.name}: không có phiên mới để xếp (cache tới {synced:%d/%m/%Y}).")
+        for d in days:
+            try:
+                res = store.rank(ct.code, d, closes, now, synced_through=synced, dry_run=dry_run)
+            except NotReady as exc:
+                print(f"{ct.name} phiên {d:%d/%m/%Y}: chưa xếp được, {exc}")   # thử lại lần chạy sau
+                break
+            head = res.rows[0] if res.rows else None
+            print(f"{ct.name} phiên {d:%d/%m/%Y}: {len(res.rows)} người"
+                  + (f", hạng 1 ROI {pct(head.roi_pct)}" if head else "")
+                  + (" (thử, không ghi)" if dry_run else ""))
+            if dry_run:
+                break          # phiên sau cần đỉnh và sụt giảm của phiên này đã lưu
+    return status
+
+
+def _days(start: date, end: date):
+    from datetime import timedelta
+    d = start
+    while d <= end:
+        yield d
+        d += timedelta(days=1)
+
+
+def cmd_close(store, db, settings, now: datetime, code: str | None, dry_run: bool) -> int:
+    from wyckoff.contests import ContestError, NotReady, account_issue_from
+    from wyckoff.web.auth import Auth
+
+    issue = account_issue_from(Auth(settings.auth_user, settings.auth_password_hash, db))
+    targets = [store.get(code)] if code else [c for c in store.contests() if not c.closed_at and now.date() >= c.end_day]
+    if not targets or targets[0] is None:
+        print("Không có giải nào cần kết thúc." if not code else f"Không có giải {code}.")
+        return 0 if not code else 1
+    status = 0
+    for ct in targets:
+        try:
+            awards, expired = store.close(ct.code, now, issue, dry_run=dry_run)
+        except (ContestError, NotReady) as exc:
+            print(f"{ct.name}: chưa kết thúc được, {exc}", file=sys.stderr)
+            status = 1
+            continue
+        print(f"{ct.name}: {'sẽ kết thúc (thử, không ghi)' if dry_run else 'đã kết thúc'}, {expired} lệnh chờ hết hạn, "
+              f"{len(awards)} người thắng chờ admin trao thưởng")
+        for a in awards:
+            label = "giải Ổn định" if a.prize == "stable" else f"hạng {a.rank}"
+            print(f"  {label}: {a.user_key}, gói {a.plan} {a.days} ngày")
+    return status
+
+
+def main() -> int:
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+    p = argparse.ArgumentParser(description="Giải đấu đầu tư giả lập (#86)")
+    p.add_argument("command", choices=["list", "create", "rank", "close"])
+    p.add_argument("--month", help="tháng của giải cần tạo (YYYY-MM)")
+    p.add_argument("--code", help="mã giải (YYYY-MM)")
+    p.add_argument("--date", type=date.fromisoformat, help="rank: chỉ xếp tới phiên này (YYYY-MM-DD)")
+    p.add_argument("--dry-run", action="store_true", help="tính và in, không ghi")
+    args = p.parse_args()
+    os.chdir(ROOT)
+    from wyckoff.secret_files import load_secret_files
+    load_secret_files()
+    load_env_file(".env")
+    from wyckoff.paper.calendar import TZ
+
+    now = datetime.now(TZ)
+    settings, db, store = build()
+    if args.command == "list":
+        return cmd_list(store, now)
+    if args.command == "create":
+        return cmd_create(store, now, args.month, args.dry_run)
+    if args.command == "rank":
+        return cmd_rank(store, settings, now, args.code, args.date, args.dry_run)
+    return cmd_close(store, db, settings, now, args.code, args.dry_run)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

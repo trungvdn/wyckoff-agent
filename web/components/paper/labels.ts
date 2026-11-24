@@ -32,4 +32,4 @@ export function statusText(o: PaperOrder): string {
   return r && o.status !== "filled" ? `${STATUS[o.status]} (${r})` : STATUS[o.status];
 }
 
-export const LEDGER: Record<string, string> = { capital: "Vốn ban đầu", buy: "Mua", sell: "Bán", fee: "Phí", tax: "Thuế bán" };
+export const LEDGER: Record<string, string> = { capital: "Vốn ban đầu", buy: "Mua", sell: "Bán", fee: "Phí", tax: "Thuế bán", rights: "Điều chỉnh quyền" };

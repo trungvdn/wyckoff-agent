@@ -1,0 +1,15 @@
+# Giải đấu đầu tư giả lập (#86, docs/contests.md). Chỉ ghi khóa muốn đổi so với mặc định trong wyckoff/contests.py.
+capital_vnd: 100000000        # vốn tài khoản giải, cấp một lần khi tham gia
+open_days_before: 7           # mở đăng ký trước phiên đầu bao nhiêu ngày
+late_join_sessions: 5         # vào muộn được tới hết phiên thứ mấy
+min_active_sessions: 5        # số phiên có lệnh khớp tối thiểu để nhận giải
+top_n: 100                    # số dòng của bảng xếp hạng
+percentile_min_entrants: 50   # từ bao nhiêu người thì hiện phân vị thay cho hạng
+prizes:                       # hạng tính trong số người đủ điều kiện; plan là id trong config/plans.yaml
+  - {ranks: [1, 1], plan: year, days: 365}
+  - {ranks: [2, 3], plan: month, days: 90}
+  - {ranks: [4, 10], plan: month, days: 30}
+stable_prize: {plan: month, days: 30}   # giải Ổn định
+nickname_reserved: [admin, wyckoff, quantri, hethong, support, hotro, dnse, ssi, vndirect, vps, hsc, mbs, tcbs,
+                    vcbs, bsc, fpts, vietcombank, vietinbank, bidv, techcombank, agribank, mbbank, vpbank, acb]
+nickname_banned: [dm, dcm, vcl, vkl, cc, lon, cac, buoi, dit, fuck, shit]

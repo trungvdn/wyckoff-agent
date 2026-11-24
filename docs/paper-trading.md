@@ -166,7 +166,15 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 
 **Lãi lỗ:** giá vốn bình quân gia quyền (như Nắm giữ, #65), gồm phí mua. Lãi lỗ chưa chốt theo giá đóng cửa gần nhất; lãi lỗ đã chốt trừ phí và thuế bán. Giai đoạn 1 cập nhật sau phiên, giai đoạn 2 cập nhật qua WebSocket.
 
-**Quyền (cổ tức, chia tách):** giai đoạn 1 chưa xử lý. Vị thế giữ qua ngày giao dịch không hưởng quyền mang ghi chú "Chưa tính quyền", vì giá thị trường đã điều chỉnh mà số cổ phiếu, tiền mặt chưa cộng. Xử lý quyền cần dữ liệu sự kiện quyền; bắt buộc trước khi mở giải đấu (#86, [contests.md](contests.md#điều-kiện-trước-khi-mở-giải)).
+**Quyền (cổ tức, chia tách):** làm ở #86 bước 2 (`wyckoff/paper/rights.py`, xong ngày 24/11/2026), cho cả tài khoản tập luyện và tài khoản giải. Không có nguồn dữ liệu sự kiện quyền, nên phát hiện qua giá đã điều chỉnh của `cache/`:
+
+- Sau khi khớp lệnh, `scripts/paper_match.py` ghi mốc giá đóng cửa của phiên mới nhất trong cache cho mỗi mã đang có trong tài khoản ảo (bảng `paper_marks`, không ghi đè).
+- Lần chạy sau, so mốc của phiên liền trước với giá cache hiện tại của cùng phiên. Lệch quá 0,5% thì phiên mới nhất là ngày giao dịch không hưởng quyền. Mỗi tài khoản đang mở giữ mã tới cuối phiên liền trước (kể cả phần chờ về) được bù tiền = số cổ phiếu × (mốc − giá đã điều chỉnh) × 1.000 đồng. Khoản bù ghi vào bảng `paper_rights` và dòng sổ cái `rights` ("Điều chỉnh quyền", mốc giờ 15:00 ngày không hưởng quyền).
+- Tiền bù trừ vào giá vốn của vị thế, nên lãi lỗ chưa chốt không lệch vì giá đã điều chỉnh. Tổng tài sản không đổi vì quyền.
+- Mọi loại quyền đều quy ra tiền, không cộng thêm cổ phiếu. Ví dụ: giữ 1.000 cổ phiếu, mốc 27,00, cổ tức bằng cổ phiếu 10% làm giá cũ còn 24,30, thì được bù 2.700.000 đồng. Giá tăng vì gộp cổ phiếu thì bị trừ tiền.
+- Người mua đúng ngày không hưởng quyền không được bù. Chạy lặp an toàn: mỗi (tài khoản, mã, ngày) chỉ ghi một lần.
+- Thiếu mốc của phiên liền trước (job không chạy sau phiên đó) thì không đoán, chỉ in "thiếu mốc". Cache sửa số liệu dưới 0,5% thì bỏ qua.
+- Test: `tests/test_paper_rights.py`.
 
 ## Biểu đồ cổ phiếu
 
