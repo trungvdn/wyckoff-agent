@@ -1,0 +1,16 @@
+import type { Metadata } from "next";
+import { ContestsView } from "@/components/contests/ContestsView";
+import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
+import { ApiError, getContests } from "@/lib/api";
+
+export const metadata: Metadata = { title: "Giải đấu" };
+
+/** /giai-dau: giải đang diễn ra, sắp mở và đã qua (#86, docs/contests.md#giao-diện). */
+export default async function ContestsPage() {
+  const data = await getContests().catch((err: unknown) => {
+    if (err instanceof ApiError) return err;
+    throw err;
+  });
+  if (data instanceof ApiError) return <ErrorPanel title="Không tải được giải đấu" message={data.message} />;
+  return <ContestsView data={data} />;
+}

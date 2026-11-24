@@ -1,14 +1,16 @@
 // Tab Lịch sử của Đầu tư giả lập (#85): sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt của tài khoản ảo hiện tại.
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { PAPER_EXPORT_FILLS } from "@/lib/api";
+import { PAPER_EXPORT_FILLS, withPaperAccount } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtMillion, fmtPrice, fmtVnd } from "@/lib/format";
 import type { PaperHistory } from "@/lib/types";
 import { LEDGER, SIDE } from "./labels";
+import { usePaperAccount } from "./PaperAccount";
 
 const tone = (x: number) => (x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
 export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
+  const account = usePaperAccount();
   const ledger = [...d.ledger].reverse();
   const fills = [...d.fills].reverse();
   return (
@@ -28,7 +30,7 @@ export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
       <Card labelledBy="paper-fills-h">
         <CardHeader>
           <Eyebrow id="paper-fills-h">Lệnh đã khớp</Eyebrow>
-          {fills.length > 0 && <ExportLink compact href={PAPER_EXPORT_FILLS} title="Tải lệnh đã khớp kèm phí, thuế, dạng CSV" />}
+          {fills.length > 0 && <ExportLink compact href={withPaperAccount(PAPER_EXPORT_FILLS, account)} title="Tải lệnh đã khớp kèm phí, thuế, dạng CSV" />}
         </CardHeader>
         {fills.length === 0 ? <p className="m-0 text-sm text-muted">Chưa có lệnh khớp.</p> : (
           <div className="overflow-x-auto">

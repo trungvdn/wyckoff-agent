@@ -8,10 +8,11 @@
   trên, vẫn bằng thì người vào trước. Mỗi phiên một bản trong `contest_standings`, không sửa bản cũ.
 - Bảng xếp hạng chỉ có hạng, biệt danh, ROI, số phiên có lệnh: không mã, lệnh, danh mục, tổng tài sản (bất biến 4 và 6).
 - Hết giải (`close`): lệnh chờ hết hạn, tài khoản giải chỉ còn xem, ghi người thắng vào `contest_prizes` chờ admin duyệt.
-  Cộng gói (`BillingStore.grant`) ở bước trao thưởng, chưa làm ở đây.
+  Admin xem, loại người vi phạm (người thắng tính lại), rồi trao thưởng: `wyckoff/contest_awards.py` (#86 bước 7a).
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import unicodedata
@@ -23,13 +24,34 @@ from typing import Any, Callable, Iterable, Iterator
 
 import yaml
 
-from wyckoff.db import Conn, Database, sql_step
+from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.paper.calendar import TZ, is_trading_day, next_trading_day
 from wyckoff.paper.quotes import CloseSource
 from wyckoff.paper.store import PaperStore
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PATH = ROOT / "config" / "contests.yaml"
+RULES_PATH = ROOT / "config" / "legal" / "the-le-giai-dau.md"
+
+
+@dataclass(frozen=True)
+class RulesDoc:
+    """Thể lệ giải (Markdown có phần đầu YAML như `config/legal/*.md`). Tăng `version` thì người tham gia giải sau phải
+    đồng ý lại."""
+    title: str
+    version: int
+    updated: str
+    body: str
+
+
+def load_rules(path: str | Path = RULES_PATH) -> RulesDoc:
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        _, head, body = text.split("---", 2)
+        meta = yaml.safe_load(head) or {}
+        return RulesDoc(str(meta["title"]), int(meta["version"]), str(meta["updated"]), body.strip() + "\n")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{path} thiếu hoặc sai phần đầu (title, version, updated).") from exc
 
 MIGRATIONS = [
     sql_step(1, "giải đấu đầu tư giả lập: giải, người tham gia, bảng xếp hạng, biệt danh, giải thưởng (#86)",
@@ -86,7 +108,38 @@ MIGRATIONS = [
                  created TEXT NOT NULL,
                  granted_at TEXT,
                  PRIMARY KEY (contest_id, user_key))"""),
+    add_column_step(2, "giải đấu: phiên bản thể lệ người tham gia đã đồng ý (#86 bước 5)", "contest_entries",
+                    "rules_version", "INTEGER NOT NULL DEFAULT 0"),   # 0: vào giải trước khi có thể lệ
+    add_column_step(3, "giải đấu: lúc gửi email báo nhận giải (#86 bước 7a)", "contest_prizes", "notified_at", "TEXT"),
+    sql_step(4, "giải đấu: nhân vật ở lễ trao giải (#86 bước 7b)",
+             """CREATE TABLE IF NOT EXISTS contest_avatars (
+                 user_key TEXT PRIMARY KEY,
+                 data TEXT NOT NULL,
+                 updated TEXT NOT NULL)"""),
+    add_column_step(5, "giải đấu: lúc công bố bảng xếp hạng sau đóng băng (#86 bước 7c)", "contests",
+                    "board_revealed_at", "TEXT"),
 ]
+
+# Nhân vật ở lễ trao giải (#86 bước 7b, docs/contests.md#nhân-vật): chỉ lưu lựa chọn (chỉ số màu, tên kiểu), không ảnh
+# hay thông tin cá nhân. Bảng màu và cách dựng 3D ở `web/lib/avatar.ts`; thêm lựa chọn thì sửa cả hai nơi.
+AVATAR_COLORS = {"skin": 4, "hair": 6, "cloth": 8}
+AVATAR_KINDS = {"style": ("short", "bun", "long", "pony", "spiky"),
+                "outfit": ("ao", "vest", "aodai", "hoodie"),
+                "acc": ("none", "glasses", "bow", "hat", "crown")}
+
+
+def avatar_error(data: dict[str, Any]) -> str | None:
+    """Lý do nhân vật không hợp lệ, hợp lệ thì None. Phải có đủ và chỉ có các khóa trên."""
+    if set(data) != set(AVATAR_COLORS) | set(AVATAR_KINDS):
+        return "Nhân vật thiếu hoặc thừa lựa chọn."
+    for k, n in AVATAR_COLORS.items():
+        v = data[k]
+        if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v < n:
+            return f"Lựa chọn {k} không hợp lệ."
+    for k, opts in AVATAR_KINDS.items():
+        if data[k] not in opts:
+            return f"Lựa chọn {k} không hợp lệ."
+    return None
 
 STATUS_LABELS = {"upcoming": "Sắp mở", "running": "Đang diễn ra", "review": "Chờ duyệt", "awarded": "Đã trao thưởng"}
 NICK_RE = re.compile(r"^[^\W]{3,20}$")       # chữ (có dấu), số, dấu gạch dưới
@@ -116,6 +169,7 @@ class ContestConfig:
     min_active_sessions: int = 5             # số phiên có lệnh khớp tối thiểu để nhận giải
     top_n: int = 100                         # số dòng bảng xếp hạng
     percentile_min_entrants: int = 50        # từ bao nhiêu người thì hiện phân vị thay cho hạng
+    freeze_sessions: int = 5                 # bảng xếp hạng công khai đóng băng bao nhiêu phiên cuối (0: tắt), #86 7c
     prizes: tuple[Prize, ...] = (Prize(1, 1, "year", 365), Prize(2, 3, "month", 90), Prize(4, 10, "month", 30))
     stable_prize: Prize | None = Prize(0, 0, "month", 30)   # giải Ổn định
     nickname_reserved: tuple[str, ...] = ("admin", "wyckoff")
@@ -158,6 +212,17 @@ def month_window(year: int, month: int, holidays: Iterable[date] = ()) -> tuple[
     if start.month != month or start > end:
         raise ContestError(f"Tháng {month:02d}/{year} không có phiên giao dịch.")
     return start, end
+
+
+def session_days(start: date, end: date, holidays: Iterable[date] = ()) -> list[date]:
+    """Các ngày giao dịch từ `start` tới `end` (tính cả hai đầu)."""
+    hs = frozenset(holidays)
+    out, d = [], start
+    while d <= end:
+        if is_trading_day(d, hs):
+            out.append(d)
+        d += timedelta(days=1)
+    return out
 
 
 def sessions_between(start: date, day: date, holidays: Iterable[date] = ()) -> int:
@@ -290,6 +355,7 @@ class Contest:
     capital: int
     closed_at: str | None = None
     awarded_at: str | None = None
+    board_revealed_at: str | None = None    # công bố bảng sau đóng băng (lễ trao giải xong hoặc admin bấm)
 
     def status(self, now: datetime) -> str:
         today = now.astimezone(TZ).date()
@@ -316,13 +382,13 @@ class Entry:
     disqualified_reason: str | None
 
 
-C_COLS = "id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at"
+C_COLS = "id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at, board_revealed_at"
 S_COLS = "user_key, rank, roi_pct, max_drawdown_pct, active_sessions, top_pct, entrants, total_vnd"
 
 
 def _contest(r: Any) -> Contest:
     return Contest(int(r[0]), r[1], r[2], date.fromisoformat(r[3]), date.fromisoformat(r[4]), date.fromisoformat(r[5]),
-                   int(r[6]), r[7], r[8])
+                   int(r[6]), r[7], r[8], r[9])
 
 
 def _standing(r: Any) -> Standing:
@@ -396,7 +462,7 @@ class ContestStore:
     def account_store(self, code: str, user: str) -> PaperStore:
         """Store Đầu tư giả lập của tài khoản giải (đặt lệnh, số dư, sổ lệnh)."""
         ct = self._require(code)
-        return self.papers.for_user(user).in_contest(ct.id, ct.end_day)
+        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day)
 
     # ------------------------------------------------------------------ biệt danh
 
@@ -408,6 +474,23 @@ class ContestStore:
             return None
         return {"id": int(r[0]), "nickname": r[1], "hidden": bool(r[2]), "changed_in": r[3],
                 "display": f"Nhà đầu tư #{int(r[0])}" if r[2] else r[1]}
+
+    def avatar(self, user: str) -> dict[str, Any] | None:
+        """Nhân vật đã lưu; chưa tạo thì None (giao diện dựng nhân vật mặc định theo người dùng)."""
+        with self._connect() as c:
+            r = c.execute("SELECT data FROM contest_avatars WHERE user_key = ?", (user,)).fetchone()
+        return None if r is None else json.loads(r[0])
+
+    def set_avatar(self, user: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+        err = avatar_error(data)
+        if err:
+            raise ContestError(err)
+        clean = {k: data[k] for k in (*AVATAR_COLORS, *AVATAR_KINDS)}
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO contest_avatars (user_key, data, updated) VALUES (?, ?, ?) "
+                      "ON CONFLICT (user_key) DO UPDATE SET data = EXCLUDED.data, updated = EXCLUDED.updated",
+                      (user, json.dumps(clean, sort_keys=True), _iso(now)))
+        return clean
 
     def _current_contest_id(self, now: datetime) -> int | None:
         today = now.astimezone(TZ).date().isoformat()
@@ -456,9 +539,9 @@ class ContestStore:
                           "FROM contest_entries WHERE contest_id = ? AND user_key = ?", (ct.id, user)).fetchone()
         return Entry(int(r[0]), r[1], int(r[2]), r[3], r[4], r[5]) if r else None
 
-    def join(self, code: str, user: str, now: datetime) -> Entry:
+    def join(self, code: str, user: str, now: datetime, rules_version: int | None = None) -> Entry:
         """Tham gia: cần biệt danh, trong thời gian đăng ký. Đã tham gia thì trả như cũ; đã rời thì vào lại cùng tài
-        khoản (không cấp vốn mới). Đồng ý thể lệ do route kiểm tra (`wyckoff/legal.py`)."""
+        khoản (không cấp vốn mới). `rules_version`: phiên bản thể lệ đã đồng ý, route kiểm tra đúng bản hiện hành."""
         ct = self._require(code)
         if user.startswith("trial:"):
             raise ContestError("Phiên chơi thử không tham gia giải được, hãy đăng ký tài khoản.")
@@ -472,11 +555,11 @@ class ContestStore:
         acc = self.papers.for_user(user).open_contest_account(ct.id, ct.capital, now)
         with self._connect(write=True) as c:
             if old is None:
-                c.execute("INSERT INTO contest_entries (contest_id, user_key, account_id, joined_at) VALUES (?, ?, ?, ?) "
-                          "ON CONFLICT DO NOTHING", (ct.id, user, acc.id, _iso(now)))
+                c.execute("INSERT INTO contest_entries (contest_id, user_key, account_id, joined_at, rules_version) "
+                          "VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", (ct.id, user, acc.id, _iso(now), rules_version or 0))
             else:
-                c.execute("UPDATE contest_entries SET left_at = NULL WHERE contest_id = ? AND user_key = ?",
-                          (ct.id, user))
+                c.execute("UPDATE contest_entries SET left_at = NULL, rules_version = GREATEST(rules_version, ?) "
+                          "WHERE contest_id = ? AND user_key = ?", (rules_version or 0, ct.id, user))
         got = self.entry(code, user)
         assert got is not None
         return got
@@ -581,7 +664,13 @@ class ContestStore:
     def board(self, code: str, user: str | None = None, day: date | None = None) -> dict[str, Any]:
         """Bảng xếp hạng công khai trong giải: top `top_n` và dòng của `user`. Không có tổng tài sản, mã, lệnh."""
         ct = self._require(code)
-        rows = self.standings(code, day)
+        frozen_view = False
+        if day is None:
+            frozen_view = self._is_frozen(ct)
+            day = self.visible_day(code)
+            rows = self.standings(code, day) if day is not None else []
+        else:
+            rows = self.standings(code, day)
         with self._connect() as c:
             profs = {r[0]: (f"Nhà đầu tư #{int(r[1])}" if r[3] else r[2]) for r in c.execute(
                 "SELECT user_key, id, nickname, hidden FROM contest_profiles").fetchall()}
@@ -597,7 +686,15 @@ class ContestStore:
         mine = next((s for s in rows if s.user_key == user), None) if user else None
         me = None
         if mine is not None:
-            me = {**view(mine), "max_drawdown_pct": mine.max_drawdown_pct, "you": True}
+            me = {**view(mine), "max_drawdown_pct": mine.max_drawdown_pct, "you": True, "rank_frozen": False}
+        if user and frozen_view:
+            # Đóng băng: hạng, phân vị giữ ở phiên trước đóng băng; ROI, sụt giảm, số phiên có lệnh là của phiên mới nhất
+            latest = next((s for s in self.standings(code) if s.user_key == user), None)
+            if latest is not None:
+                base = me or {"rank": None, "nickname": profs.get(user, "Nhà đầu tư"), "top_pct": None, "you": True}
+                me = {**base, "roi_pct": latest.roi_pct, "max_drawdown_pct": latest.max_drawdown_pct,
+                      "active_sessions": latest.active_sessions,
+                      "eligible_sessions": latest.active_sessions >= self.cfg.min_active_sessions, "rank_frozen": True}
         return {"code": ct.code, "name": ct.name, "entrants": n, "rows": [view(s) for s in rows[:self.cfg.top_n]],
                 "me": me}
 
@@ -607,7 +704,114 @@ class ContestStore:
         with self._connect() as c:
             rows = c.execute("SELECT day, roi_pct, max_drawdown_pct, rank FROM contest_standings WHERE contest_id = ? "
                              "AND user_key = ? ORDER BY day", (ct.id, user)).fetchall()
-        return [{"day": r[0], "roi_pct": float(r[1]), "max_drawdown_pct": float(r[2]), "rank": int(r[3])} for r in rows]
+        ff = self.freeze_from(ct)
+        hide = ff is not None and self._is_frozen(ct)
+        return [{"day": r[0], "roi_pct": float(r[1]), "max_drawdown_pct": float(r[2]),
+                 "rank": None if hide and ff is not None and date.fromisoformat(r[0]) >= ff else int(r[3])}
+                for r in rows]
+
+    # ------------------------------------------------------------------ đóng băng bảng xếp hạng (#86 bước 7c)
+
+    def freeze_from(self, ct: Contest) -> date | None:
+        """Phiên đầu của khoảng đóng băng (`freeze_sessions` phiên cuối); đã công bố hoặc tắt thì None."""
+        n = self.cfg.freeze_sessions
+        if n <= 0 or ct.board_revealed_at:
+            return None
+        days = session_days(ct.start_day, ct.end_day, self.holidays)
+        return days[-n] if len(days) >= n else (days[0] if days else None)
+
+    def _is_frozen(self, ct: Contest) -> bool:
+        ff = self.freeze_from(ct)
+        ranked = self.ranked_days(ct.code)
+        return ff is not None and bool(ranked) and ranked[-1] >= ff
+
+    def visible_day(self, code: str) -> date | None:
+        """Phiên mới nhất được hiện công khai: phiên mới nhất đã xếp, hoặc phiên cuối trước đóng băng."""
+        ct = self._require(code)
+        ranked = self.ranked_days(code)
+        ff = self.freeze_from(ct)
+        shown = [d for d in ranked if ff is None or d < ff]
+        return shown[-1] if shown else None
+
+    def frozen(self, code: str) -> dict[str, Any] | None:
+        """Đang đóng băng thì {from_day, as_of (phiên đang hiện, có thể None)}; không thì None."""
+        ct = self._require(code)
+        if not self._is_frozen(ct):
+            return None
+        ff = self.freeze_from(ct)
+        assert ff is not None
+        vis = self.visible_day(code)
+        return {"from_day": ff.isoformat(), "as_of": vis.isoformat() if vis else None}
+
+    def reveal(self, code: str, now: datetime) -> bool:
+        """Công bố bảng xếp hạng (lễ trao giải xong, hoặc admin bấm khi không tổ chức lễ). Đã công bố thì False."""
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            return bool(c.execute("UPDATE contests SET board_revealed_at = ? WHERE id = ? AND board_revealed_at IS NULL",
+                                  (_iso(now), ct.id)).rowcount)
+
+    # ------------------------------------------------------------------ tóm tắt cho API (#86 bước 5)
+
+    def contest_view(self, ct: Contest, now: datetime) -> dict[str, Any]:
+        status = ct.status(now)
+        return {"code": ct.code, "name": ct.name, "open_day": ct.open_day.isoformat(),
+                "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
+                "status": status, "status_label": STATUS_LABELS[status],
+                "registration_open": ct.registration_open(now, self.cfg, self.holidays),
+                "sessions": sessions_between(ct.start_day, ct.end_day, self.holidays),
+                "sessions_done": sessions_between(ct.start_day, min(now.astimezone(TZ).date(), ct.end_day),
+                                                  self.holidays) if status != "upcoming" else 0}
+
+    def prize_table(self) -> list[dict[str, Any]]:
+        rows = [{"label": f"Hạng {p.first}" if p.first == p.last else f"Hạng {p.first} – {p.last}", "plan": p.plan,
+                 "days": p.days} for p in self.cfg.prizes]
+        if self.cfg.stable_prize is not None:
+            rows.append({"label": "Giải Ổn định", "plan": self.cfg.stable_prize.plan, "days": self.cfg.stable_prize.days})
+        return rows
+
+    def my_line(self, ct: Contest, user: str) -> dict[str, Any] | None:
+        """Hạng, ROI, phân vị của chính người dùng ở phiên mới nhất đã xếp; chưa có thì None."""
+        latest = next((s for s in self.standings(ct.code) if s.user_key == user), None)
+        if latest is None:
+            return None
+        # Đóng băng: hạng, phân vị theo phiên trước đóng băng; ROI, sụt giảm, số phiên có lệnh vẫn của phiên mới nhất
+        frozen = self._is_frozen(ct)
+        vis = self.visible_day(ct.code) if frozen else None
+        ranked = next((s for s in self.standings(ct.code, vis) if s.user_key == user), None) if vis else None
+        shown = latest if not frozen else ranked
+        return {"rank": shown.rank if shown else None, "entrants": shown.entrants if shown else latest.entrants,
+                "roi_pct": latest.roi_pct, "max_drawdown_pct": latest.max_drawdown_pct,
+                "active_sessions": latest.active_sessions,
+                "top_pct": shown.top_pct if shown and shown.entrants >= self.cfg.percentile_min_entrants else None,
+                "rank_frozen": frozen}
+
+    def overview(self, user: str, now: datetime) -> dict[str, Any]:
+        """Danh sách giải cho trang `/giai-dau`: trạng thái, việc tham gia và dòng của mình. `menu`: hiện mục Giải đấu
+        (có giải Sắp mở, Đang diễn ra, hoặc người dùng đã từng tham gia)."""
+        items, joined_any = [], False
+        for ct in self.contests():
+            e = self.entry(ct.code, user)
+            joined = e is not None and e.left_at is None
+            joined_any = joined_any or e is not None
+            entrants = len([x for x in self.entries(ct) if x.left_at is None])
+            items.append({**self.contest_view(ct, now), "entrants": entrants, "joined": joined,
+                          "left": e is not None and e.left_at is not None,
+                          "me": self.my_line(ct, user) if e is not None else None})
+        active = any(x["status"] in ("upcoming", "running") for x in items)
+        return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
+                "avatar": self.avatar(user),
+                "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
+
+    def accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
+        """Tài khoản giải của người dùng cho ô chọn tài khoản ở Đầu tư giả lập (đã rời thì không có)."""
+        out = []
+        for ct in self.contests():
+            e = self.entry(ct.code, user)
+            if e is None or e.left_at is not None:
+                continue
+            out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
+                        "end_day": ct.end_day.isoformat()})
+        return out
 
     # ------------------------------------------------------------------ hết giải
 
@@ -654,3 +858,94 @@ class ContestStore:
             rows = c.execute("SELECT user_key, prize, rank, plan_id, days FROM contest_prizes WHERE contest_id = ? "
                              "ORDER BY prize, rank", (ct.id,)).fetchall()
         return [Award(r[0], r[1], int(r[2]), r[3], int(r[4])) for r in rows]
+
+    # ------------------------------------------------------------------ trao thưởng (#86 bước 7a)
+
+    def require(self, code: str) -> Contest:
+        return self._require(code)
+
+    def displays(self, users: list[str]) -> dict[str, str]:
+        """Tên hiện công khai (biệt danh, bị ẩn thì "Nhà đầu tư #<số>") của các người dùng có biệt danh."""
+        if not users:
+            return {}
+        with self._connect() as c:
+            rows = c.execute("SELECT user_key, id, nickname, hidden FROM contest_profiles WHERE user_key IN "
+                             f"({', '.join('?' * len(users))})", tuple(users)).fetchall()
+        return {r[0]: (f"Nhà đầu tư #{int(r[1])}" if r[3] else r[2]) for r in rows}
+
+    def avatars(self, users: list[str]) -> dict[str, dict[str, Any]]:
+        """Nhân vật đã lưu của các người dùng (người chưa tạo không có trong kết quả)."""
+        if not users:
+            return {}
+        with self._connect() as c:
+            rows = c.execute(f"SELECT user_key, data FROM contest_avatars WHERE user_key IN "
+                             f"({', '.join('?' * len(users))})", tuple(users)).fetchall()
+        return {r[0]: json.loads(r[1]) for r in rows}
+
+    def nicknames(self) -> dict[str, str]:
+        """Biệt danh gốc theo người dùng (kể cả biệt danh bị ẩn), chỉ cho admin."""
+        with self._connect() as c:
+            return {r[0]: r[1] for r in c.execute("SELECT user_key, nickname FROM contest_profiles").fetchall()}
+
+    def prize_rows(self, code: str) -> list[PrizeRow]:
+        """Người thắng đã ghi lúc kết thúc giải, kèm lúc cộng gói và lúc gửi email."""
+        ct = self._require(code)
+        with self._connect() as c:
+            rows = c.execute("SELECT user_key, prize, rank, plan_id, days, granted_at, notified_at FROM contest_prizes "
+                             "WHERE contest_id = ? ORDER BY prize, rank", (ct.id,)).fetchall()
+        return [PrizeRow(Award(r[0], r[1], int(r[2]), r[3], int(r[4])), r[5], r[6]) for r in rows]
+
+    def refresh_prizes(self, code: str, account_issue: Callable[[str], str | None], now: datetime) -> list[Award]:
+        """Chọn lại người thắng sau khi admin loại hoặc bỏ loại một người lúc giải đang Chờ duyệt. Chỉ khi chưa cộng
+        gói cho ai: đã trao một phần thì không đổi danh sách nữa."""
+        ct = self._require(code)
+        if ct.awarded_at:
+            raise ContestError(f"{ct.name} đã trao thưởng.")
+        if not ct.closed_at:
+            return []
+        awards = self.winners(code, account_issue)
+        with self._connect(write=True) as c:
+            c.lock(f"contest-prizes:{ct.id}")
+            if c.execute("SELECT 1 FROM contest_prizes WHERE contest_id = ? AND granted_at IS NOT NULL",
+                         (ct.id,)).fetchone():
+                raise ContestError("Đã cộng gói cho một phần người thắng, không chọn lại được.")
+            c.execute("DELETE FROM contest_prizes WHERE contest_id = ?", (ct.id,))
+            created = _iso(now)
+            c.executemany("INSERT INTO contest_prizes (contest_id, user_key, prize, rank, plan_id, days, created) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          [(ct.id, a.user_key, a.prize, a.rank, a.plan, a.days, created) for a in awards])
+        return awards
+
+    def any_granted(self, code: str) -> bool:
+        return any(p.granted_at for p in self.prize_rows(code))
+
+    def claim_grant(self, code: str, user: str, now: datetime) -> bool:
+        """Đánh dấu đã cộng gói trước khi gọi `BillingStore.grant`, để bấm lại hay hai admin cùng bấm không cộng hai
+        lần. Trả False khi dòng đã được đánh dấu. Cộng gói lỗi thì gọi `release_grant`."""
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            return bool(c.execute("UPDATE contest_prizes SET granted_at = ? WHERE contest_id = ? AND user_key = ? "
+                                  "AND granted_at IS NULL", (_iso(now), ct.id, user)).rowcount)
+
+    def release_grant(self, code: str, user: str) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contest_prizes SET granted_at = NULL WHERE contest_id = ? AND user_key = ?", (ct.id, user))
+
+    def mark_notified(self, code: str, user: str, now: datetime) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contest_prizes SET notified_at = ? WHERE contest_id = ? AND user_key = ?",
+                      (_iso(now), ct.id, user))
+
+    def mark_awarded(self, code: str, now: datetime) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contests SET awarded_at = ? WHERE id = ? AND awarded_at IS NULL", (_iso(now), ct.id))
+
+
+@dataclass(frozen=True)
+class PrizeRow:
+    award: Award
+    granted_at: str | None
+    notified_at: str | None

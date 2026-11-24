@@ -11,6 +11,7 @@ import { checkPaperOrder, getPaperQuote, placePaperOrder } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
+import { usePaperAccount } from "./PaperAccount";
 import { PaperRules } from "./PaperRules";
 
 const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "ATO (mở cửa)", ATC: "ATC (đóng cửa)" };
@@ -21,6 +22,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
   account: PaperOverview;
   onPlaced: () => void;
 }) {
+  const paperAccount = usePaperAccount();
   const [raw, setRaw] = useState(symbol);
   const [side, setSide] = useState<PaperSide>("buy");
   const [kind, setKind] = useState<PaperKind>("LO");
@@ -89,7 +91,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
     }
     setBusy(true);
     try {
-      setCheck(await checkPaperOrder(body));
+      setCheck(await checkPaperOrder(body, paperAccount));
     } catch (err) {
       setError(errMessage(err, "Không kiểm tra được lệnh.").message);
     } finally {
@@ -103,7 +105,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
     setBusy(true);
     setError(null);
     try {
-      const o = await placePaperOrder(body);
+      const o = await placePaperOrder(body, paperAccount);
       setConfirming(false);
       setCheck(null);
       setQty("");

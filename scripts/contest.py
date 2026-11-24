@@ -4,11 +4,14 @@
     python scripts/contest.py create [--month 2026-12] [--dry-run]   # mặc định tháng sau
     python scripts/contest.py rank [--code 2026-12] [--date 2026-12-08] [--dry-run]
     python scripts/contest.py close [--code 2026-12] [--dry-run]
+    python scripts/contest.py remind [--dry-run]       # nhắc lễ trao giải (60 phút trước), công bố bảng khi hết lễ
 
 `rank` xếp mọi phiên chưa xếp của các giải chưa kết thúc, tới phiên mới nhất cache đã có giá (theo VNINDEX), dừng ở
 phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
 xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
-Chưa có lịch tự động: bật khi mở giải (docs/contests.md#điều-kiện-trước-khi-mở-giải).
+Chưa có lịch tự động: bật khi mở giải (docs/contests.md#điều-kiện-trước-khi-mở-giải). `remind` gửi lời nhắc lễ qua email
+(địa chỉ đã xác minh) và Telegram (chat đã liên kết, công tắc bật) cho người bấm Nhắc tôi và người thắng, mỗi người một
+lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ).
 """
 from __future__ import annotations
 
@@ -137,11 +140,47 @@ def cmd_close(store, db, settings, now: datetime, code: str | None, dry_run: boo
     return status
 
 
+def cmd_remind(store, db, settings, now: datetime, dry_run: bool) -> int:
+    from wyckoff.alert_channels import ChannelStore
+    from wyckoff.alerts import telegram_bot_from_env
+    from wyckoff.ceremonies import CeremonyStore, send_reminders, when_text
+    from wyckoff.mailer import LogMailer, make_mailer
+    from wyckoff.web.auth import Auth
+
+    auth = Auth(settings.auth_user, settings.auth_password_hash, db)
+    ceremonies = CeremonyStore(db, store)
+    if not dry_run:
+        for code in ceremonies.reveal_ended(now):
+            print(f"Giải {code}: lễ đã kết thúc, công bố bảng xếp hạng.")
+    mailer = make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user, settings.smtp_password,
+                         settings.smtp_from, settings.smtp_security)
+
+    def email_of(user: str) -> str | None:
+        acc = auth.account_by_login(user)
+        return acc.email if acc is not None and acc.email and acc.verified_at and acc.status == "active" else None
+
+    results = send_reminders(ceremonies, now, settings.public_url, email_of=email_of,
+                             mailer=None if isinstance(mailer, LogMailer) else mailer, bot=telegram_bot_from_env(),
+                             channels=ChannelStore(db, "contest-job"), dry_run=dry_run)
+    if not results:
+        print("Không có lời nhắc lễ nào đến hạn.")
+    status = 0
+    for res in results:
+        r = res.reminder
+        state = ", ".join(res.sent) if res.sent else "không có kênh nhận"
+        if res.failed:
+            state += f"; lỗi: {', '.join(res.failed)}"
+            status = 1 if not res.sent else status
+        print(f"{r.contest.name}, lễ {when_text(r.ceremony.starts_at)}: {r.user_key}"
+              f"{' (người thắng)' if r.winner else ''}: {state}{' (thử, không gửi)' if dry_run else ''}")
+    return status
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Giải đấu đầu tư giả lập (#86)")
-    p.add_argument("command", choices=["list", "create", "rank", "close"])
+    p.add_argument("command", choices=["list", "create", "rank", "close", "remind"])
     p.add_argument("--month", help="tháng của giải cần tạo (YYYY-MM)")
     p.add_argument("--code", help="mã giải (YYYY-MM)")
     p.add_argument("--date", type=date.fromisoformat, help="rank: chỉ xếp tới phiên này (YYYY-MM-DD)")
@@ -161,6 +200,8 @@ def main() -> int:
         return cmd_create(store, now, args.month, args.dry_run)
     if args.command == "rank":
         return cmd_rank(store, settings, now, args.code, args.date, args.dry_run)
+    if args.command == "remind":
+        return cmd_remind(store, db, settings, now, args.dry_run)
     return cmd_close(store, db, settings, now, args.code, args.dry_run)
 
 

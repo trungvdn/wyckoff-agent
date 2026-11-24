@@ -21,6 +21,31 @@ export const PAPER_HISTORY_HREF = "/dau-tu-gia-lap/lich-su";
 export function isPaperPage(pathname: string): boolean {
   return pathname === PAPER_HREF || pathname.startsWith(`${PAPER_HREF}/`);
 }
+/** Tài khoản đang xem ở Đầu tư giả lập (#86): `?tai-khoan=<mã giải>`, trống là tài khoản tập luyện. */
+export const PAPER_ACCOUNT_PARAM = "tai-khoan";
+export function paperHref(href: string, account?: string | null): string {
+  return account ? `${href}?${PAPER_ACCOUNT_PARAM}=${encodeURIComponent(account)}` : href;
+}
+/** Giải đấu đầu tư giả lập (#86): danh sách giải, chi tiết giải, thể lệ. */
+export const CONTESTS_HREF = "/giai-dau";
+export const AVATAR_HREF = "/giai-dau/nhan-vat";   // nhân vật ở lễ trao giải (#86 bước 7b)
+/** Thẻ chia sẻ công khai (#86 bước 6): xem được khi chưa đăng nhập, không có menu */
+export const SHARE_HREF = "/chia-se";
+export const shareHref = (token: string) => `${SHARE_HREF}/${encodeURIComponent(token)}`;
+export const isSharePage = (pathname: string) => pathname.startsWith(`${SHARE_HREF}/`);
+/** Tham số trên link đăng ký từ thẻ chia sẻ, để đếm lượt đăng ký */
+export const SHARE_SIGNUP_PARAM = "chia-se";
+export const CONTEST_RULES_HREF = "/giai-dau/the-le";
+export function contestHref(code: string): string {
+  return `${CONTESTS_HREF}/${encodeURIComponent(code)}`;
+}
+/** Lễ trao giải của giải (#86 bước 7c): đếm ngược, Nhắc tôi; hội trường 3D ở bước 7d */
+export function ceremonyHref(code: string): string {
+  return `${contestHref(code)}/le-trao-giai`;
+}
+export function isContestPage(pathname: string): boolean {
+  return pathname === CONTESTS_HREF || pathname.startsWith(`${CONTESTS_HREF}/`);
+}
 /** Sổ lệnh DNSE (#20): đặt, sửa, hủy lệnh LO; chỉ admin, máy chủ bật WYCKOFF_DNSE_TRADING. */
 export const ORDER_BOOK_HREF = "/danh-muc/so-lenh";
 /** Trang thuộc Danh mục (/danh-muc và /danh-muc/*): menu trái chỉ mở mục con ở các trang này (#71). */
@@ -105,7 +130,7 @@ export const isTrialPage = (pathname: string) =>
   isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`);
 /** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu. */
 export const isBarePage = (pathname: string) =>
-  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF;
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF || isSharePage(pathname);
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */

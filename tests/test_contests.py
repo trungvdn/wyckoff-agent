@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 
 import pytest
 
-from wyckoff.contests import (ContestConfig, ContestError, ContestStore, NotReady, Row, Standing, load_contest_config,
+from wyckoff.contests import (ContestConfig, avatar_error, ContestError, ContestStore, NotReady, Row, Standing, load_contest_config,
                               month_window, nickname_error, order_rows, pick_winners, sessions_between, top_pct)
 from wyckoff.paper.calendar import TZ, load_holidays
 from wyckoff.paper.matching import MinuteBar
@@ -197,3 +197,13 @@ def test_ket_thuc_giai_ghi_nguoi_thang_va_tai_khoan_chi_xem(db, dec):
     with pytest.raises(AccountClosed, match="kết thúc"):
         lan.place("HPG", "HOSE", "sell", "LO", 27.0, 100, ref_k=27.0, now=at(end, 9))
     assert lan.balance(at(end, 18)).positions["HPG"].quantity == 1_000          # vẫn xem được
+
+
+def test_nhan_vat_hop_le():
+    ok = {"skin": 0, "hair": 5, "cloth": 0, "style": "short", "outfit": "vest", "acc": "glasses"}
+    assert avatar_error(ok) is None
+    assert avatar_error({**ok, "extra": 1}) == "Nhân vật thiếu hoặc thừa lựa chọn."
+    assert avatar_error({k: v for k, v in ok.items() if k != "acc"}) is not None
+    assert avatar_error({**ok, "skin": True}) is not None and avatar_error({**ok, "cloth": 8}) is not None
+    assert avatar_error({**ok, "outfit": "<script>"}) is not None
+

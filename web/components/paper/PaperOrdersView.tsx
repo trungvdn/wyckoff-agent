@@ -5,8 +5,9 @@ import { useEffect, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
-import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders } from "@/lib/api";
+import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders, withPaperAccount } from "@/lib/api";
 import type { PaperOrder } from "@/lib/types";
+import { usePaperAccount } from "./PaperAccount";
 import { OrderRows } from "./PaperOverviewView";
 
 const FILTERS = [
@@ -16,6 +17,7 @@ const FILTERS = [
 ] as const;
 
 export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
+  const account = usePaperAccount();
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [orders, setOrders] = useState(initial);
   const [busy, setBusy] = useState<number | null>(null);
@@ -25,11 +27,11 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
   useEffect(() => {
     if (filter === "all" && tick === 0) return;   // lần đầu đã có dữ liệu từ server
     const ctrl = new AbortController();
-    getPaperOrders(filter, ctrl.signal).then((r) => setOrders(r.orders)).catch((err: unknown) => {
+    getPaperOrders(filter, ctrl.signal, account).then((r) => setOrders(r.orders)).catch((err: unknown) => {
       if (!(err instanceof Error && err.name === "AbortError")) setError(errMessage(err, "Không tải được sổ lệnh.").message);
     });
     return () => ctrl.abort();
-  }, [filter, tick]);
+  }, [filter, tick, account]);
 
   async function cancel(o: PaperOrder) {
     setBusy(o.id);
@@ -64,7 +66,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
               </button>
             ))}
           </div>
-          <ExportLink compact href={PAPER_EXPORT_ORDERS} title="Tải mọi lệnh của tài khoản ảo hiện tại, dạng CSV" />
+          <ExportLink compact href={withPaperAccount(PAPER_EXPORT_ORDERS, account)} title="Tải mọi lệnh của tài khoản ảo hiện tại, dạng CSV" />
           </div>
         </div>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}

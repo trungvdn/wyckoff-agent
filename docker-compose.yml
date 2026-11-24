@@ -88,6 +88,7 @@ services:
         NEXT_PUBLIC_DEFAULT_SYMBOL: ${NEXT_PUBLIC_DEFAULT_SYMBOL:-HPG}
     environment:
       WYCKOFF_API_URL: http://api:8000
+      WYCKOFF_PUBLIC_URL: ${WYCKOFF_PUBLIC_URL:-}   # link tuyệt đối của ảnh xem trước thẻ chia sẻ (#86)
     depends_on:
       api:
         condition: service_healthy

@@ -11,6 +11,7 @@ import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { SIDE, STATUS_CLS, statusText } from "./labels";
+import { usePaperAccount } from "./PaperAccount";
 import { PaperChart } from "./PaperChart";
 import { PaperTicket } from "./PaperTicket";
 
@@ -74,6 +75,7 @@ export function OrderRows({ orders, onPick, onCancel, busy }: {
 }
 
 export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
+  const account = usePaperAccount();
   const [data, setData] = useState(initial);
   const [symbol, setSymbol] = useState(initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
   const [loaded, setLoaded] = useState<{ symbol: string; chart: PaperChartData | null; error: string | null } | null>(null);
@@ -83,18 +85,18 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const [tick, setTick] = useState(0);
 
   const reload = useCallback(() => {
-    getPaper().then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
+    getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
     setTick((t) => t + 1);
-  }, []);
+  }, [account]);
 
   useEffect(() => {
     const ctrl = new AbortController();
-    getPaperChart(symbol, ctrl.signal).then((c) => setLoaded({ symbol, chart: c, error: null })).catch((err: unknown) => {
+    getPaperChart(symbol, ctrl.signal, account).then((c) => setLoaded({ symbol, chart: c, error: null })).catch((err: unknown) => {
       if (err instanceof Error && err.name === "AbortError") return;
       setLoaded({ symbol, chart: null, error: errMessage(err, "Không tải được biểu đồ.").message });
     });
     return () => ctrl.abort();
-  }, [symbol, tick]);
+  }, [symbol, tick, account]);
   const chart = loaded?.symbol === symbol ? loaded.chart : null;
   const chartError = loaded?.symbol === symbol ? loaded.error : null;
 
@@ -128,12 +130,12 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
     <main className="flex flex-col gap-4 sm:gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="m-0 text-lg font-semibold">Đầu tư giả lập</h1>
+          <h1 className="m-0 text-lg font-semibold">{d.contest ? d.contest.name : "Đầu tư giả lập"}</h1>
           <p className="m-0 text-sm text-muted">
             Tiền ảo, khớp sau phiên theo giá khớp thật từng phút từ lúc đặt lệnh. Cổ phiếu và tiền bán về lúc {d.config.settle_time} ngày T+{d.config.settle_days}.
           </p>
         </div>
-        <Button variant="ghost" onClick={() => setResetting(true)}>Đặt lại vốn</Button>
+        {!d.contest && <Button variant="ghost" onClick={() => setResetting(true)}>Đặt lại vốn</Button>}
       </div>
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
       <div className="grid grid-cols-2 gap-3 wide:grid-cols-4">
@@ -197,7 +199,11 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <Card labelledBy="paper-ticket-h">
             <Eyebrow id="paper-ticket-h">Đặt lệnh</Eyebrow>
-            <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} />
+            {d.account.closed_at ? (
+              <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
+            ) : (
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} />
+            )}
           </Card>
         </div>
       </div>

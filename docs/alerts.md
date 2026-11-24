@@ -225,6 +225,10 @@ Tài khoản bật cả hai kênh: trạng thái được lưu khi ít nhất m�
 - **Nút chuông ở từng mã:** tắt thì lịch tự động và nút gửi đều bỏ qua mã đó, kể cả lỗi dữ liệu của mã. Mã mới mặc định bật. Bật lại thì từ phiên tiếp theo được coi như mã mới: báo trạng thái lúc đó nếu đang đủ điều kiện hoặc gần đạt, không báo những gì đã đổi trong lúc tắt.
 - **Nút Gửi thông báo:** xem trước rồi mới gửi tình trạng hiện tại của các mã đang bật tới các kênh của chính người đang đăng nhập, ngay cả khi đã báo rồi. Chưa có kênh nào thì nút Gửi bị khóa. Gửi tay không đổi trạng thái đã lưu nên không ảnh hưởng lịch tự động. Dùng dữ liệu đang có, không tải giá mới.
 
+## Lễ trao giải
+
+Lời nhắc lễ trao giải giải đấu (#86 bước 7c) do `python scripts/contest.py remind` gửi, không thuộc job cảnh báo sau phiên: một tin trong 60 phút trước giờ lễ cho người bấm Nhắc tôi và người nhận giải, qua email đã xác minh và chat Telegram đã liên kết (khi công tắc Telegram bật). Tin chỉ có tên giải, giờ lễ, link trang lễ; không có ROI, hạng, mã hay số tiền ([contests.md](contests.md#lịch-lễ)).
+
 ## Dữ liệu gửi đi
 
 Tin nhắn có mã, tên quy tắc, % và ngưỡng giá. **Không có** số lượng, giá vốn hay số tiền. Tin nhắn với bot Telegram không mã hóa đầu cuối; ngưỡng của quy tắc theo giá vốn (ví dụ "Lỗ quá 7%", "Lãi dưới 5%") vẫn cho phép suy ra giá vốn.

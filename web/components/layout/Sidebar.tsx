@@ -7,10 +7,10 @@ import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { cx } from "@/components/ui/Card";
-import { getSession, getSubscription } from "@/lib/api";
+import { getContests, getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -86,6 +86,17 @@ export function Sidebar() {
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
   }, [pathname, trial]);
+  // Mục Giải đấu (#86): chỉ hiện khi có giải sắp mở, đang diễn ra hoặc mình đã tham gia (`menu` của /api/contests)
+  const [contestsMenu, setContestsMenu] = useState(false);
+  useEffect(() => {
+    // Trang không có menu (đăng nhập, đăng ký...) thì không hỏi: chưa đăng nhập API trả 401 và trang tự chuyển về đăng nhập
+    if (isBarePage(pathname) || trial !== false) return;
+    const ctrl = new AbortController();
+    getContests(ctrl.signal).then((c) => setContestsMenu(c.menu)).catch(() => {});
+    return () => ctrl.abort();
+  }, [pathname, trial]);
+  const inContests = isContestPage(pathname);
+  const showContests = trial === false && (contestsMenu || inContests);
   // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
   const inPortfolio = isPortfolioPage(pathname);
   const inPaper = isPaperPage(pathname);
@@ -111,7 +122,7 @@ export function Sidebar() {
       </div>
       <nav
         aria-label="Trang"
-        className={cx("grid gap-1 xl:max-w-none xl:grid-cols-1", trial ? "grid-cols-2 sm:max-w-[400px]" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+        className={cx("grid gap-1 xl:max-w-none xl:grid-cols-1", trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
       >
         {!trial && <NavItem
           href={TODAY_HREF}
@@ -157,6 +168,15 @@ export function Sidebar() {
             <SubItem href={PAPER_ORDERS_HREF} active={pathname === PAPER_ORDERS_HREF}>Sổ lệnh</SubItem>
             <SubItem href={PAPER_HISTORY_HREF} active={pathname === PAPER_HISTORY_HREF}>Lịch sử</SubItem>
           </div>
+        )}
+        {showContests && (
+          <NavItem
+            href={CONTESTS_HREF}
+            active={inContests}
+            icon={<svg {...ICON}><path d="M8 21h8" /><path d="M12 17v4" /><path d="M7 4h10v5a5 5 0 0 1-10 0Z" /><path d="M17 5h3v2a3 3 0 0 1-3 3" /><path d="M7 5H4v2a3 3 0 0 0 3 3" /></svg>}
+          >
+            Giải đấu
+          </NavItem>
         )}
         {!trial && <>
         <NavItem

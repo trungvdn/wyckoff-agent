@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script) xong ngày 24/11/2026. Chưa có API, giao diện, thẻ chia sẻ, trao thưởng, nên giải chưa mở cho người dùng.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện), bước 6 (thẻ chia sẻ), bước 7a (trao thưởng phía admin), 7b (nhân vật) 7c (lịch lễ, đóng băng bảng xếp hạng) và 7d (hội trường 3D) xong ngày 24/11/2026. Chưa có lịch chạy, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -37,7 +37,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 - Cần biệt danh trước khi tham gia. Phiên chơi thử (#88) không tham gia được.
 - Tham gia thì hệ thống tạo một tài khoản ảo 100.000.000 đồng riêng cho giải (`contests.capital` trong `config/contests.yaml`; mỗi tháng chỉ cấp một lần, không nạp thêm): bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
 - Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng. Vào lại thì dùng lại tài khoản cũ, không cấp vốn mới.
-- Code: `PaperStore.in_contest(id, phiên cuối)` dùng chung đặt, hủy, khớp, số dư của #85. Lệnh thuộc phiên sau phiên cuối bị từ chối (`AccountClosed`).
+- Code: `PaperStore.in_contest(id, phiên cuối, phiên đầu)` dùng chung đặt, hủy, khớp, số dư của #85. Lệnh thuộc phiên trước phiên đầu hoặc sau phiên cuối bị từ chối (`AccountClosed`, API trả 409); nút Kiểm tra lệnh báo trước bằng dòng Thời gian giải.
 - Cùng quy tắc đặt lệnh, khớp lệnh, phí, thuế, T+2 với #85. Trên giao diện có ô chọn tài khoản: Tập luyện / Giải tháng 12/2026.
 - Hết giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh), cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.
 
@@ -49,6 +49,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 - **Mức sụt giảm lớn nhất:** sụt giảm lớn nhất của tổng tài sản từ đỉnh, tính theo giá đóng cửa từng phiên trong giải.
 - **Bằng ROI:** mức sụt giảm lớn nhất thấp hơn đứng trên; vẫn bằng thì người vào giải trước đứng trên.
 - Bảng hiện top 100 (hạng, biệt danh, ROI, số phiên có lệnh) và dòng của chính mình kèm phân vị. Không hiện tài sản tuyệt đối, mã, lệnh.
+- **Đóng băng 5 phiên cuối** (`freeze_sessions` trong `config/contests.yaml`, 0 là tắt): xem [Lịch lễ](#lịch-lễ).
 
 **Điều kiện nhận giải:**
 
@@ -60,7 +61,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 Người chưa đủ điều kiện vẫn có hạng trên bảng, kèm ghi chú "Chưa đủ điều kiện nhận giải"; giải chuyển cho người kế tiếp đủ điều kiện.
 
-**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm: OMS cần giá đóng cửa để tính tổng tài sản, làm cùng bước 5.
+**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm (bước 5 để lại): OMS cần giá đóng cửa để tính tổng tài sản; làm khi cần trước lúc mở giải.
 
 **Mã tăng trần, giảm sàn:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua ở giá trần không khớp; đối xứng với giá sàn cho lệnh bán. Quy tắc này thêm vào bộ khớp của #85 (khớp một phần khi giá chạm đúng giá đặt) để không lợi dụng được.
 
@@ -76,6 +77,17 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 | Giải Ổn định | 30 ngày gói tháng: người có ROI dương và mức sụt giảm lớn nhất thấp nhất, trong số người đủ điều kiện và chưa nhận giải hạng |
 
 - Sau phiên cuối, giải ở trạng thái Chờ duyệt. Admin xem danh sách người thắng ở trang quản trị (#42), bấm Trao thưởng (cần `{confirm: true}`, ghi `admin_log`); người thắng nhận email.
+
+**Đã làm (bước 7a, 24/11/2026):** `wyckoff/contest_awards.py` (`ContestAwards`), thẻ Giải đấu ở `/quan-tri` (`web/components/admin/ContestsAdmin.tsx`).
+
+- `scripts/contest.py close` ghi người thắng vào `contest_prizes`. Thẻ Giải đấu liệt kê mọi giải; bấm Duyệt mở bảng phiên cuối: 20 dòng đầu và người thắng ở dưới (hạng, biệt danh, tài khoản đăng nhập, ROI, sụt giảm, phiên có lệnh, giải hoặc lý do không nhận giải). Có tài khoản đăng nhập nên chỉ admin xem.
+- Tên giải "Hạng 1", "Hạng 2"... đếm trong số người nhận giải hạng, nên có thể khác hạng trên bảng khi người đứng trên không đủ điều kiện.
+- Nút Lệnh: lệnh trong tài khoản giải của một người (tối đa 500 lệnh gần nhất). Đây là dữ liệu riêng nên mỗi lần xem ghi `admin_log` (`contest_orders`).
+- Nút Loại (lý do bắt buộc, người chơi không thấy) và Bỏ loại: ghi `contest_entries.disqualified_reason` và `admin_log` (`contest_disqualify`, `contest_reinstate`); giải đã kết thúc thì người thắng chọn lại theo bảng phiên cuối. Đã cộng gói cho ai thì không loại được nữa.
+- Trao thưởng bị chặn khi người thắng chưa nhận có vấn đề tài khoản (bị khóa, chưa xác minh): admin loại người đó hoặc sửa tài khoản trước. Gói trong `contest_prizes` phải có trong `config/plans.yaml`.
+- Trao thưởng: mỗi người thắng được đánh dấu `granted_at` trước rồi mới `BillingStore.grant(source="contest")`, nên bấm lại hay hai admin cùng bấm không cộng hai lần; cộng lỗi thì bỏ đánh dấu, người đã cộng vẫn giữ, bấm lại chỉ cộng phần còn thiếu. Mỗi người một dòng `admin_log` (`contest_award`). Cộng đủ thì giải chuyển sang Đã trao thưởng (`contests.awarded_at`).
+- Email báo giải gửi ở nền cho người có email (`contest_prizes.notified_at`, migration `contests` bước 3): tên giải, hạng, ROI, số phiên, gói, số ngày, ngày hết hạn mới, link trang giải, dòng tiền ảo và không khuyến nghị. Không có mã, lệnh hay tổng tài sản. Chưa cấu hình SMTP thì email ghi ra log.
+- Kỳ hạn nguồn `contest` hiện là "Giải đấu" ở hộp chi tiết người dùng.
 - Giải "Kỷ luật" (bán đúng lúc quy tắc đạt, như [Kỷ luật bán](forward-test.md#kỷ-luật-bán)) để sau.
 
 ## Biệt danh
@@ -91,8 +103,18 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 - Nội dung: biệt danh, tên giải, ngày tính, ROI, hạng hoặc phân vị, dòng "Tiền ảo, không phải lợi nhuận thực". Không có mã, số lượng, giá vốn, tổng tài sản (bất biến 4).
 - Câu chữ ví dụ: "Top 5% Giải tháng 12/2026 · ROI +18,5% sau 15 phiên". Không dùng "nhà đầu tư xuất sắc" hay lời mời mua bán. Phân vị chỉ hiện khi giải có từ 50 người trở lên; ít hơn thì hiện hạng ("Hạng 3/42").
 - Ảnh xem trước cho Facebook, Threads, Zalo tạo bằng `next/og` (`ImageResponse`), kích thước 1200 × 630; thêm nút tải ảnh dọc 1080 × 1920 cho TikTok, story.
-- Trang và ảnh của link chia sẻ là route công khai: thêm tiền tố `/api/share/` vào danh sách không cần đăng nhập (hiện `PUBLIC_PATHS` so khớp đúng đường dẫn, cần thêm so khớp theo tiền tố), giới hạn tần suất (`wyckoff/web/ratelimit.py`).
-- Đếm lượt mở link và lượt đăng ký đến từ link (`paper_events` của #85, không lưu IP), để đo hiệu quả lan truyền.
+- Trang và ảnh của link chia sẻ là route công khai: tiền tố `/api/share/` (`PUBLIC_PREFIXES`, `is_public_path` trong `wyckoff/web/app.py`) không cần đăng nhập; trang `/chia-se/*` của Next không qua bước chuyển về đăng nhập (`proxy.ts`).
+- Đếm lượt mở link và lượt đăng ký đến từ link (cột `views`, `signups` của `share_cards`, không lưu IP), để đo hiệu quả lan truyền. Chỉ người tạo thấy hai số này.
+
+**Đã làm (bước 6, 24/11/2026):**
+
+- Lõi `wyckoff/share_cards.py` (`ShareStore`, bảng `share_cards`): `create` chụp hạng, ROI, phân vị, số phiên của phiên mới nhất đã xếp; cùng phiên đã có thẻ chưa thu hồi thì trả thẻ đó; tối đa 20 thẻ chưa thu hồi một giải. Chỉ người đang tham gia, chưa bị loại, đã có biệt danh và đã có hạng mới tạo được. Token `secrets.token_urlsafe(16)` lưu nguyên (là địa chỉ công khai, không phải mật khẩu).
+- Biệt danh bị admin ẩn sau khi tạo thì thẻ hiện "Nhà đầu tư #<số>" (đọc lại `contest_profiles.hidden` mỗi lần xem).
+- Tạo thẻ là thao tác ra ngoài nên cần `{confirm: true}` và hộp xác nhận ở giao diện; thu hồi thì trang trả 404, ảnh hiện "Thẻ không còn" (ảnh mạng xã hội đã lưu tạm có thể còn một lúc).
+- Lượt mở do trang gọi `POST /api/share/{token}/open` từ trình duyệt (máy thu thập link của mạng xã hội thường không chạy JavaScript), mỗi phiên trình duyệt một lần, giới hạn 30 lần một giờ mỗi IP. `GET /api/share/{token}` không giới hạn theo IP vì trang và ảnh gọi từ server Next (cùng một IP); tra theo khóa chính.
+- Lượt đăng ký: nút "Tham gia giải tháng sau" mở `/dang-ky?chia-se=<token>`, trang đăng ký gửi kèm `share` trong `/api/auth/signup`, chỉ tài khoản mới mới được đếm. Ở chế độ đăng ký bằng mã mời, người đến từ link vẫn cần mã mời (hoặc đăng ký từ phiên chơi thử #88).
+- Ảnh: `web/components/share/ShareImage.tsx` (next/og) dùng IBM Plex Sans bộ latin và tiếng Việt ở `web/public/fonts/ibm-plex-sans/` (giấy phép OFL, đọc bằng `fs` lúc chạy, bản Docker có thư mục `public`); màu chép từ token bản tối (`SHARE_COLORS` trong `web/lib/share.ts`). Ảnh xem trước ở `/chia-se/<token>/opengraph-image`, ảnh dọc tải về ở `/chia-se/<token>/anh-doc`.
+- Link tuyệt đối của ảnh xem trước lấy từ `WYCKOFF_PUBLIC_URL` (đã thêm vào service `web` của `docker-compose*.yml`), không có thì theo host của yêu cầu. Trang đặt `noindex`.
 
 ## Dữ liệu và quyền riêng tư
 
@@ -106,25 +128,53 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 |---|---|---|
 | Giải đấu | `/giai-dau` | Mục menu riêng: giải đang diễn ra, sắp mở, đã qua; nút Tham gia |
 | Chi tiết giải | `/giai-dau/<mã giải>` | Bảng xếp hạng top 100, dòng của mình, ROI theo phiên của mình, giải thưởng, thể lệ, nút Tạo thẻ chia sẻ |
+| Thể lệ | `/giai-dau/the-le` | Văn bản `config/legal/the-le-giai-dau.md` (bản nháp, có phiên bản) |
 | Thẻ chia sẻ | `/chia-se/<token>` | Trang công khai: thẻ thành tích, nút "Tham gia giải tháng sau" dẫn tới đăng ký |
 
 **Mục menu riêng, đặt lệnh vẫn ở Đầu tư giả lập:**
 
 - "Giải đấu" là mục menu ngang hàng Đầu tư giả lập, đặt ngay sau nó. Trang Giải đấu chỉ để xem: bảng xếp hạng, giải thưởng, thể lệ, thẻ chia sẻ, và sau này logo nhà tài trợ (giai đoạn C). Tách khỏi trang tập luyện để người mới không bị bảng xếp hạng đẩy sang tâm lý đua ROI, và để người đến từ link chia sẻ thấy ngay giải.
 - Không có form lệnh hay sổ lệnh riêng cho giải. Các trang Tổng quan, Sổ lệnh, Lịch sử của #85 có ô chọn tài khoản (Tập luyện / giải đang tham gia). Nút "Giao dịch trong giải" ở trang Giải đấu mở `/dau-tu-gia-lap?tai-khoan=<mã giải>`, chọn sẵn tài khoản giải.
-- Mục menu chỉ hiện khi có giải Sắp mở hoặc Đang diễn ra, hoặc khi người dùng đã từng tham gia một giải; không thì ẩn, để không có trang trống trong lúc chưa đủ điều kiện mở giải. Cùng cách mục Sổ lệnh chỉ hiện khi bật đặt lệnh (#71). Menu có 9 mục; màn hẹp xếp 3 hàng 3 cột.
+- Mục menu chỉ hiện khi có giải Sắp mở hoặc Đang diễn ra, hoặc khi người dùng đã từng tham gia một giải; không thì ẩn, để không có trang trống trong lúc chưa đủ điều kiện mở giải. Cùng cách mục Sổ lệnh chỉ hiện khi bật đặt lệnh (#71). Khi hiện, menu có 8 mục (màn hẹp hai hàng bốn tab, từ 640px một hàng tám cột); người chơi thử không có mục này.
+
+**Đã làm (bước 5, 24/11/2026):**
+
+- `/giai-dau` (`web/components/contests/ContestsView.tsx`): thẻ từng giải Sắp mở, Đang diễn ra với hạng, ROI, số phiên có lệnh của mình (đã tham gia) hoặc câu giải thưởng và nút Tham gia; giải đã qua thành bảng; dòng "Tiền ảo, không phải lợi nhuận thực".
+- Hộp Tham gia (`JoinContest.tsx`): ô biệt danh khi chưa có, hộp tích đồng ý thể lệ kèm link và phiên bản; thể lệ vừa đổi thì API trả 409 và người dùng đọc lại.
+- `/giai-dau/<mã giải>` (`ContestDetailView.tsx`): bảng Hạng, Biệt danh, ROI, Phiên có lệnh (nhãn Chưa đủ ĐK), dòng của mình tô nền, ngoài top 100 thì thêm dòng "…" rồi dòng của mình kèm phân vị; đường ROI theo phiên và sụt giảm lớn nhất của mình; bảng giải thưởng; Rời giải qua hộp xác nhận.
+- Ô chọn tài khoản (`web/components/paper/PaperAccount.tsx`) trên hàng tab của `/dau-tu-gia-lap`: Tập luyện và các giải đã tham gia, tài khoản nằm trên URL `?tai-khoan=<mã giải>` và đi theo tab. Tài khoản giải ẩn nút Đặt lại vốn; giải đã kết thúc thay form lệnh bằng dòng "chỉ còn xem".
 
 ## API
 
+Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nhập, không phân gói; phiên chơi thử nhận 401 `trial_limited`.
+
 | Route | Việc |
 |---|---|
-| `GET /api/contests` | Danh sách giải, trạng thái tham gia của mình |
-| `GET /api/contests/{id}` | Thông tin giải, top 100, dòng của mình |
-| `POST /api/contests/{id}/join` | Tham gia (cần đã đồng ý thể lệ và có biệt danh) |
-| `PUT /api/contests/profile` | Đặt, đổi biệt danh |
-| `POST /api/contests/{id}/share`, `DELETE /api/share/{token}` | Tạo, thu hồi thẻ chia sẻ |
-| `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ |
-| `GET /api/admin/contests/{id}`, `POST /api/admin/contests/{id}/prizes` | Admin: danh sách người thắng, trao thưởng (`{confirm: true}`) |
+| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version`, `ceremonies` (lễ sắp hoặc đang diễn ra) |
+| `GET /api/contests/rules` | Thể lệ: `title`, `version`, `updated`, `body` (Markdown) |
+| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất, `rank_frozen`), ROI theo phiên của mình (`history`), `as_of` (phiên của bảng), `frozen`, `ceremony`; 404 không có giải |
+| `GET /api/contests/{mã}/ceremony` | Trang lễ: `contest`, `ceremony` (null là chưa có lịch; có `ends_at`, `paused`), `show` (kịch bản: `timeline`, `elapsed_s`, `paused`, `duration_s`, `replay`; null khi lễ chưa diễn ra), `hall` (`present`, `seats`, `others`, `claps`), `avatar`, `profile`, `is_admin` |
+| `POST /api/contests/{mã}/ceremony/presence` | Tín hiệu đang xem `{clap}` → `ceremony`, `show`, `hall`; 409 lễ không diễn ra |
+| `PUT /api/contests/{mã}/ceremony/rsvp` | Nhắc tôi `{on}`; 409 lễ chưa có lịch hoặc đã bắt đầu |
+| `POST /api/contests/{mã}/join` | `{accept_rules: true, rules_version}`; 409 thể lệ đã đổi, 422 chưa có biệt danh, ngoài thời gian đăng ký, tài khoản chưa đủ điều kiện |
+| `POST /api/contests/{mã}/leave` | `{confirm: true}`: rời giải, giữ tài khoản và lệnh |
+| `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
+| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`); lưu `{skin, hair, cloth, style, outfit, acc}`, 422 lựa chọn sai, 409 lễ đang diễn ra (`locked`). `GET /api/contests` cũng có `avatar` |
+| `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
+| `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
+| `POST /api/contests/{mã}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201); 422 chưa có hạng, chưa có biệt danh, đã rời hoặc bị loại, quá 20 thẻ. `GET /api/contests/{mã}` có `shares` (thẻ của mình, kèm `views`, `signups`) |
+| `DELETE /api/contests/shares/{token}` | Thu hồi thẻ của mình (204); 404 không có hoặc của người khác |
+| `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ (biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên); 404 đã thu hồi |
+| `POST /api/share/{token}/open` | Công khai: đếm một lượt mở (204) |
+| `GET /api/admin/contests` | Admin: mọi giải kèm số người thắng, số đã cộng gói |
+| `GET /api/admin/contests/{mã}` | Admin: bảng phiên cuối (`rows`: hạng, biệt danh, tài khoản, ROI, sụt giảm, phiên có lệnh, `disqualified`, `issue`, `prize`), `can_award`, `award_blocker` |
+| `GET /api/admin/contests/{mã}/orders?login=` | Admin: lệnh, lệnh khớp trong tài khoản giải của một người; ghi `admin_log`; 404 không tham gia |
+| `POST /api/admin/contests/{mã}/disqualify` | Admin: `{confirm: true, login, reason}`, `reason` rỗng là bỏ loại; trả người thắng thêm, bớt và bảng mới; 409 đã cộng gói |
+| `POST /api/admin/contests/{mã}/prizes` | Admin: trao thưởng `{confirm: true}` → `granted`, `emailed`, `review`; 409 đã trao, chưa kết thúc, người thắng có vấn đề tài khoản |
+| `PUT /api/admin/contests/{mã}/ceremony` | Admin: đặt, đổi lịch lễ `{confirm: true, starts_at, palette, title, subtitle}` (giờ Việt Nam `2026-12-05T20:00`) → bảng mới có `ceremony` (kèm `reminded`), `frozen`, `board_revealed_at`, `palettes`; 422 kèm lý do; ghi `contest_ceremony` |
+| `POST /api/admin/contests/{mã}/ceremony/cancel` | Admin: hủy lễ chưa diễn ra `{confirm: true}`; 409 không có lễ sắp diễn ra; ghi `contest_ceremony_cancel` |
+| `POST /api/admin/contests/{mã}/ceremony/pause`, `.../resume` | Admin: tạm dừng, chạy tiếp kịch bản `{confirm: true}`; 409 lễ không diễn ra hoặc đã ở trạng thái đó; ghi `contest_ceremony_pause`, `contest_ceremony_resume` |
+| `POST /api/admin/contests/{mã}/reveal` | Admin: công bố bảng đang đóng băng `{confirm: true}`; 409 giải chưa kết thúc hoặc đã công bố; ghi `contest_reveal` |
 
 ## Các bước
 
@@ -134,9 +184,12 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 | 2. Xử lý quyền cho tài khoản ảo | Dữ liệu sự kiện quyền, cộng tiền, cổ phiếu vào tài khoản #85; làm cùng hoặc ngay sau #85. Xong ngày 24/11/2026: không có nguồn sự kiện quyền nên bù tiền theo giá đã điều chỉnh của `cache/` (`wyckoff/paper/rights.py`, bảng `paper_marks`, `paper_rights`), chạy trong `scripts/paper_match.py`; `tests/test_paper_rights.py` |
 | 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được. Xong ngày 24/11/2026: `config/contests.yaml`, `ContestStore` (biệt danh, tham gia, rời, loại, `rank`, `board`, `history`, `close`), điều kiện tài khoản `account_issue_from`; `tests/test_contests.py` |
 | 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM. Script xong ngày 24/11/2026 ([Script](#script)); lịch bật khi mở giải |
-| 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện |
-| 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở |
-| 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
+| 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Xong ngày 24/11/2026 ([Giao diện](#giao-diện), [API](#api)): thể lệ bản nháp `config/legal/the-le-giai-dau.md`, phiên bản đồng ý lưu ở `contest_entries.rules_version`; `tests/test_contest_api.py`. Chưa có test Playwright, chưa làm `max_symbol_weight` |
+| 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở. Xong ngày 24/11/2026 ([Thẻ chia sẻ](#thẻ-chia-sẻ)); test trong `tests/test_contest_api.py`, `tests/test_auth.py` |
+| 7a. Trao thưởng phía admin | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng. Xong ngày 24/11/2026 ([Giải thưởng](#giải-thưởng-giai-đoạn-a)); `tests/test_contest_awards.py` |
+| 7b. Nhân vật | Trang tạo nhân vật (màu da, kiểu và màu tóc, trang phục, màu áo, phụ kiện; lưu dạng chỉ số), mockup duyệt ngày 24/11/2026. Xong ngày 24/11/2026 ([Nhân vật](#nhân-vật)); test trong `tests/test_contests.py`, `tests/test_contest_api.py` |
+| 7c. Lịch lễ | Lịch và đếm ngược, nhắc lịch, đóng băng bảng xếp hạng công khai 5 phiên cuối. Xong ngày 24/11/2026 ([Lịch lễ](#lịch-lễ)); `tests/test_ceremonies.py` |
+| 7d. Hội trường 3D | Kịch bản theo thời gian, người có mặt, vỗ tay, xem lại. Xong ngày 24/11/2026 ([Hội trường](#hội-trường)); `tests/test_ceremony_show.py` |
 
 ## Script
 
@@ -147,12 +200,102 @@ python scripts/contest.py list                        # các giải, trạng th�
 python scripts/contest.py create --month 2026-12 --dry-run   # mặc định tháng sau; đã có thì không tạo lại
 python scripts/contest.py rank --dry-run              # xếp các phiên chưa xếp, tới phiên mới nhất cache đã có giá
 python scripts/contest.py close --code 2026-12 --dry-run      # sau khi đã xếp phiên cuối
+python scripts/contest.py remind --dry-run            # lời nhắc lễ đến hạn, chỉ in; chạy thật còn công bố bảng khi hết lễ
 ```
 
 - `rank` chạy sau khi đồng bộ giá và sau `scripts/paper_match.py` (khớp lệnh, điều chỉnh quyền). Gặp phiên còn lệnh chờ thì dừng, lần chạy sau thử lại. Phiên đã xếp không tính lại. `--dry-run` chỉ tính phiên đầu tiên chưa xếp, vì phiên sau cần đỉnh và sụt giảm đã lưu của phiên trước.
 - `close`: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem, người thắng ghi vào `contest_prizes`. Gói chưa được cộng, chờ trang quản trị ở bước 7. Điều kiện tài khoản: có trong bảng `accounts`, không phải admin, đã xác minh email, không bị khóa.
 - Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
-- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40.
+- `remind`: xem [Lịch lễ](#lịch-lễ).
+- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40, `remind` 5 – 10 phút một lần.
+
+## Lễ trao giải
+
+Người dùng duyệt ngày 24/11/2026 (mockup hội trường bản 2, mockup tạo nhân vật). Nhân vật (7b, [Nhân vật](#nhân-vật)), lịch lễ (7c, [Lịch lễ](#lịch-lễ)) và hội trường (7d, [Hội trường](#hội-trường)) xong.
+
+- Buổi lễ trực tuyến có lịch và đếm ngược, ai đăng nhập cũng vào được. Mỗi người có nhân vật 3D riêng (phong cách hoạt hình tươi sáng, làm mới, không chép tài sản của trang khác), bảng tên là biệt danh giải đấu, ngồi ở hội trường nhìn lên sân khấu.
+- Không gian nhà hát: màn nhung, ban công, sân khấu tròn, bậc cầu vồng, cúp lớn, màn LED có viền đèn chạy, đèn rọi. Tông màu mặc định Tím – hồng; admin chọn tông (Tím – hồng, Đỏ – vàng, Xanh công nghệ), tên chương trình (mặc định "ĐÊM VINH DANH") và dòng phụ khi tạo lịch lễ.
+- Người dẫn công bố từng giải; người thắng đi lên sân khấu nhận cúp, có pháo giấy, pháo hoa nhẹ, khán giả vỗ tay. Người vắng mặt thì nhân vật vẫn tự lên nhận. Sau phần trao giải mới công bố bảng xếp hạng chung cuộc.
+- Kịch bản tự chạy theo giờ, admin có nút tạm dừng và chạy tiếp.
+- Bảng xếp hạng công khai và hạng của chính mình đóng băng 5 phiên cuối (vẫn thấy ROI của mình), để buổi lễ còn bất ngờ.
+- Gói được cộng ngay lúc admin duyệt (7a), không chờ lễ. Màn LED luôn có dòng tiền ảo và không khuyến nghị mua bán.
+
+### Nhân vật
+
+Xong ngày 24/11/2026 (bước 7b). Trang `/giai-dau/nhan-vat` (nút "Tạo nhân vật" hoặc "Nhân vật của bạn" ở đầu trang Giải đấu), mọi người dùng đã đăng nhập, không cần tham gia giải; phiên chơi thử (#88) không vào được.
+
+- Lựa chọn: màu da (4), kiểu tóc (ngắn, búi, dài, đuôi ngựa, dựng), màu tóc (6), trang phục (áo thun, vest, áo dài, hoodie), màu trang phục (8), phụ kiện (không, kính, nơ, mũ phớt, vương miện nhỏ). Nút Ngẫu nhiên, thử động tác Vẫy tay, Vỗ tay, Nâng cúp; kéo để xoay.
+- Chỉ lưu lựa chọn (chỉ số màu, tên kiểu) ở bảng `contest_avatars` (`user_key`, `data` JSON, `updated`; migration `contests` bước 4), không ảnh hay thông tin cá nhân. Server kiểm tra đủ và đúng khóa (`avatar_error` trong `wyckoff/contests.py`); bảng màu và nhãn ở `web/lib/avatar.ts`, thêm lựa chọn thì sửa cả hai nơi.
+- Chưa tạo thì trang hiện nhân vật mặc định chọn theo biệt danh (hoặc tài khoản), không phụ kiện; hội trường (7d) cũng dùng nhân vật mặc định này cho người chưa tạo.
+- Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn".
+- Cảnh 3D dựng bằng three.js (gói `three` 0.170, nạp bằng `import()` chỉ ở trang có 3D): `web/components/avatar/buildAvatar.ts` (`buildAvatar`, `applyPose`, `nameTag`, dùng lại ở hội trường) và `AvatarStage.tsx` (xem trước). Người dùng chọn giảm chuyển động thì nhân vật không tự xoay, không nhún. Máy không có WebGL thì hiện thông báo, lựa chọn vẫn lưu được.
+- Trong lúc có lễ đang diễn ra thì không lưu được nhân vật (409, trang hiện lý do), xem [Lịch lễ](#lịch-lễ).
+
+### Lịch lễ
+
+Xong ngày 24/11/2026 (bước 7c). Lõi ở `wyckoff/ceremonies.py` (`CeremonyStore`, phần dữ liệu `ceremonies`), đóng băng ở `ContestStore` (`freeze_from`, `visible_day`, `frozen`, `reveal`).
+
+**Đóng băng bảng xếp hạng:**
+
+- Từ phiên đầu của 5 phiên cuối giải (`freeze_sessions`), bảng công khai dừng ở phiên cuối trước khoảng đó (`as_of`); chưa có phiên nào trước đó thì bảng trống, ghi "công bố ở lễ trao giải". Bắt đầu đóng băng khi phiên đầu tiên trong khoảng được xếp hạng.
+- Dòng của mình: hạng, phân vị giữ ở phiên trước đóng băng (chưa có thì "Chờ công bố"), ROI, sụt giảm, số phiên có lệnh vẫn của phiên mới nhất (`rank_frozen`). ROI theo phiên vẫn đủ, hạng các phiên đóng băng để trống. Trang chi tiết có dòng giải thích đóng băng.
+- Thẻ chia sẻ tạo trong lúc đóng băng chụp phiên trước đóng băng; chưa có phiên đó thì không tạo được.
+- `contest_standings` vẫn xếp mỗi phiên như cũ; admin vẫn thấy bảng phiên cuối để trao thưởng (7a không đổi).
+- Công bố (`contests.board_revealed_at`, migration `contests` bước 5): tự động khi kịch bản lễ tới đoạn bảng chung cuộc hoặc hết lễ (lần chạy `remind` kế tiếp, hoặc lần đầu có người mở trang giải), hoặc admin bấm "Công bố bảng" (khi không tổ chức lễ, hay cần công bố sớm). Giải chưa kết thúc thì không công bố được. Không đóng băng lại.
+
+**Lịch lễ (admin):**
+
+- Hộp Duyệt giải ở `/quan-tri` có mục Lễ trao giải (`web/components/admin/CeremonyAdmin.tsx`): giờ lễ (giờ Việt Nam), bảng màu (Tím – hồng, Đỏ – vàng, Xanh công nghệ), chữ chính trên màn LED (mặc định "ĐÊM VINH DANH", tối đa 30 ký tự), dòng phụ (mặc định tên giải, tối đa 80). Đặt, đổi, hủy lịch và Công bố bảng đều qua hộp xác nhận, gửi `{confirm: true}`, ghi `admin_log`.
+- Chỉ đặt sau khi giải kết thúc; giờ lễ sau lúc đặt ít nhất 30 phút, trong 60 ngày tới. Lễ dài 60 phút. Lễ đã bắt đầu thì không đổi, không hủy được. Hủy rồi đặt lại thì người đã bấm Nhắc tôi vẫn được nhắc.
+- Bảng `contest_ceremonies` (một lễ mỗi giải: giờ, bảng màu, chữ, `canceled_at`). Trạng thái tính theo giờ: Sắp diễn ra, Đang diễn ra, Đã kết thúc, Đã hủy.
+
+**Người dùng:**
+
+- Băng rôn lễ ở đầu trang Giải đấu (mọi lễ sắp hoặc đang diễn ra) và trang chi tiết giải: chữ chính, giờ lễ có thứ, đếm ngược, số người sẽ được nhắc, nút Nhắc tôi / Bỏ nhắc, link Xem lễ (đang diễn ra: Vào hội trường) (`web/components/contests/CeremonyBanner.tsx`).
+- Trang `/giai-dau/<mã giải>/le-trao-giai` (`CeremonyView.tsx`): màn LED theo bảng màu (`web/lib/ceremony.ts`, mã màu của cảnh lễ), đếm ngược, Nhắc tôi, nhân vật của mình (hoặc nhân vật mặc định) và link sửa. Từ giờ lễ trang thành hội trường 3D, hết lễ thì xem lại ([Hội trường](#hội-trường)).
+- Người thắng luôn được nhắc, không cần bấm. Bấm Nhắc tôi ghi vào `contest_ceremony_rsvps` (không lưu gì khác).
+
+**Lời nhắc:** `python scripts/contest.py remind [--dry-run]` (`send_reminders` trong `wyckoff/ceremonies.py`).
+
+- Gửi một lần cho mỗi người (người bấm Nhắc tôi và người thắng) trong 60 phút trước giờ lễ: email tới địa chỉ đã xác minh (tài khoản đang hoạt động) và Telegram tới chat đã liên kết khi công tắc Telegram bật ([alerts.md](alerts.md#lễ-trao-giải)). Không phụ thuộc công tắc email cảnh báo, vì người dùng đã tự bấm Nhắc tôi hoặc là người nhận giải.
+- Nội dung: tên giải, giờ có thứ, link trang lễ, dòng "nhân vật của bạn sẽ lên sân khấu" cho người thắng, dòng tiền ảo và không khuyến nghị. Không có ROI, hạng, mã hay số tiền.
+- Ghi `contest_ceremony_reminders` (theo giờ lễ, kênh đã gửi) khi có kênh gửi được, hoặc khi người đó không có kênh nào; mọi kênh lỗi thì lần chạy sau thử lại. Đổi giờ lễ thì nhắc lại theo giờ mới. SMTP chưa cấu hình thì bỏ kênh email.
+- Chạy thật còn công bố bảng của các lễ đã tới đoạn bảng chung cuộc. Chưa có lịch: bật cùng lịch giải, 5 – 10 phút một lần.
+
+### Hội trường
+
+Xong ngày 24/11/2026 (bước 7d). Kịch bản ở `wyckoff/ceremony_show.py`, người có mặt và tạm dừng ở `wyckoff/ceremonies.py`, cảnh 3D ở `web/components/hall/`.
+
+**Kịch bản tất định:** dựng từ người thắng của giải (`contest_prizes`, kể cả người đã thay khi có người bị loại), không gọi LLM, mọi người xem cùng thấy một đoạn tại cùng một giây.
+
+| Đoạn | Thời lượng | Nội dung |
+|---|---|---|
+| Mở màn | 120 giây | Chữ chính, dòng phụ, lời người dẫn |
+| Từng giải | 60 giây mỗi giải | Giải Ổn định trước, rồi từ hạng thấp lên, Hạng 1 cuối. Người thắng đi từ ghế (có mặt) hoặc từ cánh gà (vắng mặt) lên sân khấu, vẫy tay, nâng cúp; pháo giấy, pháo hoa nhẹ (giải cao nhất), khán giả vỗ tay. Màn LED: nhãn giải, biệt danh, ROI, phần thưởng ("30 ngày dùng gói tháng", "1 năm dùng gói năm") |
+| Bảng chung cuộc | 180 giây | Top 10 trên màn LED, số người tham gia |
+| Giao lưu | tới hết 60 phút | Người thắng đứng hàng sau cầm cúp, khán giả còn vỗ tay được |
+
+- Bảng xếp hạng được công bố khi kịch bản tới đoạn bảng chung cuộc (lần tải trang hay lần chạy `remind` đầu tiên sau mốc đó), không chờ hết lễ.
+- Trong lúc lễ diễn ra, API không gửi nội dung của đoạn bắt đầu sau hơn 8 giây nữa (`data: null`), nên không xem trước được người thắng. Hết lễ thì gửi đủ.
+- Tạm dừng (admin, ô Điều khiển trên trang lễ, qua hộp xác nhận): kịch bản đứng yên với mọi người xem, khán giả thấy dòng "Người vận hành đang tạm dừng"; thời gian dừng cộng vào giờ kết thúc (`paused_at`, `paused_total_s`). Ghi `contest_ceremony_pause` / `contest_ceremony_resume` kèm giây đang ở.
+
+**Người có mặt và vỗ tay:**
+
+- Trang lễ gửi tín hiệu 5 giây một lần trong lúc lễ diễn ra (tab ẩn thì nghỉ); người có tín hiệu trong 15 giây gần nhất là đang xem. Bảng `contest_ceremony_presence` (giải, tài khoản, lần đầu, lần cuối, lần vỗ tay cuối, số lần vỗ tay), không lưu gì khác.
+- Tối đa 48 ghế (6 hàng × 8), xếp theo người vào trước; người sau thành "+N người ngoài khán phòng". Mỗi ghế là nhân vật của người đó (chưa tạo thì nhân vật mặc định) với bảng tên là biệt danh giải đấu, chưa có thì "Khách".
+- Nút Vỗ tay cách nhau ít nhất 1 giây; nhân vật của người vừa vỗ tay vỗ tay trên ghế trong 6 giây. Lễ không diễn ra thì 409.
+- Không có tài khoản, email trong dữ liệu gửi cho trình duyệt: ghế và người thắng nhận diện bằng `seat_id` (băm của giải và tài khoản).
+
+**Xem lại:** hết lễ, trang lễ chạy lại kịch bản theo đồng hồ trình duyệt: Phát, Dừng, nút nhảy tới từng đoạn (Mở màn, từng giải, Bảng xếp hạng chung cuộc). Hội trường không có khán giả.
+
+**Âm thanh, trợ năng:**
+
+- Tiếng vỗ tay, kèn chúc mừng tự tổng hợp bằng Web Audio (`hallAudio.ts`, không file nhạc), mặc định tắt, nút Bật âm thanh.
+- Người dùng chọn giảm chuyển động: người thắng xuất hiện thẳng trên sân khấu, không pháo giấy, máy quay không lia.
+- Khung Đang diễn ra (`aria-live`) có chữ của đoạn hiện tại (lời người dẫn, người thắng, bảng chung cuộc) và khung Đã trao, nên theo dõi được không cần cảnh 3D. Máy không có WebGL thì hiện thông báo, các khung chữ vẫn đủ.
+- Màn LED luôn có dòng "Tiền ảo · Không phải khuyến nghị mua bán".
+
+**Code:** `buildHall.ts` (sân khấu, ghế, LED vẽ bằng canvas, đèn, pháo giấy), `HallStage.tsx` (vòng vẽ theo giây của kịch bản, máy quay theo đoạn, kéo để xoay), `CeremonyHall.tsx` (đồng bộ đồng hồ với server, tín hiệu, Vỗ tay, xem lại, điều khiển admin, khung chữ). Kiểm tra trên trình duyệt ngày 24/11/2026 với database thử: lễ đang diễn ra, vỗ tay, tạm dừng và chạy tiếp, xem lại, màn hẹp 375px.
 
 ## Quyết định
 
@@ -165,4 +308,5 @@ Người dùng chốt ngày 22/11/2026:
 | Giải thưởng giai đoạn A | Gói dịch vụ |
 | Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 cũng 100.000.000 đồng |
 | Tên hiện trên bảng xếp hạng | Biệt danh người dùng tự đặt |
+| Lễ trao giải (24/11/2026) | Đóng băng bảng xếp hạng và hạng của mình 5 phiên cuối; kịch bản tự chạy theo giờ, admin tạm dừng được; người thắng vắng mặt thì nhân vật vẫn tự lên nhận; làm trao thưởng phía admin (7a) trước |
 | Vị trí trên giao diện | Mục menu Giải đấu riêng (`/giai-dau`) chỉ để xem giải; đặt lệnh trong giải ở Đầu tư giả lập qua ô chọn tài khoản; mục menu ẩn khi không có giải |

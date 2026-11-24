@@ -84,7 +84,7 @@ API không trả mã mời cho admin: mã chỉ đi qua email của người xin
 | `WYCKOFF_SMTP_USER`, `WYCKOFF_SMTP_PASSWORD` | Tài khoản SMTP, ví dụ Gmail với mật khẩu ứng dụng, Resend, Brevo, Amazon SES |
 | `WYCKOFF_SMTP_FROM` | Địa chỉ gửi (mặc định bằng `WYCKOFF_SMTP_USER`) |
 | `WYCKOFF_SMTP_SECURITY` | `starttls` (mặc định, cổng 587), `ssl` (cổng 465) hoặc `none` |
-| `WYCKOFF_PUBLIC_URL` | Địa chỉ giao diện dùng trong link, ví dụ `https://wyckoff.vidu.vn` |
+| `WYCKOFF_PUBLIC_URL` | Địa chỉ giao diện dùng trong link, ví dụ `https://wyckoff.vidu.vn`; service `web` cũng đọc để làm link tuyệt đối cho ảnh xem trước thẻ chia sẻ giải đấu (#86) |
 | `WYCKOFF_SIGNUP` | `invite` (mặc định), `open` hoặc `off` |
 
 Đọc từ biến môi trường hoặc `.env`. Gửi lỗi thì API ghi một dòng log (không có mật khẩu SMTP) và người dùng vẫn thấy thông báo chung; họ có thể bấm gửi lại.
