@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -18,6 +18,8 @@ export async function proxy(request: NextRequest) {
   if (pathname === VERIFY_HREF || pathname === RESET_HREF) return NextResponse.next();
   // Khung slide cho script dựng video: trang rỗng, không gọi API, nội dung do script đẩy vào (#37)
   if (pathname === SLIDE_FRAME_HREF) return NextResponse.next();
+  // Thẻ chia sẻ (#86): trang, ảnh xem trước và ảnh dọc công khai; FastAPI chỉ trả số liệu đã chụp của thẻ
+  if (isSharePage(pathname)) return NextResponse.next();
   const cookie = [SESSION_COOKIE, TRIAL_COOKIE].flatMap((name) => {
     const value = request.cookies.get(name)?.value;
     return value ? [`${name}=${value}`] : [];

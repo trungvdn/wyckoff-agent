@@ -1926,6 +1926,26 @@ export interface ContestDetail extends ContestInfo {
   min_active_sessions: number;
   profile: ContestProfile | null;
   rules_version: number;
+  /** Thẻ chia sẻ chưa thu hồi của mình (#86 bước 6), mới nhất trước */
+  shares: ShareCardOwn[];
 }
+
+/** Thẻ chia sẻ công khai (#86 bước 6): số liệu chụp lúc tạo, không có mã, số lượng, giá vốn, tổng tài sản */
+export interface ShareCard {
+  token: string;
+  nickname: string;
+  contest: string;
+  day: string;
+  roi_pct: number;
+  rank: number;
+  entrants: number;
+  /** Chỉ có khi giải có từ 50 người */
+  top_pct: number | null;
+  sessions: number;
+  created: string;
+}
+
+/** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */
+export interface ShareCardOwn extends ShareCard { views: number; signups: number }
 
 export interface ContestRules { title: string; version: number; updated: string; body: string }

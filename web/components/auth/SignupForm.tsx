@@ -73,7 +73,7 @@ function RequestInvite({ onBack }: { onBack: () => void }) {
 
 /** Đăng ký: mã mời (khi cần), email, mật khẩu, đồng ý ba văn bản bản hiện hành (#40). Xong thì chờ xác minh email.
  *  `initialInvite`: mã trong link của email duyệt yêu cầu (`/dang-ky?invite=`, #59). */
-export function SignupForm({ needInvite, docs, initialInvite = "", trial = false }: { needInvite: boolean; docs: LegalDocSummary[]; initialInvite?: string; trial?: boolean }) {
+export function SignupForm({ needInvite, docs, initialInvite = "", trial = false, share = "" }: { needInvite: boolean; docs: LegalDocSummary[]; initialInvite?: string; trial?: boolean; share?: string }) {
   const [asking, setAsking] = useState(false);
   const [invite, setInvite] = useState(initialInvite.toUpperCase());
   const [email, setEmail] = useState("");
@@ -90,7 +90,7 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
     setBusy(true);
     setError("");
     try {
-      await signup(email.trim(), password, invite.trim(), Object.fromEntries(docs.map((d) => [d.slug, d.version])));
+      await signup(email.trim(), password, invite.trim(), Object.fromEntries(docs.map((d) => [d.slug, d.version])), share);
       setPassword("");
       setSentTo(email.trim());
     } catch (err) {

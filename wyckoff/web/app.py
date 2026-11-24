@@ -69,8 +69,9 @@ from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
 from wyckoff.contests import ContestStore, load_contest_config, load_rules
+from wyckoff.share_cards import ShareStore
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
-from wyckoff.web.contest_routes import contest_router
+from wyckoff.web.contest_routes import contest_router, share_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -95,6 +96,14 @@ ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/re
                            "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
                           WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
+# Thẻ chia sẻ thành tích giải đấu (#86 bước 6): link công khai, mọi route dưới tiền tố này không cần đăng nhập
+PUBLIC_PREFIXES = ("/api/share/",)
+
+
+def is_public_path(path: str) -> bool:
+    return path in PUBLIC_PATHS or (path.startswith(PUBLIC_PREFIXES) and ".." not in path)
+
+
 logger = logging.getLogger(__name__)
 # Tài khoản của yêu cầu đang xử lý (middleware đặt), để route đọc mà không phải truyền Request
 _CURRENT_LOGIN: ContextVar[str | None] = ContextVar("current_login", default=None)
@@ -143,6 +152,7 @@ class SignupBody(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
     invite: str = Field(default="", max_length=40)
     versions: dict[str, int]          # phiên bản điều khoản người dùng đồng ý khi đăng ký (#40)
+    share: str = Field(default="", max_length=64)   # token thẻ chia sẻ dẫn tới trang đăng ký (#86), chỉ để đếm
     confirm: Literal[True]
 
 
@@ -635,7 +645,7 @@ def create_app(settings: Settings | None = None,
     @app.middleware("http")
     async def require_login(request: Request, call_next):
         path = request.url.path
-        if auth.enabled and path not in PUBLIC_PATHS:
+        if auth.enabled and not is_public_path(path):
             account = auth.session_account(request.cookies.get(COOKIE_NAME))
             if account is None:
                 trial = trial_of(request)
@@ -948,6 +958,8 @@ def create_app(settings: Settings | None = None,
         throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
         if not existed:
             consents.accept(account.login, body.versions)
+            if body.share:
+                shares.signed_up(body.share)
             if trial is not None:
                 trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi xác minh email
             send_verify(tasks, account)
@@ -2033,6 +2045,7 @@ def create_app(settings: Settings | None = None,
     contests = ContestStore(db, papers, load_contest_config(), paper_holidays)
     contest_rules = load_rules()
     app.state.contests = contests
+    shares = ShareStore(db, contests)     # thẻ chia sẻ (#86 bước 6), cũng đếm lượt đăng ký ở /api/auth/signup
 
     def paper_clock() -> datetime:
         return app.state.paper_clock() if app.state.paper_clock else datetime.now(tz)
@@ -2051,8 +2064,9 @@ def create_app(settings: Settings | None = None,
         user = current_user()
         return [] if user.startswith("trial:") else contests.accounts(user, paper_clock())
 
-    app.include_router(contest_router(store=contests, rules=lambda: contest_rules, clock=paper_clock,
+    app.include_router(contest_router(store=contests, shares=shares, rules=lambda: contest_rules, clock=paper_clock,
                                       current_user=current_user, throttle=throttle))
+    app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
     app.include_router(paper_router(
         my_store=my_paper, accounts=my_paper_accounts, cfg=paper_cfg,
         clock=paper_clock,

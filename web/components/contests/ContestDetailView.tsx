@@ -14,6 +14,7 @@ import { CONTESTS_HREF, CONTEST_RULES_HREF, PAPER_HREF, paperHref } from "@/lib/
 import type { ContestDetail, ContestRow } from "@/lib/types";
 import { StatusPill, ghostLink, prizeText, primaryLink, roiTone } from "./ContestsView";
 import { JoinContestButton } from "./JoinContest";
+import { ShareCards } from "./ShareCards";
 
 function BoardRow({ row, me }: { row: ContestRow; me?: boolean }) {
   return (
@@ -137,6 +138,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
               {active && <button type="button" className="self-start text-xs text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => setLeaving(true)}>Rời giải</button>}
             </Card>
           )}
+          {d.joined && d.me && d.as_of && <ShareCards code={d.code} asOf={d.as_of} cards={d.shares} />}
           <Card labelledBy="contest-prizes-h">
             <Eyebrow id="contest-prizes-h">Giải thưởng</Eyebrow>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">

@@ -8,7 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from wyckoff.web import auth as auth_mod
-from wyckoff.web.app import PUBLIC_PATHS, Settings, create_app
+from wyckoff.web.app import Settings, create_app, is_public_path
 from wyckoff.web.auth import COOKIE_NAME, LOCK_SECONDS, MAX_FAILURES, Auth, AuthConfigError, hash_password, verify_password
 from wyckoff.web.ratelimit import RateLimiter
 
@@ -153,7 +153,7 @@ def test_every_route_locked_except_public(client):
     checked = 0
     for route in client.app.routes:
         path = getattr(route, "path", "")
-        if path in PUBLIC_PATHS:
+        if is_public_path(path):
             continue
         url = path.replace("{symbol}", "DEMO").replace("{filter_id}", "1").replace("{rule_id}", "1")
         url = url.replace("{order_id}", "1").replace("{invoice_id}", "1")
@@ -176,6 +176,10 @@ def test_public_paths(client):
                                                       "trial_enabled": False, "trial_capital": None}
     assert client.get("/api/legal").status_code == 200 and client.get("/api/legal/mien-tru").status_code == 200
     assert client.post("/api/auth/logout").status_code == 204
+    # Thẻ chia sẻ (#86): công khai theo tiền tố, token lạ trả 404 thay vì 401
+    assert client.get("/api/share/khongcothenaykhongco").status_code == 404
+    assert client.post("/api/share/khongcothenaykhongco/open").status_code == 204
+    assert client.get("/api/share/../contests").status_code in (401, 404)
 
 
 def test_login_sets_cookie_and_unlocks(client):

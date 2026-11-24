@@ -6,7 +6,7 @@ from datetime import date, datetime, time
 
 from fastapi.testclient import TestClient
 
-from tests.test_accounts import make, new_user
+from tests.test_accounts import invite, make, new_user, signup
 from wyckoff.paper.calendar import TZ
 
 T = {"now": datetime.combine(date(2026, 11, 25), time(9, 0), TZ)}     # trong thời gian đăng ký Giải tháng 12/2026
@@ -111,3 +111,42 @@ def test_nguoi_khac_khong_xem_duoc_tai_khoan_giai_va_bang_khong_lo_tai_san(tmp_p
     assert other.post("/api/contests/2026-12/leave", json={"confirm": True}).json() == {"code": "2026-12",
                                                                                        "joined": False}
     assert other.get("/api/paper/accounts").json()["accounts"] == []
+
+
+def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
+    c, mailer = client(tmp_path, db_url)
+    join(c, "Lua_mua")
+    assert c.post("/api/contests/2026-12/share", json={"confirm": True}).status_code == 422      # chưa có hạng
+    assert c.post("/api/contests/2026-12/share", json={}).status_code == 422                      # thiếu confirm
+    store = c.app.state.contests
+    T["now"] = at(date(2026, 12, 1), 16, 45)
+    store.rank("2026-12", date(2026, 12, 1), lambda s: [], T["now"], synced_through=date(2026, 12, 1))
+    r = c.post("/api/contests/2026-12/share", json={"confirm": True})
+    assert r.status_code == 201
+    card = r.json()
+    token = card["token"]
+    assert (card["rank"], card["entrants"], card["sessions"], card["top_pct"], card["views"]) == (1, 1, 1, None, 0)
+    assert c.post("/api/contests/2026-12/share", json={"confirm": True}).json()["token"] == token  # cùng phiên: thẻ cũ
+    assert [s["token"] for s in c.get("/api/contests/2026-12").json()["shares"]] == [token]
+
+    anon = TestClient(c.app)                       # người xem không đăng nhập
+    pub = anon.get(f"/api/share/{token}")
+    assert pub.status_code == 200
+    assert set(pub.json()) == {"token", "nickname", "contest", "day", "roi_pct", "rank", "entrants", "top_pct",
+                               "sessions", "created"}                              # không người dùng, tiền, mã
+    assert pub.json()["nickname"] == "Lua_mua" and pub.json()["contest"] == "Giải tháng 12/2026"
+    assert anon.post(f"/api/share/{token}/open").status_code == 204
+    # Đăng ký từ link của thẻ: đếm một lượt
+    assert signup(anon, "moi@vidu.vn", invite(c), share=token).status_code == 202
+    mine = c.get("/api/contests/2026-12").json()["shares"][0]
+    assert (mine["views"], mine["signups"]) == (1, 1)
+
+    # Biệt danh bị ẩn sau khi tạo: thẻ cũng ẩn
+    assert store.hide_nickname("lan@vidu.vn")
+    assert anon.get(f"/api/share/{token}").json()["nickname"] == f"Nhà đầu tư #{store.profile('lan@vidu.vn')['id']}"
+    other = TestClient(c.app)
+    new_user(other, mailer, "minh@vidu.vn")
+    assert other.delete(f"/api/contests/shares/{token}").status_code == 404           # không phải thẻ của mình
+    assert c.delete(f"/api/contests/shares/{token}").status_code == 204
+    assert anon.get(f"/api/share/{token}").status_code == 404
+    assert c.get("/api/contests/2026-12").json()["shares"] == []

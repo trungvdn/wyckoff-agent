@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script) và bước 5 (API, giao diện) xong ngày 24/11/2026. Chưa có thẻ chia sẻ, trao thưởng, lịch chạy, nên giải chưa mở cho người dùng.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện) và bước 6 (thẻ chia sẻ) xong ngày 24/11/2026. Chưa có trao thưởng, lịch chạy, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -91,8 +91,18 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 - Nội dung: biệt danh, tên giải, ngày tính, ROI, hạng hoặc phân vị, dòng "Tiền ảo, không phải lợi nhuận thực". Không có mã, số lượng, giá vốn, tổng tài sản (bất biến 4).
 - Câu chữ ví dụ: "Top 5% Giải tháng 12/2026 · ROI +18,5% sau 15 phiên". Không dùng "nhà đầu tư xuất sắc" hay lời mời mua bán. Phân vị chỉ hiện khi giải có từ 50 người trở lên; ít hơn thì hiện hạng ("Hạng 3/42").
 - Ảnh xem trước cho Facebook, Threads, Zalo tạo bằng `next/og` (`ImageResponse`), kích thước 1200 × 630; thêm nút tải ảnh dọc 1080 × 1920 cho TikTok, story.
-- Trang và ảnh của link chia sẻ là route công khai: thêm tiền tố `/api/share/` vào danh sách không cần đăng nhập (hiện `PUBLIC_PATHS` so khớp đúng đường dẫn, cần thêm so khớp theo tiền tố), giới hạn tần suất (`wyckoff/web/ratelimit.py`).
-- Đếm lượt mở link và lượt đăng ký đến từ link (`paper_events` của #85, không lưu IP), để đo hiệu quả lan truyền.
+- Trang và ảnh của link chia sẻ là route công khai: tiền tố `/api/share/` (`PUBLIC_PREFIXES`, `is_public_path` trong `wyckoff/web/app.py`) không cần đăng nhập; trang `/chia-se/*` của Next không qua bước chuyển về đăng nhập (`proxy.ts`).
+- Đếm lượt mở link và lượt đăng ký đến từ link (cột `views`, `signups` của `share_cards`, không lưu IP), để đo hiệu quả lan truyền. Chỉ người tạo thấy hai số này.
+
+**Đã làm (bước 6, 24/11/2026):**
+
+- Lõi `wyckoff/share_cards.py` (`ShareStore`, bảng `share_cards`): `create` chụp hạng, ROI, phân vị, số phiên của phiên mới nhất đã xếp; cùng phiên đã có thẻ chưa thu hồi thì trả thẻ đó; tối đa 20 thẻ chưa thu hồi một giải. Chỉ người đang tham gia, chưa bị loại, đã có biệt danh và đã có hạng mới tạo được. Token `secrets.token_urlsafe(16)` lưu nguyên (là địa chỉ công khai, không phải mật khẩu).
+- Biệt danh bị admin ẩn sau khi tạo thì thẻ hiện "Nhà đầu tư #<số>" (đọc lại `contest_profiles.hidden` mỗi lần xem).
+- Tạo thẻ là thao tác ra ngoài nên cần `{confirm: true}` và hộp xác nhận ở giao diện; thu hồi thì trang trả 404, ảnh hiện "Thẻ không còn" (ảnh mạng xã hội đã lưu tạm có thể còn một lúc).
+- Lượt mở do trang gọi `POST /api/share/{token}/open` từ trình duyệt (máy thu thập link của mạng xã hội thường không chạy JavaScript), mỗi phiên trình duyệt một lần, giới hạn 30 lần một giờ mỗi IP. `GET /api/share/{token}` không giới hạn theo IP vì trang và ảnh gọi từ server Next (cùng một IP); tra theo khóa chính.
+- Lượt đăng ký: nút "Tham gia giải tháng sau" mở `/dang-ky?chia-se=<token>`, trang đăng ký gửi kèm `share` trong `/api/auth/signup`, chỉ tài khoản mới mới được đếm. Ở chế độ đăng ký bằng mã mời, người đến từ link vẫn cần mã mời (hoặc đăng ký từ phiên chơi thử #88).
+- Ảnh: `web/components/share/ShareImage.tsx` (next/og) dùng IBM Plex Sans bộ latin và tiếng Việt ở `web/public/fonts/ibm-plex-sans/` (giấy phép OFL, đọc bằng `fs` lúc chạy, bản Docker có thư mục `public`); màu chép từ token bản tối (`SHARE_COLORS` trong `web/lib/share.ts`). Ảnh xem trước ở `/chia-se/<token>/opengraph-image`, ảnh dọc tải về ở `/chia-se/<token>/anh-doc`.
+- Link tuyệt đối của ảnh xem trước lấy từ `WYCKOFF_PUBLIC_URL` (đã thêm vào service `web` của `docker-compose*.yml`), không có thì theo host của yêu cầu. Trang đặt `noindex`.
 
 ## Dữ liệu và quyền riêng tư
 
@@ -136,8 +146,10 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
 | `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
 | `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
-| `POST /api/contests/{id}/share`, `DELETE /api/share/{token}` | Tạo, thu hồi thẻ chia sẻ |
-| `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ |
+| `POST /api/contests/{mã}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201); 422 chưa có hạng, chưa có biệt danh, đã rời hoặc bị loại, quá 20 thẻ. `GET /api/contests/{mã}` có `shares` (thẻ của mình, kèm `views`, `signups`) |
+| `DELETE /api/contests/shares/{token}` | Thu hồi thẻ của mình (204); 404 không có hoặc của người khác |
+| `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ (biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên); 404 đã thu hồi |
+| `POST /api/share/{token}/open` | Công khai: đếm một lượt mở (204) |
 | `GET /api/admin/contests/{id}`, `POST /api/admin/contests/{id}/prizes` | Admin: danh sách người thắng, trao thưởng (`{confirm: true}`) |
 
 ## Các bước
@@ -149,7 +161,7 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được. Xong ngày 24/11/2026: `config/contests.yaml`, `ContestStore` (biệt danh, tham gia, rời, loại, `rank`, `board`, `history`, `close`), điều kiện tài khoản `account_issue_from`; `tests/test_contests.py` |
 | 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM. Script xong ngày 24/11/2026 ([Script](#script)); lịch bật khi mở giải |
 | 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Xong ngày 24/11/2026 ([Giao diện](#giao-diện), [API](#api)): thể lệ bản nháp `config/legal/the-le-giai-dau.md`, phiên bản đồng ý lưu ở `contest_entries.rules_version`; `tests/test_contest_api.py`. Chưa có test Playwright, chưa làm `max_symbol_weight` |
-| 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở |
+| 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở. Xong ngày 24/11/2026 ([Thẻ chia sẻ](#thẻ-chia-sẻ)); test trong `tests/test_contest_api.py`, `tests/test_auth.py` |
 | 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
 
 ## Script

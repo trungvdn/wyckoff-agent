@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, ShareCard, ShareCardOwn } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -604,8 +604,9 @@ function postJson<T>(path: string, body: unknown) {
 }
 
 /** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
-export function signup(email: string, password: string, invite: string, versions: Record<string, number>) {
-  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true });
+/** `share`: token thẻ chia sẻ dẫn tới trang đăng ký (#86), máy chủ chỉ dùng để đếm. */
+export function signup(email: string, password: string, invite: string, versions: Record<string, number>, share = "") {
+  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true, ...(share ? { share } : {}) });
 }
 
 /** Bắt đầu chơi thử không cần đăng ký (#88): máy chủ đặt cookie phiên chơi thử tới 23:59 hôm nay. */
@@ -822,6 +823,25 @@ export function setContestNickname(nickname: string) {
 /** Tham gia giải: gửi kèm phiên bản thể lệ đã đọc; thể lệ đổi thì API trả 409. */
 export function joinContest(code: string, rulesVersion: number) {
   return request<{ code: string; joined: boolean }>(`${base()}/api/contests/${enc(code)}/join`, jsonBody("POST", { accept_rules: true, rules_version: rulesVersion }));
+}
+
+/** Tạo thẻ chia sẻ (#86 bước 6): link công khai nên cần `{confirm: true}`; cùng phiên đã có thẻ thì trả thẻ đó. */
+export function createShareCard(code: string) {
+  return request<ShareCardOwn>(`${base()}/api/contests/${enc(code)}/share`, jsonBody("POST", { confirm: true }));
+}
+
+export function revokeShareCard(token: string) {
+  return request<void>(`${base()}/api/contests/shares/${enc(token)}`, { method: "DELETE" });
+}
+
+/** Công khai, không cần đăng nhập: số liệu đã chụp của thẻ. */
+export function getShareCard(token: string, signal?: AbortSignal) {
+  return request<ShareCard>(`${base()}/api/share/${enc(token)}`, { cache: "no-store", signal });
+}
+
+/** Một lượt mở link (gọi từ trình duyệt, mỗi phiên trình duyệt một lần). */
+export function markShareOpened(token: string) {
+  return request<void>(`${base()}/api/share/${enc(token)}/open`, { method: "POST" });
 }
 
 export function leaveContest(code: string) {
