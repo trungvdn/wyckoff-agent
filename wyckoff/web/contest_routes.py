@@ -14,9 +14,10 @@ from datetime import datetime
 from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from wyckoff.ceremonies import PALETTES, CeremonyStore, parse_local
+from wyckoff.ceremonies import PALETTES, REACTIONS, CeremonyStore, music_files, parse_local
 from wyckoff.ceremony_show import show_view
 from wyckoff.contest_awards import ContestAwards
 from wyckoff.contests import Contest, ContestError, ContestStore, RulesDoc
@@ -53,6 +54,7 @@ class AvatarBody(BaseModel):
     style: str = Field(max_length=20)
     outfit: str = Field(max_length=20)
     acc: str = Field(max_length=20)
+    medal: str | None = Field(default=None, max_length=20)   # mã giải của huy chương đang đeo
 
 
 class RsvpBody(BaseModel):
@@ -61,6 +63,17 @@ class RsvpBody(BaseModel):
 
 class BeatBody(BaseModel):
     clap: bool = False
+    reaction: str | None = Field(default=None, max_length=10)   # icon cảm xúc (REACTIONS)
+
+
+class SpeechBody(BaseModel):
+    text: str = Field(max_length=400)          # chuỗi rỗng: xóa
+
+
+class SpeechReviewBody(BaseModel):
+    confirm: Literal[True]     # lời đã duyệt hiện công khai trong lễ
+    login: str = Field(min_length=1, max_length=320)
+    status: Literal["approved", "hidden"]
 
 
 class CeremonyBody(BaseModel):
@@ -69,6 +82,8 @@ class CeremonyBody(BaseModel):
     palette: str = Field(max_length=20)
     title: str = Field(max_length=60)
     subtitle: str = Field(default="", max_length=160)
+    music_bg: str = Field(default="", max_length=90)       # tên file trong thư mục nhạc của lễ, rỗng: không nhạc nền
+    music_award: str = Field(default="", max_length=90)
 
 
 class ConfirmBody(BaseModel):
@@ -127,7 +142,16 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
     @r.get("/api/contests/avatar")
     def contests_avatar() -> dict[str, Any]:
         user = current_user()
-        return {"avatar": store.avatar(user), "profile": store.profile(user), "locked": bool(ceremonies.live_now(clock()))}
+        return {"avatar": store.avatar(user), "profile": store.profile(user), "medals": store.medals(user),
+                "locked": bool(ceremonies.live_now(clock()))}
+
+    # Nhạc của lễ (#86 bước 7d): file admin đặt trong thư mục nhạc, chỉ tên có trong danh sách
+    @r.get("/api/contests/ceremony/music/{name}")
+    def contests_ceremony_music(name: str) -> FileResponse:
+        path = ceremonies.music_path(name)
+        if path is None:
+            raise HTTPException(404, "Không có file nhạc này.")
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
 
     @r.put("/api/contests/avatar")
     def contests_avatar_set(body: AvatarBody) -> dict[str, Any]:
@@ -165,7 +189,27 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
         user, now = current_user(), clock()
         ct = settle(require(code), now)
         return {"contest": store.contest_view(ct, now), **hall_state(ct.code, user, now),
-                "avatar": store.avatar(user), "profile": store.profile(user), "is_admin": is_admin(user)}
+                "avatar": store.avatar(user), "profile": store.profile(user), "is_admin": is_admin(user),
+                "speech": ceremonies.speech(ct.code, user), "reactions": list(REACTIONS)}
+
+    # Thuyết minh: khóa file chỉ có trong kịch bản đã gửi (đoạn chưa tới không có khóa)
+    @r.get("/api/contests/{code}/ceremony/audio/{key}")
+    def contest_ceremony_audio(code: str, key: str) -> FileResponse:
+        ct = require(code)
+        path = ceremonies.narration_path(ct.code, key.removesuffix(".mp3"))
+        if path is None:
+            raise HTTPException(404, "Không có file thuyết minh này.")
+        return FileResponse(path, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=86400"})
+
+    # Lời phát biểu của 3 hạng đầu: viết trước giờ lễ, admin duyệt rồi mới hiện
+    @r.put("/api/contests/{code}/ceremony/speech")
+    def contest_ceremony_speech(code: str, body: SpeechBody) -> dict[str, Any]:
+        ct, user = require(code), current_user()
+        throttle(f"ceremony-speech:{user}", 20, 3600, "Sửa lời phát biểu quá nhiều lần, thử lại sau.")
+        try:
+            return {"speech": ceremonies.set_speech(ct.code, user, body.text, clock())}
+        except ContestError as exc:
+            raise HTTPException(422, str(exc)) from None
 
     def hall_state(code: str, user: str, now: datetime) -> dict[str, Any]:
         cer = ceremonies.view(code, user, now)
@@ -180,7 +224,7 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
         ct = require(code)
         throttle(f"ceremony-beat:{user}", 120, 60, "Gửi quá nhanh, thử lại sau ít giây.")
         try:
-            ceremonies.beat(ct.code, user, body.clap, now)
+            ceremonies.beat(ct.code, user, body.clap, now, body.reaction)
         except ContestError as exc:
             raise HTTPException(409, str(exc)) from None
         ct = settle(ct, now)
@@ -282,7 +326,8 @@ def contest_admin_router(*, awards: ContestAwards, ceremonies: CeremonyStore, cl
         ct = awards.contests.require(code)
         return {**awards.review(code, now), "ceremony": ceremonies.admin_view(code, now),
                 "frozen": awards.contests.frozen(code), "board_revealed_at": ct.board_revealed_at,
-                "palettes": [{"id": k, "label": v} for k, v in PALETTES.items()]}
+                "palettes": [{"id": k, "label": v} for k, v in PALETTES.items()],
+                "music_files": music_files(ceremonies.media), "speeches": ceremonies.speeches(code)}
 
     @r.put("/api/admin/contests/{code}/ceremony")
     def admin_contest_ceremony(code: str, body: CeremonyBody) -> dict[str, Any]:
@@ -290,7 +335,8 @@ def contest_admin_router(*, awards: ContestAwards, ceremonies: CeremonyStore, cl
         require(code)
         now = clock()
         try:
-            cer = ceremonies.schedule(code, parse_local(body.starts_at), body.palette, body.title, body.subtitle, now)
+            cer = ceremonies.schedule(code, parse_local(body.starts_at), body.palette, body.title, body.subtitle, now,
+                                      body.music_bg, body.music_award)
         except ContestError as exc:
             raise HTTPException(422, str(exc)) from None
         add_log(actor, "contest_ceremony", code, {"contest": code, "starts_at": cer.starts_at.isoformat(),
@@ -307,6 +353,18 @@ def contest_admin_router(*, awards: ContestAwards, ceremonies: CeremonyStore, cl
         except ContestError as exc:
             raise HTTPException(409, str(exc)) from None
         add_log(actor, "contest_ceremony_cancel", code, {"contest": code})
+        return review(code, now)
+
+    @r.post("/api/admin/contests/{code}/ceremony/speech")
+    def admin_contest_ceremony_speech(code: str, body: SpeechReviewBody) -> dict[str, Any]:
+        actor = require_admin()
+        require(code)
+        now = clock()
+        try:
+            ceremonies.review_speech(code, body.login, body.status, now)
+        except ContestError as exc:
+            raise HTTPException(404, str(exc)) from None
+        add_log(actor, "contest_speech", body.login, {"contest": code, "status": body.status})
         return review(code, now)
 
     @r.post("/api/admin/contests/{code}/ceremony/pause")

@@ -13,7 +13,13 @@ export interface Avatar {
   style: AvatarStyle;
   outfit: AvatarOutfit;
   acc: AvatarAcc;
+  /** Huy chương đeo trên nhân vật: mã giải mình nhận giải (server kiểm tra); `medal_kind` server trả kèm */
+  medal?: string | null;
+  medal_kind?: "cup" | "silver" | "bronze" | "honor";
 }
+
+/** Huy chương mình có: mỗi giải mình nhận giải một chiếc */
+export interface AvatarMedal { code: string; contest: string; kind: "cup" | "silver" | "bronze" | "honor"; name: string }
 
 export const AVATAR_PALETTE = {
   skin: ["#ffe0c4", "#f3c49c", "#d9a074", "#a86b45"],
@@ -66,5 +72,13 @@ export function randomAvatar(): Avatar {
 }
 
 export function sameAvatar(a: Avatar, b: Avatar): boolean {
-  return a.skin === b.skin && a.hair === b.hair && a.cloth === b.cloth && a.style === b.style && a.outfit === b.outfit && a.acc === b.acc;
+  return a.skin === b.skin && a.hair === b.hair && a.cloth === b.cloth && a.style === b.style && a.outfit === b.outfit && a.acc === b.acc
+    && (a.medal ?? null) === (b.medal ?? null);
+}
+
+/** Thân gửi lên server khi lưu: bỏ `medal_kind` (server tự tính), không đeo thì không gửi `medal` */
+export function avatarBody(a: Avatar): Avatar {
+  const { medal_kind: _kind, medal, ...rest } = a;
+  void _kind;
+  return medal ? { ...rest, medal } : rest;
 }

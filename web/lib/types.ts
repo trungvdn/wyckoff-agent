@@ -1389,9 +1389,10 @@ export interface AdminLogEntry {
   actor: string;
   action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject"
     | "contest_orders" | "contest_disqualify" | "contest_reinstate" | "contest_award"
-    | "contest_ceremony" | "contest_ceremony_cancel" | "contest_reveal" | "contest_ceremony_pause" | "contest_ceremony_resume";
+    | "contest_ceremony" | "contest_ceremony_cancel" | "contest_reveal" | "contest_ceremony_pause" | "contest_ceremony_resume"
+    | "contest_speech";
   target: string;
-  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
+  detail: { status?: AccountStatus | SpeechStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
     contest?: string; reason?: string | null; prize?: string; starts_at?: string; palette?: string; elapsed_s?: number };
 }
 
@@ -1905,32 +1906,54 @@ export interface Ceremony {
   winner: boolean;
   /** Admin đang tạm dừng kịch bản (#86 bước 7d) */
   paused: boolean;
+  /** Độ dài kịch bản (giây, tối đa 10 phút), theo số người nhận giải */
+  duration_s: number;
+  /** Tên file nhạc admin chọn; rỗng: không có nhạc đó */
+  music: CeremonyMusic;
 }
 
+export interface CeremonyMusic { bg: string; award: string }
+
 // Hội trường lễ trao giải (#86 bước 7d, docs/contests.md#hội-trường): kịch bản do server tính
-export interface ShowIntro { title: string; subtitle: string; host: string[] }
-export interface ShowPrize {
+/** Câu thuyết minh: `t` giây kể từ đầu đoạn; `audio` là mã file giọng đọc, null khi chưa dựng (chỉ hiện chữ) */
+export interface HostLine { t: number; text: string; voice: "host" | "guest"; audio: string | null }
+/** Huy chương: cúp cho Hạng 1, bạc, đồng, Vinh danh cho các giải còn lại */
+export type MedalKind = "cup" | "silver" | "bronze" | "honor";
+
+export interface ShowIntro { title: string; subtitle: string; host: HostLine[] }
+export interface ShowWinner {
   label: string;
+  medal: MedalKind;
   nickname: string;
   /** Mã ghế: trùng `HallSeat.id` khi người thắng đang ngồi trong hội trường */
   seat: string;
   avatar: Avatar | null;
   roi_pct: number | null;
   prize: string;
+}
+export interface ShowPrize extends ShowWinner {
   /** Giải cao nhất (hạng 1) */
   top: boolean;
-  host: string[];
+  /** Giây công bố (không nhạc) trước khi người thắng lên nhận giải */
+  announce_s: number;
+  host: HostLine[];
 }
-export interface ShowBoard { rows: { rank: number; nickname: string; roi_pct: number }[]; entrants: number; host: string[] }
-export interface ShowMingle { host: string[] }
+/** Phần phát biểu của 3 hạng đầu: `text` null khi không có lời đã duyệt (người dẫn nói thay) */
+export interface ShowSpeech { label: string; medal: MedalKind; nickname: string; seat: string; avatar: Avatar | null; text: string | null; host: HostLine[] }
+/** Các giải thấp gộp chung một đoạn khi lễ sẽ quá 10 phút */
+export interface ShowGroup { rows: ShowWinner[]; announce_s: number; host: HostLine[] }
+export interface ShowBoard { rows: { rank: number; nickname: string; roi_pct: number }[]; entrants: number; host: HostLine[] }
+export interface ShowOutro { host: HostLine[] }
 
 interface SegBase { i: number; at: number; dur: number }
 /** `data` null: đoạn chưa tới, server chưa gửi nội dung (không lộ người thắng) */
 export type ShowSegment =
   | (SegBase & { kind: "intro"; data: ShowIntro | null })
+  | (SegBase & { kind: "group"; data: ShowGroup | null })
   | (SegBase & { kind: "prize"; data: ShowPrize | null })
+  | (SegBase & { kind: "speech"; data: ShowSpeech | null })
   | (SegBase & { kind: "board"; data: ShowBoard | null })
-  | (SegBase & { kind: "mingle"; data: ShowMingle | null });
+  | (SegBase & { kind: "outro"; data: ShowOutro | null });
 
 export interface CeremonyShow {
   timeline: ShowSegment[];
@@ -1940,10 +1963,26 @@ export interface CeremonyShow {
   duration_s: number;
   /** Lễ đã kết thúc: đủ nội dung để xem lại */
   replay: boolean;
+  music: CeremonyMusic;
 }
 
-export interface HallSeat { id: string; nickname: string; avatar: Avatar | null; clap_ms: number | null; you: boolean }
+export type CeremonyReaction = "clap" | "heart" | "party" | "wow" | "laugh" | "fire";
+
+export interface HallSeat {
+  id: string;
+  nickname: string;
+  avatar: Avatar | null;
+  clap_ms: number | null;
+  /** Icon cảm xúc vừa gửi và cách đây bao lâu (ms); null khi đã quá 4 giây */
+  reaction: CeremonyReaction | null;
+  reaction_ms: number | null;
+  you: boolean;
+}
 export interface Hall { present: number; seats: HallSeat[]; others: number; claps: number; you_present: boolean }
+
+export type SpeechStatus = "pending" | "approved" | "hidden";
+/** Lời phát biểu của mình (3 hạng đầu), viết trước giờ lễ, admin duyệt */
+export interface CeremonySpeech { label: string; text: string; status: SpeechStatus | null; updated: string | null; max: number }
 
 export interface CeremonyState { ceremony: Ceremony | null; show: CeremonyShow | null; hall: Hall | null }
 
@@ -2025,6 +2064,8 @@ export interface ShareCard {
   top_pct: number | null;
   sessions: number;
   created: string;
+  /** Huy chương nhận ở giải này (chỉ ở trang công khai, tính lúc xem); null khi không nhận giải */
+  medal?: MedalKind | null;
 }
 
 /** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */
@@ -2076,6 +2117,19 @@ export interface AdminContestReview extends Omit<ContestInfo, "joined" | "left">
   frozen: ContestFrozen | null;
   board_revealed_at: string | null;
   palettes: { id: CeremonyPalette; label: string }[];
+  /** File nhạc có trong thư mục nhạc của lễ trên server */
+  music_files: string[];
+  speeches: AdminCeremonySpeech[];
+}
+
+export interface AdminCeremonySpeech {
+  login: string;
+  nickname: string | null;
+  label: string | null;
+  text: string;
+  status: SpeechStatus;
+  updated: string;
+  reviewed_at: string | null;
 }
 
 export interface AdminContestOrders {

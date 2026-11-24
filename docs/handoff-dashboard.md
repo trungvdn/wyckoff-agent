@@ -216,8 +216,10 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/contests/{code}/join`, `/leave` | Tham gia `{accept_rules: true, rules_version}` (409 thể lệ đã đổi); rời `{confirm: true}` |
 | PUT | `/api/contests/profile` | Biệt danh `{nickname}`; 422 kèm lý do |
 | GET, PUT | `/api/contests/avatar` | Nhân vật ở lễ trao giải (#86 bước 7b): `{avatar, profile, locked}`, lưu `{skin, hair, cloth, style, outfit, acc}`; 422 lựa chọn sai, 409 lễ đang diễn ra ([chi tiết](contests.md#nhân-vật)) |
-| GET | `/api/contests/{code}/ceremony` | Trang lễ trao giải (#86 bước 7c, 7d): `{contest, ceremony, show, hall, avatar, profile, is_admin}`; `show` là kịch bản hội trường (null khi lễ chưa diễn ra); chi tiết giải cũng có `ceremony`, `frozen` ([chi tiết](contests.md#hội-trường)) |
-| POST | `/api/contests/{code}/ceremony/presence` | Tín hiệu đang xem, 5 giây một lần `{clap}` → `{ceremony, show, hall}`; 409 lễ không diễn ra |
+| GET | `/api/contests/{code}/ceremony` | Trang lễ trao giải (#86 bước 7c, 7d): `{contest, ceremony, show, hall, avatar, profile, is_admin, speech, reactions}`; `show` là kịch bản hội trường (null khi lễ chưa diễn ra); chi tiết giải cũng có `ceremony`, `frozen` ([chi tiết](contests.md#hội-trường)) |
+| POST | `/api/contests/{code}/ceremony/presence` | Tín hiệu đang xem, 5 giây một lần `{clap, reaction}` (icon cảm xúc) → `{ceremony, show, hall}`; 409 lễ không diễn ra |
+| PUT | `/api/contests/{code}/ceremony/speech` | Lời phát biểu của 3 hạng đầu `{text}` trước giờ lễ, chờ admin duyệt ([chi tiết](contests.md#hội-trường)) |
+| GET | `/api/contests/{code}/ceremony/audio/{key}.mp3`, `/api/contests/ceremony/music/{name}` | File thuyết minh của một câu, file nhạc lễ |
 | PUT | `/api/contests/{code}/ceremony/rsvp` | Nhắc tôi `{on}`; 409 lễ chưa có lịch hoặc đã bắt đầu |
 | POST | `/api/contests/{code}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201): số liệu phiên mới nhất đã xếp hạng, kèm `views`, `signups`; `DELETE /api/contests/shares/{token}` thu hồi |
 | GET | `/api/share/{token}` | Công khai (#86 bước 6, tiền tố `/api/share/` không cần đăng nhập): biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên; 404 đã thu hồi. `POST /api/share/{token}/open` đếm lượt mở |
@@ -289,7 +291,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | Duyệt (tạo mã gắn email, gửi email) hoặc từ chối yêu cầu mã mời (#59); cần `{confirm: true}`, ghi nhật ký |
 | GET | `/api/admin/contests`, `/api/admin/contests/{code}`, `/orders?login=` | Trao thưởng giải đấu (#86 bước 7a): danh sách giải, bảng phiên cuối kèm giải và lý do không nhận, lệnh của một người (ghi nhật ký) |
 | POST | `/api/admin/contests/{code}/disqualify`, `/prizes` | Loại, bỏ loại `{login, reason}` (người thắng chọn lại); trao thưởng (cộng gói `source=contest`, email); cần `{confirm: true}`, ghi nhật ký ([contests.md](contests.md#api)) |
-| PUT, POST | `/api/admin/contests/{code}/ceremony`, `/ceremony/cancel`, `/ceremony/pause`, `/ceremony/resume`, `/reveal` | Đặt, đổi, hủy lịch lễ; tạm dừng, chạy tiếp kịch bản (7d); công bố bảng đang đóng băng (#86 bước 7c); cần `{confirm: true}`, ghi nhật ký ([contests.md](contests.md#lịch-lễ)) |
+| PUT, POST | `/api/admin/contests/{code}/ceremony`, `/ceremony/cancel`, `/ceremony/pause`, `/ceremony/resume`, `/ceremony/speech`, `/reveal` | Đặt, đổi, hủy lịch lễ (kèm nhạc); tạm dừng, chạy tiếp kịch bản (7d); duyệt, ẩn lời phát biểu; công bố bảng đang đóng băng (#86 bước 7c); cần `{confirm: true}`, ghi nhật ký ([contests.md](contests.md#lịch-lễ)) |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).

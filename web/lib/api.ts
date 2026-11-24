@@ -2,8 +2,8 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
-import type { Avatar } from "./avatar";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
+import type { Avatar, AvatarMedal } from "./avatar";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -819,18 +819,32 @@ export function getContestRules(signal?: AbortSignal) {
 
 /** Nhân vật ở lễ trao giải (#86 bước 7b): `avatar` null là chưa tạo. */
 export function getContestAvatar(signal?: AbortSignal) {
-  return request<{ avatar: Avatar | null; profile: ContestProfile | null; locked: boolean }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
+  return request<{ avatar: Avatar | null; profile: ContestProfile | null; locked: boolean; medals: AvatarMedal[] }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
 }
 
 /** Trang lễ trao giải (#86 bước 7c): lịch, nhân vật của mình. `ceremony` null là chưa có lịch. */
 export function getContestCeremony(code: string, signal?: AbortSignal) {
   return request<CeremonyState & { contest: Omit<ContestInfo, "joined" | "left" | "entrants">; avatar: Avatar | null;
-    profile: ContestProfile | null; is_admin: boolean }>(`${base()}/api/contests/${enc(code)}/ceremony`, { cache: "no-store", signal });
+    profile: ContestProfile | null; is_admin: boolean; speech: CeremonySpeech | null; reactions: CeremonyReaction[] }>(
+    `${base()}/api/contests/${enc(code)}/ceremony`, { cache: "no-store", signal });
 }
 
-/** Hội trường (#86 bước 7d): tín hiệu đang xem (5 giây một lần) kèm vỗ tay; trả kịch bản, người có mặt mới. */
-export function ceremonyBeat(code: string, clap = false) {
-  return request<CeremonyState>(`${base()}/api/contests/${enc(code)}/ceremony/presence`, jsonBody("POST", { clap }));
+/** Hội trường (#86 bước 7d): tín hiệu đang xem (5 giây một lần) kèm vỗ tay, icon cảm xúc; trả kịch bản, người có mặt mới. */
+export function ceremonyBeat(code: string, clap = false, reaction: CeremonyReaction | null = null) {
+  return request<CeremonyState>(`${base()}/api/contests/${enc(code)}/ceremony/presence`, jsonBody("POST", { clap, reaction }));
+}
+
+/** Lời phát biểu của 3 hạng đầu, viết trước giờ lễ; chuỗi rỗng là xóa. Sửa thì chờ admin duyệt lại. */
+export function setCeremonySpeech(code: string, text: string) {
+  return request<{ speech: CeremonySpeech | null }>(`${base()}/api/contests/${enc(code)}/ceremony/speech`, jsonBody("PUT", { text }));
+}
+
+/** URL file nhạc lễ và giọng thuyết minh (server đọc file trong thư mục lễ) */
+export function ceremonyMusicUrl(name: string) {
+  return `/api/contests/ceremony/music/${enc(name)}`;
+}
+export function ceremonyAudioUrl(code: string, key: string) {
+  return `/api/contests/${enc(code)}/ceremony/audio/${enc(key)}.mp3`;
 }
 
 /** Admin tạm dừng, chạy tiếp kịch bản; thời gian dừng cộng vào giờ kết thúc lễ. */
@@ -900,8 +914,15 @@ export function setContestDisqualified(code: string, login: string, reason: stri
 
 /** Đặt, đổi lịch lễ (#86 bước 7c): `starts_at` giờ Việt Nam `2026-12-05T20:00`. Người bấm Nhắc tôi và người thắng
  * nhận lời nhắc nên cần `{confirm: true}`. */
-export function scheduleCeremony(code: string, body: { starts_at: string; palette: CeremonyPalette; title: string; subtitle: string }) {
+export function scheduleCeremony(code: string, body: { starts_at: string; palette: CeremonyPalette; title: string; subtitle: string;
+  music_bg: string; music_award: string }) {
   return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/ceremony`, jsonBody("PUT", { confirm: true, ...body }));
+}
+
+/** Duyệt hoặc ẩn lời phát biểu của người thắng (ghi nhật ký quản trị). */
+export function reviewCeremonySpeech(code: string, login: string, status: "approved" | "hidden") {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/ceremony/speech`,
+    jsonBody("POST", { confirm: true, login, status }));
 }
 
 export function cancelCeremony(code: string) {

@@ -27,7 +27,8 @@ SANDBOX = "sandbox"
 ACTIONS = ("lock", "unlock", "grant", "invite_approve", "invite_reject",   # duyệt, từ chối yêu cầu mã mời (#59)
            "contest_orders", "contest_disqualify", "contest_reinstate", "contest_award",   # giải đấu (#86 bước 7a)
            "contest_ceremony", "contest_ceremony_cancel", "contest_reveal",       # lịch lễ, công bố bảng (#86 bước 7c)
-           "contest_ceremony_pause", "contest_ceremony_resume")                  # tạm dừng kịch bản (#86 bước 7d)
+           "contest_ceremony_pause", "contest_ceremony_resume",                   # tạm dừng kịch bản (#86 bước 7d)
+           "contest_speech")                                                     # duyệt lời phát biểu ở lễ
 LOG_LIMIT = 50
 
 MIGRATIONS = [

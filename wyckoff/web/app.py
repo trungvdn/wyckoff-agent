@@ -2067,6 +2067,7 @@ def create_app(settings: Settings | None = None,
         return [] if user.startswith("trial:") else contests.accounts(user, paper_clock())
 
     ceremonies = CeremonyStore(db, contests)    # lịch lễ trao giải (#86 bước 7c)
+    app.state.ceremonies = ceremonies
     app.include_router(contest_router(store=contests, shares=shares, ceremonies=ceremonies, rules=lambda: contest_rules,
                                       clock=paper_clock, current_user=current_user, throttle=throttle,
                                       is_admin=is_admin))

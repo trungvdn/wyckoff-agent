@@ -374,6 +374,7 @@ function logText(e: AdminLogEntry): string {
   if (e.action === "contest_ceremony_cancel") return `hủy lễ trao giải ${d.contest ?? ""}`;
   if (e.action === "contest_ceremony_pause") return `tạm dừng lễ trao giải ${d.contest ?? ""}`;
   if (e.action === "contest_ceremony_resume") return `chạy tiếp lễ trao giải ${d.contest ?? ""}`;
+  if (e.action === "contest_speech") return `${d.status === "approved" ? "duyệt" : "ẩn"} lời phát biểu ở lễ ${d.contest ?? ""}`;
   if (e.action === "contest_reveal") return `công bố bảng xếp hạng giải ${d.contest ?? ""}`;
   if (e.action === "contest_award") return `trao ${d.prize ?? ""} giải ${d.contest ?? ""} cho ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (tới ${fmtDate(d.end)})`;
   return `gia hạn ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (${fmtDate(d.start)} – ${fmtDate(d.end)})`;

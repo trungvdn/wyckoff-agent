@@ -129,9 +129,13 @@ AVATAR_KINDS = {"style": ("short", "bun", "long", "pony", "spiky"),
 
 
 def avatar_error(data: dict[str, Any]) -> str | None:
-    """Lý do nhân vật không hợp lệ, hợp lệ thì None. Phải có đủ và chỉ có các khóa trên."""
-    if set(data) != set(AVATAR_COLORS) | set(AVATAR_KINDS):
+    """Lý do nhân vật không hợp lệ, hợp lệ thì None. Phải có đủ và chỉ có các khóa trên, thêm `medal` tùy chọn (mã giải
+    của huy chương đang đeo, null là không đeo; quyền sở hữu kiểm ở `ContestStore.set_avatar`)."""
+    if set(data) - {"medal"} != set(AVATAR_COLORS) | set(AVATAR_KINDS):
         return "Nhân vật thiếu hoặc thừa lựa chọn."
+    medal = data.get("medal")
+    if medal is not None and (not isinstance(medal, str) or len(medal) > 20):
+        return "Huy chương không hợp lệ."
     for k, n in AVATAR_COLORS.items():
         v = data[k]
         if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v < n:
@@ -477,15 +481,18 @@ class ContestStore:
 
     def avatar(self, user: str) -> dict[str, Any] | None:
         """Nhân vật đã lưu; chưa tạo thì None (giao diện dựng nhân vật mặc định theo người dùng)."""
-        with self._connect() as c:
-            r = c.execute("SELECT data FROM contest_avatars WHERE user_key = ?", (user,)).fetchone()
-        return None if r is None else json.loads(r[0])
+        return self.avatars([user]).get(user)
 
     def set_avatar(self, user: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
         err = avatar_error(data)
         if err:
             raise ContestError(err)
         clean = {k: data[k] for k in (*AVATAR_COLORS, *AVATAR_KINDS)}
+        medal = data.get("medal")
+        if medal:
+            if medal not in {m["code"] for m in self.medals(user)}:
+                raise ContestError("Bạn chưa có huy chương của giải này.")
+            clean["medal"] = medal
         with self._connect(write=True) as c:
             c.execute("INSERT INTO contest_avatars (user_key, data, updated) VALUES (?, ?, ?) "
                       "ON CONFLICT (user_key) DO UPDATE SET data = EXCLUDED.data, updated = EXCLUDED.updated",
@@ -874,13 +881,58 @@ class ContestStore:
         return {r[0]: (f"Nhà đầu tư #{int(r[1])}" if r[3] else r[2]) for r in rows}
 
     def avatars(self, users: list[str]) -> dict[str, dict[str, Any]]:
-        """Nhân vật đã lưu của các người dùng (người chưa tạo không có trong kết quả)."""
+        """Nhân vật đã lưu của các người dùng (người chưa tạo không có trong kết quả). Huy chương đang đeo thêm
+        `medal_kind` (cup, silver, bronze, honor); huy chương không còn hợp lệ (bị loại) thì bỏ."""
         if not users:
             return {}
         with self._connect() as c:
             rows = c.execute(f"SELECT user_key, data FROM contest_avatars WHERE user_key IN "
                              f"({', '.join('?' * len(users))})", tuple(users)).fetchall()
-        return {r[0]: json.loads(r[1]) for r in rows}
+        out = {r[0]: json.loads(r[1]) for r in rows}
+        kinds: dict[str, dict[str, str]] = {}
+        for u, data in out.items():
+            code = data.get("medal")
+            if not code:
+                continue
+            if code not in kinds:
+                kinds[code] = self._medal_kinds(code)
+            kind = kinds[code].get(u)
+            if kind:
+                data["medal_kind"] = kind
+            else:
+                data.pop("medal", None)
+        return out
+
+    def _medal_kinds(self, code: str) -> dict[str, str]:
+        """Loại huy chương theo người thắng của một giải (rỗng khi không có giải này)."""
+        from wyckoff.ceremony_show import medal_kind
+        from wyckoff.contest_awards import prize_labels
+
+        try:
+            rows = self.prize_rows(code)
+        except ContestError:
+            return {}
+        return {u: medal_kind(lb) for u, lb in prize_labels([p.award for p in rows]).items()}
+
+    def medal_kind(self, code: str, user: str) -> str | None:
+        """Huy chương của một người ở một giải (cup, silver, bronze, honor), không nhận giải thì None."""
+        return self._medal_kinds(code).get(user)
+
+    def medals(self, user: str) -> list[dict[str, Any]]:
+        """Huy chương của một người: mỗi giải mình có tên trong danh sách nhận giải, mới nhất trước."""
+        from wyckoff.ceremony_show import MEDAL_NAMES
+
+        with self._connect() as c:
+            codes = [r[0] for r in c.execute(
+                "SELECT c.code FROM contest_prizes p JOIN contests c ON c.id = p.contest_id WHERE p.user_key = ? "
+                "ORDER BY c.start_day DESC", (user,)).fetchall()]
+        out = []
+        for code in codes:
+            kind = self._medal_kinds(code).get(user)
+            if kind:
+                ct = self._require(code)
+                out.append({"code": code, "contest": ct.name, "kind": kind, "name": MEDAL_NAMES[kind]})
+        return out
 
     def nicknames(self) -> dict[str, str]:
         """Biệt danh gốc theo người dùng (kể cả biệt danh bị ẩn), chỉ cho admin."""

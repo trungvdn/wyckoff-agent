@@ -3,6 +3,8 @@
 // Module này nhập three trực tiếp: chỉ nạp bằng `import()` trong component client để không vào bundle của trang khác.
 import * as THREE from "three";
 import { AVATAR_PALETTE, type Avatar } from "@/lib/avatar";
+import { MEDAL_STYLE } from "@/lib/ceremony";
+import type { MedalKind } from "@/lib/types";
 
 export type Pose = "idle" | "wave" | "clap" | "cup";
 
@@ -11,6 +13,8 @@ export interface AvatarRig {
   head: THREE.Group;
   arms: [THREE.Group, THREE.Group];
   cup: THREE.Group;
+  /** Chỗ đeo huy chương trên ngực; `wearMedal` thay nội dung */
+  medal: THREE.Group;
   dispose: () => void;
 }
 
@@ -37,6 +41,61 @@ export function nameTag(text: string, win = false): THREE.Sprite {
   s.scale.set(1.3, 0.3, 1);
   s.renderOrder = 9;
   return s;
+}
+
+/** Huy chương: dải đeo hình chữ V và mặt tròn có ngôi sao; `cup` là huy chương vàng lớn hơn (người đứng đầu còn cầm cúp). */
+export function buildMedal(kind: MedalKind): THREE.Group {
+  const st = MEDAL_STYLE[kind];
+  const g = new THREE.Group();
+  const ribbon = std(st.ribbon, { roughness: 0.7 });
+  for (const s of [-1, 1]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.3, 0.015), ribbon);
+    band.position.set(s * 0.07, 0.14, 0);
+    band.rotation.z = s * 0.45;
+    g.add(band);
+  }
+  const metal = std(st.metal, { metalness: 0.55, roughness: 0.3, emissive: st.metal, emissiveIntensity: 0.12 });
+  const r = kind === "cup" ? 0.11 : 0.09;
+  const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.025, 24), metal);
+  disc.rotation.x = Math.PI / 2;
+  g.add(disc);
+  const star = new THREE.Shape();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const rr = i % 2 ? r * 0.28 : r * 0.62;
+    if (i) star.lineTo(Math.cos(a) * rr, -Math.sin(a) * rr);
+    else star.moveTo(Math.cos(a) * rr, -Math.sin(a) * rr);
+  }
+  const face = new THREE.Mesh(new THREE.ShapeGeometry(star), std(0xffffff, { metalness: 0.3, roughness: 0.4, emissive: st.metal, emissiveIntensity: 0.3 }));
+  face.position.z = 0.014;
+  g.add(face);
+  return g;
+}
+
+function disposeTree(root: THREE.Object3D) {
+  root.traverse((o) => {
+    if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
+      o.geometry.dispose();
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        (m as THREE.SpriteMaterial).map?.dispose();
+        m.dispose();
+      }
+    }
+  });
+}
+
+/** Đeo (hoặc tháo khi `kind` null) huy chương lên nhân vật */
+export function wearMedal(rig: AvatarRig, kind: MedalKind | null | undefined): void {
+  for (const c of [...rig.medal.children]) {
+    rig.medal.remove(c);
+    disposeTree(c);
+  }
+  if (kind) rig.medal.add(buildMedal(kind));
+}
+
+export function buildTrophy(): THREE.Group {
+  return trophy();
 }
 
 function trophy(): THREE.Group {
@@ -149,30 +208,30 @@ export function buildAvatar(a: Avatar, name?: string, opts: { win?: boolean } = 
   cup.visible = false;
   g.add(cup);
 
+  const medal = new THREE.Group();
+  medal.position.set(0, 0.66, 0.37);
+  medal.rotation.x = -0.25;
+  medal.scale.setScalar(1.4);
+  g.add(medal);
+
   if (name) {
     const tag = nameTag(name, opts.win);
     tag.position.y = 2.05;
     g.add(tag);
   }
 
-  return {
+  const rig: AvatarRig = {
     group: g,
     head,
     arms,
     cup,
+    medal,
     dispose() {
-      g.traverse((o) => {
-        if (o instanceof THREE.Mesh || o instanceof THREE.Sprite) {
-          o.geometry.dispose();
-          const mats = Array.isArray(o.material) ? o.material : [o.material];
-          for (const m of mats) {
-            (m as THREE.SpriteMaterial).map?.dispose();
-            m.dispose();
-          }
-        }
-      });
+      disposeTree(g);
     },
   };
+  if (a.medal_kind) wearMedal(rig, a.medal_kind);
+  return rig;
 }
 
 /** Đặt tư thế theo thời gian `t` (giây từ lúc bắt đầu động tác); `idle` là đứng yên, tay thả. */
