@@ -18,7 +18,7 @@ from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import MAX_RULES, Balance, Order, OrderNotFound, OrderRejected, PaperStore
+from wyckoff.paper.store import MAX_RULES, AccountClosed, Balance, Order, OrderNotFound, OrderRejected, PaperStore
 from wyckoff.portfolio import Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
@@ -87,14 +87,20 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None]) -
             "positions": rows}
 
 
-def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock: Callable[[], datetime],
+def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConfig, clock: Callable[[], datetime],
                  holidays: frozenset[date], bars: Callable[[str], list[dict[str, Any]]],
                  closes: CloseSource, secdef: Callable[[], SecdefSource],
                  throttle: Callable[[str, int, int, str], None], current_user: Callable[[], str],
                  clean_symbol: Callable[[str], str], rule_bars: RuleBars, catalog: Callable[[], list[dict[str, Any]]],
                  sma_periods: tuple[int, int], check_rule: CheckRule, rule_side: Callable[[str, str | None], str],
-                 csv_file: Callable[[bytes, str], Response]) -> APIRouter:
+                 csv_file: Callable[[bytes, str], Response],
+                 accounts: Callable[[], list[dict[str, Any]]] = lambda: []) -> APIRouter:
+    """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
+    Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409."""
     r = APIRouter()
+
+    def closed(exc: AccountClosed) -> HTTPException:
+        return HTTPException(409, str(exc))
 
     def rule_state(sym: str, bal: Balance, rules: list[Rule]) -> dict[str, Any]:
         """Trạng thái quy tắc của một mã; không có quy tắc thì không tải giá. Mã lỗi dữ liệu thì chỉ có tên quy tắc."""
@@ -121,9 +127,12 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
             raise HTTPException(422, str(exc)) from None
 
     @r.get("/api/paper")
-    def paper_overview() -> dict[str, Any]:
-        mine, now = my_store(), clock()
-        acc = mine.account(now)
+    def paper_overview(account: str | None = None) -> dict[str, Any]:
+        mine, now = my_store(account), clock()
+        try:
+            acc = mine.account(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
         mine.log_event("open", now)
         bal = mine.balance(now)
         orders = mine.orders(limit=100)
@@ -136,7 +145,8 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
             mine_rules = [x for x in rules if x.symbol == row["symbol"]]
             state = rule_state(row["symbol"], bal, mine_rules) if row["quantity"] else None
             row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT)
-        return {**out, "account": asdict(acc), "resets": mine.resets(),
+        contest = next((a for a in accounts() if a["code"] == account), None) if account else None
+        return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "config": {"fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct, "liquidity_pct": cfg.liquidity_pct,
                            "max_open_orders": cfg.max_open_orders, "settle_days": cfg.settle_days,
@@ -147,37 +157,42 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
         return _quote_dict(get_quote(clean_symbol(symbol), kind))
 
     @r.post("/api/paper/orders/check")
-    def paper_check(body: PaperOrderBody) -> dict[str, Any]:
+    def paper_check(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
         q = get_quote(clean_symbol(body.symbol), body.kind)
-        check = my_store().check(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
-                                 ref_k=q.ref_k, now=clock())
+        try:
+            check = my_store(account).check(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
+                                     ref_k=q.ref_k, now=clock())
+        except AccountClosed as exc:
+            raise closed(exc) from None
         return {"checks": check.checks, "ok": check.ok, "lock_vnd": check.lock_vnd, "lock_shares": check.lock_shares,
                 "quote": _quote_dict(q)}
 
     @r.post("/api/paper/orders", status_code=201)
-    def paper_place(body: PaperOrderBody) -> dict[str, Any]:
+    def paper_place(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
         throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
         q = get_quote(clean_symbol(body.symbol), body.kind)
-        mine, now = my_store(), clock()
+        mine, now = my_store(account), clock()
         try:
             o = mine.place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity, ref_k=q.ref_k, now=now)
         except OrderRejected as exc:
             raise HTTPException(422, str(exc)) from None
+        except AccountClosed as exc:
+            raise closed(exc) from None
         mine.log_event("order", now)
         return _order_dict(o)
 
     @r.delete("/api/paper/orders/{order_id}")
     def paper_cancel(order_id: int) -> dict[str, Any]:
         try:
-            return _order_dict(my_store().cancel(order_id, clock()))
+            return _order_dict(my_store(None).cancel(order_id, clock()))   # lệnh tìm theo id và người dùng
         except OrderNotFound:
             raise HTTPException(404, "Không có lệnh này.") from None
         except ValueError as exc:      # lệnh đã đóng hoặc đã hủy
             raise HTTPException(409, str(exc)) from None
 
     @r.get("/api/paper/orders")
-    def paper_orders(status: Literal["all", "open", "done"] = "all") -> dict[str, Any]:
-        orders = my_store().orders(limit=500)
+    def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:
+        orders = my_store(account).orders(limit=500)
         if status == "open":
             orders = [o for o in orders if o.status == "pending"]
         elif status == "done":
@@ -185,32 +200,38 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
         return {"orders": [_order_dict(o) for o in orders]}
 
     @r.get("/api/paper/history")
-    def paper_history() -> dict[str, Any]:
-        mine, now = my_store(), clock()
-        acc = mine.account(now)
+    def paper_history(account: str | None = None) -> dict[str, Any]:
+        mine, now = my_store(account), clock()
+        try:
+            acc = mine.account(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
         bal = mine.balance(now)
         realized = [{"symbol": s, "realized_vnd": p.realized_vnd} for s, p in sorted(bal.positions.items())
                     if p.realized_vnd]
-        return {"account": asdict(acc), "ledger": mine.ledger(), "fills": [asdict(f) for f in mine.fills()],
+        return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in mine.fills()],
                 "realized": realized, "realized_total": sum(x["realized_vnd"] for x in realized)}
 
     @r.post("/api/paper/reset")
     def paper_reset(body: PaperConfirm) -> dict[str, Any]:
-        mine, now = my_store(), clock()
+        mine, now = my_store(None), clock()   # chỉ tài khoản tập luyện
         acc = mine.reset(now)
         mine.log_event("reset", now)
         return {"account": asdict(acc), "resets": mine.resets()}
 
     # Quy tắc bán (#85 bước 6): gắn với mã trong tài khoản ảo đang mở; đặt lại vốn thì bắt đầu trống
     @r.get("/api/paper/rules/{symbol}")
-    def paper_rules(symbol: str) -> dict[str, Any]:
+    def paper_rules(symbol: str, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(symbol)
-        mine, now = my_store(), clock()
-        state = rule_state(sym, mine.balance(now), mine.rules(now, sym))
+        mine, now = my_store(account), clock()
+        try:
+            state = rule_state(sym, mine.balance(now), mine.rules(now, sym))
+        except AccountClosed as exc:
+            raise closed(exc) from None
         return {"symbol": sym, **state, "max": MAX_RULES, "catalog": price_catalog(catalog())}
 
     @r.post("/api/paper/rules", status_code=201)
-    def paper_add_rule(body: PaperRuleBody) -> dict[str, Any]:
+    def paper_add_rule(body: PaperRuleBody, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(body.symbol)
         if body.kind not in PRICE_KINDS:
             raise HTTPException(422, "Loại quy tắc này chưa dùng được ở Đầu tư giả lập (cần dữ liệu cấu trúc hoặc chỉ số).")
@@ -218,33 +239,38 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
         rule = Rule(0, sym, body.kind, value, rule_side(body.kind, body.side), False, body.vol_min, body.min_sessions,
                     body.period)
         try:
-            return asdict(my_store().add_rule(rule, clock()))
+            return asdict(my_store(account).add_rule(rule, clock()))
+        except AccountClosed as exc:
+            raise closed(exc) from None
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
     @r.delete("/api/paper/rules/{rule_id}", status_code=204)
     def paper_delete_rule(rule_id: int) -> None:
-        if not my_store().delete_rule(rule_id):
+        if not my_store(None).delete_rule(rule_id):   # quy tắc tìm theo id và người dùng
             raise HTTPException(404, "Không có quy tắc này.")
 
     # Xuất CSV (#66): chỉ tài khoản ảo đang mở của người đang đăng nhập; tên file không có dữ liệu
     @r.get("/api/paper/export/orders")
-    def paper_export_orders() -> Response:
-        return csv_file(paper_orders_csv(my_store().orders(limit=10_000)), "dau-tu-gia-lap-so-lenh")
+    def paper_export_orders(account: str | None = None) -> Response:
+        return csv_file(paper_orders_csv(my_store(account).orders(limit=10_000)), "dau-tu-gia-lap-so-lenh")
 
     @r.get("/api/paper/export/fills")
-    def paper_export_fills() -> Response:
-        return csv_file(paper_fills_csv(list(reversed(my_store().fills()))), "dau-tu-gia-lap-lenh-khop")
+    def paper_export_fills(account: str | None = None) -> Response:
+        return csv_file(paper_fills_csv(list(reversed(my_store(account).fills()))), "dau-tu-gia-lap-lenh-khop")
 
     @r.get("/api/paper/chart/{symbol}")
-    def paper_chart(symbol: str) -> dict[str, Any]:
+    def paper_chart(symbol: str, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(symbol)
         try:
             rows = bars(sym)[-CHART_BARS:]
         except Exception as exc:  # noqa: BLE001 - mã không có dữ liệu
             raise HTTPException(404, f"Chưa có dữ liệu giá của {sym}.") from exc
-        mine, now = my_store(), clock()
-        bal = mine.balance(now)
+        mine, now = my_store(account), clock()
+        try:
+            bal = mine.balance(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
         pos = bal.positions.get(sym)
         fills = [{"session_date": f.session_date, "side": f.side, "price": f.price, "quantity": f.quantity,
                   "filled_at": f.filled_at} for f in mine.fills() if f.symbol == sym]
@@ -257,5 +283,10 @@ def paper_router(*, my_store: Callable[[], PaperStore], cfg: PaperConfig, clock:
             q = None
         return {"symbol": sym, "bars": [{k: b[k] for k in ("t", "o", "h", "l", "c", "v")} for b in rows],
                 "fills": fills, "pending": pending, "avg_cost": pos.avg_cost_k if pos else None, "quote": q}
+
+    @r.get("/api/paper/accounts")
+    def paper_accounts() -> dict[str, Any]:
+        """Ô chọn tài khoản (#86): Tập luyện và các giải đang tham gia (cả giải đã kết thúc, chỉ xem)."""
+        return {"accounts": accounts()}
 
     return r

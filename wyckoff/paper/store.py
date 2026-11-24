@@ -287,23 +287,26 @@ class PaperStore:
 
     Mặc định là tài khoản tập luyện. `in_contest(id, last_session)` trả store của tài khoản giải (#86): cùng đặt, hủy,
     khớp, số dư; không tự tạo (tạo khi tham gia, `wyckoff/contests.py`), không đặt lại vốn, không nhận lệnh thuộc phiên
-    sau `last_session`, đã đóng thì chỉ xem."""
+    trước `first_session` hay sau `last_session`, đã đóng thì chỉ xem."""
 
     def __init__(self, db: Database, user: str, cfg: PaperConfig, holidays: Iterable[date] = (), *,
-                 contest_id: int | None = None, last_session: date | None = None) -> None:
+                 contest_id: int | None = None, last_session: date | None = None,
+                 first_session: date | None = None) -> None:
         self.db = db
         self.user = user
         self.cfg = cfg
         self.holidays = frozenset(holidays)
         self.contest_id = contest_id
         self.last_session = last_session
+        self.first_session = first_session
 
     def for_user(self, user: str) -> "PaperStore":
         return PaperStore(self.db, user, self.cfg, self.holidays, contest_id=self.contest_id,
-                          last_session=self.last_session)
+                          last_session=self.last_session, first_session=self.first_session)
 
-    def in_contest(self, contest_id: int, last_session: date) -> "PaperStore":
-        return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session)
+    def in_contest(self, contest_id: int, last_session: date, first_session: date | None = None) -> "PaperStore":
+        return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session,
+                          first_session=first_session)
 
     def practice(self) -> "PaperStore":
         return PaperStore(self.db, self.user, self.cfg, self.holidays)
@@ -437,8 +440,9 @@ class PaperStore:
         Không qua kiểm tra thì `OrderRejected` (kèm từng dòng kiểm tra)."""
         symbol, exchange = symbol.upper(), exchange.upper()
         session = session_for(now, exchange, kind, self.holidays)
-        if self.last_session is not None and session.day > self.last_session:
-            raise AccountClosed("Lệnh thuộc phiên sau phiên cuối của giải.")
+        issue = self._window_issue(session.day)
+        if issue:
+            raise AccountClosed(issue)
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
@@ -457,6 +461,14 @@ class PaperStore:
                  ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now)))
             return self._get(c, oid)
 
+    def _window_issue(self, day: date) -> str | None:
+        """Tài khoản giải: lệnh thuộc phiên ngoài thời gian giải thì không nhận (tài khoản tập luyện luôn None)."""
+        if self.last_session is not None and day > self.last_session:
+            return "Lệnh thuộc phiên sau phiên cuối của giải."
+        if self.first_session is not None and day < self.first_session:
+            return f"Giải bắt đầu từ phiên {self.first_session:%d/%m/%Y}, lệnh trước đó chưa nhận."
+        return None
+
     def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
                quantity: int, ref_k: float, now: datetime) -> OrderCheck:
         bal = self._balance(c, acc, now)
@@ -469,11 +481,17 @@ class PaperStore:
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
               ref_k: float, now: datetime) -> OrderCheck:
-        """Kiểm tra lệnh như `place` nhưng không lưu (nút Kiểm tra lệnh của form)."""
+        """Kiểm tra lệnh như `place` nhưng không lưu (nút Kiểm tra lệnh của form). Tài khoản giải thêm dòng Thời gian
+        giải khi lệnh thuộc phiên ngoài giải hoặc giải đã kết thúc."""
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
-            return self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now)
+            result = self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now)
+        issue = ("Giải đã kết thúc, tài khoản giải chỉ còn xem." if acc.closed_at is not None
+                 else self._window_issue(session_for(now, exchange.upper(), kind, self.holidays).day))
+        if issue:
+            result.checks.insert(0, {"name": "contest", "label": "Thời gian giải", "status": "fail", "detail": issue})
+        return result
 
     def _get(self, c: Conn, oid: int) -> Order:
         r = c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ? AND user_key = ?", (oid, self.user)).fetchone()

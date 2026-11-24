@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script) xong ngày 24/11/2026. Chưa có API, giao diện, thẻ chia sẻ, trao thưởng, nên giải chưa mở cho người dùng.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script) và bước 5 (API, giao diện) xong ngày 24/11/2026. Chưa có thẻ chia sẻ, trao thưởng, lịch chạy, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -37,7 +37,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 - Cần biệt danh trước khi tham gia. Phiên chơi thử (#88) không tham gia được.
 - Tham gia thì hệ thống tạo một tài khoản ảo 100.000.000 đồng riêng cho giải (`contests.capital` trong `config/contests.yaml`; mỗi tháng chỉ cấp một lần, không nạp thêm): bảng `paper_accounts` thêm cột `contest_id` (trống là tài khoản tập luyện của #85). Tài khoản tập luyện không đổi.
 - Không đặt lại vốn được trong giải. Rời giải thì không xóa dữ liệu, chỉ bỏ khỏi bảng xếp hạng. Vào lại thì dùng lại tài khoản cũ, không cấp vốn mới.
-- Code: `PaperStore.in_contest(id, phiên cuối)` dùng chung đặt, hủy, khớp, số dư của #85. Lệnh thuộc phiên sau phiên cuối bị từ chối (`AccountClosed`).
+- Code: `PaperStore.in_contest(id, phiên cuối, phiên đầu)` dùng chung đặt, hủy, khớp, số dư của #85. Lệnh thuộc phiên trước phiên đầu hoặc sau phiên cuối bị từ chối (`AccountClosed`, API trả 409); nút Kiểm tra lệnh báo trước bằng dòng Thời gian giải.
 - Cùng quy tắc đặt lệnh, khớp lệnh, phí, thuế, T+2 với #85. Trên giao diện có ô chọn tài khoản: Tập luyện / Giải tháng 12/2026.
 - Hết giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh), cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.
 
@@ -60,7 +60,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 Người chưa đủ điều kiện vẫn có hạng trên bảng, kèm ghi chú "Chưa đủ điều kiện nhận giải"; giải chuyển cho người kế tiếp đủ điều kiện.
 
-**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm: OMS cần giá đóng cửa để tính tổng tài sản, làm cùng bước 5.
+**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm (bước 5 để lại): OMS cần giá đóng cửa để tính tổng tài sản; làm khi cần trước lúc mở giải.
 
 **Mã tăng trần, giảm sàn:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua ở giá trần không khớp; đối xứng với giá sàn cho lệnh bán. Quy tắc này thêm vào bộ khớp của #85 (khớp một phần khi giá chạm đúng giá đặt) để không lợi dụng được.
 
@@ -106,22 +106,36 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 |---|---|---|
 | Giải đấu | `/giai-dau` | Mục menu riêng: giải đang diễn ra, sắp mở, đã qua; nút Tham gia |
 | Chi tiết giải | `/giai-dau/<mã giải>` | Bảng xếp hạng top 100, dòng của mình, ROI theo phiên của mình, giải thưởng, thể lệ, nút Tạo thẻ chia sẻ |
+| Thể lệ | `/giai-dau/the-le` | Văn bản `config/legal/the-le-giai-dau.md` (bản nháp, có phiên bản) |
 | Thẻ chia sẻ | `/chia-se/<token>` | Trang công khai: thẻ thành tích, nút "Tham gia giải tháng sau" dẫn tới đăng ký |
 
 **Mục menu riêng, đặt lệnh vẫn ở Đầu tư giả lập:**
 
 - "Giải đấu" là mục menu ngang hàng Đầu tư giả lập, đặt ngay sau nó. Trang Giải đấu chỉ để xem: bảng xếp hạng, giải thưởng, thể lệ, thẻ chia sẻ, và sau này logo nhà tài trợ (giai đoạn C). Tách khỏi trang tập luyện để người mới không bị bảng xếp hạng đẩy sang tâm lý đua ROI, và để người đến từ link chia sẻ thấy ngay giải.
 - Không có form lệnh hay sổ lệnh riêng cho giải. Các trang Tổng quan, Sổ lệnh, Lịch sử của #85 có ô chọn tài khoản (Tập luyện / giải đang tham gia). Nút "Giao dịch trong giải" ở trang Giải đấu mở `/dau-tu-gia-lap?tai-khoan=<mã giải>`, chọn sẵn tài khoản giải.
-- Mục menu chỉ hiện khi có giải Sắp mở hoặc Đang diễn ra, hoặc khi người dùng đã từng tham gia một giải; không thì ẩn, để không có trang trống trong lúc chưa đủ điều kiện mở giải. Cùng cách mục Sổ lệnh chỉ hiện khi bật đặt lệnh (#71). Menu có 9 mục; màn hẹp xếp 3 hàng 3 cột.
+- Mục menu chỉ hiện khi có giải Sắp mở hoặc Đang diễn ra, hoặc khi người dùng đã từng tham gia một giải; không thì ẩn, để không có trang trống trong lúc chưa đủ điều kiện mở giải. Cùng cách mục Sổ lệnh chỉ hiện khi bật đặt lệnh (#71). Khi hiện, menu có 8 mục (màn hẹp hai hàng bốn tab, từ 640px một hàng tám cột); người chơi thử không có mục này.
+
+**Đã làm (bước 5, 24/11/2026):**
+
+- `/giai-dau` (`web/components/contests/ContestsView.tsx`): thẻ từng giải Sắp mở, Đang diễn ra với hạng, ROI, số phiên có lệnh của mình (đã tham gia) hoặc câu giải thưởng và nút Tham gia; giải đã qua thành bảng; dòng "Tiền ảo, không phải lợi nhuận thực".
+- Hộp Tham gia (`JoinContest.tsx`): ô biệt danh khi chưa có, hộp tích đồng ý thể lệ kèm link và phiên bản; thể lệ vừa đổi thì API trả 409 và người dùng đọc lại.
+- `/giai-dau/<mã giải>` (`ContestDetailView.tsx`): bảng Hạng, Biệt danh, ROI, Phiên có lệnh (nhãn Chưa đủ ĐK), dòng của mình tô nền, ngoài top 100 thì thêm dòng "…" rồi dòng của mình kèm phân vị; đường ROI theo phiên và sụt giảm lớn nhất của mình; bảng giải thưởng; Rời giải qua hộp xác nhận.
+- Ô chọn tài khoản (`web/components/paper/PaperAccount.tsx`) trên hàng tab của `/dau-tu-gia-lap`: Tập luyện và các giải đã tham gia, tài khoản nằm trên URL `?tai-khoan=<mã giải>` và đi theo tab. Tài khoản giải ẩn nút Đặt lại vốn; giải đã kết thúc thay form lệnh bằng dòng "chỉ còn xem".
 
 ## API
 
+Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nhập, không phân gói; phiên chơi thử nhận 401 `trial_limited`.
+
 | Route | Việc |
 |---|---|
-| `GET /api/contests` | Danh sách giải, trạng thái tham gia của mình |
-| `GET /api/contests/{id}` | Thông tin giải, top 100, dòng của mình |
-| `POST /api/contests/{id}/join` | Tham gia (cần đã đồng ý thể lệ và có biệt danh) |
-| `PUT /api/contests/profile` | Đặt, đổi biệt danh |
+| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version` |
+| `GET /api/contests/rules` | Thể lệ: `title`, `version`, `updated`, `body` (Markdown) |
+| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất), ROI theo phiên của mình (`history`); 404 không có giải |
+| `POST /api/contests/{mã}/join` | `{accept_rules: true, rules_version}`; 409 thể lệ đã đổi, 422 chưa có biệt danh, ngoài thời gian đăng ký, tài khoản chưa đủ điều kiện |
+| `POST /api/contests/{mã}/leave` | `{confirm: true}`: rời giải, giữ tài khoản và lệnh |
+| `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
+| `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
+| `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
 | `POST /api/contests/{id}/share`, `DELETE /api/share/{token}` | Tạo, thu hồi thẻ chia sẻ |
 | `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ |
 | `GET /api/admin/contests/{id}`, `POST /api/admin/contests/{id}/prizes` | Admin: danh sách người thắng, trao thưởng (`{confirm: true}`) |
@@ -134,7 +148,7 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 | 2. Xử lý quyền cho tài khoản ảo | Dữ liệu sự kiện quyền, cộng tiền, cổ phiếu vào tài khoản #85; làm cùng hoặc ngay sau #85. Xong ngày 24/11/2026: không có nguồn sự kiện quyền nên bù tiền theo giá đã điều chỉnh của `cache/` (`wyckoff/paper/rights.py`, bảng `paper_marks`, `paper_rights`), chạy trong `scripts/paper_match.py`; `tests/test_paper_rights.py` |
 | 3. Lõi giải | `wyckoff/contests.py`: migration, tạo giải, tham gia, xếp hạng (ROI, sụt giảm, phân vị), điều kiện nhận giải, chọn người thắng; test với dữ liệu DEMO, test xếp hạng tái lập được. Xong ngày 24/11/2026: `config/contests.yaml`, `ContestStore` (biệt danh, tham gia, rời, loại, `rank`, `board`, `history`, `close`), điều kiện tài khoản `account_issue_from`; `tests/test_contests.py` |
 | 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM. Script xong ngày 24/11/2026 ([Script](#script)); lịch bật khi mở giải |
-| 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện |
+| 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Xong ngày 24/11/2026 ([Giao diện](#giao-diện), [API](#api)): thể lệ bản nháp `config/legal/the-le-giai-dau.md`, phiên bản đồng ý lưu ở `contest_entries.rules_version`; `tests/test_contest_api.py`. Chưa có test Playwright, chưa làm `max_symbol_weight` |
 | 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở |
 | 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
 

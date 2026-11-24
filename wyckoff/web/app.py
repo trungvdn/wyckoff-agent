@@ -68,7 +68,9 @@ from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
+from wyckoff.contests import ContestStore, load_contest_config, load_rules
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
+from wyckoff.web.contest_routes import contest_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -2027,9 +2029,33 @@ def create_app(settings: Settings | None = None,
     def paper_bars(sym: str) -> list[dict[str, Any]]:
         return store.get(sym, "1D").view["bars"]
 
+    # Giải đấu (#86, docs/contests.md): tài khoản giải dùng chung route /api/paper* qua ?account=<mã giải>
+    contests = ContestStore(db, papers, load_contest_config(), paper_holidays)
+    contest_rules = load_rules()
+    app.state.contests = contests
+
+    def paper_clock() -> datetime:
+        return app.state.paper_clock() if app.state.paper_clock else datetime.now(tz)
+
+    def my_paper(account: str | None) -> PaperStore:
+        if not account:
+            return papers.for_user(current_user())
+        if current_user().startswith("trial:"):
+            raise HTTPException(404, "Không có tài khoản giải này.")
+        try:
+            return contests.account_store(account, current_user())
+        except ValueError:
+            raise HTTPException(404, "Không có tài khoản giải này.") from None
+
+    def my_paper_accounts() -> list[dict[str, Any]]:
+        user = current_user()
+        return [] if user.startswith("trial:") else contests.accounts(user, paper_clock())
+
+    app.include_router(contest_router(store=contests, rules=lambda: contest_rules, clock=paper_clock,
+                                      current_user=current_user, throttle=throttle))
     app.include_router(paper_router(
-        my_store=lambda: papers.for_user(current_user()), cfg=paper_cfg,
-        clock=lambda: app.state.paper_clock() if app.state.paper_clock else datetime.now(tz),
+        my_store=my_paper, accounts=my_paper_accounts, cfg=paper_cfg,
+        clock=paper_clock,
         holidays=paper_holidays, bars=paper_bars, closes=lambda s: view_closes(paper_bars(s)), secdef=paper_secdef,
         throttle=throttle, current_user=current_user, clean_symbol=_symbol,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,

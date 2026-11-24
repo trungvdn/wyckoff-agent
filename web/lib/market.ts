@@ -21,6 +21,20 @@ export const PAPER_HISTORY_HREF = "/dau-tu-gia-lap/lich-su";
 export function isPaperPage(pathname: string): boolean {
   return pathname === PAPER_HREF || pathname.startsWith(`${PAPER_HREF}/`);
 }
+/** Tài khoản đang xem ở Đầu tư giả lập (#86): `?tai-khoan=<mã giải>`, trống là tài khoản tập luyện. */
+export const PAPER_ACCOUNT_PARAM = "tai-khoan";
+export function paperHref(href: string, account?: string | null): string {
+  return account ? `${href}?${PAPER_ACCOUNT_PARAM}=${encodeURIComponent(account)}` : href;
+}
+/** Giải đấu đầu tư giả lập (#86): danh sách giải, chi tiết giải, thể lệ. */
+export const CONTESTS_HREF = "/giai-dau";
+export const CONTEST_RULES_HREF = "/giai-dau/the-le";
+export function contestHref(code: string): string {
+  return `${CONTESTS_HREF}/${encodeURIComponent(code)}`;
+}
+export function isContestPage(pathname: string): boolean {
+  return pathname === CONTESTS_HREF || pathname.startsWith(`${CONTESTS_HREF}/`);
+}
 /** Sổ lệnh DNSE (#20): đặt, sửa, hủy lệnh LO; chỉ admin, máy chủ bật WYCKOFF_DNSE_TRADING. */
 export const ORDER_BOOK_HREF = "/danh-muc/so-lenh";
 /** Trang thuộc Danh mục (/danh-muc và /danh-muc/*): menu trái chỉ mở mục con ở các trang này (#71). */

@@ -2,7 +2,7 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -737,45 +737,56 @@ export function getRealtimeBar(symbol: string, tf: Timeframe, signal?: AbortSign
 }
 
 // ------------------------------------------------------------------ Đầu tư giả lập (#85)
+// `account`: mã giải (#86) để đọc, ghi tài khoản giải; trống là tài khoản tập luyện.
 
-export function getPaper(signal?: AbortSignal) {
-  return request<PaperOverview>(`${base()}/api/paper`, { cache: "no-store", signal });
+/** Thêm `account=<mã giải>` vào đường dẫn API của Đầu tư giả lập. */
+export function withPaperAccount(url: string, account?: string | null) {
+  if (!account) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}account=${enc(account)}`;
+}
+
+export function getPaper(signal?: AbortSignal, account?: string | null) {
+  return request<PaperOverview>(withPaperAccount(`${base()}/api/paper`, account), { cache: "no-store", signal });
+}
+
+export function getPaperAccounts(signal?: AbortSignal) {
+  return request<{ accounts: PaperAccountOption[] }>(`${base()}/api/paper/accounts`, { cache: "no-store", signal });
 }
 
 export function getPaperQuote(symbol: string, kind: PaperKind, signal?: AbortSignal) {
   return request<PaperQuote>(`${base()}/api/paper/quote/${enc(symbol)}?kind=${kind}`, { cache: "no-store", signal });
 }
 
-export function checkPaperOrder(body: PaperOrderInput) {
-  return request<PaperCheck>(`${base()}/api/paper/orders/check`, jsonBody("POST", body));
+export function checkPaperOrder(body: PaperOrderInput, account?: string | null) {
+  return request<PaperCheck>(withPaperAccount(`${base()}/api/paper/orders/check`, account), jsonBody("POST", body));
 }
 
-export function placePaperOrder(body: PaperOrderInput) {
-  return request<PaperOrder>(`${base()}/api/paper/orders`, jsonBody("POST", body));
+export function placePaperOrder(body: PaperOrderInput, account?: string | null) {
+  return request<PaperOrder>(withPaperAccount(`${base()}/api/paper/orders`, account), jsonBody("POST", body));
 }
 
 export function cancelPaperOrder(id: number) {
   return request<PaperOrder>(`${base()}/api/paper/orders/${id}`, { method: "DELETE" });
 }
 
-export function getPaperOrders(status: "all" | "open" | "done" = "all", signal?: AbortSignal) {
-  return request<{ orders: PaperOrder[] }>(`${base()}/api/paper/orders?status=${status}`, { cache: "no-store", signal });
+export function getPaperOrders(status: "all" | "open" | "done" = "all", signal?: AbortSignal, account?: string | null) {
+  return request<{ orders: PaperOrder[] }>(withPaperAccount(`${base()}/api/paper/orders?status=${status}`, account), { cache: "no-store", signal });
 }
 
-export function getPaperHistory() {
-  return request<PaperHistory>(`${base()}/api/paper/history`, { cache: "no-store" });
+export function getPaperHistory(account?: string | null) {
+  return request<PaperHistory>(withPaperAccount(`${base()}/api/paper/history`, account), { cache: "no-store" });
 }
 
 export function resetPaper() {
   return request<{ resets: number }>(`${base()}/api/paper/reset`, jsonBody("POST", { confirm: true }));
 }
 
-export function getPaperRules(symbol: string, signal?: AbortSignal) {
-  return request<PaperRules>(`${base()}/api/paper/rules/${enc(symbol)}`, { cache: "no-store", signal });
+export function getPaperRules(symbol: string, signal?: AbortSignal, account?: string | null) {
+  return request<PaperRules>(withPaperAccount(`${base()}/api/paper/rules/${enc(symbol)}`, account), { cache: "no-store", signal });
 }
 
-export function addPaperRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions = NO_RULE_OPTIONS) {
-  return request<unknown>(`${base()}/api/paper/rules`, jsonBody("POST", { symbol, kind, value, side, ...options }));
+export function addPaperRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions = NO_RULE_OPTIONS, account?: string | null) {
+  return request<unknown>(withPaperAccount(`${base()}/api/paper/rules`, account), jsonBody("POST", { symbol, kind, value, side, ...options }));
 }
 
 export function deletePaperRule(id: number) {
@@ -786,6 +797,33 @@ export function deletePaperRule(id: number) {
 export const PAPER_EXPORT_ORDERS = "/api/paper/export/orders";
 export const PAPER_EXPORT_FILLS = "/api/paper/export/fills";
 
-export function getPaperChart(symbol: string, signal?: AbortSignal) {
-  return request<PaperChartData>(`${base()}/api/paper/chart/${enc(symbol)}`, { cache: "no-store", signal });
+export function getPaperChart(symbol: string, signal?: AbortSignal, account?: string | null) {
+  return request<PaperChartData>(withPaperAccount(`${base()}/api/paper/chart/${enc(symbol)}`, account), { cache: "no-store", signal });
+}
+
+// ------------------------------------------------------------------ Giải đấu (#86)
+
+export function getContests(signal?: AbortSignal) {
+  return request<ContestsOverview>(`${base()}/api/contests`, { cache: "no-store", signal });
+}
+
+export function getContest(code: string, signal?: AbortSignal) {
+  return request<ContestDetail>(`${base()}/api/contests/${enc(code)}`, { cache: "no-store", signal });
+}
+
+export function getContestRules(signal?: AbortSignal) {
+  return request<ContestRules>(`${base()}/api/contests/rules`, { cache: "no-store", signal });
+}
+
+export function setContestNickname(nickname: string) {
+  return request<{ nickname: string; display: string; hidden: boolean }>(`${base()}/api/contests/profile`, jsonBody("PUT", { nickname }));
+}
+
+/** Tham gia giải: gửi kèm phiên bản thể lệ đã đọc; thể lệ đổi thì API trả 409. */
+export function joinContest(code: string, rulesVersion: number) {
+  return request<{ code: string; joined: boolean }>(`${base()}/api/contests/${enc(code)}/join`, jsonBody("POST", { accept_rules: true, rules_version: rulesVersion }));
+}
+
+export function leaveContest(code: string) {
+  return request<{ code: string; joined: boolean }>(`${base()}/api/contests/${enc(code)}/leave`, jsonBody("POST", { confirm: true }));
 }

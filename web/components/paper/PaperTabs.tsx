@@ -4,7 +4,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
-import { PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
+import { PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, paperHref } from "@/lib/market";
+import { usePaperAccount } from "./PaperAccount";
 
 export const PAPER_TABS = [
   { href: PAPER_HREF, label: "Tổng quan" },
@@ -14,6 +15,7 @@ export const PAPER_TABS = [
 
 export function PaperTabs() {
   const pathname = usePathname();
+  const account = usePaperAccount();
   return (
     <nav aria-label="Đầu tư giả lập" className="flex gap-1 overflow-x-auto border-b border-line">
       {PAPER_TABS.map((t) => {
@@ -21,7 +23,7 @@ export function PaperTabs() {
         return (
           <Link
             key={t.href}
-            href={t.href}
+            href={paperHref(t.href, account)}
             aria-current={active ? "page" : undefined}
             className={cx(
               "-mb-px inline-flex h-11 items-center border-b-2 px-4 text-sm whitespace-nowrap transition-colors",

@@ -13,6 +13,7 @@ import { fmtDate } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import { ruleThresholdText } from "@/lib/today";
 import type { PaperRules as PaperRulesData } from "@/lib/types";
+import { usePaperAccount } from "./PaperAccount";
 
 export function PaperRules({ symbol, onChanged }: { symbol: string; onChanged?: () => void }) {
   const [loaded, setLoaded] = useState<{ symbol: string; data: PaperRulesData | null; error: string | null } | null>(null);
@@ -21,16 +22,17 @@ export function PaperRules({ symbol, onChanged }: { symbol: string; onChanged?: 
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const valid = SYMBOL_RE.test(symbol);
+  const account = usePaperAccount();
 
   useEffect(() => {
     if (!valid) return;
     const ctl = new AbortController();
-    getPaperRules(symbol, ctl.signal).then(
+    getPaperRules(symbol, ctl.signal, account).then(
       (d) => setLoaded({ symbol, data: d, error: null }),
       (err: unknown) => { if (!ctl.signal.aborted) setLoaded({ symbol, data: null, error: errMessage(err, "Không tải được quy tắc bán.").message }); },
     );
     return () => ctl.abort();
-  }, [symbol, valid, tick]);
+  }, [symbol, valid, tick, account]);
 
   if (!valid) return null;
   const data = loaded?.symbol === symbol ? loaded.data : null;
@@ -93,7 +95,7 @@ export function PaperRules({ symbol, onChanged }: { symbol: string; onChanged?: 
           costOf={() => null}
           onClose={() => setAdding(false)}
           onSaved={() => { setAdding(false); changed(); }}
-          save={(s, kind, value, side, options) => addPaperRule(s, kind, value, side, options)}
+          save={(s, kind, value, side, options) => addPaperRule(s, kind, value, side, options, account)}
         />
       )}
     </section>

@@ -1781,8 +1781,10 @@ export interface PaperOverview {
   pnl_vnd: number;
   pnl_pct: number | null;
   positions: PaperPosition[];
-  account: { id: number; capital: number; created: string };
+  account: { id: number; capital: number; created: string; contest_id: number | null; closed_at: string | null };
   resets: number;
+  /** Tài khoản giải (#86) khi xem với `?tai-khoan=<mã giải>`; tài khoản tập luyện là null */
+  contest: PaperAccountOption | null;
   /** Lệnh chờ và lệnh đặt, chốt hôm nay */
   orders: PaperOrder[];
   as_of: string;
@@ -1850,3 +1852,80 @@ export interface PaperChartData {
   avg_cost: number | null;
   quote: PaperQuote | null;
 }
+
+// ------------------------------------------------------------------ Giải đấu (#86, /api/contests*)
+
+export type ContestStatus = "upcoming" | "running" | "review" | "awarded";
+
+/** Một tài khoản giải trong ô chọn tài khoản của Đầu tư giả lập (`/api/paper/accounts`). */
+export interface PaperAccountOption {
+  code: string;
+  name: string;
+  status: ContestStatus;
+  closed: boolean;
+  end_day: string;
+}
+
+/** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */
+export interface ContestMine {
+  rank: number;
+  entrants: number;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  active_sessions: number;
+  top_pct: number | null;
+}
+
+export interface ContestInfo {
+  code: string;
+  name: string;
+  open_day: string;
+  start_day: string;
+  end_day: string;
+  capital: number;
+  status: ContestStatus;
+  status_label: string;
+  registration_open: boolean;
+  sessions: number;
+  sessions_done: number;
+  entrants: number;
+  joined: boolean;
+  left: boolean;
+}
+
+export interface ContestPrize { label: string; plan: string; days: number }
+export interface ContestProfile { id: number; nickname: string; hidden: boolean; display: string }
+
+export interface ContestsOverview {
+  contests: (ContestInfo & { me: ContestMine | null })[];
+  /** Hiện mục menu Giải đấu */
+  menu: boolean;
+  profile: ContestProfile | null;
+  prizes: ContestPrize[];
+  min_active_sessions: number;
+  rules_version: number;
+}
+
+/** Một dòng bảng xếp hạng: không có tổng tài sản, mã, lệnh */
+export interface ContestRow {
+  rank: number;
+  nickname: string;
+  roi_pct: number;
+  active_sessions: number;
+  eligible_sessions: boolean;
+  top_pct: number | null;
+}
+
+export interface ContestDetail extends ContestInfo {
+  /** Phiên mới nhất đã xếp hạng */
+  as_of: string | null;
+  rows: ContestRow[];
+  me: (ContestRow & { max_drawdown_pct: number; you: true }) | null;
+  history: { day: string; roi_pct: number; max_drawdown_pct: number; rank: number }[];
+  prizes: ContestPrize[];
+  min_active_sessions: number;
+  profile: ContestProfile | null;
+  rules_version: number;
+}
+
+export interface ContestRules { title: string; version: number; updated: string; body: string }

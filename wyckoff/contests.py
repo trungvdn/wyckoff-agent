@@ -23,13 +23,34 @@ from typing import Any, Callable, Iterable, Iterator
 
 import yaml
 
-from wyckoff.db import Conn, Database, sql_step
+from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.paper.calendar import TZ, is_trading_day, next_trading_day
 from wyckoff.paper.quotes import CloseSource
 from wyckoff.paper.store import PaperStore
 
 ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PATH = ROOT / "config" / "contests.yaml"
+RULES_PATH = ROOT / "config" / "legal" / "the-le-giai-dau.md"
+
+
+@dataclass(frozen=True)
+class RulesDoc:
+    """Thể lệ giải (Markdown có phần đầu YAML như `config/legal/*.md`). Tăng `version` thì người tham gia giải sau phải
+    đồng ý lại."""
+    title: str
+    version: int
+    updated: str
+    body: str
+
+
+def load_rules(path: str | Path = RULES_PATH) -> RulesDoc:
+    text = Path(path).read_text(encoding="utf-8")
+    try:
+        _, head, body = text.split("---", 2)
+        meta = yaml.safe_load(head) or {}
+        return RulesDoc(str(meta["title"]), int(meta["version"]), str(meta["updated"]), body.strip() + "\n")
+    except (ValueError, KeyError, TypeError) as exc:
+        raise ValueError(f"{path} thiếu hoặc sai phần đầu (title, version, updated).") from exc
 
 MIGRATIONS = [
     sql_step(1, "giải đấu đầu tư giả lập: giải, người tham gia, bảng xếp hạng, biệt danh, giải thưởng (#86)",
@@ -86,6 +107,8 @@ MIGRATIONS = [
                  created TEXT NOT NULL,
                  granted_at TEXT,
                  PRIMARY KEY (contest_id, user_key))"""),
+    add_column_step(2, "giải đấu: phiên bản thể lệ người tham gia đã đồng ý (#86 bước 5)", "contest_entries",
+                    "rules_version", "INTEGER NOT NULL DEFAULT 0"),   # 0: vào giải trước khi có thể lệ
 ]
 
 STATUS_LABELS = {"upcoming": "Sắp mở", "running": "Đang diễn ra", "review": "Chờ duyệt", "awarded": "Đã trao thưởng"}
@@ -396,7 +419,7 @@ class ContestStore:
     def account_store(self, code: str, user: str) -> PaperStore:
         """Store Đầu tư giả lập của tài khoản giải (đặt lệnh, số dư, sổ lệnh)."""
         ct = self._require(code)
-        return self.papers.for_user(user).in_contest(ct.id, ct.end_day)
+        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day)
 
     # ------------------------------------------------------------------ biệt danh
 
@@ -456,9 +479,9 @@ class ContestStore:
                           "FROM contest_entries WHERE contest_id = ? AND user_key = ?", (ct.id, user)).fetchone()
         return Entry(int(r[0]), r[1], int(r[2]), r[3], r[4], r[5]) if r else None
 
-    def join(self, code: str, user: str, now: datetime) -> Entry:
+    def join(self, code: str, user: str, now: datetime, rules_version: int | None = None) -> Entry:
         """Tham gia: cần biệt danh, trong thời gian đăng ký. Đã tham gia thì trả như cũ; đã rời thì vào lại cùng tài
-        khoản (không cấp vốn mới). Đồng ý thể lệ do route kiểm tra (`wyckoff/legal.py`)."""
+        khoản (không cấp vốn mới). `rules_version`: phiên bản thể lệ đã đồng ý, route kiểm tra đúng bản hiện hành."""
         ct = self._require(code)
         if user.startswith("trial:"):
             raise ContestError("Phiên chơi thử không tham gia giải được, hãy đăng ký tài khoản.")
@@ -472,11 +495,11 @@ class ContestStore:
         acc = self.papers.for_user(user).open_contest_account(ct.id, ct.capital, now)
         with self._connect(write=True) as c:
             if old is None:
-                c.execute("INSERT INTO contest_entries (contest_id, user_key, account_id, joined_at) VALUES (?, ?, ?, ?) "
-                          "ON CONFLICT DO NOTHING", (ct.id, user, acc.id, _iso(now)))
+                c.execute("INSERT INTO contest_entries (contest_id, user_key, account_id, joined_at, rules_version) "
+                          "VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", (ct.id, user, acc.id, _iso(now), rules_version or 0))
             else:
-                c.execute("UPDATE contest_entries SET left_at = NULL WHERE contest_id = ? AND user_key = ?",
-                          (ct.id, user))
+                c.execute("UPDATE contest_entries SET left_at = NULL, rules_version = GREATEST(rules_version, ?) "
+                          "WHERE contest_id = ? AND user_key = ?", (rules_version or 0, ct.id, user))
         got = self.entry(code, user)
         assert got is not None
         return got
@@ -608,6 +631,61 @@ class ContestStore:
             rows = c.execute("SELECT day, roi_pct, max_drawdown_pct, rank FROM contest_standings WHERE contest_id = ? "
                              "AND user_key = ? ORDER BY day", (ct.id, user)).fetchall()
         return [{"day": r[0], "roi_pct": float(r[1]), "max_drawdown_pct": float(r[2]), "rank": int(r[3])} for r in rows]
+
+    # ------------------------------------------------------------------ tóm tắt cho API (#86 bước 5)
+
+    def contest_view(self, ct: Contest, now: datetime) -> dict[str, Any]:
+        status = ct.status(now)
+        return {"code": ct.code, "name": ct.name, "open_day": ct.open_day.isoformat(),
+                "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
+                "status": status, "status_label": STATUS_LABELS[status],
+                "registration_open": ct.registration_open(now, self.cfg, self.holidays),
+                "sessions": sessions_between(ct.start_day, ct.end_day, self.holidays),
+                "sessions_done": sessions_between(ct.start_day, min(now.astimezone(TZ).date(), ct.end_day),
+                                                  self.holidays) if status != "upcoming" else 0}
+
+    def prize_table(self) -> list[dict[str, Any]]:
+        rows = [{"label": f"Hạng {p.first}" if p.first == p.last else f"Hạng {p.first} – {p.last}", "plan": p.plan,
+                 "days": p.days} for p in self.cfg.prizes]
+        if self.cfg.stable_prize is not None:
+            rows.append({"label": "Giải Ổn định", "plan": self.cfg.stable_prize.plan, "days": self.cfg.stable_prize.days})
+        return rows
+
+    def my_line(self, ct: Contest, user: str) -> dict[str, Any] | None:
+        """Hạng, ROI, phân vị của chính người dùng ở phiên mới nhất đã xếp; chưa có thì None."""
+        mine = next((s for s in self.standings(ct.code) if s.user_key == user), None)
+        if mine is None:
+            return None
+        return {"rank": mine.rank, "entrants": mine.entrants, "roi_pct": mine.roi_pct,
+                "max_drawdown_pct": mine.max_drawdown_pct, "active_sessions": mine.active_sessions,
+                "top_pct": mine.top_pct if mine.entrants >= self.cfg.percentile_min_entrants else None}
+
+    def overview(self, user: str, now: datetime) -> dict[str, Any]:
+        """Danh sách giải cho trang `/giai-dau`: trạng thái, việc tham gia và dòng của mình. `menu`: hiện mục Giải đấu
+        (có giải Sắp mở, Đang diễn ra, hoặc người dùng đã từng tham gia)."""
+        items, joined_any = [], False
+        for ct in self.contests():
+            e = self.entry(ct.code, user)
+            joined = e is not None and e.left_at is None
+            joined_any = joined_any or e is not None
+            entrants = len([x for x in self.entries(ct) if x.left_at is None])
+            items.append({**self.contest_view(ct, now), "entrants": entrants, "joined": joined,
+                          "left": e is not None and e.left_at is not None,
+                          "me": self.my_line(ct, user) if e is not None else None})
+        active = any(x["status"] in ("upcoming", "running") for x in items)
+        return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
+                "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
+
+    def accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
+        """Tài khoản giải của người dùng cho ô chọn tài khoản ở Đầu tư giả lập (đã rời thì không có)."""
+        out = []
+        for ct in self.contests():
+            e = self.entry(ct.code, user)
+            if e is None or e.left_at is not None:
+                continue
+            out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
+                        "end_day": ct.end_day.isoformat()})
+        return out
 
     # ------------------------------------------------------------------ hết giải
 
