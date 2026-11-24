@@ -5,6 +5,7 @@ import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
+import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
@@ -90,14 +91,6 @@ export function Sidebar() {
   const inPaper = isPaperPage(pathname);
   const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   if (isBarePage(pathname)) return null;
-  const signup = (
-    <Link
-      href={SIGNUP_HREF}
-      className="flex h-10 items-center justify-center rounded-lg bg-pos px-4 text-sm font-semibold whitespace-nowrap text-on-pos transition-colors hover:bg-pos-hover"
-    >
-      Đăng ký
-    </Link>
-  );
   return (
     <aside className="flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0 xl:sticky xl:top-0 xl:h-screen xl:w-[220px] xl:flex-none xl:gap-6 xl:border-r xl:px-4 xl:py-6">
       <a
@@ -114,7 +107,7 @@ export function Sidebar() {
           </svg>
           <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
         </Link>
-        {trial ? <span className="xl:hidden">{signup}</span> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
+        {trial ? <TrialAuthLinks className="xl:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
       <nav
         aria-label="Trang"
@@ -194,8 +187,10 @@ export function Sidebar() {
       <div className="mt-auto max-xl:hidden">
         {trial ? (
           <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
-            <p className="m-0 text-[13px] leading-relaxed text-fg-2">Bạn đang chơi thử. Đăng ký miễn phí để giữ danh mục qua ngày mai.</p>
-            {signup}
+            <p className="m-0 text-[13px] leading-relaxed text-fg-2">
+              Bạn đang chơi thử. <Link href={SIGNUP_HREF} className="font-semibold text-pos underline underline-offset-2 hover:text-pos-hover">Đăng ký miễn phí</Link> để giữ danh mục qua ngày mai.
+            </p>
+            <TrialAuthLinks />
           </div>
         ) : (
           <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />

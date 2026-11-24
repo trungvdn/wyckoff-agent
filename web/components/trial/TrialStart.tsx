@@ -71,9 +71,6 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
 
       <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12">
         <section aria-labelledby="trial-title" className="flex flex-col gap-6">
-          <span className="w-fit rounded-full border border-event-dim bg-event-soft px-3 py-1 text-[13px] font-semibold text-event">
-            Miễn phí · Không cần email
-          </span>
           <h1 id="trial-title" className="m-0 text-[32px] leading-[1.15] font-bold tracking-tight text-fg sm:text-[44px]">
             Tập đầu tư chứng khoán với{" "}
             <span className="bg-gradient-to-r from-pos to-event bg-clip-text text-transparent">{fmtMillionWords(capital)} tiền ảo</span>

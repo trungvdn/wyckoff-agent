@@ -406,7 +406,7 @@ Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`
 | Trang | Hành vi |
 |---|---|
 | `/dang-nhap` | Ô Email (nhận cả tên admin), Mật khẩu; link "Quên mật khẩu?" và "Đăng ký" (ẩn khi `signup` là `off`). Chưa xác minh email thì hiện lỗi kèm nút "Gửi lại link xác minh" |
-| `/bat-dau` | Chơi thử (#88): hình minh họa động, ô "Bạn tên là gì?", nút Bắt đầu sang `/dau-tu-gia-lap`. Không có menu trái ([trial.md](trial.md#trang-và-menu)) |
+| `/bat-dau` | Chơi thử (#88): hình minh họa động, link Đăng nhập góc phải, ô "Bạn tên là gì?", nút Bắt đầu sang `/dau-tu-gia-lap`. Không có menu trái ([trial.md](trial.md#trang-và-menu)) |
 | `/dang-ky` | Mã mời (khi `signup` là `invite` và không có phiên chơi thử), Email, Mật khẩu kèm thanh độ dài (từ 10 ký tự), ô đồng ý ba văn bản (mở ở thẻ mới). Nút "Tạo tài khoản" chỉ bấm được khi đủ điều kiện. Xong thì sang màn hình "Kiểm tra email của bạn" với nút gửi lại (mỗi lần cách 60 giây). `signup` là `off` thì báo đăng ký đang đóng |
 | `/xac-minh-email?token=` | Gửi token một lần rồi xóa khỏi thanh địa chỉ. Đúng: "Email đã được xác minh", nút vào app. Sai, đã dùng, hết hạn: "Link không còn hiệu lực" kèm ô xin link mới |
 | `/quen-mat-khau` | Ô Email; luôn báo "Nếu email này có tài khoản, link đặt lại đã được gửi" |
