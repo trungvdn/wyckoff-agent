@@ -1,0 +1,199 @@
+"""Giải đấu đầu tư giả lập (#86 bước 3): lịch giải, biệt danh, tham gia, tài khoản giải, xếp hạng, người thắng."""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pytest
+
+from wyckoff.contests import (ContestConfig, ContestError, ContestStore, NotReady, Row, Standing, load_contest_config,
+                              month_window, nickname_error, order_rows, pick_winners, sessions_between, top_pct)
+from wyckoff.paper.calendar import TZ, load_holidays
+from wyckoff.paper.matching import MinuteBar
+from wyckoff.paper.settings import PaperConfig
+from wyckoff.paper.store import AccountClosed, PaperStore
+
+HOL = load_holidays()
+CFG = load_contest_config()
+D1, D2 = date(2026, 12, 1), date(2026, 12, 2)
+
+
+def at(d: date, hh: int, mm: int = 0) -> datetime:
+    return datetime.combine(d, time(hh, mm), TZ)
+
+
+def bars(day: date, *rows):
+    t0 = at(day, 9, 15)
+    return [MinuteBar(t0 + timedelta(minutes=i), *r) for i, r in enumerate(rows)]
+
+
+@pytest.fixture
+def contests(db):
+    return ContestStore(db, PaperStore(db, "job", PaperConfig(), HOL), CFG, HOL)
+
+
+@pytest.fixture
+def dec(contests):
+    ct, created = contests.create_month(2026, 12, at(date(2026, 11, 20), 8))
+    assert created
+    return ct
+
+
+def joined(contests, user: str, nick: str, now: datetime | None = None):
+    contests.set_nickname(user, nick, now or at(date(2026, 11, 25), 9))
+    return contests.join("2026-12", user, now or at(date(2026, 11, 25), 9))
+
+
+# ---------------------------------------------------------------------- hàm thuần
+
+def test_lich_giai_thang():
+    assert month_window(2026, 12, HOL) == (D1, date(2026, 12, 31))
+    assert sessions_between(D1, date(2026, 12, 7), HOL) == 5        # 1, 2, 3, 4, 7/12
+
+
+def test_config_that_nap_duoc_va_khoa_sai_bao_loi(tmp_path):
+    assert CFG.capital_vnd == 100_000_000 and CFG.prizes[0].plan == "year" and CFG.stable_prize.days == 30
+    bad = tmp_path / "c.yaml"
+    bad.write_text("von: 1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="von"):
+        load_contest_config(bad)
+
+
+@pytest.mark.parametrize("name, ok", [("Lúa_mùa", True), ("song_vang_99", True), ("ab", False), ("có cách", False),
+                                      ("admin_1", False), ("Wyckoff", False), ("SSI_pro", False), ("dm_ok", False),
+                                      ("a" * 21, False)])
+def test_bieu_danh_hop_le(name, ok):
+    assert (nickname_error(name, CFG) is None) is ok
+
+
+def test_sap_hang_bang_roi_thi_sut_giam_thap_hon_dung_tren():
+    rows = [Row("b", "2026-11-26", 0, 5.0, 0, 3.0, 5), Row("a", "2026-11-25", 0, 5.0, 0, 3.0, 5),
+            Row("c", "2026-11-27", 0, 5.0, 0, 1.0, 5), Row("d", "2026-11-20", 0, 7.0, 0, 9.0, 5)]
+    assert [r.user_key for r in order_rows(rows)] == ["d", "c", "a", "b"]
+    assert (top_pct(1, 412), top_pct(37, 412), top_pct(412, 412)) == (1, 9, 100)
+
+
+def test_nguoi_thang_bo_qua_nguoi_chua_du_dieu_kien_va_giai_on_dinh():
+    final = [Standing(u, i, roi, dd, act, 0, 12, 0) for i, (u, roi, dd, act) in enumerate([
+        ("u1", 20.0, 9.0, 6), ("u2", 18.0, 8.0, 3), ("u3", 15.0, 7.0, 5), ("u4", 10.0, 6.0, 5),
+        ("u5", 9.0, 1.0, 5), ("u6", 8.0, 0.5, 5), ("u7", -1.0, 0.0, 5)], start=1)]
+    cfg = ContestConfig(prizes=CFG.prizes[:2])                       # hạng 1 và hạng 2 – 3
+    awards = pick_winners(final, cfg, lambda s: "ít phiên" if s.active_sessions < 5 else None)
+    assert [(a.user_key, a.prize, a.days) for a in awards] == [
+        ("u1", "rank", 365), ("u3", "rank", 90), ("u4", "rank", 90), ("u6", "stable", 30)]   # u7 ROI âm
+
+
+# ---------------------------------------------------------------------- lưu trữ
+
+def test_tao_giai_lap_lai_khong_tao_moi(contests, dec):
+    assert (dec.code, dec.name, dec.open_day, dec.capital) == ("2026-12", "Giải tháng 12/2026", date(2026, 11, 24),
+                                                               100_000_000)
+    again, created = contests.create_month(2026, 12, at(date(2026, 11, 21), 8))
+    assert again.id == dec.id and not created
+    assert dec.status(at(date(2026, 11, 30), 9)) == "upcoming" and dec.status(at(D2, 9)) == "running"
+    assert dec.status(at(date(2027, 1, 4), 9)) == "review"
+
+
+def test_bieu_danh_trung_va_doi_mot_lan_moi_giai(contests, dec):
+    now = at(date(2026, 11, 25), 9)
+    contests.set_nickname("lan", "Lúa_mùa", now)
+    with pytest.raises(ContestError, match="đã có người"):
+        contests.set_nickname("minh", "lúa_MÙA", now)
+    contests.set_nickname("lan", "Lua_moi", now)                    # đổi lần một trong giải
+    with pytest.raises(ContestError, match="một lần"):
+        contests.set_nickname("lan", "Lua_ba", now)
+    contests.hide_nickname("lan")
+    assert contests.profile("lan")["display"].startswith("Nhà đầu tư #")
+
+
+def test_tham_gia_can_bieu_danh_va_dung_thoi_gian(contests, dec):
+    with pytest.raises(ContestError, match="biệt danh"):
+        contests.join("2026-12", "lan", at(date(2026, 11, 25), 9))
+    contests.set_nickname("lan", "Lua_mua", at(date(2026, 11, 20), 9))
+    with pytest.raises(ContestError, match="không nhận"):
+        contests.join("2026-12", "lan", at(date(2026, 11, 23), 9))  # trước ngày mở đăng ký
+    with pytest.raises(ContestError, match="chơi thử"):
+        contests.join("2026-12", "trial:abc", at(date(2026, 11, 25), 9))
+    e = contests.join("2026-12", "lan", at(date(2026, 12, 7), 14))   # vào muộn trong phiên thứ 5
+    assert contests.join("2026-12", "lan", at(date(2026, 12, 8), 9)) == e      # lặp lại trả như cũ
+    contests.set_nickname("minh", "Minh_A", at(date(2026, 12, 8), 9))
+    with pytest.raises(ContestError, match="không nhận"):
+        contests.join("2026-12", "minh", at(date(2026, 12, 8), 9))  # quá phiên thứ 5
+
+
+def test_tai_khoan_giai_rieng_khong_dat_lai_von(contests, dec):
+    joined(contests, "lan", "Lua_mua")
+    acc = contests.account_store("2026-12", "lan")
+    assert acc.balance(at(D1, 8)).cash == 100_000_000
+    assert acc.practice().balance(at(D1, 8)).cash == 100_000_000     # tập luyện vẫn riêng
+    assert acc.account(at(D1, 8)).contest_id == dec.id
+    with pytest.raises(AccountClosed):
+        acc.reset(at(D1, 8))
+    with pytest.raises(AccountClosed, match="phiên cuối"):
+        acc.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(date(2026, 12, 31), 16))
+    with pytest.raises(AccountClosed, match="Chưa tham gia"):
+        contests.account_store("2026-12", "minh").balance(at(D1, 8))
+
+
+def _two_players(contests):
+    joined(contests, "lan", "Lua_mua")
+    joined(contests, "minh", "Minh_A")
+    lan = contests.account_store("2026-12", "lan")
+    lan.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.0, now=at(D1, 8, 30))
+    lan.settle_session(D1, "HPG", bars(D1, (27.2, 27.3, 26.9, 27.0, 50_000)), now=at(D1, 15, 30))
+    return lan
+
+
+def test_xep_hang_roi_sut_giam_va_tai_lap(contests, dec):
+    _two_players(contests)
+    cache = {"HPG": [(D1, 27.5)]}
+    r1 = contests.rank("2026-12", D1, lambda s: cache[s], at(D1, 16, 45), synced_through=D1)
+    assert [(s.user_key, s.rank, s.roi_pct) for s in r1.rows] == [("lan", 1, 0.4595), ("minh", 2, 0.0)]
+    cache["HPG"] = [(D1, 27.5), (D2, 26.0)]
+    r2 = contests.rank("2026-12", D2, lambda s: cache[s], at(D2, 16, 45), synced_through=D2)
+    lan = next(s for s in r2.rows if s.user_key == "lan")
+    assert (lan.rank, lan.roi_pct, lan.max_drawdown_pct, lan.active_sessions) == (2, -1.0405, 1.4931, 1)
+    cache["HPG"] = [(D1, 13.75), (D2, 13.0)]                          # cache điều chỉnh về sau
+    again = contests.rank("2026-12", D2, lambda s: cache[s], at(D2, 17, 0), synced_through=D2)
+    assert not again.created and again.rows == r2.rows               # phiên đã xếp không tính lại
+    board = contests.board("2026-12", "lan")
+    assert board["me"]["rank"] == 2 and board["rows"][0]["nickname"] == "Minh_A"
+    assert board["rows"][0]["top_pct"] is None                       # dưới 50 người thì không hiện phân vị
+    assert not {"total_vnd", "user_key", "symbol"} & set(board["rows"][0]) and "total_vnd" not in board["me"]
+    assert [h["rank"] for h in contests.history("2026-12", "lan")] == [1, 2]
+
+
+def test_chua_xep_hang_khi_con_lenh_cho_hoac_cache_chua_dong_bo(contests, dec):
+    joined(contests, "lan", "Lua_mua")
+    lan = contests.account_store("2026-12", "lan")
+    lan.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(D1, 8, 30))
+    with pytest.raises(NotReady, match="Cache"):
+        contests.rank("2026-12", D1, lambda s: [], at(D1, 15, 30), synced_through=date(2026, 11, 30))
+    with pytest.raises(NotReady, match="lệnh chờ"):
+        contests.rank("2026-12", D1, lambda s: [], at(D1, 15, 30), synced_through=D1)
+    with pytest.raises(ContestError, match="không phải phiên"):
+        contests.rank("2026-12", date(2026, 12, 5), lambda s: [], at(D1, 15, 30), synced_through=D1)
+
+
+def test_ket_thuc_giai_ghi_nguoi_thang_va_tai_khoan_chi_xem(db, dec):
+    from dataclasses import replace
+    contests = ContestStore(db, PaperStore(db, "job", PaperConfig(), HOL), replace(CFG, min_active_sessions=1), HOL)
+    lan = _two_players(contests)
+    end = date(2026, 12, 31)
+    with pytest.raises(ContestError, match="chưa tới"):
+        contests.close("2026-12", at(D2, 16), lambda u: None)
+    lan.place("HPG", "HOSE", "sell", "LO", 29.0, 1_000, ref_k=27.5, now=at(end, 8, 30))
+    lan.settle_session(end, "HPG", bars(end, (27.0, 27.1, 26.9, 27.0, 50_000)), now=at(end, 15, 30))   # không khớp
+    with pytest.raises(NotReady, match="phiên cuối"):
+        contests.close("2026-12", at(end, 16), lambda u: None)
+    cache = {"HPG": [(D1, 27.5), (end, 27.0)]}
+    contests.rank("2026-12", end, lambda s: cache[s], at(end, 16, 45), synced_through=end)
+    issue = lambda u: None if u == "lan" else "Chưa xác minh email"   # noqa: E731
+    preview, _ = contests.close("2026-12", at(end, 17), issue, dry_run=True)
+    assert contests.get("2026-12").closed_at is None and contests.prizes("2026-12") == []
+    awards, expired = contests.close("2026-12", at(end, 17), issue)
+    assert awards == preview and expired == 0
+    assert [(a.user_key, a.prize, a.plan) for a in awards] == [("lan", "rank", "year")]   # minh: không đủ phiên
+    assert contests.prizes("2026-12") == awards and contests.get("2026-12").closed_at is not None
+    with pytest.raises(AccountClosed, match="kết thúc"):
+        lan.place("HPG", "HOSE", "sell", "LO", 27.0, 100, ref_k=27.0, now=at(end, 9))
+    assert lan.balance(at(end, 18)).positions["HPG"].quantity == 1_000          # vẫn xem được
