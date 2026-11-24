@@ -23,7 +23,7 @@ COPY wyckoff ./wyckoff
 # (deploy/wyckoff-scan.timer, deploy/wyckoff-alerts.timer; docs/screener.md, docs/alerts.md)
 # notify_fills.py theo deploy/wyckoff-fills.timer, 2 phút một lần trong phiên (#75, docs/alerts.md#lệnh-dnse-khớp)
 # sync_macro.py theo deploy/wyckoff-macro.timer, check_macro.py thử nguồn vĩ mô bằng tay (#83, docs/macro.md)
-COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py scripts/sync_macro.py scripts/check_macro.py scripts/notify_fills.py ./scripts/
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py scripts/sync_macro.py scripts/check_macro.py scripts/notify_fills.py scripts/paper_match.py scripts/purge_trials.py ./scripts/
 
 USER app
 EXPOSE 8000

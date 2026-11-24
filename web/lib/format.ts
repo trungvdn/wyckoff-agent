@@ -28,6 +28,9 @@ export function fmtMillion(vnd: Num, signed = false): string {
   return `${signed && vnd > 0 ? "+" : ""}${P2.format(vnd / 1e6)} tr`;
 }
 
+/** Số tiền tròn triệu cho chữ lớn: 100000000 -> "100 triệu" (trang Bắt đầu, #88). */
+export const fmtMillionWords = (vnd: Num) => (vnd == null ? "—" : `${P0.format(Math.round(vnd / 1e6))} triệu`);
+
 /** Chi phí LLM (USD, #41): dưới 1 USD lấy 4 chữ số thập phân để không thành 0,00. 0.0123 -> "0,0123 USD". */
 export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 : P2).format(x)} USD`);
 

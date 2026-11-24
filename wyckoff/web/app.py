@@ -68,6 +68,7 @@ from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
+from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -91,7 +92,7 @@ LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_OR
 ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot",
                            "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
-                          WEBHOOK_PATH, *LEGAL_PATHS, *ACCOUNT_PATHS})
+                          WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
 logger = logging.getLogger(__name__)
 # Tài khoản của yêu cầu đang xử lý (middleware đặt), để route đọc mà không phải truyền Request
 _CURRENT_LOGIN: ContextVar[str | None] = ContextVar("current_login", default=None)
@@ -102,6 +103,20 @@ CONSENT_REQUIRED = "consent_required"
 MFA_COOKIE = "wyckoff_mfa"
 MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Dùng được khi bắt buộc hai lớp mà tài khoản chưa bật: xem tài khoản, cài hai lớp, xác nhận lại, cài đặt giao diện
+# Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
+TRIAL_START_PATH = "/api/trial/start"
+TRIAL_PREFIXES = ("/api/paper",)
+TRIAL_READ = frozenset({"/api/market", "/api/macro"})
+TRIAL_READ_PREFIXES = ("/api/macro/series/",)
+TRIAL_LIMITED = "trial_limited"
+
+
+def trial_allows(method: str, path: str) -> bool:
+    if any(path == p or path.startswith(p + "/") for p in TRIAL_PREFIXES):
+        return True
+    return method == "GET" and (path in TRIAL_READ or path.startswith(TRIAL_READ_PREFIXES))
+
+
 MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
                                        "/api/account/mfa/setup", "/api/account/mfa/enable", "/api/auth/reauth"}
 
@@ -125,6 +140,11 @@ class SignupBody(BaseModel):
     password: str = Field(min_length=1, max_length=MAX_PASSWORD_CHARS)
     invite: str = Field(default="", max_length=40)
     versions: dict[str, int]          # phiên bản điều khoản người dùng đồng ý khi đăng ký (#40)
+    confirm: Literal[True]
+
+
+class TrialStart(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
     confirm: Literal[True]
 
 
@@ -474,6 +494,13 @@ def create_app(settings: Settings | None = None,
     app.state.exercises = exercise_banks
     legal_docs = load_docs(settings.legal_operator, settings.legal_contact)
     consents = ConsentStore(db, legal_docs, now=lambda: datetime.now(tz))
+    trials = TrialStore(db, lambda: datetime.now(tz), per_ip=settings.trial_per_ip, per_day=settings.trial_per_day)
+
+    def trial_of(request: Request) -> Trial | None:
+        """Phiên chơi thử còn hạn của yêu cầu; None khi máy chủ không bật chơi thử hoặc chưa bật đăng nhập."""
+        if not (auth.enabled and settings.trial_enabled):
+            return None
+        return trials.get(request.cookies.get(TRIAL_COOKIE))
     app.state.consents = consents
     app.state.gateway = gateway
     mailer: Mailer = mailer_override or make_mailer(settings.smtp_host, settings.smtp_port, settings.smtp_user,
@@ -608,7 +635,14 @@ def create_app(settings: Settings | None = None,
         if auth.enabled and path not in PUBLIC_PATHS:
             account = auth.session_account(request.cookies.get(COOKIE_NAME))
             if account is None:
-                return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+                trial = trial_of(request)
+                if trial is None:
+                    return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
+                if not trial_allows(request.method, path):
+                    return JSONResponse({"detail": "Đăng ký tài khoản miễn phí để dùng mục này.", "code": TRIAL_LIMITED},
+                                        status_code=401)
+                _CURRENT_LOGIN.set(trial.user_key)   # chơi thử: không cần đồng ý văn bản, không có gói
+                return await call_next(request)
             _CURRENT_LOGIN.set(account.login)
             # Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành: chỉ mở các route văn bản và đồng ý
             if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
@@ -654,8 +688,12 @@ def create_app(settings: Settings | None = None,
         return {"status": "ok", "llm": client is not None, "llm_reason": reason or None,
                 "default_symbol": settings.default_symbol, "timeframes": list(TIMEFRAMES)}
 
-    def session_view(account: Account | None) -> dict[str, Any]:
+    def session_view(account: Account | None, trial: Trial | None = None) -> dict[str, Any]:
         return {"enabled": auth.enabled, "authenticated": account is not None or not auth.enabled,
+                "trial": {"name": trial.name, "expires": trial.expires} if trial and account is None else None,
+                "trial_enabled": auth.enabled and settings.trial_enabled,
+                # Vốn ảo cho trang Bắt đầu (#88); paper_cfg khai báo ở phần Đầu tư giả lập bên dưới
+                "trial_capital": paper_cfg.capital_vnd if auth.enabled and settings.trial_enabled else None,
                 "username": account.login if account else None,
                 "email": account.email if account else None,
                 "role": account.role if account else None,
@@ -776,7 +814,47 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/auth/session")
     def auth_session(request: Request) -> dict[str, Any]:
-        return session_view(auth.session_account(request.cookies.get(COOKIE_NAME)))
+        account = auth.session_account(request.cookies.get(COOKIE_NAME))
+        return session_view(account, None if account else trial_of(request))
+
+    def clear_trial_cookie(response: Response) -> None:
+        response.delete_cookie(TRIAL_COOKIE, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+
+    def take_trial(trial: Trial, login: str) -> bool:
+        """Chuyển dữ liệu Đầu tư giả lập của phiên chơi thử sang `login` (chỉ khi tài khoản ảo của người đó chưa có lệnh)."""
+        now = datetime.now(tz)
+        mine = papers.for_user(login)
+        if not mine.claim(trial.user_key, now):
+            return False
+        trials.mark_claimed(trial, login)
+        mine.log_event("claim", now)
+        return True
+
+    def claim_on_login(request: Request, response: Response, account: Account) -> dict[str, Any]:
+        """Đăng nhập từ phiên chơi thử: nhận dữ liệu nếu được; phiên chơi thử kết thúc dù nhận được hay không."""
+        trial = trial_of(request)
+        if trial is None:
+            return {}
+        clear_trial_cookie(response)
+        return {"trial_claimed": take_trial(trial, account.login)}
+
+    @app.post(TRIAL_START_PATH)
+    def trial_start(body: TrialStart, request: Request, response: Response) -> dict[str, Any]:
+        """Bắt đầu chơi thử (#88): chỉ cần tên hiển thị. Phiên hết hạn lúc 23:59:59 hôm nay (giờ Việt Nam)."""
+        if not (auth.enabled and settings.trial_enabled):
+            raise HTTPException(404, "Máy chủ chưa mở chơi thử.")
+        if auth.session_account(request.cookies.get(COOKIE_NAME)) is not None:
+            raise HTTPException(409, "Bạn đã đăng nhập.")
+        throttle(f"trial-ip:{client_ip(request)}", 20, 3600, "Thử quá nhiều lần, chờ một lúc rồi thử lại.")
+        try:
+            token, trial = trials.start(body.name, client_ip(request))
+        except TrialError as exc:
+            raise HTTPException(422, str(exc)) from None
+        now = datetime.now(tz)
+        response.set_cookie(TRIAL_COOKIE, token, max_age=max(60, int((end_of_day(now) - now).total_seconds())), path="/",
+                            httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+        papers.for_user(trial.user_key).log_event("trial", now)
+        return {"name": trial.name, "expires": trial.expires}
 
     @app.post("/api/auth/login")
     def auth_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
@@ -798,7 +876,7 @@ def create_app(settings: Settings | None = None,
                                 httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
             return {**session_view(None), "authenticated": False, "mfa_required": True}
         set_session_cookie(response, account)
-        return session_view(account)
+        return {**session_view(account), **claim_on_login(request, response, account)}
 
     @app.post("/api/auth/login/mfa")
     def auth_login_mfa(body: CodeBody, request: Request, response: Response) -> dict[str, Any]:
@@ -814,7 +892,7 @@ def create_app(settings: Settings | None = None,
             raise CodedError(401, "Bước đăng nhập đã hết hạn. Nhập lại email và mật khẩu.", "mfa_challenge_expired")
         clear_mfa_cookie(response)
         set_session_cookie(response, account, mfa=True)
-        return session_view(account)
+        return {**session_view(account), **claim_on_login(request, response, account)}
 
     @app.post("/api/auth/reauth")
     def auth_reauth(body: ReauthBody, request: Request) -> dict[str, Any]:
@@ -842,6 +920,7 @@ def create_app(settings: Settings | None = None,
     def auth_logout(request: Request, response: Response) -> None:
         auth.logout(request.cookies.get(COOKIE_NAME))
         clear_mfa_cookie(response)
+        clear_trial_cookie(response)
         response.delete_cookie(COOKIE_NAME, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
 
     # Đăng ký tài khoản (#34) ----------------------------------------------------
@@ -855,14 +934,17 @@ def create_app(settings: Settings | None = None,
         throttle(f"signup-ip:{client_ip(request)}", 5, 3600)
         if body.versions != {d.slug: d.version for d in legal_docs.values()}:
             raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
+        trial = trial_of(request)   # đăng ký từ phiên chơi thử (#88): không cần mã mời
         try:
             account, existed = auth.signup(body.email, body.password,
-                                           body.invite if settings.signup_mode == "invite" else None)
+                                           body.invite if settings.signup_mode == "invite" and trial is None else None)
         except SignupError as exc:
             raise HTTPException(422, str(exc)) from None
         throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
         if not existed:
             consents.accept(account.login, body.versions)
+            if trial is not None:
+                trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi xác minh email
             send_verify(tasks, account)
         elif account.status == "pending":
             send_verify(tasks, account)
@@ -878,8 +960,11 @@ def create_app(settings: Settings | None = None,
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
         grant_guest(account)
+        pending = trials.pending_for(account.login)
+        claimed = take_trial(pending, account.login) if pending is not None else None
         set_session_cookie(response, account)
-        return session_view(account)
+        clear_trial_cookie(response)
+        return {**session_view(account), "trial_claimed": claimed}
 
     @app.post("/api/auth/resend", status_code=202)
     def auth_resend(body: EmailBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:

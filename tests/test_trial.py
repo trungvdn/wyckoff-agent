@@ -1,0 +1,168 @@
+"""Chơi thử không cần đăng ký (#88): phiên chơi thử chỉ có tên, chỉ dùng được Đầu tư giả lập và Thị trường, hết hạn cuối
+ngày; đăng ký từ phiên chơi thử không cần mã mời và nhận dữ liệu khi xác minh; đăng nhập thì nhận nếu chưa có lệnh."""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+import pytest
+
+from tests.test_accounts import PW, VERSIONS, make, new_user, token_from
+from tests.test_paper_api import NOW
+from wyckoff.paper.calendar import TZ, load_holidays
+from wyckoff.paper.settings import PaperConfig
+from wyckoff.paper.store import PaperStore
+from wyckoff.trial import COOKIE, TrialError, TrialStore, clean_name
+
+
+def site(tmp_path, db_url, **kw):
+    c, mailer = make(tmp_path, db_url, trial_enabled=True, **kw)
+    c.app.state.paper_clock = lambda: NOW
+    c.app.state.paper_secdef = lambda s: None
+    return c, mailer
+
+
+def start(c, name="Lan"):
+    return c.post("/api/trial/start", json={"name": name, "confirm": True})
+
+
+def demo_order(c):
+    ref = c.get("/api/paper/quote/DEMO").json()["ref"]
+    r = c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref, "quantity": 100})
+    assert r.status_code == 201
+    return r.json()
+
+
+# ------------------------------------------------------------------ store
+
+def test_ten_hien_thi_gon_va_gioi_han_do_dai():
+    assert clean_name("  Anh   Tuấn​\n ") == "Anh Tuấn"
+    with pytest.raises(TrialError):
+        clean_name("   ")
+    with pytest.raises(TrialError):
+        clean_name("x" * 25)
+
+
+def test_phien_het_han_cuoi_ngay_va_gioi_han_theo_ip(db):
+    t0 = datetime.combine(date(2026, 11, 24), time(10, 0), TZ)
+    clock = {"now": t0}
+    store = TrialStore(db, lambda: clock["now"], per_ip=2, per_day=3)
+    token, trial = store.start("Lan", "1.2.3.4")
+    assert trial.user_key.startswith("trial:") and trial.expires == "2026-11-24T23:59:59+07:00"
+    assert store.get(token) == trial and store.get("sai") is None
+    store.start("Minh", "1.2.3.4")
+    with pytest.raises(TrialError, match="nhiều phiên"):
+        store.start("Ba", "1.2.3.4")
+    store.start("Ba", "5.6.7.8")
+    with pytest.raises(TrialError, match="hết lượt"):
+        store.start("Tư", "9.9.9.9")
+    clock["now"] = t0 + timedelta(hours=14)               # 00:00 ngày sau
+    assert store.get(token) is None
+    store.start("Lan", "1.2.3.4")                         # ngày mới: đếm lại
+
+
+def test_don_phien_khong_ai_nhan(db):
+    t0 = datetime.combine(date(2026, 11, 10), time(10, 0), TZ)
+    store = TrialStore(db, lambda: t0)
+    _, old = store.start("Lan", "1.1.1.1")
+    _, kept = store.start("Minh", "1.1.1.1")
+    store.mark_claimed(kept, "minh@vidu.vn")
+    paper = PaperStore(db, old.user_key, PaperConfig(), load_holidays())
+    paper.account(t0)
+    assert [t.id for t in store.stale(date(2026, 11, 17))] == []           # chưa đủ 7 ngày
+    assert [t.id for t in store.stale(date(2026, 11, 18))] == [old.id]     # phiên đã được nhận thì không dọn
+    paper.purge()
+    store.delete([old.id])
+    with db.connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM paper_accounts WHERE user_key = ?", (old.user_key,)).fetchone()[0] == 0
+    assert store.stale(date(2026, 11, 18)) == []
+
+
+# ------------------------------------------------------------------ API
+
+def test_may_chu_chua_bat_choi_thu(tmp_path, db_url):
+    c, _ = make(tmp_path, db_url)
+    assert start(c).status_code == 404
+    assert c.get("/api/auth/session").json()["trial_enabled"] is False
+
+
+def test_choi_thu_chi_dung_dau_tu_gia_lap_va_thi_truong(tmp_path, db_url):
+    c, _ = site(tmp_path, db_url)
+    assert c.get("/api/paper").status_code == 401
+    assert start(c, "   ").status_code == 422
+    r = start(c, "Lan")
+    assert r.status_code == 200 and r.json()["name"] == "Lan" and COOKIE in r.cookies
+    s = c.get("/api/auth/session").json()
+    assert s["authenticated"] is False and s["trial"]["name"] == "Lan" and s["trial_enabled"] is True
+    assert s["trial_capital"] == 100_000_000
+    assert c.get("/api/paper").json()["capital"] == 100_000_000      # không cần đồng ý văn bản
+    demo_order(c)
+    for path in ("/api/portfolio", "/api/watchlist", "/api/analyze/DEMO", "/api/account", "/api/admin"):
+        r = c.get(path)
+        assert r.status_code == 401 and r.json()["code"] == "trial_limited", path
+    assert c.put("/api/macro/layout", json={"region": "vn", "cards": None}).status_code == 401
+    assert c.get("/api/macro?region=vn").status_code != 401
+    assert c.get("/api/market").status_code != 401
+    c.post("/api/auth/logout")
+    assert c.get("/api/paper").status_code == 401                       # đăng xuất là bỏ phiên chơi thử
+
+
+def test_hai_phien_choi_thu_khong_thay_lenh_cua_nhau(tmp_path, db_url):
+    c, _ = site(tmp_path, db_url)
+    start(c, "Lan")
+    o = demo_order(c)
+    c.cookies.clear()
+    start(c, "Minh")
+    assert c.get("/api/paper").json()["orders"] == []
+    assert c.delete(f"/api/paper/orders/{o['id']}").status_code == 404
+
+
+def test_dang_ky_tu_phien_choi_thu_khong_can_ma_moi_va_nhan_du_lieu(tmp_path, db_url):
+    c, mailer = site(tmp_path, db_url)
+    start(c, "Lan")
+    o = demo_order(c)
+    r = c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
+    assert r.status_code == 202
+    assert c.get("/api/paper").status_code == 200                       # chưa xác minh: vẫn chơi thử tiếp
+    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    assert r.status_code == 200 and r.json()["trial_claimed"] is True and r.json()["username"] == "lan@vidu.vn"
+    body = c.get("/api/paper").json()
+    assert [x["id"] for x in body["orders"]] == [o["id"]]
+    assert c.get("/api/auth/session").json()["trial"] is None
+
+
+def test_khong_co_phien_choi_thu_van_can_ma_moi(tmp_path, db_url):
+    c, _ = site(tmp_path, db_url)
+    r = c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
+    assert r.status_code == 422
+
+
+def test_dang_nhap_tu_phien_choi_thu(tmp_path, db_url):
+    c, mailer = site(tmp_path, db_url)
+    new_user(c, mailer, "minh@vidu.vn")                                 # tài khoản thật, chưa có lệnh
+    c.post("/api/auth/logout")
+    start(c, "Minh")
+    o = demo_order(c)
+    r = c.post("/api/auth/login", json={"username": "minh@vidu.vn", "password": PW})
+    assert r.status_code == 200 and r.json()["trial_claimed"] is True
+    assert [x["id"] for x in c.get("/api/paper").json()["orders"]] == [o["id"]]
+
+    c.post("/api/auth/logout")                                          # lần sau: tài khoản đã có lệnh
+    start(c, "Minh")
+    demo_order(c)
+    r = c.post("/api/auth/login", json={"username": "minh@vidu.vn", "password": PW})
+    assert r.json()["trial_claimed"] is False
+    assert [x["id"] for x in c.get("/api/paper").json()["orders"]] == [o["id"]]   # giữ tài khoản thật
+
+
+def test_so_do_tuan_dem_phien_choi_thu(tmp_path, db_url):
+    from wyckoff.paper.metrics import weekly
+    c, mailer = site(tmp_path, db_url)
+    start(c, "Lan")
+    demo_order(c)
+    c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
+    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    c.cookies.clear()                                                   # phiên thứ hai không đăng ký
+    start(c, "Minh")
+    today = datetime.now(TZ).date()
+    last = weekly(c.app.state.billing.db, today, weeks=1)["weeks"][-1]
+    assert (last["trials"], last["trial_claimed"]) == (2, 1)

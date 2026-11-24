@@ -5,11 +5,12 @@ import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
+import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { cx } from "@/components/ui/Card";
 import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
-import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, COURSE_HREF, isBarePage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -61,12 +62,15 @@ export function Sidebar() {
   const [login, setLogin] = useState<string | null>(null);
   // Mục Quản trị: admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên máy này); API vẫn tự kiểm quyền
   const [isAdmin, setIsAdmin] = useState(false);
+  // Chơi thử không cần đăng ký (#88): chỉ có Thị trường, Đầu tư giả lập và nút Đăng ký. null: chưa biết
+  const [trial, setTrial] = useState<boolean | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     getSession(ctrl.signal).then((s) => {
       setCanLogout(s.enabled && s.authenticated);
       setLogin(s.enabled ? (s.email ?? s.username) : null);
       setIsAdmin(!s.enabled || s.role === "admin");
+      setTrial(!s.authenticated && s.trial != null);
     }).catch(() => {});
     return () => ctrl.abort();
   }, []);
@@ -75,13 +79,13 @@ export function Sidebar() {
   // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục luôn mở (#43: bản miễn phí giữ được 1 mã)
   const locked = (f: "screener") => sub != null && !sub.access.features[f];
   useEffect(() => {
-    if (isBarePage(pathname)) return;
+    if (isBarePage(pathname) || trial !== false) return; // người chơi thử không có gói
     const ctrl = new AbortController();
     const load = () => { getSubscription(ctrl.signal).then(setSub).catch(() => {}); };
     load();
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
-  }, [pathname]);
+  }, [pathname, trial]);
   // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
   const inPortfolio = isPortfolioPage(pathname);
   const inPaper = isPaperPage(pathname);
@@ -103,16 +107,19 @@ export function Sidebar() {
           </svg>
           <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
         </Link>
-        <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
+        {trial ? <TrialAuthLinks className="xl:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
-      <nav aria-label="Trang" className="grid grid-cols-4 gap-1 sm:max-w-[900px] sm:grid-cols-7 xl:max-w-none xl:grid-cols-1">
-        <NavItem
+      <nav
+        aria-label="Trang"
+        className={cx("grid gap-1 xl:max-w-none xl:grid-cols-1", trial ? "grid-cols-2 sm:max-w-[400px]" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+      >
+        {!trial && <NavItem
           href={TODAY_HREF}
           active={pathname === TODAY_HREF}
           icon={<svg {...ICON}><rect x="3" y="5" width="18" height="16" rx="2" /><line x1="3" y1="10" x2="21" y2="10" /><line x1="8" y1="3" x2="8" y2="7" /><line x1="16" y1="3" x2="16" y2="7" /></svg>}
         >
           Hôm nay
-        </NavItem>
+        </NavItem>}
         <NavItem
           href={MARKET_HREF}
           active={pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)}
@@ -120,13 +127,13 @@ export function Sidebar() {
         >
           Thị trường
         </NavItem>
-        <NavItem
+        {!trial && <NavItem
           href={PORTFOLIO_HREF}
           active={inPortfolio}
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
         >
           Danh mục
-        </NavItem>
+        </NavItem>}
         {inPortfolio && (
           <div aria-label="Mục con Danh mục" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden">
             <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
@@ -151,6 +158,7 @@ export function Sidebar() {
             <SubItem href={PAPER_HISTORY_HREF} active={pathname === PAPER_HISTORY_HREF}>Lịch sử</SubItem>
           </div>
         )}
+        {!trial && <>
         <NavItem
           href={SCREENER_HREF}
           active={pathname === SCREENER_HREF}
@@ -174,9 +182,19 @@ export function Sidebar() {
         >
           Khóa học
         </NavItem>
+        </>}
       </nav>
       <div className="mt-auto max-xl:hidden">
-        <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
+        {trial ? (
+          <div className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-3">
+            <p className="m-0 text-[13px] leading-relaxed text-fg-2">
+              Bạn đang chơi thử. <Link href={SIGNUP_HREF} className="font-semibold text-pos underline underline-offset-2 hover:text-pos-hover">Đăng ký miễn phí</Link> để giữ danh mục qua ngày mai.
+            </p>
+            <TrialAuthLinks />
+          </div>
+        ) : (
+          <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
+        )}
       </div>
     </aside>
   );

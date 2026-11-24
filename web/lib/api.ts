@@ -1,7 +1,7 @@
 // Gọi API FastAPI. Trên server: gọi thẳng WYCKOFF_API_URL. Trên trình duyệt: đường dẫn tương đối /api/*
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
-import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE } from "./market";
+import { CONSENT_HREF, LOGIN_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -14,13 +14,17 @@ export class ApiError extends Error {
   }
 }
 
-/** Trên server: chuyển tiếp cookie phiên của người dùng sang FastAPI (trình duyệt tự gửi qua rewrite). */
+/** Trên server: chuyển tiếp cookie phiên (và phiên chơi thử #88) của người dùng sang FastAPI (trình duyệt tự gửi qua rewrite). */
 async function sessionHeader(): Promise<Record<string, string>> {
   if (typeof window !== "undefined") return {};
   try {
     const { cookies } = await import("next/headers");
-    const token = (await cookies()).get(SESSION_COOKIE)?.value;
-    return token ? { Cookie: `${SESSION_COOKIE}=${token}` } : {};
+    const jar = await cookies();
+    const parts = [SESSION_COOKIE, TRIAL_COOKIE].flatMap((name) => {
+      const value = jar.get(name)?.value;
+      return value ? [`${name}=${value}`] : [];
+    });
+    return parts.length ? { Cookie: parts.join("; ") } : {};
   } catch {
     return {}; // ngoài phạm vi một request (ví dụ lúc build)
   }
@@ -50,7 +54,8 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     throw new ApiError("Không kết nối được máy chủ phân tích. Kiểm tra `python serve.py` đã chạy chưa.", 503);
   }
   const body = await res.json().catch(() => null);
-  if (res.status === 401 && !url.includes("/api/auth/")) toLogin();
+  // Người chơi thử (#88) gọi route ngoài phạm vi: báo lỗi tại chỗ, không đẩy về trang đăng nhập
+  if (res.status === 401 && !url.includes("/api/auth/") && body?.code !== "trial_limited") toLogin();
   if (res.status === 403 && body?.code === "consent_required") toConsent();
   if (!res.ok) {
     let msg = body?.detail;
@@ -547,6 +552,11 @@ function postJson<T>(path: string, body: unknown) {
 /** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
 export function signup(email: string, password: string, invite: string, versions: Record<string, number>) {
   return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true });
+}
+
+/** Bắt đầu chơi thử không cần đăng ký (#88): máy chủ đặt cookie phiên chơi thử tới 23:59 hôm nay. */
+export function startTrial(name: string) {
+  return postJson<{ name: string; expires: string }>("/api/trial/start", { name, confirm: true });
 }
 
 /** Xin mã mời (#59): admin duyệt rồi mã gửi qua email. Luôn trả `{sent: true}`. */

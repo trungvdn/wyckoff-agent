@@ -194,6 +194,7 @@ def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFact
         "WYCKOFF_DEFAULT_SYMBOL": "DEMO",
         "WYCKOFF_PAYMENT_GATEWAY": "sandbox",
         "WYCKOFF_SIGNUP": "invite",
+        "WYCKOFF_TRIAL": "1",                             # chơi thử không cần đăng ký (#88)
         "WYCKOFF_NO_LLM": "1",
         "WYCKOFF_NO_MARKET": "1",
         "WYCKOFF_DATA_KEY": new_key(),                    # khóa dữ liệu ngẫu nhiên của phiên test (kết nối DNSE, #19)

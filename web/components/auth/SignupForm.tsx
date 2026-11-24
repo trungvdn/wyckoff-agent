@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { ApiError, requestInvite, signup } from "@/lib/api";
-import { LEGAL_PAGES, LOGIN_HREF } from "@/lib/market";
+import { LEGAL_PAGES, LOGIN_HREF, PAPER_HREF } from "@/lib/market";
 import type { LegalDocSummary } from "@/lib/types";
 import { AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter } from "./AuthShell";
 import { CheckEmail } from "./CheckEmail";
@@ -73,7 +73,7 @@ function RequestInvite({ onBack }: { onBack: () => void }) {
 
 /** Đăng ký: mã mời (khi cần), email, mật khẩu, đồng ý ba văn bản bản hiện hành (#40). Xong thì chờ xác minh email.
  *  `initialInvite`: mã trong link của email duyệt yêu cầu (`/dang-ky?invite=`, #59). */
-export function SignupForm({ needInvite, docs, initialInvite = "" }: { needInvite: boolean; docs: LegalDocSummary[]; initialInvite?: string }) {
+export function SignupForm({ needInvite, docs, initialInvite = "", trial = false }: { needInvite: boolean; docs: LegalDocSummary[]; initialInvite?: string; trial?: boolean }) {
   const [asking, setAsking] = useState(false);
   const [invite, setInvite] = useState(initialInvite.toUpperCase());
   const [email, setEmail] = useState("");
@@ -107,7 +107,9 @@ export function SignupForm({ needInvite, docs, initialInvite = "" }: { needInvit
     <AuthShell
       titleId="signup-title"
       title="Đăng ký"
-      lead={needInvite ? "Wyckoff Agent đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
+      lead={trial
+        ? "Đăng ký miễn phí để giữ danh mục giả lập qua ngày mai. Lệnh bạn đã đặt khi chơi thử được chuyển sang tài khoản sau khi xác minh email."
+        : needInvite ? "Wyckoff Agent đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         {needInvite && (
@@ -178,7 +180,10 @@ export function SignupForm({ needInvite, docs, initialInvite = "" }: { needInvit
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
         <Button type="submit" disabled={!ready || busy} className="w-full">{busy ? "Đang tạo tài khoản…" : "Tạo tài khoản"}</Button>
       </form>
-      <p className="m-0 text-[13px] text-muted">Đã có tài khoản? <Link href={LOGIN_HREF} className={LINK}>Đăng nhập</Link></p>
+      <p className="m-0 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
+        <span>Đã có tài khoản? <Link href={LOGIN_HREF} className={LINK}>Đăng nhập</Link></span>
+        {trial && <Link href={PAPER_HREF} className={LINK}>Quay lại chơi thử</Link>}
+      </p>
     </AuthShell>
   );
 }
