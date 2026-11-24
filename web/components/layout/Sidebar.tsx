@@ -89,11 +89,12 @@ export function Sidebar() {
   // Mục Giải đấu (#86): chỉ hiện khi có giải sắp mở, đang diễn ra hoặc mình đã tham gia (`menu` của /api/contests)
   const [contestsMenu, setContestsMenu] = useState(false);
   useEffect(() => {
-    if (trial !== false) return;
+    // Trang không có menu (đăng nhập, đăng ký...) thì không hỏi: chưa đăng nhập API trả 401 và trang tự chuyển về đăng nhập
+    if (isBarePage(pathname) || trial !== false) return;
     const ctrl = new AbortController();
     getContests(ctrl.signal).then((c) => setContestsMenu(c.menu)).catch(() => {});
     return () => ctrl.abort();
-  }, [trial]);
+  }, [pathname, trial]);
   const inContests = isContestPage(pathname);
   const showContests = trial === false && (contestsMenu || inContests);
   // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
