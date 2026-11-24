@@ -166,3 +166,15 @@ def test_so_do_tuan_dem_phien_choi_thu(tmp_path, db_url):
     today = datetime.now(TZ).date()
     last = weekly(c.app.state.billing.db, today, weeks=1)["weeks"][-1]
     assert (last["trials"], last["trial_claimed"]) == (2, 1)
+
+
+def test_bat_choi_thu_bang_file_env(monkeypatch):
+    """`WYCKOFF_TRIAL` đặt trong .env có hiệu lực như biến đăng nhập (lỗi: chỉ đọc biến môi trường nên .env bị bỏ qua)."""
+    from wyckoff.web.store import Settings
+    monkeypatch.delenv("WYCKOFF_TRIAL", raising=False)
+    monkeypatch.delenv("WYCKOFF_TRIAL_PER_IP", raising=False)
+    monkeypatch.setattr("wyckoff.alerts.read_env_file", lambda path: {"WYCKOFF_TRIAL": "1", "WYCKOFF_TRIAL_PER_IP": "3"})
+    s = Settings()
+    assert s.trial_enabled is True and s.trial_per_ip == 3
+    monkeypatch.setattr("wyckoff.alerts.read_env_file", lambda path: {})
+    assert Settings().trial_enabled is False
