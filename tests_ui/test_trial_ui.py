@@ -2,6 +2,8 @@
 Đầu tư giả lập, mục khác chuyển tới Đăng ký không cần mã mời."""
 from __future__ import annotations
 
+from urllib.parse import urlparse
+
 from playwright.sync_api import Page, expect
 
 
@@ -39,3 +41,9 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(page.get_by_label("Mã mời")).to_have_count(0)
     page.get_by_role("link", name="Quay lại chơi thử").click()
     page.wait_for_url("**/dau-tu-gia-lap")
+
+
+def test_da_dang_nhap_mo_bat_dau_thi_ve_hom_nay(page: Page) -> None:
+    """Tài khoản thật mở /bat-dau thì về trang Hôm nay, không bị đưa sang Đầu tư giả lập."""
+    page.goto("/bat-dau")
+    page.wait_for_url(lambda u: urlparse(u).path == "/")

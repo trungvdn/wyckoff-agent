@@ -36,7 +36,7 @@ function EditLimits({ limits, onClose, onSaved }: { limits: TradingLimits; onClo
     setBusy(true);
     setError(null);
     try {
-      if (needReauth) await reauth(secret);
+      if (needReauth) await reauth({ code: secret, password: secret });
       onSaved(await setDnseLimits(o, d));
     } catch (err) {
       const m = errMessage(err, "Không lưu được giới hạn.");

@@ -107,8 +107,9 @@ export function loginMfa(code: string) {
   });
 }
 
-/** Xác nhận lại (#78): `code` khi đã bật hai lớp, không thì `password`. */
-export function reauth(body: { code: string } | { password: string }) {
+/** Xác nhận lại (#78): `code` khi đã bật hai lớp, không thì `password`. Thẻ Giới hạn an toàn (#76) không biết tài khoản
+ *  có bật hai lớp hay không nên gửi cùng một giá trị ở cả hai khóa; server chọn theo tài khoản. */
+export function reauth(body: { code?: string; password?: string }) {
   return request<{ reauth_until: string }>(`${base()}/api/auth/reauth`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -711,11 +712,6 @@ export function getDnseLimits() {
 /** Tăng hoặc bỏ trần thì server trả 403 `reauth_required` khi chưa xác nhận lại trong 10 phút (#78). */
 export function setDnseLimits(order_max_vnd: number | null, daily_max_vnd: number | null) {
   return request<TradingLimits>(`${base()}/api/broker/dnse/limits`, jsonBody("PUT", { order_max_vnd, daily_max_vnd, confirm: true }));
-}
-
-/** Xác nhận lại (#78). Server dùng `code` khi tài khoản bật hai lớp, không thì `password`: gửi cùng một giá trị. */
-export function reauth(secret: string) {
-  return request<{ reauth_until: string }>(`${base()}/api/auth/reauth`, jsonBody("POST", { code: secret, password: secret }));
 }
 
 export function getDnseOrders() {

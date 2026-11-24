@@ -22,7 +22,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 | `/dang-ky` | Không cần mã mời; dòng giới thiệu nói lệnh đã đặt sẽ chuyển sang tài khoản; link "Quay lại chơi thử" |
 | `/dang-nhap` | Thêm link "Chơi thử Đầu tư giả lập" khi máy chủ bật chơi thử |
 
-Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-dau` (khi bật chơi thử); trang khác vẫn tới `/dang-nhap`. Đã đăng nhập hoặc đang chơi thử mà mở `/bat-dau` thì tới `/dau-tu-gia-lap`.
+Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-dau` (khi bật chơi thử); trang khác vẫn tới `/dang-nhap`. Đang chơi thử mà mở `/bat-dau` thì tới `/dau-tu-gia-lap`; đã đăng nhập thì về trang Hôm nay (`/`).
 
 ## API
 
