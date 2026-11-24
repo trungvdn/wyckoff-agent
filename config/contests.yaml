@@ -5,6 +5,7 @@ late_join_sessions: 5         # vào muộn được tới hết phiên thứ m�
 min_active_sessions: 5        # số phiên có lệnh khớp tối thiểu để nhận giải
 top_n: 100                    # số dòng của bảng xếp hạng
 percentile_min_entrants: 50   # từ bao nhiêu người thì hiện phân vị thay cho hạng
+freeze_sessions: 5            # bảng xếp hạng công khai đóng băng bao nhiêu phiên cuối tới lễ trao giải (0: tắt)
 prizes:                       # hạng tính trong số người đủ điều kiện; plan là id trong config/plans.yaml
   - {ranks: [1, 1], plan: year, days: 365}
   - {ranks: [2, 3], plan: month, days: 90}

@@ -5,6 +5,7 @@
 // (người thắng chọn lại), trao thưởng (cộng gói, gửi email). Mọi số do API tính.
 import { useEffect, useId, useRef, useState } from "react";
 import { SIDE, STATUS as ORDER_STATUS } from "@/components/paper/labels";
+import { CeremonyAdmin } from "./CeremonyAdmin";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, awardContest, getAdminContest, getAdminContestOrders, setContestDisqualified } from "@/lib/api";
@@ -260,6 +261,7 @@ function ContestDialog({ code, onClose, onChanged }: { code: string; onClose: ()
                 <Button disabled={!data.can_award || busy} onClick={() => ask({ kind: "award" })}>Trao thưởng</Button>
               </div>
             )}
+            <CeremonyAdmin key={data.code} data={data} onData={(d) => { setData(d); onChanged(); }} />
           </>
         )}
 

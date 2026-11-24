@@ -39,6 +39,10 @@ export const CONTEST_RULES_HREF = "/giai-dau/the-le";
 export function contestHref(code: string): string {
   return `${CONTESTS_HREF}/${encodeURIComponent(code)}`;
 }
+/** Lễ trao giải của giải (#86 bước 7c): đếm ngược, Nhắc tôi; hội trường 3D ở bước 7d */
+export function ceremonyHref(code: string): string {
+  return `${contestHref(code)}/le-trao-giai`;
+}
 export function isContestPage(pathname: string): boolean {
   return pathname === CONTESTS_HREF || pathname.startsWith(`${CONTESTS_HREF}/`);
 }

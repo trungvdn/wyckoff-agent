@@ -15,5 +15,5 @@ export default async function AvatarPage() {
     getSession().catch(() => null),
   ]);
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được nhân vật" message={data.message} />;
-  return <AvatarEditor saved={data.avatar} profile={data.profile} seed={session?.username ?? ""} />;
+  return <AvatarEditor saved={data.avatar} profile={data.profile} seed={session?.username ?? ""} locked={data.locked} />;
 }

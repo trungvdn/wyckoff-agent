@@ -120,10 +120,13 @@ class ShareStore:
         prof = self.contests.profile(user)
         if prof is None:
             raise ContestError("Đặt biệt danh trước khi tạo thẻ chia sẻ.")
-        mine = next((s for s in self.contests.standings(code) if s.user_key == user), None)
+        # Bảng đang đóng băng (#86 bước 7c) thì thẻ chụp phiên cuối trước đóng băng, không lộ hạng mới
+        day = self.contests.visible_day(code)
+        mine = next((s for s in self.contests.standings(code, day) if s.user_key == user), None) if day else None
         if mine is None:
+            if self.contests.frozen(code):
+                raise ContestError("Bảng xếp hạng đang đóng băng tới lễ trao giải, chưa tạo được thẻ có hạng mới.")
             raise ContestError("Chưa có hạng: thẻ chia sẻ có sau phiên đầu tiên được xếp hạng.")
-        day = self.contests.ranked_days(code)[-1]
         top = mine.top_pct if mine.entrants >= self.contests.cfg.percentile_min_entrants else None
         with self._connect(write=True) as c:
             c.lock(f"share:{user}")

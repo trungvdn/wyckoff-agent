@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar } from "./avatar";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -819,7 +819,28 @@ export function getContestRules(signal?: AbortSignal) {
 
 /** Nhân vật ở lễ trao giải (#86 bước 7b): `avatar` null là chưa tạo. */
 export function getContestAvatar(signal?: AbortSignal) {
-  return request<{ avatar: Avatar | null; profile: ContestProfile | null }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
+  return request<{ avatar: Avatar | null; profile: ContestProfile | null; locked: boolean }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
+}
+
+/** Trang lễ trao giải (#86 bước 7c): lịch, nhân vật của mình. `ceremony` null là chưa có lịch. */
+export function getContestCeremony(code: string, signal?: AbortSignal) {
+  return request<CeremonyState & { contest: Omit<ContestInfo, "joined" | "left" | "entrants">; avatar: Avatar | null;
+    profile: ContestProfile | null; is_admin: boolean }>(`${base()}/api/contests/${enc(code)}/ceremony`, { cache: "no-store", signal });
+}
+
+/** Hội trường (#86 bước 7d): tín hiệu đang xem (5 giây một lần) kèm vỗ tay; trả kịch bản, người có mặt mới. */
+export function ceremonyBeat(code: string, clap = false) {
+  return request<CeremonyState>(`${base()}/api/contests/${enc(code)}/ceremony/presence`, jsonBody("POST", { clap }));
+}
+
+/** Admin tạm dừng, chạy tiếp kịch bản; thời gian dừng cộng vào giờ kết thúc lễ. */
+export function setCeremonyPaused(code: string, pause: boolean) {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/ceremony/${pause ? "pause" : "resume"}`,
+    jsonBody("POST", { confirm: true }));
+}
+
+export function setCeremonyRsvp(code: string, on: boolean) {
+  return request<{ ceremony: Ceremony }>(`${base()}/api/contests/${enc(code)}/ceremony/rsvp`, jsonBody("PUT", { on }));
 }
 
 export function saveContestAvatar(avatar: Avatar) {
@@ -875,6 +896,21 @@ export function getAdminContestOrders(code: string, login: string) {
 export function setContestDisqualified(code: string, login: string, reason: string) {
   return request<{ added: string[]; removed: string[]; review: AdminContestReview }>(
     `${base()}/api/admin/contests/${enc(code)}/disqualify`, jsonBody("POST", { confirm: true, login, reason }));
+}
+
+/** Đặt, đổi lịch lễ (#86 bước 7c): `starts_at` giờ Việt Nam `2026-12-05T20:00`. Người bấm Nhắc tôi và người thắng
+ * nhận lời nhắc nên cần `{confirm: true}`. */
+export function scheduleCeremony(code: string, body: { starts_at: string; palette: CeremonyPalette; title: string; subtitle: string }) {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/ceremony`, jsonBody("PUT", { confirm: true, ...body }));
+}
+
+export function cancelCeremony(code: string) {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/ceremony/cancel`, jsonBody("POST", { confirm: true }));
+}
+
+/** Công bố bảng xếp hạng đang đóng băng (khi không tổ chức lễ, hoặc cần công bố sớm). */
+export function revealContestBoard(code: string) {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}/reveal`, jsonBody("POST", { confirm: true }));
 }
 
 /** Cộng gói cho người thắng chưa nhận, gửi email; giải chuyển sang Đã trao thưởng. */

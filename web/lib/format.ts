@@ -49,6 +49,24 @@ export function fmtDateTime(iso: string | null | undefined): string {
   return `${fmtDate(iso)} ${iso.slice(11, 16)}`;
 }
 
+const WEEKDAYS = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
+
+/** "2026-12-05T20:00:00+07:00" -> "20:00 Thứ Bảy, 05/12/2026" (giờ lễ trao giải, giờ Việt Nam từ API). */
+export function fmtWhen(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${iso.slice(11, 16)} ${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${fmtDate(iso)}`;
+}
+
+/** Đếm ngược: 183_000_000 ms -> "2 ngày 02:50:00"; dưới một ngày -> "02:50:00"; âm -> "00:00:00". */
+export function fmtCountdown(ms: Num): string {
+  if (ms == null) return "—";
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const days = Math.floor(s / 86400);
+  const hms = [Math.floor((s % 86400) / 3600), Math.floor((s % 3600) / 60), s % 60].map((x) => String(x).padStart(2, "0")).join(":");
+  return days > 0 ? `${days} ngày ${hms}` : hms;
+}
+
 /** "2026-10-02" -> "02/10/2026" */
 export function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "—";

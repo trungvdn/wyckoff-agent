@@ -18,7 +18,7 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 | Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
 | Lượt dùng và chi phí Agent | 30 ngày gần nhất theo ngày và theo model: lượt hỏi, lần diễn giải, lần gọi API, token, chi phí (cùng số với `scripts/llm_usage.py`) |
 | Nhật ký quản trị | 50 thao tác gần nhất: thời điểm, admin, thao tác, tài khoản, chi tiết |
-| Giải đấu | Mọi giải (#86): thời gian, trạng thái, số người, số người thắng đã cộng gói. Nút Duyệt mở bảng phiên cuối, xem lệnh, loại, trao thưởng ([contests.md](contests.md#giải-thưởng-giai-đoạn-a)) |
+| Giải đấu | Mọi giải (#86): thời gian, trạng thái, số người, số người thắng đã cộng gói. Nút Duyệt mở bảng phiên cuối, xem lệnh, loại, trao thưởng ([contests.md](contests.md#giải-thưởng-giai-đoạn-a)), đặt lịch lễ trao giải, công bố bảng xếp hạng đang đóng băng ([contests.md](contests.md#lịch-lễ)) |
 | Đầu tư giả lập | 8 tuần gần nhất (#85, [paper-trading.md](paper-trading.md#đo-lường)): người mới, kích hoạt, hoạt động 30 ngày, quay lại sau 7 và 30 ngày, phiên chơi thử và số thành tài khoản (#88, [trial.md](trial.md#đo-lường)); tỷ lệ kích hoạt chung. Chỉ số đếm, không danh sách người dùng |
 
 Số và ngày theo kiểu Việt Nam; chi phí USD hiện 4 chữ số thập phân khi nhỏ hơn 1.
@@ -55,14 +55,14 @@ Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản (email ngư�
 | POST | `/api/admin/users/{login}/lock`, `/unlock` | `{confirm: true}` → `{login, status}`; 422 khi tự khóa mình hoặc khóa admin |
 | POST | `/api/admin/users/{login}/grant` | `{plan_id, days?, confirm: true}` → `{period, subscription}`; 422 khi gói không có |
 | POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | `{confirm: true}` → yêu cầu sau khi xử lý; 404 khi không có, 409 khi đã xử lý |
-| GET, POST | `/api/admin/contests*` | Trao thưởng giải đấu (#86): danh sách, bảng phiên cuối, lệnh, loại, trao thưởng ([contests.md](contests.md#api)) |
+| GET, PUT, POST | `/api/admin/contests*` | Giải đấu (#86): danh sách, bảng phiên cuối, lệnh, loại, trao thưởng, lịch lễ, công bố bảng ([contests.md](contests.md#api)) |
 
 Mọi route trả 403 `admin_required` với người không phải admin.
 
 ## Dữ liệu
 
 - `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); thẻ Đầu tư giả lập đọc `paper_events` và ngày khớp đầu của từng người (`wyckoff/paper/metrics.py`); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
-- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`; giải đấu #86: `contest_orders`, `contest_disqualify`, `contest_reinstate`, `contest_award`), `target`, `detail` (JSON).
+- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`; giải đấu #86: `contest_orders`, `contest_disqualify`, `contest_reinstate`, `contest_award`, `contest_ceremony`, `contest_ceremony_cancel`, `contest_reveal`, `contest_ceremony_pause`, `contest_ceremony_resume`), `target`, `detail` (JSON).
 - Bảng `accounts` thêm cột `last_login` (cập nhật mỗi lần tạo phiên; tài khoản chưa đăng nhập lại sau khi nâng cấp thì để trống).
 
 ## Còn lại

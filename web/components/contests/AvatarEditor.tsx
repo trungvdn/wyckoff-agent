@@ -73,7 +73,11 @@ function Choices<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-export function AvatarEditor({ saved, profile, seed }: { saved: Avatar | null; profile: ContestProfile | null; seed: string }) {
+export function AvatarEditor({ saved, profile, seed, locked = false }: {
+  saved: Avatar | null; profile: ContestProfile | null; seed: string;
+  /** Lễ trao giải đang diễn ra (#86 bước 7c): không lưu được */
+  locked?: boolean;
+}) {
   const router = useRouter();
   const initial = saved ?? defaultAvatar(profile?.nickname ?? seed);
   const [base, setBase] = useState<Avatar>(initial);
@@ -140,8 +144,9 @@ export function AvatarEditor({ saved, profile, seed }: { saved: Avatar | null; p
             <Choices label="Phụ kiện" options={ACCS} value={a.acc} onChange={(v) => set("acc", v)} />
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
               {!sameAvatar(a, base) && <Button variant="ghost" disabled={busy} onClick={() => { setA(base); setNotice(null); }}>Bỏ thay đổi</Button>}
-              <Button disabled={busy || !dirty} onClick={() => void save()}>{busy ? "Đang lưu…" : "Lưu nhân vật"}</Button>
+              <Button disabled={busy || !dirty || locked} onClick={() => void save()}>{busy ? "Đang lưu…" : "Lưu nhân vật"}</Button>
             </div>
+            {locked && <p role="note" className="m-0 text-sm text-event">Lễ trao giải đang diễn ra: lưu nhân vật được sau khi lễ kết thúc.</p>}
             {notice && <p role="status" className="m-0 text-sm text-muted">{notice}</p>}
             {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
           </div>

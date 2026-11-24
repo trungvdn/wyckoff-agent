@@ -1388,10 +1388,11 @@ export interface AdminLogEntry {
   created: string;
   actor: string;
   action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject"
-    | "contest_orders" | "contest_disqualify" | "contest_reinstate" | "contest_award";
+    | "contest_orders" | "contest_disqualify" | "contest_reinstate" | "contest_award"
+    | "contest_ceremony" | "contest_ceremony_cancel" | "contest_reveal" | "contest_ceremony_pause" | "contest_ceremony_resume";
   target: string;
   detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
-    contest?: string; reason?: string | null; prize?: string };
+    contest?: string; reason?: string | null; prize?: string; starts_at?: string; palette?: string; elapsed_s?: number };
 }
 
 /** Yêu cầu mã mời (#59): chờ admin duyệt; duyệt xong mã gửi qua email (API không trả mã). */
@@ -1871,13 +1872,83 @@ export interface PaperAccountOption {
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */
 export interface ContestMine {
-  rank: number;
+  /** null khi bảng đang đóng băng mà chưa có hạng ở phiên trước đóng băng */
+  rank: number | null;
   entrants: number;
   roi_pct: number;
   max_drawdown_pct: number;
   active_sessions: number;
   top_pct: number | null;
+  /** Bảng đang đóng băng (#86 bước 7c): hạng, phân vị là của phiên trước đóng băng; ROI vẫn của phiên mới nhất */
+  rank_frozen: boolean;
 }
+
+/** Lễ trao giải (#86 bước 7c, docs/contests.md#lịch-lễ) */
+export type CeremonyStatus = "scheduled" | "live" | "ended" | "canceled";
+export type CeremonyPalette = "tim-hong" | "do-vang" | "xanh";
+
+export interface Ceremony {
+  code: string;
+  name: string;
+  status: CeremonyStatus;
+  status_label: string;
+  starts_at: string;
+  ends_at: string;
+  remind_at: string;
+  palette: CeremonyPalette;
+  palette_label: string;
+  title: string;
+  subtitle: string;
+  /** Người sẽ được nhắc: bấm Nhắc tôi và người thắng */
+  rsvp_count: number;
+  rsvp: boolean;
+  winner: boolean;
+  /** Admin đang tạm dừng kịch bản (#86 bước 7d) */
+  paused: boolean;
+}
+
+// Hội trường lễ trao giải (#86 bước 7d, docs/contests.md#hội-trường): kịch bản do server tính
+export interface ShowIntro { title: string; subtitle: string; host: string[] }
+export interface ShowPrize {
+  label: string;
+  nickname: string;
+  /** Mã ghế: trùng `HallSeat.id` khi người thắng đang ngồi trong hội trường */
+  seat: string;
+  avatar: Avatar | null;
+  roi_pct: number | null;
+  prize: string;
+  /** Giải cao nhất (hạng 1) */
+  top: boolean;
+  host: string[];
+}
+export interface ShowBoard { rows: { rank: number; nickname: string; roi_pct: number }[]; entrants: number; host: string[] }
+export interface ShowMingle { host: string[] }
+
+interface SegBase { i: number; at: number; dur: number }
+/** `data` null: đoạn chưa tới, server chưa gửi nội dung (không lộ người thắng) */
+export type ShowSegment =
+  | (SegBase & { kind: "intro"; data: ShowIntro | null })
+  | (SegBase & { kind: "prize"; data: ShowPrize | null })
+  | (SegBase & { kind: "board"; data: ShowBoard | null })
+  | (SegBase & { kind: "mingle"; data: ShowMingle | null });
+
+export interface CeremonyShow {
+  timeline: ShowSegment[];
+  /** Giây kịch bản đã chạy lúc server trả lời */
+  elapsed_s: number;
+  paused: boolean;
+  duration_s: number;
+  /** Lễ đã kết thúc: đủ nội dung để xem lại */
+  replay: boolean;
+}
+
+export interface HallSeat { id: string; nickname: string; avatar: Avatar | null; clap_ms: number | null; you: boolean }
+export interface Hall { present: number; seats: HallSeat[]; others: number; claps: number; you_present: boolean }
+
+export interface CeremonyState { ceremony: Ceremony | null; show: CeremonyShow | null; hall: Hall | null }
+
+/** Bảng xếp hạng đang đóng băng: từ phiên `from_day`, bảng công khai hiện phiên `as_of` (null là chưa có) */
+export interface ContestFrozen { from_day: string; as_of: string | null }
 
 export interface ContestInfo {
   code: string;
@@ -1906,6 +1977,8 @@ export interface ContestsOverview {
   profile: ContestProfile | null;
   /** Nhân vật ở lễ trao giải (#86 bước 7b); null là chưa tạo */
   avatar: Avatar | null;
+  /** Lễ sắp hoặc đang diễn ra (#86 bước 7c), sớm nhất trước */
+  ceremonies: Ceremony[];
   prizes: ContestPrize[];
   min_active_sessions: number;
   rules_version: number;
@@ -1922,11 +1995,15 @@ export interface ContestRow {
 }
 
 export interface ContestDetail extends ContestInfo {
-  /** Phiên mới nhất đã xếp hạng */
+  /** Phiên của bảng công khai: phiên mới nhất đã xếp, hoặc phiên cuối trước đóng băng */
   as_of: string | null;
+  frozen: ContestFrozen | null;
+  ceremony: Ceremony | null;
   rows: ContestRow[];
-  me: (ContestRow & { max_drawdown_pct: number; you: true }) | null;
-  history: { day: string; roi_pct: number; max_drawdown_pct: number; rank: number }[];
+  /** Đóng băng: `rank`, `top_pct` của phiên trước đóng băng (null nếu chưa có), ROI của phiên mới nhất */
+  me: (Omit<ContestRow, "rank"> & { rank: number | null; max_drawdown_pct: number; you: true; rank_frozen: boolean }) | null;
+  /** `rank` null ở các phiên đang đóng băng */
+  history: { day: string; roi_pct: number; max_drawdown_pct: number; rank: number | null }[];
   prizes: ContestPrize[];
   min_active_sessions: number;
   profile: ContestProfile | null;
@@ -1994,6 +2071,11 @@ export interface AdminContestReview extends Omit<ContestInfo, "joined" | "left">
   rows: AdminContestRow[];
   can_award: boolean;
   award_blocker: string | null;
+  /** Lịch lễ (#86 bước 7c); `reminded`: số lời nhắc đã gửi theo giờ hiện tại */
+  ceremony: (Ceremony & { reminded: number }) | null;
+  frozen: ContestFrozen | null;
+  board_revealed_at: string | null;
+  palettes: { id: CeremonyPalette; label: string }[];
 }
 
 export interface AdminContestOrders {

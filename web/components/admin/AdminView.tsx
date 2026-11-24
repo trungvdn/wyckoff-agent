@@ -370,6 +370,11 @@ function logText(e: AdminLogEntry): string {
   if (e.action === "contest_orders") return `xem lệnh giải ${d.contest ?? ""} của ${e.target}`;
   if (e.action === "contest_disqualify") return `loại ${e.target} khỏi giải ${d.contest ?? ""}: ${d.reason ?? ""}`;
   if (e.action === "contest_reinstate") return `bỏ loại ${e.target} ở giải ${d.contest ?? ""}`;
+  if (e.action === "contest_ceremony") return `đặt lịch lễ trao giải ${d.contest ?? ""} lúc ${fmtDateTime(d.starts_at)}`;
+  if (e.action === "contest_ceremony_cancel") return `hủy lễ trao giải ${d.contest ?? ""}`;
+  if (e.action === "contest_ceremony_pause") return `tạm dừng lễ trao giải ${d.contest ?? ""}`;
+  if (e.action === "contest_ceremony_resume") return `chạy tiếp lễ trao giải ${d.contest ?? ""}`;
+  if (e.action === "contest_reveal") return `công bố bảng xếp hạng giải ${d.contest ?? ""}`;
   if (e.action === "contest_award") return `trao ${d.prize ?? ""} giải ${d.contest ?? ""} cho ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (tới ${fmtDate(d.end)})`;
   return `gia hạn ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (${fmtDate(d.start)} – ${fmtDate(d.end)})`;
 }

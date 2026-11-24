@@ -7,6 +7,7 @@ import { Card, cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import { AVATAR_HREF, PAPER_HREF, contestHref, paperHref } from "@/lib/market";
 import type { ContestInfo, ContestMine, ContestPrize, ContestStatus, ContestsOverview } from "@/lib/types";
+import { CeremonyBanner } from "./CeremonyBanner";
 import { JoinContestButton } from "./JoinContest";
 
 export const STATUS_PILL: Record<ContestStatus, string> = {
@@ -41,6 +42,7 @@ export function prizeText(p: ContestPrize) {
 }
 
 function rankText(me: ContestMine) {
+  if (me.rank == null) return "Chờ công bố";
   return me.top_pct != null ? `${fmtInt(me.rank)}/${fmtInt(me.entrants)} · top ${fmtInt(me.top_pct)}%` : `${fmtInt(me.rank)}/${fmtInt(me.entrants)}`;
 }
 
@@ -63,7 +65,7 @@ function ActiveCard({ c, data }: { c: ContestInfo & { me: ContestMine | null }; 
       </div>
       {c.joined && c.status !== "upcoming" && (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <Stat label="Hạng của bạn" value={c.me ? rankText(c.me) : "—"} />
+          <Stat label={c.me?.rank_frozen ? "Hạng (trước đóng băng)" : "Hạng của bạn"} value={c.me ? rankText(c.me) : "—"} />
           <Stat label="ROI" value={fmtPct2(c.me?.roi_pct)} tone={roiTone(c.me?.roi_pct)} />
           <Stat label="Phiên có lệnh" value={c.me ? `${fmtInt(c.me.active_sessions)}/${fmtInt(min)}` : "—"} />
         </div>
@@ -105,6 +107,7 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
         </div>
         <Link href={AVATAR_HREF} className={ghostLink}>{data.avatar ? "Nhân vật của bạn" : "Tạo nhân vật"}</Link>
       </div>
+      {data.ceremonies.map((cer) => <CeremonyBanner key={cer.code} c={cer} />)}
       {active.length === 0 && (
         <Card><p className="m-0 text-sm text-muted">Chưa có giải nào đang mở. Giải tháng sau mở đăng ký 7 ngày trước phiên đầu.</p></Card>
       )}
@@ -120,7 +123,7 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
                     <td className="py-2 pr-3"><Link href={contestHref(c.code)} className="font-semibold text-fg hover:text-pos">{c.name}</Link></td>
                     <td className="py-2 pr-3 text-muted">{fmtInt(c.entrants)} người</td>
                     <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                      {c.me ? <>Hạng {fmtInt(c.me.rank)} · <span className={roiTone(c.me.roi_pct)}>{fmtPct2(c.me.roi_pct)}</span></> : <span className="text-muted">Không tham gia</span>}
+                      {c.me ? <>{c.me.rank == null || c.me.rank_frozen ? "Hạng chờ công bố" : `Hạng ${fmtInt(c.me.rank)}`} · <span className={roiTone(c.me.roi_pct)}>{fmtPct2(c.me.roi_pct)}</span></> : <span className="text-muted">Không tham gia</span>}
                     </td>
                     <td className="py-2 text-right"><StatusPill status={c.status} label={c.status_label} /></td>
                   </tr>

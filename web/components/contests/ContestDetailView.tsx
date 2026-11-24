@@ -12,17 +12,20 @@ import { leaveContest } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2 } from "@/lib/format";
 import { CONTESTS_HREF, CONTEST_RULES_HREF, PAPER_HREF, paperHref } from "@/lib/market";
 import type { ContestDetail, ContestRow } from "@/lib/types";
+
+type BoardLine = Omit<ContestRow, "rank"> & { rank: number | null; rank_frozen?: boolean };
 import { StatusPill, ghostLink, prizeText, primaryLink, roiTone } from "./ContestsView";
+import { CeremonyBanner } from "./CeremonyBanner";
 import { JoinContestButton } from "./JoinContest";
 import { ShareCards } from "./ShareCards";
 
-function BoardRow({ row, me }: { row: ContestRow; me?: boolean }) {
+function BoardRow({ row, me }: { row: BoardLine; me?: boolean }) {
   return (
     <tr className={cx("border-t border-line", me && "bg-raised")} aria-current={me ? "true" : undefined}>
       <td className="py-2 pr-3 font-mono tabular-nums">{fmtInt(row.rank)}</td>
       <td className="py-2 pr-3 font-medium break-all">
         {row.nickname}
-        {me && <span className="text-muted"> (bạn{row.top_pct != null ? ` · top ${fmtInt(row.top_pct)}%` : ""})</span>}
+        {me && <span className="text-muted"> (bạn{row.top_pct != null ? ` · top ${fmtInt(row.top_pct)}%` : ""}{row.rank_frozen ? " · ROI mới nhất" : ""})</span>}
       </td>
       <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", roiTone(row.roi_pct))}>{fmtPct2(row.roi_pct)}</td>
       <td className="py-2 text-right">
@@ -62,7 +65,8 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
   const router = useRouter();
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const meInTop = d.me != null && d.rows.some((r) => r.rank === d.me?.rank && r.nickname === d.me?.nickname);
+  // Đóng băng: dòng của mình luôn tách riêng (ROI mới nhất, khác phiên của bảng)
+  const meInTop = d.me != null && !d.me.rank_frozen && d.rows.some((r) => r.rank === d.me?.rank && r.nickname === d.me?.nickname);
   const active = d.status === "running" || d.status === "upcoming";
 
   async function leave() {
@@ -84,7 +88,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
         <div>
           <h1 className="m-0 flex flex-wrap items-center gap-2 text-lg font-semibold">{d.name} <StatusPill status={d.status} label={d.status_label} /></h1>
           <p className="m-0 text-sm text-muted">
-            {d.as_of ? `Tính tới phiên ${fmtDate(d.as_of)}` : `Bắt đầu ${fmtDate(d.start_day)}`} · {fmtInt(d.entrants)} người tham gia
+            {d.as_of ? `Tính tới phiên ${fmtDate(d.as_of)}` : d.frozen ? "Bảng xếp hạng đang đóng băng" : `Bắt đầu ${fmtDate(d.start_day)}`} · {fmtInt(d.entrants)} người tham gia
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -94,11 +98,18 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
         </div>
       </div>
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+      {d.ceremony && (d.ceremony.status === "scheduled" || d.ceremony.status === "live") && <CeremonyBanner c={d.ceremony} />}
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_340px]">
         <Card labelledBy="contest-board-h">
           <Eyebrow id="contest-board-h">Bảng xếp hạng</Eyebrow>
-          {d.rows.length === 0 ? (
-            <p className="m-0 text-sm text-muted">Bảng xếp hạng có sau phiên đầu tiên của giải.</p>
+          {d.frozen && (
+            <p role="note" className="m-0 rounded-lg bg-event-soft px-3 py-2 text-sm text-event">
+              Đóng băng từ phiên {fmtDate(d.frozen.from_day)} tới lễ trao giải
+              {d.frozen.as_of ? `: bảng dừng ở phiên ${fmtDate(d.frozen.as_of)}` : ""}. ROI của bạn vẫn cập nhật mỗi phiên; hạng mới công bố ở lễ.
+            </p>
+          )}
+          {d.rows.length === 0 && !d.me ? (
+            <p className="m-0 text-sm text-muted">{d.frozen ? "Bảng xếp hạng công bố ở lễ trao giải." : "Bảng xếp hạng có sau phiên đầu tiên của giải."}</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full table-fixed border-collapse text-sm">
@@ -115,7 +126,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
                   {d.rows.map((r) => <BoardRow key={r.rank} row={r} me={meInTop && r.rank === d.me?.rank} />)}
                   {d.me && !meInTop && (
                     <>
-                      <tr className="border-t border-line"><td colSpan={4} className="py-1 text-muted">…</td></tr>
+                      {d.rows.length > 0 && <tr className="border-t border-line"><td colSpan={4} className="py-1 text-muted">…</td></tr>}
                       <BoardRow row={d.me} me />
                     </>
                   )}
@@ -138,7 +149,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
               {active && <button type="button" className="self-start text-xs text-muted underline-offset-2 hover:text-fg hover:underline" onClick={() => setLeaving(true)}>Rời giải</button>}
             </Card>
           )}
-          {d.joined && d.me && d.as_of && <ShareCards code={d.code} asOf={d.as_of} cards={d.shares} />}
+          {d.joined && d.me && d.me.rank != null && d.as_of && <ShareCards code={d.code} asOf={d.as_of} cards={d.shares} />}
           <Card labelledBy="contest-prizes-h">
             <Eyebrow id="contest-prizes-h">Giải thưởng</Eyebrow>
             <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">

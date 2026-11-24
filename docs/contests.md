@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện), bước 6 (thẻ chia sẻ), bước 7a (trao thưởng phía admin) và 7b (nhân vật) xong ngày 24/11/2026. Chưa có lịch lễ, hội trường 3D (7c, 7d), lịch chạy, nên giải chưa mở cho người dùng.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện), bước 6 (thẻ chia sẻ), bước 7a (trao thưởng phía admin), 7b (nhân vật) 7c (lịch lễ, đóng băng bảng xếp hạng) và 7d (hội trường 3D) xong ngày 24/11/2026. Chưa có lịch chạy, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -49,6 +49,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 - **Mức sụt giảm lớn nhất:** sụt giảm lớn nhất của tổng tài sản từ đỉnh, tính theo giá đóng cửa từng phiên trong giải.
 - **Bằng ROI:** mức sụt giảm lớn nhất thấp hơn đứng trên; vẫn bằng thì người vào giải trước đứng trên.
 - Bảng hiện top 100 (hạng, biệt danh, ROI, số phiên có lệnh) và dòng của chính mình kèm phân vị. Không hiện tài sản tuyệt đối, mã, lệnh.
+- **Đóng băng 5 phiên cuối** (`freeze_sessions` trong `config/contests.yaml`, 0 là tắt): xem [Lịch lễ](#lịch-lễ).
 
 **Điều kiện nhận giải:**
 
@@ -149,13 +150,16 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 
 | Route | Việc |
 |---|---|
-| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version` |
+| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version`, `ceremonies` (lễ sắp hoặc đang diễn ra) |
 | `GET /api/contests/rules` | Thể lệ: `title`, `version`, `updated`, `body` (Markdown) |
-| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất), ROI theo phiên của mình (`history`); 404 không có giải |
+| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất, `rank_frozen`), ROI theo phiên của mình (`history`), `as_of` (phiên của bảng), `frozen`, `ceremony`; 404 không có giải |
+| `GET /api/contests/{mã}/ceremony` | Trang lễ: `contest`, `ceremony` (null là chưa có lịch; có `ends_at`, `paused`), `show` (kịch bản: `timeline`, `elapsed_s`, `paused`, `duration_s`, `replay`; null khi lễ chưa diễn ra), `hall` (`present`, `seats`, `others`, `claps`), `avatar`, `profile`, `is_admin` |
+| `POST /api/contests/{mã}/ceremony/presence` | Tín hiệu đang xem `{clap}` → `ceremony`, `show`, `hall`; 409 lễ không diễn ra |
+| `PUT /api/contests/{mã}/ceremony/rsvp` | Nhắc tôi `{on}`; 409 lễ chưa có lịch hoặc đã bắt đầu |
 | `POST /api/contests/{mã}/join` | `{accept_rules: true, rules_version}`; 409 thể lệ đã đổi, 422 chưa có biệt danh, ngoài thời gian đăng ký, tài khoản chưa đủ điều kiện |
 | `POST /api/contests/{mã}/leave` | `{confirm: true}`: rời giải, giữ tài khoản và lệnh |
 | `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
-| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`); lưu `{skin, hair, cloth, style, outfit, acc}`, 422 lựa chọn sai. `GET /api/contests` cũng có `avatar` |
+| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`); lưu `{skin, hair, cloth, style, outfit, acc}`, 422 lựa chọn sai, 409 lễ đang diễn ra (`locked`). `GET /api/contests` cũng có `avatar` |
 | `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
 | `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
 | `POST /api/contests/{mã}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201); 422 chưa có hạng, chưa có biệt danh, đã rời hoặc bị loại, quá 20 thẻ. `GET /api/contests/{mã}` có `shares` (thẻ của mình, kèm `views`, `signups`) |
@@ -167,6 +171,10 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | `GET /api/admin/contests/{mã}/orders?login=` | Admin: lệnh, lệnh khớp trong tài khoản giải của một người; ghi `admin_log`; 404 không tham gia |
 | `POST /api/admin/contests/{mã}/disqualify` | Admin: `{confirm: true, login, reason}`, `reason` rỗng là bỏ loại; trả người thắng thêm, bớt và bảng mới; 409 đã cộng gói |
 | `POST /api/admin/contests/{mã}/prizes` | Admin: trao thưởng `{confirm: true}` → `granted`, `emailed`, `review`; 409 đã trao, chưa kết thúc, người thắng có vấn đề tài khoản |
+| `PUT /api/admin/contests/{mã}/ceremony` | Admin: đặt, đổi lịch lễ `{confirm: true, starts_at, palette, title, subtitle}` (giờ Việt Nam `2026-12-05T20:00`) → bảng mới có `ceremony` (kèm `reminded`), `frozen`, `board_revealed_at`, `palettes`; 422 kèm lý do; ghi `contest_ceremony` |
+| `POST /api/admin/contests/{mã}/ceremony/cancel` | Admin: hủy lễ chưa diễn ra `{confirm: true}`; 409 không có lễ sắp diễn ra; ghi `contest_ceremony_cancel` |
+| `POST /api/admin/contests/{mã}/ceremony/pause`, `.../resume` | Admin: tạm dừng, chạy tiếp kịch bản `{confirm: true}`; 409 lễ không diễn ra hoặc đã ở trạng thái đó; ghi `contest_ceremony_pause`, `contest_ceremony_resume` |
+| `POST /api/admin/contests/{mã}/reveal` | Admin: công bố bảng đang đóng băng `{confirm: true}`; 409 giải chưa kết thúc hoặc đã công bố; ghi `contest_reveal` |
 
 ## Các bước
 
@@ -180,8 +188,8 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở. Xong ngày 24/11/2026 ([Thẻ chia sẻ](#thẻ-chia-sẻ)); test trong `tests/test_contest_api.py`, `tests/test_auth.py` |
 | 7a. Trao thưởng phía admin | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng. Xong ngày 24/11/2026 ([Giải thưởng](#giải-thưởng-giai-đoạn-a)); `tests/test_contest_awards.py` |
 | 7b. Nhân vật | Trang tạo nhân vật (màu da, kiểu và màu tóc, trang phục, màu áo, phụ kiện; lưu dạng chỉ số), mockup duyệt ngày 24/11/2026. Xong ngày 24/11/2026 ([Nhân vật](#nhân-vật)); test trong `tests/test_contests.py`, `tests/test_contest_api.py` |
-| 7c. Lịch lễ | Lịch và đếm ngược, nhắc lịch, đóng băng bảng xếp hạng công khai 5 phiên cuối |
-| 7d. Hội trường 3D | Kịch bản theo thời gian, người có mặt, vỗ tay, xem lại |
+| 7c. Lịch lễ | Lịch và đếm ngược, nhắc lịch, đóng băng bảng xếp hạng công khai 5 phiên cuối. Xong ngày 24/11/2026 ([Lịch lễ](#lịch-lễ)); `tests/test_ceremonies.py` |
+| 7d. Hội trường 3D | Kịch bản theo thời gian, người có mặt, vỗ tay, xem lại. Xong ngày 24/11/2026 ([Hội trường](#hội-trường)); `tests/test_ceremony_show.py` |
 
 ## Script
 
@@ -192,16 +200,18 @@ python scripts/contest.py list                        # các giải, trạng th�
 python scripts/contest.py create --month 2026-12 --dry-run   # mặc định tháng sau; đã có thì không tạo lại
 python scripts/contest.py rank --dry-run              # xếp các phiên chưa xếp, tới phiên mới nhất cache đã có giá
 python scripts/contest.py close --code 2026-12 --dry-run      # sau khi đã xếp phiên cuối
+python scripts/contest.py remind --dry-run            # lời nhắc lễ đến hạn, chỉ in; chạy thật còn công bố bảng khi hết lễ
 ```
 
 - `rank` chạy sau khi đồng bộ giá và sau `scripts/paper_match.py` (khớp lệnh, điều chỉnh quyền). Gặp phiên còn lệnh chờ thì dừng, lần chạy sau thử lại. Phiên đã xếp không tính lại. `--dry-run` chỉ tính phiên đầu tiên chưa xếp, vì phiên sau cần đỉnh và sụt giảm đã lưu của phiên trước.
 - `close`: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem, người thắng ghi vào `contest_prizes`. Gói chưa được cộng, chờ trang quản trị ở bước 7. Điều kiện tài khoản: có trong bảng `accounts`, không phải admin, đã xác minh email, không bị khóa.
 - Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
-- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40.
+- `remind`: xem [Lịch lễ](#lịch-lễ).
+- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40, `remind` 5 – 10 phút một lần.
 
 ## Lễ trao giải
 
-Người dùng duyệt ngày 24/11/2026 (mockup hội trường bản 2, mockup tạo nhân vật). Nhân vật xong (7b, [Nhân vật](#nhân-vật)); lịch lễ và hội trường chưa làm (7c, 7d).
+Người dùng duyệt ngày 24/11/2026 (mockup hội trường bản 2, mockup tạo nhân vật). Nhân vật (7b, [Nhân vật](#nhân-vật)), lịch lễ (7c, [Lịch lễ](#lịch-lễ)) và hội trường (7d, [Hội trường](#hội-trường)) xong.
 
 - Buổi lễ trực tuyến có lịch và đếm ngược, ai đăng nhập cũng vào được. Mỗi người có nhân vật 3D riêng (phong cách hoạt hình tươi sáng, làm mới, không chép tài sản của trang khác), bảng tên là biệt danh giải đấu, ngồi ở hội trường nhìn lên sân khấu.
 - Không gian nhà hát: màn nhung, ban công, sân khấu tròn, bậc cầu vồng, cúp lớn, màn LED có viền đèn chạy, đèn rọi. Tông màu mặc định Tím – hồng; admin chọn tông (Tím – hồng, Đỏ – vàng, Xanh công nghệ), tên chương trình (mặc định "ĐÊM VINH DANH") và dòng phụ khi tạo lịch lễ.
@@ -219,7 +229,73 @@ Xong ngày 24/11/2026 (bước 7b). Trang `/giai-dau/nhan-vat` (nút "Tạo nhâ
 - Chưa tạo thì trang hiện nhân vật mặc định chọn theo biệt danh (hoặc tài khoản), không phụ kiện; hội trường (7d) cũng dùng nhân vật mặc định này cho người chưa tạo.
 - Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn".
 - Cảnh 3D dựng bằng three.js (gói `three` 0.170, nạp bằng `import()` chỉ ở trang có 3D): `web/components/avatar/buildAvatar.ts` (`buildAvatar`, `applyPose`, `nameTag`, dùng lại ở hội trường) và `AvatarStage.tsx` (xem trước). Người dùng chọn giảm chuyển động thì nhân vật không tự xoay, không nhún. Máy không có WebGL thì hiện thông báo, lựa chọn vẫn lưu được.
-- Khóa sửa nhân vật trong lúc lễ đang diễn ra để ở bước 7c (khi có lịch lễ).
+- Trong lúc có lễ đang diễn ra thì không lưu được nhân vật (409, trang hiện lý do), xem [Lịch lễ](#lịch-lễ).
+
+### Lịch lễ
+
+Xong ngày 24/11/2026 (bước 7c). Lõi ở `wyckoff/ceremonies.py` (`CeremonyStore`, phần dữ liệu `ceremonies`), đóng băng ở `ContestStore` (`freeze_from`, `visible_day`, `frozen`, `reveal`).
+
+**Đóng băng bảng xếp hạng:**
+
+- Từ phiên đầu của 5 phiên cuối giải (`freeze_sessions`), bảng công khai dừng ở phiên cuối trước khoảng đó (`as_of`); chưa có phiên nào trước đó thì bảng trống, ghi "công bố ở lễ trao giải". Bắt đầu đóng băng khi phiên đầu tiên trong khoảng được xếp hạng.
+- Dòng của mình: hạng, phân vị giữ ở phiên trước đóng băng (chưa có thì "Chờ công bố"), ROI, sụt giảm, số phiên có lệnh vẫn của phiên mới nhất (`rank_frozen`). ROI theo phiên vẫn đủ, hạng các phiên đóng băng để trống. Trang chi tiết có dòng giải thích đóng băng.
+- Thẻ chia sẻ tạo trong lúc đóng băng chụp phiên trước đóng băng; chưa có phiên đó thì không tạo được.
+- `contest_standings` vẫn xếp mỗi phiên như cũ; admin vẫn thấy bảng phiên cuối để trao thưởng (7a không đổi).
+- Công bố (`contests.board_revealed_at`, migration `contests` bước 5): tự động khi kịch bản lễ tới đoạn bảng chung cuộc hoặc hết lễ (lần chạy `remind` kế tiếp, hoặc lần đầu có người mở trang giải), hoặc admin bấm "Công bố bảng" (khi không tổ chức lễ, hay cần công bố sớm). Giải chưa kết thúc thì không công bố được. Không đóng băng lại.
+
+**Lịch lễ (admin):**
+
+- Hộp Duyệt giải ở `/quan-tri` có mục Lễ trao giải (`web/components/admin/CeremonyAdmin.tsx`): giờ lễ (giờ Việt Nam), bảng màu (Tím – hồng, Đỏ – vàng, Xanh công nghệ), chữ chính trên màn LED (mặc định "ĐÊM VINH DANH", tối đa 30 ký tự), dòng phụ (mặc định tên giải, tối đa 80). Đặt, đổi, hủy lịch và Công bố bảng đều qua hộp xác nhận, gửi `{confirm: true}`, ghi `admin_log`.
+- Chỉ đặt sau khi giải kết thúc; giờ lễ sau lúc đặt ít nhất 30 phút, trong 60 ngày tới. Lễ dài 60 phút. Lễ đã bắt đầu thì không đổi, không hủy được. Hủy rồi đặt lại thì người đã bấm Nhắc tôi vẫn được nhắc.
+- Bảng `contest_ceremonies` (một lễ mỗi giải: giờ, bảng màu, chữ, `canceled_at`). Trạng thái tính theo giờ: Sắp diễn ra, Đang diễn ra, Đã kết thúc, Đã hủy.
+
+**Người dùng:**
+
+- Băng rôn lễ ở đầu trang Giải đấu (mọi lễ sắp hoặc đang diễn ra) và trang chi tiết giải: chữ chính, giờ lễ có thứ, đếm ngược, số người sẽ được nhắc, nút Nhắc tôi / Bỏ nhắc, link Xem lễ (đang diễn ra: Vào hội trường) (`web/components/contests/CeremonyBanner.tsx`).
+- Trang `/giai-dau/<mã giải>/le-trao-giai` (`CeremonyView.tsx`): màn LED theo bảng màu (`web/lib/ceremony.ts`, mã màu của cảnh lễ), đếm ngược, Nhắc tôi, nhân vật của mình (hoặc nhân vật mặc định) và link sửa. Từ giờ lễ trang thành hội trường 3D, hết lễ thì xem lại ([Hội trường](#hội-trường)).
+- Người thắng luôn được nhắc, không cần bấm. Bấm Nhắc tôi ghi vào `contest_ceremony_rsvps` (không lưu gì khác).
+
+**Lời nhắc:** `python scripts/contest.py remind [--dry-run]` (`send_reminders` trong `wyckoff/ceremonies.py`).
+
+- Gửi một lần cho mỗi người (người bấm Nhắc tôi và người thắng) trong 60 phút trước giờ lễ: email tới địa chỉ đã xác minh (tài khoản đang hoạt động) và Telegram tới chat đã liên kết khi công tắc Telegram bật ([alerts.md](alerts.md#lễ-trao-giải)). Không phụ thuộc công tắc email cảnh báo, vì người dùng đã tự bấm Nhắc tôi hoặc là người nhận giải.
+- Nội dung: tên giải, giờ có thứ, link trang lễ, dòng "nhân vật của bạn sẽ lên sân khấu" cho người thắng, dòng tiền ảo và không khuyến nghị. Không có ROI, hạng, mã hay số tiền.
+- Ghi `contest_ceremony_reminders` (theo giờ lễ, kênh đã gửi) khi có kênh gửi được, hoặc khi người đó không có kênh nào; mọi kênh lỗi thì lần chạy sau thử lại. Đổi giờ lễ thì nhắc lại theo giờ mới. SMTP chưa cấu hình thì bỏ kênh email.
+- Chạy thật còn công bố bảng của các lễ đã tới đoạn bảng chung cuộc. Chưa có lịch: bật cùng lịch giải, 5 – 10 phút một lần.
+
+### Hội trường
+
+Xong ngày 24/11/2026 (bước 7d). Kịch bản ở `wyckoff/ceremony_show.py`, người có mặt và tạm dừng ở `wyckoff/ceremonies.py`, cảnh 3D ở `web/components/hall/`.
+
+**Kịch bản tất định:** dựng từ người thắng của giải (`contest_prizes`, kể cả người đã thay khi có người bị loại), không gọi LLM, mọi người xem cùng thấy một đoạn tại cùng một giây.
+
+| Đoạn | Thời lượng | Nội dung |
+|---|---|---|
+| Mở màn | 120 giây | Chữ chính, dòng phụ, lời người dẫn |
+| Từng giải | 60 giây mỗi giải | Giải Ổn định trước, rồi từ hạng thấp lên, Hạng 1 cuối. Người thắng đi từ ghế (có mặt) hoặc từ cánh gà (vắng mặt) lên sân khấu, vẫy tay, nâng cúp; pháo giấy, pháo hoa nhẹ (giải cao nhất), khán giả vỗ tay. Màn LED: nhãn giải, biệt danh, ROI, phần thưởng ("30 ngày dùng gói tháng", "1 năm dùng gói năm") |
+| Bảng chung cuộc | 180 giây | Top 10 trên màn LED, số người tham gia |
+| Giao lưu | tới hết 60 phút | Người thắng đứng hàng sau cầm cúp, khán giả còn vỗ tay được |
+
+- Bảng xếp hạng được công bố khi kịch bản tới đoạn bảng chung cuộc (lần tải trang hay lần chạy `remind` đầu tiên sau mốc đó), không chờ hết lễ.
+- Trong lúc lễ diễn ra, API không gửi nội dung của đoạn bắt đầu sau hơn 8 giây nữa (`data: null`), nên không xem trước được người thắng. Hết lễ thì gửi đủ.
+- Tạm dừng (admin, ô Điều khiển trên trang lễ, qua hộp xác nhận): kịch bản đứng yên với mọi người xem, khán giả thấy dòng "Người vận hành đang tạm dừng"; thời gian dừng cộng vào giờ kết thúc (`paused_at`, `paused_total_s`). Ghi `contest_ceremony_pause` / `contest_ceremony_resume` kèm giây đang ở.
+
+**Người có mặt và vỗ tay:**
+
+- Trang lễ gửi tín hiệu 5 giây một lần trong lúc lễ diễn ra (tab ẩn thì nghỉ); người có tín hiệu trong 15 giây gần nhất là đang xem. Bảng `contest_ceremony_presence` (giải, tài khoản, lần đầu, lần cuối, lần vỗ tay cuối, số lần vỗ tay), không lưu gì khác.
+- Tối đa 48 ghế (6 hàng × 8), xếp theo người vào trước; người sau thành "+N người ngoài khán phòng". Mỗi ghế là nhân vật của người đó (chưa tạo thì nhân vật mặc định) với bảng tên là biệt danh giải đấu, chưa có thì "Khách".
+- Nút Vỗ tay cách nhau ít nhất 1 giây; nhân vật của người vừa vỗ tay vỗ tay trên ghế trong 6 giây. Lễ không diễn ra thì 409.
+- Không có tài khoản, email trong dữ liệu gửi cho trình duyệt: ghế và người thắng nhận diện bằng `seat_id` (băm của giải và tài khoản).
+
+**Xem lại:** hết lễ, trang lễ chạy lại kịch bản theo đồng hồ trình duyệt: Phát, Dừng, nút nhảy tới từng đoạn (Mở màn, từng giải, Bảng xếp hạng chung cuộc). Hội trường không có khán giả.
+
+**Âm thanh, trợ năng:**
+
+- Tiếng vỗ tay, kèn chúc mừng tự tổng hợp bằng Web Audio (`hallAudio.ts`, không file nhạc), mặc định tắt, nút Bật âm thanh.
+- Người dùng chọn giảm chuyển động: người thắng xuất hiện thẳng trên sân khấu, không pháo giấy, máy quay không lia.
+- Khung Đang diễn ra (`aria-live`) có chữ của đoạn hiện tại (lời người dẫn, người thắng, bảng chung cuộc) và khung Đã trao, nên theo dõi được không cần cảnh 3D. Máy không có WebGL thì hiện thông báo, các khung chữ vẫn đủ.
+- Màn LED luôn có dòng "Tiền ảo · Không phải khuyến nghị mua bán".
+
+**Code:** `buildHall.ts` (sân khấu, ghế, LED vẽ bằng canvas, đèn, pháo giấy), `HallStage.tsx` (vòng vẽ theo giây của kịch bản, máy quay theo đoạn, kéo để xoay), `CeremonyHall.tsx` (đồng bộ đồng hồ với server, tín hiệu, Vỗ tay, xem lại, điều khiển admin, khung chữ). Kiểm tra trên trình duyệt ngày 24/11/2026 với database thử: lễ đang diễn ra, vỗ tay, tạm dừng và chạy tiếp, xem lại, màn hẹp 375px.
 
 ## Quyết định
 
