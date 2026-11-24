@@ -1,7 +1,8 @@
 "use client";
 
 // Trang tạo nhân vật (#86 bước 7b, docs/contests.md#nhân-vật): xem trước 3D, chọn màu da, kiểu và màu tóc, trang phục,
-// màu trang phục, phụ kiện, thử động tác. Chỉ lưu lựa chọn; bảng tên là biệt danh giải đấu.
+// màu trang phục, phụ kiện, huy chương đã nhận (docs/contests.md#huy-chương), thử động tác. Chỉ lưu lựa chọn; bảng tên
+// là biệt danh giải đấu.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -13,8 +14,9 @@ import { Card, cx } from "@/components/ui/Card";
 import { saveContestAvatar } from "@/lib/api";
 import {
   ACCS, AVATAR_PALETTE, CLOTH_LABELS, HAIR_LABELS, OUTFITS, SKIN_LABELS, STYLES,
-  defaultAvatar, randomAvatar, sameAvatar, type Avatar,
+  avatarBody, defaultAvatar, randomAvatar, sameAvatar, type Avatar, type AvatarMedal,
 } from "@/lib/avatar";
+import { MEDAL_STYLE } from "@/lib/ceremony";
 import { CONTESTS_HREF } from "@/lib/market";
 import type { ContestProfile } from "@/lib/types";
 
@@ -73,10 +75,12 @@ function Choices<T extends string>({ label, options, value, onChange }: {
   );
 }
 
-export function AvatarEditor({ saved, profile, seed, locked = false }: {
+export function AvatarEditor({ saved, profile, seed, locked = false, medals = [] }: {
   saved: Avatar | null; profile: ContestProfile | null; seed: string;
   /** Lễ trao giải đang diễn ra (#86 bước 7c): không lưu được */
   locked?: boolean;
+  /** Huy chương mình có, mới nhất trước */
+  medals?: AvatarMedal[];
 }) {
   const router = useRouter();
   const initial = saved ?? defaultAvatar(profile?.nickname ?? seed);
@@ -99,8 +103,9 @@ export function AvatarEditor({ saved, profile, seed, locked = false }: {
     setBusy(true);
     setError(null);
     try {
-      const r = await saveContestAvatar(a);
+      const r = await saveContestAvatar(avatarBody(a));
       setBase(r.avatar);
+      setA(r.avatar);
       setNotice("Đã lưu nhân vật.");
       router.refresh();
     } catch (err) {
@@ -118,7 +123,7 @@ export function AvatarEditor({ saved, profile, seed, locked = false }: {
           <h1 className="m-0 text-lg font-semibold">Nhân vật của bạn</h1>
           <p className="m-0 text-sm text-muted">Dùng ở hội trường lễ trao giải. Sửa lúc nào cũng được.</p>
         </div>
-        <Button variant="ghost" onClick={() => { setA(randomAvatar()); setNotice(null); }}>Ngẫu nhiên</Button>
+        <Button variant="ghost" onClick={() => { setA({ ...randomAvatar(), medal: a.medal, medal_kind: a.medal_kind }); setNotice(null); }}>Ngẫu nhiên</Button>
       </div>
       <Card className="gap-4">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
@@ -142,6 +147,18 @@ export function AvatarEditor({ saved, profile, seed, locked = false }: {
             <Choices label="Trang phục" options={OUTFITS} value={a.outfit} onChange={(v) => set("outfit", v)} />
             <Swatches label="Màu trang phục" colors={AVATAR_PALETTE.cloth} names={CLOTH_LABELS} value={a.cloth} onChange={(v) => set("cloth", v)} />
             <Choices label="Phụ kiện" options={ACCS} value={a.acc} onChange={(v) => set("acc", v)} />
+            {medals.length > 0 ? (
+              <Choices label="Huy chương đeo trên ngực" value={a.medal ?? ""}
+                options={[["", "Không đeo"], ...medals.map((m): [string, string] => [m.code, `${MEDAL_STYLE[m.kind].label} · ${m.contest}`])]}
+                onChange={(v) => {
+                  const m = medals.find((x) => x.code === v);
+                  setA((x) => ({ ...x, medal: m?.code ?? null, medal_kind: m?.kind }));
+                  setNotice(null);
+                  setError(null);
+                }} />
+            ) : (
+              <p className="m-0 text-[13px] text-muted">Nhận giải ở một giải đấu để có huy chương đeo trên nhân vật.</p>
+            )}
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
               {!sameAvatar(a, base) && <Button variant="ghost" disabled={busy} onClick={() => { setA(base); setNotice(null); }}>Bỏ thay đổi</Button>}
               <Button disabled={busy || !dirty || locked} onClick={() => void save()}>{busy ? "Đang lưu…" : "Lưu nhân vật"}</Button>

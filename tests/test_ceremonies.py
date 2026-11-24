@@ -95,7 +95,7 @@ def test_dat_lich_le_kiem_tra_va_nhac_toi(tmp_path, db_url):
     rv = admin.put("/api/admin/contests/2026-12/ceremony", json=CER).json()
     cer = rv["ceremony"]
     assert (cer["status"], cer["starts_at"], cer["ends_at"], cer["palette_label"], cer["reminded"]) == \
-        ("scheduled", "2027-01-03T20:00:00+07:00", "2027-01-03T21:00:00+07:00", "Tím – hồng", 0)
+        ("scheduled", "2027-01-03T20:00:00+07:00", "2027-01-03T20:03:15+07:00", "Tím – hồng", 0)   # kịch bản 195 giây
     assert cer["rsvp_count"] == 2                                                # người thắng luôn được nhắc
 
     other = TestClient(lan.app)
@@ -166,7 +166,7 @@ def test_le_dang_dien_ra_khoa_nhan_vat_toi_doan_bang_chung_cuoc_thi_cong_bo(tmp_
     assert admin.post("/api/admin/contests/2026-12/ceremony/cancel", json=C).status_code == 409   # đã bắt đầu
     d = minh.get("/api/contests/2026-12").json()
     assert d["ceremony"]["status"] == "live" and d["frozen"]                      # chưa tới đoạn bảng chung cuộc
-    T["now"] = datetime(2027, 1, 3, 20, 4, tzinfo=TZ)                           # 2 giải: bảng ở giây 240
+    T["now"] = datetime(2027, 1, 3, 20, 2, 15, tzinfo=TZ)                       # 2 giải: bảng ở giây 130
     d = minh.get("/api/contests/2026-12").json()
     assert d["ceremony"]["status"] == "live" and d["frozen"] is None and d["as_of"] == "2026-12-31"
     T["now"] = datetime(2027, 1, 3, 21, 0, tzinfo=TZ)

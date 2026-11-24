@@ -5,13 +5,17 @@
     python scripts/contest.py rank [--code 2026-12] [--date 2026-12-08] [--dry-run]
     python scripts/contest.py close [--code 2026-12] [--dry-run]
     python scripts/contest.py remind [--dry-run]       # nhắc lễ trao giải (60 phút trước), công bố bảng khi hết lễ
+    python scripts/contest.py narrate --code 2026-12 [--tts azure|edge] [--force] [--dry-run]   # thuyết minh của lễ
 
 `rank` xếp mọi phiên chưa xếp của các giải chưa kết thúc, tới phiên mới nhất cache đã có giá (theo VNINDEX), dừng ở
 phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
 xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
 Chưa có lịch tự động: bật khi mở giải (docs/contests.md#điều-kiện-trước-khi-mở-giải). `remind` gửi lời nhắc lễ qua email
 (địa chỉ đã xác minh) và Telegram (chat đã liên kết, công tắc bật) cho người bấm Nhắc tôi và người thắng, mỗi người một
-lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ).
+lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ). `narrate` dựng file thuyết minh tiếng Việt cho từng câu
+người dẫn và lời phát biểu đã duyệt vào `data/ceremony/<mã giải>/`; chạy lại sau khi admin duyệt lời phát biểu hay
+đổi người thắng (câu đã có không dựng lại). Giọng Azure cần `AZURE_SPEECH_KEY`, `AZURE_SPEECH_REGION`; edge-tts chỉ để
+nghe thử (docs/contests.md#hội-trường).
 """
 from __future__ import annotations
 
@@ -176,11 +180,41 @@ def cmd_remind(store, db, settings, now: datetime, dry_run: bool) -> int:
     return status
 
 
+def cmd_narrate(store, db, code: str | None, tts: str, force: bool, dry_run: bool) -> int:
+    from http.client import HTTPException
+
+    from wyckoff.ceremonies import CeremonyStore
+    from wyckoff.ceremony_show import VOICES, narrate
+    from wyckoff.course_video import AzureSpeaker, EdgeSpeaker
+
+    if not code:
+        print("Cần --code của giải.", file=sys.stderr)
+        return 1
+    cache: dict[str, object] = {}
+
+    def speaker_for(voice: str):
+        if voice not in cache:
+            name = VOICES.get(voice, VOICES["host"])
+            cache[voice] = (AzureSpeaker(os.environ.get("AZURE_SPEECH_KEY", ""), os.environ.get("AZURE_SPEECH_REGION", ""),
+                                         name) if tts == "azure" else EdgeSpeaker(name))
+        return cache[voice]
+
+    try:
+        made, kept = narrate(CeremonyStore(db, store), code, speaker_for, force=force, dry_run=dry_run)
+    except (ValueError, OSError, HTTPException) as exc:     # câu đã dựng được giữ: chạy lại để dựng tiếp
+        print(f"Không dựng được thuyết minh ({type(exc).__name__}), chạy lại để dựng tiếp.", file=sys.stderr)
+        return 1
+    print(f"Giải {code}: {made} câu {'sẽ dựng (thử, không ghi)' if dry_run else 'đã dựng'}, {kept} câu đã có.")
+    return 0
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     p = argparse.ArgumentParser(description="Giải đấu đầu tư giả lập (#86)")
-    p.add_argument("command", choices=["list", "create", "rank", "close", "remind"])
+    p.add_argument("command", choices=["list", "create", "rank", "close", "remind", "narrate"])
+    p.add_argument("--tts", choices=["azure", "edge"], default="azure", help="narrate: giọng đọc")
+    p.add_argument("--force", action="store_true", help="narrate: dựng lại cả câu đã có")
     p.add_argument("--month", help="tháng của giải cần tạo (YYYY-MM)")
     p.add_argument("--code", help="mã giải (YYYY-MM)")
     p.add_argument("--date", type=date.fromisoformat, help="rank: chỉ xếp tới phiên này (YYYY-MM-DD)")
@@ -200,6 +234,8 @@ def main() -> int:
         return cmd_create(store, now, args.month, args.dry_run)
     if args.command == "rank":
         return cmd_rank(store, settings, now, args.code, args.date, args.dry_run)
+    if args.command == "narrate":
+        return cmd_narrate(store, db, args.code, args.tts, args.force, args.dry_run)
     if args.command == "remind":
         return cmd_remind(store, db, settings, now, args.dry_run)
     return cmd_close(store, db, settings, now, args.code, args.dry_run)

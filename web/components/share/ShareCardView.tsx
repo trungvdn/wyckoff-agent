@@ -1,7 +1,9 @@
 // Trang công khai của thẻ chia sẻ (#86 bước 6): thẻ thành tích, nút "Tham gia giải tháng sau" tới trang đăng ký.
-// Chỉ có số liệu đã chụp lúc tạo thẻ: biệt danh, giải, ngày tính, ROI, hạng hoặc phân vị, số phiên.
+// Chỉ có số liệu đã chụp lúc tạo thẻ: biệt danh, giải, ngày tính, ROI, hạng hoặc phân vị, số phiên; thêm huy chương
+// nhận ở giải (tính lúc xem).
 import Link from "next/link";
 import { Card, cx } from "@/components/ui/Card";
+import { MEDAL_STYLE } from "@/lib/ceremony";
 import { fmtPct } from "@/lib/format";
 import { LOGIN_HREF, SHARE_SIGNUP_PARAM, SIGNUP_HREF } from "@/lib/market";
 import { SHARE_DISCLAIMER, shareAsOf, shareStanding } from "@/lib/share";
@@ -31,6 +33,7 @@ export function ShareCardView({ card: c }: { card: ShareCard }) {
         <div className="flex flex-col gap-1">
           <p className="m-0 text-sm text-muted">{c.contest}</p>
           <h1 id="share-title" className="m-0 text-2xl font-semibold break-all">{c.nickname}</h1>
+          {c.medal && <p className="m-0 text-sm font-medium text-event"><span aria-hidden>🏅 </span>{MEDAL_STYLE[c.medal].label}</p>}
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-lg bg-sunken px-4 py-3">

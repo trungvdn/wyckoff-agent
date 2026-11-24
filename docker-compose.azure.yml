@@ -62,6 +62,8 @@ services:
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
+      # Lễ trao giải (#86): nhạc admin chọn (music/) và thuyết minh (<mã giải>/), chép từ máy phát triển (docs/contests.md#hội-trường)
+      WYCKOFF_CEREMONY_DIR: /data/ceremony
       # wyckoff/secret_files.py đọc khóa ở đây. Chuỗi kết nối Azure PostgreSQL phải có ?sslmode=require
       WYCKOFF_SECRETS_DIR: /run/secrets
     secrets:
@@ -83,6 +85,7 @@ services:
       - llm_output:/data/output
       # Mount cả thư mục cha: sync_course.py thay docs/ và slides/ bên trong bằng mv nên container thấy ngay
       - ${WYCKOFF_COURSE_HOST_DIR:-./data/course}:/data/course:ro
+      - ${WYCKOFF_CEREMONY_HOST_DIR:-./data/ceremony}:/data/ceremony:ro
     # Đo ngày 14/11/2026 khi quét 318 mã: api đỉnh khoảng 100 MB, web khoảng 60 MB
     mem_limit: 512m
     networks: [backend]

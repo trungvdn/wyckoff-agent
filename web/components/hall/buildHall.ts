@@ -6,13 +6,16 @@ import { fmtInt, fmtPct2 } from "@/lib/format";
 
 export interface Palette { from: string; to: string; glow: string; text: string }
 
-/** Nội dung màn LED: dòng nhỏ trên, chữ lớn, dòng giữa, dòng nhỏ dưới, hoặc bảng xếp hạng */
+/** Nội dung màn LED: dòng nhỏ trên, chữ lớn, dòng giữa, dòng nhỏ dưới; hoặc bảng xếp hạng (`rows`), danh sách nhận giải
+ * gộp (`list`), lời phát biểu (`quote`, xuống dòng tự động) */
 export interface LedModel {
   top?: string;
   big?: string;
   mid?: string;
   small?: string;
   rows?: { rank: number; nickname: string; roi_pct: number }[];
+  list?: { label: string; name: string }[];
+  quote?: string;
 }
 
 export const STAGE_Y = 0.8;
@@ -235,7 +238,48 @@ export function buildHall(p: Palette): HallScene {
       ctx.font = font(s, w);
       while (s > 18 && ctx.measureText(text).width > maxW) ctx.font = font((s -= 4), w);
     };
-    if (m.rows) {
+    const wrap = (text: string, maxW: number): string[] => {
+      const out: string[] = [];
+      let line = "";
+      for (const w of text.split(/\s+/)) {
+        const t = line ? `${line} ${w}` : w;
+        if (line && ctx.measureText(t).width > maxW) {
+          out.push(line);
+          line = w;
+        } else line = t;
+      }
+      if (line) out.push(line);
+      return out;
+    };
+    if (m.quote) {
+      ctx.font = font(30, 600);
+      ctx.fillText((m.top ?? "").toUpperCase(), LED_W / 2, 64);
+      if (m.big) {
+        fit(m.big, 52, LED_W - 120);
+        ctx.fillText(m.big, LED_W / 2, 124);
+      }
+      ctx.shadowBlur = 6;
+      ctx.font = font(32, 500);
+      let lines = wrap(`“${m.quote}”`, LED_W - 120);
+      if (lines.length > 5) lines = [...lines.slice(0, 4), `${lines[4]}…`];
+      lines.forEach((ln, i) => ctx.fillText(ln, LED_W / 2, 180 + i * 42));
+    } else if (m.list) {
+      ctx.font = font(34);
+      ctx.fillText(m.top ?? "", LED_W / 2, 52);
+      ctx.shadowBlur = 0;
+      const half = Math.ceil(Math.min(m.list.length, 10) / 2);
+      m.list.slice(0, 10).forEach((r, i) => {
+        const col = i < half ? 0 : 1;
+        const y = 104 + (i % half) * 54;
+        const x0 = 70 + col * 470;
+        ctx.textAlign = "left";
+        fit(r.label, 24, 150, 600);
+        ctx.fillText(r.label, x0, y);
+        fit(r.name, 30, 260, 700);
+        ctx.fillText(r.name, x0 + 160, y);
+      });
+      ctx.textAlign = "center";
+    } else if (m.rows) {
       ctx.font = font(34);
       ctx.fillText(m.top ?? "BẢNG XẾP HẠNG CHUNG CUỘC", LED_W / 2, 52);
       ctx.shadowBlur = 0;
@@ -294,6 +338,23 @@ export function buildHall(p: Palette): HallScene {
       bulbOff.dispose();
     },
   };
+}
+
+/** Icon cảm xúc bay lên trên ghế: sprite vẽ emoji bằng phông của hệ điều hành; dùng chung theo loại icon. */
+export function emojiSprite(icon: string): THREE.Sprite {
+  const c = document.createElement("canvas");
+  c.width = c.height = 96;
+  const g = c.getContext("2d")!;
+  g.font = "72px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+  g.textAlign = "center";
+  g.textBaseline = "middle";
+  g.fillText(icon, 48, 54);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }));
+  s.scale.set(0.55, 0.55, 1);
+  s.renderOrder = 10;
+  return s;
 }
 
 /** Pháo giấy (và pháo hoa cho giải cao nhất): hạt rơi có trọng lực, chạy lại bằng `burst`. */

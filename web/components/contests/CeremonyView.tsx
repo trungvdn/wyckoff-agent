@@ -9,10 +9,11 @@ import { CeremonyHall } from "@/components/hall/CeremonyHall";
 import { Card, Eyebrow } from "@/components/ui/Card";
 import { defaultAvatar, type Avatar } from "@/lib/avatar";
 import { CEREMONY_COLORS } from "@/lib/ceremony";
-import { fmtCountdown, fmtInt, fmtWhen } from "@/lib/format";
+import { fmtCountdown, fmtInt, fmtMinSec, fmtWhen } from "@/lib/format";
 import { AVATAR_HREF, CONTESTS_HREF, contestHref } from "@/lib/market";
-import type { Ceremony, CeremonyState, ContestProfile } from "@/lib/types";
+import type { Ceremony, CeremonySpeech, CeremonyState, ContestProfile } from "@/lib/types";
 import { RsvpButton, useCountdown } from "./CeremonyBanner";
+import { SpeechForm } from "./SpeechForm";
 import { ghostLink } from "./ContestsView";
 
 function Led({ c }: { c: Ceremony }) {
@@ -41,9 +42,9 @@ function Led({ c }: { c: Ceremony }) {
   );
 }
 
-export function CeremonyView({ code, name, state, avatar, profile, seed, isAdmin }: {
+export function CeremonyView({ code, name, state, avatar, profile, seed, isAdmin, speech }: {
   code: string; name: string; state: CeremonyState; avatar: Avatar | null; profile: ContestProfile | null; seed: string;
-  isAdmin: boolean;
+  isAdmin: boolean; speech: CeremonySpeech | null;
 }) {
   const [c, setC] = useState(state.ceremony);
   const me = avatar ?? defaultAvatar(profile?.nickname ?? seed);
@@ -74,13 +75,14 @@ export function CeremonyView({ code, name, state, avatar, profile, seed, isAdmin
               <Eyebrow id="cer-info-h">Thông tin lễ</Eyebrow>
               {c.status === "scheduled" && (
                 <p className="m-0 text-sm">
-                  Lễ dài 60 phút. Bảng xếp hạng chung cuộc (đang đóng băng từ 5 phiên cuối) được công bố trong lễ; người thắng lên
-                  sân khấu nhận cúp bằng nhân vật của mình, kể cả khi vắng mặt.
+                  Lễ dài {fmtMinSec(c.duration_s)}. Bảng xếp hạng chung cuộc (đang đóng băng từ 5 phiên cuối) được công bố
+                  trong lễ; người thắng lên sân khấu nhận huy chương (Hạng 1 nhận cúp) bằng nhân vật của mình, kể cả khi vắng
+                  mặt; 3 hạng đầu có phần chia sẻ cảm nhận.
                 </p>
               )}
               {c.status === "live" && (
                 <p className="m-0 text-sm">
-                  Lễ đang diễn ra. Hội trường 3D có trong bản cập nhật tới; bảng xếp hạng chung cuộc công bố khi lễ kết thúc.
+                  Lễ đang diễn ra; bảng xếp hạng chung cuộc công bố trong lễ.
                 </p>
               )}
               {c.status === "ended" && (
@@ -101,6 +103,7 @@ export function CeremonyView({ code, name, state, avatar, profile, seed, isAdmin
               {c.status !== "live" && <Link href={AVATAR_HREF} className={ghostLink}>{avatar ? "Sửa nhân vật" : "Tạo nhân vật"}</Link>}
             </Card>
           </div>
+          {speech && c.status === "scheduled" && <SpeechForm code={code} initial={speech} />}
         </>
       )}
       <p className="m-0 text-xs text-muted">Tiền ảo, không phải lợi nhuận thực và không phải khuyến nghị mua bán.</p>

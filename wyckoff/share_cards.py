@@ -179,9 +179,12 @@ class ShareStore:
             if card is None or card.revoked_at is not None:
                 return None
             r = c.execute("SELECT hidden FROM contest_profiles WHERE id = ?", (card.profile_id,)).fetchone()
+            code = c.execute("SELECT code FROM contests WHERE id = ?", (card.contest_id,)).fetchone()
         out = card.public()
         if r is not None and r[0]:
             out["nickname"] = f"Nhà đầu tư #{card.profile_id}"
+        # Huy chương nhận ở giải này (tính lúc xem: thẻ tạo trong giải vẫn hiện huy chương sau lễ)
+        out["medal"] = self.contests.medal_kind(code[0], card.user_key) if code else None
         return out
 
     def _bump(self, token: str, column: str) -> bool:

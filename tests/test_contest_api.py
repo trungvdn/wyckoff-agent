@@ -133,7 +133,8 @@ def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
     pub = anon.get(f"/api/share/{token}")
     assert pub.status_code == 200
     assert set(pub.json()) == {"token", "nickname", "contest", "day", "roi_pct", "rank", "entrants", "top_pct",
-                               "sessions", "created"}                              # không người dùng, tiền, mã
+                               "sessions", "created", "medal"}                     # không người dùng, tiền, mã
+    assert pub.json()["medal"] is None                                             # giải chưa trao
     assert pub.json()["nickname"] == "Lua_mua" and pub.json()["contest"] == "Giải tháng 12/2026"
     assert anon.post(f"/api/share/{token}/open").status_code == 204
     # Đăng ký từ link của thẻ: đếm một lượt
@@ -154,7 +155,7 @@ def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
 
 def test_nhan_vat_luu_lua_chon_rieng_tung_nguoi(tmp_path, db_url):
     c, mailer = client(tmp_path, db_url)
-    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None, "locked": False}
+    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None, "medals": [], "locked": False}
     av = {"skin": 1, "hair": 3, "cloth": 7, "style": "pony", "outfit": "aodai", "acc": "crown"}
     r = c.put("/api/contests/avatar", json=av)
     assert r.status_code == 200 and r.json()["avatar"] == av

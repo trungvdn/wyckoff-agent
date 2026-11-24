@@ -83,6 +83,16 @@ export function fmtDateShort(iso: string | null | undefined, mode: "1D" | "1W" |
 }
 
 /** Nội dung pill trạng thái khi đã có dữ liệu. */
+/** Độ dài bằng chữ: `6 phút 40 giây`, `10 phút` */
+export function fmtMinSec(seconds: Num): string {
+  if (seconds == null) return "—";
+  const s = Math.max(0, Math.round(seconds));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  if (!m) return `${r} giây`;
+  return r ? `${m} phút ${r} giây` : `${m} phút`;
+}
+
 /** Thời điểm trong video, `1:05` (phút:giây). */
 export function fmtClock(seconds: Num): string {
   if (seconds == null) return "—";

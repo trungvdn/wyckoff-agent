@@ -1,30 +1,40 @@
 "use client";
 
 // Hội trường lễ trao giải (#86 bước 7d, docs/contests.md#hội-trường): cảnh 3D, phần chữ đọc được (cũng là bản dự phòng
-// khi máy không có WebGL), nút Vỗ tay, âm thanh (mặc định tắt), tạm dừng cho admin, xem lại sau lễ.
-// Đồng hồ: server trả số giây kịch bản đã chạy; trình duyệt cộng thêm thời gian từ lúc nhận. Trong lễ, tín hiệu đang
-// xem gửi 5 giây một lần và lấy lại kịch bản, người có mặt.
+// khi máy không có WebGL), nút Vỗ tay, icon cảm xúc, âm thanh (nhạc, thuyết minh, vỗ tay; mặc định tắt), tạm dừng cho
+// admin, xem lại sau lễ. Đồng hồ: server trả số giây kịch bản đã chạy; trình duyệt cộng thêm thời gian từ lúc nhận.
+// Trong lễ, tín hiệu đang xem gửi 5 giây một lần và lấy lại kịch bản, người có mặt.
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { ceremonyBeat, setCeremonyPaused } from "@/lib/api";
-import { CEREMONY_COLORS } from "@/lib/ceremony";
+import { CEREMONY_COLORS, MEDAL_STYLE, REACTION_ICONS } from "@/lib/ceremony";
 import { fmtClock, fmtInt, fmtPct2 } from "@/lib/format";
-import type { CeremonyState, ShowSegment } from "@/lib/types";
-import { createHallAudio, type HallAudio } from "./hallAudio";
+import type { CeremonyReaction, CeremonyState, HostLine, MedalKind, ShowSegment } from "@/lib/types";
+import { createHallAudio, type ClapLevel, type HallAudio } from "./hallAudio";
 import { HallStage, segmentAt, type StageState } from "./HallStage";
 
 const BEAT_MS = 5000;
 const CLAP_GAP_MS = 1000;
+const REACT_GAP_MS = 1000;
+const REVEAL_S = 3;
 
 function segTitle(s: ShowSegment): string {
   if (s.kind === "intro") return "Mở màn";
   if (s.kind === "prize") return s.data?.label ?? "Trao giải";
+  if (s.kind === "speech") return s.data ? `${s.data.label} chia sẻ cảm nhận` : "Phát biểu";
+  if (s.kind === "group") return "Vinh danh";
   if (s.kind === "board") return "Bảng xếp hạng chung cuộc";
-  return "Giao lưu";
+  return "Bế mạc";
 }
+
+function clapLevel(n: number): ClapLevel {
+  return n <= 2 ? "light" : n <= 6 ? "medium" : "heavy";
+}
+
+interface Given { key: string; label: string; nickname: string; medal: MedalKind }
 
 export function CeremonyHall({ code, name, initial, isAdmin }: {
   code: string; name: string; initial: CeremonyState; isAdmin: boolean;
@@ -47,8 +57,8 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
   const [audioOn, setAudioOn] = useState(false);
   const audio = useRef<HallAudio | null>(null);
   const stageState = useRef<StageState>({
-    elapsed, timeline: show.timeline, seats: data.hall?.seats ?? [], seatsAt: 0, myClapAt: -1e9, contestName: name,
-    onCue: () => {},
+    elapsed, timeline: show.timeline, seats: data.hall?.seats ?? [], seatsAt: 0, myClapAt: -1e9, myReaction: null,
+    contestName: name, onCue: () => {},
   });
 
   // Cập nhật trạng thái cho cảnh 3D mỗi khi có dữ liệu mới
@@ -58,10 +68,7 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
     st.timeline = show.timeline;
     st.seats = data.hall?.seats ?? [];
     st.seatsAt = performance.now();
-    st.onCue = (big) => {
-      audio.current?.fanfare(big);
-      audio.current?.clap(big ? 40 : 24, 2.5);
-    };
+    st.onCue = (big) => audio.current?.applause(big ? "heavy" : "medium");
   }, [data, show.timeline, elapsed]);
 
   // Nhận trạng thái mới từ server
@@ -71,7 +78,7 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
       sync.current = { base: next.show.elapsed_s, at: performance.now(), running: !next.show.paused };
     }
     const others = next.hall?.seats.filter((s) => s.clap_ms != null && !s.you).length ?? 0;
-    if (others) audio.current?.clap(others * 3, 1.5);
+    if (others) audio.current?.applause(clapLevel(others));
   }, []);
 
   useEffect(() => {
@@ -103,12 +110,23 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
     };
   }, [live, code, apply, router]);
 
-  // Nhịp vẽ lại phần chữ (đoạn hiện tại, thời gian)
+  // Nhịp vẽ lại phần chữ (đoạn hiện tại, thời gian) và nhịp âm thanh (nhạc, thuyết minh)
   const [now, setNow] = useState(0);
+  const [speaking, setSpeaking] = useState<HostLine | null>(null);
   useEffect(() => {
     const id = window.setInterval(() => setNow(elapsed()), 500);
-    return () => window.clearInterval(id);
-  }, [elapsed]);
+    const aid = window.setInterval(() => {
+      const a = audio.current;
+      if (!a) return;
+      const e = elapsed();
+      a.tick({ elapsed: e, running: sync.current.running && e < show.duration_s, seg: segmentAt(stageState.current.timeline, e) });
+      setSpeaking(a.speaking());
+    }, 250);
+    return () => {
+      window.clearInterval(id);
+      window.clearInterval(aid);
+    };
+  }, [elapsed, show.duration_s]);
   const seg = segmentAt(show.timeline, now);
 
   const lastClap = useRef(0);
@@ -117,7 +135,7 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
     if (t - lastClap.current < CLAP_GAP_MS) return;
     lastClap.current = t;
     stageState.current.myClapAt = t;
-    audio.current?.clap(6, 0.6);
+    audio.current?.applause("mine");
     if (!live) return;
     try {
       apply(await ceremonyBeat(code, true));
@@ -126,13 +144,28 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
     }
   }
 
+  const lastReact = useRef(0);
+  // `t`: event.timeStamp, cùng mốc với performance.now()
+  async function sendReaction(kind: CeremonyReaction, t: number) {
+    if (t - lastReact.current < REACT_GAP_MS) return;
+    lastReact.current = t;
+    stageState.current.myReaction = { kind, at: t };
+    if (!live) return;
+    try {
+      apply(await ceremonyBeat(code, false, kind));
+    } catch {
+      // lỗi mạng: icon vẫn hiện ở máy mình
+    }
+  }
+
   function toggleAudio() {
     if (audioOn) {
       audio.current?.close();
       audio.current = null;
       setAudioOn(false);
+      setSpeaking(null);
     } else {
-      audio.current = createHallAudio();
+      audio.current = createHallAudio(code, show.music);
       setAudioOn(audio.current != null);
     }
   }
@@ -168,9 +201,16 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
     }
   }
 
-  const given = show.timeline.filter((s): s is Extract<ShowSegment, { kind: "prize" }> => s.kind === "prize" && !!s.data && s.at <= now);
-  const chapters = useMemo(() => show.timeline.filter((s) => s.kind !== "mingle"), [show.timeline]);
+  // Đã trao: giải đã qua phần công bố (giải gộp tính theo từng người)
+  const given: Given[] = [];
+  for (const s of show.timeline) {
+    if (!s.data || now < s.at + (s.kind === "prize" || s.kind === "group" ? s.data.announce_s : 0)) continue;
+    if (s.kind === "prize") given.push({ key: `${s.i}`, label: s.data.label, nickname: s.data.nickname, medal: s.data.medal });
+    if (s.kind === "group") s.data.rows.forEach((r, j) => given.push({ key: `${s.i}-${j}`, label: r.label, nickname: r.nickname, medal: r.medal }));
+  }
+  const chapters = useMemo(() => show.timeline.filter((s) => s.kind !== "speech" && s.kind !== "outro"), [show.timeline]);
   const hall = data.hall;
+  const guest = seg?.kind === "speech" && seg.data ? seg.data.nickname : null;
 
   return (
     <div className="flex flex-col gap-4">
@@ -189,6 +229,15 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
             <Button onClick={() => void clap()}>Vỗ tay</Button>
           </span>
         </div>
+      </div>
+      <div role="group" aria-label="Gửi cảm xúc" className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-muted">Cảm xúc:</span>
+        {REACTION_ICONS.map((r) => (
+          <button key={r.id} type="button" title={r.label} aria-label={r.label} onClick={(e) => void sendReaction(r.id, e.timeStamp)}
+            className="grid size-10 place-items-center rounded-full border border-line bg-surface text-xl transition hover:bg-sunken active:scale-90">
+            <span aria-hidden>{r.icon}</span>
+          </button>
+        ))}
       </div>
       {beatError && live && <p role="alert" className="m-0 text-sm text-neg">{beatError}</p>}
 
@@ -216,7 +265,7 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
           {!confirmPause ? (
             <div className="flex flex-wrap items-center gap-2">
               <Button variant="ghost" onClick={() => setConfirmPause(true)}>{show.paused ? "Chạy tiếp" : "Tạm dừng"}</Button>
-              <span className="text-sm text-muted">Đang ở: {seg ? segTitle(seg) : "—"} ({fmtClock(now)})</span>
+              <span className="text-sm text-muted">Đang ở: {seg ? segTitle(seg) : "—"} ({fmtClock(now)} / {fmtClock(show.duration_s)})</span>
             </div>
           ) : (
             <div role="alertdialog" aria-label="Xác nhận" className="flex flex-col gap-2 rounded-lg border border-event-dim bg-event-soft p-3">
@@ -238,14 +287,23 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
           <Eyebrow id="now-h">Đang diễn ra</Eyebrow>
           <div aria-live="polite" className="flex flex-col gap-1.5">
             <h2 className="m-0 text-base font-semibold">{seg ? segTitle(seg) : "—"}</h2>
-            {seg?.kind === "prize" && seg.data && now - seg.at >= 4 && (
+            {seg?.kind === "prize" && seg.data && now - seg.at >= REVEAL_S && (
               <p className="m-0 text-sm">
                 <b className="font-semibold">{seg.data.nickname}</b>
                 {seg.data.roi_pct != null && <> · ROI <span className={seg.data.roi_pct >= 0 ? "text-pos" : "text-neg"}>{fmtPct2(seg.data.roi_pct)}</span></>}
-                {` · ${seg.data.prize}`}
+                {` · ${seg.data.prize} · ${MEDAL_STYLE[seg.data.medal].label}`}
               </p>
             )}
-            {seg?.data?.host.map((line, i) => <p key={i} className="m-0 text-sm text-fg-2">Người dẫn: {line}</p>)}
+            {seg?.data?.host.filter((line) => now - seg.at >= line.t).map((line, i) => (
+              <p key={i} className={cx("m-0 text-sm", speaking === line ? "font-medium text-fg" : "text-fg-2")}>
+                {line.voice === "guest" ? `${guest ?? "Người nhận giải"}: “${line.text}”` : `Người dẫn: ${line.text}`}
+              </p>
+            ))}
+            {seg?.kind === "group" && seg.data && (
+              <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-sm">
+                {seg.data.rows.map((r) => <li key={r.seat}>{r.label}: <b className="font-medium">{r.nickname}</b></li>)}
+              </ul>
+            )}
             {seg?.kind === "board" && seg.data && (
               <ol className="m-0 flex flex-col gap-0.5 p-0 pl-5 text-sm">
                 {seg.data.rows.map((r) => (
@@ -261,10 +319,10 @@ export function CeremonyHall({ code, name, initial, isAdmin }: {
             <p className="m-0 text-sm text-muted">Chưa trao giải nào.</p>
           ) : (
             <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
-              {given.map((s) => (
-                <li key={s.i} className="flex justify-between gap-3">
-                  <span>{s.data!.label}</span>
-                  <span className="text-right font-medium break-all">{s.data!.nickname}</span>
+              {given.map((g) => (
+                <li key={g.key} className="flex justify-between gap-3">
+                  <span>{g.label}<span className="text-muted"> · {MEDAL_STYLE[g.medal].label}</span></span>
+                  <span className="text-right font-medium break-all">{g.nickname}</span>
                 </li>
               ))}
             </ul>

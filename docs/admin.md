@@ -62,7 +62,7 @@ Mọi route trả 403 `admin_required` với người không phải admin.
 ## Dữ liệu
 
 - `wyckoff/admin.py` (`AdminStore`) chỉ đọc bảng tài khoản (`auth`), đơn và kỳ hạn (`billing`), `llm_usage` (#41); thẻ Đầu tư giả lập đọc `paper_events` và ngày khớp đầu của từng người (`wyckoff/paper/metrics.py`); không đọc danh mục, quy tắc, bộ lọc hay cảnh báo của người dùng. API không trả mật khẩu băm.
-- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`; giải đấu #86: `contest_orders`, `contest_disqualify`, `contest_reinstate`, `contest_award`, `contest_ceremony`, `contest_ceremony_cancel`, `contest_reveal`, `contest_ceremony_pause`, `contest_ceremony_resume`), `target`, `detail` (JSON).
+- Bảng mới `admin_log` (phần dữ liệu `admin`): `created`, `actor`, `action` (`lock`, `unlock`, `grant`, `invite_approve`, `invite_reject`; giải đấu #86: `contest_orders`, `contest_disqualify`, `contest_reinstate`, `contest_award`, `contest_ceremony`, `contest_ceremony_cancel`, `contest_reveal`, `contest_ceremony_pause`, `contest_ceremony_resume`, `contest_speech` duyệt hoặc ẩn lời phát biểu ở lễ), `target`, `detail` (JSON).
 - Bảng `accounts` thêm cột `last_login` (cập nhật mỗi lần tạo phiên; tài khoản chưa đăng nhập lại sau khi nâng cấp thì để trống).
 
 ## Còn lại
