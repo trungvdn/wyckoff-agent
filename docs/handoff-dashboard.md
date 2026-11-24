@@ -215,6 +215,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/contests/{code}` | Chi tiết giải: top 100 `rows` (hạng, biệt danh, ROI, số phiên có lệnh), `me`, `history` của mình; không có mã, lệnh, tổng tài sản |
 | POST | `/api/contests/{code}/join`, `/leave` | Tham gia `{accept_rules: true, rules_version}` (409 thể lệ đã đổi); rời `{confirm: true}` |
 | PUT | `/api/contests/profile` | Biệt danh `{nickname}`; 422 kèm lý do |
+| GET, PUT | `/api/contests/avatar` | Nhân vật ở lễ trao giải (#86 bước 7b): `{avatar, profile}`, lưu `{skin, hair, cloth, style, outfit, acc}`; 422 lựa chọn sai ([chi tiết](contests.md#nhân-vật)) |
 | POST | `/api/contests/{code}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201): số liệu phiên mới nhất đã xếp hạng, kèm `views`, `signups`; `DELETE /api/contests/shares/{token}` thu hồi |
 | GET | `/api/share/{token}` | Công khai (#86 bước 6, tiền tố `/api/share/` không cần đăng nhập): biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên; 404 đã thu hồi. `POST /api/share/{token}/open` đếm lượt mở |
 | GET | `/api/forward-test` | Giả lập mua bán (#60, giao diện bỏ ở #85, API giữ): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
@@ -283,6 +284,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/admin`, `/api/admin/users/{login}` | Trang quản trị: tổng quan, người dùng, doanh thu, lượt dùng Agent, nhật ký; chi tiết một tài khoản. 403 `admin_required` với người không phải admin ([admin.md](admin.md#api)) |
 | POST | `/api/admin/users/{login}/lock`, `/unlock`, `/grant` | Khóa (đăng xuất mọi phiên), mở khóa, gia hạn bằng tay `{plan_id, days?}`; đều cần `{confirm: true}` và ghi nhật ký |
 | POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | Duyệt (tạo mã gắn email, gửi email) hoặc từ chối yêu cầu mã mời (#59); cần `{confirm: true}`, ghi nhật ký |
+| GET | `/api/admin/contests`, `/api/admin/contests/{code}`, `/orders?login=` | Trao thưởng giải đấu (#86 bước 7a): danh sách giải, bảng phiên cuối kèm giải và lý do không nhận, lệnh của một người (ghi nhật ký) |
+| POST | `/api/admin/contests/{code}/disqualify`, `/prizes` | Loại, bỏ loại `{login, reason}` (người thắng chọn lại); trao thưởng (cộng gói `source=contest`, email); cần `{confirm: true}`, ghi nhật ký ([contests.md](contests.md#api)) |
 
 OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`, `WYCKOFF_DATABASE_URL` (Postgres, bắt buộc; [database.md](database.md)),
 `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_TTL_S`, `WYCKOFF_DEFAULT_SYMBOL`; LLM cần `ANTHROPIC_API_KEY`. Biến đăng nhập ở mục dưới, biến gói đăng ký ở [subscription.md](subscription.md#cấu-hình).

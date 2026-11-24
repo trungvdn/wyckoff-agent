@@ -28,6 +28,7 @@ export function paperHref(href: string, account?: string | null): string {
 }
 /** Giải đấu đầu tư giả lập (#86): danh sách giải, chi tiết giải, thể lệ. */
 export const CONTESTS_HREF = "/giai-dau";
+export const AVATAR_HREF = "/giai-dau/nhan-vat";   // nhân vật ở lễ trao giải (#86 bước 7b)
 /** Thẻ chia sẻ công khai (#86 bước 6): xem được khi chưa đăng nhập, không có menu */
 export const SHARE_HREF = "/chia-se";
 export const shareHref = (token: string) => `${SHARE_HREF}/${encodeURIComponent(token)}`;

@@ -7,7 +7,10 @@ import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, decideInviteRequest, getAdminUser, grantPlan, setAccountLocked } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtDec1, fmtUsd, fmtVnd } from "@/lib/format";
-import type { AccountStatus, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, InviteRequest, SubscriptionStatus, UsageRow } from "@/lib/types";
+import type { AccountStatus, AdminContest, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, InviteRequest, SubscriptionStatus, UsageRow } from "@/lib/types";
+import { ContestsCard } from "./ContestsAdmin";
+
+const SOURCE: Record<string, string> = { manual: "Cộng tay", payment: "Thanh toán", order: "Thanh toán", guest: "Khách mời", contest: "Giải đấu" };
 
 const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có lỗi, thử lại sau.");
 
@@ -364,6 +367,10 @@ function logText(e: AdminLogEntry): string {
   if (e.action === "invite_approve") return `gửi mã mời tới ${e.target}${e.detail.guest_days ? ` (khách mời ${fmtInt(e.detail.guest_days)} ngày)` : ""}`;
   if (e.action === "invite_reject") return `từ chối yêu cầu mã mời của ${e.target}`;
   const d = e.detail;
+  if (e.action === "contest_orders") return `xem lệnh giải ${d.contest ?? ""} của ${e.target}`;
+  if (e.action === "contest_disqualify") return `loại ${e.target} khỏi giải ${d.contest ?? ""}: ${d.reason ?? ""}`;
+  if (e.action === "contest_reinstate") return `bỏ loại ${e.target} ở giải ${d.contest ?? ""}`;
+  if (e.action === "contest_award") return `trao ${d.prize ?? ""} giải ${d.contest ?? ""} cho ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (tới ${fmtDate(d.end)})`;
   return `gia hạn ${e.target}: ${d.plan_name ?? ""}, ${fmtInt(d.days)} ngày (${fmtDate(d.start)} – ${fmtDate(d.end)})`;
 }
 
@@ -504,7 +511,7 @@ function UserDialog({ user, plans, self, onClose, onChanged }: {
                       <td className={TD}>{p.plan_name}</td>
                       <td className={cx(TD, "font-mono")}>{fmtDate(p.start)}</td>
                       <td className={cx(TD, "font-mono")}>{fmtDate(p.end)}</td>
-                      <td className={TD}>{p.source === "manual" ? "Cộng tay" : "Thanh toán"}</td>
+                      <td className={TD}>{SOURCE[p.source] ?? p.source}</td>
                     </tr>
                   ))}
                 </Table>
@@ -585,7 +592,7 @@ function UserDialog({ user, plans, self, onClose, onChanged }: {
 }
 
 /** /quan-tri: chỉ admin. Thao tác xong thì tải lại dữ liệu trang (router.refresh). */
-export function AdminView({ data, self }: { data: AdminData; self: string | null }) {
+export function AdminView({ data, self, contests }: { data: AdminData; self: string | null; contests: AdminContest[] | null }) {
   const router = useRouter();
   const [, startTransition] = useTransition();
   const [open, setOpen] = useState<AdminUser | null>(null);
@@ -608,6 +615,7 @@ export function AdminView({ data, self }: { data: AdminData; self: string | null
         <Overview data={data} />
         {data.auth_enabled && <InviteRequestsCard data={data} onChanged={() => startTransition(() => router.refresh())} />}
         <UsersCard users={data.users} authEnabled={data.auth_enabled} onOpen={setOpen} />
+        <ContestsCard contests={contests} onChanged={() => startTransition(() => router.refresh())} />
         <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">
           <RevenueCard data={data} />
           <LogCard log={data.log} />

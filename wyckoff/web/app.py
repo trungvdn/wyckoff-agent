@@ -68,10 +68,11 @@ from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
+from wyckoff.contest_awards import ContestAwards
 from wyckoff.contests import ContestStore, load_contest_config, load_rules
 from wyckoff.share_cards import ShareStore
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
-from wyckoff.web.contest_routes import contest_router, share_router
+from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -2067,6 +2068,10 @@ def create_app(settings: Settings | None = None,
     app.include_router(contest_router(store=contests, shares=shares, rules=lambda: contest_rules, clock=paper_clock,
                                       current_user=current_user, throttle=throttle))
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
+    # Trao thưởng phía admin (#86 bước 7a): cộng gói qua BillingStore.grant, ghi admin_log, email người thắng
+    contest_awards = ContestAwards(contests, billing, plans, auth, settings.public_url)
+    app.include_router(contest_admin_router(awards=contest_awards, clock=paper_clock, require_admin=require_admin,
+                                            add_log=admin_store.add_log, send_mail=mailer.send))
     app.include_router(paper_router(
         my_store=my_paper, accounts=my_paper_accounts, cfg=paper_cfg,
         clock=paper_clock,

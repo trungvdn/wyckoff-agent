@@ -2,7 +2,7 @@
 
 Roadmap #86. Giải đấu theo tháng trên Đầu tư giả lập (#85): mỗi người tham gia được cấp một tài khoản 100.000.000 đồng tiền ảo riêng cho mỗi giải tháng, xếp hạng theo tỷ suất sinh lời (ROI) sau tháng, người đứng đầu nhận gói dịch vụ. Mục tiêu là giữ người dùng quay lại (tự mua bán một mình dễ chán) và tạo lan truyền qua thẻ chia sẻ thành tích.
 
-Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện) và bước 6 (thẻ chia sẻ) xong ngày 24/11/2026. Chưa có trao thưởng, lịch chạy, nên giải chưa mở cho người dùng.
+Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định](#quyết-định)). Mockup bốn màn hình (Giải đấu, chi tiết giải, ô chọn tài khoản, thẻ chia sẻ) duyệt ngày 24/11/2026. Bước 2 – 4 (quyền, lõi giải, script), bước 5 (API, giao diện), bước 6 (thẻ chia sẻ), bước 7a (trao thưởng phía admin) và 7b (nhân vật) xong ngày 24/11/2026. Chưa có lịch lễ, hội trường 3D (7c, 7d), lịch chạy, nên giải chưa mở cho người dùng.
 
 Giải đấu chỉ xếp hạng **người**, không xếp hạng **mã**. Bảng xếp hạng không hiện mã, lệnh hay danh mục của bất kỳ ai, kể cả sau khi giải kết thúc: nếu hiện, người xem sẽ mua theo người đứng đầu, thành khuyến nghị mua bán trá hình (mục Nguyên tắc của [roadmap](roadmap.md#nguyên-tắc)).
 
@@ -76,6 +76,17 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 | Giải Ổn định | 30 ngày gói tháng: người có ROI dương và mức sụt giảm lớn nhất thấp nhất, trong số người đủ điều kiện và chưa nhận giải hạng |
 
 - Sau phiên cuối, giải ở trạng thái Chờ duyệt. Admin xem danh sách người thắng ở trang quản trị (#42), bấm Trao thưởng (cần `{confirm: true}`, ghi `admin_log`); người thắng nhận email.
+
+**Đã làm (bước 7a, 24/11/2026):** `wyckoff/contest_awards.py` (`ContestAwards`), thẻ Giải đấu ở `/quan-tri` (`web/components/admin/ContestsAdmin.tsx`).
+
+- `scripts/contest.py close` ghi người thắng vào `contest_prizes`. Thẻ Giải đấu liệt kê mọi giải; bấm Duyệt mở bảng phiên cuối: 20 dòng đầu và người thắng ở dưới (hạng, biệt danh, tài khoản đăng nhập, ROI, sụt giảm, phiên có lệnh, giải hoặc lý do không nhận giải). Có tài khoản đăng nhập nên chỉ admin xem.
+- Tên giải "Hạng 1", "Hạng 2"... đếm trong số người nhận giải hạng, nên có thể khác hạng trên bảng khi người đứng trên không đủ điều kiện.
+- Nút Lệnh: lệnh trong tài khoản giải của một người (tối đa 500 lệnh gần nhất). Đây là dữ liệu riêng nên mỗi lần xem ghi `admin_log` (`contest_orders`).
+- Nút Loại (lý do bắt buộc, người chơi không thấy) và Bỏ loại: ghi `contest_entries.disqualified_reason` và `admin_log` (`contest_disqualify`, `contest_reinstate`); giải đã kết thúc thì người thắng chọn lại theo bảng phiên cuối. Đã cộng gói cho ai thì không loại được nữa.
+- Trao thưởng bị chặn khi người thắng chưa nhận có vấn đề tài khoản (bị khóa, chưa xác minh): admin loại người đó hoặc sửa tài khoản trước. Gói trong `contest_prizes` phải có trong `config/plans.yaml`.
+- Trao thưởng: mỗi người thắng được đánh dấu `granted_at` trước rồi mới `BillingStore.grant(source="contest")`, nên bấm lại hay hai admin cùng bấm không cộng hai lần; cộng lỗi thì bỏ đánh dấu, người đã cộng vẫn giữ, bấm lại chỉ cộng phần còn thiếu. Mỗi người một dòng `admin_log` (`contest_award`). Cộng đủ thì giải chuyển sang Đã trao thưởng (`contests.awarded_at`).
+- Email báo giải gửi ở nền cho người có email (`contest_prizes.notified_at`, migration `contests` bước 3): tên giải, hạng, ROI, số phiên, gói, số ngày, ngày hết hạn mới, link trang giải, dòng tiền ảo và không khuyến nghị. Không có mã, lệnh hay tổng tài sản. Chưa cấu hình SMTP thì email ghi ra log.
+- Kỳ hạn nguồn `contest` hiện là "Giải đấu" ở hộp chi tiết người dùng.
 - Giải "Kỷ luật" (bán đúng lúc quy tắc đạt, như [Kỷ luật bán](forward-test.md#kỷ-luật-bán)) để sau.
 
 ## Biệt danh
@@ -144,13 +155,18 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | `POST /api/contests/{mã}/join` | `{accept_rules: true, rules_version}`; 409 thể lệ đã đổi, 422 chưa có biệt danh, ngoài thời gian đăng ký, tài khoản chưa đủ điều kiện |
 | `POST /api/contests/{mã}/leave` | `{confirm: true}`: rời giải, giữ tài khoản và lệnh |
 | `PUT /api/contests/profile` | Đặt, đổi biệt danh (422 kèm lý do) |
+| `GET /api/contests/avatar`, `PUT /api/contests/avatar` | Nhân vật của mình (`avatar` null là chưa tạo, kèm `profile`); lưu `{skin, hair, cloth, style, outfit, acc}`, 422 lựa chọn sai. `GET /api/contests` cũng có `avatar` |
 | `GET /api/paper/accounts` | Tài khoản giải của mình cho ô chọn tài khoản |
 | `/api/paper*?account=<mã>` | Mọi route Đầu tư giả lập nhận `account`: tài khoản của giải đó; 404 chưa tham gia, 409 đặt lại vốn hoặc đặt lệnh ngoài thời gian giải |
 | `POST /api/contests/{mã}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201); 422 chưa có hạng, chưa có biệt danh, đã rời hoặc bị loại, quá 20 thẻ. `GET /api/contests/{mã}` có `shares` (thẻ của mình, kèm `views`, `signups`) |
 | `DELETE /api/contests/shares/{token}` | Thu hồi thẻ của mình (204); 404 không có hoặc của người khác |
 | `GET /api/share/{token}` | Công khai: số liệu đã chụp của thẻ (biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên); 404 đã thu hồi |
 | `POST /api/share/{token}/open` | Công khai: đếm một lượt mở (204) |
-| `GET /api/admin/contests/{id}`, `POST /api/admin/contests/{id}/prizes` | Admin: danh sách người thắng, trao thưởng (`{confirm: true}`) |
+| `GET /api/admin/contests` | Admin: mọi giải kèm số người thắng, số đã cộng gói |
+| `GET /api/admin/contests/{mã}` | Admin: bảng phiên cuối (`rows`: hạng, biệt danh, tài khoản, ROI, sụt giảm, phiên có lệnh, `disqualified`, `issue`, `prize`), `can_award`, `award_blocker` |
+| `GET /api/admin/contests/{mã}/orders?login=` | Admin: lệnh, lệnh khớp trong tài khoản giải của một người; ghi `admin_log`; 404 không tham gia |
+| `POST /api/admin/contests/{mã}/disqualify` | Admin: `{confirm: true, login, reason}`, `reason` rỗng là bỏ loại; trả người thắng thêm, bớt và bảng mới; 409 đã cộng gói |
+| `POST /api/admin/contests/{mã}/prizes` | Admin: trao thưởng `{confirm: true}` → `granted`, `emailed`, `review`; 409 đã trao, chưa kết thúc, người thắng có vấn đề tài khoản |
 
 ## Các bước
 
@@ -162,7 +178,10 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 | 4. Script và lịch | `scripts/contest.py create|rank|close [--dry-run]`, lịch sau job khớp lệnh của #85 trên máy và VM. Script xong ngày 24/11/2026 ([Script](#script)); lịch bật khi mở giải |
 | 5. API và giao diện | Mục menu Giải đấu (ẩn khi không có giải), trang `/giai-dau`, trang chi tiết, ô chọn tài khoản ở Đầu tư giả lập, biệt danh, thể lệ; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Xong ngày 24/11/2026 ([Giao diện](#giao-diện), [API](#api)): thể lệ bản nháp `config/legal/the-le-giai-dau.md`, phiên bản đồng ý lưu ở `contest_entries.rules_version`; `tests/test_contest_api.py`. Chưa có test Playwright, chưa làm `max_symbol_weight` |
 | 6. Thẻ chia sẻ | `share_cards`, route công khai, `next/og`, ảnh dọc, đếm lượt mở. Xong ngày 24/11/2026 ([Thẻ chia sẻ](#thẻ-chia-sẻ)); test trong `tests/test_contest_api.py`, `tests/test_auth.py` |
-| 7. Trao thưởng | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng |
+| 7a. Trao thưởng phía admin | Trang quản trị, `BillingStore.grant(source="contest")`, email người thắng. Xong ngày 24/11/2026 ([Giải thưởng](#giải-thưởng-giai-đoạn-a)); `tests/test_contest_awards.py` |
+| 7b. Nhân vật | Trang tạo nhân vật (màu da, kiểu và màu tóc, trang phục, màu áo, phụ kiện; lưu dạng chỉ số), mockup duyệt ngày 24/11/2026. Xong ngày 24/11/2026 ([Nhân vật](#nhân-vật)); test trong `tests/test_contests.py`, `tests/test_contest_api.py` |
+| 7c. Lịch lễ | Lịch và đếm ngược, nhắc lịch, đóng băng bảng xếp hạng công khai 5 phiên cuối |
+| 7d. Hội trường 3D | Kịch bản theo thời gian, người có mặt, vỗ tay, xem lại |
 
 ## Script
 
@@ -180,6 +199,28 @@ python scripts/contest.py close --code 2026-12 --dry-run      # sau khi đã x�
 - Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
 - Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40.
 
+## Lễ trao giải
+
+Người dùng duyệt ngày 24/11/2026 (mockup hội trường bản 2, mockup tạo nhân vật). Nhân vật xong (7b, [Nhân vật](#nhân-vật)); lịch lễ và hội trường chưa làm (7c, 7d).
+
+- Buổi lễ trực tuyến có lịch và đếm ngược, ai đăng nhập cũng vào được. Mỗi người có nhân vật 3D riêng (phong cách hoạt hình tươi sáng, làm mới, không chép tài sản của trang khác), bảng tên là biệt danh giải đấu, ngồi ở hội trường nhìn lên sân khấu.
+- Không gian nhà hát: màn nhung, ban công, sân khấu tròn, bậc cầu vồng, cúp lớn, màn LED có viền đèn chạy, đèn rọi. Tông màu mặc định Tím – hồng; admin chọn tông (Tím – hồng, Đỏ – vàng, Xanh công nghệ), tên chương trình (mặc định "ĐÊM VINH DANH") và dòng phụ khi tạo lịch lễ.
+- Người dẫn công bố từng giải; người thắng đi lên sân khấu nhận cúp, có pháo giấy, pháo hoa nhẹ, khán giả vỗ tay. Người vắng mặt thì nhân vật vẫn tự lên nhận. Sau phần trao giải mới công bố bảng xếp hạng chung cuộc.
+- Kịch bản tự chạy theo giờ, admin có nút tạm dừng và chạy tiếp.
+- Bảng xếp hạng công khai và hạng của chính mình đóng băng 5 phiên cuối (vẫn thấy ROI của mình), để buổi lễ còn bất ngờ.
+- Gói được cộng ngay lúc admin duyệt (7a), không chờ lễ. Màn LED luôn có dòng tiền ảo và không khuyến nghị mua bán.
+
+### Nhân vật
+
+Xong ngày 24/11/2026 (bước 7b). Trang `/giai-dau/nhan-vat` (nút "Tạo nhân vật" hoặc "Nhân vật của bạn" ở đầu trang Giải đấu), mọi người dùng đã đăng nhập, không cần tham gia giải; phiên chơi thử (#88) không vào được.
+
+- Lựa chọn: màu da (4), kiểu tóc (ngắn, búi, dài, đuôi ngựa, dựng), màu tóc (6), trang phục (áo thun, vest, áo dài, hoodie), màu trang phục (8), phụ kiện (không, kính, nơ, mũ phớt, vương miện nhỏ). Nút Ngẫu nhiên, thử động tác Vẫy tay, Vỗ tay, Nâng cúp; kéo để xoay.
+- Chỉ lưu lựa chọn (chỉ số màu, tên kiểu) ở bảng `contest_avatars` (`user_key`, `data` JSON, `updated`; migration `contests` bước 4), không ảnh hay thông tin cá nhân. Server kiểm tra đủ và đúng khóa (`avatar_error` trong `wyckoff/contests.py`); bảng màu và nhãn ở `web/lib/avatar.ts`, thêm lựa chọn thì sửa cả hai nơi.
+- Chưa tạo thì trang hiện nhân vật mặc định chọn theo biệt danh (hoặc tài khoản), không phụ kiện; hội trường (7d) cũng dùng nhân vật mặc định này cho người chưa tạo.
+- Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn".
+- Cảnh 3D dựng bằng three.js (gói `three` 0.170, nạp bằng `import()` chỉ ở trang có 3D): `web/components/avatar/buildAvatar.ts` (`buildAvatar`, `applyPose`, `nameTag`, dùng lại ở hội trường) và `AvatarStage.tsx` (xem trước). Người dùng chọn giảm chuyển động thì nhân vật không tự xoay, không nhún. Máy không có WebGL thì hiện thông báo, lựa chọn vẫn lưu được.
+- Khóa sửa nhân vật trong lúc lễ đang diễn ra để ở bước 7c (khi có lịch lễ).
+
 ## Quyết định
 
 Người dùng chốt ngày 22/11/2026:
@@ -191,4 +232,5 @@ Người dùng chốt ngày 22/11/2026:
 | Giải thưởng giai đoạn A | Gói dịch vụ |
 | Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 cũng 100.000.000 đồng |
 | Tên hiện trên bảng xếp hạng | Biệt danh người dùng tự đặt |
+| Lễ trao giải (24/11/2026) | Đóng băng bảng xếp hạng và hạng của mình 5 phiên cuối; kịch bản tự chạy theo giờ, admin tạm dừng được; người thắng vắng mặt thì nhân vật vẫn tự lên nhận; làm trao thưởng phía admin (7a) trước |
 | Vị trí trên giao diện | Mục menu Giải đấu riêng (`/giai-dau`) chỉ để xem giải; đặt lệnh trong giải ở Đầu tư giả lập qua ô chọn tài khoản; mục menu ẩn khi không có giải |

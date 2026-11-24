@@ -13,9 +13,10 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Callable, Literal
 
-from fastapi import APIRouter, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from wyckoff.contest_awards import ContestAwards
 from wyckoff.contests import Contest, ContestError, ContestStore, RulesDoc
 from wyckoff.share_cards import ShareStore
 
@@ -31,6 +32,25 @@ class LeaveBody(BaseModel):
 
 class ShareBody(BaseModel):
     confirm: Literal[True]     # tạo link công khai là thao tác ra ngoài (bất biến 5)
+
+
+class DisqualifyBody(BaseModel):
+    confirm: Literal[True]
+    login: str = Field(min_length=1, max_length=320)
+    reason: str | None = Field(default=None, max_length=200)   # None hoặc rỗng: bỏ loại
+
+
+class AwardBody(BaseModel):
+    confirm: Literal[True]     # cộng gói và gửi email (bất biến 5)
+
+
+class AvatarBody(BaseModel):
+    skin: int = Field(ge=0)
+    hair: int = Field(ge=0)
+    cloth: int = Field(ge=0)
+    style: str = Field(max_length=20)
+    outfit: str = Field(max_length=20)
+    acc: str = Field(max_length=20)
 
 
 class NicknameBody(BaseModel):
@@ -69,6 +89,22 @@ def contest_router(*, store: ContestStore, shares: ShareStore, rules: Callable[[
         except ContestError as exc:
             raise HTTPException(422, str(exc)) from None
         return {"nickname": prof["nickname"], "display": prof["display"], "hidden": prof["hidden"]}
+
+    # Nhân vật ở lễ trao giải (#86 bước 7b): khai báo trước /api/contests/{code}
+    @r.get("/api/contests/avatar")
+    def contests_avatar() -> dict[str, Any]:
+        user = current_user()
+        return {"avatar": store.avatar(user), "profile": store.profile(user)}
+
+    @r.put("/api/contests/avatar")
+    def contests_avatar_set(body: AvatarBody) -> dict[str, Any]:
+        user = current_user()
+        throttle(f"contest-avatar:{user}", 60, 3600, "Lưu nhân vật quá nhiều lần, thử lại sau.")
+        try:
+            avatar = store.set_avatar(user, body.model_dump(), clock())
+        except ContestError as exc:
+            raise HTTPException(422, str(exc)) from None
+        return {"avatar": avatar}
 
     @r.get("/api/contests/{code}")
     def contest_detail(code: str) -> dict[str, Any]:
@@ -140,5 +176,69 @@ def share_router(*, shares: ShareStore, client_ip: Callable[[Request], str],
         throttle(f"share-open:{client_ip(request)}", 30, 3600, "Mở quá nhiều lần.")
         shares.opened(token)
         return Response(status_code=204)
+
+    return r
+
+
+def contest_admin_router(*, awards: ContestAwards, clock: Callable[[], datetime], require_admin: Callable[[], str],
+                         add_log: Callable[[str, str, str, dict[str, Any]], None],
+                         send_mail: Callable[[str, str, str], None]) -> APIRouter:
+    """Trao thưởng phía admin (#86 bước 7a): bảng phiên cuối, lịch sử lệnh (ghi nhật ký), loại, trao thưởng."""
+    r = APIRouter()
+
+    def require(code: str) -> None:
+        if awards.contests.get(code) is None:
+            raise HTTPException(404, "Không có giải này.")
+
+    @r.get("/api/admin/contests")
+    def admin_contests() -> dict[str, Any]:
+        require_admin()
+        return {"contests": awards.overview(clock())}
+
+    @r.get("/api/admin/contests/{code}")
+    def admin_contest(code: str) -> dict[str, Any]:
+        require_admin()
+        require(code)
+        return awards.review(code, clock())
+
+    @r.get("/api/admin/contests/{code}/orders")
+    def admin_contest_orders(code: str, login: str) -> dict[str, Any]:
+        actor = require_admin()
+        require(code)
+        try:
+            out = awards.orders(code, login)
+        except LookupError:
+            raise HTTPException(404, "Người này không tham gia giải.") from None
+        add_log(actor, "contest_orders", login, {"contest": code})     # xem dữ liệu riêng của người dùng
+        return out
+
+    @r.post("/api/admin/contests/{code}/disqualify")
+    def admin_contest_disqualify(code: str, body: DisqualifyBody) -> dict[str, Any]:
+        actor = require_admin()
+        require(code)
+        reason = (body.reason or "").strip() or None
+        try:
+            changed = awards.set_disqualified(code, body.login, reason, clock())
+        except LookupError:
+            raise HTTPException(404, "Người này không tham gia giải.") from None
+        except ContestError as exc:
+            raise HTTPException(409, str(exc)) from None
+        add_log(actor, "contest_disqualify" if reason else "contest_reinstate", body.login,
+                {"contest": code, "reason": reason, **changed})
+        return {**changed, "review": awards.review(code, clock())}
+
+    @r.post("/api/admin/contests/{code}/prizes")
+    def admin_contest_award(code: str, body: AwardBody, tasks: BackgroundTasks) -> dict[str, Any]:
+        actor = require_admin()
+        require(code)
+        now = clock()
+        try:
+            done, mails = awards.award(code, now, lambda action, target, detail: add_log(actor, action, target, detail))
+        except ContestError as exc:
+            raise HTTPException(409, str(exc)) from None
+        for m in mails:
+            tasks.add_task(send_mail, m.to, m.subject, m.body)
+            awards.contests.mark_notified(code, m.user, now)
+        return {"granted": done, "emailed": len(mails), "review": awards.review(code, now)}
 
     return r

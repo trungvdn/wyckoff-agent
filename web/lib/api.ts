@@ -2,7 +2,8 @@
 // được next.config.ts chuyển tiếp (rewrite) sang FastAPI, nên không cần CORS.
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, ShareCard, ShareCardOwn } from "./types";
+import type { Avatar } from "./avatar";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -816,6 +817,15 @@ export function getContestRules(signal?: AbortSignal) {
   return request<ContestRules>(`${base()}/api/contests/rules`, { cache: "no-store", signal });
 }
 
+/** Nhân vật ở lễ trao giải (#86 bước 7b): `avatar` null là chưa tạo. */
+export function getContestAvatar(signal?: AbortSignal) {
+  return request<{ avatar: Avatar | null; profile: ContestProfile | null }>(`${base()}/api/contests/avatar`, { cache: "no-store", signal });
+}
+
+export function saveContestAvatar(avatar: Avatar) {
+  return request<{ avatar: Avatar }>(`${base()}/api/contests/avatar`, jsonBody("PUT", avatar));
+}
+
 export function setContestNickname(nickname: string) {
   return request<{ nickname: string; display: string; hidden: boolean }>(`${base()}/api/contests/profile`, jsonBody("PUT", { nickname }));
 }
@@ -846,4 +856,29 @@ export function markShareOpened(token: string) {
 
 export function leaveContest(code: string) {
   return request<{ code: string; joined: boolean }>(`${base()}/api/contests/${enc(code)}/leave`, jsonBody("POST", { confirm: true }));
+}
+
+// Trao thưởng giải đấu (#86 bước 7a): chỉ admin. Xem lệnh của một người được ghi vào nhật ký quản trị.
+export function getAdminContests() {
+  return request<{ contests: AdminContest[] }>(`${base()}/api/admin/contests`, { cache: "no-store" });
+}
+
+export function getAdminContest(code: string, signal?: AbortSignal) {
+  return request<AdminContestReview>(`${base()}/api/admin/contests/${enc(code)}`, { cache: "no-store", signal });
+}
+
+export function getAdminContestOrders(code: string, login: string) {
+  return request<AdminContestOrders>(`${base()}/api/admin/contests/${enc(code)}/orders?login=${enc(login)}`, { cache: "no-store" });
+}
+
+/** Loại (có lý do) hoặc bỏ loại (`reason` rỗng); giải đã kết thúc thì người thắng được chọn lại. */
+export function setContestDisqualified(code: string, login: string, reason: string) {
+  return request<{ added: string[]; removed: string[]; review: AdminContestReview }>(
+    `${base()}/api/admin/contests/${enc(code)}/disqualify`, jsonBody("POST", { confirm: true, login, reason }));
+}
+
+/** Cộng gói cho người thắng chưa nhận, gửi email; giải chuyển sang Đã trao thưởng. */
+export function awardContest(code: string) {
+  return request<{ granted: { login: string; prize: string; plan_name: string; days: number; end: string }[]; emailed: number; review: AdminContestReview }>(
+    `${base()}/api/admin/contests/${enc(code)}/prizes`, jsonBody("POST", { confirm: true }));
 }

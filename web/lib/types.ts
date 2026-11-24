@@ -1,4 +1,5 @@
 // Kiểu dữ liệu khớp với view model của FastAPI (wyckoff/web/viewmodel.py, wyckoff/web/app.py).
+import type { Avatar } from "./avatar";
 
 export type Timeframe = "1D" | "1W";
 
@@ -1386,9 +1387,11 @@ export interface AdminLogEntry {
   id: number;
   created: string;
   actor: string;
-  action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject";
+  action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject"
+    | "contest_orders" | "contest_disqualify" | "contest_reinstate" | "contest_award";
   target: string;
-  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number };
+  detail: { status?: AccountStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
+    contest?: string; reason?: string | null; prize?: string };
 }
 
 /** Yêu cầu mã mời (#59): chờ admin duyệt; duyệt xong mã gửi qua email (API không trả mã). */
@@ -1901,6 +1904,8 @@ export interface ContestsOverview {
   /** Hiện mục menu Giải đấu */
   menu: boolean;
   profile: ContestProfile | null;
+  /** Nhân vật ở lễ trao giải (#86 bước 7b); null là chưa tạo */
+  avatar: Avatar | null;
   prizes: ContestPrize[];
   min_active_sessions: number;
   rules_version: number;
@@ -1949,3 +1954,52 @@ export interface ShareCard {
 export interface ShareCardOwn extends ShareCard { views: number; signups: number }
 
 export interface ContestRules { title: string; version: number; updated: string; body: string }
+
+// Trao thưởng giải đấu phía admin (#86 bước 7a, docs/contests.md#giải-thưởng)
+export interface AdminContest extends Omit<ContestInfo, "joined" | "left"> {
+  closed: boolean;
+  /** Số người thắng đã ghi lúc kết thúc giải, số đã cộng gói */
+  winners: number;
+  granted: number;
+}
+
+export interface AdminContestPrize {
+  label: string;
+  kind: "rank" | "stable";
+  plan_id: string;
+  plan_name: string;
+  days: number;
+  granted_at: string | null;
+  notified_at: string | null;
+}
+
+export interface AdminContestRow {
+  rank: number;
+  login: string;
+  nickname: string;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  active_sessions: number;
+  disqualified: string | null;
+  /** Lý do không nhận giải (chưa đủ phiên, bị loại, tài khoản); null là đủ điều kiện */
+  issue: string | null;
+  prize: AdminContestPrize | null;
+}
+
+export interface AdminContestReview extends Omit<ContestInfo, "joined" | "left"> {
+  closed: boolean;
+  final_ranked: boolean;
+  min_active_sessions: number;
+  prizes_table: ContestPrize[];
+  rows: AdminContestRow[];
+  can_award: boolean;
+  award_blocker: string | null;
+}
+
+export interface AdminContestOrders {
+  login: string;
+  orders: { id: number; placed_at: string; session_date: string; symbol: string; side: PaperSide; kind: PaperKind;
+    price: number | null; quantity: number; filled: number; status: PaperOrderStatus; reason: string | null }[];
+  fills: { session_date: string; symbol: string; side: PaperSide; quantity: number; price: number; value: number }[];
+  limit: number;
+}

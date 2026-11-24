@@ -8,10 +8,11 @@
   trên, vẫn bằng thì người vào trước. Mỗi phiên một bản trong `contest_standings`, không sửa bản cũ.
 - Bảng xếp hạng chỉ có hạng, biệt danh, ROI, số phiên có lệnh: không mã, lệnh, danh mục, tổng tài sản (bất biến 4 và 6).
 - Hết giải (`close`): lệnh chờ hết hạn, tài khoản giải chỉ còn xem, ghi người thắng vào `contest_prizes` chờ admin duyệt.
-  Cộng gói (`BillingStore.grant`) ở bước trao thưởng, chưa làm ở đây.
+  Admin xem, loại người vi phạm (người thắng tính lại), rồi trao thưởng: `wyckoff/contest_awards.py` (#86 bước 7a).
 """
 from __future__ import annotations
 
+import json
 import math
 import re
 import unicodedata
@@ -109,7 +110,34 @@ MIGRATIONS = [
                  PRIMARY KEY (contest_id, user_key))"""),
     add_column_step(2, "giải đấu: phiên bản thể lệ người tham gia đã đồng ý (#86 bước 5)", "contest_entries",
                     "rules_version", "INTEGER NOT NULL DEFAULT 0"),   # 0: vào giải trước khi có thể lệ
+    add_column_step(3, "giải đấu: lúc gửi email báo nhận giải (#86 bước 7a)", "contest_prizes", "notified_at", "TEXT"),
+    sql_step(4, "giải đấu: nhân vật ở lễ trao giải (#86 bước 7b)",
+             """CREATE TABLE IF NOT EXISTS contest_avatars (
+                 user_key TEXT PRIMARY KEY,
+                 data TEXT NOT NULL,
+                 updated TEXT NOT NULL)"""),
 ]
+
+# Nhân vật ở lễ trao giải (#86 bước 7b, docs/contests.md#nhân-vật): chỉ lưu lựa chọn (chỉ số màu, tên kiểu), không ảnh
+# hay thông tin cá nhân. Bảng màu và cách dựng 3D ở `web/lib/avatar.ts`; thêm lựa chọn thì sửa cả hai nơi.
+AVATAR_COLORS = {"skin": 4, "hair": 6, "cloth": 8}
+AVATAR_KINDS = {"style": ("short", "bun", "long", "pony", "spiky"),
+                "outfit": ("ao", "vest", "aodai", "hoodie"),
+                "acc": ("none", "glasses", "bow", "hat", "crown")}
+
+
+def avatar_error(data: dict[str, Any]) -> str | None:
+    """Lý do nhân vật không hợp lệ, hợp lệ thì None. Phải có đủ và chỉ có các khóa trên."""
+    if set(data) != set(AVATAR_COLORS) | set(AVATAR_KINDS):
+        return "Nhân vật thiếu hoặc thừa lựa chọn."
+    for k, n in AVATAR_COLORS.items():
+        v = data[k]
+        if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v < n:
+            return f"Lựa chọn {k} không hợp lệ."
+    for k, opts in AVATAR_KINDS.items():
+        if data[k] not in opts:
+            return f"Lựa chọn {k} không hợp lệ."
+    return None
 
 STATUS_LABELS = {"upcoming": "Sắp mở", "running": "Đang diễn ra", "review": "Chờ duyệt", "awarded": "Đã trao thưởng"}
 NICK_RE = re.compile(r"^[^\W]{3,20}$")       # chữ (có dấu), số, dấu gạch dưới
@@ -432,6 +460,23 @@ class ContestStore:
         return {"id": int(r[0]), "nickname": r[1], "hidden": bool(r[2]), "changed_in": r[3],
                 "display": f"Nhà đầu tư #{int(r[0])}" if r[2] else r[1]}
 
+    def avatar(self, user: str) -> dict[str, Any] | None:
+        """Nhân vật đã lưu; chưa tạo thì None (giao diện dựng nhân vật mặc định theo người dùng)."""
+        with self._connect() as c:
+            r = c.execute("SELECT data FROM contest_avatars WHERE user_key = ?", (user,)).fetchone()
+        return None if r is None else json.loads(r[0])
+
+    def set_avatar(self, user: str, data: dict[str, Any], now: datetime) -> dict[str, Any]:
+        err = avatar_error(data)
+        if err:
+            raise ContestError(err)
+        clean = {k: data[k] for k in (*AVATAR_COLORS, *AVATAR_KINDS)}
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO contest_avatars (user_key, data, updated) VALUES (?, ?, ?) "
+                      "ON CONFLICT (user_key) DO UPDATE SET data = EXCLUDED.data, updated = EXCLUDED.updated",
+                      (user, json.dumps(clean, sort_keys=True), _iso(now)))
+        return clean
+
     def _current_contest_id(self, now: datetime) -> int | None:
         today = now.astimezone(TZ).date().isoformat()
         with self._connect() as c:
@@ -674,6 +719,7 @@ class ContestStore:
                           "me": self.my_line(ct, user) if e is not None else None})
         active = any(x["status"] in ("upcoming", "running") for x in items)
         return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
+                "avatar": self.avatar(user),
                 "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
 
     def accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
@@ -732,3 +778,76 @@ class ContestStore:
             rows = c.execute("SELECT user_key, prize, rank, plan_id, days FROM contest_prizes WHERE contest_id = ? "
                              "ORDER BY prize, rank", (ct.id,)).fetchall()
         return [Award(r[0], r[1], int(r[2]), r[3], int(r[4])) for r in rows]
+
+    # ------------------------------------------------------------------ trao thưởng (#86 bước 7a)
+
+    def require(self, code: str) -> Contest:
+        return self._require(code)
+
+    def nicknames(self) -> dict[str, str]:
+        """Biệt danh gốc theo người dùng (kể cả biệt danh bị ẩn), chỉ cho admin."""
+        with self._connect() as c:
+            return {r[0]: r[1] for r in c.execute("SELECT user_key, nickname FROM contest_profiles").fetchall()}
+
+    def prize_rows(self, code: str) -> list[PrizeRow]:
+        """Người thắng đã ghi lúc kết thúc giải, kèm lúc cộng gói và lúc gửi email."""
+        ct = self._require(code)
+        with self._connect() as c:
+            rows = c.execute("SELECT user_key, prize, rank, plan_id, days, granted_at, notified_at FROM contest_prizes "
+                             "WHERE contest_id = ? ORDER BY prize, rank", (ct.id,)).fetchall()
+        return [PrizeRow(Award(r[0], r[1], int(r[2]), r[3], int(r[4])), r[5], r[6]) for r in rows]
+
+    def refresh_prizes(self, code: str, account_issue: Callable[[str], str | None], now: datetime) -> list[Award]:
+        """Chọn lại người thắng sau khi admin loại hoặc bỏ loại một người lúc giải đang Chờ duyệt. Chỉ khi chưa cộng
+        gói cho ai: đã trao một phần thì không đổi danh sách nữa."""
+        ct = self._require(code)
+        if ct.awarded_at:
+            raise ContestError(f"{ct.name} đã trao thưởng.")
+        if not ct.closed_at:
+            return []
+        awards = self.winners(code, account_issue)
+        with self._connect(write=True) as c:
+            c.lock(f"contest-prizes:{ct.id}")
+            if c.execute("SELECT 1 FROM contest_prizes WHERE contest_id = ? AND granted_at IS NOT NULL",
+                         (ct.id,)).fetchone():
+                raise ContestError("Đã cộng gói cho một phần người thắng, không chọn lại được.")
+            c.execute("DELETE FROM contest_prizes WHERE contest_id = ?", (ct.id,))
+            created = _iso(now)
+            c.executemany("INSERT INTO contest_prizes (contest_id, user_key, prize, rank, plan_id, days, created) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                          [(ct.id, a.user_key, a.prize, a.rank, a.plan, a.days, created) for a in awards])
+        return awards
+
+    def any_granted(self, code: str) -> bool:
+        return any(p.granted_at for p in self.prize_rows(code))
+
+    def claim_grant(self, code: str, user: str, now: datetime) -> bool:
+        """Đánh dấu đã cộng gói trước khi gọi `BillingStore.grant`, để bấm lại hay hai admin cùng bấm không cộng hai
+        lần. Trả False khi dòng đã được đánh dấu. Cộng gói lỗi thì gọi `release_grant`."""
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            return bool(c.execute("UPDATE contest_prizes SET granted_at = ? WHERE contest_id = ? AND user_key = ? "
+                                  "AND granted_at IS NULL", (_iso(now), ct.id, user)).rowcount)
+
+    def release_grant(self, code: str, user: str) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contest_prizes SET granted_at = NULL WHERE contest_id = ? AND user_key = ?", (ct.id, user))
+
+    def mark_notified(self, code: str, user: str, now: datetime) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contest_prizes SET notified_at = ? WHERE contest_id = ? AND user_key = ?",
+                      (_iso(now), ct.id, user))
+
+    def mark_awarded(self, code: str, now: datetime) -> None:
+        ct = self._require(code)
+        with self._connect(write=True) as c:
+            c.execute("UPDATE contests SET awarded_at = ? WHERE id = ? AND awarded_at IS NULL", (_iso(now), ct.id))
+
+
+@dataclass(frozen=True)
+class PrizeRow:
+    award: Award
+    granted_at: str | None
+    notified_at: str | None

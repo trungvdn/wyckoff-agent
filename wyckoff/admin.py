@@ -24,7 +24,8 @@ from wyckoff.llm_usage import month_start
 from wyckoff.web import auth as auth_mod
 
 SANDBOX = "sandbox"
-ACTIONS = ("lock", "unlock", "grant", "invite_approve", "invite_reject")   # duyệt, từ chối yêu cầu mã mời (#59)
+ACTIONS = ("lock", "unlock", "grant", "invite_approve", "invite_reject",   # duyệt, từ chối yêu cầu mã mời (#59)
+           "contest_orders", "contest_disqualify", "contest_reinstate", "contest_award")   # giải đấu (#86 bước 7a)
 LOG_LIMIT = 50
 
 MIGRATIONS = [

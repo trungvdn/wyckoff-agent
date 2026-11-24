@@ -150,3 +150,21 @@ def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
     assert c.delete(f"/api/contests/shares/{token}").status_code == 204
     assert anon.get(f"/api/share/{token}").status_code == 404
     assert c.get("/api/contests/2026-12").json()["shares"] == []
+
+
+def test_nhan_vat_luu_lua_chon_rieng_tung_nguoi(tmp_path, db_url):
+    c, mailer = client(tmp_path, db_url)
+    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None}
+    av = {"skin": 1, "hair": 3, "cloth": 7, "style": "pony", "outfit": "aodai", "acc": "crown"}
+    r = c.put("/api/contests/avatar", json=av)
+    assert r.status_code == 200 and r.json()["avatar"] == av
+    assert c.get("/api/contests").json()["avatar"] == av
+    assert c.put("/api/contests/avatar", json={**av, "style": "mohawk"}).status_code == 422
+    assert c.put("/api/contests/avatar", json={**av, "skin": 4}).status_code == 422
+    assert c.put("/api/contests/avatar", json={**av, "hair": -1}).status_code == 422
+    assert c.get("/api/contests/avatar").json()["avatar"] == av                    # lựa chọn sai không ghi đè
+    assert c.put("/api/contests/avatar", json={**av, "acc": "none"}).json()["avatar"]["acc"] == "none"
+    other = TestClient(c.app)
+    new_user(other, mailer, "minh@vidu.vn")
+    assert other.get("/api/contests/avatar").json()["avatar"] is None
+

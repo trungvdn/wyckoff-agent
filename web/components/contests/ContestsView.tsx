@@ -5,7 +5,7 @@
 import Link from "next/link";
 import { Card, cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
-import { PAPER_HREF, contestHref, paperHref } from "@/lib/market";
+import { AVATAR_HREF, PAPER_HREF, contestHref, paperHref } from "@/lib/market";
 import type { ContestInfo, ContestMine, ContestPrize, ContestStatus, ContestsOverview } from "@/lib/types";
 import { JoinContestButton } from "./JoinContest";
 
@@ -96,11 +96,14 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
   const past = data.contests.filter((c) => c.status === "review" || c.status === "awarded");
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
-      <div>
-        <h1 className="m-0 text-lg font-semibold">Giải đấu</h1>
-        <p className="m-0 text-sm text-muted">
-          Giải tháng trên Đầu tư giả lập: tiền ảo, xếp hạng theo ROI sau mỗi phiên. Bảng xếp hạng không hiện mã, lệnh hay danh mục của ai.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="m-0 text-lg font-semibold">Giải đấu</h1>
+          <p className="m-0 text-sm text-muted">
+            Giải tháng trên Đầu tư giả lập: tiền ảo, xếp hạng theo ROI sau mỗi phiên. Bảng xếp hạng không hiện mã, lệnh hay danh mục của ai.
+          </p>
+        </div>
+        <Link href={AVATAR_HREF} className={ghostLink}>{data.avatar ? "Nhân vật của bạn" : "Tạo nhân vật"}</Link>
       </div>
       {active.length === 0 && (
         <Card><p className="m-0 text-sm text-muted">Chưa có giải nào đang mở. Giải tháng sau mở đăng ký 7 ngày trước phiên đầu.</p></Card>

@@ -1,0 +1,152 @@
+"use client";
+
+// Trang tạo nhân vật (#86 bước 7b, docs/contests.md#nhân-vật): xem trước 3D, chọn màu da, kiểu và màu tóc, trang phục,
+// màu trang phục, phụ kiện, thử động tác. Chỉ lưu lựa chọn; bảng tên là biệt danh giải đấu.
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { AvatarStage } from "@/components/avatar/AvatarStage";
+import type { Pose } from "@/components/avatar/buildAvatar";
+import { errMessage } from "@/components/portfolio/OrderTicket";
+import { Button } from "@/components/ui/Button";
+import { Card, cx } from "@/components/ui/Card";
+import { saveContestAvatar } from "@/lib/api";
+import {
+  ACCS, AVATAR_PALETTE, CLOTH_LABELS, HAIR_LABELS, OUTFITS, SKIN_LABELS, STYLES,
+  defaultAvatar, randomAvatar, sameAvatar, type Avatar,
+} from "@/lib/avatar";
+import { CONTESTS_HREF } from "@/lib/market";
+import type { ContestProfile } from "@/lib/types";
+
+const chip = "inline-flex h-9 items-center rounded-lg border px-3 text-[13px] font-medium transition-colors";
+
+function Group({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
+      <legend className="mb-2 p-0 text-[13px] text-muted">{label}</legend>
+      <div className="flex flex-wrap gap-2">{children}</div>
+    </fieldset>
+  );
+}
+
+function Swatches({ label, colors, names, value, onChange }: {
+  label: string; colors: readonly string[]; names: string[]; value: number; onChange: (i: number) => void;
+}) {
+  return (
+    <Group label={label}>
+      {colors.map((c, i) => (
+        <button
+          key={c}
+          type="button"
+          aria-label={`${label}: ${names[i]}`}
+          aria-pressed={value === i}
+          title={names[i]}
+          onClick={() => onChange(i)}
+          className={cx(
+            "size-9 rounded-full border-2 border-line-strong",
+            value === i && "outline-3 outline-offset-2 outline-pos",
+          )}
+          style={{ backgroundColor: c }}
+        />
+      ))}
+    </Group>
+  );
+}
+
+function Choices<T extends string>({ label, options, value, onChange }: {
+  label: string; options: [T, string][]; value: T; onChange: (v: T) => void;
+}) {
+  return (
+    <Group label={label}>
+      {options.map(([v, text]) => (
+        <button
+          key={v}
+          type="button"
+          aria-pressed={value === v}
+          onClick={() => onChange(v)}
+          className={cx(chip, value === v ? "border-pos bg-pos-soft text-pos-hover" : "border-line-strong text-fg hover:border-muted")}
+        >
+          {text}
+        </button>
+      ))}
+    </Group>
+  );
+}
+
+export function AvatarEditor({ saved, profile, seed }: { saved: Avatar | null; profile: ContestProfile | null; seed: string }) {
+  const router = useRouter();
+  const initial = saved ?? defaultAvatar(profile?.nickname ?? seed);
+  const [base, setBase] = useState<Avatar>(initial);
+  const [a, setA] = useState<Avatar>(initial);
+  const [pose, setPose] = useState<{ kind: Pose; at: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(saved ? null : "Đây là nhân vật mặc định. Chỉnh rồi bấm Lưu để dùng ở lễ trao giải.");
+  const name = profile?.display ?? "Bạn";
+  const dirty = !sameAvatar(a, base) || saved == null;
+
+  function set<K extends keyof Avatar>(k: K, v: Avatar[K]) {
+    setA((x) => ({ ...x, [k]: v }));
+    setNotice(null);
+    setError(null);
+  }
+
+  async function save() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await saveContestAvatar(a);
+      setBase(r.avatar);
+      setNotice("Đã lưu nhân vật.");
+      router.refresh();
+    } catch (err) {
+      setError(errMessage(err, "Không lưu được nhân vật.").message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="flex flex-col gap-4 sm:gap-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <nav aria-label="Đường dẫn" className="mb-1 text-[13px]"><Link href={CONTESTS_HREF} className="text-muted hover:text-fg">← Giải đấu</Link></nav>
+          <h1 className="m-0 text-lg font-semibold">Nhân vật của bạn</h1>
+          <p className="m-0 text-sm text-muted">Dùng ở hội trường lễ trao giải. Sửa lúc nào cũng được.</p>
+        </div>
+        <Button variant="ghost" onClick={() => { setA(randomAvatar()); setNotice(null); }}>Ngẫu nhiên</Button>
+      </div>
+      <Card className="gap-4">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-2">
+            <AvatarStage avatar={a} name={name} pose={pose} />
+            <div className="flex flex-wrap gap-2">
+              {([["wave", "Vẫy tay"], ["clap", "Vỗ tay"], ["cup", "Nâng cúp"]] as [Pose, string][]).map(([k, t]) => (
+                <Button key={k} variant="ghost" onClick={() => setPose({ kind: k, at: performance.now() })}>{t}</Button>
+              ))}
+            </div>
+            <p className="m-0 text-[13px] text-muted">
+              {profile
+                ? <>Bảng tên là biệt danh giải đấu của bạn: <b className="font-semibold text-fg">{profile.display}</b>.</>
+                : <>Chưa có biệt danh: bảng tên hiện “Bạn”. Đặt biệt danh khi tham gia giải ở trang <Link href={CONTESTS_HREF} className="text-pos hover:underline">Giải đấu</Link>.</>}
+            </p>
+          </div>
+          <div className="flex flex-col gap-4">
+            <Swatches label="Màu da" colors={AVATAR_PALETTE.skin} names={SKIN_LABELS} value={a.skin} onChange={(v) => set("skin", v)} />
+            <Choices label="Kiểu tóc" options={STYLES} value={a.style} onChange={(v) => set("style", v)} />
+            <Swatches label="Màu tóc" colors={AVATAR_PALETTE.hair} names={HAIR_LABELS} value={a.hair} onChange={(v) => set("hair", v)} />
+            <Choices label="Trang phục" options={OUTFITS} value={a.outfit} onChange={(v) => set("outfit", v)} />
+            <Swatches label="Màu trang phục" colors={AVATAR_PALETTE.cloth} names={CLOTH_LABELS} value={a.cloth} onChange={(v) => set("cloth", v)} />
+            <Choices label="Phụ kiện" options={ACCS} value={a.acc} onChange={(v) => set("acc", v)} />
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line pt-4">
+              {!sameAvatar(a, base) && <Button variant="ghost" disabled={busy} onClick={() => { setA(base); setNotice(null); }}>Bỏ thay đổi</Button>}
+              <Button disabled={busy || !dirty} onClick={() => void save()}>{busy ? "Đang lưu…" : "Lưu nhân vật"}</Button>
+            </div>
+            {notice && <p role="status" className="m-0 text-sm text-muted">{notice}</p>}
+            {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+          </div>
+        </div>
+      </Card>
+    </main>
+  );
+}
