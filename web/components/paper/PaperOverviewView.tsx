@@ -3,6 +3,7 @@
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { useCallback, useEffect, useState } from "react";
+import { LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Button } from "@/components/ui/Button";
@@ -10,11 +11,13 @@ import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
+import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { Term } from "./glossary";
 import { SIDE, STATUS_CLS, statusText } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { PaperChart } from "./PaperChart";
+import { PaperTradeCard } from "./PaperDepth";
 import { PaperTicket } from "./PaperTicket";
 
 const DEFAULT_SYMBOL = "HPG";
@@ -83,11 +86,13 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const account = usePaperAccount();
   const [data, setData] = useState(initial);
   const [symbol, setSymbol] = useState(initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
+  const [pick, setPick] = useState<{ price: number; n: number } | null>(null);   // giá bấm ở khung Bước giá (#89)
   const [loaded, setLoaded] = useState<{ symbol: string; chart: PaperChartData | null; error: string | null } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [tick, setTick] = useState(0);
+  const realtime = useRealtime(symbol, "1D");   // dòng giá trực tiếp (#89), chỉ admin trên máy chủ đã bật
 
   const reload = useCallback(() => {
     getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
@@ -153,10 +158,13 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <Card labelledBy="paper-chart-h">
             <CardHeader>
-              <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
+              <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+                <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
+                {realtime.on && <LiveQuote rt={realtime.data} compact />}
+              </div>
               <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
             </CardHeader>
-            {chart ? <PaperChart data={chart} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
+            {chart ? <PaperChart data={chart} realtime={realtime.on ? realtime.data : null} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
           </Card>
           <Card labelledBy="paper-pos-h">
             <CardHeader><Eyebrow id="paper-pos-h">Danh mục</Eyebrow></CardHeader>
@@ -205,14 +213,13 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <Card labelledBy="paper-ticket-h">
-            <Eyebrow id="paper-ticket-h">Đặt lệnh</Eyebrow>
+          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
             {d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} />
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} />
             )}
-          </Card>
+          </PaperTradeCard>
         </div>
       </div>
       <Card labelledBy="paper-today-h">

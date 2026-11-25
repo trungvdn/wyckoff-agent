@@ -2,6 +2,7 @@
 
     python scripts/dnse_stream_probe.py                          # HPG VNM FPT, 90 giây
     python scripts/dnse_stream_probe.py HPG SZC --seconds 120 --save   # lưu message thô vào output/dnse_probe/
+    python scripts/dnse_stream_probe.py HPG SHS BSR --depth --save     # thêm kênh khung Bước giá (#89)
 
 Khóa market data production của chủ hệ thống đọc từ `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET`, máy chủ từ
 `WYCKOFF_DNSE_MD_WS_URL` (mặc định production), biến môi trường hoặc `.env`; tách khỏi khóa Sandbox dùng để đặt lệnh
@@ -12,6 +13,12 @@ Chạy trong giờ giao dịch (9:00-14:45) để trả lời ba câu hỏi:
 1. Khóa có quyền vào kênh market data không (auth và subscribe có lỗi không).
 2. Đăng ký xong có nhận ngay nến hiện tại không (thời gian tới message đầu của từng kênh, từng mã).
 3. `volume` của nến `ohlc.1D` là tổng cả ngày hay phần thay đổi (so với `totalVolumeTraded` của kênh `tick`).
+
+`--depth` thêm ba kênh cho khung Bước giá (#89): `top_price` (mức mua, bán, dư mua, dư bán), `tick_extra` (giá khớp
+trung bình), `foreign` (nước ngoài mua, bán, room). Tổng kết in thêm tên trường của message đầu mỗi kênh và các số để chốt
+đơn vị: giá mua đầu của `top_price` so với giá tham chiếu `secdef` REST (đồng hay nghìn đồng), tổng khối lượng các mức so
+với dư mua, dư bán, và với `ohlc.1D` (cổ phiếu hay đơn vị 10 cổ phiếu). Nên chọn một mã mỗi sàn (HOSE, HNX, UPCoM).
+`--env-file` đọc khóa từ file khác, để chạy script trong worktree bằng `.env` của thư mục chính.
 
 Giao thức theo https://developers.dnse.com.vn/docs/sdk/build_websocket/ (đọc ngày 19/11/2026).
 Sandbox (`ws-sb-openapi`) không phát market data, chỉ có kênh `order.*`, `position.*`: subscribe vẫn trả `subscribed`
@@ -53,8 +60,12 @@ def auth_message(api_key: str, api_secret: str, now: float | None = None) -> dic
     return {"action": "auth", "api_key": api_key, "signature": signature, "timestamp": timestamp, "nonce": nonce}
 
 
-def channels(symbols: list[str], board: str) -> list[dict[str, Any]]:
-    return [
+DEPTH_KINDS = ("top_price", "tick_extra", "foreign")
+
+
+def channels(symbols: list[str], board: str, depth: bool = False) -> list[dict[str, Any]]:
+    extra = [{"name": f"{k}.{board}.json", "symbols": symbols} for k in DEPTH_KINDS] if depth else []
+    return extra + [
         {"name": "ohlc.1D.json", "symbols": symbols},
         {"name": "ohlc.1W.json", "symbols": symbols},
         {"name": f"security_definition.{board}.json", "symbols": symbols},
@@ -69,6 +80,36 @@ def _ts(raw: Any) -> str:
         return str(raw)
 
 
+def _qty(level: dict[str, Any]) -> Any:
+    """Khối lượng một mức: DNSE gửi `qtty` (đơn vị 10 cổ phiếu như `tick`, phiên 25/11/2026); `quantity` để dự phòng."""
+    return level.get("qtty", level.get("quantity"))
+
+
+def levels(raw: Any) -> str:
+    """`[{price, qtty}]` -> "19.7x3610 19.65x15020" (khối lượng giữ đơn vị gốc của DNSE) để đọc nhanh trên console."""
+    if not isinstance(raw, list):
+        return str(raw)
+    return " ".join(f"{x.get('price')}x{_qty(x)}" for x in raw if isinstance(x, dict)) or "-"
+
+
+def qty_sum(raw: Any) -> float:
+    return sum(float(_qty(x) or 0) for x in raw if isinstance(x, dict)) if isinstance(raw, list) else 0.0
+
+
+def fetch_refs(symbols: list[str], api_key: str, api_secret: str, rest_url: str) -> dict[str, Any]:
+    """Giá tham chiếu `basicPrice` của từng mã qua REST `secdef` (cùng cách ký với `wyckoff/realtime.py`); lỗi thì ghi tên lỗi."""
+    from wyckoff.realtime import RealtimeHub, parse_secdef
+    hub = RealtimeHub(api_key, api_secret, rest_url=rest_url)
+    out: dict[str, Any] = {}
+    for sym in symbols:
+        try:
+            info = parse_secdef(hub._get(f"/price/{sym}/secdef"))      # bảng G1, nghìn đồng
+            out[sym] = f"{info.ref} ({info.exchange})"
+        except Exception as exc:  # noqa: BLE001 - chỉ để so đơn vị, không chặn phần thử WebSocket
+            out[sym] = f"lỗi {type(exc).__name__}"
+    return out
+
+
 class Probe:
     def __init__(self, symbols: list[str], save: Path | None) -> None:
         self.symbols = symbols
@@ -78,12 +119,20 @@ class Probe:
         self.last: dict[tuple[str, str], dict[str, Any]] = {}
         self.errors: list[dict[str, Any]] = []
         self.save = save
+        self.firsts: dict[tuple[str, str], dict[str, Any]] = {}   # message đầu của mỗi (loại, mã): xem tên trường
+        self.refs: dict[str, Any] = {}                             # tham chiếu secdef REST, để so đơn vị giá
 
     def kind(self, msg: dict[str, Any]) -> str:
         if "resolution" in msg or {"open", "close"} <= msg.keys():
             return f"ohlc.{msg.get('resolution', '?')}"
         if "basicPrice" in msg:
             return "security_definition"
+        if "bid" in msg or "offer" in msg or "totalBidQtty" in msg:
+            return "top_price"
+        if "totalBuyVolume" in msg or "foreignerOrderLimitQuantity" in msg:
+            return "foreign"
+        if "avgPrice" in msg:
+            return "tick_extra"
         if "matchPrice" in msg:
             return "tick"
         return f"T={msg.get('T', '?')}"
@@ -94,6 +143,7 @@ class Probe:
             self.first[key] = time.monotonic() - self.t_subscribed
         self.count[key] += 1
         self.last[key] = msg
+        self.firsts.setdefault(key, msg)
         if self.save:
             with self.save.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(msg, ensure_ascii=False) + "\n")
@@ -106,7 +156,16 @@ class Probe:
                   f"sàn={msg.get('floorPrice')}")
         elif kind == "tick" and self.count[key] <= 3:
             print(f"  {kind:<20} {sym:<5} khớp={msg.get('matchPrice')} KL={msg.get('matchQtty')} "
-                  f"tổng KL={msg.get('totalVolumeTraded')}")
+                  f"tổng KL={msg.get('totalVolumeTraded')} GT={msg.get('grossTradeAmount')} "
+                  f"thấp={msg.get('lowestPrice')} cao={msg.get('highestPrice')}")
+        elif kind == "top_price" and self.count[key] <= 3:
+            print(f"  {kind:<20} {sym:<5} mua={levels(msg.get('bid'))} bán={levels(msg.get('offer'))} "
+                  f"dư mua={msg.get('totalBidQtty')} dư bán={msg.get('totalOfferQtty')}")
+        elif kind == "tick_extra" and self.count[key] <= 3:
+            print(f"  {kind:<20} {sym:<5} TB={msg.get('avgPrice')} chủ động={msg.get('side')} khớp={msg.get('matchPrice')}")
+        elif kind == "foreign" and self.count[key] <= 3:
+            print(f"  {kind:<20} {sym:<5} NN mua={msg.get('totalBuyVolume')} NN bán={msg.get('totalSellVolume')} "
+                  f"GT mua={msg.get('totalBuyTradedAmount')} room={msg.get('foreignerOrderLimitQuantity')}")
 
     def summary(self) -> None:
         print("\n=== Tổng kết ===")
@@ -126,6 +185,27 @@ class Probe:
             bar, tick = self.last.get(("ohlc.1D", sym)), self.last.get(("tick", sym))
             print(f"  {sym:<5} ohlc.1D volume={bar.get('volume') if bar else '-'}  "
                   f"tick totalVolumeTraded={tick.get('totalVolumeTraded') if tick else '-'}")
+        self.depth_summary()
+
+    def depth_summary(self) -> None:
+        """Phần của `--depth`: tên trường và các số để chốt đơn vị giá, khối lượng của kênh bước giá (#89)."""
+        if not any(k[0] in DEPTH_KINDS for k in self.count):
+            return
+        print("\nTên trường của message đầu mỗi kênh bước giá:")
+        for kind in DEPTH_KINDS:
+            first = next((m for (k, _), m in self.firsts.items() if k == kind), None)
+            print(f"  {kind:<12} {', '.join(sorted(first)) if first else '(không có message)'}")
+        print("\nĐơn vị: giá mua đầu so với tham chiếu REST; tổng KL các mức so với dư mua, dư bán:")
+        for sym in self.symbols:
+            top = self.last.get(("top_price", sym))
+            if top is None:
+                print(f"  {sym:<5} chưa có top_price")
+                continue
+            bid, offer = top.get("bid") or [], top.get("offer") or []
+            first_bid = bid[0].get("price") if bid and isinstance(bid[0], dict) else "-"
+            print(f"  {sym:<5} tham chiếu REST={self.refs.get(sym, '-')}  giá mua đầu={first_bid}  "
+                  f"số mức mua={len(bid)} bán={len(offer)}  KL các mức mua={qty_sum(bid):g} / dư mua="
+                  f"{top.get('totalBidQtty')}  KL các mức bán={qty_sum(offer):g} / dư bán={top.get('totalOfferQtty')}")
 
 
 async def run(args: argparse.Namespace, api_key: str, api_secret: str) -> int:
@@ -138,6 +218,8 @@ async def run(args: argparse.Namespace, api_key: str, api_secret: str) -> int:
         out.mkdir(parents=True, exist_ok=True)
         save = out / f"{datetime.now(TZ):%Y%m%d_%H%M%S}.jsonl"
     probe = Probe(args.symbols, save)
+    if args.depth:
+        probe.refs = await asyncio.to_thread(fetch_refs, args.symbols, api_key, api_secret, args.rest_url)
     deadline = time.monotonic() + args.seconds
     authed = False
 
@@ -160,7 +242,7 @@ async def run(args: argparse.Namespace, api_key: str, api_secret: str) -> int:
                     elif action == "auth_success":
                         authed = True
                         print(f"Xác thực xong, giới hạn: {msg.get('rate_limit')}")
-                        await send({"action": "subscribe", "channels": channels(args.symbols, args.board)})
+                        await send({"action": "subscribe", "channels": channels(args.symbols, args.board, args.depth)})
                         probe.t_subscribed = time.monotonic()
                         print(f"Đã gửi subscribe cho {', '.join(args.symbols)}, nghe {args.seconds} giây...\n")
                     elif action == "ping":
@@ -203,7 +285,10 @@ def main() -> int:
             stream.reconfigure(encoding="utf-8")  # console Windows mặc định cp1252, không in được tiếng Việt
     # Nạp .env trước khi dựng argparse: mặc định của --url đọc biến URL; nạp sau thì khóa Sandbox
     # bị gửi tới WebSocket production và nhận AUTH_FAILED (20/11/2026)
-    load_env_file(ROOT / ".env")
+    pre = argparse.ArgumentParser(add_help=False)
+    pre.add_argument("--env-file", type=Path, default=None)
+    env_file = pre.parse_known_args()[0].env_file
+    load_env_file(env_file or ROOT / ".env")
     key_name, secret_name, url_name = key_names()
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     p.add_argument("symbols", nargs="*", default=["HPG", "VNM", "FPT"], help="mã cổ phiếu (mặc định HPG VNM FPT)")
@@ -211,6 +296,10 @@ def main() -> int:
     p.add_argument("--board", default="G1", help="boardId cho security_definition và tick (mặc định G1)")
     p.add_argument("--url", default=os.environ.get(url_name) or DEFAULT_URL)
     p.add_argument("--save", action="store_true", help="lưu message dữ liệu thô vào output/dnse_probe/*.jsonl")
+    p.add_argument("--depth", action="store_true", help="thêm kênh top_price, tick_extra, foreign cho khung Bước giá (#89)")
+    p.add_argument("--rest-url", default="https://openapi.dnse.com.vn",
+                   help="REST lấy tham chiếu secdef để so đơn vị giá (mặc định production)")
+    p.add_argument("--env-file", type=Path, default=None, help="file khóa thay cho .env cạnh script")
     args = p.parse_args()
     args.symbols = [s.upper() for s in args.symbols]
 

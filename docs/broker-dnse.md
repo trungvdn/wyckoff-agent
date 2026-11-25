@@ -337,7 +337,16 @@ trình duyệt admin ──GET /api/realtime/{symbol}?tf= mỗi 3 giây──┘
 | Phương thức | Đường dẫn | Trả về |
 |---|---|---|
 | GET | `/api/realtime` | `{enabled, market_open}`: bật khi có `WYCKOFF_REALTIME=1`, đủ khóa `WYCKOFF_DNSE_MD_*` và là admin |
-| GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note}` |
+| GET | `/api/realtime/{symbol}?tf=1D\|1W` | `{status, bar, updated, note, quote}`; `quote` là dòng giá trực tiếp (#89, xem dưới) |
+| GET | `/api/realtime/{symbol}/depth` | Bước giá ở Đầu tư giả lập (#89): kênh `top_price`, `tick_extra`, `foreign` chỉ đăng ký cho mã đang mở khung ([chi tiết](paper-trading.md#bước-giá)) |
+
+**Dòng giá trực tiếp (#89).** `quote` có khi `status` là `live` hoặc `held`, `null` khi khác: `price` (giá khớp gần nhất),
+`ref`, `ceiling`, `floor` (nghìn đồng), `change`, `change_pct` (so với tham chiếu), `qty`, `side` (lệnh khớp cuối, bên chủ
+động), `volume` (cổ phiếu), `value` (đồng) trong ngày, `updated`. Để có KL lệnh cuối và GT, route này gia hạn luôn kênh
+`tick_extra` (cùng các kênh Bước giá) cho mã đang xem; chưa có lệnh khớp trên luồng thì giá và KL lấy từ nến hôm nay,
+`qty`, `value` là `null`. Giao diện (`components/dashboard/LiveQuote.tsx`): giá xanh khi trên tham chiếu, đỏ khi dưới,
+vàng khi bằng, nền nháy khi giá đổi; bản đầy đủ dưới tiêu đề biểu đồ trang Cổ phiếu (KL khớp, Tổng KL, Tổng GT, TC),
+bản gọn một dòng cạnh tiêu đề biểu đồ Đầu tư giả lập. Tắt nút Trực tiếp thì ẩn.
 
 `status`: `live` (có nến), `waiting` (đã subscribe, chưa có lệnh khớp), `closed` (ngoài giờ, hoặc nến hôm nay đã có trong
 `cache/`), `held` (nghi giá hôm nay đã điều chỉnh, xem dưới). `bar` là `{t, o, h, l, c, v}` cùng chuẩn với `bars` của
