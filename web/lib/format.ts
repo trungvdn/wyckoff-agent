@@ -28,6 +28,9 @@ export function fmtMillion(vnd: Num, signed = false): string {
   return `${signed && vnd > 0 ? "+" : ""}${P2.format(vnd / 1e6)} tr`;
 }
 
+/** Số tiền (đồng) theo tỷ: 6520080000 -> "6,52 tỷ" (giá trị khớp ở khung Bước giá, #89). */
+export const fmtBillion = (vnd: Num) => (vnd == null ? "—" : `${P2.format(vnd / 1e9)} tỷ`);
+
 /** Số tiền tròn triệu cho chữ lớn: 100000000 -> "100 triệu" (trang Bắt đầu, #88). */
 export const fmtMillionWords = (vnd: Num) => (vnd == null ? "—" : `${P0.format(Math.round(vnd / 1e6))} triệu`);
 

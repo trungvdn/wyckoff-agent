@@ -1711,6 +1711,92 @@ export interface RealtimeBar {
   /** Giờ lệnh khớp gần nhất (ISO, giờ Việt Nam) */
   updated: string | null;
   note: string | null;
+  /** Dòng giá trực tiếp (#89), có khi status là live hoặc held */
+  quote: RealtimeQuote | null;
+}
+
+/** Giá khớp gần nhất so với tham chiếu và khối lượng trong ngày. Giá nghìn đồng, khối lượng cổ phiếu, giá trị đồng. */
+export interface RealtimeQuote {
+  price: number;
+  ref: number | null;
+  ceiling: number | null;
+  floor: number | null;
+  change: number | null;
+  change_pct: number | null;
+  /** KL lệnh khớp gần nhất; null khi chưa có lệnh khớp trên luồng */
+  qty: number | null;
+  side: "buy" | "sell" | null;
+  volume: number | null;
+  value: number | null;
+  updated: string;
+}
+
+// Bước giá realtime (#89, GET /api/realtime/{mã}/depth, docs/paper-trading.md#bước-giá) ------------------------------
+
+export interface DepthLevel {
+  /** Nghìn đồng */
+  price: number;
+  /** Cổ phiếu */
+  qty: number;
+}
+
+export interface DepthTrade {
+  price: number;
+  qty: number | null;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  /** Giá khớp trung bình trong ngày; null khi chưa có lệnh khớp trên luồng (số lấy từ nến 1 phút) */
+  avg: number | null;
+  /** Tổng khối lượng khớp từ đầu ngày, cổ phiếu */
+  volume: number | null;
+  /** Tổng giá trị khớp từ đầu ngày, đồng */
+  value: number | null;
+  side: "buy" | "sell" | null;
+}
+
+export interface RealtimeDepth {
+  /** live: có bước giá trong phiên; waiting: trong phiên nhưng chưa có dữ liệu; closed: ngoài giờ, ảnh chụp cuối ngày */
+  status: "live" | "waiting" | "closed";
+  updated: string | null;
+  exchange: string | null;
+  ref: number | null;
+  ceiling: number | null;
+  floor: number | null;
+  /** HOSE 3 mức, HNX và UPCoM 10 mức, tốt nhất trước */
+  bid: DepthLevel[];
+  offer: DepthLevel[];
+  total_bid: number | null;
+  total_offer: number | null;
+  /** HOSE không gửi dư mua, dư bán: số là tổng các mức đang hiện */
+  totals_from_levels: boolean;
+  trade: DepthTrade | null;
+  /** Nước ngoài mua, bán trong ngày và room còn lại, cổ phiếu; null khi DNSE chưa gửi */
+  foreign: { buy: number | null; sell: number | null; room: number | null } | null;
+  /** Lệnh khớp từ lúc bắt đầu nghe (`since`), mới nhất trước, tối đa 50 */
+  trades: DepthTick[];
+  /** Khối lượng khớp theo mức giá, giá cao xuống thấp (cổ phiếu) */
+  price_levels: DepthPriceLevel[];
+  /** Tổng mua, bán chủ động (cổ phiếu); null khi chưa có lệnh khớp */
+  active: { buy: number; sell: number } | null;
+  /** Giờ lệnh khớp đầu tiên đã nhận: danh sách và tổng chỉ tính từ đây (ISO) */
+  since: string | null;
+}
+
+export interface DepthTick {
+  time: string;
+  price: number;
+  qty: number;
+  side: "buy" | "sell" | null;
+  /** Giá khớp trừ giá tham chiếu, nghìn đồng */
+  change: number | null;
+}
+
+export interface DepthPriceLevel {
+  price: number;
+  qty: number;
+  buy: number;
+  sell: number;
 }
 
 // ------------------------------------------------------------------ Đầu tư giả lập (#85, /api/paper*)
@@ -1731,7 +1817,7 @@ export interface PaperOrder {
   filled: number;
   remaining: number;
   status: PaperOrderStatus;
-  /** canceled, locked, expired, no_data */
+  /** canceled, locked, expired, no_data, modified, filled_before_modify */
   reason: string | null;
   ref_price: number;
   floor_price: number;
@@ -1744,6 +1830,18 @@ export interface PaperOrder {
   /** Lý do vào lệnh người dùng chọn (`config.reason_tags`), không ghi là null */
   tag: string | null;
   tag_label: string | null;
+  /** Lệnh bị sửa mà lệnh này thay thế (sửa lệnh); KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp */
+  replaces: number | null;
+  /** Lệnh mới thay lệnh này khi đã sửa */
+  replaced_by: number | null;
+}
+
+/** Kết quả kiểm tra sửa lệnh (POST /api/paper/orders/{id}/modify/check) */
+export interface PaperModifyCheck {
+  checks: PaperCheck["checks"];
+  ok: boolean;
+  lock_vnd: number;
+  lock_shares: number;
 }
 
 /** Một nhãn lý do vào lệnh (`wyckoff/paper/reasons.py`) */

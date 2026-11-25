@@ -1919,13 +1919,36 @@ def create_app(settings: Settings | None = None,
         last_bar = daily["bars"][-1] if daily.get("bars") else None
         if in_session(now) and not (last_bar and str(last_bar["t"]) >= now.date().isoformat()):
             hub.touch(s)
+            hub.touch_depth(s)    # dòng giá trực tiếp (#89) cần KL lệnh khớp cuối, GT từ `tick_extra`
             if hub.needs_prime(s):
                 await asyncio.to_thread(hub.prime, s)
             if app.state.realtime_autostart:
                 hub.ensure_running()
             await asyncio.to_thread(realtime_log.seen, user, client_ip(request), s, now)
         week_bar = week["bars"][-1] if week and week.get("bars") else None
-        return realtime_bar(hub.candle(s), hub.info.get(s), last_bar, week_bar, t, now)
+        out = realtime_bar(hub.candle(s), hub.info.get(s), last_bar, week_bar, t, now)
+        out["quote"] = hub.quote(s) if out["status"] in ("live", "held") else None
+        return out
+
+    @app.get("/api/realtime/{symbol}/depth")
+    async def realtime_depth(symbol: str, request: Request) -> dict[str, Any]:
+        """Bước giá (#89, docs/paper-trading.md#bước-giá): mức giá mua, bán tốt nhất, lệnh khớp, nước ngoài của mã đang
+        xem ở Đầu tư giả lập. Cùng điều kiện với nến realtime: chỉ admin, bật `WYCKOFF_REALTIME=1`, ghi nhật ký xem."""
+        user = realtime_admin(request)
+        if not realtime_ready():
+            raise CodedError(403, "Máy chủ này chưa bật dữ liệu realtime.", "realtime_disabled")
+        throttle(f"realtime-depth:{user}", 120, 60, "Gọi bước giá quá nhiều lần.")
+        s = _symbol(symbol)
+        hub = realtime_hub()
+        now = hub.now()
+        if in_session(now):
+            hub.touch_depth(s)
+            if hub.needs_prime(s):
+                await asyncio.to_thread(hub.prime, s)
+            if app.state.realtime_autostart:
+                hub.ensure_running()
+            await asyncio.to_thread(realtime_log.seen, user, client_ip(request), s, now)
+        return hub.depth(s)
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:

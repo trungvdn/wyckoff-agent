@@ -183,7 +183,11 @@ Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm
 - Nến ngày và khối lượng từ `cache/`, như trang Cổ phiếu; toàn bộ lịch sử trong `cache/`; khung 3 tháng, 6 tháng, 1 năm, 3 năm, tất cả.
 - Dấu mua (tam giác lên, dưới nến) và bán (tam giác xuống, trên nến) tại phiên có lệnh khớp của chính người dùng, kèm giá khớp khi rê chuột.
 - Đường ngang: giá vốn bình quân (nét liền), giá đặt của lệnh đang chờ (nét đứt), trần và sàn của phiên.
-- Giai đoạn 1 chỉ có nến đã đóng. Nến đang hình thành trong phiên chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).
+- Nến hôm nay đang hình thành (#89): chỉ admin trên máy chủ bật `WYCKOFF_REALTIME=1`, khi nút Trực tiếp ở trang Cổ phiếu
+  đang bật (cùng `localStorage`). Vẽ như các phiên khác (thân đặc, có bấc, cột khối lượng) nhưng màu theo giá tham chiếu:
+  từ tham chiếu trở lên xanh (bằng tham chiếu vẫn xanh), dưới đỏ; cập nhật mỗi 3 giây bằng `update` của thư viện, không dựng lại biểu đồ. Cạnh
+  tiêu đề là dòng giá trực tiếp bản gọn (`LiveQuote`). Nến này chỉ để xem: lệnh giả lập vẫn khớp sau phiên theo nến 1
+  phút. Người dùng thường chỉ có nến đã đóng, chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).
 
 Thư viện: TradingView Lightweight Charts (`lightweight-charts` 5, giấy phép Apache 2.0), web đã dùng cho `PriceChart`, `MarketChart`, `MacroChart`. Ghi nguồn "Biểu đồ: TradingView Lightweight Charts" dưới biểu đồ như các trang khác. Dùng lại `chartPrimitives.ts`, `chartTime.ts`.
 
@@ -209,6 +213,26 @@ Nâng cấp ngày 24/11/2026 để người mới đỡ nhầm. Mọi kiểm tra
 - **Thuật ngữ:** dấu (?) cạnh Loại lệnh, Giá, Lô 100, Tham chiếu, Trần, Sàn, Sức mua, Khả dụng, Chờ về, Phong tỏa, Giá vốn, Đã chốt, Phí + thuế, Lý do vào lệnh. Rê chuột hoặc bấm để mở, Esc hoặc bấm ra ngoài để đóng (`components/ui/HelpTip.tsx`, nội dung ở `components/paper/glossary.tsx`).
 - **Nút Mua, Bán:** tô màu đặc (Mua `pos`, Bán `neg`); nút chưa chọn mờ đi.
 
+## Sửa lệnh
+
+Thêm ngày 25/11/2026. Nút **Sửa** cạnh Hủy ở Lệnh trong ngày và tab Sổ lệnh, chỉ với lệnh LO đang chờ khớp. Hộp Sửa lệnh
+có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như lúc đặt lệnh) rồi Lưu sửa lệnh.
+
+- **Như sàn thật:** sửa là hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như Hủy) rồi đặt lệnh mới cùng mã, chiều, phiên,
+  giá tham chiếu và lý do vào lệnh. Lệnh mới chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
+- **KL mới là tổng muốn có:** phần lệnh cũ khớp trước lúc sửa vẫn giữ và được trừ khi chốt sau phiên (`_target` đi ngược
+  chuỗi `replaces`). Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý do `filled_before_modify`.
+- **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Sửa trong phiên thì
+  lệnh cũ còn chờ chốt cùng lệnh mới; cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, không khóa hai lần.
+- **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
+  sau phiên, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
+- **Trạng thái:** lệnh cũ "Đã sửa" (`reason = modified`; sửa trong phiên thì "Đã sửa, chờ chốt phần khớp trước lúc sửa"),
+  lệnh mới ghi "Sửa từ lệnh #…". Cột `paper_orders.replaces` (migration 5), API trả thêm `replaced_by`. CSV ghi lý do
+  "đã sửa". Lệnh sửa tính là một lần đặt lệnh trong số đo (`paper_events`) và giới hạn 60 lệnh mỗi phút.
+- `scripts/paper_match.py --dry-run` chưa trừ phần lệnh cũ đã khớp khi xem trước lệnh mới; lần chạy thật thì trừ.
+
+Test `tests/test_paper_modify.py`.
+
 ## Lý do vào lệnh
 
 Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắt buộc (mặc định Không ghi). Nhãn cố định ở `wyckoff/paper/reasons.py`, server từ chối nhãn sai chiều (422).
@@ -223,6 +247,51 @@ Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắ
 - Lãi lỗ gán theo FIFO: phần bán khớp vào lô mua cũ nhất trước, có phí mua, phí bán, thuế bán; tiền bù điều chỉnh quyền chia đều theo cổ phiếu vào các lô đang mở. Tổng có thể lệch nhẹ so với lãi lỗ đã chốt theo giá vốn bình quân, thẻ có ghi chú.
 - Dưới 5 lệnh mua đã bán thì thẻ ghi "chưa đủ để kết luận". Thẻ chỉ mô tả kết quả của chính người dùng, không xếp hạng, không gợi ý.
 - Lý do là dữ liệu riêng: không gửi LLM, không vào bảng giải đấu.
+
+## Bước giá
+
+Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab Tổng quan, hàng tab [Đặt lệnh] [Bước giá] (duyệt ngày
+25/11/2026). Tab Đặt lệnh chỉ có form; tab Bước giá giống bảng giá của app môi giới, từ trên xuống:
+
+- 3 mức giá mua và bán tốt nhất kèm khối lượng (cổ phiếu); thanh Dư mua / Dư bán.
+- Khối Giá (2 hàng × 3 cột): Sàn, TC, Trần; Thấp, TB, Cao trong ngày.
+- Khối Giao dịch cùng kiểu: giá khớp gần nhất, tổng KL, tổng GT; nước ngoài mua, bán, room khi DNSE có gửi (không có thì khối
+  chỉ còn một hàng).
+- Lệnh khớp với tab con [Thời gian] (giờ, M/B bên chủ động, KL khớp, giá khớp, +/- so với tham chiếu, 50 lệnh mới nhất)
+  và [Mức giá] (KL khớp theo từng giá, phần mua và bán chủ động), kèm thanh Khớp chủ động mua so với bán. DNSE không có
+  REST trả danh sách khớp đầu ngày, nên danh sách và các tổng này **chỉ tính từ lúc máy chủ bắt đầu nghe** mã đó (thẻ ghi
+  giờ bắt đầu); đóng thẻ quá 30 giây rồi mở lại thì đếm lại từ đầu. Message lặp (tổng KL không tăng) bị bỏ.
+- Bấm một giá (cả Sàn, TC, Trần) để điền vào ô Giá, chuyển loại lệnh về LO và quay về tab Đặt lệnh. Lệnh giả lập vẫn khớp
+  sau phiên theo nến 1 phút như [Khớp lệnh giai đoạn 1](#khớp-lệnh-giai-đoạn-1): tab chỉ để tham khảo.
+- Màu giá so với tham chiếu: trên xanh, dưới đỏ, bằng vàng.
+- Tài khoản không có quyền realtime chỉ thấy thẻ Đặt lệnh như trước, không có hàng tab.
+
+Dữ liệu từ WebSocket DNSE production qua `RealtimeHub` của #70 (`wyckoff/realtime.py`), kênh `top_price`,
+`tick_extra`, `foreign` của bảng lô chẵn G1. Hub chỉ đăng ký các kênh này cho mã đang mở khung (hạn riêng 30 giây, gia
+hạn mỗi lần gọi `GET /api/realtime/{mã}/depth`), giữ ảnh chụp mới nhất trong RAM, không ghi vào database hay `cache/`.
+Giao diện hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện; ngoài giờ hỏi một lần để xem ảnh chụp cuối ngày.
+
+Đơn vị chốt bằng `scripts/dnse_stream_probe.py --depth` và dữ liệu thật của khung trong phiên 25/11/2026:
+
+| Trường | Đơn vị DNSE | API trả |
+|---|---|---|
+| `price` của mức giá, `matchPrice`, `avgPrice` | nghìn đồng | nghìn đồng |
+| `qtty` của mức giá, `matchQtty`, `totalVolumeTraded`, `totalBidQtty` | 10 cổ phiếu | cổ phiếu |
+| `grossTradeAmount` | tỷ đồng (SHS: 48.620 x 10 cp x 13,41 = 6,52 tỷ) | đồng |
+| `totalBuyVolume`, `totalSellVolume`, `foreignerOrderLimitQuantity` | cổ phiếu (HPG 09:27: NN mua 162.700, bán 567.300 trong tổng KL 1.411.200; nhân 10 thì NN bán vượt tổng KL) | cổ phiếu |
+
+- HOSE gửi 3 mức và **không gửi** dư mua, dư bán; HNX, UPCoM gửi 10 mức kèm dư mua, dư bán. Với HOSE, API cộng các mức
+  đang hiện và đặt `totals_from_levels`, khung ghi rõ điều này. Khung chỉ hiện 3 mức cho mọi sàn.
+- Kênh `foreign` không gửi gì trong hai lần probe lúc 09:07 và 09:15, có dữ liệu từ khoảng 09:27; mục nước ngoài chỉ
+  hiện khi đã có message. Kiểm tra chéo: giá TB x tổng KL = tổng GT (HPG 09:27: 20,523 x 1.411.200 = 28,96 tỷ).
+- Message bước giá có `time` dạng `{Seconds, Nanos}`; mức trống (giá 0) bị bỏ.
+- Chưa có lệnh khớp nào trên luồng (vừa mở khung) thì Thấp, Cao, KL lấy từ nến hôm nay gộp từ nến 1 phút REST, chưa
+  có TB, GT.
+
+Quyền: cùng điều kiện với nến realtime ([broker-dnse.md](broker-dnse.md#nến-realtime-70)). Chỉ admin, máy chủ đặt
+`WYCKOFF_REALTIME=1` và có khóa `WYCKOFF_DNSE_MD_*`; tài khoản khác nhận 403 và khung không hiện. Mỗi lần xem ghi vào
+`realtime_sessions`. Mở cho người dùng khác là phân phối lại dữ liệu, chờ thỏa thuận với DNSE (#48). Mã `DEMO` không có
+khung vì là dữ liệu tổng hợp.
 
 ## Xuất CSV
 

@@ -3,6 +3,7 @@
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { useCallback, useEffect, useState } from "react";
+import { LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Button } from "@/components/ui/Button";
@@ -10,11 +11,14 @@ import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
+import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { Term } from "./glossary";
 import { SIDE, STATUS_CLS, statusText } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
+import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
+import { PaperTradeCard } from "./PaperDepth";
 import { PaperTicket } from "./PaperTicket";
 
 const DEFAULT_SYMBOL = "HPG";
@@ -31,15 +35,23 @@ function Stat({ label, value, sub, tone, help }: { label: string; value: string;
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
-export function OrderRows({ orders, onPick, onCancel, busy }: {
+export function OrderRows({ orders, onPick, onCancel, onModified, account, busy }: {
   orders: PaperOrder[];
   onPick?: (s: string) => void;
   onCancel: (o: PaperOrder) => void;
+  /** Sau khi sửa lệnh: tải lại danh sách */
+  onModified: () => void;
+  account?: string | null;
   busy: number | null;
 }) {
+  const [editing, setEditing] = useState<PaperOrder | null>(null);
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">Chưa có lệnh.</p>;
   return (
     <div className="relative overflow-x-auto">
+      {editing && (
+        <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); onModified(); }} />
+      )}
       <table className="w-full min-w-[640px] border-collapse text-sm">
         <thead>
           <tr className="text-left text-xs text-muted">
@@ -65,10 +77,19 @@ export function OrderRows({ orders, onPick, onCancel, busy }: {
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtPrice(o.price)}</td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
               <td className="py-2 pr-3 text-muted">{fmtDate(o.session_date)} <span className="text-faint">đặt {fmtTime(o.placed_at).slice(0, 5)}</span></td>
-              <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>{statusText(o)}</td>
-              <td className="py-2 text-right">
+              <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>
+                {statusText(o)}
+                {o.replaces != null && <span className="block text-xs text-muted">Sửa từ lệnh #{o.replaces}</span>}
+              </td>
+              <td className="py-2 text-right whitespace-nowrap">
                 {o.status === "pending" && !o.canceled_at && (
-                  <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}>Hủy</Button>
+                  <span className="inline-flex gap-1">
+                    {o.kind === "LO" && (
+                      <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => setEditing(o)}
+                        aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
+                    )}
+                    <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}>Hủy</Button>
+                  </span>
                 )}
               </td>
             </tr>
@@ -83,11 +104,13 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const account = usePaperAccount();
   const [data, setData] = useState(initial);
   const [symbol, setSymbol] = useState(initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
+  const [pick, setPick] = useState<{ price: number; n: number } | null>(null);   // giá bấm ở khung Bước giá (#89)
   const [loaded, setLoaded] = useState<{ symbol: string; chart: PaperChartData | null; error: string | null } | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
   const [tick, setTick] = useState(0);
+  const realtime = useRealtime(symbol, "1D");   // dòng giá trực tiếp (#89), chỉ admin trên máy chủ đã bật
 
   const reload = useCallback(() => {
     getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
@@ -153,10 +176,13 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <Card labelledBy="paper-chart-h">
             <CardHeader>
-              <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
+              <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+                <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
+                {realtime.on && <LiveQuote rt={realtime.data} compact />}
+              </div>
               <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
             </CardHeader>
-            {chart ? <PaperChart data={chart} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
+            {chart ? <PaperChart data={chart} realtime={realtime.on ? realtime.data : null} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
           </Card>
           <Card labelledBy="paper-pos-h">
             <CardHeader><Eyebrow id="paper-pos-h">Danh mục</Eyebrow></CardHeader>
@@ -205,19 +231,18 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <Card labelledBy="paper-ticket-h">
-            <Eyebrow id="paper-ticket-h">Đặt lệnh</Eyebrow>
+          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
             {d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} />
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} />
             )}
-          </Card>
+          </PaperTradeCard>
         </div>
       </div>
       <Card labelledBy="paper-today-h">
         <Eyebrow id="paper-today-h">Lệnh trong ngày</Eyebrow>
-        <OrderRows orders={d.orders} onPick={setSymbol} onCancel={cancel} busy={busy} />
+        <OrderRows orders={d.orders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy} />
         <p className="m-0 text-xs text-muted">
           Hủy trước giờ áp dụng thì mở phong tỏa ngay; hủy trong phiên thì phần đã khớp trước lúc hủy vẫn được tính sau phiên.
         </p>

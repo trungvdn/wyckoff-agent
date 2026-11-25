@@ -91,3 +91,55 @@ def test_thieu_ca_hai_bo_khoa_bao_loi(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(sys, "argv", ["dnse_stream_probe.py"])
     assert probe.main() == 2
     assert "WYCKOFF_DNSE_MD_API_KEY" in capsys.readouterr().err
+
+
+def test_depth_them_ba_kenh_buoc_gia():
+    """--depth đăng ký thêm top_price, tick_extra, foreign cùng bảng G1 (#89); không có cờ thì giữ bốn kênh cũ."""
+    probe = load_probe()
+    assert [c["name"] for c in probe.channels(["HPG"], "G1")] == \
+        ["ohlc.1D.json", "ohlc.1W.json", "security_definition.G1.json", "tick.G1.json"]
+    names = [c["name"] for c in probe.channels(["HPG"], "G1", depth=True)]
+    assert names[:3] == ["top_price.G1.json", "tick_extra.G1.json", "foreign.G1.json"] and len(names) == 7
+
+
+TOP = {"symbol": "HPG", "bid": [{"price": 19.7, "qtty": 3610}, {"price": 19.65, "qtty": 15020}],
+       "offer": [{"price": 19.75, "qtty": 55230}], "totalBidQtty": 48460, "totalOfferQtty": 74610}
+
+
+def test_phan_loai_message_buoc_gia_va_tong_ket(capsys):
+    """Nhận ra từng loại message theo trường riêng; tổng kết in tên trường và các số để chốt đơn vị."""
+    probe = load_probe()
+    p = probe.Probe(["HPG"], None)
+    p.refs = {"HPG": "19.6 (HOSE)"}
+    extra = {"symbol": "HPG", "matchPrice": 19.7, "avgPrice": 19.62, "side": "SELL"}
+    foreign = {"symbol": "HPG", "totalBuyVolume": 677500, "totalSellVolume": 744050, "foreignerOrderLimitQuantity": 1}
+    tick = {"symbol": "HPG", "matchPrice": 19.7, "matchQtty": 10, "totalVolumeTraded": 496900}
+    assert [p.kind(m) for m in (TOP, extra, foreign, tick)] == ["top_price", "tick_extra", "foreign", "tick"]
+    for m in (TOP, extra, foreign, tick):
+        p.on_data(m)
+    p.summary()
+    out = capsys.readouterr().out
+    assert "mua=19.7x3610 19.65x15020" in out
+    assert "bid, offer, symbol, totalBidQtty, totalOfferQtty" in out
+    assert "tham chiếu REST=19.6 (HOSE)  giá mua đầu=19.7  số mức mua=2 bán=1  KL các mức mua=18630 / dư mua=48460" in out
+
+
+
+def test_muc_gia_hose_that_dung_qtty_khong_co_du_mua():
+    """Message top_price thật của HPG phiên 25/11/2026: mức giá có `qtty`, HOSE không gửi dư mua, dư bán."""
+    probe = load_probe()
+    hose = {"T": "q", "symbol": "HPG", "boardId": "G1", "marketId": "STO",
+            "bid": [{"price": 20.5, "qtty": 4500}, {"price": 20.45, "qtty": 19870}, {"price": 20.4, "qtty": 23580}],
+            "offer": [{"price": 20.55, "qtty": 6660}, {"price": 20.6, "qtty": 2370}, {"price": 20.65, "qtty": 2710}]}
+    p = probe.Probe(["HPG"], None)
+    assert p.kind(hose) == "top_price"
+    assert probe.levels(hose["bid"]) == "20.5x4500 20.45x19870 20.4x23580"
+    assert probe.qty_sum(hose["offer"]) == 11740 and "totalBidQtty" not in hose
+
+def test_env_file_doc_khoa_tu_file_khac(monkeypatch, tmp_path):
+    """--env-file đọc khóa từ file chỉ định thay cho .env cạnh script (chạy trong worktree)."""
+    probe = load_probe()
+    other = tmp_path / "khac.env"
+    other.write_text(MD, encoding="utf-8")
+    seen = run_main(monkeypatch, tmp_path, "", ["HPG", "--depth", "--env-file", str(other)])
+    assert seen == {"url": probe.DEFAULT_URL, "key": "md"}

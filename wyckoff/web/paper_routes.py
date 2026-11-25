@@ -1,7 +1,7 @@
 """Route `/api/paper*` của Đầu tư giả lập (#85 bước 5, docs/paper-trading.md, bảng API ở docs/handoff-dashboard.md).
 
 Mọi người dùng đã đăng nhập, không phân gói. Tài khoản ảo, lệnh, danh mục là dữ liệu riêng (`PaperStore.for_user`):
-không gửi LLM, không vào tin cảnh báo. Đặt, hủy lệnh là thao tác trong app; đặt lại vốn cần `{confirm: true}`.
+không gửi LLM, không vào tin cảnh báo. Đặt, hủy lệnh là thao tác trong app; sửa lệnh và đặt lại vốn cần `{confirm: true}`.
 Mọi con số tính ở server; giao diện chỉ hiển thị.
 """
 from __future__ import annotations
@@ -19,7 +19,8 @@ from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import MAX_RULES, AccountClosed, Balance, Order, OrderNotFound, OrderRejected, PaperStore
+from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, ModifyError, Order, OrderNotFound, OrderRejected,
+                                 PaperStore)
 from wyckoff.portfolio import Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
@@ -47,6 +48,16 @@ class PaperConfirm(BaseModel):
     confirm: Literal[True]
 
 
+class PaperModifyCheck(BaseModel):
+    """Giá và khối lượng mới của lệnh LO đang chờ. Khối lượng là tổng muốn có, gồm phần đã khớp trước lúc sửa."""
+    price: float = Field(gt=0, lt=10_000)        # nghìn đồng
+    quantity: int = Field(gt=0, le=MAX_QTY)
+
+
+class PaperModifyBody(PaperModifyCheck):
+    confirm: Literal[True]
+
+
 class PaperRuleBody(BaseModel):
     """Quy tắc bán của một mã trong tài khoản ảo: cùng trường với quy tắc ở Nắm giữ, chỉ loại tính từ chuỗi giá."""
     symbol: str = Field(min_length=1, max_length=10)
@@ -70,8 +81,15 @@ def _quote_dict(q: Quote) -> dict[str, Any]:
             "last_date": q.last_date.isoformat() if q.last_date else None, "kinds": list(q.kinds)}
 
 
-def _order_dict(o: Order) -> dict[str, Any]:
-    return {**asdict(o), "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None}
+def _order_dict(o: Order, replaced_by: int | None = None) -> dict[str, Any]:
+    return {**asdict(o), "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None,
+            "replaced_by": replaced_by}
+
+
+def _order_dicts(orders: list[Order]) -> list[dict[str, Any]]:
+    """Kèm `replaced_by`: lệnh mới thay lệnh đã sửa (cùng danh sách)."""
+    succ = {o.replaces: o.id for o in orders if o.replaces is not None}
+    return [_order_dict(o, succ.get(o.id)) for o in orders]
 
 
 def summary(bal: Balance, capital: int, closes: Callable[[str], float | None]) -> dict[str, Any]:
@@ -144,8 +162,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         bal = mine.balance(now)
         orders = mine.orders(limit=100)
         today = now.date().isoformat()
-        recent = [_order_dict(o) for o in orders if o.status == "pending" or o.placed_at[:10] == today
-                  or (o.closed_at or "")[:10] == today]
+        recent = [d for d in _order_dicts(orders) if d["status"] == "pending" or d["placed_at"][:10] == today
+                  or (d["closed_at"] or "")[:10] == today]
         out = summary(bal, acc.capital, last_close)
         rules = mine.rules(now)
         for row in out["positions"]:     # nhãn Chốt lãi / Chốt lỗ của mã đang giữ
@@ -199,6 +217,32 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except ValueError as exc:      # lệnh đã đóng hoặc đã hủy
             raise HTTPException(409, str(exc)) from None
 
+    def modify_errors(fn: Callable[[], Any]) -> Any:
+        try:
+            return fn()
+        except OrderNotFound:
+            raise HTTPException(404, "Không có lệnh này.") from None
+        except OrderRejected as exc:
+            raise HTTPException(422, str(exc)) from None
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        except ModifyError as exc:     # đã khớp xong, đã hủy, không phải LO, phiên đã đóng
+            raise HTTPException(409, str(exc)) from None
+
+    @r.post("/api/paper/orders/{order_id}/modify/check")
+    def paper_modify_check(order_id: int, body: PaperModifyCheck, account: str | None = None) -> dict[str, Any]:
+        check = modify_errors(lambda: my_store(account).check_modify(order_id, body.price, body.quantity, clock()))
+        return {"checks": check.checks, "ok": check.ok, "lock_vnd": check.lock_vnd, "lock_shares": check.lock_shares}
+
+    @r.post("/api/paper/orders/{order_id}/modify", status_code=201)
+    def paper_modify(order_id: int, body: PaperModifyBody, account: str | None = None) -> dict[str, Any]:
+        """Sửa lệnh: hủy phần chưa khớp của lệnh cũ, trả lệnh mới (`replaces` là id lệnh cũ)."""
+        throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
+        mine, now = my_store(account), clock()
+        o = modify_errors(lambda: mine.modify(order_id, body.price, body.quantity, now))
+        mine.log_event("order", now)
+        return _order_dict(o)
+
     @r.get("/api/paper/orders")
     def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:
         orders = my_store(account).orders(limit=500)
@@ -206,7 +250,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             orders = [o for o in orders if o.status == "pending"]
         elif status == "done":
             orders = [o for o in orders if o.status != "pending"]
-        return {"orders": [_order_dict(o) for o in orders]}
+        return {"orders": _order_dicts(orders)}
 
     @r.get("/api/paper/history")
     def paper_history(account: str | None = None) -> dict[str, Any]:

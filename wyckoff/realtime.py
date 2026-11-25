@@ -10,10 +10,15 @@ route chỉ cho admin và mỗi lần xem được ghi vào `realtime_sessions`.
 - Ảnh chụp lúc bắt đầu xem: DNSE chỉ gửi nến khi có lệnh khớp (thử ngày 20/11/2026), nên lấy nến 1 phút của hôm nay
   qua REST `/price/ohlc` rồi gộp lại, cùng giá tham chiếu qua `/price/{mã}/secdef`.
 - `realtime_bar`: trạng thái và nến trả cho giao diện; ngày giá đã điều chỉnh mà `cache/` chưa đồng bộ thì `held`.
+- Bước giá (#89, docs/paper-trading.md#bước-giá): kênh `top_price`, `tick_extra`, `foreign` chỉ đăng ký cho mã đang mở
+  khung Bước giá (hạn riêng `depth_leases`), giữ ảnh chụp mới nhất trong RAM; `depth_view` trả cho
+  `GET /api/realtime/{mã}/depth`. Đơn vị theo dữ liệu phiên 25/11/2026: giá nghìn đồng, khối lượng 10 cổ phiếu (riêng
+  `foreign` là cổ phiếu), giá trị khớp tỷ đồng; HOSE không gửi dư mua, dư bán (chỉ HNX, UPCoM).
 """
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 import hashlib
 import hmac
 import json
@@ -47,6 +52,11 @@ BANDS = {"HOSE": 0.07, "HNX": 0.10, "UPCOM": 0.15}
 LOG_EVERY = 60          # giây giữa hai lần cập nhật giờ kết thúc của một phiên xem trong `realtime_sessions`
 RETRY_SECONDS = (5, 15, 60)
 HELD_NOTE = "Giá hôm nay đã điều chỉnh, chờ đồng bộ"
+# Bước giá (#89): kênh của bảng lô chẵn G1; kênh `tick_extra` đã gồm mọi trường của `tick` cộng giá TB và bên chủ động
+DEPTH_CHANNELS = ("top_price.G1.json", "tick_extra.G1.json", "foreign.G1.json")
+QTY_UNIT = 10           # khối lượng của `top_price`, `tick_extra` tính theo 10 cổ phiếu (probe 25/11/2026)
+FOREIGN_UNIT = 1        # `foreign` tính bằng cổ phiếu, khác các kênh trên (HPG 25/11/2026: x10 thì NN bán vượt tổng KL)
+VALUE_UNIT = 1e9        # `grossTradeAmount` tính bằng tỷ đồng (SHS 25/11/2026: 48.620 x 10 cp x 13,41 = 6,52 tỷ)
 
 MIGRATIONS = [
     sql_step(1, "nhật ký xem nến realtime (#70)",
@@ -74,9 +84,54 @@ class Candle:
 
 @dataclass(frozen=True)
 class Info:
-    """Giá tham chiếu (nghìn đồng) và sàn của mã trong ngày, từ `secdef`."""
+    """Giá tham chiếu, trần, sàn (nghìn đồng) và sàn giao dịch của mã trong ngày, từ `secdef`."""
     ref: float | None
     exchange: str | None
+    ceiling: float | None = None
+    floor: float | None = None
+
+
+@dataclass(frozen=True)
+class Level:
+    price: float      # nghìn đồng
+    qty: float        # cổ phiếu
+
+
+@dataclass(frozen=True)
+class Book:
+    """Các mức giá mua, bán tốt nhất (`top_price`): HOSE 3 mức, HNX và UPCoM 10 mức. Dư mua, dư bán chỉ HNX, UPCoM gửi."""
+    day: date
+    bid: tuple[Level, ...]
+    offer: tuple[Level, ...]
+    total_bid: float | None
+    total_offer: float | None
+    updated: datetime
+
+
+@dataclass(frozen=True)
+class Trade:
+    """Lệnh khớp gần nhất và số cộng dồn trong ngày (`tick_extra`)."""
+    day: date
+    price: float
+    qty: float | None
+    open: float | None
+    high: float | None
+    low: float | None
+    avg: float | None
+    volume: float | None     # cổ phiếu, từ đầu ngày
+    value: float | None      # đồng, từ đầu ngày
+    side: str | None         # bên chủ động: "buy", "sell"
+    updated: datetime
+
+
+@dataclass(frozen=True)
+class Foreign:
+    """Nhà đầu tư nước ngoài trong ngày (`foreign`): khối lượng mua, bán và room còn lại, cổ phiếu."""
+    day: date
+    buy: float | None
+    sell: float | None
+    room: float | None
+    updated: datetime
 
 
 def in_session(now: datetime) -> bool:
@@ -134,7 +189,175 @@ def parse_secdef(data: Any) -> Info:
     """`/price/{mã}/secdef` trả mỗi bảng một dòng; lấy bảng lô chẵn G1. `basicPrice` là giá tham chiếu (nghìn đồng)."""
     rows = [r for r in data if isinstance(r, dict)] if isinstance(data, list) else [data] if isinstance(data, dict) else []
     row = next((r for r in rows if r.get("boardId") == "G1"), rows[0] if rows else {})
-    return Info(_num(row.get("basicPrice")), MARKETS.get(str(row.get("marketId") or "").upper()))
+    return Info(_num(row.get("basicPrice")), MARKETS.get(str(row.get("marketId") or "").upper()),
+                _num(row.get("ceilingPrice")), _num(row.get("floorPrice")))
+
+
+def _stamp(raw: Any, fallback: datetime) -> datetime:
+    """Giờ của message: số giây, hoặc `{Seconds, Nanos}` như message bước giá của DNSE (probe 25/11/2026)."""
+    if isinstance(raw, dict):
+        seconds = _num(raw.get("Seconds", raw.get("seconds")))
+        if seconds is not None:
+            return datetime.fromtimestamp(seconds + (_num(raw.get("Nanos", raw.get("nanos"))) or 0) / 1e9, TZ)
+    value = _num(raw)
+    return datetime.fromtimestamp(value, TZ) if value is not None else fallback
+
+
+def _scaled(raw: Any, unit: float) -> float | None:
+    value = _num(raw)
+    return value * unit if value is not None else None
+
+
+def _levels(raw: Any) -> tuple[Level, ...]:
+    out = []
+    for x in raw if isinstance(raw, list) else []:
+        if not isinstance(x, dict):
+            continue
+        price, qty = _num(x.get("price")), _num(x.get("qtty", x.get("quantity")))
+        if price and price > 0 and qty is not None:   # mức trống (giá 0) bỏ qua
+            out.append(Level(price, qty * QTY_UNIT))
+    return tuple(out)
+
+
+def parse_depth(msg: Any, now: datetime) -> tuple[str, Book | Trade | Foreign] | None:
+    """Một message của kênh bước giá: `top_price` (`T: "q"`, có `bid`/`offer`), `tick_extra` (`T: "te"`, có `avgPrice`)
+    hoặc `foreign` (có `totalBuyVolume`/`foreignerOrderLimitQuantity`). Không nhận ra thì `None`."""
+    if not isinstance(msg, dict):
+        return None
+    symbol = str(msg.get("symbol") or "").upper()
+    if not symbol or (msg.get("boardId") not in (None, "G1")):
+        return None
+    at = _stamp(msg.get("time"), now)
+    day = at.date()
+    kind = msg.get("T")
+    if kind == "q" or "bid" in msg or "offer" in msg:
+        return symbol, Book(day, _levels(msg.get("bid")), _levels(msg.get("offer")),
+                            _scaled(msg.get("totalBidQtty"), QTY_UNIT), _scaled(msg.get("totalOfferQtty"), QTY_UNIT), at)
+    if kind == "te" or "avgPrice" in msg:
+        price = _num(msg.get("matchPrice"))
+        if price is None:
+            return None
+        side = str(msg.get("side") or "").lower()
+        return symbol, Trade(day, price, _scaled(msg.get("matchQtty"), QTY_UNIT), _num(msg.get("openPrice")),
+                             _num(msg.get("highestPrice")), _num(msg.get("lowestPrice")), _num(msg.get("avgPrice")),
+                             _scaled(msg.get("totalVolumeTraded"), QTY_UNIT),
+                             _scaled(msg.get("grossTradeAmount"), VALUE_UNIT), side if side in ("buy", "sell") else None, at)
+    if "totalBuyVolume" in msg or "totalSellVolume" in msg or "foreignerOrderLimitQuantity" in msg:
+        return symbol, Foreign(day, _scaled(msg.get("totalBuyVolume"), FOREIGN_UNIT),
+                               _scaled(msg.get("totalSellVolume"), FOREIGN_UNIT),
+                               _scaled(msg.get("foreignerOrderLimitQuantity"), FOREIGN_UNIT), at)
+    return None
+
+
+def _today(x: Any, today: date) -> Any:
+    return x if x is not None and x.day == today else None
+
+
+TAPE_MAX = 2000         # số lệnh khớp gần nhất giữ trong RAM cho mỗi mã
+TAPE_SHOW = 50          # số lệnh khớp trả cho giao diện
+
+
+class Tape:
+    """Lệnh khớp trong ngày của một mã từ lúc bắt đầu nghe `tick_extra` (DNSE không có REST trả danh sách khớp đầu ngày):
+    danh sách gần nhất, khối lượng theo mức giá, tổng mua, bán chủ động. Message lặp lại (tổng KL không tăng) bị bỏ."""
+
+    def __init__(self, day: date, since: datetime) -> None:
+        self.day, self.since = day, since
+        self.items: deque[Trade] = deque(maxlen=TAPE_MAX)
+        self.by_price: dict[float, list[float]] = {}     # giá -> [KL, mua chủ động, bán chủ động]
+        self.buy = self.sell = 0.0
+        self._volume: float | None = None
+
+    def add(self, trade: Trade) -> bool:
+        if trade.qty is None or trade.day != self.day:
+            return False
+        if trade.volume is not None and self._volume is not None and trade.volume <= self._volume:
+            return False
+        if trade.volume is not None:
+            self._volume = trade.volume
+        self.items.append(trade)
+        row = self.by_price.setdefault(trade.price, [0.0, 0.0, 0.0])
+        row[0] += trade.qty
+        if trade.side == "buy":
+            row[1] += trade.qty
+            self.buy += trade.qty
+        elif trade.side == "sell":
+            row[2] += trade.qty
+            self.sell += trade.qty
+        return True
+
+
+def tape_view(tape: Tape | None, ref: float | None, today: date) -> dict[str, Any]:
+    """Phần lệnh khớp của `depth_view`: `trades` mới nhất trước (giờ, giá, KL, bên chủ động, chênh so với tham chiếu),
+    `price_levels` giá cao xuống thấp, `active` tổng mua, bán chủ động, `since` giờ bắt đầu đếm."""
+    if tape is None or tape.day != today:
+        return {"trades": [], "price_levels": [], "active": None, "since": None}
+    trades = [{"time": t.updated.isoformat(timespec="seconds"), "price": t.price, "qty": t.qty, "side": t.side,
+               "change": round(t.price - ref, 4) if ref is not None else None}
+              for t in list(tape.items)[-TAPE_SHOW:][::-1]]
+    levels = [{"price": p, "qty": r[0], "buy": r[1], "sell": r[2]} for p, r in sorted(tape.by_price.items(), reverse=True)]
+    return {"trades": trades, "price_levels": levels, "active": {"buy": tape.buy, "sell": tape.sell},
+            "since": tape.since.isoformat(timespec="seconds")}
+
+
+def depth_view(book: Book | None, trade: Trade | None, foreign: Foreign | None, info: Info | None,
+               candle: Candle | None, now: datetime, tape: Tape | None = None) -> dict[str, Any]:
+    """Trả cho `GET /api/realtime/{mã}/depth`. Chỉ dữ liệu của hôm nay; ngoài giờ giao dịch giữ ảnh chụp cuối ngày với
+    trạng thái `closed`. Chưa có lệnh khớp trên luồng thì thấp, cao, KL lấy từ nến hôm nay (nến 1 phút REST), không có
+    TB, GT. Dư mua, dư bán HOSE không gửi thì cộng các mức đang hiện (`totals_from_levels`). Lệnh khớp ở `tape_view`."""
+    today = now.astimezone(TZ).date()
+    book, trade, foreign, candle = (_today(book, today), _today(trade, today), _today(foreign, today),
+                                    _today(candle, today))
+    stamps = [x.updated for x in (book, trade, foreign) if x is not None]
+    status = ("live" if book else "waiting") if in_session(now) else "closed"
+    out: dict[str, Any] = {
+        "status": status, "updated": max(stamps).isoformat(timespec="seconds") if stamps else None,
+        "exchange": info.exchange if info else None, "ref": info.ref if info else None,
+        "ceiling": info.ceiling if info else None, "floor": info.floor if info else None,
+        "bid": [], "offer": [], "total_bid": None, "total_offer": None, "totals_from_levels": False,
+        "trade": None, "foreign": None,
+    }
+    if book:
+        out["bid"] = [{"price": x.price, "qty": x.qty} for x in book.bid]
+        out["offer"] = [{"price": x.price, "qty": x.qty} for x in book.offer]
+        if book.total_bid is None or book.total_offer is None:
+            out.update(total_bid=sum(x.qty for x in book.bid), total_offer=sum(x.qty for x in book.offer),
+                       totals_from_levels=True)
+        else:
+            out.update(total_bid=book.total_bid, total_offer=book.total_offer)
+    if trade:
+        out["trade"] = {"price": trade.price, "qty": trade.qty, "open": trade.open, "high": trade.high,
+                        "low": trade.low, "avg": trade.avg, "volume": trade.volume, "value": trade.value,
+                        "side": trade.side}
+    elif candle:
+        out["trade"] = {"price": candle.c, "qty": None, "open": candle.o, "high": candle.h, "low": candle.l,
+                        "avg": None, "volume": candle.v, "value": None, "side": None}
+    if foreign:
+        out["foreign"] = {"buy": foreign.buy, "sell": foreign.sell, "room": foreign.room}
+    out.update(tape_view(tape, out["ref"], today))
+    return out
+
+
+def quote_view(trade: Trade | None, candle: Candle | None, info: Info | None, now: datetime) -> dict[str, Any] | None:
+    """Dòng giá trực tiếp (#89): giá khớp gần nhất so với tham chiếu, KL lệnh khớp cuối và bên chủ động, tổng KL, GT
+    trong ngày. Ưu tiên `tick_extra`; chưa có thì lấy giá đóng, KL từ nến hôm nay (không có KL lệnh cuối, GT)."""
+    today = now.astimezone(TZ).date()
+    trade, candle = _today(trade, today), _today(candle, today)
+    if trade is None and candle is None:
+        return None
+    ref = info.ref if info else None
+    if trade is not None:
+        price, qty, side, value, updated = trade.price, trade.qty, trade.side, trade.value, trade.updated
+        volume = trade.volume if trade.volume is not None else (candle.v if candle else None)
+    else:
+        assert candle is not None
+        price, qty, side, volume, value, updated = candle.c, None, None, candle.v, None, candle.updated
+    change = round(price - ref, 4) if ref else None
+    return {"price": price, "ref": ref, "ceiling": info.ceiling if info else None,
+            "floor": info.floor if info else None, "change": change,
+            "change_pct": round(change / ref * 100, 2) if ref and change is not None else None,
+            "qty": qty, "side": side, "volume": volume, "value": value,
+            "updated": updated.isoformat(timespec="seconds")}
 
 
 def is_held(candle: Candle, info: Info | None, last_close: float) -> bool:
@@ -209,9 +432,15 @@ class RealtimeHub:
         self._clock = clock or (lambda: datetime.now(TZ))
         self._monotonic = monotonic
         self.leases: dict[str, float] = {}
+        self.depth_leases: dict[str, float] = {}     # mã đang mở khung Bước giá (#89)
         self.candles: dict[str, Candle] = {}
         self.info: dict[str, Info] = {}
+        self.books: dict[str, Book] = {}
+        self.trades: dict[str, Trade] = {}
+        self.foreigns: dict[str, Foreign] = {}
+        self.tapes: dict[str, Tape] = {}
         self.subscribed: set[str] = set()
+        self.depth_subscribed: set[str] = set()
         self._primed: set[tuple[str, date]] = set()
         self._task: asyncio.Task[None] | None = None
 
@@ -225,14 +454,30 @@ class RealtimeHub:
     def touch(self, symbol: str) -> None:
         self.leases[symbol] = self._monotonic() + LEASE_SECONDS
 
+    def touch_depth(self, symbol: str) -> None:
+        self.depth_leases[symbol] = self._monotonic() + LEASE_SECONDS
+
+    @staticmethod
+    def _alive(leases: dict[str, float], now: float) -> set[str]:
+        for symbol in [s for s, until in leases.items() if until <= now]:
+            del leases[symbol]
+        return set(leases)
+
     def wanted(self) -> set[str]:
-        now = self._monotonic()
-        for symbol in [s for s, until in self.leases.items() if until <= now]:
-            del self.leases[symbol]
-        return set(self.leases)
+        return self._alive(self.leases, self._monotonic())
+
+    def wanted_depth(self) -> set[str]:
+        return self._alive(self.depth_leases, self._monotonic())
 
     def candle(self, symbol: str) -> Candle | None:
         return self.candles.get(symbol)
+
+    def depth(self, symbol: str) -> dict[str, Any]:
+        return depth_view(self.books.get(symbol), self.trades.get(symbol), self.foreigns.get(symbol),
+                          self.info.get(symbol), self.candles.get(symbol), self.now(), self.tapes.get(symbol))
+
+    def quote(self, symbol: str) -> dict[str, Any] | None:
+        return quote_view(self.trades.get(symbol), self.candles.get(symbol), self.info.get(symbol), self.now())
 
     def needs_prime(self, symbol: str) -> bool:
         return (symbol, self.now().astimezone(TZ).date()) not in self._primed
@@ -276,6 +521,20 @@ class RealtimeHub:
                 current = self.candles.get(symbol)
                 if current is None or current.day != candle.day or current.updated <= candle.updated:
                     self.candles[symbol] = candle
+                continue
+            depth = parse_depth(item, self.now())
+            if depth:
+                symbol, value = depth
+                store: dict[str, Any] = (self.books if isinstance(value, Book) else
+                                         self.trades if isinstance(value, Trade) else self.foreigns)
+                current = store.get(symbol)
+                if current is None or current.updated <= value.updated:
+                    store[symbol] = value
+                if isinstance(value, Trade):
+                    tape = self.tapes.get(symbol)
+                    if tape is None or tape.day != value.day:
+                        tape = self.tapes[symbol] = Tape(value.day, value.updated)
+                    tape.add(value)
 
     def ensure_running(self) -> None:
         if self._task is None or self._task.done():
@@ -298,13 +557,27 @@ class RealtimeHub:
             await ws.close()
             raise
 
-    async def _sync(self, ws: Any, want: set[str]) -> None:
-        drop, add = self.subscribed - want, want - self.subscribed
+    @staticmethod
+    async def _diff(ws: Any, names: tuple[str, ...], have: set[str], want: set[str]) -> None:
+        drop, add = have - want, want - have
         if drop:
-            await ws.send(json.dumps({"action": "unsubscribe", "channels": [{"name": CHANNEL, "symbols": sorted(drop)}]}))
+            await ws.send(json.dumps({"action": "unsubscribe",
+                                      "channels": [{"name": n, "symbols": sorted(drop)} for n in names]}))
         if add:
-            await ws.send(json.dumps({"action": "subscribe", "channels": [{"name": CHANNEL, "symbols": sorted(add)}]}))
-        self.subscribed = set(want)
+            await ws.send(json.dumps({"action": "subscribe",
+                                      "channels": [{"name": n, "symbols": sorted(add)} for n in names]}))
+
+    async def _sync(self, ws: Any, want: set[str], depth: set[str] | None = None) -> None:
+        depth = depth or set()
+        for symbol in depth - self.depth_subscribed:     # ảnh chụp cũ có thể đã lỗi thời; DNSE gửi top_price ngay khi đăng ký
+            for store in (self.books, self.trades, self.foreigns, self.tapes):   # danh sách khớp có khoảng trống: đếm lại
+                store.pop(symbol, None)
+        await self._diff(ws, (CHANNEL,), self.subscribed, want)
+        await self._diff(ws, DEPTH_CHANNELS, self.depth_subscribed, depth)
+        self.subscribed, self.depth_subscribed = set(want), set(depth)
+
+    def _unsubscribed(self) -> None:
+        self.subscribed, self.depth_subscribed = set(), set()
 
     async def run(self) -> None:
         """Giữ kết nối khi có mã đang xem trong giờ giao dịch; dừng hẳn khi không còn ai xem."""
@@ -312,22 +585,26 @@ class RealtimeHub:
         failures = 0
         try:
             while True:
-                alive = self.wanted()   # bỏ mã hết hạn cả ngoài giờ để vòng lặp dừng khi không còn ai xem
-                want = alive if in_session(self.now()) else set()
-                if not want:
+                # bỏ mã hết hạn cả ngoài giờ để vòng lặp dừng khi không còn ai xem
+                alive, alive_depth = self.wanted(), self.wanted_depth()
+                open_now = in_session(self.now())
+                want = alive if open_now else set()
+                depth = alive_depth if open_now else set()
+                if not want and not depth:
                     if ws is not None:
                         await ws.close()
-                        ws, self.subscribed = None, set()
-                    if not self.leases:
+                        ws = None
+                        self._unsubscribed()
+                    if not self.leases and not self.depth_leases:
                         return
                     await asyncio.sleep(1)
                     continue
                 try:
                     if ws is None:
                         ws = await self._open()
-                        self.subscribed = set()
+                        self._unsubscribed()
                         failures = 0
-                    await self._sync(ws, want)
+                    await self._sync(ws, want, depth)
                     try:
                         raw = await asyncio.wait_for(ws.recv(), timeout=1)
                     except TimeoutError:
@@ -344,12 +621,14 @@ class RealtimeHub:
                     logger.warning("Mất kết nối realtime DNSE: %s", exc)
                     if ws is not None:
                         await ws.close()
-                    ws, self.subscribed = None, set()
+                    ws = None
+                    self._unsubscribed()
                     await asyncio.sleep(RETRY_SECONDS[min(failures, len(RETRY_SECONDS) - 1)])
                     failures += 1
                 except Exception as exc:   # noqa: BLE001 - ConnectionClosed của websockets
                     logger.warning("Kết nối realtime DNSE đóng: %s", exc)
-                    ws, self.subscribed = None, set()
+                    ws = None
+                    self._unsubscribed()
                     await asyncio.sleep(RETRY_SECONDS[0])
         finally:
             if ws is not None:

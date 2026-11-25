@@ -121,7 +121,8 @@ PAPER_SIDE = {"buy": "Mua", "sell": "Bán"}
 PAPER_STATUS = {"pending": "Chờ khớp", "filled": "Khớp hết", "partial": "Khớp một phần", "expired": "Hết hạn",
                 "canceled": "Đã hủy"}
 PAPER_REASON = {"canceled": "hủy giữa phiên", "locked": "giá ở trần hoặc sàn cả phiên", "expired": "hết phiên",
-                "no_data": "thiếu dữ liệu khớp", "reset": "đặt lại vốn"}
+                "no_data": "thiếu dữ liệu khớp", "reset": "đặt lại vốn", "modified": "đã sửa",
+                "filled_before_modify": "lệnh cũ đã khớp đủ trước lúc sửa"}
 PAPER_ORDERS_HEADER = ["Ngày đặt", "Giờ đặt", "Phiên", "Mã", "Sàn", "Chiều", "Loại lệnh", "Giá đặt (nghìn đồng)",
                        "Khối lượng", "Đã khớp", "Trạng thái", "Lý do", "Lý do vào lệnh"]
 PAPER_FILLS_HEADER = ["Phiên", "Giờ khớp", "Mã", "Chiều", "Khối lượng", "Giá khớp (nghìn đồng)", "Giá trị (đồng)",

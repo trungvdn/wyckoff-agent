@@ -2,6 +2,8 @@
 
 // Biểu đồ của tab Tổng quan (#85, docs/paper-trading.md#biểu-đồ-cổ-phiếu): nến ngày, khối lượng, dấu mua bán tại phiên
 // có lệnh khớp của chính người dùng, đường giá vốn, giá đặt của lệnh chờ, trần sàn của phiên áp dụng.
+// Nến hôm nay đang hình thành (#89, chỉ admin, nút Trực tiếp bật) vẽ như các phiên khác nhưng màu theo giá tham chiếu:
+// từ tham chiếu trở lên xanh, dưới đỏ; chỉ để xem, không vào dữ liệu của tài khoản.
 // Component bọc duy nhất gọi thư viện, để sau đổi sang TradingView Advanced Charts mà không sửa phần còn lại của trang.
 import {
   CandlestickSeries,
@@ -12,6 +14,7 @@ import {
   createChart,
   createSeriesMarkers,
   type IChartApi,
+  type ISeriesApi,
   type SeriesMarker,
   type Time,
 } from "lightweight-charts";
@@ -20,7 +23,7 @@ import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPrice, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
-import type { PaperChartData } from "@/lib/types";
+import type { PaperChartData, RealtimeBar, RealtimeCandle } from "@/lib/types";
 
 const RIGHT_GAP = 4;
 type PresetId = "3m" | "6m" | "1y" | "3y" | "all";
@@ -42,13 +45,56 @@ function span(id: PresetId, d: PaperChartData) {
   return { from: Math.max(d.bars.findIndex((b) => b.t >= iso), 0), to: n - 1 + RIGHT_GAP };
 }
 
-export function PaperChart({ data: d }: { data: PaperChartData }) {
+type Series = { candles: ISeriesApi<"Candlestick">; volume: ISeriesApi<"Histogram">; color: (name: string) => string; applied: boolean };
+
+/** Nến realtime của hôm nay khi phiên đó chưa có trong dữ liệu đã đóng; null thì không vẽ. */
+function liveCandle(d: PaperChartData, rt: RealtimeBar | null | undefined): { bar: RealtimeCandle; ref: number | null } | null {
+  if (rt?.status !== "live" || !rt.bar) return null;
+  const last = d.bars[d.bars.length - 1];
+  if (!last || rt.bar.t.slice(0, 10) <= last.t.slice(0, 10)) return null;
+  return { bar: rt.bar, ref: rt.quote?.ref ?? last.c };
+}
+
+/** Bằng tham chiếu vẫn xanh, như người dùng chốt ngày 25/11/2026; không có tham chiếu thì so với giá mở cửa. */
+function liveTone(bar: RealtimeCandle, ref: number | null): "pos" | "neg" {
+  return bar.c >= (ref ?? bar.o) - 1e-9 ? "pos" : "neg";
+}
+
+/** Vẽ hoặc gỡ nến realtime mà không dựng lại biểu đồ: có thì `update`, vừa tắt thì nạp lại dữ liệu gốc. */
+function applyLive(s: Series, d: PaperChartData, live: ReturnType<typeof liveCandle>) {
+  if (live) {
+    const tone = liveTone(live.bar, live.ref);
+    const c = s.color(tone);
+    const time = live.bar.t.slice(0, 10) as Time;
+    s.candles.update({ time, open: live.bar.o, high: live.bar.h, low: live.bar.l, close: live.bar.c, color: c, wickColor: c, borderColor: c });
+    s.volume.update({ time, value: live.bar.v, color: s.color(`${tone}-dim`) });
+    s.applied = true;
+  } else if (s.applied) {
+    s.candles.setData(candleData(d));
+    s.volume.setData(volumeData(d, s.color));
+    s.applied = false;
+  }
+}
+
+const TONE_CLS = { pos: "text-pos", neg: "text-neg" } as const;
+
+const candleData = (d: PaperChartData) => d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, open: b.o, high: b.h, low: b.l, close: b.c }));
+const volumeData = (d: PaperChartData, color: (name: string) => string) =>
+  d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, value: b.v, color: color(b.c >= b.o ? "pos-dim" : "neg-dim") }));
+
+export function PaperChart({ data: d, realtime }: { data: PaperChartData; realtime?: RealtimeBar | null }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
+  const seriesRef = useRef<Series | null>(null);
   const [preset, setPreset] = useState<PresetId>("6m");
   const [hover, setHover] = useState<number | null>(null);
   const theme = useTheme();
   const n = d.bars.length;
+  const live = liveCandle(d, realtime);
+  const liveRef = useRef(live);
+  useEffect(() => {
+    liveRef.current = live;   // chạy trước hiệu ứng dựng biểu đồ bên dưới (thứ tự khai báo)
+  });
 
   useEffect(() => {
     const box = boxRef.current;
@@ -72,7 +118,7 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
       upColor: color("pos"), downColor: color("neg"), wickUpColor: color("pos"), wickDownColor: color("neg"), borderVisible: false,
       priceLineVisible: false, priceFormat: { type: "custom", formatter: fmtPrice, minMove: 0.01 },
     });
-    candles.setData(d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, open: b.o, high: b.h, low: b.l, close: b.c })));
+    candles.setData(candleData(d));
 
     // Dấu khớp: gộp theo phiên và chiều; phiên chưa có nến (khớp hôm nay, cache chưa đồng bộ) thì bỏ
     const days = new Set(d.bars.map((b) => b.t.slice(0, 10)));
@@ -106,7 +152,9 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
     }
 
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "custom", formatter: fmtVolume, minMove: 1 }, priceLineVisible: false, lastValueVisible: false }, 1);
-    volume.setData(d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, value: b.v, color: color(b.c >= b.o ? "pos-dim" : "neg-dim") })));
+    volume.setData(volumeData(d, color));
+    seriesRef.current = { candles, volume, color, applied: false };
+    applyLive(seriesRef.current, d, liveRef.current);
     const [pricePane, volumePane] = chart.panes();
     pricePane.setStretchFactor(0.78);
     volumePane.setStretchFactor(0.22);
@@ -114,7 +162,7 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
     chart.timeScale().setVisibleLogicalRange(span(preset, d));
     chart.subscribeCrosshairMove((param) => {
       const i = param.point && param.logical !== undefined ? Math.round(param.logical) : null;
-      setHover(i !== null && i >= 0 && i < n ? i : null);
+      setHover(i !== null && i >= 0 && i < n + (liveRef.current ? 1 : 0) ? i : null);
     });
     const ro = new ResizeObserver(() => chart.resize(box.clientWidth, box.clientHeight));
     ro.observe(box);
@@ -122,11 +170,18 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
     return () => {
       ro.disconnect();
       chartRef.current = null;
+      seriesRef.current = null;
       chart.remove();
     };
     // preset đổi qua selectPreset, không dựng lại biểu đồ
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d, theme, n]);
+
+  // Nến realtime đổi mỗi 3 giây: chỉ cập nhật nến cuối
+  const liveKey = live ? `${live.bar.t}|${live.bar.o}|${live.bar.h}|${live.bar.l}|${live.bar.c}|${live.bar.v}|${live.ref}` : "";
+  useEffect(() => {
+    if (seriesRef.current) applyLive(seriesRef.current, d, liveRef.current);
+  }, [liveKey, d]);
 
   function selectPreset(id: PresetId) {
     setPreset(id);
@@ -134,13 +189,16 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
   }
 
   if (n === 0) return <p className="m-0 text-sm text-muted">Chưa có dữ liệu giá của {d.symbol}.</p>;
-  const b = d.bars[hover ?? n - 1];
+  const onLive = live != null && (hover == null || hover >= n);
+  const b = onLive ? live.bar : d.bars[Math.min(hover ?? n - 1, n - 1)];
   const fills = d.fills.filter((f) => f.session_date === b.t.slice(0, 10));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[13px] text-fg tabular-nums">
-          {d.symbol} · {fmtDate(b.t)} · O {fmtPrice(b.o)} H {fmtPrice(b.h)} L {fmtPrice(b.l)} C {fmtPrice(b.c)} · KL {fmtVolume(b.v)}
+          {d.symbol} · {fmtDate(b.t)} · O {fmtPrice(b.o)} H {fmtPrice(b.h)} L {fmtPrice(b.l)} C{" "}
+          <span className={onLive ? TONE_CLS[liveTone(live.bar, live.ref)] : undefined}>{fmtPrice(b.c)}</span> · KL {fmtVolume(b.v)}
+          {onLive && <span className="text-muted"> · đang hình thành</span>}
         </span>
         <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex gap-1">
           {PRESETS.map((o) => (
@@ -169,7 +227,10 @@ export function PaperChart({ data: d }: { data: PaperChartData }) {
         className="relative h-[340px] w-full overflow-hidden rounded-lg font-mono sm:h-[400px]"
       />
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-        <span>Nét liền: giá vốn · Nét đứt: lệnh chờ · Chấm: trần, sàn phiên áp dụng</span>
+        <span>
+          Nét liền: giá vốn · Nét đứt: lệnh chờ · Chấm: trần, sàn phiên áp dụng
+          {live && " · Nến hôm nay đang hình thành: xanh từ tham chiếu trở lên, đỏ dưới tham chiếu"}
+        </span>
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="text-faint hover:text-fg-2 sm:ml-auto">
           Biểu đồ: TradingView Lightweight Charts
         </a>
