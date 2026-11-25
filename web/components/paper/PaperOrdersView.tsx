@@ -70,7 +70,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
           </div>
         </div>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-        <OrderRows orders={orders} onCancel={cancel} busy={busy} />
+        <OrderRows orders={orders} onCancel={cancel} onModified={() => setTick((t) => t + 1)} account={account} busy={busy} />
         <p className="m-0 text-xs text-muted">Lệnh là lệnh trong ngày: phần chưa khớp hết hạn cuối phiên và được mở phong tỏa sau khi khớp (khoảng 15:10).</p>
       </Card>
     </main>

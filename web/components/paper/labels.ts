@@ -24,10 +24,13 @@ const REASON: Record<string, string> = {
   locked: "giá nằm ở trần hoặc sàn cả phiên",
   expired: "hết phiên",
   no_data: "thiếu dữ liệu khớp",
+  modified: "đã sửa",
+  filled_before_modify: "lệnh cũ đã khớp đủ trước lúc sửa",
 };
 
 export function statusText(o: PaperOrder): string {
-  if (o.status === "pending" && o.canceled_at) return "Chờ hủy sau phiên";
+  if (o.status === "pending" && o.canceled_at) return o.replaced_by ? "Đã sửa, chờ chốt phần khớp trước lúc sửa" : "Chờ hủy sau phiên";
+  if (o.status === "canceled" && o.reason === "modified") return "Đã sửa";
   const r = o.reason && REASON[o.reason];
   return r && o.status !== "filled" ? `${STATUS[o.status]} (${r})` : STATUS[o.status];
 }

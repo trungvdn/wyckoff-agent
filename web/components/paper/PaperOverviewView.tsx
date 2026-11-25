@@ -14,6 +14,7 @@ import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { Term } from "./glossary";
 import { SIDE, STATUS_CLS, statusText } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
+import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTicket } from "./PaperTicket";
 
@@ -31,15 +32,23 @@ function Stat({ label, value, sub, tone, help }: { label: string; value: string;
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
-export function OrderRows({ orders, onPick, onCancel, busy }: {
+export function OrderRows({ orders, onPick, onCancel, onModified, account, busy }: {
   orders: PaperOrder[];
   onPick?: (s: string) => void;
   onCancel: (o: PaperOrder) => void;
+  /** Sau khi sửa lệnh: tải lại danh sách */
+  onModified: () => void;
+  account?: string | null;
   busy: number | null;
 }) {
+  const [editing, setEditing] = useState<PaperOrder | null>(null);
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">Chưa có lệnh.</p>;
   return (
     <div className="relative overflow-x-auto">
+      {editing && (
+        <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
+          onDone={() => { setEditing(null); onModified(); }} />
+      )}
       <table className="w-full min-w-[640px] border-collapse text-sm">
         <thead>
           <tr className="text-left text-xs text-muted">
@@ -65,10 +74,19 @@ export function OrderRows({ orders, onPick, onCancel, busy }: {
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtPrice(o.price)}</td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
               <td className="py-2 pr-3 text-muted">{fmtDate(o.session_date)} <span className="text-faint">đặt {fmtTime(o.placed_at).slice(0, 5)}</span></td>
-              <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>{statusText(o)}</td>
-              <td className="py-2 text-right">
+              <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>
+                {statusText(o)}
+                {o.replaces != null && <span className="block text-xs text-muted">Sửa từ lệnh #{o.replaces}</span>}
+              </td>
+              <td className="py-2 text-right whitespace-nowrap">
                 {o.status === "pending" && !o.canceled_at && (
-                  <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}>Hủy</Button>
+                  <span className="inline-flex gap-1">
+                    {o.kind === "LO" && (
+                      <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => setEditing(o)}
+                        aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
+                    )}
+                    <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}>Hủy</Button>
+                  </span>
                 )}
               </td>
             </tr>
@@ -217,7 +235,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       </div>
       <Card labelledBy="paper-today-h">
         <Eyebrow id="paper-today-h">Lệnh trong ngày</Eyebrow>
-        <OrderRows orders={d.orders} onPick={setSymbol} onCancel={cancel} busy={busy} />
+        <OrderRows orders={d.orders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy} />
         <p className="m-0 text-xs text-muted">
           Hủy trước giờ áp dụng thì mở phong tỏa ngay; hủy trong phiên thì phần đã khớp trước lúc hủy vẫn được tính sau phiên.
         </p>

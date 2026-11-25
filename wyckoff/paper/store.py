@@ -132,6 +132,8 @@ MIGRATIONS = [
                  PRIMARY KEY (account_id, symbol, ex_day))"""),
     sql_step(4, "đầu tư giả lập: lý do vào lệnh (#85)",
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS reason_tag TEXT"),
+    sql_step(5, "đầu tư giả lập: sửa lệnh, lệnh mới nối với lệnh bị sửa (#85)",
+             "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS replaces BIGINT"),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -141,7 +143,7 @@ RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 
 OPEN = "pending"
 ORDER_COLS = ("id, account_id, symbol, exchange, side, kind, price, quantity, filled, status, reason, ref_price, "
-              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag")
+              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag, replaces")
 
 
 class OrderRejected(ValueError):
@@ -154,6 +156,10 @@ class OrderRejected(ValueError):
 
 class OrderNotFound(LookupError):
     pass
+
+
+class ModifyError(ValueError):
+    """Lệnh không sửa được ở trạng thái hiện tại (đã khớp xong, đã hủy, không phải LO, phiên đã đóng)."""
 
 
 class AccountClosed(ValueError):
@@ -208,6 +214,7 @@ class Order:
     canceled_at: str | None
     closed_at: str | None
     tag: str | None = None          # lý do vào lệnh do người dùng chọn (`wyckoff/paper/reasons.py`)
+    replaces: int | None = None     # lệnh bị sửa (`PaperStore.modify`): KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp
 
     @property
     def remaining(self) -> int:
@@ -268,7 +275,8 @@ def _dt(s: str) -> datetime:
 
 def _order(r: Any) -> Order:
     return Order(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6]), int(r[7]),
-                 int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19])
+                 int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19],
+                 None if r[20] is None else int(r[20]))
 
 
 def _fill(r: Any) -> FillRow:
@@ -279,6 +287,21 @@ def _fill(r: Any) -> FillRow:
 def _rule(r: Any) -> Rule:
     return Rule(int(r[0]), r[1], r[2], None if r[3] is None else float(r[3]), r[4], False, float(r[5]), int(r[6]),
                 int(r[7]))
+
+
+def _target(c: Conn, o: Order) -> int | None:
+    """Khối lượng lệnh được khớp tối đa: lệnh sửa từ lệnh khác thì trừ phần cả chuỗi lệnh cũ đã khớp; `None` khi lệnh
+    cũ chưa chốt (job chốt theo thứ tự id nên lệnh cũ thường đã xong)."""
+    prior, prev = 0, o.replaces
+    while prev is not None:
+        r = c.execute("SELECT filled, status, replaces FROM paper_orders WHERE id = ?", (prev,)).fetchone()
+        if r is None:
+            break
+        if r[1] == OPEN:
+            return None
+        prior += int(r[0])
+        prev = None if r[2] is None else int(r[2])
+    return o.quantity - prior
 
 
 def _lock_of(o: Order, cfg: PaperConfig) -> int:
@@ -390,7 +413,11 @@ class PaperStore:
             "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
             "FROM paper_fills WHERE account_id = ? ORDER BY id", (acc.id,)).fetchall()]
         rights = c.execute("SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ?", (acc.id,)).fetchall()
-        bal = Balance(cash, sum(_lock_of(o, self.cfg) for o in orders), 0)
+        # Lệnh đã sửa trong phiên còn chờ chốt cùng lệnh mới: cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, vì phần
+        # lệnh cũ khớp trước lúc sửa được trừ vào khối lượng của lệnh mới (`_target`)
+        succ = {o.replaces: o for o in orders if o.replaces is not None}
+        bal = Balance(cash, sum(max(0, _lock_of(o, self.cfg) - _lock_of(succ[o.id], self.cfg)) if o.id in succ
+                                else _lock_of(o, self.cfg) for o in orders), 0)
         # Điều chỉnh quyền ở ngày không hưởng quyền xét trước các lệnh khớp của phiên đó (người giữ tới hết phiên trước
         # mới nhận); tiền bù trừ vào giá vốn để lãi lỗ chưa chốt của vị thế không lệch vì giá đã điều chỉnh.
         timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
@@ -425,8 +452,9 @@ class PaperStore:
         for o in orders:
             if o.side == "sell":
                 p = bal.positions.setdefault(o.symbol, Position(o.symbol))
-                p.locked += o.remaining
-                p.available -= o.remaining
+                held = max(0, o.remaining - succ[o.id].quantity) if o.id in succ else o.remaining
+                p.locked += held
+                p.available -= held
         bal.positions = {s: p for s, p in bal.positions.items() if p.quantity or p.locked or p.realized_vnd}
         return bal
 
@@ -477,14 +505,19 @@ class PaperStore:
         return None
 
     def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
-               quantity: int, ref_k: float, now: datetime) -> OrderCheck:
+               quantity: int, ref_k: float, now: datetime, replacing: Order | None = None) -> OrderCheck:
+        """`replacing`: lệnh đang sửa; tiền, cổ phiếu nó phong tỏa và chỗ của nó trong số lệnh chờ dùng lại được."""
         bal = self._balance(c, acc, now)
         open_orders = int(c.execute("SELECT COUNT(*) FROM paper_orders WHERE account_id = ? AND status = ?",
                                     (acc.id, OPEN)).fetchone()[0])
         pos = bal.positions.get(symbol)
+        cash, shares = bal.available_cash, pos.available if pos else 0
+        if replacing is not None:
+            cash += _lock_of(replacing, self.cfg)
+            shares += replacing.remaining if replacing.side == "sell" else 0
+            open_orders -= 1
         return check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
-                           cash_available_vnd=bal.available_cash, shares_available=pos.available if pos else 0,
-                           open_orders=open_orders, cfg=self.cfg)
+                           cash_available_vnd=cash, shares_available=shares, open_orders=open_orders, cfg=self.cfg)
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
               ref_k: float, now: datetime) -> OrderCheck:
@@ -521,6 +554,58 @@ class PaperStore:
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             return self._get(c, order_id)
+
+    def _prepare_modify(self, c: Conn, order_id: int, price_k: float, quantity: int,
+                        now: datetime) -> tuple[Order, Any, OrderCheck]:
+        """Điều kiện chung của kiểm tra và sửa lệnh. Không sửa được thì `ModifyError`; trả (lệnh cũ, phiên, kiểm tra)."""
+        o = self._get(c, order_id)
+        acc = self._account(c, now, create=False)
+        if acc is None or acc.id != o.account_id:
+            raise OrderNotFound(order_id)
+        if acc.closed_at is not None:
+            raise AccountClosed("Giải đã kết thúc, tài khoản giải chỉ còn xem.")
+        if o.status != OPEN or o.canceled_at is not None:
+            raise ModifyError("Lệnh đã khớp xong, đã hủy hoặc đã sửa nên không sửa được nữa.")
+        if o.kind != "LO":
+            raise ModifyError("Chỉ sửa được lệnh LO; lệnh ATO, ATC thì hủy rồi đặt lại.")
+        session = session_for(now, o.exchange, o.kind, self.holidays)
+        if session.day.isoformat() != o.session_date:
+            raise ModifyError("Phiên của lệnh đã đóng, lệnh chờ khớp sau phiên nên không sửa được.")
+        if o.price is not None and abs(o.price - price_k) < 1e-9 and o.quantity == quantity:
+            raise ModifyError("Giá và khối lượng chưa đổi.")
+        check = self._check(c, acc, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, o.ref_price, now,
+                            replacing=o)
+        return o, session, check
+
+    def check_modify(self, order_id: int, price_k: float, quantity: int, now: datetime) -> OrderCheck:
+        """Kiểm tra sửa lệnh như `modify` nhưng không lưu (nút Kiểm tra của hộp Sửa lệnh)."""
+        with self._connect(write=True) as c:
+            o = self._get(c, order_id)
+            c.lock(f"paper:{o.account_id}")
+            return self._prepare_modify(c, order_id, price_k, quantity, now)[2]
+
+    def modify(self, order_id: int, price_k: float, quantity: int, now: datetime) -> Order:
+        """Sửa giá, khối lượng của lệnh LO đang chờ, như sàn thật: hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như
+        `cancel`) và đặt lệnh mới cùng mã, chiều, lý do, chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
+        `quantity` là tổng khối lượng muốn có: phần lệnh cũ khớp trước lúc sửa được trừ khi chốt sau phiên."""
+        with self._connect(write=True) as c:
+            o = self._get(c, order_id)
+            c.lock(f"paper:{o.account_id}")
+            o, session, check = self._prepare_modify(c, order_id, price_k, quantity, now)
+            if not check.ok:
+                raise OrderRejected(check)
+            if now < _dt(o.not_before):
+                c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'modified', canceled_at = ?, "
+                          "closed_at = ? WHERE id = ?", (_iso(now), _iso(now), o.id))
+            else:
+                c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
+            oid = c.insert(
+                "INSERT INTO paper_orders (account_id, user_key, symbol, exchange, side, kind, price, quantity, status, "
+                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag, replaces) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (o.account_id, self.user, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, OPEN, o.ref_price,
+                 o.floor_price, o.ceiling_price, o.session_date, _iso(session.not_before), _iso(now), o.tag, o.id))
+            return self._get(c, oid)
 
     def orders(self, *, limit: int = 200) -> list[Order]:
         """Lệnh của tài khoản tập luyện đang mở, mới đặt trước."""
@@ -825,7 +910,14 @@ class PaperStore:
                 c.execute("UPDATE paper_orders SET status = 'expired', reason = 'no_data', closed_at = ? WHERE id = ?",
                           (_iso(now), o.id))
             return
-        spec = OrderSpec(o.side, o.kind, o.price, o.remaining, _dt(o.not_before),
+        target = _target(c, o)
+        if target is None:           # lệnh bị sửa chưa chốt: chờ lần chạy sau
+            return
+        if target <= 0:              # lệnh cũ đã khớp đủ trước lúc sửa
+            c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'filled_before_modify', closed_at = ? "
+                      "WHERE id = ?", (_iso(now), o.id))
+            return
+        spec = OrderSpec(o.side, o.kind, o.price, target - o.filled, _dt(o.not_before),
                          _dt(o.canceled_at) if o.canceled_at else None)
         result = match_order(spec, bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.cfg)
         filled = o.filled
@@ -849,11 +941,14 @@ class PaperStore:
                           "VALUES (?, ?, ?, ?, ?, ?, ?)",
                           [(o.account_id, user, _iso(f.at), k, amt, o.id, fid) for k, amt in rows])
             filled += f.quantity
-        if filled >= o.quantity:
+        modified = o.canceled_at is not None and c.execute("SELECT 1 FROM paper_orders WHERE replaces = ?",
+                                                           (o.id,)).fetchone() is not None
+        if filled >= target:
             status, reason = "filled", None
         elif filled > 0:
-            status, reason = "partial", "canceled" if o.canceled_at else result.reason or "expired"
+            status, reason = "partial", ("modified" if modified else "canceled") if o.canceled_at else result.reason or "expired"
         else:
-            status, reason = ("canceled", None) if o.canceled_at else ("expired", result.reason)
+            status, reason = (("canceled", "modified" if modified else None) if o.canceled_at
+                              else ("expired", result.reason))
         c.execute("UPDATE paper_orders SET filled = ?, status = ?, reason = ?, closed_at = ? WHERE id = ?",
                   (filled, status, reason, _iso(now), o.id))

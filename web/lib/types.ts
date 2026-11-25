@@ -1731,7 +1731,7 @@ export interface PaperOrder {
   filled: number;
   remaining: number;
   status: PaperOrderStatus;
-  /** canceled, locked, expired, no_data */
+  /** canceled, locked, expired, no_data, modified, filled_before_modify */
   reason: string | null;
   ref_price: number;
   floor_price: number;
@@ -1744,6 +1744,18 @@ export interface PaperOrder {
   /** Lý do vào lệnh người dùng chọn (`config.reason_tags`), không ghi là null */
   tag: string | null;
   tag_label: string | null;
+  /** Lệnh bị sửa mà lệnh này thay thế (sửa lệnh); KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp */
+  replaces: number | null;
+  /** Lệnh mới thay lệnh này khi đã sửa */
+  replaced_by: number | null;
+}
+
+/** Kết quả kiểm tra sửa lệnh (POST /api/paper/orders/{id}/modify/check) */
+export interface PaperModifyCheck {
+  checks: PaperCheck["checks"];
+  ok: boolean;
+  lock_vnd: number;
+  lock_shares: number;
 }
 
 /** Một nhãn lý do vào lệnh (`wyckoff/paper/reasons.py`) */

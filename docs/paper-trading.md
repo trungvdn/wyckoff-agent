@@ -209,6 +209,26 @@ Nâng cấp ngày 24/11/2026 để người mới đỡ nhầm. Mọi kiểm tra
 - **Thuật ngữ:** dấu (?) cạnh Loại lệnh, Giá, Lô 100, Tham chiếu, Trần, Sàn, Sức mua, Khả dụng, Chờ về, Phong tỏa, Giá vốn, Đã chốt, Phí + thuế, Lý do vào lệnh. Rê chuột hoặc bấm để mở, Esc hoặc bấm ra ngoài để đóng (`components/ui/HelpTip.tsx`, nội dung ở `components/paper/glossary.tsx`).
 - **Nút Mua, Bán:** tô màu đặc (Mua `pos`, Bán `neg`); nút chưa chọn mờ đi.
 
+## Sửa lệnh
+
+Thêm ngày 25/11/2026. Nút **Sửa** cạnh Hủy ở Lệnh trong ngày và tab Sổ lệnh, chỉ với lệnh LO đang chờ khớp. Hộp Sửa lệnh
+có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như lúc đặt lệnh) rồi Lưu sửa lệnh.
+
+- **Như sàn thật:** sửa là hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như Hủy) rồi đặt lệnh mới cùng mã, chiều, phiên,
+  giá tham chiếu và lý do vào lệnh. Lệnh mới chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
+- **KL mới là tổng muốn có:** phần lệnh cũ khớp trước lúc sửa vẫn giữ và được trừ khi chốt sau phiên (`_target` đi ngược
+  chuỗi `replaces`). Lệnh cũ đã khớp đủ trước lúc sửa thì lệnh mới đóng với lý do `filled_before_modify`.
+- **Phong tỏa:** khi kiểm tra, tiền (hoặc cổ phiếu) lệnh cũ đang phong tỏa dùng lại được cho lệnh mới. Sửa trong phiên thì
+  lệnh cũ còn chờ chốt cùng lệnh mới; cặp lệnh chỉ phong tỏa phần lớn hơn của hai lệnh, không khóa hai lần.
+- **Không sửa được:** lệnh đã khớp xong, đã hủy, đã sửa, lệnh ATO, ATC (hủy rồi đặt lại), lệnh sau giờ đóng cửa chờ khớp
+  sau phiên, tài khoản giải đã kết thúc. Server trả 409 kèm lý do.
+- **Trạng thái:** lệnh cũ "Đã sửa" (`reason = modified`; sửa trong phiên thì "Đã sửa, chờ chốt phần khớp trước lúc sửa"),
+  lệnh mới ghi "Sửa từ lệnh #…". Cột `paper_orders.replaces` (migration 5), API trả thêm `replaced_by`. CSV ghi lý do
+  "đã sửa". Lệnh sửa tính là một lần đặt lệnh trong số đo (`paper_events`) và giới hạn 60 lệnh mỗi phút.
+- `scripts/paper_match.py --dry-run` chưa trừ phần lệnh cũ đã khớp khi xem trước lệnh mới; lần chạy thật thì trừ.
+
+Test `tests/test_paper_modify.py`.
+
 ## Lý do vào lệnh
 
 Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắt buộc (mặc định Không ghi). Nhãn cố định ở `wyckoff/paper/reasons.py`, server từ chối nhãn sai chiều (422).

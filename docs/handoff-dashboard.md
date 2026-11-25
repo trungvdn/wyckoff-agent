@@ -202,6 +202,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/paper/orders/check` | Kiểm tra lệnh `{symbol, side, kind, price?, quantity}` không lưu: `checks[]` (`kind`, `lot`, `tick`, `band`, `power`, `open`; tài khoản giải thêm `contest` đầu danh sách khi lệnh ngoài thời gian giải), `ok`, `lock_vnd`, `lock_shares`, `quote` |
 | POST | `/api/paper/orders` | Đặt lệnh `{symbol, side, kind, price?, quantity, tag?}` (201, lệnh `pending`); `tag` là lý do vào lệnh theo chiều ([chi tiết](paper-trading.md#lý-do-vào-lệnh)), sai chiều trả 422; 422 kèm lý do khi không qua kiểm tra; tối đa 60 lần một phút |
 | DELETE | `/api/paper/orders/{id}` | Hủy: trước giờ áp dụng thì `canceled` ngay, trong phiên thì ghi `canceled_at`, job sau phiên chốt; 404 không phải của mình |
+| POST | `/api/paper/orders/{id}/modify/check` | Kiểm tra sửa lệnh LO đang chờ, không lưu: thân `{price, quantity}` (`quantity` là tổng muốn có); trả `{checks, ok, lock_vnd, lock_shares}`; 409 khi không sửa được (đã khớp xong, đã hủy, không phải LO, phiên đã đóng) ([chi tiết](paper-trading.md#sửa-lệnh)) |
+| POST | `/api/paper/orders/{id}/modify` | Sửa lệnh: thân `{price, quantity, confirm: true}`; hủy phần chưa khớp của lệnh cũ, trả lệnh mới 201 (`replaces` là id lệnh cũ); lệnh trong `/api/paper`, `/api/paper/orders` có thêm `replaced_by` |
 | GET | `/api/paper/orders?status=all\|open\|done` | Sổ lệnh của tài khoản ảo hiện tại |
 | GET | `/api/paper/history` | `ledger[]` (sổ cái tiền), `fills[]`, `realized[]`, `realized_total`, `reasons` (`rows[]`: `tag`, `label`, `orders`, `closed`, `wins`, `realized_vnd` theo FIFO; `realized_total`, `min_closed`) |
 | POST | `/api/paper/reset` | Đặt lại vốn `{confirm: true}`: hủy lệnh chờ, đóng tài khoản cũ (giữ lịch sử), mở tài khoản mới |
