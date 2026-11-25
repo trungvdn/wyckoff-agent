@@ -1796,6 +1796,15 @@ export interface PaperOverview {
   config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number };
 }
 
+/** Một mã cho ô tìm cổ phiếu (`/api/symbols`, #90); mã chưa có trong `config/symbols.csv` thì tên, sàn là null */
+export interface SymbolItem {
+  symbol: string;
+  exchange: string | null;
+  name: string | null;
+  /** Tên thường gọi: Vinamilk, Vietcombank... */
+  alias: string | null;
+}
+
 export interface PaperQuote {
   symbol: string;
   exchange: string;

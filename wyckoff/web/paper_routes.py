@@ -24,7 +24,6 @@ from wyckoff.portfolio import Rule
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
 CheckRule = Callable[[str, "float | None", float, int, int], "float | None"]   # kiểm tra, chuẩn hóa giá trị quy tắc
 
-CHART_BARS = 260          # khoảng 1 năm phiên
 MAX_QTY = 10_000_000
 
 
@@ -263,7 +262,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     def paper_chart(symbol: str, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(symbol)
         try:
-            rows = bars(sym)[-CHART_BARS:]
+            rows = bars(sym)              # toàn bộ lịch sử như trang Cổ phiếu
         except Exception as exc:  # noqa: BLE001 - mã không có dữ liệu
             raise HTTPException(404, f"Chưa có dữ liệu giá của {sym}.") from exc
         mine, now = my_store(account), clock()

@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Button } from "@/components/ui/Button";
+import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
@@ -37,7 +38,7 @@ export function OrderRows({ orders, onPick, onCancel, busy }: {
 }) {
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">Chưa có lệnh.</p>;
   return (
-    <div className="overflow-x-auto">
+    <div className="relative overflow-x-auto">
       <table className="w-full min-w-[640px] border-collapse text-sm">
         <thead>
           <tr className="text-left text-xs text-muted">
@@ -147,7 +148,10 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <Card labelledBy="paper-chart-h">
-            <Eyebrow id="paper-chart-h">Biểu đồ</Eyebrow>
+            <CardHeader>
+              <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
+              <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
+            </CardHeader>
             {chart ? <PaperChart data={chart} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
           </Card>
           <Card labelledBy="paper-pos-h">
@@ -155,7 +159,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
             {d.positions.length === 0 ? (
               <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
             ) : (
-              <div className="overflow-x-auto">
+              <div className="relative overflow-x-auto">
                 <table className="w-full min-w-[640px] border-collapse text-sm">
                   <thead>
                     <tr className="text-left text-xs text-muted">

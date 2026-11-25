@@ -23,17 +23,21 @@ import { useTheme } from "@/lib/useTheme";
 import type { PaperChartData } from "@/lib/types";
 
 const RIGHT_GAP = 4;
-type PresetId = "3m" | "6m" | "1y";
-const PRESETS: { id: PresetId; label: string; months: number }[] = [
+type PresetId = "3m" | "6m" | "1y" | "3y" | "all";
+const PRESETS: { id: PresetId; label: string; months?: number }[] = [
   { id: "3m", label: "3T", months: 3 },
   { id: "6m", label: "6T", months: 6 },
   { id: "1y", label: "1N", months: 12 },
+  { id: "3y", label: "3N", months: 36 },
+  { id: "all", label: "Tất cả" },
 ];
 
 function span(id: PresetId, d: PaperChartData) {
   const n = d.bars.length;
+  const months = PRESETS.find((p) => p.id === id)?.months;
+  if (!months) return { from: 0, to: n - 1 + RIGHT_GAP };          // Tất cả
   const cutoff = new Date(`${d.bars[n - 1].t.slice(0, 10)}T00:00:00Z`);
-  cutoff.setUTCMonth(cutoff.getUTCMonth() - (PRESETS.find((p) => p.id === id)?.months ?? 6));
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
   const iso = cutoff.toISOString().slice(0, 10);
   return { from: Math.max(d.bars.findIndex((b) => b.t >= iso), 0), to: n - 1 + RIGHT_GAP };
 }

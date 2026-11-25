@@ -79,7 +79,9 @@ def test_bieu_do_va_lich_su(tmp_path, db_url):
     ref = demo_ref(c)
     c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref, "quantity": 100})
     chart = c.get("/api/paper/chart/DEMO").json()
-    assert 0 < len(chart["bars"]) <= 260 and set(chart["bars"][0]) == {"t", "o", "h", "l", "c", "v"}
+    full = c.get("/api/analysis/DEMO").json()["bars"]          # cùng độ dài lịch sử với trang Cổ phiếu
+    assert [b["t"] for b in chart["bars"]] == [b["t"] for b in full]
+    assert set(chart["bars"][0]) == {"t", "o", "h", "l", "c", "v"}
     assert chart["pending"][0]["price"] == ref and chart["fills"] == [] and chart["quote"]["exchange"] == "HOSE"
     hist = c.get("/api/paper/history").json()
     assert [r["kind"] for r in hist["ledger"]] == ["capital"] and hist["fills"] == []
