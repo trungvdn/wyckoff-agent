@@ -33,7 +33,7 @@ export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
           {fills.length > 0 && <ExportLink compact href={withPaperAccount(PAPER_EXPORT_FILLS, account)} title="Tải lệnh đã khớp kèm phí, thuế, dạng CSV" />}
         </CardHeader>
         {fills.length === 0 ? <p className="m-0 text-sm text-muted">Chưa có lệnh khớp.</p> : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full min-w-[640px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-xs text-muted">
@@ -63,7 +63,7 @@ export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
       </Card>
       <Card labelledBy="paper-ledger-h">
         <Eyebrow id="paper-ledger-h">Sổ cái tiền</Eyebrow>
-        <div className="overflow-x-auto">
+        <div className="relative overflow-x-auto">
           <table className="w-full min-w-[480px] border-collapse text-sm">
             <thead>
               <tr className="text-left text-xs text-muted">

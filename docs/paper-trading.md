@@ -180,7 +180,7 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 
 Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm một dòng danh mục hay sổ lệnh cũng đổi mã):
 
-- Nến ngày và khối lượng từ `cache/`, như trang Cổ phiếu; khung 3 tháng, 6 tháng, 1 năm.
+- Nến ngày và khối lượng từ `cache/`, như trang Cổ phiếu; toàn bộ lịch sử trong `cache/`; khung 3 tháng, 6 tháng, 1 năm, 3 năm, tất cả.
 - Dấu mua (tam giác lên, dưới nến) và bán (tam giác xuống, trên nến) tại phiên có lệnh khớp của chính người dùng, kèm giá khớp khi rê chuột.
 - Đường ngang: giá vốn bình quân (nét liền), giá đặt của lệnh đang chờ (nét đứt), trần và sàn của phiên.
 - Giai đoạn 1 chỉ có nến đã đóng. Nến đang hình thành trong phiên chờ giai đoạn 2 (cùng điều kiện bản quyền dữ liệu).

@@ -31,6 +31,7 @@ cd web && npm run dev                       # giao diện http://localhost:3000,
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
 python scripts/sync_course.py --host user@server [--no-video]  # đẩy tài liệu, slide, quiz, video khóa học lên server (docs/deploy.md#khóa-học)
+python scripts/sync_symbols.py --dry-run    # #90: tên công ty cho ô tìm cổ phiếu, từ file Excel niêm yết của sàn (mặc định data/co-phieu-niem-yet/cp-niem-yet.xlsx, HOSE) vào config/symbols.csv; giữ tên thường gọi
 python scripts/rotate_data_key.py --dry-run   # mã hóa lại token của người dùng sau khi đổi WYCKOFF_DATA_KEY (docs/database.md#đổi-khóa-dữ-liệu)
 sudo WYCKOFF_KEYVAULT=<vault> python3 scripts/keyvault_secrets.py --dry-run  # trên VM Azure: khóa từ Key Vault ra /run/wyckoff/secrets (docs/deploy.md#khóa-trong-key-vault)
 python scripts/check_dnse_data.py HPG FPT VNINDEX  # nguồn DNSE trực tiếp (#46): khóa, độ phủ, độ khớp với cache/

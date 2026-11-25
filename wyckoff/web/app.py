@@ -51,6 +51,7 @@ from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
                              run_analysis)
+from wyckoff.symbols import load_symbols, symbol_rows
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
@@ -119,7 +120,7 @@ MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
 TRIAL_START_PATH = "/api/trial/start"
 TRIAL_PREFIXES = ("/api/paper",)
-TRIAL_READ = frozenset({"/api/market", "/api/macro"})
+TRIAL_READ = frozenset({"/api/market", "/api/macro", "/api/symbols"})
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
 TRIAL_LIMITED = "trial_limited"
 
@@ -464,6 +465,7 @@ def create_app(settings: Settings | None = None,
     redact_logs()   # cả khi uvicorn dựng app trong tiến trình con (--reload), #21
     cfg = load_app_config(settings)
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
+    symbol_names = load_symbols()     # tên công ty cho ô tìm cổ phiếu (#90), đọc một lần lúc dựng app
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
     app.state.store = store
     courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
@@ -2769,6 +2771,12 @@ def create_app(settings: Settings | None = None,
     def known_symbols() -> set[str]:
         """Mã có dữ liệu trong cache (không gồm chỉ số), cộng mã DEMO; dùng để nhận ra mã trong câu hỏi (#8)."""
         return {s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)} | {DEMO_SYMBOL}
+
+    @app.get("/api/symbols")
+    def symbols_view() -> dict[str, Any]:
+        """Ô tìm cổ phiếu (#90): mã có dữ liệu giá kèm sàn, tên công ty, tên thường gọi từ `config/symbols.csv`.
+        Trình duyệt lọc theo chữ người dùng gõ; mã chưa có tên vẫn tìm được theo mã."""
+        return {"symbols": symbol_rows(known_symbols(), symbol_names)}
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:
