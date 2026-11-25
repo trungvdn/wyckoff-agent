@@ -32,10 +32,10 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 | Giai đoạn | Khớp lệnh | Điều kiện |
 |---|---|---|
 | 1 | Sau phiên, theo nến 1 phút DNSE từ lúc đặt lệnh | Làm ngay |
-| 2 | Trong phiên, từng tick (`tick.G1`), báo khớp qua WebSocket | Thỏa thuận phân phối dữ liệu với DNSE ([Bản quyền dữ liệu](#bản-quyền-dữ-liệu)) |
+| 2 | Trong phiên, từng lệnh khớp thật (`tick_extra.G1`), [chi tiết](#khớp-trong-phiên) | Đã có code, tắt mặc định (`WYCKOFF_PAPER_LIVE=1`); MVP nội bộ, bật công khai cần thỏa thuận phân phối dữ liệu với DNSE ([Bản quyền dữ liệu](#bản-quyền-dữ-liệu)) |
 | 3 | Như giai đoạn 2, nhiều worker | Hạ tầng production (#81) |
 
-Tài liệu này mô tả chi tiết giai đoạn 1; giai đoạn 2, 3 chỉ ghi hướng làm.
+Tài liệu này mô tả chi tiết giai đoạn 1 và 2 (mục [Khớp trong phiên](#khớp-trong-phiên)); giai đoạn 3 chỉ ghi hướng làm.
 
 ## Tài khoản ảo
 
@@ -336,11 +336,49 @@ Người chưa có tài khoản dùng được Đầu tư giả lập qua trang 
 Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realtime (#70) chỉ cho admin vì cho người khác xem là phân phối lại ([broker-dnse.md](broker-dnse.md#nến-realtime-70)).
 
 - Giai đoạn 1: server dùng nến phút để khớp sau phiên, không hiện nến phút hay bảng giá; người dùng chỉ thấy giá khớp của lệnh mình (giá đặt, giá mở cửa, giá đóng cửa, hoặc giá mở của một phút). Vẫn cần hỏi DNSE việc dùng dữ liệu theo cách này cho người dùng khác, gộp vào #48.
-- Giai đoạn 2 (bảng giá, khớp từng tick, báo khớp tức thì) cần thỏa thuận phân phối dữ liệu với DNSE trước khi bật.
+- Giai đoạn 2 (bảng giá, khớp từng tick, báo khớp tức thì) cần thỏa thuận phân phối dữ liệu với DNSE trước khi bật cho người ngoài. Từ 25/11/2026 dự án là MVP nội bộ (chỉ nhóm phát triển, [data-source.md](data-source.md#hướng-chọn-mvp-nội-bộ-rồi-hợp-tác-với-dnse)) nên khớp trong phiên chỉ bật ở máy, môi trường nội bộ.
 
-## Giai đoạn 2, 3
+## Khớp trong phiên
 
-- **Giai đoạn 2:** mở rộng `RealtimeHub` từ "mã đang xem" sang "mã có lệnh chờ", subscribe `tick.G1` (khối lượng tính theo đơn vị 10 cổ phiếu). Mỗi tick giá `P`, khối lượng `V`: lệnh mua chờ khớp khi `P` < giá đặt, ở giá đặt; `P` bằng giá đặt thì khớp một phần theo `V`; bán đối xứng. Thêm lệnh MP (khớp ở giá khớp gần nhất lúc đặt). Báo khớp và lãi lỗ qua WebSocket. Sổ lệnh chờ giữ trong RAM theo mã, Postgres là nguồn gốc; khởi động lại thì nạp lại từ Postgres.
+Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, cần thêm `WYCKOFF_REALTIME=1` và khóa
+`WYCKOFF_DNSE_MD_*` (dùng chung kết nối WebSocket với nến realtime #70). Tắt thì mọi lệnh khớp sau phiên như giai đoạn 1.
+
+- **Phạm vi:** lệnh LO của tài khoản đã đăng ký, cả tài khoản giải. ATO, ATC, phiên chơi thử (#88) vẫn khớp sau phiên.
+  Chưa có lệnh MP.
+- **Nguồn:** `RealtimeHub` đăng ký kênh `tick_extra.G1` cho mã có lệnh chờ (`match_symbols`), như mã đang mở Bước giá.
+  Mỗi lệnh khớp thật (giá `P`, khối lượng `V` cổ phiếu) gửi tới `PaperLive.on_trade`. Message lặp lại (tổng khối lượng
+  trong ngày không tăng) bị bỏ.
+- **Luật khớp** (`LiveMatcher` trong `wyckoff/paper/live.py`), chỉ xét lệnh khớp từ lúc lệnh vào sổ, không look-ahead:
+
+  | Lệnh | Quy tắc |
+  |---|---|
+  | LO mua, còn chủ động (mọi lệnh khớp từ lúc đặt đều có `P` ≤ giá đặt) | Khớp ở `P` |
+  | LO mua, đã nằm chờ (đã gặp `P` > giá đặt) | `P` < giá đặt: khớp ở giá đặt; `P` bằng giá đặt: chỉ khớp một phần |
+  | LO bán | Đối xứng |
+
+- **Thanh khoản:** mỗi lệnh khớp thật cộng `liquidity_pct`% (10%) của `V` vào hạn mức của lệnh giả lập, chạm đúng giá
+  đặt thì nhân `touch_fraction` (0,5); hạn mức đủ lô 100 thì khớp. Lệnh khớp nhỏ được cộng dồn qua nhiều lần.
+- **Trần, sàn không còn đối ứng:** lệnh mua không khớp ở giá trần khi giá thấp nhất trong ngày cũng là giá trần (chỉ
+  khớp ở trần từ đầu phiên); đối xứng với giá sàn cho lệnh bán. Giai đoạn 1 xét cả phiên; trong phiên chỉ biết tới lúc đó.
+- **Ghi sổ:** mỗi lần khớp ghi ngay vào `paper_fills` và sổ cái (`PaperStore.apply_live`, dưới khóa tài khoản), đủ khối
+  lượng thì lệnh `filled`. Cột `paper_orders.live_until` (migration 6) là mốc cuối luồng tick đã xét lệnh liên tục,
+  ghi lúc khớp và 15 giây một lần.
+- **Hủy, sửa:** lệnh đang khớp trực tiếp thì phần đã khớp tới lúc hủy đã biết, nên hủy hay sửa đóng lệnh cũ ngay (mở
+  phong tỏa ngay), không chờ job sau phiên.
+- **Phần hở:** lệnh vào sổ trễ (mã vừa đăng ký, mất kết nối, server khởi động lại) thì phần từ `live_until` (hoặc lúc
+  đặt) tới lúc luồng bắt đầu nghe được bù bằng nến 1 phút như giai đoạn 1, chỉ nến trọn phút; rồi khớp tiếp theo tick.
+  Phút đang dở lúc luồng bắt đầu nghe bị bỏ qua.
+- **Job sau phiên** vẫn chạy (lịch 15:10, 16:40): lệnh có `live_until` chỉ được khớp bằng nến phút từ phút sau mốc đó,
+  như lệnh đã nằm chờ (không khớp chủ động ở nến đầu); không khớp hai lần cùng một đoạn.
+- **Giao diện:** `/api/paper` có `live_matching`. Khi bật và còn lệnh chờ, trang Tổng quan hỏi lại mỗi 3 giây lúc tab đang
+  hiện; lệnh khớp thêm thì hiện một dòng "Lệnh #… khớp thêm … cổ phiếu" và vẽ lại dấu khớp trên biểu đồ.
+- **Giới hạn:** vòng khớp chạy trong tiến trình api (lifespan của FastAPI), nên api phải chạy một tiến trình. Postgres là
+  nguồn gốc; sổ trong RAM nạp lại 5 giây một lần và ngay khi đặt, hủy, sửa lệnh.
+
+Test `tests/test_paper_live.py` (tick giả, nến phút giả, không gọi mạng).
+
+## Giai đoạn 3
+
 - **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Làm cùng #81.
 
 ## Các bước

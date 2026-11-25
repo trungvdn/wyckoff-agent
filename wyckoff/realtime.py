@@ -14,6 +14,8 @@ route chỉ cho admin và mỗi lần xem được ghi vào `realtime_sessions`.
   khung Bước giá (hạn riêng `depth_leases`), giữ ảnh chụp mới nhất trong RAM; `depth_view` trả cho
   `GET /api/realtime/{mã}/depth`. Đơn vị theo dữ liệu phiên 25/11/2026: giá nghìn đồng, khối lượng 10 cổ phiếu (riêng
   `foreign` là cổ phiếu), giá trị khớp tỷ đồng; HOSE không gửi dư mua, dư bán (chỉ HNX, UPCoM).
+- Khớp trong phiên của Đầu tư giả lập (#85 giai đoạn 2, `wyckoff/paper/live.py`): mã có lệnh chờ (`match_symbols`) chỉ
+  đăng ký kênh `tick_extra`; mỗi lệnh khớp gửi cho `on_trade`. `coverage(mã)` là lúc kênh bắt đầu được nghe liên tục.
 """
 from __future__ import annotations
 
@@ -54,6 +56,7 @@ RETRY_SECONDS = (5, 15, 60)
 HELD_NOTE = "Giá hôm nay đã điều chỉnh, chờ đồng bộ"
 # Bước giá (#89): kênh của bảng lô chẵn G1; kênh `tick_extra` đã gồm mọi trường của `tick` cộng giá TB và bên chủ động
 DEPTH_CHANNELS = ("top_price.G1.json", "tick_extra.G1.json", "foreign.G1.json")
+TICK_CHANNEL = "tick_extra.G1.json"     # khớp trong phiên (#85 giai đoạn 2): mã có lệnh chờ chỉ cần lệnh khớp
 QTY_UNIT = 10           # khối lượng của `top_price`, `tick_extra` tính theo 10 cổ phiếu (probe 25/11/2026)
 FOREIGN_UNIT = 1        # `foreign` tính bằng cổ phiếu, khác các kênh trên (HPG 25/11/2026: x10 thì NN bán vượt tổng KL)
 VALUE_UNIT = 1e9        # `grossTradeAmount` tính bằng tỷ đồng (SHS 25/11/2026: 48.620 x 10 cp x 13,41 = 6,52 tỷ)
@@ -441,6 +444,10 @@ class RealtimeHub:
         self.tapes: dict[str, Tape] = {}
         self.subscribed: set[str] = set()
         self.depth_subscribed: set[str] = set()
+        self.match_symbols: set[str] = set()         # mã có lệnh giả lập chờ khớp (#85 giai đoạn 2), do `PaperLive` giao
+        self.match_subscribed: set[str] = set()      # mã chỉ đăng ký `tick_extra` vì có lệnh chờ (không mở Bước giá)
+        self.tick_since: dict[str, datetime] = {}    # mã -> lúc bắt đầu nghe `tick_extra` liên tục
+        self.on_trade: Callable[[str, Trade], None] | None = None
         self._primed: set[tuple[str, date]] = set()
         self._task: asyncio.Task[None] | None = None
 
@@ -478,6 +485,10 @@ class RealtimeHub:
 
     def quote(self, symbol: str) -> dict[str, Any] | None:
         return quote_view(self.trades.get(symbol), self.candles.get(symbol), self.info.get(symbol), self.now())
+
+    def coverage(self, symbol: str) -> datetime | None:
+        """Lúc kênh `tick_extra` của mã bắt đầu được nghe liên tục; `None` khi chưa đăng ký hoặc vừa mất kết nối."""
+        return self.tick_since.get(symbol)
 
     def needs_prime(self, symbol: str) -> bool:
         return (symbol, self.now().astimezone(TZ).date()) not in self._primed
@@ -535,6 +546,11 @@ class RealtimeHub:
                     if tape is None or tape.day != value.day:
                         tape = self.tapes[symbol] = Tape(value.day, value.updated)
                     tape.add(value)
+                    if self.on_trade is not None:
+                        try:
+                            self.on_trade(symbol, value)
+                        except Exception:  # noqa: BLE001 - lỗi khớp giả lập không làm đứt luồng giá
+                            logger.exception("Khớp trong phiên lỗi ở %s", symbol)
 
     def ensure_running(self) -> None:
         if self._task is None or self._task.done():
@@ -567,17 +583,28 @@ class RealtimeHub:
             await ws.send(json.dumps({"action": "subscribe",
                                       "channels": [{"name": n, "symbols": sorted(add)} for n in names]}))
 
-    async def _sync(self, ws: Any, want: set[str], depth: set[str] | None = None) -> None:
+    async def _sync(self, ws: Any, want: set[str], depth: set[str] | None = None, match: set[str] | None = None) -> None:
         depth = depth or set()
+        match_only = (match or set()) - depth         # mã đang mở Bước giá đã có `tick_extra`
         for symbol in depth - self.depth_subscribed:     # ảnh chụp cũ có thể đã lỗi thời; DNSE gửi top_price ngay khi đăng ký
             for store in (self.books, self.trades, self.foreigns, self.tapes):   # danh sách khớp có khoảng trống: đếm lại
                 store.pop(symbol, None)
         await self._diff(ws, (CHANNEL,), self.subscribed, want)
-        await self._diff(ws, DEPTH_CHANNELS, self.depth_subscribed, depth)
-        self.subscribed, self.depth_subscribed = set(want), set(depth)
+        # Bỏ đăng ký trước, đăng ký sau: mã chuyển giữa Bước giá và chỉ-khớp không bị mất `tick_extra`
+        await self._diff(ws, (TICK_CHANNEL,), self.match_subscribed, self.match_subscribed & match_only)
+        await self._diff(ws, DEPTH_CHANNELS, self.depth_subscribed, self.depth_subscribed & depth)
+        await self._diff(ws, (TICK_CHANNEL,), self.match_subscribed & match_only, match_only)
+        await self._diff(ws, DEPTH_CHANNELS, self.depth_subscribed & depth, depth)
+        covered, now = depth | match_only, self.now()
+        for symbol in covered - set(self.tick_since):
+            self.tick_since[symbol] = now
+        for symbol in set(self.tick_since) - covered:
+            del self.tick_since[symbol]
+        self.subscribed, self.depth_subscribed, self.match_subscribed = set(want), set(depth), set(match_only)
 
     def _unsubscribed(self) -> None:
-        self.subscribed, self.depth_subscribed = set(), set()
+        self.subscribed, self.depth_subscribed, self.match_subscribed = set(), set(), set()
+        self.tick_since = {}
 
     async def run(self) -> None:
         """Giữ kết nối khi có mã đang xem trong giờ giao dịch; dừng hẳn khi không còn ai xem."""
@@ -590,12 +617,13 @@ class RealtimeHub:
                 open_now = in_session(self.now())
                 want = alive if open_now else set()
                 depth = alive_depth if open_now else set()
-                if not want and not depth:
+                match = set(self.match_symbols) if open_now else set()
+                if not want and not depth and not match:
                     if ws is not None:
                         await ws.close()
                         ws = None
                         self._unsubscribed()
-                    if not self.leases and not self.depth_leases:
+                    if not self.leases and not self.depth_leases and not self.match_symbols:
                         return
                     await asyncio.sleep(1)
                     continue
@@ -604,7 +632,7 @@ class RealtimeHub:
                         ws = await self._open()
                         self._unsubscribed()
                         failures = 0
-                    await self._sync(ws, want, depth)
+                    await self._sync(ws, want, depth, match)
                     try:
                         raw = await asyncio.wait_for(ws.recv(), timeout=1)
                     except TimeoutError:
