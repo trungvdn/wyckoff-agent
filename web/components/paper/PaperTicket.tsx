@@ -20,11 +20,13 @@ const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "A
 /** Giá nghìn đồng ghi vào ô nhập: 28.9 -> "28,9" (parsePrice đọc lại được, không có dấu phân cách nghìn). */
 const priceInput = (k: number) => String(k).replace(".", ",");
 
-export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
+export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick }: {
   symbol: string;
   onSymbol: (s: string) => void;
   account: PaperOverview;
   onPlaced: () => void;
+  /** Giá bấm ở khung Bước giá (#89); `n` tăng mỗi lần bấm để bấm lại cùng giá vẫn điền */
+  pick?: { price: number; n: number } | null;
 }) {
   const paperAccount = usePaperAccount();
   const [raw, setRaw] = useState(symbol);
@@ -55,6 +57,14 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
   if (symbol !== prevSymbol) {
     setPrevSymbol(symbol);
     setRaw(symbol);
+  }
+
+  // Bấm giá ở khung Bước giá: điền vào ô Giá, chuyển về lệnh LO
+  const [prevPick, setPrevPick] = useState(pick?.n ?? 0);
+  if (pick && pick.n !== prevPick) {
+    setPrevPick(pick.n);
+    setKind("LO");
+    setPrice(priceInput(pick.price));
   }
 
   const quoteKey = `${symbol}|${kind}`;

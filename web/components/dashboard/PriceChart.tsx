@@ -23,6 +23,7 @@ import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio, fmtTime, fmtVolume }
 import { useTheme } from "@/lib/useTheme";
 import type { Analysis, Bar, RealtimeBar, RealtimeCandle } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
+import { LiveQuote } from "./LiveQuote";
 import { EventLabels, PaneLabel, PhaseBands, RangeBoxes, StageStrip } from "./chartPrimitives";
 import { sameIsoWeek, tickLabel, timeToIso } from "./chartTime";
 
@@ -464,11 +465,12 @@ export function PriceChart({ data: d }: { data: Analysis }) {
       <CardHeader>
         <div className="flex flex-wrap items-baseline gap-3.5">
           <Eyebrow id="chart-h">Biểu đồ giá &amp; khối lượng</Eyebrow>
-          {realtime.on && <LiveStatus rt={realtime.data} />}
+          {realtime.on && !realtime.data?.quote && <LiveStatus rt={realtime.data} />}
           {live && (hover ?? live.index) === live.index ? <LiveReadout d={d} live={live} /> : <Readout d={d} index={Math.min(hover ?? n - 1, n - 1)} />}
         </div>
         <Legend periods={d.ema_periods} live={live != null} />
       </CardHeader>
+      {realtime.on && <LiveQuote rt={realtime.data} symbol={d.symbol} />}
 
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex flex-wrap gap-1.5 sm:gap-2">

@@ -65,6 +65,15 @@
   @keyframes blink {
     50% { opacity: 0.35; }
   }
+  /* Dòng giá trực tiếp (#89): nền ô giá nháy khi giá đổi */
+  --animate-flash-up: flash-up 1s ease-out;
+  --animate-flash-down: flash-down 1s ease-out;
+  @keyframes flash-up {
+    from { background-color: var(--color-pos-soft); }
+  }
+  @keyframes flash-down {
+    from { background-color: var(--color-neg-soft); }
+  }
 }
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */

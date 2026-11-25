@@ -1,0 +1,75 @@
+"use client";
+
+// Dòng giá trực tiếp (#89, docs/broker-dnse.md#nến-realtime-70): giá khớp gần nhất xanh khi trên tham chiếu, đỏ khi dưới,
+// vàng khi bằng; nền ô giá nháy khi giá đổi; kèm KL lệnh khớp cuối, tổng KL, GT trong ngày. Bản đầy đủ ở trang Cổ phiếu,
+// bản gọn một dòng ở biểu đồ Đầu tư giả lập. Dữ liệu lấy từ `quote` của GET /api/realtime/{mã}.
+import { cx } from "@/components/ui/Card";
+import { fmtBillion, fmtInt, fmtPct2, fmtPrice, fmtTime, fmtVolume } from "@/lib/format";
+import type { RealtimeBar, RealtimeQuote } from "@/lib/types";
+import { useFlash } from "@/lib/useFlash";
+
+function tone(q: RealtimeQuote): string {
+  if (q.change == null) return "text-fg";
+  if (Math.abs(q.change) < 1e-9) return "text-event";
+  return q.change > 0 ? "text-pos" : "text-neg";
+}
+
+function changeText(q: RealtimeQuote): string {
+  if (q.change == null) return "";
+  const arrow = Math.abs(q.change) < 1e-9 ? "" : q.change > 0 ? "▲ " : "▼ ";
+  const sign = q.change > 0 ? "+" : "";
+  return `${arrow}${sign}${fmtPrice(q.change)} (${fmtPct2(q.change_pct)})`;
+}
+
+function Badge({ rt, q }: { rt: RealtimeBar; q: RealtimeQuote }) {
+  const live = rt.status === "live";
+  return (
+    <span
+      title={live ? "Giá khớp trên sàn trong phiên, chưa vào dữ liệu phân tích" : rt.note ?? undefined}
+      className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs", live ? "border-live text-live" : "border-line-strong text-muted")}
+    >
+      {live && <span aria-hidden="true" className="size-1.5 rounded-full bg-live" />}
+      {live ? `Trực tiếp · ${fmtTime(q.updated)}` : rt.note}
+    </span>
+  );
+}
+
+export function LiveQuote({ rt, symbol, compact = false }: { rt: RealtimeBar | null; symbol?: string; compact?: boolean }) {
+  const q = rt?.quote ?? null;
+  const flash = useFlash(q?.price ?? null);
+  if (!rt || !q) return null;
+  const t = tone(q);
+  const label = `Giá khớp ${fmtPrice(q.price)}${q.change != null ? `, ${changeText(q).replace(/[▲▼] /, "")} so với tham chiếu` : ""}`;
+
+  if (compact) {
+    return (
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]" aria-label={label} role="group">
+        <span key={flash.key} className={cx("rounded px-1 font-mono text-lg font-semibold tabular-nums", t, flash.cls)}>{fmtPrice(q.price)}</span>
+        <span className={cx("font-mono tabular-nums", t)}>{changeText(q)}</span>
+        <span className="text-muted">KL <span className="font-mono text-fg tabular-nums">{fmtVolume(q.volume)}</span></span>
+        <Badge rt={rt} q={q} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-1.5" aria-label={label} role="group">
+      <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
+        {symbol && <span className="text-[15px] font-semibold text-fg">{symbol}</span>}
+        <span key={flash.key} className={cx("rounded-md px-1.5 font-mono text-2xl font-semibold tabular-nums", t, flash.cls)}>{fmtPrice(q.price)}</span>
+        <span className={cx("font-mono text-sm tabular-nums", t)}>{changeText(q)}</span>
+        <Badge rt={rt} q={q} />
+      </div>
+      <div className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-muted">
+        {q.qty != null && (
+          <span title={q.side === "buy" ? "Mua chủ động" : q.side === "sell" ? "Bán chủ động" : undefined}>
+            KL khớp <span className={cx("font-mono tabular-nums", q.side === "buy" ? "text-pos" : q.side === "sell" ? "text-neg" : "text-fg")}>{fmtInt(q.qty)}</span>
+          </span>
+        )}
+        <span>Tổng KL <span className="font-mono text-fg tabular-nums">{fmtVolume(q.volume)}</span></span>
+        {q.value != null && <span>Tổng GT <span className="font-mono text-fg tabular-nums">{fmtBillion(q.value)}</span></span>}
+        {q.ref != null && <span>TC <span className="font-mono text-event tabular-nums">{fmtPrice(q.ref)}</span></span>}
+      </div>
+    </div>
+  );
+}
