@@ -125,4 +125,37 @@ Câu hỏi cho công ty chứng khoán và luật sư (#48):
 
 Nếu câu trả lời là không được phép, phương án dự phòng là hợp đồng dữ liệu (D hoặc E).
 
+### Phản hồi của DNSE về OAuth
+
+DNSE trả lời bằng văn bản (ghi nhận 25/11/2026): hiện chưa ra mắt tính năng liên kết đối tác qua OAuth OpenAPI; khi sản phẩm chính thức hoạt động, DNSE sẽ thông báo cho khách hàng.
+
+Quyết định của người dùng (25/11/2026): **không lấy dữ liệu thị trường bằng token OAuth của khách hàng.** #47 chuyển sang không làm; câu hỏi 1–3 ở trên không còn cần hỏi. Hai hướng đang xem:
+
+| Hướng | Cách làm | Việc cần làm trước |
+|---|---|---|
+| Tài khoản của chủ hệ thống | Dùng khóa market data của chủ hệ thống (như `WYCKOFF_DNSE_MD_*` hiện nay) để lấy dữ liệu cho mọi người dùng | Xin DNSE cho phép bằng văn bản; hỏi thêm Sở giao dịch (HOSE, HNX) nếu việc hiển thị lại cần giấy phép phân phối dữ liệu của Sở |
+| API của bên thứ ba | Nhà cung cấp dữ liệu có hợp đồng (phương án D) hoặc mua trực tiếp từ Sở (E) | Hỏi theo [Câu hỏi gửi nhà cung cấp](#câu-hỏi-gửi-nhà-cung-cấp), so phí và điều khoản hiển thị lại |
+
+Câu hỏi cho DNSE với hướng tài khoản của chủ hệ thống:
+
+1. Dữ liệu lấy bằng khóa market data của một khách hàng có được hiển thị cho người dùng khác của ứng dụng (giá, khối lượng, biểu đồ) không? Có khác khi chỉ hiển thị kết quả tính (nhãn giai đoạn, sự kiện) không?
+2. Có được lưu lịch sử giá trên server riêng không, và có giới hạn số người dùng hay tần suất gọi không?
+3. Có cần thỏa thuận đối tác hay giấy phép từ Sở giao dịch không? Điều kiện và phí?
+
+Câu hỏi 4 ở trên (dịch vụ thu phí có bị xem là tư vấn đầu tư) và Nghị định 13/2023 vẫn thuộc #48.
+
+### Hướng chọn: MVP nội bộ rồi hợp tác với DNSE
+
+Người dùng chọn ngày 25/11/2026:
+
+1. **Giữ MVP nội bộ.** Không công khai dữ liệu; chỉ nhóm phát triển dùng, phải đăng nhập (thêm Cloudflare Access khi dựng xong môi trường Azure). Các tính năng mở cho người ngoài vẫn tắt: chơi thử `WYCKOFF_TRIAL` (#88), thu tiền thật `WYCKOFF_PAYMENTS_LIVE` (#35), mã mời chỉ cấp cho người trong nhóm.
+2. **Xong MVP thì đề xuất hợp tác với DNSE (#91).** Bước đầu là chương trình cộng tác viên, tiếp thị liên kết (cùng hướng link giới thiệu của #87, chuyển từ mạng Accesstrade, Adpia sang ký trực tiếp với DNSE). Sau đó xin vào chương trình đối tác phát triển hệ sinh thái để được cấp market data hiển thị công khai.
+3. **Dự phòng:** DNSE không đồng ý thì dùng API bên thứ ba có hợp đồng (phương án D, E).
+
+Câu hỏi đưa vào đề xuất gửi DNSE, ngoài ba câu ở mục trên:
+
+1. Nhóm phát triển vài người cùng xem dữ liệu lấy bằng khóa market data của chủ hệ thống trong giai đoạn MVP có nằm trong điều khoản Open API không?
+2. Chương trình đối tác hệ sinh thái có cấp quyền hiển thị dữ liệu cho người dùng không có tài khoản DNSE không? Điều kiện (số khách mở tài khoản, phí, hợp đồng) là gì?
+3. Đối tác có được dùng tên, logo DNSE trên ứng dụng không?
+
 Quyết định chọn nguồn và ký hợp đồng thuộc về người dùng.

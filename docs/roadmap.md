@@ -1,6 +1,6 @@
 # Roadmap
 
-Cập nhật: 22/11/2026.
+Cập nhật: 25/11/2026.
 
 Mỗi tính năng một dòng; thiết kế và kết quả để ở file riêng rồi dẫn link. PR hoàn thành tính năng nào thì chuyển dòng đó sang mục Đã xong, ghi ngày hoàn thành và link PR.
 
@@ -10,13 +10,15 @@ Công sức (S, M, L) là ước lượng sơ bộ, chưa thiết kế chi tiế
 
 ## Giai đoạn dự án
 
-Chốt ngày 11/11/2026. **Hiện tại: giai đoạn 1.**
+Chốt ngày 11/11/2026, sửa ngày 25/11/2026 theo phản hồi của DNSE (#48). **Hiện tại: giai đoạn 1.**
+
+Từ 25/11/2026 dự án giữ ở trạng thái MVP nội bộ: không công khai dữ liệu, chỉ chia sẻ trong nhóm phát triển. Xong MVP thì đề xuất hợp tác với DNSE (#91), trước là cộng tác viên, tiếp thị liên kết, sau là chương trình đối tác phát triển hệ sinh thái, để được cấp market data hiển thị công khai cho người dùng.
 
 | Giai đoạn | Mục tiêu | Nguồn dữ liệu | Điều kiện để chuyển tiếp |
 |---|---|---|---|
 | 1. Phát triển nội bộ | Làm các tính năng và kiểm tra chúng chạy đúng, kể cả tài khoản, gói đăng ký, phân quyền. Chỉ chủ hệ thống dùng; thanh toán chỉ chạy chế độ thử (sandbox) | `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống (từ 11/11/2026; trước đó VCI, KBS qua `vnstock` 5) | Các tính năng cần cho thử nghiệm đã chạy được; đã triển khai lên VPS |
-| 2. Thử nghiệm | Kiểm chứng dữ liệu và hệ thống với nguồn của công ty chứng khoán (#46); nhóm nhỏ dùng thử, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; có kết luận pháp lý (#48); xong các mục bảo mật #23, #78–#82 |
-| 3. Thương mại | Mở đăng ký, thu phí | Dữ liệu lấy qua OAuth của công ty chứng khoán bằng tài khoản của từng người dùng (#47), nếu kết luận pháp lý cho phép; nếu không, hợp đồng dữ liệu | – |
+| 2. Thử nghiệm | Hoàn thành MVP và kiểm chứng dữ liệu với nguồn của công ty chứng khoán (#46); chỉ nhóm phát triển dùng, không công khai dữ liệu, không thu phí | Developer API của công ty chứng khoán, đăng ký bằng tài khoản của chủ hệ thống | Dữ liệu khớp với `vnstock` hoặc đã xử lý chênh lệch; MVP xong; đã gửi đề xuất hợp tác với DNSE (#91); xong các mục bảo mật #23, #78–#82 |
+| 3. Thương mại | Mở đăng ký, thu phí | Market data DNSE cấp qua chương trình đối tác (#91), được phép hiển thị công khai. Không lấy dữ liệu bằng token OAuth của người dùng (DNSE chưa có OAuth cho đối tác, #48). Nếu DNSE không đồng ý: API của bên thứ ba có hợp đồng | DNSE đồng ý bằng văn bản cho hiển thị dữ liệu, hoặc đã ký hợp đồng dữ liệu khác; có kết luận pháp lý (#48) |
 
 Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](data-source.md).
 
@@ -126,8 +128,9 @@ Chưa làm trong giai đoạn 1. Xem [Giai đoạn dự án](#giai-đoạn-dự-
 | # | Tính năng | Nội dung | Giai đoạn | Công sức | Phụ thuộc |
 |---|---|---|---|---|---|
 | 46 | Đối chiếu dữ liệu với công ty chứng khoán | Fetcher đã chuyển sang `vnstock` 6 (DNSE, dự phòng SSI) ngày 11/11/2026. Từ 20/11/2026 lấy giá ngày thẳng từ DNSE `/price/ohlc` bằng khóa market data, `vnstock` chỉ dự phòng; đã so 19 mã và VNINDEX: giá đã điều chỉnh, khớp `cache/` từ 08/2023 ([số đo](data-source.md#nguồn-dnse-trực-tiếp), `scripts/check_dnse_data.py`). Còn lại: gỡ `vnstock` sau hai tuần chạy ổn; so OHLCV, giá điều chỉnh, VN-Index với `cache/` cũ tải bằng VCI, KBS (`scripts/check_vnstock.py --compare-cache`), báo chênh lệch và ảnh hưởng tới swing, range, sự kiện | 2 | M | #21 |
-| 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: lấy dữ liệu qua OAuth của người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). Không phải việc code | 2 | – | – |
-| 47 | Dữ liệu qua OAuth của công ty chứng khoán | Người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó; token mã hóa như #21. Chỉ làm khi #48 kết luận được phép | 3 | L | #34, #46, #48 |
+| 48 | Đánh giá pháp lý | Ý kiến luật sư và trao đổi với công ty chứng khoán: nguồn dữ liệu thị trường cho người dùng, dịch vụ thu phí có bị xem là tư vấn đầu tư chứng khoán không, Nghị định 13/2023 về dữ liệu cá nhân ([câu hỏi](data-source.md#giai-đoạn-3-oauth-của-công-ty-chứng-khoán)). DNSE trả lời bằng văn bản (ghi nhận 25/11/2026): chưa có liên kết đối tác qua OAuth OpenAPI, sẽ báo khi ra mắt, nên bỏ hướng lấy dữ liệu bằng token OAuth (#47). Hướng chọn ngày 25/11/2026: giữ MVP nội bộ, xong thì xin dữ liệu qua hợp tác với DNSE (#91); dự phòng là API bên thứ ba có hợp đồng. Còn hỏi luật sư: hoa hồng tiếp thị liên kết có bị xem là môi giới không (cùng câu hỏi của #87), dịch vụ thu phí, Nghị định 13/2023 ([phản hồi và hướng mới](data-source.md#phản-hồi-của-dnse-về-oauth)). Không phải việc code | 2 | – | – |
+| 47 | Dữ liệu qua OAuth của công ty chứng khoán | **Không làm** (25/11/2026): DNSE chưa có liên kết đối tác qua OAuth OpenAPI (#48). Ý tưởng cũ: người dùng đăng nhập công ty chứng khoán bằng OAuth, hệ thống lấy dữ liệu bằng token của chính người đó. Xem lại khi DNSE thông báo ra mắt | 3 | L | #48 |
+| 91 | Hợp tác với DNSE | Sau khi xong MVP: gửi DNSE đề xuất tham gia chương trình cộng tác viên, tiếp thị liên kết, rồi xin vào chương trình đối tác phát triển hệ sinh thái để được cấp market data hiển thị công khai cho người dùng ([đề xuất](data-source.md#hướng-chọn-mvp-nội-bộ-rồi-hợp-tác-với-dnse)). Hồ sơ gồm bản demo MVP, mô tả cách dùng dữ liệu, cam kết không khuyến nghị mua bán. Không phải việc code; chủ hệ thống tự liên hệ | 2 | – | #48, #87 |
 | 79 | Quản lý phiên và nhật ký bảo mật | Danh sách phiên đang đăng nhập (thiết bị, IP, lần dùng cuối), đăng xuất từ xa, phiên admin ngắn hơn. Nhật ký sự kiện bảo mật không chứa bí mật: đăng nhập, sai mật khẩu, đổi mật khẩu, bật tắt hai lớp, kết nối DNSE, đặt lệnh; email báo khi đăng nhập từ thiết bị mới. Người dùng xem được nhật ký của mình | 2 | M | – |
 | 80 | Quét bảo mật tự động | Thêm vào CI và `scripts/check.py`: `pip-audit`, `npm audit`, quét bí mật lỡ commit (gitleaks), quét image (Trivy), phân tích mã tĩnh (CodeQL hoặc Semgrep); Dependabot cho dependency. Lỗi mức cao thì check đỏ. Thêm lớp review bảo mật bằng Claude, không thay các công cụ quét trên: trên máy chạy `/security-review` trước khi push; trên GitHub một workflow dùng Claude Code GitHub Action review phần diff của mỗi PR vào `main` và ghi kết quả thành comment, không chặn merge (kết quả không tất định, có thể báo nhầm). Trọng tâm là bất biến riêng của dự án: thiếu `for_user` hay kiểm tra admin, token hoặc số lượng, giá vốn lọt vào log hay tin Telegram, thao tác ra ngoài thiếu `{confirm: true}`. Cần `ANTHROPIC_API_KEY` trong Secrets của repo, tốn tiền API mỗi PR | 2 | S | – |
 | 81 | Hạ tầng production | Môi trường production tách khỏi staging, subscription trả phí thay Azure for Students. Postgres không có IP công khai (private endpoint), VM không mở SSH ra Internet (Bastion hoặc just-in-time), WAF và giới hạn tần suất ở Cloudflare cho route công khai. Sao lưu mã hóa, diễn tập khôi phục định kỳ; giám sát và cảnh báo khi lỗi 5xx tăng, dịch vụ ngừng hay đăng nhập bất thường | 3 | L | #21, #79 |
