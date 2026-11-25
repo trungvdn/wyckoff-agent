@@ -11,12 +11,13 @@ from datetime import date, datetime
 from typing import Any, Callable, Literal
 
 from fastapi import APIRouter, HTTPException, Response
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
+from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import MAX_RULES, AccountClosed, Balance, Order, OrderNotFound, OrderRejected, PaperStore
 from wyckoff.portfolio import Rule
@@ -33,6 +34,13 @@ class PaperOrderBody(BaseModel):
     kind: Literal["LO", "ATO", "ATC"] = "LO"
     price: float | None = Field(default=None, gt=0, lt=10_000)      # nghìn đồng; ATO, ATC để trống
     quantity: int = Field(gt=0, le=MAX_QTY)
+    tag: str | None = Field(default=None, max_length=32)     # lý do vào lệnh (wyckoff/paper/reasons.py), không bắt buộc
+
+    @model_validator(mode="after")
+    def _tag_of_side(self) -> "PaperOrderBody":
+        if not valid_tag(self.side, self.tag):
+            raise ValueError("Lý do vào lệnh không hợp lệ.")
+        return self
 
 
 class PaperConfirm(BaseModel):
@@ -63,7 +71,7 @@ def _quote_dict(q: Quote) -> dict[str, Any]:
 
 
 def _order_dict(o: Order) -> dict[str, Any]:
-    return {**asdict(o), "remaining": o.remaining}
+    return {**asdict(o), "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None}
 
 
 def summary(bal: Balance, capital: int, closes: Callable[[str], float | None]) -> dict[str, Any]:
@@ -149,7 +157,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "config": {"fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct, "liquidity_pct": cfg.liquidity_pct,
                            "max_open_orders": cfg.max_open_orders, "settle_days": cfg.settle_days,
-                           "settle_time": cfg.settle_time, "capital_vnd": cfg.capital_vnd}}
+                           "settle_time": cfg.settle_time, "capital_vnd": cfg.capital_vnd,
+                           "reason_tags": tag_catalog()}}
 
     @r.get("/api/paper/quote/{symbol}")
     def paper_quote(symbol: str, kind: Literal["LO", "ATO", "ATC"] = "LO") -> dict[str, Any]:
@@ -172,7 +181,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         q = get_quote(clean_symbol(body.symbol), body.kind)
         mine, now = my_store(account), clock()
         try:
-            o = mine.place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity, ref_k=q.ref_k, now=now)
+            o = mine.place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity, ref_k=q.ref_k, now=now,
+                           tag=body.tag)
         except OrderRejected as exc:
             raise HTTPException(422, str(exc)) from None
         except AccountClosed as exc:
@@ -209,7 +219,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         realized = [{"symbol": s, "realized_vnd": p.realized_vnd} for s, p in sorted(bal.positions.items())
                     if p.realized_vnd]
         return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in mine.fills()],
-                "realized": realized, "realized_total": sum(x["realized_vnd"] for x in realized)}
+                "realized": realized, "realized_total": sum(x["realized_vnd"] for x in realized),
+                "reasons": mine.reason_stats()}
 
     @r.post("/api/paper/reset")
     def paper_reset(body: PaperConfirm) -> dict[str, Any]:

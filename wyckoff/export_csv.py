@@ -12,6 +12,7 @@ import io
 from typing import Any, Iterable
 
 from wyckoff.fmt import vn_num
+from wyckoff.paper.reasons import tag_label
 
 SIDE_TEXT = {"profit": "Chốt lãi", "loss": "Chốt lỗ"}
 STATUS_TEXT = {"holding": "Đang giữ", "waiting": "Chưa có phiên", "sold": "Đã chốt", "error": "Lỗi dữ liệu"}
@@ -122,7 +123,7 @@ PAPER_STATUS = {"pending": "Chờ khớp", "filled": "Khớp hết", "partial": 
 PAPER_REASON = {"canceled": "hủy giữa phiên", "locked": "giá ở trần hoặc sàn cả phiên", "expired": "hết phiên",
                 "no_data": "thiếu dữ liệu khớp", "reset": "đặt lại vốn"}
 PAPER_ORDERS_HEADER = ["Ngày đặt", "Giờ đặt", "Phiên", "Mã", "Sàn", "Chiều", "Loại lệnh", "Giá đặt (nghìn đồng)",
-                       "Khối lượng", "Đã khớp", "Trạng thái", "Lý do"]
+                       "Khối lượng", "Đã khớp", "Trạng thái", "Lý do", "Lý do vào lệnh"]
 PAPER_FILLS_HEADER = ["Phiên", "Giờ khớp", "Mã", "Chiều", "Khối lượng", "Giá khớp (nghìn đồng)", "Giá trị (đồng)",
                       "Phí (đồng)", "Thuế (đồng)", "Về tài khoản"]
 
@@ -139,7 +140,8 @@ def paper_orders_csv(orders: list[Any]) -> bytes:
         out.append([day(o.placed_at), _clock(o.placed_at), day(o.session_date), o.symbol, o.exchange,
                     PAPER_SIDE.get(o.side, o.side), o.kind, num(o.price) if o.price is not None else "",
                     num(o.quantity, 0), num(o.filled, 0), status,
-                    PAPER_REASON.get(o.reason or "", "") if o.status != "filled" else ""])
+                    PAPER_REASON.get(o.reason or "", "") if o.status != "filled" else "",
+                    tag_label(o.side, o.tag) if getattr(o, "tag", None) else ""])
     return to_csv(PAPER_ORDERS_HEADER, out)
 
 

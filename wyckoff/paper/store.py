@@ -19,6 +19,7 @@ from typing import Any, Iterable, Iterator
 from wyckoff.db import Conn, Database, sql_step
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import MinuteBar, OrderSpec, match_order
+from wyckoff.paper.reasons import reason_stats, valid_tag
 from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.portfolio import Rule
@@ -129,6 +130,8 @@ MIGRATIONS = [
                  amount BIGINT NOT NULL,
                  created TEXT NOT NULL,
                  PRIMARY KEY (account_id, symbol, ex_day))"""),
+    sql_step(4, "đầu tư giả lập: lý do vào lệnh (#85)",
+             "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS reason_tag TEXT"),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -138,7 +141,7 @@ RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 
 OPEN = "pending"
 ORDER_COLS = ("id, account_id, symbol, exchange, side, kind, price, quantity, filled, status, reason, ref_price, "
-              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at")
+              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag")
 
 
 class OrderRejected(ValueError):
@@ -204,6 +207,7 @@ class Order:
     placed_at: str
     canceled_at: str | None
     closed_at: str | None
+    tag: str | None = None          # lý do vào lệnh do người dùng chọn (`wyckoff/paper/reasons.py`)
 
     @property
     def remaining(self) -> int:
@@ -264,7 +268,7 @@ def _dt(s: str) -> datetime:
 
 def _order(r: Any) -> Order:
     return Order(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6]), int(r[7]),
-                 int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18])
+                 int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19])
 
 
 def _fill(r: Any) -> FillRow:
@@ -435,9 +439,12 @@ class PaperStore:
     # ------------------------------------------------------------------ lệnh
 
     def place(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
-              ref_k: float, now: datetime) -> Order:
+              ref_k: float, now: datetime, tag: str | None = None) -> Order:
         """Kiểm tra và nhận lệnh. `ref_k`: giá tham chiếu của phiên áp dụng (đóng cửa phiên trước, giá thật).
+        `tag`: lý do vào lệnh (`reasons.BUY_TAGS` / `SELL_TAGS` theo chiều), không bắt buộc.
         Không qua kiểm tra thì `OrderRejected` (kèm từng dòng kiểm tra)."""
+        if not valid_tag(side, tag):
+            raise ValueError("Lý do vào lệnh không hợp lệ.")
         symbol, exchange = symbol.upper(), exchange.upper()
         session = session_for(now, exchange, kind, self.holidays)
         issue = self._window_issue(session.day)
@@ -455,10 +462,10 @@ class PaperStore:
             floor_k, ceiling_k = price_band(ref_k, exchange)
             oid = c.insert(
                 "INSERT INTO paper_orders (account_id, user_key, symbol, exchange, side, kind, price, quantity, status, "
-                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (acc.id, self.user, symbol, exchange, side, kind, price_k if kind == "LO" else None, quantity, OPEN,
-                 ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now)))
+                 ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now), tag))
             return self._get(c, oid)
 
     def _window_issue(self, day: date) -> str | None:
@@ -534,6 +541,16 @@ class PaperStore:
                              "session_date, available_at FROM paper_fills WHERE account_id = ? ORDER BY id",
                              (acc.id,)).fetchall()
         return [_fill(r) for r in rows]
+
+    def reason_stats(self) -> dict[str, Any]:
+        """Lãi lỗ đã chốt theo lý do của lệnh mua, khớp FIFO (`reasons.reason_stats`), tài khoản đang xem."""
+        with self._connect() as c:
+            acc = self._account(c, datetime.now(TZ), create=False)
+            if acc is None:
+                return reason_stats({}, [], [])
+            tags = {int(r[0]): r[1] for r in c.execute("SELECT id, reason_tag FROM paper_orders WHERE account_id = ? "
+                                                       "AND side = 'buy' AND filled > 0", (acc.id,)).fetchall()}
+        return reason_stats(tags, self.fills(), self.rights())
 
     def ledger(self) -> list[dict[str, Any]]:
         with self._connect() as c:

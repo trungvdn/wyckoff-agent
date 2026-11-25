@@ -199,13 +199,38 @@ Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluat
 - Cảnh báo dùng công tắc "Vị thế giả định đạt quy tắc"; mỗi quy tắc báo một lần cho mỗi lần nắm giữ ([alerts.md](alerts.md#đầu-tư-giả-lập-85)).
 - Code: `wyckoff/paper/exits.py` (`rule_rows`, `unalerted`), route `/api/paper/rules*`, `web/components/paper/PaperRules.tsx`.
 
+## Form đặt lệnh
+
+Nâng cấp ngày 24/11/2026 để người mới đỡ nhầm. Mọi kiểm tra vẫn ở server; form chỉ hiển thị.
+
+- **Quy đổi giá:** dưới ô giá có dòng `= 20.400 đ/cp · Giá trị lệnh: 2.040.000 đ (chưa gồm phí)`. ATO, ATC tạm tính theo giá tham chiếu. Tiền phong tỏa gồm phí do server tính khi bấm Kiểm tra lệnh.
+- **Gợi ý giá:** chữ mờ trong ô giá là đóng cửa phiên mới nhất (`last_close` của báo giá). Nằm ngoài biên độ phiên áp dụng thì lấy giá tham chiếu.
+- **Giá ngoài trần sàn:** ô giá viền đỏ, dòng `Cao hơn giá trần 28,90.` kèm nút Đặt bằng giá trần (dưới sàn tương tự). Nút Đặt lệnh khóa tới khi giá về trong biên độ. Form không tự sửa số người dùng nhập.
+- **Thuật ngữ:** dấu (?) cạnh Loại lệnh, Giá, Lô 100, Tham chiếu, Trần, Sàn, Sức mua, Khả dụng, Chờ về, Phong tỏa, Giá vốn, Đã chốt, Phí + thuế, Lý do vào lệnh. Rê chuột hoặc bấm để mở, Esc hoặc bấm ra ngoài để đóng (`components/ui/HelpTip.tsx`, nội dung ở `components/paper/glossary.tsx`).
+- **Nút Mua, Bán:** tô màu đặc (Mua `pos`, Bán `neg`); nút chưa chọn mờ đi.
+
+## Lý do vào lệnh
+
+Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắt buộc (mặc định Không ghi). Nhãn cố định ở `wyckoff/paper/reasons.py`, server từ chối nhãn sai chiều (422).
+
+| Chiều | Nhãn |
+|---|---|
+| Mua | Mua theo hỗ trợ Wyckoff, Mua tích sản, Tập đặt lệnh, Mua thử nghiệm, Khác |
+| Bán | Chốt lãi, Cắt lỗ, Bán theo quy tắc, Tập đặt lệnh, Khác |
+
+- Lưu ở cột `paper_orders.reason_tag` (migration `paper` số 4). Lệnh trả `tag`, `tag_label`; Sổ lệnh hiện nhãn dưới chiều lệnh; CSV sổ lệnh thêm cột Lý do vào lệnh.
+- Tab Lịch sử có thẻ **Kết quả theo lý do vào lệnh**: mỗi lý do của lệnh mua có số lệnh mua đã khớp, số lệnh đã bán (một phần hoặc hết), lãi lỗ đã chốt, số lệnh có lãi.
+- Lãi lỗ gán theo FIFO: phần bán khớp vào lô mua cũ nhất trước, có phí mua, phí bán, thuế bán; tiền bù điều chỉnh quyền chia đều theo cổ phiếu vào các lô đang mở. Tổng có thể lệch nhẹ so với lãi lỗ đã chốt theo giá vốn bình quân, thẻ có ghi chú.
+- Dưới 5 lệnh mua đã bán thì thẻ ghi "chưa đủ để kết luận". Thẻ chỉ mô tả kết quả của chính người dùng, không xếp hạng, không gợi ý.
+- Lý do là dữ liệu riêng: không gửi LLM, không vào bảng giải đấu.
+
 ## Xuất CSV
 
 Nút Xuất CSV ở tab Sổ lệnh và ở thẻ Lệnh đã khớp của tab Lịch sử, cùng định dạng với #66 (UTF-8 có BOM, `;`, số kiểu `1.725,36`, ngày `24/11/2026`; [forward-test.md](forward-test.md#xuất-csv)). Chỉ tài khoản ảo đang mở của người đăng nhập; tên file không có dữ liệu.
 
 | File | Cột |
 |---|---|
-| `dau-tu-gia-lap-so-lenh-<ngày>.csv` | Ngày đặt, Giờ đặt, Phiên, Mã, Sàn, Chiều, Loại lệnh, Giá đặt (nghìn đồng), Khối lượng, Đã khớp, Trạng thái, Lý do |
+| `dau-tu-gia-lap-so-lenh-<ngày>.csv` | Ngày đặt, Giờ đặt, Phiên, Mã, Sàn, Chiều, Loại lệnh, Giá đặt (nghìn đồng), Khối lượng, Đã khớp, Trạng thái, Lý do, Lý do vào lệnh |
 | `dau-tu-gia-lap-lenh-khop-<ngày>.csv` | Phiên, Giờ khớp, Mã, Chiều, Khối lượng, Giá khớp (nghìn đồng), Giá trị, Phí, Thuế (đồng), Về tài khoản |
 
 ## Đo lường
