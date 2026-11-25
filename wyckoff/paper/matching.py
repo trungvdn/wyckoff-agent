@@ -41,6 +41,7 @@ class OrderSpec:
     quantity: int                  # khối lượng còn phải khớp
     not_before: datetime           # chỉ xét nến bắt đầu từ mốc này (LO)
     cancel_at: datetime | None = None   # lúc người dùng hủy: chỉ xét nến bắt đầu trước phút hủy
+    resting: bool = False          # lệnh đã nằm chờ (khớp trong phiên qua WebSocket tới `not_before`): không khớp chủ động
 
 
 @dataclass(frozen=True)
@@ -97,7 +98,7 @@ def match_order(order: OrderSpec, bars: Iterable[MinuteBar], *, floor_k: float, 
         raise ValueError("Lệnh LO cần giá")
     limit = to_vnd(order.price_k)
     fills: list[Fill] = []
-    first = True
+    first = not order.resting
     for bar in day:
         if remaining <= 0:
             break

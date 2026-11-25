@@ -20,6 +20,7 @@ import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
 import { PaperTicket } from "./PaperTicket";
+import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
@@ -116,6 +117,12 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
     getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
     setTick((t) => t + 1);
   }, [account]);
+  // Khớp trong phiên (#85 giai đoạn 2): hỏi lại mỗi 3 giây khi còn lệnh chờ; có lệnh khớp thêm thì vẽ lại dấu khớp
+  const applyLive = useCallback((next: PaperOverview, filled: boolean) => {
+    setData(next);
+    if (filled) setTick((t) => t + 1);
+  }, []);
+  const notices = useLiveFills(data, applyLive, account);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -160,12 +167,20 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <div>
           <h1 className="m-0 text-lg font-semibold">{d.contest ? d.contest.name : "Đầu tư giả lập"}</h1>
           <p className="m-0 text-sm text-muted">
-            Tiền ảo, khớp sau phiên theo giá khớp thật từng phút từ lúc đặt lệnh. Cổ phiếu và tiền bán về lúc {d.config.settle_time} ngày T+{d.config.settle_days}.
+            {d.live_matching
+              ? "Tiền ảo, lệnh LO khớp ngay trong phiên theo từng lệnh khớp thật từ lúc đặt; ATO, ATC khớp sau phiên."
+              : "Tiền ảo, khớp sau phiên theo giá khớp thật từng phút từ lúc đặt lệnh."}{" "}
+            Cổ phiếu và tiền bán về lúc {d.config.settle_time} ngày T+{d.config.settle_days}.
           </p>
         </div>
         {!d.contest && <Button variant="ghost" onClick={() => setResetting(true)}>Đặt lại vốn</Button>}
       </div>
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+      <div role="status" aria-live="polite" className={cx("flex flex-col gap-1.5", notices.length === 0 && "hidden")}>
+        {notices.map((n) => (
+          <p key={n.key} className="m-0 rounded-md bg-pos-soft px-3 py-2 text-sm text-pos">{n.text}</p>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3 wide:grid-cols-4">
         <Stat label="Tổng tài sản" value={fmtMillion(d.total)} sub={`Vốn ${fmtMillion(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMillion(d.pnl_vnd, true)} sub={fmtPct2(d.pnl_pct)} tone={tone(d.pnl_vnd)} />

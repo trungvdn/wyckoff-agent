@@ -8,17 +8,20 @@
 
 Trạng thái lệnh: `pending` (chờ khớp; có `canceled_at` là chờ hủy), `filled`, `partial` (khớp một phần, phần còn lại
 hết hạn hoặc đã hủy), `expired`, `canceled`. Lệnh trong ngày: job sau phiên (`settle_session`) chốt mọi lệnh của phiên.
+
+Khớp trong phiên (giai đoạn 2, `wyckoff/paper/live.py`): lệnh LO được khớp theo từng tick qua `apply_live`; `live_until`
+là mốc cuối luồng tick đã xét liên tục, job sau phiên chỉ khớp phần còn lại bằng nến phút từ sau mốc đó.
 """
 from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
-from typing import Any, Iterable, Iterator
+from datetime import date, datetime, time, timedelta
+from typing import Any, Callable, Iterable, Iterator
 
 from wyckoff.db import Conn, Database, sql_step
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
-from wyckoff.paper.matching import MinuteBar, OrderSpec, match_order
+from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
 from wyckoff.paper.reasons import reason_stats, valid_tag
 from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd
 from wyckoff.paper.settings import PaperConfig
@@ -134,6 +137,8 @@ MIGRATIONS = [
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS reason_tag TEXT"),
     sql_step(5, "đầu tư giả lập: sửa lệnh, lệnh mới nối với lệnh bị sửa (#85)",
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS replaces BIGINT"),
+    sql_step(6, "đầu tư giả lập: mốc khớp trong phiên qua WebSocket (#85 giai đoạn 2)",
+             "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS live_until TEXT"),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -143,7 +148,8 @@ RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 
 OPEN = "pending"
 ORDER_COLS = ("id, account_id, symbol, exchange, side, kind, price, quantity, filled, status, reason, ref_price, "
-              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag, replaces")
+              "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag, replaces, "
+              "live_until")
 
 
 class OrderRejected(ValueError):
@@ -215,6 +221,7 @@ class Order:
     closed_at: str | None
     tag: str | None = None          # lý do vào lệnh do người dùng chọn (`wyckoff/paper/reasons.py`)
     replaces: int | None = None     # lệnh bị sửa (`PaperStore.modify`): KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp
+    live_until: str | None = None   # khớp trong phiên (giai đoạn 2): luồng tick đã xét liên tục tới mốc này
 
     @property
     def remaining(self) -> int:
@@ -276,7 +283,7 @@ def _dt(s: str) -> datetime:
 def _order(r: Any) -> Order:
     return Order(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6]), int(r[7]),
                  int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19],
-                 None if r[20] is None else int(r[20]))
+                 None if r[20] is None else int(r[20]), r[21])
 
 
 def _fill(r: Any) -> FillRow:
@@ -302,6 +309,23 @@ def _target(c: Conn, o: Order) -> int | None:
         prior += int(r[0])
         prev = None if r[2] is None else int(r[2])
     return o.quantity - prior
+
+
+def _resume(o: Order) -> tuple[datetime, bool]:
+    """Nến phút job sau phiên được xét cho lệnh: từ `not_before`, hoặc từ phút sau `live_until` khi luồng tick đã khớp
+    trong phiên tới mốc đó (lệnh đã nằm chờ nên không khớp chủ động ở nến đầu)."""
+    start = _dt(o.not_before)
+    if o.live_until is None:
+        return start, False
+    after = _dt(o.live_until).replace(second=0, microsecond=0) + timedelta(minutes=1)
+    return max(start, after), True
+
+
+def _closed_by_user(o: Order, modified: bool) -> tuple[str, str | None]:
+    """Trạng thái khi người dùng hủy (hoặc sửa) phần chưa khớp: như job sau phiên chốt lệnh có `canceled_at`."""
+    if o.filled > 0:
+        return "partial", "modified" if modified else "canceled"
+    return "canceled", "modified" if modified else None
 
 
 def _lock_of(o: Order, cfg: PaperConfig) -> int:
@@ -539,9 +563,10 @@ class PaperStore:
             raise OrderNotFound(oid)
         return _order(r)
 
-    def cancel(self, order_id: int, now: datetime) -> Order:
+    def cancel(self, order_id: int, now: datetime, *, live: bool | Callable[[Order], bool] = False) -> Order:
         """Hủy lệnh chờ. Trước phiên áp dụng thì hủy ngay, mở phong tỏa. Trong hoặc sau phiên thì ghi lúc hủy: job
-        sau phiên chỉ giữ phần khớp trước lúc hủy, rồi mới mở phong tỏa phần còn lại."""
+        sau phiên chỉ giữ phần khớp trước lúc hủy, rồi mới mở phong tỏa phần còn lại. `live`: luồng tick đang khớp lệnh
+        này trong phiên (giai đoạn 2) nên phần đã khớp tới lúc hủy đã biết: đóng lệnh ngay."""
         with self._connect(write=True) as c:
             o = self._get(c, order_id)
             c.lock(f"paper:{o.account_id}")
@@ -551,6 +576,10 @@ class PaperStore:
             if now < _dt(o.not_before):
                 c.execute("UPDATE paper_orders SET status = 'canceled', canceled_at = ?, closed_at = ? WHERE id = ?",
                           (_iso(now), _iso(now), o.id))
+            elif live(o) if callable(live) else live:
+                status, reason = _closed_by_user(o, modified=False)
+                c.execute("UPDATE paper_orders SET status = ?, reason = ?, canceled_at = ?, closed_at = ?, live_until = ? "
+                          "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             return self._get(c, order_id)
@@ -584,10 +613,12 @@ class PaperStore:
             c.lock(f"paper:{o.account_id}")
             return self._prepare_modify(c, order_id, price_k, quantity, now)[2]
 
-    def modify(self, order_id: int, price_k: float, quantity: int, now: datetime) -> Order:
+    def modify(self, order_id: int, price_k: float, quantity: int, now: datetime, *,
+               live: bool | Callable[[Order], bool] = False) -> Order:
         """Sửa giá, khối lượng của lệnh LO đang chờ, như sàn thật: hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như
         `cancel`) và đặt lệnh mới cùng mã, chiều, lý do, chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
-        `quantity` là tổng khối lượng muốn có: phần lệnh cũ khớp trước lúc sửa được trừ khi chốt sau phiên."""
+        `quantity` là tổng khối lượng muốn có: phần lệnh cũ khớp trước lúc sửa được trừ khi chốt sau phiên.
+        `live`: luồng tick đang khớp lệnh cũ (giai đoạn 2) nên lệnh cũ đóng ngay, phần đã khớp đã biết."""
         with self._connect(write=True) as c:
             o = self._get(c, order_id)
             c.lock(f"paper:{o.account_id}")
@@ -597,6 +628,10 @@ class PaperStore:
             if now < _dt(o.not_before):
                 c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'modified', canceled_at = ?, "
                           "closed_at = ? WHERE id = ?", (_iso(now), _iso(now), o.id))
+            elif live(o) if callable(live) else live:
+                status, reason = _closed_by_user(o, modified=True)
+                c.execute("UPDATE paper_orders SET status = ?, reason = ?, canceled_at = ?, closed_at = ?, live_until = ? "
+                          "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             oid = c.insert(
@@ -897,8 +932,9 @@ class PaperStore:
                              "AND status = ? ORDER BY id", (symbol.upper(), day.isoformat(), OPEN)).fetchall()
         out = []
         for o in map(_order, rows):
-            spec = OrderSpec(o.side, o.kind, o.price, o.remaining, _dt(o.not_before),
-                             _dt(o.canceled_at) if o.canceled_at else None)
+            start, resting = _resume(o)
+            spec = OrderSpec(o.side, o.kind, o.price, o.remaining, start, _dt(o.canceled_at) if o.canceled_at else None,
+                             resting)
             out.append((o, match_order(spec, bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.cfg)))
         return out
 
@@ -917,13 +953,29 @@ class PaperStore:
             c.execute("UPDATE paper_orders SET status = 'canceled', reason = 'filled_before_modify', closed_at = ? "
                       "WHERE id = ?", (_iso(now), o.id))
             return
-        spec = OrderSpec(o.side, o.kind, o.price, target - o.filled, _dt(o.not_before),
-                         _dt(o.canceled_at) if o.canceled_at else None)
+        start, resting = _resume(o)
+        spec = OrderSpec(o.side, o.kind, o.price, target - o.filled, start,
+                         _dt(o.canceled_at) if o.canceled_at else None, resting)
         result = match_order(spec, bars, floor_k=o.floor_price, ceiling_k=o.ceiling_price, cfg=self.cfg)
-        filled = o.filled
+        filled = o.filled + self._write_fills(c, o, user, result.fills)
+        modified = o.canceled_at is not None and c.execute("SELECT 1 FROM paper_orders WHERE replaces = ?",
+                                                           (o.id,)).fetchone() is not None
+        if filled >= target:
+            status, reason = "filled", None
+        elif filled > 0:
+            status, reason = "partial", ("modified" if modified else "canceled") if o.canceled_at else result.reason or "expired"
+        else:
+            status, reason = (("canceled", "modified" if modified else None) if o.canceled_at
+                              else ("expired", result.reason))
+        c.execute("UPDATE paper_orders SET filled = ?, status = ?, reason = ?, closed_at = ? WHERE id = ?",
+                  (filled, status, reason, _iso(now), o.id))
+
+    def _write_fills(self, c: Conn, o: Order, user: str, fills: Iterable[Fill]) -> int:
+        """Ghi các lần khớp của lệnh `o`: `paper_fills` và sổ cái (tiền mua hoặc bán, phí, thuế). Trả khối lượng đã ghi."""
         available = settle_at(date.fromisoformat(o.session_date), self.holidays, days=self.cfg.settle_days,
                               at=self.cfg.settle_clock)
-        for f in result.fills:
+        total = 0
+        for f in fills:
             if o.side == "buy":
                 value, fee = buy_cost_vnd(f.price_k, f.quantity, self.cfg)
                 tax = 0
@@ -940,15 +992,57 @@ class PaperStore:
             c.executemany("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount, order_id, fill_id) "
                           "VALUES (?, ?, ?, ?, ?, ?, ?)",
                           [(o.account_id, user, _iso(f.at), k, amt, o.id, fid) for k, amt in rows])
-            filled += f.quantity
-        modified = o.canceled_at is not None and c.execute("SELECT 1 FROM paper_orders WHERE replaces = ?",
-                                                           (o.id,)).fetchone() is not None
-        if filled >= target:
-            status, reason = "filled", None
-        elif filled > 0:
-            status, reason = "partial", ("modified" if modified else "canceled") if o.canceled_at else result.reason or "expired"
-        else:
-            status, reason = (("canceled", "modified" if modified else None) if o.canceled_at
-                              else ("expired", result.reason))
-        c.execute("UPDATE paper_orders SET filled = ?, status = ?, reason = ?, closed_at = ? WHERE id = ?",
-                  (filled, status, reason, _iso(now), o.id))
+            total += f.quantity
+        return total
+
+    # ------------------------------------------------------------------ khớp trong phiên (giai đoạn 2, mọi người dùng)
+
+    def live_orders(self, day: date) -> list[Order]:
+        """Lệnh LO chờ khớp của phiên `day` chưa hủy, của mọi người dùng đã đăng ký (phiên chơi thử khớp sau phiên)."""
+        with self._connect() as c:
+            rows = c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE status = ? AND kind = 'LO' "
+                             "AND session_date = ? AND canceled_at IS NULL AND user_key NOT LIKE 'trial:%' ORDER BY id",
+                             (OPEN, day.isoformat())).fetchall()
+        return [_order(r) for r in rows]
+
+    def apply_live(self, order_id: int, fills: list[Fill], now: datetime, covered: datetime | None = None) -> Order | None:
+        """Ghi các lần khớp trong phiên của một lệnh (từ luồng tick hoặc phần bù bằng nến phút) và dời `live_until` tới
+        `covered` (mặc định lần khớp cuối). Lệnh đã đóng, đã hủy thì bỏ qua và trả `None`; khối lượng không vượt phần
+        còn phải khớp (`_target`). Đủ khối lượng thì lệnh `filled`."""
+        with self._connect(write=True) as c:
+            r = c.execute("SELECT account_id, user_key FROM paper_orders WHERE id = ?", (order_id,)).fetchone()
+            if r is None:
+                return None
+            c.lock(f"paper:{int(r[0])}")
+            user = r[1]
+            o = _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (order_id,)).fetchone())
+            if o.status != OPEN or o.canceled_at is not None:
+                return None
+            target = _target(c, o)
+            if target is None:
+                return None
+            room, kept = target - o.filled, []
+            for f in sorted(fills, key=lambda x: x.at):
+                qty = min(f.quantity, room)
+                if qty <= 0:
+                    break
+                kept.append(Fill(f.at, f.price_k, qty))
+                room -= qty
+            filled = o.filled + self._write_fills(c, o, user, kept)
+            marks = [x for x in (covered, kept[-1].at if kept else None, _dt(o.live_until) if o.live_until else None) if x]
+            until = _iso(max(marks)) if marks else o.live_until
+            if filled >= target:
+                c.execute("UPDATE paper_orders SET filled = ?, status = 'filled', reason = NULL, closed_at = ?, "
+                          "live_until = ? WHERE id = ?", (filled, _iso(now), until, o.id))
+            else:
+                c.execute("UPDATE paper_orders SET filled = ?, live_until = ? WHERE id = ?", (filled, until, o.id))
+            return _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (order_id,)).fetchone())
+
+    def mark_live(self, order_ids: list[int], until: datetime) -> None:
+        """Luồng tick đã xét các lệnh tới `until` mà không có gì để khớp: dời `live_until` (không lùi)."""
+        if not order_ids:
+            return
+        stamp = _iso(until)
+        with self._connect(write=True) as c:
+            c.executemany("UPDATE paper_orders SET live_until = ? WHERE id = ? AND status = ? AND canceled_at IS NULL "
+                          "AND (live_until IS NULL OR live_until < ?)", [(stamp, i, OPEN, stamp) for i in order_ids])

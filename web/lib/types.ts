@@ -1832,6 +1832,8 @@ export interface PaperOrder {
   tag_label: string | null;
   /** Lệnh bị sửa mà lệnh này thay thế (sửa lệnh); KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp */
   replaces: number | null;
+  /** Khớp trong phiên (#85 giai đoạn 2): luồng tick đã xét lệnh liên tục tới mốc này */
+  live_until: string | null;
   /** Lệnh mới thay lệnh này khi đã sửa */
   replaced_by: number | null;
 }
@@ -1908,6 +1910,8 @@ export interface PaperOverview {
   /** Lệnh chờ và lệnh đặt, chốt hôm nay */
   orders: PaperOrder[];
   as_of: string;
+  /** Lệnh LO khớp trong phiên qua WebSocket (#85 giai đoạn 2); false thì mọi lệnh khớp sau phiên */
+  live_matching: boolean;
   config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number;
     reason_tags: Record<PaperSide, PaperReasonTag[]> };
 }

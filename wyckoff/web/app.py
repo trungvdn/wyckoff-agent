@@ -13,11 +13,12 @@ import logging
 import math
 import re
 import time
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Callable, Literal
+from typing import Any, AsyncIterator, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from fastapi import BackgroundTasks, FastAPI, HTTPException, Query, Request
@@ -65,6 +66,8 @@ from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fi
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.paper.calendar import load_holidays
+from wyckoff.paper.live import PaperLive
+from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
@@ -466,7 +469,19 @@ def create_app(settings: Settings | None = None,
     cfg = load_app_config(settings)
     store = AnalysisStore(settings, cfg, client_factory or default_client_factory(settings))
     symbol_names = load_symbols()     # tên công ty cho ô tìm cổ phiếu (#90), đọc một lần lúc dựng app
-    app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None)
+    @asynccontextmanager
+    async def lifespan(app_: FastAPI) -> AsyncIterator[None]:
+        # Khớp trong phiên (#85 giai đoạn 2): vòng chạy nền khi bật WYCKOFF_PAPER_LIVE; test dùng TestClient không `with`
+        live = getattr(app_.state, "paper_live", None)
+        task = asyncio.create_task(live.run()) if live is not None else None
+        try:
+            yield
+        finally:
+            if task is not None:
+                task.cancel()
+
+    app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
+                  lifespan=lifespan)
     app.state.store = store
     courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
     db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
@@ -1888,6 +1903,9 @@ def create_app(settings: Settings | None = None,
             app.state.realtime_hub = RealtimeHub(
                 settings.dnse_md_api_key, settings.dnse_md_api_secret, settings.dnse_md_ws_url, settings.dnse_md_base_url,
                 connect=app.state.realtime_connect, transport=app.state.realtime_transport, clock=app.state.realtime_clock)
+            live = getattr(app.state, "paper_live", None)
+            if live is not None:      # khớp trong phiên (#85 giai đoạn 2) nhận mọi lệnh khớp của `tick_extra`
+                app.state.realtime_hub.on_trade = live.on_trade
         return app.state.realtime_hub
 
     def realtime_admin(request: Request) -> str:
@@ -2068,6 +2086,23 @@ def create_app(settings: Settings | None = None,
     def paper_bars(sym: str) -> list[dict[str, Any]]:
         return store.get(sym, "1D").view["bars"]
 
+    # Khớp trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên): WYCKOFF_PAPER_LIVE=1,
+    # dùng chung kết nối của nến realtime; job sau phiên vẫn chạy để bù phần luồng tick chưa xét
+    app.state.paper_minutes = None    # test thay nến phút giả, không gọi mạng
+
+    def paper_minutes(sym: str, day: date) -> list[Any]:
+        if app.state.paper_minutes is None:
+            app.state.paper_minutes = dnse_minutes(environ={
+                "WYCKOFF_DNSE_MD_API_KEY": settings.dnse_md_api_key,
+                "WYCKOFF_DNSE_MD_API_SECRET": settings.dnse_md_api_secret,
+                "WYCKOFF_DNSE_MD_BASE_URL": settings.dnse_md_base_url})
+        fetch: MinuteSource = app.state.paper_minutes
+        return fetch(sym, day)
+
+    app.state.paper_live = (PaperLive(papers, realtime_hub, lambda: paper_clock(), paper_cfg, minutes=paper_minutes,
+                                      in_session=in_session)
+                            if settings.paper_live and realtime_ready() else None)
+
     # Giải đấu (#86, docs/contests.md): tài khoản giải dùng chung route /api/paper* qua ?account=<mã giải>
     contests = ContestStore(db, papers, load_contest_config(), paper_holidays)
     contest_rules = load_rules()
@@ -2108,7 +2143,8 @@ def create_app(settings: Settings | None = None,
         holidays=paper_holidays, bars=paper_bars, closes=lambda s: view_closes(paper_bars(s)), secdef=paper_secdef,
         throttle=throttle, current_user=current_user, clean_symbol=_symbol,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
-        sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file))
+        sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
+        live=lambda: app.state.paper_live))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:

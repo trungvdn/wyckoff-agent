@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
+from wyckoff.paper.live import PaperLive
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.settings import PaperConfig
@@ -119,10 +120,25 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  clean_symbol: Callable[[str], str], rule_bars: RuleBars, catalog: Callable[[], list[dict[str, Any]]],
                  sma_periods: tuple[int, int], check_rule: CheckRule, rule_side: Callable[[str, str | None], str],
                  csv_file: Callable[[bytes, str], Response],
-                 accounts: Callable[[], list[dict[str, Any]]] = lambda: []) -> APIRouter:
+                 accounts: Callable[[], list[dict[str, Any]]] = lambda: [],
+                 live: Callable[[], PaperLive | None] = lambda: None) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
-    Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409."""
+    Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
+    `live()`: vòng khớp trong phiên (#85 giai đoạn 2) khi đã bật, để nạp lại sổ ngay khi đặt, hủy, sửa lệnh."""
     r = APIRouter()
+
+    def live_on() -> bool:
+        """Lệnh LO của người đang đăng nhập được khớp trong phiên (phiên chơi thử vẫn khớp sau phiên)."""
+        return live() is not None and not current_user().startswith("trial:")
+
+    def covers(o: Order) -> bool:
+        engine = live()
+        return engine is not None and engine.covers(o)
+
+    def poke() -> None:
+        engine = live()
+        if engine is not None:
+            engine.poke()
 
     def closed(exc: AccountClosed) -> HTTPException:
         return HTTPException(409, str(exc))
@@ -173,6 +189,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         contest = next((a for a in accounts() if a["code"] == account), None) if account else None
         return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
+                "live_matching": live_on(),     # khớp trong phiên qua WebSocket (#85 giai đoạn 2)
                 "config": {"fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct, "liquidity_pct": cfg.liquidity_pct,
                            "max_open_orders": cfg.max_open_orders, "settle_days": cfg.settle_days,
                            "settle_time": cfg.settle_time, "capital_vnd": cfg.capital_vnd,
@@ -206,12 +223,15 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except AccountClosed as exc:
             raise closed(exc) from None
         mine.log_event("order", now)
+        poke()
         return _order_dict(o)
 
     @r.delete("/api/paper/orders/{order_id}")
     def paper_cancel(order_id: int) -> dict[str, Any]:
         try:
-            return _order_dict(my_store(None).cancel(order_id, clock()))   # lệnh tìm theo id và người dùng
+            o = my_store(None).cancel(order_id, clock(), live=covers)   # lệnh tìm theo id và người dùng
+            poke()
+            return _order_dict(o)
         except OrderNotFound:
             raise HTTPException(404, "Không có lệnh này.") from None
         except ValueError as exc:      # lệnh đã đóng hoặc đã hủy
@@ -239,8 +259,9 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         """Sửa lệnh: hủy phần chưa khớp của lệnh cũ, trả lệnh mới (`replaces` là id lệnh cũ)."""
         throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
         mine, now = my_store(account), clock()
-        o = modify_errors(lambda: mine.modify(order_id, body.price, body.quantity, now))
+        o = modify_errors(lambda: mine.modify(order_id, body.price, body.quantity, now, live=covers))
         mine.log_event("order", now)
+        poke()
         return _order_dict(o)
 
     @r.get("/api/paper/orders")
