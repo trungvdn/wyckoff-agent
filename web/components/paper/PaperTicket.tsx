@@ -3,7 +3,7 @@
 // Form đặt lệnh của Đầu tư giả lập (#85, docs/paper-trading.md#quy-tắc-đặt-lệnh-oms). Dùng lại ô nhập, cách đọc giá
 // và hộp thoại của form lệnh DNSE (#20). Server kiểm tra lô 100, bước giá, trần sàn, sức mua; form chỉ hiển thị.
 // Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
@@ -30,6 +30,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
   const [raw, setRaw] = useState(symbol);
   const [side, setSide] = useState<PaperSide>("buy");
   const [kind, setKind] = useState<PaperKind>("LO");
+  // nhãn gắn ô nhập bằng htmlFor: dấu (?) là <button>, đặt trong <label> thì nhãn gắn vào nút thay vì ô nhập
+  const fieldId = useId();
   const [price, setPrice] = useState("");
   const [qty, setQty] = useState("");
   // Báo giá và kết quả kiểm tra gắn với đầu vào lúc lấy; đầu vào đổi thì coi như chưa có (không reset trong effect)
@@ -174,25 +176,25 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced }: {
               onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
           </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1">Loại lệnh <Term k="kind" /></span>
-            <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as PaperKind)}>
+          <div className="flex flex-col gap-1 text-xs text-muted">
+            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-kind`}>Loại lệnh</label> <Term k="kind" /></span>
+            <select id={`${fieldId}-kind`} className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as PaperKind)}>
               {(["LO", "ATO", "ATC"] as const).map((k) => (
                 <option key={k} value={k} disabled={!kinds.includes(k)}>{KIND_LABEL[k]}</option>
               ))}
             </select>
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1">Giá (nghìn đồng) <Term k="price" /></span>
-            <input className={cx(inputCls, band && "border-neg focus:border-neg")} inputMode="decimal"
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-muted">
+            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-price`}>Giá (nghìn đồng)</label> <Term k="price" /></span>
+            <input id={`${fieldId}-price`} className={cx(inputCls, band && "border-neg focus:border-neg")} inputMode="decimal"
               value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band ? true : undefined}
               aria-describedby="paper-price-hint"
               placeholder={kind !== "LO" ? kind : suggest != null ? fmtPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)} />
-          </label>
-          <label className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center gap-1">Khối lượng (lô 100) <Term k="lot" /></span>
-            <input className={inputCls} inputMode="numeric" value={qty} placeholder="100" onChange={(e) => setQty(e.target.value)} />
-          </label>
+          </div>
+          <div className="flex flex-col gap-1 text-xs text-muted">
+            <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-qty`}>Khối lượng (lô 100)</label> <Term k="lot" /></span>
+            <input id={`${fieldId}-qty`} className={inputCls} inputMode="numeric" value={qty} placeholder="100" onChange={(e) => setQty(e.target.value)} />
+          </div>
           <div id="paper-price-hint" aria-live="polite" className="col-span-2 -mt-1 flex flex-col gap-1 text-xs">
             {band ? (
               <p className="m-0 flex flex-wrap items-center gap-x-2 text-neg">

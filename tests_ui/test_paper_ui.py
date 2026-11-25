@@ -28,7 +28,7 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     form.get_by_label("Khối lượng (lô 100)").fill("100")
     form.get_by_role("button", name="Kiểm tra lệnh").click()
     expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
-    form.get_by_role("button", name="Đặt lệnh").click()
+    form.get_by_role("button", name="Đặt lệnh", exact=True).click()
     page.get_by_role("dialog", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
     today = page.get_by_role("region", name="Lệnh trong ngày")
