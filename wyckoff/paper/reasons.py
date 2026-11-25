@@ -1,0 +1,101 @@
+"""Lý do vào lệnh của Đầu tư giả lập (#85, docs/paper-trading.md#lý-do-vào-lệnh).
+
+Người dùng tự chọn một nhãn khi đặt lệnh (không bắt buộc). Tab Lịch sử tổng hợp lãi lỗ đã chốt theo lý do của lệnh mua:
+phần bán khớp vào lô mua cũ nhất trước (FIFO), có phí mua, phí bán, thuế bán. Tổng có thể lệch nhẹ so với lãi lỗ đã chốt
+tính trên giá vốn bình quân (`PaperStore._balance`). Dữ liệu riêng của người dùng: không gửi LLM, không vào bảng giải.
+Chỉ mô tả kết quả của chính người dùng, không xếp hạng hay gợi ý.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Iterable
+
+BUY_TAGS: dict[str, str] = {
+    "wyckoff_support": "Mua theo hỗ trợ Wyckoff",
+    "accumulate": "Mua tích sản",
+    "practice": "Tập đặt lệnh",
+    "experiment": "Mua thử nghiệm",
+    "other": "Khác",
+}
+SELL_TAGS: dict[str, str] = {
+    "take_profit": "Chốt lãi",
+    "cut_loss": "Cắt lỗ",
+    "rule": "Bán theo quy tắc",
+    "practice": "Tập đặt lệnh",
+    "other": "Khác",
+}
+NO_TAG = "none"
+NO_TAG_LABEL = "Không ghi"
+MIN_CLOSED = 5          # ít hơn số lệnh mua đã chốt này thì giao diện ghi "chưa đủ để kết luận"
+
+
+def valid_tag(side: str, tag: str | None) -> bool:
+    return tag is None or tag in (BUY_TAGS if side == "buy" else SELL_TAGS)
+
+
+def tag_label(side: str, tag: str | None) -> str:
+    return (BUY_TAGS if side == "buy" else SELL_TAGS).get(tag or "", NO_TAG_LABEL)
+
+
+def tag_catalog() -> dict[str, list[dict[str, str]]]:
+    """Danh sách nhãn cho form đặt lệnh, theo thứ tự hiển thị."""
+    return {"buy": [{"id": k, "label": v} for k, v in BUY_TAGS.items()],
+            "sell": [{"id": k, "label": v} for k, v in SELL_TAGS.items()]}
+
+
+@dataclass
+class _Lot:
+    order_id: int
+    quantity: int
+    cost: float              # đồng, gồm phí mua, đã trừ tiền bù điều chỉnh quyền
+
+
+def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Lãi lỗ đã chốt theo lý do của lệnh mua.
+
+    `tags`: id lệnh -> nhãn (None là không ghi); `fills`: `FillRow` theo thứ tự id; `rights`: dòng của
+    `PaperStore.rights` (tiền bù chia đều theo cổ phiếu vào các lô đang mở của mã, như giá vốn trong `_balance`).
+    Trả mỗi nhãn: số lệnh mua đã khớp, số lệnh đã bán (một phần hoặc hết), số lệnh có lãi, lãi lỗ đã chốt (đồng)."""
+    timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
+    timeline += [(r["ex_day"], 0, i, r) for i, r in enumerate(rights)]
+    lots: dict[str, list[_Lot]] = {}
+    realized: dict[int, float] = {}       # id lệnh mua -> lãi lỗ đã chốt
+    bought: set[int] = set()
+    for _, kind, _, item in sorted(timeline, key=lambda t: t[:3]):
+        if kind == 0:
+            open_lots = lots.get(item["symbol"], [])
+            held = sum(lot.quantity for lot in open_lots)
+            for lot in open_lots:
+                lot.cost -= item["amount"] * lot.quantity / held
+            continue
+        f = item
+        if f.side == "buy":
+            bought.add(f.order_id)
+            lots.setdefault(f.symbol, []).append(_Lot(f.order_id, f.quantity, float(f.value + f.fee)))
+            continue
+        net_per_share = (f.value - f.fee - f.tax) / f.quantity
+        left, queue = f.quantity, lots.get(f.symbol, [])
+        while left and queue:
+            lot = queue[0]
+            q = min(left, lot.quantity)
+            cost = lot.cost * q / lot.quantity
+            realized[lot.order_id] = realized.get(lot.order_id, 0.0) + net_per_share * q - cost
+            lot.cost -= cost
+            lot.quantity -= q
+            left -= q
+            if lot.quantity == 0:
+                queue.pop(0)
+    rows: dict[str, dict[str, Any]] = {}
+    for oid in sorted(bought):
+        tag = tags.get(oid) or NO_TAG
+        tag = tag if tag in BUY_TAGS else NO_TAG
+        row = rows.setdefault(tag, {"tag": tag, "label": BUY_TAGS.get(tag, NO_TAG_LABEL), "orders": 0, "closed": 0,
+                                    "wins": 0, "realized_vnd": 0.0})
+        row["orders"] += 1
+        if oid in realized:
+            row["closed"] += 1
+            row["wins"] += realized[oid] > 0
+            row["realized_vnd"] += realized[oid]
+    order = list(BUY_TAGS) + [NO_TAG]
+    out = [{**r, "realized_vnd": round(r["realized_vnd"])} for r in sorted(rows.values(), key=lambda r: order.index(r["tag"]))]
+    return {"rows": out, "realized_total": sum(r["realized_vnd"] for r in out if r["closed"]), "min_closed": MIN_CLOSED}

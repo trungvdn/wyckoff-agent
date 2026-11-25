@@ -1741,6 +1741,23 @@ export interface PaperOrder {
   placed_at: string;
   canceled_at: string | null;
   closed_at: string | null;
+  /** Lý do vào lệnh người dùng chọn (`config.reason_tags`), không ghi là null */
+  tag: string | null;
+  tag_label: string | null;
+}
+
+/** Một nhãn lý do vào lệnh (`wyckoff/paper/reasons.py`) */
+export interface PaperReasonTag {
+  id: string;
+  label: string;
+}
+
+/** Lãi lỗ đã chốt theo lý do của lệnh mua, khớp FIFO (tab Lịch sử) */
+export interface PaperReasonStats {
+  rows: { tag: string; label: string; orders: number; closed: number; wins: number; realized_vnd: number }[];
+  realized_total: number;
+  /** Ít hơn số lệnh đã chốt này thì ghi chưa đủ để kết luận */
+  min_closed: number;
 }
 
 export interface PaperPosition {
@@ -1793,7 +1810,8 @@ export interface PaperOverview {
   /** Lệnh chờ và lệnh đặt, chốt hôm nay */
   orders: PaperOrder[];
   as_of: string;
-  config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number };
+  config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number;
+    reason_tags: Record<PaperSide, PaperReasonTag[]> };
 }
 
 /** Một mã cho ô tìm cổ phiếu (`/api/symbols`, #90); mã chưa có trong `config/symbols.csv` thì tên, sàn là null */
@@ -1825,6 +1843,7 @@ export interface PaperOrderInput {
   kind: PaperKind;
   price: number | null;
   quantity: number;
+  tag?: string | null;
 }
 
 export interface PaperCheck {
@@ -1856,6 +1875,7 @@ export interface PaperHistory {
   fills: PaperFill[];
   realized: { symbol: string; realized_vnd: number }[];
   realized_total: number;
+  reasons: PaperReasonStats;
 }
 
 export interface PaperChartData {

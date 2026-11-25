@@ -11,6 +11,7 @@ import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
+import { Term } from "./glossary";
 import { SIDE, STATUS_CLS, statusText } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { PaperChart } from "./PaperChart";
@@ -18,10 +19,10 @@ import { PaperTicket } from "./PaperTicket";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone }: { label: string; value: string; sub?: string; tone?: string }) {
+function Stat({ label, value, sub, tone, help }: { label: string; value: string; sub?: string; tone?: string; help?: React.ReactNode }) {
   return (
     <Card className="gap-1">
-      <span className="text-xs text-muted">{label}</span>
+      <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
       <span className={cx("font-mono text-xl font-semibold tabular-nums", tone ?? "text-fg")}>{value}</span>
       {sub && <span className="text-xs text-muted">{sub}</span>}
     </Card>
@@ -57,7 +58,10 @@ export function OrderRows({ orders, onPick, onCancel, busy }: {
               <td className="py-2 pr-3 font-semibold">
                 {onPick ? <button type="button" className="cursor-pointer text-fg hover:text-pos" onClick={() => onPick(o.symbol)}>{o.symbol}</button> : o.symbol}
               </td>
-              <td className={cx("py-2 pr-3", o.side === "buy" ? "text-pos" : "text-neg")}>{SIDE[o.side]} {o.kind}</td>
+              <td className={cx("py-2 pr-3", o.side === "buy" ? "text-pos" : "text-neg")}>
+                {SIDE[o.side]} {o.kind}
+                {o.tag_label && <span className="block text-xs text-muted">{o.tag_label}</span>}
+              </td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtPrice(o.price)}</td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
               <td className="py-2 pr-3 text-muted">{fmtDate(o.session_date)} <span className="text-faint">đặt {fmtTime(o.placed_at).slice(0, 5)}</span></td>
@@ -142,7 +146,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       <div className="grid grid-cols-2 gap-3 wide:grid-cols-4">
         <Stat label="Tổng tài sản" value={fmtMillion(d.total)} sub={`Vốn ${fmtMillion(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMillion(d.pnl_vnd, true)} sub={fmtPct2(d.pnl_pct)} tone={tone(d.pnl_vnd)} />
-        <Stat label="Tiền khả dụng" value={fmtMillion(d.available_cash)} sub={`Phong tỏa ${fmtMillion(d.locked)} · chờ về ${fmtMillion(d.pending_cash)}`} />
+        <Stat label="Tiền khả dụng" value={fmtMillion(d.available_cash)} sub={`Phong tỏa ${fmtMillion(d.locked)} · chờ về ${fmtMillion(d.pending_cash)}`} help={<Term k="lock" />} />
         <Stat label="Giá trị cổ phiếu" value={fmtMillion(d.stock_value)} sub="Theo giá đóng cửa gần nhất" />
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
@@ -165,11 +169,11 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                     <tr className="text-left text-xs text-muted">
                       <th className="py-2 pr-3 font-medium">Mã</th>
                       <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
-                      <th className="py-2 pr-3 text-right font-medium">Giá vốn</th>
+                      <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
                       <th className="py-2 pr-3 text-right font-medium">Giá gần nhất</th>
                       <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
                       <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
-                      <th className="py-2 text-right font-medium">Đã chốt</th>
+                      <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
                     </tr>
                   </thead>
                   <tbody>
