@@ -35,6 +35,7 @@ FEATURES = {
     "broker": "Kết nối DNSE",
 }
 COURSE = "course"   # yêu cầu đọc một chương khóa học; không khai báo trong `features`
+FREE_COURSES = frozenset({"nhap-mon"})   # khóa mở cho mọi tài khoản, không tính theo chương của gói
 
 
 class AccessConfigError(ValueError):
@@ -121,8 +122,8 @@ def check_plans(plans: list[Plan], tiers: dict[str, Tier]) -> None:
 
 
 # Đường dẫn API -> yêu cầu. Bài học có mã `<chương>-<số>` ("5-24", "5-p2").
-_LESSON = re.compile(r"^/api/courses/[^/]+/(\d+)-[^/]+(/.*)?$")
-_CHAPTER = re.compile(r"^/api/courses/[^/]+/chapters/(\d+)(/.*)?$")
+_LESSON = re.compile(r"^/api/courses/([^/]+)/(\d+)-[^/]+(/.*)?$")
+_CHAPTER = re.compile(r"^/api/courses/([^/]+)/chapters/(\d+)(/.*)?$")
 _EXERCISES = re.compile(r"^/api/courses/[^/]+/exercises(/.*)?$")
 _PREFIXES = (("/api/portfolio", "portfolio"), ("/api/rules", "portfolio"), ("/api/rule-sets", "portfolio"), ("/api/alerts", "portfolio"),
              ("/api/scan", "screener"), ("/api/filters", "screener"), ("/api/broker", "broker"))
@@ -137,7 +138,7 @@ def requirement(path: str) -> tuple[str, int | None] | None:
         return "exercises", None
     m = _CHAPTER.match(path) or _LESSON.match(path)
     if m:
-        return COURSE, int(m.group(1))
+        return None if m.group(1) in FREE_COURSES else (COURSE, int(m.group(2)))
     return None
 
 

@@ -31,6 +31,8 @@ def test_duong_dan_va_yeu_cau():
     assert requirement("/api/courses/wyckoff/exercises/demo/attempts") == ("exercises", None)
     assert requirement("/api/courses/wyckoff/5-24") == ("course", 5)
     assert requirement("/api/courses/wyckoff/5-p2/quiz/attempts") == ("course", 5)
+    assert requirement("/api/courses/nhap-mon/2-4") is None                 # khóa Nhập môn mở cho mọi tài khoản
+    assert requirement("/api/courses/nhap-mon/chapters/2/quiz") is None
     assert requirement("/api/courses/wyckoff/12-1/video.mp4") == ("course", 12)
     assert requirement("/api/courses/wyckoff/chapters/3/quiz") == ("course", 3)
     for free in ("/api/courses", "/api/courses/wyckoff", "/api/courses/wyckoff/links", "/api/courses/wyckoff/progress",
