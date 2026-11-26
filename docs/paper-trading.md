@@ -176,6 +176,58 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 - Thiếu mốc của phiên liền trước (job không chạy sau phiên đó) thì không đoán, chỉ in "thiếu mốc". Cache sửa số liệu dưới 0,5% thì bỏ qua.
 - Test: `tests/test_paper_rights.py`.
 
+## Định dạng số
+
+Theo quy tắc chung [.claude/rules/money.md](../.claude/rules/money.md#1-định-dạng-hiển-thị-đã-chốt), áp cho cả trang (Tổng quan, Sổ lệnh, Lịch sử, Bước giá, form lệnh, tài khoản giải) từ 26/11/2026:
+
+| Loại | Ví dụ | Hàm (`web/lib/format.ts`) |
+|---|---|---|
+| Giá cổ phiếu, nghìn đồng, kiểu bảng điện | `25.45`, `120.00` | `fmtBoardPrice`; ô nhập giá `boardPriceInput` (đọc cả `25,45`) |
+| Tiền: tài sản, sức mua, phong tỏa, giá trị lệnh, phí | `150.250.000 đ` | `fmtMoney` |
+| Lãi lỗ kèm % | `+2.450.000 đ (+12,45%)` | `fmtPnl`; màu `pnlTone` (xanh, đỏ, vàng `text-flat` khi bằng 0) |
+| Giá trị khớp ở Bước giá | `540 Tr`, `6,52 Tỷ` | `fmtCompactVnd` |
+
+Khối lượng cổ phiếu giữ `fmtVolume` (`24,6 tr`), file CSV giữ định dạng của #66. Phần trăm do server tính (`ratio_pct` ở `wyckoff/paper/rules.py`), giao diện không tự chia:
+
+| Trường | Mẫu số |
+|---|---|
+| `pnl_pct` | Vốn của tài khoản |
+| `positions[].unrealized_pct` | Giá vốn còn lại (gồm phí mua) |
+| `positions[].day_pnl_pct` | Số cổ phiếu đầu phiên × giá tham chiếu + tiền mua hôm nay |
+| `day_pnl_pct` | Tổng tài sản đầu phiên (tổng tài sản − lãi lỗ trong phiên) |
+| `positions[].realized_pct`, `/api/paper/history` `realized[].realized_pct`, `realized_total_pct` | Giá vốn của phần đã bán (`Position.sold_cost_vnd`) |
+| `reasons.rows[].realized_pct`, `reasons.realized_total_pct` | Giá vốn các lô đã bán theo FIFO |
+
+Câu kiểm tra lệnh do server sinh dùng `vn_board_price` (`wyckoff/fmt.py`): `Trong khoảng sàn 25.25 – trần 28.95`, `Phong tỏa 13.520.250 đ`.
+
+### Lãi lỗ trong phiên
+
+Thẻ Lãi lỗ trong phiên và cột Trong phiên luôn có số (26/11/2026), không còn chỉ khi bật khớp trong phiên. Giá của phiên mới nhất lấy theo thứ tự:
+
+1. Giá khớp trực tiếp từ hub (khi bật khớp trong phiên), đồng thời ghi vào bảng `paper_day_marks`.
+2. Giá trực tiếp đã ghi của phiên mà `cache/` chưa có nến (sau 15:05 hub ngừng, trước khi đồng bộ giá cuối ngày).
+3. Đóng cửa cuối trong `cache/` so với đóng cửa phiên trước làm tham chiếu.
+
+`paper_day_marks` là dữ liệu thị trường, mỗi mã một dòng: phiên mới ghi đè phiên cũ nên bảng không lớn dần. Lệnh khớp của phiên sau phiên của giá được trừ khỏi số cổ phiếu cuối phiên. Đứng giá tham chiếu thì `0 đ (0,00%)` màu vàng; khi phiên của số không phải hôm nay, thẻ ghi thêm `phiên 26/11/2026`.
+
+### Danh mục và lệnh
+
+- Cột Giá thị trường tô màu theo `price_state` của API (`up` xanh lá, `down` đỏ, `ref` vàng, `ceiling` tím `text-ceiling`, `floor` xanh lơ `text-floor`); trần, sàn tính bằng `price_band` từ tham chiếu và sàn giao dịch trong `config/symbols.csv` (DEMO là HOSE). Mã chưa có sàn thì chỉ xanh, đỏ, vàng.
+- Cột Đã chốt chỉ tô màu khi khác 0.
+- Lệnh đã khớp (một phần hoặc hết) bấm vào dòng để xem giá khớp bình quân, giá trị khớp, phí, thuế bán, tổng tiền đã trả hoặc nhận về và giá vốn mỗi cổ phiếu (`fill_value`, `fill_fee`, `fill_tax`, `avg_fill_price` của lệnh).
+- Đường trần, sàn trên biểu đồ màu tím, xanh lơ (token `--color-ceiling`, `--color-floor`).
+
+### Form đặt lệnh: khối lượng và tổng tiền dự kiến
+
+Ô Khối lượng (cổ phiếu) có nút − và + (mỗi lần 100, tối thiểu 100) và chú thích Bội số của 100. Phía trên nút Kiểm tra lệnh là khung tổng tiền dự kiến (`web/components/paper/estimate.ts`), cùng công thức `pct_of` của server với tỷ lệ phí, thuế trong `config` của `/api/paper`:
+
+| Chiều | Dòng |
+|---|---|
+| Mua | Giá trị lệnh (giá × khối lượng), Phí tạm tính, Tổng tiền cần có |
+| Bán | Giá trị lệnh, Phí tạm tính, Thuế bán, Tiền nhận về dự kiến |
+
+Mua ATO, ATC tính theo giá trần như tiền phong tỏa, bán ATO, ATC theo tham chiếu. Đây chỉ là ước tính; tiền phong tỏa và số khớp do server tính.
+
 ## Biểu đồ cổ phiếu
 
 Tab Tổng quan có biểu đồ của mã đang chọn trong form lệnh (bấm một dòng danh mục hay sổ lệnh cũng đổi mã):

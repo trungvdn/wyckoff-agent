@@ -2,7 +2,7 @@
 
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
-import { useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useState } from "react";
 import { LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
@@ -10,11 +10,11 @@ import { Button } from "@/components/ui/Button";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
-import { fmtDate, fmtInt, fmtMillion, fmtPct2, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtTime } from "@/lib/format";
 import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { Term } from "./glossary";
-import { SIDE, STATUS_CLS, statusText } from "./labels";
+import { PRICE_STATE_CLS, SIDE, STATUS_CLS, pctOf, pnlTone as tone, sessionNote, statusText } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
@@ -24,19 +24,49 @@ import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone, help, className }: {
-  label: string; value: string; sub?: string; tone?: string; help?: React.ReactNode; className?: string;
+function Stat({ label, value, sub, tone, subTone, help, className }: {
+  label: string; value: string; sub?: string; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
 }) {
   return (
     <Card className={cx("gap-1", className)}>
       <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
-      <span className={cx("font-mono text-xl font-semibold tabular-nums", tone ?? "text-fg")}>{value}</span>
-      {sub && <span className="text-xs text-muted">{sub}</span>}
+      <span className={cx("font-mono text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
+      {sub && <span className={cx("text-xs", subTone ?? "text-muted")}>{sub}</span>}
     </Card>
   );
 }
 
-const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
+/** Chi tiết khớp của một lệnh: giá khớp bình quân, giá trị, phí, thuế, tiền thật trả hoặc nhận (giải thích giá vốn). */
+function FillDetail({ o }: { o: PaperOrder }) {
+  const value = o.fill_value ?? 0;
+  const fee = o.fill_fee ?? 0;
+  const tax = o.fill_tax ?? 0;
+  const buy = o.side === "buy";
+  const total = buy ? value + fee : value - fee - tax;
+  const row = (label: string, v: string, strong = false) => (
+    <div className="flex justify-between gap-3 sm:flex-col sm:justify-start sm:gap-0.5">
+      <dt className="text-muted">{label}</dt>
+      <dd className={cx("m-0 font-mono tabular-nums", strong ? "font-semibold text-fg" : "text-fg-2")}>{v}</dd>
+    </div>
+  );
+  return (
+    <div className="flex flex-col gap-1.5 text-xs">
+      <dl className="m-0 grid gap-x-6 gap-y-1 sm:grid-cols-[repeat(auto-fit,minmax(120px,max-content))]">
+        {row("Giá khớp bình quân", fmtBoardPrice(o.avg_fill_price))}
+        {row(`Giá trị khớp (${fmtInt(o.filled)} cp)`, fmtMoney(value))}
+        {row("Phí giao dịch", fmtMoney(fee))}
+        {!buy && row("Thuế bán", fmtMoney(tax))}
+        {row(buy ? "Tổng tiền đã trả" : "Tiền nhận về", fmtMoney(total), true)}
+        {buy && row("Giá vốn mỗi cổ phiếu", fmtBoardPrice(total / o.filled / 1000), true)}
+      </dl>
+      <p className="m-0 text-muted">
+        {buy
+          ? "Phí mua cộng vào giá vốn, nên giá vốn trong Danh mục cao hơn giá khớp."
+          : "Phí bán và thuế bán trừ vào tiền nhận về, về tài khoản ngày T+2."}
+      </p>
+    </div>
+  );
+}
 
 export function OrderRows({ orders, onPick, onCancel, onModified, account, busy }: {
   orders: PaperOrder[];
@@ -48,6 +78,8 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
   busy: number | null;
 }) {
   const [editing, setEditing] = useState<PaperOrder | null>(null);
+  const [open, setOpen] = useState<number | null>(null);
+  const toggle = (o: PaperOrder) => setOpen((x) => (x === o.id ? null : o.id));
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">Chưa có lệnh.</p>;
   return (
     <div className="relative overflow-x-auto">
@@ -69,7 +101,9 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
         </thead>
         <tbody>
           {orders.map((o) => (
-            <tr key={o.id} className="border-t border-line">
+            <Fragment key={o.id}>
+            <tr className={cx("border-t border-line", o.filled > 0 && "cursor-pointer hover:bg-raised")}
+              onClick={(e) => { if (o.filled > 0 && !(e.target as HTMLElement).closest("button")) toggle(o); }}>
               <td className="py-2 pr-3 font-semibold">
                 {onPick ? <button type="button" className="cursor-pointer text-fg hover:text-pos" onClick={() => onPick(o.symbol)}>{o.symbol}</button> : o.symbol}
               </td>
@@ -77,11 +111,17 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
                 {SIDE[o.side]} {o.kind}
                 {o.tag_label && <span className="block text-xs text-muted">{o.tag_label}</span>}
               </td>
-              <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtPrice(o.price)}</td>
+              <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtBoardPrice(o.price)}</td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
               <td className="py-2 pr-3 text-muted">{fmtDate(o.session_date)} <span className="text-faint">đặt {fmtTime(o.placed_at).slice(0, 5)}</span></td>
               <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>
-                {statusText(o)}
+                {o.filled > 0 ? (
+                  <button type="button" aria-expanded={open === o.id} aria-controls={`paper-fill-${o.id}`} onClick={() => toggle(o)}
+                    className="inline-flex cursor-pointer items-center gap-1 text-left hover:underline">
+                    {statusText(o)} <span aria-hidden="true" className="text-xs text-muted">{open === o.id ? "▴" : "▾"}</span>
+                    <span className="sr-only">, xem phí và thuế</span>
+                  </button>
+                ) : statusText(o)}
                 {o.replaces != null && <span className="block text-xs text-muted">Sửa từ lệnh #{o.replaces}</span>}
               </td>
               <td className="py-2 text-right whitespace-nowrap">
@@ -96,6 +136,12 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
                 )}
               </td>
             </tr>
+            {open === o.id && o.filled > 0 && (
+              <tr id={`paper-fill-${o.id}`} className="bg-sunken">
+                <td colSpan={7} className="px-3 py-2"><FillDetail o={o} /></td>
+              </tr>
+            )}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -183,24 +229,24 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           <p key={n.key} className="m-0 rounded-md bg-pos-soft px-3 py-2 text-sm text-pos">{n.text}</p>
         ))}
       </div>
-      <div className={cx("grid grid-cols-2 gap-3", d.live_matching ? "wide:grid-cols-5" : "wide:grid-cols-4")}>
-        <Stat label="Tổng tài sản" value={fmtMillion(d.total)} sub={`Vốn ${fmtMillion(d.capital)}`} />
-        <Stat label="Lãi lỗ so với vốn" value={fmtMillion(d.pnl_vnd, true)} sub={fmtPct2(d.pnl_pct)} tone={tone(d.pnl_vnd)} />
-        {d.live_matching && (
-          <Stat label="Lãi lỗ trong phiên" value={fmtMillion(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} help={<Term k="dayPnl" />} />
-        )}
-        <Stat label="Tiền khả dụng" value={fmtMillion(d.available_cash)} sub={`Phong tỏa ${fmtMillion(d.locked)} · chờ về ${fmtMillion(d.pending_cash)}`} help={<Term k="lock" />} />
-        <Stat label="Giá trị cổ phiếu" value={fmtMillion(d.stock_value)} className={d.live_matching ? "max-wide:col-span-2" : undefined} />
+      <div className="grid grid-cols-2 gap-3 wide:grid-cols-5">
+        <Stat label="Tổng tài sản" value={fmtMoney(d.total)} sub={`Vốn ${fmtMoney(d.capital)}`} />
+        <Stat label="Lãi lỗ so với vốn" value={fmtMoney(d.pnl_vnd, true)} sub={pctOf(d.pnl_pct)} tone={tone(d.pnl_vnd)} subTone={tone(d.pnl_vnd)} />
+        <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
+          sub={d.day_session ? [pctOf(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
+          help={<Term k="dayPnl" />} />
+        <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)} sub={`Phong tỏa ${fmtMoney(d.locked)} · chờ về ${fmtMoney(d.pending_cash)}`} help={<Term k="lock" />} />
+        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className="max-wide:col-span-2" />
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <Card labelledBy="paper-chart-h">
-            <CardHeader>
+            <CardHeader className="justify-start">
+              <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
               <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
                 <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
-                {realtime.on && <LiveQuote rt={realtime.data} compact />}
+                {realtime.on && <LiveQuote rt={realtime.data} compact board />}
               </div>
-              <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
             </CardHeader>
             {chart ? <PaperChart data={chart} realtime={realtime.on ? realtime.data : null} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
           </Card>
@@ -210,16 +256,16 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
               <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
             ) : (
               <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse text-sm">
+                <table className="w-full min-w-[640px] border-collapse text-sm whitespace-nowrap">
                   <thead>
                     <tr className="text-left text-xs text-muted">
                       <th className="py-2 pr-3 font-medium">Mã</th>
                       <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
                       <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
-                      <th className="py-2 pr-3 text-right font-medium">Giá gần nhất</th>
+                      <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
                       <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
                       <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
-                      {d.live_matching && <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>}
+                      <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
                       <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
                     </tr>
                   </thead>
@@ -235,21 +281,22 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">
                           {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
                         </td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtPrice(p.avg_cost)}</td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                          {p.price_source === "live" && (
-                            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-pos align-middle" title={`Giá khớp lúc ${fmtTime(p.price_at)}`}>
-                              <span className="sr-only">Giá khớp trực tiếp</span>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtBoardPrice(p.avg_cost)}</td>
+                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", p.price_state ? PRICE_STATE_CLS[p.price_state] : undefined)}
+                          title={p.ref != null ? `Tham chiếu ${fmtBoardPrice(p.ref)}${p.ceiling != null ? ` · trần ${fmtBoardPrice(p.ceiling)} · sàn ${fmtBoardPrice(p.floor)}` : ""}` : undefined}>
+                          {p.price_source !== "close" && (
+                            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-live align-middle" title={`Giá khớp lúc ${fmtTime(p.price_at)}`}>
+                              <span className="sr-only">Giá khớp trong phiên</span>
                             </span>
                           )}
-                          {fmtPrice(p.price)}
+                          {fmtBoardPrice(p.price)}
                         </td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMillion(p.market_value)}</td>
-                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", tone(p.unrealized_vnd))}>{fmtMillion(p.unrealized_vnd, true)}</td>
-                        {d.live_matching && (
-                          <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", tone(p.day_pnl_vnd))}>{fmtMillion(p.day_pnl_vnd, true)}</td>
-                        )}
-                        <td className={cx("py-2 text-right font-mono tabular-nums", tone(p.realized_vnd))}>{fmtMillion(p.realized_vnd, true)}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
+                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>{fmtPnl(p.unrealized_vnd, p.unrealized_pct)}</td>
+                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
+                          title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>{fmtPnl(p.day_pnl_vnd, p.day_pnl_pct)}</td>
+                        {/* Đã chốt: chỉ tô màu khi có lãi hoặc lỗ, 0 đ (chưa bán) để màu chữ phụ */}
+                        <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", p.realized_vnd ? tone(p.realized_vnd) : "text-muted")}>{fmtPnl(p.realized_vnd, p.realized_pct)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -281,7 +328,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       {resetting && (
         <Modal label="Đặt lại vốn tài khoản giả lập" onClose={() => setResetting(false)}>
           <p className="m-0">
-            Hủy mọi lệnh chờ, bỏ danh mục và cấp lại {fmtVnd(d.config.capital_vnd)} tiền ảo. Lịch sử của tài khoản cũ vẫn được lưu. Đã đặt lại {fmtInt(d.resets)} lần.
+            Hủy mọi lệnh chờ, bỏ danh mục và cấp lại {fmtMoney(d.config.capital_vnd)} tiền ảo. Lịch sử của tài khoản cũ vẫn được lưu. Đã đặt lại {fmtInt(d.resets)} lần.
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setResetting(false)}>Quay lại</Button>

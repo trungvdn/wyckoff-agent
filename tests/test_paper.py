@@ -8,7 +8,7 @@ import pytest
 from wyckoff.paper.calendar import (TZ, add_trading_days, kind_supported, load_holidays, next_trading_day,
                                     session_for, settle_at)
 from wyckoff.paper.matching import MinuteBar, OrderSpec, match_order
-from wyckoff.paper.rules import buy_lock_vnd, check_order, pct_of, price_band, sell_proceeds_vnd
+from wyckoff.paper.rules import buy_lock_vnd, check_order, pct_of, price_band, ratio_pct, sell_proceeds_vnd
 from wyckoff.paper.settings import PaperConfig, load_paper_config
 
 CFG = PaperConfig()
@@ -80,6 +80,17 @@ def test_lenh_mua_hop_le_phong_toa_gia_dat_cong_phi():
                     shares_available=0, open_orders=0, cfg=CFG)
     assert r.ok
     assert r.lock_vnd == 13_500_000 + 20_250
+    # Chuỗi hiển thị theo .claude/rules/money.md: giá kiểu bảng điện, tiền đủ đồng
+    detail = {c["name"]: c["detail"] for c in r.checks}
+    assert detail["band"] == "Trong khoảng sàn 25.25 – trần 28.95"
+    assert detail["power"].startswith("Phong tỏa 13.520.250 đ (")
+
+
+def test_ty_le_lai_lo():
+    assert ratio_pct(2_450_000, 19_678_714) == 12.45
+    assert ratio_pct(-850_000, 26_562_500) == -3.2
+    assert ratio_pct(0, 1_000) == 0.0
+    assert ratio_pct(100, 0) is None and ratio_pct(None, 100) is None
 
 
 @pytest.mark.parametrize("kw, failed", [

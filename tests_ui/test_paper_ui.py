@@ -12,7 +12,7 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
     page.goto("/danh-muc/kiem-tra-quy-tac-ban")
     page.wait_for_url(f"**{PATH}")
     expect(page.get_by_role("heading", name="Đầu tư giả lập", level=1)).to_be_visible()
-    expect(page.get_by_text("Vốn 100,00 tr")).to_be_visible()
+    expect(page.get_by_text("Vốn 100.000.000 đ")).to_be_visible()
     tabs = page.get_by_role("navigation", name="Đầu tư giả lập")
     expect(tabs.get_by_role("link")).to_have_text(["Tổng quan", "Sổ lệnh", "Lịch sử"])
 
@@ -25,7 +25,7 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     expect(form).to_contain_text("HOSE")
     ref = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd").inner_text()
     form.get_by_label("Giá (nghìn đồng)").fill(ref)
-    form.get_by_label("Khối lượng (lô 100)").fill("100")
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
     form.get_by_role("button", name="Kiểm tra lệnh").click()
     expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
     form.get_by_role("button", name="Đặt lệnh", exact=True).click()

@@ -2179,7 +2179,8 @@ def create_app(settings: Settings | None = None,
         throttle=throttle, current_user=current_user, clean_symbol=_symbol,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
-        live=lambda: app.state.paper_live))
+        live=lambda: app.state.paper_live,
+        exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:

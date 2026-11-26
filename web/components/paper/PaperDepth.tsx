@@ -9,7 +9,7 @@ import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
-import { fmtBillion, fmtInt, fmtPrice, fmtTime, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactVnd, fmtInt, fmtTime, fmtVolume } from "@/lib/format";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 
 const POLL_MS = 2000;
@@ -80,7 +80,7 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; data: Realti
 /** Màu giá so với tham chiếu: trên xanh, dưới đỏ, bằng vàng. */
 function tone(price: number | null | undefined, ref: number | null | undefined): string {
   if (price == null || ref == null) return "text-fg";
-  if (Math.abs(price - ref) < 1e-9) return "text-event";
+  if (Math.abs(price - ref) < 1e-9) return "text-flat";
   return price > ref ? "text-pos" : "text-neg";
 }
 
@@ -97,11 +97,11 @@ function PriceButton({ price, refPrice, onPick, className, plain = false }: {
     <button
       type="button"
       onClick={() => onPick(price)}
-      aria-label={`Điền giá ${fmtPrice(price)} vào form`}
+      aria-label={`Điền giá ${fmtBoardPrice(price)} vào form`}
       className={cx("cursor-pointer rounded font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-pos",
         plain ? "text-left hover:underline" : "px-1 font-semibold hover:bg-sunken", tone(price, refPrice), className)}
     >
-      {fmtPrice(price)}
+      {fmtBoardPrice(price)}
     </button>
   );
 }
@@ -187,14 +187,14 @@ function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => v
           <Stat key={label} label={label}><PriceButton price={price} refPrice={ref} onPick={onPick} plain /></Stat>
         ))}
         {([["Thấp", t?.low], ["TB", t?.avg], ["Cao", t?.high]] as const).map(([label, price]) => (
-          <Stat key={label} label={label} className={cx("font-mono tabular-nums", tone(price, ref))}>{fmtPrice(price)}</Stat>
+          <Stat key={label} label={label} className={cx("font-mono tabular-nums", tone(price, ref))}>{fmtBoardPrice(price)}</Stat>
         ))}
       </StatGroup>
 
       <StatGroup title="Giao dịch">
-        <Stat label="Khớp" className={cx("font-mono tabular-nums", tone(t?.price, ref))}>{fmtPrice(t?.price)}</Stat>
+        <Stat label="Khớp" className={cx("font-mono tabular-nums", tone(t?.price, ref))}>{fmtBoardPrice(t?.price)}</Stat>
         <Stat label="Tổng KL" className="font-mono text-fg tabular-nums">{fmtVolume(t?.volume)}</Stat>
-        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtBillion(t?.value)}</Stat>
+        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtCompactVnd(t?.value)}</Stat>
         {d?.foreign && ([["NN mua", d.foreign.buy], ["NN bán", d.foreign.sell], ["Room NN", d.foreign.room]] as const).map(([label, v]) => (
           <Stat key={label} label={label} className="font-mono text-fg tabular-nums">{fmtVolume(v)}</Stat>
         ))}
@@ -317,9 +317,9 @@ function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
                   <td className="py-1 font-mono text-fg-2 tabular-nums">{fmtTime(x.time)}</td>
                   <td className="py-1 text-center"><SideBadge side={x.side} /></td>
                   <td className="py-1 text-right font-mono text-fg tabular-nums">{fmtInt(x.qty)}</td>
-                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, ref))}>{fmtPrice(x.price)}</td>
+                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, ref))}>{fmtBoardPrice(x.price)}</td>
                   <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, ref))}>
-                    {x.change == null ? "—" : `${x.change > 0 ? "+" : ""}${fmtPrice(x.change)}`}
+                    {x.change == null ? "—" : `${x.change > 0 ? "+" : ""}${fmtBoardPrice(x.change)}`}
                   </td>
                 </tr>
               ))}
@@ -349,7 +349,7 @@ function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
             <tbody>
               {d.price_levels.map((x) => (
                 <tr key={x.price} className="border-t border-line">
-                  <td className={cx("py-1 font-mono tabular-nums", tone(x.price, ref))}>{fmtPrice(x.price)}</td>
+                  <td className={cx("py-1 font-mono tabular-nums", tone(x.price, ref))}>{fmtBoardPrice(x.price)}</td>
                   <td className="py-1 text-right">
                     <span className="flex items-center justify-end gap-2">
                       <span className="hidden h-1.5 rounded-full bg-fg-2/40 sm:block" style={{ width: `${maxQty > 0 ? (x.qty / maxQty) * 56 : 0}px` }} aria-hidden="true" />

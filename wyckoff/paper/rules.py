@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from decimal import ROUND_HALF_UP, Decimal
 
 from wyckoff.dnse_trading import LOT, to_vnd
-from wyckoff.fmt import vn_g, vn_num
+from wyckoff.fmt import vn_board_price, vn_g
 from wyckoff.indicators.ticks import tick_size
 from wyckoff.paper.calendar import KINDS, kind_supported
 from wyckoff.paper.settings import PaperConfig
@@ -22,6 +22,13 @@ SIDES = ("buy", "sell")
 def pct_of(value_vnd: int, pct: float) -> int:
     """`pct`% của `value_vnd`, làm tròn tới đồng (nửa đồng làm tròn lên)."""
     return int((Decimal(value_vnd) * Decimal(str(pct)) / 100).quantize(Decimal(1), ROUND_HALF_UP))
+
+
+def ratio_pct(num_vnd: float | None, base_vnd: float | None) -> float | None:
+    """Tỷ lệ % lãi lỗ so với vốn bỏ ra, 2 chữ số thập phân; thiếu số hoặc vốn không dương thì None."""
+    if num_vnd is None or not base_vnd or base_vnd <= 0:
+        return None
+    return round(num_vnd / base_vnd * 100, 2)
 
 
 def _tick_vnd(price_vnd: float, exchange: str) -> int:
@@ -62,7 +69,7 @@ def _check(name: str, label: str, ok: bool, detail_ok: str, detail_fail: str) ->
 
 
 def _vnd(x: int) -> str:
-    return f"{x:,}".replace(",", ".") + " đồng"
+    return f"{x:,}".replace(",", ".") + " đ"
 
 
 def buy_lock_vnd(kind: str, price_k: float | None, qty: int, ceiling_k: float, cfg: PaperConfig) -> int:
@@ -95,8 +102,8 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
             out.append(_check("tick", "Bước giá", tick_ok, f"Sàn {ex}, bước {tick} đồng",
                               f"Sàn {ex}: giá phải là bội số của {tick} đồng."))
             band_ok = floor_k - 1e-9 <= price_k <= ceiling_k + 1e-9
-            out.append(_check("band", "Trần, sàn", band_ok, f"Trong khoảng sàn {vn_num(floor_k)} – trần {vn_num(ceiling_k)}",
-                              f"Giá ngoài khoảng sàn {vn_num(floor_k)} – trần {vn_num(ceiling_k)}."))
+            out.append(_check("band", "Trần, sàn", band_ok, f"Trong khoảng sàn {vn_board_price(floor_k)} – trần {vn_board_price(ceiling_k)}",
+                              f"Giá ngoài khoảng sàn {vn_board_price(floor_k)} – trần {vn_board_price(ceiling_k)}."))
             price_ok = tick_ok and band_ok
     else:
         price_ok = True

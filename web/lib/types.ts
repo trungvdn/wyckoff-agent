@@ -1842,6 +1842,11 @@ export interface PaperOrder {
   live_until: string | null;
   /** Lệnh mới thay lệnh này khi đã sửa */
   replaced_by: number | null;
+  /** Tổng của các lần khớp (đồng): giá trị, phí, thuế bán; giá khớp bình quân nghìn đồng (null khi chưa khớp) */
+  fill_value?: number;
+  fill_fee?: number;
+  fill_tax?: number;
+  avg_fill_price?: number | null;
 }
 
 /** Kết quả kiểm tra sửa lệnh (POST /api/paper/orders/{id}/modify/check) */
@@ -1860,8 +1865,10 @@ export interface PaperReasonTag {
 
 /** Lãi lỗ đã chốt theo lý do của lệnh mua, khớp FIFO (tab Lịch sử) */
 export interface PaperReasonStats {
-  rows: { tag: string; label: string; orders: number; closed: number; wins: number; realized_vnd: number }[];
+  rows: { tag: string; label: string; orders: number; closed: number; wins: number; realized_vnd: number; realized_pct: number | null }[];
   realized_total: number;
+  /** % so với giá vốn của phần đã bán */
+  realized_total_pct: number | null;
   /** Ít hơn số lệnh đã chốt này thì ghi chưa đủ để kết luận */
   min_closed: number;
 }
@@ -1879,13 +1886,28 @@ export interface PaperPosition {
   close: number | null;
   /** Giá dùng để tính giá trị: giá khớp trực tiếp hôm nay khi có, không thì đóng cửa gần nhất */
   price: number | null;
-  price_source: "live" | "close";
+  /** live: giá khớp trực tiếp; saved: giá trực tiếp đã lưu của phiên mà cache chưa có nến; close: đóng cửa trong cache */
+  price_source: "live" | "saved" | "close";
+  /** Tham chiếu, sàn, trần của phiên của giá (nghìn đồng); sàn, trần null khi chưa biết sàn giao dịch */
+  ref: number | null;
+  floor: number | null;
+  ceiling: number | null;
+  /** Giá so với tham chiếu, cho màu bảng điện */
+  price_state: PaperPriceState | null;
   price_at: string | null;
   market_value: number;
   unrealized_vnd: number | null;
+  /** % lãi lỗ chưa chốt so với giá vốn còn lại */
+  unrealized_pct: number | null;
   realized_vnd: number;
+  /** % lãi lỗ đã chốt so với giá vốn của phần đã bán */
+  realized_pct: number | null;
   /** Lãi lỗ trong phiên của mã (so với giá tham chiếu và lệnh khớp hôm nay); null khi không có giá trực tiếp */
   day_pnl_vnd: number | null;
+  /** % trong phiên so với giá trị đầu phiên theo giá tham chiếu cộng tiền mua hôm nay */
+  day_pnl_pct: number | null;
+  /** Phiên của lãi lỗ trong phiên (ISO), null khi chưa tính được */
+  day_session: string | null;
   /** Số quy tắc bán của mã (#85 bước 6) và nhãn Chốt lãi / Chốt lỗ theo phiên mới nhất */
   rule_count: number;
   exit: PaperExit;
@@ -1903,6 +1925,8 @@ export interface PaperRules {
   max: number;
   catalog: RuleCatalogGroup[];
 }
+
+export type PaperPriceState = "ceiling" | "floor" | "ref" | "up" | "down";
 
 export interface PaperOverview {
   capital: number;
@@ -1928,6 +1952,10 @@ export interface PaperOverview {
   live_prices: boolean;
   /** Lãi lỗ trong phiên của cả danh mục; null khi không có giá trực tiếp */
   day_pnl_vnd: number | null;
+  /** % trong phiên so với tổng tài sản đầu phiên */
+  day_pnl_pct: number | null;
+  /** Phiên của lãi lỗ trong phiên (ISO) */
+  day_session: string | null;
   config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number;
     reason_tags: Record<PaperSide, PaperReasonTag[]> };
 }
@@ -1991,8 +2019,9 @@ export interface PaperHistory {
   account: { id: number; capital: number; created: string };
   ledger: { at: string; kind: "capital" | "buy" | "sell" | "fee" | "tax"; amount: number; order_id: number | null; fill_id: number | null }[];
   fills: PaperFill[];
-  realized: { symbol: string; realized_vnd: number }[];
+  realized: { symbol: string; realized_vnd: number; realized_pct: number | null; sold_cost_vnd: number }[];
   realized_total: number;
+  realized_total_pct: number | null;
   reasons: PaperReasonStats;
 }
 

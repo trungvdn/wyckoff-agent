@@ -28,7 +28,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(form).to_contain_text("HOSE")
     ref = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd").inner_text()
     form.get_by_label("Giá (nghìn đồng)").fill(ref)
-    form.get_by_label("Khối lượng (lô 100)").fill("100")
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
     form.get_by_role("button", name="Kiểm tra lệnh").click()
     expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
     form.get_by_role("button", name="Đặt lệnh", exact=True).click()

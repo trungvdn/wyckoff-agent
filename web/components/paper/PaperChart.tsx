@@ -21,7 +21,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtPrice, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
 import type { PaperChartData, RealtimeBar, RealtimeCandle } from "@/lib/types";
 
@@ -116,7 +116,7 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
     });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: color("pos"), downColor: color("neg"), wickUpColor: color("pos"), wickDownColor: color("neg"), borderVisible: false,
-      priceLineVisible: false, priceFormat: { type: "custom", formatter: fmtPrice, minMove: 0.01 },
+      priceLineVisible: false, priceFormat: { type: "custom", formatter: fmtBoardPrice, minMove: 0.01 },
     });
     candles.setData(candleData(d));
 
@@ -137,7 +137,7 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
         position: g.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
         shape: g.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
         color: color(g.side === "buy" ? "pos" : "neg"),
-        text: `${g.side === "buy" ? "Mua" : "Bán"} ${fmtPrice(g.value / g.qty)}`,
+        text: `${g.side === "buy" ? "Mua" : "Bán"} ${fmtBoardPrice(g.value / g.qty)}`,
       }))
       .sort((a, b) => String(a.time).localeCompare(String(b.time)));
     createSeriesMarkers(candles, markers);
@@ -147,8 +147,8 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
       candles.createPriceLine({ price: o.price, color: color(o.side === "buy" ? "pos" : "neg"), lineWidth: 1, lineStyle: LineStyle.Dashed, title: `Chờ ${o.side === "buy" ? "mua" : "bán"}` });
     }
     if (d.quote) {
-      candles.createPriceLine({ price: d.quote.ceiling, color: color("event"), lineWidth: 1, lineStyle: LineStyle.Dotted, title: "Trần" });
-      candles.createPriceLine({ price: d.quote.floor, color: color("event"), lineWidth: 1, lineStyle: LineStyle.Dotted, title: "Sàn" });
+      candles.createPriceLine({ price: d.quote.ceiling, color: color("ceiling"), lineWidth: 1, lineStyle: LineStyle.Dotted, title: "Trần" });
+      candles.createPriceLine({ price: d.quote.floor, color: color("floor"), lineWidth: 1, lineStyle: LineStyle.Dotted, title: "Sàn" });
     }
 
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "custom", formatter: fmtVolume, minMove: 1 }, priceLineVisible: false, lastValueVisible: false }, 1);
@@ -195,8 +195,8 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="font-mono text-[13px] text-fg tabular-nums">
-          {d.symbol} · {fmtDate(b.t)} · O {fmtPrice(b.o)} H {fmtPrice(b.h)} L {fmtPrice(b.l)} C{" "}
-          <span className={onLive ? TONE_CLS[liveTone(live.bar, live.ref)] : undefined}>{fmtPrice(b.c)}</span> · KL {fmtVolume(b.v)}
+          {d.symbol} · {fmtDate(b.t)} · O {fmtBoardPrice(b.o)} H {fmtBoardPrice(b.h)} L {fmtBoardPrice(b.l)} C{" "}
+          <span className={onLive ? TONE_CLS[liveTone(live.bar, live.ref)] : undefined}>{fmtBoardPrice(b.c)}</span> · KL {fmtVolume(b.v)}
           {onLive && <span className="text-muted"> · đang hình thành</span>}
         </span>
         <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex gap-1">

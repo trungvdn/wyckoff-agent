@@ -37,6 +37,41 @@ export const fmtMillionWords = (vnd: Num) => (vnd == null ? "—" : `${P0.format
 /** Chi phí LLM (USD, #41): dưới 1 USD lấy 4 chữ số thập phân để không thành 0,00. 0.0123 -> "0,0123 USD". */
 export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 : P2).format(x)} USD`);
 
+// Đầu tư giả lập theo .claude/rules/money.md (bảng điện): giá dấu chấm thập phân, tiền đủ đồng, lãi lỗ kèm %.
+const BOARD = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+const C2 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+
+/** Giá kiểu bảng điện, nghìn đồng: 25.45 -> "25.45"; 120 -> "120.00". */
+export const fmtBoardPrice = (x: Num) => (x == null ? "—" : BOARD.format(x));
+
+/** Giá cho ô nhập lệnh: 28.9 -> "28.90" (parsePrice đọc cả dấu chấm và dấu phẩy). */
+export const boardPriceInput = (k: number) => BOARD.format(k);
+
+/** Khoảng trắng không ngắt (U+00A0): số và đơn vị không tách dòng. */
+const NBSP = String.fromCharCode(160);
+
+/** Tiền đủ đồng: 150250000 -> "150.250.000 đ" (khoảng trắng không ngắt trước "đ"); `signed` thêm "+" cho số dương. */
+export function fmtMoney(vnd: Num, signed = false): string {
+  if (vnd == null) return "—";
+  return `${signed && vnd > 0 ? "+" : ""}${P0.format(Math.round(vnd))}${NBSP}đ`;
+}
+
+/** Lãi lỗ: (2450000, 12.45) -> "+2.450.000 đ (+12,45%)"; không có % thì chỉ số tiền; 0 -> "0 đ (0,00%)". */
+export function fmtPnl(vnd: Num, pct?: Num): string {
+  if (vnd == null) return "—";
+  const money = fmtMoney(vnd, true);
+  return pct == null ? money : `${money}${NBSP}(${pct > 0 ? "+" : ""}${P2.format(pct)}%)`;
+}
+
+/** Tiền rút gọn theo ngưỡng: 540000000 -> "540 Tr"; 18450500000000 -> "18.450,5 Tỷ"; dưới 1 triệu -> "850.000 đ". */
+export function fmtCompactVnd(vnd: Num): string {
+  if (vnd == null) return "—";
+  const a = Math.abs(vnd);
+  if (a >= 1e9) return `${C2.format(vnd / 1e9)}${NBSP}Tỷ`;
+  if (a >= 1e6) return `${C2.format(vnd / 1e6)}${NBSP}Tr`;
+  return fmtMoney(vnd);
+}
+
 /** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */
 export const fmtVnd = (vnd: Num) => (vnd == null ? "—" : `${P0.format(vnd)} đ`);
 

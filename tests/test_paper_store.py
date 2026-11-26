@@ -84,6 +84,7 @@ def test_ban_sau_t2_tien_cho_ve_va_lai_lo_da_chot(store):
     assert bal.cash == 100_000_000 - 27_040_500 + net
     assert bal.available_cash == 100_000_000 - 27_040_500
     assert bal.positions["HPG"].realized_vnd == net - 27_040_500
+    assert bal.positions["HPG"].sold_cost_vnd == 27_040_500   # mẫu số của % lãi lỗ đã chốt
     assert bal.positions["HPG"].quantity == 0
     # Tổng sổ cái bằng tiền mặt, ghi từng khoản mua, bán, phí, thuế
     kinds = [r["kind"] for r in store.ledger()]
