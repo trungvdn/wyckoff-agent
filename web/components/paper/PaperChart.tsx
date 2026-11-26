@@ -21,7 +21,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
-import { fmtDate, fmtInt, fmtPrice, fmtVolume } from "@/lib/format";
+import { fmtDate, fmtPrice, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
 import type { PaperChartData, RealtimeBar, RealtimeCandle } from "@/lib/types";
 
@@ -191,7 +191,6 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
   if (n === 0) return <p className="m-0 text-sm text-muted">Chưa có dữ liệu giá của {d.symbol}.</p>;
   const onLive = live != null && (hover == null || hover >= n);
   const b = onLive ? live.bar : d.bars[Math.min(hover ?? n - 1, n - 1)];
-  const fills = d.fills.filter((f) => f.session_date === b.t.slice(0, 10));
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -215,11 +214,6 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
           ))}
         </div>
       </div>
-      {fills.length > 0 && (
-        <p className="m-0 text-xs text-muted">
-          Lệnh khớp phiên này: {fills.map((f) => `${f.side === "buy" ? "Mua" : "Bán"} ${fmtInt(f.quantity)} cp giá ${fmtPrice(f.price)}`).join("; ")}
-        </p>
-      )}
       <div
         ref={boxRef}
         role="img"

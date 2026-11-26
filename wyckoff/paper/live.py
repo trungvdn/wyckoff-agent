@@ -15,14 +15,18 @@ thử vẫn khớp sau phiên.
   Lệnh vào sổ trễ (server khởi động lại, mất kết nối, mã mới đăng ký) thì phần hở được bù bằng nến phút như job sau phiên
   trước khi khớp tiếp theo tick. `live_until` của lệnh là mốc cuối đã xét liên tục; job sau phiên chỉ khớp phần sau mốc.
 - Postgres là nguồn gốc; sổ trong RAM chỉ là bản sao. API phải chạy một tiến trình (nhiều tiến trình: giai đoạn 3).
+- Giá trực tiếp của danh mục: `/api/paper` gọi `watch` với các mã đang giữ, mỗi vòng `step` giữ hub nghe nến của các
+  mã đó tới `WATCH_SECONDS` sau lần gọi cuối; `mark` trả giá khớp gần nhất hôm nay, giá tham chiếu. Chỉ để hiển thị:
+  xếp hạng giải, job sau phiên, quy tắc bán vẫn dùng giá đóng cửa.
 """
 from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 from wyckoff.dnse_trading import to_vnd
 from wyckoff.paper.matching import Fill, OrderSpec, match_order
@@ -30,8 +34,11 @@ from wyckoff.paper.minutes import MinuteSource
 from wyckoff.paper.rules import round_lot
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import Order, PaperStore
+from wyckoff.realtime import is_held
 
 logger = logging.getLogger(__name__)
+
+WATCH_SECONDS = 60         # giữ nghe giá mã trong danh mục sau lần mở trang cuối
 
 SYNC_SECONDS = 5           # nạp lại lệnh chờ từ Postgres
 MARK_SECONDS = 15          # ghi `live_until` của lệnh chưa có gì để khớp
@@ -134,6 +141,14 @@ def live_order(o: Order, since: datetime) -> LiveOrder:
     return LiveOrder(o.id, o.symbol, o.side, o.price, o.remaining, since, o.floor_price, o.ceiling_price)
 
 
+@dataclass(frozen=True)
+class LiveMark:
+    """Giá khớp gần nhất hôm nay của một mã (nghìn đồng), giá tham chiếu phiên, giờ cập nhật."""
+    price: float
+    ref: float | None
+    updated: str
+
+
 @dataclass
 class _State:
     last_step: datetime | None = None
@@ -156,6 +171,45 @@ class PaperLive:
         self.state = _State()
         self._loop: asyncio.AbstractEventLoop | None = None
         self._wake: asyncio.Event | None = None
+        self._monotonic = time.monotonic
+        self.watched: dict[str, float] = {}     # mã trong danh mục đang mở trang -> hạn nghe giá (monotonic)
+
+    # ------------------------------------------------------------------ giá trực tiếp của danh mục
+    def watch(self, symbols: Iterable[str]) -> None:
+        """Route `/api/paper` (luồng đồng bộ): nghe giá các mã này tới `WATCH_SECONDS` sau lần gọi cuối."""
+        until = self._monotonic() + WATCH_SECONDS
+        for s in symbols:
+            self.watched[s] = until
+
+    def watching(self) -> set[str]:
+        now = self._monotonic()
+        alive = {s for s, until in list(self.watched.items()) if until > now}
+        for s in set(self.watched) - alive:
+            self.watched.pop(s, None)
+        return alive
+
+    def mark(self, symbol: str, last_close: float | None) -> LiveMark | None:
+        """Giá khớp gần nhất hôm nay từ hub; `None` khi chưa có hoặc giá trong `cache/` đang chờ điều chỉnh quyền
+        (khác mặt bằng giá với giá trực tiếp)."""
+        try:
+            hub = self.hub()
+        except Exception:  # noqa: BLE001 - chưa dựng được hub
+            return None
+        q = hub.quote(symbol)
+        if q is None:
+            return None
+        if last_close and is_held(hub.candle(symbol), hub.info.get(symbol), last_close):
+            return None
+        return LiveMark(float(q["price"]), q["ref"], q["updated"])
+
+    async def _keep_watching(self, hub: Any) -> None:
+        watched = self.watching()
+        for s in watched:
+            hub.touch(s)
+            if hub.needs_prime(s):
+                await asyncio.to_thread(hub.prime, s)
+        if watched:
+            hub.ensure_running()
 
     # ------------------------------------------------------------------ gọi từ route và hub
     def poke(self) -> None:
@@ -219,6 +273,7 @@ class PaperLive:
             self.matcher.sync([])
             self.state.last_step = now
             return
+        await self._keep_watching(hub)
         orders = await asyncio.to_thread(self.store.live_orders, now.date())
         hub.match_symbols = {o.symbol for o in orders}
         if hub.match_symbols:

@@ -372,6 +372,14 @@ Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, c�
   như lệnh đã nằm chờ (không khớp chủ động ở nến đầu); không khớp hai lần cùng một đoạn.
 - **Giao diện:** `/api/paper` có `live_matching`. Khi bật và còn lệnh chờ, trang Tổng quan hỏi lại mỗi 3 giây lúc tab đang
   hiện; lệnh khớp thêm thì hiện một dòng "Lệnh #… khớp thêm … cổ phiếu" và vẽ lại dấu khớp trên biểu đồ.
+- **Giá danh mục trực tiếp:** khi bật, `/api/paper` báo cho `PaperLive.watch` các mã đang giữ và mã có lệnh khớp hôm nay;
+  mỗi vòng 5 giây hub nghe nến của các mã đó tới 60 giây sau lần mở trang cuối. Giá trị cổ phiếu, tổng tài sản, lãi lỗ
+  tính theo giá khớp gần nhất hôm nay (`price`, `price_source: "live"`, `price_at`); chưa có giá khớp hoặc giá tham chiếu
+  lệch giá đóng cửa trong `cache/` (chờ điều chỉnh quyền) thì vẫn theo giá đóng cửa. Lãi lỗ trong phiên
+  (`day_pnl_vnd`, từng mã và cả danh mục) = giá trị bây giờ − số cổ phiếu đầu phiên × giá tham chiếu − tiền mua hôm nay
+  (gồm phí) + tiền bán hôm nay (sau phí, thuế); tổng là `null` khi một mã thiếu giá trực tiếp. Có cổ phiếu thì trang
+  hỏi lại mỗi 3 giây khi `live_prices` (trong phiên), 60 giây khi ngoài phiên. Chỉ để hiển thị: xếp hạng giải, job sau
+  phiên, quy tắc bán vẫn dùng giá đóng cửa; tài khoản giải đã kết thúc và phiên chơi thử không dùng giá trực tiếp.
 - **Giới hạn:** vòng khớp chạy trong tiến trình api (lifespan của FastAPI), nên api phải chạy một tiến trình. Postgres là
   nguồn gốc; sổ trong RAM nạp lại 5 giây một lần và ngay khi đặt, hủy, sửa lệnh.
 

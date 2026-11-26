@@ -1871,9 +1871,15 @@ export interface PaperPosition {
   cost_vnd: number;
   /** Đóng cửa gần nhất trong cache, nghìn đồng */
   close: number | null;
+  /** Giá dùng để tính giá trị: giá khớp trực tiếp hôm nay khi có, không thì đóng cửa gần nhất */
+  price: number | null;
+  price_source: "live" | "close";
+  price_at: string | null;
   market_value: number;
   unrealized_vnd: number | null;
   realized_vnd: number;
+  /** Lãi lỗ trong phiên của mã (so với giá tham chiếu và lệnh khớp hôm nay); null khi không có giá trực tiếp */
+  day_pnl_vnd: number | null;
   /** Số quy tắc bán của mã (#85 bước 6) và nhãn Chốt lãi / Chốt lỗ theo phiên mới nhất */
   rule_count: number;
   exit: PaperExit;
@@ -1912,6 +1918,10 @@ export interface PaperOverview {
   as_of: string;
   /** Lệnh LO khớp trong phiên qua WebSocket (#85 giai đoạn 2); false thì mọi lệnh khớp sau phiên */
   live_matching: boolean;
+  /** Giá danh mục đang theo giá khớp trực tiếp trong phiên: trang tải lại thường xuyên */
+  live_prices: boolean;
+  /** Lãi lỗ trong phiên của cả danh mục; null khi không có giá trực tiếp */
+  day_pnl_vnd: number | null;
   config: { fee_pct: number; sell_tax_pct: number; liquidity_pct: number; max_open_orders: number; settle_days: number; settle_time: string; capital_vnd: number;
     reason_tags: Record<PaperSide, PaperReasonTag[]> };
 }

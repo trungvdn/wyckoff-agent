@@ -363,14 +363,16 @@ def quote_view(trade: Trade | None, candle: Candle | None, info: Info | None, no
             "updated": updated.isoformat(timespec="seconds")}
 
 
-def is_held(candle: Candle, info: Info | None, last_close: float) -> bool:
+def is_held(candle: Candle | None, info: Info | None, last_close: float) -> bool:
     """Nến realtime và `cache/` khác mặt bằng giá: giá tham chiếu lệch giá đóng cửa cuối quá một bước giá, hoặc khi
-    chưa có giá tham chiếu thì giá mở cửa vượt biên độ của sàn."""
+    chưa có giá tham chiếu thì giá mở cửa vượt biên độ của sàn. Không có cả hai thì chưa biết, coi như cùng mặt bằng."""
     if last_close <= 0:
         return False
     exchange = info.exchange if info and info.exchange in BANDS else "HOSE"
     if info and info.ref:
         return abs(info.ref - last_close) > tick_size(last_close, exchange) + 1e-9
+    if candle is None:
+        return False
     return abs(candle.o / last_close - 1) > BANDS[exchange] + 0.001
 
 

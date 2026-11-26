@@ -14,6 +14,7 @@ export const GLOSSARY = {
   lock: ["Phong tỏa", "Tiền (gồm phí) hoặc cổ phiếu bị giữ lại cho lệnh đang chờ khớp. Lệnh khớp hoặc hủy thì phần còn lại được trả lại."],
   avgCost: ["Giá vốn bình quân", "Tổng tiền đã mua (gồm phí mua) chia cho số cổ phiếu đang giữ."],
   realized: ["Lãi lỗ đã chốt", "Tiền lãi hoặc lỗ của phần cổ phiếu đã bán, sau phí mua, phí bán và thuế bán."],
+  dayPnl: ["Lãi lỗ trong phiên", "Thay đổi giá trị danh mục hôm nay: cổ phiếu giữ từ trước so với giá tham chiếu, cổ phiếu mua hôm nay so với giá khớp mua (gồm phí), cộng tiền bán hôm nay sau phí, thuế. Theo giá khớp trực tiếp; thiếu giá trực tiếp thì hiện —."],
   feeTax: ["Phí và thuế", "Phí giao dịch tính cả khi mua và bán; thuế 0,1% chỉ tính trên giá trị bán."],
   reason: ["Lý do vào lệnh", "Ghi lại vì sao bạn đặt lệnh này. Tab Lịch sử tổng hợp lãi lỗ đã chốt theo từng lý do để bạn tự xem lại."],
 } as const satisfies Record<string, readonly [string, string]>;

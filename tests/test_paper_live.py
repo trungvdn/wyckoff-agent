@@ -12,11 +12,12 @@ import pytest
 from tests.test_paper_api import client, demo_ref
 from tests.test_paper_store import CFG, DAY, at, bars
 from wyckoff.paper.calendar import load_holidays
-from wyckoff.paper.live import LiveMatcher, LiveOrder, PaperLive
+from wyckoff.paper.live import LiveMark, LiveMatcher, LiveOrder, PaperLive
 from wyckoff.paper.matching import Fill
 from wyckoff.paper.rules import buy_lock_vnd
-from wyckoff.paper.store import PaperStore
-from wyckoff.realtime import Trade
+from wyckoff.paper.store import Balance, FillRow, PaperStore, Position
+from wyckoff.realtime import Candle, Info, Trade
+from wyckoff.web.paper_routes import summary
 
 
 @pytest.fixture
@@ -181,6 +182,15 @@ def test_api_huy_luc_dang_khop_truc_tiep_va_co_co_live(tmp_path, db_url):
         def poke(self):
             Engine.pokes += 1
 
+        def watch(self, symbols):
+            pass
+
+        def mark(self, symbol, last_close):
+            return None
+
+        def in_session(self, now):
+            return False
+
     c.app.state.paper_live = Engine()
     ref = demo_ref(c)
     o = c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref,
@@ -188,3 +198,87 @@ def test_api_huy_luc_dang_khop_truc_tiep_va_co_co_live(tmp_path, db_url):
     assert c.get("/api/paper").json()["live_matching"] is True
     body = c.delete(f"/api/paper/orders/{o['id']}").json()
     assert body["status"] in ("canceled", "pending") and Engine.pokes == 2
+
+
+# ---------------------------------------------------------------- giá trực tiếp của danh mục
+
+
+def fill(symbol, side, qty, price, fee=0, tax=0) -> FillRow:
+    value = round(qty * price * 1000)
+    return FillRow(1, 1, symbol, side, qty, price, value, fee, tax, "2026-11-26T10:00:00+07:00", "2026-11-26",
+                   "2026-11-28T15:00:00+07:00")
+
+
+def test_summary_gia_truc_tiep_va_lai_lo_trong_phien():
+    # HPG: giữ 1.000 từ trước, mua thêm 200 hôm nay giá 20,1 (phí 4.000); VRE: bán hết 100 hôm nay giá 23,2
+    bal = Balance(cash=50_000_000, locked=0, pending_cash=0, positions={
+        "HPG": Position("HPG", quantity=1_200, available=1_000, pending=200, cost_vnd=24_000_000),
+        "VRE": Position("VRE", quantity=0, realized_vnd=100_000)})
+    closes = {"HPG": 20.0, "VRE": 23.0}
+    marks = {"HPG": LiveMark(20.3, 20.0, "2026-11-26T10:30:00+07:00"), "VRE": LiveMark(23.4, 23.0, "x")}
+    out = summary(bal, 80_000_000, closes.get, marks=lambda s, _c: marks.get(s),
+                  today_fills=[fill("HPG", "buy", 200, 20.1, fee=4_000), fill("VRE", "sell", 100, 23.2, fee=500, tax=200)])
+    hpg, vre = out["positions"]
+    assert (hpg["price"], hpg["close"], hpg["price_source"]) == (20.3, 20.0, "live")
+    assert hpg["market_value"] == 24_360_000 and hpg["unrealized_vnd"] == 360_000
+    # 1.200 × 20,3 − 1.000 × 20,0 − (4.020.000 + 4.000) = 336.000
+    assert hpg["day_pnl_vnd"] == 336_000
+    # 0 − 100 × 23,0 + (2.320.000 − 700) = 19.300
+    assert vre["day_pnl_vnd"] == 19_300 and vre["market_value"] == 0
+    assert out["day_pnl_vnd"] == 355_300
+    assert out["stock_value"] == 24_360_000 and out["total"] == 74_360_000
+
+
+def test_summary_thieu_gia_truc_tiep_thi_theo_dong_cua_va_khong_co_tong_trong_phien():
+    bal = Balance(cash=0, locked=0, pending_cash=0, positions={
+        "HPG": Position("HPG", quantity=100, available=100, cost_vnd=2_000_000)})
+    out = summary(bal, 2_000_000, {"HPG": 21.0}.get, marks=lambda s, c: None, today_fills=[])
+    row = out["positions"][0]
+    assert (row["price"], row["price_source"], row["day_pnl_vnd"]) == (21.0, "close", None)
+    assert out["day_pnl_vnd"] is None and out["total"] == 2_100_000
+    plain = summary(bal, 2_000_000, {"HPG": 21.0}.get)
+    assert plain["day_pnl_vnd"] is None and plain["total"] == 2_100_000
+
+
+class _Hub:
+    def __init__(self, ref):
+        self.info = {"HPG": Info(ref, "HOSE")}
+        self.touched: list[str] = []
+        self.running = 0
+
+    def quote(self, symbol):
+        return {"price": 20.3, "ref": self.info["HPG"].ref, "updated": "2026-11-26T10:30:00+07:00"} if symbol == "HPG" else None
+
+    def candle(self, symbol):
+        return Candle(DAY, 20.0, 20.4, 19.9, 20.3, 1e6, at(DAY, 10, 30))
+
+    def touch(self, symbol):
+        self.touched.append(symbol)
+
+    def needs_prime(self, symbol):
+        return False
+
+    def ensure_running(self):
+        self.running += 1
+
+
+def test_mark_bo_gia_khi_cache_cho_dieu_chinh_quyen(store):
+    hub = _Hub(ref=20.0)
+    live = PaperLive(store, lambda: hub, lambda: at(DAY, 10, 30), CFG, in_session=lambda t: True)
+    assert live.mark("HPG", 20.0) == LiveMark(20.3, 20.0, "2026-11-26T10:30:00+07:00")
+    assert live.mark("VRE", 23.0) is None
+    hub.info["HPG"] = Info(10.0, "HOSE")         # giá tham chiếu đã điều chỉnh, cache chưa
+    assert live.mark("HPG", 20.0) is None
+
+
+def test_watch_giu_hub_nghe_ma_danh_muc_trong_phien(store):
+    hub = _Hub(ref=20.0)
+    clock = {"m": 100.0}
+    live = PaperLive(store, lambda: hub, lambda: at(DAY, 10, 30), CFG, in_session=lambda t: True)
+    live._monotonic = lambda: clock["m"]
+    live.watch({"HPG"})
+    asyncio.run(live._keep_watching(hub))
+    assert hub.touched == ["HPG"] and hub.running == 1
+    clock["m"] += 61                              # quá hạn nghe: không giữ kết nối cho mã nữa
+    asyncio.run(live._keep_watching(hub))
+    assert hub.touched == ["HPG"] and live.watched == {}

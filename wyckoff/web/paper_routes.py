@@ -16,12 +16,12 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
-from wyckoff.paper.live import PaperLive
+from wyckoff.paper.live import LiveMark, PaperLive
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, ModifyError, Order, OrderNotFound, OrderRejected,
-                                 PaperStore)
+from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, FillRow, ModifyError, Order, OrderNotFound,
+                                 OrderRejected, PaperStore)
 from wyckoff.portfolio import Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
@@ -93,24 +93,55 @@ def _order_dicts(orders: list[Order]) -> list[dict[str, Any]]:
     return [_order_dict(o, succ.get(o.id)) for o in orders]
 
 
-def summary(bal: Balance, capital: int, closes: Callable[[str], float | None]) -> dict[str, Any]:
-    """Thẻ tài sản và danh mục. Giá trị cổ phiếu theo đóng cửa gần nhất trong cache; thiếu giá thì tính theo giá vốn."""
-    rows, stock_value = [], 0
+def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *,
+            marks: Callable[[str, float | None], LiveMark | None] | None = None,
+            today_fills: list[FillRow] | None = None) -> dict[str, Any]:
+    """Thẻ tài sản và danh mục. Giá cổ phiếu theo đóng cửa gần nhất trong cache; thiếu giá thì tính theo giá vốn.
+
+    `marks` (khi khớp trong phiên đang bật): giá khớp gần nhất hôm nay thay cho giá đóng cửa, kèm lãi lỗ trong phiên
+    của từng mã = giá trị bây giờ − số cổ phiếu đầu phiên × giá tham chiếu − tiền mua hôm nay (gồm phí) + tiền bán hôm
+    nay (sau phí, thuế). `today_fills`: lệnh khớp của phiên hôm nay. Tổng lãi lỗ trong phiên là `None` khi một mã cần
+    tính không có giá trực tiếp, để không hiện con số thiếu."""
+    flows: dict[str, list[int]] = {}     # mã -> [KL mua, tiền mua, KL bán, tiền bán] hôm nay
+    for f in today_fills or []:
+        x = flows.setdefault(f.symbol, [0, 0, 0, 0])
+        if f.side == "buy":
+            x[0] += f.quantity
+            x[1] += f.value + f.fee
+        else:
+            x[2] += f.quantity
+            x[3] += f.value - f.fee - f.tax
+    rows, stock_value, day_total, day_known = [], 0, 0, marks is not None
     for sym in sorted(bal.positions):
         p = bal.positions[sym]
-        close = closes(sym) if p.quantity else None
-        value = round(p.quantity * close * 1000) if close is not None else p.cost_vnd
+        need = bool(p.quantity) or sym in flows
+        close = closes(sym) if need else None
+        mark = marks(sym, close) if marks is not None and need else None
+        price = mark.price if mark else (close if p.quantity else None)
+        value = round(p.quantity * price * 1000) if price is not None else p.cost_vnd
         stock_value += value if p.quantity else 0
+        day = None
+        if mark is not None and mark.ref:
+            bq, bc, sq, sp = flows.get(sym, [0, 0, 0, 0])
+            start = p.quantity - bq + sq
+            day = round(p.quantity * mark.price * 1000 - start * mark.ref * 1000 - bc + sp)
+        if need:
+            if day is None:
+                day_known = False
+            else:
+                day_total += day
         rows.append({"symbol": sym, "quantity": p.quantity, "available": p.available, "pending": p.pending,
-                     "locked": p.locked, "avg_cost": p.avg_cost_k, "cost_vnd": p.cost_vnd, "close": close,
+                     "locked": p.locked, "avg_cost": p.avg_cost_k, "cost_vnd": p.cost_vnd,
+                     "close": close if p.quantity else None, "price": price,
+                     "price_source": "live" if mark else "close", "price_at": mark.updated if mark else None,
                      "market_value": value if p.quantity else 0,
-                     "unrealized_vnd": (value - p.cost_vnd) if p.quantity and close is not None else None,
-                     "realized_vnd": p.realized_vnd})
+                     "unrealized_vnd": (value - p.cost_vnd) if p.quantity and price is not None else None,
+                     "realized_vnd": p.realized_vnd, "day_pnl_vnd": day})
     total = bal.cash + stock_value
     return {"capital": capital, "cash": bal.cash, "locked": bal.locked, "pending_cash": bal.pending_cash,
             "available_cash": bal.available_cash, "stock_value": stock_value, "total": total,
             "pnl_vnd": total - capital, "pnl_pct": round((total - capital) / capital * 100, 2) if capital else None,
-            "positions": rows}
+            "day_pnl_vnd": day_total if day_known else None, "positions": rows}
 
 
 def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConfig, clock: Callable[[], datetime],
@@ -180,7 +211,14 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         today = now.date().isoformat()
         recent = [d for d in _order_dicts(orders) if d["status"] == "pending" or d["placed_at"][:10] == today
                   or (d["closed_at"] or "")[:10] == today]
-        out = summary(bal, acc.capital, last_close)
+        # Giá trực tiếp của danh mục: cùng điều kiện với khớp trong phiên; tài khoản giải đã kết thúc giữ giá phiên cuối
+        engine = live() if live_on() and not acc.closed_at else None
+        if engine is not None:
+            fills_today = [f for f in mine.fills() if f.session_date == today]
+            engine.watch({s for s, p in bal.positions.items() if p.quantity} | {f.symbol for f in fills_today})
+            out = summary(bal, acc.capital, last_close, marks=engine.mark, today_fills=fills_today)
+        else:
+            out = summary(bal, acc.capital, last_close)
         rules = mine.rules(now)
         for row in out["positions"]:     # nhãn Chốt lãi / Chốt lỗ của mã đang giữ
             mine_rules = [x for x in rules if x.symbol == row["symbol"]]
@@ -190,6 +228,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "live_matching": live_on(),     # khớp trong phiên qua WebSocket (#85 giai đoạn 2)
+                "live_prices": engine is not None and engine.in_session(now),   # giá danh mục đang theo phiên
                 "config": {"fee_pct": cfg.fee_pct, "sell_tax_pct": cfg.sell_tax_pct, "liquidity_pct": cfg.liquidity_pct,
                            "max_open_orders": cfg.max_open_orders, "settle_days": cfg.settle_days,
                            "settle_time": cfg.settle_time, "capital_vnd": cfg.capital_vnd,
