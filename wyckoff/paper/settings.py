@@ -11,6 +11,11 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_PATH = ROOT / "config" / "paper.yaml"
 
 
+# Rổ VN30 lúc soạn (26/11/2026, theo hiểu biết, chưa đối chiếu HOSE): mã lưu lệnh khớp cả phiên cho Bước giá (#89)
+VN30 = ("ACB", "BCM", "BID", "BVH", "CTG", "FPT", "GAS", "GVR", "HDB", "HPG", "LPB", "MBB", "MSN", "MWG", "PLX",
+        "SAB", "SHB", "SSB", "SSI", "STB", "TCB", "TPB", "VCB", "VHM", "VIB", "VIC", "VJC", "VNM", "VPB", "VRE")
+
+
 @dataclass(frozen=True)
 class PaperConfig:
     capital_vnd: int = 100_000_000   # vốn ban đầu của tài khoản tập luyện, đồng
@@ -21,6 +26,9 @@ class PaperConfig:
     max_open_orders: int = 50        # số lệnh chờ tối đa một lúc
     settle_days: int = 2             # T+2 theo ngày giao dịch
     settle_time: str = "13:00"       # giờ cổ phiếu, tiền về khả dụng ngày T+2
+    # Bước giá (#89, wyckoff/ticks.py): mã máy chủ nghe và lưu lệnh khớp cả phiên dù không ai xem (cộng mã đang giữ,
+    # có lệnh chờ trong tài khoản giả lập và mã có người mở Bước giá trong ngày); chỉ chạy khi bật nến realtime
+    tape_symbols: tuple[str, ...] = VN30
 
     @property
     def settle_clock(self) -> time:
@@ -39,6 +47,8 @@ def load_paper_config(path: str | Path | None = DEFAULT_PATH) -> PaperConfig:
     unknown = set(raw) - known
     if unknown:
         raise ValueError(f"Khóa không hợp lệ trong {path}: {', '.join(sorted(unknown))}")
+    if "tape_symbols" in raw:
+        raw["tape_symbols"] = tuple(str(x).upper() for x in raw["tape_symbols"] or ())
     cfg = replace(cfg, **raw)
     cfg.settle_clock  # noqa: B018 - kiểm tra định dạng HH:MM ngay khi nạp
     return cfg

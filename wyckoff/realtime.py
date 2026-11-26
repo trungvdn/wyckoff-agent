@@ -447,6 +447,12 @@ class RealtimeHub:
         self.match_symbols: set[str] = set()         # mã có lệnh giả lập chờ khớp (#85 giai đoạn 2), do `PaperLive` giao
         self.match_subscribed: set[str] = set()      # mã chỉ đăng ký `tick_extra` vì có lệnh chờ (không mở Bước giá)
         self.tick_since: dict[str, datetime] = {}    # mã -> lúc bắt đầu nghe `tick_extra` liên tục
+        # Lệnh khớp cả ngày (#89, wyckoff/ticks.py): mã nghe `tick_extra` suốt phiên dù không ai xem, do `TickRecorder`
+        # giao; mã đã mở Bước giá trong ngày; lệnh khớp mới chờ ghi vào database khi `record` bật
+        self.tape_symbols: set[str] = set()
+        self.depth_seen: dict[str, date] = {}
+        self.record = False
+        self.recorded: list[tuple[str, Trade]] = []
         self.on_trade: Callable[[str, Trade], None] | None = None
         self._primed: set[tuple[str, date]] = set()
         self._task: asyncio.Task[None] | None = None
@@ -463,6 +469,7 @@ class RealtimeHub:
 
     def touch_depth(self, symbol: str) -> None:
         self.depth_leases[symbol] = self._monotonic() + LEASE_SECONDS
+        self.depth_seen[symbol] = self.now().astimezone(TZ).date()
 
     @staticmethod
     def _alive(leases: dict[str, float], now: float) -> set[str]:
@@ -545,7 +552,8 @@ class RealtimeHub:
                     tape = self.tapes.get(symbol)
                     if tape is None or tape.day != value.day:
                         tape = self.tapes[symbol] = Tape(value.day, value.updated)
-                    tape.add(value)
+                    if tape.add(value) and self.record:
+                        self.recorded.append((symbol, value))
                     if self.on_trade is not None:
                         try:
                             self.on_trade(symbol, value)
@@ -617,13 +625,13 @@ class RealtimeHub:
                 open_now = in_session(self.now())
                 want = alive if open_now else set()
                 depth = alive_depth if open_now else set()
-                match = set(self.match_symbols) if open_now else set()
+                match = (self.match_symbols | self.tape_symbols) if open_now else set()
                 if not want and not depth and not match:
                     if ws is not None:
                         await ws.close()
                         ws = None
                         self._unsubscribed()
-                    if not self.leases and not self.depth_leases and not self.match_symbols:
+                    if not self.leases and not self.depth_leases and not self.match_symbols and not self.tape_symbols:
                         return
                     await asyncio.sleep(1)
                     continue

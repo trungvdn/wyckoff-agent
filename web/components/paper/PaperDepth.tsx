@@ -2,15 +2,15 @@
 
 // Thẻ Đặt lệnh và Bước giá (#89, docs/paper-trading.md#bước-giá): hàng tab [Đặt lệnh] [Bước giá]; tab Bước giá có 3 mức giá
 // mua, bán tốt nhất kèm khối lượng, Dư mua/Dư bán, Sàn/TC/Trần, Thấp/TB/Cao, KL, GT, nước ngoài, cuối tab là Lệnh khớp với
-// tab con [Thời gian] [Mức giá]; tab Đặt lệnh chỉ có form. Bấm một giá để điền vào ô Giá và chuyển sang tab Đặt lệnh.
+// tab con [Thời gian] [Mức giá] đọc lệnh khớp đã lưu cả phiên (wyckoff/ticks.py); tab Đặt lệnh chỉ có form. Bấm một giá để điền vào ô Giá và chuyển sang tab Đặt lệnh.
 // Dữ liệu realtime DNSE chỉ cho admin trên máy chủ đã bật (WYCKOFF_REALTIME=1) tới khi có thỏa thuận dữ liệu (#48):
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
-import { getRealtime, getRealtimeDepth } from "@/lib/api";
+import { getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
 import { fmtBillion, fmtInt, fmtPrice, fmtTime, fmtVolume } from "@/lib/format";
-import type { DepthLevel, RealtimeDepth } from "@/lib/types";
+import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 
 const POLL_MS = 2000;
 const STATUS_MS = 60_000;      // ngoài giờ: hỏi lại trạng thái để tự bắt đầu lúc 09:00
@@ -226,11 +226,46 @@ function Stat({ label, className, children }: { label: string; className?: strin
 
 type TapeTab = "time" | "price";
 
-function Trades({ d }: { d: RealtimeDepth | null }) {
+const GAP_SECONDS = 15;    // hai khoảng nghe cách nhau hơn mức này thì báo phần hở
+
+function secondsOf(iso: string): number {
+  return new Date(iso).getTime() / 1000;
+}
+
+/** Ghi chú phần đã lưu: từ giờ bắt đầu nghe, kèm các khoảng hở giữa hai lần nghe (server trả các khoảng). */
+function coverageNote(cov: RealtimeDepth["coverage"] | undefined): string {
+  if (!cov || cov.length === 0) return "Máy chủ chưa nghe mã này trong phiên hôm nay.";
+  const gaps = cov.slice(1).filter((r, i) => secondsOf(r.from) - secondsOf(cov[i].to) > GAP_SECONDS)
+    .map((r, i) => `${fmtTime(cov[i].to)}–${fmtTime(r.from)}`);
+  return `Lưu từ ${fmtTime(cov[0].from)}${gaps.length ? `, hở ${gaps.join(", ")}` : ""}; DNSE không gửi lại lệnh khớp trước đó.`;
+}
+
+function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
   const [tab, setTab] = useState<TapeTab>("time");
+  const [older, setOlder] = useState<{ symbol: string; rows: DepthTick[] }>({ symbol, rows: [] });
+  const [loading, setLoading] = useState(false);
+  const [moreError, setMoreError] = useState<string | null>(null);
   const id = useId();
   const ref = d?.ref;
   const maxQty = Math.max(0, ...(d?.price_levels ?? []).map((x) => x.qty));
+  // 50 lệnh mới nhất hỏi lại mỗi 2 giây; trang cũ hơn nối sau, bỏ phần đã có trong 50 lệnh đầu
+  const head = d?.trades ?? [];
+  const last = head.length ? head[head.length - 1].seq : Infinity;
+  const rows = [...head, ...(older.symbol === symbol ? older.rows.filter((x) => x.seq < last) : [])];
+  const more = rows.length > 0 && rows.length < (d?.count ?? 0);
+
+  async function loadMore() {
+    setLoading(true);
+    setMoreError(null);
+    try {
+      const page = await getRealtimeTrades(symbol, rows[rows.length - 1].seq);
+      setOlder((cur) => ({ symbol, rows: [...(cur.symbol === symbol ? cur.rows : []), ...page.trades] }));
+    } catch {
+      setMoreError("Không tải được lệnh khớp cũ hơn.");
+    } finally {
+      setLoading(false);
+    }
+  }
   return (
     <section aria-labelledby={`${id}-h`} className="flex flex-col gap-2 border-t border-line pt-3">
       <h3 id={`${id}-h`} className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Lệnh khớp</h3>
@@ -263,8 +298,8 @@ function Trades({ d }: { d: RealtimeDepth | null }) {
       )}
 
       <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`} className="relative max-h-72 overflow-y-auto pr-2">
-        {!d || d.trades.length === 0 ? (
-          <p className="m-0 py-2 text-xs text-muted">Chưa có lệnh khớp nào từ lúc mở thẻ.</p>
+        {!d || rows.length === 0 ? (
+          <p className="m-0 py-2 text-xs text-muted">Chưa có lệnh khớp nào trong phiên.</p>
         ) : tab === "time" ? (
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-surface">
@@ -277,8 +312,8 @@ function Trades({ d }: { d: RealtimeDepth | null }) {
               </tr>
             </thead>
             <tbody>
-              {d.trades.map((x, i) => (
-                <tr key={`${x.time}-${i}`} className="border-t border-line">
+              {rows.map((x) => (
+                <tr key={x.seq} className="border-t border-line">
                   <td className="py-1 font-mono text-fg-2 tabular-nums">{fmtTime(x.time)}</td>
                   <td className="py-1 text-center"><SideBadge side={x.side} /></td>
                   <td className="py-1 text-right font-mono text-fg tabular-nums">{fmtInt(x.qty)}</td>
@@ -288,6 +323,17 @@ function Trades({ d }: { d: RealtimeDepth | null }) {
                   </td>
                 </tr>
               ))}
+              {more && (
+                <tr className="border-t border-line">
+                  <td colSpan={5} className="py-1.5 text-center">
+                    <button type="button" disabled={loading} onClick={loadMore}
+                      className="cursor-pointer text-xs text-muted hover:text-fg disabled:cursor-default">
+                      {loading ? "Đang tải…" : `Xem thêm (${fmtInt(rows.length)}/${fmtInt(d.count)} lệnh)`}
+                    </button>
+                    {moreError && <span role="alert" className="block text-neg">{moreError}</span>}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         ) : (
@@ -319,7 +365,7 @@ function Trades({ d }: { d: RealtimeDepth | null }) {
         )}
       </div>
       <p className="m-0 text-xs text-faint">
-        {d?.since ? `Tính từ ${fmtTime(d.since)}, lúc bắt đầu nhận lệnh khớp; DNSE không gửi lại lệnh khớp trước đó.` : "Tính từ lúc mở thẻ."}
+        {coverageNote(d?.coverage)}
         {" "}Dữ liệu DNSE, chỉ để tham khảo: lệnh giả lập vẫn khớp sau phiên theo giá khớp thật từng phút.
       </p>
     </section>
@@ -380,7 +426,7 @@ export function PaperTradeCard({ symbol, live, onPick, children }: {
         {tab === "depth" && (
           <div className="flex flex-col gap-3">
             <Book d={data} onPick={pick} />
-            <Trades d={data} />
+            <Trades d={data} symbol={symbol} />
           </div>
         )}
       </div>
