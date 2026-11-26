@@ -246,7 +246,8 @@ def test_store_reloads_when_source_changes(dirs):
 
 def test_api_course(dirs, pg_env):
     src, out = dirs
-    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out),
+                                       intro_dir=str(out.parent / "none-intro"))))
     listing = c.get("/api/courses").json()
     assert [(x["id"], x["chapters"], x["total_lessons"]) for x in listing] == [("wyckoff", 2, 6)]
     outline = c.get("/api/courses/wyckoff").json()
@@ -265,11 +266,44 @@ def test_api_course(dirs, pg_env):
 def test_api_course_without_material(tmp_path, pg_env):
     """Chưa có tài liệu (máy mới, CI): danh sách và mục lục rỗng chứ không lỗi."""
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
-                                       course_slides_dir=str(tmp_path / "slides"))))
+                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(tmp_path / "none-intro"))))
     assert c.get("/api/courses").json() == []
     outline = c.get("/api/courses/wyckoff").json()
     assert outline["chapters"] == [] and outline["total_lessons"] == 0
     assert c.get("/api/courses/wyckoff/1-1").status_code == 404
+
+
+INTRO_LESSON = """# Chương 1 – Thị trường
+
+## 1.1 Cổ phiếu là gì
+
+### Khái niệm (3 phút)
+
+Cổ phiếu là một phần sở hữu công ty.
+
+### Ví dụ Việt Nam (1 phút)
+
+Ví dụ FPT trên HOSE.
+
+### Tương tác (1 phút)
+
+Câu hỏi nhanh.
+"""
+
+
+def test_intro_course_separate_slides_and_free(tmp_path, pg_env):
+    """Khóa Nhập môn (micro-learning): tách thư mục slide khỏi khóa Wyckoff, mọi tài khoản đọc được mọi chương."""
+    intro = tmp_path / "intro"
+    intro.mkdir()
+    (intro / "chapter-01-thi-truong.md").write_text(INTRO_LESSON, encoding="utf-8")
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
+                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(intro))))
+    assert [(x["id"], x["total_lessons"]) for x in c.get("/api/courses").json()] == [("nhap-mon", 1)]
+    outline = c.get("/api/courses/nhap-mon").json()
+    assert outline["title"] == "Nhập môn chứng khoán" and outline["chapters"][0]["locked"] is False
+    lesson = c.get("/api/courses/nhap-mon/1-1").json()
+    assert lesson["title"] == "Cổ phiếu là gì" and lesson["course"]["id"] == "nhap-mon"
+    assert c.get("/api/courses/wyckoff/1-1").status_code == 404     # không lẫn bài với khóa Wyckoff
 
 
 # ------------------------------------------------------------------ liên kết dashboard và tiến độ ở server (#45)

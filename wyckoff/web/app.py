@@ -35,7 +35,7 @@ from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
-from wyckoff.access import COURSE, FEATURES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
+from wyckoff.access import COURSE, FEATURES, FREE_COURSES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
@@ -488,7 +488,8 @@ def create_app(settings: Settings | None = None,
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
     app.state.store = store
-    courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
+    courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff"),
+               "nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon")}
     db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
     auth = Auth(settings.auth_user, settings.auth_password_hash, db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
@@ -2489,7 +2490,7 @@ def create_app(settings: Settings | None = None,
         outline = course_store(course_id).outline()
         tier = access.tier(current_user())
         for ch in outline["chapters"]:   # chương ngoài hạng của gói: mục lục vẫn hiện, bài khóa (#36)
-            ch["locked"] = not tier.allows(COURSE, ch["number"])
+            ch["locked"] = course_id not in FREE_COURSES and not tier.allows(COURSE, ch["number"])
         return outline
 
     # Khai báo trước route bài học: "links", "progress" không phải mã bài

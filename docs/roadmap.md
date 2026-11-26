@@ -27,6 +27,7 @@ Phân tích nguồn dữ liệu cho từng giai đoạn ở [data-source.md](dat
 - [x] Quyết định nguồn dữ liệu: chốt theo ba giai đoạn ngày 11/11/2026 (mục trên). Giai đoạn 1 dùng `vnstock` 6 với khóa DNSE hoặc SSI của chủ hệ thống; việc của giai đoạn 2, 3 ở mục [Giai đoạn sau](#giai-đoạn-sau).
 - [ ] Môi trường thử nghiệm trên Azure for Students ([hướng dẫn](deploy.md#azure-môi-trường-thử-nghiệm)), bắt đầu ngày 14/11/2026: VM B2ats_v2 (1 GiB RAM) chạy api, web, cloudflared; Postgres là Azure Database for PostgreSQL Flexible B1ms; image build sẵn trên GitHub Actions và đẩy lên GHCR. Đã có `docker-compose.azure.yml` và workflow `images.yml`; còn tạo tài nguyên Azure, Cloudflare Access và tunnel, đồng bộ dữ liệu, chạy thử. Mục triển khai VPS bên dưới vẫn tạm hoãn.
 - [ ] Thu tiền thật qua PayOS (mở rộng #35, nhánh `feat/35-payos-that`): code, test, script đăng ký webhook và khóa Key Vault đã xong, tắt mặc định, bật bằng `WYCKOFF_PAYMENTS_LIVE=1` ([hướng dẫn](subscription.md#payos)). Còn: mở Bypass webhook trên Cloudflare, đăng ký webhook, chạy thử một giao dịch thật nhỏ. Theo mục Giai đoạn dự án, thu phí thật dành cho giai đoạn 3.
+- [ ] Khóa Nhập môn chứng khoán dạng micro-learning (#92, nhánh `feat/92-nhap-mon-chung-khoan`): 20 bài 3-1-1 trong 5 chương, mở cho mọi tài khoản ([hướng dẫn](course.md#khóa-nhập-môn-chứng-khoán-micro-learning)). Đã soạn chương 1 đến 3 (13 bài); quiz 51 câu cho cả 13 bài; còn chương 4, 5, kiểm tra cuối chương, slide AI, đồng bộ lên server.
 
 ## Tạm hoãn
 

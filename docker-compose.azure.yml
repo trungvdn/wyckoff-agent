@@ -63,6 +63,7 @@ services:
       # Khóa học (#57): scripts/sync_course.py đẩy lên data/course/{docs,slides} (docs/deploy.md, mục Khóa học)
       WYCKOFF_COURSE_DIR: /data/course/docs
       WYCKOFF_COURSE_SLIDES_DIR: /data/course/slides
+      WYCKOFF_INTRO_DIR: /data/course/intro    # khóa Nhập môn chứng khoán (#92), slide, quiz ở slides/nhap-mon
       # Lễ trao giải (#86): nhạc admin chọn (music/) và thuyết minh (<mã giải>/), chép từ máy phát triển (docs/contests.md#hội-trường)
       WYCKOFF_CEREMONY_DIR: /data/ceremony
       # wyckoff/secret_files.py đọc khóa ở đây. Chuỗi kết nối Azure PostgreSQL phải có ?sslmode=require

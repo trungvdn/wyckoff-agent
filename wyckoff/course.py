@@ -42,6 +42,13 @@ COURSES: dict[str, dict[str, str]] = {
         "description": "Tư duy ra quyết định dựa trên bằng chứng, Composite Man, ba định luật, chu kỳ thị trường, "
                        "Accumulation, Distribution, giá và khối lượng.",
     },
+    "nhap-mon": {
+        "title": "Nhập môn chứng khoán",
+        "provider": "Wyckoff Agent",
+        "kind": "Khóa học",
+        "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, HNX, UPCoM, VN30, cách đặt lệnh, "
+                       "đọc bảng giá và quản trị rủi ro, kèm ví dụ thực tế tại Việt Nam.",
+    },
 }
 
 # Nhãn trên dashboard -> mã bài học (#45). Chỉ trả về bài đang có trong tài liệu (`CourseStore.links`).

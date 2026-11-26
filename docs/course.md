@@ -48,7 +48,7 @@ Có hai nguồn slide, trang web ghi rõ nguồn của từng bài:
 - **Theo mẫu** (`template_slides`): dựng thẳng từ đề mục, gạch đầu dòng, khối ` ``` ` và trích dẫn của bài. Tất định, không dùng LLM, không có lời giảng. Mọi bài đều có.
 - **AI soạn**: file `data/course/<mã bài>.json`. Chỉ được dùng khi qua `validate_slides`; file hỏng, sai phiên bản (`SLIDES_VERSION`) hoặc không qua kiểm tra thì bài quay về slide theo mẫu.
 
-Ngày 14/11/2026: 68 bài có slide AI soạn (cả chương 1: `1-1` đến `1-12`; cả chương 2: 29 bài, `2-p1` đến `2-p5` và `2-1` đến `2-24`; cả chương 3: 27 bài, `3-p1` đến `3-p5` và `3-1` đến `3-22`), 151 bài dùng slide theo mẫu (đếm bằng `lesson.py --list --todo`). Các bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API; cách làm đó đóng gói thành skill `/soan-slide` (`.claude/skills/soan-slide/`: script in bài, script kiểm tra bằng `validate_slides` rồi ghi file). Sửa nội dung một bài thì chạy `python scripts/build_course.py --check`: slide không còn khớp bài (trích dẫn, con số) sẽ bị báo sai và bài quay về slide theo mẫu.
+Ngày 19/11/2026: 191 bài có slide AI soạn (cả chương 1: `1-1` đến `1-12`; cả chương 2: 29 bài, `2-p1` đến `2-p5` và `2-1` đến `2-24`; cả chương 3: 27 bài, `3-p1` đến `3-p5` và `3-1` đến `3-22`; cả chương 4: 25 bài, `4-p1` đến `4-p5` và `4-1` đến `4-20`; cả chương 5: 49 bài, `5-p1` đến `5-p8` và `5-1` đến `5-41`; cả chương 6: 49 bài, `6-p1` đến `6-p8` và `6-1` đến `6-41`), 28 bài dùng slide theo mẫu (đếm bằng `lesson.py --list --todo`). Các bài này do Claude soạn trong phiên làm việc Claude Code, không gọi API; cách làm đó đóng gói thành skill `/soan-slide` (`.claude/skills/soan-slide/`: script in bài, script kiểm tra bằng `validate_slides` rồi ghi file). Sửa nội dung một bài thì chạy `python scripts/build_course.py --check`: slide không còn khớp bài (trích dẫn, con số) sẽ bị báo sai và bài quay về slide theo mẫu.
 
 ### Kiểm tra slide (`validate_slides`)
 
@@ -252,9 +252,21 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 
 Bản Docker đặt hai biến thành `/data/course/docs` và `/data/course/slides`, nội dung đẩy lên bằng `scripts/sync_course.py` ([deploy.md](deploy.md#khóa-học)). `docker-compose.local.yml` mount thẳng `docs/wyckoff` và `data/course` của máy phát triển.
 
+## Khóa Nhập môn chứng khoán (micro-learning)
+
+Khóa thứ hai (`nhap-mon`, `wyckoff/course.py::COURSES`) cho người mới, mỗi bài một khái niệm theo mô hình 3-1-1: 3 phút khái niệm, 1 phút ví dụ ở Việt Nam (HOSE, HNX, UPCoM, VN30), 1 phút tương tác (câu hỏi nhanh và việc nhỏ trên app).
+
+- Tài liệu ở `docs/intro/chapter-NN-*.md` (commit được, khác `docs/wyckoff/`), thư mục đổi bằng `WYCKOFF_INTRO_DIR`. Mỗi bài là một heading `## N.M Tên`, ba mục con `### Khái niệm`, `### Ví dụ Việt Nam`, `### Tương tác`; mục con không đánh số `1.` để parser không nhầm với bài.
+- Slide, quiz ở `data/course/nhap-mon/` (tách khỏi khóa Wyckoff vì mã bài `1-1`, `2-4` trùng nhau). Tiến độ lưu theo mã khóa.
+- Mở cho mọi tài khoản: `access.FREE_COURSES` bỏ qua giới hạn chương của gói, mục lục không khóa.
+- Con số luật sàn (biên độ, giờ phiên, bước giá, T+2) có thể đổi: đối chiếu thông báo HOSE, HNX trước khi đưa lên server. Giá trong ví dụ là giả định, không khuyến nghị mua bán.
+- Đã soạn: chương 1 (4 bài), chương 2 (5 bài) và chương 3 Đọc bảng giá (4 bài). Dự kiến chương 4 Nhìn vào doanh nghiệp (4 bài), 5 Rủi ro và kỷ luật (3 bài).
+- Quiz: 13 bài đều có quiz (51 câu, 3 đến 4 câu mỗi bài), Claude soạn trong phiên bằng `/soan-quiz`, qua `validate_quiz` và `build_course.py --check`. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/intro` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/nhap-mon`. Chưa có kiểm tra cuối chương.
+- Lên server: `sync_course.py` đẩy `docs/intro/` vào `data/course/intro` (`WYCKOFF_INTRO_DIR` trong `docker-compose.azure.yml`) và `data/course/nhap-mon/` vào `data/course/slides/nhap-mon`; `--no-video` giữ video đang có của cả hai khóa.
+
 ## Chưa làm
 
-- Slide AI soạn cho 151 bài còn lại (chương 4 trở đi).
+- Slide AI soạn cho 28 bài còn lại (chương 7 trở đi).
 - Video cho các chương 3 trở đi (cần slide do AI soạn trước).
 - Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
