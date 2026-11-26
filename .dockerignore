@@ -15,5 +15,6 @@
 !scripts/notify_fills.py
 !scripts/paper_match.py
 !scripts/purge_trials.py
+!scripts/purge_ticks.py
 **/__pycache__
 **/*.pyc
