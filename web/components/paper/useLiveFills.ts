@@ -1,7 +1,7 @@
 "use client";
 
 // Khớp trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên): khi server bật và còn lệnh
-// chờ, hỏi lại tài khoản mỗi 3 giây lúc tab đang hiện; lệnh nào khối lượng khớp tăng thì báo một dòng. Server khớp và
+// chờ hoặc có cổ phiếu (giá danh mục theo giá khớp trực tiếp), hỏi lại tài khoản mỗi 3 giây lúc tab đang hiện; lệnh nào khối lượng khớp tăng thì báo một dòng. Server khớp và
 // tính mọi con số; hook này chỉ so hai lần tải để biết lệnh nào vừa khớp thêm.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { getPaper } from "@/lib/api";
@@ -10,6 +10,7 @@ import type { PaperOrder, PaperOverview } from "@/lib/types";
 import { SIDE } from "./labels";
 
 const POLL_MS = 3000;
+const IDLE_MS = 60_000;     // có cổ phiếu nhưng ngoài phiên
 const SHOW_MS = 10_000;
 
 export interface FillNotice {
@@ -43,7 +44,11 @@ export function useLiveFills(data: PaperOverview, apply: (d: PaperOverview, fill
   useEffect(() => {
     ordersRef.current = data.orders;
   }, [data.orders]);
-  const polling = data.live_matching && visible && data.orders.some((o) => o.status === "pending");
+  // Giá danh mục theo giá khớp trực tiếp: có cổ phiếu thì cũng tải lại; ngoài phiên hỏi thưa để biết lúc phiên mở
+  const pending = data.orders.some((o) => o.status === "pending");
+  const holding = data.positions.some((p) => p.quantity > 0);
+  const polling = data.live_matching && visible && (pending || holding);
+  const every = pending || data.live_prices ? POLL_MS : IDLE_MS;
 
   useEffect(() => {
     if (!polling) return;
@@ -57,12 +62,12 @@ export function useLiveFills(data: PaperOverview, apply: (d: PaperOverview, fill
           if (fresh.length) setNotices((cur) => [...cur, ...fresh].slice(-4));
         })
         .catch(() => undefined);    // mạng chập chờn: lần sau hỏi lại
-    }, POLL_MS);
+    }, every);
     return () => {
       ctl.abort();
       clearInterval(timer);
     };
-  }, [polling, account, apply]);
+  }, [polling, every, account, apply]);
 
   useEffect(() => {
     if (!notices.length) return;

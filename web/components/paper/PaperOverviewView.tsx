@@ -24,9 +24,11 @@ import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone, help }: { label: string; value: string; sub?: string; tone?: string; help?: React.ReactNode }) {
+function Stat({ label, value, sub, tone, help, className }: {
+  label: string; value: string; sub?: string; tone?: string; help?: React.ReactNode; className?: string;
+}) {
   return (
-    <Card className="gap-1">
+    <Card className={cx("gap-1", className)}>
       <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
       <span className={cx("font-mono text-xl font-semibold tabular-nums", tone ?? "text-fg")}>{value}</span>
       {sub && <span className="text-xs text-muted">{sub}</span>}
@@ -181,11 +183,14 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           <p key={n.key} className="m-0 rounded-md bg-pos-soft px-3 py-2 text-sm text-pos">{n.text}</p>
         ))}
       </div>
-      <div className="grid grid-cols-2 gap-3 wide:grid-cols-4">
+      <div className={cx("grid grid-cols-2 gap-3", d.live_matching ? "wide:grid-cols-5" : "wide:grid-cols-4")}>
         <Stat label="Tổng tài sản" value={fmtMillion(d.total)} sub={`Vốn ${fmtMillion(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMillion(d.pnl_vnd, true)} sub={fmtPct2(d.pnl_pct)} tone={tone(d.pnl_vnd)} />
+        {d.live_matching && (
+          <Stat label="Lãi lỗ trong phiên" value={fmtMillion(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} help={<Term k="dayPnl" />} />
+        )}
         <Stat label="Tiền khả dụng" value={fmtMillion(d.available_cash)} sub={`Phong tỏa ${fmtMillion(d.locked)} · chờ về ${fmtMillion(d.pending_cash)}`} help={<Term k="lock" />} />
-        <Stat label="Giá trị cổ phiếu" value={fmtMillion(d.stock_value)} sub="Theo giá đóng cửa gần nhất" />
+        <Stat label="Giá trị cổ phiếu" value={fmtMillion(d.stock_value)} className={d.live_matching ? "max-wide:col-span-2" : undefined} />
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -214,6 +219,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                       <th className="py-2 pr-3 text-right font-medium">Giá gần nhất</th>
                       <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
                       <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
+                      {d.live_matching && <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>}
                       <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
                     </tr>
                   </thead>
@@ -230,9 +236,19 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                           {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
                         </td>
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtPrice(p.avg_cost)}</td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtPrice(p.close)}</td>
+                        <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                          {p.price_source === "live" && (
+                            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-pos align-middle" title={`Giá khớp lúc ${fmtTime(p.price_at)}`}>
+                              <span className="sr-only">Giá khớp trực tiếp</span>
+                            </span>
+                          )}
+                          {fmtPrice(p.price)}
+                        </td>
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMillion(p.market_value)}</td>
                         <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", tone(p.unrealized_vnd))}>{fmtMillion(p.unrealized_vnd, true)}</td>
+                        {d.live_matching && (
+                          <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", tone(p.day_pnl_vnd))}>{fmtMillion(p.day_pnl_vnd, true)}</td>
+                        )}
                         <td className={cx("py-2 text-right font-mono tabular-nums", tone(p.realized_vnd))}>{fmtMillion(p.realized_vnd, true)}</td>
                       </tr>
                     ))}
