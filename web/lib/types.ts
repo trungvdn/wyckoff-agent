@@ -1773,14 +1773,18 @@ export interface RealtimeDepth {
   trade: DepthTrade | null;
   /** Nước ngoài mua, bán trong ngày và room còn lại, cổ phiếu; null khi DNSE chưa gửi */
   foreign: { buy: number | null; sell: number | null; room: number | null } | null;
-  /** Lệnh khớp từ lúc bắt đầu nghe (`since`), mới nhất trước, tối đa 50 */
+  /** Lệnh khớp đã lưu của phiên (#89), mới nhất trước, 50 lệnh; trang cũ hơn ở `/api/realtime/{mã}/trades` */
   trades: DepthTick[];
   /** Khối lượng khớp theo mức giá, giá cao xuống thấp (cổ phiếu) */
   price_levels: DepthPriceLevel[];
   /** Tổng mua, bán chủ động (cổ phiếu); null khi chưa có lệnh khớp */
   active: { buy: number; sell: number } | null;
-  /** Giờ lệnh khớp đầu tiên đã nhận: danh sách và tổng chỉ tính từ đây (ISO) */
+  /** Giờ bắt đầu nghe mã trong phiên: danh sách và tổng chỉ tính từ đây (ISO) */
   since: string | null;
+  /** Số lệnh khớp đã lưu của phiên */
+  count: number;
+  /** Các khoảng máy chủ nghe liên tục; giữa hai khoảng là phần hở không có lệnh khớp */
+  coverage: { from: string; to: string }[];
 }
 
 export interface DepthTick {
@@ -1788,6 +1792,8 @@ export interface DepthTick {
   price: number;
   qty: number;
   side: "buy" | "sell" | null;
+  /** KL cộng dồn trong ngày tới lệnh này: thứ tự lệnh khớp, con trỏ trang `before` */
+  seq: number;
   /** Giá khớp trừ giá tham chiếu, nghìn đồng */
   change: number | null;
 }

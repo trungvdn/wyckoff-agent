@@ -67,6 +67,7 @@ from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fi
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
 from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import PaperLive
+from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
@@ -474,11 +475,15 @@ def create_app(settings: Settings | None = None,
         # Khớp trong phiên (#85 giai đoạn 2): vòng chạy nền khi bật WYCKOFF_PAPER_LIVE; test dùng TestClient không `with`
         live = getattr(app_.state, "paper_live", None)
         task = asyncio.create_task(live.run()) if live is not None else None
+        # Lệnh khớp cả ngày cho Bước giá (#89): nghe và ghi từ 09:00 khi bật nến realtime
+        recorder = getattr(app_.state, "tick_recorder", None)
+        tick_task = asyncio.create_task(recorder.run()) if recorder is not None else None
         try:
             yield
         finally:
-            if task is not None:
-                task.cancel()
+            for t in (task, tick_task):
+                if t is not None:
+                    t.cancel()
 
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
@@ -1917,10 +1922,16 @@ def create_app(settings: Settings | None = None,
             raise CodedError(403, "Nến realtime cần phiên đăng nhập có xác thực hai lớp.", MFA_SETUP_REQUIRED)
         return user
 
+    ticks = TickStore(db)
+    app.state.ticks = ticks
+
+    def realtime_now() -> datetime:
+        return app.state.realtime_clock() if app.state.realtime_clock else datetime.now(ZoneInfo(cfg.data.timezone))
+
     @app.get("/api/realtime")
     def realtime_status(request: Request) -> dict[str, Any]:
         realtime_admin(request)
-        now = app.state.realtime_clock() if app.state.realtime_clock else datetime.now(ZoneInfo(cfg.data.timezone))
+        now = realtime_now()
         return {"enabled": realtime_ready(), "market_open": in_session(now)}
 
     @app.get("/api/realtime/{symbol}")
@@ -1966,7 +1977,22 @@ def create_app(settings: Settings | None = None,
             if app.state.realtime_autostart:
                 hub.ensure_running()
             await asyncio.to_thread(realtime_log.seen, user, client_ip(request), s, now)
-        return hub.depth(s)
+        out = hub.depth(s)
+        # Lệnh khớp cả ngày đã lưu (#89) thay cho danh sách trong RAM từ lúc mở thẻ
+        out.update(await asyncio.to_thread(ticks.tape, s, now.astimezone(tz).date(), out["ref"]))
+        return out
+
+    @app.get("/api/realtime/{symbol}/trades")
+    async def realtime_trades(symbol: str, request: Request, before: float | None = None,
+                              limit: int = 100) -> dict[str, Any]:
+        """Trang lệnh khớp cũ hơn của Bước giá (#89): `before` là `seq` (KL cộng dồn) của dòng cuối đang có."""
+        user = realtime_admin(request)
+        throttle(f"realtime-trades:{user}", 60, 60, "Tải lệnh khớp quá nhiều lần.")
+        s, now = _symbol(symbol), realtime_now()
+        depth = realtime_hub().depth(s) if realtime_ready() else {"ref": None}
+        rows = await asyncio.to_thread(ticks.trades, s, now.astimezone(tz).date(), depth["ref"], before=before,
+                                       limit=limit)
+        return {"trades": rows}
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:
@@ -2099,6 +2125,14 @@ def create_app(settings: Settings | None = None,
         fetch: MinuteSource = app.state.paper_minutes
         return fetch(sym, day)
 
+    def tape_symbols() -> set[str]:
+        """Mã lưu lệnh khớp cả phiên (#89): cấu hình, mã đang giữ và có lệnh chờ trong tài khoản giả lập."""
+        today = paper_clock().date()
+        return (set(paper_cfg.tape_symbols) | set(papers.held_symbols())
+                | {o.symbol for o in papers.live_orders(today)}) - {"DEMO"}
+
+    app.state.tick_recorder = (TickRecorder(ticks, realtime_hub, lambda: paper_clock(), tape_symbols, in_session)
+                               if realtime_ready() else None)
     app.state.paper_live = (PaperLive(papers, realtime_hub, lambda: paper_clock(), paper_cfg, minutes=paper_minutes,
                                       in_session=in_session)
                             if settings.paper_live and realtime_ready() else None)

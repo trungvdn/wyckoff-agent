@@ -258,9 +258,9 @@ Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab T�
 - Khối Giao dịch cùng kiểu: giá khớp gần nhất, tổng KL, tổng GT; nước ngoài mua, bán, room khi DNSE có gửi (không có thì khối
   chỉ còn một hàng).
 - Lệnh khớp với tab con [Thời gian] (giờ, M/B bên chủ động, KL khớp, giá khớp, +/- so với tham chiếu, 50 lệnh mới nhất)
-  và [Mức giá] (KL khớp theo từng giá, phần mua và bán chủ động), kèm thanh Khớp chủ động mua so với bán. DNSE không có
-  REST trả danh sách khớp đầu ngày, nên danh sách và các tổng này **chỉ tính từ lúc máy chủ bắt đầu nghe** mã đó (thẻ ghi
-  giờ bắt đầu); đóng thẻ quá 30 giây rồi mở lại thì đếm lại từ đầu. Message lặp (tổng KL không tăng) bị bỏ.
+  và [Mức giá] (KL khớp theo từng giá, phần mua và bán chủ động), kèm thanh Khớp chủ động mua so với bán. Danh sách và
+  các tổng đọc từ lệnh khớp đã lưu của cả phiên ([Lệnh khớp cả ngày](#lệnh-khớp-cả-ngày)): tab Thời gian hiện 50 lệnh
+  mới nhất, nút "Xem thêm" tải tiếp từng trang 100 lệnh; thẻ ghi giờ bắt đầu lưu và các khoảng hở.
 - Bấm một giá (cả Sàn, TC, Trần) để điền vào ô Giá, chuyển loại lệnh về LO và quay về tab Đặt lệnh. Lệnh giả lập vẫn khớp
   sau phiên theo nến 1 phút như [Khớp lệnh giai đoạn 1](#khớp-lệnh-giai-đoạn-1): tab chỉ để tham khảo.
 - Màu giá so với tham chiếu: trên xanh, dưới đỏ, bằng vàng.
@@ -268,7 +268,8 @@ Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab T�
 
 Dữ liệu từ WebSocket DNSE production qua `RealtimeHub` của #70 (`wyckoff/realtime.py`), kênh `top_price`,
 `tick_extra`, `foreign` của bảng lô chẵn G1. Hub chỉ đăng ký các kênh này cho mã đang mở khung (hạn riêng 30 giây, gia
-hạn mỗi lần gọi `GET /api/realtime/{mã}/depth`), giữ ảnh chụp mới nhất trong RAM, không ghi vào database hay `cache/`.
+hạn mỗi lần gọi `GET /api/realtime/{mã}/depth`), giữ ảnh chụp mới nhất trong RAM, không ghi vào `cache/`; riêng lệnh
+khớp được lưu vào database ([Lệnh khớp cả ngày](#lệnh-khớp-cả-ngày)).
 Giao diện hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện; ngoài giờ hỏi một lần để xem ảnh chụp cuối ngày.
 
 Đơn vị chốt bằng `scripts/dnse_stream_probe.py --depth` và dữ liệu thật của khung trong phiên 25/11/2026:
@@ -292,6 +293,30 @@ Quyền: cùng điều kiện với nến realtime ([broker-dnse.md](broker-dnse
 `WYCKOFF_REALTIME=1` và có khóa `WYCKOFF_DNSE_MD_*`; tài khoản khác nhận 403 và khung không hiện. Mỗi lần xem ghi vào
 `realtime_sessions`. Mở cho người dùng khác là phân phối lại dữ liệu, chờ thỏa thuận với DNSE (#48). Mã `DEMO` không có
 khung vì là dữ liệu tổng hợp.
+
+### Lệnh khớp cả ngày
+
+DNSE không có REST trả danh sách lệnh khớp đầu ngày: lệnh khớp chỉ đến qua kênh `tick_extra` lúc khớp. Vì vậy máy chủ
+tự nghe từ 09:00 tới 15:05, không chờ có người mở khung (`wyckoff/ticks.py`, duyệt ngày 26/11/2026):
+
+- **Mã nghe cả phiên:** `tape_symbols` trong `config/paper.yaml` (mặc định rổ VN30), mã đang giữ trong tài khoản giả
+  lập đang mở, mã có lệnh LO chờ khớp hôm nay (nạp lại mỗi phút), và mã có người mở Bước giá trong ngày (từ lúc mở tới
+  hết phiên). `TickRecorder` chạy nền trong tiến trình api khi bật nến realtime, mỗi 2 giây giao danh sách cho
+  `RealtimeHub.tape_symbols` (đăng ký `tick_extra` như mã có lệnh chờ).
+- **Lưu:** mỗi lệnh khớp một dòng trong `realtime_ticks` (mã, phiên, giờ, giá, KL, bên chủ động, KL cộng dồn `volume`),
+  ghi theo lô mỗi 2 giây. KL cộng dồn tăng dần và không trùng trong ngày nên vừa là thứ tự (`seq` trong API) vừa là khóa
+  bỏ lặp: message gửi lại sau khi đăng ký lại không vào hai lần. Lệnh không có KL hay KL cộng dồn bị bỏ.
+- **Phần hở:** `realtime_tick_coverage` ghi các khoảng nghe liên tục (bắt đầu đăng ký tới lần ghi cuối). Mất kết nối,
+  khởi động lại server hay mã thêm giữa phiên thì có khoảng hở; nến phút không cho lại từng lệnh khớp nên không bù. Thẻ
+  ghi "Lưu từ 09:00:02, hở 10:15:20–10:17:05" (hở khi hai khoảng cách nhau quá 15 giây).
+- **Đọc:** `GET /api/realtime/{mã}/depth` trả 50 lệnh mới nhất, mức giá, tổng chủ động, `count`, `coverage` của phiên hôm
+  nay từ database; `GET /api/realtime/{mã}/trades?before=<seq>&limit=100` trả trang cũ hơn (tối đa 500). Server khởi
+  động lại thì vẫn đọc được phần đã lưu; ngoài giờ vẫn xem được cả phiên vừa rồi tới hết ngày.
+- **Dọn:** giữ 20 phiên gần nhất, `python scripts/purge_ticks.py --dry-run` rồi bỏ `--dry-run`; đề xuất lịch sau phiên
+  mỗi ngày làm việc (chưa đặt timer trên VM).
+- **Tải ước lượng:** VN30 vài nghìn lệnh khớp mỗi mã một phiên, cỡ 100–200 nghìn dòng một ngày, 2–4 triệu dòng cho 20
+  phiên (ước lượng, chưa đo trên dữ liệu thật).
+- Dữ liệu thị trường, không gắn người dùng. Quyền xem như Bước giá: chỉ admin, bật `WYCKOFF_REALTIME=1` (#48).
 
 ## Xuất CSV
 

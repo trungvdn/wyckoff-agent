@@ -9,7 +9,7 @@ Lý do: nhiều người dùng (#34) và nhiều tiến trình cùng ghi (API, `
 | File | Vai trò |
 |---|---|
 | `wyckoff/db.py` | `Database` (pool kết nối psycopg), `Conn`, migration, `open_database` (một pool dùng chung theo url) |
-| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py`, `alert_channels.py`, `sealed.py`, `watchlist.py`, `forward_test.py`, `user_settings.py`, `macro.py` | Các bước schema của từng phần, đánh số từ 1 |
+| `MIGRATIONS` / `migrations(owner)` trong `portfolio.py`, `scanner.py`, `web/auth.py`, `billing.py`, `legal.py`, `course_progress.py`, `alert_channels.py`, `sealed.py`, `watchlist.py`, `forward_test.py`, `user_settings.py`, `macro.py`, `ticks.py` (lệnh khớp cả ngày `realtime_ticks`, dữ liệu thị trường, giữ 20 phiên bằng `scripts/purge_ticks.py`) | Các bước schema của từng phần, đánh số từ 1 |
 | `wyckoff/migrate.py`, `scripts/migrate_to_postgres.py` | Chép các file SQLite cũ sang Postgres một lần (chỗ duy nhất còn đọc SQLite) |
 | `wyckoff/web/store.py::database` | Database của app và script theo `Settings.database_url` |
 | `wyckoff/sealed.py` | Token và thông tin đăng nhập của từng người dùng, mã hóa bằng `WYCKOFF_DATA_KEY` (bảng `user_secrets`, mục [Khóa bí mật của người dùng](#khóa-bí-mật-của-người-dùng)) |
