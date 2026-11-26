@@ -1,0 +1,14 @@
+# Dọn lệnh khớp cả ngày của Bước giá trên VM Azure (#89), chạy trong container api đang chạy: giữ 20 phiên gần nhất
+# trong bảng realtime_ticks. Kích hoạt bởi wyckoff-ticks-purge.timer. Cài đặt: docs/paper-trading.md#lệnh-khớp-cả-ngày.
+#   sudo cp deploy/wyckoff-ticks-purge.service deploy/wyckoff-ticks-purge.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-ticks-purge.timer
+[Unit]
+Description=Wyckoff: dọn lệnh khớp cả ngày của Bước giá
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/purge_ticks.py
+TimeoutStartSec=10min
