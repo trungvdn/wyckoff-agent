@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-ticks-purge.service (#89): 03:45 giờ Việt Nam mỗi ngày, ngoài giờ giao dịch và khung quét 16:10–16:40;
+# VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch dọn lệnh khớp cả ngày
+
+[Timer]
+OnCalendar=*-*-* 03:45 Asia/Ho_Chi_Minh
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

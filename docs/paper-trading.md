@@ -312,8 +312,14 @@ tự nghe từ 09:00 tới 15:05, không chờ có người mở khung (`wyckoff
 - **Đọc:** `GET /api/realtime/{mã}/depth` trả 50 lệnh mới nhất, mức giá, tổng chủ động, `count`, `coverage` của phiên hôm
   nay từ database; `GET /api/realtime/{mã}/trades?before=<seq>&limit=100` trả trang cũ hơn (tối đa 500). Server khởi
   động lại thì vẫn đọc được phần đã lưu; ngoài giờ vẫn xem được cả phiên vừa rồi tới hết ngày.
-- **Dọn:** giữ 20 phiên gần nhất, `python scripts/purge_ticks.py --dry-run` rồi bỏ `--dry-run`; đề xuất lịch sau phiên
-  mỗi ngày làm việc (chưa đặt timer trên VM).
+- **Dọn:** giữ 20 phiên gần nhất bằng `python scripts/purge_ticks.py` (`--dry-run` chỉ in). Trên VM Azure chạy lúc
+  03:45 mỗi ngày bằng `deploy/wyckoff-ticks-purge.timer`, cài một lần:
+
+  ```bash
+  sudo cp deploy/wyckoff-ticks-purge.service deploy/wyckoff-ticks-purge.timer /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-ticks-purge.timer
+  ```
+
 - **Tải ước lượng:** VN30 vài nghìn lệnh khớp mỗi mã một phiên, cỡ 100–200 nghìn dòng một ngày, 2–4 triệu dòng cho 20
   phiên (ước lượng, chưa đo trên dữ liệu thật).
 - Dữ liệu thị trường, không gắn người dùng. Quyền xem như Bước giá: chỉ admin, bật `WYCKOFF_REALTIME=1` (#48).
