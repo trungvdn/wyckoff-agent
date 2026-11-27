@@ -25,8 +25,8 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(page.get_by_role("link", name="Đăng ký").first).to_be_visible()
 
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
     expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # giá của DEMO đã về, hết số cũ mờ
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")

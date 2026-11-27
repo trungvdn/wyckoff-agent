@@ -288,7 +288,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             </span>
             {/* Sàn của mã (từ báo giá) là badge trong ô, thay dòng "HOSE · phiên …" cũ */}
             <span className="relative block">
-              <input className={cx(inputCls, "w-full uppercase", shownQuote && "pr-16")} value={raw} maxLength={10} autoComplete="off"
+              {/* aria-label: tên ô luôn là "Mã", không gộp chữ của badge Margin trong nhãn (test giao diện tìm theo tên này) */}
+              <input aria-label="Mã" className={cx(inputCls, "w-full uppercase", shownQuote && "pr-16")} value={raw} maxLength={10} autoComplete="off"
                 onChange={(e) => setRaw(e.target.value)} onBlur={commitSymbol}
                 onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); commitSymbol(); } }} />
               {shownQuote && (
