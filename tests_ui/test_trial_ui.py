@@ -39,7 +39,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
     expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
     dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
-    expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
+    expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
 
     page.goto("/danh-muc")                                   # mục cần tài khoản: mời đăng ký
     page.wait_for_url("**/dang-ky")
