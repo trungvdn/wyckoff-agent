@@ -20,8 +20,8 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
 def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
     expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # giá của mã mới đã về, hết số cũ mờ
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
@@ -46,8 +46,8 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
 def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     form.get_by_role("button", name="Bán", exact=True).click()
     rules = page.get_by_role("region", name="Quy tắc bán của DEMO")
     expect(rules).to_contain_text("Chưa đặt quy tắc")
@@ -75,8 +75,8 @@ def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
 def test_thiet_lap_san_quy_tac_ban_khi_dat_lenh_mua(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
     expect(ref_dd).to_have_text(re.compile(r"\d"))                    # giá đã về (trước đó là "—")
@@ -108,8 +108,8 @@ def test_thiet_lap_san_quy_tac_ban_khi_dat_lenh_mua(page: Page) -> None:
 def test_hop_xac_nhan_chi_liet_ke_tieu_chi_khong_dat(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
     expect(ref_dd).to_have_text(re.compile(r"\d"))
     form.get_by_label("Giá (nghìn đồng)").fill(ref_dd.inner_text())
@@ -127,8 +127,8 @@ def test_hop_xac_nhan_chi_liet_ke_tieu_chi_khong_dat(page: Page) -> None:
 def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     page.goto(PATH)
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
-    form.get_by_label("Mã").fill("DEMO")
-    form.get_by_label("Mã").press("Enter")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
     panel = page.get_by_role("tabpanel")
     height = panel.bounding_box()["height"]

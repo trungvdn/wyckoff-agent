@@ -1,0 +1,11 @@
+# Lịch cho wyckoff-contest-create.service (#86): 09:00 giờ Việt Nam ngày 20 hằng tháng, trước ngày mở đăng ký của giải
+# tháng sau (7 ngày trước phiên đầu, sớm nhất khoảng ngày 22). VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch tạo giải đấu tháng sau
+
+[Timer]
+OnCalendar=*-*-20 09:00 Asia/Ho_Chi_Minh
+Persistent=true
+
+[Install]
+WantedBy=timers.target

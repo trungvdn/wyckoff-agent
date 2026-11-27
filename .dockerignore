@@ -16,5 +16,6 @@
 !scripts/paper_match.py
 !scripts/purge_trials.py
 !scripts/purge_ticks.py
+!scripts/contest.py
 **/__pycache__
 **/*.pyc

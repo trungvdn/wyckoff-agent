@@ -24,7 +24,8 @@ COPY wyckoff ./wyckoff
 # notify_fills.py theo deploy/wyckoff-fills.timer, 2 phút một lần trong phiên (#75, docs/alerts.md#lệnh-dnse-khớp)
 # sync_macro.py theo deploy/wyckoff-macro.timer, check_macro.py thử nguồn vĩ mô bằng tay (#83, docs/macro.md)
 # purge_ticks.py theo deploy/wyckoff-ticks-purge.timer, 03:45 mỗi ngày (#89, docs/paper-trading.md#lệnh-khớp-cả-ngày)
-COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py scripts/sync_macro.py scripts/check_macro.py scripts/notify_fills.py scripts/paper_match.py scripts/purge_trials.py scripts/purge_ticks.py ./scripts/
+# contest.py: giải đấu theo deploy/wyckoff-contest-*.timer (create, rank + close, remind); narrate bằng tay (#86, docs/contests.md#lịch-trên-vm)
+COPY scripts/migrate_to_postgres.py scripts/grant_plan.py scripts/invite.py scripts/scan_market.py scripts/send_alerts.py scripts/sync_macro.py scripts/check_macro.py scripts/notify_fills.py scripts/paper_match.py scripts/purge_trials.py scripts/purge_ticks.py scripts/contest.py ./scripts/
 
 USER app
 EXPOSE 8000
