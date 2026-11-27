@@ -10,7 +10,7 @@
 `rank` xếp mọi phiên chưa xếp của các giải chưa kết thúc, tới phiên mới nhất cache đã có giá (theo VNINDEX), dừng ở
 phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
 xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
-Chưa có lịch tự động: bật khi mở giải (docs/contests.md#điều-kiện-trước-khi-mở-giải). `remind` gửi lời nhắc lễ qua email
+Trên VM chạy theo timer `deploy/wyckoff-contest-*` (docs/contests.md#lịch-trên-vm). `remind` gửi lời nhắc lễ qua email
 (địa chỉ đã xác minh) và Telegram (chat đã liên kết, công tắc bật) cho người bấm Nhắc tôi và người thắng, mỗi người một
 lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ). `narrate` dựng file thuyết minh tiếng Việt cho từng câu
 người dẫn và lời phát biểu đã duyệt vào `data/ceremony/<mã giải>/`; chạy lại sau khi admin duyệt lời phát biểu hay

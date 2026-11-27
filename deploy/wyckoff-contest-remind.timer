@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-contest-remind.service (#86): 5 phút một lần, mọi ngày (lễ có thể vào cuối tuần). Lời nhắc gửi
+# trước lễ 60 phút nên không chạy bù khi VM tắt; bảng xếp hạng cũng được công bố khi có người mở trang giải.
+[Unit]
+Description=Wyckoff: lịch nhắc lễ trao giải
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=30s
+Persistent=false
+
+[Install]
+WantedBy=timers.target

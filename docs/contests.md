@@ -218,7 +218,29 @@ python scripts/contest.py narrate --code 2026-12 --dry-run   # câu thuyết min
 - `close`: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem, người thắng ghi vào `contest_prizes`. Gói chưa được cộng, chờ trang quản trị ở bước 7. Điều kiện tài khoản: có trong bảng `accounts`, không phải admin, đã xác minh email, không bị khóa.
 - Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
 - `remind`: xem [Lịch lễ](#lịch-lễ).
-- Chưa có lịch, thêm timer khi mở giải: `create` chạy trước ngày mở đăng ký của tháng sau (khoảng ngày 20), `rank` chạy sau lần khớp 16:40, `remind` 5 – 10 phút một lần.
+- Lịch trên VM: xem [Lịch trên VM](#lịch-trên-vm).
+
+### Lịch trên VM
+
+Thêm ngày 27/11/2026. Ba timer trong `deploy/`, chạy `contest.py` trong container `api` (giờ Việt Nam):
+
+| Timer | Lịch | Lệnh | Chạy bù khi VM tắt |
+|---|---|---|---|
+| `wyckoff-contest-create` | 09:00 ngày 20 hằng tháng | `create` (giải tháng sau; đã có thì thôi) | Có |
+| `wyckoff-contest-rank` | 17:00 thứ Hai – thứ Sáu, sau lần khớp 16:40 | `rank` rồi `close` (giải đã xếp phiên cuối) | Có |
+| `wyckoff-contest-remind` | 5 phút một lần, mọi ngày | `remind` (nhắc lễ, công bố bảng khi hết lễ) | Không |
+
+- `rank` xếp tới phiên mới nhất có trong `cache/` (theo VNINDEX): giá đẩy lên muộn thì phiên đó xếp ở lần chạy sau. Gặp lệnh chờ thì dừng, không coi là lỗi.
+- `close` chạy sau `rank`; giải hết phiên cuối mà chưa xếp được phiên cuối thì thoát mã 1 (unit báo lỗi trong `journalctl`), lần sau thử lại. Người thắng vẫn chờ admin trao thưởng.
+
+```bash
+cd /opt/wyckoff-agent && git pull
+sudo cp deploy/wyckoff-contest-*.service deploy/wyckoff-contest-*.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now wyckoff-contest-create.timer wyckoff-contest-rank.timer wyckoff-contest-remind.timer
+systemctl list-timers 'wyckoff-contest-*'
+journalctl -u wyckoff-contest-rank -n 50
+```
 
 ## Lễ trao giải
 

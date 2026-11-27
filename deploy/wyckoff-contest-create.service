@@ -1,0 +1,12 @@
+# Tạo giải tháng sau (#86), chạy trong container api đang chạy. Đã có thì không tạo lại; đăng ký mở `open_days_before`
+# ngày trước phiên đầu (config/contests.yaml). Kích hoạt bởi wyckoff-contest-create.timer. Cài đặt: docs/contests.md#lịch-trên-vm.
+[Unit]
+Description=Wyckoff: tạo giải đấu tháng sau
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/contest.py create
+TimeoutStartSec=2min

@@ -45,7 +45,7 @@ python scripts/notify_fills.py --dry-run [--any-time]  # #75: báo lệnh DNSE k
 python scripts/purge_trials.py --dry-run    # #88: in số phiên chơi thử quá 7 ngày chưa ai nhận sẽ xóa; lịch 03:30 (docs/trial.md#dọn-dẹp)
 python scripts/purge_ticks.py --dry-run     # #89: lệnh khớp cả ngày của Bước giá, giữ 20 phiên gần nhất; lịch 03:45 (docs/paper-trading.md#lệnh-khớp-cả-ngày)
 python scripts/paper_match.py --dry-run     # #85: khớp lệnh Đầu tư giả lập sau phiên bằng nến phút DNSE, rồi điều chỉnh quyền (#86), in số lệnh, không ghi; lịch 15:10, 16:40 (docs/paper-trading.md#job-khớp-sau-phiên)
-python scripts/contest.py rank --dry-run    # #86: giải đấu (list, create, rank, close, remind, narrate), xếp hạng phiên chưa xếp, không ghi; remind: nhắc lễ trao giải; narrate: thuyết minh lễ bằng Azure; chưa có lịch (docs/contests.md#script)
+python scripts/contest.py rank --dry-run    # #86: giải đấu (list, create, rank, close, remind, narrate), xếp hạng phiên chưa xếp, không ghi; remind: nhắc lễ trao giải; narrate: thuyết minh lễ bằng Azure; lịch trên VM ở deploy/wyckoff-contest-*.timer (docs/contests.md#lịch-trên-vm)
 python scripts/ceremony_demo.py --people 30 --dry-run  # #86: lễ trao giải thử với người tham gia ngẫu nhiên, chỉ Postgres trên máy này; --xoa dọn (docs/contests.md#lễ-thử)
 python scripts/forward_test_ready.py --no-update  # chỉ in vị thế giả định đang đạt tiêu chí Chốt lãi / Chốt lỗ của trang Giả lập mua bán (#60), không ghi, không có lịch
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)

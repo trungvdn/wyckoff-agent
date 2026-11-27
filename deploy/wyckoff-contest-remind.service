@@ -1,0 +1,13 @@
+# Nhắc lễ trao giải và công bố bảng xếp hạng khi lễ kết thúc (#86), chạy trong container api đang chạy (SMTP,
+# TELEGRAM_BOT_TOKEN từ Key Vault). Mỗi người nhận một lần. Kích hoạt bởi wyckoff-contest-remind.timer.
+# Cài đặt: docs/contests.md#lịch-trên-vm.
+[Unit]
+Description=Wyckoff: nhắc lễ trao giải
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/contest.py remind
+TimeoutStartSec=4min

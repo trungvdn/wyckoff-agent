@@ -1,0 +1,16 @@
+# Xếp hạng giải đấu sau phiên rồi kết thúc giải đã hết phiên cuối (#86), chạy trong container api đang chạy. Kích hoạt bởi
+# wyckoff-contest-rank.timer. `rank` dừng ở phiên còn lệnh chờ hoặc cache chưa có giá, lần sau thử lại; `close` chỉ kết
+# thúc giải đã xếp phiên cuối, người thắng chờ admin trao thưởng. Cài đặt: docs/contests.md#lịch-trên-vm.
+#   sudo cp deploy/wyckoff-contest-*.service deploy/wyckoff-contest-*.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-contest-rank.timer
+[Unit]
+Description=Wyckoff: xếp hạng và kết thúc giải đấu sau phiên
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/contest.py rank
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/contest.py close
+TimeoutStartSec=15min

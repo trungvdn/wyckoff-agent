@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-contest-rank.service (#86): 17:00 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau lần khớp lệnh 16:40
+# (wyckoff-paper.timer). Cache đẩy lên muộn thì phiên đó xếp ở lần chạy sau. VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch xếp hạng giải đấu
+
+[Timer]
+OnCalendar=Mon..Fri 17:00 Asia/Ho_Chi_Minh
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target
