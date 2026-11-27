@@ -203,7 +203,7 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 
 ## Script
 
-`scripts/contest.py` (lõi ở `wyckoff/contests.py`):
+`scripts/contest.py` (lõi ở `wyckoff/contests.py`). Có trong image `api` từ 27/11/2026 (`Dockerfile`, `.dockerignore`); trên VM chạy bằng `docker compose -f docker-compose.azure.yml exec api python scripts/contest.py ...`:
 
 ```bash
 python scripts/contest.py list                        # các giải, trạng thái, số người tham gia
