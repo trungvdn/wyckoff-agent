@@ -33,16 +33,17 @@ paths:
 - Mọi hàm định dạng nằm trong `web/lib/format.ts` (giao diện) và `wyckoff/fmt.py` (chuỗi do server sinh); thêm hàm mới
   có ví dụ trong docstring thay vì định dạng tại chỗ.
 - Dấu `-` của số âm là dấu trừ ASCII; số 0 không có dấu.
-- Vàng "đứng giá", lãi lỗ bằng 0 là token `text-flat` (không dùng `text-event`, màu đó dành cho sự kiện Wyckoff).
+- Vàng "đứng giá", lãi lỗ bằng 0 là token `text-ref` (không dùng `text-event`, màu đó dành cho sự kiện Wyckoff).
 - **Đã áp cho cả trang Đầu tư giả lập** (26/11/2026, `docs/paper-trading.md#định-dạng-số`): `fmtBoardPrice`,
   `boardPriceInput`, `fmtMoney`, `fmtPnl`, `fmtCompactVnd` ở `web/lib/format.ts`, `pnlTone` ở
-  `web/components/paper/labels.ts`, token `text-flat`, `vn_board_price` ở `wyckoff/fmt.py`; `LiveQuote` có `board`.
+  `web/components/paper/labels.ts`, token `text-ref`, `vn_board_price` ở `wyckoff/fmt.py`; `LiveQuote` có `board`.
   Tính năng mới về giao dịch dùng các hàm này. Trang khác (phân tích, Nắm giữ, Lọc cổ phiếu, báo cáo) vẫn `fmtPrice`
   `25,45`, `fmtMillion` cho tới khi người dùng quyết khác. Khối lượng cổ phiếu giữ `fmtVolume`; CSV giữ định dạng #66.
 - % lãi lỗ do server tính bằng `ratio_pct` (`wyckoff/paper/rules.py`), giao diện không tự chia.
-- Màu giá thị trường theo trạng thái so với tham chiếu do API trả (`price_state`): xanh lá tăng, đỏ giảm, vàng `text-flat`
+- Màu giá thị trường theo trạng thái so với tham chiếu do API trả (`price_state`): xanh lá tăng, đỏ giảm, vàng `text-ref`
   đứng giá, tím `text-ceiling` trần, xanh lơ `text-floor` sàn (cả đường trần, sàn trên biểu đồ).
-- Cột Đã chốt (lãi lỗ đã chốt từng mã) chỉ tô màu khi khác 0; thẻ tổng lãi lỗ, lãi lỗ trong phiên bằng 0 vẫn màu vàng.
+- Cột Đã chốt (lãi lỗ đã chốt từng mã) và thẻ Lãi lỗ đã chốt ở tab Lịch sử chỉ tô màu khi khác 0 (bằng 0 là màu chữ
+  thường, người dùng chốt 27/11/2026); thẻ tổng lãi lỗ, lãi lỗ trong phiên bằng 0 vẫn màu vàng.
 
 ## 2. Lưu trữ và tính toán (đề xuất)
 
@@ -58,7 +59,8 @@ paths:
 - Số dư, vị thế tính lại từ nhật ký chỉ thêm dòng (`paper_ledger`, `paper_fills`), không lưu số dư rồi sửa tại chỗ.
 - API trả tiền bằng đồng (số nguyên), giá bằng nghìn đồng; giao diện chỉ định dạng, không tự tính phí, thuế, sức mua
   (`web.md`: giao diện hiển thị con số API trả về). Ngoại lệ duy nhất: tổng tiền dự kiến ở form lệnh
-  (`web/components/paper/estimate.ts`), cùng công thức `pct_of` với tỷ lệ phí, thuế của API, chỉ là ước tính.
+  (`web/components/paper/estimate.ts`: `estimateOrder`, khối lượng tối đa khi bấm Sức mua / Khả dụng `quickQty` làm tròn xuống lô 100), cùng công
+  thức `pct_of` với tỷ lệ phí, thuế của API, chỉ là ước tính.
 
 ## 3. Bước giá và lô giao dịch (đề xuất)
 

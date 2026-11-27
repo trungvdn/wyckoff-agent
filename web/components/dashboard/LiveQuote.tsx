@@ -39,7 +39,7 @@ export function LiveQuote({ rt, symbol, compact = false, board = false }: { rt: 
   const q = rt?.quote ?? null;
   const flash = useFlash(q?.price ?? null);
   if (!rt || !q) return null;
-  const t = board && tone(q) === "text-event" ? "text-flat" : tone(q);   // bảng điện: đứng giá màu vàng riêng
+  const t = board && tone(q) === "text-event" ? "text-ref" : tone(q);   // bảng điện: đứng giá màu vàng riêng
   const fmtP = board ? fmtBoardPrice : fmtPrice;
   const label = `Giá khớp ${fmtP(q.price)}${q.change != null ? `, ${changeText(q, fmtP).replace(/[▲▼] /, "")} so với tham chiếu` : ""}`;
 

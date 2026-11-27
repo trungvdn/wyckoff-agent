@@ -185,6 +185,27 @@ def test_hub_gom_lenh_khop_va_dem_lai_khi_mo_lai_khung():
     assert hub.depth("SHS")["trades"] == [] and hub.depth("SHS")["active"] is None
 
 
+def test_hub_hoi_tham_chieu_cho_ma_chi_nghe_lenh_khop_moi_ngay_mot_lan():
+    """Mã chỉ được nghe cả phiên (chưa ai mở Bước giá) không qua `prime`: thiếu tham chiếu thì +/- và màu giá trống."""
+    import json
+    calls = []
+
+    def transport(url: str, headers: dict) -> tuple[int, bytes]:
+        calls.append(url)
+        row = {"boardId": "G1", "basicPrice": 13.2, "ceilingPrice": 14.5, "floorPrice": 11.9, "marketId": "STX"}
+        return 200, json.dumps([row]).encode()
+
+    hub = RealtimeHub(KEY, SECRET, clock=lambda: SEEN, transport=transport)
+    assert hub.fill_info() == 0                       # chưa có lệnh khớp: không hỏi
+    hub.on_message([EXTRA])
+    assert hub.depth("SHS")["ref"] is None
+    assert hub.fill_info() == 1 and calls[-1].endswith("/price/SHS/secdef")
+    out = hub.depth("SHS")
+    assert (out["ref"], out["ceiling"], out["floor"]) == (13.2, 14.5, 11.9)
+    assert out["trades"][0]["change"] == 0.3
+    assert hub.fill_info() == 0 and len(calls) == 1   # mỗi ngày một lần
+
+
 def test_dong_gia_so_voi_tham_chieu_va_khoi_luong():
     info = Info(13.2, "HNX", 14.5, 11.9)
     _, trade = parse_depth(EXTRA, SEEN)

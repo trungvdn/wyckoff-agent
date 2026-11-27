@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -770,6 +770,11 @@ export function getSymbols(signal?: AbortSignal) {
   return request<{ symbols: SymbolItem[] }>(`${base()}/api/symbols`, { signal });
 }
 
+/** Tab Thông tin ở Đầu tư giả lập: chỉ số cơ bản và chỉ số từ nến ngày đã đóng. */
+export function getStockSummary(symbol: string, signal?: AbortSignal) {
+  return request<StockSummary>(`${base()}/api/stocks/${enc(symbol)}/summary`, { signal });
+}
+
 export function getPaperQuote(symbol: string, kind: PaperKind, signal?: AbortSignal) {
   return request<PaperQuote>(`${base()}/api/paper/quote/${enc(symbol)}?kind=${kind}`, { cache: "no-store", signal });
 }
@@ -805,6 +810,21 @@ export function getPaperHistory(account?: string | null) {
 
 export function resetPaper() {
   return request<{ resets: number }>(`${base()}/api/paper/reset`, jsonBody("POST", { confirm: true }));
+}
+
+/** Xem trước một quy tắc bán chưa lưu theo vị thế của tài khoản ảo (chưa giữ mã thì giá vốn giả định `assumed_cost`). */
+export function previewPaperRule(symbol: string, kind: string, value: number | null, side: RuleItem["side"],
+  options: RuleOptions = NO_RULE_OPTIONS, signal?: AbortSignal, account?: string | null) {
+  const q = new URLSearchParams({
+    symbol,
+    kind,
+    side,
+    ...(value === null ? {} : { value: String(value) }),
+    vol_min: String(options.vol_min),
+    min_sessions: String(options.min_sessions),
+    period: String(options.period ?? 0),
+  });
+  return request<RuleItem & { assumed_cost: number | null }>(withPaperAccount(`${base()}/api/paper/rules/preview?${q}`, account), { cache: "no-store", signal });
 }
 
 export function getPaperRules(symbol: string, signal?: AbortSignal, account?: string | null) {

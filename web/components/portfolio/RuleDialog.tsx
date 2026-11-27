@@ -1,22 +1,24 @@
 "use client";
 
 // Form thêm / sửa / xóa một quy tắc bán, của một mã hoặc trong một bộ quy tắc (#38).
-// Xem trước trạng thái trên một mã bằng API, chưa lưu gì cho tới khi bấm Lưu.
+// Xem trước mức giá kích hoạt và trạng thái trên một mã bằng API (khung ngay trên hai nút), chưa lưu gì cho tới khi bấm
+// Lưu quy tắc. Mức % dưới đường nhập số dương (4 là dưới đường 4%), gửi API số âm như trước.
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { ApiError, addRule, addSetRule, deleteRule, deleteSetRule, previewRule, updateRule, updateSetRule, type RuleOptions } from "@/lib/api";
 import { fmtPct2, fmtPrice } from "@/lib/format";
-import { ruleNowText } from "@/lib/today";
+import { ruleNowText, ruleThresholdText } from "@/lib/today";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { parseCost } from "./HoldingDialog";
 
-/** "-4", "−4,5" hoặc "-4%" -> số; chỉ nhận 0 hoặc số âm. */
+/** Mức % dưới đường: "4", "4,5", "4%" hoặc "-4" -> -4 (lấy trị tuyệt đối rồi đổi dấu: API nhận 0 hoặc số âm). */
 export function parseOffset(raw: string): number | null {
   const s = raw.trim().replace("−", "-").replace("%", "").replace(",", ".").trim();
   if (!/^-?\d+(\.\d+)?$/.test(s)) return null;
-  const n = Number(s);
-  return n <= 0 && n > -100 ? n || 0 : null;
+  const n = Math.abs(Number(s));
+  return n < 100 ? -n || 0 : null;
 }
 
 /** Số có dấu, dấu thập phân là phẩy hoặc chấm: "-10", "2,5", "−3". */
@@ -49,37 +51,84 @@ function parseOptions(volRaw: string, sessRaw: string): RuleOptions | null {
 
 const NO_OPTIONS: RuleOptions = { vol_min: 0, min_sessions: 1 };
 
-const FIELD = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors focus:border-pos disabled:text-muted";
+const FIELD = "h-10 w-full rounded-lg border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors focus:border-pos disabled:text-muted";
 const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 
-function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; line?: string }) {
-  const status = item.met ? `đạt${item.since ? ` từ ${item.since.split("-").reverse().join("/")}` : ""}` : "chưa đạt";
-  const mono = "font-mono font-semibold tabular-nums";
-  if (item.note) return <p className="m-0 rounded-lg bg-sunken px-3 py-2.5 text-fg-2">{item.note}.</p>;
+/** Kết quả xem trước; Đầu tư giả lập có thêm giá vốn giả định khi chưa giữ mã (giá đóng cửa gần nhất). `close`, `near_pct`
+ * do server trả để tính lại ngay khi chỉ đổi mức %. */
+export type RulePreview = RuleItem & { assumed_cost?: number | null; cost?: number | null; close?: number | null; near_pct?: number };
+
+// Cao cố định để hai nút bên dưới không xê dịch khi nội dung đổi
+const PREVIEW_BOX = "flex min-h-[76px] flex-col justify-center gap-1.5 rounded-lg border border-line bg-sunken p-3 text-xs text-fg-2 transition-opacity duration-150";
+
+const round2 = (x: number) => Math.round(x * 100) / 100;
+
+/** Hệ số của mức % theo loại, cùng công thức `evaluate_rule` (wyckoff/portfolio.py); loại khác không tính lại được. */
+function factorOf(kind: string, line: boolean, v: number): number | null {
+  if (kind === "loss_pct" || kind === "trailing_pct") return 1 - v / 100;
+  if (line || kind === "profit_pct" || kind === "pl_below") return 1 + v / 100;
+  return null;
+}
+
+/**
+ * Tính lại ngay ở trình duyệt khi chỉ đổi mức % (cùng mã, loại, chu kỳ, tùy chọn): giá gốc (đường trung bình, đỉnh, hoặc
+ * giá vốn suy từ ngưỡng lần trước) × hệ số mới, so với giá đóng cửa phiên cuối. Chỉ là con số tạm cho tới khi server trả
+ * kết quả của đúng mức đó (vẫn gọi API sau 250 ms); loại cần lịch sử (nằm dưới nhiều phiên, lọc khối lượng) thì không tính.
+ */
+export function estimatePreview(item: RulePreview, kind: string, line: boolean, value: number | null, options: RuleOptions): RulePreview | null {
+  if (item.note || item.kind !== kind || item.threshold == null || item.close == null || value == null || item.value == null) return null;
+  if (options.min_sessions > 1 || options.vol_min > 0) return null;
+  const was = factorOf(kind, line, item.value);
+  const now = factorOf(kind, line, value);
+  if (was == null || now == null || was === 0) return null;
+  const base = line || kind === "trailing_pct" ? item.reference : item.threshold / was;
+  if (base == null) return null;
+  const threshold = round2(base * now);
+  const c = item.close;
+  const met = kind === "loss_pct" || kind === "trailing_pct" ? c <= threshold : kind === "profit_pct" ? c >= threshold : c < threshold;
+  const gap = met ? null : round2((threshold / c - 1) * 100);
+  return { ...item, value, threshold, met, since: null, sessions: null, fresh: false, gap_pct: gap,
+    near: gap !== null && Math.abs(gap) <= (item.near_pct ?? 2) };
+}
+
+/** Khung xem trước ngay trên hai nút: mức giá kích hoạt hiện tại (kèm đường hoặc giá vốn) và chip Đạt / Gần đạt / Chưa đạt. */
+function Preview({ item, error, stale, cost, line, price }: {
+  item: RulePreview | null; error: string | null; stale: boolean; cost: number | null; line?: string; price: (x: number) => string;
+}) {
+  const mono = "font-mono font-semibold tabular-nums text-fg";
+  const box = cx(PREVIEW_BOX, stale && "opacity-60");
+  if (error) return <div role="status" aria-label="Xem trước" className={box}><span className="text-event">{error}</span></div>;
+  if (!item) return <div role="status" aria-label="Xem trước" aria-busy="true" className={box}><span>Mức giá kích hoạt hiện tại: <span className={mono}>—</span></span></div>;
+  if (item.note) return <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}><span>{item.note}.</span></div>;
+  const since = item.met && item.since ? ` từ ${item.since.split("-").reverse().join("/")}` : "";
+  const chip = item.met
+    ? { text: `Đạt${since}`, cls: item.side === "loss" ? "bg-neg/15 text-neg" : "bg-pos/15 text-pos" }
+    : item.near ? { text: "Gần đạt", cls: "bg-ref/15 text-ref" } : { text: "Chưa đạt", cls: "bg-raised text-muted" };
   const priced = item.threshold !== null && (item.now_type === "price" || item.now_type === "pct");
+  const base = item.now_type === "pct" ? item.assumed_cost ?? item.cost ?? cost : null;
+  const tag = priced
+    ? line && item.reference !== null ? `${line} ${price(item.reference)}`
+      : base != null ? `${item.assumed_cost != null ? "giả sử mua ở" : "giá vốn"} ${price(base)}` : line
+    : undefined;
   return (
-    <div className="flex flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5 text-fg-2">
-      {item.now_type === "text" ? (
-        <div>Cần giai đoạn <span className="font-semibold">{item.threshold_text}</span></div>
-      ) : priced ? (
-        <div>
-          {item.now_type === "pct" && cost !== null && <>Giá vốn <span className={mono}>{fmtPrice(cost)}</span> → </>}
-          {line && item.reference !== null && <>{line} <span className={mono}>{fmtPrice(item.reference)}</span> → </>}
-          ngưỡng giá <span className={mono}>{fmtPrice(item.threshold)}</span>
-        </div>
-      ) : item.threshold_text ? (
-        <div>Cần {item.threshold_text}</div>
-      ) : null}
-      <div>
-        {item.now !== null && (
-          <>
-            Hiện tại <span className={item.now_type === "text" ? "font-semibold" : mono}>{ruleNowText(item)}</span>:{" "}
-          </>
-        )}
-        <span className="font-semibold">{status}</span>
-        {item.gap_pct !== null && <>, giá còn cách <span className={mono}>{fmtPct2(item.gap_pct)}</span></>}
+    <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}>
+      <div className="flex items-start justify-between gap-2">
+        <span className="min-w-0">
+          {item.now_type === "text" ? <>Cần giai đoạn <span className="font-semibold text-fg">{item.threshold_text}</span></>
+            : priced ? <>Mức giá kích hoạt hiện tại: <span className={mono}>{price(item.threshold as number)}</span>{tag && <span className="text-muted"> ({tag})</span>}</>
+            : item.threshold_text ? <>Cần {item.threshold_text}</>
+            : item.threshold !== null ? <>Mức kích hoạt: <span className={mono}>{ruleThresholdText(item, price)}</span></>
+            : "Mức kích hoạt"}
+        </span>
+        <span className={cx("flex-none rounded-full px-2 py-0.5 font-semibold", chip.cls)}>{chip.text}</span>
       </div>
-      {item.detail && <div>{item.detail}</div>}
+      {(item.now !== null || item.gap_pct !== null) && (
+        <div className="text-muted">
+          {item.now !== null && <>Hiện tại <span className="font-mono tabular-nums text-fg-2">{ruleNowText(item, price)}</span></>}
+          {item.gap_pct !== null && <>, giá còn cách <span className="font-mono tabular-nums text-fg-2">{fmtPct2(item.gap_pct)}</span></>}
+        </div>
+      )}
+      {item.detail && <div className="text-muted">{item.detail}</div>}
     </div>
   );
 }
@@ -87,7 +136,7 @@ function Preview({ item, cost, line }: { item: RuleItem; cost: number | null; li
 /** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
 export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions" | "period"> & { symbol?: string };
 
-export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save }: {
+export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save, preview: previewFn, price = fmtPrice }: {
   symbols: string[];
   symbol: string;
   rule: RuleDraft | null;
@@ -99,6 +148,10 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   onSaved: () => void;
   /** Có: lưu quy tắc mới qua hàm này (Đầu tư giả lập, #85), không có "Đạt là đủ", không xem trước theo Nắm giữ. */
   save?: (symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions) => Promise<unknown>;
+  /** Có: xem trước qua hàm này (Đầu tư giả lập theo vị thế của tài khoản ảo); không có thì `/api/rules/preview` của Nắm giữ */
+  preview?: (symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions, signal: AbortSignal) => Promise<RulePreview>;
+  /** Định dạng giá trong khung xem trước: mặc định `fmtPrice` (`19,73`); Đầu tư giả lập truyền `fmtBoardPrice` (`19.73`) */
+  price?: (x: number) => string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -109,7 +162,10 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     const v = catalog.flatMap((g) => g.kinds).find((x) => x.kind === k)?.default_value;
     return v === undefined ? "" : String(v);
   };
-  const [raw, setRaw] = useState(rule?.value != null ? String(rule.value).replace(".", ",") : defaultOf(kind));
+  const lineOf = (k: string) => catalog.flatMap((g) => g.kinds).find((x) => x.kind === k)?.line !== undefined;
+  // Quy tắc dưới đường lưu số âm, ô nhập hiện số dương
+  const [raw, setRaw] = useState(rule?.value != null
+    ? String(lineOf(rule.kind) ? Math.abs(rule.value) : rule.value).replace(".", ",") : defaultOf(kind));
   const [sideRaw, setSide] = useState<RuleItem["side"]>(rule?.side ?? "loss");
   const [sufficient, setSufficient] = useState(rule?.sufficient ?? false);
   const [volRaw, setVolRaw] = useState(rule?.vol_min ? String(rule.vol_min).replace(".", ",") : "");
@@ -119,7 +175,8 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     return p === undefined ? "" : String(p);
   };
   const [periodRaw, setPeriodRaw] = useState(rule?.period ? String(rule.period) : periodOf(kind));
-  const [preview, setPreview] = useState<{ key: string; item: RuleItem | null; error: string | null } | null>(null);
+  // Kết quả xem trước gần nhất; `base`: các thông số trừ mức % (cùng `base` thì đổi % tính lại ngay ở trình duyệt)
+  const [preview, setPreview] = useState<{ key: string; base: string; item: RulePreview | null; error: string | null } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -139,8 +196,9 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const side = def?.fixed_side ?? sideRaw;
   const volMin = options?.vol_min ?? 0;
   const minSessions = options?.min_sessions ?? 1;
-  const key = `${symbol}|${kind}|${value}|${volMin}|${minSessions}|${period ?? 0}`;
-  const canPreview = ready && symbol !== "" && !save;
+  const base = `${symbol}|${kind}|${volMin}|${minSessions}|${period ?? 0}|${side}`;
+  const key = `${base}|${value}`;
+  const canPreview = ready && symbol !== "" && (!save || previewFn !== undefined);
 
   useEffect(() => {
     const d = ref.current;
@@ -151,17 +209,18 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     if (!canPreview) return;
     const ctl = new AbortController();
     const timer = setTimeout(() => {
-      previewRule(symbol, kind, value, ctl.signal, { vol_min: volMin, min_sessions: minSessions, period: period ?? 0 })
-        .then((item) => setPreview({ key, item, error: null }))
+      const opts = { vol_min: volMin, min_sessions: minSessions, period: period ?? 0 };
+      (previewFn ? previewFn(symbol, kind, value, side, opts, ctl.signal) : previewRule(symbol, kind, value, ctl.signal, opts))
+        .then((item) => setPreview({ key, base, item, error: null }))
         .catch((err: unknown) => {
-          if (err instanceof ApiError) setPreview({ key, item: null, error: err.message });
+          if (err instanceof ApiError) setPreview({ key, base, item: null, error: err.message });
         });
     }, 250);
     return () => {
       clearTimeout(timer);
       ctl.abort();
     };
-  }, [key, canPreview, symbol, kind, value, volMin, minSessions, period]);
+  }, [key, base, canPreview, symbol, kind, value, volMin, minSessions, period, side, previewFn]);
 
   async function run(action: () => Promise<unknown>) {
     setSaving(true);
@@ -181,7 +240,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     if (options === null) return setError("Khối lượng nhập 0 hoặc số dương; số phiên là số nguyên từ 1.");
     if (!ready) {
       const hint = isOffset
-        ? "Nhập 0 hoặc số âm, ví dụ -4 là đóng cửa dưới đường 4%."
+        ? "Nhập 0 hoặc số dương dưới 100, ví dụ 4 là đóng cửa dưới đường 4%."
         : kind === "pl_below" ? "Nhập một số lớn hơn -100." : kind === "rs_weak" ? "Nhập 0 hoặc số dương." : "Nhập một số lớn hơn 0.";
       return setError(hint);
     }
@@ -192,7 +251,15 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     });
   }
 
-  const shown = preview?.key === key && canPreview ? preview : null;
+  // Đúng thông số: kết quả server. Chỉ khác mức %: tính ngay ở trình duyệt. Khác thông số khác (chu kỳ, loại, mã...) hoặc
+  // ô đang nhập dở: giữ kết quả cũ, mờ, tới khi server trả (không xóa trắng, không chữ "đang tính")
+  const fresh = canPreview && preview?.key === key ? preview : null;
+  const instant = !fresh && canPreview && preview?.item && preview.base === base
+    ? estimatePreview(preview.item, kind, isOffset, value, { vol_min: volMin, min_sessions: minSessions }) : null;
+  const shownItem = fresh ? fresh.item : instant ?? (preview?.error ? null : preview?.item ?? null);
+  const shownError = fresh ? fresh.error : instant ? null : preview?.error ?? null;
+  const stale = !fresh && !instant && preview !== null;
+  const hasPreview = symbols.length > 0 && (!save || previewFn !== undefined);
   const title = ruleSet
     ? (editing ? `Sửa quy tắc trong bộ ${ruleSet.name}` : `Thêm quy tắc vào bộ ${ruleSet.name}`)
     : (editing ? `Sửa quy tắc của ${rule.symbol}` : "Thêm quy tắc bán");
@@ -202,10 +269,10 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto w-[480px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60"
+      className="m-auto max-h-[calc(100dvh-32px)] w-[480px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl border border-line bg-surface p-5 text-sm text-fg backdrop:bg-black/60"
     >
       <h2 id={titleId} className="m-0 text-lg font-semibold">{title}</h2>
-      <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-3.5">
+      <form onSubmit={submit} noValidate className="mt-3 flex flex-col gap-3">
         {symbols.length > 0 ? (
           <label className={LABEL}>
             {ruleSet ? "Xem trước trên mã" : save ? "Mã" : "Mã trong danh mục"}
@@ -238,12 +305,13 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         </label>
         <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
           <legend className="mb-1.5 p-0 text-[13px] text-muted">Quy tắc này dùng để</legend>
-          <div className="grid grid-cols-2 gap-2">
+          {/* Luôn đủ hai nút chia đều; loại cố định một bên thì nút kia mờ, không bấm được */}
+          <div className="grid w-full grid-cols-2 gap-3">
             {(["profit", "loss"] as const).map((s) => (
               <label
                 key={s}
                 className={cx(
-                  "flex h-11 items-center justify-center gap-2 rounded-lg border font-semibold transition-colors",
+                  "flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold transition-colors",
                   side === s ? (s === "profit" ? "border-pos bg-pos-soft text-pos" : "border-neg bg-neg-soft text-neg") : "border-line-strong text-fg-2",
                   def?.fixed_side ? "cursor-not-allowed" : "cursor-pointer",
                   def?.fixed_side && side !== s && "opacity-50",
@@ -272,27 +340,45 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         {needsValue && (
           <label className={LABEL}>
             {def?.value_label}
-            <input value={raw} onChange={(e) => { setRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" className={`${FIELD} font-mono`} />
+            {/* Ô chữ (nhận cả "2,5" lẫn "2.5"); mũi tên lên/xuống tăng giảm 0,5 như step của ô số */}
+            <input value={raw} onChange={(e) => { setRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" className={`${FIELD} font-mono`}
+              onKeyDown={(e) => {
+                if (!isOffset || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                e.preventDefault();
+                const n = Math.abs(parseNumber(raw) ?? 0);
+                const next = Math.min(99.5, Math.max(0, Math.round((n + (e.key === "ArrowUp" ? 0.5 : -0.5)) * 2) / 2));
+                setRaw(String(next).replace(".", ","));
+                setError(null);
+              }} />
             {def?.value_hint && <span className="text-xs text-faint">{def.value_hint}</span>}
           </label>
         )}
         {!needsValue && def?.value_hint && <p className="m-0 text-xs text-faint">{def.value_hint}</p>}
         {hasOptions && (
+          // Giải thích dài nằm trong (?) cạnh nhãn: nhãn gắn ô nhập bằng htmlFor (nút (?) trong <label> sẽ nhận nhãn thay ô)
           <div className="grid grid-cols-2 gap-3 max-[420px]:grid-cols-1">
-            <label className={LABEL}>
-              Khối lượng từ (lần TB20 phiên)
-              <input value={volRaw} onChange={(e) => { setVolRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" placeholder="Không xét" className={`${FIELD} font-mono`} />
-            </label>
-            <label className={LABEL}>
-              Nằm dưới ít nhất (phiên)
-              <input value={sessRaw} onChange={(e) => { setSessRaw(e.target.value); setError(null); }} inputMode="numeric" autoComplete="off" className={`${FIELD} font-mono`} />
-            </label>
-            <span className="col-span-full -mt-1.5 text-xs text-faint">Khối lượng tính ở phiên đầu tiên đóng cửa dưới mức. Để trống là không xét; 1 phiên là chỉ cần đóng cửa dưới mức.</span>
+            <div className={LABEL}>
+              <span className="inline-flex items-center gap-1.5">
+                <label htmlFor={`${titleId}-vol`}>Khối lượng từ (lần TB20 phiên)</label>
+                <HelpTip term="Khối lượng từ">Khối lượng tính ở phiên đầu tiên đóng cửa dưới mức, so với trung bình 20 phiên. Để trống là không xét.</HelpTip>
+              </span>
+              <input id={`${titleId}-vol`} value={volRaw} onChange={(e) => { setVolRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" placeholder="Không xét" className={`${FIELD} font-mono`} />
+            </div>
+            <div className={LABEL}>
+              <span className="inline-flex items-center gap-1.5">
+                <label htmlFor={`${titleId}-sess`}>Nằm dưới ít nhất (phiên)</label>
+                <HelpTip term="Nằm dưới ít nhất">Số phiên liên tiếp đóng cửa dưới mức. 1 phiên là chỉ cần đóng cửa dưới mức.</HelpTip>
+              </span>
+              <input id={`${titleId}-sess`} value={sessRaw} onChange={(e) => { setSessRaw(e.target.value); setError(null); }} inputMode="numeric" autoComplete="off" className={`${FIELD} font-mono`} />
+            </div>
           </div>
         )}
-        {shown?.item && <Preview item={shown.item} cost={costOf(symbol)} line={needsPeriod && period ? `SMA${period}` : def?.line} />}
-        {shown?.error && <p className="m-0 rounded-lg bg-sunken px-3 py-2.5 text-event">{shown.error}</p>}
-        <p className="m-0 text-xs text-faint">Tính theo giá đóng cửa. Hệ thống chỉ báo đạt hay chưa, quyết định bán thuộc về bạn.</p>
+        <p className="m-0 text-[11px] leading-4 text-faint">Theo giá đóng cửa · hệ thống chỉ báo đạt hay chưa, bạn tự quyết định bán.</p>
+        {hasPreview && (
+          <Preview item={shownItem} error={shownError} stale={stale} cost={costOf(symbol)} price={price}
+            line={shownItem?.kind === "below_sma_n" && shownItem.period ? `SMA${shownItem.period}`
+              : catalog.flatMap((g) => g.kinds).find((k) => k.kind === shownItem?.kind)?.line} />
+        )}
         {error && <p role="alert" className="m-0 text-neg">{error}</p>}
 
         {confirmDelete && rule ? (
@@ -308,7 +394,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
             {editing && <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(true)} className="text-neg">Xóa quy tắc</Button>}
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" disabled={saving} onClick={() => ref.current?.close()}>Hủy</Button>
-              <Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu"}</Button>
+              <Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu quy tắc"}</Button>
             </div>
           </div>
         )}

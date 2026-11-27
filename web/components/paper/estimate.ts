@@ -35,3 +35,22 @@ export function stepQty(raw: string, dir: 1 | -1): string {
   const next = dir > 0 ? base + LOT : base === n ? n - LOT : base;
   return String(Math.max(LOT, next));
 }
+
+/**
+ * Khối lượng theo tỷ trọng, làm tròn xuống bội số 100 (form lệnh dùng 100%: bấm Sức mua / Khả dụng điền khối lượng tối đa).
+ * Mua: lô lớn nhất mà giá trị + phí (`estimateOrder`) không vượt `pct`% sức mua; `priceK` là giá tính tiền
+ * (LO: giá đặt, ATO/ATC: giá trần như tiền phong tỏa). Bán: `pct`% số cổ phiếu khả dụng.
+ * Ví dụ: sức mua 10.000.000 đ, giá 25.45, phí 0,15% → Max 300 (300 × 25.450 + phí = 7.646.453 đ; 400 cổ phiếu vượt).
+ */
+export function quickQty(side: "buy" | "sell", pct: number, budgetVnd: number, priceK: number | null,
+  availableShares: number, feePct: number): number {
+  if (side === "sell") return Math.floor((availableShares * pct) / 100 / LOT) * LOT;
+  if (priceK == null || priceK <= 0) return 0;
+  const budget = Math.floor((budgetVnd * pct) / 100);
+  const unit = Math.round(priceK * 1000);
+  let q = Math.floor(budget / (unit * (1 + feePct / 100)) / LOT) * LOT;
+  // phí làm tròn tới đồng có thể đẩy tổng vượt ngân sách một chút: lùi từng lô cho chắc
+  while (q > 0 && estimateOrder("buy", priceK, q, feePct, 0).total > budget) q -= LOT;
+  while (estimateOrder("buy", priceK, q + LOT, feePct, 0).total <= budget) q += LOT;
+  return Math.max(q, 0);
+}

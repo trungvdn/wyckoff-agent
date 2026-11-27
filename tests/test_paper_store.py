@@ -34,7 +34,7 @@ def test_tai_khoan_moi_co_von_ban_dau(store):
     bal = store.balance(at(DAY, 8, 0))
     assert bal.cash == bal.available_cash == 100_000_000
     assert store.ledger() == [{"at": "2026-11-23T08:00:00+07:00", "kind": "capital", "amount": 100_000_000,
-                               "order_id": None, "fill_id": None}]
+                               "order_id": None, "fill_id": None, "symbol": None, "side": None, "quantity": None, "price": None}]
 
 
 def test_dat_lenh_mua_phong_toa_tien(store):

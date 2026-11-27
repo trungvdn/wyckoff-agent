@@ -63,12 +63,13 @@ export function fmtPnl(vnd: Num, pct?: Num): string {
   return pct == null ? money : `${money}${NBSP}(${pct > 0 ? "+" : ""}${P2.format(pct)}%)`;
 }
 
-/** Tiền rút gọn theo ngưỡng: 540000000 -> "540 Tr"; 18450500000000 -> "18.450,5 Tỷ"; dưới 1 triệu -> "850.000 đ". */
-export function fmtCompactVnd(vnd: Num): string {
+/** Tiền rút gọn theo ngưỡng: 540000000 -> "540 Tr"; 18450500000000 -> "18.450,5 Tỷ"; dưới 1 triệu -> "850.000 đ".
+ *  `lower`: đơn vị viết thường cạnh số khối lượng `fmtVolume` ("tr"): 52376940000000 -> "52.376,94 tỷ" (tab Thông tin). */
+export function fmtCompactVnd(vnd: Num, lower = false): string {
   if (vnd == null) return "—";
   const a = Math.abs(vnd);
-  if (a >= 1e9) return `${C2.format(vnd / 1e9)}${NBSP}Tỷ`;
-  if (a >= 1e6) return `${C2.format(vnd / 1e6)}${NBSP}Tr`;
+  if (a >= 1e9) return `${C2.format(vnd / 1e9)}${NBSP}${lower ? "tỷ" : "Tỷ"}`;
+  if (a >= 1e6) return `${C2.format(vnd / 1e6)}${NBSP}${lower ? "tr" : "Tr"}`;
   return fmtMoney(vnd);
 }
 

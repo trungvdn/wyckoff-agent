@@ -26,6 +26,38 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 - Trang Giả lập mua bán cũ (#60, vị thế nhập tay) bỏ khỏi giao diện, không chuyển sang menu mới. Bảng `ft_positions`, `ft_rules` giữ trong database, không xóa. `/danh-muc/kiem-tra-quy-tac-ban` chuyển hướng sang `/dau-tu-gia-lap`.
 - Mọi người dùng đã đăng nhập, không phân gói.
 - Màn hẹp dưới 1280px: hàng tab ở đầu trang như Danh mục (#71).
+- Hàng đầu trang (`web/components/paper/PaperHeader.tsx`, chung cho ba tab): bên trái tiêu đề "Đầu tư giả lập" (tên giải
+  khi xem tài khoản giải) kèm icon (?) `HelpCircle`, rê chuột hoặc bấm hiện lời giải thích cách khớp lệnh và ngày tiền,
+  cổ phiếu về; bên phải ô chọn Tài khoản (#86, chỉ khi đã tham gia giải) và nút Đặt lại vốn (chỉ tab Tổng quan, tài
+  khoản tập luyện). Tab Tổng quan giao lời giải thích và nút qua `usePaperHeader`. Hàng tab Tổng quan | Sổ lệnh | Lịch sử
+  ngay dưới, đường kẻ là bóng trong (không `-mb-px`) để không sinh thanh cuộn dọc.
+- Ô chọn Tài khoản luôn ở mép phải; nút Đặt lại vốn hoặc nhãn "Trong giải · không đặt lại vốn" nằm bên trái nó nên đổi
+  tài khoản không làm ô chọn nhảy chỗ.
+- Tài khoản giải chưa tới ngày thi đấu (`status` "upcoming", 27/11/2026): nhãn đổi sang vàng cam `bg-ref/15 text-ref`
+  "Sắp diễn ra · Mở từ 01/12/2026" (giải đã kết thúc: xám "Giải đã kết thúc · chỉ xem"; đang diễn ra: xanh "Trong giải ·
+  không đặt lại vốn"; `contestBadge`). Tab Tổng quan có thanh báo ngay trên hàng KPI (`border-ref/30 bg-ref/10`):
+  "Giải tháng 12/2026 chưa bắt đầu — cổng đặt lệnh sẽ mở từ phiên 01/12/2026 (vốn cấp: 100.000.000 đ)." kèm nút
+  "Chuyển về Tập luyện" (đổi `?tai-khoan=` như ô chọn). Server vẫn từ chối lệnh trước phiên đầu như cũ.
+- Đổi tài khoản ở tab Tổng quan không tải lại trang server: chỉ đổi `?tai-khoan=` bằng `history.pushState`, trang giữ số
+  liệu đang hiện, làm mờ thẻ tài sản và Danh mục (`opacity-60`) tới khi tài khoản mới về. Số liệu lưu cache theo tài
+  khoản trong trang (không lưu ở module, để đăng xuất rồi đăng nhập người khác không thấy số cũ); sau lần tải đầu, trang
+  tải trước các tài khoản còn lại trong ô chọn, nên lần đổi sau hiện ngay rồi tải lại ngầm. Biểu đồ giữ nguyên (cùng
+  mã, cùng nến), chỉ vẽ lại giá vốn, lệnh chờ, dấu khớp của tài khoản mới. Đang đổi thì tạm không hỏi lại lệnh khớp.
+  Tab Sổ lệnh, Lịch sử vẫn tải lại trang khi đổi.
+- Bấm một dòng Danh mục: đổi mã và cuộn mượt ngay tới khung Biểu đồ (`smoothScrollTo` ở `web/lib/scroll.ts`, easeInOutCubic
+  450ms, chừa `scroll-mt-4`; bật giảm chuyển động thì nhảy thẳng), không chờ số liệu. Biểu đồ lưu cache theo (tài
+  khoản, mã) trong trang và tải trước các mã đang giữ, nên đổi mã trong Danh mục hiện ngay rồi tải lại ngầm; mã chưa có
+  trong cache thì giữ biểu đồ cũ mờ `opacity-50` tới khi số liệu mới về (không xóa trắng).
+- Bảng lệnh (Lệnh trong ngày ở Tổng quan và tab Sổ lệnh, `OrderRows`): cột Phiên ghi `11:11 · 26/11/2026` (giờ đặt ·
+  ngày phiên áp dụng, font mono); cột KL / khớp đệm phải rộng; Trạng thái là pill nền mờ (`statusParts`, `STATUS_PILL` ở
+  `labels.ts`): Khớp hết, Khớp một phần xanh `bg-pos/15`; Chờ khớp, Chờ hủy vàng `bg-ref/15`; Đã hủy, Hết hạn, Đã sửa
+  xám `bg-raised`; lý do (hủy giữa phiên, giá ở trần hoặc sàn cả phiên...) ghi nhỏ dưới pill. Lệnh có phần khớp thì
+  bấm pill mở phí, thuế; lệnh chờ có nút Sửa (chỉ LO) và Hủy cuối dòng.
+- Tab Lịch sử: thẻ Lãi lỗ đã chốt bằng 0 màu chữ thường, khác 0 mới xanh / đỏ. Kết quả theo lý do vào lệnh giải thích
+  cách tính FIFO trong tooltip (?) cạnh tiêu đề; dưới bảng chỉ còn dòng nhắc khi chưa đủ lệnh để kết luận. Lệnh đã khớp:
+  cột Phí + thuế đệm phải rộng. Sổ cái tiền thêm cột Chi tiết cạnh Khoản: `Mua 400 VRE @ 23.20`, `Phí giao dịch VRE`,
+  `Thuế bán VRE`, `Cấp vốn khởi tạo`, `Bù giá điều chỉnh quyền HPG`. `PaperStore.ledger` trả thêm `symbol`, `side`,
+  `quantity`, `price` của lần khớp (dòng điều chỉnh quyền chỉ có `symbol`, ghép với `paper_rights` theo ngày và số tiền).
 
 ## Giai đoạn
 
@@ -184,7 +216,7 @@ Theo quy tắc chung [.claude/rules/money.md](../.claude/rules/money.md#1-địn
 |---|---|---|
 | Giá cổ phiếu, nghìn đồng, kiểu bảng điện | `25.45`, `120.00` | `fmtBoardPrice`; ô nhập giá `boardPriceInput` (đọc cả `25,45`) |
 | Tiền: tài sản, sức mua, phong tỏa, giá trị lệnh, phí | `150.250.000 đ` | `fmtMoney` |
-| Lãi lỗ kèm % | `+2.450.000 đ (+12,45%)` | `fmtPnl`; màu `pnlTone` (xanh, đỏ, vàng `text-flat` khi bằng 0) |
+| Lãi lỗ kèm % | `+2.450.000 đ (+12,45%)` | `fmtPnl`; màu `pnlTone` (xanh, đỏ, vàng `text-ref` khi bằng 0) |
 | Giá trị khớp ở Bước giá | `540 Tr`, `6,52 Tỷ` | `fmtCompactVnd` |
 
 Khối lượng cổ phiếu giữ `fmtVolume` (`24,6 tr`), file CSV giữ định dạng của #66. Phần trăm do server tính (`ratio_pct` ở `wyckoff/paper/rules.py`), giao diện không tự chia:
@@ -215,11 +247,14 @@ Thẻ Lãi lỗ trong phiên và cột Trong phiên luôn có số (26/11/2026),
 - Cột Giá thị trường tô màu theo `price_state` của API (`up` xanh lá, `down` đỏ, `ref` vàng, `ceiling` tím `text-ceiling`, `floor` xanh lơ `text-floor`); trần, sàn tính bằng `price_band` từ tham chiếu và sàn giao dịch trong `config/symbols.csv` (DEMO là HOSE). Mã chưa có sàn thì chỉ xanh, đỏ, vàng.
 - Cột Đã chốt chỉ tô màu khi khác 0.
 - Lệnh đã khớp (một phần hoặc hết) bấm vào dòng để xem giá khớp bình quân, giá trị khớp, phí, thuế bán, tổng tiền đã trả hoặc nhận về và giá vốn mỗi cổ phiếu (`fill_value`, `fill_fee`, `fill_tax`, `avg_fill_price` của lệnh).
-- Đường trần, sàn trên biểu đồ màu tím, xanh lơ (token `--color-ceiling`, `--color-floor`).
+- Đường trần, tham chiếu (TC), sàn trên biểu đồ màu tím, vàng, xanh lơ (token `--color-ceiling`, `--color-ref`, `--color-floor`).
+- Đường giá vốn (nét đứt dài) và lệnh chờ (nét đứt) có nhãn "Giá vốn 19.63", "Mua 19.55" vẽ ở mép trái vùng giá (`LeftPriceLabels`, `web/components/paper/chartLabel.ts`), không bao giờ đè giá cuối và ô Trần, TC, Sàn ở trục bên phải; hai mức gần nhau thì nhãn sau đẩy xuống. Trục phải chỉ còn ô giá của từng đường; ô Trần, TC, Sàn cùng màu token của đường. Ô Trần, TC hoặc Sàn cách ô giá đóng cửa dưới 18px (vd. đứng giá tham chiếu) thì ẩn, chỉ giữ đường chấm; tính lại khi đổi khung thời gian, kích thước hay nến realtime.
+- Danh sách gợi ý của ô tìm mã căn theo viền trái ô tìm (trùng mép trái biểu đồ).
+- Bấm bất kỳ đâu trên một dòng Danh mục: chọn mã đó lên biểu đồ và form Đặt lệnh (giá, khối lượng của mã cũ bỏ đi).
 
 ### Form đặt lệnh: khối lượng và tổng tiền dự kiến
 
-Ô Khối lượng (cổ phiếu) có nút − và + (mỗi lần 100, tối thiểu 100) và chú thích Bội số của 100. Phía trên nút Kiểm tra lệnh là khung tổng tiền dự kiến (`web/components/paper/estimate.ts`), cùng công thức `pct_of` của server với tỷ lệ phí, thuế trong `config` của `/api/paper`:
+Ô Khối lượng (cổ phiếu) có nút − và + (mỗi lần 100, tối thiểu 100) và chú thích Bội số của 100. Phía trên nút Đặt lệnh là khung tổng tiền dự kiến (`web/components/paper/estimate.ts`), cùng công thức `pct_of` của server với tỷ lệ phí, thuế trong `config` của `/api/paper`:
 
 | Chiều | Dòng |
 |---|---|
@@ -227,6 +262,16 @@ Thẻ Lãi lỗ trong phiên và cột Trong phiên luôn có số (26/11/2026),
 | Bán | Giá trị lệnh, Phí tạm tính, Thuế bán, Tiền nhận về dự kiến |
 
 Mua ATO, ATC tính theo giá trần như tiền phong tỏa, bán ATO, ATC theo tham chiếu. Đây chỉ là ước tính; tiền phong tỏa và số khớp do server tính.
+
+### Đặt lệnh qua hộp xác nhận
+
+Form chỉ có một nút chính ở đáy khung (26/11/2026, bỏ nút Kiểm tra lệnh riêng để khung bên phải không dài thêm): "Đặt lệnh Mua" màu xanh hoặc "Đặt lệnh Bán" màu đỏ (`Button variant="danger"`). Chiều Bán thì thứ tự từ trên xuống: ô lệnh, tham chiếu trần sàn, khả dụng, Lý do vào lệnh, thanh Quy tắc bán, bảng tính tiền (Giá trị lệnh, Phí tạm tính, Thuế bán, Tiền nhận về dự kiến; luôn hiện, chưa đủ ô thì `—`), nút chính. Không có cổ phiếu khả dụng thì nút Đặt lệnh Bán và số Khả dụng đều mờ. Bấm nút chính thì server kiểm tra (`/api/paper/orders/check`) rồi mở hộp Xác nhận lệnh giả lập ở giữa màn hình: thẻ tóm tắt 6 thông số (Mua/Bán và loại lệnh, mã, giá, khối lượng, tổng tiền gồm phí hoặc tiền nhận về dự kiến, phiên). Server kiểm tra 6 tiêu chí (Loại lệnh, Lô 100, Bước giá, Trần sàn, Sức mua hoặc Cổ phiếu khả dụng, Số lệnh chờ; ATO, ATC không có Bước giá, Trần sàn) nhưng hộp chỉ hiện tiêu chí Không đạt (27/11/2026): có tiêu chí không đạt thì một khung đỏ (`border-neg/40 bg-neg/10 text-neg`, `role="alert"`) "Lệnh chưa đạt điều kiện, quay lại sửa trước khi đặt:" liệt kê từng tiêu chí kèm dấu × `XCircle` và chi tiết, nút Xác nhận đặt lệnh mờ. Lệnh đạt hết thì hộp chỉ còn: thẻ tóm tắt, thanh mở rộng Thiết lập sẵn quy tắc bán (lệnh Mua), một dòng ghi chú (lý do vào lệnh nếu có, tiền hoặc cổ phiếu phong tỏa, "Tiền ảo, không phải lệnh thật."), nút Quay lại và Xác nhận đặt lệnh.
+
+Gọn khung (26/11/2026): bỏ dòng "HOSE · phiên …, khớp với giá từ 09:00" (sàn thành badge nhỏ trong ô Mã; phiên áp dụng vẫn ở hộp xác nhận) và hàng nút 25%, 50%, 75%, Max.
+
+- Tham chiếu, Trần, Sàn trải đều 3 cột (trái, giữa, phải); bấm số để điền giá đó vào ô Giá và chuyển về lệnh LO. Hàng này luôn giữ chỗ (chưa có giá thì `—`); đổi mã (gõ mã hoặc bấm từ Danh mục) thì giữ số của mã trước, mờ `opacity-60`, không bấm được, tới khi giá mã mới về (`aria-busy`). Mọi phép tính và kiểm tra chỉ dùng giá của đúng mã đang nhập.
+- Khung không đổi chiều cao: ghi chú dưới ô Giá (bước giá, biên trần sàn) và ô Khối lượng (lô 100) luôn một dòng cao 18px; giữa bảng tính tiền và nút Đặt lệnh là vùng thông báo cao cố định 22px, một dòng (chữ dài cắt bằng `…`, đủ nội dung ở `title`): lỗi, đã nhận lệnh, giá ngoài trần sàn, `Vượt sức mua: cần …, sức mua …` (theo ước tính, server vẫn kiểm tra), `Chưa có cổ phiếu … khả dụng để bán`. Bảng tổng tiền dự kiến luôn hiện.
+- Bấm số Sức mua (Mua) hoặc Khả dụng (Bán) để điền khối lượng tối đa hợp lệ (`quickQty` 100%): mua thì lô 100 lớn nhất mà giá trị cộng phí tạm tính không vượt sức mua, theo giá tính tiền ở trên (ô giá LO trống thì dùng giá gợi ý và điền luôn); bán thì cổ phiếu khả dụng làm tròn xuống bội số 100. Số mờ, không bấm được khi kết quả dưới 100 cổ phiếu.
 
 ## Biểu đồ cổ phiếu
 
@@ -251,17 +296,27 @@ Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluat
 
 - Quy tắc gắn với mã trong tài khoản ảo đang mở (bảng `paper_rules`), tối đa 10 quy tắc một mã; đặt trước khi mua cũng được. Đặt lại vốn thì tài khoản mới bắt đầu không có quy tắc.
 - Chấm theo giá vốn bình quân của tài khoản ảo (gồm phí mua) và phiên mua đầu của lần nắm giữ hiện tại (từ 0 cổ phiếu); nến ngày lấy như Giả lập mua bán (`ForwardTester.load_bars`). Khớp hôm nay mà cache chưa có phiên đó thì quy tắc chưa đạt.
-- Thêm, xóa quy tắc ở khối Quy tắc bán dưới form lệnh khi chọn chiều Bán (dùng lại hộp thoại thêm quy tắc của Nắm giữ, không có "Đạt là đủ"). Bảng Danh mục có nhãn Chốt lãi / Chốt lỗ cạnh mã khi có quy tắc của bên đó đang đạt.
+- Chiều Bán có khối Quy tắc bán ngay dưới dòng Lý do vào lệnh, trên bảng tính tiền. Hàng tiêu đề một dòng: bên trái mũi tên đóng/mở và "Quy tắc bán (2)" kèm nhãn Chốt lãi / Chốt lỗ (chưa có thì "Quy tắc bán · Chưa đặt quy tắc"), bên phải nút chữ "+ Thêm quy tắc" mở hộp thoại thêm quy tắc của Nắm giữ (không có "Đạt là đủ"; đưa ra `document.body` để không lồng trong form lệnh). Mặc định thu gọn.
+- Hộp thêm quy tắc (`components/portfolio/RuleDialog.tsx`, dùng chung với Nắm giữ; gọn lại 27/11/2026):
+  - Khung **Xem trước** ngay trên hai nút (`border-line bg-sunken`, `role="status"`): `Mức giá kích hoạt hiện tại: 44.11 (SMA9 45.95)` kèm chip Đạt (màu theo bên chốt) / Gần đạt / Chưa đạt, dòng dưới giá hiện tại và khoảng cách. Đầu tư giả lập gọi `/api/paper/rules/preview` theo vị thế của tài khoản ảo, giá kiểu bảng điện `44.11`; chưa giữ mã thì loại theo giá vốn ghi `(giả sử mua ở 43.50)` (giá đóng cửa gần nhất), loại cần ngày mua chỉ có ghi chú. Nắm giữ vẫn `/api/rules/preview`, giá `44,11`.
+  - Khung cao cố định `min-h-[76px]` nên hai nút không xê dịch. Chỉ đổi mức % (cùng mã, loại, chu kỳ, tùy chọn) thì trình duyệt tính lại ngay, không chờ API: giá gốc (đường trung bình `reference`, đỉnh, hoặc giá vốn suy từ ngưỡng lần trước) × hệ số mới, so với `close` phiên cuối để đổi chip Đạt / Gần đạt (`near_pct`) / Chưa đạt (`estimatePreview`, cùng công thức `evaluate_rule`); API vẫn được gọi sau 250 ms và kết quả server thay con số tạm (kèm "từ dd/mm"). Có lọc khối lượng hoặc nằm dưới nhiều phiên thì không tính tạm. Đổi thông số khác (chu kỳ SMA, loại, mã) thì giữ số cũ mờ `opacity-60` tới khi server trả, không xóa trắng. Hai route xem trước trả thêm `close`, `near_pct`; Đầu tư giả lập thêm `cost` (giá vốn đang dùng).
+  - Ô "Dưới đường bao nhiêu (%)" nhập số dương, có số lẻ (`2,5` hoặc `2.5`): 4 là dưới đường 4%, gõ -4 cũng lấy trị tuyệt đối; phím mũi tên lên/xuống tăng giảm 0,5; gợi ý `0: thủng đường; 4: thủng dưới đường 4%.`. API vẫn nhận số âm. Hàng Chốt lãi / Chốt lỗ luôn đủ hai nút chia đều (`grid-cols-2 gap-3`); loại cố định một bên thì nút kia mờ.
+  - Giải thích của "Khối lượng từ (lần TB20 phiên)" và "Nằm dưới ít nhất (phiên)" nằm trong (?) cạnh nhãn; lưu ý cuối là một dòng chữ 11px. Ô nhập cao 40px, hộp cao tối đa bằng màn hình trừ 32px (dài hơn thì cuộn trong hộp). Nút chính "Lưu quy tắc".
+- Ba lối tắt đặt quy tắc ngoài form Bán (27/11/2026), cùng hộp thêm quy tắc `PaperRuleDialog` (danh sách loại quy tắc tải một lần rồi giữ trong trang):
+  - **Danh mục:** mã đang giữ mà chưa có quy tắc (`rule_count = 0`) có nút chữ nhỏ `+ Đặt quy tắc bán` ngay dưới tên mã (`text-xs text-muted`, rê chuột thành `text-fg`). Bấm thì mở thẳng hộp thêm quy tắc của mã đó, không chọn dòng; lưu xong nút ẩn đi, thanh Quy tắc bán ở form Bán tải lại.
+  - **Hộp Xác nhận lệnh Mua:** phần mở rộng "Thiết lập sẵn quy tắc bán (Chốt lãi / Cắt lỗ)" ngay dưới thẻ tóm tắt lệnh, chỉ khi lệnh đạt mọi tiêu chí; mặc định đóng, không chọn sẵn mức nào. Hai hàng nút gợi ý: Cắt lỗ `-5%` `-7%` `-10%`, Chốt lãi `+10%` `+15%` `+20%` (`components/paper/ExitPresets.tsx`), mỗi hàng chọn tối đa một, cạnh mỗi mức là giá ước tính `≈ 40.46` từ giá đặt (ATO, ATC dùng giá tham chiếu; không làm tròn theo bước giá). Server nhận lệnh rồi form mới lưu thành quy tắc `loss_pct` / `profit_pct` của mã (so với giá vốn thật sau khớp, gồm phí); dòng "Đã nhận lệnh…" thêm `Quy tắc bán: Cắt lỗ 7%, Chốt lãi 15%.`. Lưu quy tắc lỗi thì lệnh vẫn giữ, vùng thông báo ghi lỗi. Chữ dưới các nút nói rõ đây là lựa chọn nhanh, không phải khuyến nghị (mục Nguyên tắc).
+  - **Dòng báo khớp lệnh Mua** (khớp trong phiên, `useLiveFills`): mã vừa khớp đang giữ mà chưa có quy tắc thì dòng báo có nút `Đặt quy tắc bán <mã>` mở cùng hộp đó. Hộp không đóng khi dòng báo tự ẩn sau 10 giây. Lệnh khớp bởi job sau phiên không có dòng báo, dùng nút ở Danh mục.
+- Mở ra thì mỗi quy tắc là một thẻ hai dòng: dòng trên chip trạng thái và tên quy tắc (dài thì cắt bằng `…`, rê chuột xem đủ) bên trái, nút Xóa bên phải; dòng dưới `Mức kích hoạt: 19.73` chữ xám `font-mono`. Chip của quy tắc đã đạt chỉ ghi "Đạt" (tô màu chốt khi cả nhóm đạt; `StatusChip short`), trang Nắm giữ vẫn ghi "Vừa đạt chốt lỗ". Giá kích hoạt theo kiểu bảng giá `19.73` như ô Giá và Tham chiếu (`ruleThresholdText(r, fmtBoardPrice)`; trang Nắm giữ vẫn `19,73`). Chưa giữ mã thì mức kích hoạt là `—`. Bảng Danh mục có nhãn Chốt lãi / Chốt lỗ cạnh mã khi có quy tắc của bên đó đang đạt (`ExitBadge`): rê chuột hoặc focus hiện tooltip liệt kê quy tắc đã đạt (bên chỉ gần đạt thì quy tắc gần đạt) kèm `Mức kích hoạt: 68.51`, lấy từ `exit_rules` của vị thế trong `/api/paper` (tên, ngưỡng; không có giá vốn hay khối lượng); bấm nhãn thì chọn mã, chuyển form lệnh sang chiều Bán (khung có tab Bước giá thì về tab Đặt lệnh) và mở khối Quy tắc bán.
 - Cảnh báo dùng công tắc "Vị thế giả định đạt quy tắc"; mỗi quy tắc báo một lần cho mỗi lần nắm giữ ([alerts.md](alerts.md#đầu-tư-giả-lập-85)).
-- Code: `wyckoff/paper/exits.py` (`rule_rows`, `unalerted`), route `/api/paper/rules*`, `web/components/paper/PaperRules.tsx`.
+- Code: `wyckoff/paper/exits.py` (`rule_rows`, `preview_row`, `unalerted`), route `/api/paper/rules*`, `web/components/paper/PaperRules.tsx`.
 
 ## Form đặt lệnh
 
 Nâng cấp ngày 24/11/2026 để người mới đỡ nhầm. Mọi kiểm tra vẫn ở server; form chỉ hiển thị.
 
-- **Quy đổi giá:** dưới ô giá có dòng `= 20.400 đ/cp · Giá trị lệnh: 2.040.000 đ (chưa gồm phí)`. ATO, ATC tạm tính theo giá tham chiếu. Tiền phong tỏa gồm phí do server tính khi bấm Kiểm tra lệnh.
+- **Quy đổi giá:** dưới ô giá có dòng `= 20.400 đ/cp · Giá trị lệnh: 2.040.000 đ (chưa gồm phí)`. ATO, ATC tạm tính theo giá tham chiếu. Tiền phong tỏa gồm phí do server tính khi bấm Đặt lệnh.
 - **Gợi ý giá:** chữ mờ trong ô giá là đóng cửa phiên mới nhất (`last_close` của báo giá). Nằm ngoài biên độ phiên áp dụng thì lấy giá tham chiếu.
-- **Giá ngoài trần sàn:** ô giá viền đỏ, dòng `Cao hơn giá trần 28,90.` kèm nút Đặt bằng giá trần (dưới sàn tương tự). Nút Đặt lệnh khóa tới khi giá về trong biên độ. Form không tự sửa số người dùng nhập.
+- **Giá ngoài trần sàn:** ô giá viền đỏ, vùng thông báo trên nút Đặt lệnh hiện `Cao hơn giá trần 28,90.` kèm nút Đặt bằng giá trần (dưới sàn tương tự). Nút Đặt lệnh khóa tới khi giá về trong biên độ. Form không tự sửa số người dùng nhập.
 - **Thuật ngữ:** dấu (?) cạnh Loại lệnh, Giá, Lô 100, Tham chiếu, Trần, Sàn, Sức mua, Khả dụng, Chờ về, Phong tỏa, Giá vốn, Đã chốt, Phí + thuế, Lý do vào lệnh. Rê chuột hoặc bấm để mở, Esc hoặc bấm ra ngoài để đóng (`components/ui/HelpTip.tsx`, nội dung ở `components/paper/glossary.tsx`).
 - **Nút Mua, Bán:** tô màu đặc (Mua `pos`, Bán `neg`); nút chưa chọn mờ đi.
 
@@ -287,7 +342,7 @@ Test `tests/test_paper_modify.py`.
 
 ## Lý do vào lệnh
 
-Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắt buộc (mặc định Không ghi). Nhãn cố định ở `wyckoff/paper/reasons.py`, server từ chối nhãn sai chiều (422).
+Thu gọn một dòng "+ Thêm lý do vào lệnh (không bắt buộc)" ngay trên nút Đặt lệnh; bấm mới xổ hàng chip, chọn một chip thì dòng chỉ còn chip đó kèm nút × để bỏ (mặc định Không ghi). Nhãn cố định ở `wyckoff/paper/reasons.py`, server từ chối nhãn sai chiều (422).
 
 | Chiều | Nhãn |
 |---|---|
@@ -300,6 +355,40 @@ Ngay trên nút Kiểm tra lệnh có một hàng chip chọn một, không bắ
 - Dưới 5 lệnh mua đã bán thì thẻ ghi "chưa đủ để kết luận". Thẻ chỉ mô tả kết quả của chính người dùng, không xếp hạng, không gợi ý.
 - Lý do là dữ liệu riêng: không gửi LLM, không vào bảng giải đấu.
 
+## Tab Thông tin
+
+Tab thứ ba của thẻ Đặt lệnh (27/11/2026), luôn có kể cả khi không có tab Bước giá: [Đặt lệnh] [Bước giá] [Thông tin].
+Nội dung của mã đang chọn, từ `GET /api/stocks/{mã}/summary`:
+
+- Đầu khung: tên công ty, nhãn mã, sàn, `Ngành: …`.
+- Lưới 2×3 (mỗi ô có dấu ? giải thích cho người mới): P/E (`fmtDec2`), EPS (`fmtMoney`, đồng mỗi cổ phiếu), Vốn hóa
+  (`fmtCompactVnd(…, true)`, đơn vị viết thường `tỷ`, `tr` cho cùng kiểu với `tr` của KLTB), KLTB 20 phiên (`fmtVolume`),
+  Biên độ phiên ATR (`3,82%`, dòng nhỏ `±1.66 / phiên` là ATR theo giá bảng điện, nghìn đồng), Hiệu suất 1T / 3T
+  (`fmtPct2`, xanh tăng, đỏ giảm).
+- Thanh biên độ giá 52 tuần: Thấp, giá đóng cửa gần nhất (chấm tròn), Cao theo giá bảng điện; dòng "Giá đóng cửa đến
+  <ngày>" ở đáy. Không có nút quay lại: bấm tab Đặt lệnh (bỏ nút Chuyển sang Đặt lệnh ngày 27/11/2026).
+
+Form lệnh vẫn nằm trong cây (ẩn, `inert`) và chiếm cùng một ô lưới với tab Thông tin nên khung không đổi chiều cao khi
+đổi tab; đổi mã thì số của mã cũ mờ đi tới khi có số mới. Kết quả theo mã giữ trong trang, không hỏi lại API.
+
+Cách tính (`wyckoff/fundamentals.py`, nến ngày đã đóng trong `cache/`, server không tải mạng):
+
+| Chỉ số | Công thức |
+|---|---|
+| Vốn hóa | cổ phiếu lưu hành × giá đóng cửa gần nhất (đồng). Giá trong cache đã điều chỉnh nên lệch nhẹ so với giá thật sau đợt chia cổ tức |
+| EPS | Lợi nhuận 4 quý gần nhất / cổ phiếu, đồng, từ file cache cơ bản |
+| P/E | giá đóng cửa (đồng) / EPS khi EPS > 0; EPS âm hoặc chưa có thì `—` |
+| Biên độ 52 tuần | đáy, đỉnh trong phiên của 365 ngày tới phiên cuối |
+| KLTB 20 phiên | khối lượng trung bình 20 phiên |
+| ATR, ATR % | trung bình true range 14 phiên (nghìn đồng); chia giá đóng cửa × 100 |
+| Hiệu suất 1T / 3T | giá đóng cửa so với 21 và 63 phiên trước, % |
+
+Dữ liệu cơ bản ở `cache/fundamentals.csv` (`symbol, shares, industry, eps_ttm, eps_period, updated`), dựng bằng
+`python scripts/sync_fundamentals.py [--dry-run]` từ cột `KL lưu hành` của file Excel niêm yết (như
+`scripts/sync_symbols.py`) và `config/fundamentals.csv` (nhập tay ngành, EPS). `scripts/sync_cache.py` dựng lại file này
+sau khi cập nhật giá và đẩy lên server cùng CSV giá. Chưa có nguồn tự động cho ngành và EPS
+([data-source.md](data-source.md#chỉ-số-cơ-bản)) nên hai ô này là `—` tới khi nhập tay hoặc chọn được nguồn.
+
 ## Bước giá
 
 Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab Tổng quan, hàng tab [Đặt lệnh] [Bước giá] (duyệt ngày
@@ -309,13 +398,20 @@ Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab T�
 - Khối Giá (2 hàng × 3 cột): Sàn, TC, Trần; Thấp, TB, Cao trong ngày.
 - Khối Giao dịch cùng kiểu: giá khớp gần nhất, tổng KL, tổng GT; nước ngoài mua, bán, room khi DNSE có gửi (không có thì khối
   chỉ còn một hàng).
-- Lệnh khớp với tab con [Thời gian] (giờ, M/B bên chủ động, KL khớp, giá khớp, +/- so với tham chiếu, 50 lệnh mới nhất)
-  và [Mức giá] (KL khớp theo từng giá, phần mua và bán chủ động), kèm thanh Khớp chủ động mua so với bán. Danh sách và
+- Lệnh khớp với tab con [Thời gian] (giờ, M/B bên chủ động, KL khớp, giá khớp, +/- = giá khớp − tham chiếu kiểu bảng
+  điện `+0.15`, `-0.15`, `0.00`, 50 lệnh mới nhất)
+  và [Mức giá] (KL khớp theo từng giá, phần mua và bán chủ động; dưới số KL là thanh mảnh 3px từ trái sang phải,
+  dài theo mức có KL lớn nhất, phần xanh là mua chủ động, phần đỏ là bán chủ động; M, B bằng 0 màu xám), kèm thanh Khớp chủ động mua so
+  với bán. Danh sách và
   các tổng đọc từ lệnh khớp đã lưu của cả phiên ([Lệnh khớp cả ngày](#lệnh-khớp-cả-ngày)): tab Thời gian hiện 50 lệnh
   mới nhất, nút "Xem thêm" tải tiếp từng trang 100 lệnh; thẻ ghi giờ bắt đầu lưu và các khoảng hở.
-- Bấm một giá (cả Sàn, TC, Trần) để điền vào ô Giá, chuyển loại lệnh về LO và quay về tab Đặt lệnh. Lệnh giả lập vẫn khớp
+- Bấm một giá (bước giá, Sàn, TC, Trần, giá khớp ở tab Thời gian và Mức giá) để điền vào ô Giá, chuyển loại lệnh về LO
+  và quay về tab Đặt lệnh. Lệnh giả lập vẫn khớp
   sau phiên theo nến 1 phút như [Khớp lệnh giai đoạn 1](#khớp-lệnh-giai-đoạn-1): tab chỉ để tham khảo.
-- Màu giá so với tham chiếu: trên xanh, dưới đỏ, bằng vàng.
+- Màu giá theo bảng điện (cả cột +/-): bằng trần tím `text-ceiling`, bằng sàn xanh lơ `text-floor`, trên tham chiếu
+  xanh, dưới đỏ, bằng vàng `text-ref`.
+- Ngoài giờ giao dịch dòng trạng thái ghi "Chốt phiên 26/11/2026" (theo `session_day`) thay "Ngoài giờ giao dịch", khung
+  hiện đủ số liệu chốt phiên gần nhất ([Ảnh chụp cuối phiên](#ảnh-chụp-cuối-phiên)).
 - Tài khoản không có quyền realtime chỉ thấy thẻ Đặt lệnh như trước, không có hàng tab.
 
 Dữ liệu từ WebSocket DNSE production qua `RealtimeHub` của #70 (`wyckoff/realtime.py`), kênh `top_price`,
@@ -345,6 +441,25 @@ Quyền: cùng điều kiện với nến realtime ([broker-dnse.md](broker-dnse
 `WYCKOFF_REALTIME=1` và có khóa `WYCKOFF_DNSE_MD_*`; tài khoản khác nhận 403 và khung không hiện. Mỗi lần xem ghi vào
 `realtime_sessions`. Mở cho người dùng khác là phân phối lại dữ liệu, chờ thỏa thuận với DNSE (#48). Mã `DEMO` không có
 khung vì là dữ liệu tổng hợp.
+
+### Ảnh chụp cuối phiên
+
+RAM của `RealtimeHub` mất khi máy chủ khởi động lại hoặc sang ngày mới, nên `TickRecorder` lưu thêm ảnh chụp Bước giá
+(duyệt ngày 26/11/2026):
+
+- **Bảng** `realtime_depth_snapshots` (mã, phiên, giờ cập nhật, `data` JSON), mỗi mã mỗi phiên một dòng ghi đè; dòng cũ
+  hơn dòng đã có bị bỏ. `data` là phần bước giá của `depth_view` (`SNAPSHOT_KEYS` ở `wyckoff/realtime.py`): sàn, TC,
+  trần, 3 mức giá mua bán (HNX, UPCoM 10 mức), dư mua, dư bán, giao dịch (khớp, thấp, TB, cao, tổng KL, GT), nước ngoài.
+  Lệnh khớp không vào ảnh chụp vì đã ở `realtime_ticks`.
+- **Ghi:** mỗi 2 giây cùng vòng ghi lệnh khớp, chỉ mã có giờ cập nhật mới so với lần ghi trước (cả sau 15:00 khi hub còn
+  giữ số liệu hôm nay), nên lần ghi cuối là trạng thái lúc đóng phiên.
+- **Đọc:** ngoài giờ giao dịch (`closed`) mà RAM không còn bước giá, lệnh khớp thì `GET /api/realtime/{mã}/depth` trả
+  ảnh chụp của phiên gần nhất tới hôm nay, lệnh khớp, mức giá, `coverage` của chính phiên đó và `session_day`;
+  `/trades` đọc trang cũ hơn cùng phiên. Không có ảnh chụp thì như trước (khung trống, `session_day` null).
+- **Giá tham chiếu:** mã chỉ được nghe cả phiên (chưa ai mở Bước giá) không qua `prime`, nên `RealtimeHub.fill_info`
+  hỏi `secdef` một lần mỗi ngày cho mã có lệnh khớp hôm nay mà chưa có tham chiếu (vòng ghi 2 giây và route Bước giá).
+  Thiếu tham chiếu thì cột +/-, màu giá và ảnh chụp không có sàn, TC, trần.
+- **Dọn:** `scripts/purge_ticks.py` xóa ảnh chụp cùng mốc với lệnh khớp (giữ 20 phiên).
 
 ### Lệnh khớp cả ngày
 
@@ -481,7 +596,7 @@ Test `tests/test_paper_live.py` (tick giả, nến phút giả, không gọi m�
 | 3. Sổ cái | `wyckoff/paper/store.py`: migration, `PaperStore.for_user` (đặt, hủy, khớp, hết hạn, đặt lại vốn, số dư), test Postgres: tổng sổ cái khớp số dư, phong tỏa mở đúng. Xong ngày 24/11/2026: bỏ bảng `paper_lots` (vị thế tính từ `paper_fills`), đặt lại vốn đóng tài khoản cũ và mở tài khoản mới, giữ lịch sử; `tests/test_paper_store.py` |
 | 4. Job khớp | `scripts/paper_match.py [--dry-run] [--date]`: tải nến phút DNSE, khớp, hết hạn lệnh; lịch Task Scheduler trên máy và `wyckoff-paper.timer` trên VM ([release.md](release.md)). Xong ngày 24/11/2026: [Job khớp sau phiên](#job-khớp-sau-phiên), `tests/test_paper_job.py` (nến DNSE giả, không gọi mạng) |
 | 5. API và giao diện | `/api/paper*`, menu mới, bỏ trang Giả lập mua bán cũ khỏi Danh mục, tab Tổng quan, Sổ lệnh, Lịch sử; form lệnh dùng lại `OrderTicket.tsx`; biểu đồ `PaperChart` ([Biểu đồ cổ phiếu](#biểu-đồ-cổ-phiếu)); [handoff-dashboard.md](handoff-dashboard.md), test giao diện `tests_ui/`. Xong ngày 24/11/2026: route ở `wyckoff/web/paper_routes.py`, giá tham chiếu và sàn ở `wyckoff/paper/quotes.py` ([Giá tham chiếu](#giá-tham-chiếu-và-sàn-của-mã)), `components/paper/` (form `PaperTicket` dùng lại ô nhập, cách đọc giá, hộp thoại của `OrderTicket.tsx`, không dùng cả form vì form đó gắn với OTP, gói vay DNSE); `tests/test_paper_api.py`, `tests_ui/test_paper_ui.py` thay `test_forward_ui.py`; `scripts/seed_demo.py` đặt lại tài khoản ảo của tài khoản thử |
-| 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị. Xong ngày 24/11/2026: [Quy tắc bán](#quy-tắc-bán), [Xuất CSV](#xuất-csv), [Đo lường](#đo-lường); bảng `paper_rule_alerts` để báo một lần mỗi lần nắm giữ; chuyển đổi chưa đo; `tests/test_paper_rules.py`, test giao diện thêm, xóa quy tắc ở form Bán |
+| 6. Quy tắc bán, CSV, đo lường | `paper_rules`, nhãn Chốt lãi / Chốt lỗ, cảnh báo; xuất CSV (`export_csv.py`); `paper_events` và số tổng hợp ở trang quản trị. Xong ngày 24/11/2026: [Quy tắc bán](#quy-tắc-bán), [Xuất CSV](#xuất-csv), [Đo lường](#đo-lường); bảng `paper_rule_alerts` để báo một lần mỗi lần nắm giữ; chuyển đổi chưa đo; `tests/test_paper_rules.py`, test giao diện thêm, xóa quy tắc ở form Bán, thiết lập sẵn quy tắc ở hộp xác nhận Mua |
 
 Mỗi bước một PR. Liên quan nhưng khác: #9 Mô phỏng chiến lược là backtest một chiến lược trên dữ liệu lịch sử, không phải tài khoản người dùng tự đặt lệnh.
 

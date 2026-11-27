@@ -2,6 +2,8 @@
 Đầu tư giả lập, mục khác chuyển tới Đăng ký không cần mã mời."""
 from __future__ import annotations
 
+import re
+
 from urllib.parse import urlparse
 
 from playwright.sync_api import Page, expect
@@ -26,13 +28,17 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     form.get_by_label("Mã").fill("DEMO")
     form.get_by_label("Mã").press("Enter")
     expect(form).to_contain_text("HOSE")
-    ref = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd").inner_text()
+    expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # giá của DEMO đã về, hết số cũ mờ
+    ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
+    expect(ref_dd).to_have_text(re.compile(r"\d"))                    # giá đã về (trước đó là "—")
+    ref = ref_dd.inner_text()
     form.get_by_label("Giá (nghìn đồng)").fill(ref)
     form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
-    form.get_by_role("button", name="Kiểm tra lệnh").click()
-    expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
-    form.get_by_role("button", name="Đặt lệnh", exact=True).click()
-    page.get_by_role("dialog", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
+    form.get_by_role("button", name="Đặt lệnh Mua").click()            # kiểm tra rồi mở hộp xác nhận
+    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
+    expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
+    expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
+    dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
 
     page.goto("/danh-muc")                                   # mục cần tài khoản: mời đăng ký

@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.calendar import TZ
-from wyckoff.paper.exits import NO_EXIT, price_catalog, rule_rows
+from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.live import LiveMark, PaperLive
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
@@ -311,7 +311,10 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         for row in out["positions"]:     # nhãn Chốt lãi / Chốt lỗ của mã đang giữ
             mine_rules = [x for x in rules if x.symbol == row["symbol"]]
             state = rule_state(row["symbol"], bal, mine_rules) if row["quantity"] else None
-            row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT)
+            # Quy tắc đang đạt hoặc gần đạt (tooltip của nhãn Chốt lãi / Chốt lỗ): tên và ngưỡng, không có giá vốn
+            hits = [{k: r.get(k) for k in ("side", "label", "met", "near", "threshold", "threshold_text", "now_type")}
+                    for r in (state["rules"] if state else []) if r.get("met") or r.get("near")]
+            row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT, exit_rules=hits)
         contest = next((a for a in accounts() if a["code"] == account), None) if account else None
         return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
@@ -424,6 +427,29 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         return {"account": asdict(acc), "resets": mine.resets()}
 
     # Quy tắc bán (#85 bước 6): gắn với mã trong tài khoản ảo đang mở; đặt lại vốn thì bắt đầu trống
+    # Xem trước khai báo trước route theo mã để "preview" không bị hiểu là mã
+    @r.get("/api/paper/rules/preview")
+    def paper_rule_preview(symbol: str, kind: str, value: float | None = None, side: Literal["profit", "loss"] | None = None,
+                           vol_min: float = 0.0, min_sessions: int = 1, period: int = 0,
+                           account: str | None = None) -> dict[str, Any]:
+        """Xem trước mức kích hoạt và trạng thái của một quy tắc chưa lưu, theo vị thế của tài khoản ảo; không lưu."""
+        sym = clean_symbol(symbol)
+        if kind not in PRICE_KINDS:
+            raise HTTPException(422, "Loại quy tắc này chưa dùng được ở Đầu tư giả lập (cần dữ liệu cấu trúc hoặc chỉ số).")
+        value = check_rule(kind, value, vol_min, min_sessions, period)
+        rule = Rule(0, sym, kind, value, rule_side(kind, side), False, vol_min, min_sessions, period)
+        mine, now = my_store(account), clock()
+        try:
+            pos = mine.balance(now).positions.get(sym)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        day = pos.opened if pos and pos.quantity and pos.opened else now.date().isoformat()
+        try:
+            bars = rule_bars(sym, day)
+            return preview_row(pos, rule, bars, catalog(), sma_periods)
+        except Exception as exc:  # noqa: BLE001 - mã mất dữ liệu: báo trong hộp, không chặn lưu
+            raise HTTPException(422, "Chưa có dữ liệu giá của mã này để xem trước.") from exc
+
     @r.get("/api/paper/rules/{symbol}")
     def paper_rules(symbol: str, account: str | None = None) -> dict[str, Any]:
         sym = clean_symbol(symbol)

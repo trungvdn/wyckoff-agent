@@ -4,10 +4,11 @@
 // đang xem nằm trên URL (`?tai-khoan=<mã giải>`) để link "Giao dịch trong giải" mở đúng tài khoản, tải lại vẫn giữ.
 // Chưa tham gia giải nào thì không hiện gì.
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { getPaperAccounts } from "@/lib/api";
-import { PAPER_ACCOUNT_PARAM, paperHref } from "@/lib/market";
+import { fmtDate } from "@/lib/format";
+import { PAPER_ACCOUNT_PARAM, PAPER_HREF, paperHref } from "@/lib/market";
 import type { PaperAccountOption } from "@/lib/types";
 
 /** Mã giải của tài khoản đang xem; null là tài khoản tập luyện. */
@@ -15,35 +16,60 @@ export function usePaperAccount(): string | null {
   return useSearchParams().get(PAPER_ACCOUNT_PARAM) || null;
 }
 
-export function PaperAccountPicker() {
-  const account = usePaperAccount();
+/** Đổi tài khoản đang xem: ở tab Tổng quan chỉ thay `?tai-khoan=` (history.pushState), tab khác tải lại trang. */
+export function usePickPaperAccount(): (code: string | null) => void {
   const pathname = usePathname();
   const router = useRouter();
+  return (code) => {
+    const href = paperHref(pathname, code);
+    if (pathname === PAPER_HREF) window.history.pushState(null, "", href);
+    else router.push(href);
+  };
+}
+
+/** Nhãn trạng thái của tài khoản giải: đã kết thúc (xám), chưa tới ngày thi đấu (vàng cam), đang diễn ra (xanh). */
+export function contestBadge(o: PaperAccountOption): { text: string; cls: string } {
+  if (o.closed) return { text: "Giải đã kết thúc · chỉ xem", cls: "bg-raised text-muted" };
+  if (o.status === "upcoming") return { text: `Sắp diễn ra · Mở từ ${fmtDate(o.start_day)}`, cls: "bg-ref/15 text-ref" };
+  return { text: "Trong giải · không đặt lại vốn", cls: "bg-pos-soft text-pos-hover" };
+}
+
+/**
+ * Ô chọn tài khoản ở hàng đầu trang (PaperHeader). Ô chọn luôn ở mép phải; bên trái nó là `action` (nút Đặt lại vốn của
+ * tài khoản tập luyện) hoặc nhãn trạng thái giải, nên đổi qua lại hai thứ đó không làm ô chọn nhảy chỗ. Chưa tham gia
+ * giải thì chỉ còn `action`.
+ * Ở tab Tổng quan đổi tài khoản chỉ thay `?tai-khoan=` trên URL (history.pushState, không tải lại trang server): trang tự
+ * tải tài khoản mới, giữ biểu đồ và số liệu cũ tới khi có số mới. Tab khác tải lại trang như trước.
+ */
+export function PaperAccountPicker({ action }: { action?: ReactNode }) {
+  const account = usePaperAccount();
+  const pick = usePickPaperAccount();
   const [options, setOptions] = useState<PaperAccountOption[] | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     getPaperAccounts(ctrl.signal).then((r) => setOptions(r.accounts)).catch(() => setOptions([]));
     return () => ctrl.abort();
   }, []);
-  if (!options || (options.length === 0 && !account)) return null;
+  if (!options || (options.length === 0 && !account)) return action ? <>{action}</> : null;
   const current = options.find((o) => o.code === account) ?? null;
+  const badge = current ? contestBadge(current) : null;
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <label htmlFor="paper-account" className="text-sm text-muted">Tài khoản</label>
-      <select
-        id="paper-account"
-        value={account ?? ""}
-        onChange={(e) => router.push(paperHref(pathname, e.target.value || null))}
-        className="h-11 min-w-[220px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg"
-      >
-        <option value="">Tập luyện</option>
-        {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
-      </select>
-      {current && (
-        <span className={cx("rounded-md px-2 py-1 text-xs font-medium", current.closed ? "bg-raised text-muted" : "bg-pos-soft text-pos-hover")}>
-          {current.closed ? "Giải đã kết thúc · chỉ xem" : "Trong giải · không đặt lại vốn"}
-        </span>
-      )}
+    <div className="flex flex-wrap items-center justify-end gap-2">
+      {badge ? (
+        <span className={cx("rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap", badge.cls)}>{badge.text}</span>
+      ) : action}
+      <span className="flex items-center gap-2">
+        <label htmlFor="paper-account" className="text-sm text-muted">Tài khoản</label>
+        <select
+          id="paper-account"
+          value={account ?? ""}
+          onChange={(e) => pick(e.target.value || null)}
+          className="h-9 w-[200px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg"
+        >
+          <option value="">Tập luyện</option>
+          {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+        </select>
+      </span>
     </div>
   );
 }

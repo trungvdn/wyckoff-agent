@@ -2,23 +2,27 @@
 
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
-import { Fragment, useCallback, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
-import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { Button } from "@/components/ui/Button";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { cancelPaperOrder, getPaper, getPaperChart, resetPaper } from "@/lib/api";
+import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtTime } from "@/lib/format";
+import { smoothScrollTo } from "@/lib/scroll";
 import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
 import { Term } from "./glossary";
-import { PRICE_STATE_CLS, SIDE, STATUS_CLS, pctOf, pnlTone as tone, sessionNote, statusText } from "./labels";
+import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pctOf, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
+import { usePaperHeader } from "./PaperHeader";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
+import { ExitBadge } from "./ExitBadge";
+import { PaperRuleDialog } from "./PaperRuleDialog";
+import { usePickPaperAccount } from "./PaperAccount";
 import { PaperTicket } from "./PaperTicket";
 import { useLiveFills } from "./useLiveFills";
 
@@ -68,6 +72,25 @@ function FillDetail({ o }: { o: PaperOrder }) {
   );
 }
 
+/** Trạng thái lệnh dạng pill nền mờ; lệnh có phần khớp thì pill là nút mở phí, thuế từng lần khớp. Lý do ghi nhỏ bên dưới. */
+function StatusPill({ o, open, onToggle }: { o: PaperOrder; open: boolean; onToggle: () => void }) {
+  const { label, note, tone } = statusParts(o);
+  const pill = cx("inline-flex h-6 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", STATUS_PILL[tone]);
+  return (
+    <>
+      {o.filled > 0 ? (
+        <button type="button" aria-expanded={open} aria-controls={`paper-fill-${o.id}`} onClick={onToggle}
+          className={cx(pill, "cursor-pointer hover:brightness-125")}>
+          {label} <span aria-hidden="true" className="opacity-70">{open ? "▴" : "▾"}</span>
+          <span className="sr-only">, xem phí và thuế</span>
+        </button>
+      ) : <span className={pill}>{label}</span>}
+      {note && <span className="mt-0.5 block text-xs text-muted">{note}</span>}
+      {o.replaces != null && <span className="mt-0.5 block text-xs text-muted">Sửa từ lệnh #{o.replaces}</span>}
+    </>
+  );
+}
+
 export function OrderRows({ orders, onPick, onCancel, onModified, account, busy }: {
   orders: PaperOrder[];
   onPick?: (s: string) => void;
@@ -93,7 +116,7 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
             <th className="py-2 pr-3 font-medium">Mã</th>
             <th className="py-2 pr-3 font-medium">Lệnh</th>
             <th className="py-2 pr-3 text-right font-medium">Giá</th>
-            <th className="py-2 pr-3 text-right font-medium">KL / khớp</th>
+            <th className="py-2 pr-8 text-right font-medium">KL / khớp</th>
             <th className="py-2 pr-3 font-medium">Phiên</th>
             <th className="py-2 pr-3 font-medium">Trạng thái</th>
             <th className="py-2 font-medium"><span className="sr-only">Thao tác</span></th>
@@ -112,18 +135,12 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
                 {o.tag_label && <span className="block text-xs text-muted">{o.tag_label}</span>}
               </td>
               <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtBoardPrice(o.price)}</td>
-              <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
-              <td className="py-2 pr-3 text-muted">{fmtDate(o.session_date)} <span className="text-faint">đặt {fmtTime(o.placed_at).slice(0, 5)}</span></td>
-              <td className={cx("py-2 pr-3", STATUS_CLS[o.status])}>
-                {o.filled > 0 ? (
-                  <button type="button" aria-expanded={open === o.id} aria-controls={`paper-fill-${o.id}`} onClick={() => toggle(o)}
-                    className="inline-flex cursor-pointer items-center gap-1 text-left hover:underline">
-                    {statusText(o)} <span aria-hidden="true" className="text-xs text-muted">{open === o.id ? "▴" : "▾"}</span>
-                    <span className="sr-only">, xem phí và thuế</span>
-                  </button>
-                ) : statusText(o)}
-                {o.replaces != null && <span className="block text-xs text-muted">Sửa từ lệnh #{o.replaces}</span>}
+              <td className="py-2 pr-8 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
+              {/* Giờ đặt · ngày phiên áp dụng */}
+              <td className="py-2 pr-3 font-mono text-[13px] whitespace-nowrap text-muted tabular-nums">
+                {fmtTime(o.placed_at).slice(0, 5)} · {fmtDate(o.session_date)}
               </td>
+              <td className="py-2 pr-3"><StatusPill o={o} open={open === o.id} onToggle={() => toggle(o)} /></td>
               <td className="py-2 text-right whitespace-nowrap">
                 {o.status === "pending" && !o.canceled_at && (
                   <span className="inline-flex gap-1">
@@ -149,39 +166,151 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
   );
 }
 
+/** Khóa cache của tài khoản: "" là tập luyện. */
+const accKey = (a: string | null) => a ?? "";
+
 export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const account = usePaperAccount();
-  const [data, setData] = useState(initial);
+  // Đổi tài khoản (#86) không dựng lại trang: giữ số liệu đang hiện (`shown` là tài khoản của nó), làm mờ KPI và Danh mục
+  // tới khi tài khoản mới về. Cache theo tài khoản sống cùng trang (không để ở module: đăng xuất rồi đăng nhập tài khoản
+  // khác trong cùng tab không thấy số của người trước); có trong cache thì đổi ngay rồi tải lại ngầm.
+  const [view, setView] = useState({ data: initial, shown: account });
+  const data = view.data;
+  const switching = view.shown !== account;
+  const [error, setError] = useState<string | null>(null);
+  const [cache] = useState(() => new Map<string, PaperOverview>([[accKey(account), initial]]));
+  const inflight = useRef(new Map<string, Promise<PaperOverview>>());
+  const fetchAccount = useCallback((a: string | null) => {
+    const k = accKey(a);
+    let p = inflight.current.get(k);
+    if (!p) {
+      p = getPaper(undefined, a).then((d) => { cache.set(k, d); return d; })
+        .finally(() => inflight.current.delete(k));
+      inflight.current.set(k, p);
+    }
+    return p;
+  }, [cache]);
+  // Số liệu về muộn của tài khoản đã rời (tải lại, hỏi lại khi khớp) chỉ vào cache, không đè tài khoản đang xem
+  const current = useRef(account);
+  useEffect(() => { current.current = account; }, [account]);
+  const show = useCallback((a: string | null, d: PaperOverview) => {
+    cache.set(accKey(a), d);
+    if (current.current === a) setView({ data: d, shown: a });
+  }, [cache]);
+  const setData = useCallback((d: PaperOverview) => show(account, d), [show, account]);
+  // Đổi tài khoản: có cache thì hiện ngay (cùng lượt vẽ, không nháy)
+  const [prevAccount, setPrevAccount] = useState(account);
+  if (account !== prevAccount) {
+    setPrevAccount(account);
+    const hit = cache.get(accKey(account));
+    if (hit) setView({ data: hit, shown: account });
+  }
+  // Tải tài khoản đang chọn (lần đầu đã có `initial` từ server); cache cũ cũng tải lại cho mới
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
+    let alive = true;
+    fetchAccount(account).then((d) => { if (alive) show(account, d); })
+      .catch((err: unknown) => { if (alive) setError(errMessage(err, "Không tải được tài khoản.").message); });
+    return () => { alive = false; };
+  }, [account, fetchAccount, show]);
+  // Tải trước các tài khoản còn lại trong ô chọn để lần đổi sau tức thì
+  useEffect(() => {
+    const ctrl = new AbortController();
+    getPaperAccounts(ctrl.signal).then((r) => {
+      for (const a of [null, ...r.accounts.map((o) => o.code)]) {
+        if (!cache.has(accKey(a))) fetchAccount(a).catch(() => undefined);
+      }
+    }).catch(() => undefined);
+    return () => ctrl.abort();
+  }, [cache, fetchAccount]);
   const [symbol, setSymbol] = useState(initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
   const [pick, setPick] = useState<{ price: number; n: number } | null>(null);   // giá bấm ở khung Bước giá (#89)
-  const [loaded, setLoaded] = useState<{ symbol: string; chart: PaperChartData | null; error: string | null } | null>(null);
+  // Bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục: chọn mã, form lệnh chiều Bán, mở khối Quy tắc bán; `n` tăng mỗi lần bấm
+  const [sellReq, setSellReq] = useState(0);
+  const openSell = (s: string) => {
+    setSymbol(s);
+    setSellReq((n) => n + 1);
+  };
   const [busy, setBusy] = useState<number | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
+  // Hộp thêm quy tắc bán mở từ Danh mục hoặc dòng báo khớp Mua; `rulesTick` tăng sau khi lưu để thanh Quy tắc bán tải lại
+  const [ruleFor, setRuleFor] = useState<string | null>(null);
+  const [rulesTick, setRulesTick] = useState(0);
   const [tick, setTick] = useState(0);
   const realtime = useRealtime(symbol, "1D");   // dòng giá trực tiếp (#89), chỉ admin trên máy chủ đã bật
 
   const reload = useCallback(() => {
     getPaper(undefined, account).then(setData).catch((err: unknown) => setError(errMessage(err, "Không tải lại được tài khoản.").message));
     setTick((t) => t + 1);
-  }, [account]);
+  }, [account, setData]);
   // Khớp trong phiên (#85 giai đoạn 2): hỏi lại mỗi 3 giây khi còn lệnh chờ; có lệnh khớp thêm thì vẽ lại dấu khớp
   const applyLive = useCallback((next: PaperOverview, filled: boolean) => {
     setData(next);
     if (filled) setTick((t) => t + 1);
-  }, []);
-  const notices = useLiveFills(data, applyLive, account);
+  }, [setData]);
+  // Đang đổi tài khoản thì không hỏi lại: so lệnh của tài khoản cũ với tài khoản mới sẽ báo khớp sai
+  const notices = useLiveFills(data, applyLive, account, switching);
+  const pickAccount = usePickPaperAccount();
+  // Hàng đầu trang (PaperHeader): tiêu đề, lời giải thích cách khớp ở (?), nút Đặt lại vốn (không có với tài khoản giải)
+  const openReset = useCallback(() => setResetting(true), []);
+  usePaperHeader(
+    data.contest ? data.contest.name : null,
+    `${data.live_matching
+      ? "Tiền ảo, lệnh LO khớp ngay trong phiên theo từng lệnh khớp thật từ lúc đặt; ATO, ATC khớp sau phiên."
+      : "Tiền ảo, khớp sau phiên theo giá khớp thật từng phút từ lúc đặt lệnh."} Cổ phiếu và tiền bán về lúc ${data.config.settle_time} ngày T+${data.config.settle_days}.`,
+    data.contest ? null : openReset,
+  );
 
+  // Biểu đồ theo (tài khoản, mã): cache trong trang, mã đang giữ được tải trước nên bấm dòng Danh mục đổi ngay. Đang tải
+  // mã mới thì giữ biểu đồ cũ, làm mờ (không xóa trắng, không nháy); có số liệu mới thì sáng lại.
+  const chartKey = `${accKey(account)}|${symbol}`;
+  const [chartCache] = useState(() => new Map<string, PaperChartData>());
+  const chartInflight = useRef(new Map<string, Promise<PaperChartData>>());
+  const fetchChart = useCallback((a: string | null, s: string) => {
+    const k = `${accKey(a)}|${s}`;
+    let p = chartInflight.current.get(k);
+    if (!p) {
+      p = getPaperChart(s, undefined, a).then((c) => { chartCache.set(k, c); return c; })
+        .finally(() => chartInflight.current.delete(k));
+      chartInflight.current.set(k, p);
+    }
+    return p;
+  }, [chartCache]);
+  const [chartView, setChartView] = useState<{ key: string; chart: PaperChartData | null; error: string | null } | null>(null);
+  const [prevChartKey, setPrevChartKey] = useState(chartKey);
+  if (chartKey !== prevChartKey) {
+    setPrevChartKey(chartKey);
+    const hit = chartCache.get(chartKey);
+    if (hit) setChartView({ key: chartKey, chart: hit, error: null });
+  }
+  // Luôn tải lại mã đang xem (cả khi có cache, `tick` tăng sau đặt lệnh, khớp): cache chỉ để hiện ngay
   useEffect(() => {
-    const ctrl = new AbortController();
-    getPaperChart(symbol, ctrl.signal, account).then((c) => setLoaded({ symbol, chart: c, error: null })).catch((err: unknown) => {
-      if (err instanceof Error && err.name === "AbortError") return;
-      setLoaded({ symbol, chart: null, error: errMessage(err, "Không tải được biểu đồ.").message });
+    let alive = true;
+    const key = `${accKey(account)}|${symbol}`;
+    fetchChart(account, symbol).then((c) => { if (alive) setChartView({ key, chart: c, error: null }); }).catch((err: unknown) => {
+      if (alive) setChartView({ key, chart: null, error: errMessage(err, "Không tải được biểu đồ.").message });
     });
-    return () => ctrl.abort();
-  }, [symbol, tick, account]);
-  const chart = loaded?.symbol === symbol ? loaded.chart : null;
-  const chartError = loaded?.symbol === symbol ? loaded.error : null;
+    return () => { alive = false; };
+  }, [symbol, tick, account, fetchChart]);
+  // Tải trước biểu đồ các mã đang giữ của tài khoản đang xem
+  const held = data.positions.map((p) => p.symbol).join(",");
+  useEffect(() => {
+    if (switching) return;
+    for (const s of held ? held.split(",") : []) {
+      if (!chartCache.has(`${accKey(account)}|${s}`)) fetchChart(account, s).catch(() => undefined);
+    }
+  }, [held, account, switching, chartCache, fetchChart]);
+  const chart = chartView?.chart ?? null;
+  const chartLoading = chartView?.key !== chartKey;
+  const chartError = chartLoading ? null : chartView?.error ?? null;
+
+  // Bấm dòng Danh mục: đổi mã và cuộn mượt tới khung Biểu đồ ngay, không chờ số liệu
+  const chartBox = useRef<HTMLDivElement>(null);
+  const selectFromPortfolio = (s: string) => {
+    setSymbol(s);
+    if (chartBox.current) smoothScrollTo(chartBox.current);
+  };
 
   async function cancel(o: PaperOrder) {
     setBusy(o.id);
@@ -211,25 +340,38 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const d = data;
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="m-0 text-lg font-semibold">{d.contest ? d.contest.name : "Đầu tư giả lập"}</h1>
-          <p className="m-0 text-sm text-muted">
-            {d.live_matching
-              ? "Tiền ảo, lệnh LO khớp ngay trong phiên theo từng lệnh khớp thật từ lúc đặt; ATO, ATC khớp sau phiên."
-              : "Tiền ảo, khớp sau phiên theo giá khớp thật từng phút từ lúc đặt lệnh."}{" "}
-            Cổ phiếu và tiền bán về lúc {d.config.settle_time} ngày T+{d.config.settle_days}.
-          </p>
-        </div>
-        {!d.contest && <Button variant="ghost" onClick={() => setResetting(true)}>Đặt lại vốn</Button>}
-      </div>
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
       <div role="status" aria-live="polite" className={cx("flex flex-col gap-1.5", notices.length === 0 && "hidden")}>
-        {notices.map((n) => (
-          <p key={n.key} className="m-0 rounded-md bg-pos-soft px-3 py-2 text-sm text-pos">{n.text}</p>
-        ))}
+        {notices.map((n) => {
+          const noRules = n.side === "buy" && d.positions.some((p) => p.symbol === n.symbol && p.quantity > 0 && p.rule_count === 0);
+          return (
+            <p key={n.key} className="m-0 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-md bg-pos-soft px-3 py-2 text-sm text-pos">
+              <span className="min-w-0">{n.text}</span>
+              {noRules && (
+                <button type="button" onClick={() => setRuleFor(n.symbol)}
+                  className="flex-none cursor-pointer rounded border border-pos px-2 py-0.5 text-xs font-semibold text-pos hover:bg-pos hover:text-bg">
+                  Đặt quy tắc bán {n.symbol}
+                </button>
+              )}
+            </p>
+          );
+        })}
       </div>
-      <div className="grid grid-cols-2 gap-3 wide:grid-cols-5">
+      {/* Tài khoản giải chưa tới ngày thi đấu: server chưa nhận lệnh trước phiên đầu, báo ngay trên hàng KPI */}
+      {d.contest && !d.contest.closed && d.contest.status === "upcoming" && (
+        <div role="status" className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg border border-ref/30 bg-ref/10 px-4 py-2.5 text-sm">
+          <p className="m-0 min-w-0 text-fg-2">
+            <span className="font-semibold text-ref">{d.contest.name}</span> chưa bắt đầu — cổng đặt lệnh sẽ mở từ phiên{" "}
+            <span className="font-mono text-fg tabular-nums">{fmtDate(d.contest.start_day)}</span> (vốn cấp:{" "}
+            <span className="font-mono text-fg tabular-nums">{fmtMoney(d.contest.capital)}</span>).
+          </p>
+          <button type="button" onClick={() => pickAccount(null)}
+            className="flex-none cursor-pointer rounded-md border border-ref/40 px-3 py-1 text-xs font-semibold text-ref transition-colors hover:bg-ref/15">
+            Chuyển về Tập luyện
+          </button>
+        </div>
+      )}
+      <div aria-busy={switching} className={cx("grid grid-cols-2 gap-3 transition-opacity duration-150 wide:grid-cols-5", switching && "opacity-60")}>
         <Stat label="Tổng tài sản" value={fmtMoney(d.total)} sub={`Vốn ${fmtMoney(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMoney(d.pnl_vnd, true)} sub={pctOf(d.pnl_pct)} tone={tone(d.pnl_vnd)} subTone={tone(d.pnl_vnd)} />
         <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
@@ -240,6 +382,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h">
             <CardHeader className="justify-start">
               <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
@@ -248,9 +391,14 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                 {realtime.on && <LiveQuote rt={realtime.data} compact board />}
               </div>
             </CardHeader>
-            {chart ? <PaperChart data={chart} realtime={realtime.on ? realtime.data : null} /> : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
+            {chart && !chartError ? (
+              <div aria-busy={chartLoading} className={cx("transition-opacity duration-200", chartLoading ? "opacity-50" : "opacity-100")}>
+                <PaperChart data={chart} realtime={realtime.on && !chartLoading ? realtime.data : null} />
+              </div>
+            ) : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
           </Card>
-          <Card labelledBy="paper-pos-h">
+          </div>
+          <Card labelledBy="paper-pos-h" className={cx("transition-opacity duration-150", switching && "opacity-60")}>
             <CardHeader><Eyebrow id="paper-pos-h">Danh mục</Eyebrow></CardHeader>
             {d.positions.length === 0 ? (
               <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
@@ -259,7 +407,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                 <table className="w-full min-w-[640px] border-collapse text-sm whitespace-nowrap">
                   <thead>
                     <tr className="text-left text-xs text-muted">
-                      <th className="py-2 pr-3 font-medium">Mã</th>
+                      <th className="py-2 pr-3 pl-2 font-medium">Mã</th>
                       <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
                       <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
                       <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
@@ -271,12 +419,23 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                   </thead>
                   <tbody>
                     {d.positions.map((p) => (
-                      <tr key={p.symbol} className={cx("border-t border-line", p.symbol === symbol && "bg-raised")}>
-                        <td className="py-2 pr-3 font-semibold">
-                          <span className="flex flex-wrap items-center gap-1.5">
-                            <button type="button" className="cursor-pointer text-fg hover:text-pos" onClick={() => setSymbol(p.symbol)}>{p.symbol}</button>
-                            {p.exit && <RuleBadges row={{ exit: p.exit }} />}
+                      // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
+                      <tr key={p.symbol} onClick={() => selectFromPortfolio(p.symbol)}
+                        className={cx("cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
+                        <td className={cx("py-2 pr-3 font-semibold", p.symbol === symbol && "shadow-[inset_2px_0_0_var(--color-pos)]")}>
+                          <span className="flex flex-wrap items-center gap-1.5 pl-2">
+                            <button type="button" aria-pressed={p.symbol === symbol} aria-label={`Chọn ${p.symbol} lên biểu đồ và form đặt lệnh`}
+                              className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
+                            {p.exit && <ExitBadge symbol={p.symbol} exit={p.exit} rules={p.exit_rules ?? []} onOpen={() => openSell(p.symbol)} />}
                           </span>
+                          {/* Đang giữ mà chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
+                          {p.quantity > 0 && p.rule_count === 0 && (
+                            <button type="button" onClick={(e) => { e.stopPropagation(); setRuleFor(p.symbol); }}
+                              aria-label={`Đặt quy tắc bán cho ${p.symbol}`}
+                              className="mt-0.5 ml-2 block cursor-pointer text-xs font-normal text-muted hover:text-fg">
+                              + Đặt quy tắc bán
+                            </button>
+                          )}
                         </td>
                         <td className="py-2 pr-3 text-right font-mono tabular-nums">
                           {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
@@ -309,11 +468,11 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
+          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} focusOrder={sellReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
             {d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} />
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} rulesVersion={rulesTick} />
             )}
           </PaperTradeCard>
         </div>
@@ -335,6 +494,10 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
             <Button onClick={doReset}>Đặt lại vốn</Button>
           </div>
         </Modal>
+      )}
+      {ruleFor && (
+        <PaperRuleDialog symbol={ruleFor} onClose={() => setRuleFor(null)}
+          onSaved={() => { setRuleFor(null); setRulesTick((n) => n + 1); reload(); }} />
       )}
     </main>
   );

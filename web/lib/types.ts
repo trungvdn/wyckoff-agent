@@ -1785,6 +1785,8 @@ export interface RealtimeDepth {
   count: number;
   /** Các khoảng máy chủ nghe liên tục; giữa hai khoảng là phần hở không có lệnh khớp */
   coverage: { from: string; to: string }[];
+  /** Phiên của số liệu (YYYY-MM-DD): hôm nay, hoặc phiên gần nhất có ảnh chụp cuối phiên khi ngoài giờ; null khi chưa có */
+  session_day: string | null;
 }
 
 export interface DepthTick {
@@ -1911,7 +1913,11 @@ export interface PaperPosition {
   /** Số quy tắc bán của mã (#85 bước 6) và nhãn Chốt lãi / Chốt lỗ theo phiên mới nhất */
   rule_count: number;
   exit: PaperExit;
+  /** Quy tắc đang đạt hoặc gần đạt của mã (tooltip nhãn Chốt lãi / Chốt lỗ); ngưỡng như RuleItem */
+  exit_rules?: PaperExitRule[];
 }
+
+export type PaperExitRule = Pick<RuleItem, "side" | "label" | "met" | "near" | "threshold" | "threshold_text" | "now_type">;
 
 export type PaperExit = Record<"profit" | "loss", { ready: boolean; near: boolean }>;
 
@@ -2015,9 +2021,22 @@ export interface PaperFill {
   available_at: string;
 }
 
+export interface PaperLedgerRow {
+  at: string;
+  kind: "capital" | "buy" | "sell" | "fee" | "tax" | "rights";
+  amount: number;
+  order_id: number | null;
+  fill_id: number | null;
+  symbol: string | null;
+  side: PaperSide | null;
+  quantity: number | null;
+  price: number | null;
+}
+
 export interface PaperHistory {
   account: { id: number; capital: number; created: string };
-  ledger: { at: string; kind: "capital" | "buy" | "sell" | "fee" | "tax"; amount: number; order_id: number | null; fill_id: number | null }[];
+  /** Sổ cái tiền; dòng mua, bán, phí, thuế kèm mã, chiều, KL, giá của lần khớp; dòng điều chỉnh quyền kèm mã */
+  ledger: PaperLedgerRow[];
   fills: PaperFill[];
   realized: { symbol: string; realized_vnd: number; realized_pct: number | null; sold_cost_vnd: number }[];
   realized_total: number;
@@ -2044,7 +2063,11 @@ export interface PaperAccountOption {
   name: string;
   status: ContestStatus;
   closed: boolean;
+  /** Phiên đầu của giải; `status` "upcoming" thì nhãn, thanh báo "Sắp diễn ra · Mở từ" dùng ngày này */
+  start_day: string;
   end_day: string;
+  /** Vốn cấp cho mỗi người, đồng */
+  capital: number;
 }
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */
@@ -2314,4 +2337,28 @@ export interface AdminContestOrders {
     price: number | null; quantity: number; filled: number; status: PaperOrderStatus; reason: string | null }[];
   fills: { session_date: string; symbol: string; side: PaperSide; quantity: number; price: number; value: number }[];
   limit: number;
+}
+
+/** `/api/stocks/{mã}/summary` (tab Thông tin): giá nghìn đồng, tiền đồng, % đã nhân 100; thiếu số liệu thì null. */
+export interface StockSummary {
+  symbol: string;
+  name: string | null;
+  exchange: string | null;
+  industry: string | null;
+  shares: number | null;
+  market_cap: number | null;
+  eps_ttm: number | null;
+  eps_period: string | null;
+  pe: number | null;
+  fundamentals_updated: string | null;
+  price: number;
+  as_of: string;
+  low_52w: number;
+  high_52w: number;
+  avg_vol_20d: number | null;
+  /** ATR 14 phiên, nghìn đồng */
+  atr: number | null;
+  atr_pct: number | null;
+  perf_1m: number | null;
+  perf_3m: number | null;
 }

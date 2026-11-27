@@ -9,11 +9,15 @@ trong ngày (từ lúc mở tới hết phiên), kể cả khi không ai xem. M�
 - Đây là dữ liệu thị trường, không gắn với người dùng nào. Chỉ admin xem (cùng quyền với nến realtime, #48).
 - Thứ tự lệnh khớp theo khối lượng cộng dồn trong ngày (`volume`, tăng dần, không trùng): message lặp lại hoặc gửi lại
   sau khi đăng ký lại bị bỏ bằng khóa `(symbol, day, volume)`.
+- Ảnh chụp Bước giá cuối phiên (`realtime_depth_snapshots`, mỗi mã mỗi phiên một dòng ghi đè): 3 mức giá mua bán, dư
+  mua bán, sàn/TC/trần, thấp/TB/cao, khớp, tổng KL, GT, nước ngoài lúc cập nhật cuối; ngoài giờ giao dịch route Bước giá
+  trả ảnh chụp của phiên gần nhất khi RAM không còn (máy chủ khởi động lại, sang ngày mới).
 - Giữ `KEEP_SESSIONS` phiên gần nhất, dọn bằng `scripts/purge_ticks.py`.
 """
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 from contextlib import contextmanager
 from datetime import date, datetime
@@ -48,6 +52,13 @@ MIGRATIONS = [
                  ended_at TEXT NOT NULL)""",
              "CREATE UNIQUE INDEX IF NOT EXISTS realtime_tick_coverage_run "
              "ON realtime_tick_coverage (symbol, day, started_at)"),
+    sql_step(2, "ảnh chụp Bước giá cuối phiên (#89)",
+             """CREATE TABLE IF NOT EXISTS realtime_depth_snapshots (
+                 symbol TEXT NOT NULL,
+                 day TEXT NOT NULL,
+                 updated TEXT NOT NULL,
+                 data TEXT NOT NULL,
+                 PRIMARY KEY (symbol, day))"""),
 ]
 
 
@@ -89,6 +100,26 @@ class TickStore:
             c.executemany("INSERT INTO realtime_tick_coverage (symbol, day, started_at, ended_at) VALUES (?, ?, ?, ?) "
                           "ON CONFLICT (symbol, day, started_at) DO UPDATE SET ended_at = EXCLUDED.ended_at", rows)
 
+    def save_snapshots(self, rows: Iterable[tuple[str, date, str, dict[str, Any]]]) -> int:
+        """Ghi đè ảnh chụp Bước giá `(mã, ngày, giờ cập nhật, dữ liệu)`; bỏ dòng cũ hơn dòng đã có. Trả số dòng ghi."""
+        rows = [(s, d.isoformat(), updated, json.dumps(data, ensure_ascii=False)) for s, d, updated, data in rows]
+        if not rows:
+            return 0
+        n = 0
+        with self._connect(write=True) as c:
+            for r in rows:
+                n += c.execute("INSERT INTO realtime_depth_snapshots (symbol, day, updated, data) VALUES (?, ?, ?, ?) "
+                               "ON CONFLICT (symbol, day) DO UPDATE SET updated = EXCLUDED.updated, data = EXCLUDED.data "
+                               "WHERE realtime_depth_snapshots.updated <= EXCLUDED.updated", r).rowcount
+        return n
+
+    def snapshot(self, symbol: str, on_or_before: date) -> tuple[date, dict[str, Any]] | None:
+        """Ảnh chụp Bước giá của phiên gần nhất tới ngày `on_or_before`: `(ngày phiên, dữ liệu)`; chưa có thì `None`."""
+        with self._connect() as c:
+            row = c.execute("SELECT day, data FROM realtime_depth_snapshots WHERE symbol = ? AND day <= ? "
+                            "ORDER BY day DESC LIMIT 1", (symbol, on_or_before.isoformat())).fetchone()
+        return (date.fromisoformat(row[0]), json.loads(row[1])) if row else None
+
     def trades(self, symbol: str, day: date, ref: float | None, *, before: float | None = None,
                limit: int = 50) -> list[dict[str, Any]]:
         """Lệnh khớp mới nhất trước; `before`: KL cộng dồn của dòng cuối trang trước (con trỏ trang)."""
@@ -123,8 +154,10 @@ class TickStore:
                 "since": runs[0][0] if runs else None}
 
     def days(self) -> list[str]:
+        """Các phiên có lệnh khớp hoặc ảnh chụp Bước giá, mới nhất trước."""
         with self._connect() as c:
-            return [r[0] for r in c.execute("SELECT DISTINCT day FROM realtime_ticks ORDER BY day DESC").fetchall()]
+            return [r[0] for r in c.execute("SELECT day FROM realtime_ticks UNION SELECT day FROM realtime_depth_snapshots "
+                                            "ORDER BY day DESC").fetchall()]
 
     def purge(self, keep: int = KEEP_SESSIONS, *, dry_run: bool = False) -> tuple[list[str], int]:
         """Xóa các phiên cũ hơn `keep` phiên gần nhất. Trả (các phiên bị xóa, số lệnh khớp bị xóa)."""
@@ -137,6 +170,7 @@ class TickStore:
             if not dry_run:
                 c.execute("DELETE FROM realtime_ticks WHERE day <= ?", (cutoff,))
                 c.execute("DELETE FROM realtime_tick_coverage WHERE day <= ?", (cutoff,))
+                c.execute("DELETE FROM realtime_depth_snapshots WHERE day <= ?", (cutoff,))
         return old, n
 
 
@@ -153,6 +187,7 @@ class TickRecorder:
         self.in_session = in_session
         self._base: set[str] = set()
         self._loaded: datetime | None = None
+        self._snapped: dict[tuple[str, date], str] = {}    # giờ cập nhật của ảnh chụp đã lưu, theo (mã, phiên)
 
     async def run(self) -> None:
         while True:
@@ -186,3 +221,10 @@ class TickRecorder:
         runs = [(s, since, now) for s, since in dict(hub.tick_since).items() if since.date() == now.date()]
         if runs:
             await asyncio.to_thread(self.store.cover, runs)
+        # Mã chỉ nghe lệnh khớp (chưa ai mở Bước giá) cần giá tham chiếu cho +/-, màu giá và ảnh chụp cuối phiên
+        await asyncio.to_thread(hub.fill_info)
+        # Ảnh chụp Bước giá: chỉ ghi mã có số liệu mới từ lần ghi trước (cả sau 15:00 khi hub còn giữ dữ liệu hôm nay)
+        snaps = [x for x in hub.snapshots() if self._snapped.get((x[0], x[1])) != x[2]]
+        if snaps:
+            await asyncio.to_thread(self.store.save_snapshots, snaps)
+            self._snapped.update({(s, d): updated for s, d, updated, _ in snaps})

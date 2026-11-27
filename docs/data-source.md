@@ -51,6 +51,21 @@ python scripts/check_dnse_data.py HPG FPT VNINDEX     # khóa, độ phủ, đ�
 python scripts/check_dnse_data.py --all --since 2025-01-01
 ```
 
+## Chỉ số cơ bản
+
+Tab Thông tin của Đầu tư giả lập cần tên công ty, ngành, số cổ phiếu lưu hành, EPS (`docs/paper-trading.md#tab-thông-tin`).
+Dò ngày 27/11/2026:
+
+- Open API DNSE chỉ có `GET /price/{mã}/secdef` (sàn, ISIN, trần, sàn, tham chiếu, ngày niêm yết); `/price/{mã}/info`,
+  `/company`, `/fundamental`, `/financial`, `/instruments/{mã}` trả 404. Điều khoản DNSE cũng hạn chế đưa dữ liệu cho bên
+  thứ ba.
+- `vnstock` 6 không còn module công ty và báo cáo tài chính, chỉ giá qua nguồn có khóa.
+- Endpoint công khai của TCBS (`tcanalysis`) trả 403 sau lớp chống bot; không vượt lớp này.
+
+Hiện dùng: tên và sàn từ `config/symbols.csv`, số cổ phiếu lưu hành từ file Excel niêm yết của sàn, ngành và EPS nhập tay
+ở `config/fundamentals.csv`. Chọn được nguồn có điều khoản phù hợp thì thêm vào `scripts/sync_fundamentals.py`, giữ định
+dạng `cache/fundamentals.csv`.
+
 ## Vì sao phải quyết định
 
 Có hai vấn đề tách biệt nhau.

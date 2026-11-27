@@ -23,13 +23,17 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     form.get_by_label("Mã").fill("DEMO")
     form.get_by_label("Mã").press("Enter")
     expect(form).to_contain_text("HOSE")
-    ref = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd").inner_text()
+    expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # giá của mã mới đã về, hết số cũ mờ
+    ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
+    expect(ref_dd).to_have_text(re.compile(r"\d"))                    # giá đã về (trước đó là "—")
+    ref = ref_dd.inner_text()
     form.get_by_label("Giá (nghìn đồng)").fill(ref)
     form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
-    form.get_by_role("button", name="Kiểm tra lệnh").click()
-    expect(form.get_by_role("list", name="Kết quả kiểm tra lệnh")).not_to_contain_text("Không đạt")
-    form.get_by_role("button", name="Đặt lệnh", exact=True).click()
-    page.get_by_role("dialog", name="Xác nhận lệnh giả lập").get_by_role("button", name="Xác nhận đặt lệnh").click()
+    form.get_by_role("button", name="Đặt lệnh Mua").click()            # kiểm tra rồi mở hộp xác nhận
+    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
+    expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
+    expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
+    dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
     today = page.get_by_role("region", name="Lệnh trong ngày")
     row = today.get_by_role("row").filter(has_text="DEMO")
@@ -46,12 +50,96 @@ def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
     form.get_by_label("Mã").press("Enter")
     form.get_by_role("button", name="Bán", exact=True).click()
     rules = page.get_by_role("region", name="Quy tắc bán của DEMO")
-    expect(rules).to_contain_text("Chưa đặt quy tắc bán")
+    expect(rules).to_contain_text("Chưa đặt quy tắc")
+    expect(form.get_by_role("button", name="Đặt lệnh Bán")).to_be_disabled()     # chưa có cổ phiếu khả dụng
+    expect(form.get_by_role("button", name=re.compile("Điền khối lượng tối đa"))).to_be_disabled()
     rules.get_by_role("button", name="Thêm quy tắc").click()
     dialog = page.get_by_role("dialog", name="Thêm quy tắc bán")
+    preview = dialog.get_by_role("status", name="Xem trước")
+    # Dưới đường: gõ -4 cũng hiểu là dưới đường 4%; khung xem trước có mức giá và tên đường
+    dialog.get_by_label("Loại quy tắc").select_option("below_sma_fast")
+    dialog.get_by_label("Dưới đường bao nhiêu (%)").fill("-4")
+    expect(preview).to_contain_text("Mức giá kích hoạt hiện tại")
+    expect(preview).to_contain_text("(SMA")
+    dialog.get_by_label("Loại quy tắc").select_option("loss_pct")
     dialog.get_by_label("Mức lỗ (%)").fill("7")
-    dialog.get_by_role("button", name="Lưu").click()
+    expect(preview).to_contain_text("giả sử mua ở")                       # chưa giữ DEMO: như mua ở giá đóng cửa
+    expect(preview).to_contain_text("Chưa đạt")
+    dialog.get_by_role("button", name="Lưu quy tắc").click()
     expect(rules).to_contain_text("Lỗ quá 7%")
     expect(rules).to_contain_text("Chưa đạt")
     rules.get_by_role("button", name="Xóa quy tắc Lỗ quá 7%").click()
-    expect(rules).to_contain_text("Chưa đặt quy tắc bán")
+    expect(rules).to_contain_text("Chưa đặt quy tắc")
+
+
+def test_thiet_lap_san_quy_tac_ban_khi_dat_lenh_mua(page: Page) -> None:
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_label("Mã").fill("DEMO")
+    form.get_by_label("Mã").press("Enter")
+    expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")
+    ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
+    expect(ref_dd).to_have_text(re.compile(r"\d"))                    # giá đã về (trước đó là "—")
+    ref = ref_dd.inner_text()
+    form.get_by_label("Giá (nghìn đồng)").fill(ref)
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
+    form.get_by_role("button", name="Đặt lệnh Mua").click()
+    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
+    presets = dialog.get_by_role("region", name="Thiết lập sẵn quy tắc bán")
+    presets.get_by_role("button", name=re.compile("Thiết lập sẵn quy tắc bán")).click()     # mặc định đóng, không chọn sẵn
+    expect(presets.locator("[aria-pressed='true']")).to_have_count(0)
+    presets.get_by_role("group", name="Cắt lỗ").get_by_role("button", name=re.compile(r"^-7%")).click()
+    presets.get_by_role("group", name="Chốt lãi").get_by_role("button", name=re.compile(r"^\+15%")).click()
+    expect(presets).to_contain_text("Cắt lỗ 7%, Chốt lãi 15%")
+    dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
+    expect(form.get_by_role("status")).to_contain_text("Quy tắc bán: Cắt lỗ 7%, Chốt lãi 15%")
+
+    form.get_by_role("button", name="Bán", exact=True).click()
+    rules = page.get_by_role("region", name="Quy tắc bán của DEMO")
+    expect(rules).to_contain_text("Quy tắc bán (2)")
+    rules.get_by_role("button", name="Quy tắc bán (2)").click()
+    for label in ("Lỗ quá 7%", "Lãi đạt 15%"):
+        rules.get_by_role("button", name=f"Xóa quy tắc {label}").click()
+    expect(rules).to_contain_text("Chưa đặt quy tắc")
+    row = page.get_by_role("region", name="Lệnh trong ngày").get_by_role("row").filter(has_text="DEMO")
+    row.get_by_role("button", name="Hủy").first.click()
+
+
+def test_hop_xac_nhan_chi_liet_ke_tieu_chi_khong_dat(page: Page) -> None:
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_label("Mã").fill("DEMO")
+    form.get_by_label("Mã").press("Enter")
+    ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
+    expect(ref_dd).to_have_text(re.compile(r"\d"))
+    form.get_by_label("Giá (nghìn đồng)").fill(ref_dd.inner_text())
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("10000000")          # vượt sức mua
+    form.get_by_role("button", name="Đặt lệnh Mua").click()
+    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
+    failed = dialog.get_by_role("list", name="Tiêu chí không đạt")
+    expect(failed).to_contain_text("Sức mua")
+    expect(failed).not_to_contain_text("Lô 100")                          # tiêu chí đạt không hiện
+    expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_disabled()
+    expect(dialog.get_by_role("region", name="Thiết lập sẵn quy tắc bán")).to_have_count(0)
+    dialog.get_by_role("button", name="Quay lại").click()
+
+
+def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_label("Mã").fill("DEMO")
+    form.get_by_label("Mã").press("Enter")
+    expect(form).to_contain_text("HOSE")
+    panel = page.get_by_role("tabpanel")
+    height = panel.bounding_box()["height"]
+    page.get_by_role("tab", name="Thông tin").click()
+    metrics = page.get_by_label("Chỉ số DEMO")
+    expect(metrics).to_contain_text("KLTB 20 phiên")
+    expect(metrics.locator("dt", has_text="P/E").locator("xpath=following-sibling::dd")).to_have_text("—")   # DEMO không có EPS
+    expect(metrics.locator("dt", has_text="Hiệu suất").locator("xpath=following-sibling::dd")).to_contain_text("%")
+    expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
+    atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
+    expect(atr).to_have_text(re.compile(r"^\d+,\d{2}%±\d+\.\d{2} / phiên$"))   # % và giá tuyệt đối mỗi phiên
+    assert abs(panel.bounding_box()["height"] - height) < 1          # khung không đổi chiều cao khi đổi tab
+    page.get_by_role("tab", name="Đặt lệnh").click()
+    expect(form).to_be_visible()

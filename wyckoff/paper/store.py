@@ -683,13 +683,31 @@ class PaperStore:
         return reason_stats(tags, self.fills(), self.rights())
 
     def ledger(self) -> list[dict[str, Any]]:
+        """Sổ cái tiền, cũ trước. Dòng mua, bán, phí, thuế kèm mã, chiều, KL, giá (nghìn đồng) của lần khớp; dòng điều
+        chỉnh quyền kèm mã (ghép với `paper_rights` theo ngày không hưởng quyền và số tiền); dòng khác các trường này
+        là `None`. Cho cột Chi tiết của tab Lịch sử."""
         with self._connect() as c:
             acc = self._account(c, datetime.now(TZ), create=False)
             if acc is None:
                 return []
-            rows = c.execute("SELECT at, kind, amount, order_id, fill_id FROM paper_ledger WHERE account_id = ? "
-                             "ORDER BY id", (acc.id,)).fetchall()
-        return [{"at": r[0], "kind": r[1], "amount": int(r[2]), "order_id": r[3], "fill_id": r[4]} for r in rows]
+            rows = c.execute("SELECT l.at, l.kind, l.amount, l.order_id, l.fill_id, f.symbol, f.side, f.quantity, f.price "
+                             "FROM paper_ledger l LEFT JOIN paper_fills f ON f.id = l.fill_id "
+                             "WHERE l.account_id = ? ORDER BY l.id", (acc.id,)).fetchall()
+            rights = c.execute("SELECT ex_day, amount, symbol FROM paper_rights WHERE account_id = ? ORDER BY symbol",
+                               (acc.id,)).fetchall()
+        by_day: dict[tuple[str, int], list[str]] = {}
+        for day, amount, symbol in rights:
+            by_day.setdefault((day, int(amount)), []).append(symbol)
+        out = []
+        for r in rows:
+            symbol = r[5]
+            if r[1] == "rights":
+                left = by_day.get((r[0][:10], int(r[2])))
+                symbol = left.pop(0) if left else None
+            out.append({"at": r[0], "kind": r[1], "amount": int(r[2]), "order_id": r[3], "fill_id": r[4],
+                        "symbol": symbol, "side": r[6], "quantity": int(r[7]) if r[7] is not None else None,
+                        "price": float(r[8]) if r[8] is not None else None})
+        return out
 
     # ------------------------------------------------------------------ quy tắc bán (#85 bước 6)
 
