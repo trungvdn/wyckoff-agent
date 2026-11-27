@@ -1,0 +1,1 @@
+Tab Bước giá cho bạn xem giá trần, sàn, tham chiếu, các mức giá mua bán tốt nhất và danh sách lệnh khớp trong phiên. Bấm vào một mức giá để điền nhanh vào ô Giá của lệnh.

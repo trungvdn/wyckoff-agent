@@ -1,0 +1,1 @@
+Tại khung Đặt lệnh, bạn chọn Mua hoặc Bán, nhập mức giá và khối lượng theo bội số 100. Hệ thống sẽ tự động tính toán sức mua, phí tạm tính trước khi bạn xác nhận lệnh.

@@ -1,0 +1,1 @@
+Khi bấm Đặt quy tắc bán, bạn chọn loại quy tắc như mức lãi, mức lỗ hay giá xuống dưới đường trung bình. Khung xem trước cho biết ngay mức giá kích hoạt, và hệ thống chỉ cảnh báo, không tự bán thay bạn.

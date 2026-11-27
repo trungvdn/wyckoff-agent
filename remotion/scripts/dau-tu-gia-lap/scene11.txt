@@ -1,0 +1,1 @@
+Bảng Lệnh trong ngày cho biết trạng thái từng lệnh: chờ khớp, đã sửa hay đã khớp hết. Bấm vào trạng thái của lệnh đã khớp để xem chi tiết giá khớp bình quân, giá trị lệnh, phí và thuế.

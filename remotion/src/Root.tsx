@@ -8,10 +8,31 @@ import { TAP5_FALLBACK_SECONDS, Tap5CacLoaiLenh, calculateTap5Metadata, tap5Defa
 import { TAP6_FALLBACK_SECONDS, Tap6QuyTacGiaoDich, calculateTap6Metadata, tap6DefaultProps } from "./compositions/Tap6";
 import { TAP8_FALLBACK_SECONDS, Tap8PhiVaThue, calculateTap8Metadata, tap8DefaultProps } from "./compositions/Tap8";
 import { TAP9_FALLBACK_SECONDS, Tap9LaiKep, calculateTap9Metadata, tap9DefaultProps } from "./compositions/Tap9";
+import {
+  PaperTradingTutorial,
+  TUTORIAL,
+  TUTORIAL_FALLBACK_SECONDS,
+  calculatePaperTradingTutorialMetadata,
+  paperTradingTutorialDefaultProps,
+} from "./compositions/PaperTradingTutorial";
 import { VIDEO } from "./theme";
 
 // ID composition của Remotion chỉ nhận chữ, số và dấu "-", nên dùng Tap1-CoPhieuLaGi.
 export const RemotionRoot: React.FC = () => (
+  <>
+  <Folder name="Huong-dan-tinh-nang">
+    {/* Video ngang hướng dẫn trang Đầu tư giả lập: quay bằng scripts/record_paper_demo.py */}
+    <Composition
+      id="PaperTradingTutorial"
+      component={PaperTradingTutorial}
+      width={TUTORIAL.width}
+      height={TUTORIAL.height}
+      fps={TUTORIAL.fps}
+      durationInFrames={TUTORIAL_FALLBACK_SECONDS * TUTORIAL.fps}
+      defaultProps={paperTradingTutorialDefaultProps}
+      calculateMetadata={calculatePaperTradingTutorialMetadata}
+    />
+  </Folder>
   <Folder name="Nhap-mon-chung-khoan">
     <Composition
       id="Tap1-CoPhieuLaGi"
@@ -94,4 +115,5 @@ export const RemotionRoot: React.FC = () => (
       calculateMetadata={calculateTap9Metadata}
     />
   </Folder>
+  </>
 );
