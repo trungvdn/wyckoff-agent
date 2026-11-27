@@ -10,7 +10,8 @@ import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
 import { LessonVideo } from "./LessonVideo";
 import { QuizView } from "./QuizView";
-import { SlideView } from "./SlideView";
+import { chapterIcon } from "./chapterIcons";
+import { SlideView, type SlideCover } from "./SlideView";
 
 type Tab = "slides" | "video" | "reading" | "quiz";
 
@@ -53,6 +54,12 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const slide = lesson.slides[index];
   const quizResult = progress.quiz[lesson.id];
   const chapterResult = progress.quiz[chapterQuizKey(lesson.chapter.number)];
+  const isCover = index === 0 && slide.kind === "title";
+  const cover: SlideCover = {
+    badge: `Chương ${lesson.chapter.number} · ${lesson.number ? `Bài ${lesson.number}` : `Part ${lesson.part.number}`}`,
+    summary: lesson.summary,
+    icon: chapterIcon(courseId, lesson.chapter.number),
+  };
 
   const go = useCallback(
     (to: number) => {
@@ -135,7 +142,14 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
                       x.id === lesson.id ? "bg-pos-soft font-semibold text-pos-hover" : "text-fg-2 hover:bg-raised hover:text-fg",
                     )}
                   >
-                    <span aria-hidden="true" className={cx("mt-px w-3 flex-none", progress.done.includes(x.id) ? "text-pos" : "text-transparent")}>✓</span>
+                    {/* Đã học: dấu tích xanh; bài đang mở chưa học xong: chấm xanh; còn lại để trống cho thẳng cột */}
+                    <span aria-hidden="true" className="mt-px flex h-[1lh] w-3 flex-none items-center justify-center">
+                      {progress.done.includes(x.id) ? (
+                        <span className="text-pos">✓</span>
+                      ) : x.id === lesson.id ? (
+                        <span className="size-2 rounded-full bg-pos" />
+                      ) : null}
+                    </span>
                     <span>{label(x)}{progress.done.includes(x.id) && <span className="sr-only"> (đã học)</span>}</span>
                   </Link>
                 </li>
@@ -145,8 +159,8 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
 
           {tab === "slides" ? (
             <div className="flex min-w-0 flex-col gap-3">
-              <Card aria-roledescription="slide" aria-label={`Slide ${index + 1} trên ${total}`} className="min-h-[300px] gap-0 overflow-y-auto p-5 sm:aspect-video sm:p-9">
-                <SlideView slide={slide} />
+              <Card aria-roledescription="slide" aria-label={`Slide ${index + 1} trên ${total}`} className={cx("min-h-[300px] gap-0 overflow-y-auto p-5 sm:aspect-video sm:p-9", isCover && "border-pos/30 bg-linear-to-br from-pos/10 via-surface to-surface")}>
+                <SlideView slide={slide} cover={isCover ? cover : undefined} cards />
               </Card>
               <div className="flex items-center gap-3">
                 <NavButton onClick={() => go(index - 1)} disabled={index === 0} name="Slide trước">←</NavButton>
@@ -162,9 +176,10 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
                   <p className="m-0 mt-1.5 leading-relaxed text-fg-2">{slide.notes}</p>
                 </div>
               )}
-              {lesson.source === "template" && (
-                <p className="m-0 text-[13px] text-muted">Bài này chưa có slide do AI soạn: slide dựng tự động từ đề mục và gạch đầu dòng của bài, chưa có lời giảng.</p>
-              )}
+              <p className={cx("m-0 text-[13px] text-muted", lesson.quiz === 0 && "max-sm:hidden")}>
+                <span className="max-sm:hidden">Dùng phím <kbd className="font-mono">←</kbd> <kbd className="font-mono">→</kbd> để chuyển slide</span>
+                {lesson.quiz > 0 && <><span className="max-sm:hidden"> · </span>Chuyển sang tab Quiz để làm bài kiểm tra.</>}
+              </p>
             </div>
           ) : tab === "video" && lesson.video ? (
             <LessonVideo lesson={lesson} video={lesson.video} onFinished={() => go(total - 1)} />

@@ -25,7 +25,7 @@ Khóa học khai báo ở `COURSES` trong `wyckoff/course.py` (tên, đơn vị,
 | Đoạn trước Part đầu tiên, hoặc trước bài đầu tiên của chương không chia Part | Không thành bài (tổng quan chương 7, 9; câu trích đầu chương 1) |
 | Phần sau bài cuối của Part (Tổng kết, Author's Reflection) | Thuộc bài cuối đó |
 
-Heading nằm trong khối ` ``` ` không được tính. Tên chương lấy từ `chapter_title` trong frontmatter, rồi heading `# Chương 1 – Tên` đầu file, cuối cùng là `CHAPTER_TITLES`.
+Heading nằm trong khối ` ``` ` không được tính. Tên chương lấy từ `chapter_title` trong frontmatter, rồi heading `# Chương 1 – Tên` đầu file, cuối cùng là `CHAPTER_TITLES`. Mô tả một dòng trên thẻ chương lấy từ `chapter_summary` trong frontmatter (thiếu thì thẻ không có mô tả). Mỗi bài trong `/api/courses/<khóa>` có `minutes`: phút đọc ước tính `reading_minutes` (150 tiếng mỗi phút, làm tròn lên), trang khóa học hiện `~3 phút · 4 thẻ`.
 
 ## Slide
 

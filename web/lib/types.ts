@@ -1231,7 +1231,10 @@ export interface CourseOutline extends CourseInfo {
   chapters: {
     number: number;
     title: string;
-    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number })[] }[];
+    /** Mô tả một dòng ở thẻ chương (frontmatter `chapter_summary`); rỗng khi tài liệu chưa có */
+    summary: string;
+    /** `minutes`: phút đọc ước tính do server tính từ độ dài bài (`reading_minutes`) */
+    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number; minutes: number })[] }[];
     /** Số câu kiểm tra cuối chương; 0 là chương chưa có bài kiểm tra */
     quiz: number;
     /** Gói hiện tại không đọc được chương này (#36) */
@@ -1256,6 +1259,8 @@ export interface CourseLesson extends LessonRef {
   siblings: LessonRef[];
   slides: Slide[];
   source: SlideSource;
+  /** Một dòng tóm tắt cho slide bìa (`lesson_summary`, đoạn văn đầu của bài); rỗng khi bài không có đoạn văn */
+  summary: string;
   markdown: string;
   /** Số câu quiz; 0 là bài chưa có quiz */
   quiz: number;

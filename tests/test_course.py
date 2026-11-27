@@ -9,12 +9,13 @@ from fastapi.testclient import TestClient
 from wyckoff.agent.llm import FakeClient, LLMError
 from wyckoff.course import (COURSES, QUIZ_VERSION, CourseNotFound, CourseStore, chapter_quiz_path, generate_slides, grade_quiz, load_chapters, parse_chapter,
                             quiz_path, quiz_public, save_slides, template_slides, validate_chapter_quiz, validate_quiz, validate_slides, BuildResult,
-                            _slide)
+                            _slide, reading_minutes, lesson_summary, Lesson)
 from wyckoff.web.app import Settings, create_app
 
 CHAPTER = """---
 title: Thử
 chapter_title: Chương thử
+chapter_summary: Một dòng mô tả
 ---
 
 # Chapter 07
@@ -213,6 +214,9 @@ def test_store_outline_and_lesson(dirs):
     outline = store.outline()
     assert [c["number"] for c in outline["chapters"]] == [1, 7] and outline["total_lessons"] == 6
     assert outline["id"] == "wyckoff" and outline["title"] == "Phương pháp Wyckoff"
+    ch7 = outline["chapters"][1]
+    assert ch7["summary"] == "Một dòng mô tả" and outline["chapters"][0]["summary"] == ""
+    assert all(x["minutes"] >= 1 for p in ch7["parts"] for x in p["lessons"])
     assert store.summary()["lesson_ids"] == ["1-1", "1-2", "7-p1", "7-1", "7-2", "7-3"] and store.summary()["chapters"] == 2
     spring = store.lesson("7-3")
     assert spring["course"] == {"id": "wyckoff", "title": "Phương pháp Wyckoff"}
@@ -254,7 +258,7 @@ def test_api_course(dirs, pg_env):
     assert outline["total_lessons"] == 6
     first = outline["chapters"][1]["parts"][0]["lessons"][0]
     assert first == {"id": "7-p1", "number": "", "title": "Mở đầu Part I: Vì sao cần range?",
-                     "slides": first["slides"], "source": "template", "quiz": 0}
+                     "slides": first["slides"], "source": "template", "quiz": 0, "minutes": 2}
     r = c.get("/api/courses/wyckoff/7-1")
     assert r.status_code == 200 and r.json()["markdown"].startswith("Quỹ muốn mua")
     assert r.json()["title"] == "Bài toán thanh khoản"
@@ -586,3 +590,21 @@ def test_api_kiem_tra_cuoi_chuong(dirs, pg_env):
     assert c.post("/api/courses/wyckoff/chapters/1/quiz/attempts", json={"answers": answers}).status_code == 404
     assert c.get("/api/courses/khong-co/chapters/7/quiz").status_code == 404
     assert c.get("/api/courses/wyckoff/chapters/x/quiz").status_code == 422
+
+
+def test_reading_minutes():
+    assert reading_minutes("") == 1 and reading_minutes("chữ " * 350) == 3 and reading_minutes("chữ " * 400) == 3 and reading_minutes("chữ " * 1500) == 10
+
+
+def test_lesson_summary():
+    """Đoạn văn đầu tiên, bỏ câu dẫn kết thúc bằng ":", cắt ở cuối câu; bài không có đoạn văn thì rỗng."""
+    def mk(md: str) -> Lesson:
+        return Lesson("2-2", "2.2", "Phiên", 2, "", md)
+
+    md = "### Khái niệm\n\nSàn không mở cửa cả ngày. Mỗi ngày chia thành nhiều phiên. Lấy HOSE làm ví dụ:\n\n- ATO\n- ATC"
+    assert lesson_summary(mk(md)) == "Sàn không mở cửa cả ngày. Mỗi ngày chia thành nhiều phiên."
+    md = "Có ba nguồn vốn chính:\n\n- Vay\n- Góp\n\nĐoạn thứ hai đủ dài để làm tóm tắt cho bài học này."
+    assert lesson_summary(mk(md)) == "Đoạn thứ hai đủ dài để làm tóm tắt cho bài học này."
+    md = "Câu đầu tiên đủ dài để giữ lại làm tóm tắt của bài. " + "Câu sau rất dài " * 20 + "."
+    assert lesson_summary(mk(md)) == "Câu đầu tiên đủ dài để giữ lại làm tóm tắt của bài."
+    assert lesson_summary(mk("- chỉ có gạch đầu dòng\n- thứ hai")) == ""

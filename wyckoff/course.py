@@ -12,6 +12,7 @@ bài chưa có file quiz hợp lệ thì không có tab Quiz.
 from __future__ import annotations
 
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -82,6 +83,7 @@ _FLAT_LESSON_RE = re.compile(r"^(\d+)\.\s+(.+)$")      # chương 1: "## 3. Hạ
 _CHAPTER_HEADING_RE = re.compile(r"^(?:Chương|Chapter)\s+0*(\d+)\s*[–:-]\s*(.+)$", re.I)
 _LESSON_ID_RE = re.compile(r"^\d+-(\d+|p\d+)$")
 _MIN_INTRO_CHARS = 400
+READING_WPM = 150       # tiếng mỗi phút, ước tính thời lượng đọc một bài (`reading_minutes`)
 
 
 class CourseNotFound(LookupError):
@@ -110,6 +112,7 @@ class Chapter:
     number: int
     title: str
     parts: list[Part] = field(default_factory=list)
+    summary: str = ""       # mô tả một dòng ở thẻ chương, frontmatter `chapter_summary`
 
     @property
     def lessons(self) -> list[Lesson]:
@@ -144,10 +147,15 @@ def _plain_len(md: str) -> int:
     return len(re.sub(r"[#>*`\-\s]", "", md))
 
 
+def reading_minutes(md: str) -> int:
+    """Phút đọc ước tính, làm tròn lên, tối thiểu 1: bài 350 tiếng -> 3, 400 tiếng -> 3."""
+    return max(1, math.ceil(len(md.split()) / READING_WPM))
+
+
 def parse_chapter(number: int, text: str) -> Chapter:
     """Tách một chương thành Part và bài. Heading trong khối ``` không được tính."""
     meta, body = _strip_frontmatter(text.replace("\r\n", "\n"))
-    chapter = Chapter(number, meta.get("chapter_title") or "")
+    chapter = Chapter(number, meta.get("chapter_title") or "", summary=meta.get("chapter_summary") or "")
     part = Part("", "")
     current: tuple[str, str, str] | None = None     # (id, số, tên) của bài đang gom
     buf: list[str] = []
@@ -297,6 +305,30 @@ def _blocks(lines: list[str]) -> dict[str, list[Any]]:
         else:
             paras.append(_inline(line))
     return {"lists": lists, "fences": fences, "quotes": quotes, "paras": paras}
+
+
+def _drop_lead_in(text: str) -> str:
+    """"Sàn không mở cửa cả ngày. Lấy HOSE làm ví dụ:" -> "Sàn không mở cửa cả ngày."; đoạn chỉ có câu dẫn -> ""."""
+    if not text.endswith(":"):
+        return text
+    cut = max(text.rfind(". ", 0, len(text) - 1), text.rfind("? ", 0, len(text) - 1), text.rfind("! ", 0, len(text) - 1))
+    return text[: cut + 1] if cut >= 0 else ""
+
+
+def lesson_summary(lesson: Lesson, limit: int = 200) -> str:
+    """Một dòng tóm tắt cho slide bìa: đoạn văn đầu tiên của bài, cắt ở cuối câu trong `limit` ký tự; không có thì rỗng."""
+    for _, lines in _sections(lesson.markdown, lesson.title):
+        # Câu dẫn kết thúc bằng ":" (trước danh sách) không phải tóm tắt: bỏ câu đó, còn quá ngắn thì xét đoạn sau
+        paras = [_drop_lead_in(" ".join(x.split())) for x in _blocks(lines)["paras"]]
+        paras = [x for x in paras if len(x) >= 40]
+        if not paras:
+            continue
+        text = paras[0]
+        if len(text) <= limit:
+            return text
+        cut = max(text.rfind(". ", 0, limit), text.rfind("? ", 0, limit), text.rfind("! ", 0, limit))
+        return text[: cut + 1] if cut >= 40 else _short(text, limit)
+    return ""
 
 
 def template_slides(lesson: Lesson, chapter_title: str = "") -> list[dict[str, Any]]:
@@ -718,10 +750,12 @@ class CourseStore:
                     slides, source = self._slides(x, ch)
                     quiz = load_quiz(self.slides_dir, x)
                     lessons.append({"id": x.id, "number": x.number, "title": x.title,
-                                    "slides": len(slides), "source": source, "quiz": len(quiz) if quiz else 0})
+                                    "slides": len(slides), "source": source, "quiz": len(quiz) if quiz else 0,
+                                    "minutes": reading_minutes(x.markdown)})
                 parts.append({"number": p.number, "title": p.title, "lessons": lessons})
             cq = load_chapter_quiz(self.slides_dir, ch)
-            chapters.append({"number": ch.number, "title": ch.title, "parts": parts, "quiz": len(cq) if cq else 0})
+            chapters.append({"number": ch.number, "title": ch.title, "summary": ch.summary, "parts": parts,
+                             "quiz": len(cq) if cq else 0})
         return {**self.meta, "chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
 
     def summary(self) -> dict[str, Any]:
@@ -790,7 +824,7 @@ class CourseStore:
                             "last": x is ch.lessons[-1]},
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],
-                "slides": slides, "source": source, "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
+                "slides": slides, "source": source, "summary": lesson_summary(x), "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
                 "video": load_video(self.slides_dir, x.id, slides) if source == "llm" else None,
                 "prev": link(idx - 1), "next": link(idx + 1)}
 
