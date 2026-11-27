@@ -22,7 +22,7 @@ import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
 import { ExitBadge } from "./ExitBadge";
-import { MarginGauge } from "./MarginGauge";
+import { MarginKpiCard } from "./MarginGauge";
 import { PaperRuleDialog } from "./PaperRuleDialog";
 import { usePickPaperAccount } from "./PaperAccount";
 import { PaperTicket } from "./PaperTicket";
@@ -30,17 +30,14 @@ import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone, subTone, help, className, children }: {
+function Stat({ label, value, sub, tone, subTone, help, className }: {
   label: string; value: string; sub?: string; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
-  /** Dòng thêm dưới số chính (Dư nợ và thanh Rtt của Margin) */
-  children?: React.ReactNode;
 }) {
   return (
     <Card className={cx("gap-1", className)}>
       <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
       <span className={cx("font-mono text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
       {sub && <span className={cx("text-xs", subTone ?? "text-muted")}>{sub}</span>}
-      {children}
     </Card>
   );
 }
@@ -355,6 +352,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   }
 
   const d = data;
+  const margin = d.margin.allowed;
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
@@ -390,17 +388,17 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
       )}
       {/* Tài khoản giải sắp hết phiên mà chưa đủ phiên có lệnh khớp: nhắc ngay trên hàng KPI; đủ rồi thì không có gì */}
       {d.contest && !d.contest.closed && <SessionWarning w={d.contest.warning} />}
-      <div aria-busy={switching} className={cx("grid grid-cols-2 gap-3 transition-opacity duration-150 wide:grid-cols-5", switching && "opacity-60")}>
+      {/* Tài khoản Tập luyện: 6 thẻ, thẻ cuối là Ký quỹ (Margin); 6 cột từ xl, 3 cột từ wide. Tài khoản giải giữ 5 thẻ. */}
+      <div aria-busy={switching} className={cx("grid grid-cols-2 gap-3 transition-opacity duration-150",
+        margin ? "wide:grid-cols-3 xl:grid-cols-6" : "wide:grid-cols-5", switching && "opacity-60")}>
         <Stat label="Tổng tài sản" value={fmtMoney(d.total)} sub={`Vốn ${fmtMoney(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMoney(d.pnl_vnd, true)} sub={pctOf(d.pnl_pct)} tone={tone(d.pnl_vnd)} subTone={tone(d.pnl_vnd)} />
         <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
           sub={d.day_session ? [pctOf(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
         <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)} sub={`Phong tỏa ${fmtMoney(d.locked)} · chờ về ${fmtMoney(d.pending_cash)}`} help={<Term k="lock" />} />
-        {/* Tài khoản Tập luyện: Dư nợ Margin và thanh Rtt dưới giá trị cổ phiếu (giữ lưới 5 thẻ) */}
-        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className="max-wide:col-span-2">
-          {d.margin.allowed && <MarginGauge margin={d.margin} />}
-        </Stat>
+        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className={margin ? undefined : "max-wide:col-span-2"} />
+        {margin && <MarginKpiCard m={d.margin} />}
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
