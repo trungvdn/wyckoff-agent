@@ -1,3 +1,7 @@
+---
+chapter_summary: Đọc bảng giá điện tử, khối lượng, nến Nhật, hỗ trợ và kháng cự.
+---
+
 # Chương 3 – Đọc bảng giá
 
 > Bảng giá chỉ mô tả điều đã xảy ra trên sàn, không cho biết giá ngày mai. Các con số trong ví dụ là giả định. Cách bố trí cột và màu sắc có thể khác nhau giữa các ứng dụng, hãy đọc chú thích của ứng dụng bạn dùng.

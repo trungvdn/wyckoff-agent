@@ -1,3 +1,7 @@
+---
+chapter_summary: Mở tài khoản, phiên giao dịch, các loại lệnh, trần sàn, lô, bước giá và T+2.
+---
+
 # Chương 2 – Giao dịch hoạt động ra sao
 
 > Các quy định giao dịch (giờ phiên, biên độ, bước giá, chu kỳ thanh toán) do sở giao dịch ban hành và có thể thay đổi. Hãy đối chiếu với thông báo mới nhất của HOSE, HNX và công ty chứng khoán của bạn. Giá trong ví dụ là giả định.

@@ -1,3 +1,7 @@
+---
+chapter_summary: Cổ phiếu là gì, vì sao công ty phát hành, ba sàn và chỉ số VN-Index, VN30.
+---
+
 # Chương 1 – Thị trường chứng khoán là gì
 
 > Mỗi bài học siêu nhỏ chỉ dạy **một khái niệm**: 3 phút đọc, 1 phút ví dụ ở Việt Nam, 1 phút tương tác. Các con số giá trong ví dụ đều là giả định để minh họa, không phải giá thật và không phải khuyến nghị.
