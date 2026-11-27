@@ -6,6 +6,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { GuideVideoButton } from "./GuideVideo";
 import { PaperAccountPicker } from "./PaperAccount";
 
 interface HeaderInfo {
@@ -37,10 +38,14 @@ export function PaperHeader({ trial, children }: { trial: boolean; children: Rea
   return (
     <SetHeader.Provider value={set}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
-          <span className="truncate">{title}</span>
-          {info.help && <HelpTip term={title} icon>{info.help}</HelpTip>}
-        </h1>
+        {/* Nút Video hướng dẫn nằm ngoài <h1> để tên tiêu đề vẫn chỉ là tên trang */}
+        <div className="flex min-w-0 items-center gap-3 max-md:gap-2">
+          <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
+            <span className="truncate">{title}</span>
+            {info.help && <HelpTip term={title} icon>{info.help}</HelpTip>}
+          </h1>
+          <GuideVideoButton />
+        </div>
         {/* Ô chọn tài khoản cố định ở mép phải; nút Đặt lại vốn hoặc nhãn giải nằm bên trái nó */}
         {(() => {
           const reset = info.onReset && <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>;

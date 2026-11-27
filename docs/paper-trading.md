@@ -584,6 +584,21 @@ Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 - Chuyển đổi chưa đo, chờ #87 và nút Kết nối DNSE (#19).
 - Code: `wyckoff/paper/metrics.py`, `paper` trong `/api/admin`.
 
+## Video hướng dẫn
+
+Nút **Video hướng dẫn** (icon PlayCircle) cạnh tiêu đề trang, ngoài thẻ `<h1>` để tên tiêu đề vẫn là "Đầu tư giả lập"; dưới `md` chỉ hiện icon để hàng tiêu đề giữ một dòng. Bấm mở hộp phát video (`web/components/paper/GuideVideo.tsx`):
+
+- `GUIDE_VIDEO_URL` ở đầu file: link YouTube (`watch?v=`, `youtu.be/`, `shorts/`, `embed/`, đổi sang embed `youtube-nocookie.com` kèm `autoplay=1`) hoặc file video trực tiếp. Mặc định `/videos/huong-dan-dau-tu-gia-lap.mp4` trong `web/public/videos/`, thư mục này không commit (file khoảng 93 MB) nên bản build trên server không có: trước khi deploy thay bằng link YouTube, hoặc chép file vào image. Không tải được video thì khung hiện "Chưa tải được video hướng dẫn. Thử lại sau.".
+- `GUIDE_CHAPTERS`: mốc bấm để tua (giây từ đầu video), hiện bằng `fmtClock`. Theo bản dựng ngày 28/11/2026: 0:44 Đặt lệnh Mua/Bán, 1:06 Dùng Margin, 1:35 Thiết lập Quy tắc bán. Đổi video thì sửa theo chương mới.
+- Đóng bằng nút X, phím Esc hoặc bấm ra ngoài; hộp và khung video gỡ khỏi trang nên video dừng hẳn.
+
+Video dựng bằng Remotion trong `remotion/` (composition `PaperTradingTutorial`, 1920x1080, 60 fps, 13 cảnh):
+
+1. Lời đọc: `remotion/scripts/dau-tu-gia-lap/sceneN.txt` (chữ phụ đề), bảng phát âm `phat-am.txt`; `python scripts/tts_series.py --dir scripts/dau-tu-gia-lap --scenes ... --out-dir public/audio --lexicon scripts/dau-tu-gia-lap/phat-am.txt --speed 1.05` tạo mọi cảnh trong một lần gọi Gemini TTS (giọng Zephyr) để cùng một chất giọng.
+2. Dữ liệu thử: `python remotion/scripts/seed_paper_demo.py` dựng tài khoản giả lập của `demo@example.test` trên Postgres máy phát triển (Margin ở vùng Cảnh báo, lệnh trong ngày, lịch sử); `--admin on|off` cấp tạm quyền admin để quay tab Bước giá, quay xong tắt.
+3. Quay: `python scripts/record_paper_demo.py --creds <file>` (Playwright) ghi `public/raw-demo.webm` và `public/action-timestamps.json`; P/E, EPS, ngành là số minh họa thay trong trình duyệt lúc quay.
+4. Dựng: `npm run render:dau-tu-gia-lap` ra `out/huong-dan-dau-tu-gia-lap.mp4` (máy ít RAM thêm `--concurrency=4`).
+
 ## Chơi thử
 
 Người chưa có tài khoản dùng được Đầu tư giả lập qua trang Bắt đầu (`/bat-dau`), chỉ cần nhập tên, dữ liệu giữ tới 23:59 hôm đó; đăng ký thì lệnh đã đặt chuyển sang tài khoản (#88, [trial.md](trial.md)).
