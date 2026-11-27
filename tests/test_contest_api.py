@@ -54,11 +54,12 @@ def test_bieu_danh_sai_va_the_le_cu(tmp_path, db_url):
     c, _ = client(tmp_path, db_url)
     r = c.put("/api/contests/profile", json={"nickname": "admin"})
     assert r.status_code == 422 and "hệ thống" in r.json()["detail"]
-    r = c.post("/api/contests/2026-12/join", json={"accept_rules": True, "rules_version": 1})
+    version = c.get("/api/contests/rules").json()["version"]                  # bản hiện hành
+    r = c.post("/api/contests/2026-12/join", json={"accept_rules": True, "rules_version": version})
     assert r.status_code == 422 and "biệt danh" in r.json()["detail"]
     c.put("/api/contests/profile", json={"nickname": "Lua_mua"})
     assert c.post("/api/contests/2026-12/join", json={"accept_rules": True, "rules_version": 99}).status_code == 409
-    assert c.post("/api/contests/2026-12/join", json={"rules_version": 1}).status_code == 422   # chưa đồng ý
+    assert c.post("/api/contests/2026-12/join", json={"rules_version": version}).status_code == 422   # chưa đồng ý
     assert c.get("/api/contests/2099-01").status_code == 404
 
 
@@ -107,7 +108,10 @@ def test_nguoi_khac_khong_xem_duoc_tai_khoan_giai_va_bang_khong_lo_tai_san(tmp_p
     assert [row["nickname"] for row in detail["rows"]] == ["Lua_mua", "Minh_A"]        # bằng ROI: vào trước
     assert detail["me"]["nickname"] == "Minh_A" and detail["me"]["rank"] == 2
     for row in detail["rows"]:
-        assert set(row) == {"rank", "nickname", "roi_pct", "active_sessions", "eligible_sessions", "top_pct"}
+        # prize: giải thưởng (dự kiến) theo hạng; avatar: chỉ màu da, tóc, áo của nhân vật
+        assert set(row) == {"rank", "nickname", "roi_pct", "active_sessions", "eligible_sessions", "top_pct",
+                            "prize", "avatar"}
+        assert row["avatar"] is None or set(row["avatar"]) == {"skin", "hair", "cloth"}
     assert [h["rank"] for h in detail["history"]] == [2]
     assert other.post("/api/contests/2026-12/leave", json={"confirm": True}).json() == {"code": "2026-12",
                                                                                        "joined": False}
@@ -156,7 +160,8 @@ def test_the_chia_se_chup_so_lieu_cong_khai_va_thu_hoi(tmp_path, db_url):
 
 def test_nhan_vat_luu_lua_chon_rieng_tung_nguoi(tmp_path, db_url):
     c, mailer = client(tmp_path, db_url)
-    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None, "medals": [], "locked": False}
+    assert c.get("/api/contests/avatar").json() == {"avatar": None, "profile": None, "medals": [], "locked": False,
+                                                    "nickname_locked": False}
     av = {"skin": 1, "hair": 3, "cloth": 7, "style": "pony", "outfit": "aodai", "acc": "crown"}
     r = c.put("/api/contests/avatar", json=av)
     assert r.status_code == 200 and r.json()["avatar"] == av

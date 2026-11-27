@@ -2,14 +2,14 @@
 capital_vnd: 100000000        # vốn tài khoản giải, cấp một lần khi tham gia
 open_days_before: 7           # mở đăng ký trước phiên đầu bao nhiêu ngày
 late_join_sessions: 5         # vào muộn được tới hết phiên thứ mấy
-min_active_sessions: 5        # số phiên có lệnh khớp tối thiểu để nhận giải
+min_active_sessions: 3        # số phiên có lệnh khớp tối thiểu để nhận giải (27/11/2026: 3, trước đó 5)
 top_n: 100                    # số dòng của bảng xếp hạng
 percentile_min_entrants: 50   # từ bao nhiêu người thì hiện phân vị thay cho hạng
 freeze_sessions: 5            # bảng xếp hạng công khai đóng băng bao nhiêu phiên cuối tới lễ trao giải (0: tắt)
 prizes:                       # hạng tính trong số người đủ điều kiện; plan là id trong config/plans.yaml
   - {ranks: [1, 1], plan: year, days: 365}
   - {ranks: [2, 3], plan: month, days: 90}
-  - {ranks: [4, 10], plan: month, days: 30}
+  - {ranks: [4, 5], plan: month, days: 30}      # 27/11/2026: Top 5 (trước đó 4 – 10)
 stable_prize: {plan: month, days: 30}   # giải Ổn định
 nickname_reserved: [admin, wyckoff, quantri, hethong, support, hotro, dnse, ssi, vndirect, vps, hsc, mbs, tcbs,
                     vcbs, bsc, fpts, vietcombank, vietinbank, bidv, techcombank, agribank, mbbank, vpbank, acb]

@@ -1,7 +1,7 @@
 ---
 title: Thể lệ Giải đấu đầu tư giả lập
-version: 1
-updated: 2026-11-24
+version: 3
+updated: 2026-11-27
 ---
 ## Giải và tài khoản
 
@@ -19,7 +19,7 @@ updated: 2026-11-24
 
 ## Điều kiện nhận giải
 
-1. Có lệnh khớp trong ít nhất 5 phiên của giải.
+1. Có lệnh khớp trong ít nhất 3 phiên của giải.
 2. Email đã xác minh, mỗi người một tài khoản. Tài khoản bị khóa không nhận giải.
 3. Trước khi trao, người vận hành xem lịch sử lệnh của người thắng. Nếu nghi ngờ dùng nhiều tài khoản hay lợi dụng lỗi khớp lệnh, người đó bị loại và giải chuyển cho người kế tiếp đủ điều kiện.
 
@@ -31,7 +31,7 @@ Giải thưởng là thời hạn dùng gói dịch vụ, không quy đổi ra t
 |---|---|
 | Hạng 1 | Gói năm (365 ngày) |
 | Hạng 2 – 3 | 90 ngày gói tháng |
-| Hạng 4 – 10 | 30 ngày gói tháng |
+| Hạng 4 – 5 | 30 ngày gói tháng |
 | Giải Ổn định | 30 ngày gói tháng, cho người có ROI dương và mức sụt giảm lớn nhất thấp nhất trong số người đủ điều kiện chưa nhận giải hạng |
 
 ## Biệt danh

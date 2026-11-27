@@ -1,138 +1,121 @@
 "use client";
 
-// Trang Giải đấu (#86, docs/contests.md#giao-diện): giải đang diễn ra, sắp mở, đã qua. Chỉ để xem và tham gia; đặt lệnh
-// ở Đầu tư giả lập với tài khoản của giải. Mọi con số do server tính.
+// Trang Giải đấu (#86, docs/contests.md#giao-diện): thẻ chính của giải đang diễn ra, sắp mở (kèm danh sách ghi danh hoặc
+// bảng xếp hạng rút gọn), các mùa đã qua có quán quân. Chỉ để xem và tham gia; đặt lệnh ở Đầu tư giả lập với tài khoản
+// của giải. Mọi con số do server tính.
+import { Trophy } from "lucide-react";
 import Link from "next/link";
-import { Card, cx } from "@/components/ui/Card";
-import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
-import { AVATAR_HREF, PAPER_HREF, contestHref, paperHref } from "@/lib/market";
-import type { ContestInfo, ContestMine, ContestPrize, ContestStatus, ContestsOverview } from "@/lib/types";
+import { useRouter } from "next/navigation";
+import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
+import { fmtInt, fmtPct2 } from "@/lib/format";
+import { AVATAR_HREF, contestHref } from "@/lib/market";
+import type { ContestOverviewItem, ContestsOverview } from "@/lib/types";
+import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
-import { JoinContestButton } from "./JoinContest";
+import { CeremonyReplayIcon } from "./CeremonyReplay";
+import { ContestHero } from "./ContestHero";
+import { StatusPill, ghostLink, roiTone } from "./contestUi";
 
-export const STATUS_PILL: Record<ContestStatus, string> = {
-  running: "bg-pos-soft text-pos-hover",
-  upcoming: "bg-event-soft text-event",
-  review: "bg-raised text-muted",
-  awarded: "bg-raised text-muted",
-};
+export { STATUS_PILL, StatusPill, ghostLink, linkBtn, prizeText, primaryLink, roiTone } from "./contestUi";
 
-export const roiTone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
-
-export const linkBtn = "inline-flex h-11 items-center rounded-lg px-[18px] text-sm font-semibold whitespace-nowrap transition-colors";
-export const primaryLink = cx(linkBtn, "bg-pos text-on-pos hover:bg-pos-hover");
-export const ghostLink = cx(linkBtn, "border border-line-strong text-fg hover:border-muted");
-
-export function StatusPill({ status, label }: { status: ContestStatus; label: string }) {
-  return <span className={cx("rounded-md px-2 py-1 text-xs font-medium whitespace-nowrap", STATUS_PILL[status])}>{label}</span>;
-}
-
-function Stat({ label, value, tone }: { label: string; value: string; tone?: string }) {
+/** Nút Nhân vật ở góc trên: avatar 2D và biệt danh; chưa tạo nhân vật thì "Tạo nhân vật". */
+function ProfileButton({ data }: { data: ContestsOverview }) {
+  if (!data.avatar) return <Link href={AVATAR_HREF} className={ghostLink}>Tạo nhân vật</Link>;
+  const name = data.profile?.display ?? "Chưa đặt biệt danh";
   return (
-    <div className="rounded-lg bg-sunken px-3 py-2.5">
-      <p className="m-0 text-xs text-muted">{label}</p>
-      <p className={cx("m-0 font-mono text-base font-semibold tabular-nums sm:text-lg", tone)}>{value}</p>
-    </div>
+    <Link href={AVATAR_HREF} aria-label={`Nhân vật của bạn: ${name}`}
+      className="inline-flex h-11 max-w-full items-center gap-2.5 rounded-lg border border-line-strong py-1 pr-4 pl-1.5 transition-colors hover:border-muted">
+      <AvatarBadge avatar={data.avatar} seed={name} size={34} />
+      <span className="flex min-w-0 flex-col leading-tight">
+        <span className="truncate text-sm font-semibold text-fg">{name}</span>
+        <span className="text-xs text-muted">Nhân vật của bạn</span>
+      </span>
+    </Link>
   );
 }
 
-/** "gói năm" hoặc "90 ngày gói tháng" (plan là id trong config/plans.yaml) */
-export function prizeText(p: ContestPrize) {
-  return p.plan === "year" && p.days === 365 ? "gói năm" : `${fmtInt(p.days)} ngày gói ${p.plan === "year" ? "năm" : "tháng"}`;
-}
-
-function rankText(me: ContestMine) {
-  if (me.rank == null) return "Chờ công bố";
-  return me.top_pct != null ? `${fmtInt(me.rank)}/${fmtInt(me.entrants)} · top ${fmtInt(me.top_pct)}%` : `${fmtInt(me.rank)}/${fmtInt(me.entrants)}`;
-}
-
-function ActiveCard({ c, data }: { c: ContestInfo & { me: ContestMine | null }; data: ContestsOverview }) {
-  const min = data.min_active_sessions;
-  const missing = c.me ? Math.max(0, min - c.me.active_sessions) : null;
+function PastSeasons({ past }: { past: ContestOverviewItem[] }) {
+  const router = useRouter();
   return (
-    <Card labelledBy={`contest-${c.code}`} className="gap-3">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 id={`contest-${c.code}`} className="m-0 text-base font-semibold">{c.name}</h2>
-          <p className="m-0 text-sm text-muted">
-            {c.status === "upcoming"
-              ? `Mở đăng ký ${fmtDate(c.open_day)} · bắt đầu ${fmtDate(c.start_day)} · ${fmtInt(c.sessions)} phiên`
-              : `${fmtDate(c.start_day)} – ${fmtDate(c.end_day)} · ${fmtInt(c.sessions)} phiên · đã qua ${fmtInt(c.sessions_done)} phiên`}
-            {` · ${fmtInt(c.entrants)} người tham gia`}
-          </p>
-        </div>
-        <StatusPill status={c.status} label={c.status_label} />
-      </div>
-      {c.joined && c.status !== "upcoming" && (
-        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-          <Stat label={c.me?.rank_frozen ? "Hạng (trước đóng băng)" : "Hạng của bạn"} value={c.me ? rankText(c.me) : "—"} />
-          <Stat label="ROI" value={fmtPct2(c.me?.roi_pct)} tone={roiTone(c.me?.roi_pct)} />
-          <Stat label="Phiên có lệnh" value={c.me ? `${fmtInt(c.me.active_sessions)}/${fmtInt(min)}` : "—"} />
-        </div>
-      )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="m-0 text-sm text-muted">
-          {c.joined
-            ? c.status === "upcoming"
-              ? `Bạn đã tham gia. Lệnh trong giải nhận từ phiên ${fmtDate(c.start_day)}.`
-              : c.me == null
-              ? "Bảng xếp hạng có sau phiên đầu tiên của giải."
-              : missing
-                ? `Còn ${fmtInt(missing)} phiên có lệnh khớp để đủ điều kiện nhận giải.`
-                : "Đã đủ số phiên có lệnh để nhận giải."
-            : `Thưởng: ${data.prizes.map((p) => `${p.label.charAt(0).toLowerCase()}${p.label.slice(1)}: ${prizeText(p)}`).join("; ")}.`}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Link href={contestHref(c.code)} className={ghostLink}>Xem bảng xếp hạng</Link>
-          {c.joined
-            ? <Link href={paperHref(PAPER_HREF, c.code)} className={primaryLink}>Giao dịch trong giải</Link>
-            : c.registration_open && <JoinContestButton contest={c} profile={data.profile} rulesVersion={data.rules_version} />}
-        </div>
+    <Card labelledBy="contests-past-h">
+      <span className="flex items-center gap-1">
+        <Eyebrow id="contests-past-h">Các mùa giải đã qua</Eyebrow>
+        <HelpTip term="Các mùa giải đã qua">
+          Bấm vào một mùa để xem bảng xếp hạng phiên cuối; nút phát cạnh trạng thái mở bản xem lại lễ trao giải. Quán quân là người nhận giải Hạng 1, có thể khác người ROI cao nhất khi người đó chưa đủ điều kiện.
+        </HelpTip>
+      </span>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-[640px] border-collapse text-sm">
+          <thead>
+            <tr className="text-left text-xs text-muted">
+              <th className="py-2 pr-3 font-medium">Mùa giải</th>
+              <th className="py-2 pr-3 font-medium">Quán quân</th>
+              <th className="py-2 pr-3 text-right font-medium">ROI cao nhất</th>
+              <th className="py-2 pr-3 text-right font-medium">Bạn</th>
+              <th className="py-2 text-right font-medium">Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>
+            {past.map((c) => (
+              <tr key={c.code} onClick={() => router.push(contestHref(c.code))}
+                className="cursor-pointer border-t border-line transition-colors hover:bg-raised">
+                <td className="py-2.5 pr-3">
+                  <Link href={contestHref(c.code)} className="font-semibold text-fg hover:text-pos" onClick={(e) => e.stopPropagation()}>{c.name}</Link>
+                  <span className="block text-xs text-muted">{fmtInt(c.entrants)} người</span>
+                </td>
+                <td className="py-2.5 pr-3">
+                  {c.champion?.nickname
+                    ? <span className="inline-flex items-center gap-1.5 font-medium"><Trophy className="size-4 shrink-0 text-pos" aria-hidden="true" />{c.champion.nickname}</span>
+                    : <span className="text-muted">{c.champion ? "Chưa có người nhận" : "Chờ công bố"}</span>}
+                </td>
+                <td className="py-2.5 pr-3 text-right">
+                  {c.champion
+                    ? <><span className={cx("font-mono tabular-nums", roiTone(c.champion.top_roi_pct))}>{fmtPct2(c.champion.top_roi_pct)}</span>
+                      {c.champion.top_nickname !== c.champion.nickname && <span className="block text-xs text-muted">{c.champion.top_nickname}</span>}</>
+                    : <span className="text-muted">—</span>}
+                </td>
+                <td className="py-2.5 pr-3 text-right font-mono tabular-nums">
+                  {c.me ? <>{c.me.rank == null || c.me.rank_frozen ? "Chờ công bố" : `Hạng ${fmtInt(c.me.rank)}`} · <span className={roiTone(c.me.roi_pct)}>{fmtPct2(c.me.roi_pct)}</span></> : <span className="font-sans text-muted">Không tham gia</span>}
+                </td>
+                <td className="py-2.5 text-right">
+                  <span className="inline-flex items-center justify-end gap-1.5">
+                    {c.ceremony_replay && <CeremonyReplayIcon code={c.code} name={c.name} />}
+                    <StatusPill status={c.status} label={c.status_label} />
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
     </Card>
   );
 }
 
 export function ContestsView({ data }: { data: ContestsOverview }) {
-  const active = data.contests.filter((c) => c.status === "running" || c.status === "upcoming");
+  const active = data.contests
+    .filter((c) => c.status === "running" || c.status === "upcoming")
+    .sort((a, b) => (a.status === b.status ? a.start_day.localeCompare(b.start_day) : a.status === "running" ? -1 : 1));
   const past = data.contests.filter((c) => c.status === "review" || c.status === "awarded");
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="m-0 text-lg font-semibold">Giải đấu</h1>
-          <p className="m-0 text-sm text-muted">
+      {/* Mô tả trang ở tooltip của (?) cạnh tiêu đề, cùng kiểu với Đầu tư giả lập */}
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
+        <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
+          <span className="truncate">Giải đấu</span>
+          <HelpTip term="Giải đấu" icon>
             Giải tháng trên Đầu tư giả lập: tiền ảo, xếp hạng theo ROI sau mỗi phiên. Bảng xếp hạng không hiện mã, lệnh hay danh mục của ai.
-          </p>
-        </div>
-        <Link href={AVATAR_HREF} className={ghostLink}>{data.avatar ? "Nhân vật của bạn" : "Tạo nhân vật"}</Link>
+          </HelpTip>
+        </h1>
+        <ProfileButton data={data} />
       </div>
       {data.ceremonies.map((cer) => <CeremonyBanner key={cer.code} c={cer} />)}
       {active.length === 0 && (
         <Card><p className="m-0 text-sm text-muted">Chưa có giải nào đang mở. Giải tháng sau mở đăng ký 7 ngày trước phiên đầu.</p></Card>
       )}
-      {active.map((c) => <ActiveCard key={c.code} c={c} data={data} />)}
-      {past.length > 0 && (
-        <Card labelledBy="contests-past-h">
-          <h2 id="contests-past-h" className="m-0 text-sm font-semibold text-muted">Đã qua</h2>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[520px] border-collapse text-sm">
-              <tbody>
-                {past.map((c) => (
-                  <tr key={c.code} className="border-t border-line first:border-t-0">
-                    <td className="py-2 pr-3"><Link href={contestHref(c.code)} className="font-semibold text-fg hover:text-pos">{c.name}</Link></td>
-                    <td className="py-2 pr-3 text-muted">{fmtInt(c.entrants)} người</td>
-                    <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                      {c.me ? <>{c.me.rank == null || c.me.rank_frozen ? "Hạng chờ công bố" : `Hạng ${fmtInt(c.me.rank)}`} · <span className={roiTone(c.me.roi_pct)}>{fmtPct2(c.me.roi_pct)}</span></> : <span className="text-muted">Không tham gia</span>}
-                    </td>
-                    <td className="py-2 text-right"><StatusPill status={c.status} label={c.status_label} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Card>
-      )}
+      {active.map((c) => <ContestHero key={c.code} c={c} data={data} />)}
+      {past.length > 0 && <PastSeasons past={past} />}
       <p className="m-0 text-xs text-muted">Tiền ảo, không phải lợi nhuận thực và không phải khuyến nghị mua bán.</p>
     </main>
   );

@@ -55,7 +55,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 | Điều kiện | Mức |
 |---|---|
-| Số phiên có lệnh khớp | Ít nhất 5 phiên trong giải |
+| Số phiên có lệnh khớp | Ít nhất 3 phiên trong giải (`min_active_sessions`; 27/11/2026, thể lệ phiên bản 3, trước đó 5) |
 | Tài khoản | Email đã xác minh, một người một tài khoản; tài khoản bị khóa thì loại |
 | Kiểm tra trước khi trao | Admin xem lịch sử lệnh của người thắng ở trang quản trị; nghi ngờ nhiều tài khoản hay lợi dụng lỗi khớp thì loại, ghi lý do |
 
@@ -73,8 +73,12 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 |---|---|
 | Hạng 1 | Gói năm (365 ngày) |
 | Hạng 2 – 3 | 90 ngày gói tháng |
-| Hạng 4 – 10 | 30 ngày gói tháng |
+| Hạng 4 – 5 | 30 ngày gói tháng |
 | Giải Ổn định | 30 ngày gói tháng: người có ROI dương và mức sụt giảm lớn nhất thấp nhất, trong số người đủ điều kiện và chưa nhận giải hạng |
+
+**Nhắc thiếu phiên có lệnh** (`ContestStore.session_warning`, `warning` trong `GET /api/contests` và tài khoản giải của `GET /api/paper`): chỉ khi giải Đang diễn ra còn không quá 5 phiên đặt lệnh (`WARN_SESSIONS_LEFT`, tính cả hôm nay nếu chưa qua 15:00) mà người tham gia chưa đủ số phiên có lệnh tối thiểu (theo phiên mới nhất đã xếp hạng). Giao diện hiện thanh vàng cam kèm tiến độ X/3 phiên (`SessionWarning` ở `contestUi.tsx`) trên thẻ giải ở `/giai-dau` và trên hàng KPI của tài khoản giải ở `/dau-tu-gia-lap`; đủ phiên thì không hiện gì. Không còn kịp đủ thì câu nhắc nói rõ vẫn có hạng nhưng chưa nhận giải.
+
+Cơ cấu Top 5 áp dụng từ 27/11/2026 (thể lệ phiên bản 2; trước đó Hạng 4 – 10). Giải đã ghi người thắng giữ nguyên `contest_prizes` và gói đã cộng, nhưng bảng xếp hạng hiện cột Giải thưởng theo Top 5; giải Chờ duyệt chọn lại người thắng (`refresh_prizes`) sẽ theo cơ cấu mới.
 
 - Sau phiên cuối, giải ở trạng thái Chờ duyệt. Admin xem danh sách người thắng ở trang quản trị (#42), bấm Trao thưởng (cần `{confirm: true}`, ghi `admin_log`); người thắng nhận email.
 
@@ -139,7 +143,8 @@ Gói dịch vụ, cộng bằng `BillingStore.grant` (`source="contest"`), khôn
 
 **Đã làm (bước 5, 24/11/2026):**
 
-- `/giai-dau` (`web/components/contests/ContestsView.tsx`): thẻ từng giải Sắp mở, Đang diễn ra với hạng, ROI, số phiên có lệnh của mình (đã tham gia) hoặc câu giải thưởng và nút Tham gia; giải đã qua thành bảng; dòng "Tiền ảo, không phải lợi nhuận thực".
+- `/giai-dau` (`web/components/contests/ContestsView.tsx`, thiết kế lại 27/11/2026): nút Nhân vật ở góc trên có avatar 2D (`AvatarBadge.tsx`, màu da, tóc, áo của nhân vật; chưa tạo thì "Tạo nhân vật") và biệt danh. Mỗi giải Sắp mở, Đang diễn ra là một thẻ chính (`ContestHero.tsx`): nền chuyển màu `pos`, cúp mờ, ô Vốn cấp, Thời lượng, Đã ghi danh và đếm ngược tới 09:00 phiên đầu (Đang diễn ra thì số phiên đã qua), hạng, ROI, số phiên có lệnh của mình, nút Thể lệ mở hộp tóm tắt (cách tính ROI, lệnh hợp lệ, điều kiện nhận giải và Quán quân, giải thưởng; số lấy từ API, link sang bản đầy đủ). Ngay dưới: giải Sắp mở hiện danh sách ghi danh (thẻ "Sẵn sàng", lưới 1/2/3 cột, 9 thẻ đầu rồi nút "Xem tất cả (N người)"); giải Đang diễn ra hiện Top 3 và bảng ROI rút gọn 10 dòng kèm dòng của mình, cùng quy tắc đóng băng với trang chi tiết. Các mùa đã qua: bảng có Quán quân, ROI cao nhất, dòng của mình, nhãn Chờ duyệt / Đã trao thưởng; bấm cả dòng mở trang chi tiết (bảng phiên cuối). Dòng "Tiền ảo, không phải lợi nhuận thực".
+- `/giai-dau/<mã>` (`ContestDetailView.tsx`, thiết kế lại 27/11/2026): bục vinh danh Top 3 (Hạng 1 ở giữa nhô cao, viền và nền vàng, vương miện; Hạng 2 viền bạc bên trái, Hạng 3 viền đồng bên phải; avatar, biệt danh, ROI, số phiên có lệnh, nhãn Quán quân / Dẫn đầu, Á quân, Hạng ba hoặc Chưa đủ ĐK). Bảng xếp hạng có thanh mờ sau số ROI theo tỷ lệ |ROI| lớn nhất và cột Giải thưởng; quy tắc đồng hạng, đủ điều kiện ở tooltip (?) cạnh tiêu đề. Thẻ Giải thưởng: mỗi hạng mục một thẻ nhỏ có huy chương vàng, bạc, đồng, xanh ngọc. Màu huy chương là token `medal-gold`, `medal-silver`, `medal-bronze` (`app/globals.css`). Người đã tham gia có thanh "Vị trí của bạn" phía trên bảng (hạng, ROI, số phiên có lệnh, giải thưởng); dòng của mình trên bảng có nền `pos/10`, viền trái `pos`, chữ đậm và nhãn "Bạn". Giải Đã trao thưởng: mở trang thì một đợt pháo hoa bắn thẳng lên từ tâm thẻ Quán quân ở bục vinh danh, bung gọn phía trên thẻ, một lần mỗi lượt vào trang (`ContestConfetti.tsx`, thư viện `canvas-confetti`; màu token `confetti-*`; tắt khi người dùng chọn giảm chuyển động).
 - Hộp Tham gia (`JoinContest.tsx`): ô biệt danh khi chưa có, hộp tích đồng ý thể lệ kèm link và phiên bản; thể lệ vừa đổi thì API trả 409 và người dùng đọc lại.
 - `/giai-dau/<mã giải>` (`ContestDetailView.tsx`): bảng Hạng, Biệt danh, ROI, Phiên có lệnh (nhãn Chưa đủ ĐK), dòng của mình tô nền, ngoài top 100 thì thêm dòng "…" rồi dòng của mình kèm phân vị; đường ROI theo phiên và sụt giảm lớn nhất của mình; bảng giải thưởng; Rời giải qua hộp xác nhận.
 - Ô chọn tài khoản (`web/components/paper/PaperAccount.tsx`) trên hàng tab của `/dau-tu-gia-lap`: Tập luyện và các giải đã tham gia, tài khoản nằm trên URL `?tai-khoan=<mã giải>` và đi theo tab. Tài khoản giải ẩn nút Đặt lại vốn; giải đã kết thúc thay form lệnh bằng dòng "chỉ còn xem".
@@ -150,9 +155,9 @@ Route ở `wyckoff/web/contest_routes.py`; mọi người dùng đã đăng nh�
 
 | Route | Việc |
 |---|---|
-| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version`, `ceremonies` (lễ sắp hoặc đang diễn ra) |
+| `GET /api/contests` | Danh sách giải (trạng thái, thời gian, số người, đã tham gia, dòng của mình), `menu` (hiện mục Giải đấu), biệt danh, giải thưởng, `rules_version`, `ceremonies` (lễ sắp hoặc đang diễn ra). Theo trạng thái: Sắp mở có `roster` (tối đa `ROSTER_MAX` = 60 người chưa rời: tên công khai, `you`, `avatar` chỉ gồm `skin`, `hair`, `cloth` hoặc null); Đang diễn ra có `board` (`rows` top `BOARD_PREVIEW` = 10, `me`, `as_of`, `frozen`, như trang chi tiết); đã qua có `champion` (`nickname`, `roi_pct` của người nhận giải Hạng 1, null khi chưa có; `top_nickname`, `top_roi_pct` của phiên cuối), null khi bảng còn đóng băng hoặc chưa xếp phiên cuối |
 | `GET /api/contests/rules` | Thể lệ: `title`, `version`, `updated`, `body` (Markdown) |
-| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất, `rank_frozen`), ROI theo phiên của mình (`history`), `as_of` (phiên của bảng), `frozen`, `ceremony`; 404 không có giải |
+| `GET /api/contests/{mã}` | Thông tin giải, top 100 (`rows`: hạng, biệt danh, ROI, số phiên có lệnh, đủ điều kiện), dòng của mình (`me`, có sụt giảm lớn nhất, `rank_frozen`), ROI theo phiên của mình (`history`), `as_of` (phiên của bảng), `frozen`, `ceremony`; 404 không có giải. Mỗi dòng `rows`, `me` có thêm `avatar` (chỉ `skin`, `hair`, `cloth`, null là chưa tạo) và `prize` (`kind`, `label`, `plan`, `days`, `medal`, `projected`; null là không có giải): tính theo cơ cấu hiện hành bằng `pick_winners` (`ContestStore.row_prizes`): người chưa đủ phiên có lệnh thì giải đôn xuống; bảng phiên cuối đã công khai của giải đã kết thúc (`projected` false) bỏ thêm người bị admin loại, bảng khác là dự kiến; không xét điều kiện tài khoản. Chỉ để hiển thị: giải đã trao theo cơ cấu cũ (Hạng 4 – 10) cũng hiện theo Top 5 (người dùng chọn 27/11/2026), còn `contest_prizes`, gói đã cộng và huy chương ở lễ giữ nguyên |
 | `GET /api/contests/{mã}/ceremony` | Trang lễ: `contest`, `ceremony` (null là chưa có lịch; có `ends_at`, `paused`, `duration_s`, `music`), `show` (kịch bản: `timeline`, `elapsed_s`, `paused`, `duration_s`, `replay`, `music`; null khi lễ chưa diễn ra), `hall` (`present`, `seats` kèm `reaction`, `reaction_ms`, `others`, `claps`), `avatar`, `profile`, `is_admin`, `speech` (lời phát biểu của mình, null khi không thuộc 3 hạng đầu), `reactions` |
 | `POST /api/contests/{mã}/ceremony/presence` | Tín hiệu đang xem `{clap, reaction}` → `ceremony`, `show`, `hall`; 409 lễ không diễn ra, 422 icon không hợp lệ |
 | `PUT /api/contests/{mã}/ceremony/speech` | Lời phát biểu `{text}` (3 hạng đầu, trước giờ lễ; chuỗi rỗng là xóa) → `speech`; 422 kèm lý do; 20 lần mỗi giờ |
@@ -233,7 +238,7 @@ Xong ngày 24/11/2026 (bước 7b). Trang `/giai-dau/nhan-vat` (nút "Tạo nhâ
 - Lựa chọn: màu da (4), kiểu tóc (ngắn, búi, dài, đuôi ngựa, dựng), màu tóc (6), trang phục (áo thun, vest, áo dài, hoodie), màu trang phục (8), phụ kiện (không, kính, nơ, mũ phớt, vương miện nhỏ). Nút Ngẫu nhiên, thử động tác Vẫy tay, Vỗ tay, Nâng cúp; kéo để xoay.
 - Chỉ lưu lựa chọn (chỉ số màu, tên kiểu) ở bảng `contest_avatars` (`user_key`, `data` JSON, `updated`; migration `contests` bước 4), không ảnh hay thông tin cá nhân. Server kiểm tra đủ và đúng khóa (`avatar_error` trong `wyckoff/contests.py`); bảng màu và nhãn ở `web/lib/avatar.ts`, thêm lựa chọn thì sửa cả hai nơi.
 - Chưa tạo thì trang hiện nhân vật mặc định chọn theo biệt danh (hoặc tài khoản), không phụ kiện; hội trường (7d) cũng dùng nhân vật mặc định này cho người chưa tạo.
-- Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn".
+- Bảng tên là biệt danh giải đấu (biệt danh bị ẩn thì "Nhà đầu tư #<số>"), chưa có thì "Bạn". Ô "Biệt danh giải đấu" ở đầu cột tùy chỉnh (27/11/2026): bảng tên đổi ngay khi gõ, nút Lưu nhân vật lưu biệt danh (`PUT /api/contests/profile`, trùng hay sai luật thì báo lỗi và chưa lưu ngoại hình) rồi ngoại hình. Đã đổi biệt danh trong giải hiện hành thì ô chỉ xem (`nickname_locked` của `GET /api/contests/avatar`, `ContestStore.nickname_locked`). Nút Lưu chỉ bật khi biệt danh hoặc ngoại hình khác bản đã lưu (chưa lưu nhân vật lần nào thì luôn bật). Sân khấu 3D nền gradient tối (token `stage-top`, `stage-mid`, `stage-bottom`), bệ xanh ngọc.
 - Cảnh 3D dựng bằng three.js (gói `three` 0.170, nạp bằng `import()` chỉ ở trang có 3D): `web/components/avatar/buildAvatar.ts` (`buildAvatar`, `applyPose`, `nameTag`, dùng lại ở hội trường) và `AvatarStage.tsx` (xem trước). Người dùng chọn giảm chuyển động thì nhân vật không tự xoay, không nhún. Máy không có WebGL thì hiện thông báo, lựa chọn vẫn lưu được.
 - Trong lúc có lễ đang diễn ra thì không lưu được nhân vật (409, trang hiện lý do), xem [Lịch lễ](#lịch-lễ).
 
@@ -295,7 +300,7 @@ Xong ngày 24/11/2026 (bước 7d). Kịch bản ở `wyckoff/ceremony_show.py`,
 - Icon cảm xúc 👏 ❤️ 🎉 😮 😂 🔥 (`REACTIONS`, nhãn ở `web/lib/ceremony.ts`): bay lên trên ghế người gửi rồi mờ dần (server giữ 4 giây), mỗi người tối đa một icon mỗi giây, gửi kèm tín hiệu đang xem.
 - Không có tài khoản, email trong dữ liệu gửi cho trình duyệt: ghế và người thắng nhận diện bằng `seat_id` (băm của giải và tài khoản).
 
-**Xem lại:** hết lễ, trang lễ chạy lại kịch bản theo đồng hồ trình duyệt: Phát, Dừng, nút nhảy tới từng đoạn (Mở màn, từng giải, Bảng xếp hạng chung cuộc), âm thanh chạy theo. Hội trường không có khán giả. Không trang nào có link tới lễ đã kết thúc; admin mở thẳng `/giai-dau/<mã giải>/le-trao-giai`.
+**Xem lại:** hết lễ, trang lễ chạy lại kịch bản theo đồng hồ trình duyệt: Phát, Dừng, nút nhảy tới từng đoạn (Mở màn, từng giải, Bảng xếp hạng chung cuộc), âm thanh chạy theo. Hội trường không có khán giả. Đường vào (27/11/2026, `web/components/contests/CeremonyReplay.tsx`): trang chi tiết giải hiện thẻ "Lễ trao giải đã diễn ra" (giờ lễ, thời lượng, nút Xem lại lễ trao giải) thay chỗ banner lễ; bảng Các mùa giải đã qua ở `/giai-dau` có nút phát cạnh trạng thái khi `ceremony_replay` (`GET /api/contests`, lễ đã kết thúc, không hủy).
 
 **Phát biểu:**
 
@@ -343,7 +348,7 @@ Người dùng chốt ngày 22/11/2026:
 
 | Câu hỏi | Quyết định |
 |---|---|
-| Cách xếp hạng | ROI là hạng chính; điều kiện nhận giải (ít nhất 5 phiên có lệnh, một người một tài khoản, admin kiểm tra); thêm giải Ổn định theo mức sụt giảm; giới hạn tỷ trọng một mã có sẵn trong config, mặc định tắt |
+| Cách xếp hạng | ROI là hạng chính; điều kiện nhận giải (ít nhất 3 phiên có lệnh, một người một tài khoản, admin kiểm tra); thêm giải Ổn định theo mức sụt giảm; giới hạn tỷ trọng một mã có sẵn trong config, mặc định tắt |
 | Chu kỳ | Bắt đầu với giải tháng; giải quý để sau |
 | Giải thưởng giai đoạn A | Gói dịch vụ |
 | Vốn mỗi giải | 100.000.000 đồng mỗi tháng, cấp một lần khi tham gia (sửa ngày 22/11/2026, trước là 500.000.000 đồng). Tài khoản tập luyện của #85 cũng 100.000.000 đồng |
