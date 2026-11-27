@@ -22,6 +22,7 @@ import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
 import { ExitBadge } from "./ExitBadge";
+import { MarginGauge } from "./MarginGauge";
 import { PaperRuleDialog } from "./PaperRuleDialog";
 import { usePickPaperAccount } from "./PaperAccount";
 import { PaperTicket } from "./PaperTicket";
@@ -29,14 +30,17 @@ import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone, subTone, help, className }: {
+function Stat({ label, value, sub, tone, subTone, help, className, children }: {
   label: string; value: string; sub?: string; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
+  /** Dòng thêm dưới số chính (Dư nợ và thanh Rtt của Margin) */
+  children?: React.ReactNode;
 }) {
   return (
     <Card className={cx("gap-1", className)}>
       <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
       <span className={cx("font-mono text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
       {sub && <span className={cx("text-xs", subTone ?? "text-muted")}>{sub}</span>}
+      {children}
     </Card>
   );
 }
@@ -393,7 +397,10 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           sub={d.day_session ? [pctOf(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
         <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)} sub={`Phong tỏa ${fmtMoney(d.locked)} · chờ về ${fmtMoney(d.pending_cash)}`} help={<Term k="lock" />} />
-        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className="max-wide:col-span-2" />
+        {/* Tài khoản Tập luyện: Dư nợ Margin và thanh Rtt dưới giá trị cổ phiếu (giữ lưới 5 thẻ) */}
+        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className="max-wide:col-span-2">
+          {d.margin.allowed && <MarginGauge margin={d.margin} />}
+        </Stat>
       </div>
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
@@ -455,6 +462,12 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
                               className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
                             {p.exit && <ExitBadge symbol={p.symbol} exit={p.exit} rules={p.exit_rules ?? []} onOpen={() => openSell(p.symbol)} />}
                           </span>
+                          {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
+                          {p.margin_debt > 0 && (
+                            <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-[10px] font-medium whitespace-nowrap text-ref">
+                              Vay Margin: <span className="font-mono tabular-nums">{fmtMoney(p.margin_debt)}</span>
+                            </span>
+                          )}
                           {/* Đang giữ mà chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
                           {p.quantity > 0 && p.rule_count === 0 && (
                             <button type="button" onClick={(e) => { e.stopPropagation(); setRuleFor(p.symbol); }}

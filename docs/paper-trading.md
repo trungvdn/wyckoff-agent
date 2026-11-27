@@ -80,9 +80,9 @@ Tài liệu này mô tả chi tiết giai đoạn 1 và 2 (mục [Khớp trong p
 | Tiền mặt | Tổng sổ cái (vốn, mua, bán, phí, thuế) |
 | Phong tỏa | Tiền giữ cho lệnh mua đang chờ: giá đặt × khối lượng còn lại + phí |
 | Tiền chờ về | Tiền bán chưa tới mốc T+2 |
-| Tiền khả dụng (sức mua) | Tiền mặt − phong tỏa − tiền chờ về |
+| Tiền khả dụng (sức mua) | Tiền mặt − phong tỏa − tiền chờ về; bật Margin thì sức mua mã VN30 gồm phần vay ([Margin](#margin)) |
 | Giá trị cổ phiếu | Khối lượng × giá đóng cửa gần nhất trong `cache/` |
-| Tổng tài sản | Tiền mặt + giá trị cổ phiếu |
+| Tổng tài sản | Tiền mặt + giá trị cổ phiếu − dư nợ Margin |
 
 ## Quy tắc đặt lệnh (OMS)
 
@@ -490,6 +490,69 @@ tự nghe từ 09:00 tới 15:05, không chờ có người mở khung (`wyckoff
 - **Tải ước lượng:** VN30 vài nghìn lệnh khớp mỗi mã một phiên, cỡ 100–200 nghìn dòng một ngày, 2–4 triệu dòng cho 20
   phiên (ước lượng, chưa đo trên dữ liệu thật).
 - Dữ liệu thị trường, không gắn người dùng. Quyền xem như Bước giá: chỉ admin, bật `WYCKOFF_REALTIME=1` (#48).
+
+## Margin
+
+Thêm ngày 27/11/2026, người dùng duyệt kế hoạch cùng ngày. Chỉ tài khoản Tập luyện; tài khoản giải không dùng được để
+ROI của bảng xếp hạng (#86) so được với nhau. Không có công tắc chung: người dùng chọn "Dùng Margin (1:1)" cho từng lệnh
+mua mã được cấp margin (người dùng đổi cùng ngày), dư nợ gắn với mã của lệnh mua. Code ở `wyckoff/paper/margin.py` (hàm thuần) và `PaperStore` (sổ cái, job), tham số
+ở `PaperConfig` (`config/paper.yaml` ghi đè).
+
+| Tham số | Mặc định | Ý nghĩa |
+|---|---|---|
+| `margin_symbols` | Rổ VN30 (`VN30` ở `settings.py`) | Mã được cấp margin |
+| `margin_ratio_pct` | 50 | Tỷ lệ cho vay trên giá trị cổ phiếu được cấp margin |
+| `margin_rate_pct` | 12 | Lãi vay năm, tính theo ngày lịch |
+| `margin_call_pct` | 40 | Rtt dưới mức này là Call margin; bán giải chấp đưa Rtt về mức này |
+| `margin_force_pct` | 30 | Rtt dưới mức này thì bán giải chấp sau phiên |
+
+**Công thức** (đồng, số nguyên; giá theo đóng cửa gần nhất trong `cache/`, thiếu giá thì theo giá vốn):
+
+```
+dư nợ               = Σ margin_draw + Σ margin_repay              (sổ cái, không có bảng riêng; theo mã: cột paper_ledger.symbol)
+M                   = Σ KL × giá đóng cửa của mã được cấp margin   (cả phần chờ về)
+NAV (Tổng tài sản)  = tiền mặt + giá trị mọi cổ phiếu − dư nợ
+Rtt                 = NAV / M × 100                               (không có dư nợ thì không có Rtt)
+sức mua lệnh bật Margin (mã VN30) = tiền khả dụng × 2              (tỷ lệ 50%: × 100 / (100 − 50))
+sức mua lệnh khác                 = tiền khả dụng
+lãi một ngày        = dư nợ cuối ngày × 12% / 365                  (pct theo Decimal, làm tròn tới đồng)
+giá trị bán giải chấp S = (40% × M − NAV) / (40% − phí bán − thuế bán)   (bán S thì Rtt về 40%)
+```
+
+Người dùng chốt ngày 27/11/2026: đòn bẩy chỉ tính trên tiền khả dụng hiện tại, không nhân đôi trên vốn gốc ban đầu
+hay giá trị cổ phiếu đang giữ. Tiền khả dụng 60 triệu thì mua mã VN30 tối đa 120 triệu, phần vượt 60 triệu ghi vào dư
+nợ; đã dùng hết tiền khả dụng thì sức mua 0 dù cổ phiếu ký quỹ tăng giá. Lệnh mua chờ khớp đang dùng tiền vay làm tiền
+khả dụng âm, nên lệnh sau không vay thêm được.
+
+**Hạch toán** (sổ cái chỉ thêm dòng):
+
+| Thời điểm | Dòng sổ cái | Ghi chú |
+|---|---|---|
+| Khớp lệnh mua có `use_margin` vượt tiền khả dụng | `margin_draw` (+) gắn mã của lệnh, ngay trước dòng `buy` | Phần thiếu = giá trị + phí − (tiền khả dụng + phong tỏa của chính lệnh). Lệnh không bật Margin không giải ngân |
+| Khớp bán khi còn nợ | `margin_repay` (−) gắn mã của khoản nợ và lần khớp | Trả nợ gốc ngay bằng tiền bán chờ về (như ứng trước miễn phí), phần dư mới chờ về T+2. Thứ tự (`margin.repay_plan`): nợ của chính mã bán, nợ chung, rồi nợ của mã khác lớn trước |
+| Job sau phiên | `margin_interest` (−), mốc 23:59:59 của từng ngày lịch | Tiền khả dụng không đủ trả lãi thì phần thiếu giải ngân thêm (`margin_draw` không gắn mã, gọi là nợ chung) |
+| Job sau phiên, Rtt < 30% | Lệnh `ATC` đã khớp, lý do `force_sell` | Bán ở giá đóng cửa phiên, mã giá trị lớn trước, lô 100 làm tròn lên |
+
+- **Lãi vay** (`PaperStore.charge_interest`): mỗi (tài khoản, ngày lịch) một dòng `paper_margin_interest` (dư nợ cuối
+  ngày, lãi), chạy lặp không tính trùng. Job ở ngày D tính các ngày tới hết D − 1 (cuối tuần, ngày nghỉ tính ở phiên kế
+  tiếp), nên lệnh khớp ở lần chạy 16:40 vẫn vào dư nợ cuối ngày. Tài khoản đã đặt lại vốn chỉ tính tới ngày đóng.
+- **Bán giải chấp** (`PaperStore.margin_calls`): sau phiên D, tài khoản Tập luyện đang mở có dư nợ, Rtt theo giá đóng
+  cửa phiên D dưới 30% thì bán cổ phiếu được cấp margin khả dụng (không bán phần chờ về, đang phong tỏa). Không còn cổ
+  phiếu ký quỹ mà vẫn nợ thì bán mã khác để trả nợ. Thiếu giá đóng cửa phiên D của mã đang giữ (cache chưa đồng bộ) thì
+  không đoán, lần chạy sau xét lại. `scripts/paper_match.py` gọi cả hai sau khi khớp và điều chỉnh quyền, có
+  `--dry-run`; in theo id tài khoản, không tên người dùng.
+- **Chọn theo lệnh** (`margin: true` ở `POST /api/paper/orders` và `/orders/check`, cột `paper_orders.use_margin`,
+  migration bước 9 cùng cột `paper_ledger.symbol`): chỉ lệnh mua. Mã ngoài rổ có dòng kiểm tra `margin` không đạt "Mã này
+  chỉ giao dịch tiền mặt."; tài khoản giải "Tài khoản giải không dùng Margin.". Sửa lệnh giữ cờ của lệnh cũ.
+- **Giao diện:** khung Đặt lệnh, tab Mua có nút gạt "Dùng Margin (1:1)" cạnh dòng Sức mua (chỉ tài khoản Tập luyện);
+  mã ngoài rổ thì khóa, tooltip "Mã này chỉ giao dịch tiền mặt". Bật thì sức mua thành 2 lần tiền khả dụng, có dòng
+  "Phần vay Margin dự kiến" ở tổng tiền và hộp xác nhận (`margin_vnd` của server); badge "Margin 50%" / "Không Margin"
+  cạnh ô Mã. Thẻ Giá trị cổ phiếu có dòng Dư nợ Margin kèm (?) và thanh Tỷ lệ ký quỹ (xanh an toàn, vàng Call, đỏ giải
+  chấp, vạch 40% và 30%), lưới 5 thẻ giữ nguyên. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ
+  (`margin_debt` của dòng vị thế). Sổ cái tiền ở tab Lịch sử: Giải ngân Margin, Trả nợ gốc Margin (của mã nào, từ tiền
+  bán mã nào), Lãi vay Margin (12%/năm) theo ngày; lệnh giải chấp ghi "bán giải chấp Margin".
+- Rtt và sức mua theo giá đóng cửa trong `cache/`, kể cả khi bật khớp trong phiên (giá trực tiếp chỉ để hiển thị).
+- Test: `tests/test_paper_margin.py`.
 
 ## Xuất CSV
 

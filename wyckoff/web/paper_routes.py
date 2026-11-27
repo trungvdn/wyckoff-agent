@@ -18,6 +18,7 @@ from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.live import LiveMark, PaperLive
+from wyckoff.paper.margin import MarginState, marginable
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.rules import price_band, ratio_pct
@@ -39,6 +40,7 @@ class PaperOrderBody(BaseModel):
     price: float | None = Field(default=None, gt=0, lt=10_000)      # nghìn đồng; ATO, ATC để trống
     quantity: int = Field(gt=0, le=MAX_QTY)
     tag: str | None = Field(default=None, max_length=32)     # lý do vào lệnh (wyckoff/paper/reasons.py), không bắt buộc
+    margin: bool = False     # lệnh mua dùng Margin (tài khoản Tập luyện, mã được cấp margin)
 
     @model_validator(mode="after")
     def _tag_of_side(self) -> "PaperOrderBody":
@@ -82,6 +84,15 @@ def _quote_dict(q: Quote) -> dict[str, Any]:
             "not_before": q.not_before.isoformat(timespec="minutes"), "ref": q.ref_k, "floor": q.floor_k,
             "ceiling": q.ceiling_k, "ref_source": q.ref_source, "last_close": q.last_close_k,
             "last_date": q.last_date.isoformat() if q.last_date else None, "kinds": list(q.kinds)}
+
+
+def margin_dict(m: MarginState, cfg: PaperConfig, *, allowed: bool) -> dict[str, Any]:
+    """Margin của tài khoản cho thẻ KPI và công tắc Dùng Margin ở khung Đặt lệnh. `allowed`: tài khoản Tập luyện
+    (tài khoản giải không dùng Margin). `power_marginable`: sức mua khi lệnh dùng Margin (2 lần tiền khả dụng)."""
+    return {"allowed": allowed, "debt": m.debt, "margin_value": m.margin_value, "nav": m.nav,
+            "rtt_pct": m.rtt_pct, "status": m.status, "power_marginable": m.power_marginable, "power_cash": m.power_cash,
+            "ratio_pct": cfg.margin_ratio_pct, "rate_pct": cfg.margin_rate_pct, "call_pct": cfg.margin_call_pct,
+            "force_pct": cfg.margin_force_pct}
 
 
 def _order_dict(o: Order, replaced_by: int | None = None) -> dict[str, Any]:
@@ -176,6 +187,7 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
         floor, ceiling = price_band(ref, ex) if ref and ex else (None, None)
         unrealized = (value - p.cost_vnd) if p.quantity and price is not None else None
         rows.append({"symbol": sym, "quantity": p.quantity, "available": p.available, "pending": p.pending,
+                     "margin_debt": bal.debts.get(sym, 0),   # dư nợ Margin gắn với mã (badge Vay Margin)
                      "locked": p.locked, "avg_cost": p.avg_cost_k, "cost_vnd": p.cost_vnd,
                      "close": close if p.quantity else None, "price": price,
                      "price_source": mark.source if mark else "close", "price_at": mark.updated if mark else None,
@@ -186,9 +198,9 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
                      "realized_vnd": p.realized_vnd, "realized_pct": ratio_pct(p.realized_vnd, p.sold_cost_vnd),
                      "day_pnl_vnd": day, "day_pnl_pct": ratio_pct(day, day_base),
                      "day_session": mark.session if mark and day is not None else None})
-    total = bal.cash + stock_value
+    total = bal.cash + stock_value - bal.debt      # NAV: tiền vay Margin nằm trong tiền mặt nên trừ dư nợ
     return {"capital": capital, "cash": bal.cash, "locked": bal.locked, "pending_cash": bal.pending_cash,
-            "available_cash": bal.available_cash, "stock_value": stock_value, "total": total,
+            "available_cash": bal.available_cash, "stock_value": stock_value, "total": total, "debt": bal.debt,
             "pnl_vnd": total - capital, "pnl_pct": ratio_pct(total - capital, capital),
             "day_pnl_vnd": day_total if day_known else None,
             # % trong phiên so với tổng tài sản đầu phiên (mua bán trong phiên chỉ đổi tiền thành cổ phiếu)
@@ -244,6 +256,20 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except Exception:  # noqa: BLE001 - mã mất dữ liệu: tính theo giá vốn
             return None
         return rows[-1][1] if rows else None
+
+    base_store = my_store
+
+    def priced_store(account: str | None) -> PaperStore:
+        """Store kèm giá đóng cửa gần nhất cho giá trị cổ phiếu ký quỹ của sức mua Margin."""
+        mine = base_store(account)
+        if mine.prices is None:
+            mine.prices = last_close
+        return mine
+
+    my_store = priced_store
+
+    def margin_ratio(sym: str) -> float:
+        return cfg.margin_ratio_pct if marginable(sym, cfg) else 0.0
 
     def day_marks(mine: PaperStore, engine: PaperLive | None,
                   symbols: set[str]) -> Callable[[str, float | None], LiveMark | None]:
@@ -316,6 +342,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                     for r in (state["rules"] if state else []) if r.get("met") or r.get("near")]
             row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT, exit_rules=hits)
         contest = next((a for a in accounts() if a["code"] == account), None) if account else None
+        out["margin"] = margin_dict(mine.margin(now, last_close), cfg, allowed=not account)
         return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "live_matching": live_on(),     # khớp trong phiên qua WebSocket (#85 giai đoạn 2)
@@ -327,18 +354,19 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
 
     @r.get("/api/paper/quote/{symbol}")
     def paper_quote(symbol: str, kind: Literal["LO", "ATO", "ATC"] = "LO") -> dict[str, Any]:
-        return _quote_dict(get_quote(clean_symbol(symbol), kind))
+        q = get_quote(clean_symbol(symbol), kind)
+        return {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}
 
     @r.post("/api/paper/orders/check")
     def paper_check(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
         q = get_quote(clean_symbol(body.symbol), body.kind)
         try:
             check = my_store(account).check(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity,
-                                     ref_k=q.ref_k, now=clock())
+                                            ref_k=q.ref_k, now=clock(), margin=body.margin)
         except AccountClosed as exc:
             raise closed(exc) from None
         return {"checks": check.checks, "ok": check.ok, "lock_vnd": check.lock_vnd, "lock_shares": check.lock_shares,
-                "quote": _quote_dict(q)}
+                "margin_vnd": check.margin_vnd, "quote": {**_quote_dict(q), "margin_ratio_pct": margin_ratio(q.symbol)}}
 
     @r.post("/api/paper/orders", status_code=201)
     def paper_place(body: PaperOrderBody, account: str | None = None) -> dict[str, Any]:
@@ -347,7 +375,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         mine, now = my_store(account), clock()
         try:
             o = mine.place(q.symbol, q.exchange, body.side, body.kind, body.price, body.quantity, ref_k=q.ref_k, now=now,
-                           tag=body.tag)
+                           tag=body.tag, margin=body.margin)
         except OrderRejected as exc:
             raise HTTPException(422, str(exc)) from None
         except AccountClosed as exc:
@@ -417,7 +445,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in mine.fills()],
                 "realized": realized, "realized_total": realized_total,
                 "realized_total_pct": ratio_pct(realized_total, sum(x["sold_cost_vnd"] for x in realized)),
-                "reasons": mine.reason_stats()}
+                "reasons": mine.reason_stats(), "margin_rate_pct": cfg.margin_rate_pct}
 
     @r.post("/api/paper/reset")
     def paper_reset(body: PaperConfirm) -> dict[str, Any]:

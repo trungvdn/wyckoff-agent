@@ -58,6 +58,7 @@ class OrderCheck:
     checks: list[dict[str, str]]
     lock_vnd: int = 0        # tiền phong tỏa (lệnh mua), đồng
     lock_shares: int = 0     # cổ phiếu phong tỏa (lệnh bán)
+    margin_vnd: int = 0      # phần vay Margin dự kiến của lệnh mua: phong tỏa vượt tiền khả dụng (tài khoản Tập luyện)
 
     @property
     def ok(self) -> bool:
@@ -79,9 +80,12 @@ def buy_lock_vnd(kind: str, price_k: float | None, qty: int, ceiling_k: float, c
 
 
 def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchange: str, ref_k: float,
-                cash_available_vnd: int, shares_available: int, open_orders: int, cfg: PaperConfig) -> OrderCheck:
+                cash_available_vnd: int, shares_available: int, open_orders: int, cfg: PaperConfig,
+                margin_power_vnd: int | None = None) -> OrderCheck:
     """Kiểm tra lệnh trước khi nhận. `ref_k`: giá tham chiếu của phiên áp dụng (đóng cửa phiên trước, hoặc `secdef`).
-    `cash_available_vnd`, `shares_available`: tiền khả dụng, cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa)."""
+    `cash_available_vnd`, `shares_available`: tiền khả dụng, cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa).
+    `margin_power_vnd`: sức mua Margin của mã (`margin.buy_power`) khi tài khoản bật Margin; phần phong tỏa vượt tiền
+    khả dụng là phần vay dự kiến (`OrderCheck.margin_vnd`)."""
     if side not in SIDES:
         raise ValueError(f"Chiều lệnh không hợp lệ: {side}")
     if kind not in KINDS:
@@ -107,13 +111,21 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
             price_ok = tick_ok and band_ok
     else:
         price_ok = True
-    lock_vnd = lock_shares = 0
+    lock_vnd = lock_shares = margin_vnd = 0
     if side == "buy":
         lock_vnd = buy_lock_vnd(kind, price_k, qty, ceiling_k, cfg) if price_ok and qty > 0 else 0
         basis = "giá trần" if kind != "LO" else "giá đặt"
-        out.append(_check("power", "Sức mua", lock_vnd <= cash_available_vnd,
-                          f"Phong tỏa {_vnd(lock_vnd)} ({basis} + phí {vn_g(cfg.fee_pct)}%)",
-                          f"Cần {_vnd(lock_vnd)}, tiền khả dụng {_vnd(cash_available_vnd)}."))
+        detail = f"Phong tỏa {_vnd(lock_vnd)} ({basis} + phí {vn_g(cfg.fee_pct)}%)"
+        if margin_power_vnd is None:
+            out.append(_check("power", "Sức mua", lock_vnd <= cash_available_vnd, detail,
+                              f"Cần {_vnd(lock_vnd)}, tiền khả dụng {_vnd(cash_available_vnd)}."))
+        else:
+            cash = max(0, cash_available_vnd)
+            margin_vnd = max(0, lock_vnd - cash)
+            power = max(cash, margin_power_vnd)
+            out.append(_check("power", "Sức mua", lock_vnd <= power,
+                              detail + (f", vay Margin dự kiến {_vnd(margin_vnd)}" if margin_vnd else ""),
+                              f"Cần {_vnd(lock_vnd)}, sức mua gồm Margin {_vnd(power)}."))
     else:
         lock_shares = qty
         out.append(_check("power", "Cổ phiếu khả dụng", qty <= shares_available,
@@ -122,7 +134,7 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
     out.append(_check("open", "Số lệnh chờ", open_orders < cfg.max_open_orders,
                       f"{open_orders}/{cfg.max_open_orders} lệnh chờ",
                       f"Đã có {cfg.max_open_orders} lệnh chờ, hủy bớt trước khi đặt thêm."))
-    return OrderCheck(out, lock_vnd, lock_shares)
+    return OrderCheck(out, lock_vnd, lock_shares, margin_vnd)
 
 
 def buy_cost_vnd(price_k: float, qty: int, cfg: PaperConfig) -> tuple[int, int]:

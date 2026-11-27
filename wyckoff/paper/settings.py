@@ -29,6 +29,12 @@ class PaperConfig:
     # Bước giá (#89, wyckoff/ticks.py): mã máy chủ nghe và lưu lệnh khớp cả phiên dù không ai xem (cộng mã đang giữ,
     # có lệnh chờ trong tài khoản giả lập và mã có người mở Bước giá trong ngày); chỉ chạy khi bật nến realtime
     tape_symbols: tuple[str, ...] = VN30
+    # Margin của tài khoản Tập luyện (wyckoff/paper/margin.py, docs/paper-trading.md#margin); tài khoản giải luôn tắt
+    margin_symbols: tuple[str, ...] = VN30   # mã được cấp margin
+    margin_ratio_pct: float = 50.0           # tỷ lệ cho vay trên giá trị cổ phiếu được cấp margin
+    margin_rate_pct: float = 12.0            # lãi vay năm, tính theo ngày lịch (dư nợ × lãi / 365)
+    margin_call_pct: float = 40.0            # Rtt dưới mức này là Call margin; bán giải chấp đưa Rtt về mức này
+    margin_force_pct: float = 30.0           # Rtt dưới mức này thì bán giải chấp sau phiên
 
     @property
     def settle_clock(self) -> time:
@@ -49,6 +55,8 @@ def load_paper_config(path: str | Path | None = DEFAULT_PATH) -> PaperConfig:
         raise ValueError(f"Khóa không hợp lệ trong {path}: {', '.join(sorted(unknown))}")
     if "tape_symbols" in raw:
         raw["tape_symbols"] = tuple(str(x).upper() for x in raw["tape_symbols"] or ())
+    if "margin_symbols" in raw:
+        raw["margin_symbols"] = tuple(str(x).upper() for x in raw["margin_symbols"] or ())
     cfg = replace(cfg, **raw)
     cfg.settle_clock  # noqa: B018 - kiểm tra định dạng HH:MM ngay khi nạp
     return cfg

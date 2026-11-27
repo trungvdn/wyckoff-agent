@@ -27,6 +27,12 @@ export function estimateOrder(side: "buy" | "sell", priceK: number, qty: number,
   return { priceK, value, fee, tax, total: side === "buy" ? value + fee : value - fee - tax };
 }
 
+/**
+ * Phần vay Margin dự kiến của lệnh mua (#85): tổng tiền cần có vượt tiền khả dụng; 0 khi đủ tiền. Ước tính như
+ * `margin_vnd` của server lúc kiểm tra lệnh. Ví dụ: cần 150.225.000 đ, tiền khả dụng 100.000.000 đ → 50.225.000 đ.
+ */
+export const marginPart = (totalVnd: number, cashVnd: number) => Math.max(0, totalVnd - Math.max(0, cashVnd));
+
 /** Bước +/- của ô khối lượng: luôn về bội số của lô, tối thiểu một lô. */
 export function stepQty(raw: string, dir: 1 | -1): string {
   const q = Number(raw.replace(/\./g, ""));

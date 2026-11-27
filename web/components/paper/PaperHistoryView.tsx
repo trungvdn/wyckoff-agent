@@ -5,7 +5,7 @@
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { PAPER_EXPORT_FILLS, withPaperAccount } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPnl } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPnl, fmtRate } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
 import type { PaperHistory, PaperLedgerRow } from "@/lib/types";
 import { GLOSSARY, Term } from "./glossary";
@@ -17,7 +17,7 @@ const tone = pnlTone;
 const realizedTone = (x: number) => (x === 0 ? "text-fg" : pnlTone(x));
 
 /** Cột Chi tiết của Sổ cái tiền: giao dịch của mã nào, từ số API trả về (không tính lại). */
-function ledgerDetail(r: PaperLedgerRow): string {
+function ledgerDetail(r: PaperLedgerRow, ratePct: number): string {
   switch (r.kind) {
     case "capital": return "Cấp vốn khởi tạo";
     case "buy":
@@ -27,6 +27,15 @@ function ledgerDetail(r: PaperLedgerRow): string {
     case "fee": return r.symbol ? `Phí giao dịch ${r.symbol}` : "Phí giao dịch";
     case "tax": return r.symbol ? `Thuế bán ${r.symbol}` : "Thuế bán";
     case "rights": return r.symbol ? `Bù giá điều chỉnh quyền ${r.symbol}` : "Bù giá điều chỉnh quyền";
+    case "margin_draw": return r.symbol ? `Giải ngân Margin cho lệnh mua ${r.symbol}` : "Giải ngân Margin trả lãi vay";
+    case "margin_repay":
+      // Tiền bán trả nợ của chính mã trước; còn dư thì trả nợ chung (vay trả lãi) và nợ của mã khác
+      if (!r.symbol) return "Trả nợ gốc Margin";
+      if (r.margin_symbol === r.symbol) return `Trả nợ gốc Margin của ${r.symbol} từ tiền bán`;
+      return r.margin_symbol
+        ? `Trả nợ gốc Margin của ${r.margin_symbol} từ tiền bán ${r.symbol}`
+        : `Trả nợ gốc Margin (nợ chung) từ tiền bán ${r.symbol}`;
+    case "margin_interest": return `Lãi vay Margin (${fmtRate(ratePct)}/năm) ngày ${fmtDate(r.at)}`;
     default: return "—";
   }
 }
@@ -101,7 +110,7 @@ export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
                 <tr key={`${r.at}-${i}`} className="border-t border-line">
                   <td className="py-2 pr-3 text-muted">{fmtDateTime(r.at)}</td>
                   <td className="py-2 pr-3">{LEDGER[r.kind] ?? r.kind}</td>
-                  <td className={cx("py-2 pr-3", r.kind === "buy" || r.kind === "sell" ? "font-mono text-[13px] text-fg-2 tabular-nums" : "text-muted")}>{ledgerDetail(r)}</td>
+                  <td className={cx("py-2 pr-3", r.kind === "buy" || r.kind === "sell" ? "font-mono text-[13px] text-fg-2 tabular-nums" : "text-muted")}>{ledgerDetail(r, d.margin_rate_pct)}</td>
                   <td className={cx("py-2 text-right font-mono tabular-nums", tone(r.amount))}>{fmtMoney(r.amount, true)}</td>
                 </tr>
               ))}
