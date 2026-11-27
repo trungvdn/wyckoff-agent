@@ -21,17 +21,25 @@ function changeText(q: RealtimeQuote, fmt: (x: number | null | undefined) => str
   return `${arrow}${sign}${fmt(q.change)} (${fmtPct2(q.change_pct)})`;
 }
 
-function Badge({ rt, q }: { rt: RealtimeBar; q: RealtimeQuote }) {
+function Badge({ rt, q, className }: { rt: RealtimeBar; q: RealtimeQuote; className?: string }) {
   const live = rt.status === "live";
+  const text = live ? `Trực tiếp · ${fmtTime(q.updated)}` : rt.note;
   return (
     <span
       title={live ? "Giá khớp trên sàn trong phiên, chưa vào dữ liệu phân tích" : rt.note ?? undefined}
-      className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs", live ? "border-live text-live" : "border-line-strong text-muted")}
+      className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs tabular-nums", live ? "border-live text-live" : "border-line-strong text-muted", className)}
     >
-      {live && <span aria-hidden="true" className="size-1.5 rounded-full bg-live" />}
-      {live ? `Trực tiếp · ${fmtTime(q.updated)}` : rt.note}
+      {live && <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-live" />}
+      <span className="truncate">{text}</span>
     </span>
   );
+}
+
+/** Badge Trực tiếp đứng riêng (header biểu đồ Đầu tư giả lập: góc phải, không nằm chung dòng giá `compact`). */
+export function LiveBadge({ rt, className }: { rt: RealtimeBar | null; className?: string }) {
+  const q = rt?.quote ?? null;
+  if (!rt || !q) return null;
+  return <Badge rt={rt} q={q} className={className} />;
 }
 
 /** `board`: giá kiểu bảng điện `25.45` (Đầu tư giả lập, .claude/rules/money.md); mặc định `25,45` như trang cổ phiếu. */
@@ -43,13 +51,13 @@ export function LiveQuote({ rt, symbol, compact = false, board = false }: { rt: 
   const fmtP = board ? fmtBoardPrice : fmtPrice;
   const label = `Giá khớp ${fmtP(q.price)}${q.change != null ? `, ${changeText(q, fmtP).replace(/[▲▼] /, "")} so với tham chiếu` : ""}`;
 
+  // Bản gọn một dòng không xuống dòng (hẹp thì phần cuối bị khung cha cắt); badge Trực tiếp đặt riêng bằng `LiveBadge`
   if (compact) {
     return (
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 text-[13px]" aria-label={label} role="group">
+      <div className="flex items-baseline gap-x-3 text-[13px] whitespace-nowrap" aria-label={label} role="group">
         <span key={flash.key} className={cx("rounded px-1 font-mono text-lg font-semibold tabular-nums", t, flash.cls)}>{fmtP(q.price)}</span>
         <span className={cx("font-mono tabular-nums", t)}>{changeText(q, fmtP)}</span>
         <span className="text-muted">KL <span className="font-mono text-fg tabular-nums">{fmtVolume(q.volume)}</span></span>
-        <Badge rt={rt} q={q} />
       </div>
     );
   }
