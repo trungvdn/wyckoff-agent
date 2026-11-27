@@ -18,7 +18,7 @@ import re
 import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields, replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
@@ -123,6 +123,10 @@ MIGRATIONS = [
 # Nhân vật ở lễ trao giải (#86 bước 7b, docs/contests.md#nhân-vật): chỉ lưu lựa chọn (chỉ số màu, tên kiểu), không ảnh
 # hay thông tin cá nhân. Bảng màu và cách dựng 3D ở `web/lib/avatar.ts`; thêm lựa chọn thì sửa cả hai nơi.
 AVATAR_COLORS = {"skin": 4, "hair": 6, "cloth": 8}
+ROSTER_MAX = 60          # số người ghi danh hiện ở trang /giai-dau khi giải Sắp mở
+BOARD_PREVIEW = 10       # số dòng bảng xếp hạng rút gọn ở trang /giai-dau khi giải Đang diễn ra
+WARN_SESSIONS_LEFT = 5   # nhắc thiếu phiên có lệnh khi giải còn từ bấy nhiêu phiên trở xuống (session_warning)
+SESSION_CLOSE = time(15, 0)   # sau giờ này phiên hôm nay không còn tính là phiên còn lại để đặt lệnh
 AVATAR_KINDS = {"style": ("short", "bun", "long", "pony", "spiky"),
                 "outfit": ("ao", "vest", "aodai", "hoodie"),
                 "acc": ("none", "glasses", "bow", "hat", "crown")}
@@ -170,11 +174,11 @@ class ContestConfig:
     capital_vnd: int = 100_000_000           # vốn tài khoản giải, đồng, cấp một lần
     open_days_before: int = 7                # mở đăng ký trước phiên đầu, ngày
     late_join_sessions: int = 5              # vào muộn tới hết phiên thứ mấy
-    min_active_sessions: int = 5             # số phiên có lệnh khớp tối thiểu để nhận giải
+    min_active_sessions: int = 3             # số phiên có lệnh khớp tối thiểu để nhận giải (27/11/2026: 3, trước đó 5)
     top_n: int = 100                         # số dòng bảng xếp hạng
     percentile_min_entrants: int = 50        # từ bao nhiêu người thì hiện phân vị thay cho hạng
     freeze_sessions: int = 5                 # bảng xếp hạng công khai đóng băng bao nhiêu phiên cuối (0: tắt), #86 7c
-    prizes: tuple[Prize, ...] = (Prize(1, 1, "year", 365), Prize(2, 3, "month", 90), Prize(4, 10, "month", 30))
+    prizes: tuple[Prize, ...] = (Prize(1, 1, "year", 365), Prize(2, 3, "month", 90), Prize(4, 5, "month", 30))
     stable_prize: Prize | None = Prize(0, 0, "month", 30)   # giải Ổn định
     nickname_reserved: tuple[str, ...] = ("admin", "wyckoff")
     nickname_banned: tuple[str, ...] = ()
@@ -532,6 +536,12 @@ class ContestStore:
         assert prof is not None
         return prof
 
+    def nickname_locked(self, user: str, now: datetime) -> bool:
+        """Đã đổi biệt danh trong giải hiện hành (từ lúc mở đăng ký tới phiên cuối) nên chưa đổi lại được."""
+        prof = self.profile(user)
+        current = self._current_contest_id(now)
+        return bool(prof and current is not None and prof["changed_in"] is not None and int(prof["changed_in"]) == current)
+
     def hide_nickname(self, user: str, hidden: bool = True) -> bool:
         """Admin ẩn biệt danh vi phạm (hiện "Nhà đầu tư #<số>"); route ghi `admin_log`."""
         with self._connect(write=True) as c:
@@ -684,11 +694,16 @@ class ContestStore:
         n = rows[0].entrants if rows else 0
         show_pct = n >= self.cfg.percentile_min_entrants
 
+        prizes = self.row_prizes(ct, day, rows) if day is not None else {}
+        shown = [s.user_key for s in rows[:self.cfg.top_n]] + ([user] if user else [])
+        avs = self.avatars(shown)
+
         def view(s: Standing) -> dict[str, Any]:
             return {"rank": s.rank, "nickname": profs.get(s.user_key, "Nhà đầu tư"), "roi_pct": s.roi_pct,
                     "active_sessions": s.active_sessions,
                     "eligible_sessions": s.active_sessions >= self.cfg.min_active_sessions,
-                    "top_pct": s.top_pct if show_pct else None}
+                    "top_pct": s.top_pct if show_pct else None, "prize": prizes.get(s.user_key),
+                    "avatar": {k: avs[s.user_key][k] for k in AVATAR_COLORS} if s.user_key in avs else None}
 
         mine = next((s for s in rows if s.user_key == user), None) if user else None
         me = None
@@ -704,6 +719,26 @@ class ContestStore:
                       "eligible_sessions": latest.active_sessions >= self.cfg.min_active_sessions, "rank_frozen": True}
         return {"code": ct.code, "name": ct.name, "entrants": n, "rows": [view(s) for s in rows[:self.cfg.top_n]],
                 "me": me}
+
+    def row_prizes(self, ct: Contest, day: date, rows: list[Standing]) -> dict[str, dict[str, Any]]:
+        """Giải thưởng theo dòng của bảng phiên `day`. Bảng phiên cuối đã công khai của giải đã kết thúc (`projected`
+        False) và mọi bảng khác (dự kiến) đều tính bằng `pick_winners` theo cơ cấu hiện hành
+        (Top 5 và Giải Ổn định từ 27/11/2026, người dùng chọn hiển thị lại cả giải đã trao theo cơ cấu cũ): người chưa
+        đủ phiên có lệnh thì giải đôn xuống người kế tiếp; bảng phiên cuối đã công khai thì bỏ thêm người bị admin loại
+        (bảng dự kiến không xét để không lộ việc đó). Không xét điều kiện tài khoản. Chỉ để hiển thị: người thắng đã ghi
+        (`contest_prizes`), gói đã cộng, huy chương ở lễ không đổi. `medal`: cup, silver, bronze, honor."""
+        if not rows:
+            return {}
+        from wyckoff.ceremony_show import medal_kind
+        from wyckoff.contest_awards import prize_labels
+
+        final = bool(ct.closed_at) and day == ct.end_day and not self._is_frozen(ct)
+        disq = {e.user_key for e in self.entries(ct) if e.disqualified_reason} if final else set()
+        awards = pick_winners(rows, self.cfg, lambda s: None if s.active_sessions >= self.cfg.min_active_sessions
+                              and s.user_key not in disq else "không đủ điều kiện")
+        labels = prize_labels(awards)
+        return {a.user_key: {"kind": a.prize, "label": labels[a.user_key], "plan": a.plan, "days": a.days,
+                             "medal": medal_kind(labels[a.user_key]), "projected": not final} for a in awards}
 
     def history(self, code: str, user: str) -> list[dict[str, Any]]:
         """ROI và sụt giảm theo phiên của chính người dùng (chỉ người đó xem)."""
@@ -792,6 +827,29 @@ class ContestStore:
                 "top_pct": shown.top_pct if shown and shown.entrants >= self.cfg.percentile_min_entrants else None,
                 "rank_frozen": frozen}
 
+    def sessions_left(self, ct: Contest, now: datetime) -> int:
+        """Số phiên còn đặt lệnh được tới hết giải: tính cả hôm nay nếu là ngày giao dịch và chưa qua `SESSION_CLOSE`."""
+        local = now.astimezone(TZ)
+        start = max(local.date() + timedelta(days=1 if local.time() >= SESSION_CLOSE else 0), ct.start_day)
+        return sessions_between(start, ct.end_day, self.holidays)
+
+    def session_warning(self, ct: Contest, user: str, now: datetime) -> dict[str, Any] | None:
+        """Nhắc thiếu phiên có lệnh khớp, chỉ khi cần: giải Đang diễn ra, người dùng đang tham gia, còn không quá
+        `WARN_SESSIONS_LEFT` phiên mà chưa đủ `min_active_sessions`. Số phiên có lệnh theo phiên mới nhất đã xếp hạng
+        (chưa xếp thì 0). `reachable`: đặt lệnh khớp ở mọi phiên còn lại thì còn kịp đủ không. Không cần thì None."""
+        if ct.status(now) != "running":
+            return None
+        e = self.entry(ct.code, user)
+        if e is None or e.left_at is not None:
+            return None
+        latest = next((s for s in self.standings(ct.code) if s.user_key == user), None)
+        active = latest.active_sessions if latest else 0
+        need = self.cfg.min_active_sessions
+        left = self.sessions_left(ct, now)
+        if active >= need or left > WARN_SESSIONS_LEFT:
+            return None
+        return {"active_sessions": active, "required": need, "sessions_left": left, "reachable": active + left >= need}
+
     def overview(self, user: str, now: datetime) -> dict[str, Any]:
         """Danh sách giải cho trang `/giai-dau`: trạng thái, việc tham gia và dòng của mình. `menu`: hiện mục Giải đấu
         (có giải Sắp mở, Đang diễn ra, hoặc người dùng đã từng tham gia)."""
@@ -801,24 +859,68 @@ class ContestStore:
             joined = e is not None and e.left_at is None
             joined_any = joined_any or e is not None
             entrants = len([x for x in self.entries(ct) if x.left_at is None])
-            items.append({**self.contest_view(ct, now), "entrants": entrants, "joined": joined,
-                          "left": e is not None and e.left_at is not None,
-                          "me": self.my_line(ct, user) if e is not None else None})
+            item = {**self.contest_view(ct, now), "entrants": entrants, "joined": joined,
+                    "left": e is not None and e.left_at is not None,
+                    "me": self.my_line(ct, user) if e is not None else None}
+            if item["status"] == "upcoming":
+                item["roster"] = self.roster(ct, user)
+            elif item["status"] == "running":
+                item["board"] = self.board_preview(ct, user)
+                item["warning"] = self.session_warning(ct, user, now)
+            else:
+                item["champion"] = self.champion(ct)
+            items.append(item)
         active = any(x["status"] in ("upcoming", "running") for x in items)
         return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
                 "avatar": self.avatar(user),
                 "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
 
+    def roster(self, ct: Contest, user: str) -> list[dict[str, Any]]:
+        """Người đã ghi danh giải Sắp mở cho trang `/giai-dau`: chỉ tên công khai (bị ẩn thì "Nhà đầu tư #<số>") và màu
+        nhân vật (da, tóc, áo) để vẽ avatar 2D; không có tài khoản, ngày tham gia. Mình đứng đầu, rồi theo lúc ghi danh."""
+        users = [e.user_key for e in self.entries(ct) if e.left_at is None][:ROSTER_MAX]
+        names, avs = self.displays(users), self.avatars(users)
+        out = [{"nickname": names.get(u, "Nhà đầu tư"), "you": u == user,
+                "avatar": {k: avs[u][k] for k in AVATAR_COLORS} if u in avs else None} for u in users]
+        return sorted(out, key=lambda x: not x["you"])
+
+    def board_preview(self, ct: Contest, user: str) -> dict[str, Any]:
+        """Bảng xếp hạng rút gọn của giải Đang diễn ra: `board` cắt còn `BOARD_PREVIEW` dòng, kèm dòng của mình, phiên
+        đang hiện và đóng băng (cùng quy tắc với trang chi tiết)."""
+        b = self.board(ct.code, user)
+        vis = self.visible_day(ct.code)
+        return {"rows": b["rows"][:BOARD_PREVIEW], "me": b["me"], "as_of": vis.isoformat() if vis else None,
+                "frozen": self.frozen(ct.code)}
+
+    def champion(self, ct: Contest) -> dict[str, Any] | None:
+        """Quán quân và ROI cao nhất của giải đã qua, chỉ khi bảng đã công khai (không còn đóng băng). Quán quân là người
+        nhận giải Hạng 1 (có thể khác người ROI cao nhất khi người đó chưa đủ điều kiện); chưa có người thắng thì
+        `nickname` None. Chưa xếp phiên cuối hoặc đang đóng băng thì None."""
+        if self._is_frozen(ct):
+            return None
+        final = self.standings(ct.code, ct.end_day)
+        if not final:
+            return None
+        top = final[0]
+        first = min((p.award for p in self.prize_rows(ct.code) if p.award.prize == "rank"),
+                    key=lambda a: a.rank, default=None)
+        win = next((s for s in final if first is not None and s.user_key == first.user_key), None)
+        names = self.displays([top.user_key] + ([win.user_key] if win else []))
+        return {"nickname": names.get(win.user_key, "Nhà đầu tư") if win else None,
+                "roi_pct": win.roi_pct if win else None,
+                "top_roi_pct": top.roi_pct, "top_nickname": names.get(top.user_key, "Nhà đầu tư")}
+
     def accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
         """Tài khoản giải của người dùng cho ô chọn tài khoản ở Đầu tư giả lập (đã rời thì không có). `start_day`, `capital`
-        cho nhãn và thanh báo "Sắp diễn ra" khi giải chưa bắt đầu."""
+        cho nhãn và thanh báo "Sắp diễn ra" khi giải chưa bắt đầu; `warning`: nhắc thiếu phiên có lệnh (`session_warning`)."""
         out = []
         for ct in self.contests():
             e = self.entry(ct.code, user)
             if e is None or e.left_at is not None:
                 continue
             out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
-                        "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital})
+                        "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
+                        "warning": self.session_warning(ct, user, now)})
         return out
 
     # ------------------------------------------------------------------ hết giải

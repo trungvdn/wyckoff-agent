@@ -119,10 +119,19 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
     def upcoming(user: str, now: datetime) -> list[dict[str, Any]]:
         return [v for v in (ceremonies.view(c["code"], user, now) for c in ceremonies.upcoming(now)) if v]
 
+    def replayable(code: str, now: datetime) -> bool:
+        """Lễ của giải đã kết thúc (không hủy) nên trang lễ chạy được bản xem lại."""
+        cer = ceremonies.get(code)
+        return cer is not None and cer.status(now) == "ended"
+
     @r.get("/api/contests")
     def contests_overview() -> dict[str, Any]:
         user, now = current_user(), clock()
-        return {**store.overview(user, now), "rules_version": rules().version, "ceremonies": upcoming(user, now)}
+        out = store.overview(user, now)
+        for item in out["contests"]:     # giải đã qua: nút Xem lại lễ ở bảng Các mùa giải đã qua
+            if item["status"] in ("review", "awarded"):
+                item["ceremony_replay"] = replayable(item["code"], now)
+        return {**out, "rules_version": rules().version, "ceremonies": upcoming(user, now)}
 
     @r.get("/api/contests/rules")
     def contests_rules() -> dict[str, Any]:
@@ -143,7 +152,8 @@ def contest_router(*, store: ContestStore, shares: ShareStore, ceremonies: Cerem
     def contests_avatar() -> dict[str, Any]:
         user = current_user()
         return {"avatar": store.avatar(user), "profile": store.profile(user), "medals": store.medals(user),
-                "locked": bool(ceremonies.live_now(clock()))}
+                "locked": bool(ceremonies.live_now(clock())),
+                "nickname_locked": store.nickname_locked(user, clock())}   # đã đổi biệt danh trong giải này
 
     # Nhạc của lễ (#86 bước 7d): file admin đặt trong thư mục nhạc, chỉ tên có trong danh sách
     @r.get("/api/contests/ceremony/music/{name}")

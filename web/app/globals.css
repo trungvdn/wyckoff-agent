@@ -43,6 +43,16 @@
   --color-vol: #4A5866;
   --color-pending: #26323C;
   --color-range: #194747;
+  --color-medal-gold: #F5C04A;   /* giải đấu (#86): Hạng 1, cúp, vương miện ở bục vinh danh */
+  --color-medal-silver: #C5D0D8; /* giải đấu: Hạng 2 */
+  --color-medal-bronze: #D08A55; /* giải đấu: Hạng 3 */
+  --color-confetti-gold: #FBBF24;   /* pháo hoa giải đã trao thưởng (ContestConfetti): vàng */
+  --color-confetti-amber: #F59E0B;  /* pháo hoa: vàng đậm */
+  --color-confetti-teal: #10B981;   /* pháo hoa: xanh ngọc */
+  --color-confetti-silver: #E2E8F0; /* pháo hoa: bạc */
+  --color-stage-top: #0F172A;       /* sân khấu nhân vật 3D (AvatarStage): nền gradient tối, cả giao diện Sáng */
+  --color-stage-mid: #0D191E;
+  --color-stage-bottom: #020617;
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -127,6 +137,10 @@
     --color-vol: #B7C3CD;
     --color-pending: #DCE3E9;
     --color-range: #C9ECE8;
+    --color-medal-gold: #A86F06;
+    --color-medal-silver: #6B7A86;
+    --color-medal-bronze: #9A5A2C;
+    --color-confetti-silver: #94A3B8;
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;

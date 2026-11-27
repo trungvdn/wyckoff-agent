@@ -3,6 +3,7 @@
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { SessionWarning } from "@/components/contests/contestUi";
 import { LiveBadge, LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
@@ -383,6 +384,8 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
           </button>
         </div>
       )}
+      {/* Tài khoản giải sắp hết phiên mà chưa đủ phiên có lệnh khớp: nhắc ngay trên hàng KPI; đủ rồi thì không có gì */}
+      {d.contest && !d.contest.closed && <SessionWarning w={d.contest.warning} />}
       <div aria-busy={switching} className={cx("grid grid-cols-2 gap-3 transition-opacity duration-150 wide:grid-cols-5", switching && "opacity-60")}>
         <Stat label="Tổng tài sản" value={fmtMoney(d.total)} sub={`Vốn ${fmtMoney(d.capital)}`} />
         <Stat label="Lãi lỗ so với vốn" value={fmtMoney(d.pnl_vnd, true)} sub={pctOf(d.pnl_pct)} tone={tone(d.pnl_vnd)} subTone={tone(d.pnl_vnd)} />

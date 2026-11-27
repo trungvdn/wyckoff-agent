@@ -2068,6 +2068,8 @@ export interface PaperAccountOption {
   end_day: string;
   /** Vốn cấp cho mỗi người, đồng */
   capital: number;
+  /** Nhắc thiếu phiên có lệnh khớp; null khi không cần */
+  warning?: ContestSessionWarning | null;
 }
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */
@@ -2208,8 +2210,48 @@ export interface ContestInfo {
 export interface ContestPrize { label: string; plan: string; days: number }
 export interface ContestProfile { id: number; nickname: string; hidden: boolean; display: string }
 
+/** Người đã ghi danh giải Sắp mở: tên công khai, màu nhân vật (null là chưa tạo, giao diện dùng nhân vật mặc định) */
+export interface ContestRosterItem { nickname: string; you: boolean; avatar: Pick<Avatar, "skin" | "hair" | "cloth"> | null }
+
+/** Bảng rút gọn của giải Đang diễn ra ở trang /giai-dau: top 10 và dòng của mình, cùng quy tắc đóng băng với trang chi tiết */
+export interface ContestBoardPreview {
+  rows: ContestRow[];
+  me: ContestDetail["me"];
+  as_of: string | null;
+  frozen: ContestFrozen | null;
+}
+
+/** Giải đã qua, bảng đã công khai: quán quân (người nhận giải Hạng 1, null khi chưa có) và ROI cao nhất của phiên cuối */
+export interface ContestChampion { nickname: string | null; roi_pct: number | null; top_nickname: string; top_roi_pct: number }
+
+export interface ContestOverviewItem extends ContestInfo {
+  me: ContestMine | null;
+  /** Chỉ giải Sắp mở */
+  roster?: ContestRosterItem[];
+  /** Chỉ giải Đang diễn ra */
+  board?: ContestBoardPreview;
+  /** Chỉ giải đã qua; null khi đang đóng băng hoặc chưa xếp phiên cuối */
+  champion?: ContestChampion | null;
+  /** Chỉ giải Đang diễn ra; null khi không cần nhắc */
+  warning?: ContestSessionWarning | null;
+  /** Chỉ giải đã qua: lễ trao giải đã kết thúc (không hủy) nên xem lại được */
+  ceremony_replay?: boolean;
+}
+
+/** Nhắc thiếu phiên có lệnh khớp (`ContestStore.session_warning`): chỉ có khi giải Đang diễn ra còn không quá 5 phiên mà
+ *  người tham gia chưa đủ số phiên tối thiểu */
+export interface ContestSessionWarning {
+  /** Số phiên có lệnh khớp tới phiên mới nhất đã xếp hạng */
+  active_sessions: number;
+  required: number;
+  /** Phiên còn đặt lệnh được, tính cả hôm nay nếu chưa qua 15:00 */
+  sessions_left: number;
+  /** Có lệnh khớp ở mọi phiên còn lại thì còn kịp đủ không */
+  reachable: boolean;
+}
+
 export interface ContestsOverview {
-  contests: (ContestInfo & { me: ContestMine | null })[];
+  contests: ContestOverviewItem[];
   /** Hiện mục menu Giải đấu */
   menu: boolean;
   profile: ContestProfile | null;
@@ -2223,6 +2265,18 @@ export interface ContestsOverview {
 }
 
 /** Một dòng bảng xếp hạng: không có tổng tài sản, mã, lệnh */
+/** Giải thưởng theo dòng: người thắng đã ghi (bảng phiên cuối đã công khai) hoặc dự kiến (`projected`) theo số phiên có
+ *  lệnh, giải đôn xuống người kế tiếp khi người xếp trên chưa đủ điều kiện */
+export interface ContestRowPrize {
+  kind: "rank" | "stable";
+  /** "Hạng 1", "Hạng 2"... theo thứ tự nhận giải, hoặc "Giải Ổn định" */
+  label: string;
+  plan: string;
+  days: number;
+  medal: MedalKind;
+  projected: boolean;
+}
+
 export interface ContestRow {
   rank: number;
   nickname: string;
@@ -2230,6 +2284,9 @@ export interface ContestRow {
   active_sessions: number;
   eligible_sessions: boolean;
   top_pct: number | null;
+  prize?: ContestRowPrize | null;
+  /** Màu nhân vật; null là chưa tạo */
+  avatar?: Pick<Avatar, "skin" | "hair" | "cloth"> | null;
 }
 
 export interface ContestDetail extends ContestInfo {

@@ -169,8 +169,10 @@ def test_le_dang_dien_ra_khoa_nhan_vat_toi_doan_bang_chung_cuoc_thi_cong_bo(tmp_
     T["now"] = datetime(2027, 1, 3, 20, 2, 15, tzinfo=TZ)                       # 2 giải: bảng ở giây 130
     d = minh.get("/api/contests/2026-12").json()
     assert d["ceremony"]["status"] == "live" and d["frozen"] is None and d["as_of"] == "2026-12-31"
+    assert minh.get("/api/contests").json()["contests"][0]["ceremony_replay"] is False     # đang diễn ra
     T["now"] = datetime(2027, 1, 3, 21, 0, tzinfo=TZ)
     assert minh.get("/api/contests/2026-12").json()["ceremony"]["status"] == "ended"
+    assert minh.get("/api/contests").json()["contests"][0]["ceremony_replay"] is True      # xem lại được
     assert minh.put("/api/contests/avatar", json=AV).status_code == 200
     assert admin.put("/api/admin/contests/2026-12/ceremony", json=CER).status_code == 422          # lễ đã diễn ra
 
@@ -182,6 +184,7 @@ def test_huy_le_va_dat_lai(tmp_path, db_url):
     rv = admin.post("/api/admin/contests/2026-12/ceremony/cancel", json=C).json()
     assert rv["ceremony"]["status"] == "canceled"
     assert lan.get("/api/contests").json()["ceremonies"] == []
+    assert lan.get("/api/contests").json()["contests"][0]["ceremony_replay"] is False      # lễ hủy: không xem lại
     assert admin.post("/api/admin/contests/2026-12/ceremony/cancel", json=C).status_code == 409
     assert admin.put("/api/admin/contests/2026-12/ceremony", json=CER).json()["ceremony"]["status"] == "scheduled"
 

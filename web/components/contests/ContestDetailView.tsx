@@ -8,31 +8,106 @@ import { useState } from "react";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { leaveContest } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2 } from "@/lib/format";
 import { CONTESTS_HREF, CONTEST_RULES_HREF, PAPER_HREF, paperHref } from "@/lib/market";
-import type { ContestDetail, ContestRow } from "@/lib/types";
-
-type BoardLine = Omit<ContestRow, "rank"> & { rank: number | null; rank_frozen?: boolean };
-import { StatusPill, ghostLink, prizeText, primaryLink, roiTone } from "./ContestsView";
+import type { ContestDetail, ContestPrize, ContestRow, MedalKind } from "@/lib/types";
+import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
+import { ContestConfetti } from "./ContestConfetti";
+import { CeremonyReplayCard } from "./CeremonyReplay";
+import { BoardHead, BoardRow, MEDAL_TONE, MedalIcon, StatusPill, ghostLink, prizeText, primaryLink, roiTone } from "./contestUi";
 import { JoinContestButton } from "./JoinContest";
 import { ShareCards } from "./ShareCards";
 
-function BoardRow({ row, me }: { row: BoardLine; me?: boolean }) {
+const PODIUM_MEDAL: MedalKind[] = ["cup", "silver", "bronze"];
+
+/** Nhãn trên thẻ bục vinh danh: chưa đủ điều kiện, Quán quân (giải Hạng 1 đã ghi) / Dẫn đầu (dự kiến), hoặc tên giải. */
+function podiumBadge(r: ContestRow): { text: string; cls: string } | null {
+  if (!r.eligible_sessions) return { text: "Chưa đủ ĐK", cls: "border-event/30 bg-event-soft text-event" };
+  const p = r.prize;
+  if (!p) return null;
+  const cls = cx("bg-bg/60", MEDAL_TONE[p.medal].border, MEDAL_TONE[p.medal].text);
+  if (p.medal === "cup") return { text: p.projected ? "Dẫn đầu" : "Quán quân", cls };
+  const name = p.medal === "silver" ? "Á quân" : p.medal === "bronze" ? "Hạng ba" : p.label;
+  return { text: `${name}${p.projected ? " · dự kiến" : ""}`, cls };
+}
+
+/** Bục vinh danh Top 3: Hạng 1 ở giữa, nhô cao; Hạng 2 bên trái, Hạng 3 bên phải (điện thoại: xếp dọc 1, 2, 3). */
+function Podium({ rows }: { rows: ContestRow[] }) {
+  const top = rows.slice(0, 3);
+  if (top.length === 0) return null;
+  const order = ["sm:order-2", "sm:order-1", "sm:order-3"];
   return (
-    <tr className={cx("border-t border-line", me && "bg-raised")} aria-current={me ? "true" : undefined}>
-      <td className="py-2 pr-3 font-mono tabular-nums">{fmtInt(row.rank)}</td>
-      <td className="py-2 pr-3 font-medium break-all">
-        {row.nickname}
-        {me && <span className="text-muted"> (bạn{row.top_pct != null ? ` · top ${fmtInt(row.top_pct)}%` : ""}{row.rank_frozen ? " · ROI mới nhất" : ""})</span>}
-      </td>
-      <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", roiTone(row.roi_pct))}>{fmtPct2(row.roi_pct)}</td>
-      <td className="py-2 text-right">
-        <span className="font-mono tabular-nums">{fmtInt(row.active_sessions)}</span>
-        {!row.eligible_sessions && <span className="ml-1.5 rounded-md bg-event-soft px-1.5 py-0.5 text-[11px] whitespace-nowrap text-event max-sm:block max-sm:mt-0.5 max-sm:w-fit max-sm:ml-auto">Chưa đủ ĐK</span>}
-      </td>
-    </tr>
+    <ol id="contest-podium" aria-label="Top 3" className="m-0 grid list-none grid-cols-1 items-end gap-3 p-0 sm:grid-cols-3">
+      {top.map((r, i) => {
+        const tone = MEDAL_TONE[PODIUM_MEDAL[i]];
+        const badge = podiumBadge(r);
+        return (
+          // Điện thoại: một hàng ngang (huy chương, avatar, tên, ROI); từ sm: thẻ dọc căn giữa
+          <li key={r.rank} className={cx("relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border bg-linear-to-r to-surface px-3 py-3 sm:flex-col sm:gap-1.5 sm:bg-linear-to-b sm:text-center",
+            tone.border, tone.from, order[i], i === 0 ? "shadow-lg sm:pt-8 sm:pb-7" : "sm:py-4")}>
+            <MedalIcon medal={PODIUM_MEDAL[i]} className={i === 0 ? "size-6 sm:size-7" : "size-5"} />
+            <AvatarBadge avatar={r.avatar} seed={r.nickname} size={i === 0 ? 56 : 44} className="max-sm:size-10" />
+            <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:items-center sm:gap-1.5">
+              <p className="m-0 text-xs text-muted">Hạng {fmtInt(r.rank)} · {fmtInt(r.active_sessions)} phiên<span className="max-sm:hidden"> có lệnh</span></p>
+              <p className="m-0 w-full truncate text-sm font-semibold">{r.nickname}</p>
+              {badge && <span className={cx("w-fit rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap sm:order-last", badge.cls)}>{badge.text}</span>}
+              <p className={cx("m-0 font-mono font-semibold tabular-nums max-sm:hidden", i === 0 ? "text-2xl" : "text-xl", roiTone(r.roi_pct))}>{fmtPct2(r.roi_pct)}</p>
+            </div>
+            <p className={cx("m-0 font-mono text-lg font-semibold tabular-nums sm:hidden", roiTone(r.roi_pct))}>{fmtPct2(r.roi_pct)}</p>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Thanh "Vị trí của bạn" phía trên bảng xếp hạng (chỉ khi đã tham gia): hạng, ROI, số phiên có lệnh, giải thưởng. */
+function MyPosition({ d }: { d: ContestDetail }) {
+  const me = d.me;
+  const item = (label: string, value: React.ReactNode, tone?: string) => (
+    <div className="min-w-0">
+      <p className="m-0 text-xs text-muted">{label}</p>
+      <p className={cx("m-0 font-mono text-base font-semibold tabular-nums sm:text-lg", tone)}>{value}</p>
+    </div>
+  );
+  return (
+    <section aria-labelledby="contest-me-h"
+      className="flex flex-wrap items-center gap-x-6 gap-y-3 rounded-xl border border-pos/30 border-l-4 border-l-pos bg-pos/10 px-4 py-3">
+      <h2 id="contest-me-h" className="m-0 flex items-center gap-2 text-sm font-semibold">
+        <span className="rounded-full bg-pos px-1.5 py-px text-[11px] leading-4 text-on-pos">Bạn</span>
+        Vị trí của bạn
+      </h2>
+      {me == null ? (
+        <p className="m-0 text-sm text-muted">Có sau phiên đầu tiên được xếp hạng.</p>
+      ) : (
+        <div className="grid flex-1 grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
+          {item(me.rank_frozen ? "Hạng (trước đóng băng)" : "Hạng",
+            me.rank == null ? "Chờ công bố" : <>{fmtInt(me.rank)}<span className="text-sm font-normal text-muted">/{fmtInt(d.entrants)}{me.top_pct != null ? ` · top ${fmtInt(me.top_pct)}%` : ""}</span></>)}
+          {item("ROI", fmtPct2(me.roi_pct), roiTone(me.roi_pct))}
+          {item("Phiên có lệnh", <>{fmtInt(me.active_sessions)}<span className="text-sm font-normal text-muted">/{fmtInt(d.min_active_sessions)}</span></>,
+            me.eligible_sessions ? undefined : "text-event")}
+          {item("Giải thưởng", me.prize
+            ? <span className="inline-flex items-center gap-1.5 font-sans text-sm"><MedalIcon medal={me.prize.medal} stable={me.prize.kind === "stable"} className="size-4" />{prizeText(me.prize)}{me.prize.projected && <span className="font-normal text-muted">· dự kiến</span>}</span>
+            : <span className="font-sans text-sm font-normal text-muted">{me.eligible_sessions ? "Chưa trong nhóm nhận giải" : "Chưa đủ ĐK"}</span>)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Thẻ nhỏ của một hạng mục giải thưởng: huy chương vàng, bạc, đồng theo thứ tự, Giải Ổn định màu xanh ngọc */
+function PrizeTile({ p, i }: { p: ContestPrize; i: number }) {
+  const stable = p.label === "Giải Ổn định";
+  const medal: MedalKind = stable ? "honor" : PODIUM_MEDAL[i] ?? "honor";
+  return (
+    <li className="flex items-center gap-3 rounded-lg border border-fg/10 bg-bg/60 px-3 py-2.5">
+      <MedalIcon medal={medal} stable={stable} className="size-5" />
+      <span className="min-w-0 flex-1 text-sm font-medium">{p.label}</span>
+      <span className="text-right text-sm text-fg-2">{prizeText(p)}</span>
+    </li>
   );
 }
 
@@ -68,6 +143,8 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
   // Đóng băng: dòng của mình luôn tách riêng (ROI mới nhất, khác phiên của bảng)
   const meInTop = d.me != null && !d.me.rank_frozen && d.rows.some((r) => r.rank === d.me?.rank && r.nickname === d.me?.nickname);
   const active = d.status === "running" || d.status === "upcoming";
+  // Thanh ROI sau số: tỷ lệ theo |ROI| lớn nhất của bảng đang hiện (kể cả dòng của mình)
+  const maxAbs = Math.max(0, ...d.rows.map((r) => Math.abs(r.roi_pct)), d.me ? Math.abs(d.me.roi_pct) : 0);
 
   async function leave() {
     setError(null);
@@ -99,9 +176,20 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
       </div>
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
       {d.ceremony && (d.ceremony.status === "scheduled" || d.ceremony.status === "live") && <CeremonyBanner c={d.ceremony} />}
+      {d.ceremony?.status === "ended" && <CeremonyReplayCard c={d.ceremony} />}
+      {d.joined && <MyPosition d={d} />}
       <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_340px]">
         <Card labelledBy="contest-board-h">
-          <Eyebrow id="contest-board-h">Bảng xếp hạng</Eyebrow>
+          <span className="flex items-center gap-1">
+            <Eyebrow id="contest-board-h">Bảng xếp hạng</Eyebrow>
+            <HelpTip term="Bảng xếp hạng">
+              Bằng ROI thì mức sụt giảm lớn nhất thấp hơn đứng trên. Chưa đủ ĐK: chưa có lệnh khớp trong {fmtInt(d.min_active_sessions)} phiên,
+              vẫn có hạng nhưng chưa nhận giải; giải đôn cho người kế tiếp đủ điều kiện. Giải thưởng ghi &quot;dự kiến&quot; khi giải chưa
+              kết thúc, chưa xét điều kiện tài khoản và kiểm tra lịch sử lệnh của người vận hành.
+            </HelpTip>
+          </span>
+          <Podium rows={d.rows} />
+          {d.status === "awarded" && d.rows.length > 0 && <ContestConfetti targetId="contest-podium" />}
           {d.frozen && (
             <p role="note" className="m-0 rounded-lg bg-event-soft px-3 py-2 text-sm text-event">
               Đóng băng từ phiên {fmtDate(d.frozen.from_day)} tới lễ trao giải
@@ -112,31 +200,20 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
             <p className="m-0 text-sm text-muted">{d.frozen ? "Bảng xếp hạng công bố ở lễ trao giải." : "Bảng xếp hạng có sau phiên đầu tiên của giải."}</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full table-fixed border-collapse text-sm">
-                <colgroup><col className="w-[13%]" /><col className="w-[41%]" /><col className="w-[21%]" /><col className="w-[25%]" /></colgroup>
-                <thead>
-                  <tr className="text-left text-xs text-muted">
-                    <th className="py-2 pr-3 font-medium">Hạng</th>
-                    <th className="py-2 pr-3 font-medium">Biệt danh</th>
-                    <th className="py-2 pr-3 text-right font-medium">ROI</th>
-                    <th className="py-2 text-right font-medium"><span className="sm:hidden">Phiên</span><span className="max-sm:hidden">Phiên có lệnh</span></th>
-                  </tr>
-                </thead>
+              <table className="w-full min-w-[560px] table-fixed border-collapse text-sm">
+                <BoardHead withPrize />
                 <tbody>
-                  {d.rows.map((r) => <BoardRow key={r.rank} row={r} me={meInTop && r.rank === d.me?.rank} />)}
+                  {d.rows.map((r) => <BoardRow key={r.rank} row={r} me={meInTop && r.rank === d.me?.rank} maxAbs={maxAbs} withPrize />)}
                   {d.me && !meInTop && (
                     <>
-                      {d.rows.length > 0 && <tr className="border-t border-line"><td colSpan={4} className="py-1 text-muted">…</td></tr>}
-                      <BoardRow row={d.me} me />
+                      {d.rows.length > 0 && <tr className="border-t border-line"><td colSpan={5} className="py-1 text-muted">…</td></tr>}
+                      <BoardRow row={d.me} me maxAbs={maxAbs} withPrize />
                     </>
                   )}
                 </tbody>
               </table>
             </div>
           )}
-          <p className="m-0 text-xs text-muted">
-            Bằng ROI thì mức sụt giảm lớn nhất thấp hơn đứng trên. Chưa đủ ĐK: chưa có lệnh khớp trong {fmtInt(d.min_active_sessions)} phiên, vẫn có hạng nhưng chưa nhận giải.
-          </p>
         </Card>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           {d.joined && (
@@ -152,10 +229,8 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
           {d.joined && d.me && d.me.rank != null && d.as_of && <ShareCards code={d.code} asOf={d.as_of} cards={d.shares} />}
           <Card labelledBy="contest-prizes-h">
             <Eyebrow id="contest-prizes-h">Giải thưởng</Eyebrow>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-sm">
-              {d.prizes.map((p) => (
-                <li key={p.label} className="flex justify-between gap-3"><span>{p.label}</span><span className="text-fg-2">{prizeText(p)}</span></li>
-              ))}
+            <ul className="m-0 flex list-none flex-col gap-2 p-0">
+              {d.prizes.map((p, i) => <PrizeTile key={p.label} p={p} i={i} />)}
             </ul>
             <p className="m-0 text-xs text-muted">Thời hạn dùng gói dịch vụ, không quy đổi ra tiền. Người vận hành kiểm tra lịch sử lệnh trước khi trao.</p>
           </Card>

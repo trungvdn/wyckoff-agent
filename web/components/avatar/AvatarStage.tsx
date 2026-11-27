@@ -51,7 +51,7 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
       if (stop) return;
       let renderer: InstanceType<Three["WebGLRenderer"]>;
       try {
-        renderer = new T.WebGLRenderer({ antialias: true });
+        renderer = new T.WebGLRenderer({ antialias: true, alpha: true }); // nền trong suốt: gradient của khung
       } catch {
         setFailed(true); // máy không có WebGL
         return;
@@ -65,19 +65,18 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
       el.appendChild(renderer.domElement);
 
       const scene = new T.Scene();
-      scene.background = new T.Color(0x2a1248);
       const cam = new T.PerspectiveCamera(36, el.clientWidth / height, 0.1, 50);
       cam.position.set(0, 1.5, 5.2);
       cam.lookAt(0, 1.05, 0);
-      scene.add(new T.HemisphereLight(0xfff3e0, 0x3a2050, 2.2));
+      scene.add(new T.HemisphereLight(0xfff3e0, 0x0d191e, 2.2));
       const key = new T.DirectionalLight(0xffffff, 1.8);
       key.position.set(3, 5, 4);
       scene.add(key);
-      const rim = new T.PointLight(0xff8ac6, 6, 10);
+      const rim = new T.PointLight(0x5eead4, 6, 10);
       rim.position.set(-2, 2, -2);
       scene.add(rim);
       const disc = new T.Mesh(new T.CylinderGeometry(1.3, 1.4, 0.18, 48),
-        new T.MeshStandardMaterial({ color: 0x7c4dff, emissive: 0x7c4dff, emissiveIntensity: 0.2 }));
+        new T.MeshStandardMaterial({ color: 0x134e4a, emissive: 0x10b981, emissiveIntensity: 0.15 }));
       disc.position.y = -0.09;
       scene.add(disc);
       const ring = new T.Mesh(new T.TorusGeometry(1.35, 0.03, 8, 64), new T.MeshBasicMaterial({ color: 0xffc43d }));
@@ -169,7 +168,7 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
       ref={wrap}
       role="img"
       aria-label={`Xem trước nhân vật của ${name}. Kéo để xoay.`}
-      className="relative w-full overflow-hidden rounded-xl bg-sunken"
+      className="relative w-full overflow-hidden rounded-xl bg-linear-to-b from-stage-top via-stage-mid to-stage-bottom"
       style={{ height }}
     >
       {!ready && !failed && <p className="absolute inset-0 m-0 grid place-items-center text-sm text-muted">Đang dựng nhân vật…</p>}
