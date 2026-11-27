@@ -52,7 +52,9 @@ def test_bu_tien_khi_cache_ha_gia_phien_truoc(store):
     assert res[0].amount_vnd == 2_700_000
     rows = store.ledger()
     assert rows[-1] == {"at": "2026-11-25T15:00:00+07:00", "kind": "rights", "amount": 2_700_000, "order_id": None,
-                        "fill_id": None}
+                        "fill_id": None, "symbol": "HPG", "side": None, "quantity": None, "price": None}
+    bought = next(r for r in rows if r["kind"] == "buy")   # dòng của lần khớp kèm mã, chiều, KL, giá cho cột Chi tiết
+    assert (bought["symbol"], bought["side"], bought["quantity"]) == ("HPG", "buy", 1_000) and bought["price"] > 0
     bal = store.balance(at(EX, 17, 0))
     assert bal.cash == 100_000_000 - 27_040_500 + 2_700_000
     assert bal.positions["HPG"].cost_vnd == 27_040_500 - 2_700_000      # lãi lỗ chưa chốt không lệch vì quyền

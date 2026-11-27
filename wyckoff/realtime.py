@@ -256,6 +256,10 @@ def _today(x: Any, today: date) -> Any:
     return x if x is not None and x.day == today else None
 
 
+# Phần bước giá của `depth_view` lưu làm ảnh chụp cuối phiên (#89): mức giá, dư mua bán, giá, giao dịch, nước ngoài
+SNAPSHOT_KEYS = ("updated", "exchange", "ref", "ceiling", "floor", "bid", "offer", "total_bid", "total_offer",
+                 "totals_from_levels", "trade", "foreign")
+
 TAPE_MAX = 2000         # số lệnh khớp gần nhất giữ trong RAM cho mỗi mã
 TAPE_SHOW = 50          # số lệnh khớp trả cho giao diện
 
@@ -457,6 +461,7 @@ class RealtimeHub:
         self.recorded: list[tuple[str, Trade]] = []
         self.on_trade: Callable[[str, Trade], None] | None = None
         self._primed: set[tuple[str, date]] = set()
+        self._info_tried: set[tuple[str, date]] = set()   # (mã, ngày) đã hỏi secdef qua `fill_info`
         self._task: asyncio.Task[None] | None = None
 
     def __repr__(self) -> str:   # không in khóa
@@ -492,6 +497,18 @@ class RealtimeHub:
         return depth_view(self.books.get(symbol), self.trades.get(symbol), self.foreigns.get(symbol),
                           self.info.get(symbol), self.candles.get(symbol), self.now(), self.tapes.get(symbol))
 
+    def snapshots(self) -> list[tuple[str, date, str, dict[str, Any]]]:
+        """Ảnh chụp Bước giá hôm nay của mọi mã có bước giá hoặc lệnh khớp trong RAM, để `TickRecorder` lưu cuối phiên:
+        `(mã, ngày, giờ cập nhật, phần bước giá của depth_view)`, không có phần lệnh khớp (đã ở `realtime_ticks`)."""
+        out = []
+        for s in set(self.books) | set(self.trades):
+            view = self.depth(s)
+            if not view["updated"] or (not view["bid"] and not view["offer"] and view["trade"] is None):
+                continue
+            data = {k: v for k, v in view.items() if k in SNAPSHOT_KEYS}
+            out.append((s, datetime.fromisoformat(view["updated"]).date(), view["updated"], data))
+        return out
+
     def quote(self, symbol: str) -> dict[str, Any] | None:
         return quote_view(self.trades.get(symbol), self.candles.get(symbol), self.info.get(symbol), self.now())
 
@@ -510,6 +527,21 @@ class RealtimeHub:
         if status != 200:
             raise RuntimeError(f"DNSE trả {status} cho {path}")
         return json.loads(body or b"null")
+
+    def fill_info(self) -> int:
+        """Giá tham chiếu, trần, sàn hôm nay cho mã có lệnh khớp hôm nay mà chưa ai mở Bước giá (#89): mã chỉ được nghe
+        cả phiên (`tape_symbols`) không qua `prime`, thiếu tham chiếu thì cột +/-, màu giá và ảnh chụp cuối phiên trống.
+        Mỗi mã hỏi `secdef` tối đa một lần mỗi ngày, lỗi thì bỏ qua. Trả số mã đã hỏi."""
+        today = self.now().astimezone(TZ).date()
+        todo = [s for s, t in list(self.trades.items())
+                if t.day == today and (s, today) not in self._primed and (s, today) not in self._info_tried]
+        for s in todo:
+            self._info_tried.add((s, today))
+            try:
+                self.info[s] = parse_secdef(self._get(f"/price/{urllib.parse.quote(s, safe='')}/secdef"))
+            except Exception as exc:   # noqa: BLE001 - để trống tham chiếu, giao diện hiện màu trung tính
+                logger.warning("Không lấy được secdef %s: %s", s, exc)
+        return len(todo)
 
     def prime(self, symbol: str) -> None:
         """Ảnh chụp lúc bắt đầu xem mã: giá tham chiếu và nến hôm nay gộp từ nến 1 phút. Lỗi thì ghi log, chờ luồng."""

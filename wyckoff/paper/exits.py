@@ -11,7 +11,7 @@ from typing import Any, Callable
 
 from wyckoff.forward_test import LOOKBACK, PRICE_KINDS, _exit_state
 from wyckoff.paper.store import PaperStore, Position
-from wyckoff.portfolio import Holding, Rule, evaluate_rule, rule_label
+from wyckoff.portfolio import NEAR_RULE_PCT, Holding, Rule, evaluate_rule, rule_label
 
 NO_EXIT = {"profit": {"ready": False, "near": False}, "loss": {"ready": False, "near": False}}
 
@@ -44,6 +44,49 @@ def rule_rows(pos: Position | None, rules: list[Rule], bars: list[dict[str, Any]
     for row in rows:
         row["in_ready"] = row["met"] and exit_[row["side"]]["ready"]
     return {"rules": rows, "exit": exit_, "as_of": bars[-1]["t"][:10], "held": True}
+
+
+# Xem trước khi chưa giữ mã: loại theo đường giá chỉ cần chuỗi giá; loại theo giá vốn tính như mua ở giá đóng cửa gần nhất;
+# loại còn lại cần ngày mua thật nên chỉ ghi chú
+LINE_KINDS = {"close_below", "below_sma_fast", "below_sma_slow", "below_sma_n", "below_ema_fast", "below_ema_slow"}
+ASSUMED_COST_KINDS = {"loss_pct", "profit_pct", "pl_below"}
+
+
+def preview_row(pos: Position | None, rule: Rule, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
+                sma_periods: tuple[int, int]) -> dict[str, Any]:
+    """Trạng thái của một quy tắc chưa lưu trên mã của tài khoản ảo, tại phiên cuối có trong cache. Đang giữ (và đã có
+    phiên từ ngày mua) thì theo giá vốn, ngày mua thật như `rule_rows`. Chưa giữ: `assumed_cost` là giá đóng cửa gần nhất
+    khi loại quy tắc theo giá vốn; loại cần ngày mua thì chỉ có `note`. `close` (giá đóng cửa phiên cuối) và `near_pct` để
+    hộp thêm quy tắc tính lại ngay ở trình duyệt khi chỉ đổi mức % (`preview_extra`). Không lưu gì."""
+    return {**_preview_row(pos, rule, bars, catalog, sma_periods), **preview_extra(bars)}
+
+
+def preview_extra(bars: list[dict[str, Any]]) -> dict[str, Any]:
+    """Trường thêm của kết quả xem trước, dùng chung với `/api/rules/preview` của Nắm giữ."""
+    return {"close": bars[-1]["c"] if bars else None, "near_pct": NEAR_RULE_PCT}
+
+
+def _preview_row(pos: Position | None, rule: Rule, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
+                 sma_periods: tuple[int, int]) -> dict[str, Any]:
+    if not bars:
+        raise ValueError("Chưa có dữ liệu giá của mã này.")
+    held = pos is not None and pos.quantity > 0 and pos.opened is not None and pos.avg_cost_k is not None
+    s = _start(bars, pos.opened) if held else None   # type: ignore[union-attr]
+    last = bars[-1]
+    if held and s is not None:
+        assert pos is not None and pos.avg_cost_k is not None and pos.opened is not None
+        h = Holding(pos.symbol, pos.quantity, pos.avg_cost_k, pos.opened)
+        out = evaluate_rule(rule, h, {"bars": bars[max(0, s - LOOKBACK):]}, None, catalog, sma_periods)
+        return {**out, "held": True, "assumed_cost": None, "cost": pos.avg_cost_k, "as_of": last["t"][:10]}
+    cost = pos.avg_cost_k if held and pos is not None and pos.avg_cost_k is not None else last["c"]
+    h = Holding(rule.symbol, 100, cost, last["t"][:10])
+    out = evaluate_rule(rule, h, {"bars": bars[-(LOOKBACK + 1):]}, None, catalog, sma_periods)
+    if rule.kind in ASSUMED_COST_KINDS:
+        return {**out, "held": held, "assumed_cost": None if held else cost, "cost": cost, "as_of": last["t"][:10]}
+    if rule.kind in LINE_KINDS:
+        return {**out, "held": held, "assumed_cost": None, "as_of": last["t"][:10]}
+    return {**out, "held": held, "assumed_cost": None, "as_of": last["t"][:10], "met": False, "near": False,
+            "threshold": None, "note": f"Chưa giữ {rule.symbol}: quy tắc này tính từ ngày mua, có mức kích hoạt sau khi lệnh mua khớp"}
 
 
 def price_catalog(catalog: list[dict[str, Any]]) -> list[dict[str, Any]]:

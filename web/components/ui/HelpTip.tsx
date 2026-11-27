@@ -1,10 +1,14 @@
 "use client";
 
 // Dấu (?) giải thích thuật ngữ: rê chuột hoặc bấm để mở (dùng được trên điện thoại), Esc hoặc bấm ra ngoài để đóng.
+import { HelpCircle } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cx } from "./Card";
 
-export function HelpTip({ term, children, className }: { term: string; children: React.ReactNode; className?: string }) {
+/** `icon`: nút là icon HelpCircle (cạnh tiêu đề trang) thay cho chấm tròn (?) nhỏ cạnh nhãn, tooltip rộng hơn. */
+export function HelpTip({ term, children, className, icon = false }: {
+  term: string; children: React.ReactNode; className?: string; icon?: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const id = useId();
@@ -36,13 +40,16 @@ export function HelpTip({ term, children, className }: { term: string; children:
           setPinned(!pinned);
           setOpen(!pinned);
         }}
-        className="inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-muted hover:border-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
+        className={icon
+          ? "inline-flex cursor-pointer items-center justify-center rounded-full text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
+          : "inline-flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-muted hover:border-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"}
       >
-        ?
+        {icon ? <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={1.75} /> : "?"}
       </button>
       {open && (
         <span id={id} role="tooltip"
-          className="absolute top-5 left-1/2 z-30 w-60 max-w-[80vw] -translate-x-1/2 rounded-lg border border-line-strong bg-raised px-3 py-2 text-left text-xs leading-relaxed font-normal text-fg-2 normal-case shadow-lg">
+          className={cx("absolute z-30 max-w-[80vw] rounded-lg border border-line-strong bg-raised px-3 py-2 text-left text-xs leading-relaxed font-normal text-fg-2 normal-case shadow-lg",
+            icon ? "top-7 left-0 w-80" : "top-5 left-1/2 w-60 -translate-x-1/2")}>
           <span className="mb-0.5 block font-semibold text-fg">{term}</span>
           {children}
         </span>

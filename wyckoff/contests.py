@@ -810,14 +810,15 @@ class ContestStore:
                 "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
 
     def accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
-        """Tài khoản giải của người dùng cho ô chọn tài khoản ở Đầu tư giả lập (đã rời thì không có)."""
+        """Tài khoản giải của người dùng cho ô chọn tài khoản ở Đầu tư giả lập (đã rời thì không có). `start_day`, `capital`
+        cho nhãn và thanh báo "Sắp diễn ra" khi giải chưa bắt đầu."""
         out = []
         for ct in self.contests():
             e = self.entry(ct.code, user)
             if e is None or e.left_at is not None:
                 continue
             out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
-                        "end_day": ct.end_day.isoformat()})
+                        "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital})
         return out
 
     # ------------------------------------------------------------------ hết giải

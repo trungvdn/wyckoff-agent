@@ -794,7 +794,7 @@ def rule_catalog(sma_periods: tuple[int, int], ema_periods: tuple[int, int]) -> 
     f, s = sma_periods
     ef, es = ema_periods
     below = {"below_options": True}
-    offset = {"value_label": "Dưới đường bao nhiêu (%)", "default_value": 0, "value_hint": "0: chỉ cần đóng cửa dưới đường. -4: đóng cửa dưới đường 4%.", **below}
+    offset = {"value_label": "Dưới đường bao nhiêu (%)", "default_value": 0, "value_hint": "0: thủng đường; 4: thủng dưới đường 4%.", **below}
     return [
         {"group": "Theo giá vốn", "kinds": [
             {"kind": "loss_pct", "label": "Lỗ quá (%)", "value_label": "Mức lỗ (%)", "fixed_side": "loss"},

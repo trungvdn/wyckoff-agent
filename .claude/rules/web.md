@@ -17,7 +17,7 @@ Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts
 
 ## Hiển thị
 
-- Mọi số và ngày đi qua `lib/format.ts` (`fmtPrice`, `fmtPct`, `fmtDate`...): kiểu Việt Nam `1.725,36`, `06/11/2026`, giá tính bằng nghìn đồng, giá trị thiếu hiển thị `—`. Không dùng `toFixed` hay `toLocaleString` trực tiếp.
+- Mọi số và ngày đi qua `lib/format.ts` (`fmtPrice`, `fmtPct`, `fmtDate`...): kiểu Việt Nam `1.725,36`, `06/11/2026`, giá tính bằng nghìn đồng, giá trị thiếu hiển thị `—`. Không dùng `toFixed` hay `toLocaleString` trực tiếp. Ngoại lệ: Đầu tư giả lập và tính năng giao dịch theo `money.md` (giá `25.45`, tiền đủ đồng, lãi lỗ kèm %).
 - Màu lấy từ token trong `app/globals.css` (`@theme static`: `bg-surface`, `text-muted`, `text-pos`, `text-neg`, `text-event`...), không hard-code mã hex trong component. Cần màu mới thì thêm token có comment công dụng.
 - Breakpoint `wide` (> 1080px) khai báo trong `globals.css`; giao diện phải dùng được ở màn hình hẹp.
 - Dùng lại `components/ui` (`Button`, `Card`, `Skeleton`) trước khi viết thành phần mới.

@@ -79,6 +79,13 @@ def main() -> int:
     failed = [] if args.no_update else update(symbols, cache_dir, cfg)
 
     files = [path for s in symbols if (path := cache_path(cache_dir, s)).exists()]
+    # Chỉ số cơ bản cho tab Thông tin: dựng lại cùng lịch giá, đẩy cùng CSV giá
+    from sync_fundamentals import rebuild
+    try:
+        if (fund := rebuild(cache_dir)) is not None:
+            files.append(fund)
+    except Exception as e:  # noqa: BLE001 - thiếu file nguồn không chặn việc đẩy giá
+        print(f"Không dựng được fundamentals.csv: {e}", file=sys.stderr)
     if not args.no_upload:
         upload(files, args.host, args.remote_dir)
         print(f"Đã đẩy {len(files)} file lên {args.host}:{args.remote_dir}")

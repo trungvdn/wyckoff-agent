@@ -90,7 +90,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
       </svg>
       {show && (
         <ul id={listId} role="listbox" aria-label="Kết quả tìm cổ phiếu"
-          className="absolute top-11 right-0 left-0 z-30 sm:left-auto sm:w-[28rem] m-0 max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg">
+          className="absolute top-11 right-0 left-0 z-30 sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)] m-0 max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg">
           {failed ? (
             <li className="px-3 py-2 text-xs text-neg">Không tải được danh sách mã, bấm lại vào ô để thử lại.</li>
           ) : !items ? (

@@ -17,7 +17,7 @@ from wyckoff.paper.matching import Fill
 from wyckoff.paper.rules import buy_lock_vnd
 from wyckoff.paper.store import Balance, FillRow, PaperStore, Position
 from wyckoff.realtime import Candle, Info, Trade
-from wyckoff.web.paper_routes import summary
+from wyckoff.web.paper_routes import _order_dicts, price_state, summary
 
 
 @pytest.fixture
@@ -227,6 +227,13 @@ def test_summary_gia_truc_tiep_va_lai_lo_trong_phien():
     assert vre["day_pnl_vnd"] == 19_300 and vre["market_value"] == 0
     assert out["day_pnl_vnd"] == 355_300
     assert out["stock_value"] == 24_360_000 and out["total"] == 74_360_000
+    # % (.claude/rules/money.md): chưa chốt so với giá vốn, trong phiên so với giá trị đầu phiên + tiền mua hôm nay
+    assert hpg["unrealized_pct"] == 1.5                     # 360.000 / 24.000.000
+    assert hpg["day_pnl_pct"] == 1.4                        # 336.000 / (1.000 × 20.000 + 4.024.000)
+    assert vre["day_pnl_pct"] == 0.84 and vre["unrealized_pct"] is None
+    assert vre["realized_pct"] is None                      # Position dựng tay, không có giá vốn phần đã bán
+    assert out["day_pnl_pct"] == 0.48                       # 355.300 / (74.360.000 − 355.300)
+    assert out["pnl_pct"] == -7.05
 
 
 def test_summary_thieu_gia_truc_tiep_thi_theo_dong_cua_va_khong_co_tong_trong_phien():
@@ -235,9 +242,74 @@ def test_summary_thieu_gia_truc_tiep_thi_theo_dong_cua_va_khong_co_tong_trong_ph
     out = summary(bal, 2_000_000, {"HPG": 21.0}.get, marks=lambda s, c: None, today_fills=[])
     row = out["positions"][0]
     assert (row["price"], row["price_source"], row["day_pnl_vnd"]) == (21.0, "close", None)
-    assert out["day_pnl_vnd"] is None and out["total"] == 2_100_000
+    assert out["day_pnl_vnd"] is None and out["day_pnl_pct"] is None and out["total"] == 2_100_000
+    assert row["day_pnl_pct"] is None and row["unrealized_pct"] == 5.0
     plain = summary(bal, 2_000_000, {"HPG": 21.0}.get)
     assert plain["day_pnl_vnd"] is None and plain["total"] == 2_100_000
+
+
+
+def day_fill(symbol, side, qty, price, day, fee=0, tax=0, oid=1) -> FillRow:
+    value = round(qty * price * 1000)
+    return FillRow(oid, oid, symbol, side, qty, price, value, fee, tax, f"{day}T10:00:00+07:00", day,
+                   f"{day}T15:00:00+07:00")
+
+
+def test_lai_lo_trong_phien_theo_dong_cua_khi_khong_co_gia_truc_tiep():
+    # Phiên 26/11 (đóng cửa 20,5, tham chiếu 20,0): giữ 1.000 từ trước, mua 200 trong phiên 26/11 giá 20,2 (phí 6.060);
+    # phiên 27/11 (cache chưa có nến) mua thêm 100: không tính vào phiên 26/11
+    bal = Balance(cash=0, locked=0, pending_cash=0, positions={
+        "HPG": Position("HPG", quantity=1_300, available=1_000, pending=300, cost_vnd=26_000_000)})
+    mark = LiveMark(20.5, 20.0, None, "2026-11-26", "close")
+    fills = [day_fill("HPG", "buy", 200, 20.2, "2026-11-26", fee=6_060, oid=1),
+             day_fill("HPG", "buy", 100, 20.6, "2026-11-27", oid=2)]
+    out = summary(bal, 30_000_000, {"HPG": 20.5}.get, marks=lambda s, c: mark, today_fills=fills,
+                  exchange_of=lambda s: "HOSE")
+    row = out["positions"][0]
+    # 1.200 × 20,5 − 1.000 × 20,0 − (4.040.000 + 6.060) = 553.940
+    assert row["day_pnl_vnd"] == 553_940 and out["day_pnl_vnd"] == 553_940
+    assert row["day_pnl_pct"] == round(553_940 / 24_046_060 * 100, 2)
+    assert (row["day_session"], out["day_session"], row["price_source"]) == ("2026-11-26", "2026-11-26", "close")
+    assert (row["ref"], row["floor"], row["ceiling"], row["price_state"]) == (20.0, 18.6, 21.4, "up")
+
+
+def test_dung_gia_thi_lai_lo_trong_phien_bang_0():
+    bal = Balance(cash=0, locked=0, pending_cash=0, positions={
+        "HPG": Position("HPG", quantity=100, available=100, cost_vnd=2_000_000)})
+    out = summary(bal, 2_000_000, {"HPG": 20.0}.get, marks=lambda s, c: LiveMark(20.0, 20.0, None, "2026-11-26", "close"))
+    row = out["positions"][0]
+    assert (row["day_pnl_vnd"], row["day_pnl_pct"], row["price_state"]) == (0, 0.0, "ref")
+    assert (out["day_pnl_vnd"], out["day_pnl_pct"]) == (0, 0.0)
+    assert row["ceiling"] is None          # không biết sàn thì không có trần, sàn
+
+
+def test_trang_thai_gia_so_voi_tham_chieu():
+    assert price_state(21.4, 20.0, 18.6, 21.4) == "ceiling"
+    assert price_state(18.6, 20.0, 18.6, 21.4) == "floor"
+    assert price_state(20.0, 20.0, 18.6, 21.4) == "ref"
+    assert price_state(20.5, 20.0, None, None) == "up" and price_state(19.5, 20.0, None, None) == "down"
+    assert price_state(None, 20.0, None, None) is None
+
+
+def test_gia_trong_phien_luu_moi_ma_mot_dong(store):
+    store.save_day_mark("hpg", DAY, 20.3, 20.0, "10:30")
+    store.save_day_mark("HPG", DAY, 20.4, 20.0, "10:31")
+    assert store.day_marks(["HPG", "VRE"]) == {"HPG": (DAY, 20.4, 20.0, "10:31")}
+    nxt = DAY + timedelta(days=1)
+    store.save_day_mark("HPG", nxt, 20.1, 20.4, None)           # phiên mới ghi đè phiên cũ
+    assert store.day_marks(["HPG"]) == {"HPG": (nxt, 20.1, 20.4, None)}
+    with store._connect() as c:
+        assert c.execute("SELECT COUNT(*) FROM paper_day_marks").fetchone()[0] == 1
+
+
+def test_lenh_kem_tong_phi_thue_cua_cac_lan_khop(store):
+    now = at(DAY, 8, 30)
+    o = store.place("HPG", "HOSE", "buy", "LO", 27.0, 200, ref_k=27.1, now=now)
+    fills = [FillRow(1, o.id, "HPG", "buy", 100, 27.0, 2_700_000, 4_050, 0, "x", DAY.isoformat(), "y"),
+             FillRow(2, o.id, "HPG", "buy", 100, 26.9, 2_690_000, 4_035, 0, "x", DAY.isoformat(), "y")]
+    d = _order_dicts(store.orders(), fills)[0]
+    assert (d["fill_value"], d["fill_fee"], d["fill_tax"], d["avg_fill_price"]) == (5_390_000, 8_085, 0, 26.95)
+    assert _order_dicts(store.orders())[0]["avg_fill_price"] is None
 
 
 class _Hub:

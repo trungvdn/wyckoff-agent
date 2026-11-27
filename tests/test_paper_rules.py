@@ -116,6 +116,10 @@ def test_quy_tac_dat_thi_co_nhan_chot(tmp_path, db_url):
     assert data["catalog"] and all(k["kind"] in PRICE_KINDS for g in data["catalog"] for k in g["kinds"])
     pos = c.get("/api/paper").json()["positions"][0]
     assert pos["rule_count"] == 2 and pos["exit"] == data["exit"]
+    met = [r for r in data["rules"] if r["met"]]
+    # Tooltip của nhãn Chốt lãi / Chốt lỗ: tên và ngưỡng của quy tắc đang đạt, không có giá vốn hay khối lượng
+    assert [r["label"] for r in pos["exit_rules"] if r["met"]] == [r["label"] for r in met]
+    assert set(pos["exit_rules"][0]) == {"side", "label", "met", "near", "threshold", "threshold_text", "now_type"}
 
 
 def test_api_quy_tac_kiem_tra_dau_vao_va_tach_nguoi_dung(tmp_path, db_url):
@@ -129,6 +133,28 @@ def test_api_quy_tac_kiem_tra_dau_vao_va_tach_nguoi_dung(tmp_path, db_url):
     new_user(c, mailer, "minh@vidu.vn")
     assert c.get("/api/paper/rules/DEMO").json()["rules"] == []
     assert c.delete(f"/api/paper/rules/{r.json()['id']}").status_code == 404
+
+
+def test_api_xem_truoc_quy_tac_chua_luu(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url)
+    q = {"symbol": "DEMO", "min_sessions": 1}
+    line = c.get("/api/paper/rules/preview", params={**q, "kind": "below_sma_fast", "value": 0}).json()
+    assert line["held"] is False and line["threshold"] is not None and line["note"] is None
+    loss = c.get("/api/paper/rules/preview", params={**q, "kind": "loss_pct", "value": 7}).json()
+    assert loss["assumed_cost"] == pytest.approx(line["now"])                      # chưa giữ: như mua ở giá đóng cửa
+    assert loss["now_type"] == "pct" and loss["now"] == pytest.approx(0)
+    assert loss["threshold"] == pytest.approx(loss["assumed_cost"] * 0.93, abs=0.01)
+    held = c.get("/api/paper/rules/preview", params={**q, "kind": "held_sessions", "value": 20}).json()
+    assert held["note"] and held["threshold"] is None and held["met"] is False      # cần ngày mua thật
+    assert c.get("/api/paper/rules/preview", params={**q, "kind": "below_ar"}).status_code == 422
+    assert c.get("/api/paper/rules/preview", params={**q, "kind": "loss_pct", "value": -5}).status_code == 422
+    assert c.get("/api/paper/rules/DEMO").json()["rules"] == []                    # xem trước không lưu
+
+    hold(PaperStore(c.app.state.billing.db, "lan@vidu.vn", load_paper_config(), load_holidays()), price=60.0)
+    mine = c.get("/api/paper/rules/preview", params={**q, "kind": "loss_pct", "value": 7}).json()
+    assert mine["held"] is True and mine["assumed_cost"] is None and mine["cost"] == pytest.approx(60.09)
+    assert mine["close"] == pytest.approx(line["now"]) and mine["near_pct"] == 2.0     # để hộp tính lại ngay khi đổi %
+    assert mine["threshold"] == pytest.approx(60.09 * 0.93, abs=0.01)             # giá vốn gồm phí mua 0,15%: 60,09
 
 
 # ------------------------------------------------------------------ CSV

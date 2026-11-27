@@ -16,6 +16,9 @@ const SHOW_MS = 10_000;
 export interface FillNotice {
   key: string;
   text: string;
+  /** Mã và chiều của lệnh: dòng báo khớp Mua có nút Đặt quy tắc bán khi mã chưa có quy tắc */
+  symbol: string;
+  side: PaperOrder["side"];
 }
 
 function subscribeVisibility(f: () => void) {
@@ -33,11 +36,13 @@ export function fillNotices(before: PaperOrder[], after: PaperOrder[]): FillNoti
     .map((o) => {
       const added = o.filled - (prev.get(o.id) ?? 0);
       const done = o.status === "filled" ? ", đã khớp đủ" : ` (${fmtInt(o.filled)}/${fmtInt(o.quantity)})`;
-      return { key: `${o.id}-${o.filled}`, text: `Lệnh #${o.id} ${SIDE[o.side].toLowerCase()} ${o.symbol} khớp thêm ${fmtInt(added)} cổ phiếu${done}` };
+      return { key: `${o.id}-${o.filled}`, symbol: o.symbol, side: o.side, text: `Lệnh #${o.id} ${SIDE[o.side].toLowerCase()} ${o.symbol} khớp thêm ${fmtInt(added)} cổ phiếu${done}` };
     });
 }
 
-export function useLiveFills(data: PaperOverview, apply: (d: PaperOverview, filled: boolean) => void, account: string | null) {
+/** `paused`: đang đổi tài khoản, số liệu đang hiện còn là của tài khoản cũ nên tạm không hỏi lại. */
+export function useLiveFills(data: PaperOverview, apply: (d: PaperOverview, filled: boolean) => void, account: string | null,
+  paused = false) {
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const [notices, setNotices] = useState<FillNotice[]>([]);
   const ordersRef = useRef(data.orders);
@@ -47,7 +52,7 @@ export function useLiveFills(data: PaperOverview, apply: (d: PaperOverview, fill
   // Giá danh mục theo giá khớp trực tiếp: có cổ phiếu thì cũng tải lại; ngoài phiên hỏi thưa để biết lúc phiên mở
   const pending = data.orders.some((o) => o.status === "pending");
   const holding = data.positions.some((p) => p.quantity > 0);
-  const polling = data.live_matching && visible && (pending || holding);
+  const polling = !paused && data.live_matching && visible && (pending || holding);
   const every = pending || data.live_prices ? POLL_MS : IDLE_MS;
 
   useEffect(() => {

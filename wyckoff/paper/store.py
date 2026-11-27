@@ -139,6 +139,14 @@ MIGRATIONS = [
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS replaces BIGINT"),
     sql_step(6, "đầu tư giả lập: mốc khớp trong phiên qua WebSocket (#85 giai đoạn 2)",
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS live_until TEXT"),
+    sql_step(7, "đầu tư giả lập: giá trực tiếp cuối của phiên mới nhất cho lãi lỗ trong phiên (#85)",
+             # Dữ liệu thị trường, không của riêng ai; mỗi mã một dòng, phiên mới ghi đè phiên cũ
+             """CREATE TABLE IF NOT EXISTS paper_day_marks (
+                 symbol TEXT PRIMARY KEY,
+                 session_date TEXT NOT NULL,
+                 price DOUBLE PRECISION NOT NULL,
+                 ref DOUBLE PRECISION NOT NULL,
+                 updated TEXT)"""),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -253,6 +261,7 @@ class Position:
     locked: int = 0            # phong tỏa cho lệnh bán chờ khớp
     cost_vnd: int = 0          # giá vốn còn lại (gồm phí mua)
     realized_vnd: int = 0      # lãi lỗ đã chốt (sau phí, thuế bán)
+    sold_cost_vnd: int = 0     # giá vốn của phần đã bán, mẫu số của % lãi lỗ đã chốt
     opened: str | None = None  # phiên mua đầu của lần nắm giữ hiện tại (từ 0 cổ phiếu), cho quy tắc theo thời gian giữ
 
     @property
@@ -471,6 +480,7 @@ class PaperStore:
                 p.cost_vnd -= cost
                 p.available -= f.quantity
                 p.realized_vnd += f.value - f.fee - f.tax - cost
+                p.sold_cost_vnd += cost
                 if not arrived:
                     bal.pending_cash += f.value - f.fee - f.tax
         for o in orders:
@@ -673,13 +683,31 @@ class PaperStore:
         return reason_stats(tags, self.fills(), self.rights())
 
     def ledger(self) -> list[dict[str, Any]]:
+        """Sổ cái tiền, cũ trước. Dòng mua, bán, phí, thuế kèm mã, chiều, KL, giá (nghìn đồng) của lần khớp; dòng điều
+        chỉnh quyền kèm mã (ghép với `paper_rights` theo ngày không hưởng quyền và số tiền); dòng khác các trường này
+        là `None`. Cho cột Chi tiết của tab Lịch sử."""
         with self._connect() as c:
             acc = self._account(c, datetime.now(TZ), create=False)
             if acc is None:
                 return []
-            rows = c.execute("SELECT at, kind, amount, order_id, fill_id FROM paper_ledger WHERE account_id = ? "
-                             "ORDER BY id", (acc.id,)).fetchall()
-        return [{"at": r[0], "kind": r[1], "amount": int(r[2]), "order_id": r[3], "fill_id": r[4]} for r in rows]
+            rows = c.execute("SELECT l.at, l.kind, l.amount, l.order_id, l.fill_id, f.symbol, f.side, f.quantity, f.price "
+                             "FROM paper_ledger l LEFT JOIN paper_fills f ON f.id = l.fill_id "
+                             "WHERE l.account_id = ? ORDER BY l.id", (acc.id,)).fetchall()
+            rights = c.execute("SELECT ex_day, amount, symbol FROM paper_rights WHERE account_id = ? ORDER BY symbol",
+                               (acc.id,)).fetchall()
+        by_day: dict[tuple[str, int], list[str]] = {}
+        for day, amount, symbol in rights:
+            by_day.setdefault((day, int(amount)), []).append(symbol)
+        out = []
+        for r in rows:
+            symbol = r[5]
+            if r[1] == "rights":
+                left = by_day.get((r[0][:10], int(r[2])))
+                symbol = left.pop(0) if left else None
+            out.append({"at": r[0], "kind": r[1], "amount": int(r[2]), "order_id": r[3], "fill_id": r[4],
+                        "symbol": symbol, "side": r[6], "quantity": int(r[7]) if r[7] is not None else None,
+                        "price": float(r[8]) if r[8] is not None else None})
+        return out
 
     # ------------------------------------------------------------------ quy tắc bán (#85 bước 6)
 
@@ -811,6 +839,27 @@ class PaperStore:
             r = c.execute("SELECT day, close FROM paper_marks WHERE symbol = ? AND day < ? ORDER BY day DESC LIMIT 1",
                           (symbol.upper(), before.isoformat())).fetchone()
         return (date.fromisoformat(r[0]), float(r[1])) if r else None
+
+    def save_day_mark(self, symbol: str, session: date, price_k: float, ref_k: float, updated: str | None) -> None:
+        """Giá trực tiếp gần nhất của phiên (lãi lỗ trong phiên khi hub đã ngừng, trước khi cache có nến của phiên).
+        Mỗi mã một dòng: phiên mới ghi đè phiên cũ nên bảng không lớn dần; giá không đổi thì không ghi."""
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO paper_day_marks (symbol, session_date, price, ref, updated) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT (symbol) DO UPDATE SET session_date = EXCLUDED.session_date, price = EXCLUDED.price, "
+                      "ref = EXCLUDED.ref, updated = EXCLUDED.updated WHERE paper_day_marks.session_date "
+                      "<> EXCLUDED.session_date OR paper_day_marks.price <> EXCLUDED.price "
+                      "OR paper_day_marks.ref <> EXCLUDED.ref",
+                      (symbol.upper(), session.isoformat(), price_k, ref_k, updated))
+
+    def day_marks(self, symbols: Iterable[str]) -> dict[str, tuple[date, float, float, str | None]]:
+        """mã -> (phiên, giá, tham chiếu, giờ cập nhật) đã lưu bằng `save_day_mark`."""
+        syms = sorted({s.upper() for s in symbols})
+        if not syms:
+            return {}
+        with self._connect() as c:
+            rows = c.execute(f"SELECT symbol, session_date, price, ref, updated FROM paper_day_marks "
+                             f"WHERE symbol IN ({', '.join('?' for _ in syms)})", tuple(syms)).fetchall()
+        return {r[0]: (date.fromisoformat(r[1]), float(r[2]), float(r[3]), r[4]) for r in rows}
 
     def add_mark(self, symbol: str, day: date, close_k: float, now: datetime) -> bool:
         """Ghi mốc lần đầu; mốc đã có không ghi đè (cache điều chỉnh về sau không làm đổi mốc)."""

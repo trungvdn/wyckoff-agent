@@ -1,11 +1,13 @@
 import type { ComponentPropsWithoutRef } from "react";
 import { cx } from "./Card";
 
-type Variant = "primary" | "ghost";
+type Variant = "primary" | "ghost" | "danger";
 
 const VARIANTS: Record<Variant, string> = {
   primary: "border-0 bg-pos text-on-pos hover:enabled:bg-pos-hover",
   ghost: "border border-line-strong bg-transparent text-fg hover:enabled:border-muted",
+  /** nút chính của chiều Bán (form Đặt lệnh giả lập) */
+  danger: "border-0 bg-neg text-on-neg hover:enabled:opacity-90",
 };
 
 /** Nút cao 44px (vùng chạm tối thiểu). */

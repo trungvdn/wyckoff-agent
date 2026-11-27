@@ -143,10 +143,14 @@ def live_order(o: Order, since: datetime) -> LiveOrder:
 
 @dataclass(frozen=True)
 class LiveMark:
-    """Giá khớp gần nhất hôm nay của một mã (nghìn đồng), giá tham chiếu phiên, giờ cập nhật."""
+    """Giá của một mã trong một phiên (nghìn đồng), giá tham chiếu phiên, giờ cập nhật. `session`: ngày phiên ISO
+    (None là hôm nay, giá khớp trực tiếp); `source`: `live` (hub), `saved` (giá trực tiếp đã lưu, `paper_day_marks`),
+    `close` (đóng cửa trong cache so với đóng cửa phiên trước)."""
     price: float
     ref: float | None
-    updated: str
+    updated: str | None
+    session: str | None = None
+    source: str = "live"
 
 
 @dataclass

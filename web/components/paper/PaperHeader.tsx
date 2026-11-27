@@ -1,0 +1,53 @@
+"use client";
+
+// Hàng đầu trang Đầu tư giả lập (#85, docs/paper-trading.md#bố-cục): bên trái tiêu đề kèm (?) giải thích cách khớp
+// lệnh, bên phải ô chọn tài khoản (#86) và nút Đặt lại vốn; ngay dưới là hàng tab của layout. Tab Tổng quan có số liệu
+// tài khoản nên tự giao tiêu đề, lời giải thích và nút Đặt lại vốn qua `usePaperHeader`; tab khác giữ giá trị gần nhất.
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
+import { HelpTip } from "@/components/ui/HelpTip";
+import { PaperAccountPicker } from "./PaperAccount";
+
+interface HeaderInfo {
+  /** Tên giải khi đang xem tài khoản giải, mặc định "Đầu tư giả lập" */
+  title: string | null;
+  /** Cách khớp lệnh, ngày tiền và cổ phiếu về: hiện trong tooltip của (?) */
+  help: string | null;
+  /** Mở hộp xác nhận Đặt lại vốn; null thì không có nút (tab khác, tài khoản giải) */
+  onReset: (() => void) | null;
+}
+
+const EMPTY: HeaderInfo = { title: null, help: null, onReset: null };
+// Chỉ giao hàm đặt: trang con không đọc lại header nên không vẽ lại mỗi khi header đổi
+const SetHeader = createContext<((patch: Partial<HeaderInfo>) => void) | null>(null);
+
+/** Trang con giao tiêu đề, lời giải thích, nút Đặt lại vốn cho hàng đầu trang; rời trang thì bỏ nút. */
+export function usePaperHeader(title: string | null, help: string | null, onReset: (() => void) | null) {
+  const set = useContext(SetHeader);
+  useEffect(() => {
+    set?.({ title, help, onReset });
+  }, [set, title, help, onReset]);
+  useEffect(() => () => set?.({ onReset: null }), [set]);
+}
+
+export function PaperHeader({ trial, children }: { trial: boolean; children: ReactNode }) {
+  const [info, setInfo] = useState<HeaderInfo>(EMPTY);
+  const [set] = useState(() => (patch: Partial<HeaderInfo>) => setInfo((cur) => ({ ...cur, ...patch })));
+  const title = info.title ?? "Đầu tư giả lập";
+  return (
+    <SetHeader.Provider value={set}>
+      <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
+          <span className="truncate">{title}</span>
+          {info.help && <HelpTip term={title} icon>{info.help}</HelpTip>}
+        </h1>
+        {/* Ô chọn tài khoản cố định ở mép phải; nút Đặt lại vốn hoặc nhãn giải nằm bên trái nó */}
+        {(() => {
+          const reset = info.onReset && <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>;
+          return trial ? reset : <PaperAccountPicker action={reset} />;
+        })()}
+      </div>
+      {children}
+    </SetHeader.Provider>
+  );
+}

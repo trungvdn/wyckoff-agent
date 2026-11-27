@@ -6,11 +6,12 @@
 // Dữ liệu realtime DNSE chỉ cho admin trên máy chủ đã bật (WYCKOFF_REALTIME=1) tới khi có thỏa thuận dữ liệu (#48):
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
 import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { Card, cx } from "@/components/ui/Card";
 import { getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
-import { fmtBillion, fmtInt, fmtPrice, fmtTime, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtVolume } from "@/lib/format";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
+import { PaperInfo } from "./PaperInfo";
 
 const POLL_MS = 2000;
 const STATUS_MS = 60_000;      // ngoài giờ: hỏi lại trạng thái để tự bắt đầu lúc 09:00
@@ -77,16 +78,31 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; data: Realti
   return { enabled: allowed && status.enabled, data: result?.symbol === symbol ? result.depth : null };
 }
 
-/** Màu giá so với tham chiếu: trên xanh, dưới đỏ, bằng vàng. */
-function tone(price: number | null | undefined, ref: number | null | undefined): string {
-  if (price == null || ref == null) return "text-fg";
-  if (Math.abs(price - ref) < 1e-9) return "text-event";
-  return price > ref ? "text-pos" : "text-neg";
+/** Giá tham chiếu, trần, sàn của mã để tô màu giá. */
+type Band = Pick<RealtimeDepth, "ref" | "ceiling" | "floor"> | null | undefined;
+
+const same = (a: number, b: number) => Math.abs(a - b) < 1e-9;
+
+/** Màu giá theo bảng điện: trần tím, sàn xanh lơ, trên tham chiếu xanh, dưới đỏ, bằng vàng (money.md). */
+function tone(price: number | null | undefined, band: Band): string {
+  if (price == null || band?.ref == null) return "text-fg";
+  if (band.ceiling != null && same(price, band.ceiling)) return "text-ceiling";
+  if (band.floor != null && same(price, band.floor)) return "text-floor";
+  if (same(price, band.ref)) return "text-ref";
+  return price > band.ref ? "text-pos" : "text-neg";
 }
 
-function PriceButton({ price, refPrice, onPick, className, plain = false }: {
+/** Chênh lệch giá khớp so với tham chiếu, kiểu bảng điện: `+0.15`, `-0.15`, `0.00`; server trả `change`, thiếu thì tính lại. */
+function changeText(price: number, change: number | null, ref: number | null | undefined): string {
+  const c = change ?? (ref != null ? price - ref : null);
+  if (c == null) return "—";
+  if (Math.abs(c) < 1e-9) return fmtBoardPrice(0);
+  return `${c > 0 ? "+" : ""}${fmtBoardPrice(c)}`;
+}
+
+function PriceButton({ price, band, onPick, className, plain = false }: {
   price: number | null | undefined;
-  refPrice: number | null | undefined;
+  band: Band;
   onPick: (p: number) => void;
   className?: string;
   /** Trong khối Giá: cùng độ đậm, lề với các ô số khác, rê chuột thì gạch chân */
@@ -97,11 +113,11 @@ function PriceButton({ price, refPrice, onPick, className, plain = false }: {
     <button
       type="button"
       onClick={() => onPick(price)}
-      aria-label={`Điền giá ${fmtPrice(price)} vào form`}
+      aria-label={`Điền giá ${fmtBoardPrice(price)} vào form`}
       className={cx("cursor-pointer rounded font-mono tabular-nums focus-visible:outline-2 focus-visible:outline-pos",
-        plain ? "text-left hover:underline" : "px-1 font-semibold hover:bg-sunken", tone(price, refPrice), className)}
+        plain ? "text-left hover:underline" : "px-1 font-semibold hover:bg-sunken", tone(price, band), className)}
     >
-      {fmtPrice(price)}
+      {fmtBoardPrice(price)}
     </button>
   );
 }
@@ -141,14 +157,20 @@ const STATUS_TEXT: Record<RealtimeDepth["status"], string> = {
   closed: "Ngoài giờ giao dịch",
 };
 
+/** Dòng trạng thái: ngoài giờ có ảnh chụp thì ghi "Chốt phiên 26/11/2026" thay "Ngoài giờ giao dịch". */
+function statusText(d: RealtimeDepth | null): string {
+  if (!d) return "Đang tải…";
+  if (d.status === "closed" && d.session_day) return `Chốt phiên ${fmtDate(d.session_day)}`;
+  return STATUS_TEXT[d.status];
+}
+
 function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => void }) {
   const rows = Array.from({ length: ROWS }, (_, i) => ({ bid: d?.bid[i] as DepthLevel | undefined, offer: d?.offer[i] as DepthLevel | undefined }));
-  const ref = d?.ref;
   const t = d?.trade ?? null;
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-xs text-muted" aria-live="polite">
-        <span className={d?.status === "live" ? "text-pos" : undefined}>{d ? STATUS_TEXT[d.status] : "Đang tải…"}</span>
+        <span className={d?.status === "live" ? "text-pos" : undefined}>{statusText(d)}</span>
         {d?.updated ? ` · ${fmtTime(d.updated)}` : ""}
       </p>
 
@@ -165,8 +187,8 @@ function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => v
           {rows.map((r, i) => (
             <tr key={i} className="border-t border-line">
               <td className="py-1 text-left font-mono text-fg-2 tabular-nums"><FlashQty qty={r.bid?.qty} /></td>
-              <td className="py-1 text-right"><PriceButton price={r.bid?.price} refPrice={ref} onPick={onPick} /></td>
-              <td className="py-1 pl-3 text-left"><PriceButton price={r.offer?.price} refPrice={ref} onPick={onPick} /></td>
+              <td className="py-1 text-right"><PriceButton price={r.bid?.price} band={d} onPick={onPick} /></td>
+              <td className="py-1 pl-3 text-left"><PriceButton price={r.offer?.price} band={d} onPick={onPick} /></td>
               <td className="py-1 text-right font-mono text-fg-2 tabular-nums"><FlashQty qty={r.offer?.qty} /></td>
             </tr>
           ))}
@@ -184,17 +206,17 @@ function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => v
 
       <StatGroup title="Giá">
         {([["Sàn", d?.floor], ["TC", d?.ref], ["Trần", d?.ceiling]] as const).map(([label, price]) => (
-          <Stat key={label} label={label}><PriceButton price={price} refPrice={ref} onPick={onPick} plain /></Stat>
+          <Stat key={label} label={label}><PriceButton price={price} band={d} onPick={onPick} plain /></Stat>
         ))}
         {([["Thấp", t?.low], ["TB", t?.avg], ["Cao", t?.high]] as const).map(([label, price]) => (
-          <Stat key={label} label={label} className={cx("font-mono tabular-nums", tone(price, ref))}>{fmtPrice(price)}</Stat>
+          <Stat key={label} label={label} className={cx("font-mono tabular-nums", tone(price, d))}>{fmtBoardPrice(price)}</Stat>
         ))}
       </StatGroup>
 
       <StatGroup title="Giao dịch">
-        <Stat label="Khớp" className={cx("font-mono tabular-nums", tone(t?.price, ref))}>{fmtPrice(t?.price)}</Stat>
+        <Stat label="Khớp" className={cx("font-mono tabular-nums", tone(t?.price, d))}>{fmtBoardPrice(t?.price)}</Stat>
         <Stat label="Tổng KL" className="font-mono text-fg tabular-nums">{fmtVolume(t?.volume)}</Stat>
-        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtBillion(t?.value)}</Stat>
+        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtCompactVnd(t?.value)}</Stat>
         {d?.foreign && ([["NN mua", d.foreign.buy], ["NN bán", d.foreign.sell], ["Room NN", d.foreign.room]] as const).map(([label, v]) => (
           <Stat key={label} label={label} className="font-mono text-fg tabular-nums">{fmtVolume(v)}</Stat>
         ))}
@@ -233,14 +255,14 @@ function secondsOf(iso: string): number {
 }
 
 /** Ghi chú phần đã lưu: từ giờ bắt đầu nghe, kèm các khoảng hở giữa hai lần nghe (server trả các khoảng). */
-function coverageNote(cov: RealtimeDepth["coverage"] | undefined): string {
-  if (!cov || cov.length === 0) return "Máy chủ chưa nghe mã này trong phiên hôm nay.";
+function coverageNote(cov: RealtimeDepth["coverage"] | undefined, day?: string | null): string {
+  if (!cov || cov.length === 0) return day ? `Máy chủ không nghe lệnh khớp mã này trong phiên ${fmtDate(day)}.` : "Máy chủ chưa nghe mã này trong phiên hôm nay.";
   const gaps = cov.slice(1).filter((r, i) => secondsOf(r.from) - secondsOf(cov[i].to) > GAP_SECONDS)
     .map((r, i) => `${fmtTime(cov[i].to)}–${fmtTime(r.from)}`);
   return `Lưu từ ${fmtTime(cov[0].from)}${gaps.length ? `, hở ${gaps.join(", ")}` : ""}; DNSE không gửi lại lệnh khớp trước đó.`;
 }
 
-function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
+function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string; onPick: (p: number) => void }) {
   const [tab, setTab] = useState<TapeTab>("time");
   const [older, setOlder] = useState<{ symbol: string; rows: DepthTick[] }>({ symbol, rows: [] });
   const [loading, setLoading] = useState(false);
@@ -317,10 +339,8 @@ function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
                   <td className="py-1 font-mono text-fg-2 tabular-nums">{fmtTime(x.time)}</td>
                   <td className="py-1 text-center"><SideBadge side={x.side} /></td>
                   <td className="py-1 text-right font-mono text-fg tabular-nums">{fmtInt(x.qty)}</td>
-                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, ref))}>{fmtPrice(x.price)}</td>
-                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, ref))}>
-                    {x.change == null ? "—" : `${x.change > 0 ? "+" : ""}${fmtPrice(x.change)}`}
-                  </td>
+                  <td className="py-1 text-right"><PriceButton price={x.price} band={d} onPick={onPick} plain /></td>
+                  <td className={cx("py-1 text-right font-mono tabular-nums", tone(x.price, d))}>{changeText(x.price, x.change, ref)}</td>
                 </tr>
               ))}
               {more && (
@@ -340,24 +360,28 @@ function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-surface">
               <tr className="text-muted">
-                <th scope="col" className="py-1 text-left font-normal">Giá</th>
-                <th scope="col" className="py-1 text-right font-normal">KL khớp</th>
-                <th scope="col" className="py-1 text-right font-normal">M</th>
-                <th scope="col" className="py-1 text-right font-normal">B</th>
+                <th scope="col" className="py-1 pr-2 text-right font-normal">Giá</th>
+                <th scope="col" className="px-2 py-1 text-right font-normal">KL khớp</th>
+                <th scope="col" className="px-2 py-1 text-right font-normal">M</th>
+                <th scope="col" className="py-1 pl-2 text-right font-normal">B</th>
               </tr>
             </thead>
             <tbody>
               {d.price_levels.map((x) => (
                 <tr key={x.price} className="border-t border-line">
-                  <td className={cx("py-1 font-mono tabular-nums", tone(x.price, ref))}>{fmtPrice(x.price)}</td>
-                  <td className="py-1 text-right">
-                    <span className="flex items-center justify-end gap-2">
-                      <span className="hidden h-1.5 rounded-full bg-fg-2/40 sm:block" style={{ width: `${maxQty > 0 ? (x.qty / maxQty) * 56 : 0}px` }} aria-hidden="true" />
-                      <span className="font-mono text-fg tabular-nums">{fmtInt(x.qty)}</span>
+                  <td className="py-1 pr-2 text-right"><PriceButton price={x.price} band={d} onPick={onPick} plain /></td>
+                  {/* Volume profile: số KL rồi thanh mảnh 3px ở mép dưới, từ trái sang phải, dài theo mức có KL lớn nhất;
+                      trong thanh phần xanh là mua chủ động, phần đỏ là bán chủ động (còn lại là lệnh không rõ bên, màu trung tính) */}
+                  <td className="px-2 pt-1 pb-0.5 text-right">
+                    <span className="block font-mono text-fg tabular-nums">{fmtInt(x.qty)}</span>
+                    <span aria-hidden="true" className="mt-0.5 flex h-[3px] overflow-hidden rounded-full bg-fg-2/20"
+                      style={{ width: `${maxQty > 0 ? (x.qty / maxQty) * 100 : 0}%` }}>
+                      <span className="h-full bg-pos" style={{ width: `${x.qty > 0 ? (x.buy / x.qty) * 100 : 0}%` }} />
+                      <span className="h-full bg-neg" style={{ width: `${x.qty > 0 ? (x.sell / x.qty) * 100 : 0}%` }} />
                     </span>
                   </td>
-                  <td className="py-1 text-right font-mono text-pos tabular-nums">{fmtInt(x.buy)}</td>
-                  <td className="py-1 text-right font-mono text-neg tabular-nums">{fmtInt(x.sell)}</td>
+                  <td className={cx("px-2 py-1 text-right font-mono tabular-nums", x.buy > 0 ? "text-pos" : "text-muted")}>{fmtInt(x.buy)}</td>
+                  <td className={cx("py-1 pl-2 text-right font-mono tabular-nums", x.sell > 0 ? "text-neg" : "text-muted")}>{fmtInt(x.sell)}</td>
                 </tr>
               ))}
             </tbody>
@@ -365,18 +389,20 @@ function Trades({ d, symbol }: { d: RealtimeDepth | null; symbol: string }) {
         )}
       </div>
       <p className="m-0 text-xs text-faint">
-        {coverageNote(d?.coverage)}
+        {coverageNote(d?.coverage, d?.status === "closed" ? d.session_day : null)}
         {" "}Dữ liệu DNSE, chỉ để tham khảo: lệnh giả lập vẫn khớp sau phiên theo giá khớp thật từng phút.
       </p>
     </section>
   );
 }
 
-type MainTab = "order" | "depth";
+type MainTab = "order" | "depth" | "info";
 
 /** Thẻ bên phải của tab Tổng quan: form Đặt lệnh (`children`), thêm tab Bước giá (kèm Lệnh khớp) khi có realtime. */
-export function PaperTradeCard({ symbol, live, onPick, children }: {
+export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children }: {
   symbol: string;
+  /** Tăng thì chuyển về tab Đặt lệnh (bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục) */
+  focusOrder?: number;
   /** Tài khoản còn đặt lệnh được (giải đã kết thúc thì không hỏi bước giá) */
   live: boolean;
   onPick: (price: number) => void;
@@ -385,48 +411,57 @@ export function PaperTradeCard({ symbol, live, onPick, children }: {
   const { enabled, data } = useDepth(symbol, live);
   const [tab, setTab] = useState<MainTab>("order");
   const id = useId();
-
-  if (!enabled) {
-    return (
-      <Card labelledBy="paper-ticket-h">
-        <Eyebrow id="paper-ticket-h">Đặt lệnh</Eyebrow>
-        {children}
-      </Card>
-    );
+  const [prevFocus, setPrevFocus] = useState(focusOrder);
+  if (focusOrder !== prevFocus) {
+    setPrevFocus(focusOrder);
+    setTab("order");
   }
 
+  // Không có nến realtime (#70) thì không có tab Bước giá; tab Thông tin luôn có
+  const tabs: [MainTab, string][] = enabled
+    ? [["order", "Đặt lệnh"], ["depth", "Bước giá"], ["info", "Thông tin"]]
+    : [["order", "Đặt lệnh"], ["info", "Thông tin"]];
+  const shown: MainTab = tab === "depth" && !enabled ? "order" : tab;
   const pick = (price: number) => {
     onPick(price);
     setTab("order");
   };
   return (
     <Card labelledBy="paper-ticket-h">
-      <div id="paper-ticket-h" role="tablist" aria-label={`Đặt lệnh và bước giá ${symbol}`} className="-mt-1 flex gap-1 border-b border-line">
-        {([["order", "Đặt lệnh"], ["depth", "Bước giá"]] as const).map(([k, label]) => (
+      <div id="paper-ticket-h" role="tablist" aria-label={`Đặt lệnh, bước giá và thông tin ${symbol}`} className="-mt-1 flex gap-1 border-b border-line">
+        {tabs.map(([k, label]) => (
           <button
             key={k}
             type="button"
             role="tab"
             id={`${id}-${k}`}
-            aria-selected={tab === k}
+            aria-selected={shown === k}
             aria-controls={`${id}-panel`}
             onClick={() => setTab(k)}
             className={cx(
               "-mb-px inline-flex h-10 cursor-pointer items-center border-b-2 px-3 text-sm whitespace-nowrap transition-colors",
-              tab === k ? "border-pos font-semibold text-fg" : "border-transparent font-medium text-muted hover:text-fg",
+              shown === k ? "border-pos font-semibold text-fg" : "border-transparent font-medium text-muted hover:text-fg",
             )}
           >
             {label}
           </button>
         ))}
       </div>
-      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${tab}`}>
-        {/* form giữ trạng thái khi chuyển tab: ẩn bằng CSS thay vì bỏ khỏi cây */}
-        <div hidden={tab !== "order"}>{children}</div>
-        {tab === "depth" && (
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="grid">
+        {/* Form giữ trạng thái khi chuyển tab: ẩn bằng CSS thay vì bỏ khỏi cây. Ở tab Thông tin form vẫn chiếm chỗ
+            (invisible, inert) cùng một ô lưới để khung không đổi chiều cao. */}
+        <div hidden={shown === "depth"} inert={shown !== "order"} className={cx("[grid-area:1/1]", shown === "info" && "invisible")}>
+          {children}
+        </div>
+        {shown === "info" && (
+          <div className="[grid-area:1/1]">
+            <PaperInfo symbol={symbol} />
+          </div>
+        )}
+        {shown === "depth" && (
           <div className="flex flex-col gap-3">
             <Book d={data} onPick={pick} />
-            <Trades d={data} symbol={symbol} />
+            <Trades d={data} symbol={symbol} onPick={pick} />
           </div>
         )}
       </div>

@@ -77,15 +77,18 @@ export function RuleBadges({ row }: { row: { exit: Record<"profit" | "loss", { r
 
 const CHIP = "inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-xs font-semibold whitespace-nowrap";
 
-/** Quy tắc đã đạt chỉ mang màu chốt khi cả nhóm đều đạt; chưa đủ nhóm thì chỉ ghi "Đạt". */
-export function StatusChip({ rule, groupReady }: { rule: RuleItem; groupReady: boolean }) {
+/**
+ * Quy tắc đã đạt chỉ mang màu chốt khi cả nhóm đều đạt; chưa đủ nhóm thì chỉ ghi "Đạt".
+ * `short`: luôn ghi "Đạt" (vẫn tô màu chốt khi cả nhóm đạt), cho khung hẹp như form lệnh của Đầu tư giả lập.
+ */
+export function StatusChip({ rule, groupReady, short = false }: { rule: RuleItem; groupReady: boolean; short?: boolean }) {
   if (rule.error || rule.note) return <span className={cx(CHIP, "border-line-strong text-muted")}>Chưa tính được</span>;
   if (rule.met) {
-    const text = rule.fresh ? "Vừa đạt" : "Đạt";
+    const text = rule.fresh && !short ? "Vừa đạt" : "Đạt";
     if (!groupReady) return <span className={cx(CHIP, "border-muted text-fg")}>{text}</span>;
     return (
       <span className={cx(CHIP, rule.side === "profit" ? "border-pos bg-pos text-on-pos" : "border-neg bg-neg text-on-neg")}>
-        <ReadyIcon size={13} />{text} {rule.side === "profit" ? "chốt lãi" : "chốt lỗ"}
+        <ReadyIcon size={13} />{short ? "Đạt" : `${text} ${rule.side === "profit" ? "chốt lãi" : "chốt lỗ"}`}
       </span>
     );
   }

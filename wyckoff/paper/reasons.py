@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable
 
+from wyckoff.paper.rules import ratio_pct
+
 BUY_TAGS: dict[str, str] = {
     "wyckoff_support": "Mua theo hỗ trợ Wyckoff",
     "accumulate": "Mua tích sản",
@@ -60,6 +62,7 @@ def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iter
     timeline += [(r["ex_day"], 0, i, r) for i, r in enumerate(rights)]
     lots: dict[str, list[_Lot]] = {}
     realized: dict[int, float] = {}       # id lệnh mua -> lãi lỗ đã chốt
+    sold_cost: dict[int, float] = {}      # id lệnh mua -> giá vốn phần đã bán
     bought: set[int] = set()
     for _, kind, _, item in sorted(timeline, key=lambda t: t[:3]):
         if kind == 0:
@@ -80,6 +83,7 @@ def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iter
             q = min(left, lot.quantity)
             cost = lot.cost * q / lot.quantity
             realized[lot.order_id] = realized.get(lot.order_id, 0.0) + net_per_share * q - cost
+            sold_cost[lot.order_id] = sold_cost.get(lot.order_id, 0.0) + cost
             lot.cost -= cost
             lot.quantity -= q
             left -= q
@@ -90,12 +94,17 @@ def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iter
         tag = tags.get(oid) or NO_TAG
         tag = tag if tag in BUY_TAGS else NO_TAG
         row = rows.setdefault(tag, {"tag": tag, "label": BUY_TAGS.get(tag, NO_TAG_LABEL), "orders": 0, "closed": 0,
-                                    "wins": 0, "realized_vnd": 0.0})
+                                    "wins": 0, "realized_vnd": 0.0, "cost": 0.0})
         row["orders"] += 1
         if oid in realized:
             row["closed"] += 1
             row["wins"] += realized[oid] > 0
             row["realized_vnd"] += realized[oid]
+            row["cost"] += sold_cost[oid]
     order = list(BUY_TAGS) + [NO_TAG]
-    out = [{**r, "realized_vnd": round(r["realized_vnd"])} for r in sorted(rows.values(), key=lambda r: order.index(r["tag"]))]
-    return {"rows": out, "realized_total": sum(r["realized_vnd"] for r in out if r["closed"]), "min_closed": MIN_CLOSED}
+    ranked = sorted(rows.values(), key=lambda r: order.index(r["tag"]))
+    out = [{**{k: v for k, v in r.items() if k != "cost"}, "realized_vnd": round(r["realized_vnd"]),
+            "realized_pct": ratio_pct(r["realized_vnd"], r["cost"])} for r in ranked]
+    total = sum(r["realized_vnd"] for r in out if r["closed"])
+    return {"rows": out, "realized_total": total, "realized_total_pct": ratio_pct(total, sum(r["cost"] for r in ranked)),
+            "min_closed": MIN_CLOSED}

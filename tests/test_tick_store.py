@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from tests.test_realtime import KEY, SECRET, FakeWs, demo_client
-from tests.test_realtime_depth import SEEN, tick
+from tests.test_realtime_depth import EXTRA, HPG, SEEN, SHS, tick
 from wyckoff.realtime import Info, RealtimeHub, parse_depth
 from wyckoff.ticks import TickRecorder, TickStore
 
@@ -114,6 +114,13 @@ class _Hub:
         self.depth_seen = {"VRE": SEEN.date(), "SSI": SEEN.date() - timedelta(days=1)}
         self.tick_since: dict[str, datetime] = {}
         self.running = 0
+        self.snaps: list = []
+
+    def snapshots(self) -> list:
+        return self.snaps
+
+    def fill_info(self) -> int:
+        return 0
 
     def ensure_running(self) -> None:
         self.running += 1
@@ -154,3 +161,72 @@ def test_api_buoc_gia_doc_lenh_khop_da_luu_va_trang_cu_hon(tmp_path, db_url):
     older = c.get(f"/api/realtime/DEMO/trades?before={out['trades'][-1]['seq']}").json()["trades"]
     assert len(older) == 10 and older[-1]["seq"] == 486200
     assert c.app.state.realtime_hub.depth_seen == {"DEMO": now.date()}
+
+
+# ------------------------------------------------------------------ ảnh chụp Bước giá cuối phiên
+
+SNAP = {"updated": "2026-11-25T14:45:02+07:00", "exchange": "HNX", "ref": 13.4, "ceiling": 14.7, "floor": 12.1,
+        "bid": [{"price": 13.4, "qty": 466900}], "offer": [{"price": 13.5, "qty": 495600}], "total_bid": 5203300,
+        "total_offer": 7718500, "totals_from_levels": False,
+        "trade": {"price": 13.5, "qty": 400, "open": 13.4, "high": 13.6, "low": 13.2, "avg": 13.41, "volume": 486200,
+                  "value": 6520080000.0, "side": "buy"}, "foreign": None}
+
+
+def test_anh_chup_ghi_de_theo_phien_va_doc_phien_gan_nhat(ticks):
+    day = SEEN.date()
+    assert ticks.save_snapshots([("SHS", day, SNAP["updated"], SNAP)]) == 1
+    later = {**SNAP, "updated": "2026-11-25T14:59:58+07:00", "trade": {**SNAP["trade"], "price": 13.6}}
+    ticks.save_snapshots([("SHS", day, later["updated"], later)])
+    assert ticks.save_snapshots([("SHS", day, SNAP["updated"], SNAP)]) == 0          # bản cũ hơn không đè bản mới
+    got_day, data = ticks.snapshot("SHS", day + timedelta(days=3))                 # cuối tuần: phiên gần nhất
+    assert got_day == day and data["trade"]["price"] == 13.6 and data["bid"] == SNAP["bid"]
+    assert ticks.snapshot("SHS", day - timedelta(days=1)) is None and ticks.snapshot("HPG", day) is None
+    ticks.save_snapshots([("SHS", day + timedelta(days=k), SNAP["updated"], SNAP) for k in (1, 2)])
+    assert ticks.purge(1)[0] == ["2026-11-26", "2026-11-25"]                      # dọn cùng lệnh khớp
+    assert ticks.snapshot("SHS", day + timedelta(days=1)) is None
+
+
+def test_hub_tao_anh_chup_tu_buoc_gia_va_lenh_khop():
+    hub = RealtimeHub(KEY, SECRET, clock=lambda: SEEN)
+    hub.info["SHS"] = Info(13.4, "HNX", 14.7, 12.1)
+    assert hub.snapshots() == []
+    hub.on_message([SHS, EXTRA, HPG])
+    snaps = {s: (d, updated, data) for s, d, updated, data in hub.snapshots()}
+    day, updated, data = snaps["SHS"]
+    assert day == SEEN.date() and updated == "2026-11-25T09:15:41+07:00"
+    assert data["ref"] == 13.4 and data["total_bid"] == 5203300 and data["trade"]["volume"] == 486200
+    assert "trades" not in data and "status" not in data                        # lệnh khớp ở realtime_ticks
+    assert snaps["HPG"][2]["totals_from_levels"] is True
+
+
+def test_vong_ghi_luu_anh_chup_khi_co_so_lieu_moi(ticks):
+    hub = _Hub()
+    saved: list = []
+    real = ticks.save_snapshots
+    ticks.save_snapshots = lambda rows: saved.append([r[0] for r in rows]) or real(rows)
+    rec = TickRecorder(ticks, lambda: hub, lambda: SEEN.replace(hour=15, minute=2), lambda: set(), lambda t: False)
+    hub.snaps = [("SHS", SEEN.date(), SNAP["updated"], SNAP)]
+    asyncio.run(rec.step())
+    asyncio.run(rec.step())                                    # không đổi: không ghi lại
+    hub.snaps = [("SHS", SEEN.date(), "2026-11-25T15:00:01+07:00", SNAP)]
+    asyncio.run(rec.step())
+    assert saved == [["SHS"], ["SHS"]] and ticks.snapshot("SHS", SEEN.date())[0] == SEEN.date()
+
+
+def test_api_ngoai_gio_tra_anh_chup_phien_gan_nhat_va_lenh_khop_cua_phien_do(tmp_path, db_url):
+    """Sáng hôm sau (RAM trống): Bước giá trả ảnh chụp đã lưu, `session_day` là phiên đó, +/- theo tham chiếu đã lưu."""
+    c, _, _, _, now = demo_client(tmp_path, db_url)
+    store = c.app.state.ticks
+    store.save_snapshots([("DEMO", now.date(), now.isoformat(timespec="seconds"), {**SNAP, "exchange": "HOSE"})])
+    store.add([("DEMO", parse_depth({**tick(0, 13.5, 40 + k, 48620 + 100 * k), "symbol": "DEMO",
+                                     "time": now.timestamp() + k}, now)[1]) for k in range(3)])
+    morning = (now + timedelta(days=1)).replace(hour=8, minute=0)
+    c.app.state.realtime_clock = lambda: morning
+    out = c.get("/api/realtime/DEMO/depth").json()
+    assert out["status"] == "closed" and out["session_day"] == now.date().isoformat()
+    assert out["bid"] == SNAP["bid"] and out["trade"]["high"] == 13.6 and out["ref"] == 13.4
+    assert out["count"] == 3 and out["trades"][0]["change"] == 0.1
+    older = c.get(f"/api/realtime/DEMO/trades?before={out['trades'][0]['seq']}").json()["trades"]
+    assert len(older) == 2 and older[0]["change"] == 0.1
+    empty = c.get("/api/realtime/HPG/depth").json()                          # mã chưa có ảnh chụp nào
+    assert empty["session_day"] is None and empty["bid"] == [] and empty["trades"] == []

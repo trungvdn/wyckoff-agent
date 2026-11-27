@@ -51,7 +51,7 @@ from wyckoff.export_csv import closed_csv, forward_csv, holdings_csv
 from wyckoff.scanner import DuplicateFilter, ScanJob, ScanStore
 from wyckoff.pipeline import analyze
 from wyckoff.service import (DEFAULT_START, DEMO_SYMBOL, TIMEFRAMES, DataUnavailable, cached_symbols, is_index,
-                             run_analysis)
+                             load_ohlcv, run_analysis)
 from wyckoff.symbols import load_symbols, symbol_rows
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
@@ -65,6 +65,10 @@ from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, Se
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
+from wyckoff.paper.exits import preview_extra
+from wyckoff.data.cache import cache_path, load_cache
+from wyckoff.data.fetcher import drop_incomplete_today
+from wyckoff import fundamentals
 from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
@@ -126,13 +130,15 @@ TRIAL_START_PATH = "/api/trial/start"
 TRIAL_PREFIXES = ("/api/paper",)
 TRIAL_READ = frozenset({"/api/market", "/api/macro", "/api/symbols"})
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
+STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # tab Thông tin của Đầu tư giả lập
 TRIAL_LIMITED = "trial_limited"
 
 
 def trial_allows(method: str, path: str) -> bool:
     if any(path == p or path.startswith(p + "/") for p in TRIAL_PREFIXES):
         return True
-    return method == "GET" and (path in TRIAL_READ or path.startswith(TRIAL_READ_PREFIXES))
+    return method == "GET" and (path in TRIAL_READ or path.startswith(TRIAL_READ_PREFIXES)
+                                or bool(STOCK_SUMMARY_RE.match(path)))
 
 
 MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
@@ -1960,6 +1966,24 @@ def create_app(settings: Settings | None = None,
         out["quote"] = hub.quote(s) if out["status"] in ("live", "held") else None
         return out
 
+    async def depth_with_snapshot(hub: Any, s: str, now: datetime) -> tuple[dict[str, Any], date]:
+        """Bước giá trong RAM; ngoài giờ giao dịch mà RAM không còn gì (khởi động lại, sang ngày mới) thì ảnh chụp cuối
+        phiên gần nhất đã lưu (#89). `session_day` là phiên của số liệu, `None` khi chưa có gì."""
+        out = hub.depth(s)
+        day = now.astimezone(tz).date()
+        has = lambda x: bool(x["bid"] or x["offer"] or x["trade"] is not None)   # noqa: E731
+        if out["ref"] is None and has(out) and out["trade"] is not None and hasattr(hub, "fill_info"):
+            # Có lệnh khớp hôm nay nhưng chưa có tham chiếu (mã chỉ được nghe cả phiên): hỏi secdef một lần rồi đọc lại
+            if await asyncio.to_thread(hub.fill_info):
+                out = hub.depth(s)
+        if not has(out) and not in_session(now):
+            snap = await asyncio.to_thread(ticks.snapshot, s, day)
+            if snap:
+                day, data = snap
+                out.update(data)
+        out["session_day"] = day.isoformat() if has(out) else None
+        return out, day
+
     @app.get("/api/realtime/{symbol}/depth")
     async def realtime_depth(symbol: str, request: Request) -> dict[str, Any]:
         """Bước giá (#89, docs/paper-trading.md#bước-giá): mức giá mua, bán tốt nhất, lệnh khớp, nước ngoài của mã đang
@@ -1978,9 +2002,9 @@ def create_app(settings: Settings | None = None,
             if app.state.realtime_autostart:
                 hub.ensure_running()
             await asyncio.to_thread(realtime_log.seen, user, client_ip(request), s, now)
-        out = hub.depth(s)
-        # Lệnh khớp cả ngày đã lưu (#89) thay cho danh sách trong RAM từ lúc mở thẻ
-        out.update(await asyncio.to_thread(ticks.tape, s, now.astimezone(tz).date(), out["ref"]))
+        out, day = await depth_with_snapshot(hub, s, now)
+        # Lệnh khớp cả ngày đã lưu (#89) thay cho danh sách trong RAM từ lúc mở thẻ; ngoài giờ là của phiên ảnh chụp
+        out.update(await asyncio.to_thread(ticks.tape, s, day, out["ref"]))
         return out
 
     @app.get("/api/realtime/{symbol}/trades")
@@ -1990,9 +2014,11 @@ def create_app(settings: Settings | None = None,
         user = realtime_admin(request)
         throttle(f"realtime-trades:{user}", 60, 60, "Tải lệnh khớp quá nhiều lần.")
         s, now = _symbol(symbol), realtime_now()
-        depth = realtime_hub().depth(s) if realtime_ready() else {"ref": None}
-        rows = await asyncio.to_thread(ticks.trades, s, now.astimezone(tz).date(), depth["ref"], before=before,
-                                       limit=limit)
+        if realtime_ready():
+            depth, day = await depth_with_snapshot(realtime_hub(), s, now)    # cùng phiên, tham chiếu với Bước giá
+        else:
+            depth, day = {"ref": None}, now.astimezone(tz).date()
+        rows = await asyncio.to_thread(ticks.trades, s, day, depth["ref"], before=before, limit=limit)
         return {"trades": rows}
 
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
@@ -2179,7 +2205,8 @@ def create_app(settings: Settings | None = None,
         throttle=throttle, current_user=current_user, clean_symbol=_symbol,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
-        live=lambda: app.state.paper_live))
+        live=lambda: app.state.paper_live,
+        exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
 
     @app.put("/api/portfolio/{symbol}")
     def update_holding(symbol: str, body: HoldingFields) -> dict[str, Any]:
@@ -2350,7 +2377,8 @@ def create_app(settings: Settings | None = None,
         h = held(s)
         view = store.get(s, "1D").view
         rule = Rule(0, s, kind, value, normalize_rule_side(kind, side), vol_min=vol_min, min_sessions=min_sessions, period=period)
-        return evaluate_rule(rule, h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods)
+        return {**evaluate_rule(rule, h, view, store.previous_view(s), store.rule_catalog(), store.sma_periods),
+                **preview_extra(view["bars"])}
 
     @app.post("/api/rules", status_code=201)
     def add_rule(body: NewRule) -> dict[str, Any]:
@@ -2871,6 +2899,22 @@ def create_app(settings: Settings | None = None,
         """Ô tìm cổ phiếu (#90): mã có dữ liệu giá kèm sàn, tên công ty, tên thường gọi từ `config/symbols.csv`.
         Trình duyệt lọc theo chữ người dùng gõ; mã chưa có tên vẫn tìm được theo mã."""
         return {"symbols": symbol_rows(known_symbols(), symbol_names)}
+
+    @app.get("/api/stocks/{symbol}/summary")
+    def stock_summary(symbol: str) -> dict[str, Any]:
+        """Tab Thông tin của Đầu tư giả lập: tên, sàn, ngành, vốn hóa, EPS, P/E từ `cache/fundamentals.csv`, cùng biên
+        độ 52 tuần, KLTB 20 phiên, ATR %, hiệu suất 1T/3T tính từ nến ngày đã đóng trong cache (không tải mạng)."""
+        sym = _symbol(symbol)
+        if sym == DEMO_SYMBOL:
+            df = load_ohlcv(sym, "1D", store.cfg)
+        else:
+            df = load_cache(cache_path(settings.cache_dir, sym))
+            if df is None or df.empty or is_index(sym, store.cfg):
+                raise HTTPException(404, f"Mã {sym} chưa có trong dữ liệu đã đồng bộ lên máy chủ.")
+            df = drop_incomplete_today(df)
+        info = symbol_names.get(sym)
+        fund = fundamentals.load_cache(settings.cache_dir).get(sym)
+        return fundamentals.stock_summary(sym, df, fund, info.name if info else "", info.exchange if info else "")
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:

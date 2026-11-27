@@ -58,21 +58,25 @@ function ruleDetailBare(r: RuleItem): string {
 }
 
 /** Giá trị "Hiện tại" của một quy tắc theo đơn vị của nó. */
-export function ruleNowText(r: RuleItem): string {
+/** `price`: như `ruleThresholdText`, Đầu tư giả lập truyền `fmtBoardPrice`. */
+export function ruleNowText(r: RuleItem, price: (x: number) => string = fmtPrice): string {
   if (r.now == null) return "—";
   if (r.now_type === "text") return String(r.now);
   if (r.now_type === "sessions") return `${fmtInt(r.now as number)} phiên`;
   if (r.now_type === "ratio") return `${fmtRatio(r.now as number)} lần`;
-  return r.now_type === "pct" ? fmtPct2(r.now as number) : fmtPrice(r.now as number);
+  return r.now_type === "pct" ? fmtPct2(r.now as number) : price(r.now as number);
 }
 
-/** Ngưỡng theo đơn vị của quy tắc; quy tắc không có ngưỡng số thì ghi bằng chữ. */
-export function ruleThresholdText(r: RuleItem): string {
+/**
+ * Ngưỡng theo đơn vị của quy tắc; quy tắc không có ngưỡng số thì ghi bằng chữ.
+ * `price`: định dạng giá, mặc định `fmtPrice` (`19,73`); Đầu tư giả lập truyền `fmtBoardPrice` (`19.73`, money.md).
+ */
+export function ruleThresholdText(r: RuleItem, price: (x: number) => string = fmtPrice): string {
   if (r.threshold_text) return r.threshold_text;
   if (r.threshold == null) return "—";
   if (r.now_type === "sessions") return `${fmtInt(r.threshold)} phiên`;
   if (r.now_type === "ratio") return `${fmtRatio(r.threshold)} lần`;
-  return fmtPrice(r.threshold);
+  return price(r.threshold);
 }
 
 export function nearDetail(r: RuleItem): string {

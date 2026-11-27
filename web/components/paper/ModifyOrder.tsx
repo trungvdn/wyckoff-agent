@@ -8,11 +8,11 @@ import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { checkPaperModify, modifyPaperOrder } from "@/lib/api";
-import { fmtInt, fmtPrice, fmtTime, fmtVnd } from "@/lib/format";
+import { boardPriceInput, fmtBoardPrice, fmtInt, fmtMoney, fmtTime } from "@/lib/format";
 import type { PaperModifyCheck, PaperOrder } from "@/lib/types";
 import { SIDE } from "./labels";
 
-const priceInput = (k: number) => String(k).replace(".", ",");
+const priceInput = boardPriceInput;
 
 export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
   order: PaperOrder;
@@ -60,7 +60,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
   return (
     <Modal label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol}`} onClose={onClose}>
       <p className="m-0 text-xs text-muted">
-        Lệnh cũ: LO {fmtPrice(o.price)} × {fmtInt(o.quantity)} · đặt {fmtTime(o.placed_at).slice(0, 5)}
+        Lệnh cũ: LO {fmtBoardPrice(o.price)} × {fmtInt(o.quantity)} · đặt {fmtTime(o.placed_at).slice(0, 5)}
       </p>
       <form className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); void run(false); }}>
         <div className="grid grid-cols-2 gap-3">
@@ -87,7 +87,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
             ))}
             {check.ok && (
               <li className="text-muted">
-                {o.side === "buy" ? `Phong tỏa ${fmtVnd(check.lock_vnd)} (gồm phí) thay cho lệnh cũ.` : `Phong tỏa ${fmtInt(check.lock_shares)} cổ phiếu thay cho lệnh cũ.`}
+                {o.side === "buy" ? `Phong tỏa ${fmtMoney(check.lock_vnd)} (gồm phí) thay cho lệnh cũ.` : `Phong tỏa ${fmtInt(check.lock_shares)} cổ phiếu thay cho lệnh cũ.`}
               </li>
             )}
           </ul>

@@ -69,6 +69,7 @@ def test_tham_gia_va_dat_lenh_trong_tai_khoan_giai(tmp_path, db_url):
     assert r.status_code == 200 and r.json()["joined"]
     accs = c.get("/api/paper/accounts").json()["accounts"]
     assert [(a["code"], a["name"], a["closed"]) for a in accs] == [("2026-12", "Giải tháng 12/2026", False)]
+    assert (accs[0]["status"], accs[0]["start_day"], accs[0]["capital"]) == ("upcoming", "2026-12-01", 100_000_000)
     order = {"symbol": "DEMO", "side": "buy", "kind": "LO", "quantity": 100}
     ref = c.get("/api/paper/quote/DEMO").json()["ref"]
     r = c.post("/api/paper/orders?account=2026-12", json={**order, "price": ref})

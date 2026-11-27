@@ -33,11 +33,15 @@ def test_ban_khop_vao_lo_mua_cu_nhat_truoc():
     rows = {r["tag"]: r for r in out["rows"]}
     # Bán 1.500 cp, thu ròng 27.930 đ/cp: lô 1 bán hết, lô 2 bán 500, lô 3 (mã khác lý do) chưa bán
     assert rows["wyckoff_support"] == {"tag": "wyckoff_support", "label": "Mua theo hỗ trợ Wyckoff", "orders": 1,
-                                       "closed": 1, "wins": 1, "realized_vnd": 890_000}
+                                       "closed": 1, "wins": 1, "realized_vnd": 890_000, "realized_pct": 3.29}
     assert (rows["practice"]["closed"], rows["practice"]["wins"], rows["practice"]["realized_vnd"]) == (1, 0, -1_057_500)
     assert (rows["none"]["label"], rows["none"]["orders"], rows["none"]["closed"]) == ("Không ghi", 1, 0)
     assert [r["tag"] for r in out["rows"]] == ["wyckoff_support", "practice", "none"]
     assert out["realized_total"] == 890_000 - 1_057_500
+    # % so với giá vốn phần đã bán: lô 1 27.040.000; nửa lô 2 15.022.500
+    assert rows["wyckoff_support"]["realized_pct"] == 3.29 and rows["practice"]["realized_pct"] == -7.04
+    assert rows["none"]["realized_pct"] is None
+    assert out["realized_total_pct"] == -0.4
 
 
 def test_tien_bu_dieu_chinh_quyen_chia_vao_cac_lo_dang_mo():
@@ -66,6 +70,7 @@ def test_api_luu_ly_do_va_tra_thong_ke(tmp_path, db_url):
     assert o.status_code == 201 and o.json()["tag"] == "experiment"
     tags = c.get("/api/paper").json()["config"]["reason_tags"]
     assert [t["id"] for t in tags["buy"]][0] == "wyckoff_support" and "cut_loss" in [t["id"] for t in tags["sell"]]
-    assert c.get("/api/paper/history").json()["reasons"] == {"rows": [], "realized_total": 0, "min_closed": 5}
+    assert c.get("/api/paper/history").json()["reasons"] == {"rows": [], "realized_total": 0, "realized_total_pct": None,
+                                                           "min_closed": 5}
     csv = c.get("/api/paper/export/orders").content.decode("utf-8-sig")
     assert "Lý do vào lệnh" in csv and "Mua thử nghiệm" in csv

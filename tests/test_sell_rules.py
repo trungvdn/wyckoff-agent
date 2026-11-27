@@ -352,6 +352,7 @@ def test_rules_api_sufficient(client: TestClient):
 def test_rule_preview_does_not_save(client: TestClient):
     r = client.get("/api/rules/preview", params={"symbol": "DEMO", "kind": "profit_pct", "value": 10})
     assert r.status_code == 200 and r.json()["threshold"] == 77 and r.json()["label"] == "Lãi đạt 10%"
+    assert r.json()["close"] is not None and r.json()["near_pct"] == 2.0      # hộp thêm quy tắc tính lại ngay khi đổi %
     assert client.get("/api/portfolio").json()["summary"]["rules_total"] == 0
     assert client.get("/api/rules/preview", params={"symbol": "HPG", "kind": "stage_markdown"}).status_code == 404
     assert client.get("/api/rules/preview", params={"symbol": "DEMO", "kind": "loss_pct"}).status_code == 422

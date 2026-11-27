@@ -15,5 +15,6 @@ export default async function PaperPage({ searchParams }: Props) {
     throw err; // lỗi không lường trước -> error.tsx
   });
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được tài khoản giả lập" message={data.message} />;
-  return <PaperOverviewView key={account ?? ""} initial={data} />;
+  // Không gắn key theo tài khoản: đổi tài khoản giữ trang và biểu đồ, PaperOverviewView tự tải (cache, tải trước)
+  return <PaperOverviewView initial={data} />;
 }
