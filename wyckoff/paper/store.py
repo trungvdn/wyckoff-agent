@@ -11,6 +11,12 @@ hết hạn hoặc đã hủy), `expired`, `canceled`. Lệnh trong ngày: job s
 
 Khớp trong phiên (giai đoạn 2, `wyckoff/paper/live.py`): lệnh LO được khớp theo từng tick qua `apply_live`; `live_until`
 là mốc cuối luồng tick đã xét liên tục, job sau phiên chỉ khớp phần còn lại bằng nến phút từ sau mốc đó.
+
+Margin (chỉ tài khoản Tập luyện, `wyckoff/paper/margin.py`): người dùng chọn dùng Margin cho từng lệnh mua mã được cấp
+margin (`paper_orders.use_margin`). Khớp lệnh đó vượt tiền khả dụng thì ghi dòng `margin_draw` cho phần thiếu, gắn với
+mã (`paper_ledger.symbol`); khớp bán thì tiền bán trả nợ gốc của chính mã đó trước, rồi khoản nợ chung (vay trả lãi),
+rồi nợ của mã khác (`margin_repay`, gắn với lần khớp, trừ vào tiền chờ về). Lãi vay theo ngày lịch (`charge_interest`,
+bảng `paper_margin_interest`) và bán giải chấp (`margin_calls`) chạy trong job sau phiên.
 """
 from __future__ import annotations
 
@@ -20,6 +26,8 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Callable, Iterable, Iterator
 
 from wyckoff.db import Conn, Database, sql_step
+from wyckoff.dnse_trading import LOT, to_vnd
+from wyckoff.paper import margin as mg
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
 from wyckoff.paper.reasons import reason_stats, valid_tag
@@ -147,6 +155,19 @@ MIGRATIONS = [
                  price DOUBLE PRECISION NOT NULL,
                  ref DOUBLE PRECISION NOT NULL,
                  updated TEXT)"""),
+    sql_step(8, "đầu tư giả lập: lãi vay Margin theo ngày (#85)",
+             # Mỗi (tài khoản, ngày lịch) một dòng: dư nợ cuối ngày và lãi đã ghi vào sổ cái; chạy lặp không tính trùng
+             """CREATE TABLE IF NOT EXISTS paper_margin_interest (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 day TEXT NOT NULL,
+                 debt BIGINT NOT NULL,
+                 amount BIGINT NOT NULL,
+                 PRIMARY KEY (account_id, day))"""),
+    sql_step(9, "đầu tư giả lập: Margin theo từng lệnh mua, dư nợ gắn với mã (#85)",
+             "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS use_margin BOOLEAN NOT NULL DEFAULT FALSE",
+             # Mã của khoản vay ở dòng margin_draw / margin_repay; NULL là nợ chung (giải ngân để trả lãi)
+             "ALTER TABLE paper_ledger ADD COLUMN IF NOT EXISTS symbol TEXT"),
 ]
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
@@ -157,7 +178,7 @@ RULE_COLS = "id, symbol, kind, value, side, vol_min, min_sessions, period"
 OPEN = "pending"
 ORDER_COLS = ("id, account_id, symbol, exchange, side, kind, price, quantity, filled, status, reason, ref_price, "
               "floor_price, ceiling_price, session_date, not_before, placed_at, canceled_at, closed_at, reason_tag, replaces, "
-              "live_until")
+              "live_until, use_margin")
 
 
 class OrderRejected(ValueError):
@@ -198,6 +219,16 @@ class Holding:
 
 
 @dataclass(frozen=True)
+class MarginCall:
+    """Kết quả bán giải chấp một tài khoản (job sau phiên). Không có tên người dùng để in ra log an toàn."""
+    account_id: int
+    rtt_pct: float | None
+    sold: list[tuple[str, int, float]]      # (mã, khối lượng, giá nghìn đồng)
+    rtt_after: float | None = None
+    note: str | None = None
+
+
+@dataclass(frozen=True)
 class Snapshot:
     """Tài khoản cuối phiên `day` cho xếp hạng giải: tiền mặt (sổ cái tới hết ngày), cổ phiếu (khớp tới phiên đó),
     số phiên có lệnh khớp."""
@@ -230,6 +261,7 @@ class Order:
     tag: str | None = None          # lý do vào lệnh do người dùng chọn (`wyckoff/paper/reasons.py`)
     replaces: int | None = None     # lệnh bị sửa (`PaperStore.modify`): KL của lệnh này là tổng, trừ phần lệnh cũ đã khớp
     live_until: str | None = None   # khớp trong phiên (giai đoạn 2): luồng tick đã xét liên tục tới mốc này
+    use_margin: bool = False        # lệnh mua dùng Margin (tài khoản Tập luyện, mã được cấp margin)
 
     @property
     def remaining(self) -> int:
@@ -273,12 +305,19 @@ class Position:
 class Balance:
     cash: int                  # tiền mặt (tổng sổ cái)
     locked: int                # phong tỏa cho lệnh mua chờ khớp
-    pending_cash: int          # tiền bán chưa về
+    pending_cash: int          # tiền bán chưa về (phần đã trả nợ Margin không tính)
     positions: dict[str, Position] = field(default_factory=dict)
+    debt: int = 0              # dư nợ Margin gốc (tổng `margin_draw` + `margin_repay`)
+    debts: dict[str | None, int] = field(default_factory=dict)   # dư nợ theo mã; None là nợ chung (vay trả lãi)
+
+    @property
+    def free_cash(self) -> int:
+        """Tiền mặt − phong tỏa − tiền chờ về; âm khi lệnh mua chờ khớp đang dùng tiền vay Margin."""
+        return self.cash - self.locked - self.pending_cash
 
     @property
     def available_cash(self) -> int:
-        return self.cash - self.locked - self.pending_cash
+        return max(0, self.free_cash)
 
 
 def _iso(t: datetime) -> str:
@@ -292,7 +331,7 @@ def _dt(s: str) -> datetime:
 def _order(r: Any) -> Order:
     return Order(int(r[0]), int(r[1]), r[2], r[3], r[4], r[5], None if r[6] is None else float(r[6]), int(r[7]),
                  int(r[8]), r[9], r[10], float(r[11]), float(r[12]), float(r[13]), r[14], r[15], r[16], r[17], r[18], r[19],
-                 None if r[20] is None else int(r[20]), r[21])
+                 None if r[20] is None else int(r[20]), r[21], bool(r[22]))
 
 
 def _fill(r: Any) -> FillRow:
@@ -351,8 +390,11 @@ class PaperStore:
 
     def __init__(self, db: Database, user: str, cfg: PaperConfig, holidays: Iterable[date] = (), *,
                  contest_id: int | None = None, last_session: date | None = None,
-                 first_session: date | None = None) -> None:
+                 first_session: date | None = None, prices: Callable[[str], float | None] | None = None) -> None:
+        """`prices(mã)`: giá đóng cửa gần nhất (nghìn đồng) cho giá trị cổ phiếu ký quỹ của sức mua Margin; không có
+        thì tính theo giá vốn."""
         self.db = db
+        self.prices = prices
         self.user = user
         self.cfg = cfg
         self.holidays = frozenset(holidays)
@@ -362,14 +404,14 @@ class PaperStore:
 
     def for_user(self, user: str) -> "PaperStore":
         return PaperStore(self.db, user, self.cfg, self.holidays, contest_id=self.contest_id,
-                          last_session=self.last_session, first_session=self.first_session)
+                          last_session=self.last_session, first_session=self.first_session, prices=self.prices)
 
     def in_contest(self, contest_id: int, last_session: date, first_session: date | None = None) -> "PaperStore":
         return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session,
-                          first_session=first_session)
+                          first_session=first_session, prices=self.prices)
 
     def practice(self) -> "PaperStore":
-        return PaperStore(self.db, self.user, self.cfg, self.holidays)
+        return PaperStore(self.db, self.user, self.cfg, self.holidays, prices=self.prices)
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -440,6 +482,7 @@ class PaperStore:
     def _balance(self, c: Conn, acc: Account, now: datetime) -> Balance:
         cash = int(c.execute("SELECT COALESCE(SUM(amount), 0) FROM paper_ledger WHERE account_id = ?",
                              (acc.id,)).fetchone()[0])
+        debt, debts, repaid = self._debt(c, acc.id)
         orders = [_order(r) for r in c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE account_id = ? AND status = ?",
                                                (acc.id, OPEN)).fetchall()]
         fills = [_fill(r) for r in c.execute(
@@ -450,7 +493,7 @@ class PaperStore:
         # lệnh cũ khớp trước lúc sửa được trừ vào khối lượng của lệnh mới (`_target`)
         succ = {o.replaces: o for o in orders if o.replaces is not None}
         bal = Balance(cash, sum(max(0, _lock_of(o, self.cfg) - _lock_of(succ[o.id], self.cfg)) if o.id in succ
-                                else _lock_of(o, self.cfg) for o in orders), 0)
+                                else _lock_of(o, self.cfg) for o in orders), 0, debt=debt, debts=debts)
         # Điều chỉnh quyền ở ngày không hưởng quyền xét trước các lệnh khớp của phiên đó (người giữ tới hết phiên trước
         # mới nhận); tiền bù trừ vào giá vốn để lãi lỗ chưa chốt của vị thế không lệch vì giá đã điều chỉnh.
         timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
@@ -481,8 +524,8 @@ class PaperStore:
                 p.available -= f.quantity
                 p.realized_vnd += f.value - f.fee - f.tax - cost
                 p.sold_cost_vnd += cost
-                if not arrived:
-                    bal.pending_cash += f.value - f.fee - f.tax
+                if not arrived:   # phần đã trả nợ Margin lúc khớp không còn chờ về
+                    bal.pending_cash += f.value - f.fee - f.tax + repaid.get(f.id, 0)
         for o in orders:
             if o.side == "sell":
                 p = bal.positions.setdefault(o.symbol, Position(o.symbol))
@@ -492,18 +535,181 @@ class PaperStore:
         bal.positions = {s: p for s, p in bal.positions.items() if p.quantity or p.locked or p.realized_vnd}
         return bal
 
+    @staticmethod
+    def _debt(c: Conn, account_id: int) -> tuple[int, dict[str | None, int], dict[int, int]]:
+        """(dư nợ Margin gốc, dư nợ theo mã (None: nợ chung) chỉ khoản còn nợ, tiền trả nợ theo lần khớp bán: id lần
+        khớp -> số âm)."""
+        rows = c.execute("SELECT kind, fill_id, symbol, SUM(amount) FROM paper_ledger WHERE account_id = ? "
+                         "AND kind IN (?, ?) GROUP BY kind, fill_id, symbol", (account_id, *mg.DEBT_KINDS)).fetchall()
+        by_symbol: dict[str | None, int] = {}
+        repaid: dict[int, int] = {}
+        for kind, fill_id, symbol, amount in rows:
+            by_symbol[symbol] = by_symbol.get(symbol, 0) + int(amount)
+            if kind == mg.REPAY and fill_id is not None:
+                repaid[int(fill_id)] = repaid.get(int(fill_id), 0) + int(amount)
+        debts = {k: v for k, v in by_symbol.items() if v > 0}
+        return sum(debts.values()), debts, repaid
+
     def balance(self, now: datetime) -> Balance:
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
             return self._balance(c, acc, now)
 
+    # ------------------------------------------------------------------ Margin (chỉ tài khoản Tập luyện)
+
+    def _margin_state(self, acc: Account, bal: Balance,
+                      price_of: Callable[[str], float | None] | None = None) -> mg.MarginState:
+        prices = price_of or self.prices or (lambda s: None)
+        holdings = {s: (p.quantity, p.cost_vnd) for s, p in bal.positions.items() if p.quantity}
+        return mg.margin_state(allowed=acc.contest_id is None, cash=bal.cash, free=bal.free_cash, debt=bal.debt,
+                               holdings=holdings, price_of=prices, cfg=self.cfg)
+
+    def margin(self, now: datetime, price_of: Callable[[str], float | None] | None = None) -> mg.MarginState:
+        """Dư nợ, NAV, Rtt, sức mua của tài khoản đang xem. `price_of`: giá đóng cửa gần nhất (mặc định `prices`)."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            return self._margin_state(acc, self._balance(c, acc, now), price_of)
+
+    def charge_interest(self, through: date, now: datetime, *, dry_run: bool = False) -> list[tuple[int, int, int]]:
+        """Lãi vay Margin theo từng ngày lịch tới hết ngày `through`, mọi tài khoản đã từng vay: dư nợ cuối ngày ×
+        lãi năm / 365. Mỗi (tài khoản, ngày) ghi một dòng `paper_margin_interest`; lãi > 0 thì thêm dòng sổ cái
+        `margin_interest` mốc 23:59:59 của ngày đó. Tiền khả dụng không đủ thì phần thiếu giải ngân thêm (cộng vào dư
+        nợ). Tài khoản đã đóng (đặt lại vốn) chỉ tính tới ngày đóng. Chạy lặp an toàn. Trả (tài khoản, số ngày có lãi,
+        tổng lãi)."""
+        with self._connect() as c:
+            accounts = c.execute("SELECT a.id, a.user_key, a.closed_at FROM paper_accounts a WHERE EXISTS "
+                                 "(SELECT 1 FROM paper_ledger l WHERE l.account_id = a.id AND l.kind = ?) ORDER BY a.id",
+                                 (mg.DRAW,)).fetchall()
+        out = []
+        for aid, user, closed_at in accounts:
+            aid = int(aid)
+            with self._connect(write=not dry_run) as c:
+                if not dry_run:
+                    c.lock(f"paper:{aid}")
+                last = c.execute("SELECT MAX(day) FROM paper_margin_interest WHERE account_id = ?", (aid,)).fetchone()[0]
+                first = c.execute("SELECT MIN(at) FROM paper_ledger WHERE account_id = ? AND kind = ?",
+                                  (aid, mg.DRAW)).fetchone()[0]
+                day = date.fromisoformat(last) + timedelta(days=1) if last else _dt(first).astimezone(TZ).date()
+                end = through if closed_at is None else min(through, _dt(closed_at).astimezone(TZ).date())
+                days = total = 0
+                while day <= end:
+                    stamp = _iso(datetime.combine(day, time(23, 59, 59), TZ))
+                    debt = int(c.execute("SELECT COALESCE(SUM(amount), 0) FROM paper_ledger WHERE account_id = ? "
+                                         "AND kind IN (?, ?) AND at <= ?", (aid, *mg.DEBT_KINDS, stamp)).fetchone()[0])
+                    amount = mg.daily_interest(debt, self.cfg)
+                    if not dry_run:
+                        c.execute("INSERT INTO paper_margin_interest (account_id, user_key, day, debt, amount) "
+                                  "VALUES (?, ?, ?, ?, ?)", (aid, user, day.isoformat(), debt, amount))
+                        if amount:
+                            short = max(0, amount - max(0, self._balance(c, Account(aid, 0, ""), now).free_cash))
+                            rows = [(mg.DRAW, short)] if short else []
+                            rows.append((mg.INTEREST, -amount))
+                            c.executemany("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount) "
+                                          "VALUES (?, ?, ?, ?, ?)", [(aid, user, stamp, k, a) for k, a in rows])
+                    if amount:
+                        days += 1
+                        total += amount
+                    day += timedelta(days=1)
+            if days:
+                out.append((aid, days, total))
+        return out
+
+    def margin_calls(self, day: date, closes: Callable[[str], list[tuple[date, float]]], now: datetime, *,
+                     dry_run: bool = False) -> list[MarginCall]:
+        """Bán giải chấp sau phiên `day`: tài khoản Tập luyện đang mở có dư nợ mà Rtt (giá đóng cửa phiên `day`) dưới
+        ngưỡng giải chấp thì bán cổ phiếu ký quỹ khả dụng, mã giá trị lớn trước, ở giá đóng cửa, đủ để Rtt về ngưỡng
+        Call (`margin.force_sell_value`), làm tròn lên lô 100. Không còn cổ phiếu ký quỹ mà vẫn nợ thì bán cổ phiếu
+        khác để trả nợ. Lệnh ghi như lệnh ATC đã khớp, lý do `force_sell`. Cổ phiếu chờ về, đang phong tỏa không bán.
+        Thiếu giá đóng cửa phiên `day` của mã đang giữ thì không đoán, chỉ ghi chú."""
+        with self._connect() as c:
+            rows = c.execute("SELECT a.id, a.user_key, a.capital, a.created FROM paper_accounts a WHERE a.contest_id IS NULL "
+                             "AND a.closed_at IS NULL AND EXISTS (SELECT 1 FROM paper_ledger l WHERE l.account_id = a.id "
+                             "AND l.kind = ?) ORDER BY a.id", (mg.DRAW,)).fetchall()
+        cache: dict[str, list[tuple[date, float]]] = {}
+
+        def series(sym: str) -> list[tuple[date, float]]:
+            if sym not in cache:
+                try:
+                    cache[sym] = [x for x in closes(sym) if x[0] <= day]
+                except Exception:  # noqa: BLE001 - mã mất dữ liệu: coi như thiếu giá
+                    cache[sym] = []
+            return cache[sym]
+
+        out = []
+        for aid, user, capital, created in rows:
+            acc = Account(int(aid), int(capital), created)
+            with self._connect(write=not dry_run) as c:
+                if not dry_run:
+                    c.lock(f"paper:{acc.id}")
+                bal = self._balance(c, acc, now)
+                if bal.debt <= 0:
+                    continue
+                held = [s for s, p in bal.positions.items() if p.quantity]
+                missing = [s for s in held if not series(s) or series(s)[-1][0] != day]
+                if missing:
+                    out.append(MarginCall(acc.id, None, [], note=f"thiếu giá đóng cửa phiên {day:%d/%m/%Y}: "
+                                          + ", ".join(sorted(missing))))
+                    continue
+                close = {s: series(s)[-1][1] for s in held}
+                state = self._margin_state(acc, bal, close.get)
+                if state.status != mg.FORCE:
+                    continue
+                cost = (self.cfg.fee_pct + self.cfg.sell_tax_pct) / 100
+                if state.margin_value > 0:
+                    need = mg.force_sell_value(state.nav, state.margin_value, self.cfg)
+                    pool = [s for s in held if mg.marginable(s, self.cfg)]
+                else:
+                    need = int(-(-bal.debt // (1 - cost)))
+                    pool = held
+                pool.sort(key=lambda s: -bal.positions[s].quantity * close[s])
+                sold: list[tuple[str, int, float]] = []
+                for sym in pool:
+                    if need <= 0:
+                        break
+                    p, price = bal.positions[sym], close[sym]
+                    per_lot = to_vnd(price) * LOT
+                    qty = min(max(0, p.available), -(-need // per_lot) * LOT)
+                    if qty <= 0:
+                        continue
+                    sold.append((sym, qty, price))
+                    need -= qty * to_vnd(price)
+                if not sold:
+                    out.append(MarginCall(acc.id, state.rtt_pct, [], note="không còn cổ phiếu khả dụng để bán"))
+                    continue
+                after = None
+                if not dry_run:
+                    for sym, qty, price in sold:
+                        self._force_sell(c, acc, user, sym, qty, price, series(sym), day, now)
+                    after = self._margin_state(acc, self._balance(c, acc, now), close.get).rtt_pct
+                out.append(MarginCall(acc.id, state.rtt_pct, sold, after,
+                                      None if need <= 0 else "chưa đủ cổ phiếu khả dụng để về ngưỡng Call"))
+        return out
+
+    def _force_sell(self, c: Conn, acc: Account, user: str, symbol: str, qty: int, price_k: float,
+                    closes: list[tuple[date, float]], day: date, now: datetime) -> None:
+        r = c.execute("SELECT exchange FROM paper_orders WHERE account_id = ? AND symbol = ? ORDER BY id DESC LIMIT 1",
+                      (acc.id, symbol)).fetchone()
+        exchange = r[0] if r else "HOSE"
+        ref_k = closes[-2][1] if len(closes) >= 2 else price_k
+        floor_k, ceiling_k = price_band(ref_k, exchange)
+        at = datetime.combine(day, hours_of(exchange).close, TZ)
+        oid = c.insert(
+            "INSERT INTO paper_orders (account_id, user_key, symbol, exchange, side, kind, price, quantity, filled, status, "
+            "reason, ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, closed_at) "
+            "VALUES (?, ?, ?, ?, 'sell', 'ATC', ?, ?, ?, 'filled', 'force_sell', ?, ?, ?, ?, ?, ?, ?)",
+            (acc.id, user, symbol, exchange, price_k, qty, qty, ref_k, floor_k, ceiling_k, day.isoformat(), _iso(at),
+             _iso(now), _iso(now)))
+        self._write_fills(c, self._get(c, oid), user, [Fill(at, price_k, qty)])
+
     # ------------------------------------------------------------------ lệnh
 
     def place(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
-              ref_k: float, now: datetime, tag: str | None = None) -> Order:
+              ref_k: float, now: datetime, tag: str | None = None, margin: bool = False) -> Order:
         """Kiểm tra và nhận lệnh. `ref_k`: giá tham chiếu của phiên áp dụng (đóng cửa phiên trước, giá thật).
-        `tag`: lý do vào lệnh (`reasons.BUY_TAGS` / `SELL_TAGS` theo chiều), không bắt buộc.
+        `tag`: lý do vào lệnh (`reasons.BUY_TAGS` / `SELL_TAGS` theo chiều), không bắt buộc. `margin`: lệnh mua dùng
+        Margin (chỉ tài khoản Tập luyện, mã được cấp margin; lệnh bán bỏ qua).
         Không qua kiểm tra thì `OrderRejected` (kèm từng dòng kiểm tra)."""
         if not valid_tag(side, tag):
             raise ValueError("Lý do vào lệnh không hợp lệ.")
@@ -518,16 +724,17 @@ class PaperStore:
             c.lock(f"paper:{acc.id}")
             if acc.closed_at is not None:
                 raise AccountClosed("Giải đã kết thúc, tài khoản giải chỉ còn xem.")
-            check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now)
+            margin = margin and side == "buy"
+            check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now, margin=margin)
             if not check.ok:
                 raise OrderRejected(check)
             floor_k, ceiling_k = price_band(ref_k, exchange)
             oid = c.insert(
                 "INSERT INTO paper_orders (account_id, user_key, symbol, exchange, side, kind, price, quantity, status, "
-                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag, use_margin) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (acc.id, self.user, symbol, exchange, side, kind, price_k if kind == "LO" else None, quantity, OPEN,
-                 ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now), tag))
+                 ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now), tag, margin))
             return self._get(c, oid)
 
     def _window_issue(self, day: date) -> str | None:
@@ -539,28 +746,42 @@ class PaperStore:
         return None
 
     def _check(self, c: Conn, acc: Account, symbol: str, exchange: str, side: str, kind: str, price_k: float | None,
-               quantity: int, ref_k: float, now: datetime, replacing: Order | None = None) -> OrderCheck:
-        """`replacing`: lệnh đang sửa; tiền, cổ phiếu nó phong tỏa và chỗ của nó trong số lệnh chờ dùng lại được."""
+               quantity: int, ref_k: float, now: datetime, replacing: Order | None = None,
+               margin: bool = False) -> OrderCheck:
+        """`replacing`: lệnh đang sửa; tiền, cổ phiếu nó phong tỏa và chỗ của nó trong số lệnh chờ dùng lại được.
+        `margin`: lệnh mua dùng Margin; chỉ tài khoản Tập luyện và mã được cấp margin, không thì thêm dòng không đạt."""
         bal = self._balance(c, acc, now)
         open_orders = int(c.execute("SELECT COUNT(*) FROM paper_orders WHERE account_id = ? AND status = ?",
                                     (acc.id, OPEN)).fetchone()[0])
         pos = bal.positions.get(symbol)
-        cash, shares = bal.available_cash, pos.available if pos else 0
+        cash, shares = bal.free_cash, pos.available if pos else 0
         if replacing is not None:
             cash += _lock_of(replacing, self.cfg)
             shares += replacing.remaining if replacing.side == "sell" else 0
             open_orders -= 1
-        return check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
-                           cash_available_vnd=cash, shares_available=shares, open_orders=open_orders, cfg=self.cfg)
+        issue = None
+        if margin and side == "buy":
+            if acc.contest_id is not None:
+                issue = "Tài khoản giải không dùng Margin."
+            elif not mg.marginable(symbol, self.cfg):
+                issue = "Mã này chỉ giao dịch tiền mặt."
+        power = mg.buy_power(cash, self.cfg, symbol_marginable=True) if margin and side == "buy" and not issue else None
+        result = check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
+                             cash_available_vnd=max(0, cash) if power is None else cash, shares_available=shares,
+                             open_orders=open_orders, cfg=self.cfg, margin_power_vnd=power)
+        if issue:
+            result.checks.insert(0, {"name": "margin", "label": "Margin", "status": "fail", "detail": issue})
+        return result
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
-              ref_k: float, now: datetime) -> OrderCheck:
+              ref_k: float, now: datetime, margin: bool = False) -> OrderCheck:
         """Kiểm tra lệnh như `place` nhưng không lưu (nút Kiểm tra lệnh của form). Tài khoản giải thêm dòng Thời gian
         giải khi lệnh thuộc phiên ngoài giải hoặc giải đã kết thúc."""
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
-            result = self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now)
+            result = self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now,
+                                 margin=margin and side == "buy")
         issue = ("Giải đã kết thúc, tài khoản giải chỉ còn xem." if acc.closed_at is not None
                  else self._window_issue(session_for(now, exchange.upper(), kind, self.holidays).day))
         if issue:
@@ -613,7 +834,7 @@ class PaperStore:
         if o.price is not None and abs(o.price - price_k) < 1e-9 and o.quantity == quantity:
             raise ModifyError("Giá và khối lượng chưa đổi.")
         check = self._check(c, acc, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, o.ref_price, now,
-                            replacing=o)
+                            replacing=o, margin=o.use_margin)
         return o, session, check
 
     def check_modify(self, order_id: int, price_k: float, quantity: int, now: datetime) -> OrderCheck:
@@ -646,10 +867,11 @@ class PaperStore:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             oid = c.insert(
                 "INSERT INTO paper_orders (account_id, user_key, symbol, exchange, side, kind, price, quantity, status, "
-                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag, replaces) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "ref_price, floor_price, ceiling_price, session_date, not_before, placed_at, reason_tag, replaces, "
+                "use_margin) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (o.account_id, self.user, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, OPEN, o.ref_price,
-                 o.floor_price, o.ceiling_price, o.session_date, _iso(session.not_before), _iso(now), o.tag, o.id))
+                 o.floor_price, o.ceiling_price, o.session_date, _iso(session.not_before), _iso(now), o.tag, o.id,
+                 o.use_margin))
             return self._get(c, oid)
 
     def orders(self, *, limit: int = 200) -> list[Order]:
@@ -685,12 +907,14 @@ class PaperStore:
     def ledger(self) -> list[dict[str, Any]]:
         """Sổ cái tiền, cũ trước. Dòng mua, bán, phí, thuế kèm mã, chiều, KL, giá (nghìn đồng) của lần khớp; dòng điều
         chỉnh quyền kèm mã (ghép với `paper_rights` theo ngày không hưởng quyền và số tiền); dòng khác các trường này
-        là `None`. Cho cột Chi tiết của tab Lịch sử."""
+        là `None`. Dòng giải ngân, trả nợ Margin có `margin_symbol`: mã của khoản vay (None là nợ chung). Cho cột Chi
+        tiết của tab Lịch sử."""
         with self._connect() as c:
             acc = self._account(c, datetime.now(TZ), create=False)
             if acc is None:
                 return []
-            rows = c.execute("SELECT l.at, l.kind, l.amount, l.order_id, l.fill_id, f.symbol, f.side, f.quantity, f.price "
+            rows = c.execute("SELECT l.at, l.kind, l.amount, l.order_id, l.fill_id, f.symbol, f.side, f.quantity, f.price, "
+                             "l.symbol "
                              "FROM paper_ledger l LEFT JOIN paper_fills f ON f.id = l.fill_id "
                              "WHERE l.account_id = ? ORDER BY l.id", (acc.id,)).fetchall()
             rights = c.execute("SELECT ex_day, amount, symbol FROM paper_rights WHERE account_id = ? ORDER BY symbol",
@@ -706,7 +930,8 @@ class PaperStore:
                 symbol = left.pop(0) if left else None
             out.append({"at": r[0], "kind": r[1], "amount": int(r[2]), "order_id": r[3], "fill_id": r[4],
                         "symbol": symbol, "side": r[6], "quantity": int(r[7]) if r[7] is not None else None,
-                        "price": float(r[8]) if r[8] is not None else None})
+                        "price": float(r[8]) if r[8] is not None else None,
+                        "margin_symbol": r[9] if r[1] in mg.DEBT_KINDS else None})
         return out
 
     # ------------------------------------------------------------------ quy tắc bán (#85 bước 6)
@@ -1023,7 +1248,19 @@ class PaperStore:
         """Ghi các lần khớp của lệnh `o`: `paper_fills` và sổ cái (tiền mua hoặc bán, phí, thuế). Trả khối lượng đã ghi."""
         available = settle_at(date.fromisoformat(o.session_date), self.holidays, days=self.cfg.settle_days,
                               at=self.cfg.settle_clock)
+        fills = list(fills)
         total = 0
+        # Margin: lệnh mua chọn dùng Margin thì tiền của chính tài khoản cho lệnh này = tiền khả dụng + phong tỏa của
+        # chính lệnh, phần thiếu là giải ngân gắn với mã. Lệnh bán trả nợ gốc trước bằng tiền bán: nợ của chính mã, rồi
+        # nợ chung, rồi nợ của mã khác (lớn trước).
+        margin_on = o.side == "buy" and o.use_margin
+        own = 0
+        debts: dict[str | None, int] = {}
+        if fills and margin_on:
+            bal = self._balance(c, Account(o.account_id, 0, ""), fills[0].at)
+            own = bal.free_cash + (_lock_of(o, self.cfg) if o.status == OPEN else 0)
+        elif fills and o.side == "sell":
+            debts = self._debt(c, o.account_id)[1]
         for f in fills:
             if o.side == "buy":
                 value, fee = buy_cost_vnd(f.price_k, f.quantity, self.cfg)
@@ -1034,13 +1271,25 @@ class PaperStore:
                            "fee, tax, filled_at, session_date, available_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                            (o.id, o.account_id, user, o.symbol, o.side, f.quantity, f.price_k, value, fee, tax,
                             _iso(f.at), o.session_date, _iso(available)))
-            rows = [("buy", -value)] if o.side == "buy" else [("sell", value)]
-            rows.append(("fee", -fee))
+            rows: list[tuple[str, int, str | None]] = []
+            if o.side == "buy":
+                draw = max(0, value + fee - max(0, own)) if margin_on else 0
+                if draw:
+                    rows.append((mg.DRAW, draw, o.symbol))
+                own -= value + fee - draw
+                rows.append(("buy", -value, None))
+            else:
+                rows.append(("sell", value, None))
+            rows.append(("fee", -fee, None))
             if tax:
-                rows.append(("tax", -tax))
-            c.executemany("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount, order_id, fill_id) "
-                          "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                          [(o.account_id, user, _iso(f.at), k, amt, o.id, fid) for k, amt in rows])
+                rows.append(("tax", -tax, None))
+            if o.side == "sell" and debts:
+                for key, repay in mg.repay_plan(debts, o.symbol, value - fee - tax):
+                    rows.append((mg.REPAY, -repay, key))
+                    debts[key] -= repay
+            c.executemany("INSERT INTO paper_ledger (account_id, user_key, at, kind, amount, order_id, fill_id, symbol) "
+                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                          [(o.account_id, user, _iso(f.at), k, amt, o.id, fid, sym) for k, amt, sym in rows])
             total += f.quantity
         return total
 

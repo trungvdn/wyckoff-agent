@@ -1842,6 +1842,8 @@ export interface PaperOrder {
   replaces: number | null;
   /** Khớp trong phiên (#85 giai đoạn 2): luồng tick đã xét lệnh liên tục tới mốc này */
   live_until: string | null;
+  /** Lệnh mua dùng Margin: khớp vượt tiền khả dụng thì giải ngân phần thiếu, ghi vào dư nợ của mã */
+  use_margin: boolean;
   /** Lệnh mới thay lệnh này khi đã sửa */
   replaced_by: number | null;
   /** Tổng của các lần khớp (đồng): giá trị, phí, thuế bán; giá khớp bình quân nghìn đồng (null khi chưa khớp) */
@@ -1898,6 +1900,8 @@ export interface PaperPosition {
   price_state: PaperPriceState | null;
   price_at: string | null;
   market_value: number;
+  /** Dư nợ Margin gốc gắn với mã, đồng (0 khi không vay) */
+  margin_debt: number;
   unrealized_vnd: number | null;
   /** % lãi lỗ chưa chốt so với giá vốn còn lại */
   unrealized_pct: number | null;
@@ -1934,6 +1938,28 @@ export interface PaperRules {
 
 export type PaperPriceState = "ceiling" | "floor" | "ref" | "up" | "down";
 
+/** Margin của tài khoản (#85, docs/paper-trading.md#margin): chỉ tài khoản Tập luyện bật được */
+export interface PaperMargin {
+  /** Tài khoản Tập luyện (công tắc Dùng Margin ở khung Đặt lệnh); tài khoản giải luôn false */
+  allowed: boolean;
+  /** Dư nợ gốc, đồng */
+  debt: number;
+  /** Giá trị cổ phiếu được cấp margin theo giá đóng cửa gần nhất, đồng */
+  margin_value: number;
+  nav: number;
+  /** Tỷ lệ ký quỹ NAV / giá trị ký quỹ; null khi không có dư nợ */
+  rtt_pct: number | null;
+  status: "safe" | "call" | "force_sell" | null;
+  /** Sức mua khi lệnh mua mã được cấp margin bật Dùng Margin (2 lần tiền khả dụng), đồng */
+  power_marginable: number;
+  /** Sức mua mã ngoài rổ (tiền khả dụng), đồng */
+  power_cash: number;
+  ratio_pct: number;
+  rate_pct: number;
+  call_pct: number;
+  force_pct: number;
+}
+
 export interface PaperOverview {
   capital: number;
   cash: number;
@@ -1941,7 +1967,11 @@ export interface PaperOverview {
   pending_cash: number;
   available_cash: number;
   stock_value: number;
+  /** NAV: tiền mặt + giá trị cổ phiếu − dư nợ Margin */
   total: number;
+  /** Dư nợ Margin, đồng */
+  debt: number;
+  margin: PaperMargin;
   pnl_vnd: number;
   pnl_pct: number | null;
   positions: PaperPosition[];
@@ -1987,6 +2017,8 @@ export interface PaperQuote {
   last_close: number | null;
   last_date: string | null;
   kinds: PaperKind[];
+  /** Tỷ lệ cho vay Margin của mã (50 với rổ VN30, 0 là không được cấp margin) */
+  margin_ratio_pct: number;
 }
 
 export interface PaperOrderInput {
@@ -1996,6 +2028,8 @@ export interface PaperOrderInput {
   price: number | null;
   quantity: number;
   tag?: string | null;
+  /** Lệnh mua dùng Margin (tài khoản Tập luyện, mã được cấp margin) */
+  margin?: boolean;
 }
 
 export interface PaperCheck {
@@ -2003,6 +2037,8 @@ export interface PaperCheck {
   ok: boolean;
   lock_vnd: number;
   lock_shares: number;
+  /** Phần vay Margin dự kiến của lệnh mua (phong tỏa vượt tiền khả dụng), đồng */
+  margin_vnd: number;
   quote: PaperQuote;
 }
 
@@ -2023,7 +2059,7 @@ export interface PaperFill {
 
 export interface PaperLedgerRow {
   at: string;
-  kind: "capital" | "buy" | "sell" | "fee" | "tax" | "rights";
+  kind: "capital" | "buy" | "sell" | "fee" | "tax" | "rights" | "margin_draw" | "margin_repay" | "margin_interest";
   amount: number;
   order_id: number | null;
   fill_id: number | null;
@@ -2031,6 +2067,8 @@ export interface PaperLedgerRow {
   side: PaperSide | null;
   quantity: number | null;
   price: number | null;
+  /** Giải ngân, trả nợ Margin: mã của khoản nợ (null là nợ chung, vay để trả lãi) */
+  margin_symbol?: string | null;
 }
 
 export interface PaperHistory {
@@ -2042,6 +2080,8 @@ export interface PaperHistory {
   realized_total: number;
   realized_total_pct: number | null;
   reasons: PaperReasonStats;
+  /** Lãi vay Margin năm (config), cho dòng Lãi vay Margin của sổ cái */
+  margin_rate_pct: number;
 }
 
 export interface PaperChartData {

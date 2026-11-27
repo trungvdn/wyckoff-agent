@@ -2,7 +2,8 @@
 
 Tải nến 1 phút DNSE của các mã còn lệnh chờ (khóa market data `WYCKOFF_DNSE_MD_*`), khớp theo `match_order`, ghi sổ
 cái; lệnh không khớp hết thì hết hạn. Chỉ xét phiên đã đóng cửa quá 5 phút. Sau đó điều chỉnh quyền theo giá đã điều chỉnh của `cache/` (#86,
-`wyckoff/paper/rights.py`). Chạy lặp an toàn.
+`wyckoff/paper/rights.py`), rồi Margin của tài khoản Tập luyện: lãi vay các ngày lịch tới hết hôm qua, bán giải chấp
+khi Rtt theo giá đóng cửa phiên trong `cache/` dưới ngưỡng (docs/paper-trading.md#margin). Chạy lặp an toàn.
 Lịch: 15:10 và 16:40 thứ Hai–Sáu (deploy/wyckoff-paper.timer trên VM, Task Scheduler trên Windows).
 
     python scripts/paper_match.py              # chốt mọi phiên đã đóng tới hôm nay
@@ -56,7 +57,36 @@ def run(*, dry_run: bool, through: date | None) -> int:
             print(f"Quyền {r.symbol}: {r.note}")
         logger.info("rights %s ex=%s accounts=%s amount=%s note=%s", r.symbol, r.ex_day, r.accounts, r.amount_vnd,
                     r.note)
+    errors += run_margin(store, cache_closes(settings.cache_dir), datetime.now(TZ), through=through, dry_run=dry_run)
     return 1 if errors else 0
+
+
+def run_margin(store, closes, now: datetime, *, through: date | None, dry_run: bool) -> int:
+    """Lãi vay Margin tới hết ngày trước phiên xét, rồi bán giải chấp sau phiên `through` (mặc định hôm nay nếu là ngày
+    giao dịch và đã đóng cửa). In theo id tài khoản, không có tên người dùng."""
+    from datetime import timedelta
+
+    from wyckoff.paper.calendar import TZ, is_trading_day
+    from wyckoff.paper.job import session_closed
+
+    day = through or now.astimezone(TZ).date()
+    note = " (thử, không ghi)" if dry_run else ""
+    for aid, days, amount in store.charge_interest(day - timedelta(days=1), now, dry_run=dry_run):
+        print(f"Lãi Margin tài khoản {aid}: {days} ngày, {f'{amount:,}'.replace(',', '.')} đồng{note}")
+        logger.info("margin interest account=%s days=%s amount=%s", aid, days, amount)
+    if not is_trading_day(day, store.holidays) or not session_closed(day, "HOSE", now):
+        return 0
+    for r in store.margin_calls(day, closes, now, dry_run=dry_run):
+        if r.sold:
+            sold = ", ".join(f"{s} {q:,}".replace(",", ".") for s, q, _ in r.sold)
+            after = f" -> {r.rtt_after:g}%" if r.rtt_after is not None else ""
+            print(f"Bán giải chấp tài khoản {r.account_id} (Rtt {r.rtt_pct:g}%{after}): {sold}{note}"
+                  + (f"; {r.note}" if r.note else ""))
+        else:   # thiếu giá đóng cửa (cache chưa đồng bộ): lần chạy sau xét lại, không coi là lỗi
+            print(f"Margin tài khoản {r.account_id}: {r.note}")
+        logger.info("margin call account=%s rtt=%s sold=%s after=%s note=%s", r.account_id, r.rtt_pct, r.sold,
+                    r.rtt_after, r.note)
+    return 0
 
 
 def print_results(results, dry_run: bool) -> int:

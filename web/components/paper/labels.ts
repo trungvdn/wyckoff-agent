@@ -19,6 +19,7 @@ const REASON: Record<string, string> = {
   no_data: "thiếu dữ liệu khớp",
   modified: "đã sửa",
   filled_before_modify: "lệnh cũ đã khớp đủ trước lúc sửa",
+  force_sell: "bán giải chấp Margin",
 };
 
 /** Màu pill trạng thái lệnh: khớp xanh, chờ vàng (token tham chiếu), hủy, hết hạn, đã sửa xám. */
@@ -39,10 +40,11 @@ export function statusParts(o: PaperOrder): { label: string; note: string | null
   if (o.status === "canceled" && o.reason === "modified") return { label: "Đã sửa", note: null, tone: "muted" };
   const r = o.reason && REASON[o.reason];
   const tone = o.status === "filled" || o.status === "partial" ? "pos" : o.status === "pending" ? "ref" : "muted";
-  return { label: STATUS[o.status], note: r && o.status !== "filled" ? r : null, tone };
+  return { label: STATUS[o.status], note: r && (o.status !== "filled" || o.reason === "force_sell") ? r : null, tone };
 }
 
-export const LEDGER: Record<string, string> = { capital: "Vốn ban đầu", buy: "Mua", sell: "Bán", fee: "Phí", tax: "Thuế bán", rights: "Điều chỉnh quyền" };
+export const LEDGER: Record<string, string> = { capital: "Vốn ban đầu", buy: "Mua", sell: "Bán", fee: "Phí", tax: "Thuế bán", rights: "Điều chỉnh quyền",
+  margin_draw: "Giải ngân Margin", margin_repay: "Trả nợ gốc Margin", margin_interest: "Lãi vay Margin" };
 
 /** Màu lãi lỗ (.claude/rules/money.md): dương xanh, âm đỏ, bằng 0 vàng, chưa có số thì màu chữ thường. */
 export const pnlTone = (x: number | null | undefined) => (x == null ? "text-fg" : x === 0 ? "text-ref" : x > 0 ? "text-pos" : "text-neg");

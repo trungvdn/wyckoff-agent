@@ -14,6 +14,9 @@ export const fmtPct2 = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${P2
 export const fmtInt = (x: Num) => (x == null ? "—" : P0.format(x));
 export const fmtDec1 = (x: Num) => (x == null ? "—" : P1.format(x)); // một chữ số thập phân: 1,7
 export const fmtDec2 = (x: Num) => (x == null ? "—" : P2.format(x)); // hai chữ số thập phân, không dấu +: 5,09
+const G2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
+/** Tỷ lệ cấu hình không thừa số 0: 12 -> "12%", 0.15 -> "0,15%" (lãi vay, tỷ lệ Margin). */
+export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
 
 export function fmtVolume(v: Num): string {
   if (v == null) return "—";

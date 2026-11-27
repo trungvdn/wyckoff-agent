@@ -96,6 +96,7 @@ tiền mua phải trả  = giá trị + phí
 tiền bán nhận về   = giá trị − phí − thuế              (về khả dụng ngày T+2, settle_time)
 phong tỏa lệnh mua = to_vnd(giá đặt, hoặc giá trần với ATO/ATC) × KL + phí
 tiền khả dụng      = tiền mặt − phong tỏa lệnh mua đang chờ − tiền bán chưa về
+tổng tài sản (NAV) = tiền mặt + giá trị cổ phiếu − dư nợ Margin
 sức mua (KL tối đa)= round_lot(tiền khả dụng / (to_vnd(giá) × (1 + fee_pct/100)))
 cổ phiếu khả dụng  = cổ phiếu đã về (qua T+2) − phong tỏa lệnh bán đang chờ
 giá vốn            = (Σ giá trị mua + Σ phí mua) / Σ KL mua (bình quân gia quyền; điều chỉnh quyền trừ vào giá vốn)
@@ -104,6 +105,7 @@ lãi lỗ đã chốt     = tiền bán nhận về − giá vốn bình quân �
 ```
 
 - Lệnh khớp một phần: phí, thuế tính theo từng lần khớp; phần phong tỏa thừa trả lại khi lệnh hết hiệu lực.
-- Không cho vay ký quỹ, không bán khống: sức mua chỉ từ tiền mặt, bán chỉ cổ phiếu khả dụng.
+- Không bán khống: bán chỉ cổ phiếu khả dụng. Sức mua chỉ từ tiền mặt, trừ lệnh mua mã VN30 bật Margin ở tài khoản
+  Tập luyện (`wyckoff/paper/margin.py`, `docs/paper-trading.md#margin`); tài khoản giải không bao giờ dùng Margin.
 - Đổi công thức hay tham số là đổi kết quả giải đấu (#86): ghi vào `docs/paper-trading.md` và không áp ngược cho phiên
   đã xếp hạng.
