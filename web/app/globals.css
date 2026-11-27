@@ -139,7 +139,9 @@
 }
 
 @layer base {
-  html { color-scheme: dark; -webkit-text-size-adjust: 100%; }
+  /* Luôn giữ chỗ thanh cuộn dọc: trang đổi chiều cao lúc tải (đổi mã ở Đầu tư giả lập...) không làm thanh cuộn ẩn/hiện,
+     kéo giãn bề ngang cả trang. */
+  html { color-scheme: dark; -webkit-text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; }
   body { @apply bg-bg font-sans text-sm leading-normal text-fg antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-pos; }
 }

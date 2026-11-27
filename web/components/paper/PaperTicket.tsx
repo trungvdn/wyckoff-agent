@@ -15,6 +15,7 @@ import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote,
 import { estimateOrder, quickQty, stepQty } from "./estimate";
 import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPresets";
 import { Term } from "./glossary";
+import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { usePaperAccount } from "./PaperAccount";
 import { PaperRules } from "./PaperRules";
 
@@ -49,7 +50,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   const [checked, setChecked] = useState<{ key: string; check: PaperCheck } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
+  // Đặt lệnh thành công: báo bằng thông báo nổi (Toast), không chiếm vùng thông báo phía trên nút
+  const [toast, setToast] = useState<ToastMessage | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [tag, setTag] = useState<string | null>(null);
   const [reasonOpen, setReasonOpen] = useState(false);
@@ -175,7 +177,6 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   async function openConfirm(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setNote(null);
     const body = input();
     if (!body) {
       setError(kind === "LO" ? "Nhập mã, giá và khối lượng." : "Nhập mã và khối lượng.");
@@ -201,8 +202,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
       const o = await placePaperOrder(body, paperAccount);
       setConfirming(false);
       setCheck(null);
-      setQty("");
-      setTag(null);
+      setTag(null);   // giá, khối lượng giữ nguyên: bảng tiền dự kiến vẫn tính theo ô đang nhập
       // Lệnh đã nhận mới lưu quy tắc thiết lập sẵn; lưu lỗi thì lệnh vẫn giữ, báo ở vùng thông báo
       const rules = side === "buy" ? preset : NO_PRESET;
       let saved = "";
@@ -217,7 +217,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
       }
       setPreset(NO_PRESET);
       setPresetOpen(false);
-      setNote(`Đã nhận lệnh ${side === "buy" ? "mua" : "bán"} ${fmtInt(o.quantity)} ${o.symbol}, khớp sau phiên ${fmtDate(o.session_date)}.${saved}`);
+      setToast((t) => ({ id: (t?.id ?? 0) + 1, text: `Đã nhận lệnh ${side === "buy" ? "mua" : "bán"} ${fmtInt(o.quantity)} ${o.symbol}, khớp sau phiên ${fmtDate(o.session_date)}.${saved}` }));
       onPlaced();
     } catch (err) {
       setConfirming(false);
@@ -229,8 +229,9 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
 
   const kinds = quote?.kinds ?? ["LO"];
   return (
-    <div className="flex flex-col gap-3">
-      <form onSubmit={openConfirm} className="flex flex-col gap-3" aria-label="Đặt lệnh giả lập">
+    <div className="flex min-w-0 flex-col gap-3">
+      <Toast toast={toast} />
+      <form onSubmit={openConfirm} className="flex min-w-0 flex-col gap-3" aria-label="Đặt lệnh giả lập">
         <div role="group" aria-label="Chiều lệnh" className="grid grid-cols-2 gap-3">
           {(["buy", "sell"] as const).map((s) => (
             <button
@@ -388,22 +389,22 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             </div>
           </dl>
         )}
-        {/* Vùng thông báo cao cố định 22px, một dòng (chữ dài cắt bằng …, đủ nội dung ở title): lỗi, đã nhận lệnh, giá ngoài
-            trần sàn, vượt sức mua (ước tính), chưa có cổ phiếu khả dụng. Nút Đặt lệnh không bao giờ bị đẩy xuống. */}
-        <div id={`${fieldId}-status`} aria-live="polite" className="flex min-h-[22px] min-w-0 items-center text-xs">
-          {error ? <p role="alert" title={error} className="m-0 truncate text-neg">{error}</p>
-            : note ? <p role="status" title={note} className="m-0 truncate text-pos">{note}</p>
+        {/* Vùng thông báo cao đúng 24px kể cả khi trống, một dòng (chữ dài cắt bằng …, đủ nội dung ở title; min-w-0 để
+            không kéo giãn Card): lỗi, giá ngoài trần sàn, vượt sức mua (ước tính), chưa có cổ phiếu khả dụng. Khung Đặt
+            lệnh không đổi chiều cao khi đổi mã. Đặt lệnh thành công báo bằng Toast. */}
+        <div id={`${fieldId}-status`} aria-live="polite" className="flex h-6 min-w-0 items-center overflow-hidden text-xs">
+          {error ? <p role="alert" title={error} className="m-0 min-w-0 truncate text-neg">{error}</p>
             : band ? (
               <p className="m-0 flex min-w-0 items-center gap-2 text-neg">
-                <span className="truncate">{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
+                <span className="min-w-0 truncate">{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
                 <button type="button" onClick={() => setPrice(priceInput(band.to))}
                   className="flex-none cursor-pointer rounded border border-neg px-1.5 leading-[18px] text-neg hover:bg-neg-soft">
                   Đặt bằng giá {band.label}
                 </button>
               </p>
             )
-            : noShares ? <p className="m-0 truncate text-muted">Chưa có cổ phiếu {symbol} khả dụng để bán.</p>
-            : overBudget && est ? <p className="m-0 truncate text-neg">Vượt sức mua: cần {fmtMoney(est.total)}, sức mua {fmtMoney(account.available_cash)}.</p>
+            : noShares ? <p className="m-0 min-w-0 truncate text-muted">Chưa có cổ phiếu {symbol} khả dụng để bán.</p>
+            : overBudget && est ? <p title={`Vượt sức mua: cần ${fmtMoney(est.total)}, sức mua ${fmtMoney(account.available_cash)}.`} className="m-0 min-w-0 truncate text-neg">Vượt sức mua: cần {fmtMoney(est.total)}, sức mua {fmtMoney(account.available_cash)}.</p>
             : null}
         </div>
         {/* Bán mà không có cổ phiếu khả dụng: khóa nút chính */}
