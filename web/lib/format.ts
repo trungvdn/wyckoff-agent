@@ -22,6 +22,9 @@ export function fmtVolume(v: Num): string {
   return P0.format(v);
 }
 
+/** Khối lượng ở khung Bước giá (#89): dưới 1 triệu ghi đủ số để đọc thẳng (297200 -> "297.200"), từ 1 triệu như `fmtVolume` ("1,2 tr"). */
+export const fmtBoardVolume = (v: Num) => (v == null ? "—" : v >= 1e6 ? fmtVolume(v) : P0.format(v));
+
 /** Số tiền (đồng) theo triệu: 159260000 -> "159,26 tr"; `signed` thêm dấu + cho số dương. */
 export function fmtMillion(vnd: Num, signed = false): string {
   if (vnd == null) return "—";

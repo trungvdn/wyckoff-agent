@@ -50,7 +50,11 @@ function span(id: PresetId, d: PaperChartData) {
   return { from: Math.max(d.bars.findIndex((b) => b.t >= iso), 0), to: n - 1 + RIGHT_GAP };
 }
 
-type Series = { candles: ISeriesApi<"Candlestick">; volume: ISeriesApi<"Histogram">; color: (name: string) => string; applied: boolean };
+type Series = {
+  candles: ISeriesApi<"Candlestick">; volume: ISeriesApi<"Histogram">; color: (name: string) => string; applied: boolean;
+  /** Đường giá hiện tại (applyPriceLine) */
+  current?: IPriceLine;
+};
 
 /** Nến realtime của hôm nay khi phiên đó chưa có trong dữ liệu đã đóng; null thì không vẽ. */
 function liveCandle(d: PaperChartData, rt: RealtimeBar | null | undefined): { bar: RealtimeCandle; ref: number | null } | null {
@@ -83,6 +87,27 @@ function applyLive(s: Series, d: PaperChartData, live: ReturnType<typeof liveCan
 
 const TONE_CLS = { pos: "text-pos", neg: "text-neg" } as const;
 
+/** Màu đường giá hiện tại: giá cuối (nến đang hình thành, không thì đóng cửa phiên mới nhất) so với tham chiếu của chính
+ *  phiên đó (tham chiếu realtime, không thì đóng cửa phiên trước): tăng xanh, giảm đỏ, đứng giá vàng. */
+function lastTone(d: PaperChartData, live: ReturnType<typeof liveCandle>): "pos" | "neg" | "ref" {
+  const n = d.bars.length;
+  const price = live?.bar.c ?? d.bars[n - 1]?.c;
+  const ref = live ? live.ref : d.bars[n - 2]?.c ?? null;
+  if (price == null || ref == null || Math.abs(price - ref) < 1e-9) return "ref";
+  return price > ref ? "pos" : "neg";
+}
+
+/** Đường nét đứt ngang và ô giá trên trục phải tại giá hiện tại, cùng màu theo `lastTone` (đường giá có sẵn của thư viện
+ *  tô ô giá theo màu nến nên tự vẽ). Tạo một lần cho mỗi biểu đồ, sau đó chỉ đổi giá và màu. */
+function applyPriceLine(s: Series, d: PaperChartData, live: ReturnType<typeof liveCandle>) {
+  const price = live?.bar.c ?? d.bars[d.bars.length - 1]?.c;
+  if (price == null) return;
+  const tone = lastTone(d, live);
+  const opts = { price, color: s.color(tone), axisLabelColor: s.color(tone), axisLabelTextColor: s.color(tone === "ref" ? "bg" : `on-${tone}`) };
+  if (s.current) s.current.applyOptions(opts);
+  else s.current = s.candles.createPriceLine({ ...opts, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: "" });
+}
+
 const candleData = (d: PaperChartData) => d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, open: b.o, high: b.h, low: b.l, close: b.c }));
 const volumeData = (d: PaperChartData, color: (name: string) => string) =>
   d.bars.map((b) => ({ time: b.t.slice(0, 10) as Time, value: b.v, color: color(b.c >= b.o ? "pos-dim" : "neg-dim") }));
@@ -93,6 +118,10 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
   const seriesRef = useRef<Series | null>(null);
   const syncRef = useRef<(() => void) | null>(null);
   const [preset, setPreset] = useState<PresetId>("6m");
+  const presetRef = useRef(preset);
+  useEffect(() => {
+    presetRef.current = preset;
+  });
   const [hover, setHover] = useState<number | null>(null);
   const theme = useTheme();
   const n = d.bars.length;
@@ -112,10 +141,12 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
     dataRef.current = d;
   });
 
+  // Dựng biểu đồ một lần (và khi đổi giao diện): đổi mã không gỡ rồi dựng lại khung, chỉ nạp dữ liệu mới ở hiệu ứng sau,
+  // nên nến mã cũ vẫn nằm trên biểu đồ (trang làm mờ) tới khi nến mã mới về, không có khoảnh khắc trống
+  const hasBars = n > 0;
   useEffect(() => {
     const box = boxRef.current;
-    const d = dataRef.current;
-    if (!box || n === 0) return;
+    if (!box || !hasBars) return;
     const css = getComputedStyle(document.documentElement);
     const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
     const fontFamily = getComputedStyle(box).fontFamily;
@@ -133,62 +164,76 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
     });
     const candles = chart.addSeries(CandlestickSeries, {
       upColor: color("pos"), downColor: color("neg"), wickUpColor: color("pos"), wickDownColor: color("neg"), borderVisible: false,
-      priceLineVisible: false, priceFormat: { type: "custom", formatter: fmtBoardPrice, minMove: 0.01 },
+      priceLineVisible: false, lastValueVisible: false, priceFormat: { type: "custom", formatter: fmtBoardPrice, minMove: 0.01 },
     });
-    candles.setData(candleData(d));
-
-    // Trần, tham chiếu, sàn: đường chấm và ô giá trên trục phải cùng một token (--color-ceiling, --color-ref, --color-floor)
-    const bands: { price: number; line: IPriceLine }[] = [];
-    if (d.quote) {
-      for (const [price, name, title] of [[d.quote.ceiling, "ceiling", "Trần"], [d.quote.ref, "ref", "TC"], [d.quote.floor, "floor", "Sàn"]] as const) {
-        const line = candles.createPriceLine({ price, color: color(name), axisLabelColor: color(name), axisLabelTextColor: color("bg"),
-          lineWidth: 1, lineStyle: LineStyle.Dotted, title });
-        bands.push({ price, line });
-      }
-    }
-    // Ô giá Trần / TC / Sàn trên trục phải trùng chỗ ô giá đóng cửa (vd. đứng giá tham chiếu): ẩn ô đó, giữ đường và chữ;
-    // tính lại theo toạ độ mỗi khi khung thời gian, kích thước hay nến realtime đổi
-    let disposed = false;
-    const syncBandLabels = () => {
-      if (disposed) return;             // rAF tới sau khi biểu đồ đã gỡ
-      const last = liveRef.current?.bar.c ?? d.bars[n - 1].c;
-      const y = candles.priceToCoordinate(last);
-      for (const b of bands) {
-        const by = candles.priceToCoordinate(b.price);
-        b.line.applyOptions({ axisLabelVisible: y == null || by == null || Math.abs(by - y) >= AXIS_LABEL_H });
-      }
-    };
-
     const volume = chart.addSeries(HistogramSeries, { priceFormat: { type: "custom", formatter: fmtVolume, minMove: 1 }, priceLineVisible: false, lastValueVisible: false }, 1);
-    volume.setData(volumeData(d, color));
     seriesRef.current = { candles, volume, color, applied: false };
-    applyLive(seriesRef.current, d, liveRef.current);
     const [pricePane, volumePane] = chart.panes();
     pricePane.setStretchFactor(0.78);
     volumePane.setStretchFactor(0.22);
 
-    chart.timeScale().setVisibleLogicalRange(span(preset, d));
-    chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(syncBandLabels));
-    requestAnimationFrame(syncBandLabels);
-    syncRef.current = syncBandLabels;
+    chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestAnimationFrame(() => syncRef.current?.()));
     chart.subscribeCrosshairMove((param) => {
+      const total = dataRef.current.bars.length + (liveRef.current ? 1 : 0);
       const i = param.point && param.logical !== undefined ? Math.round(param.logical) : null;
-      setHover(i !== null && i >= 0 && i < n + (liveRef.current ? 1 : 0) ? i : null);
+      setHover(i !== null && i >= 0 && i < total ? i : null);
     });
-    const ro = new ResizeObserver(() => { chart.resize(box.clientWidth, box.clientHeight); requestAnimationFrame(syncBandLabels); });
+    const ro = new ResizeObserver(() => { chart.resize(box.clientWidth, box.clientHeight); requestAnimationFrame(() => syncRef.current?.()); });
     ro.observe(box);
     chartRef.current = chart;
     return () => {
-      disposed = true;
       ro.disconnect();
       chartRef.current = null;
       seriesRef.current = null;
       syncRef.current = null;
       chart.remove();
     };
-    // preset đổi qua selectPreset, không dựng lại biểu đồ; `d` đọc qua dataRef, đổi theo marketKey
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [marketKey, theme, n]);
+  }, [theme, hasBars]);
+
+  // Nạp nến, khối lượng, trần / TC / sàn khi dữ liệu thị trường đổi (mã khác, phiên mới): chỉ setData trên biểu đồ đang
+  // có, rồi về khung thời gian đang chọn. `d` đọc qua dataRef, đổi theo marketKey.
+  useEffect(() => {
+    const s = seriesRef.current;
+    const chart = chartRef.current;
+    const d = dataRef.current;
+    if (!s || !chart || d.bars.length === 0) return;
+    const { candles, volume, color } = s;
+    candles.setData(candleData(d));
+    volume.setData(volumeData(d, color));
+    s.applied = false;
+    applyLive(s, d, liveRef.current);
+    applyPriceLine(s, d, liveRef.current);
+
+    // Trần, sàn: đường chấm và ô giá trên trục phải cùng một token (--color-ceiling, --color-floor). Không vẽ đường tham
+    // chiếu: đường giá hiện tại (màu theo tham chiếu) thay chỗ, đỡ rối mắt.
+    const bands: { price: number; line: IPriceLine }[] = [];
+    if (d.quote) {
+      for (const [price, name, title] of [[d.quote.ceiling, "ceiling", "Trần"], [d.quote.floor, "floor", "Sàn"]] as const) {
+        const line = candles.createPriceLine({ price, color: color(name), axisLabelColor: color(name), axisLabelTextColor: color("bg"),
+          lineWidth: 1, lineStyle: LineStyle.Dotted, title });
+        bands.push({ price, line });
+      }
+    }
+    // Ô giá Trần / Sàn trên trục phải trùng chỗ ô giá hiện tại (vd. đang trần): ẩn ô đó, giữ đường và chữ;
+    // tính lại theo toạ độ mỗi khi khung thời gian, kích thước hay nến realtime đổi
+    const syncBandLabels = () => {
+      if (seriesRef.current !== s) return;    // rAF tới sau khi biểu đồ đã gỡ
+      const last = liveRef.current?.bar.c ?? d.bars[d.bars.length - 1].c;
+      const y = candles.priceToCoordinate(last);
+      for (const b of bands) {
+        const by = candles.priceToCoordinate(b.price);
+        b.line.applyOptions({ axisLabelVisible: y == null || by == null || Math.abs(by - y) >= AXIS_LABEL_H });
+      }
+    };
+    chart.timeScale().setVisibleLogicalRange(span(presetRef.current, d));
+    requestAnimationFrame(syncBandLabels);
+    syncRef.current = syncBandLabels;
+    return () => {
+      if (syncRef.current === syncBandLabels) syncRef.current = null;
+      if (seriesRef.current !== s) return;     // biểu đồ đã gỡ cùng lúc (đổi giao diện): không còn gì để gỡ
+      for (const b of bands) candles.removePriceLine(b.line);
+    };
+  }, [marketKey, theme, hasBars]);
 
   // Lớp phủ của tài khoản: dấu khớp, giá vốn (nét đứt dài), lệnh chờ (nét đứt) kèm chữ ở mép trái vùng giá
   // (LeftPriceLabels, không bao giờ đè giá cuối và nhãn trần, TC, sàn ở trục phải). Gỡ rồi vẽ lại khi số liệu đổi.
@@ -243,7 +288,10 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
   // Nến realtime đổi mỗi 3 giây: chỉ cập nhật nến cuối
   const liveKey = live ? `${live.bar.t}|${live.bar.o}|${live.bar.h}|${live.bar.l}|${live.bar.c}|${live.bar.v}|${live.ref}` : "";
   useEffect(() => {
-    if (seriesRef.current) applyLive(seriesRef.current, d, liveRef.current);
+    if (seriesRef.current) {
+      applyLive(seriesRef.current, d, liveRef.current);
+      applyPriceLine(seriesRef.current, d, liveRef.current);
+    }
     syncRef.current?.();
   }, [liveKey, d]);
 
@@ -257,20 +305,22 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
   const b = onLive ? live.bar : d.bars[Math.min(hover ?? n - 1, n - 1)];
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono text-[13px] text-fg tabular-nums">
+      {/* Hàng 2 của header biểu đồ cao cố định 32px, một hàng: dòng OHLC bên trái cắt bằng … (flex-1 min-w-0 truncate),
+          cụm khung thời gian không co (shrink-0): số dài ngắn giữa các mã không đẩy các nút. */}
+      <div className="flex h-8 items-center justify-between gap-3">
+        <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg tabular-nums">
           {d.symbol} · {fmtDate(b.t)} · O {fmtBoardPrice(b.o)} H {fmtBoardPrice(b.h)} L {fmtBoardPrice(b.l)} C{" "}
           <span className={onLive ? TONE_CLS[liveTone(live.bar, live.ref)] : undefined}>{fmtBoardPrice(b.c)}</span> · KL {fmtVolume(b.v)}
           {onLive && <span className="text-muted"> · đang hình thành</span>}
         </span>
-        <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex gap-1">
+        <div role="group" aria-label="Khoảng thời gian hiển thị" className="flex shrink-0 gap-1">
           {PRESETS.map((o) => (
             <button
               key={o.id}
               type="button"
               aria-pressed={preset === o.id}
               onClick={() => selectPreset(o.id)}
-              className={cx("h-9 cursor-pointer rounded-md border px-2.5 text-[13px] transition-colors",
+              className={cx("h-8 cursor-pointer rounded-md border px-2.5 text-[13px] transition-colors",
                 preset === o.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}
             >
               {o.label}
@@ -284,12 +334,15 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
         aria-label={`Biểu đồ nến ngày ${d.symbol}, ${n} phiên, kèm khối lượng, dấu lệnh khớp của bạn, giá vốn, lệnh chờ, trần, tham chiếu và sàn.`}
         className="relative h-[340px] w-full overflow-hidden rounded-lg font-mono sm:h-[400px]"
       />
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-        <span>
-          Nhãn bên trái: giá vốn (nét đứt dài), lệnh chờ (nét đứt) · Chấm: trần (tím), tham chiếu (vàng), sàn (xanh lơ) phiên áp dụng
-          {live && " · Nến hôm nay đang hình thành: xanh từ tham chiếu trở lên, đỏ dưới tham chiếu"}
-        </span>
-        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="text-faint hover:text-fg-2 sm:ml-auto">
+      {/* Chân biểu đồ một hàng cao cố định 24px: ký hiệu bên trái (hẹp thì cắt), dòng nguồn bên phải không co */}
+      <div className="flex h-6 items-center justify-between gap-4 overflow-hidden text-xs whitespace-nowrap text-muted">
+        <ul aria-label="Chú thích biểu đồ" className="m-0 flex min-w-0 list-none items-center gap-4 overflow-hidden p-0">
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-fg-2" />Giá vốn</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-pos" />Lệnh chờ</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-ceiling" />Trần</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-floor" />Sàn</li>
+        </ul>
+        <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="shrink-0 text-faint hover:text-fg-2">
           Biểu đồ: TradingView Lightweight Charts
         </a>
       </div>

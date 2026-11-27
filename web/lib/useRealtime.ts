@@ -53,6 +53,8 @@ export interface Realtime {
   toggle: () => void;
   /** Kết quả gần nhất khi đang bật; null khi tắt hoặc chưa có */
   data: RealtimeBar | null;
+  /** Đang hỏi lần đầu cho mã vừa đổi (chưa có kết quả, chưa lỗi): trang giữ khung cũ tới khi có, đổi một lần */
+  pending: boolean;
 }
 
 export function useRealtime(symbol: string, tf: Timeframe): Realtime {
@@ -62,6 +64,7 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const key = `${symbol}|${tf}`;
   const [result, setResult] = useState<{ key: string; bar: RealtimeBar } | null>(null);
+  const [failedKey, setFailedKey] = useState<string | null>(null);
   const allowed = symbol !== SYNTHETIC;
 
   // Trạng thái: 403 (không phải admin, chưa bật) coi như tắt và không hỏi lại
@@ -100,7 +103,9 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
           else timer = setTimeout(poll, POLL_MS);
         })
         .catch(() => {
-          if (!ctl.signal.aborted) timer = setTimeout(poll, POLL_MS * 5);
+          if (ctl.signal.aborted) return;
+          setFailedKey(`${symbol}|${tf}`);   // lỗi thì thôi chờ: trang không giữ khung cũ thêm 15 giây
+          timer = setTimeout(poll, POLL_MS * 5);
         });
     };
     poll();
@@ -112,5 +117,6 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
 
   const toggle = useCallback(() => save(!savedSnapshot()), []);
   const data = on && result?.key === key ? result.bar : null;
-  return { enabled: enabled && allowed, on, toggle, data };
+  const pending = polling && result?.key !== key && failedKey !== key;
+  return { enabled: enabled && allowed, on, toggle, data, pending };
 }

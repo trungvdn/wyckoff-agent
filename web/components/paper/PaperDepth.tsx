@@ -9,7 +9,8 @@ import { useEffect, useId, useState, useSyncExternalStore, type ReactNode } from
 import { Card, cx } from "@/components/ui/Card";
 import { getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
-import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
+import { HelpTip } from "@/components/ui/HelpTip";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 import { PaperInfo } from "./PaperInfo";
 
@@ -197,8 +198,8 @@ function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => v
 
       <div className="flex flex-col gap-1 text-xs">
         <div className="flex justify-between text-muted">
-          <span>Dư mua <span className="font-mono text-pos tabular-nums">{fmtVolume(d?.total_bid)}</span></span>
-          <span>Dư bán <span className="font-mono text-neg tabular-nums">{fmtVolume(d?.total_offer)}</span></span>
+          <span>Dư mua <span className="font-mono text-pos tabular-nums">{fmtBoardVolume(d?.total_bid)}</span></span>
+          <span>Dư bán <span className="font-mono text-neg tabular-nums">{fmtBoardVolume(d?.total_offer)}</span></span>
         </div>
         <SplitBar left={d?.total_bid ?? 0} right={d?.total_offer ?? 0} />
         {d?.totals_from_levels && <span className="text-faint">HOSE không công bố dư mua, dư bán: số trên là tổng 3 mức đang hiện.</span>}
@@ -215,10 +216,10 @@ function Book({ d, onPick }: { d: RealtimeDepth | null; onPick: (p: number) => v
 
       <StatGroup title="Giao dịch">
         <Stat label="Khớp" className={cx("font-mono tabular-nums", tone(t?.price, d))}>{fmtBoardPrice(t?.price)}</Stat>
-        <Stat label="Tổng KL" className="font-mono text-fg tabular-nums">{fmtVolume(t?.volume)}</Stat>
-        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtCompactVnd(t?.value)}</Stat>
+        <Stat label="Tổng KL" className="font-mono text-fg tabular-nums">{fmtBoardVolume(t?.volume)}</Stat>
+        <Stat label="Tổng GT" className="font-mono text-fg tabular-nums">{fmtCompactVnd(t?.value, true)}</Stat>
         {d?.foreign && ([["NN mua", d.foreign.buy], ["NN bán", d.foreign.sell], ["Room NN", d.foreign.room]] as const).map(([label, v]) => (
-          <Stat key={label} label={label} className="font-mono text-fg tabular-nums">{fmtVolume(v)}</Stat>
+          <Stat key={label} label={label} className="font-mono text-fg tabular-nums">{fmtBoardVolume(v)}</Stat>
         ))}
       </StatGroup>
     </div>
@@ -260,6 +261,11 @@ function coverageNote(cov: RealtimeDepth["coverage"] | undefined, day?: string |
   const gaps = cov.slice(1).filter((r, i) => secondsOf(r.from) - secondsOf(cov[i].to) > GAP_SECONDS)
     .map((r, i) => `${fmtTime(cov[i].to)}–${fmtTime(r.from)}`);
   return `Lưu từ ${fmtTime(cov[0].from)}${gaps.length ? `, hở ${gaps.join(", ")}` : ""}; DNSE không gửi lại lệnh khớp trước đó.`;
+}
+
+/** Dòng lưu ý ngắn dưới Lệnh khớp; đủ giải thích (giờ bắt đầu nghe, khoảng hở) ở tooltip. */
+function footNote(cov: RealtimeDepth["coverage"] | undefined): string {
+  return cov && cov.length > 0 ? `Dữ liệu DNSE lưu từ ${fmtTime(cov[0].from)} · chỉ để tham khảo` : "Dữ liệu DNSE · chỉ để tham khảo";
 }
 
 function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string; onPick: (p: number) => void }) {
@@ -388,9 +394,12 @@ function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string
           </table>
         )}
       </div>
-      <p className="m-0 text-xs text-faint">
-        {coverageNote(d?.coverage, d?.status === "closed" ? d.session_day : null)}
-        {" "}Dữ liệu DNSE, chỉ để tham khảo: lệnh giả lập vẫn khớp sau phiên theo giá khớp thật từng phút.
+      <p className="m-0 flex items-center gap-1.5 text-xs text-faint">
+        <span>{footNote(d?.coverage)}</span>
+        <HelpTip term="Dữ liệu lệnh khớp">
+          {coverageNote(d?.coverage, d?.status === "closed" ? d.session_day : null)}
+          {" "}Dữ liệu DNSE, chỉ để tham khảo: lệnh giả lập vẫn khớp sau phiên theo giá khớp thật từng phút.
+        </HelpTip>
       </p>
     </section>
   );

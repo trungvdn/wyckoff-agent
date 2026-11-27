@@ -3,7 +3,7 @@
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { LiveQuote } from "@/components/dashboard/LiveQuote";
+import { LiveBadge, LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
@@ -12,7 +12,7 @@ import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtTime } from "@/lib/format";
 import { smoothScrollTo } from "@/lib/scroll";
 import { useRealtime } from "@/lib/useRealtime";
-import type { PaperChartData, PaperOrder, PaperOverview } from "@/lib/types";
+import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar } from "@/lib/types";
 import { Term } from "./glossary";
 import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pctOf, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
@@ -305,11 +305,23 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const chartLoading = chartView?.key !== chartKey;
   const chartError = chartLoading ? null : chartView?.error ?? null;
 
-  // Bấm dòng Danh mục: đổi mã và cuộn mượt tới khung Biểu đồ ngay, không chờ số liệu
+  // Đổi mã: nến (có thể có sẵn trong cache) và giá trực tiếp của mã mới về lệch nhau vài trăm ms. Giữ nguyên khung cũ
+  // (nến, dòng giá, badge, dòng OHLC; làm mờ) tới khi cả hai đã về, rồi đổi một lần: không có lúc dòng giá, nến đang
+  // hình thành biến mất rồi hiện lại.
+  const liveBar = realtime.on ? realtime.data : null;
+  const ready = !chartLoading && !realtime.pending;
+  const [shown, setShown] = useState<{ chart: PaperChartData | null; rt: RealtimeBar | null }>({ chart: null, rt: null });
+  if (ready && (shown.chart !== chart || shown.rt !== liveBar)) setShown({ chart, rt: liveBar });
+  const pane = ready ? { chart, rt: liveBar } : shown.chart ? shown : { chart, rt: null };
+  const headSymbol = chartError ? symbol : pane.chart?.symbol ?? symbol;
+
+  // Bấm dòng Danh mục: đổi mã; chỉ cuộn mượt tới khung Biểu đồ khi mép trên của nó đã khuất phía trên màn hình,
+  // biểu đồ đang trong tầm nhìn thì giữ nguyên vị trí cuộn (không nhích trang mỗi lần đổi mã)
   const chartBox = useRef<HTMLDivElement>(null);
   const selectFromPortfolio = (s: string) => {
     setSymbol(s);
-    if (chartBox.current) smoothScrollTo(chartBox.current);
+    const el = chartBox.current;
+    if (el && el.getBoundingClientRect().top < 0) smoothScrollTo(el);
   };
 
   async function cancel(o: PaperOrder) {
@@ -384,18 +396,30 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h">
-            <CardHeader className="justify-start">
-              <SymbolSearch onSelect={setSymbol} className="sm:w-72" />
-              <div className="flex flex-wrap items-baseline gap-x-3.5 gap-y-1">
-                <Eyebrow id="paper-chart-h">Biểu đồ {symbol}</Eyebrow>
-                {realtime.on && <LiveQuote rt={realtime.data} compact board />}
+            {/* Hàng 1 của header biểu đồ cao cố định 40px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
+                tiếp (dài thì bị cắt), badge Trực tiếp (không co). Hàng 2 (dòng OHLC, khung thời gian) ở PaperChart. */}
+            <div className="flex h-10 items-center justify-between gap-3">
+              <SymbolSearch onSelect={setSymbol} className="shrink-0 max-sm:w-36 sm:w-72" />
+              <div className="flex min-w-0 flex-1 items-baseline gap-x-3.5 overflow-hidden whitespace-nowrap">
+                <Eyebrow id="paper-chart-h">Biểu đồ {headSymbol}</Eyebrow>
+                {realtime.on && (
+                  <div className={cx("min-w-0 transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
+                    <LiveQuote key={headSymbol} rt={pane.rt} compact board />
+                  </div>
+                )}
               </div>
-            </CardHeader>
-            {chart && !chartError ? (
-              <div aria-busy={chartLoading} className={cx("transition-opacity duration-200", chartLoading ? "opacity-50" : "opacity-100")}>
-                <PaperChart data={chart} realtime={realtime.on && !chartLoading ? realtime.data : null} />
-              </div>
-            ) : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
+              {realtime.on && <LiveBadge rt={pane.rt} className="max-w-48 shrink-0" />}
+            </div>
+            {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 400px + chân 24px, khoảng cách 8px) cả
+                lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 340px. Đang tải mã mới thì
+                giữ nến mã cũ, làm mờ. */}
+            <div className="h-[412px] sm:h-[472px]">
+              {pane.chart && !chartError ? (
+                <div aria-busy={!ready} className={cx("transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
+                  <PaperChart data={pane.chart} realtime={pane.rt} />
+                </div>
+              ) : <p className="m-0 text-sm text-muted">{chartError ?? "Đang tải biểu đồ…"}</p>}
+            </div>
           </Card>
           </div>
           <Card labelledBy="paper-pos-h" className={cx("transition-opacity duration-150", switching && "opacity-60")}>
@@ -463,7 +487,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
               </div>
             )}
             {d.positions.length > 0 && (
-              <p className="m-0 text-xs text-muted">Nhãn Chốt lãi, Chốt lỗ: có quy tắc bán của mã đang đạt. Đặt quy tắc ở form lệnh, chiều Bán; hệ thống không tự bán.</p>
+              <p className="m-0 text-xs text-muted">Bấm + Đặt quy tắc bán hoặc đặt ở tab Bán; hệ thống không tự bán.</p>
             )}
           </Card>
         </div>

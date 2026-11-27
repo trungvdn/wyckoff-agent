@@ -34,7 +34,7 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_enabled()
     expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
     dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
-    expect(form.get_by_role("status")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
+    expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
     today = page.get_by_role("region", name="Lệnh trong ngày")
     row = today.get_by_role("row").filter(has_text="DEMO")
     expect(row).to_contain_text("Chờ khớp")
@@ -92,7 +92,7 @@ def test_thiet_lap_san_quy_tac_ban_khi_dat_lenh_mua(page: Page) -> None:
     presets.get_by_role("group", name="Chốt lãi").get_by_role("button", name=re.compile(r"^\+15%")).click()
     expect(presets).to_contain_text("Cắt lỗ 7%, Chốt lãi 15%")
     dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
-    expect(form.get_by_role("status")).to_contain_text("Quy tắc bán: Cắt lỗ 7%, Chốt lãi 15%")
+    expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Quy tắc bán: Cắt lỗ 7%, Chốt lãi 15%")
 
     form.get_by_role("button", name="Bán", exact=True).click()
     rules = page.get_by_role("region", name="Quy tắc bán của DEMO")
