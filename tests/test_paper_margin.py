@@ -225,7 +225,7 @@ def test_api_margin_theo_lenh_va_tong_quan(tmp_path, db_url):
     body = c.get("/api/paper").json()
     assert body["margin"]["allowed"] and body["margin"]["debt"] == 0 and body["debt"] == 0
     assert body["margin"]["rtt_pct"] is None and body["margin"]["call_pct"] == 40
-    assert body["margin"]["power_marginable"] == 200_000_000
+    assert body["margin"]["power_marginable"] == 200_000_000 and body["margin"]["daily_interest"] == 0
     assert c.post("/api/paper/margin", json={"enabled": True}).status_code in (404, 405)   # bỏ công tắc chung
     # DEMO ngoài rổ VN30: chọn Margin thì không đạt "Mã này chỉ giao dịch tiền mặt"
     q = c.get("/api/paper/quote/DEMO").json()

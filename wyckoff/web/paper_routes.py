@@ -18,7 +18,7 @@ from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.live import LiveMark, PaperLive
-from wyckoff.paper.margin import MarginState, marginable
+from wyckoff.paper.margin import MarginState, daily_interest, marginable
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.rules import price_band, ratio_pct
@@ -88,8 +88,9 @@ def _quote_dict(q: Quote) -> dict[str, Any]:
 
 def margin_dict(m: MarginState, cfg: PaperConfig, *, allowed: bool) -> dict[str, Any]:
     """Margin của tài khoản cho thẻ KPI và công tắc Dùng Margin ở khung Đặt lệnh. `allowed`: tài khoản Tập luyện
-    (tài khoản giải không dùng Margin). `power_marginable`: sức mua khi lệnh dùng Margin (2 lần tiền khả dụng)."""
+    (tài khoản giải không dùng Margin). `power_marginable`: sức mua khi lệnh dùng Margin (2 lần tiền khả dụng). `daily_interest`: lãi tạm tính một ngày lịch trên dư nợ hiện tại."""
     return {"allowed": allowed, "debt": m.debt, "margin_value": m.margin_value, "nav": m.nav,
+            "daily_interest": daily_interest(m.debt, cfg),
             "rtt_pct": m.rtt_pct, "status": m.status, "power_marginable": m.power_marginable, "power_cash": m.power_cash,
             "ratio_pct": cfg.margin_ratio_pct, "rate_pct": cfg.margin_rate_pct, "call_pct": cfg.margin_call_pct,
             "force_pct": cfg.margin_force_pct}

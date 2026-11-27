@@ -1949,6 +1949,8 @@ export interface PaperMargin {
   allowed: boolean;
   /** Dư nợ gốc, đồng */
   debt: number;
+  /** Lãi tạm tính một ngày lịch trên dư nợ hiện tại (dư nợ × lãi suất năm / 365), đồng */
+  daily_interest: number;
   /** Giá trị cổ phiếu được cấp margin theo giá đóng cửa gần nhất, đồng */
   margin_value: number;
   nav: number;

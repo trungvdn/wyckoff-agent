@@ -547,8 +547,10 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 - **Giao diện:** khung Đặt lệnh, tab Mua có nút gạt "Dùng Margin (1:1)" cạnh dòng Sức mua (chỉ tài khoản Tập luyện);
   mã ngoài rổ thì khóa, tooltip "Mã này chỉ giao dịch tiền mặt". Bật thì sức mua thành 2 lần tiền khả dụng, có dòng
   "Phần vay Margin dự kiến" ở tổng tiền và hộp xác nhận (`margin_vnd` của server); badge "Margin 50%" / "Không Margin"
-  cạnh ô Mã. Thẻ Giá trị cổ phiếu có dòng Dư nợ Margin kèm (?) và thanh Tỷ lệ ký quỹ (xanh an toàn, vàng Call, đỏ giải
-  chấp, vạch 40% và 30%), lưới 5 thẻ giữ nguyên. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ
+  cạnh ô Mã. Hàng KPI của tài khoản Tập luyện có 6 thẻ (`MarginKpiCard`, 6 cột từ 1280px, 3 cột từ `wide`; tài khoản
+  giải giữ 5 thẻ): thẻ "Ký quỹ (Margin)" có số tiền đang vay, lãi tạm tính một ngày (`daily_interest` của server), Tỷ lệ
+  ký quỹ và thanh sức khỏe ba vùng (đỏ Giải chấp dưới 30%, vàng Cảnh báo 30–40%, xanh An toàn từ 40%, theo ngưỡng cấu
+  hình) có vạch tỷ lệ hiện tại; chưa vay thì "Không dùng đòn bẩy · An toàn"; icon (?) giải thích cho người mới. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ
   (`margin_debt` của dòng vị thế). Sổ cái tiền ở tab Lịch sử: Giải ngân Margin, Trả nợ gốc Margin (của mã nào, từ tiền
   bán mã nào), Lãi vay Margin (12%/năm) theo ngày; lệnh giải chấp ghi "bán giải chấp Margin".
 - Rtt và sức mua theo giá đóng cửa trong `cache/`, kể cả khi bật khớp trong phiên (giá trực tiếp chỉ để hiển thị).
