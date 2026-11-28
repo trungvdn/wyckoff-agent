@@ -53,7 +53,7 @@ Hộp có hai cột Đã có tài khoản (Kết nối DNSE) và Chưa có tài 
 
 Không hiện với người chơi thử, khi `referral.enabled: false` hoặc không còn đối tác bật, và khi người dùng đã kết nối DNSE.
 
-**Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp ẩn cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
+**Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp thay cột Đã có tài khoản (Kết nối DNSE) bằng cột Mở tài khoản bằng CCCD (eKYC) và ẩn nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
 
 Chưa làm: dòng ở trang giải đã kết thúc; logo đối tác (đang dùng chữ cái đầu).
 

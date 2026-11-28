@@ -4,9 +4,9 @@
 // (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC), dưới là Trước khi đầu tư thật. Trung lập: đối tác xếp theo tên (API
 // đã xếp), không có chữ "tốt nhất", "nên chọn"; có dòng công bố hoa hồng. Nút mở `/api/partners/go/<mã>` ở tab mới: server
 // ghi lượt bấm rồi chuyển hướng tới cổng đăng ký của CTCK, link thật không nằm trong trang.
-// Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`): người dùng khác chưa kết nối được cho
-// tới khi có đối tác cung cấp OAuth (#47, #91), nên cột Chưa có tài khoản trải hết chiều ngang.
-import { ArrowUpRight, Info, PlugZap, X } from "lucide-react";
+// Cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`): người dùng khác chưa
+// kết nối được cho tới khi có đối tác cung cấp OAuth (#47, #91), nên cột trái của họ là thông tin mở tài khoản bằng CCCD.
+import { ArrowUpRight, IdCard, Info, PlugZap, ScanFace, ShieldCheck, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { cx } from "@/components/ui/Card";
@@ -21,6 +21,13 @@ const BEFORE_REAL: { text: string; lesson?: string }[] = [
   { text: "Giá bị giới hạn bởi trần và sàn của từng sàn giao dịch.", lesson: "2-4" },
   { text: "Kết quả ở tài khoản ảo không bảo đảm kết quả khi đầu tư thật. Bạn có thể mất vốn." },
 ];
+
+// Cột trái của người chưa kết nối được DNSE: mở tài khoản bằng CCCD diễn ra thế nào, không có số liệu quảng cáo
+const EKYC_STEPS = [
+  { icon: IdCard, text: "Chuẩn bị CCCD gắn chip, số điện thoại và email của bạn." },
+  { icon: ScanFace, text: "Chụp hai mặt CCCD và xác thực khuôn mặt trên trang của công ty chứng khoán." },
+  { icon: ShieldCheck, text: "Wyckoff Agent không nhận ảnh CCCD hay dữ liệu khuôn mặt của bạn." },
+] as const;
 
 const PANEL = "flex flex-col gap-3 rounded-xl border border-line bg-sunken/50 p-4";
 // Thẻ Trước khi đầu tư thật đệm mỏng hơn để cả hộp vừa màn hình laptop 13 inch
@@ -51,8 +58,7 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
       onClose={onClose}
       onClick={onBackdrop}
       className={cx(
-        "m-auto max-h-[calc(100dvh-32px)] w-full overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-sm text-fg shadow-2xl backdrop:bg-black/70",
-        canConnect ? "max-w-[min(52rem,calc(100vw-32px))]" : "max-w-[min(36rem,calc(100vw-32px))]",
+        "m-auto max-h-[calc(100dvh-32px)] w-full max-w-[min(52rem,calc(100vw-32px))] overflow-y-auto rounded-2xl border border-line bg-surface p-0 text-sm text-fg shadow-2xl backdrop:bg-black/70",
       )}
     >
       <div className="flex flex-col gap-4 p-6 max-sm:p-4">
@@ -73,8 +79,8 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
           </button>
         </div>
 
-        <div className={cx("grid gap-4", canConnect && "md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
-          {canConnect && (
+        <div className="grid gap-4 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          {canConnect ? (
             <section aria-labelledby="real-account-have" className={PANEL}>
               <h3 id="real-account-have" className="m-0 text-sm font-semibold">Đã có tài khoản chứng khoán</h3>
               <p className="m-0 leading-relaxed text-fg-2">
@@ -85,6 +91,20 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
                 Kết nối DNSE
               </Link>
               <p className="m-0 text-xs text-muted">Hiện chỉ hỗ trợ DNSE.</p>
+            </section>
+          ) : (
+            <section aria-labelledby="real-account-ekyc" className={PANEL}>
+              <h3 id="real-account-ekyc" className="m-0 text-sm font-semibold">Mở tài khoản bằng CCCD (eKYC)</h3>
+              <ul className="m-0 flex list-none flex-col gap-3 p-0">
+                {EKYC_STEPS.map(({ icon: Icon, text }) => (
+                  <li key={text} className="flex gap-3">
+                    <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-pos-soft text-pos">
+                      <Icon aria-hidden="true" className="size-4" />
+                    </span>
+                    <span className="leading-relaxed text-fg-2">{text}</span>
+                  </li>
+                ))}
+              </ul>
             </section>
           )}
 
@@ -120,8 +140,9 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
             <p className="m-0 flex gap-1.5 text-xs leading-relaxed text-muted">
               <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
               <span>
-                Xếp theo tên. Chúng tôi nhận hoa hồng khi bạn mở tài khoản qua các link này. Việc xác minh CCCD và khuôn mặt diễn ra
-                trên trang của công ty chứng khoán, ứng dụng không nhận dữ liệu này.
+                Xếp theo tên. Chúng tôi nhận hoa hồng khi bạn mở tài khoản qua các link này.
+                {/* Người dùng thường đã đọc ở cột trái */}
+                {canConnect && " Việc xác minh CCCD và khuôn mặt diễn ra trên trang của công ty chứng khoán, ứng dụng không nhận dữ liệu này."}
               </span>
             </p>
           </section>
