@@ -446,9 +446,9 @@ Mã nguồn `components/referral/` (`OpenRealAccountModal.tsx`, `RealAccountEntr
 
 Không hiện với người chơi thử (#88), khi admin tắt link giới thiệu (`config/partners.yaml`) hoặc khi người dùng đã kết nối DNSE. Hộp **Chuyển sang tài khoản thật** là `<dialog>` theo thiết kế gốc của #87 (28/11/2026):
 
-- Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chưa có tài khoản: mở tài khoản eKYC** (mỗi đối tác một hàng: ô chữ cái đầu thay logo, tên, nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả, nút viền "Mở tài khoản ↗" mở tab mới với `rel="noopener noreferrer"`; dòng ⓘ "Xếp theo tên…", công bố hoa hồng, eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
+- Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chưa có tài khoản: mở tài khoản eKYC** (mỗi đối tác một hàng: ô chữ cái đầu thay logo, tên, nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả một dòng trung lập không lặp tên (`config/partners.yaml`), nút "Mở tài khoản ↗" nền `pos/15` viền `pos/40` chữ `pos`, hover tô đặc `bg-pos text-on-pos`, mở tab mới với `rel="noopener noreferrer"`; dòng ⓘ "Xếp theo tên…", công bố hoa hồng, eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
 - Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`); người dùng khác chỉ có cột Chưa có tài khoản, hộp hẹp lại (`36rem` thay vì `52rem`).
-- **Trước khi đầu tư thật**: T+2 (link bài 2.5 khóa Nhập môn), phí và thuế bán 0,1% (chưa có bài nên không link), trần sàn (bài 2.4), rủi ro mất vốn.
+- **Trước khi đầu tư thật** (đệm `p-3.5` để cả hộp vừa laptop 13 inch, khung 800px): T+2 (link bài 2.5 khóa Nhập môn), phí và thuế bán 0,1% (chưa có bài nên không link), trần sàn (bài 2.4), rủi ro mất vốn.
 - Dòng cuối: mở tài khoản, eKYC, phí do CTCK quản lý; Wyckoff Agent không phải CTCK, không khuyến nghị mua bán. Esc hoặc bấm nền thì đóng.
 
 ## Trang tài khoản

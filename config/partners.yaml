@@ -17,7 +17,7 @@ referral:
 partners:
   - code: dnse
     name: DNSE
-    description: Công ty Cổ phần Chứng khoán DNSE, mở tài khoản bằng eKYC trên trang của DNSE.
+    description: eKYC trực tuyến trên trang của DNSE.
     network: direct
     # Link tạm. Thay bằng link có mã đối tác thật, ví dụ https://.../?sub_id={sub_id}
     url: https://dnse.com.vn
@@ -25,7 +25,7 @@ partners:
     syncs: true
   - code: vps
     name: Công ty Cổ phần Chứng khoán VPS
-    description: Công ty Cổ phần Chứng khoán VPS, mở tài khoản bằng eKYC trên trang của VPS.
+    description: eKYC trực tuyến trên trang của VPS.
     network: direct
     url: https://www.vps.com.vn/
     enabled: true

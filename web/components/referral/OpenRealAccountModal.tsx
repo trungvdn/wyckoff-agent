@@ -23,8 +23,14 @@ const BEFORE_REAL: { text: string; lesson?: string }[] = [
 ];
 
 const PANEL = "flex flex-col gap-3 rounded-xl border border-line bg-sunken/50 p-4";
+// Thẻ Trước khi đầu tư thật đệm mỏng hơn để cả hộp vừa màn hình laptop 13 inch
+const PANEL_COMPACT = "flex flex-col gap-2 rounded-xl border border-line bg-sunken/50 p-3.5";
 const OUTLINE_BTN =
   "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-4 text-sm font-semibold text-fg transition-colors hover:border-pos/60 hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos";
+
+// Nút Mở tài khoản: nền xanh ngọc mờ, viền xanh; hover tô đặc màu `pos` với chữ `on-pos` (token, không dùng màu Tailwind cứng)
+const CTA_BTN =
+  "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-pos/40 bg-pos/15 px-4 text-sm font-medium text-pos transition-colors hover:bg-pos hover:text-on-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos";
 
 export function OpenRealAccountModal({ info, placement, onClose }: { info: PartnersInfo; placement: ReferralPlacement; onClose: () => void }) {
   const { partners, can_connect: canConnect } = info;
@@ -102,7 +108,7 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
                     href={partnerGoHref(p.code, placement)}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={cx(OUTLINE_BTN, "max-sm:w-full")}
+                    className={cx(CTA_BTN, "max-sm:w-full")}
                   >
                     Mở tài khoản
                     <ArrowUpRight aria-hidden="true" className="size-4" />
@@ -121,7 +127,7 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
           </section>
         </div>
 
-        <section aria-labelledby="real-account-before" className={PANEL}>
+        <section aria-labelledby="real-account-before" className={PANEL_COMPACT}>
           <h3 id="real-account-before" className="m-0 text-sm font-semibold">Trước khi đầu tư thật</h3>
           <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 leading-relaxed text-fg-2 marker:text-muted">
             {BEFORE_REAL.map(({ text, lesson }) => (
