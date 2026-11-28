@@ -1,0 +1,1 @@
+Đáp án đúng là B. Khối lượng thấp hơn thường lệ cho thấy ít người tham gia, đây là mô tả trạng thái, không phải dự báo. Giờ hãy mở biểu đồ một mã, tìm phiên có cột khối lượng cao nhất và xem giá phiên đó thay đổi thế nào nhé.

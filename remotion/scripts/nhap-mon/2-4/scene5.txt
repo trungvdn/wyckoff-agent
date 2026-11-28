@@ -1,0 +1,1 @@
+Trên bảng giá, màu tím là giá trần, xanh lơ là giá sàn, vàng là giá tham chiếu. Xanh lá là cao hơn tham chiếu, còn đỏ là thấp hơn.

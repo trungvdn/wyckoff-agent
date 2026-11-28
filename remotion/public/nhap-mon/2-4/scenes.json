@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "2-4",
+ "title": "Giá tham chiếu, giá trần và giá sàn",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Muốn mua cũng không được"
+  },
+  {
+   "id": "scene2",
+   "title": "Giá tham chiếu"
+  },
+  {
+   "id": "scene3",
+   "title": "Giá trần và giá sàn"
+  },
+  {
+   "id": "scene4",
+   "title": "Biên độ theo sàn"
+  },
+  {
+   "id": "scene5",
+   "title": "Màu trên bảng giá"
+  },
+  {
+   "id": "scene6",
+   "title": "Trần, sàn chỉ là trạng thái"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: FPT trên HOSE"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

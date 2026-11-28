@@ -1,0 +1,1 @@
+Đáp án đúng là A. Giá khớp là giá của lần giao dịch gần nhất, không phải dự báo và không đảm bảo bạn mua được ở mức đó. Giờ hãy mở trang một mã VN30 và tìm giá đóng cửa gần nhất cùng mức tăng giảm nhé.

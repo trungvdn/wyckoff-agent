@@ -1,0 +1,1 @@
+Ví dụ, cổ phiếu HOSE giá hai mươi lăm nghìn đồng, bước giá năm mươi đồng. Bạn mua một trăm cổ phiếu hôm thứ Hai, theo T+2 thì đến thứ Tư cổ phiếu mới về tài khoản để bán.

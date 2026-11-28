@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "3-4",
+ "title": "Hỗ trợ và kháng cự",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Sàn nhà và trần nhà"
+  },
+  {
+   "id": "scene2",
+   "title": "Hỗ trợ"
+  },
+  {
+   "id": "scene3",
+   "title": "Kháng cự"
+  },
+  {
+   "id": "scene4",
+   "title": "Là vùng, không phải con số"
+  },
+  {
+   "id": "scene5",
+   "title": "Đổi vai"
+  },
+  {
+   "id": "scene6",
+   "title": "Vùng đi ngang"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: 20.000 và 24.000 đồng"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

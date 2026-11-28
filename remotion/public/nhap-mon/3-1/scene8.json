@@ -1,0 +1,167 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 214
+ },
+ {
+  "text": "hỏi",
+  "startMs": 214,
+  "endMs": 429
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 429,
+  "endMs": 643
+ },
+ {
+  "text": "cột",
+  "startMs": 1100,
+  "endMs": 1289
+ },
+ {
+  "text": "giá",
+  "startMs": 1289,
+  "endMs": 1478
+ },
+ {
+  "text": "khớp",
+  "startMs": 1478,
+  "endMs": 1667
+ },
+ {
+  "text": "trên",
+  "startMs": 1667,
+  "endMs": 1856
+ },
+ {
+  "text": "bảng",
+  "startMs": 1856,
+  "endMs": 2046
+ },
+ {
+  "text": "giá",
+  "startMs": 2046,
+  "endMs": 2235
+ },
+ {
+  "text": "cho",
+  "startMs": 2415,
+  "endMs": 2577
+ },
+ {
+  "text": "biết",
+  "startMs": 2577,
+  "endMs": 2739
+ },
+ {
+  "text": "điều",
+  "startMs": 2739,
+  "endMs": 2900
+ },
+ {
+  "text": "gì?",
+  "startMs": 2900,
+  "endMs": 3062
+ },
+ {
+  "text": "A,",
+  "startMs": 3877,
+  "endMs": 4148
+ },
+ {
+  "text": "giá",
+  "startMs": 4584,
+  "endMs": 4774
+ },
+ {
+  "text": "của",
+  "startMs": 4774,
+  "endMs": 4964
+ },
+ {
+  "text": "lần",
+  "startMs": 4964,
+  "endMs": 5154
+ },
+ {
+  "text": "khớp",
+  "startMs": 5154,
+  "endMs": 5344
+ },
+ {
+  "text": "lệnh",
+  "startMs": 5344,
+  "endMs": 5533
+ },
+ {
+  "text": "gần",
+  "startMs": 5533,
+  "endMs": 5723
+ },
+ {
+  "text": "nhất.",
+  "startMs": 5723,
+  "endMs": 5913
+ },
+ {
+  "text": "B,",
+  "startMs": 6662,
+  "endMs": 6942
+ },
+ {
+  "text": "giá",
+  "startMs": 7250,
+  "endMs": 7473
+ },
+ {
+  "text": "trần",
+  "startMs": 7473,
+  "endMs": 7696
+ },
+ {
+  "text": "của",
+  "startMs": 7696,
+  "endMs": 7919
+ },
+ {
+  "text": "ngày.",
+  "startMs": 7919,
+  "endMs": 8142
+ },
+ {
+  "text": "C,",
+  "startMs": 8857,
+  "endMs": 9214
+ },
+ {
+  "text": "giá",
+  "startMs": 9555,
+  "endMs": 9752
+ },
+ {
+  "text": "dự",
+  "startMs": 9752,
+  "endMs": 9948
+ },
+ {
+  "text": "báo",
+  "startMs": 9948,
+  "endMs": 10145
+ },
+ {
+  "text": "của",
+  "startMs": 10145,
+  "endMs": 10342
+ },
+ {
+  "text": "ngày",
+  "startMs": 10342,
+  "endMs": 10538
+ },
+ {
+  "text": "mai.",
+  "startMs": 10538,
+  "endMs": 10735
+ }
+]

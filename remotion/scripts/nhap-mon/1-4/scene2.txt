@@ -1,0 +1,1 @@
+VN-Index là một chỉ số: con số tổng hợp cho biết thị trường nói chung đang đi lên hay đi xuống, giống như điểm trung bình của cả lớp.

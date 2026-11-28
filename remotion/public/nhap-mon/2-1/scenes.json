@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "2-1",
+ "title": "Công ty chứng khoán và tài khoản",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Không tự vào sàn được"
+  },
+  {
+   "id": "scene2",
+   "title": "Công ty chứng khoán"
+  },
+  {
+   "id": "scene3",
+   "title": "Ba bước bắt đầu"
+  },
+  {
+   "id": "scene4",
+   "title": "Cổ phiếu đứng tên bạn"
+  },
+  {
+   "id": "scene5",
+   "title": "So sánh ba điều"
+  },
+  {
+   "id": "scene6",
+   "title": "Tài khoản thường và ký quỹ"
+  },
+  {
+   "id": "scene7",
+   "title": "Tập trước bằng tiền ảo"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

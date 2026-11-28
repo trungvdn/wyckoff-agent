@@ -1,0 +1,1 @@
+Hãy tưởng tượng một quán cà phê cần một tỷ đồng để mở thêm chi nhánh. Chủ quán không đủ tiền, nên chia quán thành một nghìn phần bằng nhau, mỗi phần một triệu đồng, rồi mời mọi người cùng góp. Ai góp một phần thì sở hữu một phần nhỏ của quán.

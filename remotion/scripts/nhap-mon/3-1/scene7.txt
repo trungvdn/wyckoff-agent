@@ -1,0 +1,1 @@
+Ví dụ, dòng VCB có tham chiếu chín mươi nghìn, giá khớp chín mươi mốt nghìn, tăng một nghìn đồng. Giá mua cao nhất chín mươi nghìn chín trăm, giá bán thấp nhất chín mươi mốt nghìn. Người mua trả tới chín mươi nghìn chín trăm, còn người bán chào từ chín mươi mốt nghìn.

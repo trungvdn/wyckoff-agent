@@ -241,7 +241,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Thân `{answers: [chỉ số lựa chọn theo thứ tự câu]}`, đủ mọi câu. Trả `{score, total, results: [{chosen, answer, correct, explain, evidence}], result}`. Thiếu câu hoặc chỉ số sai: 422 |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.mp4` | Video bài giảng, hỗ trợ `Range` để tua. Chưa dựng hoặc lỗi thời so với slide: 404 |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.vtt` | Phụ đề của video. Chưa dựng hoặc lỗi thời: 404 |
-| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, video, prev, next}`; `source` là `llm` hoặc `template`; `chapter` là `{number, title, quiz, last}` (`quiz`: số câu kiểm tra cuối chương, `last`: bài cuối chương); `video` là `{duration, voice, slides: [giây bắt đầu từng slide]}` hoặc null. Mã khóa hoặc mã bài không có: 404 |
+| GET | `/api/courses/{course_id}/{lesson_id}` | `{id, number, title, course, chapter, part, siblings, slides, source, markdown, quiz, video, prev, next}`; `source` là `llm` hoặc `template`; `chapter` là `{number, title, quiz, last}` (`quiz`: số câu kiểm tra cuối chương, `last`: bài cuối chương); `video` là `{duration, voice, slides: [giây bắt đầu từng slide]}` hoặc null; video theo cảnh (khóa Nhập môn) thêm `scenes: [tên từng cảnh]` và `slides` là giây bắt đầu từng cảnh. Mã khóa hoặc mã bài không có: 404 |
 
 ## Cấu hình
 
@@ -264,10 +264,62 @@ Khóa thứ hai (`nhap-mon`, `wyckoff/course.py::COURSES`) cho người mới, m
 - Quiz: 13 bài đều có quiz (51 câu, 3 đến 4 câu mỗi bài), Claude soạn trong phiên bằng `/soan-quiz`, qua `validate_quiz` và `build_course.py --check`. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/intro` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/nhap-mon`. Chưa có kiểm tra cuối chương.
 - Lên server: `sync_course.py` đẩy `docs/intro/` vào `data/course/intro` (`WYCKOFF_INTRO_DIR` trong `docker-compose.azure.yml`) và `data/course/nhap-mon/` vào `data/course/slides/nhap-mon`; `--no-video` giữ video đang có của cả hai khóa.
 
+### Video khóa Nhập môn
+
+Video bài học dựng bằng Remotion (`remotion/`) theo phong cách video ngắn của kênh (nền tối lưới chấm, tiêu đề in hoa có chữ tô màu, thẻ minh họa động, phụ đề karaoke, giọng Gemini Zephyr), nhưng khổ ngang 1920×1080, 30 fps như video khóa Wyckoff: tiêu đề cột trái, thẻ cột phải, phụ đề dải dưới, dòng "Nhập môn chứng khoán · Bài N.M" góc trên và thanh tiến độ ở đáy. Bố cục ngang là `WIDE_LAYOUT` (`remotion/src/lib/layout.tsx`); các video dọc `Tap*` vẫn dùng bố cục cũ.
+
+Cấu trúc mỗi bài (khoảng 2 phút): câu mở đầu đánh vào túi tiền hoặc sự tò mò, phần Khái niệm chia cảnh mỗi ý một thẻ, Ví dụ Việt Nam, câu hỏi nhanh A/B/C có đếm ngược 3 giây rồi công bố đáp án (khác bản đăng mạng xã hội) và việc nhỏ trên app. Không có "Follow kênh", không giới thiệu bài sau.
+
+Các bước cho một bài (ví dụ `1-1`):
+
+1. Kịch bản từng cảnh ở `remotion/scripts/nhap-mon/<mã bài>/sceneN.txt` (chữ hiển thị trên phụ đề), cách đọc thuật ngữ ở `phat-am.txt` (`FPT => Ép Pê Tê`).
+2. Giọng đọc cả bài trong một lần gọi để các cảnh cùng chất giọng, cần `WYCKOFF_GEMINI_API_KEY`:
+
+   ```bash
+   cd remotion
+   python scripts/tts_series.py --dir scripts/nhap-mon/1-1 --scenes scene1 ... scene10 --out-dir public/nhap-mon/1-1 \
+       --lexicon scripts/nhap-mon/1-1/phat-am.txt --reference public/tap2.mp3 --candidates 2
+   ```
+
+   Ra `public/nhap-mon/<mã bài>/sceneN.mp3` (không commit) và `sceneN.json` (thời gian từng từ). Tên cảnh và khoảng chờ sau cảnh (`padAfter`, đếm ngược của câu hỏi) ở `scenes.json` cùng thư mục.
+3. Hình từng cảnh ở composition `NhapMon-<mã bài>` (`remotion/src/compositions/NhapMon11.tsx`, khung chung `src/lib/lesson.tsx`). Nhịp hình đặt theo cụm từ của lời đọc (`cue("Thứ hai", ...)`), nên tạo lại giọng không phải chỉnh mốc giây. Xem trước bằng `npm run dev`, chụp một khung bằng `npx remotion still NhapMon-1-1 out/x.png --frame=540`.
+4. Render: `npx remotion render NhapMon-1-1 out/nhap-mon-1-1.mp4` (khoảng 30 MB cho 2 phút).
+5. Đưa vào tab Video: `python scripts/nhap_mon_video.py 1-1` (thêm `--dry-run` để chỉ in). Script chép mp4, ghi phụ đề `.vtt` (mỗi câu một dòng, câu dài tách ở dấu phẩy) và manifest vào `<WYCKOFF_COURSE_SLIDES_DIR>/nhap-mon/video/`, từ chối khi độ dài video lệch dòng thời gian quá 0,5 giây (render cũ).
+
+Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng cảnh; không gắn với slide nên bài dùng slide theo mẫu vẫn có tab Video, và danh sách dưới video là các cảnh (`video.scenes` của `/api/courses/{course_id}/{lesson_id}`). Bài khóa Wyckoff vẫn chỉ nhận video dựng từ slide AI soạn, khớp mã băm.
+
+Đã dựng đủ 13 bài chương 1 đến 3 (ngày 29/11/2026, giọng Gemini Zephyr):
+
+| Bài | Cảnh | Độ dài |
+|---|---|---|
+| 1.1 Cổ phiếu là gì | 10 | 2 phút 1 giây |
+| 1.2 Vì sao công ty phát hành cổ phiếu | 9 | 1 phút 36 giây |
+| 1.3 HOSE, HNX và UPCoM khác nhau thế nào | 9 | 1 phút 30 giây |
+| 1.4 VN-Index và VN30 | 9 | 1 phút 34 giây |
+| 2.1 Công ty chứng khoán và tài khoản | 9 | 1 phút 21 giây |
+| 2.2 Các phiên giao dịch trong ngày | 9 | 1 phút 37 giây |
+| 2.3 Các loại lệnh: LO, ATO, ATC, MP | 9 | 1 phút 33 giây |
+| 2.4 Giá tham chiếu, giá trần và giá sàn | 9 | 1 phút 34 giây |
+| 2.5 Lô giao dịch, bước giá và T+2 | 9 | 1 phút 40 giây |
+| 3.1 Đọc bảng giá điện tử | 9 | 1 phút 37 giây |
+| 3.2 Khối lượng giao dịch | 9 | 1 phút 45 giây |
+| 3.3 Biểu đồ nến Nhật | 9 | 1 phút 35 giây |
+| 3.4 Hỗ trợ và kháng cự | 9 | 1 phút 42 giây |
+
+Bài 1.2 trở đi dùng chung bộ khung ở `remotion/src/components/lesson/` (`kit.tsx`: khung cảnh, nhịp, thẻ, câu hỏi nhanh; `visuals.tsx`: bảng giá, nến, khối lượng, phiên, bước giá), mỗi chương một file trong `remotion/src/compositions/nhap-mon/`. Kịch bản ở `remotion/scripts/nhap-mon/<bài>/sceneN.txt`, bảng phát âm chung `remotion/scripts/nhap-mon/phat-am.txt`. Tạo giọng một bài:
+
+```bash
+cd remotion
+python scripts/tts_series.py --dir scripts/nhap-mon/2-4 --scenes scene1 scene2 scene3 scene4 scene5 scene6 scene7 scene8 scene9 --out-dir public/nhap-mon/2-4 --lexicon scripts/nhap-mon/phat-am.txt --reference public/nhap-mon/1-1/scene2.wav --candidates 2
+```
+
+Lượt gọi Gemini không có hạn chờ: một lượt treo thì tiến trình đứng mãi, nên chạy kèm `timeout 900` và chạy lại bài đó.
+
 ## Chưa làm
 
 - Slide AI soạn cho 28 bài còn lại (chương 7 trở đi).
 - Video cho các chương 3 trở đi (cần slide do AI soạn trước).
+- Video khóa Nhập môn cho chương 4, 5 (khi đã soạn bài); đồng bộ video Nhập môn lên server.
 - Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

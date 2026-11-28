@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "3-1",
+ "title": "Đọc bảng giá điện tử",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Bốn nhóm thông tin"
+  },
+  {
+   "id": "scene2",
+   "title": "Nhóm một: mốc giá của ngày"
+  },
+  {
+   "id": "scene3",
+   "title": "Nhóm hai: giá khớp"
+  },
+  {
+   "id": "scene4",
+   "title": "Nhóm ba: lệnh đang chờ"
+  },
+  {
+   "id": "scene5",
+   "title": "Nhóm bốn: tổng kết ngày"
+  },
+  {
+   "id": "scene6",
+   "title": "Ba câu hỏi khi đọc"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: dòng VCB"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

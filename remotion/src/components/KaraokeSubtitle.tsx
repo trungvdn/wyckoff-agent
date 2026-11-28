@@ -1,7 +1,8 @@
 import React, { useMemo } from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { CaptionChunk, WordTiming, chunkWords } from "../lib/captions";
-import { COLORS, FONT_FAMILY, LAYOUT, RADIUS } from "../theme";
+import { useLayout } from "../lib/layout";
+import { COLORS, FONT_FAMILY, RADIUS } from "../theme";
 
 type Props = {
   /** Thời gian từng từ tính từ đầu video; đặt component ở cấp ngoài cùng, không trong Sequence. */
@@ -13,6 +14,7 @@ type Props = {
 export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { subtitle } = useLayout();
   const chunks = useMemo(() => chunkWords(words, maxWords), [words, maxWords]);
   const nowMs = (frame / fps) * 1000;
 
@@ -26,9 +28,9 @@ export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
     <div
       style={{
         position: "absolute",
-        top: LAYOUT.subtitleTop,
-        left: LAYOUT.sideGutter,
-        right: LAYOUT.sideGutter,
+        top: subtitle.top,
+        left: subtitle.left,
+        width: subtitle.width,
         display: "flex",
         justifyContent: "center",
       }}
@@ -45,7 +47,7 @@ export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
           gap: "10px 8px",
           maxWidth: "100%",
           fontFamily: FONT_FAMILY,
-          fontSize: 58,
+          fontSize: subtitle.fontSize,
           fontWeight: 900,
           lineHeight: 1.2,
           boxShadow: "0 20px 50px rgba(0, 0, 0, 0.6)",

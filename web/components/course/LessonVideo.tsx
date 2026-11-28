@@ -14,6 +14,8 @@ export function LessonVideo({ lesson, video, onFinished }: { lesson: CourseLesso
   const ref = useRef<HTMLVideoElement>(null);
   const [current, setCurrent] = useState(0);
   const courseId = lesson.course.id;
+  // Video theo cảnh (khóa Nhập môn) liệt kê tên cảnh; video dựng từ slide liệt kê tên slide
+  const items = video.scenes ?? lesson.slides.map((s, i) => s.title || `Slide ${i + 1}`);
 
   // Slide đang chiếu: slide cuối cùng có thời điểm bắt đầu không sau vị trí phát
   const onTime = () => {
@@ -46,10 +48,13 @@ export function LessonVideo({ lesson, video, onFinished }: { lesson: CourseLesso
         <track kind="captions" srcLang="vi" label="Tiếng Việt" src={lessonVideoUrl(courseId, lesson.id, "vtt")} default />
       </video>
       <p className="m-0 text-[13px] text-muted">
-        Dài {fmtClock(video.duration)}. Giọng đọc máy từ lời giảng của slide; thuật ngữ tiếng Anh có thể đọc chưa chuẩn.
+        Dài {fmtClock(video.duration)}.{" "}
+        {video.scenes
+          ? "Giọng đọc máy; ví dụ minh họa, không khuyến nghị mua bán."
+          : "Giọng đọc máy từ lời giảng của slide; thuật ngữ tiếng Anh có thể đọc chưa chuẩn."}
       </p>
-      <ol aria-label="Các slide trong video" className="m-0 grid list-none grid-cols-1 gap-1 p-0 sm:grid-cols-2">
-        {lesson.slides.map((s, i) => (
+      <ol aria-label={video.scenes ? "Các phần trong video" : "Các slide trong video"} className="m-0 grid list-none grid-cols-1 gap-1 p-0 sm:grid-cols-2">
+        {items.map((title, i) => (
           <li key={i}>
             <button
               type="button"
@@ -61,7 +66,7 @@ export function LessonVideo({ lesson, video, onFinished }: { lesson: CourseLesso
               )}
             >
               <span className="w-10 flex-none font-mono text-xs text-muted tabular-nums">{fmtClock(video.slides[i])}</span>
-              <span className="min-w-0 truncate">{s.title || `Slide ${i + 1}`}</span>
+              <span className="min-w-0 truncate">{title}</span>
             </button>
           </li>
         ))}

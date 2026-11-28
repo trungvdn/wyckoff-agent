@@ -1,0 +1,1 @@
+Câu hỏi nhanh: cột giá khớp trên bảng giá cho biết điều gì? A, giá của lần khớp lệnh gần nhất. B, giá trần của ngày. C, giá dự báo của ngày mai.

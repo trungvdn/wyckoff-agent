@@ -25,6 +25,9 @@ export const COLORS = {
   card: "#161822",
   cardBorder: "#2A2D3D",
   subtitleBox: "rgba(22, 24, 34, 0.9)",
+  /** Màu bảng giá: trần tím, sàn xanh lơ (tham chiếu dùng accent vàng). */
+  ceiling: "#C084FC",
+  floor: "#22D3EE",
 } as const;
 
 export type Tone = "accent" | "gain" | "loss" | "text";

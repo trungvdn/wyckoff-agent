@@ -1,0 +1,1 @@
+Với lô chẵn, tiền tối thiểu để mua một lô là số cổ phiếu nhân giá. Ví dụ một trăm cổ phiếu giá năm mươi nghìn cần năm triệu đồng, chưa tính phí.

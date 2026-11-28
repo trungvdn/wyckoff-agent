@@ -1,0 +1,1 @@
+Ví dụ, cổ phiếu trong rổ VN30 thường khớp lớn mỗi phiên, còn một mã nhỏ trên UPCoM có thể chỉ khớp vài nghìn cổ phiếu mỗi ngày. Nên khi nghe khối lượng tăng mạnh, hãy hỏi: tăng so với mức bình thường của chính mã đó.

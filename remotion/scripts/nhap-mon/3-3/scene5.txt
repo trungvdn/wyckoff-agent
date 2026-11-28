@@ -1,0 +1,1 @@
+Đọc nhanh một cây nến: thân dài là giá đi một mạch về một phía. Thân ngắn là mua bán giằng co. Bóng dài là giá từng đi xa nhưng bị kéo ngược lại trước khi đóng cửa.

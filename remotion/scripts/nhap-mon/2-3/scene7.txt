@@ -1,0 +1,1 @@
+Ví dụ, FPT đang ở một trăm nghìn đồng. Bạn đặt mua LO một trăm cổ phiếu ở chín mươi chín nghìn. Nếu giá không xuống tới đó trong ngày, lệnh không khớp. Còn đặt ATC thì lệnh khớp theo giá đóng cửa, dù cao hay thấp hơn bạn tưởng.

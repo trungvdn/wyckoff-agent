@@ -1,0 +1,164 @@
+import React from "react";
+import { getAudioDurationInSeconds } from "@remotion/media-utils";
+import {
+  AbsoluteFill,
+  CalculateMetadataFunction,
+  Html5Audio,
+  Sequence,
+  interpolate,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
+import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
+import { COLORS, FONT_FAMILY } from "../theme";
+import { WordTiming } from "./captions";
+import { LayoutProvider, WIDE_LAYOUT } from "./layout";
+
+/**
+ * Video bài học ngang 1920×1080 của khóa Nhập môn chứng khoán.
+ *
+ * Mỗi bài có thư mục `public/nhap-mon/<mã bài>/`: `scenes.json` (thứ tự cảnh, tên cảnh, khoảng chờ sau cảnh) và
+ * `<cảnh>.mp3`, `<cảnh>.json` (thời gian từng từ) do `scripts/tts_series.py` tạo từ `scripts/nhap-mon/<mã bài>/`.
+ * Độ dài cảnh lấy theo audio thật; `scripts/nhap_mon_export.py` đọc cùng `scenes.json` để ghi manifest, phụ đề cho web.
+ */
+export const LESSON_VIDEO = { width: 1920, height: 1080, fps: 30 } as const;
+
+export type SceneSpec = { id: string; title: string; padAfter?: number };
+export type LessonSpec = { course: string; lesson: string; title: string; scenes: SceneSpec[] };
+
+export type LoadedScene = SceneSpec & { audioSrc: string | null; seconds: number; words: WordTiming[] };
+
+export type LessonProps = {
+  lessonDir: string;
+  /** Điền ở calculateMetadata; null khi chưa đọc. */
+  spec: LessonSpec | null;
+  scenes: LoadedScene[] | null;
+};
+
+const FALLBACK_SCENE_SECONDS = 8;
+
+const fetchOk = async (src: string): Promise<Response | null> => {
+  try {
+    const res = await fetch(src);
+    return res.ok ? res : null;
+  } catch {
+    return null;
+  }
+};
+
+export const calculateLessonMetadata: CalculateMetadataFunction<LessonProps> = async ({ props }) => {
+  const specRes = await fetchOk(staticFile(`${props.lessonDir}/scenes.json`));
+  if (!specRes) throw new Error(`Thiếu ${props.lessonDir}/scenes.json`);
+  const spec = (await specRes.json()) as LessonSpec;
+  const scenes: LoadedScene[] = [];
+  for (const s of spec.scenes) {
+    const audio = staticFile(`${props.lessonDir}/${s.id}.mp3`);
+    const hasAudio = (await fetchOk(audio)) !== null;
+    const seconds = hasAudio ? await getAudioDurationInSeconds(audio) : FALLBACK_SCENE_SECONDS;
+    const cap = await fetchOk(staticFile(`${props.lessonDir}/${s.id}.json`));
+    const words = cap ? ((await cap.json()) as WordTiming[]).filter((w) => w.text.trim()) : [];
+    scenes.push({ ...s, audioSrc: hasAudio ? audio : null, seconds, words });
+  }
+  const total = scenes.reduce((sum, s) => sum + s.seconds + (s.padAfter ?? 0), 0);
+  return {
+    durationInFrames: Math.max(1, Math.ceil(total * LESSON_VIDEO.fps)),
+    props: { ...props, spec, scenes },
+  };
+};
+
+/** Thông tin một cảnh cho hàm vẽ: thời gian từng từ (tính từ đầu cảnh) và số frame của cảnh. */
+export type SceneContext = {
+  words: WordTiming[];
+  /** Frame trong cảnh, kể cả khoảng chờ `padAfter`. */
+  frames: number;
+  /** Frame khi lời đọc của cảnh kết thúc. */
+  speechFrames: number;
+  /** Frame bắt đầu đọc cụm từ; không thấy thì trả `fallback` (giây). */
+  cue: (phrase: string, fallbackSec: number, nth?: number) => number;
+};
+
+export type SceneRenderer = React.FC<SceneContext>;
+
+const norm = (w: string) => w.toLowerCase().replace(/[.,:;!?…"“”()]/g, "");
+
+const makeCue =
+  (words: WordTiming[], fps: number) =>
+  (phrase: string, fallbackSec: number, nth = 0): number => {
+    const target = phrase.split(/\s+/).map(norm);
+    let seen = 0;
+    for (let i = 0; i + target.length <= words.length; i++) {
+      if (target.every((t, k) => norm(words[i + k].text) === t)) {
+        if (seen === nth) return Math.round((words[i].startMs / 1000) * fps);
+        seen++;
+      }
+    }
+    return Math.round(fallbackSec * fps);
+  };
+
+type LessonVideoProps = LessonProps & {
+  renderers: Record<string, SceneRenderer>;
+  /** Dòng nhận diện góc trên, ví dụ "Nhập môn chứng khoán · Bài 1.1". */
+  badge: string;
+};
+
+export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge }) => {
+  const { fps } = useVideoConfig();
+  let start = 0;
+  return (
+    <LayoutProvider value={WIDE_LAYOUT}>
+      <AbsoluteFill style={{ fontFamily: FONT_FAMILY, backgroundColor: COLORS.background }}>
+        {(scenes ?? []).map((s) => {
+          const speechFrames = Math.round(s.seconds * fps);
+          const frames = Math.max(1, Math.round((s.seconds + (s.padAfter ?? 0)) * fps));
+          const from = start;
+          start += frames;
+          const Render = renderers[s.id];
+          return (
+            <Sequence key={s.id} from={from} durationInFrames={frames} name={s.title}>
+              {Render ? (
+                <Render words={s.words} frames={frames} speechFrames={speechFrames} cue={makeCue(s.words, fps)} />
+              ) : null}
+              <KaraokeSubtitle words={s.words} />
+              {s.audioSrc ? <Html5Audio src={s.audioSrc} /> : null}
+            </Sequence>
+          );
+        })}
+        <Badge text={badge} />
+        <ProgressBar />
+      </AbsoluteFill>
+    </LayoutProvider>
+  );
+};
+
+const Badge: React.FC<{ text: string }> = ({ text }) => (
+  <div
+    style={{
+      position: "absolute",
+      top: 40,
+      left: 110,
+      display: "flex",
+      alignItems: "center",
+      gap: 14,
+      fontSize: 24,
+      fontWeight: 700,
+      letterSpacing: 4,
+      textTransform: "uppercase",
+      color: COLORS.textMuted,
+    }}
+  >
+    <div style={{ width: 12, height: 12, borderRadius: 6, background: COLORS.accent }} />
+    {text}
+  </div>
+);
+
+const ProgressBar: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { durationInFrames } = useVideoConfig();
+  const p = interpolate(frame, [0, durationInFrames - 1], [0, 100], { extrapolateRight: "clamp" });
+  return (
+    <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, height: 6, background: "rgba(255,255,255,0.06)" }}>
+      <div style={{ width: `${p}%`, height: "100%", background: COLORS.accent }} />
+    </div>
+  );
+};

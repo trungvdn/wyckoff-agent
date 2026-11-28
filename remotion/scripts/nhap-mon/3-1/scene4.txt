@@ -1,0 +1,1 @@
+Nhóm ba là lệnh đang chờ: thường hiển thị ba mức giá mua cao nhất và ba mức giá bán thấp nhất. Cặp mua cao nhất và bán thấp nhất cho biết khoảng chênh lệch giữa hai bên.

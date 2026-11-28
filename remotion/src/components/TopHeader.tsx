@@ -1,6 +1,7 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
-import { COLORS, FONT_FAMILY, LAYOUT, Tone, toneColor } from "../theme";
+import { useLayout } from "../lib/layout";
+import { COLORS, FONT_FAMILY, Tone, toneColor } from "../theme";
 
 type Props = {
   /** Dòng phụ chữ hoa nhỏ phía trên. */
@@ -21,6 +22,7 @@ const parseTitle = (title: string) =>
 export const TopHeader: React.FC<Props> = ({ kicker, title, highlightTone = "accent", titleSize = 104 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
+  const { header } = useLayout();
 
   const kickerIn = spring({ frame, fps, config: { damping: 200 } });
   const titleIn = spring({ frame: frame - 4, fps, config: { damping: 13, stiffness: 140 } });
@@ -30,10 +32,14 @@ export const TopHeader: React.FC<Props> = ({ kicker, title, highlightTone = "acc
     <div
       style={{
         position: "absolute",
-        top: LAYOUT.headerTop,
-        left: LAYOUT.sideGutter,
-        right: LAYOUT.sideGutter,
-        textAlign: "center",
+        top: header.top,
+        left: header.left,
+        width: header.width,
+        height: header.height,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: header.height ? "center" : "flex-start",
+        textAlign: header.align,
         fontFamily: FONT_FAMILY,
       }}
     >
@@ -61,6 +67,7 @@ export const TopHeader: React.FC<Props> = ({ kicker, title, highlightTone = "acc
           letterSpacing: -1,
           whiteSpace: "pre-line",
           opacity: interpolate(titleIn, [0, 0.4], [0, 1], { extrapolateRight: "clamp" }),
+          transformOrigin: header.align === "left" ? "left center" : "center",
           transform: `scale(${interpolate(titleIn, [0, 1], [0.85, 1])}) translateY(${interpolate(titleIn, [0, 1], [40, 0])}px)`,
           textShadow: "0 8px 30px rgba(0, 0, 0, 0.6)",
         }}

@@ -1,0 +1,1 @@
+Đặt lệnh là nói với sàn: tôi muốn mua hoặc bán mã này, số lượng này, ở điều kiện này. Điều kiện chính là loại lệnh. Có bốn loại thường gặp ở HOSE.

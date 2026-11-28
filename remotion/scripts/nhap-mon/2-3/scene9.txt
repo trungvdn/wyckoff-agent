@@ -1,0 +1,1 @@
+Đáp án đúng là A. Lệnh LO cho bạn đặt giá, đổi lại có thể không khớp. Giờ hãy vào Đầu tư giả lập, đặt thử một lệnh LO mua một mã bất kỳ, rồi xem lệnh ở Sổ lệnh nhé.

@@ -1,0 +1,1 @@
+Mỗi lần khớp luôn có một bên mua và một bên bán, nên khối lượng không phải lượng mua hay lượng bán riêng lẻ. Nó chỉ cho biết mức độ sôi động.

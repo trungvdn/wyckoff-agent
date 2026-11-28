@@ -1,0 +1,1 @@
+Đáp án đúng là A. Nến tăng là phiên đóng cửa cao hơn mở cửa. Giờ hãy mở biểu đồ một mã, chọn một cây nến và đọc ra bốn mức giá của phiên đó nhé.

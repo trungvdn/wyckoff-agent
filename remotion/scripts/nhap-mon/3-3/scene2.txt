@@ -1,0 +1,1 @@
+Nhìn dãy số giá rất khó, nên người ta vẽ thành biểu đồ nến Nhật. Mỗi phiên là một cây nến, kể lại giá mở cửa, giá đóng cửa, giá cao nhất và giá thấp nhất.

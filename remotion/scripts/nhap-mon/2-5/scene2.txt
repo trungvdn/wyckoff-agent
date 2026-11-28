@@ -1,0 +1,1 @@
+Quy tắc một, lô giao dịch. Ở HOSE, lệnh thường phải là bội số của một trăm cổ phiếu, gọi là lô chẵn. Từ một đến chín mươi chín cổ phiếu là lô lẻ, giao dịch riêng và khó khớp hơn.

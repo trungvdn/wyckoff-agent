@@ -1,0 +1,1 @@
+Khi giá đi ngang giữa hỗ trợ và kháng cự trong thời gian dài, ta gọi đó là vùng đi ngang, trading range. Đây là nền tảng để học phương pháp Wyckoff ở khóa sau.

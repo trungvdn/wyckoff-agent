@@ -1,0 +1,1 @@
+Khớp lệnh liên tục giống một chợ mở: hai bên gặp giá là giao dịch xảy ra tức thì. Còn khớp lệnh định kỳ giống một buổi đấu giá: sàn gom lệnh rồi chọn một mức giá khớp được nhiều nhất.

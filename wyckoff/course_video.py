@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import subprocess
 from dataclasses import dataclass
@@ -106,8 +107,13 @@ def make_manifest(lesson_id: str, slides: list[dict[str, Any]], spans: list[tupl
             "slides": [{"start": a, "end": b} for a, b in spans]}
 
 
-def load_video(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Thông tin video cho API nếu đủ file, đúng phiên bản và khớp slide hiện tại; không thì None."""
+def load_video(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, Any]],
+               scenes_only: bool = False) -> dict[str, Any] | None:
+    """Thông tin video cho API nếu đủ file, đúng phiên bản và khớp slide hiện tại; không thì None.
+
+    Video theo cảnh (Remotion, khóa Nhập môn) không gắn với slide nên không so mã băm; `scenes` là tên từng cảnh để
+    web liệt kê thay cho slide. `scenes_only`: bài dùng slide theo mẫu chỉ nhận loại video này.
+    """
     p = video_paths(slides_dir, lesson_id)
     if not (p.manifest.is_file() and p.mp4.is_file() and p.vtt.is_file()):
         return None
@@ -115,9 +121,68 @@ def load_video(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, An
         doc = json.loads(p.manifest.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
-    if not isinstance(doc, dict) or doc.get("version") != VIDEO_VERSION or doc.get("slides_hash") != slides_hash(slides):
+    if not isinstance(doc, dict) or doc.get("version") != VIDEO_VERSION:
+        return None
+    if doc.get("kind") == "scenes":
+        return {"duration": doc["duration"], "voice": doc["tts"]["voice"],
+                "slides": [x["start"] for x in doc["scenes"]], "scenes": [x["title"] for x in doc["scenes"]]}
+    if scenes_only or doc.get("slides_hash") != slides_hash(slides):
         return None
     return {"duration": doc["duration"], "voice": doc["tts"]["voice"], "slides": [x["start"] for x in doc["slides"]]}
+
+
+# ------------------------------------------------------------------ video theo cảnh (Remotion, khóa Nhập môn)
+# Dựng ở remotion/ (composition NhapMon-<mã bài>, khổ 1920×1080, 30 fps); scripts/nhap_mon_video.py ghi manifest,
+# phụ đề và chép mp4 vào <thư mục slide của khóa>/video/.
+
+SCENE_FPS = 30
+SCENE_CUE_WORDS = 14        # câu dài hơn thì tách ở dấu phẩy cho phụ đề dễ đọc
+_END_RE = re.compile(r"[.!?…]$")
+
+
+def scene_timeline(seconds: list[float], pads: list[float], fps: int = SCENE_FPS) -> list[tuple[float, float]]:
+    """(bắt đầu, kết thúc) từng cảnh, làm tròn ra frame như `LessonVideo` (remotion/src/lib/lesson.tsx)."""
+    out, f = [], 0
+    for s, p in zip(seconds, pads):
+        n = max(1, int(math.floor((s + p) * fps + 0.5)))
+        out.append((round(f / fps, 3), round((f + n) / fps, 3)))
+        f += n
+    return out
+
+
+def scene_cues(words: list[list[dict[str, Any]]], spans: list[tuple[float, float]],
+               max_words: int = SCENE_CUE_WORDS) -> list[tuple[float, float, str]]:
+    """Phụ đề từ thời gian từng từ của mỗi cảnh (mili giây tính từ đầu cảnh): mỗi câu một dòng, câu dài tách ở dấu phẩy."""
+    out: list[tuple[float, float, str]] = []
+    for scene_words, (start, _) in zip(words, spans):
+        group: list[dict[str, Any]] = []
+        for i, w in enumerate(scene_words):
+            group.append(w)
+            text = w["text"].strip()
+            last = i == len(scene_words) - 1
+            if last or _END_RE.search(text) or (len(group) >= max_words // 2 and text.endswith(",")
+                                                and len(group) + _words_to_end(scene_words, i) > max_words):
+                out.append((round(start + group[0]["startMs"] / 1000, 3), round(start + group[-1]["endMs"] / 1000, 3),
+                            " ".join(x["text"].strip() for x in group)))
+                group = []
+    return out
+
+
+def _words_to_end(words: list[dict[str, Any]], i: int) -> int:
+    """Số từ còn lại tới hết câu sau vị trí i."""
+    n = 0
+    for w in words[i + 1:]:
+        n += 1
+        if _END_RE.search(w["text"].strip()):
+            break
+    return n
+
+
+def make_scene_manifest(lesson_id: str, titles: list[str], spans: list[tuple[float, float]], voice: str,
+                        engine: str = "gemini") -> dict[str, Any]:
+    return {"version": VIDEO_VERSION, "kind": "scenes", "lesson": lesson_id, "tts": {"engine": engine, "voice": voice},
+            "duration": spans[-1][1] if spans else 0.0,
+            "scenes": [{"title": t, "start": a, "end": b} for t, (a, b) in zip(titles, spans)]}
 
 
 # ------------------------------------------------------------------ ffmpeg

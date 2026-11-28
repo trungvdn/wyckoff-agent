@@ -1,0 +1,1 @@
+Ví dụ, đặt lệnh mua VCB lúc mười giờ, lệnh vào phiên liên tục và có thể khớp ngay. Đặt lúc mười hai giờ, lệnh phải chờ đến mười ba giờ. Còn giá đóng cửa hôm nay chỉ có sau phiên ATC.

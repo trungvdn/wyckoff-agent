@@ -1,0 +1,1 @@
+Một cây nến gồm hai phần. Thân nến là phần chữ nhật nối giá mở cửa với giá đóng cửa. Bóng nến là đường mảnh kéo lên tới giá cao nhất và xuống tới giá thấp nhất.

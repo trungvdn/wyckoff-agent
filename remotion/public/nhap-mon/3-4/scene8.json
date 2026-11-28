@@ -1,0 +1,157 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 255
+ },
+ {
+  "text": "hỏi",
+  "startMs": 255,
+  "endMs": 509
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 509,
+  "endMs": 764
+ },
+ {
+  "text": "giá",
+  "startMs": 1352,
+  "endMs": 1564
+ },
+ {
+  "text": "giảm",
+  "startMs": 1564,
+  "endMs": 1777
+ },
+ {
+  "text": "về",
+  "startMs": 1777,
+  "endMs": 1989
+ },
+ {
+  "text": "một",
+  "startMs": 1989,
+  "endMs": 2201
+ },
+ {
+  "text": "vùng",
+  "startMs": 2201,
+  "endMs": 2414
+ },
+ {
+  "text": "mà",
+  "startMs": 2414,
+  "endMs": 2626
+ },
+ {
+  "text": "trước",
+  "startMs": 2626,
+  "endMs": 2838
+ },
+ {
+  "text": "đó",
+  "startMs": 2838,
+  "endMs": 3051
+ },
+ {
+  "text": "nhiều",
+  "startMs": 3051,
+  "endMs": 3263
+ },
+ {
+  "text": "lần",
+  "startMs": 3263,
+  "endMs": 3475
+ },
+ {
+  "text": "dừng",
+  "startMs": 3475,
+  "endMs": 3687
+ },
+ {
+  "text": "và",
+  "startMs": 3687,
+  "endMs": 3900
+ },
+ {
+  "text": "bật",
+  "startMs": 3900,
+  "endMs": 4112
+ },
+ {
+  "text": "lên.",
+  "startMs": 4112,
+  "endMs": 4324
+ },
+ {
+  "text": "Vùng",
+  "startMs": 4721,
+  "endMs": 4915
+ },
+ {
+  "text": "này",
+  "startMs": 4915,
+  "endMs": 5109
+ },
+ {
+  "text": "gọi",
+  "startMs": 5109,
+  "endMs": 5303
+ },
+ {
+  "text": "là",
+  "startMs": 5303,
+  "endMs": 5497
+ },
+ {
+  "text": "gì?",
+  "startMs": 5497,
+  "endMs": 5691
+ },
+ {
+  "text": "A,",
+  "startMs": 6323,
+  "endMs": 6571
+ },
+ {
+  "text": "kháng",
+  "startMs": 6853,
+  "endMs": 7068
+ },
+ {
+  "text": "cự.",
+  "startMs": 7068,
+  "endMs": 7283
+ },
+ {
+  "text": "B,",
+  "startMs": 7703,
+  "endMs": 7954
+ },
+ {
+  "text": "giá",
+  "startMs": 8260,
+  "endMs": 8497
+ },
+ {
+  "text": "trần.",
+  "startMs": 8497,
+  "endMs": 8733
+ },
+ {
+  "text": "C,",
+  "startMs": 9111,
+  "endMs": 9454
+ },
+ {
+  "text": "hỗ",
+  "startMs": 9733,
+  "endMs": 9933
+ },
+ {
+  "text": "trợ.",
+  "startMs": 9933,
+  "endMs": 10133
+ }
+]

@@ -1,0 +1,1 @@
+Từ chín giờ đến chín giờ mười lăm là phiên ATO, khớp lệnh định kỳ để xác định giá mở cửa. Từ chín giờ mười lăm đến mười một giờ ba mươi là khớp lệnh liên tục.

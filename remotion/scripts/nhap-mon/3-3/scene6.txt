@@ -1,0 +1,1 @@
+Ví dụ, HPG mở cửa hai mươi lăm nghìn, lên cao nhất hai mươi lăm nghìn tám, xuống thấp nhất hai mươi bốn nghìn chín và đóng cửa hai mươi lăm nghìn rưỡi. Đây là nến tăng, thân từ hai mươi lăm nghìn đến hai mươi lăm nghìn rưỡi.

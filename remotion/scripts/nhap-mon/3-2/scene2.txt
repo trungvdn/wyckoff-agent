@@ -1,0 +1,1 @@
+Khối lượng là số cổ phiếu đã được khớp trong một khoảng thời gian, thường tính theo phiên. Giá cho biết bao nhiêu tiền một cổ phiếu, còn khối lượng cho biết có bao nhiêu người quan tâm.

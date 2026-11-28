@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "1-4",
+ "title": "VN-Index và VN30",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Chỉ số tăng, mã của bạn giảm"
+  },
+  {
+   "id": "scene2",
+   "title": "Chỉ số là gì"
+  },
+  {
+   "id": "scene3",
+   "title": "VN-Index"
+  },
+  {
+   "id": "scene4",
+   "title": "Rổ VN30"
+  },
+  {
+   "id": "scene5",
+   "title": "Chỉ số tăng chưa chắc mã tăng"
+  },
+  {
+   "id": "scene6",
+   "title": "Điểm không phải giá tiền"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: nhóm ngân hàng"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}
