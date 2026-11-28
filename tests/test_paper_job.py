@@ -115,11 +115,11 @@ def test_tai_loi_giu_lenh_toi_lan_sau_roi_het_han(store):
     store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
     store.place("FPT", "HOSE", "buy", "LO", 100.0, 100, ref_k=100.0, now=at(DAY, 8, 30))
     fetch = fake_fetch({"HPG": DnseDataError("mạng"), "FPT": bars((100.0, 100.5, 99.5, 100.0, 9_000))})
-    res = {r.symbol: r for r in run_match(store, fetch, at(DAY, 15, 10))}
+    res = {r.symbol: r for r in run_match(store, fetch, at(DAY, 15, 10), sleep=lambda s: None)}
     assert res["HPG"].error and res["HPG"].statuses == {"pending": 1}
     assert res["FPT"].statuses == {"filled": 1}
     # Ngày 25/11 (24/11 nghỉ) trước giờ mở cửa: vẫn chờ; sau giờ mở cửa: hết hạn vì thiếu dữ liệu
-    assert run_match(store, fetch, at(date(2026, 11, 25), 8, 50))[0].statuses == {"pending": 1}
+    assert run_match(store, fetch, at(date(2026, 11, 25), 8, 50), sleep=lambda s: None)[0].statuses == {"pending": 1}
     [r] = run_match(store, fake_fetch({}), at(date(2026, 11, 25), 9, 0))
     assert r.statuses == {"expired": 1}
     assert {o.symbol: o.reason for o in store.orders()}["HPG"] == "no_data"
@@ -130,3 +130,61 @@ def test_gioi_han_ngay_chot(store):
     fetch = fake_fetch({"HPG": bars((27.0, 27.1, 26.9, 27.0, 50_000))})
     assert run_match(store, fetch, at(DAY, 15, 10), through=date(2026, 11, 20)) == []
     assert store.orders()[0].status == "pending"
+
+
+# ------------------------------------------------------------------ tải song song, thử lại
+
+def test_429_thu_lai_roi_khop(store):
+    store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
+    answers = [DnseDataError("429", kind="rate_limit"), bars((27.0, 27.1, 26.9, 27.0, 50_000))]
+    waits = []
+
+    def fetch(symbol, day):
+        v = answers.pop(0)
+        if isinstance(v, Exception):
+            raise v
+        return v
+
+    [r] = run_match(store, fetch, at(DAY, 15, 10), sleep=waits.append)
+    assert r.error is None and r.statuses == {"filled": 1}
+    assert waits == [2.0]
+
+
+def test_khoa_sai_khong_thu_lai(store):
+    store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
+    calls, waits = [], []
+    fetch = fake_fetch({"HPG": DnseDataError("401", kind="auth")}, calls)
+    [r] = run_match(store, fetch, at(DAY, 15, 10), sleep=waits.append)
+    assert r.error and calls == [("HPG", DAY)] and waits == []
+
+
+def test_tai_song_song_khong_qua_so_luong(store):
+    import threading
+    import time as _time
+    symbols = ["HPG", "FPT", "VNM", "MWG", "SSI", "VIC"]
+    for s in symbols:
+        store.place(s, "HOSE", "buy", "LO", 27.0, 100, ref_k=27.10, now=at(DAY, 8, 30))
+    lock, state = threading.Lock(), {"now": 0, "max": 0}
+
+    def fetch(symbol, day):
+        with lock:
+            state["now"] += 1
+            state["max"] = max(state["max"], state["now"])
+        _time.sleep(0.05)
+        with lock:
+            state["now"] -= 1
+        return bars((27.0, 27.1, 26.9, 27.0, 50_000))
+
+    res = run_match(store, fetch, at(DAY, 15, 10), workers=3)
+    assert sorted(r.symbol for r in res) == sorted(symbols)
+    assert all(r.statuses == {"filled": 1} for r in res)
+    assert 1 < state["max"] <= 3
+
+
+def test_gia_dong_cua_moi_ma_doc_mot_lan(tmp_path, monkeypatch):
+    from wyckoff.paper import rights
+    reads = []
+    monkeypatch.setattr(rights, "load_cache", lambda p: reads.append(p))
+    closes = rights.cache_closes(tmp_path)
+    assert closes("HPG") == [] and closes("hpg") == [] and closes("FPT") == []
+    assert len(reads) == 2

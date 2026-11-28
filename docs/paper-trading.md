@@ -153,6 +153,8 @@ Nến phút của DNSE là giá thật chưa điều chỉnh, cùng mặt bằng
 `scripts/paper_match.py` (lõi ở `wyckoff/paper/job.py`, tải nến ở `wyckoff/paper/minutes.py`):
 
 - Gom các (phiên, mã) còn lệnh chờ, chỉ lấy phiên đã đóng cửa quá 5 phút. Mỗi cặp tải nến phút một lần rồi chốt lệnh của mọi người dùng.
+- Nến phút tải song song tối đa 3 lượt gọi DNSE cùng lúc (`FETCH_WORKERS` ở `wyckoff/paper/job.py`; DNSE chưa công bố giới hạn nên giữ thấp), chốt lệnh vẫn tuần tự. Giới hạn lượt gọi (429), lỗi mạng, lỗi máy chủ thì chờ 2 rồi 4 giây và thử lại tối đa 2 lần; khóa sai, thiếu khóa thì không thử lại. Thêm 28/11/2026.
+- Giá đóng cửa trong `cache/` cho điều chỉnh quyền và Margin: mỗi mã đọc file một lần cho cả lần chạy (`cache_closes`).
 - Tải lỗi, hoặc DNSE trả rỗng, thì lệnh giữ nguyên để lần chạy sau thử lại; tới giờ mở cửa phiên kế tiếp vẫn thiếu thì hết hạn (`no_data`). Lỗi của một mã không chặn các mã khác; lần chạy có mã lỗi thoát mã 1.
 - Chạy lặp an toàn: lệnh đã chốt không xét lại, mỗi lệnh chốt dưới khóa của tài khoản.
 - `--dry-run` tải nến và in số lệnh sẽ khớp hết, khớp một phần, hết hạn của từng mã, không ghi. `--date` giới hạn phiên được chốt. Nhật ký ở `output/paper.log`, không có người dùng, số tiền hay khối lượng.

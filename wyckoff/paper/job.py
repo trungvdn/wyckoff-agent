@@ -7,16 +7,23 @@ tiếp vẫn thiếu thì lệnh hết hạn (`no_data`). Chạy lặp an toàn:
 from __future__ import annotations
 
 import logging
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
+from typing import Callable
 
 from wyckoff.paper.calendar import TZ, hours_of
+from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.minutes import MinuteSource
 from wyckoff.paper.store import PaperStore
 
 logger = logging.getLogger(__name__)
 
 CLOSE_GRACE = timedelta(minutes=5)     # chờ DNSE ghi xong nến phút cuối (ATC) sau giờ đóng cửa
+FETCH_WORKERS = 3                      # số lượt gọi /price/ohlc cùng lúc; DNSE chưa công bố giới hạn, giữ thấp
+FETCH_RETRIES = 2                      # thử lại khi 429, lỗi mạng, lỗi máy chủ
+RETRY_BACKOFF = 2.0                    # giây, nhân đôi mỗi lần thử lại
 
 
 @dataclass
@@ -32,27 +39,55 @@ def session_closed(day: date, exchange: str, now: datetime) -> bool:
     return now.astimezone(TZ) >= datetime.combine(day, hours_of(exchange).close, TZ) + CLOSE_GRACE
 
 
+def retryable(exc: Exception) -> bool:
+    """Giới hạn lượt gọi (429), lỗi mạng, lỗi máy chủ thì thử lại; khóa sai, thiếu khóa thì không."""
+    return getattr(exc, "kind", None) not in ("auth", "credential", "unsupported")
+
+
+def fetch_all(fetch: MinuteSource, keys: list[tuple[date, str]], *, workers: int = FETCH_WORKERS,
+              retries: int = FETCH_RETRIES, sleep: Callable[[float], None] = time.sleep,
+              ) -> dict[tuple[date, str], tuple[list[MinuteBar], Exception | None]]:
+    """Tải nến phút cho mọi (phiên, mã), tối đa `workers` lượt gọi DNSE cùng lúc. Lỗi thử lại được thì chờ
+    `RETRY_BACKOFF` × 2^lần rồi gọi lại, tối đa `retries` lần; hết lượt thì trả lỗi cuối, không ném."""
+    def one(key: tuple[date, str]) -> tuple[list[MinuteBar], Exception | None]:
+        day, symbol = key
+        for attempt in range(retries + 1):
+            try:
+                return fetch(symbol, day), None
+            except Exception as exc:  # noqa: BLE001 - trả về cho run_match ghi lỗi của đúng mã đó
+                if attempt == retries or not retryable(exc):
+                    return [], exc
+                logger.info("Thử lại nến phút %s %s (lần %d): %s", symbol, day, attempt + 1, exc)
+                sleep(RETRY_BACKOFF * 2 ** attempt)
+        return [], None                # không tới: vòng lặp luôn trả trong lần cuối
+    if not keys:
+        return {}
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(keys)))) as pool:
+        return dict(zip(keys, pool.map(one, keys)))
+
+
 def run_match(store: PaperStore, fetch: MinuteSource, now: datetime, *, through: date | None = None,
-              dry_run: bool = False) -> list[SessionResult]:
-    """Chốt các phiên đã đóng tới ngày `through` (mặc định hôm nay). `dry_run`: tải nến, tính khớp, không ghi."""
+              dry_run: bool = False, workers: int = FETCH_WORKERS, retries: int = FETCH_RETRIES,
+              sleep: Callable[[float], None] = time.sleep) -> list[SessionResult]:
+    """Chốt các phiên đã đóng tới ngày `through` (mặc định hôm nay). `dry_run`: tải nến, tính khớp, không ghi.
+    Nến tải song song (`fetch_all`), chốt lệnh vẫn tuần tự trong một kết nối như trước."""
     if now.tzinfo is None:
         raise ValueError("now phải có múi giờ")
     through = through or now.astimezone(TZ).date()
     sessions: dict[tuple[date, str], list[str]] = {}
     for day, symbol, exchange in store.pending_sessions(through):
         sessions.setdefault((day, symbol), []).append(exchange)
+    keys = [k for k, exchanges in sessions.items() if all(session_closed(k[0], ex, now) for ex in exchanges)]
+    loaded = fetch_all(fetch, keys, workers=workers, retries=retries, sleep=sleep)
     results = []
-    for (day, symbol), exchanges in sessions.items():
-        if not all(session_closed(day, ex, now) for ex in exchanges):
-            continue
+    for day, symbol in keys:           # chốt tuần tự theo thứ tự cũ; chỉ phần tải nến chạy song song
         res = SessionResult(day, symbol, -1)
-        try:
-            bars = fetch(symbol, day)
+        bars, exc = loaded[(day, symbol)]
+        if exc is None:
             res.bars = len(bars)
-        except Exception as exc:  # noqa: BLE001 - mã khác vẫn chạy; lệnh giữ tới lần sau
+        else:                          # mã khác vẫn chạy; lệnh giữ tới lần sau
             logger.warning("Không tải được nến phút %s %s: %s", symbol, day, exc)
             res.error = str(exc)
-            bars = []
         usable = bars or None          # rỗng: DNSE chưa có nến (hoặc mã ngừng giao dịch) -> như thiếu dữ liệu
         if dry_run:
             if usable is not None:
