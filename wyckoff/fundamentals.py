@@ -5,9 +5,15 @@ Dữ liệu cơ bản nằm ở `cache/fundamentals.csv` (cùng thư mục, cùn
 
 - File Excel danh sách niêm yết của sàn (`KL lưu hành`, như `scripts/sync_symbols.py`): số cổ phiếu lưu hành để tính
   vốn hóa.
-- `config/fundamentals.csv` (nhập tay, có commit): `symbol, industry, eps_ttm, eps_period`. Nguồn tự động chưa có:
-  Open API DNSE không có route công ty hay tài chính, `vnstock` 6 bỏ các module này, endpoint công khai của TCBS chặn
-  bot (dò 27/11/2026). Có nguồn thì thêm vào script, giữ nguyên định dạng file cache.
+- File trạng thái của `scripts/sync_fundamentals.py --fetch` (`data/fundamentals/fhsc.json`,
+  `wyckoff/data/fhsc_fundamentals.py`): ngành, cổ phiếu lưu hành và EPS 4 quý từ FHSC Open API qua `vnstock` 6.
+- `config/fundamentals.csv` (nhập tay, có commit): `symbol, industry, eps_ttm, eps_period`, thắng FHSC khi có giá trị.
+
+Thứ tự ưu tiên: cổ phiếu lưu hành lấy file Excel trước, FHSC sau; ngành và EPS lấy nhập tay trước, FHSC sau.
+
+P/E đổi theo giá nên không nằm trong file trên: route tính lúc gọi (`stock_summary`), và mỗi lần dựng lại file cache (hằng
+ngày qua `scripts/sync_cache.py`) script ghi thêm `cache/pe.csv` (`symbol, date, close, eps_ttm, pe`) theo giá đóng cửa
+gần nhất trong `cache/`.
 
 Tên công ty và sàn lấy từ `config/symbols.csv` (`wyckoff/symbols.py`). Mọi con số do code tính từ cache; không xếp
 hạng, không gợi ý mua bán.
@@ -29,6 +35,8 @@ FILE_NAME = "fundamentals.csv"
 COLUMNS = ("symbol", "shares", "industry", "eps_ttm", "eps_period", "updated")
 MANUAL_PATH = Path(__file__).resolve().parents[1] / "config" / "fundamentals.csv"
 MANUAL_COLUMNS = ("symbol", "industry", "eps_ttm", "eps_period")
+PE_FILE_NAME = "pe.csv"
+PE_COLUMNS = ("symbol", "date", "close", "eps_ttm", "pe")
 
 ATR_SESSIONS = 14      # biên độ phiên: trung bình true range 14 phiên, chia giá đóng cửa
 VOL_SESSIONS = 20      # KLTB 20 phiên
@@ -96,13 +104,20 @@ def read_manual(path: str | Path = MANUAL_PATH) -> dict[str, dict[str, Any]]:
         return out
 
 
-def build_rows(shares: dict[str, int], manual: dict[str, dict[str, Any]], today: date) -> list[Fundamental]:
-    """Mỗi mã có trong một trong hai nguồn một dòng."""
+def build_rows(shares: dict[str, int], manual: dict[str, dict[str, Any]], today: date,
+               fetched: dict[str, dict[str, Any]] | None = None) -> list[Fundamental]:
+    """Mỗi mã có trong một trong ba nguồn một dòng. `fetched` là `fhsc_fundamentals.read_state()`."""
+    fetched = fetched or {}
     out = []
-    for sym in sorted(set(shares) | set(manual)):
-        m = manual.get(sym, {})
-        out.append(Fundamental(sym, shares.get(sym), m.get("industry", ""), m.get("eps_ttm"), m.get("eps_period", ""),
-                               today.isoformat()))
+    for sym in sorted(set(shares) | set(manual) | set(fetched)):
+        m, f = manual.get(sym, {}), fetched.get(sym, {})
+        n = shares.get(sym) or f.get("shares")
+        if m.get("eps_ttm") is not None:
+            eps, period = m["eps_ttm"], m.get("eps_period", "")
+        else:
+            eps, period = f.get("eps_ttm"), f.get("eps_period", "") if f.get("eps_ttm") is not None else ""
+        out.append(Fundamental(sym, int(n) if n else None, m.get("industry") or f.get("industry") or "",
+                               _num(eps), period or "", today.isoformat()))
     return out
 
 
@@ -114,6 +129,50 @@ def write_cache(rows: Iterable[Fundamental], cache_dir: str | Path) -> Path:
         w.writerow([r.symbol, "" if r.shares is None else r.shares, r.industry,
                     "" if r.eps_ttm is None else repr(r.eps_ttm), r.eps_period, r.updated])
     path = Path(cache_dir) / FILE_NAME
+    path.write_text(buf.getvalue(), encoding="utf-8", newline="")
+    return path
+
+
+def last_close(cache_dir: str | Path, symbol: str) -> tuple[str, float] | None:
+    """(ngày, giá đóng cửa nghìn đồng) của dòng cuối `cache/<MÃ>_1D.csv`; chỉ đọc đuôi file."""
+    path = Path(cache_dir) / f"{symbol.upper()}_1D.csv"
+    try:
+        with path.open("rb") as f:
+            f.seek(0, 2)
+            f.seek(max(0, f.tell() - 512))
+            lines = f.read().decode("utf-8", "replace").strip().splitlines()
+    except OSError:
+        return None
+    if len(lines) < 2:
+        return None
+    parts = lines[-1].split(",")
+    if len(parts) < 5 or (close := _num(parts[4])) is None or close <= 0:   # date,open,high,low,close,volume
+        return None
+    return parts[0], close
+
+
+def pe_rows(rows: Iterable[Fundamental], cache_dir: str | Path) -> list[dict[str, Any]]:
+    """P/E theo giá đóng cửa gần nhất: giá (đồng) / EPS 4 quý khi EPS > 0, như `stock_summary`. Mã thiếu giá bỏ qua."""
+    out = []
+    for r in rows:
+        last = last_close(cache_dir, r.symbol)
+        if last is None:
+            continue
+        day, close = last
+        eps = r.eps_ttm
+        pe = _r2(round(close * 1000) / eps) if eps is not None and eps > 0 else None
+        out.append({"symbol": r.symbol, "date": day, "close": close, "eps_ttm": eps, "pe": pe})
+    return out
+
+
+def write_pe(rows: list[dict[str, Any]], cache_dir: str | Path) -> Path:
+    buf = io.StringIO()
+    w = csv.writer(buf, lineterminator="\n")
+    w.writerow(PE_COLUMNS)
+    for r in rows:
+        w.writerow([r["symbol"], r["date"], repr(r["close"]), "" if r["eps_ttm"] is None else repr(r["eps_ttm"]),
+                    "" if r["pe"] is None else repr(r["pe"])])
+    path = Path(cache_dir) / PE_FILE_NAME
     path.write_text(buf.getvalue(), encoding="utf-8", newline="")
     return path
 

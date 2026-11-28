@@ -59,12 +59,26 @@ Dò ngày 27/11/2026:
 - Open API DNSE chỉ có `GET /price/{mã}/secdef` (sàn, ISIN, trần, sàn, tham chiếu, ngày niêm yết); `/price/{mã}/info`,
   `/company`, `/fundamental`, `/financial`, `/instruments/{mã}` trả 404. Điều khoản DNSE cũng hạn chế đưa dữ liệu cho bên
   thứ ba.
-- `vnstock` 6 không còn module công ty và báo cáo tài chính, chỉ giá qua nguồn có khóa.
 - Endpoint công khai của TCBS (`tcanalysis`) trả 403 sau lớp chống bot; không vượt lớp này.
 
-Hiện dùng: tên và sàn từ `config/symbols.csv`, số cổ phiếu lưu hành từ file Excel niêm yết của sàn, ngành và EPS nhập tay
-ở `config/fundamentals.csv`. Chọn được nguồn có điều khoản phù hợp thì thêm vào `scripts/sync_fundamentals.py`, giữ định
-dạng `cache/fundamentals.csv`.
+Dò lại ngày 28/11/2026 (vnstock 6.0.0): `vnstock` 6 vẫn có dữ liệu công ty và tài chính, chuyển sang lớp `Reference`,
+`Fundamental` và chỉ qua nguồn `fhsc` (FHSC Open API, khóa `FHSC_API_KEY`, `vnstock-oapi keys set fhsc`):
+
+| Cần | Hàm vnstock 6 | Ghi chú |
+|---|---|---|
+| Danh sách mã 3 sàn, ngành, cổ phiếu lưu hành | `Market("fhsc").equity.screener(exchange=...)` | cột `symbol, exchange, sector_slug, outstanding_shares, eps, pe`; 50 dòng một trang |
+| Tên ngành | `Market("fhsc").sector.comparison()` | `sector_slug, name, sector_level` |
+| EPS theo quý | `Fundamental().equity(mã).ratio(period="quarter", source="fhsc")` | mỗi kỳ một dòng, khóa `year, quarter`, `eps` theo đồng |
+
+`Reference().equity.list` có cột `icb_code`, `icb_name` nhưng chỉ có nguồn dnse, ssi; bản dnse (khóa
+`WYCKOFF_DNSE_MD_*`) trả đủ 1.517 cổ phiếu (HOSE 412, HNX 299, UPCOM 806) với hai cột ICB rỗng và tên cột thật là
+`organ_name`. Nguồn fhsc của `Reference` chỉ có `equity.catalog` (symbol, name) và `company.info` từng mã.
+
+Hiện dùng: tên và sàn từ `config/symbols.csv`; số cổ phiếu lưu hành từ file Excel niêm yết của sàn, thiếu thì từ FHSC;
+ngành và EPS nhập tay ở `config/fundamentals.csv`, thiếu thì từ FHSC (`python scripts/sync_fundamentals.py --fetch`,
+`wyckoff/data/fhsc_fundamentals.py`). Schema không nói `eps` của dòng quý là 4 quý gần nhất hay riêng quý đó, nên lượt
+`--fetch` đầu so hai cách với `eps` của screener và lưu lựa chọn (`--eps-mode ttm|sum4` để chọn tay). Chưa có khóa fhsc
+trên máy phát triển thì hai ô này vẫn là `—`.
 
 ## Vì sao phải quyết định
 

@@ -385,9 +385,18 @@ Cách tính (`wyckoff/fundamentals.py`, nến ngày đã đóng trong `cache/`, 
 
 Dữ liệu cơ bản ở `cache/fundamentals.csv` (`symbol, shares, industry, eps_ttm, eps_period, updated`), dựng bằng
 `python scripts/sync_fundamentals.py [--dry-run]` từ cột `KL lưu hành` của file Excel niêm yết (như
-`scripts/sync_symbols.py`) và `config/fundamentals.csv` (nhập tay ngành, EPS). `scripts/sync_cache.py` dựng lại file này
-sau khi cập nhật giá và đẩy lên server cùng CSV giá. Chưa có nguồn tự động cho ngành và EPS
-([data-source.md](data-source.md#chỉ-số-cơ-bản)) nên hai ô này là `—` tới khi nhập tay hoặc chọn được nguồn.
+`scripts/sync_symbols.py`), `config/fundamentals.csv` (nhập tay ngành, EPS, thắng nguồn tự động) và dữ liệu FHSC đã lấy
+bằng `--fetch` ([data-source.md](data-source.md#chỉ-số-cơ-bản)). `scripts/sync_cache.py` dựng lại file này sau khi cập
+nhật giá và đẩy lên server cùng CSV giá.
+
+`--fetch` gọi `vnstock` 6 nguồn fhsc: danh sách mã và ngành theo sàn, rồi EPS từng mã, cách nhau ít nhất 1,7 giây, thử lại
+3 lần khi bị giới hạn tần suất hoặc lỗi mạng, dừng hẳn khi lỗi khóa, quyền. Tiến độ ghi dần vào
+`data/fundamentals/fhsc.json` (không commit): bị ngắt thì chạy lại, mã đã lấy trong 7 ngày (`--max-age-days`) được bỏ
+qua, mã lỗi được lấy lại; `--refresh` lấy lại tất cả. EPS đổi theo quý nên chạy hằng tuần hoặc sau mùa báo cáo.
+
+P/E đổi theo giá mỗi phiên nên không lưu trong `fundamentals.csv`: route tính lúc gọi theo giá đóng cửa gần nhất, và mỗi
+lần dựng lại (hằng ngày qua `sync_cache.py`) script ghi `cache/pe.csv` (`symbol, date, close, eps_ttm, pe`) cho script
+khác dùng; file này không đẩy lên server.
 
 ## Bước giá
 
