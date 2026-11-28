@@ -28,7 +28,7 @@ khóa chỉ sửa `.env` (và Key Vault khi lên Azure). Khóa không còn nằm
 | Điểm | Kết quả |
 |---|---|
 | Lịch sử | Một lần gọi trả trọn lịch sử: cổ phiếu từ 03/2012, VNINDEX từ 01/2010, VN30 từ 05/2020; dưới 1 giây mỗi lần |
-| Chỉ số | Gửi `type=INDEX`; `type=STOCK` với VNINDEX trả 400 `invalid symbol` |
+| Chỉ số | Gửi `type=INDEX`; `type=STOCK` với VNINDEX trả 400 `invalid symbol`. Có cả VN30, HNX30; HNX-Index là mã `HNX` (gửi `HNXINDEX` trả 400). Nến 1 phút có đủ cho chỉ số (thẻ chỉ số của Bảng giá, kiểm tra 28/11/2026) |
 | Điều chỉnh giá | Đã điều chỉnh. Tỉ lệ close `cache/`/DNSE của 19 mã trong năm 2026 nằm trong 0,9991–1,0005, khớp hoàn toàn từ 08/2023 |
 | Khối lượng | Cổ phiếu khớp 1:1; VNINDEX khoảng 0,92–0,93 lần `cache/` (định nghĩa khối lượng chỉ số khác) |
 | Tần suất | 40 lần gọi liên tiếp trong 6,4 giây, không bị chặn; 320 mã khoảng 1 phút |
