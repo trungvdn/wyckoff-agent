@@ -45,7 +45,7 @@ Bước 2, 3 làm ngày 28/11/2026 (nhánh `feat/87-mo-tai-khoan-that`). Thay ch
 | Chỗ | `vi-tri` | Hình thức |
 |---|---|---|
 | Đáy menu trái, trên thẻ tài khoản (từ 1280px) | `sidebar` | Thẻ nhỏ viền thường, không gradient; dock thu gọn thì nút icon kèm nhãn nổi |
-| Hàng đầu trang Đầu tư giả lập, bên trái ô chọn tài khoản | `paper_account` | Link chữ, mọi tab |
+| Hàng đầu trang Đầu tư giả lập, mép phải cùng | `paper_account` | Link chữ, mọi tab |
 | Dòng cuối trang Đầu tư giả lập | `paper_footer` | "Chuyển sang tài khoản thật" |
 | Banner dưới hàng đầu trang Đầu tư giả lập | `paper_banner` | Khi đủ 20 lệnh khớp; nút Xem mở hộp, × đóng 30 ngày |
 

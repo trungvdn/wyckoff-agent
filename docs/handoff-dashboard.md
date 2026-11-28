@@ -440,7 +440,7 @@ Mã nguồn `components/referral/` (`OpenRealAccountModal.tsx`, `RealAccountEntr
 | Chỗ mở hộp | Hình thức |
 |---|---|
 | Đáy menu trái, trên thẻ tài khoản (từ 1280px) | Thẻ "Mở tài khoản thật · Tại công ty chứng khoán"; dock thu gọn thì nút icon `BadgeCheck` kèm nhãn nổi |
-| Hàng đầu trang Đầu tư giả lập, bên trái ô chọn tài khoản | Link chữ "Mở tài khoản thật ↗", hiện ở mọi tab kể cả Bảng giá |
+| Hàng đầu trang Đầu tư giả lập: từ 1024px ở mép phải cùng (bên phải ô chọn tài khoản); dưới 1024px nhóm nút chiếm trọn một dòng và link có dòng riêng trên cùng. Nút Đặt lại vốn và ô chọn tài khoản vẽ sau ở client nên chỉ mọc thêm về bên trái hoặc bên dưới, không đẩy link | Link chữ "Mở tài khoản thật ↗", hiện ở mọi tab kể cả Bảng giá |
 | Dòng cuối trang Đầu tư giả lập | "Sẵn sàng giao dịch bằng tiền thật? Chuyển sang tài khoản thật ↗" |
 | Banner dưới hàng đầu trang Đầu tư giả lập (`PaperRealAccountBanner`) | Khi `banner` của `/api/partners`: cờ `Flag`, "Bạn đã có 20 lệnh khớp ở tài khoản tập luyện…", nút Xem (mở hộp) và × (gọi `/api/partners/banner/dismiss`, ẩn ngay). Dữ liệu tải ở server nên không đẩy layout |
 

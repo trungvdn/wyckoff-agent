@@ -57,7 +57,8 @@ export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (lab
   );
 }
 
-/** Link chữ ở hàng đầu trang Đầu tư giả lập, bên trái ô chọn tài khoản. */
+/** Link chữ ở hàng đầu trang Đầu tư giả lập: mép phải cùng (bên phải ô chọn tài khoản); vị trí dưới 1024px do PaperHeader
+ *  bọc ngoài quyết định. */
 export function PaperRealAccountLink({ initial }: { initial: PartnersInfo | null }) {
   return (
     <RealAccountTrigger

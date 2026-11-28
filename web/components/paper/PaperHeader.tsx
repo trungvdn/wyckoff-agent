@@ -42,6 +42,8 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
   const [set] = useState(() => (patch: Partial<HeaderInfo>) => setInfo((cur) => ({ ...cur, ...patch })));
   const title = info.title ?? "Đầu tư giả lập";
   const pathname = usePathname();
+  // Cùng điều kiện với useReferralPartners: có đối tác để mời và chưa kết nối DNSE
+  const referralShown = !!partners && !partners.connected && partners.partners.length > 0;
   return (
     <SetHeader.Provider value={set}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -67,14 +69,22 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
           // Bảng giá là dữ liệu thị trường chung, không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để hàng tiêu đề
           // và hàng tab không nhảy 8px; vẫn mount nên quay về tab khác không phải tải lại danh sách
           const onBoard = paperTabOf(pathname) === "board";
-          // Link Mở tài khoản thật (#87) bên trái ô chọn, hiện ở mọi tab kể cả Bảng giá
+          // Link Mở tài khoản thật (#87) ở mép phải cùng, hiện ở mọi tab kể cả Bảng giá. Nút Đặt lại vốn (tab Tổng quan giao
+          // sau khi tải) và ô chọn tài khoản (tải danh sách giải ở client) về sau nên nằm bên trái link: chúng chỉ mọc thêm về
+          // phía trái, link có sẵn từ server không bị đẩy đi (trước đây link bên trái nên bị đẩy, bấm nhầm Đặt lại vốn)
           return (
             // min-h-11: cao bằng nút Đặt lại vốn (vẽ sau ở client) để hàng tab không bị đẩy xuống khi nút về
-            <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 gap-y-2">
-              <PaperRealAccountLink initial={partners} />
+            // Dưới 1024px (tiêu đề và cả nhóm không đủ một dòng) nhóm chiếm trọn một dòng ngay từ đầu (không chờ nút về rồi mới rớt dòng) và link có dòng riêng trên
+            // cùng nhóm, nên nút Đặt lại vốn, ô chọn về sau chỉ thêm dòng bên dưới link
+            <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 gap-y-2 max-lg:w-full">
               <div inert={onBoard} aria-hidden={onBoard || undefined} className={cx("contents", onBoard && "[&>*]:invisible")}>
                 <PaperAccountPicker action={reset} />
               </div>
+              {referralShown && (
+                <div className="flex min-h-11 items-center justify-end max-lg:order-first max-lg:basis-full">
+                  <PaperRealAccountLink initial={partners} />
+                </div>
+              )}
             </div>
           );
         })()}
