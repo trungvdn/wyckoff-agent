@@ -2,7 +2,7 @@
 
 // Hộp Chuyển sang tài khoản thật (#87, docs/referral.md#giao-diện), bố cục theo thiết kế gốc: hai cột Đã có tài khoản
 // (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC). Trung lập: đối tác xếp theo tên (API
-// đã xếp), không có chữ "tốt nhất", "nên chọn"; có dòng công bố hoa hồng. Nút mở `/api/partners/go/<mã>` ở tab mới: server
+// đã xếp), không có chữ "tốt nhất", "nên chọn"; công bố hoa hồng ở dòng cuối hộp. Nút mở `/api/partners/go/<mã>` ở tab mới: server
 // ghi lượt bấm rồi chuyển hướng tới cổng đăng ký của CTCK, link thật không nằm trong trang.
 // Cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`): người dùng khác chưa
 // kết nối được cho tới khi có đối tác cung cấp OAuth (#47, #91), nên cột trái của họ là thông tin mở tài khoản bằng CCCD.
@@ -44,7 +44,6 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
     <dialog
       ref={ref}
       aria-labelledby="real-account-title"
-      aria-describedby="real-account-intro"
       onClose={onClose}
       onClick={onBackdrop}
       className={cx(
@@ -52,18 +51,13 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
       )}
     >
       <div className="flex flex-col gap-4 p-6 max-sm:p-4">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex flex-col gap-1">
-            <h2 id="real-account-title" className="m-0 text-lg font-semibold">Chuyển sang tài khoản thật</h2>
-            <p id="real-account-intro" className="m-0 leading-relaxed text-fg-2">
-              Đầu tư giả lập dùng tiền ảo. Muốn giao dịch bằng tiền thật, bạn cần tài khoản tại một công ty chứng khoán.
-            </p>
-          </div>
+        <div className="flex items-center justify-between gap-3">
+          <h2 id="real-account-title" className="m-0 text-lg font-semibold">Chuyển sang tài khoản thật</h2>
           <button
             type="button"
             aria-label="Đóng"
             onClick={() => ref.current?.close()}
-            className="-mt-1 -mr-2 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
+            className="-my-2 -mr-2 inline-flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
           >
             <X aria-hidden="true" className="size-5" />
           </button>
@@ -127,20 +121,19 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
                 </li>
               ))}
             </ul>
-            <p className="m-0 flex gap-1.5 text-xs leading-relaxed text-muted">
-              <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
-              <span>
-                Xếp theo tên. Chúng tôi nhận hoa hồng khi bạn mở tài khoản qua các link này.
-                {/* Người dùng thường đã đọc ở cột trái */}
-                {canConnect && " Việc xác minh CCCD và khuôn mặt diễn ra trên trang của công ty chứng khoán, ứng dụng không nhận dữ liệu này."}
-              </span>
-            </p>
+            {/* Admin không có cột Mở tài khoản bằng CCCD nên nhắc ở đây; công bố hoa hồng nằm ở dòng cuối hộp */}
+            {canConnect && (
+              <p className="m-0 flex gap-1.5 text-xs leading-relaxed text-muted">
+                <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+                <span>Việc xác minh CCCD và khuôn mặt diễn ra trên trang của công ty chứng khoán, ứng dụng không nhận dữ liệu này.</span>
+              </p>
+            )}
           </section>
         </div>
 
         <p className="m-0 text-xs leading-relaxed text-muted">
           Mở tài khoản, eKYC, điều khoản và phí do công ty chứng khoán quản lý. Wyckoff Agent không phải công ty chứng khoán và
-          không khuyến nghị mua bán.
+          không khuyến nghị mua bán. Wyckoff Agent nhận hoa hồng khi bạn mở tài khoản qua các link này.
         </p>
       </div>
     </dialog>
