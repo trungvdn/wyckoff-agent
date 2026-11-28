@@ -41,12 +41,17 @@ class RightsResult:
 
 
 def cache_closes(cache_dir: str | Path) -> CloseSource:
-    """(ngày, đóng cửa) tăng dần từ `cache/<MÃ>_1D.csv`; không có file thì rỗng."""
+    """(ngày, đóng cửa) tăng dần từ `cache/<MÃ>_1D.csv`; không có file thì rỗng. Mỗi mã chỉ đọc đĩa một lần cho cả đời
+    hàm trả về (quyền rồi Margin trong `paper_match.py` dùng chung), nên tạo hàm mới cho mỗi lần chạy job; danh sách trả
+    về dùng chung, không sửa."""
+    memo: dict[str, list[tuple[date, float]]] = {}
+
     def closes(symbol: str) -> list[tuple[date, float]]:
-        df = load_cache(cache_path(cache_dir, symbol))
-        if df is None:
-            return []
-        return [(ts.date(), float(c)) for ts, c in df["close"].items()]
+        key = symbol.upper()
+        if key not in memo:
+            df = load_cache(cache_path(cache_dir, symbol))
+            memo[key] = [] if df is None else [(ts.date(), float(c)) for ts, c in df["close"].items()]
+        return memo[key]
     return closes
 
 

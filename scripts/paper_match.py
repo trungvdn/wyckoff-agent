@@ -48,7 +48,8 @@ def run(*, dry_run: bool, through: date | None) -> int:
         print("Không có phiên nào đã đóng còn lệnh chờ.")
     errors += print_results(results, dry_run)
     # Quyền (#86 bước 2): sau khi khớp, so mốc giá với cache; chỉ in khi có điều chỉnh hoặc thiếu mốc
-    for r in apply_rights(store, cache_closes(settings.cache_dir), datetime.now(TZ), dry_run=dry_run):
+    closes = cache_closes(settings.cache_dir)     # mỗi mã đọc CSV một lần cho cả quyền và Margin
+    for r in apply_rights(store, closes, datetime.now(TZ), dry_run=dry_run):
         if r.ex_day is not None:
             print(f"Quyền {r.symbol} ngày {r.ex_day:%d/%m/%Y}: mốc {r.mark_k:g}, đã điều chỉnh {r.adjusted_k:g}; "
                   f"bù {r.accounts} tài khoản, {f'{r.amount_vnd:,}'.replace(',', '.')} đồng"
@@ -57,7 +58,7 @@ def run(*, dry_run: bool, through: date | None) -> int:
             print(f"Quyền {r.symbol}: {r.note}")
         logger.info("rights %s ex=%s accounts=%s amount=%s note=%s", r.symbol, r.ex_day, r.accounts, r.amount_vnd,
                     r.note)
-    errors += run_margin(store, cache_closes(settings.cache_dir), datetime.now(TZ), through=through, dry_run=dry_run)
+    errors += run_margin(store, closes, datetime.now(TZ), through=through, dry_run=dry_run)
     return 1 if errors else 0
 
 

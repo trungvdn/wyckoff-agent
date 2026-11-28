@@ -60,6 +60,8 @@ def dnse_minutes(*, environ: Mapping[str, str] | None = None, env_file: Path | N
             status, body = send(f"{base}{PATH}?{urllib.parse.urlencode(query)}", headers)
             if status in (401, 403):
                 raise DnseDataError(f"DNSE từ chối khóa ({status}); {KEY_HINT}", kind="auth")
+            if status == 429:          # job sau phiên chờ rồi thử lại (`wyckoff/paper/job.py::fetch_all`)
+                raise DnseDataError(f"DNSE giới hạn lượt gọi (429) khi tải nến phút {symbol}", kind="rate_limit")
             if status != 200:
                 raise DnseDataError(f"DNSE trả {status} khi tải nến phút {symbol}: {_message(body)}")
             data = json.loads(body or b"null")
