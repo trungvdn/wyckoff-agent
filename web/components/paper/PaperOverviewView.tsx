@@ -175,11 +175,13 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
 const accKey = (a: string | null) => a ?? "";
 
 /** `latest`: số mới cho tài khoản đang xem do PaperTabShell tải sau khi đã hiện bản cache (không dựng lại trang). */
-export function PaperOverviewView({ initial, latest = null, initialSymbol = null, initialPrice = null }: {
+export function PaperOverviewView({ initial, latest = null, initialSymbol = null, initialPrice = null, initialRule = false }: {
   initial: PaperOverview; latest?: PaperOverview | null;
   /** Mã chọn sẵn từ `?ma=` (mở từ Bảng giá rồi tải lại trang) */
   initialSymbol?: string | null;
   initialPrice?: number | null;
+  /** `&quy-tac=1` (nút + Thiết lập ở trang Hôm nay): mở sẵn hộp thêm quy tắc bán cho `initialSymbol` */
+  initialRule?: boolean;
 }) {
   const account = usePaperAccount();
   // Đổi tài khoản (#86) không dựng lại trang: giữ số liệu đang hiện (`shown` là tài khoản của nó), làm mờ KPI và Danh mục
@@ -264,7 +266,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   const [busy, setBusy] = useState<number | null>(null);
   const [resetting, setResetting] = useState(false);
   // Hộp thêm quy tắc bán mở từ Danh mục hoặc dòng báo khớp Mua; `rulesTick` tăng sau khi lưu để thanh Quy tắc bán tải lại
-  const [ruleFor, setRuleFor] = useState<string | null>(null);
+  const [ruleFor, setRuleFor] = useState<string | null>(initialRule ? initialSymbol : null);
   const [rulesTick, setRulesTick] = useState(0);
   const [tick, setTick] = useState(0);
   const realtime = useRealtime(symbol, "1D");   // dòng giá trực tiếp (#89), chỉ admin trên máy chủ đã bật

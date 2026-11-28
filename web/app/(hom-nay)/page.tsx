@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { TodayView, type Section, type TodayData } from "@/components/today/TodayView";
-import { ApiError, getFilters, getMarket, getPortfolio, getScan, getWatchlist } from "@/lib/api";
+import { ApiError, getContests, getCourse, getCourseProgress, getCourses, getFilters, getMarket, getPaper, getPortfolio, getScan, getSession, getWatchlist } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Hôm nay" };
 
@@ -22,11 +22,22 @@ async function loadScan() {
   return { latest, previous, saved };
 }
 
-/** "/": trang Hôm nay, gom thị trường, quy tắc bán, thay đổi trong danh mục và danh sách theo dõi, mã mới khớp bộ lọc. */
+/** Khóa học đầu tiên (Wyckoff) và tiến độ của người dùng; chưa có khóa nào thì null. */
+async function loadCourse() {
+  const courses = await getCourses();
+  const first = courses[0];
+  if (!first) return null;
+  const [outline, progress] = await Promise.all([getCourse(first.id), getCourseProgress(first.id)]);
+  return { outline, progress };
+}
+
+/** "/": trang Hôm nay. Mỗi khối tải độc lập, khối lỗi không chặn khối khác. */
 export default async function TodayPage() {
-  const [market, portfolio, watchlist, scan] = await Promise.all([
+  const [market, portfolio, watchlist, scan, paper, contests, course, session] = await Promise.all([
     section(getMarket()), section(getPortfolio()), section(getWatchlist()), section(loadScan()),
+    section(getPaper()), section(getContests()), section(loadCourse()),
+    getSession().catch(() => null), // chỉ để lấy tên cho lời chào; lỗi thì chào không tên
   ]);
-  const data: TodayData = { market, portfolio, watchlist, scan };
+  const data: TodayData = { market, portfolio, watchlist, scan, paper, contests, course, username: session?.username ?? null };
   return <TodayView data={data} />;
 }

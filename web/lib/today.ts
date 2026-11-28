@@ -2,7 +2,7 @@
 // Không tính chỉ báo mới: chỉ chọn và so hai phiên quét bằng đúng hàm lọc của trang Lọc cổ phiếu.
 import { fmtInt, fmtPct2, fmtPrice, fmtRatio } from "./format";
 import { matches, normalizeFilters } from "./screener";
-import type { HoldingChange, HoldingRow, LevelKind, RuleItem, SavedFilter, ScanRow } from "./types";
+import type { HoldingChange, HoldingRow, LevelKind, RuleItem, SavedFilter, ScanRow, StageGroup, WatchOk, WatchRow } from "./types";
 
 export interface FilterDiff {
   id: number;
@@ -99,3 +99,78 @@ export function changeText(c: HoldingChange): string {
 }
 
 export const changedRows = (rows: HoldingRow[]) => rows.filter((r) => r.changes && r.changes.length > 0);
+
+/** Giờ hiện tại ở Việt Nam (0–23), không phụ thuộc múi giờ của máy chủ. */
+export function vnHour(now: Date = new Date()): number {
+  return Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" }).format(now));
+}
+
+/** Ngày hiện tại ở Việt Nam, ISO "2026-11-28". */
+export function vnToday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(now);
+}
+
+/** Lời chào theo giờ Việt Nam: sáng tới 10:59, trưa tới 12:59, chiều tới 17:59, còn lại tối. */
+export function greeting(hour: number): string {
+  if (hour >= 4 && hour < 11) return "Chào buổi sáng";
+  if (hour >= 11 && hour < 13) return "Chào buổi trưa";
+  if (hour >= 13 && hour < 18) return "Chào buổi chiều";
+  return "Chào buổi tối";
+}
+
+/** Tên trong lời chào: tên đăng nhập, là email thì lấy phần trước "@"; không có thì null. */
+export function greetName(username: string | null | undefined): string | null {
+  const s = (username ?? "").trim();
+  if (!s) return null;
+  const at = s.indexOf("@");
+  return at > 0 ? s.slice(0, at) : s;
+}
+
+/** Số ngày lịch từ `from` tới `to` (ISO ngày), âm khi `to` đã qua. */
+export function daysBetween(from: string, to: string): number {
+  const d = (s: string) => {
+    const [y, m, dd] = s.slice(0, 10).split("-").map(Number);
+    return Date.UTC(y, m - 1, dd);
+  };
+  return Math.round((d(to) - d(from)) / 86_400_000);
+}
+
+/** Nhóm giai đoạn hiện ở thẻ Mã mới khớp bộ lọc Wyckoff của trang Hôm nay. */
+export const STAGE_GROUPS: { key: string; label: string; groups: StageGroup[] }[] = [
+  { key: "acc", label: "Accumulation", groups: ["Accumulation", "Re-accumulation"] },
+  { key: "markup", label: "Markup", groups: ["Markup"] },
+];
+
+/** Mã vừa vào từng nhóm giai đoạn: thuộc nhóm ở phiên quét mới nhất, phiên quét trước chưa thuộc (hoặc chưa có trong lượt quét).
+ *  `previous` null: chưa có phiên để so, trả danh sách rỗng. Thứ tự theo mã, không xếp hạng. */
+export function stageEntries(latest: ScanRow[], previous: ScanRow[] | null): { key: string; label: string; rows: ScanRow[]; total: number }[] {
+  return STAGE_GROUPS.map((g) => {
+    const inGroup = (r: ScanRow) => g.groups.includes(r.stage_group);
+    const now = latest.filter(inGroup);
+    const before = previous ? new Set(previous.filter(inGroup).map((r) => r.symbol)) : null;
+    const rows = before ? now.filter((r) => !before.has(r.symbol)).sort((a, b) => a.symbol.localeCompare(b.symbol)) : [];
+    return { key: g.key, label: g.label, rows, total: now.length };
+  });
+}
+
+/** Gộp mã mới của nhiều nhóm (giai đoạn, bộ lọc đã lưu) thành một danh sách: mỗi mã một lần, kèm tên các nhóm vừa vào,
+ *  theo thứ tự mã (không xếp hạng). */
+export function mergeFresh(lists: { label: string; rows: ScanRow[] }[]): { row: ScanRow; labels: string[] }[] {
+  const by = new Map<string, { row: ScanRow; labels: string[] }>();
+  for (const l of lists) {
+    for (const r of l.rows) {
+      const hit = by.get(r.symbol);
+      if (hit) { if (!hit.labels.includes(l.label)) hit.labels.push(l.label); }
+      else by.set(r.symbol, { row: r, labels: [l.label] });
+    }
+  }
+  return [...by.values()].sort((a, b) => a.row.symbol.localeCompare(b.row.symbol));
+}
+
+/** Mã theo dõi biến động giá mạnh nhất phiên cuối (theo trị tuyệt đối), chỉ để mô tả, không phải xếp hạng tốt xấu. */
+export function topMovers(rows: WatchRow[], n: number): WatchOk[] {
+  return rows
+    .filter((r): r is WatchOk => r.error == null)
+    .sort((a, b) => Math.abs(b.day_pct) - Math.abs(a.day_pct) || a.symbol.localeCompare(b.symbol))
+    .slice(0, n);
+}
