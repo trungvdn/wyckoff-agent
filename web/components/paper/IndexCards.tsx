@@ -7,10 +7,9 @@
 // Chiều cao cố định cả lúc đang tải (Skeleton) để bảng bên dưới không bị đẩy. Trong phiên tự tải lại 30 giây một lần.
 import { useEffect, useId, useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { HelpTip } from "@/components/ui/HelpTip";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getMarketIndices } from "@/lib/api";
-import { fmtCompactShares, fmtCompactVnd, fmtDate, fmtInt, fmtPct2, fmtPrice, fmtSignedDec2 } from "@/lib/format";
+import { fmtCompactShares, fmtCompactVnd, fmtInt, fmtPct2, fmtPrice, fmtSignedDec2 } from "@/lib/format";
 import type { MarketIndexCard, MarketIndices, PaperBoardGroup } from "@/lib/types";
 
 const REFRESH_MS = 30_000;
@@ -198,31 +197,13 @@ export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: 
   }, [live]);
 
   const cards = data ? IDS.map((id) => data.indices.find((c) => c.id === id)).filter((c): c is MarketIndexCard => !!c) : null;
-  const breadthDay = data?.indices[0]?.breadth_session ?? null;
-  const differ = data != null && breadthDay !== data.session_day;
   return (
-    <section aria-label="Chỉ số thị trường" aria-busy={!data || undefined} className="flex flex-col gap-1.5">
+    <section aria-label="Chỉ số thị trường" aria-busy={!data || undefined} className="flex flex-col">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {cards ? cards.map((c) => (
           <IndexCard key={c.id} card={c} bucket={data!.bucket_minutes} active={group === c.group} onPick={onPick} />
         )) : IDS.map((id) => <CardSkeleton key={id} id={id} failed={error} />)}
       </div>
-      <p className="m-0 flex h-4 items-center gap-1 truncate text-[11px] text-muted">
-        {error && !data ? <span className="text-neg">Không tải được chỉ số thị trường.</span> : data ? (
-          <>
-            <span className="truncate">
-              Điểm phiên {fmtDate(data.session_day)}, nến {data.bucket_minutes} phút từ DNSE<span className="max-sm:hidden"> · độ rộng và giá trị
-              {differ && breadthDay ? <> theo giá cuối phiên {fmtDate(breadthDay)}</> : null} tính trên các mã của bảng giá</span>
-            </span>
-            <HelpTip term="Chỉ số thị trường" icon>
-              Đường điểm và khối lượng là nến {data.bucket_minutes} phút của chỉ số từ DNSE; khối lượng chỉ số của DNSE thấp
-              hơn số của sàn khoảng 7%. Tăng, đứng, giảm (trần, sàn trong ngoặc) đếm trên giá cuối phiên các mã trong bảng giá:
-              VNINDEX là sàn HOSE, HNXINDEX là sàn HNX, VN30 và HNX30 là rổ cấu hình sẵn. Giá trị là ước tính (≈) bằng tổng
-              giá đóng cửa × khối lượng, giá đã điều chỉnh nên có thể lệch số của sàn. Bấm tên chỉ số để lọc bảng giá.
-            </HelpTip>
-          </>
-        ) : null}
-      </p>
     </section>
   );
 }

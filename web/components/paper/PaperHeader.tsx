@@ -60,7 +60,15 @@ export function PaperHeader({ trial, children }: { trial: boolean; children: Rea
               <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>
             </span>
           );
-          return trial ? reset : <PaperAccountPicker action={reset} />;
+          if (trial) return reset;
+          // Bảng giá là dữ liệu thị trường chung, không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để hàng tiêu đề
+          // và hàng tab không nhảy 8px; vẫn mount nên quay về tab khác không phải tải lại danh sách
+          const onBoard = paperTabOf(pathname) === "board";
+          return (
+            <div inert={onBoard} aria-hidden={onBoard || undefined} className={cx("contents", onBoard && "[&>*]:invisible")}>
+              <PaperAccountPicker action={reset} />
+            </div>
+          );
         })()}
       </div>
       {children}
