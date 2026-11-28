@@ -120,3 +120,163 @@ def test_api_tom_tat_ma(tmp_path, db_url):
 def test_phien_choi_thu_doc_duoc_tom_tat_ma():
     assert trial_allows("GET", "/api/stocks/HPG/summary")
     assert not trial_allows("POST", "/api/stocks/HPG/summary") and not trial_allows("GET", "/api/stocks/HPG/x")
+
+
+# ------------------------------------------------------------------ FHSC qua vnstock 6 (client giả, không gọi mạng)
+
+from wyckoff.data import fhsc_fundamentals as fh  # noqa: E402
+
+
+class RateLimitedError(Exception):
+    """Cùng tên lớp với vnstock.errors: được thử lại."""
+
+
+class CredentialError(Exception):
+    """Cùng tên lớp với vnstock.errors: dừng cả lượt."""
+
+
+def ratio_frame(rows: list[tuple[int, int, float]]) -> pd.DataFrame:
+    return pd.DataFrame([{"year": y, "quarter": q, "eps": e, "pe": 10.0} for y, q, e in rows])
+
+
+# EPS từng quý; FHSC giả lập trả EPS riêng từng quý, screener trả EPS 4 quý
+QUARTERLY = {"HPG": [(2026, 3, 700.0), (2026, 2, 600.0), (2026, 1, 500.0), (2025, 4, 400.0), (2025, 3, 300.0)],
+             "FPT": [(2026, 3, 1500.0), (2026, 2, 1400.0), (2026, 1, 1300.0), (2025, 4, 1200.0)],
+             "VNM": [(2026, 3, 1100.0), (2026, 2, 1000.0), (2026, 1, 900.0), (2025, 4, 800.0)],
+             "SHB": [(2026, 3, 2000.0), (2026, 2, -100.0), (2026, 1, 50.0), (2025, 4, 30.0)]}
+
+
+class FakeClient:
+    def __init__(self, fail: dict[str, list[Exception]] | None = None):
+        self.fail = fail or {}
+        self.calls: list[str] = []
+
+    def _maybe_fail(self, key: str) -> None:
+        self.calls.append(key)
+        if self.fail.get(key):
+            raise self.fail[key].pop(0)
+
+    def screener(self, exchange):
+        self._maybe_fail(f"screener {exchange}")
+        rows = {"HOSE": [("HPG", "hpg-slug", 6_000_000_000), ("FPT", "cntt", 1_400_000_000), ("VNM", "thuc-pham", None),
+                         ("E1VFVN30", "etf", 1)],
+                "HNX": [("SHB", "ngan-hang", 3_000_000_000)], "UPCOM": []}[exchange]
+        return pd.DataFrame([{"symbol": s, "name": s, "exchange": exchange, "sector_slug": slug, "outstanding_shares": n,
+                              "eps": sum(e for _, _, e in QUARTERLY[s][:4]) if s in QUARTERLY else None}
+                             for s, slug, n in rows])
+
+    def sectors(self):
+        self._maybe_fail("sectors")
+        return pd.DataFrame([{"sector_slug": "hpg-slug", "name": "Thép", "sector_level": 3},
+                             {"sector_slug": "cntt", "name": "Công nghệ thông tin", "sector_level": 2}])
+
+    def ratio(self, symbol):
+        self._maybe_fail(f"ratio {symbol}")
+        return ratio_frame(QUARTERLY[symbol])
+
+
+def quiet_caller() -> fh.Caller:
+    return fh.Caller(min_interval=0, backoff=0.01, sleep=lambda s: None)
+
+
+def test_doc_eps_theo_quy():
+    qs = fh.quarters(ratio_frame([(2025, 4, 400.0), (2026, 1, 500.0), (2026, 3, 700.0), (2026, 2, 600.0),
+                                  (2026, 0, 9999.0)]))            # dòng năm (quý 0) bỏ
+    assert qs[0] == (2026, 3, 700.0) and len(qs) == 4
+    assert fh.eps_ttm(qs, "ttm") == (700.0, "Q3/2026")
+    assert fh.eps_ttm(qs, "sum4") == (2200.0, "Q3/2026")
+    gap = fh.quarters(ratio_frame([(2026, 3, 1.0), (2026, 2, 1.0), (2025, 4, 1.0), (2025, 3, 1.0)]))
+    assert fh.sum_last4(gap) is None and fh.eps_ttm([], "ttm") == (None, "")
+
+
+def test_chon_cach_doc_eps_bang_screener():
+    samples = [(fh.quarters(ratio_frame(QUARTERLY[s])), sum(e for _, _, e in QUARTERLY[s][:4])) for s in QUARTERLY]
+    assert fh.vote_mode(samples)[0] == "sum4"
+    as_ttm = [(qs, qs[0][2]) for qs, _ in samples]
+    assert fh.vote_mode(as_ttm)[0] == "ttm"
+    assert fh.vote_mode(samples[:2])[0] is None                     # dưới 3 phiếu thì chưa chốt
+
+
+def test_phan_loai_loi():
+    assert fh.classify(RateLimitedError()) == "retry" and fh.classify(CredentialError()) == "fatal"
+    assert fh.classify(TimeoutError()) == "retry" and fh.classify(ValueError()) == "skip"
+
+
+def test_fetch_ghi_trang_thai_va_doc_lai(tmp_path, monkeypatch):
+    monkeypatch.setattr(fh, "AUTO_PROBES", 3)
+    state = tmp_path / "fhsc.json"
+    client = FakeClient(fail={"ratio FPT": [RateLimitedError("429")]})   # bị giới hạn một lần rồi qua
+    rep = fh.fetch(client, state, caller=quiet_caller())
+    assert rep.universe == 4 and rep.fetched == 4 and not rep.failed and not rep.aborted
+    assert rep.eps_mode == "sum4" and client.calls.count("ratio FPT") == 2
+    got = fh.read_state(state)
+    assert set(got) == {"FPT", "HPG", "SHB", "VNM"}                      # ETF mã dài bị bỏ
+    assert got["HPG"] == {"industry": "Thép", "shares": 6_000_000_000, "exchange": "HOSE", "eps_ttm": 2200.0,
+                          "eps_period": "Q3/2026"}
+    assert got["SHB"]["industry"] == "ngan-hang" and got["VNM"]["shares"] is None   # thiếu tên ngành thì giữ slug
+
+    # Chạy lại: mã còn mới bỏ qua; max_age_days=0 (--refresh) thì lấy lại
+    again = FakeClient()
+    rep2 = fh.fetch(again, state, caller=quiet_caller())
+    assert rep2.skipped_fresh == 4 and rep2.fetched == 0 and not any(c.startswith("ratio") for c in again.calls)
+    rep3 = fh.fetch(FakeClient(), state, caller=quiet_caller(), max_age_days=0, eps_mode="ttm")
+    assert rep3.fetched == 4 and fh.read_state(state)["HPG"]["eps_ttm"] == 700.0
+
+
+def test_fetch_loi_khoa_dung_va_giu_tien_do(tmp_path):
+    state = tmp_path / "fhsc.json"
+    client = FakeClient(fail={"ratio SHB": [CredentialError("thiếu FHSC_API_KEY")]})
+    rep = fh.fetch(client, state, caller=quiet_caller(), eps_mode="sum4")
+    assert "CredentialError" in rep.aborted
+    done = {s for s, r in fh.load_state(state)["symbols"].items() if r.get("eps_ttm") is not None}
+    assert done == {"FPT", "HPG"}                                       # theo thứ tự chữ cái, dừng ở SHB
+    rep2 = fh.fetch(FakeClient(), state, caller=quiet_caller(), eps_mode="sum4")
+    assert rep2.skipped_fresh == 2 and rep2.fetched == 2 and not rep2.aborted
+
+
+def test_fetch_loi_rieng_mot_ma_chay_tiep(tmp_path):
+    state = tmp_path / "fhsc.json"
+    rep = fh.fetch(FakeClient(fail={"ratio HPG": [ValueError("schema lạ")]}), state, caller=quiet_caller(),
+                   eps_mode="sum4")
+    assert rep.failed == ["HPG"] and rep.fetched == 4
+    assert fh.load_state(state)["symbols"]["HPG"]["error"].startswith("ValueError")
+    rep2 = fh.fetch(FakeClient(), state, caller=quiet_caller(), eps_mode="sum4")   # mã lỗi được lấy lại
+    assert rep2.fetched == 1 and fh.read_state(state)["HPG"]["eps_ttm"] == 2200.0
+
+
+def test_caller_giu_khoang_cach_va_het_luot_thu():
+    slept: list[float] = []
+    t = [0.0]
+
+    def sleep(s: float) -> None:
+        slept.append(s)
+        t[0] += s
+
+    def limited():
+        raise RateLimitedError("429")
+
+    c = fh.Caller(min_interval=2.0, retries=2, backoff=1.0, sleep=sleep, clock=lambda: t[0])
+    assert c("a", lambda: 1) == 1 and c("b", lambda: 2) == 2 and slept == [2.0]
+    with pytest.raises(RateLimitedError):
+        c("c", limited)
+    assert c.calls == 5                                                 # 2 lần đầu, 1 lần, 2 lần thử lại
+
+
+def test_uu_tien_nguon_va_pe(tmp_path):
+    fetched = {"HPG": {"industry": "Thép", "shares": 5, "eps_ttm": 2000.0, "eps_period": "Q3/2026"},
+               "FPT": {"industry": "CNTT", "shares": 7, "eps_ttm": -50.0, "eps_period": "Q3/2026"},
+               "VNM": {"industry": "", "shares": None, "eps_ttm": None, "eps_period": ""}}
+    manual = {"HPG": {"industry": "Thép xây dựng", "eps_ttm": 2500.0, "eps_period": "Q2/2026"}}
+    rows = {r.symbol: r for r in fu.build_rows({"HPG": 100}, manual, date(2026, 11, 28), fetched)}
+    assert rows["HPG"] == fu.Fundamental("HPG", 100, "Thép xây dựng", 2500.0, "Q2/2026", "2026-11-28")
+    assert rows["FPT"] == fu.Fundamental("FPT", 7, "CNTT", -50.0, "Q3/2026", "2026-11-28")
+    assert rows["VNM"].eps_ttm is None and rows["VNM"].eps_period == ""
+
+    for sym, close in (("HPG", 25.0), ("FPT", 100.0)):
+        save_cache(frame([close - 1, close]), cache_path(tmp_path, sym))
+    pes = {p["symbol"]: p for p in fu.pe_rows(rows.values(), tmp_path)}
+    assert set(pes) == {"FPT", "HPG"}                                   # VNM không có giá
+    assert pes["HPG"]["pe"] == 10.0 and pes["HPG"]["close"] == 25.0 and pes["FPT"]["pe"] is None
+    fu.write_pe(list(pes.values()), tmp_path)
+    lines = (tmp_path / fu.PE_FILE_NAME).read_text(encoding="utf-8").splitlines()
+    assert lines[0] == "symbol,date,close,eps_ttm,pe" and any(x.startswith("HPG,") and x.endswith(",10.0") for x in lines)
