@@ -13,7 +13,7 @@ import { isDockCollapsed, setDockCollapsed, subscribeDock } from "@/lib/dock";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { SLIDE_EASE, useSlidingIndicator } from "@/lib/useSlidingIndicator";
-import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -237,8 +237,10 @@ export function Sidebar() {
         </NavItem>
         {inPaper && (
           <div aria-label="Mục con Đầu tư giả lập" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden xl:dock-collapsed:hidden">
-            <SubItem href={PAPER_HREF} active={pathname === PAPER_HREF} onClick={(e) => onPaperTabClick(e, PAPER_HREF)}>Tổng quan</SubItem>
+            <SubItem href={PAPER_BOARD_HREF} active={pathname === PAPER_BOARD_HREF} onClick={(e) => onPaperTabClick(e, PAPER_BOARD_HREF)}>Bảng giá</SubItem>
+            <SubItem href={PAPER_HREF} active={pathname === PAPER_HREF} onClick={(e) => onPaperTabClick(e, PAPER_HREF)}>Đặt lệnh</SubItem>
             <SubItem href={PAPER_ORDERS_HREF} active={pathname === PAPER_ORDERS_HREF} onClick={(e) => onPaperTabClick(e, PAPER_ORDERS_HREF)}>Sổ lệnh</SubItem>
+            <SubItem href={PAPER_ASSETS_HREF} active={pathname === PAPER_ASSETS_HREF} onClick={(e) => onPaperTabClick(e, PAPER_ASSETS_HREF)}>Tài sản</SubItem>
             <SubItem href={PAPER_HISTORY_HREF} active={pathname === PAPER_HISTORY_HREF} onClick={(e) => onPaperTabClick(e, PAPER_HISTORY_HREF)}>Lịch sử</SubItem>
           </div>
         )}

@@ -11,20 +11,21 @@ import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtTime } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtTime } from "@/lib/format";
 import { smoothScrollTo } from "@/lib/scroll";
 import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar } from "@/lib/types";
 import { Term } from "./glossary";
-import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pctOf, pnlTone as tone, sessionNote, statusParts } from "./labels";
+import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperHeader } from "./PaperHeader";
-import { usePaperTabActivated } from "./PaperTabShell";
+import { usePaperSymbolRequest, usePaperTabActivated } from "./PaperTabShell";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
 import { ExitBadge } from "./ExitBadge";
-import { MarginKpiCard } from "./MarginGauge";
+import { MarginStatus, marginHelp } from "./MarginGauge";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { PaperRuleDialog } from "./PaperRuleDialog";
 import { usePickPaperAccount } from "./PaperAccount";
 import { PaperTicket } from "./PaperTicket";
@@ -33,7 +34,7 @@ import { useLiveFills } from "./useLiveFills";
 const DEFAULT_SYMBOL = "HPG";
 
 function Stat({ label, value, sub, tone, subTone, help, className }: {
-  label: string; value: string; sub?: string; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
+  label: string; value: string; sub?: React.ReactNode; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
 }) {
   return (
     <Card className={cx("gap-1", className)}>
@@ -174,7 +175,12 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
 const accKey = (a: string | null) => a ?? "";
 
 /** `latest`: số mới cho tài khoản đang xem do PaperTabShell tải sau khi đã hiện bản cache (không dựng lại trang). */
-export function PaperOverviewView({ initial, latest = null }: { initial: PaperOverview; latest?: PaperOverview | null }) {
+export function PaperOverviewView({ initial, latest = null, initialSymbol = null, initialPrice = null }: {
+  initial: PaperOverview; latest?: PaperOverview | null;
+  /** Mã chọn sẵn từ `?ma=` (mở từ Bảng giá rồi tải lại trang) */
+  initialSymbol?: string | null;
+  initialPrice?: number | null;
+}) {
   const account = usePaperAccount();
   // Đổi tài khoản (#86) không dựng lại trang: giữ số liệu đang hiện (`shown` là tài khoản của nó), làm mờ KPI và Danh mục
   // tới khi tài khoản mới về. Cache theo tài khoản sống cùng trang; có trong cache thì đổi ngay rồi tải lại ngầm.
@@ -232,8 +238,23 @@ export function PaperOverviewView({ initial, latest = null }: { initial: PaperOv
     }).catch(() => undefined);
     return () => ctrl.abort();
   }, [cache, fetchAccount]);
-  const [symbol, setSymbol] = useState(initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
-  const [pick, setPick] = useState<{ price: number; n: number } | null>(null);   // giá bấm ở khung Bước giá (#89)
+  // Mã do Bảng giá gửi sang (bấm dòng hoặc nút Mua / Bán): đổi biểu đồ, form lệnh, chuyển khung về Đặt lệnh, chọn chiều
+  const boardReq = usePaperSymbolRequest();
+  const [symbol, setSymbol] = useState(boardReq?.symbol ?? initialSymbol ?? initial.positions[0]?.symbol ?? initial.orders[0]?.symbol ?? DEFAULT_SYMBOL);
+  const [sideReq, setSideReq] = useState(boardReq?.side ? { side: boardReq.side, n: boardReq.n } : null);
+  // Giá bấm ở khung Bước giá (#89) hoặc ô giá bên mua / bán của Bảng giá: điền vào ô Giá của form
+  const [pick, setPick] = useState<{ price: number; n: number } | null>(() => {
+    const price = boardReq ? boardReq.price : initialPrice;
+    return price != null ? { price, n: 1 } : null;
+  });
+  const [prevBoardReq, setPrevBoardReq] = useState(boardReq?.n ?? 0);
+  if (boardReq && boardReq.n !== prevBoardReq) {
+    setPrevBoardReq(boardReq.n);
+    setSymbol(boardReq.symbol);
+    if (boardReq.side) setSideReq({ side: boardReq.side, n: boardReq.n });
+    const price = boardReq.price;
+    if (price != null) setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }));
+  }
   // Bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục: chọn mã, form lệnh chiều Bán, mở khối Quy tắc bán; `n` tăng mỗi lần bấm
   const [sellReq, setSellReq] = useState(0);
   const openSell = (s: string) => {
@@ -397,20 +418,26 @@ export function PaperOverviewView({ initial, latest = null }: { initial: PaperOv
       )}
       {/* Tài khoản giải sắp hết phiên mà chưa đủ phiên có lệnh khớp: nhắc ngay trên hàng KPI; đủ rồi thì không có gì */}
       {d.contest && !d.contest.closed && <SessionWarning w={d.contest.warning} />}
-      {/* Tài khoản Tập luyện: 6 thẻ, thẻ cuối là Ký quỹ (Margin); 6 cột từ xl, 3 cột từ wide. Tài khoản giải giữ 5 thẻ. */}
-      <div aria-busy={switching} className={cx("grid grid-cols-2 gap-3 transition-opacity duration-150",
-        margin ? "wide:grid-cols-3 xl:grid-cols-6" : "wide:grid-cols-5", switching && "opacity-60")}>
-        <Stat label="Tổng tài sản" value={fmtMoney(d.total)} sub={`Vốn ${fmtMoney(d.capital)}`} />
-        <Stat label="Lãi lỗ so với vốn" value={fmtMoney(d.pnl_vnd, true)} sub={pctOf(d.pnl_pct)} tone={tone(d.pnl_vnd)} subTone={tone(d.pnl_vnd)} />
+      {/* 4 thẻ vận hành nhanh: Tài sản ròng (kèm lãi lỗ so với vốn), Lãi lỗ trong phiên, Tiền khả dụng (kèm chờ về),
+          Giá trị cổ phiếu (kèm dư nợ và trạng thái ký quỹ; tài khoản giải không dùng Margin) */}
+      <div aria-busy={switching} className={cx("grid grid-cols-1 gap-4 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-4",
+        switching && "opacity-60")}>
+        <Stat label="Tài sản ròng" value={fmtMoney(d.total)}
+          sub={<>So với vốn <span className={cx("font-mono tabular-nums whitespace-nowrap", tone(d.pnl_vnd))}>{fmtMoney(d.pnl_vnd, true)} · {fmtPct2(d.pnl_pct)}</span></>}
+          help={<HelpTip icon term="Tài sản ròng" className="[&_svg]:size-3.5">Tiền mặt + giá trị cổ phiếu theo giá mới nhất − dư nợ Margin. Lãi/lỗ so với vốn ban đầu {fmtMoney(d.capital)}.</HelpTip>} />
         <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
-          sub={d.day_session ? [pctOf(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
+          sub={d.day_session ? [d.day_pnl_pct == null ? null : fmtPct2(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
-        <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)} sub={`Phong tỏa ${fmtMoney(d.locked)} · chờ về ${fmtMoney(d.pending_cash)}`} help={<Term k="lock" />} />
-        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className={margin ? undefined : "max-wide:col-span-2"} />
-        {margin && <MarginKpiCard m={d.margin} />}
+        <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)}
+          sub={<>Chờ về: <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.pending_cash)}</span></>}
+          help={<Term k="lock" />} />
+        <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)}
+          sub={margin ? <MarginStatus m={d.margin} /> : "Tài khoản giải không dùng Margin"}
+          help={margin ? <HelpTip icon term="Ký quỹ (Margin)" align="right" className="[&_svg]:size-3.5">{marginHelp(d.margin)}</HelpTip> : undefined} />
       </div>
-      <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+      {/* Khung Đặt lệnh rộng cố định 380px bên phải, biểu đồ và danh mục giãn hết phần còn lại; màn hẹp xếp chồng */}
+      <div className="flex flex-col gap-4 sm:gap-5 wide:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h">
             {/* Hàng 1 của header biểu đồ cao cố định 40px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
@@ -514,12 +541,12 @@ export function PaperOverviewView({ initial, latest = null }: { initial: PaperOv
             )}
           </Card>
         </div>
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} focusOrder={sellReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
+          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
             {d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} rulesVersion={rulesTick} />
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} />
             )}
           </PaperTradeCard>
         </div>

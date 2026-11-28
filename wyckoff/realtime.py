@@ -456,6 +456,8 @@ class RealtimeHub:
         # Lệnh khớp cả ngày (#89, wyckoff/ticks.py): mã nghe `tick_extra` suốt phiên dù không ai xem, do `TickRecorder`
         # giao; mã đã mở Bước giá trong ngày; lệnh khớp mới chờ ghi vào database khi `record` bật
         self.tape_symbols: set[str] = set()
+        # Bảng giá (#85): mã nghe cả 3 kênh Bước giá suốt phiên dù không ai mở khung, do `TickRecorder` giao
+        self.board_symbols: set[str] = set()
         self.depth_seen: dict[str, date] = {}
         self.record = False
         self.recorded: list[tuple[str, Trade]] = []
@@ -658,14 +660,15 @@ class RealtimeHub:
                 alive, alive_depth = self.wanted(), self.wanted_depth()
                 open_now = in_session(self.now())
                 want = alive if open_now else set()
-                depth = alive_depth if open_now else set()
+                depth = (alive_depth | self.board_symbols) if open_now else set()
                 match = (self.match_symbols | self.tape_symbols) if open_now else set()
                 if not want and not depth and not match:
                     if ws is not None:
                         await ws.close()
                         ws = None
                         self._unsubscribed()
-                    if not self.leases and not self.depth_leases and not self.match_symbols and not self.tape_symbols:
+                    if (not self.leases and not self.depth_leases and not self.match_symbols and not self.tape_symbols
+                            and not self.board_symbols):
                         return
                     await asyncio.sleep(1)
                     continue

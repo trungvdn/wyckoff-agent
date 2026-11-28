@@ -1,0 +1,250 @@
+"use client";
+
+// Tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#bảng-giá): bảng điện 2 tầng tiêu đề từ /api/paper/board
+// (wyckoff/paper/board.py), lọc nhóm ở server, tìm mã / tên công ty ở trình duyệt.
+// Nhóm cột: Cơ bản (CK, Trần, Sàn, TC) | Bên mua (3 mức) | Khớp lệnh | Bên bán (3 mức) | Thống kê & ĐTNN.
+// Giá theo bảng điện (`25.45`, money.md), màu theo `state` / `price_state` do server trả: tím trần, xanh lơ sàn, vàng
+// tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
+// giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
+import { getPaperBoard } from "@/lib/api";
+import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
+import { rememberPaperTab } from "@/lib/paperTabCache";
+import { fold } from "@/lib/symbolSearch";
+import type { PaperBoard, PaperBoardGroup, PaperBoardLevel, PaperBoardRow, PaperPriceState, PaperSide } from "@/lib/types";
+import { PRICE_STATE_CLS } from "./labels";
+import { usePaperAccount } from "./PaperAccount";
+import { usePaperTabActivated, useSendToOrder } from "./PaperTabShell";
+
+const GROUPS: { id: PaperBoardGroup; label: string }[] = [
+  { id: "vn30", label: "VN30" },
+  { id: "hose", label: "HOSE" },
+  { id: "hnx", label: "HNX" },
+  { id: "upcom", label: "UPCOM" },
+  { id: "held", label: "Danh mục đang giữ" },
+];
+
+type SortKey = "symbol" | "price" | "change_pct" | "volume";
+type Send = (symbol: string, side?: PaperSide, price?: number) => void;
+
+/** Giá thay đổi kiểu bảng điện, có dấu: 1.85 -> "+1.85"; 0 -> "0.00". */
+const fmtChange = (x: number | null) => (x == null ? "—" : `${x > 0 ? "+" : ""}${fmtBoardPrice(x)}`);
+const tone = (s: PaperPriceState | null | undefined) => (s ? PRICE_STATE_CLS[s] : "text-fg");
+
+/** Ô thiếu số liệu bước giá / nước ngoài (ngoài giờ, mã server chưa nghe). */
+const DASH = <span className="text-faint">-</span>;
+
+function emptyText(group: PaperBoardGroup, query: string): string {
+  if (query) return "Không có mã nào khớp với từ khóa.";
+  if (group === "held") return "Tài khoản chưa nắm giữ cổ phiếu nào.";
+  if (group === "hnx" || group === "upcom") return "Máy chủ chưa đồng bộ giá các mã sàn này.";
+  return "Chưa có dữ liệu giá.";
+}
+
+// Ô số gọn để 26 cột vừa màn hình desktop (trang mở rộng hết chiều ngang, `data-page-wide`); mép trái mỗi nhóm có vạch ngăn
+const CELL = "px-1.5 py-2 text-right whitespace-nowrap";
+const GROUP_EDGE = "border-l border-line";
+const MATCH_BG = "bg-board-match";
+
+export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard; latest?: PaperBoard | null }) {
+  const account = usePaperAccount();
+  const send = useSendToOrder();
+  const [group, setGroup] = useState<PaperBoardGroup>(initial.group);
+  const [view, setView] = useState({ d: initial, account, group: initial.group });
+  const [query, setQuery] = useState("");
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "symbol", desc: false });
+  const [error, setError] = useState<string | null>(null);
+  const [tick, setTick] = useState(0);
+  usePaperTabActivated("board", () => setTick((t) => t + 1));
+  const [prevLatest, setPrevLatest] = useState(latest);
+  if (latest !== prevLatest) {
+    setPrevLatest(latest);
+    if (latest && latest.group === group && view.account === account) setView({ d: latest, account, group });
+  }
+  const loading = view.account !== account || view.group !== group;
+  useEffect(() => {
+    if (tick === 0 && view.account === account && view.group === group) return;
+    const ctl = new AbortController();
+    getPaperBoard(group, account, ctl.signal)
+      .then((d) => { setView({ d, account, group }); setError(null); })
+      .catch((err: unknown) => {
+        if (ctl.signal.aborted) return;
+        setError(err instanceof Error ? err.message : "Không tải được bảng giá.");
+      });
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, account, group]);
+  useEffect(() => { if (view.account === account) rememberPaperTab("board", account, view.d); }, [view, account]);
+
+  const d = view.d;
+  const live = d.rows.some((r) => r.live);
+  const rows = useMemo(() => {
+    const q = fold(query.trim());
+    const hit = q ? d.rows.filter((r) => fold(r.symbol).startsWith(q) || (r.name != null && fold(r.name).includes(q))) : d.rows;
+    const dir = sort.desc ? -1 : 1;
+    return [...hit].sort((a, b) => {
+      if (sort.key === "symbol") return a.symbol.localeCompare(b.symbol) * dir;
+      const x = a[sort.key] ?? -Infinity;
+      const y = b[sort.key] ?? -Infinity;
+      return (x === y ? a.symbol.localeCompare(b.symbol) : x < y ? -1 : 1) * dir;
+    });
+  }, [d.rows, query, sort]);
+
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "symbol" }));
+  const sortHead = (key: SortKey, label: string, className?: string, rowSpan?: number) => (
+    <th scope="col" rowSpan={rowSpan} aria-sort={sort.key === key ? (sort.desc ? "descending" : "ascending") : "none"}
+      className={cx("py-2 whitespace-nowrap font-medium", key === "symbol" ? "text-left" : "px-1.5 text-right", className)}>
+      {/* Mũi tên nằm ngoài dòng chữ (absolute) để mép tiêu đề khớp mép số bên dưới */}
+      <button type="button" onClick={() => toggleSort(key)}
+        className={cx("relative inline-flex cursor-pointer items-center hover:text-fg", sort.key === key && "text-fg")}>
+        {label}
+        <span aria-hidden="true" className={cx("absolute left-full ml-0.5 text-[9px]", sort.key !== key && "invisible")}>{sort.desc ? "▼" : "▲"}</span>
+      </button>
+    </th>
+  );
+  const head = (label: string, className?: string) => <th scope="col" className={cx(CELL, "font-medium", className)}>{label}</th>;
+  const levelHeads = (side: "mua" | "bán", order: number[]) =>
+    order.flatMap((k, i) => [
+      <th key={`p${k}`} scope="col" className={cx(CELL, "font-medium", i === 0 && GROUP_EDGE)}>
+        <span className="sr-only">Giá {side} {k}</span><span aria-hidden="true">Giá {k}</span>
+      </th>,
+      <th key={`q${k}`} scope="col" className={cx(CELL, "font-medium")}>
+        <span className="sr-only">Khối lượng {side} {k}</span><span aria-hidden="true">KL {k}</span>
+      </th>,
+    ]);
+
+  return (
+    <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
+      <Card labelledBy="paper-board-h" className="sm:px-4">
+        <CardHeader>
+          <span className="flex flex-col gap-0.5">
+            <span className="flex items-center gap-1.5">
+              <Eyebrow id="paper-board-h">Bảng giá</Eyebrow>
+              <HelpTip term="Bảng giá" icon>
+                Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
+                TC là giá đóng cửa phiên trước, Trần và Sàn theo biên độ của sàn. 3 bước giá mua bán và giao dịch nước ngoài
+                có cho rổ VN30 và các mã đang được giữ trong tài khoản giả lập, là ảnh chụp lúc đóng cửa phiên; ô &ldquo;-&rdquo; là
+                chưa có số liệu. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
+              </HelpTip>
+            </span>
+            <span className="text-xs text-muted">
+              {d.session_day
+                ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)} · bấm một mã để đặt lệnh, bấm ô giá mua / bán để điền sẵn giá</>
+                : "Chưa có dữ liệu giá"}
+            </span>
+          </span>
+          <label className="relative flex w-full items-center sm:w-64">
+            <span className="sr-only">Tìm mã hoặc tên công ty</span>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 size-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
+            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm mã, tên công ty"
+              className="h-10 w-full rounded-md border border-line-strong bg-sunken pr-3 pl-8 text-sm text-fg placeholder:text-faint focus:border-pos focus:outline-none sm:h-9" />
+          </label>
+        </CardHeader>
+        <div role="group" aria-label="Lọc theo nhóm" className="flex flex-wrap gap-1.5">
+          {GROUPS.map((g) => (
+            <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
+              className={cx("h-10 cursor-pointer rounded-md border px-3 text-[13px] transition-colors sm:h-8",
+                group === g.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {error && <p role="alert" className="m-0 text-xs text-neg">{error}</p>}
+        <div className={cx("relative max-h-[70vh] min-h-[320px] overflow-auto rounded-lg border border-line [scrollbar-width:thin] transition-opacity", loading && "opacity-60")}>
+          <table className="w-full border-collapse font-mono text-xs tabular-nums">
+            <thead className="sticky top-0 z-20 bg-raised text-muted">
+              <tr className="font-sans">
+                {/* CK gộp hai tầng để chỉ một ô tiêu đề cố định khi cuộn ngang */}
+                {sortHead("symbol", "CK", "sticky left-0 z-30 bg-raised px-2.5 align-bottom", 2)}
+                <th scope="colgroup" colSpan={3} className="px-1.5 py-1.5 text-center font-semibold">Cơ bản</th>
+                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Bên mua</th>
+                <th scope="colgroup" colSpan={4} className={cx("px-1.5 py-1.5 text-center font-semibold text-fg-2", GROUP_EDGE, MATCH_BG)}>Khớp lệnh</th>
+                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Bên bán</th>
+                <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Thống kê &amp; ĐTNN</th>
+              </tr>
+              <tr className="border-t border-line font-sans">
+                {head("Trần")}
+                {head("Sàn")}
+                {head("TC")}
+                {levelHeads("mua", [3, 2, 1])}
+                {sortHead("price", "Giá", cx(GROUP_EDGE, MATCH_BG))}
+                {head("KL", MATCH_BG)}
+                {head("+/-", MATCH_BG)}
+                {sortHead("change_pct", "+/- (%)", MATCH_BG)}
+                {levelHeads("bán", [1, 2, 3])}
+                {sortHead("volume", "Tổng KL", GROUP_EDGE)}
+                {head("Cao")}
+                {head("Thấp")}
+                {head("NN mua")}
+                {head("NN bán")}
+                {head("Room", "pr-2.5")}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} />)}
+            </tbody>
+          </table>
+          {rows.length === 0 && <p className="m-0 px-3 py-6 text-center text-sm text-muted">{emptyText(group, query.trim())}</p>}
+        </div>
+      </Card>
+    </main>
+  );
+}
+
+function Level({ x, symbol, onSend, edge = false }: { x: PaperBoardLevel | undefined; symbol: string; onSend: Send; edge?: boolean }) {
+  if (!x) return <><td className={cx(CELL, edge && GROUP_EDGE)}>{DASH}</td><td className={CELL}>{DASH}</td></>;
+  const cls = tone(x.state);
+  return (
+    <>
+      <td className={cx("p-0 text-right whitespace-nowrap", edge && GROUP_EDGE)}>
+        <button type="button" onClick={(e) => { e.stopPropagation(); onSend(symbol, undefined, x.price); }}
+          aria-label={`Đặt lệnh ${symbol} giá ${fmtBoardPrice(x.price)}`} title="Điền giá này vào form đặt lệnh"
+          className={cx("w-full cursor-pointer px-1.5 py-2 text-right font-semibold hover:bg-raised hover:underline", cls)}>
+          {fmtBoardPrice(x.price)}
+        </button>
+      </td>
+      <td className={cx(CELL, cls)}>{fmtInt(x.qty)}</td>
+    </>
+  );
+}
+
+function BoardRow({ r, onSend }: { r: PaperBoardRow; onSend: Send }) {
+  const cls = tone(r.price_state);
+  const nn = (x: number | null | undefined): ReactNode => (x == null ? DASH : fmtInt(x));
+  return (
+    <tr onClick={() => onSend(r.symbol)}
+      className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", r.stale && "opacity-60")}>
+      {/* Cột CK cố định khi cuộn ngang: nền đặc để số bên dưới không nhìn xuyên */}
+      <th scope="row" className="sticky left-0 z-10 bg-surface px-2.5 py-2 text-left font-normal whitespace-nowrap group-hover:bg-raised">
+        <button type="button" onClick={(e) => { e.stopPropagation(); onSend(r.symbol); }}
+          title={r.stale ? `${r.name ?? r.symbol} · giá phiên ${fmtDate(r.session)}` : (r.name ?? undefined)}
+          className={cx("cursor-pointer font-semibold hover:underline", cls)}>
+          {r.symbol}
+        </button>
+        {r.held && <span className="ml-1.5 rounded bg-pos-soft px-1 py-px font-sans text-[10px] font-medium text-pos-hover">Đang giữ</span>}
+      </th>
+      <td className={cx(CELL, "text-ceiling")}>{fmtBoardPrice(r.ceiling)}</td>
+      <td className={cx(CELL, "text-floor")}>{fmtBoardPrice(r.floor)}</td>
+      <td className={cx(CELL, "text-ref")}>{fmtBoardPrice(r.ref)}</td>
+      <Level x={r.bid[2]} symbol={r.symbol} onSend={onSend} edge />
+      <Level x={r.bid[1]} symbol={r.symbol} onSend={onSend} />
+      <Level x={r.bid[0]} symbol={r.symbol} onSend={onSend} />
+      <td className={cx(CELL, GROUP_EDGE, MATCH_BG, "font-semibold", cls)}>{fmtBoardPrice(r.price)}</td>
+      <td className={cx(CELL, MATCH_BG, cls)}>{r.last_qty == null ? DASH : fmtInt(r.last_qty)}</td>
+      <td className={cx(CELL, MATCH_BG, cls)}>{fmtChange(r.change)}</td>
+      <td className={cx(CELL, MATCH_BG, cls)}>{fmtPct2(r.change_pct)}</td>
+      <Level x={r.offer[0]} symbol={r.symbol} onSend={onSend} edge />
+      <Level x={r.offer[1]} symbol={r.symbol} onSend={onSend} />
+      <Level x={r.offer[2]} symbol={r.symbol} onSend={onSend} />
+      <td className={cx(CELL, GROUP_EDGE, "text-fg-2")}>{fmtInt(r.volume)}</td>
+      <td className={cx(CELL, tone(r.high_state))}>{fmtBoardPrice(r.high)}</td>
+      <td className={cx(CELL, tone(r.low_state))}>{fmtBoardPrice(r.low)}</td>
+      <td className={cx(CELL, "text-fg-2")}>{nn(r.foreign?.buy)}</td>
+      <td className={cx(CELL, "text-fg-2")}>{nn(r.foreign?.sell)}</td>
+      <td className={cx(CELL, "pr-2.5 text-fg-2")}>{r.foreign?.room == null ? DASH : fmtCompactShares(r.foreign.room)}</td>
+    </tr>
+  );
+}

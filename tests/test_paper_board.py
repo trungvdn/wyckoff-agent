@@ -1,0 +1,109 @@
+"""Tab Bảng giá của Đầu tư giả lập (#85): giá cuối phiên từ cache, Trần/Sàn theo sàn, lọc nhóm, cờ đang giữ."""
+from __future__ import annotations
+
+from pathlib import Path
+
+from tests.test_accounts import make, new_user
+from tests.test_paper_api import NOW
+from wyckoff.paper.board import board, merge_depth, read_tail
+from wyckoff.ticks import TickStore
+
+
+def write(cache: Path, sym: str, rows: list[tuple[str, float, float]]) -> None:
+    cache.mkdir(parents=True, exist_ok=True)
+    lines = ["date,open,high,low,close,volume"] + [f"{d},{c},{c},{c},{c},{v}" for d, c, v in rows]
+    (cache / f"{sym}_1D.csv").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+def seed(cache: Path) -> None:
+    write(cache, "HPG", [("2026-11-25", 26.0, 1e6), ("2026-11-26", 27.0, 2e6), ("2026-11-27", 28.85, 14_858_100)])
+    write(cache, "PVS", [("2026-11-26", 30.0, 5e5), ("2026-11-27", 29.0, 6e5)])
+    write(cache, "OLD", [("2026-11-25", 10.0, 1e5), ("2026-11-26", 10.0, 1e5)])     # tạm ngừng: phiên cũ hơn
+
+
+def test_doc_hai_dong_cuoi_va_dem_theo_mtime(tmp_path):
+    seed(tmp_path)
+    t = read_tail(tmp_path / "HPG_1D.csv")
+    assert t is not None and t.last[1] == 28.85 and t.prev[1] == 27.0 and t.last[3:] == (28.85, 28.85)
+    assert read_tail(tmp_path / "ZZZ_1D.csv") is None
+
+
+def test_bang_gia_tran_san_theo_san_va_phien_cu(tmp_path):
+    seed(tmp_path)
+    out = board(tmp_path, ["HPG", "PVS", "OLD", "ZZZ"], {"HPG": "HOSE", "PVS": "HNX"}, {"HPG": "Hòa Phát"})
+    rows = {r["symbol"]: r for r in out["rows"]}
+    assert out["session_day"] == "2026-11-27" and set(rows) == {"HPG", "PVS", "OLD"}
+    hpg = rows["HPG"]
+    assert (hpg["ref"], hpg["floor"], hpg["ceiling"], hpg["name"]) == (27.0, 25.15, 28.85, "Hòa Phát")   # HOSE ±7%
+    assert (hpg["high"], hpg["low"], hpg["bid"], hpg["offer"], hpg["foreign"], hpg["live"]) == (28.85, 28.85, [], [], None, False)
+    assert hpg["change"] == 1.85 and hpg["change_pct"] == 6.85 and hpg["volume"] == 14_858_100
+    assert (rows["PVS"]["floor"], rows["PVS"]["ceiling"]) == (27.0, 33.0)                              # HNX ±10%
+    assert rows["OLD"]["stale"] and not hpg["stale"]
+    assert rows["OLD"]["exchange"] is None and rows["OLD"]["ceiling"] is None
+
+
+def test_api_loc_nhom_va_co_dang_giu(tmp_path, db_url):
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    c.app.state.paper_clock = lambda: NOW
+    c.app.state.paper_secdef = lambda s: None
+    new_user(c, mailer, "lan@vidu.vn")
+    body = c.get("/api/paper/board").json()
+    hpg = next(r for r in body["rows"] if r["symbol"] == "HPG")
+    assert hpg["price_state"] == "ceiling" and hpg["vn30"] and not hpg["held"]
+    assert [r["symbol"] for r in c.get("/api/paper/board?group=vn30").json()["rows"]] == ["HPG"]
+    assert c.get("/api/paper/board?group=held").json()["rows"] == []
+    assert c.get("/api/paper/board?group=abc").status_code == 422
+    assert "quantity" not in hpg and "cost_vnd" not in hpg       # không lộ số lượng, giá vốn
+
+
+def test_api_can_dang_nhap(tmp_path, db_url):
+    c, _ = make(tmp_path, db_url)
+    assert c.get("/api/paper/board").status_code == 401
+
+
+DEPTH = {"ref": 28.85, "ceiling": 30.85, "floor": 26.85,
+         "bid": [{"price": 28.8, "qty": 1000}, {"price": 28.75, "qty": 2000}, {"price": 28.7, "qty": 3000},
+                 {"price": 28.65, "qty": 9}],
+         "offer": [{"price": 28.85, "qty": 500}], "foreign": {"buy": 1200, "sell": 300, "room": 5_000_000},
+         "trade": {"price": 29.5, "volume": 2_000_000, "high": 29.6, "low": 28.9}}
+
+
+def test_ghep_anh_chup_chi_lay_buoc_gia_va_nuoc_ngoai(tmp_path):
+    seed(tmp_path)
+    row = board(tmp_path, ["HPG"], {"HPG": "HOSE"})["rows"][0]
+    out = merge_depth(row, DEPTH, live=False)
+    assert [x["price"] for x in out["bid"]] == [28.8, 28.75, 28.7] and out["offer"][0]["qty"] == 500
+    assert out["foreign"] == {"buy": 1200, "sell": 300, "room": 5_000_000}
+    assert (out["price"], out["ref"], out["volume"], out["live"]) == (28.85, 27.0, 14_858_100, False)   # giá từ cache
+    assert row["bid"] == []                                                                         # không sửa dòng gốc
+
+
+def test_ghep_truc_tiep_lay_gia_khop_va_tham_chieu_hom_nay(tmp_path):
+    seed(tmp_path)
+    row = board(tmp_path, ["HPG"], {"HPG": "HOSE"})["rows"][0]
+    out = merge_depth(row, {**DEPTH, "session": "2026-11-28"}, live=True)
+    assert (out["price"], out["ref"], out["ceiling"], out["floor"]) == (29.5, 28.85, 30.85, 26.85)
+    assert (out["change"], out["change_pct"], out["volume"], out["high"], out["low"]) == (0.65, 2.25, 2_000_000, 29.6, 28.9)
+    assert out["live"] and out["session"] == "2026-11-28" and not out["stale"]
+    no_ref = merge_depth(row, {**DEPTH, "ref": None, "ceiling": None, "floor": None}, live=True)
+    assert (no_ref["ref"], no_ref["ceiling"], no_ref["floor"]) == (28.85, 30.85, 26.85)   # TC = đóng cửa cache, biên HOSE
+
+
+def test_api_bang_gia_ghep_anh_chup_cung_phien(tmp_path, db_url):
+    from datetime import date
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    c.app.state.paper_clock = lambda: NOW
+    c.app.state.paper_secdef = lambda s: None
+    store: TickStore = c.app.state.ticks
+    store.save_snapshots([("HPG", date(2026, 11, 27), "2026-11-27T14:45:00+07:00", DEPTH),
+                          ("PVS", date(2026, 11, 26), "2026-11-26T14:45:00+07:00", DEPTH)])   # PVS: phiên khác cache
+    new_user(c, mailer, "lan@vidu.vn")
+    rows = {r["symbol"]: r for r in c.get("/api/paper/board").json()["rows"]}
+    hpg = rows["HPG"]
+    assert [x["state"] for x in hpg["bid"]] == ["up", "up", "up"] and hpg["offer"][0]["state"] == "ceiling"
+    assert hpg["foreign"]["room"] == 5_000_000 and hpg["high_state"] == "ceiling" and not hpg["live"]
+    assert rows["PVS"]["bid"] == [] and rows["PVS"]["foreign"] is None

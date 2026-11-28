@@ -29,6 +29,10 @@ class PaperConfig:
     # Bước giá (#89, wyckoff/ticks.py): mã máy chủ nghe và lưu lệnh khớp cả phiên dù không ai xem (cộng mã đang giữ,
     # có lệnh chờ trong tài khoản giả lập và mã có người mở Bước giá trong ngày); chỉ chạy khi bật nến realtime
     tape_symbols: tuple[str, ...] = VN30
+    # Bảng giá (#85, docs/paper-trading.md#bảng-giá): nghe thêm 3 bước giá và nước ngoài (`top_price`, `foreign`) cả phiên
+    # cho `tape_symbols` và mã đang giữ, lưu ảnh chụp cuối phiên để mọi người thấy sau khi đóng cửa; tắt thì chỉ mã có
+    # người mở Bước giá mới có
+    board_depth: bool = True
     # Margin của tài khoản Tập luyện (wyckoff/paper/margin.py, docs/paper-trading.md#margin); tài khoản giải luôn tắt
     margin_symbols: tuple[str, ...] = VN30   # mã được cấp margin
     margin_ratio_pct: float = 50.0           # tỷ lệ cho vay trên giá trị cổ phiếu được cấp margin

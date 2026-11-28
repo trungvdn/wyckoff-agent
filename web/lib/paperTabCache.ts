@@ -1,10 +1,16 @@
-// Dữ liệu đã tải của ba tab Đầu tư giả lập (Tổng quan, Sổ lệnh, Lịch sử), theo tài khoản (`?tai-khoan=`, "" là Tập luyện).
+// Dữ liệu đã tải của các tab Đầu tư giả lập (Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử), theo tài khoản (`?tai-khoan=`, "" là Tập luyện).
 // Quay lại tab đã xem thì loading.tsx hiện ngay bản này (0ms) trong lúc server tải số mới, thay cho 3 dòng skeleton làm
 // trang co lại; số mới về thì thay bản cache. Chỉ sống trong bộ nhớ của tab trình duyệt: đăng nhập, đăng xuất đều tải lại
 // toàn trang (LoginForm, LogoutButton) nên người sau không thấy số của người trước. Bản quá CACHE_MS thì bỏ.
-import type { PaperHistory, PaperOrder, PaperOverview } from "./types";
+import type { PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperHistory, PaperOrder, PaperOverview } from "./types";
 
-export type PaperTabData = { overview: PaperOverview; orders: PaperOrder[]; history: PaperHistory };
+/** Tab Tài sản: bản cache là kỳ đang chọn gần nhất; tải lần đầu theo kỳ mặc định. */
+export const PAPER_ASSETS_DEFAULT_PERIOD: PaperAssetPeriod = "1m";
+
+/** Tab Bảng giá: tải lần đầu theo nhóm mặc định. */
+export const PAPER_BOARD_DEFAULT_GROUP: PaperBoardGroup = "vn30";
+
+export type PaperTabData = { board: PaperBoard; overview: PaperOverview; orders: PaperOrder[]; history: PaperHistory; assets: PaperAssets };
 export type PaperTab = keyof PaperTabData;
 
 const CACHE_MS = 10 * 60_000;
