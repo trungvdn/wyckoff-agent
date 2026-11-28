@@ -1,0 +1,1 @@
+Các cổ phiếu nắm giữ được quản lý tại bảng Danh mục. Bạn có thể theo dõi hiệu suất từng mã và thiết lập quy tắc bán để nhận cảnh báo khi chạm ngưỡng chốt lời hoặc cắt lỗ.

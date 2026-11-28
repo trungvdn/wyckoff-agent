@@ -2,3 +2,6 @@ node_modules/
 out/
 public/*.mp3
 public/*.wav
+public/audio/*.mp3
+public/audio/*.wav
+public/raw-demo.webm

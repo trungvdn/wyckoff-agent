@@ -1,0 +1,8 @@
+# Cách đọc thuật ngữ cho Gemini TTS (chỉ áp vào lời đọc, phụ đề giữ chữ gốc): chữ viết => cách đọc
+P/E => Pê E
+VN30 => Vê En ba mươi
+SMA50 => Ét Em A năm mươi
+Margin => Ma-gin
+EPS => Ê Pê Ét
+CSV => Xê Ét Vê
+FPT => Ép Pê Tê
