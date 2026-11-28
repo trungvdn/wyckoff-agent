@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { PaperOrdersView } from "@/components/paper/PaperOrdersView";
+import { PaperChildTab } from "@/components/paper/PaperTabShell";
 import { ApiError, getPaperOrders } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Sổ lệnh giả lập" };
@@ -15,5 +16,5 @@ export default async function PaperOrdersPage({ searchParams }: Props) {
     throw err;
   });
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được sổ lệnh giả lập" message={data.message} />;
-  return <PaperOrdersView key={account ?? ""} initial={data.orders} />;
+  return <PaperChildTab tab="orders"><PaperOrdersView initial={data.orders} /></PaperChildTab>;
 }

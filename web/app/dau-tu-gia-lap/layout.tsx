@@ -1,5 +1,6 @@
 import { PaperHeader } from "@/components/paper/PaperHeader";
 import { PaperTabs } from "@/components/paper/PaperTabs";
+import { PaperTabShell } from "@/components/paper/PaperTabShell";
 import { TrialBar } from "@/components/trial/TrialBar";
 import { getSession } from "@/lib/api";
 
@@ -14,7 +15,7 @@ export default async function PaperLayout({ children }: { children: React.ReactN
       {trial && <TrialBar name={trial.name} />}
       <PaperHeader trial={!!trial}>
         <PaperTabs />
-        {children}
+        <PaperTabShell>{children}</PaperTabShell>
       </PaperHeader>
     </>
   );

@@ -114,11 +114,15 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   }
 
   const quoteKey = `${symbol}|${kind}`;
+  // Báo giá đã lấy theo (mã, loại lệnh), sống cùng form: đổi lại mã đã xem thì sàn, Tham chiếu/Trần/Sàn, badge Margin có
+  // ngay (0ms) trong lúc tải lại cho mới. Mã đang giữ trong Danh mục được tải trước nên bấm dòng Danh mục cũng có ngay.
+  const [quoteCache] = useState(() => new Map<string, PaperQuote>());
   useEffect(() => {
     if (!SYMBOL_RE.test(symbol)) return;
     const ctrl = new AbortController();
     getPaperQuote(symbol, kind, ctrl.signal)
       .then((q) => {
+        quoteCache.set(`${symbol}|${kind}`, q);
         setQuoted({ key: `${symbol}|${kind}`, quote: q, error: null });
         if (!q.kinds.includes(kind)) setKind("LO");
       })
@@ -128,8 +132,16 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
         }
       });
     return () => ctrl.abort();
-  }, [symbol, kind]);
-  const quote = quoted?.key === quoteKey ? quoted.quote : null;
+  }, [symbol, kind, quoteCache]);
+  const held = account.positions.map((p) => p.symbol).join(",");
+  useEffect(() => {
+    const ctrl = new AbortController();
+    for (const s of held ? held.split(",") : []) {
+      if (!quoteCache.has(`${s}|LO`)) getPaperQuote(s, "LO", ctrl.signal).then((q) => { quoteCache.set(`${s}|LO`, q); }).catch(() => undefined);
+    }
+    return () => ctrl.abort();
+  }, [held, quoteCache]);
+  const quote = quoted?.key === quoteKey ? quoted.quote : quoteCache.get(quoteKey) ?? null;
   const quoteError = quoted?.key === quoteKey ? quoted.error : null;
   // Đang tải giá mã mới: vẫn hiện Tham chiếu / Trần / Sàn, sàn giao dịch của lần trước (mờ, không bấm được) để khung
   // không đổi chiều cao; mọi phép tính, kiểm tra chỉ dùng `quote` của đúng mã đang nhập
@@ -147,6 +159,11 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   const marginAllowed = account.margin.allowed;
   const marginable = (quote?.margin_ratio_pct ?? 0) > 0;
   const marginOn = side === "buy" && marginAllowed && marginable && useMargin;
+  // Badge Margin và công tắc chỉ để nhìn: giữ trạng thái của báo giá đang hiện (mã cũ, mờ) tới khi mã mới về, không
+  // về "Không Margin" hay tắt công tắc trong lúc tải (.claude/rules/web.md, Order Panel Stability Rules). Lệnh gửi đi
+  // vẫn dùng `marginOn` của đúng mã đang nhập.
+  const shownMarginable = (shownQuote?.margin_ratio_pct ?? 0) > 0;
+  const shownMarginOn = side === "buy" && marginAllowed && shownMarginable && useMargin;
   const input = (): PaperOrderInput | null => {
     const q = Number(qty.replace(/\./g, ""));
     const p = kind === "LO" ? parsePrice(price) : null;
@@ -174,6 +191,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   // làm tròn xuống lô 100 (quickQty). Ô giá LO còn trống thì tính theo giá gợi ý (đang hiện mờ trong ô) và điền luôn giá đó.
   const noShares = side === "sell" && !pos?.available;
   const power = marginOn ? Math.max(account.available_cash, account.margin.power_marginable) : account.available_cash;
+  // Số Sức mua hiển thị theo công tắc đang hiện (không nháy về tiền mặt khi đổi mã); tính khối lượng tối đa vẫn dùng `power`
+  const shownPower = shownMarginOn ? Math.max(account.available_cash, account.margin.power_marginable) : account.available_cash;
   const borrow = marginOn && est ? marginPart(est.total, account.available_cash) : 0;
   // Ước tính (estimate.ts) lớn hơn sức mua: chỉ nhắc, server vẫn kiểm tra khi bấm Đặt lệnh
   const overBudget = side === "buy" && est != null && est.total > power;
@@ -204,6 +223,9 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   // Bấm Đặt lệnh: server kiểm tra 6 tiêu chí rồi mở hộp xác nhận ở giữa màn hình (form bên phải không dài thêm)
   async function openConfirm(e: React.FormEvent) {
     e.preventDefault();
+    // Còn đang hiện báo giá của mã cũ (vài chục ms sau khi đổi mã): bỏ qua lần bấm, không khóa nút để nút không nháy.
+    // Lệnh chỉ gửi khi badge, công tắc Margin đang hiện đúng là của mã mới
+    if (quoteStale) return;
     setError(null);
     const body = input();
     if (!body) {
@@ -277,12 +299,14 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
         </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
-            <span className="flex items-center justify-between gap-1">
+            {/* Hàng nhãn cao cố định h-5: badge Margin luôn giữ chỗ (chưa có báo giá thì ẩn), đổi mã không xô ô nhập */}
+            <span className="flex h-5 shrink-0 items-center justify-between gap-1">
               Mã
-              {marginAllowed && shownQuote && (
-                <span className={cx("rounded px-1.5 py-px text-[10px] font-semibold whitespace-nowrap",
-                  marginable ? "bg-pos/15 text-pos" : "bg-raised text-muted")}>
-                  {marginable ? `Margin ${fmtRate(shownQuote.margin_ratio_pct)}` : "Không Margin"}
+              {marginAllowed && (
+                <span aria-hidden={!shownQuote || undefined}
+                  className={cx("inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[10px] font-semibold whitespace-nowrap transition-opacity duration-150",
+                    shownMarginable ? "bg-pos/15 text-pos" : "bg-raised text-muted", !shownQuote && "invisible", quoteStale && "opacity-60")}>
+                  {shownQuote ? shownMarginable ? `Margin ${fmtRate(shownQuote.margin_ratio_pct)}` : "Không Margin" : "Margin"}
                 </span>
               )}
             </span>
@@ -316,7 +340,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
               placeholder={kind !== "LO" ? kind : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)} />
             {/* Ghi chú dưới ô Giá và ô Khối lượng: luôn một dòng cao 18px, hai cột thẳng hàng */}
             <span id={`${fieldId}-price-hint`} className="block min-h-[18px] truncate text-faint">
-              {kind === "LO" ? "Đúng bước giá, trong biên trần sàn" : `Khớp theo giá ${kind}`}
+              {kind === "LO" ? "Theo bước giá, trong trần sàn" : `Khớp theo giá ${kind}`}
             </span>
           </div>
           <div className="flex flex-col gap-1 text-xs text-muted">
@@ -353,17 +377,16 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             ))}
           </dl>
         )}
-        {quoteError && <p role="alert" className="m-0 text-xs text-neg">{quoteError}</p>}
         <p className="m-0 text-xs text-muted">
           {/* Bấm số Sức mua / Khả dụng: điền khối lượng tối đa hợp lệ (bội số 100), thay hàng nút 25/50/75/Max */}
           {side === "buy"
-            ? <span className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-              <span className="inline-flex flex-wrap items-center gap-1">Sức mua <Term k={marginOn ? "marginPower" : "buyingPower"} />{" "}
+            ? <span className="flex min-h-6 flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <span className="inline-flex flex-wrap items-center gap-1">Sức mua <Term k={shownMarginOn ? "marginPower" : "buyingPower"} />{" "}
                 <button type="button" disabled={maxQty <= 0} onClick={fillMax} title={maxTitle} aria-label={maxTitle}
-                  className={MAX_BTN}>{fmtMoney(power)}</button></span>
+                  className={MAX_BTN}>{fmtMoney(shownPower)}</button></span>
               {marginAllowed && (
-                <MarginToggle on={marginOn} disabled={!marginable} onChange={setUseMargin}
-                  title={marginable ? "Vay thêm tối đa bằng tiền khả dụng cho lệnh này (đòn bẩy 1:1)" : "Mã này chỉ giao dịch tiền mặt"} />
+                <MarginToggle on={shownMarginOn} disabled={!shownMarginable} onChange={setUseMargin}
+                  title={shownMarginable ? "Vay thêm tối đa bằng tiền khả dụng cho lệnh này (đòn bẩy 1:1)" : "Mã này chỉ giao dịch tiền mặt"} />
               )}
             </span>
             : <span className="inline-flex flex-wrap items-center gap-1">Khả dụng <Term k="available" />{" "}
@@ -443,6 +466,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             lệnh không đổi chiều cao khi đổi mã. Đặt lệnh thành công báo bằng Toast. */}
         <div id={`${fieldId}-status`} aria-live="polite" className="flex h-6 min-w-0 items-center overflow-hidden text-xs">
           {error ? <p role="alert" title={error} className="m-0 min-w-0 truncate text-neg">{error}</p>
+            : quoteError ? <p role="alert" title={quoteError} className="m-0 min-w-0 truncate text-neg">{quoteError}</p>
             : band ? (
               <p className="m-0 flex min-w-0 items-center gap-2 text-neg">
                 <span className="min-w-0 truncate">{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>

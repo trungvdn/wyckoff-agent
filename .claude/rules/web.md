@@ -26,6 +26,22 @@ Next 16 App Router, React 19, Tailwind 4, biểu đồ dùng `lightweight-charts
 - Ô nhập mã của `Header` chỉ hiện ở trang `/co-phieu/[symbol]`; trang khác chỉ có pill trạng thái. Không gắn `key={symbol}` để dựng lại ô mã: bản production giữ lại form cũ khi gửi trong transition, header hiện hai ô.
 - Trang `/dang-nhap` không có `Sidebar` và `Header`. `proxy.ts` chỉ điều hướng; dữ liệu do FastAPI khóa. Trang server gọi API qua `lib/api.ts` để cookie phiên được chuyển tiếp, không tự `fetch` thẳng FastAPI.
 
+## Chống giật và chớp nháy cho khung Đặt lệnh (Order Panel Stability Rules)
+
+Bắt buộc với mọi phần thêm vào khung Đặt lệnh (`web/components/paper/PaperTicket.tsx`, thẻ `PaperTradeCard`, form lệnh
+DNSE `components/portfolio/OrderTicket.tsx`) và các khung đặt lệnh sau này:
+
+- **Không reset khi đổi mã (Zero-Reset on Symbol Change).** Đổi mã (bấm dòng Danh mục, ô tìm mã) thì không đưa giá
+  trị, badge, trạng thái phụ thuộc API (sàn, Tham chiếu/Trần/Sàn, badge Margin, công tắc Dùng Margin, Sức mua...) về
+  null, `—` hay trạng thái tắt trong lúc chờ tải. Giữ giá trị của mã cũ (làm mờ nếu cần) tới khi mã mới về
+  (keepPreviousData), hoặc điền ngay từ dữ liệu đã có (cache báo giá theo mã, mã đang giữ trong Danh mục tải trước).
+  Phần hiển thị dùng giá trị giữ lại; tính toán và lệnh gửi đi chỉ dùng dữ liệu của đúng mã đang nhập (như `shownQuote`
+  / `quote`, `shownMarginOn` / `marginOn` của `PaperTicket`).
+- **Khóa cứng slot và chiều cao (Fixed-Height Slots).** Mọi badge động, công tắc tùy chọn, dòng thông báo lỗi mới nằm
+  trong vùng có chiều cao và vị trí cố định (`h-5`, `h-6`, `min-h-6`, `shrink-0`); chưa có dữ liệu thì giữ chỗ bằng
+  `invisible`, không bỏ khỏi layout. Thêm, bớt, đổi nội dung không được đổi tổng chiều cao khung hay đẩy nút Đặt lệnh
+  Mua/Bán dù 1px.
+
 ## Kiểm tra trước khi xong
 
 ```bash
