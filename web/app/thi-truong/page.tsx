@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
+import { MarketChildTab } from "@/components/market/MarketTabShell";
 import { MarketView } from "@/components/market/MarketView";
 import { ApiError, getMarket } from "@/lib/api";
 
@@ -13,7 +14,7 @@ export default async function MarketPage() {
   });
   if (result instanceof ApiError) {
     const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được dữ liệu thị trường";
-    return <ErrorPanel title={title} message={result.message} />;
+    return <MarketChildTab tab="index"><ErrorPanel title={title} message={result.message} /></MarketChildTab>;
   }
-  return <MarketView data={result} />;
+  return <MarketChildTab tab="index"><MarketView data={result} /></MarketChildTab>;
 }

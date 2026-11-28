@@ -1,5 +1,5 @@
 import { Banner } from "@/components/dashboard/Banner";
-import { SetStatus } from "@/components/layout/StatusContext";
+import { TabStatus } from "@/components/layout/TabStatus";
 import { Card, cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtPct2, fmtPrice } from "@/lib/format";
 import type { MarketOverview, TrendCondition } from "@/lib/types";
@@ -162,7 +162,7 @@ export function MarketView({ data: d }: { data: MarketOverview }) {
   const name = INDEX_NAME[d.symbol] ?? d.symbol;
   return (
     <>
-      <SetStatus kind="ok" text={`Dữ liệu đến ${fmtDate(d.as_of)}`} />
+      <TabStatus kind="ok" text={`Dữ liệu đến ${fmtDate(d.as_of)}`} />
       <Banner notices={d.notices} warnings={[]} />
       <main className="flex flex-col gap-4 sm:gap-5">
         <Summary d={d} name={name} />
