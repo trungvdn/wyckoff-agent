@@ -24,6 +24,13 @@ export const PAPER_BOARD_HREF = "/dau-tu-gia-lap/bang-gia";
 export const PAPER_SYMBOL_PARAM = "ma";
 /** `?gia=28.85`: giá bấm ở bên mua / bán của Bảng giá, điền sẵn vào ô Giá của Đặt lệnh */
 export const PAPER_PRICE_PARAM = "gia";
+/** `&quy-tac=1` kèm `?ma=`: mở sẵn hộp thêm quy tắc bán của mã (nút + Thiết lập ở trang Hôm nay) */
+export const PAPER_RULE_PARAM = "quy-tac";
+/** Tab Đặt lệnh với mã chọn sẵn; `rule` mở luôn hộp thêm quy tắc bán. */
+export function paperOrderHref(symbol: string, rule = false): string {
+  const q = `${PAPER_SYMBOL_PARAM}=${encodeURIComponent(symbol)}`;
+  return `${PAPER_HREF}?${q}${rule ? `&${PAPER_RULE_PARAM}=1` : ""}`;
+}
 export function isPaperPage(pathname: string): boolean {
   return pathname === PAPER_HREF || pathname.startsWith(`${PAPER_HREF}/`);
 }
