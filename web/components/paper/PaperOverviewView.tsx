@@ -9,6 +9,7 @@ import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { rememberPaperTab } from "@/lib/paperTabCache";
 import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPnl, fmtTime } from "@/lib/format";
 import { smoothScrollTo } from "@/lib/scroll";
@@ -18,6 +19,7 @@ import { Term } from "./glossary";
 import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pctOf, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperHeader } from "./PaperHeader";
+import { usePaperTabActivated } from "./PaperTabShell";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
@@ -171,16 +173,19 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
 /** Khóa cache của tài khoản: "" là tập luyện. */
 const accKey = (a: string | null) => a ?? "";
 
-export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
+/** `latest`: số mới cho tài khoản đang xem do PaperTabShell tải sau khi đã hiện bản cache (không dựng lại trang). */
+export function PaperOverviewView({ initial, latest = null }: { initial: PaperOverview; latest?: PaperOverview | null }) {
   const account = usePaperAccount();
   // Đổi tài khoản (#86) không dựng lại trang: giữ số liệu đang hiện (`shown` là tài khoản của nó), làm mờ KPI và Danh mục
-  // tới khi tài khoản mới về. Cache theo tài khoản sống cùng trang (không để ở module: đăng xuất rồi đăng nhập tài khoản
-  // khác trong cùng tab không thấy số của người trước); có trong cache thì đổi ngay rồi tải lại ngầm.
+  // tới khi tài khoản mới về. Cache theo tài khoản sống cùng trang; có trong cache thì đổi ngay rồi tải lại ngầm.
+  // Bản dùng khi quay lại tab nằm ở module lib/paperTabCache.ts (đăng nhập, đăng xuất tải lại toàn trang nên không lẫn người).
   const [view, setView] = useState({ data: initial, shown: account });
   const data = view.data;
   const switching = view.shown !== account;
   const [error, setError] = useState<string | null>(null);
   const [cache] = useState(() => new Map<string, PaperOverview>([[accKey(account), initial]]));
+  // Bản cho loading.tsx khi quay lại tab này (lib/paperTabCache.ts); chỉ ghi khi số đang hiện đúng tài khoản trên URL
+  useEffect(() => { if (!switching) rememberPaperTab("overview", view.shown, view.data); }, [view, switching]);
   const inflight = useRef(new Map<string, Promise<PaperOverview>>());
   const fetchAccount = useCallback((a: string | null) => {
     const k = accKey(a);
@@ -200,6 +205,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
     if (current.current === a) setView({ data: d, shown: a });
   }, [cache]);
   const setData = useCallback((d: PaperOverview) => show(account, d), [show, account]);
+  useEffect(() => { if (latest) show(current.current, latest); }, [latest, show]);
   // Đổi tài khoản: có cache thì hiện ngay (cùng lượt vẽ, không nháy)
   const [prevAccount, setPrevAccount] = useState(account);
   if (account !== prevAccount) {
@@ -256,6 +262,9 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
   const pickAccount = usePickPaperAccount();
   // Hàng đầu trang (PaperHeader): tiêu đề, lời giải thích cách khớp ở (?), nút Đặt lại vốn (không có với tài khoản giải)
   const openReset = useCallback(() => setResetting(true), []);
+  // Tab giữ sống (PaperTabShell): quay lại Tổng quan thì tải lại tài khoản và biểu đồ. Nút Đặt lại vốn ở tab khác do
+  // PaperHeader giữ chỗ và ẩn
+  usePaperTabActivated("overview", reload);
   usePaperHeader(
     data.contest ? data.contest.name : null,
     `${data.live_matching
@@ -400,7 +409,7 @@ export function PaperOverviewView({ initial }: { initial: PaperOverview }) {
         <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)} className={margin ? undefined : "max-wide:col-span-2"} />
         {margin && <MarginKpiCard m={d.margin} />}
       </div>
-      <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
+      <div className="grid gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_380px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h">

@@ -120,16 +120,25 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
           aria-controls={panelId}
           onClick={() => setOpen(!open)}
           className={cx(
-            "flex min-h-14 w-full cursor-pointer items-center gap-2.5 rounded-[10px] border px-2.5 py-2 text-left text-fg transition-colors",
+            "group relative flex min-h-14 w-full cursor-pointer items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left text-fg transition-colors",
+            // Dock thu gọn (lib/dock.ts): chỉ còn ảnh đại diện, tên và gói hiện khi rê chuột
+            "xl:dock-collapsed:min-h-11 xl:dock-collapsed:justify-center xl:dock-collapsed:px-0 xl:dock-collapsed:py-1.5",
             plan?.warn ? "border-event-dim bg-event-soft" : open || here ? "border-line-strong bg-raised" : "border-line bg-transparent hover:border-line-strong",
           )}
         >
           {avatar("size-8 text-[13px]")}
-          <span className="flex min-w-0 flex-1 flex-col">
+          <span className="flex min-w-0 flex-1 flex-col xl:dock-collapsed:sr-only">
             <span className="truncate text-[13px] font-semibold">{name}</span>
             {plan && <span className={cx("truncate text-xs", plan.warn ? "text-event" : "text-muted")}>{plan.text}</span>}
           </span>
-          <svg {...ICON} width={16} height={16} className={cx("flex-none text-muted transition-transform", !open && "rotate-180")}><polyline points="18 15 12 9 6 15" /></svg>
+          {plan?.warn && <span aria-hidden="true" className="absolute top-1 right-1 hidden size-2 rounded-full bg-event xl:dock-collapsed:block" />}
+          <svg {...ICON} width={16} height={16} className={cx("flex-none text-muted transition-transform xl:dock-collapsed:hidden", !open && "rotate-180")}><polyline points="18 15 12 9 6 15" /></svg>
+          {!open && (
+            <span aria-hidden="true" className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden max-w-[240px] -translate-y-1/2 flex-col rounded-lg border border-line-strong bg-raised px-2.5 py-1.5 text-left whitespace-nowrap opacity-0 shadow-xl transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100 xl:dock-collapsed:flex">
+              <span className="truncate text-[13px] font-semibold text-fg">{name}</span>
+              {plan && <span className={cx("truncate text-xs", plan.warn ? "text-event" : "text-muted")}>{plan.text}</span>}
+            </span>
+          )}
         </button>
       )}
 
@@ -143,6 +152,8 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
               "z-40 flex flex-col gap-0.5 border border-line-strong bg-surface p-2 text-fg shadow-2xl",
               "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:px-4 max-xl:pb-6",
               "xl:absolute xl:bottom-full xl:left-0 xl:mb-2 xl:w-[280px] xl:rounded-xl",
+              // Dock thu gọn: bảng mở sang phải icon, đáy ngang thẻ
+              "xl:dock-collapsed:bottom-0 xl:dock-collapsed:left-full xl:dock-collapsed:mb-0 xl:dock-collapsed:ml-3",
             )}
           >
             <span aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong xl:hidden" />

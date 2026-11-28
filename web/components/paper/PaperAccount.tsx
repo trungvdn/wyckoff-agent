@@ -8,7 +8,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { getPaperAccounts } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
-import { PAPER_ACCOUNT_PARAM, PAPER_HREF, paperHref } from "@/lib/market";
+import { isPaperPage, PAPER_ACCOUNT_PARAM, paperHref } from "@/lib/market";
 import type { PaperAccountOption } from "@/lib/types";
 
 /** Mã giải của tài khoản đang xem; null là tài khoản tập luyện. */
@@ -16,13 +16,14 @@ export function usePaperAccount(): string | null {
   return useSearchParams().get(PAPER_ACCOUNT_PARAM) || null;
 }
 
-/** Đổi tài khoản đang xem: ở tab Tổng quan chỉ thay `?tai-khoan=` (history.pushState), tab khác tải lại trang. */
+/** Đổi tài khoản đang xem: ở Đầu tư giả lập chỉ thay `?tai-khoan=` (history.pushState), các tab tự tải theo tài khoản. */
 export function usePickPaperAccount(): (code: string | null) => void {
   const pathname = usePathname();
   const router = useRouter();
   return (code) => {
     const href = paperHref(pathname, code);
-    if (pathname === PAPER_HREF) window.history.pushState(null, "", href);
+    // Ba tab cùng sống trong PaperTabShell và tự tải theo `?tai-khoan=`: chỉ đổi URL tại chỗ
+    if (isPaperPage(pathname)) window.history.pushState(null, "", href);
     else router.push(href);
   };
 }

@@ -1,14 +1,16 @@
 "use client";
 
 // Tab Sổ lệnh của Đầu tư giả lập (#85): mọi lệnh của tài khoản ảo hiện tại, lọc theo trạng thái, hủy lệnh chờ.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders, withPaperAccount } from "@/lib/api";
+import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperOrder } from "@/lib/types";
 import { usePaperAccount } from "./PaperAccount";
 import { OrderRows } from "./PaperOverviewView";
+import { usePaperTabActivated } from "./PaperTabShell";
 
 const FILTERS = [
   { id: "all", label: "Tất cả" },
@@ -23,9 +25,16 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
+  // Bản cho loading.tsx khi quay lại tab (lib/paperTabCache.ts): chỉ danh sách đầy đủ, không lưu bản đã lọc
+  useEffect(() => { if (filter === "all") rememberPaperTab("orders", account, orders); }, [orders, filter, account]);
 
+  // Quay lại tab (PaperTabShell giữ sống) thì tải lại; lần đầu đã có dữ liệu từ server, đổi tài khoản thì tải lại
+  usePaperTabActivated("orders", () => setTick((t) => t + 1));
+  const loaded = useRef({ filter, tick, account });
   useEffect(() => {
-    if (filter === "all" && tick === 0) return;   // lần đầu đã có dữ liệu từ server
+    const l = loaded.current;
+    if (l.filter === filter && l.tick === tick && l.account === account) return;
+    loaded.current = { filter, tick, account };
     const ctrl = new AbortController();
     getPaperOrders(filter, ctrl.signal, account).then((r) => setOrders(r.orders)).catch((err: unknown) => {
       if (!(err instanceof Error && err.name === "AbortError")) setError(errMessage(err, "Không tải được sổ lệnh.").message);

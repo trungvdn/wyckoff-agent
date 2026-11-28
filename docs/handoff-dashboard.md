@@ -53,7 +53,7 @@ mọi số hiển thị lấy từ API.
 
 - Menu: cột trái rộng 220px, cố định khi cuộn, từ 1280px trở lên, thẻ tài khoản ở cuối; hẹp hơn thì thành logo, nút tài khoản tròn bên phải và hàng sáu tab ở đầu trang (điện thoại: hai hàng ba tab, chỉ chữ, "Lọc cổ phiếu" rút thành "Lọc mã").
 - Mục con của Danh mục (#71): chỉ ở cột trái và chỉ mở khi đang ở `/danh-muc` hoặc `/danh-muc/*`, trang khác chỉ còn mục Danh mục. Thứ tự Nắm giữ, Theo dõi, Sổ lệnh (Giả lập mua bán bỏ ở #85); Sổ lệnh cùng điều kiện với tab của #20 (`GET /api/broker/dnse/trading` trả `enabled`: admin, máy chủ bật `WYCKOFF_DNSE_TRADING`) hoặc khi đang ở chính trang đó. Hook `useDnseTradingEnabled` (`lib/dnseTrading.ts`) nhớ kết quả trong lần tải trang, dùng chung cho menu, hàng tab và nút Mua, Bán của trang cổ phiếu (`useDnseTradingStatus`, #72). Màn hẹp dưới 1280px không có mục con: dùng hàng tab ở đầu trang Danh mục (`PortfolioTabs`, có cả Bộ quy tắc)
-- Container nội dung: `max-width: 1384px`, căn giữa phần còn lại, padding `24px 28px 32px`, khoảng cách khối `--sp-5` (20px).
+- Container nội dung: `max-width: 1640px` (màn hình lớn), căn giữa phần còn lại, padding `24px 24px 32px`, khoảng cách khối `--sp-5` (20px).
 - Hàng chính: grid `minmax(0,2fr) minmax(0,1fr)`: biểu đồ (≈2/3) | cột phải (Pha hiện tại, Sự kiện).
 - Dưới biểu đồ: thẻ Kịch bản rộng hết hàng, rồi Hỏi Agent.
 - Cột phải: flex dọc, thẻ Sự kiện `flex: 1` để đáy thẳng hàng với thẻ biểu đồ.

@@ -3,11 +3,14 @@
 // Hàng đầu trang Đầu tư giả lập (#85, docs/paper-trading.md#bố-cục): bên trái tiêu đề kèm (?) giải thích cách khớp
 // lệnh, bên phải ô chọn tài khoản (#86) và nút Đặt lại vốn; ngay dưới là hàng tab của layout. Tab Tổng quan có số liệu
 // tài khoản nên tự giao tiêu đề, lời giải thích và nút Đặt lại vốn qua `usePaperHeader`; tab khác giữ giá trị gần nhất.
+import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { GuideVideoButton } from "./GuideVideo";
 import { PaperAccountPicker } from "./PaperAccount";
+import { paperTabOf } from "./PaperTabShell";
 
 interface HeaderInfo {
   /** Tên giải khi đang xem tài khoản giải, mặc định "Đầu tư giả lập" */
@@ -35,6 +38,7 @@ export function PaperHeader({ trial, children }: { trial: boolean; children: Rea
   const [info, setInfo] = useState<HeaderInfo>(EMPTY);
   const [set] = useState(() => (patch: Partial<HeaderInfo>) => setInfo((cur) => ({ ...cur, ...patch })));
   const title = info.title ?? "Đầu tư giả lập";
+  const pathname = usePathname();
   return (
     <SetHeader.Provider value={set}>
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
@@ -48,7 +52,14 @@ export function PaperHeader({ trial, children }: { trial: boolean; children: Rea
         </div>
         {/* Ô chọn tài khoản cố định ở mép phải; nút Đặt lại vốn hoặc nhãn giải nằm bên trái nó */}
         {(() => {
-          const reset = info.onReset && <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>;
+          // Ba tab cùng sống (PaperTabShell): nút chỉ dùng ở Tổng quan, tab khác vẫn giữ chỗ (invisible, inert) để hàng tiêu đề
+          // và hàng tab không nhảy khi đổi tab
+          const away = paperTabOf(pathname) !== "overview";
+          const reset = info.onReset && (
+            <span inert={away} aria-hidden={away || undefined} className={cx("contents", away && "[&>*]:invisible")}>
+              <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>
+            </span>
+          );
           return trial ? reset : <PaperAccountPicker action={reset} />;
         })()}
       </div>

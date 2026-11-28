@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { PaperOverviewView } from "@/components/paper/PaperOverviewView";
+import { PaperChildTab } from "@/components/paper/PaperTabShell";
 import { ApiError, getPaper } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Đầu tư giả lập" };
@@ -16,5 +17,5 @@ export default async function PaperPage({ searchParams }: Props) {
   });
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được tài khoản giả lập" message={data.message} />;
   // Không gắn key theo tài khoản: đổi tài khoản giữ trang và biểu đồ, PaperOverviewView tự tải (cache, tải trước)
-  return <PaperOverviewView initial={data} />;
+  return <PaperChildTab tab="overview"><PaperOverviewView initial={data} /></PaperChildTab>;
 }

@@ -5,8 +5,10 @@ import { Suspense } from "react";
 import { ReauthDialog } from "@/components/auth/ReauthDialog";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { PageTransition } from "@/components/layout/PageTransition";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
+import { DOCK_SCRIPT } from "@/lib/dock";
 import { parseChoice, THEME_COLOR, THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -61,16 +63,18 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: DOCK_SCRIPT }} />
       </head>
       <body>
         <StatusProvider>
           <div className="xl:flex">
             <Sidebar />
-            <div id="content" className="mx-auto flex max-w-[1384px] min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:px-7 sm:pt-6 sm:pb-8">
+            {/* Vùng nội dung tối đa 1640px: màn hình lớn có biểu đồ rộng hơn, thẻ KPI và khung Đặt lệnh không bị cắt chữ */}
+            <div id="content" className="mx-auto flex w-full max-w-[1640px] min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:px-6 sm:pt-6 sm:pb-8">
               <Suspense fallback={<div className="h-11" />}>
                 <Header />
               </Suspense>
-              {children}
+              <PageTransition>{children}</PageTransition>
               <Footer />
             </div>
           </div>

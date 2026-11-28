@@ -2,15 +2,18 @@
 
 // Tab Lịch sử của Đầu tư giả lập (#85): sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt của tài khoản ảo hiện tại.
 // Component phía trình duyệt: đọc tài khoản đang chọn (`usePaperAccount`) cho link xuất CSV.
+import { useEffect, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { PAPER_EXPORT_FILLS, withPaperAccount } from "@/lib/api";
+import { PAPER_EXPORT_FILLS, getPaperHistory, withPaperAccount } from "@/lib/api";
 import { fmtBoardPrice, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPnl, fmtRate } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperHistory, PaperLedgerRow } from "@/lib/types";
 import { GLOSSARY, Term } from "./glossary";
 import { LEDGER, SIDE, pnlTone } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
+import { usePaperTabActivated } from "./PaperTabShell";
 
 const tone = pnlTone;
 /** Thẻ Lãi lỗ đã chốt: bằng 0 thì màu chữ thường (chưa chốt gì), khác 0 mới xanh / đỏ. */
@@ -40,8 +43,22 @@ function ledgerDetail(r: PaperLedgerRow, ratePct: number): string {
   }
 }
 
-export function PaperHistoryView({ data: d }: { data: PaperHistory }) {
+export function PaperHistoryView({ data }: { data: PaperHistory }) {
   const account = usePaperAccount();
+  // Tab giữ sống (PaperTabShell): quay lại tab hoặc đổi tài khoản thì tải lại; lần đầu dùng số server gửi
+  const [view, setView] = useState({ d: data, account });
+  const d = view.d;
+  const [tick, setTick] = useState(0);
+  usePaperTabActivated("history", () => setTick((t) => t + 1));
+  useEffect(() => {
+    if (tick === 0 && view.account === account) return;
+    let alive = true;
+    getPaperHistory(account).then((next) => { if (alive) setView({ d: next, account }); }).catch(() => undefined);
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tick, account]);
+  // Bản cho loading.tsx khi quay lại tab (lib/paperTabCache.ts)
+  useEffect(() => { rememberPaperTab("history", account, d); }, [account, d]);
   const ledger = [...d.ledger].reverse();
   const fills = [...d.fills].reverse();
   return (

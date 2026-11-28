@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { PaperHistoryView } from "@/components/paper/PaperHistoryView";
+import { PaperChildTab } from "@/components/paper/PaperTabShell";
 import { ApiError, getPaperHistory } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Lịch sử giả lập" };
@@ -15,5 +16,5 @@ export default async function PaperHistoryPage({ searchParams }: Props) {
     throw err;
   });
   if (data instanceof ApiError) return <ErrorPanel title="Không tải được lịch sử giả lập" message={data.message} />;
-  return <PaperHistoryView key={account ?? ""} data={data} />;
+  return <PaperChildTab tab="history"><PaperHistoryView data={data} /></PaperChildTab>;
 }

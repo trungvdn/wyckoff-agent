@@ -53,6 +53,7 @@
   --color-stage-top: #0F172A;       /* sân khấu nhân vật 3D (AvatarStage): nền gradient tối, cả giao diện Sáng */
   --color-stage-mid: #0D191E;
   --color-stage-bottom: #020617;
+  --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -88,6 +89,10 @@
     from { background-color: var(--color-neg-soft); }
   }
 }
+
+/* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
+@custom-variant dock-collapsed (&:where([data-dock="collapsed"], [data-dock="collapsed"] *));
+@custom-variant dock-expanded (&:where(:root:not([data-dock="collapsed"]) *));
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
 @theme inline {
@@ -141,6 +146,7 @@
     --color-medal-silver: #6B7A86;
     --color-medal-bronze: #9A5A2C;
     --color-confetti-silver: #94A3B8;
+    --color-glass-edge: rgb(15 26 34 / 0.1);
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;
