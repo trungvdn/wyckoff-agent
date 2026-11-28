@@ -8,10 +8,11 @@
 // tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
 // giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { Star } from "lucide-react";
+import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { IndexCards } from "./IndexCards";
-import { getPaperBoard } from "@/lib/api";
+import { addWatch, getPaperBoard, getWatchedSymbols, removeWatch } from "@/lib/api";
 import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { fold } from "@/lib/symbolSearch";
@@ -20,12 +21,16 @@ import { PRICE_STATE_CLS } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperTabActivated, useSendToOrder } from "./PaperTabShell";
 
-const GROUPS: { id: PaperBoardGroup; label: string }[] = [
+/** `watch` là nhóm ở trình duyệt: lấy cả bảng (`all`) rồi giữ các mã trong Danh sách theo dõi (#43) của tài khoản. */
+type BoardTab = PaperBoardGroup | "watch";
+
+const GROUPS: { id: BoardTab; label: string }[] = [
   { id: "vn30", label: "VN30" },
   { id: "hose", label: "HOSE" },
   { id: "hnx", label: "HNX" },
   { id: "upcom", label: "UPCOM" },
   { id: "held", label: "Danh mục đang giữ" },
+  { id: "watch", label: "Theo dõi" },
 ];
 
 type SortKey = "symbol" | "price" | "change_pct" | "volume";
@@ -38,8 +43,9 @@ const tone = (s: PaperPriceState | null | undefined) => (s ? PRICE_STATE_CLS[s] 
 /** Ô thiếu số liệu bước giá / nước ngoài (ngoài giờ, mã server chưa nghe). */
 const DASH = <span className="text-faint">-</span>;
 
-function emptyText(group: PaperBoardGroup, query: string): string {
+function emptyText(group: BoardTab, query: string): string {
   if (query) return "Không có mã nào khớp với từ khóa.";
+  if (group === "watch") return "Chưa theo dõi mã nào. Bấm ngôi sao cạnh mã ở bất kỳ nhóm nào để thêm vào đây.";
   if (group === "held") return "Tài khoản chưa nắm giữ cổ phiếu nào.";
   if (group === "hnx" || group === "upcom") return "Máy chủ chưa đồng bộ giá các mã sàn này.";
   return "Chưa có dữ liệu giá.";
@@ -53,8 +59,33 @@ const MATCH_BG = "bg-board-match";
 export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard; latest?: PaperBoard | null }) {
   const account = usePaperAccount();
   const send = useSendToOrder();
-  const [group, setGroup] = useState<PaperBoardGroup>(initial.group);
+  const [group, setGroup] = useState<BoardTab>(initial.group);
+  const fetchGroup: PaperBoardGroup = group === "watch" ? "all" : group;
   const [view, setView] = useState({ d: initial, account, group: initial.group });
+  const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
+  const [watchError, setWatchError] = useState<string | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    getWatchedSymbols(ctl.signal)
+      .then((r) => setWatched(new Set(r.symbols)))
+      .catch(() => { /* chưa đăng nhập đầy đủ (chơi thử): ngôi sao báo lỗi khi bấm */ });
+    return () => ctl.abort();
+  }, []);
+  useEffect(() => {
+    if (!watchError) return;
+    const t = setTimeout(() => setWatchError(null), 5000);
+    return () => clearTimeout(t);
+  }, [watchError]);
+  const toggleWatch = (symbol: string) => {
+    const on = !watched.has(symbol);
+    const flip = (v: boolean) => setWatched((s) => { const n = new Set(s); if (v) n.add(symbol); else n.delete(symbol); return n; });
+    flip(on);
+    setWatchError(null);
+    (on ? addWatch(symbol) : removeWatch(symbol)).catch((err: unknown) => {
+      flip(!on);
+      setWatchError(err instanceof Error ? err.message : "Không cập nhật được danh sách theo dõi.");
+    });
+  };
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "symbol", desc: false });
   const [error, setError] = useState<string | null>(null);
@@ -63,28 +94,29 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   const [prevLatest, setPrevLatest] = useState(latest);
   if (latest !== prevLatest) {
     setPrevLatest(latest);
-    if (latest && latest.group === group && view.account === account) setView({ d: latest, account, group });
+    if (latest && latest.group === fetchGroup && view.account === account) setView({ d: latest, account, group: fetchGroup });
   }
-  const loading = view.account !== account || view.group !== group;
+  const loading = view.account !== account || view.group !== fetchGroup;
   useEffect(() => {
-    if (tick === 0 && view.account === account && view.group === group) return;
+    if (tick === 0 && view.account === account && view.group === fetchGroup) return;
     const ctl = new AbortController();
-    getPaperBoard(group, account, ctl.signal)
-      .then((d) => { setView({ d, account, group }); setError(null); })
+    getPaperBoard(fetchGroup, account, ctl.signal)
+      .then((d) => { setView({ d, account, group: fetchGroup }); setError(null); })
       .catch((err: unknown) => {
         if (ctl.signal.aborted) return;
         setError(err instanceof Error ? err.message : "Không tải được bảng giá.");
       });
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, account, group]);
+  }, [tick, account, fetchGroup]);
   useEffect(() => { if (view.account === account) rememberPaperTab("board", account, view.d); }, [view, account]);
 
   const d = view.d;
   const live = d.rows.some((r) => r.live);
   const rows = useMemo(() => {
     const q = fold(query.trim());
-    const hit = q ? d.rows.filter((r) => fold(r.symbol).startsWith(q) || (r.name != null && fold(r.name).includes(q))) : d.rows;
+    const base = group === "watch" ? d.rows.filter((r) => watched.has(r.symbol)) : d.rows;
+    const hit = q ? base.filter((r) => fold(r.symbol).startsWith(q) || (r.name != null && fold(r.name).includes(q))) : base;
     const dir = sort.desc ? -1 : 1;
     return [...hit].sort((a, b) => {
       if (sort.key === "symbol") return a.symbol.localeCompare(b.symbol) * dir;
@@ -92,7 +124,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
       const y = b[sort.key] ?? -Infinity;
       return (x === y ? a.symbol.localeCompare(b.symbol) : x < y ? -1 : 1) * dir;
     });
-  }, [d.rows, query, sort]);
+  }, [d.rows, query, sort, group, watched]);
 
   const toggleSort = (key: SortKey) =>
     setSort((s) => (s.key === key ? { key, desc: !s.desc } : { key, desc: key !== "symbol" }));
@@ -120,48 +152,49 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
 
   return (
     <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
-      <IndexCards group={group} onPick={setGroup} />
+      <IndexCards group={fetchGroup} onPick={setGroup} />
       <Card labelledBy="paper-board-h" className="sm:px-4">
-        <CardHeader>
-          <span className="flex flex-col gap-0.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-1.5">
               <Eyebrow id="paper-board-h">Bảng giá</Eyebrow>
               <HelpTip term="Bảng giá" icon>
-                Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
+                {d.session_day
+                  ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)}. Bấm một mã để đặt lệnh, bấm ô giá mua / bán để điền sẵn giá, bấm ngôi sao cạnh mã để thêm vào Theo dõi. </>
+                  : <>Chưa có dữ liệu giá. </>}
+                Bốn thẻ chỉ số phía trên là nến theo phút của chỉ số từ DNSE (khối lượng thấp hơn số của sàn khoảng 7%); tăng, đứng,
+                giảm đếm trên giá cuối phiên các mã của bảng, giá trị là ước tính (≈) bằng giá đóng cửa × khối lượng; bấm tên chỉ số
+                để lọc bảng. Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
                 TC là giá đóng cửa phiên trước, Trần và Sàn theo biên độ của sàn. 3 bước giá mua bán và giao dịch nước ngoài
                 có cho rổ VN30 và các mã đang được giữ trong tài khoản giả lập, là ảnh chụp lúc đóng cửa phiên; ô &ldquo;-&rdquo; là
                 chưa có số liệu. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
               </HelpTip>
             </span>
-            <span className="text-xs text-muted">
-              {d.session_day
-                ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)} · bấm một mã để đặt lệnh, bấm ô giá mua / bán để điền sẵn giá</>
-                : "Chưa có dữ liệu giá"}
-            </span>
-          </span>
-          <label className="relative flex w-full items-center sm:w-64">
+            <div role="group" aria-label="Lọc theo nhóm" className="flex flex-wrap gap-1.5">
+              {GROUPS.map((g) => (
+                <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
+                  className={cx("h-10 cursor-pointer rounded-md border px-3 text-[13px] transition-colors sm:h-8",
+                    group === g.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}>
+                  {g.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          <label className="relative flex w-64 max-w-full shrink-0 items-center">
             <span className="sr-only">Tìm mã hoặc tên công ty</span>
             <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 size-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
             <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm mã, tên công ty"
               className="h-10 w-full rounded-md border border-line-strong bg-sunken pr-3 pl-8 text-sm text-fg placeholder:text-faint focus:border-pos focus:outline-none sm:h-9" />
           </label>
-        </CardHeader>
-        <div role="group" aria-label="Lọc theo nhóm" className="flex flex-wrap gap-1.5">
-          {GROUPS.map((g) => (
-            <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
-              className={cx("h-10 cursor-pointer rounded-md border px-3 text-[13px] transition-colors sm:h-8",
-                group === g.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}>
-              {g.label}
-            </button>
-          ))}
         </div>
-        {error && <p role="alert" className="m-0 text-xs text-neg">{error}</p>}
         <div className={cx("relative max-h-[70vh] min-h-[320px] overflow-auto rounded-lg border border-line [scrollbar-width:thin] transition-opacity", loading && "opacity-60")}>
+          {/* Lỗi nổi phía trên bảng (không chiếm chỗ trong luồng nên không đẩy bảng) */}
+          <p role="alert" className={cx("pointer-events-none absolute inset-x-2 top-1 z-40 m-0 truncate rounded bg-surface/95 px-2 py-0.5 text-xs text-neg", !(error ?? watchError) && "hidden")}>{error ?? watchError}</p>
           <table className="w-full border-collapse font-mono text-xs tabular-nums">
             <thead className="sticky top-0 z-20 bg-raised text-muted">
               <tr className="font-sans">
                 {/* CK gộp hai tầng để chỉ một ô tiêu đề cố định khi cuộn ngang */}
-                {sortHead("symbol", "CK", "sticky left-0 z-30 bg-raised px-2.5 align-bottom", 2)}
+                {sortHead("symbol", "CK", "sticky left-0 z-30 min-w-[115px] bg-raised px-2.5 align-bottom", 2)}
                 <th scope="colgroup" colSpan={3} className="px-1.5 py-1.5 text-center font-semibold">Cơ bản</th>
                 <th scope="colgroup" colSpan={6} className={cx("px-1.5 py-1.5 text-center font-semibold", GROUP_EDGE)}>Bên mua</th>
                 <th scope="colgroup" colSpan={4} className={cx("px-1.5 py-1.5 text-center font-semibold text-fg-2", GROUP_EDGE, MATCH_BG)}>Khớp lệnh</th>
@@ -187,7 +220,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} />)}
+              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={toggleWatch} />)}
             </tbody>
           </table>
           {rows.length === 0 && <p className="m-0 px-3 py-6 text-center text-sm text-muted">{emptyText(group, query.trim())}</p>}
@@ -214,7 +247,7 @@ function Level({ x, symbol, onSend, edge = false }: { x: PaperBoardLevel | undef
   );
 }
 
-function BoardRow({ r, onSend }: { r: PaperBoardRow; onSend: Send }) {
+function BoardRow({ r, onSend, watched, onWatch }: { r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void }) {
   const cls = tone(r.price_state);
   const nn = (x: number | null | undefined): ReactNode => (x == null ? DASH : fmtInt(x));
   return (
@@ -222,6 +255,11 @@ function BoardRow({ r, onSend }: { r: PaperBoardRow; onSend: Send }) {
       className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", r.stale && "opacity-60")}>
       {/* Cột CK cố định khi cuộn ngang: nền đặc để số bên dưới không nhìn xuyên */}
       <th scope="row" className="sticky left-0 z-10 bg-surface px-2.5 py-2 text-left font-normal whitespace-nowrap group-hover:bg-raised">
+        <button type="button" onClick={(e) => { e.stopPropagation(); onWatch(r.symbol); }} aria-pressed={watched}
+          aria-label={`${watched ? "Bỏ theo dõi" : "Theo dõi"} ${r.symbol}`} title={watched ? "Bỏ theo dõi" : "Thêm vào Theo dõi"}
+          className="relative mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center align-middle text-faint before:absolute before:-inset-2 before:content-[''] hover:text-ref">
+          <Star aria-hidden="true" className={cx("size-3.5", watched && "fill-current text-ref")} />
+        </button>
         <button type="button" onClick={(e) => { e.stopPropagation(); onSend(r.symbol); }}
           title={r.stale ? `${r.name ?? r.symbol} · giá phiên ${fmtDate(r.session)}` : (r.name ?? undefined)}
           className={cx("cursor-pointer font-semibold hover:underline", cls)}>
