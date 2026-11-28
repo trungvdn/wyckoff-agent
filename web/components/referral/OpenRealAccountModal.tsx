@@ -1,7 +1,7 @@
 "use client";
 
 // Hộp Chuyển sang tài khoản thật (#87, docs/referral.md#giao-diện), bố cục theo thiết kế gốc: hai cột Đã có tài khoản
-// (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC), dưới là Trước khi đầu tư thật. Trung lập: đối tác xếp theo tên (API
+// (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC). Trung lập: đối tác xếp theo tên (API
 // đã xếp), không có chữ "tốt nhất", "nên chọn"; có dòng công bố hoa hồng. Nút mở `/api/partners/go/<mã>` ở tab mới: server
 // ghi lượt bấm rồi chuyển hướng tới cổng đăng ký của CTCK, link thật không nằm trong trang.
 // Cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`): người dùng khác chưa
@@ -10,17 +10,9 @@ import { ArrowUpRight, IdCard, Info, PlugZap, ScanFace, ShieldCheck, X } from "l
 import Link from "next/link";
 import { useEffect, useRef, type MouseEvent } from "react";
 import { cx } from "@/components/ui/Card";
-import { ACCOUNT_BROKER_HREF, lessonHref } from "@/lib/market";
+import { ACCOUNT_BROKER_HREF } from "@/lib/market";
 import { partnerGoHref, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
-
-// Bài của khóa Nhập môn chứng khoán (docs/intro/); dòng không có bài phù hợp thì không có link
-const BEFORE_REAL: { text: string; lesson?: string }[] = [
-  { text: "Cổ phiếu mua về sau T+2, tiền bán cũng về sau T+2.", lesson: "2-5" },
-  { text: "Mỗi lệnh có phí của công ty chứng khoán, lệnh bán có thêm thuế 0,1%." },
-  { text: "Giá bị giới hạn bởi trần và sàn của từng sàn giao dịch.", lesson: "2-4" },
-  { text: "Kết quả ở tài khoản ảo không bảo đảm kết quả khi đầu tư thật. Bạn có thể mất vốn." },
-];
 
 // Cột trái của người chưa kết nối được DNSE: mở tài khoản bằng CCCD diễn ra thế nào, không có số liệu quảng cáo
 const EKYC_STEPS = [
@@ -30,8 +22,6 @@ const EKYC_STEPS = [
 ] as const;
 
 const PANEL = "flex flex-col gap-3 rounded-xl border border-line bg-sunken/50 p-4";
-// Thẻ Trước khi đầu tư thật đệm mỏng hơn để cả hộp vừa màn hình laptop 13 inch
-const PANEL_COMPACT = "flex flex-col gap-2 rounded-xl border border-line bg-sunken/50 p-3.5";
 const OUTLINE_BTN =
   "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line-strong px-4 text-sm font-semibold text-fg transition-colors hover:border-pos/60 hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos";
 
@@ -147,29 +137,6 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
             </p>
           </section>
         </div>
-
-        <section aria-labelledby="real-account-before" className={PANEL_COMPACT}>
-          <h3 id="real-account-before" className="m-0 text-sm font-semibold">Trước khi đầu tư thật</h3>
-          <ul className="m-0 flex list-disc flex-col gap-1.5 pl-5 leading-relaxed text-fg-2 marker:text-muted">
-            {BEFORE_REAL.map(({ text, lesson }) => (
-              <li key={text}>
-                {text}
-                {lesson && (
-                  <>
-                    {" "}
-                    <Link
-                      href={lessonHref("nhap-mon", lesson)}
-                      onClick={() => ref.current?.close()}
-                      className="font-medium text-pos underline underline-offset-2 hover:text-pos-hover"
-                    >
-                      Bài học<span className="sr-only"> {lesson.replace("-", ".")}</span>
-                    </Link>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
 
         <p className="m-0 text-xs leading-relaxed text-muted">
           Mở tài khoản, eKYC, điều khoản và phí do công ty chứng khoán quản lý. Wyckoff Agent không phải công ty chứng khoán và

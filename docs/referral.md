@@ -49,7 +49,7 @@ Bước 2, 3 làm ngày 28/11/2026 (nhánh `feat/87-mo-tai-khoan-that`). Thay ch
 | Dòng cuối trang Đầu tư giả lập | `paper_footer` | "Chuyển sang tài khoản thật" |
 | Banner dưới hàng đầu trang Đầu tư giả lập | `paper_banner` | Khi đủ 20 lệnh khớp; nút Xem mở hộp, × đóng 30 ngày |
 
-Hộp có hai cột Đã có tài khoản (Kết nối DNSE) và Chưa có tài khoản (đối tác theo tên, nút "Mở tài khoản" mở tab mới với `rel="noopener noreferrer"`, dòng công bố hoa hồng), dưới là Trước khi đầu tư thật với link bài học khóa Nhập môn. Không có con số quảng cáo kiểu "eKYC 3 phút".
+Hộp có hai cột Đã có tài khoản (Kết nối DNSE) và Chưa có tài khoản (đối tác theo tên, nút "Mở tài khoản" mở tab mới với `rel="noopener noreferrer"`, dòng công bố hoa hồng). Thẻ Trước khi đầu tư thật của thiết kế gốc bỏ theo quyết định của người dùng (28/11/2026). Không có con số quảng cáo kiểu "eKYC 3 phút".
 
 Không hiện với người chơi thử, khi `referral.enabled: false` hoặc không còn đối tác bật, và khi người dùng đã kết nối DNSE.
 

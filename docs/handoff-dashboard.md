@@ -448,7 +448,7 @@ Không hiện với người chơi thử (#88), khi admin tắt link giới thi�
 
 - Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chưa có tài khoản: mở tài khoản eKYC** (mỗi đối tác một hàng: ô chữ cái đầu thay logo, tên, nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả một dòng trung lập không lặp tên (`config/partners.yaml`), nút "Mở tài khoản ↗" nền `pos/15` viền `pos/40` chữ `pos`, hover tô đặc `bg-pos text-on-pos`, mở tab mới với `rel="noopener noreferrer"`; dòng ⓘ "Xếp theo tên…", công bố hoa hồng, eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
 - Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`). Người dùng khác vẫn có hai cột (`52rem`); cột trái của họ là **Mở tài khoản bằng CCCD (eKYC)**: chuẩn bị CCCD gắn chip, số điện thoại, email; chụp hai mặt CCCD và xác thực khuôn mặt trên trang CTCK; Wyckoff Agent không nhận ảnh CCCD hay dữ liệu khuôn mặt (câu cùng ý ở dòng ⓘ cột phải bỏ đi với họ).
-- **Trước khi đầu tư thật** (đệm `p-3.5` để cả hộp vừa laptop 13 inch, khung 800px): T+2 (link bài 2.5 khóa Nhập môn), phí và thuế bán 0,1% (chưa có bài nên không link), trần sàn (bài 2.4), rủi ro mất vốn.
+- Không có thẻ Trước khi đầu tư thật (người dùng bỏ ngày 28/11/2026).
 - Dòng cuối: mở tài khoản, eKYC, phí do CTCK quản lý; Wyckoff Agent không phải CTCK, không khuyến nghị mua bán. Esc hoặc bấm nền thì đóng.
 
 ## Trang tài khoản
