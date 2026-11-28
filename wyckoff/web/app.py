@@ -79,6 +79,7 @@ from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
+from wyckoff.partners import PartnerCatalog, Placement, ReferralStore
 from wyckoff.contest_awards import ContestAwards
 from wyckoff.contests import ContestStore, load_contest_config, load_rules
 from wyckoff.share_cards import ShareStore
@@ -1310,7 +1311,8 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/portfolio")
     def portfolio() -> dict[str, Any]:
-        return store.portfolio(my_portfolio())
+        # `broker`: hiện nút Đồng bộ DNSE (tính năng `broker`, hiện chỉ admin)
+        return {**store.portfolio(my_portfolio()), "broker": access.allows(current_user(), "broker")}
 
     @app.post("/api/portfolio", status_code=201)
     def add_holding(body: NewHolding) -> dict[str, Any]:
@@ -1522,6 +1524,26 @@ def create_app(settings: Settings | None = None,
         s = _symbol(symbol)
         if not my_watchlist().delete(s):
             raise HTTPException(404, f"{s} không có trong danh sách theo dõi.")
+
+    # Mở tài khoản thật qua link giới thiệu (#87, docs/referral.md): đối tác từ config/partners.yaml, link thật chỉ
+    # đi qua route chuyển hướng, sub ID là token ngẫu nhiên. Người chơi thử bị middleware chặn (chỉ /api/paper*).
+    partner_catalog = PartnerCatalog(settings.partners_path)
+    referrals = ReferralStore(db, owner, lambda: datetime.now(tz))
+
+    @app.get("/api/partners")
+    def partners() -> dict[str, Any]:
+        """Đối tác đang bật (không có link), xếp theo tên; `connected`: đã kết nối DNSE thì giao diện ẩn lời mời.
+        `can_connect`: hạng có tính năng `broker` (hiện chỉ admin, người dùng khác chờ đối tác có OAuth, #47, #91)."""
+        return {"partners": [p.public() for p in partner_catalog.partners()],
+                "connected": my_broker().link() is not None, "can_connect": access.allows(current_user(), "broker")}
+
+    @app.get("/api/partners/go/{partner}")
+    def partner_go(partner: str, placement: Placement = Query(alias="vi-tri")) -> RedirectResponse:
+        p = partner_catalog.get(partner)
+        if p is None:
+            raise CodedError(404, "Không có đối tác này hoặc đối tác đang tắt.", "partner_not_found")
+        click = referrals.for_user(current_user()).record_click(p, placement)
+        return RedirectResponse(p.link(click.token), status_code=302, headers={"Cache-Control": "no-store"})
 
     # Kết nối DNSE chỉ đọc (#19, docs/broker-dnse.md). Key, secret mã hóa bằng sealed.py, không route nào trả lại;
     # số dư, vị thế là dữ liệu riêng, không gửi LLM hay Telegram. Ảnh chụp vị thế giữ SNAPSHOT_TTL_S giây theo người

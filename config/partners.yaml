@@ -1,0 +1,25 @@
+# Đối tác mở tài khoản chứng khoán qua link giới thiệu (#87, docs/referral.md).
+# Admin sửa file này khi đổi link hay giai đoạn; server đọc lại khi file đổi, không cần deploy code.
+#
+# referral.enabled: false  -> tắt toàn bộ nút mở tài khoản (khi có kết luận pháp lý bất lợi, #48)
+# Mỗi đối tác:
+#   code         mã trong đường dẫn /api/partners/go/<code>, chữ thường không dấu
+#   name         tên hiển thị; danh sách xếp theo tên
+#   description  một dòng mô tả do đối tác cung cấp (không quảng cáo, không so sánh)
+#   network      accesstrade | adpia | direct
+#   url          link mở tài khoản, phải là https; {sub_id} là chỗ gắn mã theo dõi ngẫu nhiên (không có thì không gắn)
+#   enabled      false để ẩn riêng đối tác này
+#   syncs        true nếu ứng dụng đồng bộ được danh mục từ CTCK này (hiện chỉ DNSE, #19)
+
+referral:
+  enabled: true
+
+partners:
+  - code: dnse
+    name: DNSE
+    description: Công ty Cổ phần Chứng khoán DNSE, mở tài khoản bằng eKYC trên trang của DNSE.
+    network: direct
+    # Link tạm. Thay bằng link có mã đối tác thật, ví dụ https://.../?sub_id={sub_id}
+    url: https://dnse.com.vn
+    enabled: true
+    syncs: true

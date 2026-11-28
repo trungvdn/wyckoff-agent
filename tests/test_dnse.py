@@ -178,7 +178,19 @@ def test_store_ma_hoa_va_tach_nguoi_dung(db):
 
 # ------------------------------------------------------------------ API
 
-def admin(tmp_path, db_url, monkeypatch, *, data_key: bool = True):
+def plans_with_broker(tmp_path) -> str:
+    """Bản plans.yaml có `broker` trong gói Đầy đủ: config thật tạm chỉ cho admin (28/11/2026), test tách người dùng
+    vẫn cần một người dùng thường có quyền."""
+    import yaml
+    from wyckoff.billing import DEFAULT_PLANS_PATH
+    raw = yaml.safe_load(DEFAULT_PLANS_PATH.read_text(encoding="utf-8"))
+    raw["tiers"]["paid"]["features"].append("broker")
+    path = tmp_path / "plans-broker.yaml"
+    path.write_text(yaml.safe_dump(raw, allow_unicode=True), encoding="utf-8")
+    return str(path)
+
+
+def admin(tmp_path, db_url, monkeypatch, *, data_key: bool = True, plans_path: str | None = None):
     if data_key:
         monkeypatch.setenv("WYCKOFF_DATA_KEY", new_key())
     else:   # không đọc .env, /run/secrets thật của máy đang chạy test: máy phát triển có thể đã đặt khóa
@@ -186,7 +198,7 @@ def admin(tmp_path, db_url, monkeypatch, *, data_key: bool = True):
         monkeypatch.delenv("WYCKOFF_DATA_KEY", raising=False)
         monkeypatch.setattr(alerts, "read_env_file", lambda path: {})
         monkeypatch.setattr(secret_files, "read_secret", lambda name, *a, **kw: None)
-    c, mailer = make(tmp_path, db_url, dnse_base_url="https://dnse.test")
+    c, mailer = make(tmp_path, db_url, dnse_base_url="https://dnse.test", plans_path=plans_path)
     fake = FakeDnse()
     c.app.state.dnse_transport = fake
     assert login(c).status_code == 200
@@ -277,8 +289,21 @@ def test_chua_dat_khoa_du_lieu(tmp_path, db_url, monkeypatch):
     assert c.get("/api/broker/dnse").json() == {"connected": False}
 
 
-def test_phan_quyen_va_tach_nguoi_dung(tmp_path, db_url, monkeypatch):
+def test_chi_admin_ket_noi_theo_config_that(tmp_path, db_url, monkeypatch):
+    """Config thật (28/11/2026): Kết nối DNSE tạm chỉ admin, gói Đầy đủ cũng bị chặn, thông báo không gợi ý mua gói."""
     c, mailer, fake = admin(tmp_path, db_url, monkeypatch)
+    assert c.get("/api/broker/dnse").status_code == 200                          # admin vẫn dùng được
+    new_user(c, mailer, "lan@vidu.vn")
+    give_plan(c, "lan@vidu.vn", "month")
+    r = c.get("/api/broker/dnse")
+    assert r.status_code == 403 and r.json()["code"] == "plan_required"
+    assert r.json()["detail"] == "Kết nối DNSE tạm thời chỉ dành cho admin."
+    assert c.get("/api/portfolio").json()["broker"] is False                     # không có nút Đồng bộ DNSE
+    assert c.get("/api/partners").json()["can_connect"] is False
+
+
+def test_phan_quyen_va_tach_nguoi_dung(tmp_path, db_url, monkeypatch):
+    c, mailer, fake = admin(tmp_path, db_url, monkeypatch, plans_path=plans_with_broker(tmp_path))
     assert connect(c).status_code == 200
     new_user(c, mailer, "lan@vidu.vn")                                          # bản miễn phí: không có kết nối DNSE
     r = c.get("/api/broker/dnse")

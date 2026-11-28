@@ -1,0 +1,135 @@
+"""Mở tài khoản thật qua link giới thiệu (#87): đọc config đối tác, token không chứa dữ liệu cá nhân, chuyển hướng,
+đối tác tắt thì 404, lượt bấm tách theo người dùng. Không gọi mạng."""
+from __future__ import annotations
+
+import os
+import re
+from datetime import datetime
+
+import pytest
+
+from tests.test_accounts import make, new_user
+from wyckoff.partners import (DEFAULT_PARTNERS_PATH, PartnerCatalog, PartnerConfigError, ReferralStore, new_token,
+                              parse_partners)
+
+NOW = datetime(2026, 11, 28, 10, 0)
+
+
+def cfg(*partners, enabled: bool = True) -> dict:
+    return {"referral": {"enabled": enabled}, "partners": list(partners)}
+
+
+def partner(code: str, name: str, **kw) -> dict:
+    return {"code": code, "name": name, "network": "direct", "url": f"https://{code}.vn/mo?sub={{sub_id}}",
+            "enabled": True, **kw}
+
+
+def write(path, text: str) -> None:
+    path.write_text(text, encoding="utf-8")
+
+
+YAML = """referral:
+  enabled: true
+partners:
+  - {code: vps, name: VPS, network: accesstrade, url: "https://vps.vn/?s={sub_id}", enabled: true}
+  - {code: dnse, name: DNSE, network: direct, url: "https://dnse.com.vn/?s={sub_id}", enabled: true, syncs: true}
+  - {code: tat, name: Đã tắt, network: adpia, url: "https://tat.vn", enabled: false}
+"""
+
+
+def test_config_mac_dinh_doc_duoc():
+    assert [p.code for p in PartnerCatalog(DEFAULT_PARTNERS_PATH).partners()] == ["dnse"]
+
+
+def test_xep_theo_ten_bo_doi_tac_tat_va_tat_toan_bo():
+    ps = parse_partners(cfg(partner("vps", "VPS"), partner("dnse", "DNSE"), partner("ssi", "SSI", enabled=False)))
+    assert [p.code for p in ps] == ["dnse", "vps"]
+    assert parse_partners(cfg(partner("dnse", "DNSE"), enabled=False)) == []
+    assert parse_partners({}) == []
+    assert "url" not in ps[0].public()
+
+
+@pytest.mark.parametrize("bad", [
+    {"code": "DNSE"}, {"code": "d n"}, {"code": ""},
+    {"network": "khac"}, {"url": "http://dnse.com.vn"}, {"url": "javascript:alert(1)"},
+])
+def test_config_sai_bi_tu_choi(bad):
+    with pytest.raises(PartnerConfigError):
+        parse_partners(cfg({**partner("dnse", "DNSE"), **bad}))
+    with pytest.raises(PartnerConfigError):
+        parse_partners(cfg(partner("dnse", "DNSE"), partner("dnse", "DNSE 2")))
+
+
+def test_token_ngau_nhien_chi_chu_so():
+    tokens = {new_token() for _ in range(200)}
+    assert len(tokens) == 200
+    assert all(re.fullmatch(r"[0-9a-f]{16}", t) for t in tokens)
+    p = parse_partners(cfg(partner("dnse", "DNSE")))[0]
+    assert p.link("abc123") == "https://dnse.vn/mo?sub=abc123"
+    plain = parse_partners(cfg({**partner("dnse", "DNSE"), "url": "https://dnse.com.vn"}))[0]
+    assert plain.link("abc123") == "https://dnse.com.vn"           # mẫu không có {sub_id}: giữ nguyên
+
+
+def test_doc_lai_khi_file_doi(tmp_path):
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    cat = PartnerCatalog(f)
+    assert [p.code for p in cat.partners()] == ["dnse", "vps"]
+    write(f, YAML.replace("enabled: true\npartners", "enabled: false\npartners"))
+    os.utime(f, (1, 1))                                              # thời gian sửa khác hẳn lần đọc trước
+    assert cat.partners() == [] and cat.get("dnse") is None
+    assert PartnerCatalog(tmp_path / "khong-co.yaml").partners() == []
+
+
+def test_store_tach_nguoi_dung(db):
+    p = parse_partners(cfg(partner("dnse", "DNSE")))[0]
+    a = ReferralStore(db, "a@vidu.vn", lambda: NOW)
+    click = a.record_click(p, "sidebar")
+    assert (click.partner, click.network, click.placement, click.at) == ("dnse", "direct", "sidebar", "2026-11-28T10:00:00")
+    assert "a@vidu.vn" not in click.token and "vidu" not in click.token
+    assert [c.token for c in a.clicks()] == [click.token]
+    assert a.for_user("b@vidu.vn").clicks() == []
+    with pytest.raises(ValueError):
+        a.record_click(p, "khac")
+
+
+def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    assert c.get("/api/partners").status_code == 401                  # chưa đăng nhập
+    new_user(c, mailer, "lan@vidu.vn")
+    body = c.get("/api/partners").json()
+    assert body == {"partners": [{"code": "dnse", "name": "DNSE", "description": "", "syncs": True},
+                                 {"code": "vps", "name": "VPS", "description": "", "syncs": False}],
+                    "connected": False, "can_connect": False}         # chỉ admin thấy phần kết nối DNSE
+
+    r = c.get("/api/partners/go/dnse", params={"vi-tri": "paper_footer"}, follow_redirects=False)
+    assert r.status_code == 302 and r.headers["cache-control"] == "no-store"
+    token = re.fullmatch(r"https://dnse\.com\.vn/\?s=([0-9a-f]{16})", r.headers["location"]).group(1)
+    clicks = ReferralStore(c.app.state.billing.db, "lan@vidu.vn", lambda: NOW).clicks()
+    assert [(k.token, k.partner, k.placement) for k in clicks] == [(token, "dnse", "paper_footer")]
+
+    assert c.get("/api/partners/go/tat", params={"vi-tri": "sidebar"}, follow_redirects=False).status_code == 404
+    assert c.get("/api/partners/go/khong-co", params={"vi-tri": "sidebar"}, follow_redirects=False).status_code == 404
+    assert c.get("/api/partners/go/dnse", params={"vi-tri": "course"}, follow_redirects=False).status_code == 422
+    assert c.get("/api/partners/go/dnse", follow_redirects=False).status_code == 422
+    assert len(ReferralStore(c.app.state.billing.db, "lan@vidu.vn", lambda: NOW).clicks()) == 1
+
+
+def test_api_tat_toan_bo(tmp_path, db_url):
+    f = tmp_path / "partners.yaml"
+    write(f, YAML.replace("enabled: true\npartners", "enabled: false\npartners"))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.get("/api/partners").json()["partners"] == []
+    assert c.get("/api/partners/go/dnse", params={"vi-tri": "sidebar"}, follow_redirects=False).status_code == 404
+
+
+def test_admin_thay_phan_ket_noi(tmp_path, db_url):
+    """Admin trong .env thấy phần kết nối DNSE trong hộp; người dùng thường không (test trên đã kiểm)."""
+    from tests.test_auth import agree, login
+    c, _ = make(tmp_path, db_url)
+    login(c)
+    agree(c)
+    assert c.get("/api/partners").json()["can_connect"] is True

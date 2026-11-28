@@ -650,6 +650,8 @@ export interface Portfolio {
   rule_sets: { id: number; name: string; count: number }[]; // các bộ quy tắc của người dùng, cho nút Gắn bộ quy tắc
   notices: string[];
   warnings: string[];
+  /** Hiện nút Đồng bộ DNSE: hạng có tính năng `broker` (hiện chỉ admin, #19) */
+  broker: boolean;
 }
 
 // Danh sách theo dõi (#43, wyckoff/watchlist.py): chỉ mã và ngày thêm, không có số lượng hay giá vốn.
@@ -2583,4 +2585,24 @@ export interface StockSummary {
   atr_pct: number | null;
   perf_1m: number | null;
   perf_3m: number | null;
+}
+
+// ------------------------------------------------------------------ Mở tài khoản thật qua link giới thiệu (#87, /api/partners)
+
+/** Công ty chứng khoán đối tác đang bật. Không có link: nút mở `/api/partners/go/<code>`, server chuyển hướng. */
+export interface Partner {
+  code: string;
+  name: string;
+  description: string;
+  /** Ứng dụng đồng bộ được danh mục từ CTCK này (hiện chỉ DNSE, #19) */
+  syncs: boolean;
+}
+
+export interface PartnersInfo {
+  /** Xếp theo tên; rỗng khi admin tắt link giới thiệu */
+  partners: Partner[];
+  /** Đã kết nối DNSE: không hiện lời mời mở tài khoản */
+  connected: boolean;
+  /** Chỉ admin: hiện phần kết nối, đồng bộ danh mục DNSE (người dùng khác chờ đối tác có OAuth) */
+  can_connect: boolean;
 }

@@ -175,7 +175,9 @@ class AccessPolicy:
         what = f"Chương {chapter} của khóa học" if feature == COURSE else FEATURES.get(feature, feature)
         pool = list(enabled if enabled is not None else self.plans.values())
         names = [p.name for p in self.unlocking_plans(feature, chapter, pool)]
-        if not names or len(names) == len(pool):   # gói nào cũng mở được: không cần kể tên
+        if not names:   # không gói nào đang bán mở được (Kết nối DNSE tạm chỉ admin, #19): không gợi ý mua gói
+            return f"{what} tạm thời chỉ dành cho admin."
+        if len(names) == len(pool):   # gói nào cũng mở được: không cần kể tên
             return f"{what} cần một gói dịch vụ."
         return f"{what} cần {names[0] if len(names) == 1 else ', '.join(names[:-1]) + ' hoặc ' + names[-1]}."
 

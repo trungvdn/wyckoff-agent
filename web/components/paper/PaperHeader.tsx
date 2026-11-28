@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { GuideVideoButton } from "./GuideVideo";
+import { PaperRealAccountLink } from "@/components/referral/RealAccountEntry";
+import type { PartnersInfo } from "@/lib/types";
 import { PaperAccountPicker } from "./PaperAccount";
 import { paperTabOf } from "./PaperTabShell";
 
@@ -34,7 +36,8 @@ export function usePaperHeader(title: string | null, help: string | null, onRese
   useEffect(() => () => set?.({ onReset: null }), [set]);
 }
 
-export function PaperHeader({ trial, children }: { trial: boolean; children: ReactNode }) {
+/** `partners`: đối tác mở tài khoản thật (#87) server đã tải; null khi chơi thử, đã kết nối DNSE hoặc lỗi. */
+export function PaperHeader({ trial, partners, children }: { trial: boolean; partners: PartnersInfo | null; children: ReactNode }) {
   const [info, setInfo] = useState<HeaderInfo>(EMPTY);
   const [set] = useState(() => (patch: Partial<HeaderInfo>) => setInfo((cur) => ({ ...cur, ...patch })));
   const title = info.title ?? "Đầu tư giả lập";
@@ -64,9 +67,14 @@ export function PaperHeader({ trial, children }: { trial: boolean; children: Rea
           // Bảng giá là dữ liệu thị trường chung, không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để hàng tiêu đề
           // và hàng tab không nhảy 8px; vẫn mount nên quay về tab khác không phải tải lại danh sách
           const onBoard = paperTabOf(pathname) === "board";
+          // Link Mở tài khoản thật (#87) bên trái ô chọn, hiện ở mọi tab kể cả Bảng giá
           return (
-            <div inert={onBoard} aria-hidden={onBoard || undefined} className={cx("contents", onBoard && "[&>*]:invisible")}>
-              <PaperAccountPicker action={reset} />
+            // min-h-11: cao bằng nút Đặt lại vốn (vẽ sau ở client) để hàng tab không bị đẩy xuống khi nút về
+            <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-3 gap-y-2">
+              <PaperRealAccountLink initial={partners} />
+              <div inert={onBoard} aria-hidden={onBoard || undefined} className={cx("contents", onBoard && "[&>*]:invisible")}>
+                <PaperAccountPicker action={reset} />
+              </div>
             </div>
           );
         })()}

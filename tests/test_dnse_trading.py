@@ -178,9 +178,11 @@ def test_token_het_han_sau_8_gio_va_nhat_ky_tach_nguoi_dung(db):
 
 # ------------------------------------------------------------------ route
 
-def app_client(tmp_path, db_url, monkeypatch, *, trading: bool = True, base: str = BASE, live: bool = False):
+def app_client(tmp_path, db_url, monkeypatch, *, trading: bool = True, base: str = BASE, live: bool = False,
+               plans_path: str | None = None):
     monkeypatch.setenv("WYCKOFF_DATA_KEY", new_key())
-    c, mailer = make(tmp_path, db_url, dnse_base_url=base, dnse_trading=trading, dnse_trading_live=live)
+    c, mailer = make(tmp_path, db_url, dnse_base_url=base, dnse_trading=trading, dnse_trading_live=live,
+                     plans_path=plans_path)
     fake = FakeBroker()
     if base != BASE:   # máy chủ không phải Sandbox: FakeBroker vẫn trả lời như cũ
         fake_send = fake.send
@@ -290,7 +292,8 @@ def test_dnse_tu_choi_token_thi_xin_otp_lai(tmp_path, db_url, monkeypatch):
 
 
 def test_chi_admin_dat_lenh(tmp_path, db_url, monkeypatch):
-    c, mailer, fake = app_client(tmp_path, db_url, monkeypatch)
+    from tests.test_dnse import plans_with_broker   # người dùng thường có `broker` vẫn không đặt lệnh được
+    c, mailer, fake = app_client(tmp_path, db_url, monkeypatch, plans_path=plans_with_broker(tmp_path))
     new_user(c, mailer, "lan@vidu.vn")
     give_plan(c, "lan@vidu.vn", "month")
     agree(c)

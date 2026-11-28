@@ -7,6 +7,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, typ
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
+import { SidebarRealAccount } from "@/components/referral/RealAccountEntry";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { cx } from "@/components/ui/Card";
 import { getContests, getSession, getSubscription } from "@/lib/api";
@@ -313,7 +314,11 @@ export function Sidebar() {
             </Link>
           </>
         ) : (
-          <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
+          <>
+            {/* Mở tài khoản thật (#87): ẩn khi admin tắt link giới thiệu hoặc đã kết nối DNSE */}
+            <SidebarRealAccount active={trial === false} tip={(label) => <DockTip>{label}</DockTip>} />
+            <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
+          </>
         )}
       </div>
       </div>
