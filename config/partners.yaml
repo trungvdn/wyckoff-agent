@@ -5,7 +5,8 @@
 # Mỗi đối tác:
 #   code         mã trong đường dẫn /api/partners/go/<code>, chữ thường không dấu
 #   name         tên hiển thị; danh sách xếp theo tên
-#   description  một dòng mô tả do đối tác cung cấp (không quảng cáo, không so sánh)
+#   description  một dòng mô tả. Đang thử mô tả có ưu điểm từ 28/11/2026 (tạm tắt trung lập, docs/referral.md#nguyên-tắc);
+#                quay lại dòng trung lập: "eKYC trực tuyến trên trang của <CTCK>."
 #   network      accesstrade | adpia | direct
 #   url          link mở tài khoản, phải là https; {sub_id} là chỗ gắn mã theo dõi ngẫu nhiên (không có thì không gắn)
 #   enabled      false để ẩn riêng đối tác này
@@ -17,7 +18,7 @@ referral:
 partners:
   - code: dnse
     name: DNSE
-    description: eKYC trực tuyến trên trang của DNSE.
+    description: "Miễn phí giao dịch trọn đời · Đồng bộ dữ liệu giá với app."
     network: direct
     # Link tạm. Thay bằng link có mã đối tác thật, ví dụ https://.../?sub_id={sub_id}
     url: https://dnse.com.vn
@@ -25,7 +26,7 @@ partners:
     syncs: true
   - code: vps
     name: Công ty Cổ phần Chứng khoán VPS
-    description: eKYC trực tuyến trên trang của VPS.
+    description: "Thị phần #1 Việt Nam · Mở eKYC trực tuyến 3 phút."   # ngoặc kép: " #" không ngoặc là chú thích YAML
     network: direct
     url: https://www.vps.com.vn/
     enabled: true

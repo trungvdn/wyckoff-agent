@@ -6,7 +6,7 @@ Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định
 
 ## Nguyên tắc
 
-- **Trung lập:** đối tác xếp theo tên, không có chữ "tốt nhất", "nên chọn". Không gắn lời mời mở tài khoản vào kết quả phân tích mã hay lãi lỗ giả lập (không có câu kiểu "Bạn lãi 18%, mở tài khoản thật ngay"). Cùng tinh thần bất biến 6: không khuyến nghị.
+- **Trung lập** (tạm tắt phần mô tả từ 28/11/2026: người dùng thử mô tả có ưu điểm như "Thị phần #1", "eKYC 3 phút", "Miễn phí giao dịch trọn đời" trong `config/partners.yaml`; thứ tự theo tên giữ nguyên; bật lại bằng cách đổi `description` về dòng trung lập): đối tác xếp theo tên, không có chữ "tốt nhất", "nên chọn". Không gắn lời mời mở tài khoản vào kết quả phân tích mã hay lãi lỗ giả lập (không có câu kiểu "Bạn lãi 18%, mở tài khoản thật ngay"). Cùng tinh thần bất biến 6: không khuyến nghị.
 - **Công bố hoa hồng:** hộp có câu "Wyckoff Agent nhận hoa hồng khi bạn mở tài khoản qua các link này" (dòng cuối hộp từ 28/11/2026).
 - **Không gửi dữ liệu cá nhân:** mã theo dõi gắn vào link (sub ID) là token ngẫu nhiên, không phải email, tên đăng nhập hay `user_key`. Không đưa dữ liệu cá nhân vào tham số URL.
 - **eKYC ở phía CTCK:** link mở trang eKYC của CTCK trong tab mới; chụp CCCD, nhận diện khuôn mặt diễn ra hoàn toàn ở đó. Server của ứng dụng không nhận ảnh CCCD hay dữ liệu sinh trắc học.

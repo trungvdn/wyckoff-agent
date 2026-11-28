@@ -1,8 +1,9 @@
 "use client";
 
 // Hộp Chuyển sang tài khoản thật (#87, docs/referral.md#giao-diện), bố cục theo thiết kế gốc: hai cột Đã có tài khoản
-// (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC). Trung lập: đối tác xếp theo tên (API
-// đã xếp), không có chữ "tốt nhất", "nên chọn"; công bố hoa hồng ở dòng cuối hộp. Nút mở `/api/partners/go/<mã>` ở tab mới: server
+// (Kết nối DNSE) và Chưa có tài khoản (đối tác eKYC). Đối tác xếp theo tên (API đã xếp);
+// mô tả lấy từ config/partners.yaml (đang thử mô tả có ưu điểm, tạm tắt trung lập, docs/referral.md#nguyên-tắc); công bố
+// hoa hồng ở dòng cuối hộp. Nút mở `/api/partners/go/<mã>` ở tab mới: server
 // ghi lượt bấm rồi chuyển hướng tới cổng đăng ký của CTCK, link thật không nằm trong trang.
 // Cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`): người dùng khác chưa
 // kết nối được cho tới khi có đối tác cung cấp OAuth (#47, #91), nên cột trái của họ là thông tin mở tài khoản bằng CCCD.
@@ -93,11 +94,22 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
           )}
 
           <section aria-labelledby="real-account-new" className={PANEL}>
-            <h3 id="real-account-new" className="m-0 text-sm font-semibold">Chưa có tài khoản: mở tài khoản eKYC</h3>
-            <ul className="m-0 flex list-none flex-col p-0">
+            <h3 id="real-account-new" className="m-0 text-sm font-semibold">Chọn công ty chứng khoán</h3>
+            <ul className="m-0 flex list-none flex-col gap-3 p-0">
               {partners.map((p) => (
-                <li key={p.code} className="flex flex-wrap items-center gap-3 border-b border-line py-3 first:pt-1 last:border-b-0 last:pb-1">
-                  <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-lg bg-raised text-sm font-semibold text-fg-2">
+                // Mỗi công ty một thẻ con: nền tối hơn thẻ cột, viền sáng lên khi rê chuột
+                <li
+                  key={p.code}
+                  className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg/60 p-3.5 transition-colors hover:border-pos/40 hover:bg-raised/60"
+                >
+                  {/* Ô chữ cái: công ty đồng bộ được danh mục (`syncs`, hiện là DNSE) nhấn màu xanh, công ty khác nền trầm */}
+                  <span
+                    aria-hidden="true"
+                    className={cx(
+                      "grid size-10 shrink-0 place-items-center rounded-lg border text-sm font-semibold",
+                      p.syncs ? "border-pos/30 bg-pos/15 text-pos" : "border-line-strong bg-fg/5 text-fg",
+                    )}
+                  >
                     {/* Chưa có logo: chữ đầu của mã (tên thường bắt đầu bằng "Công ty…") */}
                     {p.code.slice(0, 1).toUpperCase()}
                   </span>
