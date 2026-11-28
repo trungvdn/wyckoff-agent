@@ -1,5 +1,6 @@
 "use client";
 
+import { QuickSearch } from "@/components/search/QuickSearch";
 import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
@@ -137,11 +138,19 @@ export function Sidebar() {
   return (
     <aside
       className={cx(
-        "flex flex-col gap-3 border-line bg-sunken p-4 sm:px-7 sm:pt-6 sm:pb-0",
-        // Dock kính nổi: tách khỏi mép màn hình, bo tròn, nền bán trong suốt
-        "xl:sticky xl:top-3 xl:z-30 xl:m-3 xl:mr-0 xl:h-[calc(100dvh-1.5rem)] xl:w-60 xl:flex-none xl:gap-5 xl:self-start xl:rounded-2xl xl:border xl:border-glass-edge xl:bg-surface/80 xl:px-3 xl:pt-4 xl:pb-3 xl:shadow-2xl xl:shadow-black/30 xl:backdrop-blur-xl",
-        "xl:transition-[width,padding]", EASE,
-        "xl:dock-collapsed:w-16 xl:dock-collapsed:px-2.5",
+        // Khung ngoài giữ chiều cao cố định để ghim theo cuộn; dock thu gọn bên trong tự ôm nội dung và nằm giữa
+        "xl:pointer-events-none xl:sticky xl:top-3 xl:z-30 xl:m-3 xl:mr-0 xl:flex xl:h-[calc(100dvh-1.5rem)] xl:w-60 xl:flex-none xl:self-start",
+        "xl:transition-[width]", EASE,
+        "xl:dock-collapsed:w-16",
+      )}
+    >
+    <div
+      className={cx(
+        "flex flex-col gap-3 border-line bg-sunken p-4 max-xl:w-full sm:px-7 sm:pt-6 sm:pb-0",
+        // Dock kính nổi toàn chiều cao: logo ở đỉnh, tìm nhanh, menu, tài khoản ở đáy
+        "xl:pointer-events-auto xl:h-full xl:w-full xl:gap-5 xl:rounded-2xl xl:border xl:border-glass-edge xl:bg-surface/80 xl:px-3 xl:pt-4 xl:pb-3 xl:shadow-2xl xl:shadow-black/30 xl:backdrop-blur-xl",
+        "xl:transition-[padding]", EASE,
+        "xl:dock-collapsed:gap-2 xl:dock-collapsed:px-2.5",
       )}
     >
       <a
@@ -150,7 +159,7 @@ export function Sidebar() {
       >
         {symbol ? "Bỏ qua tới ô hỏi agent" : "Bỏ qua tới nội dung"}
       </a>
-      <div className="flex items-center justify-between gap-3 xl:gap-1 xl:dock-collapsed:flex-col xl:dock-collapsed:gap-2">
+      <div className="flex shrink-0 items-center justify-between gap-3 xl:gap-1 xl:dock-collapsed:flex-col xl:dock-collapsed:gap-2">
         <Link href="/" className="flex min-h-11 min-w-0 items-center gap-2.5 rounded-md text-pos xl:px-1.5 xl:dock-collapsed:px-0" aria-label="Wyckoff Agent – trang chủ">
           <svg className="flex-none" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <polyline points="3 17 9 11 13 15 21 7" />
@@ -174,11 +183,13 @@ export function Sidebar() {
         </button>
         {trial ? <TrialAuthLinks className="xl:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
+      {!trial && <QuickSearch />}
+      <div className="contents xl:flex xl:min-h-0 xl:flex-1 xl:flex-col xl:gap-5 xl:dock-collapsed:gap-2">
       <nav
         ref={nav}
         aria-label="Trang"
         data-pill={pill.box?.shown ? "on" : undefined}
-        className={cx("relative grid gap-1 xl:max-w-none xl:grid-cols-1", trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+        className={cx("relative grid gap-1 xl:min-h-0 xl:max-w-none xl:flex-1 xl:flex-col xl:justify-center-safe xl:dock-collapsed:justify-start xl:gap-1.5 xl:flex xl:grid-cols-1 xl:dock-expanded:overflow-y-auto",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
       >
         <span
           aria-hidden="true"
@@ -283,7 +294,7 @@ export function Sidebar() {
         </NavItem>
         </>}
       </nav>
-      <div className="mt-auto border-t border-line/70 pt-3 max-xl:hidden">
+      <div className="mt-auto shrink-0 border-t border-line/70 pt-3 max-xl:hidden xl:dock-collapsed:pt-2">
         {trial ? (
           <>
             <div className="flex flex-col gap-3 rounded-xl border border-line bg-surface/60 p-3 xl:dock-collapsed:hidden">
@@ -305,6 +316,8 @@ export function Sidebar() {
           <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
         )}
       </div>
+      </div>
+    </div>
     </aside>
   );
 }
