@@ -1,0 +1,123 @@
+"""Thẻ 4 chỉ số trên Bảng giá (#85): gộp nến phút, tham chiếu, độ rộng, đệm và lùi phiên; nguồn giả, không gọi mạng."""
+from __future__ import annotations
+
+from datetime import date, datetime, time, timedelta
+
+from tests.test_accounts import make, new_user
+from tests.test_paper_board import seed
+from wyckoff.market_indices import IndexIntraday, breadth, buckets, indices_view, session_day
+from wyckoff.paper.calendar import TZ
+from wyckoff.paper.matching import MinuteBar
+
+DAY = date(2026, 11, 27)          # thứ Sáu
+LIVE = datetime.combine(DAY, time(10, 2), TZ)
+AFTER = datetime.combine(DAY, time(16, 0), TZ)
+
+
+def bar(day: date, hh: int, mm: int, close: float, vol: int = 100) -> MinuteBar:
+    return MinuteBar(datetime.combine(day, time(hh, mm), TZ), close, close, close, close, vol)
+
+
+class Source:
+    def __init__(self, days: dict[date, list[MinuteBar]] | None = None, fail: bool = False) -> None:
+        self.days = days if days is not None else {DAY: [bar(DAY, 9, 15, 1650.0, 1000), bar(DAY, 9, 16, 1652.5, 200),
+                                                        bar(DAY, 9, 21, 1648.0, 300)]}
+        self.fail, self.calls, self.ref_calls = fail, [], 0
+
+    def minutes(self, sym: str, day: date) -> list[MinuteBar]:
+        self.calls.append((sym, day))
+        if self.fail:
+            raise RuntimeError("DNSE lỗi")
+        return list(self.days.get(day, []))
+
+    def ref(self, sym: str, day: date) -> float | None:
+        self.ref_calls += 1
+        return 1640.0
+
+
+def test_gop_nen_5_phut():
+    pts = buckets([bar(DAY, 9, 15, 1.0, 10), bar(DAY, 9, 19, 2.0, 5), bar(DAY, 9, 20, 3.0, 1)])
+    assert pts == [{"t": "09:15", "close": 2.0, "volume": 15}, {"t": "09:20", "close": 3.0, "volume": 1}]
+
+
+def test_phien_ve():
+    assert session_day(datetime.combine(DAY, time(8, 59), TZ)) == date(2026, 11, 26)
+    assert session_day(LIVE) == DAY
+    assert session_day(datetime.combine(date(2026, 11, 29), time(10), TZ)) == DAY        # Chủ nhật -> thứ Sáu
+
+
+def test_do_rong_tran_san_va_phien():
+    rows = [{"session": "d", "price": 10.7, "ref": 10.0, "ceiling": 10.7, "floor": 9.3, "volume": 100},
+            {"session": "d", "price": 10.2, "ref": 10.0, "ceiling": 10.7, "floor": 9.3, "volume": 0},
+            {"session": "d", "price": 10.0, "ref": 10.0, "ceiling": 10.7, "floor": 9.3, "volume": 10},
+            {"session": "d", "price": 9.3, "ref": 10.0, "ceiling": 10.7, "floor": 9.3, "volume": 10},
+            {"session": "cu", "price": 9.5, "ref": 10.0, "ceiling": 10.7, "floor": 9.3, "volume": 10}]
+    b = breadth(rows, "d")
+    assert (b["advances"], b["ceilings"], b["unchanged"], b["declines"], b["floors"]) == (2, 1, 1, 1, 1)
+    assert b["value"] == 10.7 * 1000 * 100 + 10.0 * 1000 * 10 + 9.3 * 1000 * 10
+
+
+def test_dem_trong_phien_va_giu_sau_phien():
+    src = Source()
+    idx = IndexIntraday(src.minutes, src.ref)
+    day, data = idx.series(LIVE)
+    assert day == DAY and len(src.calls) == 4 and {s for s, _ in src.calls} == {"VNINDEX", "VN30", "HNX30", "HNX"}
+    idx.series(LIVE + timedelta(seconds=30))
+    assert len(src.calls) == 4                                   # còn trong TTL
+    idx.series(LIVE + timedelta(seconds=90))
+    assert len(src.calls) == 8 and src.ref_calls == 4            # tải lại nến, tham chiếu đã đệm
+    idx.series(AFTER)
+    idx.series(AFTER + timedelta(hours=1))
+    assert len(src.calls) == 12                                  # phiên đã đóng: giữ luôn
+
+
+def test_dnse_loi_tra_so_cu_kem_stale():
+    src = Source()
+    idx = IndexIntraday(src.minutes, src.ref)
+    idx.series(LIVE)
+    src.fail = True
+    _, data = idx.series(LIVE + timedelta(minutes=5))
+    entry, stale = data["VNINDEX"]
+    assert stale and entry is not None and entry.points[-1]["close"] == 1648.0
+
+
+def test_hom_nay_chua_co_nen_thi_lui_phien():
+    prev = date(2026, 11, 26)
+    src = Source({prev: [bar(prev, 14, 45, 1640.0)]})
+    day, data = IndexIntraday(src.minutes, src.ref).series(LIVE)
+    assert day == prev and data["VN30"][0].points[0]["close"] == 1640.0
+
+
+def test_view_so_va_do_rong_theo_ro(tmp_path):
+    seed(tmp_path)
+    from wyckoff.paper.board import board
+    b = board(tmp_path, ["HPG", "PVS", "OLD"], {"HPG": "HOSE", "PVS": "HNX", "OLD": "HOSE"})
+    src = Source()
+    out = indices_view(IndexIntraday(src.minutes, src.ref), b, {"vn30": ["HPG"], "hnx30": ["PVS"]}, AFTER)
+    items = {x["id"]: x for x in out["indices"]}
+    assert out["session_status"] == "closed" and [x["id"] for x in out["indices"]] == ["VNINDEX", "VN30", "HNX30",
+                                                                                        "HNXINDEX"]
+    vn = items["VNINDEX"]
+    assert (vn["ref_index"], vn["current_index"], vn["change"], vn["change_pct"]) == (1640.0, 1648.0, 8.0, 0.49)
+    assert vn["total_volume"] == 1500 and [p["t"] for p in vn["points"]] == ["09:15", "09:20"]
+    assert vn["breadth"]["ceilings"] == 1 and vn["breadth"]["advances"] == 1          # OLD phiên cũ không đếm
+    assert vn["total_value"] == round(28.85 * 1000 * 14_858_100)
+    assert items["HNX30"]["breadth"]["declines"] == 1 and items["HNXINDEX"]["group"] == "hnx"
+    assert items["VN30"]["group"] == "vn30" and items["VNINDEX"]["group"] == "hose"
+    mon = date(2026, 11, 30)
+    src.days[mon] = [bar(mon, 9, 15, 1660.0)]
+    live = indices_view(IndexIntraday(src.minutes, src.ref), b, {}, datetime.combine(mon, time(10), TZ))
+    assert live["session_status"] == "live" and live["indices"][0]["total_value"] is None   # bảng giá phiên cũ hơn
+
+
+def test_api_dung_nguon_gia(tmp_path, db_url):
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    src = Source()
+    c.app.state.index_intraday = IndexIntraday(src.minutes, src.ref)
+    c.app.state.paper_clock = lambda: AFTER
+    new_user(c, mailer, "lan@vidu.vn")
+    body = c.get("/api/market/indices-intraday").json()
+    assert body["session_day"] == "2026-11-27" and len(body["indices"]) == 4
+    assert body["indices"][0]["current_index"] == 1648.0

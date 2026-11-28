@@ -3,12 +3,14 @@
 // Tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#bảng-giá): bảng điện 2 tầng tiêu đề từ /api/paper/board
 // (wyckoff/paper/board.py), lọc nhóm ở server, tìm mã / tên công ty ở trình duyệt.
 // Nhóm cột: Cơ bản (CK, Trần, Sàn, TC) | Bên mua (3 mức) | Khớp lệnh | Bên bán (3 mức) | Thống kê & ĐTNN.
+// Trên cùng là 4 thẻ chỉ số (IndexCards), bấm tên chỉ số đặt nhóm lọc của bảng.
 // Giá theo bảng điện (`25.45`, money.md), màu theo `state` / `price_state` do server trả: tím trần, xanh lơ sàn, vàng
 // tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
 // giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { IndexCards } from "./IndexCards";
 import { getPaperBoard } from "@/lib/api";
 import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
@@ -118,6 +120,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
 
   return (
     <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
+      <IndexCards group={group} onPick={setGroup} />
       <Card labelledBy="paper-board-h" className="sm:px-4">
         <CardHeader>
           <span className="flex flex-col gap-0.5">

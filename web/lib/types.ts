@@ -2182,6 +2182,33 @@ export interface PaperBoard {
   as_of: string;
 }
 
+/** Một thẻ chỉ số trên tab Bảng giá (`/api/market/indices-intraday`, wyckoff/market_indices.py). */
+export interface MarketIndexCard {
+  id: "VNINDEX" | "VN30" | "HNX30" | "HNXINDEX";
+  group: PaperBoardGroup;            // nhóm lọc Bảng giá khi bấm tên chỉ số
+  ref_index: number | null;          // đóng cửa phiên trước
+  current_index: number | null;
+  change: number | null;
+  change_pct: number | null;
+  total_volume: number | null;       // cổ phiếu, theo DNSE
+  total_value: number | null;        // đồng, ước tính từ giá cuối phiên các mã trong rổ; null khi khác phiên
+  value_estimated: boolean;
+  breadth: { advances: number; ceilings: number; unchanged: number; declines: number; floors: number };
+  breadth_session: string | null;
+  breadth_basket: string;
+  session_status: "live" | "closed";
+  stale: boolean;
+  points: { t: string; index: number; volume: number }[];   // t: "HH:MM" đầu khung `bucket_minutes` phút
+}
+
+export interface MarketIndices {
+  session_day: string;
+  session_status: "live" | "closed";
+  bucket_minutes: number;
+  as_of: string;
+  indices: MarketIndexCard[];
+}
+
 export interface PaperChartData {
   symbol: string;
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[];

@@ -605,6 +605,34 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
   Bên bán thì điền luôn giá đó vào ô Giá (lệnh LO), chiều lệnh giữ nguyên (không gợi ý mua hay bán). Tab giữ sống
   (`useSendToOrder` trong `PaperTabShell`), URL thêm `?ma=<mã>` (và `&gia=<giá>`) để nút Back và tải lại trang vẫn đúng.
 
+### Thẻ chỉ số
+
+Cụm 4 thẻ VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026). Route `GET /api/market/indices-intraday`
+(không theo tài khoản, người chơi thử gọi được), tính ở `wyckoff/market_indices.py`; giao diện
+`web/components/paper/IndexCards.tsx`.
+
+- **Đường điểm và khối lượng:** nến 1 phút DNSE `/price/ohlc` với `type=INDEX` (`dnse_minutes(kind="INDEX")`; HNXINDEX
+  gửi mã `HNX`, gửi `HNXINDEX` thì DNSE báo `invalid symbol`), gộp thành nến 5 phút. VNINDEX, VN30 bắt đầu 09:15 (ATO),
+  HNX30, HNX từ 09:00; nến cuối 14:45. Trục giờ 09:00–15:00 bỏ giờ nghỉ trưa. Điểm tham chiếu là đóng cửa phiên trước
+  từ nến ngày DNSE. Khối lượng là số của DNSE, thấp hơn số của sàn khoảng 7% ([data-source.md](data-source.md)).
+- **Phiên vẽ:** hôm nay từ 09:00 nếu là ngày giao dịch, còn lại phiên liền trước; hôm nay chưa có nến nào (nghỉ lễ chưa
+  có trong `config/holidays.yaml`) thì lùi về phiên trước. `session_status` là `live` trong 09:00–15:00, còn lại
+  `closed`.
+- **Đệm dùng chung:** trong phiên tải lại sau 60 giây (4 chỉ số, 4 lần gọi mỗi phút dù bao nhiêu người xem), tải sau
+  15:05 thì giữ tới phiên sau; tham chiếu đệm theo ngày. DNSE lỗi thì trả số cũ, `stale` (thẻ ghi "Chưa cập nhật").
+  Giao diện tự tải lại 30 giây một lần khi đang trong phiên và tab đang hiện.
+- **Độ rộng thị trường** (tăng, trong đó trần; đứng; giảm, trong đó sàn) đếm trên dòng của Bảng giá (`board()`, giá cuối
+  phiên trong `cache/`): VNINDEX đếm mã HOSE, HNXINDEX mã HNX, VN30 rổ `margin_symbols`, HNX30 rổ `hnx30_symbols` của
+  `config/paper.yaml` (rổ lúc soạn, chưa đối chiếu HNX). Trong phiên độ rộng vẫn là của phiên trước; chú thích dưới
+  cụm thẻ ghi phiên đó.
+- **Giá trị giao dịch** là ước tính (`≈ … tỷ`): tổng đóng cửa × khối lượng các mã trong rổ, giá đã điều chỉnh nên có
+  thể lệch số của sàn; DNSE không trả giá trị của chỉ số. Chỉ có khi phiên của bảng giá trùng phiên của đường điểm,
+  còn lại `—`.
+- **Lọc nhanh:** bấm tên chỉ số đặt nhóm của Bảng giá: VNINDEX → HOSE, VN30 → VN30, HNX30 và HNXINDEX → HNX.
+- Số theo `web/lib/format.ts`: điểm kiểu Việt Nam `1.653,90`, thay đổi `+24,22 (+1,49%)` (`fmtSignedDec2`, `fmtPct2`),
+  khối lượng `579,2 tr CP`, giá trị `≈ 9.166,69 tỷ` (`fmtCompactVnd` chữ thường theo yêu cầu). Thẻ giữ chiều cao cố
+  định khi đang tải và khi lỗi.
+
 ## Tài sản
 
 Tab thứ tư (28/11/2026), cũng có mục con ở menu trái; giữ sống cùng ba tab kia (`PaperTabShell`), bản cache theo kỳ đang

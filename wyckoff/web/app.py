@@ -72,6 +72,8 @@ from wyckoff import fundamentals
 from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
+from wyckoff.data.dnse_ohlc import dnse_ohlcv
+from wyckoff.market_indices import IndexIntraday, indices_view
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
@@ -128,7 +130,7 @@ MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
 TRIAL_START_PATH = "/api/trial/start"
 TRIAL_PREFIXES = ("/api/paper",)
-TRIAL_READ = frozenset({"/api/market", "/api/macro", "/api/symbols"})
+TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/macro", "/api/symbols"})
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
 STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # tab Thông tin của Đầu tư giả lập
 TRIAL_LIMITED = "trial_limited"
@@ -2200,6 +2202,31 @@ def create_app(settings: Settings | None = None,
                 "WYCKOFF_DNSE_MD_BASE_URL": settings.dnse_md_base_url})
         fetch: MinuteSource = app.state.paper_minutes
         return fetch(sym, day)
+
+    # Thẻ 4 chỉ số trên Bảng giá (#85, docs/paper-trading.md#thẻ-chỉ-số): nến phút chỉ số DNSE, đệm dùng chung mọi
+    # người dùng; độ rộng thị trường đếm trên giá cuối phiên trong cache/
+    app.state.index_intraday = None    # test thay IndexIntraday với nguồn giả, không gọi mạng
+
+    def index_intraday() -> IndexIntraday:
+        if app.state.index_intraday is None:
+            env = {"WYCKOFF_DNSE_MD_API_KEY": settings.dnse_md_api_key,
+                   "WYCKOFF_DNSE_MD_API_SECRET": settings.dnse_md_api_secret,
+                   "WYCKOFF_DNSE_MD_BASE_URL": settings.dnse_md_base_url}
+            daily = dnse_ohlcv("INDEX", environ=env)
+
+            def prev_close(sym: str, day: date) -> float | None:
+                df = daily(sym, (day - timedelta(days=20)).isoformat(), day.isoformat())
+                prior = df[df["time"].dt.date < day]
+                return float(prior["close"].iloc[-1]) if not prior.empty else None
+
+            app.state.index_intraday = IndexIntraday(dnse_minutes(environ=env, kind="INDEX"), prev_close,
+                                                     paper_holidays)
+        return app.state.index_intraday
+
+    @app.get("/api/market/indices-intraday")
+    def market_indices_intraday() -> dict[str, Any]:
+        return indices_view(index_intraday(), paper_board_source(),
+                            {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols}, paper_clock())
 
     def tape_symbols() -> set[str]:
         """Mã lưu lệnh khớp cả phiên (#89): cấu hình, mã đang giữ và có lệnh chờ trong tài khoản giả lập."""

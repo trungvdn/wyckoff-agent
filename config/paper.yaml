@@ -15,3 +15,7 @@ tape_symbols: [ACB, BCM, BID, BVH, CTG, FPT, GAS, GVR, HDB, HPG, LPB, MBB, MSN, 
 # Bảng giá (docs/paper-trading.md#bảng-giá): nghe thêm 3 bước giá và nước ngoài cả phiên cho tape_symbols và mã
 # đang giữ, lưu ảnh chụp cuối phiên để mọi người dùng thấy sau khi đóng cửa.
 board_depth: true
+# Thẻ chỉ số trên Bảng giá: rổ HNX30 để đếm độ rộng thị trường của thẻ HNX30. Rổ lúc soạn (28/11/2026, theo hiểu
+# biết, chưa đối chiếu HNX): sửa khi rổ đổi.
+hnx30_symbols: [BVS, CAP, CEO, DHT, DTD, DVM, DXP, HUT, IDC, IDV, L14, L18, LAS, LHC, MBS,
+                NTP, NVB, PLC, PSI, PVB, PVC, PVI, PVS, SHS, SLS, TIG, TMB, TNG, VC3, VCS]
