@@ -4,12 +4,12 @@ from __future__ import annotations
 
 import os
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
 from tests.test_accounts import make, new_user
-from wyckoff.partners import (DEFAULT_PARTNERS_PATH, PartnerCatalog, PartnerConfigError, ReferralStore, new_token,
+from wyckoff.partners import (BANNER_MIN_FILLED_ORDERS, BANNER_SNOOZE_DAYS, DEFAULT_PARTNERS_PATH, PartnerCatalog, PartnerConfigError, ReferralStore, new_token,
                               parse_partners)
 
 NOW = datetime(2026, 11, 28, 10, 0)
@@ -38,7 +38,7 @@ partners:
 
 
 def test_config_mac_dinh_doc_duoc():
-    assert [p.code for p in PartnerCatalog(DEFAULT_PARTNERS_PATH).partners()] == ["dnse"]
+    assert [p.code for p in PartnerCatalog(DEFAULT_PARTNERS_PATH).partners()] == ["vps", "dnse"]
 
 
 def test_xep_theo_ten_bo_doi_tac_tat_va_tat_toan_bo():
@@ -102,7 +102,7 @@ def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
     body = c.get("/api/partners").json()
     assert body == {"partners": [{"code": "dnse", "name": "DNSE", "description": "", "syncs": True},
                                  {"code": "vps", "name": "VPS", "description": "", "syncs": False}],
-                    "connected": False, "can_connect": False}         # chỉ admin thấy phần kết nối DNSE
+                    "connected": False, "can_connect": False, "banner": False}   # chỉ admin thấy phần kết nối DNSE
 
     r = c.get("/api/partners/go/dnse", params={"vi-tri": "paper_footer"}, follow_redirects=False)
     assert r.status_code == 302 and r.headers["cache-control"] == "no-store"
@@ -133,3 +133,62 @@ def test_admin_thay_phan_ket_noi(tmp_path, db_url):
     login(c)
     agree(c)
     assert c.get("/api/partners").json()["can_connect"] is True
+
+
+# ------------------------------------------------------------------ banner sau 20 lệnh khớp
+
+def filled_orders(db, user: str, n: int, *, contest: int | None = None) -> None:
+    """`n` lệnh mua HPG khớp trong phiên 23/11/2026 ở tài khoản tập luyện (hoặc tài khoản giải `contest`)."""
+    from datetime import date, time, timedelta
+    from wyckoff.paper.calendar import TZ, load_holidays
+    from wyckoff.paper.matching import MinuteBar
+    from wyckoff.paper.settings import PaperConfig
+    from wyckoff.paper.store import PaperStore
+    day = date(2026, 11, 23)
+    store = PaperStore(db, user, PaperConfig(), load_holidays())
+    if contest is not None:
+        store.open_contest_account(contest, 100_000_000, datetime.combine(day, time(8, 0), TZ))
+        store = store.in_contest(contest, day)
+    for _ in range(n):
+        store.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.10, now=datetime.combine(day, time(8, 30), TZ))
+    t0 = datetime.combine(day, time(9, 15), TZ)
+    bars = [MinuteBar(t0 + timedelta(minutes=i), 27.0, 27.1, 26.9, 27.0, 5_000_000) for i in range(3)]
+    store.settle_session(day, "HPG", bars, now=datetime.combine(day, time(15, 30), TZ))
+
+
+def test_dem_lenh_khop_chi_tai_khoan_tap_luyen(db):
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.settings import PaperConfig
+    from wyckoff.paper.store import PaperStore
+    filled_orders(db, "lan", 3)
+    filled_orders(db, "lan", 2, contest=7)                           # lệnh ở giải đấu không tính
+    store = PaperStore(db, "lan", PaperConfig(), load_holidays())
+    assert store.practice_filled_orders() == 3
+    assert store.for_user("minh").practice_filled_orders() == 0
+
+
+def test_dong_banner_30_ngay(db):
+    now = [NOW]
+    a = ReferralStore(db, "a@vidu.vn", lambda: now[0])
+    assert not a.banner_snoozed()
+    a.dismiss_banner()
+    assert a.banner_snoozed() and not a.for_user("b@vidu.vn").banner_snoozed()
+    now[0] = NOW + timedelta(days=BANNER_SNOOZE_DAYS - 1)
+    assert a.banner_snoozed()
+    now[0] = NOW + timedelta(days=BANNER_SNOOZE_DAYS)
+    assert not a.banner_snoozed()
+
+
+def test_api_banner_sau_20_lenh_khop(tmp_path, db_url):
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    new_user(c, mailer, "lan@vidu.vn")
+    db = c.app.state.billing.db
+    filled_orders(db, "lan@vidu.vn", BANNER_MIN_FILLED_ORDERS - 1)
+    assert c.get("/api/partners").json()["banner"] is False
+    filled_orders(db, "lan@vidu.vn", 1)
+    assert c.get("/api/partners").json()["banner"] is True
+    assert c.post("/api/partners/banner/dismiss").status_code == 204
+    assert c.get("/api/partners").json()["banner"] is False
+    assert c.get("/api/partners/go/dnse", params={"vi-tri": "paper_banner"}, follow_redirects=False).status_code == 302

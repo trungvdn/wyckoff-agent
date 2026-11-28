@@ -79,7 +79,7 @@ from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
 from wyckoff.paper.settings import load_paper_config
 from wyckoff.paper.store import PaperStore
-from wyckoff.partners import PartnerCatalog, Placement, ReferralStore
+from wyckoff.partners import BANNER_MIN_FILLED_ORDERS, PartnerCatalog, Placement, ReferralStore
 from wyckoff.contest_awards import ContestAwards
 from wyckoff.contests import ContestStore, load_contest_config, load_rules
 from wyckoff.share_cards import ShareStore
@@ -1534,8 +1534,22 @@ def create_app(settings: Settings | None = None,
     def partners() -> dict[str, Any]:
         """Đối tác đang bật (không có link), xếp theo tên; `connected`: đã kết nối DNSE thì giao diện ẩn lời mời.
         `can_connect`: hạng có tính năng `broker` (hiện chỉ admin, người dùng khác chờ đối tác có OAuth, #47, #91)."""
-        return {"partners": [p.public() for p in partner_catalog.partners()],
-                "connected": my_broker().link() is not None, "can_connect": access.allows(current_user(), "broker")}
+        user = current_user()
+        connected = my_broker().link() is not None
+        listed = [p.public() for p in partner_catalog.partners()]
+        return {"partners": listed, "connected": connected, "can_connect": access.allows(user, "broker"),
+                "banner": paper_banner(user, connected, bool(listed))}
+
+    def paper_banner(user: str, connected: bool, listed: bool) -> bool:
+        """Banner trên trang Đầu tư giả lập: đủ `BANNER_MIN_FILLED_ORDERS` lệnh khớp ở tài khoản tập luyện, chưa kết
+        nối DNSE, chưa đóng banner trong `BANNER_SNOOZE_DAYS` ngày."""
+        if connected or not listed or referrals.for_user(user).banner_snoozed():
+            return False
+        return papers.for_user(user).practice_filled_orders() >= BANNER_MIN_FILLED_ORDERS
+
+    @app.post("/api/partners/banner/dismiss", status_code=204)
+    def partner_banner_dismiss() -> None:
+        referrals.for_user(current_user()).dismiss_banner()
 
     @app.get("/api/partners/go/{partner}")
     def partner_go(partner: str, placement: Placement = Query(alias="vi-tri")) -> RedirectResponse:

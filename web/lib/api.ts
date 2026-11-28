@@ -1004,3 +1004,8 @@ export function awardContest(code: string) {
 export function getPartners(signal?: AbortSignal) {
   return request<PartnersInfo>(`${base()}/api/partners`, { cache: "no-store", signal });
 }
+
+/** Đóng banner Chuyển sang tài khoản thật (#87): 30 ngày sau mới hiện lại. */
+export function dismissPartnerBanner() {
+  return request<null>(`${base()}/api/partners/banner/dismiss`, { method: "POST" });
+}

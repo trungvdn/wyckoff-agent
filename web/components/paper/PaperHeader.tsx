@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { GuideVideoButton } from "./GuideVideo";
-import { PaperRealAccountLink } from "@/components/referral/RealAccountEntry";
+import { PaperRealAccountBanner, PaperRealAccountLink } from "@/components/referral/RealAccountEntry";
 import type { PartnersInfo } from "@/lib/types";
 import { PaperAccountPicker } from "./PaperAccount";
 import { paperTabOf } from "./PaperTabShell";
@@ -79,6 +79,7 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
           );
         })()}
       </div>
+      {!trial && <PaperRealAccountBanner initial={partners} />}
       {children}
     </SetHeader.Provider>
   );

@@ -11,7 +11,7 @@ from __future__ import annotations
 import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable, Iterator, Literal, get_args
 from urllib.parse import quote
@@ -23,7 +23,7 @@ from wyckoff.db import Conn, Database, sql_step
 DEFAULT_PARTNERS_PATH = Path(__file__).resolve().parents[1] / "config" / "partners.yaml"
 NETWORKS = ("accesstrade", "adpia", "direct")
 # Chỗ đặt nút (`vi-tri`): thêm chỗ mới thì thêm vào đây và docs/referral.md
-Placement = Literal["sidebar", "paper_account", "paper_footer"]
+Placement = Literal["sidebar", "paper_account", "paper_footer", "paper_banner"]
 PLACEMENTS: tuple[str, ...] = get_args(Placement)
 SUB_ID = "{sub_id}"
 
@@ -38,7 +38,15 @@ MIGRATIONS = [
                  placement TEXT NOT NULL,
                  at TEXT NOT NULL)""",
              "CREATE INDEX IF NOT EXISTS referral_clicks_user ON referral_clicks (user_key)"),
+    sql_step(2, "lần đóng banner Chuyển sang tài khoản thật (#87)",
+             """CREATE TABLE IF NOT EXISTS referral_banner (
+                 user_key TEXT PRIMARY KEY,
+                 dismissed_at TEXT NOT NULL)"""),
 ]
+
+# Banner trên trang Đầu tư giả lập: hiện khi tài khoản tập luyện có đủ số lệnh khớp; đóng thì sau số ngày này mới hiện lại
+BANNER_MIN_FILLED_ORDERS = 20
+BANNER_SNOOZE_DAYS = 30
 
 
 class PartnerConfigError(ValueError):
@@ -152,6 +160,18 @@ class ReferralStore:
                       "VALUES (?, ?, ?, ?, ?, ?)",
                       (click.token, self.user, click.partner, click.network, click.placement, click.at))
         return click
+
+    def banner_snoozed(self) -> bool:
+        """Người dùng đã đóng banner trong `BANNER_SNOOZE_DAYS` ngày gần đây."""
+        with self._connect() as c:
+            row = c.execute("SELECT dismissed_at FROM referral_banner WHERE user_key = ?", (self.user,)).fetchone()
+        return bool(row) and self.now() - datetime.fromisoformat(row[0]) < timedelta(days=BANNER_SNOOZE_DAYS)
+
+    def dismiss_banner(self) -> None:
+        at = self.now().isoformat(timespec="seconds")
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO referral_banner (user_key, dismissed_at) VALUES (?, ?) "
+                      "ON CONFLICT (user_key) DO UPDATE SET dismissed_at = excluded.dismissed_at", (self.user, at))
 
     def clicks(self) -> list[Click]:
         """Lượt bấm của chính người dùng, mới trước."""

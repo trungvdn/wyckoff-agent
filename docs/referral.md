@@ -40,21 +40,22 @@ Không hiện banner cho người đã kết nối DNSE.
 
 ## Giao diện
 
-Bước 2, 3 làm ngày 28/11/2026 (nhánh `feat/87-mo-tai-khoan-that`). Thay cho màn hình riêng là hộp **Mở tài khoản thật** (`web/components/referral/OpenRealAccountModal.tsx`), mở từ ba chỗ:
+Bước 2, 3 làm ngày 28/11/2026 (nhánh `feat/87-mo-tai-khoan-that`). Thay cho màn hình riêng là hộp **Chuyển sang tài khoản thật** (`web/components/referral/OpenRealAccountModal.tsx`) với bố cục của [màn hình](#màn-hình-chuyển-sang-tài-khoản-thật) (người dùng chốt giữ dạng hộp), mở từ bốn chỗ:
 
 | Chỗ | `vi-tri` | Hình thức |
 |---|---|---|
 | Đáy menu trái, trên thẻ tài khoản (từ 1280px) | `sidebar` | Thẻ nhỏ viền thường, không gradient; dock thu gọn thì nút icon kèm nhãn nổi |
 | Hàng đầu trang Đầu tư giả lập, bên trái ô chọn tài khoản | `paper_account` | Link chữ, mọi tab |
 | Dòng cuối trang Đầu tư giả lập | `paper_footer` | "Chuyển sang tài khoản thật" |
+| Banner dưới hàng đầu trang Đầu tư giả lập | `paper_banner` | Khi đủ 20 lệnh khớp; nút Xem mở hộp, × đóng 30 ngày |
 
-Hộp có ba mục thông tin (eKYC ở trang của CTCK, đồng bộ danh mục khi có kết nối, vẫn học và tập ở đây), thẻ từng đối tác theo tên với nút "Tiếp tục mở tài khoản tại …" (tab mới, `rel="noopener noreferrer"`) và dòng công bố hoa hồng, link Kết nối DNSE, ghi chú chuyển hướng sang cổng đăng ký chính thức của CTCK. Không có con số quảng cáo kiểu "eKYC 3 phút".
+Hộp có hai cột Đã có tài khoản (Kết nối DNSE) và Chưa có tài khoản (đối tác theo tên, nút "Mở tài khoản" mở tab mới với `rel="noopener noreferrer"`, dòng công bố hoa hồng), dưới là Trước khi đầu tư thật với link bài học khóa Nhập môn. Không có con số quảng cáo kiểu "eKYC 3 phút".
 
 Không hiện với người chơi thử, khi `referral.enabled: false` hoặc không còn đối tác bật, và khi người dùng đã kết nối DNSE.
 
-**Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp ẩn link Kết nối DNSE, mục Đồng bộ danh mục và nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
+**Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp ẩn cột Đã có tài khoản (Kết nối DNSE) và nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
 
-Chưa làm: màn hình riêng `/dau-tu-gia-lap/tai-khoan-that` với mục Trước khi đầu tư thật, banner sau 20 lệnh khớp, dòng ở trang giải đã kết thúc.
+Chưa làm: dòng ở trang giải đã kết thúc; logo đối tác (đang dùng chữ cái đầu).
 
 ## Đối tác và giai đoạn
 
@@ -81,7 +82,7 @@ Chưa làm: màn hình riêng `/dau-tu-gia-lap/tai-khoan-that` với mục Trư�
 |---|---|
 | `referral_clicks` | token, `user_key`, đối tác, mạng, vị trí nút, thời gian |
 | `referral_conversions` | token, mạng, mã giao dịch của mạng, trạng thái, hoa hồng (đồng), lúc nhận, lúc cập nhật |
-| `referral_prompts` | `user_key`, lần hiện banner, lần đóng (để không nhắc lại trong 30 ngày) |
+| `referral_banner` | `user_key`, lần đóng banner gần nhất (không nhắc lại trong 30 ngày) |
 
 - Không lưu dữ liệu cá nhân do mạng hay CTCK gửi về (tên, số điện thoại, số tài khoản): bộ nhận postback bỏ các trường đó trước khi ghi.
 - Trang quản trị: lượt bấm theo vị trí nút và đối tác, tỷ lệ chuyển đổi, hoa hồng theo tháng và đối tác. Chỉ admin.
@@ -91,9 +92,9 @@ Chưa làm: màn hình riêng `/dau-tu-gia-lap/tai-khoan-that` với mục Trư�
 
 | Route | Việc |
 |---|---|
-| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `description`, `syncs`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ). Trạng thái banner: chưa làm |
+| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `description`, `syncs`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `banner` (đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
 | `GET /api/partners/go/{partner}?vi-tri=` | Đã làm: ghi lượt bấm, chuyển hướng 302 (`Cache-Control: no-store`) tới link đối tác có sub ID; đối tác tắt hoặc không có thì 404, `vi-tri` ngoài danh sách thì 422 |
-| `POST /api/partners/prompt/dismiss` | Đóng banner |
+| `POST /api/partners/banner/dismiss` | Đã làm: đóng banner (204), ghi `referral_banner` |
 | `POST /api/partners/postback/{network}` | Công khai, có chữ ký: nhận kết quả chuyển đổi |
 | `GET /api/admin/referrals`, `POST /api/admin/referrals/import` | Admin: số liệu, nhập CSV đối soát |
 

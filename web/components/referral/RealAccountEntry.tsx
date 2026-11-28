@@ -1,10 +1,13 @@
 "use client";
 
-// Chỗ mở hộp Mở tài khoản thật (#87, docs/referral.md#giao-diện): đáy menu trái, hàng đầu trang và dòng cuối trang Đầu tư
-// giả lập. Không hiện với người chơi thử, khi admin tắt link giới thiệu hoặc khi người dùng đã kết nối DNSE.
-import { ArrowUpRight, BadgeCheck } from "lucide-react";
+// Chỗ mở hộp Chuyển sang tài khoản thật (#87, docs/referral.md#giao-diện): đáy menu trái, hàng đầu trang, banner sau 20
+// lệnh khớp và dòng cuối trang Đầu tư giả lập. Không hiện với người chơi thử, khi admin tắt link giới thiệu hoặc khi
+// người dùng đã kết nối DNSE.
+import { ArrowUpRight, BadgeCheck, Flag, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
+import { dismissPartnerBanner } from "@/lib/api";
 import { useReferralPartners, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
 import { OpenRealAccountModal } from "./OpenRealAccountModal";
@@ -94,6 +97,43 @@ export function PaperRealAccountFooter({ active, initial }: { active: boolean; i
             Chuyển sang tài khoản thật
             <ArrowUpRight aria-hidden="true" className="size-4" />
           </button>
+        </div>
+      )}
+    />
+  );
+}
+
+/** Banner dưới hàng đầu trang Đầu tư giả lập: hiện khi API báo `banner` (20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong
+ *  30 ngày). Dữ liệu server tải sẵn nên banner có từ lần vẽ đầu; đóng thì ẩn ngay, server ghi lại để 30 ngày sau mới hiện. */
+export function PaperRealAccountBanner({ initial }: { initial: PartnersInfo | null }) {
+  const [hidden, setHidden] = useState(false);
+  if (!initial?.banner || hidden) return null;
+  const dismiss = () => {
+    setHidden(true);
+    dismissPartnerBanner().catch(() => {});   // lỗi mạng: lần tải sau banner hiện lại, không cần báo
+  };
+  return (
+    <RealAccountTrigger
+      placement="paper_banner"
+      initial={initial}
+      render={(open) => (
+        <div role="status" className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-pos/30 bg-pos-soft/40 px-4 py-3">
+          <p className="m-0 flex min-w-0 flex-1 basis-64 items-start gap-2 text-sm leading-relaxed text-fg">
+            <Flag aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-pos" />
+            Bạn đã có 20 lệnh khớp ở tài khoản tập luyện. Khi sẵn sàng, xem cách chuyển sang tài khoản thật.
+          </p>
+          <div className="flex shrink-0 items-center gap-2">
+            <Button variant="ghost" onClick={open} aria-haspopup="dialog">Xem</Button>
+            {/* Không dùng Button: cx không gộp class nên px-0 không đè được px-[18px] của Button, icon bị ép còn vài px */}
+            <button
+              type="button"
+              onClick={dismiss}
+              aria-label="Đóng thông báo"
+              className="inline-flex size-11 cursor-pointer items-center justify-center rounded-lg border border-line-strong text-fg transition-colors hover:border-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos"
+            >
+              <X aria-hidden="true" className="size-4 shrink-0" />
+            </button>
+          </div>
         </div>
       )}
     />

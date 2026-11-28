@@ -189,8 +189,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
-| GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục) ([chi tiết](referral.md#api)) |
-| GET | `/api/partners/go/{partner}?vi-tri=` | Ghi lượt bấm (`sidebar`, `paper_account`, `paper_footer`), chuyển hướng 302 tới cổng đăng ký của CTCK với token ngẫu nhiên làm sub ID; đối tác tắt thì 404 |
+| GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `banner` (hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |
+| POST | `/api/partners/banner/dismiss` | Đóng banner Chuyển sang tài khoản thật (204); 30 ngày sau mới hiện lại |
+| GET | `/api/partners/go/{partner}?vi-tri=` | Ghi lượt bấm (`sidebar`, `paper_account`, `paper_footer`, `paper_banner`), chuyển hướng 302 tới cổng đăng ký của CTCK với token ngẫu nhiên làm sub ID; đối tác tắt thì 404 |
 | GET, PUT, DELETE | `/api/broker/dnse` | Kết nối DNSE chỉ đọc (#19): trạng thái, kết nối `{api_key, api_secret, confirm: true}` (kiểm tra với DNSE rồi mới lưu, mã hóa), ngắt kết nối. Không trả lại key hay secret ([chi tiết](broker-dnse.md#api)) |
 | GET, PUT | `/api/broker/dnse/accounts`, `/api/broker/dnse/account` | Tiểu khoản của key đã lưu; đổi tiểu khoản `{account_no}` |
 | GET, POST | `/api/broker/dnse/preview`, `/api/broker/dnse/sync` | Xem trước so DNSE với Nắm giữ (`rows`, `balances`, `history`; mỗi dòng có `method`, `steps` khớp với lịch sử lệnh, #69); đồng bộ các mã đã chọn `{symbols, confirm: true}` |
@@ -441,8 +442,14 @@ Mã nguồn `components/referral/` (`OpenRealAccountModal.tsx`, `RealAccountEntr
 | Đáy menu trái, trên thẻ tài khoản (từ 1280px) | Thẻ "Mở tài khoản thật · Tại công ty chứng khoán"; dock thu gọn thì nút icon `BadgeCheck` kèm nhãn nổi |
 | Hàng đầu trang Đầu tư giả lập, bên trái ô chọn tài khoản | Link chữ "Mở tài khoản thật ↗", hiện ở mọi tab kể cả Bảng giá |
 | Dòng cuối trang Đầu tư giả lập | "Sẵn sàng giao dịch bằng tiền thật? Chuyển sang tài khoản thật ↗" |
+| Banner dưới hàng đầu trang Đầu tư giả lập (`PaperRealAccountBanner`) | Khi `banner` của `/api/partners`: cờ `Flag`, "Bạn đã có 20 lệnh khớp ở tài khoản tập luyện…", nút Xem (mở hộp) và × (gọi `/api/partners/banner/dismiss`, ẩn ngay). Dữ liệu tải ở server nên không đẩy layout |
 
-Không hiện với người chơi thử (#88), khi admin tắt link giới thiệu (`config/partners.yaml`) hoặc khi người dùng đã kết nối DNSE. Hộp là `<dialog>` (`max-w-lg`): ba mục thông tin (eKYC ở trang của CTCK, đồng bộ danh mục khi có kết nối, vẫn học và tập ở đây), thẻ từng đối tác (tên, nhãn Đồng bộ danh mục nếu `syncs`, mô tả, nút "Tiếp tục mở tài khoản tại …" mở tab mới với `rel="noopener noreferrer"`, dòng công bố hoa hồng), link Kết nối DNSE cho người đã có tài khoản, ghi chú chuyển hướng ở đáy. Mục đồng bộ danh mục, nhãn Đồng bộ danh mục và link Kết nối DNSE chỉ hiện với admin (`can_connect`). Esc hoặc bấm nền thì đóng.
+Không hiện với người chơi thử (#88), khi admin tắt link giới thiệu (`config/partners.yaml`) hoặc khi người dùng đã kết nối DNSE. Hộp **Chuyển sang tài khoản thật** là `<dialog>` theo thiết kế gốc của #87 (28/11/2026):
+
+- Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chưa có tài khoản: mở tài khoản eKYC** (mỗi đối tác một hàng: ô chữ cái đầu thay logo, tên, nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả, nút viền "Mở tài khoản ↗" mở tab mới với `rel="noopener noreferrer"`; dòng ⓘ "Xếp theo tên…", công bố hoa hồng, eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
+- Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`); người dùng khác chỉ có cột Chưa có tài khoản, hộp hẹp lại (`36rem` thay vì `52rem`).
+- **Trước khi đầu tư thật**: T+2 (link bài 2.5 khóa Nhập môn), phí và thuế bán 0,1% (chưa có bài nên không link), trần sàn (bài 2.4), rủi ro mất vốn.
+- Dòng cuối: mở tài khoản, eKYC, phí do CTCK quản lý; Wyckoff Agent không phải CTCK, không khuyến nghị mua bán. Esc hoặc bấm nền thì đóng.
 
 ## Trang tài khoản
 
