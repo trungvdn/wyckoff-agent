@@ -243,6 +243,10 @@ def test_nhap_tay_chi_chuoi_cho_phep():
             ms.manual_observation(*args)
 
 
+def test_nhap_tay_lai_suat_huy_dong():
+    o = ms.manual_observation("vn_deposit_12m", "2026-10", "4,7", "2026-11-03")
+    assert (o.series, o.period, o.value, o.source) == ("vn_deposit_12m", "2026-10-31", 4.7, "banks")
+
 def test_ty_gia_trung_tam_cuoi_thang_tu_imf():
     pages = {f"{ms.IMF}/{ms.IMF_KEYS[k]}": json.dumps(imf_body(["2026-M07", "2026-M08"], ["25500", "25610"])).encode()
              for k in ("cpi_index", "vn_usd_avg", "vn_central_rate", "vn_exports", "vn_imports")}

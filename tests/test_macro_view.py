@@ -159,6 +159,18 @@ def test_the_pmi_trong_danh_muc_viet_nam():
     assert (ind.unit, ind.change, ind.freq) == ("điểm", "abs", "M") and "50" in ind.desc
 
 
+def test_the_lai_suat_huy_dong_trong_danh_muc_viet_nam(store):
+    assert "vn_deposit_12m" in mv.CATALOG["vn"] and "vn_deposit_12m" not in mv.DEFAULTS["vn"]
+    ind = mv.INDICATORS["vn_deposit_12m"]
+    assert (ind.unit, ind.change, ind.freq) == ("%", "pt", "M") and "12 tháng" in ind.desc
+    # chưa có số: thẻ hiện "chưa có số liệu", không lỗi
+    o = mv.overview(store, "vn", "2026-11-21", ["vn_deposit_12m"])
+    assert o["indicators"][0]["latest"] is None
+    store.save([Observation("vn_deposit_12m", "2026-10-31", 4.7, "banks", published="2026-11-03"),
+                Observation("vn_deposit_12m", "2026-11-30", 4.6, "banks", published="2026-12-03")], fetched="2026-12-03")
+    card = mv.overview(store, "vn", "2026-11-21", ["vn_deposit_12m"])["indicators"][0]
+    assert card["latest"]["value"] == 4.7 and card["source"] == "Biểu lãi suất ngân hàng"   # tháng 11 chưa công bố tới ngày xem
+
 def test_gdp_theo_nam_dung_so_ca_nam(store):
     q = [Observation("vn_gdp_yoy", period_end(y, m), v, "nso", published="2026-10-03")
          for y, m, v in ((2025, 3, 7.0), (2025, 6, 8.0), (2025, 9, 8.0), (2025, 12, 9.0), (2026, 3, 8.0), (2026, 6, 9.0))]

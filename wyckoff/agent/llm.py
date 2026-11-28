@@ -6,7 +6,11 @@ API key lấy từ biến môi trường ANTHROPIC_API_KEY, không ghi trong cod
 """
 from __future__ import annotations
 
+import json
 import os
+import time
+import urllib.error
+import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
 
@@ -89,6 +93,69 @@ class AnthropicClient:
         if getattr(resp, "stop_reason", None) == "max_tokens":
             raise LLMError("Câu trả lời bị cắt (max_tokens)")
         text = "".join(b.text for b in resp.content if getattr(b, "type", None) == "text")
+        if not text:
+            raise LLMError("Câu trả lời không có khối text")
+        return text
+
+
+GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"   # 3 giây một lần ở thử nghiệm 28/11/2026; gemini-2.5-flash đã ngừng cho khóa mới
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+class GeminiClient:
+    """Gemini qua REST (không cần thêm thư viện), đầu ra JSON theo schema (`responseJsonSchema`).
+
+    Dùng cho việc nền cần rẻ (Tóm tắt kỳ này của trang Vĩ mô). Khóa lấy từ `WYCKOFF_GEMINI_API_KEY` (cùng biến với
+    `remotion/scripts/tts_gemini.py`), gửi trong header, không đưa vào URL hay log. Token suy nghĩ của model tính như
+    token ra (đúng cách Google tính tiền)."""
+
+    def __init__(self, model: str = GEMINI_DEFAULT_MODEL, max_tokens: int = 8000, api_key: str | None = None,
+                 timeout: float = 120.0, retries: int = 3, retry_wait: float = 10.0) -> None:
+        key = api_key or os.environ.get("WYCKOFF_GEMINI_API_KEY")
+        if not key:
+            raise LLMError("Thiếu biến môi trường WYCKOFF_GEMINI_API_KEY")
+        self._key = key
+        self.model = model
+        self.max_tokens = max_tokens
+        self.timeout = timeout
+        self.retries = retries
+        self.retry_wait = retry_wait
+
+    def complete_json(self, system: str, user: str, schema: dict[str, Any], usage: Usage | None = None,
+                      cached_prefix: str | None = None) -> str:
+        body = {
+            "systemInstruction": {"parts": [{"text": system}]},
+            "contents": [{"role": "user", "parts": [{"text": (cached_prefix or "") + user}]}],
+            "generationConfig": {"responseMimeType": "application/json", "responseJsonSchema": schema,
+                                 "maxOutputTokens": self.max_tokens},
+        }
+        req = urllib.request.Request(
+            GEMINI_URL.format(model=self.model), data=json.dumps(body).encode("utf-8"), method="POST",
+            headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
+        resp = None
+        for attempt in range(self.retries + 1):
+            try:
+                with urllib.request.urlopen(req, timeout=self.timeout) as r:   # noqa: S310 - URL cố định của Google
+                    resp = json.loads(r.read().decode("utf-8"))
+                break
+            except urllib.error.HTTPError as exc:
+                detail = exc.read().decode("utf-8", "replace")[:300]
+                if exc.code in (500, 503) and attempt < self.retries:   # quá tải tạm thời: đợi rồi thử lại (429 hết quota: thử lại vô ích)
+                    time.sleep(self.retry_wait)
+                    continue
+                raise LLMError(f"Lỗi gọi Gemini API: HTTP {exc.code} {detail}") from exc
+            except Exception as exc:  # noqa: BLE001 - gói mọi lỗi mạng, JSON thành LLMError
+                raise LLMError(f"Lỗi gọi Gemini API: {type(exc).__name__}: {exc}") from exc
+        if usage is not None:   # ghi trước khi kiểm tra: câu trả lời bị cắt vẫn bị tính tiền
+            u = resp.get("usageMetadata") or {}
+            usage.add(u.get("promptTokenCount", 0), (u.get("candidatesTokenCount") or 0) + (u.get("thoughtsTokenCount") or 0),
+                      0, u.get("cachedContentTokenCount", 0))
+        cands = resp.get("candidates") or []
+        if not cands:
+            raise LLMError("Gemini không trả câu trả lời" + (f" ({resp['promptFeedback']})" if resp.get("promptFeedback") else ""))
+        if cands[0].get("finishReason") == "MAX_TOKENS":
+            raise LLMError("Câu trả lời bị cắt (max_tokens)")
+        text = "".join(p.get("text", "") for p in (cands[0].get("content") or {}).get("parts", []) if not p.get("thought"))
         if not text:
             raise LLMError("Câu trả lời không có khối text")
         return text

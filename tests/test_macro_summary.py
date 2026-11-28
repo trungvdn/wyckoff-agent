@@ -116,7 +116,8 @@ def test_hash_bo_qua_ngay_xem(store):
 def test_ban_theo_mau_qua_kiem_tra(store):
     p = sm.build_payload(store, "vn", DAY)
     t = sm.template_summary(p)
-    assert sm.MIN_SENTENCES <= len(t["sentences"]) <= sm.MAX_SENTENCES
+    assert [x["topic"] for x in t["points"]] == ["rates", "money", "growth", "inflation"]
+    assert {x["tone"] for x in t["points"]} == {"neutral"} and t["sentences"] == [x["text"] for x in t["points"]]
     assert sm.validate_summary(t, p) == []
     w = sm.build_payload(store, "world", DAY)
     assert [b["id"] for b in w["indicators"]] == ["us_10y"] and sm.validate_summary(sm.template_summary(w), w) == []
@@ -127,33 +128,87 @@ def test_ban_theo_mau_qua_kiem_tra(store):
 def test_kiem_tra_bat_loi(store):
     p = sm.build_payload(store, "vn", DAY)
     ok = sm.template_summary(p)
-    assert sm.validate_summary({"sentences": ["Một câu."], "indicators": []}, p)[0].startswith("cần 2–5 câu")
-    bad = sm.validate_summary({"sentences": ok["sentences"] + ["CPI tháng 11/2026 khoảng 4,37%."],
-                               "indicators": ["vn_cpi_yoy"]}, p)
-    assert any("4,37" in e for e in bad)
-    assert any("01/12/2026" in e for e in sm.validate_summary(
-        {"sentences": ["CPI 3,60%.", "Công bố ngày 01/12/2026."], "indicators": []}, p))
+
+    def with_text(i: int, text: str, **kw):
+        points = [dict(x) for x in ok["points"]]
+        points[i] = {**points[i], "text": text, **kw}
+        return {"points": points}
+
+    assert sm.validate_summary({"points": ok["points"][:1]}, p)[0].startswith("cần đúng 4 ý")
+    assert sm.validate_summary({"points": ok["points"][::-1]}, p)[0].startswith("cần đúng 4 ý")
+    assert any("4,37" in e for e in sm.validate_summary(with_text(3, "CPI tháng 11/2026 khoảng 4,37%."), p))
+    assert any("01/12/2026" in e for e in sm.validate_summary(with_text(3, "Công bố ngày 01/12/2026."), p))
     assert any("không có trong số liệu: us_10y" in e for e in sm.validate_summary(
-        {"sentences": ok["sentences"], "indicators": ["us_10y"]}, p))
-    assert any("dự báo" in e for e in sm.validate_summary(
-        {"sentences": ["CPI 3,60%.", "Dự báo lạm phát sẽ tăng."], "indicators": []}, p))
+        with_text(0, "Tỷ giá đi ngang.", indicators=["us_10y"]), p))
+    assert any("dự báo" in e for e in sm.validate_summary(with_text(3, "Dự báo lạm phát sẽ tăng."), p))
+    assert any("tone" in e for e in sm.validate_summary(with_text(1, "Xuất khẩu tăng.", tone="tot"), p))
+    assert any("quá 4 con số" in e for e in sm.validate_summary(
+        with_text(3, "CPI 3,60%, 3,50%, 4,50%, 5,09% và 25.659 đồng.", tone="event"), p))
+    assert any("dài" in e for e in sm.validate_summary(with_text(3, "Lạm phát đi ngang. " * 40), p))
     assert sm.validate_summary("không phải object", p)
+    assert sm.validate_summary({"sentences": ["A.", "B."], "indicators": []}, p)     # dạng cũ không còn hợp lệ
+
+
+def llm_answer(p, **tones):
+    """Câu trả lời đúng dạng của LLM: ba ý có giải thích, sắc thái chọn từ `tones` (mặc định event)."""
+    heads = {
+        "rates": "Lãi suất điều hành đứng yên (4,50%)",
+        "money": "Tỷ giá nhích lên (25.250 đồng)",
+        "growth": "Xuất khẩu lập mốc mới (42,50 tỷ USD)",
+        "inflation": "Giá cả nhích lên (CPI 3,60%)",
+    }
+    texts = {
+        "rates": "Chi phí vốn khá ổn định, thường giúp ngân hàng, chứng khoán và bất động sản ít bị áp lực từ 19/06/2023.",
+        "money": "Đồng USD mạnh lên có thể gây áp lực cho doanh nghiệp vay nợ USD, nhưng hỗ trợ xuất khẩu dệt may, thủy sản.",
+        "growth": "Hàng xuất đi nhiều thường hỗ trợ nhóm sản xuất, cảng biển và xuất khẩu như dệt may, thủy sản.",
+        "inflation": "Giá cả tăng đều thường làm nhà đầu tư chú ý tới lãi suất; số tháng 11/2026 dự kiến khoảng 06/12/2026.",
+    }
+    return {"points": [{"topic": t, "tone": tones.get(t, "event"), "headline": heads[t], "text": texts[t], "indicators": []}
+                       for t in sm.available_topics(p)]}
+
+
+def test_cau_tra_loi_dung_dang_llm_qua_kiem_tra(store):
+    p = sm.build_payload(store, "vn", DAY)
+    out = llm_answer(p, rates="stable", money="cautious", growth="positive", inflation="event")
+    assert sm.validate_summary(out, p) == []
+    saved = sm.normalize_summary(out)
+    assert [x["tone"] for x in saved["points"]] == ["stable", "cautious", "positive", "event"]
+    assert saved["sentences"] == [f"{x['headline']}: {x['text']}" for x in saved["points"]]
+    assert saved["points"][0]["label"] == "Lãi suất & Thanh khoản" and saved["points"][0]["headline"].startswith("Lãi suất")
+    assert {b["topic"] for b in p["indicators"]} == {"rates", "money", "growth", "inflation"}
+    # headline bắt buộc với bản LLM, và số trong headline cũng phải có trong số liệu
+    no_head = llm_answer(p)
+    no_head["points"][1]["headline"] = " "
+    assert any("thiếu headline" in e for e in sm.validate_summary(no_head, p))
+    wrong_num = llm_answer(p)
+    wrong_num["points"][2]["headline"] = "Xuất khẩu lập mốc mới (77,70 tỷ USD)"
+    assert any("77,70" in e for e in sm.validate_summary(wrong_num, p))
+    long_head = llm_answer(p)
+    long_head["points"][0]["headline"] = "Lãi suất " * 15
+    assert any("headline của ý 1 dài" in e for e in sm.validate_summary(long_head, p))
+    # schema gửi cho LLM chỉ cho ba sắc thái, bản theo mẫu dùng thêm "neutral" nhưng LLM không được chọn
+    tone = sm.OUTPUT_SCHEMA["properties"]["points"]["items"]["properties"]["tone"]["enum"]
+    assert tone == ["positive", "cautious", "stable", "event"]
 
 
 def test_tom_tat_dung_ngay_lan_dau(store):
     p = sm.build_payload(store, "vn", DAY)
-    good = json.dumps(sm.template_summary(p), ensure_ascii=False)
-    client = FakeClient([good])
+    answer = llm_answer(p, growth="positive")
+    client = FakeClient([json.dumps(answer, ensure_ascii=False)])
     r = sm.summarize(p, client)
     assert (r.source, r.model, r.attempts, r.usage.calls) == ("llm", "fake-model", 1, 1)
-    assert r.summary["sentences"] == sm.template_summary(p)["sentences"]
+    assert r.summary["sentences"] == [f"{x['headline']}: {x['text']}" for x in answer["points"]]
+    assert [x["tone"] for x in r.summary["points"]] == ["event", "event", "positive", "event"]
+    assert '"topic":"money"' in client.calls[0]["user"] and "Lạm phát & Sự kiện sắp tới" in client.calls[0]["system"]
     assert "Bản trước bị loại" not in client.calls[0]["user"] and "21/11/2026" in client.calls[0]["user"]
 
 
 def test_tom_tat_thu_lai_khi_sai(store):
     p = sm.build_payload(store, "vn", DAY)
-    wrong = json.dumps({"sentences": ["CPI tháng 10/2026 là 8,37%.", "Xuất khẩu tăng."], "indicators": ["vn_cpi_yoy"]})
-    good = json.dumps(sm.template_summary(p), ensure_ascii=False)
+    bad = llm_answer(p)
+    bad["points"][3]["text"] = "CPI tháng 10/2026 là 8,37%."
+    wrong = json.dumps(bad, ensure_ascii=False)
+    good = json.dumps(llm_answer(p), ensure_ascii=False)
     client = FakeClient([wrong, good])
     r = sm.summarize(p, client)
     assert (r.source, r.attempts, r.usage.calls) == ("llm", 2, 2)
@@ -162,7 +217,9 @@ def test_tom_tat_thu_lai_khi_sai(store):
 
 def test_tom_tat_ve_ban_theo_mau(store):
     p = sm.build_payload(store, "vn", DAY)
-    wrong = json.dumps({"sentences": ["Nên mua vào.", "Dự báo tăng."], "indicators": []}, ensure_ascii=False)
+    bad = llm_answer(p)
+    bad["points"][0]["text"] = "Nên mua vào ngân hàng. Dự báo tăng."
+    wrong = json.dumps(bad, ensure_ascii=False)
     r = sm.summarize(p, FakeClient([wrong, "không phải JSON"]))
     assert r.source == "template" and r.usage.calls == 2 and len(r.errors) == 2
     assert r.summary == sm.template_summary(p)
@@ -253,3 +310,99 @@ def test_api_tra_tom_tat(store, pg_env):
     assert body == {"day": "2020-01-01", "sentences": ["A.", "B."], "indicators": ["vn_cpi_yoy"], "source": "llm",
                     "model": "m", "created": "2020-01-01T16:00:00+07:00"}
     assert client.get("/api/macro?region=world").json()["summary"] is None
+
+
+def test_api_tra_ba_y_co_nhan_sac_thai(store, pg_env):
+    client = TestClient(create_app(Settings(no_llm=True, no_market=True, cache_dir="cache", out_dir="output")))
+    points = [{"topic": "money", "tone": "event", "text": "Tỷ giá đi ngang.", "indicators": ["vn_central_rate"]}]
+    store.save_summary("vn", "2020-01-01", "h", "{}", {"points": points, "sentences": ["Tỷ giá đi ngang."],
+                                                          "indicators": ["vn_central_rate"]}, "llm", "m",
+                       "2020-01-01T16:00:00+07:00")
+    body = client.get("/api/macro?region=vn").json()["summary"]
+    assert body["points"] == points and body["sentences"] == ["Tỷ giá đi ngang."]
+
+
+class _Resp:
+    def __init__(self, data: dict):
+        self._raw = json.dumps(data).encode("utf-8")
+
+    def read(self):
+        return self._raw
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def test_gemini_client_goi_rest_va_tinh_token(monkeypatch):
+    from wyckoff.agent.llm import GeminiClient, Usage
+    seen = {}
+
+    def fake_urlopen(req, timeout):
+        seen["url"], seen["key"], seen["body"] = req.full_url, req.get_header("X-goog-api-key"), json.loads(req.data)
+        return _Resp({"candidates": [{"finishReason": "STOP", "content": {"parts": [{"text": "{\"points\": []}"}]}}],
+                      "usageMetadata": {"promptTokenCount": 120, "candidatesTokenCount": 30, "thoughtsTokenCount": 10}})
+
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen", fake_urlopen)
+    u = Usage()
+    c = GeminiClient(model="gemini-3.5-flash-lite", api_key="khoa-thu")
+    assert c.complete_json("hệ thống", "người dùng", {"type": "object"}, u, cached_prefix="đầu ") == '{"points": []}'
+    assert (u.calls, u.input_tokens, u.output_tokens) == (1, 120, 40)       # token suy nghĩ tính như token ra
+    assert "gemini-3.5-flash-lite:generateContent" in seen["url"] and "khoa-thu" not in seen["url"]
+    assert seen["key"] == "khoa-thu"
+    assert seen["body"]["contents"][0]["parts"][0]["text"] == "đầu người dùng"
+    assert seen["body"]["generationConfig"]["responseJsonSchema"] == {"type": "object"}
+
+
+def test_gemini_client_thu_lai_khi_qua_tai(monkeypatch):
+    import urllib.error
+    from wyckoff.agent.llm import GeminiClient
+    calls = []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(req.full_url, 503, "UNAVAILABLE", {}, __import__("io").BytesIO(b"high demand"))
+        return _Resp({"candidates": [{"content": {"parts": [{"text": "{}"}]}}]})
+
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen", fake_urlopen)
+    waits = []
+    monkeypatch.setattr("wyckoff.agent.llm.time.sleep", waits.append)
+    assert GeminiClient(api_key="k", retry_wait=1.5).complete_json("s", "u", {}) == "{}"
+    assert len(calls) == 3 and waits == [1.5, 1.5]
+    calls.clear()
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen",
+                        lambda req, timeout: (calls.append(1), (_ for _ in ()).throw(
+                            urllib.error.HTTPError(req.full_url, 404, "x", {}, __import__("io").BytesIO(b"no model"))))[1])
+    with pytest.raises(LLMError, match="HTTP 404"):
+        GeminiClient(api_key="k").complete_json("s", "u", {})
+    assert len(calls) == 1                                     # lỗi khác 429/500/503 không thử lại
+
+
+def test_gemini_client_loi_thanh_llmerror(monkeypatch):
+    from wyckoff.agent.llm import GeminiClient
+    monkeypatch.delenv("WYCKOFF_GEMINI_API_KEY", raising=False)
+    with pytest.raises(LLMError, match="WYCKOFF_GEMINI_API_KEY"):
+        GeminiClient()
+    c = GeminiClient(api_key="k")
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen",
+                        lambda req, timeout: _Resp({"candidates": [{"finishReason": "MAX_TOKENS", "content": {"parts": []}}]}))
+    with pytest.raises(LLMError, match="bị cắt"):
+        c.complete_json("s", "u", {})
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen", lambda req, timeout: _Resp({"candidates": []}))
+    with pytest.raises(LLMError, match="không trả câu trả lời"):
+        c.complete_json("s", "u", {})
+
+
+def test_sync_chon_gemini_khi_co_khoa(sync, monkeypatch):
+    monkeypatch.setattr(sync, "env_value", lambda name: {"WYCKOFF_GEMINI_API_KEY": "k"}.get(name, ""))
+    client, reason = sync.make_client("claude-sonnet-5-5")
+    assert (client.model, reason) == ("gemini-3.5-flash-lite", "")
+    monkeypatch.setattr(sync, "env_value", lambda name: {"WYCKOFF_GEMINI_API_KEY": "k", "WYCKOFF_MACRO_LLM": "claude",
+                                                         "WYCKOFF_GEMINI_MODEL": "x"}.get(name, ""))
+    client, reason = sync.make_client("claude-sonnet-5-5")
+    assert client is None and "ANTHROPIC_API_KEY" in reason          # ép Claude, không có khóa Claude
+    monkeypatch.setattr(sync, "env_value", lambda name: {"WYCKOFF_GEMINI_API_KEY": "k", "WYCKOFF_GEMINI_MODEL": "gemini-x"}.get(name, ""))
+    assert sync.make_client("m")[0].model == "gemini-x"
