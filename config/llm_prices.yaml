@@ -24,3 +24,6 @@ models:
     output: 0.50
     cache_write: 0.125
     cache_read: 0.01
+  # Gemini: chưa ghi giá. Model đang dùng (gemini-3.5-flash-lite) chưa có giá đã kiểm chứng; không có trong file thì
+  # llm_usage vẫn ghi token và log cảnh báo, chi phí để trống. Thêm khi đối chiếu trang giá của Google (token suy nghĩ
+  # tính như token ra; Gemini không tính phí ghi cache nên cache_write = input).

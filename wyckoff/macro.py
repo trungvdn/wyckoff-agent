@@ -80,6 +80,9 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("vn_rediscount_rate", "Lãi suất tái chiết khấu", "vn", "%", "D", "end", ("sbv",), 0),
     Series("vn_interbank_1w", "Liên ngân hàng 1 tuần", "vn", "%", "D", "avg", ("sbv",), 0),
     Series("vn_interbank_1m", "Liên ngân hàng 1 tháng", "vn", "%", "D", "avg", ("sbv",), 0),
+    # Lãi suất huy động: bình quân lãi suất tiền gửi VND kỳ hạn 12 tháng niêm yết tại quầy của Vietcombank, BIDV, VietinBank,
+    # Agribank. Chưa có nguồn tự động ổn định nên nhập tay mỗi tháng (`sync_macro.py --manual`, docs/macro.md#lãi-suất-huy-động)
+    Series("vn_deposit_12m", "Lãi suất huy động 12 tháng", "vn", "%", "M", "avg", ("banks",), 3),
     # PMI sản xuất của S&P Global: nhập tay (trang công bố chặn truy cập tự động), docs/macro.md#pmi
     Series("vn_pmi", "PMI sản xuất", "vn", "điểm", "M", "avg", ("spglobal",), 2),
     Series("vn_usd_avg", "USD/VND bình quân tháng", "vn", "VND", "M", "avg", ("imf",), 75),
@@ -233,7 +236,7 @@ class MacroStore:
 
     def save_summary(self, region: str, day: str, payload_hash: str, payload: str, summary: dict, source: str,
                      model: str | None, created: str) -> None:
-        """Ghi (hoặc thay bản cùng ngày) tóm tắt của `region`. `summary`: {sentences, indicators}."""
+        """Ghi (hoặc thay bản cùng ngày) tóm tắt của `region`. `summary`: {points, sentences, indicators} (bản cũ không có points)."""
         with self._connect(write=True) as c:
             c.execute("INSERT INTO macro_summaries (region, day, payload_hash, payload, summary, source, model, created) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (region, day) DO UPDATE SET "
@@ -249,8 +252,11 @@ class MacroStore:
         if row is None:
             return None
         body = json.loads(row[2])
-        return {"day": row[0], "hash": row[1], "sentences": body.get("sentences", []),
-                "indicators": body.get("indicators", []), "source": row[3], "model": row[4], "created": row[5]}
+        out = {"day": row[0], "hash": row[1], "sentences": body.get("sentences", []),
+               "indicators": body.get("indicators", []), "source": row[3], "model": row[4], "created": row[5]}
+        if body.get("points"):          # bản v2 trở đi: 3 ý có nhãn sắc thái; bản cũ chỉ có `sentences`
+            out["points"] = body["points"]
+        return out
 
     def save_calendar(self, item: str, dates: Iterable[str], *, source: str, start: str, fetched: str) -> tuple[int, int]:
         """Thay lịch của `item` từ ngày `start` bằng `dates` (lịch nguồn có thể dời ngày); ngày trước `start` giữ nguyên.

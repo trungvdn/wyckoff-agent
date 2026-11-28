@@ -226,9 +226,15 @@ def sync_calendar(store: MacroStore | None, today: date) -> int:
 
 
 def make_client(model: str):
-    """(client, lý do khi không có). Test thay hàm này bằng FakeClient. Tiếng Việt tốn token: 4 câu khoảng 1.500
-    token ra, nên `max_tokens` để 3.000."""
-    from wyckoff.agent.llm import AnthropicClient, LLMError
+    """(client, lý do khi không có). Test thay hàm này bằng FakeClient. Tiếng Việt tốn token: 3 ý khoảng 1.500
+    token ra, nên `max_tokens` để 3.000.
+
+    Có `WYCKOFF_GEMINI_API_KEY` thì dùng Gemini (model `WYCKOFF_GEMINI_MODEL`, mặc định gemini-2.5-flash) cho rẻ;
+    `WYCKOFF_MACRO_LLM=claude` ép dùng Claude (`model` là model Claude của Settings)."""
+    from wyckoff.agent.llm import GEMINI_DEFAULT_MODEL, AnthropicClient, GeminiClient, LLMError
+    gemini_key = env_value("WYCKOFF_GEMINI_API_KEY")
+    if gemini_key and env_value("WYCKOFF_MACRO_LLM").lower() != "claude":
+        return GeminiClient(model=env_value("WYCKOFF_GEMINI_MODEL") or GEMINI_DEFAULT_MODEL, api_key=gemini_key), ""
     try:
         return AnthropicClient(model=model, max_tokens=3000, api_key=env_value("ANTHROPIC_API_KEY") or None), ""
     except LLMError as exc:

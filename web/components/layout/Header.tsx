@@ -6,7 +6,7 @@ import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, isBarePage, isContestPage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, MARKET_HREF, isBarePage, isContestPage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
@@ -110,7 +110,8 @@ export function Header() {
   // Trang danh mục và trang lọc tự có hàng tiêu đề, gồm pill trạng thái; trang đăng nhập không có thanh này
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
-  if (pathname === TODAY_HREF || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isContestPage(pathname)) return null;
+  // Trang Thị trường: pill trạng thái nằm cùng hàng với thanh tab (MarketTabs)
+  if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isContestPage(pathname)) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   return (

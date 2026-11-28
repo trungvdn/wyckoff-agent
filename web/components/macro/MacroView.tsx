@@ -6,7 +6,7 @@
 // "Tùy chỉnh": thêm, bỏ, đổi chỗ thẻ trong danh mục của vùng, lưu theo tài khoản ngay sau mỗi thao tác; quá 8 thẻ thì
 // lưới tự xuống hàng. "Tóm tắt kỳ này" (bước 4): vài câu do LLM viết từ số của API, đã kiểm tra mọi con số ở server.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { SetStatus } from "@/components/layout/StatusContext";
+import { TabStatus } from "@/components/layout/TabStatus";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { PlusIcon } from "@/components/ui/Icons";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getMacroSeries, saveMacroLayout } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { macroChange, macroNote, macroPeriod, macroPeriodLong, macroValue } from "@/lib/macro";
-import type { MacroCalendar, MacroCalendarEntry, MacroIndicator, MacroOverview, MacroSeries, MacroSummary } from "@/lib/types";
+import type { MacroCalendar, MacroCalendarEntry, MacroIndicator, MacroOverview, MacroSeries, MacroSummary, MacroSummaryPoint } from "@/lib/types";
 import { MacroChart } from "./MacroChart";
 
 type Mode = "month" | "year";
@@ -35,6 +35,40 @@ function monthsBack(last: string, months: number): string {
   const d = new Date(Date.UTC(Number(last.slice(0, 4)), Number(last.slice(5, 7)) - 1, 1));
   d.setUTCMonth(d.getUTCMonth() - (months - 1));
   return d.toISOString().slice(0, 7);
+}
+
+/** Màu theo dấu của mức thay đổi: dương xanh, âm đỏ, bằng 0 hoặc thiếu giữ màu xám (chỉ tô màu, không đánh giá tốt xấu). */
+const changeTone = (c: number | null | undefined) => (c == null || c === 0 ? "text-muted" : c > 0 ? "text-pos" : "text-neg");
+
+const MONTH_OPTIONS = Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0"));
+
+/** Chọn tháng bằng hai ô chọn tiếng Việt (Tháng 12 | 2021), thay `<input type="month">` vốn hiện theo ngôn ngữ trình duyệt
+ *  ("December 2021"). Giá trị YYYY-MM, kẹp trong [min, max] của chuỗi. */
+function MonthSelect({ label, value, min, max, onChange, className }: {
+  label: string; value: string; min?: string; max?: string; onChange: (v: string) => void; className: string;
+}) {
+  const [year, month] = value ? [value.slice(0, 4), value.slice(5, 7)] : ["", ""];
+  const y0 = Number((min ?? value).slice(0, 4)) || new Date().getFullYear();
+  const y1 = Number((max ?? value).slice(0, 4)) || y0;
+  const years = Array.from({ length: Math.max(y1 - y0 + 1, 1) }, (_, i) => String(y0 + i));
+  const emit = (y: string, m: string) => {
+    let v = `${y}-${m}`;
+    if (min && v < min) v = min;
+    if (max && v > max) v = max;
+    onChange(v);
+  };
+  return (
+    <span role="group" aria-label={label} className="flex items-center gap-1">
+      <select aria-label={`${label}: tháng`} className={className} value={month} onChange={(e) => emit(year || String(y1), e.target.value)}>
+        {month === "" && <option value="" disabled>—</option>}
+        {MONTH_OPTIONS.map((m) => <option key={m} value={m}>Tháng {Number(m)}</option>)}
+      </select>
+      <select aria-label={`${label}: năm`} className={className} value={year} onChange={(e) => emit(e.target.value, month || "01")}>
+        {year === "" && <option value="" disabled>—</option>}
+        {years.map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+    </span>
+  );
 }
 
 function Spark({ values, label }: { values: number[]; label: string }) {
@@ -61,7 +95,7 @@ function IndicatorCard({ c, selected, onSelect, editing }: { c: MacroIndicator; 
       className={cx(
         "flex min-w-0 flex-1 flex-col gap-3 rounded-xl border bg-surface p-4 text-left transition-colors sm:p-5",
         editing ? "border-line" : "cursor-pointer",
-        !editing && (selected ? "border-macro ring-1 ring-macro" : "border-line hover:border-line-strong"),
+        !editing && (selected ? "border-pos/50 bg-pos/5" : "border-line hover:border-line-strong"),
       )}
     >
       <span className="flex items-baseline justify-between gap-2">
@@ -71,16 +105,16 @@ function IndicatorCard({ c, selected, onSelect, editing }: { c: MacroIndicator; 
       {c.latest ? (
         <>
           <span className="flex items-center justify-between gap-3">
-            <span className="flex shrink-0 flex-col gap-1">
+            <span className="flex min-w-0 flex-col gap-1">
               <span className="font-mono text-2xl leading-tight font-semibold whitespace-nowrap tabular-nums">{macroValue(c.latest.value, c.unit)}</span>
               {c.step ? (
                 <span className="text-xs text-fg-2">
                   Áp dụng từ {fmtDate(c.latest.period)}
-                  {c.change != null && <span className="text-muted"> ({macroChange(c.change, c.change_kind, c.unit)} so với mức trước)</span>}
+                  {c.change != null && <span className={changeTone(c.change)}> ({macroChange(c.change, c.change_kind, c.unit)} so với mức trước)</span>}
                 </span>
               ) : (
                 <span className="text-xs text-fg-2">
-                  <span className="font-mono tabular-nums">{macroChange(c.change, c.change_kind, c.unit)}</span>
+                  <span className={cx("font-mono tabular-nums", changeTone(c.change))}>{macroChange(c.change, c.change_kind, c.unit)}</span>
                   {c.prev && <span className="text-muted"> so với {macroPeriod(c.prev.period, c.freq)}</span>}
                 </span>
               )}
@@ -252,13 +286,13 @@ function SeriesPanel({ c, asOf }: { c: MacroIndicator; asOf: string }) {
         <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted">
           <label className="flex items-center gap-1.5">
             Từ
-            <input type="month" className={monthInput} value={s?.start ?? range.start ?? ""} min={s?.available.first ?? undefined}
-              max={s?.available.last ?? undefined} onChange={(e) => setMonth("start", e.target.value)} />
+            <MonthSelect label="Từ kỳ" className={monthInput} value={s?.start ?? range.start ?? ""} min={s?.available.first ?? undefined}
+              max={s?.available.last ?? undefined} onChange={(v) => setMonth("start", v)} />
           </label>
           <label className="flex items-center gap-1.5">
             đến
-            <input type="month" className={monthInput} value={s?.end ?? range.end ?? ""} min={s?.available.first ?? undefined}
-              max={s?.available.last ?? undefined} onChange={(e) => setMonth("end", e.target.value)} />
+            <MonthSelect label="Đến kỳ" className={monthInput} value={s?.end ?? range.end ?? ""} min={s?.available.first ?? undefined}
+              max={s?.available.last ?? undefined} onChange={(v) => setMonth("end", v)} />
           </label>
         </div>
       </div>
@@ -305,42 +339,67 @@ function Highlight({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
+// Nhãn sắc thái ở đầu mỗi ý: chữ luôn đi kèm màu để không chỉ dựa vào màu; "neutral" là bản theo mẫu, chỉ nêu số
+const TONE: Record<MacroSummaryPoint["tone"], { label: string; cls: string }> = {
+  positive: { label: "Tích cực", cls: "border-pos/40 bg-pos/10 text-pos" },
+  cautious: { label: "Thận trọng", cls: "border-ref/40 bg-ref/10 text-ref" },
+  stable: { label: "Ổn định", cls: "border-macro/40 bg-macro/10 text-macro" },
+  event: { label: "Sự kiện", cls: "border-line-strong bg-raised text-fg-2" },
+  neutral: { label: "Số liệu", cls: "border-line-strong bg-raised text-fg-2" },
+};
+
+function SummaryPoint({ p }: { p: MacroSummaryPoint }) {
+  const tone = TONE[p.tone] ?? TONE.neutral;
+  return (
+    <li className="flex min-w-0 flex-col gap-2 rounded-lg bg-raised px-4 py-3">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+        <span className={cx("inline-flex h-5 items-center rounded-full border px-2 text-[11px] font-semibold", tone.cls)}>{tone.label}</span>
+        {p.headline
+          ? <span className="text-xs text-muted">{p.label}</span>
+          : <h3 className="m-0 text-[13px] font-semibold text-fg">{p.label}</h3>}
+      </div>
+      {p.headline && <h3 className="m-0 text-[15px] leading-snug font-semibold text-fg">{p.headline}</h3>}
+      <p className="m-0 text-sm leading-relaxed text-fg-2"><Highlight text={p.text} /></p>
+    </li>
+  );
+}
+
 /** Tóm tắt kỳ này: viết theo các thẻ mặc định của vùng tại ngày `day`; bản theo mẫu khi không dùng được LLM.
  *  Mỗi câu một dòng (hai cột trên màn hình rộng); chip chỉ số được nhắc chọn thẻ đó và cuộn tới biểu đồ. */
-function SummaryBlock({ s, names, onPick }: { s: MacroSummary; names: Map<string, string>; onPick: (key: string) => void }) {
-  const picks = s.indicators.filter((k) => names.has(k));
+/** `pinned`: chỉ số luôn có nút xem biểu đồ ở đầu dãy (lãi suất tái cấp vốn, Fed), dù tóm tắt có nhắc tới hay không. */
+function SummaryBlock({ s, names, pinned, onPick }: { s: MacroSummary; names: Map<string, string>; pinned: string; onPick: (key: string) => void }) {
+  const picks = [...new Set([pinned, ...s.indicators])].filter((k) => names.has(k));
   return (
     <Card labelledBy="macro-summary-h" className="gap-4">
       <CardHeader className="items-baseline">
         <h2 id="macro-summary-h" className="m-0 text-base font-semibold">Tóm tắt kỳ này</h2>
-        <span className="flex flex-wrap items-center gap-2 text-xs text-muted">
-          <span className="rounded-full border border-line px-2 py-0.5 text-fg-2">
-            {s.source === "llm" ? "Diễn giải bằng LLM" : "Bản theo mẫu"}
-          </span>
-          {s.source === "llm" && <span>Mọi con số đã kiểm tra với số liệu</span>}
-          <span>Cập nhật {fmtDate(s.day)}</span>
-        </span>
+        <span className="text-xs text-muted">Cập nhật {fmtDate(s.day)}</span>
       </CardHeader>
-      <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3 p-0 wide:grid-cols-2">
-        {s.sentences.map((t, i) => (
-          <li key={i} className="border-l-2 border-macro/60 pl-3 text-sm leading-relaxed text-fg-2">
-            <Highlight text={t} />
-          </li>
-        ))}
-      </ul>
+      {s.points?.length ? (
+        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2 xl:grid-cols-4">
+          {s.points.map((p) => <SummaryPoint key={p.topic} p={p} />)}
+        </ul>
+      ) : (
+        <ul className="m-0 grid list-none grid-cols-1 gap-x-8 gap-y-3 p-0 wide:grid-cols-2">
+          {s.sentences.map((t, i) => (
+            <li key={i} className="border-l-2 border-macro/60 pl-3 text-sm leading-relaxed text-fg-2">
+              <Highlight text={t} />
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="flex flex-col gap-2 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
         {picks.length > 0 ? (
           <div role="group" aria-label="Xem biểu đồ chỉ số được nhắc" className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs text-muted">Xem biểu đồ:</span>
             {picks.map((k) => (
               <button key={k} type="button" onClick={() => onPick(k)}
-                className="rounded-full border border-line px-2.5 py-1 text-xs text-fg-2 hover:border-macro hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                className="inline-flex items-center rounded-full border border-line px-2.5 py-1 text-xs text-fg-2 max-sm:h-10 max-sm:px-3 hover:border-macro hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
                 {names.get(k)}
               </button>
             ))}
           </div>
         ) : <span />}
-        <p className="m-0 text-xs text-faint">Chỉ mô tả số đã công bố, không dự báo, không phải khuyến nghị đầu tư.</p>
       </div>
     </Card>
   );
@@ -381,7 +440,7 @@ function CalendarRow({ e, onPick }: { e: MacroCalendarEntry; onPick?: () => void
             <>
               <span className="font-mono text-sm font-semibold tabular-nums">{macroValue(e.value, e.unit)}</span>
               {e.change_kind && (
-                <span className="font-mono text-[11px] text-muted tabular-nums">{macroChange(e.change, e.change_kind, e.unit)}</span>
+                <span className={cx("font-mono text-[11px] tabular-nums", changeTone(e.change))}>{macroChange(e.change, e.change_kind, e.unit)}</span>
               )}
             </>
           ) : (
@@ -434,7 +493,6 @@ function CalendarBlock({ cal, cards, onPick }: { cal: MacroCalendar; cards: Set<
         {list("macro-cal-up", `Sắp công bố (${cal.ahead} ngày tới)`, cal.upcoming, "Không có kỳ nào sắp công bố.")}
         {list("macro-cal-recent", `Vừa công bố (${cal.back} ngày qua)`, cal.recent, "Không có số mới.")}
       </div>
-      <p className="m-0 text-xs text-faint">Lịch chỉ cho biết khi nào có số, không có số dự báo, không phải khuyến nghị đầu tư.</p>
     </Card>
   );
 }
@@ -481,8 +539,8 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
   }
 
   return (
-    <main className="flex flex-col gap-4 sm:gap-5">
-      <SetStatus kind="ok" text={d.updated ? `Số liệu công bố đến ${fmtDate(d.updated)}` : "Chưa có số liệu vĩ mô"} />
+    <main className="flex flex-col gap-4 pb-6 sm:gap-5">
+      <TabStatus kind="ok" text={d.updated ? `Số liệu công bố đến ${fmtDate(d.updated)}` : "Chưa có số liệu vĩ mô"} />
       <h1 className="sr-only">{title}</h1>
       {empty ? (
         <Card>
@@ -493,7 +551,7 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
         </Card>
       ) : (
         <>
-          {d.summary && <SummaryBlock s={d.summary} names={names} onPick={pick} />}
+          {d.summary && <SummaryBlock s={d.summary} names={names} pinned={d.region === "vn" ? "vn_refi_rate" : "us_fed_rate"} onPick={pick} />}
           <section aria-labelledby="macro-cards-h" className="flex flex-col gap-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="macro-cards-h" className="m-0 text-base font-semibold">Chỉ số chính</h2>

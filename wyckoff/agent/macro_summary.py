@@ -1,8 +1,9 @@
 """Tóm tắt kỳ này của trang Vĩ mô (#83 bước 4, docs/macro.md#tóm-tắt-kỳ-này).
 
-Luồng giống diễn giải mã (`explain.py`): payload tất định do code tính -> LLM viết 2–5 câu -> `validate_summary` kiểm
-tra mọi con số, ngày, mã chỉ số và từ ngữ -> sai thì gửi lỗi cho LLM thử lại 1 lần -> vẫn sai, không có client hay
-chạm trần chi phí thì dùng bản theo mẫu (`template_summary`).
+Luồng giống diễn giải mã (`explain.py`): payload tất định do code tính -> LLM viết 4 ý (Lãi suất & Thanh khoản, Tiền
+tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện sắp tới), mỗi ý nêu 1–2 con số rồi giải thích ý nghĩa bằng lời đời thường, kèm nhãn
+sắc thái -> `validate_summary` kiểm tra mọi con số, ngày, mã chỉ số và từ ngữ -> sai thì gửi lỗi cho LLM thử lại 1 lần
+-> vẫn sai, không có client hay chạm trần chi phí thì dùng bản theo mẫu (`template_summary`).
 
 Payload chỉ có số liệu vĩ mô chung (không có dữ liệu người dùng), gồm các thẻ mặc định của vùng (`DEFAULTS`), đọc tại
 ngày `day` nên không look-ahead. Mọi con số LLM được nhắc đã định dạng sẵn kiểu Việt Nam: giá trị, thay đổi, chuỗi
@@ -29,13 +30,44 @@ from wyckoff.macro_view import DEFAULTS, INDICATORS, Indicator, _rows, change, e
 logger = logging.getLogger(__name__)
 
 # v1 (21/11/2026): bản đầu, thẻ mặc định của vùng, chuỗi theo tháng / quý, đổi chiều, kỳ khuyết, ngày công bố tiếp theo
-SUMMARY_VERSION = "1"
+# v2 (28/11/2026): mỗi chỉ số có `topic`; đầu ra là 3 ý (`points`: topic, tone, text, indicators) thay cho 2–5 câu rời,
+#                  mỗi ý giải thích ý nghĩa của con số cho người mới đầu tư
+# v3 (28/11/2026): mỗi ý thêm `headline` (tên điều đang xảy ra bằng lời đời thường, con số chính trong ngoặc); `text` giải
+#                  thích ai hưởng lợi, ai chịu áp lực, nhóm ngành liên quan
+# v4 (29/11/2026): thêm nhóm `rates` (Lãi suất & Thanh khoản) đứng đầu, tách khỏi Tiền tệ & Tỷ giá; thêm sắc thái `stable`
+SUMMARY_VERSION = "4"
 REGION_NAME = {"vn": "Việt Nam", "world": "Thế giới"}
-MIN_SENTENCES, MAX_SENTENCES = 2, 5
-MAX_CHARS = 1100
+# Ba nhóm ý theo thứ tự hiển thị; nhãn do code giữ để giao diện và prompt cùng một tên
+TOPICS = ("rates", "money", "growth", "inflation")
+TOPIC_LABEL = {"rates": "Lãi suất & Thanh khoản", "money": "Tiền tệ & Tỷ giá", "growth": "Tăng trưởng & Thương mại",
+               "inflation": "Lạm phát & Sự kiện sắp tới"}
+# Sắc thái do LLM chọn (positive: thuận lợi, cautious: cần theo dõi, stable: ổn định, ít đổi, event: sự kiện sắp tới);
+# bản theo mẫu không đánh giá nên dùng "neutral"
+TONES = ("positive", "cautious", "stable", "event")
+_TONES_OK = TONES + ("neutral",)
+_TOPIC = {
+    "vn_refi_rate": "rates", "vn_interbank_on": "rates", "vn_rediscount_rate": "rates", "vn_interbank_1w": "rates",
+    "vn_interbank_1m": "rates", "vn_deposit_12m": "rates", "vn_central_rate": "money", "vn_usd_avg": "money",
+    "vn_gdp_yoy": "growth", "vn_exports": "growth", "vn_trade_balance": "growth", "vn_imports": "growth", "vn_pmi": "growth",
+    "vn_cpi_yoy": "inflation",
+    "us_fed_rate": "rates", "us_2y": "rates", "us_10y": "rates", "usd_broad": "money", "eur_usd": "money",
+    "brent": "growth", "wti": "growth",
+    "us_cpi_yoy": "inflation",
+}
+MAX_POINT_CHARS = 420
+MAX_HEADLINE_CHARS = 90
+MAX_CHARS = 2000
+MAX_POINT_NUMBERS = 4      # mỗi ý chỉ nêu vài con số đắt giá
+_PERIOD = re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b|\b(?:[IV]+|\d{1,2})/\d{4}\b")   # ngày, tháng, quý: không tính là số liệu
+_NUMBER = re.compile(r"\d[\d.,]*\d|\d")
+
+
+def _value_count(text: str) -> int:
+    """Số con số liệu trong `text`: bỏ ngày, kỳ và số đếm nhỏ ("7 tháng", "24 tháng") vì đó là mốc, không phải số liệu."""
+    return sum(1 for m in _NUMBER.findall(_PERIOD.sub(" ", text)) if not (m.isdigit() and int(m) <= 24))
 # Từ ngữ khuyến nghị, dự báo: tóm tắt chỉ mô tả số đã công bố (CLAUDE.md, bất biến 6)
 _FORBIDDEN = re.compile(r"\b(khuyến nghị|nên mua|nên bán|mua vào|bán ra|dự báo|sẽ tăng|sẽ giảm|kỳ vọng|cơ hội|"
-                        r"tích cực|tiêu cực|đáng lo)\b", re.IGNORECASE)
+                        r"đáng lo)\b", re.IGNORECASE)
 _DIR = {"up": "tăng", "down": "giảm", "flat": "đi ngang"}
 _ROMAN = ["I", "II", "III", "IV"]
 
@@ -131,7 +163,7 @@ def indicator_block(store: MacroStore, key: str, day: str) -> dict[str, Any] | N
         return None
     last = rows[-1]
     block: dict[str, Any] = {
-        "id": key, "name": ind.name, "unit": "đồng" if ind.unit == "VND" else ("tỷ USD" if ind.unit == "triệu USD" else ind.unit),
+        "id": key, "name": ind.name, "topic": _TOPIC.get(key, "growth"), "unit": "đồng" if ind.unit == "VND" else ("tỷ USD" if ind.unit == "triệu USD" else ind.unit),
         "frequency": {"D": "ngày", "M": "tháng", "Q": "quý"}[ind.freq],
         "latest": {"period": _period(last["period"], ind.freq), "value": _value(last["value"], ind.unit),
                    "published": _date(last["published"]), "published_estimated": bool(last["published_est"])},
@@ -202,24 +234,40 @@ def payload_hash(payload: dict[str, Any], model: str | None) -> str:
 
 # --------------------------------------------------------------------------- prompt
 
-SYSTEM_PROMPT = f"""Bạn viết khối "Tóm tắt kỳ này" cho trang số liệu vĩ mô của một ứng dụng phân tích chứng khoán Việt Nam.
+SYSTEM_PROMPT = """Bạn viết khối "Tóm tắt kỳ này" cho trang số liệu vĩ mô của một ứng dụng phân tích chứng khoán Việt Nam. Người đọc là nhà đầu tư mới: họ cần hiểu con số nói lên điều gì, không chỉ đọc lại số.
 
-Đầu vào là JSON đã tính sẵn mọi con số. Viết {MIN_SENTENCES}–{MAX_SENTENCES} câu tiếng Việt, mỗi câu là một phần tử của mảng `sentences`:
-- Ưu tiên: chỉ số đổi chiều (`trend.reversal`: "đổi chiều giảm sau N tháng tăng"), chỉ số ở mức cao nhất / thấp nhất (`trend.extreme`), chuỗi tăng giảm dài (`trend.run`), rồi số mới nhất của các chỉ số chính; câu cuối có thể nêu ngày công bố tiếp theo (`next_release`, luôn viết "dự kiến khoảng").
-- Chỉ dùng con số, ngày và kỳ có trong JSON, chép đúng cách viết (25.659 đồng, 5,09%, +1,14 điểm %, quý III/2026, 20/11/2026). Không tự tính thêm số nào.
-- `trend` tính theo tháng (hoặc quý) theo `trend.basis`; `change` so với kỳ liền trước của số gốc (`change.vs`). Không lẫn hai loại này. Có `trend.partial` thì nói rõ tháng chưa trọn; có `change.gap` thì nói rõ kỳ so sánh.
-- Chỉ số có `held_since` là mức điều hành: viết "giữ ở ... từ ...". Chỉ số có `note` thì chỉ nêu số mới nhất hoặc bỏ qua.
-- Chỉ mô tả. Không dự báo, không nói tốt / xấu, không gợi ý mua bán hay đầu tư.
-- Câu ngắn, cả đoạn khoảng 700 ký tự; mỗi chỉ số nêu vài ý nổi bật, không cần chép mọi trường.
+Đầu vào là JSON đã tính sẵn mọi con số; mỗi chỉ số có `topic`. Trả mảng `points`: mỗi nhóm có chỉ số trong JSON là đúng một ý, theo thứ tự rates (Lãi suất & Thanh khoản), money (Tiền tệ & Tỷ giá), growth (Tăng trưởng & Thương mại), inflation (Lạm phát & Sự kiện sắp tới). Nhóm không có chỉ số nào thì bỏ qua. Vùng Thế giới: nhóm rates gồm lãi suất Fed và lợi suất trái phiếu Mỹ, nhóm growth gồm giá dầu (đọc như thước đo nhu cầu và chi phí năng lượng toàn cầu).
+
+Nhóm rates: trích số lãi suất mới nhất (lãi suất tái cấp vốn, liên ngân hàng; Fed, lợi suất trái phiếu với vùng Thế giới), nói lãi suất đang giữ hay đổi ra sao và điều đó nghĩa là chi phí vốn rẻ hay đắt hơn; nêu tác động tới các nhóm nhạy cảm với lãi suất: ngân hàng, chứng khoán, bất động sản.
+
+Mỗi ý gồm hai phần:
+- `headline` (dưới 80 ký tự): cụm ngắn gọi tên điều đang xảy ra bằng lời dễ hiểu, kèm con số đắt giá nhất của nhóm trong ngoặc. Ưu tiên số của chỉ số đổi chiều (`trend.reversal`), cao nhất / thấp nhất (`trend.extreme`), chuỗi tăng giảm dài (`trend.run`), mức điều hành giữ nguyên (`held_since`), rồi số mới nhất. Ví dụ giọng văn: "Áp lực tỷ giá tăng (25.659 đồng, cao nhất 24 tháng)". Không dùng thuật ngữ khô như "chuỗi tăng liên tiếp".
+- `text` (1–2 câu, khoảng 200 ký tự): giải thích gần gũi cho người mới: điều đó nghĩa là gì với nền kinh tế, ai hưởng lợi, ai chịu áp lực, và thường ảnh hưởng thế nào tới tâm lý nhà đầu tư. Nêu tên nhóm ngành hoặc loại doanh nghiệp (ngân hàng, bất động sản, xuất khẩu như dệt may, thủy sản, gỗ, doanh nghiệp vay nợ USD, khối ngoại...), không nêu mã cổ phiếu. Viết "thường", "có thể"; đây là cách đọc số, không phải dự báo. Không lặp lại số đã có ở `headline`; cần thêm thì tối đa một số.
+  Ví dụ giọng văn (chỉ để học cách viết, không chép số): "Đồng USD mạnh lên có thể khiến khối ngoại thận trọng và tạo áp lực chi phí cho doanh nghiệp vay nợ USD, nhưng lại hỗ trợ biên lợi nhuận cho nhóm xuất khẩu (dệt may, thủy sản, gỗ)."
+- Nhóm inflation: nếu có `next_release` thì `text` nhắc ngày công bố tiếp theo, luôn viết "dự kiến khoảng".
+
+`tone` của mỗi ý: positive khi số đang ở trạng thái thuận lợi cho hoạt động kinh tế hoặc mặt bằng chung của thị trường; cautious khi có điểm cần theo dõi (áp lực, biến động mạnh, đổi chiều bất lợi); stable khi số ít đổi, mức điều hành giữ nguyên, không nghiêng về hướng nào; event khi ý chủ yếu về số sắp công bố.
+
+Quy tắc:
+- Chỉ dùng con số, ngày và kỳ có trong JSON, chép đúng cách viết (25.659 đồng, 5,09%, +1,14 điểm %, quý III/2026, 20/11/2026). Không tự tính thêm số nào, không đưa số liệu từ trí nhớ.
+- `trend` tính theo tháng (hoặc quý) theo `trend.basis`; `change` so với kỳ liền trước của số gốc (`change.vs`). Không lẫn hai loại này. Có `trend.partial` thì nói rõ tháng chưa trọn; có `change.gap` thì nói rõ kỳ so sánh. Chỉ số có `note` thì chỉ nêu số mới nhất hoặc bỏ qua.
+- Khách quan: không dự báo, không gợi ý mua bán hay đầu tư, không nêu mã cổ phiếu cụ thể, không dùng các từ "đáng lo", "cơ hội", "kỳ vọng"; nhãn `tone` đã nói chiều thuận lợi hay cần theo dõi, nên diễn đạt cụ thể ai hưởng lợi, ai chịu áp lực thay vì khen chê chung chung.
 - Đã viết "tăng" / "giảm" thì bỏ dấu + / - của số thay đổi ("tăng 0,19%", không viết "tăng +0,19%").
 - Ngày viết dd/mm/yyyy. Không viết tên trường JSON.
-`indicators` là danh sách `id` các chỉ số đã nhắc tới trong các câu."""
+`indicators` của mỗi ý là danh sách `id` các chỉ số đã nhắc tới trong ý đó."""
 
 OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
-    "properties": {"sentences": {"type": "array", "items": {"type": "string"}},
-                   "indicators": {"type": "array", "items": {"type": "string"}}},
-    "required": ["sentences", "indicators"],
+    "properties": {"points": {"type": "array", "items": {
+        "type": "object",
+        "properties": {"topic": {"type": "string", "enum": list(TOPICS)},
+                       "tone": {"type": "string", "enum": list(TONES)},
+                       "headline": {"type": "string"},
+                       "text": {"type": "string"},
+                       "indicators": {"type": "array", "items": {"type": "string"}}},
+        "required": ["topic", "tone", "headline", "text", "indicators"],
+        "additionalProperties": False}}},
+    "required": ["points"],
     "additionalProperties": False,
 }
 
@@ -239,23 +287,64 @@ def payload_dates(payload: dict[str, Any]) -> set[date]:
     return {date(int(m[3]), int(m[2]), int(m[1])) for m in _DMY.finditer(payload_json(payload))}
 
 
+def available_topics(payload: dict[str, Any]) -> list[str]:
+    """Các nhóm có ít nhất một chỉ số trong payload, theo thứ tự hiển thị: mỗi nhóm đúng một ý."""
+    have = {b.get("topic") for b in payload["indicators"]}
+    return [t for t in TOPICS if t in have]
+
+
+def normalize_summary(out: dict[str, Any]) -> dict[str, Any]:
+    """Dạng lưu: `points` cho giao diện mới; `sentences` (văn bản từng ý) và `indicators` giữ cho nơi đọc kiểu cũ."""
+    points = [{"topic": p["topic"], "label": TOPIC_LABEL[p["topic"]], "tone": p["tone"],
+               "headline": (p.get("headline") or "").strip(), "text": p["text"].strip(),
+               "indicators": list(dict.fromkeys(p.get("indicators", [])))} for p in out["points"]]
+    return {"points": points, "sentences": [f"{p['headline']}: {p['text']}" if p["headline"] else p["text"] for p in points],
+            "indicators": list(dict.fromkeys(i for p in points for i in p["indicators"]))}
+
+
 def validate_summary(out: Any, payload: dict[str, Any]) -> list[str]:
     """Lỗi của bản tóm tắt; rỗng là đạt."""
-    if not isinstance(out, dict) or not isinstance(out.get("sentences"), list) or not isinstance(out.get("indicators"), list):
-        return ["Đầu ra phải là object có mảng sentences và indicators"]
-    sentences = [s for s in out["sentences"] if isinstance(s, str) and s.strip()]
+    if not isinstance(out, dict) or not isinstance(out.get("points"), list):
+        return ["Đầu ra phải là object có mảng points"]
+    points = out["points"]
     errs: list[str] = []
-    if len(sentences) != len(out["sentences"]):
-        errs.append("có câu rỗng hoặc không phải chuỗi")
-    if not MIN_SENTENCES <= len(sentences) <= MAX_SENTENCES:
-        errs.append(f"cần {MIN_SENTENCES}–{MAX_SENTENCES} câu, đang có {len(sentences)}")
-    text = " ".join(sentences)
+    want = available_topics(payload)
+    got = [p.get("topic") if isinstance(p, dict) else None for p in points]
+    if got != want:
+        errs.append(f"cần đúng {len(want)} ý theo thứ tự {', '.join(want)}, đang có: {', '.join(map(str, got)) or 'không có'}")
+    ids = {b["id"] for b in payload["indicators"]}
+    texts: list[str] = []
+    for n, p in enumerate(points, 1):
+        if not isinstance(p, dict) or not isinstance(p.get("text"), str) or not p["text"].strip():
+            errs.append(f"ý {n} thiếu text")
+            continue
+        text = p["text"]
+        headline = p.get("headline")
+        if p.get("tone") != "neutral":
+            if not isinstance(headline, str) or not headline.strip():
+                errs.append(f"ý {n} thiếu headline")
+            elif len(headline) > MAX_HEADLINE_CHARS:
+                errs.append(f"headline của ý {n} dài {len(headline)} ký tự, tối đa {MAX_HEADLINE_CHARS}")
+        if isinstance(headline, str):
+            texts.append(headline)          # số, ngày trong headline cũng phải có trong payload
+        texts.append(text)
+        if p.get("tone") not in _TONES_OK:
+            errs.append(f"ý {n}: tone phải là một trong {', '.join(TONES)}")
+        if len(text) > MAX_POINT_CHARS:
+            errs.append(f"ý {n} dài {len(text)} ký tự, tối đa {MAX_POINT_CHARS}")
+        # Bản theo mẫu (neutral) do code liệt kê số nên không bị giới hạn này; schema không cho LLM chọn neutral
+        if p.get("tone") != "neutral" and _value_count(f"{headline or ''} {text}") > MAX_POINT_NUMBERS:
+            errs.append(f"ý {n} nêu quá {MAX_POINT_NUMBERS} con số; chỉ giữ 1–2 con số đắt giá nhất")
+        inds = p.get("indicators")
+        if not isinstance(inds, list):
+            errs.append(f"ý {n} thiếu mảng indicators")
+        else:
+            unknown = [i for i in inds if i not in ids]
+            if unknown:
+                errs.append(f"mã chỉ số không có trong số liệu: {', '.join(map(str, unknown))}")
+    text = " ".join(texts)
     if len(text) > MAX_CHARS:
         errs.append(f"dài {len(text)} ký tự, tối đa {MAX_CHARS}")
-    ids = {b["id"] for b in payload["indicators"]}
-    unknown = [i for i in out["indicators"] if i not in ids]
-    if unknown:
-        errs.append(f"mã chỉ số không có trong số liệu: {', '.join(map(str, unknown))}")
     allowed, dates = allowed_values(payload)
     dates |= payload_dates(payload)
     bad = ungrounded(text, allowed, dates)
@@ -270,21 +359,20 @@ def validate_summary(out: Any, payload: dict[str, Any]) -> list[str]:
 
 # --------------------------------------------------------------------------- bản theo mẫu
 
-def template_summary(payload: dict[str, Any]) -> dict[str, Any]:
-    """Bản do code viết khi không dùng LLM: các chỉ số cao / thấp nhất, đổi chiều, số mới nhất, ngày công bố tiếp."""
-    blocks = payload["indicators"]
+def _head(b: dict[str, Any]) -> str:
+    period = b["latest"]["period"]
+    if b["name"].endswith(" tháng") and period.startswith("tháng "):
+        period = period[len("tháng "):]          # "USD/VND bình quân tháng 08/2026"
+    return f"{b['name']} {period} ở mức {b['latest']['value']}"
 
-    def head(b: dict[str, Any]) -> str:
-        period = b["latest"]["period"]
-        if b["name"].endswith(" tháng") and period.startswith("tháng "):
-            period = period[len("tháng "):]          # "USD/VND bình quân tháng 08/2026"
-        return f"{b['name']} {period} ở mức {b['latest']['value']}"
 
+def _group_sentences(blocks: list[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """Câu mô tả (không giải thích ý nghĩa) và mã chỉ số đã dùng của một nhóm."""
     sentences: list[str] = []
     used: list[str] = []
     ext = [b for b in blocks if b.get("trend", {}).get("extreme")][:3]
     if ext:
-        sentences.append("; ".join(f"{head(b)}, {b['trend']['extreme']}" for b in ext) + ".")
+        sentences.append("; ".join(f"{_head(b)}, {b['trend']['extreme']}" for b in ext) + ".")
         used += [b["id"] for b in ext]
     rev = [b for b in blocks if b.get("trend", {}).get("reversal") and b["id"] not in used][:3]
     if rev:
@@ -297,7 +385,7 @@ def template_summary(payload: dict[str, Any]) -> dict[str, Any]:
         used += [b["id"] for b in rev]
     rest = [b for b in blocks if b["id"] not in used and "held_since" not in b and "note" not in b][:3]
     if rest:
-        sentences.append("; ".join(head(b) for b in rest) + ".")
+        sentences.append("; ".join(_head(b) for b in rest) + ".")
         used += [b["id"] for b in rest]
     held = [b for b in blocks if "held_since" in b]
     if held:
@@ -310,9 +398,24 @@ def template_summary(payload: dict[str, Any]) -> dict[str, Any]:
         names = ", ".join(b["name"] for b in same)
         sentences.append(f"Số liệu tiếp theo ({names} {first['next_release']['period']}) dự kiến khoảng "
                          f"{first['next_release']['date']}.")
-    if len(sentences) < MIN_SENTENCES:
-        sentences.append(f"Số liệu {payload['region']} tính tới {payload['as_of']}.")
-    return {"sentences": sentences[:MAX_SENTENCES], "indicators": list(dict.fromkeys(used))}
+    if not sentences:                                   # chỉ có chỉ số mới một kỳ: nêu số mới nhất
+        sentences.append("; ".join(_head(b) for b in blocks[:3]) + ".")
+        used += [b["id"] for b in blocks[:3]]
+    return sentences, used
+
+
+def template_summary(payload: dict[str, Any]) -> dict[str, Any]:
+    """Bản do code viết khi không dùng LLM: mỗi nhóm một ý nêu số cao / thấp nhất, đổi chiều, số mới nhất, ngày công bố
+    tiếp. Không giải thích ý nghĩa và không đánh giá nên sắc thái là "neutral"."""
+    points = []
+    for topic in available_topics(payload):
+        sentences, used = _group_sentences([b for b in payload["indicators"] if b.get("topic") == topic])
+        points.append({"topic": topic, "tone": "neutral", "text": " ".join(sentences),
+                       "indicators": list(dict.fromkeys(used))})
+    if not points:
+        points = [{"topic": "money", "tone": "neutral",
+                   "text": f"Số liệu {payload['region']} tính tới {payload['as_of']}.", "indicators": []}]
+    return normalize_summary({"points": points})
 
 
 # --------------------------------------------------------------------------- điều phối
@@ -346,8 +449,7 @@ def summarize(payload: dict[str, Any], client: LLMClient | None, *, max_attempts
             continue
         problems = validate_summary(out, payload)
         if not problems:
-            out = {"sentences": [s.strip() for s in out["sentences"]], "indicators": list(dict.fromkeys(out["indicators"]))}
-            return SummaryResult(payload, out, "llm", client.model, attempt, errors, usage)
+            return SummaryResult(payload, normalize_summary(out), "llm", client.model, attempt, errors, usage)
         errors.append(f"lần {attempt}: " + "; ".join(problems))
         feedback = problems
     logger.warning("Tóm tắt vĩ mô dùng bản theo mẫu: %s", " | ".join(errors))

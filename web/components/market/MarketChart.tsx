@@ -11,6 +11,11 @@ import {
   createChart,
   createSeriesMarkers,
   type IChartApi,
+  type IPrimitivePaneRenderer,
+  type IPrimitivePaneView,
+  type ISeriesApi,
+  type ISeriesPrimitive,
+  type SeriesAttachedParameter,
   type Time,
 } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
@@ -45,6 +50,53 @@ function presetSpan(id: PresetId, d: MarketOverview): Span {
   cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
   const iso = cutoff.toISOString().slice(0, 10);
   return { from: Math.max(d.bars.findIndex((b) => b.t >= iso), 0), to };
+}
+
+/** Đường nét đứt mảnh ngang pane giá tại mốc đảo chiều (SMA nhanh hiện tại), nhãn ở lề trái.
+ *  Nối với thẻ "Điều kiện đảo chiều" bên phải; con số do API trả, chỉ vẽ. */
+class ReversalLine implements ISeriesPrimitive<Time> {
+  private series: ISeriesApi<"Candlestick"> | null = null;
+  private readonly views: IPrimitivePaneView[];
+
+  constructor(private readonly price: number, text: string, color: string, font: string, bg: string) {
+    const renderer: IPrimitivePaneRenderer = {
+      draw: (target) => {
+        const y = this.series?.priceToCoordinate(this.price);
+        if (y == null) return;
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+          context.save();
+          context.strokeStyle = color;
+          context.lineWidth = 1;
+          context.setLineDash([4, 4]);
+          context.beginPath();
+          context.moveTo(0, y);
+          context.lineTo(mediaSize.width, y);
+          context.stroke();
+          context.setLineDash([]);
+          context.font = font;
+          const w = context.measureText(text).width;
+          context.fillStyle = bg;
+          context.fillRect(4, y - 17, w + 8, 15);
+          context.fillStyle = color;
+          context.fillText(text, 8, y - 6);
+          context.restore();
+        });
+      },
+    };
+    this.views = [{ zOrder: () => "normal", renderer: () => renderer }];
+  }
+
+  attached({ series }: SeriesAttachedParameter<Time>) {
+    this.series = series as ISeriesApi<"Candlestick">;
+  }
+
+  detached() {
+    this.series = null;
+  }
+
+  paneViews() {
+    return this.views;
+  }
 }
 
 function Dash({ color }: { color: string }) {
@@ -155,6 +207,10 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
       // Màn hình hẹp: nhãn dài bị cắt ở mép, con số đã có trong ô "so với đỉnh"
       text: narrow ? "Đỉnh" : `Đỉnh ${d.drawdown.lookback} phiên ${fmtPrice(d.drawdown.peak)}`,
     }]);
+
+    if (d.trend.kind && d.trend.sma_fast != null) {
+      candles.attachPrimitive(new ReversalLine(d.trend.sma_fast, "Mốc đảo chiều", color("fg-2"), `11px ${fontFamily}`, color("surface")));
+    }
 
     const smaLine = (name: string, lineWidth: 1 | 2 = 2) => chart.addSeries(LineSeries, { color: color(name), lineWidth, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
     smaLine("market-ema-fast", 1).setData(d.bars.flatMap((b) => (b.ema_fast != null ? [{ time: b.t as Time, value: b.ema_fast }] : [])));

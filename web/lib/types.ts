@@ -479,8 +479,21 @@ export interface MacroCalendar {
   back: number;
 }
 
+/** Một ý của Tóm tắt kỳ này: nhóm, nhãn nhóm và sắc thái do server chọn (neutral: bản theo mẫu, không đánh giá). */
+export interface MacroSummaryPoint {
+  topic: "rates" | "money" | "growth" | "inflation";
+  label: string;
+  tone: "positive" | "cautious" | "stable" | "event" | "neutral";
+  /** Tên điều đang xảy ra kèm con số chính trong ngoặc; rỗng ở bản theo mẫu và bản viết trước 28/11/2026 (v3) */
+  headline?: string;
+  text: string;
+  indicators: string[];
+}
+
 export interface MacroSummary {
   day: string;              // YYYY-MM-DD ngày viết (theo số liệu tới ngày này)
+  /** Ba ý có nhãn sắc thái; bản viết trước 28/11/2026 chưa có, khi đó dùng `sentences` */
+  points?: MacroSummaryPoint[];
   sentences: string[];
   indicators: string[];     // mã chỉ số được nhắc
   source: "llm" | "template";

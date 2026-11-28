@@ -6,6 +6,7 @@ import { useParams, usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { LockIcon } from "@/components/billing/PlanRequired";
+import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import { SidebarRealAccount } from "@/components/referral/RealAccountEntry";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
@@ -15,7 +16,7 @@ import { isDockCollapsed, setDockCollapsed, subscribeDock } from "@/lib/dock";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { SLIDE_EASE, useSlidingIndicator } from "@/lib/useSlidingIndicator";
-import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -132,6 +133,7 @@ export function Sidebar() {
   // Sub menu Danh mục chỉ mở ở trang Danh mục (#71). Sổ lệnh cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
   const inPortfolio = isPortfolioPage(pathname);
   const inPaper = isPaperPage(pathname);
+  const inMarket = pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`);
   const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   const nav = useRef<HTMLElement>(null);
   const pill = useSlidingIndicator(nav, "[data-nav-active]", [pathname, trial, showContests, trading]);
@@ -199,7 +201,7 @@ export function Sidebar() {
             pill.animate && cx("transition-[transform,width,height,opacity]", EASE),
             pill.box?.shown ? "opacity-100" : "opacity-0",
             // Đang ở mục có mục con (dock mở rộng): mục con được nhấn, khối sáng của mục cha ẩn để chỉ một chỗ sáng
-            (inPortfolio || inPaper) && "xl:dock-expanded:opacity-0",
+            (inPortfolio || inPaper || inMarket) && "xl:dock-expanded:opacity-0",
           )}
           style={pill.box ? { transform: `translate(${pill.box.x}px, ${pill.box.y}px)`, width: pill.box.w, height: pill.box.h } : undefined}
         />
@@ -214,11 +216,19 @@ export function Sidebar() {
         <NavItem
           href={MARKET_HREF}
           label="Thị trường"
-          active={pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)}
+          active={inMarket}
+          subOpen
           icon={<svg {...ICON}><line x1="4" y1="20" x2="20" y2="20" /><polyline points="4 15 9 10 13 13 20 6" /></svg>}
         >
           Thị trường
         </NavItem>
+        {inMarket && (
+          <div aria-label="Mục con Thị trường" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden xl:dock-collapsed:hidden">
+            <SubItem href={MARKET_HREF} active={pathname === MARKET_HREF} onClick={(e) => onMarketTabClick(e, MARKET_HREF)}>VN-Index</SubItem>
+            <SubItem href={MACRO_VN_HREF} active={pathname === MACRO_VN_HREF} onClick={(e) => onMarketTabClick(e, MACRO_VN_HREF)}>Vĩ mô Việt Nam</SubItem>
+            <SubItem href={MACRO_WORLD_HREF} active={pathname === MACRO_WORLD_HREF} onClick={(e) => onMarketTabClick(e, MACRO_WORLD_HREF)}>Thế giới</SubItem>
+          </div>
+        )}
         {!trial && <NavItem
           href={PORTFOLIO_HREF}
           label="Danh mục"

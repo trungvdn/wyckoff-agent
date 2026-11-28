@@ -76,7 +76,7 @@ GDP_HISTORY: tuple[tuple[str, float | None, tuple[tuple[str, float], ...]], ...]
     ("2026-10-03", None, (("2026-Q1", 8.15), ("2026-Q2", 8.81), ("2026-Q3", 9.95))),
 )
 # Chuỗi nhập tay được: mã -> nguồn
-MANUAL_SERIES = {"vn_pmi": "spglobal", "vn_gdp_yoy": "nso"}
+MANUAL_SERIES = {"vn_pmi": "spglobal", "vn_gdp_yoy": "nso", "vn_deposit_12m": "banks"}
 
 # Kỳ sai đã lưu từ trang NHNN trước khi sửa ngày áp dụng (trang ghi 1123/QĐ-NHNN ký 16/06/2023 áp dụng từ 19/03/2023):
 # `sync_macro.py` xóa khi chạy nguồn `qd`.

@@ -14,7 +14,7 @@ from wyckoff.macro import SERIES, MacroStore, period_end
 from wyckoff.macro_sources import yoy
 
 SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global",
-                "worldbank": "World Bank"}
+                "worldbank": "World Bank", "banks": "Biểu lãi suất ngân hàng"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
 EXTREME = 24        # "cao nhất / thấp nhất N kỳ" xét trong N kỳ gần nhất
 
@@ -48,6 +48,8 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("vn_interbank_on", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn qua đêm, %/năm"),
     _ind("vn_rediscount_rate", "pt", "Lãi suất NHNN tái chiết khấu giấy tờ có giá cho tổ chức tín dụng, %/năm",
          step=True),
+    _ind("vn_deposit_12m", "pt", "Lãi suất tiền gửi VND kỳ hạn 12 tháng, bình quân niêm yết tại quầy của Vietcombank, "
+         "BIDV, VietinBank, Agribank, %/năm; nhập tay mỗi tháng"),
     _ind("vn_interbank_1w", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn 1 tuần, %/năm"),
     _ind("vn_interbank_1m", "pt", "Lãi suất bình quân liên ngân hàng kỳ hạn 1 tháng, %/năm"),
     _ind("vn_pmi", "abs", "Chỉ số nhà quản trị mua hàng ngành sản xuất (S&P Global); trên 50 điểm là điều kiện kinh "
@@ -84,7 +86,8 @@ DEFAULTS = {
     "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
 }
 CATALOG = {
-    "vn": DEFAULTS["vn"] + ["vn_pmi", "vn_imports", "vn_rediscount_rate", "vn_interbank_1w", "vn_interbank_1m"],
+    "vn": DEFAULTS["vn"] + ["vn_deposit_12m", "vn_pmi", "vn_imports", "vn_rediscount_rate", "vn_interbank_1w",
+                            "vn_interbank_1m"],
     "world": DEFAULTS["world"] + ["usd_cny", "usd_jpy", "us_3m", "us_unrate", "vix"],
 }
 REGIONS = tuple(DEFAULTS)
@@ -229,7 +232,8 @@ def overview(store: MacroStore, region: str, day: str, layout: list[str] | None 
                 "desc": INDICATORS[k].desc} for k in CATALOG[region]]
     summary = store.summary(region, day)
     if summary:
-        summary = {k: summary[k] for k in ("day", "sentences", "indicators", "source", "model", "created")}
+        summary = {k: summary[k] for k in ("day", "points", "sentences", "indicators", "source", "model", "created")
+                   if k in summary}
     return {"region": region, "as_of": day, "updated": max(published) if published else None, "indicators": cards,
             "layout": {"cards": keys, "custom": keys != DEFAULTS[region], "defaults": DEFAULTS[region]},
             "catalog": catalog, "summary": summary}
