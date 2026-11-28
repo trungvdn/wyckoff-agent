@@ -55,7 +55,7 @@ Không hiện với người chơi thử, khi `referral.enabled: false` hoặc k
 
 **Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp thay cột Đã có tài khoản (Kết nối DNSE) bằng cột Mở tài khoản bằng CCCD (eKYC) và ẩn nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
 
-Chưa làm: dòng ở trang giải đã kết thúc; logo đối tác (đang dùng chữ cái đầu).
+Chưa làm: dòng ở trang giải đã kết thúc; logo chính thức của đối tác (đang dùng chữ cái đầu vẽ bằng SVG theo màu `brand`).
 
 ## Đối tác và giai đoạn
 
@@ -64,7 +64,7 @@ Chưa làm: dòng ở trang giải đã kết thúc; logo đối tác (đang dù
 | 0: dưới khoảng 3.000 người dùng | Chiến dịch CTCK trên Accesstrade và Adpia | Dùng cả hai mạng; cùng một CTCK có ở cả hai mạng thì chọn một trong config |
 | 1: từ khoảng 3.000 – 5.000 người dùng | Link đối tác ký trực tiếp với 1 – 2 CTCK | Chuyển toàn bộ nút sang link trực tiếp |
 
-- Cấu hình ở `config/partners.yaml` (đường dẫn khác qua `WYCKOFF_PARTNERS`): mỗi đối tác có `code`, `name`, `description`, `network` (`accesstrade`, `adpia`, `direct`), `url` (bắt buộc `https://`, chỗ `{sub_id}` để gắn token), `enabled`, `syncs` (đồng bộ danh mục được). Chưa có logo. Server đọc lại khi file đổi, không cần khởi động lại; cấu hình sai thì route báo lỗi. Hiện có một mục DNSE với link tạm `https://dnse.com.vn` (chưa có mã đối tác).
+- Cấu hình ở `config/partners.yaml` (đường dẫn khác qua `WYCKOFF_PARTNERS`): mỗi đối tác có `code`, `name`, `description`, `network` (`accesstrade`, `adpia`, `direct`), `url` (bắt buộc `https://`, chỗ `{sub_id}` để gắn token), `enabled`, `syncs` (đồng bộ danh mục được), `legal_name` (tên pháp lý đầy đủ, hiện trong tooltip của tên ngắn), `brand` (màu biểu tượng: `bg`, `fg`, `border` dạng `#RRGGBB` hoặc `#RRGGBBAA`, sai dạng thì báo lỗi cấu hình). Chưa có logo chính thức. Server đọc lại khi file đổi, không cần khởi động lại; cấu hình sai thì route báo lỗi. Hiện có một mục DNSE với link tạm `https://dnse.com.vn` (chưa có mã đối tác).
 - Chuyển giai đoạn bằng tay: admin sửa config sau khi ký hợp đồng, không tự đổi theo số người dùng. Trang quản trị (#42) hiện số người dùng hoạt động (định nghĩa ở [paper-trading.md](paper-trading.md#đo-lường)) để biết lúc tới mốc.
 - Chủ hệ thống tự đăng ký publisher trên Accesstrade, Adpia và chọn chiến dịch CTCK đang chạy; danh sách chiến dịch xem trong trang quản lý của từng mạng, chưa kiểm tra ở đây.
 - Đối tác giai đoạn 1 không phải DNSE thì người mở tài khoản ở đó chưa đồng bộ danh mục được; thẻ đối tác ghi rõ, ưu tiên đối tác có API mà ứng dụng hỗ trợ.
@@ -92,7 +92,7 @@ Chưa làm: dòng ở trang giải đã kết thúc; logo đối tác (đang dù
 
 | Route | Việc |
 |---|---|
-| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `description`, `syncs`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `banner` (đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
+| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `legal_name`, `description`, `syncs`, `brand`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `banner` (đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
 | `GET /api/partners/go/{partner}?vi-tri=` | Đã làm: ghi lượt bấm, chuyển hướng 302 (`Cache-Control: no-store`) tới link đối tác có sub ID; đối tác tắt hoặc không có thì 404, `vi-tri` ngoài danh sách thì 422 |
 | `POST /api/partners/banner/dismiss` | Đã làm: đóng banner (204), ghi `referral_banner` |
 | `POST /api/partners/postback/{network}` | Công khai, có chữ ký: nhận kết quả chuyển đổi |

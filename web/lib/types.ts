@@ -2592,8 +2592,13 @@ export interface StockSummary {
 /** Công ty chứng khoán đối tác đang bật. Không có link: nút mở `/api/partners/go/<code>`, server chuyển hướng. */
 export interface Partner {
   code: string;
+  /** Tên ngắn, một dòng */
   name: string;
+  /** Tên đầy đủ (tooltip), rỗng khi config không ghi */
+  legal_name: string;
   description: string;
+  /** Màu ô biểu tượng theo thương hiệu (#RRGGBB hoặc #RRGGBBAA) từ config/partners.yaml; null thì dùng token mặc định */
+  brand: { bg?: string; fg?: string; border?: string } | null;
   /** Ứng dụng đồng bộ được danh mục từ CTCK này (hiện chỉ DNSE, #19) */
   syncs: boolean;
 }

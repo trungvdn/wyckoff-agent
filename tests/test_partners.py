@@ -38,7 +38,7 @@ partners:
 
 
 def test_config_mac_dinh_doc_duoc():
-    assert [p.code for p in PartnerCatalog(DEFAULT_PARTNERS_PATH).partners()] == ["vps", "dnse"]
+    assert [p.code for p in PartnerCatalog(DEFAULT_PARTNERS_PATH).partners()] == ["dnse", "vps"]
 
 
 def test_xep_theo_ten_bo_doi_tac_tat_va_tat_toan_bo():
@@ -49,9 +49,18 @@ def test_xep_theo_ten_bo_doi_tac_tat_va_tat_toan_bo():
     assert "url" not in ps[0].public()
 
 
+def test_ten_phap_ly_va_mau_thuong_hieu():
+    ps = parse_partners(cfg({**partner("vps", "VPS"), "legal_name": "Công ty Cổ phần Chứng khoán VPS",
+                             "brand": {"bg": "#D92027", "fg": "#FFFFFF"}}, partner("dnse", "DNSE")))
+    assert ps[1].public()["legal_name"] == "Công ty Cổ phần Chứng khoán VPS"
+    assert ps[1].public()["brand"] == {"bg": "#D92027", "fg": "#FFFFFF"}
+    assert ps[0].public()["legal_name"] == "" and ps[0].public()["brand"] is None
+
+
 @pytest.mark.parametrize("bad", [
     {"code": "DNSE"}, {"code": "d n"}, {"code": ""},
     {"network": "khac"}, {"url": "http://dnse.com.vn"}, {"url": "javascript:alert(1)"},
+    {"brand": "red"}, {"brand": {"bg": "red"}}, {"brand": {"bg": "#12345"}}, {"brand": {"logo": "#000000"}},
 ])
 def test_config_sai_bi_tu_choi(bad):
     with pytest.raises(PartnerConfigError):
@@ -100,8 +109,8 @@ def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
     assert c.get("/api/partners").status_code == 401                  # chưa đăng nhập
     new_user(c, mailer, "lan@vidu.vn")
     body = c.get("/api/partners").json()
-    assert body == {"partners": [{"code": "dnse", "name": "DNSE", "description": "", "syncs": True},
-                                 {"code": "vps", "name": "VPS", "description": "", "syncs": False}],
+    assert body == {"partners": [{"code": "dnse", "name": "DNSE", "legal_name": "", "description": "", "syncs": True, "brand": None},
+                                 {"code": "vps", "name": "VPS", "legal_name": "", "description": "", "syncs": False, "brand": None}],
                     "connected": False, "can_connect": False, "banner": False}   # chỉ admin thấy phần kết nối DNSE
 
     r = c.get("/api/partners/go/dnse", params={"vi-tri": "paper_footer"}, follow_redirects=False)

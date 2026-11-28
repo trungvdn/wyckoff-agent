@@ -14,6 +14,7 @@ import { cx } from "@/components/ui/Card";
 import { ACCOUNT_BROKER_HREF } from "@/lib/market";
 import { partnerGoHref, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
+import { PartnerMark } from "./PartnerMark";
 
 // Cột trái của người chưa kết nối được DNSE: mở tài khoản bằng CCCD diễn ra thế nào, không có số liệu quảng cáo
 const EKYC_STEPS = [
@@ -102,19 +103,10 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
                   key={p.code}
                   className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-bg/60 p-3.5 transition-colors hover:border-pos/40 hover:bg-raised/60"
                 >
-                  {/* Ô chữ cái: công ty đồng bộ được danh mục (`syncs`, hiện là DNSE) nhấn màu xanh, công ty khác nền trầm */}
-                  <span
-                    aria-hidden="true"
-                    className={cx(
-                      "grid size-10 shrink-0 place-items-center rounded-lg border text-sm font-semibold",
-                      p.syncs ? "border-pos/30 bg-pos/15 text-pos" : "border-line-strong bg-fg/5 text-fg",
-                    )}
-                  >
-                    {/* Chưa có logo: chữ đầu của mã (tên thường bắt đầu bằng "Công ty…") */}
-                    {p.code.slice(0, 1).toUpperCase()}
-                  </span>
+                  <PartnerMark partner={p} />
                   <div className="flex min-w-0 flex-1 basis-40 flex-col gap-0.5">
-                    <span className="font-semibold">{p.name}</span>
+                    {/* Tên ngắn trên một dòng; tên pháp lý đầy đủ trong tooltip */}
+                    <span className="w-fit font-semibold" title={p.legal_name || undefined}>{p.name}</span>
                     {canConnect && p.syncs && (
                       <span className="w-fit rounded-md bg-pos-soft px-2 py-0.5 text-xs font-medium text-pos-hover">Đồng bộ danh mục được</span>
                     )}

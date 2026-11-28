@@ -8,6 +8,7 @@
 """
 from __future__ import annotations
 
+import re
 import secrets
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -53,6 +54,11 @@ class PartnerConfigError(ValueError):
     pass
 
 
+# Màu thương hiệu trong config: #RRGGBB hoặc #RRGGBBAA (AA là độ đậm, ví dụ 66 ≈ 40%)
+HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
+BRAND_KEYS = ("bg", "fg", "border")
+
+
 @dataclass(frozen=True)
 class Partner:
     code: str
@@ -61,6 +67,8 @@ class Partner:
     network: str
     url: str
     syncs: bool
+    legal_name: str = ""
+    brand: dict[str, str] | None = None   # màu ô biểu tượng {bg, fg, border}; None thì giao diện dùng màu mặc định
 
     def link(self, token: str) -> str:
         """Link của đối tác với token ở chỗ `{sub_id}`; mẫu không có chỗ đó thì giữ nguyên link."""
@@ -68,7 +76,8 @@ class Partner:
 
     def public(self) -> dict[str, Any]:
         """Phần trả cho giao diện: không có link (link chỉ đi qua route chuyển hướng)."""
-        return {"code": self.code, "name": self.name, "description": self.description, "syncs": self.syncs}
+        return {"code": self.code, "name": self.name, "legal_name": self.legal_name, "description": self.description,
+                "syncs": self.syncs, "brand": self.brand}
 
 
 def parse_partners(raw: dict[str, Any]) -> list[Partner]:
@@ -90,10 +99,16 @@ def parse_partners(raw: dict[str, Any]) -> list[Partner]:
         url = str(p.get("url") or "")
         if not url.startswith("https://"):
             raise PartnerConfigError(f"partners[{i}].url phải bắt đầu bằng https://")
+        brand = p.get("brand")
+        if brand is not None:
+            if not isinstance(brand, dict) or set(brand) - set(BRAND_KEYS) or not all(
+                    isinstance(v, str) and HEX_COLOR.fullmatch(v) for v in brand.values()):
+                raise PartnerConfigError(f"partners[{i}].brand chỉ gồm {BRAND_KEYS}, mỗi màu dạng #RRGGBB hoặc #RRGGBBAA")
         if not p.get("enabled", False):
             continue
         out.append(Partner(code, str(p.get("name") or code), str(p.get("description") or ""), network, url,
-                           bool(p.get("syncs", False))))
+                           bool(p.get("syncs", False)), str(p.get("legal_name") or ""),
+                           dict(brand) if brand else None))
     return sorted(out, key=lambda x: x.name.casefold())
 
 

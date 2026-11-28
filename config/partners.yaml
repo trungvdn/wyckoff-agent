@@ -4,7 +4,10 @@
 # referral.enabled: false  -> tắt toàn bộ nút mở tài khoản (khi có kết luận pháp lý bất lợi, #48)
 # Mỗi đối tác:
 #   code         mã trong đường dẫn /api/partners/go/<code>, chữ thường không dấu
-#   name         tên hiển thị; danh sách xếp theo tên
+#   name         tên ngắn hiển thị (một dòng); danh sách xếp theo tên
+#   legal_name   tên đầy đủ, hiện ở tooltip của tên ngắn (không bắt buộc)
+#   brand        màu ô biểu tượng {bg, fg, border}, dạng #RRGGBB hoặc #RRGGBBAA (không bắt buộc). Biểu tượng là chữ cái
+#                cách điệu, không phải logo chính thức của CTCK
 #   description  một dòng mô tả. Đang thử mô tả có ưu điểm từ 28/11/2026 (tạm tắt trung lập, docs/referral.md#nguyên-tắc);
 #                quay lại dòng trung lập: "eKYC trực tuyến trên trang của <CTCK>."
 #   network      accesstrade | adpia | direct
@@ -18,6 +21,8 @@ referral:
 partners:
   - code: dnse
     name: DNSE
+    legal_name: Công ty Cổ phần Chứng khoán DNSE
+    brand: {bg: "#0D2137", fg: "#00C08B", border: "#00C08B66"}
     description: "Miễn phí giao dịch trọn đời · Đồng bộ dữ liệu giá với app."
     network: direct
     # Link tạm. Thay bằng link có mã đối tác thật, ví dụ https://.../?sub_id={sub_id}
@@ -25,7 +30,9 @@ partners:
     enabled: true
     syncs: true
   - code: vps
-    name: Công ty Cổ phần Chứng khoán VPS
+    name: VPS
+    legal_name: Công ty Cổ phần Chứng khoán VPS
+    brand: {bg: "#D92027", fg: "#FFFFFF"}
     description: "Thị phần #1 Việt Nam · Mở eKYC trực tuyến 3 phút."   # ngoặc kép: " #" không ngoặc là chú thích YAML
     network: direct
     url: https://www.vps.com.vn/
