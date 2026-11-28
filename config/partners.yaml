@@ -23,3 +23,10 @@ partners:
     url: https://dnse.com.vn
     enabled: true
     syncs: true
+  - code: vps
+    name: Công ty Cổ phần Chứng khoán VPS
+    description: Công ty Cổ phần Chứng khoán VPS, mở tài khoản bằng eKYC trên trang của VPS.
+    network: direct
+    url: https://www.vps.com.vn/
+    enabled: true
+    syncs: false
