@@ -14,7 +14,7 @@ import { FadeIn } from "@/components/layout/PageTransition";
 import { Card, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrders } from "@/lib/api";
-import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
+import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_RULE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
 import { cachedPaperTab, PAPER_ASSETS_DEFAULT_PERIOD, PAPER_BOARD_DEFAULT_GROUP, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
 import type { PaperSide } from "@/lib/types";
 import { PaperBoardView } from "./PaperBoardView";
@@ -60,6 +60,7 @@ function tabSearch(): string {
   const q = new URLSearchParams(window.location.search);
   q.delete(PAPER_SYMBOL_PARAM);
   q.delete(PAPER_PRICE_PARAM);
+  q.delete(PAPER_RULE_PARAM);
   const s = q.toString();
   return s ? `?${s}` : "";
 }

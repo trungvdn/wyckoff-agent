@@ -337,15 +337,18 @@ Quy tắc phía API:
 
 ## Trang Hôm nay
 
-Đường dẫn `/` (trước đây chuyển hướng sang mã mặc định; mã mặc định vẫn mở qua `/co-phieu`). Mã nguồn `app/(hom-nay)/` (route group để `loading.tsx`, `error.tsx` chỉ áp cho trang này), `components/today/TodayView.tsx`, logic chọn và so sánh ở `lib/today.ts`. Không có endpoint mới: trang gọi song song `/api/market`, `/api/portfolio`, `/api/watchlist`, `/api/scan` (phiên mới nhất và phiên quét liền trước) và `/api/filters`. Mỗi khối tự báo lỗi nếu API của nó lỗi, các khối khác vẫn hiện.
+Đường dẫn `/` (trước đây chuyển hướng sang mã mặc định; mã mặc định vẫn mở qua `/co-phieu`). Mã nguồn `app/(hom-nay)/` (route group để `loading.tsx`, `error.tsx` chỉ áp cho trang này), `components/today/TodayView.tsx`, logic chọn và so sánh ở `lib/today.ts`. Không có endpoint mới: trang gọi song song `/api/market`, `/api/portfolio`, `/api/watchlist`, `/api/scan` (phiên mới nhất và phiên quét liền trước), `/api/filters`, `/api/paper` (tài khoản tập luyện), `/api/contests`, `/api/courses` (khóa đầu tiên, dàn bài và tiến độ). Mỗi khối tự báo lỗi nếu API của nó lỗi, các khối khác vẫn hiện.
 
-| Khối | Nội dung | Trạng thái trống |
-|---|---|---|
-| Thị trường | Điểm chỉ số, thay đổi phiên, nhãn xu hướng kèm ngày bắt đầu, lợi suất 20/60/120 phiên, mức giảm so với đỉnh, mốc SMA gần nhất làm hết xu hướng | Chưa đủ lịch sử: "Chưa đủ dữ liệu"; chỉ số tắt: thông báo lỗi trong khối |
-| Quy tắc bán | Mã đủ chốt lỗ, đủ chốt lãi, rồi gần đủ (mã vừa đủ ở phiên cuối lên trước), kèm quy tắc làm nhóm đủ điều kiện và con số (giống tin Telegram) | Chưa có mã; chưa đặt quy tắc; chưa mã nào đạt hoặc gần đạt |
-| Thay đổi trong danh mục | `changes` của từng mã: đổi giai đoạn, đổi pha, giá đóng cửa vừa cắt qua mức hỗ trợ / kháng cự / xác nhận / vô hiệu | Chưa so được với phiên trước; không có thay đổi |
-| Thay đổi trong danh sách theo dõi | Như khối trên, cho các mã ở trang Theo dõi (#43); link sang `/danh-muc/theo-doi` | Chưa theo dõi mã nào; chưa so được; không có thay đổi |
-| Mã mới khớp bộ lọc | Mỗi bộ lọc đã lưu: số mã khớp ở phiên quét mới nhất và các mã khớp mà phiên quét trước chưa khớp (tối đa 12 chip, còn lại ghi "+N mã"). Lọc bằng đúng `matches()` của trang Lọc cổ phiếu; tên bộ lọc mở `/loc-co-phieu?bo-loc=<id>` | Chưa có lượt quét; mới có một phiên quét; chưa lưu bộ lọc |
+Bố cục (28/11/2026): hàng chào (lời chào theo giờ Việt Nam, một dòng VN-Index; bên phải pill "Dữ liệu đến", nút Bảng giá, Đặt lệnh; `Header` chung trả `null` ở `/`), rồi hai cột từ 1080px, mỗi cột ba thẻ, thẻ cuối mỗi cột giãn (`wide:flex-1`) để hai cột cao bằng nhau. Màn hẹp một cột theo thứ tự cột trái rồi cột phải.
+
+| Cột | Thẻ | Nội dung | Trạng thái trống |
+|---|---|---|---|
+| Trái | Thị trường · VN-Index | Điểm chỉ số, thay đổi phiên, nhãn xu hướng kèm ngày bắt đầu, sparkline đóng cửa 20 phiên kèm SMA50 nét đứt (cùng thang), lợi suất 20/60/120 phiên, mức giảm so với đỉnh 250 phiên, mốc SMA gần nhất làm hết xu hướng | Chưa đủ lịch sử: "Chưa đủ dữ liệu"; chỉ số tắt: thông báo lỗi trong khối |
+| Trái | Tài sản & danh mục giả lập | NAV, lãi/lỗ trong phiên, tiền khả dụng (`fmtMoney`, `fmtPnl`); tối đa 6 mã đang giữ: khối lượng, giá (`fmtBoardPrice`, màu `price_state`), lãi/lỗ trong phiên. Bấm dòng mở `/dau-tu-gia-lap?ma=<mã>` | Chưa giữ mã nào |
+| Trái | Quy tắc bán & bảo vệ vị thế | Hai mục tách theo nguồn, mục không giữ mã nào thì ẩn: Danh mục thật (Nắm giữ) và Đầu tư giả lập. Trong mỗi mục mỗi mã một dòng: đạt hoặc gần đạt (Nắm giữ như tin Telegram, Giả lập nhãn Chốt lỗ / Chốt lãi / Gần đạt), hoặc chưa có quy tắc kèm nút + Thiết lập (Giả lập mở `/dau-tu-gia-lap?ma=<mã>&quy-tac=1`, hộp thêm quy tắc mở sẵn; Nắm giữ mở `/danh-muc`); mã đã có quy tắc mà chưa đạt chỉ đếm số | Chưa giữ mã nào |
+| Phải | Biến động danh mục & theo dõi | `changes` của mã ở Nắm giữ và Theo dõi (đổi giai đoạn, pha xếp trước cắt mức giá), tối đa 6 mã; 5 mã theo dõi biến động giá phiên cuối lớn nhất theo trị tuyệt đối (chỉ mô tả) | Chưa có mã; không có thay đổi |
+| Phải | Mã mới khớp bộ lọc Wyckoff | Một bảng thống nhất: nhóm giai đoạn Accumulation (gồm Re-accumulation), Markup rồi các bộ lọc đã lưu (lọc bằng `matches()`, tên mở `/loc-co-phieu?bo-loc=<id>`), mỗi dòng số mã và số mã mới vào so với phiên quét trước. Dưới bảng một danh sách chip mã mới gộp từ mọi dòng, mỗi mã một lần, nhãn nhỏ là nhóm đầu tiên (+N), đủ tên ở tooltip (tối đa 12 chip) | Chưa có lượt quét; mới có một phiên quét; chưa lưu bộ lọc |
+| Phải | Giải đấu & khóa học | Giải đang tham gia (hạng, ROI, số phiên), không có thì giải sắp mở (đếm ngày tới ngày bắt đầu) hoặc đang diễn ra; nút Vào giải đấu. Bài dang dở (bài mở gần nhất chưa xong, hoặc bài chưa xong kế tiếp), thanh tiến độ slide, nút Học tiếp | Ẩn phần giải khi `menu` false; chưa có giải; đã học hết |
 
 Lượt quét cũ hơn phiên giá mới nhất của thị trường hoặc danh mục thì khối bộ lọc có dòng nhắc quét lại. Trang chỉ mô tả, không xếp hạng và không khuyến nghị mua bán; dữ liệu danh mục vẫn chỉ đọc từ API cục bộ.
 
