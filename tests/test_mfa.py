@@ -200,7 +200,8 @@ def test_bat_buoc_voi_admin(tmp_path, db_url, monkeypatch):
 
 
 def test_bat_buoc_voi_route_dnse_cua_nguoi_dung(tmp_path, db_url, monkeypatch):
-    c, mailer, clock = client(tmp_path, db_url, monkeypatch, mfa_enforce=True)
+    from tests.test_dnse import plans_with_broker   # Kết nối DNSE tạm chỉ admin: cần gói có `broker`
+    c, mailer, clock = client(tmp_path, db_url, monkeypatch, mfa_enforce=True, plans_path=plans_with_broker(tmp_path))
     new_user(c, mailer, "lan@vidu.vn", plan="month")
     agree(c)
     assert c.get("/api/portfolio").status_code == 200           # người dùng thường: tùy chọn

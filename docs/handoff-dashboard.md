@@ -189,6 +189,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
+| GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `banner` (hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |
+| POST | `/api/partners/banner/dismiss` | Đóng banner Chuyển sang tài khoản thật (204); 30 ngày sau mới hiện lại |
+| GET | `/api/partners/go/{partner}?vi-tri=` | Ghi lượt bấm (`sidebar`, `paper_account`, `paper_footer`, `paper_banner`), chuyển hướng 302 tới cổng đăng ký của CTCK với token ngẫu nhiên làm sub ID; đối tác tắt thì 404 |
 | GET, PUT, DELETE | `/api/broker/dnse` | Kết nối DNSE chỉ đọc (#19): trạng thái, kết nối `{api_key, api_secret, confirm: true}` (kiểm tra với DNSE rồi mới lưu, mã hóa), ngắt kết nối. Không trả lại key hay secret ([chi tiết](broker-dnse.md#api)) |
 | GET, PUT | `/api/broker/dnse/accounts`, `/api/broker/dnse/account` | Tiểu khoản của key đã lưu; đổi tiểu khoản `{account_no}` |
 | GET, POST | `/api/broker/dnse/preview`, `/api/broker/dnse/sync` | Xem trước so DNSE với Nắm giữ (`rows`, `balances`, `history`; mỗi dòng có `method`, `steps` khớp với lịch sử lệnh, #69); đồng bộ các mã đã chọn `{symbols, confirm: true}` |
@@ -429,6 +432,24 @@ Nằm trên trang `/danh-muc`, logic ở `wyckoff/portfolio.py`, giao diện ở
 | Chi tiết (#38) | `detail`: con số kèm theo viết thành câu (đỉnh, số phiên, khối lượng, RS, số phiên nằm dưới), hiện dưới tên quy tắc và trong tin cảnh báo. `now_type` thêm `sessions` (số phiên) và `ratio` (lần khối lượng trung bình) |
 | Bộ quy tắc (#38) | Trang `/danh-muc/bo-quy-tac` (tab thứ ba cạnh Nắm giữ, Theo dõi; `components/portfolio/RuleSetsView.tsx`): tạo bộ có tên, đổi tên, xóa (bước xác nhận ghi các mã đang gắn), thêm và sửa quy tắc trong bộ bằng cùng form, xem trước trên một mã trong danh mục. Tối đa 10 bộ, mỗi bộ 10 quy tắc. Ở trang Nắm giữ, nút "Gắn bộ quy tắc" chọn nhiều bộ cho một mã (`AttachSetsDialog.tsx`). Mỗi bộ là một nhóm riêng: khối quy tắc hiện "Quy tắc riêng" rồi từng bộ với tiêu đề "Bộ: tên · 1/2 đạt" và link sửa bộ. Một phía đủ điều kiện khi nhóm quy tắc riêng hoặc một bộ bất kỳ đủ; "vừa đủ" khi mọi nhóm đang đủ đều vừa đủ. Quy tắc của nhóm làm phía đó đủ có `in_ready`; mỗi quy tắc có `set_id`, `set_name`, `key`; mỗi dòng có `exit_groups`. Bảng `user_rule_sets`, `user_rule_set_items`, `user_symbol_rule_sets` (bước 9 của `portfolio.py`); xóa mã khỏi danh mục thì gỡ bộ khỏi mã, bộ vẫn còn |
 | Form | Chọn mã, loại, giá trị, xem trước qua `/api/rules/preview` trước khi lưu. Sửa không đổi được mã; xóa có bước xác nhận; xóa một mã thì xóa luôn quy tắc của mã đó. Loại có `below_options` hiện thêm hai ô "Khối lượng từ (lần TB)" (tính ở phiên đầu tiên xuống dưới mức, trống là không xét) và "Nằm dưới ít nhất (phiên)" (mặc định 1), gửi kèm `vol_min`, `min_sessions`. Cùng mã, cùng loại, cùng giá trị chỉ đặt được một quy tắc, đổi điều kiện thêm thì sửa quy tắc đó |
+
+## Mở tài khoản thật (#87)
+
+Mã nguồn `components/referral/` (`OpenRealAccountModal.tsx`, `RealAccountEntry.tsx`), danh sách đối tác dùng chung ở `lib/referral.ts` (gọi `/api/partners` một lần mỗi lần tải trang). Thiết kế: [referral.md](referral.md#giao-diện).
+
+| Chỗ mở hộp | Hình thức |
+|---|---|
+| Đáy menu trái, trên thẻ tài khoản (từ 1280px) | Thẻ "Mở tài khoản thật · Tại công ty chứng khoán"; dock thu gọn thì nút icon `BadgeCheck` kèm nhãn nổi |
+| Hàng đầu trang Đầu tư giả lập: từ 1024px ở mép phải cùng (bên phải ô chọn tài khoản); dưới 1024px nhóm nút chiếm trọn một dòng và link có dòng riêng trên cùng. Nút Đặt lại vốn và ô chọn tài khoản vẽ sau ở client nên chỉ mọc thêm về bên trái hoặc bên dưới, không đẩy link | Link chữ "Mở tài khoản thật ↗", hiện ở mọi tab kể cả Bảng giá |
+| Dòng cuối trang Đầu tư giả lập | "Sẵn sàng giao dịch bằng tiền thật? Chuyển sang tài khoản thật ↗" |
+| Banner dưới hàng đầu trang Đầu tư giả lập (`PaperRealAccountBanner`) | Khi `banner` của `/api/partners`: cờ `Flag`, "Bạn đã có 20 lệnh khớp ở tài khoản tập luyện…", nút Xem (mở hộp) và × (gọi `/api/partners/banner/dismiss`, ẩn ngay). Dữ liệu tải ở server nên không đẩy layout |
+
+Không hiện với người chơi thử (#88), khi admin tắt link giới thiệu (`config/partners.yaml`) hoặc khi người dùng đã kết nối DNSE. Hộp **Chuyển sang tài khoản thật** là `<dialog>` theo thiết kế gốc của #87 (28/11/2026):
+
+- Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chọn công ty chứng khoán** (mỗi đối tác một thẻ con `rounded-xl border-line bg-bg/60 p-3.5`, cách nhau `gap-3`, rê chuột viền `pos/40` nền `raised/60`; biểu tượng `size-10 rounded-xl` là chữ cái đầu của mã vẽ bằng nét SVG (`PartnerMark`, không phải logo chính thức) màu theo `brand` trong `config/partners.yaml` (DNSE nền xanh đậm chữ D xanh ngọc, VPS nền đỏ chữ V trắng; không có `brand` thì nền `fg/5` viền `line-strong`); tên ngắn một dòng, tên pháp lý `legal_name` trong tooltip; nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả một dòng trung lập không lặp tên (`config/partners.yaml`), nút "Mở tài khoản ↗" nền `pos/15` viền `pos/40` chữ `pos`, hover tô đặc `bg-pos text-on-pos`, mở tab mới với `rel="noopener noreferrer"`; với admin thêm dòng ⓘ eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
+- Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`). Người dùng khác vẫn có hai cột (`52rem`); cột trái của họ là **Mở tài khoản bằng CCCD (eKYC)**: chuẩn bị CCCD gắn chip, số điện thoại, email; chụp hai mặt CCCD và xác thực khuôn mặt trên trang CTCK; Wyckoff Agent không nhận ảnh CCCD hay dữ liệu khuôn mặt (dòng ⓘ cột phải chỉ admin thấy).
+- Không có thẻ Trước khi đầu tư thật (người dùng bỏ ngày 28/11/2026).
+- Đầu hộp chỉ có tiêu đề và nút đóng, không có đoạn giới thiệu (người dùng bỏ ngày 28/11/2026). Dòng cuối: mở tài khoản, eKYC, điều khoản và phí do CTCK quản lý; Wyckoff Agent không phải CTCK, không khuyến nghị mua bán; Wyckoff Agent nhận hoa hồng khi mở tài khoản qua các link này (công bố hoa hồng gộp vào đây, bỏ dòng ⓘ "Xếp theo tên…" ngày 28/11/2026). Esc hoặc bấm nền thì đóng.
 
 ## Trang tài khoản
 

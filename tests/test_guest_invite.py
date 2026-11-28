@@ -158,7 +158,9 @@ def test_dang_ky_bang_ma_duoc_khach_moi_7_ngay_quyen_day_du_tru_quan_tri(tmp_pat
     agree(c)
     sub = c.get("/api/subscription").json()
     assert sub["plan_id"] == GUEST_PLAN_ID and sub["plan_name"] == "Khách mời" and sub["days_left"] == 7
-    assert sub["access"]["tier"] == "guest" and all(sub["access"]["features"].values())
+    features = sub["access"]["features"]
+    assert sub["access"]["tier"] == "guest" and features.pop("broker") is False   # Kết nối DNSE tạm chỉ admin (28/11/2026)
+    assert all(features.values())
     assert sub["access"]["course_chapters"] is None
     assert c.app.state.billing.periods("lan@vidu.vn")[0].source == "guest"
     assert GUEST_PLAN_ID not in [p["id"] for p in c.get("/api/plans").json()]   # không có trong bảng giá

@@ -5,6 +5,8 @@ Code: `wyckoff/dnse.py` (client), `wyckoff/broker.py` (lưu kết nối, xem tr�
 `wyckoff/web/app.py`; giao diện `components/account/BrokerPanel.tsx` (`/tai-khoan/ket-noi`) và
 `components/portfolio/BrokerSync.tsx` (nút Đồng bộ DNSE ở `/danh-muc`).
 
+**Tạm chỉ admin (28/11/2026).** Người dùng khác chưa có OAuth với công ty chứng khoán (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên `broker` bị bỏ khỏi mọi hạng trong `config/plans.yaml`. Người không phải admin: `/api/broker/*` trả 403 `plan_required` với thông báo "Kết nối DNSE tạm thời chỉ dành cho admin." (không gợi ý mua gói), không có tab Kết nối DNSE, nút Đồng bộ DNSE (`broker` của `/api/portfolio`), công tắc báo lệnh khớp (#75), phần kết nối trong hộp Mở tài khoản thật (#87); `/tai-khoan/ket-noi` hiện lời giải thích. Kết nối đã lưu từ trước vẫn giữ nguyên (mã hóa) nhưng người đó chưa tự ngắt được. Mở lại: thêm `broker` vào `features` của hạng.
+
 ## DNSE Open API
 
 Nguồn: đặc tả `docs/dnseopenapi-en.yaml` và `src/dnse/_hmac_signer.py` trong repo

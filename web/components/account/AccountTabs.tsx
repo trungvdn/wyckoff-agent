@@ -14,11 +14,12 @@ const TABS = [
   { href: BILLING_HREF, label: "Gói dịch vụ" },
 ];
 
-export function AccountTabs() {
+/** `broker`: hiện tab Kết nối DNSE (tính năng `broker` của hạng, hiện chỉ admin, #19). */
+export function AccountTabs({ broker }: { broker: boolean }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Tài khoản" className="flex gap-1 overflow-x-auto border-b border-line">
-      {TABS.map((t) => {
+      {TABS.filter((t) => broker || t.href !== ACCOUNT_BROKER_HREF).map((t) => {
         const active = pathname === t.href;
         return (
           <Link

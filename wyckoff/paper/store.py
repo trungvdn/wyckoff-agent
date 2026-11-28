@@ -1038,6 +1038,14 @@ class PaperStore:
 
     # ------------------------------------------------------------------ quyền (#86 bước 2, mọi người dùng)
 
+    def practice_filled_orders(self) -> int:
+        """Số lệnh đã khớp (một phần trở lên) ở các tài khoản tập luyện của người dùng, kể cả tài khoản đã đặt lại vốn.
+        Dùng cho banner Chuyển sang tài khoản thật (#87); lệnh ở tài khoản giải đấu không tính."""
+        with self._connect() as c:
+            r = c.execute("SELECT COUNT(DISTINCT f.order_id) FROM paper_fills f JOIN paper_accounts a ON a.id = f.account_id "
+                          "WHERE a.user_key = ? AND a.contest_id IS NULL", (self.user,)).fetchone()
+        return int(r[0]) if r else 0
+
     def held_symbols(self) -> list[str]:
         """Mã đang có trong ít nhất một tài khoản ảo đang mở (tập luyện hoặc giải)."""
         with self._connect() as c:

@@ -6,8 +6,8 @@ Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định
 
 ## Nguyên tắc
 
-- **Trung lập:** đối tác xếp theo tên, không có chữ "tốt nhất", "nên chọn". Không gắn lời mời mở tài khoản vào kết quả phân tích mã hay lãi lỗ giả lập (không có câu kiểu "Bạn lãi 18%, mở tài khoản thật ngay"). Cùng tinh thần bất biến 6: không khuyến nghị.
-- **Công bố hoa hồng:** mỗi thẻ đối tác ghi "Chúng tôi nhận hoa hồng khi bạn mở tài khoản qua link này".
+- **Trung lập** (tạm tắt phần mô tả từ 28/11/2026: người dùng thử mô tả có ưu điểm như "Thị phần #1", "eKYC 3 phút", "Miễn phí giao dịch trọn đời" trong `config/partners.yaml`; thứ tự theo tên giữ nguyên; bật lại bằng cách đổi `description` về dòng trung lập): đối tác xếp theo tên, không có chữ "tốt nhất", "nên chọn". Không gắn lời mời mở tài khoản vào kết quả phân tích mã hay lãi lỗ giả lập (không có câu kiểu "Bạn lãi 18%, mở tài khoản thật ngay"). Cùng tinh thần bất biến 6: không khuyến nghị.
+- **Công bố hoa hồng:** hộp có câu "Wyckoff Agent nhận hoa hồng khi bạn mở tài khoản qua các link này" (dòng cuối hộp từ 28/11/2026).
 - **Không gửi dữ liệu cá nhân:** mã theo dõi gắn vào link (sub ID) là token ngẫu nhiên, không phải email, tên đăng nhập hay `user_key`. Không đưa dữ liệu cá nhân vào tham số URL.
 - **eKYC ở phía CTCK:** link mở trang eKYC của CTCK trong tab mới; chụp CCCD, nhận diện khuôn mặt diễn ra hoàn toàn ở đó. Server của ứng dụng không nhận ảnh CCCD hay dữ liệu sinh trắc học.
 - **Chưa nhúng SDK eKYC:** nhúng SDK đưa dữ liệu sinh trắc học qua giao diện của ứng dụng, kéo theo trách nhiệm theo Nghị định 13/2023, cần hợp đồng trực tiếp và đánh giá bảo mật (#82). Chỉ cân nhắc khi đối tác ký trực tiếp yêu cầu và đã có kết luận pháp lý (#48).
@@ -38,6 +38,25 @@ Hoa hồng do mạng tiếp thị liên kết hoặc CTCK trả cho chủ hệ t
 
 Không hiện banner cho người đã kết nối DNSE.
 
+## Giao diện
+
+Bước 2, 3 làm ngày 28/11/2026 (nhánh `feat/87-mo-tai-khoan-that`). Thay cho màn hình riêng là hộp **Chuyển sang tài khoản thật** (`web/components/referral/OpenRealAccountModal.tsx`) với bố cục của [màn hình](#màn-hình-chuyển-sang-tài-khoản-thật) (người dùng chốt giữ dạng hộp), mở từ bốn chỗ:
+
+| Chỗ | `vi-tri` | Hình thức |
+|---|---|---|
+| Đáy menu trái, trên thẻ tài khoản (từ 1280px) | `sidebar` | Thẻ nhỏ viền thường, không gradient; dock thu gọn thì nút icon kèm nhãn nổi |
+| Hàng đầu trang Đầu tư giả lập, mép phải cùng | `paper_account` | Link chữ, mọi tab |
+| Dòng cuối trang Đầu tư giả lập | `paper_footer` | "Chuyển sang tài khoản thật" |
+| Banner dưới hàng đầu trang Đầu tư giả lập | `paper_banner` | Khi đủ 20 lệnh khớp; nút Xem mở hộp, × đóng 30 ngày |
+
+Hộp có hai cột Đã có tài khoản (Kết nối DNSE) và Chưa có tài khoản (đối tác theo tên, nút "Mở tài khoản" mở tab mới với `rel="noopener noreferrer"`, dòng công bố hoa hồng). Thẻ Trước khi đầu tư thật của thiết kế gốc bỏ theo quyết định của người dùng (28/11/2026). Không có con số quảng cáo kiểu "eKYC 3 phút".
+
+Không hiện với người chơi thử, khi `referral.enabled: false` hoặc không còn đối tác bật, và khi người dùng đã kết nối DNSE.
+
+**Phần kết nối chỉ admin thấy** (người dùng chốt 28/11/2026): người dùng khác chưa có OAuth với CTCK (#47, #91) và không muốn nhập API key, secret vì sợ lộ, nên hộp thay cột Đã có tài khoản (Kết nối DNSE) bằng cột Mở tài khoản bằng CCCD (eKYC) và ẩn nhãn Đồng bộ danh mục với họ (`can_connect` của `/api/partners`). Mở lại khi có đối tác cung cấp OAuth. Chi tiết giao diện: [handoff-dashboard.md](handoff-dashboard.md#mở-tài-khoản-thật-87).
+
+Chưa làm: dòng ở trang giải đã kết thúc; logo chính thức của đối tác (đang dùng chữ cái đầu vẽ bằng SVG theo màu `brand`).
+
 ## Đối tác và giai đoạn
 
 | Giai đoạn | Nguồn link | Ghi chú |
@@ -45,7 +64,7 @@ Không hiện banner cho người đã kết nối DNSE.
 | 0: dưới khoảng 3.000 người dùng | Chiến dịch CTCK trên Accesstrade và Adpia | Dùng cả hai mạng; cùng một CTCK có ở cả hai mạng thì chọn một trong config |
 | 1: từ khoảng 3.000 – 5.000 người dùng | Link đối tác ký trực tiếp với 1 – 2 CTCK | Chuyển toàn bộ nút sang link trực tiếp |
 
-- Cấu hình ở `config/partners.yaml`: mỗi đối tác có mã, tên, logo, mô tả, `network` (`accesstrade`, `adpia`, `direct`), mẫu link với chỗ cho sub ID, `enabled`, cờ `syncs` (đồng bộ danh mục được).
+- Cấu hình ở `config/partners.yaml` (đường dẫn khác qua `WYCKOFF_PARTNERS`): mỗi đối tác có `code`, `name`, `description`, `network` (`accesstrade`, `adpia`, `direct`), `url` (bắt buộc `https://`, chỗ `{sub_id}` để gắn token), `enabled`, `syncs` (đồng bộ danh mục được), `legal_name` (tên pháp lý đầy đủ, hiện trong tooltip của tên ngắn), `brand` (màu biểu tượng: `bg`, `fg`, `border` dạng `#RRGGBB` hoặc `#RRGGBBAA`, sai dạng thì báo lỗi cấu hình). Chưa có logo chính thức. Server đọc lại khi file đổi, không cần khởi động lại; cấu hình sai thì route báo lỗi. Hiện có một mục DNSE với link tạm `https://dnse.com.vn` (chưa có mã đối tác).
 - Chuyển giai đoạn bằng tay: admin sửa config sau khi ký hợp đồng, không tự đổi theo số người dùng. Trang quản trị (#42) hiện số người dùng hoạt động (định nghĩa ở [paper-trading.md](paper-trading.md#đo-lường)) để biết lúc tới mốc.
 - Chủ hệ thống tự đăng ký publisher trên Accesstrade, Adpia và chọn chiến dịch CTCK đang chạy; danh sách chiến dịch xem trong trang quản lý của từng mạng, chưa kiểm tra ở đây.
 - Đối tác giai đoạn 1 không phải DNSE thì người mở tài khoản ở đó chưa đồng bộ danh mục được; thẻ đối tác ghi rõ, ưu tiên đối tác có API mà ứng dụng hỗ trợ.
@@ -63,7 +82,7 @@ Không hiện banner cho người đã kết nối DNSE.
 |---|---|
 | `referral_clicks` | token, `user_key`, đối tác, mạng, vị trí nút, thời gian |
 | `referral_conversions` | token, mạng, mã giao dịch của mạng, trạng thái, hoa hồng (đồng), lúc nhận, lúc cập nhật |
-| `referral_prompts` | `user_key`, lần hiện banner, lần đóng (để không nhắc lại trong 30 ngày) |
+| `referral_banner` | `user_key`, lần đóng banner gần nhất (không nhắc lại trong 30 ngày) |
 
 - Không lưu dữ liệu cá nhân do mạng hay CTCK gửi về (tên, số điện thoại, số tài khoản): bộ nhận postback bỏ các trường đó trước khi ghi.
 - Trang quản trị: lượt bấm theo vị trí nút và đối tác, tỷ lệ chuyển đổi, hoa hồng theo tháng và đối tác. Chỉ admin.
@@ -73,9 +92,9 @@ Không hiện banner cho người đã kết nối DNSE.
 
 | Route | Việc |
 |---|---|
-| `GET /api/partners` | Đối tác đang bật (tên, logo, mô tả, `syncs`), xếp theo tên; trạng thái banner của mình |
-| `GET /api/partners/go/{partner}` | Ghi lượt bấm, chuyển hướng tới link đối tác có sub ID |
-| `POST /api/partners/prompt/dismiss` | Đóng banner |
+| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `legal_name`, `description`, `syncs`, `brand`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `banner` (đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
+| `GET /api/partners/go/{partner}?vi-tri=` | Đã làm: ghi lượt bấm, chuyển hướng 302 (`Cache-Control: no-store`) tới link đối tác có sub ID; đối tác tắt hoặc không có thì 404, `vi-tri` ngoài danh sách thì 422 |
+| `POST /api/partners/banner/dismiss` | Đã làm: đóng banner (204), ghi `referral_banner` |
 | `POST /api/partners/postback/{network}` | Công khai, có chữ ký: nhận kết quả chuyển đổi |
 | `GET /api/admin/referrals`, `POST /api/admin/referrals/import` | Admin: số liệu, nhập CSV đối soát |
 
@@ -84,8 +103,8 @@ Không hiện banner cho người đã kết nối DNSE.
 | Bước | Nội dung |
 |---|---|
 | 1. Tài liệu | File này, dòng #87 trong roadmap. Ngày 22/11/2026 |
-| 2. Đối tác và chuyển hướng | `wyckoff/partners.py`: đọc `config/partners.yaml`, token, `referral_clicks`, `/api/partners*`; test không gọi mạng (token không chứa dữ liệu cá nhân, đối tác tắt thì 404) |
-| 3. Giao diện | Màn hình Chuyển sang tài khoản thật, banner sau 20 lệnh khớp, nút cuối trang Đầu tư giả lập; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Cần #85 có tài khoản và lệnh khớp |
+| 2. Đối tác và chuyển hướng (xong 28/11/2026) | `wyckoff/partners.py`: đọc `config/partners.yaml`, token, `referral_clicks`, `/api/partners*`; test không gọi mạng (token không chứa dữ liệu cá nhân, đối tác tắt thì 404) |
+| 3. Giao diện (một phần 28/11/2026: hộp Mở tài khoản thật, ba chỗ mở, [Giao diện](#giao-diện)) | Màn hình Chuyển sang tài khoản thật, banner sau 20 lệnh khớp, nút cuối trang Đầu tư giả lập; [handoff-dashboard.md](handoff-dashboard.md), test giao diện. Cần #85 có tài khoản và lệnh khớp |
 | 4. Đối soát | Postback Accesstrade, Adpia (theo tài liệu của từng mạng), nhập CSV, số liệu ở trang quản trị |
 
 ## Quyết định
@@ -99,3 +118,4 @@ Người dùng chốt ngày 22/11/2026:
 | Khi nào nhắc | Banner sau 20 lệnh khớp ở tài khoản tập luyện |
 | Bật link trước khi có kết luận pháp lý (#48) | Bật; tắt được bằng config nếu kết luận bất lợi |
 | SDK eKYC | Chưa nhúng; chỉ dùng link mở trang eKYC của CTCK (theo kế hoạch, người dùng không đổi) |
+| Đề xuất hộp Mở tài khoản thật, chỗ đặt nút (28/11/2026) | Duyệt bản gộp: giữ `config/partners.yaml` và chuyển hướng qua server thay cho biến `NEXT_PUBLIC_BROKER_REFERRAL_URL` và `POST /api/referrals/track`; hộp thay tạm màn hình riêng; mở từ menu trái (thẻ viền thường), hàng đầu và cuối trang Đầu tư giả lập; không đặt nút trong khóa học, không quảng cáo "eKYC 3 phút" |

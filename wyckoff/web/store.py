@@ -98,6 +98,8 @@ class Settings:
     legal_contact: str = field(default_factory=lambda: _auth_env("WYCKOFF_LEGAL_CONTACT"))
     # Gói đăng ký (#35, docs/subscription.md). Giai đoạn 1 chỉ chạy cổng giả lập `sandbox`
     plans_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_PLANS") or None)
+    # Đối tác mở tài khoản qua link giới thiệu (#87, docs/referral.md); trống: config/partners.yaml
+    partners_path: str | None = field(default_factory=lambda: os.environ.get("WYCKOFF_PARTNERS") or None)
     payment_gateway: str = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENT_GATEWAY", "sandbox").strip().lower())
     # Thu tiền thật qua PayOS: cần cờ xác nhận và ba khóa của kênh thanh toán (trên VM lấy từ Key Vault)
     payments_live: bool = field(default_factory=lambda: os.environ.get("WYCKOFF_PAYMENTS_LIVE", "").strip() == "1")

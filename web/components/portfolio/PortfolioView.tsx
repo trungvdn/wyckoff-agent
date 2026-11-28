@@ -376,7 +376,8 @@ export function PortfolioView({ data, closed }: { data: Portfolio; closed: Close
       {label}
     </Button>
   );
-  const syncButton = (className?: string) => (
+  // Đồng bộ DNSE (#19) chỉ khi hạng có tính năng `broker` (hiện chỉ admin)
+  const syncButton = (className?: string) => data.broker && (
     <Button variant="ghost" onClick={() => setSyncOpen(true)} title="Đồng bộ mã đang giữ từ tài khoản DNSE" className={cx(BAR_BUTTON, className)}>
       {/* Hai mũi tên vòng: đồng bộ */}
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
