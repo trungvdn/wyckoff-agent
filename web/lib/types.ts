@@ -2091,6 +2091,97 @@ export interface PaperHistory {
   margin_rate_pct: number;
 }
 
+/** Kỳ của tab Tài sản: 7 ngày, 1 tháng, 3 tháng, từ đầu quý, từ lúc mở tài khoản. */
+export type PaperAssetPeriod = "7d" | "1m" | "3m" | "quarter" | "all";
+
+/** GET /api/paper/assets (#85, tab Tài sản): mọi con số tính ở server (wyckoff/paper/assets.py). */
+export interface PaperAssets {
+  period: PaperAssetPeriod;
+  from: string;
+  to: string;
+  /** Mã chỉ số so sánh (VNINDEX); null khi máy chủ chưa có dữ liệu chỉ số */
+  index_symbol: string | null;
+  /** NAV cuối phiên; điểm đầu là mốc trước kỳ. `vnindex`: NAV đầu kỳ × VN-Index(t) / VN-Index(đầu kỳ) */
+  series: { date: string; nav: number; vnindex: number | null }[];
+  kpi: {
+    nav: number;
+    capital: number;
+    change: number;
+    change_pct: number | null;
+    peak: number;
+    peak_date: string;
+    max_drawdown_pct: number | null;
+    index_change_pct: number | null;
+  };
+  allocation: {
+    /** Tổng tài sản trước nợ = tổng các lát */
+    gross: number;
+    debt: number;
+    nav: number;
+    slices: { key: "stock" | "cash" | "pending" | "locked"; label: string; value: number; pct: number | null }[];
+    holdings: { symbol: string; quantity: number; value: number; pct: number | null }[];
+  };
+  attribution: {
+    /** NAV − vốn ban đầu; bằng tổng các dòng `rows` */
+    total: number;
+    total_pct: number | null;
+    rows: { key: "realized" | "unrealized" | "fees" | "interest"; label: string; value: number }[];
+    /** Lãi lỗ theo mã (đã chốt + tạm tính, sau phí thuế), lớn trước */
+    by_symbol: { symbol: string; realized: number; unrealized: number; total: number; held: boolean }[];
+  };
+  /** Biến động theo phiên trong kỳ, mới nhất trước */
+  daily: { date: string; nav: number; change: number; change_pct: number | null }[];
+  as_of: string;
+}
+
+/** Nhóm lọc của tab Bảng giá. */
+export type PaperBoardGroup = "all" | "vn30" | "hose" | "hnx" | "upcom" | "held";
+
+/** GET /api/paper/board (#85, tab Bảng giá): giá cuối phiên từ cache/, tính ở wyckoff/paper/board.py. */
+export interface PaperBoardRow {
+  symbol: string;
+  name: string | null;
+  exchange: string | null;
+  /** Phiên của giá khớp; khác `session_day` thì `stale` (mã tạm ngừng, chưa đồng bộ) */
+  session: string;
+  stale: boolean;
+  /** Giá nghìn đồng: khớp (đóng cửa phiên), tham chiếu (đóng cửa phiên trước), trần, sàn */
+  price: number;
+  ref: number | null;
+  floor: number | null;
+  ceiling: number | null;
+  change: number | null;
+  change_pct: number | null;
+  volume: number;
+  /** Cao, thấp của phiên */
+  high: number;
+  low: number;
+  price_state: PaperPriceState | null;
+  high_state: PaperPriceState | null;
+  low_state: PaperPriceState | null;
+  /** 3 mức giá mua, bán tốt nhất (rỗng khi chưa có Bước giá của phiên này), giá nghìn đồng, KL cổ phiếu */
+  bid: PaperBoardLevel[];
+  offer: PaperBoardLevel[];
+  /** KL lệnh khớp cuối; null khi chỉ có giá cuối phiên trong cache */
+  last_qty: number | null;
+  /** Nhà đầu tư nước ngoài trong phiên, cổ phiếu */
+  foreign: { buy: number | null; sell: number | null; room: number | null } | null;
+  /** Dữ liệu trực tiếp trong phiên (chỉ admin) */
+  live: boolean;
+  held: boolean;
+  vn30: boolean;
+}
+
+export interface PaperBoardLevel { price: number; qty: number; state: PaperPriceState | null }
+
+export interface PaperBoard {
+  group: PaperBoardGroup;
+  session_day: string | null;
+  rows: PaperBoardRow[];
+  counts: { held: number };
+  as_of: string;
+}
+
 export interface PaperChartData {
   symbol: string;
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[];

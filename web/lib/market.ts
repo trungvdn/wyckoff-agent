@@ -18,6 +18,12 @@ export const FORWARD_TEST_HREF = "/danh-muc/kiem-tra-quy-tac-ban";
 export const PAPER_HREF = "/dau-tu-gia-lap";
 export const PAPER_ORDERS_HREF = "/dau-tu-gia-lap/so-lenh";
 export const PAPER_HISTORY_HREF = "/dau-tu-gia-lap/lich-su";
+export const PAPER_ASSETS_HREF = "/dau-tu-gia-lap/tai-san";
+export const PAPER_BOARD_HREF = "/dau-tu-gia-lap/bang-gia";
+/** Mã chọn sẵn ở tab Đặt lệnh khi mở từ Bảng giá (`?ma=HPG`). */
+export const PAPER_SYMBOL_PARAM = "ma";
+/** `?gia=28.85`: giá bấm ở bên mua / bán của Bảng giá, điền sẵn vào ô Giá của Đặt lệnh */
+export const PAPER_PRICE_PARAM = "gia";
 export function isPaperPage(pathname: string): boolean {
   return pathname === PAPER_HREF || pathname.startsWith(`${PAPER_HREF}/`);
 }

@@ -1,35 +1,68 @@
 "use client";
 
-// Giữ ba tab Đầu tư giả lập (Tổng quan, Sổ lệnh, Lịch sử) cùng sống trên một trang (keep-alive): đổi tab chỉ đổi URL
+// Giữ năm tab Đầu tư giả lập (Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử) cùng sống trên một trang (keep-alive): đổi tab chỉ đổi URL
 // bằng history.pushState (Next đồng bộ usePathname, nút Back vẫn dùng được) và ẩn tab không chọn bằng `hidden`, không
-// unmount, nên biểu đồ lightweight-charts của Tổng quan giữ nguyên instance.
+// unmount, nên biểu đồ lightweight-charts của Đặt lệnh giữ nguyên instance.
+// - Bấm một mã ở Bảng giá (useSendToOrder): chuyển sang Đặt lệnh, URL thêm `?ma=` (bấm ô giá thì thêm `&gia=`), Đặt lệnh
+//   nhận mã, giá qua usePaperSymbolRequest.
 // - Tab của URL lúc tải trang do server dựng (`children` của layout: page.tsx bọc trong PaperChildTab).
 // - Tab còn lại dựng ở trình duyệt khi mở lần đầu (LazyTab): hiện ngay bản cache (lib/paperTabCache.ts) nếu có, rồi tải mới.
 // - Quay lại một tab đã mở thì tab tự tải lại số liệu (usePaperTabActivated), không dựng lại.
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { FadeIn } from "@/components/layout/PageTransition";
 import { Card, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { getPaper, getPaperHistory, getPaperOrders } from "@/lib/api";
-import { isPaperPage, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
-import { cachedPaperTab, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
+import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrders } from "@/lib/api";
+import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
+import { cachedPaperTab, PAPER_ASSETS_DEFAULT_PERIOD, PAPER_BOARD_DEFAULT_GROUP, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
+import type { PaperSide } from "@/lib/types";
+import { PaperBoardView } from "./PaperBoardView";
+import { PaperAssetsView } from "./PaperAssetsView";
 import { usePaperAccount } from "./PaperAccount";
 import { PaperHistoryView } from "./PaperHistoryView";
 import { PaperOrdersView } from "./PaperOrdersView";
 import { PaperOverviewView } from "./PaperOverviewView";
 
-const TABS: PaperTab[] = ["overview", "orders", "history"];
-export const PAPER_TAB_HREF: Record<PaperTab, string> = { overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF };
-const TITLE: Record<PaperTab, string> = { overview: "Đầu tư giả lập", orders: "Sổ lệnh giả lập", history: "Lịch sử giả lập" };
+const TABS: PaperTab[] = ["board", "overview", "orders", "assets", "history"];
+export const PAPER_TAB_HREF: Record<PaperTab, string> = { board: PAPER_BOARD_HREF, overview: PAPER_HREF, orders: PAPER_ORDERS_HREF, history: PAPER_HISTORY_HREF, assets: PAPER_ASSETS_HREF };
+const TITLE: Record<PaperTab, string> = { board: "Bảng giá giả lập", overview: "Đặt lệnh giả lập", orders: "Sổ lệnh giả lập", history: "Lịch sử giả lập", assets: "Tài sản giả lập" };
 
 export function paperTabOf(pathname: string): PaperTab {
+  if (pathname === PAPER_BOARD_HREF) return "board";
   if (pathname === PAPER_ORDERS_HREF) return "orders";
   if (pathname === PAPER_HISTORY_HREF) return "history";
+  if (pathname === PAPER_ASSETS_HREF) return "assets";
   return "overview";
 }
 
-const Ctx = createContext<{ active: PaperTab; setChildTab: (t: PaperTab) => void } | null>(null);
+/** Yêu cầu chọn mã cho tab Đặt lệnh (từ Bảng giá); `n` tăng mỗi lần để bấm lại cùng mã vẫn áp dụng. */
+export type PaperSymbolRequest = { symbol: string; side: PaperSide | null; price: number | null; n: number };
+
+const Ctx = createContext<{
+  active: PaperTab; setChildTab: (t: PaperTab) => void;
+  request: PaperSymbolRequest | null; sendToOrder: (symbol: string, side?: PaperSide, price?: number) => void;
+} | null>(null);
+
+/** Mã do Bảng giá gửi sang tab Đặt lệnh (null khi chưa có). */
+export function usePaperSymbolRequest(): PaperSymbolRequest | null {
+  return useContext(Ctx)?.request ?? null;
+}
+
+/** Chuyển sang tab Đặt lệnh với mã (chiều lệnh, giá) chọn sẵn, giữ `?tai-khoan=`, thêm `?ma=` (`&gia=`) cho nút Back
+ *  và tải lại. */
+export function useSendToOrder(): (symbol: string, side?: PaperSide, price?: number) => void {
+  return useContext(Ctx)?.sendToOrder ?? (() => undefined);
+}
+
+/** Query của tab khác: giữ tài khoản đang xem, bỏ `?ma=`, `?gia=` (chỉ dành cho lúc mở Đặt lệnh từ Bảng giá). */
+function tabSearch(): string {
+  const q = new URLSearchParams(window.location.search);
+  q.delete(PAPER_SYMBOL_PARAM);
+  q.delete(PAPER_PRICE_PARAM);
+  const s = q.toString();
+  return s ? `?${s}` : "";
+}
 
 /** Tab có đang hiện không. Ngoài shell (không có context) coi như luôn hiện. */
 export function usePaperTabActive(tab: PaperTab): boolean {
@@ -57,7 +90,7 @@ export function onPaperTabClick(e: MouseEvent<HTMLAnchorElement>, href: string) 
   if (!TABS.some((t) => PAPER_TAB_HREF[t] === path)) return;
   if (!isPaperPage(window.location.pathname)) return;   // từ trang khác thì điều hướng Next bình thường
   e.preventDefault();
-  const url = `${path}${window.location.search}`;
+  const url = `${path}${tabSearch()}`;
   if (url !== `${window.location.pathname}${window.location.search}`) window.history.pushState(null, "", url);
 }
 
@@ -83,9 +116,11 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let alive = true;
-    const load: Promise<unknown> = tab === "overview" ? getPaper(undefined, account)
+    const load: Promise<unknown> = tab === "board" ? getPaperBoard(cachedPaperTab("board", account)?.group ?? PAPER_BOARD_DEFAULT_GROUP, account)
+      : tab === "overview" ? getPaper(undefined, account)
       : tab === "orders" ? getPaperOrders("all", undefined, account).then((r) => r.orders)
-        : getPaperHistory(account);
+        : tab === "history" ? getPaperHistory(account)
+          : getPaperAssets(cachedPaperTab("assets", account)?.period ?? PAPER_ASSETS_DEFAULT_PERIOD, account);
     load.then((d) => { if (alive) setState({ data: d as PaperTabData[T], fresh: true }); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : "Không tải được dữ liệu."); });
     return () => { alive = false; };
@@ -99,8 +134,11 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
     return <PaperOverviewView initial={data as PaperTabData["overview"]} latest={fresh ? data as PaperTabData["overview"] : null} />;
   }
   // Sổ lệnh, Lịch sử không có biểu đồ: bản cache rồi bản mới dựng lại một lần (key)
+  if (tab === "board") return <PaperBoardView initial={data as PaperTabData["board"]} latest={fresh ? data as PaperTabData["board"] : null} />;
   if (tab === "orders") return <PaperOrdersView key={fresh ? "fresh" : "cache"} initial={data as PaperTabData["orders"]} />;
-  return <PaperHistoryView key={fresh ? "fresh" : "cache"} data={data as PaperTabData["history"]} />;
+  if (tab === "history") return <PaperHistoryView key={fresh ? "fresh" : "cache"} data={data as PaperTabData["history"]} />;
+  // Tài sản có biểu đồ: không dựng lại khi số mới về, nhận qua `latest` như Tổng quan
+  return <PaperAssetsView initial={data as PaperTabData["assets"]} latest={fresh ? data as PaperTabData["assets"] : null} />;
 }
 
 /** Bọc nội dung các tab trong layout của Đầu tư giả lập. */
@@ -113,7 +151,17 @@ export function PaperTabShell({ children }: { children: ReactNode }) {
   const [visited, setVisited] = useState<ReadonlySet<PaperTab>>(() => new Set([active]));
   if (!visited.has(active)) setVisited(new Set(visited).add(active));
   useEffect(() => { document.title = `${TITLE[active]} · Wyckoff Agent`; }, [active]);
-  const ctx = useMemo(() => ({ active, setChildTab }), [active]);
+  const [request, setRequest] = useState<PaperSymbolRequest | null>(null);
+  const sendToOrder = useCallback((symbol: string, side?: PaperSide, price?: number) => {
+    setRequest((r) => ({ symbol, side: side ?? null, price: price ?? null, n: (r?.n ?? 0) + 1 }));
+    const q = new URLSearchParams(window.location.search);
+    q.set(PAPER_SYMBOL_PARAM, symbol);
+    if (price != null) q.set(PAPER_PRICE_PARAM, String(price));
+    else q.delete(PAPER_PRICE_PARAM);
+    window.history.pushState(null, "", `${PAPER_HREF}?${q.toString()}`);
+    window.scrollTo({ top: 0 });
+  }, []);
+  const ctx = useMemo(() => ({ active, setChildTab, request, sendToOrder }), [active, request, sendToOrder]);
   return (
     <Ctx.Provider value={ctx}>
       {TABS.map((t) => {

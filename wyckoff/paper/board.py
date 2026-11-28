@@ -1,0 +1,120 @@
+"""Tab Bảng giá của Đầu tư giả lập (#85, docs/paper-trading.md#bảng-giá): giá cuối phiên của mọi mã có nến ngày trong
+`cache/`, kiểu bảng điện (Trần, Sàn, TC, Giá khớp, +/-, Tổng KL).
+
+Giá khớp = đóng cửa phiên mới nhất của mã, TC = đóng cửa phiên liền trước, Trần / Sàn tính từ TC theo biên độ và bước giá
+của sàn (`price_band`), Cao / Thấp của phiên mới nhất. Chỉ đọc hai dòng cuối mỗi file CSV (đệm theo thời điểm sửa file),
+không chạy phân tích Wyckoff. 3 bước giá mua bán và nước ngoài (NN mua, NN bán, Room) ghép từ Bước giá (`merge_depth`):
+ảnh chụp cuối phiên cùng phiên với giá trong `cache/`, hoặc trong phiên là dữ liệu trực tiếp (chỉ admin, route quyết).
+Giá trong `cache/` là giá đã điều chỉnh, nên ngày không hưởng quyền TC có thể khác giá tham chiếu thật của sàn.
+Không gọi mạng; không có dữ liệu người dùng (cờ "đang giữ" do route thêm).
+"""
+from __future__ import annotations
+
+import os
+from collections.abc import Iterable
+from dataclasses import dataclass
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from wyckoff.data.cache import cache_path
+from wyckoff.paper.rules import BANDS_PCT, price_band
+
+GROUPS = ("vn30", "hose", "hnx", "upcom", "held")
+
+
+@dataclass(frozen=True)
+class Tail:
+    """Hai phiên cuối của một mã: (ngày, đóng cửa nghìn đồng, khối lượng, cao, thấp)."""
+    last: tuple[date, float, float, float, float]
+    prev: tuple[date, float, float, float, float] | None
+
+
+_TAILS: dict[str, tuple[float, Tail | None]] = {}
+
+
+def _parse(line: str) -> tuple[date, float, float, float, float] | None:
+    parts = line.strip().split(",")
+    if len(parts) < 6:
+        return None
+    try:
+        return (date.fromisoformat(parts[0][:10]), float(parts[4]), float(parts[5] or 0), float(parts[2]),
+                float(parts[3]))
+    except ValueError:
+        return None
+
+
+def read_tail(path: Path) -> Tail | None:
+    """Hai dòng cuối của file nến ngày (đệm theo mtime). File thiếu hay hỏng thì None."""
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return None
+    key = str(path)
+    hit = _TAILS.get(key)
+    if hit is not None and hit[0] == mtime:
+        return hit[1]
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            size = f.tell()
+            f.seek(max(0, size - 400))
+            lines = [x for x in f.read().decode("utf-8", "replace").splitlines() if x.strip()]
+    except OSError:
+        return None
+    rows = [r for r in (_parse(x) for x in lines[-3:]) if r is not None]
+    tail = Tail(rows[-1], rows[-2] if len(rows) > 1 else None) if rows else None
+    _TAILS[key] = (mtime, tail)
+    return tail
+
+
+def board(cache_dir: str | Path, symbols: Iterable[str], exchange_of: dict[str, str],
+          names: dict[str, str] | None = None) -> dict[str, Any]:
+    """Một dòng mỗi mã có nến trong `cache_dir`. `exchange_of`: sàn theo mã (HOSE, HNX, UPCOM); thiếu thì không có Trần,
+    Sàn. `names`: tên công ty cho ô tìm. `session_day`: phiên mới nhất trong cả bảng; dòng có phiên cũ hơn (mã tạm ngừng, chưa đồng bộ) có `stale`."""
+    rows = []
+    for sym in sorted(set(symbols)):
+        tail = read_tail(cache_path(cache_dir, sym))
+        if tail is None:
+            continue
+        day, close, volume, high, low = tail.last
+        ref = tail.prev[1] if tail.prev else None
+        ex = exchange_of.get(sym, "").upper() or None
+        floor = ceiling = None
+        if ref and ex in BANDS_PCT:
+            floor, ceiling = price_band(ref, ex)
+        change = round(close - ref, 4) if ref else None
+        rows.append({"symbol": sym, "name": (names or {}).get(sym), "exchange": ex, "session": day.isoformat(), "price": close, "ref": ref,
+                     "floor": floor, "ceiling": ceiling, "change": change,
+                     "change_pct": round((close - ref) / ref * 100, 2) if ref else None,
+                     "volume": int(volume), "high": high, "low": low, "bid": [], "offer": [], "foreign": None,
+                     "last_qty": None, "live": False})
+    session = max((r["session"] for r in rows), default=None)
+    for r in rows:
+        r["stale"] = r["session"] != session
+    return {"session_day": session, "rows": rows}
+
+
+def merge_depth(row: dict[str, Any], data: dict[str, Any], *, live: bool) -> dict[str, Any]:
+    """Ghép Bước giá (`depth_view` hoặc ảnh chụp cuối phiên) vào một dòng bảng giá: 3 mức giá mua, bán tốt nhất và nước
+    ngoài. `live`: dữ liệu trong phiên hôm nay, khi đó giá khớp, Tổng KL, Cao, Thấp cũng lấy từ lệnh khớp và TC là giá
+    tham chiếu hôm nay (`secdef`, thiếu thì đóng cửa phiên trước trong `cache/`). Không đổi `row` gốc."""
+    out = {**row, "bid": [dict(x) for x in (data.get("bid") or [])[:3]],
+           "offer": [dict(x) for x in (data.get("offer") or [])[:3]]}
+    f = data.get("foreign")
+    out["foreign"] = {"buy": f.get("buy"), "sell": f.get("sell"), "room": f.get("room")} if f else None
+    trade = data.get("trade")
+    out["last_qty"] = int(trade["qty"]) if trade and trade.get("qty") is not None else None   # KL lệnh khớp cuối
+    if live and trade and trade.get("price"):
+        ref = data.get("ref") or row["price"]
+        floor, ceiling = data.get("floor"), data.get("ceiling")
+        if (floor is None or ceiling is None) and row["exchange"] in BANDS_PCT:
+            floor, ceiling = price_band(ref, row["exchange"])
+        price = trade["price"]
+        out.update(price=price, ref=ref, floor=floor, ceiling=ceiling, change=round(price - ref, 4),
+                   change_pct=round((price - ref) / ref * 100, 2),
+                   volume=int(trade["volume"]) if trade.get("volume") is not None else 0,
+                   high=trade.get("high") if trade.get("high") is not None else price,
+                   low=trade.get("low") if trade.get("low") is not None else price,
+                   live=True, stale=False, session=data.get("session") or row["session"])
+    return out

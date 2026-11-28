@@ -17,6 +17,8 @@ export const fmtDec2 = (x: Num) => (x == null ? "—" : P2.format(x)); // hai ch
 const G2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 /** Tỷ lệ cấu hình không thừa số 0: 12 -> "12%", 0.15 -> "0,15%" (lãi vay, tỷ lệ Margin). */
 export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
+/** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản, tab Tài sản của Đầu tư giả lập). */
+export const fmtWeight = (x: Num) => (x == null ? "—" : `${P2.format(x)}%`);
 
 export function fmtVolume(v: Num): string {
   if (v == null) return "—";
@@ -46,6 +48,7 @@ export const fmtUsd = (x: Num) => (x == null ? "—" : `${(Math.abs(x) < 1 ? P4 
 // Đầu tư giả lập theo .claude/rules/money.md (bảng điện): giá dấu chấm thập phân, tiền đủ đồng, lãi lỗ kèm %.
 const BOARD = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
 const C2 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+const C1 = new Intl.NumberFormat("vi-VN", { minimumFractionDigits: 0, maximumFractionDigits: 1 });
 
 /** Giá kiểu bảng điện, nghìn đồng: 25.45 -> "25.45"; 120 -> "120.00". */
 export const fmtBoardPrice = (x: Num) => (x == null ? "—" : BOARD.format(x));
@@ -77,6 +80,13 @@ export function fmtCompactVnd(vnd: Num, lower = false): string {
   if (a >= 1e9) return `${C2.format(vnd / 1e9)}${NBSP}${lower ? "tỷ" : "Tỷ"}`;
   if (a >= 1e6) return `${C2.format(vnd / 1e6)}${NBSP}${lower ? "tr" : "Tr"}`;
   return fmtMoney(vnd);
+}
+
+/** Số cổ phiếu rút gọn cho cột hẹp (Room ở Bảng giá): 1209500000 -> "1.209,5 tr" (từ 1 triệu, 1 chữ số thập phân,
+ *  bỏ số 0 thừa: 5000000 -> "5 tr"); dưới 1 triệu đủ số: 850000 -> "850.000". */
+export function fmtCompactShares(x: Num): string {
+  if (x == null) return "—";
+  return Math.abs(x) >= 1e6 ? `${C1.format(x / 1e6)}${NBSP}tr` : P0.format(x);
 }
 
 /** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */

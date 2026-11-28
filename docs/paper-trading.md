@@ -18,21 +18,27 @@ Mốc này cần mở đăng ký rộng, nên phụ thuộc điều kiện chuy�
 
 | Tab | Đường dẫn | Nội dung |
 |---|---|---|
-| Tổng quan | `/dau-tu-gia-lap` | Thẻ tài sản, danh mục, form đặt lệnh, lệnh trong ngày |
+| Bảng giá | `/dau-tu-gia-lap/bang-gia` | Giá cuối phiên kiểu bảng điện, lọc nhóm, tìm mã; bấm một mã sang Đặt lệnh ([chi tiết](#bảng-giá)) |
+| Đặt lệnh | `/dau-tu-gia-lap` | 4 thẻ KPI, biểu đồ, danh mục, form đặt lệnh, lệnh trong ngày (trước 28/11/2026 tên là Tổng quan) |
 | Sổ lệnh | `/dau-tu-gia-lap/so-lenh` | Mọi lệnh, lọc theo trạng thái, hủy lệnh chờ |
 | Lịch sử | `/dau-tu-gia-lap/lich-su` | Sổ cái tiền, lệnh đã khớp, lãi lỗ đã chốt, xuất CSV |
+| Tài sản | `/dau-tu-gia-lap/tai-san` | Biến động tổng tài sản theo kỳ so với VN-Index, cơ cấu tài sản, nguồn gốc lãi lỗ, biến động theo phiên ([chi tiết](#tài-sản)) |
 
 - Mục menu "Đầu tư giả lập" ngang hàng Danh mục; Danh mục bỏ mục con Giả lập mua bán (còn Nắm giữ, Theo dõi, Sổ lệnh DNSE).
 - Trang Giả lập mua bán cũ (#60, vị thế nhập tay) bỏ khỏi giao diện, không chuyển sang menu mới. Bảng `ft_positions`, `ft_rules` giữ trong database, không xóa. `/danh-muc/kiem-tra-quy-tac-ban` chuyển hướng sang `/dau-tu-gia-lap`.
 - Mọi người dùng đã đăng nhập, không phân gói.
 - Màn hẹp dưới 1280px: hàng tab ở đầu trang như Danh mục (#71).
-- Hàng đầu trang (`web/components/paper/PaperHeader.tsx`, chung cho ba tab): bên trái tiêu đề "Đầu tư giả lập" (tên giải
+- Hàng đầu trang (`web/components/paper/PaperHeader.tsx`, chung cho các tab): bên trái tiêu đề "Đầu tư giả lập" (tên giải
   khi xem tài khoản giải) kèm icon (?) `HelpCircle`, rê chuột hoặc bấm hiện lời giải thích cách khớp lệnh và ngày tiền,
-  cổ phiếu về; bên phải ô chọn Tài khoản (#86, chỉ khi đã tham gia giải) và nút Đặt lại vốn (chỉ tab Tổng quan, tài
-  khoản tập luyện). Tab Tổng quan giao lời giải thích và nút qua `usePaperHeader`. Hàng tab Tổng quan | Sổ lệnh | Lịch sử
-  ngay dưới, đường kẻ là bóng trong (không `-mb-px`) để không sinh thanh cuộn dọc.
+  cổ phiếu về; bên phải ô chọn Tài khoản (#86, chỉ khi đã tham gia giải) và nút Đặt lại vốn (chỉ tab Đặt lệnh, tài
+  khoản tập luyện). Tab Đặt lệnh giao lời giải thích và nút qua `usePaperHeader`. Hàng tab Bảng giá | Đặt lệnh | Sổ lệnh |
+  Tài sản | Lịch sử ngay dưới (menu trái từ 1280px có mục con cùng thứ tự), đường kẻ là bóng trong (không `-mb-px`) để không sinh thanh cuộn dọc.
 - Ô chọn Tài khoản luôn ở mép phải; nút Đặt lại vốn hoặc nhãn "Trong giải · không đặt lại vốn" nằm bên trái nó nên đổi
   tài khoản không làm ô chọn nhảy chỗ.
+- Hàng KPI của tab Đặt lệnh (28/11/2026): 4 thẻ `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`: Tài sản ròng (dòng phụ
+  Lãi/lỗ so với vốn bằng tiền và %), Lãi lỗ trong phiên (kèm %), Tiền khả dụng (dòng phụ Chờ về; phong tỏa giải thích
+  ở (?)), Giá trị cổ phiếu (dòng phụ Vay Margin và trạng thái tỷ lệ ký quỹ An toàn / Cảnh báo / Giải chấp, `MarginStatus`;
+  tài khoản giải ghi không dùng Margin). Bảng tiền dự kiến ở form lệnh hiện `0 đ` màu chữ phụ khi chưa nhập giá, KL.
 - Tài khoản giải chưa tới ngày thi đấu (`status` "upcoming", 27/11/2026): nhãn đổi sang vàng cam `bg-ref/15 text-ref`
   "Sắp diễn ra · Mở từ 01/12/2026" (giải đã kết thúc: xám "Giải đã kết thúc · chỉ xem"; đang diễn ra: xanh "Trong giải ·
   không đặt lại vốn"; `contestBadge`). Tab Tổng quan có thanh báo ngay trên hàng KPI (`border-ref/30 bg-ref/10`):
@@ -547,14 +553,77 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 - **Giao diện:** khung Đặt lệnh, tab Mua có nút gạt "Dùng Margin (1:1)" cạnh dòng Sức mua (chỉ tài khoản Tập luyện);
   mã ngoài rổ thì khóa, tooltip "Mã này chỉ giao dịch tiền mặt". Bật thì sức mua thành 2 lần tiền khả dụng, có dòng
   "Phần vay Margin dự kiến" ở tổng tiền và hộp xác nhận (`margin_vnd` của server); badge "Margin 50%" / "Không Margin"
-  cạnh ô Mã. Hàng KPI của tài khoản Tập luyện có 6 thẻ (`MarginKpiCard`, 6 cột từ 1280px, 3 cột từ `wide`; tài khoản
-  giải giữ 5 thẻ): thẻ "Ký quỹ (Margin)" có số tiền đang vay, lãi tạm tính một ngày (`daily_interest` của server), Tỷ lệ
-  ký quỹ và thanh sức khỏe ba vùng (đỏ Giải chấp dưới 30%, vàng Cảnh báo 30–40%, xanh An toàn từ 40%, theo ngưỡng cấu
-  hình) có vạch tỷ lệ hiện tại; chưa vay thì "Không dùng đòn bẩy · An toàn"; icon (?) giải thích cho người mới. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ
+  cạnh ô Mã. Thẻ Giá trị cổ phiếu ở hàng KPI (từ 28/11/2026, thay thẻ "Ký quỹ (Margin)" riêng) có dòng "Vay Margin: … đ ·
+  Rtt …% An toàn / Cảnh báo / Giải chấp" (đỏ Giải chấp dưới 30%, vàng Cảnh báo 30–40%, xanh An toàn từ 40%, theo ngưỡng
+  cấu hình); chưa vay thì "An toàn"; icon (?) giải thích cho người mới. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ
   (`margin_debt` của dòng vị thế). Sổ cái tiền ở tab Lịch sử: Giải ngân Margin, Trả nợ gốc Margin (của mã nào, từ tiền
   bán mã nào), Lãi vay Margin (12%/năm) theo ngày; lệnh giải chấp ghi "bán giải chấp Margin".
 - Rtt và sức mua theo giá đóng cửa trong `cache/`, kể cả khi bật khớp trong phiên (giá trực tiếp chỉ để hiển thị).
 - Test: `tests/test_paper_margin.py`.
+
+## Bảng giá
+
+Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|hose|hnx|upcom|held&account=<mã giải>` (mặc định
+cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; giao diện `web/components/paper/PaperBoardView.tsx`.
+
+- **Giá cuối phiên** từ nến ngày trong `cache/` (chỉ đọc hai dòng cuối mỗi file, đệm theo thời điểm sửa file): Giá khớp
+  = đóng cửa phiên mới nhất, TC = đóng cửa phiên trước, Trần / Sàn tính từ TC bằng `price_band` theo sàn trong
+  `config/symbols.csv`, +/- và % so với TC, Tổng KL của phiên. Màu theo `price_state` (tím trần, xanh lơ sàn, vàng đứng
+  giá). Cao, Thấp của phiên cũng từ `cache/`. Mã có phiên cũ hơn cả bảng (tạm ngừng, chưa đồng bộ) mờ đi, ghi phiên ở
+  chú thích của mã.
+- **Bảng 2 tầng tiêu đề** kiểu bảng điện: Cơ bản (CK, Trần, Sàn, TC), Bên mua (Giá/KL 3, 2, 1), Khớp lệnh (Giá, KL lệnh
+  cuối, +/-, %; nền `bg-board-match`), Bên bán (Giá/KL 1, 2, 3), Thống kê & ĐTNN (Tổng KL, Cao, Thấp, NN mua, NN bán,
+  Room, rút gọn theo triệu cổ phiếu `1.209,5 tr`). Chữ `text-xs` mono, ô `px-1.5` (CK `px-2.5`), hai tầng tiêu đề và
+  cột CK cố định khi cuộn. Cả trang Đầu tư giả lập (5 tab) bỏ giới hạn 1.640px của vùng nội dung (`data-page-wide` ở
+  `app/dau-tu-gia-lap/layout.tsx`, `app/globals.css`), lề 16px, nên bảng đủ 26 cột không cuộn ngang ở màn 1920px; màn hẹp hơn thì cuộn ngang trong khung bảng. Chú thích đơn vị, nguồn số liệu
+  nằm ở dấu (?) cạnh tiêu đề.
+  Mã CK, giá các mức, Cao, Thấp tô theo trạng thái do server trả (`price_state`, `state`, `high_state`, `low_state`),
+  badge "Đang giữ" khi tài khoản đang xem có mã đó.
+- **3 bước giá và nước ngoài** (28/11/2026): `TickRecorder` giao cho `RealtimeHub` thêm `board_symbols` (`tape_symbols`
+  cộng mã đang giữ trong mọi tài khoản giả lập, tắt bằng `board_depth: false` ở `config/paper.yaml`), nghe cả ba kênh
+  Bước giá (`top_price`, `tick_extra`, `foreign`) suốt phiên dù không ai mở khung; ảnh chụp cuối phiên lưu vào
+  `realtime_depth_snapshots` như Bước giá. Route ghép (`merge_depth`) cho mọi người dùng ảnh chụp **cùng phiên với giá
+  trong `cache/`** của dòng đó: cache chỉ có phiên đã đóng nên trong phiên không lộ dữ liệu trực tiếp. Trong phiên admin
+  (cùng quyền nến realtime) thấy dữ liệu trong RAM: giá khớp, Tổng KL, Cao, Thấp theo lệnh khớp, TC là giá tham chiếu
+  hôm nay; tiêu đề ghi "Trực tiếp phiên". Mã không được nghe hoặc chưa có ảnh chụp hiện `-` mờ. Chỉ chạy khi bật nến
+  realtime (`WYCKOFF_REALTIME=1`).
+- **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn), Danh mục đang giữ (tài khoản đang xem).
+  Server hiện chỉ đồng bộ giá gần như toàn HOSE, nên HNX, UPCOM còn rất ít mã. Route chỉ trả cờ `held`, không số lượng,
+  giá vốn.
+- **Tìm và sắp xếp** ở trình duyệt: mã hoặc tên công ty (không dấu cũng được), bấm tiêu đề CK, Giá, +/- (%),
+  Tổng KL để sắp.
+- **Sang Đặt lệnh:** bấm một dòng thì chuyển sang tab Đặt lệnh, chọn sẵn mã cho biểu đồ và form; bấm ô giá ở Bên mua /
+  Bên bán thì điền luôn giá đó vào ô Giá (lệnh LO), chiều lệnh giữ nguyên (không gợi ý mua hay bán). Tab giữ sống
+  (`useSendToOrder` trong `PaperTabShell`), URL thêm `?ma=<mã>` (và `&gia=<giá>`) để nút Back và tải lại trang vẫn đúng.
+
+## Tài sản
+
+Tab thứ tư (28/11/2026), cũng có mục con ở menu trái; giữ sống cùng ba tab kia (`PaperTabShell`), bản cache theo kỳ đang
+chọn. Route `GET /api/paper/assets?period=7d|1m|3m|quarter|all&account=<mã giải>` (mặc định `1m`), tính ở
+`wyckoff/paper/assets.py`; giao diện `web/components/paper/PaperAssetsView.tsx`.
+
+- **NAV theo phiên** không lưu bảng riêng: dựng lại cuối mỗi phiên = tiền trong sổ cái tới hết ngày + số cổ phiếu khớp
+  tới phiên đó × giá đóng cửa gần nhất trong `cache/` − dư nợ Margin tới hết ngày (cùng cách giải đấu xếp hạng). Mã chưa
+  có giá thì theo giá khớp gần nhất. Điểm cuối thay bằng tổng tài sản của Tổng quan (giá trực tiếp hoặc giá phiên mới
+  nhất) để hai tab cùng số. Lịch phiên lấy theo ngày có nến VN-Index, không có chỉ số thì theo ngày có nến của các mã đã
+  giao dịch.
+- **Kỳ:** 7N, 1T, 3T tính lùi từ phiên cuối; Quý là từ đầu quý hiện tại; Tất cả từ ngày mở tài khoản (đặt lại vốn là tài
+  khoản mới). Điểm đầu của chuỗi là mốc trước kỳ: phiên ngay trước kỳ, hoặc vốn ban đầu khi kỳ bắt đầu từ lúc mở tài
+  khoản (lùi một ngày nếu trùng phiên đầu, vì trục thời gian cần ngày tăng dần).
+- **Chỉ số tóm tắt:** Tài sản ròng, Biến động kỳ (so với mốc, kèm % VN-Index cùng kỳ), Đỉnh tài sản, Max Drawdown (mức
+  giảm lớn nhất từ đỉnh trước đó trong kỳ, theo đóng cửa từng phiên).
+- **VN-Index quy đổi** = NAV đầu kỳ × VN-Index(t) / VN-Index(đầu kỳ), đọc từ `cache/VNINDEX_1D.csv` (chỉ số so sánh theo
+  sàn cấu hình); chưa có file thì tắt nút so sánh.
+- **Cơ cấu:** các lát Cổ phiếu, Tiền khả dụng, Tiền chờ về, Tiền phong tỏa lệnh chờ cộng lại là tổng tài sản trước nợ;
+  dư nợ Margin trừ riêng ra tài sản ròng (không vẽ thành lát vì là số âm). Tỷ trọng từng mã tính trên tổng tài sản.
+- **Nguồn gốc biến động** (từ lúc mở tài khoản): Lãi/lỗ đã chốt và tạm tính trước phí thuế, Phí & thuế giao dịch, Lãi
+  vay Margin; bốn dòng cộng lại đúng bằng NAV − vốn ban đầu. Lãi lỗ của Tổng quan, Lịch sử đã trừ phí bên trong giá vốn,
+  nên ở đây cộng phí mua của phần đã bán (chia theo khối lượng như giá vốn bình quân), phí bán, thuế vào lãi đã chốt; tạm
+  tính là phần còn lại (gồm tiền bù điều chỉnh quyền). Đóng góp theo mã là lãi lỗ đã chốt + tạm tính sau phí thuế, sắp
+  theo giá trị; chỉ mô tả kết quả của chính người dùng.
+- **Biến động theo phiên:** NAV cuối phiên, thay đổi so với phiên trước bằng tiền và %, mới nhất trước, trong kỳ đang chọn.
+- **Giới hạn:** giá trong `cache/` là giá đã điều chỉnh, nên NAV các phiên trước ngày không hưởng quyền có thể thấp hơn lúc
+  đó; tiền bù quyền vào sổ cái từ ngày không hưởng quyền.
 
 ## Xuất CSV
 

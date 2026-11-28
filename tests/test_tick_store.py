@@ -230,3 +230,48 @@ def test_api_ngoai_gio_tra_anh_chup_phien_gan_nhat_va_lenh_khop_cua_phien_do(tmp
     assert len(older) == 2 and older[0]["change"] == 0.1
     empty = c.get("/api/realtime/HPG/depth").json()                          # mã chưa có ảnh chụp nào
     assert empty["session_day"] is None and empty["bid"] == [] and empty["trades"] == []
+
+
+def test_ma_bang_gia_dang_ky_ca_ba_kenh_buoc_gia_khong_can_nguoi_xem():
+    """Bảng giá (#85): mã trong `board_symbols` đăng ký `top_price`, `tick_extra`, `foreign` dù không ai mở Bước giá."""
+    from wyckoff.realtime import DEPTH_CHANNELS
+    ws = FakeWs([{"action": "welcome", "session_id": "s"}, {"action": "auth_success"}])
+
+    async def connect(url: str) -> FakeWs:
+        return ws
+
+    hub = RealtimeHub(KEY, SECRET, connect=connect, clock=lambda: SEEN, monotonic=lambda: 0.0)
+
+    async def scenario() -> None:
+        hub.board_symbols = {"HPG"}
+        task = asyncio.create_task(hub.run())
+        for _ in range(50):
+            await asyncio.sleep(0.01)
+            if "HPG" in hub.depth_subscribed:
+                break
+        hub.board_symbols = set()
+        await asyncio.wait_for(task, timeout=3)
+
+    asyncio.run(scenario())
+    sub = next(m for m in ws.sent if m.get("action") == "subscribe")
+    assert [c["name"] for c in sub["channels"]] == list(DEPTH_CHANNELS) and sub["channels"][0]["symbols"] == ["HPG"]
+    assert ws.closed
+
+
+def test_vong_ghi_giao_ma_bang_gia_trong_phien(ticks):
+    hub, clock = _Hub(), {"t": SEEN}
+    hub.board_symbols = set()
+    rec = TickRecorder(ticks, lambda: hub, lambda: clock["t"], lambda: {"FPT"}, lambda t: t.hour < 15,
+                       board=lambda: {"HPG", "VCB"})
+    asyncio.run(rec.step())
+    assert hub.board_symbols == {"HPG", "VCB"} and hub.running == 1
+    clock["t"] = SEEN.replace(hour=15, minute=10)
+    asyncio.run(rec.step())
+    assert hub.board_symbols == set()
+
+
+def test_anh_chup_theo_phien_cho_bang_gia(ticks):
+    ticks.save_snapshots([("SHS", SEEN.date(), SNAP["updated"], SNAP), ("HPG", SEEN.date(), SNAP["updated"], SNAP),
+                          ("HPG", (SEEN - timedelta(days=1)).date(), "2026-11-24T14:45:00+07:00", SNAP)])
+    assert set(ticks.snapshots_on(SEEN.date())) == {"SHS", "HPG"}
+    assert ticks.snapshots_on((SEEN - timedelta(days=2)).date()) == {}

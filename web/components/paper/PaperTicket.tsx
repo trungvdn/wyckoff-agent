@@ -44,7 +44,7 @@ function MarginToggle({ on, disabled, onChange, title }: {
   );
 }
 
-export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, rulesVersion = 0 }: {
+export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0 }: {
   symbol: string;
   onSymbol: (s: string) => void;
   account: PaperOverview;
@@ -53,16 +53,18 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   pick?: { price: number; n: number } | null;
   /** Tăng khi bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục: chuyển sang chiều Bán và mở khối Quy tắc bán */
   sellRequest?: number;
+  /** Chiều lệnh chọn sẵn khi mở từ Bảng giá (nút Mua / Bán); `n` tăng mỗi lần bấm */
+  sideRequest?: { side: PaperSide; n: number } | null;
   /** Tăng khi quy tắc bán được thêm từ ngoài form (Danh mục, dòng báo khớp): thanh Quy tắc bán tải lại */
   rulesVersion?: number;
 }) {
   const paperAccount = usePaperAccount();
   const [raw, setRaw] = useState(symbol);
-  const [side, setSide] = useState<PaperSide>("buy");
+  const [side, setSide] = useState<PaperSide>(sideRequest?.side ?? "buy");
   const [kind, setKind] = useState<PaperKind>("LO");
   // nhãn gắn ô nhập bằng htmlFor: dấu (?) là <button>, đặt trong <label> thì nhãn gắn vào nút thay vì ô nhập
   const fieldId = useId();
-  const [price, setPrice] = useState("");
+  const [price, setPrice] = useState(() => (pick ? priceInput(pick.price) : ""));   // mở từ ô giá của Bảng giá
   const [qty, setQty] = useState("");
   // Báo giá và kết quả kiểm tra gắn với đầu vào lúc lấy; đầu vào đổi thì coi như chưa có (không reset trong effect)
   const [quoted, setQuoted] = useState<{ key: string; quote: PaperQuote | null; error: string | null } | null>(null);
@@ -98,6 +100,11 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
     setQty("");
   }
 
+  const [prevSideReq, setPrevSideReq] = useState(sideRequest?.n ?? 0);
+  if (sideRequest && sideRequest.n !== prevSideReq) {
+    setPrevSideReq(sideRequest.n);
+    setSide(sideRequest.side);
+  }
   const [prevSell, setPrevSell] = useState(sellRequest);
   if (sellRequest !== prevSell) {
     setPrevSell(sellRequest);
@@ -177,6 +184,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   const qtyN = Number(qty.replace(/\./g, ""));
   const qtyOk = Number.isInteger(qtyN) && qtyN > 0;
   const valueK = kind === "LO" ? priceK : side === "buy" ? quote?.ceiling ?? null : quote?.ref ?? null;
+  // Chưa nhập giá hoặc KL (mới mở trang): bảng tiền hiện 0 đ màu chữ phụ thay cho dấu —
+  const zeroMoney = <span className="text-muted">{fmtMoney(0)}</span>;
   const est = valueK != null && qtyOk
     ? estimateOrder(side, valueK, qtyN, account.config.fee_pct, account.config.sell_tax_pct) : null;
   // Gợi ý trong ô giá: đóng cửa phiên mới nhất, nằm ngoài biên độ phiên áp dụng thì lấy giá tham chiếu
@@ -436,22 +445,22 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Giá trị lệnh</dt>
               <dd className="m-0 text-right font-mono text-fg tabular-nums">
-                {est ? <>{fmtMoney(est.value)} <span className="text-muted">({fmtInt(Math.round(est.priceK * 1000))} × {fmtInt(qtyN)}{kind !== "LO" && (side === "buy" ? ", giá trần" : ", tham chiếu")})</span></> : "—"}
+                {est ? <>{fmtMoney(est.value)} <span className="text-muted">({fmtInt(Math.round(est.priceK * 1000))} × {fmtInt(qtyN)}{kind !== "LO" && (side === "buy" ? ", giá trần" : ", tham chiếu")})</span></> : zeroMoney}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Phí tạm tính ({fmtDec2(account.config.fee_pct)}%)</dt>
-              <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.fee) : "—"}</dd>
+              <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.fee) : zeroMoney}</dd>
             </div>
             {side === "sell" && (
               <div className="flex justify-between gap-3">
                 <dt className="text-muted">Thuế bán ({fmtDec2(account.config.sell_tax_pct)}%)</dt>
-                <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.tax) : "—"}</dd>
+                <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.tax) : zeroMoney}</dd>
               </div>
             )}
             <div className="flex justify-between gap-3 border-t border-line pt-1">
               <dt className="font-semibold text-fg">{side === "buy" ? "Tổng tiền cần có" : "Tiền nhận về dự kiến"}</dt>
-              <dd className="m-0 font-mono font-semibold text-fg tabular-nums">{est ? fmtMoney(est.total) : "—"}</dd>
+              <dd className="m-0 font-mono font-semibold text-fg tabular-nums">{est ? fmtMoney(est.total) : zeroMoney}</dd>
             </div>
             {borrow > 0 && (
               <div className="flex justify-between gap-3">

@@ -54,6 +54,14 @@
   --color-stage-mid: #0D191E;
   --color-stage-bottom: #020617;
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
+  --color-nav: #5AB4F0;          /* tab Tài sản (#85): đường tổng tài sản (NAV) */
+  --color-nav-fill: rgb(90 180 240 / 0.16);  /* tab Tài sản: vùng dưới đường NAV */
+  --color-benchmark: #E879F9;    /* tab Tài sản: đường VN-Index quy đổi cùng vốn đầu kỳ */
+  --color-alloc-stock: #5AB4F0;  /* donut cơ cấu tài sản: cổ phiếu */
+  --color-alloc-cash: #34D399;   /* donut: tiền khả dụng */
+  --color-alloc-pending: #A78BFA; /* donut: tiền bán chờ về */
+  --color-alloc-locked: #64748B; /* donut: tiền phong tỏa cho lệnh mua chờ khớp */
+  --color-board-match: rgb(15 23 42 / 0.5); /* Bảng giá: nền nhóm cột Khớp lệnh */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -147,6 +155,14 @@
     --color-medal-bronze: #9A5A2C;
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);
+    --color-nav: #1D6FB8;
+    --color-nav-fill: rgb(29 111 184 / 0.12);
+    --color-benchmark: #A21CAF;
+    --color-alloc-stock: #1D6FB8;
+    --color-alloc-cash: #059669;
+    --color-alloc-pending: #7C3AED;
+    --color-alloc-locked: #64748B;
+    --color-board-match: rgb(226 232 240 / 0.6);
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;
@@ -164,6 +180,13 @@
   html { color-scheme: dark; -webkit-text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; }
   body { @apply bg-bg font-sans text-sm leading-normal text-fg antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-pos; }
+}
+
+/* Trang cần trọn chiều ngang (cả trang Đầu tư giả lập, `data-page-wide` ở app/dau-tu-gia-lap/layout.tsx): bỏ giới hạn
+   1640px của #content (app/layout.tsx), lề 16px; cả 5 tab cùng một khung nên lề không đổi khi chuyển tab. */
+#content:has([data-page-wide]) {
+  max-width: none;
+  padding-inline: 1rem;
 }
 
 @media (prefers-reduced-motion: reduce) {

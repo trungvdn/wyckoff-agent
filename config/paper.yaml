@@ -12,3 +12,6 @@ settle_time: "13:00"       # giờ cổ phiếu, tiền về khả dụng ngày 
 # rổ đổi. Chỉ chạy khi bật nến realtime (WYCKOFF_REALTIME=1).
 tape_symbols: [ACB, BCM, BID, BVH, CTG, FPT, GAS, GVR, HDB, HPG, LPB, MBB, MSN, MWG, PLX,
                SAB, SHB, SSB, SSI, STB, TCB, TPB, VCB, VHM, VIB, VIC, VJC, VNM, VPB, VRE]
+# Bảng giá (docs/paper-trading.md#bảng-giá): nghe thêm 3 bước giá và nước ngoài cả phiên cho tape_symbols và mã
+# đang giữ, lưu ảnh chụp cuối phiên để mọi người dùng thấy sau khi đóng cửa.
+board_depth: true

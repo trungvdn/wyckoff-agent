@@ -39,7 +39,7 @@ export function contestBadge(o: PaperAccountOption): { text: string; cls: string
  * Ô chọn tài khoản ở hàng đầu trang (PaperHeader). Ô chọn luôn ở mép phải; bên trái nó là `action` (nút Đặt lại vốn của
  * tài khoản tập luyện) hoặc nhãn trạng thái giải, nên đổi qua lại hai thứ đó không làm ô chọn nhảy chỗ. Chưa tham gia
  * giải thì chỉ còn `action`.
- * Ở tab Tổng quan đổi tài khoản chỉ thay `?tai-khoan=` trên URL (history.pushState, không tải lại trang server): trang tự
+ * Ở tab Đặt lệnh đổi tài khoản chỉ thay `?tai-khoan=` trên URL (history.pushState, không tải lại trang server): trang tự
  * tải tài khoản mới, giữ biểu đồ và số liệu cũ tới khi có số mới. Tab khác tải lại trang như trước.
  */
 export function PaperAccountPicker({ action }: { action?: ReactNode }) {

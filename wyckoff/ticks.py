@@ -120,6 +120,13 @@ class TickStore:
                             "ORDER BY day DESC LIMIT 1", (symbol, on_or_before.isoformat())).fetchone()
         return (date.fromisoformat(row[0]), json.loads(row[1])) if row else None
 
+    def snapshots_on(self, day: date) -> dict[str, dict[str, Any]]:
+        """Mọi ảnh chụp Bước giá của phiên `day` theo mã, cho tab Bảng giá (#85)."""
+        with self._connect() as c:
+            rows = c.execute("SELECT symbol, data FROM realtime_depth_snapshots WHERE day = ?",
+                             (day.isoformat(),)).fetchall()
+        return {r[0]: json.loads(r[1]) for r in rows}
+
     def trades(self, symbol: str, day: date, ref: float | None, *, before: float | None = None,
                limit: int = 50) -> list[dict[str, Any]]:
         """Lệnh khớp mới nhất trước; `before`: KL cộng dồn của dòng cuối trang trước (con trỏ trang)."""
@@ -176,16 +183,20 @@ class TickStore:
 
 class TickRecorder:
     """Vòng chạy nền trong tiến trình api (lifespan) khi bật nến realtime. `hub()` trả `RealtimeHub` dùng chung;
-    `symbols()` trả mã cần nghe cả ngày (cấu hình và tài khoản giả lập), gọi trong luồng phụ vì đọc database."""
+    `symbols()` trả mã cần nghe cả ngày (cấu hình và tài khoản giả lập), gọi trong luồng phụ vì đọc database.
+    `board()` trả mã nghe thêm 3 bước giá và nước ngoài cả phiên cho tab Bảng giá (#85), ảnh chụp cuối phiên lưu như Bước giá."""
 
     def __init__(self, store: TickStore, hub: Callable[[], Any], clock: Callable[[], datetime],
-                 symbols: Callable[[], set[str]], in_session: Callable[[datetime], bool]) -> None:
+                 symbols: Callable[[], set[str]], in_session: Callable[[datetime], bool],
+                 board: Callable[[], set[str]] = lambda: set()) -> None:
         self.store = store
+        self.board = board
         self.hub = hub
         self.clock = clock
         self.symbols = symbols
         self.in_session = in_session
         self._base: set[str] = set()
+        self._board: set[str] = set()
         self._loaded: datetime | None = None
         self._snapped: dict[tuple[str, date], str] = {}    # giờ cập nhật của ảnh chụp đã lưu, theo (mã, phiên)
 
@@ -205,16 +216,19 @@ class TickRecorder:
             if self._loaded is None or (now - self._loaded).total_seconds() >= REFRESH_SECONDS:
                 try:
                     self._base = await asyncio.to_thread(self.symbols)
+                    self._board = await asyncio.to_thread(self.board)
                 except Exception:  # noqa: BLE001 - giữ danh sách cũ tới lần sau
                     logger.exception("Không nạp được danh sách mã nghe cả ngày")
                 self._loaded = now
             today = now.date()
             want = self._base | {s for s, d in hub.depth_seen.items() if d == today}
             hub.tape_symbols = want
-            if want:
+            hub.board_symbols = set(self._board)
+            if want or self._board:
                 hub.ensure_running()
         else:
             hub.tape_symbols = set()
+            hub.board_symbols = set()
         rows, hub.recorded = hub.recorded, []
         if rows:
             await asyncio.to_thread(self.store.add, rows)

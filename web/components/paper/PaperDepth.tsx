@@ -407,7 +407,7 @@ function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string
 
 type MainTab = "order" | "depth" | "info";
 
-/** Thẻ bên phải của tab Tổng quan: form Đặt lệnh (`children`), thêm tab Bước giá (kèm Lệnh khớp) khi có realtime. */
+/** Thẻ bên phải của tab Đặt lệnh: form Đặt lệnh (`children`), thêm tab Bước giá (kèm Lệnh khớp) khi có realtime. */
 export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children }: {
   symbol: string;
   /** Tăng thì chuyển về tab Đặt lệnh (bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục) */

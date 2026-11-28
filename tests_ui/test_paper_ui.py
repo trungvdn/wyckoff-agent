@@ -14,7 +14,7 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
     expect(page.get_by_role("heading", name="Đầu tư giả lập", level=1)).to_be_visible()
     expect(page.get_by_text("Vốn 100.000.000 đ")).to_be_visible()
     tabs = page.get_by_role("navigation", name="Đầu tư giả lập")
-    expect(tabs.get_by_role("link")).to_have_text(["Tổng quan", "Sổ lệnh", "Lịch sử"])
+    expect(tabs.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Sổ lệnh", "Tài sản", "Lịch sử"])
 
 
 def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:

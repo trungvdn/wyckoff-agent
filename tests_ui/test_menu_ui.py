@@ -31,7 +31,7 @@ def test_dau_tu_gia_lap_la_muc_rieng(page: Page) -> None:
     nav = page.get_by_role("navigation", name="Trang")
     expect(nav.get_by_role("group", name=SUB_MENU)).to_have_count(0)
     group = nav.get_by_role("group", name="Mục con Đầu tư giả lập")
-    expect(group.get_by_role("link")).to_have_text(["Tổng quan", "Sổ lệnh", "Lịch sử"])
+    expect(group.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Sổ lệnh", "Tài sản", "Lịch sử"])
     expect(group.get_by_role("link", name="Sổ lệnh")).to_have_attribute("aria-current", "page")
 
 

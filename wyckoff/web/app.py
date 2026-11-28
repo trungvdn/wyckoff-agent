@@ -2139,6 +2139,55 @@ def create_app(settings: Settings | None = None,
     def paper_bars(sym: str) -> list[dict[str, Any]]:
         return store.get(sym, "1D").view["bars"]
 
+    def paper_index_closes() -> tuple[str | None, list[tuple[date, float]]]:
+        """Đóng cửa chỉ số so sánh (HOSE -> VNINDEX) đọc thẳng từ cache/ cho tab Tài sản; chưa có file thì rỗng."""
+        from wyckoff.data.cache import cache_path, load_cache
+        from wyckoff.market import benchmark_for
+
+        bench = benchmark_for(cfg.data.exchange, cfg.market)
+        df = load_cache(cache_path(settings.cache_dir, bench))
+        if df is None or df.empty:
+            return None, []
+        return bench, [(t.date(), float(c)) for t, c in df["close"].items()]
+
+    def paper_board_source() -> dict[str, Any]:
+        """Giá cuối phiên mọi mã (không gồm chỉ số) trong cache/ cho tab Bảng giá (#85)."""
+        from wyckoff.paper.board import board
+
+        syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
+        return board(settings.cache_dir, syms, {s: i.exchange for s, i in symbol_names.items()},
+                     {s: i.name for s, i in symbol_names.items()})
+
+    def paper_board_depth(rows: list[dict[str, Any]]) -> dict[str, tuple[dict[str, Any], bool]]:
+        """3 bước giá và nước ngoài cho tab Bảng giá (#85, docs/paper-trading.md#bảng-giá). Trong phiên: dữ liệu trực tiếp
+        trong RAM, chỉ admin (cùng quyền nến realtime). Còn lại: ảnh chụp cuối phiên đã lưu, chỉ khi cùng phiên với giá
+        trong cache/ của dòng đó (cache chỉ có phiên đã đóng nên không lộ dữ liệu trong phiên)."""
+        out: dict[str, tuple[dict[str, Any], bool]] = {}
+        hub = app.state.realtime_hub
+        if hub is not None and realtime_ready() and is_admin(current_user()):
+            now = hub.now()
+            if in_session(now):
+                today = now.astimezone(tz).date().isoformat()
+                for row in rows:
+                    sym = row["symbol"]
+                    if sym in hub.books or sym in hub.trades:
+                        d = hub.depth(sym)
+                        if d["bid"] or d["offer"] or d["trade"] is not None:
+                            out[sym] = ({**d, "session": today}, True)
+        days = {row["session"] for row in rows if row["symbol"] not in out}
+        for day in days:
+            snaps = ticks.snapshots_on(date.fromisoformat(day))
+            for row in rows:
+                if row["session"] == day and row["symbol"] not in out and row["symbol"] in snaps:
+                    out[row["symbol"]] = (snaps[row["symbol"]], False)
+        return out
+
+    def board_symbols() -> set[str]:
+        """Mã nghe thêm 3 bước giá và nước ngoài cả phiên cho tab Bảng giá (#85): cấu hình và mã đang giữ."""
+        if not paper_cfg.board_depth:
+            return set()
+        return (set(paper_cfg.tape_symbols) | set(papers.held_symbols())) - {"DEMO"}
+
     # Khớp trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên): WYCKOFF_PAPER_LIVE=1,
     # dùng chung kết nối của nến realtime; job sau phiên vẫn chạy để bù phần luồng tick chưa xét
     app.state.paper_minutes = None    # test thay nến phút giả, không gọi mạng
@@ -2158,7 +2207,8 @@ def create_app(settings: Settings | None = None,
         return (set(paper_cfg.tape_symbols) | set(papers.held_symbols())
                 | {o.symbol for o in papers.live_orders(today)}) - {"DEMO"}
 
-    app.state.tick_recorder = (TickRecorder(ticks, realtime_hub, lambda: paper_clock(), tape_symbols, in_session)
+    app.state.tick_recorder = (TickRecorder(ticks, realtime_hub, lambda: paper_clock(), tape_symbols, in_session,
+                                            board=board_symbols)
                                if realtime_ready() else None)
     app.state.paper_live = (PaperLive(papers, realtime_hub, lambda: paper_clock(), paper_cfg, minutes=paper_minutes,
                                       in_session=in_session)
@@ -2205,7 +2255,8 @@ def create_app(settings: Settings | None = None,
         throttle=throttle, current_user=current_user, clean_symbol=_symbol,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
-        live=lambda: app.state.paper_live,
+        live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
+        board_depth=paper_board_depth,
         exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
 
     @app.put("/api/portfolio/{symbol}")

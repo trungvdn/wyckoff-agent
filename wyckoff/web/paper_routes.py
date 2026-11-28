@@ -15,6 +15,8 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
+from wyckoff.paper.assets import Closes, analytics
+from wyckoff.paper.board import merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.live import LiveMark, PaperLive
@@ -218,10 +220,17 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  csv_file: Callable[[bytes, str], Response],
                  accounts: Callable[[], list[dict[str, Any]]] = lambda: [],
                  live: Callable[[], PaperLive | None] = lambda: None,
-                 exchange_of: Callable[[str], str | None] = lambda s: None) -> APIRouter:
+                 exchange_of: Callable[[str], str | None] = lambda s: None,
+                 index_closes: Callable[[], tuple[str | None, Closes]] = lambda: (None, []),
+                 board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
+                 board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
+                 ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
-    `live()`: vòng khớp trong phiên (#85 giai đoạn 2) khi đã bật, để nạp lại sổ ngay khi đặt, hủy, sửa lệnh."""
+    `live()`: vòng khớp trong phiên (#85 giai đoạn 2) khi đã bật, để nạp lại sổ ngay khi đặt, hủy, sửa lệnh.
+    `index_closes()`: (mã chỉ số, đóng cửa tăng dần) cho đường so sánh của tab Tài sản; rỗng thì không có đường.
+    `board_source()`: giá cuối phiên mọi mã trong `cache/` cho tab Bảng giá (`wyckoff/paper/board.py`).
+    `board_depth(rows)`: Bước giá theo mã cho các dòng đó, `(dữ liệu, trong phiên)`; route ghép bằng `merge_depth`."""
     r = APIRouter()
 
     def live_on() -> bool:
@@ -422,6 +431,65 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         mine.log_event("order", now)
         poke()
         return _order_dict(o)
+
+    @r.get("/api/paper/board")
+    def paper_board(group: Literal["all", "vn30", "hose", "hnx", "upcom", "held"] = "all",
+                    account: str | None = None) -> dict[str, Any]:
+        """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ.
+        Không trả số lượng, giá vốn: chỉ cờ `held` để tô dòng và lọc."""
+        mine, now = my_store(account), clock()
+        try:
+            held = {s for s, p in mine.balance(now).positions.items() if p.quantity}
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        data = board_source()
+        vn30 = set(cfg.margin_symbols)
+        picked = [row for row in data["rows"]
+                  if group == "all" or (group == "vn30" and row["symbol"] in vn30)
+                  or (group == "held" and row["symbol"] in held) or (row["exchange"] or "").lower() == group]
+        depth = board_depth(picked)
+        rows = []
+        for row in picked:
+            sym = row["symbol"]
+            if sym in depth:
+                row = merge_depth(row, depth[sym][0], live=depth[sym][1])
+            band = (row["ref"], row["floor"], row["ceiling"])
+            rows.append({**row, "held": sym in held, "vn30": sym in vn30, "price_state": price_state(row["price"], *band),
+                         "high_state": price_state(row["high"], *band), "low_state": price_state(row["low"], *band),
+                         "bid": [{**x, "state": price_state(x["price"], *band)} for x in row["bid"]],
+                         "offer": [{**x, "state": price_state(x["price"], *band)} for x in row["offer"]]})
+        session_day = max([data["session_day"] or "", *(r["session"] for r in rows if r["live"])]) or None
+        return {"group": group, "session_day": session_day, "rows": rows,
+                "counts": {"held": len(held)}, "as_of": now.isoformat(timespec="seconds")}
+
+    @r.get("/api/paper/assets")
+    def paper_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "1m",
+                     account: str | None = None) -> dict[str, Any]:
+        """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, biến động theo phiên."""
+        mine, now = my_store(account), clock()
+        try:
+            acc = mine.account(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        bal = mine.balance(now)
+        fills = mine.fills()
+        engine = live() if live_on() and not acc.closed_at else None
+        since = (now.astimezone(TZ).date() - timedelta(days=14)).isoformat()
+        fills_recent = [f for f in fills if f.session_date >= since]
+        held = {s for s, p in bal.positions.items() if p.quantity} | {f.symbol for f in fills_recent}
+        s = summary(bal, acc.capital, last_close, marks=day_marks(mine, engine, held), today_fills=fills_recent,
+                    exchange_of=exchange_of)
+        try:
+            idx_symbol, idx = index_closes()
+        except Exception:  # noqa: BLE001 - thiếu chỉ số: không có đường so sánh
+            idx_symbol, idx = None, []
+        today = now.astimezone(TZ).date()
+        if acc.closed_at:     # tài khoản giải đã kết thúc: dừng ở ngày đóng
+            today = min(today, datetime.fromisoformat(acc.closed_at).astimezone(TZ).date())
+        opened = datetime.fromisoformat(acc.created).astimezone(TZ).date()
+        return {**analytics(period=period, capital=acc.capital, opened=opened, today=today, summary=s,
+                            ledger=mine.ledger(), fills=fills, closes=closes, index=idx, index_symbol=idx_symbol),
+                "as_of": now.isoformat(timespec="seconds")}
 
     @r.get("/api/paper/orders")
     def paper_orders(status: Literal["all", "open", "done"] = "all", account: str | None = None) -> dict[str, Any]:

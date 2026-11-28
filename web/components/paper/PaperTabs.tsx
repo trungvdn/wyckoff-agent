@@ -1,21 +1,23 @@
 "use client";
 
-// Ba tab của Đầu tư giả lập (#85): Tổng quan, Sổ lệnh, Lịch sử. Từ 1280px cột trái cũng có mục con tương ứng.
+// Năm tab của Đầu tư giả lập (#85): Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản, Lịch sử. Từ 1280px cột trái cũng có mục con tương ứng.
 // Kiểu gạch chân tối giản: đường kẻ ngang hết chiều rộng, vạch nhấn 2px trượt theo tab đang chọn (useSlidingIndicator,
 // 250ms). Bấm tab chỉ đổi URL
-// tại chỗ (onPaperTabClick), PaperTabShell giữ ba tab cùng sống nên không dựng lại biểu đồ.
+// tại chỗ (onPaperTabClick), PaperTabShell giữ các tab cùng sống nên không dựng lại biểu đồ.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
 import { cx } from "@/components/ui/Card";
-import { PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, paperHref } from "@/lib/market";
+import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, paperHref } from "@/lib/market";
 import { useSlidingIndicator } from "@/lib/useSlidingIndicator";
 import { usePaperAccount } from "./PaperAccount";
 import { onPaperTabClick } from "./PaperTabShell";
 
 export const PAPER_TABS = [
-  { href: PAPER_HREF, label: "Tổng quan" },
+  { href: PAPER_BOARD_HREF, label: "Bảng giá" },
+  { href: PAPER_HREF, label: "Đặt lệnh" },
   { href: PAPER_ORDERS_HREF, label: "Sổ lệnh" },
+  { href: PAPER_ASSETS_HREF, label: "Tài sản" },
   { href: PAPER_HISTORY_HREF, label: "Lịch sử" },
 ];
 
