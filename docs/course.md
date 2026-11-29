@@ -226,7 +226,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 
 | Method | Path | Trả về |
 |---|---|---|
-| GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, description, chapters, total_lessons, lesson_ids}]`. Chưa có tài liệu: mảng rỗng |
+| GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, level, description, chapters, total_lessons, minutes, lessons: [{id, number, title, chapter, chapter_title}]}]`, theo lộ trình (Nhập môn trước); `level` là `basic` / `advanced`, `minutes` là tổng phút đọc ước tính. Chưa có tài liệu: mảng rỗng. Thẻ khóa Sắp ra mắt (Phân tích cơ bản doanh nghiệp, Phân tích kỹ thuật) khai báo ở `web/components/course/CourseCatalog.tsx` |
 | GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source, quiz}]}], quiz}], total_lessons}`; `quiz` là số câu quiz của bài hoặc số câu kiểm tra cuối chương, 0 khi chưa có. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
 | GET | `/api/courses/{course_id}/links` | `{events, accumulation, distribution, structures}`, mỗi nhóm `{nhãn: {id, title}}`. Mã khóa không có: 404 |
 | GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null, quiz: {mã bài hoặc chuong-N: {count, score, total, best, at}}}` |

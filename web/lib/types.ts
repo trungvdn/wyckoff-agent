@@ -1105,12 +1105,25 @@ export interface CourseInfo {
   description: string;
 }
 
-/** Thẻ khóa học ở trang danh sách. */
+/** Một bài trong thẻ khóa học: mã để tính tiến độ, tên bài và chương để hiện "Tiếp tục học". */
+export interface CourseSummaryLesson {
+  id: string;
+  /** "5.24"; rỗng với đoạn mở đầu Part */
+  number: string;
+  title: string;
+  chapter: number;
+  chapter_title: string;
+}
+
+/** Thẻ khóa học ở trang danh sách (GET /api/courses), theo thứ tự lộ trình: cơ bản trước. */
 export interface CourseSummary extends CourseInfo {
+  /** Cấp độ: "basic" (Cơ bản) hoặc "advanced" (Chuyên sâu) */
+  level: "basic" | "advanced";
   chapters: number;
   total_lessons: number;
-  /** Mã mọi bài, để tính tiến độ */
-  lesson_ids: string[];
+  /** Tổng phút đọc ước tính của mọi bài */
+  minutes: number;
+  lessons: CourseSummaryLesson[];
 }
 
 /** Tiến độ học của người dùng đang đăng nhập (GET/PUT /api/courses/{id}/progress, #45). */

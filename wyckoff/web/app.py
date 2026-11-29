@@ -497,8 +497,9 @@ def create_app(settings: Settings | None = None,
     app = FastAPI(title="Wyckoff Agent", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
     app.state.store = store
-    courses = {"wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff"),
-               "nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon")}
+    # Thứ tự là thứ tự thẻ ở /khoa-hoc: Nhập môn trước, Wyckoff sau
+    courses = {"nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon"),
+               "wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
     db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
     auth = Auth(settings.auth_user, settings.auth_password_hash, db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
