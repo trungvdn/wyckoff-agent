@@ -42,3 +42,18 @@ def test_man_hep_dung_hang_tab(page: Page) -> None:
     tabs = page.get_by_role("navigation", name="Danh mục")
     expect(tabs.get_by_role("link", name="Theo dõi")).to_be_visible()
     expect(tabs.get_by_role("link", name="Sổ lệnh")).to_have_count(0)
+
+
+def test_doi_menu_len_hang_tren_cung(page: Page) -> None:
+    """Từ 1280px: nút cạnh logo đổi menu thành hàng trên cùng, lưu ở localStorage nên tải lại vẫn giữ; bấm lại thì về
+    thanh bên."""
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto("/")
+    page.get_by_role("button", name="Chuyển menu lên hàng trên cùng").click()
+    expect(page.locator("html")).to_have_attribute("data-dock", "top")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-dock", "top")
+    expect(page.get_by_role("navigation", name="Trang").get_by_role("link", name="Hôm nay")).to_be_visible()
+    page.get_by_role("button", name="Chuyển menu sang thanh bên trái").click()
+    expect(page.locator("html")).not_to_have_attribute("data-dock", "top")
+    assert page.evaluate("localStorage.getItem('wyckoff_dock')") is None

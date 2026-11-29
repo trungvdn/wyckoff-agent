@@ -95,7 +95,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
   );
 
   return (
-    <div ref={box} className={cx("relative", compact ? "xl:hidden" : "max-xl:hidden")}>
+    <div ref={box} className={cx("relative", compact ? "menu-side:hidden menu-top:order-4" : "max-xl:hidden menu-top:hidden")}>
       {compact ? (
         <button
           ref={button}
@@ -151,7 +151,9 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
             className={cx(
               "z-40 flex flex-col gap-0.5 border border-line-strong bg-surface p-2 text-fg shadow-2xl",
               "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:px-4 max-xl:pb-6",
-              "xl:absolute xl:bottom-full xl:left-0 xl:mb-2 xl:w-[280px] xl:rounded-xl",
+              "xl:absolute xl:w-[280px] xl:rounded-xl menu-side:bottom-full menu-side:left-0 menu-side:mb-2",
+              // Menu hàng trên cùng: bảng thả xuống dưới ảnh đại diện, mép phải thẳng hàng
+              "menu-top:top-full menu-top:right-0 menu-top:mt-2",
               // Dock thu gọn: bảng mở sang phải icon, đáy ngang thẻ
               "xl:dock-collapsed:bottom-0 xl:dock-collapsed:left-full xl:dock-collapsed:mb-0 xl:dock-collapsed:ml-3",
             )}

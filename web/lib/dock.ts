@@ -1,29 +1,44 @@
-// Thanh menu trái dạng dock nổi (từ 1280px): mở rộng (w-60) hoặc thu gọn chỉ còn icon (w-16).
-// Trạng thái lưu ở localStorage và gắn vào <html data-dock="collapsed">; DOCK_SCRIPT chạy trong <head> trước khi vẽ
-// nên tải lại trang không bị nháy từ mở rộng sang thu gọn. CSS dùng biến thể `dock-collapsed:` khai báo ở globals.css.
+// Bố cục menu từ 1280px (lựa chọn của người dùng, lưu ở localStorage của máy này):
+// - "expanded": dock nổi bên trái rộng w-60;
+// - "collapsed": dock bên trái chỉ còn icon (w-16);
+// - "top": menu thành hàng trên cùng (logo, tìm nhanh, tài khoản; hàng dưới là các mục), nội dung rộng hết màn hình.
+// Trạng thái gắn vào <html data-dock="collapsed|top">; DOCK_SCRIPT chạy trong <head> trước khi vẽ nên tải lại trang không
+// bị nháy. CSS dùng biến thể `dock-collapsed:`, `menu-side:`, `menu-top:` khai báo ở globals.css. Dưới 1280px menu luôn ở
+// trên cùng, lựa chọn này không đổi gì.
 export const DOCK_KEY = "wyckoff_dock";
-export const DOCK_SCRIPT = `(function(){try{if(localStorage.getItem("${DOCK_KEY}")==="collapsed")document.documentElement.setAttribute("data-dock","collapsed")}catch(e){}})();`;
+export const DOCK_SCRIPT = `(function(){try{var v=localStorage.getItem("${DOCK_KEY}");if(v==="collapsed"||v==="top")document.documentElement.setAttribute("data-dock",v)}catch(e){}})();`;
 
 const DOCK_EVENT = "wyckoff:dock";
 
-export function isDockCollapsed(): boolean {
-  return document.documentElement.getAttribute("data-dock") === "collapsed";
+export type DockMode = "expanded" | "collapsed" | "top";
+
+export function getDockMode(): DockMode {
+  const v = document.documentElement.getAttribute("data-dock");
+  return v === "collapsed" || v === "top" ? v : "expanded";
 }
 
-export function setDockCollapsed(collapsed: boolean) {
+export function setDockMode(mode: DockMode) {
   const d = document.documentElement;
-  if (collapsed) d.setAttribute("data-dock", "collapsed");
-  else d.removeAttribute("data-dock");
+  if (mode === "expanded") d.removeAttribute("data-dock");
+  else d.setAttribute("data-dock", mode);
   try {
-    if (collapsed) localStorage.setItem(DOCK_KEY, "collapsed");
-    else localStorage.removeItem(DOCK_KEY);
+    if (mode === "expanded") localStorage.removeItem(DOCK_KEY);
+    else localStorage.setItem(DOCK_KEY, mode);
   } catch {
     // Trình duyệt chặn localStorage: chỉ giữ trong phiên này
   }
   window.dispatchEvent(new Event(DOCK_EVENT));
 }
 
-/** Cho `useSyncExternalStore`: nút thu gọn đọc thẳng <html data-dock>, server coi như mở rộng. */
+export function isDockCollapsed(): boolean {
+  return getDockMode() === "collapsed";
+}
+
+export function setDockCollapsed(collapsed: boolean) {
+  setDockMode(collapsed ? "collapsed" : "expanded");
+}
+
+/** Cho `useSyncExternalStore`: đọc thẳng <html data-dock>, server coi như dock mở rộng. */
 export function subscribeDock(cb: () => void) {
   window.addEventListener(DOCK_EVENT, cb);
   return () => window.removeEventListener(DOCK_EVENT, cb);

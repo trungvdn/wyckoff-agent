@@ -123,6 +123,13 @@ export function fmtWhen(iso: string | null | undefined): string {
   return `${iso.slice(11, 16)} ${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${fmtDate(iso)}`;
 }
 
+/** "2026-11-27" -> "Thứ Sáu, 27/11/2026" (dòng ngày giờ ở hàng chào trang Hôm nay). */
+export function fmtWeekdayDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const [y, m, d] = iso.slice(0, 10).split("-").map(Number);
+  return `${WEEKDAYS[new Date(Date.UTC(y, m - 1, d)).getUTCDay()]}, ${fmtDate(iso)}`;
+}
+
 /** Đếm ngược: 183_000_000 ms -> "2 ngày 02:50:00"; dưới một ngày -> "02:50:00"; âm -> "00:00:00". */
 export function fmtCountdown(ms: Num): string {
   if (ms == null) return "—";
