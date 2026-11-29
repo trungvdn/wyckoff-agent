@@ -29,7 +29,7 @@ export function TrialBar({ name }: { name: string }) {
         </Link>{" "}
         để giữ danh mục qua ngày mai.
       </p>
-      <TrialAuthLinks className="ml-auto max-xl:hidden" />
+      <TrialAuthLinks className="ml-auto max-xl:hidden menu-top:hidden" />
     </section>
   );
 }

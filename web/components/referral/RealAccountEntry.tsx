@@ -67,6 +67,27 @@ export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (lab
   );
 }
 
+/** Menu hàng trên cùng (lib/dock.ts): nút nhỏ có vương miện cạnh ảnh đại diện. */
+export function TopbarRealAccount({ active }: { active: boolean }) {
+  return (
+    <RealAccountTrigger
+      placement="sidebar"
+      active={active}
+      render={(open) => (
+        <button
+          type="button"
+          onClick={open}
+          aria-haspopup="dialog"
+          className="hidden h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-pos/30 bg-pos/10 px-3.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos menu-top:order-2 menu-top:inline-flex"
+        >
+          <Crown aria-hidden="true" className="size-4 text-medal-gold" />
+          Mở tài khoản thật
+        </button>
+      )}
+    />
+  );
+}
+
 /** Link chữ ở hàng đầu trang Đầu tư giả lập: mép phải cùng (bên phải ô chọn tài khoản); vị trí dưới 1024px do PaperHeader
  *  bọc ngoài quyết định. */
 export function PaperRealAccountLink({ initial }: { initial: PartnersInfo | null }) {

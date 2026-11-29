@@ -53,7 +53,9 @@ export function QuickSearch() {
         title="Tìm cổ phiếu (Ctrl+K)"
         className={cx(
           "group relative flex h-10 flex-none cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-raised/60 px-3 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg",
-          "max-xl:hidden xl:w-full xl:dock-collapsed:w-10 xl:dock-collapsed:justify-center xl:dock-collapsed:self-center xl:dock-collapsed:px-0",
+          "max-xl:hidden menu-side:w-full xl:dock-collapsed:w-10 xl:dock-collapsed:justify-center xl:dock-collapsed:self-center xl:dock-collapsed:px-0",
+          // Menu hàng trên cùng: ô tìm nằm giữa hàng đầu, giữa logo và các nút bên phải
+          "menu-top:order-1 menu-top:mx-auto menu-top:w-[min(28rem,36vw)]",
         )}
       >
         <svg {...ICON} className="flex-none"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.5" y2="16.5" /></svg>

@@ -120,6 +120,18 @@
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
 @custom-variant dock-collapsed (&:where([data-dock="collapsed"], [data-dock="collapsed"] *));
 @custom-variant dock-expanded (&:where(:root:not([data-dock="collapsed"]) *));
+/* Bố cục menu từ 1280px (lib/dock.ts): `menu-side:` menu là dock bên trái (mặc định), `menu-top:` người dùng chọn menu
+   thành hàng trên cùng (`<html data-dock="top">`). Dưới 1280px không biến thể nào áp dụng: menu luôn ở trên cùng. */
+@custom-variant menu-side {
+  @media (width >= 80rem) {
+    &:where(:root:not([data-dock="top"]), :root:not([data-dock="top"]) *) { @slot; }
+  }
+}
+@custom-variant menu-top {
+  @media (width >= 80rem) {
+    &:where([data-dock="top"], [data-dock="top"] *) { @slot; }
+  }
+}
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
 @theme inline {

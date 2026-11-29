@@ -76,7 +76,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body>
         <StatusProvider>
-          <div className="xl:flex">
+          <div className="menu-side:flex">
             <Sidebar />
             {/* Vùng nội dung tối đa 1640px: màn hình lớn có biểu đồ rộng hơn, thẻ KPI và khung Đặt lệnh không bị cắt chữ.
                 Cao tối thiểu bằng màn hình để Footer (mt-auto) nằm sát đáy ở trang ngắn */}
