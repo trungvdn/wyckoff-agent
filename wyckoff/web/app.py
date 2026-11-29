@@ -8,11 +8,14 @@ App dựng bằng create_app() khi chạy, không dựng lúc import: cần Post
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import logging
 import math
 import re
+import secrets
 import time
+import urllib.parse
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from dataclasses import asdict, replace
@@ -57,7 +60,9 @@ from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
 from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS,
-                              MFA_TTL, REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
+                              MFA_TTL, PENDING_TTL, REQUEST_INVITE_HOURS, Account, Auth, IdentityError, InviteRequest,
+                              SignupError, has_password, normalize_email)
+from wyckoff import google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
@@ -109,7 +114,10 @@ WEBHOOK_PATH = "/api/payments/webhook"
 LEGAL_PATHS = frozenset({"/api/legal", *(f"/api/legal/{slug}" for slug in DOC_ORDER)})
 # Đăng ký, xác minh email, quên mật khẩu (#34): mở khi chưa đăng nhập, có giới hạn tần suất, không trả dữ liệu người dùng
 ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot",
-                           "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request"})
+                           "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request",
+                           # Đăng nhập bằng Google (#34 phần 2): chuyển hướng, nhận callback, đăng ký chờ đồng ý điều khoản
+                           "/api/auth/google/start", "/api/auth/google/callback", "/api/auth/google/pending",
+                           "/api/auth/google/signup"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
                           WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
 # Thẻ chia sẻ thành tích giải đấu (#86 bước 6): link công khai, mọi route dưới tiền tố này không cần đăng nhập
@@ -128,6 +136,26 @@ CONSENT_FREE_PATHS = PUBLIC_PATHS | {"/api/legal/consent"}
 CONSENT_REQUIRED = "consent_required"
 # Hai lớp (#78): cookie giữ bước hai của đăng nhập (đã đúng mật khẩu, chờ mã), chỉ gửi kèm /api/auth/*
 MFA_COOKIE = "wyckoff_mfa"
+# Đăng nhập bằng Google (#34): state, nonce, PKCE verifier giữ trong cookie tới lúc Google gọi lại; cookie thứ hai giữ token
+# đăng ký chờ. Cả hai chỉ gửi kèm /api/auth/google/*
+GOOGLE_COOKIE = "wyckoff_google"
+GOOGLE_SIGNUP_COOKIE = "wyckoff_google_signup"
+GOOGLE_PATH = "/api/auth/google"
+GOOGLE_INTENTS = ("login", "link", "reauth")
+GOOGLE_SIGNUP_HREF = "/dang-ky/google"
+
+
+def safe_next(raw: str | None) -> str:
+    """Đường dẫn trong trang để chuyển tới sau đăng nhập; giá trị lạ (địa chỉ ngoài, `//host`) thì về `/`."""
+    value = (raw or "").strip()
+    if (not value.startswith("/") or value.startswith("//") or "\\" in value or len(value) > 500
+            or any(ch in value for ch in "\r\n\t") or value.startswith("/api/")):
+        return "/"
+    return value
+
+
+def with_param(path: str, key: str, value: str) -> str:
+    return f"{path}{'&' if '?' in path else '?'}{key}={value}"
 MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Dùng được khi bắt buộc hai lớp mà tài khoản chưa bật: xem tài khoản, cài hai lớp, xác nhận lại, cài đặt giao diện
 # Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
@@ -171,6 +199,13 @@ class SignupBody(BaseModel):
     invite: str = Field(default="", max_length=40)
     versions: dict[str, int]          # phiên bản điều khoản người dùng đồng ý khi đăng ký (#40)
     share: str = Field(default="", max_length=64)   # token thẻ chia sẻ dẫn tới trang đăng ký (#86), chỉ để đếm
+    confirm: Literal[True]
+
+
+class GoogleSignupBody(BaseModel):
+    """Hoàn tất đăng ký bằng Google (#34): email lấy từ Google, chỉ cần đồng ý điều khoản; không cần mã mời."""
+    versions: dict[str, int]
+    share: str = Field(default="", max_length=64)
     confirm: Literal[True]
 
 
@@ -507,6 +542,9 @@ def create_app(settings: Settings | None = None,
     auth = Auth(settings.auth_user, settings.auth_password_hash, db,
                 session_days=settings.auth_session_days, required=settings.auth_required)
     app.state.auth = auth
+    # Đăng nhập bằng Google (#34): None khi chưa đặt khóa; test thay bằng client giả (không gọi mạng)
+    app.state.google = google_oauth.make_client(settings.google_client_id, settings.google_client_secret,
+                                                settings.public_url)
     # Chủ dữ liệu một người dùng có từ trước #34: admin trong .env, hoặc `local` khi chưa bật đăng nhập
     if settings.signup_mode not in {"invite", "open", "off"}:
         raise AuthConfigError("WYCKOFF_SIGNUP phải là invite, open hoặc off.")
@@ -780,6 +818,10 @@ def create_app(settings: Settings | None = None,
                 "signup": settings.signup_mode if auth.enabled else "off",
                 "consent_pending": bool(account and consents.pending(account.login)),
                 "mfa": bool(account and account.mfa),
+                # Đăng nhập bằng Google (#34): máy chủ đã đặt OAuth client; tài khoản đã có mật khẩu chưa (chỉ có Google
+                # thì hộp Xác nhận lại dùng Google thay mật khẩu)
+                "google": auth.enabled and app.state.google is not None,
+                "has_password": bool(account and has_password(account)),
                 # Giao diện chuyển về trang Tài khoản để bật hai lớp (#78); API vẫn tự chặn bằng 403
                 "mfa_setup_required": bool(account and settings.mfa_enforce and not account.mfa and is_admin(account.login))}
 
@@ -1114,6 +1156,174 @@ def create_app(settings: Settings | None = None,
                 send_exists(tasks, account)
         return {"sent": True}
 
+    # Đăng nhập bằng Google (#34 phần 2, docs/accounts.md#đăng-nhập-bằng-google) -------------------------
+    # Trình duyệt mở /api/auth/google/start (điều hướng cả trang, qua rewrite của Next), Google gọi lại /callback;
+    # cả hai trả 302 về trang giao diện, lỗi thì kèm `?google=<mã>` để trang hiện thông báo.
+
+    def google_client() -> google_oauth.GoogleClient:
+        client = app.state.google
+        if not auth.enabled or client is None:
+            raise HTTPException(404, "Máy chủ chưa bật đăng nhập bằng Google.")
+        return client
+
+    def google_cookie(response: Response, name: str, value: str | None, max_age: int = 0) -> None:
+        if value is None:
+            response.delete_cookie(name, path=GOOGLE_PATH, httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+        else:
+            response.set_cookie(name, value, max_age=max_age, path=GOOGLE_PATH, httponly=True, samesite="lax",
+                                secure=settings.auth_cookie_secure)
+
+    def read_flow(raw: str | None) -> dict[str, str] | None:
+        if not raw or len(raw) > 2000:
+            return None
+        try:
+            data = json.loads(base64.urlsafe_b64decode(raw + "=" * (-len(raw) % 4)))
+        except ValueError:
+            return None
+        keys = ("state", "nonce", "verifier", "intent", "next", "at")
+        if not isinstance(data, dict) or any(not isinstance(data.get(k), (str, int, float)) for k in keys):
+            return None
+        if data["intent"] not in GOOGLE_INTENTS or time.time() - float(data["at"]) > google_oauth.STATE_TTL:
+            return None
+        return data
+
+    def google_back(intent: str, nxt: str, code: str) -> RedirectResponse:
+        """Trang giao diện nhận kết quả lỗi: đăng nhập về /dang-nhap, liên kết và xác nhận lại về trang đang dùng."""
+        if intent == "login":
+            target = with_param("/dang-nhap", "google", code)
+            return RedirectResponse(target if nxt == "/" else with_param(target, "next", urllib.parse.quote(nxt, safe="/")),
+                                    status_code=302)
+        return RedirectResponse(with_param(nxt if intent == "reauth" else "/tai-khoan", "google", code), status_code=302)
+
+    @app.get(f"{GOOGLE_PATH}/start")
+    def google_start(request: Request, intent: str = Query("login", max_length=10),
+                     next: str = Query("/", max_length=500)) -> RedirectResponse:   # noqa: A002 - tên tham số trên URL
+        """Bắt đầu: `intent` login (đăng nhập, đăng ký), link (gắn vào tài khoản đang đăng nhập), reauth (xác nhận lại
+        cho tài khoản chưa có mật khẩu). `next`: trang chuyển tới sau khi xong."""
+        client = google_client()
+        throttle(f"google-ip:{client_ip(request)}", 30, 300)
+        if intent not in GOOGLE_INTENTS:
+            raise HTTPException(422, "intent phải là login, link hoặc reauth.")
+        nxt = safe_next(next)
+        account = auth.session_account(request.cookies.get(COOKIE_NAME))
+        if intent != "login" and account is None:
+            return RedirectResponse(with_param("/dang-nhap", "next", urllib.parse.quote(nxt, safe="/")), status_code=302)
+        state, nonce = secrets.token_urlsafe(24), secrets.token_urlsafe(24)
+        verifier, challenge = google_oauth.pkce_pair()
+        flow = {"state": state, "nonce": nonce, "verifier": verifier, "intent": intent, "next": nxt, "at": time.time()}
+        hint = account.email if account is not None and intent == "reauth" else None
+        response = RedirectResponse(client.login_url(state=state, nonce=nonce, challenge=challenge, login_hint=hint),
+                                    status_code=302)
+        google_cookie(response, GOOGLE_COOKIE, base64.urlsafe_b64encode(json.dumps(flow).encode()).decode().rstrip("="),
+                      google_oauth.STATE_TTL)
+        return response
+
+    @app.get(f"{GOOGLE_PATH}/callback")
+    def google_callback(request: Request, code: str = Query("", max_length=2000), state: str = Query("", max_length=200),
+                        error: str = Query("", max_length=200)) -> RedirectResponse:
+        client = google_client()
+        throttle(f"google-ip:{client_ip(request)}", 30, 300)
+        flow = read_flow(request.cookies.get(GOOGLE_COOKIE))
+        if flow is None:   # cookie hết hạn, mở callback trực tiếp, hoặc trình duyệt khác: bắt đầu lại
+            response = google_back("login", "/", "het-han")
+        else:
+            response = google_finish(request, client, flow, code, state, error)
+        google_cookie(response, GOOGLE_COOKIE, None)
+        return response
+
+    def google_finish(request: Request, client: google_oauth.GoogleClient, flow: dict[str, str], code: str, state: str,
+                      error: str) -> RedirectResponse:
+        intent, nxt = flow["intent"], flow["next"]
+        if error:
+            return google_back(intent, nxt, "huy")
+        if not code or not state or not secrets.compare_digest(state, flow["state"]):
+            return google_back(intent, nxt, "het-han")
+        try:
+            who = client.identity(code, verifier=flow["verifier"], nonce=flow["nonce"], now=time.time())
+        except google_oauth.GoogleError as exc:
+            logger.warning("Đăng nhập Google không thành công: %s", exc.code)
+            return google_back(intent, nxt, "loi" if exc.code != "unavailable" else "khong-ket-noi")
+        if not who.email_verified:
+            return google_back(intent, nxt, "chua-xac-minh")
+        token = request.cookies.get(COOKIE_NAME)
+        if intent == "link":
+            account = auth.session_account(token)
+            if account is None:
+                return google_back("login", nxt, "het-han")
+            try:
+                auth.link_identity(account, google_oauth.PROVIDER, who.subject, who.email)
+            except IdentityError as exc:
+                return google_back(intent, nxt, exc.code)
+            return RedirectResponse(with_param("/tai-khoan", "google", "da-lien-ket"), status_code=302)
+        if intent == "reauth":
+            account = auth.session_account(token)
+            if account is None:
+                return google_back("login", nxt, "het-han")
+            if account.mfa:   # đã bật hai lớp thì xác nhận lại bằng mã, Google không thay được
+                return google_back(intent, nxt, "can-ma")
+            if not auth.owns_identity(account, google_oauth.PROVIDER, who.subject):
+                return google_back(intent, nxt, "khac-tai-khoan")
+            auth.mark_reauth(token or "")
+            return RedirectResponse(with_param(nxt, "google", "da-xac-nhan"), status_code=302)
+        try:
+            account = auth.login_identity(google_oauth.PROVIDER, who.subject, who.email)
+        except IdentityError as exc:
+            return google_back(intent, nxt, exc.code)
+        if account is None:   # email chưa có tài khoản: sang bước đồng ý điều khoản, không cần mã mời
+            if settings.signup_mode == "off":
+                return google_back(intent, nxt, "dong")
+            response = RedirectResponse(GOOGLE_SIGNUP_HREF, status_code=302)
+            google_cookie(response, GOOGLE_SIGNUP_COOKIE,
+                          auth.create_pending(google_oauth.PROVIDER, who.subject, who.email), PENDING_TTL)
+            return response
+        if account.status == "locked":
+            return google_back(intent, nxt, "khoa")
+        grant_guest(account)   # tài khoản mã mời chưa xác minh vừa được kích hoạt qua Google
+        if account.mfa:   # bước hai như đăng nhập bằng mật khẩu (#78)
+            response = RedirectResponse(with_param("/dang-nhap", "buoc", "ma") + (
+                "" if nxt == "/" else f"&next={urllib.parse.quote(nxt, safe='/')}"), status_code=302)
+            response.set_cookie(MFA_COOKIE, auth.issue_token(account, "mfa"), max_age=MFA_TTL, path="/api/auth",
+                                httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+            return response
+        response = RedirectResponse(nxt, status_code=302)
+        set_session_cookie(response, account)
+        pending = trials.pending_for(account.login)   # đăng ký từ chơi thử bằng email rồi vào bằng Google
+        if pending is not None:
+            take_trial(pending, account.login)
+        claim_on_login(request, response, account)
+        return response
+
+    @app.get(f"{GOOGLE_PATH}/pending")
+    def google_pending(request: Request) -> dict[str, Any]:
+        """Email Google của lần đăng ký đang chờ, để trang /dang-ky/google hiện. Không có hoặc hết hạn thì 404."""
+        google_client()
+        throttle(f"token-ip:{client_ip(request)}", 20, 900)
+        pending = auth.peek_pending(request.cookies.get(GOOGLE_SIGNUP_COOKIE) or "")
+        if pending is None:
+            raise CodedError(404, "Phiên đăng ký bằng Google đã hết hạn. Bấm Đăng nhập bằng Google lại.", "google_expired")
+        return {"email": pending[2], "trial": trial_of(request) is not None}
+
+    @app.post(f"{GOOGLE_PATH}/signup")
+    def google_signup(body: GoogleSignupBody, request: Request, response: Response) -> dict[str, Any]:
+        """Tạo tài khoản từ danh tính Google đang chờ: đã xác minh email nên đăng nhập luôn, không cần mã mời."""
+        google_client()
+        if settings.signup_mode == "off":
+            raise HTTPException(403, "Đăng ký đang tạm đóng.")
+        throttle(f"signup-ip:{client_ip(request)}", 5, 3600)
+        if body.versions != {d.slug: d.version for d in legal_docs.values()}:
+            raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
+        try:
+            account = auth.signup_identity(request.cookies.get(GOOGLE_SIGNUP_COOKIE) or "")
+        except IdentityError as exc:
+            google_cookie(response, GOOGLE_SIGNUP_COOKIE, None)
+            raise CodedError(409 if exc.code == "exists" else 400, str(exc), f"google_{exc.code}") from None
+        consents.accept(account.login, body.versions)
+        if body.share:
+            shares.signed_up(body.share)
+        google_cookie(response, GOOGLE_SIGNUP_COOKIE, None)
+        set_session_cookie(response, account)
+        return {**session_view(account), **claim_on_login(request, response, account)}
+
     # Trang Tài khoản (#50, docs/accounts.md#trang-tài-khoản) ------------------------
 
     def session_or_401(request: Request) -> tuple[Account, str]:
@@ -1129,12 +1339,29 @@ def create_app(settings: Settings | None = None,
         counts = {"holdings": len(my_portfolio().list()), "watchlist": len(my_watchlist().list())}
         if not auth.enabled:
             return {"enabled": False, "login": LOCAL_USER, "email": None, "role": "admin", "status": "active",
-                    "verified_at": None, "created": None, "can_change_password": False, "sessions": None, **counts}
+                    "verified_at": None, "created": None, "can_change_password": False, "has_password": True,
+                    "google": None, "sessions": None, **counts}
         account, token = session_or_401(request)
         return {"enabled": True, "login": account.login, "email": account.email, "role": account.role,
                 "status": account.status, "verified_at": account.verified_at, "created": account.created,
-                "can_change_password": auth.can_change_password(account),
+                "can_change_password": auth.can_change_password(account) and has_password(account),
+                "has_password": has_password(account),
+                # Đăng nhập bằng Google (#34): `available` máy chủ đã bật; `linked` email Google và ngày liên kết
+                "google": {"available": app.state.google is not None and account.role != "admin",
+                           "linked": auth.identity(account, google_oauth.PROVIDER)},
                 "sessions": auth.session_summary(account, token), **counts}
+
+    @app.post("/api/account/google/unlink")
+    def account_google_unlink(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        """Hủy liên kết Google; chỉ khi tài khoản đã có mật khẩu (không thì không còn cách đăng nhập)."""
+        require_accounts()
+        account, _ = session_or_401(request)
+        throttle(f"google-unlink:{account.login}", 10, 3600)
+        try:
+            removed = auth.unlink_identity(account, google_oauth.PROVIDER)
+        except IdentityError as exc:
+            raise CodedError(409, str(exc), exc.code) from None
+        return {"unlinked": removed}
 
     # Cài đặt cá nhân (#73): mọi tài khoản dùng được, không phân gói; lưu xong chép giao diện vào cookie
     @app.get("/api/account/settings")

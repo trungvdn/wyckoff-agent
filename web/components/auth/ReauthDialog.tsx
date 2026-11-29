@@ -4,7 +4,7 @@
 // dùng nhập mã hai lớp (hoặc mật khẩu khi chưa bật), xong thì yêu cầu được gửi lại đúng một lần. Có hiệu lực 10 phút.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { ApiError, getSession, reauth, setReauthHandler } from "@/lib/api";
+import { ApiError, getSession, googleStartHref, reauth, setReauthHandler } from "@/lib/api";
 import { FIELD, LABEL } from "./AuthShell";
 
 export function ReauthDialog() {
@@ -12,6 +12,8 @@ export function ReauthDialog() {
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const [open, setOpen] = useState(false);
   const [mfa, setMfa] = useState(true);
+  // Tài khoản tạo bằng Google, chưa có mật khẩu (#34): xác nhận lại bằng Google, chuyển trang rồi quay về đây
+  const [googleOnly, setGoogleOnly] = useState(false);
   const [value, setValue] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -24,7 +26,10 @@ export function ReauthDialog() {
       setError("");
       setBusy(false);
       setOpen(true);
-      getSession().then((s) => setMfa(Boolean(s.mfa))).catch(() => {});
+      getSession().then((s) => {
+        setMfa(Boolean(s.mfa));
+        setGoogleOnly(!s.mfa && s.has_password === false && Boolean(s.google));
+      }).catch(() => {});
     }));
     return () => setReauthHandler(null);
   }, []);
@@ -57,6 +62,31 @@ export function ReauthDialog() {
   }
 
   if (!open) return null;
+  if (googleOnly) {
+    const here = typeof window === "undefined" ? "/" : window.location.pathname + window.location.search;
+    return (
+      <dialog
+        ref={ref}
+        aria-labelledby="reauth-title"
+        onClose={() => finish(false)}
+        className="m-auto w-[400px] max-w-[calc(100vw-32px)] rounded-xl border border-line bg-surface p-5 text-sm text-fg backdrop:bg-black/60"
+      >
+        <div className="flex flex-col gap-3">
+          <h2 id="reauth-title" className="m-0 text-base font-semibold">Xác nhận lại</h2>
+          <p className="m-0 text-muted">
+            Tài khoản đăng nhập bằng Google nên xác nhận lại bằng Google. Xác nhận xong bạn quay lại trang này và làm lại thao tác
+            trong 10 phút.
+          </p>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => finish(false)}>Hủy</Button>
+            <a href={googleStartHref("reauth", here)} className="inline-flex h-9 items-center rounded-lg bg-pos px-4 font-semibold text-on-pos no-underline hover:bg-pos-hover">
+              Xác nhận bằng Google
+            </a>
+          </div>
+        </div>
+      </dialog>
+    );
+  }
   return (
     <dialog
       ref={ref}
