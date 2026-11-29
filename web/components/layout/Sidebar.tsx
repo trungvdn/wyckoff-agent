@@ -110,8 +110,8 @@ export function Sidebar() {
   const toggleDock = () => setDockCollapsed(!collapsed);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
-  // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục luôn mở (#43: bản miễn phí giữ được 1 mã)
-  const locked = (f: "screener") => sub != null && !sub.access.features[f];
+  // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục khóa với bản miễn phí từ 29/11/2026
+  const locked = (f: "screener" | "portfolio") => sub != null && !sub.access.features[f];
   useEffect(() => {
     if (isBarePage(pathname) || trial !== false) return; // người chơi thử không có gói
     const ctrl = new AbortController();
@@ -230,6 +230,7 @@ export function Sidebar() {
         {!trial && <NavItem
           href={PORTFOLIO_HREF}
           label="Danh mục"
+          locked={locked("portfolio")}
           active={inPortfolio}
           subOpen
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}

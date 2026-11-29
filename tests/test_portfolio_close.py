@@ -59,7 +59,7 @@ HOLDING = {"symbol": "DEMO", "quantity": 100, "cost": 60, "bought_on": "2023-03-
 
 def test_api_chot_lich_su_va_bo_chot(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")                       # bản miễn phí: 1 mã ở Nắm giữ
+    new_user(c, mailer, "lan@vidu.vn", plan="month")         # Nắm giữ cần gói (bản miễn phí không có Danh mục)
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     assert c.post("/api/rules", json={"symbol": "DEMO", "kind": "loss_pct", "value": 99}).status_code == 201
     assert c.post("/api/rules", json={"symbol": "DEMO", "kind": "stage_markdown"}).status_code == 201
@@ -84,7 +84,7 @@ def test_api_chot_lich_su_va_bo_chot(tmp_path, db_url):
     assert c.delete(f"/api/portfolio/closed/{row['id']}").status_code == 409          # (đủ số mã của gói: test store)
     assert c.delete("/api/portfolio/DEMO").status_code == 204
 
-    new_user(c, mailer, "minh@vidu.vn")                                               # người khác không thấy, không bỏ được
+    new_user(c, mailer, "minh@vidu.vn", plan="month")                                 # người khác không thấy, không bỏ được
     assert c.get("/api/portfolio/closed").json()["rows"] == []
     assert c.delete(f"/api/portfolio/closed/{row['id']}").status_code == 404
 
@@ -153,7 +153,7 @@ def test_lenh_chot_cu_la_ban_toan_bo(db):
 
 def test_api_chot_mot_phan(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")   # có Danh mục
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     assert c.post("/api/rules", json={"symbol": "DEMO", "kind": "loss_pct", "value": 99}).status_code == 201
     for bad in (0, 101, -5, 1.5):

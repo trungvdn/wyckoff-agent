@@ -3,22 +3,27 @@
 # Đổi giá chỉ áp dụng cho đơn tạo sau đó: đơn cũ giữ số tiền lúc tạo. `enabled: false` để ẩn một gói
 # (người đã mua vẫn giữ hạng của gói đó tới hết hạn).
 # `tier`: hạng quyền của gói, khai báo ở mục `tiers` bên dưới (thiếu thì là `paid`).
+# `badge`, `perks`: nhãn và quyền lợi thêm ghi trên thẻ chọn gói, chỉ hiển thị, không đổi quyền (tùy chọn).
 plans:
+  # Ngừng bán từ 29/11/2026: cột đầu của bảng giá là bản Miễn phí (hạng `free`); người đã mua giữ hạng tới hết hạn.
   - id: day
     name: Gói ngày
     days: 1
-    price: 15000
+    price: 9000
     tier: basic
+    enabled: false
   - id: month
     name: Gói tháng
     days: 30
-    price: 199000
+    price: 79000
     tier: paid
+    badge: Phổ biến nhất
   - id: year
     name: Gói năm
     days: 365
-    price: 1990000
+    price: 790000
     tier: paid
+    perks: [Hỗ trợ ưu tiên & tính năng mới]
 
 # Gói khách mời (#59, docs/accounts.md#mã-mời-qua-email): cộng một lần khi tài khoản đăng ký bằng mã mời xác minh email.
 # Không bán, không hiện ở bảng giá; hết hạn thì về hạng `free`, không xóa dữ liệu. Số ngày của từng mã ghi trong mã
@@ -36,15 +41,20 @@ guest:
 #   không muốn nhập API key, secret; mở lại bằng cách thêm `broker` vào features của hạng.
 # - course_chapters: `all` hoặc danh sách số chương được đọc (slide, video, quiz, kiểm tra cuối chương).
 # - portfolio_max, watchlist_max: số mã tối đa ở Nắm giữ và Theo dõi (#43); bỏ trống là không giới hạn.
+# - analysis_max: số mã khác nhau xem phân tích Wyckoff mỗi ngày (trang cổ phiếu, Hỏi Agent, giai đoạn và pha ở Theo
+#   dõi; DEMO và chỉ số không tính); bỏ trống là không giới hạn (docs/subscription.md#giới-hạn-mã-xem-phân-tích).
 # Trang Hôm nay, Thị trường, trang cổ phiếu, mục lục khóa học luôn mở cho người đã đăng nhập.
 tiers:
   free:
     name: Miễn phí
     ask_quota: {per_day: 5, per_month: 50}
-    features: [portfolio]
+    # Không có Danh mục từ 29/11/2026: Nắm giữ sẽ đồng bộ với tài khoản chứng khoán, chờ OAuth với CTCK (#47, #91).
+    # Dữ liệu cũ không bị xóa, gia hạn là dùng lại.
+    features: []
     course_chapters: [1]
     portfolio_max: 1
     watchlist_max: 10
+    analysis_max: 5
   basic:
     name: Gói ngày
     ask_quota: {per_day: 10, per_month: 300}

@@ -139,7 +139,7 @@ def test_job_gui_loi_thi_khong_danh_dau(site, tmp_path, db_url, monkeypatch):  #
 
 def test_job_tat_cong_tac_thi_khong_bao(site, tmp_path, db_url, monkeypatch):  # noqa: F811
     c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")   # có Danh mục: job vẫn chạy cho tài khoản này, chỉ tắt phần giả lập
     c.post("/api/forward-test", json=FT_BODY)
     _link(c, bot, 111)
     c.put("/api/alerts/settings", json={"forward_enabled": False})

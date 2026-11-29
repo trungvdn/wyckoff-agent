@@ -328,7 +328,7 @@ def test_api_sma_tu_chon_va_khoi_luong(tmp_path, db_url):
 
 def test_api_chep_bo_quy_tac(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")   # có Danh mục
     sid = c.post("/api/rule-sets", json={"name": "Bộ A"}).json()["id"]
     assert c.post(f"/api/rule-sets/{sid}/rules", json={"kind": "loss_pct", "value": 7}).status_code in (200, 201)
     assert c.post(f"/api/rule-sets/{sid}/rules", json={"kind": "stage_markdown"}).status_code in (200, 201)

@@ -107,6 +107,12 @@
   @keyframes flash-down {
     from { background-color: var(--color-neg-soft); }
   }
+  /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
+  --animate-lock-wiggle: lock-wiggle 400ms ease-out;
+  @keyframes lock-wiggle {
+    25% { rotate: -14deg; }
+    60% { rotate: 10deg; }
+  }
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */

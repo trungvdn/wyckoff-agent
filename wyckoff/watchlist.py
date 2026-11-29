@@ -96,6 +96,12 @@ def watch_row(w: Watch, view: dict[str, Any], prev_view: dict[str, Any] | None) 
     }
 
 
+def locked_watch_row(row: dict[str, Any]) -> dict[str, Any]:
+    """Mã chưa nằm trong số mã được xem phân tích hôm nay (`analysis_max`, wyckoff/symbol_views.py): giữ giá và % ngày,
+    bỏ mọi phần do engine Wyckoff tính (giai đoạn, pha, mức gần nhất, thay đổi trong phiên)."""
+    return {**row, "stage": None, "phase": None, "below": None, "above": None, "changes": None, "locked": True}
+
+
 def error_watch_row(w: Watch, message: str) -> dict[str, Any]:
     """Mã không tải được dữ liệu: vẫn hiện để xóa."""
     return {"symbol": w.symbol, "added": w.added, "changes": None, "error": message}

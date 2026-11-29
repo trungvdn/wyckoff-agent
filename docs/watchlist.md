@@ -34,14 +34,15 @@ Roadmap #43. Trang `/danh-muc/theo-doi`: các mã quan tâm, tách khỏi danh m
 
 | Hạng | Nắm giữ (`portfolio_max`) | Theo dõi (`watchlist_max`) |
 |---|---|---|
-| `free` (không có gói) | 1 mã | 10 mã |
-| `basic` (gói ngày) | Không giới hạn | 30 mã |
+| `free` (không có gói) | Không có Danh mục (từ 29/11/2026) | 10 mã |
+| `basic` (gói ngày, ngừng bán 29/11/2026) | Không giới hạn | 30 mã |
 | `paid` (gói tháng, năm) | Không giới hạn | 100 mã |
 | Admin | Không giới hạn | Không giới hạn |
 
 - Đặt trong `tiers` của `config/plans.yaml`; bỏ trống là không giới hạn ([phân quyền](subscription.md#phân-quyền)).
+- Bản miễn phí (#94): giai đoạn, pha, mức gần nhất, thay đổi trong phiên chỉ hiện cho mã đã xem phân tích hôm nay (tối đa 5 mã, [chi tiết](subscription.md#giới-hạn-mã-xem-phân-tích)); mã khác hiện giá, % ngày và dòng khóa có link Xem (tính 1 mã).
 - Đủ số mã: thêm mã trả 409 `{detail, code}` với `code` là `portfolio_full` hoặc `watchlist_full`; `detail` ghi giới hạn và các gói cho thêm mã. Giao diện hiện lời nhắn kèm link Xem các gói.
-- Hết hạn gói mà đang có nhiều mã hơn giới hạn của bản miễn phí: vẫn xem, sửa, xóa và nhận cảnh báo; chỉ không thêm được mã mới. Không mã nào bị xóa.
+- Hết hạn gói mà đang có nhiều mã Theo dõi hơn giới hạn của bản miễn phí: vẫn xem, xóa được; chỉ không thêm được mã mới. Nắm giữ thì khóa cả trang (bản miễn phí không có `portfolio`). Không mã nào bị xóa.
 - Số mã kiểm trước khi tải dữ liệu của mã mới, rồi kiểm lại trong cùng giao dịch có khóa theo người dùng nên hai yêu cầu cùng lúc không vượt giới hạn.
 
 ## API

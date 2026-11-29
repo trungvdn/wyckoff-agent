@@ -682,10 +682,12 @@ export interface WatchOk extends WatchBase {
   price: number;
   prev_close: number;
   day_pct: number;
-  stage: string;
-  phase: string;
+  /** `null` khi `locked`: mã chưa nằm trong số mã được xem phân tích hôm nay */
+  stage: string | null;
+  phase: string | null;
   below: LevelRef | null;
   above: LevelRef | null;
+  locked?: boolean;
 }
 
 export interface WatchError extends WatchBase {
@@ -1334,6 +1336,10 @@ export interface Access {
   /** Số mã tối đa ở Nắm giữ và Theo dõi (#43); `null` là không giới hạn */
   portfolio_max: number | null;
   watchlist_max: number | null;
+  /** Số mã khác nhau xem phân tích Wyckoff mỗi ngày; `null` là không giới hạn */
+  analysis_max: number | null;
+  /** Mã đã xem phân tích hôm nay (giờ VN); `null` khi không giới hạn. Có ở /api/subscription, /api/billing */
+  analysis_today?: string[] | null;
 }
 
 /** /api/subscription: gói hiện tại kèm quyền */
@@ -1348,10 +1354,13 @@ export interface PlanRow {
   price: number;        // đồng
   per_day: number;      // đồng
   savings_pct: number | null;
+  /** Nhãn trên thẻ chọn gói ("Phổ biến nhất"), quyền lợi thêm ngoài quyền của hạng; chỉ hiển thị (plans.yaml) */
+  badge: string | null;
+  perks: string[];
   new_start: string;    // nếu mua hôm nay
   new_end: string;
   /** Quyền của gói (#36) */
-  access: { tier_name: string; ask_per_day: number | null; features: PlanFeature[]; course_chapters: number[] | null; portfolio_max: number | null; watchlist_max: number | null };
+  access: { tier_name: string; ask_per_day: number | null; features: PlanFeature[]; course_chapters: number[] | null; portfolio_max: number | null; watchlist_max: number | null; analysis_max: number | null };
 }
 
 export type OrderStatus = "pending" | "paid" | "expired" | "canceled" | "failed";
@@ -1526,6 +1535,8 @@ export interface Billing {
   subscription: Subscription;
   access: Access;
   plans: PlanRow[];
+  /** Bản Miễn phí (hạng `free`): cột đầu bảng giá, không mua được */
+  free: { name: string; access: PlanRow["access"] };
   orders: Order[];
 }
 

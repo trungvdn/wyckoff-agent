@@ -42,6 +42,8 @@ class Plan:
     days: int
     price: int    # đồng, đã gồm thuế
     tier: str = "paid"   # hạng quyền (#36, wyckoff/access.py): tính năng, chương khóa học, hạn mức hỏi Agent
+    badge: str | None = None       # nhãn trên thẻ chọn gói, ví dụ "Phổ biến nhất"; chỉ hiển thị
+    perks: tuple[str, ...] = ()    # quyền lợi thêm ghi trên thẻ chọn gói, ngoài quyền của hạng; chỉ hiển thị
 
 
 @dataclass(frozen=True)
@@ -109,7 +111,11 @@ def load_plans(path: str | Path | None = None, include_disabled: bool = False) -
     plans: list[Plan] = []
     for item in raw.get("plans") or []:
         try:
-            plan = Plan(str(item["id"]), str(item["name"]), int(item["days"]), int(item["price"]), str(item.get("tier", "paid")))
+            perks = item.get("perks") or []
+            if not isinstance(perks, list):
+                raise TypeError("perks phải là danh sách")
+            plan = Plan(str(item["id"]), str(item["name"]), int(item["days"]), int(item["price"]), str(item.get("tier", "paid")),
+                        str(item["badge"]) if item.get("badge") else None, tuple(str(x) for x in perks))
         except (KeyError, TypeError, ValueError) as exc:
             raise BillingError(f"Gói trong plans.yaml thiếu id, name, days hoặc price: {item!r}") from exc
         if not plan.id.isascii() or not plan.id.replace("_", "").isalnum() or plan.days <= 0 or plan.price <= 0:

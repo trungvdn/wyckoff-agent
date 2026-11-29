@@ -200,9 +200,9 @@ def test_api_tren_postgres(tmp_path, db, db_url):
     s = Settings(no_llm=True, no_market=True, out_dir=str(tmp_path), database_url=db_url)
     client = TestClient(create_app(s))
     assert client.post("/api/filters", json={"name": "Lọc", "filters": {}}).status_code == 201
-    order = client.post("/api/orders", json={"plan_id": "day", "confirm": True}).json()
+    order = client.post("/api/orders", json={"plan_id": "month", "confirm": True}).json()
     assert client.post(f"/api/orders/{order['id']}/simulate-paid", json={"confirm": True}).json()["status"] == "paid"
-    assert client.get("/api/subscription").json()["days_left"] == 1   # gói ngày: còn hôm nay
+    assert client.get("/api/subscription").json()["days_left"] == 30   # gói tháng: tính cả hôm nay
     assert [f["name"] for f in client.get("/api/filters").json()] == ["Lọc"]
     assert client.get("/api/portfolio").status_code == 200
     assert not list(tmp_path.glob("*.db"))
