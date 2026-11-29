@@ -30,5 +30,5 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     );
   }
   // Đăng ký từ phiên chơi thử (#88) không cần mã mời; xác minh email xong thì nhận lệnh đã đặt
-  return <SignupForm needInvite={session.signup === "invite" && !session.trial} docs={docs} initialInvite={code} trial={session.trial !== null} share={share} />;
+  return <SignupForm needInvite={session.signup === "invite" && !session.trial} docs={docs} initialInvite={code} trial={session.trial !== null} share={share} google={Boolean(session.google)} />;
 }

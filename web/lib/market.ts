@@ -126,11 +126,13 @@ export const LEGAL_PAGES = [
 export type LegalSlug = (typeof LEGAL_PAGES)[number]["slug"];
 /** Tài khoản (#34): xem được khi chưa đăng nhập. */
 export const SIGNUP_HREF = "/dang-ky";
+/** Đăng ký bằng Google (#34): FastAPI chuyển tới đây khi email Google chưa có tài khoản; chỉ còn bước đồng ý điều khoản */
+export const GOOGLE_SIGNUP_HREF = "/dang-ky/google";
 export const VERIFY_HREF = "/xac-minh-email";
 export const FORGOT_HREF = "/quen-mat-khau";
 export const RESET_HREF = "/dat-lai-mat-khau";
 /** Trang tài khoản dùng khi chưa đăng nhập; đã đăng nhập mà mở đăng ký hay quên mật khẩu thì proxy chuyển đi. */
-export const ACCOUNT_PAGES = [SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF];
+export const ACCOUNT_PAGES = [SIGNUP_HREF, GOOGLE_SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF];
 /** Trang đồng ý điều khoản sau khi đăng nhập. */
 export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);

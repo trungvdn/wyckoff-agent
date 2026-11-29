@@ -48,6 +48,8 @@ SECRETS = (
     Secret("TUNNEL_TOKEN", CLOUDFLARED_UID, True),
     Secret("ANTHROPIC_API_KEY", API_UID, False),
     Secret("WYCKOFF_SMTP_PASSWORD", API_UID, False),
+    # Đăng nhập bằng Google (#34, docs/accounts.md#đăng-nhập-bằng-google). Thiếu thì ẩn nút Google; client ID không bí mật, để ở .env
+    Secret("WYCKOFF_GOOGLE_CLIENT_SECRET", API_UID, False),
     # Bot cảnh báo dùng chung (docs/alerts.md#trên-vm-azure). Thiếu thì app chạy như chưa cấu hình Telegram
     Secret("TELEGRAM_BOT_TOKEN", API_UID, False),
     # Mã hóa token của người dùng (wyckoff/sealed.py, #21 bước 3). Khóa cũ chỉ đặt khi đang đổi khóa

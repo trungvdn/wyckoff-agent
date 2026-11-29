@@ -195,8 +195,31 @@ Trên VM: `docker compose -f docker-compose.azure.yml exec api python scripts/re
 **Dữ liệu** (migration 10–14 của phần `auth`): `accounts.mfa_enabled_at`, `accounts.mfa_last_step`, `sessions.mfa_at`,
 `sessions.reauth_at`, bảng `auth_recovery_codes` (`account_id`, `code_hash`, `created`, `used_at`).
 
+## Đăng nhập bằng Google
+
+Roadmap #34 (phần 2). Mã nguồn `wyckoff/google_oauth.py` (OpenID Connect, Authorization Code có PKCE), route trong `wyckoff/web/app.py`, bảng `account_identities` trong migration của phần `auth`.
+
+**Bật:** tạo OAuth client loại Web application trên Google Cloud, địa chỉ callback `<WYCKOFF_PUBLIC_URL>/api/auth/google/callback`, rồi đặt `WYCKOFF_GOOGLE_CLIENT_ID` (`.env`) và `WYCKOFF_GOOGLE_CLIENT_SECRET` (`.env`, trên VM là khóa `wyckoff-google-client-secret` trong Key Vault, [deploy.md](deploy.md#khóa-trong-key-vault)). Thiếu một trong hai thì ẩn nút Google, route trả 404. Chỉ xin danh tính (`openid email`), không đọc dữ liệu Google, không lưu token của Google.
+
+| Route | Việc |
+|---|---|
+| `GET /api/auth/google/start?intent=login\|link\|reauth&next=` | Điều hướng sang Google. `state`, `nonce`, mã PKCE nằm trong cookie ký `wyckoff_google` (10 phút, chỉ gửi kèm `/api/auth/google`) |
+| `GET /api/auth/google/callback` | Kiểm `state`, `iss`, `aud`, `exp`, `nonce`, `email_verified`; xong trả 302 về giao diện, lỗi kèm `?google=<mã>` |
+| `GET /api/auth/google/pending`, `POST /api/auth/google/signup` | Bước đăng ký của người dùng mới (`/dang-ky/google`): hiện email Google, đồng ý điều khoản, tạo tài khoản |
+| `POST /api/account/google/unlink` `{confirm: true}` | Hủy liên kết; chỉ khi tài khoản đã có mật khẩu |
+
+**Quy tắc ghép tài khoản:**
+
+- Định danh là `sub` của Google (bảng `account_identities`: `provider`, `subject`, `email`, `linked_at`, `last_used`), không phải email. Một `sub` chỉ gắn một tài khoản, một tài khoản một Google.
+- Đăng nhập: `sub` đã liên kết thì vào luôn. Chưa có mà email Google trùng tài khoản đã xác minh thì tự liên kết (Google đã xác minh email). Trùng tài khoản đăng ký chờ xác minh thì liên kết, kích hoạt tài khoản và vô hiệu hóa mật khẩu cũ (người đăng ký chưa chứng minh sở hữu email).
+- Email chưa có tài khoản: sang `/dang-ky/google`, **không cần mã mời**, vẫn phải đồng ý điều khoản; tài khoản mới được gói Khách mời như đăng ký thường. `WYCKOFF_SIGNUP=off` thì đóng đường này.
+- Tài khoản khóa không đăng nhập được. Đã bật hai lớp (#78) thì đăng nhập bằng Google vẫn phải qua bước nhập mã; `intent=reauth` không thay được mã nên trả `can-ma`.
+- Admin trong `.env` không liên kết Google.
+- Tài khoản chỉ có Google (chưa đặt mật khẩu) đặt mật khẩu ở trang tài khoản trước khi hủy liên kết; xác nhận lại (`reauth`) bằng Google.
+
+Mã lỗi `?google=`: `huy`, `het-han`, `loi`, `khong-ket-noi`, `chua-xac-minh`, `khoa`, `dong`, `can-ma`, `khac-tai-khoan`; thành công ở trang tài khoản: `da-lien-ket`, `da-xac-nhan`. Giới hạn 30 lượt mỗi 5 phút theo IP. Không ghi `code`, `id_token`, secret hay `state` ra log.
+
 ## Còn lại
 
-- Đăng nhập bằng Google (#34, PR sau).
 - Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)); phân quyền theo gói ở [subscription.md](subscription.md#phân-quyền).
 - Tự đổi email, xóa tài khoản theo yêu cầu (đổi mật khẩu khi đang đăng nhập đã có ở #50).

@@ -17,6 +17,8 @@ os.environ.pop("WYCKOFF_PAYMENT_GATEWAY", None)
 os.environ["WYCKOFF_DATABASE_URL"] = ""
 # Chơi thử (#88) tắt trong test dù .env của máy bật: test nào cần thì tự bật bằng make(..., trial_enabled=True)
 os.environ["WYCKOFF_TRIAL"] = os.environ["WYCKOFF_TRIAL_PER_IP"] = os.environ["WYCKOFF_TRIAL_PER_DAY"] = ""
+# Đăng nhập bằng Google (#34) tắt trong test dù .env có khóa: test_google_login.py thay bằng client giả
+os.environ["WYCKOFF_GOOGLE_CLIENT_ID"] = os.environ["WYCKOFF_GOOGLE_CLIENT_SECRET"] = ""
 # Không đọc khóa từ /run/secrets của máy (#21): test cần file khóa tự trỏ WYCKOFF_SECRETS_DIR vào tmp_path
 os.environ["WYCKOFF_SECRETS_DIR"] = str(Path(__file__).resolve().parent / "_khong_co_thu_muc_khoa")
 

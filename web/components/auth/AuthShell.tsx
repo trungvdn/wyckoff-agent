@@ -25,20 +25,50 @@ export function AuthDivider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Đăng nhập nhanh Google, Facebook: máy chủ chưa có OAuth đăng nhập nên nút hiện để giữ bố cục nhưng tắt, ghi "Sắp có". */
-export function SocialButtons() {
-  const btn = "flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-full border border-line-strong bg-transparent text-sm font-medium text-fg-2 opacity-70";
+/** Thông báo cho mã lỗi `?google=` mà FastAPI gắn khi chuyển về sau đăng nhập bằng Google (#34). */
+const GOOGLE_MESSAGES: Record<string, string> = {
+  huy: "Bạn đã hủy đăng nhập bằng Google.",
+  "het-han": "Phiên đăng nhập bằng Google đã hết hạn. Bấm nút Google để thử lại.",
+  loi: "Không đăng nhập được bằng Google. Thử lại sau.",
+  "khong-ket-noi": "Không kết nối được Google. Thử lại sau.",
+  "chua-xac-minh": "Email của tài khoản Google này chưa được Google xác minh.",
+  admin: "Tài khoản admin chỉ đăng nhập bằng mật khẩu.",
+  khoa: "Tài khoản đang bị khóa. Liên hệ admin.",
+  dong: "Đăng ký đang tạm đóng nên chưa tạo được tài khoản mới bằng Google.",
+  other: "Tài khoản có email này đã liên kết một tài khoản Google khác.",
+  taken: "Tài khoản Google này đã liên kết với một tài khoản FinMầm khác.",
+  "can-ma": "Tài khoản đã bật xác thực hai lớp: xác nhận lại bằng mã trong ứng dụng xác thực.",
+  "khac-tai-khoan": "Tài khoản Google vừa chọn không phải tài khoản đã liên kết.",
+};
+
+export function googleMessage(code: string | null | undefined): string | null {
+  return code ? (GOOGLE_MESSAGES[code] ?? null) : null;
+}
+
+/** Đăng nhập nhanh: Google (#34) là link điều hướng cả trang khi máy chủ đã bật (`googleHref`), không thì tắt và ghi
+ *  "Sắp có"; Facebook chưa có nên luôn tắt. Hai nút giữ cùng kích thước để bố cục không đổi. */
+export function SocialButtons({ googleHref, onGoogle }: { googleHref?: string | null; onGoogle?: () => void }) {
+  const shape = "flex h-11 items-center justify-center gap-2 rounded-full border border-line-strong bg-transparent text-sm font-medium";
+  const off = `${shape} cursor-not-allowed text-fg-2 opacity-70`;
   return (
     <div className="flex flex-col gap-1.5">
       <div className="grid grid-cols-2 gap-3">
-        <button type="button" disabled aria-describedby="social-soon" className={btn}>
-          <GoogleMark />Google
-        </button>
-        <button type="button" disabled aria-describedby="social-soon" className={btn}>
+        {googleHref ? (
+          <a href={googleHref} onClick={onGoogle} className={`${shape} text-fg no-underline transition-colors hover:border-brand hover:bg-brand/10`}>
+            <GoogleMark />Google
+          </a>
+        ) : (
+          <button type="button" disabled aria-describedby="social-soon" className={off}>
+            <GoogleMark />Google
+          </button>
+        )}
+        <button type="button" disabled aria-describedby="social-soon" className={off}>
           <FacebookMark />Facebook
         </button>
       </div>
-      <span id="social-soon" className="text-center text-xs text-faint">Đăng nhập bằng Google, Facebook sắp có.</span>
+      <span id="social-soon" className="text-center text-xs text-faint">
+        {googleHref ? "Đăng nhập bằng Facebook sắp có." : "Đăng nhập bằng Google, Facebook sắp có."}
+      </span>
     </div>
   );
 }

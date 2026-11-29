@@ -461,7 +461,7 @@ Không hiện với người chơi thử (#88), khi admin tắt link giới thi�
 
 ## Trang tài khoản
 
-Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`, `app/xac-minh-email`, `app/quen-mat-khau`, `app/dat-lai-mat-khau`, `components/auth/*` (khung chung `AuthShell`). Các trang này không có menu trái và thanh mã, và xem được khi chưa đăng nhập. Đã đăng nhập mà mở `/dang-ky` hay `/quen-mat-khau` thì `proxy.ts` chuyển về trang đích.
+Roadmap #34, quy tắc ở [accounts.md](accounts.md). Mã nguồn `app/dang-ky`, `app/xac-minh-email`, `app/quen-mat-khau`, `app/dat-lai-mat-khau`, `components/auth/*` (khung chung `AuthShell`). Đăng nhập bằng Google (#34 phần 2): nút ở `LoginForm`, `SignupForm`; trang `app/dang-ky/google` (`GoogleSignup.tsx`) cho người dùng mới; mục Google ở trang tài khoản (liên kết, hủy liên kết, đặt mật khẩu), `ReauthDialog` xác nhận lại bằng Google khi chưa có mật khẩu; thông báo lỗi từ `?google=<mã>` ([accounts.md](accounts.md#đăng-nhập-bằng-google)). Các trang này không có menu trái và thanh mã, và xem được khi chưa đăng nhập. Đã đăng nhập mà mở `/dang-ky` hay `/quen-mat-khau` thì `proxy.ts` chuyển về trang đích.
 
 | Trang | Hành vi |
 |---|---|

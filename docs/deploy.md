@@ -280,6 +280,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `WYCKOFF_DATABASE_URL` | `wyckoff-database-url` | `az postgres flexible-server update -g <nhóm> -n <tên-server> --admin-password <mới>` (chỉ chữ và số), rồi đặt lại cả chuỗi kết nối |
 | `TUNNEL_TOKEN` | `tunnel-token` | Cloudflare Zero Trust, **Networks > Tunnels**: lấy token mới cho tunnel, hoặc tạo tunnel mới rồi xóa tunnel cũ |
 | `WYCKOFF_SMTP_PASSWORD` | `wyckoff-smtp-password` | Tạo mật khẩu ứng dụng mới ở nhà cung cấp email, xóa mật khẩu cũ |
+| `WYCKOFF_GOOGLE_CLIENT_SECRET` | `wyckoff-google-client-secret` | Google Cloud, **APIs & Services > Credentials**: tạo secret mới cho OAuth client, đặt vào vault, rồi xóa secret cũ. `WYCKOFF_GOOGLE_CLIENT_ID` không bí mật, để ở `.env` ([accounts.md](accounts.md#đăng-nhập-bằng-google)) |
 | `WYCKOFF_AUTH_PASSWORD_HASH` | `wyckoff-auth-password-hash` | `python scripts/set_password.py` trên máy cá nhân, đặt chuỗi băm vào vault (`WYCKOFF_AUTH_USER` vẫn ở `.env`); `DELETE FROM sessions` để đăng xuất mọi thiết bị |
 | `WYCKOFF_DATA_KEY` | `wyckoff-data-key` | Không chỉ thay giá trị: chuyển khóa cũ sang `wyckoff-data-key-old` rồi chạy `scripts/rotate_data_key.py`, theo [Đổi khóa dữ liệu](database.md#đổi-khóa-dữ-liệu). Mất khóa thì không đọc lại được token của người dùng |
 | `TELEGRAM_BOT_TOKEN` | `telegram-bot-token` | `/revoke` với BotFather, đặt token mới vào vault hoặc `.env`. Chat ID và liên kết của người dùng giữ nguyên |

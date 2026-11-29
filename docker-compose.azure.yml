@@ -44,6 +44,7 @@ services:
       WYCKOFF_SMTP_USER: ${WYCKOFF_SMTP_USER:-}
       WYCKOFF_SMTP_FROM: ${WYCKOFF_SMTP_FROM:-}
       WYCKOFF_SMTP_SECURITY: ${WYCKOFF_SMTP_SECURITY:-starttls}
+      WYCKOFF_GOOGLE_CLIENT_ID: ${WYCKOFF_GOOGLE_CLIENT_ID:-}
       WYCKOFF_LEGAL_OPERATOR: ${WYCKOFF_LEGAL_OPERATOR:-}
       WYCKOFF_LEGAL_CONTACT: ${WYCKOFF_LEGAL_CONTACT:-}
       # Cảnh báo Telegram (docs/alerts.md#trên-vm-azure): token trong Key Vault, chat ID của chủ hệ thống không bí mật
@@ -74,6 +75,7 @@ services:
       - {source: wyckoff_auth_password_hash, target: WYCKOFF_AUTH_PASSWORD_HASH}
       - {source: anthropic_api_key, target: ANTHROPIC_API_KEY}
       - {source: wyckoff_smtp_password, target: WYCKOFF_SMTP_PASSWORD}
+      - {source: wyckoff_google_client_secret, target: WYCKOFF_GOOGLE_CLIENT_SECRET}
       - {source: telegram_bot_token, target: TELEGRAM_BOT_TOKEN}
       - {source: wyckoff_data_key, target: WYCKOFF_DATA_KEY}
       - {source: wyckoff_data_key_old, target: WYCKOFF_DATA_KEY_OLD}
@@ -134,6 +136,8 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/ANTHROPIC_API_KEY
   wyckoff_smtp_password:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_SMTP_PASSWORD
+  wyckoff_google_client_secret:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_GOOGLE_CLIENT_SECRET
   telegram_bot_token:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TELEGRAM_BOT_TOKEN
   wyckoff_data_key:
