@@ -286,6 +286,7 @@ getent group docker                         # chỉ tài khoản quản trị
 | `TELEGRAM_BOT_TOKEN` | `telegram-bot-token` | `/revoke` với BotFather, đặt token mới vào vault hoặc `.env`. Chat ID và liên kết của người dùng giữ nguyên |
 | `WYCKOFF_DNSE_MD_API_KEY`, `WYCKOFF_DNSE_MD_API_SECRET` | `wyckoff-dnse-md-api-key`, `wyckoff-dnse-md-api-secret` | Tạo khóa mới ở trang Open API của DNSE. DNSE chỉ cấp một khóa production tại một thời điểm nên khóa cũ hết hiệu lực ngay: đặt khóa mới vào vault và vào `.env` máy cá nhân (lấy giá ngày, #46) cùng lúc ([broker-dnse.md](broker-dnse.md#bật-trên-azure)) |
 | `WYCKOFF_FRED_API_KEY` | `wyckoff-fred-api-key` | Tạo khóa mới ở trang API Keys của tài khoản FRED, đặt vào vault và `.env` máy cá nhân, rồi xóa khóa cũ. Thiếu khóa thì `scripts/sync_macro.py` báo lỗi nguồn `fred`, các nguồn khác vẫn chạy ([macro.md](macro.md#đồng-bộ)) |
+| `WYCKOFF_GEMINI_API_KEY` | `wyckoff-gemini-api-key` | Khóa Gemini cho Tóm tắt kỳ này của trang Vĩ mô ([macro.md](macro.md#tóm-tắt-kỳ-này)). Thiếu khóa thì dùng `ANTHROPIC_API_KEY` như trước |
 
 ### Khóa trong Key Vault
 
