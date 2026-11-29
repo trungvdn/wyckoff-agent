@@ -499,6 +499,7 @@ def create_app(settings: Settings | None = None,
     app.state.store = store
     # Thứ tự là thứ tự thẻ ở /khoa-hoc: Nhập môn trước, Wyckoff sau
     courses = {"nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon"),
+               "co-ban": CourseStore(settings.fundamental_dir, Path(settings.course_slides_dir) / "co-ban", "co-ban"),
                "wyckoff": CourseStore(settings.course_dir, settings.course_slides_dir, "wyckoff")}
     db = database(settings)   # Postgres (#49); thiếu WYCKOFF_DATABASE_URL thì không dựng app
     auth = Auth(settings.auth_user, settings.auth_password_hash, db,

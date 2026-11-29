@@ -226,7 +226,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 
 | Method | Path | Trả về |
 |---|---|---|
-| GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, level, description, chapters, total_lessons, minutes, lessons: [{id, number, title, chapter, chapter_title}]}]`, theo lộ trình (Nhập môn trước); `level` là `basic` / `advanced`, `minutes` là tổng phút đọc ước tính. Chưa có tài liệu: mảng rỗng. Thẻ khóa Sắp ra mắt (Phân tích cơ bản doanh nghiệp, Phân tích kỹ thuật) khai báo ở `web/components/course/CourseCatalog.tsx` |
+| GET | `/api/courses` | Danh sách khóa đã có tài liệu: `[{id, title, provider, kind, level, description, chapters, total_lessons, minutes, lessons: [{id, number, title, chapter, chapter_title}]}]`, theo lộ trình (Nhập môn, Phân tích cơ bản, rồi Wyckoff); `level` là `basic` / `advanced`, `minutes` là tổng phút đọc ước tính. Chưa có tài liệu: mảng rỗng. Thẻ khóa Sắp ra mắt (Phân tích kỹ thuật, Quản trị rủi ro, Dòng tiền lớn) khai báo ở `web/components/course/CourseCatalog.tsx` |
 | GET | `/api/courses/{course_id}` | `{id, title, provider, kind, description, chapters: [{number, title, parts: [{number, title, lessons: [{id, number, title, slides, source, quiz}]}], quiz}], total_lessons}`; `quiz` là số câu quiz của bài hoặc số câu kiểm tra cuối chương, 0 khi chưa có. Chưa có tài liệu: `chapters` rỗng. Mã khóa không có: 404 |
 | GET | `/api/courses/{course_id}/links` | `{events, accumulation, distribution, structures}`, mỗi nhóm `{nhãn: {id, title}}`. Mã khóa không có: 404 |
 | GET | `/api/courses/{course_id}/progress` | `{done: [mã bài theo thứ tự học xong], last: {id, slide} hoặc null, quiz: {mã bài hoặc chuong-N: {count, score, total, best, at}}}` |
@@ -249,6 +249,7 @@ Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là củ
 |---|---|---|
 | `WYCKOFF_COURSE_DIR` | `docs/wyckoff` | Thư mục tài liệu `chapter-NN-*.md` |
 | `WYCKOFF_COURSE_SLIDES_DIR` | `data/course` | Thư mục file slide đã sinh, `quiz/`, `video/` và `exercises.json` |
+| `WYCKOFF_FUNDAMENTAL_DIR` | `docs/fundamental` | Tài liệu khóa Phân tích cơ bản doanh nghiệp |
 
 Bản Docker đặt hai biến thành `/data/course/docs` và `/data/course/slides`, nội dung đẩy lên bằng `scripts/sync_course.py` ([deploy.md](deploy.md#khóa-học)). `docker-compose.local.yml` mount thẳng `docs/wyckoff` và `data/course` của máy phát triển.
 
@@ -324,11 +325,24 @@ python scripts/tts_series.py --dir scripts/nhap-mon/2-4 --scenes scene1 scene2 s
 
 Lượt gọi Gemini không có hạn chờ: một lượt treo thì tiến trình đứng mãi, nên chạy kèm `timeout 900` và chạy lại bài đó.
 
+## Khóa Phân tích cơ bản doanh nghiệp (micro-learning)
+
+Khóa thứ ba (`co-ban`, `wyckoff/course.py::COURSES`, #93) học sau Nhập môn, cùng mô hình 3-1-1 và cùng cách tách bài. Dạy đọc báo cáo tài chính doanh nghiệp niêm yết; không khuyến nghị mua bán, không xếp hạng mã (bất biến 6), chương 6 chỉ mô tả cách đọc.
+
+- Tài liệu ở `docs/fundamental/chapter-NN-*.md` (commit được), thư mục đổi bằng `WYCKOFF_FUNDAMENTAL_DIR`. Cấu trúc bài như khóa Nhập môn: `## N.M Tên`, ba mục con `### Khái niệm (3 phút)`, `### Ví dụ Việt Nam (1 phút)`, `### Tương tác (1 phút)`. Số liệu trong ví dụ là giả định, đơn vị tỷ đồng.
+- Quiz ở `data/course/co-ban/quiz/` (cùng quy tắc `validate_quiz`); khóa này không có slide nên giao diện chỉ hiện tab Video, Bài đọc, Quiz (`courseHasSlides` ở `web/lib/course.ts`).
+- Mở cho mọi tài khoản (`access.FREE_COURSES`).
+- Đã soạn đủ 24 bài, 6 chương (đếm bằng `CourseStore.outline()` ngày 29/11/2026, test `test_fundamental_course_docs_in_repo`): chương 1 Hiểu doanh nghiệp (4 bài: mô hình kinh doanh, ngành và chu kỳ, lợi thế cạnh tranh, báo cáo và công bố thông tin), chương 2 Báo cáo kết quả kinh doanh (5: doanh thu, giá vốn và biên gộp, chi phí và lợi nhuận ròng, tăng trưởng YoY và QoQ, chất lượng lợi nhuận), chương 3 Bảng cân đối kế toán (4: tài sản, nợ, vốn chủ; tồn kho và phải thu; nợ vay và đòn bẩy; khả năng thanh toán), chương 4 Báo cáo lưu chuyển tiền tệ (3: ba dòng tiền, lợi nhuận so với dòng tiền, dòng tiền tự do), chương 5 Chỉ số và định giá (5: ROE và ROA, P/B, P/E, EV/EBITDA, so sánh cùng ngành), chương 6 Từ số liệu đến nhận định (3: đặc thù ngành, dấu hiệu cảnh báo, checklist).
+- Lên server: `sync_course.py` đẩy `docs/fundamental/` vào `data/course/fundamental` (`WYCKOFF_FUNDAMENTAL_DIR` trong `docker-compose.azure.yml`) và `data/course/co-ban/` vào `data/course/slides/co-ban`.
+- Quiz: cả 24 bài đều có quiz (84 câu, 3 đến 4 câu mỗi bài), Claude soạn ngày 29/11/2026 trong phiên bằng `/soan-quiz` (`claude-sonnet-5-5`), qua `validate_quiz`; `build_course.py --check` báo 24 file, 0 file sai. Đáp án rải ở vị trí 0, 1, 2, 3 lần lượt 22, 21, 20, 21 câu. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/fundamental` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/co-ban`. Kiểm tra cuối chương (cùng ngày, `/soan-quiz`): đủ 6 chương, 49 câu (chương 1, 2, 3, 4, 5 mỗi chương 8 câu, chương 6 có 9 câu), mỗi bài của chương đều được hỏi ít nhất một câu; đáp án rải ở vị trí 0, 1, 2, 3 lần lượt 13, 12, 12, 12 câu; `build_course.py --check` báo 30 file, 0 file sai.
+- Chưa làm: video (Remotion, mỗi chương một composition như khóa Nhập môn). Quy định về thời hạn công bố báo cáo và thuế suất trong bài có thể đổi: đối chiếu thông báo của sàn và UBCKNN trước khi đưa lên server.
+
 ## Chưa làm
 
 - Slide AI soạn cho 28 bài còn lại (chương 7 trở đi).
 - Video cho các chương 3 trở đi (cần slide do AI soạn trước).
 - Đồng bộ video khóa Nhập môn lên server.
+- Video cho khóa Phân tích cơ bản doanh nghiệp (xem mục trên).
 - Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

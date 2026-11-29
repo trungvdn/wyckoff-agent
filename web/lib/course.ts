@@ -13,7 +13,7 @@ export type { CourseProgress } from "./types";
 export const DASHBOARD_COURSE = "wyckoff";
 
 /** Khóa chỉ có Video, Bài đọc và Quiz (Nhập môn): không có tab Slide, mục lục không đếm thẻ. */
-const NO_SLIDE_COURSES = new Set(["nhap-mon"]);
+const NO_SLIDE_COURSES = new Set(["nhap-mon", "co-ban"]);
 export const courseHasSlides = (courseId: string) => !NO_SLIDE_COURSES.has(courseId);
 
 const EMPTY: CourseProgress = { done: [], last: null, quiz: {} };

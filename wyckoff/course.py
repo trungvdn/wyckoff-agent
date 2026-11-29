@@ -45,6 +45,14 @@ COURSES: dict[str, dict[str, str]] = {
         "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, HNX, UPCoM, VN30, cách đặt lệnh, "
                        "đọc bảng giá và quản trị rủi ro, kèm ví dụ thực tế tại Việt Nam.",
     },
+    "co-ban": {
+        "title": "Phân tích cơ bản doanh nghiệp",
+        "provider": "FinMầm",
+        "kind": "Khóa học",
+        "level": "basic",
+        "description": "Bài học siêu nhỏ 3–5 phút: đọc báo cáo kết quả kinh doanh, bảng cân đối kế toán, dòng tiền, "
+                       "các chỉ số ROE, P/B, P/E và cách so sánh doanh nghiệp cùng ngành, kèm ví dụ tại Việt Nam.",
+    },
     "wyckoff": {
         "title": "Phương pháp Wyckoff",
         "provider": "FinMầm",

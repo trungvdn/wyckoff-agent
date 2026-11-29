@@ -5,6 +5,7 @@
 
 Đầu vào: `remotion/public/nhap-mon/<mã bài>/scenes.json`, `<cảnh>.mp3`, `<cảnh>.json` và video đã render
 `remotion/out/nhap-mon-<mã bài>.mp4` (`npx remotion render NhapMon-<mã bài> out/nhap-mon-<mã bài>.mp4` trong remotion/).
+Khóa Phân tích cơ bản doanh nghiệp: thêm `--course co-ban` (`public/co-ban/`, composition `CoBan-<mã bài>`, `out/co-ban-<mã bài>.mp4`).
 Đầu ra: `<WYCKOFF_COURSE_SLIDES_DIR>/nhap-mon/video/<mã bài>.{mp4,vtt,json}`, không commit; lên server bằng
 `scripts/sync_course.py` (bỏ `--no-video`).
 """
@@ -27,9 +28,9 @@ REMOTION = ROOT / "remotion"
 VOICE = "Gemini Zephyr"
 
 
-def export(lesson_id: str, slides_dir: Path, ffmpeg: str, dry_run: bool) -> int:
-    src = REMOTION / "public" / "nhap-mon" / lesson_id
-    mp4 = REMOTION / "out" / f"nhap-mon-{lesson_id}.mp4"
+def export(course: str, lesson_id: str, slides_dir: Path, ffmpeg: str, dry_run: bool) -> int:
+    src = REMOTION / "public" / course / lesson_id
+    mp4 = REMOTION / "out" / f"{course}-{lesson_id}.mp4"
     spec = json.loads((src / "scenes.json").read_text(encoding="utf-8"))
     scenes = spec["scenes"]
     seconds = [probe_duration(ffmpeg, src / f"{s['id']}.mp3") for s in scenes]
@@ -64,14 +65,16 @@ def export(lesson_id: str, slides_dir: Path, ffmpeg: str, dry_run: bool) -> int:
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description="Đưa video Remotion của khóa Nhập môn vào tab Video")
+    ap.add_argument("--course", default="nhap-mon", choices=["nhap-mon", "co-ban"],
+                    help="khóa học (thư mục remotion/public/<khóa>, slides_dir/<khóa>/video)")
     ap.add_argument("lessons", nargs="+", help="mã bài, ví dụ 1-1")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
     import imageio_ffmpeg
 
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
-    slides_dir = Path(Settings(no_llm=True).course_slides_dir) / "nhap-mon"
-    return max(export(x, slides_dir, ffmpeg, args.dry_run) for x in args.lessons)
+    slides_dir = Path(Settings(no_llm=True).course_slides_dir) / args.course
+    return max(export(args.course, x, slides_dir, ffmpeg, args.dry_run) for x in args.lessons)
 
 
 if __name__ == "__main__":
