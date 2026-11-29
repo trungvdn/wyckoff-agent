@@ -10,6 +10,7 @@ import { Banner } from "@/components/dashboard/Banner";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { DownloadIcon, PlusIcon } from "@/components/ui/Icons";
 import { parseCost } from "@/components/portfolio/HoldingDialog";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
@@ -645,26 +646,22 @@ export function ForwardTestView({ data }: { data: ForwardTest }) {
       ) : (
         <main className="flex flex-col gap-4 sm:gap-5">
           <Summary s={data.summary} costPct={data.cost_pct} />
-          <div role="tablist" aria-label="Nhóm vị thế" className="flex gap-1 overflow-x-auto border-b border-line">
-            {GROUPS.map((g) => (
-              <button
-                key={g.key}
-                type="button"
-                role="tab"
-                aria-selected={group === g.key}
-                onClick={() => setGroup(g.key)}
-                className={cx(
-                  "-mb-px cursor-pointer border-b-2 bg-transparent px-3 py-2 text-[14px] whitespace-nowrap",
-                  group === g.key ? "border-pos font-semibold text-fg" : "border-transparent text-muted hover:text-fg",
-                )}
-              >
-                {g.label} <span className="font-mono text-[13px] text-faint">{fmtInt(totals[g.key].count)}</span>
-                {totals[g.key].cost > 0 && (
-                  <span className={cx("ml-1.5 font-mono text-[13px] tabular-nums", signColor(totals[g.key].pl))}>{fmtMillion(totals[g.key].pl, true)}</span>
-                )}
-              </button>
-            ))}
-          </div>
+          <UnderlineTabs
+            label="Nhóm vị thế"
+            tabs={GROUPS.map((g) => ({
+              key: g.key,
+              active: group === g.key,
+              onClick: () => setGroup(g.key),
+              label: (
+                <>
+                  {g.label} <span className="ml-1 font-mono text-[13px] text-faint">{fmtInt(totals[g.key].count)}</span>
+                  {totals[g.key].cost > 0 && (
+                    <span className={cx("ml-1.5 font-mono text-[13px] tabular-nums", signColor(totals[g.key].pl))}>{fmtMillion(totals[g.key].pl, true)}</span>
+                  )}
+                </>
+              ),
+            }))}
+          />
           <section role="tabpanel" aria-label={current.label} className="flex flex-col gap-3 sm:gap-4">
             {totals[group].cost > 0 && <GroupTotal t={totals[group]} sold={group !== "holding"} />}
             {group === "sold" && <DisciplineCard d={data.summary.discipline} />}

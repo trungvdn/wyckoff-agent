@@ -74,6 +74,17 @@ Dò lại ngày 28/11/2026 (vnstock 6.0.0): `vnstock` 6 vẫn có dữ liệu c�
 `WYCKOFF_DNSE_MD_*`) trả đủ 1.517 cổ phiếu (HOSE 412, HNX 299, UPCOM 806) với hai cột ICB rỗng và tên cột thật là
 `organ_name`. Nguồn fhsc của `Reference` chỉ có `equity.catalog` (symbol, name) và `company.info` từng mã.
 
+### Mã HNX, UPCOM
+
+`GET /instruments` (khóa `WYCKOFF_DNSE_MD_*`, phân trang `page`, `pageSize`) trả 2.141 dòng; cổ phiếu có `securityGroupId` = `ST`, `marketId` STO = HOSE (412), STX = HNX (299), UPX = UPCOM (806), còn lại là chứng quyền, ETF, trái phiếu, phái sinh (`wyckoff/data/dnse_instruments.py`, đo 29/11/2026).
+
+```bash
+python scripts/sync_symbols.py --from-dnse [--dry-run]   # tên, sàn HNX và UPCOM vào config/symbols.csv
+python scripts/sync_liquid.py [--measure-only|--dry-run] # đo thanh khoản, tải nến mã đạt ngưỡng vào cache/
+```
+
+Chỉ tải nến mã đạt ngưỡng: trung vị giá trị khớp (đóng cửa × khối lượng) 20 phiên gần nhất từ 0,5 tỷ đồng mỗi phiên, có đủ 15 phiên. Đo 29/11/2026: HNX 190 mã đo được, 46 đạt; UPCOM 266 đo được, 45 đạt (ngưỡng 1 tỷ chỉ còn 33 và 31). Mã tụt dưới ngưỡng không bị gỡ; chạy lại `sync_liquid.py` mỗi tháng để thêm mã mới. Sau đó `sync_cache.py` tự cập nhật hằng ngày vì đọc mọi mã trong `cache/`.
+
 Hiện dùng: tên và sàn từ `config/symbols.csv`; số cổ phiếu lưu hành từ file Excel niêm yết của sàn, thiếu thì từ FHSC;
 ngành và EPS nhập tay ở `config/fundamentals.csv`, thiếu thì từ FHSC (`python scripts/sync_fundamentals.py --fetch`,
 `wyckoff/data/fhsc_fundamentals.py`). Schema không nói `eps` của dòng quý là 4 quý gần nhất hay riêng quý đó, nên lượt

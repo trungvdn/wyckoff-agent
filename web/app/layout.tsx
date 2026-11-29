@@ -78,9 +78,11 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <StatusProvider>
           <div className="menu-side:flex">
             <Sidebar />
-            {/* Vùng nội dung tối đa 1640px: màn hình lớn có biểu đồ rộng hơn, thẻ KPI và khung Đặt lệnh không bị cắt chữ.
+            {/* Khung chuẩn của mọi trang, theo trang Bảng giá: tràn hết chiều ngang còn lại cạnh thanh bên (không giới hạn
+                bề rộng, không căn giữa), lề ngang 16px ở mọi cỡ màn hình nên Header, thẻ và bảng thẳng mép; thu gọn hay mở
+                rộng thanh bên thì vùng này tự co giãn. Trang đọc chữ dài tự giới hạn bề rộng ở chính trang đó.
                 Cao tối thiểu bằng màn hình để Footer (mt-auto) nằm sát đáy ở trang ngắn */}
-            <div id="content" className="mx-auto flex min-h-dvh w-full max-w-[1640px] min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:px-6 sm:pt-6 sm:pb-8">
+            <div id="content" className="flex min-h-dvh w-full min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:pt-6 sm:pb-8">
               <Suspense fallback={<div className="h-11" />}>
                 <Header />
               </Suspense>

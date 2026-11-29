@@ -3,7 +3,7 @@
 import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -815,8 +815,34 @@ export function getPaperOrders(status: "all" | "open" | "done" = "all", signal?:
 }
 
 /** Tab Bảng giá: giá cuối phiên mọi mã trong cache/, lọc theo nhóm. */
-export function getPaperBoard(group: PaperBoardGroup, account?: string | null, signal?: AbortSignal) {
-  return request<PaperBoard>(withPaperAccount(`${base()}/api/paper/board?group=${group}`, account), { cache: "no-store", signal });
+export function getPaperBoard(group: PaperBoardGroup, account?: string | null, signal?: AbortSignal, list?: string | null) {
+  const q = group === "list" && list ? `&list=${enc(list)}` : "";
+  return request<PaperBoard>(withPaperAccount(`${base()}/api/paper/board?group=${group}${q}`, account), { cache: "no-store", signal });
+}
+
+/** Danh mục ở Bảng giá: Nắm giữ (khóa) đứng đầu, rồi các danh mục người dùng tạo. */
+export function getPaperLists(account?: string | null, signal?: AbortSignal) {
+  return request<PaperBoardLists>(withPaperAccount(`${base()}/api/paper/lists`, account), { cache: "no-store", signal });
+}
+
+export function createPaperList(name: string) {
+  return request<PaperBoardList>(`${base()}/api/paper/lists`, jsonBody("POST", { name }));
+}
+
+export function renamePaperList(id: string, name: string) {
+  return request<PaperBoardList>(`${base()}/api/paper/lists/${enc(id)}`, jsonBody("PUT", { name }));
+}
+
+export function deletePaperList(id: string) {
+  return request<unknown>(`${base()}/api/paper/lists/${enc(id)}`, { method: "DELETE" });
+}
+
+export function addPaperListSymbol(id: string, symbol: string) {
+  return request<PaperBoardList>(`${base()}/api/paper/lists/${enc(id)}/symbols`, jsonBody("POST", { symbol }));
+}
+
+export function removePaperListSymbol(id: string, symbol: string) {
+  return request<PaperBoardList>(`${base()}/api/paper/lists/${enc(id)}/symbols/${enc(symbol)}`, { method: "DELETE" });
 }
 
 /** Thẻ 4 chỉ số trên tab Bảng giá: đường điểm trong phiên, tham chiếu, độ rộng thị trường. */

@@ -177,7 +177,7 @@ export function CourseCatalog({ courses }: { courses: CourseSummary[] }) {
   return (
     <>
       <SetStatus kind="ok" text={`${courses.length} khóa học`} />
-      <main className="mx-auto flex w-full max-w-[1380px] flex-col gap-5 sm:gap-6">
+      <main className="flex w-full flex-col gap-5 sm:gap-6">
         <div>
           <h1 className="m-0 text-2xl font-semibold text-fg">Khóa học</h1>
           <p className="m-0 mt-1 text-fg-2">Lộ trình đầu tư chứng khoán bài bản từ nền tảng đến thực chiến.</p>

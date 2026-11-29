@@ -585,8 +585,7 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
 - **Bảng 2 tầng tiêu đề** kiểu bảng điện: Cơ bản (CK, Trần, Sàn, TC), Bên mua (Giá/KL 3, 2, 1), Khớp lệnh (Giá, KL lệnh
   cuối, +/-, %; nền `bg-board-match`), Bên bán (Giá/KL 1, 2, 3), Thống kê & ĐTNN (Tổng KL, Cao, Thấp, NN mua, NN bán,
   Room, rút gọn theo triệu cổ phiếu `1.209,5 tr`). Chữ `text-xs` mono, ô `px-1.5` (CK `px-2.5`), hai tầng tiêu đề và
-  cột CK cố định khi cuộn. Cả trang Đầu tư giả lập (5 tab) bỏ giới hạn 1.640px của vùng nội dung (`data-page-wide` ở
-  `app/dau-tu-gia-lap/layout.tsx`, `app/globals.css`), lề 16px, nên bảng đủ 26 cột không cuộn ngang ở màn 1920px; màn hẹp hơn thì cuộn ngang trong khung bảng. Chú thích đơn vị, nguồn số liệu
+  cột CK cố định khi cuộn. Vùng nội dung chung của mọi trang (`#content`, `app/layout.tsx`) tràn hết chiều ngang, lề 16px (từ 29/11/2026, trước đó chỉ trang này), nên bảng đủ 26 cột không cuộn ngang ở màn 1920px; màn hẹp hơn thì cuộn ngang trong khung bảng. Chú thích đơn vị, nguồn số liệu
   nằm ở dấu (?) cạnh tiêu đề.
   Mã CK, giá các mức, Cao, Thấp tô theo trạng thái do server trả (`price_state`, `state`, `high_state`, `low_state`),
   badge "Đang giữ" khi tài khoản đang xem có mã đó.
@@ -598,8 +597,8 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
   (cùng quyền nến realtime) thấy dữ liệu trong RAM: giá khớp, Tổng KL, Cao, Thấp theo lệnh khớp, TC là giá tham chiếu
   hôm nay; tiêu đề ghi "Trực tiếp phiên". Mã không được nghe hoặc chưa có ảnh chụp hiện `-` mờ. Chỉ chạy khi bật nến
   realtime (`WYCKOFF_REALTIME=1`).
-- **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn), Danh mục đang giữ (tài khoản đang xem).
-  Server hiện chỉ đồng bộ giá gần như toàn HOSE, nên HNX, UPCOM còn rất ít mã. Route chỉ trả cờ `held`, không số lượng,
+- **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn); mã đang giữ nằm trong danh mục Nắm giữ của nút Danh mục (không còn nút riêng, 29/11/2026).
+  HNX, UPCOM chỉ có mã đủ thanh khoản (29/11/2026: trung vị giá trị khớp 20 phiên từ 0,5 tỷ đồng mỗi phiên, `LIQUID_*` ở `wyckoff/paper/board.py`; HNX 46, UPCOM 45 mã), nên khi chọn hai nhóm này có dấu ? giải thích ngưỡng; xem [Mã HNX, UPCOM](data-source.md#mã-hnx-upcom). Route chỉ trả cờ `held`, không số lượng,
   giá vốn.
 - **Tìm và sắp xếp** ở trình duyệt: mã hoặc tên công ty (không dấu cũng được), bấm tiêu đề CK, Giá, +/- (%),
   Tổng KL để sắp.
@@ -634,6 +633,23 @@ Cụm 4 thẻ VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026
 - Số theo `web/lib/format.ts`: điểm kiểu Việt Nam `1.653,90`, thay đổi `+24,22 (+1,49%)` (`fmtSignedDec2`, `fmtPct2`),
   khối lượng `579,2 tr CP`, giá trị `≈ 9.166,69 tỷ` (`fmtCompactVnd` chữ thường theo yêu cầu). Thẻ giữ chiều cao cố
   định khi đang tải và khi lỗi.
+
+### Danh mục bảng giá
+
+Nút **＋ Danh mục** ở hàng nút lọc của Bảng giá (`web/components/paper/BoardLists.tsx`, `wyckoff/paper/lists.py`).
+
+- Bấm nút mở danh sách danh mục. **Nắm giữ** luôn đứng đầu, có icon khóa: server tạo từ vị thế của tài khoản đang xem (kể cả
+  tài khoản giải), không đổi tên, không xóa, không thêm bớt mã (route trả 409). Tên "Nắm giữ" cũng không dùng được cho danh
+  mục tự tạo.
+- Danh mục tự tạo: nhập tên (tối đa 40 ký tự, không trùng trong cùng người dùng, so không phân biệt hoa thường), bấm bút chì
+  để đổi tên, thêm mã bằng ô tìm (mã hoặc tên công ty, chỉ mã đang có trong bảng giá), bỏ mã bằng dấu ×, xóa có bước xác nhận.
+  Chọn một danh mục thì bảng lọc theo các mã trong đó (`/api/paper/board?group=list&list=<id>`).
+- Thêm mã: bấm bút chì cạnh danh mục (hoặc nút **Thêm cổ phiếu** hiện giữa bảng khi danh mục còn trống), rồi nút
+  **＋ Thêm cổ phiếu** ở đầu màn danh mục để mở ô tìm; bấm mã trong kết quả để thêm, có thể thêm liên tiếp. Tạo xong danh mục
+  mới thì ô tìm mở sẵn.
+- Giới hạn: 10 danh mục mỗi người, 100 mã mỗi danh mục, mọi hạng gói.
+- Dữ liệu: bảng `paper_lists`, `paper_list_items` (chỉ tên, mã, ngày thêm; không số lượng hay giá vốn), mỗi người dùng chỉ
+  đọc và sửa danh mục của mình, dùng chung cho mọi tài khoản của họ. Độc lập với Theo dõi (#43).
 
 ## Tài sản
 

@@ -10,15 +10,16 @@ from dataclasses import asdict, replace
 from datetime import date, datetime, timedelta
 from typing import Any, Callable, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.assets import Closes, analytics
-from wyckoff.paper.board import merge_depth
+from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, merge_depth
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
+from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
 from wyckoff.paper.live import LiveMark, PaperLive
 from wyckoff.paper.margin import MarginState, daily_interest, marginable
 from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, quote
@@ -49,6 +50,14 @@ class PaperOrderBody(BaseModel):
         if not valid_tag(self.side, self.tag):
             raise ValueError("Lý do vào lệnh không hợp lệ.")
         return self
+
+
+class PaperListBody(BaseModel):
+    name: str = Field(min_length=1, max_length=200)      # độ dài thật kiểm ở `clean_name` (NAME_MAX sau khi gọn khoảng trắng)
+
+
+class PaperListSymbolBody(BaseModel):
+    symbol: str = Field(min_length=1, max_length=10)
 
 
 class PaperConfirm(BaseModel):
@@ -224,14 +233,41 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  index_closes: Callable[[], tuple[str | None, Closes]] = lambda: (None, []),
                  board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
                  board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
+                 lists: Callable[[], ListStore] | None = None,
                  ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
     `live()`: vòng khớp trong phiên (#85 giai đoạn 2) khi đã bật, để nạp lại sổ ngay khi đặt, hủy, sửa lệnh.
     `index_closes()`: (mã chỉ số, đóng cửa tăng dần) cho đường so sánh của tab Tài sản; rỗng thì không có đường.
     `board_source()`: giá cuối phiên mọi mã trong `cache/` cho tab Bảng giá (`wyckoff/paper/board.py`).
-    `board_depth(rows)`: Bước giá theo mã cho các dòng đó, `(dữ liệu, trong phiên)`; route ghép bằng `merge_depth`."""
+    `board_depth(rows)`: Bước giá theo mã cho các dòng đó, `(dữ liệu, trong phiên)`; route ghép bằng `merge_depth`.
+    `lists()`: danh mục tự tạo của người đang đăng nhập (`wyckoff/paper/lists.py`); thiếu thì không có route danh mục."""
     r = APIRouter()
+
+    def list_store() -> ListStore:
+        if lists is None:
+            raise HTTPException(404, "Chưa bật danh mục.")
+        return lists()
+
+    def list_error(exc: ListError) -> HTTPException:
+        return HTTPException({"not_found": 404, "invalid": 422}.get(exc.code, 409), str(exc))
+
+    def list_dict(pl: PaperList) -> dict[str, Any]:
+        return {"id": str(pl.id), "name": pl.name, "locked": False, "count": len(pl.symbols), "symbols": list(pl.symbols)}
+
+    def held_symbols(account: str | None) -> list[str]:
+        mine, now = my_store(account), clock()
+        try:
+            return sorted(s for s, p in mine.balance(now).positions.items() if p.quantity)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+
+    def list_id(raw: str) -> int:
+        if raw == HELD_ID:
+            raise HTTPException(409, "Danh mục Nắm giữ do hệ thống tạo, không sửa được.")
+        if not raw.isdigit():
+            raise HTTPException(404, "Không có danh mục này.")
+        return int(raw)
 
     def live_on() -> bool:
         """Lệnh LO của người đang đăng nhập được khớp trong phiên (phiên chơi thử vẫn khớp sau phiên)."""
@@ -432,9 +468,57 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         poke()
         return _order_dict(o)
 
+    @r.get("/api/paper/lists")
+    def paper_lists(account: str | None = None) -> dict[str, Any]:
+        """Danh mục của người dùng, **Nắm giữ** (theo vị thế của tài khoản đang xem, khóa) luôn đứng đầu."""
+        held = held_symbols(account)
+        mine = [list_dict(x) for x in list_store().all()]
+        return {"lists": [{"id": HELD_ID, "name": "Nắm giữ", "locked": True, "count": len(held), "symbols": held}, *mine],
+                "limits": {"lists": MAX_LISTS, "symbols": MAX_SYMBOLS, "name": NAME_MAX}}
+
+    @r.post("/api/paper/lists", status_code=201)
+    def paper_list_create(body: PaperListBody) -> dict[str, Any]:
+        throttle(f"paper-lists:{current_user()}", 30, 60, "Thao tác danh mục quá nhiều lần, thử lại sau một phút.")
+        try:
+            return list_dict(list_store().create(body.name, clock().astimezone(TZ).date().isoformat()))
+        except ListError as exc:
+            raise list_error(exc) from None
+
+    @r.put("/api/paper/lists/{lid}")
+    def paper_list_rename(lid: str, body: PaperListBody) -> dict[str, Any]:
+        try:
+            return list_dict(list_store().rename(list_id(lid), body.name))
+        except ListError as exc:
+            raise list_error(exc) from None
+
+    @r.delete("/api/paper/lists/{lid}", status_code=204)
+    def paper_list_delete(lid: str) -> None:
+        try:
+            list_store().delete(list_id(lid))
+        except ListError as exc:
+            raise list_error(exc) from None
+
+    @r.post("/api/paper/lists/{lid}/symbols", status_code=201)
+    def paper_list_add(lid: str, body: PaperListSymbolBody) -> dict[str, Any]:
+        throttle(f"paper-lists:{current_user()}", 120, 60, "Thao tác danh mục quá nhiều lần, thử lại sau một phút.")
+        sym, n = clean_symbol(body.symbol), list_id(lid)
+        if sym not in {row["symbol"] for row in board_source()["rows"]}:
+            raise HTTPException(422, f"{sym} chưa có trong bảng giá.")
+        try:
+            return list_dict(list_store().add_symbol(n, sym, clock().astimezone(TZ).date().isoformat()))
+        except ListError as exc:
+            raise list_error(exc) from None
+
+    @r.delete("/api/paper/lists/{lid}/symbols/{symbol}")
+    def paper_list_remove(lid: str, symbol: str) -> dict[str, Any]:
+        try:
+            return list_dict(list_store().remove_symbol(list_id(lid), clean_symbol(symbol)))
+        except ListError as exc:
+            raise list_error(exc) from None
+
     @r.get("/api/paper/board")
-    def paper_board(group: Literal["all", "vn30", "hose", "hnx", "upcom", "held"] = "all",
-                    account: str | None = None) -> dict[str, Any]:
+    def paper_board(group: Literal["all", "vn30", "hose", "hnx", "upcom", "held", "list"] = "all",
+                    account: str | None = None, list_ref: str | None = Query(default=None, alias="list")) -> dict[str, Any]:
         """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ.
         Không trả số lượng, giá vốn: chỉ cờ `held` để tô dòng và lọc."""
         mine, now = my_store(account), clock()
@@ -444,8 +528,19 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise closed(exc) from None
         data = board_source()
         vn30 = set(cfg.margin_symbols)
+        in_list: set[str] = set()
+        if group == "list":      # danh mục tự tạo (?list=<id>) hoặc Nắm giữ (?list=held)
+            if list_ref == HELD_ID:
+                in_list = held
+            elif list_ref and list_ref.isdigit():
+                try:
+                    in_list = set(list_store().get(int(list_ref)).symbols)
+                except ListError as exc:
+                    raise list_error(exc) from None
+            else:
+                raise HTTPException(422, "Thiếu danh mục (tham số list).")
         picked = [row for row in data["rows"]
-                  if group == "all" or (group == "vn30" and row["symbol"] in vn30)
+                  if group == "all" or (group == "vn30" and row["symbol"] in vn30) or (group == "list" and row["symbol"] in in_list)
                   or (group == "held" and row["symbol"] in held) or (row["exchange"] or "").lower() == group]
         depth = board_depth(picked)
         rows = []
@@ -459,8 +554,10 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                          "bid": [{**x, "state": price_state(x["price"], *band)} for x in row["bid"]],
                          "offer": [{**x, "state": price_state(x["price"], *band)} for x in row["offer"]]})
         session_day = max([data["session_day"] or "", *(r["session"] for r in rows if r["live"])]) or None
-        return {"group": group, "session_day": session_day, "rows": rows,
-                "counts": {"held": len(held)}, "as_of": now.isoformat(timespec="seconds")}
+        return {"group": group, "list": list_ref if group == "list" else None, "session_day": session_day, "rows": rows,
+                "counts": {"held": len(held)}, "as_of": now.isoformat(timespec="seconds"),
+                "liquidity": {"groups": list(LIQUID_GROUPS), "min_value_bn": LIQUID_MIN_VALUE_BN,
+                              "sessions": LIQUID_SESSIONS}}
 
     @r.get("/api/paper/assets")
     def paper_assets(period: Literal["7d", "1m", "3m", "quarter", "all"] = "1m",

@@ -1,9 +1,8 @@
 "use client";
 
 // Trang Tài khoản (#50): Tổng quan, Thông báo, Kết nối DNSE (#19), Cài đặt (#73); Gói dịch vụ giữ trang riêng (/goi-dang-ky).
-import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { cx } from "@/components/ui/Card";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { ACCOUNT_BROKER_HREF, ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SETTINGS_HREF, BILLING_HREF } from "@/lib/market";
 
 const TABS = [
@@ -18,23 +17,9 @@ const TABS = [
 export function AccountTabs({ broker }: { broker: boolean }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Tài khoản" className="flex gap-1 overflow-x-auto border-b border-line">
-      {TABS.filter((t) => broker || t.href !== ACCOUNT_BROKER_HREF).map((t) => {
-        const active = pathname === t.href;
-        return (
-          <Link
-            key={t.href}
-            href={t.href}
-            aria-current={active ? "page" : undefined}
-            className={cx(
-              "-mb-px inline-flex h-11 flex-none items-center border-b-2 px-4 text-sm transition-colors",
-              active ? "border-pos font-semibold text-fg" : "border-transparent font-medium text-muted hover:text-fg",
-            )}
-          >
-            {t.label}
-          </Link>
-        );
-      })}
-    </nav>
+    <UnderlineTabs
+      label="Tài khoản"
+      tabs={TABS.filter((t) => broker || t.href !== ACCOUNT_BROKER_HREF).map((t) => ({ key: t.href, label: t.label, href: t.href, active: pathname === t.href }))}
+    />
   );
 }
