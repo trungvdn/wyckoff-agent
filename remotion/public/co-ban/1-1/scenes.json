@@ -1,0 +1,17 @@
+{
+ "course": "co-ban",
+ "lesson": "1-1",
+ "title": "Mô hình kinh doanh",
+ "scenes": [
+  {"id": "scene1", "title": "Công ty kiếm tiền bằng cách nào?"},
+  {"id": "scene2", "title": "Ba câu hỏi của mô hình kinh doanh"},
+  {"id": "scene3", "title": "Nguồn thu"},
+  {"id": "scene4", "title": "Khách hàng"},
+  {"id": "scene5", "title": "Chi phí chính"},
+  {"id": "scene6", "title": "Kiểm tra bằng hai câu"},
+  {"id": "scene7", "title": "Mô hình quyết định chỉ tiêu cần xem"},
+  {"id": "scene8", "title": "Ví dụ: bán lẻ và cảng biển"},
+  {"id": "scene9", "title": "Câu hỏi nhanh", "padAfter": 3.5},
+  {"id": "scene10", "title": "Đáp án và việc nhỏ trên app", "padAfter": 1.0}
+ ]
+}

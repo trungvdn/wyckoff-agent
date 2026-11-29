@@ -280,6 +280,8 @@ export type QuizDef = {
   answerTitle: string;
   /** Việc nhỏ trên app: dòng chính và chú thích. */
   task: { value: string; caption: string };
+  /** Nhãn thẻ việc nhỏ, mặc định "Việc nhỏ trên app". */
+  taskLabel?: string;
   /** Cụm từ mở đầu phần việc nhỏ trong lời đọc cảnh đáp án. */
   taskCue: string;
   /** Cỡ chữ tiêu đề của cả hai cảnh khi câu dài. */
@@ -305,7 +307,7 @@ export const quizScenes = (q: QuizDef): [SceneRenderer, SceneRenderer] => {
       <SceneShell kicker="Đáp án" title={q.answerTitle} tone="gain" titleSize={q.titleSize}>
         <Beats starts={[0, task]} frames={frames}>
           <QuizList options={q.options} answer={q.answer} appearAt={q.options.map(() => -30)} revealAt={0} />
-          <AnimatedUICard icon={Smartphone} label="Việc nhỏ trên app" value={q.task.value} valueTone="accent" valueSize={62} caption={q.task.caption} glowTone="accent" />
+          <AnimatedUICard icon={Smartphone} label={q.taskLabel ?? "Việc nhỏ trên app"} value={q.task.value} valueTone="accent" valueSize={62} caption={q.task.caption} glowTone="accent" />
         </Beats>
       </SceneShell>
     );
