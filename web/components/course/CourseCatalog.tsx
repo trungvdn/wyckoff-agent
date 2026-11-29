@@ -22,6 +22,16 @@ const COMING_SOON: { id: CoverKind; title: string; description: string }[] = [
     title: "Phân tích kỹ thuật",
     description: "Xu hướng, hỗ trợ và kháng cự, mô hình giá, đường trung bình, RSI, MACD và cách kết hợp chỉ báo với khối lượng.",
   },
+  {
+    id: "rui-ro",
+    title: "Quản trị rủi ro & Tâm lý giao dịch",
+    description: "Cách đi vốn, tính khối lượng lệnh, đặt điểm cắt lỗ chuẩn xác và kiểm soát tâm lý FOMO, hoảng loạn khi giao dịch.",
+  },
+  {
+    id: "dong-tien",
+    title: "Dòng tiền lớn & Vĩ mô Việt Nam",
+    description: "Đọc vị hành vi khối ngoại, tự doanh, sóng ngành và tác động của lãi suất, tỷ giá, chính sách tiền tệ lên thị trường Việt Nam.",
+  },
 ];
 
 const LEVEL: Record<CourseSummary["level"], { label: string; className: string }> = {
@@ -88,7 +98,7 @@ function ContinueBanner({ courses, states }: { courses: CourseSummary[]; states:
         </p>
         <h2 className="m-0 truncate text-base font-semibold text-fg sm:text-lg">{lessonLabel(lesson)}</h2>
         <div className="mt-1 flex items-center gap-3">
-          <div className="max-w-xs flex-1"><ProgressBar pct={s.pct} label={`Tiến độ ${course.title}`} /></div>
+          <div className="min-w-0 flex-1 sm:w-80 sm:flex-none"><ProgressBar pct={s.pct} label={`Tiến độ ${course.title}`} /></div>
           <span className="text-xs whitespace-nowrap text-muted tabular-nums">
             {fmtInt(s.done)}/{fmtInt(course.total_lessons)} bài · {fmtInt(s.pct)}%
           </span>
@@ -143,10 +153,10 @@ function CourseCard({ course, state }: { course: CourseSummary; state: CourseSta
           {state.finished && <span className="font-semibold text-pos">Đã học xong</span>}
         </div>
         <ProgressBar pct={state.pct} label={`Tiến độ ${course.title}`} />
-      </div>
-      <div className="flex flex-wrap gap-2 pt-2">
-        {state.next && <Link href={lessonHref(course.id, state.next.id)} className={primaryBtn}>{cta}</Link>}
-        <Link href={courseHref(course.id)} className={ghostBtn}>Xem mục lục</Link>
+        <div className="flex flex-nowrap gap-2 pt-3 [&>a]:px-3 xl:[&>a]:px-4">
+          {state.next && <Link href={lessonHref(course.id, state.next.id)} className={primaryBtn}>{cta}</Link>}
+          <Link href={courseHref(course.id)} className={ghostBtn}>Xem mục lục</Link>
+        </div>
       </div>
     </CardShell>
   );
@@ -172,13 +182,13 @@ export function CourseCatalog({ courses }: { courses: CourseSummary[] }) {
   return (
     <>
       <SetStatus kind="ok" text={`${courses.length} khóa học`} />
-      <main className="mx-auto flex w-full max-w-6xl flex-col gap-5 sm:gap-6">
+      <main className="mx-auto flex w-full max-w-[1380px] flex-col gap-5 sm:gap-6">
         <div>
           <h1 className="m-0 text-2xl font-semibold text-fg">Khóa học</h1>
-          <p className="m-0 mt-1 text-fg-2">Lộ trình từ cơ bản đến nâng cao: học Nhập môn trước, rồi tới phương pháp Wyckoff.</p>
+          <p className="m-0 mt-1 text-fg-2">Lộ trình đầu tư chứng khoán bài bản từ nền tảng đến thực chiến.</p>
         </div>
         <ContinueBanner courses={courses} states={states} />
-        <ul className="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2">
+        <ul className="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2 xl:grid-cols-3">
           {courses.map((c, i) => (
             <li key={c.id} className="flex min-w-0 flex-col"><CourseCard course={c} state={states[i]} /></li>
           ))}
