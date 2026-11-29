@@ -111,7 +111,7 @@ Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn 
 
 Nguồn `qd` là bảng `SBV_POLICY_DECISIONS` trong `wyckoff/macro_sources.py` ([Lịch sử lãi suất tái cấp vốn](#lịch-sử-lãi-suất-tái-cấp-vốn-20112026)). Nó chạy trong cả đồng bộ hằng ngày (kỳ đã có thì bỏ qua) và xóa các kỳ sai liệt kê ở `SBV_WRONG_PERIODS`, nên VM tự có lịch sử và tự sửa ở lần chạy lịch kế tiếp.
 
-**Trên VM Azure.** Khóa FRED nằm trong Key Vault (`wyckoff-fred-api-key`), vào container theo [Thêm khóa mới](deploy.md#thêm-khóa-mới): đặt khóa vào vault, `sudo systemctl restart wyckoff-secrets` rồi `docker compose -f docker-compose.azure.yml pull && up -d` (phải `up -d` vì có file secret mới). Dựng lịch sử một lần, rồi cài lịch hằng ngày lúc 16:40 ([deploy/wyckoff-macro.timer](../deploy/wyckoff-macro.timer)):
+**Trên VM Azure.** Khóa FRED và khóa Gemini (Tóm tắt kỳ này) nằm trong Key Vault (`wyckoff-fred-api-key`, `wyckoff-gemini-api-key`), vào container theo [Thêm khóa mới](deploy.md#thêm-khóa-mới): đặt khóa vào vault, `sudo systemctl restart wyckoff-secrets` rồi `docker compose -f docker-compose.azure.yml pull && up -d` (phải `up -d` vì có file secret mới). Dựng lịch sử một lần, rồi cài lịch hằng ngày lúc 16:40 ([deploy/wyckoff-macro.timer](../deploy/wyckoff-macro.timer)):
 
 ```bash
 docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --backfill 2015
