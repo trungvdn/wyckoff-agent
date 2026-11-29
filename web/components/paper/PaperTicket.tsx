@@ -12,7 +12,7 @@ import { addPaperRule, checkPaperOrder, getPaperQuote, placePaperOrder } from "@
 import { boardPriceInput, fmtBoardPrice, fmtDate, fmtDec2, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
-import { estimateOrder, marginPart, quickQty, stepQty } from "./estimate";
+import { estimateOrder, marginPart, quickQty, stepPrice, stepQty } from "./estimate";
 import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPresets";
 import { Term } from "./glossary";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
@@ -24,6 +24,9 @@ const MAX_BTN = "-mx-1 cursor-pointer rounded px-1 font-mono text-fg tabular-num
 const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "ATO (mở cửa)", ATC: "ATC (đóng cửa)" };
 
 const priceInput = boardPriceInput;
+
+/** Nút − / + hai bên ô Giá và ô Khối lượng: cùng kích thước, cùng kiểu ghép liền với ô nhập. */
+const STEP_BTN = "w-9 flex-none cursor-pointer border border-line-strong bg-sunken text-base text-fg hover:bg-raised disabled:cursor-default disabled:text-faint disabled:hover:bg-sunken";
 
 /** Nút gạt "Dùng Margin (1:1)" cạnh dòng Sức mua. Mã ngoài rổ thì khóa; lời giải thích ở title của khung bọc vì nút
  *  bị khóa không nhận di chuột ở mọi trình duyệt. */
@@ -216,6 +219,13 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
     if (side === "buy" && valueK == null && maxPriceK != null) setPrice(priceInput(maxPriceK));
     setQty(String(maxQty));
   };
+  // Nút − / + ở ô Giá: một bước giá theo bậc của sàn (API trả `tick_bands`), kẹp trong sàn, trần. Ô trống thì bắt đầu từ giá gợi ý.
+  const stepBase = priceK ?? suggest;
+  const canStepPrice = kind === "LO" && quote != null && stepBase != null && quote.tick_bands?.length > 0;
+  const stepPriceBy = (dir: 1 | -1) => {
+    if (!quote || stepBase == null) return;
+    setPrice(priceInput(stepPrice(stepBase, dir, quote.tick_bands, quote.floor, quote.ceiling)));
+  };
   // Bấm Tham chiếu / Trần / Sàn: điền giá đó, chuyển về lệnh LO (như bấm giá ở Bước giá)
   const pickPrice = (k: number) => {
     setKind("LO");
@@ -343,10 +353,16 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
           </div>
           <div className="flex flex-col gap-1 text-xs text-muted">
             <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-price`}>Giá (nghìn đồng)</label> <Term k="price" /></span>
-            <input id={`${fieldId}-price`} className={cx(inputCls, band && "border-neg focus:border-neg")} inputMode="decimal"
-              value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band ? true : undefined}
-              aria-describedby={`${fieldId}-price-hint ${fieldId}-status`}
-              placeholder={kind !== "LO" ? kind : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)} />
+            <div className="flex">
+              <button type="button" aria-label="Giảm một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(-1)}
+                className={cx(STEP_BTN, "rounded-l-lg border-r-0")}>−</button>
+              <input id={`${fieldId}-price`} className={cx(inputCls, "min-w-0 rounded-none text-center", band && "border-neg focus:border-neg")} inputMode="decimal"
+                value={kind === "LO" ? price : ""} disabled={kind !== "LO"} aria-invalid={band ? true : undefined}
+                aria-describedby={`${fieldId}-price-hint ${fieldId}-status`}
+                placeholder={kind !== "LO" ? kind : suggest != null ? fmtBoardPrice(suggest) : ""} onChange={(e) => setPrice(e.target.value)} />
+              <button type="button" aria-label="Tăng một bước giá" disabled={!canStepPrice} onClick={() => stepPriceBy(1)}
+                className={cx(STEP_BTN, "rounded-r-lg border-l-0")}>+</button>
+            </div>
             {/* Ghi chú dưới ô Giá và ô Khối lượng: luôn một dòng cao 18px, hai cột thẳng hàng */}
             <span id={`${fieldId}-price-hint`} className="block min-h-[18px] truncate text-faint">
               {kind === "LO" ? "Theo bước giá, trong trần sàn" : `Khớp theo giá ${kind}`}
@@ -356,11 +372,11 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             <span className="flex items-center gap-1"><label htmlFor={`${fieldId}-qty`}>Khối lượng (cổ phiếu)</label> <Term k="lot" /></span>
             <div className="flex">
               <button type="button" aria-label="Giảm 100 cổ phiếu" onClick={() => setQty(stepQty(qty, -1))}
-                className="w-9 flex-none cursor-pointer rounded-l-lg border border-r-0 border-line-strong bg-sunken text-base text-fg hover:bg-raised">−</button>
+                className={cx(STEP_BTN, "rounded-l-lg border-r-0")}>−</button>
               <input id={`${fieldId}-qty`} className={cx(inputCls, "min-w-0 rounded-none text-center")} inputMode="numeric" value={qty}
                 placeholder="100" aria-describedby={`${fieldId}-qty-hint`} onChange={(e) => setQty(e.target.value)} />
               <button type="button" aria-label="Tăng 100 cổ phiếu" onClick={() => setQty(stepQty(qty, 1))}
-                className="w-9 flex-none cursor-pointer rounded-r-lg border border-l-0 border-line-strong bg-sunken text-base text-fg hover:bg-raised">+</button>
+                className={cx(STEP_BTN, "rounded-r-lg border-l-0")}>+</button>
             </div>
             <span id={`${fieldId}-qty-hint`} className="block min-h-[18px] truncate text-faint">Bội số của 100 (tối thiểu 100)</span>
           </div>
@@ -441,7 +457,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
         )}
         {side === "sell" && <PaperRules symbol={symbol} version={rulesVersion} onChanged={onPlaced} open={rulesOpen} onOpenChange={setRulesOpen} />}
         {(
-          <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2 text-xs">
+          <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Giá trị lệnh</dt>
               <dd className="m-0 text-right font-mono text-fg tabular-nums">
@@ -459,8 +475,8 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
               </div>
             )}
             <div className="flex justify-between gap-3 border-t border-line pt-1">
-              <dt className="font-semibold text-fg">{side === "buy" ? "Tổng tiền cần có" : "Tiền nhận về dự kiến"}</dt>
-              <dd className="m-0 font-mono font-semibold text-fg tabular-nums">{est ? fmtMoney(est.total) : zeroMoney}</dd>
+              <dt className="text-base font-semibold text-fg">{side === "buy" ? "Tổng tiền cần có" : "Tiền nhận về dự kiến"}</dt>
+              <dd className="m-0 font-mono text-base font-semibold text-fg tabular-nums">{est ? fmtMoney(est.total) : zeroMoney}</dd>
             </div>
             {borrow > 0 && (
               <div className="flex justify-between gap-3">

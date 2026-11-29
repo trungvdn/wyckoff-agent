@@ -60,3 +60,19 @@ export function quickQty(side: "buy" | "sell", pct: number, budgetVnd: number, p
   while (estimateOrder("buy", priceK, q + LOT, feePct, 0).total <= budget) q += LOT;
   return Math.max(q, 0);
 }
+
+/**
+ * Giá sau một bước +/- ở ô Giá: bước theo bậc giá của sàn (`tick_bands` do API trả, không chép bảng sang giao diện), kẹp
+ * trong [sàn, trần]. Tính trên phần trăm nghìn đồng (số nguyên) để không lệch số thực. Giá đang lệch lưới thì về mốc gần
+ * nhất theo chiều bấm; đi xuống qua mốc bậc thì dùng bước của bậc dưới.
+ * Ví dụ HOSE: 25.45 → 25.50 (+), 25.45 → 25.40 (−); 50.00 → 49.95 (−); 9.99 → 10.00 (+); 11.00, sàn 10.30 → 10.30 (−, kẹp).
+ */
+export function stepPrice(priceK: number, dir: 1 | -1, bands: [number, number][], floorK: number, ceilingK: number): number {
+  const cents = (k: number) => Math.round(k * 100);
+  const p = cents(priceK);
+  const stepAt = (x: number) => cents(bands.reduce((s, [from, step]) => (x >= cents(from) ? step : s), bands[0][1]));
+  const next = dir > 0
+    ? (Math.floor(p / stepAt(p)) + 1) * stepAt(p)
+    : (Math.ceil(p / stepAt(p - 1)) - 1) * stepAt(p - 1);
+  return Math.min(cents(ceilingK), Math.max(cents(floorK), next)) / 100;
+}

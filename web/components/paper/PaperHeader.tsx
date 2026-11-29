@@ -62,7 +62,7 @@ export function PaperHeaderControls() {
   const away = paperTabOf(pathname) !== "overview";
   const reset = info.onReset && (
     <span inert={away} aria-hidden={away || undefined} className={cx("contents", away && "[&>*]:invisible")}>
-      <Button variant="ghost" onClick={info.onReset}>Đặt lại vốn</Button>
+      <Button variant="ghost" className="h-9 px-3 text-sm" onClick={info.onReset}>Đặt lại vốn</Button>
     </span>
   );
   // Bảng giá không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để không nhảy bố cục
