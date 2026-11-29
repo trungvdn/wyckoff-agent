@@ -1,0 +1,45 @@
+{
+ "course": "co-ban",
+ "lesson": "1-4",
+ "title": "Báo cáo và công bố thông tin",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Lợi nhuận đẹp có đáng tin?"
+  },
+  {
+   "id": "scene2",
+   "title": "Công bố thông tin"
+  },
+  {
+   "id": "scene3",
+   "title": "Báo cáo quý và báo cáo năm"
+  },
+  {
+   "id": "scene4",
+   "title": "Thường niên và nghị quyết"
+  },
+  {
+   "id": "scene5",
+   "title": "Ba phần của báo cáo tài chính"
+  },
+  {
+   "id": "scene6",
+   "title": "Đọc ý kiến kiểm toán"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: ý kiến ngoại trừ"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ",
+   "padAfter": 1.0
+  }
+ ]
+}

@@ -21,6 +21,7 @@ import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuon
 import { Bai31, Bai32, Bai33, Bai34 } from "./compositions/nhap-mon/Chuong3";
 import { Bai41, Bai42, Bai43, Bai44 } from "./compositions/nhap-mon/Chuong4";
 import { Bai51, Bai52, Bai53 } from "./compositions/nhap-mon/Chuong5";
+import { Bai11 as CoBan11, Bai12 as CoBan12, Bai13 as CoBan13, Bai14 as CoBan14 } from "./compositions/co-ban/Chuong1";
 import { LESSON_VIDEO, LessonProps, calculateLessonMetadata } from "./lib/lesson";
 import { VIDEO } from "./theme";
 
@@ -31,6 +32,11 @@ const NHAP_MON: [string, React.FC<LessonProps>][] = [
   ["3-1", Bai31], ["3-2", Bai32], ["3-3", Bai33], ["3-4", Bai34],
   ["4-1", Bai41], ["4-2", Bai42], ["4-3", Bai43], ["4-4", Bai44],
   ["5-1", Bai51], ["5-2", Bai52], ["5-3", Bai53],
+];
+
+// Bài khóa Phân tích cơ bản doanh nghiệp: mã bài (thư mục public/co-ban/<mã>) và component.
+const CO_BAN: [string, React.FC<LessonProps>][] = [
+  ["1-1", CoBan11], ["1-2", CoBan12], ["1-3", CoBan13], ["1-4", CoBan14],
 ];
 
 // Bài có thêm bản dọc 9:16 (thêm mã bài vào đây để dựng bản dọc).
@@ -74,6 +80,38 @@ export const RemotionRoot: React.FC = () => (
         fps={LESSON_VIDEO.fps}
         durationInFrames={60 * LESSON_VIDEO.fps}
         defaultProps={{ lessonDir: `nhap-mon/${lesson}`, spec: null, scenes: null }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
+  </Folder>
+  <Folder name="Khoa-hoc-Co-ban">
+    {/* Khóa Phân tích cơ bản doanh nghiệp, cùng khổ ngang và bộ khung với khóa Nhập môn */}
+    {CO_BAN.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`CoBan-${lesson}`}
+        component={component}
+        width={LESSON_VIDEO.width}
+        height={LESSON_VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `co-ban/${lesson}`, spec: null, scenes: null }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
+  </Folder>
+  <Folder name="Khoa-hoc-Co-ban-doc">
+    {/* Khổ dọc 9:16 cho mạng xã hội: cùng audio, kịch bản và cảnh với bản ngang, chỉ đổi bố cục */}
+    {CO_BAN.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`CoBan-${lesson}-doc`}
+        component={component}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `co-ban/${lesson}`, spec: null, scenes: null, vertical: true }}
         calculateMetadata={calculateLessonMetadata}
       />
     ))}

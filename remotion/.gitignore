@@ -7,3 +7,5 @@ public/audio/*.wav
 public/raw-demo.webm
 public/nhap-mon/**/*.mp3
 public/nhap-mon/**/*.wav
+public/co-ban/**/*.mp3
+public/co-ban/**/*.wav

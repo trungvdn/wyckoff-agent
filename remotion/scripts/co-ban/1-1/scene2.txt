@@ -1,0 +1,1 @@
+Mô hình kinh doanh trả lời ba câu hỏi. Doanh nghiệp bán gì, bán cho ai, và kiếm tiền bằng cách nào. Hai doanh nghiệp cùng doanh thu có thể kiếm tiền theo hai cách rất khác nhau.

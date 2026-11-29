@@ -1,0 +1,1 @@
+Ví dụ giả định. Công ty A là chuỗi bán lẻ trên HOSE, bán hàng triệu đơn nhỏ mỗi tháng, chi phí lớn là mặt bằng và nhân viên. Công ty B khai thác cảng biển, thu phí theo hợp đồng nhiều năm với vài hãng tàu lớn, chi phí lớn là khấu hao và lãi vay. Với A, cần theo dõi tồn kho. Với B, cần theo dõi hợp đồng và nợ vay.

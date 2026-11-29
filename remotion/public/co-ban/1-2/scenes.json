@@ -1,0 +1,45 @@
+{
+ "course": "co-ban",
+ "lesson": "1-2",
+ "title": "Ngành và chu kỳ",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Cùng ngành, khác số phận?"
+  },
+  {
+   "id": "scene2",
+   "title": "Ngành quyết định nhiều điều"
+  },
+  {
+   "id": "scene3",
+   "title": "Ngành chu kỳ"
+  },
+  {
+   "id": "scene4",
+   "title": "Ngành phòng thủ"
+  },
+  {
+   "id": "scene5",
+   "title": "Xem lợi nhuận nhiều năm"
+  },
+  {
+   "id": "scene6",
+   "title": "Ba câu hỏi về ngành"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: thép và cấp nước"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

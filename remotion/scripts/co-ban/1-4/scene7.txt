@@ -1,0 +1,1 @@
+Ví dụ giả định. Một công ty trên HNX công bố báo cáo năm có ý kiến kiểm toán ngoại trừ, vì kiểm toán viên không xác nhận được một khoản phải thu lớn. Hãy mở phần thuyết minh xem khoản phải thu đó là gì, thay vì chỉ nhìn dòng lợi nhuận.
