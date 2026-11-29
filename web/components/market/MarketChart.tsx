@@ -18,10 +18,11 @@ import {
   type SeriesAttachedParameter,
   type Time,
 } from "lightweight-charts";
+import { ChartCandlestick, SlidersHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { PaneLabel, StageStrip } from "@/components/dashboard/chartPrimitives";
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtPct2, fmtPrice, fmtRatio, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
 import type { MarketOverview } from "@/lib/types";
@@ -40,6 +41,9 @@ const PRESETS: { id: PresetId; label: string; months?: number }[] = [
   { id: "3y", label: "3N", months: 36 },
   { id: "all", label: "Tất cả" },
 ];
+
+/** Đường chỉ báo bật tắt được ở nút Chỉ báo; mặc định bật hết. */
+type LineId = "ema_fast" | "ema_slow" | "sma_fast" | "sma_slow" | "vma";
 
 function presetSpan(id: PresetId, d: MarketOverview): Span {
   const n = d.bars.length;
@@ -99,31 +103,80 @@ class ReversalLine implements ISeriesPrimitive<Time> {
   }
 }
 
-function Dash({ color }: { color: string }) {
-  return <span aria-hidden="true" className={cx("w-3.5 border-t-2", color)} />;
+function Dot({ color }: { color: string }) {
+  return <span aria-hidden="true" className={cx("size-2 rounded-full", color)} />;
 }
 
-function Readout({ d, index }: { d: MarketOverview; index: number }) {
+function Readout({ d, index, off }: { d: MarketOverview; index: number; off: ReadonlySet<LineId> }) {
   const b = d.bars[index];
   const prev = index > 0 ? d.bars[index - 1] : null;
   const chg = prev ? (b.c / prev.c - 1) * 100 : null;
-  const num = "font-mono text-fg-2 tabular-nums";
+  const num = "font-mono text-fg tabular-nums";
+  const item = (id: LineId | null, dot: string, label: string, value: string) => (
+    <li className={cx("flex items-center gap-1.5", id && off.has(id) && "opacity-40")}><Dot color={dot} />{label} <span className={num}>{value}</span></li>
+  );
   return (
-    <div className="flex flex-col gap-1 text-xs text-muted">
-      <span className="font-mono text-[13px] text-fg tabular-nums">
-        {fmtDate(b.t)} · O {fmtPrice(b.o)} H {fmtPrice(b.h)} L {fmtPrice(b.l)} C {fmtPrice(b.c)}{" "}
+    <div className="flex flex-col gap-1.5 text-xs text-muted">
+      <span className="flex flex-wrap gap-x-3 font-mono text-[13px] text-fg-2 tabular-nums">
+        <span className="text-fg">{fmtDate(b.t)}</span>
+        <span>O <span className="text-fg">{fmtPrice(b.o)}</span></span>
+        <span>H <span className="text-fg">{fmtPrice(b.h)}</span></span>
+        <span>L <span className="text-fg">{fmtPrice(b.l)}</span></span>
+        <span>C <span className="text-fg">{fmtPrice(b.c)}</span></span>
         {chg != null && <span className={chg >= 0 ? "text-pos" : "text-neg"}>{fmtPct2(chg)}</span>}
       </span>
-      <ul aria-label="Chú giải" className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0">
-        <li className="flex items-center gap-1.5"><Dash color="border-market-ema-fast" />EMA{d.ema_periods[0]} <span className={num}>{fmtPrice(b.ema_fast)}</span></li>
-        <li className="flex items-center gap-1.5"><Dash color="border-market-ema-slow" />EMA{d.ema_periods[1]} <span className={num}>{fmtPrice(b.ema_slow)}</span></li>
-        <li className="flex items-center gap-1.5"><Dash color="border-ema-fast" />SMA{d.sma_periods[0]}<span className={num}>{fmtPrice(b.sma_fast)}</span></li>
-        <li className="flex items-center gap-1.5"><Dash color="border-ema-slow" />SMA{d.sma_periods[1]} <span className={num}>{fmtPrice(b.sma_slow)}</span></li>
-        <li className="flex items-center gap-1.5">KL <span className={num}>{fmtVolume(b.v)}</span></li>
-        <li className="flex items-center gap-1.5">
-          <Dash color="border-event" />TB{d.volume_ma_period} KL <span className={num}>{fmtVolume(b.vma)}{b.vma ? ` (×${fmtRatio(b.v / b.vma)})` : ""}</span>
-        </li>
+      <ul aria-label="Chú giải" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0">
+        {item("ema_fast", "bg-market-ema-fast", `EMA${d.ema_periods[0]}`, fmtPrice(b.ema_fast))}
+        {item("ema_slow", "bg-market-ema-slow", `EMA${d.ema_periods[1]}`, fmtPrice(b.ema_slow))}
+        {item("sma_fast", "bg-ema-fast", `SMA${d.sma_periods[0]}`, fmtPrice(b.sma_fast))}
+        {item("sma_slow", "bg-ema-slow", `SMA${d.sma_periods[1]}`, fmtPrice(b.sma_slow))}
+        {item(null, "bg-vol", "KLGD", fmtVolume(b.v))}
+        {item("vma", "bg-event", `TB${d.volume_ma_period}`, `${fmtVolume(b.vma)}${b.vma ? ` (×${fmtRatio(b.v / b.vma)})` : ""}`)}
       </ul>
+    </div>
+  );
+}
+
+/** Nút Chỉ báo: danh sách bật tắt các đường trên biểu đồ (chỉ đổi phần vẽ, không đổi số liệu). */
+function IndicatorMenu({ d, off, toggle }: { d: MarketOverview; off: ReadonlySet<LineId>; toggle: (id: LineId) => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: Event) => {
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", close); };
+  }, [open]);
+  const items: { id: LineId; label: string; dot: string }[] = [
+    { id: "ema_fast", label: `EMA${d.ema_periods[0]}`, dot: "bg-market-ema-fast" },
+    { id: "ema_slow", label: `EMA${d.ema_periods[1]}`, dot: "bg-market-ema-slow" },
+    { id: "sma_fast", label: `SMA${d.sma_periods[0]}`, dot: "bg-ema-fast" },
+    { id: "sma_slow", label: `SMA${d.sma_periods[1]}`, dot: "bg-ema-slow" },
+    { id: "vma", label: `TB${d.volume_ma_period} khối lượng`, dot: "bg-event" },
+  ];
+  return (
+    <div ref={ref} className="relative">
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}
+        className={cx("inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium whitespace-nowrap transition-colors sm:h-9",
+          open ? "border-pos/50 bg-pos/10 text-fg" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg")}>
+        <SlidersHorizontal aria-hidden="true" className="size-4" />
+        Chỉ báo
+      </button>
+      {open && (
+        <div role="group" aria-label="Đường hiển thị trên biểu đồ"
+          className="absolute top-full right-0 z-20 mt-1.5 flex w-56 flex-col gap-0.5 rounded-xl border border-line-strong bg-raised p-1.5 shadow-2xl shadow-black/40">
+          {items.map((x) => (
+            <label key={x.id} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-fg hover:bg-surface">
+              <input type="checkbox" checked={!off.has(x.id)} onChange={() => toggle(x.id)} className="size-4 accent-pos" />
+              <Dot color={x.dot} />
+              {x.label}
+            </label>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -156,6 +209,10 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
   const [hover, setHover] = useState<number | null>(null);
   const theme = useTheme();   // đổi giao diện (#73): dựng lại biểu đồ với màu mới
   const [preset, setPreset] = useState<PresetId | null>("1y");
+  // Đường đang tắt ở nút Chỉ báo; series giữ trong ref để bật tắt mà không dựng lại biểu đồ
+  const [off, setOff] = useState<ReadonlySet<LineId>>(() => new Set());
+  const offRef = useRef(off);
+  const linesRef = useRef<Partial<Record<LineId, ISeriesApi<"Line">>>>({});
   const n = d.bars.length;
 
   useEffect(() => {
@@ -170,7 +227,7 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
       width: box.clientWidth,
       height: box.clientHeight,
       layout: {
-        background: { type: ColorType.Solid, color: color("surface") },
+        background: { type: ColorType.Solid, color: "transparent" },  // nền chuyển sắc của thẻ lộ ra
         textColor: color("muted"),
         fontFamily,
         fontSize: 11,
@@ -212,19 +269,26 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
       candles.attachPrimitive(new ReversalLine(d.trend.sma_fast, "Mốc đảo chiều", color("fg-2"), `11px ${fontFamily}`, color("surface")));
     }
 
-    const smaLine = (name: string, lineWidth: 1 | 2 = 2) => chart.addSeries(LineSeries, { color: color(name), lineWidth, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
-    smaLine("market-ema-fast", 1).setData(d.bars.flatMap((b) => (b.ema_fast != null ? [{ time: b.t as Time, value: b.ema_fast }] : [])));
-    smaLine("market-ema-slow", 1).setData(d.bars.flatMap((b) => (b.ema_slow != null ? [{ time: b.t as Time, value: b.ema_slow }] : [])));
-    smaLine("ema-fast").setData(d.bars.flatMap((b) => (b.sma_fast != null ? [{ time: b.t as Time, value: b.sma_fast }] : [])));
-    smaLine("ema-slow").setData(d.bars.flatMap((b) => (b.sma_slow != null ? [{ time: b.t as Time, value: b.sma_slow }] : [])));
+    const lines: Partial<Record<LineId, ISeriesApi<"Line">>> = {};
+    const smaLine = (id: Exclude<LineId, "vma">, name: string, lineWidth: 1 | 2 = 2) => {
+      const line = chart.addSeries(LineSeries, { color: color(name), lineWidth, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: !offRef.current.has(id) });
+      line.setData(d.bars.flatMap((b) => { const v = b[id]; return v != null ? [{ time: b.t as Time, value: v }] : []; }));
+      lines[id] = line;
+    };
+    smaLine("ema_fast", "market-ema-fast", 1);
+    smaLine("ema_slow", "market-ema-slow", 1);
+    smaLine("sma_fast", "ema-fast");
+    smaLine("sma_slow", "ema-slow");
 
     const volumeFormat = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
     const volume = chart.addSeries(HistogramSeries, { priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false }, 1);
     volume.setData(d.bars.map((b) => ({ time: b.t as Time, value: b.v, color: color(b.c >= b.o ? "pos-dim" : "neg-dim") })));
     volume.priceScale().applyOptions({ scaleMargins: { top: 0.14, bottom: STRIP_MARGIN } });
-    volume.attachPrimitive(new PaneLabel("Khối lượng", color("muted"), `12px ${fontFamily}`));
-    const volumeMa = chart.addSeries(LineSeries, { color: color("event"), lineWidth: 1, priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false }, 1);
+    volume.attachPrimitive(new PaneLabel("KLGD", color("muted"), `12px ${fontFamily}`));
+    const volumeMa = chart.addSeries(LineSeries, { color: color("event"), lineWidth: 1, priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: !offRef.current.has("vma") }, 1);
     volumeMa.setData(d.bars.flatMap((b) => (b.vma ? [{ time: b.t as Time, value: b.vma }] : [])));
+    lines.vma = volumeMa;
+    linesRef.current = lines;
 
     const trendColor = { uptrend: color("pos"), downtrend: color("neg"), sideways: color("vol") };
     volume.attachPrimitive(new StageStrip(
@@ -285,6 +349,14 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
     };
   }, [d, theme]);
 
+  function toggleLine(id: LineId) {
+    const next = new Set(off);
+    if (next.has(id)) next.delete(id); else next.add(id);
+    offRef.current = next;
+    setOff(next);
+    linesRef.current[id]?.applyOptions({ visible: !next.has(id) });
+  }
+
   function selectPreset(id: PresetId) {
     const span = presetSpan(id, d);
     gestureRef.current = false;
@@ -296,10 +368,15 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
   const label = `Biểu đồ nến ${d.symbol}, ${n} phiên, kèm EMA${d.ema_periods[0]}, EMA${d.ema_periods[1]}, SMA${d.sma_periods[0]}, SMA${d.sma_periods[1]}, khối lượng và dải xu hướng. Đóng cửa phiên cuối ${fmtPrice(d.close)}.`;
 
   return (
-    <Card labelledBy="market-chart-h" className="pb-4">
+    <section aria-labelledby="market-chart-h"
+      className="relative isolate flex min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Eyebrow id="market-chart-h">Biểu đồ ngày</Eyebrow>
-        <div role="group" aria-label="Khoảng thời gian hiển thị" className="grid grid-cols-5 gap-1 max-sm:w-full sm:flex">
+        <h2 id="market-chart-h" className="m-0 flex items-center gap-2.5 text-[15px] font-semibold">
+          <ChartCandlestick aria-hidden="true" className="size-5 text-pos" />
+          Biểu đồ ngày
+        </h2>
+        <div className="flex items-center gap-2 max-sm:w-full">
+        <div role="group" aria-label="Khoảng thời gian hiển thị" className="grid grid-cols-5 gap-1 max-sm:flex-1 sm:flex">
           {PRESETS.map((o) => (
             <button
               key={o.id}
@@ -307,18 +384,20 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
               aria-pressed={preset === o.id}
               onClick={() => selectPreset(o.id)}
               className={cx(
-                "h-11 cursor-pointer rounded-md border px-2.5 text-[13px] transition-colors sm:h-8",
-                preset === o.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted",
+                "h-11 cursor-pointer rounded-lg border px-2.5 text-[13px] transition-colors sm:h-9 sm:min-w-10",
+                preset === o.id ? "border-pos bg-pos/20 font-semibold text-pos-hover shadow-md shadow-pos/15" : "border-line-strong bg-sunken/60 text-fg-2 hover:border-muted",
               )}
             >
               {o.label}
             </button>
           ))}
         </div>
+        <IndicatorMenu d={d} off={off} toggle={toggleLine} />
+        </div>
       </div>
-      <Readout d={d} index={hover ?? n - 1} />
+      <Readout d={d} index={hover ?? n - 1} off={off} />
       <div ref={boxRef} role="img" aria-label={label} className="relative h-[420px] w-full overflow-hidden rounded-lg font-mono sm:h-[500px] wide:h-[560px]" />
       <StripLegend />
-    </Card>
+    </section>
   );
 }
