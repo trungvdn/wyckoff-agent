@@ -44,7 +44,7 @@ function NavItem({ href, active, icon, label, locked = false, subOpen = false, c
       aria-current={active ? "page" : undefined}
       data-nav-active={active ? "" : undefined}
       className={cx(
-        "group relative z-10 flex h-11 items-center justify-center gap-2 rounded-xl px-1 xl:border text-[13px] whitespace-nowrap max-[359px]:px-0 max-[359px]:text-xs transition-colors sm:px-3 sm:text-sm xl:justify-start menu-side:gap-3 menu-top:shrink-0 menu-top:px-4 xl:dock-collapsed:justify-center xl:dock-collapsed:px-0",
+        "group relative z-10 flex h-11 items-center justify-center gap-2 rounded-xl px-1 xl:border text-[13px] whitespace-nowrap max-[359px]:px-0 max-[359px]:text-xs transition-colors sm:px-3 sm:text-sm xl:justify-start menu-side:gap-3 menu-top:shrink-0 menu-top:px-3 xl:dock-collapsed:justify-center xl:dock-collapsed:px-0",
         // Nền mục đang chọn do khối sáng trượt (ActivePill) vẽ; trước khi khối sáng đo xong (lần vẽ đầu) thì tự tô
         active
           ? "border-pos/30 bg-pos/15 font-semibold text-pos-hover in-data-[pill=on]:border-transparent in-data-[pill=on]:bg-transparent"
@@ -162,7 +162,7 @@ export function Sidebar() {
         "menu-side:transition-[padding]", EASE,
         "menu-side:dock-collapsed:gap-2 menu-side:dock-collapsed:px-2.5",
         // Menu hàng trên cùng: hàng đầu (logo, tìm nhanh, nút, tài khoản) rồi hàng mục menu tràn hết bề ngang
-        "menu-top:w-full menu-top:flex-row menu-top:flex-wrap menu-top:items-center menu-top:gap-x-3 menu-top:gap-y-2 menu-top:border-b menu-top:bg-sunken/85 menu-top:px-6! menu-top:pt-3! menu-top:pb-0! menu-top:backdrop-blur-xl",
+        "menu-top:w-full menu-top:flex-row menu-top:items-center menu-top:gap-x-3 menu-top:gap-y-2 menu-top:border-b menu-top:bg-sunken/85 menu-top:flex-nowrap menu-top:px-6! menu-top:py-3! menu-top:backdrop-blur-xl",
       )}
     >
       <a
@@ -217,8 +217,8 @@ export function Sidebar() {
         aria-label="Trang"
         data-pill={pill.box?.shown ? "on" : undefined}
         className={cx("relative grid gap-1 menu-side:min-h-0 menu-side:max-w-none menu-side:flex-1 menu-side:flex-col menu-side:justify-start menu-side:gap-1.5 menu-side:flex menu-side:grid-cols-1 menu-side:dock-expanded:overflow-y-auto",
-          // Menu hàng trên cùng: các mục trên một hàng ngang, dưới hàng logo
-          "menu-top:order-5 menu-top:flex menu-top:max-w-none! menu-top:basis-full menu-top:gap-1 menu-top:overflow-x-auto menu-top:pb-2",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+          // Menu hàng trên cùng: các mục cùng một hàng với logo (ngay sau logo, chiếm phần giữa, tràn thì cuộn ngang)
+          "menu-top:flex menu-top:max-w-none! menu-top:min-w-0 menu-top:flex-1 menu-top:gap-1 menu-top:overflow-x-auto menu-top:[scrollbar-width:none]",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
       >
         <span
           aria-hidden="true"

@@ -78,10 +78,12 @@ export function TopbarRealAccount({ active }: { active: boolean }) {
           type="button"
           onClick={open}
           aria-haspopup="dialog"
-          className="hidden h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-pos/30 bg-pos/10 px-3.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos menu-top:order-2 menu-top:inline-flex"
+          title="Mở tài khoản thật"
+          // Menu cùng hàng với logo: dưới 1600px chỉ còn vương miện để mục menu đủ chỗ
+          className="hidden h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-pos/30 bg-pos/10 px-3.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos menu-top:order-2 menu-top:inline-flex max-[1599px]:menu-top:px-2.5"
         >
           <Crown aria-hidden="true" className="size-4 text-medal-gold" />
-          Mở tài khoản thật
+          <span className="max-[1599px]:sr-only">Mở tài khoản thật</span>
         </button>
       )}
     />
