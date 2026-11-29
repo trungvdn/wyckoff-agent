@@ -1,0 +1,117 @@
+[
+ {
+  "text": "Nhớ",
+  "startMs": 0,
+  "endMs": 255
+ },
+ {
+  "text": "rằng",
+  "startMs": 255,
+  "endMs": 510
+ },
+ {
+  "text": "P/E",
+  "startMs": 510,
+  "endMs": 765
+ },
+ {
+  "text": "dùng",
+  "startMs": 765,
+  "endMs": 1019
+ },
+ {
+  "text": "EPS",
+  "startMs": 1019,
+  "endMs": 1274
+ },
+ {
+  "text": "của",
+  "startMs": 1274,
+  "endMs": 1529
+ },
+ {
+  "text": "quá",
+  "startMs": 1529,
+  "endMs": 1784
+ },
+ {
+  "text": "khứ,",
+  "startMs": 1784,
+  "endMs": 2039
+ },
+ {
+  "text": "còn",
+  "startMs": 2418,
+  "endMs": 2611
+ },
+ {
+  "text": "giá",
+  "startMs": 2611,
+  "endMs": 2805
+ },
+ {
+  "text": "phản",
+  "startMs": 2805,
+  "endMs": 2998
+ },
+ {
+  "text": "ánh",
+  "startMs": 2998,
+  "endMs": 3191
+ },
+ {
+  "text": "kỳ",
+  "startMs": 3191,
+  "endMs": 3384
+ },
+ {
+  "text": "vọng",
+  "startMs": 3384,
+  "endMs": 3577
+ },
+ {
+  "text": "tương",
+  "startMs": 3577,
+  "endMs": 3771
+ },
+ {
+  "text": "lai.",
+  "startMs": 3771,
+  "endMs": 3964
+ },
+ {
+  "text": "Lợi",
+  "startMs": 4555,
+  "endMs": 4755
+ },
+ {
+  "text": "nhuận",
+  "startMs": 4755,
+  "endMs": 4955
+ },
+ {
+  "text": "đổi",
+  "startMs": 4955,
+  "endMs": 5155
+ },
+ {
+  "text": "thì",
+  "startMs": 5155,
+  "endMs": 5355
+ },
+ {
+  "text": "P/E",
+  "startMs": 5355,
+  "endMs": 5555
+ },
+ {
+  "text": "cũng",
+  "startMs": 5555,
+  "endMs": 5755
+ },
+ {
+  "text": "đổi.",
+  "startMs": 5755,
+  "endMs": 5956
+ }
+]

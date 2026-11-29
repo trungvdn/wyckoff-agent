@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "4-3",
+ "title": "Chỉ số P/E",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Cùng giá, đắt gấp đôi?"
+  },
+  {
+   "id": "scene2",
+   "title": "P/E là gì"
+  },
+  {
+   "id": "scene3",
+   "title": "P/E bằng mười"
+  },
+  {
+   "id": "scene4",
+   "title": "So cho đúng"
+  },
+  {
+   "id": "scene5",
+   "title": "Cao, thấp nghĩa là gì"
+  },
+  {
+   "id": "scene6",
+   "title": "Quá khứ và kỳ vọng"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: hai mã cùng ngành"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

@@ -1,0 +1,1 @@
+Ví dụ, bạn có một trăm triệu đồng. Dồn cả vào một mã, mã đó giảm ba mươi phần trăm thì mất ba mươi triệu. Chia đều cho năm mã ở năm ngành, một mã giảm ba mươi phần trăm, bạn chỉ mất sáu triệu, tức sáu phần trăm tổng vốn.

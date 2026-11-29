@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "3-2",
+ "title": "Khối lượng giao dịch",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Tăng giá có đáng tin?"
+  },
+  {
+   "id": "scene2",
+   "title": "Khối lượng là gì"
+  },
+  {
+   "id": "scene3",
+   "title": "Mỗi lần khớp có hai bên"
+  },
+  {
+   "id": "scene4",
+   "title": "Khối lượng lớn và nhỏ"
+  },
+  {
+   "id": "scene5",
+   "title": "So với chính mã đó"
+  },
+  {
+   "id": "scene6",
+   "title": "Thanh khoản"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: VN30 và UPCoM"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

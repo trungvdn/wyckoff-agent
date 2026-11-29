@@ -1,0 +1,1 @@
+VN-Index phản ánh biến động giá của các cổ phiếu niêm yết trên sàn HOSE. Cổ phiếu có vốn hóa lớn thì ảnh hưởng đến chỉ số nhiều hơn cổ phiếu nhỏ.

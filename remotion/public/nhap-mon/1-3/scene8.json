@@ -1,0 +1,92 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 220
+ },
+ {
+  "text": "hỏi",
+  "startMs": 220,
+  "endMs": 440
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 440,
+  "endMs": 659
+ },
+ {
+  "text": "sàn",
+  "startMs": 1095,
+  "endMs": 1314
+ },
+ {
+  "text": "nào",
+  "startMs": 1314,
+  "endMs": 1533
+ },
+ {
+  "text": "có",
+  "startMs": 1533,
+  "endMs": 1753
+ },
+ {
+  "text": "biên",
+  "startMs": 1753,
+  "endMs": 1972
+ },
+ {
+  "text": "độ",
+  "startMs": 1972,
+  "endMs": 2192
+ },
+ {
+  "text": "giá",
+  "startMs": 2192,
+  "endMs": 2411
+ },
+ {
+  "text": "ngày",
+  "startMs": 2411,
+  "endMs": 2631
+ },
+ {
+  "text": "rộng",
+  "startMs": 2631,
+  "endMs": 2850
+ },
+ {
+  "text": "nhất?",
+  "startMs": 2850,
+  "endMs": 3069
+ },
+ {
+  "text": "A,",
+  "startMs": 3685,
+  "endMs": 3872
+ },
+ {
+  "text": "HOSE.",
+  "startMs": 4075,
+  "endMs": 4432
+ },
+ {
+  "text": "B,",
+  "startMs": 4846,
+  "endMs": 5078
+ },
+ {
+  "text": "HNX.",
+  "startMs": 5276,
+  "endMs": 5733
+ },
+ {
+  "text": "C,",
+  "startMs": 6076,
+  "endMs": 6378
+ },
+ {
+  "text": "UPCoM.",
+  "startMs": 6629,
+  "endMs": 7003
+ }
+]

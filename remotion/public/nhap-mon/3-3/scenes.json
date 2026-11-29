@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "3-3",
+ "title": "Biểu đồ nến Nhật",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Một cây nến, cả một phiên"
+  },
+  {
+   "id": "scene2",
+   "title": "Bốn mức giá"
+  },
+  {
+   "id": "scene3",
+   "title": "Thân nến và bóng nến"
+  },
+  {
+   "id": "scene4",
+   "title": "Màu nến"
+  },
+  {
+   "id": "scene5",
+   "title": "Đọc nhanh một cây nến"
+  },
+  {
+   "id": "scene6",
+   "title": "Ví dụ: nến HPG"
+  },
+  {
+   "id": "scene7",
+   "title": "Nhiều nến thành xu hướng"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

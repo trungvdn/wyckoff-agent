@@ -15,7 +15,26 @@ import {
   calculatePaperTradingTutorialMetadata,
   paperTradingTutorialDefaultProps,
 } from "./compositions/PaperTradingTutorial";
+import { NhapMon11, nhapMon11DefaultProps } from "./compositions/NhapMon11";
+import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
+import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuong2";
+import { Bai31, Bai32, Bai33, Bai34 } from "./compositions/nhap-mon/Chuong3";
+import { Bai41, Bai42, Bai43, Bai44 } from "./compositions/nhap-mon/Chuong4";
+import { Bai51, Bai52, Bai53 } from "./compositions/nhap-mon/Chuong5";
+import { LESSON_VIDEO, LessonProps, calculateLessonMetadata } from "./lib/lesson";
 import { VIDEO } from "./theme";
+
+// Bài khóa Nhập môn từ 1.2: mã bài (thư mục public/nhap-mon/<mã>) và component.
+const NHAP_MON: [string, React.FC<LessonProps>][] = [
+  ["1-2", Bai12], ["1-3", Bai13], ["1-4", Bai14],
+  ["2-1", Bai21], ["2-2", Bai22], ["2-3", Bai23], ["2-4", Bai24], ["2-5", Bai25],
+  ["3-1", Bai31], ["3-2", Bai32], ["3-3", Bai33], ["3-4", Bai34],
+  ["4-1", Bai41], ["4-2", Bai42], ["4-3", Bai43], ["4-4", Bai44],
+  ["5-1", Bai51], ["5-2", Bai52], ["5-3", Bai53],
+];
+
+// Bài có thêm bản dọc 9:16 (thêm mã bài vào đây để dựng bản dọc).
+const NHAP_MON_DOC = NHAP_MON.filter(([lesson]) => ["4-1"].includes(lesson));
 
 // ID composition của Remotion chỉ nhận chữ, số và dấu "-", nên dùng Tap1-CoPhieuLaGi.
 export const RemotionRoot: React.FC = () => (
@@ -32,6 +51,48 @@ export const RemotionRoot: React.FC = () => (
       defaultProps={paperTradingTutorialDefaultProps}
       calculateMetadata={calculatePaperTradingTutorialMetadata}
     />
+  </Folder>
+  <Folder name="Khoa-hoc-Nhap-mon">
+    {/* Video ngang 1920x1080 cho tab Video của khóa học, cùng khổ với video khóa Wyckoff */}
+    <Composition
+      id="NhapMon-1-1"
+      component={NhapMon11}
+      width={LESSON_VIDEO.width}
+      height={LESSON_VIDEO.height}
+      fps={LESSON_VIDEO.fps}
+      durationInFrames={60 * LESSON_VIDEO.fps}
+      defaultProps={nhapMon11DefaultProps}
+      calculateMetadata={calculateLessonMetadata}
+    />
+    {NHAP_MON.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`NhapMon-${lesson}`}
+        component={component}
+        width={LESSON_VIDEO.width}
+        height={LESSON_VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `nhap-mon/${lesson}`, spec: null, scenes: null }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
+  </Folder>
+  <Folder name="Khoa-hoc-Nhap-mon-doc">
+    {/* Khổ dọc 9:16 cho mạng xã hội: cùng audio, kịch bản và cảnh với bản ngang, chỉ đổi bố cục */}
+    {NHAP_MON_DOC.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`NhapMon-${lesson}-doc`}
+        component={component}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `nhap-mon/${lesson}`, spec: null, scenes: null, vertical: true }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
   </Folder>
   <Folder name="Nhap-mon-chung-khoan">
     <Composition

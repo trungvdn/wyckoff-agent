@@ -1,0 +1,1 @@
+Ví dụ giả định, một cổ phiếu nhiều tháng dao động giữa hai mươi nghìn và hai mươi bốn nghìn đồng: ba lần giảm về gần hai mươi nghìn đều bật lên, ba lần tăng tới gần hai mươi bốn nghìn đều quay xuống. Nhưng nhớ rằng, hỗ trợ và kháng cự chỉ mô tả những gì đã xảy ra, không đảm bảo giá sẽ dội lại lần sau.

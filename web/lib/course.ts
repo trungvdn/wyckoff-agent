@@ -12,6 +12,10 @@ export type { CourseProgress } from "./types";
 /** Khóa học mà nhãn trên dashboard trỏ tới. */
 export const DASHBOARD_COURSE = "wyckoff";
 
+/** Khóa chỉ có Video, Bài đọc và Quiz (Nhập môn): không có tab Slide, mục lục không đếm thẻ. */
+const NO_SLIDE_COURSES = new Set(["nhap-mon"]);
+export const courseHasSlides = (courseId: string) => !NO_SLIDE_COURSES.has(courseId);
+
 const EMPTY: CourseProgress = { done: [], last: null, quiz: {} };
 const legacyKey = (courseId: string) => `wyckoff.course.${courseId}.v1`;
 

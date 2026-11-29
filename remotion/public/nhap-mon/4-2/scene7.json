@@ -1,0 +1,102 @@
+[
+ {
+  "text": "Giá",
+  "startMs": 0,
+  "endMs": 204
+ },
+ {
+  "text": "cổ",
+  "startMs": 204,
+  "endMs": 408
+ },
+ {
+  "text": "phiếu",
+  "startMs": 408,
+  "endMs": 613
+ },
+ {
+  "text": "Y",
+  "startMs": 613,
+  "endMs": 817
+ },
+ {
+  "text": "thấp",
+  "startMs": 817,
+  "endMs": 1021
+ },
+ {
+  "text": "hơn",
+  "startMs": 1021,
+  "endMs": 1225
+ },
+ {
+  "text": "năm",
+  "startMs": 1225,
+  "endMs": 1430
+ },
+ {
+  "text": "lần,",
+  "startMs": 1430,
+  "endMs": 1634
+ },
+ {
+  "text": "nhưng",
+  "startMs": 1919,
+  "endMs": 2105
+ },
+ {
+  "text": "thị",
+  "startMs": 2105,
+  "endMs": 2292
+ },
+ {
+  "text": "trường",
+  "startMs": 2292,
+  "endMs": 2478
+ },
+ {
+  "text": "đang",
+  "startMs": 2478,
+  "endMs": 2665
+ },
+ {
+  "text": "định",
+  "startMs": 2665,
+  "endMs": 2851
+ },
+ {
+  "text": "giá",
+  "startMs": 2851,
+  "endMs": 3037
+ },
+ {
+  "text": "Y",
+  "startMs": 3037,
+  "endMs": 3224
+ },
+ {
+  "text": "lớn",
+  "startMs": 3434,
+  "endMs": 3646
+ },
+ {
+  "text": "gấp",
+  "startMs": 3646,
+  "endMs": 3857
+ },
+ {
+  "text": "bốn",
+  "startMs": 3857,
+  "endMs": 4069
+ },
+ {
+  "text": "lần",
+  "startMs": 4069,
+  "endMs": 4281
+ },
+ {
+  "text": "X.",
+  "startMs": 4281,
+  "endMs": 4493
+ }
+]

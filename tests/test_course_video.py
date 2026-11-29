@@ -11,7 +11,8 @@ from wyckoff.course import BuildResult, CourseStore, load_chapters, save_slides
 from wyckoff.course_video import (DEFAULT_LEXICON_PATH, LEAD, SILENT, TAIL, VIDEO_VERSION, AzureSpeaker, EdgeSpeaker, Lexicon,
                                   audio_name, azure_ssml, concat_cmd, concat_list, cues, estimate_seconds,
                                   lesson_lexicon_digest, lexicon_stale, load_lexicon, load_video, make_manifest,
-                                  segment_cmd, slides_hash, split_sentences, timeline, to_vtt, video_paths)
+                                  make_scene_manifest, scene_cues, scene_timeline, segment_cmd, slides_hash,
+                                  split_sentences, timeline, to_vtt, video_paths)
 from wyckoff.web.app import Settings, create_app
 
 from tests.test_course import dirs, good_slides  # noqa: F401  (fixture dùng chung)
@@ -233,3 +234,46 @@ def test_api_video(dirs, pg_env):  # noqa: F811
     for bad in ("7-2", "7-99", "..%2F7-3"):
         assert c.get(f"/api/courses/wyckoff/{bad}/video.mp4").status_code == 404
     assert c.get("/api/courses/khong-co/7-3/video.mp4").status_code == 404
+
+
+def test_dong_thoi_gian_canh_lam_tron_frame_nhu_remotion():
+    """Mỗi cảnh làm tròn ra frame 30 fps rồi cộng dồn, kể cả khoảng chờ sau cảnh (đếm ngược câu hỏi)."""
+    spans = scene_timeline([8.25, 12.28, 12.69], [0, 3.5, 1.0])
+    # 247,5 frame làm tròn lên 248 như Math.round; 473,4 -> 473; 410,7 -> 411
+    assert spans == [(0.0, 8.267), (8.267, 24.033), (24.033, 37.733)]
+
+
+def test_phu_de_canh_theo_cau_tach_cau_dai_o_dau_phay():
+    def words(text: str, t0: int = 0) -> list[dict]:
+        return [{"text": w, "startMs": t0 + 300 * i, "endMs": t0 + 300 * i + 250} for i, w in enumerate(text.split())]
+
+    long = ("Chủ quán không đủ tiền, nên chia quán thành một nghìn phần bằng nhau, mỗi phần một triệu đồng, "
+            "rồi mời mọi người cùng góp.")
+    items = scene_cues([words("Câu một ngắn. Câu hai."), words(long)], [(0.0, 5.0), (5.0, 20.0)])
+    assert [x[2] for x in items[:2]] == ["Câu một ngắn.", "Câu hai."]
+    assert items[0][:2] == (0.0, 0.85) and items[2][0] == 5.0      # cảnh sau cộng giây bắt đầu của cảnh
+    rest = [x[2] for x in items[2:]]
+    assert " ".join(rest) == long and len(rest) > 1 and all(len(x.split()) <= 16 for x in rest)
+
+
+def test_video_theo_canh_hien_ca_khi_slide_theo_mau(dirs, pg_env):  # noqa: F811
+    """Khóa Nhập môn dùng slide theo mẫu: video Remotion (kind scenes) vẫn hiện, kèm tên cảnh; video theo slide thì không."""
+    src, out = dirs
+    p = video_paths(out, "7-2")
+    p.mp4.parent.mkdir(parents=True, exist_ok=True)
+    p.mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42" + b"\x00" * 64)
+    p.vtt.write_text("WEBVTT\n", encoding="utf-8")
+    spans = scene_timeline([5.0, 6.0], [0, 3.0])
+    p.manifest.write_text(json.dumps(make_scene_manifest("7-2", ["Mở đầu", "Câu hỏi nhanh"], spans, "Gemini Zephyr")),
+                          encoding="utf-8")
+    store = CourseStore(src, out)
+    info = store.lesson("7-2")
+    assert info["source"] == "template"
+    assert info["video"] == {"duration": 14.0, "voice": "Gemini Zephyr", "slides": [0.0, 5.0],
+                             "scenes": ["Mở đầu", "Câu hỏi nhanh"]}
+    assert store.video_file("7-2", "mp4") == p.mp4
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    assert c.get("/api/courses/wyckoff/7-2").json()["video"]["scenes"] == ["Mở đầu", "Câu hỏi nhanh"]
+    doc = json.loads(p.manifest.read_text(encoding="utf-8"))
+    p.manifest.write_text(json.dumps({**doc, "version": VIDEO_VERSION + 1}), encoding="utf-8")
+    assert store.lesson("7-2")["video"] is None

@@ -1,0 +1,1 @@
+Nhóm một là các mốc giá của ngày: giá tham chiếu, giá trần và giá sàn. Ba con số này cố định suốt phiên.

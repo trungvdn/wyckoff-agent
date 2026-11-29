@@ -1,0 +1,1 @@
+Nhóm hai là giá khớp: giá của lần khớp gần nhất, kèm mức tăng giảm so với tham chiếu. Đó chính là giá hiện tại mà báo chí thường nhắc.

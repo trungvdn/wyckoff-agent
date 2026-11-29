@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "1-3",
+ "title": "HOSE, HNX và UPCoM khác nhau thế nào",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Bảy hay mười lăm phần trăm"
+  },
+  {
+   "id": "scene2",
+   "title": "HOSE"
+  },
+  {
+   "id": "scene3",
+   "title": "HNX và UPCoM"
+  },
+  {
+   "id": "scene4",
+   "title": "Ba khu chợ"
+  },
+  {
+   "id": "scene5",
+   "title": "Biên độ giá mỗi ngày"
+  },
+  {
+   "id": "scene6",
+   "title": "Thanh khoản và sàn của mã"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: VCB, FPT, HPG, VNM"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "1-2",
+ "title": "Vì sao công ty phát hành cổ phiếu",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Tiền của bạn đi đâu?"
+  },
+  {
+   "id": "scene2",
+   "title": "Công ty cần vốn để lớn lên"
+  },
+  {
+   "id": "scene3",
+   "title": "Ba nguồn vốn"
+  },
+  {
+   "id": "scene4",
+   "title": "Vay nợ và cổ phiếu"
+  },
+  {
+   "id": "scene5",
+   "title": "IPO là gì"
+  },
+  {
+   "id": "scene6",
+   "title": "Sơ cấp và thứ cấp"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: mua HPG trên sàn"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

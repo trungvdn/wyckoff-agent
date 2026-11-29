@@ -1,0 +1,127 @@
+[
+ {
+  "text": "Lỗ",
+  "startMs": 0,
+  "endMs": 200
+ },
+ {
+  "text": "năm",
+  "startMs": 200,
+  "endMs": 401
+ },
+ {
+  "text": "mươi",
+  "startMs": 401,
+  "endMs": 601
+ },
+ {
+  "text": "phần",
+  "startMs": 601,
+  "endMs": 802
+ },
+ {
+  "text": "trăm",
+  "startMs": 802,
+  "endMs": 1002
+ },
+ {
+  "text": "thì",
+  "startMs": 1002,
+  "endMs": 1203
+ },
+ {
+  "text": "cần",
+  "startMs": 1203,
+  "endMs": 1403
+ },
+ {
+  "text": "lãi",
+  "startMs": 1403,
+  "endMs": 1603
+ },
+ {
+  "text": "bao",
+  "startMs": 1603,
+  "endMs": 1804
+ },
+ {
+  "text": "nhiêu",
+  "startMs": 1804,
+  "endMs": 2004
+ },
+ {
+  "text": "để",
+  "startMs": 2004,
+  "endMs": 2205
+ },
+ {
+  "text": "hòa",
+  "startMs": 2205,
+  "endMs": 2405
+ },
+ {
+  "text": "vốn?",
+  "startMs": 2405,
+  "endMs": 2606
+ },
+ {
+  "text": "Không",
+  "startMs": 3037,
+  "endMs": 3252
+ },
+ {
+  "text": "phải",
+  "startMs": 3252,
+  "endMs": 3467
+ },
+ {
+  "text": "năm",
+  "startMs": 3467,
+  "endMs": 3682
+ },
+ {
+  "text": "mươi",
+  "startMs": 3682,
+  "endMs": 3897
+ },
+ {
+  "text": "phần",
+  "startMs": 3897,
+  "endMs": 4112
+ },
+ {
+  "text": "trăm,",
+  "startMs": 4112,
+  "endMs": 4326
+ },
+ {
+  "text": "mà",
+  "startMs": 4567,
+  "endMs": 4768
+ },
+ {
+  "text": "là",
+  "startMs": 4768,
+  "endMs": 4969
+ },
+ {
+  "text": "một",
+  "startMs": 4969,
+  "endMs": 5169
+ },
+ {
+  "text": "trăm",
+  "startMs": 5169,
+  "endMs": 5370
+ },
+ {
+  "text": "phần",
+  "startMs": 5370,
+  "endMs": 5571
+ },
+ {
+  "text": "trăm.",
+  "startMs": 5571,
+  "endMs": 5772
+ }
+]

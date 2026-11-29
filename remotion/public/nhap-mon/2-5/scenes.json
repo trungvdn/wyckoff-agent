@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "2-5",
+ "title": "Lô giao dịch, bước giá và T+2",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Bị từ chối ngay"
+  },
+  {
+   "id": "scene2",
+   "title": "Lô một trăm cổ phiếu"
+  },
+  {
+   "id": "scene3",
+   "title": "Bước giá"
+  },
+  {
+   "id": "scene4",
+   "title": "Mức giá hợp lệ"
+  },
+  {
+   "id": "scene5",
+   "title": "T+2"
+  },
+  {
+   "id": "scene6",
+   "title": "Tiền tối thiểu cho một lô"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: mua thứ Hai, về thứ Tư"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

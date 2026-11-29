@@ -1,0 +1,1 @@
+LO là lệnh giới hạn: bạn chọn mức giá. Lệnh mua LO chỉ khớp ở giá bạn đặt hoặc thấp hơn, lệnh bán chỉ khớp ở giá bạn đặt hoặc cao hơn. Chưa ai khớp thì lệnh nằm chờ.

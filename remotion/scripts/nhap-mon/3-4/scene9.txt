@@ -1,0 +1,1 @@
+Đáp án đúng là C. Vùng giá đỡ lại khi giảm gọi là hỗ trợ. Giờ hãy mở trang một mã, xem vùng đi ngang mà phân tích đang vẽ, rồi tìm cạnh trên và cạnh dưới của nó nhé.

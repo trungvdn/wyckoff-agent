@@ -1,0 +1,1 @@
+Chốt lỗ: giá giảm tới mức nào thì bán, chấp nhận mình sai, ví dụ giảm tám phần trăm so với giá vốn. Chốt lãi: giá tăng tới mức nào thì bán một phần hoặc toàn bộ.

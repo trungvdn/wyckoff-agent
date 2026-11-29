@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "2-2",
+ "title": "Các phiên giao dịch trong ngày",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Đặt lệnh giờ nghỉ trưa"
+  },
+  {
+   "id": "scene2",
+   "title": "Một ngày chia nhiều phiên"
+  },
+  {
+   "id": "scene3",
+   "title": "Buổi sáng: ATO và liên tục"
+  },
+  {
+   "id": "scene4",
+   "title": "Buổi chiều và ATC"
+  },
+  {
+   "id": "scene5",
+   "title": "Chợ mở và đấu giá"
+  },
+  {
+   "id": "scene6",
+   "title": "Vì sao giá đóng cửa quan trọng"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: đặt lệnh VCB"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

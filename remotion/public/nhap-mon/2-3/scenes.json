@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "2-3",
+ "title": "Các loại lệnh: LO, ATO, ATC, MP",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Khớp ngay hay chờ cả ngày"
+  },
+  {
+   "id": "scene2",
+   "title": "Đặt lệnh là nói gì với sàn"
+  },
+  {
+   "id": "scene3",
+   "title": "Lệnh LO"
+  },
+  {
+   "id": "scene4",
+   "title": "ATO, ATC và MP"
+  },
+  {
+   "id": "scene5",
+   "title": "Kiểm soát giá hay chắc khớp"
+  },
+  {
+   "id": "scene6",
+   "title": "Kiểm tra trước khi gửi"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: mua FPT"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

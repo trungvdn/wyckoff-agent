@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, cx } from "@/components/ui/Card";
-import { recordProgress, useCourseProgress } from "@/lib/course";
+import { courseHasSlides, recordProgress, useCourseProgress } from "@/lib/course";
 import { COURSE_HREF, chapterQuizHref, chapterQuizKey, courseHref, lessonHref } from "@/lib/market";
 import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
@@ -44,11 +44,15 @@ function LessonLink({ courseId, to, dir }: { courseId: string; to: LessonRef | n
   );
 }
 
-/** Một bài học: trình chiếu slide (phím ← →), tab Video khi đã dựng (#37), tab Bài đọc hiện nguyên văn, tab Quiz khi bài có quiz (#45). */
+/**
+ * Một bài học: trình chiếu slide (phím ← →), tab Video khi đã dựng (#37), tab Bài đọc hiện nguyên văn, tab Quiz khi bài có quiz (#45).
+ * Khóa không có slide (`courseHasSlides`, Nhập môn) không có tab Slide, mở sẵn tab Video.
+ */
 export function LessonView({ lesson }: { lesson: CourseLesson }) {
-  const [tab, setTab] = useState<Tab>("slides");
-  const [index, setIndex] = useState(0);
   const courseId = lesson.course.id;
+  const showSlides = courseHasSlides(courseId);
+  const [tab, setTab] = useState<Tab>(showSlides ? "slides" : lesson.video ? "video" : "reading");
+  const [index, setIndex] = useState(0);
   const progress = useCourseProgress(courseId);
   const total = lesson.slides.length;
   const slide = lesson.slides[index];
@@ -94,7 +98,7 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
 
   return (
     <>
-      <SetStatus kind="ok" text={lesson.source === "llm" ? "Slide do AI soạn" : "Slide theo mẫu"} />
+      <SetStatus kind="ok" text={!showSlides ? (lesson.video ? "Có video bài giảng" : "Bài đọc") : lesson.source === "llm" ? "Slide do AI soạn" : "Slide theo mẫu"} />
       <main className="flex flex-col gap-4 sm:gap-5">
         <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
           <div className="min-w-0 flex-1">
@@ -108,7 +112,9 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
             <h1 className="m-0 mt-1 text-xl font-semibold text-fg sm:text-2xl">{label(lesson)}</h1>
           </div>
           <div role="tablist" aria-label="Cách xem" className="flex gap-2">
-            <button type="button" role="tab" aria-selected={tab === "slides"} onClick={() => setTab("slides")} className={tabClass(tab === "slides")}>Slide</button>
+            {showSlides && (
+              <button type="button" role="tab" aria-selected={tab === "slides"} onClick={() => setTab("slides")} className={tabClass(tab === "slides")}>Slide</button>
+            )}
             {lesson.video && (
               <button type="button" role="tab" aria-selected={tab === "video"} onClick={() => setTab("video")} className={tabClass(tab === "video")}>Video</button>
             )}

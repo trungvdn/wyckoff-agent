@@ -1,0 +1,1 @@
+Màu nến cho biết phiên đó tăng hay giảm. Ở Việt Nam, xanh thường là phiên tăng, đóng cửa cao hơn mở cửa. Đỏ là phiên giảm, đóng cửa thấp hơn mở cửa. Một số phần mềm đảo màu, nên hãy xem chú thích.

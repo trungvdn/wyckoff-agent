@@ -1,0 +1,17 @@
+{
+ "course": "nhap-mon",
+ "lesson": "1-1",
+ "title": "Cổ phiếu là gì",
+ "scenes": [
+  {"id": "scene1", "title": "Làm chủ một phần công ty lớn"},
+  {"id": "scene2", "title": "Quán cà phê chia 1.000 phần"},
+  {"id": "scene3", "title": "Cổ phiếu và cổ đông"},
+  {"id": "scene4", "title": "Hai cách hưởng lợi"},
+  {"id": "scene5", "title": "Quyền biểu quyết"},
+  {"id": "scene6", "title": "Không có lãi suất cố định"},
+  {"id": "scene7", "title": "Vì sao có thị trường chứng khoán"},
+  {"id": "scene8", "title": "Ví dụ: cổ đông FPT"},
+  {"id": "scene9", "title": "Câu hỏi nhanh", "padAfter": 3.5},
+  {"id": "scene10", "title": "Đáp án và việc nhỏ trên app", "padAfter": 1.0}
+ ]
+}

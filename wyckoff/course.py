@@ -832,7 +832,7 @@ class CourseStore:
                 "part": {"number": part.number, "title": part.title},
                 "siblings": [{"id": y.id, "number": y.number, "title": y.title} for y in part.lessons],
                 "slides": slides, "source": source, "summary": lesson_summary(x), "markdown": x.markdown, "quiz": len(quiz) if quiz else 0,
-                "video": load_video(self.slides_dir, x.id, slides) if source == "llm" else None,
+                "video": load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm"),
                 "prev": link(idx - 1), "next": link(idx + 1)}
 
     def video_file(self, lesson_id: str, kind: Literal["mp4", "vtt"]) -> Path:

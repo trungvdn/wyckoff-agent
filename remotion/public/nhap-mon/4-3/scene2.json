@@ -1,0 +1,127 @@
+[
+ {
+  "text": "P/E",
+  "startMs": 0,
+  "endMs": 221
+ },
+ {
+  "text": "bằng",
+  "startMs": 221,
+  "endMs": 442
+ },
+ {
+  "text": "giá",
+  "startMs": 442,
+  "endMs": 663
+ },
+ {
+  "text": "cổ",
+  "startMs": 663,
+  "endMs": 884
+ },
+ {
+  "text": "phiếu",
+  "startMs": 884,
+  "endMs": 1105
+ },
+ {
+  "text": "chia",
+  "startMs": 1105,
+  "endMs": 1326
+ },
+ {
+  "text": "cho",
+  "startMs": 1326,
+  "endMs": 1547
+ },
+ {
+  "text": "EPS.",
+  "startMs": 1547,
+  "endMs": 1768
+ },
+ {
+  "text": "Nó",
+  "startMs": 1768,
+  "endMs": 1989
+ },
+ {
+  "text": "cho",
+  "startMs": 1989,
+  "endMs": 2210
+ },
+ {
+  "text": "biết",
+  "startMs": 2210,
+  "endMs": 2431
+ },
+ {
+  "text": "thị",
+  "startMs": 2828,
+  "endMs": 3051
+ },
+ {
+  "text": "trường",
+  "startMs": 3051,
+  "endMs": 3275
+ },
+ {
+  "text": "đang",
+  "startMs": 3275,
+  "endMs": 3498
+ },
+ {
+  "text": "trả",
+  "startMs": 3498,
+  "endMs": 3721
+ },
+ {
+  "text": "bao",
+  "startMs": 3721,
+  "endMs": 3944
+ },
+ {
+  "text": "nhiêu",
+  "startMs": 3944,
+  "endMs": 4167
+ },
+ {
+  "text": "cho",
+  "startMs": 4167,
+  "endMs": 4390
+ },
+ {
+  "text": "mỗi",
+  "startMs": 4390,
+  "endMs": 4613
+ },
+ {
+  "text": "đồng",
+  "startMs": 4613,
+  "endMs": 4836
+ },
+ {
+  "text": "lợi",
+  "startMs": 4836,
+  "endMs": 5059
+ },
+ {
+  "text": "nhuận",
+  "startMs": 5059,
+  "endMs": 5282
+ },
+ {
+  "text": "của",
+  "startMs": 5282,
+  "endMs": 5505
+ },
+ {
+  "text": "doanh",
+  "startMs": 5505,
+  "endMs": 5728
+ },
+ {
+  "text": "nghiệp.",
+  "startMs": 5728,
+  "endMs": 5951
+ }
+]

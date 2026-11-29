@@ -6,7 +6,7 @@ import { ArrowRight, ChartCandlestick, CircleCheck, Clock } from "lucide-react";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
-import { useCourseProgress } from "@/lib/course";
+import { courseHasSlides, useCourseProgress } from "@/lib/course";
 import { fmtInt } from "@/lib/format";
 import { BILLING_HREF, COURSE_HREF, PAPER_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, QuizResultSummary } from "@/lib/types";
@@ -58,11 +58,11 @@ function QuizStatus({ result }: { result?: QuizResultSummary }) {
   );
 }
 
-/** "~3 phút · 4 thẻ": phút đọc do server ước tính, số thẻ là số slide của bài. */
-function LessonMeta({ minutes, slides }: { minutes: number; slides: number }) {
+/** "~3 phút · 4 thẻ": phút đọc do server ước tính, số thẻ là số slide của bài (`slides` null: khóa không có slide). */
+function LessonMeta({ minutes, slides }: { minutes: number; slides: number | null }) {
   return (
     <span className="inline-flex flex-none items-center gap-1 text-[13px] whitespace-nowrap text-muted">
-      <Clock size={13} aria-hidden="true" />~{fmtInt(minutes)} phút · {fmtInt(slides)} thẻ
+      <Clock size={13} aria-hidden="true" />~{fmtInt(minutes)} phút{slides !== null && <> · {fmtInt(slides)} thẻ</>}
     </span>
   );
 }
@@ -223,7 +223,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
                               </span>
                               <span className="flex flex-none flex-wrap items-center gap-2">
                                 {x.quiz > 0 && <QuizStatus result={progress.quiz[x.id]} />}
-                                <LessonMeta minutes={x.minutes} slides={x.slides} />
+                                <LessonMeta minutes={x.minutes} slides={courseHasSlides(outline.id) ? x.slides : null} />
                               </span>
                             </span>
                             {next && (

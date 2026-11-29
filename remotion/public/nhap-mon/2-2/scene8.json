@@ -1,0 +1,142 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 221
+ },
+ {
+  "text": "hỏi",
+  "startMs": 221,
+  "endMs": 442
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 442,
+  "endMs": 663
+ },
+ {
+  "text": "giá",
+  "startMs": 1264,
+  "endMs": 1454
+ },
+ {
+  "text": "đóng",
+  "startMs": 1454,
+  "endMs": 1645
+ },
+ {
+  "text": "cửa",
+  "startMs": 1645,
+  "endMs": 1835
+ },
+ {
+  "text": "trên",
+  "startMs": 1835,
+  "endMs": 2026
+ },
+ {
+  "text": "sàn",
+  "startMs": 2026,
+  "endMs": 2217
+ },
+ {
+  "text": "HOSE",
+  "startMs": 2217,
+  "endMs": 2407
+ },
+ {
+  "text": "được",
+  "startMs": 2407,
+  "endMs": 2598
+ },
+ {
+  "text": "xác",
+  "startMs": 2804,
+  "endMs": 3015
+ },
+ {
+  "text": "định",
+  "startMs": 3015,
+  "endMs": 3227
+ },
+ {
+  "text": "ở",
+  "startMs": 3227,
+  "endMs": 3439
+ },
+ {
+  "text": "phiên",
+  "startMs": 3439,
+  "endMs": 3650
+ },
+ {
+  "text": "nào?",
+  "startMs": 3650,
+  "endMs": 3862
+ },
+ {
+  "text": "A,",
+  "startMs": 4572,
+  "endMs": 4832
+ },
+ {
+  "text": "phiên",
+  "startMs": 5170,
+  "endMs": 5513
+ },
+ {
+  "text": "ATO.",
+  "startMs": 5513,
+  "endMs": 5856
+ },
+ {
+  "text": "B,",
+  "startMs": 6440,
+  "endMs": 6684
+ },
+ {
+  "text": "khớp",
+  "startMs": 7024,
+  "endMs": 7225
+ },
+ {
+  "text": "lệnh",
+  "startMs": 7225,
+  "endMs": 7425
+ },
+ {
+  "text": "liên",
+  "startMs": 7425,
+  "endMs": 7625
+ },
+ {
+  "text": "tục",
+  "startMs": 7625,
+  "endMs": 7825
+ },
+ {
+  "text": "buổi",
+  "startMs": 7825,
+  "endMs": 8026
+ },
+ {
+  "text": "sáng.",
+  "startMs": 8026,
+  "endMs": 8226
+ },
+ {
+  "text": "C,",
+  "startMs": 8777,
+  "endMs": 9115
+ },
+ {
+  "text": "phiên",
+  "startMs": 9410,
+  "endMs": 9764
+ },
+ {
+  "text": "ATC.",
+  "startMs": 9764,
+  "endMs": 10117
+ }
+]

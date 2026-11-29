@@ -1,0 +1,112 @@
+[
+ {
+  "text": "Đặt",
+  "startMs": 0,
+  "endMs": 252
+ },
+ {
+  "text": "lệnh",
+  "startMs": 252,
+  "endMs": 505
+ },
+ {
+  "text": "lúc",
+  "startMs": 505,
+  "endMs": 757
+ },
+ {
+  "text": "mười",
+  "startMs": 757,
+  "endMs": 1009
+ },
+ {
+  "text": "hai",
+  "startMs": 1009,
+  "endMs": 1261
+ },
+ {
+  "text": "giờ",
+  "startMs": 1261,
+  "endMs": 1514
+ },
+ {
+  "text": "trưa,",
+  "startMs": 1514,
+  "endMs": 1766
+ },
+ {
+  "text": "chờ",
+  "startMs": 2067,
+  "endMs": 2337
+ },
+ {
+  "text": "mãi",
+  "startMs": 2337,
+  "endMs": 2608
+ },
+ {
+  "text": "không",
+  "startMs": 2608,
+  "endMs": 2878
+ },
+ {
+  "text": "khớp.",
+  "startMs": 2878,
+  "endMs": 3148
+ },
+ {
+  "text": "Không",
+  "startMs": 3728,
+  "endMs": 3940
+ },
+ {
+  "text": "phải",
+  "startMs": 3940,
+  "endMs": 4151
+ },
+ {
+  "text": "lỗi",
+  "startMs": 4151,
+  "endMs": 4363
+ },
+ {
+  "text": "app",
+  "startMs": 4363,
+  "endMs": 4575
+ },
+ {
+  "text": "đâu,",
+  "startMs": 4575,
+  "endMs": 4786
+ },
+ {
+  "text": "mà",
+  "startMs": 5036,
+  "endMs": 5266
+ },
+ {
+  "text": "vì",
+  "startMs": 5266,
+  "endMs": 5496
+ },
+ {
+  "text": "sàn",
+  "startMs": 5496,
+  "endMs": 5727
+ },
+ {
+  "text": "đang",
+  "startMs": 5727,
+  "endMs": 5957
+ },
+ {
+  "text": "nghỉ",
+  "startMs": 5957,
+  "endMs": 6187
+ },
+ {
+  "text": "trưa.",
+  "startMs": 6187,
+  "endMs": 6418
+ }
+]

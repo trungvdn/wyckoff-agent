@@ -1,0 +1,1 @@
+Nhóm bốn là tổng kết trong ngày: tổng khối lượng khớp, giá cao nhất, giá thấp nhất, và có thể có lượng mua bán của nhà đầu tư nước ngoài.

@@ -1,0 +1,1 @@
+Câu hỏi nhanh: bạn muốn mua, và chỉ chấp nhận trả tối đa một mức giá do bạn chọn. Chọn lệnh nào? A, lệnh LO. B, lệnh ATC. C, lệnh MP.

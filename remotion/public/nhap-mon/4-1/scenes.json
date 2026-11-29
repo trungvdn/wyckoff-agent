@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "4-1",
+ "title": "Lợi nhuận và EPS",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Cổ phiếu của bạn làm ra bao nhiêu?"
+  },
+  {
+   "id": "scene2",
+   "title": "Từ doanh thu tới lợi nhuận"
+  },
+  {
+   "id": "scene3",
+   "title": "Doanh thu lớn vẫn có thể lỗ"
+  },
+  {
+   "id": "scene4",
+   "title": "EPS là gì"
+  },
+  {
+   "id": "scene5",
+   "title": "Ba điều khi đọc EPS"
+  },
+  {
+   "id": "scene6",
+   "title": "Thêm cổ phiếu, EPS giảm"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: một công ty trên HOSE"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

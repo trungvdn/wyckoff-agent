@@ -1,0 +1,1 @@
+Mỗi sáng, sàn đặt một mức giá mốc cho từng cổ phiếu, gọi là giá tham chiếu. Thông thường đó là giá đóng cửa của phiên trước.

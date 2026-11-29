@@ -1,0 +1,1 @@
+Thứ hai, điểm của chỉ số không phải là giá tiền. Nó chỉ có ý nghĩa khi so sánh với chính nó ở các thời điểm khác.

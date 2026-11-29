@@ -1,0 +1,157 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 231
+ },
+ {
+  "text": "hỏi",
+  "startMs": 231,
+  "endMs": 462
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 462,
+  "endMs": 692
+ },
+ {
+  "text": "bạn",
+  "startMs": 1110,
+  "endMs": 1330
+ },
+ {
+  "text": "muốn",
+  "startMs": 1330,
+  "endMs": 1550
+ },
+ {
+  "text": "mua,",
+  "startMs": 1550,
+  "endMs": 1770
+ },
+ {
+  "text": "và",
+  "startMs": 1962,
+  "endMs": 2149
+ },
+ {
+  "text": "chỉ",
+  "startMs": 2149,
+  "endMs": 2335
+ },
+ {
+  "text": "chấp",
+  "startMs": 2335,
+  "endMs": 2521
+ },
+ {
+  "text": "nhận",
+  "startMs": 2521,
+  "endMs": 2707
+ },
+ {
+  "text": "trả",
+  "startMs": 2707,
+  "endMs": 2894
+ },
+ {
+  "text": "tối",
+  "startMs": 2894,
+  "endMs": 3080
+ },
+ {
+  "text": "đa",
+  "startMs": 3080,
+  "endMs": 3266
+ },
+ {
+  "text": "một",
+  "startMs": 3266,
+  "endMs": 3452
+ },
+ {
+  "text": "mức",
+  "startMs": 3452,
+  "endMs": 3639
+ },
+ {
+  "text": "giá",
+  "startMs": 3639,
+  "endMs": 3825
+ },
+ {
+  "text": "do",
+  "startMs": 3825,
+  "endMs": 4011
+ },
+ {
+  "text": "bạn",
+  "startMs": 4011,
+  "endMs": 4197
+ },
+ {
+  "text": "chọn.",
+  "startMs": 4197,
+  "endMs": 4384
+ },
+ {
+  "text": "Chọn",
+  "startMs": 4701,
+  "endMs": 4903
+ },
+ {
+  "text": "lệnh",
+  "startMs": 4903,
+  "endMs": 5105
+ },
+ {
+  "text": "nào?",
+  "startMs": 5105,
+  "endMs": 5306
+ },
+ {
+  "text": "A,",
+  "startMs": 5889,
+  "endMs": 6168
+ },
+ {
+  "text": "lệnh",
+  "startMs": 6376,
+  "endMs": 6738
+ },
+ {
+  "text": "LO.",
+  "startMs": 6738,
+  "endMs": 7099
+ },
+ {
+  "text": "B,",
+  "startMs": 7561,
+  "endMs": 7833
+ },
+ {
+  "text": "lệnh",
+  "startMs": 8020,
+  "endMs": 8401
+ },
+ {
+  "text": "ATC.",
+  "startMs": 8401,
+  "endMs": 8782
+ },
+ {
+  "text": "C,",
+  "startMs": 9150,
+  "endMs": 9492
+ },
+ {
+  "text": "lệnh",
+  "startMs": 9730,
+  "endMs": 10026
+ },
+ {
+  "text": "MP.",
+  "startMs": 10026,
+  "endMs": 10322
+ }
+]

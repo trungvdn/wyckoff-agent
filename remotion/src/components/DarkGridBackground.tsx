@@ -1,5 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import { useLayout } from "../lib/layout";
 import { COLORS } from "../theme";
 
 type Props = {
@@ -10,8 +11,10 @@ type Props = {
 };
 
 /** Nền đen than, lưới chấm bi trắng 6% và vùng sáng mờ phía sau thẻ. */
-export const DarkGridBackground: React.FC<Props> = ({ glowColor = COLORS.accent, glowY = 52 }) => {
+export const DarkGridBackground: React.FC<Props> = ({ glowColor = COLORS.accent, glowY }) => {
   const frame = useCurrentFrame();
+  const { glow } = useLayout();
+  const y = glowY ?? glow.y;
   // Vùng sáng "thở" rất chậm để nền không đứng im tuyệt đối.
   const breathe = interpolate(Math.sin(frame / 45), [-1, 1], [0.1, 0.16]);
   const drift = (frame * 0.15) % 36;
@@ -27,7 +30,7 @@ export const DarkGridBackground: React.FC<Props> = ({ glowColor = COLORS.accent,
       />
       <AbsoluteFill
         style={{
-          background: `radial-gradient(ellipse 70% 30% at 50% ${glowY}%, ${hexToRgba(glowColor, breathe)}, transparent 70%)`,
+          background: `radial-gradient(ellipse ${glow.w}% ${glow.h}% at ${glow.x}% ${y}%, ${hexToRgba(glowColor, breathe)}, transparent 70%)`,
         }}
       />
       <AbsoluteFill

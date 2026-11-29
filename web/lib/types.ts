@@ -1275,8 +1275,10 @@ export interface LessonVideo {
   /** Giây */
   duration: number;
   voice: string;
-  /** Giây bắt đầu của từng slide, cùng thứ tự `slides` */
+  /** Giây bắt đầu của từng slide, cùng thứ tự `slides`; video theo cảnh: giây bắt đầu từng cảnh */
   slides: number[];
+  /** Video theo cảnh (khóa Nhập môn): tên từng cảnh, thay cho tên slide */
+  scenes?: string[];
 }
 
 export interface CourseLesson extends LessonRef {

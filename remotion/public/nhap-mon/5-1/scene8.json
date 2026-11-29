@@ -1,0 +1,172 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 200
+ },
+ {
+  "text": "hỏi",
+  "startMs": 200,
+  "endMs": 399
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 399,
+  "endMs": 599
+ },
+ {
+  "text": "đa",
+  "startMs": 1095,
+  "endMs": 1307
+ },
+ {
+  "text": "dạng",
+  "startMs": 1307,
+  "endMs": 1519
+ },
+ {
+  "text": "hóa",
+  "startMs": 1519,
+  "endMs": 1732
+ },
+ {
+  "text": "giúp",
+  "startMs": 1732,
+  "endMs": 1944
+ },
+ {
+  "text": "giảm",
+  "startMs": 1944,
+  "endMs": 2156
+ },
+ {
+  "text": "loại",
+  "startMs": 2156,
+  "endMs": 2369
+ },
+ {
+  "text": "rủi",
+  "startMs": 2369,
+  "endMs": 2581
+ },
+ {
+  "text": "ro",
+  "startMs": 2581,
+  "endMs": 2793
+ },
+ {
+  "text": "nào?",
+  "startMs": 2793,
+  "endMs": 3006
+ },
+ {
+  "text": "A,",
+  "startMs": 3513,
+  "endMs": 3722
+ },
+ {
+  "text": "rủi",
+  "startMs": 4092,
+  "endMs": 4287
+ },
+ {
+  "text": "ro",
+  "startMs": 4287,
+  "endMs": 4483
+ },
+ {
+  "text": "chung",
+  "startMs": 4483,
+  "endMs": 4678
+ },
+ {
+  "text": "khi",
+  "startMs": 4678,
+  "endMs": 4874
+ },
+ {
+  "text": "cả",
+  "startMs": 4874,
+  "endMs": 5069
+ },
+ {
+  "text": "thị",
+  "startMs": 5069,
+  "endMs": 5265
+ },
+ {
+  "text": "trường",
+  "startMs": 5265,
+  "endMs": 5461
+ },
+ {
+  "text": "giảm.",
+  "startMs": 5461,
+  "endMs": 5656
+ },
+ {
+  "text": "B,",
+  "startMs": 6274,
+  "endMs": 6524
+ },
+ {
+  "text": "rủi",
+  "startMs": 6829,
+  "endMs": 7007
+ },
+ {
+  "text": "ro",
+  "startMs": 7007,
+  "endMs": 7185
+ },
+ {
+  "text": "riêng",
+  "startMs": 7185,
+  "endMs": 7363
+ },
+ {
+  "text": "của",
+  "startMs": 7363,
+  "endMs": 7541
+ },
+ {
+  "text": "từng",
+  "startMs": 7541,
+  "endMs": 7719
+ },
+ {
+  "text": "doanh",
+  "startMs": 7719,
+  "endMs": 7897
+ },
+ {
+  "text": "nghiệp.",
+  "startMs": 7897,
+  "endMs": 8075
+ },
+ {
+  "text": "C,",
+  "startMs": 8630,
+  "endMs": 8936
+ },
+ {
+  "text": "mọi",
+  "startMs": 9253,
+  "endMs": 9447
+ },
+ {
+  "text": "loại",
+  "startMs": 9447,
+  "endMs": 9641
+ },
+ {
+  "text": "rủi",
+  "startMs": 9641,
+  "endMs": 9834
+ },
+ {
+  "text": "ro.",
+  "startMs": 9834,
+  "endMs": 10028
+ }
+]

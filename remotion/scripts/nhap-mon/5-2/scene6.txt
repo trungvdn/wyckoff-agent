@@ -1,0 +1,1 @@
+Hãy ghi lại lý do mua và lý do bán của mỗi lệnh. Sau vài chục lệnh, nhật ký cho bạn biết mình hay sai ở đâu.

@@ -1,0 +1,162 @@
+[
+ {
+  "text": "Cổ",
+  "startMs": 0,
+  "endMs": 201
+ },
+ {
+  "text": "phiếu",
+  "startMs": 201,
+  "endMs": 402
+ },
+ {
+  "text": "giá",
+  "startMs": 402,
+  "endMs": 603
+ },
+ {
+  "text": "một",
+  "startMs": 603,
+  "endMs": 803
+ },
+ {
+  "text": "trăm",
+  "startMs": 803,
+  "endMs": 1004
+ },
+ {
+  "text": "nghìn",
+  "startMs": 1004,
+  "endMs": 1205
+ },
+ {
+  "text": "đồng",
+  "startMs": 1205,
+  "endMs": 1406
+ },
+ {
+  "text": "chắc",
+  "startMs": 1657,
+  "endMs": 1838
+ },
+ {
+  "text": "thuộc",
+  "startMs": 1838,
+  "endMs": 2018
+ },
+ {
+  "text": "công",
+  "startMs": 2018,
+  "endMs": 2199
+ },
+ {
+  "text": "ty",
+  "startMs": 2199,
+  "endMs": 2379
+ },
+ {
+  "text": "lớn",
+  "startMs": 2379,
+  "endMs": 2560
+ },
+ {
+  "text": "hơn",
+  "startMs": 2560,
+  "endMs": 2740
+ },
+ {
+  "text": "cổ",
+  "startMs": 2740,
+  "endMs": 2921
+ },
+ {
+  "text": "phiếu",
+  "startMs": 2921,
+  "endMs": 3101
+ },
+ {
+  "text": "giá",
+  "startMs": 3101,
+  "endMs": 3282
+ },
+ {
+  "text": "hai",
+  "startMs": 3282,
+  "endMs": 3462
+ },
+ {
+  "text": "mươi",
+  "startMs": 3462,
+  "endMs": 3643
+ },
+ {
+  "text": "nghìn?",
+  "startMs": 3643,
+  "endMs": 3823
+ },
+ {
+  "text": "Chưa",
+  "startMs": 4468,
+  "endMs": 4725
+ },
+ {
+  "text": "chắc.",
+  "startMs": 4725,
+  "endMs": 4982
+ },
+ {
+  "text": "Giá",
+  "startMs": 5680,
+  "endMs": 5866
+ },
+ {
+  "text": "một",
+  "startMs": 5866,
+  "endMs": 6053
+ },
+ {
+  "text": "cổ",
+  "startMs": 6053,
+  "endMs": 6239
+ },
+ {
+  "text": "phiếu",
+  "startMs": 6239,
+  "endMs": 6425
+ },
+ {
+  "text": "không",
+  "startMs": 6425,
+  "endMs": 6612
+ },
+ {
+  "text": "cho",
+  "startMs": 6612,
+  "endMs": 6798
+ },
+ {
+  "text": "biết",
+  "startMs": 6798,
+  "endMs": 6984
+ },
+ {
+  "text": "quy",
+  "startMs": 6984,
+  "endMs": 7171
+ },
+ {
+  "text": "mô",
+  "startMs": 7171,
+  "endMs": 7357
+ },
+ {
+  "text": "doanh",
+  "startMs": 7357,
+  "endMs": 7544
+ },
+ {
+  "text": "nghiệp.",
+  "startMs": 7544,
+  "endMs": 7730
+ }
+]

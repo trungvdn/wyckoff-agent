@@ -1,0 +1,1 @@
+Ví dụ, FPT trên HOSE đóng cửa hôm qua ở một trăm nghìn đồng. Hôm nay giá tham chiếu là một trăm nghìn, giá trần một trăm lẻ bảy nghìn, giá sàn chín mươi ba nghìn. Lệnh mua cao hơn giá trần sẽ không được sàn nhận.

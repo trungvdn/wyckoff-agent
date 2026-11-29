@@ -1,0 +1,1 @@
+ATO là lệnh khớp ở phiên mở cửa, theo giá mở cửa. ATC là lệnh khớp ở phiên đóng cửa, theo giá đóng cửa. Còn MP là lệnh thị trường, khớp ngay ở giá tốt nhất đang có trong phiên liên tục.

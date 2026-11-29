@@ -1,6 +1,6 @@
 import React from "react";
 import { AbsoluteFill, Sequence, interpolate, useCurrentFrame } from "remotion";
-import { LAYOUT } from "../theme";
+import { useLayout } from "../lib/layout";
 
 type Props = {
   from: number;
@@ -28,6 +28,7 @@ const BeatBody: React.FC<{ duration: number; holdEnd: boolean; children: React.R
   children,
 }) => {
   const frame = useCurrentFrame();
+  const { stage } = useLayout();
   const exit = holdEnd
     ? 0
     : interpolate(frame, [duration - 8, duration], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
@@ -36,10 +37,10 @@ const BeatBody: React.FC<{ duration: number; holdEnd: boolean; children: React.R
       <div
         style={{
           position: "absolute",
-          top: LAYOUT.stageTop,
-          left: LAYOUT.sideGutter,
-          right: LAYOUT.sideGutter,
-          height: LAYOUT.stageHeight,
+          top: stage.top,
+          left: stage.left,
+          width: stage.width,
+          height: stage.height,
           display: "flex",
           flexDirection: "column",
           justifyContent: "center",

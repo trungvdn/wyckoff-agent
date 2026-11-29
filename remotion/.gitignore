@@ -5,3 +5,5 @@ public/*.wav
 public/audio/*.mp3
 public/audio/*.wav
 public/raw-demo.webm
+public/nhap-mon/**/*.mp3
+public/nhap-mon/**/*.wav

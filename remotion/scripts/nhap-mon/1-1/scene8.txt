@@ -1,0 +1,1 @@
+Lấy ví dụ FPT, công ty công nghệ có cổ phiếu giao dịch trên sàn HOSE. Giả sử bạn mua một trăm cổ phiếu FPT, bạn trở thành cổ đông của FPT với phần sở hữu rất nhỏ. Mỗi năm công ty có thể trả cổ tức bằng tiền mặt hoặc bằng cổ phiếu, còn giá trên bảng điện thay đổi từng ngày theo cung cầu.

@@ -1,0 +1,1 @@
+Trong ngày, giá chỉ được dao động trong một biên quanh mốc đó. Giá trần là mức cao nhất được phép, giá sàn là mức thấp nhất được phép.
