@@ -113,6 +113,7 @@ python scripts/sync_course.py --host user@server --no-video    # chỉ sửa sli
 
 - Trên server, nội dung nằm ở `/opt/wyckoff-agent/data/course/docs` và `.../slides` (`--remote-dir` để đổi). Container `api` mount `data/course` chỉ đọc và đặt `WYCKOFF_COURSE_DIR`, `WYCKOFF_COURSE_SLIDES_DIR` trỏ vào hai thư mục con.
 - Khóa Nhập môn chứng khoán (#92): `docs/intro/` (có trong repo, không có trong image) lên `data/course/intro`, `data/course/nhap-mon/` lên `data/course/slides/nhap-mon`; `docker-compose.azure.yml` đặt `WYCKOFF_INTRO_DIR=/data/course/intro`, nên lần đầu cần `git pull` trên VM rồi `dc up -d api` để container nhận biến mới.
+- Khóa Phân tích cơ bản doanh nghiệp (#93): `docs/fundamental/` lên `data/course/fundamental`, `data/course/co-ban/` lên `data/course/slides/co-ban`; `docker-compose.azure.yml` đặt `WYCKOFF_FUNDAMENTAL_DIR=/data/course/fundamental`, lần đầu cũng cần `git pull` rồi `dc up -d api`.
 - Server giải nén vào thư mục tạm rồi thay `docs/` và `slides/` bằng `mv`, nên không cần khởi động lại container. File đã xóa trên máy cá nhân cũng mất trên server.
 - Chỉ gửi đúng file khóa học dùng: `chapter-*.md`, slide `*.json`, `quiz/*.json`, `exercises.json`, video `<mã bài>.mp4|vtt|json`. File thử giọng (`1-1.edge.mp4`) và thư mục làm việc `video/.work` ở lại máy cá nhân.
 - Chạy lần đầu **trước** `docker compose up`. Nếu Docker khởi động trước, nó tự tạo `data/course` với chủ sở hữu root và script không ghi được: chạy `sudo rm -rf /opt/wyckoff-agent/data/course` rồi đồng bộ lại.

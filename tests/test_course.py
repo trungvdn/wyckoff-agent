@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -255,7 +256,8 @@ def test_store_reloads_when_source_changes(dirs):
 def test_api_course(dirs, pg_env):
     src, out = dirs
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out),
-                                       intro_dir=str(out.parent / "none-intro"))))
+                                       intro_dir=str(out.parent / "none-intro"),
+                                       fundamental_dir=str(out.parent / "none-fund"))))
     listing = c.get("/api/courses").json()
     assert [(x["id"], x["chapters"], x["total_lessons"]) for x in listing] == [("wyckoff", 2, 6)]
     outline = c.get("/api/courses/wyckoff").json()
@@ -274,7 +276,8 @@ def test_api_course(dirs, pg_env):
 def test_api_course_without_material(tmp_path, pg_env):
     """Chưa có tài liệu (máy mới, CI): danh sách và mục lục rỗng chứ không lỗi."""
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
-                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(tmp_path / "none-intro"))))
+                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(tmp_path / "none-intro"),
+                                       fundamental_dir=str(tmp_path / "none-fund"))))
     assert c.get("/api/courses").json() == []
     outline = c.get("/api/courses/wyckoff").json()
     assert outline["chapters"] == [] and outline["total_lessons"] == 0
@@ -305,13 +308,44 @@ def test_intro_course_separate_slides_and_free(tmp_path, pg_env):
     intro.mkdir()
     (intro / "chapter-01-thi-truong.md").write_text(INTRO_LESSON, encoding="utf-8")
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
-                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(intro))))
+                                       course_slides_dir=str(tmp_path / "slides"), intro_dir=str(intro),
+                                       fundamental_dir=str(tmp_path / "none-fund"))))
     assert [(x["id"], x["total_lessons"]) for x in c.get("/api/courses").json()] == [("nhap-mon", 1)]
     outline = c.get("/api/courses/nhap-mon").json()
     assert outline["title"] == "Nhập môn chứng khoán" and outline["chapters"][0]["locked"] is False
     lesson = c.get("/api/courses/nhap-mon/1-1").json()
     assert lesson["title"] == "Cổ phiếu là gì" and lesson["course"]["id"] == "nhap-mon"
     assert c.get("/api/courses/wyckoff/1-1").status_code == 404     # không lẫn bài với khóa Wyckoff
+
+
+def test_fundamental_course_docs_in_repo():
+    """Khóa Phân tích cơ bản doanh nghiệp: tài liệu commit ở docs/fundamental, tách đúng 24 bài, mỗi bài đủ ba mục 3-1-1."""
+    root = Path(__file__).resolve().parents[1] / "docs" / "fundamental"
+    store = CourseStore(root, root / "none", "co-ban")
+    outline = store.outline()
+    counts = [sum(len(p["lessons"]) for p in ch["parts"]) for ch in outline["chapters"]]
+    assert counts == [4, 5, 4, 3, 5, 3] and outline["total_lessons"] == 24
+    for ch in outline["chapters"]:
+        for part in ch["parts"]:
+            for x in part["lessons"]:
+                text = store.lesson(x["id"])["markdown"]
+                for h in ("### Khái niệm", "### Ví dụ Việt Nam", "### Tương tác"):
+                    assert h in text, (x["id"], h)
+
+
+def test_fundamental_course_free_and_separate(tmp_path, pg_env):
+    """Khóa co-ban mở cho mọi tài khoản và có thư mục quiz riêng, không lẫn bài với khóa khác."""
+    fund = tmp_path / "fund"
+    fund.mkdir()
+    (fund / "chapter-01-hieu-doanh-nghiep.md").write_text(INTRO_LESSON, encoding="utf-8")
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
+                                       course_slides_dir=str(tmp_path / "slides"),
+                                       intro_dir=str(tmp_path / "none-intro"), fundamental_dir=str(fund))))
+    assert [x["id"] for x in c.get("/api/courses").json()] == ["co-ban"]
+    outline = c.get("/api/courses/co-ban").json()
+    assert outline["title"] == "Phân tích cơ bản doanh nghiệp" and outline["chapters"][0]["locked"] is False
+    assert c.get("/api/courses/co-ban/1-1").json()["course"]["id"] == "co-ban"
+    assert c.get("/api/courses/nhap-mon/1-1").status_code == 404
 
 
 # ------------------------------------------------------------------ liên kết dashboard và tiến độ ở server (#45)

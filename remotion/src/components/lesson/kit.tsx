@@ -109,8 +109,12 @@ export const Row: React.FC<{ children: React.ReactNode; gap?: number }> = ({ chi
 );
 
 /** Tạo component bài học từ bảng cảnh. */
-export const lessonComponent = (number: string, renderers: Record<string, SceneRenderer>): React.FC<LessonProps> => {
-  const C: React.FC<LessonProps> = (props) => <LessonVideo {...props} badge={`Nhập môn chứng khoán · Bài ${number}`} renderers={renderers} />;
+export const lessonComponent = (
+  number: string,
+  renderers: Record<string, SceneRenderer>,
+  courseLabel = "Nhập môn chứng khoán",
+): React.FC<LessonProps> => {
+  const C: React.FC<LessonProps> = (props) => <LessonVideo {...props} badge={`${courseLabel} · Bài ${number}`} renderers={renderers} />;
   return C;
 };
 

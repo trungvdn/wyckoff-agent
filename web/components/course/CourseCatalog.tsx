@@ -13,11 +13,6 @@ import { CourseCover, type CoverKind } from "./CourseCovers";
 /** Khóa đang biên soạn: chỉ hiện thẻ "Sắp ra mắt", chưa có mục lục hay bài học. */
 const COMING_SOON: { id: CoverKind; title: string; description: string }[] = [
   {
-    id: "co-ban",
-    title: "Phân tích cơ bản doanh nghiệp",
-    description: "Đọc báo cáo tài chính, doanh thu, lợi nhuận, dòng tiền, các chỉ số định giá P/E, P/B, ROE và cách so sánh doanh nghiệp cùng ngành.",
-  },
-  {
     id: "ky-thuat",
     title: "Phân tích kỹ thuật",
     description: "Xu hướng, hỗ trợ và kháng cự, mô hình giá, đường trung bình, RSI, MACD và cách kết hợp chỉ báo với khối lượng.",

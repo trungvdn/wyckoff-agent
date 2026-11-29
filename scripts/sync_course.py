@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 # Video, phụ đề và manifest của một bài: `<mã bài>.mp4|vtt|json`, mã bài như 1-1, 2-p1 (wyckoff/course_video.py)
 VIDEO_FILE = re.compile(r"^\d+-[0-9a-z]+\.(mp4|vtt|json)$")
 INTRO = "nhap-mon"    # mã khóa Nhập môn chứng khoán (wyckoff/course.py::COURSES), slide ở <slides>/nhap-mon
+FUNDAMENTAL = "co-ban"    # mã khóa Phân tích cơ bản doanh nghiệp, quiz ở <slides>/co-ban
 
 
 @dataclass(frozen=True)
@@ -50,7 +51,8 @@ def _slides(slides_dir: Path, prefix: str, *, video: bool) -> list[Item]:
     return items
 
 
-def collect(docs_dir: Path, slides_dir: Path, *, video: bool = True, intro_dir: Path | None = None) -> list[Item]:
+def collect(docs_dir: Path, slides_dir: Path, *, video: bool = True, intro_dir: Path | None = None,
+            fundamental_dir: Path | None = None) -> list[Item]:
     """Các file sẽ gửi, theo đúng cách API đọc (wyckoff/course.py, wyckoff/course_video.py). Khóa Nhập môn
     (`nhap-mon`): tài liệu `intro_dir` vào `intro/`, slide, quiz ở `<slides_dir>/nhap-mon` vào `slides/nhap-mon/`."""
     items = [Item(p, f"docs/{p.name}") for p in sorted(docs_dir.glob("chapter-*.md")) if p.is_file()]
@@ -58,6 +60,9 @@ def collect(docs_dir: Path, slides_dir: Path, *, video: bool = True, intro_dir: 
     if intro_dir is not None:
         items += [Item(p, f"intro/{p.name}") for p in sorted(intro_dir.glob("chapter-*.md")) if p.is_file()]
         items += _slides(slides_dir / INTRO, f"slides/{INTRO}", video=video)
+    if fundamental_dir is not None:
+        items += [Item(p, f"fundamental/{p.name}") for p in sorted(fundamental_dir.glob("chapter-*.md")) if p.is_file()]
+        items += _slides(slides_dir / FUNDAMENTAL, f"slides/{FUNDAMENTAL}", video=video)
     return items
 
 
@@ -83,12 +88,12 @@ def remote_script(remote_dir: str, *, keep_video: bool) -> str:
     """Lệnh shell chạy trên server: giải nén vào thư mục tạm cùng ổ đĩa rồi thay docs/, slides/ bằng mv."""
     target = shlex.quote(remote_dir)
     keep = "".join(f'if [ -d {v} ]; then rm -rf "$tmp/{v}"; mkdir -p "$tmp/{v}"; rmdir "$tmp/{v}"; '
-                   f'cp -al {v} "$tmp/{v}"; fi; ' for v in ("slides/video", f"slides/{INTRO}/video")) if keep_video else ""
+                   f'cp -al {v} "$tmp/{v}"; fi; ' for v in ("slides/video", f"slides/{INTRO}/video", f"slides/{FUNDAMENTAL}/video")) if keep_video else ""
     return (f"set -e; mkdir -p {target}; cd {target}; "
             "tmp=$(mktemp -d .incoming.XXXXXX); trap 'rm -rf \"$tmp\"' EXIT; "
             'tar xzf - -C "$tmp"; '
             + keep +
-            'for d in docs slides intro; do '
+            'for d in docs slides intro fundamental; do '
             'if [ -e "$tmp/$d" ]; then if [ -e "$d" ]; then mv "$d" "$tmp/$d.old"; fi; mv "$tmp/$d" "$d"; fi; '
             "done")
 
@@ -130,13 +135,16 @@ def main() -> int:
     p.add_argument("--slides-dir", default=str(ROOT / "data" / "course"))
     p.add_argument("--intro-dir", default=str(ROOT / "docs" / "intro"),
                    help="tài liệu khóa Nhập môn chứng khoán (slide, quiz ở <slides-dir>/nhap-mon)")
+    p.add_argument("--fundamental-dir", default=str(ROOT / "docs" / "fundamental"),
+                   help="tài liệu khóa Phân tích cơ bản doanh nghiệp (quiz ở <slides-dir>/co-ban)")
     p.add_argument("--no-video", action="store_true", help="không gửi video, giữ video đang có trên server")
     p.add_argument("--dry-run", action="store_true", help="chỉ liệt kê, không gửi")
     args = p.parse_args()
     if not args.dry_run and not args.host:
         p.error("cần --host, hoặc dùng --dry-run")
 
-    items = collect(Path(args.docs_dir), Path(args.slides_dir), video=not args.no_video, intro_dir=Path(args.intro_dir))
+    items = collect(Path(args.docs_dir), Path(args.slides_dir), video=not args.no_video, intro_dir=Path(args.intro_dir),
+                    fundamental_dir=Path(args.fundamental_dir))
     if not any(i.arcname.startswith("docs/") for i in items):
         print(f"Không thấy chapter-*.md trong {args.docs_dir}: dừng để không xóa tài liệu trên server.", file=sys.stderr)
         return 1

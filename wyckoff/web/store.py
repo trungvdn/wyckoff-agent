@@ -69,6 +69,8 @@ class Settings:
     course_slides_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_COURSE_SLIDES_DIR", "data/course"))
     # Khóa Nhập môn chứng khoán (micro-learning): tài liệu commit được; slide, quiz ở <course_slides_dir>/nhap-mon
     intro_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_INTRO_DIR", "docs/intro"))
+    # Khóa Phân tích cơ bản doanh nghiệp (micro-learning): tài liệu commit được; quiz ở <course_slides_dir>/co-ban
+    fundamental_dir: str = field(default_factory=lambda: os.environ.get("WYCKOFF_FUNDAMENTAL_DIR", "docs/fundamental"))
     ttl_s: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_TTL_S", "300")))
     default_symbol: str = field(default_factory=lambda: os.environ.get("WYCKOFF_DEFAULT_SYMBOL", "HPG"))
     # Đăng nhập (wyckoff/web/auth.py). Để trống cả hai: không bật đăng nhập, chỉ dùng khi lắng nghe 127.0.0.1

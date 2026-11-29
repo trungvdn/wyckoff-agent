@@ -89,6 +89,6 @@ def test_lenh_tren_server_thay_bang_mv_va_giu_video_khi_can():
     assert 'mv "$tmp/$d" "$d"' in full and "cp -al" not in full
     keep = sync_course.remote_script("/srv/course", keep_video=True)
     assert 'cp -al slides/video "$tmp/slides/video"' in keep
-    assert keep.index("cp -al") < keep.index("for d in docs slides intro")
+    assert keep.index("cp -al") < keep.index("for d in docs slides intro fundamental")
     assert 'cp -al slides/nhap-mon/video "$tmp/slides/nhap-mon/video"' in keep
     assert 'if [ -e "$tmp/$d" ]' in full      # gói không có intro/ thì giữ intro/ đang có trên server
