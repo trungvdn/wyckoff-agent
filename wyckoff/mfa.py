@@ -21,7 +21,7 @@ import secrets
 import struct
 from urllib.parse import quote
 
-ISSUER = "Wyckoff Agent"
+ISSUER = "FinMầm"
 PERIOD = 30
 DIGITS = 6
 WINDOW = 1                       # số bước lệch cho phép mỗi phía

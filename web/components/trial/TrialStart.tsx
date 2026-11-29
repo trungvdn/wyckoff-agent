@@ -1,5 +1,6 @@
 "use client";
 
+import { FinMamLogo } from "@/components/common/FinMamLogo";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -56,13 +57,7 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 size-[420px] rounded-full bg-event/15 blur-3xl" />
 
       <div className="flex items-center justify-between gap-3">
-        <span className="flex items-center gap-2.5 text-pos">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <polyline points="3 17 9 11 13 15 21 7" />
-            <polyline points="15 7 21 7 21 13" />
-          </svg>
-          <span className="text-[19px] font-bold tracking-tight text-fg">Wyckoff Agent</span>
-        </span>
+        <FinMamLogo size="sm" />
         <span className="text-[13px] text-muted">
           <span className="max-sm:hidden">Đã có tài khoản? </span>
           <Link href={LOGIN_HREF} className="font-semibold text-pos underline-offset-2 hover:text-pos-hover hover:underline">Đăng nhập</Link>

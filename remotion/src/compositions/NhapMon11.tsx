@@ -33,7 +33,7 @@ import { CARD_SHADOW, COLORS, FONT_FAMILY, RADIUS, Tone, toneColor } from "../th
 export const nhapMon11DefaultProps: LessonProps = { lessonDir: "nhap-mon/1-1", spec: null, scenes: null };
 
 export const NhapMon11: React.FC<LessonProps> = (props) => (
-  <LessonVideo {...props} badge="Nhập môn chứng khoán · Bài 1.1" renderers={RENDERERS} />
+  <LessonVideo {...props} badge="Nhập môn chứng khoán · Bài 1.1" renderers={RENDERERS} brand />
 );
 
 // ---------- Cảnh 1: làm chủ một phần công ty lớn ----------

@@ -32,7 +32,7 @@ export function VerifyEmail({ token }: { token: string }) {
     return (
       <AuthShell titleId="verify-title" icon="ok" title="Email đã được xác minh"
         lead={<>Tài khoản{email && <> <span className="font-mono text-fg">{email}</span></>} đã sẵn sàng.</>}>
-        <Button className="w-full" onClick={() => window.location.assign(TODAY_HREF)}>Vào Wyckoff Agent</Button>
+        <Button className="w-full" onClick={() => window.location.assign(TODAY_HREF)}>Vào FinMầm</Button>
       </AuthShell>
     );
   }

@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
 import { ApiError, login, loginMfa, resendVerification } from "@/lib/api";
 import { FORGOT_HREF, SIGNUP_HREF, TRIAL_START_HREF } from "@/lib/market";
-import { AuthShell, FIELD, LABEL, LINK } from "./AuthShell";
+import { AuthField } from "./AuthField";
+import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, SocialButtons } from "./AuthShell";
 
 /** Form đăng nhập. Tài khoản đã bật hai lớp (#78) thì sang bước nhập mã. Thành công thì tải lại toàn trang tới `next`
  * để các trang server đọc cookie mới. `trialOpen`: máy chủ bật chơi thử (#88), hiện link tới trang Bắt đầu. */
@@ -62,52 +62,56 @@ export function LoginForm({ next, signupOpen, trialOpen = false }: { next: strin
   return (
     <AuthShell titleId="login-title" title="Đăng nhập">
       <form onSubmit={submit} className="flex flex-col gap-4">
-        <label className={LABEL}>
-          Email
-          <input
-            name="username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            autoComplete="username"
-            inputMode="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={254}
-            required
-            autoFocus
-            className={FIELD}
-          />
-        </label>
-        <label className={LABEL}>
-          Mật khẩu
-          <input
-            name="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            maxLength={256}
-            required
-            className={FIELD}
-          />
-        </label>
+        <AuthField
+          label="Email"
+          icon="user"
+          name="username"
+          value={username}
+          onChange={(e) => setUsername(e.target.value)}
+          placeholder="Email hoặc tên đăng nhập"
+          autoComplete="username"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          required
+          autoFocus
+        />
+        <AuthField
+          label="Mật khẩu"
+          icon="lock"
+          password
+          name="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder="Mật khẩu"
+          autoComplete="current-password"
+          maxLength={256}
+          required
+        />
+        <div className="flex justify-end text-[13px]">
+          <Link href={FORGOT_HREF} className={LINK}>Quên mật khẩu?</Link>
+        </div>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
         {unverified && (
           resent
             ? <p role="status" className="m-0 text-sm text-pos">Đã gửi lại link xác minh. Kiểm tra email của bạn.</p>
             : <button type="button" onClick={() => void resend()} className={`self-start border-0 bg-transparent p-0 text-sm ${LINK} cursor-pointer`}>Gửi lại link xác minh</button>
         )}
-        <Button type="submit" disabled={busy} className="w-full">
+        <button type="submit" disabled={busy} className={AUTH_CTA}>
           {busy ? "Đang đăng nhập…" : "Đăng nhập"}
-        </Button>
+        </button>
       </form>
-      <div className="flex flex-wrap justify-between gap-2 text-[13px] text-muted">
-        <Link href={FORGOT_HREF} className={LINK}>Quên mật khẩu?</Link>
-        {signupOpen && <span>Có mã mời? <Link href={SIGNUP_HREF} className={LINK}>Đăng ký</Link></span>}
-      </div>
+      <AuthDivider>Hoặc đăng nhập với</AuthDivider>
+      <SocialButtons />
+      {signupOpen && (
+        <p className="m-0 text-center text-sm text-muted">
+          Chưa có tài khoản? <Link href={SIGNUP_HREF} className={`font-semibold ${LINK}`}>Đăng ký ngay</Link>
+        </p>
+      )}
       {trialOpen && (
-        <p className="m-0 border-t border-line pt-4 text-[13px] text-muted">
-          Chưa có tài khoản? <Link href={TRIAL_START_HREF} className={LINK}>Chơi thử Đầu tư giả lập</Link>, không cần email.
+        <p className="m-0 border-t border-line pt-4 text-center text-[13px] text-muted">
+          Muốn thử trước? <Link href={TRIAL_START_HREF} className={LINK}>Chơi thử Đầu tư giả lập</Link>, không cần email.
         </p>
       )}
     </AuthShell>
@@ -143,7 +147,7 @@ function CodeStep({ next, onRestart }: { next: string; onRestart: (message: stri
       title="Xác thực hai lớp"
       lead={recovery
         ? "Nhập một mã khôi phục bạn đã lưu khi bật xác thực hai lớp. Mỗi mã chỉ dùng được một lần."
-        : "Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Wyckoff Agent."}
+        : "Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của FinMầm."}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <label className={LABEL}>
@@ -165,9 +169,9 @@ function CodeStep({ next, onRestart }: { next: string; onRestart: (message: stri
           />
         </label>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-        <Button type="submit" disabled={busy} className="w-full">
+        <button type="submit" disabled={busy} className={AUTH_CTA}>
           {busy ? "Đang kiểm tra…" : "Xác nhận"}
-        </Button>
+        </button>
       </form>
       <div className="flex flex-wrap justify-between gap-2 text-[13px] text-muted">
         <button
