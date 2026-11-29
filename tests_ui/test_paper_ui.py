@@ -42,7 +42,8 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
     dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
-    today = page.get_by_role("region", name="Lệnh trong ngày")
+    today = page.get_by_role("region", name="Danh mục và lệnh trong ngày")
+    today.get_by_role("tab", name="Lệnh chờ khớp").click()
     row = today.get_by_role("row").filter(has_text="DEMO")
     expect(row).to_contain_text("Chờ khớp")
     # Tiền khả dụng trừ phần phong tỏa: giá × 100 cp + phí 0,15% làm tròn tới đồng (config/paper.yaml)
@@ -111,7 +112,9 @@ def test_thiet_lap_san_quy_tac_ban_khi_dat_lenh_mua(page: Page) -> None:
     for label in ("Lỗ quá 7%", "Lãi đạt 15%"):
         rules.get_by_role("button", name=f"Xóa quy tắc {label}").click()
     expect(rules).to_contain_text("Chưa đặt quy tắc")
-    row = page.get_by_role("region", name="Lệnh trong ngày").get_by_role("row").filter(has_text="DEMO")
+    today = page.get_by_role("region", name="Danh mục và lệnh trong ngày")
+    today.get_by_role("tab", name="Lệnh chờ khớp").click()
+    row = today.get_by_role("row").filter(has_text="DEMO")
     row.get_by_role("button", name="Hủy").first.click()
 
 

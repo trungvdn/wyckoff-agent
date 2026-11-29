@@ -204,13 +204,13 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
     applyLive(s, d, liveRef.current);
     applyPriceLine(s, d, liveRef.current);
 
-    // Trần, sàn: đường chấm và ô giá trên trục phải cùng một token (--color-ceiling, --color-floor). Không vẽ đường tham
-    // chiếu: đường giá hiện tại (màu theo tham chiếu) thay chỗ, đỡ rối mắt.
+    // Trần, tham chiếu, sàn: đường nét đứt và ô giá trên trục phải cùng một token (--color-ceiling, --color-ref,
+    // --color-floor). Đường giá hiện tại (nét đứt, màu theo tham chiếu) trùng chỗ thì ô giá bị ẩn (syncBandLabels).
     const bands: { price: number; line: IPriceLine }[] = [];
     if (d.quote) {
-      for (const [price, name, title] of [[d.quote.ceiling, "ceiling", "Trần"], [d.quote.floor, "floor", "Sàn"]] as const) {
+      for (const [price, name, title] of [[d.quote.ceiling, "ceiling", "Trần"], [d.quote.ref, "ref", "TC"], [d.quote.floor, "floor", "Sàn"]] as const) {
         const line = candles.createPriceLine({ price, color: color(name), axisLabelColor: color(name), axisLabelTextColor: color("bg"),
-          lineWidth: 1, lineStyle: LineStyle.Dotted, title });
+          lineWidth: 1, lineStyle: LineStyle.Dashed, title });
         bands.push({ price, line });
       }
     }
@@ -332,15 +332,16 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
         ref={boxRef}
         role="img"
         aria-label={`Biểu đồ nến ngày ${d.symbol}, ${n} phiên, kèm khối lượng, dấu lệnh khớp của bạn, giá vốn, lệnh chờ, trần, tham chiếu và sàn.`}
-        className="relative h-[340px] w-full overflow-hidden rounded-lg font-mono sm:h-[400px]"
+        className="relative h-[352px] w-full overflow-hidden rounded-lg font-mono sm:h-[412px]"
       />
       {/* Chân biểu đồ một hàng cao cố định 24px: ký hiệu bên trái (hẹp thì cắt), dòng nguồn bên phải không co */}
       <div className="flex h-6 items-center justify-between gap-4 overflow-hidden text-xs whitespace-nowrap text-muted">
         <ul aria-label="Chú thích biểu đồ" className="m-0 flex min-w-0 list-none items-center gap-4 overflow-hidden p-0">
           <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-fg-2" />Giá vốn</li>
           <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-pos" />Lệnh chờ</li>
-          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-ceiling" />Trần</li>
-          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="size-1.5 rounded-full bg-floor" />Sàn</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-ceiling" />Trần</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-ref" />Tham chiếu</li>
+          <li className="flex items-center gap-1.5"><span aria-hidden="true" className="w-4 border-t border-dashed border-floor" />Sàn</li>
         </ul>
         <a href="https://www.tradingview.com/" target="_blank" rel="noopener noreferrer" className="shrink-0 text-faint hover:text-fg-2">
           Biểu đồ: TradingView Lightweight Charts

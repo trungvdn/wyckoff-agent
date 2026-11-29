@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
+from wyckoff.indicators.ticks import tick_bands
 from wyckoff.paper.assets import Closes, analytics
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, merge_depth
 from wyckoff.paper.calendar import TZ
@@ -94,7 +95,8 @@ def _quote_dict(q: Quote) -> dict[str, Any]:
     return {"symbol": q.symbol, "exchange": q.exchange, "session_day": q.session_day.isoformat(),
             "not_before": q.not_before.isoformat(timespec="minutes"), "ref": q.ref_k, "floor": q.floor_k,
             "ceiling": q.ceiling_k, "ref_source": q.ref_source, "last_close": q.last_close_k,
-            "last_date": q.last_date.isoformat() if q.last_date else None, "kinds": list(q.kinds)}
+            "last_date": q.last_date.isoformat() if q.last_date else None, "kinds": list(q.kinds),
+            "tick_bands": tick_bands(q.exchange)}
 
 
 def margin_dict(m: MarginState, cfg: PaperConfig, *, allowed: bool) -> dict[str, Any]:

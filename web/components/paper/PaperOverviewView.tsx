@@ -8,7 +8,8 @@ import { LiveBadge, LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtTime } from "@/lib/format";
@@ -37,7 +38,7 @@ function Stat({ label, value, sub, tone, subTone, help, className }: {
   label: string; value: string; sub?: React.ReactNode; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
 }) {
   return (
-    <Card className={cx("gap-1", className)}>
+    <Card className={cx("gap-0.5 py-2.5 sm:py-3", className)}>
       <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
       <span className={cx("font-mono text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
       {sub && <span className={cx("text-xs", subTone ?? "text-muted")}>{sub}</span>}
@@ -96,7 +97,7 @@ function StatusPill({ o, open, onToggle }: { o: PaperOrder; open: boolean; onTog
   );
 }
 
-export function OrderRows({ orders, onPick, onCancel, onModified, account, busy }: {
+export function OrderRows({ orders, onPick, onCancel, onModified, account, busy, cancelLabel = "Hủy", emptyText = "Chưa có lệnh." }: {
   orders: PaperOrder[];
   onPick?: (s: string) => void;
   onCancel: (o: PaperOrder) => void;
@@ -104,11 +105,14 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
   onModified: () => void;
   account?: string | null;
   busy: number | null;
+  /** Chữ nút hủy (tab Lệnh chờ khớp dùng "Hủy lệnh") */
+  cancelLabel?: string;
+  emptyText?: string;
 }) {
   const [editing, setEditing] = useState<PaperOrder | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const toggle = (o: PaperOrder) => setOpen((x) => (x === o.id ? null : o.id));
-  if (orders.length === 0) return <p className="m-0 text-sm text-muted">Chưa có lệnh.</p>;
+  if (orders.length === 0) return <p className="m-0 text-sm text-muted">{emptyText}</p>;
   return (
     <div className="relative overflow-x-auto">
       {editing && (
@@ -153,7 +157,8 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
                       <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => setEditing(o)}
                         aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
                     )}
-                    <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}>Hủy</Button>
+                    <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}
+                      aria-label={`${cancelLabel} ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>{cancelLabel}</Button>
                   </span>
                 )}
               </td>
@@ -167,6 +172,30 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy 
           ))}
         </tbody>
       </table>
+    </div>
+  );
+}
+
+/** Số lượng nhỏ cạnh nhãn tab. */
+function Count({ n }: { n: number }) {
+  return <span className="ml-1 font-mono text-xs text-muted tabular-nums">({n})</span>;
+}
+
+/** Giá, thay đổi so với phiên trước, cao, thấp của nến cuối, cho hàng đầu thẻ biểu đồ khi chưa có dòng giá trực tiếp. */
+function PriceStrip({ chart }: { chart: PaperChartData }) {
+  const bars = chart.bars;
+  const last = bars[bars.length - 1];
+  if (!last) return null;
+  const prev = bars.length > 1 ? bars[bars.length - 2].c : null;
+  const change = prev == null ? null : last.c - prev;
+  const pct = prev ? ((last.c - prev) / prev) * 100 : null;
+  const cls = change == null || Math.abs(change) < 1e-9 ? "text-ref" : change > 0 ? "text-pos" : "text-neg";
+  return (
+    <div className="flex min-w-0 items-baseline gap-x-3 overflow-hidden font-mono text-[13px] whitespace-nowrap tabular-nums" aria-label={`Giá ${chart.symbol}`}>
+      <span className={cx("text-base font-semibold", cls)}>{fmtBoardPrice(last.c)}</span>
+      {change != null && <span className={cls}>{change > 0 ? "+" : ""}{fmtBoardPrice(change)} ({fmtPct2(pct)})</span>}
+      <span className="text-muted max-md:hidden">Cao <span className="text-fg-2">{fmtBoardPrice(last.h)}</span></span>
+      <span className="text-muted max-md:hidden">Thấp <span className="text-fg-2">{fmtBoardPrice(last.l)}</span></span>
     </div>
   );
 }
@@ -385,6 +414,9 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
 
   const d = data;
   const margin = d.margin.allowed;
+  const [bottomTab, setBottomTab] = useState<"positions" | "pending" | "filled">("positions");
+  const pendingOrders = d.orders.filter((o) => o.status === "pending" && !o.canceled_at);
+  const filledOrders = d.orders.filter((o) => o.filled > 0);
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
@@ -422,7 +454,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
       {d.contest && !d.contest.closed && <SessionWarning w={d.contest.warning} />}
       {/* 4 thẻ vận hành nhanh: Tài sản ròng (kèm lãi lỗ so với vốn), Lãi lỗ trong phiên, Tiền khả dụng (kèm chờ về),
           Giá trị cổ phiếu (kèm dư nợ và trạng thái ký quỹ; tài khoản giải không dùng Margin) */}
-      <div aria-busy={switching} className={cx("grid grid-cols-1 gap-4 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-4",
+      <div aria-busy={switching} className={cx("grid grid-cols-1 gap-3 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-4",
         switching && "opacity-60")}>
         <Stat label="Tài sản ròng" value={fmtMoney(d.total)}
           sub={<>So với vốn <span className={cx("font-mono tabular-nums whitespace-nowrap", tone(d.pnl_vnd))}>{fmtMoney(d.pnl_vnd, true)} · {fmtPct2(d.pnl_pct)}</span></>}
@@ -441,25 +473,24 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
       <div className="flex flex-col gap-4 sm:gap-5 wide:flex-row">
         <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
           <div ref={chartBox} className="scroll-mt-4">
-          <Card labelledBy="paper-chart-h">
-            {/* Hàng 1 của header biểu đồ cao cố định 40px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
+          <Card labelledBy="paper-chart-h" className="gap-2">
+            {/* Hàng 1 của header biểu đồ cao cố định 32px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
                 tiếp (dài thì bị cắt), badge Trực tiếp (không co). Hàng 2 (dòng OHLC, khung thời gian) ở PaperChart. */}
-            <div className="flex h-10 items-center justify-between gap-3">
-              <SymbolSearch onSelect={setSymbol} className="shrink-0 max-sm:w-36 sm:w-72" />
+            <div className="flex h-8 items-center justify-between gap-3">
+              <SymbolSearch compact placeholder="Tìm mã..." onSelect={setSymbol} className="shrink-0" />
               <div className="flex min-w-0 flex-1 items-baseline gap-x-3.5 overflow-hidden whitespace-nowrap">
                 <Eyebrow id="paper-chart-h">Biểu đồ {headSymbol}</Eyebrow>
-                {realtime.on && (
-                  <div className={cx("min-w-0 transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
-                    <LiveQuote key={headSymbol} rt={pane.rt} compact board />
-                  </div>
-                )}
+                <div className={cx("min-w-0 transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
+                  {realtime.on && pane.rt?.quote ? <LiveQuote key={headSymbol} rt={pane.rt} compact board />
+                    : pane.chart && !chartError ? <PriceStrip chart={pane.chart} /> : null}
+                </div>
               </div>
               {realtime.on && <LiveBadge rt={pane.rt} className="max-w-48 shrink-0" />}
             </div>
-            {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 400px + chân 24px, khoảng cách 8px) cả
-                lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 340px. Đang tải mã mới thì
+            {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 412px + chân 24px, khoảng cách 8px) cả
+                lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 352px. Đang tải mã mới thì
                 giữ nến mã cũ, làm mờ. */}
-            <div className="h-[412px] sm:h-[472px]">
+            <div className="h-[424px] sm:h-[484px]">
               {pane.chart && !chartError ? (
                 <div aria-busy={!ready} className={cx("transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
                   <PaperChart data={pane.chart} realtime={pane.rt} />
@@ -468,79 +499,103 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
             </div>
           </Card>
           </div>
-          <Card labelledBy="paper-pos-h" className={cx("transition-opacity duration-150", switching && "opacity-60")}>
-            <CardHeader><Eyebrow id="paper-pos-h">Danh mục</Eyebrow></CardHeader>
-            {d.positions.length === 0 ? (
-              <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
-            ) : (
-              <div className="relative overflow-x-auto">
-                <table className="w-full min-w-[640px] border-collapse text-sm whitespace-nowrap">
-                  <thead>
-                    <tr className="text-left text-xs text-muted">
-                      <th className="py-2 pr-3 pl-2 font-medium">Mã</th>
-                      <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
-                      <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
-                      <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
-                      <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
-                      <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
-                      <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
-                      <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {d.positions.map((p) => (
-                      // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
-                      <tr key={p.symbol} onClick={() => selectFromPortfolio(p.symbol)}
-                        className={cx("cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
-                        <td className={cx("py-2 pr-3 font-semibold", p.symbol === symbol && "shadow-[inset_2px_0_0_var(--color-pos)]")}>
-                          <span className="flex flex-wrap items-center gap-1.5 pl-2">
-                            <button type="button" aria-pressed={p.symbol === symbol} aria-label={`Chọn ${p.symbol} lên biểu đồ và form đặt lệnh`}
-                              className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
-                            {p.exit && <ExitBadge symbol={p.symbol} exit={p.exit} rules={p.exit_rules ?? []} onOpen={() => openSell(p.symbol)} />}
-                          </span>
-                          {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
-                          {p.margin_debt > 0 && (
-                            <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-[10px] font-medium whitespace-nowrap text-ref">
-                              Vay Margin: <span className="font-mono tabular-nums">{fmtMoney(p.margin_debt)}</span>
-                            </span>
-                          )}
-                          {/* Đang giữ mà chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
-                          {p.quantity > 0 && p.rule_count === 0 && (
-                            <button type="button" onClick={(e) => { e.stopPropagation(); setRuleFor(p.symbol); }}
-                              aria-label={`Đặt quy tắc bán cho ${p.symbol}`}
-                              className="mt-0.5 ml-2 block cursor-pointer text-xs font-normal text-muted hover:text-fg">
-                              + Đặt quy tắc bán
-                            </button>
-                          )}
-                        </td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                          {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
-                        </td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtBoardPrice(p.avg_cost)}</td>
-                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", p.price_state ? PRICE_STATE_CLS[p.price_state] : undefined)}
-                          title={p.ref != null ? `Tham chiếu ${fmtBoardPrice(p.ref)}${p.ceiling != null ? ` · trần ${fmtBoardPrice(p.ceiling)} · sàn ${fmtBoardPrice(p.floor)}` : ""}` : undefined}>
-                          {p.price_source !== "close" && (
-                            <span className="mr-1.5 inline-block size-1.5 rounded-full bg-live align-middle" title={`Giá khớp lúc ${fmtTime(p.price_at)}`}>
-                              <span className="sr-only">Giá khớp trong phiên</span>
-                            </span>
-                          )}
-                          {fmtBoardPrice(p.price)}
-                        </td>
-                        <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
-                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>{fmtPnl(p.unrealized_vnd, p.unrealized_pct)}</td>
-                        <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
-                          title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>{fmtPnl(p.day_pnl_vnd, p.day_pnl_pct)}</td>
-                        {/* Đã chốt: chỉ tô màu khi có lãi hoặc lỗ, 0 đ (chưa bán) để màu chữ phụ */}
-                        <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", p.realized_vnd ? tone(p.realized_vnd) : "text-muted")}>{fmtPnl(p.realized_vnd, p.realized_pct)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-            {d.positions.length > 0 && (
-              <p className="m-0 text-xs text-muted">Bấm + Đặt quy tắc bán hoặc đặt ở tab Bán; hệ thống không tự bán.</p>
-            )}
+          {/* Danh mục và lệnh trong ngày: ba tab trong một thẻ (UnderlineTabs kiểu nút); số lượng ngay trên nhãn tab */}
+          <Card aria-label="Danh mục và lệnh trong ngày" className={cx("gap-0 transition-opacity duration-150", switching && "opacity-60")}>
+            <UnderlineTabs label="Danh mục và lệnh" tabs={[
+              { key: "positions", label: <>Danh mục<span className="max-sm:hidden"> đang nắm giữ</span> <Count n={d.positions.length} /></>, active: bottomTab === "positions", id: "paper-tab-positions", controls: "paper-panel", onClick: () => setBottomTab("positions") },
+              { key: "pending", label: <><span className="sm:hidden">Chờ khớp</span><span className="max-sm:hidden">Lệnh chờ khớp</span> <Count n={pendingOrders.length} /></>, active: bottomTab === "pending", id: "paper-tab-pending", controls: "paper-panel", onClick: () => setBottomTab("pending") },
+              { key: "filled", label: <><span className="sm:hidden">Đã khớp</span><span className="max-sm:hidden">Lệnh đã khớp trong ngày</span> <Count n={filledOrders.length} /></>, active: bottomTab === "filled", id: "paper-tab-filled", controls: "paper-panel", onClick: () => setBottomTab("filled") },
+            ]} />
+            <div id="paper-panel" role="tabpanel" aria-labelledby={`paper-tab-${bottomTab}`} className="flex min-h-[220px] flex-col gap-3 pt-3">
+              {bottomTab === "positions" && (
+                <>
+                    {d.positions.length === 0 ? (
+                      <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
+                    ) : (
+                      <div className="relative overflow-x-auto">
+                        <table className="w-full min-w-[640px] border-collapse text-sm whitespace-nowrap">
+                          <thead>
+                            <tr className="text-left text-xs text-muted">
+                              <th className="py-2 pr-3 pl-2 font-medium">Mã</th>
+                              <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
+                              <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
+                              <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
+                              <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
+                              <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
+                              <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
+                              <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {d.positions.map((p) => (
+                              // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
+                              <tr key={p.symbol} onClick={() => selectFromPortfolio(p.symbol)}
+                                className={cx("cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
+                                <td className={cx("py-2 pr-3 font-semibold", p.symbol === symbol && "shadow-[inset_2px_0_0_var(--color-pos)]")}>
+                                  <span className="flex flex-wrap items-center gap-1.5 pl-2">
+                                    <button type="button" aria-pressed={p.symbol === symbol} aria-label={`Chọn ${p.symbol} lên biểu đồ và form đặt lệnh`}
+                                      className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
+                                    {p.exit && <ExitBadge symbol={p.symbol} exit={p.exit} rules={p.exit_rules ?? []} onOpen={() => openSell(p.symbol)} />}
+                                  </span>
+                                  {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
+                                  {p.margin_debt > 0 && (
+                                    <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-[10px] font-medium whitespace-nowrap text-ref">
+                                      Vay Margin: <span className="font-mono tabular-nums">{fmtMoney(p.margin_debt)}</span>
+                                    </span>
+                                  )}
+                                  {/* Đang giữ mà chưa có quy tắc bán: lối tắt mở thẳng hộp thêm quy tắc, không chọn dòng */}
+                                  {p.quantity > 0 && p.rule_count === 0 && (
+                                    <button type="button" onClick={(e) => { e.stopPropagation(); setRuleFor(p.symbol); }}
+                                      aria-label={`Đặt quy tắc bán cho ${p.symbol}`}
+                                      className="mt-0.5 ml-2 block cursor-pointer text-xs font-normal text-muted hover:text-fg">
+                                      + Đặt quy tắc bán
+                                    </button>
+                                  )}
+                                </td>
+                                <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                                  {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
+                                </td>
+                                <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtBoardPrice(p.avg_cost)}</td>
+                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", p.price_state ? PRICE_STATE_CLS[p.price_state] : undefined)}
+                                  title={p.ref != null ? `Tham chiếu ${fmtBoardPrice(p.ref)}${p.ceiling != null ? ` · trần ${fmtBoardPrice(p.ceiling)} · sàn ${fmtBoardPrice(p.floor)}` : ""}` : undefined}>
+                                  {p.price_source !== "close" && (
+                                    <span className="mr-1.5 inline-block size-1.5 rounded-full bg-live align-middle" title={`Giá khớp lúc ${fmtTime(p.price_at)}`}>
+                                      <span className="sr-only">Giá khớp trong phiên</span>
+                                    </span>
+                                  )}
+                                  {fmtBoardPrice(p.price)}
+                                </td>
+                                <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
+                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>{fmtPnl(p.unrealized_vnd, p.unrealized_pct)}</td>
+                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
+                                  title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>{fmtPnl(p.day_pnl_vnd, p.day_pnl_pct)}</td>
+                                {/* Đã chốt: chỉ tô màu khi có lãi hoặc lỗ, 0 đ (chưa bán) để màu chữ phụ */}
+                                <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", p.realized_vnd ? tone(p.realized_vnd) : "text-muted")}>{fmtPnl(p.realized_vnd, p.realized_pct)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                    {d.positions.length > 0 && (
+                      <p className="m-0 text-xs text-muted">Bấm + Đặt quy tắc bán hoặc đặt ở tab Bán; hệ thống không tự bán.</p>
+                    )}
+                </>
+              )}
+              {bottomTab === "pending" && (
+                <>
+                  <OrderRows orders={pendingOrders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy}
+                    cancelLabel="Hủy lệnh" emptyText="Không có lệnh nào đang chờ khớp." />
+                  <p className="m-0 text-xs text-muted">
+                    Hủy trước giờ áp dụng thì mở phong tỏa ngay; hủy trong phiên thì phần đã khớp trước lúc hủy vẫn được tính sau phiên.
+                  </p>
+                </>
+              )}
+              {bottomTab === "filled" && (
+                <OrderRows orders={filledOrders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy}
+                  emptyText="Chưa có lệnh nào khớp trong ngày." />
+              )}
+            </div>
           </Card>
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
@@ -553,13 +608,6 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           </PaperTradeCard>
         </div>
       </div>
-      <Card labelledBy="paper-today-h">
-        <Eyebrow id="paper-today-h">Lệnh trong ngày</Eyebrow>
-        <OrderRows orders={d.orders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy} />
-        <p className="m-0 text-xs text-muted">
-          Hủy trước giờ áp dụng thì mở phong tỏa ngay; hủy trong phiên thì phần đã khớp trước lúc hủy vẫn được tính sau phiên.
-        </p>
-      </Card>
       {resetting && (
         <Modal label="Đặt lại vốn tài khoản giả lập" onClose={() => setResetting(false)}>
           <p className="m-0">

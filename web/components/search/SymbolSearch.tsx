@@ -17,12 +17,14 @@ function loadSymbols(): Promise<SymbolItem[]> {
   return cached;
 }
 
-export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty", viewed }: {
+export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty", viewed, compact = false }: {
   onSelect: (symbol: string) => void;
   className?: string;
   placeholder?: string;
   /** Mã đã xem phân tích hôm nay (bản miễn phí, `analysis_today`): gắn nhãn "Đã xem" vì mở lại không tính thêm */
   viewed?: ReadonlySet<string>;
+  /** Kiểu gọn cho hàng đầu thẻ biểu đồ: ô cao 32px, chữ nhỏ, rộng 176px và nở ra 240px khi đang gõ */
+  compact?: boolean;
 }) {
   const [items, setItems] = useState<SymbolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -68,7 +70,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
 
   const show = open && query.trim() !== "";
   return (
-    <div ref={box} className={cx("relative w-full sm:max-w-xs", className)}>
+    <div ref={box} className={cx("relative", compact ? "w-44 transition-[width] duration-200 focus-within:w-60" : "w-full sm:max-w-xs", className)}>
       <input
         type="search"
         role="combobox"
@@ -84,15 +86,16 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
         onFocus={() => { prepare(); setOpen(true); }}
         onChange={(e) => { setQuery(e.target.value); setActive(0); setOpen(true); }}
         onKeyDown={onKey}
-        className="h-10 w-full rounded-lg border border-line-strong bg-sunken pr-3 pl-9 text-sm text-fg outline-none placeholder:text-faint focus:border-muted"
+        className={cx("w-full rounded-lg border border-line-strong bg-sunken pr-3 text-fg outline-none placeholder:text-faint focus:border-muted",
+          compact ? "h-8 pl-8 text-xs" : "h-10 pl-9 text-sm")}
       />
-      <svg aria-hidden="true" viewBox="0 0 20 20" className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted">
+      <svg aria-hidden="true" viewBox="0 0 20 20" className={cx("pointer-events-none absolute top-1/2 -translate-y-1/2 text-muted", compact ? "left-2.5 h-3.5 w-3.5" : "left-3 h-4 w-4")}>
         <circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" strokeWidth="2" />
         <path d="m14 14 4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
       </svg>
       {show && (
         <ul id={listId} role="listbox" aria-label="Kết quả tìm cổ phiếu"
-          className="absolute top-11 right-0 left-0 z-30 sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)] m-0 max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg">
+          className={cx("absolute right-0 left-0 z-30 sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)] m-0 max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg", compact ? "top-9" : "top-11")}>
           {failed ? (
             <li className="px-3 py-2 text-xs text-neg">Không tải được danh sách mã, bấm lại vào ô để thử lại.</li>
           ) : !items ? (

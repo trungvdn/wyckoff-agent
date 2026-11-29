@@ -2079,6 +2079,8 @@ export interface PaperQuote {
   last_close: number | null;
   last_date: string | null;
   kinds: PaperKind[];
+  /** Bậc bước giá của sàn [[giá từ, bước], ...], nghìn đồng (wyckoff/indicators/ticks.py) */
+  tick_bands: [number, number][];
   /** Tỷ lệ cho vay Margin của mã (50 với rổ VN30, 0 là không được cấp margin) */
   margin_ratio_pct: number;
 }

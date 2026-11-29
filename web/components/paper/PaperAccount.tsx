@@ -61,15 +61,20 @@ export function PaperAccountPicker({ action }: { action?: ReactNode }) {
       ) : action}
       <span className="flex items-center gap-2">
         <label htmlFor="paper-account" className="text-sm text-muted">Tài khoản</label>
-        <select
-          id="paper-account"
-          value={account ?? ""}
-          onChange={(e) => pick(e.target.value || null)}
-          className="h-9 w-[200px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-fg"
-        >
-          <option value="">Tập luyện</option>
-          {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
-        </select>
+        {/* Tài khoản Tập luyện (tiền ảo): ô chọn tô vàng (token ref), thay nhãn rời */}
+        <span className="inline-flex">
+          <select
+            id="paper-account"
+            value={account ?? ""}
+            onChange={(e) => pick(e.target.value || null)}
+            className={cx("h-9 w-[200px] rounded-lg border text-sm", current
+              ? "border-line-strong bg-surface px-3 text-fg"
+              : "border-ref/30 bg-ref/10 px-3 font-semibold text-ref")}
+          >
+            <option value="">Tập luyện</option>
+            {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+          </select>
+        </span>
       </span>
     </div>
   );

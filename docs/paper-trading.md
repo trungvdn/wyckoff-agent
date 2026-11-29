@@ -271,6 +271,13 @@ Thẻ Lãi lỗ trong phiên và cột Trong phiên luôn có số (26/11/2026),
 
 Mua ATO, ATC tính theo giá trần như tiền phong tỏa, bán ATO, ATC theo tham chiếu. Đây chỉ là ước tính; tiền phong tỏa và số khớp do server tính.
 
+Nâng cấp bố cục Đặt lệnh (29/11/2026):
+
+- Ô Giá có nút − và + hai bên như ô Khối lượng: mỗi lần một bước giá, kẹp trong sàn, trần (`stepPrice` ở `estimate.ts`); ô trống thì bấm lần đầu điền giá gợi ý. Bậc bước giá theo sàn do API trả trong báo giá (`tick_bands`, `wyckoff/indicators/ticks.py::tick_bands`, cùng bảng với `tick_size`), giao diện không chép bảng: HOSE 0.01 dưới 10, 0.05 từ 10 tới 49.95, 0.10 từ 50; HNX, UPCoM 0.10. Đi xuống qua mốc 50.00 thì về 49.95.
+- Biểu đồ vẽ đường nét đứt cho Trần, Tham chiếu (TC), Sàn, Giá vốn và lệnh chờ. Hàng đầu thẻ biểu đồ, khi chưa có giá trực tiếp, hiện giá đóng, thay đổi so với phiên trước, %, Cao, Thấp của nến cuối.
+- Thẻ chỉ số thấp hơn; cạnh ô chọn tài khoản có nhãn Tập luyện khi đang ở tài khoản tập luyện.
+- Danh mục và Lệnh trong ngày gộp thành một thẻ ba tab: Danh mục đang nắm giữ, Lệnh chờ khớp (nút Hủy lệnh, Sửa từng dòng), Lệnh đã khớp trong ngày; số lượng ghi ngay trên nhãn tab.
+
 ### Đặt lệnh qua hộp xác nhận
 
 Form chỉ có một nút chính ở đáy khung (26/11/2026, bỏ nút Kiểm tra lệnh riêng để khung bên phải không dài thêm): "Đặt lệnh Mua" màu xanh hoặc "Đặt lệnh Bán" màu đỏ (`Button variant="danger"`). Chiều Bán thì thứ tự từ trên xuống: ô lệnh, tham chiếu trần sàn, khả dụng, Lý do vào lệnh, thanh Quy tắc bán, bảng tính tiền (Giá trị lệnh, Phí tạm tính, Thuế bán, Tiền nhận về dự kiến; luôn hiện, chưa đủ ô thì `—`), nút chính. Không có cổ phiếu khả dụng thì nút Đặt lệnh Bán và số Khả dụng đều mờ. Bấm nút chính thì server kiểm tra (`/api/paper/orders/check`) rồi mở hộp Xác nhận lệnh giả lập ở giữa màn hình: thẻ tóm tắt 6 thông số (Mua/Bán và loại lệnh, mã, giá, khối lượng, tổng tiền gồm phí hoặc tiền nhận về dự kiến, phiên). Server kiểm tra 6 tiêu chí (Loại lệnh, Lô 100, Bước giá, Trần sàn, Sức mua hoặc Cổ phiếu khả dụng, Số lệnh chờ; ATO, ATC không có Bước giá, Trần sàn) nhưng hộp chỉ hiện tiêu chí Không đạt (27/11/2026): có tiêu chí không đạt thì một khung đỏ (`border-neg/40 bg-neg/10 text-neg`, `role="alert"`) "Lệnh chưa đạt điều kiện, quay lại sửa trước khi đặt:" liệt kê từng tiêu chí kèm dấu × `XCircle` và chi tiết, nút Xác nhận đặt lệnh mờ. Lệnh đạt hết thì hộp chỉ còn: thẻ tóm tắt, thanh mở rộng Thiết lập sẵn quy tắc bán (lệnh Mua), một dòng ghi chú (lý do vào lệnh nếu có, tiền hoặc cổ phiếu phong tỏa, "Tiền ảo, không phải lệnh thật."), nút Quay lại và Xác nhận đặt lệnh.
