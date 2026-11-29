@@ -54,13 +54,14 @@ export function QuickSearch() {
         className={cx(
           "group relative flex h-10 flex-none cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-raised/60 px-3 text-[13px] text-muted transition-colors hover:border-line-strong hover:text-fg",
           "max-xl:hidden menu-side:w-full xl:dock-collapsed:w-10 xl:dock-collapsed:justify-center xl:dock-collapsed:self-center xl:dock-collapsed:px-0",
-          // Menu hàng trên cùng: ô tìm nằm giữa hàng đầu, giữa logo và các nút bên phải
-          "menu-top:order-1 menu-top:mx-auto menu-top:w-[min(28rem,36vw)]",
+          // Menu hàng trên cùng: mục menu cùng hàng với logo nên ô tìm chỉ còn icon (title, Ctrl+K vẫn dùng được),
+          // đứng sau cụm mục menu, trước các nút bên phải
+          "menu-top:order-1 menu-top:w-10 menu-top:justify-center menu-top:px-0",
         )}
       >
         <svg {...ICON} className="flex-none"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.5" y2="16.5" /></svg>
-        <span className="min-w-0 flex-1 truncate text-left xl:dock-collapsed:sr-only">Tìm cổ phiếu</span>
-        <kbd className="rounded border border-line px-1.5 text-[11px] font-sans text-faint xl:dock-collapsed:hidden">Ctrl K</kbd>
+        <span className="min-w-0 flex-1 truncate text-left menu-top:sr-only xl:dock-collapsed:sr-only">Tìm cổ phiếu</span>
+        <kbd className="rounded border border-line px-1.5 text-[11px] font-sans text-faint menu-top:hidden xl:dock-collapsed:hidden">Ctrl K</kbd>
       </button>
       {open && (
         <div

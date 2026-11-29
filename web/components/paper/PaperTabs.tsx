@@ -11,6 +11,7 @@ import { cx } from "@/components/ui/Card";
 import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, paperHref } from "@/lib/market";
 import { useSlidingIndicator } from "@/lib/useSlidingIndicator";
 import { usePaperAccount } from "./PaperAccount";
+import { PaperHeaderControls } from "./PaperHeader";
 import { onPaperTabClick } from "./PaperTabShell";
 
 export const PAPER_TABS = [
@@ -31,8 +32,10 @@ export function PaperTabs() {
       ref={nav}
       aria-label="Đầu tư giả lập"
       data-bar={bar.box?.shown ? "on" : undefined}
-      className="relative -mt-1 flex w-full items-center gap-6 border-b border-line"
+      className="relative flex w-full items-center justify-between gap-4 border-b border-line"
     >
+      {/* Wrapper không định vị (không relative) nên offsetParent của tab vẫn là <nav>, thanh trượt đo đúng */}
+      <div className="flex min-w-0 items-center gap-6">
       {PAPER_TABS.map((t) => {
         const active = pathname === t.href;
         const href = paperHref(t.href, account);
@@ -54,6 +57,8 @@ export function PaperTabs() {
           </Link>
         );
       })}
+      </div>
+      <PaperHeaderControls />
       <span
         aria-hidden="true"
         className={cx(
