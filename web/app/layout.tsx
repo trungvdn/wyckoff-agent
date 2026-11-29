@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Nunito } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { ReauthDialog } from "@/components/auth/ReauthDialog";
@@ -26,9 +26,18 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+// Chữ logo FinMầm: không chân, bo tròn, đậm
+const nunito = Nunito({
+  subsets: ["latin", "vietnamese"],
+  weight: ["800"],
+  variable: "--font-nunito",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
-  title: { default: "Wyckoff Agent", template: "%s · Wyckoff Agent" },
-  description: "Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff: pha, sự kiện, kịch bản và hỏi agent.",
+  title: { default: "FinMầm - Học vững kiến thức, Thực chiến an toàn", template: "%s · FinMầm" },
+  applicationName: "FinMầm",
+  description: "FinMầm: học vững kiến thức, thực chiến an toàn. Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff, khóa học và đầu tư giả lập.",
 };
 
 /** Lựa chọn giao diện (#73) từ cookie do API đặt lúc lưu cài đặt và lúc đăng nhập; chưa có thì Tối. */
@@ -59,7 +68,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       data-theme-choice={choice}
       data-theme={choice === "light" ? "light" : "dark"}
       suppressHydrationWarning
-      className={`${plexSans.variable} ${plexMono.variable}`}
+      className={`${plexSans.variable} ${plexMono.variable} ${nunito.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

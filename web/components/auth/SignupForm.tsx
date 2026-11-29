@@ -2,11 +2,11 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { Button } from "@/components/ui/Button";
 import { ApiError, requestInvite, signup } from "@/lib/api";
 import { LEGAL_PAGES, LOGIN_HREF, PAPER_HREF } from "@/lib/market";
 import type { LegalDocSummary } from "@/lib/types";
-import { AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter } from "./AuthShell";
+import { AuthField } from "./AuthField";
+import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter, SocialButtons } from "./AuthShell";
 import { CheckEmail } from "./CheckEmail";
 
 /** Xin mã mời (#59): ghi yêu cầu chờ admin duyệt; duyệt xong mã gửi qua email. Phản hồi như nhau với mọi email. */
@@ -61,7 +61,7 @@ function RequestInvite({ onBack }: { onBack: () => void }) {
             />
           </label>
           {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-          <Button type="submit" disabled={!email.trim() || busy} className="w-full">{busy ? "Đang gửi…" : "Gửi yêu cầu"}</Button>
+          <button type="submit" disabled={!email.trim() || busy} className={AUTH_CTA}>{busy ? "Đang gửi…" : "Gửi yêu cầu"}</button>
         </form>
       )}
       <p className="m-0 text-[13px] text-muted">
@@ -78,11 +78,13 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
   const [invite, setInvite] = useState(initialInvite.toUpperCase());
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [agreed, setAgreed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
-  const ready = agreed && password.length >= MIN_PASSWORD && email.trim() !== "" && (!needInvite || invite.trim() !== "");
+  const mismatch = confirm !== "" && confirm !== password;
+  const ready = agreed && password.length >= MIN_PASSWORD && confirm === password && email.trim() !== "" && (!needInvite || invite.trim() !== "");
 
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -92,6 +94,7 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
     try {
       await signup(email.trim(), password, invite.trim(), Object.fromEntries(docs.map((d) => [d.slug, d.version])), share);
       setPassword("");
+      setConfirm("");
       setSentTo(email.trim());
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không đăng ký được. Thử lại sau.");
@@ -106,10 +109,10 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
   return (
     <AuthShell
       titleId="signup-title"
-      title="Đăng ký"
+      title="Tạo tài khoản mới"
       lead={trial
         ? "Đăng ký miễn phí để giữ danh mục giả lập qua ngày mai. Lệnh bạn đã đặt khi chơi thử được chuyển sang tài khoản sau khi xác minh email."
-        : needInvite ? "Wyckoff Agent đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
+        : needInvite ? "FinMầm đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         {needInvite && (
@@ -126,7 +129,7 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
               required
               autoFocus={!initialInvite}
               placeholder="WYK-XXXX-XXXX"
-              className={`${FIELD} font-mono tracking-wider`}
+              className={`${FIELD} h-12 rounded-xl font-mono tracking-wider`}
             />
             <span>
               Chưa có mã?{" "}
@@ -134,37 +137,48 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
             </span>
           </label>
         )}
-        <label className={LABEL}>
-          Email
-          <input
-            name="email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            autoComplete="email"
-            autoCapitalize="none"
-            spellCheck={false}
-            maxLength={254}
-            required
-            autoFocus={!needInvite || Boolean(initialInvite)}
-            className={FIELD}
-          />
-        </label>
-        <label className={LABEL}>
-          Mật khẩu
-          <input
-            name="password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="new-password"
-            maxLength={256}
-            required
-            placeholder={`Từ ${MIN_PASSWORD} ký tự`}
-            className={FIELD}
-          />
-          <PasswordMeter length={password.length} min={MIN_PASSWORD} />
-        </label>
+        <AuthField
+          label="Email"
+          icon="mail"
+          name="email"
+          type="email"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="Email"
+          autoComplete="email"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={254}
+          required
+          autoFocus={!needInvite || Boolean(initialInvite)}
+        />
+        <AuthField
+          label="Mật khẩu"
+          icon="lock"
+          password
+          name="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          placeholder={`Mật khẩu (từ ${MIN_PASSWORD} ký tự)`}
+          autoComplete="new-password"
+          maxLength={256}
+          required
+          hint={<PasswordMeter length={password.length} min={MIN_PASSWORD} />}
+        />
+        <AuthField
+          label="Xác nhận mật khẩu"
+          icon="lock"
+          password
+          name="password-confirm"
+          value={confirm}
+          onChange={(e) => setConfirm(e.target.value)}
+          placeholder="Xác nhận mật khẩu"
+          autoComplete="new-password"
+          maxLength={256}
+          required
+          aria-invalid={mismatch}
+          hint={<span className={`min-h-4 text-xs text-neg ${mismatch ? "" : "invisible"}`} aria-live="polite">{mismatch ? "Mật khẩu xác nhận chưa khớp." : ""}</span>}
+        />
         <label className="flex cursor-pointer items-start gap-3 leading-relaxed text-fg-2">
           <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} className="mt-1 size-4 flex-none accent-pos" />
           <span>
@@ -178,10 +192,12 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
           </span>
         </label>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-        <Button type="submit" disabled={!ready || busy} className="w-full">{busy ? "Đang tạo tài khoản…" : "Tạo tài khoản"}</Button>
+        <button type="submit" disabled={!ready || busy} className={AUTH_CTA}>{busy ? "Đang tạo tài khoản…" : "Đăng ký ngay"}</button>
       </form>
-      <p className="m-0 flex flex-wrap justify-between gap-2 text-[13px] text-muted">
-        <span>Đã có tài khoản? <Link href={LOGIN_HREF} className={LINK}>Đăng nhập</Link></span>
+      <AuthDivider>Hoặc đăng ký nhanh với</AuthDivider>
+      <SocialButtons />
+      <p className="m-0 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted">
+        <span>Đã có tài khoản? <Link href={LOGIN_HREF} className={`font-semibold ${LINK}`}>Đăng nhập</Link></span>
         {trial && <Link href={PAPER_HREF} className={LINK}>Quay lại chơi thử</Link>}
       </p>
     </AuthShell>

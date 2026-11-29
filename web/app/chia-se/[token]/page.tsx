@@ -30,7 +30,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     description: SHARE_DISCLAIMER,
     metadataBase: await origin(),
     robots: { index: false, follow: false },   // trang của từng người: không cho máy tìm kiếm lập chỉ mục
-    openGraph: { title, description: SHARE_DISCLAIMER, type: "website", siteName: "Wyckoff Agent" },
+    openGraph: { title, description: SHARE_DISCLAIMER, type: "website", siteName: "FinMầm" },
     twitter: { card: "summary_large_image", title, description: SHARE_DISCLAIMER },
   };
 }

@@ -10,6 +10,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
+import { FinMamLogo } from "../components/FinMamLogo";
 import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
 import { COLORS, FONT_FAMILY } from "../theme";
 import { WordTiming } from "./captions";
@@ -102,9 +103,11 @@ type LessonVideoProps = LessonProps & {
   renderers: Record<string, SceneRenderer>;
   /** Dòng nhận diện góc trên, ví dụ "Nhập môn chứng khoán · Bài 1.1". */
   badge: string;
+  /** Logo FinMầm ở góc trên bên trái; khổ ngang thì dòng `badge` dời sang ngay bên phải logo. Đang thử ở bài 1.1. */
+  brand?: boolean;
 };
 
-export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical }) => {
+export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical, brand = false }) => {
   const { fps } = useVideoConfig();
   let start = 0;
   return (
@@ -126,22 +129,37 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
             </Sequence>
           );
         })}
-        <Badge text={badge} />
+        <Badge text={badge} brand={brand} />
+        {brand ? <BrandCorner /> : null}
         <ProgressBar />
       </AbsoluteFill>
     </LayoutProvider>
   );
 };
 
-const Badge: React.FC<{ text: string }> = ({ text }) => {
+/** Vị trí logo FinMầm: góc trên bên trái, cao 38px (3,5% của 1080). */
+const BRAND_CORNER = { top: 36, left: 48, height: 38 } as const;
+/** Khổ ngang có logo: dòng badge bắt đầu sau logo (rộng khoảng 4,4 lần chiều cao) và một khoảng cách. */
+const BADGE_AFTER_LOGO = BRAND_CORNER.left + Math.round(BRAND_CORNER.height * 4.4) + 24;
+
+/** Logo cố định ở mọi cảnh, trên cùng lớp hình, không chặn thao tác (video chỉ để xem). */
+const BrandCorner: React.FC = () => (
+  <div style={{ position: "absolute", top: BRAND_CORNER.top, left: BRAND_CORNER.left, opacity: 0.92, zIndex: 50, pointerEvents: "none" }}>
+    <FinMamLogo height={BRAND_CORNER.height} />
+  </div>
+);
+
+const Badge: React.FC<{ text: string; brand: boolean }> = ({ text, brand }) => {
   const { header } = useLayout();
   const centered = header.align === "center";
+  const afterLogo = brand && !centered;
   return (
   <div
     style={{
       position: "absolute",
-      top: centered ? 90 : 40,
-      left: centered ? 0 : 110,
+      top: centered ? 90 : afterLogo ? BRAND_CORNER.top : 40,
+      height: afterLogo ? BRAND_CORNER.height : undefined,
+      left: centered ? 0 : afterLogo ? BADGE_AFTER_LOGO : 110,
       right: centered ? 0 : undefined,
       justifyContent: centered ? "center" : undefined,
       display: "flex",
@@ -154,7 +172,11 @@ const Badge: React.FC<{ text: string }> = ({ text }) => {
       color: COLORS.textMuted,
     }}
   >
-    <div style={{ width: 12, height: 12, borderRadius: 6, background: COLORS.accent }} />
+    {afterLogo ? (
+      <div style={{ width: 2, height: 28, background: "rgba(255,255,255,0.18)" }} />
+    ) : (
+      <div style={{ width: 12, height: 12, borderRadius: 6, background: COLORS.accent }} />
+    )}
     {text}
   </div>
   );

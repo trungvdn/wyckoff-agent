@@ -13,7 +13,7 @@ import sys
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description="Wyckoff Agent – API cho web dashboard")
+    p = argparse.ArgumentParser(description="FinMầm – API cho web dashboard")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8000)
     p.add_argument("--config", default=None)

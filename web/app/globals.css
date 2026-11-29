@@ -72,6 +72,17 @@
   --color-phase-invalid: #F87171;
   --color-phase-potential: #C084FC;
 
+  /* Nhận diện FinMầm: logo (components/common/FinMamLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
+  --color-brand: #10B981;        /* xanh ngọc lục bảo: chữ "Mầm", nút chính trang tài khoản */
+  --color-brand-light: #34D399;  /* đầu sáng của gradient lá, nút chính khi rê chuột */
+  --color-brand-pale: #6EE7B7;   /* đỉnh lá phải */
+  --color-brand-deep: #065F46;   /* gân lá */
+  --color-brand-fin: #FFFFFF;    /* chữ "Fin" của logo */
+  --color-brand-on: #020617;     /* chữ trên nút xanh ngọc */
+  --color-brand-bg: #0B1120;     /* nền trang đăng nhập, đăng ký (luôn tối) */
+  --color-brand-card: rgb(15 23 42 / 0.8);   /* thẻ kính mờ của form */
+  --color-brand-glow: rgb(52 211 153 / 0.55); /* quầng sáng quanh mầm */
+
   --text-2xs: 11px;
 
   /* > 1080px: bố cục 2 cột như thiết kế 1440; nhỏ hơn: một cột */
@@ -106,6 +117,7 @@
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo FinMầm, bo tròn */
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -171,6 +183,37 @@
     --color-phase-e: #4F46E5;
     --color-phase-invalid: #DC2626;
     --color-phase-potential: #9333EA;
+    --color-brand: #059669;
+    --color-brand-fin: #0F1A22;
+  }
+
+  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện FinMầm,
+     kể cả khi người dùng chọn giao diện Sáng. Đứng sau bộ Sáng, cùng độ ưu tiên nên thắng. */
+  :root:has([data-auth]) {
+    color-scheme: dark;
+    --color-bg: #0B1120;
+    --color-surface: #121A21;
+    --color-sunken: #0F161C;
+    --color-raised: #1A2730;
+    --color-line: #22303A;
+    --color-line-strong: #2A3741;
+    --color-grid: #1B252D;
+    --color-fg: #E6EDF3;
+    --color-fg-2: #C3CDD5;
+    --color-muted: #9AA7B2;
+    --color-faint: #7F8D99;
+    --color-pos: #34D399;
+    --color-pos-dim: #1F6F67;
+    --color-on-neg: #2A0B0B;
+    --color-neg-soft: #2E1A1D;
+    --color-pos-hover: #6EE7B7;
+    --color-on-pos: #020617;
+    --color-pos-soft: #12332F;
+    --color-neg: #F87171;
+    --color-event: #F5B841;
+    --color-event-soft: #2A2210;
+    --color-brand: #10B981;
+    --color-brand-fin: #FFFFFF;
   }
 }
 
@@ -180,6 +223,11 @@
   html { color-scheme: dark; -webkit-text-size-adjust: 100%; overflow-y: scroll; scrollbar-gutter: stable; }
   body { @apply bg-bg font-sans text-sm leading-normal text-fg antialiased; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-pos; }
+}
+
+/* Trang tài khoản (AuthShell): bố cục chia hai cột phủ trọn chiều ngang */
+#content:has([data-auth]) {
+  max-width: none;
 }
 
 /* Trang cần trọn chiều ngang (cả trang Đầu tư giả lập, `data-page-wide` ở app/dau-tu-gia-lap/layout.tsx): bỏ giới hạn

@@ -20,7 +20,7 @@ import { PartnerMark } from "./PartnerMark";
 const EKYC_STEPS = [
   { icon: IdCard, text: "Chuẩn bị CCCD gắn chip, số điện thoại và email của bạn." },
   { icon: ScanFace, text: "Chụp hai mặt CCCD và xác thực khuôn mặt trên trang của công ty chứng khoán." },
-  { icon: ShieldCheck, text: "Wyckoff Agent không nhận ảnh CCCD hay dữ liệu khuôn mặt của bạn." },
+  { icon: ShieldCheck, text: "FinMầm không nhận ảnh CCCD hay dữ liệu khuôn mặt của bạn." },
 ] as const;
 
 const PANEL = "flex flex-col gap-3 rounded-xl border border-line bg-sunken/50 p-4";
@@ -136,8 +136,8 @@ export function OpenRealAccountModal({ info, placement, onClose }: { info: Partn
         </div>
 
         <p className="m-0 text-xs leading-relaxed text-muted">
-          Mở tài khoản, eKYC, điều khoản và phí do công ty chứng khoán quản lý. Wyckoff Agent không phải công ty chứng khoán và
-          không khuyến nghị mua bán. Wyckoff Agent nhận hoa hồng khi bạn mở tài khoản qua các link này.
+          Mở tài khoản, eKYC, điều khoản và phí do công ty chứng khoán quản lý. FinMầm không phải công ty chứng khoán và
+          không khuyến nghị mua bán. FinMầm nhận hoa hồng khi bạn mở tài khoản qua các link này.
         </p>
       </div>
     </dialog>
