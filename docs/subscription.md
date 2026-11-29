@@ -12,7 +12,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 
 | File | Vai trò |
 |---|---|
-| `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `tier`, `enabled`; mục `tiers`: hạng quyền (#36) |
+| `config/plans.yaml` | Danh sách gói: `id`, `name`, `days`, `price` (đồng, đã gồm thuế), `tier`, `enabled`, `badge`, `perks`; mục `tiers`: hạng quyền (#36) |
 | `wyckoff/access.py` | Phân quyền theo hạng gói: đọc `tiers`, hạng của từng người dùng, đường dẫn API nào cần gì (#36) |
 | `wyckoff/billing.py` | `BillingStore` (Postgres, docs/database.md): người dùng, đơn, các khoảng hạn dùng, phiếu thu, nhật ký thông báo thanh toán; quy tắc cộng hạn |
 | `wyckoff/payments.py` | Cổng thanh toán: `SandboxGateway` (giả lập), `PayOSGateway` (thu tiền thật, mặc định tắt), kiểm tra chữ ký thông báo |
@@ -64,7 +64,9 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 | `WYCKOFF_PAYOS_CLIENT_ID`, `WYCKOFF_PAYOS_API_KEY`, `WYCKOFF_PAYOS_CHECKSUM_KEY` | (trống) | Khóa kênh thanh toán PayOS. Đặt trong `.env`, trên VM lấy từ Key Vault (`/run/secrets`); không ghi log, không trả qua API |
 | `WYCKOFF_PUBLIC_URL` | `http://localhost:3000` | Địa chỉ giao diện, để cổng chuyển người dùng về sau khi trả tiền |
 
-`plans.yaml` sai định dạng (thiếu trường, `days` hoặc `price` không dương, trùng `id`, không còn gói nào bật) thì `serve.py` báo lỗi một dòng và không khởi động. Giá trong file hiện là giá ví dụ: ngày 15.000 đ, tháng 199.000 đ, năm 1.990.000 đ.
+`plans.yaml` sai định dạng (thiếu trường, `days` hoặc `price` không dương, trùng `id`, không còn gói nào bật) thì `serve.py` báo lỗi một dòng và không khởi động. Giá trong file hiện là giá ví dụ, đổi ngày 29/11/2026: tháng 79.000 đ (≈ 2.633 đ/ngày), năm 790.000 đ (≈ 2.164 đ/ngày, tiết kiệm 17% so với gói tháng). Trước đó: 15.000 đ, 199.000 đ, 1.990.000 đ; đơn đã tạo giữ số tiền cũ. Gói ngày (9.000 đ) ngừng bán cùng ngày (`enabled: false`): người đã mua giữ hạng `basic` tới hết hạn; cột đầu bảng giá là bản Miễn phí.
+
+`badge` (chữ, ví dụ "Phổ biến nhất" ở gói tháng) và `perks` (danh sách chữ, ví dụ "Hỗ trợ ưu tiên & tính năng mới" ở gói năm) chỉ để hiện trên thẻ chọn gói, không đổi quyền; `perks` không phải danh sách thì `serve.py` không khởi động. Quyền thật của gói vẫn theo `tier`.
 
 ## Cổng giả lập (`sandbox`)
 
@@ -91,14 +93,16 @@ Hai thông báo đến cùng lúc cho một đơn không cộng hạn hai lần,
 
 Roadmap #36. Mỗi gói thuộc một **hạng** (`tier` của gói trong `config/plans.yaml`, thiếu thì là `paid`). Hạng quy định hạn mức hỏi Agent, tính năng được dùng, các chương khóa học được đọc và số mã ở Nắm giữ, Theo dõi (#43). Không có gói còn hạn thì dùng hạng `free`.
 
-| Phần | Không có gói (`free`) | Gói ngày (`basic`) | Gói tháng, năm (`paid`) |
+| Phần | Không có gói (`free`) | Gói ngày (`basic`, ngừng bán 29/11/2026) | Gói tháng, năm (`paid`) |
 |---|---|---|---|
 | Hôm nay, Thị trường, trang cổ phiếu (1D, 1W), mục lục khóa học | ✓ | ✓ | ✓ |
 | Hỏi Agent mỗi ngày / mỗi tháng | 5 / 50 | 10 / 300 | 50 / 1.000 |
+| Phân tích Wyckoff: số mã khác nhau mỗi ngày (`analysis_max`, #94) | 5 | Không giới hạn | Không giới hạn |
 | Khóa học: chương 1 (slide, video, quiz, kiểm tra cuối chương) | ✓ | ✓ | ✓ |
 | Khóa học: chương 2 trở đi | — | — | ✓ |
-| Danh mục Nắm giữ, quy tắc bán, cảnh báo Telegram và email (`portfolio`) | ✓ | ✓ | ✓ |
-| Số mã ở Nắm giữ (`portfolio_max`) | 1 | Không giới hạn | Không giới hạn |
+| Danh mục Nắm giữ, quy tắc bán, cảnh báo Nắm giữ qua Telegram và email (`portfolio`) | — (từ 29/11/2026) | ✓ | ✓ |
+| Số mã ở Nắm giữ (`portfolio_max`) | — | Không giới hạn | Không giới hạn |
+| Kênh nhận thông báo (liên kết Telegram, email) cho Đầu tư giả lập, Giả lập mua bán | ✓ | ✓ | ✓ |
 | Danh sách theo dõi: số mã (`watchlist_max`, [watchlist.md](watchlist.md)) | 10 | 30 | 100 |
 | Lọc cổ phiếu, bộ lọc đã lưu (`screener`) | — | ✓ | ✓ |
 | Bài tập đánh dấu sự kiện (`exercises`) | — | ✓ | ✓ |
@@ -113,14 +117,14 @@ Hạng `guest` (gói Khách mời, #59) giống `paid` nhưng hỏi Agent 20 / 3
 
 ```yaml
 tiers:
-  free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [portfolio], course_chapters: [1], portfolio_max: 1, watchlist_max: 10}
+  free:  {name: Miễn phí, ask_quota: {per_day: 5, per_month: 50}, features: [], course_chapters: [1], portfolio_max: 1, watchlist_max: 10, analysis_max: 5}
   basic: {name: Gói ngày, ask_quota: {per_day: 10, per_month: 300}, features: [portfolio, screener, exercises], course_chapters: [1], watchlist_max: 30}
   paid:  {name: Đầy đủ, ask_quota: {per_day: 50, per_month: 1000}, features: [portfolio, screener, exercises], course_chapters: all, watchlist_max: 100}
 ```
 
 - `features`: `portfolio`, `screener`, `exercises`, `broker`. `course_chapters`: `all` hoặc danh sách số chương.
 - Tính năng không hạng nào mở (hiện là `broker`, chỉ admin): API trả 403 `plan_required` với thông báo "… tạm thời chỉ dành cho admin." thay vì gợi ý mua gói.
-- `portfolio_max`, `watchlist_max`: số nguyên không âm; bỏ trống là không giới hạn. Đủ số mã thì thêm mã trả 409 `portfolio_full` hoặc `watchlist_full`.
+- `portfolio_max`, `watchlist_max`, `analysis_max`: số nguyên không âm; bỏ trống là không giới hạn. Đủ số mã thì thêm mã trả 409 `portfolio_full` hoặc `watchlist_full`.
 - Bắt buộc có hạng `free`; `admin` là tên dành riêng. Gói trỏ tới hạng không có (hoặc tới `free`) thì `serve.py` không khởi động.
 - Thiếu cả mục `tiers` thì dùng mặc định: `free` như bảng, `paid` mở mọi phần.
 
@@ -129,26 +133,39 @@ tiers:
 - Hết hạn thì về `free`. Danh mục, danh sách theo dõi, quy tắc, bộ lọc, cài đặt cảnh báo, tiến độ học **không bị xóa**; gia hạn là dùng lại ngay.
 - Có nhiều mã hơn giới hạn của hạng hiện tại (ví dụ hết gói khi đang giữ 5 mã): vẫn xem, sửa, xóa và nhận cảnh báo cho mọi mã, chỉ không thêm được mã mới.
 - Gói tắt bằng `enabled: false`: người đã mua vẫn giữ hạng của gói đó tới hết hạn. Gói đã xóa khỏi file thì coi như hạng `paid`.
-- Job `scripts/send_alerts.py` bỏ qua tài khoản mà hạng không có `portfolio` (ghi log, `--dry-run` in "bỏ qua"), không gửi và không đổi trạng thái đã báo. Với cấu hình mặc định, bản miễn phí có `portfolio` nên vẫn nhận cảnh báo.
+- Job `scripts/send_alerts.py` không báo phần Nắm giữ cho tài khoản mà hạng không có `portfolio` và không đổi trạng thái đã báo của phần đó; tài khoản không có cả vị thế giả định cần báo thì bỏ qua (ghi log, `--dry-run` in "bỏ qua"). Từ 29/11/2026 bản miễn phí không có `portfolio`: hết gói thì không nhận cảnh báo Nắm giữ, vẫn nhận tin Đầu tư giả lập, Giả lập mua bán nếu bật.
 
 **API.** Middleware chặn theo đường dẫn (`wyckoff/access.py::requirement`), sau bước đăng nhập và đồng ý điều khoản:
 
 | Đường dẫn | Cần |
 |---|---|
-| `/api/portfolio*`, `/api/rules*`, `/api/alerts*` | `portfolio` |
+| `/api/portfolio*`, `/api/rules*`, `/api/alerts*` (trừ `/api/alerts/settings`, `/api/alerts/telegram*`: kênh nhận mở cho mọi tài khoản) | `portfolio` |
 | `/api/scan*`, `/api/filters*` | `screener` |
 | `/api/courses/{khóa}/exercises*` | `exercises` |
 | `/api/broker*` | `broker` |
 | `/api/courses/{khóa}/{chương}-{bài}*`, `/api/courses/{khóa}/chapters/{chương}/*` | chương đó có trong `course_chapters` |
 
-Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters, portfolio_max, watchlist_max}`; mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters, portfolio_max, watchlist_max}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.
+Không đủ quyền: 403 `{detail, code: "plan_required", feature, chapter}`. `detail` ghi gói nào mở được, ví dụ "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."; gói nào cũng mở được thì ghi "cần một gói dịch vụ". `/api/subscription` và `/api/billing` có thêm `access` `{tier, tier_name, features, course_chapters, portfolio_max, watchlist_max}`; `/api/billing` có thêm `free` `{name, access}` (quyền của bản Miễn phí cho cột đầu bảng giá); mỗi gói trong `/api/plans` có `access` `{tier_name, ask_per_day, features, course_chapters, portfolio_max, watchlist_max}`. Mục lục khóa học đánh dấu `locked` cho chương chưa mở.
 
 **Giao diện.**
 - Trang cần gói hiện thẻ "Cần gói dịch vụ" với lý do và nút Xem các gói, không chuyển trang. Trang Hôm nay hiện dòng tương tự trong từng khối.
-- Menu trái có biểu tượng khóa cạnh Lọc cổ phiếu khi gói chưa mở (Danh mục luôn mở từ #43).
+- Menu trái có biểu tượng khóa cạnh Lọc cổ phiếu và Danh mục khi gói chưa mở (Danh mục khóa với bản miễn phí từ 29/11/2026; trang Theo dõi bên trong vẫn mở).
 - Mục lục khóa học: chương chưa mở có biểu tượng khóa và dòng "Gói hiện tại chưa mở chương này".
-- Thẻ chọn gói ghi quyền của từng gói: lượt hỏi Agent mỗi ngày, chương khóa học, tính năng, số mã ở Nắm giữ và Theo dõi.
+- Bảng giá có cột Miễn phí (không chọn được, nhãn Đang dùng hoặc Mặc định) và các gói đang bán. Mỗi thẻ ghi lượt hỏi Agent mỗi ngày, chương khóa học, tính năng, số mã ở Nắm giữ và Theo dõi; phần chưa có ghi ✕. Rê chuột vào dòng ✕ ở cột Miễn phí thì hiện ổ khóa và tên gói mở được, bấm thì chọn gói đó ở thanh thanh toán.
 - Thêm mã khi đã đủ: hộp thêm mã ở Nắm giữ, ô thêm mã và nút Theo dõi hiện lời nhắn kèm link Xem các gói.
+
+## Giới hạn mã xem phân tích
+
+Roadmap #94, duyệt ngày 29/11/2026. Hạng có `analysis_max` (bản miễn phí: 5) chỉ xem được phân tích Wyckoff của chừng ấy mã khác nhau mỗi ngày, giờ Việt Nam, đặt lại lúc 00:00. Gói tháng, gói năm, khách mời, gói ngày và admin không giới hạn, không ghi gì.
+
+- **Tính là một lượt:** lần đầu trong ngày một mã được trả phân tích ở `GET /api/analysis/{mã}` (trang cổ phiếu), `GET /api/explanation/{mã}`, hoặc được hỏi ở `POST /api/ask` (mọi mã trong câu hỏi so sánh, cả nhóm cùng được hoặc cùng bị từ chối). Xem lại, đổi khung, tải lại, hỏi tiếp về mã đã xem đều không tính thêm.
+- **Không tính:** mã `DEMO`, chỉ số (VN-Index…), trang Thị trường, Đầu tư giả lập (biểu đồ, Bảng giá, tab Thông tin không dùng engine Wyckoff), khóa học, thêm mã vào Theo dõi. Mã không có dữ liệu báo lỗi trước, không tính.
+- **Quá số mã:** 403 `{detail, code: "view_limit"}`, ví dụ "Bản miễn phí xem phân tích Wyckoff tối đa 5 mã mỗi ngày (hôm nay: AAA, BBB, CCC, DDD, EEE). Gói tháng hoặc Gói năm cho xem thêm mã." Hỏi Agent bị chặn thì không giữ lượt hỏi; diễn giải bị chặn trước khi gọi LLM.
+- **Theo dõi:** `GET /api/watchlist` chỉ trả giai đoạn, pha, mức gần nhất, thay đổi trong phiên cho mã đã xem hôm nay; mã khác có `locked: true`, các trường đó là `null`, giá và % ngày vẫn có.
+- **Lưu trữ:** bảng `user_symbol_views (user_key, day, symbol, first_at)` (`wyckoff/symbol_views.py`); kiểm và ghi trong một giao dịch có khóa theo người dùng nên hai yêu cầu cùng lúc không vượt số mã. Chỉ lưu mã và ngày, dòng cũ hơn 30 ngày xóa khi ghi.
+- **API:** `access` của `/api/subscription`, `/api/billing` có `analysis_max` và `analysis_today` (mã đã xem hôm nay, `null` khi không giới hạn); mỗi gói trong `/api/plans` có `access.analysis_max`.
+- **Giao diện:** trang cổ phiếu có dòng "Đã xem N/5 mã hôm nay"; quá số mã thì thẻ lý do kèm link mở lại các mã đã xem và nút Xem các gói. Ô tìm nhanh (Ctrl K) gắn nhãn Đã xem. Theo dõi hiện ổ khóa "Chưa xem phân tích hôm nay · Xem (tính 1 mã)". Bảng giá ghi "Phân tích Wyckoff: 5 mã/ngày" hoặc "không giới hạn".
+- Link tới trang cổ phiếu chỉ tải trước khung chờ `loading.tsx` (route động), không gọi phân tích, nên link hiện trên màn hình không tính lượt; link ở Theo dõi đặt thêm `prefetch={false}`.
 
 ## Gói khách mời
 

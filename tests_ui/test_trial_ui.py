@@ -43,7 +43,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
 
     page.goto("/danh-muc")                                   # mục cần tài khoản: mời đăng ký
     page.wait_for_url("**/dang-ky")
-    expect(page.get_by_role("heading", name="Đăng ký")).to_be_visible()
+    expect(page.get_by_role("heading", name="Tạo tài khoản mới")).to_be_visible()
     expect(page.get_by_label("Mã mời")).to_have_count(0)
     page.get_by_role("link", name="Quay lại chơi thử").click()
     page.wait_for_url("**/dau-tu-gia-lap")

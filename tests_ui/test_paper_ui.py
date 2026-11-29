@@ -2,17 +2,24 @@
 from __future__ import annotations
 
 import re
+from decimal import Decimal
 
 from playwright.sync_api import Page, expect
 
 PATH = "/dau-tu-gia-lap"
 
 
+def _vnd(n: int) -> str:
+    """Tiền đủ đồng như `fmtMoney`: 91467220 -> "91.467.220 đ"."""
+    return f"{n:,} đ".replace(",", ".")
+
+
 def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None:
     page.goto("/danh-muc/kiem-tra-quy-tac-ban")
     page.wait_for_url(f"**{PATH}")
     expect(page.get_by_role("heading", name="Đầu tư giả lập", level=1)).to_be_visible()
-    expect(page.get_by_text("Vốn 100.000.000 đ")).to_be_visible()
+    expect(page.get_by_text("So với vốn 0 đ", exact=False)).to_be_visible()      # tài khoản ảo mới: NAV bằng vốn
+    expect(page.get_by_text("100.000.000 đ").first).to_be_visible()
     tabs = page.get_by_role("navigation", name="Đầu tư giả lập")
     expect(tabs.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Sổ lệnh", "Tài sản", "Lịch sử"])
 
@@ -38,7 +45,10 @@ def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
     today = page.get_by_role("region", name="Lệnh trong ngày")
     row = today.get_by_role("row").filter(has_text="DEMO")
     expect(row).to_contain_text("Chờ khớp")
-    expect(page.get_by_text(re.compile(r"Phong tỏa [1-9]")).first).to_be_visible()
+    # Tiền khả dụng trừ phần phong tỏa: giá × 100 cp + phí 0,15% làm tròn tới đồng (config/paper.yaml)
+    value = round(float(ref.replace(",", ".")) * 1000) * 100
+    lock = value + int(Decimal(value) * Decimal("0.15") / 100 + Decimal("0.5"))
+    expect(page.get_by_text(_vnd(100_000_000 - lock)).first).to_be_visible()
     row.get_by_role("button", name="Hủy").click()
     expect(row.get_by_role("button", name="Hủy")).to_have_count(0)        # hủy ngay, hoặc chờ hủy sau phiên nếu đang trong phiên
 

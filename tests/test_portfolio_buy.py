@@ -72,7 +72,7 @@ HOLDING = {"symbol": "DEMO", "quantity": 100, "cost": 60, "bought_on": "2023-03-
 
 def test_api_mua_them_va_bo_lenh(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")   # có Danh mục
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     buy = {"buy_date": "2023-06-01", "quantity": 100, "price": 80}
     assert c.post("/api/portfolio/XYZ/buy", json=buy).status_code == 404
@@ -88,7 +88,7 @@ def test_api_mua_them_va_bo_lenh(tmp_path, db_url):
     assert (h["quantity"], h["cost"], h["bought_on"]) == (200, 70, "2023-03-01")
     assert [x["id"] for x in h["buys"]] == [r.json()["id"]] and h["buys"][0]["price"] == 80
 
-    new_user(c, mailer, "minh@vidu.vn")                                              # người khác không bỏ được
+    new_user(c, mailer, "minh@vidu.vn", plan="month")                                # người khác không bỏ được
     assert c.delete(f"/api/portfolio/buys/{r.json()['id']}").status_code == 404
 
     assert login(c, "lan@vidu.vn", PW).status_code == 200

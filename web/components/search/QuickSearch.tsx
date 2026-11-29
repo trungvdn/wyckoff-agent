@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { SymbolSearch } from "@/components/search/SymbolSearch";
+import { getSubscription } from "@/lib/api";
 
 const ICON = { viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 1.9, strokeLinecap: "round", strokeLinejoin: "round", width: 18, height: 18, "aria-hidden": true } as const;
 
@@ -14,6 +15,16 @@ export function QuickSearch() {
   const [open, setOpen] = useState(false);
   const panel = useRef<HTMLDivElement>(null);
   const close = useCallback(() => setOpen(false), []);
+  // Bản miễn phí xem phân tích có giới hạn mã mỗi ngày: tải mã đã xem hôm nay mỗi lần mở hộp tìm
+  const [viewed, setViewed] = useState<ReadonlySet<string> | undefined>(undefined);
+  useEffect(() => {
+    if (!open) return;
+    const ctrl = new AbortController();
+    getSubscription(ctrl.signal)
+      .then((s) => setViewed(s.access.analysis_max != null ? new Set(s.access.analysis_today ?? []) : undefined))
+      .catch(() => {});
+    return () => ctrl.abort();
+  }, [open]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -61,6 +72,7 @@ export function QuickSearch() {
             <SymbolSearch
               className="sm:max-w-none"
               placeholder="Nhập mã hoặc tên công ty, Enter để mở"
+              viewed={viewed}
               onSelect={(symbol) => { close(); router.push(`/co-phieu/${symbol}`); }}
             />
           </div>

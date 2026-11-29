@@ -103,7 +103,7 @@ def test_ghi_chu_khong_vao_llm_va_canh_bao():
 
 def test_api_nam_giu_ghi_chu_va_csv(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")   # có Danh mục
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     r = c.get("/api/portfolio/export/holdings")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
@@ -128,7 +128,7 @@ def test_api_nam_giu_ghi_chu_va_csv(tmp_path, db_url):
     assert c.put("/api/portfolio/closed/999999/note", json={"note": "x"}).status_code == 404
     assert c.put(f"/api/portfolio/closed/{closed['id']}/note", json={"note": "y" * (NOTE_MAX_CHARS + 1)}).status_code == 422
 
-    new_user(c, mailer, "minh@vidu.vn")                                          # người khác: không thấy, không sửa được
+    new_user(c, mailer, "minh@vidu.vn", plan="month")                            # người khác: không thấy, không sửa được
     assert c.put(f"/api/portfolio/closed/{closed['id']}/note", json={"note": "x"}).status_code == 404
     assert read_csv(c.get("/api/portfolio/export/closed").content) == [CLOSED_HEADER]
     assert read_csv(c.get("/api/portfolio/export/holdings").content) == [HOLDINGS_HEADER]

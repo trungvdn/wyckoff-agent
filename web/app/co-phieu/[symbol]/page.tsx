@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Dashboard } from "@/components/dashboard/Dashboard";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
-import { ApiError, getAnalysis } from "@/lib/api";
+import { AnalysisQuota, VIEW_LIMIT, ViewLimitPanel } from "@/components/billing/AnalysisQuota";
+import { ApiError, getAnalysis, getSubscription } from "@/lib/api";
 import { SYMBOL_RE, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 
 type Props = {
@@ -31,9 +32,22 @@ export default async function StockPage({ params, searchParams }: Props) {
     throw err; // lỗi không lường trước -> error.tsx
   });
   if (result instanceof ApiError) {
+    // Bản miễn phí đã xem đủ số mã hôm nay (`analysis_max`): lý do và các mã mở lại được
+    if (result.status === 403 && result.code === VIEW_LIMIT) {
+      const sub = await getSubscription().catch(() => null);
+      return <ViewLimitPanel symbol={symbol} message={result.message} viewed={sub?.access.analysis_today ?? []} />;
+    }
     const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : `Không phân tích được ${symbol}`;
     return <ErrorPanel title={title} message={result.message} />;
   }
+  // Gọi sau phân tích để số mã đã xem gồm cả mã này; hạng không giới hạn thì `analysis_max` là null
+  const access = (await getSubscription().catch(() => null))?.access;
+  const viewed = access?.analysis_max != null ? access.analysis_today : null;
   // key: đổi mã / khung -> dựng lại toàn bộ (xóa lịch sử chat, diễn giải cũ)
-  return <Dashboard key={`${symbol}-${tf}`} data={result} />;
+  return (
+    <>
+      {access?.analysis_max != null && viewed && <AnalysisQuota used={viewed.length} limit={access.analysis_max} />}
+      <Dashboard key={`${symbol}-${tf}`} data={result} />
+    </>
+  );
 }

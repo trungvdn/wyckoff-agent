@@ -75,8 +75,18 @@ def test_plan_rows_gia_moi_ngay_tiet_kiem_va_han_moi():
 
 def test_load_plans_mac_dinh_va_loi_cau_hinh(tmp_path):
     plans = load_plans()
-    assert [p.id for p in plans] == ["day", "month", "year"]
+    assert [p.id for p in plans] == ["month", "year"]                       # gói ngày ngừng bán (enabled: false)
+    assert [p.id for p in load_plans(include_disabled=True)] == ["day", "month", "year"]
+    # Nhãn và quyền lợi thêm chỉ để hiển thị trên thẻ chọn gói, đi kèm dòng của plan_rows
+    by_id = {p.id: p for p in plans}
+    assert by_id["month"].badge == "Phổ biến nhất" and by_id["year"].badge is None
+    assert by_id["year"].perks and by_id["month"].perks == ()
+    row = {r["id"]: r for r in plan_rows(plans, None, date(2026, 11, 29))}["year"]
+    assert row["badge"] is None and list(row["perks"]) == list(by_id["year"].perks)
     bad = tmp_path / "plans.yaml"
+    bad.write_text("plans:\n  - {id: a, name: A, days: 1, price: 10, perks: abc}\n", encoding="utf-8")
+    with pytest.raises(BillingError):
+        load_plans(bad)
     bad.write_text("plans:\n  - {id: a, name: A, days: 0, price: 10}\n", encoding="utf-8")
     with pytest.raises(BillingError):
         load_plans(bad)
@@ -241,13 +251,13 @@ def client(tmp_path, db_url) -> TestClient:
 def test_api_luong_dang_ky_gia_lap(client):
     data = client.get("/api/billing").json()
     assert data["sandbox"] and data["user"] == "local" and data["subscription"]["status"] == "none"
-    assert [p["id"] for p in data["plans"]] == ["day", "month", "year"] and data["orders"] == []
+    assert [p["id"] for p in data["plans"]] == ["month", "year"] and data["orders"] == []
     assert client.post("/api/orders", json={"plan_id": "month"}).status_code == 422          # thiếu confirm
     assert client.post("/api/orders", json={"plan_id": "vip", "confirm": True}).status_code == 422
     r = client.post("/api/orders", json={"plan_id": "month", "confirm": True})
     assert r.status_code == 201
     order = r.json()
-    assert order["status"] == "pending" and order["qr"].startswith("SANDBOX|") and order["amount"] == 199_000
+    assert order["status"] == "pending" and order["qr"].startswith("SANDBOX|") and order["amount"] == 79_000
     assert client.post(f"/api/orders/{order['id']}/simulate-paid", json={}).status_code == 422
     r = client.post(f"/api/orders/{order['id']}/simulate-paid", json={"confirm": True})
     assert r.status_code == 200 and r.json()["status"] == "paid" and r.json()["invoice_id"]
@@ -261,7 +271,7 @@ def test_api_luong_dang_ky_gia_lap(client):
 
 
 def test_api_webhook_kiem_chu_ky(client):
-    order = client.post("/api/orders", json={"plan_id": "day", "confirm": True}).json()
+    order = client.post("/api/orders", json={"plan_id": "month", "confirm": True}).json()
     gw = client.app.state.gateway
     store = client.app.state.billing
     body = gw.paid_notice(store.order("local", order["id"]))
@@ -275,6 +285,6 @@ def test_api_webhook_kiem_chu_ky(client):
 
 
 def test_api_huy_don(client):
-    order = client.post("/api/orders", json={"plan_id": "day", "confirm": True}).json()
+    order = client.post("/api/orders", json={"plan_id": "month", "confirm": True}).json()
     r = client.post(f"/api/orders/{order['id']}/cancel")
     assert r.status_code == 200 and r.json()["status"] == "canceled"

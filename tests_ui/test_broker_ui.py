@@ -1,5 +1,6 @@
 """Kết nối DNSE chỉ đọc (#19): kết nối ở trang Tài khoản, xem trước và đồng bộ ở Nắm giữ; phần chênh số lượng ghi
-thành lệnh Mua thêm theo lịch sử lệnh (#69). DNSE là máy chủ giả trên
+thành lệnh Mua thêm theo lịch sử lệnh (#69). Từ #87 tạm chỉ admin: luồng kết nối chạy bằng `admin_page`, tài khoản có gói
+chỉ thấy lời giải thích. DNSE là máy chủ giả trên
 127.0.0.1 (`dnse_url` trong conftest), không gọi mạng."""
 from __future__ import annotations
 
@@ -9,7 +10,17 @@ DNSE_KEY = "ui-khoa-dnse-0001"        # khớp DNSE_KEY trong conftest
 DNSE_SECRET = "ui-bi-mat-dnse-0001"
 
 
-def test_ket_noi_roi_dong_bo_vao_nam_giu(page: Page) -> None:
+def test_tai_khoan_thuong_chi_thay_loi_giai_thich(page: Page) -> None:
+    page.goto("/tai-khoan/ket-noi")
+    expect(page.get_by_role("heading", name="Kết nối DNSE tạm chưa mở")).to_be_visible()
+    expect(page.get_by_label("API key")).to_have_count(0)
+    page.goto("/danh-muc")
+    expect(page.get_by_role("rowheader", name="DEMO")).to_be_visible()
+    expect(page.get_by_role("button", name="Đồng bộ DNSE")).to_have_count(0)
+
+
+def test_ket_noi_roi_dong_bo_vao_nam_giu(admin_page: Page) -> None:
+    page = admin_page
     page.goto("/tai-khoan/ket-noi")
     expect(page.get_by_role("heading", name="Kết nối DNSE")).to_be_visible()
     page.get_by_label("API key").fill(DNSE_KEY)

@@ -58,7 +58,11 @@ export function setReauthHandler(fn: (() => Promise<boolean>) | null): void {
   reauthHandler = fn;
 }
 
-async function request<T>(url: string, init?: RequestInit, retried = false): Promise<T> {
+/** `mfaRedirect` false: lời gọi chỉ để hỏi trạng thái (ẩn, hiện nút), 403 `mfa_setup_required` thành lỗi tại chỗ,
+ * không đẩy người dùng sang trang bật hai lớp. */
+type RequestOptions = { retried?: boolean; mfaRedirect?: boolean };
+
+async function request<T>(url: string, init?: RequestInit, { retried = false, mfaRedirect = true }: RequestOptions = {}): Promise<T> {
   const cookie = await sessionHeader();
   let res: Response;
   try {
@@ -71,10 +75,10 @@ async function request<T>(url: string, init?: RequestInit, retried = false): Pro
   // Người chơi thử (#88) gọi route ngoài phạm vi: báo lỗi tại chỗ, không đẩy về trang đăng nhập
   if (res.status === 401 && !url.includes("/api/auth/") && body?.code !== "trial_limited") toLogin();
   if (res.status === 403 && body?.code === "consent_required") toConsent();
-  if (res.status === 403 && body?.code === "mfa_setup_required") toMfaSetup();
+  if (res.status === 403 && body?.code === "mfa_setup_required" && mfaRedirect) toMfaSetup();
   // Thao tác nhạy cảm cần nhập lại mật khẩu hoặc mã hai lớp (#78): hỏi rồi gửi lại đúng một lần
   if (res.status === 403 && body?.code === "reauth_required" && !retried && typeof window !== "undefined" && reauthHandler) {
-    if (await reauthHandler()) return request<T>(url, init, true);
+    if (await reauthHandler()) return request<T>(url, init, { retried: true, mfaRedirect });
   }
   if (!res.ok) {
     let msg = body?.detail;
@@ -681,6 +685,12 @@ export function syncDnse(symbols: string[]) {
 
 export function getDnseTrading(signal?: AbortSignal) {
   return request<TradingStatus>(`${base()}/api/broker/dnse/trading`, { cache: "no-store", signal });
+}
+
+/** Như `getDnseTrading` nhưng chỉ để ẩn, hiện tab Sổ lệnh và nút Mua, Bán ở mọi trang: máy chủ bắt buộc hai lớp mà tài
+ * khoản chưa bật thì trả 403, coi như chưa bật đặt lệnh, không chuyển sang trang Tài khoản. */
+export function probeDnseTrading(signal?: AbortSignal) {
+  return request<TradingStatus>(`${base()}/api/broker/dnse/trading`, { cache: "no-store", signal }, { mfaRedirect: false });
 }
 
 /** DNSE gửi mã OTP tới email của tài khoản (Smart OTP thì lấy mã trong app DNSE). */

@@ -46,7 +46,7 @@ def test_admin_xem_tong_quan_va_nguoi_dung(tmp_path, db_url):
     assert lan["last_login"].endswith("+07:00")                     # giờ Việt Nam
     o = data["overview"]
     assert o["accounts"] == 2 and o["active"] == 2 and o["with_plan"] == 0 and o["revenue_month"] == 0
-    assert data["log"] == [] and [p["id"] for p in data["plans"]] == ["day", "month", "year"]
+    assert data["log"] == [] and [p["id"] for p in data["plans"]] == ["month", "year"]
     assert len(data["revenue"]["months"]) == 12
     # Không trả dữ liệu riêng: mật khẩu, danh mục
     assert "password_hash" not in lan and "holdings" not in data

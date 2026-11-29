@@ -25,7 +25,10 @@ def test_duong_dan_va_yeu_cau():
     assert requirement("/api/portfolio") == ("portfolio", None)
     assert requirement("/api/portfolio/DEMO/alerts") == ("portfolio", None)
     assert requirement("/api/rules/3") == ("portfolio", None)
-    assert requirement("/api/alerts/telegram/link") == ("portfolio", None)
+    assert requirement("/api/alerts/preview") == ("portfolio", None)
+    # Kênh nhận (Telegram, email) mở cho mọi tài khoản: tin Đầu tư giả lập không cần Danh mục
+    assert requirement("/api/alerts/telegram/link") is None and requirement("/api/alerts/settings") is None
+    assert requirement("/api/alerts/settingsx") == ("portfolio", None)
     assert requirement("/api/scan/status") == ("screener", None)
     assert requirement("/api/filters/2") == ("screener", None)
     assert requirement("/api/courses/wyckoff/exercises/demo/attempts") == ("exercises", None)
@@ -42,14 +45,16 @@ def test_duong_dan_va_yeu_cau():
 
 def test_cau_hinh_hang(tmp_path):
     tiers = load_tiers()
-    assert tiers["free"].features == frozenset({"portfolio"}) and tiers["free"].chapters == {1}
+    assert tiers["free"].features == frozenset() and tiers["free"].chapters == {1}   # không có Danh mục từ 29/11/2026
     assert (tiers["free"].portfolio_max, tiers["free"].watchlist_max) == (1, 10)
     assert (tiers["basic"].portfolio_max, tiers["basic"].watchlist_max) == (None, 30)
     assert (tiers["paid"].portfolio_max, tiers["paid"].watchlist_max) == (None, 100)
+    assert tiers["free"].analysis_max == 5 and tiers["paid"].analysis_max is None and tiers["guest"].analysis_max is None
     assert tiers["basic"].allows("portfolio") and not tiers["basic"].allows("course", 2)
     assert tiers["paid"].allows("course", 9)
     check_plans(load_plans(include_disabled=True), tiers)
-    assert {p.id: p.tier for p in load_plans()} == {"day": "basic", "month": "paid", "year": "paid"}
+    assert {p.id: p.tier for p in load_plans()} == {"month": "paid", "year": "paid"}   # gói ngày ngừng bán
+    assert {p.id: p.tier for p in load_plans(include_disabled=True)}["day"] == "basic"
     with pytest.raises(AccessConfigError):
         check_plans([Plan("x", "X", 1, 1000, "vip")], tiers)
     bad = tmp_path / "plans.yaml"
@@ -68,21 +73,23 @@ def test_khong_co_goi_chi_dung_phan_mien_phi(tmp_path, db_url):
     new_user(c, mailer, "lan@vidu.vn")
     for method, path, feature in PAID_ROUTES:
         assert blocked(getattr(c, method)(path), feature), path
-    assert c.post("/api/portfolio", json=HOLDING).status_code == 201       # bản miễn phí giữ được 1 mã
+    # Bản miễn phí không có Danh mục (29/11/2026): Nắm giữ, quy tắc, xem trước tin cần gói; kênh nhận vẫn mở
+    assert blocked(c.post("/api/portfolio", json=HOLDING), "portfolio")
+    assert blocked(c.get("/api/rules"), "portfolio") and blocked(c.get("/api/alerts/preview"), "portfolio")
     assert c.get("/api/alerts/settings").status_code == 200
-    r = c.post("/api/portfolio", json={**HOLDING, "symbol": "XYZ"})
-    assert r.status_code == 409 and r.json()["code"] == "portfolio_full"
-    assert r.json()["detail"] == "Bản miễn phí cho tối đa 1 mã ở Nắm giữ. Gói ngày, Gói tháng hoặc Gói năm cho thêm mã."
-    assert c.put("/api/portfolio/DEMO", json={"quantity": 200, "cost": 11, "bought_on": "2026-01-02"}).status_code == 200
     assert blocked(c.get("/api/courses/wyckoff/2-1"), "course", 2)
     assert blocked(c.get("/api/courses/wyckoff/chapters/2/quiz"), "course", 2)
     assert c.get("/api/courses/wyckoff/1-1").status_code != 403          # chương 1 mở (404 khi máy không có tài liệu)
     assert c.get("/api/analysis/DEMO").status_code == 200
     sub = c.get("/api/subscription").json()
     assert sub["access"] == {"tier": "free", "tier_name": "Miễn phí", "course_chapters": [1],
-                             "features": {"portfolio": True, "screener": False, "exercises": False, "broker": False},
-                             "portfolio_max": 1, "watchlist_max": 10}
+                             "features": {"portfolio": False, "screener": False, "exercises": False, "broker": False},
+                             "portfolio_max": 1, "watchlist_max": 10, "analysis_max": 5, "analysis_today": []}
     assert c.get("/api/usage").json()["day"]["limit"] == 5
+    free = c.get("/api/billing").json()["free"]          # cột Miễn phí của bảng giá
+    assert free == {"name": "Miễn phí", "access": {"tier_name": "Miễn phí", "ask_per_day": 5, "features": [],
+                                                    "course_chapters": [1], "portfolio_max": 1, "watchlist_max": 10,
+                                                    "analysis_max": 5}}
 
 
 def test_goi_ngay_khong_doc_chuong_2_va_hoi_10_luot(tmp_path, db_url):
@@ -91,13 +98,12 @@ def test_goi_ngay_khong_doc_chuong_2_va_hoi_10_luot(tmp_path, db_url):
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     assert c.get("/api/scan").status_code == 200
     r = c.get("/api/courses/wyckoff/5-24")
-    assert blocked(r, "course", 5) and r.json()["detail"] == "Chương 5 của khóa học cần Gói tháng hoặc Gói năm."
+    # Gói ngày đã ngừng bán: người đã mua vẫn giữ hạng `basic`; gói đang bán nào cũng mở chương 5
+    assert blocked(r, "course", 5) and r.json()["detail"] == "Chương 5 của khóa học cần một gói dịch vụ."
     usage = c.get("/api/usage").json()
     assert usage["tier"] == "basic" and usage["day"]["limit"] == 10 and usage["month"]["limit"] == 300
     plans = {p["id"]: p["access"] for p in c.get("/api/billing").json()["plans"]}
-    assert plans["day"] == {"tier_name": "Gói ngày", "ask_per_day": 10, "course_chapters": [1],
-                            "features": ["portfolio", "screener", "exercises"], "portfolio_max": None, "watchlist_max": 30}
-    assert plans["month"]["course_chapters"] is None
+    assert set(plans) == {"month", "year"} and plans["month"]["course_chapters"] is None
 
     give_plan(c, "lan@vidu.vn", "month")           # gói tháng nối sau gói ngày: hôm nay vẫn là hạng của gói ngày
     assert c.get("/api/usage").json()["tier"] == "basic"
@@ -122,13 +128,9 @@ def test_het_han_chan_nhung_giu_du_lieu(tmp_path, db_url):
     billing.now = lambda: real_now() + timedelta(days=3)                # gói ngày đã hết hạn
     assert blocked(c.get("/api/scan"), "screener")
     assert c.get("/api/subscription").json()["access"]["tier"] == "free"
-    # quá số mã của bản miễn phí: vẫn xem, sửa, xóa được, chỉ không thêm
-    assert [r["symbol"] for r in c.get("/api/portfolio").json()["rows"]] == ["DEMO", "XYZ"]
-    r = c.post("/api/portfolio", json={**HOLDING, "symbol": "ABC"})
-    assert r.status_code == 409 and r.json()["code"] == "portfolio_full"
-    assert c.delete("/api/portfolio/XYZ").status_code == 204
+    assert blocked(c.get("/api/portfolio"), "portfolio")                 # bản miễn phí không có Danh mục
     give_plan(c, "lan@vidu.vn", "month")                                 # gia hạn: dữ liệu cũ còn nguyên
-    assert [r["symbol"] for r in c.get("/api/portfolio").json()["rows"]] == ["DEMO"]
+    assert [r["symbol"] for r in c.get("/api/portfolio").json()["rows"]] == ["DEMO", "XYZ"]
 
 
 def test_admin_dung_moi_phan(tmp_path, db_url):

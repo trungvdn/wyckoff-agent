@@ -377,15 +377,15 @@ def test_job_gui_cho_tung_tai_khoan_theo_kenh_cua_ho(site, tmp_path, db_url, mon
         mp.setattr(job, "telegram_bot_from_env", lambda: None)
         assert job.run_once(dry_run=False, no_update=True) == 2          # không còn ai có kênh nhận
 
-def test_job_van_bao_khi_het_goi(site, tmp_path, db_url, monkeypatch, capsys):
-    """#43: bản miễn phí có danh mục (1 mã) nên hết gói vẫn nhận cảnh báo; danh mục và liên kết Telegram vẫn giữ.
-    Job chỉ bỏ qua tài khoản khi hạng không có `portfolio` (kiểm ở test_job_bo_qua_hang_khong_co_danh_muc)."""
+def test_job_bo_qua_hang_khong_co_danh_muc(site, tmp_path, db_url, monkeypatch, capsys):
+    """#36: hạng không có `portfolio` (bản miễn phí từ 29/11/2026) thì job không gửi phần Nắm giữ, không đổi trạng thái
+    đã báo; danh mục và liên kết Telegram vẫn giữ để gia hạn là dùng lại."""
     c, mailer, bot, _ = site
     new_user(c, mailer, "a@vidu.vn", plan="day")
     c.post("/api/portfolio", json=HOLDING)
     _link(c, bot, 111)
     bot.box["sent"].clear()
-    with c.app.state.billing._connect(write=True) as conn:   # như đã hết hạn: không còn kỳ hạn nào
+    with c.app.state.billing._connect(write=True) as conn:
         conn.execute("DELETE FROM periods")
 
     for key, value in {"WYCKOFF_DATABASE_URL": db_url, "WYCKOFF_AUTH_USER": USER, "WYCKOFF_AUTH_PASSWORD_HASH": HASH,
@@ -396,35 +396,7 @@ def test_job_van_bao_khi_het_goi(site, tmp_path, db_url, monkeypatch, capsys):
     monkeypatch.setattr(job, "telegram_bot_from_env", lambda: bot)
     monkeypatch.setattr(job, "telegram_from_env", lambda: None)
     job.run_once(dry_run=True, no_update=True)
-    out = capsys.readouterr().out
-    assert "== a@vidu.vn (telegram) ==" in out and "bỏ qua" not in out
-    assert job.run_once(dry_run=False, no_update=True) == 0
-    assert bot.box["sent"]
-    assert PortfolioStore(c.app.state.billing.db, USER).for_user("a@vidu.vn").list()
-
-
-def test_job_bo_qua_hang_khong_co_danh_muc(site, tmp_path, db_url, monkeypatch, capsys):
-    """#36: hạng không có `portfolio` (ở đây sửa bản miễn phí) thì job không gửi, không đổi trạng thái đã báo."""
-    c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn", plan="day")
-    c.post("/api/portfolio", json=HOLDING)
-    _link(c, bot, 111)
-    bot.box["sent"].clear()
-    with c.app.state.billing._connect(write=True) as conn:
-        conn.execute("DELETE FROM periods")
-    plans = tmp_path / "plans.yaml"
-    text = (Path(__file__).resolve().parents[1] / "config" / "plans.yaml").read_text(encoding="utf-8")
-    assert text.count("features: [portfolio]") == 1
-    plans.write_text(text.replace("features: [portfolio]", "features: []"), encoding="utf-8")
-
-    for key, value in {"WYCKOFF_DATABASE_URL": db_url, "WYCKOFF_AUTH_USER": USER, "WYCKOFF_AUTH_PASSWORD_HASH": HASH,
-                       "WYCKOFF_NO_MARKET": "1", "WYCKOFF_CACHE_DIR": str(tmp_path), "WYCKOFF_OUT_DIR": str(tmp_path),
-                       "WYCKOFF_SMTP_HOST": "", "WYCKOFF_PLANS": str(plans)}.items():
-        monkeypatch.setenv(key, value)
-    job = _job_script()
-    monkeypatch.setattr(job, "telegram_bot_from_env", lambda: bot)
-    monkeypatch.setattr(job, "telegram_from_env", lambda: None)
-    job.run_once(dry_run=True, no_update=True)
     assert "a@vidu.vn: bỏ qua, không có gói mở cảnh báo danh mục" in capsys.readouterr().out
     assert job.run_once(dry_run=False, no_update=True) == 2              # không còn ai nhận
     assert bot.box["sent"] == []
+    assert PortfolioStore(c.app.state.billing.db, USER).for_user("a@vidu.vn").list()
