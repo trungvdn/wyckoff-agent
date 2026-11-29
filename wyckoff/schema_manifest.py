@@ -18,6 +18,7 @@ def areas() -> dict[str, list[Migration]]:
     from wyckoff import (admin, alert_channels, billing, broker, ceremonies, contests, course_progress, fill_notices, forward_test, legal,
                          llm_usage, macro, partners, portfolio, realtime, scanner, sealed, share_cards, symbol_views, ticks, trial,
                          user_settings, watchlist)
+    from wyckoff.paper import lists as paper_lists
     from wyckoff.paper import store as paper
     from wyckoff.web import auth
 
@@ -37,6 +38,7 @@ def areas() -> dict[str, list[Migration]]:
         "llm_usage": llm_usage.MIGRATIONS,
         "macro": macro.MIGRATIONS,
         "paper": paper.MIGRATIONS,
+        "paper_lists": paper_lists.MIGRATIONS,
         "referral": partners.MIGRATIONS,
         "portfolio": portfolio.migrations(portfolio.LOCAL_USER),
         "realtime": realtime.MIGRATIONS,
