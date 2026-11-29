@@ -30,7 +30,8 @@ def _watch(page: Page):
 def test_nut_an_khi_chua_bat_dat_lenh(page: Page) -> None:
     with page.expect_response("**/api/broker/dnse/trading") as res:
         page.goto("/co-phieu/DEMO")
-    assert res.value.json()["enabled"] is False       # tài khoản thường, máy chủ test không bật đặt lệnh
+    # Tài khoản thường: từ #87 chưa gói nào có tính năng `broker` nên route trả 403, giao diện coi như chưa bật đặt lệnh
+    assert res.value.status == 403 and res.value.json()["code"] == "plan_required"
     expect(_watch(page)).to_be_visible()
     expect(page.get_by_role("button", name="Mua DEMO")).to_have_count(0)
     expect(page.get_by_role("button", name="Bán DEMO")).to_have_count(0)

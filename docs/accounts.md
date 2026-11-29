@@ -177,7 +177,9 @@ bật hai lớp trước khi dùng trang khác.
   mở hộp thoại, nhập mã (hoặc mật khẩu khi chưa bật), đúng thì gửi lại yêu cầu cũ đúng một lần; Hủy thì báo lỗi như cũ.
 - Bị chặn vì chưa bật: `proxy.ts` chuyển admin tới `/tai-khoan?hai-lop=1#bao-mat` (theo `mfa_setup_required` trong
   `/api/auth/session`); `/api/broker/*` trả 403 `mfa_setup_required` thì `lib/api.ts` chuyển tới cùng trang. Ở đó thẻ
-  Bảo mật có lời nhắc lý do.
+  Bảo mật có lời nhắc lý do. Ngoại lệ: lời hỏi trạng thái đặt lệnh để ẩn, hiện tab Sổ lệnh và nút Mua, Bán ở trang cổ
+  phiếu, Danh mục (`probeDnseTrading`, `lib/dnseTrading.ts`) không chuyển trang, bị chặn thì coi như chưa bật đặt lệnh
+  (trước 29/11/2026 người dùng chưa bật hai lớp bị đẩy khỏi các trang này).
 
 **Mất điện thoại và mất cả mã khôi phục.** Chỉ người quản trị máy chủ đặt lại được, sau khi xác minh chủ tài khoản qua
 kênh khác:

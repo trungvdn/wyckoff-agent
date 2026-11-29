@@ -58,6 +58,7 @@ def test_them_xem_xoa(tmp_path, db_url, monkeypatch):
     assert row["symbol"] == "DEMO" and row["error"] is None and row["held"] is False
     assert row["price"] > 0 and row["stage"] and row["phase"]
     assert "quantity" not in row and "cost" not in row
+    give_plan(c, "lan@vidu.vn", "month")                               # Nắm giữ cần gói từ 29/11/2026
     assert c.post("/api/portfolio", json=HOLDING).status_code == 201
     assert c.get("/api/watchlist").json()["rows"][0]["held"] is True  # nhãn Đang giữ
     assert c.delete("/api/watchlist/DEMO").status_code == 204

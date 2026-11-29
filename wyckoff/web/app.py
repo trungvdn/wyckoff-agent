@@ -35,7 +35,7 @@ from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
-from wyckoff.access import COURSE, FEATURES, FREE_COURSES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
+from wyckoff.access import COURSE, FEATURES, FREE, FREE_COURSES, PLAN_REQUIRED, AccessPolicy, load_tiers, requirement
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
@@ -60,7 +60,8 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
                               MFA_TTL, REQUEST_INVITE_HOURS, Account, Auth, InviteRequest, SignupError, normalize_email)
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
-from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore
+from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
+from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
@@ -616,6 +617,34 @@ def create_app(settings: Settings | None = None,
     access = AccessPolicy(tiers, [*load_plans(settings.plans_path, include_disabled=True), *([guest_plan] if guest_plan else [])],
                           billing, is_admin)
     app.state.access = access
+
+    # Số mã xem phân tích mỗi ngày (`analysis_max`, wyckoff/symbol_views.py): chỉ ghi với hạng có giới hạn
+    symbol_views = SymbolViewStore(db, owner)
+
+    def view_day() -> str:
+        return datetime.now(ZoneInfo(cfg.data.timezone)).date().isoformat()
+
+    def analysis_today(user: str) -> list[str] | None:
+        """Mã đã xem phân tích hôm nay; None khi hạng không giới hạn."""
+        if access.tier(user).analysis_max is None:
+            return None
+        return symbol_views.for_user(user).today(view_day())
+
+    def claim_analysis(symbols: list[str]) -> None:
+        """Ghi các mã sắp trả phân tích; vượt `analysis_max` thì 403 `view_limit`. DEMO và chỉ số không tính."""
+        user = current_user()
+        limit = access.tier(user).analysis_max
+        counted = [s for s in dict.fromkeys(symbols) if s != DEMO_SYMBOL and not is_index(s, store.cfg)]
+        if limit is None or not counted:
+            return
+        try:
+            symbol_views.for_user(user).claim(counted, view_day(), datetime.now(ZoneInfo(cfg.data.timezone)).isoformat(), limit)
+        except ViewLimitReached as exc:
+            raise CodedError(403, access.view_limit_message(user, exc.viewed, plans), "view_limit") from exc
+
+    def access_view(user: str) -> dict[str, Any]:
+        """Quyền của người dùng kèm các mã đã xem phân tích hôm nay (`analysis_today`)."""
+        return {**access.view(user), "analysis_today": analysis_today(user)}
 
     def ask_tier(user: str) -> tuple[str, AskQuota | None]:
         """Hạng hạn mức hỏi Agent: admin (không giới hạn) hoặc hạng của gói còn hạn (`free` khi không có gói)."""
@@ -1491,6 +1520,11 @@ def create_app(settings: Settings | None = None,
         held_symbols = {h.symbol for h in portfolios.for_user(user).list()}
         notices = ["Dữ liệu đồng bộ theo lần gần nhất; máy chủ không tự cập nhật giá."] if cfg.data.offline else []
         rows = [{**store.watch_row(w), "held": w.symbol in held_symbols} for w in my_watchlist().list()]
+        viewed = analysis_today(user)
+        if viewed is not None:   # hạng có `analysis_max`: chỉ mã đã xem hôm nay (và DEMO, chỉ số) mới có giai đoạn, pha
+            open_ = set(viewed)
+            rows = [r if r.get("error") or r["symbol"] in open_ or r["symbol"] == DEMO_SYMBOL or is_index(r["symbol"], store.cfg)
+                    else locked_watch_row(r) for r in rows]
         rows.sort(key=lambda r: not r["changes"])   # mã có thay đổi trong phiên lên trước, còn lại mới thêm trước
         return {"rows": rows, "count": len(rows), "limit": access.tier(user).watchlist_max,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
@@ -2785,14 +2819,17 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(404, "Không có bài học này.") from None
     # Gói đăng ký (#35) --------------------------------------------------------
 
+    def tier_access(t: Any) -> dict[str, Any]:
+        """Quyền của một hạng (#36) cho thẻ chọn gói: lượt hỏi Agent, tính năng, chương khóa học, số mã."""
+        return {"tier_name": t.name, "ask_per_day": t.ask_quota.per_day if t.ask_quota else None,
+                "features": [f for f in FEATURES if f in t.features],
+                "course_chapters": None if t.chapters is None else sorted(t.chapters),
+                "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max, "analysis_max": t.analysis_max}
+
     def plans_view(user: str) -> list[dict[str, Any]]:
         rows = plan_rows(plans, billing.current_end(user), billing.today())
-        for row in rows:   # quyền của từng gói (#36) để thẻ chọn gói ghi rõ
-            t = tiers[row["tier"]]
-            row["access"] = {"tier_name": t.name, "ask_per_day": t.ask_quota.per_day if t.ask_quota else None,
-                             "features": [f for f in FEATURES if f in t.features],
-                             "course_chapters": None if t.chapters is None else sorted(t.chapters),
-                             "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max}
+        for row in rows:   # quyền của từng gói để thẻ chọn gói ghi rõ
+            row["access"] = tier_access(tiers[row["tier"]])
         return rows
 
     def own_order(order_id: int) -> Any:
@@ -2811,7 +2848,8 @@ def create_app(settings: Settings | None = None,
         user = current_user()
         return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "can_simulate": can_simulate(user),
                 "today": billing.today().isoformat(),
-                "subscription": billing.subscription(user), "access": access.view(user), "plans": plans_view(user),
+                "subscription": billing.subscription(user), "access": access_view(user), "plans": plans_view(user),
+                "free": {"name": tiers[FREE].name, "access": tier_access(tiers[FREE])},
                 "orders": [order_view(o) for o in billing.orders(user)]}
 
     @app.get("/api/plans")
@@ -2821,7 +2859,7 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/subscription")
     def subscription() -> dict[str, Any]:
         user = current_user()
-        return {**billing.subscription(user), "access": access.view(user)}
+        return {**billing.subscription(user), "access": access_view(user)}
 
     @app.get("/api/orders")
     def list_orders() -> list[dict[str, Any]]:
@@ -2991,12 +3029,18 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/analysis/{symbol}")
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:
-        return store.get(_symbol(symbol), _tf(tf), refresh=refresh).view
+        s, t = _symbol(symbol), _tf(tf)
+        view = store.get(s, t, refresh=refresh).view   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
+        claim_analysis([s])
+        return view
 
     @app.get("/api/explanation/{symbol}")
     def explanation(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:
         user = current_user()
-        return store.explanation(_symbol(symbol), _tf(tf), blocked=budget_blocked,
+        s, t = _symbol(symbol), _tf(tf)
+        store.get(s, t)
+        claim_analysis([s])   # trước khi gọi LLM
+        return store.explanation(s, t, blocked=budget_blocked,
                                  record=lambda r: llm_usage.record(user, "explain", r.model, r.usage, r.source))
 
     @app.get("/api/usage")
@@ -3043,6 +3087,7 @@ def create_app(settings: Settings | None = None,
                 payloads[sym] = store.get(sym, tf).payload
             except DataUnavailable as exc:   # trước khi giữ lượt: lỗi dữ liệu không tính lượt
                 raise CodedError(422, f"Không có dữ liệu mã {sym} để so sánh: {exc}", "unknown_symbol") from exc
+        claim_analysis(list(payloads))   # mọi mã được hỏi; vượt số mã trong ngày thì 403, chưa giữ lượt hỏi
         ask_payload = build_ask_payload(payloads, symbols, tf)
         user = current_user()
         tier, quota = ask_tier(user)

@@ -5,7 +5,8 @@ Mỗi gói thuộc một hạng (`tier` trong `config/plans.yaml`). Hạng quy �
 - tính năng mở: `portfolio` (danh mục, quy tắc bán, cảnh báo), `screener` (lọc cổ phiếu, bộ lọc), `exercises`
   (bài tập đánh dấu sự kiện), `broker` (kết nối DNSE chỉ đọc, #19);
 - các chương khóa học được đọc (`course_chapters`: danh sách số chương, hoặc `all`);
-- số mã tối đa: `portfolio_max` (Nắm giữ), `watchlist_max` (Theo dõi, #43); không ghi là không giới hạn.
+- số mã tối đa: `portfolio_max` (Nắm giữ), `watchlist_max` (Theo dõi, #43); không ghi là không giới hạn;
+- số mã khác nhau xem phân tích Wyckoff mỗi ngày (`analysis_max`, wyckoff/symbol_views.py); không ghi là không giới hạn.
 
 Không có gói còn hạn thì dùng hạng `free`. Admin (trong `.env`, `role = admin`) và máy chủ chưa bật đăng nhập luôn
 dùng được mọi phần. Hết hạn không xóa dữ liệu: gia hạn là dùng lại được ngay.
@@ -35,7 +36,7 @@ FEATURES = {
     "broker": "Kết nối DNSE",
 }
 COURSE = "course"   # yêu cầu đọc một chương khóa học; không khai báo trong `features`
-FREE_COURSES = frozenset({"nhap-mon"})   # khóa mở cho mọi tài khoản, không tính theo chương của gói
+FREE_COURSES = frozenset({"nhap-mon", "co-ban"})   # khóa mở cho mọi tài khoản, không tính theo chương của gói
 
 
 class AccessConfigError(ValueError):
@@ -51,6 +52,7 @@ class Tier:
     chapters: frozenset[int] | None     # None: mọi chương
     portfolio_max: int | None = None    # số mã Nắm giữ tối đa; None: không giới hạn
     watchlist_max: int | None = None    # số mã Theo dõi tối đa (#43); None: không giới hạn
+    analysis_max: int | None = None     # số mã xem phân tích mỗi ngày (giờ VN); None: không giới hạn
 
     def limit(self, kind: str) -> int | None:
         return self.portfolio_max if kind == "portfolio" else self.watchlist_max
@@ -91,7 +93,7 @@ def _tier(tid: str, item: Any) -> Tier:
         except (TypeError, ValueError) as exc:
             raise AccessConfigError(f"tiers.{tid}.course_chapters là `all` hoặc danh sách số chương") from exc
     limits = []
-    for key in ("portfolio_max", "watchlist_max"):
+    for key in ("portfolio_max", "watchlist_max", "analysis_max"):
         raw = item.get(key)
         if raw is not None and (isinstance(raw, bool) or not isinstance(raw, int) or raw < 0):
             raise AccessConfigError(f"tiers.{tid}.{key} là số nguyên không âm (bỏ trống: không giới hạn).")
@@ -129,8 +131,15 @@ _PREFIXES = (("/api/portfolio", "portfolio"), ("/api/rules", "portfolio"), ("/ap
              ("/api/scan", "screener"), ("/api/filters", "screener"), ("/api/broker", "broker"))
 
 
+# Kênh nhận thông báo (liên kết Telegram, bật email, công tắc) mở cho mọi tài khoản: tin Đầu tư giả lập, Giả lập mua
+# bán không cần Danh mục. Xem trước và gửi tay tin Nắm giữ (/api/alerts/preview, /send) vẫn cần `portfolio`.
+_OPEN_ALERT_PATHS = ("/api/alerts/settings", "/api/alerts/telegram")
+
+
 def requirement(path: str) -> tuple[str, int | None] | None:
     """Tính năng (và số chương) mà đường dẫn API cần; None nếu ai đăng nhập cũng dùng được."""
+    if any(path == p or path.startswith(p + "/") for p in _OPEN_ALERT_PATHS):
+        return None
     for prefix, feature in _PREFIXES:
         if path == prefix or path.startswith(prefix + "/"):
             return feature, None
@@ -194,9 +203,22 @@ class AccessPolicy:
             return base
         return base + f" {more[0] if len(more) == 1 else ', '.join(more[:-1]) + ' hoặc ' + more[-1]} cho thêm mã."
 
+    def view_limit_message(self, user: str, viewed: list[str], enabled: list[Plan] | None = None) -> str:
+        """Đã xem đủ số mã phân tích trong ngày (`analysis_max`): ghi các mã đã xem và các gói không giới hạn hơn."""
+        t = self.tier(user)
+        n = t.analysis_max or 0
+        pool = list(enabled if enabled is not None else self.plans.values())
+        more = [p.name for p in pool if p.tier in self.tiers
+                and (self.tiers[p.tier].analysis_max is None or self.tiers[p.tier].analysis_max > n)]
+        who = "Bản miễn phí" if t.id == FREE else "Gói hiện tại"
+        base = f"{who} xem phân tích Wyckoff tối đa {n} mã mỗi ngày (hôm nay: {', '.join(viewed)})."
+        if not more:
+            return base
+        return base + f" {more[0] if len(more) == 1 else ', '.join(more[:-1]) + ' hoặc ' + more[-1]} cho xem thêm mã."
+
     def view(self, user: str) -> dict[str, Any]:
         """Cho giao diện: hạng hiện tại, tính năng mở, chương được đọc (`null`: mọi chương)."""
         t = self.tier(user)
         return {"tier": t.id, "tier_name": t.name, "features": {f: f in t.features for f in FEATURES},
                 "course_chapters": None if t.chapters is None else sorted(t.chapters),
-                "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max}
+                "portfolio_max": t.portfolio_max, "watchlist_max": t.watchlist_max, "analysis_max": t.analysis_max}

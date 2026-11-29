@@ -5,6 +5,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
+import { LockIcon } from "@/components/billing/PlanRequired";
 import { Banner } from "@/components/dashboard/Banner";
 import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
@@ -25,6 +26,17 @@ const TD = "border-b border-line px-3 py-2.5 align-top";
 
 function HeldBadge() {
   return <span className="rounded bg-raised px-1.5 py-0.5 text-2xs whitespace-nowrap text-fg-2">Đang giữ</span>;
+}
+
+/** Mã chưa nằm trong số mã xem phân tích hôm nay của bản miễn phí: mở trang cổ phiếu là dùng một lượt. */
+function LockedAnalysis({ symbol }: { symbol: string }) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 text-faint">
+      <LockIcon size={12} />
+      <span>Chưa xem phân tích hôm nay</span>
+      <Link href={symbolHref(symbol)} prefetch={false} className="text-pos hover:text-pos-hover">Xem (tính 1 mã)</Link>
+    </span>
+  );
 }
 
 function Changes({ row }: { row: WatchRow }) {
@@ -79,7 +91,15 @@ function WatchTable({ rows, busy, onRemove }: { rows: WatchRow[]; busy: string |
                 </span>
                 <div className="text-xs whitespace-nowrap text-faint">thêm {fmtDate(r.added)}</div>
               </th>
-              {isOk(r) ? (
+              {isOk(r) && r.locked ? (
+                <>
+                  <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums")}>
+                    <div>{fmtPrice(r.price)}</div>
+                    <div className={signColor(r.day_pct)}>{fmtPct2(r.day_pct)}</div>
+                  </td>
+                  <td colSpan={4} className={TD}><LockedAnalysis symbol={r.symbol} /></td>
+                </>
+              ) : isOk(r) ? (
                 <>
                   <td className={cx(TD, "text-right font-mono whitespace-nowrap tabular-nums")}>
                     <div>{fmtPrice(r.price)}</div>
@@ -122,7 +142,9 @@ function WatchCards({ rows, busy, onRemove }: { rows: WatchRow[]; busy: string |
               <RemoveButton symbol={r.symbol} busy={busy === r.symbol} onClick={() => onRemove(r.symbol)} />
             </div>
           </div>
-          {isOk(r) ? (
+          {isOk(r) && r.locked ? (
+            <div className="pr-2 text-[13px]"><LockedAnalysis symbol={r.symbol} /></div>
+          ) : isOk(r) ? (
             <>
               <div className="pr-2 text-fg-2">{r.stage} · {r.phase}</div>
               <div className="grid grid-cols-2 gap-2 pr-2 text-[13px]">

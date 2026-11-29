@@ -50,7 +50,7 @@ def new_user(c: TestClient, mailer: FakeMailer, email: str, plan: str | None = N
 
 
 def give_plan(c: TestClient, login: str, plan_id: str = "month") -> None:
-    plan = next(p for p in load_plans() if p.id == plan_id)
+    plan = next(p for p in load_plans(include_disabled=True) if p.id == plan_id)   # cả gói ngày đã ngừng bán
     c.app.state.billing.grant(login, plan)
 
 
@@ -215,7 +215,7 @@ def test_admin_khong_doi_mat_khau_qua_api(tmp_path, db_url):
 
 def test_dang_xuat_thiet_bi_khac(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    new_user(c, mailer, "lan@vidu.vn")
+    new_user(c, mailer, "lan@vidu.vn", plan="month")   # có Danh mục
     other = TestClient(c.app)
     assert login(other, "lan@vidu.vn", PW).status_code == 200
     stranger = TestClient(c.app)
@@ -225,7 +225,7 @@ def test_dang_xuat_thiet_bi_khac(tmp_path, db_url):
     assert r.status_code == 200 and r.json()["closed"] == 1 and r.json()["sessions"]["count"] == 1
     assert other.get("/api/portfolio").status_code == 401
     assert c.get("/api/portfolio").status_code == 200
-    assert stranger.get("/api/portfolio").status_code == 200           # phiên của người khác không bị đụng tới
+    assert stranger.get("/api/watchlist").status_code == 200           # phiên của người khác không bị đụng tới
 
 
 def test_admin_khong_dat_lai_qua_email(tmp_path, db_url):

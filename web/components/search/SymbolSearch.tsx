@@ -17,10 +17,12 @@ function loadSymbols(): Promise<SymbolItem[]> {
   return cached;
 }
 
-export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty" }: {
+export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty", viewed }: {
   onSelect: (symbol: string) => void;
   className?: string;
   placeholder?: string;
+  /** Mã đã xem phân tích hôm nay (bản miễn phí, `analysis_today`): gắn nhãn "Đã xem" vì mở lại không tính thêm */
+  viewed?: ReadonlySet<string>;
 }) {
   const [items, setItems] = useState<SymbolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -113,6 +115,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
                 {item.name ?? "Chưa có tên công ty"}
                 {item.alias && <span className="text-muted"> · {item.alias}</span>}
               </span>
+              {viewed?.has(item.symbol) && <span className="ml-auto flex-none self-center rounded bg-raised px-1.5 py-0.5 text-2xs text-muted">Đã xem</span>}
             </li>
           ))}
         </ul>

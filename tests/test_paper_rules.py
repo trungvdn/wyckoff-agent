@@ -213,7 +213,7 @@ def test_job_bao_mot_lan_moi_lan_nam_giu(site, tmp_path, db_url, monkeypatch, ca
 
 def test_job_tat_cong_tac_thi_khong_bao_dau_tu_gia_lap(site, tmp_path, db_url, monkeypatch):  # noqa: F811
     c, mailer, bot, _ = site
-    new_user(c, mailer, "a@vidu.vn")
+    new_user(c, mailer, "a@vidu.vn", plan="month")   # có Danh mục: job vẫn chạy cho tài khoản này, chỉ tắt phần giả lập
     mine = PaperStore(c.app.state.billing.db, USER, load_paper_config(), load_holidays()).for_user("a@vidu.vn")
     hold(mine)
     mine.add_rule(LOSS, datetime.now(TZ))
