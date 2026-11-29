@@ -27,6 +27,16 @@ export interface SessionInfo {
   mfa_required?: boolean;
   /** POST /api/auth/reset: đã đặt mật khẩu, đăng nhập lại kèm mã hai lớp */
   mfa_login?: boolean;
+  /** Máy chủ bật đăng nhập bằng Google (#34): hiện nút Google */
+  google?: boolean;
+  /** Tài khoản đã có mật khẩu; false: chỉ đăng nhập bằng Google, Xác nhận lại dùng Google */
+  has_password?: boolean;
+}
+
+/** GET /api/auth/google/pending (#34): email Google đang chờ tạo tài khoản ở /dang-ky/google */
+export interface GooglePending {
+  email: string;
+  trial: boolean;
 }
 
 /** GET /api/account/mfa (#78). `required`: không được tắt (admin hoặc đang kết nối DNSE, khi máy chủ bắt buộc). */
@@ -67,8 +77,12 @@ export interface AccountInfo {
   status: "active" | "pending" | "locked";
   verified_at: string | null;
   created: string | null;
-  /** false với admin cấu hình trong .env (đổi bằng scripts/set_password.py) */
+  /** false với admin cấu hình trong .env (đổi bằng scripts/set_password.py) và tài khoản chưa có mật khẩu */
   can_change_password: boolean;
+  /** false: tài khoản tạo bằng Google, chưa đặt mật khẩu (đặt qua Quên mật khẩu) */
+  has_password: boolean;
+  /** Đăng nhập bằng Google (#34); null khi chưa bật đăng nhập */
+  google: { available: boolean; linked: { email: string; linked_at: string; last_used: string | null } | null } | null;
   /** Phiên còn hiệu lực của tài khoản; null khi chưa bật đăng nhập */
   sessions: { count: number; current_expires: string | null } | null;
   /** Số mã ở Nắm giữ và Theo dõi */

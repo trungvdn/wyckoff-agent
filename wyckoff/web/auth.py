@@ -140,7 +140,29 @@ MIGRATIONS = [
                  created DOUBLE PRECISION NOT NULL,
                  used_at DOUBLE PRECISION,
                  PRIMARY KEY (account_id, code_hash))"""),
+    # #34 phần 2: đăng nhập bằng Google. Chỉ lưu mã tài khoản Google (`sub`) và email lúc gắn, không lưu token Google
+    sql_step(15, "danh tính đăng nhập ngoài",
+             """CREATE TABLE IF NOT EXISTS account_identities (
+                 account_id BIGINT NOT NULL,
+                 provider TEXT NOT NULL,
+                 subject TEXT NOT NULL,
+                 email TEXT NOT NULL,
+                 linked_at TEXT NOT NULL,
+                 last_used TEXT,
+                 PRIMARY KEY (provider, subject),
+                 UNIQUE (account_id, provider))"""),
+    # Đăng nhập Google lần đầu bằng email chưa có tài khoản: chờ người dùng đồng ý điều khoản rồi mới tạo (token băm)
+    sql_step(16, "đăng ký bằng Google đang chờ",
+             """CREATE TABLE IF NOT EXISTS oauth_pending (
+                 token_hash TEXT PRIMARY KEY,
+                 provider TEXT NOT NULL,
+                 subject TEXT NOT NULL,
+                 email TEXT NOT NULL,
+                 expires DOUBLE PRECISION NOT NULL,
+                 used_at DOUBLE PRECISION,
+                 created DOUBLE PRECISION NOT NULL)"""),
 ]
+PENDING_TTL = 900   # từ lúc Google gọi lại tới lúc bấm Tạo tài khoản ở /dang-ky/google
 TABLES = ["accounts", "invites", "auth_tokens", "sessions"]   # bảng chép từ file SQLite cũ (wyckoff/migrate.py)
 
 
@@ -150,6 +172,29 @@ class AuthConfigError(RuntimeError):
 
 class SignupError(ValueError):
     """Đăng ký không hợp lệ (mã mời, email, mật khẩu); thông báo hiển thị được cho người dùng."""
+
+
+class IdentityError(ValueError):
+    """Không gắn được danh tính ngoài (Google). `code`: admin, taken (đã gắn tài khoản khác), other (tài khoản đã gắn
+    một tài khoản Google khác), exists (email đã có tài khoản), expired (phiên đăng ký chờ đã hết hạn)."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def unusable_password() -> str:
+    """Chuỗi không phải băm scrypt: không mật khẩu nào khớp. Dùng cho tài khoản chỉ đăng nhập bằng Google; ngẫu nhiên
+    để phiên cũ (gắn với chuỗi băm, `_cred`) hết hiệu lực khi đổi."""
+    return f"!none:{secrets.token_hex(16)}"
+
+
+def has_password(account: Account) -> bool:
+    try:
+        parse_hash(account.password_hash)
+    except ValueError:
+        return False
+    return True
 
 
 @dataclass(frozen=True)
@@ -321,8 +366,9 @@ class Auth:
     def authenticate(self, login: str, password: str) -> Account | None:
         """Tài khoản nếu đúng mật khẩu (kể cả chưa xác minh hay bị khóa: người gọi xét `status`), không thì None."""
         account = self.account_by_login(login) if login.strip() else None
-        ok = verify_password(password, account.password_hash if account else self._dummy_hash)
-        return account if account and ok else None
+        usable = account is not None and has_password(account)   # tài khoản chỉ có Google: băm thử như không có
+        ok = verify_password(password, account.password_hash if account and usable else self._dummy_hash)
+        return account if account and usable and ok else None
 
     # Phiên ---------------------------------------------------------------------
 
@@ -723,3 +769,139 @@ class Auth:
                       (password_hash, _iso(self._now()), account.id))
             c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
             return self._account(c, "id", account.id)
+
+    # Đăng nhập bằng Google (#34 phần 2, docs/accounts.md#đăng-nhập-bằng-google) ------------------
+
+    def identity(self, account: Account, provider: str) -> dict[str, object] | None:
+        """Danh tính `provider` đã gắn với tài khoản: email lúc gắn, ngày gắn, lần dùng gần nhất. Không có thì None."""
+        with self._conn() as c:
+            row = c.execute("SELECT email, linked_at, last_used FROM account_identities WHERE account_id = ? AND provider = ?",
+                            (account.id, provider)).fetchone()
+        return {"email": row[0], "linked_at": row[1], "last_used": row[2]} if row else None
+
+    def _insert_identity(self, c: Conn, account_id: int, provider: str, subject: str, email: str) -> None:
+        now = _iso(self._now())
+        c.execute("INSERT INTO account_identities (account_id, provider, subject, email, linked_at, last_used) "
+                  "VALUES (?, ?, ?, ?, ?, ?)", (account_id, provider, subject, email, now, now))
+
+    def login_identity(self, provider: str, subject: str, email: str) -> Account | None:
+        """Tài khoản cho danh tính Google đã xác minh email. Tìm theo `subject` trước, rồi theo email: email trùng tài
+        khoản có sẵn thì tự gắn. Tài khoản đó chưa xác minh email thì kích hoạt và **xóa mật khẩu cũ** (người khác có thể
+        đã đăng ký trước bằng email này, chờ chủ email xác minh hộ); chủ tài khoản đặt mật khẩu mới qua Quên mật khẩu.
+        Chưa có tài khoản thì None (người gọi chuyển sang bước đăng ký). Admin trong .env thì IdentityError."""
+        email = normalize_email(email)
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            row = c.execute("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?",
+                            (provider, subject)).fetchone()
+            if row is not None:
+                account = self._account(c, "id", int(row[0]))
+                if account is not None:
+                    if account.role == "admin":
+                        raise IdentityError("admin", "Tài khoản admin chỉ đăng nhập bằng mật khẩu.")
+                    c.execute("UPDATE account_identities SET last_used = ? WHERE provider = ? AND subject = ?",
+                              (_iso(self._now()), provider, subject))
+                    return account
+                c.execute("DELETE FROM account_identities WHERE provider = ? AND subject = ?", (provider, subject))
+            account = self._account(c, "email", email) or self._account(c, "login", email)
+            if account is None:
+                return None
+            if account.role == "admin" or account.login == self.user:
+                raise IdentityError("admin", "Tài khoản admin chỉ đăng nhập bằng mật khẩu.")
+            other = c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",
+                              (account.id, provider)).fetchone()
+            if other is not None:
+                raise IdentityError("other", "Tài khoản có email này đã liên kết một tài khoản Google khác.")
+            if account.status == "pending":
+                c.execute("UPDATE accounts SET password_hash = ?, status = 'active', verified_at = ? WHERE id = ?",
+                          (unusable_password(), _iso(self._now()), account.id))
+                c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
+                c.execute("DELETE FROM auth_tokens WHERE account_id = ? AND used_at IS NULL", (account.id,))
+            self._insert_identity(c, account.id, provider, subject, email)
+            return self._account(c, "id", account.id)
+
+    def link_identity(self, account: Account, provider: str, subject: str, email: str) -> None:
+        """Gắn Google vào tài khoản đang đăng nhập (trang Tài khoản). Email Google có thể khác email tài khoản."""
+        if account.role == "admin":
+            raise IdentityError("admin", "Tài khoản admin chỉ đăng nhập bằng mật khẩu.")
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            row = c.execute("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?",
+                            (provider, subject)).fetchone()
+            if row is not None and int(row[0]) != account.id:
+                raise IdentityError("taken", "Tài khoản Google này đã liên kết với một tài khoản FinMầm khác.")
+            if row is not None:
+                return
+            if c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",
+                         (account.id, provider)).fetchone():
+                raise IdentityError("other", "Tài khoản đã liên kết một tài khoản Google khác. Hủy liên kết cũ trước.")
+            self._insert_identity(c, account.id, provider, subject, normalize_email(email))
+
+    def owns_identity(self, account: Account, provider: str, subject: str) -> bool:
+        with self._conn() as c:
+            return c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ? AND subject = ?",
+                             (account.id, provider, subject)).fetchone() is not None
+
+    def unlink_identity(self, account: Account, provider: str) -> bool:
+        """Hủy liên kết. Tài khoản chưa có mật khẩu thì IdentityError (không còn cách nào đăng nhập)."""
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            fresh = self._account(c, "id", account.id)
+            if fresh is None:
+                return False
+            if not has_password(fresh):
+                raise IdentityError("password_required", "Đặt mật khẩu trước khi hủy liên kết Google.")
+            return c.execute("DELETE FROM account_identities WHERE account_id = ? AND provider = ?",
+                             (account.id, provider)).rowcount > 0
+
+    def create_pending(self, provider: str, subject: str, email: str) -> str:
+        """Danh tính Google chưa có tài khoản: giữ PENDING_TTL giây chờ đồng ý điều khoản. Trả token (chỉ lưu băm)."""
+        token = secrets.token_urlsafe(32)
+        now = self._now()
+        with self._conn(write=True) as c:
+            c.execute("DELETE FROM oauth_pending WHERE expires <= ?", (now - 86400,))
+            c.execute("INSERT INTO oauth_pending (token_hash, provider, subject, email, expires, created) "
+                      "VALUES (?, ?, ?, ?, ?, ?)", (self._digest(token), provider, subject, normalize_email(email),
+                                                    now + PENDING_TTL, now))
+        return token
+
+    def _pending(self, c: Conn, token: str) -> tuple[str, str, str] | None:
+        if not token or len(token) > 200:
+            return None
+        row = c.execute("SELECT provider, subject, email, expires, used_at FROM oauth_pending WHERE token_hash = ?",
+                        (self._digest(token),)).fetchone()
+        if row is None or row[4] is not None or row[3] <= self._now():
+            return None
+        return row[0], row[1], row[2]
+
+    def peek_pending(self, token: str) -> tuple[str, str, str] | None:
+        """(provider, subject, email) của lần đăng ký chờ; hết hạn hay đã dùng thì None."""
+        with self._conn() as c:
+            return self._pending(c, token)
+
+    def signup_identity(self, token: str) -> Account:
+        """Tạo tài khoản đã kích hoạt từ lần đăng ký chờ: email Google đã xác minh nên không gửi link, không cần mã mời,
+        chưa có mật khẩu. Token dùng một lần. IdentityError khi hết hạn hoặc email/danh tính vừa có tài khoản."""
+        if not self.enabled:
+            raise IdentityError("expired", "Máy chủ chưa bật đăng nhập.")
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            pending = self._pending(c, token)
+            if pending is None:
+                raise IdentityError("expired", "Phiên đăng ký bằng Google đã hết hạn. Bấm Đăng nhập bằng Google lại.")
+            provider, subject, email = pending
+            c.execute("UPDATE oauth_pending SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
+            taken = c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
+                              (provider, subject)).fetchone()
+            if taken or self._account(c, "email", email) or self._account(c, "login", email):
+                raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.")
+            now = _iso(self._now())
+            try:
+                aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, verified_at, created) "
+                               "VALUES (?, ?, ?, 'user', 'active', ?, ?)", (email, email, unusable_password(), now, now))
+            except IntegrityError:
+                raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.") from None
+            self._insert_identity(c, aid, provider, subject, email)
+            account = self._account(c, "id", aid)
+        assert account is not None
+        return account

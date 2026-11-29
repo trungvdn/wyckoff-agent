@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -36,7 +36,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next(); // API chưa chạy: để trang tự báo lỗi kết nối
   }
   // Đăng nhập, đăng ký, quên mật khẩu: chỉ cho người chưa đăng nhập; đã đăng nhập thì chuyển tới trang đích
-  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === FORGOT_HREF;
+  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === GOOGLE_SIGNUP_HREF || pathname === FORGOT_HREF;
   const onConsent = pathname === CONSENT_HREF;
   const onStart = pathname === TRIAL_START_HREF;
   const to = (href: string) => NextResponse.redirect(new URL(href, request.url));
