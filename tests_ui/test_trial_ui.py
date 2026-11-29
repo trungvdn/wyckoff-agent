@@ -16,7 +16,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(page.get_by_role("heading", name="Tập đầu tư chứng khoán với 100 triệu tiền ảo")).to_be_visible()
     page.get_by_label("Bạn tên là gì?").fill("Lan")
     page.get_by_role("button", name="Bắt đầu").click()
-    page.wait_for_url("**/dau-tu-gia-lap")
+    page.wait_for_url("**/dau-tu-gia-lap/bang-gia")
     expect(page.get_by_role("region", name="Chơi thử")).to_contain_text("Chào Lan!")
     nav = page.get_by_role("navigation", name="Trang")
     expect(nav.get_by_role("link", name="Thị trường")).to_be_visible()
@@ -24,6 +24,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
         expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("link", name="Đăng ký").first).to_be_visible()
 
+    page.goto("/dau-tu-gia-lap")                             # chơi thử mở Bảng giá, thẻ Đặt lệnh ở trang này
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
@@ -46,7 +47,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(page.get_by_role("heading", name="Tạo tài khoản mới")).to_be_visible()
     expect(page.get_by_label("Mã mời")).to_have_count(0)
     page.get_by_role("link", name="Quay lại chơi thử").click()
-    page.wait_for_url("**/dau-tu-gia-lap")
+    page.wait_for_url("**/dau-tu-gia-lap/bang-gia")
 
 
 def test_da_dang_nhap_mo_bat_dau_thi_ve_hom_nay(page: Page) -> None:
