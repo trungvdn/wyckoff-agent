@@ -91,13 +91,13 @@ function Hero({ d, name }: { d: MarketOverview; name: string }) {
     <section aria-label={`Tóm tắt ${name}`}
       className="relative isolate grid grid-cols-1 gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-3 sm:gap-4 sm:p-4 wide:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]">
       <Skyline />
-      <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface/80 p-4 backdrop-blur-sm sm:px-5">
-        <h1 className="m-0 flex items-center gap-2 text-base font-semibold text-fg">
+      <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface/90 p-4 sm:px-5">
+        <h1 className="m-0 flex items-center gap-2 text-base font-semibold text-balance text-fg">
           <TrendingUp aria-hidden="true" className="size-5 text-pos" />
           {name}
         </h1>
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-mono text-4xl font-bold tracking-tight tabular-nums sm:text-[42px] sm:leading-none">{fmtPrice(d.close)}</span>
+          <span className="font-mono text-4xl font-bold tabular-nums sm:text-[42px] sm:leading-none">{fmtPrice(d.close)}</span>
           {d.change != null && (
             <span className={cx("font-mono text-base font-semibold whitespace-nowrap tabular-nums", signColor(d.change))}>
               {d.change > 0 ? "▲ +" : d.change < 0 ? "▼ " : ""}{fmtPrice(d.change)} ({fmtPct2(d.change_pct)})
@@ -117,7 +117,7 @@ function Hero({ d, name }: { d: MarketOverview; name: string }) {
           </p>
         )}
       </div>
-      <div className={cx("flex min-w-0 flex-col justify-center gap-2 rounded-xl border bg-linear-to-br to-surface/70 p-4 backdrop-blur-sm sm:px-5", tone.ring, tone.soft)}>
+      <div className={cx("flex min-w-0 flex-col justify-center gap-2 rounded-xl border bg-linear-to-br to-surface/90 p-4 sm:px-5", tone.ring, tone.soft)}>
         {t ? (
           <>
             <div className="flex items-start justify-between gap-3">
@@ -130,10 +130,10 @@ function Hero({ d, name }: { d: MarketOverview; name: string }) {
               </div>
               <Spark values={recent} tone={tone.text} className="h-9 w-24 shrink-0 sm:w-28" />
             </div>
-            <p className="m-0 text-sm text-fg-2">{t.summary(f, s)}</p>
+            <p className="m-0 text-sm text-pretty text-fg-2">{t.summary(f, s)}</p>
           </>
         ) : (
-          <p className="m-0 text-fg-2">Chưa đủ dữ liệu để xác định xu hướng: cần ít nhất {fmtInt(required)} phiên.</p>
+          <p className="m-0 text-pretty text-fg-2">Chưa đủ dữ liệu để xác định xu hướng: cần ít nhất {fmtInt(required)} phiên.</p>
         )}
       </div>
     </section>
@@ -234,7 +234,7 @@ function ConditionsCard({ id, title, items, aside, children }: { id: string; tit
   return (
     <section aria-labelledby={id} className="relative isolate flex min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
-        <h2 id={id} className="m-0 flex items-center gap-2.5 text-[15px] font-semibold">
+        <h2 id={id} className="m-0 flex items-center gap-2.5 text-[15px] font-semibold text-balance">
           <ListChecks aria-hidden="true" className="size-5 text-pos" />
           {title}
         </h2>
@@ -279,7 +279,7 @@ function Conditions({ d }: { d: MarketOverview }) {
       <>
         <ConditionsCard id="cond-up" title="Điều kiện xu hướng tăng" items={c.up} />
         <ConditionsCard id="cond-down" title="Điều kiện xu hướng giảm" items={c.down}>
-          <p className="m-0 border-t border-line pt-3 text-xs text-faint">{NOTE}</p>
+          <p className="m-0 border-t border-line pt-3 text-xs text-pretty text-faint">{NOTE}</p>
         </ConditionsCard>
       </>
     );
@@ -292,14 +292,14 @@ function Conditions({ d }: { d: MarketOverview }) {
         aside={<Gauge met={now.filter((x) => x.met).length} total={now.length} kind={kind} />} />
       <ConditionsCard id="cond-reverse" title={up ? "Điều kiện đảo chiều giảm" : "Điều kiện đảo chiều tăng"} items={up ? c.down : c.up}>
         <div className="flex flex-col gap-2 rounded-xl border border-event/30 bg-event-soft/60 p-3.5">
-          <p className="m-0 flex gap-2 text-sm text-fg-2">
+          <p className="m-0 flex gap-2 text-sm text-pretty text-fg-2">
             <Lightbulb aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-event" />
             <span>
               <span className="font-semibold text-event">Mốc gần nhất:</span> đóng cửa {up ? "dưới" : "trên"}{" "}
               <span className="font-mono font-semibold text-fg tabular-nums">{fmtPrice(d.trend.sma_fast)}</span> thì hết xu hướng {up ? "tăng" : "giảm"}, chuyển sang đi ngang.
             </span>
           </p>
-          <p className="m-0 text-xs text-faint">{NOTE}</p>
+          <p className="m-0 text-xs text-pretty text-faint">{NOTE}</p>
         </div>
       </ConditionsCard>
     </>

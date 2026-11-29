@@ -141,10 +141,15 @@ function Readout({ d, index, off }: { d: MarketOverview; index: number; off: Rea
 function IndicatorMenu({ d, off, toggle }: { d: MarketOverview; off: ReadonlySet<LineId>; toggle: (id: LineId) => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => {
-      if (e instanceof KeyboardEvent ? e.key === "Escape" : !ref.current?.contains(e.target as Node)) setOpen(false);
+      if (e instanceof KeyboardEvent) {
+        if (e.key !== "Escape") return;
+        setOpen(false);
+        btnRef.current?.focus();   // Esc: trả focus về nút Chỉ báo
+      } else if (!ref.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", close);
     document.addEventListener("keydown", close);
@@ -159,15 +164,15 @@ function IndicatorMenu({ d, off, toggle }: { d: MarketOverview; off: ReadonlySet
   ];
   return (
     <div ref={ref} className="relative">
-      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)}
+      <button ref={btnRef} type="button" aria-expanded={open} aria-controls="market-indicators" onClick={() => setOpen(!open)}
         className={cx("inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-[13px] font-medium whitespace-nowrap transition-colors sm:h-9",
           open ? "border-pos/50 bg-pos/10 text-fg" : "border-line-strong text-fg-2 hover:border-muted hover:text-fg")}>
         <SlidersHorizontal aria-hidden="true" className="size-4" />
         Chỉ báo
       </button>
       {open && (
-        <div role="group" aria-label="Đường hiển thị trên biểu đồ"
-          className="absolute top-full right-0 z-20 mt-1.5 flex w-56 flex-col gap-0.5 rounded-xl border border-line-strong bg-raised p-1.5 shadow-2xl shadow-black/40">
+        <div id="market-indicators" role="group" aria-label="Đường hiển thị trên biểu đồ"
+          className="absolute top-full right-0 z-20 mt-1.5 flex w-56 flex-col gap-0.5 rounded-xl border border-line-strong bg-raised p-1.5 shadow-lg">
           {items.map((x) => (
             <label key={x.id} className="flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2.5 text-[13px] text-fg hover:bg-surface">
               <input type="checkbox" checked={!off.has(x.id)} onChange={() => toggle(x.id)} className="size-4 accent-pos" />
@@ -371,7 +376,7 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
     <section aria-labelledby="market-chart-h"
       className="relative isolate flex min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 sm:p-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="market-chart-h" className="m-0 flex items-center gap-2.5 text-[15px] font-semibold">
+        <h2 id="market-chart-h" className="m-0 flex items-center gap-2.5 text-[15px] font-semibold text-balance">
           <ChartCandlestick aria-hidden="true" className="size-5 text-pos" />
           Biểu đồ ngày
         </h2>
@@ -385,7 +390,7 @@ export function MarketChart({ data: d }: { data: MarketOverview }) {
               onClick={() => selectPreset(o.id)}
               className={cx(
                 "h-11 cursor-pointer rounded-lg border px-2.5 text-[13px] transition-colors sm:h-9 sm:min-w-10",
-                preset === o.id ? "border-pos bg-pos/20 font-semibold text-pos-hover shadow-md shadow-pos/15" : "border-line-strong bg-sunken/60 text-fg-2 hover:border-muted",
+                preset === o.id ? "border-pos bg-pos/20 font-semibold text-pos-hover" : "border-line-strong bg-sunken/60 text-fg-2 hover:border-muted",
               )}
             >
               {o.label}

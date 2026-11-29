@@ -37,7 +37,7 @@ export function MarketTabs() {
             <Link
               key={t.href}
               href={t.href}
-            onClick={(e) => onMarketTabClick(e, t.href)}
+              onClick={(e) => onMarketTabClick(e, t.href)}
               aria-current={active ? "page" : undefined}
               className={cx(
                 "relative z-10 my-1 inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-sm whitespace-nowrap transition-colors",
@@ -56,7 +56,7 @@ export function MarketTabs() {
           aria-hidden="true"
           className={cx(
             "pointer-events-none absolute top-1 left-0 h-9 rounded-lg border border-pos/30 bg-pos/15",
-            bar.animate && "transition-[transform,width,opacity] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)]",
+            bar.animate && "transition-[transform,width,opacity] duration-200 ease-out",
             bar.box?.shown ? "opacity-100" : "opacity-0",
           )}
           style={bar.box ? { transform: `translateX(${bar.box.x}px)`, width: bar.box.w } : undefined}
