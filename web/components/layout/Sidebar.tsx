@@ -275,7 +275,7 @@ export function Sidebar() {
           </div>
         )}
         <NavItem
-          href={PAPER_HREF}
+          href={PAPER_BOARD_HREF}
           label="Đầu tư giả lập"
           active={inPaper}
           subOpen

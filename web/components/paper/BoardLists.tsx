@@ -5,7 +5,7 @@
 // Người dùng tạo danh mục bằng nút + (nhập tên), bấm bút chì để đổi tên và thêm, bớt mã. Chọn một danh mục thì bảng lọc
 // theo các mã trong đó. Mọi con số (giới hạn, số mã) do API trả; giao diện chỉ hiển thị.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { ArrowLeft, Check, ChevronDown, Folder, ListPlus, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import {
   addPaperListSymbol, createPaperList, deletePaperList, getPaperLists, getSymbols, removePaperListSymbol, renamePaperList,
@@ -15,7 +15,9 @@ import { searchSymbols } from "@/lib/symbolSearch";
 import type { PaperBoardList, PaperBoardLists, SymbolItem } from "@/lib/types";
 
 const INPUT = "h-9 w-full rounded-md border border-line-strong bg-sunken px-2.5 text-sm text-fg placeholder:text-faint focus:border-pos focus:outline-none";
-const ICON_BTN = "inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-pos";
+// Cụm nút sửa, xóa của dòng: ẩn tới khi rê chuột hoặc focus vào dòng; màn cảm ứng không có hover nên luôn hiện.
+const ROW_ACTIONS = "absolute top-1/2 right-0.5 flex -translate-y-1/2 items-center rounded-md bg-sunken opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100";
+const ICON_BTN = "inline-flex size-8 pointer-coarse:size-10 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted hover:bg-sunken hover:text-fg focus-visible:outline-2 focus-visible:outline-pos";
 
 type Props = {
   account: string | null;
@@ -41,6 +43,8 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
   const [adding, setAdding] = useState(false);       // đang mở ô tìm để thêm mã
   const [renaming, setRenaming] = useState(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [rowRenameId, setRowRenameId] = useState<string | null>(null);   // đang sửa tên ngay trên dòng danh sách
+  const [rowName, setRowName] = useState("");
   const [symbols, setSymbols] = useState<SymbolItem[]>([]);
   const [query, setQuery] = useState("");
 
@@ -60,7 +64,6 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
   }
 
   useEffect(() => {
-    if (!open) return;
     const ctl = new AbortController();
     getPaperLists(account, ctl.signal)
       .then((d) => { setData(d); setError(null); })
@@ -70,13 +73,21 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
 
   useEffect(() => {
     if (!open) return;
-    const close = () => setOpen(false);
+    const close = () => { setOpen(false); setConfirmId(null); setRowRenameId(null); setCreating(false); setName(""); };
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") close(); };
     const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) close(); };
     document.addEventListener("keydown", onKey);
     document.addEventListener("pointerdown", onDown);
     return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
   }, [open]);
+
+  // Đang hỏi "Xóa?": bấm ra ngoài dòng đó thì hủy
+  useEffect(() => {
+    if (!confirmId) return;
+    const onDown = (e: PointerEvent) => { if (!(e.target as Element).closest("[data-confirm]")) setConfirmId(null); };
+    document.addEventListener("pointerdown", onDown);
+    return () => document.removeEventListener("pointerdown", onDown);
+  }, [confirmId]);
 
   useEffect(() => {
     if (!editId || symbols.length) return;
@@ -113,7 +124,17 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
     setRename(l.name);
     if (l.id === activeId) onChanged(l.id, l);
   });
-  const addSymbol = (symbol: string) => editing && run(async () => {
+  const saveRowName = (l: PaperBoardList) => {
+    const next = rowName.trim();
+    if (!next || next === l.name) { setRowRenameId(null); return; }
+    run(async () => {
+      const u = await renamePaperList(l.id, next);
+      replace(u);
+      setRowRenameId(null);
+      if (u.id === activeId) onChanged(u.id, u);
+    });
+  };
+  const addSymbol =(symbol: string) => editing && run(async () => {
     const l = await addPaperListSymbol(editing.id, symbol);
     replace(l);
     setQuery("");
@@ -136,13 +157,14 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
   return (
     <div ref={box} className="relative">
       <button type="button" aria-haspopup="dialog" aria-expanded={open} aria-pressed={activeId != null} onClick={() => setOpen((o) => !o)}
-        className={cx("inline-flex h-10 max-w-[12rem] cursor-pointer items-center gap-1.5 rounded-md border px-3 text-[13px] transition-colors sm:h-8",
+        className={cx("inline-flex h-10 max-w-[14rem] cursor-pointer items-center gap-1.5 rounded-md border px-3 text-[13px] transition-colors sm:h-8",
           activeId != null ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}>
-        <Plus aria-hidden="true" className="size-4 shrink-0" strokeWidth={2} />
         <span className="truncate">{active?.name ?? "Danh mục"}</span>
+        {active && <span className="shrink-0 font-mono text-xs opacity-80">({fmtInt(active.count)})</span>}
+        <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 transition-transform", open && "rotate-180")} />
       </button>
       {open && (
-        <div role="dialog" aria-label="Danh mục" className="absolute top-full left-0 z-40 mt-1.5 w-72 max-w-[85vw] rounded-lg border border-line-strong bg-raised p-2 shadow-lg">
+        <div role="dialog" aria-label="Danh mục" className="absolute top-full left-0 z-40 mt-1.5 w-56 max-w-[85vw] max-sm:fixed max-sm:inset-x-3 max-sm:top-auto max-sm:w-auto max-sm:max-w-none rounded-lg border border-line-strong bg-raised p-1.5 shadow-lg">
           <p role="alert" className={cx("m-0 mb-1 min-h-4 px-1 text-xs text-neg", !error && "invisible")}>{error ?? " "}</p>
           {editing ? (
             <div className="flex flex-col gap-2">
@@ -205,45 +227,63 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
           ) : (
             <div className="flex flex-col gap-1">
               <ul className="m-0 flex max-h-72 list-none flex-col gap-0.5 overflow-auto p-0">
-                {lists.map((l) => (
-                  <li key={l.id} className="flex items-center gap-0.5">
-                    <button type="button" aria-pressed={l.id === activeId} onClick={() => { onSelect({ id: l.id, name: l.name }); setOpen(false); }}
-                      className={cx("flex h-9 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm hover:bg-sunken",
-                        l.id === activeId ? "font-semibold text-pos-hover" : "text-fg")}>
-                      {l.locked && <Lock aria-label="Không sửa được" className="size-3.5 shrink-0 text-muted" />}
-                      <span className="truncate">{l.name}</span>
-                      <span className="ml-auto shrink-0 font-mono text-xs text-muted">{fmtInt(l.count)}</span>
-                    </button>
-                    {!l.locked && (confirmId === l.id ? (
-                      <>
-                        <button type="button" disabled={busy} onClick={() => remove(l.id)} className="h-8 cursor-pointer rounded-md px-2 text-xs font-semibold text-neg hover:bg-sunken">Xóa?</button>
-                        <button type="button" aria-label="Không xóa" onClick={() => setConfirmId(null)} className={ICON_BTN}><X aria-hidden="true" className="size-4" /></button>
-                      </>
-                    ) : (
-                      <>
-                        <button type="button" aria-label={`Mở danh mục ${l.name} để thêm, bớt mã`} onClick={() => { setEditId(l.id); setAdding(false); setError(null); }} className={ICON_BTN}>
-                          <Pencil aria-hidden="true" className="size-4" />
-                        </button>
-                        <button type="button" aria-label={`Xóa danh mục ${l.name}`} onClick={() => setConfirmId(l.id)} className={ICON_BTN}>
-                          <Trash2 aria-hidden="true" className="size-4" />
-                        </button>
-                      </>
-                    ))}
-                  </li>
-                ))}
+                {lists.map((l) => {
+                  const isActive = l.id === activeId;
+                  return (
+                    <li key={l.id} data-confirm={confirmId === l.id ? "" : undefined} className="group relative flex items-center rounded-md hover:bg-sunken">
+                      {rowRenameId === l.id ? (
+                        <form className="flex min-w-0 flex-1 items-center gap-1" onSubmit={(e) => { e.preventDefault(); saveRowName(l); }}>
+                          <input aria-label={`Tên danh mục ${l.name}`} autoFocus value={rowName} maxLength={limits?.name} onChange={(e) => setRowName(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setRowRenameId(null); } }} className={INPUT} />
+                          <button type="submit" aria-label="Lưu tên" disabled={busy || !rowName.trim()} className={cx(ICON_BTN, "text-pos hover:text-pos-hover disabled:opacity-50")}>
+                            <Check aria-hidden="true" className="size-4" />
+                          </button>
+                          <button type="button" aria-label="Hủy sửa tên" onClick={() => setRowRenameId(null)} className={ICON_BTN}><X aria-hidden="true" className="size-4" /></button>
+                        </form>
+                      ) : (
+                        <>
+                          <button type="button" aria-pressed={isActive} onClick={() => { onSelect({ id: l.id, name: l.name }); setOpen(false); }}
+                            className={cx("flex h-9 pointer-coarse:h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-md px-2.5 text-left text-sm",
+                              isActive ? "bg-pos-soft font-semibold text-pos-hover" : "text-fg")}>
+                            <span className="flex size-4 shrink-0 items-center justify-center">{isActive ? <Check aria-hidden="true" className="size-4" strokeWidth={2.5} /> : <Folder aria-hidden="true" className="size-4 text-faint" />}</span>
+                            <span className="truncate">{l.name}</span>
+                            {l.locked && <Lock aria-label="Danh mục hệ thống, không sửa được" className="size-3.5 shrink-0 text-faint" />}
+                            <span className="shrink-0 rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted">{fmtInt(l.count)}</span>
+                          </button>
+                          {!l.locked && (confirmId === l.id ? (
+                            <button type="button" disabled={busy} onClick={() => remove(l.id)} className="absolute top-1/2 right-0.5 h-8 -translate-y-1/2 pointer-coarse:h-10 shrink-0 cursor-pointer rounded-md bg-neg px-2.5 text-xs font-semibold text-on-pos hover:opacity-90 disabled:opacity-50">Xóa?</button>
+                          ) : (
+                            <div className={ROW_ACTIONS}>
+                              <button type="button" aria-label={`Đổi tên danh mục ${l.name}`} onClick={() => { setRowRenameId(l.id); setRowName(l.name); setConfirmId(null); setError(null); }} className={ICON_BTN}>
+                                <Pencil aria-hidden="true" className="size-4" />
+                              </button>
+                              <button type="button" aria-label={`Thêm, bớt mã của danh mục ${l.name}`} onClick={() => { setEditId(l.id); setAdding(false); setError(null); }} className={ICON_BTN}>
+                                <ListPlus aria-hidden="true" className="size-4" />
+                              </button>
+                              <button type="button" aria-label={`Xóa danh mục ${l.name}`} onClick={() => setConfirmId(l.id)} className={ICON_BTN}>
+                                <Trash2 aria-hidden="true" className="size-4" />
+                              </button>
+                            </div>
+                          ))}
+                        </>
+                      )}
+                    </li>
+                  );
+                })}
                 {!data && !error && <li className="px-2 py-2 text-xs text-muted">Đang tải…</li>}
               </ul>
               <div className="border-t border-line pt-1.5">
                 {creating ? (
                   <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); if (name.trim()) create(); }}>
-                    <input aria-label="Tên danh mục mới" autoFocus placeholder="Tên danh mục" value={name} maxLength={limits?.name}
-                      onChange={(e) => setName(e.target.value)} className={INPUT} />
-                    <button type="submit" disabled={busy || !name.trim()} className="h-9 shrink-0 cursor-pointer rounded-md bg-pos px-3 text-[13px] font-semibold text-on-pos disabled:opacity-50">Tạo</button>
-                    <button type="button" aria-label="Hủy" onClick={() => { setCreating(false); setName(""); }} className={ICON_BTN}><X aria-hidden="true" className="size-4" /></button>
+                    <input aria-label="Tên danh mục mới" autoFocus placeholder="Tên danh mục (VD: Ngân hàng, Thép)..." value={name} maxLength={limits?.name}
+                      onChange={(e) => setName(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setCreating(false); setName(""); } }} className={INPUT} />
+                    <button type="submit" aria-label="Tạo danh mục" disabled={busy || !name.trim()} className={cx(ICON_BTN, "bg-pos-soft text-pos-hover disabled:opacity-50")}>
+                      <Check aria-hidden="true" className="size-4" strokeWidth={2.5} />
+                    </button>
                   </form>
                 ) : (
                   <button type="button" disabled={!data || full} onClick={() => { setCreating(true); setError(null); }}
-                    className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-fg-2 hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50">
+                    className="flex h-9 w-full cursor-pointer items-center gap-2 rounded-lg px-2.5 text-sm text-fg-2 transition-colors hover:bg-sunken hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
                     <Plus aria-hidden="true" className="size-4" />
                     {full ? `Đã đủ ${fmtInt(limits?.lists ?? 0)} danh mục` : "Tạo danh mục mới"}
                   </button>

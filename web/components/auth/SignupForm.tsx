@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError, requestInvite, signup } from "@/lib/api";
-import { LEGAL_PAGES, LOGIN_HREF, PAPER_HREF } from "@/lib/market";
+import { LEGAL_PAGES, LOGIN_HREF, PAPER_BOARD_HREF } from "@/lib/market";
 import type { LegalDocSummary } from "@/lib/types";
 import { AuthField } from "./AuthField";
 import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, MIN_PASSWORD, PasswordMeter, SocialButtons } from "./AuthShell";
@@ -198,7 +198,7 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
       <SocialButtons />
       <p className="m-0 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted">
         <span>Đã có tài khoản? <Link href={LOGIN_HREF} className={`font-semibold ${LINK}`}>Đăng nhập</Link></span>
-        {trial && <Link href={PAPER_HREF} className={LINK}>Quay lại chơi thử</Link>}
+        {trial && <Link href={PAPER_BOARD_HREF} className={LINK}>Quay lại chơi thử</Link>}
       </p>
     </AuthShell>
   );

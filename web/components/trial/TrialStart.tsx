@@ -6,7 +6,7 @@ import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, startTrial } from "@/lib/api";
 import { fmtMillionWords } from "@/lib/format";
-import { LOGIN_HREF, PAPER_HREF, SIGNUP_HREF } from "@/lib/market";
+import { LOGIN_HREF, PAPER_BOARD_HREF, SIGNUP_HREF } from "@/lib/market";
 
 const NAME_MAX = 24; // khớp NAME_MAX trong wyckoff/trial.py
 
@@ -39,10 +39,10 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
     setError("");
     try {
       await startTrial(name.trim());
-      window.location.assign(PAPER_HREF);
+      window.location.assign(PAPER_BOARD_HREF);
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
-        window.location.assign(PAPER_HREF); // đã đăng nhập ở tab khác
+        window.location.assign(PAPER_BOARD_HREF); // đã đăng nhập ở tab khác
         return;
       }
       setError(err instanceof ApiError ? err.message : "Chưa bắt đầu được. Thử lại sau.");
