@@ -303,7 +303,7 @@ function PositionRow({ p }: { p: PaperPosition }) {
 function PaperBlock({ s }: { s: Section<PaperOverview> }) {
   const title = "Tài sản & danh mục của bạn";
   const icon = <Wallet aria-hidden="true" className={ICON} />;
-  const link = <MoreLink href={PAPER_HREF}>Đầu tư giả lập</MoreLink>;
+  const link = <MoreLink href={PAPER_BOARD_HREF}>Đầu tư giả lập</MoreLink>;
   if (!s.ok) return <Panel id="today-paper" title={title} icon={icon} link={link}><Failed message={s.error} code={s.code} /></Panel>;
   const d = s.data;
   const held = d.positions.filter((p) => p.quantity > 0);

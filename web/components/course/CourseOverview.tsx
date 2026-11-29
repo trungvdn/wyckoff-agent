@@ -8,7 +8,7 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { courseHasSlides, useCourseProgress } from "@/lib/course";
 import { fmtInt } from "@/lib/format";
-import { BILLING_HREF, COURSE_HREF, PAPER_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
+import { BILLING_HREF, COURSE_HREF, PAPER_BOARD_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, QuizResultSummary } from "@/lib/types";
 import { chapterIcon } from "./chapterIcons";
 
@@ -266,7 +266,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
               Đặt lệnh bằng tiền ảo trên giá thật để quen với phiên giao dịch, lô 100, bước giá và T+2 vừa học, không dùng tiền thật.
             </p>
           </div>
-          <Link href={PAPER_HREF} className="flex min-h-11 flex-none items-center justify-center gap-2 rounded-lg border border-pos/40 px-[18px] py-2 text-sm font-semibold text-pos transition-colors hover:bg-pos/10">
+          <Link href={PAPER_BOARD_HREF} className="flex min-h-11 flex-none items-center justify-center gap-2 rounded-lg border border-pos/40 px-[18px] py-2 text-sm font-semibold text-pos transition-colors hover:bg-pos/10">
             Mở Đầu tư giả lập
             <ArrowRight size={16} aria-hidden="true" />
           </Link>
