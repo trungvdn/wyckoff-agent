@@ -1,0 +1,1 @@
+Đáp án đúng là C. Vốn còn một nửa thì phải tăng gấp đôi mới về lại vốn cũ. Giờ hãy đặt một quy tắc chốt lỗ và một quy tắc chốt lãi cho một mã đang giữ trong Đầu tư giả lập. Ứng dụng chỉ hiện nhãn khi quy tắc đạt, việc bán vẫn do bạn quyết định nhé.

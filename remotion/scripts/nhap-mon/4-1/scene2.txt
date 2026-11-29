@@ -1,0 +1,1 @@
+Doanh nghiệp bán hàng thu về doanh thu. Trừ đi mọi chi phí như giá vốn, lương, lãi vay, thuế, thì còn lại lợi nhuận sau thuế. Đây là phần tiền thuộc về các cổ đông.

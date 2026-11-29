@@ -1,0 +1,1 @@
+Do giá bị điều chỉnh, biểu đồ dùng giá điều chỉnh: các phiên cũ được tính lại để không có cú rơi giá giả ở ngày chia cổ tức. Ứng dụng này dùng giá đã điều chỉnh.

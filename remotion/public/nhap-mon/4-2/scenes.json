@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "4-2",
+ "title": "Vốn hóa thị trường",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Giá cao là công ty lớn?"
+  },
+  {
+   "id": "scene2",
+   "title": "Vốn hóa là gì"
+  },
+  {
+   "id": "scene3",
+   "title": "Ba nhóm vốn hóa"
+  },
+  {
+   "id": "scene4",
+   "title": "Vì sao mã lớn kéo chỉ số"
+  },
+  {
+   "id": "scene5",
+   "title": "Chỉ là quy mô"
+  },
+  {
+   "id": "scene6",
+   "title": "Ví dụ: công ty X và Y"
+  },
+  {
+   "id": "scene7",
+   "title": "Y lớn gấp bốn lần"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

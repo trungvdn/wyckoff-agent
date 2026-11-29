@@ -1,0 +1,1 @@
+Ví dụ, mua một nghìn cổ phiếu FPT giá một trăm nghìn đồng, viết trước mức chốt lỗ chín mươi hai nghìn. Giá giảm tới đó, bạn bán, mất tám triệu đồng trước phí. Nếu giữ tới khi giá còn năm mươi nghìn, bạn mất năm mươi triệu và cần giá tăng gấp đôi mới hòa vốn.

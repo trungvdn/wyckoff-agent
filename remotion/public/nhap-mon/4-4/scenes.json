@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "4-4",
+ "title": "Cổ tức và giá điều chỉnh",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Nhận cổ tức, có giàu thêm?"
+  },
+  {
+   "id": "scene2",
+   "title": "Hai hình thức cổ tức"
+  },
+  {
+   "id": "scene3",
+   "title": "Tính theo mệnh giá"
+  },
+  {
+   "id": "scene4",
+   "title": "Ngày không hưởng quyền"
+  },
+  {
+   "id": "scene5",
+   "title": "Không phải tiền cho không"
+  },
+  {
+   "id": "scene6",
+   "title": "Giá điều chỉnh"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: cổ tức hai mươi phần trăm"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

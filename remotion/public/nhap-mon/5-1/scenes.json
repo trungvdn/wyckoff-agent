@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "5-1",
+ "title": "Đừng bỏ hết trứng vào một giỏ",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Một mã gặp chuyện"
+  },
+  {
+   "id": "scene2",
+   "title": "Hai loại rủi ro"
+  },
+  {
+   "id": "scene3",
+   "title": "Đa dạng hóa"
+  },
+  {
+   "id": "scene4",
+   "title": "Giảm được gì, không giảm được gì"
+  },
+  {
+   "id": "scene5",
+   "title": "Ba nguyên tắc"
+  },
+  {
+   "id": "scene6",
+   "title": "Đừng quá nhiều mã"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: một trăm triệu đồng"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

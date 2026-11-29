@@ -1,0 +1,1 @@
+Vốn hóa cũng giải thích vì sao vài mã lớn kéo được cả VN-Index: chỉ số tính theo vốn hóa, nên mã vốn hóa càng lớn thì ảnh hưởng càng nhiều.

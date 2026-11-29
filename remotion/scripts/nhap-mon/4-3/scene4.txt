@@ -1,0 +1,1 @@
+Dùng P/E cho đúng: so với mã cùng ngành, vì mỗi ngành có mức P/E thường gặp rất khác nhau. So với chính mã đó trong quá khứ. Và nếu EPS âm thì không tính P/E, trên app ô này hiện dấu gạch.

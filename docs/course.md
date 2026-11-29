@@ -78,7 +78,7 @@ python scripts/build_course.py --check                          # kiểm tra cá
 
 - `/khoa-hoc`: mỗi khóa một thẻ (hình bìa là sơ đồ Accumulation, đơn vị, tên khóa, loại, số chương, số bài, mô tả, nhãn và thanh tiến độ). Bấm thẻ để mở khóa. Khóa chưa có tài liệu không hiện.
 - `/khoa-hoc/<mã khóa>`: tên và mô tả khóa, số chương, số bài, số bài đã học, số bài đã làm quiz; nút Bắt đầu hoặc Học tiếp, nút Bài tập; thẻ từng chương có thanh tiến độ; danh sách bài theo Part, Part đang học tự mở. Mỗi bài ghi số slide và nguồn slide; bài có quiz thêm nhãn "Quiz", đã làm thì ghi điểm cao nhất ("Quiz 4/5"). Chương có bài kiểm tra cuối chương thêm dòng "Kiểm tra cuối chương" dưới danh sách bài, kèm số câu và điểm cao nhất.
-- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide, tab Video khi bài đã dựng video ([mục dưới](#video)), tab Bài đọc và tab Quiz khi bài có quiz ([mục dưới](#quiz)). Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau. Bài cuối của chương có bài kiểm tra thì thêm thẻ mở bài kiểm tra cuối chương.
+- `/khoa-hoc/<mã khóa>/<mã bài>`: tab Slide, tab Video khi bài đã dựng video ([mục dưới](#video)), tab Bài đọc và tab Quiz khi bài có quiz ([mục dưới](#quiz)). Slide đổi bằng nút hoặc phím ←, →, PageUp, PageDown, Home, End; dưới slide là lời giảng. Cột trái (màn rộng hơn 1080px) liệt kê các bài cùng Part; cuối trang có bài trước, bài sau. Bài cuối của chương có bài kiểm tra thì thêm thẻ mở bài kiểm tra cuối chương. Khóa Nhập môn chỉ có tab Video, Bài đọc, Quiz (mở sẵn tab Video) và mục lục không đếm thẻ (`courseHasSlides` ở `web/lib/course.ts`, 29/11/2026).
 - `/khoa-hoc/<mã khóa>/kiem-tra/<số chương>`: bài kiểm tra cuối chương ([mục dưới](#kiểm-tra-cuối-chương)).
 - `/khoa-hoc/<mã khóa>/bai-tap` và `/khoa-hoc/<mã khóa>/bai-tap/<mã đề>`: bài tập đánh dấu sự kiện ([mục dưới](#bài-tập)).
 - Các trang khóa học không có ô nhập mã cổ phiếu và pill trạng thái ở đầu trang (`Header` trả `null`); vị trí hiện bằng dòng "Khóa học / ..." trong trang.
@@ -260,8 +260,8 @@ Khóa thứ hai (`nhap-mon`, `wyckoff/course.py::COURSES`) cho người mới, m
 - Slide, quiz ở `data/course/nhap-mon/` (tách khỏi khóa Wyckoff vì mã bài `1-1`, `2-4` trùng nhau). Tiến độ lưu theo mã khóa.
 - Mở cho mọi tài khoản: `access.FREE_COURSES` bỏ qua giới hạn chương của gói, mục lục không khóa.
 - Con số luật sàn (biên độ, giờ phiên, bước giá, T+2) có thể đổi: đối chiếu thông báo HOSE, HNX trước khi đưa lên server. Giá trong ví dụ là giả định, không khuyến nghị mua bán.
-- Đã soạn: chương 1 (4 bài), chương 2 (5 bài) và chương 3 Đọc bảng giá (4 bài). Dự kiến chương 4 Nhìn vào doanh nghiệp (4 bài), 5 Rủi ro và kỷ luật (3 bài).
-- Quiz: 13 bài đều có quiz (51 câu, 3 đến 4 câu mỗi bài), Claude soạn trong phiên bằng `/soan-quiz`, qua `validate_quiz` và `build_course.py --check`. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/intro` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/nhap-mon`. Chưa có kiểm tra cuối chương.
+- Đã soạn đủ 20 bài: chương 1 (4 bài), chương 2 (5 bài), chương 3 Đọc bảng giá (4 bài), chương 4 Nhìn vào doanh nghiệp (4 bài: lợi nhuận và EPS, vốn hóa, P/E, cổ tức và giá điều chỉnh) và chương 5 Rủi ro và kỷ luật (3 bài: đa dạng hóa, quy tắc bán viết trước, margin). Chương 4, 5 soạn ngày 29/11/2026; `CourseStore.outline()` tách đúng 20 bài.
+- Quiz: cả 20 bài đều có quiz (79 câu, 3 đến 4 câu mỗi bài; ngày 29/11/2026 thêm 28 câu cho 7 bài chương 4, 5), Claude soạn trong phiên bằng `/soan-quiz`, qua `validate_quiz`; `build_course.py --check` báo 20 file, 0 file sai. Đáp án rải ở vị trí 0, 1, 2, 3 lần lượt 19, 21, 19, 20 câu. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/intro` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/nhap-mon`. Chưa có kiểm tra cuối chương.
 - Lên server: `sync_course.py` đẩy `docs/intro/` vào `data/course/intro` (`WYCKOFF_INTRO_DIR` trong `docker-compose.azure.yml`) và `data/course/nhap-mon/` vào `data/course/slides/nhap-mon`; `--no-video` giữ video đang có của cả hai khóa.
 
 ### Video khóa Nhập môn
@@ -286,9 +286,9 @@ Các bước cho một bài (ví dụ `1-1`):
 4. Render: `npx remotion render NhapMon-1-1 out/nhap-mon-1-1.mp4` (khoảng 30 MB cho 2 phút).
 5. Đưa vào tab Video: `python scripts/nhap_mon_video.py 1-1` (thêm `--dry-run` để chỉ in). Script chép mp4, ghi phụ đề `.vtt` (mỗi câu một dòng, câu dài tách ở dấu phẩy) và manifest vào `<WYCKOFF_COURSE_SLIDES_DIR>/nhap-mon/video/`, từ chối khi độ dài video lệch dòng thời gian quá 0,5 giây (render cũ).
 
-Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng cảnh; không gắn với slide nên bài dùng slide theo mẫu vẫn có tab Video, và danh sách dưới video là các cảnh (`video.scenes` của `/api/courses/{course_id}/{lesson_id}`). Bài khóa Wyckoff vẫn chỉ nhận video dựng từ slide AI soạn, khớp mã băm.
+Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng cảnh; không gắn với slide nên bài dùng slide theo mẫu vẫn có tab Video, và danh sách dưới video là các cảnh (`video.scenes` của `/api/courses/{course_id}/{lesson_id}`). Bài khóa Wyckoff vẫn chỉ nhận video dựng từ slide AI soạn, khớp mã băm. Video theo cảnh đã in phụ đề karaoke vào hình nên trang bài học không gắn track phụ đề `.vtt` (file `.vtt` vẫn ghi để dùng sau).
 
-Đã dựng đủ 13 bài chương 1 đến 3 (ngày 29/11/2026, giọng Gemini Zephyr):
+Đã dựng đủ 20 bài chương 1 đến 5 (ngày 29/11/2026, giọng Gemini Zephyr):
 
 | Bài | Cảnh | Độ dài |
 |---|---|---|
@@ -305,6 +305,15 @@ Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng
 | 3.2 Khối lượng giao dịch | 9 | 1 phút 45 giây |
 | 3.3 Biểu đồ nến Nhật | 9 | 1 phút 35 giây |
 | 3.4 Hỗ trợ và kháng cự | 9 | 1 phút 42 giây |
+| 4.1 Lợi nhuận và EPS | 9 | 1 phút 40 giây |
+| 4.2 Vốn hóa thị trường | 9 | 1 phút 22 giây |
+| 4.3 Chỉ số P/E | 9 | 1 phút 29 giây |
+| 4.4 Cổ tức và giá điều chỉnh | 9 | 1 phút 39 giây |
+| 5.1 Đừng bỏ hết trứng vào một giỏ | 9 | 1 phút 35 giây |
+| 5.2 Viết quy tắc bán trước khi mua | 9 | 1 phút 46 giây |
+| 5.3 Margin: đòn bẩy hai chiều | 9 | 1 phút 43 giây |
+
+Chương 4 dựng ngày 29/11/2026 (`remotion/src/compositions/nhap-mon/Chuong4.tsx`); bảng phát âm thêm `EPS`, `P/E`. Chương 5 dựng cùng ngày (`Chuong5.tsx`); bảng phát âm thêm `margin`, `call margin`.
 
 Bài 1.2 trở đi dùng chung bộ khung ở `remotion/src/components/lesson/` (`kit.tsx`: khung cảnh, nhịp, thẻ, câu hỏi nhanh; `visuals.tsx`: bảng giá, nến, khối lượng, phiên, bước giá), mỗi chương một file trong `remotion/src/compositions/nhap-mon/`. Kịch bản ở `remotion/scripts/nhap-mon/<bài>/sceneN.txt`, bảng phát âm chung `remotion/scripts/nhap-mon/phat-am.txt`. Tạo giọng một bài:
 
@@ -319,7 +328,7 @@ Lượt gọi Gemini không có hạn chờ: một lượt treo thì tiến trì
 
 - Slide AI soạn cho 28 bài còn lại (chương 7 trở đi).
 - Video cho các chương 3 trở đi (cần slide do AI soạn trước).
-- Video khóa Nhập môn cho chương 4, 5 (khi đã soạn bài); đồng bộ video Nhập môn lên server.
+- Đồng bộ video khóa Nhập môn lên server.
 - Quiz cho các bài ngoài 14 bài sự kiện và chương 2; kiểm tra cuối chương cho chương 3 trở đi; lệnh sinh quiz bằng LLM.
 - Bài tập cho phía phân phối (BC, UTAD, SOW).
 - Phân quyền theo gói đăng ký (#36).

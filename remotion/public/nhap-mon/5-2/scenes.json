@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "5-2",
+ "title": "Viết quy tắc bán trước khi mua",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Lỗ một nửa"
+  },
+  {
+   "id": "scene2",
+   "title": "Lỗ và lãi không đối xứng"
+  },
+  {
+   "id": "scene3",
+   "title": "Sai lầm đắt nhất"
+  },
+  {
+   "id": "scene4",
+   "title": "Chốt lỗ và chốt lãi"
+  },
+  {
+   "id": "scene5",
+   "title": "Kế hoạch thắng cảm xúc"
+  },
+  {
+   "id": "scene6",
+   "title": "Nhật ký giao dịch"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: mua FPT"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

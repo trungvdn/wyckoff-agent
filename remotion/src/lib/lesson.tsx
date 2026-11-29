@@ -13,7 +13,7 @@ import {
 import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
 import { COLORS, FONT_FAMILY } from "../theme";
 import { WordTiming } from "./captions";
-import { LayoutProvider, WIDE_LAYOUT } from "./layout";
+import { LayoutProvider, VERTICAL_LAYOUT, WIDE_LAYOUT, useLayout } from "./layout";
 
 /**
  * Video bài học ngang 1920×1080 của khóa Nhập môn chứng khoán.
@@ -34,6 +34,8 @@ export type LessonProps = {
   /** Điền ở calculateMetadata; null khi chưa đọc. */
   spec: LessonSpec | null;
   scenes: LoadedScene[] | null;
+  /** Khổ dọc 9:16 (1080×1920) cho mạng xã hội: cùng audio và cảnh, bố cục `VERTICAL_LAYOUT`. */
+  vertical?: boolean;
 };
 
 const FALLBACK_SCENE_SECONDS = 8;
@@ -102,11 +104,11 @@ type LessonVideoProps = LessonProps & {
   badge: string;
 };
 
-export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge }) => {
+export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical }) => {
   const { fps } = useVideoConfig();
   let start = 0;
   return (
-    <LayoutProvider value={WIDE_LAYOUT}>
+    <LayoutProvider value={vertical ? VERTICAL_LAYOUT : WIDE_LAYOUT}>
       <AbsoluteFill style={{ fontFamily: FONT_FAMILY, backgroundColor: COLORS.background }}>
         {(scenes ?? []).map((s) => {
           const speechFrames = Math.round(s.seconds * fps);
@@ -131,12 +133,17 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
   );
 };
 
-const Badge: React.FC<{ text: string }> = ({ text }) => (
+const Badge: React.FC<{ text: string }> = ({ text }) => {
+  const { header } = useLayout();
+  const centered = header.align === "center";
+  return (
   <div
     style={{
       position: "absolute",
-      top: 40,
-      left: 110,
+      top: centered ? 90 : 40,
+      left: centered ? 0 : 110,
+      right: centered ? 0 : undefined,
+      justifyContent: centered ? "center" : undefined,
       display: "flex",
       alignItems: "center",
       gap: 14,
@@ -150,7 +157,8 @@ const Badge: React.FC<{ text: string }> = ({ text }) => (
     <div style={{ width: 12, height: 12, borderRadius: 6, background: COLORS.accent }} />
     {text}
   </div>
-);
+  );
+};
 
 const ProgressBar: React.FC = () => {
   const frame = useCurrentFrame();

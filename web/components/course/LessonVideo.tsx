@@ -8,6 +8,7 @@ import type { CourseLesson, LessonVideo as Video } from "@/lib/types";
 
 /**
  * Video bài giảng dựng từ slide và lời giảng (#37): phụ đề tiếng Việt bật sẵn, danh sách slide để nhảy tới.
+ * Video theo cảnh (khóa Nhập môn) đã có phụ đề trong hình nên không có track phụ đề.
  * Xem hết video thì báo `onFinished` để ghi bài đã học.
  */
 export function LessonVideo({ lesson, video, onFinished }: { lesson: CourseLesson; video: Video; onFinished: () => void }) {
@@ -45,7 +46,10 @@ export function LessonVideo({ lesson, video, onFinished }: { lesson: CourseLesso
         className="aspect-video w-full rounded-lg border border-line bg-sunken"
       >
         <source src={lessonVideoUrl(courseId, lesson.id, "mp4")} type="video/mp4" />
-        <track kind="captions" srcLang="vi" label="Tiếng Việt" src={lessonVideoUrl(courseId, lesson.id, "vtt")} default />
+        {/* Video theo cảnh (khóa Nhập môn) đã in phụ đề vào hình nên không gắn track, tránh hai dòng chữ chồng nhau */}
+        {!video.scenes && (
+          <track kind="captions" srcLang="vi" label="Tiếng Việt" src={lessonVideoUrl(courseId, lesson.id, "vtt")} default />
+        )}
       </video>
       <p className="m-0 text-[13px] text-muted">
         Dài {fmtClock(video.duration)}.{" "}

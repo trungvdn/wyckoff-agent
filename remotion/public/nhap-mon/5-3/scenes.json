@@ -1,0 +1,45 @@
+{
+ "course": "nhap-mon",
+ "lesson": "5-3",
+ "title": "Margin: đòn bẩy hai chiều",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Vay để mua gấp đôi"
+  },
+  {
+   "id": "scene2",
+   "title": "Margin là gì"
+  },
+  {
+   "id": "scene3",
+   "title": "Đòn bẩy hai chiều"
+  },
+  {
+   "id": "scene4",
+   "title": "Lãi vay"
+  },
+  {
+   "id": "scene5",
+   "title": "Call margin và giải chấp"
+  },
+  {
+   "id": "scene6",
+   "title": "Không đoán đúng hơn"
+  },
+  {
+   "id": "scene7",
+   "title": "Ví dụ: giá giảm hai mươi phần trăm"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene9",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

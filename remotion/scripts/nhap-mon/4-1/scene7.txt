@@ -1,0 +1,1 @@
+Ví dụ, một công ty trên HOSE lãi một nghìn tỷ đồng trong bốn quý, có năm trăm triệu cổ phiếu. EPS là hai nghìn đồng. Năm sau lãi vẫn một nghìn tỷ, nhưng số cổ phiếu tăng lên sáu trăm hai mươi lăm triệu, EPS chỉ còn một nghìn sáu trăm đồng.

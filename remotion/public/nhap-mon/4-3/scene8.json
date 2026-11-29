@@ -1,0 +1,137 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 245
+ },
+ {
+  "text": "hỏi",
+  "startMs": 245,
+  "endMs": 491
+ },
+ {
+  "text": "nhanh:",
+  "startMs": 491,
+  "endMs": 736
+ },
+ {
+  "text": "cổ",
+  "startMs": 1233,
+  "endMs": 1425
+ },
+ {
+  "text": "phiếu",
+  "startMs": 1425,
+  "endMs": 1616
+ },
+ {
+  "text": "giá",
+  "startMs": 1616,
+  "endMs": 1808
+ },
+ {
+  "text": "bốn",
+  "startMs": 1808,
+  "endMs": 1999
+ },
+ {
+  "text": "mươi",
+  "startMs": 1999,
+  "endMs": 2190
+ },
+ {
+  "text": "nghìn",
+  "startMs": 2190,
+  "endMs": 2382
+ },
+ {
+  "text": "đồng,",
+  "startMs": 2382,
+  "endMs": 2573
+ },
+ {
+  "text": "EPS",
+  "startMs": 2956,
+  "endMs": 3235
+ },
+ {
+  "text": "bốn",
+  "startMs": 3235,
+  "endMs": 3514
+ },
+ {
+  "text": "nghìn",
+  "startMs": 3514,
+  "endMs": 3793
+ },
+ {
+  "text": "đồng.",
+  "startMs": 3793,
+  "endMs": 4072
+ },
+ {
+  "text": "P/E",
+  "startMs": 4609,
+  "endMs": 4793
+ },
+ {
+  "text": "là",
+  "startMs": 4793,
+  "endMs": 4976
+ },
+ {
+  "text": "bao",
+  "startMs": 4976,
+  "endMs": 5160
+ },
+ {
+  "text": "nhiêu?",
+  "startMs": 5160,
+  "endMs": 5343
+ },
+ {
+  "text": "A,",
+  "startMs": 5834,
+  "endMs": 6103
+ },
+ {
+  "text": "mười.",
+  "startMs": 6404,
+  "endMs": 6707
+ },
+ {
+  "text": "B,",
+  "startMs": 7068,
+  "endMs": 7330
+ },
+ {
+  "text": "bốn.",
+  "startMs": 7595,
+  "endMs": 7861
+ },
+ {
+  "text": "C,",
+  "startMs": 8141,
+  "endMs": 8417
+ },
+ {
+  "text": "một",
+  "startMs": 8611,
+  "endMs": 8775
+ },
+ {
+  "text": "trăm",
+  "startMs": 8775,
+  "endMs": 8939
+ },
+ {
+  "text": "sáu",
+  "startMs": 8939,
+  "endMs": 9103
+ },
+ {
+  "text": "mươi.",
+  "startMs": 9103,
+  "endMs": 9266
+ }
+]
