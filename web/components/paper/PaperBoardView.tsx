@@ -8,12 +8,13 @@
 // tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
 // giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Star } from "lucide-react";
+import { Plus, Star } from "lucide-react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { BoardLists } from "./BoardLists";
 import { IndexCards } from "./IndexCards";
 import { addWatch, getPaperBoard, getWatchedSymbols, removeWatch } from "@/lib/api";
-import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtDec1, fmtInt, fmtPct2 } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { fold } from "@/lib/symbolSearch";
 import type { PaperBoard, PaperBoardGroup, PaperBoardLevel, PaperBoardRow, PaperPriceState, PaperSide } from "@/lib/types";
@@ -29,7 +30,6 @@ const GROUPS: { id: BoardTab; label: string }[] = [
   { id: "hose", label: "HOSE" },
   { id: "hnx", label: "HNX" },
   { id: "upcom", label: "UPCOM" },
-  { id: "held", label: "Danh mục đang giữ" },
   { id: "watch", label: "Theo dõi" },
 ];
 
@@ -43,15 +43,24 @@ const tone = (s: PaperPriceState | null | undefined) => (s ? PRICE_STATE_CLS[s] 
 /** Ô thiếu số liệu bước giá / nước ngoài (ngoài giờ, mã server chưa nghe). */
 const DASH = <span className="text-faint">-</span>;
 
-function emptyText(group: BoardTab, query: string): string {
+/** Giải thích vì sao HNX, UPCOM không đủ mọi mã niêm yết (ngưỡng do server trả, scripts/sync_liquid.py). */
+function liquidityNote(d: PaperBoard): ReactNode {
+  const l = d.liquidity;
+  if (!l) return null;
+  return <>Bảng chỉ có các mã đủ thanh khoản: trung vị giá trị khớp {fmtInt(l.sessions)} phiên gần nhất từ {fmtDec1(l.min_value_bn)} tỷ
+    đồng mỗi phiên. Mã thưa giao dịch (nhất là UPCOM) không có trong bảng nên không đặt lệnh giả lập được; danh sách xét lại định kỳ.</>;
+}
+
+function emptyText(group: BoardTab, query: string, listId?: string | null): string {
   if (query) return "Không có mã nào khớp với từ khóa.";
+  if (group === "list") return listId === "held" ? "Tài khoản chưa nắm giữ cổ phiếu nào." : "Danh mục chưa có mã nào.";
   if (group === "watch") return "Chưa theo dõi mã nào. Bấm ngôi sao cạnh mã ở bất kỳ nhóm nào để thêm vào đây.";
   if (group === "held") return "Tài khoản chưa nắm giữ cổ phiếu nào.";
-  if (group === "hnx" || group === "upcom") return "Máy chủ chưa đồng bộ giá các mã sàn này.";
+  if (group === "hnx" || group === "upcom") return "Chưa có mã nào đủ thanh khoản của sàn này.";
   return "Chưa có dữ liệu giá.";
 }
 
-// Ô số gọn để 26 cột vừa màn hình desktop (trang mở rộng hết chiều ngang, `data-page-wide`); mép trái mỗi nhóm có vạch ngăn
+// Ô số gọn để 26 cột vừa màn hình desktop (khung chung của trang tràn hết chiều ngang, app/layout.tsx); mép trái mỗi nhóm có vạch ngăn
 const CELL = "px-1.5 py-2 text-right whitespace-nowrap";
 const GROUP_EDGE = "border-l border-line";
 const MATCH_BG = "bg-board-match";
@@ -61,7 +70,11 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   const send = useSendToOrder();
   const [group, setGroup] = useState<BoardTab>(initial.group);
   const fetchGroup: PaperBoardGroup = group === "watch" ? "all" : group;
-  const [view, setView] = useState({ d: initial, account, group: initial.group });
+  const [activeList, setActiveList] = useState<{ id: string; name: string } | null>(null);
+  const [addFor, setAddFor] = useState<{ id: string; n: number } | null>(null);
+  const listKey = group === "list" ? (activeList?.id ?? null) : null;
+  const [view, setView] = useState<{ d: PaperBoard; account: string | null; group: PaperBoardGroup; list: string | null }>(
+    { d: initial, account, group: initial.group, list: null });
   const [watched, setWatched] = useState<ReadonlySet<string>>(new Set());
   const [watchError, setWatchError] = useState<string | null>(null);
   useEffect(() => {
@@ -94,22 +107,23 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   const [prevLatest, setPrevLatest] = useState(latest);
   if (latest !== prevLatest) {
     setPrevLatest(latest);
-    if (latest && latest.group === fetchGroup && view.account === account) setView({ d: latest, account, group: fetchGroup });
+    if (latest && latest.group === fetchGroup && view.account === account) setView({ d: latest, account, group: fetchGroup, list: null });
   }
-  const loading = view.account !== account || view.group !== fetchGroup;
+  const loading = view.account !== account || view.group !== fetchGroup || view.list !== listKey;
   useEffect(() => {
-    if (tick === 0 && view.account === account && view.group === fetchGroup) return;
+    if (tick === 0 && view.account === account && view.group === fetchGroup && view.list === listKey) return;
+    if (fetchGroup === "list" && !listKey) return;
     const ctl = new AbortController();
-    getPaperBoard(fetchGroup, account, ctl.signal)
-      .then((d) => { setView({ d, account, group: fetchGroup }); setError(null); })
+    getPaperBoard(fetchGroup, account, ctl.signal, listKey)
+      .then((d) => { setView({ d, account, group: fetchGroup, list: listKey }); setError(null); })
       .catch((err: unknown) => {
         if (ctl.signal.aborted) return;
         setError(err instanceof Error ? err.message : "Không tải được bảng giá.");
       });
     return () => ctl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, account, fetchGroup]);
-  useEffect(() => { if (view.account === account) rememberPaperTab("board", account, view.d); }, [view, account]);
+  }, [tick, account, fetchGroup, listKey]);
+  useEffect(() => { if (view.account === account && view.group !== "list") rememberPaperTab("board", account, view.d); }, [view, account]);
 
   const d = view.d;
   const live = d.rows.some((r) => r.live);
@@ -178,6 +192,19 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
                   {g.label}
                 </button>
               ))}
+              <BoardLists account={account} activeId={group === "list" ? (activeList?.id ?? null) : null}
+                openFor={addFor}
+                onSelect={(l) => { setActiveList(l); setGroup("list"); }}
+                onChanged={(id, l) => {
+                  if (!l) { setActiveList(null); setGroup("all"); return; }
+                  setActiveList({ id, name: l.name });
+                  setTick((t) => t + 1);
+                }} />
+              {d.liquidity && (
+                <span className={cx("flex h-10 items-center sm:h-8", !d.liquidity.groups.includes(fetchGroup) && "invisible")}>
+                  <HelpTip term="Mã đủ thanh khoản" icon>{liquidityNote(d)}</HelpTip>
+                </span>
+              )}
             </div>
           </div>
           <label className="relative flex w-64 max-w-full shrink-0 items-center">
@@ -223,7 +250,18 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
               {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={toggleWatch} />)}
             </tbody>
           </table>
-          {rows.length === 0 && <p className="m-0 px-3 py-6 text-center text-sm text-muted">{emptyText(group, query.trim())}</p>}
+          {rows.length === 0 && (
+            <div className="flex flex-col items-center gap-3 px-3 py-6 text-center">
+              <p className="m-0 text-sm text-muted">{emptyText(group, query.trim(), activeList?.id)}</p>
+              {group === "list" && activeList && activeList.id !== "held" && !query.trim() && !loading && (
+                <button type="button" onClick={() => setAddFor((a) => ({ id: activeList.id, n: (a?.n ?? 0) + 1 }))}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-md border border-pos bg-pos-soft px-3 text-[13px] font-semibold text-pos-hover">
+                  <Plus aria-hidden="true" className="size-4" strokeWidth={2} />
+                  Thêm cổ phiếu
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </Card>
     </main>

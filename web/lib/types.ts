@@ -2176,7 +2176,21 @@ export interface PaperAssets {
 }
 
 /** Nhóm lọc của tab Bảng giá. */
-export type PaperBoardGroup = "all" | "vn30" | "hose" | "hnx" | "upcom" | "held";
+export type PaperBoardGroup = "all" | "vn30" | "hose" | "hnx" | "upcom" | "held" | "list";
+
+/** Danh mục ở thanh Bảng giá (`/api/paper/lists`): `held` là Nắm giữ của hệ thống (khóa), còn lại do người dùng tạo. */
+export interface PaperBoardList {
+  id: string;
+  name: string;
+  locked: boolean;
+  count: number;
+  symbols: string[];
+}
+
+export interface PaperBoardLists {
+  lists: PaperBoardList[];
+  limits: { lists: number; symbols: number; name: number };
+}
 
 /** GET /api/paper/board (#85, tab Bảng giá): giá cuối phiên từ cache/, tính ở wyckoff/paper/board.py. */
 export interface PaperBoardRow {
@@ -2217,10 +2231,14 @@ export interface PaperBoardLevel { price: number; qty: number; state: PaperPrice
 
 export interface PaperBoard {
   group: PaperBoardGroup;
+  /** Mã danh mục khi `group` là `list`. */
+  list?: string | null;
   session_day: string | null;
   rows: PaperBoardRow[];
   counts: { held: number };
   as_of: string;
+  /** Ngưỡng thanh khoản của nhóm chỉ đồng bộ mã đủ thanh khoản (HNX, UPCOM): trung vị giá trị khớp, tỷ đồng mỗi phiên. */
+  liquidity?: { groups: PaperBoardGroup[]; min_value_bn: number; sessions: number };
 }
 
 /** Một thẻ chỉ số trên tab Bảng giá (`/api/market/indices-intraday`, wyckoff/market_indices.py). */

@@ -14,9 +14,9 @@ export default async function PaperLayout({ children }: { children: React.ReactN
   const [session, partners] = await Promise.all([getSession().catch(() => null), getPartners().catch(() => null)]);
   const trial = session && !session.authenticated ? session.trial : null;
   const referral = trial ? null : partners;
-  // `data-page-wide`: cả trang (tiêu đề, thanh tab, 5 tab) dùng trọn chiều ngang (app/globals.css); `contents` không thêm hộp
+  // `contents`: không thêm hộp, cả trang dùng khung chung #content (app/layout.tsx) như mọi trang khác
   return (
-    <div data-page-wide className="contents">
+    <div className="contents">
       {trial && <TrialBar name={trial.name} />}
       <PaperHeader trial={!!trial} partners={referral}>
         <PaperTabs />

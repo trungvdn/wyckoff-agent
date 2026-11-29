@@ -10,6 +10,7 @@ import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { BAR_BUTTON, ExportLink } from "@/components/forward/ForwardTestView";
 import { PlusIcon } from "@/components/ui/Icons";
 import { EXPORT_HREF } from "@/lib/api";
@@ -330,26 +331,22 @@ function Tabs({ tab, onTab, holding, closed }: { tab: Tab; onTab: (t: Tab) => vo
   ];
   const pl = closed?.summary.groups.sold;
   return (
-    <div role="tablist" aria-label="Nắm giữ" className="flex gap-1 overflow-x-auto border-b border-line">
-      {items.map((t) => (
-        <button
-          key={t.key}
-          type="button"
-          role="tab"
-          aria-selected={tab === t.key}
-          onClick={() => onTab(t.key)}
-          className={cx(
-            "-mb-px cursor-pointer border-b-2 bg-transparent px-3 py-2 text-[14px] whitespace-nowrap",
-            tab === t.key ? "border-pos font-semibold text-fg" : "border-transparent text-muted hover:text-fg",
-          )}
-        >
-          {t.label} {t.count != null && <span className="font-mono text-[13px] text-faint">{fmtInt(t.count)}</span>}
-          {t.key === "closed" && pl && pl.cost > 0 && (
-            <span className={cx("ml-1.5 font-mono text-[13px] tabular-nums", signColor(pl.pl))}>{fmtMillion(pl.pl, true)}</span>
-          )}
-        </button>
-      ))}
-    </div>
+    <UnderlineTabs
+      label="Nắm giữ"
+      tabs={items.map((t) => ({
+        key: t.key,
+        active: tab === t.key,
+        onClick: () => onTab(t.key),
+        label: (
+          <>
+            {t.label} {t.count != null && <span className="font-mono text-[13px] text-faint">{fmtInt(t.count)}</span>}
+            {t.key === "closed" && pl && pl.cost > 0 && (
+              <span className={cx("ml-1.5 font-mono text-[13px] tabular-nums", signColor(pl.pl))}>{fmtMillion(pl.pl, true)}</span>
+            )}
+          </>
+        ),
+      }))}
+    />
   );
 }
 

@@ -61,6 +61,7 @@ from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EM
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
+from wyckoff.paper.lists import ListStore
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
@@ -567,6 +568,7 @@ def create_app(settings: Settings | None = None,
         return portfolios.for_user(current_user())
 
     watchlists = WatchlistStore(db, owner)   # danh sách theo dõi (#43, docs/watchlist.md)
+    paper_lists = ListStore(db, owner)       # danh mục tự tạo ở Bảng giá (#85)
 
     def my_watchlist() -> WatchlistStore:
         return watchlists.for_user(current_user())
@@ -2355,7 +2357,7 @@ def create_app(settings: Settings | None = None,
         rule_bars=lambda s, d: store.forward_tester().load_bars(s, d), catalog=store.rule_catalog,
         sma_periods=store.sma_periods, check_rule=checked_rule, rule_side=normalize_rule_side, csv_file=csv_file,
         live=lambda: app.state.paper_live, index_closes=paper_index_closes, board_source=paper_board_source,
-        board_depth=paper_board_depth,
+        board_depth=paper_board_depth, lists=lambda: paper_lists.for_user(current_user()),
         exchange_of=lambda s: "HOSE" if s == DEMO_SYMBOL else (symbol_names[s].exchange if s in symbol_names else None)))
 
     @app.put("/api/portfolio/{symbol}")

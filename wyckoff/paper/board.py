@@ -21,6 +21,10 @@ from wyckoff.data.cache import cache_path
 from wyckoff.paper.rules import BANDS_PCT, price_band
 
 GROUPS = ("vn30", "hose", "hnx", "upcom", "held")
+# HNX, UPCOM chỉ đồng bộ mã đủ thanh khoản (scripts/sync_liquid.py): trung vị giá trị khớp `LIQUID_SESSIONS` phiên gần nhất
+LIQUID_MIN_VALUE_BN = 0.5       # tỷ đồng mỗi phiên
+LIQUID_SESSIONS = 20
+LIQUID_GROUPS = ("hnx", "upcom")
 
 
 @dataclass(frozen=True)

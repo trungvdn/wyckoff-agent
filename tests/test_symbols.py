@@ -82,15 +82,15 @@ def test_script_dry_run_khong_ghi(tmp_path, capsys):
 def test_api_tra_ma_co_du_lieu_gia_kem_ten(tmp_path, db_url):
     cache = tmp_path / "cache"
     cache.mkdir()
-    for sym in ("HPG", "PVS", "VNINDEX"):
+    for sym in ("HPG", "ZZZ", "VNINDEX"):
         (cache / f"{sym}_1D.csv").write_text("t,o,h,l,c,v\n", encoding="utf-8")
     c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
     assert c.get("/api/symbols").status_code == 401
     new_user(c, mailer, "lan@vidu.vn")
     rows = {r["symbol"]: r for r in c.get("/api/symbols").json()["symbols"]}
-    assert set(rows) == {"DEMO", "HPG", "PVS"}                     # bỏ chỉ số, có mã DEMO
+    assert set(rows) == {"DEMO", "HPG", "ZZZ"}                     # bỏ chỉ số, có mã DEMO
     assert rows["HPG"]["exchange"] == "HOSE" and "Hòa Phát" in rows["HPG"]["name"]
-    assert rows["PVS"]["name"] is None
+    assert rows["ZZZ"]["name"] is None
 
 
 def test_phien_choi_thu_doc_duoc_danh_sach_ma():

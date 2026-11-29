@@ -247,17 +247,8 @@
   :focus-visible { @apply outline-2 outline-offset-2 outline-pos; }
 }
 
-/* Trang tài khoản (AuthShell): bố cục chia hai cột phủ trọn chiều ngang */
-#content:has([data-auth]) {
-  max-width: none;
-}
-
-/* Trang cần trọn chiều ngang (cả trang Đầu tư giả lập, `data-page-wide` ở app/dau-tu-gia-lap/layout.tsx): bỏ giới hạn
-   1640px của #content (app/layout.tsx), lề 16px; cả 5 tab cùng một khung nên lề không đổi khi chuyển tab. */
-#content:has([data-page-wide]) {
-  max-width: none;
-  padding-inline: 1rem;
-}
+/* Trang tài khoản (AuthShell): bố cục chia hai cột phủ trọn chiều ngang. #content (app/layout.tsx) đã tràn ngang và lề
+   16px cho mọi trang; không còn quy tắc riêng cho trang rộng (trước đây `data-page-wide` của Đầu tư giả lập). */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
