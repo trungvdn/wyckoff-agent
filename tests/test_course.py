@@ -217,7 +217,11 @@ def test_store_outline_and_lesson(dirs):
     ch7 = outline["chapters"][1]
     assert ch7["summary"] == "Một dòng mô tả" and outline["chapters"][0]["summary"] == ""
     assert all(x["minutes"] >= 1 for p in ch7["parts"] for x in p["lessons"])
-    assert store.summary()["lesson_ids"] == ["1-1", "1-2", "7-p1", "7-1", "7-2", "7-3"] and store.summary()["chapters"] == 2
+    summary = store.summary()
+    assert [x["id"] for x in summary["lessons"]] == ["1-1", "1-2", "7-p1", "7-1", "7-2", "7-3"] and summary["chapters"] == 2
+    assert summary["lessons"][-1]["chapter"] == 7 and summary["lessons"][-1]["title"] == ch7["parts"][-1]["lessons"][-1]["title"]
+    assert summary["minutes"] == sum(x["minutes"] for c in outline["chapters"] for p in c["parts"] for x in p["lessons"])
+    assert summary["level"] == "advanced"
     spring = store.lesson("7-3")
     assert spring["course"] == {"id": "wyckoff", "title": "Phương pháp Wyckoff"}
     assert spring["source"] == "template" and spring["prev"]["id"] == "7-2" and spring["next"] is None

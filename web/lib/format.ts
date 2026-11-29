@@ -22,6 +22,14 @@ export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
 /** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản, tab Tài sản của Đầu tư giả lập). */
 export const fmtWeight = (x: Num) => (x == null ? "—" : `${P2.format(x)}%`);
 
+/** Thời lượng ước tính từ số phút: dưới 60 phút ghi phút, từ 60 phút làm tròn tới nửa giờ.
+ *  45 -> "~45 phút", 90 -> "~1,5 giờ", 125 -> "~2 giờ", 0 -> "—". */
+export function fmtDuration(minutes: Num): string {
+  if (minutes == null || minutes <= 0) return "—";
+  if (minutes < 60) return `~${P0.format(minutes)} phút`;
+  return `~${G2.format(Math.round(minutes / 30) / 2)} giờ`;
+}
+
 export function fmtVolume(v: Num): string {
   if (v == null) return "—";
   if (v >= 1e6) return `${P1.format(v / 1e6)} tr`;

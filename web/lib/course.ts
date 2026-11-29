@@ -42,8 +42,12 @@ function normalize(value: Partial<CourseProgress>): CourseProgress {
   return { done: value.done ?? [], last: value.last ?? null, quiz: value.quiz ?? {} };
 }
 
+/** Tăng mỗi lần tiến độ của bất kỳ khóa nào đổi: snapshot ổn định cho `useCoursesProgress`. */
+let version = 0;
+
 function set(courseId: string, value: Partial<CourseProgress>) {
   entry(courseId).value = normalize(value);
+  version += 1;
   listeners.forEach((fn) => fn());
 }
 
@@ -97,6 +101,21 @@ export function useCourseProgress(courseId: string): CourseProgress {
   );
   const snapshot = useCallback(() => entry(courseId).value, [courseId]);
   return useSyncExternalStore(subscribe, snapshot, () => EMPTY);
+}
+
+/** Tiến độ của nhiều khóa cùng lúc (trang /khoa-hoc), cùng thứ tự với `courseIds`; trên server trả tiến độ rỗng. */
+export function useCoursesProgress(courseIds: readonly string[]): CourseProgress[] {
+  const key = courseIds.join("|");
+  const subscribe = useCallback(
+    (onChange: () => void) => {
+      listeners.add(onChange);
+      for (const id of key ? key.split("|") : []) void load(id);
+      return () => listeners.delete(onChange);
+    },
+    [key],
+  );
+  const ready = useSyncExternalStore(subscribe, () => version, () => -1);
+  return courseIds.map((id) => (ready < 0 ? EMPTY : entry(id).value));
 }
 
 /** Ghi nhận slide đang xem; `finished` đánh dấu bài đã học xong. Hiện ngay trên giao diện rồi gửi lên server. */

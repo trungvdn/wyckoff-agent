@@ -34,21 +34,24 @@ MIN_SLIDES, MAX_SLIDES = 4, 14
 MAX_ITEMS, MAX_ITEM_CHARS, MAX_TITLE_CHARS, MAX_NOTES_CHARS = 6, 180, 90, 700
 
 # Tên chương khi file không có frontmatter `chapter_title`
-# Các khóa học hiển thị ở /khoa-hoc. Hiện chỉ có một khóa, đọc từ WYCKOFF_COURSE_DIR.
+# Các khóa học hiển thị ở /khoa-hoc, theo thứ tự lộ trình (cơ bản trước). `level`: "basic" hoặc "advanced",
+# giao diện đổi thành nhãn Cơ bản / Chuyên sâu.
 COURSES: dict[str, dict[str, str]] = {
-    "wyckoff": {
-        "title": "Phương pháp Wyckoff",
-        "provider": "Wyckoff Agent",
-        "kind": "Khóa học",
-        "description": "Tư duy ra quyết định dựa trên bằng chứng, Composite Man, ba định luật, chu kỳ thị trường, "
-                       "Accumulation, Distribution, giá và khối lượng.",
-    },
     "nhap-mon": {
         "title": "Nhập môn chứng khoán",
         "provider": "Wyckoff Agent",
         "kind": "Khóa học",
+        "level": "basic",
         "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, HNX, UPCoM, VN30, cách đặt lệnh, "
                        "đọc bảng giá và quản trị rủi ro, kèm ví dụ thực tế tại Việt Nam.",
+    },
+    "wyckoff": {
+        "title": "Phương pháp Wyckoff",
+        "provider": "Wyckoff Agent",
+        "kind": "Khóa học",
+        "level": "advanced",
+        "description": "Tư duy ra quyết định dựa trên bằng chứng, Composite Man, ba định luật, chu kỳ thị trường, "
+                       "Accumulation, Distribution, giá và khối lượng.",
     },
 }
 
@@ -759,10 +762,14 @@ class CourseStore:
         return {**self.meta, "chapters": chapters, "total_lessons": sum(len(c.lessons) for c in self.chapters())}
 
     def summary(self) -> dict[str, Any]:
-        """Thẻ khóa học ở trang danh sách: thông tin chung, số chương, số bài và mã các bài (để tính tiến độ)."""
+        """Thẻ khóa học ở trang danh sách: thông tin chung, số chương, số bài, tổng phút đọc ước tính và từng bài
+        (mã để tính tiến độ, tên bài và chương để hiện "Tiếp tục học")."""
         chapters = self.chapters()
-        return {**self.meta, "chapters": len(chapters), "total_lessons": sum(len(c.lessons) for c in chapters),
-                "lesson_ids": [x.id for c in chapters for x in c.lessons]}
+        lessons = [(c, x) for c in chapters for x in c.lessons]
+        return {**self.meta, "chapters": len(chapters), "total_lessons": len(lessons),
+                "minutes": sum(reading_minutes(x.markdown) for _, x in lessons),
+                "lessons": [{"id": x.id, "number": x.number, "title": x.title, "chapter": c.number,
+                             "chapter_title": c.title} for c, x in lessons]}
 
     def lesson_ids(self) -> set[str]:
         return {x.id for c in self.chapters() for x in c.lessons}
