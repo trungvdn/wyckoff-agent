@@ -38,6 +38,9 @@ from playwright.sync_api import Browser, BrowserContext, Page, Playwright, sync_
 
 HOST = "127.0.0.1"
 START_TIMEOUT_S = 90
+# Mật khẩu admin của phiên test (ngẫu nhiên mỗi lần chạy): Kết nối DNSE tạm chỉ admin (#87), test kết nối đăng nhập bằng admin
+ADMIN_USER = "admin"
+ADMIN_PASSWORD = secrets.token_urlsafe(24)
 
 
 def _load(name: str, path: Path):
@@ -184,8 +187,8 @@ def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFact
     env.update({k: "" for k in _EMPTY})
     env.update({
         "WYCKOFF_DATABASE_URL": db_url,
-        "WYCKOFF_AUTH_USER": "admin",
-        "WYCKOFF_AUTH_PASSWORD_HASH": hash_password(secrets.token_urlsafe(24)),   # admin không dùng trong test
+        "WYCKOFF_AUTH_USER": ADMIN_USER,
+        "WYCKOFF_AUTH_PASSWORD_HASH": hash_password(ADMIN_PASSWORD),   # chỉ fixture `admin_page` dùng
         "WYCKOFF_CACHE_DIR": str(tmp / "cache"),          # trống: chỉ có mã DEMO (dữ liệu tổng hợp)
         "WYCKOFF_OUT_DIR": str(tmp / "output"),
         "WYCKOFF_COURSE_DIR": str(tmp / "course"),
@@ -292,6 +295,33 @@ def paid_state(browser: Browser, web_url: str, api_url: str, accounts) -> dict:
 @pytest.fixture(scope="session")
 def free_state(browser: Browser, web_url: str, api_url: str, accounts) -> dict:
     return _login(browser, web_url, api_url, accounts["free"])
+
+
+@pytest.fixture(scope="session")
+def admin_state(browser: Browser, web_url: str, api_url: str) -> dict:
+    """Phiên admin: đăng nhập qua API (admin đăng nhập bằng tên, không bằng email) rồi đồng ý điều khoản bản hiện hành."""
+    ctx = _new_context(browser, web_url, api_url)
+    r = ctx.request.post(f"{api_url}/api/auth/login", data={"username": ADMIN_USER, "password": ADMIN_PASSWORD})
+    assert r.ok, r.text()
+    docs = ctx.request.get(f"{api_url}/api/legal").json()
+    r = ctx.request.post(f"{api_url}/api/legal/consent",
+                         data={"confirm": True, "versions": {d["slug"]: d["version"] for d in docs}})
+    assert r.ok, r.text()
+    state = ctx.storage_state()
+    ctx.close()
+    return state
+
+
+@pytest.fixture
+def admin_page(browser: Browser, web_url: str, api_url: str, admin_state: dict, server_env: dict[str, str]) -> Iterator[Page]:
+    """Trang đã đăng nhập bằng admin, Nắm giữ của admin đưa về dữ liệu seed như tài khoản có gói."""
+    from wyckoff.db import open_database
+
+    seed.seed_paid_data(open_database(server_env["WYCKOFF_DATABASE_URL"]), ADMIN_USER, ADMIN_USER)
+    ctx = _new_context(browser, web_url, api_url, storage_state=admin_state)
+    pg = ctx.new_page()
+    yield pg
+    ctx.close()
 
 
 @pytest.fixture

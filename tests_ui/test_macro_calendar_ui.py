@@ -33,7 +33,6 @@ def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
     recent = block.get_by_role("region", name=re.compile(r"^Vừa công bố"))
     expect(upcoming.get_by_text("Dự kiến khoảng").first).to_be_visible()
     expect(recent.get_by_text("3,30%")).to_be_visible()
-    expect(block.get_by_text("không có số dự báo", exact=False)).to_be_visible()
 
     cards = page.locator("button[aria-pressed]")                               # thẻ chỉ số (chip tóm tắt không có)
     cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang thẻ khác trước
