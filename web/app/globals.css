@@ -54,6 +54,8 @@
   --color-stage-mid: #0D191E;
   --color-stage-bottom: #020617;
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
+  --color-cta: #34D399;          /* link hành động nổi bật trong trạng thái trống, link Nâng cấp gói (trang Hôm nay) */
+  --color-cta-hover: #6EE7B7;
   --color-nav: #5AB4F0;          /* tab Tài sản (#85): đường tổng tài sản (NAV) */
   --color-nav-fill: rgb(90 180 240 / 0.16);  /* tab Tài sản: vùng dưới đường NAV */
   --color-benchmark: #E879F9;    /* tab Tài sản: đường VN-Index quy đổi cùng vốn đầu kỳ */
@@ -173,6 +175,8 @@
     --color-medal-bronze: #9A5A2C;
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);
+    --color-cta: #047857;
+    --color-cta-hover: #065F46;
     --color-nav: #1D6FB8;
     --color-nav-fill: rgb(29 111 184 / 0.12);
     --color-benchmark: #A21CAF;

@@ -22,13 +22,13 @@ async function loadScan() {
   return { latest, previous, saved };
 }
 
-/** Khóa học đầu tiên (Wyckoff) và tiến độ của người dùng; chưa có khóa nào thì null. */
+/** Danh sách khóa học, khóa đầu lộ trình và tiến độ của người dùng ở khóa đó; chưa có khóa nào thì null. */
 async function loadCourse() {
   const courses = await getCourses();
   const first = courses[0];
   if (!first) return null;
   const [outline, progress] = await Promise.all([getCourse(first.id), getCourseProgress(first.id)]);
-  return { outline, progress };
+  return { courses, outline, progress };
 }
 
 /** "/": trang Hôm nay. Mỗi khối tải độc lập, khối lỗi không chặn khối khác. */

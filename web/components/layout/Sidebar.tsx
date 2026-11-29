@@ -152,7 +152,7 @@ export function Sidebar() {
       className={cx(
         "flex flex-col gap-3 border-line bg-sunken p-4 max-xl:w-full sm:px-7 sm:pt-6 sm:pb-0",
         // Dock kính nổi toàn chiều cao: logo ở đỉnh, tìm nhanh, menu, tài khoản ở đáy
-        "xl:pointer-events-auto xl:h-full xl:w-full xl:gap-5 xl:rounded-2xl xl:border xl:border-glass-edge xl:bg-surface/80 xl:px-3 xl:pt-4 xl:pb-3 xl:shadow-2xl xl:shadow-black/30 xl:backdrop-blur-xl",
+        "xl:pointer-events-auto xl:h-full xl:w-full xl:gap-4 xl:rounded-2xl xl:border xl:border-glass-edge xl:bg-surface/80 xl:px-3 xl:pt-4 xl:pb-3 xl:shadow-2xl xl:shadow-black/30 xl:backdrop-blur-xl",
         "xl:transition-[padding]", EASE,
         "xl:dock-collapsed:gap-2 xl:dock-collapsed:px-2.5",
       )}
@@ -190,7 +190,7 @@ export function Sidebar() {
         ref={nav}
         aria-label="Trang"
         data-pill={pill.box?.shown ? "on" : undefined}
-        className={cx("relative grid gap-1 xl:min-h-0 xl:max-w-none xl:flex-1 xl:flex-col xl:justify-center-safe xl:dock-collapsed:justify-start xl:gap-1.5 xl:flex xl:grid-cols-1 xl:dock-expanded:overflow-y-auto",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+        className={cx("relative grid gap-1 xl:min-h-0 xl:max-w-none xl:flex-1 xl:flex-col xl:justify-start xl:gap-1.5 xl:flex xl:grid-cols-1 xl:dock-expanded:overflow-y-auto",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
       >
         <span
           aria-hidden="true"
@@ -324,7 +324,7 @@ export function Sidebar() {
           </>
         ) : (
           <>
-            {/* Mở tài khoản thật (#87): ẩn khi admin tắt link giới thiệu hoặc đã kết nối DNSE */}
+            {/* Mở tài khoản thật (#87), ngay trên thẻ tài khoản: ẩn khi admin tắt link giới thiệu hoặc đã kết nối DNSE */}
             <SidebarRealAccount active={trial === false} tip={(label) => <DockTip>{label}</DockTip>} />
             <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
           </>

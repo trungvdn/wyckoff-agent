@@ -110,6 +110,11 @@ export function vnToday(now: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }).format(now);
 }
 
+/** Giờ phút hiện tại ở Việt Nam, "11:47". */
+export function vnClock(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Ho_Chi_Minh" }).format(now);
+}
+
 /** Lời chào theo giờ Việt Nam: sáng tới 10:59, trưa tới 12:59, chiều tới 17:59, còn lại tối. */
 export function greeting(hour: number): string {
   if (hour >= 4 && hour < 11) return "Chào buổi sáng";

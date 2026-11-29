@@ -3,10 +3,9 @@
 // Chỗ mở hộp Chuyển sang tài khoản thật (#87, docs/referral.md#giao-diện): đáy menu trái, hàng đầu trang, banner sau 20
 // lệnh khớp và dòng cuối trang Đầu tư giả lập. Không hiện với người chơi thử, khi admin tắt link giới thiệu hoặc khi
 // người dùng đã kết nối DNSE.
-import { ArrowUpRight, BadgeCheck, Flag, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Crown, Flag, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
-import { cx } from "@/components/ui/Card";
 import { dismissPartnerBanner } from "@/lib/api";
 import { useReferralPartners, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
@@ -26,32 +25,43 @@ function RealAccountTrigger({ placement, active = true, initial, render }: { pla
   );
 }
 
-/** Đáy menu trái, trên thẻ tài khoản: thẻ nhỏ khi dock mở rộng, nút icon kèm nhãn nổi khi dock thu gọn. */
+/** Đáy menu trái, ngay trên thẻ tài khoản: thẻ có vương miện, mô tả và nút Bắt đầu ngay khi dock mở rộng; nút icon kèm nhãn nổi
+ *  khi dock thu gọn. */
 export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (label: string) => ReactNode }) {
   return (
     <RealAccountTrigger
       placement="sidebar"
       active={active}
       render={(open) => (
-        <button
-          type="button"
-          onClick={open}
-          aria-haspopup="dialog"
-          className={cx(
-            "group relative mb-2 flex w-full cursor-pointer items-center gap-2.5 rounded-xl border border-line bg-surface/60 p-2.5 text-left transition-colors hover:border-pos/40 hover:bg-raised/60 focus-visible:outline-2 focus-visible:outline-pos",
-            "xl:dock-collapsed:size-11 xl:dock-collapsed:justify-center xl:dock-collapsed:p-0",
-          )}
-        >
-          <BadgeCheck aria-hidden="true" className="size-[18px] shrink-0 text-pos" />
-          <span className="flex min-w-0 flex-col xl:dock-collapsed:sr-only">
-            <span className="flex items-center gap-1 text-[13px] font-semibold text-fg">
+        <>
+          <div className="relative isolate mb-2 flex flex-col gap-2.5 overflow-hidden rounded-2xl border border-pos/25 bg-linear-to-br from-pos/15 via-surface to-surface p-3.5 xl:dock-collapsed:hidden">
+            <span aria-hidden="true" className="pointer-events-none absolute -top-10 -right-10 -z-10 size-28 rounded-full bg-pos/20 blur-2xl" />
+            <p className="m-0 flex items-center gap-2 text-sm font-bold text-fg">
+              <Crown aria-hidden="true" className="size-5 shrink-0 text-medal-gold" />
               Mở tài khoản thật
-              <ArrowUpRight aria-hidden="true" className="size-3.5 text-muted group-hover:text-pos" />
-            </span>
-            <span className="truncate text-xs text-muted">Tại công ty chứng khoán</span>
-          </span>
-          {tip("Mở tài khoản thật")}
-        </button>
+            </p>
+            <p className="m-0 text-xs leading-relaxed text-fg-2">Giao dịch bằng tiền thật tại công ty chứng khoán đối tác.</p>
+            <button
+              type="button"
+              onClick={open}
+              aria-haspopup="dialog"
+              className="inline-flex h-10 w-full cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-pos text-sm font-semibold text-on-pos shadow-lg shadow-pos/20 transition-colors hover:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos"
+            >
+              Bắt đầu ngay
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={open}
+            aria-haspopup="dialog"
+            className="group relative mb-2 hidden size-11 cursor-pointer place-items-center rounded-xl border border-pos/30 bg-pos/15 text-medal-gold transition-colors hover:bg-pos/25 focus-visible:outline-2 focus-visible:outline-pos xl:dock-collapsed:grid"
+          >
+            <Crown aria-hidden="true" className="size-[18px]" />
+            <span className="sr-only">Mở tài khoản thật</span>
+            {tip("Mở tài khoản thật")}
+          </button>
+        </>
       )}
     />
   );

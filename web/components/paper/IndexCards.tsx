@@ -17,14 +17,14 @@ const NBSP = String.fromCharCode(160);
 const IDS: MarketIndexCard["id"][] = ["VNINDEX", "VN30", "HNX30", "HNXINDEX"];
 
 // Trục giờ: 09:00–11:30 (150 phút) nối thẳng 13:00–15:00 (120 phút), tổng 270 đơn vị
-const MORNING = 150;
-const SPAN = 270;
+export const MORNING = 150;
+export const SPAN = 270;
 const W = 270;
 const H = 96;
 const LINE_H = 68;      // vùng đường điểm 0..68
 const VOL_TOP = 74;     // vùng cột khối lượng 74..96
 
-function slot(t: string): number {
+export function slot(t: string): number {
   const [h, m] = t.split(":").map(Number);
   const min = h * 60 + m - 9 * 60;
   if (min <= MORNING) return Math.max(0, min);

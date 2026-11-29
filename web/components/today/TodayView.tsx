@@ -2,26 +2,31 @@
 // không xếp hạng, không khuyến nghị mua bán. Mỗi khối tự báo lỗi riêng, khối khác vẫn hiện.
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PLAN_REQUIRED, PlanRequired } from "@/components/billing/PlanRequired";
+import {
+  ArrowRight, ChartLine, ChartNoAxesCombined, Eye, Funnel, GraduationCap, Lock, ShieldCheck, Trophy, Users, Wallet,
+} from "lucide-react";
+import { PLAN_REQUIRED } from "@/components/billing/PlanRequired";
 import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { INDEX_NAME, TREND, signColor } from "@/components/market/trend";
 import { PRICE_STATE_CLS, pnlTone } from "@/components/paper/labels";
 import { RuleBadges } from "@/components/portfolio/RulesPanel";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtPrice } from "@/lib/format";
+import { cx } from "@/components/ui/Card";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtMillion, fmtMoney, fmtPct2, fmtPnl, fmtPrice, fmtWeekdayDate } from "@/lib/format";
 import {
-  CONTESTS_HREF, COURSE_HREF, MARKET_HREF, PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, WATCHLIST_HREF,
-  contestHref, lessonHref, paperOrderHref, screenerFilterHref, symbolHref,
+  BILLING_HREF, CONTESTS_HREF, COURSE_HREF, MARKET_HREF, PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, WATCHLIST_HREF,
+  contestHref, courseHref, lessonHref, paperOrderHref, screenerFilterHref, symbolHref,
 } from "@/lib/market";
 import {
   attentionRows, changeText, changedRows, daysBetween, filterDiffs, greetName, greeting, mergeFresh, nearDetail, nearRules, readyRules, ruleDetail, stageEntries,
-  topMovers, vnHour, vnToday,
+  topMovers, vnClock, vnHour, vnToday,
 } from "@/lib/today";
 import type {
-  ContestOverviewItem, ContestsOverview, CourseOutline, CourseProgress, HoldingChange, HoldingRow, MarketOverview, PaperOverview, PaperPosition,
+  ContestOverviewItem, ContestsOverview, CourseOutline, CourseProgress, CourseSummary, HoldingChange, HoldingRow, MarketOverview, PaperOverview, PaperPosition,
   Portfolio, SavedFilter, ScanData, ScanRow, Watchlist,
 } from "@/lib/types";
+import { TodayMarketLive } from "./TodayMarket";
+import { TodayTabs } from "./TodayTabs";
 
 /** Dữ liệu của một khối, hoặc thông báo lỗi khi API của khối đó không trả được. */
 export type Section<T> = { ok: true; data: T } | { ok: false; error: string; code?: string };
@@ -33,7 +38,7 @@ export interface TodayData {
   scan: Section<{ latest: ScanData; previous: ScanData | null; saved: SavedFilter[] }>;
   paper: Section<PaperOverview>;
   contests: Section<ContestsOverview>;
-  course: Section<{ outline: CourseOutline; progress: CourseProgress } | null>;
+  course: Section<{ courses: CourseSummary[]; outline: CourseOutline; progress: CourseProgress } | null>;
   /** Tên đăng nhập cho lời chào; null khi chưa bật đăng nhập hoặc không đọc được phiên */
   username: string | null;
 }
@@ -43,6 +48,7 @@ const MAX_POSITIONS = 6;
 const MAX_CHANGES = 6;
 const MAX_MOVERS = 5;
 const SPARK_BARS = 20;
+const ICON = "size-5 shrink-0";
 
 const paperRuleHref = (symbol: string) => paperOrderHref(symbol, true);
 
@@ -63,16 +69,38 @@ function MoreLink({ href, children }: { href: string; children: ReactNode }) {
   );
 }
 
-/** Thẻ của trang; `grow` kéo thẻ cuối mỗi cột cho hai cột cao bằng nhau ở màn hình rộng. */
-function Block({ id, title, link, grow, children }: { id: string; title: string; link?: ReactNode; grow?: boolean; children: ReactNode }) {
+/** Nút chính trong thẻ (Vào giải đấu, Học tiếp): nền xanh, mũi tên. */
+function ActionLink({ href, children }: { href: string; children: ReactNode }) {
   return (
-    <Card labelledBy={id} className={cx(grow && "wide:flex-1")}>
-      <CardHeader className="-my-2">
-        <Eyebrow id={id}>{title}</Eyebrow>
-        {link}
-      </CardHeader>
+    <Link href={href}
+      className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg bg-pos px-4 text-sm font-semibold whitespace-nowrap text-on-pos shadow-lg shadow-pos/20 transition-colors hover:bg-pos-hover">
       {children}
-    </Card>
+      <ArrowRight aria-hidden="true" className="size-4" />
+    </Link>
+  );
+}
+
+/** Thẻ của trang: nền chuyển sắc, quầng sáng xanh góc trên, tiêu đề in hoa kèm icon. `grow` kéo thẻ cuối mỗi cột cho hai
+ *  cột cao bằng nhau ở màn hình rộng. */
+function Panel({ id, title, icon, link, grow, className, children }: {
+  id: string; title: ReactNode; icon: ReactNode; link?: ReactNode; grow?: boolean; className?: string; children: ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id}
+      className={cx(
+        "relative isolate flex min-w-0 flex-col gap-4 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 shadow-xl shadow-black/15 sm:p-5",
+        grow && "wide:flex-1", className,
+      )}>
+      <span aria-hidden="true" className="pointer-events-none absolute -top-28 -right-20 -z-10 size-72 rounded-full bg-pos/10 blur-3xl" />
+      <div className="-my-2 flex flex-wrap items-center justify-between gap-x-3">
+        <h2 id={id} className="m-0 flex min-h-11 items-center gap-2.5 text-[13px] font-bold tracking-[0.06em] text-fg uppercase sm:text-sm">
+          <span className="text-pos">{icon}</span>
+          {title}
+        </h2>
+        {link}
+      </div>
+      {children}
+    </section>
   );
 }
 
@@ -90,8 +118,25 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="m-0 text-[13px] text-fg-2">{children}</p>;
 }
 
+/** Khối cần gói (#36): ổ khóa, một dòng giải thích và link mũi tên Nâng cấp gói (không dùng nút hộp: cột phải có hai khối
+ *  cần gói đứng gần nhau). */
+function PlanNotice({ message }: { message: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-line bg-sunken/60 px-3.5 py-3">
+      <p className="m-0 flex min-w-0 flex-1 basis-52 items-start gap-2 text-[13px] text-fg-2">
+        <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-faint" />
+        {message}
+      </p>
+      <Link href={BILLING_HREF} className="flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-cta hover:text-cta-hover">
+        Nâng cấp gói
+        <ArrowRight aria-hidden="true" className="size-3.5" />
+      </Link>
+    </div>
+  );
+}
+
 function Failed({ message, code }: { message: string; code?: string }) {
-  if (code === PLAN_REQUIRED) return <PlanRequired compact message={message} />; // khối cần gói (#36)
+  if (code === PLAN_REQUIRED) return <PlanNotice message={message} />;
   return <p role="alert" className="m-0 text-event">Không tải được: {message}</p>;
 }
 
@@ -110,30 +155,29 @@ function SourceTag({ children }: { children: ReactNode }) {
 
 // ── Hàng đầu trang ────────────────────────────────────────────────────────────
 
-function marketLine(s: Section<MarketOverview>): ReactNode {
-  if (!s.ok) return <span className="text-muted">Chưa tải được VN-Index.</span>;
+function marketInline(s: Section<MarketOverview>): ReactNode {
+  if (!s.ok) return <span className="text-muted">Chưa tải được VN-Index</span>;
   const d = s.data;
-  const name = INDEX_NAME[d.symbol] ?? d.symbol;
-  const t = d.trend.kind ? TREND[d.trend.kind] : null;
   return (
-    <>
-      {name} <span className="font-mono font-semibold text-fg tabular-nums">{fmtPrice(d.close)}</span>
-      {d.change_pct != null && <> <span className={cx("font-mono tabular-nums", signColor(d.change_pct))}>({fmtPct2(d.change_pct)})</span></>}
-      {" "}phiên {fmtDate(d.as_of)}
-      {t && <> · {t.label.toLowerCase()}{d.trend.sessions != null && <> {fmtInt(d.trend.sessions)} phiên</>}</>}
-    </>
+    <span>
+      {INDEX_NAME[d.symbol] ?? d.symbol}: <span className="font-mono font-semibold text-fg tabular-nums">{fmtPrice(d.close)}</span>
+      {d.change_pct != null && (
+        <> <span className={cx("font-mono font-semibold tabular-nums", signColor(d.change_pct))}>{d.change_pct > 0 ? "▲ " : d.change_pct < 0 ? "▼ " : ""}{fmtPct2(d.change_pct)}</span></>
+      )}
+    </span>
   );
 }
 
-function QuickLink({ href, primary, children }: { href: string; primary?: boolean; children: ReactNode }) {
+function QuickLink({ href, primary, icon, children }: { href: string; primary?: boolean; icon?: ReactNode; children: ReactNode }) {
   return (
     <Link
       href={href}
       className={cx(
-        "inline-flex h-11 items-center justify-center gap-1.5 rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-150",
-        primary ? "bg-pos text-on-pos hover:bg-pos-hover" : "border border-line-strong text-fg hover:border-muted",
+        "inline-flex h-11 items-center justify-center gap-2 rounded-xl px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-150",
+        primary ? "bg-pos text-on-pos shadow-lg shadow-pos/20 hover:bg-pos-hover" : "border border-pos/40 bg-pos/10 text-pos hover:bg-pos/20",
       )}
     >
+      {icon}
       {children}
     </Link>
   );
@@ -141,19 +185,27 @@ function QuickLink({ href, primary, children }: { href: string; primary?: boolea
 
 function TodayHeader({ data }: { data: TodayData }) {
   const name = greetName(data.username);
+  const now = new Date();
   return (
     <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 flex-col gap-1">
-        <h1 className="m-0 min-w-0 truncate text-xl font-semibold sm:text-2xl" title={name ?? undefined}>
-          {greeting(vnHour())}{name && <>, <span className="text-pos">{name}</span></>}
+      <div className="flex min-w-0 flex-col gap-1.5">
+        <h1 className="m-0 min-w-0 truncate text-2xl font-bold sm:text-[28px]" title={name ?? undefined}>
+          {greeting(vnHour(now))}{name && <>, <span className="text-pos">{name}</span></>}
+          <span aria-hidden="true"> 👋</span>
         </h1>
-        <p className="m-0 text-sm text-fg-2">{marketLine(data.market)}</p>
+        <p className="m-0 flex flex-wrap items-center gap-x-2 text-sm text-fg-2">
+          <span>{fmtWeekdayDate(vnToday(now))}</span>
+          <span aria-hidden="true" className="text-faint">•</span>
+          <span className="font-mono tabular-nums">{vnClock(now)} <span className="font-sans text-muted">(GMT+7)</span></span>
+          <span aria-hidden="true" className="text-faint">•</span>
+          {marketInline(data.market)}
+        </p>
       </div>
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
         <StatusPill />
         {/* Hai nút luôn đi cùng hàng; điện thoại chia đôi bề ngang */}
         <div className="grid grid-cols-2 gap-2 sm:flex sm:gap-3">
-          <QuickLink href={PAPER_BOARD_HREF}>Bảng giá</QuickLink>
+          <QuickLink href={PAPER_BOARD_HREF} icon={<ChartNoAxesCombined aria-hidden="true" className="size-4" />}>Bảng giá</QuickLink>
           <QuickLink href={PAPER_HREF} primary>Đặt lệnh</QuickLink>
         </div>
       </div>
@@ -163,103 +215,72 @@ function TodayHeader({ data }: { data: TodayData }) {
 
 // ── Cột trái ──────────────────────────────────────────────────────────────────
 
-/** Đóng cửa 20 phiên gần nhất và SMA50 (nét đứt), cùng thang giá. */
-function Sparkline({ d }: { d: MarketOverview }) {
-  const bars = d.bars.slice(-SPARK_BARS);
-  if (bars.length < 2) return null;
-  // SMA50 là đường chậm hay nhanh tùy cấu hình; không có kỳ 50 thì dùng đường chậm
-  const slow = d.sma_periods[0] === 50 ? "sma_fast" : "sma_slow";
-  const period = slow === "sma_fast" ? d.sma_periods[0] : d.sma_periods[1];
-  const closes = bars.map((b) => b.c);
-  const smas = bars.map((b) => b[slow]);
-  const all = [...closes, ...smas.filter((x): x is number => x != null)];
-  const lo = Math.min(...all);
-  const span = Math.max(...all) - lo || 1;
-  const x = (i: number) => (i / (bars.length - 1)) * 160;
-  const y = (v: number) => 52 - ((v - lo) / span) * 48;
-  const line = closes.map((v, i) => `${x(i)},${y(v)}`).join(" ");
-  const sma = smas.map((v, i) => (v == null ? null : `${x(i)},${y(v)}`)).filter(Boolean).join(" ");
-  const up = closes.at(-1)! >= closes[0];
-  return (
-    <figure className="m-0 flex flex-none flex-col items-end gap-1">
-      <svg viewBox="0 0 160 56" preserveAspectRatio="none" role="img" className="h-14 w-36 sm:w-44"
-        aria-label={`Đóng cửa ${bars.length} phiên từ ${fmtDate(bars[0].t)} tới ${fmtDate(bars.at(-1)!.t)}: ${fmtPrice(closes[0])} lên ${fmtPrice(closes.at(-1))}; SMA${period} nét đứt`}>
-        {sma && <polyline points={sma} fill="none" className="stroke-muted" strokeWidth="1.2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />}
-        <polyline points={line} fill="none" className={up ? "stroke-pos" : "stroke-neg"} strokeWidth="1.8" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-      </svg>
-      <figcaption className="flex items-center gap-3 text-[11px] text-muted">
-        <span>{bars.length} phiên</span>
-        <span className="inline-flex items-center gap-1">
-          <svg width="14" height="4" aria-hidden="true"><line x1="0" y1="2" x2="14" y2="2" className="stroke-muted" strokeWidth="1.2" strokeDasharray="3 2" /></svg>
-          SMA{period}
-        </span>
-      </figcaption>
-    </figure>
-  );
-}
-
 function MarketBlock({ s }: { s: Section<MarketOverview> }) {
   const link = <MoreLink href={MARKET_HREF}>Thị trường</MoreLink>;
-  if (!s.ok) return <Block id="today-market" title="Thị trường" link={link}><Failed message={s.error} code={s.code} /></Block>;
+  const icon = <ChartLine aria-hidden="true" className={ICON} />;
+  if (!s.ok) return <Panel id="today-market" title="Thị trường" icon={icon} link={link}><Failed message={s.error} code={s.code} /></Panel>;
   const d = s.data;
   const t = d.trend.kind ? TREND[d.trend.kind] : null;
   const name = INDEX_NAME[d.symbol] ?? d.symbol;
-  const up = d.trend.kind === "uptrend";
-  return (
-    <Block id="today-market" title={`Thị trường · ${name}`} link={link}>
-      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
-        <div className="flex min-w-0 flex-col gap-2">
-          <div className="flex flex-wrap items-baseline gap-x-3">
-            <span className="font-mono text-[26px] font-semibold tabular-nums">{fmtPrice(d.close)}</span>
-            {d.change != null && (
-              <span className={cx("font-mono text-sm font-medium tabular-nums", signColor(d.change))}>
-                {d.change > 0 ? "+" : ""}{fmtPrice(d.change)} ({fmtPct2(d.change_pct)})
-              </span>
-            )}
-          </div>
-          {t ? (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className={cx("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-sm font-semibold", t.chip)}>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polyline points={t.points} />
-                </svg>
-                {t.label}
-              </span>
-              <span className="text-[13px] text-muted">từ {fmtDate(d.trend.since)} · {fmtInt(d.trend.sessions)} phiên</span>
-            </div>
-          ) : (
-            <Empty>Chưa đủ dữ liệu để xác định xu hướng.</Empty>
+  const summary = (
+    <>
+      <div className="flex flex-col gap-1">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span className="font-mono text-4xl font-bold tracking-tight tabular-nums sm:text-[44px] sm:leading-none">{fmtPrice(d.close)}</span>
+          {d.change != null && (
+            <span className={cx("font-mono text-base font-semibold whitespace-nowrap tabular-nums", signColor(d.change))}>
+              {d.change > 0 ? "▲ +" : d.change < 0 ? "▼ " : ""}{fmtPrice(d.change)} ({fmtPct2(d.change_pct)})
+            </span>
           )}
         </div>
-        <Sparkline d={d} />
+        <span className="text-xs text-muted">Đóng cửa phiên {fmtDate(d.as_of)}</span>
       </div>
-      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-line pt-3 sm:grid-cols-4">
-        {d.returns.map((r) => (
-          <div key={r.window} className="min-w-0">
-            <dt className="text-xs text-muted">{r.window} phiên</dt>
-            <dd className={cx("m-0 font-mono font-semibold tabular-nums", signColor(r.pct))}>{fmtPct2(r.pct)}</dd>
-          </div>
-        ))}
-        <div className="min-w-0">
-          <dt className="text-xs text-muted">So với đỉnh {d.drawdown.lookback} phiên</dt>
-          <dd className={cx("m-0 font-mono font-semibold tabular-nums", signColor(d.drawdown.pct))}>{fmtPct2(d.drawdown.pct)}</dd>
+      {t ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <span className={cx("inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold", t.chip)}>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <polyline points={t.points} />
+            </svg>
+            {t.label}
+          </span>
+          <span className="text-xs text-muted">từ {fmtDate(d.trend.since)} · {fmtInt(d.trend.sessions)} phiên</span>
         </div>
-      </dl>
-      {d.trend.kind && d.trend.kind !== "sideways" && d.trend.sma_fast != null && (
-        <p className="m-0 text-[13px] text-fg-2">
-          Mốc gần nhất: đóng cửa {up ? "dưới" : "trên"} <span className="font-mono font-semibold text-fg tabular-nums">{fmtPrice(d.trend.sma_fast)}</span> (SMA{d.sma_periods[0]}) thì hết xu hướng {up ? "tăng" : "giảm"}.
-        </p>
+      ) : (
+        <Empty>Chưa đủ dữ liệu để xác định xu hướng.</Empty>
       )}
-    </Block>
+    </>
+  );
+  const fallback = d.bars.slice(-SPARK_BARS).map((b) => ({ t: b.t, c: b.c }));
+  return (
+    <Panel id="today-market" title={`Thị trường · ${name}`} icon={icon} link={link}>
+      <TodayMarketLive summary={summary} fallback={fallback} />
+    </Panel>
   );
 }
 
 function Kpi({ label, children, tone }: { label: string; children: ReactNode; tone?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-xs text-muted">{label}</dt>
-      <dd className={cx("m-0 font-mono text-[15px] font-semibold whitespace-nowrap tabular-nums", tone)}>{children}</dd>
+    <div className="flex min-w-0 flex-col gap-1">
+      <dt className="text-[13px] text-fg-2">{label}</dt>
+      <dd className={cx("m-0 font-mono text-lg font-bold whitespace-nowrap tabular-nums", tone)}>{children}</dd>
     </div>
+  );
+}
+
+/** Hình minh họa cột tăng dần ở góc thẻ Tài sản, chỉ để trang trí (không phải số liệu). */
+function GrowthArt() {
+  const bars = [18, 30, 44, 60, 78];
+  return (
+    <svg viewBox="0 0 150 90" aria-hidden="true" className="pointer-events-none hidden h-20 w-36 shrink-0 text-pos opacity-80 2xl:block">
+      <defs>
+        <linearGradient id="today-growth" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.9" />
+          <stop offset="100%" stopColor="currentColor" stopOpacity="0.1" />
+        </linearGradient>
+      </defs>
+      <path d="M0 82 C 25 70, 40 84, 62 66 S 100 52, 150 20" fill="none" stroke="currentColor" strokeOpacity="0.45" strokeWidth="2" />
+      {bars.map((h, i) => <rect key={h} x={46 + i * 21} y={88 - h} width="14" height={h} rx="2" fill="url(#today-growth)" />)}
+    </svg>
   );
 }
 
@@ -280,25 +301,29 @@ function PositionRow({ p }: { p: PaperPosition }) {
 }
 
 function PaperBlock({ s }: { s: Section<PaperOverview> }) {
-  const title = "Tài sản & danh mục giả lập";
+  const title = "Tài sản & danh mục của bạn";
+  const icon = <Wallet aria-hidden="true" className={ICON} />;
   const link = <MoreLink href={PAPER_HREF}>Đầu tư giả lập</MoreLink>;
-  if (!s.ok) return <Block id="today-paper" title={title} link={link}><Failed message={s.error} code={s.code} /></Block>;
+  if (!s.ok) return <Panel id="today-paper" title={title} icon={icon} link={link}><Failed message={s.error} code={s.code} /></Panel>;
   const d = s.data;
   const held = d.positions.filter((p) => p.quantity > 0);
   const shown = held.slice(0, MAX_POSITIONS);
   return (
-    <Block id="today-paper" title={title} link={link}>
-      <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 min-[480px]:grid-cols-[1fr_1.45fr_1fr]">
-        <Kpi label="Tài sản ròng (NAV)">{fmtMoney(d.total)}</Kpi>
-        <Kpi label="Lãi/lỗ trong phiên" tone={pnlTone(d.day_pnl_vnd)}>{fmtPnl(d.day_pnl_vnd, d.day_pnl_pct)}</Kpi>
-        <Kpi label="Tiền khả dụng">{fmtMoney(d.available_cash)}</Kpi>
-      </dl>
+    <Panel id="today-paper" title={title} icon={icon} link={link}>
+      <div className="flex items-end gap-4">
+        <dl className="m-0 grid min-w-0 flex-1 grid-cols-[repeat(auto-fit,minmax(13.5rem,1fr))] gap-x-6 gap-y-3">
+          <Kpi label="Tài sản hiện tại (NAV)">{fmtMoney(d.total)}</Kpi>
+          <Kpi label="Lãi/lỗ trong phiên" tone={pnlTone(d.day_pnl_vnd)}>{fmtPnl(d.day_pnl_vnd, d.day_pnl_pct)}</Kpi>
+          <Kpi label="Tiền khả dụng">{fmtMoney(d.available_cash)}</Kpi>
+        </dl>
+        <GrowthArt />
+      </div>
       <div className="flex flex-col gap-1 border-t border-line pt-3">
         <SubHead aside={held.length > 0 ? `Giá · lãi/lỗ trong phiên${d.day_session ? ` ${fmtDate(d.day_session)}` : ""}` : undefined}>
           Đang giữ{held.length > 0 && <> · <span className="font-mono">{fmtInt(held.length)}</span> mã</>}
         </SubHead>
         {held.length === 0 ? (
-          <Empty>Chưa giữ mã nào. Mở <Link href={PAPER_HREF} className="text-pos hover:text-pos-hover">Đặt lệnh</Link> để mua bằng tiền ảo.</Empty>
+          <Empty>Chưa giữ mã nào. Mở <Link href={PAPER_HREF} className="font-medium text-cta hover:underline">Đặt lệnh</Link> để mua bằng tiền ảo.</Empty>
         ) : (
           <ul className="m-0 flex list-none flex-col p-0">
             {shown.map((p) => <PositionRow key={p.symbol} p={p} />)}
@@ -308,7 +333,7 @@ function PaperBlock({ s }: { s: Section<PaperOverview> }) {
           </ul>
         )}
       </div>
-    </Block>
+    </Panel>
   );
 }
 
@@ -346,7 +371,7 @@ function PaperExitPills({ p }: { p: PaperPosition }) {
 function SetupLink({ href, symbol }: { href: string; symbol: string }) {
   return (
     <Link href={href} aria-label={`Thiết lập quy tắc bán cho ${symbol}`}
-      className="inline-flex h-11 items-center rounded-lg sm:h-9 border border-line-strong px-3 text-[13px] font-semibold whitespace-nowrap text-fg hover:border-pos hover:text-pos">
+      className="inline-flex h-11 items-center rounded-lg border border-line-strong px-3 text-[13px] font-semibold whitespace-nowrap text-fg hover:border-pos hover:text-pos sm:h-9">
       + Thiết lập
     </Link>
   );
@@ -388,8 +413,9 @@ function SourceSection({ id, title, href, linkText, count, quiet, children }: {
  *  quy tắc, hoặc chưa có quy tắc kèm nút + Thiết lập. Nguồn không giữ mã nào thì không hiện. */
 function RulesBlock({ portfolio, paper }: { portfolio: Section<Portfolio>; paper: Section<PaperOverview> }) {
   const title = "Quy tắc bán & bảo vệ vị thế";
+  const icon = <ShieldCheck aria-hidden="true" className={ICON} />;
   if (!portfolio.ok && !paper.ok) {
-    return <Block id="today-rules" title={title} grow><Failed message={portfolio.error} code={portfolio.code} /></Block>;
+    return <Panel id="today-rules" title={title} icon={icon} grow><Failed message={portfolio.error} code={portfolio.code} /></Panel>;
   }
   const holdings = portfolio.ok ? portfolio.data.rows : [];
   const okHoldings = holdings.filter((r) => !r.error);
@@ -405,7 +431,7 @@ function RulesBlock({ portfolio, paper }: { portfolio: Section<Portfolio>; paper
 
   const none = !holdings.length && !positions.length;
   return (
-    <Block id="today-rules" title={title} grow>
+    <Panel id="today-rules" title={title} icon={icon} grow>
       {none && <Empty>Chưa giữ mã nào ở Danh mục thật hay Đầu tư giả lập. Quy tắc bán đặt cho mã đang giữ sẽ được theo dõi ở đây.</Empty>}
       {holdings.length > 0 && (
         <SourceSection id="today-rules-real" title="Danh mục thật (Nắm giữ)" href={PORTFOLIO_HREF} linkText="Nắm giữ" count={holdings.length} quiet={holdQuiet}>
@@ -446,10 +472,10 @@ function RulesBlock({ portfolio, paper }: { portfolio: Section<Portfolio>; paper
           )}
         </SourceSection>
       )}
-      {!portfolio.ok && <p className="m-0 text-[13px] text-event">Không tải được Danh mục thật: {portfolio.error}</p>}
+      {!portfolio.ok && portfolio.code !== PLAN_REQUIRED && <p className="m-0 text-[13px] text-event">Không tải được Danh mục thật: {portfolio.error}</p>}
       {!paper.ok && <p className="m-0 text-[13px] text-event">Không tải được Đầu tư giả lập: {paper.error}</p>}
       <p className="m-0 mt-auto text-xs text-faint">Quy tắc do bạn đặt; hệ thống chỉ báo đạt hay chưa, quyết định bán thuộc về bạn.</p>
-    </Block>
+    </Panel>
   );
 }
 
@@ -458,10 +484,27 @@ function RulesBlock({ portfolio, paper }: { portfolio: Section<Portfolio>; paper
 /** Đổi giai đoạn, đổi pha xếp trước cắt mức giá: thay đổi theo Wyckoff nổi bật hơn. */
 const wyckoffFirst = (cs: HoldingChange[]) => [...cs].sort((a, b) => Number(a.kind === "level") - Number(b.kind === "level"));
 
+/** Một dòng tổng quan có icon tròn ở đầu thẻ Biến động: tiêu đề, mô tả và con số bên phải. */
+function StatRow({ icon, title, detail, value, href }: { icon: ReactNode; title: string; detail: ReactNode; value?: ReactNode; href: string }) {
+  return (
+    <li>
+      <Link href={href} className="-mx-2 flex min-h-14 items-center gap-3 rounded-xl px-2 py-1.5 transition-colors hover:bg-raised/60">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-xl bg-pos/10 text-pos">{icon}</span>
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="text-sm font-semibold text-fg">{title}</span>
+          <span className="truncate text-[13px] text-fg-2">{detail}</span>
+        </span>
+        {value}
+      </Link>
+    </li>
+  );
+}
+
 function ChangesBlock({ portfolio, watchlist }: { portfolio: Section<Portfolio>; watchlist: Section<Watchlist> }) {
   const title = "Biến động danh mục & theo dõi";
+  const icon = <Users aria-hidden="true" className={ICON} />;
   const link = <MoreLink href={WATCHLIST_HREF}>Theo dõi</MoreLink>;
-  if (!portfolio.ok && !watchlist.ok) return <Block id="today-changes" title={title} link={link}><Failed message={portfolio.error} code={portfolio.code} /></Block>;
+  if (!portfolio.ok && !watchlist.ok) return <Panel id="today-changes" title={title} icon={icon} link={link}><Failed message={portfolio.error} code={portfolio.code} /></Panel>;
   const held = portfolio.ok ? changedRows(portfolio.data.rows).map((r) => ({ symbol: r.symbol, source: "Nắm giữ", changes: r.changes! })) : [];
   const heldSet = new Set(held.map((r) => r.symbol));
   const watched = watchlist.ok
@@ -475,10 +518,36 @@ function ChangesBlock({ portfolio, watchlist }: { portfolio: Section<Portfolio>;
   const movers = watchlist.ok ? topMovers(watchlist.data.rows, MAX_MOVERS) : [];
   const asOf = (portfolio.ok && portfolio.data.as_of) || (watchlist.ok && watchlist.data.as_of) || null;
   const nothingTracked = (!portfolio.ok || !portfolio.data.rows.length) && (!watchlist.ok || !watchlist.data.rows.length);
+  const sum = portfolio.ok ? portfolio.data.summary : null;
+  const watchCount = watchlist.ok ? watchlist.data.rows.length : 0;
   return (
-    <Block id="today-changes" title={title} link={link}>
-      {asOf && <p className="m-0 -mt-1 text-[13px] text-muted">Phiên {fmtDate(asOf)} so với phiên trước</p>}
-      <div className="flex flex-col gap-1">
+    <Panel id="today-changes" title={title} icon={icon} link={link}>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">
+        {portfolio.ok ? (
+          <StatRow href={PORTFOLIO_HREF} icon={<ChartLine className="size-5" />} title="Thống kê danh mục"
+            detail={sum && sum.count > 0 ? <>Nắm giữ <span className="font-mono">{fmtInt(sum.count)}</span> mã, giá trị <span className="font-mono">{fmtMillion(sum.value)}</span></> : "Chưa có mã ở Nắm giữ"}
+            value={sum && sum.count > 0 && (
+              <span className="flex flex-col items-end font-mono tabular-nums">
+                <span className={cx("text-base font-bold", signColor(sum.day_pct))}>{fmtPct2(sum.day_pct)}</span>
+                <span className="font-sans text-[11px] text-muted">phiên cuối</span>
+              </span>
+            )} />
+        ) : portfolio.code === PLAN_REQUIRED ? null : (
+          <li className="text-[13px] text-event">Không tải được Nắm giữ: {portfolio.error}</li>
+        )}
+        {watchlist.ok && (
+          <StatRow href={WATCHLIST_HREF} icon={<Eye className="size-5" />} title="Danh sách theo dõi"
+            detail={watchCount > 0 ? <><span className="font-mono">{fmtInt(watchCount)}</span> mã{asOf && <> · phiên {fmtDate(asOf)} so với phiên trước</>}</> : "Chưa theo dõi mã nào"}
+            value={rows.length > 0 && (
+              <span className="flex flex-col items-end font-mono tabular-nums">
+                <span className="text-base font-bold text-event">{fmtInt(rows.length)}</span>
+                <span className="font-sans text-[11px] text-muted">mã thay đổi</span>
+              </span>
+            )} />
+        )}
+      </ul>
+      {!portfolio.ok && portfolio.code === PLAN_REQUIRED && <PlanNotice message={portfolio.error} />}
+      <div className="flex flex-col gap-1 border-t border-line pt-3">
         <SubHead aside={rows.length > shown.length ? `+${fmtInt(rows.length - shown.length)} mã khác` : undefined}>Thay đổi pha, giai đoạn Wyckoff</SubHead>
         {nothingTracked ? (
           <Empty>Chưa có mã ở Nắm giữ hay danh sách theo dõi. Bấm Theo dõi ở trang cổ phiếu để thêm mã.</Empty>
@@ -497,13 +566,9 @@ function ChangesBlock({ portfolio, watchlist }: { portfolio: Section<Portfolio>;
           </ul>
         )}
       </div>
-      <div className="flex flex-col gap-1 border-t border-line pt-3">
-        <SubHead aside="Giá · % phiên cuối">Biến động giá trong danh sách theo dõi</SubHead>
-        {!watchlist.ok ? (
-          <Failed message={watchlist.error} code={watchlist.code} />
-        ) : !movers.length ? (
-          <Empty>Chưa theo dõi mã nào. Thêm mã ở trang <Link href={WATCHLIST_HREF} className="text-pos hover:text-pos-hover">Theo dõi</Link>.</Empty>
-        ) : (
+      {watchlist.ok && movers.length > 0 && (
+        <div className="flex flex-col gap-1 border-t border-line pt-3">
+          <SubHead aside="Giá · % phiên cuối">Biến động giá trong danh sách theo dõi</SubHead>
           <ul className="m-0 flex list-none flex-col p-0">
             {movers.map((r) => (
               <li key={r.symbol} className="grid grid-cols-[4.5rem_1fr_auto] items-center gap-x-3 border-t border-line first:border-t-0">
@@ -516,9 +581,10 @@ function ChangesBlock({ portfolio, watchlist }: { portfolio: Section<Portfolio>;
               </li>
             ))}
           </ul>
-        )}
-      </div>
-    </Block>
+        </div>
+      )}
+      {!watchlist.ok && <Failed message={watchlist.error} code={watchlist.code} />}
+    </Panel>
   );
 }
 
@@ -535,7 +601,7 @@ function Chips({ items }: { items: { row: ScanRow; labels: string[] }[] }) {
           <Link
             href={symbolHref(r.symbol)}
             title={`${r.stage}${r.phase_title ? ` · ${r.phase_title}` : ""} · mới vào: ${labels.join(", ")}`}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong px-3 text-[13px] hover:border-pos hover:text-pos sm:h-8"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line-strong bg-sunken/60 px-3 text-[13px] hover:border-pos hover:text-pos sm:h-8"
           >
             <span className="font-mono font-semibold">{r.symbol}</span>
             <span className="max-w-32 truncate text-[11px] text-muted">{labels[0]}{labels.length > 1 && ` +${fmtInt(labels.length - 1)}`}</span>
@@ -549,11 +615,12 @@ function Chips({ items }: { items: { row: ScanRow; labels: string[] }[] }) {
 
 function FiltersBlock({ s, priceAsOf }: { s: TodayData["scan"]; priceAsOf: string | null }) {
   const title = "Mã mới khớp bộ lọc Wyckoff";
+  const icon = <Funnel aria-hidden="true" className={ICON} />;
   const link = <MoreLink href={SCREENER_HREF}>Lọc cổ phiếu</MoreLink>;
-  if (!s.ok) return <Block id="today-filters" title={title} link={link}><Failed message={s.error} code={s.code} /></Block>;
+  if (!s.ok) return <Panel id="today-filters" title={title} icon={icon} link={link}><Failed message={s.error} code={s.code} /></Panel>;
   const { latest, previous, saved } = s.data;
   if (!latest.as_of) {
-    return <Block id="today-filters" title={title} link={link}><Empty>Chưa có lượt quét nào. Bấm Quét lại ở trang Lọc cổ phiếu.</Empty></Block>;
+    return <Panel id="today-filters" title={title} icon={icon} link={link}><Empty>Chưa có lượt quét nào. Bấm Quét lại ở trang Lọc cổ phiếu.</Empty></Panel>;
   }
   const stale = priceAsOf != null && latest.as_of < priceAsOf;
   // Một danh sách thống nhất: nhóm giai đoạn Wyckoff rồi bộ lọc đã lưu; mã mới gộp một lần ở dưới
@@ -563,7 +630,7 @@ function FiltersBlock({ s, priceAsOf }: { s: TodayData["scan"]; priceAsOf: strin
   ];
   const fresh = mergeFresh(lists.map((l) => ({ label: l.label, rows: l.fresh })));
   return (
-    <Block id="today-filters" title={title} link={link}>
+    <Panel id="today-filters" title={title} icon={icon} link={link}>
       <p className="m-0 -mt-1 text-[13px] text-muted">
         Quét phiên {fmtDate(latest.as_of)}
         {previous?.as_of ? ` so với phiên quét ${fmtDate(previous.as_of)}` : " · chưa có phiên quét trước để so"}
@@ -605,7 +672,7 @@ function FiltersBlock({ s, priceAsOf }: { s: TodayData["scan"]; priceAsOf: strin
       )}
       {!saved.length && <p className="m-0 text-xs text-muted">Chưa lưu bộ lọc nào. Lưu bộ lọc ở trang <Link href={SCREENER_HREF} className="text-pos hover:text-pos-hover">Lọc cổ phiếu</Link> để thêm vào danh sách.</p>}
       <p className="m-0 text-xs text-faint">Nhóm theo giai đoạn engine xác định; danh sách chỉ mô tả trạng thái, không xếp hạng hay khuyến nghị.</p>
-    </Block>
+    </Panel>
   );
 }
 
@@ -615,6 +682,16 @@ function pickContest(cs: ContestOverviewItem[]): ContestOverviewItem | null {
     ?? cs.find((c) => c.status === "upcoming")
     ?? cs.find((c) => c.status === "running")
     ?? null;
+}
+
+/** Huy hiệu tròn có quầng sáng cho minh họa thẻ (cúp giải đấu, mũ tốt nghiệp); chỉ để trang trí. */
+function Emblem({ children, tone }: { children: ReactNode; tone: string }) {
+  return (
+    <span aria-hidden="true" className={cx("relative grid size-20 shrink-0 place-items-center rounded-2xl border border-current/25 bg-current/10 sm:size-24", tone)}>
+      <span className="absolute inset-2 rounded-full bg-current/20 blur-xl" />
+      <span className="relative">{children}</span>
+    </span>
+  );
 }
 
 function ContestPanel({ s }: { s: Section<ContestsOverview> }) {
@@ -628,7 +705,7 @@ function ContestPanel({ s }: { s: Section<ContestsOverview> }) {
     const days = daysBetween(today, c.start_day);
     body = (
       <>
-        <p className="m-0 font-semibold">{c.name}</p>
+        <p className="m-0 text-base font-semibold">{c.name}</p>
         <p className="m-0 text-[13px] text-fg-2">
           {days > 0 ? <>Bắt đầu sau <span className="font-mono font-semibold text-fg">{fmtInt(days)}</span> ngày ({fmtDate(c.start_day)})</> : <>Bắt đầu {fmtDate(c.start_day)}</>}
           {" · "}{fmtInt(c.entrants)} người đã ghi danh{c.registration_open ? " · đang mở đăng ký" : ""}
@@ -639,12 +716,21 @@ function ContestPanel({ s }: { s: Section<ContestsOverview> }) {
     const me = c.joined && !c.left ? c.me : null;
     body = (
       <>
-        <p className="m-0 font-semibold">{c.name}</p>
+        <p className="m-0 text-base font-semibold">{c.name}</p>
         {me ? (
           <dl className="m-0 grid grid-cols-3 gap-x-4">
-            <Kpi label={me.rank_frozen ? "Thứ hạng (đóng băng)" : "Thứ hạng"}>{me.rank != null ? `${fmtInt(me.rank)}/${fmtInt(me.entrants)}` : "—"}</Kpi>
-            <Kpi label="ROI" tone={signColor(me.roi_pct)}>{fmtPct2(me.roi_pct)}</Kpi>
-            <Kpi label="Phiên">{fmtInt(c.sessions_done)}/{fmtInt(c.sessions)}</Kpi>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-muted">{me.rank_frozen ? "Thứ hạng (đóng băng)" : "Thứ hạng"}</dt>
+              <dd className="m-0 font-mono text-[15px] font-semibold tabular-nums">{me.rank != null ? `${fmtInt(me.rank)}/${fmtInt(me.entrants)}` : "—"}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-muted">ROI</dt>
+              <dd className={cx("m-0 font-mono text-[15px] font-semibold tabular-nums", signColor(me.roi_pct))}>{fmtPct2(me.roi_pct)}</dd>
+            </div>
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <dt className="text-xs text-muted">Phiên</dt>
+              <dd className="m-0 font-mono text-[15px] font-semibold tabular-nums">{fmtInt(c.sessions_done)}/{fmtInt(c.sessions)}</dd>
+            </div>
           </dl>
         ) : (
           <p className="m-0 text-[13px] text-fg-2">Đang diễn ra · {fmtInt(c.entrants)} người · phiên {fmtInt(c.sessions_done)}/{fmtInt(c.sessions)}, kết thúc {fmtDate(c.end_day)}</p>
@@ -656,18 +742,60 @@ function ContestPanel({ s }: { s: Section<ContestsOverview> }) {
     );
   }
   return (
-    <div className="flex flex-col gap-1.5">
-      <SubHead>Giải đấu</SubHead>
-      {body}
-      <MoreLink href={c ? contestHref(c.code) : CONTESTS_HREF}>Vào giải đấu</MoreLink>
+    <div className="flex flex-wrap items-center gap-4">
+      <Emblem tone="text-medal-gold"><Trophy className="size-10 sm:size-12" strokeWidth={1.6} /></Emblem>
+      <div className="flex min-w-0 flex-1 basis-48 flex-col gap-1.5">{body}</div>
+      <ActionLink href={c ? contestHref(c.code) : CONTESTS_HREF}>Vào giải đấu</ActionLink>
     </div>
   );
 }
 
-function CoursePanel({ s }: { s: TodayData["course"] }) {
-  if (!s.ok) return <Failed message={s.error} code={s.code} />;
-  if (!s.data) return null;
-  const { outline, progress } = s.data;
+/** Tab Khóa học: các khóa theo lộ trình (cơ bản trước), mỗi khóa một dòng có số bài. */
+function CourseList({ courses }: { courses: CourseSummary[] }) {
+  if (!courses.length) return <Empty>Chưa có khóa học nào.</Empty>;
+  return (
+    <ul className="m-0 flex list-none flex-col p-0">
+      {courses.map((c) => (
+        <li key={c.id} className="border-t border-line first:border-t-0">
+          <Link href={courseHref(c.id)} className="-mx-2 flex min-h-12 items-center justify-between gap-3 rounded-lg px-2 hover:bg-raised/60">
+            <span className="flex min-w-0 items-center gap-3">
+              <GraduationCap aria-hidden="true" className="size-5 shrink-0 text-pos" />
+              <span className="min-w-0 truncate text-sm font-semibold">{c.title}</span>
+              <SourceTag>{c.level === "basic" ? "Cơ bản" : "Chuyên sâu"}</SourceTag>
+            </span>
+            <span className="shrink-0 text-xs text-muted"><span className="font-mono">{fmtInt(c.total_lessons)}</span> bài</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function ContestCourseBlock({ contests, course }: { contests: Section<ContestsOverview>; course: TodayData["course"] }) {
+  const showContest = !contests.ok || contests.data.menu;
+  const courses = course.ok && course.data ? course.data.courses : null;
+  if (!showContest && !courses) return null;
+  const tabs = [
+    ...(showContest ? [{ id: "contest", label: "Giải đấu", content: <ContestPanel s={contests} /> }] : []),
+    ...(courses ? [{ id: "course", label: "Khóa học", content: <CourseList courses={courses} /> }] : []),
+  ];
+  return (
+    <Panel id="today-learn" title={showContest ? "Giải đấu & khóa học" : "Khóa học"} icon={<Trophy aria-hidden="true" className={ICON} />}>
+      <TodayTabs label="Giải đấu và khóa học" tabs={tabs} />
+    </Panel>
+  );
+}
+
+function CourseProgressBlock({ s }: { s: TodayData["course"] }) {
+  if (s.ok && !s.data) return null;
+  if (!s.ok) {
+    return (
+      <Panel id="today-course" title="Khóa học" icon={<GraduationCap aria-hidden="true" className={ICON} />} grow>
+        <Failed message={s.error} code={s.code} />
+      </Panel>
+    );
+  }
+  const { outline, progress } = s.data!;
   const lessons = outline.chapters.flatMap((ch) => ch.parts.flatMap((p) => p.lessons.map((l) => ({ ...l, chapter: ch.number, locked: ch.locked }))));
   const done = new Set(progress.done);
   const total = outline.total_lessons || lessons.length;
@@ -681,47 +809,39 @@ function CoursePanel({ s }: { s: TodayData["course"] }) {
       return next ? { lesson: next, slide: 0 } : null;
     })();
   const pct = total ? Math.round((doneCount / total) * 100) : 0;
-  const lessonPct = resume && resume.lesson.slides ? Math.round((Math.min(resume.slide + 1, resume.lesson.slides) / resume.lesson.slides) * 100) : 0;
   return (
-    <div className="flex flex-col gap-1.5">
-      <SubHead aside={<>Đã xong <span className="font-mono text-fg">{fmtInt(doneCount)}</span>/{fmtInt(total)} bài</>}>{outline.title}</SubHead>
-      {resume ? (
-        <>
-          <p className="m-0 min-w-0 truncate text-sm" title={resume.lesson.title}>
-            {resume.lesson.number && <span className="font-mono text-muted">{resume.lesson.number} · </span>}
-            {resume.lesson.title}
-          </p>
-          <div className="flex items-center gap-3">
-            <div role="progressbar" aria-label={`Tiến độ bài ${resume.lesson.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={lessonPct}
-              className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-raised">
-              <div className="h-full rounded-full bg-pos" style={{ width: `${lessonPct}%` }} />
-            </div>
-            <span className="text-xs whitespace-nowrap text-muted tabular-nums">
-              {lastIdx >= 0 && resume.lesson.id === progress.last?.id ? `Slide ${fmtInt(Math.min(resume.slide + 1, resume.lesson.slides))}/${fmtInt(resume.lesson.slides)}` : "Bài tiếp theo"}
-            </span>
-          </div>
-          <MoreLink href={lessonHref(outline.id, resume.lesson.id)}>{progress.last ? "Học tiếp" : "Bắt đầu học"}</MoreLink>
-        </>
-      ) : (
-        <>
-          <Empty>{doneCount >= total && total > 0 ? "Đã học hết các bài mở với gói hiện tại." : "Chưa có bài nào để học tiếp."}</Empty>
-          <MoreLink href={COURSE_HREF}>Khóa học</MoreLink>
-        </>
-      )}
-      <span className="sr-only">Tiến độ khóa học {fmtInt(pct)}%</span>
-    </div>
-  );
-}
-
-function ContestCourseBlock({ contests, course }: { contests: Section<ContestsOverview>; course: TodayData["course"] }) {
-  const showContest = !contests.ok || contests.data.menu;
-  const showCourse = !course.ok || course.data != null;
-  if (!showContest && !showCourse) return null;
-  return (
-    <Block id="today-learn" title={showContest ? "Giải đấu & khóa học" : "Khóa học"} grow>
-      {showContest && <ContestPanel s={contests} />}
-      {showCourse && <div className={cx(showContest && "border-t border-line pt-3")}><CoursePanel s={course} /></div>}
-    </Block>
+    <section aria-labelledby="today-course"
+      className="relative isolate flex min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 shadow-xl shadow-black/15 sm:p-5 wide:flex-1">
+      <span aria-hidden="true" className="pointer-events-none absolute -right-16 -bottom-24 -z-10 size-64 rounded-full bg-pos/10 blur-3xl" />
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 id="today-course" className="m-0 text-base font-bold">{outline.title}</h2>
+        <span className="text-xs text-muted tabular-nums">{fmtInt(doneCount)}/{fmtInt(total)} bài · {fmtInt(pct)}%</span>
+      </div>
+      <div className="flex items-center gap-4">
+        <div className="flex min-w-0 flex-1 flex-col gap-2.5">
+          {resume ? (
+            <>
+              <p className="m-0 min-w-0 truncate text-sm" title={resume.lesson.title}>
+                {resume.lesson.number && <span className="font-mono text-muted">{resume.lesson.number} • </span>}
+                {resume.lesson.title}
+              </p>
+              {/* Tiến độ cả khóa, như trang Danh sách khóa học */}
+              <div role="progressbar" aria-label={`Tiến độ ${outline.title}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}
+                className="h-2 min-w-0 overflow-hidden rounded-full bg-raised">
+                <div className="h-full rounded-full bg-linear-to-r from-pos-dim to-pos" style={{ width: `${pct}%` }} />
+              </div>
+              <div><ActionLink href={lessonHref(outline.id, resume.lesson.id)}>{progress.last ? "Học tiếp" : "Bắt đầu học"}</ActionLink></div>
+            </>
+          ) : (
+            <>
+              <Empty>{doneCount >= total && total > 0 ? "Đã học hết các bài mở với gói hiện tại." : "Chưa có bài nào để học tiếp."}</Empty>
+              <MoreLink href={COURSE_HREF}>Khóa học</MoreLink>
+            </>
+          )}
+        </div>
+        <span className="max-[479px]:hidden"><Emblem tone="text-pos"><GraduationCap className="size-10 sm:size-12" strokeWidth={1.6} /></Emblem></span>
+      </div>
+    </section>
   );
 }
 
@@ -732,7 +852,7 @@ function priceSession(d: TodayData): string | null {
 }
 
 /** Trang "Hôm nay": hàng chào và lối tắt; cột trái thị trường, tài sản giả lập, quy tắc bán; cột phải biến động, bộ lọc,
- *  giải đấu và khóa học. Thẻ cuối mỗi cột giãn để hai cột cao bằng nhau. Một cột khi ≤ 1080px. */
+ *  giải đấu và khóa học, tiến độ khóa học. Thẻ cuối mỗi cột giãn để hai cột cao bằng nhau. Một cột khi ≤ 1080px. */
 export function TodayView({ data }: { data: TodayData }) {
   const session = priceSession(data);
   const blocks = [data.market, data.portfolio, data.watchlist, data.scan, data.paper, data.contests, data.course];
@@ -741,7 +861,7 @@ export function TodayView({ data }: { data: TodayData }) {
     <div className="flex w-full flex-col gap-4 sm:gap-5">
       <SetStatus kind={failed === blocks.length ? "error" : "ok"} text={session ? `Dữ liệu đến ${fmtDate(session)}` : "Không tải được dữ liệu"} />
       <TodayHeader data={data} />
-      <main className="grid w-full grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-2">
+      <main className="grid w-full grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <MarketBlock s={data.market} />
           <PaperBlock s={data.paper} />
@@ -751,6 +871,7 @@ export function TodayView({ data }: { data: TodayData }) {
           <ChangesBlock portfolio={data.portfolio} watchlist={data.watchlist} />
           <FiltersBlock s={data.scan} priceAsOf={session} />
           <ContestCourseBlock contests={data.contests} course={data.course} />
+          <CourseProgressBlock s={data.course} />
         </div>
       </main>
     </div>
