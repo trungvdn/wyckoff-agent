@@ -2496,10 +2496,11 @@ def create_app(settings: Settings | None = None,
         return out
 
     def board_symbols() -> set[str]:
-        """Mã nghe thêm 3 bước giá và nước ngoài cả phiên cho tab Bảng giá (#85): cấu hình và mã đang giữ."""
+        """Mã nghe thêm 3 bước giá và nước ngoài cả phiên cho tab Bảng giá (#85): cấu hình, cả rổ VN30 (nhóm lọc VN30
+        của Bảng giá đọc `margin_symbols`, sửa `tape_symbols` cũng không làm rổ thiếu mã) và mã đang giữ."""
         if not paper_cfg.board_depth:
             return set()
-        return (set(paper_cfg.tape_symbols) | set(papers.held_symbols())) - {"DEMO"}
+        return (set(paper_cfg.tape_symbols) | set(paper_cfg.margin_symbols) | set(papers.held_symbols())) - {"DEMO"}
 
     # Khớp trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên): WYCKOFF_PAPER_LIVE=1,
     # dùng chung kết nối của nến realtime; job sau phiên vẫn chạy để bù phần luồng tick chưa xét
@@ -2535,9 +2536,20 @@ def create_app(settings: Settings | None = None,
         return app.state.index_intraday
 
     @app.get("/api/market/indices-intraday")
-    def market_indices_intraday() -> dict[str, Any]:
-        return indices_view(index_intraday(), paper_board_source(),
-                            {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols}, paper_clock())
+    async def market_indices_intraday() -> dict[str, Any]:
+        """Thẻ chỉ số. Máy chủ bật realtime (`WYCKOFF_REALTIME=1`) thì mỗi lần gọi trong giờ giao dịch gia hạn việc nghe
+        kênh chỉ số của DNSE (`RealtimeHub.touch_index`), và số trong phiên lấy từ luồng; mọi người dùng xem được."""
+        live_source = None
+        if realtime_ready():
+            hub = realtime_hub()
+            if in_session(hub.now()):
+                hub.touch_index()
+                if app.state.realtime_autostart:
+                    hub.ensure_running()
+            live_source = hub.index_live
+        return await asyncio.to_thread(lambda: indices_view(
+            index_intraday(), paper_board_source(), {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols},
+            paper_clock(), live_source))
 
     def tape_symbols() -> set[str]:
         """Mã lưu lệnh khớp cả phiên (#89): cấu hình, mã đang giữ và có lệnh chờ trong tài khoản giả lập."""

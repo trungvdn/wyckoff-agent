@@ -107,3 +107,15 @@ def test_api_bang_gia_ghep_anh_chup_cung_phien(tmp_path, db_url):
     assert [x["state"] for x in hpg["bid"]] == ["up", "up", "up"] and hpg["offer"][0]["state"] == "ceiling"
     assert hpg["foreign"]["room"] == 5_000_000 and hpg["high_state"] == "ceiling" and not hpg["live"]
     assert rows["PVS"]["bid"] == [] and rows["PVS"]["foreign"] is None
+
+
+def test_ghep_truc_tiep_chua_khop_la_dong_hom_nay(tmp_path):
+    """Trong phiên mã mới có dư mua bán, chưa khớp: Trần, Sàn, TC hôm nay, giá khớp trống, không lẫn giá phiên trước."""
+    seed(tmp_path)
+    row = board(tmp_path, ["HPG"], {"HPG": "HOSE"})["rows"][0]
+    out = merge_depth(row, {**DEPTH, "trade": None, "session": "2026-11-28"}, live=True)
+    assert (out["price"], out["ref"], out["ceiling"], out["floor"]) == (None, 28.85, 30.85, 26.85)
+    assert (out["change"], out["change_pct"], out["volume"], out["high"], out["low"]) == (None, None, 0, None, None)
+    assert out["live"] and out["session"] == "2026-11-28" and [x["price"] for x in out["bid"]] == [28.8, 28.75, 28.7]
+    no_ref = merge_depth(row, {**DEPTH, "trade": None, "ref": None, "ceiling": None, "floor": None}, live=True)
+    assert no_ref["ref"] == 28.85 and no_ref["price"] is None             # TC = đóng cửa phiên trước trong cache

@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Luồng dữ liệu chỉ số thị trường · Architecture</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --font-sans:     'Geist', system-ui, sans-serif;
+      --font-serif:    'Instrument Serif', serif;
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body { font-family: var(--font-sans); background: var(--color-paper); color: var(--color-ink);
+      min-height: 100vh; padding: 3rem 2rem; }
+    .frame { max-width: 1280px; margin: 0 auto; }
+    .eyebrow { font-family: var(--font-mono); font-size: 0.66rem; font-weight: 500; letter-spacing: 0.18em;
+      text-transform: uppercase; color: var(--color-muted); margin-bottom: 0.5rem; }
+    h1 { font-family: var(--font-serif); font-size: 28px; font-weight: 400; letter-spacing: -0.02em;
+      line-height: 1.15; margin-bottom: 1.5rem; }
+    .scroll { overflow-x: auto; }
+    svg { width: 100%; min-width: 1280px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · Đầu tư giả lập · Bảng giá</p>
+    <h1>Luồng dữ liệu chỉ số thị trường</h1>
+    <div class="scroll">
+      <svg viewBox="0 0 1280 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="market-index-flow-title market-index-flow-desc">
+        <title id="market-index-flow-title">Luồng dữ liệu chỉ số thị trường</title>
+        <desc id="market-index-flow-desc">Chỉ số VNINDEX, VN30, HNX30, HNX đi từ DNSE WebSocket qua RealtimeHub và từ DNSE REST qua đệm IndexIntraday, cùng giá cuối phiên trong cache, vào indices_view để ghép; route GET /api/market/indices-intraday trả JSON cho thẻ IndexCards, thẻ lưu bản gần nhất vào sessionStorage theo ngày; mỗi lần gọi route gia hạn lease của luồng realtime.</desc>
+        <defs>
+          <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse">
+            <circle cx="1" cy="1" r="0.9" fill="rgba(45,49,66,0.10)"/>
+          </pattern>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+          <marker id="arrow-link" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#2e5aa8"/></marker>
+        </defs>
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <rect width="100%" height="100%" fill="url(#dots)" opacity="0.55"/>
+        <rect x="40" y="48" width="240" height="464" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="56" y="42" width="36" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="74.0" y="51" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">DNSE</text>
+        <rect x="336" y="48" width="648" height="464" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="352" y="42" width="108" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="406.0" y="51" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">SERVER · FASTAPI</text>
+        <rect x="1016" y="48" width="224" height="464" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <rect x="1032" y="42" width="78" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1071.0" y="51" fill="#5a6580" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">TRÌNH DUYỆT</text>
+        <path d="M 260,132 H 358" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 260,292 H 358" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <path d="M 560,144 H 688 Q 696,144 696,152 V 254" fill="none" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <path d="M 888,256 V 128 Q 888,120 880,120 H 562" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <path d="M 560,292 H 614" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 560,452 H 688 Q 696,452 696,444 V 330" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 776,292 H 814" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <path d="M 960,292 H 1030" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <path d="M 1128,328 V 414" fill="none" stroke="#4f5d75" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <rect x="268" y="112" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="310.0" y="121" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">MI 5S · OHLC.1</text>
+        <rect x="268" y="272" width="84" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="310.0" y="281" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">HTTPS · HMAC</text>
+        <rect x="706" y="192" width="68" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="740.0" y="201" fill="#bf4520" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">INDEX_LIVE</text>
+        <rect x="720" y="102" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="772.0" y="111" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">TOUCH · LEASE 90S</text>
+        <rect x="706" y="380" width="52" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="732.0" y="389" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">BOARD()</text>
+        <rect x="966" y="272" width="58" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="995.0" y="281" fill="#2e5aa8" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">JSON</text>
+        <rect x="1138" y="365" width="64" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="1170.0" y="374" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LƯU · ĐỌC</text>
+        <rect x="60" y="96" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="60" y="96" width="200" height="72" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="68" y="104" width="20" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="78.0" y="113" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">WS</text>
+        <text x="160.0" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">DNSE WebSocket</text>
+        <text x="160.0" y="151" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">market_index · ohlc.1</text>
+        <rect x="60" y="256" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="60" y="256" width="200" height="72" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="68" y="264" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="84.0" y="273" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">REST</text>
+        <text x="160.0" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">DNSE REST</text>
+        <text x="160.0" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">/price/ohlc · nến 1 phút</text>
+        <text x="160.0" y="319" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">trễ 20–50 phút</text>
+        <rect x="360" y="96" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="96" width="200" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="368" y="104" width="26" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="381.0" y="113" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RAM</text>
+        <text x="460.0" y="136" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">RealtimeHub</text>
+        <text x="460.0" y="151" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">lease 90s · 09:00–15:05</text>
+        <rect x="360" y="256" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="256" width="200" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="368" y="264" width="26" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="381.0" y="273" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ĐỆM</text>
+        <text x="460.0" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">IndexIntraday</text>
+        <text x="460.0" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">đệm chung TTL 60s</text>
+        <text x="460.0" y="319" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">chưa có nến → phiên trước</text>
+        <rect x="360" y="416" width="200" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="360" y="416" width="200" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="368" y="424" width="26" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="381.0" y="433" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CSV</text>
+        <text x="460.0" y="456" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">cache/</text>
+        <text x="460.0" y="471" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">nến ngày · độ rộng, ước GT</text>
+        <rect x="616" y="256" width="160" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="616" y="256" width="160" height="72" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="624" y="264" width="32" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="640.0" y="273" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">GHÉP</text>
+        <text x="696.0" y="292" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">indices_view</text>
+        <text x="696.0" y="307" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">WS ưu tiên</text>
+        <text x="696.0" y="319" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">điểm REST + WS</text>
+        <rect x="816" y="256" width="144" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="816" y="256" width="144" height="72" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="824" y="264" width="26" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="837.0" y="273" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="888.0" y="296" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">GET /api/market</text>
+        <text x="888.0" y="311" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">indices-intraday</text>
+        <rect x="1032" y="256" width="192" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="1032" y="256" width="192" height="72" rx="6" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <rect x="1040" y="264" width="20" height="12" rx="2" fill="transparent" stroke="rgba(90,101,128,0.40)" stroke-width="0.8"/>
+        <text x="1050.0" y="273" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">UI</text>
+        <text x="1128.0" y="296" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">IndexCards</text>
+        <text x="1128.0" y="311" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">poll 10s · 30s · 60s</text>
+        <rect x="1032" y="416" width="192" height="72" rx="6" fill="#f5f5f5"/>
+        <rect x="1032" y="416" width="192" height="72" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="1040" y="424" width="26" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="1053.0" y="433" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">LƯU</text>
+        <text x="1128.0" y="456" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">sessionStorage</text>
+        <text x="1128.0" y="471" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">market_intraday_YYYY-MM-DD</text>
+        <line x1="40" y1="548" x2="1240" y2="548" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="40" y="564" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">CHÚ GIẢI</text>
+        <rect x="40" y="576" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="60" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Điểm ghép nguồn</text>
+        <rect x="190" y="576" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="210" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Xử lý trên server</text>
+        <rect x="340" y="576" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="360" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Lưu trữ</text>
+        <rect x="490" y="576" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <text x="510" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Nguồn DNSE</text>
+        <rect x="640" y="576" width="14" height="10" rx="2" fill="rgba(79,93,117,0.10)" stroke="#5a6580" stroke-width="1"/>
+        <text x="660" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Giao diện</text>
+        <line x1="790" y1="581" x2="818" y2="581" stroke="#bf4520" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+        <text x="826" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Luồng realtime</text>
+        <line x1="940" y1="581" x2="968" y2="581" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
+        <text x="976" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Gọi HTTP</text>
+        <line x1="1090" y1="581" x2="1118" y2="581" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+        <text x="1126" y="584" fill="#4f5d75" font-size="8.5" font-family="'Geist', sans-serif">Gia hạn / lưu</text>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

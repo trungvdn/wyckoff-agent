@@ -109,6 +109,23 @@
   @keyframes flash-down {
     from { background-color: var(--color-neg-soft); }
   }
+  /* Bảng giá (#85): ô giá, khối lượng nháy nền ~700ms khi số đổi giữa hai lần tải (components/paper/BoardFlash.tsx).
+     Màu cố định ở cả hai giao diện sáng, tối: độ trong suốt đủ để chữ vẫn đọc được trên nền nào */
+  --color-flash-up: rgb(34 197 94 / 0.3);      /* giá tăng so với lần trước */
+  --color-flash-down: rgb(239 68 68 / 0.3);    /* giá giảm so với lần trước */
+  --color-flash-same: rgb(234 179 8 / 0.25);   /* khối lượng đổi, hoặc giá đổi về đúng tham chiếu */
+  --animate-board-up: board-up 700ms ease-out;
+  --animate-board-down: board-down 700ms ease-out;
+  --animate-board-same: board-same 700ms ease-out;
+  @keyframes board-up {
+    from { background-color: var(--color-flash-up); }
+  }
+  @keyframes board-down {
+    from { background-color: var(--color-flash-down); }
+  }
+  @keyframes board-same {
+    from { background-color: var(--color-flash-same); }
+  }
   /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
   --animate-lock-wiggle: lock-wiggle 400ms ease-out;
   @keyframes lock-wiggle {

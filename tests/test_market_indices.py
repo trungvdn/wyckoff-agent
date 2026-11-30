@@ -82,10 +82,45 @@ def test_dnse_loi_tra_so_cu_kem_stale():
 
 
 def test_hom_nay_chua_co_nen_thi_lui_phien():
+    """Từng chỉ số chưa có nến hôm nay thì vẽ phiên liền trước; phiên trả về vẫn là hôm nay."""
     prev = date(2026, 11, 26)
     src = Source({prev: [bar(prev, 14, 45, 1640.0)]})
     day, data = IndexIntraday(src.minutes, src.ref).series(LIVE)
-    assert day == prev and data["VN30"][0].points[0]["close"] == 1640.0
+    assert day == DAY and data["VN30"][0].day == prev and data["VN30"][0].points[0]["close"] == 1640.0
+
+
+def test_lui_rieng_tung_chi_so_roi_tu_ve_hom_nay(tmp_path):
+    """09:20: HNX đã có nến, VNINDEX chưa (HOSE từ 09:15, DNSE trễ): VNINDEX vẽ phiên trước kèm cờ, số và KL của phiên đó,
+    giá trị ước tính có vì bảng giá cũng là phiên trước; nến hôm nay về thì tự chuyển, phiên trước gọi DNSE một lần."""
+    seed(tmp_path)
+    from wyckoff.paper.board import board
+    b = board(tmp_path, ["HPG"], {"HPG": "HOSE"})
+    prev = date(2026, 11, 26)
+    src = Source({prev: [bar(prev, 14, 40, 1630.0, 700), bar(prev, 14, 45, 1645.0, 300)]})
+    src.days[DAY] = []
+
+    class Hnx(Source):
+        def minutes(self, sym: str, day: date) -> list[MinuteBar]:
+            src.calls.append((sym, day))
+            if sym in ("HNX", "HNX30") and day == DAY:
+                return [bar(DAY, 9, 1, 228.7)]
+            return list(src.days.get(day, []))
+
+    idx = IndexIntraday(Hnx().minutes, src.ref)
+    early = datetime.combine(DAY, time(9, 20), TZ)
+    b = {**b, "session_day": prev.isoformat(), "rows": [{**r, "session": prev.isoformat()} for r in b["rows"]]}
+    out = indices_view(idx, b, {}, early)
+    cards = {c["id"]: c for c in out["indices"]}
+    vn = cards["VNINDEX"]
+    assert out["session_day"] == DAY.isoformat() and out["session_status"] == "live"
+    assert vn["previous_session"] and vn["points_day"] == prev.isoformat() and vn["current_index"] == 1645.0
+    assert vn["total_volume"] == 1000 and vn["total_value"] is not None
+    assert not cards["HNXINDEX"]["previous_session"] and cards["HNXINDEX"]["points_day"] == DAY.isoformat()
+    before = sum(1 for s, d in src.calls if d == prev)
+    src.days[DAY] = [bar(DAY, 9, 15, 1660.0)]
+    vn = indices_view(idx, b, {}, early + timedelta(minutes=2))["indices"][0]
+    assert not vn["previous_session"] and vn["current_index"] == 1660.0
+    assert sum(1 for s, d in src.calls if d == prev) == before                  # phiên trước đã đệm
 
 
 def test_view_so_va_do_rong_theo_ro(tmp_path):
@@ -121,3 +156,20 @@ def test_api_dung_nguon_gia(tmp_path, db_url):
     body = c.get("/api/market/indices-intraday").json()
     assert body["session_day"] == "2026-11-27" and len(body["indices"]) == 4
     assert body["indices"][0]["current_index"] == 1648.0
+
+
+def test_chua_co_diem_van_tra_tham_chieu():
+    """HOSE khớp liên tục từ 09:15 và nến phút chỉ số DNSE về trễ: VNINDEX chưa có điểm nhưng vẫn có tham chiếu để thẻ
+    hiện điểm phiên trước và nét đứt, các chỉ số HNX đã có điểm thì phiên không lùi."""
+    early = datetime.combine(DAY, time(9, 20), TZ)
+
+    class Hnx(Source):
+        def minutes(self, sym: str, day: date) -> list[MinuteBar]:
+            return [bar(DAY, 9, 1, 228.7)] if sym in ("HNX", "HNX30") else []
+
+    out = indices_view(IndexIntraday(Hnx().minutes, Hnx().ref), {"rows": [], "session_day": None}, {}, early)
+    cards = {c["id"]: c for c in out["indices"]}
+    assert out["session_day"] == DAY.isoformat() and out["session_status"] == "live"
+    vn = cards["VNINDEX"]
+    assert vn["points"] == [] and vn["current_index"] is None and vn["ref_index"] == 1640.0 and not vn["stale"]
+    assert cards["HNXINDEX"]["current_index"] == 228.7

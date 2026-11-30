@@ -38,6 +38,7 @@ from wyckoff.db import Conn, Database, sql_step
 from wyckoff.dnse import Transport, rfc2822_now, sign, urllib_transport
 from wyckoff.dnse_trading import MARKETS
 from wyckoff.indicators.ticks import tick_size
+from wyckoff.paper.matching import MinuteBar
 
 logger = logging.getLogger(__name__)
 
@@ -60,6 +61,14 @@ TICK_CHANNEL = "tick_extra.G1.json"     # khớp trong phiên (#85 giai đoạn 
 QTY_UNIT = 10           # khối lượng của `top_price`, `tick_extra` tính theo 10 cổ phiếu (probe 25/11/2026)
 FOREIGN_UNIT = 1        # `foreign` tính bằng cổ phiếu, khác các kênh trên (HPG 25/11/2026: x10 thì NN bán vượt tổng KL)
 VALUE_UNIT = 1e9        # `grossTradeAmount` tính bằng tỷ đồng (SHS 25/11/2026: 48.620 x 10 cp x 13,41 = 6,52 tỷ)
+# Thẻ chỉ số của Bảng giá: kênh `market_index` (tin `T: "mi"`, 5 giây một lần: điểm, tham chiếu, cao, thấp, tổng KL cổ
+# phiếu, tổng giá trị tỷ đồng, số mã tăng giảm của sàn) và nến phút đang hình thành `ohlc.1` (tin `T: "b"`,
+# `type: INDEX`). Thử 30/11/2026 10:38 (production): VNINDEX 1.647,6, tham chiếu 1.653,9, KL 142.902.388, giá trị
+# 2.959,92 tỷ; nến phút REST lúc đó vẫn chưa có nến nào của hôm nay. HNXINDEX gửi mã `HNX` như REST.
+INDEX_SYMBOLS = ("VNINDEX", "VN30", "HNX30", "HNX")
+INDEX_CHANNELS = tuple(f"market_index.{s}.json" for s in INDEX_SYMBOLS)
+INDEX_OHLC_CHANNEL = "ohlc.1.json"
+INDEX_LEASE_SECONDS = 90   # thẻ gọi lại 30 giây một lần: ba lần lỡ mới bỏ đăng ký
 
 MIGRATIONS = [
     sql_step(1, "nhật ký xem nến realtime (#70)",
@@ -135,6 +144,69 @@ class Foreign:
     sell: float | None
     room: float | None
     updated: datetime
+
+
+@dataclass(frozen=True)
+class IndexTick:
+    """Ảnh chụp một chỉ số từ kênh `market_index`: điểm, tham chiếu, cao, thấp; KL cổ phiếu và giá trị đồng tổng từ đầu
+    ngày (khớp lệnh cộng thỏa thuận, như số của sàn); số mã tăng, giảm, đứng, trần, sàn của cả sàn."""
+    name: str
+    value: float
+    prior: float | None
+    high: float | None
+    low: float | None
+    volume: int | None
+    value_vnd: int | None
+    advances: int | None
+    declines: int | None
+    unchanged: int | None
+    ceilings: int | None
+    floors: int | None
+    updated: datetime
+
+
+def _proto_time(raw: Any) -> datetime | None:
+    """`{Seconds, Nanos}` của tin `market_index` -> giờ Việt Nam; thiếu thì None (khác `_stamp` luôn có giờ dự phòng)."""
+    if isinstance(raw, dict) and _num(raw.get("Seconds")) is not None:
+        return datetime.fromtimestamp(float(raw["Seconds"]) + (_num(raw.get("Nanos")) or 0) / 1e9, TZ)
+    return None
+
+
+def _int(raw: Any) -> int | None:
+    value = _num(raw)
+    return int(round(value)) if value is not None else None
+
+
+def parse_market_index(msg: Any) -> IndexTick | None:
+    """Tin `T: "mi"` của kênh `market_index` -> `IndexTick`. Thiếu tên, điểm hay giờ thì None."""
+    if not isinstance(msg, dict) or msg.get("T") != "mi":
+        return None
+    name = str(msg.get("indexName") or "").upper()
+    value = _num(msg.get("valueIndexes"))
+    updated = _proto_time(msg.get("transactTime")) or _proto_time(msg.get("multicastReceiveTime"))
+    if not name or value is None or updated is None:
+        return None
+    gross = _num(msg.get("grossTradeAmount"))
+    return IndexTick(name, value, _num(msg.get("priorValueIndexes")), _num(msg.get("highestValueIndexes")),
+                     _num(msg.get("lowestValueIndexes")), _int(msg.get("totalVolumeTraded")),
+                     int(round(gross * VALUE_UNIT)) if gross is not None else None,
+                     _int(msg.get("fluctuationUpIssueCount")), _int(msg.get("fluctuationDownIssueCount")),
+                     _int(msg.get("fluctuationSteadinessIssueCount")), _int(msg.get("fluctuationUpperLimitIssueCount")),
+                     _int(msg.get("fluctuationLowerLimitIssueCount")), updated)
+
+
+def parse_index_minute(msg: Any) -> tuple[str, MinuteBar] | None:
+    """Nến phút đang hình thành của chỉ số (kênh `ohlc.1`, `type: INDEX`): `time` là đầu phút, `volume` là KL trong phút
+    tới lúc gửi (tăng dần trong phút, tin sau thay tin trước)."""
+    if (not isinstance(msg, dict) or msg.get("T") != "b" or str(msg.get("resolution")) != "1"
+            or str(msg.get("type") or "").upper() != "INDEX"):
+        return None
+    symbol = str(msg.get("symbol") or "").upper()
+    values = [_num(msg.get(k)) for k in ("open", "high", "low", "close", "volume", "time")]
+    if not symbol or any(v is None for v in values):
+        return None
+    o, h, l, c, v, t = values
+    return symbol, MinuteBar(datetime.fromtimestamp(t, TZ), o, h, l, c, v)
 
 
 def in_session(now: datetime) -> bool:
@@ -459,6 +531,12 @@ class RealtimeHub:
         # Bảng giá (#85): mã nghe cả 3 kênh Bước giá suốt phiên dù không ai mở khung, do `TickRecorder` giao
         self.board_symbols: set[str] = set()
         self.depth_seen: dict[str, date] = {}
+        # Thẻ chỉ số (Bảng giá): một hạn chung cho cả 4 chỉ số, gia hạn mỗi lần gọi `/api/market/indices-intraday`
+        self.index_until = 0.0
+        self.index_subscribed = False
+        self.index_ticks: dict[str, IndexTick] = {}
+        self.index_minutes: dict[str, dict[datetime, MinuteBar]] = {}
+        self.index_since: datetime | None = None    # lúc bắt đầu nghe liên tục (nến phút có từ mốc này)
         self.record = False
         self.recorded: list[tuple[str, Trade]] = []
         self.on_trade: Callable[[str, Trade], None] | None = None
@@ -514,6 +592,21 @@ class RealtimeHub:
     def quote(self, symbol: str) -> dict[str, Any] | None:
         return quote_view(self.trades.get(symbol), self.candles.get(symbol), self.info.get(symbol), self.now())
 
+    # ------------------------------------------------------------------ chỉ số
+    def touch_index(self) -> None:
+        self.index_until = self._monotonic() + INDEX_LEASE_SECONDS
+
+    def wanted_index(self) -> bool:
+        return self.index_until > self._monotonic()
+
+    def index_live(self, symbol: str, day: date) -> tuple[IndexTick | None, list[MinuteBar]]:
+        """Ảnh chụp và nến phút đã nhận trong ngày `day` của chỉ số (mã DNSE). Dữ liệu ngày khác thì rỗng."""
+        tick = self.index_ticks.get(symbol)
+        if tick is not None and tick.updated.astimezone(TZ).date() != day:
+            tick = None
+        bars = [b for at, b in sorted((self.index_minutes.get(symbol) or {}).items()) if at.astimezone(TZ).date() == day]
+        return tick, bars
+
     def coverage(self, symbol: str) -> datetime | None:
         """Lúc kênh `tick_extra` của mã bắt đầu được nghe liên tục; `None` khi chưa đăng ký hoặc vừa mất kết nối."""
         return self.tick_since.get(symbol)
@@ -533,10 +626,11 @@ class RealtimeHub:
     def fill_info(self) -> int:
         """Giá tham chiếu, trần, sàn hôm nay cho mã có lệnh khớp hôm nay mà chưa ai mở Bước giá (#89): mã chỉ được nghe
         cả phiên (`tape_symbols`) không qua `prime`, thiếu tham chiếu thì cột +/-, màu giá và ảnh chụp cuối phiên trống.
-        Mỗi mã hỏi `secdef` tối đa một lần mỗi ngày, lỗi thì bỏ qua. Trả số mã đã hỏi."""
+        Gồm cả mã mới có dư mua bán mà chưa khớp lệnh nào (đầu phiên, mã Bảng giá nghe cả phiên), để dòng Bảng giá có
+        Trần, Sàn, TC hôm nay ngay. Mỗi mã hỏi `secdef` tối đa một lần mỗi ngày, lỗi thì bỏ qua. Trả số mã đã hỏi."""
         today = self.now().astimezone(TZ).date()
-        todo = [s for s, t in list(self.trades.items())
-                if t.day == today and (s, today) not in self._primed and (s, today) not in self._info_tried]
+        seen = {s for store in (self.trades, self.books) for s, x in list(store.items()) if x.day == today}
+        todo = sorted(s for s in seen if (s, today) not in self._primed and (s, today) not in self._info_tried)
         for s in todo:
             self._info_tried.add((s, today))
             try:
@@ -569,6 +663,20 @@ class RealtimeHub:
     # ------------------------------------------------------------------ WebSocket
     def on_message(self, raw: Any) -> None:
         for item in raw if isinstance(raw, list) else [raw]:
+            tick = parse_market_index(item)
+            if tick:
+                current_tick = self.index_ticks.get(tick.name)
+                if current_tick is None or current_tick.updated <= tick.updated:
+                    self.index_ticks[tick.name] = tick
+                continue
+            minute = parse_index_minute(item)
+            if minute:
+                symbol, bar = minute
+                bars = self.index_minutes.setdefault(symbol, {})
+                if bars and min(bars).date() != bar.at.date():
+                    bars.clear()                              # sang ngày mới: bỏ nến hôm trước
+                bars[bar.at] = bar
+                continue
             parsed = parse_ohlc(item)
             if parsed:
                 symbol, candle = parsed
@@ -627,7 +735,19 @@ class RealtimeHub:
             await ws.send(json.dumps({"action": "subscribe",
                                       "channels": [{"name": n, "symbols": sorted(add)} for n in names]}))
 
-    async def _sync(self, ws: Any, want: set[str], depth: set[str] | None = None, match: set[str] | None = None) -> None:
+    async def _sync_index(self, ws: Any, want: bool) -> None:
+        """Đăng ký hoặc bỏ 4 kênh `market_index` (không lọc theo mã) và `ohlc.1` của 4 mã chỉ số."""
+        if want == self.index_subscribed:
+            return
+        channels = [{"name": n, "symbols": []} for n in INDEX_CHANNELS]
+        channels.append({"name": INDEX_OHLC_CHANNEL, "symbols": list(INDEX_SYMBOLS)})
+        await ws.send(json.dumps({"action": "subscribe" if want else "unsubscribe", "channels": channels}))
+        self.index_subscribed = want
+        self.index_since = self.now() if want else None
+
+    async def _sync(self, ws: Any, want: set[str], depth: set[str] | None = None, match: set[str] | None = None,
+                    index: bool = False) -> None:
+        await self._sync_index(ws, index)
         depth = depth or set()
         match_only = (match or set()) - depth         # mã đang mở Bước giá đã có `tick_extra`
         for symbol in depth - self.depth_subscribed:     # ảnh chụp cũ có thể đã lỗi thời; DNSE gửi top_price ngay khi đăng ký
@@ -649,6 +769,7 @@ class RealtimeHub:
     def _unsubscribed(self) -> None:
         self.subscribed, self.depth_subscribed, self.match_subscribed = set(), set(), set()
         self.tick_since = {}
+        self.index_subscribed, self.index_since = False, None
 
     async def run(self) -> None:
         """Giữ kết nối khi có mã đang xem trong giờ giao dịch; dừng hẳn khi không còn ai xem."""
@@ -662,13 +783,14 @@ class RealtimeHub:
                 want = alive if open_now else set()
                 depth = (alive_depth | self.board_symbols) if open_now else set()
                 match = (self.match_symbols | self.tape_symbols) if open_now else set()
-                if not want and not depth and not match:
+                index = open_now and self.wanted_index()
+                if not want and not depth and not match and not index:
                     if ws is not None:
                         await ws.close()
                         ws = None
                         self._unsubscribed()
                     if (not self.leases and not self.depth_leases and not self.match_symbols and not self.tape_symbols
-                            and not self.board_symbols):
+                            and not self.board_symbols and not self.wanted_index()):
                         return
                     await asyncio.sleep(1)
                     continue
@@ -677,7 +799,7 @@ class RealtimeHub:
                         ws = await self._open()
                         self._unsubscribed()
                         failures = 0
-                    await self._sync(ws, want, depth, match)
+                    await self._sync(ws, want, depth, match, index)
                     try:
                         raw = await asyncio.wait_for(ws.recv(), timeout=1)
                     except TimeoutError:
