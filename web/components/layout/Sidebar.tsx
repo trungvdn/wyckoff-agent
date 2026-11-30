@@ -17,7 +17,7 @@ import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { SLIDE_EASE, useSlidingIndicator } from "@/lib/useSlidingIndicator";
 import { FinMamLogo } from "@/components/common/FinMamLogo";
-import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, JOURNEY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -218,7 +218,7 @@ export function Sidebar() {
         data-pill={pill.box?.shown ? "on" : undefined}
         className={cx("relative grid gap-1 menu-side:min-h-0 menu-side:max-w-none menu-side:flex-1 menu-side:flex-col menu-side:justify-start menu-side:gap-1.5 menu-side:flex menu-side:grid-cols-1 menu-side:dock-expanded:overflow-y-auto",
           // Menu hàng trên cùng: các mục cùng một hàng với logo (ngay sau logo, chiếm phần giữa, tràn thì cuộn ngang)
-          "menu-top:flex menu-top:max-w-none! menu-top:min-w-0 menu-top:flex-1 menu-top:gap-1 menu-top:overflow-x-auto menu-top:[scrollbar-width:none]",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8" : "grid-cols-4 sm:max-w-[900px] sm:grid-cols-7")}
+          "menu-top:flex menu-top:max-w-none! menu-top:min-w-0 menu-top:flex-1 menu-top:gap-1 menu-top:overflow-x-auto menu-top:[scrollbar-width:none]",trial ? "grid-cols-2 sm:max-w-[400px]" : showContests ? "grid-cols-4 sm:max-w-[1140px] sm:grid-cols-9" : "grid-cols-4 sm:max-w-[1020px] sm:grid-cols-8")}
       >
         <span
           aria-hidden="true"
@@ -329,6 +329,15 @@ export function Sidebar() {
           icon={<svg {...ICON}><path d="M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2Z" /><path d="M4 20a2 2 0 0 0 2 2h13" /><line x1="9" y1="8" x2="15" y2="8" /></svg>}
         >
           Khóa học
+        </NavItem>
+        {/* Hành trình đầu tư (#95): bản đồ 5 chặng, icon la bàn */}
+        <NavItem
+          href={JOURNEY_HREF}
+          label="Hành trình"
+          active={pathname === JOURNEY_HREF}
+          icon={<svg {...ICON}><circle cx="12" cy="12" r="9" /><polygon points="15.5 8.5 13.5 13.5 8.5 15.5 10.5 10.5" /></svg>}
+        >
+          Hành trình
         </NavItem>
         </>}
       </nav>

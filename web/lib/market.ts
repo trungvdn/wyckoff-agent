@@ -71,6 +71,8 @@ export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
 export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
+export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)
+export const GEM_SHOP_HREF = "/cua-hang";    // cửa hàng Ngọc của Hành trình (#95): chưa mở, trang báo sắp ra mắt
 /** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */
 export const LESSON_ID_RE = /^\d+-(\d+|p\d+)$/;
 
