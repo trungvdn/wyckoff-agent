@@ -462,8 +462,8 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
         <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
           sub={d.day_session ? [d.day_pnl_pct == null ? null : fmtPct2(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
-        <Stat label="Tiền khả dụng" value={fmtMoney(d.available_cash)}
-          sub={<>Chờ về: <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.pending_cash)}</span></>}
+        <Stat label="Sức mua" value={fmtMoney(d.available_cash)}
+          sub={<>Chờ về (đã tính vào sức mua): <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.pending_cash)}</span> · Rút được: <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.withdrawable_cash)}</span></>}
           help={<Term k="lock" />} />
         <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)}
           sub={margin ? <MarginStatus m={d.margin} /> : "Tài khoản giải không dùng Margin"}

@@ -2027,7 +2027,10 @@ export interface PaperOverview {
   cash: number;
   locked: number;
   pending_cash: number;
+  /** Sức mua tiền mặt, gồm tiền bán chờ về T+2 */
   available_cash: number;
+  /** Tiền rút được: không gồm tiền bán chờ về */
+  withdrawable_cash: number;
   stock_value: number;
   /** NAV: tiền mặt + giá trị cổ phiếu − dư nợ Margin */
   total: number;

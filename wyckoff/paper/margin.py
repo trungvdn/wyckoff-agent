@@ -46,8 +46,8 @@ def status_of(rtt_pct: float | None, cfg: PaperConfig) -> str | None:
 
 
 def buy_power(free_vnd: int, cfg: PaperConfig, *, symbol_marginable: bool) -> int:
-    """Số tiền tối đa một lệnh mua được dùng (gồm phí). `free_vnd`: tiền khả dụng (tiền mặt − phong tỏa − tiền chờ
-    về), âm khi lệnh mua chờ khớp đang dùng tiền vay (khi đó sức mua 0). Mã được cấp margin: tiền khả dụng × 100 /
+    """Số tiền tối đa một lệnh mua được dùng (gồm phí). `free_vnd`: tiền khả dụng (tiền mặt − phong tỏa; tiền bán chờ
+    về T+2 đã tính), âm khi lệnh mua chờ khớp đang dùng tiền vay (khi đó sức mua 0). Mã được cấp margin: tiền khả dụng × 100 /
     (100 − tỷ lệ cho vay), với 50% là × 2. Ví dụ: tiền khả dụng 60.000.000 đ -> 120.000.000 đ; mã ngoài rổ 60.000.000 đ."""
     cash = max(0, free_vnd)
     if not symbol_marginable:

@@ -86,7 +86,7 @@ Tài liệu này mô tả chi tiết giai đoạn 1 và 2 (mục [Khớp trong p
 | Tiền mặt | Tổng sổ cái (vốn, mua, bán, phí, thuế) |
 | Phong tỏa | Tiền giữ cho lệnh mua đang chờ: giá đặt × khối lượng còn lại + phí |
 | Tiền chờ về | Tiền bán chưa tới mốc T+2 |
-| Tiền khả dụng (sức mua) | Tiền mặt − phong tỏa − tiền chờ về; bật Margin thì sức mua mã VN30 gồm phần vay ([Margin](#margin)) |
+| Tiền khả dụng (sức mua, `available_cash`) | Tiền mặt − phong tỏa; **gồm tiền bán chờ về T+2** (30/11/2026: bán khớp xong dùng mua mã khác ngay trong phiên). Tiền rút được (`withdrawable_cash`) = tiền mặt − phong tỏa − tiền chờ về, không gồm tiền chờ về; bật Margin thì sức mua mã VN30 gồm phần vay ([Margin](#margin)) |
 | Giá trị cổ phiếu | Khối lượng × giá đóng cửa gần nhất trong `cache/` |
 | Tổng tài sản | Tiền mặt + giá trị cổ phiếu − dư nợ Margin |
 
