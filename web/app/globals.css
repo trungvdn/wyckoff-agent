@@ -53,9 +53,16 @@
   --color-stage-top: #0F172A;       /* sân khấu nhân vật 3D (AvatarStage): nền gradient tối, cả giao diện Sáng */
   --color-stage-mid: #0D191E;
   --color-stage-bottom: #020617;
-  /* Hành trình đầu tư (#95): bản đồ kho báu (ảnh public/images/investment-roadmap-bg.webp) luôn tối, cả giao diện Sáng */
-  --color-journey-done: #10B981;    /* chặng đã xong: dấu tích, viền trạm */
-  --color-journey-gold: #F59E0B;    /* đường đi phát sáng, chặng đang làm, Sao kinh nghiệm */
+  /* Hành trình đầu tư (#95): đường mòn nút tròn 3D trên nền brand-bg, luôn tối, cả giao diện Sáng */
+  --color-journey-done: #10B981;        /* chặng đang làm, đã xong, đoạn đường đã đi, nút Tiếp tục */
+  --color-journey-done-deep: #047857;   /* đế 3D (viền dưới dày) của nút xanh ngọc */
+  --color-journey-gold: #F59E0B;        /* rương kho báu, nút Nhận thưởng, Sao kinh nghiệm */
+  --color-journey-gold-deep: #B45309;   /* đế 3D của rương và nút vàng */
+  --color-journey-path: #334155;        /* đoạn đường chưa đi (nét đứt), nền vòng tiến độ */
+  --color-journey-locked: #1E293B;      /* mặt nút chặng đang khóa */
+  --color-journey-locked-deep: #020617; /* đế 3D của nút đang khóa */
+  --color-journey-locked-fg: #64748B;   /* biểu tượng, chữ của chặng đang khóa */
+  --color-journey-dot: rgb(148 163 184 / 0.14);  /* lưới chấm mờ của nền đường mòn */
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
   --color-cta: #34D399;          /* link hành động nổi bật trong trạng thái trống, link Nâng cấp gói (trang Hôm nay) */
   --color-cta-hover: #6EE7B7;
@@ -129,11 +136,24 @@
   @keyframes board-same {
     from { background-color: var(--color-flash-same); }
   }
-  /* Hành trình đầu tư (#95): hào quang quanh thẻ chặng đang làm, kiểu ping nhưng chỉ nở 12% */
-  --animate-journey-halo: journey-halo 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-  @keyframes journey-halo {
-    0% { transform: scale(1); opacity: 0.9; }
-    80%, 100% { transform: scale(1.12, 1.3); opacity: 0; }
+  /* Hành trình đầu tư (#95): bong bóng Bắt đầu nhún nhảy, rương đã mở khóa lắc nhẹ, rương đích tỏa hào quang */
+  --animate-journey-bob: journey-bob 1.6s ease-in-out infinite;
+  @keyframes journey-bob {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+  }
+  --animate-journey-wiggle: journey-wiggle 2.4s ease-in-out infinite;
+  @keyframes journey-wiggle {
+    0%, 70%, 100% { rotate: 0deg; }
+    76% { rotate: -9deg; }
+    82% { rotate: 8deg; }
+    88% { rotate: -5deg; }
+    94% { rotate: 3deg; }
+  }
+  --animate-journey-glow: journey-glow 2.4s ease-in-out infinite;
+  @keyframes journey-glow {
+    0%, 100% { opacity: 0.45; transform: scale(0.92); }
+    50% { opacity: 0.9; transform: scale(1.08); }
   }
   /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
   --animate-lock-wiggle: lock-wiggle 400ms ease-out;
@@ -144,6 +164,12 @@
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
+/* Vùng cuộn không hiện thanh cuộn (đường mòn Hành trình đầu tư, #95); vẫn cuộn bằng chuột, chạm, bàn phím */
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
 @custom-variant dock-collapsed (&:where([data-dock="collapsed"], [data-dock="collapsed"] *));
 @custom-variant dock-expanded (&:where(:root:not([data-dock="collapsed"]) *));
 /* Bố cục menu từ 1280px (lib/dock.ts): `menu-side:` menu là dock bên trái (mặc định), `menu-top:` người dùng chọn menu

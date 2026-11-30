@@ -1,6 +1,6 @@
 # Hành trình đầu tư
 
-Roadmap #95. Trang `/hanh-trinh` (mục menu **Hành trình**, icon la bàn): bản đồ kho báu 5 chặng gắn với các tính năng sẵn có, để người mới biết nên làm gì tiếp theo. Kế hoạch và mockup duyệt ngày 30/11/2026.
+Roadmap #95. Trang `/hanh-trinh` (mục menu **Hành trình**, icon la bàn): đường mòn 5 chặng gắn với các tính năng sẵn có, để người mới biết nên làm gì tiếp theo. Kế hoạch và mockup duyệt ngày 30/11/2026; giao diện đường mòn nút tròn 3D (kiểu Duolingo) thay bản đồ ảnh theo yêu cầu cùng ngày, nhánh `improve/95-hanh-trinh-duong-mon`.
 
 ## Nguyên tắc
 
@@ -23,33 +23,40 @@ Dữ liệu Đầu tư giả lập đếm trên mọi tài khoản ảo của ng
 
 ## Trạng thái
 
-- **Đã hoàn thành** (dấu tích xanh ngọc): đủ mọi nhiệm vụ, hoặc đã nhận thưởng. Chặng đã nhận thưởng giữ trạng thái này kể cả khi dữ liệu về sau giảm (bỏ mã khỏi Theo dõi, đặt lại vốn).
-- **Đang thực hiện** (nút Play vàng, nhãn "Đang thực hiện" phía trên, hào quang nhấp nháy nhẹ `animate-journey-halo`, tắt khi người dùng giảm chuyển động): chặng đầu tiên chưa xong. Tối đa một chặng.
-- **Đang khóa** (ổ khóa, làm mờ): chặng trước chưa xong. Bấm vào chỉ hiện lời nhắc "Hoàn thành chặng trước để mở khóa chặng này".
+- **Đã hoàn thành** (nút xanh ngọc có dấu tích): đủ mọi nhiệm vụ, hoặc đã nhận thưởng. Chặng đã nhận thưởng giữ trạng thái này kể cả khi dữ liệu về sau giảm (bỏ mã khỏi Theo dõi, đặt lại vốn). Xong mà chưa nhận thưởng thì nút vàng có hộp quà, bong bóng **Nhận thưởng**.
+- **Đang thực hiện** (nút xanh ngọc, vòng tiến độ nhiệm vụ quanh nút, bong bóng **Bắt đầu** khi chưa làm nhiệm vụ nào, **Tiếp tục** khi đã làm): chặng đầu tiên chưa xong. Tối đa một chặng.
+- **Đang khóa** (nút xám, biểu tượng chặng và ổ khóa nhỏ): chặng trước chưa xong. Bấm vẫn xem được nhiệm vụ, nút cuối thẻ là **Hoàn thành chặng trước để mở** (không bấm được).
+
+## Rương kho báu và chuỗi ngày học
+
+- **Rương giữa đường** (giữa chặng 2 và 3, `CHESTS` trong `wyckoff/journey.py`): mở được khi chặng 2 xong, không cần nhận thưởng chặng 2 trước; +50 Ngọc. Đã tới thì rương vàng lắc nhẹ (`animate-journey-wiggle`), đã mở thì nắp mở, mờ đi. Lượt mở ghi vào `journey_claims` với mã rương.
+- **Rương đích** (cuối chặng 5): là phần thưởng của chính chặng 5 (+200 XP, +150 Ngọc), không phải rương riêng; luôn vàng, tỏa hào quang (`animate-journey-glow`) tới khi mở. Mở rương đích hay bấm Nhận thưởng ở chặng 5 là một.
+- **Chuỗi ngày học** (🔥 ở thanh chỉ số): số ngày liền nhau có học xong bài (`course_progress`) hoặc làm quiz (`quiz_attempts`, kể cả chưa đạt), tính tới hôm nay; hôm nay chưa học thì tính tới hôm qua (chuỗi chưa đứt). Chỉ hiển thị, không thưởng.
 
 ## Giao diện
 
-- Từ 768px: khung 16:9, nền là ảnh bản đồ kho báu `web/public/images/investment-roadmap-bg.webp` (1365×768, chuyển từ ảnh gốc không chữ, `object-cover`; cùng tỷ lệ với khung nên không bị cắt). Vị trí 5 thẻ chặng theo % khung ở `STATIONS` trong `web/components/journey/JourneyView.tsx`, khớp 5 đảo: cuốn sách, máy tính, bệ tên lửa, khiên và cán cân, rương kho báu. Đổi ảnh thì chỉnh lại `STATIONS`. Ảnh gốc có dấu ✦ nhỏ ở góc dưới phải; từ 1024px panel nhiệm vụ nằm đè lên góc đó.
-- Từ 1024px trang vừa một màn hình, không cuộn: `useFitViewport` đo chiều cao còn lại (cao cửa sổ trừ menu hàng trên nếu có, lề khung `#content`, footer chung) vào biến CSS `--journey-h`, trang `overflow-hidden`. Bản đồ giữ đúng 16:9 để thẻ chặng theo % vẫn nằm trên đảo, cỡ lớn nhất vừa cả bề ngang lẫn chiều cao còn lại (`min(100cqw, 100cqh × 16/9)`), nằm giữa. Chiều cao tối thiểu 420px: màn hình thấp hơn thì cuộn. Dưới 1024px trang cuộn bình thường.
-- Dưới 768px: danh sách dọc 5 chặng nối bằng nét đứt.
-- Góc trái: logo, tiêu đề "Hành trình đầu tư — Xây nền tảng vững chắc", dòng phụ "Học – Thực hành – Phân tích – Quản trị – Kỷ luật". Góc phải: tiến độ "Hoàn thành: n/5 chặng" kèm thanh nhỏ, XP đã nhận, Ngọc đã nhận là nút tới `/cua-hang`.
-- Thẻ chặng: chữ `text-sm`, từ 1081px `text-base`, đậm; chặng đang làm nằm trên các thẻ khác.
-- Panel nhiệm vụ mở sẵn (kính mờ): chặng xong chưa nhận thưởng, nếu không thì chặng đang làm; các nhiệm vụ và nút **Bắt đầu ngay →** (chưa làm nhiệm vụ nào), **Tiếp tục nhiệm vụ →** hoặc **Nhận thưởng**; link Chi tiết mở ngăn kéo. Từ 1024px nổi ở góc dưới phải bản đồ (`bottom-5 right-6`, cao tối đa 340px, nhiệm vụ chữ nhỏ, danh sách cuộn trong panel khi thiếu chỗ, nút hành động luôn hiện trọn), hẹp hơn thì nằm dưới bản đồ.
-- Bấm một chặng đã mở: ngăn kéo bên phải (kính mờ, Escape để đóng) có mục tiêu, phần thưởng, nhiệm vụ con kèm tiến độ và link tới tính năng, cùng nút như panel.
+- `web/components/journey/JourneyView.tsx`, luôn tối (nền `brand-bg`, lưới chấm `journey-dot`), cả giao diện Sáng.
+- Từ 1024px: hai cột 60/40 vừa một màn hình, không cuộn trang (`useFitViewport` đo chiều cao còn lại: cao cửa sổ trừ menu hàng trên nếu có, lề khung `#content`, footer chung, vào biến CSS `--journey-h`).
+  - Cột trái cuộn riêng (`no-scrollbar`, cuộn sẵn tới mục đang chọn khi mở trang): banner **Chương 1: Khởi đầu vững chắc** dính trên cùng với thanh tiến độ "n/5 chặng", rồi đường mòn.
+  - Cột phải cố định: chuỗi ngày học, XP, nút Ngọc dẫn tới `/cua-hang`; thẻ chi tiết mục đang chọn (cấp độ, tên, mô tả, phần thưởng, checklist nhiệm vụ đánh số kèm tiến độ và link tới tính năng); nút CTA 3D ở đáy thẻ luôn hiện trọn: **Tiếp tục nhiệm vụ →** (tới nhiệm vụ chưa xong đầu tiên), **Nhận thưởng**, **Mở rương**, hoặc nút khóa.
+- Đường mòn: 7 mục (5 chặng, rương giữa, rương đích) xếp dọc cách nhau 150px, lệch ngang theo `OFFSETS` thành hình chữ S, nối bằng đường cong Bézier SVG; đoạn đã đi (tới mục xa nhất đã tới) xanh ngọc liền, đoạn chưa đi nét đứt `journey-path`. Rộng tối đa 400px, trên điện thoại co theo khung (tọa độ ngang theo %, nét SVG giữ độ dày bằng `vector-effect`).
+- Nút chặng 3D: đế dày `border-b-[6px]`, bấm thì lún xuống (`active:translate-y-[4px] active:border-b-[2px]`). Biểu tượng: sách, biểu đồ nến, kính lúp, khiên, vương miện. Mục được chọn có viền sáng.
+- Dưới 1024px: đường mòn ở giữa, trang cuộn bình thường; bấm một nút thì bottom sheet hiện thẻ chi tiết (Escape hoặc bấm nền để đóng, trả focus về nút).
+- Chuyển động (bong bóng nhún, rương lắc, hào quang) tắt khi người dùng giảm chuyển động (`motion-safe`).
 - `/cua-hang`: trang "Sắp ra mắt". Ngọc chưa đổi được; mở cửa hàng thật là tính năng riêng cần duyệt, đi qua `BillingStore.grant` và có thể lệ.
-- Bản đồ luôn tối, cả giao diện Sáng. Token màu `journey-done`, `journey-gold`, `brand-bg` trong `web/app/globals.css`.
+- Token màu `journey-done`, `journey-done-deep`, `journey-gold`, `journey-gold-deep`, `journey-path`, `journey-locked`, `journey-locked-deep`, `journey-locked-fg`, `journey-dot` trong `web/app/globals.css`.
 
 ## API
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/api/journey` | `xp`, `gems` đã nhận, `xp_total`, `gems_total`, `stages` (mỗi chặng: `status`, `claimed`, `claimable`, `missions` với `count`, `target`, `href`) |
-| POST | `/api/journey/{chặng}/claim` | Nhận thưởng chặng đã xong; 409 khi chưa xong hoặc đang khóa, 404 khi không có chặng; nhận lại không cộng thêm |
+| GET | `/api/journey` | `xp`, `gems` đã nhận, `xp_total`, `gems_total` (gồm rương), `streak`, `stages` (mỗi chặng: `status`, `claimed`, `claimable`, `missions` với `count`, `target`, `href`), `chests` (mỗi rương: `after`, `xp`, `gems`, `status` `done`/`locked`, `claimed`, `claimable`) |
+| POST | `/api/journey/{mã}/claim` | Nhận thưởng chặng đã xong hoặc mở rương đã tới (mã chặng hay mã rương); 409 khi chưa xong hoặc đang khóa, 404 khi không có mã; nhận lại không cộng thêm |
 
 Nhận thưởng chỉ ghi vào database của chính người dùng, không ra ngoài, nên không cần `{confirm: true}`.
 
 ## Dữ liệu
 
-- Module `wyckoff/journey.py`: `STAGES` khai báo trong code, `JourneyStore.for_user` tính tiến độ tất định từ các bảng sẵn có.
-- Bảng mới duy nhất `journey_claims` (`user_key`, `stage`, `xp`, `gems`, `claimed_at`), khóa chính (`user_key`, `stage`). Đổi phần thưởng trong `STAGES` không đổi số đã nhận.
+- Module `wyckoff/journey.py`: `STAGES`, `CHESTS` khai báo trong code, `JourneyStore.for_user` tính tiến độ tất định từ các bảng sẵn có.
+- Bảng mới duy nhất `journey_claims` (`user_key`, `stage` là mã chặng hoặc mã rương, `xp`, `gems`, `claimed_at`), khóa chính (`user_key`, `stage`). Đổi phần thưởng trong `STAGES` không đổi số đã nhận.
 - Test: `tests/test_journey.py`.

@@ -4,8 +4,8 @@ Tiến độ tính tất định từ dữ liệu đã có của chính người
 lệnh: bài đã học (`course_progress`), quiz (`quiz_attempts`), Theo dõi (`user_watchlist`), tài khoản ảo, lệnh, lệnh khớp,
 quy tắc bán của Đầu tư giả lập (`paper_accounts`, `paper_orders`, `paper_fills`, `paper_rules`, mọi tài khoản ảo của người đó, kể cả tài khoản giải).
 
-Bảng mới duy nhất là `journey_claims`: lượt bấm Nhận thưởng của từng chặng. Sao kinh nghiệm (XP) và Ngọc là tổng phần
-thưởng các chặng đã nhận, chỉ để hiển thị: không đổi ra gói, tiền hay quyền gì (đổi Ngọc lấy hạn dùng sẽ là việc riêng,
+Bảng mới duy nhất là `journey_claims`: lượt bấm Nhận thưởng của từng chặng và lượt mở rương kho báu (`CHESTS`, cột
+`stage` là mã rương). Sao kinh nghiệm (XP) và Ngọc là tổng phần thưởng các chặng và rương đã nhận, chỉ để hiển thị: không đổi ra gói, tiền hay quyền gì (đổi Ngọc lấy hạn dùng sẽ là việc riêng,
 phải đi qua `BillingStore.grant` và có thể lệ).
 
 Nguyên tắc: thưởng theo quá trình học, thực hành và kỷ luật, không theo lãi lỗ hay ROI; số lệnh có ngưỡng nhỏ để không
@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator
 
 from wyckoff.course_progress import MIGRATIONS as COURSE_MIGRATIONS
@@ -93,6 +93,22 @@ STAGES: tuple[Stage, ...] = (
 STAGE_IDS = tuple(s.id for s in STAGES)
 
 
+@dataclass(frozen=True)
+class Chest:
+    """Rương kho báu trên đường mòn: mở được khi chặng `after` xong, thưởng riêng ngoài thưởng chặng."""
+    id: str
+    title: str
+    after: str
+    xp: int
+    gems: int
+
+
+# Rương đích cuối chặng 5 trên giao diện là phần thưởng của chính chặng 5, không phải rương riêng
+CHESTS: tuple[Chest, ...] = (
+    Chest("ruong-giua", "Rương kho báu", "thuc-hanh-gia-lap", 0, 50),
+)
+
+
 class StageLocked(ValueError):
     """Chặng chưa mở hoặc chưa làm xong nhiệm vụ nên chưa nhận thưởng được."""
 
@@ -153,6 +169,21 @@ class JourneyStore:
             "quiz-many": quizzes,
         }
 
+    def _streak(self, c: Conn) -> int:
+        """Chuỗi ngày học liên tục: số ngày liền nhau có học xong bài hoặc làm quiz, tính tới hôm nay (hôm nay chưa học
+        thì tính tới hôm qua, chuỗi chưa đứt). Ngày lấy từ 10 ký tự đầu của thời điểm ISO giờ Việt Nam đã lưu."""
+        rows = c.execute("SELECT substr(finished_at, 1, 10) FROM course_progress WHERE user_key = ? "
+                         "UNION SELECT substr(created_at, 1, 10) FROM quiz_attempts WHERE user_key = ?",
+                         (self.user, self.user)).fetchall()
+        days = {r[0] for r in rows}
+        today = self.now().date()
+        day = today if today.isoformat() in days else today - timedelta(days=1)
+        n = 0
+        while day.isoformat() in days:
+            n += 1
+            day = day - timedelta(days=1)
+        return n
+
     def _claims(self, c: Conn) -> dict[str, dict[str, Any]]:
         rows = c.execute("SELECT stage, xp, gems, claimed_at FROM journey_claims WHERE user_key = ?", (self.user,)).fetchall()
         return {r[0]: {"xp": int(r[1]), "gems": int(r[2]), "claimed_at": r[3]} for r in rows}
@@ -175,26 +206,34 @@ class JourneyStore:
                            "done_count": sum(1 for m in missions if m["done"]) if not claimed else len(missions),
                            "missions": missions})
             prev_done = status == "done"
+        done = {s["id"] for s in stages if s["status"] == "done"}
+        chests = [{"id": ch.id, "title": ch.title, "after": ch.after, "xp": ch.xp, "gems": ch.gems,
+                   "status": "done" if ch.after in done else "locked", "claimed": ch.id in claims,
+                   "claimable": ch.after in done and ch.id not in claims,
+                   "claimed_at": claims[ch.id]["claimed_at"] if ch.id in claims else None} for ch in CHESTS]
         return {"xp": sum(v["xp"] for v in claims.values()), "gems": sum(v["gems"] for v in claims.values()),
-                "xp_total": sum(s.xp for s in STAGES), "gems_total": sum(s.gems for s in STAGES),
-                "stages": stages}
+                "xp_total": sum(s.xp for s in STAGES) + sum(ch.xp for ch in CHESTS),
+                "gems_total": sum(s.gems for s in STAGES) + sum(ch.gems for ch in CHESTS),
+                "streak": self._streak(c), "stages": stages, "chests": chests}
 
     def view(self) -> dict[str, Any]:
         with self._conn() as c:
             return self._view(c)
 
     def claim(self, stage_id: str) -> dict[str, Any]:
-        """Nhận thưởng một chặng đã xong. Nhận lại lần nữa không cộng thêm. Chặng chưa xong thì ném StageLocked."""
-        stage = next((s for s in STAGES if s.id == stage_id), None)
-        if stage is None:
+        """Nhận thưởng một chặng đã xong hoặc mở một rương đã tới. Nhận lại lần nữa không cộng thêm. Chưa xong thì ném
+        StageLocked, mã không có thì KeyError."""
+        reward: Stage | Chest | None = next((x for x in (*STAGES, *CHESTS) if x.id == stage_id), None)
+        if reward is None:
             raise KeyError(stage_id)
         with self._conn(write=True) as c:
             c.lock(f"journey:{self.user}")
-            row = next(s for s in self._view(c)["stages"] if s["id"] == stage_id)
+            view = self._view(c)
+            row = next(x for x in (*view["stages"], *view["chests"]) if x["id"] == stage_id)
             if row["status"] != "done":
                 raise StageLocked(stage_id)
             if not row["claimed"]:
                 c.execute("INSERT INTO journey_claims (user_key, stage, xp, gems, claimed_at) VALUES (?, ?, ?, ?, ?) "
                           "ON CONFLICT (user_key, stage) DO NOTHING",
-                          (self.user, stage.id, stage.xp, stage.gems, self.now().isoformat(timespec="seconds")))
+                          (self.user, reward.id, reward.xp, reward.gems, self.now().isoformat(timespec="seconds")))
             return self._view(c)

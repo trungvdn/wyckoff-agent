@@ -25,8 +25,8 @@ def journey_router(*, store: JourneyStore, current_user: Callable[[], str]) -> A
         try:
             return store.for_user(current_user()).claim(stage)
         except KeyError:
-            raise HTTPException(404, "Không có chặng này.") from None
+            raise HTTPException(404, "Không có chặng hay rương này.") from None
         except StageLocked:
-            raise HTTPException(409, "Chặng này chưa hoàn thành nên chưa nhận thưởng được.") from None
+            raise HTTPException(409, "Chặng này (hoặc chặng trước rương) chưa hoàn thành nên chưa nhận thưởng được.") from None
 
     return r

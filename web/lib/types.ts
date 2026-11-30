@@ -2755,11 +2755,27 @@ export interface JourneyStage {
   missions: JourneyMission[];
 }
 
+/** Rương kho báu trên đường mòn: mở được khi chặng `after` xong (`status` "done"), thưởng riêng ngoài thưởng chặng */
+export interface JourneyChest {
+  id: string;
+  title: string;
+  after: string;
+  xp: number;
+  gems: number;
+  status: "done" | "locked";
+  claimed: boolean;
+  claimable: boolean;
+  claimed_at: string | null;
+}
+
 export interface Journey {
   /** Sao kinh nghiệm và Ngọc đã nhận (chỉ hiển thị, không đổi ra gói hay tiền) */
   xp: number;
   gems: number;
   xp_total: number;
   gems_total: number;
+  /** Chuỗi ngày học liên tục (học xong bài hoặc làm quiz), tính tới hôm nay hoặc hôm qua */
+  streak: number;
   stages: JourneyStage[];
+  chests: JourneyChest[];
 }

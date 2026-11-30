@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 
 from tests.test_accounts import make, new_user
-from wyckoff.journey import STAGES, JourneyStore, StageLocked
+from wyckoff.journey import CHESTS, STAGES, JourneyStore, StageLocked
 
 NOW = datetime(2026, 11, 30, 10, 0)
 
@@ -67,6 +67,10 @@ def test_moi_bat_dau(db):
     v = store(db).view()
     assert (v["xp"], v["gems"]) == (0, 0)
     assert v["xp_total"] == sum(s.xp for s in STAGES) and len(v["stages"]) == 5
+    assert v["gems_total"] == sum(s.gems for s in STAGES) + sum(ch.gems for ch in CHESTS)
+    assert v["streak"] == 0
+    assert v["chests"] == [{"id": "ruong-giua", "title": "Rương kho báu", "after": "thuc-hanh-gia-lap", "xp": 0,
+                            "gems": 50, "status": "locked", "claimed": False, "claimable": False, "claimed_at": None}]
     assert [s["status"] for s in v["stages"]] == ["current", "locked", "locked", "locked", "locked"]
     first = v["stages"][0]
     assert [m["id"] for m in first["missions"]] == ["intro-lessons", "quiz-pass", "paper-account"]
@@ -146,7 +150,36 @@ def test_api(tmp_path, db_url):
     assert body["xp"] == 0 and body["stages"][0]["status"] == "current"
     assert c.post("/api/journey/hoc-nen-tang/claim").status_code == 409
     assert c.post("/api/journey/khong-co/claim").status_code == 404
+    assert c.post("/api/journey/ruong-giua/claim").status_code == 409
     db = c.app.state.billing.db
     finish_stage_1(db, "lan@vidu.vn")
     r = c.post("/api/journey/hoc-nen-tang/claim")
     assert r.status_code == 200 and (r.json()["xp"], r.json()["gems"]) == (100, 50)
+
+
+def test_ruong_giua_mo_sau_chang_2(db):
+    s = store(db)
+    with pytest.raises(StageLocked):
+        s.claim("ruong-giua")
+    finish_stage_1(db)
+    for i, day in enumerate(("2026-11-02", "2026-11-03", "2026-11-04")):
+        order(db, "a", reason="breakout" if i == 0 else None, fills=1, day=day)
+    chest = s.view()["chests"][0]
+    assert chest["status"] == "done" and chest["claimable"]
+    v = s.claim("ruong-giua")                           # không cần nhận thưởng chặng 2 trước
+    assert (v["xp"], v["gems"]) == (0, 50) and v["chests"][0]["claimed"]
+    assert s.claim("ruong-giua")["gems"] == 50          # mở lại không cộng thêm
+
+
+def test_chuoi_ngay_hoc(db):
+    store(db)
+    with db.connect(write=True) as c:
+        for i, day in enumerate(("2026-11-27", "2026-11-28", "2026-11-29", "2026-11-25")):
+            c.execute("INSERT INTO course_progress (user_key, course, lesson, finished_at) VALUES ('a', 'nhap-mon', ?, ?)",
+                      (f"bai-{i}", f"{day}T20:00:00"))
+    assert store(db).view()["streak"] == 3              # hôm nay (30/11) chưa học: tính tới hôm qua
+    with db.connect(write=True) as c:
+        c.execute("INSERT INTO quiz_attempts (user_key, course, lesson, answers, score, total, created_at) "
+                  "VALUES ('a', 'nhap-mon', 'bai-1', '[]', 0, 5, '2026-11-30T08:00:00')")
+    assert store(db).view()["streak"] == 4              # làm quiz hôm nay, kể cả chưa đạt
+    assert store(db, "b").view()["streak"] == 0

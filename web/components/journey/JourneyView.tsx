@@ -1,291 +1,69 @@
 "use client";
 
-import { ArrowRight, BookOpen, CandlestickChart, Check, Circle, CircleCheck, Gem, Lock, Play, ScanSearch, ShieldCheck, Star, Vault, X, type LucideIcon } from "lucide-react";
-import Image from "next/image";
+import {
+  ArrowRight, BookOpen, CandlestickChart, Check, CircleCheck, Compass, Crown, Flame, Gem, Gift, Lock, Search, ShieldCheck,
+  Star, X, type LucideIcon,
+} from "lucide-react";
 import Link from "next/link";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { FinMamLogo } from "@/components/common/FinMamLogo";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { ApiError, claimJourneyStage } from "@/lib/api";
-import { fmtDate, fmtInt } from "@/lib/format";
+import { fmtInt } from "@/lib/format";
 import { GEM_SHOP_HREF } from "@/lib/market";
-import type { Journey, JourneyStage } from "@/lib/types";
+import type { Journey, JourneyChest, JourneyStage } from "@/lib/types";
 
-const MAP_SRC = "/images/investment-roadmap-bg.webp";
+// Biểu tượng từng chặng: sách, biểu đồ nến, kính lúp, khiên, vương miện
+const STAGE_ICONS: LucideIcon[] = [BookOpen, CandlestickChart, Search, ShieldCheck, Crown];
+const STATUS_LABEL = { done: "Đã hoàn thành", current: "Đang thực hiện", locked: "Đang khóa" } as const;
+const GOAL_ID = "dich";            // rương đích cuối đường: phần thưởng của chặng 5
 
-/** Vị trí 5 thẻ chặng trên ảnh bản đồ (16:9, cùng tỷ lệ với khung nên `object-cover` không cắt): `x`, `y` là % theo
- *  khung, điểm neo là mép trên thẻ; `shift` là % dịch ngang theo bề rộng thẻ để thẻ ở mép không tràn khỏi bản đồ. */
-const STATIONS = [
-  { x: 14, y: 77, shift: "-25%" },   // đảo cuốn sách
-  { x: 31, y: 58, shift: "-50%" },   // đảo máy tính
-  { x: 51, y: 55, shift: "-50%" },   // bệ tên lửa
-  { x: 64, y: 38, shift: "-55%" },   // đảo khiên và cán cân
-  { x: 89, y: 29, shift: "-88%" },   // đảo rương kho báu
-] as const;
+/* Hình học đường mòn (px): các mục xếp dọc cách nhau STEP, lệch ngang theo OFFSETS quanh trục giữa để thành hình chữ S.
+   Thứ tự: chặng 1, chặng 2, rương giữa, chặng 3, chặng 4, chặng 5, rương đích. */
+const PATH_W = 400;
+const STEP = 150;
+const TOP = 110;
+const OFFSETS = [0, 84, 104, 24, -80, -90, 0];
+const PATH_H = TOP + STEP * (OFFSETS.length - 1) + 120;
+const point = (i: number) => ({ x: PATH_W / 2 + OFFSETS[i], y: TOP + STEP * i });
 
-// Biểu tượng từng chặng ở ngăn kéo và panel nhiệm vụ
-const STAGE_ICONS: LucideIcon[] = [BookOpen, CandlestickChart, ScanSearch, ShieldCheck, Vault];
-const LOCKED_HINT = "Hoàn thành chặng trước để mở khóa chặng này";
-const STATUS_LABEL = { done: "đã hoàn thành", current: "đang thực hiện", locked: "đang khóa" } as const;
+type Item =
+  | { kind: "stage"; id: string; stage: JourneyStage }
+  | { kind: "chest"; id: string; chest: JourneyChest }
+  | { kind: "goal"; id: string; stage: JourneyStage };
 
-/** Chặng cho panel nhiệm vụ: chặng xong chưa nhận thưởng, rồi chặng đang làm; đi hết hành trình thì chặng cuối. */
-function focusStage(data: Journey): JourneyStage {
-  return data.stages.find((s) => s.claimable) ?? data.stages.find((s) => s.status === "current") ?? data.stages[data.stages.length - 1];
+/** Các mục trên đường mòn theo thứ tự đi: rương giữa đứng sau chặng `after` của nó, rương đích sau chặng 5. */
+function pathItems(data: Journey): Item[] {
+  const items: Item[] = [];
+  for (const s of data.stages) {
+    items.push({ kind: "stage", id: s.id, stage: s });
+    for (const ch of data.chests.filter((c) => c.after === s.id)) items.push({ kind: "chest", id: ch.id, chest: ch });
+  }
+  const last = data.stages[data.stages.length - 1];
+  items.push({ kind: "goal", id: GOAL_ID, stage: last });
+  return items;
 }
 
-function Rewards({ stage, className }: { stage: JourneyStage; className?: string }) {
-  return (
-    <span className={cx("flex items-center gap-2.5 font-semibold tabular-nums", className)}>
-      <span className="flex items-center gap-1"><Star aria-hidden="true" className="size-[1.1em] fill-journey-gold text-journey-gold" />+{fmtInt(stage.xp)}</span>
-      <span className="flex items-center gap-1"><Gem aria-hidden="true" className="size-[1.1em] text-journey-done" />+{fmtInt(stage.gems)}</span>
-      <span className="sr-only">{`Thưởng ${stage.xp} Sao kinh nghiệm và ${stage.gems} Ngọc`}</span>
-    </span>
-  );
+/** Đã tới được mục này chưa (để tô đoạn đường đã đi): chặng không khóa, rương có chặng trước đã xong. */
+const reached = (it: Item) => (it.kind === "chest" ? it.chest.status === "done" : it.kind === "goal" ? it.stage.status === "done" : it.stage.status !== "locked");
+const claimable = (it: Item) => (it.kind === "chest" ? it.chest.claimable : it.stage.claimable);
+
+/** Mục được chọn sẵn: phần thưởng đang chờ nhận, nếu không thì chặng đang làm, nếu không thì rương đích. */
+function focusId(items: Item[]): string {
+  const pick = items.find((it) => it.kind !== "goal" && claimable(it))
+    ?? items.find((it) => it.kind === "stage" && it.stage.status === "current")
+    ?? items[items.length - 1];
+  return pick.id;
 }
 
-function StatusBadge({ stage }: { stage: JourneyStage }) {
-  const base = "grid size-9 flex-none place-items-center rounded-full wide:size-10";
-  if (stage.status === "done")
-    return <span className={cx(base, "bg-journey-done text-brand-on")}><Check aria-hidden="true" className="size-5" strokeWidth={3} /></span>;
-  if (stage.status === "current")
-    return <span className={cx(base, "bg-journey-gold text-brand-on")}><Play aria-hidden="true" className="ml-0.5 size-[18px] fill-current" /></span>;
-  return <span className={cx(base, "bg-white/10 text-white/60")}><Lock aria-hidden="true" className="size-[18px]" /></span>;
-}
-
-/** Thẻ chặng: bấm mở ngăn kéo nhiệm vụ; chặng khóa chỉ hiện lời nhắc. Bản đồ luôn tối nên chữ dùng màu trắng cố định.
- *  Chặng đang làm có nhãn "Đang thực hiện" phía trên và vòng hào quang nhấp nháy (tắt khi người dùng giảm chuyển động). */
-function StationButton({ stage, onOpen, hint, compact = false }: {
-  stage: JourneyStage; onOpen: (s: JourneyStage, el: HTMLElement) => void; hint: boolean; compact?: boolean;
-}) {
-  const locked = stage.status === "locked";
-  const current = stage.status === "current";
-  return (
-    <div className="relative w-max">
-      {current && (
-        <span className={cx("absolute bottom-full mb-1.5 rounded-full whitespace-nowrap bg-journey-gold px-2.5 py-0.5 text-[11px] font-bold tracking-wide text-brand-on uppercase shadow-lg shadow-black/40",
-          compact ? "left-12" : "left-1/2 -translate-x-1/2")}>
-          Đang thực hiện
-        </span>
-      )}
-      {current && <span aria-hidden="true" className="absolute -inset-1 rounded-2xl border-2 border-journey-gold motion-safe:animate-journey-halo" />}
-      <button
-        type="button"
-        onClick={(e) => onOpen(stage, e.currentTarget)}
-        aria-label={`Chặng ${stage.number}: ${stage.title}, ${STATUS_LABEL[stage.status]}`}
-        aria-describedby={locked && hint ? `hint-${stage.id}` : undefined}
-        className={cx(
-          "relative flex cursor-pointer items-center gap-3 rounded-2xl border-2 bg-brand-card py-2 pr-4 pl-2 text-left text-white shadow-xl shadow-black/50 backdrop-blur-md transition duration-200 wide:py-2.5 wide:pr-5",
-          "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-journey-gold",
-          stage.status === "done" && "border-journey-done/80 hover:border-journey-done",
-          current && "border-journey-gold shadow-journey-gold/30 hover:-translate-y-0.5",
-          locked && "border-white/20 opacity-80 saturate-50 hover:opacity-95",
-        )}
-      >
-        <StatusBadge stage={stage} />
-        <span className="flex min-w-0 flex-col gap-1">
-          <span className="text-sm leading-tight font-bold whitespace-nowrap wide:text-base">{stage.number}. {stage.title}</span>
-          <Rewards stage={stage} className="text-xs text-white/90 wide:text-sm" />
-        </span>
-      </button>
-      {locked && hint && (
-        <span id={`hint-${stage.id}`} role="status"
-          className={cx("absolute top-full z-20 mt-2 w-max max-w-60 rounded-lg border border-white/15 bg-brand-card px-3 py-1.5 text-xs text-white shadow-lg backdrop-blur-md",
-            compact ? "left-0" : "left-1/2 -translate-x-1/2 text-center")}>
-          {LOCKED_HINT}
-        </span>
-      )}
-    </div>
-  );
-}
-
-/** Góc phải: tiến độ tổng, Sao kinh nghiệm, Ngọc (nút tới cửa hàng Ngọc). */
-function Stats({ data }: { data: Journey }) {
-  const total = data.stages.length;
-  const done = data.stages.filter((s) => s.status === "done").length;
-  const pill = "flex h-10 items-center gap-1.5 rounded-full border bg-brand-card px-3.5 text-sm font-semibold text-white tabular-nums backdrop-blur-md";
-  return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className={cx(pill, "border-white/15 gap-2.5")}>
-        <span className="whitespace-nowrap">Hoàn thành: {fmtInt(done)}/{fmtInt(total)} chặng</span>
-        <span className="h-1.5 w-16 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-label="Số chặng đã hoàn thành"
-          aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}>
-          <span className="block h-full rounded-full bg-journey-done transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
-        </span>
-      </div>
-      <span className={cx(pill, "border-journey-gold/40")} title="Sao kinh nghiệm đã nhận">
-        <Star aria-hidden="true" className="size-4 fill-journey-gold text-journey-gold" />{fmtInt(data.xp)}<span className="text-xs font-medium text-white/70">XP</span>
-      </span>
-      <Link href={GEM_SHOP_HREF} title="Cửa hàng Ngọc"
-        className={cx(pill, "border-journey-done/40 transition hover:-translate-y-0.5 hover:border-journey-done hover:bg-journey-done/20 hover:shadow-lg hover:shadow-journey-done/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-journey-done")}>
-        <Gem aria-hidden="true" className="size-4 text-journey-done" />{fmtInt(data.gems)}<span className="text-xs font-medium text-white/70">Ngọc</span>
-        <ArrowRight aria-hidden="true" className="size-3.5 text-white/60" />
-        <span className="sr-only">, mở cửa hàng Ngọc</span>
-      </Link>
-    </div>
-  );
-}
-
-function Title() {
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex items-center gap-3">
-        <FinMamLogo size="sm" showText={false} />
-        <h1 className="m-0 text-xl leading-tight font-bold text-white drop-shadow-lg sm:text-2xl wide:text-3xl">
-          Hành trình đầu tư
-          <span className="block text-journey-done">Xây nền tảng vững chắc</span>
-        </h1>
-      </div>
-      <p className="m-0 text-xs text-white/80 italic drop-shadow sm:text-sm">Học – Thực hành – Phân tích – Quản trị – Kỷ luật</p>
-    </div>
-  );
-}
-
-function MissionRow({ m, claimed, showLink, compact = false }: { m: JourneyStage["missions"][number]; claimed: boolean; showLink: boolean; compact?: boolean }) {
-  const done = m.done || claimed;
-  return (
-    <li className={cx("flex items-start rounded-xl border", compact ? "gap-2.5 px-2.5 py-1.5" : "gap-3 px-3 py-2.5", done ? "border-journey-done/30 bg-journey-done/5" : "border-white/10 bg-white/5")}>
-      {done
-        ? <CircleCheck aria-hidden="true" className={cx("flex-none text-journey-done", compact ? "size-4" : "mt-0.5 size-5")} />
-        : <Circle aria-hidden="true" className={cx("flex-none text-white/40", compact ? "size-4" : "mt-0.5 size-5")} />}
-      <div className={cx("flex min-w-0 flex-1 flex-col", compact ? "gap-0.5" : "gap-1")}>
-        <span className={cx("leading-snug", compact ? "text-xs" : "text-sm", done ? "text-white/70" : "text-white")}>
-          {m.title}<span className="sr-only">{done ? " (đã xong)" : " (chưa xong)"}</span>
-        </span>
-        {!claimed && m.target > 1 && (
-          <span className="flex items-center gap-2">
-            <span className={cx("flex-1 overflow-hidden rounded-full bg-white/10", compact ? "h-1" : "h-1.5")}>
-              <span className="block h-full rounded-full bg-journey-done" style={{ width: `${(m.count / m.target) * 100}%` }} />
-            </span>
-            <span className={cx("text-white/60 tabular-nums", compact ? "text-[11px]" : "text-xs")}>{fmtInt(m.count)}/{fmtInt(m.target)}</span>
-          </span>
-        )}
-        {showLink && !done && (
-          <Link href={m.href} className="w-fit text-xs font-semibold text-journey-gold underline-offset-2 hover:underline">{m.action}</Link>
-        )}
-      </div>
-    </li>
-  );
-}
-
-/** Nút cuối của panel và ngăn kéo: Nhận thưởng, Đã nhận thưởng, hoặc đi tới nhiệm vụ đầu tiên chưa xong
- *  ("Bắt đầu ngay" khi chưa làm nhiệm vụ nào, "Tiếp tục nhiệm vụ" khi đã làm một phần). */
-function StageAction({ stage, onClaim, claiming, compact = false }: { stage: JourneyStage; onClaim: () => void; claiming: boolean; compact?: boolean }) {
-  const next = stage.missions.find((m) => !m.done);
-  const h = compact ? "h-10 shrink-0" : "h-11";
-  if (stage.claimable)
-    return (
-      <button type="button" onClick={onClaim} disabled={claiming}
-        className={cx(h, "w-full cursor-pointer rounded-xl bg-journey-gold px-4 text-sm font-bold text-brand-on transition hover:brightness-110 disabled:cursor-progress disabled:opacity-60")}>
-        {claiming ? "Đang nhận…" : `Nhận thưởng +${fmtInt(stage.xp)} XP, +${fmtInt(stage.gems)} Ngọc`}
-      </button>
-    );
-  if (stage.claimed)
-    return (
-      <p className={cx(h, "m-0 flex items-center justify-center gap-2 rounded-xl border border-journey-done/40 text-sm font-semibold text-journey-done")}>
-        <Check aria-hidden="true" className="size-4" strokeWidth={3} />Đã nhận thưởng{stage.claimed_at ? ` ngày ${fmtDate(stage.claimed_at)}` : ""}
-      </p>
-    );
-  if (!next || stage.status === "locked") return null;
-  return (
-    <Link href={next.href}
-      className={cx(h, "flex items-center justify-center gap-2 rounded-xl bg-journey-done px-4 text-sm font-bold text-brand-on transition hover:brightness-110")}>
-      {stage.done_count === 0 ? "Bắt đầu ngay" : "Tiếp tục nhiệm vụ"} <ArrowRight aria-hidden="true" className="size-4" />
-    </Link>
-  );
-}
-
-/** Panel nhiệm vụ mở sẵn: kính mờ, nhiệm vụ của chặng đang làm và nút hành động ngay. Cao tối đa 340px: danh sách
- *  nhiệm vụ co lại (cuộn trong panel nếu thiếu chỗ), nút hành động luôn hiện trọn. */
-function QuestPanel({ stage, onClaim, claiming, error, onDetails, className }: {
-  stage: JourneyStage; onClaim: () => void; claiming: boolean; error: string | null; onDetails: (el: HTMLElement) => void; className?: string;
-}) {
-  const Icon = STAGE_ICONS[stage.number - 1];
-  return (
-    <section aria-labelledby={`quest-${stage.id}`}
-      className={cx("flex max-h-[340px] flex-col gap-2 rounded-2xl border border-journey-done/30 bg-brand-bg/85 p-3 text-white shadow-2xl shadow-black/50 backdrop-blur-md", className)}>
-      <div className="flex shrink-0 items-center gap-3">
-        <span className="grid size-9 flex-none place-items-center rounded-xl border border-journey-done/30 bg-journey-done/10 text-journey-done">
-          <Icon aria-hidden="true" className="size-5" strokeWidth={1.8} />
-        </span>
-        <div className="min-w-0 flex-1">
-          <p className="m-0 truncate text-[11px] font-semibold tracking-wide text-journey-gold uppercase">Nhiệm vụ hiện tại · Chặng {stage.number}</p>
-          <h2 id={`quest-${stage.id}`} className="m-0 truncate text-base leading-snug font-bold">{stage.title}</h2>
-        </div>
-        <button type="button" onClick={(e) => onDetails(e.currentTarget)}
-          className="flex-none cursor-pointer text-xs font-medium text-white/70 underline-offset-2 hover:text-white hover:underline">
-          Chi tiết<span className="sr-only"> chặng {stage.title}</span>
-        </button>
-      </div>
-      <ul className="m-0 flex min-h-0 list-none flex-col gap-1.5 overflow-y-auto p-0">
-        {stage.missions.map((m) => <MissionRow key={m.id} m={m} claimed={stage.claimed} showLink={false} compact />)}
-      </ul>
-      {error && <p className="m-0 shrink-0 text-xs text-neg" role="alert">{error}</p>}
-      <StageAction stage={stage} onClaim={onClaim} claiming={claiming} compact />
-    </section>
-  );
-}
-
-/** Ngăn kéo bên phải: mục tiêu, phần thưởng, nhiệm vụ con có link tới tính năng, nút Tiếp tục hoặc Nhận thưởng. */
-function StageDrawer({ stage, onClose, onClaim, claiming, error }: {
-  stage: JourneyStage; onClose: () => void; onClaim: () => void; claiming: boolean; error: string | null;
-}) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    closeRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  const Icon = STAGE_ICONS[stage.number - 1];
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end">
-      <button type="button" aria-label="Đóng" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-black/50 backdrop-blur-sm" />
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="journey-drawer-title"
-        className="relative flex h-full w-[min(26rem,100vw)] flex-col gap-5 overflow-y-auto border-l border-journey-done/30 bg-brand-bg/95 p-5 text-white shadow-2xl backdrop-blur-md sm:p-6"
-      >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <span className="grid size-11 flex-none place-items-center rounded-xl border border-journey-done/30 bg-journey-done/10 text-journey-done">
-              <Icon aria-hidden="true" className="size-6" strokeWidth={1.8} />
-            </span>
-            <div>
-              <p className="m-0 text-xs font-semibold tracking-wide text-white/60 uppercase">Chặng {stage.number} · {STATUS_LABEL[stage.status]}</p>
-              <h2 id="journey-drawer-title" className="m-0 text-lg leading-snug font-bold">{stage.title}</h2>
-            </div>
-          </div>
-          <button ref={closeRef} type="button" onClick={onClose} aria-label="Đóng chi tiết chặng"
-            className="grid size-9 flex-none cursor-pointer place-items-center rounded-lg text-white/70 hover:bg-white/10 hover:text-white">
-            <X aria-hidden="true" className="size-5" />
-          </button>
-        </div>
-        <p className="m-0 text-sm leading-relaxed text-white/80">{stage.goal}</p>
-        <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3">
-          <span className="text-sm text-white/70">Phần thưởng</span>
-          <Rewards stage={stage} className="text-sm" />
-        </div>
-        <div className="flex flex-col gap-2">
-          <h3 className="m-0 flex items-center justify-between text-sm font-semibold">
-            Nhiệm vụ
-            <span className="text-xs font-medium text-white/60 tabular-nums">{fmtInt(stage.done_count)}/{fmtInt(stage.missions.length)} xong</span>
-          </h3>
-          <ul className="m-0 flex list-none flex-col gap-2 p-0">
-            {stage.missions.map((m) => <MissionRow key={m.id} m={m} claimed={stage.claimed} showLink={stage.status !== "locked"} />)}
-          </ul>
-        </div>
-        <div className="mt-auto flex flex-col gap-2">
-          <p className="m-0 min-h-5 text-sm text-neg" role="alert">{error ?? ""}</p>
-          <StageAction stage={stage} onClaim={onClaim} claiming={claiming} />
-          <p className="m-0 text-center text-xs leading-relaxed text-white/50">
-            Sao và Ngọc ghi nhận quá trình học và thực hành, không đổi ra tiền và không phải lời khuyên đầu tư.
-          </p>
-        </div>
-      </section>
-    </div>
-  );
+/** Đường cong mềm qua các điểm: mỗi đoạn là Bézier bậc ba, hai điểm điều khiển ở giữa theo chiều dọc. */
+function curve(points: { x: number; y: number }[]): string {
+  if (points.length < 2) return "";
+  return points.slice(1).reduce((d, p, k) => {
+    const a = points[k];
+    const my = (a.y + p.y) / 2;
+    return `${d} C ${a.x} ${my}, ${p.x} ${my}, ${p.x} ${p.y}`;
+  }, `M ${points[0].x} ${points[0].y}`);
 }
 
 /** Chiều cao còn lại của màn hình cho trang (từ 1024px): cao cửa sổ trừ phần phía trên trang (menu hàng trên nếu có,
@@ -301,7 +79,7 @@ function useFitViewport(ref: RefObject<HTMLDivElement | null>) {
       const footer = content.querySelector(":scope > footer");
       const below = parseFloat(cs.paddingBottom) + (footer ? footer.getBoundingClientRect().height + parseFloat(cs.rowGap || "0") : 0);
       const top = el.getBoundingClientRect().top + window.scrollY;
-      el.style.setProperty("--journey-h", `${Math.max(420, Math.floor(window.innerHeight - top - below))}px`);
+      el.style.setProperty("--journey-h", `${Math.max(480, Math.floor(window.innerHeight - top - below))}px`);
     };
     fit();
     const ro = new ResizeObserver(fit);
@@ -311,103 +89,433 @@ function useFitViewport(ref: RefObject<HTMLDivElement | null>) {
   }, [ref]);
 }
 
-/** /hanh-trinh (#95): bản đồ kho báu 5 chặng (từ 768px), danh sách dọc trên điện thoại, panel nhiệm vụ mở sẵn
- *  (nổi góc dưới phải bản đồ từ 1024px, dưới bản đồ khi hẹp hơn), ngăn kéo chi tiết từng chặng.
- *  Từ 1024px trang vừa một màn hình: bản đồ giữ đúng 16:9 (để 5 thẻ chặng theo % luôn nằm trên 5 đảo), cỡ lớn nhất
- *  vừa cả bề ngang lẫn chiều cao còn lại (đơn vị container cqw, cqh), nằm giữa. */
+/* ---------- Đường mòn ---------- */
+
+/** Rương kho báu vẽ bằng SVG: vàng khi đã tới, xám khi còn khóa; mở nắp khi đã nhận. */
+function ChestArt({ tone, open, className }: { tone: "gold" | "locked"; open: boolean; className?: string }) {
+  const face = tone === "gold" ? "fill-journey-gold" : "fill-journey-locked";
+  const deep = tone === "gold" ? "fill-journey-gold-deep" : "fill-journey-locked-deep";
+  return (
+    <svg viewBox="0 0 64 60" aria-hidden="true" className={className}>
+      {open ? (
+        <>
+          <path d="M8 22 L14 4 Q32 -2 50 4 L56 22 Z" className={deep} />
+          <rect x="8" y="22" width="48" height="8" className="fill-brand-bg" />
+          <path d="M22 26 l4 -6 l4 6 l-4 4 Z M34 26 l4 -6 l4 6 l-4 4 Z" className="fill-journey-done" />
+        </>
+      ) : (
+        <path d="M8 30 V20 Q8 8 32 8 Q56 8 56 20 V30 Z" className={face} />
+      )}
+      <rect x="6" y="28" width="52" height="28" rx="5" className={face} />
+      <rect x="6" y="28" width="52" height="5" className={deep} />
+      <rect x="15" y={open ? 28 : 9} width="6" height={open ? 28 : 47} className={deep} />
+      <rect x="43" y={open ? 28 : 9} width="6" height={open ? 28 : 47} className={deep} />
+      <rect x="26" y="26" width="12" height="13" rx="2.5" className={deep} />
+      <circle cx="32" cy="31.5" r="2" className="fill-brand-bg" />
+      <rect x="31" y="32" width="2" height="4" className="fill-brand-bg" />
+    </svg>
+  );
+}
+
+/** Vòng tiến độ quanh nút chặng đang làm: tỷ lệ nhiệm vụ đã xong. */
+function ProgressRing({ done, total }: { done: number; total: number }) {
+  const r = 45;
+  const len = 2 * Math.PI * r;
+  return (
+    <svg viewBox="0 0 100 100" aria-hidden="true" className="pointer-events-none absolute top-1/2 left-1/2 size-[100px] -translate-x-1/2 -translate-y-1/2 -rotate-90">
+      <circle cx="50" cy="50" r={r} fill="none" strokeWidth="7" className="stroke-journey-path" />
+      <circle cx="50" cy="50" r={r} fill="none" strokeWidth="7" strokeLinecap="round" className="stroke-journey-done transition-[stroke-dasharray] duration-500"
+        strokeDasharray={`${total ? (done / total) * len : 0} ${len}`} />
+    </svg>
+  );
+}
+
+/** Bong bóng nhún nhảy phía trên nút (Bắt đầu, Tiếp tục, Nhận thưởng, Mở rương). */
+function Bubble({ children, tone = "done" }: { children: ReactNode; tone?: "done" | "gold" }) {
+  return (
+    <span className="pointer-events-none absolute bottom-full left-1/2 mb-4 -translate-x-1/2 motion-safe:animate-journey-bob">
+      <span className={cx("relative block rounded-xl border-2 bg-brand-bg px-3 py-1 text-xs font-extrabold tracking-wide whitespace-nowrap uppercase shadow-lg",
+        tone === "gold" ? "border-journey-gold text-journey-gold" : "border-journey-done text-journey-done")}>
+        {children}
+        <span className={cx("absolute top-full left-1/2 size-2.5 -translate-x-1/2 -translate-y-1.5 rotate-45 border-r-2 border-b-2 bg-brand-bg",
+          tone === "gold" ? "border-journey-gold" : "border-journey-done")} />
+      </span>
+    </span>
+  );
+}
+
+/** Lớp nút 3D: đế dày phía dưới, lún xuống khi bấm. */
+const PRESS = "transition-[translate,border-width] duration-75 active:translate-y-[4px] active:border-b-[2px]";
+
+function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean; onSelect: (id: string, el: HTMLElement) => void }) {
+  const ring = selected ? "outline-4 outline-offset-4 outline-white/35" : "outline-none focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white/60";
+
+  if (item.kind === "stage") {
+    const s = item.stage;
+    const Icon = STAGE_ICONS[s.number - 1] ?? BookOpen;
+    const tone = s.claimable ? "bg-journey-gold border-journey-gold-deep text-brand-on"
+      : s.status === "locked" ? "bg-journey-locked border-journey-locked-deep text-journey-locked-fg"
+        : "bg-journey-done border-journey-done-deep text-white";
+    const bubble = s.claimable ? <Bubble tone="gold">Nhận thưởng</Bubble>
+      : s.status === "current" ? <Bubble>{s.done_count === 0 ? "Bắt đầu" : "Tiếp tục"}</Bubble> : null;
+    return (
+      <>
+        <span className="relative grid size-[72px] place-items-center">
+          {s.status === "current" && <ProgressRing done={s.done_count} total={s.missions.length} />}
+          {bubble}
+          <button type="button" onClick={(e) => onSelect(s.id, e.currentTarget)} aria-pressed={selected}
+            aria-label={`Chặng ${s.number}: ${s.title}, ${STATUS_LABEL[s.status].toLowerCase()}`}
+            className={cx("relative grid size-[72px] cursor-pointer place-items-center rounded-full border-b-[6px] shadow-lg shadow-black/40", PRESS, tone, ring)}>
+            {s.status === "done" && !s.claimable ? <Check aria-hidden="true" className="size-9" strokeWidth={3.5} />
+              : s.claimable ? <Gift aria-hidden="true" className="size-8" strokeWidth={2.4} />
+                : <Icon aria-hidden="true" className="size-8" strokeWidth={2.2} />}
+            {s.status === "locked" && (
+              <span className="absolute -right-1 -bottom-1 grid size-6 place-items-center rounded-full border-2 border-brand-bg bg-journey-locked-deep">
+                <Lock aria-hidden="true" className="size-3 text-journey-locked-fg" strokeWidth={2.6} />
+              </span>
+            )}
+          </button>
+        </span>
+        <span className={cx("max-w-40 rounded-md bg-brand-bg/85 px-1.5 py-0.5 text-center text-xs leading-tight font-bold", s.status === "current" ? "mt-5" : "mt-2", s.status === "locked" ? "text-journey-locked-fg" : "text-white")}>
+          {s.number}. {s.title}
+        </span>
+        {s.status === "current" && (
+          <span className="rounded-md bg-brand-bg/85 px-1.5 text-[11px] text-white/60 tabular-nums">{fmtInt(s.done_count)}/{fmtInt(s.missions.length)} nhiệm vụ</span>
+        )}
+      </>
+    );
+  }
+
+  const goal = item.kind === "goal";
+  const open = goal ? item.stage.claimed : item.chest.claimed;
+  const ready = goal ? item.stage.claimable : item.chest.claimable;
+  const tone = goal || ready || open ? "gold" : "locked";
+  const xp = goal ? item.stage.xp : item.chest.xp;
+  const gems = goal ? item.stage.gems : item.chest.gems;
+  const title = goal ? "Rương đích" : item.chest.title;
+  return (
+    <>
+      <span className={cx("relative grid place-items-center", goal ? "size-24" : "size-16")}>
+        {goal && !open && <span aria-hidden="true" className="absolute -inset-4 rounded-full bg-journey-gold/40 blur-xl motion-safe:animate-journey-glow" />}
+        {ready && <Bubble tone="gold">Mở rương</Bubble>}
+        <button type="button" onClick={(e) => onSelect(item.id, e.currentTarget)} aria-pressed={selected}
+          aria-label={`${title}: ${ready ? "mở được" : open ? "đã mở" : "chưa mở khóa"}`}
+          className={cx("relative cursor-pointer rounded-2xl transition-transform duration-75 hover:scale-105 active:translate-y-[3px]", ring,
+            ready && "motion-safe:animate-journey-wiggle")}>
+          <ChestArt tone={tone} open={open} className={cx("drop-shadow-[0_6px_0_rgb(0_0_0/0.35)]", goal ? "size-24" : "size-16", open && "opacity-70")} />
+        </button>
+      </span>
+      <span className={cx("mt-1.5 rounded-md bg-brand-bg/85 px-1.5 text-xs font-bold", tone === "gold" ? "text-journey-gold" : "text-journey-locked-fg")}>{title}</span>
+      <span className="flex items-center gap-2 rounded-md bg-brand-bg/85 px-1.5 text-[11px] text-white/60 tabular-nums">
+        {xp > 0 && <span>+{fmtInt(xp)} XP</span>}
+        {gems > 0 && <span>+{fmtInt(gems)} Ngọc</span>}
+      </span>
+    </>
+  );
+}
+
+function WindingPath({ items, selected, onSelect, nodeRefs }: {
+  items: Item[]; selected: string; onSelect: (id: string, el: HTMLElement) => void;
+  nodeRefs: RefObject<Map<string, HTMLDivElement>>;
+}) {
+  const points = items.map((_, i) => point(i));
+  let last = 0;                                       // mục xa nhất đã tới: đoạn tới đó sáng màu
+  items.forEach((it, i) => { if (reached(it)) last = i; });
+  return (
+    // Rộng tối đa PATH_W, co theo khung trên điện thoại: tọa độ ngang tính theo %, SVG giãn ngang (nét giữ nguyên độ dày)
+    <div className="relative mx-auto w-full shrink-0" style={{ maxWidth: PATH_W, height: PATH_H }}>
+      <svg viewBox={`0 0 ${PATH_W} ${PATH_H}`} preserveAspectRatio="none" aria-hidden="true" className="absolute inset-0 size-full overflow-visible">
+        <path d={curve(points.slice(last))} fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray="14 14" vectorEffect="non-scaling-stroke" className="stroke-journey-path" />
+        <path d={curve(points.slice(0, last + 1))} fill="none" strokeWidth="10" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-journey-done" />
+      </svg>
+      {items.map((it, i) => {
+        const p = points[i];
+        const half = it.kind === "goal" ? 48 : it.kind === "chest" ? 32 : 36;
+        return (
+          <div key={it.id} ref={(el) => { if (el) nodeRefs.current.set(it.id, el); else nodeRefs.current.delete(it.id); }}
+            className={cx("absolute flex -translate-x-1/2 flex-col items-center", it.id === selected ? "z-20" : "z-10")}
+            style={{ left: `${(p.x / PATH_W) * 100}%`, top: p.y - half }}>
+            <PathNode item={it} selected={it.id === selected} onSelect={onSelect} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ---------- Bảng trạng thái, nhiệm vụ ---------- */
+
+function TopStats({ data }: { data: Journey }) {
+  const pill = "flex h-10 items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 text-sm font-bold tabular-nums";
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span className={pill} title="Chuỗi ngày học liên tục: học xong bài hoặc làm quiz mỗi ngày">
+        <Flame aria-hidden="true" className="size-4 text-journey-gold" fill="currentColor" />
+        {fmtInt(data.streak)} ngày<span className="sr-only"> học liên tục</span>
+      </span>
+      <span className={pill} title="Sao kinh nghiệm đã nhận">
+        <Star aria-hidden="true" className="size-4 text-journey-gold" fill="currentColor" />{fmtInt(data.xp)} XP
+      </span>
+      <Link href={GEM_SHOP_HREF} title="Cửa hàng Ngọc"
+        className={cx(pill, "group border-journey-done/40 text-journey-done transition hover:border-journey-done hover:bg-journey-done/15")}>
+        <Gem aria-hidden="true" className="size-4" />{fmtInt(data.gems)} Ngọc
+        <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+    </div>
+  );
+}
+
+function ChapterBanner({ data }: { data: Journey }) {
+  const done = data.stages.filter((s) => s.status === "done").length;
+  const total = data.stages.length;
+  return (
+    <div className="rounded-2xl border border-journey-done/30 bg-journey-done/15 px-4 py-3 backdrop-blur-md">
+      <h1 className="m-0 flex items-center gap-1.5 text-xs font-semibold text-white/70">
+        <Compass aria-hidden="true" className="size-4 text-journey-done" />Hành trình đầu tư
+      </h1>
+      <p className="m-0 mt-1 text-base font-extrabold tracking-wide text-journey-done uppercase">Chương 1: Khởi đầu vững chắc</p>
+      <div className="mt-2 flex items-center gap-3">
+        <span role="progressbar" aria-label="Số chặng đã hoàn thành" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done}
+          className="h-2.5 flex-1 overflow-hidden rounded-full bg-journey-path">
+          <span className="block h-full rounded-full bg-journey-done transition-[width] duration-500" style={{ width: `${(done / total) * 100}%` }} />
+        </span>
+        <span className="text-xs font-bold text-white/80 tabular-nums">{fmtInt(done)}/{fmtInt(total)} chặng</span>
+      </div>
+    </div>
+  );
+}
+
+function Rewards({ xp, gems }: { xp: number; gems: number }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {xp > 0 && (
+        <span className="flex items-center gap-1 rounded-lg bg-journey-gold/15 px-2.5 py-1 text-sm font-bold text-journey-gold tabular-nums">
+          <Star aria-hidden="true" className="size-4" fill="currentColor" />+{fmtInt(xp)} XP
+        </span>
+      )}
+      {gems > 0 && (
+        <span className="flex items-center gap-1 rounded-lg bg-journey-done/15 px-2.5 py-1 text-sm font-bold text-journey-done tabular-nums">
+          <Gem aria-hidden="true" className="size-4" />+{fmtInt(gems)} Ngọc
+        </span>
+      )}
+    </div>
+  );
+}
+
+/** Nút CTA 3D ở đáy thẻ: xanh ngọc (Tiếp tục), vàng (Nhận thưởng, Mở rương), xám (khóa, đã nhận). */
+function Cta({ tone, href, onClick, disabled, children }: {
+  tone: "done" | "gold" | "locked"; href?: string; onClick?: () => void; disabled?: boolean; children: ReactNode;
+}) {
+  const cls = cx("flex h-14 w-full shrink-0 items-center justify-center gap-2 rounded-2xl border-b-[5px] px-4 text-sm font-extrabold tracking-wide uppercase",
+    tone === "done" && "border-journey-done-deep bg-journey-done text-brand-on hover:brightness-110",
+    tone === "gold" && "border-journey-gold-deep bg-journey-gold text-brand-on hover:brightness-110",
+    tone === "locked" && "cursor-not-allowed border-journey-locked-deep bg-journey-locked text-journey-locked-fg",
+    tone !== "locked" && cx("cursor-pointer", PRESS), "disabled:cursor-progress disabled:opacity-70");
+  if (href) return <Link href={href} className={cls}>{children}</Link>;
+  return <button type="button" onClick={tone === "locked" ? undefined : onClick} disabled={disabled} aria-disabled={tone === "locked"} className={cls}>{children}</button>;
+}
+
+function StageBody({ stage }: { stage: JourneyStage }) {
+  const open = stage.status === "current";
+  return (
+    <ol className="m-0 flex min-h-0 list-none flex-col gap-2 overflow-y-auto p-0">
+      {stage.missions.map((m, i) => {
+        const done = m.done || stage.claimed;
+        return (
+          <li key={m.id} className={cx("flex items-start gap-3 rounded-xl border px-3 py-2.5",
+            done ? "border-journey-done/30 bg-journey-done/10" : "border-white/10 bg-white/5")}>
+            {done
+              ? <CircleCheck aria-hidden="true" className="mt-0.5 size-5 flex-none text-journey-done" />
+              : <span aria-hidden="true" className="mt-0.5 size-5 flex-none rounded-full border-2 border-journey-path" />}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className={cx("text-sm leading-snug", done ? "text-white/70" : stage.status === "locked" ? "text-white/55" : "text-white")}>
+                {i + 1}. {m.title}
+                {m.target > 1 && <span className="text-white/60 tabular-nums"> ({fmtInt(done ? m.target : m.count)}/{fmtInt(m.target)})</span>}
+                <span className="sr-only">{done ? ", đã xong" : ", chưa xong"}</span>
+              </span>
+              {m.target > 1 && !done && (
+                <span className="h-1.5 overflow-hidden rounded-full bg-journey-path">
+                  <span className="block h-full rounded-full bg-journey-done" style={{ width: `${(m.count / m.target) * 100}%` }} />
+                </span>
+              )}
+            </div>
+            {open && !done && (
+              <Link href={m.href} className="mt-0.5 flex flex-none items-center gap-0.5 text-xs font-semibold text-journey-done hover:underline">
+                {m.action}<ArrowRight aria-hidden="true" className="size-3.5" />
+              </Link>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Thẻ chi tiết mục đang chọn trên đường mòn: chặng (nhiệm vụ con) hoặc rương (điều kiện mở). */
+function DetailCard({ item, data, claiming, error, onClaim }: {
+  item: Item; data: Journey; claiming: boolean; error: string | null; onClaim: (item: Item) => void;
+}) {
+  const total = data.stages.length;
+  let head: { eyebrow: string; title: string; text: string; xp: number; gems: number; status: string; icon: ReactNode };
+  let cta: ReactNode;
+  let body: ReactNode = null;
+
+  if (item.kind === "stage") {
+    const s = item.stage;
+    const Icon = STAGE_ICONS[s.number - 1] ?? BookOpen;
+    const next = s.missions.find((m) => !m.done);
+    head = { eyebrow: `Chặng ${s.number}/${total}`, title: s.title, text: s.goal, xp: s.xp, gems: s.gems, status: STATUS_LABEL[s.status],
+      icon: <Icon aria-hidden="true" className="size-6" /> };
+    body = <StageBody stage={s} />;
+    cta = s.status === "locked" ? <Cta tone="locked"><Lock aria-hidden="true" className="size-4" />Hoàn thành chặng trước để mở</Cta>
+      : s.claimable ? <Cta tone="gold" onClick={() => onClaim(item)} disabled={claiming}><Gift aria-hidden="true" className="size-5" />{claiming ? "Đang nhận…" : "Nhận thưởng"}</Cta>
+        : s.claimed ? <Cta tone="locked"><Check aria-hidden="true" className="size-5" />Đã nhận thưởng</Cta>
+          : <Cta tone="done" href={next?.href ?? "/khoa-hoc"}>Tiếp tục nhiệm vụ<ArrowRight aria-hidden="true" className="size-5" /></Cta>;
+  } else {
+    const goal = item.kind === "goal";
+    const after = goal ? item.stage : data.stages.find((s) => s.id === item.chest.after);
+    const ready = goal ? item.stage.claimable : item.chest.claimable;
+    const open = goal ? item.stage.claimed : item.chest.claimed;
+    const n = after?.number ?? total;
+    head = {
+      eyebrow: goal ? "Đích đến" : "Rương kho báu", title: goal ? "Rương đích" : item.chest.title,
+      text: goal ? `Phần thưởng lớn nhất của hành trình: mở khi hoàn thành chặng ${n} ${after?.title ?? ""}.`
+        : `Phần thưởng thêm giữa đường: mở khi hoàn thành chặng ${n} ${after?.title ?? ""}, không cần nhận thưởng chặng trước.`,
+      xp: goal ? item.stage.xp : item.chest.xp, gems: goal ? item.stage.gems : item.chest.gems,
+      status: open ? "Đã mở" : ready ? "Mở được" : "Đang khóa",
+      icon: <ChestArt tone={ready || open || goal ? "gold" : "locked"} open={open} className="size-7" />,
+    };
+    cta = ready ? <Cta tone="gold" onClick={() => onClaim(item)} disabled={claiming}>{claiming ? "Đang mở…" : goal ? "Mở rương đích" : "Mở rương"}</Cta>
+      : open ? <Cta tone="locked"><Check aria-hidden="true" className="size-5" />Đã mở rương</Cta>
+        : <Cta tone="locked"><Lock aria-hidden="true" className="size-4" />Hoàn thành chặng {n} để mở</Cta>;
+  }
+
+  return (
+    <section aria-label={head.title} className="flex min-h-0 flex-1 flex-col gap-3 rounded-2xl border border-white/10 bg-white/[0.04] p-4">
+      <div className="flex shrink-0 items-start gap-3">
+        <span className="grid size-12 flex-none place-items-center rounded-2xl border border-journey-done/30 bg-journey-done/10 text-journey-done">{head.icon}</span>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <p className="m-0 flex flex-wrap items-center gap-x-2 text-xs font-bold tracking-wide text-white/60 uppercase">
+            {head.eyebrow}<span aria-hidden="true">·</span><span className="text-journey-done normal-case">{head.status}</span>
+          </p>
+          <h2 className="m-0 text-xl leading-tight font-extrabold">{head.title}</h2>
+        </div>
+      </div>
+      <p className="m-0 shrink-0 text-sm leading-relaxed text-white/75">{head.text}</p>
+      <div className="shrink-0"><Rewards xp={head.xp} gems={head.gems} /></div>
+      {body}
+      <div className="flex-1" />
+      {error && <p className="m-0 shrink-0 text-xs text-neg" role="alert">{error}</p>}
+      {cta}
+    </section>
+  );
+}
+
+const FOOTNOTE = "Sao kinh nghiệm (XP) và Ngọc chỉ để ghi nhận quá trình học và thực hành, không đổi ra tiền. Phần thưởng không tính theo lãi lỗ.";
+
+/** Bottom sheet trên màn hình hẹp (dưới 1024px): bấm một nút trên đường mòn thì hiện thẻ chi tiết ngay tại chỗ. */
+function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void }) {
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (closeRef.current?.offsetParent) closeRef.current.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="fixed inset-0 z-50 lg:hidden">
+      <button type="button" aria-label="Đóng" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-black/60" />
+      <div role="dialog" aria-modal="true" aria-label="Chi tiết chặng"
+        className="absolute inset-x-0 bottom-0 flex max-h-[85dvh] flex-col gap-3 rounded-t-3xl border-t border-white/10 bg-brand-bg p-4 pb-[max(1rem,env(safe-area-inset-bottom))] text-white shadow-2xl">
+        <div className="relative flex h-6 shrink-0 items-center justify-center">
+          <span aria-hidden="true" className="h-1.5 w-12 rounded-full bg-white/20" />
+          <button ref={closeRef} type="button" onClick={onClose} aria-label="Đóng"
+            className="absolute -top-1 right-0 grid size-9 cursor-pointer place-items-center rounded-full text-white/70 hover:bg-white/10">
+            <X aria-hidden="true" className="size-5" />
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">{children}</div>
+      </div>
+    </div>
+  );
+}
+
+/** /hanh-trinh (#95): đường mòn nút tròn 3D hình chữ S (5 chặng, rương giữa, rương đích) và thẻ chi tiết mục đang chọn.
+ *  Từ 1024px: hai cột 60/40 vừa một màn hình, cột trái cuộn dọc đường mòn, cột phải cố định (chỉ số, thẻ nhiệm vụ, CTA).
+ *  Hẹp hơn: đường mòn ở giữa, trang cuộn bình thường, bấm một nút thì bật bottom sheet. */
 export function JourneyView({ initial }: { initial: Journey }) {
   const [data, setData] = useState(initial);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [hintId, setHintId] = useState<string | null>(null);
+  const items = pathItems(data);
+  const [selected, setSelected] = useState(() => focusId(pathItems(initial)));
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [claiming, setClaiming] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
-  const opener = useRef<HTMLElement | null>(null);
   const toastSeq = useRef(0);   // id mới cho mỗi thông báo để Toast hiện lại
   const root = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const nodeRefs = useRef(new Map<string, HTMLDivElement>());
+  const opener = useRef<HTMLElement | null>(null);
+  const firstSelected = useRef(selected);
   useFitViewport(root);
-  const open = data.stages.find((s) => s.id === openId) ?? null;
-  const focus = focusStage(data);
+  const item = items.find((it) => it.id === selected) ?? items[0];
 
+  // Từ 1024px (cột trái tự cuộn): mở trang thì cuộn sẵn để mục đang chọn nằm giữa cột
   useEffect(() => {
-    if (!hintId) return;
-    const t = setTimeout(() => setHintId(null), 2500);
-    return () => clearTimeout(t);
-  }, [hintId]);
+    const box = scroller.current;
+    const node = nodeRefs.current.get(firstSelected.current);
+    if (!box || !node || box.scrollHeight <= box.clientHeight) return;
+    const offset = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTop = Math.max(0, offset - box.clientHeight / 2);
+  }, []);
 
-  const openStage = useCallback((s: JourneyStage, el: HTMLElement) => {
-    if (s.status === "locked") { setHintId(s.id); return; }
+  const select = (id: string, el: HTMLElement) => {
     opener.current = el;
+    setSelected(id);
     setError(null);
-    setOpenId(s.id);
-  }, []);
-  const onClose = useCallback(() => {
-    setOpenId(null);
+    setSheetOpen(true);                      // chỉ hiện dưới 1024px (lg:hidden)
+  };
+  const closeSheet = () => {
+    setSheetOpen(false);
     opener.current?.focus();
-  }, []);
-  const claim = async (stage: JourneyStage) => {
+  };
+  const claim = async (it: Item) => {
+    const id = it.kind === "goal" ? it.stage.id : it.id;
     setClaiming(true);
     setError(null);
     try {
-      setData(await claimJourneyStage(stage.id));
-      setToast({ id: ++toastSeq.current, text: `Đã nhận +${fmtInt(stage.xp)} Sao kinh nghiệm và +${fmtInt(stage.gems)} Ngọc ở chặng ${stage.title}.` });
+      setData(await claimJourneyStage(id));
+      const text = it.kind === "stage" ? `Đã nhận +${fmtInt(it.stage.xp)} XP và +${fmtInt(it.stage.gems)} Ngọc ở chặng ${it.stage.title}.`
+        : it.kind === "goal" ? `Đã mở rương đích: +${fmtInt(it.stage.xp)} XP và +${fmtInt(it.stage.gems)} Ngọc.`
+          : `Đã mở ${it.chest.title.toLowerCase()}: +${fmtInt(it.chest.gems)} Ngọc.`;
+      setToast({ id: ++toastSeq.current, text });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không nhận được thưởng. Thử lại sau.");
     } finally {
       setClaiming(false);
     }
   };
-  const quest = (className: string) => (
-    <QuestPanel stage={focus} onClaim={() => claim(focus)} claiming={claiming} error={open ? null : error}
-      onDetails={(el) => openStage(focus, el)} className={className} />
-  );
+  const card = <DetailCard item={item} data={data} claiming={claiming} error={error} onClaim={claim} />;
 
   return (
     // Giá trị đầu (trước khi đo) ứng với dock bên trái: 100dvh − lề trên 24 − lề dưới 32 − footer 45 − khoảng cách 20
-    <div ref={root} className="flex flex-col gap-4 [--journey-h:calc(100dvh-121px)] sm:gap-5 lg:h-(--journey-h) lg:overflow-hidden">
-      {/* Từ 768px: bản đồ 16:9, tiêu đề, tiến độ và phần thưởng nổi trên bản đồ. Từ 1024px khung ngoài là container
-          theo cả hai chiều để bản đồ tính cỡ theo chỗ còn lại */}
-      <div className="max-md:hidden lg:min-h-0 lg:flex-1 lg:[container-type:size]">
-      <div className="relative mx-auto aspect-video w-full overflow-hidden rounded-2xl border border-white/10 bg-brand-bg shadow-2xl shadow-black/40 lg:w-[min(100cqw,calc(100cqh*16/9))]">
-        <Image src={MAP_SRC} alt="" fill priority sizes="(min-width: 1280px) 80vw, 100vw" className="object-cover" />
-        {/* Dải tối ở mép trên để chữ tiêu đề, tiến độ đọc rõ trên ảnh */}
-        <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[28%] bg-linear-to-b from-brand-bg/85 to-transparent" />
-        <div className="absolute top-[3%] left-[2.5%] z-10 max-w-[45%]"><Title /></div>
-        <div className="absolute top-[3.5%] right-[2%] z-10 max-w-[52%]"><Stats data={data} /></div>
-        {data.stages.map((s, i) => {
-          const p = STATIONS[i];
-          return (
-            <div key={s.id} className={cx("absolute", hintId === s.id ? "z-30" : s.status === "current" ? "z-20" : "z-10")}
-              style={{ left: `${p.x}%`, top: `${p.y}%`, transform: `translateX(${p.shift})` }}>
-              <StationButton stage={s} onOpen={openStage} hint={hintId === s.id} />
-            </div>
-          );
-        })}
-        {quest("absolute right-6 bottom-5 z-30 w-[clamp(16rem,26%,20rem)] max-lg:hidden")}
-      </div>
+    <div ref={root}
+      className="overflow-hidden rounded-2xl border border-white/10 bg-brand-bg text-white shadow-2xl shadow-black/40 [--journey-h:calc(100dvh-121px)] lg:grid lg:h-(--journey-h) lg:grid-cols-[3fr_2fr]">
+      <div ref={scroller} className="no-scrollbar relative flex flex-col gap-5 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto"
+        style={{ backgroundImage: "radial-gradient(var(--color-journey-dot) 1.5px, transparent 1.5px)", backgroundSize: "22px 22px" }}>
+        <div className="lg:hidden"><TopStats data={data} /></div>
+        <div className="z-30 lg:sticky lg:top-0"><ChapterBanner data={data} /></div>
+        <WindingPath items={items} selected={selected} onSelect={select} nodeRefs={nodeRefs} />
+        <p className="m-0 text-center text-xs text-white/50 lg:hidden">{FOOTNOTE}</p>
       </div>
 
-      {/* Điện thoại: tiêu đề, tiến độ, danh sách dọc 5 chặng nối bằng nét đứt */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-white/10 bg-brand-bg p-4 md:hidden">
-        <Title />
-        <Stats data={data} />
-        <ol className="relative m-0 flex list-none flex-col gap-6 p-0 pt-4">
-          <span aria-hidden="true" className="absolute top-6 bottom-6 left-[19px] border-l-2 border-dashed border-journey-gold/50" />
-          {data.stages.map((s) => (
-            <li key={s.id} className="relative">
-              <StationButton stage={s} onOpen={openStage} hint={hintId === s.id} compact />
-            </li>
-          ))}
-        </ol>
-      </div>
+      <aside aria-label="Trạng thái và nhiệm vụ" className="flex min-h-0 flex-col gap-4 border-l border-white/10 p-5 max-lg:hidden">
+        <TopStats data={data} />
+        {card}
+        <p className="m-0 shrink-0 text-xs text-white/50">{FOOTNOTE}</p>
+      </aside>
 
-      {/* Dưới 1024px panel nhiệm vụ nằm dưới bản đồ; trang cuộn bình thường */}
-      {quest("lg:hidden")}
-
-      <p className="m-0 text-xs text-muted lg:hidden">
-        Hoàn thành nhiệm vụ của từng chặng để mở chặng tiếp theo. Sao kinh nghiệm và Ngọc chỉ ghi nhận quá trình, chưa đổi được ra tiền hay gói dịch vụ.
-      </p>
-      {open && <StageDrawer stage={open} onClose={onClose} onClaim={() => claim(open)} claiming={claiming} error={error} />}
+      {sheetOpen && <Sheet onClose={closeSheet}>{card}</Sheet>}
       <Toast toast={toast} />
     </div>
   );
