@@ -1046,6 +1046,15 @@ class PaperStore:
                           "WHERE a.user_key = ? AND a.contest_id IS NULL", (self.user,)).fetchone()
         return int(r[0]) if r else 0
 
+    def open_days(self, window_days: int, now: datetime) -> int:
+        """Số ngày khác nhau mở trang Đầu tư giả lập trong `window_days` ngày gần nhất (tính cả hôm nay).
+        Dùng cho điều kiện hiện lời mời Mở tài khoản thật (#87); mỗi ngày chỉ một dòng `open` nên mở nhiều lần vẫn là 1."""
+        since = (now.astimezone(TZ).date() - timedelta(days=window_days - 1)).isoformat()
+        with self._connect() as c:
+            r = c.execute("SELECT COUNT(DISTINCT day) FROM paper_events WHERE user_key = ? AND kind = 'open' AND day >= ?",
+                          (self.user, since)).fetchone()
+        return int(r[0]) if r else 0
+
     def held_symbols(self) -> list[str]:
         """Mã đang có trong ít nhất một tài khoản ảo đang mở (tập luyện hoặc giải)."""
         with self._connect() as c:

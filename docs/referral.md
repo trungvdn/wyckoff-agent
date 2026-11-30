@@ -28,6 +28,8 @@ Hoa hồng do mạng tiếp thị liên kết hoặc CTCK trả cho chủ hệ t
 | Chưa có tài khoản | Thẻ từng CTCK đối tác (xếp theo tên): tên, logo, một dòng mô tả do đối tác cung cấp, ghi chú "Đồng bộ danh mục được" với đối tác có API ứng dụng hỗ trợ (hiện chỉ DNSE), nút "Mở tài khoản tại …", dòng công bố hoa hồng |
 | Trước khi đầu tư thật | Danh sách ngắn: T+2, phí và thuế, giá trần sàn, rủi ro mất vốn; mỗi dòng dẫn tới bài học liên quan trong khóa học |
 
+**Chỉ hiện với người dùng đều đặn** (người dùng chốt 30/11/2026): người mới đăng ký không thấy lời mời ở bất kỳ chỗ nào dưới đây. Điều kiện (`referral.eligibility` trong `config/partners.yaml`, đọc lại khi file đổi): đủ **4 ngày khác nhau** mở trang Đầu tư giả lập trong **30 ngày** gần nhất (đếm từ `paper_events` loại `open`, mỗi ngày một dòng nên mở nhiều lần vẫn là 1) và ít nhất **1 lệnh khớp** ở tài khoản tập luyện (không tính giải đấu). Admin luôn thấy. API trả `eligible`; giao diện ẩn khi `eligible` false (`web/lib/referral.ts`). Route `/api/partners/go/*` không đổi.
+
 **Chỗ dẫn tới màn hình:**
 
 | Vị trí | Khi nào hiện |
@@ -92,7 +94,7 @@ Chưa làm: dòng ở trang giải đã kết thúc; logo chính thức của đ
 
 | Route | Việc |
 |---|---|
-| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `legal_name`, `description`, `syncs`, `brand`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `banner` (đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
+| `GET /api/partners` | Đã làm: đối tác đang bật (`code`, `name`, `legal_name`, `description`, `syncs`, `brand`, không có link), xếp theo tên; `connected` (đã kết nối DNSE); `can_connect` (chỉ admin: hiện phần kết nối, đồng bộ); `eligible` (đạt [điều kiện dùng đều đặn](#màn-hình-chuyển-sang-tài-khoản-thật) hoặc là admin); `banner` (chỉ khi `eligible`; đủ 20 lệnh đã khớp ở các tài khoản tập luyện, không tính giải đấu; chưa kết nối DNSE; chưa đóng trong 30 ngày) |
 | `GET /api/partners/go/{partner}?vi-tri=` | Đã làm: ghi lượt bấm, chuyển hướng 302 (`Cache-Control: no-store`) tới link đối tác có sub ID; đối tác tắt hoặc không có thì 404, `vi-tri` ngoài danh sách thì 422 |
 | `POST /api/partners/banner/dismiss` | Đã làm: đóng banner (204), ghi `referral_banner` |
 | `POST /api/partners/postback/{network}` | Công khai, có chữ ký: nhận kết quả chuyển đổi |
@@ -116,6 +118,7 @@ Người dùng chốt ngày 22/11/2026:
 | Mạng tiếp thị liên kết giai đoạn 0 | Cả Accesstrade và Adpia |
 | Thứ tự đối tác | Theo tên |
 | Khi nào nhắc | Banner sau 20 lệnh khớp ở tài khoản tập luyện |
+| Ai thấy lời mời (30/11/2026) | Chỉ người dùng đều đặn: 4 ngày mở trang trong 30 ngày và có ít nhất 1 lệnh khớp ở tài khoản tập luyện; người mới đăng ký không thấy. Ngưỡng ở config |
 | Bật link trước khi có kết luận pháp lý (#48) | Bật; tắt được bằng config nếu kết luận bất lợi |
 | SDK eKYC | Chưa nhúng; chỉ dùng link mở trang eKYC của CTCK (theo kế hoạch, người dùng không đổi) |
 | Đề xuất hộp Mở tài khoản thật, chỗ đặt nút (28/11/2026) | Duyệt bản gộp: giữ `config/partners.yaml` và chuyển hướng qua server thay cho biến `NEXT_PUBLIC_BROKER_REFERRAL_URL` và `POST /api/referrals/track`; hộp thay tạm màn hình riêng; mở từ menu trái (thẻ viền thường), hàng đầu và cuối trang Đầu tư giả lập; không đặt nút trong khóa học, không quảng cáo "eKYC 3 phút" |

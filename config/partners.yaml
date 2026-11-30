@@ -17,6 +17,12 @@
 
 referral:
   enabled: true
+  # Chỉ hiện lời mời với người đã dùng Đầu tư giả lập đều đặn (người mới đăng ký không thấy): đủ số ngày khác nhau mở
+  # trang trong cửa sổ ngày gần nhất và đủ số lệnh khớp ở tài khoản tập luyện. Admin luôn thấy.
+  eligibility:
+    min_active_days: 4
+    window_days: 30
+    min_filled_orders: 1
 
 partners:
   - code: dnse

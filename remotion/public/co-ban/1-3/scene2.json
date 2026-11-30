@@ -2,121 +2,121 @@
  {
   "text": "Câu",
   "startMs": 0,
-  "endMs": 240
+  "endMs": 199
  },
  {
   "text": "trả",
-  "startMs": 240,
-  "endMs": 479
+  "startMs": 199,
+  "endMs": 397
  },
  {
   "text": "lời",
-  "startMs": 479,
-  "endMs": 719
+  "startMs": 397,
+  "endMs": 596
  },
  {
   "text": "là",
-  "startMs": 719,
-  "endMs": 959
+  "startMs": 596,
+  "endMs": 794
  },
  {
   "text": "lợi",
-  "startMs": 959,
-  "endMs": 1198
+  "startMs": 1110,
+  "endMs": 1366
  },
  {
   "text": "thế",
-  "startMs": 1198,
-  "endMs": 1438
+  "startMs": 1366,
+  "endMs": 1622
  },
  {
   "text": "cạnh",
-  "startMs": 1438,
-  "endMs": 1677
+  "startMs": 1622,
+  "endMs": 1877
  },
  {
   "text": "tranh:",
-  "startMs": 1677,
-  "endMs": 1917
+  "startMs": 1877,
+  "endMs": 2133
  },
  {
   "text": "thứ",
-  "startMs": 2398,
-  "endMs": 2620
+  "startMs": 2464,
+  "endMs": 2684
  },
  {
   "text": "giúp",
-  "startMs": 2620,
-  "endMs": 2842
+  "startMs": 2684,
+  "endMs": 2904
  },
  {
   "text": "doanh",
-  "startMs": 2842,
-  "endMs": 3064
+  "startMs": 2904,
+  "endMs": 3124
  },
  {
   "text": "nghiệp",
-  "startMs": 3064,
-  "endMs": 3286
+  "startMs": 3124,
+  "endMs": 3344
  },
  {
   "text": "giữ",
-  "startMs": 3286,
-  "endMs": 3508
+  "startMs": 3344,
+  "endMs": 3564
  },
  {
   "text": "lợi",
-  "startMs": 3508,
-  "endMs": 3730
+  "startMs": 3564,
+  "endMs": 3784
  },
  {
   "text": "nhuận",
-  "startMs": 3730,
-  "endMs": 3952
+  "startMs": 3784,
+  "endMs": 4004
  },
  {
   "text": "cao",
-  "startMs": 3952,
-  "endMs": 4174
+  "startMs": 4004,
+  "endMs": 4224
  },
  {
   "text": "lâu",
-  "startMs": 4174,
-  "endMs": 4396
+  "startMs": 4224,
+  "endMs": 4444
  },
  {
   "text": "dài",
-  "startMs": 4396,
-  "endMs": 4618
+  "startMs": 4444,
+  "endMs": 4664
  },
  {
   "text": "mà",
-  "startMs": 4954,
-  "endMs": 5160
+  "startMs": 4664,
+  "endMs": 4885
  },
  {
   "text": "đối",
-  "startMs": 5160,
-  "endMs": 5365
+  "startMs": 4885,
+  "endMs": 5105
  },
  {
   "text": "thủ",
-  "startMs": 5365,
-  "endMs": 5570
+  "startMs": 5105,
+  "endMs": 5325
  },
  {
   "text": "khó",
-  "startMs": 5570,
-  "endMs": 5775
+  "startMs": 5325,
+  "endMs": 5545
  },
  {
   "text": "sao",
-  "startMs": 5775,
-  "endMs": 5981
+  "startMs": 5545,
+  "endMs": 5765
  },
  {
   "text": "chép.",
-  "startMs": 5981,
-  "endMs": 6186
+  "startMs": 5765,
+  "endMs": 5985
  }
 ]

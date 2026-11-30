@@ -24,6 +24,7 @@ import {
   Gauge,
   Gavel,
   HandCoins,
+  Handshake,
   HelpCircle,
   Home,
   Hourglass,
@@ -390,9 +391,16 @@ export const Bai13 = lessonComponent(
     ),
     scene5: ({ frames, cue }) => (
       <SceneShell kicker="Trong báo cáo" title={"Nhận ra\n[lợi thế]"}>
-        <Beats starts={[0, cue("Lợi nhuận cao chỉ", 9)]} frames={frames}>
+        <Beats starts={[0, cue("Lãi cao", 9)]} frames={frames}>
           <AnimatedUICard icon={FileSearch} iconTone="gain" label="Biên lợi nhuận và ROE" value="Cao, ổn định nhiều năm" valueTone="gain" valueSize={60} caption="Cao hơn mức trung bình của ngành" glowTone="gain" />
-          <AnimatedUICard icon={TriangleAlert} iconTone="loss" label="Lãi cao chỉ một năm" value="Thường là may mắn" valueTone="loss" valueSize={72} caption="Của chu kỳ, không phải lợi thế" glowTone="loss" />
+          <Column gap={18}>
+            <AnimatedUICard icon={HelpCircle} label="Lãi cao chỉ một năm" value="Chưa đủ để kết luận" valueTone="accent" valueSize={54} caption="Có thể đến từ nhiều yếu tố" glowTone="accent" style={{ padding: "24px 28px", gap: 8 }} />
+            <Row>
+              <AnimatedUICard icon={Handshake} label="Chuyển nhượng" delay={cue("chuyển nhượng", 14) - cue("Lãi cao", 9)} style={{ padding: "18px 10px", gap: 8 }} />
+              <AnimatedUICard icon={CalendarDays} label="Thời vụ" delay={cue("thời vụ", 16) - cue("Lãi cao", 9)} style={{ padding: "18px 10px", gap: 8 }} />
+              <AnimatedUICard icon={Activity} label="Chu kỳ" delay={cue("giá bán", 17) - cue("Lãi cao", 9)} style={{ padding: "18px 10px", gap: 8 }} />
+            </Row>
+          </Column>
         </Beats>
       </SceneShell>
     ),

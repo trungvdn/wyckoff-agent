@@ -1802,8 +1802,18 @@ def create_app(settings: Settings | None = None,
         user = current_user()
         connected = my_broker().link() is not None
         listed = [p.public() for p in partner_catalog.partners()]
-        return {"partners": listed, "connected": connected, "can_connect": access.allows(user, "broker"),
-                "banner": paper_banner(user, connected, bool(listed))}
+        can_connect = access.allows(user, "broker")
+        eligible = can_connect or partner_eligible(user)
+        return {"partners": listed, "connected": connected, "can_connect": can_connect, "eligible": eligible,
+                "banner": eligible and paper_banner(user, connected, bool(listed))}
+
+    def partner_eligible(user: str) -> bool:
+        """Đã dùng Đầu tư giả lập đều đặn (`Eligibility`: đủ ngày mở trang trong cửa sổ và có lệnh khớp ở tài khoản tập
+        luyện); người mới đăng ký chưa đạt nên không thấy lời mời."""
+        rule = partner_catalog.eligibility()
+        mine = papers.for_user(user)
+        return (mine.practice_filled_orders() >= rule.min_filled_orders
+                and mine.open_days(rule.window_days, datetime.now(tz)) >= rule.min_active_days)
 
     def paper_banner(user: str, connected: bool, listed: bool) -> bool:
         """Banner trên trang Đầu tư giả lập: đủ `BANNER_MIN_FILLED_ORDERS` lệnh khớp ở tài khoản tập luyện, chưa kết

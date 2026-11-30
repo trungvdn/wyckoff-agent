@@ -56,4 +56,4 @@ def test_doi_menu_len_hang_tren_cung(page: Page) -> None:
     expect(page.get_by_role("navigation", name="Trang").get_by_role("link", name="Hôm nay")).to_be_visible()
     page.get_by_role("button", name="Chuyển menu sang thanh bên trái").click()
     expect(page.locator("html")).not_to_have_attribute("data-dock", "top")
-    assert page.evaluate("localStorage.getItem('wyckoff_dock')") is None
+    assert page.evaluate("localStorage.getItem('wyckoff_dock')") == "expanded"

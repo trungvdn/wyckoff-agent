@@ -1,4 +1,4 @@
-// Bố cục menu từ 1280px (lựa chọn của người dùng, lưu ở localStorage của máy này):
+// Bố cục menu từ 1280px (lựa chọn của người dùng, lưu ở localStorage của máy này; chưa chọn thì mặc định thu gọn):
 // - "expanded": dock nổi bên trái rộng w-60;
 // - "collapsed": dock bên trái chỉ còn icon (w-16);
 // - "top": menu thành hàng trên cùng (logo, tìm nhanh, tài khoản; hàng dưới là các mục), nội dung rộng hết màn hình.
@@ -6,7 +6,7 @@
 // bị nháy. CSS dùng biến thể `dock-collapsed:`, `menu-side:`, `menu-top:` khai báo ở globals.css. Dưới 1280px menu luôn ở
 // trên cùng, lựa chọn này không đổi gì.
 export const DOCK_KEY = "wyckoff_dock";
-export const DOCK_SCRIPT = `(function(){try{var v=localStorage.getItem("${DOCK_KEY}");if(v==="collapsed"||v==="top")document.documentElement.setAttribute("data-dock",v)}catch(e){}})();`;
+export const DOCK_SCRIPT = `(function(){var v="collapsed";try{var s=localStorage.getItem("${DOCK_KEY}");if(s==="expanded"||s==="top")v=s}catch(e){}document.documentElement.setAttribute("data-dock",v)})();`;
 
 const DOCK_EVENT = "wyckoff:dock";
 
@@ -14,16 +14,13 @@ export type DockMode = "expanded" | "collapsed" | "top";
 
 export function getDockMode(): DockMode {
   const v = document.documentElement.getAttribute("data-dock");
-  return v === "collapsed" || v === "top" ? v : "expanded";
+  return v === "collapsed" || v === "top" ? v : "expanded";   // chưa có thuộc tính (script bị chặn): mở rộng
 }
 
 export function setDockMode(mode: DockMode) {
-  const d = document.documentElement;
-  if (mode === "expanded") d.removeAttribute("data-dock");
-  else d.setAttribute("data-dock", mode);
+  document.documentElement.setAttribute("data-dock", mode);
   try {
-    if (mode === "expanded") localStorage.removeItem(DOCK_KEY);
-    else localStorage.setItem(DOCK_KEY, mode);
+    localStorage.setItem(DOCK_KEY, mode);   // lưu cả "expanded": không có khóa nghĩa là chưa chọn, mặc định thu gọn
   } catch {
     // Trình duyệt chặn localStorage: chỉ giữ trong phiên này
   }
