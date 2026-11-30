@@ -652,6 +652,7 @@ Cụm 4 thẻ VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026
   Không có cả phiên trước thì hiện điểm tham chiếu màu vàng kèm "TC" và nét đứt; không có cả tham chiếu mới ghi "Chưa
   có dữ liệu trong phiên". Thẻ gọi lại 30 giây một lần trong phiên (server đệm 60 giây), 60 giây một lần trong
   08:30–09:00 để tự sang phiên mới lúc mở cửa.
+- **Chế độ Ngày** (30/11/2026): mỗi thẻ có công tắc Phút | Ngày, mặc định Phút. Ngày vẽ nến ngày OHLC của 60 phiên gần nhất từ `GET /api/market/indices-daily` (`dnse_ohlcv("INDEX")`, lùi 130 ngày lịch để đủ phiên, đệm 1 giờ dùng chung). Phiên hôm nay gộp từ nến phút đã đệm của cùng thẻ Phút, không gọi DNSE thêm. Tăng xanh, giảm đỏ, đứng vàng; cột KL phía dưới. Số trên thẻ vẫn là số phiên hôm nay ở cả hai chế độ. DNSE lỗi thì trả lịch sử cũ kèm `stale`.
 - **Luồng realtime** (30/11/2026, [broker-dnse.md](broker-dnse.md#chỉ-số-realtime)): máy chủ bật `WYCKOFF_REALTIME=1`
   thì trong phiên thẻ lấy điểm, +/-, Tổng KL, giá trị (số thật của sàn, không có `≈`) và số mã tăng, đứng, giảm, trần,
   sàn **trong phiên** từ kênh `market_index` của WebSocket DNSE (5 giây một lần); đường điểm là nến REST nối thêm nến
