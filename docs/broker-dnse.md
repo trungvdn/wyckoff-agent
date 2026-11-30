@@ -286,7 +286,9 @@ nhật ký chứng minh khi DNSE hỏi:
 3. **Hai lớp:** bắt buộc cho admin trước khi bật realtime trên Azure (#78).
 4. **Kết nối theo yêu cầu:** server chỉ mở WebSocket tới DNSE khi có phiên admin đang xem, đóng khi không còn ai xem.
 5. **Không lưu, không chia sẻ:** nến realtime không ghi vào `cache/`, database, không vào trình quét, cảnh báo hay trang
-   nào khác.
+   nào khác. Ngoại lệ do người dùng chọn ngày 30/11/2026: 4 chỉ số (VNINDEX, VN30, HNX30, HNX) trên thẻ chỉ số của Bảng
+   giá và trang Hôm nay hiện cho **mọi người dùng**, kể cả người chơi thử ([Chỉ số realtime](#chỉ-số-realtime)); người
+   dùng tự xác nhận điều khoản khóa market data của DNSE cho phép hiển thị lại. Nến cổ phiếu, Bước giá vẫn chỉ admin.
 6. **Nhật ký:** mỗi lần mở luồng realtime ghi tài khoản, giờ bắt đầu, giờ kết thúc, IP; cùng log của Cloudflare Access
    là bằng chứng chỉ chủ tài khoản dùng.
 
@@ -393,6 +395,28 @@ Azure: Key Vault, compose, Access, sau #78.
 
 **Đã chốt khi duyệt:** hỏi định kỳ 3 giây (chưa cần SSE); nút Trực tiếp mặc định bật; nghi giá đã điều chỉnh thì
 `held`, không vẽ nến.
+
+### Chỉ số realtime
+
+Thẻ chỉ số ở Bảng giá (docs/paper-trading.md#thẻ-chỉ-số) dùng hai kênh của cùng kết nối `RealtimeHub` (30/11/2026):
+
+- `market_index.{VNINDEX|VN30|HNX30|HNX}.json`, `symbols: []`: tin `T: "mi"` mỗi 5 giây. `valueIndexes` điểm,
+  `priorValueIndexes` tham chiếu, `highestValueIndexes` / `lowestValueIndexes` cao, thấp, `totalVolumeTraded` KL cổ
+  phiếu (= khớp lệnh `contauctAccTrdVol` + thỏa thuận `blkTrdAccTrdVol`), `grossTradeAmount` giá trị **tỷ đồng**,
+  `fluctuationUp/Down/SteadinessIssueCount` số mã tăng, giảm, đứng, `fluctuationUpper/LowerLimitIssueCount` trần, sàn
+  (VN30 không gửi hai trường này), giờ ở `transactTime` `{Seconds, Nanos}`.
+- `ohlc.1.json` với 4 mã chỉ số: tin `T: "b"`, `resolution: "1"`, `type: "INDEX"`, nến phút đang hình thành (`time` đầu
+  phút, `volume` KL trong phút tới lúc gửi), khoảng 1 tin mỗi giây; chỉ có phút hiện tại, không có phút đã qua.
+
+Thử ngày 30/11/2026 10:38 bằng khóa production (40 giây, 47 tin): VNINDEX 1.647,6, tham chiếu 1.653,9, KL 142.902.388,
+giá trị 2.959,92 tỷ, 116 tăng, 146 giảm, 59 đứng; nến phút REST `/price/ohlc` lúc đó chưa có nến nào của hôm nay.
+
+- Hub nghe khi có người xem thẻ trong giờ giao dịch: mỗi lần gọi `/api/market/indices-intraday` gia hạn
+  `INDEX_LEASE_SECONDS` (90 giây), hết hạn thì bỏ đăng ký. Chỉ chạy khi `WYCKOFF_REALTIME=1` và có khóa
+  `WYCKOFF_DNSE_MD_*`; tắt thì thẻ dùng nến phút REST như trước.
+- Tin giữ trong RAM (`index_ticks`, `index_minutes`), không ghi database. Server khởi động lại giữa phiên thì đường điểm
+  có khoảng trống từ nến REST cuối tới lúc nghe lại, tới khi REST bắt kịp; điểm, KL, giá trị đúng ngay vì là tổng cả ngày.
+- Route không ghi `realtime_sessions` (không theo tài khoản, như mọi số liệu thị trường công khai).
 
 ### Bật trên Azure
 

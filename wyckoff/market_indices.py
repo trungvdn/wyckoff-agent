@@ -7,6 +7,12 @@ HNXINDEX, mỗi thẻ có đường điểm trong phiên, cột khối lượng,
 - Độ rộng (tăng, trần, đứng, giảm, sàn) và giá trị giao dịch ước tính: đếm trên dòng của tab Bảng giá (`board()`, giá
   cuối phiên trong `cache/`), theo rổ của chỉ số. Giá trị = tổng đóng cửa × khối lượng, gần đúng vì giá đã điều chỉnh;
   DNSE không trả giá trị giao dịch của chỉ số. Chỉ có khi phiên của bảng giá trùng phiên của đường điểm.
+- Đầu phiên chỉ số nào chưa có nến hôm nay thì trả đường điểm, khối lượng, số của phiên liền trước kèm
+  `previous_session`, `points_day` (thẻ ghi "Phiên trước"); giá trị ước tính và độ rộng cũng của phiên đó.
+- Luồng realtime (khi máy chủ bật `WYCKOFF_REALTIME=1`, 30/11/2026): `RealtimeHub` nghe kênh `market_index` (5 giây
+  một lần) và nến phút `ohlc.1` của 4 chỉ số; có số hôm nay thì điểm, +/-, Tổng KL, giá trị (số thật, không ước tính)
+  và độ rộng trong phiên lấy từ luồng, đường điểm là REST nối thêm nến của luồng (`source: "realtime"`). Mọi người
+  dùng đều xem được (người dùng chọn 30/11/2026).
 - Đệm dùng chung cho mọi người dùng: trong phiên tải lại sau `TTL_S` giây, phiên đã đóng giữ tới phiên sau; DNSE lỗi thì
   trả số cũ kèm `stale`. Không có dữ liệu người dùng.
 """
@@ -45,6 +51,8 @@ INDICES = (
 
 MinuteFetch = Callable[[str, date], list[MinuteBar]]
 RefFetch = Callable[[str, date], float | None]
+# (mã DNSE, ngày) -> (ảnh chụp `market_index` hoặc None, nến phút của luồng): `RealtimeHub.index_live`
+LiveSource = Callable[[str, date], tuple[Any, list[MinuteBar]]]
 
 
 def session_day(now: datetime, holidays: Iterable[date] = ()) -> date:
@@ -137,16 +145,26 @@ class IndexIntraday:
         return _Entry(day, buckets(bars), ref, now, final and bool(bars))
 
     def series(self, now: datetime) -> tuple[date, dict[str, tuple[_Entry | None, bool]]]:
-        """(phiên, {chỉ số: (dữ liệu, cũ)}). Hôm nay chưa có nến nào (nghỉ lễ chưa ghi lịch) thì lùi về phiên trước."""
+        """(phiên, {chỉ số: (dữ liệu, cũ)}). Chỉ số nào hôm nay chưa có nến (đầu phiên: HOSE khớp từ 09:15 và nến phút
+        chỉ số của DNSE về trễ khoảng 20 phút; nghỉ lễ chưa ghi lịch) thì lùi riêng chỉ số đó về phiên liền trước
+        (`_Entry.day` khác phiên trả về); có nến hôm nay thì tự chuyển về hôm nay. Phiên đã đóng được đệm tới phiên sau
+        nên lùi chỉ tốn một lần gọi DNSE mỗi chỉ số mỗi ngày."""
         day = session_day(now, self.holidays)
+        today = now.astimezone(TZ).date()
+        out: dict[str, tuple[_Entry | None, bool]] = {}
         with self._lock:
-            out = {spec.id: self._get(spec, day, now) for spec in INDICES}
-            if day == now.astimezone(TZ).date() and all(not (e and e.points) for e, _ in out.values()):
-                prev = previous_trading_day(day, self.holidays)
-                back = {spec.id: self._get(spec, prev, now) for spec in INDICES}
-                if any(e and e.points for e, _ in back.values()):
-                    return prev, back
+            for spec in INDICES:
+                entry, stale = self._get(spec, day, now)
+                if day == today and not (entry and entry.points):
+                    back, back_stale = self._get(spec, previous_trading_day(day, self.holidays), now)
+                    if back and back.points:
+                        entry, stale = back, back_stale
+                out[spec.id] = (entry, stale)
         return day, out
+
+    def cached_ref(self, dnse: str, day: date) -> float | None:
+        """Tham chiếu đã đệm (không gọi DNSE), cho thẻ dựng từ luồng khi ảnh chụp `market_index` chưa về."""
+        return self._refs.get((dnse, day))
 
     def _get(self, spec: IndexSpec, day: date, now: datetime) -> tuple[_Entry | None, bool]:
         key = f"{spec.id}:{day.isoformat()}"
@@ -163,10 +181,48 @@ class IndexIntraday:
         return entry, False
 
 
+def _realtime_card(spec: IndexSpec, day: date, entry: _Entry | None, tick: Any, minutes: list[MinuteBar],
+                   rest_ref: float | None, live: bool) -> dict[str, Any]:
+    """Thẻ dựng từ luồng WebSocket (`tick`: `IndexTick` của wyckoff/realtime.py, có thể None khi mới có nến phút)."""
+    rest = entry.points if entry and entry.day == day else []    # REST lùi về phiên trước thì không ghép
+    points = merge_points(rest, buckets(minutes))
+    ref = (tick.prior if tick and tick.prior else None) or rest_ref
+    current = tick.value if tick else (points[-1]["close"] if points else None)
+    change = round(current - ref, 2) if current is not None and ref else None
+    counts = None
+    if tick is not None and tick.advances is not None and tick.declines is not None:
+        counts = {"advances": tick.advances, "ceilings": tick.ceilings or 0, "unchanged": tick.unchanged or 0,
+                  "declines": tick.declines, "floors": tick.floors or 0}
+    volume = tick.volume if tick and tick.volume is not None else (sum(p["volume"] for p in points) or None)
+    return {
+        "id": spec.id, "group": spec.group, "ref_index": ref, "current_index": current, "change": change,
+        "change_pct": round((current - ref) / ref * 100, 2) if change is not None and ref else None,
+        "total_volume": volume, "total_value": tick.value_vnd if tick else None, "value_estimated": False,
+        "breadth": counts or {k: 0 for k in ("advances", "ceilings", "unchanged", "declines", "floors")},
+        "breadth_session": day.isoformat() if counts else None, "breadth_basket": spec.basket,
+        "session_status": "live" if live else "closed", "stale": False, "source": "realtime",
+        "updated": tick.updated.astimezone(TZ).isoformat(timespec="seconds") if tick else None,
+        "points_day": day.isoformat(), "previous_session": False,
+        "points": [{"t": p["t"], "index": p["close"], "volume": p["volume"]} for p in points],
+    }
+
+
+def merge_points(rest: list[dict[str, Any]], stream: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Ghép điểm 5 phút của REST (trễ) và của luồng WebSocket (từ lúc bắt đầu nghe). Cùng khung: đóng cửa lấy của luồng
+    (mới hơn), khối lượng lấy số lớn hơn (luồng bắt đầu giữa khung thì thiếu phần đầu khung)."""
+    out = {p["t"]: dict(p) for p in rest}
+    for p in stream:
+        hit = out.get(p["t"])
+        out[p["t"]] = {**p, "volume": max(p["volume"], hit["volume"])} if hit else dict(p)
+    return [out[k] for k in sorted(out)]
+
+
 def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Mapping[str, Iterable[str]],
-                 now: datetime) -> dict[str, Any]:
+                 now: datetime, live_source: LiveSource | None = None) -> dict[str, Any]:
     """JSON cho `/api/market/indices-intraday`. `board`: kết quả `board()` (giá cuối phiên trong cache/); `baskets`: rổ
-    theo tên (`vn30`, `hnx30`)."""
+    theo tên (`vn30`, `hnx30`). `live_source(mã DNSE, ngày)`: ảnh chụp kênh `market_index` và nến phút `ohlc.1` của
+    luồng WebSocket DNSE (`RealtimeHub.index_live`); có số của hôm nay thì điểm, +/-, Tổng KL, giá trị (số thật của
+    sàn) và độ rộng (của cả rổ, trong phiên) lấy từ luồng, đường điểm là REST nối thêm nến của luồng."""
     day, data = intraday.series(now)
     rows = board.get("rows") or []
     board_session = board.get("session_day")
@@ -175,7 +231,14 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
     items = []
     for spec in INDICES:
         entry, stale = data[spec.id]
+        tick, minutes = live_source(spec.dnse, day) if live_source else (None, [])
+        if tick is not None or minutes:
+            items.append(_realtime_card(spec, day, entry, tick, minutes, intraday.cached_ref(spec.dnse, day), live))
+            continue
         points = entry.points if entry else []
+        # Đường điểm của phiên liền trước khi hôm nay chưa có nến: số trên thẻ là đóng cửa phiên đó (= TC hôm nay)
+        points_day = entry.day if entry and entry.points else day
+        previous = points_day != day
         ref = entry.ref if entry else None
         current = points[-1]["close"] if points else None
         change = round(current - ref, 2) if current is not None and ref else None
@@ -184,7 +247,7 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
         else:
             picked = [r for r in rows if (r.get("exchange") or "") == spec.basket]
         b = breadth(picked, board_session)
-        same = board_session == day.isoformat()
+        same = board_session == points_day.isoformat()
         items.append({
             "id": spec.id, "group": spec.group, "ref_index": ref, "current_index": current, "change": change,
             "change_pct": round((current - ref) / ref * 100, 2) if change is not None and ref else None,
@@ -192,7 +255,8 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
             "total_value": b["value"] if same and b["value"] else None, "value_estimated": True,
             "breadth": {k: b[k] for k in ("advances", "ceilings", "unchanged", "declines", "floors")},
             "breadth_session": board_session, "breadth_basket": spec.basket,
-            "session_status": "live" if live else "closed", "stale": stale,
+            "session_status": "live" if live else "closed", "stale": stale, "source": "rest",
+            "points_day": points_day.isoformat(), "previous_session": previous,
             "points": [{"t": p["t"], "index": p["close"], "volume": p["volume"]} for p in points],
         })
     return {"session_day": day.isoformat(), "session_status": "live" if live else "closed",

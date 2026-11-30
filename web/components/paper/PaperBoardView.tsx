@@ -7,11 +7,12 @@
 // Giá theo bảng điện (`25.45`, money.md), màu theo `state` / `price_state` do server trả: tím trần, xanh lơ sàn, vàng
 // tham chiếu, xanh tăng, đỏ giảm. Bước giá và nước ngoài chỉ có khi server đã nghe mã đó trong phiên (rổ VN30, mã đang
 // giữ): ô trống hiện `-` mờ. Bấm một dòng chuyển sang Đặt lệnh với mã chọn sẵn; bấm ô giá bên mua / bán thì điền luôn giá.
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Plus, Star } from "lucide-react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { BoardLists } from "./BoardLists";
+import { FlashCell, useFlash } from "./BoardFlash";
 import { IndexCards } from "./IndexCards";
 import { addWatch, getPaperBoard, getWatchedSymbols, removeWatch } from "@/lib/api";
 import { fmtBoardPrice, fmtCompactShares, fmtDate, fmtDec1, fmtInt, fmtPct2 } from "@/lib/format";
@@ -40,6 +41,20 @@ type Send = (symbol: string, side?: PaperSide, price?: number) => void;
 const fmtChange = (x: number | null) => (x == null ? "—" : `${x > 0 ? "+" : ""}${fmtBoardPrice(x)}`);
 const tone = (s: PaperPriceState | null | undefined) => (s ? PRICE_STATE_CLS[s] : "text-fg");
 
+// Tải lại trong phiên: có dòng trực tiếp thì 10 giây một lần (mã mới có lệnh khớp, bước giá thay đổi); chưa có dòng nào
+// (luồng DNSE vừa mở, mã chưa về) thì 30 giây để dòng trực tiếp tự hiện, không cần đổi tab
+const LIVE_REFRESH_MS = 10_000;
+const SESSION_REFRESH_MS = 30_000;
+
+/** Giờ của server (`as_of`, giờ Việt Nam) nằm trong 09:00–15:05 thứ 2 – thứ 6, cùng khung với luồng realtime. */
+export function inBoardSession(asOf: string | null | undefined): boolean {
+  const m = asOf?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return false;
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
+  const minute = +m[4] * 60 + +m[5];
+  return day >= 1 && day <= 5 && minute >= 9 * 60 && minute < 15 * 60 + 5;
+}
+
 /** Ô thiếu số liệu bước giá / nước ngoài (ngoài giờ, mã server chưa nghe). */
 const DASH = <span className="text-faint">-</span>;
 
@@ -67,7 +82,7 @@ const MATCH_BG = "bg-board-match";
 
 export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard; latest?: PaperBoard | null }) {
   const account = usePaperAccount();
-  const send = useSendToOrder();
+  const sendRaw = useSendToOrder();
   const [group, setGroup] = useState<BoardTab>(initial.group);
   const fetchGroup: PaperBoardGroup = group === "watch" ? "all" : group;
   const [activeList, setActiveList] = useState<{ id: string; name: string } | null>(null);
@@ -99,6 +114,11 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
       setWatchError(err instanceof Error ? err.message : "Không cập nhật được danh sách theo dõi.");
     });
   };
+  // Hàm ổn định cho dòng `memo`: dòng chỉ vẽ lại khi số liệu của nó đổi, không phải mỗi lần trang render
+  const latestFns = useRef({ send: sendRaw, toggleWatch });
+  useEffect(() => { latestFns.current = { send: sendRaw, toggleWatch }; });
+  const send = useCallback<Send>((symbol, side, price) => latestFns.current.send(symbol, side, price), []);
+  const onWatch = useCallback((symbol: string) => latestFns.current.toggleWatch(symbol), []);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "symbol", desc: false });
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +147,13 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
 
   const d = view.d;
   const live = d.rows.some((r) => r.live);
+  const session = inBoardSession(d.as_of);
+  useEffect(() => {
+    if (!session) return;
+    const id = window.setInterval(() => { if (document.visibilityState === "visible") setTick((t) => t + 1); },
+      live ? LIVE_REFRESH_MS : SESSION_REFRESH_MS);
+    return () => window.clearInterval(id);
+  }, [session, live]);
   const rows = useMemo(() => {
     const q = fold(query.trim());
     const base = group === "watch" ? d.rows.filter((r) => watched.has(r.symbol)) : d.rows;
@@ -176,9 +203,9 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
                 {d.session_day
                   ? <>{live ? "Trực tiếp phiên" : "Giá cuối phiên"} {fmtDate(d.session_day)}. Bấm một mã để đặt lệnh, bấm ô giá mua / bán để điền sẵn giá, bấm ngôi sao cạnh mã để thêm vào Theo dõi. </>
                   : <>Chưa có dữ liệu giá. </>}
-                Bốn thẻ chỉ số phía trên là nến theo phút của chỉ số từ DNSE (khối lượng thấp hơn số của sàn khoảng 7%); tăng, đứng,
-                giảm đếm trên giá cuối phiên các mã của bảng, giá trị là ước tính (≈) bằng giá đóng cửa × khối lượng; bấm tên chỉ số
-                để lọc bảng. Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
+                Bốn thẻ chỉ số phía trên trong phiên lấy số từ luồng trực tiếp của DNSE (điểm, tổng khối lượng, giá trị, số mã tăng,
+                đứng, giảm); khi chưa có luồng thì là nến theo phút của DNSE (có thể trễ, đầu phiên hiện phiên trước), tăng, đứng,
+                giảm đếm trên giá cuối phiên các mã của bảng và giá trị là ước tính (≈); bấm tên chỉ số để lọc bảng. Giá nghìn đồng, đã điều chỉnh; KL, NN, Room tính bằng cổ phiếu (Room rút gọn theo triệu cổ phiếu, &ldquo;tr&rdquo;).
                 TC là giá đóng cửa phiên trước, Trần và Sàn theo biên độ của sàn. 3 bước giá mua bán và giao dịch nước ngoài
                 có cho rổ VN30 và các mã đang được giữ trong tài khoản giả lập, là ảnh chụp lúc đóng cửa phiên; ô &ldquo;-&rdquo; là
                 chưa có số liệu. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
@@ -246,8 +273,9 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
                 {head("Room", "pr-2.5")}
               </tr>
             </thead>
-            <tbody>
-              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={toggleWatch} />)}
+            {/* Dựng lại khi đổi tài khoản, nhóm, danh mục để ô không nháy vì số của nhóm khác */}
+            <tbody key={`${account ?? ""}:${fetchGroup}:${listKey ?? ""}`}>
+              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={onWatch} />)}
             </tbody>
           </table>
           {rows.length === 0 && (
@@ -268,26 +296,44 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   );
 }
 
-function Level({ x, symbol, onSend, edge = false }: { x: PaperBoardLevel | undefined; symbol: string; onSend: Send; edge?: boolean }) {
-  if (!x) return <><td className={cx(CELL, edge && GROUP_EDGE)}>{DASH}</td><td className={CELL}>{DASH}</td></>;
-  const cls = tone(x.state);
+/** Một mức giá mua / bán (Giá k, KL k). Nhận số nguyên thủy để `memo` bỏ qua mức không đổi; ô giá nháy theo hướng giá,
+ * ô KL nháy vàng khi khối lượng ở mức đó đổi. */
+const Level = memo(function Level({ x, symbol, onSend, refPrice, edge = false }: {
+  x: PaperBoardLevel | undefined; symbol: string; onSend: Send; refPrice: number | null; edge?: boolean;
+}) {
+  return <LevelCells price={x?.price ?? null} qty={x?.qty ?? null} state={x?.state ?? null} symbol={symbol}
+    onSend={onSend} refPrice={refPrice} edge={edge} />;
+}, (a, b) => a.x?.price === b.x?.price && a.x?.qty === b.x?.qty && a.x?.state === b.x?.state && a.symbol === b.symbol
+  && a.onSend === b.onSend && a.refPrice === b.refPrice && a.edge === b.edge);
+
+function LevelCells({ price, qty, state, symbol, onSend, refPrice, edge }: {
+  price: number | null; qty: number | null; state: PaperPriceState | null; symbol: string; onSend: Send;
+  refPrice: number | null; edge: boolean;
+}) {
+  const priceEl = useFlash<HTMLTableCellElement>(price, "price", refPrice);
+  const cls = tone(state);
   return (
     <>
-      <td className={cx("p-0 text-right whitespace-nowrap", edge && GROUP_EDGE)}>
-        <button type="button" onClick={(e) => { e.stopPropagation(); onSend(symbol, undefined, x.price); }}
-          aria-label={`Đặt lệnh ${symbol} giá ${fmtBoardPrice(x.price)}`} title="Điền giá này vào form đặt lệnh"
-          className={cx("w-full cursor-pointer px-1.5 py-2 text-right font-semibold hover:bg-raised hover:underline", cls)}>
-          {fmtBoardPrice(x.price)}
-        </button>
+      <td ref={priceEl} className={cx(price == null ? CELL : "p-0 text-right whitespace-nowrap", edge && GROUP_EDGE)}>
+        {price == null ? DASH : (
+          <button type="button" onClick={(e) => { e.stopPropagation(); onSend(symbol, undefined, price); }}
+            aria-label={`Đặt lệnh ${symbol} giá ${fmtBoardPrice(price)}`} title="Điền giá này vào form đặt lệnh"
+            className={cx("w-full cursor-pointer px-1.5 py-2 text-right font-semibold hover:bg-raised hover:underline", cls)}>
+            {fmtBoardPrice(price)}
+          </button>
+        )}
       </td>
-      <td className={cx(CELL, cls)}>{fmtInt(x.qty)}</td>
+      <FlashCell value={qty} text={qty == null ? null : fmtInt(qty)} mode="volume" className={cx(CELL, cls)} />
     </>
   );
 }
 
-function BoardRow({ r, onSend, watched, onWatch }: { r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void }) {
+/** Chữ ký của dòng để `memo` bỏ qua dòng không đổi giữa hai lần tải (rẻ: vài trăm dòng, 10 giây một lần). */
+const rowSig = (r: PaperBoardRow) => JSON.stringify(r);
+
+const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch }: { r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void }) {
   const cls = tone(r.price_state);
-  const nn = (x: number | null | undefined): ReactNode => (x == null ? DASH : fmtInt(x));
+  const matchEl = useFlash<HTMLTableCellElement>(r.price, "price", r.ref);
   return (
     <tr onClick={() => onSend(r.symbol)}
       className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", r.stale && "opacity-60")}>
@@ -308,22 +354,22 @@ function BoardRow({ r, onSend, watched, onWatch }: { r: PaperBoardRow; onSend: S
       <td className={cx(CELL, "text-ceiling")}>{fmtBoardPrice(r.ceiling)}</td>
       <td className={cx(CELL, "text-floor")}>{fmtBoardPrice(r.floor)}</td>
       <td className={cx(CELL, "text-ref")}>{fmtBoardPrice(r.ref)}</td>
-      <Level x={r.bid[2]} symbol={r.symbol} onSend={onSend} edge />
-      <Level x={r.bid[1]} symbol={r.symbol} onSend={onSend} />
-      <Level x={r.bid[0]} symbol={r.symbol} onSend={onSend} />
-      <td className={cx(CELL, GROUP_EDGE, MATCH_BG, "font-semibold", cls)}>{fmtBoardPrice(r.price)}</td>
-      <td className={cx(CELL, MATCH_BG, cls)}>{r.last_qty == null ? DASH : fmtInt(r.last_qty)}</td>
+      <Level x={r.bid[2]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} edge />
+      <Level x={r.bid[1]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
+      <Level x={r.bid[0]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
+      <td ref={matchEl} className={cx(CELL, GROUP_EDGE, MATCH_BG, "font-semibold", cls)}>{fmtBoardPrice(r.price)}</td>
+      <FlashCell value={r.last_qty} text={r.last_qty == null ? null : fmtInt(r.last_qty)} mode="volume" className={cx(CELL, MATCH_BG, cls)} />
       <td className={cx(CELL, MATCH_BG, cls)}>{fmtChange(r.change)}</td>
       <td className={cx(CELL, MATCH_BG, cls)}>{fmtPct2(r.change_pct)}</td>
-      <Level x={r.offer[0]} symbol={r.symbol} onSend={onSend} edge />
-      <Level x={r.offer[1]} symbol={r.symbol} onSend={onSend} />
-      <Level x={r.offer[2]} symbol={r.symbol} onSend={onSend} />
-      <td className={cx(CELL, GROUP_EDGE, "text-fg-2")}>{fmtInt(r.volume)}</td>
-      <td className={cx(CELL, tone(r.high_state))}>{fmtBoardPrice(r.high)}</td>
-      <td className={cx(CELL, tone(r.low_state))}>{fmtBoardPrice(r.low)}</td>
-      <td className={cx(CELL, "text-fg-2")}>{nn(r.foreign?.buy)}</td>
-      <td className={cx(CELL, "text-fg-2")}>{nn(r.foreign?.sell)}</td>
+      <Level x={r.offer[0]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} edge />
+      <Level x={r.offer[1]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
+      <Level x={r.offer[2]} symbol={r.symbol} onSend={onSend} refPrice={r.ref} />
+      <FlashCell value={r.volume} text={fmtInt(r.volume)} mode="volume" className={cx(CELL, GROUP_EDGE, "text-fg-2")} />
+      <FlashCell value={r.high} text={fmtBoardPrice(r.high)} mode="price" refPrice={r.ref} className={cx(CELL, tone(r.high_state))} />
+      <FlashCell value={r.low} text={fmtBoardPrice(r.low)} mode="price" refPrice={r.ref} className={cx(CELL, tone(r.low_state))} />
+      <FlashCell value={r.foreign?.buy} text={r.foreign?.buy == null ? null : fmtInt(r.foreign.buy)} mode="volume" className={cx(CELL, "text-fg-2")} />
+      <FlashCell value={r.foreign?.sell} text={r.foreign?.sell == null ? null : fmtInt(r.foreign.sell)} mode="volume" className={cx(CELL, "text-fg-2")} />
       <td className={cx(CELL, "pr-2.5 text-fg-2")}>{r.foreign?.room == null ? DASH : fmtCompactShares(r.foreign.room)}</td>
     </tr>
   );
-}
+}, (a, b) => a.watched === b.watched && a.onSend === b.onSend && a.onWatch === b.onWatch && rowSig(a.r) === rowSig(b.r));

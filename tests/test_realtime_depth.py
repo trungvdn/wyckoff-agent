@@ -232,3 +232,20 @@ def test_api_nen_realtime_kem_dong_gia(tmp_path, db_url):
     hub.on_message({**EXTRA, "symbol": "DEMO", "matchPrice": round(last["c"] + 0.5, 2), "time": now.timestamp()})
     q = c.get("/api/realtime/DEMO").json()["quote"]
     assert q["change"] == 0.5 and q["qty"] == 400 and q["side"] == "buy" and q["value"] is not None
+
+
+def test_hub_hoi_tham_chieu_cho_ma_moi_co_buoc_gia():
+    """Đầu phiên mã Bảng giá mới có dư mua bán, chưa khớp: vẫn hỏi `secdef` để dòng có Trần, Sàn, TC hôm nay."""
+    import json
+    calls = []
+
+    def transport(url: str, headers: dict) -> tuple[int, bytes]:
+        calls.append(url)
+        row = {"boardId": "G1", "basicPrice": 20.3, "ceilingPrice": 21.7, "floorPrice": 18.9, "marketId": "STO"}
+        return 200, json.dumps([row]).encode()
+
+    hub = RealtimeHub(KEY, SECRET, clock=lambda: SEEN, transport=transport)
+    hub.on_message([HPG])
+    assert hub.fill_info() == 1 and calls[-1].endswith("/price/HPG/secdef")
+    assert hub.depth("HPG")["ref"] == 20.3 and hub.depth("HPG")["trade"] is None
+    assert hub.fill_info() == 0 and len(calls) == 1

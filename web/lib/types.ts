@@ -2217,16 +2217,17 @@ export interface PaperBoardRow {
   session: string;
   stale: boolean;
   /** Giá nghìn đồng: khớp (đóng cửa phiên), tham chiếu (đóng cửa phiên trước), trần, sàn */
-  price: number;
+  /** null: trong phiên mà mã chưa khớp lệnh nào (dòng trực tiếp, chỉ có bước giá) */
+  price: number | null;
   ref: number | null;
   floor: number | null;
   ceiling: number | null;
   change: number | null;
   change_pct: number | null;
   volume: number;
-  /** Cao, thấp của phiên */
-  high: number;
-  low: number;
+  /** Cao, thấp của phiên; null khi trong phiên mã chưa khớp lệnh nào */
+  high: number | null;
+  low: number | null;
   price_state: PaperPriceState | null;
   high_state: PaperPriceState | null;
   low_state: PaperPriceState | null;
@@ -2274,6 +2275,13 @@ export interface MarketIndexCard {
   session_status: "live" | "closed";
   stale: boolean;
   points: { t: string; index: number; volume: number }[];   // t: "HH:MM" đầu khung `bucket_minutes` phút
+  /** Phiên của đường điểm; khác `session_day` khi hôm nay chưa có nến (đầu phiên DNSE trễ) và thẻ vẽ phiên liền trước */
+  points_day: string;
+  previous_session: boolean;
+  /** `realtime`: số trong phiên từ kênh `market_index` của WebSocket DNSE (giá trị thật, độ rộng trong phiên); `rest`: nến phút REST (trễ) */
+  source: "realtime" | "rest";
+  /** Giờ của ảnh chụp `market_index` mới nhất (chỉ khi `source` là `realtime`) */
+  updated?: string | null;
 }
 
 export interface MarketIndices {

@@ -9,10 +9,24 @@ import { useEffect, useId, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getMarketIndices } from "@/lib/api";
-import { fmtCompactShares, fmtCompactVnd, fmtInt, fmtPct2, fmtPrice, fmtSignedDec2 } from "@/lib/format";
+import { memoryMarketIndices, rememberMarketIndices, storedMarketIndices } from "@/lib/marketIntradayCache";
+import { fmtCompactShares, fmtCompactVnd, fmtDate, fmtInt, fmtPct2, fmtPrice, fmtSignedDec2 } from "@/lib/format";
 import type { MarketIndexCard, MarketIndices, PaperBoardGroup } from "@/lib/types";
 
 const REFRESH_MS = 30_000;
+// Có thẻ lấy số từ luồng WebSocket DNSE (`source: "realtime"`): server cập nhật 5 giây một lần trong RAM, gọi 10 giây
+const LIVE_REFRESH_MS = 10_000;
+// Trước giờ mở cửa (08:30–09:00 thứ 2 – thứ 6, theo `as_of` của server): gọi lại 60 giây một lần để thẻ tự sang phiên
+// mới lúc 09:00 mà không cần tải lại trang
+const PRE_OPEN_MS = 60_000;
+
+function preOpen(asOf: string | undefined): boolean {
+  const m = asOf?.match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/);
+  if (!m) return false;
+  const day = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])).getUTCDay();
+  const minute = +m[4] * 60 + +m[5];
+  return day >= 1 && day <= 5 && minute >= 8 * 60 + 30 && minute < 9 * 60;
+}
 const NBSP = String.fromCharCode(160);
 const IDS: MarketIndexCard["id"][] = ["VNINDEX", "VN30", "HNX30", "HNXINDEX"];
 
@@ -38,7 +52,24 @@ function Chart({ card, bucket }: { card: MarketIndexCard; bucket: number }) {
   const pts = card.points;
   const ref = card.ref_index;
   if (pts.length === 0) {
-    return <div className="flex h-full items-center justify-center text-xs text-faint">Chưa có dữ liệu trong phiên</div>;
+    // Không có cả nến hôm nay lẫn nến phiên trước (server đã lùi về phiên liền trước khi hôm nay chưa có nến): chỉ còn
+    // nét đứt tham chiếu giữa khung kèm nhãn điểm
+    if (ref == null) {
+      return <div className="flex h-full items-center justify-center text-xs text-faint">Chưa có dữ liệu trong phiên</div>;
+    }
+    const mid = LINE_H / 2;
+    return (
+      <>
+        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="absolute inset-0 size-full" aria-hidden="true">
+          <line x1={MORNING} x2={MORNING} y1="0" y2={H} className="stroke-line" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" />
+          <line x1="0" x2={W} y1={mid} y2={mid} className="stroke-ref" strokeDasharray="3 3" strokeOpacity="0.7" vectorEffect="non-scaling-stroke" />
+        </svg>
+        <span className="pointer-events-none absolute right-0 rounded-sm bg-surface/80 px-1 font-mono text-[10px] leading-4 text-ref tabular-nums"
+          style={{ top: `${(mid / H) * 100}%`, transform: "translateY(-110%)" }}>
+          {fmtPrice(ref)}
+        </span>
+      </>
+    );
   }
   const values = pts.map((p) => p.index);
   if (ref != null) values.push(ref);
@@ -96,8 +127,14 @@ function IndexCard({ card, bucket, active, onPick }: {
   card: MarketIndexCard; bucket: number; active: boolean; onPick: (g: PaperBoardGroup) => void;
 }) {
   const b = card.breadth;
-  const desc = card.current_index == null ? `${card.id}: chưa có dữ liệu trong phiên`
-    : `${card.id} ${fmtPrice(card.current_index)} điểm, ${fmtSignedDec2(card.change)} (${fmtPct2(card.change_pct)}) so với tham chiếu ${fmtPrice(card.ref_index)}`;
+  // Chưa có điểm trong phiên mà có tham chiếu (đóng cửa phiên trước): hiện điểm tham chiếu màu vàng, ghi rõ "TC"
+  const atRef = card.current_index == null && card.ref_index != null;
+  // Đầu phiên nến hôm nay chưa về: server trả đường điểm của phiên liền trước, số là đóng cửa phiên đó (TC hôm nay)
+  const prev = card.previous_session;
+  const desc = card.current_index != null
+    ? `${card.id}${prev ? ` phiên trước ${fmtDate(card.points_day)}` : ""} ${fmtPrice(card.current_index)} điểm, ${fmtSignedDec2(card.change)} (${fmtPct2(card.change_pct)}) so với tham chiếu ${fmtPrice(card.ref_index)}`
+    : atRef ? `${card.id}: chưa có điểm trong phiên, tham chiếu ${fmtPrice(card.ref_index)} điểm`
+      : `${card.id}: chưa có dữ liệu trong phiên`;
   return (
     <article aria-label={card.id} className={cx("flex min-w-0 flex-col gap-2 rounded-xl border bg-surface p-3 transition-colors",
       active ? "border-pos/60" : "border-line")}>
@@ -112,21 +149,31 @@ function IndexCard({ card, bucket, active, onPick }: {
               active ? "text-pos-hover" : "text-fg")}>
             {card.id}
           </button>
-          <span className={cx("truncate text-right", tone(card.change))}>
-            <span className="text-[13px] font-semibold">{fmtPrice(card.current_index)}</span>
-            {" "}{fmtSignedDec2(card.change)}{NBSP}({fmtPct2(card.change_pct)})
-          </span>
+          {atRef ? (
+            <span className="truncate text-right text-ref" title="Chưa có điểm khớp trong phiên: đang hiện điểm tham chiếu (đóng cửa phiên trước)">
+              <span className="text-[13px] font-semibold">{fmtPrice(card.ref_index)}</span>
+              {" "}<span className="font-sans text-[11px] text-muted">TC</span>
+            </span>
+          ) : (
+            <span className={cx("truncate text-right", tone(card.change))}
+              title={prev ? `Đóng cửa phiên ${fmtDate(card.points_day)} (tham chiếu hôm nay); nến phút hôm nay của DNSE chưa về` : undefined}>
+              <span className="text-[13px] font-semibold">{fmtPrice(card.current_index)}</span>
+              {" "}{fmtSignedDec2(card.change)}{NBSP}({fmtPct2(card.change_pct)})
+            </span>
+          )}
         </div>
         <div className="flex items-baseline justify-between gap-2 text-fg-2">
-          <span className="truncate" title="Tổng khối lượng khớp của chỉ số trong phiên (DNSE)">
+          <span className="truncate" title={`Tổng khối lượng khớp của chỉ số trong phiên${prev ? ` ${fmtDate(card.points_day)}` : ""} (DNSE)`}>
             {card.total_volume == null ? "—" : `${fmtCompactShares(card.total_volume)}${NBSP}CP`}
           </span>
-          <span className="truncate text-right" title="Ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ">
-            {card.total_value == null ? "—" : `≈${NBSP}${fmtCompactVnd(card.total_value, true)}`}
+          <span className="truncate text-right" title={card.value_estimated
+            ? "Ước tính: tổng giá đóng cửa × khối lượng các mã trong rổ" : "Tổng giá trị giao dịch trong phiên (khớp lệnh và thỏa thuận, DNSE)"}>
+            {card.total_value == null ? "—" : `${card.value_estimated ? `≈${NBSP}` : ""}${fmtCompactVnd(card.total_value, true)}`}
           </span>
         </div>
         <div className="flex items-baseline justify-between gap-2">
-          <span className="flex min-w-0 gap-2 truncate">
+          <span className="flex min-w-0 gap-2 truncate" title={card.source === "realtime" && card.breadth_session
+            ? "Số mã tăng, đứng, giảm trong phiên (DNSE)" : `Đếm trên giá cuối phiên${card.breadth_session ? ` ${fmtDate(card.breadth_session)}` : ""} các mã của bảng`}>
             <span className="text-pos" title="Số mã tăng (trong đó tăng trần)"><span aria-hidden="true">↑</span><span className="sr-only">Tăng</span>{NBSP}{fmtInt(b.advances)} <span className="text-ceiling">({fmtInt(b.ceilings)})</span></span>
             <span className="text-ref" title="Số mã đứng giá"><span aria-hidden="true">—</span><span className="sr-only">Đứng giá</span>{NBSP}{fmtInt(b.unchanged)}</span>
             <span className="text-neg" title="Số mã giảm (trong đó giảm sàn)"><span aria-hidden="true">↓</span><span className="sr-only">Giảm</span>{NBSP}{fmtInt(b.declines)} <span className="text-floor">({fmtInt(b.floors)})</span></span>
@@ -140,9 +187,18 @@ function IndexCard({ card, bucket, active, onPick }: {
 
 function Status({ card }: { card: MarketIndexCard }) {
   if (card.stale) return <span className="shrink-0 font-sans text-[11px] text-muted" title="Chưa tải được số mới từ DNSE, đang hiện số cũ">Chưa cập nhật</span>;
+  if (card.previous_session) {
+    return (
+      <span className="shrink-0 rounded bg-ref/15 px-1 font-sans text-[11px] text-ref"
+        title={`Đang hiện phiên ${fmtDate(card.points_day)}: nến phút hôm nay của DNSE chưa về (trễ khoảng 20 phút đầu phiên), thẻ tự chuyển khi có`}>
+        Phiên trước
+      </span>
+    );
+  }
   if (card.session_status === "live") {
     return (
-      <span className="flex shrink-0 items-center gap-1 font-sans text-[11px] text-pos">
+      <span className="flex shrink-0 items-center gap-1 font-sans text-[11px] text-pos"
+        title={card.source === "realtime" ? "Số trong phiên từ luồng WebSocket DNSE, cập nhật 5 giây một lần" : "Nến phút DNSE (có thể trễ vài chục phút)"}>
         <span aria-hidden="true" className="size-1.5 rounded-full bg-pos motion-safe:animate-pulse" />Trực tiếp
       </span>
     );
@@ -177,24 +233,35 @@ function CardSkeleton({ id, failed }: { id: string; failed: boolean }) {
 }
 
 export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: (g: PaperBoardGroup) => void }) {
-  const [data, setData] = useState<MarketIndices | null>(null);
+  // Vẽ ngay bản đã tải (lib/marketIntradayCache.ts): trong bộ nhớ khi đổi trang trong app; sau khi tải lại trang hoặc
+  // đăng nhập lại thì bản của hôm nay trong sessionStorage, đọc lúc gắn (đọc khi vẽ đầu sẽ lệch với bản server dựng)
+  const [data, setData] = useState<MarketIndices | null>(memoryMarketIndices);
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
   const live = data?.session_status === "live";
 
   useEffect(() => {
     const ctl = new AbortController();
+    if (tick === 0) {
+      const stored = storedMarketIndices();
+      if (stored) queueMicrotask(() => { if (!ctl.signal.aborted) setData((cur) => cur ?? stored); });
+    }
     getMarketIndices(ctl.signal)
-      .then((d) => { setData(d); setError(false); })
+      .then((d) => { rememberMarketIndices(d); setData(d); setError(false); })
       .catch(() => { if (!ctl.signal.aborted) setError(true); });
     return () => ctl.abort();
   }, [tick]);
 
+  // Trong phiên gọi lại 30 giây một lần (server đệm 60 giây nên DNSE vẫn chỉ bị gọi mỗi phút): đầu phiên nến phút chỉ số
+  // về trễ khoảng 20 phút, thẻ giữ tham chiếu và tự hiện điểm khi nến đầu tiên về
+  const waitOpen = !live && preOpen(data?.as_of);
+  const streaming = live && !!data?.indices.some((c) => c.source === "realtime");
   useEffect(() => {
-    if (!live) return;
-    const id = window.setInterval(() => { if (document.visibilityState === "visible") setTick((t) => t + 1); }, REFRESH_MS);
+    if (!live && !waitOpen) return;
+    const id = window.setInterval(() => { if (document.visibilityState === "visible") setTick((t) => t + 1); },
+      streaming ? LIVE_REFRESH_MS : live ? REFRESH_MS : PRE_OPEN_MS);
     return () => window.clearInterval(id);
-  }, [live]);
+  }, [live, waitOpen, streaming]);
 
   const cards = data ? IDS.map((id) => data.indices.find((c) => c.id === id)).filter((c): c is MarketIndexCard => !!c) : null;
   return (

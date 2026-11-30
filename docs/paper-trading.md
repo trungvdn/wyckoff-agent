@@ -604,6 +604,18 @@ cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; g
   (cùng quyền nến realtime) thấy dữ liệu trong RAM: giá khớp, Tổng KL, Cao, Thấp theo lệnh khớp, TC là giá tham chiếu
   hôm nay; tiêu đề ghi "Trực tiếp phiên". Mã không được nghe hoặc chưa có ảnh chụp hiện `-` mờ. Chỉ chạy khi bật nến
   realtime (`WYCKOFF_REALTIME=1`).
+  Sửa 30/11/2026: `board_symbols` luôn gồm cả rổ VN30 (`margin_symbols`) để nhóm VN30 không thiếu mã khi
+  `tape_symbols` bị sửa; mã mới có dư mua bán mà chưa khớp lệnh nào vẫn là dòng hôm nay (Trần, Sàn, TC hôm nay từ
+  `secdef`, giá khớp, Cao, Thấp `—`, Tổng KL 0) thay vì giá và TC phiên trước lẫn bước giá hôm nay; `fill_info` hỏi
+  `secdef` cho cả mã chỉ có dư mua bán. Trong phiên bảng tự tải lại 10 giây một lần khi có dòng trực tiếp, 30 giây khi
+  chưa có (luồng DNSE vừa mở), theo giờ `as_of` của server và chỉ khi tab đang hiện.
+- **Ô nháy** (30/11/2026, `web/components/paper/BoardFlash.tsx`): giữa hai lần tải, ô Giá, KL của 3 mức mua bán, Giá
+  khớp, KL khớp, Tổng KL, Cao, Thấp, NN mua, NN bán đổi số thì nền ô nháy khoảng 700ms rồi mờ dần: giá tăng xanh
+  (`--color-flash-up`), giảm đỏ (`--color-flash-down`), khối lượng đổi hoặc giá đổi về đúng TC vàng (`--color-flash-same`).
+  Ô từ trống sang có số (mã khớp lệnh đầu tiên) không nháy; đổi tài khoản, nhóm, danh mục dựng lại thân bảng nên không
+  nháy. Dòng và mức giá là `memo` (dòng so bằng chữ ký JSON), ô chỉ nhận số và chuỗi nên chỉ ô có số đổi vẽ lại; lớp nháy
+  gắn thẳng vào DOM, không thêm lượt render. Bật giảm chuyển động của hệ điều hành thì không nháy. Tải lại không đổi vị
+  trí cuộn (dòng giữ key theo mã).
 - **Nhóm:** VN30 (rổ cấp Margin `margin_symbols`), HOSE, HNX, UPCOM (theo sàn); mã đang giữ nằm trong danh mục Nắm giữ của nút Danh mục (không còn nút riêng, 29/11/2026).
   HNX, UPCOM chỉ có mã đủ thanh khoản (29/11/2026: trung vị giá trị khớp 20 phiên từ 0,5 tỷ đồng mỗi phiên, `LIQUID_*` ở `wyckoff/paper/board.py`; HNX 46, UPCOM 45 mã), nên khi chọn hai nhóm này có dấu ? giải thích ngưỡng; xem [Mã HNX, UPCOM](data-source.md#mã-hnx-upcom). Route chỉ trả cờ `held`, không số lượng,
   giá vốn.
@@ -629,6 +641,29 @@ Cụm 4 thẻ VNINDEX, VN30, HNX30, HNXINDEX trên khung Bảng giá (28/11/2026
 - **Đệm dùng chung:** trong phiên tải lại sau 60 giây (4 chỉ số, 4 lần gọi mỗi phút dù bao nhiêu người xem), tải sau
   15:05 thì giữ tới phiên sau; tham chiếu đệm theo ngày. DNSE lỗi thì trả số cũ, `stale` (thẻ ghi "Chưa cập nhật").
   Giao diện tự tải lại 30 giây một lần khi đang trong phiên và tab đang hiện.
+- **Chưa có điểm trong phiên** (30/11/2026): nến phút chỉ số của DNSE về trễ khoảng 20 phút (09:23 mới có nến tới
+  09:03–09:04 của HNX), cộng với HOSE bắt đầu 09:15, nên đầu phiên VNINDEX, VN30 chưa có điểm nào trong khi HNX30,
+  HNXINDEX đã có (kiểm bằng `dnse_minutes(kind="INDEX")` lúc 09:23 ngày 30/11/2026; mã gửi DNSE đúng, không phải lệch
+  tên). Khi đó server lùi **riêng chỉ số đó** về phiên liền trước (`IndexIntraday.series`, cờ `previous_session`,
+  `points_day`): thẻ vẽ đường điểm, cột khối lượng của phiên trước, số là đóng cửa phiên đó (= TC hôm nay) kèm +/- của
+  phiên đó, Tổng KL và giá trị ước tính cũng của phiên đó, ô trạng thái ghi "Phiên trước". Nến hôm nay về thì tự chuyển
+  sang hôm nay. Mỗi ngày gọi DNSE là một lần riêng (phiên đã đóng được đệm tới phiên sau) nên không cần lùi `from` của
+  một lần gọi về 2–3 ngày. Nghỉ lễ chưa ghi lịch cũng đi đường này (trước đây lùi cả cụm thẻ khi cả 4 chỉ số trống).
+  Không có cả phiên trước thì hiện điểm tham chiếu màu vàng kèm "TC" và nét đứt; không có cả tham chiếu mới ghi "Chưa
+  có dữ liệu trong phiên". Thẻ gọi lại 30 giây một lần trong phiên (server đệm 60 giây), 60 giây một lần trong
+  08:30–09:00 để tự sang phiên mới lúc mở cửa.
+- **Luồng realtime** (30/11/2026, [broker-dnse.md](broker-dnse.md#chỉ-số-realtime)): máy chủ bật `WYCKOFF_REALTIME=1`
+  thì trong phiên thẻ lấy điểm, +/-, Tổng KL, giá trị (số thật của sàn, không có `≈`) và số mã tăng, đứng, giảm, trần,
+  sàn **trong phiên** từ kênh `market_index` của WebSocket DNSE (5 giây một lần); đường điểm là nến REST nối thêm nến
+  phút của luồng (cùng khung 5 phút: đóng cửa của luồng, KL lớn hơn). Hết cờ "Phiên trước" ngay khi luồng có tin. Thẻ
+  gọi lại 10 giây một lần khi có thẻ lấy từ luồng. Mọi người dùng xem được (người dùng chọn 30/11/2026).
+- **Giữ dữ liệu khi đổi trang, đăng nhập lại** (30/11/2026): năm tab Đầu tư giả lập sống cùng lúc (`PaperTabShell`),
+  đổi tab không unmount nên thẻ và bảng giữ nguyên. Bản gần nhất của thẻ chỉ số lưu ở `web/lib/marketIntradayCache.ts`:
+  trong bộ nhớ (rời trang rồi quay lại) và `sessionStorage` khóa `market_intraday_YYYY-MM-DD` (tải lại trang, đăng
+  nhập lại; đăng xuất, đăng nhập tải lại toàn trang và không xóa storage), vẽ ngay rồi thay bằng số mới. Đây là dữ liệu
+  thị trường công khai; bảng giá có cờ "Đang giữ" của tài khoản nên chỉ ở bộ nhớ (`lib/paperTabCache.ts`), không lưu
+  qua đăng xuất. Nến cả ngày nằm ở server (đệm `IndexIntraday`, lệnh khớp ở `realtime_ticks`), mỗi lần gọi trả đủ từ
+  đầu phiên nên không có khoảng đứt khi nạp lại.
 - **Độ rộng thị trường** (tăng, trong đó trần; đứng; giảm, trong đó sàn) đếm trên dòng của Bảng giá (`board()`, giá cuối
   phiên trong `cache/`): VNINDEX đếm mã HOSE, HNXINDEX mã HNX, VN30 rổ `margin_symbols`, HNX30 rổ `hnx30_symbols` của
   `config/paper.yaml` (rổ lúc soạn, chưa đối chiếu HNX). Trong phiên độ rộng vẫn là của phiên trước; chú thích dưới
