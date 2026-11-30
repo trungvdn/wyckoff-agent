@@ -29,8 +29,10 @@ const TAB = "relative inline-flex h-11 items-center text-sm font-medium whitespa
 const ON = "text-fg after:absolute after:inset-x-0 after:-bottom-px after:h-[2px] after:rounded-full after:bg-pos in-data-[bar=on]:after:hidden";
 const OFF = "cursor-pointer text-muted hover:text-fg";
 
-export function UnderlineTabs({ label, tabs, trailing, className }: {
+export function UnderlineTabs({ label, tabs, trailing, className, tabsClassName = "gap-4 sm:gap-6" }: {
   label: string; tabs: UnderlineTab[]; trailing?: ReactNode; className?: string;
+  /** Khoảng cách giữa các tab; trang có nhiều tab và nút bên phải thu hẹp ở màn nhỏ để vừa 375px. */
+  tabsClassName?: string;
 }) {
   const nav = useRef<HTMLElement>(null);
   const bar = useSlidingIndicator(nav, "[aria-current=page],[aria-selected=true]", [tabs.map((t) => (t.active ? t.key : "")).join("")]);
@@ -56,7 +58,7 @@ export function UnderlineTabs({ label, tabs, trailing, className }: {
       className={cx("relative flex w-full items-center justify-between gap-4 border-b border-line", className)}
     >
       {/* Wrapper không định vị (không relative) nên offsetParent của tab vẫn là <nav>, thanh trượt đo đúng */}
-      <div className="flex min-w-0 items-center gap-4 sm:gap-6">
+      <div className={cx("flex min-w-0 items-center", tabsClassName)}>
         {tabs.map((t) => t.href ? (
           <Link key={t.key} href={t.href} onClick={t.onClick} aria-current={t.active ? "page" : undefined} className={cx(TAB, t.active ? ON : OFF)}>
             {t.label}

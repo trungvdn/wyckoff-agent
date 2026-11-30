@@ -130,7 +130,10 @@ class Settings:
     # Nến realtime (#70, docs/broker-dnse.md#nến-realtime-70): chỉ admin, tắt mặc định. Khóa production của chủ hệ thống
     # chỉ để stream market data, tách khỏi khóa Sandbox của người dùng; repr=False để khóa không lọt vào log
     realtime: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME").strip() == "1")
-    # Khớp lệnh Đầu tư giả lập trong phiên qua WebSocket (#85 giai đoạn 2, docs/paper-trading.md#khớp-trong-phiên): tắt
+    # Cho phiên chơi thử (#88) xem Bước giá realtime (chỉ /depth, /trades, không có nến): phân phối lại dữ liệu DNSE nên tắt
+    # mặc định tới khi có thỏa thuận (#48); cần thêm WYCKOFF_REALTIME=1 (docs/trial.md#bước-giá)
+    realtime_trial: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME_TRIAL").strip() == "1")
+    # Khớp lệnh Đầu tư giả lập trong phiên qua WebSocket (#85 giai đoạn 2,docs/paper-trading.md#khớp-trong-phiên): tắt
     # mặc định vì chưa có thỏa thuận phân phối dữ liệu với DNSE; cần thêm WYCKOFF_REALTIME=1 và khóa market data
     paper_live: bool = field(default_factory=lambda: _auth_env("WYCKOFF_PAPER_LIVE").strip() == "1")
     dnse_md_api_key: str = field(default_factory=lambda: _auth_env("WYCKOFF_DNSE_MD_API_KEY").strip(), repr=False)

@@ -178,3 +178,37 @@ def test_bat_choi_thu_bang_file_env(monkeypatch):
     assert s.trial_enabled is True and s.trial_per_ip == 3
     monkeypatch.setattr("wyckoff.alerts.read_env_file", lambda path: {})
     assert Settings().trial_enabled is False
+
+
+# ------------------------------------------------------------------ Bước giá realtime cho phiên chơi thử
+
+def realtime_site(tmp_path, db_url, *, trial_flag: bool):
+    c, _ = site(tmp_path, db_url, realtime=True, realtime_trial=trial_flag,
+                dnse_md_api_key="k", dnse_md_api_secret="s")
+    c.app.state.realtime_autostart = False
+    c.app.state.realtime_transport = lambda url, headers: (200, b"[]")
+    assert start(c).status_code == 200
+    return c
+
+
+def test_buoc_gia_chua_mo_cho_choi_thu_khi_cong_tat(tmp_path, db_url):
+    c = realtime_site(tmp_path, db_url, trial_flag=False)
+    for path in ("/api/realtime", "/api/realtime/DEMO/depth", "/api/realtime/DEMO/trades"):
+        r = c.get(path)
+        assert r.status_code == 401 and r.json()["code"] == "trial_limited", path
+
+
+def test_buoc_gia_mo_cho_choi_thu_khi_cong_bat_nhung_khong_co_nen(tmp_path, db_url):
+    c = realtime_site(tmp_path, db_url, trial_flag=True)
+    assert c.get("/api/realtime").json()["enabled"] is True
+    assert c.get("/api/realtime/DEMO/depth").status_code == 200
+    assert c.get("/api/realtime/DEMO/trades").status_code == 200
+    r = c.get("/api/realtime/DEMO")                       # nến realtime vẫn chỉ dành cho admin
+    assert r.status_code == 401 and r.json()["code"] == "trial_limited"
+    assert c.post("/api/realtime/DEMO/depth").status_code == 401   # chỉ GET
+
+
+def test_buoc_gia_choi_thu_gioi_han_tan_suat(tmp_path, db_url):
+    c = realtime_site(tmp_path, db_url, trial_flag=True)
+    codes = [c.get("/api/realtime/DEMO/depth").status_code for _ in range(62)]
+    assert codes[0] == 200 and codes[-1] == 429

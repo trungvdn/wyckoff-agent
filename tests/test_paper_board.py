@@ -119,3 +119,18 @@ def test_ghep_truc_tiep_chua_khop_la_dong_hom_nay(tmp_path):
     assert out["live"] and out["session"] == "2026-11-28" and [x["price"] for x in out["bid"]] == [28.8, 28.75, 28.7]
     no_ref = merge_depth(row, {**DEPTH, "trade": None, "ref": None, "ceiling": None, "floor": None}, live=True)
     assert no_ref["ref"] == 28.85 and no_ref["price"] is None             # TC = đóng cửa phiên trước trong cache
+
+
+def test_api_bang_gia_lay_anh_chup_moi_nhat_khi_cache_chua_co_phien_vua_dong(tmp_path, db_url):
+    """Sau 15:00, cache/ chưa có giá phiên vừa đóng: bảng giá vẫn hiện 3 bước giá của ảnh chụp mới nhất (ngày mới hơn cache)."""
+    from datetime import date
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    c.app.state.paper_clock = lambda: NOW
+    c.app.state.paper_secdef = lambda s: None
+    c.app.state.ticks.save_snapshots([("HPG", date(2026, 11, 30), "2026-11-30T14:45:00+07:00", DEPTH)])
+    new_user(c, mailer, "lan@vidu.vn")
+    rows = {r["symbol"]: r for r in c.get("/api/paper/board").json()["rows"]}
+    assert len(rows["HPG"]["bid"]) == 3 and rows["HPG"]["foreign"]["room"] == 5_000_000
+    assert rows["PVS"]["bid"] == []

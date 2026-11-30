@@ -83,3 +83,15 @@ Bảng `trial_sessions` (migration `trial` trong `wyckoff/schema_manifest.py`): 
 | Route, middleware | `wyckoff/web/app.py` (`/api/trial/start`, `trial_allows`, đăng ký, xác minh, đăng nhập) |
 | Giao diện | `web/app/bat-dau/page.tsx`, `web/components/trial/`, `web/proxy.ts`, `web/components/layout/Sidebar.tsx` |
 | Test | `tests/test_trial.py`, `tests_ui/test_trial_ui.py` |
+
+## Bước giá
+
+Tắt mặc định. Bật `WYCKOFF_REALTIME_TRIAL=1` (cần thêm `WYCKOFF_REALTIME=1` và khóa `WYCKOFF_DNSE_MD_*`) thì phiên chơi thử gọi được
+`GET /api/realtime`, `/api/realtime/{mã}/depth` và `/trades`, nên thẻ Đặt lệnh có tab Bước giá. Nến realtime
+`/api/realtime/{mã}` vẫn chỉ admin. Giới hạn: 60 lần/phút mỗi phiên cho `depth`, 240 lần/phút mỗi IP, tối đa 30 mã Bước giá
+đang nghe khi phiên chơi thử mở thêm mã mới (`TRIAL_DEPTH_MAX_SYMBOLS`); nhật ký xem vẫn ghi vào `realtime_sessions`.
+Đây là phân phối lại dữ liệu DNSE nên chỉ bật khi đã có đồng ý của DNSE (#48) hoặc bạn chủ động chịu rủi ro.
+
+Cùng cờ này, tab Bảng giá của phiên chơi thử nhận 3 bước giá và nước ngoài trực tiếp trong phiên như admin. Ngoài phiên,
+Bảng giá (cả admin) hiện ảnh chụp Bước giá mới nhất của mã, không cũ hơn phiên giá trong `cache/` (`TickStore.latest_snapshots`),
+nên sau 15:00 vẫn thấy 3 mức giá cuối phiên dù `cache/` chưa đồng bộ giá cuối ngày.
