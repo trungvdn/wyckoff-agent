@@ -13,8 +13,8 @@ Khớp trong phiên (giai đoạn 2, `wyckoff/paper/live.py`): lệnh LO đượ
 là mốc cuối luồng tick đã xét liên tục, job sau phiên chỉ khớp phần còn lại bằng nến phút từ sau mốc đó.
 
 Margin (chỉ tài khoản Tập luyện, `wyckoff/paper/margin.py`): người dùng chọn dùng Margin cho từng lệnh mua mã được cấp
-margin (`paper_orders.use_margin`). Khớp lệnh đó vượt tiền khả dụng thì ghi dòng `margin_draw` cho phần thiếu, gắn với
-mã (`paper_ledger.symbol`); khớp bán thì tiền bán trả nợ gốc của chính mã đó trước, rồi khoản nợ chung (vay trả lãi),
+margin (`paper_orders.use_margin`). Lệnh đó phong tỏa và trừ tiền mặt chỉ phần vốn tự có (giá trị × (100 − `margin_ratio_pct`)% + phí);
+mỗi lần khớp ghi dòng `margin_draw` cho phần vay (`margin_ratio_pct`% giá trị khớp), gắn với mã (`paper_ledger.symbol`); khớp bán thì tiền bán trả nợ gốc của chính mã đó trước, rồi khoản nợ chung (vay trả lãi),
 rồi nợ của mã khác (`margin_repay`, gắn với lần khớp, trừ vào tiền chờ về). Lãi vay theo ngày lịch (`charge_interest`,
 bảng `paper_margin_interest`) và bán giải chấp (`margin_calls`) chạy trong job sau phiên.
 """
@@ -31,7 +31,7 @@ from wyckoff.paper import margin as mg
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
 from wyckoff.paper.reasons import reason_stats, valid_tag
-from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd
+from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, borrow_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.portfolio import Rule
 
@@ -384,7 +384,10 @@ def _closed_by_user(o: Order, modified: bool) -> tuple[str, str | None]:
 
 def _lock_of(o: Order, cfg: PaperConfig) -> int:
     """Tiền còn phong tỏa của lệnh mua chờ khớp, theo phần chưa khớp."""
-    return buy_lock_vnd(o.kind, o.price, o.remaining, o.ceiling_price, cfg) if o.side == "buy" else 0
+    if o.side != "buy":
+        return 0
+    return buy_lock_vnd(o.kind, o.price, o.remaining, o.ceiling_price, cfg,
+                        margin_pct=cfg.margin_ratio_pct if o.use_margin else 0)
 
 
 class PaperStore:
@@ -771,10 +774,10 @@ class PaperStore:
                 issue = "Tài khoản giải không dùng Margin."
             elif not mg.marginable(symbol, self.cfg):
                 issue = "Mã này chỉ giao dịch tiền mặt."
-        power = mg.buy_power(cash, self.cfg, symbol_marginable=True) if margin and side == "buy" and not issue else None
+        pct = self.cfg.margin_ratio_pct if margin and side == "buy" and not issue else 0
         result = check_order(side, kind, price_k if kind == "LO" else None, quantity, exchange=exchange, ref_k=ref_k,
-                             cash_available_vnd=max(0, cash) if power is None else cash, shares_available=shares,
-                             open_orders=open_orders, cfg=self.cfg, margin_power_vnd=power)
+                             cash_available_vnd=max(0, cash), shares_available=shares,
+                             open_orders=open_orders, cfg=self.cfg, margin_pct=pct)
         if issue:
             result.checks.insert(0, {"name": "margin", "label": "Margin", "status": "fail", "detail": issue})
         return result
@@ -1273,16 +1276,12 @@ class PaperStore:
                               at=self.cfg.settle_clock)
         fills = list(fills)
         total = 0
-        # Margin: lệnh mua chọn dùng Margin thì tiền của chính tài khoản cho lệnh này = tiền khả dụng + phong tỏa của
-        # chính lệnh, phần thiếu là giải ngân gắn với mã. Lệnh bán trả nợ gốc trước bằng tiền bán: nợ của chính mã, rồi
+        # Margin: lệnh mua chọn dùng Margin thì mỗi lần khớp vay đúng tỷ lệ cho vay của giá trị khớp (giải ngân gắn
+        # với mã), phần còn lại cộng phí trừ vào tiền mặt. Lệnh bán trả nợ gốc trước bằng tiền bán: nợ của chính mã, rồi
         # nợ chung, rồi nợ của mã khác (lớn trước).
         margin_on = o.side == "buy" and o.use_margin
-        own = 0
         debts: dict[str | None, int] = {}
-        if fills and margin_on:
-            bal = self._balance(c, Account(o.account_id, 0, ""), fills[0].at)
-            own = bal.free_cash + (_lock_of(o, self.cfg) if o.status == OPEN else 0)
-        elif fills and o.side == "sell":
+        if fills and o.side == "sell":
             debts = self._debt(c, o.account_id)[1]
         for f in fills:
             if o.side == "buy":
@@ -1296,10 +1295,9 @@ class PaperStore:
                             _iso(f.at), o.session_date, _iso(available)))
             rows: list[tuple[str, int, str | None]] = []
             if o.side == "buy":
-                draw = max(0, value + fee - max(0, own)) if margin_on else 0
+                draw = borrow_vnd(value, self.cfg.margin_ratio_pct) if margin_on else 0
                 if draw:
                     rows.append((mg.DRAW, draw, o.symbol))
-                own -= value + fee - draw
                 rows.append(("buy", -value, None))
             else:
                 rows.append(("sell", value, None))

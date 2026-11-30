@@ -17,7 +17,8 @@ from wyckoff.paper.store import AccountClosed, OrderRejected, PaperStore
 CFG = PaperConfig()
 DAY = date(2026, 11, 23)       # thứ Hai; 24/11 nghỉ nên T+2 là 26/11
 T2 = date(2026, 11, 26)
-DEBT = 150_000_000 + 225_000 - 100_000_000      # mua 3.000 HPG giá 50,00 + phí 0,15%, vốn 100 triệu
+DEBT = 75_000_000                       # mua 3.000 HPG giá 50,00 (150 triệu) bằng Margin 50%: vay 75 triệu
+CASH_LEFT = 100_000_000 - 75_000_000 - 225_000   # tiền mặt chỉ trừ 75 triệu + phí 0,15%
 
 
 def at(d: date, hh: int, mm: int, ss: int = 0) -> datetime:
@@ -96,8 +97,8 @@ def test_lenh_khong_chon_margin_thi_khong_mua_vuot_tien(store):
 
 def test_kiem_tra_lenh_bao_phan_vay_va_ma_ngoai_ro(store):
     chk = store.check("HPG", "HOSE", "buy", "LO", 50.0, 3_000, ref_k=50.0, now=at(DAY, 8, 30), margin=True)
-    assert chk.ok and chk.margin_vnd == DEBT
-    assert "vay Margin dự kiến" in next(c["detail"] for c in chk.checks if c["name"] == "power")
+    assert chk.ok and chk.margin_vnd == DEBT and chk.lock_vnd == 75_225_000
+    assert "vay Margin" in next(c["detail"] for c in chk.checks if c["name"] == "power")
     # mã ngoài rổ chỉ giao dịch tiền mặt: chọn Margin thì có dòng không đạt
     out = store.check("DIG", "HOSE", "buy", "LO", 20.0, 1_000, ref_k=20.0, now=at(DAY, 8, 30), margin=True)
     assert not out.ok and out.checks[0]["detail"] == "Mã này chỉ giao dịch tiền mặt."
@@ -112,15 +113,15 @@ def test_khop_mua_giai_ngan_phan_thieu_gan_voi_ma(store):
     borrow(store)
     assert store.orders()[0].use_margin
     bal = store.balance(at(DAY, 15, 31))
-    assert bal.debt == DEBT and bal.debts == {"HPG": DEBT} and bal.cash == 0 and bal.available_cash == 0
+    assert bal.debt == DEBT and bal.debts == {"HPG": DEBT} and bal.cash == CASH_LEFT and bal.available_cash == CASH_LEFT
     rows = store.ledger()
     kinds = [(r["kind"], r["amount"]) for r in rows]
     assert ("margin_draw", DEBT) in kinds and kinds.index(("margin_draw", DEBT)) < kinds.index(("buy", -150_000_000))
     assert next(r for r in rows if r["kind"] == "margin_draw")["margin_symbol"] == "HPG"
     m = store.margin(at(DAY, 15, 31), lambda s: 50.0)
-    assert (m.margin_value, m.nav) == (150_000_000, 150_000_000 - DEBT)
-    assert m.rtt_pct == pytest.approx((150_000_000 - DEBT) / 150_000_000 * 100, abs=0.01) and m.status == "safe"
-    assert m.power_marginable == 0          # hết tiền khả dụng: không nhân đôi trên vốn gốc hay cổ phiếu đang giữ
+    assert (m.margin_value, m.nav) == (150_000_000, CASH_LEFT + 150_000_000 - DEBT)
+    assert m.rtt_pct == pytest.approx(m.nav / 150_000_000 * 100, abs=0.01) and m.status == "safe"
+    assert m.power_marginable == mg.buy_power(CASH_LEFT, CFG, symbol_marginable=True)   # chỉ nhân đôi tiền còn lại
 
 
 def test_khop_ban_tra_no_goc_cua_ma_truoc(store):
@@ -131,7 +132,7 @@ def test_khop_ban_tra_no_goc_cua_ma_truoc(store):
     net = 26_500_000 - 39_750 - 26_500
     bal = store.balance(at(T2, 15, 31))
     assert bal.debt == DEBT - net and bal.debts == {"HPG": DEBT - net}
-    assert bal.pending_cash == 0 and bal.cash == 0           # tiền bán đã dùng trả nợ, không còn chờ về
+    assert bal.pending_cash == 0 and bal.cash == CASH_LEFT   # tiền bán đã dùng trả nợ, không còn chờ về
     assert ("margin_repay", -net) in [(r["kind"], r["amount"]) for r in store.ledger()]
     # bán tiếp vượt dư nợ: phần còn lại của tiền bán mới chờ về
     store.place("HPG", "HOSE", "sell", "LO", 53.0, 2_500, ref_k=50.0, now=at(T2, 13, 40))
@@ -139,7 +140,8 @@ def test_khop_ban_tra_no_goc_cua_ma_truoc(store):
                          now=at(T2, 15, 40))
     net2 = 132_500_000 - 198_750 - 132_500
     bal = store.balance(at(T2, 15, 41))
-    assert bal.debt == 0 and bal.debts == {} and bal.pending_cash == net2 - (DEBT - net) and bal.cash == bal.pending_cash
+    assert bal.debt == 0 and bal.debts == {} and bal.pending_cash == net2 - (DEBT - net)
+    assert bal.cash == CASH_LEFT + bal.pending_cash
 
 
 def test_ban_ma_khong_no_tra_no_cua_ma_khac(store):
@@ -148,31 +150,38 @@ def test_ban_ma_khong_no_tra_no_cua_ma_khac(store):
     store.place("HPG", "HOSE", "buy", "LO", 50.0, 2_000, ref_k=50.0, now=at(DAY, 8, 31), margin=True)
     store.settle_session(DAY, "DIG", bars((20.0, 20.0, 20.0, 20.0, 10_000_000)), now=at(DAY, 15, 30))
     store.settle_session(DAY, "HPG", bars((50.0, 50.0, 50.0, 50.0, 10_000_000)), now=at(DAY, 15, 30))
-    hpg_debt = 100_150_000 - (100_000_000 - 20_030_000)
+    hpg_debt = 50_000_000          # vay 50% của 100 triệu giá trị khớp
     assert store.balance(at(DAY, 15, 31)).debts == {"HPG": hpg_debt}
     store.place("DIG", "HOSE", "sell", "LO", 21.0, 1_000, ref_k=20.0, now=at(T2, 13, 30))
     store.settle_session(T2, "DIG", bars((21.0, 21.0, 21.0, 21.0, 10_000_000), day=T2, start=(13, 31)),
                          now=at(T2, 15, 30))
     bal = store.balance(at(T2, 15, 31))
-    assert bal.debts == {} and bal.pending_cash == 21_000_000 - 31_500 - 21_000 - hpg_debt
+    net = 21_000_000 - 31_500 - 21_000
+    assert bal.debts == {"HPG": hpg_debt - net} and bal.pending_cash == 0     # tiền bán trả hết vào nợ của HPG
     repay = next(r for r in store.ledger() if r["kind"] == "margin_repay")
-    assert (repay["symbol"], repay["margin_symbol"], repay["amount"]) == ("DIG", "HPG", -hpg_debt)
+    assert (repay["symbol"], repay["margin_symbol"], repay["amount"]) == ("DIG", "HPG", -net)
 
 
 def test_lai_vay_theo_ngay_lich_chay_lap_an_toan(store):
     borrow(store)
-    # không còn tiền mặt: lãi mỗi ngày giải ngân thêm nên dư nợ ngày sau gồm lãi ngày trước
-    debt, expect = DEBT, []
-    for _ in range(3):
-        expect.append(mg.daily_interest(debt, CFG))
-        debt += expect[-1]
+    # còn tiền mặt nên lãi trừ thẳng vào tiền mặt, dư nợ gốc không đổi
+    expect = [mg.daily_interest(DEBT, CFG)] * 3
     assert store.charge_interest(DAY + timedelta(days=2), at(DAY + timedelta(days=3), 15, 30)) == [
         (store.account(at(DAY, 8, 0)).id, 3, sum(expect))]
     assert store.charge_interest(DAY + timedelta(days=2), at(DAY + timedelta(days=3), 16, 40)) == []
     rows = [r for r in store.ledger() if r["kind"] == "margin_interest"]
     assert [r["amount"] for r in rows] == [-x for x in expect] and rows[0]["at"] == "2026-11-23T23:59:59+07:00"
     bal = store.balance(at(DAY + timedelta(days=3), 17, 0))
-    assert bal.debt == debt and bal.cash == 0
+    assert bal.debt == DEBT and bal.cash == CASH_LEFT - sum(expect)
+
+
+def test_margin_50_chi_tru_von_tu_co_con_lai_van_kha_dung(store):
+    """Mua 40 triệu bằng Margin 50%: tiền mặt chỉ trừ 20 triệu + phí, 20 triệu là dư nợ; lệnh chờ chỉ khóa phần tiền mặt."""
+    o = store.place("HPG", "HOSE", "buy", "LO", 50.0, 800, ref_k=50.0, now=at(DAY, 8, 30), margin=True)
+    assert store.balance(at(DAY, 8, 31)).locked == 20_000_000 + 60_000 and o.use_margin
+    store.settle_session(DAY, "HPG", bars((50.0, 50.0, 50.0, 50.0, 10_000_000)), now=at(DAY, 15, 30))
+    bal = store.balance(at(DAY, 15, 31))
+    assert bal.debt == 20_000_000 and bal.cash == 100_000_000 - 20_000_000 - 60_000 and bal.locked == 0
 
 
 def test_ban_giai_chap_khi_rtt_duoi_nguong(store):
