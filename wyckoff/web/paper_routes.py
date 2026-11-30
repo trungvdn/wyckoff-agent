@@ -214,7 +214,9 @@ def summary(bal: Balance, capital: int, closes: Callable[[str], float | None], *
                      "day_session": mark.session if mark and day is not None else None})
     total = bal.cash + stock_value - bal.debt      # NAV: tiền vay Margin nằm trong tiền mặt nên trừ dư nợ
     return {"capital": capital, "cash": bal.cash, "locked": bal.locked, "pending_cash": bal.pending_cash,
-            "available_cash": bal.available_cash, "stock_value": stock_value, "total": total, "debt": bal.debt,
+            "available_cash": bal.available_cash,   # sức mua tiền mặt, gồm tiền bán chờ về T+2
+            "withdrawable_cash": bal.withdrawable_cash,   # chỉ tiền đã về, không gồm tiền chờ về
+            "stock_value": stock_value, "total": total, "debt": bal.debt,
             "pnl_vnd": total - capital, "pnl_pct": ratio_pct(total - capital, capital),
             "day_pnl_vnd": day_total if day_known else None,
             # % trong phiên so với tổng tài sản đầu phiên (mua bán trong phiên chỉ đổi tiền thành cổ phiếu)

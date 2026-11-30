@@ -312,12 +312,18 @@ class Balance:
 
     @property
     def free_cash(self) -> int:
-        """Tiền mặt − phong tỏa − tiền chờ về; âm khi lệnh mua chờ khớp đang dùng tiền vay Margin."""
-        return self.cash - self.locked - self.pending_cash
+        """Sức mua tiền mặt (`purchasingPower`): tiền mặt − phong tỏa. Tiền bán chờ về T+2 đã nằm trong tiền mặt và được
+        dùng mua ngay trong phiên (T+0). Âm khi lệnh mua chờ khớp đang dùng tiền vay Margin."""
+        return self.cash - self.locked
 
     @property
     def available_cash(self) -> int:
         return max(0, self.free_cash)
+
+    @property
+    def withdrawable_cash(self) -> int:
+        """Tiền rút được (`withdrawableCash`): chỉ tiền đã thanh toán xong, không gồm tiền bán chờ về."""
+        return max(0, self.cash - self.locked - self.pending_cash)
 
 
 def _iso(t: datetime) -> str:

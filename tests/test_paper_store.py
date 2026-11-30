@@ -83,7 +83,9 @@ def test_ban_sau_t2_tien_cho_ve_va_lai_lo_da_chot(store):
     net = 28_000_000 - 42_000 - 28_000
     assert bal.pending_cash == net
     assert bal.cash == 100_000_000 - 27_040_500 + net
-    assert bal.available_cash == 100_000_000 - 27_040_500
+    # Tiền bán chờ về tính ngay vào sức mua (T+0) nhưng chưa rút được
+    assert bal.available_cash == bal.cash
+    assert bal.withdrawable_cash == 100_000_000 - 27_040_500
     assert bal.positions["HPG"].realized_vnd == net - 27_040_500
     assert bal.positions["HPG"].sold_cost_vnd == 27_040_500   # mẫu số của % lãi lỗ đã chốt
     assert bal.positions["HPG"].quantity == 0
@@ -92,6 +94,27 @@ def test_ban_sau_t2_tien_cho_ve_va_lai_lo_da_chot(store):
     assert kinds == ["capital", "buy", "fee", "sell", "fee", "tax"]
     assert sum(r["amount"] for r in store.ledger()) == bal.cash
     assert store.balance(at(date(2026, 11, 30), 13, 0)).available_cash == bal.cash
+    assert store.balance(at(date(2026, 11, 30), 13, 0)).withdrawable_cash == bal.cash
+
+
+def test_mua_ngay_bang_tien_ban_cho_ve_khong_rut_duoc(store):
+    """Bán hết rồi mua mã khác ngay phiên bán: sức mua gồm tiền chờ về, tiền rút được thì không."""
+    store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
+    store.settle_session(DAY, "HPG", bars((27.0, 27.1, 26.9, 27.0, 50_000)), now=at(DAY, 15, 30))
+    sell_day = date(2026, 11, 26)
+    store.place("HPG", "HOSE", "sell", "LO", 28.0, 1_000, ref_k=27.5, now=at(sell_day, 13, 5))
+    store.settle_session(sell_day, "HPG", bars((27.9, 28.2, 27.9, 28.1, 50_000), day=sell_day, start=(13, 10)),
+                         now=at(sell_day, 15, 30))
+    next_day = date(2026, 11, 27)
+    bal = store.balance(at(next_day, 8, 30))
+    assert bal.pending_cash > 0 and bal.withdrawable_cash < bal.available_cash
+    # Lệnh mua lớn hơn tiền đã về nhưng nhỏ hơn tổng tiền mặt: được nhận
+    value = bal.withdrawable_cash + 20_000_000
+    qty = value // 20_000 // 100 * 100
+    o = store.place("DIG", "HOSE", "buy", "LO", 20.0, qty, ref_k=20.0, now=at(next_day, 8, 31))
+    after = store.balance(at(next_day, 8, 32))
+    assert o.status == "pending" and after.locked > 0
+    assert after.withdrawable_cash == max(0, after.cash - after.locked - after.pending_cash)
 
 
 def test_huy_truoc_phien_mo_phong_toa_ngay(store):
