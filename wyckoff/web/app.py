@@ -80,7 +80,7 @@ from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.data.dnse_ohlc import dnse_ohlcv
-from wyckoff.market_indices import IndexIntraday, indices_view
+from wyckoff.market_indices import IndexDaily, IndexIntraday, daily_view, indices_view
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
@@ -161,7 +161,8 @@ MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
 TRIAL_START_PATH = "/api/trial/start"
 TRIAL_PREFIXES = ("/api/paper",)
-TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/macro", "/api/symbols"})
+TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/market/indices-daily", "/api/macro",
+                        "/api/symbols"})
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
 STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # tab Thông tin của Đầu tư giả lập
 TRIAL_LIMITED = "trial_limited"
@@ -2534,6 +2535,29 @@ def create_app(settings: Settings | None = None,
             app.state.index_intraday = IndexIntraday(dnse_minutes(environ=env, kind="INDEX"), prev_close,
                                                      paper_holidays)
         return app.state.index_intraday
+
+    # Chế độ Ngày của thẻ chỉ số (docs/paper-trading.md#thẻ-chỉ-số): nến ngày DNSE, đệm một giờ dùng chung mọi người dùng
+    app.state.index_daily = None    # test thay IndexDaily với nguồn giả, không gọi mạng
+
+    def index_daily() -> IndexDaily:
+        if app.state.index_daily is None:
+            env = {"WYCKOFF_DNSE_MD_API_KEY": settings.dnse_md_api_key,
+                   "WYCKOFF_DNSE_MD_API_SECRET": settings.dnse_md_api_secret,
+                   "WYCKOFF_DNSE_MD_BASE_URL": settings.dnse_md_base_url}
+            fetch = dnse_ohlcv("INDEX", environ=env)
+
+            def rows(sym: str, start: date, end: date) -> list[dict[str, Any]]:
+                df = fetch(sym, start.isoformat(), end.isoformat())
+                return [{"day": r.time.date(), "open": float(r.open), "high": float(r.high), "low": float(r.low),
+                         "close": float(r.close), "volume": int(r.volume)} for r in df.itertuples()]
+
+            app.state.index_daily = IndexDaily(rows)
+        return app.state.index_daily
+
+    @app.get("/api/market/indices-daily")
+    async def market_indices_daily() -> dict[str, Any]:
+        """Nến ngày 4 chỉ số cho chế độ Ngày của thẻ; phiên hôm nay gộp từ nến phút đã đệm (`index_intraday`)."""
+        return await asyncio.to_thread(lambda: daily_view(index_daily(), index_intraday(), paper_clock()))
 
     @app.get("/api/market/indices-intraday")
     async def market_indices_intraday() -> dict[str, Any]:

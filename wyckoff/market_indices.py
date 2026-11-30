@@ -115,6 +115,16 @@ class _Entry:
     ref: float | None
     fetched_at: datetime
     final: bool
+    ohlc: dict[str, Any] | None = None     # nến ngày của phiên `day` gộp từ nến phút (chế độ Ngày của thẻ)
+
+
+def candle(bars: list[MinuteBar]) -> dict[str, Any] | None:
+    """Nến ngày từ nến phút của một phiên: mở cửa nến đầu, đóng cửa nến cuối, cao/thấp nhất, tổng khối lượng."""
+    if not bars:
+        return None
+    ordered = sorted(bars, key=lambda x: x.at)
+    return {"open": ordered[0].open, "high": max(b.high for b in ordered), "low": min(b.low for b in ordered),
+            "close": ordered[-1].close, "volume": sum(int(b.volume) for b in ordered)}
 
 
 class IndexIntraday:
@@ -142,7 +152,7 @@ class IndexIntraday:
                 self._refs[(spec.dnse, day)] = ref
         local = now.astimezone(TZ)
         final = local.date() > day or local.time() >= FINAL_AFTER
-        return _Entry(day, buckets(bars), ref, now, final and bool(bars))
+        return _Entry(day, buckets(bars), ref, now, final and bool(bars), candle(bars))
 
     def series(self, now: datetime) -> tuple[date, dict[str, tuple[_Entry | None, bool]]]:
         """(phiên, {chỉ số: (dữ liệu, cũ)}). Chỉ số nào hôm nay chưa có nến (đầu phiên: HOSE khớp từ 09:15 và nến phút
@@ -261,3 +271,61 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
         })
     return {"session_day": day.isoformat(), "session_status": "live" if live else "closed",
             "bucket_minutes": BUCKET_MIN, "as_of": now.astimezone(TZ).isoformat(timespec="seconds"), "indices": items}
+
+
+# Chế độ Ngày của thẻ (docs/paper-trading.md#thẻ-chỉ-số): nến ngày DNSE của chỉ số, phiên hôm nay gộp từ nến phút
+DAILY_SESSIONS = 60          # số phiên hiển thị
+DAILY_LOOKBACK_DAYS = 130    # lịch dương lùi lại để đủ phiên sau cuối tuần và lễ
+DAILY_TTL_S = 3600           # lịch sử các phiên đã đóng đổi rất chậm, đệm một giờ
+# (mã DNSE, từ, đến) -> [{"day": date, "open", "high", "low", "close", "volume"}] theo thứ tự ngày
+DailyFetch = Callable[[str, date, date], list[dict[str, Any]]]
+
+
+class IndexDaily:
+    """Đệm nến ngày của 4 chỉ số. `daily` do app truyền vào (test thay nguồn giả, không gọi mạng)."""
+
+    def __init__(self, daily: DailyFetch, sessions: int = DAILY_SESSIONS) -> None:
+        self.daily, self.sessions = daily, sessions
+        self._hist: dict[str, tuple[datetime, list[dict[str, Any]]]] = {}
+        self._lock = threading.Lock()
+
+    def _history(self, dnse: str, day: date, now: datetime) -> list[dict[str, Any]]:
+        hit = self._hist.get(dnse)
+        if hit and now - hit[0] < timedelta(seconds=DAILY_TTL_S):
+            return hit[1]
+        rows = self.daily(dnse, day - timedelta(days=DAILY_LOOKBACK_DAYS), day)
+        self._hist[dnse] = (now, rows)
+        return rows
+
+    def candles(self, dnse: str, day: date, now: datetime, today: dict[str, Any] | None) -> tuple[list[dict[str, Any]], bool]:
+        """(nến của `sessions` phiên gần nhất đến `day`, cũ). `today`: nến của phiên `day` gộp từ nến phút, ưu tiên hơn
+        nến DNSE của cùng ngày. DNSE lỗi thì trả lịch sử đã đệm kèm cờ cũ; chưa có gì thì rỗng."""
+        with self._lock:
+            stale = False
+            try:
+                rows = self._history(dnse, day, now)
+            except Exception:  # noqa: BLE001 - lỗi mạng, khóa, giới hạn lượt: giữ số cũ, báo cũ
+                rows = self._hist.get(dnse, (now, []))[1]
+                stale = True
+        by_day = {r["day"]: r for r in rows if r["day"] <= day}
+        if today:
+            by_day[day] = {"day": day, **today}
+        return [by_day[d] for d in sorted(by_day)][-self.sessions:], stale
+
+
+def daily_view(daily: IndexDaily, intraday: IndexIntraday, now: datetime) -> dict[str, Any]:
+    """JSON cho `/api/market/indices-daily`: nến ngày của 4 chỉ số. Phiên hôm nay lấy từ nến phút đã đệm của
+    `intraday` (cùng nguồn với thẻ Phút, không gọi DNSE thêm)."""
+    day, data = intraday.series(now)
+    items = []
+    for spec in INDICES:
+        entry, _ = data[spec.id]
+        today = entry.ohlc if entry is not None and entry.day == day else None
+        rows, stale = daily.candles(spec.dnse, day, now, today)
+        items.append({
+            "id": spec.id, "stale": stale,
+            "candles": [{"date": r["day"].isoformat(), "open": r["open"], "high": r["high"], "low": r["low"],
+                         "close": r["close"], "volume": int(r["volume"])} for r in rows],
+        })
+    return {"session_day": day.isoformat(), "session_status": "live" if is_live(now, day) else "closed",
+            "as_of": now.astimezone(TZ).isoformat(timespec="seconds"), "indices": items}

@@ -5,7 +5,7 @@ from datetime import date, datetime, time, timedelta
 
 from tests.test_accounts import make, new_user
 from tests.test_paper_board import seed
-from wyckoff.market_indices import IndexIntraday, breadth, buckets, indices_view, session_day
+from wyckoff.market_indices import IndexDaily, IndexIntraday, breadth, buckets, candle, daily_view, indices_view, session_day
 from wyckoff.paper.calendar import TZ
 from wyckoff.paper.matching import MinuteBar
 
@@ -156,6 +156,72 @@ def test_api_dung_nguon_gia(tmp_path, db_url):
     body = c.get("/api/market/indices-intraday").json()
     assert body["session_day"] == "2026-11-27" and len(body["indices"]) == 4
     assert body["indices"][0]["current_index"] == 1648.0
+
+
+def test_nen_ngay_tu_nen_phut():
+    """Mở cửa lấy nến đầu, đóng cửa nến cuối, cao và thấp nhất trong phiên, KL là tổng."""
+    c = candle([bar(DAY, 9, 16, 1652.5, 200), bar(DAY, 9, 15, 1650.0, 1000), bar(DAY, 14, 45, 1648.0, 300)])
+    assert c == {"open": 1650.0, "high": 1652.5, "low": 1648.0, "close": 1648.0, "volume": 1500}
+    assert candle([]) is None
+
+
+class Daily:
+    """Nguồn nến ngày giả: đếm lượt gọi, có thể lỗi."""
+
+    def __init__(self, rows: list[dict] | None = None) -> None:
+        self.rows = rows if rows is not None else [
+            {"day": date(2026, 11, d), "open": 1.0, "high": 2.0, "low": 0.5, "close": 1.5, "volume": 10}
+            for d in (23, 24, 25, 26)] + [{"day": DAY, "open": 9.0, "high": 9.0, "low": 9.0, "close": 9.0, "volume": 9}]
+        self.calls, self.fail = [], False
+
+    def __call__(self, sym: str, start: date, end: date) -> list[dict]:
+        self.calls.append((sym, start, end))
+        if self.fail:
+            raise RuntimeError("DNSE lỗi")
+        return list(self.rows)
+
+
+def test_nen_ngay_phien_hom_nay_lay_tu_nen_phut_va_dem():
+    src = Daily()
+    idx = IndexDaily(src)
+    rows, stale = idx.candles("VNINDEX", DAY, LIVE, candle([bar(DAY, 9, 15, 1650.0, 1000), bar(DAY, 9, 16, 1652.5, 200)]))
+    assert not stale and [r["day"] for r in rows] == [date(2026, 11, d) for d in (23, 24, 25, 26)] + [DAY]
+    assert rows[-1]["close"] == 1652.5 and rows[-1]["volume"] == 1200          # nến phút ghi đè nến DNSE cùng ngày
+    idx.candles("VNINDEX", DAY, LIVE + timedelta(minutes=5), None)
+    assert len(src.calls) == 1                                                   # lịch sử còn trong TTL
+    idx.candles("VNINDEX", DAY, LIVE + timedelta(hours=2), None)
+    assert len(src.calls) == 2
+
+
+def test_nen_ngay_cat_con_so_phien_va_bo_ngay_sau():
+    src = Daily([{"day": date(2026, 11, d), "open": 1.0, "high": 1.0, "low": 1.0, "close": 1.0, "volume": 1}
+                 for d in range(1, 31)])
+    idx = IndexDaily(src, sessions=5)
+    rows, _ = idx.candles("HNX", date(2026, 11, 20), LIVE, None)
+    assert [r["day"].day for r in rows] == [16, 17, 18, 19, 20]                  # đúng 5 phiên, không lấy ngày sau 20/11
+
+
+def test_nen_ngay_dnse_loi_tra_lich_su_cu_kem_stale():
+    src = Daily()
+    idx = IndexDaily(src)
+    idx.candles("VNINDEX", DAY, LIVE, None)
+    src.fail = True
+    rows, stale = idx.candles("VNINDEX", DAY, LIVE + timedelta(hours=2), None)
+    assert stale and rows and rows[0]["open"] == 1.0
+    rows, stale = IndexDaily(src).candles("HNX", DAY, LIVE, None)               # chưa đệm gì và DNSE lỗi: rỗng, báo cũ
+    assert stale and rows == []
+
+
+def test_view_nen_ngay_theo_chi_so():
+    src = Source()
+    intraday = IndexIntraday(src.minutes, src.ref)
+    out = daily_view(IndexDaily(Daily()), intraday, LIVE)
+    assert out["session_day"] == DAY.isoformat() and out["session_status"] == "live" and len(out["indices"]) == 4
+    vn = out["indices"][0]
+    assert vn["id"] == "VNINDEX" and not vn["stale"]
+    last = vn["candles"][-1]
+    assert last["date"] == DAY.isoformat() and last["open"] == 1650.0 and last["close"] == 1648.0 and last["volume"] == 1500
+    assert last["high"] == 1652.5 and last["low"] == 1648.0
 
 
 def test_chua_co_diem_van_tra_tham_chieu():

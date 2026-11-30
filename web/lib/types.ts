@@ -2295,6 +2295,23 @@ export interface MarketIndices {
   indices: MarketIndexCard[];
 }
 
+/** Nến ngày một chỉ số trên thẻ chế độ Ngày (`/api/market/indices-daily`, wyckoff/market_indices.py). */
+export interface MarketIndexDailyCandle {
+  date: string;      // YYYY-MM-DD
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;    // cổ phiếu, theo DNSE
+}
+
+export interface MarketIndexDaily {
+  session_day: string;
+  session_status: "live" | "closed";
+  as_of: string;
+  indices: { id: MarketIndexCard["id"]; stale: boolean; candles: MarketIndexDailyCandle[] }[];
+}
+
 export interface PaperChartData {
   symbol: string;
   bars: { t: string; o: number; h: number; l: number; c: number; v: number }[];
