@@ -518,8 +518,8 @@ tự nghe từ 09:00 tới 15:05, không chờ có người mở khung (`wyckoff
 ## Margin
 
 Thêm ngày 27/11/2026, người dùng duyệt kế hoạch cùng ngày. Chỉ tài khoản Tập luyện; tài khoản giải không dùng được để
-ROI của bảng xếp hạng (#86) so được với nhau. Không có công tắc chung: người dùng chọn "Dùng Margin (1:1)" cho từng lệnh
-mua mã được cấp margin (người dùng đổi cùng ngày), dư nợ gắn với mã của lệnh mua. Code ở `wyckoff/paper/margin.py` (hàm thuần) và `PaperStore` (sổ cái, job), tham số
+ROI của bảng xếp hạng (#86) so được với nhau. Không có công tắc chung: người dùng chọn chế độ vốn Tiền mặt (100%) hoặc Margin (50%) cho
+từng lệnh mua mã được cấp margin (người dùng đổi cùng ngày; từ 30/11/2026 vay đúng tỷ lệ, không còn trừ hết tiền mặt rồi mới vay phần thiếu), dư nợ gắn với mã của lệnh mua. Code ở `wyckoff/paper/margin.py` (hàm thuần) và `PaperStore` (sổ cái, job), tham số
 ở `PaperConfig` (`config/paper.yaml` ghi đè).
 
 | Tham số | Mặc định | Ý nghĩa |
@@ -568,9 +568,11 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 - **Chọn theo lệnh** (`margin: true` ở `POST /api/paper/orders` và `/orders/check`, cột `paper_orders.use_margin`,
   migration bước 9 cùng cột `paper_ledger.symbol`): chỉ lệnh mua. Mã ngoài rổ có dòng kiểm tra `margin` không đạt "Mã này
   chỉ giao dịch tiền mặt."; tài khoản giải "Tài khoản giải không dùng Margin.". Sửa lệnh giữ cờ của lệnh cũ.
-- **Giao diện:** khung Đặt lệnh, tab Mua có nút gạt "Dùng Margin (1:1)" cạnh dòng Sức mua (chỉ tài khoản Tập luyện);
-  mã ngoài rổ thì khóa, tooltip "Mã này chỉ giao dịch tiền mặt". Bật thì sức mua thành 2 lần tiền khả dụng, có dòng
-  "Phần vay Margin dự kiến" ở tổng tiền và hộp xác nhận (`margin_vnd` của server); badge "Margin 50%" / "Không Margin"
+- **Giao diện:** khung Đặt lệnh, tab Mua có bộ chọn hai chế độ "Tiền mặt (100%)" / "Margin (50%)" cạnh dòng Sức mua (chỉ tài khoản Tập luyện);
+  mã ngoài rổ thì khóa Margin, tooltip "Mã này chỉ giao dịch tiền mặt". Chế độ Tiền mặt: Sức mua tiền mặt = tiền khả dụng
+  (gồm tiền bán chờ về); Margin: Sức mua Margin = tiền khả dụng ÷ (1 − tỷ lệ vay). Tổng tiền tách "Tiền mặt sử dụng (50% + phí)"
+  và "Tiền vay Margin (50%)"; lệnh chờ chỉ phong tỏa phần tiền mặt, mỗi lần khớp ghi `margin_draw` đúng 50% giá trị khớp
+  (ví dụ tiền mặt 100 triệu, mua 40 triệu: trừ 20 triệu + phí, dư nợ 20 triệu, còn ~79,9 triệu). Hộp xác nhận hiện cả hai (`lock_vnd`, `margin_vnd` của server); badge "Margin 50%" / "Không Margin"
   cạnh ô Mã. Thẻ Giá trị cổ phiếu ở hàng KPI (từ 28/11/2026, thay thẻ "Ký quỹ (Margin)" riêng) có dòng "Vay Margin: … đ ·
   Rtt …% An toàn / Cảnh báo / Giải chấp" (đỏ Giải chấp dưới 30%, vàng Cảnh báo 30–40%, xanh An toàn từ 40%, theo ngưỡng
   cấu hình); chưa vay thì "An toàn"; icon (?) giải thích cho người mới. Bảng Danh mục có badge "Vay Margin: … đ" dưới mã đang có dư nợ

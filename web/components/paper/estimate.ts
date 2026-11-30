@@ -28,10 +28,13 @@ export function estimateOrder(side: "buy" | "sell", priceK: number, qty: number,
 }
 
 /**
- * Phần vay Margin dự kiến của lệnh mua (#85): tổng tiền cần có vượt tiền khả dụng; 0 khi đủ tiền. Ước tính như
- * `margin_vnd` của server lúc kiểm tra lệnh. Ví dụ: cần 150.225.000 đ, tiền khả dụng 100.000.000 đ → 50.225.000 đ.
+ * Phần vay Margin của lệnh mua (#85): `marginPct`% giá trị lệnh (0 là 100% tiền mặt), cùng cách làm tròn với
+ * `borrow_vnd` của server. Ví dụ: giá trị 40.000.000 đ, Margin 50% → 20.000.000 đ.
  */
-export const marginPart = (totalVnd: number, cashVnd: number) => Math.max(0, totalVnd - Math.max(0, cashVnd));
+export const borrowPart = (valueVnd: number, marginPct: number) => (marginPct > 0 ? pctOfVnd(valueVnd, marginPct) : 0);
+
+/** Tiền mặt phải có của lệnh mua: tổng tiền cần có trừ phần vay. Ví dụ: 40.060.000 đ, vay 20.000.000 đ → 20.060.000 đ. */
+export const cashNeeded = (e: OrderEstimate, marginPct: number) => e.total - borrowPart(e.value, marginPct);
 
 /** Bước +/- của ô khối lượng: luôn về bội số của lô, tối thiểu một lô. */
 export function stepQty(raw: string, dir: 1 | -1): string {
@@ -47,17 +50,19 @@ export function stepQty(raw: string, dir: 1 | -1): string {
  * Mua: lô lớn nhất mà giá trị + phí (`estimateOrder`) không vượt `pct`% sức mua; `priceK` là giá tính tiền
  * (LO: giá đặt, ATO/ATC: giá trần như tiền phong tỏa). Bán: `pct`% số cổ phiếu khả dụng.
  * Ví dụ: sức mua 10.000.000 đ, giá 25.45, phí 0,15% → Max 300 (300 × 25.450 + phí = 7.646.453 đ; 400 cổ phiếu vượt).
+ * Margin (`marginPct` > 0): `budgetVnd` là tiền mặt khả dụng, lô lớn nhất mà tiền mặt phải có (vốn tự có + phí) không vượt nó.
  */
 export function quickQty(side: "buy" | "sell", pct: number, budgetVnd: number, priceK: number | null,
-  availableShares: number, feePct: number): number {
+  availableShares: number, feePct: number, marginPct = 0): number {
   if (side === "sell") return Math.floor((availableShares * pct) / 100 / LOT) * LOT;
   if (priceK == null || priceK <= 0) return 0;
   const budget = Math.floor((budgetVnd * pct) / 100);
   const unit = Math.round(priceK * 1000);
-  let q = Math.floor(budget / (unit * (1 + feePct / 100)) / LOT) * LOT;
+  const need = (n: number) => cashNeeded(estimateOrder("buy", priceK, n, feePct, 0), marginPct);
+  let q = Math.floor(budget / (unit * (1 - marginPct / 100 + feePct / 100)) / LOT) * LOT;
   // phí làm tròn tới đồng có thể đẩy tổng vượt ngân sách một chút: lùi từng lô cho chắc
-  while (q > 0 && estimateOrder("buy", priceK, q, feePct, 0).total > budget) q -= LOT;
-  while (estimateOrder("buy", priceK, q + LOT, feePct, 0).total <= budget) q += LOT;
+  while (q > 0 && need(q) > budget) q -= LOT;
+  while (need(q + LOT) <= budget) q += LOT;
   return Math.max(q, 0);
 }
 

@@ -58,7 +58,7 @@ class OrderCheck:
     checks: list[dict[str, str]]
     lock_vnd: int = 0        # tiền phong tỏa (lệnh mua), đồng
     lock_shares: int = 0     # cổ phiếu phong tỏa (lệnh bán)
-    margin_vnd: int = 0      # phần vay Margin dự kiến của lệnh mua: phong tỏa vượt tiền khả dụng (tài khoản Tập luyện)
+    margin_vnd: int = 0      # phần vay Margin của lệnh mua: tỷ lệ vay × giá trị lệnh (tài khoản Tập luyện)
 
     @property
     def ok(self) -> bool:
@@ -73,19 +73,27 @@ def _vnd(x: int) -> str:
     return f"{x:,}".replace(",", ".") + " đ"
 
 
-def buy_lock_vnd(kind: str, price_k: float | None, qty: int, ceiling_k: float, cfg: PaperConfig) -> int:
-    """Tiền phong tỏa của lệnh mua: giá đặt (ATO, ATC lấy giá trần) × khối lượng + phí mua."""
+def buy_lock_vnd(kind: str, price_k: float | None, qty: int, ceiling_k: float, cfg: PaperConfig, *,
+                 margin_pct: float = 0) -> int:
+    """Tiền mặt phong tỏa của lệnh mua: giá đặt (ATO, ATC lấy giá trần) × khối lượng + phí mua. Lệnh dùng Margin
+    (`margin_pct` > 0) chỉ phong tỏa vốn tự có: giá trị trừ phần vay (`borrow_vnd`) + phí.
+    Ví dụ: 40.000.000 đ, Margin 50%, phí 0,15% -> 20.000.000 + 60.000 = 20.060.000 đ."""
     value = to_vnd(ceiling_k if kind != "LO" or price_k is None else price_k) * qty
-    return value + pct_of(value, cfg.fee_pct)
+    return value - borrow_vnd(value, margin_pct) + pct_of(value, cfg.fee_pct)
+
+
+def borrow_vnd(value_vnd: int, margin_pct: float) -> int:
+    """Phần vay Margin của một giá trị mua: `margin_pct`% giá trị, làm tròn tới đồng; 0 khi không dùng Margin."""
+    return pct_of(value_vnd, margin_pct) if margin_pct > 0 else 0
 
 
 def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchange: str, ref_k: float,
                 cash_available_vnd: int, shares_available: int, open_orders: int, cfg: PaperConfig,
-                margin_power_vnd: int | None = None) -> OrderCheck:
+                margin_pct: float = 0) -> OrderCheck:
     """Kiểm tra lệnh trước khi nhận. `ref_k`: giá tham chiếu của phiên áp dụng (đóng cửa phiên trước, hoặc `secdef`).
     `cash_available_vnd`, `shares_available`: tiền khả dụng, cổ phiếu khả dụng (đã qua T+2, chưa phong tỏa).
-    `margin_power_vnd`: sức mua Margin của mã (`margin.buy_power`) khi tài khoản bật Margin; phần phong tỏa vượt tiền
-    khả dụng là phần vay dự kiến (`OrderCheck.margin_vnd`)."""
+    `margin_pct`: tỷ lệ vay của lệnh mua dùng Margin (0 là 100% tiền mặt); tiền mặt chỉ phải trả phần còn lại cộng phí,
+    phần vay là `OrderCheck.margin_vnd`."""
     if side not in SIDES:
         raise ValueError(f"Chiều lệnh không hợp lệ: {side}")
     if kind not in KINDS:
@@ -113,19 +121,19 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
         price_ok = True
     lock_vnd = lock_shares = margin_vnd = 0
     if side == "buy":
-        lock_vnd = buy_lock_vnd(kind, price_k, qty, ceiling_k, cfg) if price_ok and qty > 0 else 0
+        lock_vnd = buy_lock_vnd(kind, price_k, qty, ceiling_k, cfg, margin_pct=margin_pct) if price_ok and qty > 0 else 0
         basis = "giá trần" if kind != "LO" else "giá đặt"
         detail = f"Phong tỏa {_vnd(lock_vnd)} ({basis} + phí {vn_g(cfg.fee_pct)}%)"
-        if margin_power_vnd is None:
+        if margin_pct <= 0:
             out.append(_check("power", "Sức mua", lock_vnd <= cash_available_vnd, detail,
                               f"Cần {_vnd(lock_vnd)}, tiền khả dụng {_vnd(cash_available_vnd)}."))
         else:
-            cash = max(0, cash_available_vnd)
-            margin_vnd = max(0, lock_vnd - cash)
-            power = max(cash, margin_power_vnd)
-            out.append(_check("power", "Sức mua", lock_vnd <= power,
-                              detail + (f", vay Margin dự kiến {_vnd(margin_vnd)}" if margin_vnd else ""),
-                              f"Cần {_vnd(lock_vnd)}, sức mua gồm Margin {_vnd(power)}."))
+            value = to_vnd(ceiling_k if kind != "LO" or price_k is None else price_k) * qty if price_ok else 0
+            margin_vnd = borrow_vnd(value, margin_pct)
+            out.append(_check("power", "Sức mua Margin", lock_vnd <= cash_available_vnd,
+                              f"Tiền mặt {_vnd(lock_vnd)} ({vn_g(100 - margin_pct)}% + phí), vay Margin {_vnd(margin_vnd)}",
+                              f"Cần tiền mặt {_vnd(lock_vnd)} ({vn_g(100 - margin_pct)}% + phí), "
+                              f"tiền khả dụng {_vnd(cash_available_vnd)}."))
     else:
         lock_shares = qty
         out.append(_check("power", "Cổ phiếu khả dụng", qty <= shares_available,

@@ -17,7 +17,7 @@ export const GLOSSARY = {
   dayPnl: ["Lãi lỗ trong phiên", "Thay đổi giá trị danh mục trong phiên mới nhất: cổ phiếu giữ từ trước so với giá tham chiếu, cổ phiếu mua trong phiên so với giá khớp mua (gồm phí), cộng tiền bán trong phiên sau phí, thuế. Trong giờ giao dịch theo giá khớp trực tiếp; ngoài giờ theo giá cuối phiên đã lưu hoặc giá đóng cửa. Đứng giá tham chiếu thì 0 đ (0,00%)."],
   marketPrice: ["Giá thị trường", "Giá khớp gần nhất của phiên (ngoài giờ là giá đóng cửa). Màu so với giá tham chiếu: xanh lá tăng, đỏ giảm, vàng đứng giá, tím chạm trần, xanh lơ chạm sàn. Di chuột lên giá để xem tham chiếu, trần, sàn."],
   feeTax: ["Phí và thuế", "Phí giao dịch tính cả khi mua và bán; thuế 0,1% chỉ tính trên giá trị bán."],
-  marginPower: ["Sức mua gồm Margin", "Số tiền tối đa một lệnh mua mã rổ VN30 dùng được: 2 lần tiền khả dụng hiện tại (đòn bẩy 1:1). Phần mua vượt tiền khả dụng là dư nợ Margin, tính lãi theo ngày và được trả trước bằng tiền bán. Mã ngoài rổ chỉ dùng tiền khả dụng."],
+  marginPower: ["Sức mua gồm Margin", "Số tiền tối đa một lệnh mua mã rổ VN30 dùng được: tiền khả dụng ÷ (1 − tỷ lệ vay), với Margin 50% là 2 lần. Lệnh chọn Margin chỉ trừ vốn tự có (50% giá trị + phí), 50% còn lại là dư nợ Margin, tính lãi theo ngày và được trả trước bằng tiền bán. Mã ngoài rổ chỉ dùng tiền mặt."],
   reason: ["Lý do vào lệnh", "Ghi lại vì sao bạn đặt lệnh này. Tab Lịch sử tổng hợp lãi lỗ đã chốt theo từng lý do để bạn tự xem lại."],
 } as const satisfies Record<string, readonly [string, string]>;
 

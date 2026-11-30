@@ -4,6 +4,8 @@ Chỉ tài khoản Tập luyện bật được; tài khoản giải luôn tắt
 đồng (số nguyên), giá theo nghìn đồng như phần còn lại của Đầu tư giả lập.
 
 - Margin chọn cho từng lệnh mua mã được cấp margin (`paper_orders.use_margin`), không có công tắc chung.
+  Chế độ vốn của lệnh: Tiền mặt (100% tiền mặt) hoặc Margin (vay đúng `margin_ratio_pct`% giá trị lệnh ngay khi khớp,
+  tiền mặt chỉ trả phần còn lại cộng phí; không còn "trừ hết tiền mặt rồi mới vay phần thiếu").
 - Dư nợ không có bảng riêng: tổng các dòng sổ cái `margin_draw` (giải ngân, số dương vào tiền mặt) và `margin_repay`
   (trả nợ gốc, số âm), gắn với mã của lệnh mua (`paper_ledger.symbol`). Lãi vay là dòng `margin_interest` (số âm), không cộng vào dư nợ trừ khi tiền mặt không đủ trả.
 - Giá trị ký quỹ `M`: giá trị cổ phiếu được cấp margin đang giữ (cả phần chờ về) theo giá đóng cửa gần nhất.

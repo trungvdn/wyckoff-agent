@@ -10,8 +10,8 @@ import type { PaperMargin } from "@/lib/types";
 
 /** Lời giải thích Margin cho người mới: vay để làm gì, tỷ lệ ký quỹ là gì, ba vùng theo ngưỡng cấu hình server. */
 export function marginHelp(m: PaperMargin): string {
-  return `Ký quỹ (Margin) là vay thêm tiền ảo để mua cổ phiếu rổ VN30: lệnh mua bật "Dùng Margin (1:1)" có sức mua `
-    + `bằng 2 lần tiền khả dụng, phần mua vượt tiền khả dụng là tiền vay, tính lãi ${fmtRate(m.rate_pct)}/năm theo ngày. `
+  return `Ký quỹ (Margin) là vay thêm tiền ảo để mua cổ phiếu rổ VN30: lệnh mua chọn chế độ "Margin" chỉ trừ vốn tự `
+    + `có (với tỷ lệ vay ${fmtRate(m.ratio_pct)} là phần còn lại của giá trị lệnh cộng phí), phần vay là dư nợ, tính lãi ${fmtRate(m.rate_pct)}/năm theo ngày. `
     + "Tỷ lệ ký quỹ cho biết tiền của chính bạn chiếm bao nhiêu phần trong giá trị cổ phiếu đang vay: giá giảm thì tỷ lệ "
     + `giảm. Từ ${fmtRate(m.call_pct)} trở lên là An toàn; từ ${fmtRate(m.force_pct)} tới dưới ${fmtRate(m.call_pct)} là `
     + `Cảnh báo (Call Margin); dưới ${fmtRate(m.force_pct)} hệ thống tự bán bớt cổ phiếu sau phiên (giải chấp) để đưa tỷ `
