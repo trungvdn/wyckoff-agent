@@ -5,7 +5,7 @@
 // tài khoản nên tự giao tiêu đề, lời giải thích và nút Đặt lại vốn qua `usePaperHeader`; tab khác giữ giá trị gần nhất.
 import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
+import { RotateCcw } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { GuideVideoButton } from "./GuideVideo";
 import { PaperRealAccountBanner } from "@/components/referral/RealAccountEntry";
@@ -62,13 +62,22 @@ export function PaperHeaderControls() {
   const away = paperTabOf(pathname) !== "overview";
   const reset = info.onReset && (
     <span inert={away} aria-hidden={away || undefined} className={cx("contents", away && "[&>*]:invisible")}>
-      <Button variant="ghost" className="h-9 px-3 text-sm" onClick={info.onReset}>Đặt lại vốn</Button>
+      <button
+        type="button"
+        onClick={info.onReset}
+        title="Đặt lại vốn"
+        // Cùng kích thước, cỡ chữ, viền với nút Video hướng dẫn (GuideVideo.tsx); dưới md chỉ hiện icon
+        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
+      >
+        <RotateCcw aria-hidden="true" className="size-4" />
+        <span className="max-md:sr-only">Đặt lại vốn</span>
+      </button>
     </span>
   );
   // Bảng giá không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để không nhảy bố cục
   const onBoard = paperTabOf(pathname) === "board";
   return (
-    <div className="flex shrink-0 items-center gap-3 max-md:gap-2">
+    <div className="flex shrink-0 items-center gap-3 max-md:gap-1.5">
       {trial ? (
         reset
       ) : (

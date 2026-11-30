@@ -168,8 +168,16 @@ STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # ta
 TRIAL_LIMITED = "trial_limited"
 
 
-def trial_allows(method: str, path: str) -> bool:
+TRIAL_DEPTH_RE = re.compile(r"^/api/realtime/[A-Za-z0-9]{1,10}/(depth|trades)$")   # Bước giá, không có nến realtime
+TRIAL_DEPTH_STATUS = "/api/realtime"
+TRIAL_DEPTH_MAX_SYMBOLS = 30   # số mã Bước giá đang nghe tối đa khi một phiên chơi thử mở thêm mã mới
+
+
+def trial_allows(method: str, path: str, realtime: bool = False) -> bool:
+    """`realtime`: máy chủ bật `WYCKOFF_REALTIME_TRIAL=1`, phiên chơi thử được GET trạng thái và Bước giá realtime."""
     if any(path == p or path.startswith(p + "/") for p in TRIAL_PREFIXES):
+        return True
+    if method == "GET" and realtime and (path == TRIAL_DEPTH_STATUS or TRIAL_DEPTH_RE.match(path)):
         return True
     return method == "GET" and (path in TRIAL_READ or path.startswith(TRIAL_READ_PREFIXES)
                                 or bool(STOCK_SUMMARY_RE.match(path)))
@@ -757,7 +765,7 @@ def create_app(settings: Settings | None = None,
                 trial = trial_of(request)
                 if trial is None:
                     return JSONResponse({"detail": "Chưa đăng nhập hoặc phiên đã hết hạn."}, status_code=401)
-                if not trial_allows(request.method, path):
+                if not trial_allows(request.method, path, settings.realtime and settings.realtime_trial):
                     return JSONResponse({"detail": "Đăng ký tài khoản miễn phí để dùng mục này.", "code": TRIAL_LIMITED},
                                         status_code=401)
                 _CURRENT_LOGIN.set(trial.user_key)   # chơi thử: không cần đồng ý văn bản, không có gói
@@ -2243,6 +2251,22 @@ def create_app(settings: Settings | None = None,
             raise CodedError(403, "Nến realtime cần phiên đăng nhập có xác thực hai lớp.", MFA_SETUP_REQUIRED)
         return user
 
+    def realtime_viewer(request: Request) -> str:
+        """Bước giá: admin như nến realtime; phiên chơi thử (#88) chỉ khi máy chủ bật `WYCKOFF_REALTIME_TRIAL=1`."""
+        user = current_user()
+        if user.startswith("trial:"):
+            if not (settings.realtime and settings.realtime_trial):
+                raise CodedError(403, "Bước giá realtime chưa mở cho phiên chơi thử.", "realtime_disabled")
+            throttle(f"realtime-trial-ip:{client_ip(request)}", 240, 60, "Gọi bước giá quá nhiều lần.")
+            return user
+        return realtime_admin(request)
+
+    def touch_depth_capped(hub: Any, s: str, user: str) -> None:
+        """Phiên chơi thử không được mở thêm mã mới khi số mã Bước giá đang nghe đã chạm trần (giữ số kênh DNSE)."""
+        if user.startswith("trial:") and s not in hub.depth_leases and len(hub.depth_leases) >= TRIAL_DEPTH_MAX_SYMBOLS:
+            return
+        hub.touch_depth(s)
+
     ticks = TickStore(db)
     app.state.ticks = ticks
 
@@ -2251,7 +2275,7 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/realtime")
     def realtime_status(request: Request) -> dict[str, Any]:
-        realtime_admin(request)
+        realtime_viewer(request)
         now = realtime_now()
         return {"enabled": realtime_ready(), "market_open": in_session(now)}
 
@@ -2301,16 +2325,17 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/realtime/{symbol}/depth")
     async def realtime_depth(symbol: str, request: Request) -> dict[str, Any]:
         """Bước giá (#89, docs/paper-trading.md#bước-giá): mức giá mua, bán tốt nhất, lệnh khớp, nước ngoài của mã đang
-        xem ở Đầu tư giả lập. Cùng điều kiện với nến realtime: chỉ admin, bật `WYCKOFF_REALTIME=1`, ghi nhật ký xem."""
-        user = realtime_admin(request)
+        xem ở Đầu tư giả lập. Admin khi bật `WYCKOFF_REALTIME=1`; phiên chơi thử thêm `WYCKOFF_REALTIME_TRIAL=1`
+        (giới hạn tần suất chặt hơn). Ghi nhật ký xem."""
+        user = realtime_viewer(request)
         if not realtime_ready():
             raise CodedError(403, "Máy chủ này chưa bật dữ liệu realtime.", "realtime_disabled")
-        throttle(f"realtime-depth:{user}", 120, 60, "Gọi bước giá quá nhiều lần.")
+        throttle(f"realtime-depth:{user}", 60 if user.startswith("trial:") else 120, 60, "Gọi bước giá quá nhiều lần.")
         s = _symbol(symbol)
         hub = realtime_hub()
         now = hub.now()
         if in_session(now):
-            hub.touch_depth(s)
+            touch_depth_capped(hub, s, user)
             if hub.needs_prime(s):
                 await asyncio.to_thread(hub.prime, s)
             if app.state.realtime_autostart:
@@ -2325,7 +2350,7 @@ def create_app(settings: Settings | None = None,
     async def realtime_trades(symbol: str, request: Request, before: float | None = None,
                               limit: int = 100) -> dict[str, Any]:
         """Trang lệnh khớp cũ hơn của Bước giá (#89): `before` là `seq` (KL cộng dồn) của dòng cuối đang có."""
-        user = realtime_admin(request)
+        user = realtime_viewer(request)
         throttle(f"realtime-trades:{user}", 60, 60, "Tải lệnh khớp quá nhiều lần.")
         s, now = _symbol(symbol), realtime_now()
         if realtime_ready():
@@ -2475,10 +2500,13 @@ def create_app(settings: Settings | None = None,
     def paper_board_depth(rows: list[dict[str, Any]]) -> dict[str, tuple[dict[str, Any], bool]]:
         """3 bước giá và nước ngoài cho tab Bảng giá (#85, docs/paper-trading.md#bảng-giá). Trong phiên: dữ liệu trực tiếp
         trong RAM, chỉ admin (cùng quyền nến realtime). Còn lại: ảnh chụp cuối phiên đã lưu, chỉ khi cùng phiên với giá
-        trong cache/ của dòng đó (cache chỉ có phiên đã đóng nên không lộ dữ liệu trong phiên)."""
+        trong cache/ của dòng đó (cache chỉ có phiên đã đóng nên không lộ dữ liệu trong phiên). Phiên chơi thử (#88) xem
+        được dữ liệu trực tiếp khi bật `WYCKOFF_REALTIME_TRIAL=1`."""
         out: dict[str, tuple[dict[str, Any], bool]] = {}
         hub = app.state.realtime_hub
-        if hub is not None and realtime_ready() and is_admin(current_user()):
+        user = current_user()
+        viewer = is_admin(user) or (user.startswith("trial:") and settings.realtime_trial)
+        if hub is not None and realtime_ready() and viewer:
             now = hub.now()
             if in_session(now):
                 today = now.astimezone(tz).date().isoformat()
@@ -2488,12 +2516,15 @@ def create_app(settings: Settings | None = None,
                         d = hub.depth(sym)
                         if d["bid"] or d["offer"] or d["trade"] is not None:
                             out[sym] = ({**d, "session": today}, True)
-        days = {row["session"] for row in rows if row["symbol"] not in out}
-        for day in days:
-            snaps = ticks.snapshots_on(date.fromisoformat(day))
-            for row in rows:
-                if row["session"] == day and row["symbol"] not in out and row["symbol"] in snaps:
-                    out[row["symbol"]] = (snaps[row["symbol"]], False)
+        # Ngoài phiên: ảnh chụp cuối phiên mới nhất của mã, không cũ hơn phiên của giá trong cache/ (sau 15:00 ảnh chụp
+        # của phiên vừa đóng có thể mới hơn cache tới lúc đồng bộ giá cuối ngày)
+        rest = [row for row in rows if row["symbol"] not in out]
+        if rest:
+            snaps = ticks.latest_snapshots(date.fromisoformat(min(row["session"] for row in rest)))
+            for row in rest:
+                snap = snaps.get(row["symbol"])
+                if snap is not None and snap["snapshot_day"] >= row["session"]:
+                    out[row["symbol"]] = (snap, False)
         return out
 
     def board_symbols() -> set[str]:
@@ -3349,7 +3380,16 @@ def create_app(settings: Settings | None = None,
             df = drop_incomplete_today(df)
         info = symbol_names.get(sym)
         fund = fundamentals.load_cache(settings.cache_dir).get(sym)
-        return fundamentals.stock_summary(sym, df, fund, info.name if info else "", info.exchange if info else "")
+        out = fundamentals.stock_summary(sym, df, fund, info.name if info else "", info.exchange if info else "")
+        # Tỷ lệ cho vay Margin của Đầu tư giả lập (0 = không hỗ trợ) và Room ngoại còn lại từ ảnh chụp Bước giá gần nhất
+        out["margin_ratio_pct"] = paper_cfg.margin_ratio_pct if sym in paper_cfg.margin_symbols else 0.0
+        snap = ticks.snapshot(sym, datetime.now(tz).date())
+        room = ((snap[1].get("foreign") or {}).get("room") if snap else None)
+        shares = out.get("shares")
+        out["foreign_room"] = room
+        out["foreign_room_pct"] = round(room / shares * 100, 2) if room is not None and shares else None
+        out["foreign_room_day"] = snap[0].isoformat() if snap and room is not None else None
+        return out
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:

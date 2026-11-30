@@ -2686,6 +2686,12 @@ export interface StockSummary {
   atr_pct: number | null;
   perf_1m: number | null;
   perf_3m: number | null;
+  /** Tỷ lệ Margin của Đầu tư giả lập (% giá trị lệnh được vay); 0 = mã không được cấp margin */
+  margin_ratio_pct: number;
+  /** Room ngoại còn lại (cổ phiếu) và so với cổ phiếu lưu hành (%) theo ảnh chụp Bước giá gần nhất; null khi chưa có */
+  foreign_room: number | null;
+  foreign_room_pct: number | null;
+  foreign_room_day: string | null;
 }
 
 // ------------------------------------------------------------------ Mở tài khoản thật qua link giới thiệu (#87, /api/partners)

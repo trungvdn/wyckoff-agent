@@ -115,6 +115,14 @@ def test_api_tom_tat_ma(tmp_path, db_url):
     assert c.get("/api/stocks/x!/summary").status_code == 422
     demo = c.get("/api/stocks/DEMO/summary").json()
     assert demo["pe"] is None and demo["perf_3m"] is not None
+    # Margin: HPG thuộc rổ VN30 (50%), DEMO thì không; chưa có ảnh chụp Bước giá thì Room ngoại trống
+    assert s["margin_ratio_pct"] == 50.0 and demo["margin_ratio_pct"] == 0.0
+    assert s["foreign_room"] is None and s["foreign_room_pct"] is None
+    from datetime import date
+    c.app.state.ticks.save_snapshots([("HPG", date(2026, 11, 27), "2026-11-27T14:45:00+07:00",
+                                       {"bid": [], "offer": [], "foreign": {"buy": 1, "sell": 2, "room": 250_000}})])
+    s = c.get("/api/stocks/HPG/summary").json()
+    assert s["foreign_room"] == 250_000 and s["foreign_room_pct"] == 25.0 and s["foreign_room_day"] == "2026-11-27"
 
 
 def test_phien_choi_thu_doc_duoc_tom_tat_ma():

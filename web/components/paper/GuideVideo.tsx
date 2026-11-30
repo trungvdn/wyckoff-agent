@@ -150,7 +150,7 @@ export function GuideVideoButton() {
         title="Video hướng dẫn"
         // Cao 28px để không đẩy hàng tiêu đề; lớp giả before mở rộng vùng bấm thêm 6px mỗi phía. Dưới md chỉ hiện icon
         // để hàng tiêu đề vẫn một dòng ở khổ 600-740px.
-        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1.5"
+        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
       >
         <PlayCircle aria-hidden="true" className="size-4" />
         <span className="max-md:sr-only">Video hướng dẫn</span>

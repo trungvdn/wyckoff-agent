@@ -127,6 +127,14 @@ class TickStore:
                              (day.isoformat(),)).fetchall()
         return {r[0]: json.loads(r[1]) for r in rows}
 
+    def latest_snapshots(self, since: date) -> dict[str, dict[str, Any]]:
+        """Ảnh chụp Bước giá mới nhất của mỗi mã, từ phiên `since` trở đi; thêm khóa `snapshot_day` (ISO) vào dữ liệu.
+        Cho tab Bảng giá sau phiên, khi `cache/` chưa có giá của phiên vừa đóng."""
+        with self._connect() as c:
+            rows = c.execute("SELECT DISTINCT ON (symbol) symbol, day, data FROM realtime_depth_snapshots "
+                             "WHERE day >= ? ORDER BY symbol, day DESC", (since.isoformat(),)).fetchall()
+        return {r[0]: {**json.loads(r[2]), "snapshot_day": r[1]} for r in rows}
+
     def trades(self, symbol: str, day: date, ref: float | None, *, before: float | None = None,
                limit: int = 50) -> list[dict[str, Any]]:
         """Lệnh khớp mới nhất trước; `before`: KL cộng dồn của dòng cuối trang trước (con trỏ trang)."""

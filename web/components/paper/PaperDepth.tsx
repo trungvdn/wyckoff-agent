@@ -456,10 +456,10 @@ export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children 
           </button>
         ))}
       </div>
-      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="grid">
-        {/* Form giữ trạng thái khi chuyển tab: ẩn bằng CSS thay vì bỏ khỏi cây. Ở tab Thông tin form vẫn chiếm chỗ
-            (invisible, inert) cùng một ô lưới để khung không đổi chiều cao. */}
-        <div hidden={shown === "depth"} inert={shown !== "order"} className={cx("[grid-area:1/1]", shown === "info" && "invisible")}>
+      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="grid grid-cols-[minmax(0,1fr)]">
+        {/* Form giữ trạng thái khi chuyển tab: ẩn bằng CSS thay vì bỏ khỏi cây. Chiều cao khung theo nội dung tab đang
+            xem (Thông tin, Bước giá co lại, không chừa chỗ cho form); trong tab Đặt lệnh khung vẫn không đổi chiều cao. */}
+        <div hidden={shown !== "order"} inert={shown !== "order"} className="min-w-0 [grid-area:1/1]">
           {children}
         </div>
         {shown === "info" && (
@@ -471,6 +471,7 @@ export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children 
           <div className="flex flex-col gap-3">
             <Book d={data} onPick={pick} />
             <Trades d={data} symbol={symbol} onPick={pick} />
+            <p className="text-xs text-muted">Dữ liệu tham khảo để luyện tập, không phải lời khuyên mua bán.</p>
           </div>
         )}
       </div>

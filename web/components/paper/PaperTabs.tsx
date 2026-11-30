@@ -26,6 +26,8 @@ export function PaperTabs() {
     <UnderlineTabs
       label="Đầu tư giả lập"
       trailing={<PaperHeaderControls />}
+      className="max-sm:gap-2"
+      tabsClassName="gap-2 sm:gap-6"
       tabs={PAPER_TABS.map((t) => {
         const href = paperHref(t.href, account);
         return { key: t.href, label: t.label, href, active: pathname === t.href, onClick: (e) => onPaperTabClick(e as MouseEvent<HTMLAnchorElement>, href) };
