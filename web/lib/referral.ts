@@ -21,7 +21,7 @@ function loadPartners(): Promise<PartnersInfo | null> {
 }
 
 function shown(info: PartnersInfo | null | undefined): PartnersInfo | null {
-  return info && !info.connected && info.partners.length > 0 ? info : null;
+  return info && info.eligible && !info.connected && info.partners.length > 0 ? info : null;
 }
 
 /**

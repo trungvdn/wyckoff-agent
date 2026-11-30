@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import re
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -13,6 +14,7 @@ from wyckoff.partners import (BANNER_MIN_FILLED_ORDERS, BANNER_SNOOZE_DAYS, DEFA
                               parse_partners)
 
 NOW = datetime(2026, 11, 28, 10, 0)
+NOW_TZ = NOW.replace(tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))   # PaperStore đọc ngày theo giờ Việt Nam
 
 
 def cfg(*partners, enabled: bool = True) -> dict:
@@ -111,7 +113,7 @@ def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
     body = c.get("/api/partners").json()
     assert body == {"partners": [{"code": "dnse", "name": "DNSE", "legal_name": "", "description": "", "syncs": True, "brand": None},
                                  {"code": "vps", "name": "VPS", "legal_name": "", "description": "", "syncs": False, "brand": None}],
-                    "connected": False, "can_connect": False, "banner": False}   # chỉ admin thấy phần kết nối DNSE
+                    "connected": False, "can_connect": False, "eligible": False, "banner": False}   # chỉ admin thấy phần kết nối DNSE
 
     r = c.get("/api/partners/go/dnse", params={"vi-tri": "paper_footer"}, follow_redirects=False)
     assert r.status_code == 302 and r.headers["cache-control"] == "no-store"
@@ -141,7 +143,8 @@ def test_admin_thay_phan_ket_noi(tmp_path, db_url):
     c, _ = make(tmp_path, db_url)
     login(c)
     agree(c)
-    assert c.get("/api/partners").json()["can_connect"] is True
+    body = c.get("/api/partners").json()
+    assert body["can_connect"] is True and body["eligible"] is True   # admin luôn thấy lời mời
 
 
 # ------------------------------------------------------------------ banner sau 20 lệnh khớp
@@ -163,6 +166,63 @@ def filled_orders(db, user: str, n: int, *, contest: int | None = None) -> None:
     t0 = datetime.combine(day, time(9, 15), TZ)
     bars = [MinuteBar(t0 + timedelta(minutes=i), 27.0, 27.1, 26.9, 27.0, 5_000_000) for i in range(3)]
     store.settle_session(day, "HPG", bars, now=datetime.combine(day, time(15, 30), TZ))
+
+
+def open_days(db, user: str, n: int, *, end: datetime | None = None) -> None:
+    """`n` ngày liên tiếp (tính lùi từ `end`, mặc định NOW) người dùng mở trang Đầu tư giả lập; mở hai lần một ngày."""
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.settings import PaperConfig
+    from wyckoff.paper.store import PaperStore
+    store = PaperStore(db, user, PaperConfig(), load_holidays())
+    for i in range(n):
+        at = (end or NOW_TZ) - timedelta(days=i)
+        store.log_event("open", at)
+        store.log_event("open", at + timedelta(hours=1))
+
+
+def test_dem_ngay_mo_trang_trong_cua_so(db):
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.settings import PaperConfig
+    from wyckoff.paper.store import PaperStore
+    open_days(db, "lan", 3)
+    store = PaperStore(db, "lan", PaperConfig(), load_holidays())
+    assert store.open_days(30, NOW_TZ) == 3                              # mở nhiều lần một ngày vẫn là một ngày
+    assert store.open_days(2, NOW_TZ) == 2                               # ngoài cửa sổ không tính
+    assert store.open_days(30, NOW_TZ + timedelta(days=40)) == 0
+    assert store.for_user("minh").open_days(30, NOW_TZ) == 0
+
+
+def test_api_chi_hien_loi_moi_khi_dung_deu(tmp_path, db_url):
+    """Người mới thì không; đủ 4 ngày mà chưa có lệnh khớp hoặc có lệnh khớp mà mới 3 ngày thì chưa; đủ cả hai thì hiện."""
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    new_user(c, mailer, "lan@vidu.vn")
+    db = c.app.state.billing.db
+    assert c.get("/api/partners").json()["eligible"] is False         # người mới đăng ký
+    open_days(db, "lan@vidu.vn", 4)
+    assert c.get("/api/partners").json()["eligible"] is False         # đủ ngày, chưa có lệnh khớp
+    filled_orders(db, "lan@vidu.vn", 1)
+    assert c.get("/api/partners").json()["eligible"] is True
+
+
+def test_api_co_lenh_khop_nhung_moi_3_ngay(tmp_path, db_url):
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    new_user(c, mailer, "lan@vidu.vn")
+    db = c.app.state.billing.db
+    open_days(db, "lan@vidu.vn", 3)
+    filled_orders(db, "lan@vidu.vn", 1)
+    assert c.get("/api/partners").json()["eligible"] is False
+
+
+def test_nguong_doc_tu_config():
+    from wyckoff.partners import Eligibility, parse_eligibility
+    assert parse_eligibility({}) == Eligibility(4, 30, 1)
+    assert parse_eligibility({"referral": {"eligibility": {"min_active_days": 3}}}) == Eligibility(3, 30, 1)
+    with pytest.raises(PartnerConfigError):
+        parse_eligibility({"referral": {"eligibility": {"window_days": 0}}})
 
 
 def test_dem_lenh_khop_chi_tai_khoan_tap_luyen(db):
@@ -194,6 +254,7 @@ def test_api_banner_sau_20_lenh_khop(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url, partners_path=str(f))
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
+    open_days(db, "lan@vidu.vn", 4)
     filled_orders(db, "lan@vidu.vn", BANNER_MIN_FILLED_ORDERS - 1)
     assert c.get("/api/partners").json()["banner"] is False
     filled_orders(db, "lan@vidu.vn", 1)

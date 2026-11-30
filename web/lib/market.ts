@@ -153,9 +153,10 @@ export const SESSION_COOKIE = "wyckoff_session";
 /** Cookie phiên chơi thử (#88), khớp COOKIE trong wyckoff/trial.py. */
 export const TRIAL_COOKIE = "wyckoff_trial";
 
-/** Đích sau khi đăng nhập: chỉ nhận đường dẫn trong trang, tránh bị dẫn sang trang khác qua ?next=. */
+/** Đích sau khi đăng nhập: chỉ nhận đường dẫn trong trang, tránh bị dẫn sang trang khác qua ?next=.
+ *  Không có `next` hợp lệ thì vào Đầu tư giả lập (Bảng giá) làm trang mặc định. */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.startsWith(LOGIN_HREF)) return TODAY_HREF;
+  if (!next || !next.startsWith("/") || next.startsWith("//") || next.includes("\\") || next.startsWith(LOGIN_HREF)) return PAPER_BOARD_HREF;
   return next;
 }
 

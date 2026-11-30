@@ -2683,6 +2683,8 @@ export interface PartnersInfo {
   connected: boolean;
   /** Chỉ admin: hiện phần kết nối, đồng bộ danh mục DNSE (người dùng khác chờ đối tác có OAuth) */
   can_connect: boolean;
+  /** Đã dùng Đầu tư giả lập đều đặn (đủ ngày mở trang và có lệnh khớp, config `referral.eligibility`) hoặc là admin; false thì ẩn mọi lời mời */
+  eligible: boolean;
   /** Banner trên trang Đầu tư giả lập: đủ 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày */
   banner: boolean;
 }

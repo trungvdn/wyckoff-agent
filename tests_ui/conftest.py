@@ -271,6 +271,8 @@ def _new_context(browser: Browser, web_url: str, api_url: str, **kw) -> BrowserC
     # không theo cổng, nên phiên đăng nhập dùng chung giữa hai cổng.
     ctx.route(f"{web_url}/api/**", lambda route: route.continue_(url=api_url + route.request.url[len(web_url):]))
     ctx.set_default_timeout(15_000)
+    # Menu mặc định thu gọn (web/lib/dock.ts): các test cũ kiểm menu mở rộng nên chọn sẵn mở rộng, chỉ khi chưa có lựa chọn
+    ctx.add_init_script("try{if(!localStorage.getItem('wyckoff_dock'))localStorage.setItem('wyckoff_dock','expanded')}catch(e){}")
     return ctx
 
 

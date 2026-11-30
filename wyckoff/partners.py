@@ -54,6 +54,28 @@ class PartnerConfigError(ValueError):
     pass
 
 
+@dataclass(frozen=True)
+class Eligibility:
+    """Khi nào hiện lời mời Mở tài khoản thật: người dùng đã dùng Đầu tư giả lập đều đặn, không hiện với người mới.
+    Đủ `min_active_days` ngày khác nhau mở trang trong `window_days` ngày gần nhất và ít nhất `min_filled_orders` lệnh
+    khớp ở tài khoản tập luyện (admin luôn đạt, xử lý ở route)."""
+    min_active_days: int = 4
+    window_days: int = 30
+    min_filled_orders: int = 1
+
+
+def parse_eligibility(raw: dict[str, Any]) -> Eligibility:
+    sec = (raw.get("referral") or {}).get("eligibility") or {}
+    default = Eligibility()
+    out: dict[str, int] = {}
+    for key in ("min_active_days", "window_days", "min_filled_orders"):
+        v = sec.get(key, getattr(default, key))
+        if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+            raise PartnerConfigError(f"referral.eligibility.{key} phải là số nguyên từ 1 trở lên")
+        out[key] = v
+    return Eligibility(**out)
+
+
 # Màu thương hiệu trong config: #RRGGBB hoặc #RRGGBBAA (AA là độ đậm, ví dụ 66 ≈ 40%)
 HEX_COLOR = re.compile(r"#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?")
 BRAND_KEYS = ("bg", "fg", "border")
@@ -119,6 +141,7 @@ class PartnerCatalog:
         self.path = Path(path or DEFAULT_PARTNERS_PATH)
         self._mtime: float | None = None
         self._partners: list[Partner] = []
+        self._eligibility = Eligibility()
 
     def partners(self) -> list[Partner]:
         try:
@@ -128,8 +151,13 @@ class PartnerCatalog:
         if mtime != self._mtime:
             raw = yaml.safe_load(self.path.read_text(encoding="utf-8")) or {}
             self._partners = parse_partners(raw)
+            self._eligibility = parse_eligibility(raw)
             self._mtime = mtime
         return self._partners
+
+    def eligibility(self) -> Eligibility:
+        self.partners()
+        return self._eligibility
 
     def get(self, code: str) -> Partner | None:
         return next((p for p in self.partners() if p.code == code), None)

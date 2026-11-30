@@ -190,7 +190,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
-| GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `banner` (hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |
+| GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `eligible` (đã dùng Đầu tư giả lập đều đặn: 4 ngày mở trang trong 30 ngày và có lệnh khớp tập luyện, hoặc admin; false thì ẩn mọi lời mời), `banner` (chỉ khi `eligible`; hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |
 | POST | `/api/partners/banner/dismiss` | Đóng banner Chuyển sang tài khoản thật (204); 30 ngày sau mới hiện lại |
 | GET | `/api/partners/go/{partner}?vi-tri=` | Ghi lượt bấm (`sidebar`, `paper_account`, `paper_footer`, `paper_banner`), chuyển hướng 302 tới cổng đăng ký của CTCK với token ngẫu nhiên làm sub ID; đối tác tắt thì 404 |
 | GET, PUT, DELETE | `/api/broker/dnse` | Kết nối DNSE chỉ đọc (#19): trạng thái, kết nối `{api_key, api_secret, confirm: true}` (kiểm tra với DNSE rồi mới lưu, mã hóa), ngắt kết nối. Không trả lại key hay secret ([chi tiết](broker-dnse.md#api)) |
@@ -339,6 +339,8 @@ Quy tắc phía API:
 - Phiên: token ngẫu nhiên, chỉ lưu bản băm SHA-256 trong bảng `sessions` của Postgres, hạn `WYCKOFF_AUTH_SESSION_DAYS` (mặc định 30). Đổi tên hoặc mật khẩu thì mọi phiên cũ hết hiệu lực.
 - Cookie `wyckoff_session`: `HttpOnly`, `SameSite=Lax`, thêm `Secure` khi `WYCKOFF_AUTH_COOKIE_SECURE=1`.
 - Sai 5 lần liên tiếp thì khóa đăng nhập 60 giây (đếm trong bộ nhớ, đặt lại khi khởi động lại). Đây chưa phải giới hạn tần suất chung (roadmap #23).
+
+**Sau đăng nhập và menu mặc định (30/11/2026):** không có `?next=` hợp lệ thì `safeNext` (`web/lib/market.ts`) đưa vào Đầu tư giả lập, tab Bảng giá, thay cho trang Hôm nay. Dock menu trái mặc định thu gọn khi người dùng chưa chọn; lựa chọn (kể cả mở rộng) lưu ở `localStorage` khóa `wyckoff_dock` (`web/lib/dock.ts`). Người từng chọn mở rộng trước ngày này (khi đó chưa lưu khóa) sẽ thấy thu gọn một lần, mở lại bằng nút cạnh logo.
 
 ## Trang Hôm nay
 
