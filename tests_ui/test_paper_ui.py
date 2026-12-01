@@ -126,15 +126,30 @@ def test_hop_xac_nhan_chi_liet_ke_tieu_chi_khong_dat(page: Page) -> None:
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
     expect(ref_dd).to_have_text(re.compile(r"\d"))
     form.get_by_label("Giá (nghìn đồng)").fill(ref_dd.inner_text())
-    form.get_by_label("Khối lượng (cổ phiếu)").fill("10000000")          # vượt sức mua
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("150")               # không phải bội số 100: nút chưa bị khóa, server từ chối
     form.get_by_role("button", name="Đặt lệnh Mua").click()
     dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
     failed = dialog.get_by_role("list", name="Tiêu chí không đạt")
-    expect(failed).to_contain_text("Sức mua")
-    expect(failed).not_to_contain_text("Lô 100")                          # tiêu chí đạt không hiện
+    expect(failed).to_contain_text("Lô 100")
+    expect(failed).not_to_contain_text("Sức mua")                         # tiêu chí đạt không hiện
     expect(dialog.get_by_role("button", name="Xác nhận đặt lệnh")).to_be_disabled()
     expect(dialog.get_by_role("region", name="Thiết lập sẵn quy tắc bán")).to_have_count(0)
     dialog.get_by_role("button", name="Quay lại").click()
+
+
+def test_vuot_suc_mua_khoa_nut_dat_lenh(page: Page) -> None:
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
+    form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
+    ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
+    expect(ref_dd).to_have_text(re.compile(r"\d"))
+    expect(form.get_by_role("group", name="Chiều lệnh")).to_be_visible()
+    expect(form.get_by_label("Tổng tiền dự kiến")).to_have_count(0)   # chưa nhập giá, khối lượng
+    form.get_by_label("Giá (nghìn đồng)").fill(ref_dd.inner_text())
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("10000000")                  # vượt sức mua
+    expect(form.get_by_text("Vượt sức mua: thiếu")).to_be_visible()
+    expect(form.get_by_role("button", name="Đặt lệnh Mua")).to_be_disabled()
 
 
 def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
