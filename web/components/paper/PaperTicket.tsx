@@ -4,6 +4,7 @@
 // và hộp thoại của form lệnh DNSE (#20). Server kiểm tra lô 100, bước giá, trần sàn, sức mua; form chỉ hiển thị.
 // Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
 import { Plus, X, XCircle } from "lucide-react";
+import Link from "next/link";
 import { memo, useEffect, useId, useState } from "react";
 import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
@@ -17,6 +18,7 @@ import { ExitPresets, NO_PRESET, presetText, type ExitPreset } from "./ExitPrese
 import { Term } from "./glossary";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { usePaperAccount } from "./PaperAccount";
+import { usePaperTrial } from "./PaperHeader";
 import { PaperRules } from "./PaperRules";
 
 const MAX_BTN = "-mx-1 cursor-pointer rounded px-1 font-mono text-fg tabular-nums underline decoration-dotted decoration-muted underline-offset-2 hover:bg-raised hover:decoration-fg disabled:cursor-default disabled:no-underline disabled:hover:bg-transparent";
@@ -69,6 +71,7 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
   rulesVersion?: number;
 }) {
   const paperAccount = usePaperAccount();
+  const trial = usePaperTrial();
   const [raw, setRaw] = useState(symbol);
   const [side, setSide] = useState<PaperSide>(sideRequest?.side ?? "buy");
   const [kind, setKind] = useState<PaperKind>("LO");
@@ -530,6 +533,12 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
         <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || blocked} className={cx("w-full", blocked && "disabled:cursor-not-allowed! disabled:opacity-45!")}>
           {busy && !confirming ? "Đang kiểm tra…" : side === "buy" ? "Đặt lệnh Mua" : "Đặt lệnh Bán"}
         </Button>
+        {trial && (
+          <p className="m-0 text-xs text-muted">
+            Đang chơi thử: lệnh khớp sau phiên (từ 15:10), không khớp ngay trong phiên.{" "}
+            <Link href="/dang-ky" className="text-brand underline">Đăng ký</Link> để khớp lệnh trong phiên.
+          </p>
+        )}
         {confirming && check && (
           <Modal label="Xác nhận lệnh giả lập" onClose={() => setConfirming(false)}>
             <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 rounded-lg border border-line bg-sunken p-3 text-xs sm:grid-cols-3">

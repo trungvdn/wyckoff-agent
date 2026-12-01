@@ -27,6 +27,11 @@ const EMPTY: HeaderInfo = { title: null, help: null, onReset: null };
 const SetHeader = createContext<((patch: Partial<HeaderInfo>) => void) | null>(null);
 const HeaderState = createContext<{ info: HeaderInfo; trial: boolean }>({ info: EMPTY, trial: false });
 
+/** Đang chơi thử (#88): lệnh khớp sau phiên, không khớp trong phiên. */
+export function usePaperTrial(): boolean {
+  return useContext(HeaderState).trial;
+}
+
 /** Trang con giao tiêu đề, lời giải thích, nút Đặt lại vốn cho hàng đầu trang; rời trang thì bỏ nút. */
 export function usePaperHeader(title: string | null, help: string | null, onReset: (() => void) | null) {
   const set = useContext(SetHeader);
