@@ -143,7 +143,7 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
-    panel = page.get_by_role("tabpanel")
+    panel = form.locator("xpath=ancestor::div[@role='tabpanel'][1]")   # khung của thẻ Đặt lệnh, không lẫn Lệnh khớp ở Bước giá
     height = panel.bounding_box()["height"]
     page.get_by_role("tab", name="Thông tin").click()
     metrics = page.get_by_label("Chỉ số DEMO")
