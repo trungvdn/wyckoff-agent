@@ -136,6 +136,15 @@
   @keyframes board-same {
     from { background-color: var(--color-flash-same); }
   }
+  /* Bảng 3 bước giá ở tab Đặt lệnh: KL mua, bán nháy đậm hơn (độ đục 0,55) để thấy rõ khi nền thẻ tối */
+  --animate-ladder-up: ladder-up 900ms ease-out;
+  --animate-ladder-down: ladder-down 900ms ease-out;
+  @keyframes ladder-up {
+    from { background-color: rgb(34 197 94 / 0.55); }
+  }
+  @keyframes ladder-down {
+    from { background-color: rgb(239 68 68 / 0.55); }
+  }
   /* Hành trình đầu tư (#95): bong bóng Bắt đầu nhún nhảy, rương đã mở khóa lắc nhẹ, rương đích tỏa hào quang */
   --animate-journey-bob: journey-bob 1.6s ease-in-out infinite;
   @keyframes journey-bob {

@@ -415,6 +415,15 @@ khác dùng; file này không đẩy lên server.
 
 ## Bước giá
 
+> **Cập nhật 01/12/2026 (bố cục lại thẻ):** hàng tab là [Đặt lệnh] [Khớp lệnh] [Thông tin] (tab Bước giá đổi tên Khớp lệnh).
+> Bảng 3 mức giá (KL mua, Giá mua, Giá bán, KL bán) với thanh Dư mua / Dư bán, và hàng Thấp / TB / Cao dưới Tham chiếu /
+> Trần / Sàn chuyển lên tab Đặt lệnh (bước 1 mua ở giá trần, bước 1 bán ở giá sàn thì nền nhạt tím, xanh lơ). Khớp, Tổng
+> KL, Tổng GT, NN mua / bán gộp vào lưới ô của tab Thông tin. Tab Khớp lệnh chỉ còn Lệnh khớp (Thời gian, Mức giá), trạng
+> thái "Trực tiếp" căn phải cùng hàng tab con. Thứ tự tab Đặt lệnh: Mua/Bán, bảng giá, form, Tham chiếu/Trần/Sàn,
+> Thấp/TB/Cao, Sức mua, bảng tiền (chỉ hiện khi đã nhập đủ giá và khối lượng), thông báo (vượt sức mua, vượt cổ phiếu
+> khả dụng, giá ngoài biên: khóa nút), nút Đặt lệnh. Đổi mã giữ số của mã cũ (mờ) tới khi mã mới về. Các đoạn dưới đây
+> mô tả bố cục cũ ở những chỗ khác.
+
 Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab Tổng quan, hàng tab [Đặt lệnh] [Bước giá] (duyệt ngày
 25/11/2026). Tab Đặt lệnh chỉ có form; tab Bước giá giống bảng giá của app môi giới, từ trên xuống:
 

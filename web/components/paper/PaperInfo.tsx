@@ -1,12 +1,12 @@
 "use client";
 
-// Tab Thông tin ở khung Đặt lệnh của Đầu tư giả lập: tên công ty, sàn, ngành; lưới 2x3 chỉ số; thanh biên độ 52 tuần.
+// Tab Thông tin ở khung Đặt lệnh của Đầu tư giả lập: tên công ty, sàn, ngành; lưới 2 cột chỉ số (thêm ô realtime ở đầu lưới khi có); thanh biên độ 52 tuần.
 // Mọi con số do API tính (`/api/stocks/{mã}/summary`), giao diện chỉ định dạng; vị trí trên thanh là phép chia để vẽ.
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { getStockSummary } from "@/lib/api";
-import { fmtBoardPrice, fmtCompactShares, fmtCompactVnd, fmtDec2, fmtMoney, fmtPct2, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactShares, fmtCompactVnd, fmtDec2, fmtMoney, fmtPct2, fmtRate, fmtVolume, fmtWeight } from "@/lib/format";
 import type { StockSummary } from "@/lib/types";
 
 /** Kết quả đã tải theo mã: chuyển qua lại giữa các mã không hỏi lại API trong 5 phút; quá hạn thì hỏi lại API (vẫn hiện số
@@ -20,7 +20,7 @@ const fresh = (symbol: string) => {
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
-function Metric({ label, help, wrap = false, sub, children }: {
+export function Metric({ label, help, wrap = false, sub, children }: {
   label: string; help: string; /** hai số trong một ô: xuống dòng thay vì cắt khi khung hẹp */ wrap?: boolean;
   /** dòng nhỏ dưới số chính */ sub?: React.ReactNode; children: React.ReactNode;
 }) {
@@ -68,7 +68,13 @@ function RangeBar({ s }: { s: StockSummary }) {
   );
 }
 
-export function PaperInfo({ symbol }: { symbol: string }) {
+export function PaperInfo({ symbol, live = null, liveRoom }: {
+  symbol: string;
+  /** Ô realtime (Khớp, Tổng KL, Tổng GT ở đầu lưới; NN mua / bán trước Room ngoại), null khi không có realtime */
+  live?: { lead: React.ReactNode; foreign: React.ReactNode } | null;
+  /** Room ngoại realtime (cổ phiếu), thay số ở ảnh chụp phiên trước */
+  liveRoom?: number | null;
+}) {
   const [data, setData] = useState<StockSummary | null>(() => cache.get(symbol)?.s ?? null);
   const [error, setError] = useState<string | null>(null);
   const [prev, setPrev] = useState(symbol);
@@ -94,6 +100,11 @@ export function PaperInfo({ symbol }: { symbol: string }) {
 
   const s = data;
   const stale = s != null && s.symbol !== symbol;
+  const klMetric = s && (
+    <Metric label="KLTB 20 phiên" help="Khối lượng khớp trung bình 20 phiên gần nhất (cổ phiếu): càng lớn thì càng dễ mua bán mà ít làm xê dịch giá.">
+      {fmtVolume(s.avg_vol_20d)}
+    </Metric>
+  );
   return (
     <div aria-busy={s == null || stale} className="flex h-full flex-col gap-4">
       {error ? (
@@ -113,6 +124,8 @@ export function PaperInfo({ symbol }: { symbol: string }) {
           {/* Lưới chỉ số và thanh 52 tuần cùng khoảng cách 8px, xếp liền từ trên xuống */}
           <div className="flex flex-col gap-2">
             <dl aria-label={`Chỉ số ${s.symbol}`} className="m-0 grid grid-cols-2 gap-2">
+              {live?.lead}
+              {live && klMetric}
               <Metric label="P/E" help="Giá hiện tại chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính.">
                 {fmtDec2(s.pe)}
               </Metric>
@@ -122,24 +135,23 @@ export function PaperInfo({ symbol }: { symbol: string }) {
               <Metric label="Vốn hóa" help="Số cổ phiếu lưu hành nhân giá đóng cửa gần nhất: quy mô công ty trên thị trường.">
                 {fmtCompactVnd(s.market_cap, true)}
               </Metric>
-              <Metric label="KLTB 20 phiên" help="Khối lượng khớp trung bình 20 phiên gần nhất (cổ phiếu): càng lớn thì càng dễ mua bán mà ít làm xê dịch giá.">
-                {fmtVolume(s.avg_vol_20d)}
-              </Metric>
+              {!live && klMetric}
               <Metric label="Biên độ phiên (ATR)" help="Dao động trung bình một phiên trong 14 phiên (ATR): theo % giá và theo giá (nghìn đồng). 2% nghĩa là giá thường đi lên xuống khoảng 2% mỗi phiên."
                 sub={s.atr == null ? undefined : `±${fmtBoardPrice(s.atr)} / phiên`}>
-                {s.atr_pct == null ? "—" : `${fmtDec2(s.atr_pct)}%`}
+                {s.atr_pct == null ? "—" : fmtWeight(s.atr_pct)}
               </Metric>
               <Metric label="Hiệu suất 1T / 3T" wrap help="Thay đổi giá đóng cửa so với 21 phiên (khoảng 1 tháng) và 63 phiên (khoảng 3 tháng) trước.">
                 <span className="whitespace-nowrap"><span className="text-xs font-normal text-faint">1T </span><span className={tone(s.perf_1m)}>{fmtPct2(s.perf_1m)}</span></span>
                 <span className="whitespace-nowrap"><span className="text-xs font-normal text-faint">3T </span><span className={tone(s.perf_3m)}>{fmtPct2(s.perf_3m)}</span></span>
               </Metric>
               <Metric label="Tỷ lệ Margin" help="Phần giá trị lệnh mua được vay khi chọn Margin ở tài khoản Tập luyện (ví dụ 50%: vay một nửa, tự bỏ nửa còn lại). Chỉ rổ VN30 được cấp; mã khác mua bằng 100% tiền mặt. Tài khoản giải đấu không dùng Margin.">
-                {s.margin_ratio_pct == null ? "—" : s.margin_ratio_pct > 0 ? `${fmtDec2(s.margin_ratio_pct).replace(/[,.]00$/, "")}%` : <span className="text-sm font-medium text-muted">Không hỗ trợ</span>}
+                {s.margin_ratio_pct == null ? "—" : s.margin_ratio_pct > 0 ? fmtRate(s.margin_ratio_pct) : <span className="text-sm font-medium text-muted">Không hỗ trợ</span>}
               </Metric>
+              {live?.foreign}
               <Metric label="Room ngoại còn lại"
                 help="Số cổ phiếu nước ngoài còn được mua thêm, so với số cổ phiếu lưu hành, theo ảnh chụp Bước giá phiên gần nhất. Không phải tỷ lệ nước ngoài đang sở hữu. Chỉ có với mã sàn đang theo dõi Bước giá."
-                sub={s.foreign_room == null ? undefined : `${fmtCompactShares(s.foreign_room)} cp`}>
-                {s.foreign_room_pct == null ? "—" : `${fmtDec2(s.foreign_room_pct)}%`}
+                sub={(liveRoom ?? s.foreign_room) == null ? undefined : `${fmtCompactShares((liveRoom ?? s.foreign_room) as number)} cp`}>
+                {s.foreign_room_pct == null ? "—" : fmtWeight(s.foreign_room_pct)}
               </Metric>
             </dl>
             <RangeBar s={s} />

@@ -600,10 +600,10 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
           <PaperTradeCard symbol={symbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
-            {d.account.closed_at ? (
+            {(ladder, dayStats) => d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} />
+              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} ladder={ladder} dayStats={dayStats} />
             )}
           </PaperTradeCard>
         </div>

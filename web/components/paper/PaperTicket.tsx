@@ -4,12 +4,12 @@
 // và hộp thoại của form lệnh DNSE (#20). Server kiểm tra lô 100, bước giá, trần sàn, sức mua; form chỉ hiển thị.
 // Không điền sẵn giá hay khối lượng từ tín hiệu Wyckoff, không gợi ý mua bán.
 import { Plus, X, XCircle } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useState } from "react";
 import { Modal, errMessage, inputCls, parsePrice } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { addPaperRule, checkPaperOrder, getPaperQuote, placePaperOrder } from "@/lib/api";
-import { boardPriceInput, fmtBoardPrice, fmtDate, fmtDec2, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
+import { boardPriceInput, fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtRate } from "@/lib/format";
 import { SYMBOL_RE } from "@/lib/market";
 import type { PaperCheck, PaperKind, PaperOrderInput, PaperOverview, PaperQuote, PaperSide } from "@/lib/types";
 import { borrowPart, cashNeeded, estimateOrder, quickQty, stepPrice, stepQty } from "./estimate";
@@ -50,7 +50,11 @@ function CapitalMode({ margin, ratio, disabled, onChange, title }: {
   );
 }
 
-export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0 }: {
+export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellRequest = 0, sideRequest = null, rulesVersion = 0, ladder = null, dayStats = null }: {
+  /** Hàng Thấp / TB / Cao của phiên (từ PaperTradeCard), hiện ngay dưới Tham chiếu / Trần / Sàn */
+  dayStats?: React.ReactNode;
+  /** Khối bảng 3 bước giá (từ PaperTradeCard), hiện ngay dưới thanh Mua / Bán */
+  ladder?: React.ReactNode;
   symbol: string;
   onSymbol: (s: string) => void;
   account: PaperOverview;
@@ -190,8 +194,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   const qtyN = Number(qty.replace(/\./g, ""));
   const qtyOk = Number.isInteger(qtyN) && qtyN > 0;
   const valueK = kind === "LO" ? priceK : side === "buy" ? quote?.ceiling ?? null : quote?.ref ?? null;
-  // Chưa nhập giá hoặc KL (mới mở trang): bảng tiền hiện 0 đ màu chữ phụ thay cho dấu —
-  const zeroMoney = <span className="text-muted">{fmtMoney(0)}</span>;
+  // Bảng tiền chỉ hiện khi đã nhập đủ giá và khối lượng (est khác null)
   const est = valueK != null && qtyOk
     ? estimateOrder(side, valueK, qtyN, account.config.fee_pct, account.config.sell_tax_pct) : null;
   // Gợi ý trong ô giá: đóng cửa phiên mới nhất, nằm ngoài biên độ phiên áp dụng thì lấy giá tham chiếu
@@ -212,8 +215,10 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
   const shownMarginPct = shownMarginOn ? shownQuote?.margin_ratio_pct ?? 0 : 0;
   const borrow = est && side === "buy" ? borrowPart(est.value, marginPct) : 0;
   const cashUse = est && side === "buy" ? cashNeeded(est, marginPct) : 0;
-  // Ước tính (estimate.ts) lớn hơn tiền mặt khả dụng: chỉ nhắc, server vẫn kiểm tra khi bấm Đặt lệnh
+  // Ước tính (estimate.ts) lớn hơn tiền mặt khả dụng: nút Đặt lệnh bị khóa; server vẫn kiểm tra lại khi đặt
   const overBudget = side === "buy" && est != null && cashUse > account.available_cash;
+  const overSell = side === "sell" && !noShares && est != null && qtyN > (pos?.available ?? 0);
+  const blocked = !!band || noShares || overBudget || overSell;
   const maxPriceK = valueK ?? (kind === "LO" && price.trim() === "" ? suggest : null);
   const maxQty = quickQty(side, 100, account.available_cash, maxPriceK, pos?.available ?? 0, account.config.fee_pct, marginPct);
   const maxTitle = maxQty > 0
@@ -322,6 +327,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             </button>
           ))}
         </div>
+        {ladder}
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
             {/* Hàng nhãn cao cố định h-5: badge Margin luôn giữ chỗ (chưa có báo giá thì ẩn), đổi mã không xô ô nhập */}
@@ -408,6 +414,7 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
             ))}
           </dl>
         )}
+        {dayStats}
         <p className="m-0 text-xs text-muted">
           {/* Bấm số Sức mua / Khả dụng: điền khối lượng tối đa hợp lệ (bội số 100), thay hàng nút 25/50/75/Max */}
           {side === "buy"
@@ -462,64 +469,65 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
           </div>
         )}
         {side === "sell" && <PaperRules symbol={symbol} version={rulesVersion} onChanged={onPlaced} open={rulesOpen} onOpenChange={setRulesOpen} />}
-        {(
+        {est && (
           <dl aria-label="Tổng tiền dự kiến" className="m-0 flex flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2 text-sm">
             <div className="flex justify-between gap-3">
               <dt className="text-muted">Giá trị lệnh</dt>
               <dd className="m-0 text-right font-mono text-fg tabular-nums">
-                {est ? <>{fmtMoney(est.value)} <span className="text-muted">({fmtInt(Math.round(est.priceK * 1000))} × {fmtInt(qtyN)}{kind !== "LO" && (side === "buy" ? ", giá trần" : ", tham chiếu")})</span></> : zeroMoney}
+                {<>{fmtMoney(est.value)} <span className="text-muted">({fmtInt(Math.round(est.priceK * 1000))} × {fmtInt(qtyN)}{kind !== "LO" && (side === "buy" ? ", giá trần" : ", tham chiếu")})</span></>}
               </dd>
             </div>
             <div className="flex justify-between gap-3">
-              <dt className="text-muted">Phí tạm tính ({fmtDec2(account.config.fee_pct)}%)</dt>
-              <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.fee) : zeroMoney}</dd>
+              <dt className="text-muted">Phí tạm tính ({fmtRate(account.config.fee_pct)})</dt>
+              <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(est.fee)}</dd>
             </div>
             {side === "sell" && (
               <div className="flex justify-between gap-3">
-                <dt className="text-muted">Thuế bán ({fmtDec2(account.config.sell_tax_pct)}%)</dt>
-                <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(est.tax) : zeroMoney}</dd>
+                <dt className="text-muted">Thuế bán ({fmtRate(account.config.sell_tax_pct)})</dt>
+                <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(est.tax)}</dd>
               </div>
             )}
             <div className="flex justify-between gap-3 border-t border-line pt-1">
               <dt className="text-base font-semibold text-fg">{side === "buy" ? "Tổng tiền cần có" : "Tiền nhận về dự kiến"}</dt>
-              <dd className="m-0 font-mono text-base font-semibold text-fg tabular-nums">{est ? fmtMoney(est.total) : zeroMoney}</dd>
+              <dd className="m-0 font-mono text-base font-semibold text-fg tabular-nums">{fmtMoney(est.total)}</dd>
             </div>
             {/* Hai dòng phân bổ nguồn vốn luôn có chỗ khi mua (chế độ Tiền mặt: vay 0 đ) nên đổi chế độ không đổi chiều cao khung */}
             {side === "buy" && marginAllowed && (
               <>
                 <div className="flex justify-between gap-3">
                   <dt className="text-muted">Tiền mặt sử dụng ({fmtRate(100 - shownMarginPct)} + phí)</dt>
-                  <dd className="m-0 font-mono text-fg tabular-nums">{est ? fmtMoney(cashUse) : zeroMoney}</dd>
+                  <dd className="m-0 font-mono text-fg tabular-nums">{fmtMoney(cashUse)}</dd>
                 </div>
                 <div className="flex justify-between gap-3">
                   <dt className={shownMarginPct > 0 ? "text-ref" : "text-muted"}>Tiền vay Margin{shownMarginPct > 0 ? ` (${fmtRate(shownMarginPct)})` : ""}</dt>
-                  <dd className={cx("m-0 font-mono tabular-nums", borrow > 0 ? "text-ref" : "text-muted")}>{est ? fmtMoney(borrow) : zeroMoney}</dd>
+                  <dd className={cx("m-0 font-mono tabular-nums", borrow > 0 ? "text-ref" : "text-muted")}>{fmtMoney(borrow)}</dd>
                 </div>
               </>
             )}
           </dl>
         )}
-        {/* Vùng thông báo cao đúng 24px kể cả khi trống, một dòng (chữ dài cắt bằng …, đủ nội dung ở title; min-w-0 để
-            không kéo giãn Card): lỗi, giá ngoài trần sàn, vượt sức mua (ước tính), chưa có cổ phiếu khả dụng. Khung Đặt
-            lệnh không đổi chiều cao khi đổi mã. Đặt lệnh thành công báo bằng Toast. */}
-        <div id={`${fieldId}-status`} aria-live="polite" className="flex h-6 min-w-0 items-center overflow-hidden text-xs">
-          {error ? <p role="alert" title={error} className="m-0 min-w-0 truncate text-neg">{error}</p>
-            : quoteError ? <p role="alert" title={quoteError} className="m-0 min-w-0 truncate text-neg">{quoteError}</p>
+        {/* Thông báo ngay dưới khung tóm tắt (Tổng tiền cần có), trên nút Đặt lệnh; chỉ có chỗ khi có nội dung (empty:hidden), xuống dòng
+            thay vì cắt chữ. Lỗi, giá ngoài trần sàn, vượt sức mua (ước tính), vượt số cổ phiếu khả dụng: nút Đặt lệnh bị khóa.
+            Đặt lệnh thành công báo bằng Toast. */}
+        <div id={`${fieldId}-status`} aria-live="polite" className="min-w-0 text-xs empty:hidden">
+          {error ? <p role="alert" className="m-0 text-neg">{error}</p>
+            : quoteError ? <p role="alert" className="m-0 text-neg">{quoteError}</p>
             : band ? (
-              <p className="m-0 flex min-w-0 items-center gap-2 text-neg">
-                <span className="min-w-0 truncate">{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
+              <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-neg">
+                <span>{band.dir} giá {band.label} {fmtBoardPrice(band.to)}.</span>
                 <button type="button" onClick={() => setPrice(priceInput(band.to))}
                   className="flex-none cursor-pointer rounded border border-neg px-1.5 leading-[18px] text-neg hover:bg-neg-soft">
                   Đặt bằng giá {band.label}
                 </button>
               </p>
             )
-            : noShares ? <p className="m-0 min-w-0 truncate text-muted">Chưa có cổ phiếu {symbol} khả dụng để bán.</p>
-            : overBudget && est ? <p title={`Vượt sức mua: cần tiền mặt ${fmtMoney(cashUse)}, khả dụng ${fmtMoney(account.available_cash)}.`} className="m-0 min-w-0 truncate text-neg">Vượt sức mua: cần tiền mặt {fmtMoney(cashUse)}, khả dụng {fmtMoney(account.available_cash)}.</p>
+            : noShares ? <p className="m-0 text-muted">Chưa có cổ phiếu {symbol} khả dụng để bán.</p>
+            : overSell ? <p className="m-0 text-neg">Vượt số cổ phiếu khả dụng ({fmtInt(pos?.available ?? 0)} cp).</p>
+            : overBudget && est ? <p title={`Cần tiền mặt ${fmtMoney(cashUse)}, khả dụng ${fmtMoney(account.available_cash)}.`} className="m-0 text-neg">Vượt sức mua: thiếu {fmtMoney(cashUse - account.available_cash)}.</p>
             : null}
         </div>
-        {/* Bán mà không có cổ phiếu khả dụng: khóa nút chính */}
-        <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || !!band || noShares} className="w-full">
+        {/* Có cảnh báo ở trên (vượt sức mua, vượt số cổ phiếu, giá ngoài biên, chưa có cổ phiếu): khóa nút, mờ 45% */}
+        <Button type="submit" variant={side === "sell" ? "danger" : "primary"} disabled={busy || blocked} className={cx("w-full", blocked && "disabled:cursor-not-allowed! disabled:opacity-45!")}>
           {busy && !confirming ? "Đang kiểm tra…" : side === "buy" ? "Đặt lệnh Mua" : "Đặt lệnh Bán"}
         </Button>
         {confirming && check && (
@@ -575,4 +583,4 @@ export function PaperTicket({ symbol, onSymbol, account, onPlaced, pick, sellReq
       </form>
     </div>
   );
-}
+});
