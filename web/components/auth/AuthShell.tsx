@@ -1,4 +1,3 @@
-import { Droplets, Footprints, Sprout, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { FinMamLogo } from "@/components/common/FinMamLogo";
 
@@ -94,45 +93,16 @@ function FacebookMark() {
   );
 }
 
-const BADGES: { icon: LucideIcon; text: string; className: string }[] = [
-  { icon: Droplets, text: "Gieo kiến thức", className: "bottom-[2%] left-[4%]" },
-  { icon: Sprout, text: "Ươm kỹ năng", className: "top-[52%] left-[44%]" },
-  { icon: Footprints, text: "Vững bước đầu tư", className: "top-0 right-[4%]" },
-];
-
-/** Cột thương hiệu (chỉ màn rộng): logo, slogan, đồ thị tăng trưởng trang trí và ba nhãn lộ trình (gieo, ươm, vững bước). Đồ thị không mang số liệu thật. */
+/** Cột thương hiệu (chỉ màn rộng): logo và tên thương hiệu cạnh nhau, slogan một khối, nhấn màu ở "đầu tư". */
 function BrandPanel() {
   return (
-    <div className="relative hidden flex-col justify-center gap-6 lg:col-span-7 lg:flex">
-      <FinMamLogo size="lg" vertical className="self-start" />
-      <p className="m-0 font-brand text-[36px] leading-tight font-extrabold tracking-tight text-fg xl:text-[42px]">
-        Học vững kiến thức –<br />Thực chiến an toàn
+    <div className="relative hidden flex-col justify-center gap-8 lg:col-span-7 lg:flex">
+      <FinMamLogo size="lg" className="self-start" />
+      <p className="m-0 font-brand text-[34px] leading-snug font-bold tracking-tight text-fg xl:text-[40px]">
+        Gieo mầm kiến thức,
+        <br />
+        vững bước <span className="text-brand-light">đầu tư</span>
       </p>
-      <div aria-hidden="true" className="relative h-56 w-full max-w-[460px]">
-        <svg viewBox="0 0 560 240" preserveAspectRatio="none" className="absolute inset-0 size-full">
-          <defs>
-            <linearGradient id="auth-growth" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0" style={{ stopColor: "var(--color-brand)", stopOpacity: 0.35 }} />
-              <stop offset="1" style={{ stopColor: "var(--color-brand)", stopOpacity: 0 }} />
-            </linearGradient>
-          </defs>
-          {[40, 90, 140, 190].map((y) => <line key={y} x1="0" x2="560" y1={y} y2={y} className="stroke-line" strokeDasharray="3 6" />)}
-          <path d="M0 230 L40 190 L70 205 L105 165 L135 180 L170 140 L195 160 L235 118 L262 132 L300 92 L330 108 L370 70 L400 84 L440 52 L470 66 L510 30 L560 8 L560 240 L0 240 Z" fill="url(#auth-growth)" />
-          <path d="M0 230 L40 190 L70 205 L105 165 L135 180 L170 140 L195 160 L235 118 L262 132 L300 92 L330 108 L370 70 L400 84 L440 52 L470 66 L510 30 L560 8" fill="none" className="stroke-brand-light" strokeWidth="2.5" strokeLinejoin="round" />
-          {[[170, 140], [300, 92], [440, 52]].map(([x, y]) => (
-            <circle key={x} cx={x} cy={y} r="5" className="fill-brand-light drop-shadow-[0_0_6px_var(--color-brand-glow)]" />
-          ))}
-        </svg>
-        {BADGES.map(({ icon: Icon, text, className }) => (
-          <span
-            key={text}
-            className={`absolute flex items-center gap-1.5 rounded-full border border-brand/40 bg-brand-bg/80 px-3.5 py-1.5 text-sm font-semibold text-fg shadow-[0_0_16px_var(--color-brand-glow)] backdrop-blur-sm ${className}`}
-          >
-            <Icon size={16} className="text-brand-light" />
-            {text}
-          </span>
-        ))}
-      </div>
     </div>
   );
 }
@@ -165,7 +135,7 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
           <FinMamLogo size="md" className="lg:hidden" />
           <section
             aria-labelledby={titleId}
-            className="mx-auto flex w-full max-w-[440px] flex-col gap-5 lg:mr-0 lg:ml-auto rounded-2xl border border-brand/20 bg-brand-card p-6 shadow-2xl shadow-black/40 backdrop-blur-md sm:p-8"
+            className="mx-auto flex w-full max-w-[440px] flex-col gap-5 lg:mr-0 lg:ml-auto rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"
           >
             {icon && (
               <span className={`grid size-12 place-items-center self-center rounded-full ${icon === "clock" ? "bg-event-soft text-event" : "bg-pos-soft text-pos"}`}>
