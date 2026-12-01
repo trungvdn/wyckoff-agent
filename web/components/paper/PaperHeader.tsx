@@ -7,7 +7,7 @@ import { usePathname } from "next/navigation";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
 import { cx } from "@/components/ui/Card";
-import { GuideVideoButton } from "./GuideVideo";
+import { PaperGuideButton } from "./PaperGuide";
 import { PaperRealAccountBanner } from "@/components/referral/RealAccountEntry";
 import type { PartnersInfo } from "@/lib/types";
 import { PaperAccountPicker } from "./PaperAccount";
@@ -49,7 +49,7 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
   return (
     <SetHeader.Provider value={set}>
       <HeaderState.Provider value={{ info, trial }}>
-        {/* Không còn hàng tiêu đề riêng: h1 chỉ cho trình đọc màn hình; Video hướng dẫn, ô tài khoản, Đặt lại vốn nằm ở
+        {/* Không còn hàng tiêu đề riêng: h1 chỉ cho trình đọc màn hình; Hướng dẫn, ô tài khoản, Đặt lại vốn nằm ở
             thanh tab (PaperHeaderControls) */}
         <h1 className="sr-only">{title}</h1>
         {!trial && <PaperRealAccountBanner initial={partners} />}
@@ -59,7 +59,7 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
   );
 }
 
-/** Cụm bên phải thanh tab: (?) cách khớp lệnh, ô chọn tài khoản, Đặt lại vốn, Video hướng dẫn (ngoài cùng bên phải). */
+/** Cụm bên phải thanh tab: (?) cách khớp lệnh, ô chọn tài khoản, Đặt lại vốn, Hướng dẫn (ngoài cùng bên phải, PaperGuide.tsx). */
 export function PaperHeaderControls() {
   const { info, trial } = useContext(HeaderState);
   const pathname = usePathname();
@@ -71,7 +71,7 @@ export function PaperHeaderControls() {
         type="button"
         onClick={info.onReset}
         title="Đặt lại vốn"
-        // Cùng kích thước, cỡ chữ, viền với nút Video hướng dẫn (GuideVideo.tsx); dưới md chỉ hiện icon
+        // Cùng kích thước, cỡ chữ, viền với nút Hướng dẫn (PaperGuide.tsx); dưới md chỉ hiện icon
         className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
       >
         <RotateCcw aria-hidden="true" className="size-4" />
@@ -90,7 +90,7 @@ export function PaperHeaderControls() {
           <PaperAccountPicker action={reset} />
         </div>
       )}
-      <GuideVideoButton />
+      <PaperGuideButton />
     </div>
   );
 }
