@@ -31,13 +31,13 @@ function Card({ c, vertical }: { c: ShareCard; vertical: boolean }) {
       background: C.bg, color: C.fg, fontFamily: "Plex", padding: vertical ? "160px 90px" : "64px 72px",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16 * s, fontSize: 30 * s, fontWeight: 700 }}>
-        {/* Mầm cây hai lá của logo FinMầm (components/common/FinMamLogo.tsx), một màu vì satori không vẽ gradient theo id */}
+        {/* Mầm cây hai lá của logo Mamola (components/common/MamolaLogo.tsx), một màu vì satori không vẽ gradient theo id */}
         <svg width={40 * s} height={40 * s} viewBox="0 0 48 48">
           <path d="M24 44 C24 36 22.5 30 24 23" fill="none" stroke={C.pos} strokeWidth="3" strokeLinecap="round" />
           <path d="M23 24 C14 25 6 19 5 8 C15 8 23 13 23 24 Z" fill={C.pos} />
           <path d="M25 23 C25 11 32 4 44 4 C44 16 36 23 25 23 Z" fill={C.pos} />
         </svg>
-        FinMầm
+        Mamola
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 * s }}>
         <div style={{ display: "flex", fontSize: 34 * s, color: C.muted }}>{c.contest}</div>

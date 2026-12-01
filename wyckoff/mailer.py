@@ -59,7 +59,7 @@ class SmtpMailer:
     def send_strict(self, to: str, subject: str, body: str) -> None:
         """Như `send` nhưng ném MailError khi không gửi được (cảnh báo cần biết để lần sau gửi lại)."""
         msg = EmailMessage()
-        msg["From"] = formataddr(("FinMầm", self.sender))
+        msg["From"] = formataddr(("Mamola", self.sender))
         msg["To"] = to
         msg["Subject"] = subject
         msg["Message-ID"] = make_msgid(domain=self.sender.split("@")[-1])

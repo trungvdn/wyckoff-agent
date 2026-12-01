@@ -20,7 +20,7 @@ from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.portfolio import LOCAL_USER
 
 LINK_TTL_S = 900   # mã liên kết có hạn 15 phút
-LINKED_TEXT = "FinMầm: đã liên kết. Cảnh báo danh mục của bạn sẽ được gửi vào cuộc trò chuyện này."
+LINKED_TEXT = "Mamola: đã liên kết. Cảnh báo danh mục của bạn sẽ được gửi vào cuộc trò chuyện này."
 _START = re.compile(r"^/start(?:@\w+)?\s+([A-Za-z0-9_-]{16,64})$")
 
 MIGRATIONS = [

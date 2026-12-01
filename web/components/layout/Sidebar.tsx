@@ -16,7 +16,7 @@ import { getDockMode, setDockMode, subscribeDock } from "@/lib/dock";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { SLIDE_EASE, useSlidingIndicator } from "@/lib/useSlidingIndicator";
-import { FinMamLogo } from "@/components/common/FinMamLogo";
+import { MamolaLogo } from "@/components/common/MamolaLogo";
 import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, JOURNEY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -181,9 +181,9 @@ export function Sidebar() {
       </a>
       {/* Menu hàng trên cùng: hàng này "contents" để logo, ô tìm, các nút và tài khoản cùng một hàng với thứ tự `order-*` */}
       <div className="flex shrink-0 items-center justify-between gap-3 menu-side:gap-1 menu-side:dock-collapsed:flex-col menu-side:dock-collapsed:gap-2 menu-top:contents">
-        <Link href="/" className="flex min-h-11 min-w-0 items-center rounded-md menu-side:px-1.5 xl:dock-collapsed:px-0" aria-label="FinMầm – trang chủ">
+        <Link href="/" className="flex min-h-11 min-w-0 items-center rounded-md menu-side:px-1.5 xl:dock-collapsed:px-0" aria-label="Mamola – trang chủ">
           {/* Dock thu gọn chỉ còn hình mầm: chữ logo ẩn bằng biến thể dock-collapsed */}
-          <FinMamLogo size="sm" textClassName="xl:dock-collapsed:sr-only" />
+          <MamolaLogo size="sm" textClassName="xl:dock-collapsed:sr-only" />
         </Link>
         <button
           type="button"

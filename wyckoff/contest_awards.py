@@ -193,7 +193,7 @@ class ContestAwards:
                     f"Chúc mừng bạn đạt {labels[a.user_key]} {ct.name}{roi}.\n\n"
                     f"Giải thưởng: {plan.name}, {a.days} ngày, đã cộng vào tài khoản"
                     + (f", dùng tới hết ngày {_vn_date(end)}" if end else "") + ".\n\n"
-                    "Lễ trao giải sẽ có lịch riêng, FinMầm sẽ báo khi có giờ.\n\n"
+                    "Lễ trao giải sẽ có lịch riêng, Mamola sẽ báo khi có giờ.\n\n"
                     f"Xem giải: {self.public_url}/giai-dau/{ct.code}\n\n"
                     "Giải đấu dùng tiền ảo trên Đầu tư giả lập: không phải lợi nhuận thực, không phải khuyến nghị "
                     "mua bán.\n")

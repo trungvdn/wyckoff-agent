@@ -85,12 +85,12 @@
   --color-phase-invalid: #F87171;
   --color-phase-potential: #C084FC;
 
-  /* Nhận diện FinMầm: logo (components/common/FinMamLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
-  --color-brand: #10B981;        /* xanh ngọc lục bảo: chữ "Mầm", nút chính trang tài khoản */
+  /* Nhận diện Mamola: logo (components/common/MamolaLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
+  --color-brand: #10B981;        /* xanh ngọc lục bảo: chữ "Mam", nút chính trang tài khoản */
   --color-brand-light: #34D399;  /* đầu sáng của gradient lá, nút chính khi rê chuột */
   --color-brand-pale: #6EE7B7;   /* đỉnh lá phải */
   --color-brand-deep: #065F46;   /* gân lá */
-  --color-brand-fin: #FFFFFF;    /* chữ "Fin" của logo */
+  --color-brand-ola: #FFFFFF;    /* chữ "ola" của logo */
   --color-brand-on: #020617;     /* chữ trên nút xanh ngọc */
   --color-brand-bg: #0B1120;     /* nền trang đăng nhập, đăng ký (luôn tối) */
   --color-brand-card: rgb(15 23 42 / 0.8);   /* thẻ kính mờ của form */
@@ -199,7 +199,7 @@
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
-  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo FinMầm, bo tròn */
+  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Mamola, bo tròn */
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -269,10 +269,10 @@
     --color-phase-invalid: #DC2626;
     --color-phase-potential: #9333EA;
     --color-brand: #059669;
-    --color-brand-fin: #0F1A22;
+    --color-brand-ola: #0F1A22;
   }
 
-  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện FinMầm,
+  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện Mamola,
      kể cả khi người dùng chọn giao diện Sáng. Đứng sau bộ Sáng, cùng độ ưu tiên nên thắng. */
   :root:has([data-auth]) {
     color-scheme: dark;
@@ -298,7 +298,7 @@
     --color-event: #F5B841;
     --color-event-soft: #2A2210;
     --color-brand: #10B981;
-    --color-brand-fin: #FFFFFF;
+    --color-brand-ola: #FFFFFF;
   }
 }
 

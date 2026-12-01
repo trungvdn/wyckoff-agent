@@ -39,7 +39,7 @@ MAX_ITEMS, MAX_ITEM_CHARS, MAX_TITLE_CHARS, MAX_NOTES_CHARS = 6, 180, 90, 700
 COURSES: dict[str, dict[str, str]] = {
     "nhap-mon": {
         "title": "Nhập môn chứng khoán",
-        "provider": "FinMầm",
+        "provider": "Mamola",
         "kind": "Khóa học",
         "level": "basic",
         "description": "Bài học siêu nhỏ 3–5 phút cho người mới: cổ phiếu, sàn HOSE, HNX, UPCoM, VN30, cách đặt lệnh, "
@@ -47,7 +47,7 @@ COURSES: dict[str, dict[str, str]] = {
     },
     "co-ban": {
         "title": "Phân tích cơ bản doanh nghiệp",
-        "provider": "FinMầm",
+        "provider": "Mamola",
         "kind": "Khóa học",
         "level": "basic",
         "description": "Bài học siêu nhỏ 3–5 phút: đọc báo cáo kết quả kinh doanh, bảng cân đối kế toán, dòng tiền, "
@@ -55,7 +55,7 @@ COURSES: dict[str, dict[str, str]] = {
     },
     "wyckoff": {
         "title": "Phương pháp Wyckoff",
-        "provider": "FinMầm",
+        "provider": "Mamola",
         "kind": "Khóa học",
         "level": "advanced",
         "description": "Tư duy ra quyết định dựa trên bằng chứng, Composite Man, ba định luật, chu kỳ thị trường, "

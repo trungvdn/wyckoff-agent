@@ -113,7 +113,7 @@ export function SignupForm({ needInvite, docs, initialInvite = "", trial = false
       title="Tạo tài khoản mới"
       lead={trial
         ? "Đăng ký miễn phí để giữ danh mục giả lập qua ngày mai. Lệnh bạn đã đặt khi chơi thử được chuyển sang tài khoản sau khi xác minh email."
-        : needInvite ? "FinMầm đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
+        : needInvite ? "Mamola đang dùng thử với nhóm nhỏ, cần mã mời để đăng ký." : undefined}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         {needInvite && (
