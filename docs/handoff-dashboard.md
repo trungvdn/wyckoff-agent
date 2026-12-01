@@ -234,7 +234,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/paper/export/orders`, `/api/paper/export/fills` | CSV sổ lệnh, lệnh khớp của tài khoản ảo hiện tại (`dau-tu-gia-lap-so-lenh-<ngày>.csv`, `dau-tu-gia-lap-lenh-khop-<ngày>.csv`; [chi tiết](paper-trading.md#xuất-csv)) |
 | GET | `/api/paper/chart/{symbol}` | Biểu đồ: `bars` (toàn bộ lịch sử như trang Cổ phiếu, `t, o, h, l, c, v`), `fills` của chính người dùng, `pending` (giá đặt lệnh chờ), `avg_cost`, `quote` (trần, sàn) |
 | GET | `/api/paper/accounts` | Tài khoản giải đã tham gia (#86): `accounts[]` (`code`, `name`, `status`, `closed`, `start_day`, `end_day`, `capital` đồng). Mọi route `/api/paper*` nhận `?account=<mã giải>` để dùng tài khoản giải; 404 chưa tham gia, 409 đặt lại vốn hoặc lệnh ngoài thời gian giải ([chi tiết](contests.md#api)) |
-| GET | `/api/contests` | Giải đấu (#86): `contests[]` (trạng thái, thời gian, số người, `joined`, `me`), `menu`, `profile`, `prizes`, `min_active_sessions`, `rules_version` |
+| GET | `/api/contests` | Giải đấu (#86): `contests[]` (trạng thái, thời gian, số người, `joined`, `me`), `menu`, `profile`, `prizes`, `min_active_sessions`, `capital_vnd`, `late_join_sessions`, `freeze_sessions` (số cho hộp Hướng dẫn), `rules_version` |
 | GET | `/api/contests/rules` | Thể lệ giải: `title`, `version`, `updated`, `body` |
 | GET | `/api/contests/{code}` | Chi tiết giải: top 100 `rows` (hạng, biệt danh, ROI, số phiên có lệnh), `me`, `history` của mình; không có mã, lệnh, tổng tài sản |
 | POST | `/api/contests/{code}/join`, `/leave` | Tham gia `{accept_rules: true, rules_version}` (409 thể lệ đã đổi); rời `{confirm: true}` |

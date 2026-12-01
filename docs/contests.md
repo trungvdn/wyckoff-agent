@@ -126,6 +126,13 @@ Cơ cấu Top 5 áp dụng từ 27/11/2026 (thể lệ phiên bản 2; trước 
 - Lệnh, danh mục trong tài khoản giải là dữ liệu riêng như #85 (`for_user`); chỉ hạng, ROI, biệt danh là công khai trong giải. Không gửi LLM.
 - Admin xem được lịch sử lệnh của người thắng để kiểm tra, mỗi lần xem ghi `admin_log`.
 
+## Hướng dẫn sử dụng
+
+Thêm ngày 01/12/2026 (#86): mục thứ 7 **Giải đấu** trong hộp Hướng dẫn sử dụng của Đầu tư giả lập (`web/components/paper/PaperGuide.tsx`, nút Hướng dẫn ở thanh tab; [mô tả hộp](paper-trading.md#hướng-dẫn-sử-dụng)), có link Mở Giải đấu. Sáu bước: Lịch giải, Tham gia, Tài khoản giải, Xếp hạng, Điều kiện nhận giải, Rời giải, lễ trao giải và chia sẻ.
+
+- Số trong mục (vốn tài khoản giải, số phiên vào muộn, số phiên đóng băng, số phiên có lệnh tối thiểu) lấy từ `GET /api/contests` (`capital_vnd`, `late_join_sessions`, `freeze_sessions`, `min_active_sessions`, đều từ `config/contests.yaml`), không chép vào giao diện. Chưa tải được (phiên chơi thử không gọi được `/api/contests`) thì hiện `—`.
+- Đổi quy tắc giải thì sửa lời ở `buildSections` cùng lúc.
+
 ## Giao diện
 
 | Trang | Đường dẫn | Nội dung |

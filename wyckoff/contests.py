@@ -873,7 +873,10 @@ class ContestStore:
         active = any(x["status"] in ("upcoming", "running") for x in items)
         return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
                 "avatar": self.avatar(user),
-                "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions}
+                "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions,
+                # Số của thể lệ cho hộp Hướng dẫn sử dụng (web/components/paper/PaperGuide.tsx)
+                "capital_vnd": self.cfg.capital_vnd, "late_join_sessions": self.cfg.late_join_sessions,
+                "freeze_sessions": self.cfg.freeze_sessions}
 
     def roster(self, ct: Contest, user: str) -> list[dict[str, Any]]:
         """Người đã ghi danh giải Sắp mở cho trang `/giai-dau`: chỉ tên công khai (bị ẩn thì "Nhà đầu tư #<số>") và màu

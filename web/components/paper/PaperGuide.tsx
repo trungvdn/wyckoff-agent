@@ -8,14 +8,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
-  ArrowLeftRight, CandlestickChart, ChevronRight, CircleHelp, GraduationCap, PlayCircle, Receipt, Rocket, Wallet, X,
+  ArrowLeftRight, CandlestickChart, ChevronRight, CircleHelp, GraduationCap, PlayCircle, Receipt, Rocket, Trophy, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { getPaper } from "@/lib/api";
+import { getContests, getPaper } from "@/lib/api";
 import { fmtInt, fmtMoney, fmtRate } from "@/lib/format";
-import { COURSE_HREF } from "@/lib/market";
+import { CONTESTS_HREF, COURSE_HREF } from "@/lib/market";
 import { GuideVideoDialog } from "./GuideVideo";
 
 const SEEN_KEY = "has_seen_onboarding_guide";
@@ -49,6 +49,8 @@ interface GuideNumbers {
   marginRate: number;
   marginCall: number;
   marginForce: number;
+  /** Số của thể lệ giải đấu từ `/api/contests`; null khi chưa tải được (phiên chơi thử không gọi được) */
+  contest: { capital: number; minActive: number; lateJoin: number; freeze: number } | null;
 }
 
 // Đệm trong trang: mở lại hộp không tải lại, không chớp `—`
@@ -73,8 +75,14 @@ function useGuideNumbers(): GuideNumbers | null {
           marginRate: d.margin.rate_pct,
           marginCall: d.margin.call_pct,
           marginForce: d.margin.force_pct,
+          contest: null,
         };
         setN(numbersCache);
+        // Số của giải đấu tải riêng: lỗi (phiên chơi thử bị chặn) thì mục Giải đấu hiện `—`
+        return getContests(ctl.signal).then((c) => {
+          numbersCache = { ...numbersCache!, contest: { capital: c.capital_vnd, minActive: c.min_active_sessions, lateJoin: c.late_join_sessions, freeze: c.freeze_sessions } };
+          setN(numbersCache);
+        });
       })
       // Lỗi thì giữ `—`: hướng dẫn vẫn đọc được
       .catch(() => {});
@@ -205,6 +213,39 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Quiz sau mỗi bài", body: "Làm quiz để kiểm tra lại kiến thức; tiến độ học được lưu theo tài khoản." },
     ],
     link: { href: COURSE_HREF, label: "Mở Khóa học" },
+  },
+  {
+    id: "giai-dau",
+    label: "Giải đấu",
+    icon: Trophy,
+    intro: "Mỗi tháng một giải: mọi người giao dịch giả lập cùng thời gian, cùng vốn, xếp hạng theo lợi nhuận. Thưởng hiện tại là gói dịch vụ, thể lệ chính thức ở trang Giải đấu.",
+    steps: [
+      {
+        title: "Lịch giải",
+        body: `Giải chạy từ phiên giao dịch đầu tới phiên cuối của tháng. Đăng ký mở 7 ngày trước phiên đầu; vào muộn được tới hết phiên thứ ${fmtInt(n?.contest?.lateJoin)}, ROI vẫn tính so với vốn ban đầu.`,
+      },
+      {
+        title: "Tham gia",
+        body: "Vào trang Giải đấu, tạo biệt danh (và nhân vật cho lễ trao giải), đồng ý thể lệ rồi bấm Tham gia. Phiên chơi thử cần đăng ký tài khoản trước.",
+      },
+      {
+        title: "Tài khoản giải",
+        body: `Mỗi giải có tài khoản ảo riêng ${fmtMoney(n?.contest?.capital)}, cấp một lần, không nạp thêm, không đặt lại vốn, không dùng Margin. Đặt lệnh ở Đầu tư giả lập: đổi ô chọn tài khoản từ Tập luyện sang tên giải. Phí, thuế, ${t} giống tài khoản Tập luyện.`,
+      },
+      {
+        title: "Xếp hạng",
+        body: `ROI = (tổng tài sản theo giá đóng cửa − vốn) / vốn, cập nhật sau mỗi phiên. Bằng ROI thì mức sụt giảm lớn nhất thấp hơn đứng trên, rồi tới người vào giải trước. Bảng chỉ hiện biệt danh, ROI, số phiên có lệnh, không hiện mã, lệnh hay tài sản.${n?.contest?.freeze ? ` ${fmtInt(n.contest.freeze)} phiên cuối bảng đóng băng tới lễ trao giải.` : ""}`,
+      },
+      {
+        title: "Điều kiện nhận giải",
+        body: `Cần ít nhất ${fmtInt(n?.contest?.minActive)} phiên có lệnh khớp, email đã xác minh, một người một tài khoản. Admin xem lại lịch sử lệnh của người thắng trước khi trao; chưa đủ điều kiện vẫn có hạng nhưng giải chuyển cho người kế tiếp.`,
+      },
+      {
+        title: "Rời giải, lễ trao giải, chia sẻ",
+        body: "Rời giải thì dữ liệu được giữ, vào lại dùng đúng tài khoản cũ. Hết giải có lễ trao giải 3D và thẻ chia sẻ kết quả (chỉ hiện ROI và hạng, không có mã hay số tiền).",
+      },
+    ],
+    link: { href: CONTESTS_HREF, label: "Mở Giải đấu" },
   },
   ];
 }

@@ -1811,6 +1811,8 @@ def create_app(settings: Settings | None = None,
         """Đối tác đang bật (không có link), xếp theo tên; `connected`: đã kết nối DNSE thì giao diện ẩn lời mời.
         `can_connect`: hạng có tính năng `broker` (hiện chỉ admin, người dùng khác chờ đối tác có OAuth, #47, #91)."""
         user = current_user()
+        if not referral_visible(user):   # chưa ký link giới thiệu với đối tác: người dùng thường không thấy lời mời
+            return {"partners": [], "connected": False, "can_connect": False, "eligible": False, "banner": False}
         connected = my_broker().link() is not None
         listed = [p.public() for p in partner_catalog.partners()]
         can_connect = access.allows(user, "broker")
@@ -1839,7 +1841,7 @@ def create_app(settings: Settings | None = None,
 
     @app.get("/api/partners/go/{partner}")
     def partner_go(partner: str, placement: Placement = Query(alias="vi-tri")) -> RedirectResponse:
-        p = partner_catalog.get(partner)
+        p = partner_catalog.get(partner) if referral_visible(current_user()) else None
         if p is None:
             raise CodedError(404, "Không có đối tác này hoặc đối tác đang tắt.", "partner_not_found")
         click = referrals.for_user(current_user()).record_click(p, placement)
@@ -3153,11 +3155,19 @@ def create_app(settings: Settings | None = None,
         """Nút "Giả lập đã thanh toán" chỉ cho admin trên cổng giả lập: người dùng khác (kể cả khách mời) không tự cấp gói."""
         return isinstance(gateway, SandboxGateway) and is_admin(user)
 
+    def sales_visible(user: str) -> bool:
+        """Mua gói: admin luôn thấy, người dùng khác khi `WYCKOFF_SALES_OPEN=1`."""
+        return settings.sales_open or is_admin(user)
+
+    def referral_visible(user: str) -> bool:
+        """Mở tài khoản thật qua link giới thiệu: admin luôn thấy, người dùng khác khi `WYCKOFF_REFERRAL_OPEN=1`."""
+        return settings.referral_open or is_admin(user)
+
     @app.get("/api/billing")
     def billing_overview() -> dict[str, Any]:
         """Dữ liệu trang Gói dịch vụ: gói hiện tại, bảng giá, lịch sử đơn."""
         user = current_user()
-        return {"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "can_simulate": can_simulate(user),
+        return {"sales_open": sales_visible(user),"user": user, "gateway": gateway.name, "sandbox": gateway.sandbox, "can_simulate": can_simulate(user),
                 "today": billing.today().isoformat(),
                 "subscription": billing.subscription(user), "access": access_view(user), "plans": plans_view(user),
                 "free": {"name": tiers[FREE].name, "access": tier_access(tiers[FREE])},
@@ -3170,7 +3180,7 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/subscription")
     def subscription() -> dict[str, Any]:
         user = current_user()
-        return {**billing.subscription(user), "access": access_view(user)}
+        return {**billing.subscription(user), "access": access_view(user), "sales_open": sales_visible(user)}
 
     @app.get("/api/orders")
     def list_orders() -> list[dict[str, Any]]:
@@ -3178,6 +3188,8 @@ def create_app(settings: Settings | None = None,
 
     @app.post("/api/orders", status_code=201)
     def create_order(body: NewOrder) -> dict[str, Any]:
+        if not sales_visible(current_user()):
+            raise CodedError(403, "Gói dịch vụ sắp ra mắt.", "sales_closed")
         plan = next((p for p in plans if p.id == body.plan_id), None)
         if plan is None:
             raise HTTPException(422, "Gói không tồn tại hoặc đã ngừng bán.")
