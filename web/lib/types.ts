@@ -2722,3 +2722,60 @@ export interface PartnersInfo {
   /** Banner trên trang Đầu tư giả lập: đủ 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày */
   banner: boolean;
 }
+
+// Hành trình đầu tư (#95, docs/journey.md) ----------------------------------------
+
+export type JourneyStatus = "done" | "current" | "locked";
+
+export interface JourneyMission {
+  id: string;
+  title: string;
+  target: number;
+  /** Đã làm được, chặn ở `target` */
+  count: number;
+  done: boolean;
+  /** Trang của tính năng để làm nhiệm vụ */
+  href: string;
+  action: string;
+}
+
+export interface JourneyStage {
+  id: string;
+  number: number;
+  title: string;
+  goal: string;
+  xp: number;
+  gems: number;
+  status: JourneyStatus;
+  claimed: boolean;
+  /** Đã xong mọi nhiệm vụ, chưa bấm Nhận thưởng */
+  claimable: boolean;
+  claimed_at: string | null;
+  done_count: number;
+  missions: JourneyMission[];
+}
+
+/** Rương kho báu trên đường mòn: mở được khi chặng `after` xong (`status` "done"), thưởng riêng ngoài thưởng chặng */
+export interface JourneyChest {
+  id: string;
+  title: string;
+  after: string;
+  xp: number;
+  gems: number;
+  status: "done" | "locked";
+  claimed: boolean;
+  claimable: boolean;
+  claimed_at: string | null;
+}
+
+export interface Journey {
+  /** Sao kinh nghiệm và Ngọc đã nhận (chỉ hiển thị, không đổi ra gói hay tiền) */
+  xp: number;
+  gems: number;
+  xp_total: number;
+  gems_total: number;
+  /** Chuỗi ngày học liên tục (học xong bài hoặc làm quiz), tính tới hôm nay hoặc hôm qua */
+  streak: number;
+  stages: JourneyStage[];
+  chests: JourneyChest[];
+}

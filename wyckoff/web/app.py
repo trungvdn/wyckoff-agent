@@ -67,6 +67,7 @@ from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
+from wyckoff.journey import JourneyStore
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
@@ -93,6 +94,7 @@ from wyckoff.share_cards import ShareStore
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
 from wyckoff.ceremonies import CeremonyStore
 from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
+from wyckoff.web.journey_routes import journey_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -2648,6 +2650,8 @@ def create_app(settings: Settings | None = None,
                                       clock=paper_clock, current_user=current_user, throttle=throttle,
                                       is_admin=is_admin))
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
+    # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
+    app.include_router(journey_router(store=JourneyStore(db, lambda: datetime.now(tz)), current_user=current_user))
     # Trao thưởng phía admin (#86 bước 7a): cộng gói qua BillingStore.grant, ghi admin_log, email người thắng
     contest_awards = ContestAwards(contests, billing, plans, auth, settings.public_url)
     app.include_router(contest_admin_router(awards=contest_awards, ceremonies=ceremonies, clock=paper_clock,
