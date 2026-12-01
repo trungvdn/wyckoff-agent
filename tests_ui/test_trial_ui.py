@@ -50,7 +50,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     page.wait_for_url("**/dau-tu-gia-lap/bang-gia")
 
 
-def test_da_dang_nhap_mo_bat_dau_thi_ve_hom_nay(page: Page) -> None:
-    """Tài khoản thật mở /bat-dau thì về trang Hôm nay, không bị đưa sang Đầu tư giả lập."""
+def test_da_dang_nhap_mo_bat_dau_thi_ve_trang_mac_dinh(page: Page) -> None:
+    """Tài khoản thật mở /bat-dau thì về trang mặc định (Đầu tư giả lập, tab Bảng giá), không vào trang chơi thử."""
     page.goto("/bat-dau")
-    page.wait_for_url(lambda u: urlparse(u).path == "/")
+    page.wait_for_url(lambda u: urlparse(u).path == "/dau-tu-gia-lap/bang-gia")

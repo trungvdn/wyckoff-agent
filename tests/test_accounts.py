@@ -452,3 +452,18 @@ def test_mau_email_escape_va_co_hai_phan():
     e = email_templates.activation_code("https://web.vn", "WYK-AB<CD", 24, "Khách mời 7 ngày")
     assert "WYK-AB<CD" in e.text and "WYK-AB&lt;CD" in e.html and "<CD" not in e.html
     assert "https://web.vn/kich-hoat" in e.html and "24 giờ" in e.text and "Khách mời 7 ngày" in e.html
+
+
+def test_trang_sap_ra_mat_chi_khoa_nguoi_dung_khong_phai_admin(tmp_path, db_url):
+    """Cổ phiếu, Lọc cổ phiếu, Danh mục còn "Sắp ra mắt" (mặc định bật): phiên người dùng báo `soon_pages`, admin thì
+    không; `WYCKOFF_SOON_PAGES=0` mở lại cho mọi người."""
+    c, mailer = make(tmp_path, db_url)
+    assert c.get("/api/auth/session").json()["soon_pages"] is False      # chưa đăng nhập
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.get("/api/auth/session").json()["soon_pages"] is True
+    c.post("/api/auth/logout")
+    assert login(c).status_code == 200
+    assert c.get("/api/auth/session").json()["soon_pages"] is False      # admin
+    c, mailer = make(tmp_path, db_url, soon_pages=False)
+    new_user(c, mailer, "minh@vidu.vn")
+    assert c.get("/api/auth/session").json()["soon_pages"] is False

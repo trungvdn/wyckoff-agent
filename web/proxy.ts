@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
     const value = request.cookies.get(name)?.value;
     return value ? [`${name}=${value}`] : [];
   }).join("; ");
-  let session: { enabled: boolean; authenticated: boolean; role?: string | null; consent_pending?: boolean; mfa_setup_required?: boolean; trial?: object | null; trial_enabled?: boolean };
+  let session: { enabled: boolean; authenticated: boolean; soon_pages?: boolean; consent_pending?: boolean; mfa_setup_required?: boolean; trial?: object | null; trial_enabled?: boolean };
   try {
     const res = await fetch(`${API_URL}/api/auth/session`, {
       headers: cookie ? { Cookie: cookie } : {},
@@ -53,8 +53,8 @@ export async function proxy(request: NextRequest) {
   if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
     return NextResponse.redirect(new URL(MFA_HREF, request.url));
   }
-  // Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào (menu ghi "Sắp ra mắt")
-  if (session.enabled && session.authenticated && session.role !== "admin" && isSoonPage(pathname)) return to(PAPER_BOARD_HREF);
+  // Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào (menu ghi "Sắp ra mắt", WYCKOFF_SOON_PAGES)
+  if (session.enabled && session.authenticated && session.soon_pages && isSoonPage(pathname)) return to(PAPER_BOARD_HREF);
   if (!session.enabled || session.authenticated) {
     if (onStart) return to(PAPER_BOARD_HREF); // đã có tài khoản: về trang mặc định như sau khi đăng nhập
     if (!onLogin) return NextResponse.next(); // /dong-y khi đã đồng ý: trang tự chuyển tiếp

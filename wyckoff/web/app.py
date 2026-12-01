@@ -839,6 +839,8 @@ def create_app(settings: Settings | None = None,
         return {"enabled": auth.enabled, "authenticated": account is not None or not auth.enabled,
                 "trial": {"name": trial.name, "expires": trial.expires} if trial and account is None else None,
                 "trial_enabled": auth.enabled and settings.trial_enabled,
+                # Cổ phiếu, Lọc cổ phiếu, Danh mục còn "Sắp ra mắt" với tài khoản này (giao diện khóa menu và trang)
+                "soon_pages": bool(auth.enabled and settings.soon_pages and account and account.role != "admin"),
                 # Vốn ảo cho trang Bắt đầu (#88); paper_cfg khai báo ở phần Đầu tư giả lập bên dưới
                 "trial_capital": paper_cfg.capital_vnd if auth.enabled and settings.trial_enabled else None,
                 "username": account.login if account else None,

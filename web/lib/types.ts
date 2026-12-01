@@ -17,6 +17,8 @@ export interface SessionInfo {
   trial: { name: string; expires: string } | null;
   /** Máy chủ có bật chơi thử (`WYCKOFF_TRIAL=1`) */
   trial_enabled: boolean;
+  /** Cổ phiếu, Lọc cổ phiếu, Danh mục còn "Sắp ra mắt" với tài khoản này (WYCKOFF_SOON_PAGES, không áp cho admin) */
+  soon_pages?: boolean;
   /** Vốn ảo của tài khoản tập luyện (đồng) cho trang Bắt đầu; null khi không bật chơi thử */
   trial_capital: number | null;
   /** Phiên của tài khoản đã bật xác thực hai lớp (#78) */
