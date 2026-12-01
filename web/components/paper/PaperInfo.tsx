@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { getStockSummary } from "@/lib/api";
-import { fmtBoardPrice, fmtCompactShares, fmtCompactVnd, fmtDec2, fmtMoney, fmtPct2, fmtRate, fmtVolume, fmtWeight } from "@/lib/format";
+import { fmtBoardPrice, fmtCompactShares, fmtCompactVnd, fmtDate, fmtDec2, fmtMoney, fmtPct2, fmtRate, fmtVolume, fmtWeight } from "@/lib/format";
 import type { StockSummary } from "@/lib/types";
 
 /** Kết quả đã tải theo mã: chuyển qua lại giữa các mã không hỏi lại API trong 5 phút; quá hạn thì hỏi lại API (vẫn hiện số
@@ -100,6 +100,18 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
 
   const s = data;
   const stale = s != null && s.symbol !== symbol;
+  // Không có realtime: Khớp, Tổng KL, Tổng GT lấy từ nến ngày của phiên cuối (ghi rõ ngày), thay cho số trực tiếp
+  const eodLead = s && (
+    <>
+      <Metric label="Đóng cửa" help={`Giá đóng cửa phiên ${fmtDate(s.as_of)} (nến ngày đã điều chỉnh), màu theo so với phiên trước. Không phải giá trực tiếp.`}>
+        <span className={s.prev_close == null || s.price === s.prev_close ? "text-ref" : s.price > s.prev_close ? "text-pos" : "text-neg"}>{fmtBoardPrice(s.price)}</span>
+      </Metric>
+      <Metric label="KL phiên" help={`Khối lượng khớp cả phiên ${fmtDate(s.as_of)} (cổ phiếu).`}>{fmtVolume(s.last_volume)}</Metric>
+      <Metric label="GT phiên" help={`Giá trị khớp ước tính phiên ${fmtDate(s.as_of)}: khối lượng nhân giá đóng cửa, không phải tổng giá trị khớp thật.`}>
+        {fmtCompactVnd(s.last_value, true)}
+      </Metric>
+    </>
+  );
   const klMetric = s && (
     <Metric label="KLTB 20 phiên" help="Khối lượng khớp trung bình 20 phiên gần nhất (cổ phiếu): càng lớn thì càng dễ mua bán mà ít làm xê dịch giá.">
       {fmtVolume(s.avg_vol_20d)}
@@ -124,8 +136,8 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
           {/* Lưới chỉ số và thanh 52 tuần cùng khoảng cách 8px, xếp liền từ trên xuống */}
           <div className="flex flex-col gap-2">
             <dl aria-label={`Chỉ số ${s.symbol}`} className="m-0 grid grid-cols-2 gap-2">
-              {live?.lead}
-              {live && klMetric}
+              {live ? live.lead : eodLead}
+              {klMetric}
               <Metric label="P/E" help="Giá hiện tại chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính.">
                 {fmtDec2(s.pe)}
               </Metric>
@@ -135,7 +147,6 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
               <Metric label="Vốn hóa" help="Số cổ phiếu lưu hành nhân giá đóng cửa gần nhất: quy mô công ty trên thị trường.">
                 {fmtCompactVnd(s.market_cap, true)}
               </Metric>
-              {!live && klMetric}
               <Metric label="Biên độ phiên (ATR)" help="Dao động trung bình một phiên trong 14 phiên (ATR): theo % giá và theo giá (nghìn đồng). 2% nghĩa là giá thường đi lên xuống khoảng 2% mỗi phiên."
                 sub={s.atr == null ? undefined : `±${fmtBoardPrice(s.atr)} / phiên`}>
                 {s.atr_pct == null ? "—" : fmtWeight(s.atr_pct)}

@@ -225,6 +225,9 @@ def ohlcv_stats(df: pd.DataFrame) -> dict[str, Any]:
     """Chỉ số từ nến ngày (giá nghìn đồng đã điều chỉnh, khối lượng cổ phiếu), tại phiên cuối của `df`.
 
     - `low_52w`, `high_52w`: đáy, đỉnh trong phiên của 365 ngày tới phiên cuối.
+    - `prev_close`: giá đóng cửa phiên trước (nghìn đồng), để tô màu giá theo tăng giảm; `last_volume`: khối lượng phiên cuối
+      (cổ phiếu); `last_value`: giá trị phiên cuối ước tính = khối lượng × giá đóng cửa (đồng, số nguyên), không phải tổng
+      giá trị khớp thật.
     - `avg_vol_20d`: khối lượng trung bình 20 phiên (cổ phiếu, làm tròn).
     - `atr`: trung bình true range 14 phiên (nghìn đồng); `atr_pct`: `atr` / giá đóng cửa, %.
     - `perf_1m`, `perf_3m`: thay đổi giá đóng cửa so với 21 và 63 phiên trước, %.
@@ -243,6 +246,9 @@ def ohlcv_stats(df: pd.DataFrame) -> dict[str, Any]:
     return {
         "price": _r2(price),
         "as_of": last_day.date().isoformat(),
+        "prev_close": _r2(float(close.iloc[-2])) if len(close) > 1 else None,
+        "last_volume": int(round(float(d["volume"].iloc[-1]))),
+        "last_value": int(round(price * 1000 * float(d["volume"].iloc[-1]))),
         "low_52w": _r2(float(year["low"].min())),
         "high_52w": _r2(float(year["high"].max())),
         "avg_vol_20d": int(round(vol.mean())) if len(vol) == VOL_SESSIONS else None,

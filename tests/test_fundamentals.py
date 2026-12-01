@@ -33,6 +33,8 @@ def test_chi_so_tu_ohlcv():
     assert s["price"] == round(last, 2) and s["as_of"] == pd.bdate_range("2026-01-05", periods=100)[-1].date().isoformat()
     assert s["low_52w"] == round(closes[0] - 1, 2) and s["high_52w"] == round(last + 1, 2)
     assert s["avg_vol_20d"] == round(sum(1000 * (i + 1) for i in range(80, 100)) / 20)
+    assert s["prev_close"] == round(closes[-2], 2) and s["last_volume"] == 100_000
+    assert s["last_value"] == round(last * 1000 * 100_000)                   # ước tính theo giá đóng cửa
     assert s["perf_1m"] == round((last / closes[-22] - 1) * 100, 2)
     assert s["perf_3m"] == round((last / closes[-64] - 1) * 100, 2)
     # true range = max(H-L, |H-C trước|, |L-C trước|) = max(2; 1,1; 0,9) = 2
