@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { GooglePending, Journey } from "./types";
-import type { AccountInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -638,13 +638,28 @@ function postJson<T>(path: string, body: unknown) {
 
 /** Đăng ký: luôn trả `{sent: true}` khi hợp lệ, kể cả email đã có tài khoản (API gửi thư báo thay vì tạo mới). */
 /** `share`: token thẻ chia sẻ dẫn tới trang đăng ký (#86), máy chủ chỉ dùng để đếm. */
-export function signup(email: string, password: string, invite: string, versions: Record<string, number>, share = "") {
-  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, invite, versions, confirm: true, ...(share ? { share } : {}) });
+export function signup(email: string, password: string, versions: Record<string, number>, share = "") {
+  return postJson<{ sent: boolean }>("/api/auth/signup", { email, password, versions, confirm: true, ...(share ? { share } : {}) });
 }
 
 /** Bắt đầu chơi thử không cần đăng ký (#88): máy chủ đặt cookie phiên chơi thử tới 23:59 hôm nay. */
 export function startTrial(name: string) {
   return postJson<{ name: string; expires: string }>("/api/trial/start", { name, confirm: true });
+}
+
+/** Kích hoạt bằng mã mời (#98): cookie kích hoạt do FastAPI đặt khi email đã xác minh nhưng chưa nhập mã. */
+export function getActivation(signal?: AbortSignal) {
+  return request<ActivationInfo>(`${base()}/api/auth/activate`, { cache: "no-store", signal });
+}
+
+/** `versions`: phiên bản điều khoản đã đồng ý, chỉ gửi khi `ActivationInfo.consent`; `share`: thẻ chia sẻ (#86) */
+export function activateAccount(code: string, versions?: Record<string, number>, share = "") {
+  return postJson<SessionInfo>("/api/auth/activate", versions ? { code, versions, share } : { code });
+}
+
+/** Gửi lại mã mời tới email đã xác minh; `full`: đã đủ chỗ, không gửi. */
+export function resendActivation() {
+  return postJson<{ sent: boolean; full: boolean }>("/api/auth/activate/resend", { confirm: true });
 }
 
 /** Xin mã mời (#59): admin duyệt rồi mã gửi qua email. Luôn trả `{sent: true}`. */

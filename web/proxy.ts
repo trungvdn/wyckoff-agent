@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, LOGIN_HREF, MFA_HREF, PAPER_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -24,7 +24,7 @@ export async function proxy(request: NextRequest) {
     const value = request.cookies.get(name)?.value;
     return value ? [`${name}=${value}`] : [];
   }).join("; ");
-  let session: { enabled: boolean; authenticated: boolean; consent_pending?: boolean; mfa_setup_required?: boolean; trial?: object | null; trial_enabled?: boolean };
+  let session: { enabled: boolean; authenticated: boolean; soon_pages?: boolean; consent_pending?: boolean; mfa_setup_required?: boolean; trial?: object | null; trial_enabled?: boolean };
   try {
     const res = await fetch(`${API_URL}/api/auth/session`, {
       headers: cookie ? { Cookie: cookie } : {},
@@ -36,7 +36,9 @@ export async function proxy(request: NextRequest) {
     return NextResponse.next(); // API chưa chạy: để trang tự báo lỗi kết nối
   }
   // Đăng nhập, đăng ký, quên mật khẩu: chỉ cho người chưa đăng nhập; đã đăng nhập thì chuyển tới trang đích
-  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === GOOGLE_SIGNUP_HREF || pathname === FORGOT_HREF;
+  // Kích hoạt bằng mã mời (#98): chưa có phiên đăng nhập (cookie riêng chỉ gửi kèm /api/auth/activate*)
+  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === GOOGLE_SIGNUP_HREF || pathname === FORGOT_HREF
+    || pathname === ACTIVATE_HREF;
   const onConsent = pathname === CONSENT_HREF;
   const onStart = pathname === TRIAL_START_HREF;
   const to = (href: string) => NextResponse.redirect(new URL(href, request.url));
@@ -51,13 +53,15 @@ export async function proxy(request: NextRequest) {
   if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
     return NextResponse.redirect(new URL(MFA_HREF, request.url));
   }
+  // Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào (menu ghi "Sắp ra mắt", WYCKOFF_SOON_PAGES)
+  if (session.enabled && session.authenticated && session.soon_pages && isSoonPage(pathname)) return to(PAPER_BOARD_HREF);
   if (!session.enabled || session.authenticated) {
-    if (onStart) return to(TODAY_HREF); // đã có tài khoản: về trang Hôm nay như sau khi đăng nhập
+    if (onStart) return to(PAPER_BOARD_HREF); // đã có tài khoản: về trang mặc định như sau khi đăng nhập
     if (!onLogin) return NextResponse.next(); // /dong-y khi đã đồng ý: trang tự chuyển tiếp
     return to(safeNext(request.nextUrl.searchParams.get("next")));
   }
   if (session.trial) {
-    if (onStart || pathname === TODAY_HREF) return to(PAPER_HREF);
+    if (onStart || pathname === TODAY_HREF) return to(PAPER_BOARD_HREF);
     if (onLogin || isTrialPage(pathname)) return NextResponse.next();
     return to(SIGNUP_HREF); // mục cần tài khoản: mời đăng ký
   }

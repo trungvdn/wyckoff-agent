@@ -134,14 +134,17 @@ def test_api_buoc_gia_cho_admin(tmp_path, db_url):
     assert len(rows) == 1 and rows[0]["started_at"].startswith(now.date().isoformat())
 
 
-def test_api_buoc_gia_chi_admin_va_khi_bat(tmp_path, db_url):
+def test_api_buoc_gia_chi_admin_thanh_vien_va_khi_bat(tmp_path, db_url):
+    """#98: thành viên kích hoạt bằng mã mời xem được Bước giá; tài khoản chưa kích hoạt thì 403."""
     c, mailer, rest, _, _ = demo_client(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     give_plan(c, "lan@vidu.vn", "month")
     agree(c)
+    assert c.get("/api/realtime/DEMO/depth").status_code == 200
+    with c.app.state.auth._db.connect(write=True) as conn:
+        conn.execute("UPDATE accounts SET activated_at = NULL WHERE login = ?", ("lan@vidu.vn",))
     r = c.get("/api/realtime/DEMO/depth")
-    assert r.status_code == 403 and r.json()["code"] == "admin_required"
-    assert rest.calls == []
+    assert r.status_code == 403 and r.json()["code"] == "realtime_members_only"
     (tmp_path / "tat").mkdir()
     off, *_ = demo_client(tmp_path / "tat", db_url, enabled=False)
     r = off.get("/api/realtime/DEMO/depth")

@@ -238,15 +238,22 @@ def test_admin_xem_nen_realtime_va_ghi_nhat_ky(tmp_path, db_url):
     assert KEY not in repr(hub) and SECRET not in repr(hub)
 
 
-def test_chi_admin_xem_duoc(tmp_path, db_url):
+def test_chi_admin_va_thanh_vien_kich_hoat_bang_ma_moi_xem_duoc(tmp_path, db_url):
+    """#98: tài khoản đã kích hoạt bằng mã mời (nhóm thử nghiệm) xem được nến realtime; tài khoản chưa kích hoạt thì không."""
     c, mailer, rest, _, _ = demo_client(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     give_plan(c, "lan@vidu.vn", "month")
     agree(c)
+    assert c.get("/api/realtime").status_code == 200
+    assert c.get("/api/realtime/DEMO").json()["status"] == "live"
+    assert c.app.state.realtime_log.sessions("lan@vidu.vn")
+    with c.app.state.auth._db.connect(write=True) as conn:   # tài khoản không thuộc nhóm thử nghiệm
+        conn.execute("UPDATE accounts SET activated_at = NULL WHERE login = ?", ("lan@vidu.vn",))
+    calls = len(rest.calls)
     for path in ("/api/realtime", "/api/realtime/DEMO"):
         r = c.get(path)
-        assert r.status_code == 403 and r.json()["code"] == "admin_required", path
-    assert rest.calls == []
+        assert r.status_code == 403 and r.json()["code"] == "realtime_members_only", path
+    assert len(rest.calls) == calls
 
 
 def test_khoa_khong_lot_vao_repr_settings(tmp_path, db_url):

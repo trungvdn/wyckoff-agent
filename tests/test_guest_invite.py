@@ -1,5 +1,6 @@
 """Mã mời qua email và gói khách mời (#59): xin mã, admin duyệt hoặc từ chối, mã gắn email, 7 ngày khách mời
-khi xác minh email, ẩn khỏi bảng giá, quyền đầy đủ trừ Quản trị. Email gửi qua FakeMailer, không gọi mạng."""
+khi kích hoạt, ẩn khỏi bảng giá, quyền đầy đủ trừ Quản trị. Từ #98 mã không nhập lúc đăng ký mà dán ở trang Kích hoạt
+sau khi xác minh email. Email gửi qua FakeMailer, không gọi mạng."""
 from __future__ import annotations
 
 import re
@@ -30,6 +31,14 @@ def as_admin(c: TestClient) -> None:
 def pending_id(c: TestClient, email: str) -> int:
     reqs = c.get("/api/admin").json()["invite_requests"]
     return next(r["id"] for r in reqs if r["email"] == email and r["status"] == "pending")
+
+
+def verify_then(c: TestClient, mailer, email: str, code: str):
+    """#98: đăng ký, mở link xác minh (về bước nhập mã mời), rồi nhập `code` ở trang Kích hoạt. Trả phản hồi kích hoạt."""
+    assert signup(c, email, "").status_code == 202
+    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    assert r.status_code == 200 and r.json()["activation_required"] is True
+    return c.post("/api/auth/activate", json={"code": code})
 
 
 def code_in(mail: tuple[str, str, str]) -> str:
@@ -102,8 +111,7 @@ def test_chi_admin_duyet_duoc(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     ask_code(c, "khach@vidu.vn")
     code = approved_code(c, mailer, "lan@vidu.vn")
-    signup(c, "lan@vidu.vn", code)
-    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
+    assert verify_then(c, mailer, "lan@vidu.vn", code).status_code == 200
     agree(c)
     for action in ("approve", "reject"):
         r = c.post(f"/api/admin/invite-requests/1/{action}", json=CONFIRM)
@@ -127,8 +135,9 @@ def test_xin_ma_kiem_tra_dau_vao_che_do_va_gioi_han(tmp_path, db_url):
 def test_ma_gan_email_chi_dung_cho_dung_email(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     code = approved_code(c, mailer, "lan@vidu.vn")
-    assert signup(c, "khac@vidu.vn", code).status_code == 422
-    assert signup(c, "LAN@vidu.vn", code.lower()).status_code == 202
+    assert verify_then(c, mailer, "khac@vidu.vn", code).json()["code"] == "invite_invalid"
+    c.cookies.clear()
+    assert verify_then(c, mailer, "LAN@vidu.vn", code.lower()).status_code == 200
 
 
 def test_ma_het_han_xin_lai_thanh_yeu_cau_moi(db):
@@ -152,9 +161,10 @@ def test_ma_het_han_xin_lai_thanh_yeu_cau_moi(db):
 def test_dang_ky_bang_ma_duoc_khach_moi_7_ngay_quyen_day_du_tru_quan_tri(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     code = approved_code(c, mailer, "lan@vidu.vn")
-    assert signup(c, "lan@vidu.vn", code).status_code == 202
-    assert c.app.state.billing.periods("lan@vidu.vn") == []               # chưa xác minh: chưa cộng
-    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).status_code == 200
+    assert signup(c, "lan@vidu.vn", "").status_code == 202
+    assert c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])}).json()["activation_required"]
+    assert c.app.state.billing.periods("lan@vidu.vn") == []               # chưa kích hoạt: chưa cộng
+    assert c.post("/api/auth/activate", json={"code": code}).status_code == 200
     agree(c)
     sub = c.get("/api/subscription").json()
     assert sub["plan_id"] == GUEST_PLAN_ID and sub["plan_name"] == "Khách mời" and sub["days_left"] == 7
@@ -174,8 +184,7 @@ def test_dang_ky_bang_ma_duoc_khach_moi_7_ngay_quyen_day_du_tru_quan_tri(tmp_pat
 def test_khach_moi_chi_cong_mot_lan(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     code = approved_code(c, mailer, "lan@vidu.vn")
-    signup(c, "lan@vidu.vn", code)
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    verify_then(c, mailer, "lan@vidu.vn", code)
     c.post("/api/auth/logout")
     c.post("/api/auth/forgot", json={"email": "lan@vidu.vn"})
     r = c.post("/api/auth/reset", json={"token": token_from(mailer.sent[-1]), "password": PW + "-moi"})
@@ -183,30 +192,31 @@ def test_khach_moi_chi_cong_mot_lan(tmp_path, db_url):
     assert len(c.app.state.billing.periods("lan@vidu.vn")) == 1
 
 
-def test_dat_lai_mat_khau_truoc_khi_xac_minh_cung_cong_khach_moi(tmp_path, db_url):
+def test_dat_lai_mat_khau_truoc_khi_xac_minh_roi_kich_hoat_cung_cong_khach_moi(tmp_path, db_url):
+    """Link đặt lại mật khẩu chứng minh email như link xác minh; #98: sau đó vẫn phải nhập mã mời."""
     c, mailer = make(tmp_path, db_url)
     code = approved_code(c, mailer, "lan@vidu.vn")
-    signup(c, "lan@vidu.vn", code)
+    signup(c, "lan@vidu.vn", "")
     c.post("/api/auth/forgot", json={"email": "lan@vidu.vn"})
-    assert c.post("/api/auth/reset", json={"token": token_from(mailer.sent[-1]), "password": PW}).status_code == 200
+    r = c.post("/api/auth/reset", json={"token": token_from(mailer.sent[-1]), "password": PW})
+    assert r.status_code == 200 and r.json()["activation_required"] is True
+    assert c.post("/api/auth/activate", json={"code": code}).status_code == 200
     assert c.app.state.billing.subscription("lan@vidu.vn")["plan_id"] == GUEST_PLAN_ID
 
 
 def test_ma_admin_tao_tay_khong_kem_khach_moi_khi_guest_days_0(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    signup(c, "lan@vidu.vn", c.app.state.auth.create_invite())
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite())
     assert c.app.state.billing.periods("lan@vidu.vn") == []
-    signup(c, "minh@vidu.vn", c.app.state.auth.create_invite(guest_days=3))
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    c.cookies.clear()
+    verify_then(c, mailer, "minh@vidu.vn", c.app.state.auth.create_invite(guest_days=3))
     sub = c.app.state.billing.subscription("minh@vidu.vn")
     assert sub["plan_id"] == GUEST_PLAN_ID and sub["days_left"] == 3
 
 
 def test_het_han_ve_mien_phi_mua_goi_noi_tiep(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
-    signup(c, "lan@vidu.vn", c.app.state.auth.create_invite(guest_days=7))
-    c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    verify_then(c, mailer, "lan@vidu.vn", c.app.state.auth.create_invite(guest_days=7))
     billing = c.app.state.billing
     end = date.fromisoformat(billing.subscription("lan@vidu.vn")["end"])
     month = next(p for p in load_plans() if p.id == "month")

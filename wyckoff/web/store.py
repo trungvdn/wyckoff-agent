@@ -83,9 +83,15 @@ class Settings:
     auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
     # Đăng ký tài khoản (#34, docs/accounts.md): invite (cần mã mời) | open | off
     signup_mode: str = field(default_factory=lambda: (os.environ.get("WYCKOFF_SIGNUP", "invite").strip().lower() or "invite"))
+    # #98 (docs/accounts.md#kích-hoạt-bằng-mã-mời): ở chế độ invite, số tài khoản tối đa được kích hoạt bằng mã mời
+    # (nhóm thử nghiệm xem dữ liệu realtime theo phạm vi DNSE cho phép); 0 là không giới hạn
+    invite_cap: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_INVITE_CAP") or 100))
     # Chơi thử không cần đăng ký (#88, docs/trial.md): mặc định tắt; giới hạn số phiên theo IP và cả ngày.
     # Đọc cả file .env như các biến đăng nhập, để bật trên máy phát triển không phải đặt biến môi trường
     trial_enabled: bool = field(default_factory=lambda: _auth_env("WYCKOFF_TRIAL").strip() == "1")
+    # Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng (chỉ admin): menu ghi "Sắp ra mắt", trang chuyển về Bảng
+    # giá. Mặc định bật; `WYCKOFF_SOON_PAGES=0` mở lại (test giao diện dùng các trang này)
+    soon_pages: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SOON_PAGES").strip() != "0")
     # Mở bán gói dịch vụ cho người dùng thường (docs/subscription.md#mở-bán): mặc định tắt, giao diện ghi "Sắp ra mắt";
     # admin luôn dùng được đầy đủ để kiểm thử. Bật bằng WYCKOFF_SALES_OPEN=1
     sales_open: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SALES_OPEN").strip() == "1")

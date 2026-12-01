@@ -26,6 +26,9 @@ VERIFY_TTL = 24 * 3600    # link xác minh email
 RESET_TTL = 3600          # link đặt lại mật khẩu
 MFA_TTL = 300             # từ lúc nhập đúng mật khẩu tới lúc nhập mã hai lớp (#78)
 REQUEST_INVITE_HOURS = 48    # mã mời gửi sau khi admin duyệt yêu cầu (#59) còn hiệu lực bấy nhiêu giờ
+ACTIVATE_TTL = 24 * 3600     # #98: cookie trang /kich-hoat và mã mời tự gửi tới email đã xác minh
+ACTIVATION_NOTE = "kích hoạt"   # ghi chú của mã mời tự gửi (#98); gửi mã mới thì thu hồi mã cũ chưa dùng có ghi chú này
+AWAITING_INVITE = "awaiting_invite"   # #98: email đã xác minh, chờ nhập mã mời mới vào được hệ thống
 MAX_PENDING_REQUESTS = 500   # quá số yêu cầu chờ duyệt này thì không nhận thêm (chặn ghi rác vào database)
 MAX_EMAIL_CHARS = 254
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -161,6 +164,11 @@ MIGRATIONS = [
                  expires DOUBLE PRECISION NOT NULL,
                  used_at DOUBLE PRECISION,
                  created DOUBLE PRECISION NOT NULL)"""),
+    # #98: ngày vào nhóm thử nghiệm (kích hoạt bằng mã mời), được xem dữ liệu realtime và tính vào giới hạn
+    # WYCKOFF_INVITE_CAP. Tài khoản người dùng đang hoạt động (hoặc bị khóa) trước #98 tính là đã kích hoạt.
+    add_column_step(17, "ngày kích hoạt bằng mã mời", "accounts", "activated_at", "TEXT",
+                    "UPDATE accounts SET activated_at = COALESCE(verified_at, created) "
+                    "WHERE role <> 'admin' AND status IN ('active', 'locked')"),
 ]
 PENDING_TTL = 900   # từ lúc Google gọi lại tới lúc bấm Tạo tài khoản ở /dang-ky/google
 TABLES = ["accounts", "invites", "auth_tokens", "sessions"]   # bảng chép từ file SQLite cũ (wyckoff/migrate.py)
@@ -177,6 +185,15 @@ class SignupError(ValueError):
 class IdentityError(ValueError):
     """Không gắn được danh tính ngoài (Google). `code`: admin, taken (đã gắn tài khoản khác), other (tài khoản đã gắn
     một tài khoản Google khác), exists (email đã có tài khoản), expired (phiên đăng ký chờ đã hết hạn)."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class ActivationError(ValueError):
+    """Không kích hoạt được bằng mã mời (#98). `code`: invalid (mã sai, hết hạn, đã dùng, gắn email khác), full (đã đủ
+    WYCKOFF_INVITE_CAP tài khoản), state (tài khoản không còn chờ mã mời)."""
 
     def __init__(self, code: str, message: str):
         super().__init__(message)
@@ -204,14 +221,24 @@ class Account:
     email: str | None
     password_hash: str
     role: str        # admin | user
-    status: str      # pending (chưa xác minh email) | active | locked
+    status: str      # pending (chưa xác minh email) | awaiting_invite (#98: chờ nhập mã mời) | active | locked
     verified_at: str | None
     created: str
     mfa_enabled_at: str | None = None   # #78: đã bật xác thực hai lớp
+    activated_at: str | None = None     # #98: đã kích hoạt bằng mã mời (nhóm thử nghiệm, được xem realtime)
 
     @property
     def active(self) -> bool:
         return self.status == "active"
+
+    @property
+    def awaiting_invite(self) -> bool:
+        return self.status == AWAITING_INVITE
+
+    @property
+    def member(self) -> bool:
+        """Thuộc nhóm thử nghiệm (#98): đang hoạt động và đã kích hoạt bằng mã mời."""
+        return self.active and self.activated_at is not None
 
     @property
     def mfa(self) -> bool:
@@ -275,7 +302,7 @@ def _iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat(timespec="seconds")
 
 
-_ACCOUNT_COLS = "id, login, email, password_hash, role, status, verified_at, created, mfa_enabled_at"
+_ACCOUNT_COLS = "id, login, email, password_hash, role, status, verified_at, created, mfa_enabled_at, activated_at"
 
 
 class Auth:
@@ -486,8 +513,9 @@ class Auth:
     # Quản trị (#42) -------------------------------------------------------------
 
     def set_locked(self, login: str, locked: bool) -> Account | None:
-        """Khóa: đặt `locked` và xóa mọi phiên (đăng xuất ngay). Mở khóa: về `active` nếu đã xác minh email
-        (hoặc là admin), không thì `pending`. Không có tài khoản thì None; admin không khóa được (ném ValueError)."""
+        """Khóa: đặt `locked` và xóa mọi phiên (đăng xuất ngay). Mở khóa: về `active` nếu đã kích hoạt bằng mã mời
+        (hoặc là admin), đã xác minh email mà chưa kích hoạt thì về chờ mã mời (#98, mở khóa không thay được mã mời),
+        chưa xác minh thì `pending`. Không có tài khoản thì None; admin không khóa được (ném ValueError)."""
         with self._conn(write=True) as c:
             c.lock("accounts")
             account = self._account(c, "login", login)
@@ -495,7 +523,12 @@ class Auth:
                 return None
             if locked and account.role == "admin":
                 raise ValueError("Không khóa được tài khoản admin.")
-            status = "locked" if locked else ("active" if account.verified_at or account.role == "admin" else "pending")
+            if locked:
+                status = "locked"
+            elif account.activated_at or account.role == "admin":
+                status = "active"
+            else:
+                status = AWAITING_INVITE if account.verified_at else "pending"
             c.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account.id))
             if locked:
                 c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
@@ -613,6 +646,88 @@ class Auth:
             row = c.execute(f"SELECT {self._REQUEST_COLS} FROM invite_requests WHERE id = ?", (request_id,)).fetchone()
         return self._request(row), code
 
+    # Kích hoạt bằng mã mời tự gửi (#98, docs/accounts.md#kích-hoạt-bằng-mã-mời) ------------------------
+
+    @staticmethod
+    def _activated(c: Conn) -> int:
+        return int(c.execute("SELECT COUNT(*) FROM accounts WHERE activated_at IS NOT NULL AND role <> 'admin'")
+                   .fetchone()[0])
+
+    def activated_count(self) -> int:
+        """Số tài khoản trong nhóm thử nghiệm, tính vào WYCKOFF_INVITE_CAP (kể cả tài khoản đang bị khóa)."""
+        with self._conn() as c:
+            return self._activated(c)
+
+    def _after_verify(self, c: Conn, account: Account, awaiting: bool) -> None:
+        """Email vừa được chứng minh (link xác minh, đặt lại mật khẩu, Google). Tài khoản `pending` thành `active`; ở chế
+        độ mã mời (`awaiting`) mà chưa dùng mã nào thì thành `awaiting_invite`, chờ nhập mã (#98). Đã dùng mã lúc đăng ký
+        (trước #98) thì tính là đã kích hoạt."""
+        now = _iso(self._now())
+        if account.status != "pending":
+            c.execute("UPDATE accounts SET verified_at = COALESCE(verified_at, ?) WHERE id = ?", (now, account.id))
+            return
+        row = c.execute("SELECT invite_code FROM accounts WHERE id = ?", (account.id,)).fetchone()
+        invited = bool(row and row[0])
+        if awaiting and not invited:
+            c.execute("UPDATE accounts SET status = ?, verified_at = COALESCE(verified_at, ?) WHERE id = ?",
+                      (AWAITING_INVITE, now, account.id))
+        else:
+            c.execute("UPDATE accounts SET status = 'active', verified_at = COALESCE(verified_at, ?), activated_at = ? "
+                      "WHERE id = ?", (now, now if invited else None, account.id))
+
+    def issue_activation_code(self, account: Account, *, cap: int, guest_days: int = 0,
+                              hours: float = ACTIVATE_TTL / 3600) -> str | None:
+        """Mã mời gắn email của tài khoản đang chờ, dùng một lần, hạn `hours` giờ; mã tự gửi trước đó chưa dùng bị thu
+        hồi. Đã đủ `cap` tài khoản kích hoạt (0: không giới hạn) thì None, không tạo mã. Tài khoản không chờ mã thì
+        ActivationError("state")."""
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            fresh = self._account(c, "id", account.id)
+            if fresh is None or not fresh.awaiting_invite or not fresh.email:
+                raise ActivationError("state", "Tài khoản không ở bước nhập mã mời.")
+            if cap and self._activated(c) >= cap:
+                return None
+            c.execute("UPDATE invites SET revoked = 1 WHERE email = ? AND note = ? AND used = 0 AND revoked = 0",
+                      (fresh.email, ACTIVATION_NOTE))
+            return self._insert_invite(c, max_uses=1, days=hours / 24, note=ACTIVATION_NOTE, email=fresh.email,
+                                       guest_days=guest_days)
+
+    def activate(self, account: Account, code: str, *, cap: int) -> Account:
+        """Kích hoạt tài khoản đang chờ bằng mã mời: mã tự gửi tới email này, hoặc mã admin tạo bằng scripts/invite.py.
+        Kiểm tra lại giới hạn ngay lúc nhập (có khóa) để các mã đã gửi trước không làm vượt `cap`."""
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            fresh = self._account(c, "id", account.id)
+            if fresh is None or not fresh.awaiting_invite:
+                raise ActivationError("state", "Tài khoản không ở bước nhập mã mời. Đăng nhập lại.")
+            if not code.strip() or not self._usable_invite(c, code, fresh.email):
+                raise ActivationError("invalid", "Mã mời không đúng, đã hết hạn hoặc đã được dùng.")
+            if cap and self._activated(c) >= cap:
+                raise ActivationError("full", "Số lượng đăng ký đã đạt giới hạn.")
+            now = _iso(self._now())
+            c.execute("UPDATE accounts SET status = 'active', activated_at = ?, invite_code = ? WHERE id = ?",
+                      (now, normalize_invite(code), fresh.id))
+            c.execute("UPDATE invites SET used = used + 1 WHERE code = ?", (normalize_invite(code),))
+            done = self._account(c, "id", fresh.id)
+        assert done is not None
+        return done
+
+    def join_waitlist(self, email: str) -> None:
+        """Hết chỗ (#98): ghi email vào danh sách chờ (bảng invite_requests, trạng thái `waitlist`) để admin báo lại khi
+        nâng giới hạn. Đã có thì chỉ cập nhật lần xin gần nhất."""
+        email = normalize_email(email)
+        now = _iso(self._now())
+        with self._conn(write=True) as c:
+            c.lock("invite_requests")
+            row = c.execute("SELECT id FROM invite_requests WHERE email = ?", (email,)).fetchone()
+            if row is not None:
+                c.execute("UPDATE invite_requests SET requested = ? WHERE id = ?", (now, row[0]))
+                return
+            waiting = c.execute("SELECT COUNT(*) FROM invite_requests WHERE status IN ('pending', 'waitlist')").fetchone()[0]
+            if int(waiting) < MAX_PENDING_REQUESTS:
+                c.insert("INSERT INTO invite_requests (email, status, created, requested) VALUES (?, 'waitlist', ?, ?)",
+                         (email, now, now))
+
     def claim_guest_days(self, account: Account) -> int:
         """Số ngày gói khách mời theo mã mời tài khoản đã dùng; chỉ trả một lần (lần sau là 0). Gọi khi tài khoản vừa kích hoạt."""
         with self._conn(write=True) as c:
@@ -662,7 +777,7 @@ class Auth:
 
     def issue_token(self, account: Account, kind: str) -> str:
         """Token dùng một lần; token cùng loại phát trước đó của tài khoản hết hiệu lực."""
-        ttl = {"verify": VERIFY_TTL, "mfa": MFA_TTL}.get(kind, RESET_TTL)
+        ttl = {"verify": VERIFY_TTL, "mfa": MFA_TTL, "activate": ACTIVATE_TTL}.get(kind, RESET_TTL)
         token = secrets.token_urlsafe(32)
         now = self._now()
         with self._conn(write=True) as c:
@@ -743,18 +858,17 @@ class Auth:
             return c.execute("UPDATE auth_recovery_codes SET used_at = ? WHERE account_id = ? AND code_hash = ? "
                              "AND used_at IS NULL", (self._now(), account_id, code_hash)).rowcount == 1
 
-    def verify_email(self, token: str) -> Account | None:
-        """Kích hoạt tài khoản; token sai, đã dùng hoặc hết hạn thì None."""
+    def verify_email(self, token: str, *, awaiting: bool = False) -> Account | None:
+        """Kích hoạt tài khoản (`awaiting`: chuyển sang chờ mã mời, #98); token sai, đã dùng hoặc hết hạn thì None."""
         with self._conn(write=True) as c:
             account = self._token_account(c, token, "verify")
             if account is None or account.status == "locked":
                 return None
             c.execute("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
-            c.execute("UPDATE accounts SET status = 'active', verified_at = COALESCE(verified_at, ?) WHERE id = ?",
-                      (_iso(self._now()), account.id))
+            self._after_verify(c, account, awaiting)
             return self._account(c, "id", account.id)
 
-    def reset_password(self, token: str, password: str) -> Account | None:
+    def reset_password(self, token: str, password: str, *, awaiting: bool = False) -> Account | None:
         """Đặt mật khẩu mới, đăng xuất mọi phiên cũ. Mở link trong email cũng chứng minh sở hữu email nên kích hoạt luôn."""
         problem = password_problem(password)
         if problem:
@@ -765,8 +879,8 @@ class Auth:
             if account is None or account.status == "locked" or account.login == self.user:
                 return None   # mật khẩu admin đặt bằng scripts/set_password.py
             c.execute("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
-            c.execute("UPDATE accounts SET password_hash = ?, status = 'active', verified_at = COALESCE(verified_at, ?) WHERE id = ?",
-                      (password_hash, _iso(self._now()), account.id))
+            c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (password_hash, account.id))
+            self._after_verify(c, account, awaiting)
             c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
             return self._account(c, "id", account.id)
 
@@ -784,11 +898,12 @@ class Auth:
         c.execute("INSERT INTO account_identities (account_id, provider, subject, email, linked_at, last_used) "
                   "VALUES (?, ?, ?, ?, ?, ?)", (account_id, provider, subject, email, now, now))
 
-    def login_identity(self, provider: str, subject: str, email: str) -> Account | None:
+    def login_identity(self, provider: str, subject: str, email: str, *, awaiting: bool = False) -> Account | None:
         """Tài khoản cho danh tính Google đã xác minh email. Tìm theo `subject` trước, rồi theo email: email trùng tài
         khoản có sẵn thì tự gắn. Tài khoản đó chưa xác minh email thì kích hoạt và **xóa mật khẩu cũ** (người khác có thể
         đã đăng ký trước bằng email này, chờ chủ email xác minh hộ); chủ tài khoản đặt mật khẩu mới qua Quên mật khẩu.
-        Chưa có tài khoản thì None (người gọi chuyển sang bước đăng ký). Admin trong .env thì IdentityError."""
+        Chưa có tài khoản thì None (người gọi chuyển sang bước đăng ký). Admin trong .env thì IdentityError.
+        `awaiting` (#98): tài khoản chưa xác minh chưa dùng mã mời thì chuyển sang chờ mã mời thay vì kích hoạt."""
         email = normalize_email(email)
         with self._conn(write=True) as c:
             c.lock("accounts")
@@ -813,8 +928,8 @@ class Auth:
             if other is not None:
                 raise IdentityError("other", "Tài khoản có email này đã liên kết một tài khoản Google khác.")
             if account.status == "pending":
-                c.execute("UPDATE accounts SET password_hash = ?, status = 'active', verified_at = ? WHERE id = ?",
-                          (unusable_password(), _iso(self._now()), account.id))
+                c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (unusable_password(), account.id))
+                self._after_verify(c, account, awaiting)
                 c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
                 c.execute("DELETE FROM auth_tokens WHERE account_id = ? AND used_at IS NULL", (account.id,))
             self._insert_identity(c, account.id, provider, subject, email)
@@ -879,9 +994,10 @@ class Auth:
         with self._conn() as c:
             return self._pending(c, token)
 
-    def signup_identity(self, token: str) -> Account:
-        """Tạo tài khoản đã kích hoạt từ lần đăng ký chờ: email Google đã xác minh nên không gửi link, không cần mã mời,
-        chưa có mật khẩu. Token dùng một lần. IdentityError khi hết hạn hoặc email/danh tính vừa có tài khoản."""
+    def signup_identity(self, token: str, *, awaiting: bool = False) -> Account:
+        """Tạo tài khoản từ lần đăng ký chờ: email Google đã xác minh nên không gửi link, chưa có mật khẩu. `awaiting`
+        (#98, chế độ mã mời): tài khoản chờ nhập mã mời; không thì hoạt động ngay. Token dùng một lần. IdentityError
+        khi hết hạn hoặc email/danh tính vừa có tài khoản."""
         if not self.enabled:
             raise IdentityError("expired", "Máy chủ chưa bật đăng nhập.")
         with self._conn(write=True) as c:
@@ -891,17 +1007,30 @@ class Auth:
                 raise IdentityError("expired", "Phiên đăng ký bằng Google đã hết hạn. Bấm Đăng nhập bằng Google lại.")
             provider, subject, email = pending
             c.execute("UPDATE oauth_pending SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
-            taken = c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
-                              (provider, subject)).fetchone()
-            if taken or self._account(c, "email", email) or self._account(c, "login", email):
-                raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.")
-            now = _iso(self._now())
-            try:
-                aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, verified_at, created) "
-                               "VALUES (?, ?, ?, 'user', 'active', ?, ?)", (email, email, unusable_password(), now, now))
-            except IntegrityError:
-                raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.") from None
-            self._insert_identity(c, aid, provider, subject, email)
-            account = self._account(c, "id", aid)
+            return self._create_identity(c, provider, subject, email, awaiting)
+
+    def create_identity_account(self, provider: str, subject: str, email: str) -> Account:
+        """#98, chế độ mã mời: tạo ngay tài khoản chờ nhập mã từ danh tính Google đã xác minh email, không qua trang
+        /dang-ky/google; đồng ý điều khoản ở bước nhập mã. IdentityError `exists` khi email/danh tính vừa có tài khoản."""
+        if not self.enabled:
+            raise IdentityError("expired", "Máy chủ chưa bật đăng nhập.")
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            return self._create_identity(c, provider, subject, normalize_email(email), True)
+
+    def _create_identity(self, c: Conn, provider: str, subject: str, email: str, awaiting: bool) -> Account:
+        taken = c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
+                          (provider, subject)).fetchone()
+        if taken or self._account(c, "email", email) or self._account(c, "login", email):
+            raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.")
+        now = _iso(self._now())
+        try:
+            aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, verified_at, created) "
+                           "VALUES (?, ?, ?, 'user', ?, ?, ?)",
+                           (email, email, unusable_password(), AWAITING_INVITE if awaiting else "active", now, now))
+        except IntegrityError:
+            raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.") from None
+        self._insert_identity(c, aid, provider, subject, email)
+        account = self._account(c, "id", aid)
         assert account is not None
         return account

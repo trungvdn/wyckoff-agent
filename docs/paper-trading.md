@@ -774,7 +774,7 @@ Thêm ngày 01/12/2026. Nút **Hướng dẫn** (icon CircleHelp) ngoài cùng b
 - Cột phải: `MỤC n / 7`, tiêu đề, đoạn giới thiệu, các thẻ bước đánh số. Mục Khóa học có link sang `/khoa-hoc`, mục Giải đấu sang `/giai-dau`.
 - Chân hộp: "Xem video hướng dẫn" (mở hộp video bên dưới), "Tiếp theo" (trừ mục cuối), nút chính "Bắt đầu giao dịch ngay" đóng hộp.
 - Vốn, phí, thuế, T+2, giới hạn thanh khoản, số lệnh chờ, tham số Margin lấy từ `config` và `margin` của `GET /api/paper` (không chép tham số vào giao diện, `.claude/rules/money.md`); chưa tải thì `—`. Không ghi bảng bước giá, biên độ từng sàn: form đặt lệnh đã báo.
-- **Tự mở lần đầu:** chưa có `has_seen_onboarding_guide` trong `localStorage` thì mở sau 500 ms khi vào trang (mọi tab của Đầu tư giả lập, cả phiên chơi thử). Đóng bằng cách nào (X, Esc, bấm ra ngoài, nút chính, chuyển sang video) cũng ghi `1`. Trình duyệt chặn `localStorage` thì không tự mở.
+- **Tự mở lần đầu:** chưa có `has_seen_onboarding_guide` trong `localStorage` thì mở sau 500 ms khi vào trang (mọi tab của Đầu tư giả lập, cả phiên chơi thử). Đóng bằng cách nào (X, Esc, bấm ra ngoài, nút chính, chuyển sang video) cũng ghi `1`. Trình duyệt chặn `localStorage` thì không tự mở. URL có `?huong-dan=1` (trang Kích hoạt #98 chuyển tới sau khi tài khoản mới vào hệ thống) thì mở dù đã xem, tham số bị bỏ khỏi URL ngay (`GUIDE_PARAM`).
 
 ## Video hướng dẫn
 

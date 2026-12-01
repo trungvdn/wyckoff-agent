@@ -37,6 +37,9 @@ _FILL: dict[str, dict[str, Any]] = {
     "user_rules": {"vol_min": lambda row: 0.0, "min_sessions": lambda row: 1},   # #38: quy tắc cũ không có điều kiện thêm
     "sessions": {"account_id": lambda row: 0},
     "invites": {"guest_days": lambda row: 0},   # #59: mã mời cũ không kèm gói khách mời
+    # #98: tài khoản người dùng đã hoạt động trước khi có kích hoạt bằng mã mời tính là đã kích hoạt
+    "accounts": {"activated_at": lambda row: (row.get("verified_at") or row.get("created"))
+                 if row.get("role") != "admin" and row.get("status") in ("active", "locked") else None},
 }
 
 

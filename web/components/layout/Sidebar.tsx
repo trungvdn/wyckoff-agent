@@ -21,6 +21,11 @@ import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, JOURNEY_HREF, isBare
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
+// Icon của các mục có hai dạng (mở cho admin, "Sắp ra mắt" cho người dùng)
+const PORTFOLIO_ICON = <svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>;
+const SCREENER_ICON = <svg {...ICON}><path d="M3 5h18l-7 8v6l-4 2v-8Z" /></svg>;
+const STOCKS_ICON = <svg {...ICON}><line x1="7" y1="3" x2="7" y2="21" /><rect x="4" y="7" width="6" height="9" rx="1" /><line x1="17" y1="3" x2="17" y2="21" /><rect x="14" y="10" width="6" height="7" rx="1" /></svg>;
+
 /** Đường cong chung cho dock: khối sáng trượt, độ rộng khi thu gọn / mở rộng */
 const EASE = SLIDE_EASE;
 
@@ -32,6 +37,27 @@ function DockTip({ children }: { children: ReactNode }) {
       className="pointer-events-none absolute top-1/2 left-full z-50 ml-3 hidden -translate-y-1/2 translate-x-1 rounded-lg border border-line-strong bg-raised px-2.5 py-1.5 text-[13px] font-medium whitespace-nowrap text-fg opacity-0 shadow-xl transition duration-150 group-hover:translate-x-0 group-hover:opacity-100 group-focus-visible:translate-x-0 group-focus-visible:opacity-100 menu-side:dock-collapsed:block"
     >
       {children}
+    </span>
+  );
+}
+
+/** Mục chưa mở cho người dùng: icon và chữ xám, không bấm được; hơ chuột (hoặc chạm, focus) thì chữ đổi thành "Sắp ra mắt"
+ *  màu vàng. Hai dòng chữ chồng trong cùng một ô lưới nên đổi chữ không làm đổi bề ngang mục. Dock thu gọn: nhãn nổi. */
+function SoonItem({ icon, label, children }: { icon: ReactNode; label: string; children: ReactNode }) {
+  return (
+    <span
+      role="link"
+      aria-disabled="true"
+      tabIndex={0}
+      className="group relative z-10 flex h-11 cursor-not-allowed items-center justify-center gap-2 rounded-xl border-transparent px-1 text-[13px] font-medium whitespace-nowrap text-faint outline-none max-[359px]:px-0 max-[359px]:text-xs sm:px-3 sm:text-sm xl:justify-start xl:border menu-side:gap-3 menu-top:shrink-0 menu-top:px-3 xl:dock-collapsed:justify-center xl:dock-collapsed:px-0"
+    >
+      <span className="flex max-sm:hidden">{icon}</span>
+      <span className="grid xl:dock-collapsed:sr-only">
+        <span className="col-start-1 row-start-1 transition-opacity group-hover:opacity-0 group-focus:opacity-0">{children}</span>
+        <span aria-hidden="true" className="col-start-1 row-start-1 font-semibold text-soon opacity-0 transition-opacity group-hover:opacity-100 group-focus:opacity-100">Sắp ra mắt</span>
+      </span>
+      <span className="sr-only">(sắp ra mắt)</span>
+      <DockTip>{label} · <span className="text-soon">Sắp ra mắt</span></DockTip>
     </span>
   );
 }
@@ -103,6 +129,8 @@ export function Sidebar() {
   const [isAdmin, setIsAdmin] = useState(false);
   // Chơi thử không cần đăng ký (#88): chỉ có Thị trường, Đầu tư giả lập và nút Đăng ký. null: chưa biết
   const [trial, setTrial] = useState<boolean | null>(null);
+  // Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho tài khoản này: mục xám "Sắp ra mắt", ẩn Tìm nhanh
+  const [soonPages, setSoonPages] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
     getSession(ctrl.signal).then((s) => {
@@ -110,6 +138,7 @@ export function Sidebar() {
       setLogin(s.enabled ? (s.email ?? s.username) : null);
       setIsAdmin(!s.enabled || s.role === "admin");
       setTrial(!s.authenticated && s.trial != null);
+      setSoonPages(!!s.soon_pages);
     }).catch(() => {});
     return () => ctrl.abort();
   }, []);
@@ -218,7 +247,8 @@ export function Sidebar() {
         {trial === false && topMode && <TopbarRealAccount active />}
         {trial ? <TrialAuthLinks className="menu-side:hidden menu-top:order-4" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
-      {!trial && <QuickSearch />}
+      {/* Tìm nhanh mở trang Cổ phiếu: chỉ admin khi trang này chưa mở cho người dùng */}
+      {!trial && !soonPages && <QuickSearch />}
       <div className="contents menu-side:flex menu-side:min-h-0 menu-side:flex-1 menu-side:flex-col menu-side:gap-5 menu-side:dock-collapsed:gap-2">
       <nav
         ref={nav}
@@ -263,17 +293,17 @@ export function Sidebar() {
             <SubItem href={MACRO_WORLD_HREF} active={pathname === MACRO_WORLD_HREF} onClick={(e) => onMarketTabClick(e, MACRO_WORLD_HREF)}>Thế giới</SubItem>
           </div>
         )}
-        {!trial && <NavItem
+        {!trial && (!soonPages ? <NavItem
           href={PORTFOLIO_HREF}
           label="Danh mục"
           locked={locked("portfolio")}
           soon={soon}
           active={inPortfolio}
           subOpen
-          icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
+          icon={PORTFOLIO_ICON}
         >
           Danh mục
-        </NavItem>}
+        </NavItem> : <SoonItem label="Danh mục" icon={PORTFOLIO_ICON}>Danh mục</SoonItem>)}
         {inPortfolio && (
           <div aria-label="Mục con Danh mục" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden menu-top:hidden xl:dock-collapsed:hidden">
             <SubItem href={PORTFOLIO_HREF} active={pathname === PORTFOLIO_HREF}>Nắm giữ</SubItem>
@@ -313,25 +343,28 @@ export function Sidebar() {
           </NavItem>
         )}
         {!trial && <>
-        <NavItem
+        {!soonPages ? <NavItem
           href={SCREENER_HREF}
           label="Lọc cổ phiếu"
           active={pathname === SCREENER_HREF}
           locked={locked("screener")}
           soon={soon}
-          icon={<svg {...ICON}><path d="M3 5h18l-7 8v6l-4 2v-8Z" /></svg>}
+          icon={SCREENER_ICON}
         >
           <span className="sm:hidden">Lọc mã</span>
           <span className="max-sm:hidden">Lọc cổ phiếu</span>
-        </NavItem>
-        <NavItem
+        </NavItem> : <SoonItem label="Lọc cổ phiếu" icon={SCREENER_ICON}>
+          <span className="sm:hidden">Lọc mã</span>
+          <span className="max-sm:hidden">Lọc cổ phiếu</span>
+        </SoonItem>}
+        {!soonPages ? <NavItem
           href={STOCKS_HREF}
           label="Cổ phiếu"
           active={pathname.startsWith(STOCKS_HREF)}
-          icon={<svg {...ICON}><line x1="7" y1="3" x2="7" y2="21" /><rect x="4" y="7" width="6" height="9" rx="1" /><line x1="17" y1="3" x2="17" y2="21" /><rect x="14" y="10" width="6" height="7" rx="1" /></svg>}
+          icon={STOCKS_ICON}
         >
           Cổ phiếu
-        </NavItem>
+        </NavItem> : <SoonItem label="Cổ phiếu" icon={STOCKS_ICON}>Cổ phiếu</SoonItem>}
         <NavItem
           href={COURSE_HREF}
           label="Khóa học"
