@@ -7,7 +7,7 @@
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Card, cx } from "@/components/ui/Card";
-import { getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
+import { getDepthSnapshot, getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
 import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -26,11 +26,12 @@ function subscribeVisibility(f: () => void) {
 const visibleSnapshot = () => document.visibilityState === "visible";
 
 /** Trạng thái realtime lần hỏi gần nhất, giữ giữa các lần mở thẻ: đổi trang rồi quay lại không phải chờ hỏi lại mới hiện bảng giá (đỡ nhảy form). */
-let known: { enabled: boolean; open: boolean } = { enabled: false, open: false };
+let known: { enabled: boolean; open: boolean; resolved: boolean } = { enabled: false, open: false, resolved: false };
 
-/** Bước giá của mã; `enabled` false khi tài khoản hoặc máy chủ không có quyền. */
+/** Bước giá của mã; `enabled` false khi tài khoản hoặc máy chủ không có quyền realtime: khi đó `data` là ảnh chụp cuối phiên. */
 function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boolean; data: RealtimeDepth | null; dataSymbol: string | null } {
-  const [status, setStatus] = useState<{ enabled: boolean; open: boolean }>(known);
+  const [status, setStatus] = useState<{ enabled: boolean; open: boolean; resolved: boolean }>(known);
+  const [snap, setSnap] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
   const [result, setResult] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const allowed = on && symbol !== SYNTHETIC;
@@ -42,12 +43,12 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
     const check = () => {
       getRealtime(ctl.signal)
         .then((s) => {
-          known = { enabled: s.enabled, open: s.market_open };
+          known = { enabled: s.enabled, open: s.market_open, resolved: true };
           setStatus(known);
           if (s.enabled && !s.market_open) timer = setTimeout(check, STATUS_MS);
         })
         .catch(() => {
-          if (!ctl.signal.aborted) setStatus({ enabled: false, open: false });   // 403: không phải admin, chưa bật
+          if (!ctl.signal.aborted) setStatus({ enabled: false, open: false, resolved: true });   // 403: không phải admin, chưa bật
         });
     };
     check();
@@ -56,6 +57,15 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
       clearTimeout(timer);
     };
   }, [on]);
+
+  // Không có realtime: một lần ảnh chụp cuối phiên của mã (mọi tài khoản đọc được)
+  const snapOn = allowed && status.resolved && !status.enabled;
+  useEffect(() => {
+    if (!snapOn) return;
+    const ctl = new AbortController();
+    getDepthSnapshot(symbol, ctl.signal).then((d) => setSnap({ symbol, depth: d })).catch(() => undefined);
+    return () => ctl.abort();
+  }, [snapOn, symbol]);
 
   // Trong phiên: hỏi đều; ngoài phiên: hỏi một lần để xem ảnh chụp cuối ngày
   const active = allowed && status.enabled && visible;
@@ -80,10 +90,11 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
     };
   }, [active, symbol, status.open]);
 
-  // `capable`: tài khoản và máy chủ có realtime, không tính mã DEMO; khối trong tab Đặt lệnh dùng cờ này để đổi sang DEMO không làm form nhảy
-  return { enabled: allowed && status.enabled, capable: on && status.enabled,
-    // Đổi mã: giữ bước giá của mã cũ (làm mờ) tới khi mã mới về, không về trống (Zero-Reset on Symbol Change); DEMO không có
-    data: allowed ? result?.depth ?? null : null, dataSymbol: allowed ? result?.symbol ?? null : null };
+  // `capable`: có hỏi bước giá (kể cả ảnh chụp cuối phiên) nên khối trong tab Đặt lệnh luôn có chỗ, đổi mã hay sang DEMO không làm form nhảy.
+  // Đổi mã: giữ bước giá của mã cũ (làm mờ) tới khi mã mới về, không về trống (Zero-Reset on Symbol Change); DEMO không có.
+  const shown = status.enabled ? result : snap;
+  return { enabled: allowed && status.enabled, capable: on, data: allowed ? shown?.depth ?? null : null,
+    dataSymbol: allowed ? shown?.symbol ?? null : null };
 }
 
 /** Giá tham chiếu, trần, sàn của mã để tô màu giá. */
@@ -230,6 +241,10 @@ const LadderSlot = memo(function LadderSlot({ onPick }: { onPick: (p: number) =>
     <div aria-busy={stale} className={cx("border-b border-line pb-3 transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
       {/* key theo mã đang hiện: đổi mã dựng lại bảng nên KL đổi từ mã này sang mã khác không nháy xanh, đỏ */}
       <DepthLadder key={sym ?? ""} d={d} onPick={onPick} compact />
+      {/* Chỗ cố định cho dòng ghi phiên: ngoài giờ hoặc không có realtime thì đây là ảnh chụp, không phải số trực tiếp */}
+      <p className="m-0 mt-1 min-h-4 text-right text-[11px] leading-4 text-faint">
+        {d && d.status !== "live" && d.session_day ? `Chốt phiên ${fmtDate(d.session_day)}` : null}
+      </p>
     </div>
   );
 });
@@ -462,7 +477,7 @@ export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children 
   const pickRef = useCallback((price: number) => onPick(price), [onPick]);
   const ladder = useMemo(() => (capable ? <LadderSlot onPick={pickRef} /> : null), [capable, pickRef]);
   const dayStats = useMemo(() => (capable ? <DayStatsSlot /> : null), [capable]);
-  const liveCells = useMemo(() => (capable ? { lead: <LiveLead />, foreign: <LiveForeign /> } : null), [capable]);
+  const liveCells = useMemo(() => (enabled ? { lead: <LiveLead />, foreign: <LiveForeign /> } : null), [enabled]);
   const [tab, setTab] = useState<MainTab>("order");
   const id = useId();
   const [prevFocus, setPrevFocus] = useState(focusOrder);

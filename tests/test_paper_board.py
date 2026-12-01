@@ -134,3 +134,20 @@ def test_api_bang_gia_lay_anh_chup_moi_nhat_khi_cache_chua_co_phien_vua_dong(tmp
     rows = {r["symbol"]: r for r in c.get("/api/paper/board").json()["rows"]}
     assert len(rows["HPG"]["bid"]) == 3 and rows["HPG"]["foreign"]["room"] == 5_000_000
     assert rows["PVS"]["bid"] == []
+
+
+def test_api_anh_chup_buoc_gia_cho_moi_tai_khoan(tmp_path, db_url):
+    """Tài khoản thường (không có realtime) đọc ảnh chụp cuối phiên của mã; mã chưa có thì trống, không lỗi."""
+    from datetime import date
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    c.app.state.paper_clock = lambda: NOW
+    c.app.state.ticks.save_snapshots([("HPG", date(2026, 11, 27), "2026-11-27T14:45:00+07:00", DEPTH)])
+    new_user(c, mailer, "lan@vidu.vn")
+    out = c.get("/api/paper/depth-snapshot/HPG").json()
+    assert out["status"] == "closed" and out["session_day"] == "2026-11-27"
+    assert [x["price"] for x in out["bid"]] == [28.8, 28.75, 28.7] and out["foreign"]["room"] == 5_000_000
+    assert out["trade"]["low"] == 28.9
+    none = c.get("/api/paper/depth-snapshot/PVS").json()
+    assert none["session_day"] is None and none["bid"] == [] and none["trade"] is None

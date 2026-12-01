@@ -781,6 +781,11 @@ export function getRealtimeDepth(symbol: string, signal?: AbortSignal) {
   return request<RealtimeDepth>(`${base()}/api/realtime/${enc(symbol)}/depth`, { cache: "no-store", signal });
 }
 
+/** Ảnh chụp Bước giá cuối phiên gần nhất của mã, mọi tài khoản (không cần realtime): 3 mức giá, dư mua bán, Thấp/TB/Cao. */
+export function getDepthSnapshot(symbol: string, signal?: AbortSignal) {
+  return request<RealtimeDepth & { session_day: string | null }>(`${base()}/api/paper/depth-snapshot/${enc(symbol)}`, { cache: "no-store", signal });
+}
+
 /** Lệnh khớp cũ hơn của Bước giá (#89): `before` là `seq` của dòng cuối đang hiện. */
 export function getRealtimeTrades(symbol: string, before: number, limit = 100) {
   return request<{ trades: DepthTick[] }>(`${base()}/api/realtime/${enc(symbol)}/trades?before=${before}&limit=${limit}`, { cache: "no-store" });

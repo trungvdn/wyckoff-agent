@@ -422,7 +422,10 @@ khác dùng; file này không đẩy lên server.
 > thái "Trực tiếp" căn phải cùng hàng tab con. Thứ tự tab Đặt lệnh: Mua/Bán, bảng giá, form, Tham chiếu/Trần/Sàn,
 > Thấp/TB/Cao, Sức mua, bảng tiền (chỉ hiện khi đã nhập đủ giá và khối lượng), thông báo (vượt sức mua, vượt cổ phiếu
 > khả dụng, giá ngoài biên: khóa nút), nút Đặt lệnh. Đổi mã giữ số của mã cũ (mờ) tới khi mã mới về. Các đoạn dưới đây
-> mô tả bố cục cũ ở những chỗ khác.
+> mô tả bố cục cũ ở những chỗ khác. Tài khoản không có realtime (người dùng thường, `WYCKOFF_REALTIME` tắt) vẫn thấy bảng 3
+> bước giá và Thấp/TB/Cao của tab Đặt lệnh từ ảnh chụp cuối phiên gần nhất (`GET /api/paper/depth-snapshot/{mã}`, cùng nguồn
+> `TickStore.snapshot` với Bảng giá, ghi "Chốt phiên dd/mm/yyyy"); tab Khớp lệnh và ô NN mua / bán vẫn cần realtime, tab Thông
+> tin thay Khớp, Tổng KL, Tổng GT bằng Đóng cửa, KL phiên, GT phiên (ước tính) từ nến ngày.
 
 Bước giá (#89) chung thẻ với form Đặt lệnh ở cột phải tab Tổng quan, hàng tab [Đặt lệnh] [Bước giá] (duyệt ngày
 25/11/2026). Tab Đặt lệnh chỉ có form; tab Bước giá giống bảng giá của app môi giới, từ trên xuống:
