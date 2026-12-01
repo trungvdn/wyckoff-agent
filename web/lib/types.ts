@@ -2684,6 +2684,11 @@ export interface StockSummary {
   fundamentals_updated: string | null;
   price: number;
   as_of: string;
+  /** Giá đóng cửa phiên trước (nghìn đồng), null khi mới có một nến */
+  prev_close: number | null;
+  /** Khối lượng phiên cuối (cổ phiếu) và giá trị ước tính = khối lượng × giá đóng cửa (đồng) */
+  last_volume: number;
+  last_value: number;
   low_52w: number;
   high_52w: number;
   avg_vol_20d: number | null;

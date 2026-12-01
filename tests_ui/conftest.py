@@ -197,6 +197,7 @@ def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFact
         "WYCKOFF_DEFAULT_SYMBOL": "DEMO",
         "WYCKOFF_PAYMENT_GATEWAY": "sandbox",
         "WYCKOFF_SIGNUP": "invite",
+        "WYCKOFF_SALES_OPEN": "1",                        # bán gói mở: các test thẻ Cần gói dịch vụ, Xem các gói (#96)
         "WYCKOFF_TRIAL": "1",                             # chơi thử không cần đăng ký (#88)
         "WYCKOFF_NO_LLM": "1",
         "WYCKOFF_NO_MARKET": "1",
@@ -273,6 +274,8 @@ def _new_context(browser: Browser, web_url: str, api_url: str, **kw) -> BrowserC
     ctx.set_default_timeout(15_000)
     # Menu mặc định thu gọn (web/lib/dock.ts): các test cũ kiểm menu mở rộng nên chọn sẵn mở rộng, chỉ khi chưa có lựa chọn
     ctx.add_init_script("try{if(!localStorage.getItem('wyckoff_dock'))localStorage.setItem('wyckoff_dock','expanded')}catch(e){}")
+    # Hướng dẫn sử dụng Đầu tư giả lập tự mở một lần cho người mới (#85) và che form: coi như đã xem
+    ctx.add_init_script("try{localStorage.setItem('has_seen_onboarding_guide','1')}catch(e){}")
     return ctx
 
 

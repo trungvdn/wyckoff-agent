@@ -2364,6 +2364,23 @@ def create_app(settings: Settings | None = None,
         rows = await asyncio.to_thread(ticks.trades, s, day, depth["ref"], before=before, limit=limit)
         return {"trades": rows}
 
+    @app.get("/api/paper/depth-snapshot/{symbol}")
+    async def paper_depth_snapshot(symbol: str) -> dict[str, Any]:
+        """Ảnh chụp Bước giá cuối phiên gần nhất của mã (3 mức giá mua, bán, dư mua, dư bán, Thấp/TB/Cao, nước ngoài), cho
+        tài khoản không có nến realtime: tab Đặt lệnh vẫn có bảng 3 bước giá của phiên đã đóng. Cùng nguồn với Bảng giá
+        (`TickStore.snapshot`), không có lệnh khớp; chưa có ảnh chụp thì `session_day` là `None` và các mức giá trống."""
+        user = current_user()
+        throttle(f"depth-snapshot:{user}", 120, 60, "Gọi bước giá quá nhiều lần.")
+        s = _symbol(symbol)
+        snap = await asyncio.to_thread(ticks.snapshot, s, paper_clock().date())
+        empty: dict[str, Any] = {"status": "closed", "updated": None, "exchange": None, "ref": None, "ceiling": None,
+                                 "floor": None, "bid": [], "offer": [], "total_bid": None, "total_offer": None,
+                                 "totals_from_levels": False, "trade": None, "foreign": None}
+        if not snap:
+            return {**empty, "session_day": None}
+        day, data = snap
+        return {**empty, **{k: v for k, v in data.items() if k in empty}, "status": "closed", "session_day": day.isoformat()}
+
     # Giả lập mua bán (#60): vị thế giả định, mọi người dùng, không cần gói. Dữ liệu riêng, không gửi LLM hay Telegram.
     def forward_tester() -> ForwardTester:
         return store.forward_tester()
