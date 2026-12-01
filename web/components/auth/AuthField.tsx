@@ -6,7 +6,7 @@ import { FIELD } from "./AuthShell";
 
 const FIELD_ICONS = { user: User, mail: Mail, lock: Lock } satisfies Record<string, LucideIcon>;
 
-/** Ô nhập có icon bên trái theo mẫu FinMầm. Nhãn chỉ dành cho trình đọc màn hình (chữ gợi ý nằm trong ô);
+/** Ô nhập có icon bên trái theo mẫu Mamola. Nhãn chỉ dành cho trình đọc màn hình (chữ gợi ý nằm trong ô);
  *  `password`: thêm nút ẩn/hiện mật khẩu. Nút và `hint` nằm ngoài `<label>` để tên ô chỉ là `label`;
  *  `hint` nối vào ô bằng `aria-describedby`. */
 export function AuthField({ label, icon, password = false, hint, ...input }: ComponentPropsWithoutRef<"input"> & {

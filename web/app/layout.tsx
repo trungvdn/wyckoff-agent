@@ -26,7 +26,7 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
-// Chữ logo FinMầm: không chân, bo tròn, đậm
+// Chữ logo Mamola: không chân, bo tròn, đậm
 const nunito = Nunito({
   subsets: ["latin", "vietnamese"],
   weight: ["800"],
@@ -35,9 +35,9 @@ const nunito = Nunito({
 });
 
 export const metadata: Metadata = {
-  title: { default: "FinMầm - Học vững kiến thức, Thực chiến an toàn", template: "%s · FinMầm" },
-  applicationName: "FinMầm",
-  description: "FinMầm: học vững kiến thức, thực chiến an toàn. Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff, khóa học và đầu tư giả lập.",
+  title: { default: "Mamola - Học vững kiến thức, Thực chiến an toàn", template: "%s · Mamola" },
+  applicationName: "Mamola",
+  description: "Mamola: học vững kiến thức, thực chiến an toàn. Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff, khóa học và đầu tư giả lập.",
 };
 
 /** Lựa chọn giao diện (#73) từ cookie do API đặt lúc lưu cài đặt và lúc đăng nhập; chưa có thì Tối. */

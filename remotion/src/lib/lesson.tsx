@@ -10,7 +10,7 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { FinMamLogo } from "../components/FinMamLogo";
+import { MamolaLogo } from "../components/MamolaLogo";
 import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
 import { COLORS, FONT_FAMILY } from "../theme";
 import { WordTiming } from "./captions";
@@ -103,7 +103,7 @@ type LessonVideoProps = LessonProps & {
   renderers: Record<string, SceneRenderer>;
   /** Dòng nhận diện góc trên, ví dụ "Nhập môn chứng khoán · Bài 1.1". */
   badge: string;
-  /** Logo FinMầm ở góc trên bên trái; khổ ngang thì dòng `badge` dời sang ngay bên phải logo. Đang thử ở bài 1.1. */
+  /** Logo Mamola ở góc trên bên trái; khổ ngang thì dòng `badge` dời sang ngay bên phải logo. Đang thử ở bài 1.1. */
   brand?: boolean;
 };
 
@@ -137,7 +137,7 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
   );
 };
 
-/** Vị trí logo FinMầm: góc trên bên trái, cao 38px (3,5% của 1080). */
+/** Vị trí logo Mamola: góc trên bên trái, cao 38px (3,5% của 1080). */
 const BRAND_CORNER = { top: 36, left: 48, height: 38 } as const;
 /** Khổ ngang có logo: dòng badge bắt đầu sau logo (rộng khoảng 4,4 lần chiều cao) và một khoảng cách. */
 const BADGE_AFTER_LOGO = BRAND_CORNER.left + Math.round(BRAND_CORNER.height * 4.4) + 24;
@@ -145,7 +145,7 @@ const BADGE_AFTER_LOGO = BRAND_CORNER.left + Math.round(BRAND_CORNER.height * 4.
 /** Logo cố định ở mọi cảnh, trên cùng lớp hình, không chặn thao tác (video chỉ để xem). */
 const BrandCorner: React.FC = () => (
   <div style={{ position: "absolute", top: BRAND_CORNER.top, left: BRAND_CORNER.left, opacity: 0.92, zIndex: 50, pointerEvents: "none" }}>
-    <FinMamLogo height={BRAND_CORNER.height} />
+    <MamolaLogo height={BRAND_CORNER.height} />
   </div>
 );
 

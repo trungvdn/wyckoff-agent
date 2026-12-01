@@ -1,10 +1,10 @@
 import type { ReactNode } from "react";
-import { FinMamLogo } from "@/components/common/FinMamLogo";
+import { MamolaLogo } from "@/components/common/MamolaLogo";
 
 export const FIELD = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/20";
 export const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 export const LINK = "text-pos underline-offset-2 hover:text-pos-hover hover:underline";
-/** Nút chính của trang tài khoản: xanh ngọc FinMầm, bo tròn */
+/** Nút chính của trang tài khoản: xanh ngọc Mamola, bo tròn */
 export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-full border-0 bg-brand text-[15px] font-semibold text-brand-on transition-colors hover:enabled:bg-brand-light disabled:cursor-progress disabled:opacity-60";
 
 const ICONS = {
@@ -35,7 +35,7 @@ const GOOGLE_MESSAGES: Record<string, string> = {
   khoa: "Tài khoản đang bị khóa. Liên hệ admin.",
   dong: "Đăng ký đang tạm đóng nên chưa tạo được tài khoản mới bằng Google.",
   other: "Tài khoản có email này đã liên kết một tài khoản Google khác.",
-  taken: "Tài khoản Google này đã liên kết với một tài khoản FinMầm khác.",
+  taken: "Tài khoản Google này đã liên kết với một tài khoản Mamola khác.",
   "can-ma": "Tài khoản đã bật xác thực hai lớp: xác nhận lại bằng mã trong ứng dụng xác thực.",
   "khac-tai-khoan": "Tài khoản Google vừa chọn không phải tài khoản đã liên kết.",
 };
@@ -97,7 +97,7 @@ function FacebookMark() {
 function BrandPanel() {
   return (
     <div className="relative hidden flex-col justify-center gap-8 lg:col-span-7 lg:flex">
-      <FinMamLogo size="lg" className="self-start" />
+      <MamolaLogo size="lg" className="self-start" />
       <p className="m-0 font-brand text-[34px] leading-snug font-bold tracking-tight text-fg xl:text-[40px]">
         Gieo mầm kiến thức,
         <br />
@@ -107,7 +107,7 @@ function BrandPanel() {
   );
 }
 
-/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện FinMầm: màn rộng chia hai
+/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện Mamola: màn rộng chia hai
  *  cột (thương hiệu bên trái, thẻ kính mờ bên phải), màn hẹp chỉ còn logo và thẻ. Luôn dùng bộ Tối (`data-auth`, globals.css). */
 export function AuthShell({ titleId, title, lead, icon, children }: {
   titleId: string;
@@ -132,7 +132,7 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
         <BrandPanel />
 
         <div className="flex flex-col items-center gap-6 lg:col-span-5 lg:items-end">
-          <FinMamLogo size="md" className="lg:hidden" />
+          <MamolaLogo size="md" className="lg:hidden" />
           <section
             aria-labelledby={titleId}
             className="mx-auto flex w-full max-w-[440px] flex-col gap-5 lg:mr-0 lg:ml-auto rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"

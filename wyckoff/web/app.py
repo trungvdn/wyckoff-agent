@@ -542,7 +542,7 @@ def create_app(settings: Settings | None = None,
                 if t is not None:
                     t.cancel()
 
-    app = FastAPI(title="FinMầm", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
+    app = FastAPI(title="Mamola", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
     app.state.store = store
     # Thứ tự là thứ tự thẻ ở /khoa-hoc: Nhập môn trước, Wyckoff sau
@@ -916,24 +916,24 @@ def create_app(settings: Settings | None = None,
 
     def send_verify(tasks: BackgroundTasks, account: Account) -> None:
         url = link("/xac-minh-email", auth.issue_token(account, "verify"))
-        tasks.add_task(mailer.send, account.email or account.login, "Xác minh email cho FinMầm",
-                       "Chào bạn,\n\nMở link dưới đây trong 24 giờ để kích hoạt tài khoản FinMầm:\n\n"
+        tasks.add_task(mailer.send, account.email or account.login, "Xác minh email cho Mamola",
+                       "Chào bạn,\n\nMở link dưới đây trong 24 giờ để kích hoạt tài khoản Mamola:\n\n"
                        f"{url}\n\nNếu bạn không đăng ký, hãy bỏ qua email này.\n")
 
     def send_exists(tasks: BackgroundTasks, account: Account) -> None:
-        tasks.add_task(mailer.send, account.email or account.login, "Email này đã có tài khoản FinMầm",
-                       "Chào bạn,\n\nCó người vừa đăng ký FinMầm bằng email này, nhưng email đã có tài khoản. "
+        tasks.add_task(mailer.send, account.email or account.login, "Email này đã có tài khoản Mamola",
+                       "Chào bạn,\n\nCó người vừa đăng ký Mamola bằng email này, nhưng email đã có tài khoản. "
                        f"Đăng nhập tại {settings.public_url}/dang-nhap, hoặc đặt lại mật khẩu tại "
                        f"{settings.public_url}/quen-mat-khau.\n\nNếu không phải bạn, hãy bỏ qua email này.\n")
 
     def send_reset(tasks: BackgroundTasks, account: Account) -> None:
         url = link("/dat-lai-mat-khau", auth.issue_token(account, "reset"))
-        tasks.add_task(mailer.send, account.email or account.login, "Đặt lại mật khẩu FinMầm",
+        tasks.add_task(mailer.send, account.email or account.login, "Đặt lại mật khẩu Mamola",
                        "Chào bạn,\n\nMở link dưới đây trong 1 giờ để đặt mật khẩu mới:\n\n"
                        f"{url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n")
 
     def send_invite(tasks: BackgroundTasks, email: str, code: str) -> None:
-        tasks.add_task(mailer.send, email, "Mã mời đăng ký FinMầm",
+        tasks.add_task(mailer.send, email, "Mã mời đăng ký Mamola",
                        f"Chào bạn,\n\nYêu cầu mã mời của bạn đã được duyệt. Mã mời: {code}\n\n"
                        f"Đăng ký trong {REQUEST_INVITE_HOURS} giờ tại {settings.public_url}/dang-ky?invite={code} "
                        "bằng đúng email này (mã chỉ dùng một lần)."

@@ -5,7 +5,7 @@ import { ApiError, getLegalDocs } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Đăng ký bằng Google" };
 
-/** /dang-ky/google (#34): sau khi chọn tài khoản Google mà email chưa có tài khoản FinMầm. Email đọc ở trình duyệt
+/** /dang-ky/google (#34): sau khi chọn tài khoản Google mà email chưa có tài khoản Mamola. Email đọc ở trình duyệt
  *  (cookie chờ chỉ gửi kèm /api/auth/google/*), trang server chỉ lấy phiên bản điều khoản. */
 export default async function GoogleSignupPage() {
   const docs = await getLegalDocs().catch((err: unknown) => {

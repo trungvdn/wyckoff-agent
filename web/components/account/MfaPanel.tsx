@@ -20,7 +20,7 @@ function message(err: unknown, fallback: string): string {
 function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState(false);
-  const text = `Mã khôi phục FinMầm. Mỗi mã dùng một lần khi không có điện thoại.\n\n${codes.join("\n")}\n`;
+  const text = `Mã khôi phục Mamola. Mỗi mã dùng một lần khi không có điện thoại.\n\n${codes.join("\n")}\n`;
 
   function download() {
     const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
