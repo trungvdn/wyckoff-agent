@@ -142,7 +142,7 @@ def test_api_anh_chup_buoc_gia_cho_moi_tai_khoan(tmp_path, db_url):
     cache = tmp_path / "cache"
     seed(cache)
     c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
-    c.app.state.paper_clock = lambda: NOW
+    c.app.state.paper_clock = lambda: NOW.replace(day=28)      # sau phiên 27/11: ảnh chụp là phiên gần nhất
     c.app.state.ticks.save_snapshots([("HPG", date(2026, 11, 27), "2026-11-27T14:45:00+07:00", DEPTH)])
     new_user(c, mailer, "lan@vidu.vn")
     out = c.get("/api/paper/depth-snapshot/HPG").json()
