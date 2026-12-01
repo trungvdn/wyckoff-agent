@@ -59,9 +59,10 @@ from wyckoff.symbols import load_symbols, symbol_rows
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
-from wyckoff.web.auth import (COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES, MAX_PASSWORD_CHARS,
-                              MFA_TTL, PENDING_TTL, REQUEST_INVITE_HOURS, Account, Auth, IdentityError, InviteRequest,
-                              SignupError, has_password, normalize_email)
+from wyckoff.web.auth import (ACTIVATE_TTL, COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES,
+                              MAX_PASSWORD_CHARS, MFA_TTL, PENDING_TTL, REQUEST_INVITE_HOURS, Account, ActivationError, Auth,
+                              IdentityError, InviteRequest, SignupError, has_password, normalize_email)
+from wyckoff import email_templates
 from wyckoff import google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
@@ -119,7 +120,9 @@ ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/re
                            "/api/auth/reset", "/api/auth/reset/info", "/api/auth/invite-request",
                            # Đăng nhập bằng Google (#34 phần 2): chuyển hướng, nhận callback, đăng ký chờ đồng ý điều khoản
                            "/api/auth/google/start", "/api/auth/google/callback", "/api/auth/google/pending",
-                           "/api/auth/google/signup"})
+                           "/api/auth/google/signup",
+                           # Kích hoạt bằng mã mời tự gửi (#98): cookie riêng, chưa có phiên đăng nhập
+                           "/api/auth/activate", "/api/auth/activate/resend"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
                           WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
 # Thẻ chia sẻ thành tích giải đấu (#86 bước 6): link công khai, mọi route dưới tiền tố này không cần đăng nhập
@@ -145,6 +148,13 @@ GOOGLE_SIGNUP_COOKIE = "wyckoff_google_signup"
 GOOGLE_PATH = "/api/auth/google"
 GOOGLE_INTENTS = ("login", "link", "reauth")
 GOOGLE_SIGNUP_HREF = "/dang-ky/google"
+# Kích hoạt bằng mã mời (#98, docs/accounts.md#kích-hoạt-bằng-mã-mời): cookie giữ tài khoản đang chờ mã (token băm trong
+# auth_tokens, loại `activate`), chỉ gửi kèm /api/auth/activate*; trang giao diện nhập mã
+ACTIVATE_COOKIE = "wyckoff_activate"
+ACTIVATE_PATH = "/api/auth/activate"
+ACTIVATE_HREF = "/kich-hoat"
+DEFAULT_HOME = "/dau-tu-gia-lap/bang-gia"   # trang mặc định sau khi đăng nhập: Đầu tư giả lập, tab Bảng giá (PAPER_BOARD_HREF)
+ACTIVATION_REQUIRED = "activation_required"
 
 
 def safe_next(raw: str | None) -> str:
@@ -218,6 +228,14 @@ class GoogleSignupBody(BaseModel):
     versions: dict[str, int]
     share: str = Field(default="", max_length=64)
     confirm: Literal[True]
+
+
+class ActivateBody(BaseModel):
+    """Mã mời dán vào trang Kích hoạt (#98). Tài khoản tạo thẳng từ Google chưa đồng ý điều khoản thì gửi kèm
+    `versions` (phiên bản các văn bản đã đọc) và `share` (thẻ chia sẻ đã dẫn tới đăng ký, #86)."""
+    code: str = Field(min_length=1, max_length=40)
+    versions: dict[str, int] | None = None
+    share: str = Field(default="", max_length=64)
 
 
 class TrialStart(BaseModel):
@@ -914,32 +932,134 @@ def create_app(settings: Settings | None = None,
     def link(path: str, token: str) -> str:
         return f"{settings.public_url}{path}?token={token}"
 
+    def mail(tasks: BackgroundTasks, to: str, email: email_templates.Email) -> None:
+        """Email tài khoản (#98): hai phần chữ thường và HTML, gửi ở nền."""
+        tasks.add_task(mailer.send, to, email.subject, email.text, email.html)
+
     def send_verify(tasks: BackgroundTasks, account: Account) -> None:
         url = link("/xac-minh-email", auth.issue_token(account, "verify"))
-        tasks.add_task(mailer.send, account.email or account.login, "Xác minh email cho Mamola",
-                       "Chào bạn,\n\nMở link dưới đây trong 24 giờ để kích hoạt tài khoản Mamola:\n\n"
-                       f"{url}\n\nNếu bạn không đăng ký, hãy bỏ qua email này.\n")
+        mail(tasks, account.email or account.login, email_templates.verify_email(settings.public_url, url))
 
     def send_exists(tasks: BackgroundTasks, account: Account) -> None:
-        tasks.add_task(mailer.send, account.email or account.login, "Email này đã có tài khoản Mamola",
-                       "Chào bạn,\n\nCó người vừa đăng ký Mamola bằng email này, nhưng email đã có tài khoản. "
-                       f"Đăng nhập tại {settings.public_url}/dang-nhap, hoặc đặt lại mật khẩu tại "
-                       f"{settings.public_url}/quen-mat-khau.\n\nNếu không phải bạn, hãy bỏ qua email này.\n")
+        mail(tasks, account.email or account.login, email_templates.account_exists(settings.public_url))
 
     def send_reset(tasks: BackgroundTasks, account: Account) -> None:
         url = link("/dat-lai-mat-khau", auth.issue_token(account, "reset"))
-        tasks.add_task(mailer.send, account.email or account.login, "Đặt lại mật khẩu Mamola",
-                       "Chào bạn,\n\nMở link dưới đây trong 1 giờ để đặt mật khẩu mới:\n\n"
-                       f"{url}\n\nNếu bạn không yêu cầu, hãy bỏ qua email này; mật khẩu hiện tại vẫn giữ nguyên.\n")
+        mail(tasks, account.email or account.login, email_templates.reset_password(settings.public_url, url))
+
+    def guest_line() -> str | None:
+        return (f"Tài khoản được dùng thử gói {guest_plan.name} {guest_plan.days} ngày kể từ khi kích hoạt."
+                if guest_plan else None)
 
     def send_invite(tasks: BackgroundTasks, email: str, code: str) -> None:
-        tasks.add_task(mailer.send, email, "Mã mời đăng ký Mamola",
-                       f"Chào bạn,\n\nYêu cầu mã mời của bạn đã được duyệt. Mã mời: {code}\n\n"
-                       f"Đăng ký trong {REQUEST_INVITE_HOURS} giờ tại {settings.public_url}/dang-ky?invite={code} "
-                       "bằng đúng email này (mã chỉ dùng một lần)."
-                       + (f" Tài khoản mới được dùng thử {guest_plan.name} {guest_plan.days} ngày kể từ khi xác minh email."
-                          if guest_plan else "")
-                       + "\n\nNếu bạn không xin mã, hãy bỏ qua email này.\n")
+        mail(tasks, email, email_templates.invite_approved(settings.public_url, code, REQUEST_INVITE_HOURS, guest_line()))
+
+    # Kích hoạt bằng mã mời tự gửi (#98, docs/accounts.md#kích-hoạt-bằng-mã-mời) ---------------------------------
+
+    def invite_gate() -> bool:
+        """Chế độ mã mời: tài khoản mới phải nhập mã tự gửi tới email đã xác minh mới vào được hệ thống."""
+        return settings.signup_mode == "invite"
+
+    def invite_full() -> bool:
+        return bool(settings.invite_cap) and auth.activated_count() >= settings.invite_cap
+
+    def send_activation(tasks: BackgroundTasks, account: Account) -> str:
+        """Gửi mã mời mới tới email của tài khoản đang chờ. Trả `sent`, `full` (đủ chỗ: không tạo mã, ghi danh sách
+        chờ) hoặc `wait` (vừa gửi, chưa được gửi lại; mã cũ vẫn dùng được)."""
+        if invite_full():
+            auth.join_waitlist(account.email or account.login)
+            return "full"
+        if limiter.blocked(f"activate-mail:{account.login}", 1, 60) or limiter.blocked(
+                f"activate-mail-h:{account.login}", 5, 3600):
+            return "wait"
+        code = auth.issue_activation_code(account, cap=settings.invite_cap, guest_days=guest_plan.days if guest_plan else 0)
+        if code is None:
+            auth.join_waitlist(account.email or account.login)
+            return "full"
+        limiter.hit(f"activate-mail:{account.login}", 1, 60)
+        limiter.hit(f"activate-mail-h:{account.login}", 5, 3600)
+        mail(tasks, account.email or account.login,
+             email_templates.activation_code(settings.public_url, code, ACTIVATE_TTL // 3600, guest_line()))
+        return "sent"
+
+    def start_activation(response: Response, tasks: BackgroundTasks, account: Account) -> dict[str, Any]:
+        """Tài khoản vừa chứng minh email nhưng chưa kích hoạt: đặt cookie cho trang /kich-hoat và gửi mã."""
+        response.set_cookie(ACTIVATE_COOKIE, auth.issue_token(account, "activate"), max_age=ACTIVATE_TTL,
+                            path=ACTIVATE_PATH, httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+        outcome = send_activation(tasks, account)
+        return {**session_view(None), "authenticated": False, ACTIVATION_REQUIRED: True, "full": outcome == "full"}
+
+    def mask_email(email: str) -> str:
+        name, _, domain = email.partition("@")
+        return f"{name[:1]}***@{domain}" if domain else "***"
+
+    def activation_account(request: Request) -> tuple[Account, str]:
+        token = request.cookies.get(ACTIVATE_COOKIE) or ""
+        account = auth.peek_token(token, "activate")
+        if account is None or not account.awaiting_invite:
+            raise CodedError(401, "Phiên kích hoạt đã hết hạn. Đăng nhập lại để nhận mã mới.", "activation_expired")
+        return account, token
+
+    def clear_activate_cookie(response: Response) -> None:
+        response.delete_cookie(ACTIVATE_COOKIE, path=ACTIVATE_PATH, httponly=True, samesite="lax",
+                               secure=settings.auth_cookie_secure)
+
+    @app.get(ACTIVATE_PATH)
+    def activate_info(request: Request) -> dict[str, Any]:
+        """Trang Kích hoạt: email (che bớt) đã nhận mã, đã đủ chỗ chưa. Không có cookie hay hết hạn thì 401."""
+        require_accounts()
+        throttle(f"token-ip:{client_ip(request)}", 30, 900)
+        account, _ = activation_account(request)
+        return {"email": mask_email(account.email or ""), "full": invite_full(), "hours": ACTIVATE_TTL // 3600,
+                "consent": bool(consents.pending(account.login))}
+
+    @app.post(f"{ACTIVATE_PATH}/resend")
+    def activate_resend(body: ConfirmBody, request: Request, tasks: BackgroundTasks) -> dict[str, Any]:
+        require_accounts()
+        throttle(f"resend-ip:{client_ip(request)}", 10, 3600)
+        account, _ = activation_account(request)
+        outcome = send_activation(tasks, account)
+        if outcome == "wait":
+            raise HTTPException(429, "Mã vừa được gửi. Chờ một phút rồi thử lại, và kiểm tra cả hộp thư Spam.")
+        return {"sent": outcome == "sent", "full": outcome == "full"}
+
+    @app.post(ACTIVATE_PATH)
+    def activate(body: ActivateBody, request: Request, response: Response) -> dict[str, Any]:
+        """Nhập mã mời: đúng thì tài khoản vào nhóm thử nghiệm (#98) và đăng nhập luôn."""
+        require_accounts()
+        throttle(f"activate-ip:{client_ip(request)}", 30, 900)
+        account, token = activation_account(request)
+        need_consent = bool(consents.pending(account.login))
+        if need_consent and body.versions != {d.slug: d.version for d in legal_docs.values()}:
+            raise CodedError(409, "Đọc và đồng ý điều khoản trước khi kích hoạt. Tải lại trang nếu văn bản vừa có bản mới.",
+                             "consent_required")
+        key = f"activate-fail:{account.login}"
+        wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS * 15)
+        if wait:
+            raise HTTPException(429, f"Nhập sai quá nhiều lần. Thử lại sau {wait} giây.", headers={"Retry-After": str(wait)})
+        try:
+            account = auth.activate(account, body.code, cap=settings.invite_cap)
+        except ActivationError as exc:
+            if exc.code == "invalid":
+                limiter.hit(key, MAX_FAILURES, LOCK_SECONDS * 15)
+                raise CodedError(400, str(exc), "invite_invalid") from None
+            if exc.code == "full":
+                auth.join_waitlist(account.email or account.login)
+                raise CodedError(409, str(exc), "invite_cap_full") from None
+            raise CodedError(401, str(exc), "activation_expired") from None
+        limiter.reset(key)
+        if need_consent and body.versions is not None:
+            consents.accept(account.login, body.versions)
+            if body.share:
+                shares.signed_up(body.share)
+        auth.consume_token(token, "activate")
+        clear_activate_cookie(response)
+        grant_guest(account)
+        pending = trials.pending_for(account.login)   # đăng ký từ phiên chơi thử (#88): nhận dữ liệu lúc kích hoạt
+        claimed = take_trial(pending, account.login) if pending is not None else None
+        clear_trial_cookie(response)
+        set_session_cookie(response, account)
+        return {**session_view(account), "trial_claimed": claimed}
 
     def grant_guest(account: Account) -> None:
         """Tài khoản đăng ký bằng mã mời vừa kích hoạt: cộng gói khách mời một lần (#59)."""
@@ -992,7 +1112,7 @@ def create_app(settings: Settings | None = None,
         return {"name": trial.name, "expires": trial.expires}
 
     @app.post("/api/auth/login")
-    def auth_login(body: LoginBody, request: Request, response: Response) -> dict[str, Any]:
+    def auth_login(body: LoginBody, request: Request, response: Response, tasks: BackgroundTasks) -> dict[str, Any]:
         require_accounts()
         key = f"login-fail:{normalize_email(body.username)}"
         wait = limiter.blocked(key, MAX_FAILURES, LOCK_SECONDS)
@@ -1006,6 +1126,8 @@ def create_app(settings: Settings | None = None,
         if account.status == "pending":   # đúng mật khẩu nên báo được lý do
             raise CodedError(403, "Email chưa được xác minh. Mở link trong email hoặc gửi lại link.", "email_unverified")
         limiter.reset(key)
+        if account.awaiting_invite:   # #98: đúng mật khẩu nhưng chưa nhập mã mời: gửi mã, sang trang Kích hoạt
+            return start_activation(response, tasks, account)
         if account.mfa:   # bước hai (#78): chưa tạo phiên, chỉ đặt cookie chờ mã trong MFA_TTL giây
             response.set_cookie(MFA_COOKIE, auth.issue_token(account, "mfa"), max_age=MFA_TTL, path="/api/auth",
                                 httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
@@ -1071,8 +1193,8 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
         trial = trial_of(request)   # đăng ký từ phiên chơi thử (#88): không cần mã mời
         try:
-            account, existed = auth.signup(body.email, body.password,
-                                           body.invite if settings.signup_mode == "invite" and trial is None else None)
+            # #98: không nhập mã lúc đăng ký nữa; ở chế độ mã mời, xác minh email xong mới nhận mã tự gửi
+            account, existed = auth.signup(body.email, body.password, None)
         except SignupError as exc:
             raise HTTPException(422, str(exc)) from None
         throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
@@ -1090,12 +1212,14 @@ def create_app(settings: Settings | None = None,
         return {"sent": True}
 
     @app.post("/api/auth/verify")
-    def auth_verify(body: TokenBody, request: Request, response: Response) -> dict[str, Any]:
+    def auth_verify(body: TokenBody, request: Request, response: Response, tasks: BackgroundTasks) -> dict[str, Any]:
         require_accounts()
         throttle(f"token-ip:{client_ip(request)}", 20, 900)
-        account = auth.verify_email(body.token)
+        account = auth.verify_email(body.token, awaiting=invite_gate())
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        if account.awaiting_invite:   # #98: email đã xác minh, gửi mã mời; dữ liệu chơi thử nhận lúc kích hoạt
+            return start_activation(response, tasks, account)
         grant_guest(account)
         pending = trials.pending_for(account.login)
         claimed = take_trial(pending, account.login) if pending is not None else None
@@ -1134,15 +1258,17 @@ def create_app(settings: Settings | None = None,
         return {"email": account.email}
 
     @app.post("/api/auth/reset")
-    def auth_reset(body: ResetBody, request: Request, response: Response) -> dict[str, Any]:
+    def auth_reset(body: ResetBody, request: Request, response: Response, tasks: BackgroundTasks) -> dict[str, Any]:
         require_accounts()
         throttle(f"token-ip:{client_ip(request)}", 20, 900)
         try:
-            account = auth.reset_password(body.token, body.password)
+            account = auth.reset_password(body.token, body.password, awaiting=invite_gate())
         except SignupError as exc:
             raise HTTPException(422, str(exc)) from None
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        if account.awaiting_invite:   # #98: mật khẩu mới đã lưu, còn bước nhập mã mời
+            return start_activation(response, tasks, account)
         grant_guest(account)   # mở link đặt lại cũng kích hoạt tài khoản chưa xác minh
         if account.mfa:   # link trong email không thay được bước hai (#78): đăng nhập lại kèm mã
             return {**session_view(None), "authenticated": False, "mfa_login": True}
@@ -1277,18 +1403,34 @@ def create_app(settings: Settings | None = None,
             auth.mark_reauth(token or "")
             return RedirectResponse(with_param(nxt, "google", "da-xac-nhan"), status_code=302)
         try:
-            account = auth.login_identity(google_oauth.PROVIDER, who.subject, who.email)
+            account = auth.login_identity(google_oauth.PROVIDER, who.subject, who.email, awaiting=invite_gate())
         except IdentityError as exc:
             return google_back(intent, nxt, exc.code)
-        if account is None:   # email chưa có tài khoản: sang bước đồng ý điều khoản, không cần mã mời
-            if settings.signup_mode == "off":
-                return google_back(intent, nxt, "dong")
+        if account is None and settings.signup_mode == "off":
+            return google_back(intent, nxt, "dong")
+        if account is None and invite_gate():
+            # #98: email Google đã xác minh: tạo tài khoản chờ mã mời, gửi mã, sang thẳng /kich-hoat; đồng ý điều
+            # khoản ở bước nhập mã
+            try:
+                account = auth.create_identity_account(google_oauth.PROVIDER, who.subject, who.email)
+            except IdentityError as exc:
+                return google_back(intent, nxt, exc.code)
+            trial = trial_of(request)
+            if trial is not None:
+                trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi kích hoạt
+        if account is None:   # chế độ mở: sang bước đồng ý điều khoản
             response = RedirectResponse(GOOGLE_SIGNUP_HREF, status_code=302)
             google_cookie(response, GOOGLE_SIGNUP_COOKIE,
                           auth.create_pending(google_oauth.PROVIDER, who.subject, who.email), PENDING_TTL)
             return response
         if account.status == "locked":
             return google_back(intent, nxt, "khoa")
+        if account.awaiting_invite:   # #98: chưa nhập mã mời: gửi mã tới email Google, sang trang Kích hoạt
+            response = RedirectResponse(ACTIVATE_HREF, status_code=302)
+            tasks = BackgroundTasks()
+            response.background = tasks
+            start_activation(response, tasks, account)
+            return response
         grant_guest(account)   # tài khoản mã mời chưa xác minh vừa được kích hoạt qua Google
         if account.mfa:   # bước hai như đăng nhập bằng mật khẩu (#78)
             response = RedirectResponse(with_param("/dang-nhap", "buoc", "ma") + (
@@ -1296,7 +1438,7 @@ def create_app(settings: Settings | None = None,
             response.set_cookie(MFA_COOKIE, auth.issue_token(account, "mfa"), max_age=MFA_TTL, path="/api/auth",
                                 httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
             return response
-        response = RedirectResponse(nxt, status_code=302)
+        response = RedirectResponse(DEFAULT_HOME if nxt == "/" else nxt, status_code=302)
         set_session_cookie(response, account)
         pending = trials.pending_for(account.login)   # đăng ký từ chơi thử bằng email rồi vào bằng Google
         if pending is not None:
@@ -1315,8 +1457,10 @@ def create_app(settings: Settings | None = None,
         return {"email": pending[2], "trial": trial_of(request) is not None}
 
     @app.post(f"{GOOGLE_PATH}/signup")
-    def google_signup(body: GoogleSignupBody, request: Request, response: Response) -> dict[str, Any]:
-        """Tạo tài khoản từ danh tính Google đang chờ: đã xác minh email nên đăng nhập luôn, không cần mã mời."""
+    def google_signup(body: GoogleSignupBody, request: Request, response: Response,
+                      tasks: BackgroundTasks) -> dict[str, Any]:
+        """Tạo tài khoản từ danh tính Google đang chờ: đã xác minh email. Chế độ mã mời (#98): chờ nhập mã tự gửi tới
+        email đó; không thì đăng nhập luôn."""
         google_client()
         if settings.signup_mode == "off":
             raise HTTPException(403, "Đăng ký đang tạm đóng.")
@@ -1324,7 +1468,7 @@ def create_app(settings: Settings | None = None,
         if body.versions != {d.slug: d.version for d in legal_docs.values()}:
             raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
         try:
-            account = auth.signup_identity(request.cookies.get(GOOGLE_SIGNUP_COOKIE) or "")
+            account = auth.signup_identity(request.cookies.get(GOOGLE_SIGNUP_COOKIE) or "", awaiting=invite_gate())
         except IdentityError as exc:
             google_cookie(response, GOOGLE_SIGNUP_COOKIE, None)
             raise CodedError(409 if exc.code == "exists" else 400, str(exc), f"google_{exc.code}") from None
@@ -1332,6 +1476,11 @@ def create_app(settings: Settings | None = None,
         if body.share:
             shares.signed_up(body.share)
         google_cookie(response, GOOGLE_SIGNUP_COOKIE, None)
+        if account.awaiting_invite:
+            trial = trial_of(request)
+            if trial is not None:
+                trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi kích hoạt
+            return start_activation(response, tasks, account)
         set_session_cookie(response, account)
         return {**session_view(account), **claim_on_login(request, response, account)}
 
@@ -2247,9 +2396,13 @@ def create_app(settings: Settings | None = None,
         return app.state.realtime_hub
 
     def realtime_admin(request: Request) -> str:
+        """Nến realtime, Bước giá: admin, hoặc tài khoản trong nhóm thử nghiệm đã kích hoạt bằng mã mời (#98)."""
         user = current_user()
         if not is_admin(user):
-            raise CodedError(403, "Nến realtime chỉ dành cho tài khoản chủ hệ thống.", "admin_required")
+            account = auth.account_by_login(user)
+            if account is not None and account.member:
+                return user
+            raise CodedError(403, "Dữ liệu realtime dành cho tài khoản đã kích hoạt bằng mã mời.", "realtime_members_only")
         # Lớp 3 của #70: phiên phải qua bước hai khi máy chủ bắt buộc hai lớp (#78)
         if settings.mfa_enforce and auth.enabled and auth.session_auth(request.cookies.get(COOKIE_NAME)).mfa_at is None:
             raise CodedError(403, "Nến realtime cần phiên đăng nhập có xác thực hai lớp.", MFA_SETUP_REQUIRED)
@@ -2265,11 +2418,22 @@ def create_app(settings: Settings | None = None,
             return user
         return realtime_admin(request)
 
+    def shared_viewer(user: str) -> bool:
+        """Phiên chơi thử hoặc thành viên nhóm thử nghiệm (#98): không được mở thêm mã khi đã chạm trần kênh DNSE."""
+        return user.startswith("trial:") or not is_admin(user)
+
     def touch_depth_capped(hub: Any, s: str, user: str) -> None:
-        """Phiên chơi thử không được mở thêm mã mới khi số mã Bước giá đang nghe đã chạm trần (giữ số kênh DNSE)."""
-        if user.startswith("trial:") and s not in hub.depth_leases and len(hub.depth_leases) >= TRIAL_DEPTH_MAX_SYMBOLS:
+        """Không mở thêm mã mới khi số mã Bước giá đang nghe đã chạm trần (giữ số kênh DNSE); admin không bị chặn."""
+        if shared_viewer(user) and s not in hub.depth_leases and len(hub.depth_leases) >= TRIAL_DEPTH_MAX_SYMBOLS:
             return
         hub.touch_depth(s)
+
+    def touch_capped(hub: Any, s: str, user: str) -> None:
+        """Nến realtime (#98): thành viên không mở thêm mã khi số mã đang nghe đã chạm trần; admin không bị chặn."""
+        if shared_viewer(user) and s not in hub.leases and len(hub.leases) >= TRIAL_DEPTH_MAX_SYMBOLS:
+            return
+        hub.touch(s)
+        touch_depth_capped(hub, s, user)    # dòng giá trực tiếp (#89) cần KL lệnh khớp cuối, GT từ `tick_extra`
 
     ticks = TickStore(db)
     app.state.ticks = ticks
@@ -2296,8 +2460,7 @@ def create_app(settings: Settings | None = None,
         week = (await asyncio.to_thread(lambda: store.get(s, "1W").view)) if t == "1W" else None
         last_bar = daily["bars"][-1] if daily.get("bars") else None
         if in_session(now) and not (last_bar and str(last_bar["t"]) >= now.date().isoformat()):
-            hub.touch(s)
-            hub.touch_depth(s)    # dòng giá trực tiếp (#89) cần KL lệnh khớp cuối, GT từ `tick_extra`
+            touch_capped(hub, s, user)
             if hub.needs_prime(s):
                 await asyncio.to_thread(hub.prime, s)
             if app.state.realtime_autostart:
@@ -3299,6 +3462,7 @@ def create_app(settings: Settings | None = None,
                 "plans": [asdict(p) for p in plans], "log": admin_store.log(),
                 "paper": paper_weekly(db, admin_store.today()),
                 "invite_requests": [request_view(r) for r in auth.invite_requests()] if auth.enabled else [],
+                "invites": {"activated": auth.activated_count(), "cap": settings.invite_cap} if auth.enabled else None,
                 "guest": {"name": guest_plan.name, "days": guest_plan.days, "code_hours": REQUEST_INVITE_HOURS} if guest_plan else None}
 
     def decide_request(request_id: int, approve: bool, tasks: BackgroundTasks) -> dict[str, Any]:

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import { ApiError, googleStartHref, login, loginMfa, resendVerification } from "@/lib/api";
-import { FORGOT_HREF, SIGNUP_HREF, TRIAL_START_HREF } from "@/lib/market";
+import { ACTIVATE_HREF, FORGOT_HREF, SIGNUP_HREF, TRIAL_START_HREF } from "@/lib/market";
 import { AuthField } from "./AuthField";
 import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, SocialButtons, googleMessage } from "./AuthShell";
 
@@ -46,7 +46,8 @@ export function LoginForm({ next, signupOpen, trialOpen = false, google = false,
         setBusy(false);
         return;
       }
-      window.location.assign(next);
+      // #98: chưa kích hoạt bằng mã mời: mã vừa được gửi tới email, sang trang nhập mã
+      window.location.assign(r.activation_required ? ACTIVATE_HREF : next);
     } catch (err) {
       setPassword("");
       setUnverified(err instanceof ApiError && err.code === "email_unverified");

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { ApiError, resendVerification, verifyEmail } from "@/lib/api";
-import { LOGIN_HREF, TODAY_HREF } from "@/lib/market";
+import { ACTIVATE_HREF, LOGIN_HREF, PAPER_BOARD_HREF } from "@/lib/market";
 import { AuthShell, FIELD, LABEL, LINK } from "./AuthShell";
 
 /** Mở link xác minh: gửi token một lần, xong thì đã đăng nhập. Link sai, đã dùng hay hết hạn đều báo chung một kiểu. */
@@ -20,7 +20,12 @@ export function VerifyEmail({ token }: { token: string }) {
     // Bỏ token khỏi thanh địa chỉ và lịch sử trình duyệt
     window.history.replaceState(null, "", window.location.pathname);
     verifyEmail(token)
-      .then((s) => { setEmail(s.email); setState("ok"); })
+      .then((s) => {
+        // #98: email đã xác minh, còn bước nhập mã mời tự gửi tới email này
+        if (s.activation_required) { window.location.assign(ACTIVATE_HREF); return; }
+        setEmail(s.email);
+        setState("ok");
+      })
       .catch((err: unknown) => {
         if (err instanceof ApiError && err.code === "invalid_token") setState("invalid");
         else { setMessage(err instanceof ApiError ? err.message : "Không xác minh được. Thử lại sau."); setState("error"); }
@@ -32,7 +37,7 @@ export function VerifyEmail({ token }: { token: string }) {
     return (
       <AuthShell titleId="verify-title" icon="ok" title="Email đã được xác minh"
         lead={<>Tài khoản{email && <> <span className="font-mono text-fg">{email}</span></>} đã sẵn sàng.</>}>
-        <Button className="w-full" onClick={() => window.location.assign(TODAY_HREF)}>Vào Mamola</Button>
+        <Button className="w-full" onClick={() => window.location.assign(PAPER_BOARD_HREF)}>Vào Mamola</Button>
       </AuthShell>
     );
   }

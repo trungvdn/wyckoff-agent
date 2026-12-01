@@ -5,18 +5,18 @@ Roadmap #34, phần 1: đăng ký bằng email, xác minh email, quên mật kh�
 ## Tóm tắt
 
 - **Admin** là tài khoản đặt trong `.env` (`WYCKOFF_AUTH_USER`, `WYCKOFF_AUTH_PASSWORD_HASH`, tạo bằng `scripts/set_password.py`) như trước. Chưa đặt thì không bật đăng nhập: máy chủ chỉ chạy trên `127.0.0.1`, không có đăng ký, mọi dữ liệu thuộc người dùng `local`.
-- **Người dùng khác** tự đăng ký bằng email. Mặc định cần mã mời (`WYCKOFF_SIGNUP=invite`): người dùng xin mã ở trang đăng ký và admin duyệt ở trang quản trị (#59), hoặc admin tạo bằng `scripts/invite.py`. Tài khoản đăng ký bằng mã mời được gói Khách mời 7 ngày.
+- **Người dùng khác** tự đăng ký bằng email hoặc Google. Mặc định ở chế độ mã mời (`WYCKOFF_SIGNUP=invite`): từ #98, xác minh email xong mã mời tự gửi tới email, nhập ở `/kich-hoat` mới vào được hệ thống, tối đa `WYCKOFF_INVITE_CAP` (100) tài khoản ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)). Tài khoản kích hoạt bằng mã mời được gói Khách mời 7 ngày và xem được dữ liệu realtime.
 - **Tách theo người dùng:** danh mục, quy tắc bán, trạng thái và nhật ký cảnh báo, bộ lọc. Gói đăng ký và đồng ý điều khoản vốn đã ghi theo tài khoản. Kết quả quét thị trường dùng chung.
-- **Chơi thử không cần đăng ký** (#88, `WYCKOFF_TRIAL=1`): nhập tên ở `/bat-dau` để dùng Đầu tư giả lập tới 23:59 hôm đó. Đăng ký từ phiên chơi thử không cần mã mời và không có gói Khách mời; xác minh email thì nhận lệnh đã đặt ([trial.md](trial.md)).
+- **Chơi thử không cần đăng ký** (#88, `WYCKOFF_TRIAL=1`): nhập tên ở `/bat-dau` để dùng Đầu tư giả lập tới 23:59 hôm đó. Từ #98 đăng ký từ phiên chơi thử cũng qua bước mã mời; kích hoạt xong thì nhận lệnh đã đặt ([trial.md](trial.md)).
 - **Dữ liệu một người dùng có từ trước #34** được gán cho admin, hoặc cho `local` khi chưa bật đăng nhập.
 
 ## Luồng
 
 | Bước | Trang | API | Ghi chú |
 |---|---|---|---|
-| Xin mã mời | `/dang-ky` → "Xin mã mời qua email" | `POST /api/auth/invite-request` `{email, confirm: true}` | Chỉ ở chế độ `invite`. Luôn trả `{sent: true}`; ghi yêu cầu chờ admin duyệt ([Mã mời qua email](#mã-mời-qua-email)) |
-| Đăng ký | `/dang-ky` | `POST /api/auth/signup` `{email, password, invite, versions, confirm: true}` | Mật khẩu từ 10 ký tự. Ghi đồng ý điều khoản (#40) ngay lúc đăng ký. Email đã có tài khoản thì vẫn trả `{sent: true}` và gửi thư báo "đã có tài khoản", không tạo mới, không dùng mã mời |
-| Xác minh | `/xac-minh-email?token=` | `POST /api/auth/verify` `{token}` | Link có hạn 24 giờ, dùng một lần. Xác minh xong thì đăng nhập luôn |
+| Đăng ký | `/dang-ky` | `POST /api/auth/signup` `{email, password, versions, confirm: true}` | Từ #98 không nhập mã mời. Mật khẩu từ 10 ký tự. Ghi đồng ý điều khoản (#40) ngay lúc đăng ký. Email đã có tài khoản thì vẫn trả `{sent: true}` và gửi thư báo "đã có tài khoản", không tạo mới, không dùng mã mời |
+| Xác minh | `/xac-minh-email?token=` | `POST /api/auth/verify` `{token}` | Link có hạn 24 giờ, dùng một lần. Chế độ `invite`: xác minh xong thì gửi mã mời, sang `/kich-hoat`; chế độ `open`: đăng nhập luôn |
+| Kích hoạt | `/kich-hoat` | `POST /api/auth/activate` `{code}` | #98: dán mã mời tự gửi tới email ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)) |
 | Gửi lại link | màn hình "Kiểm tra email", trang đăng nhập | `POST /api/auth/resend` `{email}` | Luôn trả `{sent: true}`. Link mới làm link cũ hết hiệu lực |
 | Đăng nhập | `/dang-nhap` | `POST /api/auth/login` `{username, password}` | `username` là email, hoặc tên của admin. Chưa xác minh mà đúng mật khẩu thì trả 403 `email_unverified` |
 | Quên mật khẩu | `/quen-mat-khau` | `POST /api/auth/forgot` `{email}` | Luôn trả `{sent: true}`. Không gửi cho email không có tài khoản. Admin đổi mật khẩu bằng script, không qua email |
@@ -50,17 +50,21 @@ Giới hạn tần suất trong bộ nhớ (`wyckoff/web/ratelimit.py`), khóa t
 ```bash
 python scripts/invite.py                                 # 1 mã, dùng 1 lần, hạn 14 ngày
 python scripts/invite.py --uses 5 --days 30 --note "nhóm thử"
+python scripts/invite.py --count 20 --dry-run            # #98: in kế hoạch tạo 20 mã, không ghi
+python scripts/invite.py --count 20 --note "nhóm thử"    # 20 mã, mỗi dòng một mã, mỗi mã dùng 1 lần
 python scripts/invite.py --list                          # mã mời và tài khoản
 python scripts/invite.py --revoke WYK-ABCD-EFGH
 ```
 
 Mã có dạng `WYK-XXXX-XXXX`, không có ký tự dễ nhầm (0, 1, I, O); nhập chữ thường hay có dấu gạch đều được. Mã chỉ bị tính một lần dùng khi tạo được tài khoản mới. Trên VPS chạy qua Docker: `docker compose run --rm api python scripts/invite.py`.
 
-Mã tạo bằng script mặc định cũng kèm gói Khách mời (số ngày theo mục `guest` của `config/plans.yaml`); `--guest-days 0` để tắt, `--guest-days 14` để đổi số ngày. `--list` liệt kê thêm các yêu cầu mã mời.
+Từ #98 người dùng dán mã ở `/kich-hoat` sau khi xác minh email; mỗi lần kích hoạt vẫn tính vào `WYCKOFF_INVITE_CAP` dù có mã (`--list` in số đã kích hoạt `x/100`). Mã tạo bằng script mặc định cũng kèm gói Khách mời (số ngày theo mục `guest` của `config/plans.yaml`); `--guest-days 0` để tắt, `--guest-days 14` để đổi số ngày. `--list` liệt kê thêm các yêu cầu mã mời.
 
 ## Mã mời qua email
 
-Roadmap #59. Người dùng tự xin mã, admin duyệt rồi hệ thống gửi mã qua email.
+Roadmap #59. Người dùng tự xin mã, admin duyệt rồi hệ thống gửi mã qua email. **Từ #98 thay bằng mã tự gửi sau khi
+xác minh email** ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)); trang đăng ký không còn nút xin mã, mã đã duyệt dán ở
+`/kich-hoat`.
 
 1. **Xin mã.** Trang `/dang-ky` có link "Xin mã mời qua email": nhập email, gửi `POST /api/auth/invite-request`. API luôn trả `{sent: true}`, không lộ email nào đã có tài khoản hay đã bị từ chối. Email đã có tài khoản thì nhận thư "đã có tài khoản" như khi đăng ký; email khác chưa nhận gì cho tới khi admin duyệt.
 2. **Duyệt.** Khối "Yêu cầu mã mời" ở trang quản trị ([admin.md](admin.md)) liệt kê yêu cầu chờ duyệt. Duyệt thì tạo mã gắn email đó, dùng 1 lần, hạn 48 giờ, và gửi email có mã kèm link `/dang-ky?invite=<mã>` (ô Mã mời điền sẵn). Từ chối thì không gửi gì. Cả hai ghi vào nhật ký quản trị.
@@ -195,6 +199,56 @@ Trên VM: `docker compose -f docker-compose.azure.yml exec api python scripts/re
 **Dữ liệu** (migration 10–14 của phần `auth`): `accounts.mfa_enabled_at`, `accounts.mfa_last_step`, `sessions.mfa_at`,
 `sessions.reauth_at`, bảng `auth_recovery_codes` (`account_id`, `code_hash`, `created`, `used_at`).
 
+## Kích hoạt bằng mã mời
+
+Roadmap #98, làm ngày 01/12/2026. DNSE cho phép hiển thị dữ liệu realtime bảng giá cho một nhóm người (#48), nên ở chế
+độ `WYCKOFF_SIGNUP=invite` mọi tài khoản mới phải kích hoạt bằng mã mời trước khi vào hệ thống. Mã **tự gửi** tới email
+đã xác minh, không cần admin duyệt. Tài khoản đã kích hoạt thuộc nhóm thử nghiệm: xem được nến realtime và Bước giá
+([broker-dnse.md](broker-dnse.md#nến-realtime-70)).
+
+**Luồng:**
+
+1. Người dùng chứng minh email: đăng ký bằng Google (Google xác minh email xong thì tạo tài khoản ngay, không qua
+   `/dang-ky/google`), mở link xác minh của đăng ký bằng email, hoặc mở link đặt lại mật khẩu. Tài khoản ở trạng thái
+   `awaiting_invite`, chưa có phiên đăng nhập.
+2. Hệ thống tạo mã gắn email đó (dùng 1 lần, hạn 24 giờ, kèm gói Khách mời) và gửi email; đặt cookie `wyckoff_activate`
+   (HttpOnly, 24 giờ, chỉ gửi kèm `/api/auth/activate*`, token loại `activate` trong `auth_tokens`, chỉ lưu bản băm).
+   Giao diện chuyển tới `/kich-hoat`.
+3. Ở `/kich-hoat` người dùng dán mã. Tài khoản tạo thẳng từ Google chưa đồng ý điều khoản thì đánh dấu đồng ý ngay trên
+   trang này (`consent` của `GET`, gửi `versions` cùng mã; thiếu thì 409 `consent_required`). Đúng thì tài khoản
+   `active`, ghi `accounts.activated_at`, cộng gói Khách mời, nhận dữ liệu chơi thử (#88) nếu có, đăng nhập luôn và
+   chuyển tới Đầu tư giả lập `/dau-tu-gia-lap/bang-gia?huong-dan=1`: hộp Hướng dẫn sử dụng tự mở (dù trình duyệt đã ghi đã xem),
+   tham số bị bỏ khỏi URL ngay để tải lại không mở lại.
+4. Đăng nhập lần sau (Google hoặc mật khẩu) khi chưa nhập mã: gửi mã mới (mã cũ chưa dùng bị thu hồi), về `/kich-hoat`.
+
+Mã admin tạo bằng `scripts/invite.py` cũng dán được ở `/kich-hoat`. Ô mã mời ở trang đăng ký và nút "Xin mã mời qua
+email" đã bỏ; route xin mã và duyệt của #59 vẫn chạy cho yêu cầu cũ.
+
+**Giới hạn:** `WYCKOFF_INVITE_CAP` (mặc định 100, `0` là không giới hạn) là số tài khoản đã kích hoạt, không tính admin,
+tính cả tài khoản bị khóa. Đủ chỗ thì không tạo mã, `/kich-hoat` báo "Số lượng đăng ký đã đạt giới hạn do quy định về
+phạm vi sử dụng dữ liệu…" và ghi email vào `invite_requests` với trạng thái `waitlist` (thẻ Yêu cầu mã mời ở trang quản
+trị hiện "Chờ chỗ" và số đã kích hoạt `x/100`). Lúc nhập mã còn kiểm tra lại giới hạn trong cùng giao dịch có khóa bảng,
+nên mã đã gửi trước không làm vượt giới hạn. Nâng giới hạn: đổi `WYCKOFF_INVITE_CAP` rồi khởi động lại API; người chờ
+đăng nhập lại là nhận mã.
+
+**Tài khoản có từ trước #98:** migration bước 17 của phần `auth` ghi `activated_at` cho mọi người dùng đang hoạt động
+hoặc bị khóa (giữ quyền, tính vào giới hạn). Mở khóa tài khoản chưa kích hoạt thì về `awaiting_invite`, không vượt được
+bước mã.
+
+| Route | Việc | Giới hạn |
+|---|---|---|
+| `GET /api/auth/activate` | Email che bớt (`l***@vidu.vn`), `full`, `hours`, `consent` (cần đồng ý điều khoản ở trang này); không có cookie thì 401 `activation_expired` | 30 lần mỗi IP trong 15 phút |
+| `POST /api/auth/activate` `{code, versions?, share?}` | Kích hoạt; sai mã 400 `invite_invalid`, hết chỗ 409 `invite_cap_full`, chưa đồng ý điều khoản 409 `consent_required` | 5 lần sai cho một tài khoản trong 15 phút, 30 lần mỗi IP |
+| `POST /api/auth/activate/resend` `{confirm: true}` | Gửi mã mới; `{sent, full}` | 1 email mỗi phút, 5 email mỗi giờ cho một tài khoản; 10 lần mỗi IP trong 1 giờ |
+
+Đăng nhập, xác minh, đặt lại mật khẩu, đăng ký bằng Google trả `{activation_required: true, full, authenticated: false}`
+khi còn bước mã mời.
+
+**Email:** mọi email tài khoản (mã mời, xác minh, đặt lại mật khẩu, đã có tài khoản) gửi hai phần chữ thường và HTML
+theo mẫu ở `wyckoff/email_templates.py`: đầu thư Mamola, mã trong ô lớn, nút bấm kèm link chép được, hạn dùng, chân thư
+"email tự động", link điều khoản và quyền riêng tư; CSS inline, không ảnh ngoài, mọi chữ đưa vào đều escape. Tiêu đề email
+mã mời có sẵn mã (`WYK-XXXX-XXXX là mã mời kích hoạt tài khoản Mamola`).
+
 ## Đăng nhập bằng Google
 
 Roadmap #34 (phần 2). Mã nguồn `wyckoff/google_oauth.py` (OpenID Connect, Authorization Code có PKCE), route trong `wyckoff/web/app.py`, bảng `account_identities` trong migration của phần `auth`.
@@ -212,7 +266,8 @@ Roadmap #34 (phần 2). Mã nguồn `wyckoff/google_oauth.py` (OpenID Connect, A
 
 - Định danh là `sub` của Google (bảng `account_identities`: `provider`, `subject`, `email`, `linked_at`, `last_used`), không phải email. Một `sub` chỉ gắn một tài khoản, một tài khoản một Google.
 - Đăng nhập: `sub` đã liên kết thì vào luôn. Chưa có mà email Google trùng tài khoản đã xác minh thì tự liên kết (Google đã xác minh email). Trùng tài khoản đăng ký chờ xác minh thì liên kết, kích hoạt tài khoản và vô hiệu hóa mật khẩu cũ (người đăng ký chưa chứng minh sở hữu email).
-- Email chưa có tài khoản: sang `/dang-ky/google`, **không cần mã mời**, vẫn phải đồng ý điều khoản; tài khoản mới được gói Khách mời như đăng ký thường. `WYCKOFF_SIGNUP=off` thì đóng đường này.
+- Email chưa có tài khoản, chế độ `invite` (#98): tạo ngay tài khoản chờ mã mời, mã tự gửi tới email Google, chuyển thẳng tới `/kich-hoat`; đồng ý điều khoản và dán mã ở đó ([Kích hoạt bằng mã mời](#kích-hoạt-bằng-mã-mời)). Chế độ `open`: sang `/dang-ky/google` đồng ý điều khoản rồi vào luôn. `WYCKOFF_SIGNUP=off` thì đóng đường này.
+- Tài khoản chưa xác minh trùng email Google, hoặc tài khoản chờ mã mời: đăng nhập bằng Google cũng chuyển sang bước mã mời.
 - Tài khoản khóa không đăng nhập được. Đã bật hai lớp (#78) thì đăng nhập bằng Google vẫn phải qua bước nhập mã; `intent=reauth` không thay được mã nên trả `can-ma`.
 - Admin trong `.env` không liên kết Google.
 - Tài khoản chỉ có Google (chưa đặt mật khẩu) đặt mật khẩu ở trang tài khoản trước khi hủy liên kết; xác nhận lại (`reauth`) bằng Google.

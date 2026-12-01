@@ -27,10 +27,25 @@ export interface SessionInfo {
   mfa_required?: boolean;
   /** POST /api/auth/reset: đã đặt mật khẩu, đăng nhập lại kèm mã hai lớp */
   mfa_login?: boolean;
+  /** #98: email đã xác minh nhưng chưa kích hoạt bằng mã mời: chuyển tới /kich-hoat (mã đã gửi tới email) */
+  activation_required?: boolean;
+  /** Đi kèm `activation_required`: đã đủ số tài khoản cho phép nên không gửi mã */
+  full?: boolean;
+  /** Xác minh email, kích hoạt (#98): đã nhận dữ liệu Đầu tư giả lập của phiên chơi thử (#88); null khi không có */
+  trial_claimed?: boolean | null;
   /** Máy chủ bật đăng nhập bằng Google (#34): hiện nút Google */
   google?: boolean;
   /** Tài khoản đã có mật khẩu; false: chỉ đăng nhập bằng Google, Xác nhận lại dùng Google */
   has_password?: boolean;
+}
+
+/** GET /api/auth/activate (#98): email (che bớt) đã nhận mã mời, đã đủ chỗ chưa, hạn của mã (giờ). */
+export interface ActivationInfo {
+  email: string;
+  full: boolean;
+  hours: number;
+  /** Tài khoản tạo thẳng từ Google (#98) chưa đồng ý điều khoản: đồng ý ở trang Kích hoạt */
+  consent: boolean;
 }
 
 /** GET /api/auth/google/pending (#34): email Google đang chờ tạo tài khoản ở /dang-ky/google */
@@ -1403,7 +1418,8 @@ export interface Order {
 }
 
 // Trang quản trị (#42, wyckoff/admin.py, /api/admin)
-export type AccountStatus = "pending" | "active" | "locked";
+/** `awaiting_invite` (#98): email đã xác minh, chờ nhập mã mời ở trang /kich-hoat. */
+export type AccountStatus = "pending" | "awaiting_invite" | "active" | "locked";
 
 export interface AdminUser {
   id: number;
@@ -1460,7 +1476,7 @@ export interface AdminLogEntry {
 export interface InviteRequest {
   id: number;
   email: string;
-  status: "pending" | "approved" | "rejected";
+  status: "pending" | "approved" | "rejected" | "waitlist";   // waitlist (#98): hết chỗ, chờ nâng giới hạn
   created: string | null;
   requested: string | null;
   decided: string | null;
@@ -1495,6 +1511,8 @@ export interface AdminData {
   plans: { id: string; name: string; days: number; price: number }[];
   log: AdminLogEntry[];
   invite_requests: InviteRequest[];
+  /** #98: số tài khoản đã kích hoạt bằng mã mời và giới hạn (0: không giới hạn); null khi chưa bật đăng nhập. */
+  invites: { activated: number; cap: number } | null;
   /** Gói khách mời (#59) cộng cho tài khoản đăng ký bằng mã; null khi plans.yaml không có mục guest. */
   guest: { name: string; days: number; code_hours: number } | null;
   /** Số đo Đầu tư giả lập theo tuần (#85, docs/paper-trading.md#đo-lường): chỉ số đếm. */

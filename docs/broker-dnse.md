@@ -262,7 +262,9 @@ Nắm giữ (`GET /api/portfolio/{symbol}/rules`, code `components/portfolio/Sel
 
 Kế hoạch, chưa code (chốt ngày 20/11/2026). Mã đang xem ở `/co-phieu/[symbol]` có thêm nến đang hình thành, nối vào biểu
 đồ ngày. Nến này chỉ để xem: engine Wyckoff vẫn chạy trên nến đã đóng, quy tắc bỏ nến hôm nay khi chạy trước 15:00 và
-các test không look-ahead giữ nguyên. Chạy được cả trên máy cá nhân và trên Azure, chỉ admin xem.
+các test không look-ahead giữ nguyên. Chạy được cả trên máy cá nhân và trên Azure. Xem được: admin và, từ #98
+(01/12/2026, DNSE cho phép hiển thị cho một nhóm người), tài khoản đã kích hoạt bằng mã mời
+([accounts.md](accounts.md#kích-hoạt-bằng-mã-mời)); thành viên không mở thêm mã mới khi đã nghe 30 mã (giữ số kênh DNSE).
 
 **Hai bộ khóa, không dùng chéo:**
 
@@ -288,7 +290,8 @@ nhật ký chứng minh khi DNSE hỏi:
 5. **Không lưu, không chia sẻ:** nến realtime không ghi vào `cache/`, database, không vào trình quét, cảnh báo hay trang
    nào khác. Ngoại lệ do người dùng chọn ngày 30/11/2026: 4 chỉ số (VNINDEX, VN30, HNX30, HNX) trên thẻ chỉ số của Bảng
    giá và trang Hôm nay hiện cho **mọi người dùng**, kể cả người chơi thử ([Chỉ số realtime](#chỉ-số-realtime)); người
-   dùng tự xác nhận điều khoản khóa market data của DNSE cho phép hiển thị lại. Nến cổ phiếu, Bước giá vẫn chỉ admin.
+   dùng tự xác nhận điều khoản khóa market data của DNSE cho phép hiển thị lại. Nến cổ phiếu, Bước giá: admin và thành
+   viên kích hoạt bằng mã mời (#98).
 6. **Nhật ký:** mỗi lần mở luồng realtime ghi tài khoản, giờ bắt đầu, giờ kết thúc, IP; cùng log của Cloudflare Access
    là bằng chứng chỉ chủ tài khoản dùng.
 
@@ -336,7 +339,7 @@ trình duyệt admin ──GET /api/realtime/{symbol}?tf= mỗi 3 giây──┘
 - **Không đụng engine:** nến realtime không vào `AnalysisStore`, `cache/`, trình quét, cảnh báo. `drop_incomplete_today`,
   `test_no_lookahead`, `test_lifecycle_no_lookahead` giữ nguyên; thêm test chứng minh phân tích không thấy nến realtime.
 
-**API** (chỉ admin; người khác nhận 403 `admin_required`, có test):
+**API** (admin và thành viên kích hoạt bằng mã mời, #98; người khác nhận 403 `realtime_members_only`, có test):
 
 | Phương thức | Đường dẫn | Trả về |
 |---|---|---|

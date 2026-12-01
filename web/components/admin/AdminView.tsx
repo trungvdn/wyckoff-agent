@@ -17,6 +17,7 @@ const errText = (err: unknown) => (err instanceof ApiError ? err.message : "Có 
 const STATUS: Record<AccountStatus, { label: string; className: string }> = {
   active: { label: "Đang dùng", className: "bg-pos-soft text-pos" },
   pending: { label: "Chưa xác minh", className: "bg-raised text-muted" },
+  awaiting_invite: { label: "Chờ mã mời", className: "bg-event-soft text-event" },
   locked: { label: "Bị khóa", className: "bg-neg-soft text-neg" },
 };
 
@@ -169,6 +170,7 @@ const REQUEST: Record<InviteRequest["status"], { label: string; className: strin
   pending: { label: "Chờ duyệt", className: "bg-event-soft text-event" },
   approved: { label: "Đã gửi mã", className: "bg-pos-soft text-pos" },
   rejected: { label: "Từ chối", className: "bg-raised text-muted" },
+  waitlist: { label: "Chờ chỗ", className: "bg-neg-soft text-neg" },
 };
 const DECIDED_SHOWN = 10;
 
@@ -209,6 +211,7 @@ function InviteRequestsCard({ data, onChanged }: { data: AdminData; onChanged: (
       <CardHeader>
         <Eyebrow id="admin-invites">Yêu cầu mã mời</Eyebrow>
         <span className="text-xs text-muted">
+          {data.invites && `Đã kích hoạt ${fmtInt(data.invites.activated)}${data.invites.cap ? `/${fmtInt(data.invites.cap)}` : ""} · `}
           {fmtInt(pending.length)} chờ duyệt{guest && ` · tài khoản mới được ${guest.name} ${fmtInt(guest.days)} ngày`}
         </span>
       </CardHeader>

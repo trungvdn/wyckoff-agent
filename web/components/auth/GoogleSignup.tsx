@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { ApiError, getGooglePending, googleSignup, googleStartHref } from "@/lib/api";
-import { LEGAL_PAGES, LOGIN_HREF, PAPER_BOARD_HREF } from "@/lib/market";
+import { ACTIVATE_HREF, LEGAL_PAGES, LOGIN_HREF, PAPER_BOARD_HREF } from "@/lib/market";
 import type { GooglePending, LegalDocSummary } from "@/lib/types";
 import { AUTH_CTA, AuthShell, LINK } from "./AuthShell";
 
@@ -17,7 +17,7 @@ export function rememberShare(share: string) {
   } catch { /* trình duyệt chặn sessionStorage: không đếm lượt, đăng ký vẫn được */ }
 }
 
-function takeShare(): string {
+export function takeShare(): string {
   try {
     const v = sessionStorage.getItem(SHARE_KEY) ?? "";
     sessionStorage.removeItem(SHARE_KEY);
@@ -27,8 +27,9 @@ function takeShare(): string {
   }
 }
 
-/** /dang-ky/google (#34): email Google chưa có tài khoản. Chỉ cần đồng ý điều khoản bản hiện hành, không cần mã mời,
- *  không gửi email xác minh (Google đã xác minh). Bước chờ có hạn 15 phút (cookie do FastAPI đặt). */
+/** /dang-ky/google (#34): email Google chưa có tài khoản. Đồng ý điều khoản bản hiện hành, không gửi email xác minh
+ *  (Google đã xác minh). Chế độ mã mời (#98): tạo xong thì mã mời tự gửi tới email này, sang /kich-hoat nhập mã. Bước
+ *  chờ có hạn 15 phút (cookie do FastAPI đặt). */
 export function GoogleSignup({ docs }: { docs: LegalDocSummary[] }) {
   const [pending, setPending] = useState<GooglePending | null>(null);
   const [expired, setExpired] = useState<string | null>(null);
@@ -53,8 +54,9 @@ export function GoogleSignup({ docs }: { docs: LegalDocSummary[] }) {
     setBusy(true);
     setError("");
     try {
-      await googleSignup(Object.fromEntries(docs.map((d) => [d.slug, d.version])), takeShare());
-      window.location.assign(pending.trial ? PAPER_BOARD_HREF : "/");
+      const r = await googleSignup(Object.fromEntries(docs.map((d) => [d.slug, d.version])), takeShare());
+      // #98: chế độ mã mời: mã đã gửi tới email Google, sang trang nhập mã
+      window.location.assign(r.activation_required ? ACTIVATE_HREF : PAPER_BOARD_HREF);
     } catch (err) {
       setBusy(false);
       if (err instanceof ApiError && (err.code === "google_expired" || err.code === "google_exists")) {
@@ -80,7 +82,7 @@ export function GoogleSignup({ docs }: { docs: LegalDocSummary[] }) {
       title="Tạo tài khoản bằng Google"
       lead={pending?.trial
         ? "Lệnh bạn đã đặt khi chơi thử được chuyển sang tài khoản mới."
-        : "Email đã được Google xác minh nên không cần mã mời hay link xác minh."}
+        : "Email đã được Google xác minh. Tạo tài khoản xong, mã mời sẽ được gửi tới email này để kích hoạt."}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5 text-[13px] text-muted">

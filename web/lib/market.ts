@@ -69,6 +69,10 @@ export function isPortfolioPage(pathname: string): boolean {
 export const LIMIT_CODES = ["portfolio_full", "watchlist_full"];
 export const STOCKS_HREF = "/co-phieu";
 export const SCREENER_HREF = "/loc-co-phieu";
+/** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá. */
+export function isSoonPage(pathname: string): boolean {
+  return [STOCKS_HREF, SCREENER_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+}
 export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)
@@ -133,8 +137,10 @@ export const GOOGLE_SIGNUP_HREF = "/dang-ky/google";
 export const VERIFY_HREF = "/xac-minh-email";
 export const FORGOT_HREF = "/quen-mat-khau";
 export const RESET_HREF = "/dat-lai-mat-khau";
+/** Kích hoạt bằng mã mời (#98): email đã xác minh, dán mã mời tự gửi tới email để vào hệ thống. */
+export const ACTIVATE_HREF = "/kich-hoat";
 /** Trang tài khoản dùng khi chưa đăng nhập; đã đăng nhập mà mở đăng ký hay quên mật khẩu thì proxy chuyển đi. */
-export const ACCOUNT_PAGES = [SIGNUP_HREF, GOOGLE_SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF];
+export const ACCOUNT_PAGES = [SIGNUP_HREF, GOOGLE_SIGNUP_HREF, VERIFY_HREF, FORGOT_HREF, RESET_HREF, ACTIVATE_HREF];
 /** Trang đồng ý điều khoản sau khi đăng nhập. */
 export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);

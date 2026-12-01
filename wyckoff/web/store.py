@@ -83,6 +83,9 @@ class Settings:
     auth_session_days: float = field(default_factory=lambda: float(os.environ.get("WYCKOFF_AUTH_SESSION_DAYS", "30")))
     # Đăng ký tài khoản (#34, docs/accounts.md): invite (cần mã mời) | open | off
     signup_mode: str = field(default_factory=lambda: (os.environ.get("WYCKOFF_SIGNUP", "invite").strip().lower() or "invite"))
+    # #98 (docs/accounts.md#kích-hoạt-bằng-mã-mời): ở chế độ invite, số tài khoản tối đa được kích hoạt bằng mã mời
+    # (nhóm thử nghiệm xem dữ liệu realtime theo phạm vi DNSE cho phép); 0 là không giới hạn
+    invite_cap: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_INVITE_CAP") or 100))
     # Chơi thử không cần đăng ký (#88, docs/trial.md): mặc định tắt; giới hạn số phiên theo IP và cả ngày.
     # Đọc cả file .env như các biến đăng nhập, để bật trên máy phát triển không phải đặt biến môi trường
     trial_enabled: bool = field(default_factory=lambda: _auth_env("WYCKOFF_TRIAL").strip() == "1")

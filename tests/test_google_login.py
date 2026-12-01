@@ -9,11 +9,11 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 from fastapi.testclient import TestClient
 
-from tests.test_accounts import PW, VERSIONS, make, new_user, signup, invite
+from tests.test_accounts import PW, VERSIONS, activate, code_from, make, new_user, signup, invite
 from tests.test_auth import USER, agree, login
 from wyckoff import google_oauth
 from wyckoff.google_oauth import GoogleClient, GoogleError, GoogleIdentity, parse_id_token
-from wyckoff.web.app import GOOGLE_COOKIE, GOOGLE_SIGNUP_COOKIE, MFA_COOKIE, safe_next
+from wyckoff.web.app import ACTIVATE_COOKIE, GOOGLE_COOKIE, GOOGLE_SIGNUP_COOKIE, MFA_COOKIE, safe_next
 from wyckoff.web.auth import COOKIE_NAME
 
 CID = "client-id.apps.googleusercontent.com"
@@ -106,6 +106,9 @@ class FakeGoogle:
         return self.people[code]
 
 
+BOARD = "/dau-tu-gia-lap/bang-gia"   # trang mặc định sau khi đăng nhập
+
+
 def make_google(tmp_path, db_url, **kw):
     c, mailer = make(tmp_path, db_url, **kw)
     fake = FakeGoogle()
@@ -127,6 +130,12 @@ def person(fake: FakeGoogle, code: str, sub: str, email: str, verified: bool = T
     fake.people[code] = GoogleIdentity(sub, email, verified)
 
 
+def google_member(c: TestClient, mailer, code: str) -> None:
+    """Đăng ký bằng Google rồi kích hoạt bằng mã mời tự gửi tới email (#98); xong thì đang đăng nhập."""
+    assert google(c, code).headers["location"] == "/kich-hoat"
+    activate(c, mailer, VERSIONS)
+
+
 def test_tat_khi_chua_dat_khoa(tmp_path, db_url):
     c, _ = make(tmp_path, db_url)
     assert c.get("/api/auth/session").json()["google"] is False
@@ -134,28 +143,40 @@ def test_tat_khi_chua_dat_khoa(tmp_path, db_url):
     assert c.get("/api/auth/google/callback", follow_redirects=False).status_code == 404
 
 
-def test_email_moi_dong_y_dieu_khoan_roi_vao_khong_can_ma_moi(tmp_path, db_url):
+def test_email_moi_sang_thang_trang_nhap_ma_moi_roi_vao(tmp_path, db_url):
+    """#98: đăng ký bằng Google, Google xác minh email xong chuyển thẳng tới trang nhập mã mời; mã tự gửi tới email đó,
+    không cần admin duyệt; đồng ý điều khoản ở bước nhập mã."""
     c, mailer, fake = make_google(tmp_path, db_url)   # WYCKOFF_SIGNUP=invite mặc định
     assert c.get("/api/auth/session").json()["google"] is True
     person(fake, "ma-lan", "g-lan", "lan@vidu.vn")
     r = google(c, "ma-lan")
-    assert r.headers["location"] == "/dang-ky/google"
-    assert c.cookies.get(GOOGLE_COOKIE) is None and c.cookies.get(GOOGLE_SIGNUP_COOKIE)
-    assert c.app.state.auth.account_by_email("lan@vidu.vn") is None    # chưa tạo khi chưa đồng ý
-    assert c.get("/api/auth/google/pending").json() == {"email": "lan@vidu.vn", "trial": False}
-    body = {"versions": VERSIONS, "confirm": True}
-    assert c.post("/api/auth/google/signup", json={**body, "versions": {"dieu-khoan": 1}}).status_code == 409
-    r = c.post("/api/auth/google/signup", json=body)
-    assert r.status_code == 200, r.text
-    s = r.json()
-    assert s["authenticated"] and s["username"] == "lan@vidu.vn" and s["consent_pending"] is False
-    assert s["has_password"] is False and mailer.sent == []           # Google đã xác minh email: không gửi link
+    assert r.headers["location"] == "/kich-hoat"
+    assert c.cookies.get(GOOGLE_COOKIE) is None and c.cookies.get(GOOGLE_SIGNUP_COOKIE) is None
+    assert c.cookies.get(COOKIE_NAME) is None and c.cookies.get(ACTIVATE_COOKIE)
+    assert c.get("/api/auth/activate").json() == {"email": "l***@vidu.vn", "full": False, "hours": 24, "consent": True}
+    assert c.get("/api/analysis/DEMO").status_code == 401             # chưa vào được hệ thống
+    account = c.app.state.auth.account_by_email("lan@vidu.vn")
+    assert account.status == "awaiting_invite" and account.verified_at and account.activated_at is None
+    to, subject, _ = mailer.sent[-1]
+    assert to == "lan@vidu.vn" and code_from(mailer.sent[-1]) in subject
+    assert len(mailer.sent) == 1                                       # chỉ email mã mời, không có link xác minh
+    # Mã gắn email: mã của email khác không dùng được
+    other = c.app.state.auth.create_invite(email="khac@vidu.vn")
+    assert c.post("/api/auth/activate", json={"code": other, "versions": VERSIONS}).json()["code"] == "invite_invalid"
+    # Chưa đồng ý điều khoản (hoặc phiên bản cũ) thì chưa nhập mã được
+    code = code_from(mailer.sent[-1])
+    for body in ({"code": code}, {"code": code, "versions": {"dieu-khoan": 1}}):
+        r = c.post("/api/auth/activate", json=body)
+        assert r.status_code == 409 and r.json()["code"] == "consent_required"
+    r = activate(c, mailer, VERSIONS)
+    assert r.json()["authenticated"] and r.json()["username"] == "lan@vidu.vn" and r.json()["consent_pending"] is False
+    assert r.json()["has_password"] is False and c.cookies.get(ACTIVATE_COOKIE) is None
     assert c.get("/api/analysis/DEMO").status_code == 200
     info = c.get("/api/account").json()
     assert info["verified_at"] and info["google"]["linked"]["email"] == "lan@vidu.vn"
     assert info["can_change_password"] is False
-    # Token chờ dùng một lần; đăng nhập bằng mật khẩu không được vì chưa có mật khẩu
-    assert c.post("/api/auth/google/signup", json=body).status_code == 400
+    assert c.app.state.auth.account_by_email("lan@vidu.vn").activated_at
+    # Đăng nhập bằng mật khẩu không được vì chưa có mật khẩu
     c.post("/api/auth/logout")
     assert login(c, "lan@vidu.vn", "").status_code == 422
     assert login(c, "lan@vidu.vn", "chuoi-bat-ky-1").status_code == 401
@@ -163,6 +184,69 @@ def test_email_moi_dong_y_dieu_khoan_roi_vao_khong_can_ma_moi(tmp_path, db_url):
     r = google(c, "ma-lan", nxt="/co-phieu/HPG")
     assert r.headers["location"] == "/co-phieu/HPG" and c.cookies.get(COOKIE_NAME)
     assert c.get("/api/auth/session").json()["username"] == "lan@vidu.vn"
+
+
+def test_dang_nhap_google_chua_kich_hoat_gui_ma_moi_va_ve_trang_kich_hoat(tmp_path, db_url):
+    """#98: tài khoản đã tạo nhưng chưa nhập mã: đăng nhập bằng Google thì gửi mã mới (mã cũ bị thu hồi), về /kich-hoat."""
+    c, mailer, fake = make_google(tmp_path, db_url)
+    person(fake, "ma", "g-lan", "lan@vidu.vn")
+    google(c, "ma")
+    old = code_from(mailer.sent[-1])
+    c.cookies.clear()
+    r = google(c, "ma")
+    assert r.headers["location"] == "/kich-hoat" and c.cookies.get(COOKIE_NAME) is None
+    assert len(mailer.sent) == 1                                        # vừa gửi trong 60 giây: không gửi lại
+    c.app.state.limiter.reset("activate-mail:lan@vidu.vn")
+    google(c, "ma")
+    assert len(mailer.sent) == 2 and code_from(mailer.sent[-1]) != old
+    r = c.post("/api/auth/activate", json={"code": old, "versions": VERSIONS})
+    assert r.json()["code"] == "invite_invalid"                         # mã cũ bị thu hồi
+    assert activate(c, mailer, VERSIONS).json()["authenticated"] is True
+
+
+def test_gioi_han_so_tai_khoan_kich_hoat(tmp_path, db_url):
+    """#98: đủ WYCKOFF_INVITE_CAP tài khoản thì không gửi mã, báo hết chỗ và ghi danh sách chờ; mã đã gửi trước đó cũng
+    không làm vượt giới hạn."""
+    c, mailer, fake = make_google(tmp_path, db_url, invite_cap=1)
+    person(fake, "a", "g-a", "a@vidu.vn")
+    person(fake, "b", "g-b", "b@vidu.vn")
+    google(c, "a")
+    code_a = code_from(mailer.sent[-1])
+    a_cookie = c.cookies.get(ACTIVATE_COOKIE)
+    c.cookies.clear()
+    google(c, "b")
+    activate(c, mailer, VERSIONS)                                       # b lấy chỗ cuối cùng
+    c.cookies.clear()
+    c.cookies.set(ACTIVATE_COOKIE, a_cookie, path="/api/auth/activate")
+    assert c.get("/api/auth/activate").json()["full"] is True
+    r = c.post("/api/auth/activate", json={"code": code_a, "versions": VERSIONS})
+    assert r.status_code == 409 and r.json()["code"] == "invite_cap_full"
+    sent = len(mailer.sent)
+    r = c.post("/api/auth/activate/resend", json={"confirm": True})
+    assert r.json() == {"sent": False, "full": True} and len(mailer.sent) == sent
+    assert [(q.email, q.status) for q in c.app.state.auth.invite_requests()] == [("a@vidu.vn", "waitlist")]
+    # Người mới đăng ký lúc đã hết chỗ: không nhận mã
+    person(fake, "m", "g-m", "moi@vidu.vn")
+    c.cookies.clear()
+    assert google(c, "m").headers["location"] == "/kich-hoat"
+    assert c.get("/api/auth/activate").json()["full"] is True and len(mailer.sent) == sent
+    assert c.app.state.auth.activated_count() == 1
+
+
+def test_che_do_mo_dong_y_dieu_khoan_roi_vao_luon(tmp_path, db_url):
+    """Chế độ `open`: email Google mới qua trang /dang-ky/google đồng ý điều khoản, tạo xong vào luôn, không mã mời."""
+    c, mailer, fake = make_google(tmp_path, db_url, signup_mode="open")
+    person(fake, "ma-lan", "g-lan", "lan@vidu.vn")
+    assert google(c, "ma-lan").headers["location"] == "/dang-ky/google"
+    assert c.cookies.get(GOOGLE_SIGNUP_COOKIE)
+    assert c.app.state.auth.account_by_email("lan@vidu.vn") is None    # chưa tạo khi chưa đồng ý
+    assert c.get("/api/auth/google/pending").json() == {"email": "lan@vidu.vn", "trial": False}
+    body = {"versions": VERSIONS, "confirm": True}
+    assert c.post("/api/auth/google/signup", json={**body, "versions": {"dieu-khoan": 1}}).status_code == 409
+    r = c.post("/api/auth/google/signup", json=body)
+    assert r.status_code == 200 and r.json()["authenticated"] is True and r.json()["consent_pending"] is False
+    assert c.post("/api/auth/google/signup", json=body).status_code == 400   # token chờ dùng một lần
+    assert mailer.sent == []
 
 
 def test_dang_ky_dong_thi_khong_tao_tai_khoan_qua_google(tmp_path, db_url):
@@ -177,7 +261,7 @@ def test_tu_gan_tai_khoan_da_xac_minh_cung_email(tmp_path, db_url):
     c.post("/api/auth/logout")
     person(fake, "ma", "g-lan", "LAN@vidu.vn")
     r = google(c, "ma")
-    assert r.headers["location"] == "/" and c.get("/api/auth/session").json()["username"] == "lan@vidu.vn"
+    assert r.headers["location"] == BOARD and c.get("/api/auth/session").json()["username"] == "lan@vidu.vn"
     c.post("/api/auth/logout")
     assert login(c, "lan@vidu.vn", PW).status_code == 200               # mật khẩu cũ giữ nguyên
     assert c.get("/api/account").json()["has_password"] is True
@@ -186,12 +270,12 @@ def test_tu_gan_tai_khoan_da_xac_minh_cung_email(tmp_path, db_url):
 def test_tai_khoan_chua_xac_minh_bi_xoa_mat_khau_cu(tmp_path, db_url):
     """Người khác đăng ký trước bằng email của Lan (chưa xác minh): Lan vào bằng Google thì mật khẩu kia mất hiệu lực."""
     c, mailer, fake = make_google(tmp_path, db_url)
-    assert signup(c, "lan@vidu.vn", invite(c)).status_code == 202
+    assert signup(c, "lan@vidu.vn", "").status_code == 202
     verify_link = mailer.sent[-1]
     person(fake, "ma", "g-lan", "lan@vidu.vn")
-    assert google(c, "ma").headers["location"] == "/"
+    assert google(c, "ma").headers["location"] == "/kich-hoat"         # #98: email đã xác minh, còn bước mã mời
     account = c.app.state.auth.account_by_email("lan@vidu.vn")
-    assert account.status == "active" and account.verified_at
+    assert account.status == "awaiting_invite" and account.verified_at
     c.post("/api/auth/logout")
     assert login(c, "lan@vidu.vn", PW).status_code == 401
     token = verify_link[2].split("token=")[1].split()[0]
@@ -221,12 +305,12 @@ def test_state_sai_huy_hoac_mo_callback_truc_tiep(tmp_path, db_url):
     assert c.cookies.get(COOKIE_NAME) is None
 
 
-def test_next_ngoai_trang_ve_trang_chu(tmp_path, db_url):
+def test_next_ngoai_trang_ve_trang_mac_dinh(tmp_path, db_url):
     c, mailer, fake = make_google(tmp_path, db_url)
     new_user(c, mailer, "lan@vidu.vn")
     c.post("/api/auth/logout")
     person(fake, "ma", "g-lan", "lan@vidu.vn")
-    assert google(c, "ma", nxt="https://evil.example/").headers["location"] == "/"
+    assert google(c, "ma", nxt="https://evil.example/").headers["location"] == BOARD
 
 
 def test_admin_khong_dang_nhap_bang_google(tmp_path, db_url):
@@ -269,12 +353,12 @@ def test_lien_ket_va_huy_lien_ket_o_trang_tai_khoan(tmp_path, db_url):
     assert google(c, "ma", intent="link").headers["location"] == "/tai-khoan?google=da-lien-ket"
     assert c.get("/api/account").json()["google"]["linked"]["email"] == "lan.gmail@gmail.com"
     c.post("/api/auth/logout")
-    assert google(c, "ma").headers["location"] == "/"
+    assert google(c, "ma").headers["location"] == BOARD
     assert c.get("/api/auth/session").json()["username"] == "lan@vidu.vn"
     assert c.post("/api/account/google/unlink", json={"confirm": True}).json() == {"unlinked": True}
     assert c.get("/api/account").json()["google"]["linked"] is None
     c.post("/api/auth/logout")
-    assert google(c, "ma").headers["location"] == "/dang-ky/google"   # không còn gắn: thành đăng ký mới
+    assert google(c, "ma").headers["location"] == "/kich-hoat"   # không còn gắn: thành đăng ký mới, chờ mã mời
 
 
 def test_mot_tai_khoan_google_chi_gan_mot_tai_khoan(tmp_path, db_url):
@@ -297,10 +381,9 @@ def test_lien_ket_can_dang_nhap(tmp_path, db_url):
 
 
 def test_chua_co_mat_khau_khong_huy_lien_ket_va_xac_nhan_lai_bang_google(tmp_path, db_url):
-    c, _, fake = make_google(tmp_path, db_url)
+    c, mailer, fake = make_google(tmp_path, db_url)
     person(fake, "ma", "g-lan", "lan@vidu.vn")
-    google(c, "ma")
-    assert c.post("/api/auth/google/signup", json={"versions": VERSIONS, "confirm": True}).status_code == 200
+    google_member(c, mailer, "ma")
     r = c.post("/api/account/google/unlink", json={"confirm": True})
     assert r.status_code == 409 and r.json()["code"] == "password_required"
     auth = c.app.state.auth
@@ -319,8 +402,7 @@ def test_chua_co_mat_khau_khong_huy_lien_ket_va_xac_nhan_lai_bang_google(tmp_pat
 def test_dat_mat_khau_qua_quen_mat_khau(tmp_path, db_url):
     c, mailer, fake = make_google(tmp_path, db_url)
     person(fake, "ma", "g-lan", "lan@vidu.vn")
-    google(c, "ma")
-    c.post("/api/auth/google/signup", json={"versions": VERSIONS, "confirm": True})
+    google_member(c, mailer, "ma")
     c.post("/api/auth/logout")
     assert c.post("/api/auth/forgot", json={"email": "lan@vidu.vn"}).status_code == 202
     token = mailer.sent[-1][2].split("token=")[1].split()[0]

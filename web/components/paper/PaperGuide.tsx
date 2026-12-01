@@ -435,15 +435,31 @@ function GuideDialog({ onClose, onVideo }: { onClose: () => void; onVideo: () =>
   );
 }
 
+/** Tham số URL buộc mở hướng dẫn dù đã xem: trang Kích hoạt (#98) chuyển tới đây sau khi người dùng mới vào hệ thống */
+export const GUIDE_PARAM = "huong-dan";
+
+/** Có tham số `huong-dan` thì bỏ khỏi URL (tải lại trang không mở lại) và trả true */
+function takeGuideParam(): boolean {
+  const url = new URL(window.location.href);
+  if (!url.searchParams.has(GUIDE_PARAM)) return false;
+  url.searchParams.delete(GUIDE_PARAM);
+  window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  return true;
+}
+
 /**
- * Nút "Hướng dẫn" ở thanh tab Đầu tư giả lập. Lần đầu vào trang (chưa có `has_seen_onboarding_guide`) tự mở sau 500ms;
- * đóng bằng cách nào cũng ghi đã xem. Hộp và video chỉ nằm trong cây khi đang mở.
+ * Nút "Hướng dẫn" ở thanh tab Đầu tư giả lập. Lần đầu vào trang (chưa có `has_seen_onboarding_guide`) hoặc URL có
+ * `?huong-dan=1` (vừa kích hoạt tài khoản, #98) thì tự mở sau 500ms; đóng bằng cách nào cũng ghi đã xem. Hộp và video
+ * chỉ nằm trong cây khi đang mở.
  */
 export function PaperGuideButton() {
   const [open, setOpen] = useState<"guide" | "video" | null>(null);
+  // Đọc tham số một lần: effect có thể chạy lại (Strict Mode) khi URL đã bỏ tham số
+  const forced = useRef<boolean | null>(null);
 
   useEffect(() => {
-    if (readSeen()) return;
+    if (forced.current === null) forced.current = takeGuideParam();
+    if (!forced.current && readSeen()) return;
     const t = window.setTimeout(() => setOpen((cur) => cur ?? "guide"), AUTO_OPEN_MS);
     return () => window.clearTimeout(t);
   }, []);

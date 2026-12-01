@@ -6,7 +6,7 @@ from datetime import date, datetime, time, timedelta
 
 import pytest
 
-from tests.test_accounts import PW, VERSIONS, make, new_user, token_from
+from tests.test_accounts import PW, VERSIONS, activate, make, new_user, token_from
 from tests.test_paper_api import NOW
 from wyckoff.paper.calendar import TZ, load_holidays
 from wyckoff.paper.settings import PaperConfig
@@ -116,7 +116,8 @@ def test_hai_phien_choi_thu_khong_thay_lenh_cua_nhau(tmp_path, db_url):
     assert c.delete(f"/api/paper/orders/{o['id']}").status_code == 404
 
 
-def test_dang_ky_tu_phien_choi_thu_khong_can_ma_moi_va_nhan_du_lieu(tmp_path, db_url):
+def test_dang_ky_tu_phien_choi_thu_kich_hoat_bang_ma_tu_gui_va_nhan_du_lieu(tmp_path, db_url):
+    """#98: đăng ký từ phiên chơi thử cũng qua bước mã mời tự gửi; dữ liệu chơi thử nhận lúc kích hoạt."""
     c, mailer = site(tmp_path, db_url)
     start(c, "Lan")
     o = demo_order(c)
@@ -124,16 +125,22 @@ def test_dang_ky_tu_phien_choi_thu_khong_can_ma_moi_va_nhan_du_lieu(tmp_path, db
     assert r.status_code == 202
     assert c.get("/api/paper").status_code == 200                       # chưa xác minh: vẫn chơi thử tiếp
     r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
-    assert r.status_code == 200 and r.json()["trial_claimed"] is True and r.json()["username"] == "lan@vidu.vn"
+    assert r.status_code == 200 and r.json()["activation_required"] is True
+    assert c.get("/api/paper").status_code == 200                       # chưa nhập mã: vẫn chơi thử tiếp
+    r = activate(c, mailer)
+    assert r.json()["trial_claimed"] is True and r.json()["username"] == "lan@vidu.vn"
     body = c.get("/api/paper").json()
     assert [x["id"] for x in body["orders"]] == [o["id"]]
     assert c.get("/api/auth/session").json()["trial"] is None
 
 
-def test_khong_co_phien_choi_thu_van_can_ma_moi(tmp_path, db_url):
-    c, _ = site(tmp_path, db_url)
+def test_khong_co_phien_choi_thu_van_qua_buoc_ma_moi(tmp_path, db_url):
+    """#98: đăng ký không nhập mã; xác minh email xong vẫn phải nhập mã mời mới có phiên đăng nhập."""
+    c, mailer = site(tmp_path, db_url)
     r = c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
-    assert r.status_code == 422
+    assert r.status_code == 202
+    r = c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    assert r.json()["activation_required"] is True and r.json()["authenticated"] is False
 
 
 def test_dang_nhap_tu_phien_choi_thu(tmp_path, db_url):
@@ -161,6 +168,7 @@ def test_so_do_tuan_dem_phien_choi_thu(tmp_path, db_url):
     demo_order(c)
     c.post("/api/auth/signup", json={"email": "lan@vidu.vn", "password": PW, "versions": VERSIONS, "confirm": True})
     c.post("/api/auth/verify", json={"token": token_from(mailer.sent[-1])})
+    activate(c, mailer)
     c.cookies.clear()                                                   # phiên thứ hai không đăng ký
     start(c, "Minh")
     today = datetime.now(TZ).date()
@@ -212,3 +220,19 @@ def test_buoc_gia_choi_thu_gioi_han_tan_suat(tmp_path, db_url):
     c = realtime_site(tmp_path, db_url, trial_flag=True)
     codes = [c.get("/api/realtime/DEMO/depth").status_code for _ in range(62)]
     assert codes[0] == 200 and codes[-1] == 429
+
+
+def test_dang_ky_google_tu_phien_choi_thu_sang_thang_kich_hoat_va_nhan_du_lieu(tmp_path, db_url):
+    """#98: chơi thử rồi đăng ký bằng Google: sang thẳng /kich-hoat, đồng ý điều khoản lúc nhập mã, nhận lệnh đã đặt."""
+    from tests.test_google_login import FakeGoogle, google, person
+    c, mailer = site(tmp_path, db_url)
+    fake = FakeGoogle()
+    c.app.state.google = fake
+    start(c, "Lan")
+    o = demo_order(c)
+    person(fake, "ma", "g-lan", "lan@vidu.vn")
+    assert google(c, "ma").headers["location"] == "/kich-hoat"
+    assert c.get("/api/paper").status_code == 200                       # chưa nhập mã: vẫn chơi thử tiếp
+    r = activate(c, mailer, VERSIONS)
+    assert r.json()["trial_claimed"] is True and r.json()["consent_pending"] is False
+    assert [x["id"] for x in c.get("/api/paper").json()["orders"]] == [o["id"]]
