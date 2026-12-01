@@ -147,7 +147,7 @@ def test_api_anh_chup_buoc_gia_cho_moi_tai_khoan(tmp_path, db_url):
     new_user(c, mailer, "lan@vidu.vn")
     out = c.get("/api/paper/depth-snapshot/HPG").json()
     assert out["status"] == "closed" and out["session_day"] == "2026-11-27"
-    assert [x["price"] for x in out["bid"]] == [28.8, 28.75, 28.7] and out["foreign"]["room"] == 5_000_000
+    assert [x["price"] for x in out["bid"][:3]] == [28.8, 28.75, 28.7] and out["foreign"]["room"] == 5_000_000   # đủ mức đã lưu, giao diện lấy 3 mức đầu
     assert out["trade"]["low"] == 28.9
     none = c.get("/api/paper/depth-snapshot/PVS").json()
     assert none["session_day"] is None and none["bid"] == [] and none["trade"] is None
