@@ -86,6 +86,12 @@ class Settings:
     # Chơi thử không cần đăng ký (#88, docs/trial.md): mặc định tắt; giới hạn số phiên theo IP và cả ngày.
     # Đọc cả file .env như các biến đăng nhập, để bật trên máy phát triển không phải đặt biến môi trường
     trial_enabled: bool = field(default_factory=lambda: _auth_env("WYCKOFF_TRIAL").strip() == "1")
+    # Mở bán gói dịch vụ cho người dùng thường (docs/subscription.md#mở-bán): mặc định tắt, giao diện ghi "Sắp ra mắt";
+    # admin luôn dùng được đầy đủ để kiểm thử. Bật bằng WYCKOFF_SALES_OPEN=1
+    sales_open: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SALES_OPEN").strip() == "1")
+    # Hộp Mở tài khoản thật qua link giới thiệu (#87) cho người dùng thường: mặc định tắt tới khi đăng ký link với đối tác
+    # (#97), admin vẫn thấy. Bật bằng WYCKOFF_REFERRAL_OPEN=1
+    referral_open: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REFERRAL_OPEN").strip() == "1")
     # Đăng nhập bằng Google (#34, docs/accounts.md#đăng-nhập-bằng-google): OAuth client loại Web application, địa chỉ
     # callback <WYCKOFF_PUBLIC_URL>/api/auth/google/callback. Thiếu một trong hai thì ẩn nút. Trên VM lấy từ Key Vault
     google_client_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_GOOGLE_CLIENT_ID").strip())

@@ -37,7 +37,8 @@
   --color-event-soft: #2A2210;   /* nền dòng có quy tắc gần đạt */
   --color-neg: #F87171;          /* nến giảm, vô hiệu */
   --color-ref: #FACC15;          /* bảng giá: giá tham chiếu, đứng giá; lãi lỗ bằng 0 (.claude/rules/money.md) */
-  --color-ceiling: #C084FC;      /* bảng giá: giá trần, đường trần trên biểu đồ Đầu tư giả lập */
+  --color-soon: #FACC15;         /* nhãn "Sắp ra mắt" thay nút mua gói, mở tài khoản thật (docs/subscription.md#mở-bán) */
+  --color-ceiling: #C084FC;     /* bảng giá: giá trần, đường trần trên biểu đồ Đầu tư giả lập */
   --color-floor: #06B6D4;        /* bảng giá: giá sàn, đường sàn trên biểu đồ Đầu tư giả lập */
   --color-neg-dim: #6E3434;
   --color-vol: #4A5866;
@@ -237,6 +238,7 @@
     --color-event-soft: #FBF1DA;
     --color-neg: #C53030;
     --color-ref: #A16207;
+    --color-soon: #A16207;
     --color-ceiling: #9333EA;
     --color-floor: #0E7490;
     --color-neg-dim: #EAA9A9;

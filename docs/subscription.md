@@ -6,6 +6,7 @@ Trạng thái ngày 12/11/2026, giai đoạn 1:
 
 - Mặc định chạy **cổng giả lập** (`sandbox`): không có tiền thật, mã QR không quét được bằng ứng dụng ngân hàng. Cổng thật PayOS có sẵn nhưng tắt, bật bằng cờ ([PayOS](#payos)).
 - Chưa có đăng ký tài khoản (#34). Gói gắn với tài khoản đăng nhập duy nhất (`WYCKOFF_AUTH_USER`); chưa bật đăng nhập thì là tài khoản `local`.
+- Từ 01/12/2026 chưa mở bán cho người dùng thường: nút cần gói thành chữ vàng "Sắp ra mắt", ẩn Gói dịch vụ và hóa đơn trong menu tài khoản ([Mở bán](#mở-bán)). Admin vẫn thấy đủ để kiểm thử.
 - Tính năng chia theo hạng gói từ #36 (13/11/2026): xem [Phân quyền](#phân-quyền). Hạn mức hỏi Agent theo hạng từ #41 ([llm-usage.md](llm-usage.md)).
 
 ## Thành phần
@@ -176,6 +177,23 @@ Roadmap #59. Tài khoản đăng ký bằng mã mời được gói **Khách m�
 - Cộng một lần cho mỗi tài khoản bằng `BillingStore.grant` với nguồn `guest`, số ngày theo mã mời (mã gửi theo yêu cầu dùng `days` của mục `guest`, mặc định 7). Không tạo đơn hay phiếu thu, không vào doanh thu.
 - Menu hiện "Khách mời · còn N ngày" ở chỗ mục Quản trị (màn hẹp: hàng đầu trang; từ 1280px: cuối cột trái, thay ô gói). Trang Gói dịch vụ vẫn hiện gói hiện tại là Khách mời và hạn dùng.
 - Mua gói khi còn hạn khách mời thì hạn mới nối tiếp sau ngày hết hạn như mọi lần gia hạn. Hết hạn thì về hạng `free`, không xóa dữ liệu. Không tự gia hạn khách mời; admin cộng thêm bằng nút Gia hạn (gói thường).
+
+## Mở bán
+
+Roadmap #96, 01/12/2026. Mục tiêu: chưa bán gói cho người dùng mới, hoàn thiện tính năng và chốt nguồn dữ liệu không vướng pháp lý ([data-source.md](data-source.md)) trước. Cờ `WYCKOFF_SALES_OPEN` (mặc định tắt) quyết định người dùng thường có thấy phần bán gói hay không; admin luôn thấy.
+
+| Khi tắt cờ | Người dùng thường | Admin |
+|---|---|---|
+| Nút Xem các gói, Nâng cấp gói ở thẻ Cần gói dịch vụ, trang cổ phiếu, khóa học, Nắm giữ, Theo dõi, Hôm nay | Chữ vàng "Sắp ra mắt" (token `text-soon`) | Nút thật |
+| Menu tài khoản: Gói dịch vụ và hóa đơn, dòng gói và hạn dùng | Ẩn | Hiện |
+| Trang Tài khoản: tab Gói dịch vụ, nút chọn gói, thẻ gói đang dùng, link hóa đơn | Ẩn; thẻ đổi tên thành Hạn mức sử dụng | Hiện |
+| `/goi-dang-ky`, `/goi-dang-ky/hoa-don/{id}` | Chuyển về trang Hôm nay | Vào được |
+| `POST /api/orders` | 403 `sales_closed` | Tạo đơn |
+
+- Cờ này chỉ ẩn phần bán. Hạng gói, hạn mức hỏi Agent, khóa chương và hạn dùng đã cộng (khách mời, `grant_plan.py`) vẫn áp như cũ.
+- `/api/subscription` và `/api/billing` có thêm `sales_open`; giao diện đọc cờ này ở `web/components/billing/UpgradeLink.tsx`.
+- Hộp Mở tài khoản thật có cờ riêng `WYCKOFF_REFERRAL_OPEN`, xem [referral.md](referral.md#tạm-ẩn-với-người-dùng-thường).
+- Mở bán: đặt `WYCKOFF_SALES_OPEN=1` rồi khởi động lại api.
 
 ## Bảo mật
 

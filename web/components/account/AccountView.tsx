@@ -73,17 +73,18 @@ function PlanCard({ account, sub, quota }: { account: AccountInfo; sub: Subscrip
     a.course_chapters == null ? "toàn bộ khóa học" : a.course_chapters.length ? `khóa học chương ${a.course_chapters.join(", ")}` : null,
   ].filter(Boolean);
   const day = quota.day;
+  const salesOpen = sub.sales_open === true;   // chưa mở bán: ẩn nút chọn gói, thẻ gói đang dùng và link hóa đơn
   const pct = day.limit ? Math.min(100, Math.round((day.used / day.limit) * 100)) : 0;
   return (
     <Card labelledBy="tk-goi">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="tk-goi" className="m-0 text-base font-semibold">Gói dịch vụ</h2>
-        <Link href={BILLING_HREF} className="inline-flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
+        <h2 id="tk-goi" className="m-0 text-base font-semibold">{salesOpen ? "Gói dịch vụ" : "Hạn mức sử dụng"}</h2>
+        {salesOpen && <Link href={BILLING_HREF} className="inline-flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
           {sub.status === "none" ? "Chọn gói" : "Gia hạn hoặc đổi gói"}
-        </Link>
+        </Link>}
       </div>
-      <div className="grid gap-3 text-sm sm:grid-cols-3">
-        <Tile
+      <div className={cx("grid gap-3 text-sm", salesOpen ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
+        {salesOpen && <Tile
           label="Gói đang dùng"
           value={sub.status === "none" ? (quota.tier === "admin" ? "Quản trị viên" : "Chưa có gói") : sub.plan_name}
         >
@@ -93,7 +94,7 @@ function PlanCard({ account, sub, quota }: { account: AccountInfo; sub: Subscrip
               {sub.status !== "expired" && <> · còn {fmtInt(sub.days_left)} ngày</>}
             </span>
           )}
-        </Tile>
+        </Tile>}
         <Tile label="Hỏi Agent hôm nay" value={<span className="font-mono">{quota.unlimited || day.limit == null ? `${fmtInt(day.used)} lượt` : `${fmtInt(day.used)} / ${fmtInt(day.limit)} lượt`}</span>}>
           {quota.unlimited || day.limit == null ? (
             <span className="text-xs text-muted">Không giới hạn</span>
@@ -111,8 +112,10 @@ function PlanCard({ account, sub, quota }: { account: AccountInfo; sub: Subscrip
         </Tile>
       </div>
       <p className="m-0 text-xs text-muted">
-        {opened.length ? `Đã mở: ${opened.join(", ")}.` : "Gói hiện tại chưa mở tính năng cần gói."}{" "}
-        Hóa đơn và lịch sử thanh toán ở <Link href={BILLING_HREF} className="text-pos underline">Gói dịch vụ</Link>.
+        {salesOpen ? (<>
+          {opened.length ? `Đã mở: ${opened.join(", ")}.` : "Gói hiện tại chưa mở tính năng cần gói."}{" "}
+          Hóa đơn và lịch sử thanh toán ở <Link href={BILLING_HREF} className="text-pos underline">Gói dịch vụ</Link>.
+        </>) : "Gói dịch vụ trả phí sắp ra mắt."}
       </p>
     </Card>
   );

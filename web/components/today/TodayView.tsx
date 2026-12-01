@@ -1,6 +1,7 @@
 // Trang "Hôm nay": gom số liệu từ các trang khác thành hai cột cân nhau. Chỉ mô tả trạng thái và quy tắc đạt hay chưa,
 // không xếp hạng, không khuyến nghị mua bán. Mỗi khối tự báo lỗi riêng, khối khác vẫn hiện.
 import Link from "next/link";
+import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import type { ReactNode } from "react";
 import {
   ArrowRight, ChartLine, ChartNoAxesCombined, Eye, Funnel, GraduationCap, Lock, ShieldCheck, Trophy, Users, Wallet,
@@ -14,7 +15,7 @@ import { RuleBadges } from "@/components/portfolio/RulesPanel";
 import { cx } from "@/components/ui/Card";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMillion, fmtMoney, fmtPct2, fmtPnl, fmtPrice, fmtWeekdayDate } from "@/lib/format";
 import {
-  BILLING_HREF, CONTESTS_HREF, COURSE_HREF, MARKET_HREF, PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, WATCHLIST_HREF,
+  CONTESTS_HREF, COURSE_HREF, MARKET_HREF, PAPER_BOARD_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, WATCHLIST_HREF,
   contestHref, courseHref, lessonHref, paperOrderHref, screenerFilterHref, symbolHref,
 } from "@/lib/market";
 import {
@@ -127,10 +128,7 @@ function PlanNotice({ message }: { message: string }) {
         <Lock aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-faint" />
         {message}
       </p>
-      <Link href={BILLING_HREF} className="flex min-h-11 shrink-0 items-center gap-1 text-xs font-medium text-cta hover:text-cta-hover">
-        Nâng cấp gói
-        <ArrowRight aria-hidden="true" className="size-3.5" />
-      </Link>
+      <UpgradeLink variant="cta">Nâng cấp gói</UpgradeLink>
     </div>
   );
 }

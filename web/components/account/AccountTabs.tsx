@@ -13,13 +13,13 @@ const TABS = [
   { href: BILLING_HREF, label: "Gói dịch vụ" },
 ];
 
-/** `broker`: hiện tab Kết nối DNSE (tính năng `broker` của hạng, hiện chỉ admin, #19). */
-export function AccountTabs({ broker }: { broker: boolean }) {
+/** `broker`: hiện tab Kết nối DNSE (tính năng `broker` của hạng, hiện chỉ admin, #19). `billing`: hiện tab Gói dịch vụ khi đã mở bán. */
+export function AccountTabs({ broker, billing }: { broker: boolean; billing: boolean }) {
   const pathname = usePathname();
   return (
     <UnderlineTabs
       label="Tài khoản"
-      tabs={TABS.filter((t) => broker || t.href !== ACCOUNT_BROKER_HREF).map((t) => ({ key: t.href, label: t.label, href: t.href, active: pathname === t.href }))}
+      tabs={TABS.filter((t) => (broker || t.href !== ACCOUNT_BROKER_HREF) && (billing || t.href !== BILLING_HREF)).map((t) => ({ key: t.href, label: t.label, href: t.href, active: pathname === t.href }))}
     />
   );
 }

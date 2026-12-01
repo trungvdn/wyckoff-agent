@@ -37,7 +37,7 @@ function DockTip({ children }: { children: ReactNode }) {
 }
 
 /** `subOpen`: mục đang chọn có hàng mục con hiện bên dưới (dock mở rộng): chỉ mục con được nhấn, mục cha chỉ đậm chữ. */
-function NavItem({ href, active, icon, label, locked = false, subOpen = false, children }: { href: string; active: boolean; icon: ReactNode; label: string; locked?: boolean; subOpen?: boolean; children: ReactNode }) {
+function NavItem({ href, active, icon, label, locked = false, soon = false, subOpen = false, children }: { href: string; active: boolean; icon: ReactNode; label: string; locked?: boolean; soon?: boolean; subOpen?: boolean; children: ReactNode }) {
   return (
     <Link
       href={href}
@@ -54,13 +54,20 @@ function NavItem({ href, active, icon, label, locked = false, subOpen = false, c
     >
       <span className="flex max-sm:hidden">{icon}</span>
       <span className="xl:dock-collapsed:sr-only">{children}</span>
-      {locked && (
+      {locked && soon && (
+        // Chưa mở bán gói (docs/subscription.md#mở-bán): chữ vàng thay biểu tượng khóa; dock thu gọn chỉ còn chấm vàng
+        <>
+          <span className="ml-auto text-2xs font-semibold text-soon max-[399px]:hidden xl:dock-collapsed:hidden menu-top:ml-0">Sắp ra mắt</span>
+          <span aria-hidden="true" className="absolute top-1 right-1 hidden size-1.5 rounded-full bg-soon xl:dock-collapsed:block" />
+        </>
+      )}
+      {locked && !soon && (
         <>
           <LockIcon className="max-[399px]:hidden xl:dock-collapsed:absolute xl:dock-collapsed:top-1 xl:dock-collapsed:right-1" size={10} />
           <span className="sr-only">(cần gói dịch vụ)</span>
         </>
       )}
-      <DockTip>{label}{locked ? " · cần gói" : ""}</DockTip>
+      <DockTip>{label}{locked ? (soon ? " · Sắp ra mắt" : " · cần gói") : ""}</DockTip>
     </Link>
   );
 }
@@ -115,6 +122,7 @@ export function Sidebar() {
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
   // Mục cần gói mà gói hiện tại chưa mở (#36): hiện biểu tượng khóa nhỏ. Danh mục khóa với bản miễn phí từ 29/11/2026
+  const soon = sub != null && sub.sales_open !== true;   // chưa mở bán gói: mục khóa ghi "Sắp ra mắt"
   const locked = (f: "screener" | "portfolio") => sub != null && !sub.access.features[f];
   useEffect(() => {
     if (isBarePage(pathname) || trial !== false) return; // người chơi thử không có gói
@@ -259,6 +267,7 @@ export function Sidebar() {
           href={PORTFOLIO_HREF}
           label="Danh mục"
           locked={locked("portfolio")}
+          soon={soon}
           active={inPortfolio}
           subOpen
           icon={<svg {...ICON}><rect x="3" y="8" width="18" height="12" rx="2" /><path d="M9 8V6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2" /></svg>}
@@ -309,6 +318,7 @@ export function Sidebar() {
           label="Lọc cổ phiếu"
           active={pathname === SCREENER_HREF}
           locked={locked("screener")}
+          soon={soon}
           icon={<svg {...ICON}><path d="M3 5h18l-7 8v6l-4 2v-8Z" /></svg>}
         >
           <span className="sm:hidden">Lọc mã</span>

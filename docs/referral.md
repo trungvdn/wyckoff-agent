@@ -12,6 +12,10 @@ Kế hoạch trình và người dùng chốt ngày 22/11/2026 ([Quyết định
 - **eKYC ở phía CTCK:** link mở trang eKYC của CTCK trong tab mới; chụp CCCD, nhận diện khuôn mặt diễn ra hoàn toàn ở đó. Server của ứng dụng không nhận ảnh CCCD hay dữ liệu sinh trắc học.
 - **Chưa nhúng SDK eKYC:** nhúng SDK đưa dữ liệu sinh trắc học qua giao diện của ứng dụng, kéo theo trách nhiệm theo Nghị định 13/2023, cần hợp đồng trực tiếp và đánh giá bảo mật (#82). Chỉ cân nhắc khi đối tác ký trực tiếp yêu cầu và đã có kết luận pháp lý (#48).
 
+## Tạm ẩn với người dùng thường
+
+Từ 01/12/2026 (roadmap #96) nút Mở tài khoản thật ẩn với mọi người dùng trừ admin, cho tới khi đăng ký xong link tiếp thị liên kết với các đối tác (#97). Cờ `WYCKOFF_REFERRAL_OPEN` (mặc định tắt) bật lại cho cả người dùng thường. Khi tắt, `/api/partners` trả danh sách rỗng, `eligible` và `banner` đều `false` nên giao diện không vẽ menu trái, hàng đầu trang, banner hay dòng cuối trang Đầu tư giả lập; `/api/partners/go/{mã}` trả 404. Admin vẫn thấy đầy đủ để kiểm tra luồng.
+
 ## Pháp lý
 
 Chưa có kết luận việc nhận hoa hồng giới thiệu khách mở tài khoản chứng khoán có bị xem là môi giới hay tư vấn đầu tư chứng khoán không có phép (Luật Chứng khoán 2019) hay không; câu hỏi gộp vào #48. Người dùng quyết định bật link thật ngay, không chờ kết luận (22/11/2026). Có kết luận bất lợi thì tắt bằng config (`enabled: false` cho từng đối tác hoặc `referral.enabled: false`), không cần deploy code.

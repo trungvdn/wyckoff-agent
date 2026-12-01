@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import type { MouseEvent } from "react";
 import { ArrowRight, ChartCandlestick, CircleCheck, Clock } from "lucide-react";
 import { LockIcon } from "@/components/billing/PlanRequired";
@@ -8,7 +9,7 @@ import { SetStatus } from "@/components/layout/StatusContext";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { courseHasSlides, useCourseProgress } from "@/lib/course";
 import { fmtInt } from "@/lib/format";
-import { BILLING_HREF, COURSE_HREF, PAPER_BOARD_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
+import { COURSE_HREF, PAPER_BOARD_HREF, chapterQuizHref, chapterQuizKey, exercisesHref, lessonHref } from "@/lib/market";
 import type { CourseOutline, QuizResultSummary } from "@/lib/types";
 import { chapterIcon } from "./chapterIcons";
 
@@ -181,7 +182,7 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
               <p className="m-0 mb-2 flex flex-wrap items-center gap-2 text-sm text-muted">
                 <LockIcon size={14} />
                 Gói hiện tại chưa mở chương này.
-                <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link>
+                <UpgradeLink />
               </p>
             )}
             {ch.parts.map((p) => {

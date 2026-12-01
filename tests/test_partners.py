@@ -107,7 +107,7 @@ def test_store_tach_nguoi_dung(db):
 def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
     f = tmp_path / "partners.yaml"
     write(f, YAML)
-    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     assert c.get("/api/partners").status_code == 401                  # chưa đăng nhập
     new_user(c, mailer, "lan@vidu.vn")
     body = c.get("/api/partners").json()
@@ -131,7 +131,7 @@ def test_api_danh_sach_va_chuyen_huong(tmp_path, db_url):
 def test_api_tat_toan_bo(tmp_path, db_url):
     f = tmp_path / "partners.yaml"
     write(f, YAML.replace("enabled: true\npartners", "enabled: false\npartners"))
-    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     assert c.get("/api/partners").json()["partners"] == []
     assert c.get("/api/partners/go/dnse", params={"vi-tri": "sidebar"}, follow_redirects=False).status_code == 404
@@ -196,7 +196,7 @@ def test_api_chi_hien_loi_moi_khi_dung_deu(tmp_path, db_url):
     """Người mới thì không; đủ 4 ngày mà chưa có lệnh khớp hoặc có lệnh khớp mà mới 3 ngày thì chưa; đủ cả hai thì hiện."""
     f = tmp_path / "partners.yaml"
     write(f, YAML)
-    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
     assert c.get("/api/partners").json()["eligible"] is False         # người mới đăng ký
@@ -209,7 +209,7 @@ def test_api_chi_hien_loi_moi_khi_dung_deu(tmp_path, db_url):
 def test_api_co_lenh_khop_nhung_moi_3_ngay(tmp_path, db_url):
     f = tmp_path / "partners.yaml"
     write(f, YAML)
-    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
     open_days(db, "lan@vidu.vn", 3)
@@ -251,7 +251,7 @@ def test_dong_banner_30_ngay(db):
 def test_api_banner_sau_20_lenh_khop(tmp_path, db_url):
     f = tmp_path / "partners.yaml"
     write(f, YAML)
-    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    c, mailer = make(tmp_path, db_url, partners_path=str(f), referral_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     db = c.app.state.billing.db
     open_days(db, "lan@vidu.vn", 4)
@@ -262,3 +262,24 @@ def test_api_banner_sau_20_lenh_khop(tmp_path, db_url):
     assert c.post("/api/partners/banner/dismiss").status_code == 204
     assert c.get("/api/partners").json()["banner"] is False
     assert c.get("/api/partners/go/dnse", params={"vi-tri": "paper_banner"}, follow_redirects=False).status_code == 302
+
+
+def test_chua_mo_ban_nguoi_dung_thuong_khong_thay_loi_moi_admin_van_thay(tmp_path, db_url):
+    """Chưa đặt WYCKOFF_SALES_OPEN, WYCKOFF_REFERRAL_OPEN: người dùng thường không có đối tác, banner, link; admin vẫn đủ để kiểm thử."""
+    from tests.test_auth import agree, login
+    f = tmp_path / "partners.yaml"
+    write(f, YAML)
+    c, mailer = make(tmp_path, db_url, partners_path=str(f))
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.get("/api/partners").json() == {"partners": [], "connected": False, "can_connect": False, "eligible": False, "banner": False}
+    assert c.get("/api/partners/go/dnse", params={"vi-tri": "sidebar"}, follow_redirects=False).status_code == 404
+    assert c.get("/api/subscription").json()["sales_open"] is False
+    assert c.get("/api/billing").json()["sales_open"] is False
+    r = c.post("/api/orders", json={"plan_id": "month", "confirm": True})
+    assert r.status_code == 403 and r.json()["code"] == "sales_closed"
+    c.post("/api/auth/logout")
+    login(c)
+    agree(c)
+    assert [p["code"] for p in c.get("/api/partners").json()["partners"]] == ["dnse", "vps"]
+    assert c.get("/api/subscription").json()["sales_open"] is True
+    assert c.post("/api/orders", json={"plan_id": "month", "confirm": True}).status_code == 201

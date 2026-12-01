@@ -62,7 +62,8 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const panelId = useId();
-  const plan = planLine(sub, isAdmin);
+  const salesOpen = isAdmin || sub?.sales_open === true;   // chưa mở bán thì ẩn gói, hạn dùng, hóa đơn
+  const plan = salesOpen ? planLine(sub, isAdmin) : isAdmin ? { text: "Quản trị viên", warn: false } : null;
   const name = login ?? "Máy này";
   const here = pathname.startsWith(ACCOUNT_HREF) || pathname.startsWith(BILLING_HREF) || pathname === ADMIN_HREF;
 
@@ -164,7 +165,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
               <span className="text-xs text-muted">
                 {!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : isAdmin ? "Quản trị viên" : "Người dùng"}
               </span>
-              {sub && sub.status !== "none" && (
+              {salesOpen && sub && sub.status !== "none" && (
                 <span className={cx("mt-1.5 self-start rounded-md px-2 py-0.5 text-xs font-semibold", plan?.warn ? "bg-event-soft text-event" : "bg-pos-soft text-pos-hover")}>
                   {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>
                 </span>
@@ -173,9 +174,11 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
             <MenuLink href={ACCOUNT_HREF} active={pathname === ACCOUNT_HREF} icon={<svg {...ICON}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}>
               Tài khoản
             </MenuLink>
-            <MenuLink href={BILLING_HREF} active={pathname.startsWith(BILLING_HREF)} icon={<svg {...ICON}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}>
-              Gói dịch vụ và hóa đơn
-            </MenuLink>
+            {salesOpen && (
+              <MenuLink href={BILLING_HREF} active={pathname.startsWith(BILLING_HREF)} icon={<svg {...ICON}><rect x="2" y="5" width="20" height="14" rx="2" /><line x1="2" y1="10" x2="22" y2="10" /></svg>}>
+                Gói dịch vụ và hóa đơn
+              </MenuLink>
+            )}
             <MenuLink href={ACCOUNT_NOTIFY_HREF} active={pathname === ACCOUNT_NOTIFY_HREF} icon={<svg {...ICON}><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" /></svg>}>
               Thông báo
             </MenuLink>

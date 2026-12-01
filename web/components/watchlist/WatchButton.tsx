@@ -2,11 +2,10 @@
 
 // Nút ☆ Theo dõi (#43) ở trang cổ phiếu và hàng của Lọc cổ phiếu. Chỉ thêm, bỏ mã khỏi danh sách theo dõi;
 // danh sách đầy thì báo kèm link Xem các gói.
-import Link from "next/link";
+import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { ApiError, addWatch, getWatchedSymbols, removeWatch } from "@/lib/api";
-import { BILLING_HREF } from "@/lib/market";
 
 export interface WatchNoticeValue {
   text: string;
@@ -114,7 +113,7 @@ export function WatchNotice({ notice, onClose, className }: { notice: WatchNotic
   return (
     <p role="status" className={cx("m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-event", className)}>
       <span className="min-w-0">{notice.text}</span>
-      {notice.upgrade && <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link>}
+      {notice.upgrade && <UpgradeLink />}
       <button type="button" onClick={onClose} className="cursor-pointer text-muted underline-offset-2 hover:text-fg hover:underline">Đóng</button>
     </p>
   );

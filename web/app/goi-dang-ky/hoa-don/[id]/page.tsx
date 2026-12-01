@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { BillingTitle } from "@/components/billing/BillingView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { Card, CardHeader, Eyebrow } from "@/components/ui/Card";
-import { ApiError, getInvoice } from "@/lib/api";
+import { ApiError, getInvoice, getSubscription } from "@/lib/api";
 import { fmtDate, fmtDateTime, fmtInt, fmtVnd } from "@/lib/format";
-import { BILLING_HREF } from "@/lib/market";
+import { BILLING_HREF, TODAY_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Phiếu thu" };
 
@@ -15,6 +15,8 @@ const GATEWAY_LABEL: Record<string, string> = { sandbox: "Cổng giả lập (ch
 /** /goi-dang-ky/hoa-don/[id]: phiếu thu nội bộ của một đơn đã thanh toán. */
 export default async function InvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const raw = (await params).id;
+  // Chưa mở bán cho người dùng thường (docs/subscription.md#mở-bán): trang gói và phiếu thu chỉ admin vào được
+  if (!(await getSubscription().then((s) => s.sales_open === true).catch(() => false))) redirect(TODAY_HREF);
   if (!/^\d{1,9}$/.test(raw)) notFound();
   const inv = await getInvoice(Number(raw)).catch((err: unknown) => {
     if (err instanceof ApiError) return err;
