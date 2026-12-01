@@ -154,6 +154,7 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
     atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
     expect(atr).to_have_text(re.compile(r"^\d+,\d{2}%±\d+\.\d{2} / phiên$"))   # % và giá tuyệt đối mỗi phiên
-    assert abs(panel.bounding_box()["height"] - height) < 1          # khung không đổi chiều cao khi đổi tab
     page.get_by_role("tab", name="Đặt lệnh").click()
     expect(form).to_be_visible()
+    # Tab Thông tin được phép co khung (PaperDepth.tsx); quay lại Đặt lệnh thì khung phải về đúng chiều cao cũ
+    assert abs(panel.bounding_box()["height"] - height) < 1
