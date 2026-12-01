@@ -765,9 +765,20 @@ Trang quản trị (#42) hiện số tổng hợp theo tuần, chỉ admin.
 - Chuyển đổi chưa đo, chờ #87 và nút Kết nối DNSE (#19).
 - Code: `wyckoff/paper/metrics.py`, `paper` trong `/api/admin`.
 
+## Hướng dẫn sử dụng
+
+Thêm ngày 01/12/2026. Nút **Hướng dẫn** (icon CircleHelp) ngoài cùng bên phải thanh tab, thay nút Video hướng dẫn cũ; dưới `md` chỉ hiện icon. Bấm mở hộp hai cột `web/components/paper/PaperGuide.tsx`:
+
+- Đầu hộp: icon `?`, "Hướng dẫn sử dụng", dòng phụ "Làm quen với nền tảng giao dịch chứng khoán giả lập", nút X.
+- Cột trái 7 mục: Bắt đầu nhanh, Xem biểu đồ & Bước giá, Cách đặt lệnh Mua / Bán, Quản lý danh mục & Sức mua, Quy định & Phí giao dịch, Khóa học, Giải đấu (thêm 01/12/2026, [nội dung](contests.md#hướng-dẫn-sử-dụng)). Dưới `md` thành hàng chip cuộn ngang, chip đang chọn tự cuộn vào tầm nhìn.
+- Cột phải: `MỤC n / 7`, tiêu đề, đoạn giới thiệu, các thẻ bước đánh số. Mục Khóa học có link sang `/khoa-hoc`, mục Giải đấu sang `/giai-dau`.
+- Chân hộp: "Xem video hướng dẫn" (mở hộp video bên dưới), "Tiếp theo" (trừ mục cuối), nút chính "Bắt đầu giao dịch ngay" đóng hộp.
+- Vốn, phí, thuế, T+2, giới hạn thanh khoản, số lệnh chờ, tham số Margin lấy từ `config` và `margin` của `GET /api/paper` (không chép tham số vào giao diện, `.claude/rules/money.md`); chưa tải thì `—`. Không ghi bảng bước giá, biên độ từng sàn: form đặt lệnh đã báo.
+- **Tự mở lần đầu:** chưa có `has_seen_onboarding_guide` trong `localStorage` thì mở sau 500 ms khi vào trang (mọi tab của Đầu tư giả lập, cả phiên chơi thử). Đóng bằng cách nào (X, Esc, bấm ra ngoài, nút chính, chuyển sang video) cũng ghi `1`. Trình duyệt chặn `localStorage` thì không tự mở.
+
 ## Video hướng dẫn
 
-Nút **Video hướng dẫn** (icon PlayCircle) cạnh tiêu đề trang, ngoài thẻ `<h1>` để tên tiêu đề vẫn là "Đầu tư giả lập"; dưới `md` chỉ hiện icon để hàng tiêu đề giữ một dòng. Bấm mở hộp phát video (`web/components/paper/GuideVideo.tsx`):
+Hộp phát video (`GuideVideoDialog` ở `web/components/paper/GuideVideo.tsx`) mở từ nút "Xem video hướng dẫn" ở chân hộp [Hướng dẫn sử dụng](#hướng-dẫn-sử-dụng) (trước 01/12/2026 là nút riêng trên thanh tab):
 
 - `GUIDE_VIDEO_URL` ở đầu file: link YouTube (`watch?v=`, `youtu.be/`, `shorts/`, `embed/`, đổi sang embed `youtube-nocookie.com` kèm `autoplay=1`) hoặc file video trực tiếp. Mặc định `/videos/huong-dan-dau-tu-gia-lap.mp4` trong `web/public/videos/`, thư mục này không commit (file khoảng 93 MB) nên bản build trên server không có: trước khi deploy thay bằng link YouTube, hoặc chép file vào image. Không tải được video thì khung hiện "Chưa tải được video hướng dẫn. Thử lại sau.".
 - `GUIDE_CHAPTERS`: mốc bấm để tua (giây từ đầu video), hiện bằng `fmtClock`. Theo bản dựng ngày 28/11/2026: 0:44 Đặt lệnh Mua/Bán, 1:06 Dùng Margin, 1:35 Thiết lập Quy tắc bán. Đổi video thì sửa theo chương mới.

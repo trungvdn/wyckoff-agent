@@ -1327,6 +1327,8 @@ export interface SavedFilter<F = unknown> {
 export type SubscriptionStatus = "none" | "active" | "expiring" | "expired";
 
 export interface Subscription {
+  /** Mua gói và mở tài khoản thật đã mở cho người này (admin luôn true); false thì giao diện ghi "Sắp ra mắt" */
+  sales_open?: boolean;
   status: SubscriptionStatus;
   plan_id: string | null;
   plan_name: string | null;
@@ -2529,6 +2531,10 @@ export interface ContestsOverview {
   ceremonies: Ceremony[];
   prizes: ContestPrize[];
   min_active_sessions: number;
+  /** Số của thể lệ: vốn tài khoản giải (đồng), hết phiên thứ mấy còn vào muộn được, số phiên cuối đóng băng bảng (0: tắt) */
+  capital_vnd: number;
+  late_join_sessions: number;
+  freeze_sessions: number;
   rules_version: number;
 }
 

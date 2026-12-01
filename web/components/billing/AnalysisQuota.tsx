@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { Card } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
-import { BILLING_HREF, symbolHref } from "@/lib/market";
+import { symbolHref } from "@/lib/market";
 import { LockIcon } from "./PlanRequired";
+import { UpgradeLink, ViewLimitText } from "./UpgradeLink";
 
 export const VIEW_LIMIT = "view_limit";
 
@@ -15,7 +16,7 @@ export function AnalysisQuota({ used, limit }: { used: number; limit: number }) 
         Đã xem <span className="mx-1 font-mono tabular-nums">{fmtInt(used)}/{fmtInt(limit)}</span> mã hôm nay
       </span>
       <span>{left ? `Còn ${fmtInt(left)} mã mới, mã đã xem mở lại không tính.` : "Đã đủ số mã hôm nay, mã đã xem vẫn mở lại được."}</span>
-      <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link>
+      <UpgradeLink />
     </p>
   );
 }
@@ -27,7 +28,7 @@ export function ViewLimitPanel({ symbol, message, viewed }: { symbol: string; me
       <div role="status" className="flex max-w-xl flex-col items-center gap-3">
         <span className="flex h-12 w-12 items-center justify-center rounded-full bg-raised text-muted"><LockIcon size={22} className="text-muted" /></span>
         <p className="m-0 text-lg font-semibold">Chưa xem được phân tích {symbol} hôm nay</p>
-        <p className="m-0 leading-relaxed text-fg-2">{message}</p>
+        <p className="m-0 leading-relaxed text-fg-2"><ViewLimitText message={message} /></p>
         {viewed.length > 0 && (
           <div className="flex flex-col items-center gap-2">
             <span className="text-sm text-muted">Mở lại mã đã xem (không tính thêm):</span>
@@ -41,9 +42,7 @@ export function ViewLimitPanel({ symbol, message, viewed }: { symbol: string; me
           </div>
         )}
         <p className="m-0 text-sm text-muted">Số mã đặt lại lúc 00:00 mỗi ngày.</p>
-        <Link href={BILLING_HREF} className="mt-1 inline-flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos hover:bg-pos-hover">
-          Xem các gói
-        </Link>
+        <UpgradeLink variant="button" className="mt-1" />
       </div>
     </Card>
   );

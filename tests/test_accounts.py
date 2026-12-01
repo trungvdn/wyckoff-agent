@@ -351,7 +351,7 @@ def test_bai_tap_tach_theo_nguoi_dung(tmp_path, db_url):
 
 def test_gia_lap_da_thanh_toan_chi_cho_admin(tmp_path, db_url):
     """Người dùng thường (kể cả khách mời) không tự cấp gói bằng nút giả lập; admin vẫn dùng được."""
-    c, mailer = make(tmp_path, db_url)
+    c, mailer = make(tmp_path, db_url, sales_open=True)
     new_user(c, mailer, "lan@vidu.vn")
     agree(c)
     assert c.get("/api/billing").json()["can_simulate"] is False

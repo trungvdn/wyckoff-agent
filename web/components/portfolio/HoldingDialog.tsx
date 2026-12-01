@@ -1,13 +1,13 @@
 "use client";
 
 // Form thêm / sửa / xóa một mã, dùng <dialog> gốc của trình duyệt (khóa focus, phím Esc).
-import Link from "next/link";
+import { UpgradeLink } from "@/components/billing/UpgradeLink";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { ApiError, addHolding, deleteHolding, getQuote, updateHolding } from "@/lib/api";
 import { fmtMillion, fmtPrice } from "@/lib/format";
-import { BILLING_HREF, SYMBOL_RE } from "@/lib/market";
+import { SYMBOL_RE } from "@/lib/market";
 
 export interface DialogValue {
   symbol: string;
@@ -155,7 +155,7 @@ export function HoldingDialog({ initial, onClose, onSaved }: { initial: DialogVa
         {error && (
           <p role="alert" className="m-0 text-neg">
             {error}
-            {full && <> <Link href={BILLING_HREF} className="font-semibold text-pos hover:text-pos-hover">Xem các gói</Link></>}
+            {full && <> <UpgradeLink /></>}
           </p>
         )}
 

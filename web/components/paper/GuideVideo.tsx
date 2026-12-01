@@ -1,9 +1,9 @@
 "use client";
 
-// Video hướng dẫn trang Đầu tư giả lập: nút nhỏ cạnh tiêu đề, bấm mở hộp phát video. Đóng hộp thì gỡ khung video khỏi
-// cây (không chỉ ẩn) nên video, tiếng YouTube dừng hẳn.
+// Video hướng dẫn trang Đầu tư giả lập: mở từ nút "Xem video hướng dẫn" ở chân hộp Hướng dẫn sử dụng (PaperGuide.tsx).
+// Đóng hộp thì gỡ khung video khỏi cây (không chỉ ẩn) nên video, tiếng YouTube dừng hẳn.
 import { useEffect, useRef, useState, type MouseEvent } from "react";
-import { PlayCircle, X } from "lucide-react";
+import { X } from "lucide-react";
 import { fmtClock } from "@/lib/format";
 
 /**
@@ -80,7 +80,8 @@ function Player({ url, start, seq }: { url: string; start: number; seq: number }
   );
 }
 
-function GuideDialog({ onClose }: { onClose: () => void }) {
+/** Hộp phát video hướng dẫn, mở từ chân hộp Hướng dẫn sử dụng (PaperGuide.tsx). */
+export function GuideVideoDialog({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [jump, setJump] = useState({ start: 0, seq: 0 });
 
@@ -135,27 +136,5 @@ function GuideDialog({ onClose }: { onClose: () => void }) {
         </nav>
       )}
     </dialog>
-  );
-}
-
-/** Nút "Video hướng dẫn" cạnh tiêu đề trang; hộp phát chỉ nằm trong cây khi đang mở. */
-export function GuideVideoButton() {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        title="Video hướng dẫn"
-        // Cao 28px để không đẩy hàng tiêu đề; lớp giả before mở rộng vùng bấm thêm 6px mỗi phía. Dưới md chỉ hiện icon
-        // để hàng tiêu đề vẫn một dòng ở khổ 600-740px.
-        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
-      >
-        <PlayCircle aria-hidden="true" className="size-4" />
-        <span className="max-md:sr-only">Video hướng dẫn</span>
-      </button>
-      {open && <GuideDialog onClose={() => setOpen(false)} />}
-    </>
   );
 }
