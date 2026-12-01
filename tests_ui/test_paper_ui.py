@@ -143,7 +143,8 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
-    panel = page.get_by_role("tabpanel")
+    # Khung của thẻ Đặt lệnh, không lẫn khung Lệnh khớp ở Bước giá. Giữ tay cầm (handle) vì tên khung đổi theo tab đang mở.
+    panel = page.get_by_role("tabpanel", name="Đặt lệnh", exact=True).element_handle()
     height = panel.bounding_box()["height"]
     page.get_by_role("tab", name="Thông tin").click()
     metrics = page.get_by_label("Chỉ số DEMO")
@@ -153,6 +154,7 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
     atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
     expect(atr).to_have_text(re.compile(r"^\d+,\d{2}%±\d+\.\d{2} / phiên$"))   # % và giá tuyệt đối mỗi phiên
-    assert abs(panel.bounding_box()["height"] - height) < 1          # khung không đổi chiều cao khi đổi tab
     page.get_by_role("tab", name="Đặt lệnh").click()
     expect(form).to_be_visible()
+    # Tab Thông tin được phép co khung (PaperDepth.tsx); quay lại Đặt lệnh thì khung phải về đúng chiều cao cũ
+    assert abs(panel.bounding_box()["height"] - height) < 1
