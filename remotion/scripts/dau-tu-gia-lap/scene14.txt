@@ -1,0 +1,1 @@
+Tab Sổ lệnh lưu toàn bộ lệnh bạn đã đặt, có thể lọc theo lệnh chờ khớp hoặc đã đóng, và xuất ra file CSV.

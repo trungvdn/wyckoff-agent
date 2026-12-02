@@ -1,1 +1,1 @@
-Khi muốn làm lại từ đầu, chỉ cần nhấn Đặt lại vốn để nhận lại 100 triệu đồng và bắt đầu một vòng thực hành mới.
+Tab Lệnh chờ khớp hiện lệnh vừa đặt, có nút Sửa để đổi giá, khối lượng và nút Hủy. Tab Lệnh đã khớp trong ngày cho biết giá khớp bình quân, giá trị, phí và thuế của từng lệnh.

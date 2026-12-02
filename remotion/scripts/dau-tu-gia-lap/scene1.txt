@@ -1,1 +1,1 @@
-Chào mừng bạn đến với tính năng Đầu tư giả lập. Tại đây, bạn được cấp sẵn 100 triệu đồng vốn ảo và có thể theo dõi tổng tài sản, tiền khả dụng cũng như biến động lãi lỗ theo thời gian thực.
+Chào mừng bạn đến với Đầu tư giả lập. Bạn được cấp sẵn 100 triệu đồng vốn ảo để tập mua bán cổ phiếu theo giá thị trường thật, không có rủi ro tài chính. Trang gồm năm tab: Bảng giá, Đặt lệnh, Sổ lệnh, Tài sản và Lịch sử. Nút Hướng dẫn ở góc phải tóm tắt các bước để bắt đầu.

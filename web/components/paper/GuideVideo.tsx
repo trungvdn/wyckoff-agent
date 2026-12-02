@@ -14,9 +14,12 @@ const GUIDE_VIDEO_URL = "/videos/huong-dan-dau-tu-gia-lap.mp4";
 
 /** Mốc chuyển nhanh, giây tính từ đầu video. Đổi video thì sửa theo các chương của video mới. */
 const GUIDE_CHAPTERS: { at: number; label: string }[] = [
-  { at: 44, label: "Đặt lệnh Mua/Bán" },
-  { at: 66, label: "Dùng Margin" },
-  { at: 95, label: "Thiết lập Quy tắc bán" },
+  { at: 17, label: "Bảng giá" },
+  { at: 90, label: "Đặt lệnh Mua" },
+  { at: 129, label: "Dùng Margin" },
+  { at: 149, label: "Lệnh Bán & Quy tắc bán" },
+  { at: 194, label: "Sổ lệnh" },
+  { at: 202, label: "Tài sản & Lịch sử" },
 ];
 
 const TITLE = "Hướng dẫn giao dịch trên Đầu tư giả lập";

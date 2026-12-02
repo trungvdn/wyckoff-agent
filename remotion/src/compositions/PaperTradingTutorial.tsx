@@ -28,7 +28,7 @@ import { FONT_FAMILY } from "../theme";
  */
 
 export const TUTORIAL = { width: 1920, height: 1080, fps: 60 } as const;
-export const TUTORIAL_FALLBACK_SECONDS = 95;
+export const TUTORIAL_FALLBACK_SECONDS = 240;
 
 type Rect = { x: number; y: number; width: number; height: number };
 
@@ -134,9 +134,11 @@ const SPOT_FADE_FRAMES = 12;
 const BADGE_TOP = 48;
 /** Cảnh có thẻ tiêu đề đặt ngay dưới một khung (thanh tab) thay vì góc trên: id cảnh -> nhãn thao tác có khung đó. */
 const BADGE_BELOW: Record<string, string> = {
-  scene5: "Tab Sổ lệnh",
-  scene12: "Tab Lịch sử",
-  scene13: "Về Tổng quan",
+  scene1: "Tab Bảng giá",
+  scene14: "Tab Sổ lệnh",
+  scene15: "Tab Tài sản",
+  scene16: "Tab Lịch sử",
+  scene17: "Về tab Đặt lệnh",
 };
 
 const clampFrame = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const;
