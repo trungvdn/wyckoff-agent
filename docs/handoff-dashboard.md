@@ -291,7 +291,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET, POST | `/api/auth/activate`, `/api/auth/activate/resend` | #98: trang `/kich-hoat`: email che bớt, đã đủ chỗ chưa; nhập mã mời tự gửi (đúng thì đăng nhập); gửi lại mã. Cookie `wyckoff_activate`, không cần đăng nhập ([chi tiết](accounts.md#kích-hoạt-bằng-mã-mời)) |
 | GET | `/api/courses`, `/api/courses/{course_id}`, `/api/courses/{course_id}/{lesson_id}` | Khóa học: danh sách khóa; mục lục một khóa; slide và nguyên văn một bài ([chi tiết](course.md#api)). Bài khóa `co-ban` có thêm `practice: {tab, chart, symbols}` hoặc null: hình để thực hành bài trên trang Phân tích cơ bản ([financials.md](financials.md#nối-với-khóa-học)) |
 | GET | `/api/courses/{course_id}/links` | Nhãn sự kiện, pha, loại cấu trúc trên dashboard -> bài học ([chi tiết](course.md#liên-kết-từ-dashboard)); nhóm `charts` của khóa `co-ban`: id thẻ trên trang Phân tích cơ bản -> bài ([financials.md](financials.md#nối-với-khóa-học)) |
-| GET, PUT | `/api/courses/{course_id}/progress` | Tiến độ học của người dùng đang đăng nhập; PUT `{lesson_id, slide, finished}` |
+| GET, PUT | `/api/courses/{course_id}/progress` | Tiến độ học của người dùng đang đăng nhập (`done`, `last`, `quiz`, `practice`); PUT `{lesson_id, slide, finished}` |
 | POST | `/api/courses/{course_id}/progress/import` | Gộp tiến độ cũ ở `localStorage` của trình duyệt `{done, last}` |
 | GET | `/api/courses/{course_id}/exercises`, `/api/courses/{course_id}/exercises/{exercise_id}` | Bài tập đánh dấu SC, Spring, SOS (bộ tích lũy) và BC, UTAD, SOW (bộ phân phối): danh sách đề kèm `sets`; một đề đã ẩn mã, ngày, đáp án ([chi tiết](course.md#bài-tập)) |
 | POST | `/api/courses/{course_id}/exercises/{exercise_id}/attempts` | Nộp bài `{marks: [{i, kind}]}`: kết quả so với engine, mã và ngày của đoạn |
@@ -299,6 +299,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/courses/{course_id}/chapters/{number}/quiz/attempts` | Nộp `{answers}`: như quiz của bài, mỗi câu kèm bài nguồn để ôn lại |
 | GET | `/api/courses/{course_id}/{lesson_id}/quiz` | Quiz của bài: câu hỏi và lựa chọn, không có đáp án; kết quả lần trước ([chi tiết](course.md#quiz)) |
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Nộp quiz `{answers}`: số câu đúng, đáp án, giải thích, câu trích từ bài |
+| GET | `/api/courses/co-ban/{lesson_id}/practice?ma=<mã>` | Tab Thực hành của bài khóa Cơ bản (#100 giai đoạn 3): 2–3 câu sinh từ báo cáo tài chính của mã, không có đáp án, kèm `key` và kết quả lần gần nhất; 404 bài không có thực hành hoặc mã chưa đủ số liệu ([financials.md](financials.md#thực-hành-trên-số-liệu-thật)) |
+| POST | `/api/courses/co-ban/{lesson_id}/practice/attempts` | Nộp `{symbol, key, answers}`: chấm phía server, đáp án, ghi chú vì sao phương án đã chọn sai, cách tính; đạt từ 70% thì bài tính đã học; 409 khi số liệu vừa đổi |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.mp4`, `.vtt` | Video bài giảng và phụ đề; 404 khi chưa dựng hoặc lỗi thời ([chi tiết](course.md#video)) |
 | GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
 | GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |

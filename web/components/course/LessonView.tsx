@@ -10,11 +10,12 @@ import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
 import { LessonVideo } from "./LessonVideo";
 import { PracticeCard } from "./PracticeCard";
+import { PracticeView } from "./PracticeView";
 import { QuizView } from "./QuizView";
 import { chapterIcon } from "./chapterIcons";
 import { SlideView, type SlideCover } from "./SlideView";
 
-type Tab = "slides" | "video" | "reading" | "quiz";
+type Tab = "slides" | "video" | "reading" | "quiz" | "practice";
 
 const label = (x: LessonRef) => (x.number ? `${x.number} ${x.title}` : x.title);
 
@@ -47,7 +48,8 @@ function LessonLink({ courseId, to, dir }: { courseId: string; to: LessonRef | n
 
 /**
  * Một bài học: trình chiếu slide (phím ← →), tab Video khi đã dựng (#37), tab Bài đọc hiện nguyên văn, tab Quiz khi bài có quiz (#45).
- * Khóa không có slide (`courseHasSlides`, Nhập môn) không có tab Slide, mở sẵn tab Video.
+ * Khóa không có slide (`courseHasSlides`, Nhập môn) không có tab Slide, mở sẵn tab Video. Bài khóa Cơ bản có hình ở trang
+ * Phân tích cơ bản có thêm tab Thực hành: câu hỏi sinh từ số liệu thật (#100 giai đoạn 3).
  */
 export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const courseId = lesson.course.id;
@@ -58,6 +60,7 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
   const total = lesson.slides.length;
   const slide = lesson.slides[index];
   const quizResult = progress.quiz[lesson.id];
+  const practiceResult = progress.practice[lesson.id];
   const chapterResult = progress.quiz[chapterQuizKey(lesson.chapter.number)];
   const isCover = index === 0 && slide.kind === "title";
   const cover: SlideCover = {
@@ -133,6 +136,19 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
                 {quizResult && <span aria-hidden="true" className="ml-1.5 font-mono text-xs tabular-nums opacity-80">{quizResult.best}/{quizResult.total}</span>}
               </button>
             )}
+            {lesson.practice && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "practice"}
+                aria-label={practiceResult?.passed ? "Thực hành, đã đạt" : undefined}
+                onClick={() => setTab("practice")}
+                className={tabClass(tab === "practice")}
+              >
+                Thực hành
+                {practiceResult?.passed && <span aria-hidden="true" className="ml-1.5 text-xs opacity-80">✓</span>}
+              </button>
+            )}
           </div>
         </div>
 
@@ -192,12 +208,23 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
             <LessonVideo lesson={lesson} video={lesson.video} onFinished={() => go(total - 1)} />
           ) : tab === "reading" ? (
             <Card className="min-w-0 sm:p-8"><LessonReading markdown={lesson.markdown} /></Card>
+          ) : tab === "practice" && lesson.practice ? (
+            <PracticeView courseId={courseId} lessonId={lesson.id} practice={lesson.practice} />
           ) : (
             <QuizView courseId={courseId} lessonId={lesson.id} />
           )}
         </div>
 
-        {lesson.practice && <PracticeCard lessonId={lesson.id} practice={lesson.practice} />}
+        {lesson.practice && tab !== "practice" && (
+          <PracticeCard
+            lessonId={lesson.id}
+            practice={lesson.practice}
+            onQuiz={() => {
+              setTab("practice");
+              window.scrollTo({ top: 0, behavior: "smooth" });
+            }}
+          />
+        )}
 
         {lesson.chapter.last && lesson.chapter.quiz > 0 && (
           <Card className="gap-3 sm:flex-row sm:items-center sm:justify-between">

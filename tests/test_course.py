@@ -413,12 +413,12 @@ def test_api_tien_do_ghi_va_doc(dirs, pg_env):
     """Mở bài ghi vị trí; xem tới slide cuối thì bài tính là đã học, xem lại không bỏ đánh dấu."""
     src, out = dirs
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
-    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}}
+    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}, "practice": {}}
     put = lambda lid, slide, finished=False: c.put("/api/courses/wyckoff/progress",
                                                     json={"lesson_id": lid, "slide": slide, "finished": finished})
-    assert put("7-1", 0).json() == {"done": [], "last": {"id": "7-1", "slide": 0}, "quiz": {}}
-    assert put("7-1", 3, True).json() == {"done": ["7-1"], "last": {"id": "7-1", "slide": 3}, "quiz": {}}
-    assert put("7-2", 1).json() == {"done": ["7-1"], "last": {"id": "7-2", "slide": 1}, "quiz": {}}
+    assert put("7-1", 0).json() == {"done": [], "last": {"id": "7-1", "slide": 0}, "quiz": {}, "practice": {}}
+    assert put("7-1", 3, True).json() == {"done": ["7-1"], "last": {"id": "7-1", "slide": 3}, "quiz": {}, "practice": {}}
+    assert put("7-2", 1).json() == {"done": ["7-1"], "last": {"id": "7-2", "slide": 1}, "quiz": {}, "practice": {}}
     assert put("7-1", 0).json()["done"] == ["7-1"]
     assert put("7-99", 0).status_code == 404 and put("7-1", -1).status_code == 422 and put("7-1", 500).status_code == 422
     assert c.put("/api/courses/khong-co/progress", json={"lesson_id": "7-1", "slide": 0}).status_code == 404
@@ -431,9 +431,9 @@ def test_api_nhap_tien_do_tu_trinh_duyet(dirs, pg_env):
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
     url = "/api/courses/wyckoff/progress/import"
     r = c.post(url, json={"done": ["1-1", "7-99", "1-1", "7-2"], "last": {"id": "7-3", "slide": 2}})
-    assert r.json() == {"done": ["1-1", "7-2"], "last": {"id": "7-3", "slide": 2}, "quiz": {}}
+    assert r.json() == {"done": ["1-1", "7-2"], "last": {"id": "7-3", "slide": 2}, "quiz": {}, "practice": {}}
     r = c.post(url, json={"done": ["7-1"], "last": {"id": "1-2", "slide": 0}})
-    assert r.json() == {"done": ["1-1", "7-2", "7-1"], "last": {"id": "7-3", "slide": 2}, "quiz": {}}
+    assert r.json() == {"done": ["1-1", "7-2", "7-1"], "last": {"id": "7-3", "slide": 2}, "quiz": {}, "practice": {}}
     assert c.post(url, json={"done": [], "last": {"id": "7-99", "slide": 0}}).status_code == 200
     assert c.post(url, json={"done": ["x"] * 1001}).status_code == 422
 

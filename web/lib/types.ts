@@ -1167,6 +1167,56 @@ export interface CourseProgress {
   last: { id: string; slide: number } | null;
   /** Kết quả quiz theo mã bài (#45); bài chưa làm quiz không có trong bảng */
   quiz: Record<string, QuizResultSummary>;
+  /** Kết quả thực hành trên số liệu thật theo mã bài (khóa Cơ bản, #100 giai đoạn 3) */
+  practice: Record<string, PracticeResultSummary>;
+}
+
+// Thực hành trên số liệu thật (wyckoff/fin_practice.py, #100 giai đoạn 3)
+/** Lần nộp gần nhất của một bài và đã từng đạt (từ 70% số câu) chưa. */
+export interface PracticeResultSummary {
+  count: number;
+  /** Mã và kỳ báo cáo (`2026-Q3`) của lần nộp gần nhất */
+  symbol: string;
+  period: string;
+  score: number;
+  total: number;
+  passed: boolean;
+  /** Số mã khác nhau đã làm đạt */
+  passed_symbols: number;
+  at: string;
+}
+
+export interface PracticeQuestion {
+  id: string;
+  prompt: string;
+  options: string[];
+  /** Thẻ trên trang Phân tích cơ bản để đọc số (`?hinh=`) và tab của thẻ (`?muc=`) */
+  chart: string;
+  tab: string;
+}
+
+/** Đề thực hành của một bài trên một mã (GET /api/courses/{khóa}/{bài}/practice?ma=), không có đáp án. */
+export interface PracticeExam {
+  lesson: string;
+  symbol: string;
+  /** Kỳ báo cáo `2026-Q3` và nhãn `Q3/2026` */
+  period: string;
+  label: string;
+  /** Ngày giá đóng cửa dùng cho bài định giá (5.2, 5.3), ISO; bài khác null */
+  price_day: string | null;
+  /** Băm nội dung đề, gửi lại khi nộp để server biết số liệu chưa đổi */
+  key: string;
+  questions: PracticeQuestion[];
+  result: PracticeResultSummary | null;
+}
+
+export interface PracticeGraded {
+  score: number;
+  total: number;
+  passed: boolean;
+  /** `note`: vì sao phương án đã chọn sai (lỗi hay gặp), rỗng khi đúng */
+  results: { id: string; chosen: number; answer: number; correct: boolean; note: string; explain: string; chart: string; tab: string }[];
+  result: PracticeResultSummary;
 }
 
 // Quiz trắc nghiệm theo bài (wyckoff/course.py, #45)

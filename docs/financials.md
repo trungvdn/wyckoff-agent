@@ -134,9 +134,43 @@ trên mã thật":
 Thêm hình mới thì thêm dòng vào `FUNDAMENTAL_CHARTS` với id thẻ khớp trang; `test_hinh_co_ban_tro_toi_bai_co_that` kiểm
 mọi bài có thật trong `docs/fundamental`, id thẻ không trùng, tab hợp lệ.
 
+## Thực hành trên số liệu thật
+
+Giai đoạn 3, duyệt và làm ngày 02/12/2026. 17 bài có hình (2.1–2.5, 3.1–3.4, 4.1–4.3, 5.1–5.3, 6.2, 6.3) có thêm tab
+**Thực hành** ở trang bài học: 3 câu trắc nghiệm sinh từ `financial_view` (chế độ quý) của một mã, code tính đáp án, không
+dùng LLM (`wyckoff/fin_practice.py`, mỗi bài một hàm trong `LESSONS`).
+
+- **Dạng câu.** Câu tính số (biên, tăng trưởng, tỷ số, tỷ đồng) và câu đọc nhãn (mẫu hình dòng tiền, mức nợ, đủ phủ nợ ngắn
+  hạn, dấu hiệu đang xuất hiện). Chỉ hỏi số liệu nói gì, không hỏi "có nên mua".
+- **Phương án sai là lỗi hay gặp**, mỗi phương án kèm ghi chú hiện khi chọn sai: biên ròng thay biên gộp, so quý liền trước
+  thay cùng kỳ, % thay đổi thay điểm %, một quý thay 12 tháng, số nghịch đảo. Không đủ 4 phương án khác nhau sau khi định
+  dạng thì thêm số lệch (×1,5, ×0,5, ×2, đổi dấu) với ghi chú chung.
+- **Tất định.** Đề xác định bởi (bài, mã, kỳ báo cáo, ngày giá với bài 5.2, 5.3); thứ tự phương án trộn theo băm của bộ đó.
+  Trình duyệt chỉ nhận câu hỏi, phương án và `key` (băm nội dung đề). Lúc nộp server dựng lại đề; `key` khác (số liệu vừa
+  đồng bộ, hoặc sang phiên mới với bài định giá) thì trả 409 và giao diện tải đề mới.
+- **Thiếu số.** Câu thiếu số thì bỏ; còn dưới 2 câu thì 404 "chọn mã khác". Bài 5.2, 5.3 dùng giá đóng cửa gần nhất, EPS
+  (`cache/fundamentals.csv`) và giá trị sổ sách mỗi cổ phiếu như tab Tổng quan; mã DEMO dùng số cổ phiếu tổng hợp
+  `DEMO_SHARES` (200 triệu).
+- **Mã.** Cùng danh sách với thẻ "Thực hành trên mã thật": mã xem gần nhất, rồi mã ví dụ đã có báo cáo; ghi rõ là ví dụ.
+- **Lưu và tiến độ.** Bảng `practice_attempts` (migration `course` bước 4: mã, kỳ, lựa chọn, điểm, `passed`). Đạt từ 70% số
+  câu (cùng mốc quiz) thì bài tính là đã học (`course_progress`), tab có dấu ✓, mục lục khóa có nhãn "Thực hành".
+  `GET .../progress` có thêm `practice: {mã bài: {count, symbol, period, score, total, passed, passed_symbols, at}}`.
+  Hành trình: nhiệm vụ "Làm đạt thực hành trên số liệu thật ở 3 bài" ở chặng 5; lượt thực hành tính vào chuỗi ngày học
+  ([journey.md](journey.md)).
+- **Giao diện** (`web/components/course/PracticeView.tsx`): chọn mã, dòng "Số liệu Q3/2026 của <mã>", mỗi câu có link
+  "Xem trên hình" mở đúng thẻ trên trang Phân tích cơ bản ở tab mới (giữ bài đang làm). Nộp xong hiện đáp án, ghi chú vì sao
+  phương án đã chọn sai và cách tính bằng chính số liệu. Thẻ "Thực hành trên mã thật" có nút "Làm 3 câu thực hành".
+
+| Method | Đường dẫn | Mô tả |
+|---|---|---|
+| GET | `/api/courses/co-ban/{bài}/practice?ma=<mã>` | Đề không có đáp án: `symbol`, `period`, `label`, `price_day`, `key`, `questions` (`id`, `prompt`, `options`, `chart`, `tab`), `result` lần gần nhất. 404 khi bài không có thực hành hoặc mã chưa đủ số liệu, 422 mã sai dạng |
+| POST | `/api/courses/co-ban/{bài}/practice/attempts` | Nộp `{symbol, key, answers}`: `score`, `total`, `passed`, `results` (`answer`, `correct`, `note`, `explain`, `chart`, `tab`), `result`. 409 khi `key` cũ, 422 khi thiếu câu |
+
 ## Test
 
 `tests/test_financials.py`: đọc bảng vnstock (hồ sơ v5, v6), đẳng thức kế toán của DEMO, thác và cầu cộng đúng, cán cân
 bằng nhau, TTM, mẫu chưa hỗ trợ, lưu và tải lại, đồng bộ bỏ qua mã còn mới, lỗi một mã, dừng khi lỗi khóa, route, mã ví dụ
 thực hành chỉ lấy mẫu `DN`. `tests/test_course.py`: bảng hình → bài, `practice` của bài. `tests_ui/test_fundamental_course_ui.py`:
-nhãn mở ngăn bên, Back và Esc đóng, nút "Xem trên mã thật" mở đúng tab, viền sáng hình, quay lại bài.
+nhãn mở ngăn bên, Back và Esc đóng, nút "Xem trên mã thật" mở đúng tab, viền sáng hình, quay lại bài, làm bài thực hành.
+`tests/test_fin_practice.py`: đủ 17 bài sinh đề với DEMO, đáp án khớp số của trang, đề tất định, thiếu số, đề công khai
+không lộ đáp án, chấm và ghi chú câu sai, lưu theo người dùng, đạt thì đã học, nhiệm vụ Hành trình và chuỗi ngày, API.

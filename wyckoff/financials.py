@@ -882,6 +882,7 @@ def financial_view(report: Report | None, annual: bool = False) -> dict[str, Any
 # ------------------------------------------------------------------ dữ liệu tổng hợp cho DEMO
 
 DEMO_SYMBOL = "DEMO"
+DEMO_SHARES = 200_000_000   # số cổ phiếu tổng hợp của DEMO: EPS, giá trị sổ sách mỗi cổ phiếu cho thực hành bài 5.2, 5.3
 _DEMO_NAMES = {
     "IS_NET_REVENUE": "Doanh thu thuần", "IS_COST_OF_GOODS_SOLD": "Giá vốn hàng bán", "IS_GROSS_PROFIT": "Lợi nhuận gộp",
     "IS_FINANCIAL_INCOME": "Doanh thu hoạt động tài chính", "IS_FINANCIAL_EXPENSES": "Chi phí tài chính",
