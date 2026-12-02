@@ -51,7 +51,7 @@ export function PaperRuleDialog({ symbol, catalog: given, onClose, onSaved }: {
 
   if (error) {
     return createPortal(
-      <p role="alert" className="fixed right-4 bottom-4 z-50 m-0 rounded-md border border-neg bg-surface px-3 py-2 text-xs text-neg shadow-lg">
+      <p role="alert" data-floating-bottom="" className="fixed right-4 bottom-4 z-50 m-0 rounded-md border border-neg bg-surface px-3 py-2 text-xs text-neg shadow-lg">
         {error}
       </p>,
       document.body,
