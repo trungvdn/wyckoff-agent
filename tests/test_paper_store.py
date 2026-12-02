@@ -170,3 +170,21 @@ def test_moi_nguoi_chi_thay_va_sua_du_lieu_cua_minh(store):
     assert other.orders() == []
     assert other.balance(at(DAY, 8, 41)).available_cash == 100_000_000
     assert store.orders()[0].status == "pending"
+
+
+def test_state_va_held_khop_voi_cach_goi_rieng_le(store):
+    """`state` và `held` (ít truy vấn hơn) phải cho đúng kết quả của `account` + `balance` + `fills` và vị thế đang giữ."""
+    now = at(DAY, 8, 0)
+    st = store.state(now)                      # tài khoản mới: tự tạo, chưa có vị thế
+    assert st.account == store.account(now) and st.fills == [] and store.held(now) == []
+    store.place("hpg", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 8, 30))
+    store.place("fpt", "HOSE", "buy", "LO", 100.0, 100, ref_k=100.0, now=at(DAY, 8, 31))
+    store.settle_session(DAY, "HPG", bars((27.0, 27.2, 26.9, 27.0, 5_000)), at(DAY, 15, 30))
+    after = at(DAY + timedelta(days=5), 9, 0)
+    st = store.state(after)
+    assert st.balance == store.balance(after)
+    assert st.fills == store.fills() and len(st.fills) == 1
+    assert store.held(after) == sorted(s for s, p in store.balance(after).positions.items() if p.quantity) == ["HPG"]
+    mine_margin = store.margin_of(st.account, st.balance, lambda s: 27.0)
+    assert mine_margin == store.margin(after, lambda s: 27.0)
+    assert PaperStore(store.db, "nguoi-khac", CFG, load_holidays()).held(after) == []   # không lẫn người dùng

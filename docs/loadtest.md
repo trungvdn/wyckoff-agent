@@ -4,15 +4,31 @@ Mục tiêu: biết thời gian phản hồi p95 và giới hạn của Bảng g
 
 ## Kết luận
 
+Sau khi giảm số truy vấn mỗi yêu cầu (mục "Đã tối ưu" bên dưới), **một API (1 worker, 1 CPU) đủ cho 300 người**: không cần nhiều worker, không cần tách tiến trình nền realtime.
+
 | Câu hỏi | Trả lời |
 |---|---|
-| Một API (1 worker, 1 CPU) chịu được bao nhiêu? | Khoảng **55 yêu cầu/giây**, tương đương **~200 người** nghỉ 4 giây giữa thao tác. 150 người: p95 **48 ms**, không lỗi. 300 người: bão hòa, p95 **2,8 giây** (không lỗi, chỉ xếp hàng) |
-| 300 người thì cần gì? | **2 worker trên 2 CPU**: 300 người, 71 yêu cầu/giây, **p95 53 ms**, p99 82 ms, CPU 82% của 2 lõi, RAM 346 MiB. Nhưng không bật được ngay: xem "Chặn khi dùng nhiều worker" |
-| Điểm nghẽn? | **Không có điểm nóng.** Mỗi yêu cầu tốn ~15 ms CPU (kiểm phiên, đồng ý điều khoản, truy vấn Postgres, dựng JSON); Bảng giá 17 ms, tổng quan 11 ms, kiểm tra lệnh 7 ms. Thêm bộ đệm cho Bảng giá chỉ tiết kiệm khoảng 4 ms trong 17 ms, nên không làm |
-| Job khớp lệnh sau phiên | 1.751 lệnh khớp hết trong **9,2 giây** (~5 ms/lệnh, tuần tự), chưa tính tải nến DNSE |
-| RAM | 1 worker đỉnh 188 MiB, 2 worker 346 MiB, trên hạn mức 512 MiB của container API |
+| 300 người đồng thời | 71 yêu cầu/giây, **p95 30 ms**, p99 58 ms, CPU đỉnh 63%, RAM 138 MiB, không lỗi |
+| Giới hạn của 1 worker, 1 CPU | ~**115 yêu cầu/giây, ~500 người**: 500 người p95 363 ms, p99 675 ms, CPU ~99%, không lỗi |
+| Job khớp lệnh sau phiên | 2.653 lệnh khớp hết trong **13 giây** (~5 ms/lệnh, tuần tự), chưa tính tải nến DNSE |
+| Điểm nghẽn còn lại | CPU của một tiến trình Python. Mỗi yêu cầu còn ~8–9 ms CPU, phần lớn là truy vấn Postgres |
 
-Lưu ý khi đọc: lần đo đầu tiên trong ngày cho kết quả khác (Bảng giá chậm 130 ms, p95 10 giây ở 300 người). Đó là **lỗi của máy thử**: thư mục `cache/` mount từ Windows vào Docker Desktop làm mỗi lần `stat` 411 file mất ~130 ms, trên đĩa Linux thật chỉ ~4 ms. Đã sửa bằng cách chép cache vào container; các số ở đây đều là sau khi sửa. Lần đo dùng bind mount đừng dùng làm căn cứ.
+Cách đo cũ (trước khi tối ưu): cùng máy thử, 1 worker bão hòa ở ~56 yêu cầu/giây, 300 người p95 2,8 giây.
+
+Lưu ý khi đọc: lần đo đầu tiên trong ngày cho kết quả khác (Bảng giá chậm 130 ms, p95 10 giây ở 300 người). Đó là **lỗi của máy thử**: thư mục `cache/` mount từ Windows vào Docker Desktop làm mỗi lần `stat` 411 file mất ~130 ms, trên đĩa Linux thật chỉ ~4 ms. Đã sửa bằng cách chép cache vào container; các số ở đây đều là sau khi sửa.
+
+## Đã tối ưu (improve/giam-chi-phi-moi-yeu-cau)
+
+Đo bằng cách đếm truy vấn Postgres từng route (cProfile và đếm `Conn.execute` trên Postgres cùng máy):
+
+| Route | Truy vấn trước | Sau | Cách |
+|---|---|---|---|
+| `GET /api/paper` (tổng quan) | 22 | 13 | `PaperStore.state()` đọc tài khoản, số dư, lệnh khớp một lượt thay cho ba lần gọi (mỗi lần tra lại tài khoản và tính lại số dư); `margin_of()` dùng số dư đã có |
+| `GET /api/paper/board` | 10 | 6 | `PaperStore.held()` chỉ lấy mã đang giữ bằng một truy vấn gộp, không tính cả số dư |
+| `GET /api/paper/assets` | 13 | 10 | `state()` |
+| Bảng giá, đọc 411 file nến | mỗi lần | 5 giây một lần | Kết quả cả bảng giữ 5 giây dùng chung (`app.state.board_ttl`); dữ liệu chỉ đổi khi chạy đồng bộ giá cuối phiên |
+
+Không đổi kết quả trả về: có test chứng minh `state()`, `held()`, `margin_of()` bằng các cách gọi cũ (`tests/test_paper_store.py`), test bộ đệm Bảng giá (`tests/test_paper_board.py`), và toàn bộ test Đầu tư giả lập hiện có. Chưa làm: bộ đệm kiểm phiên đăng nhập và đồng ý điều khoản (một truy vấn mỗi yêu cầu); cần hiệu lực tức thì khi đăng xuất hoặc khóa tài khoản nên chỉ làm nếu thật sự cần.
 
 ## Cách đo
 
@@ -24,15 +40,17 @@ Lưu ý khi đọc: lần đo đầu tiên trong ngày cho kết quả khác (B�
 
 | Cấu hình | Người | Yêu cầu/giây | p50 | p95 | p99 | Lỗi | CPU đỉnh | RAM đỉnh |
 |---|---|---|---|---|---|---|---|---|
-| 1 worker, 1 CPU | 150 | 37 | 12 ms | 48 ms | 80 ms | 0 | — | — |
-| 1 worker, 1 CPU | 300 | 56 (bão hòa) | 1.063 ms | 2.825 ms | 3.371 ms | 0 | 101% | 188 MiB |
-| 2 worker, 2 CPU | 300 | 71 | 12 ms | 53 ms | 82 ms | 0 | 82% (của 2 lõi) | 346 MiB |
+| Trước tối ưu: 1 worker, 1 CPU | 150 | 37 | 12 ms | 48 ms | 80 ms | 0 | — | — |
+| Trước tối ưu: 1 worker, 1 CPU | 300 | 56 (bão hòa) | 1.063 ms | 2.825 ms | 3.371 ms | 0 | 101% | 188 MiB |
+| Trước tối ưu: 2 worker, 2 CPU | 300 | 71 | 12 ms | 53 ms | 82 ms | 0 | 82% (của 2 lõi) | 346 MiB |
+| **Sau tối ưu: 1 worker, 1 CPU** | 300 | 71 | 9 ms | 30 ms | 58 ms | 0 | 63% | 138 MiB |
+| **Sau tối ưu: 1 worker, 1 CPU** | 500 | 113 (gần bão hòa) | 19 ms | 363 ms | 675 ms | 0 | ~99% | 136 MiB |
 
-Không yêu cầu nào lỗi hay bị giới hạn 429 ở mọi phép đo. Ở 1 worker 300 người, mọi thao tác cùng chậm 2–3 giây vì xếp hàng trước một lõi CPU. Thời gian không tải của từng thao tác (3 người): Bảng giá 17 ms, tổng quan 11 ms, đặt lệnh 11 ms, kiểm tra lệnh 7 ms.
+Không yêu cầu nào lỗi hay bị giới hạn 429 ở mọi phép đo. Thời gian không tải của từng thao tác (3 người, trước tối ưu): Bảng giá 17 ms, tổng quan 11 ms, đặt lệnh 11 ms, kiểm tra lệnh 7 ms.
 
-## Chặn khi dùng nhiều worker
+## Nếu sau này cần nhiều worker
 
-Chạy `--workers 2` ở `serve.py` hiện chưa an toàn, vì trạng thái nằm trong từng tiến trình:
+Beta 300 người không cần. Nhưng khi vượt khoảng 500 người đồng thời, chạy `--workers 2` ở `serve.py` chưa an toàn, vì trạng thái nằm trong từng tiến trình:
 
 - `RealtimeHub` mở **một WebSocket tới DNSE cho mỗi worker** và `TickRecorder` ghi lệnh khớp vào `realtime_ticks` từ cả hai: nến realtime, Bước giá, lệnh khớp bị nhân đôi hoặc lệch giữa các worker (chỉ ảnh hưởng khi `WYCKOFF_REALTIME=1`).
 - `RateLimiter` đếm riêng từng worker: giới hạn thực tế gấp đôi (docs/security-review.md).

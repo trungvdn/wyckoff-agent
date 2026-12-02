@@ -262,7 +262,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     def held_symbols(account: str | None) -> list[str]:
         mine, now = my_store(account), clock()
         try:
-            return sorted(s for s, p in mine.balance(now).positions.items() if p.quantity)
+            return mine.held(now)
         except AccountClosed as exc:
             raise closed(exc) from None
 
@@ -363,14 +363,13 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     def paper_overview(account: str | None = None) -> dict[str, Any]:
         mine, now = my_store(account), clock()
         try:
-            acc = mine.account(now)
+            st = mine.state(now)      # tài khoản, số dư, lệnh khớp: một lượt đọc thay cho ba
         except AccountClosed as exc:
             raise closed(exc) from None
+        acc, bal, fills = st.account, st.balance, st.fills
         mine.log_event("open", now)
-        bal = mine.balance(now)
         orders = mine.orders(limit=100)
         today = now.date().isoformat()
-        fills = mine.fills()
         recent = [d for d in _order_dicts(orders, fills) if d["status"] == "pending" or d["placed_at"][:10] == today
                   or (d["closed_at"] or "")[:10] == today]
         # Giá trực tiếp của danh mục: cùng điều kiện với khớp trong phiên; tài khoản giải đã kết thúc giữ giá phiên cuối
@@ -392,7 +391,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                     for r in (state["rules"] if state else []) if r.get("met") or r.get("near")]
             row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT, exit_rules=hits)
         contest = next((a for a in accounts() if a["code"] == account), None) if account else None
-        out["margin"] = margin_dict(mine.margin(now, last_close), cfg, allowed=not account)
+        out["margin"] = margin_dict(mine.margin_of(acc, bal, last_close), cfg, allowed=not account)
         return {**out, "account": asdict(acc), "resets": mine.resets() if not account else 0, "contest": contest,
                 "orders": recent, "as_of": now.isoformat(timespec="seconds"),
                 "live_matching": live_on(),     # khớp trong phiên qua WebSocket (#85 giai đoạn 2)
@@ -527,7 +526,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         Không trả số lượng, giá vốn: chỉ cờ `held` để tô dòng và lọc."""
         mine, now = my_store(account), clock()
         try:
-            held = {s for s, p in mine.balance(now).positions.items() if p.quantity}
+            held = set(mine.held(now))
         except AccountClosed as exc:
             raise closed(exc) from None
         data = board_source()
@@ -569,11 +568,10 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         """Tab Tài sản: NAV theo phiên (kèm VN-Index quy đổi), cơ cấu, nguồn gốc lãi lỗ, biến động theo phiên."""
         mine, now = my_store(account), clock()
         try:
-            acc = mine.account(now)
+            st = mine.state(now)
         except AccountClosed as exc:
             raise closed(exc) from None
-        bal = mine.balance(now)
-        fills = mine.fills()
+        acc, bal, fills = st.account, st.balance, st.fills
         engine = live() if live_on() and not acc.closed_at else None
         since = (now.astimezone(TZ).date() - timedelta(days=14)).isoformat()
         fills_recent = [f for f in fills if f.session_date >= since]
@@ -605,14 +603,14 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
     def paper_history(account: str | None = None) -> dict[str, Any]:
         mine, now = my_store(account), clock()
         try:
-            acc = mine.account(now)
+            st = mine.state(now)
         except AccountClosed as exc:
             raise closed(exc) from None
-        bal = mine.balance(now)
+        acc, bal = st.account, st.balance
         realized = [{"symbol": s, "realized_vnd": p.realized_vnd, "realized_pct": ratio_pct(p.realized_vnd, p.sold_cost_vnd),
                      "sold_cost_vnd": p.sold_cost_vnd} for s, p in sorted(bal.positions.items()) if p.realized_vnd]
         realized_total = sum(x["realized_vnd"] for x in realized)
-        return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in mine.fills()],
+        return {"account": asdict(acc), "rights": mine.rights(), "ledger": mine.ledger(), "fills": [asdict(f) for f in st.fills],
                 "realized": realized, "realized_total": realized_total,
                 "realized_total_pct": ratio_pct(realized_total, sum(x["sold_cost_vnd"] for x in realized)),
                 "reasons": mine.reason_stats(), "margin_rate_pct": cfg.margin_rate_pct}

@@ -302,6 +302,14 @@ class Position:
 
 
 @dataclass
+class State:
+    """Kết quả `PaperStore.state`: tài khoản, số dư và mọi lệnh khớp, đọc cùng một lúc."""
+    account: Account
+    balance: "Balance"
+    fills: list[FillRow]
+
+
+@dataclass
 class Balance:
     cash: int                  # tiền mặt (tổng sổ cái)
     locked: int                # phong tỏa cho lệnh mua chờ khớp
@@ -489,6 +497,10 @@ class PaperStore:
     # ------------------------------------------------------------------ số dư
 
     def _balance(self, c: Conn, acc: Account, now: datetime) -> Balance:
+        return self._balance_fills(c, acc, now)[0]
+
+    def _balance_fills(self, c: Conn, acc: Account, now: datetime) -> tuple[Balance, list[FillRow]]:
+        """Số dư, vị thế và danh sách lệnh khớp của tài khoản, từ một lượt đọc (lệnh khớp dùng chung, không đọc lại)."""
         cash = int(c.execute("SELECT COALESCE(SUM(amount), 0) FROM paper_ledger WHERE account_id = ?",
                              (acc.id,)).fetchone()[0])
         debt, debts, repaid = self._debt(c, acc.id)
@@ -542,7 +554,7 @@ class PaperStore:
                 p.locked += held
                 p.available -= held
         bal.positions = {s: p for s, p in bal.positions.items() if p.quantity or p.locked or p.realized_vnd}
-        return bal
+        return bal, fills
 
     @staticmethod
     def _debt(c: Conn, account_id: int) -> tuple[int, dict[str | None, int], dict[int, int]]:
@@ -565,6 +577,25 @@ class PaperStore:
             assert acc is not None
             return self._balance(c, acc, now)
 
+    def state(self, now: datetime) -> "State":
+        """Tài khoản, số dư và lệnh khớp trong một kết nối: route đọc nhiều thứ một lúc dùng hàm này thay cho ba lần gọi
+        `account`, `balance`, `fills` (mỗi lần tra lại tài khoản và tính lại số dư). Cùng kết quả, ít truy vấn hơn."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            bal, fills = self._balance_fills(c, acc, now)
+            return State(acc, bal, fills)
+
+    def held(self, now: datetime) -> list[str]:
+        """Mã tài khoản đang giữ (số lượng khác 0), xếp theo mã. Chỉ cần danh sách mã thì dùng hàm này, không tính cả số dư."""
+        with self._connect(write=True) as c:
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            rows = c.execute("SELECT symbol FROM paper_fills WHERE account_id = ? GROUP BY symbol "
+                             "HAVING SUM(CASE WHEN side = 'buy' THEN quantity ELSE -quantity END) <> 0 ORDER BY symbol",
+                             (acc.id,)).fetchall()
+        return [r[0] for r in rows]
+
     # ------------------------------------------------------------------ Margin (chỉ tài khoản Tập luyện)
 
     def _margin_state(self, acc: Account, bal: Balance,
@@ -573,6 +604,11 @@ class PaperStore:
         holdings = {s: (p.quantity, p.cost_vnd) for s, p in bal.positions.items() if p.quantity}
         return mg.margin_state(allowed=acc.contest_id is None, cash=bal.cash, free=bal.free_cash, debt=bal.debt,
                                holdings=holdings, price_of=prices, cfg=self.cfg)
+
+    def margin_of(self, acc: Account, bal: Balance,
+                  price_of: Callable[[str], float | None] | None = None) -> mg.MarginState:
+        """Như `margin` nhưng dùng tài khoản và số dư đã có (từ `state`), không đọc lại database."""
+        return self._margin_state(acc, bal, price_of)
 
     def margin(self, now: datetime, price_of: Callable[[str], float | None] | None = None) -> mg.MarginState:
         """Dư nợ, NAV, Rtt, sức mua của tài khoản đang xem. `price_of`: giá đóng cửa gần nhất (mặc định `prices`)."""

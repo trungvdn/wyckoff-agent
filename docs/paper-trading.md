@@ -598,7 +598,9 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|hose|hnx|upcom|held&account=<mã giải>` (mặc định
 cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; giao diện `web/components/paper/PaperBoardView.tsx`.
 
-- **Giá cuối phiên** từ nến ngày trong `cache/` (chỉ đọc hai dòng cuối mỗi file, đệm theo thời điểm sửa file): Giá khớp
+- **Giá cuối phiên** từ nến ngày trong `cache/` (chỉ đọc hai dòng cuối mỗi file, đệm theo thời điểm sửa file; kết quả cả bảng
+  giữ 5 giây dùng chung cho mọi người xem, `app.state.board_ttl`, đặt 0 trong test; route chỉ đọc, sao chép từng dòng trước khi
+  ghép Bước giá, [loadtest.md](loadtest.md)): Giá khớp
   = đóng cửa phiên mới nhất, TC = đóng cửa phiên trước, Trần / Sàn tính từ TC bằng `price_band` theo sàn trong
   `config/symbols.csv`, +/- và % so với TC, Tổng KL của phiên. Màu theo `price_state` (tím trần, xanh lơ sàn, vàng đứng
   giá). Cao, Thấp của phiên cũng từ `cache/`. Mã có phiên cũ hơn cả bảng (tạm ngừng, chưa đồng bộ) mờ đi, ghi phiên ở
