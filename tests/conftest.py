@@ -60,6 +60,8 @@ def _docker_postgres():
     name = f"wyckoff-test-{secrets.token_hex(4)}"
     run = subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=test",
                           "-e", "POSTGRES_USER=wyckoff", "-e", "POSTGRES_DB=wyckoff_test",
+                          # Dữ liệu test nằm trong RAM: không sinh volume vô danh nào trên ổ đĩa sau mỗi lần chạy.
+                          "--tmpfs", "/var/lib/postgresql/data",
                           "-p", "127.0.0.1::5432", PG_IMAGE], capture_output=True, text=True)
     if run.returncode != 0:
         raise RuntimeError(f"Không chạy được container Postgres (Docker Desktop đã mở chưa?): {run.stderr.strip()[:300]}")
@@ -72,7 +74,7 @@ def _docker_postgres():
             return url, name
         except psycopg.Error:
             if time.time() > deadline:
-                subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+                subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
                 raise RuntimeError("Container Postgres không sẵn sàng sau 60 giây.") from None
             time.sleep(0.5)
 
@@ -90,7 +92,7 @@ def pg_server_url():
         pytest.fail(str(exc))
     yield url
     import subprocess
-    subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+    subprocess.run(["docker", "rm", "-f", "-v", name], capture_output=True)
 
 
 @pytest.fixture
