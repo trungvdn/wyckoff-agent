@@ -1,7 +1,6 @@
 """Điều khoản sử dụng, chính sách quyền riêng tư, miễn trừ trách nhiệm (roadmap #40, docs/legal.md).
 
-Văn bản là Markdown trong `config/legal/<slug>.md`, có phần đầu YAML (title, version, updated). Giai đoạn 1 là
-bản nháp, chưa qua thẩm định pháp lý (#48). `{{operator}}`, `{{contact}}` được thay bằng cấu hình; chưa đặt thì
+Văn bản là Markdown trong `config/legal/<slug>.md`, có phần đầu YAML (title, version, updated). Giai đoạn Beta: chưa qua thẩm định pháp lý (#48), nhưng không còn băng "Bản nháp". `{{operator}}`, `{{contact}}` được thay bằng cấu hình; chưa đặt thì
 giữ chỗ trống để trang hiện cảnh báo.
 
 Sự đồng ý ghi theo từng văn bản và phiên bản. Tăng `version` của một văn bản thì người dùng phải đồng ý lại.

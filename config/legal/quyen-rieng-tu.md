@@ -1,48 +1,63 @@
 ---
 title: Chính sách quyền riêng tư
-version: 2
-updated: 2026-11-13
+version: 3
+updated: 2026-12-02
 ---
-Chính sách này giải thích Dịch vụ Wyckoff Agent thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
+Chính sách này giải thích Dịch vụ Mamola thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
 
 ## 1. Bên kiểm soát và xử lý dữ liệu
 
 {{operator}} là bên kiểm soát và xử lý dữ liệu cá nhân của bạn. Liên hệ về dữ liệu cá nhân: {{contact}}.
 
+Dịch vụ đang ở giai đoạn dùng thử (Beta). Thông tin đơn vị vận hành và liên hệ có thể thay đổi khi chúng tôi chuyển sang bản chính thức; khi đó chúng tôi sẽ cập nhật Chính sách này và xin bạn đồng ý lại.
+
 ## 2. Dữ liệu chúng tôi thu thập
 
 | Nhóm | Dữ liệu | Mục đích |
 |---|---|---|
-| Tài khoản | Tên đăng nhập; mật khẩu (chỉ lưu bản băm, không lưu mật khẩu gốc) | Đăng nhập, bảo vệ tài khoản |
+| Tài khoản | Email hoặc tên đăng nhập; mật khẩu (chỉ lưu bản băm, không lưu mật khẩu gốc); nếu đăng nhập bằng Google thì email do Google xác nhận; mã mời đã dùng; thiết lập xác thực hai lớp (bản mã hóa) | Đăng ký, đăng nhập, bảo vệ tài khoản |
 | Phiên đăng nhập | Mã phiên (chỉ lưu bản băm), thời điểm tạo và hết hạn | Giữ trạng thái đăng nhập |
-| Danh mục và quy tắc | Mã cổ phiếu, số lượng, giá vốn, ngày mua, quy tắc bán, bật/tắt thông báo | Tính lãi lỗ, kiểm tra quy tắc, gửi cảnh báo theo yêu cầu của bạn |
+| Chơi thử | Tên bạn tự đặt, mã phiên và địa chỉ IP (chỉ lưu bản băm), thời điểm | Cho dùng thử trong ngày, hạn chế lạm dụng; phiên không được nhận lại sau 7 ngày thì bị xóa |
+| Đầu tư giả lập | Lệnh, lệnh khớp, vị thế, số dư và sổ cái bằng tiền ảo, quy tắc bán, danh mục tự tạo ở bảng giá, lý do vào lệnh bạn ghi | Vận hành tài khoản giả lập, tính lãi lỗ ảo, hiển thị tài sản và lịch sử |
+| Danh sách theo dõi, quy tắc, bộ lọc | Mã cổ phiếu, quy tắc cảnh báo, tên và điều kiện bộ lọc đã lưu | Hiển thị và gửi cảnh báo theo yêu cầu của bạn |
+| Học tập | Tiến độ bài học, kết quả quiz và bài tập, nhiệm vụ, điểm kinh nghiệm, chuỗi ngày học | Lưu tiến độ, Hành trình đầu tư |
+| Giải đấu | Biệt danh, nhân vật đại diện, thứ hạng, tỷ suất sinh lời ảo, lệnh trong tài khoản giải; khi dự lễ trao giải trực tuyến: có mặt, biểu tượng cảm xúc, lời phát biểu bạn gửi | Xếp hạng, trao giải, tổ chức lễ trao giải |
 | Kênh nhận cảnh báo | Mã cuộc trò chuyện Telegram và tên hiển thị khi bạn liên kết, lựa chọn nhận qua Telegram hay email | Gửi cảnh báo tới đúng nơi bạn chọn; hủy liên kết thì mã cuộc trò chuyện bị xóa |
-| Bộ lọc | Tên và điều kiện bộ lọc đã lưu | Lọc cổ phiếu theo tiêu chí của bạn |
-| Gói đăng ký | Đơn, số tiền, thời điểm thanh toán, mã giao dịch của cổng, phiếu thu, hạn dùng | Cung cấp gói, đối soát, lưu chứng từ |
-| Câu hỏi gửi Agent | Nội dung câu hỏi | Trả lời câu hỏi |
+| Góp ý | Nội dung góp ý, điểm trải nghiệm, email nhận phản hồi (nếu bạn điền), đường dẫn trang đang mở, cỡ cửa sổ, loại trình duyệt | Trả lời và cải thiện sản phẩm, sửa lỗi |
+| Liên kết giới thiệu | Thời điểm bạn bấm vào liên kết mở tài khoản của đối tác, kèm mã ngẫu nhiên không chứa thông tin cá nhân | Đối soát hoa hồng giới thiệu |
+| Câu hỏi gửi AI | Nội dung câu hỏi (nếu bạn dùng tính năng hỏi đáp AI) | Trả lời câu hỏi |
 | Đồng ý | Văn bản, phiên bản, thời điểm bạn đồng ý | Chứng minh sự đồng ý theo quy định |
 | Nhật ký kỹ thuật | Thời điểm truy cập, lỗi hệ thống | Vận hành, bảo mật, khắc phục sự cố |
 
-Chúng tôi không thu thập dữ liệu cá nhân nhạy cảm. Chúng tôi không thu thập số tài khoản ngân hàng hay số thẻ: thanh toán diễn ra trên ứng dụng ngân hàng của bạn và cổng thanh toán.
+Chúng tôi không thu thập dữ liệu cá nhân nhạy cảm, số tài khoản ngân hàng, số thẻ hay thông tin tài khoản chứng khoán thật của bạn. Dữ liệu lệnh và tài sản trong Dịch vụ là tiền ảo.
+
+Dữ liệu hiển thị công khai với người dùng khác chỉ gồm biệt danh, nhân vật, thứ hạng và tỷ suất sinh lời ảo trong giải đấu. Nếu bạn tạo thẻ chia sẻ thành tích, thẻ có đường dẫn công khai mà ai có đường dẫn đều xem được; bạn thu hồi được thẻ bất cứ lúc nào. Lệnh và danh mục của bạn không hiển thị cho người khác.
 
 ## 3. Chia sẻ với bên thứ ba
 
-1. **Nhà cung cấp mô hình AI (Anthropic, Hoa Kỳ):** nhận câu hỏi của bạn cùng số liệu phân tích kỹ thuật công khai của mã cổ phiếu để tạo phần diễn giải. **Dữ liệu danh mục (số lượng, giá vốn, lãi lỗ) không được gửi.** Đây là việc chuyển dữ liệu ra nước ngoài, được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
-2. **Telegram:** chỉ khi bạn liên kết Telegram và bật cảnh báo. Tin nhắn gồm mã cổ phiếu, trạng thái quy tắc và mức giá cần đối chiếu, không có số lượng hay giá vốn.
-3. **Nhà cung cấp dịch vụ gửi email:** chỉ khi bạn bật nhận cảnh báo qua email; nội dung giống tin Telegram. Email xác minh và đặt lại mật khẩu cũng đi qua nhà cung cấp này.
-4. **Cổng thanh toán:** nhận mã đơn và số tiền để tạo mã QR và xác nhận thanh toán.
-5. **Cơ quan nhà nước có thẩm quyền:** khi pháp luật yêu cầu.
+1. **Máy chủ và hạ tầng (Microsoft Azure):** dữ liệu được lưu trên máy chủ do chúng tôi thuê, đặt ở khu vực Đông Á (Hồng Kông). Đây là việc lưu trữ dữ liệu ngoài lãnh thổ Việt Nam.
+2. **Nhà cung cấp mô hình AI (như Anthropic, Google; Hoa Kỳ):** khi bạn dùng tính năng có AI, nhà cung cấp nhận câu hỏi của bạn cùng số liệu công khai cần để trả lời. **Dữ liệu lệnh, tài sản và danh mục của bạn không được gửi.** Đây là việc chuyển dữ liệu ra nước ngoài, được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
+3. **Google:** chỉ khi bạn chọn đăng nhập bằng Google.
+4. **Telegram:** chỉ khi bạn liên kết Telegram và bật cảnh báo. Tin nhắn gồm mã cổ phiếu và trạng thái quy tắc, không có số lượng hay giá vốn.
+5. **Nhà cung cấp dịch vụ gửi email:** chỉ khi bạn bật nhận cảnh báo qua email; ngoài ra email xác minh, mã mời, đặt lại mật khẩu, nhắc lễ trao giải cũng đi qua nhà cung cấp này.
+6. **Đối tác chứng khoán và mạng liên kết:** khi bạn bấm liên kết mở tài khoản, trình duyệt của bạn chuyển sang trang của đối tác; chúng tôi chỉ gửi kèm mã ngẫu nhiên không chứa thông tin cá nhân. Thông tin bạn khai tại trang đối tác do đối tác thu thập và xử lý theo chính sách của họ, không thuộc Chính sách này. Chúng tôi có thể nhận hoa hồng khi bạn mở tài khoản.
+7. **Cơ quan nhà nước có thẩm quyền:** khi pháp luật yêu cầu.
 
 Chúng tôi không bán dữ liệu cá nhân và không dùng dữ liệu của bạn cho quảng cáo.
 
-## 4. Lưu trữ và bảo vệ
+## 4. Cookie
 
-1. Dữ liệu được lưu trên máy chủ do chúng tôi quản lý. Truy cập chỉ qua kết nối mã hóa và cần đăng nhập.
+Chúng tôi dùng cookie cần thiết để Dịch vụ chạy: giữ phiên đăng nhập, phiên chơi thử, và ghi nhớ giao diện sáng hoặc tối bạn chọn. Chúng tôi không dùng cookie quảng cáo hay theo dõi của bên thứ ba.
+
+## 5. Lưu trữ và bảo vệ
+
+1. Dữ liệu được lưu trên máy chủ do chúng tôi quản lý. Truy cập chỉ qua kết nối mã hóa và cần đăng nhập. Khóa kết nối bên thứ ba và thiết lập xác thực hai lớp được mã hóa trước khi lưu.
 2. Mật khẩu và mã phiên chỉ lưu dạng băm.
-3. Dữ liệu được giữ trong thời gian tài khoản còn hoạt động. Khi tài khoản bị xóa, dữ liệu cá nhân được xóa, trừ chứng từ thanh toán phải lưu theo quy định về kế toán, thuế.
-4. Khi có vi phạm dữ liệu cá nhân, chúng tôi thông báo cho cơ quan có thẩm quyền và cho bạn theo thời hạn của pháp luật.
+3. Dữ liệu được giữ trong thời gian tài khoản còn hoạt động. Khi tài khoản bị xóa, dữ liệu cá nhân được xóa. Dữ liệu chơi thử không được nhận lại bị xóa sau 7 ngày.
+4. Trong giai đoạn Beta, dữ liệu có thể bị xóa hoặc đặt lại khi kết thúc Beta (xem Điều khoản sử dụng).
+5. Khi có vi phạm dữ liệu cá nhân, chúng tôi thông báo cho cơ quan có thẩm quyền và cho bạn theo thời hạn của pháp luật.
 
-## 5. Quyền của bạn
+## 6. Quyền của bạn
 
 Theo Nghị định 13/2023/NĐ-CP, bạn có quyền:
 
@@ -56,6 +71,10 @@ Theo Nghị định 13/2023/NĐ-CP, bạn có quyền:
 
 Để thực hiện các quyền này, liên hệ {{contact}}. Rút lại sự đồng ý không ảnh hưởng tới việc xử lý đã thực hiện trước đó. Nếu bạn rút lại sự đồng ý, chúng tôi có thể không tiếp tục cung cấp được các tính năng cần dữ liệu đó.
 
-## 6. Thay đổi chính sách
+## 7. Người dưới 16 tuổi
+
+Dịch vụ dành cho người từ đủ 16 tuổi. Người dưới 16 tuổi chỉ được dùng khi có sự đồng ý của cha mẹ hoặc người giám hộ. Nếu phát hiện đã thu thập dữ liệu của người dưới 16 tuổi mà chưa có sự đồng ý đó, chúng tôi sẽ xóa dữ liệu theo yêu cầu.
+
+## 8. Thay đổi chính sách
 
 Khi Chính sách thay đổi, chúng tôi tăng số phiên bản và đề nghị bạn đồng ý lại trước khi tiếp tục dùng Dịch vụ.

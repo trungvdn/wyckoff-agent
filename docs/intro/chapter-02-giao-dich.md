@@ -30,7 +30,7 @@ Bạn cũng cần phân biệt **tài khoản thường** (chỉ dùng tiền c�
 
 ### Ví dụ Việt Nam (1 phút)
 
-Ở Việt Nam có rất nhiều công ty chứng khoán, từ các công ty gắn với ngân hàng đến các công ty độc lập. Bài học này không so sánh hay khuyên chọn đơn vị nào. Ứng dụng Wyckoff Agent cũng có tính năng Đầu tư giả lập để bạn tập đặt lệnh bằng tiền ảo trước khi dùng tiền thật.
+Ở Việt Nam có rất nhiều công ty chứng khoán, từ các công ty gắn với ngân hàng đến các công ty độc lập. Bài học này không so sánh hay khuyên chọn đơn vị nào. Ứng dụng Mamola cũng có tính năng Đầu tư giả lập để bạn tập đặt lệnh bằng tiền ảo trước khi dùng tiền thật.
 
 ### Tương tác (1 phút)
 

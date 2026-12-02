@@ -57,7 +57,6 @@ export function ConsentForm({ status, next }: { status: ConsentStatus; next: str
             );
           })}
         </ul>
-        <p className="m-0 text-[13px] text-event">Các văn bản hiện là bản nháp, chưa qua thẩm định pháp lý.</p>
         <form onSubmit={submit} className="flex flex-col gap-4">
           <label className="flex cursor-pointer items-start gap-3 leading-relaxed">
             <input
