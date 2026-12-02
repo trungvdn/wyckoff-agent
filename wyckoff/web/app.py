@@ -43,6 +43,7 @@ from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, w
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_view
+from wyckoff.financials import FinancialStore, book_value, financial_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -3579,6 +3580,8 @@ def create_app(settings: Settings | None = None,
         Trình duyệt lọc theo chữ người dùng gõ; mã chưa có tên vẫn tìm được theo mã."""
         return {"symbols": symbol_rows(known_symbols(), symbol_names)}
 
+    financial_store = FinancialStore(db)   # báo cáo tài chính (docs/financials.md): chỉ đọc, scripts/sync_financials.py ghi
+
     @app.get("/api/stocks/{symbol}/summary")
     def stock_summary(symbol: str) -> dict[str, Any]:
         """Tab Thông tin của Đầu tư giả lập: tên, sàn, ngành, vốn hóa, EPS, P/E từ `cache/fundamentals.csv`, cùng biên
@@ -3602,7 +3605,24 @@ def create_app(settings: Settings | None = None,
         out["foreign_room"] = room
         out["foreign_room_pct"] = round(room / shares * 100, 2) if room is not None and shares else None
         out["foreign_room_day"] = snap[0].isoformat() if snap and room is not None else None
+        # Tab Tổng quan của Phân tích cơ bản: thay đổi so với phiên trước, P/B từ vốn chủ công ty mẹ kỳ gần nhất
+        price, prev = out.get("price"), out.get("prev_close")
+        out["change"] = round(price - prev, 2) if price is not None and prev else None
+        out["change_pct"] = round((price - prev) / prev * 100, 2) if price is not None and prev else None
+        bv = book_value(financial_store.report(sym))
+        bvps = bv / shares if bv is not None and shares else None
+        out["book_value_per_share"] = round(bvps) if bvps is not None else None
+        out["pb"] = round(price * 1000 / bvps, 2) if bvps and bvps > 0 and price is not None else None
         return out
+
+    @app.get("/api/stocks/{symbol}/financials")
+    def stock_financials(symbol: str, period: str = "quarter") -> dict[str, Any]:
+        """Trang Phân tích cơ bản: ba báo cáo tài chính 8 quý (`period=quarter`) hoặc 5 năm (`period=year`) và số đo
+        trực quan do `financial_view` tính. Mã chưa có báo cáo trả `available: false`."""
+        sym = _symbol(symbol)
+        if period not in ("quarter", "year"):
+            raise HTTPException(422, "period phải là quarter hoặc year.")
+        return financial_view(financial_store.report(sym), annual=period == "year")
 
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:

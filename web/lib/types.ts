@@ -2723,6 +2723,12 @@ export interface StockSummary {
   foreign_room: number | null;
   foreign_room_pct: number | null;
   foreign_room_day: string | null;
+  /** Tab Tổng quan của Phân tích cơ bản: giá đóng cửa so với phiên trước (nghìn đồng, %), null khi mới có một nến */
+  change: number | null;
+  change_pct: number | null;
+  /** Vốn chủ công ty mẹ kỳ báo cáo gần nhất chia cổ phiếu lưu hành (đồng) và P/B; null khi chưa có báo cáo hoặc vốn chủ âm */
+  book_value_per_share: number | null;
+  pb: number | null;
 }
 
 // ------------------------------------------------------------------ Mở tài khoản thật qua link giới thiệu (#87, /api/partners)
@@ -2809,4 +2815,74 @@ export interface Journey {
   streak: number;
   stages: JourneyStage[];
   chests: JourneyChest[];
+}
+
+// ------------------------------------------------------------------ báo cáo tài chính (trang Phân tích cơ bản, docs/financials.md)
+// Tiền bằng đồng (số nguyên), tỷ lệ % hai chữ số thập phân; mọi con số do `wyckoff/financials.py::financial_view` tính.
+
+export type FinancialMode = "quarter" | "year";
+export interface FinancialPeriod { period: string; label: string }
+/** Một bước của thác lợi nhuận hay cầu dòng tiền: `total` là mốc (cột từ 0), `step` là phần cộng trừ. */
+export interface FinancialStep { key: string; label: string; value: number; kind: "total" | "step"; per100?: number }
+export interface FinancialPart { key: string; label: string; value: number; pct: number | null }
+export interface IncomePoint {
+  period: string; label: string; revenue: number | null; gross_profit: number | null; net_profit: number | null;
+  gross_margin: number | null; net_margin: number | null; revenue_yoy: number | null; profit_yoy: number | null;
+}
+export interface BalancePoint {
+  period: string; label: string; total_assets: number | null; liabilities: number | null; equity: number | null;
+  liabilities_to_equity: number | null; current_ratio: number | null;
+}
+export interface CashPoint {
+  period: string; label: string; net_profit: number | null; operating: number | null; investing: number | null;
+  financing: number | null; after_investing: number | null;
+}
+export interface FinancialSignal {
+  key: string; label: string; status: "flag" | "ok" | "na"; rule: string; lesson: string;
+  metrics: { label: string; value: number | null; unit: "change" | "pct" | "times" | "vnd" }[];
+}
+export interface StatementRow { id: string; name: string; level: number; values: (number | null)[] }
+export interface FinancialOverview {
+  period: string; label: string;
+  revenue_ttm: number | null; revenue_ttm_yoy: number | null;
+  profit_ttm: number | null; profit_ttm_yoy: number | null;
+  gross_margin_ttm: number | null; gross_margin_ttm_year_ago: number | null; net_margin_ttm: number | null;
+  roe: number | null; roa: number | null;
+  liabilities_to_equity: number | null; current_ratio: number | null;
+  /** Nhãn các dấu hiệu cần đọc kỹ đang bật (tab Sức khỏe) */
+  flagged: string[];
+  /** Mỗi kỳ: doanh thu, biên gộp riêng của kỳ, ROE như tab Sức khỏe, nợ trên vốn chủ */
+  spark: { period: string; revenue: number | null; gross_margin: number | null; roe: number | null; liabilities_to_equity: number | null }[];
+}
+
+export interface Financials {
+  available: boolean;
+  symbol?: string; template?: string; taxonomy?: string; fetched_at?: string; mode?: FinancialMode;
+  /** Mẫu doanh nghiệp thường (DN); ngân hàng, chứng khoán, bảo hiểm chưa dựng hình */
+  supported?: boolean;
+  periods?: FinancialPeriod[];
+  income?: {
+    period: string | null; label: string | null; waterfall: FinancialStep[]; series: IncomePoint[];
+    /** Kỳ gần nhất so với cùng kỳ năm trước; tiền bằng đồng */
+    kpis: {
+      revenue: number | null; revenue_year_ago: number | null; revenue_yoy: number | null;
+      net_profit: number | null; net_profit_year_ago: number | null; profit_yoy: number | null;
+      gross_margin: number | null; gross_margin_year_ago: number | null; net_margin: number | null; net_margin_year_ago: number | null;
+    };
+    /** Nhận xét nhanh: một câu mô tả theo mẫu do server soạn, kèm mã bài khóa Phân tích cơ bản (`2-2`); null khi thiếu số */
+    insight: { text: string; lesson: string; lesson_label: string } | null;
+  };
+  balance?: {
+    period: string | null; label: string | null; total: number | null; assets: FinancialPart[]; sources: FinancialPart[];
+    series: BalancePoint[]; history: { period: string; label: string; assets: FinancialPart[]; sources: FinancialPart[] }[];
+  };
+  cashflow?: {
+    period: string | null; label: string | null; bridge: FinancialStep[]; series: CashPoint[];
+    cfo_ttm: number | null; net_profit_ttm: number | null; cfo_to_profit: number | null;
+  };
+  ratios?: { period: string; label: string; roe: number | null; roa: number | null }[];
+  signals?: FinancialSignal[];
+  /** Thẻ Bức tranh nhanh ở tab Tổng quan: 12 tháng tới kỳ gần nhất so với 12 tháng trước; null khi không có kỳ nào */
+  overview?: FinancialOverview | null;
+  tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };
 }

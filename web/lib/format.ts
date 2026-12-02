@@ -49,6 +49,13 @@ export function fmtMillion(vnd: Num, signed = false): string {
 /** Số tiền (đồng) theo tỷ: 6520080000 -> "6,52 tỷ" (giá trị khớp ở khung Bước giá, #89). */
 export const fmtBillion = (vnd: Num) => (vnd == null ? "—" : `${P2.format(vnd / 1e9)} tỷ`);
 
+/** Số tiền (đồng) theo tỷ, không đơn vị, cho bảng báo cáo tài chính ghi "tỷ đồng" ở tiêu đề: 1725360000000 -> "1.725,4";
+ *  âm giữ dấu trừ: -82000000000 -> "-82,0". */
+export const fmtTy = (vnd: Num) => (vnd == null ? "—" : P1.format(vnd / 1e9));
+
+/** Số lần: 1.25 -> "1,25 lần" (tỷ số thanh toán, nợ trên vốn chủ). */
+export const fmtTimes = (x: Num) => (x == null ? "—" : `${P2.format(x)} lần`);
+
 /** Số tiền tròn triệu cho chữ lớn: 100000000 -> "100 triệu" (trang Bắt đầu, #88). */
 export const fmtMillionWords = (vnd: Num) => (vnd == null ? "—" : `${P0.format(Math.round(vnd / 1e6))} triệu`);
 
