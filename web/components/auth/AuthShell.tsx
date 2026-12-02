@@ -115,8 +115,8 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
       {/* Logo ngay phía trên thẻ form, cả hai căn giữa màn hình. Footer pháp lý vẫn ở đáy nhờ #content (min-h-dvh, flex-col)
           và Footer mt-auto trong app/layout.tsx */}
       <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 py-8 sm:px-6 sm:py-10">
-        <MamolaLogo size="md" className="lg:hidden" />
-        <MamolaLogo size="lg" className="hidden lg:inline-flex" />
+        <div className="lg:hidden"><MamolaLogo size="md" /></div>
+        <div className="hidden lg:block"><MamolaLogo size="lg" /></div>
       <section
           aria-labelledby={titleId}
           className="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"

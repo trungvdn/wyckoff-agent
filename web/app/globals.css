@@ -323,3 +323,11 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Logo Mamola (components/common/MamolaLogo.tsx): hai bản chữ, bản "ola" trắng cho nền tối và bản "ola" tối cho nền sáng.
+   Mặc định là bộ Tối; bộ Sáng đổi bản; khung tài khoản (`data-auth`) luôn Tối nên đặt lại sau cùng. */
+.logo-word-light { display: none; }
+:root[data-theme="light"] .logo-word-dark { display: none; }
+:root[data-theme="light"] .logo-word-light { display: block; }
+:root:has([data-auth]) .logo-word-dark { display: block; }
+:root:has([data-auth]) .logo-word-light { display: none; }
