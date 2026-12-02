@@ -892,7 +892,12 @@ def create_app(settings: Settings | None = None,
         set_theme_cookie(response, user_settings.for_user(account.login).get().theme)   # máy mới nhận giao diện đã lưu
 
     def client_ip(request: Request) -> str:
-        # Trình duyệt đi qua Next.js (rewrite) nên địa chỉ thật nằm trong X-Forwarded-For; API không mở ra ngoài
+        # Mọi lưu lượng đi qua Cloudflare Tunnel rồi Next.js (không cổng nào mở ra ngoài, docker-compose.azure.yml).
+        # Cloudflare luôn ghi đè CF-Connecting-IP bằng địa chỉ thật nên người gọi không giả được; X-Forwarded-For
+        # thì phần đầu do người gọi tự điền, chỉ dùng khi chạy không có Cloudflare (máy phát triển).
+        cf = request.headers.get("cf-connecting-ip", "").strip()
+        if cf:
+            return cf
         forwarded = request.headers.get("x-forwarded-for", "")
         return (forwarded.split(",")[0].strip() or (request.client.host if request.client else "")) or "?"
 
