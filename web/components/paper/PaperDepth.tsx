@@ -531,11 +531,8 @@ export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children 
           </div>
         )}
         {shown === "depth" && (
-          <div className="flex flex-col gap-3">
-            <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
-              <Trades d={data} symbol={dataSymbol ?? symbol} onPick={pick} />
-            </div>
-            <p className="text-xs text-muted">Dữ liệu tham khảo để luyện tập, không phải lời khuyên mua bán.</p>
+          <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
+            <Trades d={data} symbol={dataSymbol ?? symbol} onPick={pick} />
           </div>
         )}
       </div>
