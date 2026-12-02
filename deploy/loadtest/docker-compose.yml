@@ -1,0 +1,44 @@
+# Máy thử chịu tải (docs/loadtest.md): API + Postgres riêng, giới hạn tài nguyên sát VM thật (api 512 MiB như
+# docker-compose.azure.yml). Chạy từ gốc repo:
+#   $env:LT_HASH = python -c "from wyckoff.web.auth import hash_password; print(hash_password('loadtest-only'))"
+#   docker compose -p wyckoff-load -f deploy/loadtest/docker-compose.yml up -d --build
+#   python scripts/loadtest.py --base http://127.0.0.1:8001 --docker-stats wyckoff-load-api
+#   docker compose -p wyckoff-load -f deploy/loadtest/docker-compose.yml down -v
+# Database là container riêng, xóa sạch bằng `down -v`; không đụng database trong .env.
+services:
+  api:
+    container_name: wyckoff-load-api
+    build: ../..
+    environment:
+      WYCKOFF_NO_LLM: "1"
+      WYCKOFF_AUTH_USER: loadtest
+      WYCKOFF_AUTH_PASSWORD_HASH: ${LT_HASH:?Đặt LT_HASH (xem đầu file)}
+      WYCKOFF_AUTH_COOKIE_SECURE: "0"
+      WYCKOFF_TRIAL: "1"
+      WYCKOFF_TRIAL_PER_DAY: "100000"
+      WYCKOFF_MFA_ENFORCE: "0"
+      WYCKOFF_DATABASE_URL: postgresql://wyckoff:loadtest@db:5432/wyckoff
+    volumes:
+      - ../../cache:/data/cache:ro
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 512m
+    cpus: 1.0
+  db:
+    container_name: wyckoff-load-db
+    image: postgres:17.6
+    environment:
+      POSTGRES_USER: wyckoff
+      POSTGRES_DB: wyckoff
+      POSTGRES_PASSWORD: loadtest
+    ports:
+      - "127.0.0.1:5543:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wyckoff -d wyckoff"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    mem_limit: 512m
