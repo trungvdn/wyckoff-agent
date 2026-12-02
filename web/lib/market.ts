@@ -68,6 +68,20 @@ export function isPortfolioPage(pathname: string): boolean {
 /** Mã lỗi 409 khi Nắm giữ hoặc Theo dõi đã đủ số mã của gói (#43). */
 export const LIMIT_CODES = ["portfolio_full", "watchlist_full"];
 export const STOCKS_HREF = "/co-phieu";
+/** Đoạn cuối đường dẫn của mục con Phân tích cơ bản: `/co-phieu/HPG/co-ban` (mặc định của menu, `/co-phieu` chuyển tới đây).
+ *  Mục con Phương pháp Wyckoff là `/co-phieu/HPG`. */
+export const FUNDAMENTAL_SEGMENT = "co-ban";
+/** Trang Phân tích cổ phiếu (cả hai mục con). */
+export function isStocksPage(pathname: string): boolean {
+  return pathname === STOCKS_HREF || pathname.startsWith(`${STOCKS_HREF}/`);
+}
+/** Mục con Phân tích cơ bản của Phân tích cổ phiếu. */
+export function isFundamentalPage(pathname: string): boolean {
+  return isStocksPage(pathname) && pathname.endsWith(`/${FUNDAMENTAL_SEGMENT}`);
+}
+export function fundamentalHref(symbol: string): string {
+  return `${STOCKS_HREF}/${symbol}/${FUNDAMENTAL_SEGMENT}`;
+}
 export const SCREENER_HREF = "/loc-co-phieu";
 /** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá. */
 export function isSoonPage(pathname: string): boolean {

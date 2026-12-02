@@ -75,6 +75,17 @@
   --color-alloc-pending: #A78BFA; /* donut: tiền bán chờ về */
   --color-alloc-locked: #64748B; /* donut: tiền phong tỏa cho lệnh mua chờ khớp */
   --color-board-match: rgb(15 23 42 / 0.5); /* Bảng giá: nền nhóm cột Khớp lệnh */
+  /* Báo cáo tài chính (trang Phân tích cơ bản): tài sản tông xanh dương, nợ tông cam, vốn chủ xanh lá; doanh thu, lợi
+     nhuận, dòng tiền trung tính (cột âm vẫn dùng --color-neg) */
+  --color-fin-asset-1: #9CCFF5;  /* tiền, đầu tư ngắn hạn */
+  --color-fin-asset-2: #5AB4F0;  /* phải thu, tồn kho */
+  --color-fin-asset-3: #2E86CF;  /* tài sản ngắn hạn khác */
+  --color-fin-asset-4: #1D5F99;  /* tài sản dài hạn */
+  --color-fin-liab-short: #F5A37A; /* nợ ngắn hạn */
+  --color-fin-liab-long: #E0703F;  /* nợ dài hạn */
+  --color-fin-equity: #34D399;   /* vốn chủ sở hữu */
+  --color-fin-revenue: #5AB4F0;  /* doanh thu, tiền thu từ kinh doanh */
+  --color-fin-profit: #34D399;   /* lợi nhuận */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -267,6 +278,15 @@
     --color-alloc-pending: #7C3AED;
     --color-alloc-locked: #64748B;
     --color-board-match: rgb(226 232 240 / 0.6);
+    --color-fin-asset-1: #A9D3F2;
+    --color-fin-asset-2: #5DA9E0;
+    --color-fin-asset-3: #1D74B8;
+    --color-fin-asset-4: #0F4C81;
+    --color-fin-liab-short: #F2A07B;
+    --color-fin-liab-long: #C8582A;
+    --color-fin-equity: #059669;
+    --color-fin-revenue: #1D74B8;
+    --color-fin-profit: #059669;
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;

@@ -5,12 +5,14 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
-import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, GEM_SHOP_HREF, JOURNEY_HREF, MARKET_HREF, isBarePage, isContestPage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
+import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, JOURNEY_HREF, MARKET_HREF, isBarePage, isContestPage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
-function TickerForm({ current, tf }: { current: string; tf: Timeframe }) {
+/** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này. */
+function TickerForm({ current, tf, fundamental = false }: { current: string; tf: Timeframe; fundamental?: boolean }) {
   const router = useRouter();
   const { setStatus } = useStatus();
   const [value, setValue] = useState(current);
@@ -31,7 +33,7 @@ function TickerForm({ current, tf }: { current: string; tf: Timeframe }) {
       return;
     }
     if (s === current) return;
-    startTransition(() => router.push(symbolHref(s, tf)));
+    startTransition(() => router.push(fundamental ? fundamentalHref(s) : symbolHref(s, tf)));
   }
 
   return (
@@ -91,6 +93,20 @@ function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
   );
 }
 
+/** Hai mục con của Phân tích cổ phiếu cho cùng mã: Phân tích cơ bản (/co-phieu/HPG/co-ban, mặc định) và Phương pháp Wyckoff (/co-phieu/HPG).
+ *  Cùng kiểu với hàng tab Thị trường; dock mở rộng từ 1280px còn có mục con ở menu trái. */
+function StockTabs({ symbol, fundamental }: { symbol: string; fundamental: boolean }) {
+  return (
+    <UnderlineTabs
+      label="Phân tích cổ phiếu"
+      tabs={[
+        { key: "co-ban", label: "Phân tích cơ bản", href: fundamentalHref(symbol), active: fundamental },
+        { key: "wyckoff", label: "Phương pháp Wyckoff", href: symbolHref(symbol), active: !fundamental },
+      ]}
+    />
+  );
+}
+
 export function StatusPill() {
   const { status } = useStatus();
   const dot = { loading: "bg-event motion-safe:animate-blink", ok: "bg-pos", error: "bg-neg" }[status.kind];
@@ -114,16 +130,25 @@ export function Header() {
   if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isContestPage(pathname) || pathname === JOURNEY_HREF || pathname === GEM_SHOP_HREF) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
-  return (
+  // Mục con Phân tích cơ bản: không có khung thời gian, đổi mã thì ở lại mục con này
+  const fundamental = isFundamentalPage(pathname);
+  const header = (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
       {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
-      {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} />}
-      {symbol && <TimeframeNav symbol={symbol} tf={tf} />}
+      {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} fundamental={fundamental} />}
+      {symbol && !fundamental && <TimeframeNav symbol={symbol} tf={tf} />}
       {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
           nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
       {symbol && <TradeButtons symbol={symbol} />}
       {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
     </header>
+  );
+  if (!symbol) return header;
+  return (
+    <div className="flex flex-col gap-3 sm:gap-4">
+      <StockTabs symbol={symbol} fundamental={fundamental} />
+      {header}
+    </div>
   );
 }

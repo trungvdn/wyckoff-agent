@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
-import { DEFAULT_SYMBOL, symbolHref } from "@/lib/market";
+import { DEFAULT_SYMBOL, fundamentalHref } from "@/lib/market";
 
-// "/co-phieu" (thiếu mã) -> mã mặc định
+// "/co-phieu" (thiếu mã, mục menu Phân tích cổ phiếu) -> Phân tích cơ bản của mã mặc định
 export default function StocksIndex() {
-  redirect(symbolHref(DEFAULT_SYMBOL));
+  redirect(fundamentalHref(DEFAULT_SYMBOL));
 }
