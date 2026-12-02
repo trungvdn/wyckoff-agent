@@ -35,7 +35,7 @@ Dữ liệu hiển thị công khai với người dùng khác chỉ gồm biệ
 
 ## 3. Chia sẻ với bên thứ ba
 
-1. **Máy chủ và hạ tầng (Microsoft Azure):** dữ liệu được lưu trên máy chủ do chúng tôi thuê, đặt ở khu vực Đông Á (Hồng Kông). Đây là việc lưu trữ dữ liệu ngoài lãnh thổ Việt Nam.
+1. **Nhà cung cấp máy chủ và hạ tầng điện toán đám mây:** dữ liệu được lưu trên máy chủ do chúng tôi thuê của nhà cung cấp dịch vụ đám mây uy tín. Máy chủ có thể đặt ngoài lãnh thổ Việt Nam; việc này được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
 2. **Nhà cung cấp mô hình AI (như Anthropic, Google; Hoa Kỳ):** khi bạn dùng tính năng có AI, nhà cung cấp nhận câu hỏi của bạn cùng số liệu công khai cần để trả lời. **Dữ liệu lệnh, tài sản và danh mục của bạn không được gửi.** Đây là việc chuyển dữ liệu ra nước ngoài, được thực hiện theo quy định tại Nghị định 13/2023/NĐ-CP.
 3. **Google:** chỉ khi bạn chọn đăng nhập bằng Google.
 4. **Telegram:** chỉ khi bạn liên kết Telegram và bật cảnh báo. Tin nhắn gồm mã cổ phiếu và trạng thái quy tắc, không có số lượng hay giá vốn.
