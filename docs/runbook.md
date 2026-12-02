@@ -6,8 +6,7 @@ Một trang cho người trực. Mục tiêu: biết kiểm gì trước, khôi 
 
 | Vai | Người | Liên hệ |
 |---|---|---|
-| Trực chính (vận hành, khôi phục) | _điền tên_ | _điền số điện thoại / Telegram_ |
-| Dự phòng | _điền tên_ | _điền_ |
+| Trực chính (vận hành, khôi phục) | Trung | [+84 368161641](https://t.me/trungvdn) |
 
 Trực chính nhận cảnh báo từ trang trạng thái bên ngoài (mục [Theo dõi](#theo-dõi)). Chưa điền tên thì không coi là có người trực.
 
