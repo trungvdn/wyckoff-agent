@@ -169,7 +169,7 @@ Các con số trong tài liệu là mục tiêu đề xuất để thảo luận
 | ☐ | Sao lưu Postgres tự động và diễn tập khôi phục một lần | Must-have | Biên bản khôi phục, thời gian khôi phục đo được |
 | ☐ | Rà bảo mật ứng dụng: phân quyền `for_user`, giới hạn tần suất, mã hóa token người dùng | Must-have | Danh sách lỗi đã sửa, không còn lỗi mức cao |
 | ☐ | Trang trạng thái và quy trình xử lý sự cố (ai trực, báo người dùng thế nào) | Must-have | Runbook một trang |
-| ☑ 02/12/2026 | Kiểm thử chịu tải trang Bảng giá, Đầu tư giả lập, job khớp lệnh sau phiên với 300 người đồng thời | Must-have | Thời gian phản hồi p95 và giới hạn đã biết | (đã đo ngày 02/12/2026, xem [loadtest.md](loadtest.md); Bảng giá cần bộ đệm trước khi mời 300 người)
+| ☑ 02/12/2026 | Kiểm thử chịu tải trang Bảng giá, Đầu tư giả lập, job khớp lệnh sau phiên với 300 người đồng thời | Must-have | Thời gian phản hồi p95 và giới hạn đã biết | (đã đo ngày 02/12/2026, xem [loadtest.md](loadtest.md); 1 worker chịu ~150-200 người, 300 người cần 2 worker và việc tách tiến trình nền realtime)
 | ☐ | Kiểm thử xâm nhập bởi bên thứ ba | Nice-to-have | Báo cáo độc lập để công bố khi ra mắt chính thức |
 | ☐ | Chứng nhận ISO 27001 | Not needed / Future | Xét khi làm việc với doanh nghiệp hoặc đối tác lớn |
 

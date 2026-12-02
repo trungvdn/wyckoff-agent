@@ -2,6 +2,7 @@
 # docker-compose.azure.yml). Chạy từ gốc repo:
 #   $env:LT_HASH = python -c "from wyckoff.web.auth import hash_password; print(hash_password('loadtest-only'))"
 #   docker compose -p wyckoff-load -f deploy/loadtest/docker-compose.yml up -d --build
+#   docker cp cache wyckoff-load-api:/tmp/cache; docker exec -u 0 wyckoff-load-api sh -c "rm -rf /data/cache && mv /tmp/cache /data/cache"
 #   python scripts/loadtest.py --base http://127.0.0.1:8001 --docker-stats wyckoff-load-api
 #   docker compose -p wyckoff-load -f deploy/loadtest/docker-compose.yml down -v
 # Database là container riêng, xóa sạch bằng `down -v`; không đụng database trong .env.
@@ -18,15 +19,17 @@ services:
       WYCKOFF_TRIAL_PER_DAY: "100000"
       WYCKOFF_MFA_ENFORCE: "0"
       WYCKOFF_DATABASE_URL: postgresql://wyckoff:loadtest@db:5432/wyckoff
-    volumes:
-      - ../../cache:/data/cache:ro
+    # Không mount thư mục cache/ từ Windows: stat 400 file qua bind mount của Docker Desktop mất ~130 ms mỗi lần đọc Bảng giá
+    # (trên đĩa Linux thật ~4 ms), làm sai số đo. Chép vào container bằng `docker cp` (xem đầu file).
     ports:
       - "127.0.0.1:8001:8000"
     depends_on:
       db:
         condition: service_healthy
+    # Mặc định 1 worker, 1 CPU như API hiện tại; đo 2 worker: $env:LT_WORKERS=2; $env:LT_CPUS=2 trước khi `up`
+    command: python -m uvicorn wyckoff.web.app:create_app --factory --host 0.0.0.0 --port 8000 --workers ${LT_WORKERS:-1}
     mem_limit: 512m
-    cpus: 1.0
+    cpus: ${LT_CPUS:-1.0}
   db:
     container_name: wyckoff-load-db
     image: postgres:17.6
