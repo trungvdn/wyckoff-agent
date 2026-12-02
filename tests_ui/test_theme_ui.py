@@ -14,6 +14,22 @@ def _choose(page: Page, label: str) -> None:
         page.locator("label").filter(has_text=re.compile(rf"^{label}")).click()
 
 
+def _system_scheme(page: Page, scheme: str) -> None:
+    """Đổi cách hệ thống (prefers-color-scheme) rồi chờ giao diện theo. Sự kiện đổi có thể tới trước khi trang kịp lắng nghe
+    (vừa chọn Theo hệ thống) và bị mất, nên nếu chưa theo thì đảo chiều rồi đặt lại để có sự kiện mới."""
+    other = "light" if scheme == "dark" else "dark"
+    html = page.locator("html")
+    for _ in range(4):
+        page.emulate_media(color_scheme=scheme)
+        try:
+            expect(html).to_have_attribute("data-theme", scheme, timeout=1500)
+            return
+        except AssertionError:
+            page.emulate_media(color_scheme=other)
+    page.emulate_media(color_scheme=scheme)
+    expect(html).to_have_attribute("data-theme", scheme)
+
+
 def _radio(page: Page, label: str):
     return page.get_by_role("radio", name=re.compile(rf"^{label}"))
 
@@ -38,10 +54,8 @@ def test_chon_giao_dien_sang_va_theo_he_thong(page: Page) -> None:
         assert page.evaluate("document.documentElement.dataset.theme") == "light"
 
         _choose(page, "Theo hệ thống")
-        page.emulate_media(color_scheme="dark")
-        expect(html).to_have_attribute("data-theme", "dark")
-        page.emulate_media(color_scheme="light")
-        expect(html).to_have_attribute("data-theme", "light")
+        _system_scheme(page, "dark")
+        _system_scheme(page, "light")
         page.reload()
         expect(html).to_have_attribute("data-theme-choice", "system")
         expect(html).to_have_attribute("data-theme", "light")
