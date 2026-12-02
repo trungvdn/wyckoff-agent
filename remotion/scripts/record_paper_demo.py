@@ -303,9 +303,10 @@ def scene_intro(r: Recorder) -> None:
     r.click(guide, "Mở Hướng dẫn")
     dialog = page.get_by_role("dialog", name="Hướng dẫn sử dụng")
     r.cue("tóm tắt", 0.2)
-    r.hover(dialog.get_by_text("Chọn mã ở Bảng giá").first, "Các bước bắt đầu", focus=dialog, dur=0.8)
-    r.end(0.1)
-    r.click(dialog.get_by_role("button", name="Đóng hướng dẫn"), "Đóng Hướng dẫn", dur=0.5)
+    r.hover(dialog.get_by_text("Chọn mã ở Bảng giá").first, "Các bước bắt đầu", focus=dialog, dur=0.6)
+    # Đóng sớm: hộp đóng chậm thì còn che thẻ chỉ số ở đầu cảnh 2
+    r.cue("bắt đầu.", 0.2)
+    r.click(dialog.get_by_role("button", name="Đóng hướng dẫn"), "Đóng Hướng dẫn", dur=0.4)
 
 
 def scene_indices(r: Recorder) -> None:
@@ -355,10 +356,9 @@ def scene_board(r: Recorder) -> None:
     r.cue("gõ mã", 0.4)
     r.click(search, "Ô tìm mã", dur=0.6)
     r.type("HPG", "Gõ HPG", focus=union(r.box(search), {"x": 110, "y": 370, "width": 1760, "height": 140}), delay=150)
-    r.end(-0.4)
+    r.end(0.2)
     page.keyboard.press("Control+A")
     page.keyboard.press("Backspace")
-    r.click(g.get_by_role("button", name="VN30", exact=True), "Về VN30", dur=0.4)
 
 
 def scene_lists(r: Recorder) -> None:
@@ -609,13 +609,13 @@ def scene_today(r: Recorder) -> None:
     detail = panel.locator("[id^='paper-fill-']").first
     r.cue("phí và thuế", 0.4)
     r.hover(detail, "Giá khớp, phí, thuế", focus=detail, dur=0.7)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
 
 
 def scene_orders(r: Recorder) -> None:
     page = r.page
     tabs = page_tabs(page)
-    r.at(0.1)
-    r.scroll_to(0, "Đầu trang")
     r.cue("Tab Sổ lệnh", 0.6)
     r.click(tabs.get_by_role("link", name="Sổ lệnh", exact=True), "Tab Sổ lệnh", focus=r.box(tabs))
     book = page.get_by_role("region", name="Sổ lệnh giả lập")
@@ -663,13 +663,13 @@ def scene_assets(r: Recorder) -> None:
                       ("lãi vay", "Lãi vay Margin")):
         r.cue(cue, 0.4)
         r.hover(attr.get_by_text(text).first, text, focus=ab, dur=0.4)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
 
 
 def scene_history(r: Recorder) -> None:
     page = r.page
     tabs = page_tabs(page)
-    r.at(0.1)
-    r.scroll_to(0, "Đầu trang")
     r.cue("Tab Lịch sử", 0.6)
     r.click(tabs.get_by_role("link", name="Lịch sử", exact=True), "Tab Lịch sử", focus=r.box(tabs))
     realized = card(page, "realized")
@@ -689,12 +689,12 @@ def scene_history(r: Recorder) -> None:
     r.scroll_into(ledger, "Cuộn tới Sổ cái tiền")
     # Sổ cái rất dài (lãi vay từng ngày): khung nổi bật chỉ phần đang thấy
     r.hover(ledger.get_by_role("row").nth(1), "Sổ cái tiền", focus={**r.box(ledger), "height": 760}, dur=0.6)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
 
 
 def scene_reset(r: Recorder) -> None:
     page = r.page
-    r.at(0.1)
-    r.scroll_to(0, "Đầu trang")
     tabs = page_tabs(page)
     r.cue("bấm Đặt lại vốn", 0.9)
     r.click(tabs.get_by_role("link", name="Đặt lệnh", exact=True), "Về tab Đặt lệnh", focus=r.box(tabs))
