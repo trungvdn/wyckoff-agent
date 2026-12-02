@@ -184,3 +184,22 @@ def test_api_anh_chup_buoc_gia_cho_moi_tai_khoan(tmp_path, db_url):
     assert out["trade"]["low"] == 28.9
     none = c.get("/api/paper/depth-snapshot/PVS").json()
     assert none["session_day"] is None and none["bid"] == [] and none["trade"] is None
+
+
+
+def test_api_bang_gia_dung_chung_ket_qua_trong_ttl_roi_doc_lai(tmp_path, db_url):
+    """Mở Bảng giá liên tiếp không đọc lại file; hết TTL (đặt 0) thì thấy giá mới, và dòng bộ đệm không bị route làm hỏng."""
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache))
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.app.state.board_ttl == 5.0                                  # mặc định có bộ đệm
+    first = c.get("/api/paper/board").json()
+    hpg = next(r for r in first["rows"] if r["symbol"] == "HPG")
+    write(cache, "HPG", [("2026-11-26", 27.0, 2e6), ("2026-11-27", 28.85, 14_858_100), ("2026-11-28", 29.5, 1e6)])
+    again = c.get("/api/paper/board").json()
+    assert next(r for r in again["rows"] if r["symbol"] == "HPG")["price"] == hpg["price"]   # còn trong TTL: chưa đổi
+    c.app.state.board_ttl = 0                                            # hết hạn: đọc lại
+    fresh = c.get("/api/paper/board").json()
+    assert next(r for r in fresh["rows"] if r["symbol"] == "HPG")["price"] == 29.5
+    assert c.get("/api/paper/board?group=vn30").json()["rows"][0]["bid"] == []   # lọc nhóm không làm đổi dữ liệu dùng chung

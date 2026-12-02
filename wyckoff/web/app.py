@@ -2705,13 +2705,23 @@ def create_app(settings: Settings | None = None,
             return None, []
         return bench, [(t.date(), float(c)) for t, c in df["close"].items()]
 
+    # Bảng giá đọc lại 400+ file nến ngày mỗi lần mở; dữ liệu chỉ đổi khi script đồng bộ giá chạy (cuối phiên) nên giữ
+    # kết quả vài giây dùng chung cho mọi người xem. Chỉ đọc: route sao chép từng dòng trước khi ghép Bước giá.
+    app.state.board_ttl = 5.0       # giây; test đặt 0 để luôn đọc lại
+    board_cache: list[Any] = [0.0, None]     # [lúc tính (monotonic), kết quả]
+
     def paper_board_source() -> dict[str, Any]:
         """Giá cuối phiên mọi mã (không gồm chỉ số) trong cache/ cho tab Bảng giá (#85)."""
         from wyckoff.paper.board import board
 
+        now = time.monotonic()
+        if board_cache[1] is not None and now - board_cache[0] < app.state.board_ttl:
+            return board_cache[1]
         syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
-        return board(settings.cache_dir, syms, {s: i.exchange for s, i in symbol_names.items()},
+        data = board(settings.cache_dir, syms, {s: i.exchange for s, i in symbol_names.items()},
                      {s: i.name for s, i in symbol_names.items()})
+        board_cache[:] = [now, data]
+        return data
 
     def paper_board_depth(rows: list[dict[str, Any]]) -> dict[str, tuple[dict[str, Any], bool]]:
         """3 bước giá và nước ngoài cho tab Bảng giá (#85, docs/paper-trading.md#bảng-giá). Trong phiên: dữ liệu trực tiếp
