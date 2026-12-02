@@ -249,6 +249,8 @@ Người đọc được khóa:
 - **Bản `.env`:** ai SSH được vào server, ai trong nhóm `docker` (`docker inspect` và `docker compose config` in ra mọi biến môi trường), ai có quyền Run Command hay Contributor trên VM, bản sao lưu và ảnh chụp đĩa.
 - **Bản Key Vault:** bạn (chủ subscription) và Managed Identity của VM. Ai có root trên VM vẫn đọc được: mọi tiến trình trên VM đều xin được token của identity, và file trong `/run/wyckoff/secrets` nằm trên chính VM đó. Không còn bản rõ trên đĩa, sao lưu hay trong cấu hình container.
 
+Kiểm tra cấu hình bảo mật của VM bằng một lệnh (chỉ đọc, chạy lại sau mỗi lần deploy): `sudo python3 scripts/check_prod_config.py`. Sự cố và trang trạng thái `/api/status`: [runbook.md](runbook.md).
+
 Kiểm tra trên server dùng `.env`:
 
 ```bash

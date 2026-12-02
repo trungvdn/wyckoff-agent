@@ -110,6 +110,7 @@ from wyckoff.sealed import DataKeyMissing, SecretStore, SecretUnreadable
 from wyckoff.forward_test import (MANUAL_RULE, MAX_POSITIONS, MAX_RULES, PRICE_KINDS, ForwardTester, ForwardTestStore, Position,
                                   PositionsFull, Sale, SaleError, Signal, price_rules_only, scan as ft_scan,
                                   summary as forward_summary)
+from wyckoff.web.status import system_status
 from wyckoff.web.store import AnalysisStore, Settings, database, default_client_factory, load_app_config, scan_runner
 
 SYMBOL_RE = re.compile(r"^[A-Z0-9]{3,10}$")
@@ -129,7 +130,7 @@ ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/re
                            "/api/auth/google/signup",
                            # Kích hoạt bằng mã mời tự gửi (#98): cookie riêng, chưa có phiên đăng nhập
                            "/api/auth/activate", "/api/auth/activate/resend"})
-PUBLIC_PATHS = frozenset({"/api/health", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
+PUBLIC_PATHS = frozenset({"/api/health", "/api/status", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
                           WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
 # Thẻ chia sẻ thành tích giải đấu (#86 bước 6): link công khai, mọi route dưới tiền tố này không cần đăng nhập
 PUBLIC_PREFIXES = ("/api/share/",)
@@ -844,6 +845,14 @@ def create_app(settings: Settings | None = None,
     @app.get("/", include_in_schema=False)
     def index() -> RedirectResponse:
         return RedirectResponse("/api/docs")
+
+    @app.get("/api/status")
+    def system_status_route(response: Response) -> dict[str, Any]:
+        """Công khai: chỉ nhãn ok từng thành phần (database, dữ liệu giá). 503 khi database không trả lời."""
+        res = system_status(db, settings.cache_dir, datetime.now())
+        if res["status"] == "down":
+            response.status_code = 503
+        return res
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
