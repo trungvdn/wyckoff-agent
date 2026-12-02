@@ -165,10 +165,10 @@ Các con số trong tài liệu là mục tiêu đề xuất để thảo luận
 
 | Xong | Công việc | Mức độ | Kết quả cần có |
 | --- | --- | --- | --- |
-| ☐ | Bật xác thực hai lớp bắt buộc cho admin (`WYCKOFF_MFA_ENFORCE=1`), khóa ở Key Vault, không còn bí mật trong file | Must-have | Kiểm tra cấu hình VM đạt |
+| ☑ 02/12/2026 | Bật xác thực hai lớp bắt buộc cho admin (`WYCKOFF_MFA_ENFORCE=1`), khóa ở Key Vault, không còn bí mật trong file | Must-have | Kiểm tra cấu hình VM đạt |
 | ☐ | Sao lưu Postgres tự động và diễn tập khôi phục một lần | Must-have | Biên bản khôi phục, thời gian khôi phục đo được |
-| ☐ | Rà bảo mật ứng dụng: phân quyền `for_user`, giới hạn tần suất, mã hóa token người dùng | Must-have | Danh sách lỗi đã sửa, không còn lỗi mức cao |
-| ☐ | Trang trạng thái và quy trình xử lý sự cố (ai trực, báo người dùng thế nào) | Must-have | Runbook một trang |
+| ☑ 02/12/2026 | Rà bảo mật ứng dụng: phân quyền `for_user`, giới hạn tần suất, mã hóa token người dùng | Must-have | Danh sách lỗi đã sửa, không còn lỗi mức cao |
+| ☑ 02/12/2026 | Trang trạng thái và quy trình xử lý sự cố (ai trực, báo người dùng thế nào) | Must-have | Runbook một trang |
 | ☐ | Kiểm thử chịu tải trang Bảng giá, Đầu tư giả lập, job khớp lệnh sau phiên với 300 người đồng thời | Must-have | Thời gian phản hồi p95 và giới hạn đã biết |
 | ☐ | Kiểm thử xâm nhập bởi bên thứ ba | Nice-to-have | Báo cáo độc lập để công bố khi ra mắt chính thức |
 | ☐ | Chứng nhận ISO 27001 | Not needed / Future | Xét khi làm việc với doanh nghiệp hoặc đối tác lớn |
