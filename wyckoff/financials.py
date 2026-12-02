@@ -302,6 +302,7 @@ def _income(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
             waterfall = [{"key": k, "label": lb, "value": v, "per100": round(v / rev * 100, 1), "kind": kind}
                          for k, lb, v, kind in steps if kind == "total" or v != 0]
     last = series[-1] if series else {}
+    costs = _cost_mix(b, latest) if latest else None
     ago = ctx.year_ago(latest) if latest else None
     rev_ago = b.get(IS, ago, *REVENUE) if ago else None
     np_ago = b.get(IS, ago, *NET_PROFIT) if ago else None
@@ -311,7 +312,33 @@ def _income(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
             "gross_margin_year_ago": _pct(b.get(IS, ago, "IS_GROSS_PROFIT"), rev_ago) if ago else None,
             "net_margin_year_ago": _pct(np_ago, rev_ago)}
     return {"period": latest, "label": period_label(latest) if latest else None, "waterfall": waterfall,
-            "series": series, "kpis": kpis, "insight": income_insight(kpis)}
+            "series": series, "kpis": kpis, "costs": costs, "insight": income_insight(kpis)}
+
+
+COST_PARTS = (("selling", "Chi phí bán hàng", "IS_SELLING_EXPENSES"),
+              ("admin", "Chi phí quản lý doanh nghiệp", "IS_GENERAL_AND_ADMINISTRATIVE_EXPENSES"),
+              ("financial", "Chi phí tài chính", "IS_FINANCIAL_EXPENSES"),
+              ("tax", "Thuế TNDN", "IS_CORPORATE_INCOME_TAX_EXPENSES"))
+
+
+def _cost_mix(b: _Book, period: str) -> dict[str, Any] | None:
+    """Các khoản chi phí sau lợi nhuận gộp của một kỳ (chi phí bán hàng, quản lý, chi phí tài chính, thuế TNDN), mỗi
+    khoản tính bằng đồng (số dương) và % doanh thu thuần. Khoản không có hoặc là số hoàn nhập (dấu dương) thì bỏ;
+    chi phí tài chính lấy riêng phần chi, không trừ doanh thu tài chính."""
+    rev = b.get(IS, period, *REVENUE)
+    if not rev or rev <= 0:
+        return None
+    parts = []
+    for key, label, item in COST_PARTS:
+        v = b.get(IS, period, item)
+        if v is None or v >= 0:   # chi phí ghi số âm; dương là hoàn nhập, không phải chi phí của kỳ
+            continue
+        parts.append({"key": key, "label": label, "value": -v, "pct_revenue": _pct(-v, rev)})
+    if not parts:
+        return None
+    total = sum(p["value"] for p in parts)
+    return {"period": period, "label": period_label(period), "parts": parts, "total": total,
+            "total_pct_revenue": _pct(total, rev)}
 
 
 MARGIN_FLAT_PP = 0.5   # biên gộp đổi dưới 0,5 điểm % so với cùng kỳ thì coi là "gần như giữ nguyên" trong Nhận xét nhanh
@@ -372,6 +399,33 @@ ASSET_PARTS = [  # (khóa, nhãn, mã dòng, nhóm)
 ]
 
 
+# Mốc tham khảo chung cho nhãn mô tả ở thẻ chỉ số tab Cân đối kế toán; mốc hợp lý khác nhau theo ngành nên nhãn chỉ mô
+# tả mức, không đánh giá tốt xấu.
+LEVERAGE_LOW_BELOW = 1.0    # nợ phải trả / vốn chủ dưới mốc này: Thấp
+LEVERAGE_HIGH_ABOVE = 2.0   # trên mốc này: Cao; từ LOW tới HIGH (gồm hai đầu): Trung bình
+CURRENT_COVERED_MIN = 1.0   # thanh toán hiện hành từ mốc này: tài sản ngắn hạn đủ phủ nợ ngắn hạn
+
+
+def leverage_level(ratio: float | None, equity: int | None) -> dict[str, str] | None:
+    """Nhãn mức nợ phải trả trên vốn chủ (low / mid / high); vốn chủ âm hoặc bằng 0 thì tỷ lệ không có nghĩa -> None."""
+    if ratio is None or equity is None or equity <= 0:
+        return None
+    if ratio < LEVERAGE_LOW_BELOW:
+        return {"level": "low", "text": "Thấp • Nợ ít hơn vốn chủ"}
+    if ratio <= LEVERAGE_HIGH_ABOVE:
+        return {"level": "mid", "text": f"Trung bình • Nợ {vn_g(LEVERAGE_LOW_BELOW)}–{vn_g(LEVERAGE_HIGH_ABOVE)} lần vốn chủ"}
+    return {"level": "high", "text": f"Cao • Nợ trên {vn_g(LEVERAGE_HIGH_ABOVE)} lần vốn chủ"}
+
+
+def liquidity_level(ratio: float | None) -> dict[str, str] | None:
+    """Nhãn thanh toán hiện hành (covered / short), cùng mốc với dấu hiệu `current_ratio` ở tab Sức khỏe."""
+    if ratio is None:
+        return None
+    if ratio >= CURRENT_COVERED_MIN:
+        return {"level": "covered", "text": "Tài sản ngắn hạn đủ phủ nợ ngắn hạn"}
+    return {"level": "short", "text": "Tài sản ngắn hạn ít hơn nợ ngắn hạn"}
+
+
 def _balance(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
     b = ctx.b
     latest = periods[-1] if periods else None
@@ -382,16 +436,17 @@ def _balance(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
             return [], [], None
         short, long_ = b.get(BS, p, "BS_SHORT_TERM_ASSETS"), b.get(BS, p, "BS_LONG_TERM_ASSETS")
         assets: list[tuple[str, str, int]] = []
-        used = {"short": 0, "long": 0}
-        for key, label, item_id, group in ASSET_PARTS:
-            v = b.get(BS, p, item_id)
-            if v:
-                assets.append((key, label, v))
-                used[group] += v
-        if short is not None:
-            assets.append(("other_short", "Tài sản ngắn hạn khác", short - used["short"]))
-        if long_ is not None:
-            assets.append(("other_long", "Tài sản dài hạn khác", long_ - used["long"]))
+        # Ngắn hạn trước, dài hạn sau; mỗi nhóm có phần "khác" ở cuối nhóm (cột chồng đọc từ trên xuống theo kỳ hạn)
+        for group, total_g, other_key, other_label in (("short", short, "other_short", "Tài sản ngắn hạn khác"),
+                                                       ("long", long_, "other_long", "Tài sản dài hạn khác")):
+            used = 0
+            for key, label, item_id, g in ASSET_PARTS:
+                v = b.get(BS, p, item_id) if g == group else None
+                if v:
+                    assets.append((key, label, v))
+                    used += v
+            if total_g is not None:
+                assets.append((other_key, other_label, total_g - used))
         if short is None or long_ is None:   # thiếu nhóm: phần còn lại của tổng
             assets.append(("other", "Tài sản khác", total - sum(v for _, _, v in assets)))
         st, lt = b.get(BS, p, "BS_SHORT_TERM_LIABILITIES"), b.get(BS, p, "BS_LONG_TERM_LIABILITIES")
@@ -406,15 +461,46 @@ def _balance(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
         total = b.get(BS, p, "BS_TOTAL_ASSETS")
         liab = b.get(BS, p, "BS_TOTAL_LIABILITIES")
         eq = b.get(BS, p, *EQUITY)
+        sa, sl = b.get(BS, p, "BS_SHORT_TERM_ASSETS"), b.get(BS, p, "BS_SHORT_TERM_LIABILITIES")
         series.append({"period": p, "label": period_label(p), "total_assets": total, "liabilities": liab, "equity": eq,
-                       "liabilities_to_equity": _ratio(liab, eq),
-                       "current_ratio": _ratio(b.get(BS, p, "BS_SHORT_TERM_ASSETS"),
-                                               b.get(BS, p, "BS_SHORT_TERM_LIABILITIES"))})
+                       "liabilities_to_equity": _ratio(liab, eq), "short_assets": sa, "short_liabilities": sl,
+                       "current_ratio": _ratio(sa, sl)})
     assets, sources, total = parts(latest) if latest else ([], [], None)
+    last = series[-1] if series else {}
+    ago = ctx.year_ago(latest) if latest else None
+    ta_ago = b.get(BS, ago, "BS_TOTAL_ASSETS") if ago else None
+    eq_ago = b.get(BS, ago, *EQUITY) if ago else None
+    kpis = {"total_assets": last.get("total_assets"), "total_assets_year_ago": ta_ago,
+            "total_assets_yoy": _growth(last.get("total_assets"), ta_ago),
+            "equity": last.get("equity"), "equity_year_ago": eq_ago, "equity_yoy": _growth(last.get("equity"), eq_ago),
+            "liabilities_to_equity": last.get("liabilities_to_equity"), "current_ratio": last.get("current_ratio"),
+            "leverage": leverage_level(last.get("liabilities_to_equity"), last.get("equity")),
+            "liquidity": liquidity_level(last.get("current_ratio"))}
     return {"period": latest, "label": period_label(latest) if latest else None, "total": total,
-            "assets": assets, "sources": sources, "series": series,
+            "assets": assets, "sources": sources, "series": series, "kpis": kpis,
+            "changes": _balance_changes(parts, latest, ago) if latest and ago else None,
             "history": [{"period": p, "label": period_label(p), "assets": a, "sources": s}
                         for p in periods for a, s, _ in [parts(p)] if a]}
+
+
+def _balance_changes(parts: Any, period: str, base: str) -> dict[str, Any] | None:
+    """Từng khoản tài sản, nguồn vốn của `period` thay đổi bao nhiêu đồng so với `base` (cùng kỳ năm trước). Khoản chỉ có
+    ở một kỳ tính kỳ kia bằng 0. Tổng thay đổi của tài sản bằng tổng thay đổi của nguồn vốn khi hai kỳ đều cân."""
+    a_now, s_now, t_now = parts(period)
+    a_base, s_base, t_base = parts(base)
+    if not t_now or not t_base:
+        return None
+
+    def diff(now: list[dict[str, Any]], before: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        old = {x["key"]: x for x in before}
+        keys = [x["key"] for x in now] + [k for k in old if k not in {x["key"] for x in now}]
+        cur = {x["key"]: x for x in now}
+        return [{"key": k, "label": (cur.get(k) or old[k])["label"], "value": cur[k]["value"] if k in cur else 0,
+                 "base": old[k]["value"] if k in old else 0,
+                 "change": (cur[k]["value"] if k in cur else 0) - (old[k]["value"] if k in old else 0)} for k in keys]
+
+    return {"period": period, "label": period_label(period), "base_period": base, "base_label": period_label(base),
+            "assets": diff(a_now, a_base), "sources": diff(s_now, s_base), "total_change": t_now - t_base}
 
 
 def _cashflow(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
@@ -438,19 +524,145 @@ def _cashflow(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
         cfo = b.get(CF, p, "CF_NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES")
         cfi = b.get(CF, p, "CF_NET_CASH_FLOWS_FROM_INVESTING_ACTIVITIES")
         np_ = b.get(IS, p, *NET_PROFIT)
+        cfo_t, np_t = ctx.flow(CF, p, CFO), ctx.flow(IS, p, *NET_PROFIT)
         series.append({"period": p, "label": period_label(p), "net_profit": np_, "operating": cfo, "investing": cfi,
                        "financing": b.get(CF, p, "CF_NET_CASH_FLOWS_FROM_FINANCING_ACTIVITIES"),
-                       "after_investing": cfo + cfi if cfo is not None and cfi is not None else None})
-    cfo_ttm = ctx.flow(CF, latest, "CF_NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES") if latest else None
+                       "after_investing": cfo + cfi if cfo is not None and cfi is not None else None,
+                       "cfo_to_profit_ttm": _ratio(cfo_t, np_t) if np_t and np_t > 0 else None})
+    cfo_ttm = ctx.flow(CF, latest, CFO) if latest else None
     np_ttm = ctx.flow(IS, latest, *NET_PROFIT) if latest else None
+    cfi_ttm = ctx.flow(CF, latest, CFI) if latest else None
+    cff_ttm = ctx.flow(CF, latest, CFF) if latest else None
+    ago = ctx.year_ago(latest) if latest else None
+    cfo_ago = ctx.flow(CF, ago, CFO) if ago else None
+    ratio = _ratio(cfo_ttm, np_ttm) if np_ttm and np_ttm > 0 else None
+    after = cfo_ttm + cfi_ttm if cfo_ttm is not None and cfi_ttm is not None else None
+    kpis = {"cfo_ttm": cfo_ttm, "cfo_ttm_year_ago": cfo_ago, "cfo_ttm_yoy": _growth(cfo_ttm, cfo_ago),
+            "net_profit_ttm": np_ttm, "cfo_to_profit": ratio, "conversion": conversion_level(ratio, np_ttm),
+            "after_investing_ttm": after, "investing_ttm": cfi_ttm, "financing_ttm": cff_ttm}
+    pattern = cash_pattern(cfo_ttm, cfi_ttm, cff_ttm)
     return {"period": latest, "label": period_label(latest) if latest else None, "bridge": bridge, "series": series,
-            "cfo_ttm": cfo_ttm, "net_profit_ttm": np_ttm, "cfo_to_profit": _ratio(cfo_ttm, np_ttm) if np_ttm and np_ttm > 0 else None}
+            "cfo_ttm": cfo_ttm, "net_profit_ttm": np_ttm, "cfo_to_profit": ratio, "kpis": kpis, "pattern": pattern,
+            "insight": cash_insight(kpis, pattern),
+            "lessons": CASH_LESSONS}
+
+
+CFO = "CF_NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES"
+CFI = "CF_NET_CASH_FLOWS_FROM_INVESTING_ACTIVITIES"
+CFF = "CF_NET_CASH_FLOWS_FROM_FINANCING_ACTIVITIES"
+
+CASH_LESSONS = {"4-1": "Bài 4.1 Ba dòng tiền", "4-2": "Bài 4.2 Lợi nhuận so với dòng tiền", "4-3": "Bài 4.3 Dòng tiền tự do"}
+
+# Mẫu hình dấu của ba dòng tiền 12 tháng (kinh doanh, đầu tư, tài chính), bài 4.1. Chỉ mô tả tiền đi đâu, không đánh giá.
+CASH_PATTERNS = {
+    "+--": ("Kinh doanh mang tiền về, đầu tư và tài chính chi ra",
+            "Tiền vào từ kinh doanh; tiền ra cho đầu tư và cho hoạt động tài chính (trả nợ, chia cổ tức)."),
+    "+-+": ("Kinh doanh và vốn bên ngoài mang tiền về, đầu tư chi ra",
+            "Tiền vào từ kinh doanh và từ vay thêm hoặc huy động vốn; tiền ra cho đầu tư."),
+    "++-": ("Kinh doanh và đầu tư mang tiền về, tài chính chi ra",
+            "Tiền vào từ kinh doanh và từ bán tài sản hoặc thu hồi đầu tư; tiền ra để trả nợ hoặc chia cổ tức."),
+    "+++": ("Cả ba dòng đều mang tiền về",
+            "Kinh doanh, đầu tư (bán tài sản, thu hồi đầu tư) và tài chính (vay thêm, huy động vốn) cùng đưa tiền vào."),
+    "--+": ("Chỉ vốn bên ngoài mang tiền về",
+            "Kinh doanh và đầu tư cùng chi ra; tiền vào từ vay thêm hoặc huy động vốn."),
+    "-++": ("Kinh doanh chi ra, đầu tư và vốn bên ngoài mang tiền về",
+            "Kinh doanh chi ra nhiều hơn thu vào; tiền vào từ bán tài sản, thu hồi đầu tư và từ vay thêm hoặc huy động vốn."),
+    "-+-": ("Chỉ đầu tư mang tiền về",
+            "Kinh doanh chi ra nhiều hơn thu vào, tài chính cũng chi ra (trả nợ, chia cổ tức); tiền vào từ bán tài sản hoặc thu hồi đầu tư."),
+    "---": ("Cả ba dòng đều chi ra", "Kinh doanh, đầu tư và tài chính cùng chi ra: doanh nghiệp đang dùng tiền mặt sẵn có."),
+}
+
+
+def cash_pattern(cfo: int | None, cfi: int | None, cff: int | None) -> dict[str, Any] | None:
+    """Mẫu hình dấu ba dòng tiền 12 tháng (số bằng 0 tính là dương); thiếu một dòng -> None."""
+    if cfo is None or cfi is None or cff is None:
+        return None
+    code = "".join("+" if v >= 0 else "-" for v in (cfo, cfi, cff))
+    title, text = CASH_PATTERNS[code]
+    return {"code": code, "title": title, "text": text, "lesson": "4-1", "lesson_label": CASH_LESSONS["4-1"],
+            "flows": [{"key": "operating", "label": "Kinh doanh", "value": cfo},
+                      {"key": "investing", "label": "Đầu tư", "value": cfi},
+                      {"key": "financing", "label": "Tài chính", "value": cff}]}
+
+
+def conversion_level(ratio: float | None, profit: int | None) -> dict[str, str] | None:
+    """Nhãn tiền kinh doanh / lợi nhuận 12 tháng; mốc dưới cùng với dấu hiệu `cfo_vs_profit` ở tab Sức khỏe. Lợi nhuận
+    không dương thì tỷ lệ không có nghĩa -> None."""
+    if ratio is None or profit is None or profit <= 0:
+        return None
+    if ratio >= 1:
+        return {"level": "cash", "text": "Lợi nhuận đã về thành tiền"}
+    if ratio >= CFO_TO_PROFIT_MIN:
+        return {"level": "partial", "text": "Một phần lợi nhuận chưa thu thành tiền"}
+    return {"level": "low", "text": "Tiền thu về thấp hơn nhiều so với lợi nhuận"}
+
+
+def cash_insight(k: dict[str, Any], pattern: dict[str, Any] | None) -> dict[str, str] | None:
+    """Nhận xét nhanh tab Lưu chuyển tiền tệ: một câu theo mẫu về 12 tháng gần nhất, kèm bài học phù hợp nhất."""
+    cfo, np_, ratio, after = k.get("cfo_ttm"), k.get("net_profit_ttm"), k.get("cfo_to_profit"), k.get("after_investing_ttm")
+    if cfo is None or np_ is None:
+        return None
+    ty = lambda v: f"{vn_num(v / 1e9, 1)} tỷ đồng"   # noqa: E731
+    head = f"12 tháng gần nhất, tiền thu từ kinh doanh {'dương' if cfo >= 0 else 'âm'} {ty(abs(cfo))}"
+    if ratio is not None:
+        head += f", bằng {vn_num(ratio)} lần lợi nhuận sau thuế"
+    elif np_ <= 0:
+        head += f" trong khi lợi nhuận sau thuế {'bằng 0' if np_ == 0 else f'âm {ty(-np_)}'}"
+    tail = ""
+    if after is not None:
+        tail = (f"; sau khi chi đầu tư còn dư {ty(after)}" if after >= 0 else f"; sau khi chi đầu tư còn thiếu {ty(-after)}")
+    if ratio is not None and ratio < 1:
+        lesson = "4-2"
+    elif after is not None and after < 0:
+        lesson = "4-3"
+    else:
+        lesson = "4-1" if pattern else "4-2"
+    return {"text": head + tail + ".", "lesson": lesson, "lesson_label": CASH_LESSONS[lesson]}
 
 
 # Dấu hiệu cần đọc kỹ (bài 6.2 khóa Phân tích cơ bản). Ngưỡng là mốc tham khảo để mô tả, không phải đánh giá doanh nghiệp.
 RECEIVABLE_GAP_PCT = 10.0   # phải thu, tồn kho tăng nhanh hơn doanh thu quá chừng này (điểm %) so cùng kỳ
 CFO_TO_PROFIT_MIN = 0.5     # tiền thu từ kinh doanh dưới một nửa lợi nhuận (12 tháng)
 MARGIN_DOWN_PERIODS = 3     # biên gộp giảm liên tiếp chừng này kỳ
+
+
+# Giải thích khi mở từng dấu hiệu: dấu hiệu nói gì, đọc thêm mục nào ở thuyết minh báo cáo tài chính (bài 6.2).
+# Chỉ mô tả và đặt câu hỏi, không kết luận về doanh nghiệp.
+SIGNAL_LESSONS = {"3-2": "Bài 3.2 Hàng tồn kho và khoản phải thu", "4-2": "Bài 4.2 Lợi nhuận so với dòng tiền",
+                  "2-3": "Bài 2.3 Chi phí và lợi nhuận ròng", "2-2": "Bài 2.2 Giá vốn và biên lợi nhuận gộp",
+                  "3-4": "Bài 3.4 Khả năng thanh toán", "5-1": "Bài 5.1 ROE và ROA"}
+SIGNAL_NOTES: dict[str, dict[str, str]] = {
+    "receivables_vs_revenue": {
+        "meaning": "Doanh nghiệp ghi nhận doanh thu nhưng tiền chưa về: có thể do bán chịu nhiều hơn, khách trả chậm hơn, "
+                   "hoặc doanh thu ghi nhận sớm hơn lúc thu được tiền.",
+        "check": "Thuyết minh Phải thu ngắn hạn của khách hàng: khách hàng lớn, phải thu bên liên quan, tuổi nợ và dự phòng "
+                 "phải thu khó đòi."},
+    "inventory_vs_revenue": {
+        "meaning": "Hàng làm ra hoặc mua về nhiều hơn tốc độ bán: có thể là chuẩn bị cho mùa bán hàng, cũng có thể là hàng "
+                   "bán chậm, giữ vốn lâu hơn.",
+        "check": "Thuyết minh Hàng tồn kho: cơ cấu nguyên liệu, thành phẩm, hàng hóa; dự phòng giảm giá hàng tồn kho; giải "
+                 "trình của doanh nghiệp về kế hoạch bán hàng."},
+    "cfo_vs_profit": {
+        "meaning": "Lợi nhuận trên sổ sách chưa thành tiền: tiền đang nằm ở phải thu, tồn kho, hoặc lợi nhuận có phần không "
+                   "bằng tiền.",
+        "check": "Báo cáo lưu chuyển tiền tệ phần điều chỉnh: biến động phải thu, tồn kho, phải trả; thuyết minh các khoản "
+                 "lãi không bằng tiền (lãi đánh giá lại, lãi từ công ty liên kết)."},
+    "loss": {
+        "meaning": "Tổng 12 tháng gần nhất doanh nghiệp làm ăn lỗ: cần biết lỗ đến từ hoạt động chính hay từ khoản bất "
+                   "thường, chi phí một lần.",
+        "check": "Báo cáo kết quả kinh doanh theo quý, thuyết minh chi phí tài chính, thu nhập và chi phí khác, giải trình "
+                 "biến động lợi nhuận của doanh nghiệp."},
+    "margin_down": {
+        "meaning": "Mỗi 100 đồng doanh thu còn lại ít lãi gộp hơn: giá vốn tăng nhanh hơn giá bán, hoặc cơ cấu sản phẩm "
+                   "chuyển sang hàng biên thấp.",
+        "check": "Thuyết minh Giá vốn hàng bán và doanh thu theo bộ phận, mặt hàng; giải trình của doanh nghiệp về giá "
+                 "nguyên liệu và giá bán."},
+    "current_ratio": {
+        "meaning": "Tài sản có thể đổi ra tiền trong 12 tháng ít hơn nợ đến hạn trong 12 tháng: doanh nghiệp cần vay mới, "
+                   "đảo nợ hoặc thu tiền nhanh để trả.",
+        "check": "Thuyết minh Vay và nợ thuê tài chính ngắn hạn (kỳ hạn, chủ nợ), hạn mức tín dụng còn lại, các khoản nợ "
+                 "dài hạn đến hạn trả."},
+}
 
 
 def _signals(ctx: _Ctx, periods: list[str], income: dict[str, Any], cash: dict[str, Any]) -> list[dict[str, Any]]:
@@ -462,7 +674,8 @@ def _signals(ctx: _Ctx, periods: list[str], income: dict[str, Any], cash: dict[s
 
     def add(key: str, label: str, flagged: bool | None, metrics: list[dict[str, Any]], rule: str, lesson: str) -> None:
         out.append({"key": key, "label": label, "status": "na" if flagged is None else ("flag" if flagged else "ok"),
-                    "metrics": metrics, "rule": rule, "lesson": lesson})
+                    "metrics": metrics, "rule": rule, "lesson": lesson, "lesson_label": SIGNAL_LESSONS[lesson],
+                    **SIGNAL_NOTES[key]})
 
     if latest is None:
         return out
@@ -499,7 +712,8 @@ def _signals(ctx: _Ctx, periods: list[str], income: dict[str, Any], cash: dict[s
 
 
 def _health(ctx: _Ctx, periods: list[str]) -> list[dict[str, Any]]:
-    """ROE, ROA theo lợi nhuận 12 tháng chia vốn, tài sản bình quân đầu và cuối 12 tháng."""
+    """ROE, ROA theo lợi nhuận 12 tháng chia vốn, tài sản bình quân đầu và cuối 12 tháng; hệ số thanh toán cuối kỳ:
+    hiện hành = tài sản ngắn hạn / nợ ngắn hạn, nhanh = (tài sản ngắn hạn − hàng tồn kho) / nợ ngắn hạn."""
     b = ctx.b
     out = []
     for p in periods:
@@ -510,8 +724,16 @@ def _health(ctx: _Ctx, periods: list[str]) -> list[dict[str, Any]]:
         ta = [x for x in (b.get(BS, p, "BS_TOTAL_ASSETS"), b.get(BS, prev, "BS_TOTAL_ASSETS")) if x is not None]
         out.append({"period": p, "label": period_label(p),
                     "roe": _pct(np_parent, sum(eq) / len(eq)) if eq and ctx.parent_equity(p) is not None else None,
-                    "roa": _pct(np_all, sum(ta) / len(ta)) if ta and b.get(BS, p, "BS_TOTAL_ASSETS") is not None else None})
+                    "roa": _pct(np_all, sum(ta) / len(ta)) if ta and b.get(BS, p, "BS_TOTAL_ASSETS") is not None else None,
+                    **_liquidity(b, p)})
     return out
+
+
+def _liquidity(b: _Book, p: str) -> dict[str, float | None]:
+    short, liab = b.get(BS, p, "BS_SHORT_TERM_ASSETS"), b.get(BS, p, "BS_SHORT_TERM_LIABILITIES")
+    inv = b.get(BS, p, "BS_INVENTORIES")
+    return {"current_ratio": _ratio(short, liab),
+            "quick_ratio": _ratio(short - (inv or 0), liab) if short is not None else None}
 
 
 def _table(book: _Book, statement: str, periods: list[str]) -> list[dict[str, Any]]:
@@ -588,7 +810,7 @@ def financial_view(report: Report | None, annual: bool = False) -> dict[str, Any
     ratios = _health(ctx, periods)
     return {**base, "periods": [{"period": p, "label": period_label(p)} for p in periods],
             "income": income, "balance": _balance(ctx, periods), "cashflow": cash,
-            "ratios": ratios, "signals": signals, "overview": _overview(ctx, periods, signals, ratios),
+            "ratios": ratios, "signals": signals, "health_lessons": SIGNAL_LESSONS, "overview": _overview(ctx, periods, signals, ratios),
             "tables": {s: _table(book, s, periods) for s in STATEMENTS}}
 
 
@@ -638,13 +860,16 @@ def _demo_period(rev_ty: float, gm: float, cash_begin: int, equity: int, k: int)
     cff = -int(npat * 0.3)
     end = cash_begin + cfo + cfi + cff
     equity_end = equity + npat - int(npat * 0.3)
-    receivable, inventory = int(rev * 0.55), int(rev * 0.8)
+    # Phải thu tăng nhanh hơn doanh thu ở các quý gần nhất (để DEMO có dấu hiệu bài 6.2), tồn kho tăng chậm hơn
+    receivable = int(rev * (0.5 + 0.015 * max(0, k - 8)))
+    inventory = int(rev * (0.82 - 0.004 * max(0, k - 8)))
     short = end + receivable + inventory + int(rev * 0.1)
     fixed = int(rev * 2.2)
     long_ = fixed + int(rev * 0.4)
     total = short + long_
-    st_liab = int(short / 1.35)
-    lt_liab = total - st_liab - equity_end
+    # Nợ dài hạn tối thiểu 5% doanh thu (không âm khi vốn chủ lớn), nợ ngắn hạn là phần còn lại của nợ phải trả
+    lt_liab = max(total - int(short / 1.35) - equity_end, int(rev * 0.05))
+    st_liab = total - equity_end - lt_liab
     v = {"IS_NET_REVENUE": rev, "IS_COST_OF_GOODS_SOLD": cogs, "IS_GROSS_PROFIT": gross, "IS_FINANCIAL_INCOME": fin_inc,
          "IS_FINANCIAL_EXPENSES": fin_exp, "IS_SELLING_EXPENSES": selling, "IS_GENERAL_AND_ADMINISTRATIVE_EXPENSES": admin,
          "IS_OPERATING_PROFIT": op, "IS_OTHER_PROFIT": other, "IS_PROFIT_BEFORE_TAX": pbt,

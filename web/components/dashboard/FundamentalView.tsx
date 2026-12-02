@@ -122,7 +122,7 @@ function FinancialBody({ symbol, tab, data, error, stale }: {
   }
   const d = data as Required<Financials>;
   return (
-    <div aria-busy={stale} className={cx("flex flex-col gap-4 transition-opacity duration-150", stale && "opacity-60")}>
+    <div aria-busy={stale} className={cx("flex flex-col gap-4 pb-20 transition-opacity duration-150", stale && "opacity-60")}>
       {tab === "ket-qua-kinh-doanh" && <IncomePanel d={d} />}
       {tab === "can-doi-ke-toan" && <BalancePanel key={`${symbol}-${d.mode}`} d={d} />}
       {tab === "luu-chuyen-tien-te" && <CashflowPanel d={d} />}

@@ -1,6 +1,7 @@
 """Báo cáo tài chính cho trang Phân tích cơ bản (docs/financials.md): đọc bảng vnstock, lưu Postgres, số đo, route."""
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime
 
 import pandas as pd
@@ -10,8 +11,8 @@ from fastapi.testclient import TestClient
 from wyckoff.data.fhsc_financials import read_report, sync
 from wyckoff.data.fhsc_fundamentals import Caller, FatalSourceError
 from wyckoff.financials import (
-    DEMO_SYMBOL, FinancialStore, Item, Report, book_value, demo_items, demo_report, financial_view, income_insight, parse_frame,
-    parse_period, period_label,
+    DEMO_SYMBOL, FinancialStore, Item, Report, book_value, cash_pattern, conversion_level, demo_items, demo_report, financial_view,
+    income_insight, leverage_level, liquidity_level, parse_frame, parse_period, period_label,
 )
 from wyckoff.web.app import Settings, create_app
 
@@ -110,6 +111,150 @@ def test_chi_so_cung_ky_va_nhan_xet_nhanh_demo():
     assert ins["text"] == ("Doanh thu tăng +14,75% so với cùng kỳ nhưng lợi nhuận sau thuế giảm -1,21%; "
                            "biên lợi nhuận gộp thu hẹp từ 19,00% xuống 17,40%.")
     assert ins["lesson"] == "2-2"
+
+
+def test_co_cau_chi_phi_sau_loi_nhuan_gop():
+    v = financial_view(demo_report())
+    c = v["income"]["costs"]
+    vals = {i.item_id: i.value for i in demo_items() if i.statement == "income_statement" and i.period == c["period"]}
+    rev = vals["IS_NET_REVENUE"]
+    assert c["period"] == v["income"]["period"] and [p["key"] for p in c["parts"]] == ["selling", "admin", "financial", "tax"]
+    by = {p["key"]: p for p in c["parts"]}
+    assert by["financial"]["value"] == -vals["IS_FINANCIAL_EXPENSES"]       # chỉ phần chi, không trừ doanh thu tài chính
+    assert by["tax"]["value"] == -vals["IS_CORPORATE_INCOME_TAX_EXPENSES"]
+    assert all(isinstance(p["value"], int) and p["value"] > 0 for p in c["parts"])
+    assert c["total"] == sum(p["value"] for p in c["parts"])
+    assert c["total_pct_revenue"] == round(c["total"] / rev * 100, 2)
+    assert by["selling"]["pct_revenue"] == round(by["selling"]["value"] / rev * 100, 2)
+    # Khoản dương (hoàn nhập) bị bỏ; thiếu doanh thu thì không có cơ cấu
+    items = [i if i.item_id != "IS_CORPORATE_INCOME_TAX_EXPENSES" else replace(i, value=5) for i in demo_items()]
+    r = demo_report()
+    no_tax = financial_view(Report(r.symbol, r.template, r.taxonomy, r.fetched_at, tuple(items)))["income"]["costs"]
+    assert "tax" not in {p["key"] for p in no_tax["parts"]}
+    no_rev = [i for i in demo_items() if i.item_id not in ("IS_NET_REVENUE", "IS_REVENUE")]
+    assert financial_view(Report(r.symbol, r.template, r.taxonomy, r.fetched_at, tuple(no_rev)))["income"]["costs"] is None
+
+
+def _with(change: dict[tuple[str, str], int]):
+    """View của DEMO sau khi thay giá trị một số khoản mục (kỳ, mã dòng) -> giá trị."""
+    r = demo_report()
+    items = [replace(i, value=change[(i.period, i.item_id)]) if (i.period, i.item_id) in change else i for i in demo_items()]
+    return financial_view(Report(r.symbol, r.template, r.taxonomy, r.fetched_at, tuple(items)))
+
+
+def test_dau_hieu_phai_thu_ton_kho_doc_dung_khoan_muc():
+    """Phải thu đọc khoản phải thu ngắn hạn, tồn kho đọc hàng tồn kho: đổi một khoản thì chỉ số đó đổi, hai số kia giữ."""
+    def metrics(v):
+        sig = {s["key"]: s for s in v["signals"]}
+        return (sig["receivables_vs_revenue"]["metrics"][0]["value"], sig["inventory_vs_revenue"]["metrics"][0]["value"],
+                sig["receivables_vs_revenue"]["metrics"][1]["value"])
+    base = metrics(financial_view(demo_report()))
+    assert len(set(base)) == 3                     # DEMO: phải thu, tồn kho, doanh thu tăng khác nhau
+    ago = {i.item_id: i.value for i in demo_items() if i.period == "2025-Q3"}
+    rec = metrics(_with({("2026-Q3", "BS_SHORT_TERM_RECEIVABLES"): ago["BS_SHORT_TERM_RECEIVABLES"] * 2}))
+    assert rec[0] == 100.0 and rec[1:] == base[1:]
+    inv = metrics(_with({("2026-Q3", "BS_INVENTORIES"): ago["BS_INVENTORIES"]}))
+    assert inv[1] == 0.0 and (inv[0], inv[2]) == (base[0], base[2])
+
+
+def test_dau_hieu_co_giai_thich_va_bai_hoc():
+    for s in financial_view(demo_report())["signals"]:
+        assert s["meaning"] and s["check"] and s["lesson_label"].startswith(f"Bài {s['lesson'].replace('-', '.')} ")
+    sig = {s["key"]: s["status"] for s in financial_view(demo_report())["signals"]}
+    assert sig["receivables_vs_revenue"] == "flag" and sig["inventory_vs_revenue"] == "ok"
+
+
+def test_he_so_thanh_toan_hien_hanh_va_nhanh():
+    v = financial_view(demo_report())
+    last = v["ratios"][-1]
+    bs = {i.item_id: i.value for i in demo_items() if i.period == last["period"]}
+    liab = bs["BS_SHORT_TERM_LIABILITIES"]
+    assert last["current_ratio"] == round(bs["BS_SHORT_TERM_ASSETS"] / liab, 2) == v["overview"]["current_ratio"]
+    assert last["quick_ratio"] == round((bs["BS_SHORT_TERM_ASSETS"] - bs["BS_INVENTORIES"]) / liab, 2)
+    assert last["quick_ratio"] < last["current_ratio"]
+    # Thiếu hàng tồn kho thì hệ số nhanh bằng hệ số hiện hành; thiếu nợ ngắn hạn thì không tính
+    r = demo_report()
+    no_inv = [i for i in demo_items() if i.item_id != "BS_INVENTORIES"]
+    q = financial_view(Report(r.symbol, r.template, r.taxonomy, r.fetched_at, tuple(no_inv)))["ratios"][-1]
+    assert q["quick_ratio"] == q["current_ratio"]
+    no_liab = [i for i in demo_items() if i.item_id != "BS_SHORT_TERM_LIABILITIES"]
+    q = financial_view(Report(r.symbol, r.template, r.taxonomy, r.fetched_at, tuple(no_liab)))["ratios"][-1]
+    assert q["quick_ratio"] is None and q["current_ratio"] is None
+
+
+def test_can_doi_thu_tu_khuc_va_so_cung_ky():
+    v = financial_view(demo_report())
+    bal = v["balance"]
+    keys = [a["key"] for a in bal["assets"]]
+    short = {"cash", "investments", "receivables", "inventory", "other_short"}
+    # Ngắn hạn liền nhau ở đầu, "khác" cuối mỗi nhóm
+    assert all(k in short for k in keys[:keys.index("other_short") + 1]) and keys.index("fixed") > keys.index("other_short")
+    assert keys[-1] in ("other_long", "other")
+    k = bal["kpis"]
+    s = bal["series"]
+    assert k["total_assets"] == s[-1]["total_assets"] and k["total_assets_year_ago"] == s[-5]["total_assets"]
+    assert k["total_assets_yoy"] == round((s[-1]["total_assets"] - s[-5]["total_assets"]) / s[-5]["total_assets"] * 100, 2)
+    assert k["equity_yoy"] == round((s[-1]["equity"] - s[-5]["equity"]) / s[-5]["equity"] * 100, 2)
+    assert k["leverage"]["level"] == "low" and k["liquidity"]["level"] == "covered"
+    year = financial_view(demo_report(), annual=True)["balance"]["kpis"]
+    ys = financial_view(demo_report(), annual=True)["balance"]["series"]
+    assert year["total_assets_year_ago"] == ys[-2]["total_assets"]
+
+
+def test_can_doi_thay_doi_so_cung_ky_va_chuoi_ngan_han():
+    bal = financial_view(demo_report())["balance"]
+    ch = bal["changes"]
+    assert ch["label"] == "Q3/2026" and ch["base_label"] == "Q3/2025"
+    old = {a["key"]: a["value"] for a in next(h for h in bal["history"] if h["period"] == ch["base_period"])["assets"]}
+    for a in ch["assets"]:
+        assert a["change"] == a["value"] - a["base"] and a["base"] == old.get(a["key"], 0)
+    # Tài sản tăng bao nhiêu thì nguồn vốn tăng bấy nhiêu
+    assert sum(a["change"] for a in ch["assets"]) == sum(s["change"] for s in ch["sources"]) == ch["total_change"]
+    last = bal["series"][-1]
+    assert last["current_ratio"] == round(last["short_assets"] / last["short_liabilities"], 2)
+
+
+def test_dong_tien_kpi_mau_hinh_va_nhan_xet():
+    c = financial_view(demo_report())["cashflow"]
+    k, s = c["kpis"], c["series"]
+    assert k["cfo_ttm"] == sum(x["operating"] for x in s[-4:])                    # 12 tháng = 4 quý
+    assert k["investing_ttm"] == sum(x["investing"] for x in s[-4:])
+    assert k["after_investing_ttm"] == k["cfo_ttm"] + k["investing_ttm"]
+    assert k["cfo_ttm_yoy"] == round((k["cfo_ttm"] - k["cfo_ttm_year_ago"]) / k["cfo_ttm_year_ago"] * 100, 2)
+    assert s[-1]["cfo_to_profit_ttm"] == k["cfo_to_profit"] == c["cfo_to_profit"]
+    p = c["pattern"]
+    assert p["code"] == "".join("+" if f["value"] >= 0 else "-" for f in p["flows"]) and p["lesson"] == "4-1"
+    ins = c["insight"]
+    assert ins["text"].startswith("12 tháng gần nhất, tiền thu từ kinh doanh dương 1.204,0 tỷ đồng, bằng 0,92 lần")
+    assert ins["lesson"] == "4-2" and ins["lesson_label"] == "Bài 4.2 Lợi nhuận so với dòng tiền"
+
+
+@pytest.mark.parametrize("cfo,cfi,cff,code", [(5, -3, -1, "+--"), (-1, -2, 4, "--+"), (0, 0, 0, "+++"), (-1, -1, -1, "---")])
+def test_mau_hinh_dau_ba_dong_tien(cfo, cfi, cff, code):
+    p = cash_pattern(cfo, cfi, cff)
+    assert p["code"] == code and p["title"] and [f["value"] for f in p["flows"]] == [cfo, cfi, cff]
+    assert cash_pattern(None, 1, 1) is None
+
+
+@pytest.mark.parametrize("ratio,profit,level", [(1.0, 10, "cash"), (0.99, 10, "partial"), (0.5, 10, "partial"),
+                                                (0.49, 10, "low"), (2.0, -10, None), (None, 10, None)])
+def test_nhan_tien_kinh_doanh_tren_loi_nhuan(ratio, profit, level):
+    assert (conversion_level(ratio, profit) or {}).get("level") == level
+
+
+@pytest.mark.parametrize("ratio,equity,level", [
+    (0.99, 1, "low"), (1.0, 1, "mid"), (2.0, 1, "mid"), (2.01, 1, "high"), (None, 1, None), (0.5, 0, None), (-0.5, -10, None),
+])
+def test_nhan_muc_no_tren_von_chu(ratio, equity, level):
+    got = leverage_level(ratio, equity)
+    assert (got or {}).get("level") == level
+    if level == "mid":
+        assert got["text"] == "Trung bình • Nợ 1–2 lần vốn chủ"
+
+
+def test_nhan_thanh_toan_hien_hanh():
+    assert liquidity_level(1.0)["level"] == "covered" and liquidity_level(0.99)["level"] == "short"
+    assert liquidity_level(None) is None
 
 
 def kp(rev_g, np_, np_ago, gm=20.0, gm_ago=20.0):
