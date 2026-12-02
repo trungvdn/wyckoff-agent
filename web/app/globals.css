@@ -86,6 +86,22 @@
   --color-fin-equity: #34D399;   /* vốn chủ sở hữu */
   --color-fin-revenue: #5AB4F0;  /* doanh thu, tiền thu từ kinh doanh */
   --color-fin-profit: #34D399;   /* lợi nhuận */
+  --color-fin-gross-margin: #10B981; /* đường biên lợi nhuận gộp (tab Kết quả kinh doanh) */
+  --color-fin-net-margin: #F59E0B;   /* đường biên lợi nhuận ròng */
+  --color-fin-cost-selling: #F472B6; /* donut cơ cấu chi phí: chi phí bán hàng */
+  --color-fin-cost-admin: #818CF8;   /* donut: chi phí quản lý doanh nghiệp */
+  --color-fin-cost-financial: #FB923C; /* donut: chi phí tài chính */
+  --color-fin-cost-tax: #64748B;     /* donut: thuế TNDN */
+  --color-fin-leverage: #F59E0B;     /* tab Cân đối kế toán: đường nét đứt nợ phải trả / vốn chủ (trục phải) */
+  --color-fin-caution: #F59E0B;      /* nhãn mức Trung bình ở thẻ chỉ số (nợ / vốn chủ 1–2 lần) */
+  --color-fin-liquidity: #A78BFA;    /* tab Cân đối kế toán: đường nét đứt thanh toán hiện hành (trục phải) */
+  --color-fin-cf-operating: #5AB4F0; /* tab Lưu chuyển tiền tệ: dòng tiền kinh doanh */
+  --color-fin-cf-investing: #C084FC; /* dòng tiền đầu tư (thường âm, không tô đỏ) */
+  --color-fin-cf-financing: #94A3B8; /* dòng tiền tài chính */
+  --color-fin-cash-ratio: #F59E0B;   /* đường nét đứt tiền kinh doanh / lợi nhuận 12 tháng (trục phải) */
+  --color-fin-fcf: #F59E0B;          /* đường liền dòng tiền tự do ước tính (kinh doanh + đầu tư), chung trục với cột */
+  --color-fin-current-ratio: #10B981; /* đường hệ số thanh toán hiện hành (tab Sức khỏe tài chính) */
+  --color-fin-quick-ratio: #38BDF8;  /* đường hệ số thanh toán nhanh (trừ hàng tồn kho) */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -287,6 +303,22 @@
     --color-fin-equity: #059669;
     --color-fin-revenue: #1D74B8;
     --color-fin-profit: #059669;
+    --color-fin-gross-margin: #059669;
+    --color-fin-net-margin: #D97706;
+    --color-fin-cost-selling: #DB2777;
+    --color-fin-cost-admin: #4F46E5;
+    --color-fin-cost-financial: #EA580C;
+    --color-fin-cost-tax: #475569;
+    --color-fin-leverage: #D97706;
+    --color-fin-caution: #B45309;
+    --color-fin-liquidity: #7C3AED;
+    --color-fin-cf-operating: #1D74B8;
+    --color-fin-cf-investing: #9333EA;
+    --color-fin-cf-financing: #64748B;
+    --color-fin-cash-ratio: #D97706;
+    --color-fin-fcf: #D97706;
+    --color-fin-current-ratio: #059669;
+    --color-fin-quick-ratio: #0284C7;
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;

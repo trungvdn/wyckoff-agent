@@ -2832,13 +2832,20 @@ export interface IncomePoint {
 export interface BalancePoint {
   period: string; label: string; total_assets: number | null; liabilities: number | null; equity: number | null;
   liabilities_to_equity: number | null; current_ratio: number | null;
+  /** Tài sản ngắn hạn, nợ ngắn hạn (đồng) cho biểu đồ khả năng trả nợ ngắn hạn */
+  short_assets?: number | null; short_liabilities?: number | null;
 }
+export interface BalanceChange { key: string; label: string; value: number; base: number; change: number }
 export interface CashPoint {
   period: string; label: string; net_profit: number | null; operating: number | null; investing: number | null;
   financing: number | null; after_investing: number | null;
+  /** Tiền kinh doanh / lợi nhuận sau thuế, cùng 12 tháng tới hết kỳ (lợi nhuận không dương thì null) */
+  cfo_to_profit_ttm?: number | null;
 }
 export interface FinancialSignal {
   key: string; label: string; status: "flag" | "ok" | "na"; rule: string; lesson: string;
+  /** Tên bài học của `lesson`; dấu hiệu nói gì; mục cần đọc thêm ở thuyết minh báo cáo tài chính (mở rộng dòng) */
+  lesson_label?: string; meaning?: string; check?: string;
   metrics: { label: string; value: number | null; unit: "change" | "pct" | "times" | "vnd" }[];
 }
 export interface StatementRow { id: string; name: string; level: number; values: (number | null)[] }
@@ -2869,19 +2876,56 @@ export interface Financials {
       net_profit: number | null; net_profit_year_ago: number | null; profit_yoy: number | null;
       gross_margin: number | null; gross_margin_year_ago: number | null; net_margin: number | null; net_margin_year_ago: number | null;
     };
+    /** Cơ cấu chi phí sau lợi nhuận gộp của kỳ gần nhất (bán hàng, quản lý, chi phí tài chính, thuế TNDN): đồng (số dương)
+     *  và % doanh thu thuần; khoản hoàn nhập bị bỏ; null khi thiếu doanh thu hoặc không có khoản nào */
+    costs?: {
+      period: string; label: string; total: number; total_pct_revenue: number | null;
+      parts: { key: "selling" | "admin" | "financial" | "tax"; label: string; value: number; pct_revenue: number | null }[];
+    } | null;
     /** Nhận xét nhanh: một câu mô tả theo mẫu do server soạn, kèm mã bài khóa Phân tích cơ bản (`2-2`); null khi thiếu số */
     insight: { text: string; lesson: string; lesson_label: string } | null;
   };
   balance?: {
     period: string | null; label: string | null; total: number | null; assets: FinancialPart[]; sources: FinancialPart[];
     series: BalancePoint[]; history: { period: string; label: string; assets: FinancialPart[]; sources: FinancialPart[] }[];
+    /** Kỳ gần nhất: so cùng kỳ năm trước (%) và nhãn mô tả mức theo mốc tham khảo chung (không đánh giá tốt xấu) */
+    kpis?: {
+      total_assets: number | null; total_assets_year_ago: number | null; total_assets_yoy: number | null;
+      equity: number | null; equity_year_ago: number | null; equity_yoy: number | null;
+      liabilities_to_equity: number | null; current_ratio: number | null;
+      leverage: { level: "low" | "mid" | "high"; text: string } | null;
+      liquidity: { level: "covered" | "short"; text: string } | null;
+    };
+    /** Từng khoản tài sản, nguồn vốn kỳ gần nhất so với cùng kỳ năm trước (đồng); null khi thiếu kỳ cùng kỳ */
+    changes?: {
+      period: string; label: string; base_period: string; base_label: string; total_change: number;
+      assets: BalanceChange[]; sources: BalanceChange[];
+    } | null;
   };
   cashflow?: {
     period: string | null; label: string | null; bridge: FinancialStep[]; series: CashPoint[];
     cfo_ttm: number | null; net_profit_ttm: number | null; cfo_to_profit: number | null;
+    /** 12 tháng tới hết kỳ gần nhất; `conversion` là nhãn mô tả tiền kinh doanh / lợi nhuận (mốc 1 và 0,5 lần) */
+    kpis?: {
+      cfo_ttm: number | null; cfo_ttm_year_ago: number | null; cfo_ttm_yoy: number | null; net_profit_ttm: number | null;
+      cfo_to_profit: number | null; conversion: { level: "cash" | "partial" | "low"; text: string } | null;
+      after_investing_ttm: number | null; investing_ttm: number | null; financing_ttm: number | null;
+    };
+    /** Mẫu hình dấu ba dòng tiền 12 tháng (`+--`...), chỉ mô tả tiền vào, tiền ra; null khi thiếu một dòng */
+    pattern?: {
+      code: string; title: string; text: string; lesson: string; lesson_label: string;
+      flows: { key: "operating" | "investing" | "financing"; label: string; value: number }[];
+    } | null;
+    /** Nhận xét nhanh: câu theo mẫu do server soạn, kèm bài khóa Phân tích cơ bản (`4-2`) */
+    insight?: { text: string; lesson: string; lesson_label: string } | null;
+    /** Mã bài chương 4 -> nhãn ("4-1" -> "Bài 4.1 Ba dòng tiền") cho link đọc thêm ở từng thẻ */
+    lessons?: Record<string, string>;
   };
-  ratios?: { period: string; label: string; roe: number | null; roa: number | null }[];
+  /** ROE, ROA 12 tháng; hệ số thanh toán hiện hành, nhanh ((tài sản ngắn hạn − tồn kho) / nợ ngắn hạn) cuối kỳ */
+  ratios?: { period: string; label: string; roe: number | null; roa: number | null; current_ratio?: number | null; quick_ratio?: number | null }[];
   signals?: FinancialSignal[];
+  /** Tên bài học khóa Phân tích cơ bản theo mã ("3-4" -> "Bài 3.4 Khả năng thanh toán") cho tab Sức khỏe */
+  health_lessons?: Record<string, string>;
   /** Thẻ Bức tranh nhanh ở tab Tổng quan: 12 tháng tới kỳ gần nhất so với 12 tháng trước; null khi không có kỳ nào */
   overview?: FinancialOverview | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };

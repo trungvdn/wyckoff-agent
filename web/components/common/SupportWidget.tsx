@@ -107,7 +107,7 @@ export function SupportWidget() {
     <>
       {open && (
         <div ref={panel} role="dialog" aria-labelledby={`${ids}-h`} aria-describedby={`${ids}-d`}
-          className={cx("fixed right-5 bottom-20 z-40 flex max-h-[calc(100dvh-6.5rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto",
+          className={cx("fixed right-6 bottom-[5.5rem] z-40 flex max-h-[calc(100dvh-7.5rem)] w-[360px] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto",
             "rounded-2xl border border-brand/30 bg-brand-bg/95 text-white shadow-2xl shadow-black/50 backdrop-blur-xl max-sm:right-4",
             "[body:has([data-floating-bottom])_&]:bottom-36")}>
           {sent ? (
@@ -179,10 +179,10 @@ export function SupportWidget() {
         </div>
       )}
 
-      {/* z-40: hộp thoại và bottom sheet (z-50) che lên nút; có thông báo nổi cùng góc thì dịch lên trên */}
+      {/* Cố định góc dưới phải (bottom-6 right-6). z-40: hộp thoại và bottom sheet (z-50) che lên nút; có thông báo nổi cùng góc thì dịch lên trên */}
       <button ref={fab} type="button" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}
         aria-label="Góp ý & Hỏi đáp"
-        className={cx("group fixed right-5 bottom-5 z-40 grid size-14 cursor-pointer place-items-center rounded-full max-sm:right-4 max-sm:bottom-4 max-sm:size-12",
+        className={cx("group fixed right-6 bottom-6 z-40 grid size-14 cursor-pointer place-items-center rounded-full max-sm:right-4 max-sm:bottom-4 max-sm:size-12",
           "border border-brand/40 bg-brand-bg/90 shadow-lg shadow-black/40 backdrop-blur-md transition-[bottom,background-color] hover:bg-brand-bg",
           "[body:has([data-floating-bottom])_&]:bottom-20")}>
         {open ? <X aria-hidden="true" className="size-6 text-brand-light" /> : (
