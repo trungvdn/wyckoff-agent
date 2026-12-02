@@ -33,6 +33,8 @@ from wyckoff.fmt import vn_g, vn_num
 STATEMENTS = ("income_statement", "balance_sheet", "cash_flow")
 SUPPORTED_TEMPLATES = ("DN",)
 QUARTERS_SHOWN = 8
+# Mã ví dụ để thực hành bài khóa Cơ bản trên số liệu thật: doanh nghiệp thường, xếp ABC, không phải khuyến nghị
+PRACTICE_SYMBOLS = ("DGC", "FPT", "HPG", "MWG", "VNM")
 YEARS_SHOWN = 5
 
 MIGRATIONS = [
@@ -171,6 +173,17 @@ class FinancialStore:
         self._ready()
         with self.db.connect() as c:
             return dict(c.execute("SELECT symbol, fetched_at FROM financial_reports").fetchall())
+
+    def practice_symbols(self, candidates: Sequence[str] = ()) -> list[str]:
+        """Mã ví dụ cho nút "Xem trên mã thật" của khóa Cơ bản (#100 giai đoạn 2): những mã trong `candidates` (mặc định
+        `PRACTICE_SYMBOLS`) đã có báo cáo mẫu doanh nghiệp thường, xếp ABC; không mã nào có thì `DEMO`."""
+        wanted = sorted(set(candidates or PRACTICE_SYMBOLS))
+        self._ready()
+        marks = ", ".join("?" * len(SUPPORTED_TEMPLATES))
+        with self.db.connect() as c:
+            have = {r[0] for r in c.execute(f"SELECT symbol FROM financial_reports WHERE template IN ({marks})",
+                                            SUPPORTED_TEMPLATES).fetchall()}
+        return [s for s in wanted if s in have] or [DEMO_SYMBOL]
 
     def report(self, symbol: str) -> Report | None:
         if symbol == DEMO_SYMBOL:
@@ -426,6 +439,58 @@ def liquidity_level(ratio: float | None) -> dict[str, str] | None:
     return {"level": "short", "text": "Tài sản ngắn hạn ít hơn nợ ngắn hạn"}
 
 
+BALANCE_LESSONS = {"3-1": "Bài 3.1 Tài sản, nợ phải trả và vốn chủ sở hữu", "3-2": "Bài 3.2 Hàng tồn kho và khoản phải thu",
+                   "3-3": "Bài 3.3 Nợ vay và đòn bẩy", "3-4": "Bài 3.4 Khả năng thanh toán"}
+
+
+def _ty_signed(v: int) -> str:
+    """+1.137,4 tỷ đồng / -778,8 tỷ đồng cho câu Nhận xét nhanh."""
+    return f"{'+' if v > 0 else ''}{vn_num(v / 1e9, 1)} tỷ đồng"
+
+
+def balance_insight(k: dict[str, Any], ch: dict[str, Any] | None) -> dict[str, str] | None:
+    """Nhận xét nhanh tab Cân đối kế toán: tổng tài sản so cùng kỳ, khoản đổi nhiều nhất và phần tăng giảm đến từ nợ hay
+    vốn chủ, rồi nợ trên vốn chủ và thanh toán hiện hành; kèm bài học hợp nhất (ưu tiên: tài sản ngắn hạn ít hơn nợ ngắn
+    hạn 3.4, nợ cao 3.3, phải thu hay tồn kho đổi nhiều nhất 3.2, còn lại 3.1). Chỉ mô tả, không đánh giá; thiếu tổng tài
+    sản so cùng kỳ thì không có câu (None)."""
+    yoy, lev, cr = k.get("total_assets_yoy"), k.get("liabilities_to_equity"), k.get("current_ratio")
+    if yoy is None:
+        return None
+    text = f"Tổng tài sản {'tăng' if yoy > 0 else 'giảm' if yoy < 0 else 'đi ngang'} {_signed(yoy)} so với cùng kỳ"
+    top = None
+    if ch:
+        moved = [r for r in ch["assets"] if r["change"]]
+        if moved:
+            top = max(moved, key=lambda r: abs(r["change"]))
+            moved_most = "tăng nhiều nhất" if top["change"] > 0 else "giảm nhiều nhất"
+            text += f", {moved_most} ở {top['label'].lower()} ({_ty_signed(top['change'])})"
+        src = {r["key"]: r["change"] for r in ch["sources"]}
+        debt = src.get("short_liab", 0) + src.get("long_liab", 0)
+        own = src.get("equity", 0)
+        if ch["total_change"]:
+            verb = "tăng thêm" if ch["total_change"] > 0 else "giảm đi"
+            text += f"; phần {verb} đến từ nợ phải trả {_ty_signed(debt)} và vốn chủ {_ty_signed(own)}"
+    text += "."
+    tail = []
+    equity = k.get("equity")
+    if lev is not None and equity is not None and equity > 0:
+        tail.append(f"Nợ phải trả bằng {vn_num(lev)} lần vốn chủ")
+    if cr is not None:
+        tail.append(f"tài sản ngắn hạn {'đủ phủ' if cr >= CURRENT_COVERED_MIN else 'ít hơn'} nợ ngắn hạn ({vn_num(cr)} lần)")
+    if tail:
+        sentence = ", ".join(tail)
+        text += f" {sentence[0].upper()}{sentence[1:]}."
+    if cr is not None and cr < CURRENT_COVERED_MIN:
+        lesson = "3-4"
+    elif lev is not None and equity is not None and equity > 0 and lev > LEVERAGE_HIGH_ABOVE:
+        lesson = "3-3"
+    elif top is not None and top["key"] in ("receivables", "inventory"):
+        lesson = "3-2"
+    else:
+        lesson = "3-1"
+    return {"text": text, "lesson": lesson, "lesson_label": BALANCE_LESSONS[lesson]}
+
+
 def _balance(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
     b = ctx.b
     latest = periods[-1] if periods else None
@@ -476,9 +541,10 @@ def _balance(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
             "liabilities_to_equity": last.get("liabilities_to_equity"), "current_ratio": last.get("current_ratio"),
             "leverage": leverage_level(last.get("liabilities_to_equity"), last.get("equity")),
             "liquidity": liquidity_level(last.get("current_ratio"))}
+    changes = _balance_changes(parts, latest, ago) if latest and ago else None
     return {"period": latest, "label": period_label(latest) if latest else None, "total": total,
             "assets": assets, "sources": sources, "series": series, "kpis": kpis,
-            "changes": _balance_changes(parts, latest, ago) if latest and ago else None,
+            "changes": changes, "insight": balance_insight(kpis, changes),
             "history": [{"period": p, "label": period_label(p), "assets": a, "sources": s}
                         for p in periods for a, s, _ in [parts(p)] if a]}
 
@@ -543,8 +609,7 @@ def _cashflow(ctx: _Ctx, periods: list[str]) -> dict[str, Any]:
     pattern = cash_pattern(cfo_ttm, cfi_ttm, cff_ttm)
     return {"period": latest, "label": period_label(latest) if latest else None, "bridge": bridge, "series": series,
             "cfo_ttm": cfo_ttm, "net_profit_ttm": np_ttm, "cfo_to_profit": ratio, "kpis": kpis, "pattern": pattern,
-            "insight": cash_insight(kpis, pattern),
-            "lessons": CASH_LESSONS}
+            "insight": cash_insight(kpis, pattern)}
 
 
 CFO = "CF_NET_CASH_FLOWS_FROM_OPERATING_ACTIVITIES"
@@ -810,7 +875,7 @@ def financial_view(report: Report | None, annual: bool = False) -> dict[str, Any
     ratios = _health(ctx, periods)
     return {**base, "periods": [{"period": p, "label": period_label(p)} for p in periods],
             "income": income, "balance": _balance(ctx, periods), "cashflow": cash,
-            "ratios": ratios, "signals": signals, "health_lessons": SIGNAL_LESSONS, "overview": _overview(ctx, periods, signals, ratios),
+            "ratios": ratios, "signals": signals, "overview": _overview(ctx, periods, signals, ratios),
             "tables": {s: _table(book, s, periods) for s in STATEMENTS}}
 
 

@@ -6,13 +6,14 @@
 // phép chia trong Sparkline là tỷ lệ để vẽ.
 import { useEffect, useState } from "react";
 import { Metric } from "@/components/paper/PaperInfo";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { getStockSummary } from "@/lib/api";
 import {
   fmtCompactShares, fmtCompactVnd, fmtDate, fmtDec2, fmtMoney, fmtPct, fmtPct2, fmtPrice, fmtRate, fmtSignedDec2, fmtTimes,
   fmtTy, fmtVolume, fmtWeight,
 } from "@/lib/format";
 import type { FinancialOverview, Financials, StockSummary } from "@/lib/types";
+import { ChartLesson } from "./LessonDrawer";
 
 export type OverviewTarget = "ket-qua-kinh-doanh" | "can-doi-ke-toan" | "luu-chuyen-tien-te" | "suc-khoe";
 
@@ -68,20 +69,26 @@ function Sparkline({ values, label, className }: { values: (number | null)[]; la
   );
 }
 
-function PictureCard({ title, target, onOpen, spark, sparkLabel, sparkClass, children }: {
+/** Thẻ Bức tranh nhanh: phần trên bấm mở tab chi tiết, dưới là nhãn bài học (nút riêng, không lồng trong nút thẻ). */
+function PictureCard({ id, title, target, onOpen, spark, sparkLabel, sparkClass, children }: {
+  /** id thẻ, khớp bảng hình -> bài `FUNDAMENTAL_CHARTS` của server */
+  id: string;
   title: string; target: OverviewTarget; onOpen: (t: OverviewTarget) => void;
   spark: (number | null)[] | null; sparkLabel: string; sparkClass: string; children: React.ReactNode;
 }) {
   return (
-    <button type="button" onClick={() => onOpen(target)}
-      className="group flex min-w-0 cursor-pointer flex-col gap-2 rounded-lg border border-line bg-sunken px-3 py-3 text-left transition-colors hover:border-line-strong focus-visible:outline-2 focus-visible:outline-pos">
-      <span className="flex items-center justify-between gap-2 text-xs font-semibold text-fg-2">
-        {title}
-        <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-0.5">›</span>
-      </span>
-      <span className="flex min-h-14 flex-col gap-1 text-sm">{children}</span>
-      {spark ? <Sparkline values={spark} label={sparkLabel} className={sparkClass} /> : <span aria-hidden="true" className="h-8" />}
-    </button>
+    <div id={id} className="flex min-w-0 flex-col rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
+      <button type="button" onClick={() => onOpen(target)}
+        className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-2 rounded-lg px-3 pt-3 pb-2 text-left focus-visible:outline-2 focus-visible:outline-pos">
+        <span className="flex items-center justify-between gap-2 text-xs font-semibold text-fg-2">
+          {title}
+          <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-0.5">›</span>
+        </span>
+        <span className="flex min-h-14 flex-col gap-1 text-sm">{children}</span>
+        {spark ? <Sparkline values={spark} label={sparkLabel} className={sparkClass} /> : <span aria-hidden="true" className="h-8" />}
+      </button>
+      <div className="flex h-9 items-center px-3 pb-2"><ChartLesson chart={id} /></div>
+    </div>
   );
 }
 
@@ -110,24 +117,24 @@ function Pictures({ o, onOpen }: { o: FinancialOverview | null; onOpen: (t: Over
   const sp = o.spark;
   return (
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-      <PictureCard title="Tăng trưởng" target="ket-qua-kinh-doanh" onOpen={onOpen}
+      <PictureCard id="ov-growth" title="Tăng trưởng" target="ket-qua-kinh-doanh" onOpen={onOpen}
         spark={sp.map((x) => x.revenue)} sparkLabel="Doanh thu từng kỳ" sparkClass="text-fin-revenue">
         <Line label="Doanh thu 12 tháng">{fmtTy(o.revenue_ttm)} tỷ</Line>
         <Line label="So với cùng kỳ"><span className={tone(o.revenue_ttm_yoy)}>{fmtPct(o.revenue_ttm_yoy)}</span></Line>
         <Line label="Lợi nhuận so với cùng kỳ"><span className={tone(o.profit_ttm_yoy)}>{fmtPct(o.profit_ttm_yoy)}</span></Line>
       </PictureCard>
-      <PictureCard title="Biên lợi nhuận" target="ket-qua-kinh-doanh" onOpen={onOpen}
+      <PictureCard id="ov-margin" title="Biên lợi nhuận" target="ket-qua-kinh-doanh" onOpen={onOpen}
         spark={sp.map((x) => x.gross_margin)} sparkLabel="Biên lợi nhuận gộp từng kỳ" sparkClass="text-fin-profit">
         <Line label="Biên gộp">{fmtRate(o.gross_margin_ttm)}</Line>
         <Line label="Biên gộp cùng kỳ năm trước">{fmtRate(o.gross_margin_ttm_year_ago)}</Line>
         <Line label="Biên ròng">{fmtRate(o.net_margin_ttm)}</Line>
       </PictureCard>
-      <PictureCard title="Hiệu quả vốn" target="suc-khoe" onOpen={onOpen}
+      <PictureCard id="ov-efficiency" title="Hiệu quả vốn" target="suc-khoe" onOpen={onOpen}
         spark={sp.map((x) => x.roe)} sparkLabel="ROE từng kỳ" sparkClass="text-fin-equity">
         <Line label="ROE">{fmtRate(o.roe)}</Line>
         <Line label="ROA">{fmtRate(o.roa)}</Line>
       </PictureCard>
-      <PictureCard title="Sức khỏe" target="suc-khoe" onOpen={onOpen}
+      <PictureCard id="ov-health" title="Sức khỏe" target="suc-khoe" onOpen={onOpen}
         spark={sp.map((x) => x.liabilities_to_equity)} sparkLabel="Nợ phải trả trên vốn chủ từng kỳ" sparkClass="text-fin-liab-short">
         <Line label="Dấu hiệu cần đọc kỹ">
           <span className={o.flagged.length ? "text-event" : "text-fg"}>{o.flagged.length}</span>
@@ -196,12 +203,15 @@ export function FundamentalOverview({ symbol, financials, error: finError, onOpe
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Card labelledBy="ov-valuation">
-          <Eyebrow id="ov-valuation">Định giá</Eyebrow>
+          <CardHeader>
+            <Eyebrow id="ov-valuation">Định giá</Eyebrow>
+            <div className="flex min-w-0 flex-wrap items-center gap-2"><ChartLesson chart="ov-pe" /><ChartLesson chart="ov-pb" /></div>
+          </CardHeader>
           <dl className="m-0 grid grid-cols-2 gap-2">
-            <Metric label="P/E" help="Giá chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính. Xem bài 5.2 khóa Phân tích cơ bản.">
+            <Metric id="ov-pe" label="P/E" help="Giá chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính. Xem bài 5.3 khóa Phân tích cơ bản.">
               {fmtDec2(s?.pe)}
             </Metric>
-            <Metric label="P/B" help="Giá chia giá trị sổ sách mỗi cổ phiếu (vốn chủ của cổ đông công ty mẹ ở kỳ báo cáo gần nhất chia cổ phiếu lưu hành). Vốn chủ âm hoặc chưa có báo cáo thì không tính. Xem bài 5.3 khóa Phân tích cơ bản."
+            <Metric id="ov-pb" label="P/B" help="Giá chia giá trị sổ sách mỗi cổ phiếu (vốn chủ của cổ đông công ty mẹ ở kỳ báo cáo gần nhất chia cổ phiếu lưu hành). Vốn chủ âm hoặc chưa có báo cáo thì không tính. Xem bài 5.2 khóa Phân tích cơ bản."
               sub={s?.book_value_per_share == null ? undefined : `Sổ sách ${fmtMoney(s.book_value_per_share)} / cp`}>
               {fmtDec2(s?.pb)}
             </Metric>

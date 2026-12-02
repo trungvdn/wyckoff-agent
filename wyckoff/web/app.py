@@ -34,7 +34,7 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
-from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, quiz_public
+from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, practice_target, quiz_public
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
@@ -3324,9 +3324,13 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/courses/{course_id}/{lesson_id}")
     def course_lesson(course_id: str, lesson_id: str) -> dict[str, Any]:
         try:
-            return course_store(course_id).lesson(lesson_id)
+            out = course_store(course_id).lesson(lesson_id)
         except CourseNotFound:
             raise HTTPException(404, "Không có bài học này.") from None
+        # Khóa Cơ bản: hình để thực hành bài trên mã thật (#100 giai đoạn 2), kèm mã ví dụ đã có báo cáo
+        target = practice_target(course_id, lesson_id)
+        out["practice"] = {**target, "symbols": financial_store.practice_symbols()} if target else None
+        return out
     # Gói đăng ký (#35) --------------------------------------------------------
 
     def tier_access(t: Any) -> dict[str, Any]:

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from wyckoff.data.fhsc_financials import read_report, sync
 from wyckoff.data.fhsc_fundamentals import Caller, FatalSourceError
 from wyckoff.financials import (
-    DEMO_SYMBOL, FinancialStore, Item, Report, book_value, cash_pattern, conversion_level, demo_items, demo_report, financial_view,
+    DEMO_SYMBOL, FinancialStore, Item, Report, balance_insight, book_value, cash_pattern, conversion_level, demo_items, demo_report, financial_view,
     income_insight, leverage_level, liquidity_level, parse_frame, parse_period, period_label,
 )
 from wyckoff.web.app import Settings, create_app
@@ -283,6 +283,39 @@ def test_nhan_xet_nhanh_thieu_so_thi_khong_co():
     assert income_insight({"revenue_yoy": 5.0, "net_profit": None, "net_profit_year_ago": 3}) is None
 
 
+def _changes(assets, debt, own):
+    rows = [{"key": key, "label": label, "change": c} for key, label, c in assets]
+    return {"assets": rows, "sources": [{"key": "short_liab", "change": debt}, {"key": "equity", "change": own}],
+            "total_change": debt + own}
+
+
+@pytest.mark.parametrize("k, ch, lesson, has", [
+    ({"total_assets_yoy": 8.2, "liabilities_to_equity": 0.5, "equity": 10, "current_ratio": 1.4},
+     _changes([("fixed", "Tài sản cố định", 300 * 10**9), ("cash", "Tiền", -50 * 10**9)], 200 * 10**9, 50 * 10**9), "3-1",
+     "Tổng tài sản tăng +8,20% so với cùng kỳ, tăng nhiều nhất ở tài sản cố định (+300,0 tỷ đồng); phần tăng thêm đến từ "
+     "nợ phải trả +200,0 tỷ đồng và vốn chủ +50,0 tỷ đồng. Nợ phải trả bằng 0,50 lần vốn chủ, tài sản ngắn hạn đủ phủ nợ "
+     "ngắn hạn (1,40 lần)."),
+    ({"total_assets_yoy": 3.0, "liabilities_to_equity": 0.8, "equity": 10, "current_ratio": 1.2},
+     _changes([("inventory", "Hàng tồn kho", 90 * 10**9)], 60 * 10**9, 30 * 10**9), "3-2", "tăng nhiều nhất ở hàng tồn kho"),
+    ({"total_assets_yoy": -4.0, "liabilities_to_equity": 2.6, "equity": 10, "current_ratio": 1.1},
+     _changes([("cash", "Tiền", -80 * 10**9)], -70 * 10**9, -10 * 10**9), "3-3", "giảm nhiều nhất ở tiền (-80,0 tỷ đồng); phần giảm đi"),
+    ({"total_assets_yoy": 1.0, "liabilities_to_equity": 2.6, "equity": 10, "current_ratio": 0.8}, None, "3-4",
+     "Nợ phải trả bằng 2,60 lần vốn chủ, tài sản ngắn hạn ít hơn nợ ngắn hạn (0,80 lần)."),
+])
+def test_nhan_xet_nhanh_can_doi(k, ch, lesson, has):
+    """Nhận xét nhanh tab Cân đối kế toán: câu theo mẫu, bài theo thứ tự ưu tiên 3.4, 3.3, 3.2, 3.1; chỉ mô tả."""
+    ins = balance_insight(k, ch)
+    assert ins["lesson"] == lesson and has in ins["text"] and ins["lesson_label"].startswith(f"Bài {lesson.replace('-', '.')} ")
+    assert not any(w in ins["text"].lower() for w in ("nên mua", "nên bán", "tốt", "xấu", "khuyến nghị"))
+    assert balance_insight({"total_assets_yoy": None}, ch) is None
+
+
+def test_nhan_xet_nhanh_can_doi_cua_demo():
+    for annual in (False, True):
+        ins = financial_view(demo_report(), annual=annual)["balance"]["insight"]
+        assert ins["text"].startswith("Tổng tài sản tăng") and ins["lesson"] in ("3-1", "3-2", "3-3", "3-4")
+
+
 def test_von_chu_cho_pb_lay_ky_gan_nhat():
     rep = demo_report()
     eq = financial_view(rep)["overview"]
@@ -375,3 +408,13 @@ def test_route_tom_tat_co_thay_doi_gia_va_pb(client):
     r = client.get("/api/stocks/DEMO/summary").json()
     assert r["change"] == pytest.approx(r["price"] - r["prev_close"], abs=0.01)
     assert {"change_pct", "pb", "book_value_per_share"} <= r.keys()
+
+
+def test_ma_vi_du_thuc_hanh_chi_lay_mau_doanh_nghiep_thuong(db):
+    """Nút "Xem trên mã thật" (#100 giai đoạn 2): chỉ mã ví dụ đã có báo cáo mẫu DN, xếp ABC; chưa có mã nào thì DEMO."""
+    store = FinancialStore(db)
+    assert store.practice_symbols(("VNM", "FPT", "VCB")) == ["DEMO"]
+    item = [Item("income_statement", "2026-Q3", "IS_X", "X", 1, 1, 1)]
+    for sym, template in (("VNM", "DN"), ("FPT", "DN"), ("VCB", "TCTD"), ("AAA", "DN")):
+        store.replace(sym, template, "reduced", item, "2026-12-01T10:00:00")
+    assert store.practice_symbols(("VNM", "FPT", "VCB")) == ["FPT", "VNM"]

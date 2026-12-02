@@ -20,12 +20,13 @@ const fresh = (symbol: string) => {
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
-export function Metric({ label, help, wrap = false, sub, children }: {
+export function Metric({ label, help, wrap = false, sub, id, children }: {
   label: string; help: string; /** hai số trong một ô: xuống dòng thay vì cắt khi khung hẹp */ wrap?: boolean;
-  /** dòng nhỏ dưới số chính */ sub?: React.ReactNode; children: React.ReactNode;
+  /** dòng nhỏ dưới số chính */ sub?: React.ReactNode;
+  /** id của ô, để trang Phân tích cơ bản cuộn tới khi mở từ bài học */ id?: string; children: React.ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-sunken px-3 py-3">
+    <div id={id} className="flex min-w-0 flex-col gap-1 rounded-lg bg-sunken px-3 py-3">
       <dt className="flex items-center gap-1 text-xs text-muted">
         {label}
         <HelpTip term={label}>{help}</HelpTip>

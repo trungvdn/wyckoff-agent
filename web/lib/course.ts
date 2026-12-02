@@ -11,6 +11,28 @@ export type { CourseProgress } from "./types";
 
 /** Khóa học mà nhãn trên dashboard trỏ tới. */
 export const DASHBOARD_COURSE = "wyckoff";
+/** Khóa mà hình trên trang Phân tích cơ bản trỏ tới (#100 giai đoạn 2). */
+export const FUNDAMENTAL_COURSE = "co-ban";
+
+const LAST_FUNDAMENTAL_KEY = "wyckoff.fundamental.last";
+
+/** Mã vừa xem ở trang Phân tích cơ bản, làm mã mặc định cho nút "Xem trên mã thật"; trình duyệt chặn lưu thì bỏ qua. */
+export function rememberFundamentalSymbol(symbol: string) {
+  try {
+    window.localStorage.setItem(LAST_FUNDAMENTAL_KEY, symbol);
+  } catch {
+    // chế độ riêng tư hoặc bị chặn: nút dùng mã ví dụ
+  }
+}
+
+export function lastFundamentalSymbol(): string | null {
+  try {
+    const v = window.localStorage.getItem(LAST_FUNDAMENTAL_KEY);
+    return v && /^[A-Z0-9]{1,10}$/.test(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 /** Khóa chỉ có Video, Bài đọc và Quiz (Nhập môn): không có tab Slide, mục lục không đếm thẻ. */
 const NO_SLIDE_COURSES = new Set(["nhap-mon", "co-ban"]);
