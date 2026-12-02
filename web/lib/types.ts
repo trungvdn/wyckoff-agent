@@ -1286,6 +1286,8 @@ export interface CourseLinks {
   distribution: Record<string, { id: string; title: string }>;
   /** Loại cấu trúc: Accumulation, Re-accumulation, Distribution, Re-distribution */
   structures: Record<string, { id: string; title: string }>;
+  /** Khóa Cơ bản (#100 giai đoạn 2): id thẻ trên trang Phân tích cơ bản -> bài. Bản API cũ không có nhóm này. */
+  charts?: Record<string, { id: string; title: string }>;
 }
 
 export interface CourseOutline extends CourseInfo {
@@ -1331,6 +1333,17 @@ export interface CourseLesson extends LessonRef {
   video: LessonVideo | null;
   prev: LessonRef | null;
   next: LessonRef | null;
+  /** Khóa Cơ bản (#100 giai đoạn 2): hình để thực hành bài trên trang Phân tích cơ bản và mã ví dụ đã có báo cáo
+   *  (xếp ABC, không có mã nào thì `DEMO`); bài không có hình hoặc khóa khác thì null. Bản API cũ không có trường này. */
+  practice?: LessonPractice | null;
+}
+
+export interface LessonPractice {
+  /** Tab `?muc=` của trang Phân tích cơ bản */
+  tab: string;
+  /** Id thẻ trên trang (`fin-income-waterfall`, `ov-pe`...) */
+  chart: string;
+  symbols: string[];
 }
 
 export interface SavedFilter<F = unknown> {
@@ -2901,6 +2914,8 @@ export interface Financials {
       period: string; label: string; base_period: string; base_label: string; total_change: number;
       assets: BalanceChange[]; sources: BalanceChange[];
     } | null;
+    /** Nhận xét nhanh: câu theo mẫu do server soạn (tổng tài sản, khoản đổi nhiều nhất, nợ, thanh toán), kèm bài chương 3 */
+    insight?: { text: string; lesson: string; lesson_label: string } | null;
   };
   cashflow?: {
     period: string | null; label: string | null; bridge: FinancialStep[]; series: CashPoint[];
@@ -2918,14 +2933,10 @@ export interface Financials {
     } | null;
     /** Nhận xét nhanh: câu theo mẫu do server soạn, kèm bài khóa Phân tích cơ bản (`4-2`) */
     insight?: { text: string; lesson: string; lesson_label: string } | null;
-    /** Mã bài chương 4 -> nhãn ("4-1" -> "Bài 4.1 Ba dòng tiền") cho link đọc thêm ở từng thẻ */
-    lessons?: Record<string, string>;
   };
   /** ROE, ROA 12 tháng; hệ số thanh toán hiện hành, nhanh ((tài sản ngắn hạn − tồn kho) / nợ ngắn hạn) cuối kỳ */
   ratios?: { period: string; label: string; roe: number | null; roa: number | null; current_ratio?: number | null; quick_ratio?: number | null }[];
   signals?: FinancialSignal[];
-  /** Tên bài học khóa Phân tích cơ bản theo mã ("3-4" -> "Bài 3.4 Khả năng thanh toán") cho tab Sức khỏe */
-  health_lessons?: Record<string, string>;
   /** Thẻ Bức tranh nhanh ở tab Tổng quan: 12 tháng tới kỳ gần nhất so với 12 tháng trước; null khi không có kỳ nào */
   overview?: FinancialOverview | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };

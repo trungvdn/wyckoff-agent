@@ -381,7 +381,7 @@ def test_links_chi_tra_bai_dang_co(dirs):
     """Nhãn trỏ tới bài chưa có trong tài liệu thì không có link; PS không có bài riêng."""
     src, out = dirs
     store = CourseStore(src, out)
-    assert store.links() == {"events": {}, "accumulation": {}, "distribution": {}, "structures": {}}
+    assert store.links() == {"events": {}, "accumulation": {}, "distribution": {}, "structures": {}, "charts": {}}
     (src / "chapter-05-accumulation.md").write_text(EVENTS_CHAPTER, encoding="utf-8")
     links = store.links()
     assert links["events"] == {"SC": {"id": "5-21", "title": "Selling Climax"},
@@ -646,3 +646,36 @@ def test_lesson_summary():
     md = "Câu đầu tiên đủ dài để giữ lại làm tóm tắt của bài. " + "Câu sau rất dài " * 20 + "."
     assert lesson_summary(mk(md)) == "Câu đầu tiên đủ dài để giữ lại làm tóm tắt của bài."
     assert lesson_summary(mk("- chỉ có gạch đầu dòng\n- thứ hai")) == ""
+
+
+def test_hinh_co_ban_tro_toi_bai_co_that():
+    """#100 giai đoạn 2: mọi hình của trang Phân tích cơ bản trỏ tới bài có thật trong docs/fundamental, thẻ không trùng,
+    tab hợp lệ; bài -> hình lấy hình ở tab chi tiết trước thẻ Tổng quan; khóa khác không có hình."""
+    from wyckoff.course import FUNDAMENTAL_CHARTS, FUNDAMENTAL_PRACTICE_ONLY, practice_target
+    root = Path(__file__).resolve().parents[1] / "docs" / "fundamental"
+    store = CourseStore(root, root / "none", "co-ban")
+    ids = store.lesson_ids()
+    charts = [c for c, _, _ in FUNDAMENTAL_CHARTS]
+    assert len(charts) == len(set(charts))
+    tabs = {"tong-quan", "ket-qua-kinh-doanh", "can-doi-ke-toan", "luu-chuyen-tien-te", "suc-khoe"}
+    assert all(t in tabs and lesson in ids for _, t, lesson in FUNDAMENTAL_CHARTS)
+    assert all(t in tabs and lesson in ids for lesson, (_, t) in FUNDAMENTAL_PRACTICE_ONLY.items())
+    links = store.links()
+    assert set(links["charts"]) == set(charts) and links["events"] == {}
+    assert links["charts"]["fin-income-waterfall"] == {"id": "2-3", "title": "Chi phí và lợi nhuận ròng"}
+    assert practice_target("co-ban", "2-4") == {"tab": "ket-qua-kinh-doanh", "chart": "fin-income-series"}
+    assert practice_target("co-ban", "5-3") == {"tab": "tong-quan", "chart": "ov-pe"}
+    assert practice_target("co-ban", "2-1") == {"tab": "ket-qua-kinh-doanh", "chart": "fin-income-series"}
+    assert practice_target("co-ban", "1-1") is None and practice_target("wyckoff", "5-24") is None
+
+
+def test_api_bai_co_ban_co_hinh_thuc_hanh(tmp_path, pg_env):
+    """Bài khóa Cơ bản có `practice` (tab, hình, mã ví dụ; chưa có báo cáo thật thì DEMO); bài không có hình thì null."""
+    root = Path(__file__).resolve().parents[1] / "docs" / "fundamental"
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(tmp_path / "none"),
+                                       course_slides_dir=str(tmp_path / "slides"),
+                                       intro_dir=str(tmp_path / "none-intro"), fundamental_dir=str(root))))
+    assert c.get("/api/courses/co-ban/2-3").json()["practice"] == {
+        "tab": "ket-qua-kinh-doanh", "chart": "fin-income-waterfall", "symbols": ["DEMO"]}
+    assert c.get("/api/courses/co-ban/1-1").json()["practice"] is None
+    assert c.get("/api/courses/co-ban/links").json()["charts"]["ov-pb"]["id"] == "5-2"

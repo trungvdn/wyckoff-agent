@@ -12,7 +12,7 @@ import type { CourseLinks } from "@/lib/types";
  * liệu, nhãn như PS chưa có bài riêng) thì hiện như chữ thường.
  */
 export function LessonLink({ group, label, children, className }: { group: keyof CourseLinks; label: string; children: ReactNode; className?: string }) {
-  const ref = useCourseLinks()?.[group][label];
+  const ref = useCourseLinks()?.[group]?.[label];
   if (!ref) return <>{children}</>;
   return (
     <Link
@@ -27,7 +27,7 @@ export function LessonLink({ group, label, children, className }: { group: keyof
 
 /** Dòng "Bài học: <tên bài>" dưới một khối; không có bài thì không hiện gì. */
 export function LessonHint({ group, label }: { group: keyof CourseLinks; label: string }) {
-  const ref = useCourseLinks()?.[group][label];
+  const ref = useCourseLinks()?.[group]?.[label];
   if (!ref) return null;
   return (
     <p className="m-0 text-[13px] text-muted">

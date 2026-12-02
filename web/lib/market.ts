@@ -82,6 +82,15 @@ export function isFundamentalPage(pathname: string): boolean {
 export function fundamentalHref(symbol: string): string {
   return `${STOCKS_HREF}/${symbol}/${FUNDAMENTAL_SEGMENT}`;
 }
+/** Nút "Xem trên mã thật" của bài khóa Cơ bản (#100 giai đoạn 2): mở đúng tab (`muc`), cuộn tới hình (`hinh`) và nhớ bài
+ *  để quay lại (`tu-bai`). Tab Tổng quan không ghi `muc`. */
+export function practiceHref(symbol: string, tab: string, chart: string, lessonId: string): string {
+  const q = new URLSearchParams();
+  if (tab !== "tong-quan") q.set("muc", tab);
+  q.set("hinh", chart);
+  q.set("tu-bai", lessonId);
+  return `${fundamentalHref(symbol)}?${q}`;
+}
 export const SCREENER_HREF = "/loc-co-phieu";
 /** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá. */
 export function isSoonPage(pathname: string): boolean {

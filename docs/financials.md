@@ -6,8 +6,8 @@ doanh nghiệp (#93) để vừa học vừa thực hành.
 
 | Giai đoạn | Nội dung | Trạng thái |
 |---|---|---|
-| 1 | Số liệu, bốn tab báo cáo, mẫu doanh nghiệp thường | Đang làm |
-| 2 | Nhãn bài học trên mỗi hình (mở bài trong ngăn bên), nút "Xem trên mã thật" trong bài | Chưa làm |
+| 1 | Số liệu, bốn tab báo cáo, mẫu doanh nghiệp thường | Xong |
+| 2 | Nhãn bài học trên mỗi hình (mở bài trong ngăn bên), nút "Xem trên mã thật" trong bài ([mục dưới](#nối-với-khóa-học)) | Xong 02/12/2026 |
 | 3 | Câu hỏi thực hành sinh từ số liệu thật, chấm bằng code, tính vào tiến độ khóa học và Hành trình | Chưa làm |
 
 ## Nguồn số liệu
@@ -71,6 +71,18 @@ chưa có báo cáo thì không tính.
 
 Mỗi tab báo cáo có bảng số đầy đủ (tỷ đồng) đóng sẵn. Chuyển Theo quý, Theo năm giữ số cũ làm mờ tới khi số mới về.
 
+### Nhận xét nhanh
+
+Dòng đầu tiên của ba tab Kết quả kinh doanh, Cân đối kế toán, Lưu chuyển tiền tệ, trên hàng thẻ chỉ số: một câu theo mẫu
+do server soạn từ `kpis` của tab (trường `insight`), kèm nhãn bài học mở ngăn bên. Chỉ mô tả số đã có, không đánh giá tốt
+xấu, không khuyến nghị; thiếu số thì không có dòng này.
+
+| Tab | Hàm | Nội dung | Bài |
+|---|---|---|---|
+| Kết quả kinh doanh | `income_insight` | Doanh thu, lợi nhuận so cùng kỳ, biên gộp mở rộng hay thu hẹp | 2.2, 2.3, 2.4 |
+| Cân đối kế toán | `balance_insight` | Tổng tài sản so cùng kỳ, khoản tài sản tăng (giảm) nhiều nhất, phần tăng giảm đến từ nợ phải trả và vốn chủ bao nhiêu; nợ trên vốn chủ, tài sản ngắn hạn đủ phủ nợ ngắn hạn hay không | 3.4 khi thanh toán hiện hành dưới 1; 3.3 khi nợ trên vốn chủ trên 2 lần; 3.2 khi phải thu hoặc tồn kho đổi nhiều nhất; còn lại 3.1 |
+| Lưu chuyển tiền tệ | `cash_insight` | Tiền từ kinh doanh 12 tháng so với lợi nhuận, còn dư hay thiếu sau đầu tư | 4.1, 4.2, 4.3 |
+
 ### Dấu hiệu cần đọc kỹ
 
 Mỗi dấu hiệu ghi "Có dấu hiệu", "Không thấy" hoặc "Chưa đủ số liệu" theo một quy tắc viết rõ trên trang; đây là câu hỏi
@@ -84,7 +96,47 @@ Mỗi dấu hiệu ghi "Có dấu hiệu", "Không thấy" hoặc "Chưa đủ s
 | Biên lợi nhuận gộp giảm liên tiếp | Giảm `MARGIN_DOWN_PERIODS` = 3 kỳ liên tiếp | 2.2 |
 | Tài sản ngắn hạn ít hơn nợ ngắn hạn | Tỷ số thanh toán hiện hành dưới 1 | 3.4 |
 
+## Nối với khóa học
+
+Giai đoạn 2, duyệt và làm ngày 02/12/2026. Trang và khóa Phân tích cơ bản doanh nghiệp (`co-ban`, #93) dẫn qua lại hai chiều,
+dùng chung một bảng ánh xạ `FUNDAMENTAL_CHARTS` trong `wyckoff/course.py`. Mỗi dòng của bảng gồm id thẻ trên trang (khớp
+`labelledBy` của `Card` hoặc `id` của thẻ Bức tranh nhanh, ô P/E, P/B), tab `?muc=` và bài.
+
+| Tab | Thẻ → bài |
+|---|---|
+| Tổng quan | Tăng trưởng 2.4, Biên lợi nhuận 2.2, Hiệu quả vốn 5.1, Sức khỏe 6.2, P/E 5.3, P/B 5.2 |
+| Kết quả kinh doanh | Thác lợi nhuận 2.3, Cơ cấu chi phí 2.3, Doanh thu và lợi nhuận qua các kỳ 2.4, Biên lợi nhuận 2.2 |
+| Cân đối kế toán | Cán cân 3.1, Tăng giảm so với cùng kỳ 3.2, Nợ và vốn chủ 3.3, Khả năng trả nợ ngắn hạn 3.4 |
+| Lưu chuyển tiền tệ | Tiền đi đâu 4.1, Ba dòng tiền đi chiều nào 4.1, Lợi nhuận so với tiền thật 4.2, Ba dòng tiền qua các kỳ 4.3 |
+| Sức khỏe tài chính | Dấu hiệu cần đọc kỹ 6.2 (mỗi dấu hiệu giữ bài riêng ở bảng trên), ROE và ROA 5.1, Khả năng thanh toán 3.4 |
+
+**Hình → bài.** Góc mỗi thẻ có nhãn "Bài 2.3" (thêm tên bài khi màn rộng). Bảng lấy từ nhóm `charts` của
+`GET /api/courses/co-ban/links`; bài chưa có trên máy chủ thì nhãn ẩn. Nhận xét nhanh, mẫu hình dòng tiền và từng dấu hiệu
+vẫn dùng bài do `financial_view` chọn theo số liệu, cùng kiểu nhãn. Bấm nhãn mở ngăn bên (`LessonDrawer`,
+`web/components/fundamental/LessonDrawer.tsx`): bên phải trên máy tính, kéo lên từ dưới trên điện thoại. Ngăn hiện bài
+đọc và nút "Mở trang bài học" (trang đó có video, quiz). Bài đang mở ghi ở `?bai=2-3`: Back hoặc nút đóng thì ngăn đóng, Esc
+cũng đóng; link có `?bai=` mở thẳng ngăn. Mở bài trong ngăn ghi tiến độ "đang học" như mở trang bài
+(`recordProgress`). Khóa này không có slide nên ngăn không tính "đã học".
+
+**Bài → hình.** API bài học (`GET /api/courses/co-ban/{mã bài}`) có thêm `practice: {tab, chart, symbols}`.
+`practice_target` lấy dòng đầu tiên của bảng có bài đó, nên hình ở tab chi tiết đứng trước thẻ ở Tổng quan. Ba bài không
+có nhãn riêng vẫn có hình thực hành (`FUNDAMENTAL_PRACTICE_ONLY`): 2.1 Doanh thu, 2.5 Chất lượng lợi nhuận, 6.3 Checklist.
+Bài không có hình tương ứng (1.x, 5.4, 5.5, 6.1) và khóa khác trả `practice: null`. Bài có `practice` hiện thẻ "Thực hành
+trên mã thật":
+
+- Mã mặc định là mã người dùng xem gần nhất ở trang Phân tích cơ bản, lưu ở `localStorage` `wyckoff.fundamental.last`.
+- Sau đó là mã ví dụ `PRACTICE_SYMBOLS` (DGC, FPT, HPG, MWG, VNM) trong `wyckoff/financials.py`. Server chỉ trả mã đã có báo
+  cáo mẫu `DN` (`FinancialStore.practice_symbols`), xếp ABC; chưa có mã nào thì trả `DEMO`. Trang ghi rõ đây là ví dụ,
+  không phải khuyến nghị.
+- Nút mở `/co-phieu/<mã>/co-ban?muc=<tab>&hinh=<thẻ>&tu-bai=<bài>` (`practiceHref`). Trang cuộn tới thẻ, viền sáng 3 giây,
+  rồi bỏ `hinh` khỏi URL. Thanh trên đầu ghi "Đang thực hành Bài 2.3 trên số liệu thật của <mã>" kèm link "← Quay lại bài".
+
+Thêm hình mới thì thêm dòng vào `FUNDAMENTAL_CHARTS` với id thẻ khớp trang; `test_hinh_co_ban_tro_toi_bai_co_that` kiểm
+mọi bài có thật trong `docs/fundamental`, id thẻ không trùng, tab hợp lệ.
+
 ## Test
 
 `tests/test_financials.py`: đọc bảng vnstock (hồ sơ v5, v6), đẳng thức kế toán của DEMO, thác và cầu cộng đúng, cán cân
-bằng nhau, TTM, mẫu chưa hỗ trợ, lưu và tải lại, đồng bộ bỏ qua mã còn mới, lỗi một mã, dừng khi lỗi khóa, route.
+bằng nhau, TTM, mẫu chưa hỗ trợ, lưu và tải lại, đồng bộ bỏ qua mã còn mới, lỗi một mã, dừng khi lỗi khóa, route, mã ví dụ
+thực hành chỉ lấy mẫu `DN`. `tests/test_course.py`: bảng hình → bài, `practice` của bài. `tests_ui/test_fundamental_course_ui.py`:
+nhãn mở ngăn bên, Back và Esc đóng, nút "Xem trên mã thật" mở đúng tab, viền sáng hình, quay lại bài.

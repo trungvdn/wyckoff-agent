@@ -79,7 +79,56 @@ COURSE_LINKS: dict[str, dict[str, dict[str, str]]] = {
         "structures": {"Accumulation": "5-6", "Re-accumulation": "5-36", "Distribution": "6-6", "Re-distribution": "6-36"},
     },
 }
-LINK_GROUPS = ("events", "accumulation", "distribution", "structures")
+
+# Trang Phân tích cơ bản `/co-phieu/<mã>/co-ban` nối hai chiều với khóa Cơ bản (#100 giai đoạn 2, docs/financials.md).
+# Mỗi dòng: id thẻ trên trang (khớp `labelledBy` của Card, `id` của thẻ Bức tranh nhanh), tab `?muc=` chứa thẻ, bài.
+# Hình -> bài: nhãn ở góc thẻ mở bài trong ngăn bên. Bài -> hình (nút "Xem trên mã thật"): dòng đầu tiên có bài đó,
+# nên hình ở tab chi tiết đứng trước thẻ ở Tổng quan.
+FUNDAMENTAL_CHARTS: tuple[tuple[str, str, str], ...] = (
+    ("fin-income-waterfall", "ket-qua-kinh-doanh", "2-3"),
+    ("fin-income-costs", "ket-qua-kinh-doanh", "2-3"),
+    ("fin-income-series", "ket-qua-kinh-doanh", "2-4"),
+    ("fin-income-margins", "ket-qua-kinh-doanh", "2-2"),
+    ("fin-balance", "can-doi-ke-toan", "3-1"),
+    ("fin-balance-changes", "can-doi-ke-toan", "3-2"),
+    ("fin-balance-series", "can-doi-ke-toan", "3-3"),
+    ("fin-balance-short", "can-doi-ke-toan", "3-4"),
+    ("fin-cash-bridge", "luu-chuyen-tien-te", "4-1"),
+    ("fin-cash-pattern", "luu-chuyen-tien-te", "4-1"),
+    ("fin-cash-series", "luu-chuyen-tien-te", "4-2"),
+    ("fin-cash-flows", "luu-chuyen-tien-te", "4-3"),
+    ("fin-signals", "suc-khoe", "6-2"),
+    ("fin-roe", "suc-khoe", "5-1"),
+    ("fin-liquidity", "suc-khoe", "3-4"),
+    ("ov-growth", "tong-quan", "2-4"),
+    ("ov-margin", "tong-quan", "2-2"),
+    ("ov-efficiency", "tong-quan", "5-1"),
+    ("ov-health", "tong-quan", "6-2"),
+    ("ov-pe", "tong-quan", "5-3"),
+    ("ov-pb", "tong-quan", "5-2"),
+)
+# Bài không có nhãn riêng trên hình nào nhưng vẫn thực hành được ở một hình: bài -> (thẻ, tab)
+FUNDAMENTAL_PRACTICE_ONLY: dict[str, tuple[str, str]] = {
+    "2-1": ("fin-income-series", "ket-qua-kinh-doanh"),
+    "2-5": ("fin-cash-series", "luu-chuyen-tien-te"),
+    "6-3": ("ov-pictures", "tong-quan"),
+}
+FUNDAMENTAL_COURSE = "co-ban"
+COURSE_LINKS[FUNDAMENTAL_COURSE] = {"charts": {chart: lesson for chart, _, lesson in FUNDAMENTAL_CHARTS}}
+LINK_GROUPS = ("events", "accumulation", "distribution", "structures", "charts")
+
+
+def practice_target(course_id: str, lesson_id: str) -> dict[str, str] | None:
+    """Hình để thực hành một bài trên mã thật: `{tab, chart}`; bài không có hình tương ứng hoặc khóa khác thì None."""
+    if course_id != FUNDAMENTAL_COURSE:
+        return None
+    for chart, tab, lesson in FUNDAMENTAL_CHARTS:
+        if lesson == lesson_id:
+            return {"tab": tab, "chart": chart}
+    if lesson_id in FUNDAMENTAL_PRACTICE_ONLY:
+        chart, tab = FUNDAMENTAL_PRACTICE_ONLY[lesson_id]
+        return {"tab": tab, "chart": chart}
+    return None
 
 CHAPTER_TITLES = {1:"Giới thiệu", 2: "Composite Man", 3: "Ba định luật của Wyckoff", 4: "Chu kỳ thị trường",
                   5: "Accumulation", 6: "Distribution", 7: "Price & Volume", 8: "Market Psychology",

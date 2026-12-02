@@ -9,6 +9,7 @@ import { COURSE_HREF, chapterQuizHref, chapterQuizKey, courseHref, lessonHref } 
 import type { CourseLesson, LessonRef } from "@/lib/types";
 import { LessonReading } from "./LessonReading";
 import { LessonVideo } from "./LessonVideo";
+import { PracticeCard } from "./PracticeCard";
 import { QuizView } from "./QuizView";
 import { chapterIcon } from "./chapterIcons";
 import { SlideView, type SlideCover } from "./SlideView";
@@ -195,6 +196,8 @@ export function LessonView({ lesson }: { lesson: CourseLesson }) {
             <QuizView courseId={courseId} lessonId={lesson.id} />
           )}
         </div>
+
+        {lesson.practice && <PracticeCard lessonId={lesson.id} practice={lesson.practice} />}
 
         {lesson.chapter.last && lesson.chapter.quiz > 0 && (
           <Card className="gap-3 sm:flex-row sm:items-center sm:justify-between">
