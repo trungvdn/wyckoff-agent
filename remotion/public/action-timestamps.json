@@ -4,1336 +4,1937 @@
  "height": 1080,
  "prePadSec": 0.5,
  "postPadSec": 0.8,
- "videoOffsetSec": 3.855,
- "totalSec": 158.452,
+ "videoOffsetSec": 4.144,
+ "totalSec": 236.972,
  "scenes": [
   {
    "id": "scene1",
-   "title": "1. Theo dõi tài sản",
+   "title": "1. Giới thiệu",
    "audio": "audio/scene1.mp3",
-   "audioSec": 10.368,
-   "durationSec": 11.668,
+   "audioSec": 16.128,
+   "durationSec": 17.428,
    "startSec": 0.0,
    "actions": [
     {
-     "t": 1.407,
+     "t": 1.297,
      "type": "hover",
-     "label": "Tổng tài sản",
-     "x": 504.2,
-     "y": 252.0,
+     "label": "Trang Đầu tư giả lập",
+     "x": 990.5,
+     "y": 621.0,
      "box": {
-      "x": 398.5,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 1064
      },
      "focus": {
-      "x": 398.5,
-      "y": 148,
-      "width": 1328.0,
-      "height": 208
+      "x": 90,
+      "y": 20,
+      "width": 1800,
+      "height": 1040
      }
     },
     {
-     "t": 3.009,
+     "t": 9.852,
      "type": "hover",
-     "label": "Lãi lỗ so với vốn",
-     "x": 727.5,
-     "y": 252.0,
+     "label": "Tab Bảng giá",
+     "x": 119.4,
+     "y": 46.0,
      "box": {
-      "x": 621.8,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 54.8,
+      "height": 44
      },
      "focus": {
-      "x": 621.8,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
      }
     },
     {
-     "t": 4.627,
+     "t": 10.482,
      "type": "hover",
-     "label": "Lãi lỗ trong phiên",
-     "x": 950.8,
-     "y": 252.0,
+     "label": "Tab Đặt lệnh",
+     "x": 197.7,
+     "y": 46.0,
      "box": {
-      "x": 845.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 170.8,
+      "y": 24,
+      "width": 53.7,
+      "height": 44
      },
      "focus": {
-      "x": 845.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
      }
     },
     {
-     "t": 6.226,
+     "t": 11.016,
      "type": "hover",
-     "label": "Tiền khả dụng",
-     "x": 1174.2,
-     "y": 252.0,
+     "label": "Tab Sổ lệnh",
+     "x": 272.3,
+     "y": 46.0,
      "box": {
-      "x": 1068.5,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 248.5,
+      "y": 24,
+      "width": 47.6,
+      "height": 44
      },
      "focus": {
-      "x": 1068.5,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
      }
     },
     {
-     "t": 7.807,
+     "t": 11.762,
      "type": "hover",
-     "label": "Giá trị cổ phiếu",
-     "x": 1397.5,
-     "y": 252.0,
+     "label": "Tab Tài sản",
+     "x": 342.3,
+     "y": 46.0,
      "box": {
-      "x": 1291.8,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 320.1,
+      "y": 24,
+      "width": 44.5,
+      "height": 44
      },
      "focus": {
-      "x": 1291.8,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
      }
     },
     {
-     "t": 9.41,
+     "t": 12.297,
      "type": "hover",
-     "label": "Ký quỹ (Margin)",
-     "x": 1620.8,
-     "y": 252.0,
+     "label": "Tab Lịch sử",
+     "x": 410.9,
+     "y": 46.0,
      "box": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 388.6,
+      "y": 24,
+      "width": 44.5,
+      "height": 44
      },
      "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
+     }
+    },
+    {
+     "t": 13.361,
+     "type": "click",
+     "label": "Mở Hướng dẫn",
+     "x": 1830.5,
+     "y": 46.0,
+     "box": {
+      "x": 1772.0,
+      "y": 28,
+      "width": 117.0,
+      "height": 36
+     },
+     "focus": {
+      "x": 1772.0,
+      "y": 28,
+      "width": 117.0,
+      "height": 36
+     }
+    },
+    {
+     "t": 16.355,
+     "type": "hover",
+     "label": "Các bước bắt đầu",
+     "x": 1100.5,
+     "y": 469.2,
+     "box": {
+      "x": 776.5,
+      "y": 459.2,
+      "width": 648,
+      "height": 20
+     },
+     "focus": {
+      "x": 440.5,
+      "y": 204,
+      "width": 1024,
+      "height": 672
+     }
+    },
+    {
+     "t": 17.687,
+     "type": "click",
+     "label": "Đóng Hướng dẫn",
+     "x": 1423.5,
+     "y": 245.0,
+     "box": {
+      "x": 1403.5,
+      "y": 225,
+      "width": 40,
+      "height": 40
+     },
+     "focus": {
+      "x": 1403.5,
+      "y": 225,
+      "width": 40,
+      "height": 40
      }
     }
    ]
   },
   {
    "id": "scene2",
-   "title": "2. Phân tích biểu đồ",
+   "title": "2. Thẻ chỉ số",
    "audio": "audio/scene2.mp3",
-   "audioSec": 9.384,
-   "durationSec": 10.684,
-   "startSec": 11.668,
+   "audioSec": 14.304,
+   "durationSec": 15.604,
+   "startSec": 17.428,
    "actions": [
     {
-     "t": 12.692,
+     "t": 19.913,
+     "type": "hover",
+     "label": "Bốn thẻ chỉ số",
+     "x": 990.5,
+     "y": 184.0,
+     "box": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     }
+    },
+    {
+     "t": 20.466,
+     "type": "hover",
+     "label": "VNINDEX",
+     "x": 312.1,
+     "y": 184.0,
+     "box": {
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     }
+    },
+    {
+     "t": 20.987,
+     "type": "hover",
+     "label": "VN30",
+     "x": 764.4,
+     "y": 184.0,
+     "box": {
+      "x": 544.2,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     }
+    },
+    {
+     "t": 21.507,
+     "type": "hover",
+     "label": "HNX30",
+     "x": 1216.6,
+     "y": 184.0,
+     "box": {
+      "x": 996.5,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     }
+    },
+    {
+     "t": 22.023,
+     "type": "hover",
+     "label": "HNXINDEX",
+     "x": 1668.9,
+     "y": 184.0,
+     "box": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 190
+     }
+    },
+    {
+     "t": 22.798,
+     "type": "hover",
+     "label": "Đường điểm trong phiên",
+     "x": 312.1,
+     "y": 150.0,
+     "box": {
+      "x": 105,
+      "y": 102,
+      "width": 414.2,
+      "height": 96
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     }
+    },
+    {
+     "t": 25.13,
+     "type": "hover",
+     "label": "Số mã tăng giảm",
+     "x": 496.3,
+     "y": 258.3,
+     "box": {
+      "x": 473.4,
+      "y": 251,
+      "width": 45.9,
+      "height": 14.7
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
+     }
+    },
+    {
+     "t": 26.159,
      "type": "click",
-     "label": "Ô tìm mã",
-     "x": 563.5,
-     "y": 417.0,
+     "label": "Nến ngày",
+     "x": 223.2,
+     "y": 216.0,
      "box": {
-      "x": 419.5,
-      "y": 397,
-      "width": 288,
-      "height": 40
+      "x": 204.8,
+      "y": 207,
+      "width": 36.9,
+      "height": 18
      },
      "focus": {
-      "x": 419.5,
-      "y": 397,
-      "width": 288,
-      "height": 40
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
      }
     },
     {
-     "t": 12.891,
-     "type": "type",
-     "label": "Gõ HPG",
-     "x": 563.5,
-     "y": 417.0,
-     "box": null,
-     "focus": {
-      "x": 419.5,
-      "y": 397,
-      "width": 288,
-      "height": 40
-     }
-    },
-    {
-     "t": 14.037,
-     "type": "key",
-     "label": "Chọn HPG",
-     "x": 563.5,
-     "y": 417.0,
-     "box": null,
-     "focus": {
-      "x": 419.5,
-      "y": 397,
-      "width": 288,
-      "height": 40
-     }
-    },
-    {
-     "t": 16.29,
-     "type": "hover",
-     "label": "Trần, tham chiếu, sàn",
-     "x": 872.5,
-     "y": 689.0,
-     "box": {
-      "x": 419.5,
-      "y": 489,
-      "width": 906,
-      "height": 400
-     },
-     "focus": {
-      "x": 419.5,
-      "y": 489,
-      "width": 906,
-      "height": 400
-     }
-    },
-    {
-     "t": 17.789,
-     "type": "hover",
-     "label": "Chú thích Trần, Sàn",
-     "x": 602.1,
-     "y": 909.0,
-     "box": {
-      "x": 584.2,
-      "y": 901,
-      "width": 36.0,
-      "height": 16
-     },
-     "focus": {
-      "x": 419.5,
-      "y": 489,
-      "width": 906,
-      "height": 400
-     }
-    },
-    {
-     "t": 19.2,
-     "type": "hover",
-     "label": "Khung 6T",
-     "x": 1159.3,
-     "y": 465.0,
-     "box": {
-      "x": 1140.7,
-      "y": 449,
-      "width": 37.3,
-      "height": 32
-     },
-     "focus": {
-      "x": 1099.4,
-      "y": 449,
-      "width": 226.1,
-      "height": 32
-     }
-    },
-    {
-     "t": 20.1,
+     "t": 27.965,
      "type": "click",
-     "label": "Chuyển sang 1N",
-     "x": 1201.5,
-     "y": 465.0,
+     "label": "Về Phút",
+     "x": 187.3,
+     "y": 216.0,
      "box": {
-      "x": 1182,
-      "y": 449,
-      "width": 39,
-      "height": 32
+      "x": 169.8,
+      "y": 207,
+      "width": 35.0,
+      "height": 18
      },
      "focus": {
-      "x": 1099.4,
-      "y": 449,
-      "width": 226.1,
-      "height": 32
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 190
      }
     },
     {
-     "t": 21.678,
-     "type": "hover",
-     "label": "Biểu đồ 1 năm",
-     "x": 872.5,
-     "y": 689.0,
-     "box": {
-      "x": 419.5,
-      "y": 489,
-      "width": 906,
-      "height": 400
-     },
-     "focus": {
-      "x": 419.5,
-      "y": 489,
-      "width": 906,
-      "height": 400
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene6",
-   "title": "3. Thông tin cổ phiếu",
-   "audio": "audio/scene6.mp3",
-   "audioSec": 9.576,
-   "durationSec": 10.876,
-   "startSec": 22.352,
-   "actions": [
-    {
-     "t": 23.389,
+     "t": 28.624,
      "type": "click",
-     "label": "Tab Thông tin",
-     "x": 1594.5,
-     "y": 413.0,
+     "label": "Bấm VNINDEX lọc HOSE",
+     "x": 133.9,
+     "y": 216.0,
      "box": {
-      "x": 1552.6,
-      "y": 393,
-      "width": 84.0,
-      "height": 40
+      "x": 101,
+      "y": 207.3,
+      "width": 65.8,
+      "height": 17.3
      },
      "focus": {
-      "x": 1366.5,
-      "y": 376,
-      "width": 360,
-      "height": 598.3
-     }
-    },
-    {
-     "t": 25.79,
-     "type": "hover",
-     "label": "Ngành",
-     "x": 1530.0,
-     "y": 481.0,
-     "box": {
-      "x": 1487.8,
-      "y": 471,
-      "width": 84.4,
-      "height": 20
-     },
-     "focus": {
-      "x": 1366.5,
-      "y": 376,
-      "width": 360,
-      "height": 598.3
-     }
-    },
-    {
-     "t": 28.599,
-     "type": "hover",
-     "label": "P/E, EPS",
-     "x": 1465.0,
-     "y": 525.0,
-     "box": {
-      "x": 1399.5,
-      "y": 517,
-      "width": 131,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 507,
-      "width": 318,
-      "height": 232
-     }
-    },
-    {
-     "t": 29.674,
-     "type": "hover",
-     "label": "KLTB 20 phiên",
-     "x": 1628.0,
-     "y": 597.0,
-     "box": {
-      "x": 1562.5,
-      "y": 589,
-      "width": 131,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 507,
-      "width": 318,
-      "height": 232
-     }
-    },
-    {
-     "t": 30.87,
-     "type": "hover",
-     "label": "Hiệu suất",
-     "x": 1628.0,
-     "y": 669.0,
-     "box": {
-      "x": 1562.5,
-      "y": 661,
-      "width": 131,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 507,
-      "width": 318,
-      "height": 232
-     }
-    },
-    {
-     "t": 31.892,
-     "type": "hover",
-     "label": "Biên độ giá 52 tuần",
-     "x": 1546.5,
-     "y": 782.0,
-     "box": {
-      "x": 1387.5,
-      "y": 755,
-      "width": 318,
-      "height": 54
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 755,
-      "width": 318,
-      "height": 54
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene9",
-   "title": "4. Bước giá",
-   "audio": "audio/scene9.mp3",
-   "audioSec": 9.96,
-   "durationSec": 11.26,
-   "startSec": 33.228,
-   "actions": [
-    {
-     "t": 34.159,
-     "type": "click",
-     "label": "Tab Bước giá",
-     "x": 1508.5,
-     "y": 413.0,
-     "box": {
-      "x": 1469.2,
-      "y": 393,
-      "width": 78.6,
-      "height": 40
-     },
-     "focus": {
-      "x": 1366.5,
-      "y": 376,
-      "width": 360,
-      "height": 598.3
-     }
-    },
-    {
-     "t": 35.514,
-     "type": "scroll",
-     "label": "Cuộn xuống khung Bước giá",
-     "x": 1508.5,
-     "y": 413.0,
-     "box": null,
-     "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 905
-     }
-    },
-    {
-     "t": 36.235,
-     "type": "hover",
-     "label": "Giá trần, sàn, tham chiếu",
-     "x": 1652.5,
-     "y": 440.0,
-     "box": {
-      "x": 1609.5,
-      "y": 432,
-      "width": 86,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 426,
-      "width": 318,
-      "height": 100
-     }
-    },
-    {
-     "t": 37.461,
-     "type": "hover",
-     "label": "Ba mức giá mua, bán tốt nhất",
-     "x": 1546.5,
-     "y": 266.5,
-     "box": {
-      "x": 1387.5,
-      "y": 213,
-      "width": 318,
-      "height": 107
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 213,
-      "width": 318,
-      "height": 107
-     }
-    },
-    {
-     "t": 39.558,
-     "type": "hover",
-     "label": "Lệnh khớp trong phiên",
-     "x": 1546.5,
-     "y": 880.0,
-     "box": {
-      "x": 1387.5,
-      "y": 670,
-      "width": 318,
-      "height": 420
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 670,
-      "width": 318,
-      "height": 420
-     }
-    },
-    {
-     "t": 41.257,
-     "type": "hover",
-     "label": "Một mức giá khớp",
-     "x": 1625.4,
-     "y": 817.0,
-     "box": {
-      "x": 1607.4,
-      "y": 809,
-      "width": 36,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 670,
-      "width": 318,
-      "height": 420
-     }
-    },
-    {
-     "t": 42.254,
-     "type": "click",
-     "label": "Bấm để điền giá",
-     "x": 1625.4,
-     "y": 817.0,
-     "box": {
-      "x": 1607.4,
-      "y": 809,
-      "width": 36,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 670,
-      "width": 318,
-      "height": 420
-     }
-    },
-    {
-     "t": 43.653,
-     "type": "hover",
-     "label": "Giá đã điền vào lệnh",
-     "x": 1464.0,
-     "y": 359.0,
-     "box": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 153,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 153,
-      "height": 44
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 265
      }
     }
    ]
   },
   {
    "id": "scene3",
-   "title": "5. Đặt lệnh Mua",
+   "title": "3. Bảng giá",
    "audio": "audio/scene3.mp3",
-   "audioSec": 9.48,
-   "durationSec": 10.78,
-   "startSec": 44.488,
+   "audioSec": 14.232,
+   "durationSec": 15.532,
+   "startSec": 33.032,
    "actions": [
     {
-     "t": 45.511,
+     "t": 34.079,
      "type": "click",
-     "label": "Chọn Mua",
-     "x": 1464.0,
-     "y": 207.0,
+     "label": "Nhóm VN30",
+     "x": 243.8,
+     "y": 338.0,
      "box": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 153,
-      "height": 44
+      "x": 214.4,
+      "y": 322,
+      "width": 58.7,
+      "height": 32
      },
      "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 508.3
+      "x": 92,
+      "y": 300,
+      "width": 1800,
+      "height": 760
      }
     },
     {
-     "t": 46.736,
-     "type": "click",
-     "label": "Ô Giá",
-     "x": 1464.0,
-     "y": 359.0,
+     "t": 35.598,
+     "type": "hover",
+     "label": "Cơ bản",
+     "x": 316.8,
+     "y": 391.2,
      "box": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 153,
-      "height": 44
+      "x": 231.9,
+      "y": 377,
+      "width": 169.7,
+      "height": 28.5
      },
      "focus": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 282.0,
-      "height": 44
+      "x": 231.9,
+      "y": 377,
+      "width": 169.7,
+      "height": 620
      }
     },
     {
-     "t": 46.819,
+     "t": 37.642,
+     "type": "hover",
+     "label": "Bên mua",
+     "x": 597.1,
+     "y": 391.2,
+     "box": {
+      "x": 401.6,
+      "y": 377,
+      "width": 390.9,
+      "height": 28.5
+     },
+     "focus": {
+      "x": 401.6,
+      "y": 377,
+      "width": 390.9,
+      "height": 620
+     }
+    },
+    {
+     "t": 39.186,
+     "type": "hover",
+     "label": "Khớp lệnh",
+     "x": 902.2,
+     "y": 391.2,
+     "box": {
+      "x": 792.5,
+      "y": 377,
+      "width": 219.2,
+      "height": 28.5
+     },
+     "focus": {
+      "x": 792.5,
+      "y": 377,
+      "width": 219.2,
+      "height": 620
+     }
+    },
+    {
+     "t": 39.914,
+     "type": "hover",
+     "label": "Thống kê & ĐTNN",
+     "x": 1644.2,
+     "y": 391.2,
+     "box": {
+      "x": 1417.4,
+      "y": 377,
+      "width": 453.6,
+      "height": 28.5
+     },
+     "focus": {
+      "x": 1417.4,
+      "y": 377,
+      "width": 453.6,
+      "height": 620
+     }
+    },
+    {
+     "t": 44.195,
+     "type": "click",
+     "label": "Nhóm HOSE",
+     "x": 309.4,
+     "y": 338.0,
+     "box": {
+      "x": 279.6,
+      "y": 322,
+      "width": 59.5,
+      "height": 32
+     },
+     "focus": {
+      "x": 214.4,
+      "y": 322,
+      "width": 478.7,
+      "height": 32
+     }
+    },
+    {
+     "t": 45.389,
+     "type": "click",
+     "label": "Nhóm HNX",
+     "x": 371.6,
+     "y": 338.0,
+     "box": {
+      "x": 345.4,
+      "y": 322,
+      "width": 52.4,
+      "height": 32
+     },
+     "focus": {
+      "x": 214.4,
+      "y": 322,
+      "width": 478.9,
+      "height": 32
+     }
+    },
+    {
+     "t": 46.529,
+     "type": "click",
+     "label": "Nhóm UPCOM",
+     "x": 439.0,
+     "y": 338.0,
+     "box": {
+      "x": 403.9,
+      "y": 322,
+      "width": 70.4,
+      "height": 32
+     },
+     "focus": {
+      "x": 214.4,
+      "y": 322,
+      "width": 479.0,
+      "height": 32
+     }
+    },
+    {
+     "t": 47.528,
+     "type": "click",
+     "label": "Ô tìm mã",
+     "x": 1744.0,
+     "y": 338.0,
+     "box": {
+      "x": 1616,
+      "y": 320,
+      "width": 256,
+      "height": 36
+     },
+     "focus": {
+      "x": 1616,
+      "y": 320,
+      "width": 256,
+      "height": 36
+     }
+    },
+    {
+     "t": 47.629,
      "type": "type",
-     "label": "Giá 19.90",
-     "x": 1464.0,
-     "y": 359.0,
+     "label": "Gõ HPG",
+     "x": 1744.0,
+     "y": 338.0,
      "box": null,
      "focus": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 153,
-      "height": 44
-     }
-    },
-    {
-     "t": 48.523,
-     "type": "click",
-     "label": "Ô Khối lượng",
-     "x": 1629.0,
-     "y": 359.0,
-     "box": {
-      "x": 1588.5,
-      "y": 337,
-      "width": 81,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 337,
-      "width": 282.0,
-      "height": 44
-     }
-    },
-    {
-     "t": 48.601,
-     "type": "type",
-     "label": "Khối lượng 100",
-     "x": 1629.0,
-     "y": 359.0,
-     "box": null,
-     "focus": {
-      "x": 1588.5,
-      "y": 337,
-      "width": 81,
-      "height": 44
-     }
-    },
-    {
-     "t": 50.221,
-     "type": "hover",
-     "label": "Sức mua",
-     "x": 1546.5,
-     "y": 474.3,
-     "box": {
-      "x": 1387.5,
-      "y": 466.3,
-      "width": 318,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 466.3,
-      "width": 318,
-      "height": 16
-     }
-    },
-    {
-     "t": 51.521,
-     "type": "hover",
-     "label": "Tổng tiền cần có",
-     "x": 1445.6,
-     "y": 584.3,
-     "box": {
-      "x": 1400.5,
-      "y": 576.3,
-      "width": 90.1,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 522.3,
-      "width": 318,
-      "height": 79
-     }
-    },
-    {
-     "t": 53.311,
-     "type": "click",
-     "label": "Đặt lệnh Mua",
-     "x": 1546.5,
-     "y": 671.3,
-     "box": {
-      "x": 1387.5,
-      "y": 649.3,
-      "width": 318,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 649.3,
-      "width": 318,
-      "height": 44
-     }
-    },
-    {
-     "t": 54.409,
-     "type": "hover",
-     "label": "Xác nhận đặt lệnh",
-     "x": 1115.3,
-     "y": 653.3,
-     "box": {
-      "x": 1039.1,
-      "y": 631.3,
-      "width": 152.4,
-      "height": 44
-     },
-     "focus": {
-      "x": 692.5,
-      "y": 383.7,
-      "width": 520,
-      "height": 312.6
-     }
-    },
-    {
-     "t": 54.916,
-     "type": "click",
-     "label": "Bấm xác nhận",
-     "x": 1115.3,
-     "y": 653.3,
-     "box": {
-      "x": 1039.1,
-      "y": 631.3,
-      "width": 152.4,
-      "height": 44
-     },
-     "focus": {
-      "x": 692.5,
-      "y": 383.7,
-      "width": 520,
-      "height": 312.6
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene10",
-   "title": "6. Lệnh Bán & quy tắc",
-   "audio": "audio/scene10.mp3",
-   "audioSec": 9.624,
-   "durationSec": 10.924,
-   "startSec": 55.268,
-   "actions": [
-    {
-     "t": 55.789,
-     "type": "click",
-     "label": "Ô Mã",
-     "x": 1464.0,
-     "y": 283.0,
-     "box": {
-      "x": 1387.5,
-      "y": 261,
-      "width": 153,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 261,
-      "width": 153,
-      "height": 44
-     }
-    },
-    {
-     "t": 55.869,
-     "type": "type",
-     "label": "Mã FPT",
-     "x": 1464.0,
-     "y": 283.0,
-     "box": null,
-     "focus": {
-      "x": 1387.5,
-      "y": 261,
-      "width": 153,
-      "height": 44
-     }
-    },
-    {
-     "t": 57.104,
-     "type": "click",
-     "label": "Chọn Bán",
-     "x": 1629.0,
-     "y": 207.0,
-     "box": {
-      "x": 1552.5,
-      "y": 185,
-      "width": 153,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 508.3
-     }
-    },
-    {
-     "t": 59.202,
-     "type": "click",
-     "label": "Khung Quy tắc bán",
-     "x": 1438.5,
-     "y": 532.3,
-     "box": {
-      "x": 1387.5,
-      "y": 524.3,
-      "width": 102,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 522.3,
-      "width": 318,
-      "height": 20
-     }
-    },
-    {
-     "t": 61.195,
-     "type": "hover",
-     "label": "Quy tắc đã đạt",
-     "x": 1427.8,
-     "y": 569.3,
-     "box": {
-      "x": 1398.5,
-      "y": 557.3,
-      "width": 58.5,
-      "height": 24
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 522.3,
-      "width": 318,
-      "height": 144
-     }
-    },
-    {
-     "t": 62.599,
-     "type": "hover",
-     "label": "Mức kích hoạt",
-     "x": 1546.5,
-     "y": 591.3,
-     "box": {
-      "x": 1398.5,
-      "y": 583.3,
-      "width": 296,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 522.3,
-      "width": 318,
-      "height": 144
-     }
-    },
-    {
-     "t": 63.402,
-     "type": "click",
-     "label": "Ô Khối lượng",
-     "x": 1629.0,
-     "y": 359.0,
-     "box": {
-      "x": 1588.5,
-      "y": 337,
-      "width": 81,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 684.3
-     }
-    },
-    {
-     "t": 63.486,
-     "type": "type",
-     "label": "Khối lượng 100",
-     "x": 1629.0,
-     "y": 359.0,
-     "box": null,
-     "focus": {
-      "x": 1588.5,
-      "y": 337,
-      "width": 81,
-      "height": 44
-     }
-    },
-    {
-     "t": 64.192,
-     "type": "click",
-     "label": "Giá tham chiếu",
-     "x": 1407.0,
-     "y": 443.7,
-     "box": {
-      "x": 1381.5,
-      "y": 433,
-      "width": 51,
-      "height": 21.3
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 684.3
-     }
-    },
-    {
-     "t": 64.7,
-     "type": "click",
-     "label": "Đặt lệnh Bán",
-     "x": 1546.5,
-     "y": 847.3,
-     "box": {
-      "x": 1387.5,
-      "y": 825.3,
-      "width": 318,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 185,
-      "width": 318,
-      "height": 684.3
-     }
-    },
-    {
-     "t": 65.391,
-     "type": "hover",
-     "label": "Tiền nhận về dự kiến",
-     "x": 952.5,
-     "y": 525.3,
-     "box": {
-      "x": 882.5,
-      "y": 517.3,
-      "width": 140,
-      "height": 16
-     },
-     "focus": {
-      "x": 692.5,
-      "y": 406.7,
-      "width": 520,
-      "height": 266.6
-     }
-    },
-    {
-     "t": 66.013,
-     "type": "click",
-     "label": "Quay lại xem quy tắc",
-     "x": 985.9,
-     "y": 630.3,
-     "box": {
-      "x": 940.7,
-      "y": 608.3,
-      "width": 90.4,
-      "height": 44
-     },
-     "focus": {
-      "x": 692.5,
-      "y": 406.7,
-      "width": 520,
-      "height": 266.6
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene7",
-   "title": "7. Giao dịch Margin",
-   "audio": "audio/scene7.mp3",
-   "audioSec": 17.4,
-   "durationSec": 18.7,
-   "startSec": 66.192,
-   "actions": [
-    {
-     "t": 67.516,
-     "type": "scroll",
-     "label": "Cuộn lên đầu trang",
-     "x": 985.9,
-     "y": 630.3,
-     "box": null,
-     "focus": null
-    },
-    {
-     "t": 68.137,
-     "type": "click",
-     "label": "Chọn Mua",
-     "x": 1464.0,
-     "y": 467.0,
-     "box": {
-      "x": 1387.5,
-      "y": 445,
-      "width": 153,
-      "height": 44
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 445,
-      "width": 318,
-      "height": 684.3
-     }
-    },
-    {
-     "t": 68.941,
-     "type": "hover",
-     "label": "Mã thuộc rổ VN30, Margin 50%",
-     "x": 1506.7,
-     "y": 509.0,
-     "box": {
-      "x": 1472.9,
-      "y": 501.3,
-      "width": 67.6,
-      "height": 15.3
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 445,
-      "width": 318,
-      "height": 508.3
-     }
-    },
-    {
-     "t": 69.922,
-     "type": "click",
-     "label": "Bật Dùng Margin",
-     "x": 1640.5,
-     "y": 734.3,
-     "box": {
-      "x": 1575.4,
-      "y": 726.3,
-      "width": 130.1,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 726.3,
-      "width": 318,
-      "height": 16
-     }
-    },
-    {
-     "t": 71.623,
-     "type": "hover",
-     "label": "Sức mua khi dùng Margin",
-     "x": 1546.5,
-     "y": 734.3,
-     "box": {
-      "x": 1387.5,
-      "y": 726.3,
-      "width": 318,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 726.3,
-      "width": 318,
-      "height": 16
-     }
-    },
-    {
-     "t": 73.609,
-     "type": "hover",
-     "label": "Số tiền đang vay",
-     "x": 1620.8,
-     "y": 211.0,
-     "box": {
-      "x": 1536.2,
-      "y": 197,
-      "width": 169.3,
-      "height": 28
-     },
-     "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
-     }
-    },
-    {
-     "t": 75.512,
-     "type": "hover",
-     "label": "Tỷ lệ ký quỹ",
-     "x": 1620.8,
-     "y": 273.0,
-     "box": {
-      "x": 1536.2,
-      "y": 265,
-      "width": 169.3,
-      "height": 16
-     },
-     "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
-     }
-    },
-    {
-     "t": 77.715,
-     "type": "hover",
-     "label": "FPT giảm sâu",
-     "x": 1620.8,
-     "y": 303.0,
-     "box": {
-      "x": 1536.2,
-      "y": 299,
-      "width": 169.3,
-      "height": 8
-     },
-     "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
-     }
-    },
-    {
-     "t": 79.806,
-     "type": "hover",
-     "label": "Vùng Cảnh báo",
-     "x": 1620.8,
-     "y": 327.0,
-     "box": {
-      "x": 1536.2,
-      "y": 319,
-      "width": 169.3,
-      "height": 16
-     },
-     "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
-     }
-    },
-    {
-     "t": 81.609,
-     "type": "hover",
-     "label": "Ngưỡng giải chấp",
-     "x": 1620.8,
-     "y": 303.0,
-     "box": {
-      "x": 1536.2,
-      "y": 299,
-      "width": 169.3,
-      "height": 8
-     },
-     "focus": {
-      "x": 1515.2,
-      "y": 148,
-      "width": 211.3,
-      "height": 208
-     }
-    },
-    {
-     "t": 83.921,
-     "type": "click",
-     "label": "Tắt Dùng Margin",
-     "x": 1640.5,
-     "y": 734.3,
-     "box": {
-      "x": 1575.4,
-      "y": 726.3,
-      "width": 130.1,
-      "height": 16
-     },
-     "focus": {
-      "x": 1387.5,
-      "y": 726.3,
-      "width": 318,
-      "height": 16
+      "x": 110,
+      "y": 320,
+      "width": 1762,
+      "height": 190
      }
     }
    ]
   },
   {
    "id": "scene4",
-   "title": "8. Quản lý danh mục",
+   "title": "4. Danh mục bảng giá",
    "audio": "audio/scene4.mp3",
-   "audioSec": 8.52,
-   "durationSec": 9.82,
-   "startSec": 84.892,
+   "audioSec": 8.976,
+   "durationSec": 10.276,
+   "startSec": 48.564,
    "actions": [
     {
-     "t": 86.58,
+     "t": 49.39,
+     "type": "click",
+     "label": "Mở Danh mục",
+     "x": 616.1,
+     "y": 338.0,
+     "box": {
+      "x": 562.7,
+      "y": 322,
+      "width": 106.8,
+      "height": 32
+     },
+     "focus": {
+      "x": 562.7,
+      "y": 322,
+      "width": 106.8,
+      "height": 32
+     }
+    },
+    {
+     "t": 52.046,
+     "type": "hover",
+     "label": "Danh mục Nắm giữ",
+     "x": 674.7,
+     "y": 405.0,
+     "box": {
+      "x": 569.7,
+      "y": 387,
+      "width": 210,
+      "height": 36
+     },
+     "focus": {
+      "x": 562.7,
+      "y": 360,
+      "width": 224,
+      "height": 155
+     }
+    },
+    {
+     "t": 56.144,
+     "type": "hover",
+     "label": "Tạo danh mục mới",
+     "x": 674.7,
+     "y": 490.0,
+     "box": {
+      "x": 569.7,
+      "y": 472,
+      "width": 210,
+      "height": 36
+     },
+     "focus": {
+      "x": 562.7,
+      "y": 360,
+      "width": 224,
+      "height": 155
+     }
+    },
+    {
+     "t": 57.164,
+     "type": "click",
+     "label": "Danh mục Ngân hàng",
+     "x": 674.7,
+     "y": 443.0,
+     "box": {
+      "x": 569.7,
+      "y": 425,
+      "width": 210,
+      "height": 36
+     },
+     "focus": {
+      "x": 562.7,
+      "y": 360,
+      "width": 224,
+      "height": 155
+     }
+    },
+    {
+     "t": 58.893,
+     "type": "hover",
+     "label": "Bảng lọc theo danh mục",
+     "x": 990.5,
+     "y": 518.5,
+     "box": {
+      "x": 110,
+      "y": 377,
+      "width": 1761,
+      "height": 283
+     },
+     "focus": {
+      "x": 92,
+      "y": 300,
+      "width": 1800,
+      "height": 480
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene5",
+   "title": "5. Sang Đặt lệnh",
+   "audio": "audio/scene5.mp3",
+   "audioSec": 7.728,
+   "durationSec": 9.028,
+   "startSec": 58.84,
+   "actions": [
+    {
+     "t": 59.446,
+     "type": "click",
+     "label": "Về VN30",
+     "x": 243.8,
+     "y": 338.0,
+     "box": {
+      "x": 214.4,
+      "y": 322,
+      "width": 58.7,
+      "height": 32
+     },
+     "focus": {
+      "x": 214.4,
+      "y": 322,
+      "width": 511.0,
+      "height": 32
+     }
+    },
+    {
+     "t": 60.424,
+     "type": "hover",
+     "label": "Mã HPG",
+     "x": 154.8,
+     "y": 789.1,
+     "box": {
+      "x": 144,
+      "y": 781.1,
+      "width": 21.6,
+      "height": 16
+     },
+     "focus": {
+      "x": 110,
+      "y": 771.5,
+      "width": 1761,
+      "height": 37
+     }
+    },
+    {
+     "t": 63.928,
+     "type": "hover",
+     "label": "Ô giá Bên bán",
+     "x": 1040.5,
+     "y": 790.0,
+     "box": {
+      "x": 1012.3,
+      "y": 774,
+      "width": 56.4,
+      "height": 32
+     },
+     "focus": {
+      "x": 110,
+      "y": 771.5,
+      "width": 1761,
+      "height": 37
+     }
+    },
+    {
+     "t": 65.887,
+     "type": "click",
+     "label": "Bấm giá bán 1 sang Đặt lệnh",
+     "x": 1040.5,
+     "y": 790.0,
+     "box": {
+      "x": 1012.3,
+      "y": 774,
+      "width": 56.4,
+      "height": 32
+     },
+     "focus": {
+      "x": 110,
+      "y": 771.5,
+      "width": 1761,
+      "height": 37
+     }
+    },
+    {
+     "t": 67.507,
+     "type": "hover",
+     "label": "Giá đã điền vào lệnh",
+     "x": 1611.5,
+     "y": 648.0,
+     "box": {
+      "x": 1566,
+      "y": 626,
+      "width": 91,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene6",
+   "title": "6. Tổng quan tài khoản",
+   "audio": "audio/scene6.mp3",
+   "audioSec": 8.784,
+   "durationSec": 10.084,
+   "startSec": 67.868,
+   "actions": [
+    {
+     "t": 68.996,
      "type": "scroll",
-     "label": "Cuộn tới Danh mục",
-     "x": 1640.5,
-     "y": 734.3,
+     "label": "Đầu trang",
+     "x": 1611.5,
+     "y": 648.0,
      "box": null,
      "focus": null
     },
     {
-     "t": 86.587,
-     "type": "focus",
-     "label": "Bảng Danh mục",
-     "x": 872.5,
-     "y": 471.1,
+     "t": 71.117,
+     "type": "hover",
+     "label": "Tài sản ròng",
+     "x": 312.1,
+     "y": 144.0,
      "box": {
-      "x": 398.5,
-      "y": 276,
-      "width": 948,
-      "height": 390.3
+      "x": 92,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      },
      "focus": {
-      "x": 398.5,
-      "y": 276,
-      "width": 948,
-      "height": 390.3
+      "x": 92,
+      "y": 89,
+      "width": 1797.0,
+      "height": 110
      }
     },
     {
-     "t": 89.213,
+     "t": 72.983,
      "type": "hover",
-     "label": "Lãi lỗ từng mã",
-     "x": 1095.0,
-     "y": 590.0,
+     "label": "Lãi lỗ trong phiên",
+     "x": 764.4,
+     "y": 144.0,
      "box": {
-      "x": 992.4,
-      "y": 562.8,
-      "width": 205.2,
-      "height": 54.5
+      "x": 544.2,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      },
      "focus": {
-      "x": 398.5,
-      "y": 276,
-      "width": 948,
-      "height": 390.3
+      "x": 544.2,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      }
     },
     {
-     "t": 91.019,
+     "t": 73.951,
      "type": "hover",
-     "label": "Nhãn Chốt lỗ của FPT",
-     "x": 494.2,
-     "y": 376.0,
+     "label": "Sức mua",
+     "x": 1216.6,
+     "y": 144.0,
      "box": {
-      "x": 458.7,
-      "y": 366,
-      "width": 71.1,
-      "height": 20
+      "x": 996.5,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      },
      "focus": {
-      "x": 419.5,
-      "y": 357.5,
-      "width": 1151.3,
-      "height": 57.3
+      "x": 996.5,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      }
     },
     {
-     "t": 92.22,
+     "t": 74.965,
      "type": "hover",
-     "label": "Vay Margin của FPT",
-     "x": 497.2,
-     "y": 398.1,
+     "label": "Giá trị cổ phiếu",
+     "x": 1668.9,
+     "y": 144.0,
      "box": {
-      "x": 427.5,
-      "y": 390,
-      "width": 139.4,
-      "height": 16.3
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
      },
      "focus": {
-      "x": 419.5,
-      "y": 357.5,
-      "width": 1151.3,
-      "height": 57.3
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene7",
+   "title": "7. Biểu đồ",
+   "audio": "audio/scene7.mp3",
+   "audioSec": 11.448,
+   "durationSec": 12.748,
+   "startSec": 77.952,
+   "actions": [
+    {
+     "t": 79.215,
+     "type": "hover",
+     "label": "Biểu đồ nến",
+     "x": 790.5,
+     "y": 530.0,
+     "box": {
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     },
+     "focus": {
+      "x": 92,
+      "y": 219,
+      "width": 1397,
+      "height": 570
      }
     },
     {
-     "t": 93.52,
+     "t": 80.341,
      "type": "hover",
-     "label": "+ Đặt quy tắc bán của VRE",
-     "x": 474.4,
-     "y": 601.3,
+     "label": "Trần, tham chiếu, sàn",
+     "x": 790.5,
+     "y": 530.0,
      "box": {
-      "x": 427.5,
-      "y": 593.3,
-      "width": 93.8,
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     },
+     "focus": {
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     }
+    },
+    {
+     "t": 81.614,
+     "type": "hover",
+     "label": "Giá vốn, lệnh chờ",
+     "x": 297.7,
+     "y": 756.0,
+     "box": {
+      "x": 113,
+      "y": 748,
+      "width": 369.5,
       "height": 16
      },
      "focus": {
-      "x": 419.5,
-      "y": 562.8,
-      "width": 1151.3,
-      "height": 54.5
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 440
+     }
+    },
+    {
+     "t": 83.5,
+     "type": "click",
+     "label": "Khung 3T",
+     "x": 1260.5,
+     "y": 300.0,
+     "box": {
+      "x": 1241.9,
+      "y": 284,
+      "width": 37.2,
+      "height": 32
+     },
+     "focus": {
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     }
+    },
+    {
+     "t": 84.341,
+     "type": "hover",
+     "label": "Dấu Mua tại phiên khớp",
+     "x": 790.5,
+     "y": 530.0,
+     "box": {
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     },
+     "focus": {
+      "x": 113,
+      "y": 324,
+      "width": 1355,
+      "height": 412
+     }
+    },
+    {
+     "t": 86.468,
+     "type": "hover",
+     "label": "3T",
+     "x": 1260.6,
+     "y": 300.0,
+     "box": {
+      "x": 1241.9,
+      "y": 284,
+      "width": 37.3,
+      "height": 32
+     },
+     "focus": {
+      "x": 1241.9,
+      "y": 284,
+      "width": 226.1,
+      "height": 32
+     }
+    },
+    {
+     "t": 87.083,
+     "type": "click",
+     "label": "Tất cả",
+     "x": 1439.2,
+     "y": 300.0,
+     "box": {
+      "x": 1410.5,
+      "y": 284,
+      "width": 57.5,
+      "height": 32
+     },
+     "focus": {
+      "x": 1241.9,
+      "y": 284,
+      "width": 226.1,
+      "height": 32
+     }
+    },
+    {
+     "t": 88.441,
+     "type": "hover",
+     "label": "Ô tìm mã",
+     "x": 201.0,
+     "y": 256.0,
+     "box": {
+      "x": 113,
+      "y": 240,
+      "width": 176,
+      "height": 32
+     },
+     "focus": {
+      "x": 113,
+      "y": 240,
+      "width": 1355.0,
+      "height": 76
+     }
+    },
+    {
+     "t": 89.562,
+     "type": "click",
+     "label": "Về 6T",
+     "x": 1300.7,
+     "y": 300.0,
+     "box": {
+      "x": 1282.1,
+      "y": 284,
+      "width": 37.2,
+      "height": 32
+     },
+     "focus": {
+      "x": 1282.1,
+      "y": 284,
+      "width": 37.2,
+      "height": 32
      }
     }
    ]
   },
   {
    "id": "scene8",
-   "title": "9. Đặt quy tắc bán",
+   "title": "8. Đặt lệnh Mua",
    "audio": "audio/scene8.mp3",
-   "audioSec": 11.16,
-   "durationSec": 12.46,
-   "startSec": 94.712,
+   "audioSec": 19.344,
+   "durationSec": 20.644,
+   "startSec": 90.7,
    "actions": [
     {
-     "t": 95.724,
-     "type": "click",
-     "label": "Mở hộp quy tắc bán",
-     "x": 474.4,
-     "y": 601.3,
+     "t": 91.647,
+     "type": "hover",
+     "label": "Chiều Mua",
+     "x": 1611.5,
+     "y": 322.0,
      "box": {
-      "x": 427.5,
-      "y": 593.3,
+      "x": 1530,
+      "y": 300,
+      "width": 163,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 92.8,
+     "type": "hover",
+     "label": "Ba mức giá",
+     "x": 1699.0,
+     "y": 402.5,
+     "box": {
+      "x": 1530,
+      "y": 356,
+      "width": 338,
+      "height": 93
+     },
+     "focus": {
+      "x": 1530,
+      "y": 356,
+      "width": 338,
+      "height": 93
+     }
+    },
+    {
+     "t": 94.926,
+     "type": "click",
+     "label": "Bấm giá mua 1",
+     "x": 1675.7,
+     "y": 387.0,
+     "box": {
+      "x": 1650.7,
+      "y": 377,
+      "width": 50,
+      "height": 20
+     },
+     "focus": {
+      "x": 1530,
+      "y": 356,
+      "width": 338,
+      "height": 93
+     }
+    },
+    {
+     "t": 97.287,
+     "type": "click",
+     "label": "Ô Khối lượng",
+     "x": 1786.5,
+     "y": 648.0,
+     "box": {
+      "x": 1741,
+      "y": 626,
+      "width": 91,
+      "height": 44
+     },
+     "focus": {
+      "x": 1566,
+      "y": 626,
+      "width": 266,
+      "height": 44
+     }
+    },
+    {
+     "t": 97.374,
+     "type": "type",
+     "label": "Khối lượng 100",
+     "x": 1786.5,
+     "y": 648.0,
+     "box": null,
+     "focus": {
+      "x": 1741,
+      "y": 626,
+      "width": 91,
+      "height": 44
+     }
+    },
+    {
+     "t": 99.801,
+     "type": "hover",
+     "label": "Sức mua",
+     "x": 1690.9,
+     "y": 814.7,
+     "box": {
+      "x": 1643.7,
+      "y": 806.7,
+      "width": 94.4,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 806.7,
+      "width": 204.1,
+      "height": 16
+     }
+    },
+    {
+     "t": 103.169,
+     "type": "click",
+     "label": "Thêm lý do vào lệnh",
+     "x": 1639.5,
+     "y": 870.7,
+     "box": {
+      "x": 1530,
+      "y": 862.7,
+      "width": 219.0,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 105.263,
+     "type": "click",
+     "label": "Lý do: Tập đặt lệnh",
+     "x": 1576.5,
+     "y": 938.7,
+     "box": {
+      "x": 1530,
+      "y": 922.7,
+      "width": 93,
+      "height": 32
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 106.912,
+     "type": "click",
+     "label": "Đặt lệnh Mua",
+     "x": 1699.0,
+     "y": 1077.7,
+     "box": {
+      "x": 1530,
+      "y": 1055.7,
+      "width": 338,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 108.332,
+     "type": "hover",
+     "label": "Tóm tắt lệnh",
+     "x": 1115.3,
+     "y": 661.3,
+     "box": {
+      "x": 1039.1,
+      "y": 639.3,
+      "width": 152.4,
+      "height": 44
+     },
+     "focus": {
+      "x": 692.5,
+      "y": 375.7,
+      "width": 520,
+      "height": 328.6
+     }
+    },
+    {
+     "t": 109.679,
+     "type": "click",
+     "label": "Xác nhận",
+     "x": 1115.3,
+     "y": 661.3,
+     "box": {
+      "x": 1039.1,
+      "y": 639.3,
+      "width": 152.4,
+      "height": 44
+     },
+     "focus": {
+      "x": 692.5,
+      "y": 375.7,
+      "width": 520,
+      "height": 328.6
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene9",
+   "title": "9. Khớp lệnh & Thông tin",
+   "audio": "audio/scene9.mp3",
+   "audioSec": 17.208,
+   "durationSec": 18.508,
+   "startSec": 111.344,
+   "actions": [
+    {
+     "t": 112.15,
+     "type": "click",
+     "label": "Tab Khớp lệnh",
+     "x": 1656.9,
+     "y": 256.0,
+     "box": {
+      "x": 1612.5,
+      "y": 236,
+      "width": 88.8,
+      "height": 40
+     },
+     "focus": {
+      "x": 1509,
+      "y": 219,
+      "width": 380,
+      "height": 891.7
+     }
+    },
+    {
+     "t": 115.135,
+     "type": "hover",
+     "label": "Theo thời gian",
+     "x": 1559.5,
+     "y": 320.0,
+     "box": {
+      "x": 1530,
+      "y": 300,
+      "width": 58.9,
+      "height": 40
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 557
+     }
+    },
+    {
+     "t": 115.973,
+     "type": "click",
+     "label": "Theo mức giá",
+     "x": 1629.0,
+     "y": 320.0,
+     "box": {
+      "x": 1604.9,
+      "y": 300,
+      "width": 48.0,
+      "height": 40
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 557
+     }
+    },
+    {
+     "t": 116.831,
+     "type": "hover",
+     "label": "Khớp chủ động",
+     "x": 1699.0,
+     "y": 357.0,
+     "box": {
+      "x": 1658.8,
+      "y": 349,
+      "width": 80.3,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 301
+     }
+    },
+    {
+     "t": 118.592,
+     "type": "click",
+     "label": "Tab Thông tin",
+     "x": 1747.4,
+     "y": 256.0,
+     "box": {
+      "x": 1705.4,
+      "y": 236,
+      "width": 84.0,
+      "height": 40
+     },
+     "focus": {
+      "x": 1509,
+      "y": 219,
+      "width": 380,
+      "height": 403
+     }
+    },
+    {
+     "t": 120.579,
+     "type": "hover",
+     "label": "Tổng GT",
+     "x": 1612.5,
+     "y": 458.0,
+     "box": {
+      "x": 1542,
+      "y": 450,
+      "width": 141,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 362,
+      "width": 338,
+      "height": 506
+     }
+    },
+    {
+     "t": 121.67,
+     "type": "hover",
+     "label": "KLTB 20 phiên",
+     "x": 1785.5,
+     "y": 458.0,
+     "box": {
+      "x": 1715,
+      "y": 450,
+      "width": 141,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 362,
+      "width": 338,
+      "height": 506
+     }
+    },
+    {
+     "t": 124.519,
+     "type": "hover",
+     "label": "P/E",
+     "x": 1612.5,
+     "y": 534.0,
+     "box": {
+      "x": 1542,
+      "y": 526,
+      "width": 141,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 362,
+      "width": 338,
+      "height": 506
+     }
+    },
+    {
+     "t": 125.472,
+     "type": "hover",
+     "label": "Vốn hóa",
+     "x": 1612.5,
+     "y": 610.0,
+     "box": {
+      "x": 1542,
+      "y": 602,
+      "width": 141,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 362,
+      "width": 338,
+      "height": 506
+     }
+    },
+    {
+     "t": 126.408,
+     "type": "hover",
+     "label": "Hiệu suất",
+     "x": 1612.5,
+     "y": 702.0,
+     "box": {
+      "x": 1542,
+      "y": 694,
+      "width": 141,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 362,
+      "width": 338,
+      "height": 506
+     }
+    },
+    {
+     "t": 127.582,
+     "type": "hover",
+     "label": "Biên độ giá 52 tuần",
+     "x": 1699.0,
+     "y": 918.0,
+     "box": {
+      "x": 1530,
+      "y": 876,
+      "width": 338,
+      "height": 84
+     },
+     "focus": {
+      "x": 1530,
+      "y": 876,
+      "width": 338,
+      "height": 84
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene10",
+   "title": "10. Giao dịch Margin",
+   "audio": "audio/scene10.mp3",
+   "audioSec": 18.288,
+   "durationSec": 19.588,
+   "startSec": 129.852,
+   "actions": [
+    {
+     "t": 130.464,
+     "type": "click",
+     "label": "Về tab Đặt lệnh",
+     "x": 1568.9,
+     "y": 256.0,
+     "box": {
+      "x": 1530,
+      "y": 236,
+      "width": 77.7,
+      "height": 40
+     },
+     "focus": {
+      "x": 1509,
+      "y": 219,
+      "width": 380,
+      "height": 762
+     }
+    },
+    {
+     "t": 131.004,
+     "type": "click",
+     "label": "Ô Mã",
+     "x": 1611.5,
+     "y": 572.0,
+     "box": {
+      "x": 1530,
+      "y": 550,
+      "width": 163,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 550,
+      "width": 163,
+      "height": 44
+     }
+    },
+    {
+     "t": 131.096,
+     "type": "type",
+     "label": "Mã FPT",
+     "x": 1611.5,
+     "y": 572.0,
+     "box": null,
+     "focus": {
+      "x": 1530,
+      "y": 550,
+      "width": 163,
+      "height": 44
+     }
+    },
+    {
+     "t": 132.308,
+     "type": "hover",
+     "label": "Mã thuộc rổ VN30",
+     "x": 1659.2,
+     "y": 536.0,
+     "box": {
+      "x": 1625.4,
+      "y": 526,
+      "width": 67.6,
+      "height": 20
+     },
+     "focus": {
+      "x": 1530,
+      "y": 300,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 133.023,
+     "type": "click",
+     "label": "Chọn Margin",
+     "x": 1691.2,
+     "y": 838.7,
+     "box": {
+      "x": 1644.8,
+      "y": 826.7,
+      "width": 92.8,
+      "height": 24
+     },
+     "focus": {
+      "x": 1530,
+      "y": 826.7,
+      "width": 209.6,
+      "height": 24.0
+     }
+    },
+    {
+     "t": 136.727,
+     "type": "hover",
+     "label": "Thẻ Giá trị cổ phiếu",
+     "x": 1668.9,
+     "y": 144.0,
+     "box": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     },
+     "focus": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     }
+    },
+    {
+     "t": 138.476,
+     "type": "hover",
+     "label": "Dư nợ",
+     "x": 1545.4,
+     "y": 178.0,
+     "box": {
+      "x": 1469.8,
+      "y": 170,
+      "width": 151.3,
+      "height": 16
+     },
+     "focus": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     }
+    },
+    {
+     "t": 139.224,
+     "type": "hover",
+     "label": "Tỷ lệ ký quỹ Rtt",
+     "x": 1695.4,
+     "y": 178.0,
+     "box": {
+      "x": 1637.0,
+      "y": 170,
+      "width": 116.8,
+      "height": 16
+     },
+     "focus": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     }
+    },
+    {
+     "t": 143.906,
+     "type": "hover",
+     "label": "Vùng Cảnh báo",
+     "x": 1695.4,
+     "y": 178.0,
+     "box": {
+      "x": 1637.0,
+      "y": 170,
+      "width": 116.8,
+      "height": 16
+     },
+     "focus": {
+      "x": 1448.8,
+      "y": 89,
+      "width": 440.2,
+      "height": 110
+     }
+    },
+    {
+     "t": 146.157,
+     "type": "hover",
+     "label": "FPT vay Margin",
+     "x": 190.7,
+     "y": 972.1,
+     "box": {
+      "x": 121,
+      "y": 964,
+      "width": 139.4,
+      "height": 16.3
+     },
+     "focus": {
+      "x": 113,
+      "y": 931.5,
+      "width": 1355,
+      "height": 57.3
+     }
+    },
+    {
+     "t": 148.593,
+     "type": "click",
+     "label": "Về Tiền mặt",
+     "x": 1587.4,
+     "y": 838.7,
+     "box": {
+      "x": 1532,
+      "y": 826.7,
+      "width": 110.8,
+      "height": 24
+     },
+     "focus": {
+      "x": 1532,
+      "y": 826.7,
+      "width": 110.8,
+      "height": 24
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene11",
+   "title": "11. Danh mục & lệnh Bán",
+   "audio": "audio/scene11.mp3",
+   "audioSec": 17.64,
+   "durationSec": 18.94,
+   "startSec": 149.44,
+   "actions": [
+    {
+     "t": 150.781,
+     "type": "scroll",
+     "label": "Cuộn tới Danh mục",
+     "x": 1587.4,
+     "y": 838.7,
+     "box": null,
+     "focus": null
+    },
+    {
+     "t": 152.512,
+     "type": "hover",
+     "label": "Giá vốn",
+     "x": 571.2,
+     "y": 655.2,
+     "box": {
+      "x": 518.5,
+      "y": 639,
+      "width": 105.4,
+      "height": 32.5
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 154.259,
+     "type": "hover",
+     "label": "Lãi lỗ từng mã",
+     "x": 1089.1,
+     "y": 830.0,
+     "box": {
+      "x": 940.8,
+      "y": 802.8,
+      "width": 296.5,
+      "height": 54.5
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 155.52,
+     "type": "hover",
+     "label": "Nhãn Chốt lỗ",
+     "x": 187.8,
+     "y": 690.0,
+     "box": {
+      "x": 152.2,
+      "y": 680,
+      "width": 71.1,
+      "height": 20
+     },
+     "focus": {
+      "x": 113,
+      "y": 671.5,
+      "width": 1355,
+      "height": 57.3
+     }
+    },
+    {
+     "t": 159.747,
+     "type": "click",
+     "label": "Chọn Bán",
+     "x": 1786.5,
+     "y": 62.0,
+     "box": {
+      "x": 1705,
+      "y": 40,
+      "width": 163,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 40,
+      "width": 338,
+      "height": 634.7
+     }
+    },
+    {
+     "t": 162.087,
+     "type": "click",
+     "label": "Mở Quy tắc bán",
+     "x": 1581.0,
+     "y": 614.7,
+     "box": {
+      "x": 1530,
+      "y": 606.7,
+      "width": 102,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 40,
+      "width": 338,
+      "height": 642.7
+     }
+    },
+    {
+     "t": 164.462,
+     "type": "hover",
+     "label": "Quy tắc đã đạt",
+     "x": 1570.3,
+     "y": 653.7,
+     "box": {
+      "x": 1541,
+      "y": 641.7,
+      "width": 58.5,
+      "height": 24
+     },
+     "focus": {
+      "x": 1530,
+      "y": 602.7,
+      "width": 338,
+      "height": 148
+     }
+    },
+    {
+     "t": 166.329,
+     "type": "hover",
+     "label": "Nút Đặt lệnh Bán",
+     "x": 1699.0,
+     "y": 784.7,
+     "box": {
+      "x": 1530,
+      "y": 762.7,
+      "width": 338,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 40,
+      "width": 338,
+      "height": 766.7
+     }
+    },
+    {
+     "t": 167.444,
+     "type": "click",
+     "label": "Thu gọn",
+     "x": 1581.0,
+     "y": 614.7,
+     "box": {
+      "x": 1530,
+      "y": 606.7,
+      "width": 102,
+      "height": 16
+     },
+     "focus": {
+      "x": 1530,
+      "y": 606.7,
+      "width": 102,
+      "height": 16
+     }
+    },
+    {
+     "t": 167.977,
+     "type": "click",
+     "label": "Về Mua",
+     "x": 1611.5,
+     "y": 62.0,
+     "box": {
+      "x": 1530,
+      "y": 40,
+      "width": 163,
+      "height": 44
+     },
+     "focus": {
+      "x": 1530,
+      "y": 40,
+      "width": 163,
+      "height": 44
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene12",
+   "title": "12. Quy tắc bán",
+   "audio": "audio/scene12.mp3",
+   "audioSec": 11.736,
+   "durationSec": 13.036,
+   "startSec": 168.38,
+   "actions": [
+    {
+     "t": 169.257,
+     "type": "click",
+     "label": "Đặt quy tắc bán cho VRE",
+     "x": 167.9,
+     "y": 841.3,
+     "box": {
+      "x": 121,
+      "y": 833.3,
       "width": 93.8,
       "height": 16
      },
      "focus": {
-      "x": 427.5,
-      "y": 593.3,
+      "x": 121,
+      "y": 833.3,
       "width": 93.8,
       "height": 16
      }
     },
     {
-     "t": 97.623,
+     "t": 172.092,
      "type": "hover",
      "label": "Loại quy tắc: Mức lãi",
      "x": 952.5,
@@ -1352,7 +1953,7 @@
      }
     },
     {
-     "t": 98.309,
+     "t": 172.631,
      "type": "click",
      "label": "Nhập 15%",
      "x": 952.5,
@@ -1371,7 +1972,7 @@
      }
     },
     {
-     "t": 98.389,
+     "t": 172.711,
      "type": "type",
      "label": "Mức lãi 15%",
      "x": 952.5,
@@ -1385,7 +1986,7 @@
      }
     },
     {
-     "t": 99.236,
+     "t": 173.396,
      "type": "hover",
      "label": "Loại quy tắc: Mức lỗ",
      "x": 952.5,
@@ -1404,7 +2005,7 @@
      }
     },
     {
-     "t": 99.91,
+     "t": 173.998,
      "type": "click",
      "label": "Nhập 7%",
      "x": 952.5,
@@ -1423,7 +2024,7 @@
      }
     },
     {
-     "t": 100.002,
+     "t": 174.081,
      "type": "type",
      "label": "Mức lỗ 7%",
      "x": 952.5,
@@ -1437,7 +2038,7 @@
      }
     },
     {
-     "t": 100.842,
+     "t": 174.83,
      "type": "hover",
      "label": "Loại quy tắc: Dưới đường trung bình",
      "x": 952.5,
@@ -1456,7 +2057,7 @@
      }
     },
     {
-     "t": 101.528,
+     "t": 175.368,
      "type": "click",
      "label": "Nhập 4%",
      "x": 952.5,
@@ -1475,7 +2076,7 @@
      }
     },
     {
-     "t": 101.612,
+     "t": 175.45,
      "type": "type",
      "label": "Dưới đường trung bình 4%",
      "x": 952.5,
@@ -1489,9 +2090,9 @@
      }
     },
     {
-     "t": 103.037,
+     "t": 176.419,
      "type": "hover",
-     "label": "Xem trước mức giá kích hoạt",
+     "label": "Mức giá kích hoạt",
      "x": 952.5,
      "y": 746.4,
      "box": {
@@ -1508,7 +2109,26 @@
      }
     },
     {
-     "t": 106.927,
+     "t": 178.739,
+     "type": "hover",
+     "label": "Bạn tự quyết định bán",
+     "x": 952.5,
+     "y": 688.4,
+     "box": {
+      "x": 733.5,
+      "y": 680.4,
+      "width": 438,
+      "height": 16
+     },
+     "focus": {
+      "x": 712.5,
+      "y": 263.9,
+      "width": 480,
+      "height": 552.2
+     }
+    },
+    {
+     "t": 180.553,
      "type": "click",
      "label": "Đóng hộp",
      "x": 1021.1,
@@ -1520,513 +2140,741 @@
       "height": 44
      },
      "focus": {
-      "x": 712.5,
-      "y": 263.9,
-      "width": 480,
-      "height": 552.2
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene11",
-   "title": "10. Lệnh trong ngày",
-   "audio": "audio/scene11.mp3",
-   "audioSec": 11.352,
-   "durationSec": 12.652,
-   "startSec": 107.172,
-   "actions": [
-    {
-     "t": 108.283,
-     "type": "scroll",
-     "label": "Cuộn tới Lệnh trong ngày",
-     "x": 1021.1,
-     "y": 822.4,
-     "box": null,
-     "focus": null
-    },
-    {
-     "t": 108.291,
-     "type": "focus",
-     "label": "Bảng Lệnh trong ngày",
-     "x": 1062.5,
-     "y": 834.8,
-     "box": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     }
-    },
-    {
-     "t": 110.295,
-     "type": "hover",
-     "label": "Chờ khớp",
-     "x": 1368.7,
-     "y": 798.3,
-     "box": {
-      "x": 1273.4,
-      "y": 767.8,
-      "width": 190.7,
-      "height": 61
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     }
-    },
-    {
-     "t": 111.792,
-     "type": "hover",
-     "label": "Đã sửa",
-     "x": 1368.7,
-     "y": 855.3,
-     "box": {
-      "x": 1273.4,
-      "y": 828.8,
-      "width": 190.7,
-      "height": 53
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     }
-    },
-    {
-     "t": 112.791,
-     "type": "hover",
-     "label": "Khớp hết",
-     "x": 1316.0,
-     "y": 908.3,
-     "box": {
-      "x": 1273.4,
-      "y": 896.3,
-      "width": 85.2,
-      "height": 24
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     }
-    },
-    {
-     "t": 113.995,
-     "type": "click",
-     "label": "Xem chi tiết lệnh khớp",
-     "x": 1316.0,
-     "y": 908.3,
-     "box": {
-      "x": 1273.4,
-      "y": 896.3,
-      "width": 85.2,
-      "height": 24
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 686.3,
-      "width": 1328,
-      "height": 297
-     }
-    },
-    {
-     "t": 115.702,
-     "type": "hover",
-     "label": "Giá khớp bình quân, phí, thuế",
-     "x": 1062.5,
-     "y": 970.3,
-     "box": {
-      "x": 419.5,
-      "y": 934.3,
-      "width": 1286,
-      "height": 72
-     },
-     "focus": {
-      "x": 419.5,
-      "y": 934.3,
-      "width": 1286,
-      "height": 72
-     }
-    },
-    {
-     "t": 118.101,
-     "type": "hover",
-     "label": "Phí và thuế",
-     "x": 1062.5,
-     "y": 970.3,
-     "box": {
-      "x": 419.5,
-      "y": 934.3,
-      "width": 1286,
-      "height": 72
-     },
-     "focus": {
-      "x": 419.5,
-      "y": 934.3,
-      "width": 1286,
-      "height": 72
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene5",
-   "title": "11. Sổ lệnh",
-   "audio": "audio/scene5.mp3",
-   "audioSec": 7.152,
-   "durationSec": 8.452,
-   "startSec": 119.824,
-   "actions": [
-    {
-     "t": 121.316,
-     "type": "scroll",
-     "label": "Cuộn lên đầu trang",
-     "x": 1262.5,
-     "y": 970.3,
-     "box": null,
-     "focus": null
-    },
-    {
-     "t": 121.935,
-     "type": "click",
-     "label": "Tab Sổ lệnh",
-     "x": 542.1,
-     "y": 106.0,
-     "box": {
-      "x": 502.4,
-      "y": 84,
-      "width": 79.6,
+      "x": 989.3,
+      "y": 800.4,
+      "width": 63.6,
       "height": 44
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 84,
-      "width": 1328,
-      "height": 44
-     }
-    },
-    {
-     "t": 123.765,
-     "type": "hover",
-     "label": "Sổ lệnh",
-     "x": 1062.5,
-     "y": 514.5,
-     "box": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 749
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 749
-     }
-    },
-    {
-     "t": 124.381,
-     "type": "click",
-     "label": "Lọc Chờ khớp",
-     "x": 1456.3,
-     "y": 183.0,
-     "box": {
-      "x": 1415.9,
-      "y": 165,
-      "width": 80.9,
-      "height": 36
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 749
-     }
-    },
-    {
-     "t": 125.441,
-     "type": "click",
-     "label": "Lọc Đã đóng",
-     "x": 1537.7,
-     "y": 183.0,
-     "box": {
-      "x": 1500.8,
-      "y": 165,
-      "width": 73.9,
-      "height": 36
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 219
-     }
-    },
-    {
-     "t": 126.642,
-     "type": "hover",
-     "label": "Xuất CSV",
-     "x": 1644.1,
-     "y": 183.0,
-     "box": {
-      "x": 1582.7,
-      "y": 161,
-      "width": 122.8,
-      "height": 44
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 688
-     }
-    }
-   ]
-  },
-  {
-   "id": "scene12",
-   "title": "12. Lịch sử giao dịch",
-   "audio": "audio/scene12.mp3",
-   "audioSec": 21.24,
-   "durationSec": 22.54,
-   "startSec": 128.276,
-   "actions": [
-    {
-     "t": 129.196,
-     "type": "click",
-     "label": "Tab Lịch sử",
-     "x": 624.0,
-     "y": 98.0,
-     "box": {
-      "x": 585.8,
-      "y": 76,
-      "width": 76.5,
-      "height": 44
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 76,
-      "width": 1328,
-      "height": 44
-     }
-    },
-    {
-     "t": 130.99,
-     "type": "hover",
-     "label": "Tổng quan Lịch sử",
-     "x": 1062.5,
-     "y": 6609.0,
-     "box": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 12938
-     },
-     "focus": {
-      "x": 390,
-      "y": 130,
-      "width": 1350,
-      "height": 900
-     }
-    },
-    {
-     "t": 132.905,
-     "type": "hover",
-     "label": "Lãi lỗ đã chốt",
-     "x": 1062.5,
-     "y": 219.0,
-     "box": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 158
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 140,
-      "width": 1328,
-      "height": 158
-     }
-    },
-    {
-     "t": 137.6,
-     "type": "hover",
-     "label": "Kết quả theo lý do vào lệnh",
-     "x": 1062.5,
-     "y": 438.5,
-     "box": {
-      "x": 398.5,
-      "y": 318,
-      "width": 1328,
-      "height": 241
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 318,
-      "width": 1328,
-      "height": 241
-     }
-    },
-    {
-     "t": 142.766,
-     "type": "scroll",
-     "label": "Cuộn tới Lệnh đã khớp",
-     "x": 1062.5,
-     "y": 438.5,
-     "box": null,
-     "focus": null
-    },
-    {
-     "t": 143.497,
-     "type": "hover",
-     "label": "Giá, phí thuế, ngày về khả dụng",
-     "x": 1062.5,
-     "y": 288.0,
-     "box": {
-      "x": 419.5,
-      "y": 269.5,
-      "width": 1286,
-      "height": 37
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 160,
-      "width": 1328,
-      "height": 426
-     }
-    },
-    {
-     "t": 146.582,
-     "type": "scroll",
-     "label": "Cuộn tới Sổ cái tiền",
-     "x": 1062.5,
-     "y": 288.0,
-     "box": null,
-     "focus": null
-    },
-    {
-     "t": 147.309,
-     "type": "hover",
-     "label": "Sổ cái tiền",
-     "x": 1062.5,
-     "y": 260.0,
-     "box": {
-      "x": 419.5,
-      "y": 241.5,
-      "width": 1286,
-      "height": 37
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 160,
-      "width": 1328,
-      "height": 760
-     }
-    },
-    {
-     "t": 149.308,
-     "type": "hover",
-     "label": "Lãi vay Margin",
-     "x": 1062.5,
-     "y": 260.0,
-     "box": {
-      "x": 419.5,
-      "y": 241.5,
-      "width": 1286,
-      "height": 37
-     },
-     "focus": {
-      "x": 398.5,
-      "y": 160,
-      "width": 1328,
-      "height": 760
      }
     }
    ]
   },
   {
    "id": "scene13",
-   "title": "13. Đặt lại vốn",
+   "title": "13. Lệnh trong ngày",
    "audio": "audio/scene13.mp3",
-   "audioSec": 6.336,
-   "durationSec": 7.636,
-   "startSec": 150.816,
+   "audioSec": 11.376,
+   "durationSec": 12.676,
+   "startSec": 181.416,
    "actions": [
     {
-     "t": 152.366,
+     "t": 182.19,
+     "type": "click",
+     "label": "Tab Lệnh chờ khớp",
+     "x": 375.3,
+     "y": 592.0,
+     "box": {
+      "x": 316.1,
+      "y": 570,
+      "width": 118.5,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 183.744,
+     "type": "hover",
+     "label": "Lệnh vừa đặt",
+     "x": 790.5,
+     "y": 739.8,
+     "box": {
+      "x": 113,
+      "y": 709.5,
+      "width": 1355,
+      "height": 60.5
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 184.881,
+     "type": "hover",
+     "label": "Nút Sửa",
+     "x": 1347.3,
+     "y": 740.0,
+     "box": {
+      "x": 1317.8,
+      "y": 718,
+      "width": 59.1,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 186.56,
+     "type": "hover",
+     "label": "Nút Hủy",
+     "x": 1424.4,
+     "y": 740.0,
+     "box": {
+      "x": 1380.9,
+      "y": 718,
+      "width": 87.1,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 187.883,
+     "type": "click",
+     "label": "Tab Lệnh đã khớp trong ngày",
+     "x": 549.7,
+     "y": 630.0,
+     "box": {
+      "x": 458.6,
+      "y": 608,
+      "width": 182.3,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 189.807,
+     "type": "click",
+     "label": "Xem chi tiết khớp",
+     "x": 1263.2,
+     "y": 736.0,
+     "box": {
+      "x": 1220.6,
+      "y": 724,
+      "width": 85.2,
+      "height": 24
+     },
+     "focus": {
+      "x": 92,
+      "y": 549,
+      "width": 1397,
+      "height": 357.3
+     }
+    },
+    {
+     "t": 191.954,
+     "type": "hover",
+     "label": "Giá khớp, phí, thuế",
+     "x": 790.5,
+     "y": 798.0,
+     "box": {
+      "x": 113,
+      "y": 762,
+      "width": 1355,
+      "height": 72
+     },
+     "focus": {
+      "x": 113,
+      "y": 762,
+      "width": 1355,
+      "height": 72
+     }
+    },
+    {
+     "t": 194.128,
      "type": "scroll",
-     "label": "Cuộn lên đầu trang",
-     "x": 1062.5,
-     "y": 260.0,
+     "label": "Lên đầu trang",
+     "x": 790.5,
+     "y": 798.0,
+     "box": null,
+     "focus": null
+    }
+   ]
+  },
+  {
+   "id": "scene14",
+   "title": "14. Sổ lệnh",
+   "audio": "audio/scene14.mp3",
+   "audioSec": 6.648,
+   "durationSec": 7.948,
+   "startSec": 194.092,
+   "actions": [
+    {
+     "t": 194.763,
+     "type": "click",
+     "label": "Tab Sổ lệnh",
+     "x": 272.3,
+     "y": 46.0,
+     "box": {
+      "x": 248.5,
+      "y": 24,
+      "width": 47.6,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
+     }
+    },
+    {
+     "t": 195.97,
+     "type": "hover",
+     "label": "Sổ lệnh",
+     "x": 990.5,
+     "y": 463.5,
+     "box": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 749
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 749
+     }
+    },
+    {
+     "t": 198.047,
+     "type": "click",
+     "label": "Lọc Chờ khớp",
+     "x": 1618.8,
+     "y": 132.0,
+     "box": {
+      "x": 1578.4,
+      "y": 114,
+      "width": 80.9,
+      "height": 36
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 749
+     }
+    },
+    {
+     "t": 199.035,
+     "type": "click",
+     "label": "Lọc Đã đóng",
+     "x": 1700.2,
+     "y": 132.0,
+     "box": {
+      "x": 1663.3,
+      "y": 114,
+      "width": 73.9,
+      "height": 36
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 219
+     }
+    },
+    {
+     "t": 200.383,
+     "type": "hover",
+     "label": "Xuất CSV",
+     "x": 1806.6,
+     "y": 132.0,
+     "box": {
+      "x": 1745.2,
+      "y": 110,
+      "width": 122.8,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 688
+     }
+    },
+    {
+     "t": 201.381,
+     "type": "click",
+     "label": "Tất cả",
+     "x": 1542.3,
+     "y": 132.0,
+     "box": {
+      "x": 1511.5,
+      "y": 114,
+      "width": 61.5,
+      "height": 36
+     },
+     "focus": {
+      "x": 1511.5,
+      "y": 114,
+      "width": 61.5,
+      "height": 36
+     }
+    }
+   ]
+  },
+  {
+   "id": "scene15",
+   "title": "15. Tài sản",
+   "audio": "audio/scene15.mp3",
+   "audioSec": 13.896,
+   "durationSec": 15.196,
+   "startSec": 202.04,
+   "actions": [
+    {
+     "t": 202.668,
+     "type": "click",
+     "label": "Tab Tài sản",
+     "x": 342.3,
+     "y": 46.0,
+     "box": {
+      "x": 320.1,
+      "y": 24,
+      "width": 44.5,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
+     }
+    },
+    {
+     "t": 204.429,
+     "type": "hover",
+     "label": "Tài sản ròng theo phiên",
+     "x": 688.3,
+     "y": 444.0,
+     "box": {
+      "x": 113,
+      "y": 284,
+      "width": 1150.7,
+      "height": 320
+     },
+     "focus": {
+      "x": 92,
+      "y": 89.0,
+      "width": 1192.7,
+      "height": 568.0
+     }
+    },
+    {
+     "t": 205.623,
+     "type": "hover",
+     "label": "So với VN-Index",
+     "x": 1203.5,
+     "y": 126.0,
+     "box": {
+      "x": 1143.3,
+      "y": 110,
+      "width": 120.3,
+      "height": 32
+     },
+     "focus": {
+      "x": 92,
+      "y": 89.0,
+      "width": 1192.7,
+      "height": 568.0
+     }
+    },
+    {
+     "t": 206.722,
+     "type": "click",
+     "label": "Kỳ 3T",
+     "x": 1002.1,
+     "y": 126.0,
+     "box": {
+      "x": 983.5,
+      "y": 110,
+      "width": 37.2,
+      "height": 32
+     },
+     "focus": {
+      "x": 92,
+      "y": 89.0,
+      "width": 1192.7,
+      "height": 568.0
+     }
+    },
+    {
+     "t": 208.348,
+     "type": "hover",
+     "label": "Đỉnh tài sản",
+     "x": 833.7,
+     "y": 173.0,
+     "box": {
+      "x": 707.3,
+      "y": 165,
+      "width": 252.7,
+      "height": 16
+     },
+     "focus": {
+      "x": 92,
+      "y": 89.0,
+      "width": 1192.7,
+      "height": 568.0
+     }
+    },
+    {
+     "t": 209.196,
+     "type": "hover",
+     "label": "Max Drawdown",
+     "x": 1124.3,
+     "y": 174.0,
+     "box": {
+      "x": 998.0,
+      "y": 165,
+      "width": 252.7,
+      "height": 18
+     },
+     "focus": {
+      "x": 92,
+      "y": 89.0,
+      "width": 1192.7,
+      "height": 568.0
+     }
+    },
+    {
+     "t": 210.686,
+     "type": "hover",
+     "label": "Cơ cấu tài sản",
+     "x": 1594.8,
+     "y": 373.0,
+     "box": {
+      "x": 1300.7,
+      "y": 89,
+      "width": 588.3,
+      "height": 568
+     },
+     "focus": {
+      "x": 1300.7,
+      "y": 89,
+      "width": 588.3,
+      "height": 568
+     }
+    },
+    {
+     "t": 212.717,
+     "type": "scroll",
+     "label": "Cuộn tới Nguồn gốc biến động",
+     "x": 1594.8,
+     "y": 373.0,
      "box": null,
      "focus": null
     },
     {
-     "t": 152.991,
-     "type": "click",
-     "label": "Về Tổng quan",
-     "x": 448.1,
-     "y": 98.0,
+     "t": 213.338,
+     "type": "hover",
+     "label": "Lãi/lỗ đã chốt",
+     "x": 284.9,
+     "y": 423.2,
      "box": {
-      "x": 398.5,
-      "y": 76,
-      "width": 99.1,
-      "height": 44
+      "x": 113,
+      "y": 405,
+      "width": 343.8,
+      "height": 36.5
      },
      "focus": {
-      "x": 398.5,
-      "y": 76,
-      "width": 1328,
-      "height": 44
+      "x": 92,
+      "y": 354,
+      "width": 888.5,
+      "height": 552
      }
     },
     {
-     "t": 154.339,
+     "t": 213.954,
+     "type": "hover",
+     "label": "Lãi/lỗ tạm tính",
+     "x": 284.9,
+     "y": 460.0,
+     "box": {
+      "x": 113,
+      "y": 441.5,
+      "width": 343.8,
+      "height": 37
+     },
+     "focus": {
+      "x": 92,
+      "y": 354,
+      "width": 888.5,
+      "height": 552
+     }
+    },
+    {
+     "t": 214.788,
+     "type": "hover",
+     "label": "Phí & thuế",
+     "x": 284.9,
+     "y": 497.0,
+     "box": {
+      "x": 113,
+      "y": 478.5,
+      "width": 343.8,
+      "height": 37
+     },
+     "focus": {
+      "x": 92,
+      "y": 354,
+      "width": 888.5,
+      "height": 552
+     }
+    },
+    {
+     "t": 215.378,
+     "type": "hover",
+     "label": "Lãi vay Margin",
+     "x": 284.9,
+     "y": 534.0,
+     "box": {
+      "x": 113,
+      "y": 515.5,
+      "width": 343.8,
+      "height": 37
+     },
+     "focus": {
+      "x": 92,
+      "y": 354,
+      "width": 888.5,
+      "height": 552
+     }
+    },
+    {
+     "t": 217.313,
+     "type": "scroll",
+     "label": "Lên đầu trang",
+     "x": 284.9,
+     "y": 534.0,
+     "box": null,
+     "focus": null
+    }
+   ]
+  },
+  {
+   "id": "scene16",
+   "title": "16. Lịch sử",
+   "audio": "audio/scene16.mp3",
+   "audioSec": 8.232,
+   "durationSec": 9.532,
+   "startSec": 217.236,
+   "actions": [
+    {
+     "t": 217.955,
+     "type": "click",
+     "label": "Tab Lịch sử",
+     "x": 410.9,
+     "y": 46.0,
+     "box": {
+      "x": 388.6,
+      "y": 24,
+      "width": 44.5,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
+     }
+    },
+    {
+     "t": 219.362,
+     "type": "hover",
+     "label": "Lãi lỗ đã chốt",
+     "x": 990.5,
+     "y": 168.0,
+     "box": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 158
+     },
+     "focus": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 158
+     }
+    },
+    {
+     "t": 221.305,
+     "type": "hover",
+     "label": "Kết quả theo lý do vào lệnh",
+     "x": 990.5,
+     "y": 387.5,
+     "box": {
+      "x": 92,
+      "y": 267,
+      "width": 1797,
+      "height": 241
+     },
+     "focus": {
+      "x": 92,
+      "y": 267,
+      "width": 1797,
+      "height": 241
+     }
+    },
+    {
+     "t": 223.178,
+     "type": "scroll",
+     "label": "Cuộn tới Lệnh đã khớp",
+     "x": 990.5,
+     "y": 387.5,
+     "box": null,
+     "focus": null
+    },
+    {
+     "t": 223.792,
+     "type": "hover",
+     "label": "Lệnh đã khớp",
+     "x": 990.5,
+     "y": 288.0,
+     "box": {
+      "x": 113,
+      "y": 269.5,
+      "width": 1755,
+      "height": 37
+     },
+     "focus": {
+      "x": 92,
+      "y": 160,
+      "width": 1797,
+      "height": 426
+     }
+    },
+    {
+     "t": 225.079,
+     "type": "scroll",
+     "label": "Cuộn tới Sổ cái tiền",
+     "x": 990.5,
+     "y": 288.0,
+     "box": null,
+     "focus": null
+    },
+    {
+     "t": 225.704,
+     "type": "hover",
+     "label": "Sổ cái tiền",
+     "x": 990.5,
+     "y": 260.0,
+     "box": {
+      "x": 113,
+      "y": 241.5,
+      "width": 1755,
+      "height": 37
+     },
+     "focus": {
+      "x": 92,
+      "y": 160,
+      "width": 1797,
+      "height": 760
+     }
+    },
+    {
+     "t": 227.133,
+     "type": "scroll",
+     "label": "Lên đầu trang",
+     "x": 990.5,
+     "y": 260.0,
+     "box": null,
+     "focus": null
+    }
+   ]
+  },
+  {
+   "id": "scene17",
+   "title": "17. Đặt lại vốn",
+   "audio": "audio/scene17.mp3",
+   "audioSec": 8.904,
+   "durationSec": 10.204,
+   "startSec": 226.768,
+   "actions": [
+    {
+     "t": 228.318,
+     "type": "click",
+     "label": "Về tab Đặt lệnh",
+     "x": 197.7,
+     "y": 46.0,
+     "box": {
+      "x": 170.8,
+      "y": 24,
+      "width": 53.7,
+      "height": 44
+     },
+     "focus": {
+      "x": 92,
+      "y": 24,
+      "width": 1797,
+      "height": 45
+     }
+    },
+    {
+     "t": 229.557,
      "type": "hover",
      "label": "Nút Đặt lại vốn",
-     "x": 1397.3,
+     "x": 1426.3,
      "y": 46.0,
      "box": {
-      "x": 1344.0,
-      "y": 24,
-      "width": 106.6,
-      "height": 44
+      "x": 1368.5,
+      "y": 28,
+      "width": 115.6,
+      "height": 36
      },
      "focus": {
-      "x": 1344.0,
-      "y": 24,
-      "width": 106.6,
-      "height": 44
+      "x": 1368.5,
+      "y": 28,
+      "width": 115.6,
+      "height": 36
      }
     },
     {
-     "t": 156.158,
+     "t": 231.815,
      "type": "hover",
      "label": "Nhận lại 100 triệu đồng",
-     "x": 1397.3,
+     "x": 1426.3,
      "y": 46.0,
      "box": {
-      "x": 1344.0,
-      "y": 24,
-      "width": 106.6,
-      "height": 44
+      "x": 1368.5,
+      "y": 28,
+      "width": 115.6,
+      "height": 36
      },
      "focus": {
-      "x": 1344.0,
-      "y": 24,
-      "width": 106.6,
-      "height": 44
+      "x": 1368.5,
+      "y": 28,
+      "width": 115.6,
+      "height": 36
+     }
+    },
+    {
+     "t": 235.254,
+     "type": "hover",
+     "label": "Kết thúc",
+     "x": 990.5,
+     "y": 608.5,
+     "box": {
+      "x": 92,
+      "y": 89,
+      "width": 1797,
+      "height": 1039
+     },
+     "focus": {
+      "x": 90,
+      "y": 20,
+      "width": 1800,
+      "height": 1040
      }
     }
    ]

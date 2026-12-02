@@ -1,0 +1,127 @@
+[
+ {
+  "text": "Tab",
+  "startMs": 0,
+  "endMs": 209
+ },
+ {
+  "text": "Sổ",
+  "startMs": 209,
+  "endMs": 418
+ },
+ {
+  "text": "lệnh",
+  "startMs": 418,
+  "endMs": 627
+ },
+ {
+  "text": "lưu",
+  "startMs": 627,
+  "endMs": 836
+ },
+ {
+  "text": "toàn",
+  "startMs": 836,
+  "endMs": 1046
+ },
+ {
+  "text": "bộ",
+  "startMs": 1046,
+  "endMs": 1255
+ },
+ {
+  "text": "lệnh",
+  "startMs": 1255,
+  "endMs": 1464
+ },
+ {
+  "text": "bạn",
+  "startMs": 1464,
+  "endMs": 1673
+ },
+ {
+  "text": "đã",
+  "startMs": 1673,
+  "endMs": 1882
+ },
+ {
+  "text": "đặt,",
+  "startMs": 1882,
+  "endMs": 2091
+ },
+ {
+  "text": "có",
+  "startMs": 2488,
+  "endMs": 2667
+ },
+ {
+  "text": "thể",
+  "startMs": 2667,
+  "endMs": 2847
+ },
+ {
+  "text": "lọc",
+  "startMs": 2847,
+  "endMs": 3026
+ },
+ {
+  "text": "theo",
+  "startMs": 3026,
+  "endMs": 3205
+ },
+ {
+  "text": "lệnh",
+  "startMs": 3205,
+  "endMs": 3385
+ },
+ {
+  "text": "chờ",
+  "startMs": 3385,
+  "endMs": 3564
+ },
+ {
+  "text": "khớp",
+  "startMs": 3564,
+  "endMs": 3744
+ },
+ {
+  "text": "hoặc",
+  "startMs": 4002,
+  "endMs": 4212
+ },
+ {
+  "text": "đã",
+  "startMs": 4212,
+  "endMs": 4422
+ },
+ {
+  "text": "đóng,",
+  "startMs": 4422,
+  "endMs": 4633
+ },
+ {
+  "text": "và",
+  "startMs": 4857,
+  "endMs": 5118
+ },
+ {
+  "text": "xuất",
+  "startMs": 5118,
+  "endMs": 5379
+ },
+ {
+  "text": "ra",
+  "startMs": 5379,
+  "endMs": 5639
+ },
+ {
+  "text": "file",
+  "startMs": 5639,
+  "endMs": 5900
+ },
+ {
+  "text": "CSV.",
+  "startMs": 5900,
+  "endMs": 6161
+ }
+]

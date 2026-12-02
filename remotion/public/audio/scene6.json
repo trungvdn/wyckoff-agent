@@ -1,172 +1,182 @@
 [
  {
-  "text": "Chuyển",
+  "text": "Ở",
   "startMs": 0,
-  "endMs": 262
- },
- {
-  "text": "sang",
-  "startMs": 262,
-  "endMs": 524
+  "endMs": 210
  },
  {
   "text": "tab",
-  "startMs": 524,
-  "endMs": 786
+  "startMs": 210,
+  "endMs": 419
  },
  {
-  "text": "Thông",
-  "startMs": 786,
-  "endMs": 1048
+  "text": "Đặt",
+  "startMs": 419,
+  "endMs": 629
  },
  {
-  "text": "tin",
-  "startMs": 1048,
-  "endMs": 1310
+  "text": "lệnh,",
+  "startMs": 629,
+  "endMs": 839
  },
  {
-  "text": "để",
-  "startMs": 1310,
-  "endMs": 1572
+  "text": "bốn",
+  "startMs": 1059,
+  "endMs": 1223
  },
  {
-  "text": "xem",
-  "startMs": 1572,
-  "endMs": 1834
+  "text": "thẻ",
+  "startMs": 1223,
+  "endMs": 1387
  },
  {
-  "text": "nhanh",
-  "startMs": 1834,
-  "endMs": 2096
+  "text": "trên",
+  "startMs": 1387,
+  "endMs": 1551
  },
  {
-  "text": "ngành",
-  "startMs": 2279,
-  "endMs": 2528
+  "text": "cùng",
+  "startMs": 1551,
+  "endMs": 1716
+ },
+ {
+  "text": "cho",
+  "startMs": 1716,
+  "endMs": 1880
+ },
+ {
+  "text": "biết",
+  "startMs": 1880,
+  "endMs": 2044
+ },
+ {
+  "text": "tài",
+  "startMs": 2249,
+  "endMs": 2431
+ },
+ {
+  "text": "sản",
+  "startMs": 2431,
+  "endMs": 2612
+ },
+ {
+  "text": "ròng",
+  "startMs": 2612,
+  "endMs": 2794
  },
  {
   "text": "và",
-  "startMs": 2528,
-  "endMs": 2777
+  "startMs": 2794,
+  "endMs": 2976
  },
  {
-  "text": "các",
-  "startMs": 2777,
-  "endMs": 3026
+  "text": "lãi",
+  "startMs": 2976,
+  "endMs": 3158
  },
  {
-  "text": "chỉ",
-  "startMs": 3026,
-  "endMs": 3275
+  "text": "lỗ",
+  "startMs": 3158,
+  "endMs": 3340
  },
  {
-  "text": "số",
-  "startMs": 3275,
-  "endMs": 3524
+  "text": "so",
+  "startMs": 3340,
+  "endMs": 3522
  },
  {
-  "text": "của",
-  "startMs": 3524,
-  "endMs": 3772
+  "text": "với",
+  "startMs": 3522,
+  "endMs": 3704
  },
  {
-  "text": "mã",
-  "startMs": 4045,
-  "endMs": 4301
+  "text": "vốn,",
+  "startMs": 3704,
+  "endMs": 3885
  },
  {
-  "text": "đang",
-  "startMs": 4301,
-  "endMs": 4556
+  "text": "lãi",
+  "startMs": 4237,
+  "endMs": 4419
  },
  {
-  "text": "chọn,",
-  "startMs": 4556,
-  "endMs": 4812
+  "text": "lỗ",
+  "startMs": 4419,
+  "endMs": 4602
  },
  {
-  "text": "như",
-  "startMs": 5047,
-  "endMs": 5218
- },
- {
-  "text": "P/E,",
-  "startMs": 5218,
-  "endMs": 5390
- },
- {
-  "text": "EPS,",
-  "startMs": 5390,
-  "endMs": 5561
- },
- {
-  "text": "khối",
-  "startMs": 5792,
-  "endMs": 5997
- },
- {
-  "text": "lượng",
-  "startMs": 5997,
-  "endMs": 6203
- },
- {
-  "text": "trung",
-  "startMs": 6203,
-  "endMs": 6408
- },
- {
-  "text": "bình",
-  "startMs": 6408,
-  "endMs": 6613
- },
- {
-  "text": "20",
-  "startMs": 6613,
-  "endMs": 6818
+  "text": "trong",
+  "startMs": 4602,
+  "endMs": 4784
  },
  {
   "text": "phiên,",
-  "startMs": 6818,
-  "endMs": 7024
+  "startMs": 4784,
+  "endMs": 4966
  },
  {
-  "text": "hiệu",
-  "startMs": 7364,
-  "endMs": 7581
+  "text": "sức",
+  "startMs": 5231,
+  "endMs": 5460
  },
  {
-  "text": "suất",
-  "startMs": 7581,
-  "endMs": 7798
+  "text": "mua,",
+  "startMs": 5460,
+  "endMs": 5689
  },
  {
-  "text": "và",
-  "startMs": 7798,
-  "endMs": 8015
- },
- {
-  "text": "biên",
-  "startMs": 8015,
-  "endMs": 8232
- },
- {
-  "text": "độ",
-  "startMs": 8232,
-  "endMs": 8449
+  "text": "cùng",
+  "startMs": 6035,
+  "endMs": 6241
  },
  {
   "text": "giá",
-  "startMs": 8449,
-  "endMs": 8666
+  "startMs": 6241,
+  "endMs": 6447
  },
  {
-  "text": "52",
-  "startMs": 8666,
-  "endMs": 8883
+  "text": "trị",
+  "startMs": 6447,
+  "endMs": 6653
  },
  {
-  "text": "tuần.",
-  "startMs": 8883,
-  "endMs": 9099
+  "text": "cổ",
+  "startMs": 6653,
+  "endMs": 6859
+ },
+ {
+  "text": "phiếu",
+  "startMs": 6859,
+  "endMs": 7065
+ },
+ {
+  "text": "đang",
+  "startMs": 7065,
+  "endMs": 7272
+ },
+ {
+  "text": "giữ",
+  "startMs": 7272,
+  "endMs": 7478
+ },
+ {
+  "text": "kèm",
+  "startMs": 7478,
+  "endMs": 7684
+ },
+ {
+  "text": "dư",
+  "startMs": 7684,
+  "endMs": 7890
+ },
+ {
+  "text": "nợ",
+  "startMs": 7890,
+  "endMs": 8096
+ },
+ {
+  "text": "Margin.",
+  "startMs": 8096,
+  "endMs": 8302
  }
 ]

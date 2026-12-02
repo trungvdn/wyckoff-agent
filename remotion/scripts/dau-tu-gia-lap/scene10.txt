@@ -1,1 +1,1 @@
-Chọn Bán để đặt lệnh bán cổ phiếu đang nắm giữ. Khung Quy tắc bán cho biết từng quy tắc đã đạt hay chưa, nên bạn có thể xem lại các quy tắc của mã này trước khi xác nhận lệnh.
+Với mã thuộc rổ VN30, chọn Margin để vay thêm 50% giá trị lệnh mua. Thẻ Giá trị cổ phiếu cho biết dư nợ và tỷ lệ ký quỹ Rtt. Ở ví dụ này FPT giảm sâu nên Rtt rơi vào vùng Cảnh báo; nếu xuống dưới ngưỡng giải chấp, hệ thống tự bán bớt cổ phiếu sau phiên.

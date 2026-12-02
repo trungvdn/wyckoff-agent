@@ -1,1 +1,1 @@
-Tab Bước giá cho bạn xem giá trần, sàn, tham chiếu, các mức giá mua bán tốt nhất và danh sách lệnh khớp trong phiên. Bấm vào một mức giá để điền nhanh vào ô Giá của lệnh.
+Tab Khớp lệnh liệt kê các lệnh khớp trong phiên theo thời gian hoặc theo mức giá, kèm thanh khớp chủ động. Tab Thông tin tóm tắt mã đang chọn: giá trị giao dịch, khối lượng trung bình 20 phiên, P/E, EPS, vốn hóa, hiệu suất và biên độ giá 52 tuần.

@@ -1,1 +1,1 @@
-Khi bấm Đặt quy tắc bán, bạn chọn loại quy tắc như mức lãi, mức lỗ hay giá xuống dưới đường trung bình. Khung xem trước cho biết ngay mức giá kích hoạt, và hệ thống chỉ cảnh báo, không tự bán thay bạn.
+Khung Đặt lệnh hiện ba mức giá mua bán tốt nhất, bấm vào một mức để điền giá. Nhập khối lượng theo bội số 100, hoặc bấm Sức mua để điền khối lượng tối đa. Bạn có thể ghi lý do vào lệnh để sau này xem lại kết quả. Bấm Đặt lệnh Mua, kiểm tra tóm tắt rồi xác nhận.

@@ -1,8 +1,16 @@
 # Cách đọc thuật ngữ cho Gemini TTS (chỉ áp vào lời đọc, phụ đề giữ chữ gốc): chữ viết => cách đọc
+HNXINDEX => Hát En Ích In-đéc
+VNINDEX => Vê En In-đéc
+VN-Index => Vê En In-đéc
+HNX30 => Hát En Ích ba mươi
+HNX => Hát En Ích
+HOSE => Hô-xê
+UPCOM => Úp-côm
 P/E => Pê E
 VN30 => Vê En ba mươi
 SMA50 => Ét Em A năm mươi
 Margin => Ma-gin
+Rtt => Rê tê tê
 EPS => Ê Pê Ét
 CSV => Xê Ét Vê
 FPT => Ép Pê Tê

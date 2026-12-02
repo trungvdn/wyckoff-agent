@@ -1,1 +1,1 @@
-Tab Lịch sử là bức tranh tổng quan về kết quả giao dịch. Thẻ Lãi lỗ đã chốt cho biết lãi lỗ của các lần bán, đã trừ phí và thuế. Bảng Kết quả theo lý do vào lệnh so sánh lãi lỗ giữa các lý do bạn ghi khi mua. Lệnh đã khớp liệt kê giá, phí thuế và ngày về khả dụng, còn Sổ cái tiền ghi lại mọi khoản tiền vào ra, kể cả lãi vay Margin.
+Bấm Đặt quy tắc bán để chọn loại quy tắc: mức lãi, mức lỗ hay giá xuống dưới đường trung bình. Khung xem trước cho biết ngay mức giá kích hoạt. Hệ thống chỉ cảnh báo, không tự bán thay bạn.

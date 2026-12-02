@@ -4,6 +4,10 @@
     python scripts/seed_paper_demo.py --dry-run       # chỉ in kịch bản và tỷ lệ ký quỹ dự kiến
     python scripts/seed_paper_demo.py --admin on|off  # bật / tắt quyền admin tạm (tab Bước giá chỉ có với admin)
 
+Admin phải bật hai lớp (WYCKOFF_MFA_ENFORCE mặc định bật) nên `--admin on` bật luôn hai lớp cho tài khoản thử bằng khóa TOTP
+mới và ghi khóa vào khóa "paid.totp" của file --creds (mặc định output/ui-demo.json, không commit) cho
+record_paper_demo.py; `--admin off` tắt cả hai.
+
 Cần chạy `scripts/seed_demo.py` trước (tạo tài khoản thử). Mỗi lần chạy đặt lại vốn tài khoản thử (tài khoản cũ đóng)
 rồi ghi kịch bản cố định:
 
@@ -12,13 +16,15 @@ rồi ghi kịch bản cố định:
 - STB mua 15/10, bán 20/11 (chốt lãi); MSN mua 19/11, bán 25/11 (lỗ nhẹ, tiền đã về 27/11 nên còn sức mua cho lệnh
   mua HPG lúc quay): tab Lịch sử có lãi lỗ đã chốt theo lý do.
 - HPG (3 quy tắc, Gần chốt lỗ), VRE (chưa quy tắc), VNM (2 quy tắc) như danh mục thật lúc quay bản đầu.
-- Lệnh trong ngày 27/11: VNM đặt rồi sửa giá, khớp.
+- Lệnh trong ngày 02/12: VNM đặt rồi sửa giá, khớp.
+- Danh mục bảng giá tự tạo "Ngân hàng" (6 mã) cạnh danh mục Nắm giữ.
 
 Giá khớp là giá đóng cửa của ngày trong cache/, tiền, phí, thuế tính bằng hàm của wyckoff/paper/rules.py.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -30,12 +36,16 @@ sys.path.insert(0, str(ROOT))
 
 import pandas as pd  # noqa: E402
 
+from wyckoff import mfa as mfa_lib  # noqa: E402
 from wyckoff.db import Database  # noqa: E402
+from wyckoff.legal import ConsentStore, load_docs  # noqa: E402
 from wyckoff.paper import margin as mg  # noqa: E402
 from wyckoff.paper.calendar import load_holidays, settle_at  # noqa: E402
+from wyckoff.paper.lists import ListStore  # noqa: E402
 from wyckoff.paper.rules import buy_cost_vnd, sell_proceeds_vnd  # noqa: E402
 from wyckoff.paper.settings import load_paper_config  # noqa: E402
 from wyckoff.paper.store import PaperStore  # noqa: E402
+from wyckoff.sealed import SecretStore  # noqa: E402
 from wyckoff.web.auth import Auth  # noqa: E402
 from wyckoff.web.store import Settings, database  # noqa: E402
 
@@ -67,19 +77,21 @@ TRADES = [
     Trade("HPG", "buy", 100, "2026-11-25", "13:20", "13:27", "practice"),
     Trade("MSN", "buy", 200, "2026-11-19", "09:28", "09:33", "experiment"),
     Trade("VRE", "buy", 300, "2026-11-26", "11:05", "11:11", "wyckoff_support"),
-    Trade("VNM", "buy", 100, "2026-11-27", "10:08", "10:10", "practice"),
+    Trade("VNM", "buy", 100, "2026-12-02", "10:08", "10:10", "practice"),
     Trade("MSN", "sell", 200, "2026-11-25", "14:05", "14:09", "cut_loss"),
 ]
 # Lệnh không khớp cho Sổ lệnh: (mã, chiều, giá, khối lượng, ngày, giờ đặt, giờ hủy, lý do hủy)
 CANCELED = [
     ("HPG", "buy", 20.0, 1000, "2026-11-25", "09:02", "09:40", None),
-    ("VNM", "buy", 52.7, 100, "2026-11-27", "10:04", "10:08", "modified"),
+    ("VNM", "buy", 53.7, 100, "2026-12-02", "10:04", "10:08", "modified"),
 ]
 RULES = [
     ("HPG", "loss_pct", 10.0, "loss"), ("HPG", "profit_pct", 15.0, "profit"), ("HPG", "below_sma_fast", -5.0, "loss"),
     ("VNM", "loss_pct", 5.0, "loss"), ("VNM", "profit_pct", 10.0, "profit"),
     ("FPT", "loss_pct", 8.0, "loss"),
 ]
+# Danh mục tự tạo ở Bảng giá (tên, mã)
+LISTS = [("Ngân hàng", ["VCB", "BID", "CTG", "TCB", "MBB", "STB"])]
 
 
 def closes(symbol: str) -> pd.Series:
@@ -106,10 +118,26 @@ def band(symbol: str, day: str) -> tuple[float, float, float]:
     return ref, tick(ref * 0.93), tick(ref * 1.07)
 
 
-def set_admin(db: Database, on: bool) -> None:
+def set_admin(db: Database, auth: Auth, on: bool, creds: Path) -> None:
     with db.connect(write=True) as c:
         c.execute("UPDATE accounts SET role = ? WHERE login = ?", ("admin" if on else "user", USER))
-    print(f"{USER}: role {'admin' if on else 'user'}")
+    account = auth.account_by_login(USER)
+    secrets = SecretStore(db, USER).for_user(USER)
+    data = json.loads(creds.read_text(encoding="utf-8")) if creds.exists() else {}
+    if on:
+        secret = mfa_lib.new_secret()
+        secrets.put(mfa_lib.SECRET_KIND, secret)
+        if account.mfa:
+            auth.mfa_disable(account.id)
+        auth.mfa_enable(account, mfa_lib.step_at(datetime.now().timestamp()) - 2, [])
+        data.setdefault("paid", {})["totp"] = secret
+    else:
+        auth.mfa_disable(account.id)
+        secrets.delete(mfa_lib.SECRET_KIND)
+        data.get("paid", {}).pop("totp", None)
+    if data:
+        creds.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    print(f"{USER}: role {'admin' if on else 'user'}, hai lớp {'bật (khóa ghi vào ' + str(creds) + ')' if on else 'tắt'}")
 
 
 def main() -> int:
@@ -117,6 +145,7 @@ def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--admin", choices=["on", "off"])
+    ap.add_argument("--creds", default=str(ROOT / "output" / "ui-demo.json"), help="file tài khoản thử của seed_demo.py")
     args = ap.parse_args()
 
     s = Settings()
@@ -127,12 +156,13 @@ def main() -> int:
     db = database(s)
     cfg = load_paper_config()
     holidays = load_holidays()
-    if args.admin:
-        set_admin(db, args.admin == "on")
-        return 0
-    if Auth(s.auth_user, s.auth_password_hash, db).account_by_login(USER) is None:
+    auth = Auth(s.auth_user, s.auth_password_hash, db)
+    if auth.account_by_login(USER) is None:
         print("Chưa có tài khoản thử: chạy scripts/seed_demo.py trước.", file=sys.stderr)
         return 2
+    if args.admin:
+        set_admin(db, auth, args.admin == "on", Path(args.creds))
+        return 0
 
     # Mô phỏng sổ cái để in tỷ lệ ký quỹ dự kiến (cùng công thức wyckoff/paper/margin.py)
     ledger: list[tuple[datetime, str, int, str | None]] = [(CREATED, "capital", CAPITAL, None)]
@@ -182,6 +212,9 @@ def main() -> int:
     if args.dry_run:
         return 0
 
+    # Văn bản pháp lý có phiên bản mới thì tài khoản thử phải đồng ý lại (như seed_demo.py), không thì trang chuyển sang /dong-y
+    consents = ConsentStore(db, load_docs(s.legal_operator, s.legal_contact), now=lambda: datetime.now(TZ))
+    consents.accept(USER, {d.slug: d.version for d in consents.docs.values()})
     store = PaperStore(db, USER, cfg, holidays).for_user(USER)
     acc = store.reset(datetime.now(TZ))
     aid = acc.id
@@ -233,6 +266,14 @@ def main() -> int:
         for sym, kind, value, side in RULES:
             c.execute("INSERT INTO paper_rules (account_id, user_key, symbol, kind, value, side, created) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?)", (aid, USER, sym, kind, value, side, now))
+    lists = ListStore(db, USER).for_user(USER)
+    for old in lists.all():
+        if any(old.name == name for name, _ in LISTS):
+            lists.delete(old.id)
+    for name, symbols in LISTS:
+        made = lists.create(name, now)
+        for sym in symbols:
+            lists.add_symbol(made.id, sym, now)
     print(f"Đã dựng tài khoản giả lập #{aid} của {USER}: {len(fills)} lệnh khớp, {len(CANCELED)} lệnh hủy, "
           f"{len(interest)} dòng lãi vay, {len(RULES)} quy tắc.")
     return 0

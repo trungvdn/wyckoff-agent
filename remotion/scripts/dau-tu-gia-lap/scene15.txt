@@ -1,0 +1,1 @@
+Tab Tài sản vẽ biến động tài sản ròng theo từng phiên, so với VN-Index trên cùng số vốn. Bên cạnh là đỉnh tài sản, mức sụt giảm lớn nhất, cơ cấu tiền và cổ phiếu, cùng nguồn gốc lãi lỗ: đã chốt, tạm tính, phí thuế và lãi vay Margin.

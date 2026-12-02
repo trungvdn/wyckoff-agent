@@ -1,1 +1,1 @@
-Với cổ phiếu thuộc rổ VN30, bạn có thể bật Dùng Margin để vay thêm 50% giá trị lệnh. Thẻ Ký quỹ cho biết số tiền đang vay và tỷ lệ ký quỹ. Ở ví dụ này, giá FPT giảm sâu khiến tỷ lệ rơi vào vùng Cảnh báo; nếu xuống dưới ngưỡng giải chấp, hệ thống sẽ tự bán bớt cổ phiếu sau phiên.
+Biểu đồ nến hiển thị giá trần, sàn, tham chiếu, đường giá vốn và lệnh chờ của bạn, cùng dấu Mua, Bán tại phiên khớp. Đổi khung thời gian từ ba tháng tới toàn bộ lịch sử, hoặc tìm mã khác ngay tại ô tìm kiếm.

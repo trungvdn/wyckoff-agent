@@ -1,1 +1,1 @@
-Tab Sổ lệnh lưu lại toàn bộ lệnh bạn đã đặt, có thể lọc theo lệnh chờ khớp hoặc đã đóng, và xuất ra file CSV.
+Bấm vào một mã để chuyển sang tab Đặt lệnh với mã đó được chọn sẵn. Nếu bấm vào một ô giá ở Bên mua hay Bên bán, giá đó được điền luôn vào lệnh.

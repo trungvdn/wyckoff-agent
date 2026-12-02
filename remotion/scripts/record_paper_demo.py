@@ -1,12 +1,15 @@
 """Quay thao tác trang Đầu tư giả lập cho video hướng dẫn (composition PaperTradingTutorial).
 
-    python scripts/record_paper_demo.py --creds <file.json> [--base http://localhost:3000]
+    python scripts/record_paper_demo.py --creds <file.json> [--base http://localhost:3000] [--rehearse]
 
-Cần web (`npm run dev`) và API (`serve.py`) đang chạy, một tài khoản thử có dữ liệu Đầu tư giả lập
-(`scripts/seed_demo.py` ghi email, mật khẩu vào file --creds, khóa "paid"). Không in mật khẩu.
+Cần web (`npm run dev`) và API (`serve.py`) đang chạy, tài khoản thử có dữ liệu Đầu tư giả lập
+(`scripts/seed_demo.py` ghi email, mật khẩu vào file --creds, khóa "paid"; `seed_paper_demo.py` dựng dữ liệu và
+`--admin on` thêm khóa hai lớp "totp"). Không in mật khẩu. Cảnh Đặt lệnh Mua đặt lệnh thật trong tài khoản thử nên chạy
+lại `seed_paper_demo.py` trước mỗi lần quay. `--rehearse` chạy hết thao tác không chờ, không quay, để kiểm selector.
 
-Mỗi cảnh dài đúng: 0,5 giây chờ + độ dài public/audio/sceneN.mp3 + 0,8 giây nghỉ. Thao tác trong cảnh
-chạy theo mốc giây định trước (tính từ đầu cảnh) nên khớp với lời đọc.
+Mỗi cảnh dài đúng: 0,5 giây chờ + độ dài public/audio/sceneN.mp3 + 0,8 giây nghỉ. Thao tác trong cảnh bám theo
+mốc của từ trong lời đọc (`Recorder.cue`, thời gian từng từ ở public/audio/sceneN.json), nên đổi lời đọc chỉ cần
+tạo lại giọng rồi quay lại, không phải chỉnh mốc giây.
 
 Đầu ra:
 - public/raw-demo.webm: video 1920x1080 do Playwright quay.
@@ -38,21 +41,25 @@ FFPROBE = ROOT / "node_modules" / "@remotion" / "compositor-win32-x64-msvc" / "f
 W, H = 1920, 1080
 PRE, POST = 0.5, 0.8
 
-# Thứ tự cảnh trong video (mã cảnh là tên file audio, không theo thứ tự).
+# Thứ tự cảnh trong video: theo thứ tự tab Bảng giá -> Đặt lệnh -> Sổ lệnh -> Tài sản -> Lịch sử.
 SCENES = [
-    ("scene1", "1. Theo dõi tài sản"),
-    ("scene2", "2. Phân tích biểu đồ"),
-    ("scene6", "3. Thông tin cổ phiếu"),
-    ("scene9", "4. Bước giá"),
-    ("scene3", "5. Đặt lệnh Mua"),
-    ("scene10", "6. Lệnh Bán & quy tắc"),
-    ("scene7", "7. Giao dịch Margin"),
-    ("scene4", "8. Quản lý danh mục"),
-    ("scene8", "9. Đặt quy tắc bán"),
-    ("scene11", "10. Lệnh trong ngày"),
-    ("scene5", "11. Sổ lệnh"),
-    ("scene12", "12. Lịch sử giao dịch"),
-    ("scene13", "13. Đặt lại vốn"),
+    ("scene1", "1. Giới thiệu"),
+    ("scene2", "2. Thẻ chỉ số"),
+    ("scene3", "3. Bảng giá"),
+    ("scene4", "4. Danh mục bảng giá"),
+    ("scene5", "5. Sang Đặt lệnh"),
+    ("scene6", "6. Tổng quan tài khoản"),
+    ("scene7", "7. Biểu đồ"),
+    ("scene8", "8. Đặt lệnh Mua"),
+    ("scene9", "9. Khớp lệnh & Thông tin"),
+    ("scene10", "10. Giao dịch Margin"),
+    ("scene11", "11. Danh mục & lệnh Bán"),
+    ("scene12", "12. Quy tắc bán"),
+    ("scene13", "13. Lệnh trong ngày"),
+    ("scene14", "14. Sổ lệnh"),
+    ("scene15", "15. Tài sản"),
+    ("scene16", "16. Lịch sử"),
+    ("scene17", "17. Đặt lại vốn"),
 ]
 
 # Con trỏ chuột vẽ trong trang: Chromium headless không vẽ con trỏ vào video.
@@ -104,13 +111,41 @@ def audio_seconds(path: Path) -> float:
     return float(out.stdout.strip())
 
 
+def _norm(word: str) -> str:
+    return re.sub(r"[^\w%/]+", "", word.lower())
+
+
 class Recorder:
-    def __init__(self, page: Page) -> None:
+    def __init__(self, page: Page, rehearse: bool = False) -> None:
         self.page = page
+        self.rehearse = rehearse
         self.mouse = (W / 2, H / 2)
         self.t0 = 0.0             # đồng hồ máy ứng với đầu cảnh 1
         self.scene_start = 0.0
+        self.scene = ""
+        self.words: list[dict] = []
+        self.word_i = 0
         self.actions: list[dict] = []
+
+    def begin(self, scene: str, start: float) -> None:
+        self.scene, self.scene_start, self.word_i = scene, start, 0
+        self.words = json.loads((PUBLIC / "audio" / f"{scene}.json").read_text(encoding="utf-8"))
+
+    def cue(self, phrase: str, lead: float = 0.5) -> None:
+        """Chờ tới lúc giọng đọc bắt đầu cụm `phrase` (tìm sau cụm của lần gọi trước), sớm hơn `lead` giây."""
+        toks = [_norm(t) for t in phrase.split()]
+        ws = self.words
+        for i in range(self.word_i, len(ws) - len(toks) + 1):
+            if all(_norm(ws[i + k]["text"]) == toks[k] for k in range(len(toks))):
+                self.word_i = i + 1
+                self.at(PRE + ws[i]["startMs"] / 1000 - lead)
+                return
+        raise ValueError(f"{self.scene}: không thấy '{phrase}' trong lời đọc (sau từ thứ {self.word_i})")
+
+    def end(self, before: float = 0.0) -> None:
+        """Chờ tới lúc giọng đọc hết câu cuối, sớm hơn `before` giây (âm: muộn hơn)."""
+        if self.words:
+            self.at(PRE + self.words[-1]["endMs"] / 1000 - before)
 
     # --- thời gian ---
     def now(self) -> float:
@@ -118,6 +153,8 @@ class Recorder:
 
     def at(self, t: float) -> None:
         """Chờ tới giây t tính từ đầu cảnh hiện tại; trễ hơn thì báo."""
+        if self.rehearse:
+            return
         target = self.scene_start + t
         lag = self.now() - target
         if lag > 0.25:
@@ -138,6 +175,8 @@ class Recorder:
 
     # --- chuột ---
     def move(self, x: float, y: float, dur: float = 0.7) -> None:
+        if self.rehearse:
+            dur = 0.05
         x0, y0 = self.mouse
         steps = max(2, int(dur * 60))
         start = time.perf_counter()
@@ -181,6 +220,11 @@ class Recorder:
         self.page.wait_for_timeout(900)
         self.log("scroll", label, None, self._focus(focus), *self.mouse)
 
+    def scroll_into(self, loc: Locator, label: str, above: float = 160) -> None:
+        """Cuộn trang để `loc` nằm cách mép trên `above` px."""
+        top = self.page.evaluate("(el) => el.getBoundingClientRect().top + window.scrollY", loc.element_handle())
+        self.scroll_to(max(0, top - above), label)
+
     def _focus(self, focus: dict | Locator | None) -> dict | None:
         if focus is None or isinstance(focus, dict):
             return focus
@@ -202,362 +246,475 @@ def union(*boxes: dict) -> dict:
 
 
 # ---------------------------------------------------------------- các cảnh
-# Mốc giây trong từng cảnh = PRE (0,5) + giây của từ tương ứng trong public/audio/sceneN.json.
-
-CARD_TITLES = ["Tổng tài sản", "Lãi lỗ so với vốn", "Lãi lỗ trong phiên", "Tiền khả dụng", "Giá trị cổ phiếu",
-               "Ký quỹ (Margin)"]
-
-
-def stat_card(page: Page, title: str) -> Locator:
-    # Tiêu đề thẻ (kèm nút ?) là span con trực tiếp của thẻ Stat
-    return page.locator("main span.text-xs.text-muted", has_text=title).first.locator("xpath=..")
-
-
-def scene_assets(r: Recorder) -> None:
-    cards = [stat_card(r.page, t) for t in CARD_TITLES]
-    row = union(*[r.box(c) for c in cards])
-    for i, c in enumerate(cards):
-        r.at(0.6 + i * 1.6)
-        r.hover(c, CARD_TITLES[i], focus=row if i == 0 else None, dur=0.8)
-
-
-def scene_chart(r: Recorder) -> None:
-    page = r.page
-    search = page.get_by_placeholder("Mã hoặc tên công ty").first
-    r.at(0.4)
-    r.click(search, "Ô tìm mã")
-    r.at(1.2)
-    r.type("HPG", "Gõ HPG", focus=search)
-    page.wait_for_timeout(500)
-    r.at(2.3)
-    page.keyboard.press("Enter")
-    r.log("key", "Chọn HPG", None, r.box(search), *r.mouse)
-    chart = page.get_by_role("img", name=re.compile(r"^Biểu đồ nến ngày HPG"))
-    chart_box = r.box(chart)
-    r.at(3.6)
-    ceiling = page.locator("li", has_text="Trần").first
-    r.hover(chart, "Trần, tham chiếu, sàn", focus=chart_box, dx=chart_box["width"] * 0.38, dur=1.0)
-    r.at(5.4)
-    r.hover(ceiling, "Chú thích Trần, Sàn", focus=chart_box)
-    group = page.get_by_role("group", name="Khoảng thời gian hiển thị")
-    r.at(6.8)
-    r.hover(group.get_by_role("button", name="6T", exact=True), "Khung 6T", focus=r.box(group))
-    r.at(7.8)
-    r.click(group.get_by_role("button", name="1N", exact=True), "Chuyển sang 1N", focus=r.box(group))
-    r.at(9.0)
-    r.hover(chart, "Biểu đồ 1 năm", focus=chart_box, dx=-chart_box["width"] * 0.1, dur=1.0)
-
-
-def ticket(page: Page) -> Locator:
-    return page.get_by_role("form", name="Đặt lệnh giả lập")
-
-
-def ticket_panel(page: Page) -> Locator:
-    return page.get_by_role("tab", name="Đặt lệnh").locator("xpath=ancestor::*[contains(@class,'rounded')][1]")
-
-
-def scene_info(r: Recorder) -> None:
-    page = r.page
-    panel = ticket_panel(page)
-    r.at(0.4)
-    r.click(page.get_by_role("tab", name="Thông tin"), "Tab Thông tin", focus=panel)
-    metrics = page.get_by_label("Chỉ số HPG")
-    r.at(2.7)
-    r.hover(page.get_by_text(re.compile(r"^Ngành:")).first, "Ngành", focus=panel)
-    r.at(5.5)
-    r.hover(metrics.locator("dt", has_text="P/E").first, "P/E, EPS", focus=metrics)
-    r.at(6.6)
-    r.hover(metrics.locator("dt", has_text="KLTB 20 phiên").first, "KLTB 20 phiên", focus=metrics)
-    r.at(7.8)
-    r.hover(metrics.locator("dt", has_text="Hiệu suất").first, "Hiệu suất", focus=metrics)
-    week = page.get_by_role("region", name="Biên độ giá 52 tuần")
-    r.at(8.8)
-    r.hover(week, "Biên độ giá 52 tuần", focus=week)
-
-
-def scene_depth(r: Recorder) -> None:
-    page = r.page
-    r.at(0.3)
-    r.click(page.get_by_role("tab", name="Bước giá"), "Tab Bước giá", focus=ticket_panel(page))
-    panel = page.get_by_role("tabpanel", name="Bước giá")
-    prices = panel.locator("dl[aria-label='Giá']")
-    prices.wait_for()
-    # Khung Bước giá cao hơn màn hình: cuộn để thấy cả danh sách Lệnh khớp
-    r.at(1.0)
-    r.scroll_to(260, "Cuộn xuống khung Bước giá", focus=panel)
-    r.at(2.0)
-    r.hover(prices.locator("dt", has_text="Trần").first, "Giá trần, sàn, tham chiếu", focus=prices)
-    r.at(3.5)
-    book = panel.get_by_role("table", name="Ba mức giá mua, bán tốt nhất")
-    r.hover(book, "Ba mức giá mua, bán tốt nhất", focus=book)
-    trades = panel.get_by_role("region", name="Lệnh khớp")
-    r.at(5.4)
-    r.hover(trades, "Lệnh khớp trong phiên", focus=trades, dur=0.9)
-    pick = trades.get_by_role("button", name=re.compile(r"^Điền giá")).first
-    r.at(7.3)
-    r.hover(pick, "Một mức giá khớp", focus=trades)
-    r.at(8.4)
-    r.click(pick, "Bấm để điền giá", focus=trades)
-    price = ticket(page).get_by_label("Giá (nghìn đồng)")
-    r.at(9.7)
-    r.hover(price, "Giá đã điền vào lệnh", focus=price)
-
-
-def scene_order(r: Recorder) -> None:
-    page = r.page
-    form = ticket(page)
-    form_box = r.box(form)
-    r.at(0.4)
-    r.click(form.get_by_role("button", name="Mua", exact=True), "Chọn Mua", focus=form_box)
-    price = form.get_by_label("Giá (nghìn đồng)")
-    qty = form.get_by_label("Khối lượng (cổ phiếu)")
-    r.at(1.6)
-    b = r.click(price, "Ô Giá", focus=union(r.box(price), r.box(qty)))
-    page.keyboard.press("Control+A")
-    r.type("19.90", "Giá 19.90", focus=b)
-    r.at(3.4)
-    b = r.click(qty, "Ô Khối lượng", focus=union(r.box(price), r.box(qty)))
-    page.keyboard.press("Control+A")
-    r.type("100", "Khối lượng 100", focus=b)
-    r.at(5.0)
-    power = form.locator("p", has_text="Sức mua").first
-    r.hover(power, "Sức mua", focus=power, dx=-120)
-    total = form.get_by_label("Tổng tiền dự kiến")
-    r.at(6.3)
-    r.hover(total.get_by_text("Tổng tiền cần có"), "Tổng tiền cần có", focus=total)
-    r.at(8.2)
-    r.click(form.get_by_role("button", name="Đặt lệnh Mua"), "Đặt lệnh Mua")
-    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
-    confirm = dialog.get_by_role("button", name="Xác nhận đặt lệnh")
-    r.at(9.2)
-    r.hover(confirm, "Xác nhận đặt lệnh", focus=dialog)
-    r.at(10.1)
-    r.click(confirm, "Bấm xác nhận", focus=dialog, dur=0.3)
-
-
-def scene_sell(r: Recorder) -> None:
-    page = r.page
-    form = ticket(page)
-    code = form.get_by_label("Mã", exact=True)
-    r.at(0.1)
-    b = r.click(code, "Ô Mã", dur=0.4)
-    page.keyboard.press("Control+A")
-    r.type("FPT", "Mã FPT", focus=b, delay=80)
-    page.keyboard.press("Enter")
-    r.at(1.2)
-    r.click(form.get_by_role("button", name="Bán", exact=True), "Chọn Bán", focus=form)
-    rules = form.locator("section[aria-label='Quy tắc bán của FPT']")
-    r.at(3.3)
-    r.click(rules.get_by_role("button", name=re.compile(r"^Quy tắc bán \(")), "Khung Quy tắc bán", focus=rules)
-    item = rules.get_by_role("listitem").first
-    r.at(5.2)
-    r.hover(item.get_by_text("Đạt", exact=True), "Quy tắc đã đạt", focus=rules)
-    r.at(6.6)
-    r.hover(item.get_by_text(re.compile(r"^Mức kích hoạt")), "Mức kích hoạt", focus=rules)
-    qty = form.get_by_label("Khối lượng (cổ phiếu)")
-    r.at(7.7)
-    b = r.click(qty, "Ô Khối lượng", focus=form, dur=0.4)
-    page.keyboard.press("Control+A")
-    r.type("100", "Khối lượng 100", focus=b, delay=80)
-    r.at(8.4)
-    r.click(form.get_by_role("button", name=re.compile(r"^Điền giá tham chiếu")), "Giá tham chiếu", focus=form, dur=0.4)
-    r.at(8.9)
-    r.click(form.get_by_role("button", name="Đặt lệnh Bán"), "Đặt lệnh Bán", focus=form, dur=0.4)
-    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
-    r.at(9.6)
-    r.hover(dialog.get_by_text("Tiền nhận về dự kiến"), "Tiền nhận về dự kiến", focus=dialog, dur=0.5)
-    r.at(10.3)
-    r.click(dialog.get_by_role("button", name="Quay lại"), "Quay lại xem quy tắc", focus=dialog, dur=0.4)
-
-
-def scene_margin(r: Recorder) -> None:
-    page = r.page
-    form = ticket(page)
-    r.at(0.1)
-    r.scroll_to(0, "Cuộn lên đầu trang")
-    r.at(1.1)
-    r.click(form.get_by_role("button", name="Mua", exact=True), "Chọn Mua", focus=form)
-    r.at(1.9)
-    r.hover(form.get_by_text("Margin 50%").first, "Mã thuộc rổ VN30, Margin 50%", focus=form)
-    switch = form.get_by_role("switch", name="Dùng Margin (1:1)")
-    power = form.locator("p", has_text="Sức mua").first
-    r.at(3.1)
-    r.click(switch, "Bật Dùng Margin", focus=power)
-    r.at(4.7)
-    r.hover(power, "Sức mua khi dùng Margin", focus=power, dx=-120)
-    card = stat_card(page, "Ký quỹ (Margin)")
-    card_box = r.box(card)
-    r.at(6.4)
-    r.hover(card.locator("span.font-mono.text-base").first, "Số tiền đang vay", focus=card_box, dur=1.0)
-    r.at(8.6)
-    r.hover(card.get_by_text("Tỷ lệ ký quỹ").first, "Tỷ lệ ký quỹ", focus=card_box)
-    meter = card.get_by_role("meter", name="Tỷ lệ ký quỹ")
-    r.at(10.8)
-    r.hover(meter, "FPT giảm sâu", focus=card_box)
-    r.at(12.9)
-    r.hover(card.get_by_text("Cảnh báo", exact=True), "Vùng Cảnh báo", focus=card_box)
-    r.at(14.7)
-    r.hover(meter, "Ngưỡng giải chấp", focus=card_box, dx=-40)
-    r.at(16.9)
-    r.click(switch, "Tắt Dùng Margin", focus=power, dur=0.8)
-
-
-def portfolio_table(page: Page) -> Locator:
-    return page.get_by_role("region", name="Danh mục", exact=True)
-
-
-def scene_portfolio(r: Recorder) -> None:
-    page = r.page
-    table = portfolio_table(page)
-    r.at(0.3)
-    top = page.evaluate("(el) => el.getBoundingClientRect().top + window.scrollY", table.element_handle())
-    r.scroll_to(max(0, top - 220), "Cuộn tới Danh mục")
-    tb = r.box(table)
-    r.log("focus", "Bảng Danh mục", tb)
-    r.at(3.4)
-    r.hover(table.get_by_role("row").filter(has_text="VRE").locator("td").nth(5), "Lãi lỗ từng mã", focus=tb, dur=0.9)
-    fpt = table.get_by_role("row").filter(has_text="FPT").first
-    r.at(5.4)
-    r.hover(fpt.get_by_role("button", name=re.compile(r"^Chốt lỗ")), "Nhãn Chốt lỗ của FPT", focus=r.box(fpt))
-    r.at(6.6)
-    r.hover(fpt.get_by_text(re.compile(r"^Vay Margin")), "Vay Margin của FPT", focus=r.box(fpt))
-    r.at(7.9)
-    vre = table.get_by_role("button", name="Đặt quy tắc bán cho VRE")
-    r.hover(vre, "+ Đặt quy tắc bán của VRE", focus=r.box(table.get_by_role("row").filter(has_text="VRE").first))
-
-
-def scene_rules(r: Recorder) -> None:
-    page = r.page
-    r.at(0.4)
-    r.click(page.get_by_role("button", name="Đặt quy tắc bán cho VRE"), "Mở hộp quy tắc bán")
-    dialog = page.get_by_role("dialog").filter(has_text="Lưu quy tắc")
-    dbox = r.box(dialog)
-    kind = dialog.get_by_label("Loại quy tắc")
-    # Ô mức %: nhãn do server đặt ("Mức lỗ (%)"...); nhãn của ô chọn loại cũng chứa "(%)" trong tên lựa chọn nên lọc input
-    value = dialog.locator("label", has_text="(%)").locator("input:not([type=radio]):not([type=checkbox])")
-    for t, (k, v, label) in zip((2.4, 4.0, 5.6), (("profit_pct", "15", "Mức lãi"), ("loss_pct", "7", "Mức lỗ"),
-                                                   ("below_sma_fast", "4", "Dưới đường trung bình"))):
-        r.at(t)
-        r.hover(kind, f"Loại quy tắc: {label}", focus=dbox, dur=0.5)
-        kind.select_option(k)
-        page.wait_for_timeout(250)
-        b = r.click(value.first, f"Nhập {v}%", focus=dbox, dur=0.4)
-        page.keyboard.press("Control+A")
-        r.type(v, f"{label} {v}%", focus=b, delay=120)
-    preview = dialog.get_by_role("status", name="Xem trước")
-    r.at(7.6)
-    r.hover(preview, "Xem trước mức giá kích hoạt", focus=preview)
-    r.at(11.6)
-    r.click(dialog.get_by_role("button", name="Hủy"), "Đóng hộp", focus=dbox)
-
-
-def scene_today(r: Recorder) -> None:
-    page = r.page
-    today = page.get_by_role("region", name="Lệnh trong ngày")
-    r.at(0.2)
-    top = page.evaluate("(el) => el.getBoundingClientRect().top + window.scrollY", today.element_handle())
-    r.scroll_to(max(0, top - 420), "Cuộn tới Lệnh trong ngày")
-    tb = r.box(today)
-    r.log("focus", "Bảng Lệnh trong ngày", tb)
-    rows = today.get_by_role("row")
-    r.at(2.4)
-    r.hover(rows.filter(has_text="HPG").first.locator("td").nth(5), "Chờ khớp", focus=tb)
-    r.at(3.9)
-    r.hover(rows.filter(has_text="Đã sửa").first.locator("td").nth(5), "Đã sửa", focus=tb)
-    filled = today.get_by_role("button", name=re.compile(r"^Khớp hết"))
-    r.at(4.9)
-    r.hover(filled, "Khớp hết", focus=tb)
-    r.at(6.2)
-    r.click(filled, "Xem chi tiết lệnh khớp", focus=tb)
-    detail = today.locator("[id^='paper-fill-']").first
-    r.at(7.6)
-    r.hover(detail, "Giá khớp bình quân, phí, thuế", focus=detail, dur=0.9)
-    r.at(10.0)
-    r.hover(detail, "Phí và thuế", focus=detail, dx=200, dur=0.9)
+# Mỗi thao tác chờ tới từ tương ứng trong lời đọc (r.cue), xem scripts/dau-tu-gia-lap/sceneN.txt.
 
 
 def page_tabs(page: Page) -> Locator:
     return page.get_by_role("navigation", name="Đầu tư giả lập")
 
 
-def scene_orders(r: Recorder) -> None:
-    page = r.page
-    r.at(0.1)
-    r.scroll_to(0, "Cuộn lên đầu trang")
-    tabs = page_tabs(page)
-    r.at(1.0)
-    r.click(tabs.get_by_role("link", name="Sổ lệnh"), "Tab Sổ lệnh", focus=r.box(tabs))
-    book = page.get_by_role("region", name="Sổ lệnh giả lập")
-    r.at(2.2)
-    r.hover(book, "Sổ lệnh", focus=book, dx=200, dur=0.9)
-    group = book.get_by_role("group", name="Lọc theo trạng thái")
-    r.at(3.8)
-    r.click(group.get_by_role("button", name="Chờ khớp"), "Lọc Chờ khớp", focus=book)
-    r.at(5.0)
-    r.click(group.get_by_role("button", name="Đã đóng"), "Lọc Đã đóng", focus=book)
-    r.at(6.1)
-    r.hover(book.get_by_role("link", name="Xuất CSV"), "Xuất CSV", focus=book)
+def board(page: Page) -> Locator:
+    return page.get_by_role("region", name="Bảng giá", exact=True)
 
 
-def history_region(page: Page, key: str) -> Locator:
+def groups(page: Page) -> Locator:
+    return board(page).get_by_role("group", name="Lọc theo nhóm")
+
+
+def ticket(page: Page) -> Locator:
+    return page.get_by_role("form", name="Đặt lệnh giả lập")
+
+
+def ticket_card(page: Page) -> Locator:
+    return page.get_by_role("region", name=re.compile(r"^Đặt lệnh, bước giá và thông tin"))
+
+
+def ticket_tab(page: Page, name: str) -> Locator:
+    return ticket_card(page).get_by_role("tablist").first.get_by_role("tab", name=name, exact=True)
+
+
+def bottom(page: Page) -> Locator:
+    return page.get_by_role("region", name="Danh mục và lệnh trong ngày")
+
+
+def kpi(page: Page, title: str) -> Locator:
+    # Tiêu đề thẻ (kèm nút ?) là span con trực tiếp của thẻ Stat
+    return page.locator("main span.text-xs.text-muted", has_text=title).first.locator("xpath=..")
+
+
+def card(page: Page, key: str) -> Locator:
     return page.locator(f"section[aria-labelledby='paper-{key}-h']")
 
 
-def scroll_region(r: Recorder, loc: Locator, label: str, above: float = 160) -> None:
-    top = r.page.evaluate("(el) => el.getBoundingClientRect().top + window.scrollY", loc.element_handle())
-    r.scroll_to(max(0, top - above), label)
+FULL = {"x": 90, "y": 20, "width": 1800, "height": 1040}
+
+
+def scene_intro(r: Recorder) -> None:
+    page = r.page
+    tabs = page_tabs(page)
+    tb = r.box(tabs)
+    r.cue("Chào mừng", 0.2)
+    r.hover(page.locator("main:visible").first, "Trang Đầu tư giả lập", focus=FULL, dur=0.9)
+    for name in ("Bảng giá", "Đặt lệnh", "Sổ lệnh", "Tài sản", "Lịch sử"):
+        r.cue(name, 0.4)
+        r.hover(tabs.get_by_role("link", name=name, exact=True), f"Tab {name}", focus=tb, dur=0.4)
+    guide = page.get_by_role("button", name="Hướng dẫn", exact=True)
+    r.cue("Nút Hướng dẫn")
+    r.click(guide, "Mở Hướng dẫn")
+    dialog = page.get_by_role("dialog", name="Hướng dẫn sử dụng")
+    r.cue("tóm tắt", 0.2)
+    r.hover(dialog.get_by_text("Chọn mã ở Bảng giá").first, "Các bước bắt đầu", focus=dialog, dur=0.6)
+    # Đóng sớm: hộp đóng chậm thì còn che thẻ chỉ số ở đầu cảnh 2
+    r.cue("bắt đầu.", 0.2)
+    r.click(dialog.get_by_role("button", name="Đóng hướng dẫn"), "Đóng Hướng dẫn", dur=0.4)
+
+
+def scene_indices(r: Recorder) -> None:
+    page = r.page
+    cards = page.get_by_role("region", name="Chỉ số thị trường")
+    cb = r.box(cards)
+    r.cue("bốn thẻ", 0.3)
+    r.hover(cards, "Bốn thẻ chỉ số", focus=cb, dur=0.8)
+    for name in ("VNINDEX", "VN30", "HNX30", "HNXINDEX"):
+        r.cue(name, 0.4)
+        r.hover(cards.get_by_role("article", name=name, exact=True), name, focus=cb, dur=0.5)
+    vni = cards.get_by_role("article", name="VNINDEX", exact=True)
+    r.cue("đường điểm", 0.3)
+    r.hover(vni.get_by_role("img").first, "Đường điểm trong phiên", focus=vni, dur=0.6)
+    r.cue("số mã", 0.3)
+    r.hover(vni.get_by_text("Đóng cửa").first, "Số mã tăng giảm", focus=vni, dx=-300, dur=0.6)
+    frame = vni.get_by_role("group", name="Khung biểu đồ VNINDEX")
+    r.cue("Bấm Ngày")
+    r.click(frame.get_by_role("button", name="Ngày"), "Nến ngày", focus=vni)
+    r.cue("bấm tên")
+    r.click(frame.get_by_role("button", name="Phút"), "Về Phút", focus=vni, dur=0.4)
+    r.click(vni.get_by_role("button", name="VNINDEX", exact=True), "Bấm VNINDEX lọc HOSE",
+            focus=union(cb, r.box(groups(page))), dur=0.5)
+
+
+def scene_board(r: Recorder) -> None:
+    page = r.page
+    bd = board(page)
+    table = bd.get_by_role("table")
+    g = groups(page)
+    r.cue("Bảng giá trình bày", 0.2)
+    r.click(g.get_by_role("button", name="VN30", exact=True), "Nhóm VN30", focus={"x": 92, "y": 300, "width": 1800, "height": 760},
+            dur=0.6)
+    for cue, head in (("giá trần,", "Cơ bản"), ("ba mức", "Bên mua"), ("giá khớp,", "Khớp lệnh"),
+                      ("tổng khối lượng", "Thống kê & ĐTNN")):
+        r.cue(cue, 0.4)
+        col = table.get_by_role("columnheader", name=head, exact=True)
+        hb = r.box(col)
+        r.hover(col, head, focus={"x": hb["x"], "y": hb["y"], "width": hb["width"], "height": 620}, dur=0.6)
+    r.cue("Chọn nhóm", 0.3)
+    r.click(g.get_by_role("button", name="HOSE", exact=True), "Nhóm HOSE", focus=r.box(g), dur=0.5)
+    r.cue("HNX", 0.3)
+    r.click(g.get_by_role("button", name="HNX", exact=True), "Nhóm HNX", focus=r.box(g), dur=0.4)
+    r.cue("UPCOM", 0.3)
+    r.click(g.get_by_role("button", name="UPCOM", exact=True), "Nhóm UPCOM", focus=r.box(g), dur=0.4)
+    search = bd.get_by_role("searchbox", name="Tìm mã hoặc tên công ty")
+    r.cue("gõ mã", 0.4)
+    r.click(search, "Ô tìm mã", dur=0.6)
+    r.type("HPG", "Gõ HPG", focus=union(r.box(search), {"x": 110, "y": 370, "width": 1760, "height": 140}), delay=150)
+    r.end(0.2)
+    page.keyboard.press("Control+A")
+    page.keyboard.press("Backspace")
+
+
+def scene_lists(r: Recorder) -> None:
+    page = r.page
+    r.cue("Nút Danh mục", 0.3)
+    r.click(groups(page).get_by_role("button", name=re.compile(r"^Danh mục")), "Mở Danh mục")
+    pop = page.get_by_role("dialog", name="Danh mục")
+    pb = r.box(pop)
+    r.cue("Danh mục Nắm giữ", 0.3)
+    r.hover(pop.get_by_role("button", name=re.compile(r"^Nắm giữ")).first, "Danh mục Nắm giữ", focus=pb)
+    r.cue("danh mục riêng", 0.4)
+    r.hover(pop.get_by_role("button", name=re.compile(r"Tạo danh mục mới")).first, "Tạo danh mục mới", focus=pb)
+    r.cue("nhóm Ngân hàng", 0.4)
+    r.click(pop.get_by_role("button", name=re.compile(r"^Ngân hàng")).first, "Danh mục Ngân hàng", focus=pb)
+    page.wait_for_timeout(600)
+    r.hover(board(page).get_by_role("table"), "Bảng lọc theo danh mục", focus={"x": 92, "y": 300, "width": 1800, "height": 480},
+            dx=-500, dur=0.8)
+
+
+def scene_to_order(r: Recorder) -> None:
+    page = r.page
+    g = groups(page)
+    r.cue("Bấm vào một mã", 0.6)
+    r.click(g.get_by_role("button", name="VN30", exact=True), "Về VN30", focus=r.box(g), dur=0.5)
+    row = board(page).get_by_role("row").filter(has=page.get_by_role("button", name="HPG", exact=True))
+    r.cue("một mã", 0.2)
+    r.hover(row.get_by_role("button", name="HPG", exact=True), "Mã HPG", focus=r.box(row), dur=0.6)
+    sell1 = row.get_by_role("button", name=re.compile(r"^Đặt lệnh HPG giá")).nth(3)    # Giá bán 1
+    r.cue("một ô giá", 0.4)
+    r.hover(sell1, "Ô giá Bên bán", focus=r.box(row), dur=0.6)
+    r.cue("điền luôn", 0.4)
+    r.click(sell1, "Bấm giá bán 1 sang Đặt lệnh", focus=r.box(row), dur=0.3)
+    price = ticket(page).get_by_label("Giá (nghìn đồng)")
+    r.end(0.6)
+    r.hover(price, "Giá đã điền vào lệnh", focus=r.box(ticket(page)), dur=0.6)
+
+
+def scene_kpi(r: Recorder) -> None:
+    page = r.page
+    titles = ["Tài sản ròng", "Lãi lỗ trong phiên", "Sức mua", "Giá trị cổ phiếu"]
+    cues = ["tài sản ròng", "lãi lỗ trong", "sức mua", "giá trị cổ phiếu"]
+    r.at(0.2)
+    r.scroll_to(0, "Đầu trang")
+    cards = [kpi(page, t) for t in titles]
+    row = union(*[r.box(c) for c in cards])
+    for i, c in enumerate(cards):
+        r.cue(cues[i], 0.4)
+        r.hover(c, titles[i], focus=row if i == 0 else None, dur=0.7)
+
+
+def scene_chart(r: Recorder) -> None:
+    page = r.page
+    chart = page.get_by_role("img", name=re.compile(r"^Biểu đồ nến ngày HPG"))
+    cbox = r.box(chart)
+    region = page.get_by_role("region", name="Biểu đồ HPG")
+    legend = region.get_by_role("list", name="Chú thích biểu đồ")
+    group = region.get_by_role("group", name="Khoảng thời gian hiển thị")
+    gb = r.box(group)
+    r.cue("Biểu đồ nến", 0.3)
+    r.hover(chart, "Biểu đồ nến", focus=r.box(region), dx=cbox["width"] * 0.1, dur=0.9)
+    r.cue("giá trần,", 0.3)
+    r.hover(chart, "Trần, tham chiếu, sàn", focus=cbox, dx=cbox["width"] * 0.42, dur=0.8)
+    r.cue("đường giá vốn", 0.3)
+    r.hover(legend, "Giá vốn, lệnh chờ", focus=union(cbox, r.box(legend)), dur=0.6)
+    r.cue("dấu Mua", 0.3)
+    r.click(group.get_by_role("button", name="3T", exact=True), "Khung 3T", focus=cbox, dur=0.5)
+    r.hover(chart, "Dấu Mua tại phiên khớp", focus=cbox, dx=cbox["width"] * 0.3, dur=0.7)
+    r.cue("ba tháng", 0.3)
+    r.hover(group.get_by_role("button", name="3T", exact=True), "3T", focus=gb, dur=0.4)
+    r.cue("toàn bộ lịch sử", 0.3)
+    r.click(group.get_by_role("button", name="Tất cả", exact=True), "Tất cả", focus=gb, dur=0.5)
+    search = region.get_by_role("combobox", name="Tìm cổ phiếu theo mã hoặc tên công ty")
+    r.cue("tìm mã khác", 0.3)
+    r.hover(search, "Ô tìm mã", focus=union(r.box(search), gb), dur=0.6)
+    r.end(0.3)
+    r.click(group.get_by_role("button", name="6T", exact=True), "Về 6T", dur=0.4)
+
+
+def scene_buy(r: Recorder) -> None:
+    page = r.page
+    form = ticket(page)
+    fb = r.box(form)
+    book = form.get_by_role("table", name="Ba mức giá mua, bán tốt nhất")
+    r.cue("Khung Đặt lệnh", 0.2)
+    r.hover(form.get_by_role("button", name="Mua", exact=True), "Chiều Mua", focus=fb, dur=0.6)
+    r.cue("ba mức", 0.4)
+    r.hover(book, "Ba mức giá", focus=r.box(book), dur=0.6)
+    r.cue("bấm vào một mức", 0.4)
+    r.click(book.get_by_role("button", name=re.compile(r"^Điền giá")).first, "Bấm giá mua 1", focus=r.box(book), dur=0.6)
+    price = form.get_by_label("Giá (nghìn đồng)")
+    qty = form.get_by_label("Khối lượng (cổ phiếu)")
+    pq = union(r.box(price), r.box(qty))
+    r.cue("Nhập khối lượng", 0.5)
+    b = r.click(qty, "Ô Khối lượng", focus=pq, dur=0.5)
+    page.keyboard.press("Control+A")
+    r.type("100", "Khối lượng 100", focus=b, delay=140)
+    power = form.get_by_role("button", name=re.compile(r"^Điền khối lượng tối đa")).first
+    r.cue("bấm Sức mua", 0.4)
+    r.hover(power, "Sức mua", focus=r.box(power.locator("xpath=..")), dur=0.6)
+    r.cue("ghi lý do", 0.4)
+    r.click(form.get_by_role("button", name="Thêm lý do vào lệnh (không bắt buộc)"), "Thêm lý do vào lệnh", focus=fb, dur=0.5)
+    chips = form.get_by_role("group", name="Lý do vào lệnh")
+    r.cue("xem lại", 0.3)
+    r.click(chips.get_by_role("button", name="Tập đặt lệnh", exact=True), "Lý do: Tập đặt lệnh", focus=fb, dur=0.5)
+    r.cue("Bấm Đặt lệnh Mua", 0.4)
+    r.click(form.get_by_role("button", name="Đặt lệnh Mua"), "Đặt lệnh Mua", focus=fb)
+    dialog = page.get_by_role("dialog", name="Xác nhận lệnh giả lập")
+    confirm = dialog.get_by_role("button", name="Xác nhận đặt lệnh")
+    r.cue("kiểm tra tóm tắt", 0.3)
+    r.hover(confirm, "Tóm tắt lệnh", focus=dialog, dur=0.5)
+    r.cue("xác nhận", 0.3)
+    r.click(confirm, "Xác nhận", focus=dialog, dur=0.3)
+
+
+def scene_tape_info(r: Recorder) -> None:
+    page = r.page
+    tcard = ticket_card(page)
+    r.cue("Tab Khớp lệnh", 0.4)
+    r.click(ticket_tab(page, "Khớp lệnh"), "Tab Khớp lệnh", focus=tcard)
+    tape = tcard.get_by_role("region", name="Lệnh khớp")
+    r.cue("theo thời gian", 0.4)
+    r.hover(tape.get_by_role("tab", name="Thời gian"), "Theo thời gian", focus=tape, dur=0.5)
+    r.cue("theo mức giá", 0.4)
+    r.click(tape.get_by_role("tab", name="Mức giá"), "Theo mức giá", focus=tape, dur=0.5)
+    r.cue("thanh khớp chủ động", 0.4)
+    r.hover(tape.get_by_text("Khớp chủ động").first, "Khớp chủ động", focus=tape, dur=0.5)
+    r.cue("Tab Thông tin", 0.4)
+    r.click(ticket_tab(page, "Thông tin"), "Tab Thông tin", focus=tcard)
+    metrics = tcard.locator("dl[aria-label^='Chỉ số']").first
+    for cue, term in (("giá trị giao dịch", "Tổng GT"), ("khối lượng trung bình", "KLTB 20 phiên"), ("P/E", "P/E"),
+                      ("vốn hóa", "Vốn hóa"), ("hiệu suất", "Hiệu suất")):
+        r.cue(cue, 0.4)
+        r.hover(metrics.locator("dt", has_text=term).first, term, focus=metrics, dur=0.5)
+    week = tcard.get_by_role("region", name="Biên độ giá 52 tuần")
+    r.cue("biên độ giá", 0.4)
+    r.hover(week, "Biên độ giá 52 tuần", focus=week, dur=0.5)
+
+
+def scene_margin(r: Recorder) -> None:
+    page = r.page
+    r.cue("Với mã", 0.6)
+    r.click(ticket_tab(page, "Đặt lệnh"), "Về tab Đặt lệnh", focus=ticket_card(page), dur=0.5)
+    form = ticket(page)
+    code = form.get_by_label("Mã", exact=True)
+    b = r.click(code, "Ô Mã", dur=0.4)
+    page.keyboard.press("Control+A")
+    r.type("FPT", "Mã FPT", focus=b, delay=80)
+    page.keyboard.press("Enter")
+    r.cue("rổ VN30", 0.3)
+    r.hover(form.get_by_text("Margin 50%").first, "Mã thuộc rổ VN30", focus=r.box(form))
+    funds = form.get_by_role("radiogroup", name="Nguồn vốn của lệnh mua")
+    r.cue("chọn Margin", 0.4)
+    r.click(funds.get_by_role("radio", name=re.compile(r"^Margin")), "Chọn Margin",
+            focus=union(r.box(funds), r.box(funds.locator("xpath=.."))))
+    card4 = kpi(page, "Giá trị cổ phiếu")
+    c4 = r.box(card4)
+    r.cue("Thẻ Giá trị cổ phiếu", 0.4)
+    r.hover(card4, "Thẻ Giá trị cổ phiếu", focus=c4, dur=0.8)
+    r.cue("dư nợ", 0.3)
+    r.hover(card4.get_by_text(re.compile(r"^Vay Margin")).first, "Dư nợ", focus=c4, dur=0.5)
+    r.cue("tỷ lệ ký quỹ", 0.3)
+    r.hover(card4.get_by_text(re.compile(r"Rtt")).first, "Tỷ lệ ký quỹ Rtt", focus=c4, dur=0.5)
+    r.cue("vùng Cảnh báo", 0.3)
+    r.hover(card4.get_by_text("Cảnh báo").first, "Vùng Cảnh báo", focus=c4, dur=0.5)
+    fpt = bottom(page).get_by_role("row").filter(has=page.get_by_role("button", name="Chọn FPT lên biểu đồ và form đặt lệnh"))
+    r.cue("ngưỡng giải chấp", 0.4)
+    r.hover(fpt.get_by_text(re.compile(r"^Vay Margin")).first, "FPT vay Margin", focus=r.box(fpt), dur=0.8)
+    r.end(0.2)
+    r.click(funds.get_by_role("radio", name=re.compile(r"^Tiền mặt")), "Về Tiền mặt", dur=0.6)
+
+
+def scene_sell(r: Recorder) -> None:
+    page = r.page
+    panel = bottom(page)
+    r.at(0.1)
+    r.scroll_into(panel, "Cuộn tới Danh mục", above=380)
+    pb = r.box(panel)
+    rows = panel.get_by_role("row")
+    vre = rows.filter(has=page.get_by_role("button", name="Chọn VRE lên biểu đồ và form đặt lệnh"))
+    fpt = rows.filter(has=page.get_by_role("button", name="Chọn FPT lên biểu đồ và form đặt lệnh"))
+    r.cue("giá vốn", 0.4)
+    r.hover(panel.get_by_role("columnheader", name=re.compile(r"^Giá vốn")), "Giá vốn", focus=pb, dur=0.7)
+    r.cue("lãi lỗ từng", 0.4)
+    r.hover(vre.locator("td").nth(5), "Lãi lỗ từng mã", focus=pb, dur=0.7)
+    r.cue("nhãn Chốt lỗ", 0.4)
+    r.hover(fpt.get_by_role("button", name=re.compile(r"^Chốt lỗ")), "Nhãn Chốt lỗ", focus=r.box(fpt), dur=0.6)
+    form = ticket(page)
+    r.cue("Chọn Bán", 0.4)
+    r.click(form.get_by_role("button", name="Bán", exact=True), "Chọn Bán", focus=r.box(form))
+    rules = form.get_by_role("region", name="Quy tắc bán của FPT")
+    toggle = rules.get_by_role("button", name=re.compile(r"^Quy tắc bán \("))
+    r.cue("thanh Quy tắc bán", 0.4)
+    r.click(toggle, "Mở Quy tắc bán", focus=r.box(form))
+    r.cue("quy tắc nào đã đạt", 0.4)
+    r.hover(rules.get_by_text(re.compile(r"^Đạt")).first, "Quy tắc đã đạt", focus=rules, dur=0.6)
+    r.cue("xem lại", 0.3)
+    r.hover(form.get_by_role("button", name="Đặt lệnh Bán"), "Nút Đặt lệnh Bán", focus=r.box(form), dur=0.6)
+    r.end(0.1)
+    r.click(toggle, "Thu gọn", dur=0.4)
+    r.click(form.get_by_role("button", name="Mua", exact=True), "Về Mua", dur=0.4)
+
+
+def scene_rules(r: Recorder) -> None:
+    page = r.page
+    r.cue("Bấm Đặt quy tắc bán", 0.3)
+    r.click(page.get_by_role("button", name="Đặt quy tắc bán cho VRE"), "Đặt quy tắc bán cho VRE")
+    dialog = page.get_by_role("dialog", name="Thêm quy tắc bán")
+    dbox = r.box(dialog)
+    kind = dialog.get_by_label("Loại quy tắc")
+    # Ô mức %: nhãn do server đặt ("Mức lỗ (%)"...); lọc input để bỏ ô chọn loại
+    value = dialog.locator("label", has_text="(%)").locator("input:not([type=radio]):not([type=checkbox])")
+    for cue, (k, v, label) in zip(("mức lãi", "mức lỗ", "giá xuống dưới"),
+                                  (("profit_pct", "15", "Mức lãi"), ("loss_pct", "7", "Mức lỗ"),
+                                   ("below_sma_fast", "4", "Dưới đường trung bình"))):
+        r.cue(cue, 0.5)
+        r.hover(kind, f"Loại quy tắc: {label}", focus=dbox, dur=0.4)
+        kind.select_option(k)
+        page.wait_for_timeout(200)
+        b = r.click(value.first, f"Nhập {v}%", focus=dbox, dur=0.3)
+        page.keyboard.press("Control+A")
+        r.type(v, f"{label} {v}%", focus=b, delay=100)
+    preview = dialog.get_by_role("status", name="Xem trước")
+    r.cue("Khung xem trước", 0.4)
+    r.hover(preview, "Mức giá kích hoạt", focus=preview)
+    r.cue("chỉ cảnh báo", 0.4)
+    r.hover(dialog.get_by_text(re.compile(r"bạn tự quyết định bán")).first, "Bạn tự quyết định bán", focus=dbox, dur=0.6)
+    r.end(0.2)
+    r.click(dialog.get_by_role("button", name="Hủy"), "Đóng hộp", dur=0.5)
+
+
+def scene_today(r: Recorder) -> None:
+    page = r.page
+    panel = bottom(page)
+    pb = r.box(panel)
+    tabs = panel.get_by_role("tablist", name="Danh mục và lệnh")
+    r.cue("Tab Lệnh chờ khớp", 0.4)
+    r.click(tabs.get_by_role("tab", name=re.compile(r"^Lệnh chờ khớp")), "Tab Lệnh chờ khớp", focus=pb)
+    r.cue("lệnh vừa đặt", 0.4)
+    r.hover(panel.get_by_role("row").nth(1), "Lệnh vừa đặt", focus=pb, dur=0.6)
+    r.cue("nút Sửa", 0.4)
+    r.hover(panel.get_by_role("button", name=re.compile(r"^Sửa lệnh mua HPG")), "Nút Sửa", focus=pb, dur=0.5)
+    r.cue("nút Hủy", 0.4)
+    r.hover(panel.get_by_role("button", name=re.compile(r"^Hủy.* mua HPG")), "Nút Hủy", focus=pb, dur=0.4)
+    r.cue("Tab Lệnh đã khớp", 0.4)
+    r.click(tabs.get_by_role("tab", name=re.compile(r"^Lệnh đã khớp")), "Tab Lệnh đã khớp trong ngày", focus=pb)
+    r.cue("giá khớp bình quân", 0.5)
+    r.click(panel.get_by_role("button", name=re.compile(r"^Khớp hết")).first, "Xem chi tiết khớp", focus=pb, dur=0.5)
+    detail = panel.locator("[id^='paper-fill-']").first
+    r.cue("phí và thuế", 0.4)
+    r.hover(detail, "Giá khớp, phí, thuế", focus=detail, dur=0.7)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
+
+
+def scene_orders(r: Recorder) -> None:
+    page = r.page
+    tabs = page_tabs(page)
+    r.cue("Tab Sổ lệnh", 0.6)
+    r.click(tabs.get_by_role("link", name="Sổ lệnh", exact=True), "Tab Sổ lệnh", focus=r.box(tabs))
+    book = page.get_by_role("region", name="Sổ lệnh giả lập")
+    r.cue("toàn bộ lệnh", 0.3)
+    r.hover(book, "Sổ lệnh", focus=book, dx=200, dur=0.8)
+    group = book.get_by_role("group", name="Lọc theo trạng thái")
+    r.cue("lệnh chờ khớp", 0.4)
+    r.click(group.get_by_role("button", name="Chờ khớp"), "Lọc Chờ khớp", focus=book)
+    r.cue("đã đóng", 0.4)
+    r.click(group.get_by_role("button", name="Đã đóng"), "Lọc Đã đóng", focus=book)
+    r.cue("file CSV", 0.6)
+    r.hover(book.get_by_role("link", name="Xuất CSV"), "Xuất CSV", focus=book)
+    r.end(-0.2)
+    r.click(group.get_by_role("button", name="Tất cả"), "Tất cả", dur=0.4)
+
+
+def scene_assets(r: Recorder) -> None:
+    page = r.page
+    tabs = page_tabs(page)
+    r.cue("Tab Tài sản", 0.6)
+    r.click(tabs.get_by_role("link", name="Tài sản", exact=True), "Tab Tài sản", focus=r.box(tabs))
+    growth = card(page, "assets-growth")
+    growth.wait_for()
+    gb = r.box(growth)
+    r.cue("tài sản ròng", 0.3)
+    r.hover(growth.get_by_role("img").first, "Tài sản ròng theo phiên", focus=gb, dx=150, dur=0.9)
+    r.cue("so với VN-Index", 0.3)
+    r.hover(growth.get_by_role("switch"), "So với VN-Index", focus=gb, dur=0.6)
+    periods = growth.get_by_role("group", name="Chọn kỳ")
+    r.cue("cùng số vốn", 0.2)
+    r.click(periods.get_by_role("button", name="3T", exact=True), "Kỳ 3T", focus=gb, dur=0.5)
+    r.cue("đỉnh tài sản", 0.4)
+    r.hover(growth.get_by_text("Đỉnh tài sản").first, "Đỉnh tài sản", focus=gb, dur=0.5)
+    r.cue("mức sụt giảm", 0.4)
+    r.hover(growth.get_by_text("Max Drawdown").first, "Max Drawdown", focus=gb, dur=0.5)
+    alloc = card(page, "assets-alloc")
+    r.cue("cơ cấu", 0.4)
+    r.hover(alloc, "Cơ cấu tài sản", focus=alloc, dur=0.7)
+    attr = card(page, "assets-attr")
+    r.cue("nguồn gốc", 0.6)
+    r.scroll_into(attr, "Cuộn tới Nguồn gốc biến động", above=260)
+    ab = r.box(attr)
+    ab = {**ab, "height": min(ab["height"], 760)}
+    for cue, text in (("đã chốt", "Lãi/lỗ đã chốt"), ("tạm tính", "Lãi/lỗ tạm tính"), ("phí thuế", "Phí & thuế"),
+                      ("lãi vay", "Lãi vay Margin")):
+        r.cue(cue, 0.4)
+        r.hover(attr.get_by_text(text).first, text, focus=ab, dur=0.4)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
 
 
 def scene_history(r: Recorder) -> None:
     page = r.page
     tabs = page_tabs(page)
-    r.at(0.3)
-    r.click(tabs.get_by_role("link", name="Lịch sử"), "Tab Lịch sử", focus=r.box(tabs))
-    realized = history_region(page, "realized")
+    r.cue("Tab Lịch sử", 0.6)
+    r.click(tabs.get_by_role("link", name="Lịch sử", exact=True), "Tab Lịch sử", focus=r.box(tabs))
+    realized = card(page, "realized")
     realized.wait_for()
-    r.at(1.8)
-    r.hover(page.locator("main").first, "Tổng quan Lịch sử", focus={"x": 390, "y": 130, "width": 1350, "height": 900},
-            dx=150, dur=0.9)
-    r.at(3.9)
-    r.hover(realized, "Lãi lỗ đã chốt", focus=realized)
-    reasons = history_region(page, "reasons")
-    r.at(8.6)
-    r.hover(reasons, "Kết quả theo lý do vào lệnh", focus=reasons)
-    fills = history_region(page, "fills")
-    r.at(13.2)
-    scroll_region(r, fills, "Cuộn tới Lệnh đã khớp")
-    r.at(14.2)
-    r.hover(fills.get_by_role("row").nth(1), "Giá, phí thuế, ngày về khả dụng", focus=fills)
-    ledger = history_region(page, "ledger")
-    r.at(17.0)
-    scroll_region(r, ledger, "Cuộn tới Sổ cái tiền")
+    r.cue("lãi lỗ đã chốt", 0.3)
+    r.hover(realized, "Lãi lỗ đã chốt", focus=realized, dur=0.7)
+    reasons = card(page, "reasons")
+    r.cue("kết quả theo lý do", 0.4)
+    r.hover(reasons, "Kết quả theo lý do vào lệnh", focus=reasons, dur=0.6)
+    fills = card(page, "fills")
+    r.cue("danh sách lệnh", 0.6)
+    r.scroll_into(fills, "Cuộn tới Lệnh đã khớp")
+    fb = r.box(fills)
+    r.hover(fills.get_by_role("row").nth(1), "Lệnh đã khớp", focus={**fb, "height": min(fb["height"], 700)}, dur=0.6)
+    ledger = card(page, "ledger")
+    r.cue("sổ cái", 0.6)
+    r.scroll_into(ledger, "Cuộn tới Sổ cái tiền")
     # Sổ cái rất dài (lãi vay từng ngày): khung nổi bật chỉ phần đang thấy
-    r.at(18.0)
-    r.hover(ledger.get_by_role("row").nth(1), "Sổ cái tiền", focus={**r.box(ledger), "height": 760})
-    r.at(20.3)
-    r.hover(ledger.get_by_role("row").filter(has_text=re.compile("lãi", re.I)).first, "Lãi vay Margin",
-            focus={**r.box(ledger), "height": 760})
+    r.hover(ledger.get_by_role("row").nth(1), "Sổ cái tiền", focus={**r.box(ledger), "height": 760}, dur=0.6)
+    r.end(-0.1)
+    r.scroll_to(0, "Lên đầu trang")
 
 
 def scene_reset(r: Recorder) -> None:
     page = r.page
-    r.at(0.1)
-    r.scroll_to(0, "Cuộn lên đầu trang")
     tabs = page_tabs(page)
-    r.at(1.0)
-    r.click(tabs.get_by_role("link", name="Tổng quan"), "Về Tổng quan", focus=r.box(tabs))
+    r.cue("bấm Đặt lại vốn", 0.9)
+    r.click(tabs.get_by_role("link", name="Đặt lệnh", exact=True), "Về tab Đặt lệnh", focus=r.box(tabs))
     reset = page.get_by_role("button", name="Đặt lại vốn")
-    r.at(2.5)
+    r.cue("Đặt lại vốn", 0.1)
     r.hover(reset, "Nút Đặt lại vốn", focus=reset)
-    r.at(4.6)
+    r.cue("100 triệu", 0.3)
     r.hover(reset, "Nhận lại 100 triệu đồng", focus=reset, dx=-20)
+    r.cue("Chúc bạn", 0.3)
+    r.hover(page.locator("main:visible").first, "Kết thúc", focus=FULL, dur=1.0)
 
 
 ACTIONS = {
-    "scene1": scene_assets, "scene2": scene_chart, "scene6": scene_info, "scene9": scene_depth, "scene3": scene_order,
-    "scene10": scene_sell, "scene7": scene_margin, "scene4": scene_portfolio, "scene8": scene_rules,
-    "scene11": scene_today, "scene5": scene_orders, "scene12": scene_history, "scene13": scene_reset,
+    "scene1": scene_intro, "scene2": scene_indices, "scene3": scene_board, "scene4": scene_lists,
+    "scene5": scene_to_order, "scene6": scene_kpi, "scene7": scene_chart, "scene8": scene_buy,
+    "scene9": scene_tape_info, "scene10": scene_margin, "scene11": scene_sell, "scene12": scene_rules,
+    "scene13": scene_today, "scene14": scene_orders, "scene15": scene_assets, "scene16": scene_history,
+    "scene17": scene_reset,
 }
+
 
 # P/E, EPS, ngành chưa có số liệu thật (config/fundamentals.csv trống): video dùng số minh họa, chỉ thay trong
 # trình duyệt lúc quay, không ghi vào dữ liệu.
@@ -585,6 +742,7 @@ def main() -> int:
     ap.add_argument("--creds", required=True, help="file JSON của seed_demo.py (khóa paid: email, password)")
     ap.add_argument("--base", default="http://localhost:3000")
     ap.add_argument("--path", default="/dau-tu-gia-lap")
+    ap.add_argument("--rehearse", action="store_true", help="chạy thao tác không chờ, không quay")
     args = ap.parse_args()
     acc = json.loads(Path(args.creds).read_text(encoding="utf-8"))["paid"]
 
@@ -607,31 +765,37 @@ def main() -> int:
             # Tài khoản thử được cấp admin tạm (tab Bước giá) nên phải qua bước hai lớp; khóa TOTP nằm trong file --creds
             second_factor(lp, acc["totp"])
         lp.wait_for_url(lambda u: "/dang-nhap" not in u)
+        # Hộp Hướng dẫn tự mở lần đầu: ghi đã xem; banner mở tài khoản thật: bấm Đóng (server nhớ)
+        lp.evaluate("() => { try { localStorage.setItem('has_seen_onboarding_guide', '1') } catch (e) {} }")
         # Next dev biên dịch route ở lần mở đầu: mở trước các tab để lúc quay chuyển tab không bị trễ
-        for sub in ("/so-lenh", "/lich-su", ""):
+        for sub in ("/so-lenh", "/lich-su", "/tai-san", "", "/bang-gia"):
             lp.goto(args.path + sub)
             lp.wait_for_load_state("networkidle")
+        banner = lp.get_by_role("button", name="Đóng thông báo")
+        if banner.count():
+            banner.first.click()
+            lp.wait_for_timeout(500)
         state = login.storage_state()
         login.close()
 
+        record = {} if args.rehearse else {"record_video_dir": str(tmp), "record_video_size": {"width": W, "height": H}}
         ctx = browser.new_context(viewport={"width": W, "height": H}, base_url=args.base, storage_state=state,
-                                  record_video_dir=str(tmp), record_video_size={"width": W, "height": H},
-                                  locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh")
+                                  locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh", **record)
         ctx.add_init_script(CURSOR_JS)
         ctx.route("**/api/stocks/*/summary", mock_summary)
         page = ctx.new_page()
         video_zero = time.perf_counter()
-        page.goto(args.path)
+        page.goto(args.path + "/bang-gia")
         page.wait_for_load_state("networkidle")
-        ticket(page).wait_for()
+        board(page).get_by_role("table").wait_for()
         page.mouse.move(W / 2, H / 2)
         page.wait_for_timeout(2500)
 
-        r = Recorder(page)
+        r = Recorder(page, args.rehearse)
         r.t0 = time.perf_counter()
         cursor = 0.0
         for scene in plan:
-            r.scene_start = cursor
+            r.begin(scene["id"], cursor)
             r.at(0)
             print(f"{scene['id']} ({scene['title']}) bắt đầu {cursor:.2f}s")
             first = len(r.actions)
@@ -643,7 +807,10 @@ def main() -> int:
                 print(f"  cảnh {scene['id']} vượt {r.now() - cursor:.2f} giây")
         r.scene_start = cursor
         r.at(0.6)
-        end_wall = time.perf_counter()
+        if args.rehearse:
+            browser.close()
+            print(f"Chạy thử xong: {sum(len(s['actions']) for s in plan)} thao tác")
+            return 0
         video = page.video
         ctx.close()
         src = Path(video.path())

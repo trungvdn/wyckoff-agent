@@ -1,1 +1,1 @@
-Chuyển sang tab Thông tin để xem nhanh ngành và các chỉ số của mã đang chọn, như P/E, EPS, khối lượng trung bình 20 phiên, hiệu suất và biên độ giá 52 tuần.
+Ở tab Đặt lệnh, bốn thẻ trên cùng cho biết tài sản ròng và lãi lỗ so với vốn, lãi lỗ trong phiên, sức mua, cùng giá trị cổ phiếu đang giữ kèm dư nợ Margin.
