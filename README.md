@@ -1,4 +1,4 @@
-# Wyckoff Agent – dữ liệu, bộ phát hiện sự kiện, pha (GĐ1) + LLM diễn giải (GĐ2)
+# Mamola – dữ liệu, bộ phát hiện sự kiện, pha (GĐ1) + LLM diễn giải (GĐ2)
 
 Công cụ hỗ trợ phân tích, **không phải lời khuyên đầu tư**. Có event study (backtest đo lường), chưa mô phỏng chiến lược.
 

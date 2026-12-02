@@ -1,6 +1,7 @@
 """Điều khoản, quyền riêng tư, miễn trừ (#40): văn bản, ghi đồng ý, chặn API khi chưa đồng ý. Không gọi mạng."""
 from __future__ import annotations
 
+import re
 from datetime import datetime
 
 import pytest
@@ -16,7 +17,8 @@ def _copy_docs(tmp_path, bump: str | None = None):
     for f in src.glob("*.md"):
         text = f.read_text(encoding="utf-8")
         if f.stem == bump:
-            text = text.replace("version: 1", "version: 2", 1)
+            m = re.search(r"^version: (\d+)", text, re.M)
+            text = text.replace(m.group(0), f"version: {int(m.group(1)) + 1}", 1)
         (tmp_path / f.name).write_text(text, encoding="utf-8")
     return tmp_path
 
@@ -53,14 +55,14 @@ def test_dong_y_theo_phien_ban(db, tmp_path):
     # Tăng phiên bản điều khoản: phải đồng ý lại đúng văn bản đó
     bumped = load_docs(directory=_copy_docs(tmp_path, bump="dieu-khoan"))
     store2 = ConsentStore(db, bumped, now)
-    assert [(d.slug, d.version) for d in store2.pending("trung")] == [("dieu-khoan", 2)]
+    assert [(d.slug, d.version) for d in store2.pending("trung")] == [("dieu-khoan", docs["dieu-khoan"].version + 1)]
     with pytest.raises(LegalError, match="bản mới"):
         store2.accept("trung", {d.slug: d.version for d in docs.values()})   # trang cũ gửi phiên bản cũ
 
 
 def test_api_chan_du_lieu_cho_toi_khi_dong_y(tmp_path, db_url):
     c = TestClient(create_app(settings(tmp_path, db_url, auth_user="trung", auth_password_hash=HASH)))
-    assert c.get("/api/legal/dieu-khoan").json()["draft"] is True     # đọc được khi chưa đăng nhập
+    assert c.get("/api/legal/dieu-khoan").json()["draft"] is False    # đọc được khi chưa đăng nhập
     assert c.get("/api/legal/consent").status_code == 401              # đồng ý thì phải đăng nhập
     login(c)
     r = c.get("/api/portfolio")

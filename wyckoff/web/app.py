@@ -1672,7 +1672,7 @@ def create_app(settings: Settings | None = None,
         @app.get(f"/api/legal/{slug}", name=f"legal_{slug}")
         def legal_doc() -> dict[str, Any]:
             d = legal_docs[slug]
-            return {**d.summary(), "markdown": d.body, "draft": True, "missing_contact": d.missing_contact}
+            return {**d.summary(), "markdown": d.body, "draft": False, "missing_contact": d.missing_contact}
 
     for slug in DOC_ORDER:
         legal_doc_route(slug)

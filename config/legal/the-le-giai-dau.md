@@ -1,9 +1,11 @@
 ---
 title: Thể lệ Giải đấu đầu tư giả lập
-version: 3
-updated: 2026-11-27
+version: 4
+updated: 2026-12-02
 ---
 ## Giải và tài khoản
+
+Giải do Mamola tổ chức, nằm trong [Điều khoản sử dụng](/dieu-khoan). Bạn phải đủ 16 tuổi, hoặc có cha mẹ, người giám hộ đồng ý, và dùng tài khoản đã kích hoạt. Trong giai đoạn Beta, giải là bản chạy thử: thể lệ, giải thưởng và lịch có thể thay đổi, và chúng tôi công bố trước khi giải mở đăng ký.
 
 1. Mỗi giải kéo dài một tháng dương lịch, từ phiên giao dịch đầu tới phiên cuối của tháng. Đăng ký mở 7 ngày trước phiên đầu. Bạn được vào muộn tới hết phiên thứ 5.
 2. Khi tham gia, bạn được cấp một tài khoản tiền ảo 100.000.000 đồng riêng cho giải. Vốn chỉ cấp một lần, không nạp thêm, không đặt lại.
@@ -25,7 +27,7 @@ updated: 2026-11-27
 
 ## Giải thưởng
 
-Giải thưởng là thời hạn dùng gói dịch vụ, không quy đổi ra tiền.
+Giải thưởng là thời hạn dùng gói dịch vụ hoặc quà tặng không quy đổi ra tiền mặt. Mức thưởng dưới đây có thể được điều chỉnh trong giai đoạn Beta và được công bố trước khi giải mở đăng ký.
 
 | Giải | Thưởng |
 |---|---|
@@ -40,4 +42,4 @@ Biệt danh dài 3 – 20 ký tự, gồm chữ, số và dấu gạch dưới. 
 
 ## Lưu ý
 
-Giải đấu dùng tiền ảo. Kết quả không phải lợi nhuận thực và không phải khuyến nghị mua bán. Thứ hạng của người khác không cho biết họ đang giữ mã nào.
+Giải đấu dùng tiền ảo. Kết quả không phải lợi nhuận thực và không phải khuyến nghị mua bán (xem [Miễn trừ trách nhiệm](/mien-tru)). Chúng tôi có quyền hủy, hoãn hoặc sửa giải khi gặp lỗi hệ thống hoặc dữ liệu giá, và sẽ thông báo cho người tham gia. Thứ hạng của người khác không cho biết họ đang giữ mã nào.

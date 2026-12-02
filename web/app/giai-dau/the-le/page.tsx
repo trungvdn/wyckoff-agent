@@ -20,9 +20,6 @@ export default async function ContestRulesPage() {
     <main className="flex w-full max-w-[760px] flex-col gap-4">
       <nav aria-label="Đường dẫn" className="text-[13px]"><Link href={CONTESTS_HREF} className="text-muted hover:text-fg">← Giải đấu</Link></nav>
       <Card labelledBy="rules-title" className="gap-4 sm:p-7">
-        <p role="note" className="m-0 rounded-lg border border-dashed border-event-dim bg-event-soft px-3.5 py-2.5 text-[13px] text-event">
-          Bản nháp, chưa qua thẩm định pháp lý. Nội dung có thể thay đổi trước khi giải đầu tiên mở đăng ký.
-        </p>
         <div>
           <h1 id="rules-title" className="m-0 text-xl font-semibold">{doc.title}</h1>
           <p className="m-0 mt-1 text-[13px] text-muted">Phiên bản {doc.version} · cập nhật {fmtDate(doc.updated)}</p>

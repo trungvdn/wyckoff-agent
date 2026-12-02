@@ -4,8 +4,9 @@ Roadmap #40. Có ba văn bản: Điều khoản sử dụng, Chính sách quyề
 
 Trạng thái ngày 12/11/2026, giai đoạn 1:
 
-- **Bản nháp**, do nhóm phát triển soạn, chưa qua thẩm định pháp lý. Nội dung chính thức chờ kết luận của #48. Trang nào cũng hiện băng "Bản nháp".
-- Tên đơn vị vận hành và email liên hệ để trống, chờ điền bằng cấu hình.
+- Do nhóm phát triển soạn, chưa qua thẩm định pháp lý; nội dung chính thức chờ kết luận của #48. Từ 02/12/2026 giao diện bỏ băng "Bản nháp" (API vẫn trả `draft`, nay là `false`; bật lại bằng cách đặt `true` ở `wyckoff/web/app.py`).
+- Tên đơn vị vận hành và email liên hệ điền bằng cấu hình. Giai đoạn Beta (cập nhật 02/12/2026): `WYCKOFF_LEGAL_OPERATOR=Mamola FinTech Lab`, `WYCKOFF_LEGAL_CONTACT=mamola.support@gmail.com` (email cá nhân), đổi khi có đơn vị và email doanh nghiệp. Trên VM đặt hai biến này ở nơi `docker-compose.azure.yml` đọc `.env`.
+- Soạn lại ngày 02/12/2026 cho Mamola giai đoạn Beta: Điều khoản sử dụng bản 3 (mô tả dịch vụ gồm khóa học, Đầu tư giả lập, bảng giá, giải đấu, Hành trình; bỏ gói đăng ký và thanh toán; Mục 6 Beta; tuổi tối thiểu 16), Chính sách quyền riêng tư bản 3 (thêm chơi thử, giải đấu, góp ý, liên kết giới thiệu, cookie, lưu trữ ngoài Việt Nam), Miễn trừ bản 2 (giả lập không phải thực tế, hoa hồng giới thiệu). Phương pháp Wyckoff là dịch vụ nâng cao, chưa ra mắt nên không nhắc tới; khi ra mắt phải bổ sung lại.
 - Chính sách hoàn tiền chưa có. Điều khoản ghi rằng chính sách này sẽ được công bố trước khi thu phí.
 
 ## Thành phần

@@ -1,4 +1,4 @@
-# Handoff Spec: Wyckoff Agent – Dashboard phân tích một mã
+# Handoff Spec: Mamola – Dashboard phân tích một mã
 
 Thiết kế gốc: canvas "Wyckoff Agent Dashboard" (artboard 1440px + 390px).
 Mã nguồn: API `wyckoff/web/` (FastAPI, `python serve.py`); giao diện `web/` (Next.js App Router + Tailwind, `npm run dev`).
@@ -467,9 +467,9 @@ Mã nguồn `components/referral/` (`OpenRealAccountModal.tsx`, `RealAccountEntr
 Không hiện với người chơi thử (#88), khi admin tắt link giới thiệu (`config/partners.yaml`) hoặc khi người dùng đã kết nối DNSE. Hộp **Chuyển sang tài khoản thật** là `<dialog>` theo thiết kế gốc của #87 (28/11/2026):
 
 - Hai cột từ 768px (2 : 3): **Đã có tài khoản chứng khoán** (lời giải thích, nút viền Kết nối DNSE tới `/tai-khoan/ket-noi`, "Hiện chỉ hỗ trợ DNSE.") và **Chọn công ty chứng khoán** (mỗi đối tác một thẻ con `rounded-xl border-line bg-bg/60 p-3.5`, cách nhau `gap-3`, rê chuột viền `pos/40` nền `raised/60`; biểu tượng `size-10 rounded-xl` là chữ cái đầu của mã vẽ bằng nét SVG (`PartnerMark`, không phải logo chính thức) màu theo `brand` trong `config/partners.yaml` (DNSE nền xanh đậm chữ D xanh ngọc, VPS nền đỏ chữ V trắng; không có `brand` thì nền `fg/5` viền `line-strong`); tên ngắn một dòng, tên pháp lý `legal_name` trong tooltip; nhãn "Đồng bộ danh mục được" nếu `syncs`, mô tả một dòng trung lập không lặp tên (`config/partners.yaml`), nút "Mở tài khoản ↗" nền `pos/15` viền `pos/40` chữ `pos`, hover tô đặc `bg-pos text-on-pos`, mở tab mới với `rel="noopener noreferrer"`; với admin thêm dòng ⓘ eKYC ở trang CTCK). Dưới 768px xếp chồng, nút Mở tài khoản rộng hết hàng dưới 640px.
-- Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`). Người dùng khác vẫn có hai cột (`52rem`); cột trái của họ là **Mở tài khoản bằng CCCD (eKYC)**: chuẩn bị CCCD gắn chip, số điện thoại, email; chụp hai mặt CCCD và xác thực khuôn mặt trên trang CTCK; Wyckoff Agent không nhận ảnh CCCD hay dữ liệu khuôn mặt (dòng ⓘ cột phải chỉ admin thấy).
+- Cột Đã có tài khoản và nhãn Đồng bộ danh mục chỉ hiện với admin (`can_connect`). Người dùng khác vẫn có hai cột (`52rem`); cột trái của họ là **Mở tài khoản bằng CCCD (eKYC)**: chuẩn bị CCCD gắn chip, số điện thoại, email; chụp hai mặt CCCD và xác thực khuôn mặt trên trang CTCK; Mamola không nhận ảnh CCCD hay dữ liệu khuôn mặt (dòng ⓘ cột phải chỉ admin thấy).
 - Không có thẻ Trước khi đầu tư thật (người dùng bỏ ngày 28/11/2026).
-- Đầu hộp chỉ có tiêu đề và nút đóng, không có đoạn giới thiệu (người dùng bỏ ngày 28/11/2026). Dòng cuối: mở tài khoản, eKYC, điều khoản và phí do CTCK quản lý; Wyckoff Agent không phải CTCK, không khuyến nghị mua bán; Wyckoff Agent nhận hoa hồng khi mở tài khoản qua các link này (công bố hoa hồng gộp vào đây, bỏ dòng ⓘ "Xếp theo tên…" ngày 28/11/2026). Esc hoặc bấm nền thì đóng.
+- Đầu hộp chỉ có tiêu đề và nút đóng, không có đoạn giới thiệu (người dùng bỏ ngày 28/11/2026). Dòng cuối: mở tài khoản, eKYC, điều khoản và phí do CTCK quản lý; Mamola không phải CTCK, không khuyến nghị mua bán; Mamola nhận hoa hồng khi mở tài khoản qua các link này (công bố hoa hồng gộp vào đây, bỏ dòng ⓘ "Xếp theo tên…" ngày 28/11/2026). Esc hoặc bấm nền thì đóng.
 
 ## Trang tài khoản
 
