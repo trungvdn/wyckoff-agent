@@ -22,7 +22,7 @@ async function fonts() {
   ];
 }
 
-function Card({ c, vertical }: { c: ShareCard; vertical: boolean }) {
+function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: string }) {
   const s = vertical ? 1.5 : 1;   // ảnh dọc rộng 1080: chữ lớn hơn
   const roiColor = c.roi_pct > 0 ? C.pos : c.roi_pct < 0 ? C.neg : C.fg;
   return (
@@ -31,12 +31,9 @@ function Card({ c, vertical }: { c: ShareCard; vertical: boolean }) {
       background: C.bg, color: C.fg, fontFamily: "Plex", padding: vertical ? "160px 90px" : "64px 72px",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16 * s, fontSize: 30 * s, fontWeight: 700 }}>
-        {/* Mầm cây hai lá của logo Mamola (components/common/MamolaLogo.tsx), một màu vì satori không vẽ gradient theo id */}
-        <svg width={40 * s} height={40 * s} viewBox="0 0 48 48">
-          <path d="M24 44 C24 36 22.5 30 24 23" fill="none" stroke={C.pos} strokeWidth="3" strokeLinecap="round" />
-          <path d="M23 24 C14 25 6 19 5 8 C15 8 23 13 23 24 Z" fill={C.pos} />
-          <path d="M25 23 C25 11 32 4 44 4 C44 16 36 23 25 23 Z" fill={C.pos} />
-        </svg>
+        {/* Hình mầm của logo Mamola (public/images/logo-mamola-mark.png, 408×331) nhúng dạng data URI vì satori không đọc đường dẫn tương đối */}
+        {/* eslint-disable-next-line @next/next/no-img-element -- next/og (satori) chỉ nhận thẻ img thường */}
+        <img src={mark} alt="" width={Math.round(44 * s * 408 / 331)} height={44 * s} />
         Mamola
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 * s }}>
@@ -69,13 +66,19 @@ function Missing() {
   );
 }
 
+/** Hình mầm của logo dạng data URI cho thẻ ảnh. */
+async function markDataUri() {
+  const png = await readFile(join(process.cwd(), "public", "images", "logo-mamola-mark.png"));
+  return `data:image/png;base64,${png.toString("base64")}`;
+}
+
 /** Ảnh của thẻ; thẻ đã thu hồi thì ảnh báo không còn (vẫn 200 để mạng xã hội không giữ ảnh cũ). */
 export async function shareImage(token: string, size: { width: number; height: number }, headers?: Record<string, string>) {
   const card = await getShareCard(token).catch((err: unknown) => {
     if (err instanceof ApiError) return null;
     throw err;
   });
-  return new ImageResponse(card ? <Card c={card} vertical={size.height > size.width} /> : <Missing />, {
+  return new ImageResponse(card ? <Card c={card} vertical={size.height > size.width} mark={await markDataUri()} /> : <Missing />, {
     ...size,
     fonts: await fonts(),
     headers: { "Cache-Control": "public, max-age=300", ...headers },

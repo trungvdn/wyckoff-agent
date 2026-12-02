@@ -136,6 +136,39 @@ def test_api_bang_gia_lay_anh_chup_moi_nhat_khi_cache_chua_co_phien_vua_dong(tmp
     assert rows["PVS"]["bid"] == []
 
 
+def test_api_bang_gia_truc_tiep_cho_thanh_vien_ma_moi(tmp_path, db_url):
+    """#98: thành viên kích hoạt bằng mã mời xem 3 bước giá trực tiếp trên Bảng giá như ở tab Đặt lệnh (trước đây chỉ
+    admin và phiên chơi thử); tài khoản chưa kích hoạt không được xem dữ liệu trực tiếp."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from tests.test_realtime import KEY, SECRET
+    cache = tmp_path / "cache"
+    seed(cache)
+    c, mailer = make(tmp_path, db_url, cache_dir=str(cache), realtime=True, dnse_md_api_key=KEY, dnse_md_api_secret=SECRET)
+    now = datetime(2026, 11, 30, 10, 30, tzinfo=ZoneInfo("Asia/Ho_Chi_Minh"))      # thứ 2, trong phiên
+    c.app.state.paper_clock = lambda: now
+    c.app.state.paper_secdef = lambda s: None
+    c.app.state.realtime_clock = lambda: now
+    c.app.state.realtime_autostart = False
+    new_user(c, mailer, "lan@vidu.vn")
+    from wyckoff.realtime import RealtimeHub
+    hub = c.app.state.realtime_hub = RealtimeHub(KEY, SECRET, clock=lambda: now)    # không nối mạng: chỉ nhận message giả
+    stamp = {"Seconds": int(now.timestamp()), "Nanos": 0}
+    hub.on_message({"T": "q", "boardId": "G1", "marketId": "STO", "symbol": "HPG", "time": stamp,
+                    "bid": [{"price": 28.8, "qtty": 100}], "offer": [{"price": 28.85, "qtty": 50}]})
+
+    def hpg() -> dict:
+        return next(r for r in c.get("/api/paper/board").json()["rows"] if r["symbol"] == "HPG")
+
+    row = hpg()
+    assert row["live"] and row["bid"][0]["price"] == 28.8
+    with c.app.state.auth._db.connect(write=True) as conn:
+        conn.execute("UPDATE accounts SET activated_at = NULL WHERE login = ?", ("lan@vidu.vn",))
+    r = c.get("/api/paper/board")
+    assert r.status_code != 200 or not next(x for x in r.json()["rows"] if x["symbol"] == "HPG")["live"]
+
+
 def test_api_anh_chup_buoc_gia_cho_moi_tai_khoan(tmp_path, db_url):
     """Tài khoản thường (không có realtime) đọc ảnh chụp cuối phiên của mã; mã chưa có thì trống, không lỗi."""
     from datetime import date

@@ -326,6 +326,8 @@ Khi đã bật đăng nhập, mọi đường dẫn khác (gồm `/api/docs`) tr
 
 ## Trang đăng nhập
 
+**Logo Mamola (2/12/2026):** nhận diện mới theo file logo chính thức (mầm hai lá xanh ngọc bóng, chữ "Mam" xanh ngọc, "ola" trắng). Ảnh nền trong suốt tách từ logo gốc nằm ở `web/public/images/`: `logo-mamola.png` (cả logo, dùng nơi cần một ảnh), `logo-mamola-mark.png` (hình mầm), `logo-mamola-wordmark.png` và `logo-mamola-wordmark-light.png` (chữ với "ola" trắng cho giao diện Tối, "ola" tối cho giao diện Sáng); favicon là `web/app/icon.png`. `MamolaLogo` ghép hình mầm với chữ, CSS `.logo-word-*` trong `globals.css` chọn bản chữ theo `data-theme` (khung tài khoản luôn Tối); thẻ ảnh chia sẻ nhúng hình mầm. Email vẫn là chữ thuần (không ảnh ngoài); video khóa học dùng logo riêng ở `remotion/`.
+
 Đường dẫn `/dang-nhap`. Mã nguồn `app/dang-nhap/page.tsx`, `components/auth/LoginForm.tsx`, `components/auth/LogoutButton.tsx`, `web/proxy.ts`; phía API ở `wyckoff/web/auth.py`. Cách đặt tài khoản: [deploy.md](deploy.md#đăng-nhập).
 
 | Thành phần | Hành vi |

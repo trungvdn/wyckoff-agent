@@ -5,7 +5,7 @@ export const FIELD = "h-11 w-full rounded-lg border border-line-strong bg-sunken
 export const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 export const LINK = "text-pos underline-offset-2 hover:text-pos-hover hover:underline";
 /** Nút chính của trang tài khoản: xanh ngọc Mamola, bo tròn */
-export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-full border-0 bg-brand text-[15px] font-semibold text-brand-on transition-colors hover:enabled:bg-brand-light disabled:cursor-progress disabled:opacity-60";
+export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-full border-0 bg-brand text-[15px] font-bold text-brand-on shadow-lg shadow-brand/20 transition-colors hover:enabled:bg-brand-light disabled:cursor-progress disabled:opacity-60 disabled:shadow-none";
 
 const ICONS = {
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><polyline points="3 7 12 13 21 7" /></>,
@@ -93,22 +93,8 @@ function FacebookMark() {
   );
 }
 
-/** Cột thương hiệu (chỉ màn rộng): logo và tên thương hiệu cạnh nhau, slogan một khối, nhấn màu ở "đầu tư". */
-function BrandPanel() {
-  return (
-    <div className="relative hidden flex-col justify-center gap-8 lg:col-span-7 lg:flex">
-      <MamolaLogo size="lg" className="self-start" />
-      <p className="m-0 font-brand text-[34px] leading-snug font-bold tracking-tight text-fg xl:text-[40px]">
-        Gieo mầm kiến thức,
-        <br />
-        vững bước <span className="text-brand-light">đầu tư</span>
-      </p>
-    </div>
-  );
-}
-
-/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện Mamola: màn rộng chia hai
- *  cột (thương hiệu bên trái, thẻ kính mờ bên phải), màn hẹp chỉ còn logo và thẻ. Luôn dùng bộ Tối (`data-auth`, globals.css). */
+/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện Mamola: logo và thẻ kính mờ
+ *  xếp thành một cụm, logo ngay trên thẻ, cả cụm đặt giữa màn hình (ngang lẫn dọc). Luôn dùng bộ Tối (`data-auth`, globals.css). */
 export function AuthShell({ titleId, title, lead, icon, children }: {
   titleId: string;
   title: string;
@@ -117,7 +103,7 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
   children?: ReactNode;
 }) {
   return (
-    <main data-auth className="relative isolate flex flex-1 items-center overflow-clip rounded-3xl bg-brand-bg">
+    <main data-auth className="relative isolate flex flex-1 flex-col overflow-clip rounded-3xl bg-brand-bg">
       {/* Nền lưới mờ và quầng xanh ngọc */}
       <div
         aria-hidden="true"
@@ -126,31 +112,28 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
       <div aria-hidden="true" className="pointer-events-none absolute -top-32 -left-32 -z-10 size-[420px] rounded-full bg-brand/15 blur-3xl" />
       <div aria-hidden="true" className="pointer-events-none absolute -right-24 -bottom-40 -z-10 size-[380px] rounded-full bg-brand/10 blur-3xl" />
 
-      {/* Hai cột gom trong khung giữa tối đa 1120px để cụm thương hiệu và thẻ form đứng gần nhau trên màn rộng;
-          footer pháp lý vẫn ở đáy nhờ #content (min-h-dvh, flex-col) và Footer mt-auto trong app/layout.tsx */}
-      <div className="mx-auto my-auto grid w-full max-w-[1120px] grid-cols-1 items-center gap-10 px-4 py-10 sm:px-6 sm:py-14 lg:grid-cols-12 lg:gap-14 lg:px-10">
-        <BrandPanel />
-
-        <div className="flex flex-col items-center gap-6 lg:col-span-5 lg:items-end">
-          <MamolaLogo size="md" className="lg:hidden" />
-          <section
-            aria-labelledby={titleId}
-            className="mx-auto flex w-full max-w-[440px] flex-col gap-5 lg:mr-0 lg:ml-auto rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"
-          >
-            {icon && (
-              <span className={`grid size-12 place-items-center self-center rounded-full ${icon === "clock" ? "bg-event-soft text-event" : "bg-pos-soft text-pos"}`}>
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  {ICONS[icon]}
-                </svg>
-              </span>
-            )}
-            <div className="flex flex-col gap-1.5 text-center">
-              <h1 id={titleId} className="m-0 font-brand text-[28px] font-extrabold tracking-tight text-fg">{title}</h1>
-              {lead && <p className="m-0 leading-relaxed text-fg-2">{lead}</p>}
-            </div>
-            {children}
-          </section>
-        </div>
+      {/* Logo ngay phía trên thẻ form, cả hai căn giữa màn hình. Footer pháp lý vẫn ở đáy nhờ #content (min-h-dvh, flex-col)
+          và Footer mt-auto trong app/layout.tsx */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 py-8 sm:px-6 sm:py-10">
+        <div className="lg:hidden"><MamolaLogo size="md" /></div>
+        <div className="hidden lg:block"><MamolaLogo size="lg" /></div>
+      <section
+          aria-labelledby={titleId}
+          className="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"
+        >
+          {icon && (
+            <span className={`grid size-12 place-items-center self-center rounded-full ${icon === "clock" ? "bg-event-soft text-event" : "bg-pos-soft text-pos"}`}>
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                {ICONS[icon]}
+              </svg>
+            </span>
+          )}
+          <div className="flex flex-col gap-1.5 text-center">
+            <h1 id={titleId} className="m-0 font-brand text-[28px] font-extrabold tracking-tight text-fg">{title}</h1>
+            {lead && <p className="m-0 leading-relaxed text-fg-2">{lead}</p>}
+          </div>
+          {children}
+        </section>
       </div>
     </main>
   );

@@ -1,60 +1,45 @@
-import { useId } from "react";
+import Image from "next/image";
 
 type Size = "sm" | "md" | "lg";
 
-/** Kích thước theo chỗ dùng: `sm` thanh điều hướng, `md` thẻ, `lg` cột thương hiệu ở trang đăng nhập, đăng ký. */
-const SIZES: Record<Size, { icon: number; text: string; gap: string }> = {
-  sm: { icon: 28, text: "text-[20px]", gap: "gap-2" },
-  md: { icon: 40, text: "text-[28px]", gap: "gap-2.5" },
-  lg: { icon: 88, text: "text-[48px]", gap: "gap-3" },
+/** Chiều cao (px) của hình mầm và của chữ theo chỗ dùng: `sm` thanh điều hướng, `md` thẻ, `lg` đầu trang đăng nhập, đăng ký.
+ *  Ảnh mầm 408×331, ảnh chữ 1032×209 (cắt từ logo chính thức `public/images/logo-mamola.png`), nên rộng = cao × tỷ lệ. */
+const SIZES: Record<Size, { mark: number; word: number; gap: string }> = {
+  sm: { mark: 28, word: 20, gap: "gap-2" },
+  md: { mark: 40, word: 28, gap: "gap-2.5" },
+  lg: { mark: 56, word: 40, gap: "gap-3" },
 };
+const MARK_RATIO = 408 / 331;
+const WORD_RATIO = 1032 / 209;
 
-/** Logo Mamola: mầm cây hai lá xanh ngọc (gradient #10B981 sang #34D399, phát sáng nhẹ) và chữ "Mam" xanh ngọc, "ola" trắng.
- *  `showText={false}` chỉ còn hình mầm (dock thu gọn). Màu lấy từ token `--color-brand*` (globals.css); ở giao diện Sáng chữ "ola" chuyển sang màu chữ tối để đọc được. */
+/** Logo Mamola mới (mầm hai lá xanh ngọc bóng và chữ "Mam" xanh ngọc, "ola" trắng) bằng ảnh nền trong suốt tách từ file logo
+ *  chính thức. Chữ có hai bản: bản "ola" trắng cho giao diện Tối và bản "ola" tối cho giao diện Sáng; CSS (`.logo-word-*`
+ *  trong globals.css) chọn bản theo `data-theme`, riêng khung tài khoản luôn Tối. `showText={false}` chỉ còn hình mầm.
+ *  Ảnh mang tính trang trí (`alt=""`): chỗ đặt logo trong liên kết đã có `aria-label`; chữ thật nằm trong `sr-only`. */
 export function MamolaLogo({ showText = true, size = "md", vertical = false, className = "", textClassName = "" }: {
   showText?: boolean;
   size?: Size;
-  /** Hình trên, chữ dưới (cột thương hiệu ở trang đăng nhập) */
+  /** Hình trên, chữ dưới */
   vertical?: boolean;
   className?: string;
   /** Lớp thêm cho phần chữ (ẩn chữ khi dock thu gọn) */
   textClassName?: string;
 }) {
-  // id cho gradient: bỏ ký tự đặc biệt của useId để url(#...) luôn khớp
-  const gid = `fm${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const s = SIZES[size];
+  const word = (src: string, cls: string) => (
+    <Image src={src} alt="" width={Math.round(s.word * WORD_RATIO)} height={s.word} draggable={false} unoptimized loading="eager"
+      className={`${cls} flex-none select-none`} style={{ width: Math.round(s.word * WORD_RATIO), height: s.word }} />
+  );
   return (
     <span className={`inline-flex min-w-0 items-center ${vertical ? "flex-col" : ""} ${s.gap} ${className}`}>
-      <svg
-        width={s.icon}
-        height={s.icon}
-        viewBox="0 0 48 48"
-        aria-hidden="true"
-        className="flex-none drop-shadow-[0_0_6px_var(--color-brand-glow)]"
-      >
-        <defs>
-          <linearGradient id={`${gid}-l`} x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" style={{ stopColor: "var(--color-brand)" }} />
-            <stop offset="1" style={{ stopColor: "var(--color-brand-light)" }} />
-          </linearGradient>
-          <linearGradient id={`${gid}-r`} x1="0" y1="1" x2="1" y2="0">
-            <stop offset="0" style={{ stopColor: "var(--color-brand-light)" }} />
-            <stop offset="1" style={{ stopColor: "var(--color-brand-pale)" }} />
-          </linearGradient>
-        </defs>
-        {/* Thân mầm cong nhẹ */}
-        <path d="M24 44 C24 36 22.5 30 24 23" fill="none" stroke={`url(#${gid}-l)`} strokeWidth="3" strokeLinecap="round" />
-        {/* Lá trái */}
-        <path d="M23 24 C14 25 6 19 5 8 C15 8 23 13 23 24 Z" fill={`url(#${gid}-l)`} />
-        <path d="M22 22 C16 19 11 15 8.5 11" fill="none" className="stroke-brand-deep" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
-        {/* Lá phải */}
-        <path d="M25 23 C25 11 32 4 44 4 C44 16 36 23 25 23 Z" fill={`url(#${gid}-r)`} />
-        <path d="M26.5 21.5 C31 17 35 12 40.5 7.5" fill="none" className="stroke-brand-deep" strokeOpacity="0.45" strokeWidth="1.4" strokeLinecap="round" />
-      </svg>
+      <Image src="/images/logo-mamola-mark.png" alt="" width={Math.round(s.mark * MARK_RATIO)} height={s.mark} priority={size === "lg"}
+        draggable={false} unoptimized className="flex-none select-none drop-shadow-[0_0_6px_var(--color-brand-glow)]"
+        style={{ width: Math.round(s.mark * MARK_RATIO), height: s.mark }} />
       {showText && (
-        <span className={`font-brand leading-none font-extrabold tracking-tight whitespace-nowrap ${s.text} ${textClassName}`}>
-          <span className="text-brand">Mam</span>
-          <span className="text-brand-ola">ola</span>
+        <span className={`inline-flex flex-none ${textClassName}`}>
+          <span className="sr-only">Mamola</span>
+          {word("/images/logo-mamola-wordmark.png", "logo-word-dark")}
+          {word("/images/logo-mamola-wordmark-light.png", "logo-word-light")}
         </span>
       )}
     </span>

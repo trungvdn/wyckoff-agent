@@ -76,5 +76,5 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Bỏ qua /api (FastAPI tự kiểm tra), file tĩnh của Next, hình minh họa trong public/illustrations (#88) và icon (dùng cho healthcheck của Docker)
-  matcher: ["/((?!api/|_next/|illustrations/|icon.svg|favicon.ico).*)"],
+  matcher: ["/((?!api/|_next/|illustrations/|images/|mascot/|icon.png|favicon.ico).*)"],
 };
