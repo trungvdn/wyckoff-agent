@@ -95,6 +95,7 @@
   --color-brand-bg: #0B1120;     /* nền trang đăng nhập, đăng ký (luôn tối) */
   --color-brand-card: rgb(15 23 42 / 0.8);   /* thẻ kính mờ của form */
   --color-brand-glow: rgb(52 211 153 / 0.55); /* quầng sáng quanh mầm */
+  --color-mascot-glow: rgb(16 185 129 / 0.25); /* bóng xanh ngọc dưới linh vật Cáo Mầm (components/common/MamMascot.tsx) */
 
   --text-2xs: 11px;
 
@@ -164,6 +165,12 @@
   @keyframes journey-glow {
     0%, 100% { opacity: 0.45; transform: scale(0.92); }
     50% { opacity: 0.9; transform: scale(1.08); }
+  }
+  /* Linh vật Cáo Mầm (MamMascot, prop animate): lơ lửng nhẹ lên xuống */
+  --animate-mascot-float: mascot-float 3.2s ease-in-out infinite;
+  @keyframes mascot-float {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-8px) rotate(-1.5deg); }
   }
   /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
   --animate-lock-wiggle: lock-wiggle 400ms ease-out;

@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { LockIcon } from "@/components/billing/PlanRequired";
+import { MamMascot } from "@/components/common/MamMascot";
 import { Banner } from "@/components/dashboard/Banner";
 import { StatusPill } from "@/components/layout/Header";
 import { SetStatus } from "@/components/layout/StatusContext";
@@ -256,9 +257,7 @@ export function WatchlistView({ data }: { data: Watchlist }) {
       {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       {data.rows.length === 0 ? (
         <Card className="items-center gap-3 py-16 text-center">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden="true" className="text-faint">
-            <polygon points="12 3 14.8 8.9 21 9.6 16.4 13.9 17.6 20.1 12 17 6.4 20.1 7.6 13.9 3 9.6 9.2 8.9" />
-          </svg>
+          <MamMascot size="lg" />
           <h2 className="m-0 text-lg font-semibold">Chưa theo dõi mã nào</h2>
           <p className="m-0 max-w-[480px] text-fg-2">
             Nhập mã ở ô phía trên, hoặc bấm Theo dõi ở trang cổ phiếu và trang Lọc cổ phiếu. Mỗi mã hiện giá, giai đoạn, pha,

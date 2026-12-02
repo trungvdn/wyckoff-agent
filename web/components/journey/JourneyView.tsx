@@ -7,6 +7,7 @@ import {
 import Link from "next/link";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
+import { MamMascot } from "@/components/common/MamMascot";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { ApiError, claimJourneyStage } from "@/lib/api";
 import { fmtInt } from "@/lib/format";
@@ -214,6 +215,77 @@ function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean;
   );
 }
 
+/** Vị trí của linh vật: chặng đang làm; chưa có chặng đang làm thì chặng xa nhất đã mở, không có thì chặng 1. */
+function mascotIndex(items: Item[]): number {
+  const current = items.findIndex((it) => it.kind === "stage" && it.stage.status === "current");
+  if (current >= 0) return current;
+  let open = items.findIndex((it) => it.kind === "stage");
+  items.forEach((it, i) => { if (it.kind === "stage" && it.stage.status !== "locked") open = i; });
+  return Math.max(0, open);
+}
+
+const CHEER = "Tuyệt vời! Cùng chinh phục chặng tiếp theo nhé!";
+const CHEER_MS = 6000;
+const MASCOT_GAP = 86;   // px từ tâm nút chặng tới tâm linh vật: ngoài vòng tiến độ 100px
+
+const MASCOT_KEY = "mamola.journey.mascot";   // vị trí linh vật lần xem trước (chỉ máy này), để trượt từ đó tới chặng mới
+function readMascot(): number | null {
+  try {
+    const v = Number(localStorage.getItem(MASCOT_KEY));
+    return Number.isInteger(v) && v >= 0 ? v : null;
+  } catch { return null; }
+}
+function saveMascot(i: number) {
+  try { localStorage.setItem(MASCOT_KEY, String(i)); } catch { /* chế độ riêng tư: bỏ qua */ }
+}
+
+/** Cáo Mầm đứng cạnh nút chặng đang làm, phía không có đường cong đi tới (lệch phải thì đứng bên trái và ngược lại).
+ *  Chặng đổi (nhận thưởng ngay tại trang, hoặc làm xong nhiệm vụ ở trang khác rồi quay lại) thì trượt từ chặng cũ sang
+ *  chặng mới và hiện lời động viên vài giây. Chỉ dựng sau khi vào trang vì vị trí cũ đọc từ localStorage. */
+function PathMascot({ items }: { items: Item[] }) {
+  const idx = mascotIndex(items);
+  const [shown, setShown] = useState<number | null>(null);
+  const [cheer, setCheer] = useState(false);
+  const shownRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const timers: number[] = [];
+    const go = (ms: number, i: number, celebrate: boolean) => timers.push(window.setTimeout(() => {
+      shownRef.current = i;
+      setShown(i);
+      if (celebrate) setCheer(true);
+      saveMascot(i);
+    }, ms));
+    const from = shownRef.current ?? readMascot();
+    if (from !== null && from < idx && from < items.length) {
+      go(0, from, false);                 // đứng ở chặng cũ một nhịp rồi trượt sang chặng mới
+      go(450, idx, true);
+    } else {
+      go(0, idx, false);
+    }
+    return () => timers.forEach(clearTimeout);
+  }, [idx, items.length]);
+
+  useEffect(() => {
+    if (!cheer) return;
+    const t = setTimeout(() => setCheer(false), CHEER_MS);
+    return () => clearTimeout(t);
+  }, [cheer]);
+
+  if (shown === null) return null;
+  const p = point(shown);
+  const side = OFFSETS[shown] >= 0 ? -1 : 1;
+  return (
+    // Điểm neo rộng 0 ở đáy linh vật; khối linh vật và bong bóng canh giữa, mọc lên trên nên bong bóng không đẩy linh vật xuống
+    <div aria-hidden={!cheer} className="pointer-events-none absolute z-[15] w-0 transition-[left,top] duration-700 ease-out motion-reduce:transition-none"
+      style={{ left: `calc(${(p.x / PATH_W) * 100}% + ${side * MASCOT_GAP}px)`, top: p.y + 42 }}>
+      <div className="absolute bottom-0 left-1/2 w-max -translate-x-1/2">
+        <MamMascot size="md" animate tone="dark" bubbleSide="top" speechBubble={cheer ? CHEER : undefined} />
+      </div>
+    </div>
+  );
+}
+
 function WindingPath({ items, selected, onSelect, nodeRefs }: {
   items: Item[]; selected: string; onSelect: (id: string, el: HTMLElement) => void;
   nodeRefs: RefObject<Map<string, HTMLDivElement>>;
@@ -228,6 +300,7 @@ function WindingPath({ items, selected, onSelect, nodeRefs }: {
         <path d={curve(points.slice(last))} fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray="14 14" vectorEffect="non-scaling-stroke" className="stroke-journey-path" />
         <path d={curve(points.slice(0, last + 1))} fill="none" strokeWidth="10" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-journey-done" />
       </svg>
+      <PathMascot items={items} />
       {items.map((it, i) => {
         const p = points[i];
         const half = it.kind === "goal" ? 48 : it.kind === "chest" ? 32 : 36;

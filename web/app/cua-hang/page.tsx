@@ -1,6 +1,7 @@
-import { ArrowLeft, Gem } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { MamMascot } from "@/components/common/MamMascot";
 import { JOURNEY_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Cửa hàng Ngọc" };
@@ -11,10 +12,7 @@ export default function GemShopPage() {
   return (
     <div className="flex justify-center">
       <section className="flex w-full max-w-lg flex-col items-center gap-4 rounded-2xl border border-white/10 bg-brand-bg p-8 text-center text-white shadow-2xl shadow-black/40">
-        <span className="grid size-16 place-items-center rounded-2xl border border-journey-done/30 bg-journey-done/10 text-journey-done">
-          <Gem aria-hidden="true" className="size-8" strokeWidth={1.6} />
-        </span>
-        <p className="m-0 rounded-full bg-journey-gold px-3 py-0.5 text-xs font-bold tracking-wide text-brand-on uppercase">Sắp ra mắt</p>
+        <MamMascot size="lg" animate tone="dark" speechBubble="Ngọc của bạn vẫn được giữ nguyên, chờ cửa hàng mở nhé! 💎" />        <p className="m-0 rounded-full bg-journey-gold px-3 py-0.5 text-xs font-bold tracking-wide text-brand-on uppercase">Sắp ra mắt</p>
         <h1 className="m-0 text-2xl font-bold">Cửa hàng Ngọc</h1>
         <p className="m-0 text-sm leading-relaxed text-white/75">
           Ngọc bạn nhận được ở Hành trình đầu tư đang được giữ nguyên trong tài khoản. Cửa hàng để đổi Ngọc chưa mở;

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { MamMascot } from "@/components/common/MamMascot";
 import { Button } from "@/components/ui/Button";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { ApiError, getChapterQuiz, getQuiz, submitChapterQuiz, submitQuiz } from "@/lib/api";
@@ -22,6 +23,31 @@ function ResultLine({ r }: { r: QuizResultSummary }) {
   );
 }
 
+/** Hộp chúc mừng sau khi nộp quiz: Cáo Mầm, số câu đúng, nút xem đáp án. Esc hoặc bấm nền để đóng. */
+function QuizCelebration({ score, total, onClose }: { score: number; total: number; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  const perfect = score === total;
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center p-4">
+      <button type="button" aria-label="Đóng" tabIndex={-1} onClick={onClose} className="absolute inset-0 cursor-default bg-black/60" />
+      <div role="dialog" aria-modal="true" aria-labelledby="quiz-cheer-h"
+        className="relative flex w-full max-w-sm flex-col items-center gap-3 rounded-2xl border border-line bg-raised p-6 text-center shadow-2xl">
+        <MamMascot size="lg" animate />
+        <h2 id="quiz-cheer-h" className="m-0 text-xl font-bold text-fg">{perfect ? "Xuất sắc!" : "Hoàn thành bài quiz!"}</h2>
+        <p className="m-0 text-fg-2">
+          Bạn trả lời đúng <span className="font-semibold text-pos">{score}/{total}</span> câu.{" "}
+          {perfect ? "Cáo Mầm rất tự hào về bạn!" : "Xem lại giải thích từng câu để nắm chắc hơn nhé."}
+        </p>
+        <Button autoFocus onClick={onClose} className="mt-1 w-full">Xem đáp án</Button>
+      </div>
+    </div>
+  );
+}
+
 type Props = { courseId: string; initial?: QuizData } & ({ lessonId: string; chapter?: never } | { chapter: number; lessonId?: never });
 
 /** Tab Quiz của một bài (#45), hoặc bài kiểm tra cuối chương khi có `chapter`: chọn một đáp án mỗi câu, nộp để xem
@@ -33,6 +59,7 @@ export function QuizView({ courseId, lessonId, chapter, initial }: Props) {
   const [graded, setGraded] = useState<QuizGraded | null>(null);
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState(false);
   const resultRef = useRef<HTMLHeadingElement>(null);
 
   const key = chapter !== undefined ? chapterQuizKey(chapter) : lessonId;
@@ -53,8 +80,8 @@ export function QuizView({ courseId, lessonId, chapter, initial }: Props) {
   }, [courseId, lessonId, chapter, hasInitial]);
 
   useEffect(() => {
-    if (graded) resultRef.current?.focus();
-  }, [graded]);
+    if (graded && !celebrate) resultRef.current?.focus();
+  }, [graded, celebrate]);
 
   if (loadError) return <Card><p className="m-0 text-neg">{loadError}</p></Card>;
   if (!quiz) return <Card aria-busy="true"><p className="m-0 text-muted">Đang tải quiz…</p></Card>;
@@ -71,6 +98,7 @@ export function QuizView({ courseId, lessonId, chapter, initial }: Props) {
       const answers = choices as number[];
       const r = chapter !== undefined ? await submitChapterQuiz(courseId, chapter, answers) : await submitQuiz(courseId, lessonId, answers);
       setGraded(r);
+      setCelebrate(true);
       setQuizResult(courseId, key, r.result);
     } catch (e) {
       setSubmitError(e instanceof ApiError ? e.message : "Không nộp được, thử lại sau.");
@@ -87,6 +115,7 @@ export function QuizView({ courseId, lessonId, chapter, initial }: Props) {
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
+      {celebrate && graded && <QuizCelebration score={graded.score} total={graded.total} onClose={() => setCelebrate(false)} />}
       <Card className="gap-2">
         <Eyebrow>{chapter !== undefined ? "Kiểm tra cuối chương" : "Quiz"}</Eyebrow>
         {graded ? (
