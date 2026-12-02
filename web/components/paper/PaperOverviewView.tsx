@@ -413,6 +413,8 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   }
 
   const d = data;
+  // Bán hết (KL = 0) thì mã rời khỏi danh mục; lãi lỗ đã chốt vẫn xem ở tab Lịch sử và Tài sản
+  const held_positions = d.positions.filter((p) => p.quantity > 0);
   const margin = d.margin.allowed;
   const [bottomTab, setBottomTab] = useState<"positions" | "pending" | "filled">("positions");
   const pendingOrders = d.orders.filter((o) => o.status === "pending" && !o.canceled_at);
@@ -502,14 +504,14 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           {/* Danh mục và lệnh trong ngày: ba tab trong một thẻ (UnderlineTabs kiểu nút); số lượng ngay trên nhãn tab */}
           <Card aria-label="Danh mục và lệnh trong ngày" className={cx("gap-0 transition-opacity duration-150", switching && "opacity-60")}>
             <UnderlineTabs label="Danh mục và lệnh" tabs={[
-              { key: "positions", label: <><span>Danh mục<span className="max-sm:hidden"> đang nắm giữ</span></span> <Count n={d.positions.length} /></>, active: bottomTab === "positions", id: "paper-tab-positions", controls: "paper-panel", onClick: () => setBottomTab("positions") },
+              { key: "positions", label: <><span>Danh mục<span className="max-sm:hidden"> đang nắm giữ</span></span> <Count n={held_positions.length} /></>, active: bottomTab === "positions", id: "paper-tab-positions", controls: "paper-panel", onClick: () => setBottomTab("positions") },
               { key: "pending", label: <><span><span className="sm:hidden">Chờ khớp</span><span className="max-sm:hidden">Lệnh chờ khớp</span></span> <Count n={pendingOrders.length} /></>, active: bottomTab === "pending", id: "paper-tab-pending", controls: "paper-panel", onClick: () => setBottomTab("pending") },
               { key: "filled", label: <><span><span className="sm:hidden">Đã khớp</span><span className="max-sm:hidden">Lệnh đã khớp trong ngày</span></span> <Count n={filledOrders.length} /></>, active: bottomTab === "filled", id: "paper-tab-filled", controls: "paper-panel", onClick: () => setBottomTab("filled") },
             ]} />
             <div id="paper-panel" role="tabpanel" aria-labelledby={`paper-tab-${bottomTab}`} className="flex min-h-[220px] flex-col gap-3 pt-3">
               {bottomTab === "positions" && (
                 <>
-                    {d.positions.length === 0 ? (
+                    {held_positions.length === 0 ? (
                       <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
                     ) : (
                       <div className="relative overflow-x-auto">
@@ -522,12 +524,11 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                               <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
                               <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
                               <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
-                              <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
-                              <th className="py-2 text-right font-medium"><span className="inline-flex items-center gap-1">Đã chốt <Term k="realized" /></span></th>
+                              <th className="py-2 text-right font-medium">Trong phiên</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {d.positions.map((p) => (
+                            {held_positions.map((p) => (
                               // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
                               <tr key={p.symbol} onClick={() => selectFromPortfolio(p.symbol)}
                                 className={cx("cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
@@ -567,17 +568,15 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                                 </td>
                                 <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
                                 <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>{fmtPnl(p.unrealized_vnd, p.unrealized_pct)}</td>
-                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
+                                <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
                                   title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>{fmtPnl(p.day_pnl_vnd, p.day_pnl_pct)}</td>
-                                {/* Đã chốt: chỉ tô màu khi có lãi hoặc lỗ, 0 đ (chưa bán) để màu chữ phụ */}
-                                <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", p.realized_vnd ? tone(p.realized_vnd) : "text-muted")}>{fmtPnl(p.realized_vnd, p.realized_pct)}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
                       </div>
                     )}
-                    {d.positions.length > 0 && (
+                    {held_positions.length > 0 && (
                       <p className="m-0 text-xs text-muted">Bấm + Đặt quy tắc bán hoặc đặt ở tab Bán; hệ thống không tự bán.</p>
                     )}
                 </>

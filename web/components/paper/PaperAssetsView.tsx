@@ -426,9 +426,10 @@ function AttributionCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
           {t.by_symbol.length === 0 ? (
             <p className="m-0 text-sm text-muted">Chưa có giao dịch.</p>
           ) : (
-            <div className="relative overflow-x-auto">
+            // Màn hình hiển thị 5 mã (5 dòng × ~45px + dòng tiêu đề), nhiều hơn thì cuộn dọc, tiêu đề đứng yên
+            <div className="relative max-h-[262px] overflow-auto">
               <table className="w-full min-w-[420px] border-collapse text-sm">
-                <thead>
+                <thead className="sticky top-0 z-10 bg-surface">
                   <tr className="text-left text-xs text-muted">
                     <th className="py-2 pr-3 font-medium">Mã</th>
                     <th className="py-2 pr-3 text-right font-medium">Đã chốt</th>
@@ -478,7 +479,10 @@ function DailyCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
       {d.daily.length === 0 ? (
         <p className="m-0 text-sm text-muted">Chưa có phiên nào trong kỳ.</p>
       ) : (
-        <div className={cx("relative max-h-[520px] overflow-auto transition-opacity", dim && "opacity-60")}>
+        // Rộng màn hình lớn: khung cao đúng bằng thẻ Nguồn gốc bên cạnh (không tự kéo thẻ cao thêm), nhiều dòng thì cuộn;
+        // màn hẹp xếp chồng thì giới hạn 320px
+        <div className="relative min-h-0 lg:min-h-48 lg:flex-1">
+        <div className={cx("max-h-80 overflow-auto transition-opacity lg:absolute lg:inset-0 lg:max-h-none", dim && "opacity-60")}>
           <table className="w-full min-w-[420px] border-collapse text-sm">
             <thead className="sticky top-0 bg-surface">
               <tr className="text-left text-xs text-muted">
@@ -499,6 +503,7 @@ function DailyCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
               ))}
             </tbody>
           </table>
+        </div>
         </div>
       )}
     </Card>
