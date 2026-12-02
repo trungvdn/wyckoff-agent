@@ -2697,6 +2697,9 @@ def create_app(settings: Settings | None = None,
         hub = app.state.realtime_hub
         user = current_user()
         viewer = is_admin(user) or (user.startswith("trial:") and settings.realtime_trial)
+        if not viewer and not user.startswith("trial:"):    # thành viên kích hoạt bằng mã mời (#98), như `realtime_admin`
+            account = auth.account_by_login(user)
+            viewer = account is not None and account.member
         if hub is not None and realtime_ready() and viewer:
             now = hub.now()
             if in_session(now):
