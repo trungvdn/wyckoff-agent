@@ -17,7 +17,7 @@ Roadmap #95. Trang `/hanh-trinh` (mục menu **Hành trình**, icon la bàn): đ
 | 2 | Thực hành giả lập | +100 XP, +50 Ngọc | Đặt lệnh đầu tiên (`paper_orders`); 3 lệnh được khớp (`paper_fills`, đếm theo lệnh); ghi lý do vào lệnh (`paper_orders.reason_tag`) |
 | 3 | Đọc thị trường | +150 XP, +100 Ngọc | Học xong 3 bài Phân tích cơ bản doanh nghiệp (`co-ban`); 3 bài khóa Wyckoff (`wyckoff`, chương 1 mở cho bản miễn phí); 3 mã trong Theo dõi (`user_watchlist`) |
 | 4 | Quản trị danh mục và rủi ro | +150 XP, +100 Ngọc | Một quy tắc Chốt lỗ (`paper_rules.side = 'loss'`); mua 3 mã khác nhau; bán chốt một vị thế (`paper_fills`) |
-| 5 | Nhà đầu tư kỷ luật | +200 XP, +150 Ngọc | Lệnh khớp ở 10 phiên khác nhau; quy tắc bán cho 3 mã; đạt quiz ở 5 bài khác nhau |
+| 5 | Nhà đầu tư kỷ luật | +200 XP, +150 Ngọc | Lệnh khớp ở 10 phiên khác nhau; quy tắc bán cho 3 mã; đạt quiz ở 5 bài khác nhau; làm đạt thực hành trên số liệu thật ở 3 bài Phân tích cơ bản (`practice_attempts.passed`, thêm ngày 02/12/2026, [financials.md](financials.md#thực-hành-trên-số-liệu-thật)) |
 
 Dữ liệu Đầu tư giả lập đếm trên mọi tài khoản ảo của người đó, kể cả tài khoản giải đấu.
 
@@ -31,7 +31,7 @@ Dữ liệu Đầu tư giả lập đếm trên mọi tài khoản ảo của ng
 
 - **Rương giữa đường** (giữa chặng 2 và 3, `CHESTS` trong `wyckoff/journey.py`): mở được khi chặng 2 xong, không cần nhận thưởng chặng 2 trước; +50 Ngọc. Đã tới thì rương vàng lắc nhẹ (`animate-journey-wiggle`), đã mở thì nắp mở, mờ đi. Lượt mở ghi vào `journey_claims` với mã rương.
 - **Rương đích** (cuối chặng 5): là phần thưởng của chính chặng 5 (+200 XP, +150 Ngọc), không phải rương riêng; luôn vàng, tỏa hào quang (`animate-journey-glow`) tới khi mở. Mở rương đích hay bấm Nhận thưởng ở chặng 5 là một.
-- **Chuỗi ngày học** (🔥 ở thanh chỉ số): số ngày liền nhau có học xong bài (`course_progress`) hoặc làm quiz (`quiz_attempts`, kể cả chưa đạt), tính tới hôm nay; hôm nay chưa học thì tính tới hôm qua (chuỗi chưa đứt). Chỉ hiển thị, không thưởng.
+- **Chuỗi ngày học** (🔥 ở thanh chỉ số): số ngày liền nhau có học xong bài (`course_progress`), làm quiz (`quiz_attempts`, kể cả chưa đạt) hoặc thực hành (`practice_attempts`), tính tới hôm nay; hôm nay chưa học thì tính tới hôm qua (chuỗi chưa đứt). Chỉ hiển thị, không thưởng.
 
 ## Giao diện
 

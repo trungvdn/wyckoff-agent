@@ -34,7 +34,8 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
-from wyckoff.course import CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, practice_target, quiz_public
+from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, practice_target,
+                            quiz_public)
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
                                exercise_title, grade, public_view, reveal, set_info, set_of)
@@ -43,7 +44,9 @@ from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, w
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_view
-from wyckoff.financials import FinancialStore, book_value, financial_view
+from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
+from wyckoff.fin_practice import valuation as practice_valuation
+from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, financial_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -490,6 +493,13 @@ class ExerciseAttempt(BaseModel):
 class QuizAnswers(BaseModel):
     """Chỉ số lựa chọn của từng câu, theo thứ tự câu hỏi (course.MAX_QUESTIONS = 5, MAX_OPTIONS = 4)."""
     answers: list[int] = Field(max_length=20)
+
+
+class PracticeAnswers(BaseModel):
+    """Bài thực hành trên số liệu thật (#100): mã, `key` của đề đã nhận và chỉ số lựa chọn từng câu."""
+    symbol: str = Field(max_length=10)
+    key: str = Field(max_length=32)
+    answers: list[int] = Field(max_length=10)
 
 
 class ProgressImport(BaseModel):
@@ -3301,6 +3311,53 @@ def create_app(settings: Settings | None = None,
         graded = grade_quiz(questions, body.answers)
         result = course_progress.for_user(current_user()).add_quiz_attempt(
             course_id, lesson_id, body.answers, graded["score"], graded["total"])
+        return {**graded, "result": result}
+
+    def practice_exam(course_id: str, lesson_id: str, raw_symbol: str) -> dict[str, Any]:
+        """Đề thực hành đầy đủ (có đáp án) của bài trên mã; 404 khi bài không có thực hành hoặc mã chưa đủ số liệu."""
+        course_store(course_id)
+        if course_id != FUNDAMENTAL_COURSE or not has_practice(lesson_id):
+            raise HTTPException(404, "Bài này chưa có thực hành trên số liệu thật.")
+        sym = _symbol(raw_symbol)
+        view = financial_view(financial_store.report(sym))
+        val = None
+        if lesson_id in ("5-2", "5-3"):   # bài định giá: giá đóng cửa gần nhất, EPS, giá trị sổ sách như tab Tổng quan
+            try:
+                summ = stock_summary(sym)
+            except HTTPException:
+                summ = {}
+            eps, bvps = summ.get("eps_ttm"), summ.get("book_value_per_share")
+            if sym == DEMO_SYMBOL:   # DEMO không có trong cache/fundamentals.csv: số cổ phiếu tổng hợp
+                profit, bv = (view.get("overview") or {}).get("profit_ttm"), book_value(financial_store.report(sym))
+                eps = round(profit / DEMO_SHARES) if profit is not None else None
+                bvps = round(bv / DEMO_SHARES) if bv is not None else None
+            val = practice_valuation(summ.get("price"), summ.get("as_of"), eps, bvps)
+        try:
+            return build_exam(lesson_id, view, val)
+        except PracticeUnavailable as exc:
+            raise HTTPException(404, str(exc)) from None
+
+    @app.get("/api/courses/{course_id}/{lesson_id}/practice")
+    def practice_get(course_id: str, lesson_id: str, ma: str = Query(..., max_length=10)) -> dict[str, Any]:
+        """Thực hành trên số liệu thật (#100 giai đoạn 3): 2–3 câu sinh từ báo cáo tài chính của mã `ma`, không có đáp án,
+        kèm kết quả lần nộp gần nhất của bài."""
+        exam = practice_exam(course_id, lesson_id, ma)
+        result = course_progress.for_user(current_user()).get(course_id)["practice"].get(lesson_id)
+        return {**public_exam(exam), "result": result}
+
+    @app.post("/api/courses/{course_id}/{lesson_id}/practice/attempts")
+    def practice_submit(course_id: str, lesson_id: str, body: PracticeAnswers) -> dict[str, Any]:
+        """Chấm: dựng lại đề từ cùng số liệu; `key` khác (số liệu vừa cập nhật) thì 409 để tải đề mới. Đạt từ 70% thì
+        bài tính là đã học."""
+        exam = practice_exam(course_id, lesson_id, body.symbol)
+        if body.key != exam["key"]:
+            raise HTTPException(409, "Số liệu của mã vừa cập nhật, hãy tải lại đề.")
+        if not valid_answers(exam, body.answers):
+            raise HTTPException(422, "Cần chọn một đáp án cho mỗi câu.")
+        graded = grade_exam(exam, body.answers)
+        result = course_progress.for_user(current_user()).add_practice_attempt(
+            course_id, lesson_id, exam["symbol"], exam["period"], body.answers, graded["score"], graded["total"],
+            graded["passed"])
         return {**graded, "result": result}
 
     def video_response(course_id: str, lesson_id: str, kind: Literal["mp4", "vtt"]) -> FileResponse:

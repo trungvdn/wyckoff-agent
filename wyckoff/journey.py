@@ -1,8 +1,8 @@
 """Hành trình đầu tư (#95, docs/journey.md): bản đồ 5 chặng, mỗi chặng vài nhiệm vụ gắn với tính năng sẵn có.
 
 Tiến độ tính tất định từ dữ liệu đã có của chính người dùng (`for_user`), không ghi thêm gì khi người dùng học hay đặt
-lệnh: bài đã học (`course_progress`), quiz (`quiz_attempts`), Theo dõi (`user_watchlist`), tài khoản ảo, lệnh, lệnh khớp,
-quy tắc bán của Đầu tư giả lập (`paper_accounts`, `paper_orders`, `paper_fills`, `paper_rules`, mọi tài khoản ảo của người đó, kể cả tài khoản giải).
+lệnh: bài đã học (`course_progress`), quiz (`quiz_attempts`), thực hành trên số liệu thật (`practice_attempts`), Theo
+dõi (`user_watchlist`), tài khoản ảo, lệnh, lệnh khớp, quy tắc bán của Đầu tư giả lập (`paper_accounts`, `paper_orders`, `paper_fills`, `paper_rules`, mọi tài khoản ảo của người đó, kể cả tài khoản giải).
 
 Bảng mới duy nhất là `journey_claims`: lượt bấm Nhận thưởng của từng chặng và lượt mở rương kho báu (`CHESTS`, cột
 `stage` là mã rương). Sao kinh nghiệm (XP) và Ngọc là tổng phần thưởng các chặng và rương đã nhận, chỉ để hiển thị: không đổi ra gói, tiền hay quyền gì (đổi Ngọc lấy hạn dùng sẽ là việc riêng,
@@ -87,6 +87,8 @@ STAGES: tuple[Stage, ...] = (
               Mission("sessions", "Có lệnh khớp ở 10 phiên khác nhau", 10, "/dau-tu-gia-lap/lich-su", "Xem Lịch sử"),
               Mission("rules-symbols", "Đặt quy tắc bán cho 3 mã", 3, "/dau-tu-gia-lap", "Đặt quy tắc"),
               Mission("quiz-many", "Đạt quiz ở 5 bài học khác nhau", 5, "/khoa-hoc", "Vào Khóa học"),
+              Mission("practice", "Làm đạt thực hành trên số liệu thật ở 3 bài Phân tích cơ bản", 3, "/khoa-hoc/co-ban",
+                      "Vào khóa Cơ bản"),
           )),
 )
 
@@ -167,14 +169,17 @@ class JourneyStore:
             "sessions": _count(c, "SELECT COUNT(DISTINCT session_date) FROM paper_fills WHERE user_key = ?", u),
             "rules-symbols": _count(c, "SELECT COUNT(DISTINCT symbol) FROM paper_rules WHERE user_key = ?", u),
             "quiz-many": quizzes,
+            "practice": _count(c, "SELECT COUNT(DISTINCT course || '/' || lesson) FROM practice_attempts "
+                                  "WHERE user_key = ? AND passed", u),
         }
 
     def _streak(self, c: Conn) -> int:
-        """Chuỗi ngày học liên tục: số ngày liền nhau có học xong bài hoặc làm quiz, tính tới hôm nay (hôm nay chưa học
+        """Chuỗi ngày học liên tục: số ngày liền nhau có học xong bài, làm quiz hoặc thực hành, tính tới hôm nay (hôm nay chưa học
         thì tính tới hôm qua, chuỗi chưa đứt). Ngày lấy từ 10 ký tự đầu của thời điểm ISO giờ Việt Nam đã lưu."""
         rows = c.execute("SELECT substr(finished_at, 1, 10) FROM course_progress WHERE user_key = ? "
-                         "UNION SELECT substr(created_at, 1, 10) FROM quiz_attempts WHERE user_key = ?",
-                         (self.user, self.user)).fetchall()
+                         "UNION SELECT substr(created_at, 1, 10) FROM quiz_attempts WHERE user_key = ? "
+                         "UNION SELECT substr(created_at, 1, 10) FROM practice_attempts WHERE user_key = ?",
+                         (self.user, self.user, self.user)).fetchall()
         days = {r[0] for r in rows}
         today = self.now().date()
         day = today if today.isoformat() in days else today - timedelta(days=1)

@@ -224,6 +224,13 @@ export function CourseOverview({ outline }: { outline: CourseOutline }) {
                               </span>
                               <span className="flex flex-none flex-wrap items-center gap-2">
                                 {x.quiz > 0 && <QuizStatus result={progress.quiz[x.id]} />}
+                                {progress.practice[x.id]?.passed && (
+                                  <span className="inline-flex flex-none items-center gap-1 rounded-full border border-pos/40 bg-pos/10 px-2 py-0.5 text-xs whitespace-nowrap text-pos">
+                                    <CircleCheck size={12} aria-hidden="true" />
+                                    Thực hành
+                                    <span className="sr-only"> đã đạt</span>
+                                  </span>
+                                )}
                                 <LessonMeta minutes={x.minutes} slides={courseHasSlides(outline.id) ? x.slides : null} />
                               </span>
                             </span>

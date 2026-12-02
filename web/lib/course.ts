@@ -5,7 +5,7 @@
 // Kèm bảng nhãn dashboard -> bài học (GET .../links), tải một lần cho mỗi khóa.
 import { useCallback, useSyncExternalStore } from "react";
 import { getCourseLinks, getCourseProgress, importCourseProgress, recordCourseProgress } from "./api";
-import type { CourseLinks, CourseProgress, QuizResultSummary } from "./types";
+import type { CourseLinks, CourseProgress, PracticeResultSummary, QuizResultSummary } from "./types";
 
 export type { CourseProgress } from "./types";
 
@@ -38,7 +38,7 @@ export function lastFundamentalSymbol(): string | null {
 const NO_SLIDE_COURSES = new Set(["nhap-mon", "co-ban"]);
 export const courseHasSlides = (courseId: string) => !NO_SLIDE_COURSES.has(courseId);
 
-const EMPTY: CourseProgress = { done: [], last: null, quiz: {} };
+const EMPTY: CourseProgress = { done: [], last: null, quiz: {}, practice: {} };
 const legacyKey = (courseId: string) => `wyckoff.course.${courseId}.v1`;
 
 interface Entry {
@@ -63,9 +63,9 @@ function entry(courseId: string): Entry {
   return e;
 }
 
-/** Chuẩn hóa tiến độ: API bản trước quiz (máy chủ chưa khởi động lại sau khi cập nhật) không có `quiz`. */
+/** Chuẩn hóa tiến độ: API bản cũ (máy chủ chưa khởi động lại sau khi cập nhật) không có `quiz`, `practice`. */
 function normalize(value: Partial<CourseProgress>): CourseProgress {
-  return { done: value.done ?? [], last: value.last ?? null, quiz: value.quiz ?? {} };
+  return { done: value.done ?? [], last: value.last ?? null, quiz: value.quiz ?? {}, practice: value.practice ?? {} };
 }
 
 /** Tăng mỗi lần tiến độ của bất kỳ khóa nào đổi: snapshot ổn định cho `useCoursesProgress`. */
@@ -85,7 +85,7 @@ function readLegacy(courseId: string): CourseProgress | null {
     const v = JSON.parse(raw) as Partial<CourseProgress>;
     const done = Array.isArray(v.done) ? v.done.filter((x): x is string => typeof x === "string") : [];
     const last = v.last && typeof v.last.id === "string" && Number.isInteger(v.last.slide) && v.last.slide >= 0 ? { id: v.last.id, slide: v.last.slide } : null;
-    return { done, last, quiz: {} };
+    return { done, last, quiz: {}, practice: {} };
   } catch {
     return null; // trình duyệt chặn localStorage hoặc dữ liệu hỏng
   }
@@ -166,6 +166,13 @@ export function recordProgress(courseId: string, id: string, slide: number, fini
 export function setQuizResult(courseId: string, lessonId: string, result: QuizResultSummary) {
   const current = entry(courseId).value;
   set(courseId, { ...current, quiz: { ...current.quiz, [lessonId]: result } });
+}
+
+/** Ghi kết quả thực hành vừa nộp (server đã lưu khi chấm); đạt thì bài tính là đã học, như server. */
+export function setPracticeResult(courseId: string, lessonId: string, result: PracticeResultSummary) {
+  const current = entry(courseId).value;
+  const done = result.passed && !current.done.includes(lessonId) ? [...current.done, lessonId] : current.done;
+  set(courseId, { ...current, done, practice: { ...current.practice, [lessonId]: result } });
 }
 
 const links = new Map<string, CourseLinks | "loading">();

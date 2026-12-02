@@ -347,7 +347,7 @@ def test_tien_do_khoa_hoc_tach_theo_nguoi_dung(tmp_path, db_url):
 
     c.cookies.clear()
     new_user(c, mailer, "b@vidu.vn")
-    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}}
+    assert c.get("/api/courses/wyckoff/progress").json() == {"done": [], "last": None, "quiz": {}, "practice": {}}
     assert c.get("/api/courses/wyckoff/1-2/quiz").json()["result"] is None
     c.put("/api/courses/wyckoff/progress", json={"lesson_id": "1-1", "slide": 0})
 
