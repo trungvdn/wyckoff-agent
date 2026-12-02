@@ -6,7 +6,7 @@ type Size = "sm" | "md" | "lg";
 const SIZES: Record<Size, { icon: number; text: string; gap: string }> = {
   sm: { icon: 28, text: "text-[20px]", gap: "gap-2" },
   md: { icon: 40, text: "text-[28px]", gap: "gap-2.5" },
-  lg: { icon: 88, text: "text-[48px]", gap: "gap-3" },
+  lg: { icon: 60, text: "text-[40px]", gap: "gap-3" },
 };
 
 /** Logo Mamola: mầm cây hai lá xanh ngọc (gradient #10B981 sang #34D399, phát sáng nhẹ) và chữ "Mam" xanh ngọc, "ola" trắng.

@@ -48,7 +48,7 @@ export function SignupForm({ needInvite, docs, trial = false, share = "", google
       title="Tạo tài khoản mới"
       lead={trial
         ? "Đăng ký miễn phí để giữ danh mục giả lập qua ngày mai. Lệnh bạn đã đặt khi chơi thử được chuyển sang tài khoản sau khi xác minh email."
-        : needInvite ? "Mamola đang thử nghiệm với nhóm nhỏ. Xác minh email xong, mã mời được gửi tới email để kích hoạt tài khoản." : undefined}
+        : needInvite ? <span className="mx-auto block max-w-[310px] leading-relaxed">Mamola đang thử nghiệm với nhóm nhỏ. Xác minh email xong, mã mời được gửi tới email để kích hoạt tài khoản.</span> : undefined}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <AuthField
