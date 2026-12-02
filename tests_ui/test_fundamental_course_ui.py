@@ -24,7 +24,10 @@ def test_nhan_bai_tren_hinh_mo_ngan_ben(page: Page) -> None:
     expect(page).to_have_url(re.compile(r"\?muc=ket-qua-kinh-doanh$"))
 
     page.goto("/co-phieu/DEMO/co-ban?bai=6-2")                 # mở thẳng từ link: Esc đóng bằng thay URL
-    expect(page.get_by_role("dialog", name=re.compile(r"Bài 6\.2"))).to_be_visible()
+    drawer = page.get_by_role("dialog", name=re.compile(r"Bài 6\.2"))
+    expect(drawer).to_be_visible()
+    # Ngăn có sẵn trong HTML từ server: chờ nút đóng nhận focus (effect gắn phím Esc đã chạy) rồi mới bấm
+    expect(drawer.get_by_role("button", name="Đóng bài học")).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.get_by_role("dialog")).to_have_count(0)
     expect(page).not_to_have_url(re.compile("bai="))
