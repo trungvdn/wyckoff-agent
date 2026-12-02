@@ -56,6 +56,7 @@ python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và
 python scripts/build_video.py --say "Sau SC là AR." --out output/thu.mp3  # nghe thử một câu; --lexicon đọc theo config/pronunciation.yaml (#56, mặc định không dùng)
 python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS và BC, UTAD, SOW từ cache/; bỏ --dry-run để ghi data/course/exercises.json
 sudo python3 scripts/check_prod_config.py   # trên VM: .env quyền 600, không khóa chữ rõ, file khóa Key Vault, hai lớp của admin, thanh toán thật tắt; chỉ đọc (docs/runbook.md)
+sudo python3 scripts/backup_db.py --dry-run  # trên VM: sao lưu Postgres lên Azure Blob (lịch 02:30, deploy/wyckoff-backup.timer); --list, --restore-test latest diễn tập khôi phục vào Postgres tạm (docs/backup.md)
 python scripts/set_password.py --write      # đặt tài khoản admin vào .env (docs/deploy.md)
 python scripts/reset_mfa.py <login> --dry-run   # tắt hai lớp khi mất điện thoại và mã khôi phục (docs/accounts.md#xác-thực-hai-lớp)
 gh workflow run deploy.yml [-f commit=abc1234]  # deploy lên VM Azure qua az vm run-command; trên VM: deploy/deploy.sh main|<commit>|--status (docs/release.md#deploy-tự-động)

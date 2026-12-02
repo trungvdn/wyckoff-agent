@@ -1,0 +1,16 @@
+# Sao lưu Postgres lên Azure Blob (lộ trình ra mắt, mục 1.2). Kích hoạt bởi wyckoff-backup.timer.
+# Cài đặt: docs/runbook.md#sao-lưu-và-khôi-phục.
+#   sudo cp deploy/wyckoff-backup.service deploy/wyckoff-backup.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-backup.timer
+[Unit]
+Description=Wyckoff: sao lưu Postgres lên Azure Blob
+Requires=docker.service
+After=docker.service wyckoff-secrets.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+# WYCKOFF_BACKUP_ACCOUNT, WYCKOFF_BACKUP_CONTAINER: không phải bí mật, đặt trong .env
+EnvironmentFile=-/opt/wyckoff-agent/.env
+ExecStart=/usr/bin/python3 scripts/backup_db.py
+TimeoutStartSec=30min
