@@ -68,6 +68,7 @@ from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
+from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
 from wyckoff.journey import JourneyStore
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
@@ -95,6 +96,7 @@ from wyckoff.share_cards import ShareStore
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
 from wyckoff.ceremonies import CeremonyStore
 from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
+from wyckoff.web.feedback_routes import feedback_router
 from wyckoff.web.journey_routes import journey_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
@@ -178,6 +180,7 @@ TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/mar
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
 STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # tab Thông tin của Đầu tư giả lập
 TRIAL_LIMITED = "trial_limited"
+TRIAL_WRITE = frozenset({"/api/feedback"})   # nút Hỗ trợ và góp ý: người chơi thử cũng gửi được
 
 
 TRIAL_DEPTH_RE = re.compile(r"^/api/realtime/[A-Za-z0-9]{1,10}/(depth|trades)$")   # Bước giá, không có nến realtime
@@ -188,6 +191,8 @@ TRIAL_DEPTH_MAX_SYMBOLS = 30   # số mã Bước giá đang nghe tối đa khi 
 def trial_allows(method: str, path: str, realtime: bool = False) -> bool:
     """`realtime`: máy chủ bật `WYCKOFF_REALTIME_TRIAL=1`, phiên chơi thử được GET trạng thái và Bước giá realtime."""
     if any(path == p or path.startswith(p + "/") for p in TRIAL_PREFIXES):
+        return True
+    if method == "POST" and path in TRIAL_WRITE:
         return True
     if method == "GET" and realtime and (path == TRIAL_DEPTH_STATUS or TRIAL_DEPTH_RE.match(path)):
         return True
@@ -2836,6 +2841,12 @@ def create_app(settings: Settings | None = None,
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
     # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
     app.include_router(journey_router(store=JourneyStore(db, lambda: datetime.now(tz)), current_user=current_user))
+    # Hỗ trợ và góp ý (docs/feedback.md): lưu vào bảng feedback, báo admin qua webhook nếu có; test thay notifier giả
+    app.state.feedback_notifier = make_feedback_notifier(settings.feedback_webhook_url)
+    app.state.feedback = FeedbackStore(db, lambda: datetime.now(tz))
+    app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
+                                       notifier=lambda: app.state.feedback_notifier, throttle=throttle,
+                                       client_ip=client_ip))
     # Trao thưởng phía admin (#86 bước 7a): cộng gói qua BillingStore.grant, ghi admin_log, email người thắng
     contest_awards = ContestAwards(contests, billing, plans, auth, settings.public_url)
     app.include_router(contest_admin_router(awards=contest_awards, ceremonies=ceremonies, clock=paper_clock,

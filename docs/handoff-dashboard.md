@@ -190,6 +190,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist` | Danh sách theo dõi (#43): `rows`, `count`, `limit`, `as_of`, `notices` ([chi tiết](watchlist.md)) |
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | GET | `/api/journey` | Hành trình đầu tư (#95): XP, Ngọc đã nhận, chuỗi ngày học, 5 chặng với trạng thái và nhiệm vụ, rương kho báu ([chi tiết](journey.md#api)) |
+| POST | `/api/feedback` | Hỗ trợ và góp ý (#99): lưu câu hỏi, đề xuất, báo lỗi kèm trang đang mở; cần `confirm: true`, chơi thử gửi được ([chi tiết](feedback.md#api)) |
 | POST | `/api/journey/{stage}/claim` | Nhận thưởng chặng đã xong hoặc mở rương đã tới (409 khi chưa xong, nhận lại không cộng thêm) |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
 | GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `eligible` (đã dùng Đầu tư giả lập đều đặn: 4 ngày mở trang trong 30 ngày và có lệnh khớp tập luyện, hoặc admin; false thì ẩn mọi lời mời), `banner` (chỉ khi `eligible`; hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |

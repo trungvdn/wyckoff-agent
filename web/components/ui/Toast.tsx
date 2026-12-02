@@ -25,7 +25,8 @@ export function Toast({ toast }: { toast: ToastMessage | null }) {
 
   if (!mounted || !toast || toast.id === hidden) return null;
   return createPortal(
-    <div role="status" aria-live="polite"
+    // data-floating-bottom: nút Hỗ trợ và góp ý (SupportWidget) dịch lên trên khi có thông báo ở góc này
+    <div role="status" aria-live="polite" data-floating-bottom=""
       className="fixed right-4 bottom-4 z-50 flex w-[min(24rem,calc(100vw-2rem))] items-start gap-2 rounded-lg border border-line-strong bg-raised px-3 py-2.5 text-sm text-fg shadow-lg">
       <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 flex-none text-pos" strokeWidth={2} />
       <p className="m-0 min-w-0 flex-1 break-words">{toast.text}</p>

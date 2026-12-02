@@ -2,6 +2,7 @@
 
 // Tab Sổ lệnh của Đầu tư giả lập (#85): mọi lệnh của tài khoản ảo hiện tại, lọc theo trạng thái, hủy lệnh chờ.
 import { useEffect, useRef, useState } from "react";
+import { MamMascot } from "@/components/common/MamMascot";
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
@@ -79,7 +80,15 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
           </div>
         </div>
         {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-        <OrderRows orders={orders} onCancel={cancel} onModified={() => setTick((t) => t + 1)} account={account} busy={busy} />
+        {orders.length === 0 && filter === "all" ? (
+          <div className="flex flex-col items-center gap-2 py-8 text-center">
+            <MamMascot size="lg" />
+            <p className="m-0 text-base font-semibold text-fg">Chưa có lệnh giả lập nào</p>
+            <p className="m-0 max-w-[420px] text-sm text-muted">Đặt lệnh đầu tiên ở tab Đặt lệnh. Mọi lệnh của tài khoản ảo này sẽ hiện ở đây, kể cả lệnh đã hủy hay hết hạn.</p>
+          </div>
+        ) : (
+          <OrderRows orders={orders} onCancel={cancel} onModified={() => setTick((t) => t + 1)} account={account} busy={busy} />
+        )}
         <p className="m-0 text-xs text-muted">Lệnh là lệnh trong ngày: phần chưa khớp hết hạn cuối phiên và được mở phong tỏa sau khi khớp (khoảng 15:10).</p>
       </Card>
     </main>
