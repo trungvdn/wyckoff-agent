@@ -3,7 +3,7 @@
 // Thẻ chia sẻ của mình ở trang chi tiết giải (#86 bước 6): tạo (link công khai nên cần xác nhận), xem trước thẻ mới nhất,
 // tải ảnh dọc, sao chép link, mở, thu hồi. Lượt mở và lượt đăng ký từ link chỉ chính người tạo thấy. Thẻ cũ hơn (nếu có)
 // hiện gọn bên dưới. Mọi con số là số liệu chụp lúc tạo thẻ do server trả.
-import { Check, Copy, Download, ExternalLink, Medal, Plus, RefreshCw, Trophy } from "lucide-react";
+import { Download, ExternalLink, Medal, Plus, RefreshCw, Trophy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MamolaLogo } from "@/components/common/MamolaLogo";
@@ -15,38 +15,18 @@ import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { shareHref } from "@/lib/market";
 import { shareHeadline, shareStanding } from "@/lib/share";
 import type { ShareCardOwn } from "@/lib/types";
+import { CopyButton, SharePreviewModal } from "./SharePreview";
 
 const btn = "inline-flex h-9 items-center justify-center gap-1.5 rounded-lg px-3 text-[13px] font-medium whitespace-nowrap transition-colors";
 const ghostBtn = cx(btn, "border border-line-strong text-fg hover:border-muted");
 const revokeBtn = "text-xs text-neg/80 underline-offset-2 hover:text-neg hover:underline";
 
-/** Nút sao chép link: đổi thành "Đã chép" trong 2 giây; chữ hai trạng thái cùng bề rộng nên nút không đổi cỡ. */
-function CopyButton({ href, className, compact }: { href: string; className?: string; compact?: boolean }) {
-  const [copied, setCopied] = useState(false);
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(`${window.location.origin}${href}`);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-  const Icon = copied ? Check : Copy;
-  return (
-    <button type="button" className={cx(className, copied && "text-pos")} onClick={copy}>
-      <Icon className="size-4 shrink-0" strokeWidth={1.75} aria-hidden="true" />
-      <span aria-live="polite">{copied ? "Đã chép" : compact ? "Chép link" : "Sao chép link"}</span>
-    </button>
-  );
-}
-
-/** Tấm thẻ thành tích thu nhỏ: giống ảnh sẽ chia sẻ (giải, phiên tính, hạng, ROI, logo); chỉ để xem, không bấm được. */
-function MiniCard({ s }: { s: ShareCardOwn }) {
+/** Tấm thẻ thành tích thu nhỏ: giống ảnh sẽ chia sẻ (giải, phiên tính, hạng, ROI, logo); bấm thì mở popup xem cỡ lớn. */
+function MiniCard({ s, onOpen }: { s: ShareCardOwn; onOpen: () => void }) {
   const tone = s.roi_pct > 0 ? "text-pos" : s.roi_pct < 0 ? "text-neg" : "text-fg";
   return (
-    <figure aria-label={`Xem trước thẻ: ${shareHeadline(s)}`}
-      className="relative m-0 flex flex-col gap-3 overflow-hidden rounded-xl border border-pos/30 bg-linear-to-br from-pos/15 via-surface to-bg p-4 shadow-[0_0_24px_-12px_var(--color-pos)]">
+    <button type="button" onClick={onOpen} aria-haspopup="dialog" aria-label={`Xem trước cỡ lớn: ${shareHeadline(s)}`}
+      className="relative m-0 flex flex-col gap-3 overflow-hidden rounded-xl border border-pos/30 bg-linear-to-br from-pos/15 via-surface to-bg p-4 text-left shadow-[0_0_24px_-12px_var(--color-pos)] transition-colors hover:border-pos/60">
       {/* Họa tiết chìm ở góc */}
       <Trophy className="pointer-events-none absolute -right-5 -bottom-5 size-28 text-pos opacity-[0.07]" strokeWidth={1.25} aria-hidden="true" />
       <div className="relative flex items-start justify-between gap-2">
@@ -68,20 +48,23 @@ function MiniCard({ s }: { s: ShareCardOwn }) {
         <MamolaLogo size="sm" className="origin-left scale-[0.8]" />
         <span className="text-[11px] text-faint">Tiền ảo</span>
       </div>
-    </figure>
+    </button>
   );
 }
 
-/** Thẻ mới nhất: xem trước, nút Tải ảnh (chính), Sao chép link, Xem; chân thẻ: lượt mở, lượt đăng ký, Thu hồi. */
+/** Thẻ mới nhất: xem trước, nút Tải ảnh (chính, mở popup chọn tỷ lệ), Sao chép link, Xem; chân thẻ: lượt mở, lượt đăng
+ *  ký, Thu hồi. */
 function LatestCard({ s, onRevoke }: { s: ShareCardOwn; onRevoke: (s: ShareCardOwn) => void }) {
   const href = shareHref(s.token);
+  const [preview, setPreview] = useState(false);
   return (
     <div className="flex flex-col gap-3">
-      <MiniCard s={s} />
+      <MiniCard s={s} onOpen={() => setPreview(true)} />
+      {preview && <SharePreviewModal card={s} onClose={() => setPreview(false)} />}
       <div className="flex flex-col gap-2">
-        <a href={`${href}/anh-doc`} download className={cx(btn, "h-10 bg-pos font-semibold text-on-pos hover:bg-pos-hover")}>
+        <button type="button" aria-haspopup="dialog" onClick={() => setPreview(true)} className={cx(btn, "h-10 bg-pos font-semibold text-on-pos hover:bg-pos-hover")}>
           <Download className="size-4 shrink-0" strokeWidth={2} aria-hidden="true" />Tải ảnh
-        </a>
+        </button>
         <div className="grid grid-cols-2 gap-2">
           <CopyButton href={href} className={ghostBtn} />
           <a href={href} target="_blank" rel="noopener" className={ghostBtn}>
@@ -106,7 +89,7 @@ function OlderCard({ s, onRevoke }: { s: ShareCardOwn; onRevoke: (s: ShareCardOw
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs text-muted">{fmtInt(s.views)} lượt mở · {fmtInt(s.signups)} lượt đăng ký</span>
         <span className="flex items-center gap-3">
-          <CopyButton href={href} compact className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg" />
+          <CopyButton href={href} labels={["Chép link", "Đã chép"]} className="inline-flex items-center gap-1 text-xs text-muted hover:text-fg" />
           <a href={href} target="_blank" rel="noopener" className="text-xs text-muted hover:text-fg">Xem</a>
           <button type="button" className={revokeBtn} onClick={() => onRevoke(s)}>Thu hồi</button>
         </span>
