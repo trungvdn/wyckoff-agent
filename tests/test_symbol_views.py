@@ -31,7 +31,8 @@ def site(tmp_path, db_url):
     cache.mkdir()
     for sym in SYMBOLS:
         save_cache(make_wyckoff_distribution(), cache / f"{sym}_1D.csv")
-    c, mailer = make(tmp_path, db_url, offline=True, cache_dir=str(cache))
+    c, mailer = make(tmp_path, db_url, offline=True, cache_dir=str(cache),
+                     analysis_demo_only=False)   # giới hạn số mã chỉ có nghĩa khi mở mọi mã
     return c, mailer
 
 

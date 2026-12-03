@@ -19,6 +19,8 @@ export interface SessionInfo {
   trial_enabled: boolean;
   /** Cổ phiếu, Lọc cổ phiếu, Danh mục còn "Sắp ra mắt" với tài khoản này (WYCKOFF_SOON_PAGES, không áp cho admin) */
   soon_pages?: boolean;
+  /** Phân tích cổ phiếu mở nhưng chỉ có mã DEMO với tài khoản này (WYCKOFF_ANALYSIS_DEMO_ONLY, không áp cho admin) */
+  analysis_demo_only?: boolean;
   /** Vốn ảo của tài khoản tập luyện (đồng) cho trang Bắt đầu; null khi không bật chơi thử */
   trial_capital: number | null;
   /** Phiên của tài khoản đã bật xác thực hai lớp (#78) */

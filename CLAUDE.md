@@ -30,6 +30,7 @@ python serve.py --no-llm                    # API http://127.0.0.1:8000/api/docs
 cd web && npm run dev                       # giao diện http://localhost:3000, cần serve.py đang chạy
 cd web && npm run typecheck && npm run lint && npm run build
 python scripts/sync_cache.py --no-upload    # cập nhật giá vào cache/
+python scripts/sync_demo.py --host azureuser@<ip-VM> --dry-run  # mã DEMO do server tự sinh, không đẩy file: kiểm tra phân tích, báo cáo tài chính, cờ WYCKOFF_ANALYSIS_DEMO_ONLY trong container api (docs/deploy.md#mã-demo)
 python scripts/sync_course.py --host user@server [--no-video]  # đẩy tài liệu, slide, quiz, video khóa học lên server (docs/deploy.md#khóa-học)
 python scripts/sync_fundamentals.py --dry-run  # tab Thông tin: cổ phiếu lưu hành (file Excel niêm yết), ngành và EPS (nhập tay ở config/fundamentals.csv, rồi FHSC) -> cache/fundamentals.csv, P/E theo giá cuối -> cache/pe.csv; sync_cache.py tự gọi hằng ngày; --fetch lấy ngành, EPS từ FHSC qua vnstock 6, có checkpoint, cần FHSC_API_KEY (docs/paper-trading.md#tab-thông-tin)
 python scripts/sync_financials.py --dry-run --symbols HPG,FPT -v  # #100: ba báo cáo tài chính từ FHSC (vnstock 6, cần FHSC_API_KEY) vào Postgres cho trang Phân tích cơ bản; mặc định mọi cổ phiếu trong cache/, bỏ mã tải trong 30 ngày (docs/financials.md)

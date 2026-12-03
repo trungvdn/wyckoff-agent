@@ -92,6 +92,9 @@ class Settings:
     # Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng (chỉ admin): menu ghi "Sắp ra mắt", trang chuyển về Bảng
     # giá. Mặc định bật; `WYCKOFF_SOON_PAGES=0` mở lại (test giao diện dùng các trang này)
     soon_pages: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SOON_PAGES").strip() != "0")
+    # Phân tích cổ phiếu chỉ cho mã DEMO với người dùng không phải admin khi chưa có hợp đồng nguồn dữ liệu: trang
+    # Phân tích cổ phiếu mở (không còn "Sắp ra mắt"), mã khác trả 403 `demo_only`. Mặc định bật; `0` mở mọi mã
+    analysis_demo_only: bool = field(default_factory=lambda: _auth_env("WYCKOFF_ANALYSIS_DEMO_ONLY").strip() != "0")
     # Mở bán gói dịch vụ cho người dùng thường (docs/subscription.md#mở-bán): mặc định tắt, giao diện ghi "Sắp ra mắt";
     # admin luôn dùng được đầy đủ để kiểm thử. Bật bằng WYCKOFF_SALES_OPEN=1
     sales_open: bool = field(default_factory=lambda: _auth_env("WYCKOFF_SALES_OPEN").strip() == "1")

@@ -17,7 +17,7 @@ import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { SLIDE_EASE, useSlidingIndicator } from "@/lib/useSlidingIndicator";
 import { MamolaLogo } from "@/components/common/MamolaLogo";
-import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, DEFAULT_SYMBOL, fundamentalHref, isFundamentalPage, JOURNEY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, isStocksPage, normalizeSymbol, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, symbolHref, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, CONTESTS_HREF, COURSE_HREF, DEFAULT_SYMBOL, DEMO_SYMBOL, fundamentalHref, isFundamentalPage, JOURNEY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, isStocksPage, normalizeSymbol, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PORTFOLIO_HREF, SCREENER_HREF, SIGNUP_HREF, STOCKS_HREF, symbolHref, TODAY_HREF, WATCHLIST_HREF } from "@/lib/market";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -131,6 +131,8 @@ export function Sidebar() {
   const [trial, setTrial] = useState<boolean | null>(null);
   // Phân tích cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho tài khoản này: mục xám "Sắp ra mắt", ẩn Tìm nhanh
   const [soonPages, setSoonPages] = useState(false);
+  // Phân tích cổ phiếu chỉ mở mã DEMO (chờ hợp đồng nguồn dữ liệu): mục menu mở, mã mặc định là DEMO
+  const [demoOnly, setDemoOnly] = useState(false);
   useEffect(() => {
     const ctrl = new AbortController();
     getSession(ctrl.signal).then((s) => {
@@ -139,6 +141,7 @@ export function Sidebar() {
       setIsAdmin(!s.enabled || s.role === "admin");
       setTrial(!s.authenticated && s.trial != null);
       setSoonPages(!!s.soon_pages);
+      setDemoOnly(!!s.analysis_demo_only);
     }).catch(() => {});
     return () => ctrl.abort();
   }, []);
@@ -179,7 +182,8 @@ export function Sidebar() {
   // Phân tích cổ phiếu: hai mục con cùng mã đang xem (Phân tích cơ bản /co-phieu/HPG/co-ban, mặc định của menu; Phương pháp Wyckoff /co-phieu/HPG)
   const inStocks = isStocksPage(pathname);
   const inFundamental = isFundamentalPage(pathname);
-  const stockSymbol = symbol ? normalizeSymbol(symbol) : DEFAULT_SYMBOL;
+  const stockSymbol = symbol ? normalizeSymbol(symbol) : demoOnly ? DEMO_SYMBOL : DEFAULT_SYMBOL;
+  const stocksOpen = !soonPages || demoOnly;
   const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   const nav = useRef<HTMLElement>(null);
   const pill = useSlidingIndicator(nav, "[data-nav-active]", [pathname, trial, showContests, trading, mode]);
@@ -252,7 +256,7 @@ export function Sidebar() {
         {trial ? <TrialAuthLinks className="menu-side:hidden menu-top:order-4" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
       {/* Tìm nhanh mở trang Phân tích cổ phiếu: chỉ admin khi trang này chưa mở cho người dùng */}
-      {!trial && !soonPages && <QuickSearch />}
+      {!trial && stocksOpen && <QuickSearch />}
       <div className="contents menu-side:flex menu-side:min-h-0 menu-side:flex-1 menu-side:flex-col menu-side:gap-5 menu-side:dock-collapsed:gap-2">
       <nav
         ref={nav}
@@ -361,7 +365,7 @@ export function Sidebar() {
           <span className="sm:hidden">Lọc mã</span>
           <span className="max-sm:hidden">Lọc cổ phiếu</span>
         </SoonItem>}
-        {!soonPages ? <NavItem
+        {stocksOpen ? <NavItem
           href={STOCKS_HREF}
           label="Phân tích cổ phiếu"
           active={inStocks}
@@ -374,7 +378,7 @@ export function Sidebar() {
           <span className="xl:hidden">Phân tích</span>
           <span className="max-xl:hidden">Phân tích cổ phiếu</span>
         </SoonItem>}
-        {inStocks && !soonPages && (
+        {inStocks && stocksOpen && (
           <div aria-label="Mục con Phân tích cổ phiếu" role="group" className="ml-[21px] flex flex-col gap-0.5 max-xl:hidden menu-top:hidden xl:dock-collapsed:hidden">
             <SubItem href={fundamentalHref(stockSymbol)} active={inFundamental}>Phân tích cơ bản</SubItem>
             <SubItem href={symbolHref(stockSymbol)} active={!inFundamental}>Phương pháp Wyckoff</SubItem>
