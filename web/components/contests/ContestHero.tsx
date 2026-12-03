@@ -127,6 +127,12 @@ function Roster({ c }: { c: ContestOverviewItem & { roster: ContestRosterItem[] 
 }
 
 const PODIUM: MedalKind[] = ["cup", "silver", "bronze"];
+/** Viền và nền của thẻ Top 3 theo hạng (token `medal-*` nên đúng cả nền sáng, tối); Hạng 1 nổi hơn: viền đậm hơn, bóng */
+const PODIUM_TONE = [
+  "border-medal-gold/40 from-medal-gold/10 shadow-lg ring-1 ring-medal-gold/15",
+  "border-medal-silver/30 from-medal-silver/10",
+  "border-medal-bronze/30 from-medal-bronze/10",
+];
 
 function Board({ c, board }: { c: ContestOverviewItem; board: ContestBoardPreview }) {
   const top = board.rows.slice(0, 3);
@@ -153,12 +159,14 @@ function Board({ c, board }: { c: ContestOverviewItem; board: ContestBoardPrevie
                 const medal = MEDAL_STYLE[PODIUM[i]];
                 const Icon = i === 0 ? Trophy : Medal;
                 return (
-                  <li key={r.rank} className={cx("flex min-w-0 items-center gap-3 rounded-lg border px-3 py-3", i === 0 ? "border-pos/40 bg-pos-soft/40" : "border-line bg-sunken")}>
-                    <Icon className="size-7 shrink-0" style={{ color: medal.metal }} aria-label={medal.label} />
+                  // Sắc huy chương theo hạng: vàng (Hạng 1, nổi hơn: viền đậm, bóng), bạc, đồng; nền chuyển màu nhạt dần xuống
+                  <li key={r.rank} className={cx("flex min-w-0 items-center gap-3 rounded-lg border bg-linear-to-b to-transparent px-3 py-3",
+                    PODIUM_TONE[i])}>
+                    <Icon className={cx("shrink-0", i === 0 ? "size-8" : "size-7")} style={{ color: medal.metal }} aria-label={medal.label} />
                     <div className="min-w-0">
-                      <p className="m-0 text-xs text-muted">Hạng {fmtInt(r.rank)}</p>
+                      <p className={cx("m-0 text-xs", i === 0 ? "font-semibold text-medal-gold" : "text-muted")}>Hạng {fmtInt(r.rank)}</p>
                       <p className="m-0 truncate text-sm font-semibold">{r.nickname}</p>
-                      <p className={cx("m-0 font-mono text-base font-semibold tabular-nums", roiTone(r.roi_pct))}>{fmtPct2(r.roi_pct)}</p>
+                      <p className={cx("m-0 font-mono font-semibold tabular-nums", i === 0 ? "text-lg" : "text-base", roiTone(r.roi_pct))}>{fmtPct2(r.roi_pct)}</p>
                     </div>
                   </li>
                 );
@@ -221,7 +229,8 @@ export function ContestHero({ c, data }: { c: ContestOverviewItem; data: Contest
           </div>
         )}
         <SessionWarning w={c.warning} className="relative" />
-        <div className="relative flex flex-wrap items-center justify-between gap-3">
+        {/* Chân thẻ: đường kẻ mờ tách thông số phía trên với điều kiện và nút hành động */}
+        <div className="relative flex flex-wrap items-center justify-between gap-3 border-t border-fg/10 pt-4">
           <p className="m-0 text-sm text-muted">
             {/* Thiếu phiên lúc giải sắp hết đã có thanh nhắc ở trên; đủ phiên thì không nhắc gì */}
             {c.joined

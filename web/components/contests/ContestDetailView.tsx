@@ -47,7 +47,7 @@ function Podium({ rows }: { rows: ContestRow[] }) {
         return (
           // Điện thoại: một hàng ngang (huy chương, avatar, tên, ROI); từ sm: thẻ dọc căn giữa
           <li key={r.rank} className={cx("relative flex min-w-0 items-center gap-3 overflow-hidden rounded-xl border bg-linear-to-r to-surface px-3 py-3 sm:flex-col sm:gap-1.5 sm:bg-linear-to-b sm:text-center",
-            tone.border, tone.from, order[i], i === 0 ? "shadow-lg sm:pt-8 sm:pb-7" : "sm:py-4")}>
+            tone.border, tone.from, order[i], i === 0 ? "shadow-lg sm:pt-5 sm:pb-4" : "sm:py-3")}>
             <MedalIcon medal={PODIUM_MEDAL[i]} className={i === 0 ? "size-6 sm:size-7" : "size-5"} />
             <AvatarBadge avatar={r.avatar} seed={r.nickname} size={i === 0 ? 56 : 44} className="max-sm:size-10" />
             <div className="flex min-w-0 flex-1 flex-col gap-0.5 sm:items-center sm:gap-1.5">
@@ -203,11 +203,11 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
               <table className="w-full min-w-[560px] table-fixed border-collapse text-sm">
                 <BoardHead withPrize />
                 <tbody>
-                  {d.rows.map((r) => <BoardRow key={r.rank} row={r} me={meInTop && r.rank === d.me?.rank} maxAbs={maxAbs} withPrize />)}
+                  {d.rows.map((r) => <BoardRow key={r.rank} row={r} me={meInTop && r.rank === d.me?.rank} maxAbs={maxAbs} withPrize required={d.min_active_sessions} />)}
                   {d.me && !meInTop && (
                     <>
                       {d.rows.length > 0 && <tr className="border-t border-line"><td colSpan={5} className="py-1 text-muted">…</td></tr>}
-                      <BoardRow row={d.me} me maxAbs={maxAbs} withPrize />
+                      <BoardRow row={d.me} me maxAbs={maxAbs} withPrize required={d.min_active_sessions} />
                     </>
                   )}
                 </tbody>
