@@ -46,7 +46,7 @@ from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
 from wyckoff import macro_calendar, macro_view
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
-from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, financial_view
+from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
 from wyckoff.macro import MacroStore
 from wyckoff.legal import DOC_ORDER, ConsentStore, LegalError, load_docs
 from wyckoff.payments import GatewayError, InvalidSignature, SandboxGateway, make_gateway
@@ -3698,6 +3698,8 @@ def create_app(settings: Settings | None = None,
             df = drop_incomplete_today(df)
         info = symbol_names.get(sym)
         fund = fundamentals.load_cache(settings.cache_dir).get(sym)
+        if sym == DEMO_SYMBOL:   # DEMO không có trong cache/: vốn hóa, EPS, ngành lấy từ báo cáo tổng hợp
+            fund = demo_fundamental((financial_view(financial_store.report(sym)).get("overview") or {}).get("profit_ttm"))
         out = fundamentals.stock_summary(sym, df, fund, info.name if info else "", info.exchange if info else "")
         # Tỷ lệ cho vay Margin của Đầu tư giả lập (0 = không hỗ trợ) và Room ngoại còn lại từ ảnh chụp Bước giá gần nhất
         out["margin_ratio_pct"] = paper_cfg.margin_ratio_pct if sym in paper_cfg.margin_symbols else 0.0

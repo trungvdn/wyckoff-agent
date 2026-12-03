@@ -116,7 +116,13 @@ def test_api_tom_tat_ma(tmp_path, db_url):
     assert c.get("/api/stocks/VNM/summary").status_code == 404
     assert c.get("/api/stocks/x!/summary").status_code == 422
     demo = c.get("/api/stocks/DEMO/summary").json()
-    assert demo["pe"] is None and demo["perf_3m"] is not None
+    assert demo["perf_3m"] is not None
+    # DEMO: vốn hóa, EPS 4 quý, P/E, P/B, ngành lấy từ báo cáo tổng hợp (financials.demo_fundamental)
+    assert demo["shares"] == 200_000_000 and demo["market_cap"] > 0
+    assert abs(demo["market_cap"] - demo["price"] * 1000 * 200_000_000) <= 0.01 * demo["market_cap"]
+    assert demo["eps_ttm"] > 0 and demo["eps_period"] == "Q3/2026" and demo["industry"]
+    assert abs(demo["pe"] - demo["price"] * 1000 / demo["eps_ttm"]) <= 0.01 * demo["pe"]
+    assert demo["book_value_per_share"] > 0 and demo["pb"] is not None
     # Margin: HPG thuộc rổ VN30 (50%), DEMO thì không; chưa có ảnh chụp Bước giá thì Room ngoại trống
     assert s["margin_ratio_pct"] == 50.0 and demo["margin_ratio_pct"] == 0.0
     assert s["foreign_room"] is None and s["foreign_room_pct"] is None

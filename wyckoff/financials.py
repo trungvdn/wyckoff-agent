@@ -29,6 +29,7 @@ from typing import Any, Iterable, Sequence
 
 from wyckoff.db import Database, sql_step
 from wyckoff.fmt import vn_g, vn_num
+from wyckoff.fundamentals import Fundamental
 
 STATEMENTS = ("income_statement", "balance_sheet", "cash_flow")
 SUPPORTED_TEMPLATES = ("DN",)
@@ -986,3 +987,15 @@ def demo_items() -> list[Item]:
 def demo_report() -> Report:
     return Report(DEMO_SYMBOL, "DN", "demo", datetime(2026, 11, 30, 18, 0).isoformat(timespec="seconds"),
                   tuple(demo_items()))
+
+
+DEMO_INDUSTRY = "Công nghiệp (dữ liệu tổng hợp)"
+DEMO_EPS_PERIOD = "Q3/2026"    # quý cuối của demo_items: EPS 4 quý tính đến đây
+DEMO_UPDATED = "2026-11-30"    # ngày của demo_report
+
+
+def demo_fundamental(profit_ttm: float | None) -> Fundamental:
+    """Chỉ số cơ bản tổng hợp của DEMO (tab Thông tin): vốn hóa = DEMO_SHARES × giá, EPS 4 quý = lợi nhuận sau thuế
+    cổ đông công ty mẹ 4 quý / DEMO_SHARES, ngành cố định. Cùng dạng với dòng của cache/fundamentals.csv."""
+    eps = profit_ttm / DEMO_SHARES if profit_ttm is not None else None
+    return Fundamental(DEMO_SYMBOL, DEMO_SHARES, DEMO_INDUSTRY, eps, DEMO_EPS_PERIOD, DEMO_UPDATED)
