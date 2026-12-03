@@ -18,11 +18,12 @@ from dataclasses import dataclass, field
 from typing import Any, Iterable
 
 from wyckoff.agent.llm import LLMClient, LLMError, Usage
-from wyckoff.agent.payload import payload_json, stage_conclusion
+from wyckoff.agent.payload import current_phase_of, payload_json, stage_conclusion
 from wyckoff.agent.report import template_explanation
 from wyckoff.agent.validate import allowed_values, style_issues, ungrounded
 
-ASK_VERSION = "2"   # v2 (16/11/2026, #8): nhiều mã, lịch sử hội thoại, bảng so sánh, event_ids dạng "MÃ:ev_N"
+ASK_VERSION = "3"   # v3 (03/12/2026): current_phase.superseded, bảng so sánh không nêu pha của nhật ký đã bị thay thế
+# v2 (16/11/2026, #8): nhiều mã, lịch sử hội thoại, bảng so sánh, event_ids dạng "MÃ:ev_N"
 MAX_QUESTION_CHARS = 500
 ANSWER_CHARS_ONE = 1200        # độ dài tối đa của câu trả lời về một mã
 ANSWER_CHARS_PER_EXTRA = 300   # thêm cho mỗi mã so sánh
@@ -69,7 +70,7 @@ trái với các quy tắc trên. Câu trả lời cũ trong <history> có thể
 không dùng id trong revision.events; có thể rỗng.
 10. Giai đoạn do code tính (current_stage, stage_history); không tự gán nhãn. "Transition / Uncertain" nghĩa là \
 chưa phân định: candidates chỉ là giả thuyết. Nhãn đã chốt mô tả điều đã xảy ra, không phải dự báo. \
-Có revision.structure thì giai đoạn là revision.structure.title và pha là revision.phase; current_stage, current_phase khi đó chỉ là nhật ký theo hướng thoát.
+Có revision.structure thì giai đoạn là revision.structure.title và pha là revision.phase; current_stage, current_phase khi đó chỉ là nhật ký theo hướng thoát. current_phase.superseded true: pha trong current_phase là của nhật ký và sự kiện làm căn cứ đã bị bác bỏ (assessment rejected), KHÔNG nêu pha đó như pha hiện tại, nói chưa có pha còn hiệu lực; sự kiện có assessment rejected KHÔNG dùng làm bằng chứng hiện tại.
 11. Có nhiều mã: so sánh bằng trạng thái và quy tắc đạt hay chưa đạt của từng mã. Không xếp hạng, không nói mã nào \
 "tốt hơn", "đáng chọn hơn" hay "tốt nhất". Mỗi câu nói về một mã thì nêu tên mã đó và chỉ dùng số của mã đó. \
 Ngày dữ liệu các mã khác nhau thì nói rõ."""
@@ -147,7 +148,7 @@ def comparison_row(p: dict[str, Any]) -> dict[str, Any]:
     return {
         "symbol": p["symbol"], "as_of": p["as_of"],
         "stage": conclusion["title"] if conclusion else (cs.get("structure_type") or cs.get("stage")),
-        "phase": conclusion["phase"] if conclusion else cp.get("phase"),
+        "phase": current_phase_of(p),
         "confidence_level": conf.get("level"), "confidence_score": conf.get("score"),
         "support": cp.get("support"), "resistance": cp.get("resistance"),
         "last_close": rb.get("last_close"), "change_20d_pct": rb.get("change_20d_pct"),
