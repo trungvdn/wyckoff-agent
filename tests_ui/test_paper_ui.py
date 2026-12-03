@@ -166,7 +166,7 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     expect(metrics).to_contain_text("KLTB 20 phiên")
     for label in ("Đóng cửa", "KL phiên", "GT phiên"):                    # không có realtime: số cuối phiên từ nến ngày
         expect(metrics.locator("dt", has_text=label)).to_have_count(1)
-    expect(metrics.locator("dt", has_text="P/E").locator("xpath=following-sibling::dd")).to_have_text("—")   # DEMO không có EPS
+    expect(metrics.locator("dt", has_text="P/E").locator("xpath=following-sibling::dd")).to_have_text(re.compile(r"^\d+,\d{2}$"))   # DEMO có EPS tổng hợp
     expect(metrics.locator("dt", has_text="Hiệu suất").locator("xpath=following-sibling::dd")).to_contain_text("%")
     expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
     atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
