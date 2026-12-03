@@ -1,0 +1,1 @@
+Phân tích kỹ thuật truyền thống cũng đi đúng lối đó. Nhận diện mô hình, dự đoán giá, rồi thực hiện giao dịch. Thấy hai đáy thì đoán giá tăng, thấy vai đầu vai thì đoán giá giảm.

@@ -1,0 +1,1 @@
+Độ tin cậy không đồng nghĩa với xác suất chính xác. Muốn dùng con số xác suất thật, phải kiểm định trên dữ liệu lịch sử.

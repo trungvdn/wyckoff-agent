@@ -1,0 +1,192 @@
+[
+ {
+  "text": "Phân",
+  "startMs": 0,
+  "endMs": 200
+ },
+ {
+  "text": "tích",
+  "startMs": 200,
+  "endMs": 400
+ },
+ {
+  "text": "kỹ",
+  "startMs": 400,
+  "endMs": 600
+ },
+ {
+  "text": "thuật",
+  "startMs": 600,
+  "endMs": 800
+ },
+ {
+  "text": "truyền",
+  "startMs": 800,
+  "endMs": 1000
+ },
+ {
+  "text": "thống",
+  "startMs": 1000,
+  "endMs": 1200
+ },
+ {
+  "text": "cũng",
+  "startMs": 1200,
+  "endMs": 1401
+ },
+ {
+  "text": "đi",
+  "startMs": 1401,
+  "endMs": 1601
+ },
+ {
+  "text": "đúng",
+  "startMs": 1601,
+  "endMs": 1801
+ },
+ {
+  "text": "lối",
+  "startMs": 1801,
+  "endMs": 2001
+ },
+ {
+  "text": "đó.",
+  "startMs": 2001,
+  "endMs": 2201
+ },
+ {
+  "text": "Nhận",
+  "startMs": 2792,
+  "endMs": 2981
+ },
+ {
+  "text": "diện",
+  "startMs": 2981,
+  "endMs": 3169
+ },
+ {
+  "text": "mô",
+  "startMs": 3169,
+  "endMs": 3357
+ },
+ {
+  "text": "hình,",
+  "startMs": 3357,
+  "endMs": 3546
+ },
+ {
+  "text": "dự",
+  "startMs": 3793,
+  "endMs": 3992
+ },
+ {
+  "text": "đoán",
+  "startMs": 3992,
+  "endMs": 4190
+ },
+ {
+  "text": "giá,",
+  "startMs": 4190,
+  "endMs": 4389
+ },
+ {
+  "text": "rồi",
+  "startMs": 4389,
+  "endMs": 4588
+ },
+ {
+  "text": "thực",
+  "startMs": 4588,
+  "endMs": 4786
+ },
+ {
+  "text": "hiện",
+  "startMs": 4786,
+  "endMs": 4985
+ },
+ {
+  "text": "giao",
+  "startMs": 4985,
+  "endMs": 5184
+ },
+ {
+  "text": "dịch.",
+  "startMs": 5184,
+  "endMs": 5382
+ },
+ {
+  "text": "Thấy",
+  "startMs": 6001,
+  "endMs": 6223
+ },
+ {
+  "text": "hai",
+  "startMs": 6223,
+  "endMs": 6444
+ },
+ {
+  "text": "đáy",
+  "startMs": 6444,
+  "endMs": 6666
+ },
+ {
+  "text": "thì",
+  "startMs": 6861,
+  "endMs": 7032
+ },
+ {
+  "text": "đoán",
+  "startMs": 7032,
+  "endMs": 7202
+ },
+ {
+  "text": "giá",
+  "startMs": 7202,
+  "endMs": 7373
+ },
+ {
+  "text": "tăng,",
+  "startMs": 7373,
+  "endMs": 7543
+ },
+ {
+  "text": "thấy",
+  "startMs": 7977,
+  "endMs": 8195
+ },
+ {
+  "text": "vai",
+  "startMs": 8195,
+  "endMs": 8412
+ },
+ {
+  "text": "đầu",
+  "startMs": 8412,
+  "endMs": 8629
+ },
+ {
+  "text": "vai",
+  "startMs": 8629,
+  "endMs": 8846
+ },
+ {
+  "text": "thì",
+  "startMs": 9110,
+  "endMs": 9314
+ },
+ {
+  "text": "đoán",
+  "startMs": 9314,
+  "endMs": 9519
+ },
+ {
+  "text": "giá",
+  "startMs": 9519,
+  "endMs": 9723
+ },
+ {
+  "text": "giảm.",
+  "startMs": 9723,
+  "endMs": 9928
+ }
+]

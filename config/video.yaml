@@ -1,0 +1,28 @@
+# Tham số dựng video bài học bằng Remotion (scripts/dung_video.py, skill /dung-video).
+# Mặc định giữ đúng cách dựng hiện tại; ghi đè từng lần chạy bằng tham số dòng lệnh, ví dụ
+#   python scripts/dung_video.py wyckoff 2-1 --giong Puck --phong-cach sang --doc --nhat-ky
+# Tài liệu: docs/course.md#tham-số-dựng-video
+
+giong:
+  ten: Zephyr                 # giọng Gemini TTS
+  model: gemini-3.8-flash-tts
+  toc_do: 1.0                 # 1,0 là tốc độ đọc gốc
+  giong_mau: remotion/scripts/wyckoff/giong-mau.mp3  # chọn bản đọc gần giọng mẫu nhất (bỏ trống: không so); bản chép từ bài 1.1 cảnh 7 bản đầu
+  so_ban: 3                   # số bản đọc cả bài để chọn
+  phat_am: remotion/scripts/wyckoff/phat-am.txt       # bảng phát âm thuật ngữ (bỏ trống: không dùng)
+  doc_lai: khi-doi-loi        # khi-doi-loi: chỉ đọc lại khi lời đọc, giọng hoặc bảng phát âm đổi; luon; khong
+
+phong_cach:
+  ten: toi-luoi               # toi-luoi (nền tối lưới chấm), sang (nền sáng), toi-gian (nền tối trơn, phụ đề cả câu)
+  phu_de: mac-dinh            # mac-dinh (theo phong cách), chay-theo-tu, ca-cau, tat
+  logo: theo-bai              # theo-bai, bat, tat
+  minh_hoa: tu-dong           # tu-dong (giữ biểu đồ đã soạn), tat (bỏ nửa minh họa, nội dung chiếm cả vùng)
+
+xuat:
+  ngang: true                 # video 16:9
+  doc: false                  # thêm bản dọc 9:16 cho mạng xã hội
+  xuat_web: true              # đưa bản ngang vào tab Video (data/course/video/)
+
+cau_hoi_cuoi: tu-dong         # tu-dong: chỉ bài giải thích khái niệm kỹ thuật phức tạp; co; khong (kiểm tra kịch bản, không tự sửa)
+kiem_tra: true                # đo âm lượng, cuối cảnh im, chụp lưới khung cuối các cảnh vào output/video-check/
+nhat_ky: false                # ghi thời gian, token Gemini từng bước vào docs/course.md

@@ -1,0 +1,2 @@
+# Cách đọc thuật ngữ cho Gemini TTS của khóa Phương pháp Wyckoff (chỉ áp vào lời đọc, phụ đề giữ chữ gốc): chữ viết => cách đọc
+SOS => Ét Ô Ét

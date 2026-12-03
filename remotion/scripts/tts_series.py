@@ -64,9 +64,10 @@ def synthesize_retry(text: str, voice: str, model: str) -> bytes:
         try:
             return tts_gemini.synthesize(text, voice, model)
         except Exception as exc:  # google.genai.errors.ClientError
-            if "429" not in str(exc):
+            if "429" not in str(exc) and "503" not in str(exc):
                 raise
-            print("  hết lượt trong phút (429), chờ 25 giây")
+            # 429: hết lượt trong phút; 503: model đang quá tải, thường hết sau ít phút
+            print(f"  Gemini {'429 hết lượt trong phút' if '429' in str(exc) else '503 quá tải'}, chờ 25 giây")
             time.sleep(25)
 
 

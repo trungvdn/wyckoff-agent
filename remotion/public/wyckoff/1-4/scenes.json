@@ -1,0 +1,49 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-4",
+ "title": "Phía sau giá: cung cầu và dòng vốn lớn",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Đi ngang cả năm"
+  },
+  {
+   "id": "scene2",
+   "title": "Hai cách nhìn giá"
+  },
+  {
+   "id": "scene3",
+   "title": "Chuỗi phía sau giá"
+  },
+  {
+   "id": "scene4",
+   "title": "Tăng mạnh chưa chắc khỏe"
+  },
+  {
+   "id": "scene5",
+   "title": "Đi ngang chưa chắc yếu"
+  },
+  {
+   "id": "scene6",
+   "title": "Ai đứng sau"
+  },
+  {
+   "id": "scene7",
+   "title": "Composite Man"
+  },
+  {
+   "id": "scene8",
+   "title": "Câu hỏi về dòng vốn"
+  },
+  {
+   "id": "scene9",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene10",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

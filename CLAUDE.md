@@ -51,6 +51,7 @@ python scripts/contest.py rank --dry-run    # #86: giải đấu (list, create, 
 python scripts/ceremony_demo.py --people 30 --dry-run  # #86: lễ trao giải thử với người tham gia ngẫu nhiên, chỉ Postgres trên máy này; --xoa dọn (docs/contests.md#lễ-thử)
 python scripts/forward_test_ready.py --no-update  # chỉ in vị thế giả định đang đạt tiêu chí Chốt lãi / Chốt lỗ của trang Giả lập mua bán (#60), không ghi, không có lịch
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
+python scripts/dung_video.py wyckoff 1-4 --dry-run   # dựng video cảnh Remotion cả chuỗi (giọng, render, kiểm tra, tab Video) theo config/video.yaml; --giong, --phong-cach toi-luoi|sang|toi-gian, --doc, --nhat-ky... (docs/course.md#tham-số-dựng-video)
 python scripts/nhap_mon_video.py 1-1 --dry-run  # video khóa Nhập môn dựng bằng Remotion (composition NhapMon-1-1, khổ ngang) vào tab Video (docs/course.md#video-khóa-nhập-môn)
 python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và lời giảng, cần web đang chạy (docs/course.md#video)
 python scripts/build_video.py --say "Sau SC là AR." --out output/thu.mp3  # nghe thử một câu; --lexicon đọc theo config/pronunciation.yaml (#56, mặc định không dùng)

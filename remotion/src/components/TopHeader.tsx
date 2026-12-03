@@ -1,7 +1,7 @@
 import React from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { useLayout } from "../lib/layout";
-import { COLORS, FONT_FAMILY, Tone, toneColor } from "../theme";
+import { COLORS, FONT_FAMILY, Tone, toneColor, STYLE } from "../theme";
 
 type Props = {
   /** Dòng phụ chữ hoa nhỏ phía trên. */
@@ -69,7 +69,7 @@ export const TopHeader: React.FC<Props> = ({ kicker, title, highlightTone = "acc
           opacity: interpolate(titleIn, [0, 0.4], [0, 1], { extrapolateRight: "clamp" }),
           transformOrigin: header.align === "left" ? "left center" : "center",
           transform: `scale(${interpolate(titleIn, [0, 1], [0.85, 1])}) translateY(${interpolate(titleIn, [0, 1], [40, 0])}px)`,
-          textShadow: "0 8px 30px rgba(0, 0, 0, 0.6)",
+          textShadow: STYLE.light ? "none" : "0 8px 30px rgba(0, 0, 0, 0.6)",
         }}
       >
         {parts.map((part, i) =>

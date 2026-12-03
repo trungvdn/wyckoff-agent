@@ -10,9 +10,9 @@ import {
   useCurrentFrame,
   useVideoConfig,
 } from "remotion";
-import { MamolaLogo } from "../components/MamolaLogo";
+import { MamolaLogo, mamolaLogoWidth } from "../components/MamolaLogo";
 import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
-import { COLORS, FONT_FAMILY } from "../theme";
+import { COLORS, FONT_FAMILY, STYLE } from "../theme";
 import { WordTiming } from "./captions";
 import { LayoutProvider, VERTICAL_LAYOUT, WIDE_LAYOUT, useLayout } from "./layout";
 
@@ -107,8 +107,10 @@ type LessonVideoProps = LessonProps & {
   brand?: boolean;
 };
 
-export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical, brand = false }) => {
+export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical, brand: brandIn = false }) => {
   const { fps } = useVideoConfig();
+  // Tham số `logo` lúc render ghi đè lựa chọn của từng bài
+  const brand = STYLE.logo ?? brandIn;
   let start = 0;
   return (
     <LayoutProvider value={vertical ? VERTICAL_LAYOUT : WIDE_LAYOUT}>
@@ -139,12 +141,23 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
 
 /** Vị trí logo Mamola: góc trên bên trái, cao 38px (3,5% của 1080). */
 const BRAND_CORNER = { top: 36, left: 48, height: 38 } as const;
-/** Khổ ngang có logo: dòng badge bắt đầu sau logo (rộng khoảng 4,4 lần chiều cao) và một khoảng cách. */
-const BADGE_AFTER_LOGO = BRAND_CORNER.left + Math.round(BRAND_CORNER.height * 4.4) + 24;
+/** Khổ ngang có logo: dòng badge bắt đầu sau logo và một khoảng cách. */
+const BADGE_AFTER_LOGO = BRAND_CORNER.left + mamolaLogoWidth(BRAND_CORNER.height) + 24;
 
 /** Logo cố định ở mọi cảnh, trên cùng lớp hình, không chặn thao tác (video chỉ để xem). */
 const BrandCorner: React.FC = () => (
-  <div style={{ position: "absolute", top: BRAND_CORNER.top, left: BRAND_CORNER.left, opacity: 0.92, zIndex: 50, pointerEvents: "none" }}>
+  <div
+    style={{
+      position: "absolute",
+      top: BRAND_CORNER.top,
+      left: BRAND_CORNER.left,
+      opacity: 0.92,
+      zIndex: 50,
+      pointerEvents: "none",
+      // Chữ "ola" của logo màu trắng: nền sáng thì đặt logo trên viên tối
+      ...(STYLE.light ? { background: "#0B0C10", borderRadius: 14, padding: "6px 14px", margin: "-6px -14px" } : {}),
+    }}
+  >
     <MamolaLogo height={BRAND_CORNER.height} />
   </div>
 );

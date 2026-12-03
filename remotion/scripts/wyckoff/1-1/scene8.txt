@@ -1,0 +1,1 @@
+Quy trình này cũng là nền tảng của Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff, nằm trong trang Phân tích cổ phiếu. Hệ thống giúp đọc thị trường, đánh giá các kịch bản và hỗ trợ quyết định phân bổ vốn.

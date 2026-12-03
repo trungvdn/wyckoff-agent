@@ -1,7 +1,7 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import { useLayout } from "../lib/layout";
-import { COLORS } from "../theme";
+import { COLORS, STYLE } from "../theme";
 
 type Props = {
   /** Màu ánh sáng tỏa phía sau thẻ chính. */
@@ -21,21 +21,21 @@ export const DarkGridBackground: React.FC<Props> = ({ glowColor = COLORS.accent,
 
   return (
     <AbsoluteFill style={{ backgroundColor: COLORS.background }}>
-      <AbsoluteFill
+      {STYLE.grid ? <AbsoluteFill
         style={{
           backgroundImage: `radial-gradient(${COLORS.dot} 2px, transparent 2.6px)`,
           backgroundSize: "36px 36px",
           backgroundPosition: `0 ${drift}px`,
         }}
-      />
-      <AbsoluteFill
+      /> : null}
+      {STYLE.glow ? <AbsoluteFill
         style={{
           background: `radial-gradient(ellipse ${glow.w}% ${glow.h}% at ${glow.x}% ${y}%, ${hexToRgba(glowColor, breathe)}, transparent 70%)`,
         }}
-      />
+      /> : null}
       <AbsoluteFill
         style={{
-          background: "radial-gradient(ellipse 120% 80% at 50% 50%, transparent 55%, rgba(0, 0, 0, 0.55) 100%)",
+          background: `radial-gradient(ellipse 120% 80% at 50% 50%, transparent 55%, ${STYLE.light ? "rgba(15, 23, 42, 0.08)" : "rgba(0, 0, 0, 0.55)"} 100%)`,
         }}
       />
     </AbsoluteFill>
