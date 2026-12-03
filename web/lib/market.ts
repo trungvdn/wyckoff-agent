@@ -92,10 +92,13 @@ export function practiceHref(symbol: string, tab: string, chart: string, lessonI
   return `${fundamentalHref(symbol)}?${q}`;
 }
 export const SCREENER_HREF = "/loc-co-phieu";
-/** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá. */
-export function isSoonPage(pathname: string): boolean {
-  return [STOCKS_HREF, SCREENER_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
+/** Trang chưa mở cho người dùng (chỉ admin vào được): menu xám, hơ vào hiện "Sắp ra mắt", proxy chuyển về Bảng giá.
+ *  `demoOnly` (phiên báo `analysis_demo_only`): Phân tích cổ phiếu đã mở, chỉ cho mã DEMO, nên không còn là trang khóa. */
+export function isSoonPage(pathname: string, demoOnly = false): boolean {
+  return [...(demoOnly ? [] : [STOCKS_HREF]), SCREENER_HREF, PORTFOLIO_HREF].some((href) => pathname === href || pathname.startsWith(`${href}/`));
 }
+/** Mã dữ liệu tổng hợp, xem được khi Phân tích cổ phiếu chỉ mở mã DEMO (chờ hợp đồng nguồn dữ liệu). */
+export const DEMO_SYMBOL = "DEMO";
 export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)

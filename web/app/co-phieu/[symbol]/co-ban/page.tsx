@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { Suspense } from "react";
+import { DemoOnlyPanel } from "@/components/dashboard/DemoOnlyPanel";
 import { FundamentalView } from "@/components/dashboard/FundamentalView";
-import { SYMBOL_RE, fundamentalHref, normalizeSymbol } from "@/lib/market";
+import { getSession } from "@/lib/api";
+import { DEMO_SYMBOL, SYMBOL_RE, fundamentalHref, normalizeSymbol } from "@/lib/market";
 
 type Props = { params: Promise<{ symbol: string }> };
 
@@ -19,6 +21,11 @@ export default async function FundamentalPage({ params }: Props) {
   const symbol = normalizeSymbol(raw);
   if (!SYMBOL_RE.test(symbol)) notFound();
   if (raw !== symbol) redirect(fundamentalHref(symbol));
+  // Chỉ mở mã DEMO (WYCKOFF_ANALYSIS_DEMO_ONLY): API cũng trả 403 `demo_only`, ở đây báo luôn thay vì vẽ trang rỗng
+  if (symbol !== DEMO_SYMBOL) {
+    const session = await getSession().catch(() => null);
+    if (session?.analysis_demo_only) return <DemoOnlyPanel symbol={symbol} demoHref={fundamentalHref(DEMO_SYMBOL)} />;
+  }
   // useSearchParams (?muc=) trong FundamentalView cần khung Suspense
   return <Suspense><FundamentalView symbol={symbol} /></Suspense>;
 }

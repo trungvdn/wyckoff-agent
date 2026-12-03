@@ -196,6 +196,7 @@ def server_env(db_url: str, dnse_url: str, tmp_path_factory: pytest.TempPathFact
         "WYCKOFF_SECRETS_DIR": str(tmp / "no-secrets"),
         "WYCKOFF_DEFAULT_SYMBOL": "DEMO",
         "WYCKOFF_SOON_PAGES": "0",                         # tài khoản thử dùng Danh mục, Cổ phiếu, Lọc cổ phiếu
+        "WYCKOFF_ANALYSIS_DEMO_ONLY": "0",                 # tài khoản thử xem mọi mã ở Phân tích cổ phiếu
         "WYCKOFF_PAYMENT_GATEWAY": "sandbox",
         "WYCKOFF_SIGNUP": "invite",
         "WYCKOFF_SALES_OPEN": "1",                        # bán gói mở: các test thẻ Cần gói dịch vụ, Xem các gói (#96)

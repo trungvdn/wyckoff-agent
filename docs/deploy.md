@@ -101,6 +101,19 @@ Lệnh này chạy tuần tự mọi mã trong `cache/`; `--symbols HPG,FPT` ch�
 
 Các job sau phiên trên máy cá nhân: quét thị trường 15:15 ([screener.md](screener.md#chạy-tự-động)), cảnh báo Telegram 15:30 ([alerts.md](alerts.md#chạy-tự-động-trên-windows)), đồng bộ lên VPS sau đó. Mỗi job tự tải giá phần mình cần nên không phụ thuộc thứ tự. Lượt quét trên máy cá nhân ghi vào database của máy đó; VM Azure tự quét lúc 16:15 trên giá vừa đồng bộ ([screener.md](screener.md#trên-vm-azure)).
 
+## Mã DEMO
+
+Chưa có hợp đồng nguồn dữ liệu nên người dùng thường chỉ xem được mã `DEMO` ở Phân tích cổ phiếu (`WYCKOFF_ANALYSIS_DEMO_ONLY`, mặc định bật, admin không giới hạn). Mở mọi mã: đặt `WYCKOFF_ANALYSIS_DEMO_ONLY=0` trong `.env` trên VM rồi `docker compose -f docker-compose.azure.yml up -d`. Mở mã khác thì API trả 403 `demo_only` và trang hiện "Đang đàm phán nguồn dữ liệu, vui lòng thử lại sau!". Chi tiết giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-tài-khoản).
+
+Server tự sinh dữ liệu DEMO (giá từ `wyckoff/synthetic.py`, báo cáo tài chính từ `demo_report`), không đọc CSV trong `cache/`, nên không có file nào phải đẩy. Sau khi deploy, kiểm tra bản code trên VM dựng được DEMO:
+
+```bash
+python scripts/sync_demo.py --host azureuser@<ip-VM> --dry-run   # in lệnh sẽ chạy
+python scripts/sync_demo.py --host azureuser@<ip-VM>
+```
+
+Script ssh vào VM, chạy `python scripts/sync_demo.py --local` trong container `api` (`docker compose -f docker-compose.azure.yml exec -T api`), in số nến, ngày nến cuối, số sự kiện, pha hiện tại, báo cáo tài chính và cờ `WYCKOFF_ANALYSIS_DEMO_ONLY` đang áp dụng. Lỗi phần nào thì mã thoát 1. `--remote-dir`, `--compose`, `--service` đổi thư mục code, file compose, service khi khác mặc định.
+
 ## Khóa học
 
 Tài liệu (`docs/wyckoff/chapter-*.md`) và slide, quiz, bài tập, video (`data/course/`) không commit, nên trang `/khoa-hoc` trên server chỉ có nội dung khi bạn đẩy lên từ máy cá nhân:

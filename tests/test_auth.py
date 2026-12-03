@@ -143,7 +143,7 @@ def test_api_open_when_auth_disabled(tmp_path, db_url):
     assert c.get("/api/portfolio").status_code == 200
     assert c.get("/api/auth/session").json() == {"enabled": False, "authenticated": True, "username": None, "email": None,
                                                  "role": None, "signup": "off", "consent_pending": False,
-                                                     "mfa": False, "mfa_setup_required": False, "trial": None, "trial_enabled": False, "soon_pages": False,
+                                                     "mfa": False, "mfa_setup_required": False, "trial": None, "trial_enabled": False, "soon_pages": False, "analysis_demo_only": False,
                                                      "google": False, "has_password": False,
                                                      "trial_capital": None}
     assert login(c).status_code == 409
@@ -175,7 +175,7 @@ def test_public_paths(client):
                                                       "email": None, "role": None, "signup": "invite",
                                                       "consent_pending": False, "mfa": False, "mfa_setup_required": False, "trial": None,
                                                       "google": False, "has_password": False,
-                                                      "trial_enabled": False, "soon_pages": False, "trial_capital": None}
+                                                      "trial_enabled": False, "soon_pages": False, "analysis_demo_only": False, "trial_capital": None}
     assert client.get("/api/legal").status_code == 200 and client.get("/api/legal/mien-tru").status_code == 200
     assert client.post("/api/auth/logout").status_code == 204
     # Thẻ chia sẻ (#86): công khai theo tiền tố, token lạ trả 404 thay vì 401
@@ -188,7 +188,7 @@ def test_login_sets_cookie_and_unlocks(client):
     r = login(client)
     assert r.status_code == 200 and r.json() == {"enabled": True, "authenticated": True, "username": USER, "email": None,
                                                  "role": "admin", "signup": "invite", "consent_pending": True, "mfa": False,
-                                                 "mfa_setup_required": False, "trial": None, "trial_enabled": False, "soon_pages": False, "trial_capital": None,
+                                                 "mfa_setup_required": False, "trial": None, "trial_enabled": False, "soon_pages": False, "analysis_demo_only": False, "trial_capital": None,
                                                  "google": False, "has_password": True}
     cookie = r.headers["set-cookie"]
     assert cookie.startswith(f"{COOKIE_NAME}=") and "HttpOnly" in cookie and "SameSite=lax" in cookie

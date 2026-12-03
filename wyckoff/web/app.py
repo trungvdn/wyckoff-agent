@@ -531,6 +531,10 @@ class SymbolRuleSets(BaseModel):
     set_ids: list[int] = Field(default_factory=list, max_length=MAX_RULE_SETS)
 
 
+# Phân tích cổ phiếu chỉ mở mã DEMO (`Settings.analysis_demo_only`): câu báo cho mã khác, giao diện hiện nguyên văn
+DEMO_ONLY_MESSAGE = "Đang đàm phán nguồn dữ liệu, vui lòng thử lại sau!"
+
+
 class CodedError(Exception):
     """Lỗi có mã máy đọc được: trả `{detail, code}` để giao diện xử lý riêng (chưa xác minh email, link hết hạn...)."""
 
@@ -729,6 +733,15 @@ def create_app(settings: Settings | None = None,
         except ViewLimitReached as exc:
             raise CodedError(403, access.view_limit_message(user, exc.viewed, plans), "view_limit") from exc
 
+    def demo_only(user: str | None = None) -> bool:
+        """Phân tích cổ phiếu chỉ cho mã DEMO với tài khoản này (`WYCKOFF_ANALYSIS_DEMO_ONLY`, admin được miễn)."""
+        return bool(auth.enabled and settings.analysis_demo_only and not is_admin(user or current_user()))
+
+    def require_demo(symbols: list[str]) -> None:
+        """Mã khác DEMO (kể cả chỉ số) trả 403 `demo_only` khi chỉ mở mã DEMO; gọi trước khi phân tích, không tốn công."""
+        if any(s != DEMO_SYMBOL for s in symbols) and demo_only():
+            raise CodedError(403, DEMO_ONLY_MESSAGE, "demo_only")
+
     def access_view(user: str) -> dict[str, Any]:
         """Quyền của người dùng kèm các mã đã xem phân tích hôm nay (`analysis_today`)."""
         return {**access.view(user), "analysis_today": analysis_today(user)}
@@ -866,6 +879,8 @@ def create_app(settings: Settings | None = None,
                 "trial_enabled": auth.enabled and settings.trial_enabled,
                 # Cổ phiếu, Lọc cổ phiếu, Danh mục còn "Sắp ra mắt" với tài khoản này (giao diện khóa menu và trang)
                 "soon_pages": bool(auth.enabled and settings.soon_pages and account and account.role != "admin"),
+                # Phân tích cổ phiếu mở nhưng chỉ có mã DEMO (chờ hợp đồng nguồn dữ liệu); admin không bị giới hạn
+                "analysis_demo_only": bool(auth.enabled and settings.analysis_demo_only and account and account.role != "admin"),
                 # Vốn ảo cho trang Bắt đầu (#88); paper_cfg khai báo ở phần Đầu tư giả lập bên dưới
                 "trial_capital": paper_cfg.capital_vnd if auth.enabled and settings.trial_enabled else None,
                 "username": account.login if account else None,
@@ -3636,6 +3651,7 @@ def create_app(settings: Settings | None = None,
     @app.get("/api/analysis/{symbol}")
     def analysis(symbol: str, tf: str = Query("1D"), refresh: bool = False) -> dict[str, Any]:
         s, t = _symbol(symbol), _tf(tf)
+        require_demo([s])
         view = store.get(s, t, refresh=refresh).view   # mã không có dữ liệu: báo lỗi trước, không tính lượt xem
         claim_analysis([s])
         return view
@@ -3644,6 +3660,7 @@ def create_app(settings: Settings | None = None,
     def explanation(symbol: str, tf: str = Query("1D")) -> dict[str, Any]:
         user = current_user()
         s, t = _symbol(symbol), _tf(tf)
+        require_demo([s])
         store.get(s, t)
         claim_analysis([s])   # trước khi gọi LLM
         return store.explanation(s, t, blocked=budget_blocked,
@@ -3705,6 +3722,7 @@ def create_app(settings: Settings | None = None,
         """Trang Phân tích cơ bản: ba báo cáo tài chính 8 quý (`period=quarter`) hoặc 5 năm (`period=year`) và số đo
         trực quan do `financial_view` tính. Mã chưa có báo cáo trả `available: false`."""
         sym = _symbol(symbol)
+        require_demo([sym])
         if period not in ("quarter", "year"):
             raise HTTPException(422, "period phải là quarter hoặc year.")
         return financial_view(financial_store.report(sym), annual=period == "year")
@@ -3712,9 +3730,11 @@ def create_app(settings: Settings | None = None,
     @app.post("/api/ask")
     def ask(body: AskBody) -> dict[str, Any]:
         page, tf = _symbol(body.symbol), _tf(body.timeframe)
+        require_demo([page])
         e = store.get(page, tf)
         history = [Turn(t.question, t.answer) for t in body.history][-MAX_HISTORY:]
         symbols, dropped = find_symbols(page, body.question, history, known_symbols())
+        require_demo(symbols)   # câu hỏi nhắc mã khác để so sánh
         payloads = {page: e.payload}
         for sym in symbols[1:]:
             try:
