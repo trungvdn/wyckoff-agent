@@ -29,4 +29,5 @@ export const SHARE_COLORS = {
   pos: "#2DD4BF",       // --color-pos
   neg: "#F87171",       // --color-neg
   event: "#F5B841",     // --color-event
+  gold: "#F5C04A",      // --color-medal-gold: huy hiệu hạng trên thẻ
 } as const;

@@ -102,13 +102,14 @@ function PrizeCell({ prize }: { prize: ContestRowPrize | null | undefined }) {
 }
 
 /** Một dòng bảng xếp hạng. `maxAbs`: |ROI| lớn nhất của bảng, vẽ thanh mờ sau số ROI theo tỷ lệ; `withPrize`: thêm cột
- *  Giải thưởng (trang chi tiết). */
-export function BoardRow({ row, me, maxAbs, withPrize }: { row: BoardLine; me?: boolean; maxAbs?: number; withPrize?: boolean }) {
+ *  Giải thưởng (trang chi tiết); `required`: số phiên có lệnh tối thiểu, có thì cột phiên hiện dạng tiến độ X/N. */
+export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardLine; me?: boolean; maxAbs?: number; withPrize?: boolean; required?: number }) {
   const bar = maxAbs ? Math.min(100, (Math.abs(row.roi_pct) / maxAbs) * 100) : 0;
   return (
-    // Dòng của mình: nền xanh mờ, viền trái nổi bật (ở ô đầu vì bảng gộp viền), chữ đậm, nhãn "Bạn"
+    // Dòng của mình: nền xanh mờ, vạch trái nổi bật (bóng trong ở ô đầu, không chiếm bề rộng nên số hạng vẫn thẳng cột
+    // với tiêu đề), chữ đậm, nhãn "Bạn"
     <tr className={cx("border-t border-line", me && "bg-pos/10 font-semibold")} aria-current={me ? "true" : undefined}>
-      <td className={cx("py-2 pr-3 font-mono tabular-nums", me && "border-l-4 border-l-pos pl-2")}>{fmtInt(row.rank)}</td>
+      <td className={cx("py-2 pr-3 pl-2 font-mono tabular-nums", me && "shadow-[inset_4px_0_0_var(--color-pos)]")}>{fmtInt(row.rank)}</td>
       <td className={cx("py-2 pr-3 break-all", me ? "font-semibold" : "font-medium")}>
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {row.nickname}
@@ -124,12 +125,25 @@ export function BoardRow({ row, me, maxAbs, withPrize }: { row: BoardLine; me?: 
         <span className="relative inline-flex w-full justify-end">
           {bar > 0 && <span className={cx("absolute inset-y-[-2px] right-0 rounded-sm", row.roi_pct > 0 ? "bg-pos/15" : "bg-neg/15")}
             style={{ width: `${bar}%` }} aria-hidden="true" />}
-          <span className={cx("relative px-1 font-mono tabular-nums", roiTone(row.roi_pct))}>{fmtPct2(row.roi_pct)}</span>
+          {/* Chỉ đệm trái: mép phải của số trùng mép phải tiêu đề cột */}
+          <span className={cx("relative pl-1 font-mono tabular-nums", roiTone(row.roi_pct))}>{fmtPct2(row.roi_pct)}</span>
         </span>
       </td>
-      <td className={cx("py-2 text-right", withPrize && "pr-6")}>
-        <span className="font-mono tabular-nums">{fmtInt(row.active_sessions)}</span>
-        {!row.eligible_sessions && <span className="ml-1.5 rounded-md bg-event-soft px-1.5 py-0.5 text-[11px] whitespace-nowrap text-event max-sm:block max-sm:mt-0.5 max-sm:w-fit max-sm:ml-auto">Chưa đủ ĐK</span>}
+      <td className={cx("py-2 text-right", withPrize && "pr-8")}>
+        {required != null ? (
+          // Dạng tiến độ X/N đứng trước nhãn; ô nhãn giữ chỗ (ẩn khi đã đủ) nên số các dòng vẫn thẳng cột. Điện thoại: nhãn dưới số
+          <span className="inline-flex items-center justify-end gap-1.5 max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
+            <span className="font-mono tabular-nums">{fmtInt(row.active_sessions)}/{fmtInt(required)}</span>
+            <span aria-hidden={row.eligible_sessions || undefined}
+              className={cx("rounded-md bg-event-soft px-1.5 py-0.5 text-[11px] whitespace-nowrap text-event", row.eligible_sessions && "invisible max-sm:hidden")}>Chưa đủ ĐK</span>
+          </span>
+        ) : (
+          // Nhãn Chưa đủ ĐK đứng trước số (điện thoại: dưới số) để số phiên luôn sát mép phải, thẳng cột
+          <span className="inline-flex items-center justify-end gap-1.5 max-sm:flex-col-reverse max-sm:items-end max-sm:gap-0.5">
+            {!row.eligible_sessions && <span className="rounded-md bg-event-soft px-1.5 py-0.5 text-[11px] whitespace-nowrap text-event">Chưa đủ ĐK</span>}
+            <span className="font-mono tabular-nums">{fmtInt(row.active_sessions)}</span>
+          </span>
+        )}
       </td>
       {withPrize && <td className="py-2"><PrizeCell prize={row.prize} /></td>}
     </tr>
@@ -141,14 +155,14 @@ export function BoardHead({ withPrize }: { withPrize?: boolean }) {
   return (
     <>
       {withPrize
-        ? <colgroup><col className="w-[10%]" /><col className="w-[28%]" /><col className="w-[18%]" /><col className="w-[18%]" /><col className="w-[26%]" /></colgroup>
+        ? <colgroup><col className="w-[9%]" /><col className="w-[25%]" /><col className="w-[16%]" /><col className="w-[24%]" /><col className="w-[26%]" /></colgroup>
         : <colgroup><col className="w-[13%]" /><col className="w-[41%]" /><col className="w-[21%]" /><col className="w-[25%]" /></colgroup>}
       <thead>
         <tr className="text-left text-xs text-muted">
-          <th className="py-2 pr-3 font-medium">Hạng</th>
+          <th className="py-2 pr-3 pl-2 font-medium">Hạng</th>
           <th className="py-2 pr-3 font-medium">Biệt danh</th>
           <th className="py-2 pr-3 text-right font-medium">ROI</th>
-          <th className={cx("py-2 text-right font-medium", withPrize && "pr-6")}><span className="sm:hidden">Phiên</span><span className="max-sm:hidden">Phiên có lệnh</span></th>
+          <th className={cx("py-2 text-right font-medium", withPrize && "pr-8")}><span className="sm:hidden">Phiên</span><span className="max-sm:hidden">Phiên có lệnh</span></th>
           {withPrize && <th className="py-2 font-medium">Giải thưởng</th>}
         </tr>
       </thead>

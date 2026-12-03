@@ -99,7 +99,8 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
     .sort((a, b) => (a.status === b.status ? a.start_day.localeCompare(b.start_day) : a.status === "running" ? -1 : 1));
   const past = data.contests.filter((c) => c.status === "review" || c.status === "awarded");
   return (
-    <main className="flex flex-col gap-4 sm:gap-5">
+    // Giới hạn bề rộng, căn giữa: màn hình rộng không kéo giãn các cột bảng quá xa nhau (lề ngang do khung trang lo)
+    <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 sm:gap-5">
       {/* Mô tả trang ở tooltip của (?) cạnh tiêu đề, cùng kiểu với Đầu tư giả lập */}
       <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
         <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
