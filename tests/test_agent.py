@@ -319,7 +319,66 @@ def test_template_has_no_iso_dates_or_field_names(ohlcv: pd.DataFrame) -> None:
 def test_prompt_rules_present() -> None:
     from wyckoff.agent.prompts import PROMPT_VERSION, SYSTEM_PROMPT
 
-    assert PROMPT_VERSION == "9"
+    assert PROMPT_VERSION == "10"
     assert "market_assessment" in SYSTEM_PROMPT and "CHỈ là tham khảo" in SYSTEM_PROMPT
     assert "dd/mm/yyyy" in SYSTEM_PROMPT and "vol_ratio 2,12 -> \"volume 2,12x TB20\"" in SYSTEM_PROMPT
     assert "tối đa 2 câu" in SYSTEM_PROMPT
+
+
+# ----------------------------------------------------- pha của nhật ký đã bị thay thế
+
+def _superseded_payload(ohlcv: pd.DataFrame) -> dict:
+    """Như SZC 02/12/2026: nhật ký còn ở pha E nhưng SOS, LPS đã bị bác bỏ khi đánh giá lại, không có cấu trúc còn hiệu lực,
+    lớp đánh giá lại không có pha. Dựng từ payload DEMO ở pha E rồi đổi assessment (fixture, không đổi engine)."""
+    from wyckoff.agent.payload import journal_phase_superseded
+
+    p = copy.deepcopy(build_payload(analyze(ohlcv), "DEMO"))
+    assert p["current_phase"]["phase"] == "E" and p["current_phase"]["superseded"] is False
+    p["revision"]["structure"] = None
+    p["revision"]["phase"] = {"phase": None, "reason": "", "since": None}
+    for e in p["evidence_events"]:
+        if e["kind"] in ("SOS", "LPS"):
+            e["assessment"] = "rejected"
+    p["current_phase"]["superseded"] = journal_phase_superseded(p)
+    return p
+
+
+def test_journal_phase_kept_when_evidence_stands(ohlcv: pd.DataFrame) -> None:
+    from wyckoff.agent.payload import current_phase_of, journal_phase_superseded
+
+    p = build_payload(analyze(ohlcv), "DEMO")
+    assert p["payload_version"] == "16" and not journal_phase_superseded(p) and current_phase_of(p) == "E"
+    t = template_explanation(p)
+    assert "pha E" in t["summary"] and validate_explanation(t, p) == []
+    # ST bị bác bỏ không còn được liệt kê làm căn cứ của pha
+    assert "ST " not in t["phase_assessment"] and "SOS" in t["phase_assessment"]
+    # Lớp đánh giá lại vẫn cho pha E thì SOS bị bác bỏ cũng không thay pha của nhật ký
+    q = copy.deepcopy(p)
+    next(e for e in q["evidence_events"] if e["kind"] == "SOS")["assessment"] = "rejected"
+    assert not journal_phase_superseded(q)
+
+
+def test_template_drops_superseded_journal_phase(ohlcv: pd.DataFrame) -> None:
+    from wyckoff.agent.ask import comparison_row
+
+    p = _superseded_payload(ohlcv)
+    assert p["current_phase"]["superseded"] is True
+    sos = next(e for e in p["evidence_events"] if e["kind"] == "SOS")
+    t = template_explanation(p)
+    assert t["summary"].startswith(f"Giai đoạn: {p['current_stage']['structure_type']}")
+    assert "pha E" not in t["summary"] and "chưa có pha Wyckoff còn hiệu lực" in t["summary"]
+    assert "pha E" not in t["phase_assessment"] and "Pha E" not in t["phase_assessment"]
+    # SOS chỉ được nhắc như sự kiện đã bị bác bỏ, không như bằng chứng
+    rejected_part = t["phase_assessment"].split("không dùng làm bằng chứng hiện tại")[0]
+    assert f"SOS {vn_date(sos['date'])}" in rejected_part.split("bác bỏ khi đánh giá lại")[1]
+    assert f"SOS {vn_date(sos['date'])} (volume" not in t["phase_assessment"]
+    note = next(n for n in t["evidence_notes"] if n["event_id"] == sos["id"])
+    assert "đã bị bác bỏ" in note["comment"]
+    assert "không mô tả trạng thái hiện tại" in t["confidence_explanation"]
+    assert validate_explanation(t, p) == []
+    page = render_html(p, t, source="template")
+    assert "Pha —" in page and "Pha E" not in page
+    assert comparison_row(p)["phase"] is None
+    # Diễn giải LLM vẫn nêu pha E của nhật ký thì không qua kiểm tra
+    bad = {**t, "summary": t["summary"] + " DEMO đang ở pha E."}
+    assert any("pha E" in e and "nhật ký" in e for e in validate_explanation(bad, p))

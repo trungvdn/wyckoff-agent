@@ -5,7 +5,7 @@ import html
 from datetime import date
 from typing import Any
 
-from wyckoff.agent.payload import stage_conclusion
+from wyckoff.agent.payload import current_phase_of, stage_conclusion
 
 DISCLAIMER = "Công cụ hỗ trợ phân tích, không phải lời khuyên đầu tư."
 
@@ -115,13 +115,20 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
     phase_since = conclusion["phase_since"] if conclusion else cp["since"]
     is_dist = bool(conclusion) and conclusion["structure_type"] == "Distribution"
     waiting = not conclusion and ph == "invalid" and (rv.get("phase") or {}).get("phase") == "potential"
+    # Pha của nhật ký dựa trên sự kiện đã bị bác bỏ: không nêu pha đó như trạng thái hiện tại
+    superseded = bool(cp.get("superseded"))
     conf = payload["confidence"]
     rb = payload["recent_bars"]
-    # Sự kiện của nhật ký đã bị bác bỏ theo định nghĩa mới thì không dùng làm căn cứ
-    evs = [e for e in payload["evidence_events"] if e.get("assessment") != "rejected"] if conclusion else payload["evidence_events"]
+    # Sự kiện đã bị bác bỏ khi đánh giá lại thì không dùng làm căn cứ
+    evs = [e for e in payload["evidence_events"] if e.get("assessment") != "rejected"]
+    rejected = [e for e in payload["evidence_events"] if e.get("assessment") == "rejected"]
+    rej_line = "; ".join(f"{e['kind']} {vn_date(e['date'])}" for e in rejected)
     sym = payload["symbol"]
     if conclusion and ph is None:
         summary = f"{sym}: Trading Range chưa có pha xác định, vùng {vn(cp['support'])} – {vn(cp['resistance'])}."
+    elif superseded:
+        summary = (f"{sym}: chưa có pha Wyckoff còn hiệu lực tại {vn_date(payload['as_of'])}; sự kiện từng làm căn cứ cho TR#{cp['range_id']} "
+                   f"(vùng {vn(cp['support'])} – {vn(cp['resistance'])}) đã bị bác bỏ khi đánh giá lại.")
     elif waiting:
         # Range đã thoát xuống, Markdown còn tiềm năng: chưa thể nói cấu trúc đã vô hiệu
         summary = f"{sym}: TR#{cp['range_id']} (vùng {vn(cp['support'])} – {vn(cp['resistance'])}) đã thoát xuống từ {vn_date(cp['since'])}, chờ xác nhận."
@@ -142,6 +149,11 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
             phase_assessment += f" Sự kiện của cấu trúc: {ev_line}."
     elif waiting:
         phase_assessment = f"Range đã thoát xuống, chờ xác nhận: {vn_dates_in(cp['reason'])}."
+    elif superseded:
+        phase_assessment = (f"Chưa có pha còn hiệu lực: sự kiện của cấu trúc theo nhật ký đã bị bác bỏ khi đánh giá lại ({rej_line}), "
+                            "không dùng làm bằng chứng hiện tại.")
+        if ev_line:
+            phase_assessment += f" Sự kiện còn hiệu lực: {ev_line}."
     else:
         phase_assessment = (f"Pha {ph} được xác định bởi chuỗi sự kiện của cấu trúc: {ev_line}." if evs
                             else f"Pha {ph}: {vn_dates_in(cp['reason'])}.")
@@ -162,6 +174,9 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
         ctx.append(f"Giá {sup_txt}{res_txt}.")
     notes = [{"event_id": e["id"], "comment": f"{e['kind']} {vn_date(e['date'])}: volume {vn(e['vol_ratio'])}x TB20, "
                                               f"biên độ {vn(e['spread_atr'])} ATR, close_pos {vn(e['close_pos'])}."} for e in evs]
+    notes += [{"event_id": e["id"], "comment": f"{e['kind']} {vn_date(e['date'])} đã bị bác bỏ khi đánh giá lại, không dùng làm căn cứ."}
+              for e in rejected]
+    notes.sort(key=lambda n: int(n["event_id"].split("_")[1]))
     conf_sc = [{"level_id": lv["id"], "narrative": f"{lv['label']}: nếu điều kiện trong bảng được thỏa, cấu trúc tiến sang bước tiếp theo."}
                for lv in payload["levels"] if lv["type"] == "confirm"]
     inv_sc = [{"level_id": lv["id"], "narrative": f"{lv['label']}: nếu xảy ra, kịch bản tích lũy hiện tại không còn hiệu lực."}
@@ -177,7 +192,8 @@ def template_explanation(payload: dict[str, Any]) -> dict[str, Any]:
         "confirmation_scenarios": conf_sc,
         "invalidation_scenarios": inv_sc,
         "risks": risks,
-        "confidence_explanation": f"Mức tin cậy {conf['level']}: {factors}." if conf["factors"] else f"Mức tin cậy: {conf['level']}.",
+        "confidence_explanation": (f"Mức tin cậy {conf['level']}: {factors}." if conf["factors"] else f"Mức tin cậy: {conf['level']}.")
+        + (" Điểm này tính theo nhật ký, gồm sự kiện đã bị bác bỏ khi đánh giá lại, nên không mô tả trạng thái hiện tại." if superseded else ""),
     }
 
 
@@ -271,6 +287,7 @@ def render_html(
         err_html = ("<section><h2>Ghi chú kiểm soát</h2><p class='note'>Báo cáo dùng " + _e(src_label)
                     + " vì các lý do sau:</p><ul class='note'>"
                     + "".join(f"<li>{_e(x)}</li>" for x in errors[:20]) + "</ul></section>")
+    phase_since = conclusion['phase_since'] if conclusion else (None if cp.get('superseded') else cp['since'])
     rng = f"TR#{cp['range_id']} · {vn(cp['support'])} – {vn(cp['resistance'])} · bối cảnh {cp['range_context']}" \
         if cp["range_id"] is not None else "chưa gắn range"
     return f"""<!DOCTYPE html>
@@ -279,7 +296,7 @@ def render_html(
 <h1>{_e(payload['symbol'])} · phân tích Wyckoff</h1>
 <div class="meta">Dữ liệu đến {_e(vn_date(payload['as_of']))} · {_e(payload['data']['bars'])} phiên · giá {_e(payload['price_unit'])} · {_e(rng)}</div>
 <span class="badge ph">{_e(conclusion['title']) if conclusion else _e(payload['current_stage']['structure_type'])}{'' if conclusion else ' từ ' + _e(vn_date(payload['current_stage']['since'])) if payload['current_stage']['since'] else ''}</span>
-<span class="badge ph">Pha {_e((conclusion['phase'] if conclusion else cp['phase']) or '—')}{(' từ ' + _e(vn_date(conclusion['phase_since'] if conclusion else cp['since']))) if (conclusion['phase_since'] if conclusion else cp['since']) else ''}</span>
+<span class="badge ph">Pha {_e(current_phase_of(payload) or '—')}{(' từ ' + _e(vn_date(phase_since))) if phase_since else ''}</span>
 <span class="badge cf">Tin cậy: {_e(conf['level'])}</span><span class="badge src">Diễn giải: {_e(src_label)}</span>
 {warns}
 <section><h2>Tóm tắt</h2><p>{_e(explanation['summary'])}</p></section>

@@ -21,7 +21,8 @@ from wyckoff.revision import structure_title
 from wyckoff.stages import MARKDOWN
 from wyckoff.strength import STRONG, WEAK, TrendStrength
 
-PAYLOAD_VERSION = "15"  # v15 (11/11/2026): revision.events có SOW (sow_definition, scope), LPSY (lpsy_definition) theo định nghĩa mới
+PAYLOAD_VERSION = "16"  # v16 (03/12/2026): current_phase.superseded, pha của nhật ký dựa trên sự kiện đã bị bác bỏ thì không còn là pha hiện tại
+# v15 (11/11/2026): revision.events có SOW (sow_definition, scope), LPSY (lpsy_definition) theo định nghĩa mới
 # v14 (11/11/2026): revision.events có UT, UTAD theo định nghĩa mới (upthrust_definition, kind_reason)
 # v13 (11/11/2026): revision.events có PS theo định nghĩa mới (ps_definition), PS của SC mở cấu trúc thuộc cấu trúc
 # v12 (10/11/2026): revision.events có SOS theo định nghĩa mới (sos_definition, scope); không còn chèn SOS của nhật ký
@@ -144,6 +145,33 @@ def stage_conclusion(payload: dict[str, Any]) -> dict[str, Any] | None:
     if not st:
         return None
     return {**st, "phase": (rv.get("phase") or {}).get("phase"), "phase_reason": (rv.get("phase") or {}).get("reason"), "phase_since": (rv.get("phase") or {}).get("since")}
+
+
+# Sự kiện làm căn cứ cho từng pha của nhật ký (sơ đồ tích lũy, wyckoff/phases.py)
+PHASE_KEY_EVENTS = {"A": ("SC",), "B": ("SC",), "C": ("Spring",), "D": ("SOS",), "E": ("SOS",)}
+
+
+def journal_phase_superseded(payload: dict[str, Any]) -> bool:
+    """Pha của nhật ký (current_phase) không còn là pha hiện tại: không có cấu trúc còn hiệu lực, lớp đánh giá lại không cho
+    pha đó, và sự kiện làm căn cứ của pha (SC cho A, B; Spring cho C; SOS cho D, E) đã bị bác bỏ. Chỉ đọc payload, không đổi pha,
+    điểm tin cậy hay nhật ký (lớp chỉ ghi nhận)."""
+    if stage_conclusion(payload) is not None:
+        return False
+    ph = payload["current_phase"]["phase"]
+    keys = PHASE_KEY_EVENTS.get(ph or "")
+    if not keys or ((payload.get("revision") or {}).get("phase") or {}).get("phase") == ph:
+        return False
+    return any(e["kind"] in keys and e.get("assessment") == "rejected" for e in payload["evidence_events"])
+
+
+def current_phase_of(payload: dict[str, Any]) -> str | None:
+    """Pha hiện tại để diễn giải: theo lớp đánh giá lại nếu có cấu trúc còn hiệu lực, None nếu pha của nhật ký đã bị thay thế,
+    không thì pha của nhật ký."""
+    conclusion = stage_conclusion(payload)
+    if conclusion is not None:
+        return conclusion["phase"]
+    cp = payload["current_phase"]
+    return None if cp.get("superseded") else cp["phase"]
 
 
 def _revision_block(result: AnalysisResult, range_id: int | None) -> dict[str, Any]:
@@ -296,7 +324,9 @@ def build_payload(result: AnalysisResult, symbol: str, market: dict[str, Any] | 
             "context_lookback": cfg.ranges.context_lookback,
         },
     }
-    return json.loads(json.dumps(payload, ensure_ascii=False, default=str))   # chuẩn hoá kiểu JSON
+    payload = json.loads(json.dumps(payload, ensure_ascii=False, default=str))   # chuẩn hoá kiểu JSON
+    payload["current_phase"]["superseded"] = journal_phase_superseded(payload)
+    return payload
 
 
 def payload_json(payload: dict[str, Any]) -> str:
