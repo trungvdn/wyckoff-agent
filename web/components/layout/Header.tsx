@@ -41,7 +41,7 @@ function TickerForm({ current, tf, fundamental = false }: { current: string; tf:
       role="search"
       autoComplete="off"
       onSubmit={submit}
-      className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface pr-1 pl-3.5 transition-colors focus-within:border-pos sm:w-[340px]"
+      className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface pr-1 pl-3.5 transition-colors focus-within:border-pos sm:w-[220px]"
     >
       <label htmlFor="ticker" className="text-[13px] text-muted">Mã</label>
       <input
@@ -66,26 +66,29 @@ function TickerForm({ current, tf, fundamental = false }: { current: string; tf:
   );
 }
 
+/** Nhãn ngắn trên thanh tiêu đề; tên đầy đủ ở `title` và cho trình đọc màn hình. */
+const TF_SHORT: Record<string, string> = { "15m": "15p", "1H": "1H", "1D": "1D", "1W": "1W" };
+
+/** Chọn khung thời gian dạng segmented control: một khối viền, mục đang chọn nổi lên. */
 function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
-  const seg = "flex h-11 min-w-0 items-center justify-center rounded-lg border px-2 text-sm font-medium transition-colors sm:min-w-16 sm:px-4";
+  const seg = "flex h-10 min-w-0 sm:h-9 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:min-w-11";
   return (
-    <nav aria-label="Khung thời gian" className="grid grid-cols-4 gap-2 sm:flex">
+    <nav aria-label="Khung thời gian" className="grid grid-cols-4 gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5 sm:inline-flex">
       {TIMEFRAMES.map((t) =>
         t.supported ? (
           <Link
             key={t.id}
             href={symbolHref(symbol, t.id as Timeframe)}
             aria-current={t.id === tf ? "page" : undefined}
-            className={cx(
-              seg,
-              t.id === tf ? "border-pos bg-pos font-semibold text-on-pos" : "border-line-strong bg-surface text-fg hover:border-muted",
-            )}
+            aria-label={`Khung ${t.label.toLowerCase()}`}
+            title={`Khung ${t.label.toLowerCase()}`}
+            className={cx(seg, t.id === tf ? "bg-pos text-on-pos shadow-sm" : "text-fg-2 hover:bg-raised hover:text-fg")}
           >
-            {t.label}
+            {TF_SHORT[t.id] ?? t.label}
           </Link>
         ) : (
-          <button key={t.id} type="button" disabled title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed border-dashed border-line-strong bg-surface text-faint")}>
-            {t.label}
+          <button key={t.id} type="button" disabled aria-label={`Khung ${t.label.toLowerCase()}: ${UNSUPPORTED_TF_HINT}`} title={UNSUPPORTED_TF_HINT} className={cx(seg, "cursor-not-allowed text-faint/70")}>
+            {TF_SHORT[t.id] ?? t.label}
           </button>
         ),
       )}
@@ -107,11 +110,12 @@ function StockTabs({ symbol, fundamental }: { symbol: string; fundamental: boole
   );
 }
 
-export function StatusPill() {
+/** `inline`: nằm trong nhóm bên phải của thanh tiêu đề trang cổ phiếu, không tự đẩy sang phải. */
+export function StatusPill({ inline = false }: { inline?: boolean }) {
   const { status } = useStatus();
   const dot = { loading: "bg-event motion-safe:animate-blink", ok: "bg-pos", error: "bg-neg" }[status.kind];
   return (
-    <div role="status" className="flex min-h-8 items-center gap-2 self-start rounded-full border border-line-strong px-3 text-[13px] text-muted sm:ml-auto sm:self-auto">
+    <div role="status" className={cx("flex min-h-8 items-center gap-2 self-start rounded-full border border-line-strong px-3 text-[13px] text-muted sm:self-auto", !inline && "sm:ml-auto")}>
       <span className={cx("size-2 flex-none rounded-full", dot)} />
       <span>{status.text}</span>
     </div>
@@ -132,15 +136,28 @@ export function Header() {
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   // Mục con Phân tích cơ bản: không có khung thời gian, đổi mã thì ở lại mục con này
   const fundamental = isFundamentalPage(pathname);
-  const header = (
+  // Trang cổ phiếu: một thanh ngang, trái là ô mã, Mua / Bán, Theo dõi; phải là khung thời gian và trạng thái dữ liệu.
+  // Giá, biến động nằm ở khối tổng quan của trang (StockOverview)
+  const header = symbol ? (
+    <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
+      <div className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
+        <TickerForm current={symbol} tf={tf} fundamental={fundamental} />
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
+              nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
+          <TradeButtons symbol={symbol} />
+          <WatchToggle key={symbol} symbol={symbol} /> {/* ☆ Theo dõi (#43) */}
+        </div>
+      </div>
+      <div className="flex flex-col items-stretch gap-3 sm:ml-auto sm:flex-row sm:items-center">
+        {!fundamental && <TimeframeNav symbol={symbol} tf={tf} />}
+        <StatusPill inline />
+      </div>
+    </header>
+  ) : (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
       {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
       {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} fundamental={fundamental} />}
-      {symbol && !fundamental && <TimeframeNav symbol={symbol} tf={tf} />}
-      {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
-          nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
-      {symbol && <TradeButtons symbol={symbol} />}
-      {symbol && <WatchToggle key={symbol} symbol={symbol} />} {/* ☆ Theo dõi (#43) */}
       <StatusPill />
     </header>
   );
