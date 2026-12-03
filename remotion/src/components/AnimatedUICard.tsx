@@ -24,6 +24,8 @@ type Props = {
   width?: number | string;
   /** Bố cục ngang: icon bên trái, chữ bên phải (dùng cho dòng chi tiêu). */
   row?: boolean;
+  /** Cỡ gọn cho dòng `row` khi cột phải chia đôi với hình minh họa (`SplitStage`): icon, chữ nhỏ hơn. */
+  compact?: boolean;
   style?: React.CSSProperties;
   children?: React.ReactNode;
 };
@@ -42,6 +44,7 @@ export const AnimatedUICard: React.FC<Props> = ({
   glowTone,
   width = "100%",
   row = false,
+  compact = false,
   style,
   children,
 }) => {
@@ -68,7 +71,7 @@ export const AnimatedUICard: React.FC<Props> = ({
         border: `2px solid ${glow ?? COLORS.cardBorder}`,
         borderRadius: RADIUS,
         boxShadow: glow ? `${CARD_SHADOW}, 0 0 60px ${hexToRgba(glow, 0.35)}` : CARD_SHADOW,
-        padding: row ? "30px 36px" : "48px 44px",
+        padding: row ? (compact ? "14px 24px" : "30px 36px") : "48px 44px",
         fontFamily: FONT_FAMILY,
         color: COLORS.text,
         opacity,
@@ -76,7 +79,7 @@ export const AnimatedUICard: React.FC<Props> = ({
         display: "flex",
         flexDirection: row ? "row" : "column",
         alignItems: "center",
-        gap: row ? 30 : 22,
+        gap: row ? (compact ? 20 : 30) : 22,
         textAlign: row ? "left" : "center",
         ...style,
       }}
@@ -84,8 +87,8 @@ export const AnimatedUICard: React.FC<Props> = ({
       {Icon ? (
         <div
           style={{
-            width: row ? 96 : 132,
-            height: row ? 96 : 132,
+            width: row ? (compact ? 60 : 96) : 132,
+            height: row ? (compact ? 60 : 96) : 132,
             flexShrink: 0,
             borderRadius: RADIUS,
             display: "flex",
@@ -95,14 +98,14 @@ export const AnimatedUICard: React.FC<Props> = ({
             border: `2px solid ${hexToRgba(iconColor, 0.35)}`,
           }}
         >
-          <Icon size={row ? 52 : 72} color={iconColor} strokeWidth={2.2} />
+          <Icon size={row ? (compact ? 34 : 52) : 72} color={iconColor} strokeWidth={2.2} />
         </div>
       ) : null}
 
       {label || value || caption ? (
         <div style={{ flex: row ? 1 : undefined, display: "flex", flexDirection: "column", gap: 10 }}>
           {label ? (
-            <div style={{ fontSize: row ? 40 : 38, fontWeight: 700, color: row ? COLORS.text : COLORS.textMuted }}>
+            <div style={{ fontSize: row ? (compact ? 32 : 40) : 38, fontWeight: 700, color: row ? COLORS.text : COLORS.textMuted }}>
               {label}
             </div>
           ) : null}
@@ -136,7 +139,7 @@ export const AnimatedUICard: React.FC<Props> = ({
               ) : null}
             </div>
           ) : null}
-          {caption ? <div style={{ fontSize: 34, fontWeight: 500, color: COLORS.textMuted }}>{caption}</div> : null}
+          {caption ? <div style={{ fontSize: compact ? 26 : 34, fontWeight: 500, color: COLORS.textMuted }}>{caption}</div> : null}
         </div>
       ) : null}
 

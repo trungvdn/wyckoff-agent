@@ -1,0 +1,1 @@
+Đó cũng là nền tảng để đọc và kiểm chứng những gì Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff trình bày trong trang Phân tích cổ phiếu.

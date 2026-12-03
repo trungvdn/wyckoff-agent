@@ -1,0 +1,16 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-1",
+ "title": "Mục đích của khóa học",
+ "scenes": [
+  {"id": "scene1", "title": "Gọi đúng tên vẫn lúng túng"},
+  {"id": "scene2", "title": "Sách Wyckoff thường dạy gì", "padAfter": 0.6},
+  {"id": "scene3", "title": "Ba việc: cần nhưng chưa đủ"},
+  {"id": "scene4", "title": "Mục tiêu rộng hơn"},
+  {"id": "scene5", "title": "Wyckoff như cách đọc biểu đồ"},
+  {"id": "scene6", "title": "Từ dữ liệu đến xác suất"},
+  {"id": "scene7", "title": "Từ quyết định đến đánh giá lại"},
+  {"id": "scene8", "title": "Nền tảng cho hệ thống phân tích"},
+  {"id": "scene9", "title": "Ghi nhớ và việc nhỏ trên app", "padAfter": 1.0}
+ ]
+}

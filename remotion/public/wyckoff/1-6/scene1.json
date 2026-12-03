@@ -1,0 +1,102 @@
+[
+ {
+  "text": "Phần",
+  "startMs": 0,
+  "endMs": 256
+ },
+ {
+  "text": "lớn",
+  "startMs": 256,
+  "endMs": 512
+ },
+ {
+  "text": "thua",
+  "startMs": 512,
+  "endMs": 768
+ },
+ {
+  "text": "lỗ",
+  "startMs": 768,
+  "endMs": 1023
+ },
+ {
+  "text": "đến",
+  "startMs": 1023,
+  "endMs": 1279
+ },
+ {
+  "text": "từ",
+  "startMs": 1279,
+  "endMs": 1535
+ },
+ {
+  "text": "việc",
+  "startMs": 1535,
+  "endMs": 1791
+ },
+ {
+  "text": "mua",
+  "startMs": 1791,
+  "endMs": 2047
+ },
+ {
+  "text": "trước,",
+  "startMs": 2047,
+  "endMs": 2302
+ },
+ {
+  "text": "nghĩ",
+  "startMs": 2527,
+  "endMs": 2778
+ },
+ {
+  "text": "sau.",
+  "startMs": 2778,
+  "endMs": 3029
+ },
+ {
+  "text": "Khung",
+  "startMs": 3550,
+  "endMs": 3759
+ },
+ {
+  "text": "ra",
+  "startMs": 3759,
+  "endMs": 3967
+ },
+ {
+  "text": "quyết",
+  "startMs": 3967,
+  "endMs": 4176
+ },
+ {
+  "text": "định",
+  "startMs": 4176,
+  "endMs": 4385
+ },
+ {
+  "text": "đảo",
+  "startMs": 4385,
+  "endMs": 4593
+ },
+ {
+  "text": "ngược",
+  "startMs": 4593,
+  "endMs": 4802
+ },
+ {
+  "text": "thứ",
+  "startMs": 4802,
+  "endMs": 5011
+ },
+ {
+  "text": "tự",
+  "startMs": 5011,
+  "endMs": 5219
+ },
+ {
+  "text": "đó.",
+  "startMs": 5219,
+  "endMs": 5428
+ }
+]

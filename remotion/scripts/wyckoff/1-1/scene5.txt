@@ -1,0 +1,1 @@
+Cách dùng quen thuộc là đọc biểu đồ. Phân tích biểu đồ giá, nhận diện mô hình, rồi xác định sự kiện Wyckoff. Chuỗi này dừng lại ở việc gọi tên sự kiện.

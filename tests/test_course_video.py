@@ -274,6 +274,8 @@ def test_video_theo_canh_hien_ca_khi_slide_theo_mau(dirs, pg_env):  # noqa: F811
     assert store.video_file("7-2", "mp4") == p.mp4
     c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
     assert c.get("/api/courses/wyckoff/7-2").json()["video"]["scenes"] == ["Mở đầu", "Câu hỏi nhanh"]
+    # build_video.py không coi video theo cảnh là đọc theo bảng phát âm cũ (bài 1-1 khóa Wyckoff, 30/11/2026)
+    assert not lexicon_stale(out, "7-2", [{"notes": "Sau SC là AR."}], LEX)
     doc = json.loads(p.manifest.read_text(encoding="utf-8"))
     p.manifest.write_text(json.dumps({**doc, "version": VIDEO_VERSION + 1}), encoding="utf-8")
     assert store.lesson("7-2")["video"] is None

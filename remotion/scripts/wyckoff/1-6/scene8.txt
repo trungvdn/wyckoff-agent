@@ -1,0 +1,1 @@
+Và khung này là một vòng lặp. Sau khi đánh giá lại, quay về dữ liệu mới, rồi đi tiếp.

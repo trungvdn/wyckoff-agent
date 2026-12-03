@@ -1,0 +1,49 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-3",
+ "title": "Giá, khối lượng và thời gian là bằng chứng",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Cùng một nến giảm"
+  },
+  {
+   "id": "scene2",
+   "title": "Câu hỏi của Wyckoff"
+  },
+  {
+   "id": "scene3",
+   "title": "Đọc giá"
+  },
+  {
+   "id": "scene4",
+   "title": "Đọc khối lượng"
+  },
+  {
+   "id": "scene5",
+   "title": "Đọc thời gian"
+  },
+  {
+   "id": "scene6",
+   "title": "Cùng phiên, khác nghĩa"
+  },
+  {
+   "id": "scene7",
+   "title": "Ba bằng chứng và bối cảnh"
+  },
+  {
+   "id": "scene8",
+   "title": "Không có sự chắc chắn"
+  },
+  {
+   "id": "scene9",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene10",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

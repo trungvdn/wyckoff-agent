@@ -1,0 +1,44 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-7",
+ "title": "Phạm vi và lộ trình khóa học",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Hứa lãi chắc chắn?"
+  },
+  {
+   "id": "scene2",
+   "title": "Những điều không làm"
+  },
+  {
+   "id": "scene3",
+   "title": "Không học thuộc máy móc"
+  },
+  {
+   "id": "scene4",
+   "title": "Ba khung khóa học xây"
+  },
+  {
+   "id": "scene5",
+   "title": "Nền tảng cho hệ thống phân tích"
+  },
+  {
+   "id": "scene6",
+   "title": "Lộ trình: chương 1 đến 4"
+  },
+  {
+   "id": "scene7",
+   "title": "Lộ trình: chương 5 đến 9"
+  },
+  {
+   "id": "scene8",
+   "title": "Học theo trình tự"
+  },
+  {
+   "id": "scene9",
+   "title": "Ghi nhớ và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

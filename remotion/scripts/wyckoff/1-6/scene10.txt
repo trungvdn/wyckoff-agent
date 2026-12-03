@@ -1,0 +1,1 @@
+Đáp án đúng là C. Độ tin cậy cần được kiểm định. Giờ hãy mở app, vào trang Đầu tư giả lập, tab Đặt lệnh, rồi đặt trước một Quy tắc bán cho mã đang giữ, để có sẵn điều kiện thoát nhé.

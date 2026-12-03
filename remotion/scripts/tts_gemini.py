@@ -73,6 +73,9 @@ def synthesize(text: str, voice: str, model: str) -> bytes:
             ),
         ),
     )
+    u = resp.usage_metadata
+    if u is not None:  # ghi lại token để tính chi phí dựng video (docs/course.md)
+        print(f"  token Gemini: vào {u.prompt_token_count}, ra {u.candidates_token_count}, tổng {u.total_token_count}")
     part = resp.candidates[0].content.parts[0]
     return part.inline_data.data  # PCM 16-bit, mono, 24 kHz
 

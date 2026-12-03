@@ -1,0 +1,49 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-5",
+ "title": "Tư duy theo bằng chứng và xác suất",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Chắc chắn sẽ tăng?"
+  },
+  {
+   "id": "scene2",
+   "title": "Nhận định chỉ là giả thuyết"
+  },
+  {
+   "id": "scene3",
+   "title": "Ba câu hỏi"
+  },
+  {
+   "id": "scene4",
+   "title": "Bước một: chỉ ghi dữ kiện"
+  },
+  {
+   "id": "scene5",
+   "title": "Thị trường là xác suất"
+  },
+  {
+   "id": "scene6",
+   "title": "Cập nhật khi có dữ liệu mới"
+  },
+  {
+   "id": "scene7",
+   "title": "Ba cấp độ câu hỏi"
+  },
+  {
+   "id": "scene8",
+   "title": "Tìm bằng chứng bác bỏ"
+  },
+  {
+   "id": "scene9",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene10",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

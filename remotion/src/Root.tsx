@@ -22,6 +22,7 @@ import { Bai31, Bai32, Bai33, Bai34 } from "./compositions/nhap-mon/Chuong3";
 import { Bai41, Bai42, Bai43, Bai44 } from "./compositions/nhap-mon/Chuong4";
 import { Bai51, Bai52, Bai53 } from "./compositions/nhap-mon/Chuong5";
 import { Bai11 as CoBan11, Bai12 as CoBan12, Bai13 as CoBan13, Bai14 as CoBan14 } from "./compositions/co-ban/Chuong1";
+import { Bai11 as Wyckoff11, Bai12 as Wyckoff12, Bai13 as Wyckoff13, Bai14 as Wyckoff14, Bai15 as Wyckoff15, Bai16 as Wyckoff16, Bai17 as Wyckoff17 } from "./compositions/wyckoff/Chuong1";
 import { LESSON_VIDEO, LessonProps, calculateLessonMetadata } from "./lib/lesson";
 import { VIDEO } from "./theme";
 
@@ -37,6 +38,11 @@ const NHAP_MON: [string, React.FC<LessonProps>][] = [
 // Bài khóa Phân tích cơ bản doanh nghiệp: mã bài (thư mục public/co-ban/<mã>) và component.
 const CO_BAN: [string, React.FC<LessonProps>][] = [
   ["1-1", CoBan11], ["1-2", CoBan12], ["1-3", CoBan13], ["1-4", CoBan14],
+];
+
+// Bài khóa Phương pháp Wyckoff dựng theo khung Remotion (thư mục public/wyckoff/<mã>); các bài khác dựng từ slide.
+const WYCKOFF: [string, React.FC<LessonProps>][] = [
+  ["1-1", Wyckoff11], ["1-2", Wyckoff12], ["1-3", Wyckoff13], ["1-4", Wyckoff14], ["1-5", Wyckoff15], ["1-6", Wyckoff16], ["1-7", Wyckoff17],
 ];
 
 // Bài có thêm bản dọc 9:16 (thêm mã bài vào đây để dựng bản dọc).
@@ -96,6 +102,38 @@ export const RemotionRoot: React.FC = () => (
         fps={LESSON_VIDEO.fps}
         durationInFrames={60 * LESSON_VIDEO.fps}
         defaultProps={{ lessonDir: `co-ban/${lesson}`, spec: null, scenes: null }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
+  </Folder>
+  <Folder name="Khoa-hoc-Wyckoff">
+    {/* Khóa Phương pháp Wyckoff theo phong cách khóa Phân tích cơ bản, có logo FinMầm */}
+    {WYCKOFF.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`Wyckoff-${lesson}`}
+        component={component}
+        width={LESSON_VIDEO.width}
+        height={LESSON_VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `wyckoff/${lesson}`, spec: null, scenes: null }}
+        calculateMetadata={calculateLessonMetadata}
+      />
+    ))}
+  </Folder>
+  <Folder name="Khoa-hoc-Wyckoff-doc">
+    {/* Khổ dọc 9:16 cho mạng xã hội: cùng audio, kịch bản và cảnh với bản ngang, chỉ đổi bố cục */}
+    {WYCKOFF.map(([lesson, component]) => (
+      <Composition
+        key={lesson}
+        id={`Wyckoff-${lesson}-doc`}
+        component={component}
+        width={VIDEO.width}
+        height={VIDEO.height}
+        fps={LESSON_VIDEO.fps}
+        durationInFrames={60 * LESSON_VIDEO.fps}
+        defaultProps={{ lessonDir: `wyckoff/${lesson}`, spec: null, scenes: null, vertical: true }}
         calculateMetadata={calculateLessonMetadata}
       />
     ))}

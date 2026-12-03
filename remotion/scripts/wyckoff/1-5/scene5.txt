@@ -1,0 +1,1 @@
+Thị trường là một hệ thống xác suất. Ví dụ sau Breakout: tiếp tục tăng 65%, quay lại Trading Range 25%, Breakout thất bại 10%. Đây chỉ là số minh họa.

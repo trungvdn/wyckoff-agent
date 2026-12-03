@@ -1,0 +1,1 @@
+Khung gồm tám bước. Một, dữ liệu thị trường: giá, khối lượng, hỗ trợ, kháng cự. Hai, trích xuất bằng chứng, tách rõ điều quan sát được với điều suy ra.

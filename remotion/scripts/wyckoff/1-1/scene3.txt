@@ -1,0 +1,1 @@
+Phần lớn tài liệu dừng ở ba việc. Nhận diện mô hình giá, xác định sự kiện Wyckoff và phân loại giai đoạn của thị trường. Những việc đó cần, nhưng chưa đủ.

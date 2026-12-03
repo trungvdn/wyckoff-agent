@@ -1,0 +1,49 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-2",
+ "title": "Vì sao nhận diện mô hình là chưa đủ",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Hai đáy rồi thủng đáy"
+  },
+  {
+   "id": "scene2",
+   "title": "Những câu hỏi đoán giá"
+  },
+  {
+   "id": "scene3",
+   "title": "Lối đi của phân tích kỹ thuật"
+  },
+  {
+   "id": "scene4",
+   "title": "Thị trường không giống sách"
+  },
+  {
+   "id": "scene5",
+   "title": "Kết luận hay giả thuyết"
+  },
+  {
+   "id": "scene6",
+   "title": "Câu hỏi của nhà quản lý danh mục"
+  },
+  {
+   "id": "scene7",
+   "title": "Phân bổ vốn và điều kiện vô hiệu"
+  },
+  {
+   "id": "scene8",
+   "title": "Một câu trả lời hay nhiều giả thuyết"
+  },
+  {
+   "id": "scene9",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene10",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

@@ -2,7 +2,8 @@ import React, { useMemo } from "react";
 import { interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { CaptionChunk, WordTiming, chunkWords } from "../lib/captions";
 import { useLayout } from "../lib/layout";
-import { COLORS, FONT_FAMILY, RADIUS } from "../theme";
+import { COLORS, FONT_FAMILY, RADIUS, STYLE } from "../theme";
+import { hexToRgba } from "./DarkGridBackground";
 
 type Props = {
   /** Thời gian từng từ tính từ đầu video; đặt component ở cấp ngoài cùng, không trong Sequence. */
@@ -11,7 +12,10 @@ type Props = {
 };
 
 /** Phụ đề karaoke ở 1/3 dưới: 4–6 từ mỗi nhịp, từ đang đọc nền vàng chữ đen. */
-export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
+export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords: maxIn = 5 }) => {
+  // `ca-cau`: nhịp dài hơn, không tô từ đang đọc; `tat`: không phụ đề
+  const whole = STYLE.subtitles === "ca-cau";
+  const maxWords = whole ? Math.max(maxIn, 9) : maxIn;
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
   const { subtitle } = useLayout();
@@ -19,7 +23,7 @@ export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
   const nowMs = (frame / fps) * 1000;
 
   const index = findChunk(chunks, nowMs);
-  if (index === -1) return null;
+  if (index === -1 || STYLE.subtitles === "tat") return null;
   const chunk = chunks[index];
   const chunkFrame = Math.round((chunk.startMs / 1000) * fps);
   const pop = spring({ frame: frame - chunkFrame, fps, config: { damping: 14, stiffness: 200 } });
@@ -50,13 +54,13 @@ export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
           fontSize: subtitle.fontSize,
           fontWeight: 900,
           lineHeight: 1.2,
-          boxShadow: "0 20px 50px rgba(0, 0, 0, 0.6)",
+          boxShadow: STYLE.light ? "0 12px 30px rgba(15, 23, 42, 0.15)" : "0 20px 50px rgba(0, 0, 0, 0.6)",
           opacity: interpolate(pop, [0, 0.5], [0, 1], { extrapolateRight: "clamp" }),
           transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])})`,
         }}
       >
         {chunk.words.map((word, i) => {
-          const active = nowMs >= word.startMs && (nowMs < word.endMs || i === chunk.words.length - 1);
+          const active = !whole && nowMs >= word.startMs && (nowMs < word.endMs || i === chunk.words.length - 1);
           const spoken = nowMs >= word.endMs;
           return (
             <span
@@ -65,7 +69,7 @@ export const KaraokeSubtitle: React.FC<Props> = ({ words, maxWords = 5 }) => {
                 padding: "2px 14px",
                 borderRadius: 12,
                 background: active ? COLORS.accent : "transparent",
-                color: active ? COLORS.background : spoken ? COLORS.text : "rgba(255, 255, 255, 0.55)",
+                color: active ? COLORS.onAccent : spoken || whole ? COLORS.text : hexToRgba(COLORS.text, 0.55),
                 transform: active ? "scale(1.06)" : "none",
               }}
             >

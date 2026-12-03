@@ -220,6 +220,257 @@ Cùng ngày đã dựng 17 bài chương 1, 2 theo bảng, sau đó dựng lại
 
 **Nội dung hiện có.** Ngày 12/11/2026: 12 bài chương 1 (`1-1` đến `1-12`, 85 slide, tổng 16 phút 12 giây, 18,6 MB), giọng Azure `vi-VN-NamMinhNeural`. Azure không lỗi lần nào; dùng khoảng 12.800 ký tự, trong hạn mức miễn phí của gói F0. Ngày 13/11/2026: thêm cả 29 bài chương 2 (`2-p1` đến `2-p5`, `2-1` đến `2-24`; 188 slide, tổng 37 phút 41 giây, 39,3 MB), cùng giọng, lệnh `python scripts/build_video.py --chapter 2` qua skill `/dung-video`; khoảng 29.900 ký tự lời giảng. Lần chạy đầu 3 bài (`2-p3`, `2-10`, `2-13`) lỗi mạng `IncompleteRead` khi tải âm thanh từ Azure; chạy lại lệnh thì bỏ qua bài đã xong, dùng lại âm thanh đã đọc và dựng đủ.
 
+**Chương 1 gom còn 7 bài (02/12/2026).** Bài 1.2 đến 1.12 gom theo ý gần nhau: 1.2 Vì sao nhận diện mô hình là chưa đủ (bài cũ 2, 3), 1.3 Giá, khối lượng và thời gian là bằng chứng (4), 1.4 Phía sau giá: cung cầu và dòng vốn lớn (9, 8), 1.5 Tư duy theo bằng chứng và xác suất (5, 6, 7), 1.6 Khung ra quyết định đầu tư (10), 1.7 Phạm vi và lộ trình khóa học (11, 12). Toàn khóa đổi "giáo trình" thành "khóa học"; chương 1 bỏ "AI Investment", gọi Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff (chương 2 đến 5 còn nhắc "AI Investment System", chưa sửa). Kiểm tra cuối chương 1 đổi mã bài theo bảng trên, trích dẫn `evidence` sửa theo câu mới. Slide và video cũ của bài 1-2 đến 1-12 chuyển sang `output/chuong1-backup/` (cùng bản chương 1 cũ) nên các bài 1-2 đến 1-7 tạm dùng slide theo mẫu, chưa có video, tới khi soạn lại bằng `/soan-slide` và `/dung-video`. Tiến độ học đã ghi ở bài 1-8 đến 1-12 không còn bài tương ứng.
+
+**Bài 1-1 theo phong cách khóa Phân tích cơ bản.** Ngày 30/11/2026 dựng lại bài 1.1 Mục đích của giáo trình bằng Remotion, cùng khung với khóa Nhập môn và Phân tích cơ bản ([mục dưới](#video-khóa-nhập-môn)): 10 cảnh, 1 phút 43 giây, giọng Gemini Zephyr, có logo, câu mở đầu, chuỗi bước sáng dần theo lời đọc, câu hỏi nhanh A/B/C đếm ngược và việc nhỏ trên app (bấm nhãn ở thẻ Sự kiện đã nhận diện). Ngày 02/12/2026 dựng lại (mục [Dựng lại bài 1-1 ngày 02/12/2026](#dựng-lại-bài-1-1-ngày-02122026)): 1 phút 45 giây. Kịch bản ở `remotion/scripts/wyckoff/1-1/sceneN.txt`, bảng phát âm `remotion/scripts/wyckoff/phat-am.txt`, cảnh ở `remotion/public/wyckoff/1-1/scenes.json`, hình ở `remotion/src/compositions/wyckoff/Chuong1.tsx` (composition `Wyckoff-1-1`). Lệnh: `python scripts/tts_series.py --dir scripts/wyckoff/1-1 --scenes scene1 ... scene10 --out-dir public/wyckoff/1-1 --lexicon scripts/wyckoff/phat-am.txt --reference public/nhap-mon/1-1/scene2.mp3 --candidates 2`, `npx remotion render Wyckoff-1-1 out/wyckoff-1-1.mp4` (trong `remotion/`), rồi `python scripts/nhap_mon_video.py --course wyckoff 1-1` ghi thẳng vào `data/course/video/` thay video dựng từ slide. Video cũ giữ ở `data/course/video/1-1.slides-namminh.*`. `build_video.py --check` báo bài này "khớp slide" vì video theo cảnh không so mã băm; `build_video.py 1-1 --force` (hoặc `--chapter 1 --force`) sẽ ghi đè bằng video dựng từ slide.
+
+**Tên gọi trong video (dùng cho mọi video sau).** Lời đọc và hình không gọi "AI Investment" hay "hệ thống AI". Tên đúng là **Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff**, nằm trong trang **Phân tích cổ phiếu**, tab **Phương pháp Wyckoff** (`/co-phieu/<mã>`; tab còn lại là Phân tích cơ bản). Câu kêu gọi cuối video chỉ rõ đường đi: "mở app, vào trang Phân tích cổ phiếu, chọn tab Phương pháp Wyckoff", rồi tới thẻ cần dùng (ví dụ thẻ Sự kiện đã nhận diện). Thương hiệu là **Mamola** (không còn FinMầm): logo ở góc trên bên trái, ảnh chính thức `remotion/public/brand/logo-mamola-*.png` chép từ `web/public/images/`.
+
+#### Dựng lại bài 1-1 ngày 02/12/2026
+
+Video **Wyckoff-1-1 "Mục đích của giáo trình"** (`remotion/out/wyckoff-1-1.mp4`, đưa vào `data/course/video/1-1.mp4`): 10 cảnh, 1 phút 45 giây (3.150 khung, 30 fps), 29,6 MB. Thay đổi:
+
+- Logo: `remotion/src/components/MamolaLogo.tsx` dùng ảnh logo Mamola chính thức (mầm hai lá bóng, chữ "Mam" xanh ngọc, "ola" trắng) thay hình SVG cũ; vị trí dòng badge tính theo chiều rộng logo (`mamolaLogoWidth`).
+- Cảnh 8 "Nền tảng cho hệ thống phân tích": bỏ "AI Investment", đọc đúng tên Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff trong trang Phân tích cổ phiếu; bỏ dòng "AI Investment" ở `phat-am.txt`.
+- Cảnh 10: lời kết chỉ đường vào trang Phân tích cổ phiếu, tab Phương pháp Wyckoff, thẻ Sự kiện đã nhận diện; thẻ "Việc nhỏ trên app" ghi cùng đường đi.
+- Chỉ đọc lại cảnh 8 và 10 (`tts_series.py --scenes scene8 scene10 --reference public/wyckoff/1-1/scene7.mp3 --candidates 3`), giữ âm thanh 8 cảnh còn lại. Bản chọn có khoảng cách giọng 2,21 tới cảnh 7, cùng khoảng với các cảnh cũ (1,83 đến 3,87). Âm thanh cũ của hai cảnh giữ ở `output/video-1-1-backup/`.
+
+Thời gian và token (giờ máy, Claude Opus 5.5 trong Claude Code; token Gemini in ra bởi `tts_gemini.py`, token Claude ước tính theo độ tăng ngữ cảnh của phiên):
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Tìm hiểu bộ dựng, kịch bản, logo mới | 23:18:29–23:20:00 (1 phút 31 giây) | Claude ~22.000 |
+| Sửa kịch bản cảnh 8, 10, hình cảnh 8, thẻ việc nhỏ, logo | 23:20:00–23:21:27 (1 phút 27 giây) | Claude ~12.000 |
+| Đọc lại cảnh 8, 10 bằng Gemini TTS (3 bản, chọn 1) | 23:21:27–23:22:04 (37 giây) | Gemini 2.146 (vào 351, ra 1.795); Claude ~3.000 |
+| So giọng với các cảnh cũ | 23:22:04–23:22:16 (12 giây) | Claude ~1.500 |
+| Render `Wyckoff-1-1` | 23:22:16–23:25:06 (2 phút 50 giây) | Claude ~1.000 |
+| Chụp khung kiểm tra logo, cảnh 8, cảnh 10 | 23:25:06–23:26:27 (1 phút 21 giây) | Claude ~10.000 |
+| Đưa vào tab Video (`nhap_mon_video.py --course wyckoff 1-1`) | 23:26:27–23:26:32 (5 giây) | Claude ~1.000 |
+| Ghi tài liệu | 23:26:32–23:29 (khoảng 2 phút 30 giây) | Claude ~6.000 |
+| **Tổng** | **khoảng 10 phút 30 giây** | **Gemini 2.146; Claude ~150.000 ngữ cảnh cuối phiên (khoảng 88.000 là phần cố định: chỉ dẫn hệ thống, công cụ, CLAUDE.md, bộ nhớ; khoảng 57.000 là các bước trên)** |
+
+**Bản dọc 9:16 ngày 02/12/2026.** Video **Wyckoff-1-1-doc "Mục đích của giáo trình"** (`remotion/out/wyckoff-1-1-doc.mp4`, 1080×1920, 1 phút 45 giây, 3.150 khung, 29,8 MB) cho mạng xã hội: cùng audio, kịch bản, cảnh với bản ngang, chỉ đổi bố cục (`vertical: true`, thư mục composition `Khoa-hoc-Wyckoff-doc` trong `remotion/src/Root.tsx`, như bản dọc khóa Phân tích cơ bản). Không đọc lại giọng nên không tốn token Gemini. Bản dọc không đưa vào tab Video. Lệnh: `npx remotion render Wyckoff-1-1-doc out/wyckoff-1-1-doc.mp4` (trong `remotion/`).
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Xem cách dựng bản dọc, thêm composition `Wyckoff-<mã>-doc`, kiểm tra kiểu | 23:32:32–23:32:53 (21 giây) | Claude ~4.000 |
+| Render `Wyckoff-1-1-doc` | 23:32:53–23:36:02 (3 phút 9 giây) | Claude ~500 |
+| Chụp 5 khung kiểm tra (logo, badge, chuỗi bước, cảnh 8, câu hỏi, việc nhỏ) | 23:36:02–23:36:11 (9 giây) và xem ảnh | Claude ~2.500 |
+| Ghi tài liệu | 23:36:11–23:37 (khoảng 1 phút) | Claude ~2.000 |
+| **Tổng** | **khoảng 4 phút 30 giây** | **Gemini 0; Claude ~9.000** |
+
+#### Dựng bài 1-2 ngày 02/12/2026
+
+Video **Wyckoff-1-2 "Vì sao nhận diện mô hình là chưa đủ"** (`remotion/out/wyckoff-1-2.mp4`, đưa vào `data/course/video/1-2.mp4`): 10 cảnh, 1 phút 37 giây (97,2 giây), 27 MB, cùng khung bài 1-1 (logo Mamola, câu mở đầu "Hai đáy rồi thủng đáy?", câu hỏi nhanh A/B/C đáp án C, việc nhỏ trên app: trang Phân tích cổ phiếu, tab Phương pháp Wyckoff, thẻ Kịch bản với mức Xác nhận, Vô hiệu). Kịch bản `remotion/scripts/wyckoff/1-2/`, cảnh `remotion/public/wyckoff/1-2/scenes.json`, hình `Bai12` trong `remotion/src/compositions/wyckoff/Chuong1.tsx`. Giọng: `tts_series.py --dir scripts/wyckoff/1-2 --scenes scene1 ... scene10 --out-dir public/wyckoff/1-2 --lexicon scripts/wyckoff/phat-am.txt --reference public/wyckoff/1-1/scene7.mp3 --candidates 2`, bản chọn có khoảng cách giọng 0,62 tới cảnh 7 bài 1-1. Bài này đang dùng slide theo mẫu (slide AI soạn cũ đã chuyển sang `output/chuong1-backup/`), video theo cảnh vẫn hiện ở tab Video.
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Xem khung bài 1-1, bộ thành phần, thẻ trên trang Phương pháp Wyckoff (chọn thẻ Kịch bản) | 23:51:39–23:52:22 (43 giây) | Claude ~12.000 |
+| Viết kịch bản 10 cảnh, `scenes.json` | 23:52:22–23:52:23 (soạn trong lúc trước đó) | Claude ~3.000 |
+| Đọc giọng Gemini TTS, 2 bản, chọn 1 | 23:52:23–23:53:28 (1 phút 5 giây) | Gemini 5.394 (vào 842, ra 4.552); Claude ~1.500 |
+| Dựng hình 10 cảnh (`Bai12`), đăng ký composition | 23:53:28–23:54:19 (51 giây) | Claude ~6.000 |
+| Render lần 1 | 23:54:25–23:56:43 (2 phút 18 giây) | Claude ~1.000 |
+| Chụp 10 khung kiểm tra, thấy 2 lỗi bố cục (dòng phụ cảnh 3 xuống hai dòng, thẻ cảnh 4 sát mép trên) | 23:56:43–23:57:11 (28 giây) | Claude ~9.000 |
+| Sửa cảnh 3, 4, render lần 2, chụp lại | 23:57:11–23:58:50 (1 phút 39 giây) | Claude ~4.000 |
+| Đưa vào tab Video, kiểm tra API bài 1-1, 1-2 có video | 23:58:55–23:59:30 (35 giây) | Claude ~2.000 |
+| Ghi tài liệu | 23:59:30–00:00:30 (khoảng 1 phút) | Claude ~3.000 |
+| **Tổng** | **khoảng 9 phút** | **Gemini 5.394; Claude ~41.500** |
+
+**Bản dọc 9:16 bài 1-2 ngày 03/12/2026.** Video **Wyckoff-1-2-doc "Vì sao nhận diện mô hình là chưa đủ"** (`remotion/out/wyckoff-1-2-doc.mp4`, 1080×1920, 1 phút 37 giây, 27,1 MB): cùng audio, kịch bản, cảnh với bản ngang, không đọc lại giọng. Cảnh 5 ở khổ dọc rút gọn tên hai cột ("Kết luận", "Giả thuyết", phần "chắc chắn", "cần kiểm chứng" chuyển xuống dòng ghi chú) vì cột hẹp làm chữ chạm vòng VS; bản ngang giữ nguyên. Không đưa vào tab Video. Lệnh: `npx remotion render Wyckoff-1-2-doc out/wyckoff-1-2-doc.mp4` (trong `remotion/`).
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Render lần 1 (composition `Wyckoff-1-2-doc` đã có sẵn từ thư mục `Khoa-hoc-Wyckoff-doc`) | 00:03:45–00:05:20 (1 phút 35 giây) | Claude ~1.500 |
+| Chụp 10 khung kiểm tra, thấy chữ cảnh 5 chạm vòng VS | 00:05:20–00:05:46 (26 giây) | Claude ~6.000 |
+| Sửa cảnh 5 chỉ cho khổ dọc, chụp thử một khung | 00:05:46–00:06:06 (20 giây) | Claude ~3.500 |
+| Render lần 2 | 00:06:06–00:07:39 (1 phút 33 giây) | Claude ~500 |
+| Ghi tài liệu | 00:07:39–00:08:30 (khoảng 1 phút) | Claude ~2.000 |
+| **Tổng** | **khoảng 4 phút 45 giây** | **Gemini 0; Claude ~13.500** |
+
+#### Dựng bài 1-3 đến 1-7, hoàn tất chương 1 (03/12/2026)
+
+Cùng khung bài 1-1, 1-2 (logo Mamola, 10 cảnh: câu mở đầu, 7 cảnh nội dung, câu hỏi nhanh A/B/C, đáp án và việc nhỏ trên app), mỗi bài một bản ngang (tab Video) và một bản dọc 9:16 (`remotion/out/wyckoff-<mã>-doc.mp4`, không đưa vào tab Video). Kịch bản `remotion/scripts/wyckoff/<mã>/`, hình `Bai13` đến `Bai17` trong `remotion/src/compositions/wyckoff/Chuong1.tsx`. `tts_series.py` từ ngày này chờ 25 giây rồi thử lại cả khi Gemini trả 503 (quá tải), như 429.
+
+| Bài | Video | Độ dài | Ngang / dọc | Đáp án | Việc nhỏ trên app | Khoảng cách giọng |
+|---|---|---|---|---|---|---|
+| 1-3 | Wyckoff-1-3 "Giá, khối lượng và thời gian là bằng chứng" | 1 phút 26 giây | 25 / 25,1 MB | A | Phân tích cổ phiếu › tab Phương pháp Wyckoff › Biểu đồ giá & khối lượng: tìm phiên khối lượng lớn | 1,75 |
+| 1-4 | Wyckoff-1-4 "Phía sau giá: cung cầu và dòng vốn lớn" | 1 phút 37 giây | 26,6 / 26,8 MB | B | … › thẻ Giai đoạn | 2,84 |
+| 1-5 | Wyckoff-1-5 "Tư duy theo bằng chứng và xác suất" | 1 phút 37 giây | 26,4 / 26,4 MB | A | … › Hỏi Agent: bằng chứng nào có thể bác bỏ giai đoạn hiện tại | 1,82 |
+| 1-6 | Wyckoff-1-6 "Khung ra quyết định đầu tư" | 1 phút 26 giây | 23,2 / 23,4 MB | C | Đầu tư giả lập › tab Đặt lệnh › Quy tắc bán | 1,51 |
+| 1-7 | Wyckoff-1-7 "Phạm vi và lộ trình khóa học" | 1 phút 14 giây | 20,4 / 20,6 MB | B | Trang Khóa học › Phương pháp Wyckoff › lộ trình 9 chương | 0,70 |
+
+Nhật ký (một số việc chạy song song: đọc giọng ở nền trong lúc dựng hình và render):
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Kiểm tra tên thẻ, trang trên app cho việc nhỏ | 00:09:44–00:11:00 (khoảng 1 phút 16 giây) | Claude ~4.000 |
+| Viết kịch bản 50 cảnh, `scenes.json` 5 bài | 00:11:00–00:12:08 (khoảng 1 phút) | Claude ~9.000 |
+| Đọc giọng lượt 1 (ở nền): 1-3, 1-5, 1-7 xong; 1-4, 1-6 lỗi 503 | 00:12:14–00:16:03 (3 phút 49 giây) | Gemini 17.671 (1-3: 5.172; 1-4 dở: 2.631; 1-5: 5.641; 1-7: 4.227) |
+| Dựng hình 40 cảnh nội dung (`Bai13`–`Bai17`), đăng ký composition, sửa import | 00:12:08–00:14:15 (2 phút 7 giây) | Claude ~22.000 |
+| Render ngang 1-3, chụp lưới khung, đưa vào tab Video | 00:14:23–00:16:02 (1 phút 39 giây) | Claude ~5.000 |
+| Thêm thử lại khi 503, đọc giọng lại 1-4, 1-6 (ở nền, gặp 503 và 429 nhiều lần) | 00:16:03–00:22:15 (6 phút 12 giây) | Gemini 11.033 (1-4: 5.485; 1-6: 5.548) |
+| Render ngang 1-5, 1-7, chụp, đưa vào tab Video | 00:16:18–00:19:09 (2 phút 51 giây) | Claude ~9.000 |
+| Render dọc 1-3, 1-5, 1-7, chụp kiểm tra | 00:19:14–00:23:20 (4 phút 6 giây) | Claude ~13.000 |
+| Render ngang 1-4, 1-6, chụp, thấy 2 cảnh thẻ sát mép trên (1-4 cảnh 7, 1-6 cảnh 8) | 00:23:29–00:26:51 (3 phút 22 giây) | Claude ~9.000 |
+| Sửa 2 cảnh (xếp ngang), render lại 1-4, 1-6 | 00:26:51–00:29:41 (2 phút 50 giây) | Claude ~4.000 |
+| Đưa 1-4, 1-6 vào tab Video, render dọc, chụp kiểm tra | 00:29:41–00:32:50 (3 phút 9 giây) | Claude ~9.000 |
+| Kiểm tra API 7 bài đều có video, ghi tài liệu | 00:32:50–00:35:00 (khoảng 2 phút) | Claude ~5.000 |
+| **Tổng bài 1-3 đến 1-7** | **khoảng 25 phút** | **Gemini 28.704; Claude ~89.000** |
+
+**Tổng cả chương 1** (7 bài, mỗi bài bản ngang và bản dọc, 02–03/12/2026):
+
+| Phần | Thời gian | Gemini | Claude (ước tính) |
+|---|---|---|---|
+| Bài 1-1: dựng lại bản ngang | khoảng 10 phút 30 giây | 2.146 | ~57.000 |
+| Bài 1-1: bản dọc | khoảng 4 phút 30 giây | 0 | ~9.000 |
+| Bài 1-2: bản ngang | khoảng 9 phút | 5.394 | ~41.500 |
+| Bài 1-2: bản dọc | khoảng 4 phút 45 giây | 0 | ~13.500 |
+| Bài 1-3 đến 1-7: ngang và dọc | khoảng 25 phút | 28.704 | ~89.000 |
+| **Tổng** | **khoảng 53 phút** | **36.244** | **~210.000** |
+
+Tổng thời lượng video chương 1: 10 phút 55 giây mỗi khổ (1-1: 1:45, 1-2: 1:37, 1-3: 1:26, 1-4: 1:37, 1-5: 1:37, 1-6: 1:26, 1-7: 1:14). Token Claude chia theo việc là ước tính theo độ tăng ngữ cảnh; ngữ cảnh cả phiên lúc xong là 321.732 token (gồm cả gom bài chương 1, phần cố định khoảng 89.000). Video 1-1 còn đọc "giáo trình" ở cảnh 4, 6, 9 (đã sửa khi dựng lại 1-1 ngày 03/12/2026, xem dưới).
+
+#### Dựng lại 1-4 có minh họa biểu đồ (03/12/2026)
+
+Video `Wyckoff-1-4` và `Wyckoff-1-4-doc`, 1 phút 37 giây, 26,2 / 26,4 MB, giữ nguyên giọng đọc cũ. Đây là bài mẫu đầu tiên có minh họa. Có thêm component biểu đồ giá và khối lượng `remotion/src/components/lesson/chart.tsx` (`PriceVolumeChart`, số giả định) và bố cục `SplitStage`: khổ ngang để tiêu đề bên trái, nội dung trên phải, minh họa dưới phải. Các cảnh có minh họa:
+
+- Cảnh 1, đi ngang rồi tăng gấp đôi: mũi tên "Bán vì chán", vùng "Tăng gấp đôi".
+- Cảnh 4, tăng mạnh chưa chắc khỏe: đường kháng cự, cột "KL lớn ở vùng cao", 3 mũi tên "Vượt thất bại", vùng "Cung có thể tăng".
+- Cảnh 5, đi ngang lâu chưa chắc yếu: đường hỗ trợ, 3 lần kiểm tra có khối lượng thấp, vùng "Giữ cấu trúc".
+
+Quy tắc minh họa ghi vào skill `/dung-video` (mục Video cảnh Remotion).
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Đọc cảnh 1-4, kit, theme | 07:03:52–07:04:30 (38 giây) | Claude ~8.000 |
+| Viết `PriceVolumeChart`, `barsFromCloses` | 07:04:30–07:05:00 (30 giây) | Claude ~5.000 |
+| Thẻ gọn (`compact`), `SplitStage`, `useIllustrationHeight` | 07:05:00–07:05:32 (32 giây) | Claude ~2.000 |
+| Dữ liệu nến, viết lại cảnh 1, 4, 5 | 07:05:32–07:06:21 (49 giây) | Claude ~5.000 |
+| Xem nhanh, sửa nhãn đè nhau (nhãn đường sang trái, nhãn KL dưới cột, biểu đồ cao hơn), xem bản dọc | 07:06:43–07:08:25 (1 phút 42 giây) | Claude ~8.000 |
+| Render ngang và dọc, chụp lưới kiểm tra | 07:09:41–07:12:39 (2 phút 58 giây) | Claude ~4.000 |
+| Đưa vào tab Video | 07:12:39–07:12:54 (15 giây) | 0 |
+| Nâng cấp skill `/dung-video`, ghi nhật ký | 07:12:54–07:15:00 (khoảng 2 phút) | Claude ~6.000 |
+| **Tổng** | **khoảng 11 phút** | **Gemini 0, Claude ~38.000** |
+
+Token Claude theo từng việc là số ước tính. Ngữ cảnh phiên lúc ghi là 129.278 token, sau một lần tóm tắt.
+
+#### Minh họa biểu đồ cho cả chương 1 (03/12/2026)
+
+Dựng lại 1-1, 1-2, 1-3, 1-5, 1-6 (ngang và dọc) với minh họa theo quy tắc của bài 1.4. Dựng lại cả 1-4 vì biểu đồ đổi chỗ chừa nhãn. Giọng đọc giữ nguyên. Bài 1-7 (phạm vi, lộ trình) không có cảnh cần minh họa nên giữ bản cũ. Các cảnh có minh họa mới:
+
+| Bài | Cảnh | Minh họa |
+|---|---|---|
+| 1-1 | 2 | Một chu kỳ, gọi tên SC, AR, Spring, SOS, LPS, UT, vùng Distribution (không có khối lượng) |
+| 1-2 | 1 | Hai đáy, mua vào, rồi thủng đáy |
+| 1-2 | 4 | Vượt kháng cự thất bại, quay lại Trading Range |
+| 1-3 | 3 | Biên độ rộng, đóng cửa gần đáy nến, bật lại tại hỗ trợ |
+| 1-3 | 4 | Khối lượng rất lớn, giá gần như đứng yên |
+| 1-3 | 5 | Trading Range kéo dài, kiểm tra hỗ trợ không giảm sâu |
+| 1-3 | 6 | Phiên giảm mạnh, khối lượng lớn sau chuỗi giảm, phản ứng các phiên sau |
+| 1-5 | 4 | Phiên −5%, khối lượng ×2 TB 20 phiên, đóng cửa gần đáy |
+| 1-5 | 6 | Breakout rồi về vùng Breakout với khối lượng giảm |
+| 1-6 | 2 | Giá, khối lượng, hỗ trợ, kháng cự; quan sát giữ hỗ trợ |
+
+Có thêm vào `PriceVolumeChart`: `volume={false}`, dải chừa cho nhãn mũi tên lên và cho nhãn đường. Có thêm helper `Illustrated` trong `Chuong1.tsx`.
+
+| Video | Thời lượng | Ngang / dọc |
+|---|---|---|
+| Wyckoff-1-1 | 1:45 | 29,1 / 29,3 MB |
+| Wyckoff-1-2 | 1:37 | 26,7 / 26,8 MB |
+| Wyckoff-1-3 | 1:26 | 24,4 / 24,4 MB |
+| Wyckoff-1-4 | 1:37 | 26,2 / 26,4 MB |
+| Wyckoff-1-5 | 1:37 | 26,2 / 26,2 MB |
+| Wyckoff-1-6 | 1:26 | 23,0 / 23,2 MB |
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Đọc lời đọc 6 bài, chọn cảnh cần minh họa | 07:41:12–07:42:20 (1 phút 8 giây) | Claude ~10.000 |
+| Thêm `volume`, dải nhãn vào biểu đồ | 07:42:20–07:42:46 (26 giây) | Claude ~2.000 |
+| Dữ liệu nến, viết 10 cảnh, typecheck | 07:42:46–07:44:19 (1 phút 33 giây) | Claude ~14.000 |
+| Chụp xem nhanh 10 cảnh, sửa nhãn đè dòng chú thích, xem bản dọc | 07:44:19–07:46:36 (2 phút 17 giây) | Claude ~40.000 (ảnh) |
+| Render 6 bài ngang và dọc, chụp lưới, đưa vào tab Video (ở nền; bản ngang 1-4 lỗi một lần, render lại) | 07:46:46–08:06:33 (19 phút 47 giây) | Claude ~5.000 |
+| Cập nhật skill `/dung-video` (trong lúc render) | 07:47–07:48 | Claude ~2.000 |
+| Kiểm tra lưới, ghi nhật ký | 08:06:33–08:08:00 (khoảng 1,5 phút) | Claude ~6.000 |
+| **Tổng** | **khoảng 27 phút** | **Gemini 0, Claude ~79.000** |
+
+Ngữ cảnh phiên tăng từ 129.278 lên 207.113 token. Token theo từng việc được ước tính từ mức tăng đó.
+
+#### Dựng lại 1-1: giọng đồng đều, bỏ câu hỏi cuối (03/12/2026)
+
+Video `Wyckoff-1-1` và `Wyckoff-1-1-doc`, 1 phút 35 giây, 9 cảnh, 26,3 / 26,5 MB. Người dùng báo ba lỗi, và có thêm một yêu cầu mới:
+
+- **Còn đọc "giáo trình".** Đã đổi thành "khóa học" ở lời đọc cảnh 4, 6, 9, ở dòng nhỏ trên tiêu đề cảnh 4 và ở tên bài trong `scenes.json`.
+- **Cảnh đọc tên sự kiện (khoảng giây 20) chuyển đột ngột, giọng ngắt quãng.** Câu cảnh 2 viết lại thành "các khái niệm Wyckoff, như Selling Climax, ...". Cảnh 2 thêm 0,6 giây nghỉ trước khi chuyển cảnh.
+- **Giọng lúc cao lúc trầm.** Nguyên nhân là cảnh 8 và 10 của bản cũ được đọc riêng sau, không cùng lượt với các cảnh khác. Bản mới đọc cả bài trong một lần, chọn bản gần giọng mẫu nhất trong 3 bản. Âm lượng trung bình các cảnh từ −18,8 đến −16,9 dB, cuối mỗi cảnh đều im.
+- **Yêu cầu mới:** chỉ bài giải thích khái niệm kỹ thuật phức tạp mới đặt câu hỏi cuối video. Bài 1.1 giới thiệu khóa học nên bỏ hai cảnh câu hỏi và đáp án, thay bằng một cảnh kết `outroScene` mới trong `remotion/src/components/lesson/kit.tsx`. Cảnh kết gồm ý chính "Tư duy ra quyết định" và việc nhỏ: Phân tích cổ phiếu › tab Phương pháp Wyckoff › thẻ Sự kiện đã nhận diện. Quy tắc này đã ghi vào skill `/dung-video`.
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Xem lời đọc, log giọng, mốc thời gian từ cảnh 2 | 08:24:04–08:24:35 (31 giây) | Claude ~5.000 |
+| Sửa lời đọc, tiêu đề, nghỉ sau cảnh 2 | 08:24:35–08:24:49 (14 giây) | Claude ~3.000 |
+| Đọc giọng lần 1, 10 cảnh (bỏ vì có yêu cầu bỏ câu hỏi) | 08:24:49–08:26:11 (1 phút 22 giây) | Gemini 9.084 |
+| Thêm `outroScene`, thay câu hỏi bằng cảnh kết, lời đọc cảnh 9 | 08:26:11–08:27:04 (53 giây) | Claude ~8.000 |
+| Đọc giọng lần 2, 9 cảnh trong một lần, đo âm lượng | 08:27:04–08:28:30 (1 phút 26 giây) | Gemini 8.245, Claude ~2.000 |
+| Render ngang và dọc, chụp lưới, đưa vào tab Video | 08:28:34–08:31:52 (3 phút 18 giây) | Claude ~8.000 |
+| Skill, memory, nhật ký | 08:31:52–08:34:00 (khoảng 2 phút) | Claude ~9.000 |
+| **Tổng** | **khoảng 10 phút** | **Gemini 17.329, Claude ~35.000** |
+
+Ngữ cảnh phiên tăng từ 207.113 lên 242.131 token.
+
+#### Sửa hình và nhịp video 1-1 (03/12/2026)
+
+Video `Wyckoff-1-1` và `Wyckoff-1-1-doc`, 1 phút 35 giây, 26,4 / 26,6 MB. Giữ nguyên giọng đọc, Gemini 0 token. Bốn mục theo yêu cầu kiểm tra:
+
+1. **Chính tả "Phân lọai" ở cảnh 3:** không sửa. Code đã ghi đúng "Phân loại" (ký tự `ạ` U+1EA1), hình render cũng đúng. Lúc chuyển sang thẻ "Cần / Chưa đủ", cả chuỗi mờ dần nên chữ trông nhòe.
+2. **Bước 8 cảnh 7 không sáng:** bước 8 vẫn sáng đúng lúc đọc "đánh giá lại" (5,11 giây trong cảnh), nhưng viền và icon màu xanh lá, nhạt hơn màu vàng của bước 6, 7 nên trông như chưa bật. Đã bỏ màu riêng, cả 3 bước giờ sáng cùng màu vàng.
+3. **Vùng Distribution ở cảnh 2:** mọi mốc trên biểu đồ (SC, AR, Spring, SOS, LPS, UT, Distribution) và thẻ Tích lũy / Phân phối hiện ở 88% thời điểm lời đọc nhắc tới. UT hiện ở giây 6,6 và Distribution ở giây 6,9 của cảnh, còn trên màn hình khoảng 2 giây trước khi chuyển cảnh (trước đây khoảng 1,2 giây).
+4. **Thẻ việc nhỏ ở cảnh kết:** dòng chỉ đường tách thành 3 cụm "Phân tích cổ phiếu" › "tab Phương pháp Wyckoff" › "thẻ Sự kiện đã nhận diện". Mỗi cụm mờ cho tới khi lời đọc nhắc tới thì sáng viền vàng (mốc theo các từ "Phân tích", "tab", "thẻ"). Đây là tùy chọn `path` của `outroScene` trong `kit.tsx`, bài khác dùng lại được.
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Đọc code cảnh 2, 3, 7, 9, mốc từ, chụp cảnh 3 và 7 kiểm tra | 08:37:40–08:38:20 (40 giây) | Claude ~14.000 (ảnh) |
+| Sửa bước 8, nhịp biểu đồ, thêm cụm đường dẫn sáng lần lượt | 08:38:20–08:39:13 (53 giây) | Claude ~6.000 |
+| Chụp xem nhanh ngang và dọc | 08:39:13–08:39:54 (41 giây) | Claude ~5.000 (ảnh) |
+| Render ngang và dọc, chụp lưới, đưa vào tab Video | 08:40:03–08:43:07 (3 phút 4 giây) | Claude ~4.000 |
+| Ghi nhật ký | 08:43:07–08:44:30 (khoảng 1,5 phút) | Claude ~4.000 |
+| **Tổng** | **khoảng 7 phút** | **Gemini 0, Claude ~33.000** |
+
+Ngữ cảnh phiên tăng từ 242.131 lên 275.582 token.
+
+#### Bỏ câu hỏi cuối ở 1-7 (03/12/2026)
+
+Video `Wyckoff-1-7` và `Wyckoff-1-7-doc`, 1 phút 3 giây (trước đây 1 phút 14 giây), 9 cảnh, 17,9 / 18,0 MB.
+
+- Bài phạm vi và lộ trình khóa học thuộc loại bài giới thiệu, nên bỏ cảnh câu hỏi và cảnh đáp án, thay bằng cảnh kết `outroScene`. Cảnh kết gồm tiêu đề "Dạy cách nghĩ", ý chính "Không phát tín hiệu mua bán" và việc nhỏ "Xem lộ trình".
+- Đường dẫn trên thẻ việc nhỏ chia thành 3 cụm "Trang Khóa học" › "Phương pháp Wyckoff" › "9 chương", mỗi cụm sáng lên khi lời đọc nhắc tới.
+- Lời đọc cảnh 9: "Tóm lại, khóa học dạy cách nghĩ, không phát tín hiệu mua bán. Giờ hãy mở app, vào trang Khóa học, chọn khóa Phương pháp Wyckoff, rồi xem lộ trình chín chương nhé."
+- Cả bài đọc lại trong một lần, chọn bản gần giọng mẫu nhất trong 3 bản. Âm lượng trung bình các cảnh từ −17,6 đến −16,0 dB, cuối mỗi cảnh đều im. Gemini báo hết lượt trong phút (429) 9 lần, script tự chờ rồi đọc tiếp.
+
+| Việc | Thời gian | Token |
+|---|---|---|
+| Xem lời đọc, cảnh cuối, code câu hỏi | 08:51:48–08:52:00 (12 giây) | Claude ~3.000 |
+| Thay câu hỏi bằng cảnh kết, lời đọc cảnh 9, danh sách cảnh | 08:52:00–08:52:14 (14 giây) | Claude ~3.000 |
+| Đọc giọng 9 cảnh trong một lần (3 bản, chờ 429), đo âm lượng | 08:52:14–08:57:10 (4 phút 56 giây) | Gemini 5.571 |
+| Render ngang và dọc, chụp lưới, đưa vào tab Video | 08:57:17–08:59:29 (2 phút 12 giây) | Claude ~5.000 |
+| Ghi nhật ký | 08:59:29–09:00:30 (khoảng 1 phút) | Claude ~2.000 |
+| **Tổng** | **khoảng 9 phút** | **Gemini 5.571, Claude ~13.000** |
+
+Ngữ cảnh phiên tăng từ 275.582 lên 288.153 token.
+
+#### Dựng 1-4 bằng scripts/dung_video.py (03/12/2026)
+
+Video: `remotion/out/wyckoff-1-4.mp4` (26,2 MB). Tham số khác mặc định: không.
+
+| Việc | Bắt đầu | Thời gian | Token Gemini |
+|---|---|---|---|
+| Kiểm tra âm thanh | 09:16:25 | 1 giây | 0 |
+| Render ngang 16:9 | 09:16:26 | 1 phút 31 giây | 0 |
+| Chụp lưới khung ngang 16:9 | 09:17:57 | 2 giây | 0 |
+| Đưa vào tab Video | 09:17:58 | 2 giây | 0 |
+| **Tổng** | | **1 phút 35 giây** | **0** |
+
+Token Claude không đo được trong script; người dựng bằng Claude ghi thêm nếu cần.
+
 ## API
 
 Mọi route cần đăng nhập như mọi `/api/*`. Tiến độ luôn là của tài khoản đang đăng nhập.
@@ -265,6 +516,40 @@ Khóa thứ hai (`nhap-mon`, `wyckoff/course.py::COURSES`) cho người mới, m
 - Quiz: cả 20 bài đều có quiz (79 câu, 3 đến 4 câu mỗi bài; ngày 29/11/2026 thêm 28 câu cho 7 bài chương 4, 5), Claude soạn trong phiên bằng `/soan-quiz`, qua `validate_quiz`; `build_course.py --check` báo 20 file, 0 file sai. Đáp án rải ở vị trí 0, 1, 2, 3 lần lượt 19, 21, 19, 20 câu. Script của skill đọc khóa Wyckoff, nên chạy khóa này với `WYCKOFF_COURSE_DIR=docs/intro` và `WYCKOFF_COURSE_SLIDES_DIR=data/course/nhap-mon`. Chưa có kiểm tra cuối chương.
 - Lên server: `sync_course.py` đẩy `docs/intro/` vào `data/course/intro` (`WYCKOFF_INTRO_DIR` trong `docker-compose.azure.yml`) và `data/course/nhap-mon/` vào `data/course/slides/nhap-mon`; `--no-video` giữ video đang có của cả hai khóa.
 
+### Tham số dựng video
+
+Video cảnh Remotion của mọi khóa (Nhập môn, Phân tích cơ bản, Phương pháp Wyckoff) dựng bằng một lệnh, mặc định trong `config/video.yaml` giữ đúng cách dựng hiện tại; ghi đè từng lần chạy bằng tham số (người dùng duyệt 03/12/2026):
+
+```bash
+python scripts/dung_video.py wyckoff 1-4 --dry-run          # kế hoạch, ước tính token Gemini, không chạy
+python scripts/dung_video.py wyckoff chuong-2               # dựng cả chương theo mặc định
+python scripts/dung_video.py wyckoff 1-4 --giong Puck --phong-cach sang --doc --nhat-ky
+```
+
+| Tham số (config / dòng lệnh) | Mặc định | Giá trị |
+|---|---|---|
+| `giong.ten` / `--giong` | Zephyr | Giọng Gemini TTS |
+| `giong.toc_do` / `--toc-do` | 1,0 | Tốc độ đọc |
+| `giong.giong_mau` / `--giong-mau` | `remotion/scripts/wyckoff/giong-mau.mp3` | Chọn bản đọc gần giọng mẫu nhất; chuỗi rỗng để không so |
+| `giong.so_ban` / `--so-ban` | 3 | Số bản đọc cả bài để chọn |
+| `giong.phat_am` / `--phat-am` | `remotion/scripts/wyckoff/phat-am.txt` | Bảng phát âm thuật ngữ |
+| `giong.doc_lai` / `--doc-lai-giong` | `khi-doi-loi` | Chỉ đọc lại khi lời đọc, giọng hoặc bảng phát âm đổi (mã băm ở `voice.json` cạnh âm thanh); `luon`; `khong` |
+| `phong_cach.ten` / `--phong-cach` | `toi-luoi` | `toi-luoi` nền tối lưới chấm; `sang` nền sáng; `toi-gian` nền tối trơn, không vùng sáng, phụ đề cả câu |
+| `phong_cach.phu_de` / `--phu-de` | `mac-dinh` | Theo phong cách, hoặc `chay-theo-tu`, `ca-cau`, `tat` |
+| `phong_cach.logo` / `--logo` | `theo-bai` | `bat`, `tat` |
+| `phong_cach.minh_hoa` / `--minh-hoa` | `tu-dong` | `tat`: bỏ nửa minh họa, nội dung chiếm cả vùng |
+| `xuat.ngang` / `--ngang`, `--khong-ngang` | bật | Bản 16:9 |
+| `xuat.doc` / `--doc`, `--khong-doc` | tắt | Thêm bản dọc 9:16 |
+| `xuat.xuat_web` / `--xuat-web`, `--khong-xuat-web` | bật | Đưa bản ngang vào tab Video |
+| `cau_hoi_cuoi` / `--cau-hoi-cuoi` | `tu-dong` | Chỉ bài khái niệm kỹ thuật phức tạp có câu hỏi; `co` hoặc `khong` thì script kiểm tra kịch bản khớp, không tự sửa |
+| `kiem_tra` / `--kiem-tra`, `--khong-kiem-tra` | bật | Âm lượng các cảnh lệch quá 3 dB, cuối cảnh còn tiếng; lưới khung cuối các cảnh ở `output/video-check/` |
+| `nhat_ky` / `--nhat-ky` | tắt | Ghi thời gian, token Gemini từng bước vào mục này (trước mục API) |
+
+- Phong cách truyền vào Remotion bằng `--props` (`phongCach`, `phuDe`, `logo`, `minhHoa`), đọc ở `remotion/src/theme.ts` (`COLORS`, `STYLE`); không truyền thì như cũ.
+- Bản thử phong cách khác mà không đưa lên web (`--khong-xuat-web`) ghi file riêng `out/<khóa>-<bài>[-doc]-<phong cách>.mp4`, không đè bản chính.
+- Đổi giọng thì âm thanh của bài bị thay bằng giọng mới; chạy lại với mặc định thì script tự đọc lại giọng mặc định.
+- Thử 03/12/2026: bài 1-4 mặc định ra video như trước (1 phút 35 giây cả chuỗi, Gemini 0); 1-4 `--phong-cach sang --doc --khong-xuat-web` 3 phút cho hai khổ.
+
 ### Video khóa Nhập môn
 
 Video bài học dựng bằng Remotion (`remotion/`) theo phong cách video ngắn của kênh (nền tối lưới chấm, tiêu đề in hoa có chữ tô màu, thẻ minh họa động, phụ đề karaoke, giọng Gemini Zephyr), nhưng khổ ngang 1920×1080, 30 fps như video khóa Wyckoff: tiêu đề cột trái, thẻ cột phải, phụ đề dải dưới, dòng "Nhập môn chứng khoán · Bài N.M" góc trên và thanh tiến độ ở đáy. Bố cục ngang là `WIDE_LAYOUT` (`remotion/src/lib/layout.tsx`); các video dọc `Tap*` vẫn dùng bố cục cũ.
@@ -287,7 +572,7 @@ Các bước cho một bài (ví dụ `1-1`):
 4. Render: `npx remotion render NhapMon-1-1 out/nhap-mon-1-1.mp4` (khoảng 30 MB cho 2 phút).
 5. Đưa vào tab Video: `python scripts/nhap_mon_video.py 1-1` (thêm `--dry-run` để chỉ in). Script chép mp4, ghi phụ đề `.vtt` (mỗi câu một dòng, câu dài tách ở dấu phẩy) và manifest vào `<WYCKOFF_COURSE_SLIDES_DIR>/nhap-mon/video/`, từ chối khi độ dài video lệch dòng thời gian quá 0,5 giây (render cũ).
 
-Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng cảnh; không gắn với slide nên bài dùng slide theo mẫu vẫn có tab Video, và danh sách dưới video là các cảnh (`video.scenes` của `/api/courses/{course_id}/{lesson_id}`). Bài khóa Wyckoff vẫn chỉ nhận video dựng từ slide AI soạn, khớp mã băm. Video theo cảnh đã in phụ đề karaoke vào hình nên trang bài học không gắn track phụ đề `.vtt` (file `.vtt` vẫn ghi để dùng sau).
+Manifest loại `"kind": "scenes"` liệt kê tên và giây bắt đầu từng cảnh; không gắn với slide nên bài dùng slide theo mẫu vẫn có tab Video, và danh sách dưới video là các cảnh (`video.scenes` của `/api/courses/{course_id}/{lesson_id}`). Bài khóa Wyckoff dùng slide theo mẫu vẫn chỉ nhận video theo cảnh; bài có slide AI soạn nhận video dựng từ slide khớp mã băm hoặc video theo cảnh (bài 1-1, [mục trên](#video)). Video theo cảnh đã in phụ đề karaoke vào hình nên trang bài học không gắn track phụ đề `.vtt` (file `.vtt` vẫn ghi để dùng sau).
 
 Đã dựng đủ 20 bài chương 1 đến 5 (ngày 29/11/2026, giọng Gemini Zephyr):
 

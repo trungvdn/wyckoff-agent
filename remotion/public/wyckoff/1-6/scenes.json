@@ -1,0 +1,49 @@
+{
+ "course": "wyckoff",
+ "lesson": "1-6",
+ "title": "Khung ra quyết định đầu tư",
+ "scenes": [
+  {
+   "id": "scene1",
+   "title": "Mua trước, nghĩ sau"
+  },
+  {
+   "id": "scene2",
+   "title": "Dữ liệu và bằng chứng"
+  },
+  {
+   "id": "scene3",
+   "title": "Giả thuyết và độ tin cậy"
+  },
+  {
+   "id": "scene4",
+   "title": "Phân bổ và rủi ro"
+  },
+  {
+   "id": "scene5",
+   "title": "Quyết định và đánh giá lại"
+  },
+  {
+   "id": "scene6",
+   "title": "Tin cậy không phải xác suất"
+  },
+  {
+   "id": "scene7",
+   "title": "Không giao dịch cũng là quyết định"
+  },
+  {
+   "id": "scene8",
+   "title": "Một vòng lặp"
+  },
+  {
+   "id": "scene9",
+   "title": "Câu hỏi nhanh",
+   "padAfter": 3.5
+  },
+  {
+   "id": "scene10",
+   "title": "Đáp án và việc nhỏ trên app",
+   "padAfter": 1.0
+  }
+ ]
+}

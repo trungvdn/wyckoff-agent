@@ -6,8 +6,9 @@ import { AnimatedUICard } from "../AnimatedUICard";
 import { Beat } from "../Beat";
 import { DarkGridBackground, hexToRgba } from "../DarkGridBackground";
 import { TopHeader } from "../TopHeader";
+import { LayoutProvider, useLayout } from "../../lib/layout";
 import { LessonProps, LessonVideo, SceneRenderer } from "../../lib/lesson";
-import { CARD_SHADOW, COLORS, FONT_FAMILY, RADIUS, Tone, toneColor } from "../../theme";
+import { CARD_SHADOW, COLORS, FONT_FAMILY, RADIUS, STYLE, Tone, toneColor } from "../../theme";
 
 /**
  * Bộ dựng cảnh dùng chung cho video khóa Nhập môn (khổ ngang): khung cảnh có tiêu đề, chuỗi nhịp hình theo cụm từ
@@ -41,6 +42,33 @@ export const Stage: React.FC<{ children: React.ReactNode }> = ({ children }) => 
   );
 };
 
+/**
+ * Cột phải chia đôi: nội dung (thẻ, danh sách) ở trên, hình minh họa (biểu đồ giá, khối lượng, sự kiện) ở dưới.
+ * `top` và `bottom` là `Stage` hoặc `Beats` bình thường; mỗi phần nhận vùng stage riêng nên không phải tính tọa độ.
+ * Khổ ngang: vùng 910×700 chia 330 / 350; khổ dọc: 936×760 chia theo cùng tỷ lệ. Nội dung trên nên gọn
+ * (`RowList compact`, tối đa 3 dòng, hoặc một thẻ), hình dưới dùng `PriceVolumeChart` cao bằng `illustrationHeight()`.
+ */
+export const SplitStage: React.FC<{ top: React.ReactNode; bottom: React.ReactNode; ratio?: number }> = ({ top, bottom, ratio = 0.47 }) => {
+  const layout = useLayout();
+  const s = layout.stage;
+  const topH = Math.round(s.height * ratio);
+  const gap = 20;
+  // Tham số `minh_hoa: tat`: bỏ nửa minh họa, nội dung chiếm cả vùng
+  if (!STYLE.illustrations) return <>{top}</>;
+  return (
+    <>
+      <LayoutProvider value={{ ...layout, stage: { ...s, height: topH } }}>{top}</LayoutProvider>
+      <LayoutProvider value={{ ...layout, stage: { ...s, top: s.top + topH + gap, height: s.height - topH - gap } }}>{bottom}</LayoutProvider>
+    </>
+  );
+};
+
+/** Chiều cao hình minh họa vừa nửa dưới của `SplitStage` (theo khổ đang dựng). */
+export const useIllustrationHeight = (ratio = 0.47): number => {
+  const { stage } = useLayout();
+  return stage.height - Math.round(stage.height * ratio) - 20 - 8;
+};
+
 /** Nhịp hình nối tiếp: nhịp i hiện từ `starts[i]` tới nhịp sau; nhịp cuối giữ tới hết cảnh. */
 export const Beats: React.FC<{ starts: number[]; frames: number; children: React.ReactNode[] }> = ({ starts, frames, children }) => (
   <>
@@ -60,10 +88,10 @@ export const Beats: React.FC<{ starts: number[]; frames: number; children: React
 /** Cột thẻ hàng ngang hiện lần lượt, mỗi thẻ ở frame `at[i]` (tính từ đầu nhịp chứa nó). */
 export type RowItem = { icon: LucideIcon; tone?: Tone; label: string; caption?: string; children?: React.ReactNode };
 
-export const RowList: React.FC<{ items: RowItem[]; at: number[]; gap?: number }> = ({ items, at, gap = 22 }) => (
+export const RowList: React.FC<{ items: RowItem[]; at: number[]; gap?: number; compact?: boolean }> = ({ items, at, gap = 22, compact = false }) => (
   <div style={{ display: "flex", flexDirection: "column", gap, width: "100%" }}>
     {items.map((x, i) => (
-      <AnimatedUICard key={x.label} row delay={at[i] ?? 0} icon={x.icon} iconTone={x.tone ?? "accent"} label={x.label} caption={x.caption} style={{ padding: "24px 32px" }}>
+      <AnimatedUICard key={x.label} row compact={compact} delay={at[i] ?? 0} icon={x.icon} iconTone={x.tone ?? "accent"} label={x.label} caption={x.caption} style={compact ? undefined : { padding: "24px 32px" }}>
         {x.children}
       </AnimatedUICard>
     ))}
@@ -113,8 +141,10 @@ export const lessonComponent = (
   number: string,
   renderers: Record<string, SceneRenderer>,
   courseLabel = "Nhập môn chứng khoán",
+  /** Logo FinMầm góc trên bên trái (`LessonVideo.brand`). */
+  brand = false,
 ): React.FC<LessonProps> => {
-  const C: React.FC<LessonProps> = (props) => <LessonVideo {...props} badge={`${courseLabel} · Bài ${number}`} renderers={renderers} />;
+  const C: React.FC<LessonProps> = (props) => <LessonVideo {...props} badge={`${courseLabel} · Bài ${number}`} renderers={renderers} brand={brand} />;
   return C;
 };
 
@@ -313,4 +343,75 @@ export const quizScenes = (q: QuizDef): [SceneRenderer, SceneRenderer] => {
     );
   };
   return [Question, Answer];
+};
+
+export type OutroDef = {
+  /** Tiêu đề cảnh kết, ví dụ "Gọi tên chỉ là\n[bước đầu]". */
+  title: string;
+  kicker?: string;
+  titleSize?: number;
+  /** Ý chính của bài, hiện trước thẻ việc nhỏ. */
+  summary: { icon: LucideIcon; label: string; value: string };
+  /** `path`: các cụm đường dẫn trên app, sáng lần lượt khi lời đọc nhắc tới (`cue` là cụm từ trong lời đọc). */
+  task: { value: string; caption: string; path?: { text: string; cue: string; fallback: number }[] };
+  taskLabel?: string;
+  /** Cụm từ mở đầu phần việc nhỏ trong lời đọc. */
+  taskCue: string;
+};
+
+/**
+ * Cảnh kết không có câu hỏi, cho bài giới thiệu hoặc bài đơn giản: ý chính của bài rồi việc nhỏ trên app. Bài giải thích
+ * khái niệm kỹ thuật phức tạp mới dùng `quizScenes`.
+ */
+export const outroScene = (o: OutroDef): SceneRenderer => {
+  const Outro: SceneRenderer = ({ frames, cue }) => {
+    const start = cue(o.taskCue, 4);
+    const path = o.task.path;
+    return (
+      <SceneShell kicker={o.kicker ?? "Ghi nhớ"} title={o.title} tone="gain" titleSize={o.titleSize}>
+        <Beats starts={[0, start]} frames={frames}>
+          <AnimatedUICard icon={o.summary.icon} iconTone="gain" label={o.summary.label} value={o.summary.value} valueTone="gain" valueSize={64} glowTone="gain" />
+          <AnimatedUICard icon={Smartphone} label={o.taskLabel ?? "Việc nhỏ trên app"} value={o.task.value} valueTone="accent" valueSize={62} caption={path ? undefined : o.task.caption} glowTone="accent">
+            {/* Frame trong nhịp tính từ lúc thẻ việc nhỏ hiện, nên trừ mốc bắt đầu */}
+            {path ? <PathChips steps={path.map((x) => ({ text: x.text, at: cue(x.cue, x.fallback) - start }))} /> : null}
+          </AnimatedUICard>
+        </Beats>
+      </SceneShell>
+    );
+  };
+  return Outro;
+};
+
+/** Đường dẫn trên app tách thành cụm, cụm i sáng lên ở frame `at[i]` (tính từ đầu nhịp chứa nó), cụm chưa tới để mờ. */
+const PathChips: React.FC<{ steps: { text: string; at: number }[] }> = ({ steps }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 10, marginTop: 14, fontFamily: FONT_FAMILY }}>
+      {steps.map((x, i) => {
+        const lit = spring({ frame: frame - x.at, fps, config: { damping: 14, stiffness: 140 } });
+        return (
+          <React.Fragment key={x.text}>
+            {i > 0 ? <span style={{ fontSize: 34, fontWeight: 800, color: hexToRgba(COLORS.accent, 0.35 + 0.65 * lit) }}>›</span> : null}
+            <span
+              style={{
+                padding: "8px 18px",
+                borderRadius: 12,
+                fontSize: 30,
+                fontWeight: 800,
+                color: lit > 0.5 ? COLORS.text : COLORS.textMuted,
+                background: hexToRgba(COLORS.accent, 0.2 * lit),
+                border: `2px solid ${hexToRgba(COLORS.accent, 0.15 + 0.75 * lit)}`,
+                boxShadow: `0 0 ${24 * lit}px ${hexToRgba(COLORS.accent, 0.35 * lit)}`,
+                opacity: interpolate(lit, [0, 1], [0.45, 1]),
+                transform: `scale(${interpolate(lit, [0, 0.6, 1], [1, 1.08, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })})`,
+              }}
+            >
+              {x.text}
+            </span>
+          </React.Fragment>
+        );
+      })}
+    </div>
+  );
 };

@@ -317,6 +317,8 @@ def lexicon_stale(slides_dir: str | Path, lesson_id: str, slides: list[dict[str,
         doc = json.loads(p.manifest.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return False
+    if doc.get("kind") == "scenes":     # video Remotion theo cảnh: không đọc theo bảng phát âm này
+        return False
     return doc.get("lexicon", "") != lesson_lexicon_digest(lexicon, slides)
 
 
