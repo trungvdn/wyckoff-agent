@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
-import { useStatus } from "@/components/layout/StatusContext";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button } from "@/components/ui/Button";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
-import { ApiError, ask, getAnalysis, getAskQuota } from "@/lib/api";
+import { cx } from "@/components/ui/Card";
+import { ApiError, ask, getAskQuota } from "@/lib/api";
 import { ASK_HISTORY_TURNS, loadAskHistory, saveAskHistory, toTurns, type StoredMsg } from "@/lib/askHistory";
-import { fmtDate, fmtInt, readyText } from "@/lib/format";
+import { fmtDate, fmtInt } from "@/lib/format";
 import type { AskQuota, Explanation, Timeframe } from "@/lib/types";
 import { useExplanation } from "./ExplanationContext";
 
@@ -37,10 +35,13 @@ function sourceText(e: Pick<Explanation, "source" | "model">) {
   return e.source === "llm" || e.source === "cache" ? `Diễn giải bởi ${e.model}` : "Diễn giải theo mẫu (không dùng LLM)";
 }
 
-function AgentBubble({ text, sub, symbols, error, pending }: { text: string; sub?: string; symbols?: string[]; error?: boolean; pending?: boolean }) {
+function AgentBubble({ text, sub, symbols, error, pending, template }: { text: string; sub?: string; symbols?: string[]; error?: boolean; pending?: boolean; template?: boolean }) {
   return (
-    <div aria-busy={pending || undefined} className={cx("flex flex-col gap-1.5 rounded-[10px] border bg-sunken px-4 py-3 leading-relaxed wrap-anywhere", error ? "border-neg-dim" : "border-line")}>
-      <span className={cx("text-[13px] font-semibold", error ? "text-neg" : "text-pos")}>
+    <div aria-busy={pending || undefined} className={cx("flex flex-col gap-1.5 rounded-[10px] border bg-sunken px-4 py-3 text-[13px] leading-relaxed wrap-anywhere", error ? "border-neg-dim" : "border-line")}>
+      <span className={cx("flex items-center gap-2 text-[13px] font-semibold", error ? "text-neg" : "text-fg")}>
+        {!error && !pending && (
+          <span className={cx("rounded border px-1.5 py-px font-mono text-[11px] font-medium", template ? "border-line-strong text-muted" : "border-ema-slow/50 text-ema-slow")}>{template ? "MẪU" : "AI"}</span>
+        )}
         Agent
         {symbols && symbols.length > 1 && <span className="ml-2 font-normal text-muted">Dữ liệu: {symbols.join(" · ")}</span>}
       </span>
@@ -69,16 +70,14 @@ function UserBubble({ text }: { text: string }) {
   return <div className="max-w-[80%] self-end rounded-[10px] border border-line-strong bg-raised px-3.5 py-2.5 leading-relaxed wrap-anywhere">{text}</div>;
 }
 
-/** Hỏi agent bằng ngôn ngữ tự nhiên + nút Phân tích lại (bỏ cache server, cập nhật dữ liệu, diễn giải lại). */
-export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
-  const router = useRouter();
-  const { setStatus } = useStatus();
-  const { state: ex, reload } = useExplanation();
+/** Hỏi agent bằng ngôn ngữ tự nhiên (tab Hỏi Agent). Câu gợi ý ghép từ báo cáo hiện tại; nút Phân tích lại nằm ở khối
+ *  tổng quan đầu trang. Câu trả lời gắn nhãn AI (LLM, đã kiểm tra số liệu) hoặc MẪU để tách khỏi số liệu engine. */
+export function AskAgent({ symbol, tf, suggestions = [] }: { symbol: string; tf: Timeframe; suggestions?: string[] }) {
+  const { state: ex } = useExplanation();
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [quota, setQuota] = useState<AskQuota | null>(null);
-  const [refreshing, startRefresh] = useTransition();
   const nextId = useRef(0);
   const logRef = useRef<HTMLDivElement>(null);
 
@@ -110,9 +109,9 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
     update(() => []);
   }
 
-  async function onAsk(e: FormEvent) {
-    e.preventDefault();
-    const q = question.trim();
+  async function onAsk(e: FormEvent | null, preset?: string) {
+    e?.preventDefault();
+    const q = (preset ?? question).trim();
     if (!q || asking || (quota && quotaBlocked(quota))) return;
     setQuestion("");
     setAsking(true);
@@ -139,35 +138,40 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
     setAsking(false);
   }
 
-  function onReanalyze() {
-    startRefresh(async () => {
-      setStatus({ kind: "loading", text: `Đang phân tích lại ${symbol}…` });
-      try {
-        const a = await getAnalysis(symbol, tf, { refresh: true }); // server dựng lại và giữ trong cache
-        router.refresh(); // trang (server component) đọc kết quả mới
-        reload();
-        setStatus({ kind: "ok", text: readyText(symbol, a.as_of) });
-      } catch (err) {
-        setStatus({ kind: "error", text: err instanceof ApiError ? err.message : "Không phân tích lại được" });
-      }
-    });
-  }
-
   const blocked = quota ? quotaBlocked(quota) : null;
 
   return (
-    <Card labelledBy="ask-h">
-      <CardHeader>
-        <Eyebrow id="ask-h">Hỏi Agent</Eyebrow>
+    <section aria-labelledby="ask-h" className="flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h3 id="ask-h" className="m-0 text-[15px] font-semibold">Hỏi Agent về {symbol}</h3>
         {ex.status === "ok" && <span className="text-xs text-muted">{sourceText(ex.data)}</span>}
-      </CardHeader>
+      </div>
+      <p className="m-0 text-xs text-muted">
+        Agent chỉ diễn giải số liệu của engine; câu trả lời có con số lạ bị loại và thay bằng bản theo mẫu. Không phải khuyến nghị mua bán.
+      </p>
 
       <div ref={logRef} aria-live="polite" aria-relevant="additions" className="flex max-h-[360px] flex-col gap-2.5 overflow-y-auto">
         {ex.status === "loading" && <AgentBubble text="Agent đang diễn giải" pending />}
         {ex.status === "error" && <AgentBubble text={`Không lấy được diễn giải: ${ex.message}`} error />}
-        {ex.status === "ok" && <AgentBubble text={ex.data.summary} sub={ex.data.context_assessment} />}
+        {ex.status === "ok" && <AgentBubble text={ex.data.summary} template={ex.data.source === "template"} />}
         {msgs.map((m) => (m.role === "user" ? <UserBubble key={m.id} text={m.text} /> : <AgentBubble key={m.id} {...m} />))}
       </div>
+
+      {suggestions.length > 0 && (
+        <div className="flex flex-wrap gap-1.5" aria-label="Câu hỏi gợi ý">
+          {suggestions.map((q) => (
+            <button
+              key={q}
+              type="button"
+              disabled={asking || !!blocked}
+              onClick={() => onAsk(null, q)}
+              className="min-h-8 max-w-full cursor-pointer rounded-full border border-line-strong px-3 py-1 text-left text-xs text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {q}
+            </button>
+          ))}
+        </div>
+      )}
 
       <form onSubmit={onAsk} autoComplete="off" className="flex flex-wrap gap-2.5 sm:flex-nowrap">
         <label htmlFor="ask-question" className="sr-only">Câu hỏi cho agent</label>
@@ -180,9 +184,6 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
           className="h-11 min-w-0 flex-[1_1_100%] rounded-lg border border-line-strong bg-sunken px-3.5 outline-none transition-colors placeholder:text-faint focus:border-pos sm:flex-1"
         />
         <Button type="submit" variant="ghost" disabled={asking || !!blocked} className="flex-1 sm:flex-none">Gửi</Button>
-        <Button onClick={onReanalyze} disabled={refreshing} className="flex-1 sm:flex-none">
-          {refreshing ? "Đang phân tích…" : "Phân tích lại"}
-        </Button>
       </form>
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs">
         <p role="status" className={cx("m-0", blocked ? "text-neg" : "text-muted")}>
@@ -196,6 +197,6 @@ export function AskAgent({ symbol, tf }: { symbol: string; tf: Timeframe }) {
           </button>
         )}
       </div>
-    </Card>
+    </section>
   );
 }

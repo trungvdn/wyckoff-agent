@@ -7,6 +7,7 @@ import { SupportWidget } from "@/components/common/SupportWidget";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
 import { PageTransition } from "@/components/layout/PageTransition";
+import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
 import { DOCK_SCRIPT } from "@/lib/dock";
@@ -77,6 +78,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       </head>
       <body>
         <StatusProvider>
+          <QuoteProvider>
           <div className="menu-side:flex">
             <Sidebar />
             {/* Khung chuẩn của mọi trang, theo trang Bảng giá: tràn hết chiều ngang còn lại cạnh thanh bên (không giới hạn
@@ -91,6 +93,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <Footer />
             </div>
           </div>
+          </QuoteProvider>
         </StatusProvider>
         <ReauthDialog />
         {/* Nút Hỗ trợ và góp ý (docs/feedback.md): mọi trang có menu, ẩn ở trang đăng nhập, văn bản pháp lý (isBarePage) */}

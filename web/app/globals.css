@@ -30,6 +30,9 @@
   --color-market-ema-slow: #F472B6;  /* EMA dài trên biểu đồ thị trường */
   --color-ema-fast: #5AB4F0;     /* EMA ngắn */
   --color-ema-slow: #C792EA;     /* EMA dài */
+  --color-evt-climax: #FB923C;   /* sự kiện cao trào, dừng xu hướng (PS, SC, PSY, BC) ở danh sách Sự kiện đã nhận diện */
+  --color-evt-reaction: #5AB4F0; /* sự kiện phản ứng (AR, ST) ở danh sách Sự kiện đã nhận diện */
+  --color-stage-dist: #C084FC;   /* badge giai đoạn Distribution ở thẻ Giai đoạn (Accumulation dùng --color-event) */
   --color-macro: #5AB4F0;        /* đường và cột của biểu đồ vĩ mô (#83), trung tính: tăng giảm không mang nghĩa tốt xấu */
   --color-macro-dim: #2A5A7A;    /* cột năm chưa đủ kỳ trên biểu đồ vĩ mô */
   --color-macro-bar: #4A5868;    /* cột quy mô (tỷ USD) vẽ cùng đường % trên biểu đồ vĩ mô theo năm (GDP) */
@@ -265,6 +268,9 @@
     --color-market-ema-slow: #DB2777;
     --color-ema-fast: #1D74B8;
     --color-ema-slow: #8A4FC4;
+    --color-evt-climax: #B03A0A;
+    --color-evt-reaction: #145489;  /* đậm hơn để chữ badge AR, ST đạt 4,5:1 trên nền 12% */
+    --color-stage-dist: #9333EA;
     --color-macro: #1D74B8;
     --color-macro-dim: #9CC3E2;
     --color-macro-bar: #C3CDD7;
@@ -383,3 +389,34 @@
 :root[data-theme="light"] .logo-word-light { display: block; }
 :root:has([data-auth]) .logo-word-dark { display: block; }
 :root:has([data-auth]) .logo-word-light { display: none; }
+
+/* Wyckoff Intelligence (trang Phương pháp Wyckoff, 03/12/2026): bộ màu navy kiểu terminal tổ chức, chỉ áp trong khung
+   `.wy-terminal` của trang cổ phiếu và chỉ ở giao diện Tối; giao diện Sáng giữ bộ màu chung. Biểu đồ đọc màu từ chính
+   khung vẽ (getComputedStyle trên phần tử con) nên canvas cũng theo bộ màu này. */
+:root:not([data-theme="light"]) .wy-terminal {
+  --color-bg: #080F1D;          /* nền chính */
+  --color-sunken: #0D1728;      /* nền phụ: hàng công cụ, ô lồng */
+  --color-surface: #111E32;     /* thẻ */
+  --color-raised: #172741;      /* hover, mục đang chọn */
+  --color-line: #20334B;        /* viền */
+  --color-line-strong: #2B4262;
+  --color-grid: #15243A;        /* lưới biểu đồ */
+  --color-fg: #F1F5F9;
+  --color-fg-2: #CBD5E1;
+  --color-muted: #94A3B8;
+  --color-faint: #8492A8;
+  --color-pos: #20C997;         /* tăng giá, xác nhận */
+  --color-pos-hover: #4FD8AE;
+  --color-pos-dim: #146E58;
+  --color-pos-soft: #0F2E2C;
+  --color-neg: #F05262;         /* giảm giá, vô hiệu */
+  --color-neg-dim: #7A2F38;
+  --color-neg-soft: #2E1622;
+  --color-event: #F2B84B;       /* sự kiện Wyckoff, cảnh báo */
+  --color-event-dim: #6E5424;
+  --color-event-soft: #2A2416;
+  --color-vol: #3A4D66;
+  --color-range: #163C44;
+  --color-pending: #22344D;
+  background: var(--color-bg);
+}

@@ -9,7 +9,8 @@ import { searchSymbols } from "@/lib/symbolSearch";
 import type { SymbolItem } from "@/lib/types";
 
 let cached: Promise<SymbolItem[]> | null = null;
-function loadSymbols(): Promise<SymbolItem[]> {
+/** Danh sách mã kèm tên công ty, sàn (#90): tải một lần, dùng chung với khối tổng quan trang cổ phiếu. */
+export function loadSymbols(): Promise<SymbolItem[]> {
   cached ??= getSymbols().then((r) => r.symbols).catch((err: unknown) => {
     cached = null;          // lỗi mạng: lần bấm sau thử lại
     throw err;

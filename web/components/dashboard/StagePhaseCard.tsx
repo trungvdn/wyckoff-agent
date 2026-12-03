@@ -150,12 +150,20 @@ function DistributionPhase({ phase: d, heading }: { phase: NonNullable<StageInfo
 }
 
 /** Bằng chứng của một giả thuyết: gập lại, bấm mới hiện từng điều kiện. */
-function EvidenceDetails({ verdict: v }: { verdict: Verdict }) {
+function EvidenceDetails({ verdict: v, tone }: { verdict: Verdict; tone: StageTone }) {
   return (
     <details className="border-t border-line pt-3">
-      <summary className={SUMMARY}>
-        Bằng chứng {shortType(v)}: {metCount(v.conditions)}/{v.conditions.length} · {LEVEL[v.level]}
-        {v.leaning ? ` · nghiêng về ${v.leaning}` : ""}
+      <summary className="flex cursor-pointer flex-col gap-2 text-[13px] text-muted hover:text-fg">
+        <span className="flex items-baseline justify-between gap-2">
+          <span>
+            Bằng chứng {shortType(v)} · {LEVEL[v.level]}
+            {v.leaning ? ` · nghiêng về ${v.leaning}` : ""}
+          </span>
+          <span className="font-mono font-semibold whitespace-nowrap tabular-nums">
+            <span className={tone.text}>{metCount(v.conditions)}</span>/{v.conditions.length}
+          </span>
+        </span>
+        <ConditionMeter conditions={v.conditions} tone={tone.bar} />
       </summary>
       <div className="mt-2 flex flex-col gap-2">
         <ConditionList conditions={v.conditions} />
@@ -167,7 +175,7 @@ function EvidenceDetails({ verdict: v }: { verdict: Verdict }) {
 }
 
 /** Trong range: chỉ hiện giả thuyết chính (`stage.primary`); giả thuyết còn lại gập lại, bấm mới hiện pha và bằng chứng. */
-function RangeBody({ stage, phase, confidence }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence }) {
+function RangeBody({ stage, phase, confidence, tone }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence; tone: StageTone }) {
   const leftRange = stage.range_id == null;
   const distMain = stage.primary === "distribution";
   const mainVerdict = distMain ? stage.distribution : stage.accumulation;
@@ -195,7 +203,7 @@ function RangeBody({ stage, phase, confidence }: { stage: StageInfo; phase: Phas
         </p>
       )}
       {main && <div className="border-t border-line pt-3">{main}</div>}
-      {mainVerdict && <EvidenceDetails verdict={mainVerdict} />}
+      {mainVerdict && <EvidenceDetails verdict={mainVerdict} tone={tone} />}
       {hasOther && (
         <details className="border-t border-line pt-3">
           <summary className={SUMMARY}>
@@ -220,66 +228,109 @@ function RangeBody({ stage, phase, confidence }: { stage: StageInfo; phase: Phas
   );
 }
 
-/** Thanh tỷ trọng khối lượng phiên tăng / phiên giảm. */
+/** Thanh tỷ trọng khối lượng phiên tăng / phiên giảm, vạch giữa đánh dấu mốc cân bằng 50%. */
 function VolumeBalance({ up, window }: { up: number; window: number }) {
   const down = 100 - up;
   const pct = (x: number) => `${Math.round(x)}%`;
   return (
-    <div className="flex flex-col gap-1.5">
-      <div
-        role="img"
-        aria-label={`Khối lượng ${window} phiên: phiên tăng ${pct(up)}, phiên giảm ${pct(down)}`}
-        className="flex h-2 gap-0.5 overflow-hidden rounded-[2px]"
-      >
-        <span className="bg-pos" style={{ width: `${up}%` }} />
-        <span className="bg-neg" style={{ width: `${down}%` }} />
+    <div className="flex flex-col gap-2">
+      <div className="relative">
+        <div
+          role="img"
+          aria-label={`Khối lượng ${window} phiên: phiên tăng ${pct(up)}, phiên giảm ${pct(down)}`}
+          className="flex h-3 gap-0.5 overflow-hidden rounded-full bg-pending"
+        >
+          <span className="rounded-l-full bg-pos" style={{ width: `${up}%` }} />
+          <span className="rounded-r-full bg-neg" style={{ width: `${down}%` }} />
+        </div>
+        <span aria-hidden="true" title="Mốc cân bằng 50%" className="absolute -top-1 left-1/2 h-5 w-0.5 -translate-x-1/2 rounded-full bg-fg shadow-[0_0_0_2px_var(--color-surface)]" />
       </div>
-      <div aria-hidden="true" className="flex justify-between font-mono text-xs text-muted">
-        <span>Phiên tăng {pct(up)}</span>
-        <span>{window} phiên</span>
-        <span>Phiên giảm {pct(down)}</span>
+      <div aria-hidden="true" className="flex justify-between font-mono text-xs tabular-nums">
+        <span className="text-pos">Phiên tăng {pct(up)}</span>
+        <span className="text-muted">{window} phiên</span>
+        <span className="text-neg">Phiên giảm {pct(down)}</span>
       </div>
     </div>
   );
 }
 
-/** Markup / Markdown: sức mạnh cung cầu và nhịp điều chỉnh. */
+/** Markup / Markdown: sức mạnh cung cầu và nhịp điều chỉnh; mỗi tín hiệu là một ô nhỏ, hai cột khi thẻ đủ rộng. */
 function TrendBody({ strength: s }: { strength: TrendStrength }) {
+  const signals = s.signals.filter((sig) => sig.key !== "correction");
   return (
     <>
       <p className="m-0 leading-relaxed text-fg-2">{s.correction.verdict}</p>
       {s.up_volume_pct != null && <VolumeBalance up={s.up_volume_pct} window={s.window} />}
-      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-[13px] text-fg-2">
-        {s.signals
-          .filter((sig) => sig.key !== "correction")
-          .map((sig) => (
-            <li key={sig.key} className="grid grid-cols-[72px_minmax(0,1fr)] gap-2">
-              <span className="text-muted">{sig.title}</span>
-              <span>{sig.text}</span>
+      {signals.length > 0 && (
+        <ul className="m-0 grid list-none grid-cols-1 gap-2 p-0 @[300px]:grid-cols-2">
+          {signals.map((sig) => (
+            <li key={sig.key} className="flex min-w-0 flex-col gap-1 rounded-lg border border-line bg-sunken p-2.5">
+              <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">{sig.title}</span>
+              <span className="text-[13px] leading-snug text-fg-2">{sig.text}</span>
             </li>
           ))}
-      </ul>
-      <p className="m-0 text-[13px] text-muted">Mô tả hiện trạng theo quy tắc, chưa kiểm định bằng backtest.</p>
+        </ul>
+      )}
     </>
   );
 }
 
-/** Markup / Markdown: điều kiện đạt hay chưa. Gập lại, bấm mới hiện từng tiêu chí và sự kiện hỗ trợ. */
-function TrendConditions({ stage: s }: { stage: StageInfo }) {
+/** Vạch tiến độ điều kiện: mỗi điều kiện một ô theo thứ tự, ô sáng là đã đạt (rê chuột xem tên điều kiện). */
+function ConditionMeter({ conditions, tone }: { conditions: { key: string; label: string; met: boolean }[]; tone: string }) {
   return (
-    <details className="border-t border-line pt-3">
-      <summary className={SUMMARY}>
-        Điều kiện {s.stage}: đạt {metCount(s.trend_conditions)}/{s.trend_conditions.length}
-      </summary>
-      <div className="mt-2 flex flex-col gap-2">
-        <ConditionList conditions={s.trend_conditions} />
-        {s.trend_supporting.length > 0 && (
-          <p className="m-0 text-[13px] text-muted">Sự kiện hỗ trợ, không bắt buộc: {s.trend_supporting.join(", ")}.</p>
-        )}
-      </div>
-    </details>
+    <ol aria-hidden="true" className="m-0 flex list-none gap-1 p-0">
+      {conditions.map((c) => (
+        <li key={c.key} title={`${c.label}: ${c.met ? "đạt" : "chưa"}`} className={cx("h-2 flex-1 rounded-full", c.met ? tone : "bg-pending")} />
+      ))}
+    </ol>
   );
 }
+
+/** Markup / Markdown: điều kiện đạt hay chưa dạng vạch tiến độ; danh sách từng tiêu chí gập lại, bấm mới hiện. */
+function TrendConditions({ stage: s, tone }: { stage: StageInfo; tone: StageTone }) {
+  const met = metCount(s.trend_conditions);
+  return (
+    <div className="flex flex-col gap-2 border-t border-line pt-3">
+      <div className="flex items-baseline justify-between gap-2 text-[13px]">
+        <span className="text-fg-2">Điều kiện {s.stage}</span>
+        <span className="font-mono font-semibold tabular-nums">
+          <span className={tone.text}>{met}</span>
+          <span className="text-muted">/{s.trend_conditions.length} đạt</span>
+        </span>
+      </div>
+      <ConditionMeter conditions={s.trend_conditions} tone={tone.bar} />
+      <details>
+        <summary className={SUMMARY}>Xem từng điều kiện</summary>
+        <div className="mt-2 flex flex-col gap-2">
+          <ConditionList conditions={s.trend_conditions} />
+          {s.trend_supporting.length > 0 && (
+            <p className="m-0 text-[13px] text-muted">Sự kiện hỗ trợ, không bắt buộc: {s.trend_supporting.join(", ")}.</p>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+interface StageTone { badge: string; text: string; bar: string }
+
+const TONES: Record<"pos" | "neg" | "acc" | "dist" | "none", StageTone> = {
+  pos: { badge: "border-pos/40 bg-pos/12 text-pos", text: "text-pos", bar: "bg-pos" },
+  neg: { badge: "border-neg/40 bg-neg/12 text-neg", text: "text-neg", bar: "bg-neg" },
+  acc: { badge: "border-event/40 bg-event/12 text-event", text: "text-event", bar: "bg-event" },
+  dist: { badge: "border-stage-dist/40 bg-stage-dist/12 text-stage-dist", text: "text-stage-dist", bar: "bg-stage-dist" },
+  none: { badge: "border-line-strong bg-raised text-fg", text: "text-fg", bar: "bg-fg-2" },
+};
+
+/** Màu của giai đoạn: Markup xanh, Markdown đỏ, trong range theo giả thuyết chính (tích lũy vàng, phân phối tím). */
+function stageTone(s: StageInfo): StageTone {
+  if (s.stage === "Markup") return TONES.pos;
+  if (s.stage === "Markdown") return TONES.neg;
+  if (s.view === "range") return s.primary === "distribution" ? TONES.dist : TONES.acc;
+  return TONES.none;
+}
+
+const CHIP = "inline-flex min-h-6 max-w-full flex-wrap items-center gap-x-1 rounded-md border border-line bg-sunken px-2 py-0.5 font-mono text-[11px] leading-snug text-fg-2";
 
 function strengthStyle(s: TrendStrength): string {
   if (s.level === "trung bình") return "text-event border-event-dim";
@@ -291,17 +342,17 @@ function strengthStyle(s: TrendStrength): string {
  * Thẻ Giai đoạn: mỗi lúc chỉ hiện một giai đoạn. Trong range là giả thuyết chính kèm dải pha; Markup có dải trạng thái
  * (Early, Established, Extended, Weakening); bằng chứng và giả thuyết khác nằm trong phần gập.
  */
-export function StagePhaseCard({ stage: s, phase, confidence }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence }) {
+export function StagePhaseCard({ stage: s, phase, confidence, bare = false }: { stage: StageInfo; phase: PhaseInfo; confidence: Confidence; bare?: boolean }) {
   const inRange = s.view === "range";
   const trend = s.view === "trend";
   const markup = trend && s.stage === "Markup";
+  const tone = stageTone(s);
+  const showMarket = !markup && (s.market.state || s.market.structure);
+  const showResolved = s.last_resolved && !(s.evidence && s.range_id == null);
   return (
-    <Card labelledBy="stage-h">
-      <Eyebrow id="stage-h">Giai đoạn</Eyebrow>
-      <div className="flex items-start justify-between gap-3">
-        <p className={cx("m-0 flex-1 leading-tight font-bold tracking-tight", inRange ? "text-lg sm:text-xl" : "text-[22px] sm:text-[26px]")}>
-          {s.title}
-        </p>
+    <Card labelledBy="stage-h" className={cx("@container", bare && "border-0 bg-transparent p-0 sm:p-0")}>
+      <div className="flex items-center justify-between gap-3">
+        <Eyebrow id="stage-h">Giai đoạn</Eyebrow>
         {s.strength && <span className={cx(PILL, strengthStyle(s.strength))}>{s.strength.headline}</span>}
         {s.evidence && (
           <span className={cx(PILL, CONFIDENCE_STYLE[s.evidence.level])}>
@@ -309,30 +360,45 @@ export function StagePhaseCard({ stage: s, phase, confidence }: { stage: StageIn
           </span>
         )}
       </div>
-      {!inRange && (
-        <p className="m-0 font-mono text-xs text-muted">
-          {s.structure_type}
-          {s.since ? ` · từ ${fmtDate(s.since)}` : ""}
+      <div className="flex flex-col items-start gap-1.5">
+        <p className={cx("m-0 inline-flex max-w-full items-center gap-2 rounded-lg border px-3 py-1 leading-tight font-bold tracking-tight", tone.badge, inRange ? "text-lg" : "text-xl sm:text-[22px]")}>
+          <span aria-hidden="true" className={cx("size-2 flex-none rounded-full", tone.bar)} />
+          {s.title}
         </p>
-      )}
+        {!inRange && (
+          <p className="m-0 font-mono text-xs text-muted">
+            {s.structure_type}
+            {s.since ? ` · từ ${fmtDate(s.since)}` : ""}
+          </p>
+        )}
+      </div>
       {markup && s.trend_steps.length > 0 && <Steps steps={s.trend_steps} label="Trạng thái Markup" passed={false} />}
       {trend && !markup && s.trend_state && <p className="m-0 text-[13px] text-muted">{s.trend_state}</p>}
-      {inRange && <RangeBody stage={s} phase={phase} confidence={confidence} />}
+      {inRange && <RangeBody stage={s} phase={phase} confidence={confidence} tone={tone} />}
       {trend && s.strength && <TrendBody strength={s.strength} />}
       {!inRange && <p className="m-0 text-[13px] text-muted">{s.reason}.</p>}
-      {trend && s.trend_conditions.length > 0 && <TrendConditions stage={s} />}
+      {trend && s.trend_conditions.length > 0 && <TrendConditions stage={s} tone={tone} />}
       {/* Khi Markup, tiêu đề và dải trạng thái đã nói đủ nên không lặp lại Market State */}
-      {!markup && (s.market.state || s.market.structure) && (
-        <p className="m-0 font-mono text-xs text-muted">
-          Market State: {s.market.state ?? "chưa xác định"}
-          {s.market.structure ? ` · Cấu trúc: ${s.market.structure}` : ""}
-        </p>
+      {(showMarket || showResolved) && (
+        <div className="flex flex-wrap gap-1.5">
+          {showMarket && (
+            <span className={CHIP} title="Market State tách khỏi Market Structure">
+              <span className="text-muted">Market State</span> {s.market.state ?? "chưa xác định"}
+            </span>
+          )}
+          {showMarket && s.market.structure && (
+            <span className={CHIP}>
+              <span className="text-muted">Cấu trúc</span> {s.market.structure}
+            </span>
+          )}
+          {s.last_resolved && showResolved && (
+            <span className={CHIP} title={`Range gần nhất: TR#${s.last_resolved.range_id} là ${s.last_resolved.label} (${fmtDate(s.last_resolved.date)})`}>
+              <span className="text-muted">Range gần nhất</span> TR#{s.last_resolved.range_id} · {s.last_resolved.label}
+            </span>
+          )}
+        </div>
       )}
-      {s.last_resolved && !(s.evidence && s.range_id == null) && (
-        <p className="m-0 text-[13px] text-muted">
-          Range gần nhất: TR#{s.last_resolved.range_id} là {s.last_resolved.label} ({fmtDate(s.last_resolved.date)}).
-        </p>
-      )}
+      {trend && <p className="m-0 text-xs text-faint">Mô tả hiện trạng theo quy tắc, chưa kiểm định bằng backtest.</p>}
     </Card>
   );
 }
