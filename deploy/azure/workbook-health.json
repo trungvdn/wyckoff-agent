@@ -1,0 +1,160 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## Mamola: sức khỏe hệ thống\nSố request đã nhân lại theo tỷ lệ lấy mẫu (`sum(itemCount)`). Request thành công chỉ gửi 20%, route gọi lặp 1%, lỗi gửi hết (docs/monitoring.md#lấy-mẫu). Người dùng hoạt động là ước tính thấp vì chỉ đếm trên request được gửi lên."
+      },
+      "name": "tieu-de"
+    },
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "b6f1c0a2-0f6e-4b3c-9d1e-3a4c5b6d7e80",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Khoảng thời gian",
+            "type": 4,
+            "isRequired": true,
+            "value": { "durationMs": 86400000 },
+            "typeSettings": {
+              "selectableValues": [
+                { "durationMs": 3600000 },
+                { "durationMs": 14400000 },
+                { "durationMs": 86400000 },
+                { "durationMs": 604800000 },
+                { "durationMs": 2592000000 }
+              ]
+            }
+          }
+        ],
+        "style": "pills",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components"
+      },
+      "name": "tham-so"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests\n| extend nhom = tostring(customDimensions['mamola.api_group'])\n| summarize ['Request'] = sum(itemCount), ['Lỗi 5xx'] = sumif(itemCount, toint(resultCode) >= 500), ['429'] = sumif(itemCount, resultCode == '429'), ['p50 (ms)'] = round(percentile(duration, 50)), ['p95 (ms)'] = round(percentile(duration, 95)) by ['Nhóm'] = nhom\n| order by ['Request'] desc",
+        "size": 1,
+        "title": "Theo nhóm API (learning, paper, portfolio, contest, other)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "bang-nhom"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests\n| extend nhom = tostring(customDimensions['mamola.api_group'])\n| where nhom in ('learning', 'paper', 'portfolio', 'contest')\n| summarize p95 = percentile(duration, 95) by nhom, bin(timestamp, 15m)\n| render timechart",
+        "size": 0,
+        "title": "Độ trễ p95 theo nhóm (ms)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "do-tre-nhom"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests\n| extend nhom = tostring(customDimensions['mamola.api_group'])\n| summarize n = sum(itemCount) by nhom, bin(timestamp, 15m)\n| render timechart",
+        "size": 0,
+        "title": "Số request theo nhóm (mỗi 15 phút)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "request-nhom"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests\n| where isnotempty(user_AuthenticatedId)\n| summarize ['Người dùng (ước tính)'] = dcount(user_AuthenticatedId) by bin(timestamp, 15m)\n| render timechart",
+        "size": 0,
+        "title": "Người dùng hoạt động mỗi 15 phút (ước tính thấp do lấy mẫu)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "timechart"
+      },
+      "customWidth": "50",
+      "name": "nguoi-dung"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests\n| where toint(resultCode) >= 500 or resultCode == '429'\n| summarize ['Số lần'] = sum(itemCount), ['Gần nhất'] = max(timestamp) by ['Route'] = name, ['Mã'] = resultCode\n| order by ['Số lần'] desc\n| take 20",
+        "size": 1,
+        "title": "Request lỗi (5xx, 429)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "customWidth": "50",
+      "name": "loi"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "exceptions\n| summarize ['Số lần'] = sum(itemCount), ['Gần nhất'] = max(timestamp), ['Route'] = any(operation_Name) by ['Loại'] = type, ['Vị trí'] = problemId\n| order by ['Số lần'] desc\n| take 20",
+        "size": 1,
+        "title": "Exception nhiều nhất",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "customWidth": "50",
+      "name": "exception"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces\n| where severityLevel >= 2\n| summarize ['Số lần'] = sum(itemCount), ['Gần nhất'] = max(timestamp) by ['Logger'] = tostring(customDimensions['code.function.name']), ['Nội dung'] = substring(message, 0, 120)\n| order by ['Số lần'] desc\n| take 20",
+        "size": 1,
+        "title": "Cảnh báo và lỗi trong log của wyckoff",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "log"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "workspace('__WORKSPACE_ID__').Usage\n| where TimeGenerated > ago(31d) and IsBillable\n| summarize GB = round(sum(Quantity) / 1024, 3) by bin(TimeGenerated, 1d), DataType\n| render columnchart",
+        "size": 0,
+        "title": "Dung lượng ghi theo ngày (GB; trần ngày __DAILY_CAP__ GB, miễn phí 5 GB mỗi tháng)",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      },
+      "name": "dung-luong"
+    }
+  ],
+  "fallbackResourceIds": [],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

@@ -27,6 +27,9 @@ services:
       WYCKOFF_NO_LLM: ${WYCKOFF_NO_LLM:-}
       # Trần chi phí LLM mỗi ngày cho cả hệ thống (docs/llm-usage.md)
       WYCKOFF_LLM_DAILY_BUDGET_USD: ${WYCKOFF_LLM_DAILY_BUDGET_USD:-1}
+      # Tỷ lệ gửi request thành công lên Application Insights: thường và route gọi lặp (docs/monitoring.md#lấy-mẫu)
+      WYCKOFF_TELEMETRY_SAMPLE: ${WYCKOFF_TELEMETRY_SAMPLE:-0.2}
+      WYCKOFF_TELEMETRY_POLL_SAMPLE: ${WYCKOFF_TELEMETRY_POLL_SAMPLE:-0.01}
       WYCKOFF_AUTH_USER: ${WYCKOFF_AUTH_USER:?Đặt tài khoản admin trong .env (docs/deploy.md, mục Đăng nhập)}
       WYCKOFF_AUTH_COOKIE_SECURE: "1"
       # Bắt buộc xác thực hai lớp với admin và các route DNSE (#78, docs/accounts.md#xác-thực-hai-lớp)
@@ -88,6 +91,8 @@ services:
       - {source: wyckoff_dnse_md_api_secret, target: WYCKOFF_DNSE_MD_API_SECRET}
       - {source: wyckoff_fred_api_key, target: WYCKOFF_FRED_API_KEY}
       - {source: wyckoff_gemini_api_key, target: WYCKOFF_GEMINI_API_KEY}
+      # Application Insights (docs/monitoring.md): file trống thì không bật giám sát
+      - {source: applicationinsights_connection_string, target: APPLICATIONINSIGHTS_CONNECTION_STRING}
     volumes:
       # Dữ liệu do scripts/sync_cache.py đẩy lên; container chỉ đọc
       - ${WYCKOFF_CACHE_HOST_DIR:-./data/cache}:/data/cache:ro
@@ -160,6 +165,8 @@ secrets:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_FRED_API_KEY
   wyckoff_gemini_api_key:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/WYCKOFF_GEMINI_API_KEY
+  applicationinsights_connection_string:
+    file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/APPLICATIONINSIGHTS_CONNECTION_STRING
   tunnel_token:
     file: ${WYCKOFF_SECRETS_HOST_DIR:-/run/wyckoff/secrets}/TUNNEL_TOKEN
 

@@ -84,6 +84,7 @@ from wyckoff.paper.exits import preview_extra
 from wyckoff.data.cache import cache_path, load_cache
 from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
+from wyckoff import telemetry
 from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.live import PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
@@ -586,6 +587,7 @@ def create_app(settings: Settings | None = None,
     app = FastAPI(title="Mamola", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
     app.state.store = store
+    telemetry.setup(app)   # Application Insights khi có APPLICATIONINSIGHTS_CONNECTION_STRING (docs/monitoring.md)
     # Thứ tự là thứ tự thẻ ở /khoa-hoc: Nhập môn trước, Wyckoff sau
     courses = {"nhap-mon": CourseStore(settings.intro_dir, Path(settings.course_slides_dir) / "nhap-mon", "nhap-mon"),
                "co-ban": CourseStore(settings.fundamental_dir, Path(settings.course_slides_dir) / "co-ban", "co-ban"),
@@ -821,8 +823,10 @@ def create_app(settings: Settings | None = None,
                     return JSONResponse({"detail": "Đăng ký tài khoản miễn phí để dùng mục này.", "code": TRIAL_LIMITED},
                                         status_code=401)
                 _CURRENT_LOGIN.set(trial.user_key)   # chơi thử: không cần đồng ý văn bản, không có gói
+                telemetry.set_user(trial.user_key)
                 return await call_next(request)
             _CURRENT_LOGIN.set(account.login)
+            telemetry.set_user(account.login)   # ID băm HMAC vào span request (docs/monitoring.md)
             # Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành: chỉ mở các route văn bản và đồng ý
             if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
                 return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",

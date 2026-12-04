@@ -1,0 +1,302 @@
+"""Giám sát bằng Azure Application Insights (lộ trình ra mắt 1.4, docs/monitoring.md).
+
+Chỉ bật khi có `APPLICATIONINSIGHTS_CONNECTION_STRING` (Key Vault -> /run/secrets trên VM). Không có thì mọi hàm ở đây
+không làm gì và không nạp thư viện OpenTelemetry, nên máy phát triển và test không tốn RAM hay gọi mạng.
+
+Pipeline:
+
+- `configure_azure_monitor` của distro lo Live Metrics, bộ đếm hiệu năng, log và metric; phần tracing tự dựng ở đây
+  để lọc trước khi gửi (distro không cho gắn bộ lấy mẫu riêng).
+- Mọi span được ghi (Live Metrics và metric chuẩn đếm đủ), `ExportFilter` quyết định span nào gửi lên:
+  request lỗi (5xx, 429, có exception) gửi hết; request thành công lấy mẫu theo nhóm route (`sample_ratio`), route
+  gọi lặp vài giây một lần chỉ giữ `POLL_RATIO`. Span con (gọi ra ngoài) chỉ gửi khi lỗi.
+- Trước khi gửi, bỏ IP, user agent, query string; đường dẫn thay bằng mẫu route (`/api/portfolio/{symbol}`), nên mã cổ
+  phiếu, mã giải hay token trong đường dẫn không ra khỏi server. Người dùng chỉ có ID băm HMAC (`anon_id`).
+- Mỗi request có nhóm `mamola.api_group`: learning, paper, portfolio, contest, other (`api_group`).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import logging
+import os
+import re
+from collections.abc import Mapping
+from typing import Any
+
+from wyckoff.logredact import redact
+
+CONNECTION_ENV = "APPLICATIONINSIGHTS_CONNECTION_STRING"
+GROUP_ATTR = "mamola.api_group"
+SAMPLE_RATE_ATTR = "_MS.sampleRate"        # Application Insights nhân số đếm theo tỷ lệ này (100 = không lấy mẫu)
+EVENT_NAME_ATTR = "microsoft.custom_event.name"
+EVENT_LOGGER = "wyckoff.events"
+CLOUD_ROLE = "mamola-api"
+
+# Tỷ lệ gửi request thành công; đổi được bằng biến môi trường (docs/monitoring.md#lấy-mẫu)
+DEFAULT_RATIO = 0.2
+POLL_RATIO = 0.01
+
+# Nhóm route theo tiền tố đường dẫn, xét theo thứ tự (tiền tố dài trước)
+GROUPS: tuple[tuple[str, str], ...] = (
+    ("/api/admin/contests", "contest"),
+    ("/api/contests", "contest"),
+    ("/api/share", "contest"),
+    ("/api/courses", "learning"),
+    ("/api/journey", "learning"),
+    ("/api/paper", "paper"),
+    ("/api/realtime", "paper"),
+    ("/api/market", "paper"),
+    ("/api/quote", "paper"),
+    ("/api/trial", "paper"),
+    ("/api/stocks", "paper"),
+    ("/api/portfolio", "portfolio"),
+    ("/api/watchlist", "portfolio"),
+    ("/api/forward-test", "portfolio"),
+    ("/api/broker", "portfolio"),
+    ("/api/orders", "portfolio"),
+    ("/api/rules", "portfolio"),
+    ("/api/rule-sets", "portfolio"),
+)
+
+# Route giao diện gọi lặp (Bước giá 2 giây, nến realtime 3 giây, Bảng giá, thẻ chỉ số, chuông, người có mặt ở lễ)
+POLLING = re.compile(
+    r"^/api/(realtime(/|$)|paper/board$|market/indices-intraday$|notifications/summary$"
+    r"|contests/[^/]+/ceremony/presence$|courses/[^/]+/[^/]+/video\.(mp4|vtt)$)")
+
+# Docker gọi /api/health vài giây một lần: không ghi span
+EXCLUDED_URLS = "/api/health"
+
+# Thuộc tính có dữ liệu định danh hoặc đường dẫn thật: bỏ trước khi gửi
+DROP_ATTRS = frozenset({
+    "url.full", "http.url", "url.query", "http.target", "client.address", "http.client_ip", "net.peer.ip",
+    "net.sock.peer.addr", "net.sock.peer.port", "network.peer.address", "network.peer.port", "user_agent.original",
+    "http.user_agent", "net.peer.port", "client.port",
+})
+
+_state: dict[str, Any] = {"enabled": False, "key": None}
+logger = logging.getLogger(__name__)
+
+
+def api_group(path: str) -> str:
+    for prefix, group in GROUPS:
+        if path == prefix or path.startswith(prefix + "/"):
+            return group
+    return "other"
+
+
+def _ratio_env(name: str, default: float) -> float:
+    try:
+        value = float(os.environ.get(name) or default)
+    except ValueError:
+        return default
+    return min(max(value, 0.0), 1.0)
+
+
+def sample_ratio(path: str, default: float = DEFAULT_RATIO, poll: float = POLL_RATIO) -> float:
+    return poll if POLLING.match(path) else default
+
+
+def keep_trace(trace_id: int, ratio: float) -> bool:
+    """Tất định theo trace id: cùng một request luôn cùng quyết định; 64 bit thấp chia đều trong [0, 1)."""
+    return (trace_id & 0xFFFFFFFFFFFFFFFF) < ratio * 2 ** 64
+
+
+def _status_code(attrs: Mapping[str, Any]) -> int | None:
+    code = attrs.get("http.response.status_code", attrs.get("http.status_code"))
+    try:
+        return int(code) if code is not None else None
+    except (TypeError, ValueError):
+        return None
+
+
+def is_failure(attrs: Mapping[str, Any], status_error: bool, events: Any = ()) -> bool:
+    """Lỗi cần giữ hết: 5xx, 429 (chạm giới hạn tần suất), span báo lỗi hoặc có exception. 4xx khác là luồng thường
+    (401 chưa đăng nhập, 403 plan_required / consent_required) nên lấy mẫu như request thành công."""
+    code = _status_code(attrs)
+    if code is not None and (code >= 500 or code == 429):
+        return True
+    return status_error or any(getattr(e, "name", "") == "exception" for e in events)
+
+
+def anon_id(login: str | None, key: bytes | None = None) -> str | None:
+    """ID ẩn danh ổn định của người dùng: HMAC-SHA256 với khóa suy từ WYCKOFF_DATA_KEY, 16 ký tự hex.
+
+    Không có khóa thì không gắn ID (trả None) thay vì băm không khóa: login là email, băm trần đoán ngược được."""
+    key = key if key is not None else _state["key"]
+    if not login or not key:
+        return None
+    return hmac.new(key, login.encode("utf-8"), hashlib.sha256).hexdigest()[:16]
+
+
+def derive_key(data_key: str | None) -> bytes | None:
+    if not data_key:
+        return None
+    return hmac.new(data_key.encode("utf-8"), b"mamola-telemetry-v1", hashlib.sha256).digest()
+
+
+def enabled() -> bool:
+    return bool(_state["enabled"])
+
+
+def set_user(login: str | None) -> None:
+    """Gắn ID ẩn danh vào span request hiện tại (middleware gọi sau khi biết tài khoản)."""
+    if not _state["enabled"] or not login:
+        return
+    uid = anon_id(login)
+    if uid is None:
+        return
+    from opentelemetry import trace
+    span = trace.get_current_span()
+    if span.is_recording():
+        span.set_attribute("enduser.id", uid)            # user_AuthenticatedId
+        span.set_attribute("enduser.pseudo.id", uid)     # user_Id: metric users/count của Application Insights
+
+
+def track_event(name: str, login: str | None = None, **props: str | int | float | bool) -> None:
+    """Sự kiện nghiệp vụ vào bảng customEvents, không lấy mẫu. Chỉ số đếm và nhãn: không mã cổ phiếu, giá, số lượng,
+    chiều mua bán (dữ liệu riêng của người dùng, CLAUDE.md bất biến 4)."""
+    if not _state["enabled"]:
+        return
+    extra: dict[str, Any] = {EVENT_NAME_ATTR: name, **props}
+    uid = anon_id(login)
+    if uid:
+        extra["enduser.id"] = uid
+    logging.getLogger(EVENT_LOGGER).info(name, extra=extra)
+
+
+def _make_filter_classes() -> tuple[type, type]:
+    """Tạo lớp lọc khi bật (cần opentelemetry-sdk); test gọi trực tiếp."""
+    from opentelemetry.sdk.trace import ReadableSpan, SpanProcessor
+    from opentelemetry.trace import SpanContext, SpanKind, StatusCode, TraceFlags
+
+    class ExportFilter(SpanProcessor):
+        """Bọc processor gửi đi (BatchSpanProcessor): gắn nhóm lúc bắt đầu, lọc và làm sạch lúc kết thúc."""
+
+        def __init__(self, inner: Any, default: float, poll: float) -> None:
+            self.inner, self.default, self.poll = inner, default, poll
+
+        def on_start(self, span: Any, parent_context: Any = None) -> None:
+            if span.kind == SpanKind.SERVER:
+                attrs = span.attributes or {}
+                path = str(attrs.get("http.route") or attrs.get("url.path") or attrs.get("http.target") or "")
+                span.set_attribute(GROUP_ATTR, api_group(path))
+
+        def decide(self, span: Any) -> float | None:
+            """Tỷ lệ mẫu (phần trăm) khi gửi, None khi bỏ."""
+            attrs = span.attributes or {}
+            failed = is_failure(attrs, span.status.status_code == StatusCode.ERROR, span.events)
+            if failed:
+                return 100.0
+            if span.kind != SpanKind.SERVER:
+                return None
+            path = str(attrs.get("http.route") or attrs.get("url.path") or "")
+            ratio = sample_ratio(path, self.default, self.poll)
+            if ratio <= 0 or not keep_trace(span.context.trace_id, ratio):
+                return None
+            return round(ratio * 100, 4)
+
+        def on_end(self, span: Any) -> None:
+            rate = self.decide(span)
+            if rate is not None:
+                self.inner.on_end(sanitize(span, rate))
+
+        def shutdown(self) -> None:
+            self.inner.shutdown()
+
+        def force_flush(self, timeout_millis: int = 30000) -> bool:
+            return bool(self.inner.force_flush(timeout_millis))
+
+    def sanitize(span: Any, rate: float) -> Any:
+        attrs = {k: v for k, v in (span.attributes or {}).items() if k not in DROP_ATTRS}
+        route = attrs.get("http.route")
+        name = span.name
+        if span.kind == SpanKind.SERVER:
+            attrs["url.path"] = route or "(khong-khop-route)"
+            if not route:                         # 404 đường lạ: tên span có thể chứa đường dẫn thật
+                name = str(attrs.get("http.request.method") or attrs.get("http.method") or "HTTP")
+        attrs[SAMPLE_RATE_ATTR] = rate
+        events = [_clean_event(e) for e in span.events]
+        ctx = span.context
+        context = SpanContext(ctx.trace_id, ctx.span_id, ctx.is_remote, TraceFlags(TraceFlags.SAMPLED), ctx.trace_state)
+        return ReadableSpan(name=name, context=context, parent=span.parent, resource=span.resource, attributes=attrs,
+                            events=events, links=span.links, kind=span.kind, status=span.status,
+                            start_time=span.start_time, end_time=span.end_time,
+                            instrumentation_scope=span.instrumentation_scope)
+
+    def _clean_event(event: Any) -> Any:
+        if event.name != "exception" or not event.attributes:
+            return event
+        from opentelemetry.sdk.trace import Event
+        attrs = {k: redact(v) if isinstance(v, str) else v for k, v in event.attributes.items()}
+        return Event(event.name, attrs, event.timestamp)
+
+    ExportFilter.sanitize = staticmethod(sanitize)    # type: ignore[attr-defined]
+    return ExportFilter, ReadableSpan
+
+
+class _AzureLogFilter(logging.Filter):
+    """Log gửi lên Azure: cảnh báo, lỗi của `wyckoff.*` và sự kiện nghiệp vụ; bỏ INFO thường (serve.py đặt INFO)."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        return record.levelno >= logging.WARNING or record.name == EVENT_LOGGER
+
+
+def setup(app: Any, environ: Mapping[str, str] | None = None) -> bool:
+    """Bật giám sát cho app FastAPI. Trả False (không làm gì) khi thiếu connection string hoặc thiếu thư viện."""
+    env = os.environ if environ is None else environ
+    conn = (env.get(CONNECTION_ENV) or "").strip()
+    if not conn:
+        return False
+    if _state["enabled"]:                     # đã dựng pipeline trong tiến trình này: chỉ gắn thêm app
+        _instrument(app)
+        return True
+    try:
+        from azure.monitor.opentelemetry import configure_azure_monitor
+        from azure.monitor.opentelemetry.exporter import AzureMonitorTraceExporter
+        from opentelemetry import trace
+        from opentelemetry.instrumentation.logging.handler import LoggingHandler
+        from opentelemetry.sdk.resources import Resource
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+    except ImportError as exc:
+        logger.warning("Có %s nhưng thiếu thư viện Azure Monitor (%s): không bật giám sát", CONNECTION_ENV, exc)
+        return False
+
+    default = _ratio_env("WYCKOFF_TELEMETRY_SAMPLE", DEFAULT_RATIO)
+    poll = _ratio_env("WYCKOFF_TELEMETRY_POLL_SAMPLE", POLL_RATIO)
+    resource = Resource.create({"service.name": CLOUD_ROLE, "service.namespace": "mamola"})
+    provider = TracerProvider(resource=resource)
+    try:   # Live Metrics đếm request từ span; lớp này nội bộ trong exporter nên thiếu thì bỏ qua
+        from azure.monitor.opentelemetry.exporter._quickpulse._processor import _QuickpulseSpanProcessor
+        provider.add_span_processor(_QuickpulseSpanProcessor())
+    except ImportError:
+        logger.warning("Không có bộ đếm span của Live Metrics: Live Metrics chỉ có CPU, RAM")
+    export_filter, _ = _make_filter_classes()
+    exporter = AzureMonitorTraceExporter(connection_string=conn, disable_offline_storage=True)
+    provider.add_span_processor(export_filter(BatchSpanProcessor(exporter), default, poll))
+    trace.set_tracer_provider(provider)
+
+    off = {"enabled": False}
+    # Distro 1.8 bỏ qua tham số disable_tracing, chỉ đọc biến này: thiếu thì nó dựng TracerProvider thứ hai không lọc
+    os.environ["OTEL_TRACES_EXPORTER"] = "none"
+    configure_azure_monitor(
+        connection_string=conn, resource=resource, disable_tracing=True, logger_name="wyckoff",
+        enable_live_metrics=True, disable_offline_storage=True,
+        instrumentation_options={"azure_sdk": off, "django": off, "flask": off, "fastapi": off, "psycopg2": off,
+                                 "urllib": off})
+    for handler in logging.getLogger("wyckoff").handlers:
+        if isinstance(handler, LoggingHandler):
+            handler.addFilter(_AzureLogFilter())
+    logging.getLogger(EVENT_LOGGER).setLevel(logging.INFO)
+
+    _state["key"] = derive_key(env.get("WYCKOFF_DATA_KEY"))
+    _state["enabled"] = True
+    _instrument(app)
+    logger.info("Bật Application Insights: mẫu %.0f%%, route gọi lặp %.0f%%", default * 100, poll * 100)
+    return True
+
+
+def _instrument(app: Any) -> None:
+    from opentelemetry.instrumentation.fastapi import FastAPIInstrumentor
+    FastAPIInstrumentor.instrument_app(app, excluded_urls=EXCLUDED_URLS, exclude_spans=["receive", "send"])
