@@ -91,7 +91,7 @@ Drop-in `deploy/wyckoff-heartbeat.conf` cài vào `/etc/systemd/system/wyckoff-.
 Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
 
 - Job lỗi (`result` khác `success`) trong giờ qua: mọi job, kể cả `fills` (2 phút một lần trong phiên), `contest-remind`, `contest-create`, `secrets`.
-- Job không chạy xong đúng lịch, chậm hơn 45 phút (`backup` 60 phút). Lịch chép trong KQL của Bicep, phải khớp `deploy/*.timer`:
+- Job không chạy xong đúng lịch, chậm hơn 45 phút (`backup` 60 phút). Lịch trước lần `job_run` đầu tiên không tính, nên mới cài drop-in không báo nhầm. Lịch chép trong KQL của Bicep, phải khớp `deploy/*.timer`:
 
   | Job | Lịch (giờ VN) |
   |---|---|
