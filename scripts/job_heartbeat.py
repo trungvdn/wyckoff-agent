@@ -5,7 +5,7 @@ Chạy trên VM bằng `/usr/bin/python3` (chỉ thư viện chuẩn), sau mỗi
 biến môi trường `SERVICE_RESULT`, `EXIT_CODE`, `EXIT_STATUS`.
 
 Gửi sự kiện `job_run`: tên job (`scan` từ `wyckoff-scan.service`), kết quả, mã thoát, thời gian chạy, tuổi file giá mới
-nhất trong `cache/` (giá do máy cá nhân đẩy lên, không có job trên VM). Không có connection string (file khóa rỗng)
+nhất trong thư mục giá của VM (`data/cache`, mount vào container api; giá do máy cá nhân đẩy lên, không có job trên VM). Không có connection string (file khóa rỗng)
 thì không làm gì. Luôn thoát 0: giám sát không được làm unit báo lỗi.
 
     python3 scripts/job_heartbeat.py wyckoff-scan.service            # systemd gọi
@@ -43,6 +43,21 @@ def connection_string(environ: dict[str, str], secrets_dir: Path) -> str:
         return (secrets_dir / CONNECTION_ENV).read_text(encoding="utf-8").strip()
     except OSError:
         return ""
+
+
+def cache_dir(root: Path, environ: dict[str, str]) -> Path:
+    """Thư mục giá trên VM, như `docker-compose.azure.yml`: `WYCKOFF_CACHE_HOST_DIR` (môi trường hoặc `.env`), mặc định
+    `data/cache` trong repo."""
+    value = (environ.get("WYCKOFF_CACHE_HOST_DIR") or "").strip()
+    if not value:
+        try:
+            for line in (root / ".env").read_text(encoding="utf-8").splitlines():
+                if line.startswith("WYCKOFF_CACHE_HOST_DIR="):
+                    value = line.split("=", 1)[1].strip().strip("'\"")
+        except OSError:
+            pass
+    path = Path(value or "data/cache")
+    return path if path.is_absolute() else root / path
 
 
 def price_age_hours(cache_dir: Path, now: float) -> float | None:
@@ -88,10 +103,11 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("unit", help="tên unit, systemd truyền bằng %%n")
     ap.add_argument("--dry-run", action="store_true", help="in sự kiện, không gửi")
-    ap.add_argument("--cache-dir", default=str(ROOT / "cache"))
+    ap.add_argument("--cache-dir", help="thư mục giá; mặc định như docker-compose.azure.yml (data/cache)")
     args = ap.parse_args(argv)
     env = dict(os.environ)
-    props = event_props(args.unit, env, Path(args.cache_dir), time.time(), duration_seconds(args.unit))
+    cache = Path(args.cache_dir) if args.cache_dir else cache_dir(ROOT, env)
+    props = event_props(args.unit, env, cache, time.time(), duration_seconds(args.unit))
     if args.dry_run:
         print(json.dumps({"name": "job_run", "properties": props}, ensure_ascii=False))
         return 0

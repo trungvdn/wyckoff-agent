@@ -167,6 +167,15 @@ def test_su_kien_job_co_ket_qua_va_tuoi_file_gia(tmp_path):
     assert "price_age_h" not in hb.event_props("wyckoff-scan.service", {}, tmp_path / "khong-co", now, None)
 
 
+def test_thu_muc_gia_nhu_docker_compose(tmp_path):
+    """VM để giá ở data/cache (mount vào container api), đổi được bằng WYCKOFF_CACHE_HOST_DIR trong .env."""
+    assert hb.cache_dir(tmp_path, {}) == tmp_path / "data" / "cache"
+    gia = tmp_path / "srv" / "gia"
+    (tmp_path / ".env").write_text(f"A=1\nWYCKOFF_CACHE_HOST_DIR='{gia}'\n")
+    assert hb.cache_dir(tmp_path, {}) == gia
+    assert hb.cache_dir(tmp_path, {"WYCKOFF_CACHE_HOST_DIR": "gia"}) == tmp_path / "gia"
+
+
 def test_heartbeat_doc_khoa_tu_file_va_luon_thoat_0(tmp_path, monkeypatch):
     secrets = tmp_path / "secrets"
     secrets.mkdir()

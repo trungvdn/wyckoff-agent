@@ -86,7 +86,7 @@ Workbook "Mamola - Hành vi người dùng" dựng từ các sự kiện này:
 
 ## Job chạy đúng giờ
 
-Drop-in `deploy/wyckoff-heartbeat.conf` cài vào `/etc/systemd/system/wyckoff-.service.d/` áp cho mọi unit tên `wyckoff-*.service` (systemd từ bản 246). Mỗi lần unit dừng, `ExecStopPost` chạy `scripts/job_heartbeat.py %n` bằng `/usr/bin/python3` của VM (chỉ thư viện chuẩn): đọc kết quả systemd (`SERVICE_RESULT`, `EXIT_STATUS`), thời gian chạy, tuổi file giá mới nhất trong `cache/`, gửi sự kiện `job_run`. Connection string đọc từ `/run/wyckoff/secrets`. Không có thì không gửi; heartbeat lỗi không làm unit lỗi.
+Drop-in `deploy/wyckoff-heartbeat.conf` cài vào `/etc/systemd/system/wyckoff-.service.d/` áp cho mọi unit tên `wyckoff-*.service` (systemd từ bản 246). Mỗi lần unit dừng, `ExecStopPost` chạy `scripts/job_heartbeat.py %n` bằng `/usr/bin/python3` của VM (chỉ thư viện chuẩn): đọc kết quả systemd (`SERVICE_RESULT`, `EXIT_STATUS`), thời gian chạy, tuổi file giá mới nhất trong `data/cache` (thư mục mount vào container api, đổi bằng `WYCKOFF_CACHE_HOST_DIR`), gửi sự kiện `job_run`. Connection string đọc từ `/run/wyckoff/secrets`. Không có thì không gửi; heartbeat lỗi không làm unit lỗi.
 
 Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
 
@@ -103,7 +103,7 @@ Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
   | `backup` | hằng ngày 02:30 |
   | `trial-purge`, `ticks-purge` | hằng ngày 03:30, 03:45 |
 
-- File giá trong `cache/` cũ hơn 30 giờ lúc quét 16:15. Giá do máy cá nhân đẩy lên (`sync_cache.py --host`), VM không có job tải giá. Phiên đầu sau kỳ nghỉ lễ dài có thể báo nhầm nếu chưa đẩy giá.
+- File giá trong `data/cache` cũ hơn 30 giờ lúc quét 16:15. Giá do máy cá nhân đẩy lên (`sync_cache.py --host`), VM không có job tải giá. Phiên đầu sau kỳ nghỉ lễ dài có thể báo nhầm nếu chưa đẩy giá.
 
 Đổi lịch hay thêm timer thì sửa bảng `schedule` trong `deploy/azure/monitoring.bicep` rồi chạy lại `create`. Ngày lễ timer vẫn chạy và script tự bỏ qua, nên không báo nhầm.
 
