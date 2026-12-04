@@ -1,47 +1,66 @@
 "use client";
 
-// Tab Sổ lệnh của Đầu tư giả lập (#85): mọi lệnh của tài khoản ảo hiện tại, lọc theo trạng thái, hủy lệnh chờ.
-import { useEffect, useRef, useState } from "react";
-import { MamMascot } from "@/components/common/MamMascot";
+// Tab Sổ lệnh của Đầu tư giả lập (#85): mọi lệnh của tài khoản ảo hiện tại (tối đa 500 lệnh gần nhất API trả), số lệnh
+// theo trạng thái, lọc theo trạng thái, chiều, mã, ngày phiên ngay trên trình duyệt; bấm một dòng mở ngăn chi tiết.
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ExportLink } from "@/components/forward/ForwardTestView";
 import { errMessage } from "@/components/portfolio/OrderTicket";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { Button } from "@/components/ui/Button";
+import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { PAPER_EXPORT_ORDERS, cancelPaperOrder, getPaperOrders, withPaperAccount } from "@/lib/api";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtTime } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperOrder } from "@/lib/types";
+import { SIDE } from "./labels";
+import { ModifyOrderDialog } from "./ModifyOrder";
+import { OrderDetailDrawer } from "./OrderDetail";
 import { usePaperAccount } from "./PaperAccount";
-import { OrderRows } from "./PaperOverviewView";
 import { usePaperTabActivated } from "./PaperTabShell";
+import { SideBadge, StatusBadge } from "./ui/Badges";
+import { EmptyState } from "./ui/EmptyState";
+import { FIELD, Field, SearchInput, Segmented, Toolbar } from "./ui/Filters";
+import { KpiCard, KpiGrid } from "./ui/Kpi";
+import { T_HEAD, T_TABLE, T_WRAP, TD, TD_MUTED, TD_NUM, TH, TH_NUM, TR_CLICK } from "./ui/table";
 
-const FILTERS = [
-  { id: "all", label: "Tất cả" },
-  { id: "open", label: "Chờ khớp" },
-  { id: "done", label: "Đã đóng" },
-] as const;
+type StatusFilter = "all" | "open" | "matched" | "closed";
+type SideFilter = "all" | "buy" | "sell";
+
+/** Nhóm trạng thái của bộ lọc: chờ khớp (cả lệnh chờ hủy, đã sửa chờ chốt), có khớp, hủy hoặc hết hạn không khớp. */
+function statusGroup(o: PaperOrder): Exclude<StatusFilter, "all"> {
+  if (o.status === "pending") return "open";
+  if (o.status === "filled" || o.status === "partial") return "matched";
+  return "closed";
+}
 
 export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
   const account = usePaperAccount();
-  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("all");
   const [orders, setOrders] = useState(initial);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
-  // Bản cho loading.tsx khi quay lại tab (lib/paperTabCache.ts): chỉ danh sách đầy đủ, không lưu bản đã lọc
-  useEffect(() => { if (filter === "all") rememberPaperTab("orders", account, orders); }, [orders, filter, account]);
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [side, setSide] = useState<SideFilter>("all");
+  const [query, setQuery] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const [detailId, setDetailId] = useState<number | null>(null);
+  const [editing, setEditing] = useState<PaperOrder | null>(null);
+  // Bản cho loading.tsx khi quay lại tab (lib/paperTabCache.ts): luôn là danh sách đầy đủ, lọc chỉ ở trình duyệt
+  useEffect(() => { rememberPaperTab("orders", account, orders); }, [orders, account]);
 
   // Quay lại tab (PaperTabShell giữ sống) thì tải lại; lần đầu đã có dữ liệu từ server, đổi tài khoản thì tải lại
   usePaperTabActivated("orders", () => setTick((t) => t + 1));
-  const loaded = useRef({ filter, tick, account });
+  const loaded = useRef({ tick, account });
   useEffect(() => {
     const l = loaded.current;
-    if (l.filter === filter && l.tick === tick && l.account === account) return;
-    loaded.current = { filter, tick, account };
+    if (l.tick === tick && l.account === account) return;
+    loaded.current = { tick, account };
     const ctrl = new AbortController();
-    getPaperOrders(filter, ctrl.signal, account).then((r) => setOrders(r.orders)).catch((err: unknown) => {
+    getPaperOrders("all", ctrl.signal, account).then((r) => { setOrders(r.orders); setError(null); }).catch((err: unknown) => {
       if (!(err instanceof Error && err.name === "AbortError")) setError(errMessage(err, "Không tải được sổ lệnh.").message);
     });
     return () => ctrl.abort();
-  }, [filter, tick, account]);
+  }, [tick, account]);
 
   async function cancel(o: PaperOrder) {
     setBusy(o.id);
@@ -56,41 +75,143 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
     }
   }
 
+  const counts = useMemo(() => {
+    const c = { all: orders.length, open: 0, matched: 0, closed: 0 };
+    for (const o of orders) c[statusGroup(o)] += 1;
+    return c;
+  }, [orders]);
+  const q = query.trim().toUpperCase();
+  const shown = orders.filter((o) =>
+    (status === "all" || statusGroup(o) === status)
+    && (side === "all" || o.side === side)
+    && (!q || o.symbol.includes(q))
+    && (!from || o.session_date >= from) && (!to || o.session_date <= to));
+  const filtered = status !== "all" || side !== "all" || q !== "" || from !== "" || to !== "";
+  const clear = () => { setStatus("all"); setSide("all"); setQuery(""); setFrom(""); setTo(""); };
+  const detail = detailId == null ? null : orders.find((o) => o.id === detailId) ?? null;
+
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
+      <KpiGrid label="Số lệnh theo trạng thái">
+        <KpiCard label="Tổng số lệnh" value={fmtInt(counts.all)} sub={counts.all >= 500 ? "500 lệnh gần nhất" : "Mọi lệnh của tài khoản"} />
+        <KpiCard label="Chờ khớp" value={fmtInt(counts.open)} tone={counts.open ? "text-ref" : "text-fg"} sub="Hết hiệu lực cuối phiên" />
+        <KpiCard label="Đã khớp" value={fmtInt(counts.matched)} tone={counts.matched ? "text-pos" : "text-fg"} sub="Khớp hết hoặc một phần" />
+        <KpiCard label="Hủy, hết hạn" value={fmtInt(counts.closed)} sub="Không khớp cổ phiếu nào" />
+      </KpiGrid>
       <Card labelledBy="paper-orders-h">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <CardHeader>
           <Eyebrow id="paper-orders-h">Sổ lệnh giả lập</Eyebrow>
-          <div className="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Lọc theo trạng thái" className="flex gap-1">
-            {FILTERS.map((f) => (
-              <button
-                key={f.id}
-                type="button"
-                aria-pressed={filter === f.id}
-                onClick={() => setFilter(f.id)}
-                className={cx("h-9 cursor-pointer rounded-md border px-3 text-[13px] transition-colors",
-                  filter === f.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}
-              >
-                {f.label}
-              </button>
-            ))}
-          </div>
-          <ExportLink compact href={withPaperAccount(PAPER_EXPORT_ORDERS, account)} title="Tải mọi lệnh của tài khoản ảo hiện tại, dạng CSV" />
-          </div>
-        </div>
-        {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-        {orders.length === 0 && filter === "all" ? (
-          <div className="flex flex-col items-center gap-2 py-8 text-center">
-            <MamMascot size="lg" />
-            <p className="m-0 text-base font-semibold text-fg">Chưa có lệnh giả lập nào</p>
-            <p className="m-0 max-w-[420px] text-sm text-muted">Đặt lệnh đầu tiên ở tab Đặt lệnh. Mọi lệnh của tài khoản ảo này sẽ hiện ở đây, kể cả lệnh đã hủy hay hết hạn.</p>
-          </div>
+          <ExportLink compact size="sm" href={withPaperAccount(PAPER_EXPORT_ORDERS, account)} title="Tải mọi lệnh của tài khoản ảo hiện tại, dạng CSV" />
+        </CardHeader>
+        {orders.length > 0 && (
+          <Toolbar>
+            <Segmented label="Lọc theo trạng thái" value={status} onChange={setStatus} options={[
+              { id: "all", label: "Tất cả", count: counts.all },
+              { id: "open", label: "Chờ khớp", count: counts.open },
+              { id: "matched", label: "Đã khớp", count: counts.matched },
+              { id: "closed", label: "Hủy, hết hạn", count: counts.closed },
+            ]} />
+            <Segmented label="Lọc theo chiều lệnh" value={side} onChange={setSide} options={[
+              { id: "all", label: "Mua và bán" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
+            ]} />
+            <SearchInput label="Lọc theo mã" placeholder="Tìm mã" value={query} onChange={setQuery} mono className="w-36" />
+            <div className="flex items-end gap-2">
+              <Field label="Phiên từ" htmlFor="paper-orders-from">
+                <input id="paper-orders-from" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={FIELD} />
+              </Field>
+              <Field label="đến" htmlFor="paper-orders-to">
+                <input id="paper-orders-to" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={FIELD} />
+              </Field>
+            </div>
+            <button type="button" onClick={clear} disabled={!filtered}
+              className="h-9 cursor-pointer rounded-lg px-2 text-sm text-muted hover:text-fg disabled:hidden">Bỏ lọc</button>
+          </Toolbar>
+        )}
+        <p role="alert" className={cx("m-0 min-h-0 text-sm text-neg", !error && "hidden")}>{error}</p>
+        {editing && (
+          <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
+            onDone={() => { setEditing(null); setTick((t) => t + 1); }} />
+        )}
+        {orders.length === 0 ? (
+          <EmptyState title="Chưa có lệnh giả lập nào"
+            text="Đặt lệnh đầu tiên ở tab Đặt lệnh. Mọi lệnh của tài khoản ảo này sẽ hiện ở đây, kể cả lệnh đã hủy hay hết hạn." />
+        ) : shown.length === 0 ? (
+          <EmptyState compact title="Không có lệnh khớp bộ lọc" text="Thử bỏ bớt điều kiện lọc."
+            action={<Button variant="ghost" className="mt-1 h-9 px-4" onClick={clear}>Bỏ lọc</Button>} />
         ) : (
-          <OrderRows orders={orders} onCancel={cancel} onModified={() => setTick((t) => t + 1)} account={account} busy={busy} />
+          <div className={T_WRAP}>
+            <table className={cx(T_TABLE, "min-w-[860px]")}>
+              <caption className="sr-only">Lệnh giả lập, bấm một dòng để xem chi tiết</caption>
+              <thead>
+                <tr className={T_HEAD}>
+                  <th className={TH}>Thời gian đặt</th>
+                  <th className={TH}>Mã</th>
+                  <th className={TH}>Chiều</th>
+                  <th className={TH}>Loại</th>
+                  <th className={TH_NUM}>Giá đặt</th>
+                  <th className={TH_NUM}>KL đặt</th>
+                  <th className={TH_NUM}>Đã khớp</th>
+                  <th className={TH_NUM}>Giá khớp TB</th>
+                  <th className={TH}>Trạng thái</th>
+                  <th className={TH}><span className="sr-only">Thao tác</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map((o) => (
+                  <OrderRow key={o.id} o={o} busy={busy === o.id} onOpen={() => setDetailId(o.id)} onCancel={cancel} onModify={setEditing} />
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
         <p className="m-0 text-xs text-muted">Lệnh là lệnh trong ngày: phần chưa khớp hết hạn cuối phiên và được mở phong tỏa sau khi khớp (khoảng 15:10).</p>
       </Card>
+      <OrderDetailDrawer order={detail} onClose={() => setDetailId(null)} busy={detail != null && busy === detail.id}
+        onCancel={(o) => { void cancel(o); }} onModify={(o) => { setDetailId(null); setEditing(o); }} />
     </main>
+  );
+}
+
+function OrderRow({ o, busy, onOpen, onCancel, onModify }: {
+  o: PaperOrder; busy: boolean; onOpen: () => void; onCancel: (o: PaperOrder) => void; onModify: (o: PaperOrder) => void;
+}) {
+  const pending = o.status === "pending" && !o.canceled_at;
+  const pct = o.quantity ? Math.min(100, (o.filled / o.quantity) * 100) : 0;
+  return (
+    <tr tabIndex={0} className={TR_CLICK} aria-label={`Lệnh #${o.id} ${SIDE[o.side]} ${o.symbol}, mở chi tiết`}
+      onClick={(e) => { if (!(e.target as HTMLElement).closest("button")) onOpen(); }}
+      onKeyDown={(e) => { if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) { e.preventDefault(); onOpen(); } }}>
+      <td className={cx(TD_MUTED, "font-mono text-[13px] tabular-nums")}>
+        <span className="text-fg-2">{fmtTime(o.placed_at).slice(0, 5)}</span> · {fmtDate(o.session_date)}
+      </td>
+      <td className={cx(TD, "font-mono font-semibold")}>
+        {o.symbol}
+        {o.tag_label && <span className="block font-sans text-xs font-normal text-muted">{o.tag_label}</span>}
+      </td>
+      <td className={TD}><SideBadge side={o.side} /></td>
+      <td className={cx(TD, "text-fg-2")}>{o.kind}</td>
+      <td className={TD_NUM}>{o.price == null ? o.kind : fmtBoardPrice(o.price)}</td>
+      <td className={TD_NUM}>{fmtInt(o.quantity)}</td>
+      <td className={TD_NUM}>
+        <span className={o.filled > 0 ? "text-pos" : "text-muted"}>{fmtInt(o.filled)}</span>
+        <span aria-hidden="true" className="mt-1 ml-auto block h-1 w-14 overflow-hidden rounded-full bg-raised">
+          <span className="block h-full rounded-full bg-pos" style={{ width: `${pct}%` }} />
+        </span>
+      </td>
+      <td className={TD_NUM}>{o.avg_fill_price == null ? <span className="text-muted">—</span> : fmtBoardPrice(o.avg_fill_price)}</td>
+      <td className={TD}><StatusBadge o={o} withNote /></td>
+      <td className={cx(TD, "text-right whitespace-nowrap")}>
+        {pending && (
+          <span className="inline-flex gap-1">
+            {o.kind === "LO" && (
+              <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busy} onClick={() => onModify(o)}
+                aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
+            )}
+            <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busy} onClick={() => onCancel(o)}
+              aria-label={`Hủy ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Hủy</Button>
+          </span>
+        )}
+      </td>
+    </tr>
   );
 }

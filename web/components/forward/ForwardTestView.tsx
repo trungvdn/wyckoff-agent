@@ -239,7 +239,13 @@ export const BAR_BUTTON = "inline-flex items-center justify-center gap-2";
 
 /** Nút tải CSV (#66), cùng kiểu nút viền (`Button variant="ghost"`) với các nút khác trên hàng. Link thường: trình duyệt tải
  * qua rewrite `/api/*` kèm cookie phiên. `compact`: màn hẹp chỉ hiện icon (ô vuông 44px), chữ vẫn có cho trình đọc màn hình. */
-export function ExportLink({ href, title, compact, className }: { href: string; title?: string; compact?: boolean; className?: string }) {
+export function ExportLink({ href, title, compact, size = "md", className }: {
+  href: string; title?: string; compact?: boolean;
+  /** `sm`: cùng cỡ với nút lọc 36px cạnh bên (h-9, chữ 13px), như hàng Tất cả / Chờ khớp / Đã đóng của Sổ lệnh giả lập */
+  size?: "md" | "sm";
+  className?: string;
+}) {
+  const sm = size === "sm";
   return (
     <a
       href={href}
@@ -247,12 +253,13 @@ export function ExportLink({ href, title, compact, className }: { href: string; 
       title={title}
       className={cx(
         BAR_BUTTON,
-        "h-11 flex-none rounded-lg border border-line-strong bg-transparent px-[18px] text-sm font-semibold whitespace-nowrap text-fg no-underline transition-colors duration-150 hover:border-muted",
-        compact && "max-sm:w-11 max-sm:px-0",
+        "flex-none border border-line-strong bg-transparent whitespace-nowrap no-underline transition-colors duration-150 hover:border-muted",
+        sm ? "h-9 gap-1.5 rounded-md px-3 text-[13px] text-fg-2" : "h-11 rounded-lg px-[18px] text-sm font-semibold text-fg",
+        compact && (sm ? "max-sm:w-9 max-sm:px-0" : "max-sm:w-11 max-sm:px-0"),
         className,
       )}
     >
-      <DownloadIcon className="text-fg-2" />
+      <DownloadIcon className={cx("text-fg-2", sm && "size-[15px]")} />
       <span className={cx(compact && "max-sm:sr-only")}>Xuất CSV</span>
     </a>
   );
