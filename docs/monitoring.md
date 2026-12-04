@@ -54,7 +54,7 @@ Không lấy mẫu phía trình duyệt: số trang xem nhỏ so với request A
 
 Thử trên máy không cần Azure: chạy một máy nhận giả ghi mọi POST (trả CORS và `{"itemsReceived": n, "itemsAccepted": n, "errors": []}`), đặt `APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=<uuid bất kỳ>;IngestionEndpoint=http://127.0.0.1:<cổng>/` cho `serve.py`, build web với `WYCKOFF_API_URL` trỏ đúng API (rewrite chốt lúc build). Kiểm 04/12/2026: trang xem, lỗi, promise không còn mã cổ phiếu, query; `document.cookie`, sessionStorage rỗng.
 
-Chính sách quyền riêng tư bản 4 (04/12/2026) thêm dòng Thống kê sử dụng và câu về dịch vụ giám sát của Azure; người dùng đồng ý lại khi đăng nhập.
+Chính sách quyền riêng tư (cập nhật 04/12/2026) thêm dòng Thống kê sử dụng và câu về dịch vụ giám sát của Azure. Giữ bản 3 theo quyết định của người dùng ngày 04/12/2026: không bắt đồng ý lại.
 
 ## Lấy mẫu
 
