@@ -89,8 +89,13 @@ def cmd_rank(store, settings, now: datetime, code: str | None, through: date | N
     if code and targets[0] is None:
         print(f"Không có giải {code}.", file=sys.stderr)
         return 1
+    from wyckoff.contest_notices import ranked
+    from wyckoff.notifications import NotificationStore
+
+    notes = NotificationStore(store.db)
     status = 0
     for ct in targets:
+        newest = None
         last = min(d for d in (through, synced, ct.end_day, now.date()) if d is not None)
         done = set(store.ranked_days(ct.code))
         days = [d for d in _days(ct.start_day, last) if is_trading_day(d, store.holidays) and d not in done]
@@ -108,6 +113,9 @@ def cmd_rank(store, settings, now: datetime, code: str | None, through: date | N
                   + (" (thử, không ghi)" if dry_run else ""))
             if dry_run:
                 break          # phiên sau cần đỉnh và sụt giảm của phiên này đã lưu
+            newest = d
+        if newest is not None:     # chỉ phiên mới nhất vừa xếp: xếp bù nhiều phiên không thành chuỗi tin
+            print(f"{ct.name}: {ranked(store, notes, ct.code, newest, now)} thông báo phiên {newest:%d/%m/%Y}")
     return status
 
 

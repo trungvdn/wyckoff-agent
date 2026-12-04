@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
@@ -253,6 +254,8 @@ export function Sidebar() {
           {!topMode && <DockTip>Chuyển menu lên trên</DockTip>}
         </button>
         {trial === false && topMode && <TopbarRealAccount active />}
+        {/* Chuông thông báo (docs/notifications.md): cả phiên chơi thử, vì lệnh giả lập của phiên cũng có tin */}
+        {trial !== null && <NotificationBell variant="top" />}
         {trial ? <TrialAuthLinks className="menu-side:hidden menu-top:order-4" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
       </div>
       {/* Tìm nhanh mở trang Phân tích cổ phiếu: chỉ admin khi trang này chưa mở cho người dùng */}
@@ -412,6 +415,7 @@ export function Sidebar() {
               </p>
               <TrialAuthLinks />
             </div>
+            <NotificationBell variant="dock" tip={(label) => <DockTip>{label}</DockTip>} />
             <Link
               href={SIGNUP_HREF}
               className="group relative hidden size-11 place-items-center rounded-xl border border-pos/30 bg-pos/15 text-pos-hover xl:dock-collapsed:grid"
@@ -425,6 +429,7 @@ export function Sidebar() {
           <>
             {/* Mở tài khoản thật (#87), ngay trên thẻ tài khoản: ẩn khi admin tắt link giới thiệu hoặc đã kết nối DNSE */}
             <SidebarRealAccount active={trial === false} tip={(label) => <DockTip>{label}</DockTip>} />
+            {trial === false && <NotificationBell variant="dock" tip={(label) => <DockTip>{label}</DockTip>} />}
             <AccountMenu login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />
           </>
         )}

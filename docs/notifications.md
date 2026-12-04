@@ -1,0 +1,119 @@
+# Chuông thông báo
+
+Yêu cầu 04/12/2026, kế hoạch và mockup duyệt cùng ngày. Nút chuông trên menu có số tin chưa đọc. Bấm vào thì mở hộp các nhóm tin; bấm một nhóm hoặc **Xem tất cả** thì mở trang `/thong-bao` (danh sách và màn hình chi tiết từng tin). Thông báo ghi lại sự kiện quan trọng của chính người dùng: đặt lệnh, khớp lệnh ở Đầu tư giả lập, kết quả giải đấu.
+
+Giai đoạn 1: nhóm **Giao dịch giả lập** và **Giải đấu**. Giai đoạn 2 (cùng ngày): **Quy tắc và rủi ro** (quy tắc bán đạt, Call margin), **Hành trình** (chặng xong, rương chờ nhận thưởng), **Tài khoản** (kích hoạt, cộng hạn gói, gói sắp hết hạn, đã hết hạn). Thứ tự nhóm ở chuông: Giao dịch giả lập, Quy tắc và rủi ro, Giải đấu, Hành trình, Tài khoản.
+
+## Nguyên tắc
+
+- **Dữ liệu riêng.** Tin có mã, khối lượng, giá, lãi lỗ đã chốt nên chỉ chủ tài khoản đọc được (`NotificationStore.for_user`, bảng có `user_key`). Không gửi nội dung này ra Telegram, email hay LLM.
+- **Chỉ mô tả việc đã xảy ra.** Không chúc, không gợi ý mua bán hay "lần sau", không xếp hạng mã (mục Nguyên tắc của `roadmap.md`). Lỗ ghi đúng số: `Lãi lỗ đã chốt -597.314 đ (-9,46%)`.
+- **Ghi cùng giao dịch với sự kiện.** Lệnh, lần khớp và thông báo ghi trong cùng một giao dịch Postgres: lệnh bị từ chối thì không có tin, tin không bị mất khi lệnh đã ghi.
+- **Không trùng.** Mỗi tin có khóa `dedupe_key` duy nhất theo người dùng, nên job chạy lại không ghi thêm tin.
+- Số do server định dạng sẵn trong `body` (`wyckoff/fmt.py`: `1.200`, giá kiểu bảng điện `10.55`, tiền `-597.314 đ`). Màn hình chi tiết định dạng lại từ `data` bằng `web/lib/format.ts` (`.claude/rules/money.md`).
+
+## Dữ liệu
+
+Bảng `user_notifications` (`wyckoff/notifications.py`, phần migration `notifications`):
+
+| Cột | Ghi chú |
+|---|---|
+| `id` | Tăng dần, dùng để phân trang (`truoc`) |
+| `user_key` | Chủ tin |
+| `category` | `trade` (Giao dịch giả lập), `risk` (Quy tắc và rủi ro), `contest` (Giải đấu), `journey` (Hành trình), `account` (Tài khoản); danh sách ở `CATEGORIES` |
+| `kind` | Loại tin trong nhóm, quyết định biểu tượng và bảng chi tiết |
+| `title`, `body` | Tiêu đề và một dòng nội dung do server soạn |
+| `data` | JSON chi tiết cho màn hình chi tiết |
+| `link` | Trang liên quan: sổ lệnh (kèm `?tai-khoan=` với tài khoản giải), trang giải |
+| `dedupe_key` | Duy nhất theo `user_key` |
+| `created` | Lúc ghi (giờ Việt Nam ISO) |
+| `read_at` | Lúc đọc; `NULL` là chưa đọc |
+
+- `push(c, ...)` ghi trong giao dịch có sẵn; `NotificationStore.add` ghi riêng (script). `replace=True` ghi đè tin cùng khóa và đánh dấu lại là chưa đọc (khớp một phần trong phiên).
+- Phiên chơi thử (#88) cũng có tin. Đăng ký thì `PaperStore.claim` chuyển tin sang tài khoản mới (bảng có trong `USER_TABLES`); dọn phiên chơi thử thì xóa cùng dữ liệu giả lập.
+
+### Dọn dẹp
+
+`scripts/purge_trials.py` (lịch 03:30) xóa tin cũ hơn `KEEP_DAYS` = 90 ngày của mọi người dùng; `--dry-run` chỉ in số tin sẽ xóa.
+
+## Giao dịch giả lập
+
+`wyckoff/paper/notices.py`, gọi từ `PaperStore` (`wyckoff/paper/store.py`). Mỗi lệnh có tối đa bốn tin:
+
+| Khóa | Loại | Khi nào |
+|---|---|---|
+| `order:<id>:placed` | `placed` Lệnh đã đặt, `modified` Lệnh đã sửa | `place`, `modify` (lệnh mới thay lệnh cũ; lệnh cũ không có tin đóng lệnh riêng) |
+| `order:<id>:cancel` | `canceled` | `cancel`: đóng ngay thì Lệnh đã hủy; còn chờ chốt thì Đã gửi yêu cầu hủy, job sau phiên chốt mà chưa khớp gì thì ghi đè thành Lệnh đã hủy |
+| `order:<id>:partial` | `partial` Khớp một phần | Khớp trong phiên (`apply_live`) mà chưa đủ khối lượng: một dòng cho lệnh, ghi đè mỗi lần khớp thêm |
+| `order:<id>:closed` | `filled` Khớp toàn bộ, `partial_closed` Khớp một phần (phần còn lại hết hiệu lực), `expired` Lệnh hết hạn, `force_sell` Bán giải chấp Margin | Job sau phiên (`settle_session`, 15:10 và 16:40), khớp đủ trong phiên, bán giải chấp (`margin_calls`), hết giải (`close_contest`) |
+
+`data` của tin lệnh: `order_id`, `account` (Tập luyện hoặc tên giải), `contest`, `symbol`, `exchange`, `side`, `kind`, `price`, `quantity`, `filled`, `status`, `reason`, `session_date`, `placed_at`. Tin đã khớp thêm `avg_price`, `value_vnd`, `fee_vnd`, `tax_vnd`, `last_fill_at`; lệnh bán thêm `realized_vnd`, `realized_pct`. Lãi lỗ đã chốt của lệnh tính theo giá vốn bình quân, như tab Lịch sử: `Balance.sold` giữ lãi lỗ và giá vốn của từng lần khớp bán.
+
+Đặt lệnh bị từ chối, đặt lại vốn (lệnh chờ bị hủy hàng loạt) không có tin.
+
+## Giải đấu
+
+`wyckoff/contest_notices.py::ranked`, do `scripts/contest.py rank` gọi sau khi xếp xong phiên mới nhất của mỗi giải. Xếp bù nhiều phiên thì chỉ ghi tin cho phiên cuối.
+
+| Khóa | Loại | Nội dung |
+|---|---|---|
+| `contest:<id>:rank:<phiên>` | `ranked` Kết quả phiên | ROI, hạng (5 phiên cuối bảng đóng băng thì ghi "bảng xếp hạng đang đóng băng"), phiên có lệnh khớp so với điều kiện |
+| `contest:<id>:warn:<phiên>` | `sessions_warning` Chưa đủ phiên có lệnh khớp | Cùng điều kiện với `ContestStore.session_warning`: giải đang diễn ra, còn không quá 5 phiên mà chưa đủ `min_active_sessions` |
+
+Số phiên có lệnh khớp đếm theo ngày: nhiều lệnh khớp trong một phiên chỉ tính một phiên.
+
+## Quy tắc và rủi ro
+
+`wyckoff/paper/notices.py` (`rule_met`, `margin_call`), chỉ tài khoản Tập luyện.
+
+| Khóa | Loại | Khi nào |
+|---|---|---|
+| `rule:<quy tắc>:<phiên mở vị thế>` | `rule_profit`, `rule_loss` Đạt quy tắc Chốt lãi / Chốt lỗ | `scripts/send_alerts.py` (16:25) chấm quy tắc bán của mọi người có tài khoản Tập luyện (`paper/exits.py::note_met`), kể cả người chưa liên kết Telegram, email hay tắt công tắc cảnh báo. Mỗi lần nắm giữ, một quy tắc một tin; bán hết rồi mua lại là lần nắm giữ mới. Tin ghi "Hệ thống không tự bán." |
+| `margin:<tài khoản>:call:<phiên>` | `margin_call` Call margin | Job sau phiên (`margin_calls` trong `scripts/paper_match.py`): Rtt theo giá đóng cửa nằm giữa ngưỡng giải chấp và ngưỡng Call (`config/paper.yaml`). Dưới ngưỡng giải chấp thì job bán ngay, tin là `force_sell` của nhóm Giao dịch giả lập. Chạy thử không ghi |
+
+Tin Telegram của quy tắc (`paper_rule_alerts`) vẫn như cũ: chuông và Telegram đánh dấu riêng, Telegram lỗi không làm mất tin chuông.
+
+## Hành trình
+
+`JourneyStore.notify` (`wyckoff/journey.py`): chặng đã xong hoặc rương đã tới mà chưa nhận thưởng thì có tin `journey:<chặng>:claimable` (loại `stage_done`, `chest`), nội dung có XP, Ngọc của phần thưởng. Tiến độ tính tất định từ dữ liệu sẵn có, không có sự kiện riêng, nên tin được tính khi hỏi `/api/notifications/summary` (mỗi người tối đa một lần mỗi phút, phiên chơi thử không có). Bấm Nhận thưởng thì tin của chặng đó thành đã đọc.
+
+## Tài khoản
+
+`wyckoff/account_notices.py`, link `/goi-dang-ky` (kích hoạt: `/hanh-trinh`).
+
+| Khóa | Loại | Khi nào |
+|---|---|---|
+| `account:activated` | `activated` Tài khoản đã kích hoạt | `Auth.activate` nhập mã mời đúng (#98), cùng giao dịch |
+| `period:<id>` | `plan_granted` Gói …: dùng tới … | Mỗi lần cộng hạn trong `BillingStore`: thanh toán có chữ ký hợp lệ, admin cộng tay, gói Khách mời, phần thưởng giải đấu; cùng giao dịch với dòng `periods` |
+| `plan:<ngày cuối>:plan_expiring` | `plan_expiring` Gói … còn N ngày | `send_alerts.py` mỗi ngày: còn `EXPIRING_DAYS` = 3 ngày trở xuống (như trang Gói đăng ký). Gia hạn thì ngày cuối đổi nên lần sau có tin mới |
+| `plan:<ngày cuối>:plan_expired` | `plan_expired` Gói … đã hết hạn | Trong 7 ngày sau ngày cuối, để lần chạy đầu không ghi tin cho gói hết hạn đã lâu. Admin không có tin gói |
+
+## API
+
+Mọi người dùng đã đăng nhập và phiên chơi thử (`TRIAL_PREFIXES`), không phân gói. Route ở `wyckoff/web/notification_routes.py`.
+
+| Phương thức | Đường dẫn | Ghi chú |
+|---|---|---|
+| GET | `/api/notifications/summary` | `{unread, categories: [{key, label, unread, latest}]}` cho hộp của chuông |
+| GET | `/api/notifications?nhom=&q=&trang-thai=&sap-xep=&truoc=&sau=&limit=` | Tối đa 50 tin mỗi trang. `q`: tìm không phân biệt hoa thường trong tiêu đề và nội dung (mã cổ phiếu, loại tin; `%`, `_` là chữ thường), tối đa 100 ký tự. `trang-thai`: `chua-doc` hoặc `da-doc`. `sap-xep=cu`: cũ trước (mặc định mới trước). `next` là con trỏ trang sau: đưa vào `truoc` (mới trước) hoặc `sau` (cũ trước), `null` khi hết. `total`: số tin khớp bộ lọc. Nhóm, trạng thái, sắp xếp sai: 422 |
+| GET | `/api/notifications/{id}` | Tin kèm `data`; tin của người khác hoặc không có: 404 |
+| POST | `/api/notifications/{id}/read` | Đánh dấu đã đọc, trả tin |
+| POST | `/api/notifications/read-all` | Thân `{nhom?}`: đọc hết một nhóm hoặc tất cả; trả `{updated}` |
+
+Đánh dấu đã đọc chỉ ghi dữ liệu của chính người dùng, không ra ngoài, nên không cần `{confirm: true}`.
+
+## Giao diện
+
+- Chuông `web/components/notifications/NotificationBell.tsx`, gắn trong `web/components/layout/Sidebar.tsx`. Màn hẹp và menu hàng trên cùng: nút tròn cạnh ảnh đại diện; hộp thả xuống (màn hẹp là bảng từ dưới lên). Dock trái: dòng Thông báo trên thẻ tài khoản; dock thu gọn chỉ còn biểu tượng có số đỏ.
+- Số chưa đọc dùng chung cho mọi nút chuông (`web/lib/notifications.ts`): hỏi `/api/notifications/summary` 30 giây một lần khi tab đang hiện, khi quay lại tab, khi mở hộp, và ngay sau khi đặt, hủy, sửa lệnh giả lập (sự kiện `NOTIFICATIONS_CHANGED_EVENT`). Quá 99 ghi `99+`.
+- Trang `/thong-bao` (thiết kế lại 04/12/2026), trung tâm thông báo ba vùng:
+  - `NotificationsView.tsx`: tiêu đề, số chưa đọc của nhóm đang xem, Đánh dấu tất cả đã đọc (có thông báo nổi). URL giữ `?nhom=` và `?tin=` nên chuông mở thẳng tin mới nhất của nhóm; tìm, lọc, sắp xếp giữ trong trang.
+  - `NotificationFilters.tsx`: cột nhóm (màn rộng từ 1081px: biểu tượng, tên, số chưa đọc, không hiện số 0); thanh lọc: ô chọn nhóm (màn hẹp), ô tìm, Tất cả / Chưa đọc / Đã đọc, Mới nhất / Cũ nhất. Mọi bộ lọc chạy ở server.
+  - `NotificationList.tsx` và `useNotificationList.ts`: tin nhóm theo ngày (Hôm nay, Hôm qua, thứ và ngày), tin chưa đọc có vạch trái, nền nhạt, chấm màu và chữ đậm; tin quan trọng (bán giải chấp, Call margin, quy tắc Chốt lỗ, thiếu phiên, gói sắp hết hạn, đã hết hạn) có nhãn Quan trọng. Trang 30 tin, cuộn tới cuối thì tải tiếp, có nút Xem thêm cho bàn phím. Gõ tìm thì chờ 300 ms, giữ danh sách cũ (làm mờ) tới khi kết quả về. Trạng thái: đang tải, lỗi có Thử lại, chưa có tin, không có kết quả có Xóa bộ lọc, đã đọc hết.
+  - `NotificationDetail.tsx`: tiêu đề, nhóm, giờ, nội dung đầy đủ, dải tóm tắt (mã và chiều lệnh, lãi lỗ đã chốt hoặc giá trị khớp; Rtt và dư nợ; ROI và hạng; gói và ngày cuối), các nhóm số liệu riêng theo loại tin (lệnh: Lệnh, Khớp lệnh, Thời gian), nút mở trang liên quan, nút đóng. Màn rộng: cột phải dính khi cuộn, chỉ hiện khi đang mở một tin. Màn hẹp: ngăn kéo bên phải (toàn màn hình trên điện thoại), Esc để đóng, focus về dòng tin vừa xem.
+  - Biểu tượng và màu theo loại tin (`NotificationIcon.tsx`, lucide): khớp xanh ngọc, khớp một phần xanh dương (`notice-info`), hủy và hết hạn xám, bán giải chấp, Call margin đỏ, quy tắc Chốt lỗ, thiếu phiên, gói sắp hết hạn hổ phách (`notice-warn`), giải đấu vàng huy chương, Hành trình tím (`notice-journey`), Tài khoản lục lam (`notice-account`). Token ở `web/app/globals.css`, có giá trị cho giao diện Sáng.
+- Phiên chơi thử vào được `/thong-bao` (`isTrialPage`).
+
+## Test
+
+`tests/test_notifications.py`: định dạng số, ghi lặp, ghi đè, tóm tắt, phân trang, đọc hết, tách người dùng, dọn tin cũ; tin của đặt, khớp hết, bán có lãi lỗ đã chốt, hủy trước và trong phiên, hết hạn, chạy lại job, sửa lệnh, khớp trong phiên, chuyển tin khi nhận phiên chơi thử; tin xếp hạng và lời nhắc của giải; quy tắc đạt mỗi lần nắm giữ một tin, Call margin mỗi phiên một tin (chạy thử không ghi); cộng hạn, sắp hết hạn, hết hạn; chặng Hành trình xong, nhận thưởng thì đã đọc; tìm, lọc đã đọc, sắp xếp cũ trước và phân trang; API (tin kích hoạt sau đăng ký, tham số lọc).

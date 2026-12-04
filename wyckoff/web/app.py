@@ -74,6 +74,7 @@ from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
 from wyckoff.paper.lists import ListStore
 from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
 from wyckoff.journey import JourneyStore
+from wyckoff.notifications import NotificationStore
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
@@ -102,6 +103,7 @@ from wyckoff.ceremonies import CeremonyStore
 from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
 from wyckoff.web.feedback_routes import feedback_router
 from wyckoff.web.journey_routes import journey_router
+from wyckoff.web.notification_routes import notification_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
                                   day_value_vnd, exchange_of, is_sandbox, limit_checks, parse_order,
@@ -179,7 +181,7 @@ MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Dùng được khi bắt buộc hai lớp mà tài khoản chưa bật: xem tài khoản, cài hai lớp, xác nhận lại, cài đặt giao diện
 # Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
 TRIAL_START_PATH = "/api/trial/start"
-TRIAL_PREFIXES = ("/api/paper",)
+TRIAL_PREFIXES = ("/api/paper", "/api/notifications")   # chuông thông báo: lệnh giả lập của phiên chơi thử
 TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/market/indices-daily", "/api/macro",
                         "/api/symbols"})
 TRIAL_READ_PREFIXES = ("/api/macro/series/",)
@@ -2893,7 +2895,24 @@ def create_app(settings: Settings | None = None,
                                       is_admin=is_admin))
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
     # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
-    app.include_router(journey_router(store=JourneyStore(db, lambda: datetime.now(tz)), current_user=current_user))
+    journeys = JourneyStore(db, lambda: datetime.now(tz))
+    app.include_router(journey_router(store=journeys, current_user=current_user))
+    # Chuông thông báo (docs/notifications.md): tin của người gọi. Tin Hành trình tính khi hỏi số chưa đọc (tiến độ tất
+    # định từ dữ liệu sẵn có, không có sự kiện riêng), tối đa mỗi phút một lần cho một người; phiên chơi thử không có
+    journey_checked: dict[str, float] = {}
+
+    def journey_notices(user: str) -> None:
+        now = time.monotonic()
+        if user.startswith("trial:") or now - journey_checked.get(user, -1e9) < 60:
+            return
+        journey_checked[user] = now
+        try:
+            journeys.for_user(user).notify()
+        except Exception:  # noqa: BLE001 - lỗi tính hành trình không làm hỏng chuông
+            logger.exception("Không tính được tin Hành trình")
+
+    app.include_router(notification_router(store=NotificationStore(db, now=lambda: datetime.now(tz)),
+                                           current_user=current_user, on_summary=journey_notices))
     # Hỗ trợ và góp ý (docs/feedback.md): lưu vào bảng feedback, báo admin qua webhook nếu có; test thay notifier giả
     app.state.feedback_notifier = make_feedback_notifier(settings.feedback_webhook_url)
     app.state.feedback = FeedbackStore(db, lambda: datetime.now(tz))

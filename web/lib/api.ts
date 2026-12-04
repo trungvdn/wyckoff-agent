@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
-import type { GooglePending, Journey } from "./types";
+import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -856,12 +856,20 @@ export function checkPaperOrder(body: PaperOrderInput, account?: string | null) 
   return request<PaperCheck>(withPaperAccount(`${base()}/api/paper/orders/check`, account), jsonBody("POST", body));
 }
 
+/** Sự kiện trên window khi vừa có thông báo mới do chính người dùng tạo (đặt, hủy, sửa lệnh): chuông tải lại ngay. */
+export const NOTIFICATIONS_CHANGED_EVENT = "wyckoff:notifications-changed";
+const notified = <T,>(p: Promise<T>) =>
+  p.then((r) => {
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED_EVENT));
+    return r;
+  });
+
 export function placePaperOrder(body: PaperOrderInput, account?: string | null) {
-  return request<PaperOrder>(withPaperAccount(`${base()}/api/paper/orders`, account), jsonBody("POST", body));
+  return notified(request<PaperOrder>(withPaperAccount(`${base()}/api/paper/orders`, account), jsonBody("POST", body)));
 }
 
 export function cancelPaperOrder(id: number) {
-  return request<PaperOrder>(`${base()}/api/paper/orders/${id}`, { method: "DELETE" });
+  return notified(request<PaperOrder>(`${base()}/api/paper/orders/${id}`, { method: "DELETE" }));
 }
 
 /** Sửa lệnh LO đang chờ: kiểm tra (không lưu) rồi sửa. `quantity` là tổng muốn có. */
@@ -870,7 +878,7 @@ export function checkPaperModify(id: number, body: { price: number; quantity: nu
 }
 
 export function modifyPaperOrder(id: number, body: { price: number; quantity: number }, account?: string | null) {
-  return request<PaperOrder>(withPaperAccount(`${base()}/api/paper/orders/${id}/modify`, account), jsonBody("POST", { ...body, confirm: true }));
+  return notified(request<PaperOrder>(withPaperAccount(`${base()}/api/paper/orders/${id}/modify`, account), jsonBody("POST", { ...body, confirm: true })));
 }
 
 export function getPaperOrders(status: "all" | "open" | "done" = "all", signal?: AbortSignal, account?: string | null) {
@@ -1128,4 +1136,46 @@ export function sendFeedback(input: FeedbackInput) {
 
 export function claimJourneyStage(stage: string) {
   return postJson<Journey>(`/api/journey/${enc(stage)}/claim`, {});
+}
+
+// Chuông thông báo (docs/notifications.md) ---------------------------------------------------
+
+export function getNotificationSummary(signal?: AbortSignal) {
+  return request<NotificationSummary>(`${base()}/api/notifications/summary`, { cache: "no-store", signal });
+}
+
+export interface NotificationQuery {
+  category?: string | null;
+  /** Tìm trong tiêu đề, nội dung (mã cổ phiếu, loại tin) */
+  q?: string;
+  status?: "all" | "unread" | "read";
+  sort?: "new" | "old";
+  /** `next` của trang trước */
+  cursor?: number | null;
+}
+
+/** Danh sách tin theo trang, có tìm, lọc đã đọc và sắp xếp (docs/notifications.md#api). */
+export function getNotifications(query: NotificationQuery = {}, signal?: AbortSignal) {
+  const q = new URLSearchParams();
+  if (query.category) q.set("nhom", query.category);
+  if (query.q?.trim()) q.set("q", query.q.trim());
+  if (query.status === "unread") q.set("trang-thai", "chua-doc");
+  if (query.status === "read") q.set("trang-thai", "da-doc");
+  if (query.sort === "old") q.set("sap-xep", "cu");
+  if (query.cursor != null) q.set(query.sort === "old" ? "sau" : "truoc", String(query.cursor));
+  const qs = q.toString();
+  return request<NotificationPage>(`${base()}/api/notifications${qs ? `?${qs}` : ""}`, { cache: "no-store", signal });
+}
+
+export function getNotification(id: number, signal?: AbortSignal) {
+  return request<NotificationDetail>(`${base()}/api/notifications/${id}`, { cache: "no-store", signal });
+}
+
+/** Đánh dấu đã đọc (chỉ ghi dữ liệu của mình, không cần `confirm`). */
+export function readNotification(id: number) {
+  return postJson<NotificationDetail>(`/api/notifications/${id}/read`, {});
+}
+
+export function readAllNotifications(category: string | null = null) {
+  return postJson<{ updated: number }>("/api/notifications/read-all", category ? { nhom: category } : {});
 }

@@ -2993,3 +2993,40 @@ export interface Financials {
   overview?: FinancialOverview | null;
   tables?: { income_statement: StatementRow[]; balance_sheet: StatementRow[]; cash_flow: StatementRow[] };
 }
+
+// Chuông thông báo (docs/notifications.md) ---------------------------------------------------
+
+export type NotificationCategory = "trade" | "risk" | "contest" | "journey" | "account";
+
+export interface NotificationItem {
+  id: number;
+  category: NotificationCategory;
+  /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
+   *  rule_loss, margin_call; contest: ranked, sessions_warning; journey: stage_done, chest; account: activated,
+   *  plan_granted, plan_expiring, plan_expired */
+  kind: string;
+  title: string;
+  /** Một dòng do server soạn (số đã định dạng kiểu Việt Nam) */
+  body: string;
+  link: string | null;
+  created: string;
+  read: boolean;
+}
+
+/** Chi tiết: thêm `data` theo loại tin (lệnh: mã, chiều, KL, giá TB, phí, thuế, lãi lỗ đã chốt; giải: ROI, hạng...). */
+export interface NotificationDetail extends NotificationItem {
+  data: Record<string, unknown>;
+}
+
+export interface NotificationSummary {
+  unread: number;
+  categories: { key: NotificationCategory; label: string; unread: number; latest: NotificationItem | null }[];
+}
+
+export interface NotificationPage {
+  items: NotificationItem[];
+  /** con trỏ trang sau (`truoc`, hoặc `sau` khi cũ trước), null khi hết */
+  next: number | null;
+  /** số tin khớp bộ lọc */
+  total: number;
+}

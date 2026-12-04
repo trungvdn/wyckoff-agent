@@ -118,6 +118,21 @@ def unalerted(mine: PaperStore, now: datetime, load: Callable[[str, str], list[d
     return acc.id, hits, pairs
 
 
+def note_met(mine: PaperStore, now: datetime, load: Callable[[str, str], list[dict[str, Any]]],
+             catalog: list[dict[str, Any]], sma_periods: tuple[int, int], *, dry_run: bool = False) -> int:
+    """Cho chuông thông báo (docs/notifications.md#quy-tắc-và-rủi-ro): ghi tin cho mọi quy tắc đang đạt của tài khoản
+    Tập luyện, kể cả người chưa có kênh Telegram, email. Tin đã có (cùng quy tắc, cùng lần nắm giữ) thì bỏ qua. Trả số
+    quy tắc đang đạt; `dry_run` không ghi."""
+    rules = mine.rules(now)
+    if not rules:
+        return 0
+    hits = [(sym, r, rule_label(r, catalog), opened, day)
+            for sym, r, opened, day in met_now(mine.balance(now).positions, rules, load, catalog, sma_periods)]
+    if not dry_run:
+        mine.note_rules(hits, now)
+    return len(hits)
+
+
 def met_now(positions: dict[str, Position], rules: list[Rule], load: Callable[[str, str], list[dict[str, Any]]],
             catalog: list[dict[str, Any]], sma_periods: tuple[int, int]) -> list[tuple[str, Rule, str, str]]:
     """(mã, quy tắc, phiên mở vị thế, phiên đạt) của các quy tắc đang đạt ở phiên mới nhất, cho job cảnh báo.
