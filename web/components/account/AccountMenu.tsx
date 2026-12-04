@@ -96,7 +96,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
   );
 
   return (
-    <div ref={box} className={cx("relative", compact ? "menu-side:hidden menu-top:order-4" : "max-xl:hidden menu-top:hidden")}>
+    <div ref={box} className={cx("relative", compact ? "" : "max-xl:hidden menu-top:hidden")}>
       {compact ? (
         <button
           ref={button}
@@ -106,12 +106,12 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
           className={cx(
-            "relative grid size-11 cursor-pointer place-items-center rounded-full border-2 bg-transparent p-0",
-            open || here ? "border-pos" : "border-line-strong hover:border-muted",
+            "relative grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none ring-2 transition-shadow duration-150 focus-visible:ring-pos/60",
+            open || here ? "ring-pos/70" : "ring-transparent hover:ring-line-strong",
           )}
         >
-          {avatar("size-9 text-[13px]")}
-          {plan?.warn && <span aria-hidden="true" className="absolute top-0 right-0 size-2.5 rounded-full bg-event" />}
+          {avatar("size-8 text-[13px]")}
+          {plan?.warn && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-sunken bg-event" />}
         </button>
       ) : (
         <button
