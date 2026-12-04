@@ -3,6 +3,13 @@ import type { Avatar } from "./avatar";
 
 export type Timeframe = "1D" | "1W";
 
+/** GET /api/telemetry: cấu hình SDK Application Insights của trình duyệt; `{}` khi máy chủ chưa bật. */
+export interface TelemetryConfig {
+  connection_string?: string;
+  /** ID ẩn danh (HMAC của tên đăng nhập, 16 ký tự hex); null khi chưa đăng nhập, không chơi thử */
+  user?: string | null;
+}
+
 /** GET /api/auth/session. `enabled` false: máy chủ chưa bật đăng nhập, ai mở trang cũng vào được. */
 export interface SessionInfo {
   enabled: boolean;

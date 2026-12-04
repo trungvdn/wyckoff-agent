@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@microsoft/applicationinsights-web": "3.4.6",
     "canvas-confetti": "^1.9.3",
     "html-to-image": "1.11.13",
     "lightweight-charts": "^5.2.1",

@@ -74,7 +74,7 @@ DROP_ATTRS = frozenset({
     "http.user_agent", "net.peer.port", "client.port",
 })
 
-_state: dict[str, Any] = {"enabled": False, "key": None}
+_state: dict[str, Any] = {"enabled": False, "key": None, "conn": None}
 logger = logging.getLogger(__name__)
 
 
@@ -137,6 +137,16 @@ def derive_key(data_key: str | None) -> bytes | None:
 
 def enabled() -> bool:
     return bool(_state["enabled"])
+
+
+def browser_config(login: str | None) -> dict[str, str | None]:
+    """Cấu hình cho SDK trình duyệt (GET /api/telemetry): connection string và ID ẩn danh của người đang dùng.
+
+    Connection string không phải bí mật (SDK trình duyệt nào cũng lộ nó), chỉ cho phép ghi vào Application Insights.
+    Chưa bật thì trả dict rỗng: giao diện không nạp SDK."""
+    if not _state["enabled"] or not _state["conn"]:
+        return {}
+    return {"connection_string": _state["conn"], "user": anon_id(login)}
 
 
 def set_user(login: str | None) -> None:
@@ -293,6 +303,7 @@ def setup(app: Any, environ: Mapping[str, str] | None = None) -> bool:
     logging.getLogger("azure").setLevel(logging.WARNING)
 
     _state["key"] = derive_key(env.get("WYCKOFF_DATA_KEY"))
+    _state["conn"] = conn
     _state["enabled"] = True
     _instrument(app)
     logger.info("Bật Application Insights: mẫu %.0f%%, route gọi lặp %.0f%%", default * 100, poll * 100)

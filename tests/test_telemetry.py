@@ -195,3 +195,15 @@ def test_log_gui_azure_chi_canh_bao_va_su_kien():
     assert f.filter(rec("wyckoff.web.app", logging.WARNING))
     assert not f.filter(rec("wyckoff.web.app", logging.INFO))
     assert f.filter(rec(telemetry.EVENT_LOGGER, logging.INFO))
+
+
+def test_cau_hinh_trinh_duyet_chi_khi_bat(monkeypatch):
+    assert telemetry.browser_config("ai@vidu.vn") == {}       # chưa bật: giao diện không nạp SDK
+    conn = "InstrumentationKey=00000000-0000-0000-0000-000000000000;IngestionEndpoint=https://x/"
+    monkeypatch.setitem(telemetry._state, "enabled", True)
+    monkeypatch.setitem(telemetry._state, "conn", conn)
+    monkeypatch.setitem(telemetry._state, "key", telemetry.derive_key("k" * 32))
+    cfg = telemetry.browser_config("ai@vidu.vn")
+    assert cfg == {"connection_string": conn, "user": telemetry.anon_id("ai@vidu.vn")}
+    assert "ai" not in cfg["user"]
+    assert telemetry.browser_config(None) == {"connection_string": conn, "user": None}
