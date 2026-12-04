@@ -1,6 +1,6 @@
 ---
 title: Chính sách quyền riêng tư
-version: 4
+version: 3
 updated: 2026-12-04
 ---
 Chính sách này giải thích Dịch vụ Mamola thu thập dữ liệu cá nhân nào, dùng để làm gì và bạn có những quyền gì, theo Nghị định 13/2023/NĐ-CP về bảo vệ dữ liệu cá nhân.
