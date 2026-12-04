@@ -118,6 +118,7 @@ unset TG_TOKEN
 ```
 
 - Đọc kết quả `what-if` trước (chỉ liệt kê tài nguyên sẽ tạo, không đổi gì), rồi mới chạy `create`.
+- Lỗi chỉ hiện `MultipleErrorsOccurred` thì xem từng lỗi con: thêm `--debug 2>&1 | grep -o '"message":"[^"]*"' | sort -u` vào cuối lệnh `what-if`.
 - Bỏ `telegramChatId` và `telegramBotToken` thì chỉ nhận email và thông báo đẩy.
 - Chạy lại `create` là cập nhật tại chỗ (tên tài nguyên cố định).
 - Thử đường Telegram: Portal > Monitor > Alerts > Action groups > `ag-mamola` > **Test**, chọn mẫu Metric alert.

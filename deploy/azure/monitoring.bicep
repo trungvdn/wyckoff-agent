@@ -134,6 +134,7 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
 // Metric alert: mỗi tín hiệu khoảng 0,1 USD/tháng. Tự hủy khi chỉ số trở lại bình thường (autoMitigate).
 var metricAlerts = [
   {
+    id: 'vm-cpu'
     name: 'VM CPU trên 80%'
     description: 'CPU của VM trung bình trên 80% trong 5 phút. Xem docs/runbook.md, mục Chậm, hết bộ nhớ.'
     scope: vmId
@@ -147,6 +148,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'vm-ram'
     name: 'VM RAM còn dưới 150 MB'
     description: 'VM 1 GB RAM sắp hết bộ nhớ (trung bình 5 phút). docker stats, dc restart api; lặp lại thì nâng cấu hình.'
     scope: vmId
@@ -160,6 +162,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'vm-cpu-credit'
     name: 'VM sắp hết tín dụng CPU'
     description: 'VM dòng B hết tín dụng thì bị bóp CPU về mức nền. Còn dưới 30 tín dụng.'
     scope: vmId
@@ -173,6 +176,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'pg-cpu'
     name: 'Postgres CPU trên 70%'
     description: 'CPU của Postgres trung bình trên 70% trong 15 phút.'
     scope: pgId
@@ -186,6 +190,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'pg-storage'
     name: 'Postgres ổ đĩa trên 80%'
     description: 'Ổ đĩa của Postgres dùng trên 80%.'
     scope: pgId
@@ -199,6 +204,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'api-5xx'
     name: 'Hơn 10 lỗi 5xx trong 5 phút'
     description: 'API trả hơn 10 lỗi 5xx trong 5 phút. Xem Workbook Sức khỏe hệ thống, bảng Request lỗi và Exception.'
     scope: appInsights.id
@@ -216,10 +222,10 @@ var metricAlerts = [
 ]
 
 resource alerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a in metricAlerts: {
-  name: '${prefix} - ${a.name}'
+  name: '${prefix}-${a.id}'           // tên tài nguyên chỉ dùng chữ không dấu, số, gạch: Azure cấm %, &, :, ...
   location: 'global'
   properties: {
-    description: a.description
+    description: '${a.name}. ${a.description}'
     severity: a.severity
     enabled: true
     scopes: [ a.scope ]
@@ -248,7 +254,7 @@ resource alerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a in metricA
 
 // Log alert: metric chuẩn không tách được theo route, nên độ trễ nhóm paper đọc từ bảng requests (khoảng 0,5–1,5 USD/tháng)
 resource paperLatency 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: '${prefix} - Độ trễ nhóm paper trên 2000 ms'
+  name: '${prefix}-paper-latency'
   location: location
   properties: {
     displayName: '${prefix} - Độ trễ nhóm paper trên 2000 ms'
@@ -276,7 +282,7 @@ resource paperLatency 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
 
 // Chạm trần ngày là dấu hiệu sắp vượt gói miễn phí (trần ngày x 31 < 4 GB): Log Analytics ngừng ghi tới 0 giờ UTC
 resource capReached 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: '${prefix} - Chạm trần dung lượng ghi'
+  name: '${prefix}-ingestion-cap'
   location: location
   properties: {
     displayName: '${prefix} - Chạm trần dung lượng ghi'
