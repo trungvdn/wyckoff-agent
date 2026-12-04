@@ -370,7 +370,7 @@ Quy tắc phía API:
 - Cookie `wyckoff_session`: `HttpOnly`, `SameSite=Lax`, thêm `Secure` khi `WYCKOFF_AUTH_COOKIE_SECURE=1`.
 - Sai 5 lần liên tiếp thì khóa đăng nhập 60 giây (đếm trong bộ nhớ, đặt lại khi khởi động lại). Đây chưa phải giới hạn tần suất chung (roadmap #23).
 
-**Sau đăng nhập và menu mặc định (30/11/2026):** không có `?next=` hợp lệ thì `safeNext` (`web/lib/market.ts`) đưa vào Đầu tư giả lập, tab Bảng giá, thay cho trang Hôm nay. Dock menu trái mặc định thu gọn khi người dùng chưa chọn; lựa chọn (kể cả mở rộng) lưu ở `localStorage` khóa `wyckoff_dock` (`web/lib/dock.ts`). Người từng chọn mở rộng trước ngày này (khi đó chưa lưu khóa) sẽ thấy thu gọn một lần, mở lại bằng nút cạnh logo.
+**Sau đăng nhập và menu mặc định (30/11/2026):** không có `?next=` hợp lệ thì `safeNext` (`web/lib/market.ts`) đưa vào Đầu tư giả lập, tab Bảng giá, thay cho trang Hôm nay. Menu mặc định là hàng trên cùng (navbar ngang) khi người dùng chưa chọn; lựa chọn (kể cả dock trái mở rộng hay thu gọn) lưu ở `localStorage` khóa `wyckoff_dock` (`web/lib/dock.ts`). Tab sau đăng nhập vẫn là Đầu tư giả lập (`safeNext`), không đổi theo bố cục menu.
 
 ## Trang Hôm nay
 

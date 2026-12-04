@@ -3,7 +3,7 @@
 // Nút Hỗ trợ và góp ý (docs/feedback.md) ở góc dưới bên phải mọi trang có menu: bấm mở hộp "Mamola Lắng Nghe" để gửi câu
 // hỏi, đề xuất hoặc báo lỗi. Gửi kèm trang đang mở, cỡ cửa sổ và giao diện (User-Agent máy chủ tự lấy). Gửi xong hiện lời
 // cảm ơn rồi tự đóng sau 3 giây.
-import { Loader2, X } from "lucide-react";
+import { EyeOff, Loader2, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -13,6 +13,7 @@ import {
 } from "@/lib/feedback";
 import { fmtInt } from "@/lib/format";
 import { isBarePage } from "@/lib/market";
+import { setSupportHidden } from "@/lib/support";
 import { MamMascot } from "./MamMascot";
 
 const CLOSE_AFTER_MS = 3000;
@@ -101,6 +102,8 @@ export function SupportWidget() {
   }
 
   const close = () => { setOpen(false); fab.current?.focus(); };
+  // Ẩn nút: đóng hộp rồi ẩn; bật lại ở Cài đặt > Hỗ trợ
+  const hide = () => { setOpen(false); setSupportHidden(true); };
   const field = "w-full rounded-xl border border-white/10 bg-white/5 px-3 text-sm text-white placeholder:text-white/40 focus:border-brand/60 focus:outline-none";
 
   return (
@@ -174,6 +177,11 @@ export function SupportWidget() {
                 {busy && <Loader2 aria-hidden="true" className="size-4 animate-spin" />}
                 {busy ? "Đang gửi…" : "Gửi góp ý"}
               </button>
+              <button type="button" onClick={hide}
+                className="flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl text-xs text-white/55 transition-colors hover:bg-white/5 hover:text-white">
+                <EyeOff aria-hidden="true" className="size-3.5" />
+                Ẩn nút này (bật lại trong Cài đặt)
+              </button>
             </form>
           )}
         </div>
@@ -182,7 +190,7 @@ export function SupportWidget() {
       {/* Cố định góc dưới phải (bottom-6 right-6). z-40: hộp thoại và bottom sheet (z-50) che lên nút; có thông báo nổi cùng góc thì dịch lên trên */}
       <button ref={fab} type="button" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}
         aria-label="Góp ý & Hỏi đáp"
-        className={cx("group fixed right-6 bottom-6 z-40 grid size-14 cursor-pointer place-items-center rounded-full max-sm:right-4 max-sm:bottom-4 max-sm:size-12",
+        className={cx("support-fab group fixed right-6 bottom-6 z-40 grid size-14 cursor-pointer place-items-center rounded-full max-sm:right-4 max-sm:bottom-4 max-sm:size-12",
           "border border-brand/40 bg-brand-bg/90 shadow-lg shadow-black/40 backdrop-blur-md transition-[bottom,background-color] hover:bg-brand-bg",
           "[body:has([data-floating-bottom])_&]:bottom-20")}>
         {open ? <X aria-hidden="true" className="size-6 text-brand-light" /> : (

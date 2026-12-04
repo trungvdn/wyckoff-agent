@@ -11,6 +11,7 @@ import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
 import { DOCK_SCRIPT } from "@/lib/dock";
+import { SUPPORT_SCRIPT } from "@/lib/support";
 import { parseChoice, THEME_COLOR, THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -75,6 +76,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: DOCK_SCRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: SUPPORT_SCRIPT }} />
       </head>
       <body>
         <StatusProvider>

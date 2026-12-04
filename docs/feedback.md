@@ -1,6 +1,6 @@
 # Hỗ trợ và góp ý
 
-Roadmap #99. Nút tròn có hình Cáo Mầm ở góc dưới bên phải mọi trang có menu (ẩn ở đăng nhập, đồng ý điều khoản, văn bản pháp lý, Bắt đầu, thẻ chia sẻ: `isBarePage`). Bấm mở hộp **Mamola Lắng Nghe** để gửi câu hỏi, đề xuất tính năng hoặc báo lỗi.
+Roadmap #99. Nút tròn có hình Cáo Mầm ở góc dưới bên phải mọi trang có menu (ẩn ở đăng nhập, đồng ý điều khoản, văn bản pháp lý, Bắt đầu, thẻ chia sẻ: `isBarePage`). Bấm mở hộp **Mamola Lắng Nghe** để gửi câu hỏi, đề xuất tính năng hoặc báo lỗi. Trong hộp có nút **Ẩn nút này**; bật lại ở Cài đặt, mục Hỗ trợ (lưu ở `localStorage` khóa `wyckoff_support_hidden`, `web/lib/support.ts`, `<html data-support="hidden">`).
 
 ## Giao diện
 
