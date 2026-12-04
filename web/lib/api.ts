@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
-import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary } from "./types";
+import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -95,6 +95,11 @@ const enc = encodeURIComponent;
 
 export function getSession(signal?: AbortSignal) {
   return request<SessionInfo>(`${base()}/api/auth/session`, { cache: "no-store", signal });
+}
+
+/** GET /api/telemetry (docs/monitoring.md#trình-duyệt): rỗng khi máy chủ chưa bật Application Insights. */
+export function getTelemetryConfig() {
+  return request<TelemetryConfig>(`${base()}/api/telemetry`, { cache: "no-store" }, { mfaRedirect: false });
 }
 
 export function login(username: string, password: string) {

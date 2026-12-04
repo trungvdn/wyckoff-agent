@@ -192,6 +192,7 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | Method | Path | Trả về |
 |---|---|---|
 | GET | `/api/health` | Trạng thái, LLM có sẵn không, mã mặc định. Không cần đăng nhập |
+| GET | `/api/telemetry` | Cấu hình SDK Application Insights của trình duyệt: `{connection_string, user}` (ID ẩn danh, `null` khi chưa đăng nhập), `{}` khi máy chủ chưa bật. Không cần đăng nhập (`docs/monitoring.md#trình-duyệt`) |
 | GET | `/api/auth/session` | `{enabled, authenticated, username}`; chơi thử (#88): `trial` (`{name, expires}` hoặc `null`), `trial_enabled`, `trial_capital`. Không cần đăng nhập |
 | POST | `/api/trial/start` | Chơi thử không cần đăng ký (#88): `{name, confirm: true}`, đặt cookie `wyckoff_trial` tới 23:59 hôm nay, trả `{name, expires}`; 404 khi chưa bật `WYCKOFF_TRIAL`, 409 khi đã đăng nhập. Phiên chơi thử chỉ gọi được `/api/paper*` và GET `/api/market`, `/api/macro*`; route khác trả 401 `trial_limited` ([chi tiết](trial.md#api)) |
 | POST | `/api/auth/login` | `{username, password}` (JSON); đặt cookie `wyckoff_session`. Tài khoản đã bật hai lớp (#78) thì trả `{mfa_required: true}` và cookie chờ `wyckoff_mfa` thay vì phiên. 401 sai tên hoặc mật khẩu, 429 kèm `Retry-After` khi đang bị khóa, 409 nếu máy chủ chưa bật đăng nhập |

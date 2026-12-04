@@ -285,3 +285,16 @@ def test_set_password_script_rejects_short_password(monkeypatch, capsys):
     monkeypatch.setattr("sys.argv", ["set_password.py", "--user", USER])
     assert mod.main() == 2
     assert f"{auth_mod.MIN_PASSWORD_CHARS}" in capsys.readouterr().err
+
+
+def test_cau_hinh_giam_sat_trinh_duyet_khong_can_dang_nhap(client, monkeypatch):
+    """GET /api/telemetry (docs/monitoring.md#trình-duyệt): trang đăng nhập cũng bắt lỗi; ID ẩn danh chỉ khi đã đăng nhập."""
+    from wyckoff import telemetry
+    assert client.get("/api/telemetry").json() == {}             # máy chủ chưa bật Application Insights
+    monkeypatch.setitem(telemetry._state, "enabled", True)
+    monkeypatch.setitem(telemetry._state, "conn", "InstrumentationKey=k")
+    monkeypatch.setitem(telemetry._state, "key", telemetry.derive_key("k" * 32))
+    assert client.get("/api/telemetry").json() == {"connection_string": "InstrumentationKey=k", "user": None}
+    assert login(client).status_code == 200
+    body = client.get("/api/telemetry").json()
+    assert body["user"] == telemetry.anon_id(USER) and USER not in body["user"]

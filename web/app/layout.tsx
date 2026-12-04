@@ -10,6 +10,7 @@ import { PageTransition } from "@/components/layout/PageTransition";
 import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
+import { TelemetryRoot } from "@/components/layout/TelemetryRoot";
 import { DOCK_SCRIPT } from "@/lib/dock";
 import { SUPPORT_SCRIPT } from "@/lib/support";
 import { parseChoice, THEME_COLOR, THEME_COOKIE, THEME_SCRIPT } from "@/lib/theme";
@@ -100,6 +101,8 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         <ReauthDialog />
         {/* Nút Hỗ trợ và góp ý (docs/feedback.md): mọi trang có menu, ẩn ở trang đăng nhập, văn bản pháp lý (isBarePage) */}
         <SupportWidget />
+        {/* Lỗi JavaScript và trang xem gửi Application Insights khi máy chủ bật (docs/monitoring.md#trình-duyệt) */}
+        <TelemetryRoot />
       </body>
     </html>
   );

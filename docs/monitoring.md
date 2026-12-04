@@ -1,14 +1,15 @@
 # Giám sát bằng Azure Monitor
 
-Lộ trình ra mắt, mục 1.4. API gửi request, lỗi và log lên Application Insights; Azure dựng dashboard, Workbook và cảnh báo. Không có `APPLICATIONINSIGHTS_CONNECTION_STRING` thì không bật gì, không nạp thư viện (máy phát triển, test).
+Lộ trình ra mắt, mục 1.4. API gửi request, lỗi và log lên Application Insights, trình duyệt gửi lỗi JavaScript và trang xem; Azure dựng dashboard, Workbook và cảnh báo. Không có `APPLICATIONINSIGHTS_CONNECTION_STRING` thì không bật gì, không nạp thư viện (máy phát triển, test).
 
 | Thành phần | Ở đâu |
 |---|---|
 | Gửi dữ liệu từ API | [wyckoff/telemetry.py](../wyckoff/telemetry.py), bật trong `create_app` |
+| Gửi dữ liệu từ trình duyệt | [web/lib/telemetry.ts](../web/lib/telemetry.ts), nạp bởi `TelemetryRoot` trong `app/layout.tsx` ([mục Trình duyệt](#trình-duyệt)) |
 | Hạ tầng | [deploy/azure/monitoring.bicep](../deploy/azure/monitoring.bicep): Log Analytics `log-mamola`, Application Insights `appi-mamola`, Action group `ag-mamola`, Logic App `logic-mamola-telegram`, 8 cảnh báo, Portal Dashboard `dash-mamola`, Workbook "Mamola - Sức khỏe hệ thống" ([workbook-health.json](../deploy/azure/workbook-health.json)) |
 | Kiểm tra từ bên ngoài | UptimeRobot gọi `/api/status` ([runbook.md](runbook.md#theo-dõi)): VM chết thì Azure trong VM cũng im |
 
-Chưa có: lỗi JavaScript và page view từ trình duyệt (PR 2), sự kiện nghiệp vụ, phễu, cohort, job trễ (PR 3).
+Chưa có: sự kiện nghiệp vụ, phễu, cohort, job trễ (PR 3).
 
 ## Dữ liệu gửi đi
 
@@ -30,6 +31,30 @@ Chưa có: lỗi JavaScript và page view từ trình duyệt (PR 2), sự kiệ
 Không gửi: IP, user agent, query string, đường dẫn thật. Đường dẫn thay bằng mẫu route (`/api/portfolio/{symbol}/close`), nên mã cổ phiếu, mã giải, token trong đường dẫn không ra khỏi server; đường không khớp route chỉ còn tên phương thức. Người dùng chỉ có ID ẩn danh 16 ký tự: HMAC-SHA256 của tên đăng nhập với khóa suy từ `WYCKOFF_DATA_KEY` (`enduser.id`, `enduser.pseudo.id`). Đổi `WYCKOFF_DATA_KEY` thì ID ẩn danh đổi theo, số người dùng trên Azure đếm lại từ đầu. Thiếu khóa thì không gắn ID.
 
 Dữ liệu nằm ở vùng của resource group (`eastasia`), cùng nơi với Postgres.
+
+## Trình duyệt
+
+Giao diện gọi `GET /api/telemetry` một lần khi mở (route công khai để bắt cả lỗi ở trang đăng nhập). API chưa bật Application Insights thì trả `{}` và giao diện không nạp SDK; bật thì trả `{connection_string, user}`, giao diện nạp `@microsoft/applicationinsights-web` bằng dynamic import (chunk riêng, không nằm trong bundle chính). Connection string không phải bí mật: SDK trình duyệt nào cũng lộ nó, nó chỉ cho phép ghi vào Application Insights.
+
+| Gửi | Cách bắt |
+|---|---|
+| Lỗi JavaScript không bắt, promise bị từ chối không bắt | SDK (`window.onerror`, `unhandledrejection`) |
+| Lỗi dựng trang bắt ở các `error.tsx` | `reportError(error, "<trang>")`: React không đưa lỗi đã bắt lên `window.onerror`; kèm `boundary` và `digest` |
+| Trang xem | `TelemetryRoot` theo `usePathname`, mỗi lần đổi đường dẫn; kèm thời gian tải lần đầu (`PageviewPerformance`) |
+
+Làm sạch trước khi gửi (telemetry initializer trong `web/lib/telemetry.ts`):
+
+- Đường dẫn thành mẫu route bằng `routePattern`: `/co-phieu/HPG/co-ban` thành `/co-phieu/[symbol]/co-ban`; tương tự `/chia-se/[token]`, `/giai-dau/[code]`, `/goi-dang-ky/hoa-don/[id]`. Khóa học giữ mã bài (nội dung công khai, cần cho phễu học). Đường lạ chỉ giữ 3 đoạn đầu. Thêm trang động mới có tham số riêng tư thì thêm vào `ROUTES`.
+- Bỏ query, hash, trang trước (`refUri`), tiêu đề trang (thường có mã cổ phiếu), `url` của lỗi. URL cùng origin trong thông báo lỗi, stack, `errorSrc` cũng qua `scrubUrls`.
+- `ai.location.ip` là `0.0.0.0` nên Azure không suy ra thành phố.
+- Không cookie, không localStorage, sessionStorage (`disableCookiesUsage`, `isStorageUseDisabled`, `enableSessionStorageBuffer: false`): lỗi chưa kịp gửi khi đóng tab thì mất. Mỗi lần tải trang SDK tự sinh `user_Id`, `session_Id` mới; người dùng thật đếm theo `user_AuthenticatedId` (cùng ID ẩn danh với API, lấy lại sau khi đăng nhập).
+- Tắt theo dõi fetch, XHR (`disableAjaxTracking`, `disableFetchTracking`): lời gọi `/api` đã có ở phía API, và URL có mã cổ phiếu.
+
+Không lấy mẫu phía trình duyệt: số trang xem nhỏ so với request API. Thông báo lỗi gửi nguyên văn sau khi lọc URL; thông báo do API trả có thể chứa mã cổ phiếu.
+
+Thử trên máy không cần Azure: chạy một máy nhận giả ghi mọi POST (trả CORS và `{"itemsReceived": n, "itemsAccepted": n, "errors": []}`), đặt `APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=<uuid bất kỳ>;IngestionEndpoint=http://127.0.0.1:<cổng>/` cho `serve.py`, build web với `WYCKOFF_API_URL` trỏ đúng API (rewrite chốt lúc build). Kiểm 04/12/2026: trang xem, lỗi, promise không còn mã cổ phiếu, query; `document.cookie`, sessionStorage rỗng.
+
+Chính sách quyền riêng tư bản 4 (04/12/2026) thêm dòng Thống kê sử dụng và câu về dịch vụ giám sát của Azure; người dùng đồng ý lại khi đăng nhập.
 
 ## Lấy mẫu
 

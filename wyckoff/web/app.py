@@ -134,6 +134,7 @@ ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/re
                            # Kích hoạt bằng mã mời tự gửi (#98): cookie riêng, chưa có phiên đăng nhập
                            "/api/auth/activate", "/api/auth/activate/resend"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/status", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
+                          "/api/telemetry",
                           WEBHOOK_PATH, "/api/trial/start", *LEGAL_PATHS, *ACCOUNT_PATHS})
 # Thẻ chia sẻ thành tích giải đấu (#86 bước 6): link công khai, mọi route dưới tiền tố này không cần đăng nhập
 PUBLIC_PREFIXES = ("/api/share/",)
@@ -1124,6 +1125,14 @@ def create_app(settings: Settings | None = None,
     def auth_session(request: Request) -> dict[str, Any]:
         account = auth.session_account(request.cookies.get(COOKIE_NAME))
         return session_view(account, None if account else trial_of(request))
+
+    @app.get("/api/telemetry")
+    def telemetry_config(request: Request) -> dict[str, Any]:
+        """SDK Application Insights của trình duyệt (docs/monitoring.md#trình-duyệt): rỗng khi máy chủ chưa bật.
+        Không cần đăng nhập để bắt cả lỗi ở trang đăng nhập; ID ẩn danh chỉ có khi đã đăng nhập hoặc đang chơi thử."""
+        account = auth.session_account(request.cookies.get(COOKIE_NAME))
+        trial = None if account else trial_of(request)
+        return telemetry.browser_config(account.login if account else trial.user_key if trial else None)
 
     def clear_trial_cookie(response: Response) -> None:
         response.delete_cookie(TRIAL_COOKIE, path="/", httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
