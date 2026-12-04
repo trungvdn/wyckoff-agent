@@ -27,7 +27,9 @@ from typing import Any, Callable, Iterable, Iterator
 
 from wyckoff.db import Conn, Database, sql_step
 from wyckoff.dnse_trading import LOT, to_vnd
+from wyckoff import notifications as nt
 from wyckoff.paper import margin as mg
+from wyckoff.paper import notices as pn
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
 from wyckoff.paper.reasons import reason_stats, valid_tag
@@ -317,6 +319,7 @@ class Balance:
     positions: dict[str, Position] = field(default_factory=dict)
     debt: int = 0              # dư nợ Margin gốc (tổng `margin_draw` + `margin_repay`)
     debts: dict[str | None, int] = field(default_factory=dict)   # dư nợ theo mã; None là nợ chung (vay trả lãi)
+    sold: dict[int, tuple[int, int]] = field(default_factory=dict)  # lần khớp bán -> (lãi lỗ đã chốt, giá vốn phần bán)
 
     @property
     def free_cash(self) -> int:
@@ -433,6 +436,7 @@ class PaperStore:
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
         self.db.migrate("paper", MIGRATIONS)
+        nt.ensure(self.db)        # thông báo ghi cùng giao dịch với lệnh, lần khớp (`wyckoff/paper/notices.py`)
         with self.db.connect(write=write) as c:
             yield c
 
@@ -544,6 +548,7 @@ class PaperStore:
                 p.cost_vnd -= cost
                 p.available -= f.quantity
                 p.realized_vnd += f.value - f.fee - f.tax - cost
+                bal.sold[f.id] = (f.value - f.fee - f.tax - cost, cost)
                 p.sold_cost_vnd += cost
                 if not arrived:   # phần đã trả nợ Margin lúc khớp không còn chờ về
                     bal.pending_cash += f.value - f.fee - f.tax + repaid.get(f.id, 0)
@@ -699,6 +704,10 @@ class PaperStore:
                     continue
                 close = {s: series(s)[-1][1] for s in held}
                 state = self._margin_state(acc, bal, close.get)
+                if state.status == mg.CALL and not dry_run and state.rtt_pct is not None:
+                    pn.margin_call(c, user, account_id=acc.id, day=day.isoformat(), rtt_pct=state.rtt_pct,
+                                   call_pct=self.cfg.margin_call_pct, force_pct=self.cfg.margin_force_pct,
+                                   debt_vnd=bal.debt, now=now)
                 if state.status != mg.FORCE:
                     continue
                 cost = (self.cfg.fee_pct + self.cfg.sell_tax_pct) / 100
@@ -746,7 +755,9 @@ class PaperStore:
             "VALUES (?, ?, ?, ?, 'sell', 'ATC', ?, ?, ?, 'filled', 'force_sell', ?, ?, ?, ?, ?, ?, ?)",
             (acc.id, user, symbol, exchange, price_k, qty, qty, ref_k, floor_k, ceiling_k, day.isoformat(), _iso(at),
              _iso(now), _iso(now)))
-        self._write_fills(c, self._get(c, oid), user, [Fill(at, price_k, qty)])
+        o = _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone())
+        self._write_fills(c, o, user, [Fill(at, price_k, qty)])
+        pn.closed(c, o, user, now, self._realized(c, o, now))
 
     # ------------------------------------------------------------------ lệnh
 
@@ -780,7 +791,9 @@ class PaperStore:
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (acc.id, self.user, symbol, exchange, side, kind, price_k if kind == "LO" else None, quantity, OPEN,
                  ref_k, floor_k, ceiling_k, session.day.isoformat(), _iso(session.not_before), _iso(now), tag, margin))
-            return self._get(c, oid)
+            o = self._get(c, oid)
+            pn.placed(c, o, self.user, now)
+            return o
 
     def _window_issue(self, day: date) -> str | None:
         """Tài khoản giải: lệnh thuộc phiên ngoài thời gian giải thì không nhận (tài khoản tập luyện luôn None)."""
@@ -858,7 +871,9 @@ class PaperStore:
                           "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
-            return self._get(c, order_id)
+            o = self._get(c, order_id)
+            pn.cancel(c, o, self.user, now)
+            return o
 
     def _prepare_modify(self, c: Conn, order_id: int, price_k: float, quantity: int,
                         now: datetime) -> tuple[Order, Any, OrderCheck]:
@@ -917,7 +932,9 @@ class PaperStore:
                 (o.account_id, self.user, o.symbol, o.exchange, o.side, o.kind, price_k, quantity, OPEN, o.ref_price,
                  o.floor_price, o.ceiling_price, o.session_date, _iso(session.not_before), _iso(now), o.tag, o.id,
                  o.use_margin))
-            return self._get(c, oid)
+            new = self._get(c, oid)
+            pn.placed(c, new, self.user, now)
+            return new
 
     def orders(self, *, limit: int = 200) -> list[Order]:
         """Lệnh của tài khoản tập luyện đang mở, mới đặt trước."""
@@ -1025,6 +1042,16 @@ class PaperStore:
                              (account_id, self.user)).fetchall()
         return {(int(r[0]), r[1]) for r in rows}
 
+    def note_rules(self, hits: list[tuple[str, Rule, str, str, str]], now: datetime) -> None:
+        """Ghi tin chuông cho quy tắc bán đang đạt: (mã, quy tắc, tên quy tắc, phiên mở vị thế, phiên đạt). Mỗi lần nắm
+        giữ, một quy tắc chỉ một tin (khóa trùng thì bỏ qua), độc lập với tin Telegram (`mark_alerted`)."""
+        if not hits:
+            return
+        with self._connect(write=True) as c:
+            for sym, r, label, opened, day in hits:
+                pn.rule_met(c, self.user, rule_id=r.id, symbol=sym, side=r.side, label=label, opened=opened, day=day,
+                            now=now)
+
     def mark_alerted(self, account_id: int, pairs: list[tuple[int, str]], day: date) -> None:
         with self._connect(write=True) as c:
             c.executemany("INSERT INTO paper_rule_alerts (account_id, user_key, rule_id, opened, alerted_on) "
@@ -1044,7 +1071,7 @@ class PaperStore:
     # ------------------------------------------------------------------ chơi thử (#88)
 
     USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
-                   "paper_rights")
+                   "paper_rights", "user_notifications")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở
@@ -1226,8 +1253,13 @@ class PaperStore:
             n = 0
             for aid in ids:
                 c.lock(f"paper:{aid}")
+                ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_orders WHERE account_id = ? AND status = ?",
+                                                    (aid, OPEN)).fetchall()]
                 n += c.execute("UPDATE paper_orders SET status = 'expired', reason = 'contest_end', closed_at = ? "
                                "WHERE account_id = ? AND status = ?", (_iso(now), aid, OPEN)).rowcount
+                for oid in ids:
+                    row = c.execute(f"SELECT user_key, {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()
+                    pn.closed(c, _order(row[1:]), row[0], now)
                 c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), aid))
         return n
 
@@ -1258,8 +1290,21 @@ class PaperStore:
                 if o.status != OPEN:
                     continue
                 self._settle(c, o, user, bars, now)
-                done.append(_order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()))
+                after = _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone())
+                if after.status != OPEN:
+                    pn.closed(c, after, user, now, self._realized(c, after, now))
+                done.append(after)
         return done
+
+    def _realized(self, c: Conn, o: Order, now: datetime) -> tuple[int, int] | None:
+        """(lãi lỗ đã chốt, giá vốn phần bán) của các lần khớp của lệnh bán `o`, theo giá vốn bình quân như tab Lịch
+        sử; lệnh mua hoặc chưa khớp thì None."""
+        if o.side != "sell" or o.filled <= 0:
+            return None
+        ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_fills WHERE order_id = ?", (o.id,)).fetchall()]
+        sold = self._balance(c, Account(o.account_id, 0, ""), now).sold
+        got = [sold[i] for i in ids if i in sold]
+        return (sum(x[0] for x in got), sum(x[1] for x in got)) if got else None
 
     def preview_session(self, day: date, symbol: str, bars: list[MinuteBar]) -> list[tuple[Order, Any]]:
         """Như `settle_session` nhưng không ghi: (lệnh, `MatchResult`) của mọi lệnh chờ, cho `--dry-run`."""
@@ -1391,7 +1436,12 @@ class PaperStore:
                           "live_until = ? WHERE id = ?", (filled, _iso(now), until, o.id))
             else:
                 c.execute("UPDATE paper_orders SET filled = ?, live_until = ? WHERE id = ?", (filled, until, o.id))
-            return _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (order_id,)).fetchone())
+            after = _order(c.execute(f"SELECT {ORDER_COLS} FROM paper_orders WHERE id = ?", (order_id,)).fetchone())
+            if after.status != OPEN:
+                pn.closed(c, after, user, now, self._realized(c, after, now))
+            elif kept:
+                pn.live_fill(c, after, user, now)
+            return after
 
     def mark_live(self, order_ids: list[int], until: datetime) -> None:
         """Luồng tick đã xét các lệnh tới `until` mà không có gì để khớp: dời `live_until` (không lùi)."""

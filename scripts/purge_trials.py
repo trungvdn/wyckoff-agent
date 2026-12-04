@@ -2,7 +2,8 @@
 
 Phiên chơi thử hết hạn lúc 23:59 ngày bắt đầu nhưng dữ liệu được giữ `PURGE_DAYS` ngày để người đăng ký kịp bấm link
 xác minh email. Quá hạn đó mà chưa tài khoản nào nhận thì xóa dữ liệu Đầu tư giả lập (lệnh, khớp, sổ cái, quy tắc, sự
-kiện) và dòng phiên. Chạy lặp an toàn. Lịch: 03:30 mỗi ngày (deploy/wyckoff-trial-purge.timer trên VM).
+kiện, thông báo) và dòng phiên. Cũng xóa thông báo trong ứng dụng quá `KEEP_DAYS` ngày của mọi người dùng
+(docs/notifications.md#dọn-dẹp). Chạy lặp an toàn. Lịch: 03:30 mỗi ngày (deploy/wyckoff-trial-purge.timer trên VM).
 
     python scripts/purge_trials.py --dry-run   # chỉ in số phiên sẽ xóa
     python scripts/purge_trials.py
@@ -25,6 +26,7 @@ logger = logging.getLogger("purge_trials")
 
 
 def run(*, dry_run: bool, days: int) -> int:
+    from wyckoff.notifications import NotificationStore
     from wyckoff.paper.calendar import TZ, load_holidays
     from wyckoff.paper.settings import load_paper_config
     from wyckoff.paper.store import PaperStore
@@ -33,6 +35,8 @@ def run(*, dry_run: bool, days: int) -> int:
 
     db = database(Settings(no_llm=True))
     now = datetime.now(TZ)
+    old = NotificationStore(db).prune(now, dry_run=dry_run)
+    print(f"{'Sẽ xóa' if dry_run else 'Đã xóa'} {old} thông báo quá hạn giữ.")
     trials = TrialStore(db, lambda: now)
     stale = trials.stale(now.date(), days)
     if not stale:

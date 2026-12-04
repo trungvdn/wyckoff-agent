@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterator
 
+from wyckoff import notifications as nt
 from wyckoff.course_progress import MIGRATIONS as COURSE_MIGRATIONS
 from wyckoff.db import Conn, Database, sql_step
 from wyckoff.paper.store import MIGRATIONS as PAPER_MIGRATIONS
@@ -111,6 +112,10 @@ CHESTS: tuple[Chest, ...] = (
 )
 
 
+def _key(stage_id: str) -> str:
+    return f"journey:{stage_id}:claimable"
+
+
 class StageLocked(ValueError):
     """Chặng chưa mở hoặc chưa làm xong nhiệm vụ nên chưa nhận thưởng được."""
 
@@ -131,6 +136,7 @@ class JourneyStore:
         for area, steps in (("course", COURSE_MIGRATIONS), ("watchlist", WATCHLIST_MIGRATIONS),
                             ("paper", PAPER_MIGRATIONS), ("journey", MIGRATIONS)):
             db.migrate(area, steps)
+        nt.ensure(db)
 
     def for_user(self, user: str) -> JourneyStore:
         return JourneyStore(self.db, self.now, user)
@@ -225,6 +231,25 @@ class JourneyStore:
         with self._conn() as c:
             return self._view(c)
 
+    def notify(self) -> int:
+        """Chuông thông báo (docs/notifications.md#hành-trình): ghi tin cho chặng đã xong, rương đã tới mà chưa nhận
+        thưởng; mỗi chặng một tin (khóa trùng thì bỏ qua). Trả số chặng, rương đang chờ nhận."""
+        with self._conn(write=True) as c:
+            view = self._view(c)
+            waiting = [x for x in (*view["stages"], *view["chests"]) if x["claimable"]]
+            for x in waiting:
+                reward = ", ".join(t for t in (f"+{x['xp']} XP" if x["xp"] else "", f"+{x['gems']} Ngọc" if x["gems"] else "") if t)
+                if "number" in x:
+                    title, body = f"Xong chặng {x['number']}: {x['title']}", "Đủ nhiệm vụ của chặng."
+                else:
+                    title, body = f"{x['title']} đã mở được", "Đã qua chặng trước rương."
+                nt.push(c, self.user, "journey", "stage_done" if "number" in x else "chest",
+                        title, f"{body} Nhận thưởng {reward} ở trang Hành trình.", key=_key(x["id"]), at=self.now(),
+                        data={"stage": x["id"], "title": x["title"], "number": x.get("number"), "xp": x["xp"],
+                              "gems": x["gems"]},
+                        link="/hanh-trinh")
+            return len(waiting)
+
     def claim(self, stage_id: str) -> dict[str, Any]:
         """Nhận thưởng một chặng đã xong hoặc mở một rương đã tới. Nhận lại lần nữa không cộng thêm. Chưa xong thì ném
         StageLocked, mã không có thì KeyError."""
@@ -238,6 +263,9 @@ class JourneyStore:
             if row["status"] != "done":
                 raise StageLocked(stage_id)
             if not row["claimed"]:
+                # Tin "chờ nhận thưởng" của chặng này coi như đã đọc
+                c.execute("UPDATE user_notifications SET read_at = ? WHERE user_key = ? AND dedupe_key = ? "
+                          "AND read_at IS NULL", (self.now().isoformat(timespec="seconds"), self.user, _key(stage_id)))
                 c.execute("INSERT INTO journey_claims (user_key, stage, xp, gems, claimed_at) VALUES (?, ?, ?, ?, ?) "
                           "ON CONFLICT (user_key, stage) DO NOTHING",
                           (self.user, reward.id, reward.xp, reward.gems, self.now().isoformat(timespec="seconds")))

@@ -17,6 +17,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable
 
+from wyckoff import account_notices as an
+from wyckoff import notifications as nt
 from wyckoff.db import Conn, Database, IntegrityError, add_column_step, sql_step
 
 COOKIE_NAME = "wyckoff_session"
@@ -343,6 +345,7 @@ class Auth:
 
     def _conn(self, *, write: bool = False):
         self._db.migrate("auth", MIGRATIONS)
+        nt.ensure(self._db)
         return self._db.connect(write=write)
 
     @staticmethod
@@ -709,6 +712,8 @@ class Auth:
                       (now, normalize_invite(code), fresh.id))
             c.execute("UPDATE invites SET used = used + 1 WHERE code = ?", (normalize_invite(code),))
             done = self._account(c, "id", fresh.id)
+            if done is not None:
+                an.activated(c, done.login, datetime.fromtimestamp(self._now(), timezone.utc))
         assert done is not None
         return done
 

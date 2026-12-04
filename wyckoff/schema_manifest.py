@@ -16,7 +16,7 @@ from wyckoff.db import Migration
 def areas() -> dict[str, list[Migration]]:
     """Phần dữ liệu -> các bước migration. Import trong hàm để `python -m` không nạp gì khi chỉ import module."""
     from wyckoff import (admin, alert_channels, billing, broker, ceremonies, contests, course_progress, feedback, fill_notices, financials, forward_test, legal,
-                         llm_usage, macro, partners, portfolio, realtime, scanner, sealed, share_cards, symbol_views, ticks, trial,
+                         llm_usage, macro, notifications, partners, portfolio, realtime, scanner, sealed, share_cards, symbol_views, ticks, trial,
                          user_settings, watchlist)
     from wyckoff.paper import lists as paper_lists
     from wyckoff.paper import store as paper
@@ -39,6 +39,7 @@ def areas() -> dict[str, list[Migration]]:
         "legal": legal.MIGRATIONS,
         "llm_usage": llm_usage.MIGRATIONS,
         "macro": macro.MIGRATIONS,
+        "notifications": notifications.MIGRATIONS,
         "paper": paper.MIGRATIONS,
         "paper_lists": paper_lists.MIGRATIONS,
         "referral": partners.MIGRATIONS,

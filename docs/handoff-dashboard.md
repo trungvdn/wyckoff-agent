@@ -207,6 +207,11 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/watchlist/symbols` | `{symbols, limit}` cho nút Theo dõi, không phân tích |
 | GET | `/api/journey` | Hành trình đầu tư (#95): XP, Ngọc đã nhận, chuỗi ngày học, 5 chặng với trạng thái và nhiệm vụ, rương kho báu ([chi tiết](journey.md#api)) |
 | POST | `/api/feedback` | Hỗ trợ và góp ý (#99): lưu câu hỏi, đề xuất, báo lỗi kèm trang đang mở; cần `confirm: true`, chơi thử gửi được ([chi tiết](feedback.md#api)) |
+| GET | `/api/notifications/summary` | Chuông thông báo (#101): số tin chưa đọc, từng nhóm kèm tin mới nhất ([chi tiết](notifications.md#api)) |
+| GET | `/api/notifications` | Tin theo trang: `?nhom=&q=&trang-thai=&sap-xep=&truoc=&sau=&limit=` (trạng thái `chua-doc`, `da-doc`; `sap-xep=cu` cũ trước), trả `{items, next, total}` |
+| GET | `/api/notifications/{id}` | Một tin kèm `data` chi tiết; tin của người khác: 404 |
+| POST | `/api/notifications/{id}/read` | Đánh dấu đã đọc |
+| POST | `/api/notifications/read-all` | Thân `{nhom?}`: đọc hết một nhóm hoặc tất cả, trả `{updated}` |
 | POST | `/api/journey/{stage}/claim` | Nhận thưởng chặng đã xong hoặc mở rương đã tới (409 khi chưa xong, nhận lại không cộng thêm) |
 | POST, DELETE | `/api/watchlist`, `/api/watchlist/{symbol}` | Thêm `{symbol}` (409 nếu đã có hoặc `watchlist_full`), bỏ một mã |
 | GET | `/api/partners` | Mở tài khoản thật (#87): đối tác đang bật xếp theo tên `{code, name, description, syncs}` (không có link), `connected` (đã kết nối DNSE thì giao diện ẩn lời mời), `can_connect` (chỉ admin thấy phần kết nối, đồng bộ danh mục), `eligible` (đã dùng Đầu tư giả lập đều đặn: 4 ngày mở trang trong 30 ngày và có lệnh khớp tập luyện, hoặc admin; false thì ẩn mọi lời mời), `banner` (chỉ khi `eligible`; hiện banner trên trang Đầu tư giả lập: 20 lệnh khớp ở tài khoản tập luyện, chưa đóng trong 30 ngày) ([chi tiết](referral.md#api)) |

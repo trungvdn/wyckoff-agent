@@ -24,13 +24,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from wyckoff.account_notices import plan_notices  # noqa: E402
 from wyckoff.alert_channels import ChannelStore, sync_telegram_links, user_channels  # noqa: E402
 from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_default, run_alerts,  # noqa: E402
                             telegram_bot_from_env, telegram_from_env)
 from wyckoff.alerts import forward_lines, paper_lines  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
+from wyckoff.notifications import NotificationStore  # noqa: E402
 from wyckoff.paper.calendar import load_holidays  # noqa: E402
-from wyckoff.paper.exits import unalerted  # noqa: E402
+from wyckoff.paper.exits import note_met, unalerted  # noqa: E402
 from wyckoff.paper.settings import load_paper_config  # noqa: E402
 from wyckoff.paper.store import PaperStore  # noqa: E402
 from wyckoff.portfolio import LOCAL_USER, PortfolioStore  # noqa: E402
@@ -114,12 +116,27 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
                                  mailer=None if isinstance(mailer, LogMailer) else mailer, email=email)
         if channels or (dry_run and (symbols or ft_symbols)):   # chạy thử: xem được cả tài khoản chưa có kênh nhận
             jobs.append((login, prefs, channels, holdings, symbols, allowed, ft, ft_symbols, pp))
-    if not jobs:
+    # Chuông thông báo (docs/notifications.md): quy tắc bán đạt của mọi tài khoản Tập luyện, không cần kênh nhận hay công
+    # tắc; tin gói sắp hết hạn, đã hết hạn của mọi tài khoản
+    bell: list[tuple[str, PaperStore]] = []
+    bell_symbols: set[str] = set()
+    for login in sorted(paper_users):
+        mine = papers.for_user(login)
+        held = {s for s, p in mine.balance(now).positions.items() if p.quantity > 0}
+        ruled = {r.symbol for r in mine.rules(now)} & held
+        if ruled:
+            bell.append((login, mine))
+            bell_symbols |= ruled
+    if auth.enabled:
+        plan_notices(NotificationStore(db, now=lambda: now), BillingStore(db, now=lambda: now),
+                     [login for login, _ in users if not access.is_admin(login)], now, dry_run=dry_run)
+
+    if not jobs and not bell:
         print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
               "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
         return 2
 
-    wanted = set().union(*(job[4] | job[7] for job in jobs))
+    wanted = set().union(bell_symbols, *(job[4] | job[7] for job in jobs))
     failed: set[str] = set()
     indices = index_symbols(cfg)
     if wanted and not no_update:   # tải giá một lần cho mọi tài khoản
@@ -165,6 +182,21 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             pp.mark_alerted(paper_account, paper_marks, now.date())
         logger.info("Kết quả (%s): %s", names, result.status)
         print(result.text or STATUS_TEXT.get(result.status, result.status))
+    if bell:
+        tester = store.forward_tester()
+        met = 0
+        for login, mine in bell:
+            try:
+                met += note_met(mine, now, tester.load_bars, tester.catalog, tester.sma_periods, dry_run=dry_run)
+            except Exception as exc:  # noqa: BLE001 - chuông của một tài khoản lỗi không dừng job
+                errors += 1
+                logger.error("Không ghi được chuông quy tắc của một tài khoản: %s", exc)
+        print(f"Chuông thông báo: {met} quy tắc bán đang đạt ở {len(bell)} tài khoản giả lập"
+              + (" (chạy thử, không ghi)" if dry_run else ""))
+    if not jobs:
+        print("Chưa có tài khoản nào có kênh nhận: liên kết Telegram hoặc bật email trong Cài đặt thông báo, "
+              "hoặc đặt TELEGRAM_BOT_TOKEN và TELEGRAM_CHAT_ID trong .env (docs/alerts.md).", file=sys.stderr)
+        return 2
     return 1 if errors else 0
 
 

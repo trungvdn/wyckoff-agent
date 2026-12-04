@@ -20,6 +20,8 @@ from typing import Any, Callable, Iterator
 
 import yaml
 
+from wyckoff import account_notices as an
+from wyckoff import notifications as nt
 from wyckoff.db import Conn, Database, sql_step
 
 LOCAL_USER = "local"         # tên dùng khi máy chủ chưa bật đăng nhập (chỉ chạy trên 127.0.0.1)
@@ -273,6 +275,7 @@ class BillingStore:
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
         self.db.migrate("billing", MIGRATIONS)
+        nt.ensure(self.db)
         with self.db.connect(write=write) as c:
             if write:
                 c.lock("billing")   # tạo đơn, ghi nhận thanh toán, cộng hạn chạy lần lượt
@@ -388,8 +391,12 @@ class BillingStore:
                 start, end = new_end(_d(last_end) if last_end else None, now.date(), int(days))
                 ts = now.isoformat(timespec="seconds")
                 conn.execute("UPDATE orders SET status = 'paid', paid_at = ?, reference = ? WHERE id = ?", (ts, reference, oid))
-                conn.execute('INSERT INTO periods (user_id, order_id, plan_id, plan_name, start, "end", source, created) '
-                             "VALUES (?, ?, ?, ?, ?, ?, 'payment', ?)", (uid, oid, plan_id, plan_name, start.isoformat(), end.isoformat(), ts))
+                pid = conn.insert('INSERT INTO periods (user_id, order_id, plan_id, plan_name, start, "end", source, created) '
+                                  "VALUES (?, ?, ?, ?, ?, ?, 'payment', ?)",
+                                  (uid, oid, plan_id, plan_name, start.isoformat(), end.isoformat(), ts))
+                user = conn.execute("SELECT username FROM users WHERE id = ?", (uid,)).fetchone()[0]
+                an.granted(conn, user, period_id=pid, plan_name=plan_name, start=start.isoformat(), end=end.isoformat(),
+                           days=int(days), source="payment", now=now)
                 year = now.year
                 seq = conn.execute("SELECT COUNT(*) FROM invoices WHERE number LIKE ?", (f"HD-{year}-%",)).fetchone()[0] + 1
                 conn.execute('INSERT INTO invoices (number, order_id, user_id, issued, plan_name, days, start, "end", amount, gateway, reference) '
@@ -410,6 +417,8 @@ class BillingStore:
             pid = conn.insert('INSERT INTO periods (user_id, plan_id, plan_name, start, "end", source, created) '
                               "VALUES (?, ?, ?, ?, ?, ?, ?)",
                               (uid, plan.id, plan.name, start.isoformat(), end.isoformat(), source, now.isoformat(timespec="seconds")))
+            an.granted(conn, username, period_id=pid, plan_name=plan.name, start=start.isoformat(), end=end.isoformat(),
+                       days=days or plan.days, source=source, now=now)
         return Period(pid, username, plan.id, plan.name, start.isoformat(), end.isoformat(), source)
 
     # Hạn dùng và phiếu thu -------------------------------------------------------

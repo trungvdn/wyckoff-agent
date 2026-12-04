@@ -102,6 +102,7 @@ export const DEMO_SYMBOL = "DEMO";
 export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)
+export const NOTIFICATIONS_HREF = "/thong-bao";   // chuông thông báo (docs/notifications.md)
 export const GEM_SHOP_HREF = "/cua-hang";    // cửa hàng Ngọc của Hành trình (#95): chưa mở, trang báo sắp ra mắt
 /** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */
 export const LESSON_ID_RE = /^\d+-(\d+|p\d+)$/;
@@ -176,7 +177,7 @@ export const SLIDE_FRAME_HREF = "/khung-slide";
 export const TRIAL_START_HREF = "/bat-dau";
 /** Trang người chơi thử (#88) mở được: Đầu tư giả lập và Thị trường; trang khác chuyển tới Đăng ký. */
 export const isTrialPage = (pathname: string) =>
-  isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`);
+  isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`) || pathname === NOTIFICATIONS_HREF;
 /** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu. */
 export const isBarePage = (pathname: string) =>
   pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF || isSharePage(pathname);

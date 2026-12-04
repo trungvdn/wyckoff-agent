@@ -115,6 +115,30 @@ export function fmtTime(iso: string | null | undefined): string {
   return iso.slice(11, 19);
 }
 
+const VN_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+
+/** Giờ của tin trong danh sách (chuông thông báo): hôm nay theo giờ Việt Nam ghi giờ "14:45", ngày khác ghi ngày
+ *  "03/12/2026". "2026-12-04T14:45:10+07:00" ngày 04/12 -> "14:45"; ngày 05/12 -> "04/12/2026". */
+export function fmtClockOrDate(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "—";
+  return iso.slice(0, 10) === VN_DAY.format(now) ? iso.slice(11, 16) : fmtDate(iso);
+}
+
+/** Nhóm ngày của danh sách thông báo: "Hôm nay", "Hôm qua", ngày khác "Thứ Năm, 03/12/2026" (ngày theo giờ Việt
+ *  Nam trong chuỗi ISO của API). */
+export function fmtDayLabel(iso: string | null | undefined, now: Date = new Date()): string {
+  if (!iso) return "—";
+  const day = iso.slice(0, 10);
+  if (day === VN_DAY.format(now)) return "Hôm nay";
+  if (day === VN_DAY.format(new Date(now.getTime() - 86_400_000))) return "Hôm qua";
+  return fmtWeekdayDate(iso);
+}
+
+/** "2026-12-04T14:45:10+07:00" -> "14:45" (giờ đã là giờ Việt Nam từ API). */
+export function fmtHourMinute(iso: string | null | undefined): string {
+  return iso && iso.length >= 16 ? iso.slice(11, 16) : "—";
+}
+
 /** "2026-11-12T14:05:00+07:00" -> "12/11/2026 14:05" (giờ đã là giờ Việt Nam từ API). */
 export function fmtDateTime(iso: string | null | undefined): string {
   if (!iso) return "—";

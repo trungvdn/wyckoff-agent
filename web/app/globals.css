@@ -43,6 +43,11 @@
   --color-soon: #FACC15;         /* nhãn "Sắp ra mắt" thay nút mua gói, mở tài khoản thật (docs/subscription.md#mở-bán) */
   --color-ceiling: #C084FC;     /* bảng giá: giá trần, đường trần trên biểu đồ Đầu tư giả lập */
   --color-floor: #06B6D4;        /* bảng giá: giá sàn, đường sàn trên biểu đồ Đầu tư giả lập */
+  /* Loại thông báo (chuông, trang /thong-bao): chỉ để nhận diện loại tin, nền dùng cùng màu độ mờ thấp (/12) */
+  --color-notice-info: #60A5FA;     /* khớp một phần */
+  --color-notice-warn: #FBBF24;     /* cảnh báo: quy tắc Chốt lỗ đạt, thiếu phiên, gói sắp hết hạn */
+  --color-notice-journey: #A78BFA;  /* Hành trình */
+  --color-notice-account: #22D3EE;  /* Tài khoản */
   --color-neg-dim: #6E3434;
   --color-vol: #4A5866;
   --color-pending: #26323C;
@@ -280,6 +285,10 @@
     --color-ref: #A16207;
     --color-soon: #A16207;
     --color-ceiling: #9333EA;
+    --color-notice-info: #2563EB;
+    --color-notice-warn: #B45309;
+    --color-notice-journey: #7C3AED;
+    --color-notice-account: #0E7490;
     --color-floor: #0E7490;
     --color-neg-dim: #EAA9A9;
     --color-vol: #B7C3CD;
