@@ -13,6 +13,7 @@ from typing import Any, Callable, Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from wyckoff import telemetry
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
@@ -430,6 +431,9 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except AccountClosed as exc:
             raise closed(exc) from None
         mine.log_event("order", now)
+        # Phễu kích hoạt: chỉ loại tài khoản, không mã, chiều, giá, khối lượng (dữ liệu riêng)
+        telemetry.track_event("paper_order_placed", current_user(), account="contest" if account else "practice",
+                              trial=current_user().startswith("trial:"))
         poke()
         return _order_dict(o)
 

@@ -101,6 +101,15 @@ def cost_usd(prices: dict[str, Price], model: str | None, usage: Usage) -> float
             + usage.cache_write_tokens * price.cache_write + usage.cache_read_tokens * price.cache_read) / 1_000_000
 
 
+def _track(kind: str, user: str | None, model: str | None, usage: Usage, source: str, cost: float | None) -> None:
+    """Chi phí LLM lên Application Insights (docs/monitoring.md#chi-phí-llm): trần ngày, Workbook. Không có nội dung
+    câu hỏi; lượt hỏi Agent không gắn người dùng ở đây (đã có ở request)."""
+    from wyckoff import telemetry
+    telemetry.track_event("llm_call", user, kind=kind, model=model or "?", source=source, calls=usage.calls,
+                          input_tokens=usage.input_tokens, output_tokens=usage.output_tokens,
+                          cost_usd=round(cost or 0.0, 6), priced=cost is not None)
+
+
 def month_start(d: date) -> date:
     return d.replace(day=1)
 
@@ -165,6 +174,8 @@ class UsageStore:
                       "cache_write_tokens = ?, cache_read_tokens = ?, cost_usd = ?, counted = ? WHERE id = ?",
                       (model, source, usage.calls, usage.input_tokens, usage.output_tokens, usage.cache_write_tokens,
                        usage.cache_read_tokens, self._cost(model, usage), 1 if usage.calls else 0, row_id))
+        if usage.calls:
+            _track("ask", None, model, usage, source, self._cost(model, usage))
 
     # Diễn giải và việc khác ----------------------------------------------------------
 
@@ -179,6 +190,7 @@ class UsageStore:
                       (user, kind, now.date().isoformat(), now.isoformat(timespec="seconds"), model, source, usage.calls,
                        usage.input_tokens, usage.output_tokens, usage.cache_write_tokens, usage.cache_read_tokens,
                        self._cost(model, usage)))
+        _track(kind, user, model, usage, source, self._cost(model, usage))
 
     # Đọc ---------------------------------------------------------------------------
 

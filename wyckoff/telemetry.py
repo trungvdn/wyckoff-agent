@@ -18,10 +18,13 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
-from collections.abc import Mapping
+import urllib.request
+from collections.abc import Callable, Mapping
+from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from wyckoff.logredact import redact
@@ -32,6 +35,9 @@ SAMPLE_RATE_ATTR = "_MS.sampleRate"        # Application Insights nhân số đ�
 EVENT_NAME_ATTR = "microsoft.custom_event.name"
 EVENT_LOGGER = "wyckoff.events"
 CLOUD_ROLE = "mamola-api"
+JOB_ROLE = "mamola-job"                     # sự kiện gửi thẳng từ script, job (không qua pipeline OpenTelemetry)
+VN_TZ = timezone(timedelta(hours=7))
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
 
 # Tỷ lệ gửi request thành công; đổi được bằng biến môi trường (docs/monitoring.md#lấy-mẫu)
 DEFAULT_RATIO = 0.2
@@ -74,7 +80,7 @@ DROP_ATTRS = frozenset({
     "http.user_agent", "net.peer.port", "client.port",
 })
 
-_state: dict[str, Any] = {"enabled": False, "key": None, "conn": None}
+_state: dict[str, Any] = {"enabled": False, "key": None, "conn": None, "active": {}}
 logger = logging.getLogger(__name__)
 
 
@@ -165,14 +171,86 @@ def set_user(login: str | None) -> None:
 
 def track_event(name: str, login: str | None = None, **props: str | int | float | bool) -> None:
     """Sự kiện nghiệp vụ vào bảng customEvents, không lấy mẫu. Chỉ số đếm và nhãn: không mã cổ phiếu, giá, số lượng,
-    chiều mua bán (dữ liệu riêng của người dùng, CLAUDE.md bất biến 4)."""
-    if not _state["enabled"]:
+    chiều mua bán (dữ liệu riêng của người dùng, CLAUDE.md bất biến 4); số (chi phí, thời gian) nằm trong
+    customDimensions, đọc bằng `todouble()`.
+
+    Trong API (đã `setup`): đi qua logger `wyckoff.events`, gửi theo lô. Trong script, job (có connection string trong
+    môi trường nhưng không dựng pipeline): gửi thẳng một bản ghi bằng HTTP (`send_direct`). Không có thì không làm gì."""
+    if _state["enabled"]:
+        extra: dict[str, Any] = {EVENT_NAME_ATTR: name, **props}
+        uid = anon_id(login)
+        if uid:
+            extra["enduser.id"] = uid
+            extra["enduser.pseudo.id"] = uid
+        logging.getLogger(EVENT_LOGGER).info(name, extra=extra)
         return
-    extra: dict[str, Any] = {EVENT_NAME_ATTR: name, **props}
-    uid = anon_id(login)
-    if uid:
-        extra["enduser.id"] = uid
-    logging.getLogger(EVENT_LOGGER).info(name, extra=extra)
+    conn = (os.environ.get(CONNECTION_ENV) or "").strip()
+    if conn:
+        key = _state["key"] or derive_key(os.environ.get("WYCKOFF_DATA_KEY"))
+        send_direct(conn, name, props, user=anon_id(login, key or b""))
+
+
+def mark_active(login: str | None, kind: str, now: datetime | None = None) -> None:
+    """Sự kiện `user_active` mỗi người dùng một lần mỗi ngày (giờ Việt Nam), cho cohort D1, D7, D30. Middleware gọi
+    sau khi biết tài khoản; nhớ trong RAM nên khởi động lại tiến trình có thể gửi thêm một lần trong ngày (KQL đếm
+    theo ngày nên không sai)."""
+    if not _state["enabled"] or not login:
+        return
+    day = (now or datetime.now(VN_TZ)).astimezone(VN_TZ).date().isoformat()
+    seen: dict[str, str] = _state["active"]
+    if seen.get(login) == day:
+        return
+    if len(seen) > 50_000:      # ngày mới hoặc quá nhiều khóa: làm lại từ đầu
+        seen.clear()
+    seen[login] = day
+    track_event("user_active", login, kind=kind)
+
+
+def mask_emails(text: str) -> str:
+    """Che địa chỉ email trong log gửi lên Azure: `a***@vidu.vn`."""
+    return EMAIL_RE.sub(lambda m: m.group(0)[0] + "***@" + m.group(0).split("@", 1)[1], text)
+
+
+def parse_connection(conn: str) -> dict[str, str]:
+    """`InstrumentationKey=...;IngestionEndpoint=https://...` -> {"instrumentationkey": ..., "ingestionendpoint": ...}."""
+    out: dict[str, str] = {}
+    for part in conn.split(";"):
+        if "=" in part:
+            k, v = part.split("=", 1)
+            out[k.strip().lower()] = v.strip()
+    return out
+
+
+def event_envelope(ikey: str, name: str, props: Mapping[str, Any], *, user: str | None = None, role: str = JOB_ROLE,
+                   now: datetime | None = None) -> dict[str, Any]:
+    """Bản ghi EventData theo định dạng ingestion của Application Insights (v2.1/track)."""
+    when = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    tags = {"ai.cloud.role": role, "ai.internal.sdkVersion": "mamola-direct:1"}
+    if user:
+        tags["ai.user.id"] = user
+        tags["ai.user.authUserId"] = user
+    return {"name": "Microsoft.ApplicationInsights.Event", "time": when.isoformat().replace("+00:00", "Z"), "iKey": ikey,
+            "tags": tags, "data": {"baseType": "EventData", "baseData": {
+                "ver": 2, "name": name, "properties": {k: str(v) for k, v in props.items()}}}}
+
+
+def send_direct(conn: str, name: str, props: Mapping[str, Any], *, user: str | None = None, role: str = JOB_ROLE,
+                timeout: float = 5.0, opener: Callable[..., Any] | None = None) -> bool:
+    """Gửi ngay một sự kiện bằng HTTP, không cần OpenTelemetry (script trong container, `scripts/job_heartbeat.py` trên
+    VM chỉ có thư viện chuẩn). Lỗi mạng chỉ trả False: giám sát không được làm hỏng job."""
+    cfg = parse_connection(conn)
+    ikey = cfg.get("instrumentationkey")
+    endpoint = cfg.get("ingestionendpoint") or "https://dc.services.visualstudio.com/"
+    if not ikey:
+        return False
+    body = json.dumps([event_envelope(ikey, name, props, user=user, role=role)]).encode("utf-8")
+    req = urllib.request.Request(endpoint.rstrip("/") + "/v2.1/track", data=body, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with (opener or urllib.request.urlopen)(req, timeout=timeout) as resp:
+            return 200 <= getattr(resp, "status", 200) < 300
+    except Exception:   # noqa: BLE001 - mọi lỗi mạng, DNS, timeout
+        return False
 
 
 def _make_filter_classes() -> tuple[type, type]:
@@ -248,8 +326,15 @@ def _make_filter_classes() -> tuple[type, type]:
 class _AzureLogFilter(logging.Filter):
     """Log gửi lên Azure: cảnh báo, lỗi của `wyckoff.*` và sự kiện nghiệp vụ; bỏ INFO thường (serve.py đặt INFO)."""
 
-    def filter(self, record: logging.LogRecord) -> bool:
-        return record.levelno >= logging.WARNING or record.name == EVENT_LOGGER
+    def filter(self, record: logging.LogRecord) -> bool | logging.LogRecord:
+        if record.name == EVENT_LOGGER:
+            return True
+        if record.levelno < logging.WARNING:
+            return False
+        # Bản sao chỉ cho Azure (Python 3.12: filter của handler trả bản ghi thay thế): che khóa và email, log Docker giữ nguyên
+        copy = logging.makeLogRecord(record.__dict__)
+        copy.msg, copy.args = mask_emails(redact(record.getMessage())), None
+        return copy
 
 
 def setup(app: Any, environ: Mapping[str, str] | None = None) -> bool:

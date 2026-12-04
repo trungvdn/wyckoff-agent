@@ -6,10 +6,12 @@ Lộ trình ra mắt, mục 1.4. API gửi request, lỗi và log lên Applicati
 |---|---|
 | Gửi dữ liệu từ API | [wyckoff/telemetry.py](../wyckoff/telemetry.py), bật trong `create_app` |
 | Gửi dữ liệu từ trình duyệt | [web/lib/telemetry.ts](../web/lib/telemetry.ts), nạp bởi `TelemetryRoot` trong `app/layout.tsx` ([mục Trình duyệt](#trình-duyệt)) |
-| Hạ tầng | [deploy/azure/monitoring.bicep](../deploy/azure/monitoring.bicep): Log Analytics `log-mamola`, Application Insights `appi-mamola`, Action group `ag-mamola`, Logic App `logic-mamola-telegram`, 8 cảnh báo, Portal Dashboard `dash-mamola`, Workbook "Mamola - Sức khỏe hệ thống" ([workbook-health.json](../deploy/azure/workbook-health.json)) |
+| Sự kiện nghiệp vụ | `telemetry.track_event` trong API và script ([mục Sự kiện nghiệp vụ](#sự-kiện-nghiệp-vụ)) |
+| Job trên VM | [scripts/job_heartbeat.py](../scripts/job_heartbeat.py) qua drop-in [deploy/wyckoff-heartbeat.conf](../deploy/wyckoff-heartbeat.conf) ([mục Job chạy đúng giờ](#job-chạy-đúng-giờ)) |
+| Hạ tầng | [deploy/azure/monitoring.bicep](../deploy/azure/monitoring.bicep): Log Analytics `log-mamola`, Application Insights `appi-mamola`, Action group `ag-mamola`, Logic App `logic-mamola-telegram`, 10 cảnh báo, ngân sách tháng `budget-mamola` (tùy chọn), Portal Dashboard `dash-mamola`, Workbook "Mamola - Sức khỏe hệ thống" ([workbook-health.json](../deploy/azure/workbook-health.json)) và "Mamola - Hành vi người dùng" ([workbook-behavior.json](../deploy/azure/workbook-behavior.json)) |
 | Kiểm tra từ bên ngoài | UptimeRobot gọi `/api/status` ([runbook.md](runbook.md#theo-dõi)): VM chết thì Azure trong VM cũng im |
 
-Chưa có: sự kiện nghiệp vụ, phễu, cohort, job trễ (PR 3).
+Chưa có: bản đồ dùng tính năng (Nice-to-have của lộ trình 1.4).
 
 ## Dữ liệu gửi đi
 
@@ -24,7 +26,7 @@ Chưa có: sự kiện nghiệp vụ, phễu, cohort, job trễ (PR 3).
   | `other` | còn lại |
 
 - **Exception** khi request lỗi, thông báo đã qua bộ che khóa của `wyckoff/logredact.py`.
-- **Log** của logger `wyckoff.*` từ mức WARNING; INFO không gửi.
+- **Log** của logger `wyckoff.*` từ mức WARNING; INFO không gửi. Bản gửi lên Azure đã che khóa (`wyckoff/logredact.py`) và email (`a***@vidu.vn`); log Docker giữ nguyên.
 - **Gọi ra ngoài** (httpx, requests, urllib3: DNSE, Claude, Gemini) chỉ gửi khi lỗi. Không ghi truy vấn Postgres.
 - **Live Metrics** và bộ đếm hiệu năng của tiến trình (CPU, RAM): đọc trực tiếp, không tính vào dung lượng ghi.
 
@@ -55,6 +57,55 @@ Không lấy mẫu phía trình duyệt: số trang xem nhỏ so với request A
 Thử trên máy không cần Azure: chạy một máy nhận giả ghi mọi POST (trả CORS và `{"itemsReceived": n, "itemsAccepted": n, "errors": []}`), đặt `APPLICATIONINSIGHTS_CONNECTION_STRING=InstrumentationKey=<uuid bất kỳ>;IngestionEndpoint=http://127.0.0.1:<cổng>/` cho `serve.py`, build web với `WYCKOFF_API_URL` trỏ đúng API (rewrite chốt lúc build). Kiểm 04/12/2026: trang xem, lỗi, promise không còn mã cổ phiếu, query; `document.cookie`, sessionStorage rỗng.
 
 Chính sách quyền riêng tư (cập nhật 04/12/2026) thêm dòng Thống kê sử dụng và câu về dịch vụ giám sát của Azure. Giữ bản 3 theo quyết định của người dùng ngày 04/12/2026: không bắt đồng ý lại.
+
+## Sự kiện nghiệp vụ
+
+Bảng `customEvents`, không lấy mẫu. Người dùng là ID ẩn danh (`user_AuthenticatedId`), cùng cách băm với request. Không có email, mã cổ phiếu, giá, khối lượng, chiều mua bán.
+
+| Sự kiện | Khi nào | Thuộc tính |
+|---|---|---|
+| `signup` | Tạo tài khoản mới bằng email hoặc Google | `method` (`email`, `google`), `from_trial` |
+| `email_verified` | Mở link xác minh; đăng ký Google tính luôn | `method` |
+| `account_activated` | Nhập đúng mã mời (#98) | |
+| `trial_started`, `trial_claimed` | Bắt đầu chơi thử; dữ liệu chơi thử chuyển sang tài khoản | |
+| `lesson_completed` | Lần đầu học xong một bài (xem lại không đếm) | `course`, `lesson`, `done` (số bài đã xong của khóa) |
+| `paper_order_placed` | Đặt lệnh Đầu tư giả lập thành công | `account` (`practice`, `contest`), `trial` |
+| `user_active` | Lần đầu trong ngày (giờ Việt Nam) người dùng gọi API | `kind` (`account`, `trial`) |
+| `llm_call` | Mỗi lượt có gọi LLM (diễn giải, hỏi Agent, tóm tắt vĩ mô) | `kind`, `model`, `source`, `calls`, `input_tokens`, `output_tokens`, `cost_usd`, `priced` |
+| `email_sent` | Gửi được một email qua SMTP | |
+| `job_run` | Một unit `wyckoff-*.service` trên VM dừng | `job`, `result`, `exit_status`, `duration_s`, `price_age_h` |
+
+Trong API sự kiện đi qua logger `wyckoff.events` cùng pipeline với log. Script trong container (`send_alerts.py`, `sync_macro.py`...) không dựng pipeline: có `APPLICATIONINSIGHTS_CONNECTION_STRING` thì `track_event` gửi thẳng một bản ghi bằng HTTP (`send_direct`, thời gian chờ 5 giây, lỗi bỏ qua). Số nằm trong `customDimensions` dạng chữ, đọc bằng `todouble()`.
+
+Workbook "Mamola - Hành vi người dùng" dựng từ các sự kiện này:
+
+- **Phễu kích hoạt** theo tuần đăng ký: lượt mở trang (page view của trình duyệt, đếm theo lần tải trang), đăng ký, xác minh email, học xong bài đầu, lệnh giả lập đầu, kèm tỷ lệ trên số đăng ký. Bước sau tính tới hôm nay, không giới hạn trong tuần đăng ký. Lượt mở trang không nối được với người đăng ký (trình duyệt không lưu ID), chỉ để so số lượng.
+- **Chơi thử** theo tuần: bắt đầu, có đặt lệnh, đăng ký từ chơi thử, nhận dữ liệu.
+- **Cohort** theo tuần đăng ký: tỷ lệ có `user_active` đúng ngày thứ 1, 7, 30 sau ngày đăng ký, chỉ tính người đã tới ngày đó. Người đăng ký trước khi bật sự kiện không có trong bảng. Dữ liệu giữ 90 ngày nên cohort D30 xem được tới tuần đăng ký 60 ngày trước.
+- Người dùng hoạt động mỗi ngày, sự kiện theo tuần, chi phí LLM theo ngày và theo model, email đã gửi, lần chạy gần nhất của từng job, tuổi file giá lúc quét.
+
+## Job chạy đúng giờ
+
+Drop-in `deploy/wyckoff-heartbeat.conf` cài vào `/etc/systemd/system/wyckoff-.service.d/` áp cho mọi unit tên `wyckoff-*.service` (systemd từ bản 246). Mỗi lần unit dừng, `ExecStopPost` chạy `scripts/job_heartbeat.py %n` bằng `/usr/bin/python3` của VM (chỉ thư viện chuẩn): đọc kết quả systemd (`SERVICE_RESULT`, `EXIT_STATUS`), thời gian chạy, tuổi file giá mới nhất trong `cache/`, gửi sự kiện `job_run`. Connection string đọc từ `/run/wyckoff/secrets`. Không có thì không gửi; heartbeat lỗi không làm unit lỗi.
+
+Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
+
+- Job lỗi (`result` khác `success`) trong giờ qua: mọi job, kể cả `fills` (2 phút một lần trong phiên), `contest-remind`, `contest-create`, `secrets`.
+- Job không chạy xong đúng lịch, chậm hơn 45 phút (`backup` 60 phút). Lịch chép trong KQL của Bicep, phải khớp `deploy/*.timer`:
+
+  | Job | Lịch (giờ VN) |
+  |---|---|
+  | `paper` | thứ Hai–thứ Sáu 15:10 và 16:40 |
+  | `scan` | thứ Hai–thứ Sáu 16:15 |
+  | `alerts` | thứ Hai–thứ Sáu 16:25 |
+  | `contest-rank` | thứ Hai–thứ Sáu 17:00 |
+  | `macro` | hằng ngày 16:40 |
+  | `backup` | hằng ngày 02:30 |
+  | `trial-purge`, `ticks-purge` | hằng ngày 03:30, 03:45 |
+
+- File giá trong `cache/` cũ hơn 30 giờ lúc quét 16:15. Giá do máy cá nhân đẩy lên (`sync_cache.py --host`), VM không có job tải giá. Phiên đầu sau kỳ nghỉ lễ dài có thể báo nhầm nếu chưa đẩy giá.
+
+Đổi lịch hay thêm timer thì sửa bảng `schedule` trong `deploy/azure/monitoring.bicep` rồi chạy lại `create`. Ngày lễ timer vẫn chạy và script tự bỏ qua, nên không báo nhầm.
 
 ## Lấy mẫu
 
@@ -92,6 +143,9 @@ Vì sao cần: giao diện gọi Bước giá 2 giây một lần, nến realtim
 | Hơn 10 lỗi 5xx trong 5 phút | `requests/failed` mã 500, 502, 503, 504 | Metric |
 | Độ trễ nhóm paper trên 2000 ms | p95 trong 15 phút, ít nhất 20 request được gửi lên | Log (KQL) |
 | Chạm trần dung lượng ghi | `_LogOperation` có `OverQuota` | Log (KQL) |
+| Job lỗi, trễ hoặc giá cũ | [Job chạy đúng giờ](#job-chạy-đúng-giờ), mỗi giờ | Log (KQL) |
+| Chi phí LLM đạt 80% trần ngày | Tổng `cost_usd` của `llm_call` hôm nay (giờ VN) ≥ 80% `llmDailyBudgetUsd`, mỗi giờ | Log (KQL) |
+| Ngân sách tháng | Chi thật đạt 80% hoặc dự báo vượt 100% `monthlyBudgetUsd` của resource group | Cost Management (khi đặt `monthlyBudgetUsd`) |
 
 Nơi nhận (Action group `ag-mamola`): email `alertEmail`, thông báo đẩy của app Azure trên điện thoại (đăng nhập app bằng cùng email), Telegram qua Logic App (khi có `telegramChatId` và `telegramBotToken`). Metric alert tự gửi tin "Đã hồi phục" khi chỉ số trở lại bình thường.
 
@@ -103,33 +157,46 @@ Giá nhớ lại, chưa tra bảng giá; kiểm bằng Azure Pricing Calculator 
 |---|---|
 | Ghi dữ liệu Application Insights | 0 khi dưới 5 GB (trần ngày giữ dưới 4 GB) |
 | 6 metric alert | khoảng 0,6 USD |
-| 2 log alert (15 phút, 1 giờ) | khoảng 1–2 USD |
+| 4 log alert (một 15 phút, ba 1 giờ) | khoảng 2–3 USD |
+| Ngân sách Cost Management | 0 |
 | Logic App Consumption | gần 0 (vài chục lần chạy) |
 | Dashboard, Workbook, Live Metrics, email, thông báo đẩy | 0 |
 
 ## Triển khai
 
-Chạy trên máy cá nhân sau `az login`, trong thư mục repo. Cần Bicep: `az bicep install`.
+Chạy trong **Azure Cloud Shell (Bash)** ở Portal, không cần máy cá nhân: Cloud Shell đã đăng nhập `az`, có sẵn Bicep và git. Lần đầu lấy repo: `git clone https://github.com/trungvdn/wyckoff-agent.git && cd wyckoff-agent` (repo private: dùng `gh auth login` hoặc token đọc); các lần sau `git pull`.
+
+**1. Heartbeat job trên VM** (trước bước 2, không thì cảnh báo `mamola-jobs` báo mọi job "chưa chạy xong lịch"). Trên VM, trong `/opt/wyckoff-agent`, sau khi đã deploy bản code có `scripts/job_heartbeat.py`:
+
+```bash
+sudo mkdir -p /etc/systemd/system/wyckoff-.service.d
+sudo cp deploy/wyckoff-heartbeat.conf /etc/systemd/system/wyckoff-.service.d/heartbeat.conf
+sudo systemctl daemon-reload
+systemctl show wyckoff-scan.service -p DropInPaths       # phải có .../wyckoff-.service.d/heartbeat.conf
+sudo systemctl start wyckoff-trial-purge.service         # chạy thử một job, vài phút sau có job_run trong Workbook
+```
+
+**2. Hạ tầng** (Cloud Shell, trong thư mục repo):
 
 ```bash
 RG=rg-wyckoff-staging
 VAULT=<tên-vault>
 # Token bot lấy thẳng từ Key Vault vào biến, không in ra
 TG_TOKEN=$(az keyvault secret show --vault-name $VAULT --name telegram-bot-token --query value -o tsv)
+PARAMS="postgresServerName=<tên-server> alertEmail=<email-trực> telegramChatId=<chat-id> llmDailyBudgetUsd=1 monthlyBudgetUsd=<USD>"
 
-az deployment group what-if -g $RG -f deploy/azure/monitoring.bicep \
-  -p postgresServerName=<tên-server> alertEmail=<email-trực> telegramChatId=<chat-id> telegramBotToken="$TG_TOKEN"
-
-az deployment group create -g $RG -f deploy/azure/monitoring.bicep \
-  -p postgresServerName=<tên-server> alertEmail=<email-trực> telegramChatId=<chat-id> telegramBotToken="$TG_TOKEN"
+az deployment group what-if -g $RG -f deploy/azure/monitoring.bicep -p $PARAMS telegramBotToken="$TG_TOKEN"
+az deployment group create -g $RG -f deploy/azure/monitoring.bicep -p $PARAMS telegramBotToken="$TG_TOKEN" -o none
 unset TG_TOKEN
 ```
 
 - `telegramChatId`: chat của người trực, cùng giá trị `TELEGRAM_CHAT_ID` trong `.env` của VM. Bỏ hai tham số Telegram thì chỉ nhận email và thông báo đẩy.
-- Chạy lại lệnh `create` là cập nhật tại chỗ (tên tài nguyên cố định).
-- Thử đường Telegram: Portal > Monitor > Alerts > Action groups > `ag-mamola` > **Test**, chọn mẫu Metric alert.
+- `llmDailyBudgetUsd`: bằng `WYCKOFF_LLM_DAILY_BUDGET_USD` của VM (mặc định 1). `monthlyBudgetUsd`: ngân sách tháng của resource group; bỏ hoặc 0 thì không tạo. Gói đăng ký không hỗ trợ Cost Management budgets thì what-if báo lỗi ở `budget-mamola`: đặt `monthlyBudgetUsd=0`.
+- Chạy lại `create` là cập nhật tại chỗ (tên tài nguyên cố định). Tên tài nguyên chỉ dùng chữ không dấu, số, `-`: dấu `%`, chữ có dấu trong tên làm what-if báo `MultipleErrorsOccurred`; chữ tiếng Việt để ở `displayName`, `description`.
+- What-if báo lỗi chung chung: xem chi tiết bằng `az deployment group validate` cùng tham số, hoặc thêm `--debug 2>&1 | grep -i '"message"'`.
+- Thử đường Telegram: gói Azure for Students không cho **Test** action group ("Free subscription not supported"); gửi thử thẳng vào Logic App: Portal > `logic-mamola-telegram` > Run trigger, hoặc lấy URL trigger bằng `az rest` (`listCallbackUrl`) rồi `curl -X POST` một JSON mẫu.
 
-Đưa connection string vào Key Vault rồi khởi động lại api trên VM:
+**3. Connection string vào Key Vault** (lần đầu):
 
 ```bash
 CONN=$(az monitor app-insights component show -g $RG -a appi-mamola --query connectionString -o tsv)
@@ -137,21 +204,24 @@ az keyvault secret set --vault-name $VAULT --name applicationinsights-connection
 unset CONN
 ```
 
+Cài lần đầu `az extension add -n application-insights` nếu lệnh `az monitor app-insights` báo thiếu.
+
+**4. Nạp khóa trên VM.** `deploy/deploy.sh` tự chạy lại `wyckoff-secrets.service` trước khi tạo container, nên lần deploy sau tự có khóa. Bật ngay không chờ deploy:
+
 ```bash
-# Trên VM, trong /opt/wyckoff-agent, sau khi đã deploy bản code có wyckoff/telemetry.py
-sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py
+# Trên VM, trong /opt/wyckoff-agent
+sudo systemctl restart wyckoff-secrets.service
 docker compose -f docker-compose.azure.yml up -d
 docker compose -f docker-compose.azure.yml logs api | grep "Application Insights"
 ```
 
 Log có dòng "Bật Application Insights: mẫu 20%, route gọi lặp 1%" là đã bật. Mở Application Insights `appi-mamola` > **Live Metrics** để thấy request ngay; dashboard `dash-mamola` và Workbook có dữ liệu sau vài phút.
 
-Cài lần đầu `az extension add -n application-insights` nếu lệnh `az monitor app-insights` báo thiếu.
-
 ## Xem
 
 - **Portal Dashboard `dash-mamola`** (Portal > Dashboard, chọn "Mamola - Giám sát"): request/giây, người dùng, request lỗi, exception, thời gian phản hồi trung bình, CPU, tín dụng CPU, RAM còn trống của VM, CPU, RAM, ổ đĩa của Postgres.
 - **Workbook "Mamola - Sức khỏe hệ thống"** (Application Insights `appi-mamola` > Workbooks): bảng theo nhóm (request, 5xx, 429, p50, p95), độ trễ p95 và số request theo nhóm, người dùng hoạt động, request lỗi, exception, log cảnh báo, dung lượng ghi theo ngày.
+- **Workbook "Mamola - Hành vi người dùng"**: phễu kích hoạt, chơi thử, cohort D1/D7/D30, người dùng hoạt động, sự kiện theo tuần, chi phí LLM, email, job, tuổi file giá ([mục Sự kiện nghiệp vụ](#sự-kiện-nghiệp-vụ)).
 - **Live Metrics**: request/giây, lỗi, CPU, RAM của tiến trình api theo thời gian thực.
 
 ## Tắt

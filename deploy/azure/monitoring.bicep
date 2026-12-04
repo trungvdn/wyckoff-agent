@@ -1,8 +1,9 @@
 // Giám sát Mamola trên Azure (lộ trình ra mắt 1.4, docs/monitoring.md).
 // Dựng trong resource group của VM (rg-wyckoff-staging):
 //   Log Analytics có trần ngày, Application Insights giữ 90 ngày, Action group (email, app Azure, Telegram qua Logic App),
-//   6 metric alert (VM, Postgres, lỗi 5xx), 2 log alert (độ trễ nhóm paper, chạm trần dung lượng),
-//   Portal Dashboard và Workbook "Sức khỏe hệ thống".
+//   6 metric alert (VM, Postgres, lỗi 5xx), 4 log alert (độ trễ nhóm paper, chạm trần dung lượng, job lỗi hoặc trễ,
+//   chi phí LLM), ngân sách tháng (khi đặt monthlyBudgetUsd), Portal Dashboard, Workbook "Sức khỏe hệ thống" và
+//   "Hành vi người dùng".
 // Triển khai: docs/monitoring.md#triển-khai. Mọi tên tài nguyên cố định nên chạy lại là cập nhật, không tạo bản mới.
 
 @description('Vùng của tài nguyên giám sát; mặc định theo resource group')
@@ -29,6 +30,15 @@ param dailyCapGb string = '0.13'
 
 @description('Số ngày giữ dữ liệu; Application Insights miễn phí tới 90 ngày, đủ cho cohort D30')
 param retentionDays int = 90
+
+@description('Trần chi phí LLM mỗi ngày (USD), bằng WYCKOFF_LLM_DAILY_BUDGET_USD trên VM; cảnh báo khi đạt 80%')
+param llmDailyBudgetUsd string = '1'
+
+@description('Ngân sách mỗi tháng của resource group (USD); 0 thì không tạo. Báo khi chi thật đạt 80%, dự báo vượt 100%')
+param monthlyBudgetUsd int = 0
+
+@description('Ngày bắt đầu ngân sách, ngày 1 của tháng hiện tại (Azure yêu cầu ngày đầu tháng)')
+param budgetStartDate string = utcNow('yyyy-MM-01')
 
 var prefix = 'mamola'
 var useTelegram = !empty(telegramChatId) && !empty(telegramBotToken)
@@ -134,6 +144,7 @@ resource actionGroup 'Microsoft.Insights/actionGroups@2023-01-01' = {
 // Metric alert: mỗi tín hiệu khoảng 0,1 USD/tháng. Tự hủy khi chỉ số trở lại bình thường (autoMitigate).
 var metricAlerts = [
   {
+    id: 'vm-cpu'
     name: 'VM CPU trên 80%'
     description: 'CPU của VM trung bình trên 80% trong 5 phút. Xem docs/runbook.md, mục Chậm, hết bộ nhớ.'
     scope: vmId
@@ -147,6 +158,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'vm-ram'
     name: 'VM RAM còn dưới 150 MB'
     description: 'VM 1 GB RAM sắp hết bộ nhớ (trung bình 5 phút). docker stats, dc restart api; lặp lại thì nâng cấu hình.'
     scope: vmId
@@ -160,6 +172,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'vm-cpu-credit'
     name: 'VM sắp hết tín dụng CPU'
     description: 'VM dòng B hết tín dụng thì bị bóp CPU về mức nền. Còn dưới 30 tín dụng.'
     scope: vmId
@@ -173,6 +186,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'pg-cpu'
     name: 'Postgres CPU trên 70%'
     description: 'CPU của Postgres trung bình trên 70% trong 15 phút.'
     scope: pgId
@@ -186,6 +200,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'pg-storage'
     name: 'Postgres ổ đĩa trên 80%'
     description: 'Ổ đĩa của Postgres dùng trên 80%.'
     scope: pgId
@@ -199,6 +214,7 @@ var metricAlerts = [
     dims: []
   }
   {
+    id: 'api-5xx'
     name: 'Hơn 10 lỗi 5xx trong 5 phút'
     description: 'API trả hơn 10 lỗi 5xx trong 5 phút. Xem Workbook Sức khỏe hệ thống, bảng Request lỗi và Exception.'
     scope: appInsights.id
@@ -216,10 +232,10 @@ var metricAlerts = [
 ]
 
 resource alerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a in metricAlerts: {
-  name: '${prefix} - ${a.name}'
+  name: '${prefix}-${a.id}'
   location: 'global'
   properties: {
-    description: a.description
+    description: '${a.name}. ${a.description}'
     severity: a.severity
     enabled: true
     scopes: [ a.scope ]
@@ -248,7 +264,7 @@ resource alerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for a in metricA
 
 // Log alert: metric chuẩn không tách được theo route, nên độ trễ nhóm paper đọc từ bảng requests (khoảng 0,5–1,5 USD/tháng)
 resource paperLatency 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: '${prefix} - Độ trễ nhóm paper trên 2000 ms'
+  name: '${prefix}-paper-latency'
   location: location
   properties: {
     displayName: '${prefix} - Độ trễ nhóm paper trên 2000 ms'
@@ -276,7 +292,7 @@ resource paperLatency 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview
 
 // Chạm trần ngày là dấu hiệu sắp vượt gói miễn phí (trần ngày x 31 < 4 GB): Log Analytics ngừng ghi tới 0 giờ UTC
 resource capReached 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
-  name: '${prefix} - Chạm trần dung lượng ghi'
+  name: '${prefix}-ingestion-cap'
   location: location
   properties: {
     displayName: '${prefix} - Chạm trần dung lượng ghi'
@@ -299,6 +315,144 @@ resource capReached 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' 
       ]
     }
     actions: { actionGroups: [ actionGroup.id ] }
+  }
+}
+
+// Job trên VM (scripts/job_heartbeat.py gửi job_run khi unit dừng): lỗi trong giờ qua, không chạy xong đúng lịch của
+// deploy/*.timer (giờ VN; lịch ở đây phải khớp file timer), file giá cũ lúc quét. Job chạy dày (fills, contest-remind) và
+// theo tháng (contest-create) chỉ báo khi lỗi. Ngày lễ timer vẫn chạy, script tự bỏ qua nên không báo nhầm.
+resource jobsAlert 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: '${prefix}-jobs'
+  location: location
+  properties: {
+    displayName: '${prefix} - Job lỗi, trễ hoặc giá cũ'
+    description: 'Job systemd trên VM lỗi, không chạy xong đúng giờ, hoặc file giá trong cache/ cũ hơn 30 giờ lúc quét. Xem Workbook Hành vi người dùng, mục Job; trên VM: systemctl list-timers wyckoff-*, journalctl -u wyckoff-<job>.service.'
+    severity: 2
+    enabled: true
+    scopes: [ appInsights.id ]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'P2D'
+    autoMitigate: true
+    criteria: {
+      allOf: [
+        {
+          query: '''
+let now_vn = now() + 7h;
+let schedule = datatable(job: string, at: timespan, weekdays: bool, grace: timespan) [
+    "paper", time(15:10), true, 45m,
+    "paper", time(16:40), true, 45m,
+    "scan", time(16:15), true, 45m,
+    "alerts", time(16:25), true, 45m,
+    "contest-rank", time(17:00), true, 45m,
+    "macro", time(16:40), false, 45m,
+    "backup", time(02:30), false, 60m,
+    "trial-purge", time(03:30), false, 45m,
+    "ticks-purge", time(03:45), false, 45m
+];
+let runs = customEvents
+    | where name == "job_run"
+    | extend job = tostring(customDimensions.job), result = tostring(customDimensions.result);
+let late = schedule
+    | extend d = range(0, 3, 1)
+    | mv-expand d to typeof(int)
+    | extend due_vn = startofday(now_vn) - d * 1d + at
+    | where due_vn + grace <= now_vn and (not(weekdays) or dayofweek(due_vn) between (1d .. 5d))
+    | summarize due_vn = max(due_vn) by job
+    | extend due = due_vn - 7h
+    | where due > ago(26h)
+    | join kind=leftouter (runs | where result == "success" | summarize last_ok = max(timestamp) by job) on job
+    | where isnull(last_ok) or last_ok < due
+    | project job, problem = strcat("chưa chạy xong lịch ", format_datetime(due_vn, "HH:mm dd/MM"));
+let failed = runs
+    | where timestamp > ago(65m) and result != "success"
+    | summarize n = count() by job
+    | project job, problem = strcat("lỗi ", n, " lần trong 1 giờ");
+let prices = runs
+    | where job == "scan" and timestamp > ago(26h)
+    | summarize arg_max(timestamp, age = todouble(customDimensions.price_age_h))
+    | where age > 30
+    | project job = "gia", problem = strcat("file giá cũ ", age, " giờ lúc quét");
+union late, failed, prices
+'''
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [ actionGroup.id ] }
+  }
+}
+
+// Chi phí LLM trong ngày (giờ VN) từ sự kiện llm_call; API tự chặn khi vượt trần, cảnh báo để biết trước
+resource llmCost 'Microsoft.Insights/scheduledQueryRules@2023-03-15-preview' = {
+  name: '${prefix}-llm-cost'
+  location: location
+  properties: {
+    displayName: '${prefix} - Chi phí LLM đạt 80% trần ngày'
+    description: 'Chi phí LLM hôm nay (giờ Việt Nam) đạt 80% trần ${llmDailyBudgetUsd} USD. Xem Workbook Hành vi người dùng, mục Chi phí; scripts/llm_usage.py --days 1 --by user.'
+    severity: 3
+    enabled: true
+    scopes: [ appInsights.id ]
+    evaluationFrequency: 'PT1H'
+    windowSize: 'P1D'
+    autoMitigate: true
+    criteria: {
+      allOf: [
+        {
+          query: 'customEvents\n| where name == "llm_call" and timestamp >= startofday(now() + 7h) - 7h\n| summarize cost = sum(todouble(customDimensions.cost_usd))\n| where cost >= ${llmDailyBudgetUsd} * 0.8'
+          timeAggregation: 'Count'
+          operator: 'GreaterThan'
+          threshold: 0
+          failingPeriods: { numberOfEvaluationPeriods: 1, minFailingPeriodsToAlert: 1 }
+        }
+      ]
+    }
+    actions: { actionGroups: [ actionGroup.id ] }
+  }
+}
+
+// Ngân sách tháng của cả resource group (VM, Postgres, lưu trữ, giám sát); Cost Management miễn phí
+resource budget 'Microsoft.Consumption/budgets@2023-11-01' = if (monthlyBudgetUsd > 0) {
+  name: 'budget-${prefix}'
+  properties: {
+    category: 'Cost'
+    amount: monthlyBudgetUsd
+    timeGrain: 'Monthly'
+    timePeriod: { startDate: budgetStartDate }
+    notifications: {
+      actual80: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 80
+        thresholdType: 'Actual'
+        contactEmails: [ alertEmail ]
+        contactGroups: [ actionGroup.id ]
+        locale: 'en-us'
+      }
+      forecast100: {
+        enabled: true
+        operator: 'GreaterThanOrEqualTo'
+        threshold: 100
+        thresholdType: 'Forecasted'
+        contactEmails: [ alertEmail ]
+        contactGroups: [ actionGroup.id ]
+        locale: 'en-us'
+      }
+    }
+  }
+}
+
+resource workbookBehavior 'Microsoft.Insights/workbooks@2023-06-01' = {
+  name: guid(resourceGroup().id, 'mamola-workbook-behavior')
+  location: location
+  kind: 'shared'
+  properties: {
+    displayName: 'Mamola - Hành vi người dùng'
+    category: 'workbook'
+    sourceId: appInsights.id
+    serializedData: loadTextContent('workbook-behavior.json')
   }
 }
 
@@ -428,4 +582,5 @@ resource dashboard 'Microsoft.Portal/dashboards@2020-09-01-preview' = {
 
 output appInsightsName string = appInsights.name
 output workbookId string = workbook.id
+output workbookBehaviorId string = workbookBehavior.id
 output dashboardId string = dashboard.id

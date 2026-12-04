@@ -82,6 +82,8 @@ class SmtpMailer:
                 if self.user:
                     server.login(self.user, self._password)
                 server.send_message(msg)
+            from wyckoff import telemetry
+            telemetry.track_event("email_sent")   # chỉ đếm, không có địa chỉ hay tiêu đề (chi phí email, Workbook)
         except (smtplib.SMTPException, OSError) as exc:
             # Không có thông tin đăng nhập trong thông báo; người dùng vẫn nhận phản hồi chung
             logger.error("Không gửi được email tới %s qua %s:%s (%s).", to, self.host, self.port, type(exc).__name__)

@@ -1,0 +1,188 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 1,
+      "content": {
+        "json": "## Mamola: hành vi người dùng\nSự kiện nghiệp vụ (`customEvents`) không lấy mẫu, người dùng là ID ẩn danh (docs/monitoring.md#sự-kiện-nghiệp-vụ). Không có mã cổ phiếu, giá, khối lượng. Giờ theo giờ Việt Nam, tuần bắt đầu thứ Hai. Dữ liệu giữ 90 ngày; người đăng ký trước khi bật sự kiện không có trong phễu và cohort."
+      },
+      "name": "tieu-de"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let firstOf = (ev: string) { customEvents | where name == ev | summarize t = min(timestamp) by uid = user_AuthenticatedId };\nlet visits = pageViews\n    | summarize visits = dcount(session_Id) by week = startofweek(timestamp + 7h - 1d) + 1d;\nfirstOf(\"signup\")\n| join kind=leftouter (firstOf(\"email_verified\") | project uid, verified = t) on uid\n| join kind=leftouter (firstOf(\"lesson_completed\") | project uid, lesson = t) on uid\n| join kind=leftouter (firstOf(\"paper_order_placed\") | project uid, ordered = t) on uid\n| summarize signup = count(), verified = countif(isnotnull(verified)), lesson = countif(isnotnull(lesson)),\n    ordered = countif(isnotnull(ordered)) by week = startofweek(t + 7h - 1d) + 1d\n| join kind=fullouter visits on week\n| extend week = coalesce(week, week1)\n| order by week desc\n| project ['Tuần (từ thứ Hai)'] = format_datetime(week, 'dd/MM/yyyy'), ['Lượt mở trang'] = visits,\n    ['Đăng ký'] = signup, ['Xác minh email'] = verified,\n    ['% xác minh'] = round(100.0 * verified / signup, 1),\n    ['Học xong bài đầu'] = lesson, ['% học bài'] = round(100.0 * lesson / signup, 1),\n    ['Lệnh giả lập đầu'] = ordered, ['% đặt lệnh'] = round(100.0 * ordered / signup, 1)",
+        "size": 0,
+        "title": "Phễu kích hoạt theo tuần đăng ký (bước sau tính tới hôm nay, không giới hạn trong tuần đó)",
+        "timeContext": {
+          "durationMs": 7776000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "pheu"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name in (\"trial_started\", \"trial_claimed\", \"signup\", \"paper_order_placed\")\n| extend week = startofweek(timestamp + 7h - 1d) + 1d, from_trial = tostring(customDimensions.from_trial) == \"True\",\n    trial = tostring(customDimensions.trial) == \"True\"\n| summarize started = dcountif(user_AuthenticatedId, name == \"trial_started\"),\n    ordered = dcountif(user_AuthenticatedId, name == \"paper_order_placed\" and trial),\n    signup = dcountif(user_AuthenticatedId, name == \"signup\" and from_trial),\n    claimed = dcountif(user_AuthenticatedId, name == \"trial_claimed\") by week\n| order by week desc\n| project ['Tuần (từ thứ Hai)'] = format_datetime(week, 'dd/MM/yyyy'), ['Bắt đầu chơi thử'] = started,\n    ['Chơi thử có đặt lệnh'] = ordered, ['Đăng ký từ chơi thử'] = signup, ['Nhận dữ liệu chơi thử'] = claimed",
+        "size": 0,
+        "title": "Chơi thử theo tuần",
+        "timeContext": {
+          "durationMs": 7776000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "choi-thu"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "let today = startofday(now() + 7h);\nlet signups = customEvents | where name == \"signup\"\n    | summarize s = startofday(min(timestamp) + 7h) by uid = user_AuthenticatedId;\nlet active = customEvents | where name == \"user_active\"\n    | summarize by uid = user_AuthenticatedId, d = startofday(timestamp + 7h);\nsignups\n| join kind=leftouter active on uid\n| extend k = datetime_diff('day', d, s)\n| summarize a1 = max(iff(k == 1, 1, 0)), a7 = max(iff(k == 7, 1, 0)), a30 = max(iff(k == 30, 1, 0)) by uid, s\n| extend e1 = iff(today > s + 1d, 1, 0), e7 = iff(today > s + 7d, 1, 0), e30 = iff(today > s + 30d, 1, 0)\n| summarize n = count(), r1 = sum(a1), n1 = sum(e1), r7 = sum(a7), n7 = sum(e7), r30 = sum(a30), n30 = sum(e30)\n    by week = startofweek(s - 1d) + 1d\n| order by week desc\n| project ['Tuần đăng ký (từ thứ Hai)'] = format_datetime(week, 'dd/MM/yyyy'), ['Người đăng ký'] = n,\n    ['D1 (%)'] = iff(n1 == 0, real(null), round(100.0 * r1 / n1, 1)),\n    ['D7 (%)'] = iff(n7 == 0, real(null), round(100.0 * r7 / n7, 1)),\n    ['D30 (%)'] = iff(n30 == 0, real(null), round(100.0 * r30 / n30, 1))",
+        "size": 0,
+        "title": "Cohort theo tuần đăng ký: tỷ lệ có hoạt động đúng ngày thứ 1, 7, 30 sau ngày đăng ký (trống: chưa tới ngày đó)",
+        "timeContext": {
+          "durationMs": 7776000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "cohort"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"user_active\"\n| summarize ['Người dùng'] = dcount(user_AuthenticatedId) by ['Ngày'] = bin(timestamp + 7h, 1d), ['Loại'] = tostring(customDimensions.kind)\n| render columnchart",
+        "size": 0,
+        "title": "Người dùng hoạt động mỗi ngày (tài khoản, chơi thử)",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      },
+      "name": "hoat-dong"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name in (\"signup\", \"email_verified\", \"account_activated\", \"lesson_completed\", \"paper_order_placed\",\n    \"trial_started\", \"trial_claimed\", \"llm_call\", \"email_sent\")\n| summarize ['Số lần'] = count(), ['Người'] = dcount(user_AuthenticatedId) by ['Tuần (từ thứ Hai)'] = startofweek(timestamp + 7h - 1d) + 1d, ['Sự kiện'] = name\n| order by ['Tuần (từ thứ Hai)'] desc, ['Sự kiện'] asc",
+        "size": 0,
+        "title": "Sự kiện theo tuần",
+        "timeContext": {
+          "durationMs": 7776000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "su-kien"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "### Chi phí\nLLM tính theo giá trong `config/llm_prices.yaml`; cảnh báo khi chi phí ngày đạt 80% trần `llmDailyBudgetUsd`. Máy chủ, Postgres: Cost Management > Budgets `budget-mamola` (khi đặt `monthlyBudgetUsd`). Email: số email đã gửi qua SMTP."
+      },
+      "name": "chi-phi"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"llm_call\"\n| summarize USD = round(sum(todouble(customDimensions.cost_usd)), 3) by ['Ngày'] = bin(timestamp + 7h, 1d), ['Loại'] = tostring(customDimensions.kind)\n| render columnchart",
+        "size": 0,
+        "title": "Chi phí LLM theo ngày (USD)",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      },
+      "name": "llm-ngay"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"llm_call\"\n| summarize ['Lần gọi'] = sum(toint(customDimensions.calls)), ['Token vào'] = sum(tolong(customDimensions.input_tokens)),\n    ['Token ra'] = sum(tolong(customDimensions.output_tokens)), USD = round(sum(todouble(customDimensions.cost_usd)), 3),\n    ['Chưa có giá'] = countif(tostring(customDimensions.priced) == \"False\")\n    by ['Model'] = tostring(customDimensions.model), ['Loại'] = tostring(customDimensions.kind)\n| order by USD desc",
+        "size": 0,
+        "title": "Chi phí LLM theo model và loại (USD)",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "llm-model"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"email_sent\"\n| summarize ['Email'] = count() by ['Ngày'] = bin(timestamp + 7h, 1d)\n| render columnchart",
+        "size": 0,
+        "title": "Email đã gửi mỗi ngày",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      },
+      "name": "email"
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "### Job chạy đúng giờ\nMỗi unit `wyckoff-*.service` trên VM gửi `job_run` khi dừng (`scripts/job_heartbeat.py`). Cảnh báo `mamola-jobs` khi job lỗi, không chạy xong đúng giờ hoặc file giá cũ lúc quét."
+      },
+      "name": "job"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"job_run\"\n| extend job = tostring(customDimensions.job), result = tostring(customDimensions.result)\n| summarize arg_max(timestamp, result, duration = todouble(customDimensions.duration_s), exit_status = tostring(customDimensions.exit_status)),\n    runs = count(), failed = countif(result != \"success\") by job\n| order by failed desc, job asc\n| project ['Job'] = job, ['Lần gần nhất (giờ VN)'] = format_datetime(timestamp + 7h, 'dd/MM/yyyy HH:mm'), ['Kết quả'] = result,\n    ['Mã thoát'] = exit_status, ['Thời gian (giây)'] = duration, ['Số lần chạy'] = runs, ['Số lần lỗi'] = failed",
+        "size": 0,
+        "title": "Lần chạy gần nhất của từng job (7 ngày)",
+        "timeContext": {
+          "durationMs": 604800000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "job-bang"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customEvents\n| where name == \"job_run\" and tostring(customDimensions.job) == \"scan\"\n| project ['Lúc quét (giờ VN)'] = timestamp + 7h, ['Tuổi file giá (giờ)'] = todouble(customDimensions.price_age_h)\n| render timechart",
+        "size": 0,
+        "title": "Tuổi file giá trong cache/ lúc quét (giờ)",
+        "timeContext": {
+          "durationMs": 2592000000
+        },
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "linechart"
+      },
+      "name": "gia"
+    }
+  ],
+  "fallbackResourceIds": [],
+  "$schema": "https://github.com/Microsoft/Application-Insights-Workbooks/blob/master/schema/workbook.json"
+}

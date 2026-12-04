@@ -825,9 +825,11 @@ def create_app(settings: Settings | None = None,
                                         status_code=401)
                 _CURRENT_LOGIN.set(trial.user_key)   # chơi thử: không cần đồng ý văn bản, không có gói
                 telemetry.set_user(trial.user_key)
+                telemetry.mark_active(trial.user_key, "trial")
                 return await call_next(request)
             _CURRENT_LOGIN.set(account.login)
             telemetry.set_user(account.login)   # ID băm HMAC vào span request (docs/monitoring.md)
+            telemetry.mark_active(account.login, "account")   # cohort D1, D7, D30 (docs/monitoring.md#sự-kiện-nghiệp-vụ)
             # Đã đăng nhập nhưng chưa đồng ý điều khoản bản hiện hành: chỉ mở các route văn bản và đồng ý
             if path not in CONSENT_FREE_PATHS and consents.pending(account.login):
                 return JSONResponse({"detail": "Cần đồng ý Điều khoản sử dụng và Chính sách quyền riêng tư.",
@@ -1107,6 +1109,7 @@ def create_app(settings: Settings | None = None,
             if body.share:
                 shares.signed_up(body.share)
         auth.consume_token(token, "activate")
+        telemetry.track_event("account_activated", account.login)
         clear_activate_cookie(response)
         grant_guest(account)
         pending = trials.pending_for(account.login)   # đăng ký từ phiên chơi thử (#88): nhận dữ liệu lúc kích hoạt
@@ -1145,6 +1148,7 @@ def create_app(settings: Settings | None = None,
             return False
         trials.mark_claimed(trial, login)
         mine.log_event("claim", now)
+        telemetry.track_event("trial_claimed", login)
         return True
 
     def claim_on_login(request: Request, response: Response, account: Account) -> dict[str, Any]:
@@ -1171,6 +1175,7 @@ def create_app(settings: Settings | None = None,
         response.set_cookie(TRIAL_COOKIE, token, max_age=max(60, int((end_of_day(now) - now).total_seconds())), path="/",
                             httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
         papers.for_user(trial.user_key).log_event("trial", now)
+        telemetry.track_event("trial_started", trial.user_key)
         return {"name": trial.name, "expires": trial.expires}
 
     @app.post("/api/auth/login")
@@ -1261,6 +1266,7 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(422, str(exc)) from None
         throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
         if not existed:
+            telemetry.track_event("signup", account.login, method="email", from_trial=trial is not None)
             consents.accept(account.login, body.versions)
             if body.share:
                 shares.signed_up(body.share)
@@ -1280,6 +1286,7 @@ def create_app(settings: Settings | None = None,
         account = auth.verify_email(body.token, awaiting=invite_gate())
         if account is None:
             raise CodedError(400, "Link không còn hiệu lực.", "invalid_token")
+        telemetry.track_event("email_verified", account.login, method="email")
         if account.awaiting_invite:   # #98: email đã xác minh, gửi mã mời; dữ liệu chơi thử nhận lúc kích hoạt
             return start_activation(response, tasks, account)
         grant_guest(account)
@@ -1534,6 +1541,9 @@ def create_app(settings: Settings | None = None,
         except IdentityError as exc:
             google_cookie(response, GOOGLE_SIGNUP_COOKIE, None)
             raise CodedError(409 if exc.code == "exists" else 400, str(exc), f"google_{exc.code}") from None
+        # Google đã xác minh email: tính luôn bước xác minh của phễu
+        telemetry.track_event("signup", account.login, method="google", from_trial=trial_of(request) is not None)
+        telemetry.track_event("email_verified", account.login, method="google")
         consents.accept(account.login, body.versions)
         if body.share:
             shares.signed_up(body.share)
@@ -3280,7 +3290,12 @@ def create_app(settings: Settings | None = None,
         store_ = my_progress(course_id)
         if body.lesson_id not in courses[course_id].lesson_ids():
             raise HTTPException(404, "Không có bài học này.")
-        return store_.record(course_id, body.lesson_id, body.slide, body.finished)
+        new = body.finished and body.lesson_id not in store_.get(course_id)["done"]
+        out = store_.record(course_id, body.lesson_id, body.slide, body.finished)
+        if new:   # bài học đầu tiên của phễu kích hoạt; mã khóa, mã bài là nội dung công khai
+            telemetry.track_event("lesson_completed", current_user(), course=course_id, lesson=body.lesson_id,
+                                  done=len(out["done"]))
+        return out
 
     @app.post("/api/courses/{course_id}/progress/import")
     def progress_import(course_id: str, body: ProgressImport) -> dict[str, Any]:

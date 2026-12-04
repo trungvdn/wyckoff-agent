@@ -193,10 +193,10 @@ Hai dashboard tách riêng: **Sức khỏe hệ thống** cho người vận hà
 
 | Xong | Công việc | Mức độ | Kết quả cần có |
 | --- | --- | --- | --- |
-| ☐ | Sức khỏe hệ thống: uptime, lỗi 5xx, độ trễ API, job đồng bộ giá, quét, khớp lệnh, cảnh báo chạy đúng giờ hay không | Must-have | Cảnh báo tự động tới người trực khi job trễ hoặc lỗi |
-| ☐ | Chi phí: LLM theo ngày (đã có `llm_usage`), máy chủ, email | Must-have | Trần chi phí ngày và cảnh báo khi vượt 80% |
-| ☐ | Phễu kích hoạt: truy cập → đăng ký → xác minh email → bài học đầu → lệnh giả lập đầu | Must-have | Tỷ lệ rơi từng bước theo tuần |
-| ☐ | Nhóm theo tuần đăng ký (cohort) và D1, D7, D30 retention | Must-have | Bảng cohort cập nhật hằng ngày |
+| ☑ 04/12/2026 | Sức khỏe hệ thống: uptime, lỗi 5xx, độ trễ API, job đồng bộ giá, quét, khớp lệnh, cảnh báo chạy đúng giờ hay không | Must-have | Cảnh báo tự động tới người trực khi job trễ hoặc lỗi ([monitoring.md](monitoring.md): cảnh báo Azure, job qua `job_heartbeat.py`) |
+| ☑ 04/12/2026 | Chi phí: LLM theo ngày (đã có `llm_usage`), máy chủ, email | Must-have | Trần chi phí ngày và cảnh báo khi vượt 80% ([monitoring.md](monitoring.md#chi-phí): LLM qua `llm_call`, ngân sách tháng Cost Management, đếm email) |
+| ☑ 04/12/2026 | Phễu kích hoạt: truy cập → đăng ký → xác minh email → bài học đầu → lệnh giả lập đầu | Must-have | Tỷ lệ rơi từng bước theo tuần ([monitoring.md](monitoring.md#sự-kiện-nghiệp-vụ), Workbook Hành vi người dùng) |
+| ☑ 04/12/2026 | Nhóm theo tuần đăng ký (cohort) và D1, D7, D30 retention | Must-have | Bảng cohort cập nhật hằng ngày ([monitoring.md](monitoring.md#sự-kiện-nghiệp-vụ)) |
 | ☐ | Bản đồ dùng tính năng: khóa học, phân tích mã, Hỏi Agent, Đầu tư giả lập, Hành trình, giải đấu | Nice-to-have | Biết tính năng nào giữ chân người dùng |
 | ☐ | Ghi lại phiên dùng (session replay) | Not needed / Future | Cân nhắc kỹ quyền riêng tư; phỏng vấn đủ thay ở beta |
 
