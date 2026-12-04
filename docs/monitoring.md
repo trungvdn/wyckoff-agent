@@ -84,44 +84,68 @@ Giá nhớ lại, chưa tra bảng giá; kiểm bằng Azure Pricing Calculator 
 
 ## Triển khai
 
-Chạy trên máy cá nhân sau `az login`, trong thư mục repo. Cần Bicep: `az bicep install`.
+Chạy hết trong **Azure Cloud Shell, chế độ Bash** (portal.azure.com, biểu tượng `>_` trên thanh trên cùng): đã đăng nhập sẵn, có `az`, Bicep, `git`, `gh`. Không cần máy cá nhân, không SSH vào VM (bước trên VM đi qua `az vm run-command` như [deploy.yml](../.github/workflows/deploy.yml)).
+
+**1. Lấy file Bicep.** Repo là private nên đăng nhập GitHub một lần (`gh` hỏi mã thiết bị, mở link trên trình duyệt):
+
+```bash
+gh auth login --hostname github.com --git-protocol https --web
+gh repo clone trungvdn/wyckoff-agent ~/wyckoff-agent -- --depth 1 --branch main
+cd ~/wyckoff-agent && git pull --ff-only     # lần sau chỉ cần lệnh này
+```
+
+Trước khi merge PR thì thay `main` bằng nhánh của PR. Thư mục `~` của Cloud Shell được giữ giữa các lần mở.
+
+**2. Biến dùng chung** (điền giá trị thật; mở Cloud Shell mới thì đặt lại):
 
 ```bash
 RG=rg-wyckoff-staging
 VAULT=<tên-vault>
-# Token bot lấy thẳng từ Key Vault vào biến, không in ra
+PG=<tên-server-postgres>
+EMAIL=<email-người-trực>
+CHAT=<chat-id-telegram>          # cùng giá trị TELEGRAM_CHAT_ID trên VM
+```
+
+**3. Dựng tài nguyên giám sát.** Token bot lấy thẳng từ Key Vault vào biến, không in ra:
+
+```bash
 TG_TOKEN=$(az keyvault secret show --vault-name $VAULT --name telegram-bot-token --query value -o tsv)
+PARAMS="postgresServerName=$PG alertEmail=$EMAIL telegramChatId=$CHAT"
 
-az deployment group what-if -g $RG -f deploy/azure/monitoring.bicep \
-  -p postgresServerName=<tên-server> alertEmail=<email-trực> telegramChatId=<chat-id> telegramBotToken="$TG_TOKEN"
-
-az deployment group create -g $RG -f deploy/azure/monitoring.bicep \
-  -p postgresServerName=<tên-server> alertEmail=<email-trực> telegramChatId=<chat-id> telegramBotToken="$TG_TOKEN"
+az deployment group what-if -g $RG -f deploy/azure/monitoring.bicep -p $PARAMS telegramBotToken="$TG_TOKEN"
+az deployment group create  -g $RG -f deploy/azure/monitoring.bicep -p $PARAMS telegramBotToken="$TG_TOKEN" -o table
 unset TG_TOKEN
 ```
 
-- `telegramChatId`: chat của người trực, cùng giá trị `TELEGRAM_CHAT_ID` trong `.env` của VM. Bỏ hai tham số Telegram thì chỉ nhận email và thông báo đẩy.
-- Chạy lại lệnh `create` là cập nhật tại chỗ (tên tài nguyên cố định).
+- Đọc kết quả `what-if` trước (chỉ liệt kê tài nguyên sẽ tạo, không đổi gì), rồi mới chạy `create`.
+- Bỏ `telegramChatId` và `telegramBotToken` thì chỉ nhận email và thông báo đẩy.
+- Chạy lại `create` là cập nhật tại chỗ (tên tài nguyên cố định).
 - Thử đường Telegram: Portal > Monitor > Alerts > Action groups > `ag-mamola` > **Test**, chọn mẫu Metric alert.
 
-Đưa connection string vào Key Vault rồi khởi động lại api trên VM:
+**4. Đưa connection string vào Key Vault:**
 
 ```bash
+az extension add -n application-insights --upgrade -y 2>/dev/null
 CONN=$(az monitor app-insights component show -g $RG -a appi-mamola --query connectionString -o tsv)
 az keyvault secret set --vault-name $VAULT --name applicationinsights-connection-string --value "$CONN" -o none
 unset CONN
 ```
 
+**5. Bật trên VM.** VM phải đang chạy bản code có `wyckoff/telemetry.py` (merge PR rồi deploy: `gh workflow run deploy.yml -R trungvdn/wyckoff-agent`). Sau đó nạp lại khóa từ Key Vault và khởi động lại container, cũng từ Cloud Shell:
+
 ```bash
-# Trên VM, trong /opt/wyckoff-agent, sau khi đã deploy bản code có wyckoff/telemetry.py
-sudo WYCKOFF_KEYVAULT=<tên-vault> python3 scripts/keyvault_secrets.py
-docker compose -f docker-compose.azure.yml up -d
-docker compose -f docker-compose.azure.yml logs api | grep "Application Insights"
+az vm run-command invoke -g $RG -n wyckoff-vm --command-id RunShellScript --query "value[0].message" -o tsv --scripts '
+set -e
+systemctl restart wyckoff-secrets
+cd /opt/wyckoff-agent
+OWNER=$(stat -c %U .)
+sudo -u "$OWNER" docker compose -f docker-compose.azure.yml up -d
+sleep 30
+sudo -u "$OWNER" docker compose -f docker-compose.azure.yml logs --tail 300 api | grep "Application Insights" || echo "Chưa thấy dòng bật giám sát"
+'
 ```
 
-Log có dòng "Bật Application Insights: mẫu 20%, route gọi lặp 1%" là đã bật. Mở Application Insights `appi-mamola` > **Live Metrics** để thấy request ngay; dashboard `dash-mamola` và Workbook có dữ liệu sau vài phút.
-
-Cài lần đầu `az extension add -n application-insights` nếu lệnh `az monitor app-insights` báo thiếu.
+`wyckoff-secrets.service` đọc tên vault từ `/etc/wyckoff/keyvault.env` và ghi lại `/run/wyckoff/secrets`. Kết quả có dòng "Bật Application Insights: mẫu 20%, route gọi lặp 1%" là đã bật. Mở Application Insights `appi-mamola` > **Live Metrics** để thấy request ngay; dashboard `dash-mamola` và Workbook có dữ liệu sau vài phút.
 
 ## Xem
 
@@ -131,6 +155,6 @@ Cài lần đầu `az extension add -n application-insights` nếu lệnh `az mo
 
 ## Tắt
 
-Xóa secret `applicationinsights-connection-string` trong Key Vault (`az keyvault secret delete`), chạy lại `keyvault_secrets.py` và `up -d`: khóa không bắt buộc nên script ghi file rỗng, `wyckoff/telemetry.py` không bật. Tài nguyên Azure giữ nguyên, không tốn ghi dữ liệu. Xóa hẳn: xóa các tài nguyên tên `*mamola*` trong resource group.
+Trong Cloud Shell, xóa secret `applicationinsights-connection-string` (`az keyvault secret delete --vault-name $VAULT --name applicationinsights-connection-string`) rồi chạy lại lệnh ở bước 5 của [Triển khai](#triển-khai): khóa không bắt buộc nên script ghi file rỗng, `wyckoff/telemetry.py` không bật. Tài nguyên Azure giữ nguyên, không tốn ghi dữ liệu. Xóa hẳn: xóa các tài nguyên tên `*mamola*` trong resource group.
 
-Đổi tỷ lệ mẫu: đặt `WYCKOFF_TELEMETRY_SAMPLE`, `WYCKOFF_TELEMETRY_POLL_SAMPLE` (0 đến 1) trong `.env` của VM rồi `up -d`.
+Đổi tỷ lệ mẫu: đặt `WYCKOFF_TELEMETRY_SAMPLE`, `WYCKOFF_TELEMETRY_POLL_SAMPLE` (0 đến 1) trong `/opt/wyckoff-agent/.env` của VM rồi `up -d` (sửa bằng `az vm run-command invoke`, như bước 5).
