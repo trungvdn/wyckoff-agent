@@ -49,6 +49,8 @@ SECRETS = (
     Secret("ANTHROPIC_API_KEY", API_UID, False),
     # Tóm tắt kỳ này của trang Vĩ mô (#83, docs/macro.md#tóm-tắt-kỳ-này): thiếu thì dùng Claude như trước
     Secret("WYCKOFF_GEMINI_API_KEY", API_UID, False),
+    # Application Insights (docs/monitoring.md). Thiếu thì không bật giám sát
+    Secret("APPLICATIONINSIGHTS_CONNECTION_STRING", API_UID, False),
     Secret("WYCKOFF_SMTP_PASSWORD", API_UID, False),
     # Đăng nhập bằng Google (#34, docs/accounts.md#đăng-nhập-bằng-google). Thiếu thì ẩn nút Google; client ID không bí mật, để ở .env
     Secret("WYCKOFF_GOOGLE_CLIENT_SECRET", API_UID, False),
