@@ -77,7 +77,9 @@ class Vm:
         self.bin = tmp / "bin"
         for d in (self.state, self.bin):
             d.mkdir()
-        for name, body in (("docker", FAKE_DOCKER), ("flock", "#!/usr/bin/env bash\nexit 0\n")):
+        # sudo giả: ghi lệnh vào calls (nạp lại khóa từ Key Vault); có file sudo_fail thì lỗi
+        fake_sudo = '#!/usr/bin/env bash\necho "sudo $*" >> "$FAKE_STATE/calls"\n[ ! -f "$FAKE_STATE/sudo_fail" ]\n'
+        for name, body in (("docker", FAKE_DOCKER), ("flock", "#!/usr/bin/env bash\nexit 0\n"), ("sudo", fake_sudo)):
             path = self.bin / name
             path.write_bytes(body.encode())
             path.chmod(0o755)
@@ -144,6 +146,23 @@ def test_deploy_dua_repo_va_tag_ve_dung_commit(vm):
     assert f"up sha-{vm.c2[:7]}" in vm.calls()
     assert "\tok\t" in (vm.app / ".deploy-history").read_text()
     assert _git(vm.app, "status", "--porcelain", "--untracked-files=no") == ""
+
+
+def test_nap_lai_khoa_truoc_khi_tao_container(vm):
+    """Compose mới có thể mount file khóa mới: lấy lại khóa từ Key Vault sau checkout, trước `dc up`."""
+    assert vm.run(vm.c2[:7]).returncode == 0
+    calls = vm.calls()
+    refresh = "sudo -n systemctl restart wyckoff-secrets.service"
+    assert refresh in calls
+    assert calls.index(refresh) < calls.index(f"up sha-{vm.c2[:7]}")
+
+
+def test_nap_lai_khoa_loi_van_deploy(vm):
+    (vm.state / "sudo_fail").write_text("")
+    out = vm.run(vm.c2[:7])
+    assert out.returncode == 0
+    assert "không nạp lại được khóa" in out.stdout
+    assert f"up sha-{vm.c2[:7]}" in vm.calls()
 
 
 def test_main_lay_commit_moi_nhat(vm):

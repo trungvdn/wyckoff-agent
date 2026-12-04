@@ -289,6 +289,8 @@ def setup(app: Any, environ: Mapping[str, str] | None = None) -> bool:
         if isinstance(handler, LoggingHandler):
             handler.addFilter(_AzureLogFilter())
     logging.getLogger(EVENT_LOGGER).setLevel(logging.INFO)
+    # serve.py đặt INFO cho root: thư viện Azure ghi mỗi lần gửi kèm header HTTP vào log Docker, chỉ giữ cảnh báo
+    logging.getLogger("azure").setLevel(logging.WARNING)
 
     _state["key"] = derive_key(env.get("WYCKOFF_DATA_KEY"))
     _state["enabled"] = True
