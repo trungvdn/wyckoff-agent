@@ -6,6 +6,7 @@
 import { ArrowRight, ArrowUpRight, Crown, Flag, X } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
+import { HoverTip } from "@/components/ui/HoverTip";
 import { dismissPartnerBanner } from "@/lib/api";
 import { useReferralPartners, type ReferralPlacement } from "@/lib/referral";
 import type { PartnersInfo } from "@/lib/types";
@@ -67,23 +68,34 @@ export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (lab
   );
 }
 
-/** Menu hàng trên cùng (lib/dock.ts): nút nhỏ có vương miện cạnh ảnh đại diện. */
-export function TopbarRealAccount({ active }: { active: boolean }) {
+/** Thanh trên cùng (layout/TopNav.tsx). `bar`: nút gọn có vương miện ở vùng tiện ích, từ 768px; dưới 1600px chỉ còn
+ *  vương miện (nhãn nổi khi rê chuột) để menu chính đủ chỗ. `drawer`: nút rộng ở đáy ngăn kéo điện thoại. */
+export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean; variant?: "bar" | "drawer" }) {
   return (
     <RealAccountTrigger
       placement="sidebar"
       active={active}
-      render={(open) => (
+      render={(open) => variant === "drawer" ? (
         <button
           type="button"
           onClick={open}
           aria-haspopup="dialog"
-          title="Mở tài khoản thật"
-          // Menu cùng hàng với logo: dưới 1600px chỉ còn vương miện để mục menu đủ chỗ
-          className="hidden h-10 shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-pos/30 bg-pos/10 px-3.5 text-sm font-semibold whitespace-nowrap text-fg transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos menu-top:order-2 menu-top:inline-flex max-[1599px]:menu-top:px-2.5"
+          className="inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-lg border border-pos/30 bg-pos/10 text-sm font-semibold text-fg transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos"
         >
           <Crown aria-hidden="true" className="size-4 text-medal-gold" />
-          <span className="max-[1599px]:sr-only">Mở tài khoản thật</span>
+          Mở tài khoản thật
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={open}
+          aria-haspopup="dialog"
+          aria-label="Mở tài khoản thật"
+          className="group relative hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-pos/25 bg-pos/10 px-3 text-[13px] font-semibold whitespace-nowrap text-pos-hover outline-none transition-colors duration-150 hover:border-pos/40 hover:bg-pos/15 focus-visible:ring-2 focus-visible:ring-pos/60 md:inline-flex max-[1599px]:w-9 max-[1599px]:justify-center max-[1599px]:px-0"
+        >
+          <Crown aria-hidden="true" className="size-4 shrink-0 text-medal-gold" />
+          <span className="max-[1599px]:hidden">Mở tài khoản thật</span>
+          <span className="min-[1600px]:hidden"><HoverTip align="end">Mở tài khoản thật</HoverTip></span>
         </button>
       )}
     />

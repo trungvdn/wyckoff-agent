@@ -2,7 +2,7 @@
 
 // Chuông thông báo (docs/notifications.md): số tin chưa đọc trên nút, bấm mở hộp các nhóm tin (tin mới nhất, số chưa đọc
 // của từng nhóm). Bấm một nhóm mở /thong-bao ở nhóm đó và tin mới nhất. Hai kiểu đặt:
-// - `top`: nút tròn ở hàng logo (màn hẹp, menu hàng trên cùng), hộp thả xuống mép phải; màn hẹp là bảng từ dưới lên.
+// - `top`: nút icon ở vùng tiện ích của thanh trên cùng (layout/TopNav.tsx), hộp thả xuống mép phải; màn hẹp là bảng từ dưới lên.
 // - `dock`: dòng "Thông báo" ở đáy dock trái (từ 1280px), hộp mở sang phải dock.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -66,7 +66,7 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
   );
 
   return (
-    <div ref={box} className={cx("relative", variant === "top" ? "menu-side:hidden menu-top:order-4" : "max-xl:hidden menu-top:hidden")}>
+    <div ref={box} className={cx("relative", variant === "top" ? "" : "max-xl:hidden menu-top:hidden")}>
       {variant === "top" ? (
         <button
           ref={button}
@@ -76,12 +76,13 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
-            "relative grid size-11 cursor-pointer place-items-center rounded-full border-2 bg-transparent p-0 text-fg-2 hover:text-fg",
-            open || here ? "border-pos" : "border-line-strong hover:border-muted",
+            "group relative grid size-9 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-pos/60",
+            open ? "bg-raised text-fg" : here ? "text-pos hover:bg-raised/70" : "text-muted hover:bg-raised/70 hover:text-fg",
           )}
         >
           {BELL}
-          {badge("-top-1 -right-1")}
+          {badge("-top-0.5 -right-0.5")}
+          {!open && tip?.("Thông báo")}
         </button>
       ) : (
         <button

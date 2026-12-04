@@ -22,6 +22,7 @@ import type { PaperBoard, PaperBoardGroup, PaperBoardLevel, PaperBoardRow, Paper
 import { PRICE_STATE_CLS } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperTabActivated, useSendToOrder } from "./PaperTabShell";
+import { SearchInput } from "./ui/Filters";
 
 /** `watch` là nhóm ở trình duyệt: lấy cả bảng (`all`) rồi giữ các mã trong Danh sách theo dõi (#43) của tài khoản. */
 type BoardTab = PaperBoardGroup | "watch";
@@ -117,7 +118,9 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
   // Hàm ổn định cho dòng `memo`: dòng chỉ vẽ lại khi số liệu của nó đổi, không phải mỗi lần trang render
   const latestFns = useRef({ send: sendRaw, toggleWatch });
   useEffect(() => { latestFns.current = { send: sendRaw, toggleWatch }; });
-  const send = useCallback<Send>((symbol, side, price) => latestFns.current.send(symbol, side, price), []);
+  // Mã vừa bấm: tô nổi dòng đó để biết form Đặt lệnh đang mở mã nào khi quay lại Bảng giá
+  const [selected, setSelected] = useState<string | null>(null);
+  const send = useCallback<Send>((symbol, side, price) => { setSelected(symbol); latestFns.current.send(symbol, side, price); }, []);
   const onWatch = useCallback((symbol: string) => latestFns.current.toggleWatch(symbol), []);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "symbol", desc: false });
@@ -195,7 +198,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
     <main className="flex flex-col gap-4 sm:gap-5" aria-busy={loading || undefined}>
       <IndexCards group={fetchGroup} onPick={setGroup} />
       <Card labelledBy="paper-board-h" className="sm:px-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
+        <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="flex items-center gap-1.5">
               <Eyebrow id="paper-board-h">Bảng giá</Eyebrow>
@@ -211,14 +214,17 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
                 chưa có số liệu. Chỉ để tham khảo khi đặt lệnh giả lập, không phải khuyến nghị.
               </HelpTip>
             </span>
-            <div role="group" aria-label="Lọc theo nhóm" className="flex flex-wrap gap-1.5">
-              {GROUPS.map((g) => (
-                <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
-                  className={cx("h-10 cursor-pointer rounded-md border px-3 text-[13px] transition-colors sm:h-8",
-                    group === g.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}>
-                  {g.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div role="group" aria-label="Lọc theo nhóm" className="inline-flex max-w-full items-center gap-0.5 overflow-x-auto rounded-lg border border-line bg-sunken p-0.5">
+                {GROUPS.map((g) => (
+                  <button key={g.id} type="button" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}
+                    className={cx("inline-flex h-9 cursor-pointer items-center gap-1 rounded-md px-3 text-[13px] whitespace-nowrap transition-colors sm:h-8",
+                      group === g.id ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
+                    {g.id === "watch" && <Star aria-hidden="true" className={cx("size-3.5", group === g.id && "fill-current text-ref")} />}
+                    {g.label}
+                  </button>
+                ))}
+              </div>
               <BoardLists account={account} activeId={group === "list" ? (activeList?.id ?? null) : null}
                 openFor={addFor}
                 onSelect={(l) => { setActiveList(l); setGroup("list"); }}
@@ -234,12 +240,16 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
               )}
             </div>
           </div>
-          <label className="relative flex w-64 max-w-full shrink-0 items-center">
-            <span className="sr-only">Tìm mã hoặc tên công ty</span>
-            <svg aria-hidden="true" viewBox="0 0 24 24" className="pointer-events-none absolute left-2.5 size-4 text-muted" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
-            <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tìm mã, tên công ty"
-              className="h-10 w-full rounded-md border border-line-strong bg-sunken pr-3 pl-8 text-sm text-fg placeholder:text-faint focus:border-pos focus:outline-none sm:h-9" />
-          </label>
+          <div className="flex w-full items-center gap-3 sm:w-auto">
+            <span className="hidden shrink-0 items-center gap-1.5 text-xs text-muted md:inline-flex" aria-live="polite">
+              <span aria-hidden="true" className={cx("size-1.5 rounded-full", live ? "bg-pos motion-safe:animate-pulse" : "bg-faint")} />
+              {live ? "Trực tiếp" : d.session_day ? `Cuối phiên ${fmtDate(d.session_day)}` : "Chưa có giá"}
+              <span className="text-faint">·</span>
+              <span className="font-mono tabular-nums">{fmtInt(rows.length)}</span> mã
+            </span>
+            <SearchInput label="Tìm mã hoặc tên công ty" placeholder="Tìm mã, tên công ty" value={query} onChange={setQuery}
+              className="w-full sm:w-64" />
+          </div>
         </div>
         <div className={cx("relative max-h-[70vh] min-h-[320px] overflow-auto rounded-lg border border-line [scrollbar-width:thin] transition-opacity", loading && "opacity-60")}>
           {/* Lỗi nổi phía trên bảng (không chiếm chỗ trong luồng nên không đẩy bảng) */}
@@ -275,7 +285,7 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
             </thead>
             {/* Dựng lại khi đổi tài khoản, nhóm, danh mục để ô không nháy vì số của nhóm khác */}
             <tbody key={`${account ?? ""}:${fetchGroup}:${listKey ?? ""}`}>
-              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={onWatch} />)}
+              {rows.map((r) => <BoardRow key={r.symbol} r={r} onSend={send} watched={watched.has(r.symbol)} onWatch={onWatch} selected={selected === r.symbol} />)}
             </tbody>
           </table>
           {rows.length === 0 && (
@@ -331,14 +341,17 @@ function LevelCells({ price, qty, state, symbol, onSend, refPrice, edge }: {
 /** Chữ ký của dòng để `memo` bỏ qua dòng không đổi giữa hai lần tải (rẻ: vài trăm dòng, 10 giây một lần). */
 const rowSig = (r: PaperBoardRow) => JSON.stringify(r);
 
-const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch }: { r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void }) {
+const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch, selected }: {
+  r: PaperBoardRow; onSend: Send; watched: boolean; onWatch: (symbol: string) => void; selected: boolean;
+}) {
   const cls = tone(r.price_state);
   const matchEl = useFlash<HTMLTableCellElement>(r.price, "price", r.ref);
   return (
-    <tr onClick={() => onSend(r.symbol)}
-      className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", r.stale && "opacity-60")}>
+    <tr onClick={() => onSend(r.symbol)} aria-selected={selected || undefined}
+      className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised/60", selected && "bg-pos-soft/40", r.stale && "opacity-60")}>
       {/* Cột CK cố định khi cuộn ngang: nền đặc để số bên dưới không nhìn xuyên */}
-      <th scope="row" className="sticky left-0 z-10 bg-surface px-2.5 py-2 text-left font-normal whitespace-nowrap group-hover:bg-raised">
+      <th scope="row" className={cx("sticky left-0 z-10 px-2.5 py-2 text-left font-normal whitespace-nowrap group-hover:bg-raised",
+        selected ? "bg-pos-soft shadow-[inset_3px_0_0_var(--color-pos)]" : "bg-surface")}>
         <button type="button" onClick={(e) => { e.stopPropagation(); onWatch(r.symbol); }} aria-pressed={watched}
           aria-label={`${watched ? "Bỏ theo dõi" : "Theo dõi"} ${r.symbol}`} title={watched ? "Bỏ theo dõi" : "Thêm vào Theo dõi"}
           className="relative mr-1 inline-flex size-5 shrink-0 cursor-pointer items-center justify-center align-middle text-faint before:absolute before:-inset-2 before:content-[''] hover:text-ref">
@@ -372,4 +385,4 @@ const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch }: { r: Pa
       <td className={cx(CELL, "pr-2.5 text-fg-2")}>{r.foreign?.room == null ? DASH : fmtCompactShares(r.foreign.room)}</td>
     </tr>
   );
-}, (a, b) => a.watched === b.watched && a.onSend === b.onSend && a.onWatch === b.onWatch && rowSig(a.r) === rowSig(b.r));
+}, (a, b) => a.watched === b.watched && a.selected === b.selected && a.onSend === b.onSend && a.onWatch === b.onWatch && rowSig(a.r) === rowSig(b.r));

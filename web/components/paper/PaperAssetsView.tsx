@@ -14,14 +14,19 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "re
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
-import { getPaperAssets } from "@/lib/api";
-import { fmtCompactVnd, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtWeight } from "@/lib/format";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { getPaper, getPaperAssets } from "@/lib/api";
+import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtDateTime, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtWeight } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
-import type { PaperAssetPeriod, PaperAssets } from "@/lib/types";
+import type { PaperAssetPeriod, PaperAssets, PaperPosition } from "@/lib/types";
 import { useTheme } from "@/lib/useTheme";
-import { pnlTone } from "./labels";
+import { PRICE_STATE_CLS, pnlTone } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
-import { usePaperTabActivated } from "./PaperTabShell";
+import { usePaperTabActivated, useSendToOrder } from "./PaperTabShell";
+import { DetailList, Drawer } from "./ui/Drawer";
+import { EmptyState } from "./ui/EmptyState";
+import { T_HEAD, T_TABLE, T_WRAP, TD, TD_NUM, TH, TH_NUM, TR_CLICK } from "./ui/table";
 
 const PERIODS: { id: PaperAssetPeriod; label: string; title: string }[] = [
   { id: "7d", label: "7N", title: "7 ngày gần nhất" },
@@ -85,7 +90,132 @@ export function PaperAssetsView({ initial, latest = null }: { initial: PaperAsse
         <AttributionCard d={d} dim={loading && view.account !== account} />
         <DailyCard d={d} dim={loading} />
       </div>
+      <HoldingsCard weights={d.allocation.holdings} tick={tick} />
     </main>
+  );
+}
+
+/* ------------------------------------------------------------------ Danh mục nắm giữ */
+
+/**
+ * Bảng cổ phiếu đang giữ: giá vốn, giá gần nhất, giá trị, tỷ trọng, lãi lỗ tạm tính và trong phiên, từ /api/paper (cùng
+ * nguồn với Danh mục ở tab Đặt lệnh; không thêm API). Bấm một dòng mở ngăn chi tiết, có nút sang Đặt lệnh của mã.
+ */
+function HoldingsCard({ weights, tick }: { weights: PaperAssets["allocation"]["holdings"]; tick: number }) {
+  const account = usePaperAccount();
+  const sendToOrder = useSendToOrder();
+  const [state, setState] = useState<{ rows: PaperPosition[] | null; account: string | null; error: string | null }>({ rows: null, account, error: null });
+  const [open, setOpen] = useState<string | null>(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    getPaper(ctl.signal, account)
+      .then((o) => setState({ rows: o.positions, account, error: null }))
+      .catch((err: unknown) => {
+        if (ctl.signal.aborted) return;
+        setState((s) => ({ ...s, error: err instanceof Error ? err.message : "Không tải được danh mục." }));
+      });
+    return () => ctl.abort();
+  }, [account, tick]);
+  const rows = state.rows?.filter((p) => p.quantity > 0 || p.pending > 0) ?? null;
+  const weight = new Map(weights.map((h) => [h.symbol, h.pct]));
+  const pos = open && rows ? rows.find((p) => p.symbol === open) ?? null : null;
+  const dim = state.account !== account;
+  return (
+    <Card labelledBy="paper-assets-holdings-h">
+      <CardHeader>
+        <Eyebrow id="paper-assets-holdings-h">Cổ phiếu đang nắm giữ</Eyebrow>
+        {rows && rows.length > 0 && <span className="text-xs text-muted">{fmtInt(rows.length)} mã · bấm một dòng để xem chi tiết</span>}
+      </CardHeader>
+      {state.error && <p role="alert" className="m-0 text-sm text-neg">{state.error}</p>}
+      {rows == null ? (
+        <div aria-busy="true" className="flex flex-col gap-1"><Skeleton /><Skeleton /><Skeleton /></div>
+      ) : rows.length === 0 ? (
+        <EmptyState compact title="Chưa nắm giữ cổ phiếu nào" text="Mua ở tab Đặt lệnh hoặc bấm một mã ở Bảng giá. Cổ phiếu chờ về T+2 cũng hiện ở đây." />
+      ) : (
+        <div className={cx(T_WRAP, "transition-opacity", dim && "opacity-60")}>
+          <table className={cx(T_TABLE, "min-w-[880px]")}>
+            <caption className="sr-only">Cổ phiếu đang nắm giữ, bấm một dòng để xem chi tiết</caption>
+            <thead>
+              <tr className={T_HEAD}>
+                <th className={TH}>Mã</th>
+                <th className={TH_NUM}>Tổng KL</th>
+                <th className={TH_NUM}>Khả dụng</th>
+                <th className={TH_NUM}>Giá vốn</th>
+                <th className={TH_NUM}>Giá hiện tại</th>
+                <th className={TH_NUM}>Giá trị</th>
+                <th className={TH_NUM}>Tỷ trọng</th>
+                <th className={TH_NUM}>Lãi lỗ tạm tính</th>
+                <th className={TH_NUM}>Trong phiên</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((p) => (
+                <tr key={p.symbol} tabIndex={0} className={TR_CLICK} aria-label={`${p.symbol}, mở chi tiết vị thế`}
+                  onClick={() => setOpen(p.symbol)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOpen(p.symbol); } }}>
+                  <td className={cx(TD, "font-mono font-semibold")}>{p.symbol}</td>
+                  <td className={TD_NUM}>{fmtInt(p.quantity + p.pending)}</td>
+                  <td className={cx(TD_NUM, "text-fg-2")}>{fmtInt(p.available)}</td>
+                  <td className={TD_NUM}>{fmtBoardPrice(p.avg_cost)}</td>
+                  <td className={cx(TD_NUM, p.price_state ? PRICE_STATE_CLS[p.price_state] : "text-fg")}>{fmtBoardPrice(p.price)}</td>
+                  <td className={TD_NUM}>{fmtMoney(p.market_value)}</td>
+                  <td className={cx(TD_NUM, "text-fg-2")}>
+                    {fmtWeight(weight.get(p.symbol) ?? null)}
+                    <span aria-hidden="true" className="mt-1 ml-auto block h-1 w-14 overflow-hidden rounded-full bg-raised">
+                      <span className="block h-full rounded-full bg-alloc-stock" style={{ width: `${Math.min(100, weight.get(p.symbol) ?? 0)}%` }} />
+                    </span>
+                  </td>
+                  <td className={cx(TD_NUM, pnlTone(p.unrealized_vnd))}>
+                    {fmtPnl(p.unrealized_vnd)}
+                    <span className="block text-xs">{p.unrealized_pct == null ? "" : fmtPct2(p.unrealized_pct)}</span>
+                  </td>
+                  <td className={cx(TD_NUM, pnlTone(p.day_pnl_vnd))}>
+                    {p.day_pnl_vnd == null ? <span className="text-muted">—</span> : fmtPnl(p.day_pnl_vnd)}
+                    <span className="block text-xs">{p.day_pnl_pct == null ? "" : fmtPct2(p.day_pnl_pct)}</span>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <Drawer open={pos != null} onClose={() => setOpen(null)} title={pos ? `Vị thế ${pos.symbol}` : ""}
+        subtitle={pos && (pos.price_at ? `Giá lúc ${fmtDateTime(pos.price_at)}` : "Giá đóng cửa gần nhất")}
+        footer={pos && (
+          <>
+            <Button variant="ghost" className="h-9 px-4" onClick={() => { setOpen(null); sendToOrder(pos.symbol, "sell"); }}>Đặt lệnh Bán</Button>
+            <Button className="h-9 px-4" onClick={() => { setOpen(null); sendToOrder(pos.symbol, "buy"); }}>Đặt lệnh Mua</Button>
+          </>
+        )}>
+        {pos && (
+          <>
+            <DetailList title="Khối lượng" rows={[
+              { label: "Đã về tài khoản", value: fmtInt(pos.quantity) },
+              { label: "Khả dụng để bán", value: fmtInt(pos.available) },
+              { label: "Chờ về (T+2)", value: fmtInt(pos.pending) },
+              { label: "Phong tỏa lệnh bán", value: fmtInt(pos.locked) },
+            ]} />
+            <DetailList title="Giá và giá trị" rows={[
+              { label: "Giá vốn bình quân", value: fmtBoardPrice(pos.avg_cost) },
+              { label: "Giá hiện tại", value: fmtBoardPrice(pos.price), tone: pos.price_state ? PRICE_STATE_CLS[pos.price_state] : undefined },
+              { label: "Tham chiếu · Trần · Sàn", value: (
+                <span><span className="text-ref">{fmtBoardPrice(pos.ref)}</span> · <span className="text-ceiling">{fmtBoardPrice(pos.ceiling)}</span> · <span className="text-floor">{fmtBoardPrice(pos.floor)}</span></span>
+              ) },
+              { label: "Tiền vốn", value: fmtMoney(pos.cost_vnd) },
+              { label: "Giá trị thị trường", value: fmtMoney(pos.market_value), strong: true },
+              { label: "Tỷ trọng trong tài sản", value: fmtWeight(weight.get(pos.symbol) ?? null) },
+              ...(pos.margin_debt ? [{ label: "Dư nợ Margin", value: fmtMoney(-pos.margin_debt), tone: "text-neg" }] : []),
+            ]} />
+            <DetailList title="Lãi lỗ" rows={[
+              { label: "Tạm tính", value: fmtPnl(pos.unrealized_vnd, pos.unrealized_pct), tone: pnlTone(pos.unrealized_vnd) },
+              { label: "Đã chốt của mã", value: fmtPnl(pos.realized_vnd, pos.realized_pct), tone: pos.realized_vnd === 0 ? "text-fg" : pnlTone(pos.realized_vnd) },
+              { label: "Trong phiên", value: pos.day_pnl_vnd == null ? "—" : fmtPnl(pos.day_pnl_vnd, pos.day_pnl_pct), tone: pnlTone(pos.day_pnl_vnd) },
+            ]} />
+            {pos.rule_count > 0 && <p className="m-0 text-xs text-muted">Mã có {fmtInt(pos.rule_count)} quy tắc bán. Xem và sửa ở Danh mục của tab Đặt lệnh.</p>}
+          </>
+        )}
+      </Drawer>
+    </Card>
   );
 }
 

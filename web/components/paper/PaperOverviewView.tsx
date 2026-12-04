@@ -47,7 +47,7 @@ function Stat({ label, value, sub, tone, subTone, help, className }: {
 }
 
 /** Chi tiết khớp của một lệnh: giá khớp bình quân, giá trị, phí, thuế, tiền thật trả hoặc nhận (giải thích giá vốn). */
-function FillDetail({ o }: { o: PaperOrder }) {
+export function FillDetail({ o }: { o: PaperOrder }) {
   const value = o.fill_value ?? 0;
   const fee = o.fill_fee ?? 0;
   const tax = o.fill_tax ?? 0;
@@ -178,7 +178,7 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
 
 /** Số lượng nhỏ cạnh nhãn tab. */
 function Count({ n }: { n: number }) {
-  return <span className="ml-1 font-mono text-xs text-muted tabular-nums">({n})</span>;
+  return <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded bg-sunken px-1 font-mono text-[11px] text-muted tabular-nums"><span className="sr-only">(</span>{n}<span className="sr-only">)</span></span>;
 }
 
 /** Giá, thay đổi so với phiên trước, cao, thấp của nến cuối, cho hàng đầu thẻ biểu đồ khi chưa có dòng giá trực tiếp. */
