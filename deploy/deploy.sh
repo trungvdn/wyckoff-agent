@@ -123,9 +123,18 @@ fi
 
 changed_units=$(git diff --name-only "$old_commit" "$new_commit" -- 'deploy/*.service' 'deploy/*.timer' | tr '\n' ' ')
 
+# Lấy lại khóa từ Key Vault bằng scripts/keyvault_secrets.py của commit vừa checkout: compose mới có thể mount file khóa
+# mới (như APPLICATIONINSIGHTS_CONNECTION_STRING), thiếu file thì Docker từ chối tạo container. Khóa không bắt buộc thì
+# script ghi file rỗng; ghi bằng os.replace nên container đang chạy không bị ảnh hưởng. Lỗi thì chỉ báo, `dc up` nêu file thiếu.
+refresh_secrets() {
+  sudo -n systemctl restart wyckoff-secrets.service \
+    || log "CẢNH BÁO: không nạp lại được khóa từ Key Vault (systemctl status wyckoff-secrets), dùng file khóa đang có"
+}
+
 up() {   # $1 commit, $2 tag. Gọi trong `if` nên set -e không áp dụng: nối bằng && để dừng ở bước lỗi
   { git checkout -q main 2>/dev/null || git checkout -q -B main "$1"; } \
-    && git reset -q --hard "$1" && set_tag "$2" && dc up -d --remove-orphans --quiet-pull
+    && git reset -q --hard "$1" && set_tag "$2" && { refresh_secrets; true; } \
+    && dc up -d --remove-orphans --quiet-pull
 }
 
 wait_healthy() {

@@ -90,7 +90,7 @@ gh workflow run deploy.yml -f commit=abc1234
 
 1. Từ chối và không đổi gì (mã thoát 2) khi: đang trong khung 16:10–16:40 giờ VN (quét 16:15, cảnh báo 16:25; ô **force** của Run workflow bỏ qua khung này), có lần deploy khác đang chạy, file đã commit trên VM bị sửa tay, commit không nằm trên `origin/main`, hoặc GHCR chưa có image `sha-<7 ký tự>` của commit.
 2. Chạy tự động (sau merge, cuối ngày) thì thêm `--block-migrations`: chạy `python -m wyckoff.schema_manifest` trong image đang chạy và image mới. Khác nhau nghĩa là bản mới có migration, nên từ chối, job đỏ và GitHub gửi email báo. Ghi lại giờ theo mục [Schema database](#schema-database) rồi bấm tay. Image đang chạy cũ hơn bản có `schema_manifest` thì cũng từ chối: lần deploy đầu tiên làm bằng tay.
-3. Đưa repo trên VM về đúng commit (`git reset --hard` trên nhánh `main`), ghi `WYCKOFF_IMAGE_TAG=sha-<7 ký tự>` vào `.env`, `dc up -d`.
+3. Đưa repo trên VM về đúng commit (`git reset --hard` trên nhánh `main`), ghi `WYCKOFF_IMAGE_TAG=sha-<7 ký tự>` vào `.env`, lấy lại khóa từ Key Vault (`sudo systemctl restart wyckoff-secrets`, bằng `scripts/keyvault_secrets.py` của commit mới: compose có khóa mới thì file khóa có trước khi tạo container), `dc up -d`.
 4. Chờ `api`, `web` healthy (tối đa 4 phút). Không healthy thì in log `api`, quay về commit và tag trước (mã thoát 1). Quay về cũng lỗi thì mã thoát 3, phải xử lý tay.
 5. Ghi một dòng vào `/opt/wyckoff-agent/.deploy-history`, nhắc nếu unit systemd trong `deploy/` có đổi (chép lại tay theo bảng trên), rồi `docker image prune -f`.
 
