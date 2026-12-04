@@ -237,6 +237,9 @@
   }
 }
 
+/* Nút Mamola Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
+:root[data-support="hidden"] .support-fab { display: none; }
+
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;

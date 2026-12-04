@@ -2,12 +2,14 @@
 
 // Cài đặt cá nhân (#73): giao diện Tối, Sáng, Theo hệ thống. Chọn là áp ngay trên trang rồi lưu theo tài khoản;
 // API chép lựa chọn vào cookie để lần tải sau layout gốc đặt đúng bộ màu trước khi vẽ. Chỗ cho tùy chọn cá nhân về sau.
-// Bố cục menu (thanh bên trái hoặc hàng trên cùng, từ 1280px) lưu ở máy này (localStorage, lib/dock.ts), không theo tài khoản.
+// Bố cục menu (thanh bên trái hoặc hàng trên cùng, từ 1280px) và nút Mamola Lắng Nghe lưu ở máy này (localStorage,
+// lib/dock.ts, lib/support.ts), không theo tài khoản.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Card } from "@/components/ui/Card";
 import { cx } from "@/components/ui/Card";
 import { ApiError, getUserSettings, updateUserSettings } from "@/lib/api";
 import { getDockMode, setDockMode, subscribeDock } from "@/lib/dock";
+import { getSupportHidden, setSupportHidden, subscribeSupport } from "@/lib/support";
 import { applyChoice, THEME_CHOICES, type ThemeChoice } from "@/lib/theme";
 
 const ICON = { width: 20, height: 20, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
@@ -72,6 +74,34 @@ function MenuLayout() {
       <p id="cd-menu-note" className="m-0 text-xs text-muted">
         Lưu trên máy này. Áp dụng khi màn hình rộng từ 1280px; màn hẹp hơn menu luôn nằm trên cùng. Đổi nhanh bằng nút cạnh logo.
       </p>
+    </Card>
+  );
+}
+
+/** Nút Mamola Lắng Nghe (góp ý, hỏi đáp): ẩn hay hiện, lưu trên máy này như bố cục menu. */
+function SupportToggle() {
+  const hidden = useSyncExternalStore(subscribeSupport, getSupportHidden, () => false);
+  const shown = !hidden;
+  return (
+    <Card labelledBy="cd-ho-tro">
+      <h2 id="cd-ho-tro" className="m-0 text-base font-semibold">Hỗ trợ</h2>
+      <label className={cx(
+        "flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-3 transition-colors has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-pos",
+        shown ? "border-pos bg-pos-soft" : "border-line-strong hover:border-muted",
+      )}>
+        <span className="flex flex-col">
+          <span className={cx("font-semibold", shown ? "text-pos-hover" : "text-fg")}>Hiện nút Mamola Lắng Nghe</span>
+          <span className="text-xs text-muted">Nút góc dưới bên phải để gửi câu hỏi, góp ý hoặc báo lỗi</span>
+        </span>
+        <input
+          type="checkbox"
+          role="switch"
+          checked={shown}
+          onChange={() => setSupportHidden(shown)}
+          className="size-5 flex-none accent-[var(--color-pos)]"
+        />
+      </label>
+      <p className="m-0 text-xs text-muted">Lưu trên máy này. Ẩn xong vẫn có thể bật lại tại đây.</p>
     </Card>
   );
 }
@@ -154,6 +184,7 @@ export function SettingsPanel({ initial }: { initial: ThemeChoice }) {
         {error && <p role="alert" className="m-0 text-neg">{error}</p>}
       </Card>
       <MenuLayout />
+      <SupportToggle />
     </div>
   );
 }

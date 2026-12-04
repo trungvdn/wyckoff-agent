@@ -1,4 +1,4 @@
-// Bố cục menu từ 1280px (lựa chọn của người dùng, lưu ở localStorage của máy này; chưa chọn thì mặc định thu gọn):
+// Bố cục menu từ 1280px (lựa chọn của người dùng, lưu ở localStorage của máy này; chưa chọn thì mặc định hàng trên cùng):
 // - "expanded": dock nổi bên trái rộng w-60;
 // - "collapsed": dock bên trái chỉ còn icon (w-16);
 // - "top": menu thành hàng trên cùng (logo, tìm nhanh, tài khoản; hàng dưới là các mục), nội dung rộng hết màn hình.
@@ -6,7 +6,7 @@
 // bị nháy. CSS dùng biến thể `dock-collapsed:`, `menu-side:`, `menu-top:` khai báo ở globals.css. Dưới 1280px menu luôn ở
 // trên cùng, lựa chọn này không đổi gì.
 export const DOCK_KEY = "wyckoff_dock";
-export const DOCK_SCRIPT = `(function(){var v="collapsed";try{var s=localStorage.getItem("${DOCK_KEY}");if(s==="expanded"||s==="top")v=s}catch(e){}document.documentElement.setAttribute("data-dock",v)})();`;
+export const DOCK_SCRIPT = `(function(){var v="top";try{var s=localStorage.getItem("${DOCK_KEY}");if(s==="expanded"||s==="collapsed"||s==="top")v=s}catch(e){}document.documentElement.setAttribute("data-dock",v)})();`;
 
 const DOCK_EVENT = "wyckoff:dock";
 
@@ -20,7 +20,7 @@ export function getDockMode(): DockMode {
 export function setDockMode(mode: DockMode) {
   document.documentElement.setAttribute("data-dock", mode);
   try {
-    localStorage.setItem(DOCK_KEY, mode);   // lưu cả "expanded": không có khóa nghĩa là chưa chọn, mặc định thu gọn
+    localStorage.setItem(DOCK_KEY, mode);   // không có khóa nghĩa là chưa chọn: DOCK_SCRIPT dùng mặc định hàng trên cùng
   } catch {
     // Trình duyệt chặn localStorage: chỉ giữ trong phiên này
   }
