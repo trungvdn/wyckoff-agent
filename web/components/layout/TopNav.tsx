@@ -60,7 +60,8 @@ function BarItem({ item }: { item: NavItem }) {
   return (
     <Link href={item.href} aria-current={item.active ? "page" : undefined} className={itemClass(item)}>
       <ItemBody item={item} />
-      {note && <span className="sr-only">({note})</span>}
+      {/* Tên trợ năng như menu cũ: "Lọc cổ phiếu (cần gói dịch vụ)" */}
+      {note && <span className="sr-only">({item.status === "plan" ? "cần gói dịch vụ" : note})</span>}
       {note && <HoverTip>{item.label} · <span className={item.status === "plan" ? "text-muted" : "text-soon"}>{note}</span></HoverTip>}
     </Link>
   );
@@ -162,6 +163,8 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
       {/* Menu con xổ dưới mục (kiểu mega menu IBKR): nằm ngoài <ul> vì hàng mục cắt phần tràn */}
       {drop.open && dropItem?.sub && (
         <div
+          role="group"
+          aria-label={dropItem.sub.label}
           onMouseEnter={drop.keep}
           className="absolute top-full z-50 flex min-w-56 flex-col border border-t-2 border-line-strong border-t-pos bg-surface py-2 shadow-2xl shadow-black/40 transition duration-150 starting:-translate-y-1 starting:opacity-0"
           style={{ left: drop.open.x }}
@@ -309,7 +312,7 @@ function PanelItem({ item, large = false }: { item: NavItem; large?: boolean }) 
       <Icon size={large ? 18 : ICON_SIZE} aria-hidden="true" className="flex-none" />
       <span className="flex-1">{item.label}</span>
       {note && <span className={cx("text-2xs font-semibold", item.status === "plan" ? "text-faint" : "text-soon")}>{item.status === "plan" ? <LockIcon size={10} /> : note}</span>}
-      {item.status === "plan" && <span className="sr-only">(cần gói)</span>}
+      {item.status === "plan" && <span className="sr-only">(cần gói dịch vụ)</span>}
     </>
   );
   if (item.status === "soon") return <span role="link" aria-disabled="true" tabIndex={0} className={cls}>{body}</span>;
