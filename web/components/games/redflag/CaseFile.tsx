@@ -41,7 +41,7 @@ export function CaseFile({ c, highlight, verdict, hidden }: {
   return (
     <section aria-label={`Hồ sơ #${String(c.no).padStart(2, "0")}`} className="relative flex animate-game-rise flex-col overflow-hidden rounded-xl border border-line bg-linear-to-b from-surface to-sunken">
       {/* Chừa sẵn lề phải cho con dấu (cả trước khi kết luận) để chữ không bị che và không nhảy dòng */}
-      <header className="flex flex-wrap items-start gap-3 border-b border-line py-3 pr-28 pl-3 sm:pr-48 sm:pl-4">
+      <header className="flex flex-wrap items-start gap-3 border-b border-line py-3 pr-32 pl-3 sm:pr-72 sm:pl-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-medal-gold/40 bg-medal-gold/10 text-medal-gold">
           <FolderOpen className="size-5" aria-hidden />
         </span>
