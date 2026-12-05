@@ -1267,6 +1267,62 @@ class PaperStore:
                                    "AND session_date <= ?", (account_id, day.isoformat())).fetchone()[0])
         return Snapshot(cash, {r[0]: int(r[1]) for r in rows if int(r[1])}, active)
 
+    # ------------------------------------------------------------------ giải nhóm: trạng thái tại một phiên (#102)
+
+    def positions_at(self, account_id: int, day: date) -> dict[str, Position]:
+        """Vị thế cuối phiên `day` (số lượng, giá vốn, phiên mua đầu của lần nắm giữ) dựng lại từ lệnh khớp và điều chỉnh
+        quyền tới phiên đó, cùng cách tính của `_balance_fills`. Cho điểm Kỷ luật của giải nhóm, không look-ahead."""
+        with self._connect() as c:
+            fills = [_fill(r) for r in c.execute(
+                "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
+                "FROM paper_fills WHERE account_id = ? AND session_date <= ? ORDER BY id",
+                (account_id, day.isoformat())).fetchall()]
+            rights = c.execute("SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ? AND ex_day <= ?",
+                               (account_id, day.isoformat())).fetchall()
+        out: dict[str, Position] = {}
+        timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
+        timeline += [(r[1], 0, i, (r[0], int(r[2]))) for i, r in enumerate(rights)]
+        for _, kind, _, item in sorted(timeline, key=lambda t: t[:3]):
+            if kind == 0:
+                rp = out.get(item[0])
+                if rp is not None and rp.quantity:
+                    rp.cost_vnd -= item[1]
+                continue
+            f = item
+            p = out.setdefault(f.symbol, Position(f.symbol))
+            if f.side == "buy":
+                if p.quantity == 0:
+                    p.opened = f.session_date
+                p.quantity += f.quantity
+                p.cost_vnd += f.value + f.fee
+            else:
+                cost = round(p.cost_vnd * f.quantity / p.quantity) if p.quantity else 0
+                p.quantity -= f.quantity
+                p.cost_vnd -= cost
+        return {s: p for s, p in out.items() if p.quantity}
+
+    def rules_at(self, account_id: int, day: date) -> list[Rule]:
+        """Quy tắc bán của tài khoản đã tạo tới hết phiên `day` (quy tắc đã xóa không còn)."""
+        end = _iso(datetime.combine(day, time(23, 59, 59), TZ))
+        with self._connect() as c:
+            return [_rule(r) for r in c.execute(f"SELECT {RULE_COLS} FROM paper_rules WHERE account_id = ? AND created <= ? "
+                                                "ORDER BY id", (account_id, end)).fetchall()]
+
+    def sell_sessions(self, account_id: int, day: date) -> set[tuple[str, str]]:
+        """(mã, phiên) có lệnh bán khớp tới phiên `day`."""
+        with self._connect() as c:
+            return {(r[0], r[1]) for r in c.execute(
+                "SELECT DISTINCT symbol, session_date FROM paper_fills WHERE account_id = ? AND side = 'sell' "
+                "AND session_date <= ?", (account_id, day.isoformat())).fetchall()}
+
+    def tagged_orders(self, account_id: int, day: date) -> tuple[int, int]:
+        """(số lệnh có khớp tới phiên `day`, số lệnh trong đó có lý do vào lệnh). Chỉ đếm, không đọc nội dung lý do."""
+        with self._connect() as c:
+            r = c.execute("SELECT COUNT(*), COUNT(o.reason_tag) FROM paper_orders o WHERE o.account_id = ? AND EXISTS "
+                          "(SELECT 1 FROM paper_fills f WHERE f.order_id = o.id AND f.session_date <= ?)",
+                          (account_id, day.isoformat())).fetchone()
+        return int(r[0]), int(r[1])
+
     def contest_pending(self, contest_id: int, through: date) -> int:
         """Số lệnh chờ của tài khoản giải thuộc phiên tới `through` (còn thì chưa xếp hạng phiên đó được)."""
         with self._connect() as c:

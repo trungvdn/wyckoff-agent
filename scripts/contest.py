@@ -10,7 +10,9 @@
 `rank` xếp mọi phiên chưa xếp của các giải chưa kết thúc, tới phiên mới nhất cache đã có giá (theo VNINDEX), dừng ở
 phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
 xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
-Trên VM chạy theo timer `deploy/wyckoff-contest-*` (docs/contests.md#lịch-trên-vm). `remind` gửi lời nhắc lễ qua email
+Trên VM chạy theo timer `deploy/wyckoff-contest-*` (docs/contests.md#lịch-trên-vm). Không có `--code`, `rank` và
+`close` xử lý cả giải nhóm (#102, mã `nhom-...`): xếp hạng kèm Mamola Score, huy hiệu (docs/private-league.md); hết phiên
+cuối thì đóng giải, không có người thắng. `remind` gửi lời nhắc lễ qua email
 (địa chỉ đã xác minh) và Telegram (chat đã liên kết, công tắc bật) cho người bấm Nhắc tôi và người thắng, mỗi người một
 lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ). `narrate` dựng file thuyết minh tiếng Việt cho từng câu
 người dẫn và lời phát biểu đã duyệt vào `data/ceremony/<mã giải>/`; chạy lại sau khi admin duyệt lời phát biểu hay
@@ -85,8 +87,9 @@ def cmd_rank(store, settings, now: datetime, code: str | None, through: date | N
         print("Không có cache/VNINDEX_1D.csv để biết cache đã đồng bộ tới phiên nào.", file=sys.stderr)
         return 1
     synced = index[-1][0]
-    targets = [store.get(code)] if code else [c for c in store.contests() if not c.closed_at]
-    if code and targets[0] is None:
+    targets = [] if code and code.startswith("nhom-") else (
+        [store.get(code)] if code else [c for c in store.contests() if not c.closed_at])
+    if code and targets and targets[0] is None:
         print(f"Không có giải {code}.", file=sys.stderr)
         return 1
     from wyckoff.contest_notices import ranked
@@ -94,6 +97,8 @@ def cmd_rank(store, settings, now: datetime, code: str | None, through: date | N
 
     notes = NotificationStore(store.db)
     status = 0
+    if code is None or code.startswith("nhom-"):
+        status |= rank_leagues(store, settings, closes, synced, now, code, through, dry_run)
     for ct in targets:
         newest = None
         last = min(d for d in (through, synced, ct.end_day, now.date()) if d is not None)
@@ -119,6 +124,66 @@ def cmd_rank(store, settings, now: datetime, code: str | None, through: date | N
     return status
 
 
+def rank_leagues(store, settings, closes, synced: date, now: datetime, code: str | None, through: date | None,
+                 dry_run: bool) -> int:
+    """Xếp hạng giải nhóm (#102): mọi phiên chưa xếp tới phiên mới nhất cache đã có giá, dừng ở phiên còn lệnh chờ."""
+    from dataclasses import replace as dc_replace
+
+    from wyckoff.contests import NotReady
+    from wyckoff.leagues import LeagueNotFound, LeagueStore
+    from wyckoff.paper.calendar import is_trading_day
+    from wyckoff.web.store import AnalysisStore, load_app_config
+
+    leagues = LeagueStore(store)
+    targets = [lg for lg in leagues.due(now) if code is None or lg.code == code]
+    if not targets:
+        if code:
+            print(f"Không có giải nhóm {code} cần xếp.", file=sys.stderr)
+        return 1 if code else 0
+    cfg = load_app_config(settings)
+    cfg = dc_replace(cfg, data=dc_replace(cfg.data, offline=True))     # chỉ đọc cache, không gọi nguồn giá
+    tester = AnalysisStore(settings, cfg, lambda: (None, "job giải nhóm không dùng LLM")).forward_tester()
+    for lg in targets:
+        last = min(d for d in (through, synced, lg.end_day, now.date()) if d is not None)
+        done = set(store.ranked_days(lg.code))
+        days = [d for d in _days(lg.start_day, last) if is_trading_day(d, store.holidays) and d not in done]
+        for d in days:
+            try:
+                table, _ = leagues.rank(lg.code, d, closes, now, synced_through=synced, load_bars=tester.load_bars,
+                                        catalog=tester.catalog, sma_periods=tester.sma_periods, dry_run=dry_run)
+            except (NotReady, LeagueNotFound) as exc:
+                print(f"Giải nhóm {lg.code} phiên {d:%d/%m/%Y}: chưa xếp được, {exc}")
+                break
+            head = table[0] if table else None
+            print(f"Giải nhóm {lg.code} phiên {d:%d/%m/%Y}: {len(table)} người"
+                  + (f", hạng 1 ROI {pct(head['roi_pct'])}" if head else "")
+                  + (f", {head['score']:.2f} điểm".replace(".", ",") if head and head["score"] is not None else "")
+                  + (" (thử, không ghi)" if dry_run else ""))
+            if dry_run:
+                break
+    return 0
+
+
+def close_leagues(store, now: datetime, code: str | None, dry_run: bool) -> int:
+    """Đóng giải nhóm (#102) đã xếp hạng phiên cuối."""
+    from wyckoff.contests import ContestError, NotReady
+    from wyckoff.leagues import LeagueStore
+
+    leagues = LeagueStore(store)
+    status = 0
+    for lg in leagues.due(now):
+        if (code and lg.code != code) or now.date() < lg.end_day:
+            continue
+        try:
+            expired = leagues.close(lg.code, now, dry_run=dry_run)
+        except (ContestError, NotReady) as exc:
+            print(f"Giải nhóm {lg.code}: chưa đóng được, {exc}", file=sys.stderr)
+            status = 1
+            continue
+        print(f"Giải nhóm {lg.code}: {'sẽ đóng (thử, không ghi)' if dry_run else 'đã đóng'}, {expired} lệnh chờ hết hạn")
+    return status
+
+
 def _days(start: date, end: date):
     from datetime import timedelta
     d = start
@@ -131,12 +196,15 @@ def cmd_close(store, db, settings, now: datetime, code: str | None, dry_run: boo
     from wyckoff.contests import ContestError, NotReady, account_issue_from
     from wyckoff.web.auth import Auth
 
+    if code and code.startswith("nhom-"):
+        return close_leagues(store, now, code, dry_run)
+    league_status = close_leagues(store, now, None, dry_run) if code is None else 0
     issue = account_issue_from(Auth(settings.auth_user, settings.auth_password_hash, db))
     targets = [store.get(code)] if code else [c for c in store.contests() if not c.closed_at and now.date() >= c.end_day]
     if not targets or targets[0] is None:
-        print("Không có giải nào cần kết thúc." if not code else f"Không có giải {code}.")
-        return 0 if not code else 1
-    status = 0
+        print("Không có giải tháng nào cần kết thúc." if not code else f"Không có giải {code}.")
+        return league_status if not code else 1
+    status = league_status
     for ct in targets:
         try:
             awards, expired = store.close(ct.code, now, issue, dry_run=dry_run)

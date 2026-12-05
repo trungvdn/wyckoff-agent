@@ -197,7 +197,7 @@ Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành vi�
 | Bước | Nội dung |
 |---|---|
 | 1 | Migration `contests` (cột `kind`, `owner_key`, `invite_code`, `format`, `description`, `settings`), `LeagueStore`; giới hạn tỷ trọng một mã ở OMS (#86 còn nợ). Xong 05/12/2026, xem [Đã làm bước 1](#đã-làm-bước-1) |
-| 2 | Xếp hạng giải nhóm trong `scripts/contest.py rank`: ROI, MDD, Mamola Score, huy hiệu; test tất định và tính lại |
+| 2 | Xếp hạng giải nhóm trong `scripts/contest.py rank`: ROI, MDD, Mamola Score, huy hiệu; test tất định và tính lại. Xong 05/12/2026, xem [Đã làm bước 2](#đã-làm-bước-2) |
 | 3 | API, trang danh sách, tạo giải, sảnh chờ, trang mời |
 | 4 | Trang giải: bảng xếp hạng, bảng tin, cảm xúc; thông báo #101 |
 | 5 | Tổng kết giải, thẻ chia sẻ, công khai danh mục sau giải |
@@ -215,6 +215,19 @@ Ngày 05/12/2026, nhánh `feat/102-giai-nhom`. Chưa có route, giao diện, x�
 - Giới hạn mỗi người (`ContestConfig`): `league_max_joined` 5 giải đang tham gia (cả giải tháng), `league_max_owned` 2 giải tự tạo chưa kết thúc. Bắt đầu sớm nhất phiên giao dịch sau hôm nay, chọn được trong 14 ngày; vào muộn tới hết 25% số phiên (ít nhất 1 phiên).
 - **Tỷ trọng một mã ở OMS:** `PaperStore(max_weight_pct=...)`, dòng kiểm tra `weight` ("Tỷ trọng một mã", `weight_check` ở `wyckoff/paper/rules.py`) cho lệnh mua và sửa lệnh mua. Giá trị mã sau lệnh = (đang giữ + lệnh mua chờ cùng mã + lệnh này) × giá đặt (ATO, ATC: giá tham chiếu); tổng tài sản = tiền mặt + cổ phiếu − dư nợ, mã khác tính theo giá đóng cửa gần nhất nếu store có `prices`, không thì giá vốn (route hiện chưa truyền `prices`, bước 3 nối). Giải tháng và tài khoản Tập luyện không giới hạn.
 - Test: `tests/test_leagues.py` (25 test).
+
+## Đã làm bước 2
+
+Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
+
+- **Migration `contests` bước 7:** `contest_standings` thêm `score`, `score_parts` (JSON ba phần và tổng), `index_roi_pct`, `badges` (JSON); bảng `league_rule_hits` (giải, người, quy tắc, mã, phiên mở vị thế, phiên đạt) ghi lần đầu mỗi quy tắc đạt trong một lần nắm giữ.
+- **`LeagueStore.rank`:** ROI, sụt giảm lớn nhất, số phiên có lệnh lấy từ `ContestStore.compute` (cùng cách tính giải tháng, cùng điều kiện không còn lệnh chờ, cache đã có giá). ROI VN-Index tính từ đóng cửa phiên trước phiên đầu tới phiên đang xếp; thiếu giá thì `NotReady`. Thể thức `score` xếp theo tổng điểm, bằng điểm thì sụt giảm thấp hơn, rồi vào giải trước; thể thức `roi` xếp như giải tháng, `score` để trống. Mỗi phiên một bản, phiên đã xếp không tính lại.
+- **Điểm Kỷ luật:** cuối mỗi phiên, quy tắc bán của tài khoản giải (tạo tới hết phiên đó) chấm trên vị thế dựng lại tới phiên đó (`PaperStore.positions_at`, gồm điều chỉnh quyền) và nến cắt tới phiên đó, nên không look-ahead. Lần đạt bán trong 2 phiên sau (`SELL_WINDOW`, phiên đạt không tính) là bán đúng quy tắc; quá 2 phiên chưa bán là không đúng; còn trong cửa sổ thì chưa tính. Chưa có lần nào chốt kết quả: 10 điểm.
+- **Huy hiệu** (`badges_of`, chỉ ghi nhận): Composite Man hạng 1; Lá chắn thép sụt giảm thấp nhất trong số người có từ 3 phiên có lệnh; Nhà phân tích từ 5 lệnh khớp và 80% có lý do (`PaperStore.tagged_orders` chỉ đếm, không đọc nội dung); Đúng kế hoạch từ 2 lần chốt kết quả và bán đúng cả; Kiên nhẫn ROI dương với ít lệnh khớp nhất. Mỗi huy hiệu một người trừ Nhà phân tích, Đúng kế hoạch; bằng nhau thì người hạng cao hơn.
+- **`LeagueStore.close`:** sau khi đã xếp phiên cuối: lệnh chờ hết hạn, tài khoản giải chỉ còn xem; không có người thắng.
+- **`scripts/contest.py`:** không có `--code` thì `rank`, `close` xử lý cả giải nhóm (`--code nhom-...` cho một giải). Quy tắc chấm bằng nến của `AnalysisStore.forward_tester` (chỉ đọc cache). Chưa gửi thông báo xếp hạng cho giải nhóm (bước 4). Chạy thử `rank --dry-run`, `close --dry-run` ngày 05/12/2026 trên database máy phát triển: các giải tháng in như trước, chưa có giải nhóm.
+- `LeagueStore.standings` trả cả tài khoản đăng nhập, chỉ dùng cho job; bước 3 lọc trước khi trả cho thành viên.
+- Test: `tests/test_leagues.py` thêm 6 test (31 test).
 
 ## Quyết định
 

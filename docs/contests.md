@@ -225,6 +225,7 @@ python scripts/contest.py narrate --code 2026-12 --dry-run   # câu thuyết min
 - `rank` chạy sau khi đồng bộ giá và sau `scripts/paper_match.py` (khớp lệnh, điều chỉnh quyền). Gặp phiên còn lệnh chờ thì dừng, lần chạy sau thử lại. Phiên đã xếp không tính lại. `--dry-run` chỉ tính phiên đầu tiên chưa xếp, vì phiên sau cần đỉnh và sụt giảm đã lưu của phiên trước.
 - `close`: lệnh chờ còn lại hết hạn (`contest_end`), tài khoản giải chỉ còn xem, người thắng ghi vào `contest_prizes`. Gói chưa được cộng, chờ trang quản trị ở bước 7. Điều kiện tài khoản: có trong bảng `accounts`, không phải admin, đã xác minh email, không bị khóa.
 - Chạy thử ngày 24/11/2026 trên database máy phát triển: `create --month 2026-12 --dry-run` in "Giải tháng 12/2026 (2026-12) sẽ tạo (thử, không ghi): đăng ký từ 24/11/2026, phiên 01/12/2026 – 31/12/2026".
+- Giải nhóm (#102): không có `--code` thì `rank`, `close` xử lý cả giải nhóm (`--code nhom-...` cho một giải), kèm Mamola Score và huy hiệu; đóng giải không có người thắng ([chi tiết](private-league.md#đã-làm-bước-2)).
 - `remind`: xem [Lịch lễ](#lịch-lễ).
 - Lịch trên VM: xem [Lịch trên VM](#lịch-trên-vm).
 

@@ -127,6 +127,20 @@ MIGRATIONS = [
              "ALTER TABLE contests ADD COLUMN IF NOT EXISTS settings TEXT",
              "CREATE UNIQUE INDEX IF NOT EXISTS contests_invite_code ON contests (invite_code)",
              "CREATE INDEX IF NOT EXISTS contests_kind ON contests (kind, owner_key)"),
+    sql_step(7, "giải nhóm: Mamola Score, huy hiệu theo phiên, lần quy tắc bán đạt (#102 bước 2)",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score_parts TEXT",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS index_roi_pct DOUBLE PRECISION",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS badges TEXT",
+             """CREATE TABLE IF NOT EXISTS league_rule_hits (
+                 contest_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 rule_id BIGINT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 opened TEXT NOT NULL,
+                 met_day TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (contest_id, user_key, rule_id, opened))"""),
 ]
 MONTHLY, LEAGUE = "monthly", "league"   # `contests.kind`
 
@@ -633,7 +647,7 @@ class ContestStore:
     # ------------------------------------------------------------------ xếp hạng
 
     def ranked_days(self, code: str) -> list[date]:
-        ct = self._require(code)
+        ct = self._require(code, any_kind=True)
         with self._connect() as c:
             rows = c.execute("SELECT DISTINCT day FROM contest_standings WHERE contest_id = ? ORDER BY day",
                              (ct.id,)).fetchall()
@@ -653,8 +667,9 @@ class ContestStore:
         return [_standing(r) for r in rows]
 
     def compute(self, code: str, day: date, closes: CloseSource, *, synced_through: date) -> list[Row]:
-        """Tính dòng xếp hạng của phiên `day` (chưa ghi). `synced_through`: phiên mới nhất cache đã có giá."""
-        ct = self._require(code)
+        """Tính dòng xếp hạng của phiên `day` (chưa ghi). `synced_through`: phiên mới nhất cache đã có giá. Dùng chung cho
+        giải nhóm (#102, `LeagueStore.rank`)."""
+        ct = self._require(code, any_kind=True)
         if not (ct.start_day <= day <= ct.end_day) or not is_trading_day(day, self.holidays):
             raise ContestError(f"{day:%d/%m/%Y} không phải phiên của {ct.name}.")
         if synced_through < day:

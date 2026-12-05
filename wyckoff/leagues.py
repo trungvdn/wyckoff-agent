@@ -6,7 +6,10 @@
   Trang mời (`preview`) chỉ có thông tin công khai trong nhóm: tên, chủ giải, số thành viên, thời gian, luật.
 - Luật khóa lúc phiên đầu bắt đầu. Trước đó chủ giải sửa được (`update`), `settings.version` tăng, thành viên đồng ý
   lại (`contest_entries.rules_version`).
-- Xếp hạng, Mamola Score, huy hiệu ở bước 2; API, giao diện ở bước 3.
+- Bước 2: xếp hạng sau phiên (`rank`): ROI, sụt giảm lớn nhất như giải tháng (`ContestStore.compute`), Mamola Score
+  (thể thức `score`), huy hiệu; mỗi phiên một bản trong `contest_standings`, không sửa bản cũ. Điểm Kỷ luật dựa trên
+  lần quy tắc bán của chính người chơi đạt (`league_rule_hits`), chấm theo chuỗi giá tới phiên đó, không look-ahead.
+- API, giao diện ở bước 3.
 """
 from __future__ import annotations
 
@@ -15,10 +18,11 @@ import re
 import secrets
 from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, time
-from typing import Any, Iterable
+from typing import Any, Callable, Iterable
 
-from wyckoff.contests import (C_COLS, LEAGUE, Contest, ContestConfig, ContestError, ContestStore, _contest, _iso,
-                              _plain, session_days, sessions_between)
+from wyckoff.contests import (C_COLS, LEAGUE, Contest, ContestConfig, ContestError, ContestStore, NotReady, Row,
+                              _contest, _iso, _plain, order_rows, session_days, sessions_between, top_pct)
+from wyckoff.paper.quotes import CloseSource
 from wyckoff.paper.calendar import TZ, add_trading_days, is_trading_day, next_trading_day, previous_trading_day
 
 # Mã mời: 6 ký tự, bỏ chữ dễ nhầm (0/O, 1/I/L); hiện kèm tiền tố "MML-". 31^6 ≈ 887 triệu mã.
@@ -36,6 +40,16 @@ START_WITHIN_DAYS = 14                                # ngày bắt đầu chọ
 LATE_JOIN_SHARE = 0.25                                # vào muộn tới hết 25% số phiên
 SESSION_CLOSE = time(15, 0)
 KICKED = "Chủ giải mời ra"
+INDEX = "VNINDEX"
+SCORE_WEIGHTS = {"return": 50, "risk": 30, "discipline": 20}
+DISCIPLINE_NEUTRAL = 10.0          # chưa có lần quy tắc nào đạt (hoặc chưa đặt quy tắc): điểm trung tính
+SELL_WINDOW = 2                     # quy tắc đạt ở phiên d: bán trong phiên d+1 .. d+2 là bán đúng quy tắc
+BADGES = {"composite_man": "Composite Man", "steel_shield": "Lá chắn thép", "analyst": "Nhà phân tích",
+          "on_plan": "Đúng kế hoạch", "patient": "Kiên nhẫn"}
+SHIELD_MIN_SESSIONS = 3
+ANALYST_MIN_ORDERS, ANALYST_SHARE = 5, 0.8
+ON_PLAN_MIN_HITS = 2
+BarsLoader = Callable[[str, str], list[dict[str, Any]]]   # (mã, phiên mua) -> nến ngày có chỉ báo, như ForwardTester
 
 
 class LeagueNotFound(ContestError):
@@ -111,6 +125,75 @@ def last_done_session(now: datetime, holidays: Iterable[date] = ()) -> date:
     if is_trading_day(today, holidays) and local.time() >= SESSION_CLOSE:
         return today
     return previous_trading_day(today, holidays)
+
+
+def _clamp01(x: float) -> float:
+    return max(0.0, min(1.0, x))
+
+
+def score_parts(roi_pct: float, index_roi_pct: float, mdd_pct: float, followed: int, resolved: int,
+                st: LeagueSettings) -> dict[str, float]:
+    """Mamola Score (thang 100, docs/private-league.md#mamola-score), mỗi phần làm tròn 2 chữ số:
+
+    - Hiệu suất 50: `50 × clamp(0,5 + (ROI − ROI VN-Index) / return_span_pct)`; bằng VN-Index 25, hơn nửa khoảng (10
+      điểm % với khoảng 20) được 50.
+    - Rủi ro 30: `30 × clamp(1 − MDD / mdd_span_pct)`.
+    - Kỷ luật 20: tỷ lệ lần quy tắc bán tự đặt đạt mà đã bán trong `SELL_WINDOW` phiên; chưa có lần nào: 10.
+
+    >>> score_parts(5.0, 2.0, 4.0, 1, 2, LeagueSettings())
+    {'return': 32.5, 'risk': 24.0, 'discipline': 10.0, 'total': 66.5}
+    """
+    ret = SCORE_WEIGHTS["return"] * _clamp01(0.5 + (roi_pct - index_roi_pct) / st.return_span_pct)
+    risk = SCORE_WEIGHTS["risk"] * _clamp01(1 - mdd_pct / st.mdd_span_pct)
+    disc = DISCIPLINE_NEUTRAL if resolved == 0 else SCORE_WEIGHTS["discipline"] * followed / resolved
+    parts = {"return": round(ret, 2), "risk": round(risk, 2), "discipline": round(disc, 2)}
+    return {**parts, "total": round(sum(parts.values()), 2)}
+
+
+def index_roi(series: list[tuple[date, float]], start: date, day: date) -> float | None:
+    """% thay đổi của VN-Index từ đóng cửa phiên trước phiên đầu tới đóng cửa phiên `day`; thiếu giá thì None."""
+    base = next((k for d, k in reversed(series) if d < start), None)
+    last = next((k for d, k in reversed(series) if d <= day), None)
+    if not base or last is None:
+        return None
+    return round((last - base) / base * 100, 4)
+
+
+def discipline(hits: Iterable[tuple[str, str]], sells: set[tuple[str, str]], day: date,
+               holidays: Iterable[date] = ()) -> tuple[int, int]:
+    """(lần bán đúng quy tắc, lần đã chốt kết quả) tới phiên `day`. `hits`: (mã, phiên quy tắc đạt); `sells`: (mã, phiên
+    có lệnh bán khớp). Một lần chốt kết quả khi đã bán trong cửa sổ, hoặc cửa sổ đã qua."""
+    hs = frozenset(holidays)
+    followed = resolved = 0
+    for sym, met in hits:
+        met_day = date.fromisoformat(met)
+        end = add_trading_days(met_day, SELL_WINDOW, hs)
+        sold = any(s == sym and met < d <= end.isoformat() and d <= day.isoformat() for s, d in sells)
+        if sold or end <= day:
+            resolved += 1
+            followed += sold
+    return followed, resolved
+
+
+def badges_of(rows: list[dict[str, Any]]) -> dict[str, list[str]]:
+    """Huy hiệu của phiên (chỉ ghi nhận, không cộng điểm). `rows` theo hạng, mỗi dòng có `user_key`, `rank`,
+    `max_drawdown_pct`, `active_sessions`, `orders`, `tagged`, `roi_pct`, `followed`, `resolved`."""
+    out: dict[str, list[str]] = {r["user_key"]: [] for r in rows}
+    if not rows:
+        return out
+    out[rows[0]["user_key"]].append("composite_man")
+    shield = [r for r in rows if r["active_sessions"] >= SHIELD_MIN_SESSIONS]
+    if shield:
+        out[min(shield, key=lambda r: (r["max_drawdown_pct"], r["rank"]))["user_key"]].append("steel_shield")
+    for r in rows:
+        if r["orders"] >= ANALYST_MIN_ORDERS and r["tagged"] >= ANALYST_SHARE * r["orders"]:
+            out[r["user_key"]].append("analyst")
+        if r["resolved"] >= ON_PLAN_MIN_HITS and r["followed"] == r["resolved"]:
+            out[r["user_key"]].append("on_plan")
+    patient = [r for r in rows if r["roi_pct"] > 0 and r["orders"] >= 1]
+    if patient:
+        out[min(patient, key=lambda r: (r["orders"], r["rank"]))["user_key"]].append("patient")
+    return out
 
 
 class LeagueStore:
@@ -473,6 +556,157 @@ class LeagueStore:
         with self.contests._connect(write=True) as c:
             c.execute("UPDATE contests SET end_day = ? WHERE id = ?", (last.isoformat(), lg.id))
         return last
+
+
+    # ------------------------------------------------------------------ xếp hạng (bước 2)
+
+    def due(self, now: datetime) -> list[Contest]:
+        """Giải nhóm chưa đóng đã tới phiên đầu, cho job xếp hạng và đóng giải."""
+        today = now.astimezone(TZ).date().isoformat()
+        with self.contests._connect() as c:
+            rows = c.execute(f"SELECT {C_COLS} FROM contests WHERE kind = ? AND closed_at IS NULL AND start_day <= ? "
+                             "ORDER BY start_day, id", (LEAGUE, today)).fetchall()
+        return [_contest(r) for r in rows]
+
+    def standings(self, code: str, day: date | None = None) -> list[dict[str, Any]]:
+        """Bảng đã lưu của phiên `day` (mặc định phiên mới nhất), theo hạng, kèm tài khoản đăng nhập: chỉ cho job và
+        lớp API (bước 3 lọc trước khi trả cho thành viên)."""
+        lg = self._by("code", code)
+        if lg is None:
+            raise LeagueNotFound()
+        with self.contests._connect() as c:
+            if day is None:
+                r = c.execute("SELECT MAX(day) FROM contest_standings WHERE contest_id = ?", (lg.id,)).fetchone()
+                if r[0] is None:
+                    return []
+                day = date.fromisoformat(r[0])
+            rows = c.execute(f"SELECT {LEAGUE_S_COLS} FROM contest_standings WHERE contest_id = ? AND day = ? "
+                             "ORDER BY rank", (lg.id, day.isoformat())).fetchall()
+        return [_league_standing(r) for r in rows]
+
+    def _rule_hits(self, lg: Contest, user: str, account_id: int, day: date, load_bars: BarsLoader,
+                   catalog: list[dict[str, Any]], sma_periods: tuple[int, int]) -> list[tuple[int, str, str]]:
+        """(quy tắc, mã, phiên mở vị thế) của các quy tắc bán đang đạt cuối phiên `day`: vị thế, quy tắc tới phiên đó, nến
+        cắt tới phiên đó. Mã không tải được nến thì bỏ qua."""
+        from wyckoff.paper.exits import rule_rows   # tránh nạp forward_test khi chỉ tạo giải
+
+        papers = self.contests.papers
+        rules = papers.rules_at(account_id, day)
+        if not rules:
+            return []
+        positions = papers.positions_at(account_id, day)
+        out = []
+        by_symbol: dict[str, list[Any]] = {}
+        for r in rules:
+            by_symbol.setdefault(r.symbol, []).append(r)
+        for sym, mine in sorted(by_symbol.items()):
+            pos = positions.get(sym)
+            if pos is None or pos.opened is None:
+                continue
+            try:
+                bars = [b for b in load_bars(sym, pos.opened) if b["t"][:10] <= day.isoformat()]
+            except Exception:  # noqa: BLE001 - một mã lỗi không làm hỏng cả bảng
+                continue
+            res = rule_rows(pos, mine, bars, catalog, sma_periods)
+            if res.get("as_of") != day.isoformat():
+                continue
+            out += [(r.id, sym, pos.opened) for row, r in zip(res["rules"], mine) if row["met"]]
+        return out
+
+    def rank(self, code: str, day: date, closes: CloseSource, now: datetime, *, synced_through: date,
+             load_bars: BarsLoader, catalog: list[dict[str, Any]], sma_periods: tuple[int, int],
+             dry_run: bool = False) -> tuple[list[dict[str, Any]], bool]:
+        """Xếp hạng phiên `day` và lưu (cùng điều kiện của giải tháng: không còn lệnh chờ, cache đã có giá). Trả (bảng,
+        có ghi mới không); phiên đã xếp thì trả bản đã lưu, không tính lại."""
+        lg = self._by("code", code)
+        if lg is None:
+            raise LeagueNotFound()
+        if day in self.contests.ranked_days(code):
+            return self.standings(code, day), False
+        rows = self.contests.compute(code, day, closes, synced_through=synced_through)
+        st = self.settings(lg)
+        idx = index_roi(closes(INDEX), lg.start_day, day)
+        if idx is None:
+            raise NotReady(f"Không có giá VN-Index quanh phiên {day:%d/%m/%Y}.")
+        accounts = {e.user_key: e.account_id for e in self.contests.entries(lg)}
+        papers = self.contests.papers
+        with self.contests._connect() as c:
+            seen = {(r[0], int(r[1]), r[2]) for r in c.execute(
+                "SELECT user_key, rule_id, opened FROM league_rule_hits WHERE contest_id = ?", (lg.id,)).fetchall()}
+        new_hits = []
+        info: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            aid = accounts[r.user_key]
+            for rule_id, sym, opened in self._rule_hits(lg, r.user_key, aid, day, load_bars, catalog, sma_periods):
+                if (r.user_key, rule_id, opened) not in seen:
+                    seen.add((r.user_key, rule_id, opened))
+                    new_hits.append((lg.id, r.user_key, rule_id, sym, opened, day.isoformat(), _iso(now)))
+            with self.contests._connect() as c:
+                mine = [(x[0], x[1]) for x in c.execute(
+                    "SELECT symbol, met_day FROM league_rule_hits WHERE contest_id = ? AND user_key = ? AND met_day <= ?",
+                    (lg.id, r.user_key, day.isoformat())).fetchall()]
+            mine += [(h[3], h[5]) for h in new_hits if h[1] == r.user_key]
+            followed, resolved = discipline(mine, papers.sell_sessions(aid, day), day, self.holidays)
+            orders, tagged = papers.tagged_orders(aid, day)
+            info[r.user_key] = {"followed": followed, "resolved": resolved, "orders": orders, "tagged": tagged,
+                                "parts": score_parts(r.roi_pct, idx, r.max_drawdown_pct, followed, resolved, st)}
+        ordered: list[Row] = (sorted(rows, key=lambda r: (-info[r.user_key]["parts"]["total"], r.max_drawdown_pct,
+                                                          r.joined_at, r.user_key))
+                              if lg.format == "score" else order_rows(rows))
+        n = len(ordered)
+        table = [{"user_key": r.user_key, "rank": i, "roi_pct": r.roi_pct, "max_drawdown_pct": r.max_drawdown_pct,
+                  "active_sessions": r.active_sessions, "top_pct": top_pct(i, n), "entrants": n, "total_vnd": r.total_vnd,
+                  "score": info[r.user_key]["parts"]["total"] if lg.format == "score" else None,
+                  "score_parts": info[r.user_key]["parts"] if lg.format == "score" else None, "index_roi_pct": idx,
+                  **{k: info[r.user_key][k] for k in ("orders", "tagged", "followed", "resolved")}}
+                 for i, r in enumerate(ordered, start=1)]
+        marks = badges_of(table)
+        for t in table:
+            t["badges"] = marks[t["user_key"]]
+        if not dry_run and table:
+            by_user = {r.user_key: r for r in ordered}
+            with self.contests._connect(write=True) as c:
+                c.executemany("INSERT INTO league_rule_hits (contest_id, user_key, rule_id, symbol, opened, met_day, "
+                              "created) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING", new_hits)
+                c.executemany(
+                    "INSERT INTO contest_standings (contest_id, day, user_key, total_vnd, roi_pct, peak_vnd, "
+                    "max_drawdown_pct, active_sessions, rank, top_pct, entrants, created, score, score_parts, "
+                    "index_roi_pct, badges) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                    [(lg.id, day.isoformat(), t["user_key"], t["total_vnd"], t["roi_pct"], by_user[t["user_key"]].peak_vnd,
+                      t["max_drawdown_pct"], t["active_sessions"], t["rank"], t["top_pct"], n, _iso(now), t["score"],
+                      json.dumps(t["score_parts"]) if t["score_parts"] else None, idx, json.dumps(t["badges"]))
+                     for t in table])
+        return table, bool(table) and not dry_run
+
+    def close(self, code: str, now: datetime, *, dry_run: bool = False) -> int:
+        """Đóng giải nhóm sau khi đã xếp hạng phiên cuối: lệnh chờ hết hạn, tài khoản giải chỉ còn xem. Trả số lệnh hết
+        hạn. Không có người thắng hay giải thưởng."""
+        lg = self._by("code", code)
+        if lg is None:
+            raise LeagueNotFound()
+        if lg.closed_at:
+            return 0
+        if now.astimezone(TZ).date() < lg.end_day:
+            raise ContestError(f"{lg.name} chưa tới phiên cuối.")
+        if lg.end_day not in self.contests.ranked_days(code):
+            raise NotReady(f"Chưa xếp hạng phiên cuối {lg.end_day:%d/%m/%Y}.")
+        if dry_run:
+            return 0
+        expired = self.contests.papers.close_contest(lg.id, now)
+        with self.contests._connect(write=True) as c:
+            c.execute("UPDATE contests SET closed_at = ? WHERE id = ? AND closed_at IS NULL", (_iso(now), lg.id))
+        return expired
+
+
+LEAGUE_S_COLS = ("user_key, rank, roi_pct, max_drawdown_pct, active_sessions, top_pct, entrants, total_vnd, score, "
+                 "score_parts, index_roi_pct, badges")
+
+
+def _league_standing(r: Any) -> dict[str, Any]:
+    return {"user_key": r[0], "rank": int(r[1]), "roi_pct": float(r[2]), "max_drawdown_pct": float(r[3]),
+            "active_sessions": int(r[4]), "top_pct": int(r[5]), "entrants": int(r[6]), "total_vnd": int(r[7]),
+            "score": float(r[8]) if r[8] is not None else None, "score_parts": json.loads(r[9]) if r[9] else None,
+            "index_roi_pct": float(r[10]) if r[10] is not None else None, "badges": json.loads(r[11]) if r[11] else []}
 
 
 def league_days(lg: Contest, holidays: Iterable[date] = ()) -> list[date]:
