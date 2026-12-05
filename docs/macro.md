@@ -57,7 +57,7 @@ Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/1
 |---|---|
 | Tóm tắt kỳ này | 4 ý do LLM viết từ số của các thẻ mặc định (Lãi suất & Thanh khoản, Tiền tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện sắp tới), mỗi ý nêu 1–2 con số đắt giá rồi giải thích ý nghĩa bằng lời đời thường, kèm nhãn Tích cực, Thận trọng, Ổn định hoặc Sự kiện. Mọi con số đã kiểm tra; không dùng được LLM thì hiện bản theo mẫu. Chưa có bản nào thì không hiện khối (xem [Tóm tắt kỳ này](#tóm-tắt-kỳ-này)) |
 | Thẻ chỉ số | Giá trị, kỳ số liệu, thay đổi so với kỳ trước, đường diễn biến 24 kỳ, một dòng mô tả do code tính ("Tăng 4 tháng liên tiếp", "Cao nhất 3 tháng"), nguồn. Bấm thẻ để chọn chỉ số cho biểu đồ |
-| Bố cục thẻ | Mỗi tab mặc định 8 thẻ (4 × 2 trên màn hình rộng). Nút **Tùy chỉnh**: thêm thẻ từ danh mục của tab, bỏ thẻ (giữ ít nhất một), đổi chỗ bằng ← →, **Khôi phục mặc định**; quá 8 thẻ thì lưới xuống hàng mới. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
+| Bố cục thẻ | Việt Nam mặc định 10 chỉ số (từ 05/12/2026, thêm PMI sản xuất và Nhập khẩu), Thế giới 8. Ở tab con Chỉ số, danh sách bên trái và khung biểu đồ bên phải cao bằng nhau, 10 dòng vừa một màn hình 1440 × 900. Nút **Tùy chỉnh** ở đầu danh sách: thêm chỉ số từ danh mục của tab, bỏ (giữ ít nhất một), đổi chỗ bằng ↑ ↓, **Khôi phục mặc định**. Lưu theo tài khoản ngay sau mỗi thao tác (xem [Bố cục thẻ](#bố-cục-thẻ)) |
 | Biểu đồ | Chỉ số đang chọn. Khoảng thời gian: 12 tháng, 3 năm, 5 năm, 10 năm hoặc Từ tháng – Đến tháng. Cách xem: **Theo tháng** (đường) hoặc **Theo năm** (cột, gộp theo `year_agg` của chỉ số; năm chưa đủ kỳ trong khoảng tô màu nhạt, giá trị hiện khi rê chuột; GDP theo năm là cột quy mô tỷ USD ở trục trái cùng đường % ở trục phải, xem [Quy mô GDP](#quy-mô-gdp-tỷ-usd)) |
 | Bốn ô số | Trong khoảng đã chọn: kỳ cuối, cao nhất, thấp nhất (kèm kỳ), thay đổi từ đầu đến cuối khoảng. Theo năm chỉ tính năm đủ kỳ |
 | Lịch công bố | Sắp công bố trong 60 ngày tới (ngày chính thức hoặc ước tính theo lịch quen thuộc của cơ quan công bố) và số vừa công bố trong 30 ngày qua; không có số dự báo (xem [Lịch công bố](#lịch-công-bố)) |
@@ -245,7 +245,7 @@ Thử thêm sau bước 3, cho ba thẻ còn thiếu so với mockup. Trang củ
 
 ### PMI
 
-Thẻ "PMI sản xuất" (`vn_pmi`, điểm, theo tháng) là thẻ thêm được ở tab Việt Nam, không nằm trong 8 thẻ mặc định. Mô tả thẻ ghi mốc 50 (trên 50 là điều kiện kinh doanh cải thiện so với tháng trước), không gắn tốt xấu.
+Thẻ "PMI sản xuất" (`vn_pmi`, điểm, theo tháng) nằm trong 10 thẻ mặc định của tab Việt Nam từ 05/12/2026 (trước đó là thẻ thêm được), cạnh GDP. Mô tả thẻ ghi mốc 50 (trên 50 là điều kiện kinh doanh cải thiện so với tháng trước), không gắn tốt xấu.
 
 - **Bản quyền:** số liệu thuộc S&P Global. Chủ hệ thống quyết định hiển thị trước và sẽ xin đồng ý bằng văn bản ở giai đoạn 3; chưa có văn bản thì đây là rủi ro đã biết. Không hiện thẻ trong tin Telegram, email hay payload LLM.
 - **Không lấy tự động được:** `pmi.spglobal.com` (trang danh sách và file PDF bản tin) trả 403 từ CloudFront cho mọi yêu cầu không phải trình duyệt (thử ngày 20/11/2026 bằng curl với nhiều User-Agent). Đây là chặn truy cập tự động, không tìm cách vượt.
@@ -327,7 +327,7 @@ Lần chạy thử đầu với `max_tokens` 1.500: bản Thế giới đạt ki
 Thẻ "Lãi suất huy động 12 tháng" (`vn_deposit_12m`, 29/11/2026): bình quân lãi suất tiền gửi VND kỳ hạn 12 tháng niêm yết tại quầy của Vietcombank, BIDV, VietinBank, Agribank, %/năm, mỗi tháng một số. Thuộc nhóm Lãi suất & Thanh khoản của Tóm tắt kỳ này.
 
 - **Nhập tay:** chưa có nguồn tự động ổn định (các bài báo tổng hợp lệch nhau, có bài lẫn chứng chỉ tiền gửi). Mỗi tháng nhập một số: `python scripts/sync_macro.py --manual vn_deposit_12m 2026-10 4,7 --published 2026-11-03`. Số là trung bình cộng bốn ngân hàng, lấy từ biểu lãi suất trên website của từng ngân hàng, ghi cùng ngày xem biểu làm ngày công bố.
-- **Trên trang:** có trong danh mục thẻ thêm được (Tùy chỉnh), chưa nằm trong 8 thẻ mặc định vì chưa có số lịch sử. Có số của vài tháng thì thêm vào `DEFAULTS` ở `wyckoff/macro_view.py` và Tóm tắt kỳ này sẽ tự dùng.
+- **Trên trang:** có trong danh mục thẻ thêm được (Tùy chỉnh), chưa nằm trong thẻ mặc định vì chưa có số lịch sử. Có số của vài tháng thì thêm vào `DEFAULTS` ở `wyckoff/macro_view.py` và Tóm tắt kỳ này sẽ tự dùng.
 - Nguồn hiển thị: "Biểu lãi suất ngân hàng".
 
 ## Các bước

@@ -1,4 +1,4 @@
-"""Tùy chỉnh thẻ trang Thế giới (#83): thêm thẻ thứ 9 xuống hàng mới, đổi chỗ, bỏ thẻ, giữ sau khi tải lại, khôi phục."""
+"""Tùy chỉnh thẻ trang Thế giới (#83), sửa ngay trong danh sách: thêm chỉ số thứ 9 vào cuối, đổi chỗ, bỏ thẻ, giữ sau khi tải lại, khôi phục."""
 from __future__ import annotations
 
 import pytest
@@ -24,18 +24,18 @@ def _saved(page: Page):
 
 
 def test_them_doi_cho_bo_va_khoi_phuc_the(page: Page, macro_data) -> None:
-    page.goto("/thi-truong/the-gioi")
+    page.goto("/thi-truong/the-gioi?muc=chi-so")                       # Tùy chỉnh nằm ở tab con Chỉ số
     page.get_by_role("button", name="Tùy chỉnh").click()
     expect(page.get_by_role("group", name="Sửa thẻ Lãi suất Fed")).to_be_visible()
     expect(page.locator("[role=group][aria-label^='Sửa thẻ ']")).to_have_count(8)
     try:
-        page.get_by_role("button", name="Thêm thẻ").click()
+        page.get_by_role("button", name="Thêm chỉ số").click()
         with _saved(page):
             page.get_by_role("group", name="Chọn chỉ số để thêm").get_by_role("button", name="VIX").click()
         groups = page.locator("[role=group][aria-label^='Sửa thẻ ']")
         expect(groups).to_have_count(9)
         expect(groups.nth(8)).to_have_attribute("aria-label", "Sửa thẻ VIX")
-        # 4 cột trên màn hình rộng: thẻ thứ 9 nằm ở hàng mới, ngay dưới thẻ đầu
+        # sửa ngay trong danh sách một cột: chỉ số thứ 9 nằm cuối danh sách, thẳng hàng với dòng đầu
         first, ninth = groups.nth(0).bounding_box(), groups.nth(8).bounding_box()
         assert ninth["y"] > first["y"] + first["height"] and abs(ninth["x"] - first["x"]) < 2
 

@@ -23,7 +23,9 @@ const yearSlots = <T,>(points: MacroPoint[], bar: (p: MacroPoint) => T): (T | { 
     { time: `${p.period}-12-31` as Time },
   ]);
 
-export function MacroChart({ data: s, className }: { data: MacroSeries; className?: string }) {
+/** `fill`: biểu đồ giãn hết chiều cao còn lại của khung cha (tối thiểu 280px), để khung biểu đồ cao bằng danh sách chỉ số
+ *  bên cạnh; không có thì cao cố định 300 / 380px. */
+export function MacroChart({ data: s, className, fill }: { data: MacroSeries; className?: string; fill?: boolean }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<number | null>(null);
   const theme = useTheme();
@@ -111,7 +113,7 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
     : `Biểu đồ ${s.name}: chưa có số trong khoảng đã chọn.`;
 
   return (
-    <div className={cx("flex flex-col gap-2", className)}>
+    <div className={cx("flex flex-col gap-2", fill && "min-h-0 flex-1", className)}>
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 text-xs text-muted">
         {p ? (
           <span className="font-mono text-[13px] text-fg tabular-nums">
@@ -124,9 +126,11 @@ export function MacroChart({ data: s, className }: { data: MacroSeries; classNam
         <span>{bar ? `Trục trái: ${macroAxisUnit(bar.unit)} · trục phải: ${macroAxisUnit(s.unit)}` : `Đơn vị trục: ${macroAxisUnit(s.unit)}`}</span>
       </div>
       {s.points.length ? (
-        <div ref={boxRef} role="img" aria-label={summary} className="h-[300px] w-full overflow-hidden rounded-lg font-mono sm:h-[380px]" />
+        <div ref={boxRef} role="img" aria-label={summary}
+          className={cx("w-full overflow-hidden rounded-lg font-mono", fill ? "min-h-[280px] flex-1" : "h-[300px] sm:h-[380px]")} />
       ) : (
-        <p className="m-0 flex h-[300px] items-center justify-center rounded-lg border border-dashed border-line text-muted sm:h-[380px]">
+        <p className={cx("m-0 flex items-center justify-center rounded-lg border border-dashed border-line text-muted",
+          fill ? "min-h-[280px] flex-1" : "h-[300px] sm:h-[380px]")}>
           Chưa có số trong khoảng đã chọn.
         </p>
       )}

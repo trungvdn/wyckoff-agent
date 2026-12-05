@@ -78,16 +78,16 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("us_unrate", "pt", "Tỷ lệ thất nghiệp Mỹ, %, theo tháng"),
     _ind("vix", "pct", "Chỉ số biến động kỳ vọng của S&P 500 (CBOE)"),
 ]}
-# Thẻ mặc định: 8 thẻ, 4 x 2 trên màn hình rộng. Người dùng thêm, bỏ, đổi chỗ trong CATALOG của vùng (lưu theo tài
-# khoản ở user_settings.macro_cards); quá 8 thẻ thì lưới tự xuống hàng.
+# Thẻ mặc định: Việt Nam 10 thẻ (05/12/2026: thêm PMI sản xuất, Nhập khẩu; danh sách 10 dòng cao vừa khung biểu đồ
+# bên cạnh trong một màn hình), Thế giới 8 thẻ. Thứ tự theo nhóm: lãi suất, tỷ giá, lạm phát, tăng trưởng và thương mại.
+# Người dùng thêm, bỏ, đổi chỗ trong CATALOG của vùng (lưu theo tài khoản ở user_settings.macro_cards).
 DEFAULTS = {
-    "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_exports",
-           "vn_trade_balance"],
+    "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_pmi",
+           "vn_exports", "vn_imports", "vn_trade_balance"],
     "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
 }
 CATALOG = {
-    "vn": DEFAULTS["vn"] + ["vn_deposit_12m", "vn_pmi", "vn_imports", "vn_rediscount_rate", "vn_interbank_1w",
-                            "vn_interbank_1m"],
+    "vn": DEFAULTS["vn"] + ["vn_deposit_12m", "vn_rediscount_rate", "vn_interbank_1w", "vn_interbank_1m"],
     "world": DEFAULTS["world"] + ["usd_cny", "usd_jpy", "us_3m", "us_unrate", "vix"],
 }
 REGIONS = tuple(DEFAULTS)
