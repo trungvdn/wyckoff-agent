@@ -52,17 +52,29 @@ class _Lot:
     cost: float              # đồng, gồm phí mua, đã trừ tiền bù điều chỉnh quyền
 
 
-def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    """Lãi lỗ đã chốt theo lý do của lệnh mua.
+@dataclass
+class ClosedLot:
+    """Một lệnh mua đã bán (một phần hoặc hết) theo FIFO: lãi lỗ đã chốt, giá vốn phần đã bán (đồng)."""
+    order_id: int
+    symbol: str
+    bought: str              # phiên khớp mua đầu tiên
+    sold: str                # phiên bán cuối cùng chạm lô này
+    realized_vnd: float = 0.0
+    cost_vnd: float = 0.0
 
-    `tags`: id lệnh -> nhãn (None là không ghi); `fills`: `FillRow` theo thứ tự id; `rights`: dòng của
-    `PaperStore.rights` (tiền bù chia đều theo cổ phiếu vào các lô đang mở của mã, như giá vốn trong `_balance`).
-    Trả mỗi nhãn: số lệnh mua đã khớp, số lệnh đã bán (một phần hoặc hết), số lệnh có lãi, lãi lỗ đã chốt (đồng)."""
+    @property
+    def pct(self) -> float | None:
+        return ratio_pct(self.realized_vnd, self.cost_vnd)
+
+
+def closed_lots(fills: Iterable[Any], rights: Iterable[dict[str, Any]]) -> tuple[set[int], dict[int, ClosedLot]]:
+    """Khớp FIFO lệnh bán vào lô mua cũ nhất (có phí mua, phí bán, thuế bán; tiền bù điều chỉnh quyền chia đều theo cổ
+    phiếu vào các lô đang mở của mã). Trả (id mọi lệnh mua đã khớp, lô đã bán theo id lệnh mua)."""
     timeline: list[tuple[str, int, int, Any]] = [(f.session_date, 1, f.id, f) for f in fills]
     timeline += [(r["ex_day"], 0, i, r) for i, r in enumerate(rights)]
     lots: dict[str, list[_Lot]] = {}
-    realized: dict[int, float] = {}       # id lệnh mua -> lãi lỗ đã chốt
-    sold_cost: dict[int, float] = {}      # id lệnh mua -> giá vốn phần đã bán
+    closed: dict[int, ClosedLot] = {}
+    first_buy: dict[int, str] = {}
     bought: set[int] = set()
     for _, kind, _, item in sorted(timeline, key=lambda t: t[:3]):
         if kind == 0:
@@ -74,6 +86,7 @@ def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iter
         f = item
         if f.side == "buy":
             bought.add(f.order_id)
+            first_buy.setdefault(f.order_id, f.session_date)
             lots.setdefault(f.symbol, []).append(_Lot(f.order_id, f.quantity, float(f.value + f.fee)))
             continue
         net_per_share = (f.value - f.fee - f.tax) / f.quantity
@@ -82,13 +95,28 @@ def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iter
             lot = queue[0]
             q = min(left, lot.quantity)
             cost = lot.cost * q / lot.quantity
-            realized[lot.order_id] = realized.get(lot.order_id, 0.0) + net_per_share * q - cost
-            sold_cost[lot.order_id] = sold_cost.get(lot.order_id, 0.0) + cost
+            done = closed.setdefault(lot.order_id, ClosedLot(lot.order_id, f.symbol, first_buy[lot.order_id],
+                                                             f.session_date))
+            done.realized_vnd += net_per_share * q - cost
+            done.cost_vnd += cost
+            done.sold = f.session_date
             lot.cost -= cost
             lot.quantity -= q
             left -= q
             if lot.quantity == 0:
                 queue.pop(0)
+    return bought, closed
+
+
+def reason_stats(tags: dict[int, str | None], fills: Iterable[Any], rights: Iterable[dict[str, Any]]) -> dict[str, Any]:
+    """Lãi lỗ đã chốt theo lý do của lệnh mua.
+
+    `tags`: id lệnh -> nhãn (None là không ghi); `fills`: `FillRow` theo thứ tự id; `rights`: dòng của
+    `PaperStore.rights` (tiền bù chia đều theo cổ phiếu vào các lô đang mở của mã, như giá vốn trong `_balance`).
+    Trả mỗi nhãn: số lệnh mua đã khớp, số lệnh đã bán (một phần hoặc hết), số lệnh có lãi, lãi lỗ đã chốt (đồng)."""
+    bought, closed = closed_lots(fills, rights)
+    realized = {oid: x.realized_vnd for oid, x in closed.items()}
+    sold_cost = {oid: x.cost_vnd for oid, x in closed.items()}
     rows: dict[str, dict[str, Any]] = {}
     for oid in sorted(bought):
         tag = tags.get(oid) or NO_TAG

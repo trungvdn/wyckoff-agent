@@ -15,13 +15,16 @@ from wyckoff.macro import MacroStore, Observation, period_end
 
 @pytest.fixture(scope="module")
 def cpi_data(server_env: dict[str, str]) -> None:
-    """CPI hai tháng gần nhất, số mới nhất công bố hôm qua (theo ngày của máy chủ test, không gọi mạng)."""
+    """CPI hai tháng gần nhất, số mới nhất công bố hôm qua (theo ngày của máy chủ test, không gọi mạng). Thêm một mức lãi
+    suất tái cấp vốn công bố từ 2023 (ngoài mục Vừa công bố 30 ngày): dòng chỉ số không có số liệu bị khóa (#234), test
+    cần một dòng khác CPI bấm được."""
     today = datetime.now(ZoneInfo("Asia/Ho_Chi_Minh")).date()
     last = today.replace(day=1) - timedelta(days=1)             # cuối tháng trước
     prev = last.replace(day=1) - timedelta(days=1)
     yesterday = (today - timedelta(days=1)).isoformat()
     obs = [Observation("vn_cpi_yoy", period_end(prev.year, prev.month), 3.1, "nso", published=yesterday),
-           Observation("vn_cpi_yoy", period_end(last.year, last.month), 3.3, "nso", published=yesterday)]
+           Observation("vn_cpi_yoy", period_end(last.year, last.month), 3.3, "nso", published=yesterday),
+           Observation("vn_refi_rate", "2023-06-19", 4.5, "sbv", published="2023-06-19")]
     MacroStore(open_database(server_env["WYCKOFF_DATABASE_URL"])).save(obs, fetched=yesterday)
 
 

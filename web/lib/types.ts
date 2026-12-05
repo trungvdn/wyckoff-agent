@@ -2432,6 +2432,165 @@ export interface PaperAccountOption {
   capital: number;
   /** Nhắc thiếu phiên có lệnh khớp; null khi không cần */
   warning?: ContestSessionWarning | null;
+  /** monthly: giải tháng (#86), league: giải nhóm (#102) */
+  kind?: "monthly" | "league";
+}
+
+/** Giải nhóm (#102, docs/private-league.md#api). */
+export type LeagueStatus = "upcoming" | "running" | "ended" | "canceled";
+export type LeagueFormat = "roi" | "score";
+export type LeagueDuration = "week" | "month" | "quarter";
+
+export interface LeagueItem {
+  code: string;
+  name: string;
+  description: string | null;
+  status: LeagueStatus;
+  /** Biệt danh chủ giải */
+  owner: string;
+  is_owner: boolean;
+  start_day: string;
+  end_day: string;
+  /** Vốn mỗi người, đồng */
+  capital: number;
+  format: LeagueFormat;
+  /** Tỷ trọng tối đa một mã, % tổng tài sản; null là không giới hạn */
+  max_weight_pct: number | null;
+  /** Vào muộn được tới hết phiên thứ mấy (0: chỉ trước phiên đầu) */
+  late_join_sessions: number;
+  max_members: number;
+  sessions: number;
+  rules_version: number;
+  /** Số thành viên đang ở giải */
+  members: number;
+  /** Phiên thứ mấy của giải (0 khi chưa bắt đầu) */
+  session_no: number;
+  /** Mã mời MML-XXXXXX, chỉ chủ giải */
+  invite_code?: string;
+}
+
+export interface LeagueMember {
+  nickname: string;
+  owner: boolean;
+  you: boolean;
+  /** Đã đồng ý luật hiện hành */
+  agreed: boolean;
+}
+
+export interface LeagueDetail extends LeagueItem {
+  agreed: boolean;
+  late_join: boolean;
+  duration: LeagueDuration;
+  member_list: LeagueMember[];
+}
+
+export interface LeagueInvite extends LeagueItem {
+  joined: boolean;
+  can_join: boolean;
+  /** Lý do chưa vào được (đã đủ người, qua thời gian vào muộn...); null khi vào được */
+  join_issue: string | null;
+}
+
+export interface LeagueOptions {
+  durations: { value: LeagueDuration; sessions: number }[];
+  capitals: number[];
+  weights: (number | null)[];
+  /** [tối thiểu, tối đa] thành viên */
+  members: [number, number];
+  name_len: [number, number];
+  description_max: number;
+  /** Ngày bắt đầu chọn được (ISO), ngày đầu là mặc định */
+  start_days: string[];
+  max_owned: number;
+  max_joined: number;
+}
+
+export interface LeaguesOverview {
+  leagues: LeagueItem[];
+  /** Biệt danh đang dùng; null khi chưa đặt */
+  nickname: string | null;
+  options: LeagueOptions;
+}
+
+export interface LeagueInput {
+  name: string;
+  description?: string | null;
+  duration: LeagueDuration;
+  start?: string | null;
+  capital: number;
+  format: LeagueFormat;
+  max_weight_pct: number | null;
+  late_join: boolean;
+  max_members: number;
+  /** Mã giải đã kết thúc: thành viên cũ nhận thông báo mời vào giải mới (#102 bước 5) */
+  rematch?: string | null;
+}
+
+export interface LeagueBoardRow {
+  rank: number;
+  nickname: string;
+  you: boolean;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  active_sessions: number;
+  /** Mamola Score; null ở thể thức Lợi nhuận */
+  score: number | null;
+  score_parts: { return: number; risk: number; discipline: number; total: number } | null;
+  badges: string[];
+}
+
+/** Tin của bảng tin giải nhóm (#102 bước 4): sinh từ sự kiện, không có mã, giá, khối lượng. */
+export interface LeagueFeedItem {
+  /** Khóa ổn định của tin, gửi kèm khi thả cảm xúc */
+  key: string;
+  kind: "join" | "fill" | "rank" | "badge";
+  /** Thời điểm (ISO, giờ Việt Nam) */
+  at: string;
+  nickname: string;
+  /** Tin về chính mình */
+  you: boolean;
+  text: string;
+  reactions: Record<string, { count: number; mine: boolean }>;
+  /** Câu chọn sẵn của thành viên, cũ trước */
+  replies: { nickname: string; text: string; kind: string; you: boolean }[];
+}
+
+export interface LeagueFeed {
+  items: LeagueFeedItem[];
+  /** Mã cảm xúc -> nhãn */
+  reactions: Record<string, string>;
+  phrases: { kind: string; text: string }[];
+}
+
+/** Tổng kết giải nhóm sau khi giải đóng (#102 bước 5, docs/private-league.md#tổng-kết-giải). Mọi con số do server tính. */
+export interface LeagueSummary {
+  code: string;
+  name: string;
+  format: LeagueFormat;
+  /** Phiên cuối đã xếp hạng */
+  day: string;
+  start_day: string;
+  end_day: string;
+  sessions: number;
+  index_roi_pct: number | null;
+  rows: { rank: number; nickname: string; you: boolean; roi_pct: number; max_drawdown_pct: number; active_sessions: number;
+    score: number | null; badges: string[] }[];
+  /** Lô mua đã bán có % lãi cao nhất (FIFO); mã chỉ có khi người đó bật cho nhóm xem danh mục hoặc là chính mình */
+  best_trade: { nickname: string; you: boolean; pct: number; sessions_held: number; reason: string; symbol: string | null } | null;
+  /** Bài học của nhóm, không nêu tên; `enough` false khi chưa đủ dữ liệu để so sánh */
+  lessons: { key: string; enough: boolean; text: string }[];
+  /** Danh mục cuối giải của người tự bật: mã và tỷ trọng % tổng tài sản, không khối lượng hay giá vốn */
+  portfolios: { nickname: string; you: boolean; rank: number; items: { symbol: string; weight_pct: number | null }[]; cash_pct: number }[];
+  show_portfolio: boolean;
+  shares: ShareCardOwn[];
+}
+
+export interface LeagueBoard {
+  /** Phiên của bảng (ISO); null khi chưa xếp phiên nào */
+  day: string | null;
+  format: LeagueFormat;
+  index_roi_pct: number | null;
+  rows: LeagueBoardRow[];
 }
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */
@@ -2688,6 +2847,8 @@ export interface ShareCard {
   created: string;
   /** Huy chương nhận ở giải này (chỉ ở trang công khai, tính lúc xem); null khi không nhận giải */
   medal?: MedalKind | null;
+  /** monthly: giải tháng (#86); league: giải nhóm (#102) */
+  kind?: "monthly" | "league";
 }
 
 /** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */
@@ -3009,7 +3170,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, margin_call; contest: ranked, sessions_warning; journey: stage_done, chest; account: activated,
+   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

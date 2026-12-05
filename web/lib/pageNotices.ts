@@ -1,7 +1,7 @@
 // Thông báo quan trọng của từng trang, hiện một dòng giữa thanh menu và tiêu đề trang (components/layout/PageNotice.tsx).
 // Không bắt buộc: trang nào không có mục ở đây thì không có dòng này. Người dùng tắt bằng nút X, lựa chọn nhớ trong trình
 // duyệt theo `id`. Sửa nội dung thông báo thì đổi `id` (thêm hậu tố -2, -3...) để người đã tắt bản cũ thấy bản mới.
-import { CONTESTS_HREF, COURSE_HREF, JOURNEY_HREF, isContestPage, isStocksPage } from "@/lib/market";
+import { CONTESTS_HREF, COURSE_HREF, JOURNEY_HREF, isContestPage, isLeaguePage, isStocksPage } from "@/lib/market";
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
@@ -34,6 +34,12 @@ export const PAGE_NOTICES: PageNotice[] = [
     id: "course-education-1",
     applies: (c) => under(c.pathname, COURSE_HREF),
     text: "Nội dung khóa học chỉ để học phương pháp, không phải khuyến nghị mua bán cổ phiếu.",
+  },
+  {
+    // Giải nhóm (#102): luật do chủ giải đặt, hiện ở trang giải; đứng trước để không nhận thông báo của giải tháng
+    id: "leagues-rules-1",
+    applies: (c) => isLeaguePage(c.pathname),
+    text: "Giải nhóm dùng tài khoản tiền ảo riêng: vốn cố định, không đặt lại vốn, không dùng Margin. Luật xếp hạng do chủ giải chọn, xem ở trang giải.",
   },
   {
     id: "contests-rules-1",

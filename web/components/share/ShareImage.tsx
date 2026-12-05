@@ -4,7 +4,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
 import { ApiError, getShareCard } from "@/lib/api";
-import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareAsOf, shareStanding } from "@/lib/share";
+import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareAsOf, shareContest, shareStanding } from "@/lib/share";
 import { fmtPct } from "@/lib/format";
 import type { ShareCard } from "@/lib/types";
 
@@ -37,7 +37,7 @@ function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: st
         Mamola
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 * s }}>
-        <div style={{ display: "flex", fontSize: 34 * s, color: C.muted }}>{c.contest}</div>
+        <div style={{ display: "flex", fontSize: 34 * s, color: C.muted }}>{shareContest(c)}</div>
         <div style={{ display: "flex", fontSize: 56 * s, fontWeight: 700, wordBreak: "break-all" }}>{c.nickname}</div>
         <div style={{ display: "flex", flexDirection: vertical ? "column" : "row", gap: vertical ? 24 : 64, marginTop: 12 * s }}>
           <div style={{ display: "flex", flexDirection: "column" }}>

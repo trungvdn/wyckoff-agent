@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { shareHref } from "@/lib/market";
-import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareStanding } from "@/lib/share";
+import { SHARE_COLORS as C, SHARE_DISCLAIMER, shareContest, shareStanding } from "@/lib/share";
 import type { ShareCard } from "@/lib/types";
 
 export type ShareRatio = "1-1" | "9-16";
@@ -108,7 +108,7 @@ function ShareArt({ c, ratio, flat, nodeRef }: { c: ShareCard; ratio: ShareRatio
       {/* Thân thẻ: giải, biệt danh, hạng, ROI */}
       <div className="relative flex flex-1 flex-col justify-center" style={{ gap: story ? "7cqw" : "2.2cqw" }}>
         <div className="flex flex-col" style={{ gap: u(0.8) }}>
-          <span style={{ fontSize: u(4.2), color: C.muted }}>{c.contest}</span>
+          <span style={{ fontSize: u(4.2), color: C.muted }}>{shareContest(c)}</span>
           <span className="truncate" style={{ fontSize: u(6), fontWeight: 700 }}>{c.nickname}</span>
         </div>
         <span className="inline-flex w-fit items-center"

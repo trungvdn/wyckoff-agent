@@ -118,7 +118,41 @@ MIGRATIONS = [
                  updated TEXT NOT NULL)"""),
     add_column_step(5, "giải đấu: lúc công bố bảng xếp hạng sau đóng băng (#86 bước 7c)", "contests",
                     "board_revealed_at", "TEXT"),
+    sql_step(6, "giải nhóm do người dùng tạo (#102): loại giải, chủ giải, mã mời, thể thức, luật",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'monthly'",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS owner_key TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS invite_code TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'roi'",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS description TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS settings TEXT",
+             "CREATE UNIQUE INDEX IF NOT EXISTS contests_invite_code ON contests (invite_code)",
+             "CREATE INDEX IF NOT EXISTS contests_kind ON contests (kind, owner_key)"),
+    sql_step(7, "giải nhóm: Mamola Score, huy hiệu theo phiên, lần quy tắc bán đạt (#102 bước 2)",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score_parts TEXT",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS index_roi_pct DOUBLE PRECISION",
+             "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS badges TEXT",
+             """CREATE TABLE IF NOT EXISTS league_rule_hits (
+                 contest_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 rule_id BIGINT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 opened TEXT NOT NULL,
+                 met_day TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (contest_id, user_key, rule_id, opened))"""),
+    sql_step(8, "giải nhóm: cảm xúc và câu chọn sẵn trên bảng tin (#102 bước 4)",
+             """CREATE TABLE IF NOT EXISTS league_reactions (
+                 contest_id BIGINT NOT NULL,
+                 item_key TEXT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (contest_id, item_key, user_key, kind))"""),
+    add_column_step(9, "giải nhóm: cho nhóm xem danh mục sau khi giải kết thúc (#102 bước 5)", "contest_entries",
+                    "show_portfolio_at", "TEXT"),
 ]
+MONTHLY, LEAGUE = "monthly", "league"   # `contests.kind`
 
 # Nhân vật ở lễ trao giải (#86 bước 7b, docs/contests.md#nhân-vật): chỉ lưu lựa chọn (chỉ số màu, tên kiểu), không ảnh
 # hay thông tin cá nhân. Bảng màu và cách dựng 3D ở `web/lib/avatar.ts`; thêm lựa chọn thì sửa cả hai nơi.
@@ -182,6 +216,11 @@ class ContestConfig:
     stable_prize: Prize | None = Prize(0, 0, "month", 30)   # giải Ổn định
     nickname_reserved: tuple[str, ...] = ("admin", "wyckoff")
     nickname_banned: tuple[str, ...] = ()
+    # Giải nhóm (#102, docs/private-league.md): hằng số Mamola Score chụp vào luật giải lúc tạo, giới hạn mỗi người
+    league_return_span_pct: float = 20.0     # hơn VN-Index bấy nhiêu điểm % (chia đôi quanh mốc) thì đủ điểm hiệu suất
+    league_mdd_span_pct: float = 20.0        # sụt giảm lớn nhất từ mức này trở lên thì 0 điểm rủi ro
+    league_max_joined: int = 5               # số giải đang tham gia một lúc (cả giải tháng)
+    league_max_owned: int = 2                # số giải nhóm tự tạo chưa kết thúc
 
 
 def load_contest_config(path: str | Path | None = DEFAULT_PATH) -> ContestConfig:
@@ -364,6 +403,12 @@ class Contest:
     closed_at: str | None = None
     awarded_at: str | None = None
     board_revealed_at: str | None = None    # công bố bảng sau đóng băng (lễ trao giải xong hoặc admin bấm)
+    kind: str = "monthly"                   # monthly: giải tháng (#86); league: giải nhóm (#102, wyckoff/leagues.py)
+    owner_key: str | None = None            # chủ giải nhóm
+    invite_code: str | None = None          # mã mời 6 ký tự của giải nhóm
+    format: str = "roi"                     # roi: xếp theo ROI; score: Mamola Score (giải nhóm)
+    description: str | None = None
+    settings: dict[str, Any] = field(default_factory=dict)   # luật giải nhóm, chụp lúc tạo (LeagueSettings)
 
     def status(self, now: datetime) -> str:
         today = now.astimezone(TZ).date()
@@ -390,13 +435,15 @@ class Entry:
     disqualified_reason: str | None
 
 
-C_COLS = "id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at, board_revealed_at"
+C_COLS = ("id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at, board_revealed_at, kind, "
+          "owner_key, invite_code, format, description, settings")
 S_COLS = "user_key, rank, roi_pct, max_drawdown_pct, active_sessions, top_pct, entrants, total_vnd"
 
 
 def _contest(r: Any) -> Contest:
     return Contest(int(r[0]), r[1], r[2], date.fromisoformat(r[3]), date.fromisoformat(r[4]), date.fromisoformat(r[5]),
-                   int(r[6]), r[7], r[8], r[9])
+                   int(r[6]), r[7], r[8], r[9], r[10] or MONTHLY, r[11], r[12], r[13] or "roi", r[14],
+                   json.loads(r[15]) if r[15] else {})
 
 
 def _standing(r: Any) -> Standing:
@@ -423,6 +470,8 @@ class ContestStore:
         self.papers = papers
         self.cfg = cfg
         self.holidays = frozenset(holidays)
+        # giá đóng cửa gần nhất (nghìn đồng) cho giới hạn tỷ trọng một mã của giải nhóm (#102); app gán đọc từ cache/
+        self.last_close: Callable[[str], float | None] | None = None
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -452,25 +501,37 @@ class ContestStore:
         assert got is not None
         return got, True
 
-    def get(self, code: str) -> Contest | None:
+    def get(self, code: str, *, any_kind: bool = False) -> Contest | None:
+        """Giải tháng theo mã. Giải nhóm (#102) chỉ đọc qua `wyckoff/leagues.py` (kiểm tra thành viên), nên route và
+        job của giải tháng không thấy; `any_kind` cho chỗ dùng chung như tài khoản giải."""
         with self._connect() as c:
-            r = c.execute(f"SELECT {C_COLS} FROM contests WHERE code = ?", (code,)).fetchone()
+            r = c.execute(f"SELECT {C_COLS} FROM contests WHERE code = ?" + ("" if any_kind else " AND kind = ?"),
+                          (code,) if any_kind else (code, MONTHLY)).fetchone()
         return _contest(r) if r else None
 
     def contests(self) -> list[Contest]:
+        """Các giải tháng, mới trước (không có giải nhóm)."""
         with self._connect() as c:
-            return [_contest(r) for r in c.execute(f"SELECT {C_COLS} FROM contests ORDER BY start_day DESC").fetchall()]
+            return [_contest(r) for r in c.execute(f"SELECT {C_COLS} FROM contests WHERE kind = ? ORDER BY start_day DESC",
+                                                   (MONTHLY,)).fetchall()]
 
-    def _require(self, code: str) -> Contest:
-        got = self.get(code)
+    def _require(self, code: str, *, any_kind: bool = False) -> Contest:
+        got = self.get(code, any_kind=any_kind)
         if got is None:
             raise ContestError(f"Không có giải {code}.")
         return got
 
     def account_store(self, code: str, user: str) -> PaperStore:
         """Store Đầu tư giả lập của tài khoản giải (đặt lệnh, số dư, sổ lệnh)."""
-        ct = self._require(code)
-        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day)
+        ct = self._require(code, any_kind=True)
+        if ct.kind == LEAGUE:
+            with self._connect() as c:
+                if c.execute("SELECT 1 FROM contest_entries WHERE contest_id = ? AND user_key = ?",
+                             (ct.id, user)).fetchone() is None:
+                    raise ContestError(f"Không có giải {code}.")   # người ngoài giải nhóm: như mã sai (404)
+        weight = ct.settings.get("max_weight_pct") if ct.kind == LEAGUE else None
+        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day, max_weight_pct=weight,
+                                                     prices=self.last_close if weight else None)
 
     # ------------------------------------------------------------------ biệt danh
 
@@ -506,8 +567,8 @@ class ContestStore:
     def _current_contest_id(self, now: datetime) -> int | None:
         today = now.astimezone(TZ).date().isoformat()
         with self._connect() as c:
-            r = c.execute("SELECT id FROM contests WHERE open_day <= ? AND end_day >= ? ORDER BY start_day DESC LIMIT 1",
-                          (today, today)).fetchone()
+            r = c.execute("SELECT id FROM contests WHERE kind = ? AND open_day <= ? AND end_day >= ? "
+                          "ORDER BY start_day DESC LIMIT 1", (MONTHLY, today, today)).fetchone()
         return int(r[0]) if r else None
 
     def set_nickname(self, user: str, name: str, now: datetime) -> dict[str, Any]:
@@ -604,7 +665,7 @@ class ContestStore:
     # ------------------------------------------------------------------ xếp hạng
 
     def ranked_days(self, code: str) -> list[date]:
-        ct = self._require(code)
+        ct = self._require(code, any_kind=True)
         with self._connect() as c:
             rows = c.execute("SELECT DISTINCT day FROM contest_standings WHERE contest_id = ? ORDER BY day",
                              (ct.id,)).fetchall()
@@ -624,8 +685,9 @@ class ContestStore:
         return [_standing(r) for r in rows]
 
     def compute(self, code: str, day: date, closes: CloseSource, *, synced_through: date) -> list[Row]:
-        """Tính dòng xếp hạng của phiên `day` (chưa ghi). `synced_through`: phiên mới nhất cache đã có giá."""
-        ct = self._require(code)
+        """Tính dòng xếp hạng của phiên `day` (chưa ghi). `synced_through`: phiên mới nhất cache đã có giá. Dùng chung cho
+        giải nhóm (#102, `LeagueStore.rank`)."""
+        ct = self._require(code, any_kind=True)
         if not (ct.start_day <= day <= ct.end_day) or not is_trading_day(day, self.holidays):
             raise ContestError(f"{day:%d/%m/%Y} không phải phiên của {ct.name}.")
         if synced_through < day:
@@ -852,7 +914,7 @@ class ContestStore:
 
     def overview(self, user: str, now: datetime) -> dict[str, Any]:
         """Danh sách giải cho trang `/giai-dau`: trạng thái, việc tham gia và dòng của mình. `menu`: hiện mục Giải đấu
-        (có giải Sắp mở, Đang diễn ra, hoặc người dùng đã từng tham gia)."""
+        (có giải Sắp mở, Đang diễn ra, người dùng đã từng tham gia, hoặc đã ở một giải nhóm)."""
         items, joined_any = [], False
         for ct in self.contests():
             e = self.entry(ct.code, user)
@@ -871,7 +933,10 @@ class ContestStore:
                 item["champion"] = self.champion(ct)
             items.append(item)
         active = any(x["status"] in ("upcoming", "running") for x in items)
-        return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
+        with self._connect() as c:   # đã ở một giải nhóm (#102) thì mục Giải đấu luôn hiện
+            in_league = c.execute("SELECT 1 FROM contest_entries e JOIN contests c ON c.id = e.contest_id "
+                                  "WHERE c.kind = ? AND e.user_key = ? LIMIT 1", (LEAGUE, user)).fetchone() is not None
+        return {"contests": items, "menu": active or joined_any or in_league, "profile": self.profile(user),
                 "avatar": self.avatar(user),
                 "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions,
                 # Số của thể lệ cho hộp Hướng dẫn sử dụng (web/components/paper/PaperGuide.tsx)
@@ -923,8 +988,19 @@ class ContestStore:
                 continue
             out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
                         "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
-                        "warning": self.session_warning(ct, user, now)})
-        return out
+                        "warning": self.session_warning(ct, user, now), "kind": MONTHLY})
+        return out + self._league_accounts(user, now)
+
+    def _league_accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
+        """Tài khoản giải nhóm (#102) đang tham gia; giải đã hủy thì không có. Giải nhóm không có nhắc thiếu phiên."""
+        with self._connect() as c:
+            rows = c.execute(f"SELECT {', '.join('c.' + x.strip() for x in C_COLS.split(','))} FROM contests c "
+                             "JOIN contest_entries e ON e.contest_id = c.id WHERE c.kind = ? AND e.user_key = ? "
+                             "AND e.left_at IS NULL AND NOT (c.closed_at IS NOT NULL AND c.end_day < c.start_day) "
+                             "ORDER BY c.start_day DESC, c.id DESC", (LEAGUE, user)).fetchall()
+        return [{"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
+                 "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
+                 "warning": None, "kind": LEAGUE} for ct in (_contest(r) for r in rows)]
 
     # ------------------------------------------------------------------ hết giải
 

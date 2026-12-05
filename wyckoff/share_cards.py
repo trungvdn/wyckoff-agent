@@ -16,7 +16,7 @@ from datetime import date, datetime
 from typing import Any, Iterator
 
 from wyckoff.contests import ContestError, ContestStore, sessions_between
-from wyckoff.db import Conn, Database, sql_step
+from wyckoff.db import Conn, Database, add_column_step, sql_step
 from wyckoff.paper.calendar import TZ
 
 MIGRATIONS = [
@@ -39,12 +39,13 @@ MIGRATIONS = [
                  created TEXT NOT NULL,
                  revoked_at TEXT)""",
              "CREATE INDEX IF NOT EXISTS share_cards_user ON share_cards (user_key, contest_id)"),
+    add_column_step(2, "thẻ chia sẻ giải nhóm (#102 bước 5)", "share_cards", "kind", "TEXT NOT NULL DEFAULT 'monthly'"),
 ]
 
 TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
 MAX_ACTIVE = 20          # thẻ chưa thu hồi của một người trong một giải
 COLS = ("token, user_key, contest_id, profile_id, day, nickname, contest_name, roi_pct, rank, entrants, top_pct, "
-        "sessions, views, signups, created, revoked_at")
+        "sessions, views, signups, created, revoked_at, kind")
 
 
 @dataclass(frozen=True)
@@ -65,12 +66,13 @@ class ShareCard:
     signups: int
     created: str
     revoked_at: str | None
+    kind: str = "monthly"    # monthly (giải tháng #86), league (giải nhóm #102)
 
     def public(self) -> dict[str, Any]:
         """Số liệu hiện trên thẻ và trang công khai: không có người dùng, lượt mở hay lượt đăng ký."""
         return {"token": self.token, "nickname": self.nickname, "contest": self.contest_name,
                 "day": self.day.isoformat(), "roi_pct": self.roi_pct, "rank": self.rank, "entrants": self.entrants,
-                "top_pct": self.top_pct, "sessions": self.sessions, "created": self.created}
+                "top_pct": self.top_pct, "sessions": self.sessions, "created": self.created, "kind": self.kind}
 
     def own(self) -> dict[str, Any]:
         """Cho chính người tạo: thêm lượt mở, lượt đăng ký."""
@@ -79,7 +81,8 @@ class ShareCard:
 
 def _card(r: Any) -> ShareCard:
     return ShareCard(r[0], r[1], int(r[2]), int(r[3]), date.fromisoformat(r[4]), r[5], r[6], float(r[7]), int(r[8]),
-                     int(r[9]), None if r[10] is None else int(r[10]), int(r[11]), int(r[12]), int(r[13]), r[14], r[15])
+                     int(r[9]), None if r[10] is None else int(r[10]), int(r[11]), int(r[12]), int(r[13]), r[14], r[15],
+                     r[16] or "monthly")
 
 
 def _iso(t: datetime) -> str:
@@ -151,12 +154,53 @@ class ShareStore:
     def mine(self, code: str, user: str) -> list[ShareCard]:
         """Thẻ chưa thu hồi của người dùng trong giải, mới nhất trước."""
         ct = self.contests.get(code)
-        if ct is None:
-            return []
+        return self._mine(ct.id, user) if ct is not None else []
+
+    def _mine(self, contest_id: int, user: str) -> list[ShareCard]:
         with self._connect() as c:
             rows = c.execute(f"SELECT {COLS} FROM share_cards WHERE user_key = ? AND contest_id = ? "
-                             "AND revoked_at IS NULL ORDER BY created DESC", (user, ct.id)).fetchall()
+                             "AND revoked_at IS NULL ORDER BY created DESC", (user, contest_id)).fetchall()
         return [_card(r) for r in rows]
+
+    # ------------------------------------------------------------------ giải nhóm (#102 bước 5)
+
+    def create_league(self, leagues: Any, code: str, user: str, now: datetime) -> ShareCard:
+        """Thẻ của thành viên giải nhóm: chụp hạng, ROI phiên mới nhất đã xếp (đang diễn ra hay đã kết thúc). Không
+        có phân vị (giải nhỏ), không mã hay lệnh. Cùng phiên đã có thẻ chưa thu hồi thì trả thẻ đó."""
+        lg = leagues.get(code, user)                       # không phải thành viên: LeagueNotFound
+        prof = self.contests.profile(user)
+        if prof is None:
+            raise ContestError("Đặt biệt danh trước khi tạo thẻ chia sẻ.")
+        rows = leagues.standings(code)
+        mine = next((r for r in rows if r["user_key"] == user), None)
+        if mine is None:
+            raise ContestError("Chưa có hạng: thẻ chia sẻ có sau phiên đầu tiên được xếp hạng.")
+        with self.contests._connect() as c:
+            day = date.fromisoformat(c.execute("SELECT MAX(day) FROM contest_standings WHERE contest_id = ?",
+                                               (lg.id,)).fetchone()[0])
+        with self._connect(write=True) as c:
+            c.lock(f"share:{user}")
+            r = c.execute(f"SELECT {COLS} FROM share_cards WHERE user_key = ? AND contest_id = ? AND day = ? "
+                          "AND revoked_at IS NULL", (user, lg.id, day.isoformat())).fetchone()
+            if r is not None:
+                return _card(r)
+            active = int(c.execute("SELECT COUNT(*) FROM share_cards WHERE user_key = ? AND contest_id = ? "
+                                   "AND revoked_at IS NULL", (user, lg.id)).fetchone()[0])
+            if active >= MAX_ACTIVE:
+                raise ContestError(f"Đã có {MAX_ACTIVE} thẻ trong giải này. Thu hồi bớt thẻ cũ trước.")
+            token = secrets.token_urlsafe(16)
+            c.execute(
+                "INSERT INTO share_cards (token, user_key, contest_id, profile_id, day, nickname, contest_name, roi_pct, "
+                "rank, entrants, top_pct, sessions, created, kind) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (token, user, lg.id, prof["id"], day.isoformat(), prof["display"], lg.name, mine["roi_pct"],
+                 mine["rank"], mine["entrants"], None, sessions_between(lg.start_day, day, self.contests.holidays),
+                 _iso(now), "league"))
+            card = self._get(c, token)
+        assert card is not None
+        return card
+
+    def mine_league(self, leagues: Any, code: str, user: str) -> list[ShareCard]:
+        return self._mine(leagues.get(code, user).id, user)
 
     def revoke(self, token: str, user: str, now: datetime) -> bool:
         """Thu hồi thẻ của chính mình. Trả False khi không có thẻ đó (hoặc của người khác)."""
@@ -184,7 +228,7 @@ class ShareStore:
         if r is not None and r[0]:
             out["nickname"] = f"Nhà đầu tư #{card.profile_id}"
         # Huy chương nhận ở giải này (tính lúc xem: thẻ tạo trong giải vẫn hiện huy chương sau lễ)
-        out["medal"] = self.contests.medal_kind(code[0], card.user_key) if code else None
+        out["medal"] = self.contests.medal_kind(code[0], card.user_key) if code and card.kind == "monthly" else None
         return out
 
     def _bump(self, token: str, column: str) -> bool:

@@ -49,6 +49,12 @@ export const isSharePage = (pathname: string) => pathname.startsWith(`${SHARE_HR
 /** Tham số trên link đăng ký từ thẻ chia sẻ, để đếm lượt đăng ký */
 export const SHARE_SIGNUP_PARAM = "chia-se";
 export const CONTEST_RULES_HREF = "/giai-dau/the-le";
+/** Giải nhóm (#102): danh sách, tạo giải, trang giải (sảnh chờ), trang mời theo mã MML-XXXXXX */
+export const LEAGUES_HREF = "/giai-dau/nhom";
+export const LEAGUE_NEW_HREF = "/giai-dau/nhom/tao";
+export const leagueHref = (code: string) => `${LEAGUES_HREF}/${encodeURIComponent(code)}`;
+export const leagueInviteHref = (invite: string) => `/giai-dau/vao/${encodeURIComponent(invite)}`;
+export const isLeaguePage = (pathname: string) => /^\/giai-dau\/(nhom|vao)(\/|$)/.test(pathname);
 export function contestHref(code: string): string {
   return `${CONTESTS_HREF}/${encodeURIComponent(code)}`;
 }
@@ -103,8 +109,10 @@ export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 /** Khung hẹp căn giữa của trang Giải đấu: tiêu đề, thông báo và nội dung dùng chung lớp này để thẳng hàng. */
 export const NARROW_FRAME = "mx-auto w-full max-w-[1200px]";
-/** Danh sách giải (/giai-dau) và chi tiết một giải (/giai-dau/<mã>) dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
+/** Danh sách giải (/giai-dau), chi tiết một giải (/giai-dau/<mã>) và các trang Giải nhóm (/giai-dau/nhom..., /giai-dau/vao/<mã>)
+ *  dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
 export function pageFrameClass(pathname: string): string {
+  if (isLeaguePage(pathname)) return NARROW_FRAME;
   const m = /^\/giai-dau(?:\/([^/]+))?$/.exec(pathname);
   return m && m[1] !== "nhan-vat" && m[1] !== "the-le" ? NARROW_FRAME : "";
 }

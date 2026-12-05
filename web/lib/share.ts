@@ -8,9 +8,14 @@ export function shareStanding(c: ShareCard): string {
   return c.top_pct != null ? `Top ${fmtInt(c.top_pct)}%` : `Hạng ${fmtInt(c.rank)}/${fmtInt(c.entrants)}`;
 }
 
+/** Tên giải trên thẻ: giải nhóm (#102) có tiền tố "Giải nhóm". */
+export function shareContest(c: ShareCard): string {
+  return c.kind === "league" ? `Giải nhóm ${c.contest}` : c.contest;
+}
+
 /** "Top 5% Giải tháng 12/2026 · ROI +18,5% sau 15 phiên" */
 export function shareHeadline(c: ShareCard): string {
-  return `${shareStanding(c)} ${c.contest} · ROI ${fmtPct(c.roi_pct)} sau ${fmtInt(c.sessions)} phiên`;
+  return `${shareStanding(c)} ${shareContest(c)} · ROI ${fmtPct(c.roi_pct)} sau ${fmtInt(c.sessions)} phiên`;
 }
 
 export function shareAsOf(c: ShareCard): string {
@@ -30,4 +35,6 @@ export const SHARE_COLORS = {
   neg: "#F87171",       // --color-neg
   event: "#F5B841",     // --color-event
   gold: "#F5C04A",      // --color-medal-gold: huy hiệu hạng trên thẻ
+  posBorder: "rgba(45, 212, 191, 0.35)",   // viền thẻ: pos 35%
+  posGlow: "rgba(45, 212, 191, 0.22)",     // quầng sáng góc trên: pos 22%
 } as const;

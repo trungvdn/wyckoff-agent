@@ -7,7 +7,7 @@ import { Card, cx } from "@/components/ui/Card";
 import { MEDAL_STYLE } from "@/lib/ceremony";
 import { fmtPct } from "@/lib/format";
 import { LOGIN_HREF, SHARE_SIGNUP_PARAM, SIGNUP_HREF } from "@/lib/market";
-import { SHARE_DISCLAIMER, shareAsOf, shareStanding } from "@/lib/share";
+import { SHARE_DISCLAIMER, shareAsOf, shareContest, shareStanding } from "@/lib/share";
 import type { ShareCard } from "@/lib/types";
 import { ShareOpened } from "./ShareOpened";
 
@@ -26,7 +26,7 @@ export function ShareCardView({ card: c }: { card: ShareCard }) {
       <Card labelledBy="share-title" className="w-full max-w-[520px] gap-6 sm:p-8">
         <Logo />
         <div className="flex flex-col gap-1">
-          <p className="m-0 text-sm text-muted">{c.contest}</p>
+          <p className="m-0 text-sm text-muted">{shareContest(c)}</p>
           <h1 id="share-title" className="m-0 text-2xl font-semibold break-all">{c.nickname}</h1>
           {c.medal && <p className="m-0 text-sm font-medium text-event"><span aria-hidden>🏅 </span>{MEDAL_STYLE[c.medal].label}</p>}
         </div>
@@ -46,7 +46,7 @@ export function ShareCardView({ card: c }: { card: ShareCard }) {
         </p>
         <div className="flex flex-col gap-3">
           <Link href={signup} className="flex h-11 items-center justify-center rounded-lg bg-pos px-[18px] font-semibold text-on-pos hover:bg-pos-hover">
-            Tham gia giải tháng sau
+            {c.kind === "league" ? "Đăng ký để mở giải nhóm của bạn" : "Tham gia giải tháng sau"}
           </Link>
           <p className="m-0 text-center text-[13px] text-muted">
             Đã có tài khoản? <Link href={LOGIN_HREF} className="text-pos underline-offset-2 hover:text-pos-hover hover:underline">Đăng nhập</Link>

@@ -72,7 +72,7 @@ export function PaperAccountPicker({ action }: { action?: ReactNode }) {
               : "border-ref/30 bg-ref/10 px-3 font-semibold text-ref")}
           >
             <option value="">Tập luyện</option>
-            {options.map((o) => <option key={o.code} value={o.code}>{o.name}</option>)}
+            {options.map((o) => <option key={o.code} value={o.code}>{o.kind === "league" ? `Nhóm · ${o.name}` : o.name}</option>)}
           </select>
         </span>
       </span>

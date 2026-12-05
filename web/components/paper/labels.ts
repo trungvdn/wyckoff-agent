@@ -20,6 +20,8 @@ const REASON: Record<string, string> = {
   modified: "đã sửa",
   filled_before_modify: "lệnh cũ đã khớp đủ trước lúc sửa",
   force_sell: "bán giải chấp Margin",
+  contest_end: "giải đã kết thúc",
+  contest_left: "bạn đã rời giải",
 };
 
 /** Màu pill trạng thái lệnh: khớp xanh, chờ vàng (token tham chiếu), hủy, hết hạn, đã sửa xám. */
