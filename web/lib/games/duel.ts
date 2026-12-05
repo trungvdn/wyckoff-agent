@@ -117,32 +117,50 @@ export const roomUrl = (code: string) =>
 /** Một giây một nến */
 export const BAR_MS = 1000;
 export const COUNTDOWN_SECONDS = 3;
-/** Chênh lệch % lợi nhuận dưới ngưỡng này là hòa */
+/** Chênh lệch lợi nhuận dưới ngưỡng này (điểm %) là hòa, như `DRAW_PCT` ở wyckoff/duel.py */
 export const DRAW_PCT = 0.1;
 export const SEEDS: Record<Outcome, number> = { win: 20, draw: 10, lose: 5 };
 export type Outcome = "win" | "draw" | "lose";
 
-export const BOTS: Record<BotId, { name: string; level: string; stars: number; style: string; rules: string[] }> = {
+export type BotInfo = {
+  name: string;
+  /** Độ khó: Dễ, Vừa, Khó */
+  level: string;
+  stars: 1 | 2 | 3;
+  style: string;
+  /** Quy tắc tách nhãn và giá trị (khớp với bot ở wyckoff/duel.py) */
+  entry: string;
+  stop: string;
+  take: string;
+};
+
+export const BOTS: Record<BotId, BotInfo> = {
   novice: {
     name: "Tập sự",
     level: "Dễ",
     stars: 1,
-    style: "Vào lệnh theo cảm tính, hay mua đuổi nến xanh lớn.",
-    rules: ["Mua đuổi khi có nến xanh lớn", "Cắt lỗ muộn ở -12%", "Hay chốt lời non"],
+    style: "Theo cảm tính, hay mua đuổi.",
+    entry: "Nến xanh lớn bất thường, đôi khi vào ngẫu nhiên",
+    stop: "-12% (cắt muộn)",
+    take: "Từ +3%, bán thất thường",
   },
   disciplined: {
     name: "Trader Kỷ Luật",
     level: "Vừa",
     stars: 2,
-    style: "Theo xu hướng, giữ đúng điểm cắt lỗ và chốt lời.",
-    rules: ["Mua khi vượt đỉnh 10 phiên, khối lượng trên trung bình", "Cắt lỗ -5%", "Chốt lời +10%"],
+    style: "Theo xu hướng, giữ đúng điểm cắt lỗ.",
+    entry: "Vượt đỉnh 10 nến, khối lượng trên trung bình",
+    stop: "-5%",
+    take: "+10%",
   },
   composite: {
     name: "Composite Man Bot",
     level: "Khó",
     stars: 3,
     style: "Đọc dấu vết dòng tiền lớn theo Wyckoff.",
-    rules: ["Mua ở Spring hoặc SOS", "Cắt lỗ khi thủng lại hỗ trợ", "Bán khi có UTAD"],
+    entry: "Spring hoặc SOS",
+    stop: "Đóng cửa thủng lại hỗ trợ",
+    take: "Khi có UTAD",
   },
 };
 export const BOT_ORDER: BotId[] = ["novice", "disciplined", "composite"];

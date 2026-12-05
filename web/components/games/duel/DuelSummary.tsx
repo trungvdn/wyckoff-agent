@@ -1,32 +1,34 @@
 "use client";
 
 // Tổng kết trận Đấu Trường Nến Mù (#103), cùng kiểu màn tổng kết với Thám Tử Báo Cáo Tài Chính: biểu tượng, CHIẾN THẮNG /
-// HÒA / THẤT BẠI, ba chỉ số đếm dần (lợi nhuận hai bên, Hạt Mầm), bảng đối chiếu (tài sản cuối, lệnh đã dùng, phí thuế,
-// pha xử lý đỉnh nhất), hồ sơ biểu đồ vừa đấu (mã, khoảng ngày, sự kiện engine ghi nhận) và biểu đồ cả trận. Pháo giấy
-// một đợt khi thắng; giảm chuyển động thì không bắn.
-import { ArrowRight, Crown, FolderOpen, Handshake, Hourglass, RotateCcw, ShieldX, Sprout, Users } from "lucide-react";
+// HÒA / THẤT BẠI (hoặc ĐÃ GHI KẾT QUẢ khi đối thủ phòng chưa đấu), câu giải thích bằng số (lợi nhuận hai bên, chênh lệch,
+// ngưỡng hòa, đã trừ phí thuế, tự tất toán), ba chỉ số đếm dần, bảng đối chiếu, hồ sơ biểu đồ vừa đấu (mã, khoảng ngày,
+// sự kiện engine ghi nhận) và biểu đồ cả trận; hành động Trận mới, Đấu lại biểu đồ này (không cộng Hạt Mầm), Đổi đối
+// thủ. Pháo giấy một đợt khi thắng; giảm chuyển động thì không bắn.
+import { ArrowRight, Crown, FolderOpen, Handshake, Hourglass, LoaderCircle, RotateCcw, ShieldX, Sprout, Swords, Users } from "lucide-react";
 import Link from "next/link";
 import { useEffect, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { pnlTone } from "@/components/paper/labels";
-import { fmtBoardPrice, fmtInt, fmtMoney, fmtPct, fmtPct2 } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtDec2, fmtInt, fmtMoney, fmtPct, fmtPct2, fmtWeight } from "@/lib/format";
 import { bestTrade, costsOf, round2, SEEDS, type DuelArena, type DuelFill, type Outcome } from "@/lib/games/duel";
 import { useCountUp } from "@/lib/games/useCountUp";
 import { GAMES_HREF } from "@/lib/market";
+import { drawText } from "./DuelLobby";
 
 const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
 
 const BANNER: Record<Outcome | "pending", { title: string; ring: string; text: string; glow: string; icon: typeof Crown; note: string }> = {
-  win: { title: "CHIẾN THẮNG", ring: "border-pos-dim bg-pos-soft text-pos", text: "text-pos", glow: "bg-pos/10", icon: Crown, note: "Bạn giữ tài sản cao hơn đối thủ khi hết nến." },
-  draw: { title: "HÒA", ring: "border-line-strong bg-raised text-ref", text: "text-ref", glow: "bg-game-accent/10", icon: Handshake, note: "Hai bên chênh nhau dưới 0,1 điểm %." },
+  win: { title: "CHIẾN THẮNG", ring: "border-pos-dim bg-pos-soft text-pos", text: "text-pos", glow: "bg-pos/10", icon: Crown, note: "" },
+  draw: { title: "HÒA", ring: "border-line-strong bg-raised text-ref", text: "text-ref", glow: "bg-game-accent/10", icon: Handshake, note: "" },
   pending: { title: "ĐÃ GHI KẾT QUẢ", ring: "border-line-strong bg-raised text-game-accent", text: "text-game-accent", glow: "bg-game-accent/10", icon: Hourglass, note: "Đối thủ chưa đấu phòng này. Bạn nhận thông báo thắng thua khi họ đấu xong." },
   lose: { title: "THẤT BẠI", ring: "border-neg-dim bg-neg-soft text-neg", text: "text-neg", glow: "bg-neg/10", icon: ShieldX, note: "Đối thủ giữ tài sản cao hơn. Xem lại điểm vào, ra của bạn trên biểu đồ bên dưới." },
 };
 
 type SideStats = { nav: number; pct: number; fills: DuelFill[] };
 
-export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBest, chart, challenge, onRematch, onChangeBot, changeLabel = "Đổi đối thủ" }: {
+export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBest, counted, replay, chart, challenge, onNewMatch, onRematch, onChangeBot, changeLabel = "Đổi đối thủ", newLoading = false }: {
   scenario: DuelArena;
   foeName: string;
   outcome: Outcome | "pending";
@@ -35,14 +37,22 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
   /** Tổng Hạt Mầm sau trận */
   seeds: number;
   newBest: boolean;
+  /** Trận được cộng Hạt Mầm, tính thành tích (không phải đấu lại, không chờ đối thủ) */
+  counted: boolean;
+  /** Đấu lại biểu đồ đã chơi */
+  replay: boolean;
   /** Biểu đồ cả trận với lệnh hai bên */
   chart: ReactNode;
   /** Thẻ thách đấu bạn bè (tạo phòng sau trận với bot, bảng kết quả phòng sau trận với bạn) */
   challenge?: ReactNode;
-  /** Không có khi đấu phòng của bạn bè (mỗi người một lượt) */
+  /** Trận mới trên biểu đồ chưa chơi; không có khi đấu phòng */
+  onNewMatch?: () => void;
+  /** Đấu lại đúng biểu đồ này; không có khi đấu phòng của bạn bè (mỗi người một lượt) */
   onRematch?: () => void;
   onChangeBot: () => void;
   changeLabel?: string;
+  /** Đang tải biểu đồ cho Trận mới */
+  newLoading?: boolean;
 }) {
   const b = BANNER[outcome];
   const Icon = b.icon;
@@ -51,7 +61,12 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
   const shownMe = useCountUp(mePct, 900, 250);
   const shownFoe = useCountUp(foePct, 900, 250);
   const pending = outcome === "pending";
-  const shownSeeds = useCountUp(pending ? 0 : SEEDS[outcome], 800, 400);
+  const gained = pending || !counted ? 0 : SEEDS[outcome];
+  const shownSeeds = useCountUp(gained, 800, 400);
+  const diff = round2(mePct - foePct);
+  const settle = me.fills.find((f) => f.side === "SETTLE");
+  const rules = scenario.rules;
+  const lastBar = scenario.bars.length;
 
   useEffect(() => {
     if (outcome !== "win" && !newBest) return;
@@ -83,13 +98,23 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
         </span>
         <p className="m-0 text-xs font-semibold tracking-widest text-muted uppercase">Kết quả trận · đối thủ {foeName}</p>
         <h1 id="duel-result" className={cx("m-0 text-[28px] font-black tracking-wide sm:text-[34px]", b.text)}>{b.title}</h1>
-        <p className="m-0 max-w-md text-sm text-fg-2">{b.note}{newBest && " Kỷ lục lợi nhuận mới của bạn!"}</p>
+        <p className="m-0 max-w-lg text-sm text-fg-2">
+          {pending ? b.note
+            : outcome === "draw" ? `Bạn ${fmtPct2(mePct)}, ${foeName} ${fmtPct2(foePct)}. ${drawText()}.`
+              : `Bạn ${fmtPct2(mePct)}, ${foeName} ${fmtPct2(foePct)}: ${outcome === "win" ? "bạn hơn" : "kém"} ${fmtDec2(Math.abs(diff))} điểm %.`}
+          {newBest && " Kỷ lục lợi nhuận mới của bạn!"}
+        </p>
+        <p className="m-0 max-w-lg text-xs text-muted">
+          Tài sản cuối đã trừ phí {fmtWeight(rules.feePct)} mỗi chiều và thuế bán {fmtWeight(rules.sellTaxPct)}.
+          {settle ? ` Cổ phiếu còn giữ tự bán ở giá đóng cửa nến ${lastBar}: ${fmtBoardPrice(settle.price)}.` : ""}
+          {replay ? " Đấu lại biểu đồ đã chơi nên không cộng Hạt Mầm." : ""}
+        </p>
 
         <dl className="m-0 mt-3 grid w-full max-w-lg grid-cols-3 gap-2">
           <Stat label="Lợi nhuận của bạn" value={fmtPct2(round2(shownMe))} tone={pnlTone(mePct)} />
           <Stat label={`Lợi nhuận ${foeName}`} value={pending ? "?" : fmtPct2(round2(shownFoe))} tone={pending ? "text-muted" : pnlTone(foePct)} />
           <Stat
-            label={`Hạt Mầm · tổng ${fmtInt(seeds)}`} value={pending ? "Chờ" : `+${fmtInt(Math.round(shownSeeds))}`} tone="text-medal-gold"
+            label={`Hạt Mầm · tổng ${fmtInt(seeds)}`} value={pending ? "Chờ" : `+${fmtInt(Math.round(shownSeeds))}`} tone={gained ? "text-medal-gold" : "text-muted"}
             icon={<Sprout className="size-4 text-medal-gold" aria-hidden />}
           />
         </dl>
@@ -127,7 +152,7 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
             <div className="min-w-0">
               <p className="m-0 font-mono text-xs font-semibold tracking-wider text-game-accent">BIỂU ĐỒ VỪA ĐẤU</p>
               <p className="m-0 text-base font-bold text-fg">
-                {real ? <>{scenario.symbol} <span className="text-sm font-medium text-fg-2">· {scenario.startDate} – {scenario.endDate}</span></> : "Mã mô phỏng"}
+                {real ? <>{scenario.symbol} <span className="text-sm font-medium text-fg-2">· {fmtDate(scenario.startDate)} – {fmtDate(scenario.endDate)}</span></> : "Mã mô phỏng"}
               </p>
             </div>
           </div>
@@ -135,7 +160,7 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
             <b className="text-fg">{scenario.patternName}</b>{scenario.patternNote && <>: {scenario.patternNote}</>}
           </p>
           <p className="m-0 text-[13px] text-fg-2">
-            Giá 60 phiên chạy <b className={cx("font-mono tabular-nums", pnlTone(scenario.runChangePct))}>{fmtPct(scenario.runChangePct)}</b>
+            Giá {rules.runBars} nến chạy <b className={cx("font-mono tabular-nums", pnlTone(scenario.runChangePct))}>{fmtPct(scenario.runChangePct)}</b>
             {scenario.phaseEnd && <> · cuối đoạn ở <b className="text-fg">{scenario.phaseEnd}</b></>}
           </p>
           {scenario.events.length > 0 ? (
@@ -144,7 +169,7 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
               <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
                 {scenario.events.map((e) => (
                   <li key={`${e.kind}-${e.i}`} className="rounded-full border border-event/40 bg-event-soft px-2 py-0.5 text-xs text-event tabular-nums">
-                    {e.kind} · phiên {e.i + 1}
+                    {e.kind} · nến {e.i + 1}
                   </li>
                 ))}
               </ul>
@@ -167,10 +192,15 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
 
       <div className="relative flex flex-wrap items-center justify-center gap-2 border-t border-line px-4 py-4 sm:justify-end sm:px-8">
         <Link href={GAMES_HREF} className="inline-flex h-11 items-center px-3 text-sm font-semibold text-fg-2 hover:text-fg">Trò chơi khác</Link>
-        <Button variant={onRematch ? "ghost" : "primary"} autoFocus={!onRematch} onClick={onChangeBot} className="inline-flex items-center gap-2"><Users className="size-4" aria-hidden />{changeLabel}</Button>
+        <Button variant={onNewMatch ? "ghost" : "primary"} autoFocus={!onNewMatch} onClick={onChangeBot} className="inline-flex items-center gap-2"><Users className="size-4" aria-hidden />{changeLabel}</Button>
         {onRematch && (
-          <Button autoFocus onClick={onRematch} className="inline-flex items-center gap-2">
-            <RotateCcw className="size-4" aria-hidden />Tái đấu <ArrowRight className="size-4" aria-hidden />
+          <Button variant="ghost" onClick={onRematch} className="inline-flex items-center gap-2" title="Đã biết trước diễn biến nên không cộng Hạt Mầm">
+            <RotateCcw className="size-4" aria-hidden />Đấu lại biểu đồ này
+          </Button>
+        )}
+        {onNewMatch && (
+          <Button autoFocus onClick={onNewMatch} disabled={newLoading} aria-busy={newLoading} className="inline-flex items-center gap-2">
+            {newLoading ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : <Swords className="size-4" aria-hidden />}Trận mới <ArrowRight className="size-4" aria-hidden />
           </Button>
         )}
       </div>

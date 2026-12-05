@@ -60,7 +60,7 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
     const css = getComputedStyle(document.documentElement);
     const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
     const font = getComputedStyle(box).fontFamily;
-    const label = (t: Time) => `Phiên ${indexOf(t) + 1}`;
+    const label = (t: Time) => `Nến ${indexOf(t) + 1}`;
     const chart = createChart(box, {
       width: box.clientWidth,
       height: box.clientHeight,
@@ -175,7 +175,7 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
     <div
       ref={boxRef}
       role="img"
-      aria-label={`Biểu đồ nến và khối lượng ${cur + 1} phiên, giá đóng cửa gần nhất ${fmtBoardPrice(bars[cur]?.c)}`}
+      aria-label={`Biểu đồ ${cur + 1} nến ngày và khối lượng, giá đóng cửa gần nhất ${fmtBoardPrice(bars[cur]?.c)}`}
       className="h-full w-full"
     />
   );
