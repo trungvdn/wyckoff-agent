@@ -6,6 +6,7 @@ import { ReauthDialog } from "@/components/auth/ReauthDialog";
 import { SupportWidget } from "@/components/common/SupportWidget";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { PageNotice } from "@/components/layout/PageNotice";
 import { PageTitle } from "@/components/layout/PageTitle";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { QuoteProvider } from "@/components/layout/QuoteContext";
@@ -89,6 +90,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           <div className="flex min-h-dvh flex-col">
             <Sidebar />
             <div id="content" className="flex w-full min-w-0 flex-1 flex-col gap-4 px-4 pt-5 pb-8 sm:px-6 sm:pt-6">
+              <PageNotice />
               <PageTitle />
               <Suspense fallback={<div className="h-11" />}>
                 <Header />

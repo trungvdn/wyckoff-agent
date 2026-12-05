@@ -34,52 +34,7 @@ function Spark({ values, tone, className }: { values: number[]; tone: string; cl
   );
 }
 
-/** Dải nhà cao tầng lúc hoàng hôn ở nền hàng đầu trang: hình trang trí, vẽ bằng token màu, ẩn ở màn hẹp. */
-function Skyline() {
-  // [x, rộng, cao] của từng tòa; tòa cao nhất ở giữa có chóp
-  const blocks: [number, number, number][] = [
-    [0, 26, 40], [24, 18, 62], [40, 30, 48], [68, 22, 84], [88, 28, 58], [114, 16, 96], [128, 34, 70], [160, 20, 110],
-    [178, 26, 76], [202, 14, 150], [214, 30, 92], [242, 22, 66], [262, 32, 104], [292, 18, 72], [308, 28, 88], [334, 24, 54],
-    [356, 30, 80], [384, 20, 60], [402, 36, 46],
-  ];
-  // Hai dãy nối nhau cho khung rộng (tòa thứ hai thấp hơn để tòa chóp ở giữa nổi bật)
-  const city: [number, number, number][] = [...blocks, ...blocks.map(([x, w, h]): [number, number, number] => [x + 440, w, Math.round(h * 0.7)])];
-  return (
-    <svg viewBox="0 0 880 170" preserveAspectRatio="xMaxYMax slice" aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 -z-10 h-full w-[62%] max-wide:hidden">
-      <defs>
-        <linearGradient id="mk-sky" x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" className="[stop-color:var(--color-sunken)]" stopOpacity="0" />
-          <stop offset="55%" className="[stop-color:var(--color-ceiling)]" stopOpacity="0.18" />
-          <stop offset="85%" className="[stop-color:var(--color-event)]" stopOpacity="0.4" />
-          <stop offset="100%" className="[stop-color:var(--color-neg)]" stopOpacity="0.35" />
-        </linearGradient>
-        <linearGradient id="mk-fade" x1="0" x2="1" y1="0" y2="0">
-          <stop offset="0%" stopColor="white" stopOpacity="0" />
-          <stop offset="25%" stopColor="white" stopOpacity="1" />
-        </linearGradient>
-        <mask id="mk-mask"><rect width="880" height="170" fill="url(#mk-fade)" /></mask>
-      </defs>
-      <g mask="url(#mk-mask)">
-        <rect width="880" height="170" fill="url(#mk-sky)" />
-        <g className="fill-bg" opacity="0.92">
-          {city.map(([x, w, h]) => <rect key={x} x={x} y={170 - h} width={w} height={h} />)}
-          <rect x="207" y="2" width="4" height="20" />
-        </g>
-        <g className="fill-event" opacity="0.55">
-          {city.flatMap(([x, w, h]) =>
-            Array.from({ length: Math.floor((h - 10) / 12) }, (_, r) =>
-              Array.from({ length: Math.floor((w - 4) / 7) }, (_, c) =>
-                (r * 7 + c * 3 + x) % 5 === 0 ? <rect key={`${x}-${r}-${c}`} x={x + 4 + c * 7} y={170 - h + 6 + r * 12} width="2.5" height="3" /> : null,
-              ),
-            ),
-          )}
-        </g>
-        <rect y="160" width="880" height="10" className="fill-bg" opacity="0.9" />
-      </g>
-    </svg>
-  );
-}
-
+/** Thanh tóm tắt một hàng (từ 1081px): chỉ số, giá, thay đổi, KLGD bên trái; nhãn xu hướng, đường giá nhỏ và câu giải thích bên phải. */
 function Hero({ d, name }: { d: MarketOverview; name: string }) {
   const { kind, since, sessions, required_bars: required } = d.trend;
   const t = kind ? TREND[kind] : null;
@@ -89,23 +44,22 @@ function Hero({ d, name }: { d: MarketOverview; name: string }) {
   const recent = d.bars.slice(-30).map((b) => b.c);
   return (
     <section aria-label={`Tóm tắt ${name}`}
-      className="relative isolate grid grid-cols-1 gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-3 sm:gap-4 sm:p-4 wide:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)_minmax(0,1fr)]">
-      <Skyline />
-      <div className="flex min-w-0 flex-col gap-2 rounded-xl border border-line bg-surface/90 p-4 sm:px-5">
-        <h1 className="m-0 flex items-center gap-2 text-base font-semibold text-balance text-fg">
-          <TrendingUp aria-hidden="true" className="size-5 text-pos" />
+      className="grid grid-cols-1 gap-3 rounded-2xl border border-line bg-surface p-3 sm:p-4 wide:grid-cols-[auto_minmax(0,1fr)] wide:items-center wide:gap-0">
+      <div className="flex min-w-0 flex-col gap-1 wide:pr-8">
+        <h1 className="m-0 flex items-center gap-2 text-sm font-semibold text-fg-2">
+          <TrendingUp aria-hidden="true" className="size-4 text-pos" />
           {name}
         </h1>
-        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span className="font-mono text-4xl font-bold tabular-nums sm:text-[42px] sm:leading-none">{fmtPrice(d.close)}</span>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="font-mono text-3xl leading-none font-bold tabular-nums sm:text-[34px]">{fmtPrice(d.close)}</span>
           {d.change != null && (
-            <span className={cx("font-mono text-base font-semibold whitespace-nowrap tabular-nums", signColor(d.change))}>
+            <span className={cx("font-mono text-sm font-semibold whitespace-nowrap tabular-nums", signColor(d.change))}>
               {d.change > 0 ? "▲ +" : d.change < 0 ? "▼ " : ""}{fmtPrice(d.change)} ({fmtPct2(d.change_pct)})
             </span>
           )}
         </div>
         {last && (
-          <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
+          <p className="m-0 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-muted">
             <span>Phiên {fmtDate(d.as_of)}</span>
             <span>KLGD <span className="font-mono text-fg-2 tabular-nums">{fmtVolume(last.v)}</span></span>
             {last.vma ? (
@@ -117,20 +71,20 @@ function Hero({ d, name }: { d: MarketOverview; name: string }) {
           </p>
         )}
       </div>
-      <div className={cx("flex min-w-0 flex-col justify-center gap-2 rounded-xl border bg-linear-to-br to-surface/90 p-4 sm:px-5", tone.ring, tone.soft)}>
+      <div className={cx("flex min-w-0 items-center gap-4 wide:border-l wide:pl-8", tone.ring)}>
         {t ? (
           <>
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-col gap-1">
-                <p className={cx("m-0 flex items-center gap-2 text-lg font-bold", tone.text)}>
-                  {kind === "sideways" ? <MoveHorizontal aria-hidden="true" className="size-5" /> : <Flame aria-hidden="true" className="size-5" />}
+            <div className="flex min-w-0 flex-1 flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm font-bold", tone.ring, tone.text)}>
+                  {kind === "sideways" ? <MoveHorizontal aria-hidden="true" className="size-4" /> : <Flame aria-hidden="true" className="size-4" />}
                   {t.label}
-                </p>
-                <p className="m-0 text-[13px] text-muted">Từ {fmtDate(since)} · {fmtInt(sessions)} phiên</p>
+                </span>
+                <span className="text-xs text-muted">Từ {fmtDate(since)} · {fmtInt(sessions)} phiên</span>
               </div>
-              <Spark values={recent} tone={tone.text} className="h-9 w-24 shrink-0 sm:w-28" />
+              <p className="m-0 text-[13px] text-pretty text-fg-2">{t.summary(f, s)}</p>
             </div>
-            <p className="m-0 text-sm text-pretty text-fg-2">{t.summary(f, s)}</p>
+            <Spark values={recent} tone={tone.text} className="h-9 w-24 shrink-0 sm:w-32" />
           </>
         ) : (
           <p className="m-0 text-pretty text-fg-2">Chưa đủ dữ liệu để xác định xu hướng: cần ít nhất {fmtInt(required)} phiên.</p>
@@ -145,20 +99,20 @@ function Tile({ icon, title, shortTitle, value, tone, note, shortNote, values }:
 }) {
   const soft = tone === "text-neg" ? "from-neg/10" : tone === "text-pos" ? "from-pos/10" : tone === "text-event" ? "from-event/10" : "from-raised";
   return (
-    <div className={cx("relative isolate flex min-w-0 items-start gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br to-surface px-3.5 py-3 sm:px-4 sm:py-4", soft)}>
-      <span aria-hidden="true" className={cx("grid size-9 shrink-0 place-items-center rounded-lg bg-current/10 max-sm:hidden", tone)}>{icon}</span>
+    <div className={cx("relative isolate flex min-w-0 items-start gap-3 overflow-hidden rounded-xl border border-line bg-linear-to-br to-surface px-3.5 py-2.5 sm:px-4 sm:py-3", soft)}>
+      <span aria-hidden="true" className={cx("grid size-8 shrink-0 place-items-center rounded-lg bg-current/10 max-sm:hidden wide:hidden", tone)}>{icon}</span>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <div className="text-[13px] text-fg-2">
           <span className="sm:hidden">{shortTitle}</span>
           <span className="max-sm:hidden">{title}</span>
         </div>
-        <div className={cx("font-mono text-[22px] font-bold tabular-nums sm:text-2xl", tone)}>{value}</div>
+        <div className={cx("font-mono text-xl font-bold tabular-nums sm:text-[22px]", tone)}>{value}</div>
         <div className="text-xs text-muted">
           <span className="sm:hidden">{shortNote}</span>
           <span className="max-sm:hidden">{note}</span>
         </div>
       </div>
-      <Spark values={values} tone={tone} className="mt-3 h-9 w-20 shrink-0 max-[480px]:hidden sm:w-24" />
+      <Spark values={values} tone={tone} className="mt-2 h-8 w-20 shrink-0 max-[480px]:hidden sm:w-24" />
     </div>
   );
 }
@@ -169,7 +123,7 @@ const TILE_ICON = [ChartColumn, CalendarDays, CalendarRange];
 function Tiles({ d }: { d: MarketOverview }) {
   const dd = d.drawdown;
   return (
-    <section aria-label="Lợi suất và mức giảm" className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 sm:gap-4 wide:grid-cols-4">
+    <section aria-label="Lợi suất và mức giảm" className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2 wide:grid-cols-4">
       {d.returns.map((r, i) => {
         const Icon = TILE_ICON[i] ?? ChartColumn;
         return (
@@ -232,7 +186,7 @@ function Gauge({ met, total, kind }: { met: number; total: number; kind: TrendKi
 function ConditionsCard({ id, title, items, aside, children }: { id: string; title: string; items: TrendCondition[]; aside?: ReactNode; children?: ReactNode }) {
   const met = items.filter((c) => c.met).length;
   return (
-    <section aria-labelledby={id} className="relative isolate flex min-w-0 flex-col gap-3 overflow-hidden rounded-2xl border border-line bg-linear-to-br from-surface to-sunken p-4 sm:p-5">
+    <section aria-labelledby={id} className="relative isolate flex min-w-0 flex-1 flex-col gap-3 overflow-hidden rounded-xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 id={id} className="m-0 flex items-center gap-2.5 text-[15px] font-semibold text-balance">
           <ListChecks aria-hidden="true" className="size-5 text-pos" />
@@ -243,7 +197,7 @@ function ConditionsCard({ id, title, items, aside, children }: { id: string; tit
           {met === items.length && <Check aria-hidden="true" className="size-4" />}
         </span>
       </div>
-      <div className="flex items-center gap-4">
+      <div className="my-auto flex items-center gap-4">
         <ul className="m-0 flex min-w-0 flex-1 list-none flex-col gap-3.5 p-0">
           {items.map((c) => (
             <li key={c.id} className="grid grid-cols-[22px_1fr] gap-3">
@@ -306,19 +260,19 @@ function Conditions({ d }: { d: MarketOverview }) {
   );
 }
 
-/** Trang thị trường: hàng đầu (chỉ số, xu hướng, nền thành phố), bốn thẻ số, biểu đồ ≈2/3 | điều kiện xu hướng. Một cột khi ≤ 1080px. */
+/** Trang thị trường: thanh tóm tắt một hàng (chỉ số, xu hướng), bốn thẻ số, biểu đồ ≈2/3 | điều kiện xu hướng. Một cột khi ≤ 1080px. */
 export function MarketView({ data: d }: { data: MarketOverview }) {
   const name = INDEX_NAME[d.symbol] ?? d.symbol;
   return (
     <>
       <TabStatus kind="ok" text={`Dữ liệu đến ${fmtDate(d.as_of)}`} />
       <Banner notices={d.notices} warnings={[]} />
-      <main className="flex flex-col gap-4 sm:gap-5">
+      <main className="flex flex-col gap-3 sm:gap-4">
         <Hero d={d} name={name} />
         <Tiles d={d} />
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 gap-3 sm:gap-4 wide:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <MarketChart data={d} />
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+          <div className="flex min-w-0 flex-col gap-3 sm:gap-4">
             <Conditions d={d} />
           </div>
         </div>

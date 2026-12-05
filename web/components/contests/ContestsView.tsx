@@ -9,7 +9,7 @@ import { useRouter } from "next/navigation";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtInt, fmtPct2 } from "@/lib/format";
-import { AVATAR_HREF, contestHref } from "@/lib/market";
+import { AVATAR_HREF, contestHref, NARROW_FRAME } from "@/lib/market";
 import type { ContestOverviewItem, ContestsOverview } from "@/lib/types";
 import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
@@ -99,17 +99,15 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
     .sort((a, b) => (a.status === b.status ? a.start_day.localeCompare(b.start_day) : a.status === "running" ? -1 : 1));
   const past = data.contests.filter((c) => c.status === "review" || c.status === "awarded");
   return (
-    // Giới hạn bề rộng, căn giữa: màn hình rộng không kéo giãn các cột bảng quá xa nhau (lề ngang do khung trang lo)
-    <main className="mx-auto flex w-full max-w-[1360px] flex-col gap-4 sm:gap-5">
-      {/* Mô tả trang ở tooltip của (?) cạnh tiêu đề, cùng kiểu với Đầu tư giả lập */}
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <h1 className="m-0 flex min-w-0 items-center gap-2 text-lg font-semibold">
-          <span className="truncate">Giải đấu</span>
-          <HelpTip term="Giải đấu" icon>
-            Giải tháng trên Đầu tư giả lập: tiền ảo, xếp hạng theo ROI sau mỗi phiên. Bảng xếp hạng không hiện mã, lệnh hay danh mục của ai.
-          </HelpTip>
-        </h1>
+    // Vừa với nội dung: tối đa 1200px, căn giữa; tiêu đề và thông báo dùng cùng khung (pageFrameClass) nên thẳng hàng
+    <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
+      {/* Tên trang đã ở tiêu đề chung (PageTitle): h1 chỉ cho trình đọc màn hình. Nhân vật và mô tả (?) nằm ngay dưới tiêu đề, bên trái */}
+      <h1 className="sr-only">Giải đấu</h1>
+      <div className="flex min-h-9 flex-wrap items-center gap-3">
         <ProfileButton data={data} />
+        <HelpTip term="Giải đấu" icon>
+          Giải tháng trên Đầu tư giả lập: tiền ảo, xếp hạng theo ROI sau mỗi phiên. Bảng xếp hạng không hiện mã, lệnh hay danh mục của ai.
+        </HelpTip>
       </div>
       {data.ceremonies.map((cer) => <CeremonyBanner key={cer.code} c={cer} />)}
       {active.length === 0 && (

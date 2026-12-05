@@ -178,9 +178,10 @@ export function CourseCatalog({ courses }: { courses: CourseSummary[] }) {
     <>
       <SetStatus kind="ok" text={`${courses.length} khóa học`} />
       <main className="flex w-full flex-col gap-5 sm:gap-6">
+        {/* Tên trang đã ở tiêu đề chung (PageTitle): chỉ giữ h1 cho trình đọc màn hình và dòng mô tả */}
         <div>
-          <h1 className="m-0 text-2xl font-semibold text-fg">Khóa học</h1>
-          <p className="m-0 mt-1 text-fg-2">Lộ trình đầu tư chứng khoán bài bản từ nền tảng đến thực chiến.</p>
+          <h1 className="sr-only">Khóa học</h1>
+          <p className="m-0 text-fg-2">Lộ trình đầu tư chứng khoán bài bản từ nền tảng đến thực chiến.</p>
         </div>
         <ContinueBanner courses={courses} states={states} />
         <ul className="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2 xl:grid-cols-3">

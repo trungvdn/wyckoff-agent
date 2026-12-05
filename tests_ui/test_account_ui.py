@@ -23,7 +23,6 @@ def test_khong_co_goi_thi_loc_co_phieu_hien_the_can_goi(free_page: Page) -> None
     free_page.goto("/loc-co-phieu")
     expect(free_page.get_by_text("Cần gói dịch vụ", exact=True)).to_be_visible()
     expect(free_page.get_by_role("link", name="Xem các gói")).to_be_visible()
-    expect(free_page.get_by_role("link", name="Lọc cổ phiếu (cần gói dịch vụ)")).to_be_visible()
 
 
 def test_chua_dang_nhap_thi_ve_trang_dang_nhap(anon_page: Page) -> None:

@@ -5,7 +5,6 @@ import { useParams, usePathname, useRouter, useSearchParams } from "next/navigat
 import { useState, useTransition, type FormEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { TradeButtons } from "@/components/portfolio/TradeButtons";
-import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { WatchToggle } from "@/components/watchlist/WatchButton";
 import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, GEM_SHOP_HREF, isFundamentalPage, JOURNEY_HREF, MARKET_HREF, NOTIFICATIONS_HREF, isBarePage, isContestPage, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, SYMBOL_RE, TIMEFRAMES, TODAY_HREF, UNSUPPORTED_TF_HINT, normalizeSymbol, parseTimeframe, symbolHref } from "@/lib/market";
 import type { Timeframe } from "@/lib/types";
@@ -96,20 +95,6 @@ function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
   );
 }
 
-/** Hai mục con của Phân tích cổ phiếu cho cùng mã: Phân tích cơ bản (/co-phieu/HPG/co-ban, mặc định) và Phương pháp Wyckoff (/co-phieu/HPG).
- *  Cùng kiểu với hàng tab Thị trường; dock mở rộng từ 1280px còn có mục con ở menu trái. */
-function StockTabs({ symbol, fundamental }: { symbol: string; fundamental: boolean }) {
-  return (
-    <UnderlineTabs
-      label="Phân tích cổ phiếu"
-      tabs={[
-        { key: "co-ban", label: "Phân tích cơ bản", href: fundamentalHref(symbol), active: fundamental },
-        { key: "wyckoff", label: "Phương pháp Wyckoff", href: symbolHref(symbol), active: !fundamental },
-      ]}
-    />
-  );
-}
-
 /** `inline`: nằm trong nhóm bên phải của thanh tiêu đề trang cổ phiếu, không tự đẩy sang phải. */
 export function StatusPill({ inline = false }: { inline?: boolean }) {
   const { status } = useStatus();
@@ -161,11 +146,5 @@ export function Header() {
       <StatusPill />
     </header>
   );
-  if (!symbol) return header;
-  return (
-    <div className="flex flex-col gap-3 sm:gap-4">
-      <StockTabs symbol={symbol} fundamental={fundamental} />
-      {header}
-    </div>
-  );
+  return header;
 }

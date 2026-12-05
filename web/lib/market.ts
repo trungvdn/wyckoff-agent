@@ -101,6 +101,13 @@ export function isSoonPage(pathname: string, demoOnly = false): boolean {
 export const DEMO_SYMBOL = "DEMO";
 export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
+/** Khung hẹp căn giữa của trang Giải đấu: tiêu đề, thông báo và nội dung dùng chung lớp này để thẳng hàng. */
+export const NARROW_FRAME = "mx-auto w-full max-w-[1200px]";
+/** Danh sách giải (/giai-dau) và chi tiết một giải (/giai-dau/<mã>) dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
+export function pageFrameClass(pathname: string): string {
+  const m = /^\/giai-dau(?:\/([^/]+))?$/.exec(pathname);
+  return m && m[1] !== "nhan-vat" && m[1] !== "the-le" ? NARROW_FRAME : "";
+}
 export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)
 export const NOTIFICATIONS_HREF = "/thong-bao";   // chuông thông báo (docs/notifications.md)
 export const GEM_SHOP_HREF = "/cua-hang";    // cửa hàng Ngọc của Hành trình (#95): chưa mở, trang báo sắp ra mắt

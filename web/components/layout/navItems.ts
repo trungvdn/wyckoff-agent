@@ -7,7 +7,6 @@ import {
   CalendarDays,
   ChartCandlestick,
   ChartLine,
-  Compass,
   Funnel,
   GraduationCap,
   Trophy,
@@ -24,12 +23,16 @@ import {
   WATCHLIST_HREF,
 } from "@/lib/market";
 
+/** Hôm nay, Danh mục và Lọc cổ phiếu chưa hoàn thiện để ra mắt: ẩn khỏi menu với mọi tài khoản kể cả admin (trang vẫn còn, admin vào bằng
+ *  đường dẫn). Đặt false khi hai trang xong. */
+const HIDE_UNFINISHED: boolean = true;
+
 /** Trạng thái tài khoản mà menu cần biết (Sidebar tải từ /api/session, /api/subscription, /api/contests). */
 export type NavContext = {
   pathname: string;
   /** Chơi thử không cần đăng ký (#88): chỉ Thị trường và Đầu tư giả lập. null: chưa biết */
   trial: boolean | null;
-  /** Danh mục, Lọc cổ phiếu, Phân tích cổ phiếu chưa mở cho tài khoản: mục xám "Sắp ra mắt" */
+  /** Danh mục, Lọc cổ phiếu, Phân tích cổ phiếu chưa mở cho tài khoản: Danh mục, Lọc cổ phiếu, Hôm nay bị ẩn; Phân tích cổ phiếu xám "Sắp ra mắt" */
   soonPages: boolean;
   /** Phân tích cổ phiếu mở được (kể cả khi chỉ mở mã DEMO) */
   stocksOpen: boolean;
@@ -77,15 +80,17 @@ export function buildNav(c: NavContext): NavGroup[] {
   const inPaper = isPaperPage(p);
   const inStocks = isStocksPage(p);
   const inFundamental = isFundamentalPage(p);
+  const inCourse = p.startsWith(COURSE_HREF);
+  const inJourney = p === JOURNEY_HREF || p.startsWith(`${JOURNEY_HREF}/`);
   const marketTab = (href: string, label: string): NavSubItem => ({ href, label, active: p === href, onClick: (e) => onMarketTabClick(e, href) });
   const paperTab = (href: string, label: string): NavSubItem => ({ href, label, active: p === href, onClick: (e) => onPaperTabClick(e, href) });
 
-  const groups: NavGroup[] = [
+  const raw: { id: string; label: string; items: (NavItem | false)[] }[] = [
     {
       id: "overview",
       label: "Tổng quan",
       items: [
-        member && { id: "today", label: "Hôm nay", href: TODAY_HREF, icon: CalendarDays, active: p === TODAY_HREF, status: "open", priority: 1 },
+        member && !HIDE_UNFINISHED && { id: "today", label: "Hôm nay", href: TODAY_HREF, icon: CalendarDays, active: p === TODAY_HREF, status: "open", priority: 1 },
         {
           id: "market", label: "Thị trường", href: MARKET_HREF, icon: ChartLine, active: inMarket, status: "open", priority: 1,
           sub: { label: "Mục con Thị trường", items: [marketTab(MARKET_HREF, "VN-Index"), marketTab(MACRO_VN_HREF, "Vĩ mô Việt Nam"), marketTab(MACRO_WORLD_HREF, "Thế giới")] },
@@ -96,17 +101,17 @@ export function buildNav(c: NavContext): NavGroup[] {
       id: "invest",
       label: "Đầu tư",
       items: [
-        member && {
+        member && !HIDE_UNFINISHED && {
           id: "portfolio", label: "Danh mục", href: PORTFOLIO_HREF, icon: BriefcaseBusiness, active: inPortfolio, priority: 2,
-          status: c.soonPages ? "soon" : lockStatus(c.locked.portfolio, c.salesSoon),
-          sub: !c.soonPages ? {
+          status: lockStatus(c.locked.portfolio, c.salesSoon),
+          sub: {
             label: "Mục con Danh mục",
             items: [
               { href: PORTFOLIO_HREF, label: "Nắm giữ", active: p === PORTFOLIO_HREF },
               { href: WATCHLIST_HREF, label: "Theo dõi", active: p === WATCHLIST_HREF },
               ...(c.trading || p === ORDER_BOOK_HREF ? [{ href: ORDER_BOOK_HREF, label: "Sổ lệnh", active: p === ORDER_BOOK_HREF }] : []),
             ],
-          } : undefined,
+          },
         },
         {
           id: "paper", label: "Đầu tư giả lập", short: "Giả lập", href: PAPER_BOARD_HREF, icon: Wallet, active: inPaper, status: "open", priority: 1,
@@ -115,17 +120,12 @@ export function buildNav(c: NavContext): NavGroup[] {
             items: [paperTab(PAPER_BOARD_HREF, "Bảng giá"), paperTab(PAPER_HREF, "Đặt lệnh"), paperTab(PAPER_ASSETS_HREF, "Tài sản"), paperTab(PAPER_HISTORY_HREF, "Lịch sử")],
           },
         },
-        c.showContests && { id: "contests", label: "Giải đấu", href: CONTESTS_HREF, icon: Trophy, active: isContestPage(p), status: "open", priority: 5 },
       ],
     },
     {
       id: "analysis",
       label: "Phân tích",
       items: [
-        member && {
-          id: "screener", label: "Lọc cổ phiếu", short: "Lọc mã", href: SCREENER_HREF, icon: Funnel, active: p === SCREENER_HREF, priority: 3,
-          status: c.soonPages ? "soon" : lockStatus(c.locked.screener, c.salesSoon),
-        },
         member && {
           id: "stocks", label: "Phân tích cổ phiếu", short: "Phân tích", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
           status: c.stocksOpen ? "open" : "soon",
@@ -137,18 +137,39 @@ export function buildNav(c: NavContext): NavGroup[] {
             ],
           } : undefined,
         },
+        member && !HIDE_UNFINISHED && {
+          id: "screener", label: "Lọc cổ phiếu", short: "Lọc mã", href: SCREENER_HREF, icon: Funnel, active: p === SCREENER_HREF, priority: 3,
+          status: lockStatus(c.locked.screener, c.salesSoon),
+        },
       ],
     },
     {
       id: "learn",
       label: "Kiến thức",
       items: [
-        member && { id: "course", label: "Khóa học", href: COURSE_HREF, icon: GraduationCap, active: p.startsWith(COURSE_HREF), status: "open", priority: 4 },
-        // Hành trình đầu tư (#95): bản đồ 5 chặng
-        member && { id: "journey", label: "Hành trình", href: JOURNEY_HREF, icon: Compass, active: p === JOURNEY_HREF, status: "open", priority: 6 },
+        // Khóa học (/khoa-hoc*) và Hành trình đầu tư (#95) cùng một mục cha
+        member && {
+          id: "learn", label: "Học", href: COURSE_HREF, icon: GraduationCap, active: inCourse || inJourney, status: "open", priority: 4,
+          sub: {
+            label: "Mục con Học và Hành trình",
+            items: [
+              { href: COURSE_HREF, label: "Khóa học", active: inCourse },
+              { href: JOURNEY_HREF, label: "Hành trình", active: inJourney },
+            ],
+          },
+        },
       ],
     },
-  ].map((g) => ({ ...g, items: g.items.filter((i): i is NavItem => !!i) }));
+    // Giải đấu nằm nhóm riêng ở cuối: ngoài cùng bên phải thanh menu
+    {
+      id: "contests",
+      label: "Giải đấu",
+      items: [
+        c.showContests && { id: "contests", label: "Giải đấu", href: CONTESTS_HREF, icon: Trophy, active: isContestPage(p), status: "open", priority: 5 },
+      ],
+    },
+  ];
+  const groups: NavGroup[] = raw.map((g) => ({ ...g, items: g.items.filter((i): i is NavItem => !!i) }));
   return groups.filter((g) => g.items.length > 0);
 }
 
