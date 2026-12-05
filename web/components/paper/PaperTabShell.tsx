@@ -112,7 +112,7 @@ function TabSkeleton() {
 }
 
 /** Tab dựng ở trình duyệt khi mở lần đầu: bản cache hiện ngay (0ms), số mới về thì thay. */
-function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string | null }) {
+function LazyTab<T extends PaperTab>({ tab, account, embedded = false }: { tab: T; account: string | null; embedded?: boolean }) {
   const [state, setState] = useState<{ data: PaperTabData[T] | null; fresh: boolean }>(() => ({ data: cachedPaperTab(tab, account), fresh: false }));
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
@@ -136,10 +136,15 @@ function LazyTab<T extends PaperTab>({ tab, account }: { tab: T; account: string
   }
   // Sổ lệnh, Lịch sử không có biểu đồ: bản cache rồi bản mới dựng lại một lần (key)
   if (tab === "board") return <PaperBoardView initial={data as PaperTabData["board"]} latest={fresh ? data as PaperTabData["board"] : null} />;
-  if (tab === "orders") return <PaperOrdersView key={fresh ? "fresh" : "cache"} initial={data as PaperTabData["orders"]} />;
+  if (tab === "orders") return <PaperOrdersView key={fresh ? "fresh" : "cache"} initial={data as PaperTabData["orders"]} embedded={embedded} />;
   if (tab === "history") return <PaperHistoryView key={fresh ? "fresh" : "cache"} data={data as PaperTabData["history"]} />;
   // Tài sản có biểu đồ: không dựng lại khi số mới về, nhận qua `latest` như Tổng quan
   return <PaperAssetsView initial={data as PaperTabData["assets"]} latest={fresh ? data as PaperTabData["assets"] : null} />;
+}
+
+/** Sổ lệnh đặt trong tab con của trang Đặt lệnh (05/12/2026): cùng cách tải với tab Sổ lệnh cũ, không có thẻ <main>. */
+export function PaperOrdersPanel({ account }: { account: string | null }) {
+  return <LazyTab key={account ?? ""} tab="orders" account={account} embedded />;
 }
 
 /** Bọc nội dung các tab trong layout của Đầu tư giả lập. */

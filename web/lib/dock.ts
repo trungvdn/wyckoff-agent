@@ -6,7 +6,8 @@
 // bị nháy. CSS dùng biến thể `dock-collapsed:`, `menu-side:`, `menu-top:` khai báo ở globals.css. Dưới 1280px menu luôn ở
 // trên cùng, lựa chọn này không đổi gì.
 export const DOCK_KEY = "wyckoff_dock";
-export const DOCK_SCRIPT = `(function(){var v="top";try{var s=localStorage.getItem("${DOCK_KEY}");if(s==="expanded"||s==="collapsed"||s==="top")v=s}catch(e){}document.documentElement.setAttribute("data-dock",v)})();`;
+// Menu ngang kiểu IBKR (05/12/2026): luôn là hàng trên cùng, bỏ dock bên trái nên không đọc lựa chọn đã lưu.
+export const DOCK_SCRIPT = `document.documentElement.setAttribute("data-dock","top");`;
 
 const DOCK_EVENT = "wyckoff:dock";
 

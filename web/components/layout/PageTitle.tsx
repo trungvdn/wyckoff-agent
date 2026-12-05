@@ -1,0 +1,39 @@
+"use client";
+
+// Tiêu đề trang lớn ở đầu vùng nội dung, như "Order Ticket" của Client Portal IBKR (05/12/2026): tên mục menu đang mở.
+// Bên dưới là hàng tab con của từng trang (`UnderlineTabs`, gạch chân xanh ngọc), rồi nội dung trang giữ nguyên.
+// Không dùng <h1>: mỗi trang đã có tiêu đề chính của mình (nhiều trang để sr-only).
+import { usePathname } from "next/navigation";
+import {
+  ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, GEM_SHOP_HREF, JOURNEY_HREF, MARKET_HREF,
+  NOTIFICATIONS_HREF, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, isStocksPage,
+} from "@/lib/market";
+
+const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
+
+/** Tên mục menu theo đường dẫn, cùng tên với thanh menu; trang không thuộc mục nào thì không có tiêu đề này. */
+export function menuTitle(pathname: string): string | null {
+  if (pathname === TODAY_HREF) return "Hôm nay";
+  if (under(pathname, MARKET_HREF)) return "Thị trường";
+  if (isPortfolioPage(pathname)) return "Danh mục";
+  if (isPaperPage(pathname)) return "Đầu tư giả lập";
+  if (isContestPage(pathname) || under(pathname, CONTESTS_HREF)) return "Giải đấu";
+  if (pathname === SCREENER_HREF) return "Lọc cổ phiếu";
+  if (isStocksPage(pathname)) return "Phân tích cổ phiếu";
+  if (under(pathname, COURSE_HREF)) return "Khóa học";
+  if (pathname === JOURNEY_HREF) return "Hành trình";
+  if (pathname === GEM_SHOP_HREF) return "Cửa hàng";
+  if (under(pathname, ACCOUNT_HREF)) return "Tài khoản";
+  if (under(pathname, BILLING_HREF)) return "Gói dịch vụ";
+  if (pathname === ADMIN_HREF) return "Quản trị";
+  if (pathname === NOTIFICATIONS_HREF) return "Thông báo";
+  return null;
+}
+
+export function PageTitle() {
+  const pathname = usePathname();
+  // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề
+  const title = isBarePage(pathname) || isPaperPage(pathname) ? null : menuTitle(pathname);
+  if (!title) return null;
+  return <p className="m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{title}</p>;
+}

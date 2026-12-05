@@ -11,6 +11,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode
 import { Plus, Star } from "lucide-react";
 import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
+import { PaperGuideButton } from "./PaperGuide";
 import { BoardLists } from "./BoardLists";
 import { FlashCell, useFlash } from "./BoardFlash";
 import { IndexCards } from "./IndexCards";
@@ -249,6 +250,8 @@ export function PaperBoardView({ initial, latest = null }: { initial: PaperBoard
             </span>
             <SearchInput label="Tìm mã hoặc tên công ty" placeholder="Tìm mã, tên công ty" value={query} onChange={setQuery}
               className="w-full sm:w-64" />
+            {/* Hướng dẫn Đầu tư giả lập chỉ ở Bảng giá (05/12/2026); lần đầu vào tự mở (PaperGuide) */}
+            <PaperGuideButton />
           </div>
         </div>
         <div className={cx("relative max-h-[70vh] min-h-[320px] overflow-auto rounded-lg border border-line [scrollbar-width:thin] transition-opacity", loading && "opacity-60")}>

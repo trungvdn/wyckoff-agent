@@ -595,7 +595,7 @@ khả dụng âm, nên lệnh sau không vay thêm được.
 
 ## Bảng giá
 
-Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|hose|hnx|upcom|held&account=<mã giải>` (mặc định
+Tab đầu tiên (28/11/2026). Route `GET /api/paper/board?group=vn30|hnx30|hose|hnx|upcom|held&account=<mã giải>` (`hnx30`: rổ `hnx30_symbols` của `config/paper.yaml`, cho cột Danh mục ở tab Đặt lệnh) (mặc định
 cả bảng, giao diện mở nhóm VN30), tính ở `wyckoff/paper/board.py`; giao diện `web/components/paper/PaperBoardView.tsx`.
 
 - **Giá cuối phiên** từ nến ngày trong `cache/` (chỉ đọc hai dòng cuối mỗi file, đệm theo thời điểm sửa file; kết quả cả bảng

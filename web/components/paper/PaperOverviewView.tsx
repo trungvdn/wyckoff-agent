@@ -3,6 +3,8 @@
 // Tab Tổng quan của Đầu tư giả lập (#85): thẻ tài sản, danh mục, biểu đồ của mã đang chọn, form lệnh, lệnh trong ngày.
 // Mọi con số do server tính (/api/paper); bấm một dòng danh mục hay lệnh thì đổi mã của biểu đồ và form.
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import { usePathname } from "next/navigation";
 import { SessionWarning } from "@/components/contests/contestUi";
 import { LiveBadge, LiveQuote } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
@@ -19,8 +21,8 @@ import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar } from "@/l
 import { Term } from "./glossary";
 import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
-import { usePaperHeader } from "./PaperHeader";
-import { usePaperSymbolRequest, usePaperTabActivated } from "./PaperTabShell";
+import { usePaperHeader, usePaperMetricsSlot } from "./PaperHeader";
+import { paperTabOf, usePaperSymbolRequest, usePaperTabActivated } from "./PaperTabShell";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
@@ -34,15 +36,18 @@ import { useLiveFills } from "./useLiveFills";
 
 const DEFAULT_SYMBOL = "HPG";
 
-function Stat({ label, value, sub, tone, subTone, help, className }: {
-  label: string; value: string; sub?: React.ReactNode; tone?: string; subTone?: string; help?: React.ReactNode; className?: string;
+/** Một số liệu ở hàng cạnh tiêu đề (như Net Liquidity, Buying Power của IBKR): nhãn nhỏ, số lớn, một dòng phụ cách số
+ *  4px, chữ sáng hơn nhãn để dễ đọc. Cao cố định 64px (khớp chỗ giữ sẵn ở PaperTabs) để không nhảy bố cục. Từ lg các
+ *  cụm cách nhau bằng vạch dọc mờ (divide-x ở hàng chứa) và lề ngang 20px. */
+function Stat({ label, value, sub, tone, subTone, help }: {
+  label: string; value: string; sub?: React.ReactNode; tone?: string; subTone?: string; help?: React.ReactNode;
 }) {
   return (
-    <Card className={cx("gap-0.5 py-2.5 sm:py-3", className)}>
-      <span className="flex items-center gap-1 text-xs text-muted">{label}{help}</span>
-      <span className={cx("font-mono text-base font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
-      {sub && <span className={cx("text-xs", subTone ?? "text-muted")}>{sub}</span>}
-    </Card>
+    <div className="flex h-16 min-w-0 flex-col justify-center lg:px-5 lg:first:pl-0 lg:last:pr-0">
+      <span className="flex items-center gap-1 text-xs whitespace-nowrap text-muted">{label}{help}</span>
+      <span className={cx("mt-0.5 font-mono text-lg leading-tight font-semibold tabular-nums whitespace-nowrap sm:text-xl", tone ?? "text-fg")}>{value}</span>
+      <span className={cx("mt-1 block truncate text-xs leading-4", subTone ?? "text-fg-2")}>{sub}</span>
+    </div>
   );
 }
 
@@ -413,6 +418,8 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   }
 
   const d = data;
+  const metricsSlot = usePaperMetricsSlot();
+  const onTab = paperTabOf(usePathname()) === "overview";
   // Bán hết (KL = 0) thì mã rời khỏi danh mục; lãi lỗ đã chốt vẫn xem ở tab Lịch sử và Tài sản
   const held_positions = d.positions.filter((p) => p.quantity > 0);
   const margin = d.margin.allowed;
@@ -454,9 +461,11 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
       )}
       {/* Tài khoản giải sắp hết phiên mà chưa đủ phiên có lệnh khớp: nhắc ngay trên hàng KPI; đủ rồi thì không có gì */}
       {d.contest && !d.contest.closed && <SessionWarning w={d.contest.warning} />}
-      {/* 4 thẻ vận hành nhanh: Tài sản ròng (kèm lãi lỗ so với vốn), Lãi lỗ trong phiên, Tiền khả dụng (kèm chờ về),
-          Giá trị cổ phiếu (kèm dư nợ và trạng thái ký quỹ; tài khoản giải không dùng Margin) */}
-      <div aria-busy={switching} className={cx("grid grid-cols-1 gap-3 transition-opacity duration-150 sm:grid-cols-2 lg:grid-cols-4",
+      {/* 4 số liệu vận hành nhanh, đưa lên cạnh tiêu đề tab (PaperTabs) như hàng Net Liquidity của IBKR: Tài sản ròng
+          (kèm lãi lỗ so với vốn), Lãi lỗ trong phiên, Sức mua (kèm chờ về), Giá trị cổ phiếu (kèm dư nợ và trạng thái ký
+          quỹ; tài khoản giải không dùng Margin). Chỉ gửi lên khi tab này đang mở (các tab cùng sống) */}
+      {metricsSlot && onTab && createPortal(
+      <div aria-busy={switching} className={cx("grid grid-cols-2 gap-x-6 gap-y-3 transition-opacity duration-150 lg:flex lg:gap-x-0 lg:divide-x lg:divide-line",
         switching && "opacity-60")}>
         <Stat label="Tài sản ròng" value={fmtMoney(d.total)}
           sub={<>So với vốn <span className={cx("font-mono tabular-nums whitespace-nowrap", tone(d.pnl_vnd))}>{fmtMoney(d.pnl_vnd, true)} · {fmtPct2(d.pnl_pct)}</span></>}
@@ -465,15 +474,16 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           sub={d.day_session ? [d.day_pnl_pct == null ? null : fmtPct2(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
         <Stat label="Sức mua" value={fmtMoney(d.available_cash)}
-          sub={<>Chờ về (đã tính vào sức mua): <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.pending_cash)}</span> · Rút được: <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(d.withdrawable_cash)}</span></>}
+          sub={<span title="Chờ về đã tính vào sức mua">Chờ về <span className="font-mono text-fg tabular-nums">{fmtMoney(d.pending_cash)}</span> · Rút được <span className="font-mono text-fg tabular-nums">{fmtMoney(d.withdrawable_cash)}</span></span>}
           help={<Term k="lock" />} />
         <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)}
           sub={margin ? <MarginStatus m={d.margin} /> : "Tài khoản giải không dùng Margin"}
           help={margin ? <HelpTip icon term="Ký quỹ (Margin)" align="right" className="[&_svg]:size-3.5">{marginHelp(d.margin)}</HelpTip> : undefined} />
-      </div>
-      {/* Khung Đặt lệnh rộng cố định 380px bên phải, biểu đồ và danh mục giãn hết phần còn lại; màn hẹp xếp chồng */}
-      <div className="flex flex-col gap-4 sm:gap-5 wide:flex-row">
-        <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
+      </div>, metricsSlot)}
+      {/* Bố cục hai cột và hàng tab Giao dịch / Khớp lệnh / Thông tin ở PaperTradeCard: cột trái (tab Giao dịch) là biểu
+          đồ và danh mục, cột phải là khung Mua / Bán */}
+      <PaperTradeCard symbol={symbol} account={account} onSymbol={setSymbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}
+        main={<>
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h" className="gap-2">
             {/* Hàng 1 của header biểu đồ cao cố định 32px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
@@ -596,17 +606,13 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
               )}
             </div>
           </Card>
-        </div>
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
-          <PaperTradeCard symbol={symbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}>
+        </>}>
             {(ladder, dayStats) => d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
               <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} ladder={ladder} dayStats={dayStats} />
             )}
-          </PaperTradeCard>
-        </div>
-      </div>
+      </PaperTradeCard>
       {resetting && (
         <Modal label="Đặt lại vốn tài khoản giả lập" onClose={() => setResetting(false)}>
           <p className="m-0">

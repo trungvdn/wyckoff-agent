@@ -2289,7 +2289,7 @@ export interface PaperAssets {
 }
 
 /** Nhóm lọc của tab Bảng giá. */
-export type PaperBoardGroup = "all" | "vn30" | "hose" | "hnx" | "upcom" | "held" | "list";
+export type PaperBoardGroup = "all" | "vn30" | "hnx30" | "hose" | "hnx" | "upcom" | "held" | "list";
 
 /** Danh mục ở thanh Bảng giá (`/api/paper/lists`): `held` là Nắm giữ của hệ thống (khóa), còn lại do người dùng tạo. */
 export interface PaperBoardList {

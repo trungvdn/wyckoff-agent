@@ -4,10 +4,8 @@
 // lệnh, bên phải ô chọn tài khoản (#86) và nút Đặt lại vốn; ngay dưới là hàng tab của layout. Tab Tổng quan có số liệu
 // tài khoản nên tự giao tiêu đề, lời giải thích và nút Đặt lại vốn qua `usePaperHeader`; tab khác giữ giá trị gần nhất.
 import { usePathname } from "next/navigation";
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { RotateCcw } from "lucide-react";
-import { cx } from "@/components/ui/Card";
-import { PaperGuideButton } from "./PaperGuide";
 import { PaperRealAccountBanner } from "@/components/referral/RealAccountEntry";
 import type { PartnersInfo } from "@/lib/types";
 import { PaperAccountPicker } from "./PaperAccount";
@@ -32,6 +30,32 @@ export function usePaperTrial(): boolean {
   return useContext(HeaderState).trial;
 }
 
+// Hai chỗ ở phần đầu trang (PaperTabs) để tab Đặt lệnh đưa nội dung của mình lên bằng createPortal: hàng số liệu tài
+// khoản cạnh tiêu đề (như Net Liquidity, Buying Power cạnh "Order Ticket" của IBKR) và hàng tab Giao dịch / Khớp lệnh /
+// Thông tin dưới tiêu đề (PaperTradeCard)
+interface Slots { slot: HTMLElement | null; setSlot: (el: HTMLElement | null) => void; tabs: HTMLElement | null; setTabs: (el: HTMLElement | null) => void }
+const MetricsSlot = createContext<Slots>({ slot: null, setSlot: () => {}, tabs: null, setTabs: () => {} });
+
+/** Phần tử đích của hàng số liệu cạnh tiêu đề; null khi chưa vẽ hoặc đang ở Bảng giá (không có hàng tiêu đề). */
+export function usePaperMetricsSlot(): HTMLElement | null {
+  return useContext(MetricsSlot).slot;
+}
+
+/** Ref callback cho phần tử đích (PaperTabs). */
+export function usePaperMetricsSlotRef(): (el: HTMLElement | null) => void {
+  return useContext(MetricsSlot).setSlot;
+}
+
+/** Phần tử đích của hàng tab trang Đặt lệnh (Giao dịch, Khớp lệnh, Thông tin). */
+export function usePaperTabsSlot(): HTMLElement | null {
+  return useContext(MetricsSlot).tabs;
+}
+
+/** Ref callback cho phần tử đích của hàng tab (PaperTabs). */
+export function usePaperTabsSlotRef(): (el: HTMLElement | null) => void {
+  return useContext(MetricsSlot).setTabs;
+}
+
 /** Trang con giao tiêu đề, lời giải thích, nút Đặt lại vốn cho hàng đầu trang; rời trang thì bỏ nút. */
 export function usePaperHeader(title: string | null, help: string | null, onReset: (() => void) | null) {
   const set = useContext(SetHeader);
@@ -46,8 +70,12 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
   const [info, setInfo] = useState<HeaderInfo>(EMPTY);
   const [set] = useState(() => (patch: Partial<HeaderInfo>) => setInfo((cur) => ({ ...cur, ...patch })));
   const title = info.title ?? "Đầu tư giả lập";
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [tabs, setTabs] = useState<HTMLElement | null>(null);
+  const metrics = useMemo(() => ({ slot, setSlot, tabs, setTabs }), [slot, tabs]);
   return (
     <SetHeader.Provider value={set}>
+      <MetricsSlot.Provider value={metrics}>
       <HeaderState.Provider value={{ info, trial }}>
         {/* Không còn hàng tiêu đề riêng: h1 chỉ cho trình đọc màn hình; Hướng dẫn, ô tài khoản, Đặt lại vốn nằm ở
             thanh tab (PaperHeaderControls) */}
@@ -55,42 +83,27 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
         {!trial && <PaperRealAccountBanner initial={partners} />}
         {children}
       </HeaderState.Provider>
+      </MetricsSlot.Provider>
     </SetHeader.Provider>
   );
 }
 
-/** Cụm bên phải thanh tab: (?) cách khớp lệnh, ô chọn tài khoản, Đặt lại vốn, Hướng dẫn (ngoài cùng bên phải, PaperGuide.tsx). */
+/** Cụm cạnh tiêu đề tab: ô chọn tài khoản (khi đã tham gia giải) và nút Đặt lại vốn (chỉ ở Đặt lệnh, tài khoản tập
+ *  luyện). Hướng dẫn nằm ở thanh công cụ của Bảng giá (PaperBoardView). */
 export function PaperHeaderControls() {
   const { info, trial } = useContext(HeaderState);
-  const pathname = usePathname();
-  // Ba tab cùng sống (PaperTabShell): nút chỉ dùng ở Tổng quan, tab khác vẫn giữ chỗ (invisible, inert) để thanh tab không nhảy
-  const away = paperTabOf(pathname) !== "overview";
-  const reset = info.onReset && (
-    <span inert={away} aria-hidden={away || undefined} className={cx("contents", away && "[&>*]:invisible")}>
-      <button
-        type="button"
-        onClick={info.onReset}
-        title="Đặt lại vốn"
-        // Cùng kích thước, cỡ chữ, viền với nút Hướng dẫn (PaperGuide.tsx); dưới md chỉ hiện icon
-        className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
-      >
-        <RotateCcw aria-hidden="true" className="size-4" />
-        <span className="max-md:sr-only">Đặt lại vốn</span>
-      </button>
-    </span>
-  );
-  // Bảng giá không gắn tài khoản: ẩn ô chọn nhưng giữ chỗ (invisible, inert) để không nhảy bố cục
-  const onBoard = paperTabOf(pathname) === "board";
-  return (
-    <div className="flex shrink-0 items-center gap-3 max-md:gap-1.5">
-      {trial ? (
-        reset
-      ) : (
-        <div inert={onBoard} aria-hidden={onBoard || undefined} className={cx("contents", onBoard && "[&>*]:invisible")}>
-          <PaperAccountPicker action={reset} />
-        </div>
-      )}
-      <PaperGuideButton />
-    </div>
-  );
+  const onOrder = paperTabOf(usePathname()) === "overview";
+  const reset = onOrder && info.onReset ? (
+    <button
+      type="button"
+      onClick={info.onReset}
+      title="Đặt lại vốn"
+      // Nút phụ nhỏ cạnh tiêu đề: thao tác ít dùng, không tranh chỗ với số liệu; dưới md chỉ hiện icon
+      className="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[13px] font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1.5"
+    >
+      <RotateCcw aria-hidden="true" className="size-3.5" />
+      <span className="max-md:sr-only">Đặt lại vốn</span>
+    </button>
+  ) : null;
+  return trial ? reset : <PaperAccountPicker action={reset} />;
 }

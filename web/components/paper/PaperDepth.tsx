@@ -1,11 +1,14 @@
 "use client";
 
-// Thẻ Đặt lệnh và Khớp lệnh (#89, docs/paper-trading.md#bước-giá): hàng tab [Đặt lệnh] [Khớp lệnh] [Thông tin]; bảng 3 mức giá,
-// Dư mua/Dư bán, Thấp/TB/Cao nằm ở tab Đặt lệnh, Khớp, KL, GT, nước ngoài ở tab Thông tin, tab Khớp lệnh là Lệnh khớp với
-// tab con [Thời gian] [Mức giá] đọc lệnh khớp đã lưu cả phiên (wyckoff/ticks.py); tab Đặt lệnh chỉ có form. Bấm một giá để điền vào ô Giá và chuyển sang tab Đặt lệnh.
+// Bố cục tab Đặt lệnh và Khớp lệnh (#89, docs/paper-trading.md#bước-giá): hàng tab [Biểu đồ] [Sổ lệnh] [Khớp lệnh] [Thông tin] dưới
+// tiêu đề trang; bảng 3 mức giá, Dư mua/Dư bán, Thấp/TB/Cao nằm trong khung Mua / Bán bên phải (luôn hiện), Khớp, KL, GT,
+// nước ngoài ở tab Thông tin, tab Khớp lệnh là Lệnh khớp với tab con [Thời gian] [Mức giá] đọc lệnh khớp đã lưu cả phiên
+// (wyckoff/ticks.py). Bấm một giá để điền vào ô Giá của khung Mua / Bán.
 // Dữ liệu realtime DNSE chỉ cho admin trên máy chủ đã bật (WYCKOFF_REALTIME=1) tới khi có thỏa thuận dữ liệu (#48):
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
+import { usePathname } from "next/navigation";
 import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { Card, cx } from "@/components/ui/Card";
 import { getDepthSnapshot, getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
@@ -13,6 +16,9 @@ import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume 
 import { HelpTip } from "@/components/ui/HelpTip";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 import { Metric, PaperInfo } from "./PaperInfo";
+import { usePaperTabsSlot } from "./PaperHeader";
+import { PaperOrdersPanel, paperTabOf } from "./PaperTabShell";
+import { PaperWatchPanel } from "./PaperWatchPanel";
 
 const POLL_MS = 2000;
 const STATUS_MS = 60_000;      // ngoài giờ: hỏi lại trạng thái để tự bắt đầu lúc 09:00
@@ -457,16 +463,25 @@ function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string
   );
 }
 
-type MainTab = "order" | "depth" | "info";
+type MainTab = "order" | "depth" | "info" | "orders";
 
-/** Thẻ bên phải của tab Đặt lệnh: form Đặt lệnh (`children`), thêm tab Khớp lệnh khi có realtime. */
-export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children }: {
+/** Bố cục tab Đặt lệnh (05/12/2026): hàng tab [Biểu đồ] [Sổ lệnh] [Khớp lệnh] [Thông tin] nằm dưới tiêu đề trang (createPortal vào
+ *  chỗ của PaperTabs). Biểu đồ là biểu đồ và danh mục đang nắm giữ (`main`), Khớp lệnh, Thông tin, Sổ lệnh thay chỗ đó ở cột trái; khung
+ *  Mua / Bán (`children`) luôn ở cột phải 380px, không còn tab riêng, nên vừa đọc lệnh khớp vừa đặt lệnh được. Không có
+ *  nến realtime (#70) thì không có Khớp lệnh. */
+export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusOrder = 0, main, children }: {
   symbol: string;
-  /** Tăng thì chuyển về tab Đặt lệnh (bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục) */
+  /** Tài khoản đang xem (`?tai-khoan=`), cho cột Danh mục và tab Sổ lệnh */
+  account: string | null;
+  /** Bấm một mã ở cột Danh mục */
+  onSymbol: (s: string) => void;
+  /** Tăng thì chuyển về tab Biểu đồ (bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục) */
   focusOrder?: number;
   /** Tài khoản còn đặt lệnh được (giải đã kết thúc thì không hỏi bước giá) */
   live: boolean;
   onPick: (price: number) => void;
+  /** Nội dung tab Biểu đồ ở cột giữa: biểu đồ, danh mục; luôn giữ trong cây (ẩn bằng CSS) để biểu đồ không dựng lại */
+  main: ReactNode;
   /** Hàm nhận khối bảng giá (null khi không có realtime) để form đặt nó dưới thanh Mua / Bán */
   children: ReactNode | ((ladder: ReactNode, dayStats: ReactNode) => ReactNode);
 }) {
@@ -485,58 +500,73 @@ export function PaperTradeCard({ symbol, live, onPick, focusOrder = 0, children 
     setPrevFocus(focusOrder);
     setTab("order");
   }
+  const tabsSlot = usePaperTabsSlot();
+  const onPage = paperTabOf(usePathname()) === "overview";
 
-  // Không có nến realtime (#70) thì không có tab Khớp lệnh; tab Thông tin luôn có
   const tabs: [MainTab, string][] = enabled
-    ? [["order", "Đặt lệnh"], ["depth", "Khớp lệnh"], ["info", "Thông tin"]]
-    : [["order", "Đặt lệnh"], ["info", "Thông tin"]];
+    ? [["order", "Biểu đồ"], ["orders", "Sổ lệnh"], ["depth", "Khớp lệnh"], ["info", "Thông tin"]]
+    : [["order", "Biểu đồ"], ["orders", "Sổ lệnh"], ["info", "Thông tin"]];
   const shown: MainTab = tab === "depth" && !enabled ? "order" : tab;
-  const pick = (price: number) => {
-    onPick(price);
-    setTab("order");
-  };
+  const bar = (
+    <div role="tablist" aria-label={`Biểu đồ, lệnh khớp, thông tin ${symbol} và sổ lệnh`} className="flex min-w-0 gap-6 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {tabs.map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          id={`${id}-${k}`}
+          aria-selected={shown === k}
+          aria-controls={`${id}-panel`}
+          onClick={() => setTab(k)}
+          className={cx(
+            "-mb-px inline-flex h-10 shrink-0 cursor-pointer items-center border-b-2 px-1 text-sm whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos",
+            shown === k ? "border-pos font-semibold text-fg" : "border-transparent font-medium text-muted hover:border-line-strong hover:text-fg",
+          )}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
   return (
     <DepthCtx.Provider value={depthValue}>
-    <Card labelledBy="paper-ticket-h">
-      <div id="paper-ticket-h" role="tablist" aria-label={`Đặt lệnh, bước giá và thông tin ${symbol}`} className="-mt-1 flex gap-1 border-b border-line">
-        {tabs.map(([k, label]) => (
-          <button
-            key={k}
-            type="button"
-            role="tab"
-            id={`${id}-${k}`}
-            aria-selected={shown === k}
-            aria-controls={`${id}-panel`}
-            onClick={() => setTab(k)}
-            className={cx(
-              "-mb-px inline-flex h-10 cursor-pointer items-center border-b-2 px-3 text-sm whitespace-nowrap transition-colors",
-              shown === k ? "border-pos font-semibold text-fg" : "border-transparent font-medium text-muted hover:text-fg",
-            )}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="grid grid-cols-[minmax(0,1fr)] pt-3">
-        {/* Form giữ trạng thái khi chuyển tab: ẩn bằng CSS thay vì bỏ khỏi cây. Chiều cao khung theo nội dung tab đang
-            xem (Thông tin, Khớp lệnh co lại, không chừa chỗ cho form); trong tab Đặt lệnh khung vẫn không đổi chiều cao. */}
-        <div hidden={shown !== "order"} inert={shown !== "order"} className="min-w-0 [grid-area:1/1]">
-          {/* Có realtime thì luôn giữ khối này (cả lúc đang tải, ô hiện —) nên chiều cao tab Đặt lệnh không đổi.
-              Bấm giá chỉ điền vào form, không chuyển tab (đang ở tab Đặt lệnh). */}
-          {typeof children === "function" ? children(ladder, dayStats) : children}
+      {tabsSlot && onPage && createPortal(bar, tabsSlot)}
+      {/* Từ 1360px: cột Danh mục 260px bên trái (ghim khi cuộn). Khung Mua / Bán rộng cố định 380px bên phải, cột giữa giãn
+          hết phần còn lại; màn hẹp xếp chồng, không có cột Danh mục (đã có ô tìm mã) */}
+      <div className="flex flex-col gap-4 sm:gap-5 min-[1360px]:flex-row">
+      <aside aria-label="Danh mục cổ phiếu" className="hidden min-[1360px]:block min-[1360px]:w-[260px] min-[1360px]:shrink-0">
+        <div className="sticky top-24"><PaperWatchPanel account={account} symbol={symbol} onPick={onSymbol} /></div>
+      </aside>
+      <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5 wide:flex-row">
+        <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
+          {/* Biểu đồ giữ trong cây khi chuyển tab (ẩn bằng CSS): biểu đồ, danh mục không dựng lại */}
+          <div className={cx("flex min-w-0 flex-col gap-4 sm:gap-5", shown !== "order" && "hidden")}>{main}</div>
+          {shown === "depth" && (
+            <Card labelledBy={`${id}-depth-h`}>
+              <h2 id={`${id}-depth-h`} className="sr-only">Khớp lệnh {symbol}</h2>
+              <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
+                {/* Bấm một giá: điền vào ô Giá của khung Mua / Bán bên cạnh */}
+                <Trades d={data} symbol={dataSymbol ?? symbol} onPick={onPick} />
+              </div>
+            </Card>
+          )}
+          {shown === "info" && (
+            <Card labelledBy={`${id}-info-h`}>
+              <h2 id={`${id}-info-h`} className="sr-only">Thông tin {symbol}</h2>
+              <PaperInfo symbol={symbol} live={liveCells} liveRoom={stale ? undefined : data?.foreign?.room} />
+            </Card>
+          )}
+          {/* Sổ lệnh (trước là mục riêng của menu): mở lại thì tải lại, hiện ngay bản cache nếu có */}
+          {shown === "orders" && <PaperOrdersPanel account={account} />}
         </div>
-        {shown === "info" && (
-          <div className="[grid-area:1/1]">
-            <PaperInfo symbol={symbol} live={liveCells} liveRoom={stale ? undefined : data?.foreign?.room} />
-          </div>
-        )}
-        {shown === "depth" && (
-          <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
-            <Trades d={data} symbol={dataSymbol ?? symbol} onPick={pick} />
-          </div>
-        )}
+        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
+          <Card labelledBy="paper-ticket-h">
+            <h2 id="paper-ticket-h" className="sr-only">Đặt lệnh {symbol}</h2>
+            {typeof children === "function" ? children(ladder, dayStats) : children}
+          </Card>
+        </div>
       </div>
-    </Card>
+      </div>
     </DepthCtx.Provider>
   );
 }

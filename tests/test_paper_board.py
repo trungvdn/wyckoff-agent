@@ -53,6 +53,7 @@ def test_api_loc_nhom_va_co_dang_giu(tmp_path, db_url):
     hpg = next(r for r in body["rows"] if r["symbol"] == "HPG")
     assert hpg["price_state"] == "ceiling" and hpg["vn30"] and not hpg["held"]
     assert [r["symbol"] for r in c.get("/api/paper/board?group=vn30").json()["rows"]] == ["HPG"]
+    assert [r["symbol"] for r in c.get("/api/paper/board?group=hnx30").json()["rows"]] == ["PVS"]   # rổ hnx30_symbols
     assert c.get("/api/paper/board?group=held").json()["rows"] == []
     assert c.get("/api/paper/board?group=abc").status_code == 422
     assert "quantity" not in hpg and "cost_vnd" not in hpg       # không lộ số lượng, giá vốn
