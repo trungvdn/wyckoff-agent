@@ -3,19 +3,19 @@
 // Trang một giải nhóm (#102, docs/private-league.md#luồng): sảnh chờ trước phiên đầu (thành viên, đếm ngược, luật, mời
 // bạn), bảng xếp hạng khi đã có phiên xếp hạng. Bảng chỉ có biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu: không mã,
 // lệnh hay tổng tài sản của ai. Thao tác của chủ giải với người khác (mời ra, hủy, kết thúc sớm) và Rời giải cần xác nhận.
-import { Check, Copy, Crown, RefreshCw, UserMinus } from "lucide-react";
+import { Check, Copy, Crown, RefreshCw, Swords, UserMinus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { ContestTabs } from "@/components/contests/ContestTabs";
-import { primaryLink, roiTone } from "@/components/contests/contestUi";
+import { ghostLink, primaryLink, roiTone } from "@/components/contests/contestUi";
 import { Button } from "@/components/ui/Button";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { acceptLeagueRules, cancelLeague, endLeague, kickLeagueMember, leaveLeague, newLeagueCode } from "@/lib/api";
 import { fmtCountdown, fmtDate, fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
-import { LEAGUES_HREF, NARROW_FRAME, PAPER_HREF, leagueInviteHref, paperHref } from "@/lib/market";
+import { LEAGUES_HREF, NARROW_FRAME, PAPER_HREF, duelLeagueHref, leagueInviteHref, paperHref } from "@/lib/market";
 import type { LeagueBoard, LeagueDetail, LeagueFeed, LeagueOptions, LeagueSummary } from "@/lib/types";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { LeagueFeedCard } from "./LeagueFeedCard";
@@ -259,7 +259,13 @@ export function LeagueView({ data, board, feed, summary, options, nickname }: {
           {lg.description && <p className="m-0 text-sm text-fg-2">{lg.description}</p>}
           <MyPlace board={board} />
         </div>
-        {active && <Link href={paperHref(PAPER_HREF, lg.code)} className={cx(primaryLink, "shrink-0 justify-center")}>Giao dịch</Link>}
+        {active && (
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {/* Đấu Trường Nến Mù (#103): đấu một trận với bot rồi gửi lời thách đấu tới thành viên giải */}
+            <Link href={duelLeagueHref(lg.code)} className={cx(ghostLink, "justify-center gap-1.5")}><Swords className="size-4" aria-hidden />Thách đấu 1v1</Link>
+            <Link href={paperHref(PAPER_HREF, lg.code)} className={cx(primaryLink, "justify-center")}>Giao dịch</Link>
+          </div>
+        )}
       </div>
 
       {!lg.agreed && active && (

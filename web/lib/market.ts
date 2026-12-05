@@ -69,6 +69,9 @@ export function isContestPage(pathname: string): boolean {
 export const GAMES_HREF = "/tro-choi";
 export const REPLAY_GAME_HREF = "/tro-choi/bat-nhip-song";   // Bắt Nhịp Sóng Wyckoff
 export const REDFLAG_GAME_HREF = "/tro-choi/tham-tu-bctc";    // Thám Tử Báo Cáo Tài Chính
+export const DUEL_GAME_HREF = "/tro-choi/dau-truong-nen-mu";  // Đấu Trường Nến Mù
+/** Đấu Trường Nến Mù mở từ giải nhóm: lời thách đấu tạo sau trận gửi tới thành viên giải (#103) */
+export const duelLeagueHref = (code: string) => `${DUEL_GAME_HREF}?giai=${encodeURIComponent(code)}`;
 export function isGamePage(pathname: string): boolean {
   return pathname === GAMES_HREF || pathname.startsWith(`${GAMES_HREF}/`) || isContestPage(pathname);
 }

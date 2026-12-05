@@ -3,7 +3,7 @@
 // giải đấu vàng huy chương, Hành trình tím, Tài khoản lục lam; lệnh đặt, hủy, hết hạn xám.
 import {
   Activity, ArrowLeftRight, CalendarClock, CircleCheck, CircleX, Clock, CreditCard, Flag, Gift, Inbox, PencilLine,
-  Send, ShieldAlert, ShieldCheck, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus, type LucideIcon,
+  Send, ShieldAlert, ShieldCheck, Swords, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus, type LucideIcon,
 } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 
@@ -48,6 +48,9 @@ const LOOKS: Record<string, Look> = {
   league_kicked: { icon: UserMinus, tone: "muted" },
   league_canceled: { icon: CircleX, tone: "muted" },
   league_rematch: { icon: Send, tone: "gold" },        // bước 5: mời lại nhóm cũ vào giải mới
+  // Thách đấu 1v1 Đấu Trường Nến Mù (#103): lời thách đấu trong giải nhóm, có người đấu xong phòng của mình
+  duel_challenge: { icon: Swords, tone: "gold" },
+  duel_result: { icon: Swords, tone: "gold" },
   stage_done: { icon: Flag, tone: "journey" },
   chest: { icon: Gift, tone: "journey" },
   activated: { icon: UserCheck, tone: "account" },

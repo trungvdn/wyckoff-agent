@@ -75,6 +75,8 @@ Số phiên có lệnh khớp đếm theo ngày: nhiều lệnh khớp trong m�
 | `league:<id>:kicked` | `league_kicked` | Người bị mời ra |
 | `league:<id>:canceled` | `league_canceled` | Thành viên khác, khi chủ giải hủy giải |
 | `league:<id mới>:rematch` | `league_rematch` | Thành viên còn lại của giải đã kết thúc, khi một người tạo giải mới cho nhóm; link tới trang mời của giải mới |
+| `duel:<phòng>:challenge` | `duel_challenge` Lời thách đấu 1v1 | Thành viên khác của giải nhóm, khi một người tạo phòng Đấu Trường Nến Mù gắn giải (#103, `wyckoff/duel_rooms.py`); link tới `/tro-choi/dau-truong-nen-mu?phong=<mã>` |
+| `duel:<phòng>:result:<người>` | `duel_result` Có người nhận thách đấu / Chủ phòng đã đấu | Chủ phòng, khi có người đấu xong: biệt danh, thắng / thua / hòa (chủ phòng chưa đấu thì "tới lượt bạn đấu"); người đã đấu trước chủ phòng, khi chủ phòng đấu xong: kết quả của họ |
 
 Năm loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
 

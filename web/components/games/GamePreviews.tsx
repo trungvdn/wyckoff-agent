@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "redflag" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -173,10 +173,30 @@ function RedFlag() {
   );
 }
 
+/** Đấu Trường Nến Mù: nến chạy dần, hai đường tài sản (Bạn, đối thủ), huy hiệu VS và đồng hồ. */
+function Duel() {
+  return (
+    <Frame label="Hai đường tài sản của bạn và đối thủ chạy theo biểu đồ nến">
+      <Candles data={ACCUM.slice(0, 11)} x0={18} step={17} />
+      <path d="M18 98 L60 92 L96 100 L132 76 L170 70 L206 50" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M18 98 L60 102 L96 96 L132 92 L170 84 L206 80" className="fill-none stroke-game-accent" strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
+      <circle cx={206} cy={50} r={4.5} className="fill-pos" />
+      <circle cx={206} cy={80} r={4} className="fill-game-accent" />
+      <rect x={232} y={22} width={64} height={40} rx={10} className="fill-raised stroke-line-strong" />
+      <text x={264} y={49} textAnchor="middle" className="fill-fg text-[18px] font-black">VS</text>
+      <rect x={232} y={76} width={64} height={26} rx={8} className="fill-neg/20 stroke-neg" strokeWidth={1} />
+      <text x={264} y={93} textAnchor="middle" className="fill-neg text-[12px] font-bold">42s</text>
+      <text x={18} y={136} className="fill-pos text-[10px] font-semibold">Bạn</text>
+      <text x={52} y={136} className="fill-game-accent text-[10px] font-semibold">Đối thủ</text>
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
     case "replay": return <Replay />;
+    case "duel": return <Duel />;
     case "redflag": return <RedFlag />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;

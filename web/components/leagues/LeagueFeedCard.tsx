@@ -1,9 +1,10 @@
 "use client";
 
 // Bảng tin giải nhóm (#102 bước 4, docs/private-league.md#bảng-tin): tin do server sinh từ sự kiện (vào giải, khớp lệnh,
-// lên hạng, huy hiệu), không có mã, giá hay khối lượng, không có ô nhập chữ. Thành viên thả cảm xúc và chọn một câu
+// lên hạng, huy hiệu, thách đấu 1v1 Đấu Trường Nến Mù), không có mã, giá hay khối lượng, không có ô nhập chữ. Thành viên thả cảm xúc và chọn một câu
 // có sẵn cho mỗi tin. Tải lại mỗi 30 giây khi tab đang mở.
-import { Award, ArrowLeftRight, MessageSquarePlus, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
+import Link from "next/link";
+import { Award, ArrowLeftRight, MessageSquarePlus, Swords, TrendingUp, UserPlus, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
@@ -19,6 +20,7 @@ const KIND_ICON: Record<LeagueFeedItem["kind"], { icon: LucideIcon; cls: string 
   fill: { icon: ArrowLeftRight, cls: "bg-pos/12 text-pos" },
   rank: { icon: TrendingUp, cls: "bg-medal-gold/12 text-medal-gold" },
   badge: { icon: Award, cls: "bg-medal-gold/12 text-medal-gold" },
+  duel: { icon: Swords, cls: "bg-game-accent/12 text-game-accent" },
 };
 
 function FeedRow({ item, feed, onReact, busy }: {
@@ -36,6 +38,11 @@ function FeedRow({ item, feed, onReact, busy }: {
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <p className="m-0 text-sm text-fg">
           <span className={item.you ? "font-semibold" : undefined}>{item.text}</span>
+          {item.link && (
+            <Link href={item.link} className="ml-2 text-xs font-semibold text-game-accent no-underline hover:underline">
+              {item.you ? "Xem phòng" : "Vào đấu"}
+            </Link>
+          )}
           <span className="ml-2 font-mono text-xs text-muted tabular-nums">{fmtClockOrDate(item.at)}</span>
         </p>
         {item.replies.length > 0 && (

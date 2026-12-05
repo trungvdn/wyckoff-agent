@@ -107,6 +107,9 @@ from wyckoff.web.contest_routes import contest_admin_router, contest_router, sha
 from wyckoff.web.feedback_routes import feedback_router
 from wyckoff.web.game_routes import game_router
 from wyckoff.replay_bank import ReplayBank
+from wyckoff.duel import DuelRules
+from wyckoff.duel_bank import DuelBank
+from wyckoff.duel_rooms import DuelRoomStore
 from wyckoff.web.journey_routes import journey_router
 from wyckoff.web.notification_routes import notification_router
 from wyckoff.web.paper_routes import paper_router
@@ -2962,7 +2965,15 @@ def create_app(settings: Settings | None = None,
     # Trò chơi (#103, docs/games.md#api): kịch bản biểu đồ thật của Bắt Nhịp Sóng Wyckoff, file do
     # scripts/build_replay_bank.py ghi cạnh slide khóa học (sync_course.py đẩy lên server), nạp lại khi file đổi
     app.state.replay_bank = ReplayBank(Path(settings.course_slides_dir) / "replay_bank.json")
-    app.include_router(game_router(bank=app.state.replay_bank, current_user=current_user))
+    # Đấu Trường Nến Mù (#103): 80 phiên biểu đồ thật do scripts/build_duel_bank.py ghi cùng chỗ, chưa có thì kịch bản
+    # tổng hợp; luật phí, thuế, vốn theo config/paper.yaml
+    app.state.duel_bank = DuelBank(Path(settings.course_slides_dir) / "duel_bank.json",
+                                   lambda: DuelRules.from_paper(paper_cfg))
+    # Thách đấu bạn bè (#103 giai đoạn 2, wyckoff/duel_rooms.py): phòng DUEL-XXXXX, gắn giải nhóm thì báo thành viên
+    app.state.duel_rooms = DuelRoomStore(db, app.state.duel_bank, lambda: DuelRules.from_paper(paper_cfg),
+                                         lambda: datetime.now(tz), leagues=leagues)
+    app.include_router(game_router(bank=app.state.replay_bank, duel_bank=app.state.duel_bank,
+                                   rooms=app.state.duel_rooms, current_user=current_user, throttle=throttle))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
                                        notifier=lambda: app.state.feedback_notifier, throttle=throttle,
                                        client_ip=client_ip))

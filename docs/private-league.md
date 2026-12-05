@@ -125,6 +125,9 @@ Sinh từ sự kiện, không có ô nhập chữ tự do:
 
 - "Minh Anh vừa khớp một lệnh mua" (không mã, không giá), gộp theo phiên nếu nhiều lệnh.
 - "Tuấn Kiệt lên hạng 2", "Hà đạt huy hiệu Lá chắn thép", "Nam vừa vào giải".
+- Thách đấu 1v1 Đấu Trường Nến Mù (#103, nút **Thách đấu 1v1** cạnh Giao dịch): "Lan mở phòng thách đấu 1v1 DUEL-7KQ3M",
+  "Lan đã đấu lượt chủ phòng ở phòng DUEL-7KQ3M", "Minh thắng Lan ở phòng DUEL-7KQ3M", có link Vào đấu; khóa `duel:<phòng>`, `duel:<phòng>:<tài khoản giải>`
+  ([chi tiết](games.md#thách-đấu-bạn-bè)).
 - Thả cảm xúc vào từng tin (vỗ tay, lửa, cười, ngạc nhiên) và 6 câu chọn sẵn ("Chúc mừng!", "Bình tĩnh nhé", "Phiên mai gỡ"...).
 - Tin trong ngày lấy từ lệnh khớp trong phiên nếu bật khớp trong phiên; không thì hiện sau job khớp 15:10.
 
