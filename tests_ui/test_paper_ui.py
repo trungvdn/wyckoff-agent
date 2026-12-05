@@ -20,8 +20,9 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
     expect(page.get_by_role("heading", name="Đầu tư giả lập", level=1)).to_be_visible()
     expect(page.get_by_text("So với vốn 0 đ", exact=False)).to_be_visible()      # tài khoản ảo mới: NAV bằng vốn
     expect(page.get_by_text("100.000.000 đ").first).to_be_visible()
-    tabs = page.get_by_role("navigation", name="Đầu tư giả lập")
-    expect(tabs.get_by_role("link")).to_have_text(["Bảng giá", "Đặt lệnh", "Sổ lệnh", "Tài sản", "Lịch sử"])
+    # Tab con dưới tiêu đề Đặt lệnh (05/12/2026): không có realtime nên không có Khớp lệnh
+    tabs = page.get_by_role("tablist", name=re.compile(r"^Biểu đồ"))
+    expect(tabs.get_by_role("tab")).to_have_text(["Biểu đồ", "Sổ lệnh", "Thông tin"])
 
 
 def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
@@ -123,6 +124,7 @@ def test_hop_xac_nhan_chi_liet_ke_tieu_chi_khong_dat(page: Page) -> None:
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
+    expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # chờ giá DEMO về, không lấy giá mã cũ đang giữ
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
     expect(ref_dd).to_have_text(re.compile(r"\d"))
     form.get_by_label("Giá (nghìn đồng)").fill(ref_dd.inner_text())
@@ -142,6 +144,7 @@ def test_vuot_suc_mua_khoa_nut_dat_lenh(page: Page) -> None:
     form = page.get_by_role("form", name="Đặt lệnh giả lập")
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
+    expect(form.locator("dl[aria-busy='false']").first).to_contain_text("Tham chiếu")   # chờ giá DEMO về, không lấy giá mã cũ đang giữ
     ref_dd = form.locator("dt", has_text="Tham chiếu").locator("xpath=following-sibling::dd")
     expect(ref_dd).to_have_text(re.compile(r"\d"))
     expect(form.get_by_role("group", name="Chiều lệnh")).to_be_visible()
@@ -158,10 +161,12 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     form.get_by_role("textbox", name="Mã", exact=True).fill("DEMO")
     form.get_by_role("textbox", name="Mã", exact=True).press("Enter")
     expect(form).to_contain_text("HOSE")
-    # Khung của thẻ Đặt lệnh, không lẫn khung Lệnh khớp ở Bước giá. Giữ tay cầm (handle) vì tên khung đổi theo tab đang mở.
-    panel = page.get_by_role("tabpanel", name="Đặt lệnh", exact=True).element_handle()
-    height = panel.bounding_box()["height"]
-    page.get_by_role("tab", name="Thông tin").click()
+    # Tab con dưới tiêu đề (05/12/2026): Thông tin thay chỗ biểu đồ ở cột giữa, khung Mua / Bán vẫn ở bên phải, không
+    # đổi chiều cao khi chuyển tab
+    tabs = page.get_by_role("tablist", name=re.compile(r"^Biểu đồ"))
+    height = form.bounding_box()["height"]
+    tabs.get_by_role("tab", name="Thông tin").click()
+    expect(form).to_be_visible()
     metrics = page.get_by_label("Chỉ số DEMO")
     expect(metrics).to_contain_text("KLTB 20 phiên")
     for label in ("Đóng cửa", "KL phiên", "GT phiên"):                    # không có realtime: số cuối phiên từ nến ngày
@@ -171,7 +176,7 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     expect(page.get_by_role("region", name="Biên độ giá 52 tuần").get_by_role("img", name=re.compile(r"Giá hiện tại \d"))).to_be_visible()
     atr = metrics.locator("dt", has_text="Biên độ phiên").locator("xpath=following-sibling::dd")
     expect(atr).to_have_text(re.compile(r"^\d+,\d{2}%±\d+\.\d{2} / phiên$"))   # % và giá tuyệt đối mỗi phiên
-    page.get_by_role("tab", name="Đặt lệnh").click()
-    expect(form).to_be_visible()
-    # Tab Thông tin được phép co khung (PaperDepth.tsx); quay lại Đặt lệnh thì khung phải về đúng chiều cao cũ
-    assert abs(panel.bounding_box()["height"] - height) < 1
+    tabs.get_by_role("tab", name="Biểu đồ").click()
+    expect(metrics).to_have_count(0)
+    expect(page.get_by_role("region", name=re.compile(r"^Biểu đồ"))).to_be_visible()
+    assert abs(form.bounding_box()["height"] - height) < 1

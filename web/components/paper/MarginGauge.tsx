@@ -28,8 +28,9 @@ export function MarginStatus({ m }: { m: PaperMargin }) {
   const on = m.debt > 0;
   const tone = on && m.status ? TONE_TEXT[m.status] : "text-pos";
   return (
-    <span className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted">
-      <span>Vay Margin: <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(m.debt)}</span></span>
+    // Màu, cỡ chữ theo dòng phụ chứa nó (hàng số liệu của tab Đặt lệnh); một dòng, không xuống hàng
+    <span className="inline-flex items-baseline gap-x-1.5 whitespace-nowrap">
+      <span>Vay Margin <span className="font-mono text-fg tabular-nums">{fmtMoney(m.debt)}</span></span>
       <span aria-hidden="true">·</span>
       <span className={cx("font-medium", tone)}>
         {on ? <>Rtt <span className="font-mono tabular-nums">{m.rtt_pct == null ? "—" : `${fmtDec2(m.rtt_pct)}%`}</span>{m.status && ` ${LABEL[m.status]}`}</> : "An toàn"}

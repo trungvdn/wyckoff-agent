@@ -6,6 +6,7 @@ import { ReauthDialog } from "@/components/auth/ReauthDialog";
 import { SupportWidget } from "@/components/common/SupportWidget";
 import { Footer } from "@/components/layout/Footer";
 import { Header } from "@/components/layout/Header";
+import { PageTitle } from "@/components/layout/PageTitle";
 import { PageTransition } from "@/components/layout/PageTransition";
 import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
@@ -82,19 +83,19 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       <body>
         <StatusProvider>
           <QuoteProvider>
-          <div className="menu-side:flex">
+          {/* Bố cục kiểu Client Portal IBKR (05/12/2026): dải chỉ số và menu ngang ghim ở đỉnh (Sidebar), vùng nội dung tràn
+              ngang với lề 16px (24px từ 640px) gồm tiêu đề trang, hàng tab con, nội dung; thanh chân trang mảnh sát đáy.
+              Trang đọc chữ dài tự giới hạn bề rộng ở chính trang đó. Cao tối thiểu bằng màn hình để Footer nằm sát đáy */}
+          <div className="flex min-h-dvh flex-col">
             <Sidebar />
-            {/* Khung chuẩn của mọi trang, theo trang Bảng giá: tràn hết chiều ngang còn lại cạnh thanh bên (không giới hạn
-                bề rộng, không căn giữa), lề ngang 16px ở mọi cỡ màn hình nên Header, thẻ và bảng thẳng mép; thu gọn hay mở
-                rộng thanh bên thì vùng này tự co giãn. Trang đọc chữ dài tự giới hạn bề rộng ở chính trang đó.
-                Cao tối thiểu bằng màn hình để Footer (mt-auto) nằm sát đáy ở trang ngắn */}
-            <div id="content" className="flex min-h-dvh w-full min-w-0 flex-1 flex-col gap-4 p-4 sm:gap-5 sm:pt-6 sm:pb-8">
+            <div id="content" className="flex w-full min-w-0 flex-1 flex-col gap-4 px-4 pt-5 pb-8 sm:px-6 sm:pt-6">
+              <PageTitle />
               <Suspense fallback={<div className="h-11" />}>
                 <Header />
               </Suspense>
               <PageTransition>{children}</PageTransition>
-              <Footer />
             </div>
+            <Footer />
           </div>
           </QuoteProvider>
         </StatusProvider>

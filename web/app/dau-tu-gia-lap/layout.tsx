@@ -1,5 +1,5 @@
 import { PaperHeader } from "@/components/paper/PaperHeader";
-import { PaperTabs } from "@/components/paper/PaperTabs";
+import { PaperFrame, PaperTabs } from "@/components/paper/PaperTabs";
 import { PaperTabShell } from "@/components/paper/PaperTabShell";
 import { PaperRealAccountFooter } from "@/components/referral/RealAccountEntry";
 import { TrialBar } from "@/components/trial/TrialBar";
@@ -14,9 +14,9 @@ export default async function PaperLayout({ children }: { children: React.ReactN
   const [session, partners] = await Promise.all([getSession().catch(() => null), getPartners().catch(() => null)]);
   const trial = session && !session.authenticated ? session.trial : null;
   const referral = trial ? null : partners;
-  // `contents`: không thêm hộp, cả trang dùng khung chung #content (app/layout.tsx) như mọi trang khác
+  // PaperFrame: Bảng giá tràn ngang, tab khác gọn trong khung căn giữa
   return (
-    <div className="contents">
+    <PaperFrame>
       {trial && <TrialBar name={trial.name} />}
       <PaperHeader trial={!!trial} partners={referral}>
         <PaperTabs />
@@ -24,6 +24,6 @@ export default async function PaperLayout({ children }: { children: React.ReactN
       </PaperHeader>
       {/* Mở tài khoản thật (#87): không hiện với người chơi thử */}
       <PaperRealAccountFooter active={!trial} initial={referral} />
-    </div>
+    </PaperFrame>
   );
 }

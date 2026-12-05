@@ -471,7 +471,7 @@ export function PaperGuideButton() {
         onClick={() => setOpen("guide")}
         aria-haspopup="dialog"
         title="Hướng dẫn"
-        // Cùng kích thước với nút Đặt lại vốn (PaperHeader.tsx); dưới md chỉ hiện icon để thanh tab giữ một dòng
+        // Nằm ở thanh công cụ Bảng giá, cạnh ô tìm mã; dưới md chỉ hiện icon
         className="relative inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong px-3 text-sm font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1"
       >
         <CircleHelp aria-hidden="true" className="size-4" />

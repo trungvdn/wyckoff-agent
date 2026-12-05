@@ -6,13 +6,14 @@
    Giá trị dưới đây là bộ Tối (mặc định); bộ Sáng (#73) ghi đè cùng tên ở `:root[data-theme="light"]` cuối file.
    Thêm token mới thì thêm giá trị Sáng tương ứng. */
 @theme static {
-  --color-bg: #0B1015;
-  --color-surface: #121A21;
-  --color-sunken: #0F161C;
-  --color-raised: #1A2730;
-  --color-line: #22303A;
-  --color-line-strong: #2A3741;
-  --color-grid: #1B252D;
+  /* Nền trung tính gần đen, viền mảnh theo kiểu Client Portal của IBKR (menu ngang, 05/12/2026) */
+  --color-bg: #0E0F12;
+  --color-surface: #16181D;
+  --color-sunken: #121418;
+  --color-raised: #1E2128;
+  --color-line: #262A31;
+  --color-line-strong: #30353D;
+  --color-grid: #1C1F25;
   --color-fg: #E6EDF3;
   --color-fg-2: #C3CDD5;
   --color-muted: #9AA7B2;
@@ -73,6 +74,13 @@
   --color-journey-locked-fg: #64748B;   /* biểu tượng, chữ của chặng đang khóa */
   --color-journey-dot: rgb(148 163 184 / 0.14);  /* lưới chấm mờ của nền đường mòn */
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
+  --color-ticker: #0A0B0D;       /* dải chỉ số trên cùng (MarketTicker), tối hơn nền trang */
+  /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
+  --color-list-vn30: #2DD4BF;    /* VN30 */
+  --color-list-hnx30: #60A5FA;   /* HNX30 */
+  --color-list-watch: #F59E0B;   /* Theo dõi */
+  --color-list-held: #A78BFA;    /* Nắm giữ */
+  --color-list-own: #94A3B8;     /* danh mục người dùng tự tạo */
   --color-cta: #34D399;          /* link hành động nổi bật trong trạng thái trống, link Nâng cấp gói (trang Hôm nay) */
   --color-cta-hover: #6EE7B7;
   --color-nav: #5AB4F0;          /* tab Tài sản (#85): đường tổng tài sản (NAV) */
@@ -302,6 +310,12 @@
     --color-medal-bronze: #9A5A2C;
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);
+    --color-ticker: #E8EDF1;
+    --color-list-vn30: #0F766E;
+    --color-list-hnx30: #2563EB;
+    --color-list-watch: #B45309;
+    --color-list-held: #7C3AED;
+    --color-list-own: #475569;
     --color-cta: #047857;
     --color-cta-hover: #065F46;
     --color-nav: #1D6FB8;

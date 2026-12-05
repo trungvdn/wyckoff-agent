@@ -9,13 +9,13 @@ type CardProps = ComponentPropsWithoutRef<"section"> & {
   labelledBy?: string;
 };
 
-/** Khối nội dung chuẩn của dashboard: nền surface, viền, bo 12px, padding 20px (16px trên điện thoại). */
+/** Khối nội dung chuẩn của dashboard: nền surface, viền mảnh, bo 8px (kiểu bảng IBKR), padding 20px (16px trên điện thoại). */
 export function Card({ labelledBy, className, children, ...rest }: CardProps) {
   return (
     <section
       aria-labelledby={labelledBy}
       className={cx(
-        "relative flex min-w-0 flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5",
+        "relative flex min-w-0 flex-col gap-3 rounded-lg border border-line bg-surface p-4 sm:p-5",
         className,
       )}
       {...rest}

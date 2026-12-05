@@ -524,9 +524,10 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise list_error(exc) from None
 
     @r.get("/api/paper/board")
-    def paper_board(group: Literal["all", "vn30", "hose", "hnx", "upcom", "held", "list"] = "all",
+    def paper_board(group: Literal["all", "vn30", "hnx30", "hose", "hnx", "upcom", "held", "list"] = "all",
                     account: str | None = None, list_ref: str | None = Query(default=None, alias="list")) -> dict[str, Any]:
-        """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ.
+        """Tab Bảng giá: giá cuối phiên kiểu bảng điện, lọc theo nhóm; `held`: mã tài khoản đang xem đang giữ; `hnx30`: rổ
+        `hnx30_symbols` của config/paper.yaml (cột Danh mục ở tab Đặt lệnh).
         Không trả số lượng, giá vốn: chỉ cờ `held` để tô dòng và lọc."""
         mine, now = my_store(account), clock()
         try:
@@ -535,6 +536,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise closed(exc) from None
         data = board_source()
         vn30 = set(cfg.margin_symbols)
+        hnx30 = set(cfg.hnx30_symbols)
         in_list: set[str] = set()
         if group == "list":      # danh mục tự tạo (?list=<id>) hoặc Nắm giữ (?list=held)
             if list_ref == HELD_ID:
@@ -547,7 +549,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             else:
                 raise HTTPException(422, "Thiếu danh mục (tham số list).")
         picked = [row for row in data["rows"]
-                  if group == "all" or (group == "vn30" and row["symbol"] in vn30) or (group == "list" and row["symbol"] in in_list)
+                  if group == "all" or (group == "vn30" and row["symbol"] in vn30) or (group == "hnx30" and row["symbol"] in hnx30)
+                  or (group == "list" and row["symbol"] in in_list)
                   or (group == "held" and row["symbol"] in held) or (row["exchange"] or "").lower() == group]
         depth = board_depth(picked)
         rows = []

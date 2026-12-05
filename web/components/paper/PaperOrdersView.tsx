@@ -32,7 +32,9 @@ function statusGroup(o: PaperOrder): Exclude<StatusFilter, "all"> {
   return "closed";
 }
 
-export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
+/** `embedded`: đặt trong tab con của trang Đặt lệnh (đã có <main>), dùng <div>. */
+export function PaperOrdersView({ initial, embedded = false }: { initial: PaperOrder[]; embedded?: boolean }) {
+  const Root = embedded ? "div" : "main";
   const account = usePaperAccount();
   const [orders, setOrders] = useState(initial);
   const [busy, setBusy] = useState<number | null>(null);
@@ -91,7 +93,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
   const detail = detailId == null ? null : orders.find((o) => o.id === detailId) ?? null;
 
   return (
-    <main className="flex flex-col gap-4 sm:gap-5">
+    <Root className="flex flex-col gap-4 sm:gap-5">
       <KpiGrid label="Số lệnh theo trạng thái">
         <KpiCard label="Tổng số lệnh" value={fmtInt(counts.all)} sub={counts.all >= 500 ? "500 lệnh gần nhất" : "Mọi lệnh của tài khoản"} />
         <KpiCard label="Chờ khớp" value={fmtInt(counts.open)} tone={counts.open ? "text-ref" : "text-fg"} sub="Hết hiệu lực cuối phiên" />
@@ -168,7 +170,7 @@ export function PaperOrdersView({ initial }: { initial: PaperOrder[] }) {
       </Card>
       <OrderDetailDrawer order={detail} onClose={() => setDetailId(null)} busy={detail != null && busy === detail.id}
         onCancel={(o) => { void cancel(o); }} onModify={(o) => { setDetailId(null); setEditing(o); }} />
-    </main>
+    </Root>
   );
 }
 
