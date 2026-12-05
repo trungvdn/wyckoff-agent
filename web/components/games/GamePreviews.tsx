@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -217,6 +217,32 @@ function Pulse() {
   );
 }
 
+/** Vòng Quay Khủng Hoảng: vòng tròn cơ cấu 4 lớp tài sản, đường tài sản đi qua các pha chu kỳ. */
+function Cycle() {
+  const arcs = [{ len: 35, cls: "stroke-fin-cf-investing" }, { len: 25, cls: "stroke-fin-profit" }, { len: 25, cls: "stroke-medal-gold" }, { len: 15, cls: "stroke-fin-revenue" }];
+  const C = 2 * Math.PI * 34;
+  const starts = arcs.reduce<number[]>((acc, a, i) => [...acc, i === 0 ? 0 : acc[i - 1] + (arcs[i - 1].len / 100) * C], []);
+  return (
+    <Frame label="Vòng tròn cơ cấu 4 lớp tài sản và đường tài sản qua các pha chu kỳ">
+      <g transform="rotate(-90 70 70)">
+        {arcs.map((a, i) => {
+          const len = (a.len / 100) * C - 2;
+          return <circle key={a.cls} cx={70} cy={70} r={34} fill="none" strokeWidth={14} className={a.cls} strokeDasharray={`${len} ${C - len}`} strokeDashoffset={-starts[i]} />;
+        })}
+      </g>
+      <text x={70} y={75} textAnchor="middle" className="fill-fg text-[14px] font-bold">100%</text>
+      <line x1={128} x2={306} y1={96} y2={96} className="stroke-line-strong" strokeWidth={1} strokeDasharray="3 3" />
+      <path d="M128 96 L150 82 L172 64 L194 52 L216 74 L238 102 L260 92 L282 76 L304 66" className="fill-none stroke-game-accent" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M128 96 L304 88" className="fill-none stroke-medal-gold" strokeWidth={1.5} strokeDasharray="5 4" />
+      {["Phục hồi", "Bùng nổ", "Khủng hoảng"].map((t, i) => (
+        <text key={t} x={130 + i * 62} y={128} className="fill-muted text-[9px]">{t}</text>
+      ))}
+      <rect x={254} y={14} width={54} height={24} rx={6} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
+      <text x={281} y={30} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">Q4/8</text>
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
@@ -224,6 +250,7 @@ export function GamePreview({ kind }: { kind: PreviewKind }) {
     case "duel": return <Duel />;
     case "pulse": return <Pulse />;
     case "redflag": return <RedFlag />;
+    case "cycle": return <Cycle />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

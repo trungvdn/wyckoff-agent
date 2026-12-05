@@ -1,9 +1,9 @@
-// Trang Trò chơi (#103): 8 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
-// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; Dự Đoán Phiên Mai lưu phiếu ở server; ba trò còn lại đang thiết kế (docs/games.md).
-import { Bot, CalendarCheck, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Sprout, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
+// Trang Trò chơi (#103): 9 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
+// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; Dự Đoán Phiên Mai lưu phiếu ở server; Vòng Quay Khủng Hoảng tính NAV ở server; ba trò còn lại đang thiết kế (docs/games.md).
+import { Bot, CalendarCheck, CalendarRange, RefreshCcw, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Sprout, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cx } from "@/components/ui/Card";
-import { CONTESTS_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CONTESTS_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "./GamePreviews";
 
 // Khung hình xem trước dùng chung cho thẻ đang mở và thẻ sắp ra mắt: thấp ở màn rộng để thông tin, nút chơi lên cao.
@@ -74,6 +74,18 @@ const GAMES: Game[] = [
     cta: "Gieo hạt",
     meta: [{ icon: CalendarCheck, text: "Mỗi phiên một phiếu" }, { icon: Users, text: "Bảng xếp hạng tuần" }],
     skill: "Đọc nhịp thị trường",
+  },
+  {
+    name: "Vòng Quay Khủng Hoảng",
+    tagline: "Market Cycle Survivor",
+    body: "Làm giám đốc quỹ 1 tỷ đồng qua 8 quý: đọc bản tin vĩ mô, chia vốn vào cổ phiếu, vàng, tiền mặt để sống sót qua cả chu kỳ.",
+    icon: RefreshCcw,
+    href: CYCLE_GAME_HREF,
+    tone: "bg-game-accent/15 text-game-accent",
+    preview: "cycle",
+    cta: "Bắt đầu chu kỳ",
+    meta: [{ icon: CalendarRange, text: "8 quý mỗi ván" }, { icon: Users, text: "Chơi một mình" }],
+    skill: "Phân bổ tài sản",
   },
   {
     name: "Thám tử Composite Man",
