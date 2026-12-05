@@ -27,6 +27,7 @@ import type {
   Portfolio, SavedFilter, ScanData, ScanRow, Watchlist,
 } from "@/lib/types";
 import { TodayMarketLive } from "./TodayMarket";
+import { PulseBanner } from "@/components/games/pulse/PulseBanner";
 import { TodayTabs } from "./TodayTabs";
 
 /** Dữ liệu của một khối, hoặc thông báo lỗi khi API của khối đó không trả được. */
@@ -859,6 +860,7 @@ export function TodayView({ data }: { data: TodayData }) {
     <div className="flex w-full flex-col gap-4 sm:gap-5">
       <SetStatus kind={failed === blocks.length ? "error" : "ok"} text={session ? `Dữ liệu đến ${fmtDate(session)}` : "Không tải được dữ liệu"} />
       <TodayHeader data={data} />
+      <PulseBanner />
       <main className="grid w-full grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
           <MarketBlock s={data.market} />

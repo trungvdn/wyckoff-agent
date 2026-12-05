@@ -1,6 +1,6 @@
 # Trò chơi
 
-Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: 7 trò chơi chứng khoán của Mamola (Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
+Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: 8 trò chơi chứng khoán của Mamola (Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`; Dự Đoán Phiên Mai cùng ngày, nhánh `feat/103-du-doan-phien-mai`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
 
 ## Nguyên tắc
 
@@ -16,11 +16,12 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 2 | Bắt Nhịp Sóng Wyckoff | Chart Replay Challenge, mục dưới | Đang mở, `/tro-choi/bat-nhip-song` |
 | 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 60 nến chạy mỗi giây một nến, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
+| 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -236,3 +237,92 @@ Bóng ma của người nhận là chủ phòng; chủ phòng chưa đấu thì 
 | `POST /api/games/duels` | Thân `{scenarioId, orders, league?, confirm?}` (từ trận với bot) hoặc `{seen, league?, confirm?}` (tạo trước, server chọn biểu đồ): tạo phòng, trả phòng như route xem; lệnh sai 422, giải không phải của mình 404, gắn giải thiếu `confirm` 400 |
 | `GET /api/games/duels/{mã}` | Phòng: `scenario`, `rules`, `owner.played`, `ghost` (biệt danh, vai, lệnh của đối thủ; null khi chưa ai để đấu cùng), `entries` (biệt danh, vai, % lợi nhuận và tài sản cuối khi người xem đã đấu, kết quả so với chủ phòng), `played`, `open`, `league` |
 | `POST /api/games/duels/{mã}/play` | Thân `{orders}`: một lượt đấu (cả chủ phòng chưa đấu), kèm `result` (kết quả so với bóng ma, null khi chưa có; % hai bên); đã đấu, hết hạn 409 |
+
+## Dự Đoán Phiên Mai
+
+Daily Market Pulse, trò điểm danh hằng ngày. Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-du-doan-phien-mai`. Đường dẫn `/tro-choi/du-doan-phien-mai`, thẻ thứ 8 ở `/tro-choi`, mục con trong menu Trò chơi, banner nhắc ở trang Hôm nay và `/thi-truong`. Giao diện cùng bố cục với Thám Tử Báo Cáo Tài Chính (người dùng yêu cầu 05/12/2026). Luồng: **sảnh chờ → bàn dự đoán (3 câu) → xem lại phiếu → Gieo Hạt → phiếu đã gieo → màn Trả kết quả** sau khi phiên được chấm.
+
+**Phiếu 3 câu** cho phiên giao dịch kế tiếp (`config/pulse.yaml`, `wyckoff/pulse.py`):
+
+| Câu | Lựa chọn | Chấm sau phiên |
+|---|---|---|
+| VN-Index phiên mai sẽ đóng cửa như thế nào? | Xanh tăng điểm, Đi ngang / Tham chiếu, Đỏ giảm điểm | Thay đổi điểm đóng cửa so với phiên trước: trên +2 là Xanh, dưới -2 là Đỏ, từ -2 đến +2 là Đi ngang (`index_flat_points`) |
+| Nhóm ngành nào sẽ hút dòng tiền mạnh nhất phiên mai? | Ngân hàng, Chứng khoán, Bất động sản, Thép & Vật liệu | Nhóm có tổng giá trị giao dịch (giá đóng cửa × khối lượng các mã trong rổ) tăng mạnh nhất so với phiên trước; bằng nhau thì cả hai nhóm đều đúng. Rổ mã ở `sectors`, mã thiếu trong `cache/` thì bỏ qua |
+| Thanh khoản sàn HOSE phiên mai sẽ ra sao so với hôm nay? | Bùng nổ, Tương đương hôm nay, Sụt giảm / Cạn cung | Khối lượng khớp của VN-Index (cột volume trong `cache/VNINDEX_1D.csv`): trên +10% Bùng nổ, dưới -10% Sụt giảm, còn lại Tương đương (`volume_band_pct`) |
+
+Thưởng (`rewards`): đúng 1 câu +5, đúng 2 câu +15, đúng cả 3 câu +30 Hạt Mầm kèm huy hiệu **Nhà Tiên Tri Phố Wall**. Sai không trừ điểm.
+
+### Cửa sổ phiếu
+
+Giờ Việt Nam, ngày nghỉ theo `config/holidays.yaml` (`wyckoff/paper/calendar.py`):
+
+- Phiếu của phiên T mở lúc 15:00 (`open_at`) của phiên giao dịch liền trước T và chốt sổ lúc **08:45** (`lock_at`) sáng phiên T. Thứ Bảy, Chủ nhật, ngày nghỉ thì phiên kế tiếp là ngày giao dịch đầu tiên sau đó (ví dụ tối thứ Sáu đếm ngược tới 08:45 thứ Hai).
+- Từ 08:45 tới 15:00 của một phiên không có phiếu mở: phiếu phiên đó đã khóa, phiếu phiên sau chưa mở. Sảnh hiện đồng hồ tới giờ mở.
+- Trong cửa sổ mở, người chơi đổi lựa chọn bao nhiêu lần cũng được; quá 08:45 thì server trả 409. Đồng hồ đếm ngược theo giờ server (`now` trong phản hồi).
+
+### Chấm và Hạt Mầm
+
+Sớm nhất 15:15 (`results_at`), khi `cache/` đã có nến VN-Index của phiên T: `PulseStore.settle` ghi đáp án vào `pulse_results`, số câu đúng và Hạt Mầm vào từng phiếu, một dòng vào sổ `game_seeds` (`ref = pulse:<ngày>`, duy nhất theo người dùng nên chấm lại không cộng hai lần) và chuông `pulse_result` (nhóm Giải đấu). Server tự chấm khi có người mở trang hoặc banner sau giờ đó; lịch trên VM chấm cho mọi người ([bên dưới](#lịch-chấm)).
+
+`game_seeds` là sổ Hạt Mầm chung ở server, chỉ thêm dòng (`source`: `pulse`, `pulse_sim`). Ba trò cũ vẫn giữ Hạt Mầm trên trình duyệt; chuyển sang sổ chung là việc sau.
+
+**Bản tin phiên** (3 dòng: VN-Index, khối lượng khớp HOSE, nhóm ngành mạnh nhất / yếu nhất và giá trị giao dịch) viết theo mẫu từ số liệu phiên gần nhất, không gọi LLM. Không có dòng khối ngoại vì `cache/` không có số liệu này.
+
+**Tỷ lệ cộng đồng** tính từ phiếu thật của phiên đang mở; dưới 20 phiếu (`crowd_min_votes`) thì không hiện tỷ lệ. **Tiên Tri Tuần**: tỷ lệ câu đúng trong tuần (thứ Hai – Chủ nhật, tuần này chưa chấm phiên nào thì lấy tuần trước), cần ít nhất 3 phiên đã chấm (`board_min_sessions`, ít hơn nếu tuần mới có ít phiên), Top 5 (`board_size`), người xem ngoài Top 5 thì thêm dòng của mình. Tên là biệt danh giải đấu (#86), chưa đặt thì "Người chơi ẩn danh"; không có email, tên đăng nhập.
+
+### Máy phát triển
+
+`WYCKOFF_PULSE_DEV=1` (chỉ máy phát triển):
+
+- Nút **[Test] Giả lập đóng cửa phiên & Trả thưởng** ở góc trái dưới. Server tạo kết quả ngẫu nhiên (mỗi câu một nửa khả năng trùng lựa chọn), cộng Hạt Mầm với `source = 'pulse_sim'`, mở màn Trả kết quả. Không ghi `pulse_results`, không đổi phiếu thật, không vào bảng xếp hạng.
+- Tỷ lệ cộng đồng và bảng tuần dùng số liệu mẫu (`SAMPLE_CROWD`, `SAMPLE_BOARD`) khi chưa có dữ liệu thật, luôn ghi "Số liệu mẫu (máy phát triển)".
+
+Tắt cờ thì route `/simulate` trả 404 và không có số liệu mẫu.
+
+### Giao diện
+
+Cùng bố cục Thám Tử Báo Cáo Tài Chính (`web/components/games/pulse/`):
+
+- **Sảnh chờ** (`PulseLobby`): tên, chuỗi điểm danh, ba thông số, luật chấm, đồng hồ chốt sổ, nút **Mở phiếu dự đoán**, cách chơi, bậc thưởng.
+- Sảnh và phiếu đã gieo có cột phải `lg:col-span-4`: **Tiên Tri Tuần**, **5 phiên dự đoán gần nhất** (ngày, đúng N/3, Hạt Mầm).
+- **Bàn dự đoán**: thanh trạng thái `PulseHud` (Câu N/3, chuỗi, Hạt Mầm, đồng hồ đỏ ở 10 phút cuối, tiến độ 3 câu bấm để quay lại). Bên trái 7 cột là **Hồ sơ phiên** (`PulseDossier`: bản tin, dòng liên quan tới câu đang mở viền vàng, diễn biến giá 4 nhóm ngành). Bên phải 5 cột là câu hỏi (`PulseQuestion`: phím A–D hoặc 1–4, Enter sang câu sau, mũi tên trái quay lại). Chọn xong hiện **thanh tâm lý đám đông**: xanh ngọc là tỷ lệ chọn giống bạn, đỏ là chọn khác, kèm "đi cùng số đông" hay "đi ngược đám đông". Bước cuối **xem lại phiếu** (`PulseReview`) với nút **Gieo Hạt Dự Đoán** sáng khi đủ 3 câu.
+- Gieo xong có thông báo "Đã ghi nhận phiếu dự đoán! Quay lại vào 15:15 … để nhận tới +30 Hạt Mầm". Sau đó là **phiếu đã gieo** (`PulseTicket`: con dấu ĐÃ GIEO HẠT, 3 lựa chọn, đồng hồ, nút **Thay đổi lựa chọn** tới 08:45) và thẻ phiếu phiên trước (chờ kết quả hoặc đã chấm).
+- **Màn Trả kết quả** (`PulseResult`): danh hiệu theo số câu đúng, Hạt Mầm đếm dần, tổng mới, huy hiệu khi 3/3, bảng đối chiếu từng câu (bạn chọn, thị trường). Pháo giấy khi đúng từ 2 câu. Tự mở một lần cho mỗi phiên vừa chấm (`mamola.pulse.seen` ở localStorage).
+- **Banner** `PulseBanner` ở Hôm nay và Thị trường: chưa gieo thì đếm ngược tới giờ chốt sổ, đã gieo thì ngày, phiếu vừa chấm thì kết quả. Phiên chơi thử (#88) không thấy (API trả 401).
+
+### Lịch chấm
+
+`scripts/pulse_settle.py` (`--dry-run` chỉ in phiên sẽ chấm và đáp án) chạy trong container api bằng `deploy/wyckoff-pulse.service`, `deploy/wyckoff-pulse.timer` lúc 17:05 thứ Hai – thứ Sáu:
+
+```bash
+sudo cp deploy/wyckoff-pulse.service deploy/wyckoff-pulse.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-pulse.timer
+```
+
+### API
+
+| Route | Việc |
+|---|---|
+| `GET /api/games/pulse` | Màn hình chơi: `session` (phiên, giờ mở, chốt sổ, có kết quả, `open` / `waiting`), `questions`, `rewards`, `mine`, `crowd`, `bulletin`, `streak`, `seeds`, `oracle`, `last` (phiếu gần nhất đã khóa, kèm đối chiếu khi đã chấm), `history`, `board`, `dev` |
+| `GET /api/games/pulse/summary` | Banner: phiên, trạng thái, đã gieo chưa, chuỗi, phiếu gần nhất |
+| `POST /api/games/pulse/vote` | Thân `{index, sector, volume}`: gieo hoặc đổi phiếu; lựa chọn sai 422, ngoài cửa sổ 409 |
+| `POST /api/games/pulse/simulate` | Chỉ khi `WYCKOFF_PULSE_DEV=1` (không thì 404): giả lập đóng cửa và trả thưởng |
+
+| Bảng | Cột |
+|---|---|
+| `pulse_votes` | `user_key`, `day`, `index_pick`, `sector_pick`, `volume_pick`, `created`, `updated`, `correct`, `seeds`, `resolved_at`; duy nhất theo (`user_key`, `day`) |
+| `pulse_results` | `day` (khóa), `data` (JSON số đo và đáp án), `created` |
+| `game_seeds` | `user_key`, `source`, `ref`, `amount`, `created`; duy nhất theo (`user_key`, `ref`) |
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `config/pulse.yaml` | Mốc giờ, ngưỡng chấm, thưởng, rổ mã nhóm ngành |
+| `wyckoff/pulse.py` | Cửa sổ phiếu, số đo từ `cache/`, bản tin, chấm, sổ Hạt Mầm, cộng đồng, bảng tuần, giả lập |
+| `wyckoff/web/pulse_routes.py` | Route `/api/games/pulse*` |
+| `scripts/pulse_settle.py`, `deploy/wyckoff-pulse.*` | Chấm sau phiên theo lịch |
+| `web/lib/games/pulse.ts` | Kiểu dữ liệu, màu theo lựa chọn, đánh dấu đã xem kết quả |
+| `web/components/games/pulse/` | `PulseGame` (điều phối), `PulseLobby`, `PulseHud`, `PulseDossier`, `PulseQuestion` (câu hỏi, xem lại phiếu), `PulseTicket`, `PulseResult`, `PulseSide` (Tiên Tri Tuần, lịch sử), `PulseBanner` |
+| `web/app/tro-choi/du-doan-phien-mai/page.tsx` | Route |
+| `tests/test_pulse.py` | Cửa sổ phiếu (cuối tuần, ngày nghỉ, 08:45), ngưỡng chấm, thưởng, chấm lại không cộng hai lần, chuỗi, tách người dùng, tỷ lệ cộng đồng, bảng tuần, giả lập chỉ ở máy phát triển, API |

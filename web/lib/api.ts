@@ -5,6 +5,7 @@ import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
+import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
@@ -529,6 +530,26 @@ export function getDuelRoom(code: string, signal?: AbortSignal) {
 /** Gửi lệnh của lượt nhận thách đấu, server chấm lại (mỗi người một lần). */
 export function playDuelRoom(code: string, orders: DuelOrder[]) {
   return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}/play`, jsonBody("POST", { orders }));
+}
+
+/** Dự Đoán Phiên Mai (#103): màn hình chơi, server tự chấm phiên đã có kết quả. */
+export function getPulse(signal?: AbortSignal) {
+  return request<PulseView>(`${base()}/api/games/pulse`, { cache: "no-store", signal });
+}
+
+/** Banner nhắc Dự Đoán Phiên Mai ở trang Hôm nay, Thị trường. */
+export function getPulseSummary(signal?: AbortSignal) {
+  return request<PulseSummary>(`${base()}/api/games/pulse/summary`, { cache: "no-store", signal });
+}
+
+/** Gieo hoặc đổi phiếu trước giờ chốt sổ (409 khi đã khóa). */
+export function votePulse(picks: PulsePicks) {
+  return request<PulseView>(`${base()}/api/games/pulse/vote`, jsonBody("POST", picks));
+}
+
+/** Chỉ máy phát triển (WYCKOFF_PULSE_DEV=1): giả lập đóng cửa phiên và trả thưởng. */
+export function simulatePulse() {
+  return request<PulseSimulation>(`${base()}/api/games/pulse/simulate`, jsonBody("POST", {}));
 }
 
 export function getExercises(courseId: string) {

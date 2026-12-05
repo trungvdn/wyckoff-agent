@@ -1,9 +1,9 @@
-// Trang Trò chơi (#103): 7 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
-// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; ba trò còn lại đang thiết kế (docs/games.md).
-import { Bot, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
+// Trang Trò chơi (#103): 8 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
+// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; Dự Đoán Phiên Mai lưu phiếu ở server; ba trò còn lại đang thiết kế (docs/games.md).
+import { Bot, CalendarCheck, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Sprout, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cx } from "@/components/ui/Card";
-import { CONTESTS_HREF, DUEL_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CONTESTS_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "./GamePreviews";
 
 // Khung hình xem trước dùng chung cho thẻ đang mở và thẻ sắp ra mắt: thấp ở màn rộng để thông tin, nút chơi lên cao.
@@ -62,6 +62,18 @@ const GAMES: Game[] = [
     cta: "Vào đấu",
     meta: [{ icon: Clock, text: "60 giây mỗi trận" }, { icon: Bot, text: "3 đối thủ AI" }],
     skill: "Phản xạ và kỷ luật",
+  },
+  {
+    name: "Dự Đoán Phiên Mai",
+    tagline: "Daily Market Pulse",
+    body: "Mỗi tối 3 câu dự đoán phiên mai: VN-Index, nhóm ngành hút tiền, thanh khoản HOSE. Chốt sổ 08:45, chấm sau giờ đóng cửa.",
+    icon: Sprout,
+    href: PULSE_GAME_HREF,
+    tone: "bg-medal-gold/15 text-medal-gold",
+    preview: "pulse",
+    cta: "Gieo hạt",
+    meta: [{ icon: CalendarCheck, text: "Mỗi phiên một phiếu" }, { icon: Users, text: "Bảng xếp hạng tuần" }],
+    skill: "Đọc nhịp thị trường",
   },
   {
     name: "Thám tử Composite Man",

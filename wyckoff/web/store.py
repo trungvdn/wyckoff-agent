@@ -151,6 +151,8 @@ class Settings:
     # Cho phiên chơi thử (#88) xem Bước giá realtime (chỉ /depth, /trades, không có nến): phân phối lại dữ liệu DNSE nên tắt
     # mặc định tới khi có thỏa thuận (#48); cần thêm WYCKOFF_REALTIME=1 (docs/trial.md#bước-giá)
     realtime_trial: bool = field(default_factory=lambda: _auth_env("WYCKOFF_REALTIME_TRIAL").strip() == "1")
+    # Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): số liệu mẫu và nút giả lập trả thưởng, chỉ máy phát triển
+    pulse_dev: bool = field(default_factory=lambda: _auth_env("WYCKOFF_PULSE_DEV").strip() == "1")
     # Khớp lệnh Đầu tư giả lập trong phiên qua WebSocket (#85 giai đoạn 2,docs/paper-trading.md#khớp-trong-phiên): tắt
     # mặc định vì chưa có thỏa thuận phân phối dữ liệu với DNSE; cần thêm WYCKOFF_REALTIME=1 và khóa market data
     paper_live: bool = field(default_factory=lambda: _auth_env("WYCKOFF_PAPER_LIVE").strip() == "1")
