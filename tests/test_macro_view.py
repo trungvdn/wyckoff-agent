@@ -140,7 +140,7 @@ def test_di_ngang_ca_khoang_khong_phai_cao_nhat():
 
 
 def test_danh_muc_va_kiem_tra_bo_cuc(store):
-    assert len(mv.DEFAULTS["vn"]) == 8 and len(mv.DEFAULTS["world"]) == 8
+    assert len(mv.DEFAULTS["vn"]) == 10 and len(mv.DEFAULTS["world"]) == 8
     for region in mv.REGIONS:
         assert set(mv.DEFAULTS[region]) <= set(mv.CATALOG[region]) and all(k in mv.INDICATORS for k in mv.CATALOG[region])
     assert mv.valid_cards("vn", ["vn_imports", "vn_cpi_yoy"]) == ["vn_imports", "vn_cpi_yoy"]
@@ -154,7 +154,7 @@ def test_danh_muc_va_kiem_tra_bo_cuc(store):
 
 
 def test_the_pmi_trong_danh_muc_viet_nam():
-    assert "vn_pmi" in mv.CATALOG["vn"] and "vn_pmi" not in mv.DEFAULTS["vn"]
+    assert "vn_pmi" in mv.DEFAULTS["vn"] and "vn_imports" in mv.DEFAULTS["vn"]   # 10 thẻ mặc định từ 05/12/2026
     ind = mv.INDICATORS["vn_pmi"]
     assert (ind.unit, ind.change, ind.freq) == ("điểm", "abs", "M") and "50" in ind.desc
 

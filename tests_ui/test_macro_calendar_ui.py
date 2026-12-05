@@ -1,5 +1,5 @@
-"""Lịch công bố trang Vĩ mô Việt Nam (#83): kỳ sắp công bố theo quy tắc ước tính, số vừa công bố, bấm dòng để xem
-biểu đồ của chỉ số đó."""
+"""Lịch công bố trang Vĩ mô Việt Nam (#83): kỳ sắp công bố theo quy tắc ước tính, số vừa công bố ở tab Lịch công bố, bấm dòng
+để sang tab Chỉ số xem biểu đồ của chỉ số đó."""
 from __future__ import annotations
 
 import re
@@ -27,6 +27,15 @@ def cpi_data(server_env: dict[str, str]) -> None:
 
 def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
     page.goto("/thi-truong/vi-mo")
+    chi_so = page.get_by_role("tab", name="Chỉ số")
+    chi_so.click()
+    cards = page.locator("button[aria-pressed]")                               # dòng chỉ số ở tab Chỉ số
+    cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang chỉ số khác trước
+    cpi = cards.filter(has_text="CPI so cùng kỳ")
+    expect(cpi).to_have_attribute("aria-pressed", "false")
+
+    page.get_by_role("tab", name="Lịch công bố").click()
+    expect(page).to_have_url(re.compile(r"\?muc=lich$"))
     block = page.get_by_role("region", name="Lịch công bố")
     expect(block).to_be_visible()
     upcoming = block.get_by_role("region", name=re.compile(r"^Sắp công bố"))
@@ -34,9 +43,7 @@ def test_lich_cong_bo_va_bam_dong_xem_bieu_do(page: Page, cpi_data) -> None:
     expect(upcoming.get_by_text("Dự kiến khoảng").first).to_be_visible()
     expect(recent.get_by_text("3,30%")).to_be_visible()
 
-    cards = page.locator("button[aria-pressed]")                               # thẻ chỉ số (chip tóm tắt không có)
-    cards.filter(has_text="Lãi suất tái cấp vốn").click()                      # đổi sang thẻ khác trước
-    cpi = cards.filter(has_text="CPI so cùng kỳ")
-    expect(cpi).to_have_attribute("aria-pressed", "false")
+    # bấm dòng lịch: sang tab Chỉ số, chọn sẵn chỉ số đó
     recent.get_by_role("button", name=re.compile(r"^CPI tháng .*xem biểu đồ$")).click()
+    expect(chi_so).to_have_attribute("aria-selected", "true")
     expect(cpi).to_have_attribute("aria-pressed", "true")
