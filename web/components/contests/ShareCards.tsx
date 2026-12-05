@@ -13,7 +13,7 @@ import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { createShareCard, revokeShareCard } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct } from "@/lib/format";
 import { shareHref } from "@/lib/market";
-import { shareHeadline, shareStanding } from "@/lib/share";
+import { shareContest, shareHeadline, shareStanding } from "@/lib/share";
 import type { ShareCardOwn } from "@/lib/types";
 import { CopyButton, SharePreviewModal } from "./SharePreview";
 
@@ -31,7 +31,7 @@ function MiniCard({ s, onOpen }: { s: ShareCardOwn; onOpen: () => void }) {
       <Trophy className="pointer-events-none absolute -right-5 -bottom-5 size-28 text-pos opacity-[0.07]" strokeWidth={1.25} aria-hidden="true" />
       <div className="relative flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="m-0 truncate text-sm font-semibold">{s.contest}</p>
+          <p className="m-0 truncate text-sm font-semibold">{shareContest(s)}</p>
           <p className="m-0 text-xs text-muted">Tính tới phiên {fmtDate(s.day)}</p>
         </div>
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-medal-gold/40 bg-medal-gold/10 px-2 py-0.5 text-xs font-semibold text-medal-gold">
@@ -98,7 +98,11 @@ function OlderCard({ s, onRevoke }: { s: ShareCardOwn; onRevoke: (s: ShareCardOw
   );
 }
 
-export function ShareCards({ code, asOf, cards }: { code: string; asOf: string; cards: ShareCardOwn[] }) {
+export function ShareCards({ code, asOf, cards, onCreate }: {
+  code: string; asOf: string; cards: ShareCardOwn[];
+  /** Tạo thẻ: mặc định thẻ giải tháng; giải nhóm truyền `createLeagueShareCard` */
+  onCreate?: () => Promise<unknown>;
+}) {
   const router = useRouter();
   const [creating, setCreating] = useState(false);
   const [revoking, setRevoking] = useState<ShareCardOwn | null>(null);
@@ -155,7 +159,7 @@ export function ShareCards({ code, asOf, cards }: { code: string; asOf: string; 
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setCreating(false)}>Quay lại</Button>
-            <Button disabled={busy} onClick={() => run(() => createShareCard(code), "Không tạo được thẻ.")}>Tạo link</Button>
+            <Button disabled={busy} onClick={() => run(onCreate ?? (() => createShareCard(code)), "Không tạo được thẻ.")}>Tạo link</Button>
           </div>
         </Modal>
       )}

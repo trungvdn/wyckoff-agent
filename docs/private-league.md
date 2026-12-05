@@ -192,8 +192,10 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 | `GET /api/leagues/{mã}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu |
 | `GET /api/leagues/{mã}/feed` | Bảng tin: 50 tin mới nhất, cảm xúc, câu chọn sẵn của từng tin (bước 4) |
 | `POST /api/leagues/{mã}/feed/react` | `{key, kind}`: bật, tắt cảm xúc hoặc chọn, bỏ câu chọn sẵn; trả tin sau khi đổi; 120 lần một giờ |
-| `GET /api/leagues/{mã}/summary` | Tổng kết giải (bước 5) |
-| `PUT /api/leagues/{mã}/me` | Bật, tắt cho nhóm xem danh mục sau giải |
+| `GET /api/leagues/{mã}/summary` | Tổng kết giải sau khi giải đóng (409 khi chưa), kèm thẻ chia sẻ của mình (bước 5) |
+| `PUT /api/leagues/{mã}/me` | `{show_portfolio}`: bật, tắt cho nhóm xem danh mục cuối giải |
+| `POST /api/leagues/{mã}/share`, `GET /api/leagues/{mã}/shares` | Thẻ chia sẻ giải nhóm `{confirm: true}`, thẻ của mình; thu hồi qua `DELETE /api/contests/shares/{token}` như giải tháng |
+| `POST /api/leagues` có `rematch` | Tạo giải mới cho nhóm của giải đã kết thúc: thành viên cũ nhận thông báo kèm link mời |
 
 Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành viên trước, giải không phải của mình trả 404 (không lộ giải tồn tại).
 
@@ -205,7 +207,7 @@ Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành vi�
 | 2 | Xếp hạng giải nhóm trong `scripts/contest.py rank`: ROI, MDD, Mamola Score, huy hiệu; test tất định và tính lại. Xong 05/12/2026, xem [Đã làm bước 2](#đã-làm-bước-2) |
 | 3 | API, trang danh sách, tạo giải, sảnh chờ, trang mời. Xong 05/12/2026, xem [Đã làm bước 3](#đã-làm-bước-3) |
 | 4 | Trang giải: bảng xếp hạng, bảng tin, cảm xúc; thông báo #101. Xong 05/12/2026, xem [Đã làm bước 4](#đã-làm-bước-4) |
-| 5 | Tổng kết giải, thẻ chia sẻ, công khai danh mục sau giải |
+| 5 | Tổng kết giải, thẻ chia sẻ, công khai danh mục sau giải. Xong 05/12/2026, xem [Đã làm bước 5](#đã-làm-bước-5) |
 | 6 (giai đoạn 2) | Giải công khai có kiểm duyệt, hạng tạm tính trong phiên |
 
 ## Đã làm bước 1
@@ -257,6 +259,19 @@ Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
 - **Thông báo #101** (`wyckoff/league_notices.py`, nhóm Giải đấu, link tới trang giải): `league_ranked` sau phiên xếp mới nhất (hạng, điểm với thể thức Wyckoff & Kỷ luật, ROI), `league_ended` khi đóng giải, cả hai do `scripts/contest.py rank`, `close`; `league_joined` (chủ giải, có người vào), `league_rules` (thành viên khác, chủ giải đổi luật), `league_kicked`, `league_canceled` ghi trong cùng giao dịch với thao tác của `LeagueStore` ([chi tiết](notifications.md#giải-nhóm)).
 - **Giao diện:** thẻ Bảng tin (`web/components/leagues/LeagueFeedCard.tsx`: tải lại mỗi 30 giây khi tab đang mở, nút cảm xúc có số người, nút Câu chọn sẵn mở hàng câu), thẻ Vị trí của bạn (hạng, điểm, ba phần, ROI), giải thích điểm ở tiêu đề bảng xếp hạng. Dưới 1024px trang giải chia ba tab: Bảng xếp hạng, Bảng tin, Luật và thành viên. Chuông có icon cho các loại tin giải nhóm.
 - Test: `tests/test_league_feed.py` (4 test), `tests/test_league_api.py` thêm 1 test.
+
+## Đã làm bước 5
+
+Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
+
+- **Tổng kết** (`wyckoff/league_summary.py`, `LeagueSummary`): chỉ khi giải đã đóng; bảng chung cuộc phiên cuối, bục Top 3, VN-Index cùng kỳ. Thương vụ tốt nhất là lô mua đã bán có % lãi cao nhất theo FIFO (`reasons.closed_lots`, tách từ `reason_stats`; có phí, thuế, điều chỉnh quyền), kèm số phiên giữ (từ phiên mua tới phiên bán, tính cả hai đầu), lý do vào lệnh; mã chỉ hiện với chính người đó hoặc khi người đó bật công khai danh mục.
+- **Bài học của nhóm**, không nêu tên: tỷ lệ lệnh có lãi của lệnh có ghi lý do so với không ghi (dưới 5 lệnh đã bán thì "chưa đủ để kết luận"); ROI trung bình của người có sụt giảm lớn nhất dưới 10% so với còn lại; số người từng có một mã chiếm hơn 50% vốn ban đầu, tính theo giá vốn sau mỗi lần khớp (`PaperStore.max_cost_share`, không cần giá thị trường từng phiên).
+- **Danh mục sau giải:** cột `contest_entries.show_portfolio_at` (migration `contests` bước 9), bật, tắt lúc nào cũng được, chỉ hiện trong tổng kết. Mỗi mã một tỷ trọng % tổng tài sản phiên cuối (giá đóng cửa tới phiên đó trong `cache/`, thiếu thì giá vốn) và phần tiền; không khối lượng, giá vốn.
+- **Thẻ chia sẻ giải nhóm:** `ShareStore.create_league` (cột `share_cards.kind`, migration `share_cards` bước 2), chụp hạng, ROI phiên mới nhất đã xếp, không phân vị, không huy chương. Trang công khai, ảnh ghi "Giải nhóm <tên>", nút đăng ký đổi chữ.
+- **Thẻ mời PNG:** nút Tải thẻ mời trong hộp Mời bạn (`web/components/leagues/LeagueInviteCard.tsx`): bản tối, logo, tên giải, thể thức, số phiên, ngày bắt đầu, vốn, mã mời, dòng tiền ảo; ảnh 1080 × 1080 bằng html-to-image.
+- **Tạo giải mới với nhóm này:** `/giai-dau/nhom/tao?tu=<mã>` điền sẵn luật (tên để trống); `LeagueStore.create(..., rematch=)` cần giải cũ đã kết thúc, thành viên còn lại nhận tin `league_rematch` kèm link trang mời, mỗi người tự vào và đồng ý luật.
+- **Giao diện:** `web/components/leagues/LeagueSummaryView.tsx` ở trang giải đã kết thúc (Tổng kết giải, Thương vụ tốt nhất, Bài học của nhóm, Danh mục cuối giải, thẻ chia sẻ, Giải tiếp theo); bảng đổi tên thành Bảng chung cuộc.
+- Test: `tests/test_league_summary.py` (4 test), `tests/test_league_api.py` thêm 1 test.
 
 ## Quyết định
 

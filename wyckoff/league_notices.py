@@ -7,7 +7,8 @@ Nhóm `contest` (Giải đấu) của chuông. Job (`scripts/contest.py rank`, `
 - `league:<id>:end` (`league_ended`): giải đã đóng, hạng chung cuộc.
 
 Thao tác trong `LeagueStore` ghi tin trong cùng giao dịch (`notify`): có người vào giải (chủ giải nhận, `league_joined`),
-chủ giải đổi luật (thành viên khác nhận, `league_rules`), bị mời ra (`league_kicked`), giải bị hủy (`league_canceled`).
+chủ giải đổi luật (thành viên khác nhận, `league_rules`), bị mời ra (`league_kicked`), giải bị hủy (`league_canceled`),
+chủ giải mở giải mới với nhóm cũ (`league_rematch`, link tới trang mời của giải mới).
 
 Câu chữ chỉ có biệt danh, tên giải, hạng, điểm, ROI: không mã, lệnh, số tiền; không gợi ý mua bán.
 """
@@ -28,10 +29,11 @@ def league_link(code: str) -> str:
 
 
 def notify(c: Conn, users: Iterable[str], kind: str, title: str, body: str, *, key: str, code: str, name: str,
-           at: datetime, data: dict[str, Any] | None = None) -> None:
-    """Ghi cùng một tin cho nhiều người trong giao dịch `c` (gọi `nt.ensure` trước khi mở giao dịch)."""
+           at: datetime, data: dict[str, Any] | None = None, link: str | None = None) -> None:
+    """Ghi cùng một tin cho nhiều người trong giao dịch `c` (gọi `nt.ensure` trước khi mở giao dịch). `link` mặc định
+    là trang giải."""
     for u in users:
-        nt.push(c, u, CATEGORY, kind, title, body, key=key, at=at, link=league_link(code),
+        nt.push(c, u, CATEGORY, kind, title, body, key=key, at=at, link=link or league_link(code),
                 data={"league": code, "name": name, **(data or {})})
 
 

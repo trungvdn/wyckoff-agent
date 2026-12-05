@@ -149,6 +149,8 @@ MIGRATIONS = [
                  kind TEXT NOT NULL,
                  created TEXT NOT NULL,
                  PRIMARY KEY (contest_id, item_key, user_key, kind))"""),
+    add_column_step(9, "giải nhóm: cho nhóm xem danh mục sau khi giải kết thúc (#102 bước 5)", "contest_entries",
+                    "show_portfolio_at", "TEXT"),
 ]
 MONTHLY, LEAGUE = "monthly", "league"   # `contests.kind`
 

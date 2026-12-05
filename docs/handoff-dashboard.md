@@ -279,6 +279,9 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | GET | `/api/leagues/{code}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu, VN-Index cùng kỳ; không có tổng tài sản, mã, lệnh |
 | GET | `/api/leagues/{code}/feed` | Bảng tin `{items, reactions, phrases}`: tin vào giải, khớp lệnh, lên hạng, huy hiệu kèm cảm xúc, câu chọn sẵn; không có mã, giá, tài khoản |
 | POST | `/api/leagues/{code}/feed/react` | `{key, kind}`: bật, tắt cảm xúc hoặc câu chọn sẵn, trả tin sau khi đổi; 404 tin không có |
+| GET | `/api/leagues/{code}/summary` | Tổng kết sau khi giải đóng (409 khi chưa): bảng chung cuộc, `best_trade`, `lessons`, `portfolios` (mã, tỷ trọng % của người tự bật), `show_portfolio`, `shares` |
+| PUT | `/api/leagues/{code}/me` | `{show_portfolio}`: cho nhóm xem danh mục cuối giải |
+| POST, GET | `/api/leagues/{code}/share`, `/shares` | Thẻ chia sẻ giải nhóm (`{confirm: true}`), thẻ của mình |
 | GET | `/api/forward-test` | Giả lập mua bán (#60, giao diện bỏ ở #85, API giữ): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |

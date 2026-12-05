@@ -2930,7 +2930,11 @@ def create_app(settings: Settings | None = None,
     # Giải nhóm do người dùng tạo (#102, docs/private-league.md): mã mời, sảnh chờ, bảng của thành viên
     leagues = LeagueStore(contests)
     app.state.leagues = leagues
-    app.include_router(league_router(store=leagues, clock=paper_clock, current_user=current_user, throttle=throttle))
+    from wyckoff.paper.rights import cache_closes
+    app.include_router(league_router(store=leagues, clock=paper_clock, current_user=current_user, throttle=throttle,
+                                     shares=shares,
+                                     # đọc file mỗi lần gọi: giá trong cache/ đổi sau mỗi lần đồng bộ
+                                     closes=lambda sym: cache_closes(settings.cache_dir)(sym)))
     # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
     journeys = JourneyStore(db, lambda: datetime.now(tz))
     app.include_router(journey_router(store=journeys, current_user=current_user))

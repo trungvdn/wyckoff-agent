@@ -16,10 +16,12 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { acceptLeagueRules, cancelLeague, endLeague, kickLeagueMember, leaveLeague, newLeagueCode } from "@/lib/api";
 import { fmtCountdown, fmtDate, fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
 import { LEAGUES_HREF, NARROW_FRAME, PAPER_HREF, leagueInviteHref, paperHref } from "@/lib/market";
-import type { LeagueBoard, LeagueDetail, LeagueFeed, LeagueOptions } from "@/lib/types";
+import type { LeagueBoard, LeagueDetail, LeagueFeed, LeagueOptions, LeagueSummary } from "@/lib/types";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { LeagueFeedCard } from "./LeagueFeedCard";
 import { LeagueForm } from "./LeagueForm";
+import { InviteCardButton } from "./LeagueInviteCard";
+import { LeagueSummaryMain, LeagueSummarySide } from "./LeagueSummaryView";
 import { FORMAT_LABEL, LeagueRules, LeagueStatusPill, VIRTUAL_NOTE, progressText } from "./leagueUi";
 
 const BADGE_LABEL: Record<string, string> = {
@@ -101,10 +103,13 @@ function InviteBox({ lg, onCode }: { lg: LeagueDetail; onCode: (code: string) =>
           {copied === "link" ? "Đã chép" : "Chép link"}
         </Button>
       </div>
-      <button type="button" onClick={regenerate} disabled={busy}
-        className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 self-start bg-transparent text-[13px] text-muted hover:text-fg disabled:cursor-progress">
-        <RefreshCw className="size-3.5" aria-hidden="true" />Tạo mã mới
-      </button>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <InviteCardButton lg={lg} />
+        <button type="button" onClick={regenerate} disabled={busy}
+          className="inline-flex min-h-11 cursor-pointer items-center gap-1.5 bg-transparent text-[13px] text-muted hover:text-fg disabled:cursor-progress">
+          <RefreshCw className="size-3.5" aria-hidden="true" />Tạo mã mới
+        </button>
+      </div>
     </Card>
   );
 }
@@ -215,8 +220,11 @@ function MyPlace({ board }: { board: LeagueBoard | null }) {
   );
 }
 
-export function LeagueView({ data, board, feed, options, nickname }: {
-  data: LeagueDetail; board: LeagueBoard | null; feed: LeagueFeed | null; options: LeagueOptions; nickname: string | null;
+export function LeagueView({ data, board, feed, summary, options, nickname }: {
+  data: LeagueDetail; board: LeagueBoard | null; feed: LeagueFeed | null;
+  /** Tổng kết (chỉ khi giải đã kết thúc) */
+  summary: LeagueSummary | null;
+  options: LeagueOptions; nickname: string | null;
 }) {
   const router = useRouter();
   const [lg, setLg] = useState(data);
@@ -283,9 +291,10 @@ export function LeagueView({ data, board, feed, options, nickname }: {
                     <Countdown day={lg.start_day} />
                   </Card>
                 )}
+                {summary && <LeagueSummaryMain s={summary} />}
                 <Card labelledBy="league-board-h">
                   <span className="flex items-center gap-1">
-                    <Eyebrow id="league-board-h">Bảng xếp hạng</Eyebrow>
+                    <Eyebrow id="league-board-h">{summary ? "Bảng chung cuộc" : "Bảng xếp hạng"}</Eyebrow>
                     <HelpTip term="Bảng xếp hạng">
                       {lg.format === "score"
                         ? "Mamola Score thang 100: Hiệu suất 50 điểm (ROI so với VN-Index cùng kỳ), Rủi ro 30 điểm (sụt giảm lớn nhất càng nhỏ càng cao), Kỷ luật 20 điểm (bán trong 2 phiên sau khi quy tắc bán tự đặt đạt; chưa có lần nào thì 10 điểm). Cập nhật sau mỗi phiên."
@@ -300,6 +309,7 @@ export function LeagueView({ data, board, feed, options, nickname }: {
               </div>
             </div>
             <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+              {summary && <div className={cx("flex-col gap-4 sm:gap-5", show("bang"))}><LeagueSummarySide s={summary} /></div>}
               <div id="league-panel-tin" role="tabpanel" aria-labelledby="league-tab-tin" className={cx("flex-col", show("tin"))}>
                 <LeagueFeedCard code={lg.code} initial={feed} />
               </div>

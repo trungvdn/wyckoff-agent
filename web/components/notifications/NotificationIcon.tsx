@@ -40,13 +40,14 @@ const LOOKS: Record<string, Look> = {
   margin_call: { icon: ShieldAlert, tone: "neg", severity: "high" },
   ranked: { icon: Trophy, tone: "gold" },
   sessions_warning: { icon: CalendarClock, tone: "warn", severity: "warn" },
-  // Giải nhóm (#102 bước 4)
+  // Giải nhóm (#102 bước 4, 5)
   league_ranked: { icon: Trophy, tone: "gold" },
   league_ended: { icon: Flag, tone: "gold" },
   league_joined: { icon: UserPlus, tone: "gold" },
   league_rules: { icon: PencilLine, tone: "warn", severity: "warn" },
   league_kicked: { icon: UserMinus, tone: "muted" },
   league_canceled: { icon: CircleX, tone: "muted" },
+  league_rematch: { icon: Send, tone: "gold" },        // bước 5: mời lại nhóm cũ vào giải mới
   stage_done: { icon: Flag, tone: "journey" },
   chest: { icon: Gift, tone: "journey" },
   activated: { icon: UserCheck, tone: "account" },

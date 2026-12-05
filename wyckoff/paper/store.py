@@ -32,8 +32,9 @@ from wyckoff.paper import margin as mg
 from wyckoff.paper import notices as pn
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
-from wyckoff.paper.reasons import reason_stats, valid_tag
-from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, borrow_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd, weight_check
+from wyckoff.paper.reasons import ClosedLot, closed_lots, reason_stats, valid_tag
+from wyckoff.paper.rules import (OrderCheck, buy_cost_vnd, borrow_vnd, buy_lock_vnd, check_order, price_band, ratio_pct,
+                                 sell_proceeds_vnd, weight_check)
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.portfolio import Rule
 
@@ -1305,6 +1306,41 @@ class PaperStore:
                 p.quantity -= f.quantity
                 p.cost_vnd -= cost
         return {s: p for s, p in out.items() if p.quantity}
+
+    def closed_trades(self, account_id: int) -> tuple[list[tuple[int, str | None]], dict[int, ClosedLot]]:
+        """Lệnh mua đã khớp (id, lý do vào lệnh) và lô đã bán theo FIFO (`reasons.closed_lots`) của một tài khoản, cho
+        tổng kết giải nhóm. Lý do chỉ là nhãn chọn sẵn, không có chữ tự do."""
+        with self._connect() as c:
+            fills = [_fill(r) for r in c.execute(
+                "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
+                "FROM paper_fills WHERE account_id = ? ORDER BY id", (account_id,)).fetchall()]
+            rights = [{"symbol": r[0], "ex_day": r[1], "amount": int(r[2])} for r in c.execute(
+                "SELECT symbol, ex_day, amount FROM paper_rights WHERE account_id = ? ORDER BY ex_day, symbol",
+                (account_id,)).fetchall()]
+            tags = {int(r[0]): r[1] for r in c.execute("SELECT id, reason_tag FROM paper_orders WHERE account_id = ? "
+                                                       "AND side = 'buy' AND filled > 0", (account_id,)).fetchall()}
+        bought, closed = closed_lots(fills, rights)
+        return [(oid, tags.get(oid)) for oid in sorted(bought)], closed
+
+    def max_cost_share(self, account_id: int, capital: int) -> float:
+        """Tỷ trọng lớn nhất (% vốn ban đầu) một mã từng đạt theo giá vốn, sau mỗi lần khớp: cho "bài học của nhóm" ở
+        tổng kết giải nhóm. Tính theo giá vốn nên không cần giá thị trường từng phiên."""
+        with self._connect() as c:
+            fills = [_fill(r) for r in c.execute(
+                "SELECT id, order_id, symbol, side, quantity, price, value, fee, tax, filled_at, session_date, available_at "
+                "FROM paper_fills WHERE account_id = ? ORDER BY id", (account_id,)).fetchall()]
+        held: dict[str, list[int]] = {}      # mã -> [KL, giá vốn đồng]
+        top = 0
+        for f in fills:
+            q, cost = held.setdefault(f.symbol, [0, 0])
+            if f.side == "buy":
+                q, cost = q + f.quantity, cost + f.value + f.fee
+            else:
+                cost -= round(cost * f.quantity / q) if q else 0
+                q -= f.quantity
+            held[f.symbol] = [q, cost]
+            top = max(top, cost)
+        return ratio_pct(top, capital) or 0.0
 
     def rules_at(self, account_id: int, day: date) -> list[Rule]:
         """Quy tắc bán của tài khoản đã tạo tới hết phiên `day` (quy tắc đã xóa không còn)."""

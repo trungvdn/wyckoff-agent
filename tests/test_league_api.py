@@ -166,3 +166,19 @@ def test_bang_tin_va_cam_xuc_qua_api(tmp_path, db_url):
     assert ha.get(f"/api/leagues/{code}/feed").status_code == 404
     notes = c.get("/api/notifications?category=contest").json()
     assert notes["items"][0]["kind"] == "league_joined" and notes["items"][0]["body"] == "Minh_B vừa vào Nhóm Wyckoff"
+
+
+def test_tong_ket_cong_khai_danh_muc_va_the_chia_se_qua_api(tmp_path, db_url):
+    c, mailer = client(tmp_path, db_url)
+    lg = create(c)
+    code = lg["code"]
+    assert c.get(f"/api/leagues/{code}/summary").status_code == 409            # chưa kết thúc
+    assert c.put(f"/api/leagues/{code}/me", json={"show_portfolio": True}).json() == {"show_portfolio": True}
+    assert c.post(f"/api/leagues/{code}/share", json={}).status_code == 422     # cần {confirm: true}
+    assert c.post(f"/api/leagues/{code}/share", json={"confirm": True}).status_code == 409   # chưa có hạng
+    assert c.get(f"/api/leagues/{code}/shares").json() == {"shares": []}
+    ha = other(c, mailer, "ha@vidu.vn", "Ha_C")
+    for path in ("summary", "shares"):
+        assert ha.get(f"/api/leagues/{code}/{path}").status_code == 404
+    assert ha.put(f"/api/leagues/{code}/me", json={"show_portfolio": True}).status_code == 404
+    assert c.post("/api/leagues", json={"name": "Mùa 2", "duration": "week", "rematch": code}).status_code == 422

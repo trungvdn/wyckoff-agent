@@ -120,6 +120,7 @@ Cơ cấu Top 5 áp dụng từ 27/11/2026 (thể lệ phiên bản 2; trước 
 - Ảnh: `web/components/share/ShareImage.tsx` (next/og) dùng IBM Plex Sans bộ latin và tiếng Việt ở `web/public/fonts/ibm-plex-sans/` (giấy phép OFL, đọc bằng `fs` lúc chạy, bản Docker có thư mục `public`); màu chép từ token bản tối (`SHARE_COLORS` trong `web/lib/share.ts`). Ảnh xem trước ở `/chia-se/<token>/opengraph-image`, ảnh dọc tải về ở `/chia-se/<token>/anh-doc`.
 - Popup Chia sẻ thành tích (03/12/2026): ở trang chi tiết giải, nút "Tải ảnh" hoặc bấm vào thẻ xem trước mở popup (`web/components/contests/SharePreview.tsx`). Chọn tỷ lệ Vuông (1:1, Facebook, Zalo) hoặc Story dọc (9:16, Story, TikTok, Reels); ảnh PNG chụp đúng tấm thẻ đang xem bằng `html-to-image` ở trình duyệt, rộng 1.080 px (1.080 × 1.080 hoặc 1.080 × 1.920), tên file `thanh-tich-giai-dau-1-1.png`, `thanh-tich-giai-dau-9-16.png`. Thẻ dùng màu bản tối `SHARE_COLORS` nên ảnh như nhau ở mọi giao diện; nội dung như ảnh next/og (biệt danh, giải, hạng, ROI, số phiên, ngày tính, dòng miễn trừ) và câu "Luyện tập đầu tư chứng khoán không rủi ro".
 - Link tuyệt đối của ảnh xem trước lấy từ `WYCKOFF_PUBLIC_URL` (đã thêm vào service `web` của `docker-compose*.yml`), không có thì theo host của yêu cầu. Trang đặt `noindex`.
+- Giải nhóm (#102 bước 5, 05/12/2026): cùng bảng với cột `kind` (`league`), tạo ở trang giải nhóm (`ShareStore.create_league`, `POST /api/leagues/{mã}/share`), không phân vị, không huy chương; tên giải hiện "Giải nhóm <tên>" ([chi tiết](private-league.md#đã-làm-bước-5)).
 
 ## Dữ liệu và quyền riêng tư
 

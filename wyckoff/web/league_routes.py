@@ -15,9 +15,12 @@ from pydantic import BaseModel, Field
 
 from wyckoff.contests import ContestError
 from wyckoff.league_feed import FeedItemNotFound, LeagueFeed
+from wyckoff.league_summary import LeagueSummary
 from wyckoff.leagues import (CAPITALS, DESC_MAX, DURATIONS, MEMBERS, NAME_LEN, START_WITHIN_DAYS, WEIGHTS,
                              LeagueNotFound, LeagueStore, NotOwner, first_open_session)
 from wyckoff.paper.calendar import TZ, is_trading_day
+from wyckoff.paper.quotes import CloseSource
+from wyckoff.share_cards import ShareStore
 
 Duration = Literal["week", "month", "quarter"]
 Format = Literal["roi", "score"]
@@ -33,6 +36,7 @@ class CreateBody(BaseModel):
     max_weight_pct: int | None = 30
     late_join: bool = True
     max_members: int = Field(default=MEMBERS[1], ge=MEMBERS[0], le=MEMBERS[1])
+    rematch: str | None = Field(default=None, max_length=40)   # mã giải đã kết thúc: mời lại nhóm cũ (#102 bước 5)
 
 
 class UpdateBody(BaseModel):
@@ -61,15 +65,20 @@ class ReactBody(BaseModel):
     kind: str = Field(min_length=1, max_length=10)
 
 
+class ShowBody(BaseModel):
+    show_portfolio: bool
+
+
 class KickBody(BaseModel):
     confirm: Literal[True]
     nickname: str = Field(min_length=1, max_length=40)
 
 
 def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_user: Callable[[], str],
-                  throttle: Callable[[str, int, int, str], None]) -> APIRouter:
+                  throttle: Callable[[str, int, int, str], None], shares: ShareStore, closes: CloseSource) -> APIRouter:
     r = APIRouter()
     feed = LeagueFeed(store)
+    summary = LeagueSummary(store, closes)
 
     def run(fn: Callable[[], Any], status: int = 422) -> Any:
         """Lỗi của store -> HTTP: không thấy giải 404, không phải chủ giải 403, còn lại `status`."""
@@ -106,7 +115,7 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
         lg = run(lambda: store.create(user, now, name=body.name, description=body.description, duration=body.duration,
                                       start=body.start, capital=body.capital, fmt=body.format,
                                       max_weight_pct=body.max_weight_pct, late_join=body.late_join,
-                                      max_members=body.max_members))
+                                      max_members=body.max_members, rematch=body.rematch))
         return store.detail(lg.code, user, now)
 
     # Trang mời: khai báo trước /api/leagues/{code}. Giới hạn tần suất để không dò được mã mời.
@@ -190,5 +199,28 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
             return run(lambda: feed.react(code, user, body.key, body.kind, clock()))
         except FeedItemNotFound:
             raise HTTPException(404, "Tin không còn trên bảng tin.") from None
+
+    # Tổng kết, công khai danh mục, thẻ chia sẻ (#102 bước 5)
+    @r.get("/api/leagues/{code}/summary")
+    def league_summary(code: str) -> dict[str, Any]:
+        user = current_user()
+        out = run(lambda: summary.summary(code, user), 409)
+        return {**out, "shares": [s.own() for s in shares.mine_league(store, code, user)]}
+
+    @r.put("/api/leagues/{code}/me")
+    def league_me(code: str, body: ShowBody) -> dict[str, Any]:
+        return {"show_portfolio": run(lambda: summary.set_show_portfolio(code, current_user(), body.show_portfolio,
+                                                                          clock()))}
+
+    @r.get("/api/leagues/{code}/shares")
+    def league_shares(code: str) -> dict[str, Any]:
+        user = current_user()
+        return {"shares": [s.own() for s in run(lambda: shares.mine_league(store, code, user))]}
+
+    @r.post("/api/leagues/{code}/share", status_code=201)
+    def league_share(code: str, body: ConfirmBody) -> dict[str, Any]:
+        user = current_user()
+        throttle(f"contest-share:{user}", 20, 3600, "Tạo thẻ quá nhiều lần, thử lại sau.")
+        return run(lambda: shares.create_league(store, code, user, clock()), 409).own()
 
     return r

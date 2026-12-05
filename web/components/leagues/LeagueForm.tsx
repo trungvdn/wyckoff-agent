@@ -35,26 +35,29 @@ function Choices<T extends string | number | null>({ name, label, value, items, 
   );
 }
 
-export function LeagueForm({ options, nickname, league, onSaved }: {
+export function LeagueForm({ options, nickname, league, from, onSaved }: {
   options: LeagueOptions;
   /** Biệt danh đang dùng; null thì form hỏi biệt danh (chỉ khi tạo) */
   nickname: string | null;
   /** Có thì form sửa giải này (trước phiên đầu) */
   league?: LeagueDetail;
+  /** Giải đã kết thúc để mời lại nhóm: điền sẵn luật, thành viên cũ nhận thông báo sau khi tạo */
+  from?: LeagueDetail;
   onSaved?: (lg: LeagueDetail) => void;
 }) {
+  const base = league ?? from;
   const router = useRouter();
   const startDays = league && !options.start_days.includes(league.start_day) ? [league.start_day, ...options.start_days] : options.start_days;
   const [v, setV] = useState<LeagueInput>({
-    name: league?.name ?? "",
-    description: league?.description ?? "",
-    duration: league?.duration ?? "month",
+    name: league?.name ?? "",          // mời lại: tên mới để trống, tránh hai giải trùng tên
+    description: base?.description ?? "",
+    duration: base?.duration ?? "month",
     start: league?.start_day ?? startDays[0] ?? null,
-    capital: league?.capital ?? options.capitals[0],
-    format: league?.format ?? "score",
-    max_weight_pct: league ? league.max_weight_pct : 30,
-    late_join: league?.late_join ?? true,
-    max_members: league?.max_members ?? options.members[1],
+    capital: base?.capital ?? options.capitals[0],
+    format: base?.format ?? "score",
+    max_weight_pct: base ? base.max_weight_pct : 30,
+    late_join: base?.late_join ?? true,
+    max_members: base?.max_members ?? options.members[1],
   });
   const [nick, setNick] = useState("");
   const [busy, setBusy] = useState(false);
@@ -69,7 +72,7 @@ export function LeagueForm({ options, nickname, league, onSaved }: {
     setBusy(true);
     try {
       if (!league && !nickname) await setContestNickname(nick.trim());
-      const body = { ...v, name, description: v.description?.trim() || null };
+      const body = { ...v, name, description: v.description?.trim() || null, ...(from ? { rematch: from.code } : {}) };
       const saved = league ? await updateLeague(league.code, body) : await createLeague(body);
       if (onSaved) onSaved(saved);
       else router.push(leagueHref(saved.code));
@@ -82,6 +85,11 @@ export function LeagueForm({ options, nickname, league, onSaved }: {
   const durationSessions = Object.fromEntries(options.durations.map((d) => [d.value, d.sessions]));
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+      {from && (
+        <p role="note" className="m-0 rounded-lg border border-line bg-raised px-4 py-3 text-sm text-fg-2">
+          Giải mới cho nhóm <span className="font-semibold text-fg">{from.name}</span>: luật điền sẵn như giải cũ. Tạo xong, {fmtInt(Math.max(0, from.members - 1))} thành viên còn lại nhận thông báo kèm link mời; mỗi người tự vào và đồng ý luật.
+        </p>
+      )}
       <Card labelledBy="lf-name-h">
         <Eyebrow id="lf-name-h">1. Tên giải</Eyebrow>
         {!league && !nickname && (

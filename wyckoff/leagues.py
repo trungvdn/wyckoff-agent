@@ -394,8 +394,11 @@ class LeagueStore:
 
     def create(self, owner: str, now: datetime, *, name: str, description: str | None = None, duration: str = "month",
                start: date | None = None, capital: int = CAPITALS[0], fmt: str = "score",
-               max_weight_pct: int | None = 30, late_join: bool = True, max_members: int = MEMBERS[1]) -> Contest:
-        """Tạo giải nhóm, chủ giải vào giải ngay (đồng ý luật bản 1). Cần biệt danh; phiên chơi thử không tạo được."""
+               max_weight_pct: int | None = 30, late_join: bool = True, max_members: int = MEMBERS[1],
+               rematch: str | None = None) -> Contest:
+        """Tạo giải nhóm, chủ giải vào giải ngay (đồng ý luật bản 1). Cần biệt danh; phiên chơi thử không tạo được.
+        `rematch`: mã giải đã kết thúc mà chủ giải là thành viên; thành viên còn lại của giải đó nhận thông báo kèm link
+        trang mời của giải mới (vẫn tự vào bằng mã mời, đồng ý luật)."""
         if owner.startswith("trial:"):
             raise ContestError("Phiên chơi thử không tạo giải được, hãy đăng ký tài khoản.")
         if self.contests.profile(owner) is None:
@@ -404,6 +407,9 @@ class LeagueStore:
         self._validate(name, description, duration, capital, fmt, max_weight_pct, max_members)
         start_day, end_day = self._window(start, duration, now)
         today = now.astimezone(TZ).date()
+        old = self._member(rematch, owner) if rematch else None
+        if old is not None and self.status(old, now) != "ended":
+            raise ContestError("Chỉ mời lại nhóm của giải đã kết thúc.")
         if self._active_count(owner, today, owned=True) >= self.cfg.league_max_owned:
             raise ContestError(f"Bạn đang có {self.cfg.league_max_owned} giải tự tạo chưa kết thúc.")
         if self._active_count(owner, today, owned=False) >= self.cfg.league_max_joined:
@@ -426,6 +432,15 @@ class LeagueStore:
         lg = self._by("code", code)
         assert lg is not None
         self._add(lg, owner, now, st.version)
+        if old is not None:
+            others = [u for u in self._members(old) if u != owner]
+            nick = self.contests.displays([owner]).get(owner, "Nhà đầu tư")
+            nt.ensure(self.contests.db)
+            with self.contests._connect(write=True) as c:
+                notify(c, others, "league_rematch", "Mời vào giải nhóm mới",
+                       f"{nick} mở {lg.name} cho nhóm {old.name}, bắt đầu {lg.start_day:%d/%m/%Y}",
+                       key=f"league:{lg.id}:rematch", code=lg.code, name=lg.name, at=now,
+                       link=f"/giai-dau/vao/{display_code(invite)}", data={"from": old.code})
         return lg
 
     def _add(self, lg: Contest, user: str, now: datetime, version: int, *, check: bool = False) -> None:

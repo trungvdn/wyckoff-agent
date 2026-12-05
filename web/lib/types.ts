@@ -2522,6 +2522,8 @@ export interface LeagueInput {
   max_weight_pct: number | null;
   late_join: boolean;
   max_members: number;
+  /** Mã giải đã kết thúc: thành viên cũ nhận thông báo mời vào giải mới (#102 bước 5) */
+  rematch?: string | null;
 }
 
 export interface LeagueBoardRow {
@@ -2558,6 +2560,29 @@ export interface LeagueFeed {
   /** Mã cảm xúc -> nhãn */
   reactions: Record<string, string>;
   phrases: { kind: string; text: string }[];
+}
+
+/** Tổng kết giải nhóm sau khi giải đóng (#102 bước 5, docs/private-league.md#tổng-kết-giải). Mọi con số do server tính. */
+export interface LeagueSummary {
+  code: string;
+  name: string;
+  format: LeagueFormat;
+  /** Phiên cuối đã xếp hạng */
+  day: string;
+  start_day: string;
+  end_day: string;
+  sessions: number;
+  index_roi_pct: number | null;
+  rows: { rank: number; nickname: string; you: boolean; roi_pct: number; max_drawdown_pct: number; active_sessions: number;
+    score: number | null; badges: string[] }[];
+  /** Lô mua đã bán có % lãi cao nhất (FIFO); mã chỉ có khi người đó bật cho nhóm xem danh mục hoặc là chính mình */
+  best_trade: { nickname: string; you: boolean; pct: number; sessions_held: number; reason: string; symbol: string | null } | null;
+  /** Bài học của nhóm, không nêu tên; `enough` false khi chưa đủ dữ liệu để so sánh */
+  lessons: { key: string; enough: boolean; text: string }[];
+  /** Danh mục cuối giải của người tự bật: mã và tỷ trọng % tổng tài sản, không khối lượng hay giá vốn */
+  portfolios: { nickname: string; you: boolean; rank: number; items: { symbol: string; weight_pct: number | null }[]; cash_pct: number }[];
+  show_portfolio: boolean;
+  shares: ShareCardOwn[];
 }
 
 export interface LeagueBoard {
@@ -2822,6 +2847,8 @@ export interface ShareCard {
   created: string;
   /** Huy chương nhận ở giải này (chỉ ở trang công khai, tính lúc xem); null khi không nhận giải */
   medal?: MedalKind | null;
+  /** monthly: giải tháng (#86); league: giải nhóm (#102) */
+  kind?: "monthly" | "league";
 }
 
 /** Thẻ của chính mình: thêm lượt mở link và lượt đăng ký từ link */
@@ -3143,7 +3170,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled; journey: stage_done, chest; account: activated,
+   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

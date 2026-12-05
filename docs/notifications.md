@@ -74,8 +74,9 @@ Số phiên có lệnh khớp đếm theo ngày: nhiều lệnh khớp trong m�
 | `league:<id>:rules:<phiên bản>` | `league_rules` | Thành viên khác, khi chủ giải đổi luật (cần đồng ý lại) |
 | `league:<id>:kicked` | `league_kicked` | Người bị mời ra |
 | `league:<id>:canceled` | `league_canceled` | Thành viên khác, khi chủ giải hủy giải |
+| `league:<id mới>:rematch` | `league_rematch` | Thành viên còn lại của giải đã kết thúc, khi một người tạo giải mới cho nhóm; link tới trang mời của giải mới |
 
-Bốn loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
+Năm loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
 
 ## Quy tắc và rủi ro
 
