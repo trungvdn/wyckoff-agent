@@ -15,6 +15,7 @@ import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
 import { CeremonyReplayIcon } from "./CeremonyReplay";
 import { ContestHero } from "./ContestHero";
+import { ContestTabs } from "./ContestTabs";
 import { StatusPill, ghostLink, roiTone } from "./contestUi";
 
 export { STATUS_PILL, StatusPill, ghostLink, linkBtn, prizeText, primaryLink, roiTone } from "./contestUi";
@@ -103,6 +104,7 @@ export function ContestsView({ data }: { data: ContestsOverview }) {
     <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
       {/* Tên trang đã ở tiêu đề chung (PageTitle): h1 chỉ cho trình đọc màn hình. Nhân vật và mô tả (?) nằm ngay dưới tiêu đề, bên trái */}
       <h1 className="sr-only">Giải đấu</h1>
+      <ContestTabs />
       <div className="flex min-h-9 flex-wrap items-center gap-3">
         <ProfileButton data={data} />
         <HelpTip term="Giải đấu" icon>

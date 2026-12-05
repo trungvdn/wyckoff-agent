@@ -2432,6 +2432,117 @@ export interface PaperAccountOption {
   capital: number;
   /** Nhắc thiếu phiên có lệnh khớp; null khi không cần */
   warning?: ContestSessionWarning | null;
+  /** monthly: giải tháng (#86), league: giải nhóm (#102) */
+  kind?: "monthly" | "league";
+}
+
+/** Giải nhóm (#102, docs/private-league.md#api). */
+export type LeagueStatus = "upcoming" | "running" | "ended" | "canceled";
+export type LeagueFormat = "roi" | "score";
+export type LeagueDuration = "week" | "month" | "quarter";
+
+export interface LeagueItem {
+  code: string;
+  name: string;
+  description: string | null;
+  status: LeagueStatus;
+  /** Biệt danh chủ giải */
+  owner: string;
+  is_owner: boolean;
+  start_day: string;
+  end_day: string;
+  /** Vốn mỗi người, đồng */
+  capital: number;
+  format: LeagueFormat;
+  /** Tỷ trọng tối đa một mã, % tổng tài sản; null là không giới hạn */
+  max_weight_pct: number | null;
+  /** Vào muộn được tới hết phiên thứ mấy (0: chỉ trước phiên đầu) */
+  late_join_sessions: number;
+  max_members: number;
+  sessions: number;
+  rules_version: number;
+  /** Số thành viên đang ở giải */
+  members: number;
+  /** Phiên thứ mấy của giải (0 khi chưa bắt đầu) */
+  session_no: number;
+  /** Mã mời MML-XXXXXX, chỉ chủ giải */
+  invite_code?: string;
+}
+
+export interface LeagueMember {
+  nickname: string;
+  owner: boolean;
+  you: boolean;
+  /** Đã đồng ý luật hiện hành */
+  agreed: boolean;
+}
+
+export interface LeagueDetail extends LeagueItem {
+  agreed: boolean;
+  late_join: boolean;
+  duration: LeagueDuration;
+  member_list: LeagueMember[];
+}
+
+export interface LeagueInvite extends LeagueItem {
+  joined: boolean;
+  can_join: boolean;
+  /** Lý do chưa vào được (đã đủ người, qua thời gian vào muộn...); null khi vào được */
+  join_issue: string | null;
+}
+
+export interface LeagueOptions {
+  durations: { value: LeagueDuration; sessions: number }[];
+  capitals: number[];
+  weights: (number | null)[];
+  /** [tối thiểu, tối đa] thành viên */
+  members: [number, number];
+  name_len: [number, number];
+  description_max: number;
+  /** Ngày bắt đầu chọn được (ISO), ngày đầu là mặc định */
+  start_days: string[];
+  max_owned: number;
+  max_joined: number;
+}
+
+export interface LeaguesOverview {
+  leagues: LeagueItem[];
+  /** Biệt danh đang dùng; null khi chưa đặt */
+  nickname: string | null;
+  options: LeagueOptions;
+}
+
+export interface LeagueInput {
+  name: string;
+  description?: string | null;
+  duration: LeagueDuration;
+  start?: string | null;
+  capital: number;
+  format: LeagueFormat;
+  max_weight_pct: number | null;
+  late_join: boolean;
+  max_members: number;
+}
+
+export interface LeagueBoardRow {
+  rank: number;
+  nickname: string;
+  you: boolean;
+  roi_pct: number;
+  max_drawdown_pct: number;
+  active_sessions: number;
+  /** Mamola Score; null ở thể thức Lợi nhuận */
+  score: number | null;
+  score_parts: { return: number; risk: number; discipline: number; total: number } | null;
+  badges: string[];
+}
+
+export interface LeagueBoard {
+  /** Phiên của bảng (ISO); null khi chưa xếp phiên nào */
+  day: string | null;
+  format: LeagueFormat;
+  index_roi_pct: number | null;
+  rows: LeagueBoardRow[];
 }
 
 /** Dòng của chính mình ở phiên mới nhất đã xếp. `top_pct` chỉ có khi giải từ 50 người trở lên. */

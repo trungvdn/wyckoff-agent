@@ -101,6 +101,8 @@ from wyckoff.contests import ContestStore, load_contest_config, load_rules
 from wyckoff.share_cards import ShareStore
 from wyckoff.trial import COOKIE as TRIAL_COOKIE, Trial, TrialError, TrialStore, end_of_day
 from wyckoff.ceremonies import CeremonyStore
+from wyckoff.leagues import LeagueStore
+from wyckoff.web.league_routes import league_router
 from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
 from wyckoff.web.feedback_routes import feedback_router
 from wyckoff.web.journey_routes import journey_router
@@ -2890,6 +2892,14 @@ def create_app(settings: Settings | None = None,
 
     # Giải đấu (#86, docs/contests.md): tài khoản giải dùng chung route /api/paper* qua ?account=<mã giải>
     contests = ContestStore(db, papers, load_contest_config(), paper_holidays)
+
+    def last_close(sym: str) -> float | None:
+        from wyckoff.data.cache import cache_path
+        from wyckoff.paper.board import read_tail
+        tail = read_tail(cache_path(settings.cache_dir, sym))
+        return tail.last[1] if tail else None
+
+    contests.last_close = last_close       # tỷ trọng một mã của giải nhóm tính theo giá đóng cửa gần nhất
     contest_rules = load_rules()
     app.state.contests = contests
     shares = ShareStore(db, contests)     # thẻ chia sẻ (#86 bước 6), cũng đếm lượt đăng ký ở /api/auth/signup
@@ -2917,6 +2927,10 @@ def create_app(settings: Settings | None = None,
                                       clock=paper_clock, current_user=current_user, throttle=throttle,
                                       is_admin=is_admin))
     app.include_router(share_router(shares=shares, client_ip=client_ip, throttle=throttle))
+    # Giải nhóm do người dùng tạo (#102, docs/private-league.md): mã mời, sảnh chờ, bảng của thành viên
+    leagues = LeagueStore(contests)
+    app.state.leagues = leagues
+    app.include_router(league_router(store=leagues, clock=paper_clock, current_user=current_user, throttle=throttle))
     # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
     journeys = JourneyStore(db, lambda: datetime.now(tz))
     app.include_router(journey_router(store=journeys, current_user=current_user))

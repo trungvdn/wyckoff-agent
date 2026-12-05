@@ -271,6 +271,12 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | PUT | `/api/contests/{code}/ceremony/rsvp` | Nhắc tôi `{on}`; 409 lễ chưa có lịch hoặc đã bắt đầu |
 | POST | `/api/contests/{code}/share` | Tạo thẻ chia sẻ `{confirm: true}` (201): số liệu phiên mới nhất đã xếp hạng, kèm `views`, `signups`; `DELETE /api/contests/shares/{token}` thu hồi |
 | GET | `/api/share/{token}` | Công khai (#86 bước 6, tiền tố `/api/share/` không cần đăng nhập): biệt danh, giải, ngày, ROI, hạng, số người, phân vị, số phiên; 404 đã thu hồi. `POST /api/share/{token}/open` đếm lượt mở |
+| GET, POST | `/api/leagues` | Giải nhóm (#102): danh sách của tôi `{leagues, nickname, options}`; tạo giải `{name, description?, duration, start?, capital, format, max_weight_pct, late_join, max_members}` (201) ([chi tiết](private-league.md#api)) |
+| GET, PATCH | `/api/leagues/{code}` | Trang giải, sảnh chờ: luật, `member_list`, `agreed`, mã mời (chủ giải); sửa luật trước phiên đầu (chủ giải); 404 khi không phải thành viên |
+| GET | `/api/leagues/invite/{mã mời}` | Trang mời: thông tin giải, `joined`, `can_join`, `join_issue`; 20 lần một giờ |
+| POST | `/api/leagues/invite/{mã mời}/join`, `/api/leagues/{code}/rules` | Vào giải, đồng ý luật mới `{accept_rules: true, rules_version}`; 409 luật đã đổi hoặc không còn nhận người |
+| POST | `/api/leagues/{code}/invite-code`, `/kick`, `/leave`, `/end`, `/cancel` | `{confirm: true}`: mã mời mới, mời ra `{nickname}`, rời giải, kết thúc sớm, hủy giải |
+| GET | `/api/leagues/{code}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu, VN-Index cùng kỳ; không có tổng tài sản, mã, lệnh |
 | GET | `/api/forward-test` | Giả lập mua bán (#60, giao diện bỏ ở #85, API giữ): `rows` (nhãn `exit`, tín hiệu `signal`, lệnh chốt `sale`, `comparison`, kỷ luật bán `discipline`), `summary` (tổng giá vốn, lợi nhuận, so với giữ tiếp và với bán theo quy tắc, `discipline` của #62), `limit`, `rule_catalog`, `rule_sets`, `cost_pct` ([chi tiết](forward-test.md)); mọi người dùng, không cần gói |
 | POST | `/api/forward-test` | Thêm vị thế giả định `{symbol, quantity, buy_price, buy_date, rules[], rule_set_id?}`; mỗi quy tắc có `kind`, `value`, `side`, `vol_min`, `min_sessions`, `period` như `/api/rules`; 409 `forward_full` |
 | DELETE | `/api/forward-test/{id}` | Xóa vị thế giả định |

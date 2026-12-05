@@ -460,6 +460,8 @@ class ContestStore:
         self.papers = papers
         self.cfg = cfg
         self.holidays = frozenset(holidays)
+        # giá đóng cửa gần nhất (nghìn đồng) cho giới hạn tỷ trọng một mã của giải nhóm (#102); app gán đọc từ cache/
+        self.last_close: Callable[[str], float | None] | None = None
 
     @contextmanager
     def _connect(self, *, write: bool = False) -> Iterator[Conn]:
@@ -512,8 +514,14 @@ class ContestStore:
     def account_store(self, code: str, user: str) -> PaperStore:
         """Store Đầu tư giả lập của tài khoản giải (đặt lệnh, số dư, sổ lệnh)."""
         ct = self._require(code, any_kind=True)
+        if ct.kind == LEAGUE:
+            with self._connect() as c:
+                if c.execute("SELECT 1 FROM contest_entries WHERE contest_id = ? AND user_key = ?",
+                             (ct.id, user)).fetchone() is None:
+                    raise ContestError(f"Không có giải {code}.")   # người ngoài giải nhóm: như mã sai (404)
         weight = ct.settings.get("max_weight_pct") if ct.kind == LEAGUE else None
-        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day, max_weight_pct=weight)
+        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day, max_weight_pct=weight,
+                                                     prices=self.last_close if weight else None)
 
     # ------------------------------------------------------------------ biệt danh
 
@@ -896,7 +904,7 @@ class ContestStore:
 
     def overview(self, user: str, now: datetime) -> dict[str, Any]:
         """Danh sách giải cho trang `/giai-dau`: trạng thái, việc tham gia và dòng của mình. `menu`: hiện mục Giải đấu
-        (có giải Sắp mở, Đang diễn ra, hoặc người dùng đã từng tham gia)."""
+        (có giải Sắp mở, Đang diễn ra, người dùng đã từng tham gia, hoặc đã ở một giải nhóm)."""
         items, joined_any = [], False
         for ct in self.contests():
             e = self.entry(ct.code, user)
@@ -915,7 +923,10 @@ class ContestStore:
                 item["champion"] = self.champion(ct)
             items.append(item)
         active = any(x["status"] in ("upcoming", "running") for x in items)
-        return {"contests": items, "menu": active or joined_any, "profile": self.profile(user),
+        with self._connect() as c:   # đã ở một giải nhóm (#102) thì mục Giải đấu luôn hiện
+            in_league = c.execute("SELECT 1 FROM contest_entries e JOIN contests c ON c.id = e.contest_id "
+                                  "WHERE c.kind = ? AND e.user_key = ? LIMIT 1", (LEAGUE, user)).fetchone() is not None
+        return {"contests": items, "menu": active or joined_any or in_league, "profile": self.profile(user),
                 "avatar": self.avatar(user),
                 "prizes": self.prize_table(), "min_active_sessions": self.cfg.min_active_sessions,
                 # Số của thể lệ cho hộp Hướng dẫn sử dụng (web/components/paper/PaperGuide.tsx)
@@ -967,8 +978,19 @@ class ContestStore:
                 continue
             out.append({"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
                         "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
-                        "warning": self.session_warning(ct, user, now)})
-        return out
+                        "warning": self.session_warning(ct, user, now), "kind": MONTHLY})
+        return out + self._league_accounts(user, now)
+
+    def _league_accounts(self, user: str, now: datetime) -> list[dict[str, Any]]:
+        """Tài khoản giải nhóm (#102) đang tham gia; giải đã hủy thì không có. Giải nhóm không có nhắc thiếu phiên."""
+        with self._connect() as c:
+            rows = c.execute(f"SELECT {', '.join('c.' + x.strip() for x in C_COLS.split(','))} FROM contests c "
+                             "JOIN contest_entries e ON e.contest_id = c.id WHERE c.kind = ? AND e.user_key = ? "
+                             "AND e.left_at IS NULL AND NOT (c.closed_at IS NOT NULL AND c.end_day < c.start_day) "
+                             "ORDER BY c.start_day DESC, c.id DESC", (LEAGUE, user)).fetchall()
+        return [{"code": ct.code, "name": ct.name, "status": ct.status(now), "closed": ct.closed_at is not None,
+                 "start_day": ct.start_day.isoformat(), "end_day": ct.end_day.isoformat(), "capital": ct.capital,
+                 "warning": None, "kind": LEAGUE} for ct in (_contest(r) for r in rows)]
 
     # ------------------------------------------------------------------ hết giải
 

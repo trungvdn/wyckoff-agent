@@ -175,7 +175,7 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 - Số, phần trăm theo `lib/format.ts`; lãi lỗ dùng token `pos`/`neg`; bảng có chiều cao cố định khi tải để không giật layout.
 - Ghi "Tiền ảo, không phải lợi nhuận thực" ở chân trang giải và thẻ mời.
 
-## API (dự kiến)
+## API
 
 | Route | Việc |
 |---|---|
@@ -186,7 +186,11 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 | `POST /api/leagues/invite/{mã mời}/join` | Vào giải, cần đồng ý luật |
 | `POST /api/leagues/{mã}/invite-code` | Tạo lại mã mời (chủ giải) |
 | `POST /api/leagues/{mã}/kick`, `/end`, `/cancel` | Chủ giải, `{confirm: true}` |
-| `GET /api/leagues/{mã}/board`, `/feed`, `/summary` | Thành viên |
+| `GET /api/leagues/{mã}` | Trang giải, sảnh chờ: luật, thành viên, đã đồng ý luật hiện hành chưa; chủ giải thêm mã mời |
+| `POST /api/leagues/{mã}/rules` | Đồng ý luật mới sau khi chủ giải sửa |
+| `POST /api/leagues/{mã}/leave` | Rời giải (không phải chủ giải), `{confirm: true}` |
+| `GET /api/leagues/{mã}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu |
+| `GET /api/leagues/{mã}/feed`, `/summary` | Thành viên (bước 4, 5) |
 | `POST /api/leagues/{mã}/feed/{id}/react` | Thả cảm xúc, câu chọn sẵn |
 | `PUT /api/leagues/{mã}/me` | Bật, tắt cho nhóm xem danh mục sau giải |
 
@@ -198,7 +202,7 @@ Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành vi�
 |---|---|
 | 1 | Migration `contests` (cột `kind`, `owner_key`, `invite_code`, `format`, `description`, `settings`), `LeagueStore`; giới hạn tỷ trọng một mã ở OMS (#86 còn nợ). Xong 05/12/2026, xem [Đã làm bước 1](#đã-làm-bước-1) |
 | 2 | Xếp hạng giải nhóm trong `scripts/contest.py rank`: ROI, MDD, Mamola Score, huy hiệu; test tất định và tính lại. Xong 05/12/2026, xem [Đã làm bước 2](#đã-làm-bước-2) |
-| 3 | API, trang danh sách, tạo giải, sảnh chờ, trang mời |
+| 3 | API, trang danh sách, tạo giải, sảnh chờ, trang mời. Xong 05/12/2026, xem [Đã làm bước 3](#đã-làm-bước-3) |
 | 4 | Trang giải: bảng xếp hạng, bảng tin, cảm xúc; thông báo #101 |
 | 5 | Tổng kết giải, thẻ chia sẻ, công khai danh mục sau giải |
 | 6 (giai đoạn 2) | Giải công khai có kiểm duyệt, hạng tạm tính trong phiên |
@@ -213,7 +217,7 @@ Ngày 05/12/2026, nhánh `feat/102-giai-nhom`. Chưa có route, giao diện, x�
 - Người không phải thành viên, mã giải hay mã mời sai đều nhận `LeagueNotFound` cùng một câu, để không đoán được giải có tồn tại.
 - Mã mời: 6 ký tự trong bảng 31 ký tự (bỏ 0, O, 1, I, L), `normalize_code` nhận chữ thường, khoảng trắng, có hoặc không `MML-`.
 - Giới hạn mỗi người (`ContestConfig`): `league_max_joined` 5 giải đang tham gia (cả giải tháng), `league_max_owned` 2 giải tự tạo chưa kết thúc. Bắt đầu sớm nhất phiên giao dịch sau hôm nay, chọn được trong 14 ngày; vào muộn tới hết 25% số phiên (ít nhất 1 phiên).
-- **Tỷ trọng một mã ở OMS:** `PaperStore(max_weight_pct=...)`, dòng kiểm tra `weight` ("Tỷ trọng một mã", `weight_check` ở `wyckoff/paper/rules.py`) cho lệnh mua và sửa lệnh mua. Giá trị mã sau lệnh = (đang giữ + lệnh mua chờ cùng mã + lệnh này) × giá đặt (ATO, ATC: giá tham chiếu); tổng tài sản = tiền mặt + cổ phiếu − dư nợ, mã khác tính theo giá đóng cửa gần nhất nếu store có `prices`, không thì giá vốn (route hiện chưa truyền `prices`, bước 3 nối). Giải tháng và tài khoản Tập luyện không giới hạn.
+- **Tỷ trọng một mã ở OMS:** `PaperStore(max_weight_pct=...)`, dòng kiểm tra `weight` ("Tỷ trọng một mã", `weight_check` ở `wyckoff/paper/rules.py`) cho lệnh mua và sửa lệnh mua. Giá trị mã sau lệnh = (đang giữ + lệnh mua chờ cùng mã + lệnh này) × giá đặt (ATO, ATC: giá tham chiếu); tổng tài sản = tiền mặt + cổ phiếu − dư nợ, mã khác tính theo giá đóng cửa gần nhất nếu store có `prices`, không thì giá vốn (bước 3 đã nối: giá đóng cửa gần nhất trong `cache/`). Giải tháng và tài khoản Tập luyện không giới hạn.
 - Test: `tests/test_leagues.py` (25 test).
 
 ## Đã làm bước 2
@@ -228,6 +232,20 @@ Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
 - **`scripts/contest.py`:** không có `--code` thì `rank`, `close` xử lý cả giải nhóm (`--code nhom-...` cho một giải). Quy tắc chấm bằng nến của `AnalysisStore.forward_tester` (chỉ đọc cache). Chưa gửi thông báo xếp hạng cho giải nhóm (bước 4). Chạy thử `rank --dry-run`, `close --dry-run` ngày 05/12/2026 trên database máy phát triển: các giải tháng in như trước, chưa có giải nhóm.
 - `LeagueStore.standings` trả cả tài khoản đăng nhập, chỉ dùng cho job; bước 3 lọc trước khi trả cho thành viên.
 - Test: `tests/test_leagues.py` thêm 6 test (31 test).
+
+## Đã làm bước 3
+
+Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
+
+- **Route** `wyckoff/web/league_routes.py` (bảng [API](#api)): lỗi của store đổi ra 404 (không thấy giải, không phải thành viên), 403 (không phải chủ giải), 409 (vào giải, đồng ý luật, hủy, kết thúc sớm không hợp lệ), 422 (dữ liệu sai). Giới hạn mỗi người một giờ: tạo giải 10, mở trang mời 20, vào giải 20, tạo mã mời mới 10. Phiên chơi thử không gọi được (middleware). `GET /api/leagues` kèm lựa chọn của form tạo giải (thời lượng, vốn, tỷ trọng, ngày bắt đầu là ngày giao dịch trong 14 ngày tới).
+- **Bảng cho thành viên** (`LeagueStore.board`): biệt danh, hạng, ROI, sụt giảm, số phiên có lệnh, điểm và ba phần, huy hiệu, VN-Index cùng kỳ; không có tài khoản đăng nhập, tổng tài sản, mã hay lệnh.
+- **Vào giải có khóa:** kiểm tra số thành viên, thời gian vào muộn, số giải đang tham gia lặp lại trong cùng giao dịch giữ khóa của giải, nên hai người vào cùng lúc không vượt số tối đa. Trang mời trả `join_issue` (lý do chưa vào được).
+- **Rời giải, bị mời ra:** lệnh chờ của tài khoản giải hết hạn (lý do `contest_left`, "bạn đã rời giải"), tài khoản chỉ còn xem (`PaperStore.leave_contest`); đặt, sửa lệnh trả 409. Rời rồi vào lại thì mở lại tài khoản cũ (`rejoin_contest`), không cấp vốn mới. Người ngoài gọi `/api/paper?account=<mã giải nhóm>` nhận 404 như mã sai.
+- **Tỷ trọng một mã:** mã khác trong tài khoản giải nhóm tính theo giá đóng cửa gần nhất đọc từ `cache/` (`ContestStore.last_close`, hai dòng cuối file như Bảng giá); không có file thì giá vốn. Tài khoản Tập luyện, giải tháng không đổi.
+- **Ô chọn tài khoản** ở Đầu tư giả lập (`/api/paper/accounts`) có thêm tài khoản giải nhóm (`kind: "league"`, nhãn "Nhóm · <tên>"); giải đã hủy thì không có. Mục menu Giải đấu hiện khi người dùng ở một giải nhóm.
+- **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestTabs.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form 4 khối, hỏi biệt danh nếu chưa có), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
+- Chưa có: thẻ mời PNG (bước 5 cùng thẻ chia sẻ), bảng tin, cảm xúc, thông báo xếp hạng (bước 4).
+- Test: `tests/test_league_api.py` (5 test).
 
 ## Quyết định
 

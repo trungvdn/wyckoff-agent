@@ -1,0 +1,24 @@
+import type { Metadata } from "next";
+import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
+import { LeagueMissing } from "@/components/leagues/LeagueInviteView";
+import { LeagueView } from "@/components/leagues/LeagueView";
+import { ApiError, getLeague, getLeagueBoard, getLeagues } from "@/lib/api";
+
+export const metadata: Metadata = { title: "Giải nhóm" };
+
+type Props = { params: Promise<{ code: string }> };
+
+/** /giai-dau/nhom/[code]: sảnh chờ, bảng xếp hạng, thành viên, luật, mời bạn (#102). Người ngoài giải nhận 404. */
+export default async function LeaguePage({ params }: Props) {
+  const { code } = await params;
+  const got = await Promise.all([getLeague(code), getLeagueBoard(code), getLeagues()]).catch((err: unknown) => {
+    if (err instanceof ApiError) return err;
+    throw err;
+  });
+  if (got instanceof ApiError) {
+    if (got.status === 404) return <LeagueMissing title="Không tìm thấy giải nhóm" message="Giải không có, hoặc bạn không còn ở giải này." />;
+    return <ErrorPanel title="Không tải được giải" message={got.message} />;
+  }
+  const [data, board, overview] = got;
+  return <LeagueView data={data} board={board} options={overview.options} nickname={overview.nickname} />;
+}

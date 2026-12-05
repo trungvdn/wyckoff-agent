@@ -30,6 +30,7 @@ REASONS = {
     "expired": "hết phiên",
     "no_data": "thiếu dữ liệu khớp",
     "contest_end": "giải đã kết thúc",
+    "contest_left": "bạn đã rời giải",
     "canceled": "hủy giữa phiên",
     "reset": "đặt lại vốn",
 }

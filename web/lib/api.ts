@@ -5,7 +5,7 @@ import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueInput, LeagueInvite, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -980,6 +980,61 @@ export function getPaperChart(symbol: string, signal?: AbortSignal, account?: st
 }
 
 // ------------------------------------------------------------------ Giải đấu (#86)
+
+// Giải nhóm (#102, docs/private-league.md#api): người ngoài và mã sai cùng nhận 404
+export function getLeagues(signal?: AbortSignal) {
+  return request<LeaguesOverview>(`${base()}/api/leagues`, { cache: "no-store", signal });
+}
+
+export function getLeague(code: string, signal?: AbortSignal) {
+  return request<LeagueDetail>(`${base()}/api/leagues/${enc(code)}`, { cache: "no-store", signal });
+}
+
+export function getLeagueBoard(code: string, signal?: AbortSignal) {
+  return request<LeagueBoard>(`${base()}/api/leagues/${enc(code)}/board`, { cache: "no-store", signal });
+}
+
+export function getLeagueInvite(invite: string, signal?: AbortSignal) {
+  return request<LeagueInvite>(`${base()}/api/leagues/invite/${enc(invite)}`, { cache: "no-store", signal });
+}
+
+export function createLeague(input: LeagueInput) {
+  return request<LeagueDetail>(`${base()}/api/leagues`, jsonBody("POST", input));
+}
+
+export function updateLeague(code: string, changes: Partial<LeagueInput>) {
+  return request<LeagueDetail>(`${base()}/api/leagues/${enc(code)}`, jsonBody("PATCH", changes));
+}
+
+export function joinLeague(invite: string, rulesVersion: number) {
+  return request<LeagueDetail>(`${base()}/api/leagues/invite/${enc(invite)}/join`,
+    jsonBody("POST", { accept_rules: true, rules_version: rulesVersion }));
+}
+
+export function acceptLeagueRules(code: string, rulesVersion: number) {
+  return request<LeagueDetail>(`${base()}/api/leagues/${enc(code)}/rules`,
+    jsonBody("POST", { accept_rules: true, rules_version: rulesVersion }));
+}
+
+export function newLeagueCode(code: string) {
+  return request<{ invite_code: string }>(`${base()}/api/leagues/${enc(code)}/invite-code`, jsonBody("POST", { confirm: true }));
+}
+
+export function kickLeagueMember(code: string, nickname: string) {
+  return request<LeagueDetail>(`${base()}/api/leagues/${enc(code)}/kick`, jsonBody("POST", { confirm: true, nickname }));
+}
+
+export function leaveLeague(code: string) {
+  return request<{ code: string; joined: boolean }>(`${base()}/api/leagues/${enc(code)}/leave`, jsonBody("POST", { confirm: true }));
+}
+
+export function endLeague(code: string) {
+  return request<LeagueDetail & { last_session: string }>(`${base()}/api/leagues/${enc(code)}/end`, jsonBody("POST", { confirm: true }));
+}
+
+export function cancelLeague(code: string) {
+  return request<{ code: string; status: string }>(`${base()}/api/leagues/${enc(code)}/cancel`, jsonBody("POST", { confirm: true }));
+}
 
 export function getContests(signal?: AbortSignal) {
   return request<ContestsOverview>(`${base()}/api/contests`, { cache: "no-store", signal });

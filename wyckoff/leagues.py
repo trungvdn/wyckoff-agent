@@ -284,14 +284,42 @@ class LeagueStore:
             out.append(item)
         return sorted(out, key=lambda x: order[x["status"]])
 
+    def detail(self, code: str, user: str, now: datetime) -> dict[str, Any]:
+        """Trang giải và sảnh chờ: thông tin giải, thành viên, mình đã đồng ý luật hiện hành chưa; chủ giải thêm mã mời."""
+        lg = self._member(code, user)
+        item = self.view(lg, user, now)
+        e = self._entry(lg, user)
+        item["agreed"] = e is not None and e["rules_version"] >= self.settings(lg).version
+        item["late_join"] = self.settings(lg).late_join
+        item["duration"] = self.settings(lg).duration
+        item["member_list"] = self.members(code, user)
+        if lg.owner_key == user:
+            item["invite_code"] = display_code(lg.invite_code or "")
+        return item
+
+    def board(self, code: str, user: str) -> dict[str, Any]:
+        """Bảng xếp hạng phiên mới nhất cho thành viên: biệt danh, hạng, ROI, sụt giảm, điểm, huy hiệu. Không có tài khoản
+        đăng nhập, tổng tài sản, mã hay lệnh của ai (docs/private-league.md#riêng-tư)."""
+        lg = self._member(code, user)
+        rows = self.standings(code)
+        names = self.contests.displays([r["user_key"] for r in rows])
+        with self.contests._connect() as c:
+            r = c.execute("SELECT MAX(day) FROM contest_standings WHERE contest_id = ?", (lg.id,)).fetchone()
+        return {"day": r[0], "format": lg.format, "index_roi_pct": rows[0]["index_roi_pct"] if rows else None,
+                "rows": [{"rank": x["rank"], "nickname": names.get(x["user_key"], "Nhà đầu tư"),
+                          "you": x["user_key"] == user, "roi_pct": x["roi_pct"],
+                          "max_drawdown_pct": x["max_drawdown_pct"], "active_sessions": x["active_sessions"],
+                          "score": x["score"], "score_parts": x["score_parts"], "badges": x["badges"]} for x in rows]}
+
     def preview(self, invite: str, user: str, now: datetime) -> dict[str, Any]:
         """Trang mời: giải theo mã mời (cần đăng nhập, route giới hạn tần suất). Mã sai, giải đã hủy thì
-        `LeagueNotFound`. `joined`: đã là thành viên; `can_join`: còn nhận người."""
+        `LeagueNotFound`. `joined`: đã là thành viên; `can_join`: vào được; `join_issue`: lý do chưa vào được."""
         lg = self._invited(invite)
         e = self._entry(lg, user)
         item = self.view(lg, user, now)
         item["joined"] = e is not None and e["left_at"] is None
-        item["can_join"] = self._join_issue(lg, user, now) is None
+        issue = self._join_issue(lg, user, now)
+        item["can_join"], item["join_issue"] = issue is None, issue
         return item
 
     def _invited(self, invite: str) -> Contest:
@@ -398,12 +426,22 @@ class LeagueStore:
         self._add(lg, owner, now, st.version)
         return lg
 
-    def _add(self, lg: Contest, user: str, now: datetime, version: int) -> None:
-        acc = self.contests.papers.for_user(user).open_contest_account(lg.id, lg.capital, now)
+    def _add(self, lg: Contest, user: str, now: datetime, version: int, *, check: bool = False) -> None:
+        """Ghi thành viên vào giải. `check`: kiểm tra lại điều kiện vào (`_join_issue`) trong cùng giao dịch có khóa giải,
+        để hai người vào cùng lúc không vượt số thành viên tối đa. Tài khoản giải tạo trước (tạo lại thì dùng tài khoản
+        cũ), người đã rời thì mở lại tài khoản."""
+        papers = self.contests.papers.for_user(user)
+        acc = papers.open_contest_account(lg.id, lg.capital, now)
         with self.contests._connect(write=True) as c:
+            c.lock(f"league:{lg.id}")
+            if check:
+                issue = self._join_issue(lg, user, now)
+                if issue:
+                    raise ContestError(issue)
             c.execute("INSERT INTO contest_entries (contest_id, user_key, account_id, joined_at, rules_version) "
                       "VALUES (?, ?, ?, ?, ?) ON CONFLICT (contest_id, user_key) DO UPDATE SET left_at = NULL, "
                       "rules_version = EXCLUDED.rules_version", (lg.id, user, acc.id, _iso(now), version))
+            c.execute("UPDATE paper_accounts SET closed_at = NULL WHERE id = ?", (acc.id,))
 
     def update(self, code: str, owner: str, now: datetime, **changes: Any) -> Contest:
         """Chủ giải sửa tên, mô tả, luật trước phiên đầu. Luật đổi thì `version` tăng: thành viên khác đồng ý lại (bước
@@ -476,15 +514,13 @@ class LeagueStore:
         if self.contests.profile(user) is None:
             raise ContestError("Đặt biệt danh trước khi tham gia giải.")
         lg = self._invited(invite)
-        with self.contests._connect(write=True) as c:
-            c.lock(f"league:{lg.id}")
-            issue = self._join_issue(lg, user, now)
-            if issue:
-                raise ContestError(issue)
-            st = self.settings(lg)
-            if rules_version != st.version:
-                raise ContestError("Luật giải vừa đổi, hãy đọc lại trước khi vào.")
-        self._add(lg, user, now, st.version)
+        issue = self._join_issue(lg, user, now)
+        if issue:
+            raise ContestError(issue)
+        st = self.settings(lg)
+        if rules_version != st.version:
+            raise ContestError("Luật giải vừa đổi, hãy đọc lại trước khi vào.")
+        self._add(lg, user, now, st.version, check=True)
         return lg
 
     def accept_rules(self, code: str, user: str, rules_version: int) -> None:
@@ -516,6 +552,8 @@ class LeagueStore:
         return self._set_left(lg, user, now, None)
 
     def _set_left(self, lg: Contest, user: str, now: datetime, reason: str | None) -> bool:
+        """Rời giải: lệnh chờ hết hạn, tài khoản giải chỉ còn xem (không đặt lệnh được nữa)."""
+        self.contests.papers.for_user(user).leave_contest(lg.id, now)
         with self.contests._connect(write=True) as c:
             return bool(c.execute("UPDATE contest_entries SET left_at = ?, disqualified_reason = COALESCE(?, "
                                   "disqualified_reason) WHERE contest_id = ? AND user_key = ? AND left_at IS NULL",
@@ -523,7 +561,7 @@ class LeagueStore:
 
     def kick(self, code: str, owner: str, nickname: str, now: datetime) -> bool:
         """Chủ giải mời một thành viên ra (theo biệt danh, route cần `{confirm: true}`). Người đó giữ tài khoản ở chế độ
-        chỉ xem (lệnh chờ hủy ở bước 2 khi đóng tài khoản), không vào lại được bằng mã mời."""
+        chỉ xem (lệnh chờ hết hạn), không vào lại được bằng mã mời."""
         lg = self._owned(code, owner)
         names = self.contests.displays(self._members(lg))
         target = next((u for u, n in names.items() if n.casefold() == nickname.strip().casefold()), None)

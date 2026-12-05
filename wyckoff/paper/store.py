@@ -199,6 +199,9 @@ class ModifyError(ValueError):
     """Lệnh không sửa được ở trạng thái hiện tại (đã khớp xong, đã hủy, không phải LO, phiên đã đóng)."""
 
 
+CLOSED_MSG = "Tài khoản giải đã đóng (giải kết thúc hoặc bạn đã rời giải), chỉ còn xem."
+
+
 class AccountClosed(ValueError):
     """Tài khoản giải đã kết thúc (chỉ còn xem), lệnh thuộc phiên sau phiên cuối của giải, hoặc chưa tham gia giải."""
 
@@ -431,9 +434,11 @@ class PaperStore:
                           max_weight_pct=self.max_weight_pct)
 
     def in_contest(self, contest_id: int, last_session: date, first_session: date | None = None, *,
-                   max_weight_pct: float | None = None) -> "PaperStore":
+                   max_weight_pct: float | None = None,
+                   prices: Callable[[str], float | None] | None = None) -> "PaperStore":
+        """`prices`: giá đóng cửa gần nhất cho tỷ trọng một mã (#102); không truyền thì dùng `prices` của store này."""
         return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session,
-                          first_session=first_session, prices=self.prices, max_weight_pct=max_weight_pct)
+                          first_session=first_session, prices=prices or self.prices, max_weight_pct=max_weight_pct)
 
     def practice(self) -> "PaperStore":
         return PaperStore(self.db, self.user, self.cfg, self.holidays, prices=self.prices)
@@ -784,7 +789,7 @@ class PaperStore:
             assert acc is not None
             c.lock(f"paper:{acc.id}")
             if acc.closed_at is not None:
-                raise AccountClosed("Giải đã kết thúc, tài khoản giải chỉ còn xem.")
+                raise AccountClosed(CLOSED_MSG)
             margin = margin and side == "buy"
             check = self._check(c, acc, symbol, exchange, side, kind, price_k, quantity, ref_k, now, margin=margin)
             if not check.ok:
@@ -869,7 +874,7 @@ class PaperStore:
             assert acc is not None
             result = self._check(c, acc, symbol.upper(), exchange.upper(), side, kind, price_k, quantity, ref_k, now,
                                  margin=margin and side == "buy")
-        issue = ("Giải đã kết thúc, tài khoản giải chỉ còn xem." if acc.closed_at is not None
+        issue = (CLOSED_MSG if acc.closed_at is not None
                  else self._window_issue(session_for(now, exchange.upper(), kind, self.holidays).day))
         if issue:
             result.checks.insert(0, {"name": "contest", "label": "Thời gian giải", "status": "fail", "detail": issue})
@@ -912,7 +917,7 @@ class PaperStore:
         if acc is None or acc.id != o.account_id:
             raise OrderNotFound(order_id)
         if acc.closed_at is not None:
-            raise AccountClosed("Giải đã kết thúc, tài khoản giải chỉ còn xem.")
+            raise AccountClosed(CLOSED_MSG)
         if o.status != OPEN or o.canceled_at is not None:
             raise ModifyError("Lệnh đã khớp xong, đã hủy hoặc đã sửa nên không sửa được nữa.")
         if o.kind != "LO":
@@ -1335,17 +1340,33 @@ class PaperStore:
         with self._connect(write=True) as c:
             ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_accounts WHERE contest_id = ? AND closed_at IS NULL",
                                                 (contest_id,)).fetchall()]
-            n = 0
-            for aid in ids:
-                c.lock(f"paper:{aid}")
-                ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_orders WHERE account_id = ? AND status = ?",
-                                                    (aid, OPEN)).fetchall()]
-                n += c.execute("UPDATE paper_orders SET status = 'expired', reason = 'contest_end', closed_at = ? "
-                               "WHERE account_id = ? AND status = ?", (_iso(now), aid, OPEN)).rowcount
-                for oid in ids:
-                    row = c.execute(f"SELECT user_key, {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()
-                    pn.closed(c, _order(row[1:]), row[0], now)
-                c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), aid))
+            return sum(self._close_account(c, aid, now) for aid in ids)
+
+    def leave_contest(self, contest_id: int, now: datetime) -> int:
+        """Người dùng rời (hoặc bị mời ra khỏi) giải nhóm (#102): lệnh chờ của riêng tài khoản này hết hạn, tài khoản chỉ
+        còn xem. Vào lại thì `rejoin_contest`. Trả số lệnh hết hạn."""
+        with self._connect(write=True) as c:
+            r = c.execute("SELECT id FROM paper_accounts WHERE user_key = ? AND contest_id = ? AND closed_at IS NULL",
+                          (self.user, contest_id)).fetchone()
+            return self._close_account(c, int(r[0]), now, reason="contest_left") if r else 0
+
+    def rejoin_contest(self, contest_id: int) -> None:
+        """Vào lại giải nhóm đã rời: tài khoản cũ mở lại (không cấp vốn mới)."""
+        with self._connect(write=True) as c:
+            c.execute("UPDATE paper_accounts SET closed_at = NULL WHERE user_key = ? AND contest_id = ?",
+                      (self.user, contest_id))
+
+    @staticmethod
+    def _close_account(c: Conn, aid: int, now: datetime, *, reason: str = "contest_end") -> int:
+        c.lock(f"paper:{aid}")
+        ids = [int(r[0]) for r in c.execute("SELECT id FROM paper_orders WHERE account_id = ? AND status = ?",
+                                            (aid, OPEN)).fetchall()]
+        n = c.execute("UPDATE paper_orders SET status = 'expired', reason = ?, closed_at = ? "
+                      "WHERE account_id = ? AND status = ?", (reason, _iso(now), aid, OPEN)).rowcount
+        for oid in ids:
+            row = c.execute(f"SELECT user_key, {ORDER_COLS} FROM paper_orders WHERE id = ?", (oid,)).fetchone()
+            pn.closed(c, _order(row[1:]), row[0], now)
+        c.execute("UPDATE paper_accounts SET closed_at = ? WHERE id = ?", (_iso(now), aid))
         return n
 
     # ------------------------------------------------------------------ job sau phiên (mọi người dùng)
