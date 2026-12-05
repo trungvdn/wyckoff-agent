@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-pulse.service (#103): 17:05 giờ Việt Nam từ thứ Hai đến thứ Sáu, sau khi cache/ được đồng bộ. Cache đẩy
+# lên muộn thì phiên đó chấm ở lần chạy sau (hoặc khi có người mở trang). VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch chấm Dự Đoán Phiên Mai
+
+[Timer]
+OnCalendar=Mon..Fri 17:05 Asia/Ho_Chi_Minh
+AccuracySec=30s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

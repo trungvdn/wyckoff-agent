@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -192,11 +192,37 @@ function Duel() {
   );
 }
 
+/** Dự Đoán Phiên Mai: ba lựa chọn Xanh / Đi ngang / Đỏ, thanh tâm lý đám đông, đồng hồ chốt sổ. */
+function Pulse() {
+  const opts = [{ x: 14, label: "Xanh", cls: "fill-pos/20 stroke-pos", text: "fill-pos", on: true },
+    { x: 92, label: "Ngang", cls: "fill-raised stroke-line-strong", text: "fill-fg-2" },
+    { x: 170, label: "Đỏ", cls: "fill-raised stroke-line-strong", text: "fill-fg-2" }];
+  return (
+    <Frame label="Ba lựa chọn dự đoán VN-Index, thanh tỷ lệ cộng đồng và đồng hồ chốt sổ">
+      {opts.map((o) => (
+        <g key={o.label}>
+          <rect x={o.x} y={22} width={70} height={40} rx={8} className={o.cls} strokeWidth={o.on ? 1.6 : 1} />
+          <text x={o.x + 35} y={47} textAnchor="middle" className={`${o.text} text-[12px] font-bold`}>{o.label}</text>
+        </g>
+      ))}
+      <rect x={14} y={80} width={226} height={10} rx={5} className="fill-neg/70" />
+      <rect x={14} y={80} width={131} height={10} rx={5} className="fill-pos" />
+      <text x={14} y={110} className="fill-pos text-[10px] font-semibold">Cùng bạn 58%</text>
+      <text x={240} y={110} textAnchor="end" className="fill-neg text-[10px] font-semibold">Khác bạn 42%</text>
+      <rect x={252} y={22} width={56} height={40} rx={8} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
+      <text x={280} y={47} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">08:45</text>
+      <text x={280} y={86} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">+30</text>
+      <text x={280} y={100} textAnchor="middle" className="fill-muted text-[9px]">Hạt Mầm</text>
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
     case "replay": return <Replay />;
     case "duel": return <Duel />;
+    case "pulse": return <Pulse />;
     case "redflag": return <RedFlag />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;

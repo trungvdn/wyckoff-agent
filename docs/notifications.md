@@ -62,6 +62,12 @@ Bảng `user_notifications` (`wyckoff/notifications.py`, phần migration `notif
 
 Số phiên có lệnh khớp đếm theo ngày: nhiều lệnh khớp trong một phiên chỉ tính một phiên.
 
+Dự Đoán Phiên Mai (#103) ghi chung nhóm này khi `PulseStore.settle` chấm một phiên:
+
+| Khóa | Loại | Nội dung |
+|---|---|---|
+| `pulse:<ngày>` | `pulse_result` Kết quả Dự Đoán Phiên Mai | Người có phiếu của phiên đó, khi phiên được chấm (#103, `wyckoff/pulse.py`): số câu đúng, Hạt Mầm, huy hiệu khi đúng 3/3 ([trò chơi](games.md#dự-đoán-phiên-mai)) |
+
 ## Giải nhóm
 
 `wyckoff/league_notices.py` (#102), cùng nhóm Giải đấu, link tới `/giai-dau/nhom/<mã>`. Câu chữ chỉ có biệt danh, tên giải, hạng, điểm, ROI; không mã, lệnh, số tiền.

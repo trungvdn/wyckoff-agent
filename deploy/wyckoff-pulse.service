@@ -1,0 +1,14 @@
+# Chấm phiếu Dự Đoán Phiên Mai sau phiên (#103), chạy trong container api đang chạy. Kích hoạt bởi wyckoff-pulse.timer.
+# Cài đặt: docs/games.md#lịch-chấm.
+#   sudo cp deploy/wyckoff-pulse.service deploy/wyckoff-pulse.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-pulse.timer
+[Unit]
+Description=Wyckoff: chấm Dự Đoán Phiên Mai sau phiên
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/pulse_settle.py
+TimeoutStartSec=10min

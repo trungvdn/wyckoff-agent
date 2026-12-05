@@ -1,0 +1,29 @@
+# Dự Đoán Phiên Mai (#103, docs/games.md#dự-đoán-phiên-mai): mốc giờ, ngưỡng chấm, thưởng Hạt Mầm, rổ mã từng nhóm ngành.
+# Giờ Việt Nam. Mốc chốt sổ là giờ của phiên được dự đoán; phiếu phiên kế tiếp mở sau giờ đóng cửa phiên trước.
+lock_at: "08:45"          # chốt sổ phiếu của phiên, trước giờ mở cửa
+open_at: "15:00"          # phiếu phiên kế tiếp mở sau giờ đóng cửa
+results_at: "15:15"       # sớm nhất chấm kết quả (sau khi sync_cache.py cập nhật cache/)
+
+index_flat_points: 2      # VN-Index: tăng trên +2 điểm là Xanh, giảm dưới -2 là Đỏ, còn lại Đi ngang
+volume_band_pct: 10       # khối lượng khớp HOSE (cột volume của VN-Index): trên +10% Bùng nổ, dưới -10% Sụt giảm
+
+rewards: {1: 5, 2: 15, 3: 30}   # đúng N/3 câu -> Hạt Mầm; 3/3 kèm huy hiệu Nhà Tiên Tri Phố Wall
+crowd_min_votes: 20       # dưới số phiếu này không hiện tỷ lệ cộng đồng
+board_min_sessions: 3     # bảng Tiên Tri Tuần: số phiên đã chấm tối thiểu (nhỏ hơn số phiên đã chấm trong tuần thì lấy số đó)
+board_size: 5
+
+# Câu 2: nhóm có tổng giá trị giao dịch (giá đóng cửa x khối lượng) tăng mạnh nhất so với phiên trước. Mã thiếu trong
+# cache/ thì bỏ qua.
+sectors:
+  - id: bank
+    label: Ngân hàng
+    symbols: [VCB, BID, CTG, TCB, MBB, ACB, VPB, HDB, STB, SHB]
+  - id: securities
+    label: Chứng khoán
+    symbols: [SSI, VND, VCI, HCM, VIX, FTS, CTS, BSI]
+  - id: realestate
+    label: Bất động sản
+    symbols: [VHM, VIC, VRE, NVL, KDH, DXG, NLG, PDR, DIG, KBC]
+  - id: steel
+    label: Thép & Vật liệu
+    symbols: [HPG, HSG, NKG, TLH, HT1]
