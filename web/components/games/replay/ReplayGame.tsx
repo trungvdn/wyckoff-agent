@@ -232,14 +232,18 @@ export function ReplayGame() {
   const shownTo = scenario.initialCandles.length + revealed;
   return (
     <div className="flex flex-col gap-3">
+      {/* Desktop (lg): biểu đồ chiếm cột trái, bảng điều khiển (trạng thái, đồng hồ, nút chọn, kết quả) ở cột phải cùng chiều cao.
+          Điện thoại: xếp dọc HUD, biểu đồ, nút chọn / kết quả. */}
+      <div className="grid gap-3 lg:h-[clamp(540px,calc(100dvh-230px),780px)] lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_minmax(0,1fr)]">
       <ReplayHud
+        className="lg:col-start-2 lg:row-start-1"
         score={score} streak={streak} index={index} results={results} remainingMs={remainingMs}
         timerState={decided ? "stopped" : "running"} paused={paused} canPause={phase === "deciding"}
         onPause={togglePause} onGuide={openGuide}
       />
 
       {/* Khu vực biểu đồ: đổi ván thì dựng lại khung với hiệu ứng vào */}
-      <section key={`${index}-${scenario.id}`} aria-label="Biểu đồ của ván" className="relative animate-game-rise overflow-hidden rounded-xl border border-line bg-linear-to-b from-surface to-sunken shadow-[inset_0_1px_0_var(--color-glass-edge)]">
+      <section key={`${index}-${scenario.id}`} aria-label="Biểu đồ của ván" className="relative animate-game-rise overflow-hidden rounded-xl lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col border border-line bg-linear-to-b from-surface to-sunken shadow-[inset_0_1px_0_var(--color-glass-edge)]">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line px-3 py-2 sm:px-4">
           <div className="flex items-center gap-2 text-xs text-muted">
             {/* Mã và phiên thật chỉ hiện sau khi công bố kết quả */}
@@ -252,9 +256,9 @@ export function ReplayGame() {
             <span className="flex items-center gap-1.5"><span aria-hidden className="w-4 border-t border-dashed border-event" />Hỗ trợ, kháng cự</span>
             <span className="flex items-center gap-1.5"><span aria-hidden className="h-2.5 w-1 rounded-sm bg-game-accent/70" />Phiên ra quyết định</span>
           </div>
-          <StatusPill phase={phase} revealed={revealed} total={scenario.futureCandles.length} paused={paused} />
+          <div className="lg:hidden"><StatusPill phase={phase} revealed={revealed} total={scenario.futureCandles.length} paused={paused} /></div>
         </div>
-        <div className="relative h-[clamp(240px,calc(100dvh-480px),620px)] sm:h-[clamp(280px,calc(100dvh-460px),620px)] px-1 pt-1">
+        <div className="relative h-[clamp(240px,calc(100dvh-480px),620px)] px-1 pt-1 sm:h-[clamp(280px,calc(100dvh-460px),620px)] lg:h-auto lg:min-h-0 lg:flex-1">
           <ReplayChart scenario={scenario} revealed={revealed} decided={decided} />
           {paused && (
             <div className="absolute inset-0 z-10 grid place-items-center bg-bg/80 backdrop-blur-md">
@@ -277,11 +281,19 @@ export function ReplayGame() {
         </p>
       </section>
 
-      {result ? (
-        <ReplayResult result={result} streak={streak} lostStreak={lostStreak} isLast={index + 1 >= ROUNDS} onNext={next} />
-      ) : (
-        <ReplayActions choice={choice} locked={decided || paused} replaying={phase === "replaying"} onChoose={(a) => decide(a)} />
-      )}
+      <div className="flex flex-col gap-2 lg:col-start-2 lg:row-start-2 lg:min-h-0">
+        {!result && (
+          <div className="hidden lg:flex">
+            <StatusPill phase={phase} revealed={revealed} total={scenario.futureCandles.length} paused={paused} />
+          </div>
+        )}
+        {result ? (
+          <ReplayResult result={result} streak={streak} lostStreak={lostStreak} isLast={index + 1 >= ROUNDS} onNext={next} />
+        ) : (
+          <ReplayActions choice={choice} locked={decided || paused} replaying={phase === "replaying"} onChoose={(a) => decide(a)} />
+        )}
+      </div>
+      </div>
       <p className="m-0 text-center text-xs leading-relaxed text-muted">
         {source === "real"
           ? "Biểu đồ thật trong quá khứ, giá đã điều chỉnh, để luyện đọc mẫu hình Wyckoff; không phải khuyến nghị mua bán."

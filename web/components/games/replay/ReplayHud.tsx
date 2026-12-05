@@ -9,7 +9,8 @@ import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import { POINTS_PER_WIN, ROUND_SECONDS, ROUNDS, WARN_SECONDS, type RoundResult } from "@/lib/games/replay";
 
-export function ReplayHud({ score, streak, index, results, remainingMs, timerState, paused, canPause, onPause, onGuide }: {
+export function ReplayHud({ className, score, streak, index, results, remainingMs, timerState, paused, canPause, onPause, onGuide }: {
+  className?: string;
   score: number;
   streak: number;
   /** Ván đang chơi (0-based) */
@@ -25,10 +26,10 @@ export function ReplayHud({ score, streak, index, results, remainingMs, timerSta
   onGuide: () => void;
 }) {
   return (
-    <section aria-label="Trạng thái lượt chơi" className="relative overflow-hidden rounded-xl border border-line bg-surface">
+    <section aria-label="Trạng thái lượt chơi" className={cx("relative overflow-hidden rounded-xl border border-line bg-surface", className)}>
       {/* Ánh sáng nền rất nhẹ ở góc trái: chiều sâu, không phủ chữ */}
       <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 size-64 rounded-full bg-pos/10 blur-3xl" />
-      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2.5 px-3 py-2.5 sm:px-5 sm:py-3">
+      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2.5 px-3 py-2.5 sm:px-5 sm:py-3 lg:gap-x-3 lg:px-4 lg:py-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <span className="hidden size-10 shrink-0 place-items-center rounded-lg border border-pos-dim bg-pos-soft text-pos sm:grid">
             <ChartCandlestick className="size-5" aria-hidden />
@@ -43,7 +44,7 @@ export function ReplayHud({ score, streak, index, results, remainingMs, timerSta
         </div>
 
         {/* Điện thoại: ba chỉ số chia đều một hàng riêng dưới tên; màn rộng: nằm cùng hàng */}
-        <div className="order-3 grid w-full grid-cols-3 gap-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0">
+        <div className="order-3 grid w-full grid-cols-3 gap-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0 lg:order-3 lg:grid lg:w-full lg:grid-cols-3 lg:gap-2 lg:rounded-lg lg:bg-sunken/70 lg:px-2.5 lg:py-2">
           <ScoreStat score={score} />
           <StreakStat streak={streak} />
           <TimerRing remainingMs={remainingMs} state={paused ? "paused" : timerState} />
@@ -160,7 +161,7 @@ function TimerRing({ remainingMs, state }: { remainingMs: number; state: "runnin
 function RoundTrack({ index, results }: { index: number; results: RoundResult[] }) {
   const done = results.length;
   return (
-    <div className="relative border-t border-line px-3 pt-2.5 pb-3 sm:px-5">
+    <div className="relative border-t border-line px-3 pt-2.5 pb-3 sm:px-5 lg:px-4 lg:pt-2 lg:pb-2.5">
       <div className="mb-2 flex items-center justify-between text-xs text-muted">
         <span className="hidden sm:inline">Tiến độ thử thách</span>
         <span className="tabular-nums">Đã xong {done}/{ROUNDS} · còn {ROUNDS - done} ván<span className="hidden sm:inline"> · tối đa +{fmtInt(POINTS_PER_WIN * ROUNDS)} Hạt Mầm</span></span>
