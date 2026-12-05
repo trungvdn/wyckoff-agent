@@ -68,6 +68,7 @@ export function isContestPage(pathname: string): boolean {
 /** Mục Trò chơi (#103): trang tổng hợp 5 trò chơi; Đấu trí bảng điện là giải đấu ở /giai-dau (giữ đường dẫn cho link mời, thẻ chia sẻ cũ) */
 export const GAMES_HREF = "/tro-choi";
 export const REPLAY_GAME_HREF = "/tro-choi/bat-nhip-song";   // Bắt Nhịp Sóng Wyckoff
+export const REDFLAG_GAME_HREF = "/tro-choi/tham-tu-bctc";    // Thám Tử Báo Cáo Tài Chính
 export function isGamePage(pathname: string): boolean {
   return pathname === GAMES_HREF || pathname.startsWith(`${GAMES_HREF}/`) || isContestPage(pathname);
 }

@@ -17,7 +17,7 @@ import type { MouseEvent } from "react";
 import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
-  CONTESTS_HREF, COURSE_HREF, GAMES_HREF, isGamePage, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
+  CONTESTS_HREF, COURSE_HREF, GAMES_HREF, isGamePage, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
   JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
   PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, symbolHref, TODAY_HREF,
   WATCHLIST_HREF,
@@ -174,6 +174,7 @@ export function buildNav(c: NavContext): NavGroup[] {
               { href: GAMES_HREF, label: "Tất cả trò chơi", active: p === GAMES_HREF },
               { href: CONTESTS_HREF, label: "Đấu trí bảng điện", active: isContestPage(p) },
               { href: REPLAY_GAME_HREF, label: "Bắt Nhịp Sóng Wyckoff", active: p === REPLAY_GAME_HREF },
+              { href: REDFLAG_GAME_HREF, label: "Thám Tử Báo Cáo Tài Chính", active: p === REDFLAG_GAME_HREF },
             ],
           },
         },

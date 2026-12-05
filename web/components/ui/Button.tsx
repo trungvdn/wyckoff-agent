@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef } from "react";
+import type { ComponentProps } from "react";
 import { cx } from "./Card";
 
 type Variant = "primary" | "ghost" | "danger";
@@ -16,7 +16,7 @@ export function Button({
   className,
   type = "button",
   ...rest
-}: ComponentPropsWithoutRef<"button"> & { variant?: Variant }) {
+}: ComponentProps<"button"> & { variant?: Variant }) {
   return (
     <button
       type={type}
