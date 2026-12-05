@@ -33,7 +33,7 @@ from wyckoff.paper import notices as pn
 from wyckoff.paper.calendar import TZ, hours_of, next_trading_day, session_for, settle_at
 from wyckoff.paper.matching import Fill, MinuteBar, OrderSpec, match_order
 from wyckoff.paper.reasons import reason_stats, valid_tag
-from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, borrow_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd
+from wyckoff.paper.rules import OrderCheck, buy_cost_vnd, borrow_vnd, buy_lock_vnd, check_order, price_band, sell_proceeds_vnd, weight_check
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.portfolio import Rule
 
@@ -410,9 +410,11 @@ class PaperStore:
 
     def __init__(self, db: Database, user: str, cfg: PaperConfig, holidays: Iterable[date] = (), *,
                  contest_id: int | None = None, last_session: date | None = None,
-                 first_session: date | None = None, prices: Callable[[str], float | None] | None = None) -> None:
-        """`prices(mã)`: giá đóng cửa gần nhất (nghìn đồng) cho giá trị cổ phiếu ký quỹ của sức mua Margin; không có
-        thì tính theo giá vốn."""
+                 first_session: date | None = None, prices: Callable[[str], float | None] | None = None,
+                 max_weight_pct: float | None = None) -> None:
+        """`prices(mã)`: giá đóng cửa gần nhất (nghìn đồng) cho giá trị cổ phiếu ký quỹ của sức mua Margin và tỷ trọng
+        một mã; không có thì tính theo giá vốn. `max_weight_pct`: giới hạn tỷ trọng một mã của tài khoản giải (#102),
+        None là không giới hạn."""
         self.db = db
         self.prices = prices
         self.user = user
@@ -421,14 +423,17 @@ class PaperStore:
         self.contest_id = contest_id
         self.last_session = last_session
         self.first_session = first_session
+        self.max_weight_pct = max_weight_pct
 
     def for_user(self, user: str) -> "PaperStore":
         return PaperStore(self.db, user, self.cfg, self.holidays, contest_id=self.contest_id,
-                          last_session=self.last_session, first_session=self.first_session, prices=self.prices)
+                          last_session=self.last_session, first_session=self.first_session, prices=self.prices,
+                          max_weight_pct=self.max_weight_pct)
 
-    def in_contest(self, contest_id: int, last_session: date, first_session: date | None = None) -> "PaperStore":
+    def in_contest(self, contest_id: int, last_session: date, first_session: date | None = None, *,
+                   max_weight_pct: float | None = None) -> "PaperStore":
         return PaperStore(self.db, self.user, self.cfg, self.holidays, contest_id=contest_id, last_session=last_session,
-                          first_session=first_session, prices=self.prices)
+                          first_session=first_session, prices=self.prices, max_weight_pct=max_weight_pct)
 
     def practice(self) -> "PaperStore":
         return PaperStore(self.db, self.user, self.cfg, self.holidays, prices=self.prices)
@@ -829,7 +834,31 @@ class PaperStore:
                              open_orders=open_orders, cfg=self.cfg, margin_pct=pct)
         if issue:
             result.checks.insert(0, {"name": "margin", "label": "Margin", "status": "fail", "detail": issue})
+        if side == "buy" and self.max_weight_pct and quantity > 0:
+            result.checks.append(self._weight(c, acc, bal, symbol, kind, price_k, quantity, ref_k, replacing))
         return result
+
+    def _weight(self, c: Conn, acc: Account, bal: Balance, symbol: str, kind: str, price_k: float | None,
+                quantity: int, ref_k: float, replacing: Order | None) -> dict[str, str]:
+        """Dòng Tỷ trọng một mã (#102). Mã của lệnh tính theo giá đặt (ATO, ATC: giá tham chiếu); mã khác theo giá đóng
+        cửa gần nhất (`prices`), không có thì giá vốn. Lệnh mua chờ cùng mã cộng vào; lệnh đang sửa thay bằng phần chưa
+        khớp của lệnh mới."""
+        px = to_vnd(price_k if kind == "LO" and price_k else ref_k)
+
+        def value(sym: str, p: Position) -> int:
+            if sym == symbol:
+                return p.quantity * px
+            last = self.prices(sym) if self.prices else None
+            return p.quantity * to_vnd(last) if last else p.cost_vnd
+
+        nav = bal.cash - bal.debt + sum(value(s, p) for s, p in bal.positions.items() if p.quantity)
+        pending = sum(o.remaining for o in (_order(r) for r in c.execute(
+            f"SELECT {ORDER_COLS} FROM paper_orders WHERE account_id = ? AND status = ? AND side = 'buy' AND symbol = ?",
+            (acc.id, OPEN, symbol)).fetchall()) if replacing is None or o.id != replacing.id)
+        new = quantity - (replacing.quantity - replacing.remaining if replacing is not None else 0)
+        pos = bal.positions.get(symbol)
+        after = ((pos.quantity if pos else 0) + pending + max(0, new)) * px
+        return weight_check(after, nav, self.max_weight_pct or 0)
 
     def check(self, symbol: str, exchange: str, side: str, kind: str, price_k: float | None, quantity: int, *,
               ref_k: float, now: datetime, margin: bool = False) -> OrderCheck:

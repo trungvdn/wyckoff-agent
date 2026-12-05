@@ -145,6 +145,17 @@ def check_order(side: str, kind: str, price_k: float | None, qty: int, *, exchan
     return OrderCheck(out, lock_vnd, lock_shares, margin_vnd)
 
 
+def weight_check(after_vnd: int, nav_vnd: int, max_pct: float) -> dict[str, str]:
+    """Giới hạn tỷ trọng một mã của giải (#102, `max_symbol_weight` của #86): giá trị mã sau lệnh mua (đang giữ, lệnh mua
+    chờ và lệnh này) không vượt `max_pct`% tổng tài sản. `nav_vnd`: tiền mặt + giá trị cổ phiếu − dư nợ."""
+    limit = pct_of(max(0, nav_vnd), max_pct)
+    after_pct = round(after_vnd / nav_vnd * 100, 2) if nav_vnd > 0 else 100.0
+    return _check("weight", "Tỷ trọng một mã", after_vnd <= limit,
+                  f"Sau lệnh {vn_g(after_pct)}% tổng tài sản, giải giới hạn {vn_g(max_pct)}%",
+                  f"Sau lệnh mã này chiếm {vn_g(after_pct)}% tổng tài sản, giải giới hạn {vn_g(max_pct)}% "
+                  f"(tối đa {_vnd(limit)}).")
+
+
 def buy_cost_vnd(price_k: float, qty: int, cfg: PaperConfig) -> tuple[int, int]:
     """(giá trị khớp, phí) của một lần khớp mua."""
     value = to_vnd(price_k) * qty

@@ -118,7 +118,17 @@ MIGRATIONS = [
                  updated TEXT NOT NULL)"""),
     add_column_step(5, "giải đấu: lúc công bố bảng xếp hạng sau đóng băng (#86 bước 7c)", "contests",
                     "board_revealed_at", "TEXT"),
+    sql_step(6, "giải nhóm do người dùng tạo (#102): loại giải, chủ giải, mã mời, thể thức, luật",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'monthly'",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS owner_key TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS invite_code TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS format TEXT NOT NULL DEFAULT 'roi'",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS description TEXT",
+             "ALTER TABLE contests ADD COLUMN IF NOT EXISTS settings TEXT",
+             "CREATE UNIQUE INDEX IF NOT EXISTS contests_invite_code ON contests (invite_code)",
+             "CREATE INDEX IF NOT EXISTS contests_kind ON contests (kind, owner_key)"),
 ]
+MONTHLY, LEAGUE = "monthly", "league"   # `contests.kind`
 
 # Nhân vật ở lễ trao giải (#86 bước 7b, docs/contests.md#nhân-vật): chỉ lưu lựa chọn (chỉ số màu, tên kiểu), không ảnh
 # hay thông tin cá nhân. Bảng màu và cách dựng 3D ở `web/lib/avatar.ts`; thêm lựa chọn thì sửa cả hai nơi.
@@ -182,6 +192,11 @@ class ContestConfig:
     stable_prize: Prize | None = Prize(0, 0, "month", 30)   # giải Ổn định
     nickname_reserved: tuple[str, ...] = ("admin", "wyckoff")
     nickname_banned: tuple[str, ...] = ()
+    # Giải nhóm (#102, docs/private-league.md): hằng số Mamola Score chụp vào luật giải lúc tạo, giới hạn mỗi người
+    league_return_span_pct: float = 20.0     # hơn VN-Index bấy nhiêu điểm % (chia đôi quanh mốc) thì đủ điểm hiệu suất
+    league_mdd_span_pct: float = 20.0        # sụt giảm lớn nhất từ mức này trở lên thì 0 điểm rủi ro
+    league_max_joined: int = 5               # số giải đang tham gia một lúc (cả giải tháng)
+    league_max_owned: int = 2                # số giải nhóm tự tạo chưa kết thúc
 
 
 def load_contest_config(path: str | Path | None = DEFAULT_PATH) -> ContestConfig:
@@ -364,6 +379,12 @@ class Contest:
     closed_at: str | None = None
     awarded_at: str | None = None
     board_revealed_at: str | None = None    # công bố bảng sau đóng băng (lễ trao giải xong hoặc admin bấm)
+    kind: str = "monthly"                   # monthly: giải tháng (#86); league: giải nhóm (#102, wyckoff/leagues.py)
+    owner_key: str | None = None            # chủ giải nhóm
+    invite_code: str | None = None          # mã mời 6 ký tự của giải nhóm
+    format: str = "roi"                     # roi: xếp theo ROI; score: Mamola Score (giải nhóm)
+    description: str | None = None
+    settings: dict[str, Any] = field(default_factory=dict)   # luật giải nhóm, chụp lúc tạo (LeagueSettings)
 
     def status(self, now: datetime) -> str:
         today = now.astimezone(TZ).date()
@@ -390,13 +411,15 @@ class Entry:
     disqualified_reason: str | None
 
 
-C_COLS = "id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at, board_revealed_at"
+C_COLS = ("id, code, name, open_day, start_day, end_day, capital, closed_at, awarded_at, board_revealed_at, kind, "
+          "owner_key, invite_code, format, description, settings")
 S_COLS = "user_key, rank, roi_pct, max_drawdown_pct, active_sessions, top_pct, entrants, total_vnd"
 
 
 def _contest(r: Any) -> Contest:
     return Contest(int(r[0]), r[1], r[2], date.fromisoformat(r[3]), date.fromisoformat(r[4]), date.fromisoformat(r[5]),
-                   int(r[6]), r[7], r[8], r[9])
+                   int(r[6]), r[7], r[8], r[9], r[10] or MONTHLY, r[11], r[12], r[13] or "roi", r[14],
+                   json.loads(r[15]) if r[15] else {})
 
 
 def _standing(r: Any) -> Standing:
@@ -452,25 +475,31 @@ class ContestStore:
         assert got is not None
         return got, True
 
-    def get(self, code: str) -> Contest | None:
+    def get(self, code: str, *, any_kind: bool = False) -> Contest | None:
+        """Giải tháng theo mã. Giải nhóm (#102) chỉ đọc qua `wyckoff/leagues.py` (kiểm tra thành viên), nên route và
+        job của giải tháng không thấy; `any_kind` cho chỗ dùng chung như tài khoản giải."""
         with self._connect() as c:
-            r = c.execute(f"SELECT {C_COLS} FROM contests WHERE code = ?", (code,)).fetchone()
+            r = c.execute(f"SELECT {C_COLS} FROM contests WHERE code = ?" + ("" if any_kind else " AND kind = ?"),
+                          (code,) if any_kind else (code, MONTHLY)).fetchone()
         return _contest(r) if r else None
 
     def contests(self) -> list[Contest]:
+        """Các giải tháng, mới trước (không có giải nhóm)."""
         with self._connect() as c:
-            return [_contest(r) for r in c.execute(f"SELECT {C_COLS} FROM contests ORDER BY start_day DESC").fetchall()]
+            return [_contest(r) for r in c.execute(f"SELECT {C_COLS} FROM contests WHERE kind = ? ORDER BY start_day DESC",
+                                                   (MONTHLY,)).fetchall()]
 
-    def _require(self, code: str) -> Contest:
-        got = self.get(code)
+    def _require(self, code: str, *, any_kind: bool = False) -> Contest:
+        got = self.get(code, any_kind=any_kind)
         if got is None:
             raise ContestError(f"Không có giải {code}.")
         return got
 
     def account_store(self, code: str, user: str) -> PaperStore:
         """Store Đầu tư giả lập của tài khoản giải (đặt lệnh, số dư, sổ lệnh)."""
-        ct = self._require(code)
-        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day)
+        ct = self._require(code, any_kind=True)
+        weight = ct.settings.get("max_weight_pct") if ct.kind == LEAGUE else None
+        return self.papers.for_user(user).in_contest(ct.id, ct.end_day, ct.start_day, max_weight_pct=weight)
 
     # ------------------------------------------------------------------ biệt danh
 
@@ -506,8 +535,8 @@ class ContestStore:
     def _current_contest_id(self, now: datetime) -> int | None:
         today = now.astimezone(TZ).date().isoformat()
         with self._connect() as c:
-            r = c.execute("SELECT id FROM contests WHERE open_day <= ? AND end_day >= ? ORDER BY start_day DESC LIMIT 1",
-                          (today, today)).fetchone()
+            r = c.execute("SELECT id FROM contests WHERE kind = ? AND open_day <= ? AND end_day >= ? "
+                          "ORDER BY start_day DESC LIMIT 1", (MONTHLY, today, today)).fetchone()
         return int(r[0]) if r else None
 
     def set_nickname(self, user: str, name: str, now: datetime) -> dict[str, Any]:

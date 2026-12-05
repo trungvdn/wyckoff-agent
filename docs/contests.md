@@ -61,7 +61,7 @@ Tài liệu này mô tả chi tiết giai đoạn A.
 
 Người chưa đủ điều kiện vẫn có hạng trên bảng, kèm ghi chú "Chưa đủ điều kiện nhận giải"; giải chuyển cho người kế tiếp đủ điều kiện.
 
-**Giới hạn tỷ trọng một mã:** tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm (bước 5 để lại): OMS cần giá đóng cửa để tính tổng tài sản; làm khi cần trước lúc mở giải.
+**Giới hạn tỷ trọng một mã:** đã làm ở OMS cho Giải nhóm (#102, `PaperStore(max_weight_pct=...)`, [chi tiết](private-league.md#đã-làm-bước-1)); giải tháng chưa bật. Thiết kế ban đầu: tùy chọn trong config (`max_symbol_weight`), mặc định tắt. Bật thì OMS từ chối lệnh mua làm một mã vượt tỷ lệ này của tổng tài sản. Chưa làm (bước 5 để lại): OMS cần giá đóng cửa để tính tổng tài sản; làm khi cần trước lúc mở giải.
 
 **Mã tăng trần, giảm sàn:** phiên mà giá cao nhất bằng giá thấp nhất bằng giá trần (không còn người bán) thì lệnh mua ở giá trần không khớp; đối xứng với giá sàn cho lệnh bán. Quy tắc này thêm vào bộ khớp của #85 (khớp một phần khi giá chạm đúng giá đặt) để không lợi dụng được.
 
