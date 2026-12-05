@@ -105,6 +105,8 @@ from wyckoff.leagues import LeagueStore
 from wyckoff.web.league_routes import league_router
 from wyckoff.web.contest_routes import contest_admin_router, contest_router, share_router
 from wyckoff.web.feedback_routes import feedback_router
+from wyckoff.web.game_routes import game_router
+from wyckoff.replay_bank import ReplayBank
 from wyckoff.web.journey_routes import journey_router
 from wyckoff.web.notification_routes import notification_router
 from wyckoff.web.paper_routes import paper_router
@@ -2957,6 +2959,10 @@ def create_app(settings: Settings | None = None,
     # Hỗ trợ và góp ý (docs/feedback.md): lưu vào bảng feedback, báo admin qua webhook nếu có; test thay notifier giả
     app.state.feedback_notifier = make_feedback_notifier(settings.feedback_webhook_url)
     app.state.feedback = FeedbackStore(db, lambda: datetime.now(tz))
+    # Trò chơi (#103, docs/games.md#api): kịch bản biểu đồ thật của Bắt Nhịp Sóng Wyckoff, file do
+    # scripts/build_replay_bank.py ghi cạnh slide khóa học (sync_course.py đẩy lên server), nạp lại khi file đổi
+    app.state.replay_bank = ReplayBank(Path(settings.course_slides_dir) / "replay_bank.json")
+    app.include_router(game_router(bank=app.state.replay_bank, current_user=current_user))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
                                        notifier=lambda: app.state.feedback_notifier, throttle=throttle,
                                        client_ip=client_ip))

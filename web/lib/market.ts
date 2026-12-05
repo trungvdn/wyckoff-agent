@@ -65,6 +65,12 @@ export function ceremonyHref(code: string): string {
 export function isContestPage(pathname: string): boolean {
   return pathname === CONTESTS_HREF || pathname.startsWith(`${CONTESTS_HREF}/`);
 }
+/** Mục Trò chơi (#103): trang tổng hợp 5 trò chơi; Đấu trí bảng điện là giải đấu ở /giai-dau (giữ đường dẫn cho link mời, thẻ chia sẻ cũ) */
+export const GAMES_HREF = "/tro-choi";
+export const REPLAY_GAME_HREF = "/tro-choi/bat-nhip-song";   // Bắt Nhịp Sóng Wyckoff
+export function isGamePage(pathname: string): boolean {
+  return pathname === GAMES_HREF || pathname.startsWith(`${GAMES_HREF}/`) || isContestPage(pathname);
+}
 /** Sổ lệnh DNSE (#20): đặt, sửa, hủy lệnh LO; chỉ admin, máy chủ bật WYCKOFF_DNSE_TRADING. */
 export const ORDER_BOOK_HREF = "/danh-muc/so-lenh";
 /** Trang thuộc Danh mục (/danh-muc và /danh-muc/*): menu trái chỉ mở mục con ở các trang này (#71). */

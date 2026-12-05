@@ -6,7 +6,7 @@
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
 import {
-  ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, GEM_SHOP_HREF, JOURNEY_HREF, MARKET_HREF,
+  ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, GAMES_HREF, GEM_SHOP_HREF, REPLAY_GAME_HREF, JOURNEY_HREF, MARKET_HREF,
   NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
 } from "@/lib/market";
 
@@ -18,7 +18,8 @@ export function menuTitle(pathname: string): string | null {
   if (under(pathname, MARKET_HREF)) return "Thị trường";
   if (isPortfolioPage(pathname)) return "Danh mục";
   if (isPaperPage(pathname)) return "Đầu tư giả lập";
-  if (isContestPage(pathname) || under(pathname, CONTESTS_HREF)) return "Giải đấu";
+  if (isContestPage(pathname) || under(pathname, CONTESTS_HREF)) return "Đấu trí bảng điện";
+  if (under(pathname, GAMES_HREF)) return "Trò chơi";
   if (pathname === SCREENER_HREF) return "Lọc cổ phiếu";
   // Hai mục con của Phân tích cổ phiếu: tiêu đề là tên mục con đang mở, không còn hàng tab riêng (chuyển bằng menu xổ)
   if (isStocksPage(pathname)) return isFundamentalPage(pathname) ? "Phân tích cơ bản" : "Phương pháp Wyckoff";
@@ -35,7 +36,8 @@ export function menuTitle(pathname: string): string | null {
 export function PageTitle() {
   const pathname = usePathname();
   // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề; Thị trường tự vẽ tên trang con (MarketTabs)
-  const title = isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) ? null : menuTitle(pathname);
+  // Bắt Nhịp Sóng Wyckoff có HUD riêng mang tên trò chơi: bỏ tiêu đề lớn để biểu đồ và nút quyết định vừa một màn hình
+  const title = isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF ? null : menuTitle(pathname);
   if (!title) return null;
   return <p className={cx("m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]", pageFrameClass(pathname))}>{title}</p>;
 }

@@ -9,9 +9,9 @@ import { TopbarRealAccount } from "@/components/referral/RealAccountEntry";
 import { QuickSearch } from "@/components/search/QuickSearch";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
-import { getContests, getSession, getSubscription } from "@/lib/api";
+import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
-import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isContestPage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { MarketTicker } from "./MarketTicker";
 import { buildNav } from "./navItems";
@@ -60,17 +60,8 @@ export function Sidebar() {
     window.addEventListener(BILLING_CHANGED_EVENT, load);
     return () => { ctrl.abort(); window.removeEventListener(BILLING_CHANGED_EVENT, load); };
   }, [pathname, trial]);
-  // Mục Giải đấu (#86): chỉ hiện khi có giải sắp mở, đang diễn ra hoặc mình đã tham gia (`menu` của /api/contests)
-  const [contestsMenu, setContestsMenu] = useState(false);
-  useEffect(() => {
-    // Trang không có menu (đăng nhập, đăng ký...) thì không hỏi: chưa đăng nhập API trả 401 và trang tự chuyển về đăng nhập
-    if (isBarePage(pathname) || trial !== false) return;
-    const ctrl = new AbortController();
-    getContests(ctrl.signal).then((c) => setContestsMenu(c.menu)).catch(() => {});
-    return () => ctrl.abort();
-  }, [pathname, trial]);
-  const inContests = isContestPage(pathname);
-  const showContests = trial === false && (contestsMenu || inContests);
+  // Mục Trò chơi (#103, gồm Đấu trí bảng điện là Giải đấu cũ): luôn hiện với thành viên, chơi thử thì không
+  const showGames = trial === false;
   // Sổ lệnh trong mục con Danh mục cùng điều kiện với tab của #20: chỉ hỏi API khi là admin
   const inPortfolio = isPortfolioPage(pathname);
   // Phân tích cổ phiếu: hai mục con cùng mã đang xem (Phân tích cơ bản /co-phieu/HPG/co-ban, mặc định của menu; Phương pháp Wyckoff /co-phieu/HPG)
@@ -78,7 +69,7 @@ export function Sidebar() {
   const stocksOpen = !soonPages || demoOnly;
   const trading = useDnseTradingEnabled(inPortfolio && isAdmin);
   const groups = buildNav({
-    pathname, trial, soonPages, stocksOpen, showContests, salesSoon: soon, trading, stockSymbol,
+    pathname, trial, soonPages, stocksOpen, showGames, salesSoon: soon, trading, stockSymbol,
     locked: { portfolio: locked("portfolio"), screener: locked("screener") },
   });
   if (isBarePage(pathname)) return null;
