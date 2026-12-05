@@ -1,12 +1,10 @@
 "use client";
 
-// Các trang con của Thị trường: VN-Index (/thi-truong), Vĩ mô Việt Nam và Thế giới (#83).
-// Kiểu gạch chân chung của mọi trang (components/ui/UnderlineTabs.tsx), pill trạng thái bên phải cùng hàng.
+// Đầu trang Thị trường: tiêu đề là tên trang con đang mở (VN-Index, Vĩ mô Việt Nam, Thế giới, #83), pill trạng thái bên phải
+// cùng hàng. Không còn hàng tab riêng và không lặp tên mục: chuyển trang con bằng menu xổ Thị trường trên thanh menu
+// (navItems.ts), cùng kiểu Đầu tư giả lập (PaperTabs).
 import { usePathname } from "next/navigation";
-import type { MouseEvent } from "react";
 import { StatusPill } from "@/components/layout/Header";
-import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
-import { onMarketTabClick } from "@/lib/marketTabNav";
 import { MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF } from "@/lib/market";
 
 const TABS = [
@@ -17,11 +15,11 @@ const TABS = [
 
 export function MarketTabs() {
   const pathname = usePathname();
+  const current = TABS.find((t) => t.href === pathname) ?? TABS[0];
   return (
-    <UnderlineTabs
-      label="Thị trường"
-      trailing={<StatusPill />}
-      tabs={TABS.map((t) => ({ key: t.href, label: t.label, href: t.href, active: pathname === t.href, onClick: (e) => onMarketTabClick(e as MouseEvent<HTMLAnchorElement>, t.href) }))}
-    />
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-2">
+      <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
+      <StatusPill />
+    </div>
   );
 }

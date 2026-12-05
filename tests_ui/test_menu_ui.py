@@ -1,5 +1,5 @@
-"""Menu ngang kiểu IBKR (05/12/2026, trước là menu trái #71): mục con của Danh mục, Đầu tư giả lập (#85) xổ xuống khi rê
-chuột hoặc focus vào mục; Sổ lệnh của Danh mục chỉ hiện với admin khi bật đặt lệnh."""
+"""Menu ngang kiểu IBKR (05/12/2026, trước là menu trái #71): mục con của Đầu tư giả lập (#85), Học xổ xuống khi rê chuột
+hoặc focus vào mục; Danh mục, Lọc cổ phiếu, Hôm nay đang ẩn."""
 from __future__ import annotations
 
 from playwright.sync_api import Page, expect
@@ -7,26 +7,17 @@ from playwright.sync_api import Page, expect
 SUB_MENU = "Mục con Danh mục"
 
 
-def test_trang_khac_chi_con_muc_danh_muc(page: Page) -> None:
-    page.goto("/")
+def test_menu_an_muc_chua_hoan_thien(page: Page) -> None:
+    """Hôm nay, Danh mục, Lọc cổ phiếu chưa hoàn thiện nên ẩn khỏi menu với mọi tài khoản (HIDE_UNFINISHED ở navItems.ts);
+    Khóa học và Hành trình gộp thành mục Học với hai mục con."""
+    page.goto("/dau-tu-gia-lap/tai-san")
     nav = page.get_by_role("navigation", name="Trang")
-    expect(nav.get_by_role("link", name="Danh mục")).to_be_visible()
-    expect(nav.get_by_role("group", name=SUB_MENU)).to_have_count(0)
-    expect(nav.get_by_role("link", name="Nắm giữ")).to_have_count(0)
-
-
-def test_trang_danh_muc_mo_muc_con(page: Page) -> None:
-    page.goto("/danh-muc/theo-doi")
-    nav = page.get_by_role("navigation", name="Trang")
-    nav.get_by_role("link", name="Danh mục").hover()                          # menu con xổ xuống dưới mục
-    group = nav.get_by_role("group", name=SUB_MENU)
-    expect(group.get_by_role("link")).to_have_text(["Nắm giữ", "Theo dõi"])   # không phải admin: không có Sổ lệnh
-    expect(group.get_by_role("link", name="Theo dõi")).to_have_attribute("aria-current", "page")
-    group.get_by_role("link", name="Nắm giữ").click()
-    page.wait_for_url("**/danh-muc")
-    expect(group).to_have_count(0)                                           # chọn xong thì menu con đóng
-    nav.get_by_role("link", name="Danh mục").hover()
-    expect(group.get_by_role("link", name="Nắm giữ")).to_have_attribute("aria-current", "page")
+    for name in ("Hôm nay", "Danh mục", "Lọc cổ phiếu"):
+        expect(nav.get_by_role("link", name=name)).to_have_count(0)
+    expect(nav.get_by_role("link", name="Thị trường")).to_be_visible()
+    nav.get_by_role("link", name="Học", exact=True).hover()
+    group = nav.get_by_role("group", name="Mục con Học và Hành trình")
+    expect(group.get_by_role("link")).to_have_text(["Khóa học", "Hành trình"])
 
 
 def test_dau_tu_gia_lap_la_muc_rieng(page: Page) -> None:
@@ -57,7 +48,7 @@ def test_menu_luon_o_hang_tren_cung(page: Page) -> None:
     page.set_viewport_size({"width": 1440, "height": 900})
     page.goto("/")
     expect(page.locator("html")).to_have_attribute("data-dock", "top")
-    expect(page.get_by_role("navigation", name="Trang").get_by_role("link", name="Hôm nay")).to_be_visible()
+    expect(page.get_by_role("navigation", name="Trang").get_by_role("link", name="Thị trường")).to_be_visible()
     expect(page.get_by_role("button", name="Chuyển menu sang thanh bên trái")).to_have_count(0)
     banner = page.get_by_role("banner").first
     expect(banner.get_by_role("link", name="Đặt lệnh", exact=True)).to_have_count(0)

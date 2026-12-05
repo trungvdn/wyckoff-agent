@@ -11,7 +11,7 @@ import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { leaveContest } from "@/lib/api";
 import { fmtDate, fmtDateShort, fmtInt, fmtPct2 } from "@/lib/format";
-import { CONTESTS_HREF, CONTEST_RULES_HREF, PAPER_HREF, paperHref } from "@/lib/market";
+import { CONTESTS_HREF, CONTEST_RULES_HREF, NARROW_FRAME, PAPER_HREF, paperHref } from "@/lib/market";
 import type { ContestDetail, ContestPrize, ContestRow, MedalKind } from "@/lib/types";
 import { AvatarBadge } from "./AvatarBadge";
 import { CeremonyBanner } from "./CeremonyBanner";
@@ -159,7 +159,7 @@ export function ContestDetailView({ data: d }: { data: ContestDetail }) {
   }
 
   return (
-    <main className="flex flex-col gap-4 sm:gap-5">
+    <main className={cx("flex flex-col gap-4 sm:gap-5", NARROW_FRAME)}>
       <nav aria-label="Đường dẫn" className="text-[13px]"><Link href={CONTESTS_HREF} className="text-muted hover:text-fg">← Giải đấu</Link></nav>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>

@@ -4,9 +4,10 @@
 // Bên dưới là hàng tab con của từng trang (`UnderlineTabs`, gạch chân xanh ngọc), rồi nội dung trang giữ nguyên.
 // Không dùng <h1>: mỗi trang đã có tiêu đề chính của mình (nhiều trang để sr-only).
 import { usePathname } from "next/navigation";
+import { cx } from "@/components/ui/Card";
 import {
   ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, GEM_SHOP_HREF, JOURNEY_HREF, MARKET_HREF,
-  NOTIFICATIONS_HREF, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isPaperPage, isPortfolioPage, isStocksPage,
+  NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
 } from "@/lib/market";
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -19,7 +20,8 @@ export function menuTitle(pathname: string): string | null {
   if (isPaperPage(pathname)) return "Đầu tư giả lập";
   if (isContestPage(pathname) || under(pathname, CONTESTS_HREF)) return "Giải đấu";
   if (pathname === SCREENER_HREF) return "Lọc cổ phiếu";
-  if (isStocksPage(pathname)) return "Phân tích cổ phiếu";
+  // Hai mục con của Phân tích cổ phiếu: tiêu đề là tên mục con đang mở, không còn hàng tab riêng (chuyển bằng menu xổ)
+  if (isStocksPage(pathname)) return isFundamentalPage(pathname) ? "Phân tích cơ bản" : "Phương pháp Wyckoff";
   if (under(pathname, COURSE_HREF)) return "Khóa học";
   if (pathname === JOURNEY_HREF) return "Hành trình";
   if (pathname === GEM_SHOP_HREF) return "Cửa hàng";
@@ -32,8 +34,8 @@ export function menuTitle(pathname: string): string | null {
 
 export function PageTitle() {
   const pathname = usePathname();
-  // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề
-  const title = isBarePage(pathname) || isPaperPage(pathname) ? null : menuTitle(pathname);
+  // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề; Thị trường tự vẽ tên trang con (MarketTabs)
+  const title = isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) ? null : menuTitle(pathname);
   if (!title) return null;
-  return <p className="m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{title}</p>;
+  return <p className={cx("m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]", pageFrameClass(pathname))}>{title}</p>;
 }

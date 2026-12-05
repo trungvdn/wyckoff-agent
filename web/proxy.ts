@@ -53,9 +53,9 @@ export async function proxy(request: NextRequest) {
   if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
     return NextResponse.redirect(new URL(MFA_HREF, request.url));
   }
-  // Cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào (menu ghi "Sắp ra mắt", WYCKOFF_SOON_PAGES).
+  // Hôm nay (/), Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào; người dùng về Bảng giá Đầu tư giả lập (menu ghi "Sắp ra mắt", WYCKOFF_SOON_PAGES).
   // Phân tích cổ phiếu chỉ mở mã DEMO (WYCKOFF_ANALYSIS_DEMO_ONLY) thì vào được; mã khác trang tự báo
-  if (session.enabled && session.authenticated && session.soon_pages && isSoonPage(pathname, session.analysis_demo_only)) return to(PAPER_BOARD_HREF);
+  if (session.enabled && session.authenticated && session.soon_pages && (pathname === TODAY_HREF || isSoonPage(pathname, session.analysis_demo_only))) return to(PAPER_BOARD_HREF);
   if (!session.enabled || session.authenticated) {
     if (onStart) return to(PAPER_BOARD_HREF); // đã có tài khoản: về trang mặc định như sau khi đăng nhập
     if (!onLogin) return NextResponse.next(); // /dong-y khi đã đồng ý: trang tự chuyển tiếp

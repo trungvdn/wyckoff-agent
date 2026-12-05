@@ -169,7 +169,6 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
           className="absolute top-full z-50 flex min-w-56 flex-col border border-t-2 border-line-strong border-t-pos bg-surface py-2 shadow-2xl shadow-black/40 transition duration-150 starting:-translate-y-1 starting:opacity-0"
           style={{ left: drop.open.x }}
         >
-          <span className="px-4 pt-1 pb-2 text-2xs font-semibold tracking-wider text-faint uppercase">{dropItem.label}</span>
           {dropItem.sub.items.map((s) => (
             <Link
               key={s.href}
