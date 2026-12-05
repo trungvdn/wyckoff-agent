@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
+import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
@@ -507,6 +508,27 @@ export function submitChapterQuiz(courseId: string, chapter: number, answers: nu
 /** POST /api/games/replay/round (#103, docs/games.md#api): 5 kịch bản biểu đồ thật chưa chơi; `seen` là mã đã chơi. */
 export function getReplayRound(seen: string[]) {
   return request<ReplayRoundResponse>(`${base()}/api/games/replay/round`, jsonBody("POST", { seen }));
+}
+
+/** Một trận Đấu Trường Nến Mù: 80 nến, lệnh của ba bot, luật phí thuế (#103). */
+export function getDuelRound(seen: string[]) {
+  return request<DuelRoundResponse>(`${base()}/api/games/duel/round`, jsonBody("POST", { seen }));
+}
+
+/** Tạo phòng thách đấu (#103): từ trận vừa chơi (`scenarioId`, `orders`, server chấm lại) hoặc tạo trước ở sảnh (chỉ
+ *  `seen`, server chọn biểu đồ, chủ phòng đấu sau). Gắn giải nhóm thì thành viên nhận thông báo nên gửi kèm `confirm`. */
+export function createDuelRoom(body: { scenarioId?: string; orders?: DuelOrder[]; seen?: string[]; league?: string | null }) {
+  const { league, ...rest } = body;
+  return request<DuelRoom>(`${base()}/api/games/duels`, jsonBody("POST", { ...rest, ...(league ? { league, confirm: true } : {}) }));
+}
+
+export function getDuelRoom(code: string, signal?: AbortSignal) {
+  return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}`, { cache: "no-store", signal });
+}
+
+/** Gửi lệnh của lượt nhận thách đấu, server chấm lại (mỗi người một lần). */
+export function playDuelRoom(code: string, orders: DuelOrder[]) {
+  return request<DuelRoom>(`${base()}/api/games/duels/${enc(code)}/play`, jsonBody("POST", { orders }));
 }
 
 export function getExercises(courseId: string) {

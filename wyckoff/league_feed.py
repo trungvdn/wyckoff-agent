@@ -6,7 +6,9 @@ Tin sinh tất định từ dữ liệu sẵn có, không có bảng tin riêng 
 - `fill:<tài khoản>:<phiên>:<chiều>`: khớp N lệnh mua / bán trong một phiên, gộp theo phiên (`paper_fills`); không mã,
   giá, khối lượng hay số tiền. Lệnh khớp trong phiên (khớp trực tiếp) hiện ngay; không thì sau job khớp 15:10;
 - `rank:<tài khoản>:<phiên>`: lên hạng so với phiên xếp trước (`contest_standings`);
-- `badge:<tài khoản>:<phiên>:<huy hiệu>`: có huy hiệu mới (trừ Composite Man, trùng với tin lên hạng 1).
+- `badge:<tài khoản>:<phiên>:<huy hiệu>`: có huy hiệu mới (trừ Composite Man, trùng với tin lên hạng 1);
+- `duel:<phòng>` và `duel:<phòng>:<tài khoản>`: mở phòng thách đấu 1v1 Đấu Trường Nến Mù gắn giải, mỗi lượt đấu xong
+  (`wyckoff/duel_rooms.py`, #103); chỉ biệt danh, mã phòng, thắng / thua / hòa.
 
 Khóa tin dùng mã tài khoản giải (`paper_accounts.id`), không dùng tài khoản đăng nhập. Chỉ thành viên đang ở giải
 đọc được; tin của người đã rời không hiện. Cảm xúc (`REACTIONS`) bật tắt từng loại; câu chọn sẵn (`PHRASES`) mỗi người
@@ -19,6 +21,7 @@ from datetime import datetime
 from itertools import groupby
 from typing import Any
 
+from wyckoff import duel_rooms
 from wyckoff.contests import ContestError, _iso
 from wyckoff.leagues import BADGES, LeagueStore
 
@@ -84,6 +87,23 @@ class LeagueFeed:
                     add("badge", f"badge:{aid}:{day}:{b}", created, u, f"{nick[u]} đạt huy hiệu {BADGES.get(b, b)}",
                         day=day, badge=b)
             prev = {u: (r, b) for u, (r, b, _) in cur.items()}
+        # Thách đấu 1v1 Đấu Trường Nến Mù (#103): chỉ biệt danh, mã phòng, thắng / thua / hòa
+        for d in duel_rooms.league_items(self.contests.db, lg.id):
+            u = d["user"]
+            if u not in members:
+                continue
+            link = f"{duel_rooms.DUEL_HREF}?phong={d['code']}"
+            if d["role"] is None:
+                add("duel", f"duel:{d['duel']}", d["at"], u, f"{nick[u]} mở phòng thách đấu 1v1 {d['code']}",
+                    code=d["code"], link=link)
+            elif d["role"] == "owner":
+                add("duel", f"duel:{d['duel']}:{members[u][0]}", d["at"], u,
+                    f"{nick[u]} đã đấu lượt chủ phòng ở phòng {d['code']}", code=d["code"], link=link)
+            else:
+                foe = nick.get(d["owner"], "chủ phòng")
+                add("duel", f"duel:{d['duel']}:{members[u][0]}", d["at"], u,
+                    f"{nick[u]} {duel_rooms.OUTCOME_TEXT.get(d['outcome'] or '', 'đã nhận thách đấu của')} {foe} "
+                    f"ở phòng {d['code']}", code=d["code"], link=link, outcome=d["outcome"])
         items.sort(key=lambda x: (_at(x["at"]), x["key"]), reverse=True)
         return items
 

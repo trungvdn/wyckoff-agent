@@ -1,9 +1,9 @@
-// Trang Trò chơi (#103): 6 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
-// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính chạy ở trình duyệt; ba trò còn lại đang thiết kế (docs/games.md).
-import { ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Trophy, Users, type LucideIcon } from "lucide-react";
+// Trang Trò chơi (#103): 7 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
+// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; ba trò còn lại đang thiết kế (docs/games.md).
+import { Bot, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cx } from "@/components/ui/Card";
-import { CONTESTS_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CONTESTS_HREF, DUEL_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "./GamePreviews";
 
 // Khung hình xem trước dùng chung cho thẻ đang mở và thẻ sắp ra mắt: thấp ở màn rộng để thông tin, nút chơi lên cao.
@@ -50,6 +50,18 @@ const GAMES: Game[] = [
     cta: "Mở hồ sơ",
     meta: [{ icon: Clock, text: "45 giây mỗi vụ" }, { icon: Users, text: "Chơi một mình" }],
     skill: "Đọc báo cáo tài chính",
+  },
+  {
+    name: "Đấu Trường Nến Mù",
+    tagline: "Đấu 1v1 với bot",
+    body: "Cùng biểu đồ ẩn danh, cùng 100 triệu: 60 nến chạy mỗi giây một nến, 3 lượt Mua, 3 lượt Bán. Ai giữ tài sản cao hơn thì thắng.",
+    icon: Swords,
+    href: DUEL_GAME_HREF,
+    tone: "bg-game-accent/15 text-game-accent",
+    preview: "duel",
+    cta: "Vào đấu",
+    meta: [{ icon: Clock, text: "60 giây mỗi trận" }, { icon: Bot, text: "3 đối thủ AI" }],
+    skill: "Phản xạ và kỷ luật",
   },
   {
     name: "Thám tử Composite Man",

@@ -2543,7 +2543,9 @@ export interface LeagueBoardRow {
 export interface LeagueFeedItem {
   /** Khóa ổn định của tin, gửi kèm khi thả cảm xúc */
   key: string;
-  kind: "join" | "fill" | "rank" | "badge";
+  kind: "join" | "fill" | "rank" | "badge" | "duel";
+  /** Tin thách đấu 1v1 Đấu Trường Nến Mù (#103): đường dẫn tới phòng */
+  link?: string;
   /** Thời điểm (ISO, giờ Việt Nam) */
   at: string;
   nickname: string;
@@ -3170,7 +3172,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch; journey: stage_done, chest; account: activated,
+   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

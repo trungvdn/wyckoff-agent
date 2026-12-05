@@ -1,0 +1,210 @@
+"use client";
+
+// Tổng kết trận Đấu Trường Nến Mù (#103), cùng kiểu màn tổng kết với Thám Tử Báo Cáo Tài Chính: biểu tượng, CHIẾN THẮNG /
+// HÒA / THẤT BẠI, ba chỉ số đếm dần (lợi nhuận hai bên, Hạt Mầm), bảng đối chiếu (tài sản cuối, lệnh đã dùng, phí thuế,
+// pha xử lý đỉnh nhất), hồ sơ biểu đồ vừa đấu (mã, khoảng ngày, sự kiện engine ghi nhận) và biểu đồ cả trận. Pháo giấy
+// một đợt khi thắng; giảm chuyển động thì không bắn.
+import { ArrowRight, Crown, FolderOpen, Handshake, Hourglass, RotateCcw, ShieldX, Sprout, Users } from "lucide-react";
+import Link from "next/link";
+import { useEffect, type ReactNode } from "react";
+import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/Card";
+import { pnlTone } from "@/components/paper/labels";
+import { fmtBoardPrice, fmtInt, fmtMoney, fmtPct, fmtPct2 } from "@/lib/format";
+import { bestTrade, costsOf, round2, SEEDS, type DuelArena, type DuelFill, type Outcome } from "@/lib/games/duel";
+import { useCountUp } from "@/lib/games/useCountUp";
+import { GAMES_HREF } from "@/lib/market";
+
+const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
+
+const BANNER: Record<Outcome | "pending", { title: string; ring: string; text: string; glow: string; icon: typeof Crown; note: string }> = {
+  win: { title: "CHIẾN THẮNG", ring: "border-pos-dim bg-pos-soft text-pos", text: "text-pos", glow: "bg-pos/10", icon: Crown, note: "Bạn giữ tài sản cao hơn đối thủ khi hết nến." },
+  draw: { title: "HÒA", ring: "border-line-strong bg-raised text-ref", text: "text-ref", glow: "bg-game-accent/10", icon: Handshake, note: "Hai bên chênh nhau dưới 0,1 điểm %." },
+  pending: { title: "ĐÃ GHI KẾT QUẢ", ring: "border-line-strong bg-raised text-game-accent", text: "text-game-accent", glow: "bg-game-accent/10", icon: Hourglass, note: "Đối thủ chưa đấu phòng này. Bạn nhận thông báo thắng thua khi họ đấu xong." },
+  lose: { title: "THẤT BẠI", ring: "border-neg-dim bg-neg-soft text-neg", text: "text-neg", glow: "bg-neg/10", icon: ShieldX, note: "Đối thủ giữ tài sản cao hơn. Xem lại điểm vào, ra của bạn trên biểu đồ bên dưới." },
+};
+
+type SideStats = { nav: number; pct: number; fills: DuelFill[] };
+
+export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBest, chart, challenge, onRematch, onChangeBot, changeLabel = "Đổi đối thủ" }: {
+  scenario: DuelArena;
+  foeName: string;
+  outcome: Outcome | "pending";
+  me: SideStats;
+  foe: SideStats;
+  /** Tổng Hạt Mầm sau trận */
+  seeds: number;
+  newBest: boolean;
+  /** Biểu đồ cả trận với lệnh hai bên */
+  chart: ReactNode;
+  /** Thẻ thách đấu bạn bè (tạo phòng sau trận với bot, bảng kết quả phòng sau trận với bạn) */
+  challenge?: ReactNode;
+  /** Không có khi đấu phòng của bạn bè (mỗi người một lượt) */
+  onRematch?: () => void;
+  onChangeBot: () => void;
+  changeLabel?: string;
+}) {
+  const b = BANNER[outcome];
+  const Icon = b.icon;
+  const mePct = round2(me.pct);
+  const foePct = round2(foe.pct);
+  const shownMe = useCountUp(mePct, 900, 250);
+  const shownFoe = useCountUp(foePct, 900, 250);
+  const pending = outcome === "pending";
+  const shownSeeds = useCountUp(pending ? 0 : SEEDS[outcome], 800, 400);
+
+  useEffect(() => {
+    if (outcome !== "win" && !newBest) return;
+    let stopped = false;
+    let reset: (() => void) | undefined;
+    const timer = window.setTimeout(async () => {
+      const { default: confetti } = await import("canvas-confetti");
+      if (stopped) return;
+      reset = () => confetti.reset();
+      const css = getComputedStyle(document.documentElement);
+      confetti({ particleCount: outcome === "win" ? 80 : 45, spread: 70, startVelocity: 32, gravity: 1.1, scalar: 0.85, ticks: 200,
+        origin: { x: 0.5, y: 0.3 }, colors: CONFETTI.map((t) => css.getPropertyValue(t).trim()).filter(Boolean),
+        disableForReducedMotion: true, zIndex: 60 });
+    }, 450);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      reset?.();
+    };
+  }, [outcome, newBest]);
+
+  const real = scenario.source === "real" && !!scenario.symbol;
+  return (
+    <section aria-labelledby="duel-result" className="relative mx-auto flex w-full max-w-[960px] animate-game-rise flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+      <div aria-hidden className={cx("pointer-events-none absolute -top-28 left-1/2 size-80 -translate-x-1/2 rounded-full blur-3xl", b.glow)} />
+      <div className="relative flex flex-col items-center gap-2 px-4 pt-7 pb-5 text-center sm:px-8">
+        <span className={cx("grid size-14 animate-game-pop place-items-center rounded-full border", b.ring)}>
+          <Icon className="size-7" aria-hidden />
+        </span>
+        <p className="m-0 text-xs font-semibold tracking-widest text-muted uppercase">Kết quả trận · đối thủ {foeName}</p>
+        <h1 id="duel-result" className={cx("m-0 text-[28px] font-black tracking-wide sm:text-[34px]", b.text)}>{b.title}</h1>
+        <p className="m-0 max-w-md text-sm text-fg-2">{b.note}{newBest && " Kỷ lục lợi nhuận mới của bạn!"}</p>
+
+        <dl className="m-0 mt-3 grid w-full max-w-lg grid-cols-3 gap-2">
+          <Stat label="Lợi nhuận của bạn" value={fmtPct2(round2(shownMe))} tone={pnlTone(mePct)} />
+          <Stat label={`Lợi nhuận ${foeName}`} value={pending ? "?" : fmtPct2(round2(shownFoe))} tone={pending ? "text-muted" : pnlTone(foePct)} />
+          <Stat
+            label={`Hạt Mầm · tổng ${fmtInt(seeds)}`} value={pending ? "Chờ" : `+${fmtInt(Math.round(shownSeeds))}`} tone="text-medal-gold"
+            icon={<Sprout className="size-4 text-medal-gold" aria-hidden />}
+          />
+        </dl>
+      </div>
+
+      {challenge && <div className="relative border-t border-line px-4 py-4 sm:px-8">{challenge}</div>}
+
+      <div className="relative grid gap-4 border-t border-line px-4 py-4 sm:px-8 lg:grid-cols-[1.2fr_1fr]">
+        <div>
+          <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Đối chiếu hai bên</h2>
+          <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            <table className="w-full min-w-[400px] border-separate border-spacing-y-1 text-[13px]">
+              <thead>
+                <tr className="text-xs text-muted">
+                  <th scope="col" className="px-3 py-1 text-left font-medium"><span className="sr-only">Chỉ số</span></th>
+                  <th scope="col" className="px-3 py-1 text-right font-semibold text-pos">Bạn</th>
+                  <th scope="col" className="px-3 py-1 text-right font-semibold text-game-accent">{foeName}</th>
+                </tr>
+              </thead>
+              <tbody className="tabular-nums">
+                <Row label="Tài sản cuối" a={fmtMoney(me.nav)} b={pending ? "—" : fmtMoney(foe.nav)} />
+                <Row label="Lệnh đã dùng" a={uses(me.fills)} b={pending ? "—" : uses(foe.fills)} />
+                <Row label="Phí và thuế đã trả" a={fmtMoney(costsOf(me.fills))} b={pending ? "—" : fmtMoney(costsOf(foe.fills))} />
+                <Row label="Pha xử lý đỉnh nhất" a={best(me.fills)} b={pending ? "—" : best(foe.fills)} />
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 rounded-xl border border-line bg-linear-to-b from-raised to-sunken p-3.5">
+          <div className="flex items-start gap-3">
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-game-accent/40 bg-game-accent/10 text-game-accent">
+              <FolderOpen className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <p className="m-0 font-mono text-xs font-semibold tracking-wider text-game-accent">BIỂU ĐỒ VỪA ĐẤU</p>
+              <p className="m-0 text-base font-bold text-fg">
+                {real ? <>{scenario.symbol} <span className="text-sm font-medium text-fg-2">· {scenario.startDate} – {scenario.endDate}</span></> : "Mã mô phỏng"}
+              </p>
+            </div>
+          </div>
+          <p className="m-0 text-[13px] leading-relaxed text-fg-2">
+            <b className="text-fg">{scenario.patternName}</b>{scenario.patternNote && <>: {scenario.patternNote}</>}
+          </p>
+          <p className="m-0 text-[13px] text-fg-2">
+            Giá 60 phiên chạy <b className={cx("font-mono tabular-nums", pnlTone(scenario.runChangePct))}>{fmtPct(scenario.runChangePct)}</b>
+            {scenario.phaseEnd && <> · cuối đoạn ở <b className="text-fg">{scenario.phaseEnd}</b></>}
+          </p>
+          {scenario.events.length > 0 ? (
+            <div className="flex flex-col gap-1">
+              <p className="m-0 text-xs text-muted">Engine Wyckoff ghi nhận trong đoạn:</p>
+              <ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
+                {scenario.events.map((e) => (
+                  <li key={`${e.kind}-${e.i}`} className="rounded-full border border-event/40 bg-event-soft px-2 py-0.5 text-xs text-event tabular-nums">
+                    {e.kind} · phiên {e.i + 1}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : real ? <p className="m-0 text-xs text-muted">Engine không ghi nhận sự kiện Wyckoff nào trong đoạn này.</p> : null}
+        </div>
+      </div>
+
+      <div className="relative border-t border-line px-4 py-4 sm:px-8">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="m-0 text-sm font-semibold text-fg">Diễn biến trận</h2>
+          <span className="flex items-center gap-3 text-xs text-muted">
+            <span className="inline-flex items-center gap-1"><span aria-hidden className="text-pos">▲</span>Bạn</span>
+            <span className="inline-flex items-center gap-1"><span aria-hidden className="text-game-accent">▲</span>{foeName}</span>
+          </span>
+        </div>
+        <div className="h-[clamp(240px,45dvh,420px)] overflow-hidden rounded-lg border border-line bg-sunken px-1 pt-1">{chart}</div>
+        <p className="m-0 mt-2 text-xs text-muted">Giá đã điều chỉnh, dữ liệu quá khứ để luyện phản xạ, không phải khuyến nghị mua bán.</p>
+      </div>
+
+      <div className="relative flex flex-wrap items-center justify-center gap-2 border-t border-line px-4 py-4 sm:justify-end sm:px-8">
+        <Link href={GAMES_HREF} className="inline-flex h-11 items-center px-3 text-sm font-semibold text-fg-2 hover:text-fg">Trò chơi khác</Link>
+        <Button variant={onRematch ? "ghost" : "primary"} autoFocus={!onRematch} onClick={onChangeBot} className="inline-flex items-center gap-2"><Users className="size-4" aria-hidden />{changeLabel}</Button>
+        {onRematch && (
+          <Button autoFocus onClick={onRematch} className="inline-flex items-center gap-2">
+            <RotateCcw className="size-4" aria-hidden />Tái đấu <ArrowRight className="size-4" aria-hidden />
+          </Button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function Stat({ label, value, icon, tone }: { label: string; value: string; icon?: ReactNode; tone?: string }) {
+  return (
+    <div className="flex flex-col items-center gap-0.5 rounded-lg border border-line bg-raised px-2 py-2.5">
+      <dt className="text-center text-xs leading-tight text-muted">{label}</dt>
+      <dd className={cx("m-0 flex items-center gap-1 font-mono text-lg font-bold tabular-nums sm:text-xl", tone ?? "text-fg")}>{icon}{value}</dd>
+    </div>
+  );
+}
+
+function Row({ label, a, b }: { label: string; a: string; b: string }) {
+  return (
+    <tr className="bg-sunken">
+      <th scope="row" className="rounded-l-lg px-3 py-2 text-left font-normal text-muted">{label}</th>
+      <td className="px-3 py-2 text-right font-semibold text-fg">{a}</td>
+      <td className="rounded-r-lg px-3 py-2 text-right font-semibold text-fg">{b}</td>
+    </tr>
+  );
+}
+
+function uses(fills: DuelFill[]) {
+  const buys = fills.filter((f) => f.side === "BUY").length;
+  const sells = fills.filter((f) => f.side === "SELL").length;
+  return `${buys} Mua · ${sells} Bán`;
+}
+
+function best(fills: DuelFill[]) {
+  const t = bestTrade(fills);
+  if (!t) return "—";
+  return `${fmtBoardPrice(t.buy.price)} → ${fmtBoardPrice(t.sell.price)} (${fmtPct2(round2(t.pct))})`;
+}
