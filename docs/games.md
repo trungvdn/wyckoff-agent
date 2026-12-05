@@ -1,6 +1,6 @@
 # Trò chơi
 
-Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: 5 trò chơi chứng khoán của Mamola. Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
+Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: 6 trò chơi chứng khoán của Mamola (Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
 
 ## Nguyên tắc
 
@@ -8,17 +8,18 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
 
-## Năm trò chơi
+## Sáu trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
 | 1 | Đấu trí bảng điện | Giải tháng (#86) và giải nhóm (#102), đổi tên từ Giải đấu | Đang mở, `/giai-dau` |
 | 2 | Bắt Nhịp Sóng Wyckoff | Chart Replay Challenge, mục dưới | Đang mở, `/tro-choi/bat-nhip-song` |
+| 6 | Thám Tử Báo Cáo Tài Chính | Financial Red-Flag Hunter: soi báo cáo tài chính 4 quý của doanh nghiệp hư cấu, khoanh vùng điểm mù, [mục dưới](#thám-tử-báo-cáo-tài-chính) | Đang mở, `/tro-choi/tham-tu-bctc` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -106,3 +107,35 @@ python scripts/build_replay_scenarios.py             # ghi web/lib/games/replayS
 | `web/components/games/replay/ReplayLobby.tsx`, `ReplayHud.tsx`, `ReplayActions.tsx`, `ReplayResult.tsx`, `ReplayGuide.tsx`, `ReplayVictory.tsx` | Sảnh chờ, HUD, ba nút, thẻ kết quả, hộp Hướng dẫn, màn hoàn thành |
 | `web/components/games/replay/ReplayChart.tsx` | Nến và khối lượng `lightweight-charts`, tua bằng `series.update`, vạch quyết định `FocusMarker`, vùng chưa biết `FutureZone` |
 | `web/components/games/GamesHub.tsx` | Trang `/tro-choi` |
+
+## Thám Tử Báo Cáo Tài Chính
+
+Financial Red-Flag Hunter, rèn kỹ năng đọc báo cáo tài chính của khóa Phân tích cơ bản (#93, #100). Kế hoạch duyệt ngày 05/12/2026. Chạy hết ở trình duyệt, không gọi API. Luồng: **sảnh chờ → 5 vụ án → tổng kết**.
+
+**Hồ sơ** (`web/lib/games/redflagCases.ts`): 10 doanh nghiệp **hư cấu** (tên mã hóa, ví dụ Hồ sơ #01: Công ty BĐS Hoàng Hôn), 5 dạng rủi ro, mỗi dạng 2 biến thể. Mỗi hồ sơ có `caseTitle`, `industry`, `timeLimit` (45 giây), số liệu tỷ đồng 4 quý (Q4/2025–Q3/2026), dòng bất thường `suspectRows`, 3 phương án nhiễu và lời của Thanh tra Mamola `investigationNote`. Màn chơi ghi rõ hồ sơ hư cấu, không phải doanh nghiệp thật, không khuyến nghị mua bán.
+
+| Dạng (`kind`) | Điểm mù | Biểu đồ đối chiếu | Bài đọc lại (khóa `co-ban`) |
+|---|---|---|---|
+| `fake-profit` | Lợi nhuận tăng, CFO âm nặng, phải thu tăng nhanh hơn doanh thu | Cột LNST, CFO; đường khoản phải thu | 4.2 Lợi nhuận so với dòng tiền |
+| `inventory` | Tồn kho phình to, doanh thu đi ngang | Cột doanh thu; đường tồn kho chung trục | 3.2 Hàng tồn kho và khoản phải thu |
+| `short-funding` | Vay ngắn hạn đầu tư tài sản dài hạn, thanh toán hiện hành < 0,8 lần | Cột nợ vay ngắn hạn, tài sản cố định; đường thanh toán hiện hành | 3.4 Khả năng thanh toán |
+| `margin-decay` | Biên gộp giảm 4 quý, LNST tăng nhờ thu nhập khác | Cột LNST, thu nhập khác; đường biên gộp | 2.2 Giá vốn và biên lợi nhuận gộp |
+| `clean` | Báo cáo sạch: doanh thu tăng, biên gộp mở rộng, CFO vượt LNST, nợ thấp | Cột LNST, CFO; đường biên gộp | 6.2 Dấu hiệu cảnh báo |
+
+**Bằng chứng số liệu** trong Bản tin Kiểm toán do `evidenceOf` (`web/lib/games/redflag.ts`) tính từ chính bảng của hồ sơ (ví dụ "Khoản phải thu tăng +85,0% (900 tỷ → 1.665 tỷ), doanh thu chỉ tăng +25,0%"), không gõ tay, nên sửa số liệu thì lời giải tự đúng theo. Biên lợi nhuận gộp và hệ số thanh toán hiện hành là dòng in nghiêng tính thêm trên bảng.
+
+**Màn chơi**: thanh trạng thái (cấp bậc, Hạt Mầm, Vụ án N/5, đồng hồ vòng 45 giây đỏ ở 10 giây cuối, tạm dừng, tiến độ 5 vụ); bàn làm việc `lg:grid-cols-12`: cột trái 7 phần là hồ sơ (bảng số liệu sáng dòng khi rê chuột, cột thay đổi 4 quý, biểu đồ đối chiếu dùng lại `ComboChart` của trang Phân tích cơ bản), cột phải 5 phần là **KẾT LUẬN ĐIỀU TRA: ĐÂU LÀ ĐIỂM MÙ LỚN NHẤT?** với 4 tập hồ sơ (thứ tự xáo mỗi lượt) và nút **Dùng kính lúp (-3 Hạt Mầm)**. Điện thoại: xếp dọc, bảng cuộn ngang.
+
+**Luật**: phá án +15 Hạt Mầm; kính lúp (một lần mỗi vụ) loại một phương án sai và viền vàng dòng bất thường, 3 Hạt Mầm trừ vào thưởng của vụ đó (đúng được +12) để điểm không âm; sai hoặc hết giờ +0. Phím A–D hoặc 1–4 chọn, K kính lúp, P tạm dừng; tạm dừng hoặc rời tab thì hồ sơ bị che mờ.
+
+**Kết quả từng vụ**: con dấu **PHÁ ÁN THÀNH CÔNG (+15 Hạt Mầm)** (xanh ngọc) hoặc **BỎ LỌT RỦI RO** (đỏ) đóng lên bìa hồ sơ (`animate-game-stamp`), dòng bất thường được viền vàng; cột phải thành **Bản tin Kiểm toán Mamola**: lựa chọn, điểm mù đúng, 3 câu bằng chứng, nhận xét của Thanh tra Mamola, link bài học, nút **Vụ án tiếp theo →** (Enter).
+
+**Tổng kết**: danh hiệu theo số vụ phá được (0–2 Thực tập sinh, 3–4 Chuyên viên phân tích, 5 Kiểm toán trưởng), số vụ, Hạt Mầm đếm dần, kỷ lục (`localStorage` khóa `mamola.redflag.best`), danh sách vụ kèm dạng rủi ro và bài học, nút **Nhận bộ hồ sơ mới** (ưu tiên hồ sơ chưa gặp, `mamola.redflag.seen`), **Chơi lại bộ này**, **Trò chơi khác**. Hạt Mầm không lưu server, không đổi ra XP, Ngọc hay gói.
+
+| File | Vai trò |
+|---|---|
+| `web/lib/games/redflagCases.ts` | 10 hồ sơ, nhãn chỉ tiêu, câu phương án |
+| `web/lib/games/redflag.ts` | Chọn bộ hồ sơ, xáo phương án, điểm, cấp bậc, dòng bảng, `evidenceOf`, `CHART_SPEC`, `KIND_LESSON`, kỷ lục |
+| `web/components/games/redflag/RedFlagGame.tsx` | Điều phối: sảnh, vụ, đồng hồ, kính lúp, tạm dừng, phím tắt, tổng kết |
+| `web/components/games/redflag/RedFlagLobby.tsx`, `RedFlagHud.tsx`, `CaseFile.tsx`, `SuspectBoard.tsx`, `CaseBulletin.tsx`, `RedFlagSummary.tsx` | Sảnh chờ, thanh trạng thái, hồ sơ và con dấu, bảng nghi vấn, Bản tin Kiểm toán, tổng kết |
+| `web/app/tro-choi/tham-tu-bctc/page.tsx` | Route |

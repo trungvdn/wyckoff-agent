@@ -1,0 +1,89 @@
+"use client";
+
+// Bản tin Kiểm toán Mamola sau mỗi vụ (#103): kết quả, lựa chọn và điểm mù đúng, bằng chứng số liệu tính từ bảng hồ sơ
+// (`evidenceOf`), lời của Thanh tra Mamola và link bài khóa Phân tích cơ bản để đọc lại.
+import { ArrowRight, BookOpen, ScrollText } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useRef } from "react";
+import { Button } from "@/components/ui/Button";
+import { cx } from "@/components/ui/Card";
+import { fmtInt } from "@/lib/format";
+import { KIND_LESSON, KIND_NAME, MAGNIFIER_COST, evidenceOf, type CaseResult } from "@/lib/games/redflag";
+import { OPTION_TEXT } from "@/lib/games/redflagCases";
+import { lessonHref } from "@/lib/market";
+
+export function CaseBulletin({ result, isLast, onNext }: { result: CaseResult; isLast: boolean; onNext: () => void }) {
+  const c = result.round.c;
+  const evidence = evidenceOf(c);
+  const lesson = KIND_LESSON[c.kind];
+  const timeout = result.choice === null;
+  const boxRef = useRef<HTMLElement>(null);
+  const nextRef = useRef<HTMLButtonElement>(null);
+  // Focus nút Vụ án tiếp theo (Enter) nhưng không để trình duyệt cuộn xuống cuối bản tin: đưa đầu bản tin vào tầm nhìn
+  useEffect(() => {
+    nextRef.current?.focus({ preventScroll: true });
+    const top = boxRef.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0 || top > window.innerHeight * 0.6) {
+      const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      boxRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    }
+  }, []);
+  return (
+    <section ref={boxRef} aria-label="Bản tin Kiểm toán Mamola" className="scroll-mt-24 flex animate-game-rise flex-col overflow-hidden rounded-xl border border-line bg-surface">
+      <div className={cx("flex items-center justify-between gap-3 border-b px-3 py-2.5 sm:px-4", result.correct ? "border-pos-dim bg-pos-soft" : "border-neg-dim bg-neg-soft")} role="status">
+        <p className={cx("m-0 text-[15px] font-bold", result.correct ? "text-pos" : "text-neg")}>
+          {result.correct ? "Phá án thành công" : timeout ? "Hết giờ: bỏ lọt rủi ro" : "Bỏ lọt rủi ro"}
+        </p>
+        <span className={cx("font-mono text-sm font-bold tabular-nums", result.correct ? "text-medal-gold" : "text-muted")}>+{fmtInt(result.points)} Hạt Mầm</span>
+      </div>
+
+      <div className="flex flex-col gap-3 px-3 py-3 sm:px-4">
+        <dl className="m-0 grid gap-1.5 text-[13px]">
+          {!result.correct && (
+            <div className="rounded-lg bg-sunken px-3 py-2">
+              <dt className="text-xs text-muted">Bạn kết luận</dt>
+              <dd className="m-0 text-fg-2">{timeout ? "Chưa chọn trước khi hết giờ" : OPTION_TEXT[result.choice!]}</dd>
+            </div>
+          )}
+          <div className="rounded-lg border border-pos-dim/60 bg-sunken px-3 py-2">
+            <dt className="text-xs text-muted">Điểm mù của hồ sơ · {KIND_NAME[c.kind]}</dt>
+            <dd className="m-0 font-semibold text-fg">{OPTION_TEXT[c.kind]}</dd>
+          </div>
+        </dl>
+        {result.correct && result.usedMagnifier && (
+          <p className="m-0 text-xs text-muted">Đã trừ {MAGNIFIER_COST} Hạt Mầm vì dùng kính lúp.</p>
+        )}
+
+        <div className="rounded-lg border border-medal-gold/30 bg-medal-gold/5 px-3 py-2.5">
+          <p className="m-0 mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wide text-medal-gold uppercase">
+            <ScrollText className="size-3.5" aria-hidden /> Bản tin Kiểm toán Mamola
+          </p>
+          <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] leading-relaxed text-fg">
+            {evidence.map((e, i) => (
+              <li key={i} className="flex gap-2">
+                <span aria-hidden className={cx("mt-[7px] size-1.5 shrink-0 rounded-full", i === 0 ? "bg-medal-gold" : "bg-faint")} />
+                <span className={i === 0 ? "font-semibold" : undefined}>{e}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div>
+          <p className="m-0 mb-1 text-xs font-semibold text-fg-2">Thanh tra Mamola nhận xét</p>
+          <p className="m-0 text-[13px] leading-relaxed text-fg-2">{c.investigationNote}</p>
+        </div>
+
+        <Link href={lessonHref("co-ban", lesson.id)} className="inline-flex w-fit items-center gap-1.5 py-1.5 text-[13px] text-fg-2 underline decoration-dotted underline-offset-[3px] hover:text-fg hover:decoration-solid">
+          <BookOpen className="size-3.5 text-game-accent" aria-hidden /> Đọc lại: {lesson.title}
+        </Link>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 border-t border-line px-3 py-3 sm:px-4">
+        <span className="hidden text-xs text-muted sm:block">Nhấn Enter để tiếp tục</span>
+        <Button ref={nextRef} onClick={onNext} className="ml-auto inline-flex items-center gap-2 px-5">
+          {isLast ? "Xem tổng kết" : "Vụ án tiếp theo"} <ArrowRight className="size-4" aria-hidden />
+        </Button>
+      </div>
+    </section>
+  );
+}

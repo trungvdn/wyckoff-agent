@@ -1,9 +1,9 @@
-// Trang Trò chơi (#103): 5 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
-// ở /giai-dau; Bắt Nhịp Sóng Wyckoff chạy ở trình duyệt; ba trò còn lại đang thiết kế (docs/games.md).
-import { ChartCandlestick, Clock, Gauge, LifeBuoy, Search, Trophy, Users, type LucideIcon } from "lucide-react";
+// Trang Trò chơi (#103): 6 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
+// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính chạy ở trình duyệt; ba trò còn lại đang thiết kế (docs/games.md).
+import { ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cx } from "@/components/ui/Card";
-import { CONTESTS_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CONTESTS_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "./GamePreviews";
 
 // Khung hình xem trước dùng chung cho thẻ đang mở và thẻ sắp ra mắt: thấp ở màn rộng để thông tin, nút chơi lên cao.
@@ -38,6 +38,18 @@ const GAMES: Game[] = [
     cta: "Vào chơi",
     meta: [{ icon: Clock, text: "20 giây mỗi lượt" }, { icon: Users, text: "Chơi một mình" }],
     skill: "Đọc biểu đồ nến",
+  },
+  {
+    name: "Thám Tử Báo Cáo Tài Chính",
+    tagline: "Financial Red-Flag Hunter",
+    body: "Soi bảng số liệu 4 quý và biểu đồ của doanh nghiệp bí ẩn, khoanh vùng điểm mù tài chính lớn nhất trong 45 giây.",
+    icon: FileSearch,
+    href: REDFLAG_GAME_HREF,
+    tone: "bg-medal-gold/15 text-medal-gold",
+    preview: "redflag",
+    cta: "Mở hồ sơ",
+    meta: [{ icon: Clock, text: "45 giây mỗi vụ" }, { icon: Users, text: "Chơi một mình" }],
+    skill: "Đọc báo cáo tài chính",
   },
   {
     name: "Thám tử Composite Man",
@@ -86,7 +98,7 @@ export function GamesHub() {
 
       <section aria-labelledby="games-open" className="flex flex-col gap-3">
         <SectionTitle id="games-open" label="Chơi ngay" count={open.length} tone="text-pos" />
-        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2">
+        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2 xl:grid-cols-3">
           {open.map((g) => <OpenCard key={g.name} game={g} />)}
         </ul>
       </section>

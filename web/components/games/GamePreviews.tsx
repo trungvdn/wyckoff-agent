@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "redflag" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -147,10 +147,37 @@ function Discipline() {
   );
 }
 
+/** Thám Tử Báo Cáo Tài Chính: bảng số liệu có một dòng viền vàng, cột lợi nhuận tăng và dòng tiền cắm xuống, kính lúp. */
+function RedFlag() {
+  const rows = [{ y: 18, w: 96 }, { y: 40, w: 84, flag: true }, { y: 62, w: 104 }, { y: 84, w: 76 }];
+  const profit = [14, 22, 34, 48];
+  const cash = [-8, -20, -32, -46];
+  return (
+    <Frame label="Bảng số liệu có dòng bất thường, lợi nhuận tăng nhưng dòng tiền âm">
+      <rect x={14} y={8} width={150} height={102} rx={8} className="fill-raised stroke-line-strong" />
+      {rows.map((r) => (
+        <g key={r.y}>
+          {r.flag && <rect x={18} y={r.y - 4} width={142} height={18} rx={4} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1.2} />}
+          <rect x={24} y={r.y + 2} width={r.w * 0.5} height={6} rx={3} className={r.flag ? "fill-medal-gold" : "fill-fg-2/60"} />
+          <rect x={112} y={r.y + 2} width={40} height={6} rx={3} className={r.flag ? "fill-neg" : "fill-muted/60"} />
+        </g>
+      ))}
+      <line x1={184} x2={306} y1={74} y2={74} className="stroke-line-strong" strokeWidth={1} />
+      {profit.map((v, i) => <rect key={`p${i}`} x={190 + i * 29} y={74 - v} width={10} height={v} rx={1.5} className="fill-pos" />)}
+      {cash.map((v, i) => <rect key={`c${i}`} x={201 + i * 29} y={74} width={10} height={-v} rx={1.5} className="fill-neg" />)}
+      <g className="stroke-medal-gold" strokeWidth={3} fill="none">
+        <circle cx={128} cy={118} r={14} className="fill-sunken/40" />
+        <line x1={138} y1={128} x2={152} y2={142} strokeLinecap="round" />
+      </g>
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
     case "replay": return <Replay />;
+    case "redflag": return <RedFlag />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

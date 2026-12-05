@@ -154,10 +154,10 @@ function niceCeil(v: number): number {
 type Axis = { top: number; bottom: number };
 
 /** Hai trục đặt đường 0 ở cùng độ cao: phần dưới 0 lấy theo trục cần nhiều nhất (tối đa nửa khung). */
-function dualScale(a: number[], b: number[]): { a: Axis; b: Axis } {
+function dualScale(a: number[], b: number[], maxNeg = 0.5): { a: Axis; b: Axis } {
   const topA = niceCeil(Math.max(0, ...a)) || 1;
   const topB = niceCeil(Math.max(0, ...b)) || 1;
-  const frac = Math.min(0.5, Math.max(0, ...a.map((v) => -v / (topA - v)), ...b.map((v) => -v / (topB - v))));
+  const frac = Math.min(maxNeg, Math.max(0, ...a.map((v) => -v / (topA - v)), ...b.map((v) => -v / (topB - v))));
   const bottom = (top: number) => (frac > 0 ? (-top * frac) / (1 - frac) : 0);
   return { a: { top: topA, bottom: bottom(topA) }, b: { top: topB, bottom: bottom(topB) } };
 }
@@ -165,7 +165,7 @@ function dualScale(a: number[], b: number[]): { a: Axis; b: Axis } {
 /** Cột theo trục trái (một hoặc nhiều chuỗi đặt cạnh nhau) và đường có điểm nút theo trục phải, mỗi trục 3 mốc. Hai trục
  *  cùng bắt đầu từ 0 (đường 0 trùng nhau); vị trí đường so với cột không mang ý nghĩa, chỉ đọc hướng đi của từng chuỗi. */
 export function ComboChart<P extends { period: string; label: string }>({
-  points, bar, line, label, height = 180, footer, tooltip, lineUnit = "tỷ đồng", lineTick = fmtTy, dashed = false, negColor = true, lineAxis = "right",
+  points, bar, line, label, height = 180, footer, tooltip, lineUnit = "tỷ đồng", lineTick = fmtTy, dashed = false, negColor = true, lineAxis = "right", maxNeg = 0.5,
   barUnit = "tỷ đồng", barTick = fmtTy,
 }: {
   points: P[];
@@ -185,6 +185,8 @@ export function ComboChart<P extends { period: string; label: string }>({
   negColor?: boolean;
   /** "left": đường cùng đơn vị với cột (tỷ đồng) nên đọc chung trục trái, vị trí đường so với cột có nghĩa; không vẽ trục phải */
   lineAxis?: "left" | "right";
+  /** Phần dưới đường 0 chiếm tối đa chừng này khung (mặc định 0,5); số âm sâu hơn đỉnh dương (trò Thám Tử BCTC) thì nới lên */
+  maxNeg?: number;
   /** Đơn vị trục trái ghi ở chú giải (mặc định tỷ đồng) và cách ghi mốc trục trái (ROE, ROA: `fmtRate`) */
   barUnit?: string;
   barTick?: (v: number) => string;
@@ -195,7 +197,7 @@ export function ComboChart<P extends { period: string; label: string }>({
   const lines = points.map((p) => (line ? line.get(p) : null));
   const barVals = points.flatMap((p) => bars.map((s) => s.get(p) ?? 0));
   const shared = lineAxis === "left";
-  const both = dualScale(shared ? [...barVals, ...lines.map((v) => v ?? 0)] : barVals, lines.map((v) => v ?? 0));
+  const both = dualScale(shared ? [...barVals, ...lines.map((v) => v ?? 0)] : barVals, lines.map((v) => v ?? 0), maxNeg);
   const sc = shared ? { a: both.a, b: both.a } : both;
   const pad = TOP_PAD_PX / 2;
   const yOf = (v: number, ax: Axis) => pad + ((ax.top - v) / (ax.top - ax.bottom)) * height;
