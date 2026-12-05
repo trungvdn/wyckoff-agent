@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL_COOKIE } from "./market";
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
+import type { ReplayRoundResponse } from "./games/replay";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
@@ -501,6 +502,11 @@ export function getChapterQuiz(courseId: string, chapter: number, signal?: Abort
 
 export function submitChapterQuiz(courseId: string, chapter: number, answers: number[]) {
   return request<QuizGraded>(`${base()}/api/courses/${enc(courseId)}/chapters/${chapter}/quiz/attempts`, jsonBody("POST", { answers }));
+}
+
+/** POST /api/games/replay/round (#103, docs/games.md#api): 5 kịch bản biểu đồ thật chưa chơi; `seen` là mã đã chơi. */
+export function getReplayRound(seen: string[]) {
+  return request<ReplayRoundResponse>(`${base()}/api/games/replay/round`, jsonBody("POST", { seen }));
 }
 
 export function getExercises(courseId: string) {

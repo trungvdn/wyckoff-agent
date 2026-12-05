@@ -3,7 +3,7 @@ import { ContestsView } from "@/components/contests/ContestsView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
 import { ApiError, getContests } from "@/lib/api";
 
-export const metadata: Metadata = { title: "Giải đấu" };
+export const metadata: Metadata = { title: "Đấu trí bảng điện" };
 
 /** /giai-dau: giải đang diễn ra, sắp mở và đã qua (#86, docs/contests.md#giao-diện). */
 export default async function ContestsPage() {
