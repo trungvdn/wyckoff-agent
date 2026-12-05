@@ -352,6 +352,8 @@ let schedule = datatable(job: string, at: timespan, weekdays: bool, grace: times
 let runs = customEvents
     | where name == "job_run"
     | extend job = tostring(customDimensions.job), result = tostring(customDimensions.result);
+// Lịch trước lần heartbeat đầu tiên (mới cài drop-in) không tính là trễ
+let first_seen = toscalar(runs | summarize min(timestamp));
 let late = schedule
     | extend d = range(0, 3, 1)
     | mv-expand d to typeof(int)
@@ -359,7 +361,7 @@ let late = schedule
     | where due_vn + grace <= now_vn and (not(weekdays) or dayofweek(due_vn) between (1d .. 5d))
     | summarize due_vn = max(due_vn) by job
     | extend due = due_vn - 7h
-    | where due > ago(26h)
+    | where due > ago(26h) and due > first_seen
     | join kind=leftouter (runs | where result == "success" | summarize last_ok = max(timestamp) by job) on job
     | where isnull(last_ok) or last_ok < due
     | project job, problem = strcat("chưa chạy xong lịch ", format_datetime(due_vn, "HH:mm dd/MM"));
