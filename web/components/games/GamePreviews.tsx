@@ -1,0 +1,158 @@
+// Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
+import type { ReactNode } from "react";
+
+export type PreviewKind = "contest" | "replay" | "detective" | "volume" | "discipline";
+
+// Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
+const W = 730;
+const H = 150;
+const PAD = 205;
+
+// Nến minh họa: [mở, cao, thấp, đóng] theo toạ độ y (nhỏ hơn là giá cao hơn).
+type Candle = [number, number, number, number];
+
+function Candles({ data, x0, step, hidden = false }: { data: Candle[]; x0: number; step: number; hidden?: boolean }) {
+  return (
+    <g opacity={hidden ? 0.35 : 1}>
+      {data.map(([o, h, l, c], i) => {
+        const x = x0 + i * step;
+        const up = c <= o;
+        const cls = up ? "fill-pos stroke-pos" : "fill-neg stroke-neg";
+        return (
+          <g key={i} className={cls}>
+            <line x1={x} x2={x} y1={h} y2={l} strokeWidth={1.4} />
+            <rect x={x - 3.5} width={7} y={Math.min(o, c)} height={Math.max(Math.abs(o - c), 2)} rx={1} strokeWidth={0} />
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+function Frame({ children, label }: { children: ReactNode; label: string }) {
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} preserveAspectRatio="xMidYMid slice" className="block h-full w-full">
+      <defs>
+        <pattern id="gp-grid" x={PAD} width="32" height="30" patternUnits="userSpaceOnUse">
+          <path d="M32 0H0V30" className="fill-none stroke-grid" strokeWidth="1" />
+        </pattern>
+      </defs>
+      <rect width={W} height={H} className="fill-sunken" />
+      <rect width={W} height={H} fill="url(#gp-grid)" />
+      <g transform={`translate(${PAD} 0)`}>{children}</g>
+    </svg>
+  );
+}
+
+const ACCUM: Candle[] = [
+  [40, 34, 56, 52], [52, 46, 78, 74], [74, 66, 104, 98], [98, 90, 118, 112], [112, 82, 120, 90],
+  [90, 78, 108, 102], [102, 92, 116, 98], [98, 90, 112, 108], [108, 96, 128, 118], [118, 100, 124, 104],
+  [104, 84, 110, 90], [90, 70, 94, 74], [74, 56, 80, 60], [60, 44, 66, 48],
+];
+
+function Contest() {
+  const rows = [
+    { y: 28, w: 150, rank: "1", tone: "fill-medal-gold" },
+    { y: 62, w: 118, rank: "2", tone: "fill-medal-silver" },
+    { y: 96, w: 92, rank: "3", tone: "fill-medal-bronze" },
+  ];
+  return (
+    <Frame label="Bảng xếp hạng giải đấu">
+      {rows.map((r) => (
+        <g key={r.rank}>
+          <circle cx={36} cy={r.y + 12} r={11} className={r.tone} />
+          <text x={36} y={r.y + 16.5} textAnchor="middle" className="fill-on-pos text-[12px] font-bold">{r.rank}</text>
+          <rect x={58} y={r.y} width={r.w} height={24} rx={6} className="fill-raised" />
+          <rect x={58} y={r.y} width={r.w} height={24} rx={6} className="fill-pos/20" />
+          <rect x={68} y={r.y + 9} width={r.w * 0.45} height={6} rx={3} className="fill-fg-2/70" />
+        </g>
+      ))}
+      <path d="M232 118 L252 98 L270 106 L296 66" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx={296} cy={66} r={4.5} className="fill-pos" />
+      <text x={232} y={136} className="fill-muted text-[10px]">ROI</text>
+    </Frame>
+  );
+}
+
+function Replay() {
+  return (
+    <Frame label="Biểu đồ nến bị che phần sau, ba nút Mua, Đứng ngoài, Bán">
+      <Candles data={ACCUM.slice(0, 9)} x0={20} step={17} />
+      <Candles data={ACCUM.slice(9)} x0={173} step={17} hidden />
+      <line x1={165} x2={165} y1={10} y2={104} className="stroke-event" strokeWidth={1.5} strokeDasharray="4 4" />
+      <rect x={212} y={36} width={34} height={34} rx={8} className="fill-raised stroke-line-strong" />
+      <text x={229} y={59} textAnchor="middle" className="fill-event text-[20px] font-bold">?</text>
+      {[
+        { x: 20, t: "Mua", c: "fill-pos/25 stroke-pos text-pos" },
+        { x: 112, t: "Đứng ngoài", c: "fill-raised stroke-line-strong text-fg-2" },
+        { x: 236, t: "Bán", c: "fill-neg/25 stroke-neg text-neg" },
+      ].map((b) => (
+        <g key={b.t} className={b.c}>
+          <rect x={b.x} y={114} width={b.t === "Đứng ngoài" ? 92 : 64} height={26} rx={8} strokeWidth={1} />
+          <text x={b.x + (b.t === "Đứng ngoài" ? 46 : 32)} y={131} textAnchor="middle" className="fill-current stroke-none text-[11px] font-semibold">{b.t}</text>
+        </g>
+      ))}
+    </Frame>
+  );
+}
+
+function Detective() {
+  const tags = [
+    { x: 20, y: 120, t: "SC" },
+    { x: 80, y: 28, t: "AR" },
+    { x: 130, y: 112, t: "ST" },
+    { x: 214, y: 134, t: "Spring" },
+  ];
+  const wk: Candle[] = [
+    [40, 30, 60, 56], [56, 50, 96, 92], [92, 82, 124, 118], [118, 52, 124, 60], [60, 54, 96, 90],
+    [90, 84, 112, 106], [106, 94, 120, 116], [114, 100, 124, 120], [120, 106, 128, 112], [112, 100, 130, 124],
+    [124, 98, 130, 102], [102, 74, 108, 80], [80, 54, 86, 60],
+  ];
+  return (
+    <Frame label="Biểu đồ có các nhãn SC, AR, ST, Spring cần đánh dấu">
+      <Candles data={wk} x0={22} step={22} />
+      {tags.map((t) => (
+        <g key={t.t}>
+          <rect x={t.x - 4} y={t.y - 13} width={t.t.length * 7 + 12} height={18} rx={9} className="fill-event-soft stroke-event" strokeWidth={1} />
+          <text x={t.x + 2} y={t.y} className="fill-event text-[10px] font-bold">{t.t}</text>
+        </g>
+      ))}
+    </Frame>
+  );
+}
+
+function Volume() {
+  const vols = [30, 44, 38, 62, 90, 54, 36, 28, 46, 70, 52, 34, 40, 58, 24];
+  return (
+    <Frame label="Chỉ có cột khối lượng, giá bị che">
+      {vols.map((v, i) => (
+        <rect key={i} x={16 + i * 19.5} y={130 - v} width={12} height={v} rx={2} className={i === 4 ? "fill-event" : "fill-vol"} />
+      ))}
+      <rect x={16} y={14} width={290} height={52} rx={8} className="fill-raised/80 stroke-line-strong" strokeDasharray="5 4" />
+      <text x={161} y={46} textAnchor="middle" className="fill-muted text-[12px] font-medium">Giá bị che · Cung hay cầu?</text>
+    </Frame>
+  );
+}
+
+function Discipline() {
+  return (
+    <Frame label="Đường giá với mức chốt lãi và cắt lỗ tự đặt">
+      <line x1={14} x2={306} y1={34} y2={34} className="stroke-pos" strokeWidth={1.4} strokeDasharray="6 4" />
+      <line x1={14} x2={306} y1={118} y2={118} className="stroke-neg" strokeWidth={1.4} strokeDasharray="6 4" />
+      <text x={16} y={28} className="fill-pos text-[10px] font-semibold">Chốt lãi</text>
+      <text x={16} y={132} className="fill-neg text-[10px] font-semibold">Cắt lỗ</text>
+      <path d="M20 84 L60 70 L92 92 L128 60 L158 78 L194 52 L224 70 L262 40" className="fill-none stroke-fg-2" strokeWidth={2.2} strokeLinejoin="round" strokeLinecap="round" />
+      <circle cx={262} cy={40} r={5} className="fill-pos" />
+    </Frame>
+  );
+}
+
+export function GamePreview({ kind }: { kind: PreviewKind }) {
+  switch (kind) {
+    case "contest": return <Contest />;
+    case "replay": return <Replay />;
+    case "detective": return <Detective />;
+    case "volume": return <Volume />;
+    case "discipline": return <Discipline />;
+  }
+}

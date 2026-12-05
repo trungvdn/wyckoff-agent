@@ -51,7 +51,7 @@ export function ReplayActions({ choice, locked, replaying, onChoose }: {
     <p className="m-0 text-center text-[13px] text-fg-2">
       Đáp án theo giá <span className="font-semibold text-fg">15 phiên sau</span> so với phiên 35
     </p>
-    <div role="group" aria-label="Chọn hành động (phím 1, 2, 3)" className="grid grid-cols-3 gap-2 sm:gap-3">
+    <div role="group" aria-label="Chọn hành động (phím 1, 2, 3)" className="grid grid-cols-3 gap-2 sm:gap-3 lg:grid-cols-1 lg:gap-2">
       {ACTIONS.map((a) => {
         const picked = choice === a.action;
         const Icon = a.icon;
@@ -67,7 +67,7 @@ export function ReplayActions({ choice, locked, replaying, onChoose }: {
             className={cx(
               "group relative flex min-h-[76px] cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border border-line-strong bg-raised px-2 py-3 text-center",
               "transition-[transform,box-shadow,border-color,background-color,opacity] duration-150 ease-out",
-              "sm:min-h-[84px] sm:flex-row sm:justify-start sm:gap-3 sm:px-4 sm:text-left",
+              "sm:min-h-[84px] lg:min-h-[68px] sm:flex-row sm:justify-start sm:gap-3 sm:px-4 sm:text-left",
               "hover:enabled:-translate-y-0.5 active:enabled:translate-y-0 active:enabled:scale-[0.98] disabled:cursor-default",
               !locked && a.tone,
               picked && cx(a.selected, "animate-game-lock"),

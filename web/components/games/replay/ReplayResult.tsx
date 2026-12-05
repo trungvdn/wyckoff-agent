@@ -48,7 +48,7 @@ export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
       aria-live="polite"
       aria-label={`Kết quả ván: ${title}`}
       className={cx(
-        "relative overflow-hidden rounded-xl border bg-surface",
+        "relative overflow-hidden rounded-xl border bg-surface lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain",
         result.correct ? "animate-game-rise border-pos-dim" : "animate-game-nudge border-neg-dim",
       )}
     >
@@ -70,7 +70,7 @@ export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
         </div>
       </div>
 
-      <div className="relative grid gap-4 px-4 py-4 sm:px-5 md:grid-cols-[1.35fr_1fr]">
+      <div className="relative grid gap-4 px-4 py-4 sm:px-5 md:grid-cols-[1.35fr_1fr] lg:grid-cols-1">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md border border-event-dim bg-event-soft px-2 py-0.5 text-xs font-bold text-event">{s.patternName}</span>
@@ -115,7 +115,7 @@ export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
         </div>
       </div>
 
-      <div className="relative flex items-center justify-between gap-3 border-t border-line px-4 py-3 sm:px-5">
+      <div className="relative flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3 sm:px-5 lg:sticky lg:bottom-0">
         <span className="hidden text-xs text-muted sm:block">Nhấn Enter để tiếp tục</span>
         <Button autoFocus onClick={onNext} className="ml-auto inline-flex items-center gap-2 px-5">
           {isLast ? "Xem tổng kết" : "Ván tiếp theo"} <ArrowRight className="size-4" aria-hidden />
