@@ -3,7 +3,7 @@
 // giải đấu vàng huy chương, Hành trình tím, Tài khoản lục lam; lệnh đặt, hủy, hết hạn xám.
 import {
   Activity, ArrowLeftRight, CalendarClock, CircleCheck, CircleX, Clock, CreditCard, Flag, Gift, Inbox, PencilLine,
-  Send, ShieldAlert, ShieldCheck, TriangleAlert, Trophy, User, UserCheck, type LucideIcon,
+  Send, ShieldAlert, ShieldCheck, TriangleAlert, Trophy, User, UserCheck, UserMinus, UserPlus, type LucideIcon,
 } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 
@@ -40,6 +40,13 @@ const LOOKS: Record<string, Look> = {
   margin_call: { icon: ShieldAlert, tone: "neg", severity: "high" },
   ranked: { icon: Trophy, tone: "gold" },
   sessions_warning: { icon: CalendarClock, tone: "warn", severity: "warn" },
+  // Giải nhóm (#102 bước 4)
+  league_ranked: { icon: Trophy, tone: "gold" },
+  league_ended: { icon: Flag, tone: "gold" },
+  league_joined: { icon: UserPlus, tone: "gold" },
+  league_rules: { icon: PencilLine, tone: "warn", severity: "warn" },
+  league_kicked: { icon: UserMinus, tone: "muted" },
+  league_canceled: { icon: CircleX, tone: "muted" },
   stage_done: { icon: Flag, tone: "journey" },
   chest: { icon: Gift, tone: "journey" },
   activated: { icon: UserCheck, tone: "account" },

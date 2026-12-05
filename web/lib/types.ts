@@ -2537,6 +2537,29 @@ export interface LeagueBoardRow {
   badges: string[];
 }
 
+/** Tin của bảng tin giải nhóm (#102 bước 4): sinh từ sự kiện, không có mã, giá, khối lượng. */
+export interface LeagueFeedItem {
+  /** Khóa ổn định của tin, gửi kèm khi thả cảm xúc */
+  key: string;
+  kind: "join" | "fill" | "rank" | "badge";
+  /** Thời điểm (ISO, giờ Việt Nam) */
+  at: string;
+  nickname: string;
+  /** Tin về chính mình */
+  you: boolean;
+  text: string;
+  reactions: Record<string, { count: number; mine: boolean }>;
+  /** Câu chọn sẵn của thành viên, cũ trước */
+  replies: { nickname: string; text: string; kind: string; you: boolean }[];
+}
+
+export interface LeagueFeed {
+  items: LeagueFeedItem[];
+  /** Mã cảm xúc -> nhãn */
+  reactions: Record<string, string>;
+  phrases: { kind: string; text: string }[];
+}
+
 export interface LeagueBoard {
   /** Phiên của bảng (ISO); null khi chưa xếp phiên nào */
   day: string | null;
@@ -3120,7 +3143,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, margin_call; contest: ranked, sessions_warning; journey: stage_done, chest; account: activated,
+   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

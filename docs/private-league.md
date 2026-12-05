@@ -190,8 +190,9 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 | `POST /api/leagues/{mã}/rules` | Đồng ý luật mới sau khi chủ giải sửa |
 | `POST /api/leagues/{mã}/leave` | Rời giải (không phải chủ giải), `{confirm: true}` |
 | `GET /api/leagues/{mã}/board` | Bảng phiên mới nhất: biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu |
-| `GET /api/leagues/{mã}/feed`, `/summary` | Thành viên (bước 4, 5) |
-| `POST /api/leagues/{mã}/feed/{id}/react` | Thả cảm xúc, câu chọn sẵn |
+| `GET /api/leagues/{mã}/feed` | Bảng tin: 50 tin mới nhất, cảm xúc, câu chọn sẵn của từng tin (bước 4) |
+| `POST /api/leagues/{mã}/feed/react` | `{key, kind}`: bật, tắt cảm xúc hoặc chọn, bỏ câu chọn sẵn; trả tin sau khi đổi; 120 lần một giờ |
+| `GET /api/leagues/{mã}/summary` | Tổng kết giải (bước 5) |
 | `PUT /api/leagues/{mã}/me` | Bật, tắt cho nhóm xem danh mục sau giải |
 
 Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành viên trước, giải không phải của mình trả 404 (không lộ giải tồn tại).
@@ -203,7 +204,7 @@ Route ở `wyckoff/web/league_routes.py`; mọi truy vấn kiểm tra thành vi�
 | 1 | Migration `contests` (cột `kind`, `owner_key`, `invite_code`, `format`, `description`, `settings`), `LeagueStore`; giới hạn tỷ trọng một mã ở OMS (#86 còn nợ). Xong 05/12/2026, xem [Đã làm bước 1](#đã-làm-bước-1) |
 | 2 | Xếp hạng giải nhóm trong `scripts/contest.py rank`: ROI, MDD, Mamola Score, huy hiệu; test tất định và tính lại. Xong 05/12/2026, xem [Đã làm bước 2](#đã-làm-bước-2) |
 | 3 | API, trang danh sách, tạo giải, sảnh chờ, trang mời. Xong 05/12/2026, xem [Đã làm bước 3](#đã-làm-bước-3) |
-| 4 | Trang giải: bảng xếp hạng, bảng tin, cảm xúc; thông báo #101 |
+| 4 | Trang giải: bảng xếp hạng, bảng tin, cảm xúc; thông báo #101. Xong 05/12/2026, xem [Đã làm bước 4](#đã-làm-bước-4) |
 | 5 | Tổng kết giải, thẻ chia sẻ, công khai danh mục sau giải |
 | 6 (giai đoạn 2) | Giải công khai có kiểm duyệt, hạng tạm tính trong phiên |
 
@@ -246,6 +247,16 @@ Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
 - **Giao diện:** hàng tab con Giải tháng / Giải nhóm (`web/components/contests/ContestTabs.tsx`); `/giai-dau/nhom` (tạo giải, nhập mã mời, giải của bạn, đã kết thúc), `/giai-dau/nhom/tao` (form 4 khối, hỏi biệt danh nếu chưa có), `/giai-dau/nhom/<mã>` (sảnh chờ đếm ngược tới 09:00 phiên đầu, bảng xếp hạng, thành viên Sẵn sàng / Chờ đồng ý luật, hộp Mời bạn với Chép mã, Chép link, Tạo mã mới, luật giải; chủ giải Sửa luật trước phiên đầu, mời ra, Hủy giải, Kết thúc sớm; thành viên Rời giải; các thao tác này hỏi xác nhận), `/giai-dau/vao/<mã mời>` (trang mời: luật, đặt biệt danh, đồng ý luật, vào giải). Component ở `web/components/leagues/`. Thông báo đầu trang riêng cho giải nhóm.
 - Chưa có: thẻ mời PNG (bước 5 cùng thẻ chia sẻ), bảng tin, cảm xúc, thông báo xếp hạng (bước 4).
 - Test: `tests/test_league_api.py` (5 test).
+
+## Đã làm bước 4
+
+Ngày 05/12/2026, cùng nhánh `feat/102-giai-nhom`.
+
+- **Bảng tin** (`wyckoff/league_feed.py`, `LeagueFeed`): không có bảng tin riêng, tin sinh tất định mỗi lần đọc từ `contest_entries` (vào giải), `paper_fills` (khớp N lệnh mua / bán, gộp theo tài khoản, phiên, chiều), `contest_standings` (lên hạng so với phiên xếp trước, huy hiệu mới trừ Composite Man). Khóa tin dùng mã tài khoản giải, không dùng tài khoản đăng nhập; câu chữ không có mã, giá, khối lượng, số tiền. Chỉ thành viên đang ở giải đọc được; tin và cảm xúc của người đã rời, bị mời ra không hiện. Tối đa 50 tin mới nhất.
+- **Cảm xúc, câu chọn sẵn:** bảng `league_reactions` (migration `contests` bước 8: giải, khóa tin, người, loại). Bốn cảm xúc (vỗ tay, lửa, cười, ngạc nhiên) bật tắt từng loại; sáu câu chọn sẵn mỗi người một câu cho mỗi tin, chọn câu khác thì thay, bấm lại thì bỏ. Loại lạ trả 422, tin không có trả 404.
+- **Thông báo #101** (`wyckoff/league_notices.py`, nhóm Giải đấu, link tới trang giải): `league_ranked` sau phiên xếp mới nhất (hạng, điểm với thể thức Wyckoff & Kỷ luật, ROI), `league_ended` khi đóng giải, cả hai do `scripts/contest.py rank`, `close`; `league_joined` (chủ giải, có người vào), `league_rules` (thành viên khác, chủ giải đổi luật), `league_kicked`, `league_canceled` ghi trong cùng giao dịch với thao tác của `LeagueStore` ([chi tiết](notifications.md#giải-nhóm)).
+- **Giao diện:** thẻ Bảng tin (`web/components/leagues/LeagueFeedCard.tsx`: tải lại mỗi 30 giây khi tab đang mở, nút cảm xúc có số người, nút Câu chọn sẵn mở hàng câu), thẻ Vị trí của bạn (hạng, điểm, ba phần, ROI), giải thích điểm ở tiêu đề bảng xếp hạng. Dưới 1024px trang giải chia ba tab: Bảng xếp hạng, Bảng tin, Luật và thành viên. Chuông có icon cho các loại tin giải nhóm.
+- Test: `tests/test_league_feed.py` (4 test), `tests/test_league_api.py` thêm 1 test.
 
 ## Quyết định
 

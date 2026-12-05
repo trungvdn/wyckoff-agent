@@ -146,3 +146,23 @@ def test_roi_giai_huy_giai_va_bang(tmp_path, db_url):
     assert c.get("/api/leagues").json()["leagues"][0]["status"] == "canceled"
     assert minh.get("/api/paper/accounts").json()["accounts"] == []
     assert minh.get(f"/api/leagues/invite/{invite}").status_code == 404
+
+
+def test_bang_tin_va_cam_xuc_qua_api(tmp_path, db_url):
+    c, mailer = client(tmp_path, db_url)
+    lg = create(c)
+    code, invite = lg["code"], lg["invite_code"]
+    minh = other(c, mailer, "minh@vidu.vn", "Minh_B")
+    minh.post(f"/api/leagues/invite/{invite}/join", json={"accept_rules": True, "rules_version": 1})
+    feed = minh.get(f"/api/leagues/{code}/feed").json()
+    assert [x["text"] for x in feed["items"]] == ["Minh_B vừa vào giải", "Lan_A vừa vào giải"]
+    assert set(feed["reactions"]) == {"clap", "fire", "laugh", "wow"}
+    key = feed["items"][1]["key"]
+    item = minh.post(f"/api/leagues/{code}/feed/react", json={"key": key, "kind": "p1"}).json()
+    assert item["replies"] == [{"nickname": "Minh_B", "text": "Chúc mừng!", "kind": "p1", "you": True}]
+    assert minh.post(f"/api/leagues/{code}/feed/react", json={"key": "join:0", "kind": "clap"}).status_code == 404
+    assert minh.post(f"/api/leagues/{code}/feed/react", json={"key": key, "kind": "xx"}).status_code == 422
+    ha = other(c, mailer, "ha@vidu.vn", "Ha_C")
+    assert ha.get(f"/api/leagues/{code}/feed").status_code == 404
+    notes = c.get("/api/notifications?category=contest").json()
+    assert notes["items"][0]["kind"] == "league_joined" and notes["items"][0]["body"] == "Minh_B vừa vào Nhóm Wyckoff"

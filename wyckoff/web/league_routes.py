@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
 from wyckoff.contests import ContestError
+from wyckoff.league_feed import FeedItemNotFound, LeagueFeed
 from wyckoff.leagues import (CAPITALS, DESC_MAX, DURATIONS, MEMBERS, NAME_LEN, START_WITHIN_DAYS, WEIGHTS,
                              LeagueNotFound, LeagueStore, NotOwner, first_open_session)
 from wyckoff.paper.calendar import TZ, is_trading_day
@@ -55,6 +56,11 @@ class ConfirmBody(BaseModel):
     confirm: Literal[True]
 
 
+class ReactBody(BaseModel):
+    key: str = Field(min_length=1, max_length=80)
+    kind: str = Field(min_length=1, max_length=10)
+
+
 class KickBody(BaseModel):
     confirm: Literal[True]
     nickname: str = Field(min_length=1, max_length=40)
@@ -63,6 +69,7 @@ class KickBody(BaseModel):
 def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_user: Callable[[], str],
                   throttle: Callable[[str, int, int, str], None]) -> APIRouter:
     r = APIRouter()
+    feed = LeagueFeed(store)
 
     def run(fn: Callable[[], Any], status: int = 422) -> Any:
         """Lỗi của store -> HTTP: không thấy giải 404, không phải chủ giải 403, còn lại `status`."""
@@ -169,5 +176,19 @@ def league_router(*, store: LeagueStore, clock: Callable[[], datetime], current_
     @r.get("/api/leagues/{code}/board")
     def league_board(code: str) -> dict[str, Any]:
         return run(lambda: store.board(code, current_user()))
+
+    # Bảng tin (#102 bước 4): tin sinh từ sự kiện, không có chữ tự do; cảm xúc và câu chọn sẵn
+    @r.get("/api/leagues/{code}/feed")
+    def league_feed(code: str) -> dict[str, Any]:
+        return run(lambda: feed.feed(code, current_user()))
+
+    @r.post("/api/leagues/{code}/feed/react")
+    def league_react(code: str, body: ReactBody) -> dict[str, Any]:
+        user = current_user()
+        throttle(f"league-react:{user}", 120, 3600, "Thả cảm xúc quá nhanh, thử lại sau.")
+        try:
+            return run(lambda: feed.react(code, user, body.key, body.kind, clock()))
+        except FeedItemNotFound:
+            raise HTTPException(404, "Tin không còn trên bảng tin.") from None
 
     return r

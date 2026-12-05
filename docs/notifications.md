@@ -62,6 +62,21 @@ Bảng `user_notifications` (`wyckoff/notifications.py`, phần migration `notif
 
 Số phiên có lệnh khớp đếm theo ngày: nhiều lệnh khớp trong một phiên chỉ tính một phiên.
 
+## Giải nhóm
+
+`wyckoff/league_notices.py` (#102), cùng nhóm Giải đấu, link tới `/giai-dau/nhom/<mã>`. Câu chữ chỉ có biệt danh, tên giải, hạng, điểm, ROI; không mã, lệnh, số tiền.
+
+| Khóa | Loại | Ai nhận, khi nào |
+|---|---|---|
+| `league:<id>:rank:<phiên>` | `league_ranked` Kết quả phiên giải nhóm | Thành viên đang ở giải, sau `scripts/contest.py rank` (xếp bù nhiều phiên thì chỉ phiên cuối): hạng, điểm (thể thức Wyckoff & Kỷ luật), ROI |
+| `league:<id>:end` | `league_ended` Giải nhóm kết thúc | Thành viên đang ở giải, sau `scripts/contest.py close`: hạng chung cuộc |
+| `league:<id>:join:<tài khoản>:<lúc vào>` | `league_joined` | Chủ giải, khi có người vào |
+| `league:<id>:rules:<phiên bản>` | `league_rules` | Thành viên khác, khi chủ giải đổi luật (cần đồng ý lại) |
+| `league:<id>:kicked` | `league_kicked` | Người bị mời ra |
+| `league:<id>:canceled` | `league_canceled` | Thành viên khác, khi chủ giải hủy giải |
+
+Bốn loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
+
 ## Quy tắc và rủi ro
 
 `wyckoff/paper/notices.py` (`rule_met`, `margin_call`), chỉ tài khoản Tập luyện.

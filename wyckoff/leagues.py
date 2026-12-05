@@ -9,7 +9,7 @@
 - Bước 2: xếp hạng sau phiên (`rank`): ROI, sụt giảm lớn nhất như giải tháng (`ContestStore.compute`), Mamola Score
   (thể thức `score`), huy hiệu; mỗi phiên một bản trong `contest_standings`, không sửa bản cũ. Điểm Kỷ luật dựa trên
   lần quy tắc bán của chính người chơi đạt (`league_rule_hits`), chấm theo chuỗi giá tới phiên đó, không look-ahead.
-- API, giao diện ở bước 3.
+- Bước 3: API, giao diện. Bước 4: bảng tin, cảm xúc (`wyckoff/league_feed.py`), thông báo (`wyckoff/league_notices.py`).
 """
 from __future__ import annotations
 
@@ -22,6 +22,8 @@ from typing import Any, Callable, Iterable
 
 from wyckoff.contests import (C_COLS, LEAGUE, Contest, ContestConfig, ContestError, ContestStore, NotReady, Row,
                               _contest, _iso, _plain, order_rows, session_days, sessions_between, top_pct)
+from wyckoff import notifications as nt
+from wyckoff.league_notices import notify
 from wyckoff.paper.quotes import CloseSource
 from wyckoff.paper.calendar import TZ, add_trading_days, is_trading_day, next_trading_day, previous_trading_day
 
@@ -432,6 +434,7 @@ class LeagueStore:
         cũ), người đã rời thì mở lại tài khoản."""
         papers = self.contests.papers.for_user(user)
         acc = papers.open_contest_account(lg.id, lg.capital, now)
+        nt.ensure(self.contests.db)
         with self.contests._connect(write=True) as c:
             c.lock(f"league:{lg.id}")
             if check:
@@ -442,6 +445,10 @@ class LeagueStore:
                       "VALUES (?, ?, ?, ?, ?) ON CONFLICT (contest_id, user_key) DO UPDATE SET left_at = NULL, "
                       "rules_version = EXCLUDED.rules_version", (lg.id, user, acc.id, _iso(now), version))
             c.execute("UPDATE paper_accounts SET closed_at = NULL WHERE id = ?", (acc.id,))
+            if lg.owner_key and user != lg.owner_key:
+                nick = self.contests.displays([user]).get(user, "Nhà đầu tư")
+                notify(c, [lg.owner_key], "league_joined", "Có người vào giải nhóm", f"{nick} vừa vào {lg.name}",
+                       key=f"league:{lg.id}:join:{acc.id}:{_iso(now)}", code=lg.code, name=lg.name, at=now)
 
     def update(self, code: str, owner: str, now: datetime, **changes: Any) -> Contest:
         """Chủ giải sửa tên, mô tả, luật trước phiên đầu. Luật đổi thì `version` tăng: thành viên khác đồng ý lại (bước
@@ -471,6 +478,7 @@ class LeagueStore:
         st2 = replace(st, duration=new["duration"], sessions=DURATIONS[new["duration"]], format=new["fmt"],
                       max_weight_pct=new["max_weight_pct"], late_join=new["late_join"], max_members=new["max_members"],
                       version=st.version + (1 if rules else 0))
+        nt.ensure(self.contests.db)
         with self.contests._connect(write=True) as c:
             c.execute("UPDATE contests SET name = ?, description = ?, start_day = ?, end_day = ?, capital = ?, format = ?, "
                       "settings = ? WHERE id = ?", (new["name"], new["description"], start_day.isoformat(),
@@ -481,6 +489,9 @@ class LeagueStore:
             if rules:
                 c.execute("UPDATE contest_entries SET rules_version = ? WHERE contest_id = ? AND user_key = ?",
                           (st2.version, lg.id, owner))
+                notify(c, [u for u in self._members(lg) if u != owner], "league_rules", "Luật giải nhóm đã đổi",
+                       f"Chủ giải đã đổi luật {new['name']}: mở trang giải để đọc và đồng ý trước phiên đầu",
+                       key=f"league:{lg.id}:rules:{st2.version}", code=lg.code, name=new["name"], at=now)
         got = self._by("code", code)
         assert got is not None
         return got
@@ -569,7 +580,14 @@ class LeagueStore:
             raise ContestError("Không có thành viên này trong giải.")
         if target == owner:
             raise ContestError("Chủ giải không tự mời mình ra.")
-        return self._set_left(lg, target, now, KICKED)
+        done = self._set_left(lg, target, now, KICKED)
+        if done:
+            nt.ensure(self.contests.db)
+            with self.contests._connect(write=True) as c:
+                notify(c, [target], "league_kicked", "Bạn đã rời giải nhóm",
+                       f"Chủ giải đã mời bạn ra khỏi {lg.name}; tài khoản giải còn xem được ở Đầu tư giả lập",
+                       key=f"league:{lg.id}:kicked", code=lg.code, name=lg.name, at=now)
+        return done
 
     def cancel(self, code: str, owner: str, now: datetime) -> None:
         """Hủy giải trước phiên đầu (route cần `{confirm: true}`): tài khoản giải đóng, không còn trên danh sách giải."""
@@ -578,7 +596,11 @@ class LeagueStore:
             raise ContestError("Giải đã bắt đầu; hãy dùng Kết thúc sớm.")
         self.contests.papers.close_contest(lg.id, now)
         before = previous_trading_day(lg.start_day, self.holidays)
+        nt.ensure(self.contests.db)
         with self.contests._connect(write=True) as c:
+            notify(c, [u for u in self._members(lg) if u != owner], "league_canceled", "Giải nhóm đã hủy",
+                   f"Chủ giải đã hủy {lg.name} trước phiên đầu", key=f"league:{lg.id}:canceled", code=lg.code,
+                   name=lg.name, at=now)
             c.execute("UPDATE contests SET closed_at = ?, end_day = ?, invite_code = NULL WHERE id = ?",
                       (_iso(now), before.isoformat(), lg.id))
 

@@ -134,7 +134,11 @@ def rank_leagues(store, settings, closes, synced: date, now: datetime, code: str
     from wyckoff.paper.calendar import is_trading_day
     from wyckoff.web.store import AnalysisStore, load_app_config
 
+    from wyckoff.league_notices import ranked as league_ranked
+    from wyckoff.notifications import NotificationStore
+
     leagues = LeagueStore(store)
+    notes = NotificationStore(store.db)
     targets = [lg for lg in leagues.due(now) if code is None or lg.code == code]
     if not targets:
         if code:
@@ -147,6 +151,7 @@ def rank_leagues(store, settings, closes, synced: date, now: datetime, code: str
         last = min(d for d in (through, synced, lg.end_day, now.date()) if d is not None)
         done = set(store.ranked_days(lg.code))
         days = [d for d in _days(lg.start_day, last) if is_trading_day(d, store.holidays) and d not in done]
+        newest = None
         for d in days:
             try:
                 table, _ = leagues.rank(lg.code, d, closes, now, synced_through=synced, load_bars=tester.load_bars,
@@ -161,15 +166,22 @@ def rank_leagues(store, settings, closes, synced: date, now: datetime, code: str
                   + (" (thử, không ghi)" if dry_run else ""))
             if dry_run:
                 break
+            newest = d
+        if newest is not None:     # chỉ phiên mới nhất vừa xếp, như giải tháng
+            print(f"Giải nhóm {lg.code}: {league_ranked(leagues, notes, lg.code, newest, now)} thông báo "
+                  f"phiên {newest:%d/%m/%Y}")
     return 0
 
 
 def close_leagues(store, now: datetime, code: str | None, dry_run: bool) -> int:
     """Đóng giải nhóm (#102) đã xếp hạng phiên cuối."""
     from wyckoff.contests import ContestError, NotReady
+    from wyckoff.league_notices import ended
     from wyckoff.leagues import LeagueStore
+    from wyckoff.notifications import NotificationStore
 
     leagues = LeagueStore(store)
+    notes = NotificationStore(store.db)
     status = 0
     for lg in leagues.due(now):
         if (code and lg.code != code) or now.date() < lg.end_day:
@@ -181,6 +193,8 @@ def close_leagues(store, now: datetime, code: str | None, dry_run: bool) -> int:
             status = 1
             continue
         print(f"Giải nhóm {lg.code}: {'sẽ đóng (thử, không ghi)' if dry_run else 'đã đóng'}, {expired} lệnh chờ hết hạn")
+        if not dry_run:
+            print(f"Giải nhóm {lg.code}: {ended(leagues, notes, lg.code, now)} thông báo kết thúc")
     return status
 
 

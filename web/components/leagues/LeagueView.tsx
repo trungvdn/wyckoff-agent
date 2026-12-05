@@ -16,7 +16,9 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { acceptLeagueRules, cancelLeague, endLeague, kickLeagueMember, leaveLeague, newLeagueCode } from "@/lib/api";
 import { fmtCountdown, fmtDate, fmtDec2, fmtInt, fmtPct2 } from "@/lib/format";
 import { LEAGUES_HREF, NARROW_FRAME, PAPER_HREF, leagueInviteHref, paperHref } from "@/lib/market";
-import type { LeagueBoard, LeagueDetail, LeagueOptions } from "@/lib/types";
+import type { LeagueBoard, LeagueDetail, LeagueFeed, LeagueOptions } from "@/lib/types";
+import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
+import { LeagueFeedCard } from "./LeagueFeedCard";
 import { LeagueForm } from "./LeagueForm";
 import { FORMAT_LABEL, LeagueRules, LeagueStatusPill, VIRTUAL_NOTE, progressText } from "./leagueUi";
 
@@ -192,8 +194,29 @@ function Board({ lg, board }: { lg: LeagueDetail; board: LeagueBoard | null }) {
   );
 }
 
-export function LeagueView({ data, board, options, nickname }: {
-  data: LeagueDetail; board: LeagueBoard | null; options: LeagueOptions; nickname: string | null;
+type Panel = "bang" | "tin" | "thong-tin";
+
+/** Dòng "Vị trí của bạn" dưới tiêu đề: hạng, điểm và ba phần của Mamola Score, ROI. */
+function MyPlace({ board }: { board: LeagueBoard | null }) {
+  const me = board?.rows.find((r) => r.you);
+  if (!board || !me) return null;
+  const n = board.rows.length;
+  return (
+    <p className="m-0 text-sm text-fg-2">
+      Vị trí của bạn: <span className="font-semibold text-fg">hạng {fmtInt(me.rank)}/{fmtInt(n)}</span>
+      {me.score != null && <> · <span className="font-mono font-semibold text-fg tabular-nums">{fmtDec2(me.score)}</span> điểm</>}
+      {" "}· ROI <span className={cx("font-mono tabular-nums", roiTone(me.roi_pct))}>{fmtPct2(me.roi_pct)}</span>
+      {me.score_parts && (
+        <span className="block text-[13px] text-muted">
+          Hiệu suất {fmtDec2(me.score_parts.return)}/50 · Rủi ro {fmtDec2(me.score_parts.risk)}/30 · Kỷ luật {fmtDec2(me.score_parts.discipline)}/20
+        </span>
+      )}
+    </p>
+  );
+}
+
+export function LeagueView({ data, board, feed, options, nickname }: {
+  data: LeagueDetail; board: LeagueBoard | null; feed: LeagueFeed | null; options: LeagueOptions; nickname: string | null;
 }) {
   const router = useRouter();
   const [lg, setLg] = useState(data);
@@ -204,6 +227,9 @@ export function LeagueView({ data, board, options, nickname }: {
   const [prev, setPrev] = useState(data);
   if (prev !== data) { setPrev(data); setLg(data); }
   const active = lg.status === "upcoming" || lg.status === "running";
+  // Dưới 1024px một cột, ba phần thành tab; từ 1024px hiện cả hai cột
+  const [panel, setPanel] = useState<Panel>("bang");
+  const show = (p: Panel) => (panel === p ? "flex" : "hidden lg:flex");
 
   async function accept() {
     setRulesError(null);
@@ -223,6 +249,7 @@ export function LeagueView({ data, board, options, nickname }: {
             {FORMAT_LABEL[lg.format]} · {progressText(lg)} · chủ giải {lg.owner}
           </p>
           {lg.description && <p className="m-0 text-sm text-fg-2">{lg.description}</p>}
+          <MyPlace board={board} />
         </div>
         {active && <Link href={paperHref(PAPER_HREF, lg.code)} className={cx(primaryLink, "shrink-0 justify-center")}>Giao dịch</Link>}
       </div>
@@ -240,52 +267,75 @@ export function LeagueView({ data, board, options, nickname }: {
       {editing ? (
         <LeagueForm options={options} nickname={nickname} league={lg} onSaved={(x) => { setLg(x); setEditing(false); router.refresh(); }} />
       ) : (
-        <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-            {lg.status === "upcoming" && (
-              <Card labelledBy="league-lobby-h">
-                <Eyebrow id="league-lobby-h">Sảnh chờ</Eyebrow>
-                <p className="m-0 text-sm text-fg-2">Giải bắt đầu lúc 09:00, {fmtDate(lg.start_day)}. Lệnh đặt trước đó chưa được nhận.</p>
-                <Countdown day={lg.start_day} />
-              </Card>
-            )}
-            <Card labelledBy="league-board-h">
-              <Eyebrow id="league-board-h">Bảng xếp hạng</Eyebrow>
-              <Board lg={lg} board={board} />
-            </Card>
-            <Members lg={lg} ask={setPending} onChange={setLg} />
-          </div>
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
-            {lg.is_owner && lg.invite_code && active && <InviteBox lg={lg} onCode={(code) => setLg({ ...lg, invite_code: code })} />}
-            <Card labelledBy="league-rules-h">
-              <CardHeader>
-                <Eyebrow id="league-rules-h">Luật giải</Eyebrow>
-                {lg.is_owner && lg.status === "upcoming" && <button type="button" onClick={() => setEditing(true)}
-                  className="min-h-11 cursor-pointer bg-transparent text-[13px] font-medium text-pos hover:underline">Sửa luật</button>}
-              </CardHeader>
-              <LeagueRules lg={lg} />
-            </Card>
-            {active && (
-              <div className="flex flex-wrap gap-2">
-                {!lg.is_owner && <Button variant="ghost" onClick={() => setPending({
-                  title: "Rời giải", action: "Rời giải", danger: true,
-                  body: "Lệnh chờ trong tài khoản giải hết hạn, tài khoản chỉ còn xem và bạn không còn trên bảng xếp hạng. Bạn vào lại được bằng mã mời nếu giải còn nhận người.",
-                  run: async () => { await leaveLeague(lg.code); router.push(LEAGUES_HREF); },
-                })}>Rời giải</Button>}
-                {lg.is_owner && lg.status === "upcoming" && <Button variant="ghost" onClick={() => setPending({
-                  title: "Hủy giải", action: "Hủy giải", danger: true,
-                  body: "Giải bị hủy với mọi thành viên, tài khoản giải đóng và mã mời hết hiệu lực. Không hoàn tác được.",
-                  run: async () => { await cancelLeague(lg.code); router.push(LEAGUES_HREF); },
-                })}>Hủy giải</Button>}
-                {lg.is_owner && lg.status === "running" && <Button variant="ghost" onClick={() => setPending({
-                  title: "Kết thúc sớm", action: "Kết thúc sớm", danger: true,
-                  body: "Phiên cuối của giải thành phiên gần nhất đã đóng cửa; bảng phiên đó là kết quả chung cuộc. Không hoàn tác được.",
-                  run: async () => { setLg(await endLeague(lg.code)); router.refresh(); },
-                })}>Kết thúc sớm</Button>}
+        <>
+          <UnderlineTabs label="Phần của trang giải" className="lg:hidden" tabs={([
+            ["bang", "Bảng xếp hạng"], ["tin", "Bảng tin"], ["thong-tin", "Luật, thành viên"],
+          ] as [Panel, string][]).map(([key, label]) => ({
+            key, label, active: panel === key, id: `league-tab-${key}`, controls: `league-panel-${key}`, onClick: () => setPanel(key),
+          }))} />
+          <div className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+            <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+              <div id="league-panel-bang" role="tabpanel" aria-labelledby="league-tab-bang" className={cx("flex-col gap-4 sm:gap-5", show("bang"))}>
+                {lg.status === "upcoming" && (
+                  <Card labelledBy="league-lobby-h">
+                    <Eyebrow id="league-lobby-h">Sảnh chờ</Eyebrow>
+                    <p className="m-0 text-sm text-fg-2">Giải bắt đầu lúc 09:00, {fmtDate(lg.start_day)}. Lệnh đặt trước đó chưa được nhận.</p>
+                    <Countdown day={lg.start_day} />
+                  </Card>
+                )}
+                <Card labelledBy="league-board-h">
+                  <span className="flex items-center gap-1">
+                    <Eyebrow id="league-board-h">Bảng xếp hạng</Eyebrow>
+                    <HelpTip term="Bảng xếp hạng">
+                      {lg.format === "score"
+                        ? "Mamola Score thang 100: Hiệu suất 50 điểm (ROI so với VN-Index cùng kỳ), Rủi ro 30 điểm (sụt giảm lớn nhất càng nhỏ càng cao), Kỷ luật 20 điểm (bán trong 2 phiên sau khi quy tắc bán tự đặt đạt; chưa có lần nào thì 10 điểm). Cập nhật sau mỗi phiên."
+                        : "Xếp theo ROI, bằng ROI thì sụt giảm thấp hơn đứng trên. Cập nhật sau mỗi phiên."}
+                    </HelpTip>
+                  </span>
+                  <Board lg={lg} board={board} />
+                </Card>
               </div>
-            )}
+              <div className={cx("flex-col", show("thong-tin"))}>
+                <Members lg={lg} ask={setPending} onChange={setLg} />
+              </div>
+            </div>
+            <div className="flex min-w-0 flex-col gap-4 sm:gap-5">
+              <div id="league-panel-tin" role="tabpanel" aria-labelledby="league-tab-tin" className={cx("flex-col", show("tin"))}>
+                <LeagueFeedCard code={lg.code} initial={feed} />
+              </div>
+              <div id="league-panel-thong-tin" role="tabpanel" aria-labelledby="league-tab-thong-tin" className={cx("flex-col gap-4 sm:gap-5", show("thong-tin"))}>
+                {lg.is_owner && lg.invite_code && active && <InviteBox lg={lg} onCode={(code) => setLg({ ...lg, invite_code: code })} />}
+                <Card labelledBy="league-rules-h">
+                  <CardHeader>
+                    <Eyebrow id="league-rules-h">Luật giải</Eyebrow>
+                    {lg.is_owner && lg.status === "upcoming" && <button type="button" onClick={() => setEditing(true)}
+                      className="min-h-11 cursor-pointer bg-transparent text-[13px] font-medium text-pos hover:underline">Sửa luật</button>}
+                  </CardHeader>
+                  <LeagueRules lg={lg} />
+                </Card>
+                {active && (
+                  <div className="flex flex-wrap gap-2">
+                    {!lg.is_owner && <Button variant="ghost" onClick={() => setPending({
+                      title: "Rời giải", action: "Rời giải", danger: true,
+                      body: "Lệnh chờ trong tài khoản giải hết hạn, tài khoản chỉ còn xem và bạn không còn trên bảng xếp hạng. Bạn vào lại được bằng mã mời nếu giải còn nhận người.",
+                      run: async () => { await leaveLeague(lg.code); router.push(LEAGUES_HREF); },
+                    })}>Rời giải</Button>}
+                    {lg.is_owner && lg.status === "upcoming" && <Button variant="ghost" onClick={() => setPending({
+                      title: "Hủy giải", action: "Hủy giải", danger: true,
+                      body: "Giải bị hủy với mọi thành viên, tài khoản giải đóng và mã mời hết hiệu lực. Không hoàn tác được.",
+                      run: async () => { await cancelLeague(lg.code); router.push(LEAGUES_HREF); },
+                    })}>Hủy giải</Button>}
+                    {lg.is_owner && lg.status === "running" && <Button variant="ghost" onClick={() => setPending({
+                      title: "Kết thúc sớm", action: "Kết thúc sớm", danger: true,
+                      body: "Phiên cuối của giải thành phiên gần nhất đã đóng cửa; bảng phiên đó là kết quả chung cuộc. Không hoàn tác được.",
+                      run: async () => { setLg(await endLeague(lg.code)); router.refresh(); },
+                    })}>Kết thúc sớm</Button>}
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
-        </div>
+        </>
       )}
       <p className="m-0 text-xs text-muted">{VIRTUAL_NOTE}</p>
       {pending && <ConfirmDialog p={pending} onClose={() => setPending(null)} />}

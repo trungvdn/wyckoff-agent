@@ -141,6 +141,14 @@ MIGRATIONS = [
                  met_day TEXT NOT NULL,
                  created TEXT NOT NULL,
                  PRIMARY KEY (contest_id, user_key, rule_id, opened))"""),
+    sql_step(8, "giải nhóm: cảm xúc và câu chọn sẵn trên bảng tin (#102 bước 4)",
+             """CREATE TABLE IF NOT EXISTS league_reactions (
+                 contest_id BIGINT NOT NULL,
+                 item_key TEXT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 kind TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (contest_id, item_key, user_key, kind))"""),
 ]
 MONTHLY, LEAGUE = "monthly", "league"   # `contests.kind`
 
