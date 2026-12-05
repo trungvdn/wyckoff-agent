@@ -107,10 +107,12 @@ from wyckoff.web.contest_routes import contest_admin_router, contest_router, sha
 from wyckoff.web.feedback_routes import feedback_router
 from wyckoff.web.game_routes import game_router
 from wyckoff.web.pulse_routes import pulse_router
+from wyckoff.web.cycle_routes import cycle_router
 from wyckoff.replay_bank import ReplayBank
 from wyckoff.duel import DuelRules
 from wyckoff.duel_bank import DuelBank
 from wyckoff.duel_rooms import DuelRoomStore
+from wyckoff.cycle_game import CycleStore
 from wyckoff.pulse import MarketReader, PulseStore
 from wyckoff.pulse import load_config as load_pulse_config
 from wyckoff.web.journey_routes import journey_router
@@ -2982,6 +2984,9 @@ def create_app(settings: Settings | None = None,
     app.state.pulse = PulseStore(db, lambda: pulse_cfg, MarketReader(settings.cache_dir), lambda: datetime.now(tz),
                                  holidays=paper_holidays, names=contests.displays, dev=settings.pulse_dev)
     app.include_router(pulse_router(store=app.state.pulse, current_user=current_user, throttle=throttle))
+    # Vòng Quay Khủng Hoảng (#103, wyckoff/cycle_game.py): 8 quý phân bổ tài sản, server giữ lợi suất, Hạt Mầm game_seeds
+    app.state.cycle = CycleStore(db, lambda: datetime.now(tz))
+    app.include_router(cycle_router(store=app.state.cycle, current_user=current_user, throttle=throttle))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,
                                        notifier=lambda: app.state.feedback_notifier, throttle=throttle,
                                        client_ip=client_ip))

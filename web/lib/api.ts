@@ -5,6 +5,7 @@ import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
+import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
@@ -550,6 +551,21 @@ export function votePulse(picks: PulsePicks) {
 /** Chỉ máy phát triển (WYCKOFF_PULSE_DEV=1): giả lập đóng cửa phiên và trả thưởng. */
 export function simulatePulse() {
   return request<PulseSimulation>(`${base()}/api/games/pulse/simulate`, jsonBody("POST", {}));
+}
+
+/** Vòng Quay Khủng Hoảng (#103): sảnh, Hạt Mầm, lượt thưởng còn trong ngày, ván đang dở. */
+export function getCycle(signal?: AbortSignal) {
+  return request<CycleHome>(`${base()}/api/games/cycle`, { cache: "no-store", signal });
+}
+
+/** Ván mới (ván đang dở bị bỏ): bản tin quý 1, chưa có lợi suất. */
+export function startCycle() {
+  return request<CycleRun>(`${base()}/api/games/cycle/start`, jsonBody("POST", {}));
+}
+
+/** Chốt tỷ trọng một quý; server tính NAV, trả kết quả quý và bản tin quý sau (409 khi quý đã chốt). */
+export function allocateCycle(id: string, quarter: number, weights: Weights) {
+  return request<CycleRun>(`${base()}/api/games/cycle/${enc(id)}/allocate`, jsonBody("POST", { quarter, weights }));
 }
 
 export function getExercises(courseId: string) {

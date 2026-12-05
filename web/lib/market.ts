@@ -69,6 +69,7 @@ export function isContestPage(pathname: string): boolean {
 export const GAMES_HREF = "/tro-choi";
 export const REPLAY_GAME_HREF = "/tro-choi/bat-nhip-song";   // Bắt Nhịp Sóng Wyckoff
 export const REDFLAG_GAME_HREF = "/tro-choi/tham-tu-bctc";    // Thám Tử Báo Cáo Tài Chính
+export const CYCLE_GAME_HREF = "/tro-choi/vong-quay-khung-hoang";    // Vòng Quay Khủng Hoảng
 export const DUEL_GAME_HREF = "/tro-choi/dau-truong-nen-mu";  // Đấu Trường Nến Mù
 export const PULSE_GAME_HREF = "/tro-choi/du-doan-phien-mai";  // Dự Đoán Phiên Mai
 /** Đấu Trường Nến Mù mở từ giải nhóm: lời thách đấu tạo sau trận gửi tới thành viên giải (#103) */
