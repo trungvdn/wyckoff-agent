@@ -42,7 +42,7 @@ function Area({ xs, ys, refValue, label, up }: { xs: number[]; ys: number[]; ref
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={label} className={cx("absolute inset-0 size-full", color)}>
       <defs>
         <linearGradient id={`${uid}-fill`} x1="0" x2="0" y1="0" y2="1">
-          <stop offset="0%" stopColor="currentColor" stopOpacity="0.35" />
+          <stop offset="0%" stopColor="currentColor" stopOpacity="0.18" />
           <stop offset="100%" stopColor="currentColor" stopOpacity="0" />
         </linearGradient>
       </defs>
@@ -100,21 +100,23 @@ function IntradayChart({ card, sessionDay, fallback }: { card: MarketIndexCard |
   return <div className="flex h-[112px] items-center justify-center text-xs text-faint sm:h-[128px]">Chưa có dữ liệu để vẽ</div>;
 }
 
+/** Một chỉ số phụ dưới đồ thị: tên, điểm, thay đổi; chiều cao cố định cả lúc tải. Điện thoại hẹp: một dòng ngang
+ *  (tên trái, số phải) để số không bị cắt; từ 480px: ba cột cạnh nhau. */
 function Tile({ name, card }: { name: string; card: MarketIndexCard | null | undefined }) {
   return (
-    <div className="flex h-[84px] min-w-0 flex-col justify-center gap-1 rounded-xl border border-line bg-sunken/70 px-3 sm:px-4">
-      <span className="truncate text-[13px] text-fg-2">{name}</span>
+    <div className="grid h-12 min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 min-[480px]:h-[68px] min-[480px]:grid-cols-1 min-[480px]:content-center min-[480px]:gap-y-0.5 min-[480px]:px-4 min-[480px]:first:pl-0">
+      <dt className="row-span-2 truncate text-[13px] text-fg-2 min-[480px]:row-span-1 min-[480px]:text-xs min-[480px]:text-muted">{name}</dt>
       {card === undefined ? (
         <>
-          <Skeleton className="h-5 w-20" />
-          <Skeleton className="h-3.5 w-28" />
+          <dd className="m-0 justify-self-end min-[480px]:justify-self-start"><Skeleton className="h-4 w-20" /></dd>
+          <dd className="m-0 justify-self-end min-[480px]:justify-self-start"><Skeleton className="h-3 w-24" /></dd>
         </>
       ) : (
         <>
-          <span className="font-mono text-lg font-semibold text-fg tabular-nums">{fmtPrice(card?.current_index)}</span>
-          <span className={cx("truncate font-mono text-xs tabular-nums", tone(card?.change ?? null))}>
+          <dd className="m-0 text-right font-mono text-[15px] font-semibold text-fg tabular-nums min-[480px]:text-left min-[480px]:text-base">{fmtPrice(card?.current_index)}</dd>
+          <dd className={cx("m-0 truncate text-right font-mono text-xs tabular-nums min-[480px]:text-left", tone(card?.change ?? null))}>
             {card?.change == null ? "Chưa có số trong phiên" : <>{arrow(card.change)}{fmtSignedDec2(card.change)} ({fmtPct2(card.change_pct)})</>}
-          </span>
+          </dd>
         </>
       )}
     </div>
@@ -146,7 +148,7 @@ export function TodayMarketLive({ summary, fallback }: { summary: ReactNode; fal
       <div className="grid grid-cols-1 items-center gap-x-6 gap-y-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <div className="flex min-w-0 flex-col gap-3">
           {summary}
-          <p className="m-0 flex min-h-5 flex-wrap items-center gap-x-2 text-[13px] text-fg-2">
+          <p className="m-0 flex min-h-5 flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-fg-2">
             {vn === undefined ? <Skeleton className="h-3.5 w-56" /> : b && vn?.breadth_session ? (
               <>
                 <span><span className="font-mono font-semibold text-pos tabular-nums">{fmtInt(b.advances)}</span> mã tăng</span>
@@ -165,9 +167,9 @@ export function TodayMarketLive({ summary, fallback }: { summary: ReactNode; fal
           {vn === undefined ? <Skeleton className="h-[112px] w-full rounded-lg sm:h-[128px]" /> : <IntradayChart card={vn} sessionDay={data?.session_day ?? null} fallback={fallback} />}
         </div>
       </div>
-      <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-3">
+      <dl aria-label="Chỉ số khác" className="m-0 grid grid-cols-1 divide-y divide-line border-t border-line min-[480px]:grid-cols-3 min-[480px]:divide-x min-[480px]:divide-y-0 min-[480px]:pt-1">
         {TILES.map((t) => <Tile key={t.id} name={t.name} card={byId(t.id)} />)}
-      </div>
+      </dl>
     </>
   );
 }
