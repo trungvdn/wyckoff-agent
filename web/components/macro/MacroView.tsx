@@ -112,7 +112,7 @@ function IndicatorRow({ c, selected, onSelect, controls, toggle = true }: {
       disabled={!c.latest}
       onClick={(e) => onSelect(e.currentTarget)}
       className={cx(
-        "grid w-full scroll-mt-4 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 rounded-lg border px-3.5 py-1.5 text-left transition-colors menu-top:scroll-mt-20",
+        "grid w-full scroll-mt-4 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-3 rounded-lg border px-3.5 py-1.5 text-left transition-colors menu-top:scroll-mt-29",
         "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-macro",
         !c.latest
           ? "cursor-not-allowed border-line bg-surface opacity-60"
@@ -634,7 +634,7 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
       <h1 className="sr-only">{title}</h1>
       {/* Hàng tab con kiểu gạch chân như tab Đặt lệnh: Tổng quan (tóm tắt, ảnh nhanh chỉ số, sắp công bố), Chỉ số (danh
           sách và biểu đồ, Tùy chỉnh), Lịch công bố */}
-      <div id={`${rid}-tabs`} className="scroll-mt-4 menu-top:scroll-mt-20">
+      <div id={`${rid}-tabs`} className="scroll-mt-4 menu-top:scroll-mt-29">
         <UnderlineTabs
           label={`Mục ${title}`}
           tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-6"
@@ -725,7 +725,7 @@ export function MacroView({ data: initial }: { data: MacroOverview }) {
                         onRemove={() => void save(cards.filter((k) => k !== c.key))} />,
                     ];
                   const row = (
-                    <div key={c.key} id={`${rid}-row-${c.key}`} className="scroll-mt-4 menu-top:scroll-mt-20">
+                    <div key={c.key} id={`${rid}-row-${c.key}`} className="scroll-mt-4 menu-top:scroll-mt-29">
                       <IndicatorRow c={c} selected={c.key === selected?.key} controls={`${rid}-chart`} onSelect={(el) => select(c.key, el)} />
                     </div>
                   );

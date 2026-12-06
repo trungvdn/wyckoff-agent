@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { IBM_Plex_Mono, IBM_Plex_Sans, Nunito } from "next/font/google";
+import { IBM_Plex_Mono, IBM_Plex_Sans, Montserrat, Nunito } from "next/font/google";
 import { cookies } from "next/headers";
 import { Suspense } from "react";
 import { ReauthDialog } from "@/components/auth/ReauthDialog";
@@ -40,6 +40,14 @@ const nunito = Nunito({
   display: "swap",
 });
 
+// Chữ mục menu chính trên thanh điều hướng (hình học, gần Gotham của IBKR)
+const navFont = Montserrat({
+  subsets: ["latin", "vietnamese"],
+  weight: ["500"],
+  variable: "--font-nav",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: { default: "Mamola - Học vững kiến thức, Thực chiến an toàn", template: "%s · Mamola" },
   applicationName: "Mamola",
@@ -74,7 +82,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
       data-theme-choice={choice}
       data-theme={choice === "light" ? "light" : "dark"}
       suppressHydrationWarning
-      className={`${plexSans.variable} ${plexMono.variable} ${nunito.variable}`}
+      className={`${plexSans.variable} ${plexMono.variable} ${nunito.variable} ${navFont.variable}`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />

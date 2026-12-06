@@ -53,9 +53,11 @@ export function QuickSearch({ variant = "dock", hotkey = true }: { variant?: "do
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Tìm cổ phiếu (Ctrl+K)"
-          className="group relative grid size-9 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-muted outline-none transition-colors duration-150 hover:bg-raised/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60"
+          className="group relative flex size-10 flex-none cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent bg-transparent p-0 text-sm text-muted outline-none transition-colors duration-150 hover:bg-raised/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 xl:w-56 xl:justify-start xl:border-line-strong xl:px-3.5"
         >
           <svg {...ICON} className="flex-none"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.5" y2="16.5" /></svg>
+          <span className="hidden flex-1 text-left xl:inline">Tìm kiếm</span>
+          <kbd className="hidden rounded border border-line px-1.5 font-sans text-[11px] text-faint xl:inline">Ctrl K</kbd>
           <HoverTip>Tìm cổ phiếu <kbd className="rounded border border-line px-1 font-sans text-[11px] text-faint">Ctrl K</kbd></HoverTip>
         </button>
       ) : (

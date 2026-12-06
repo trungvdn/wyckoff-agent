@@ -329,7 +329,7 @@ function InvestmentSummary({ d }: { d: Analysis }) {
   const confirm = model.confirm;
   const inv = model.invalidation;
   return (
-    <aside aria-labelledby="bc-sum-h" className="flex min-w-0 flex-col gap-3 self-start rounded-xl border border-line bg-surface p-4 xl:sticky xl:top-20">
+    <aside aria-labelledby="bc-sum-h" className="flex min-w-0 flex-col gap-3 self-start rounded-xl border border-line bg-surface p-4 xl:sticky xl:top-29">
       <div className="flex items-center justify-between gap-2">
         <h3 id="bc-sum-h" className="m-0 text-sm font-semibold">Investment Summary</h3>
         <span className="rounded-full border border-event/40 bg-event-soft px-2 py-px text-[10px] font-semibold tracking-wider text-event uppercase">Premium</span>
@@ -402,7 +402,7 @@ export function WyckoffReport({ data }: { data: Analysis }) {
   return (
     <div className="grid grid-cols-1 gap-5 wide:grid-cols-[170px_minmax(0,1fr)] xl:grid-cols-[170px_minmax(0,1fr)_300px]">
       <nav aria-label="Mục của báo cáo" className="hidden wide:row-span-2 wide:block xl:row-span-1">
-        <ol className="sticky top-20 m-0 flex list-none flex-col gap-0.5 p-0">
+        <ol className="sticky top-29 m-0 flex list-none flex-col gap-0.5 p-0">
           {sections.map((s, i) => (
             <li key={s.id}>
               <a href={`#bc-${s.id}`} className="flex min-h-9 items-center gap-2 rounded-md px-2 text-[13px] text-fg-2 hover:bg-raised hover:text-fg">
