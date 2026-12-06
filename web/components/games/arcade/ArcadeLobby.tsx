@@ -17,6 +17,7 @@ import { BoardsTab } from "./BoardsTab";
 import { GameShowcase } from "./GameShowcase";
 import { LOBBY_TABS, type LobbyTab } from "./tabs";
 import { ProfileCard } from "./ProfileCard";
+import { QuickPlay } from "./QuickPlay";
 import { QuestsCard } from "./QuestsCard";
 import { SeedStore } from "./SeedStore";
 
@@ -52,6 +53,12 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
     window.history.replaceState(window.history.state, "", q.size ? `${window.location.pathname}?${q}` : window.location.pathname);
   }
 
+  /** Chuyển tab từ nút nằm trong panel (panel đó sẽ ẩn): đưa focus về nút tab mới để bàn phím, trình đọc màn hình không mất chỗ. */
+  function go(t: LobbyTab) {
+    choose(t);
+    requestAnimationFrame(() => document.getElementById(`arcade-tab-${t}`)?.focus());
+  }
+
   const pane = (t: LobbyTab) => ({
     id: `arcade-panel-${t}`, role: "tabpanel" as const, "aria-labelledby": `arcade-tab-${t}`,
     className: cx("min-w-0 flex-col gap-4", tab === t ? "flex" : "hidden"),
@@ -83,6 +90,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
           <div className="lg:col-span-7">{wallet ? <ProfileCard wallet={wallet} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
           <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} onChanged={() => void load()} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
         </div>
+        <QuickPlay pulse={pulse} onAll={() => go("tro-choi")} />
       </div>
 
       <div {...pane("tro-choi")}>
