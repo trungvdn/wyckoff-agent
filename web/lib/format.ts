@@ -19,6 +19,10 @@ export const fmtSignedDec2 = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : "
 const G2 = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 });
 /** Tỷ lệ cấu hình không thừa số 0: 12 -> "12%", 0.15 -> "0,15%" (lãi vay, tỷ lệ Margin). */
 export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
+/** Bội số định giá không thừa số 0: 6.5 -> "6,5x", 15 -> "15x" (P/E, P/B ở Cân Định Giá). */
+export const fmtMultiple = (x: Num) => (x == null ? "—" : `${G2.format(x)}x`);
+/** Tốc độ tăng trưởng có dấu, không thừa số 0: 35 -> "+35%", -18 -> "-18%", 0 -> "0%" (tăng trưởng EPS). */
+export const fmtGrowth = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${G2.format(x)}%`);
 /** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản, tab Tài sản của Đầu tư giả lập). */
 export const fmtWeight = (x: Num) => (x == null ? "—" : `${P2.format(x)}%`);
 

@@ -2,7 +2,7 @@
 
 // Sảnh Gieo Hạt (Mamola Arcade, #103), chia 5 tab (UnderlineTabs kiểu nút, ghi `?muc=`):
 // - Sảnh gieo hạt: hồ sơ nông trại (7 cột) và nhiệm vụ hôm nay (5 cột).
-// - Trò chơi: lưới 5 trò chơi và các trò sắp ra mắt (`soon`, GamesHub truyền vào).
+// - Trò chơi: lưới 6 trò chơi và các trò sắp ra mắt (`soon`, GamesHub truyền vào).
 // - Bảng xếp hạng: Bảng Vàng tuần. Thi đấu: thẻ giải đấu (`contest`). Đổi quà: cửa hàng Hạt Mầm.
 // Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà. Dữ liệu từ
 // `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.

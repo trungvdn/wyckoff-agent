@@ -1,16 +1,17 @@
 "use client";
 
-// Lưới 5 trò chơi của Sảnh Gieo Hạt (#103): mỗi thẻ có hình xem trước, tên, tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục
-// cá nhân (từ `stats` của server) và nút Chơi ngay. Dự Đoán Phiên Mai có badge phiên và đồng hồ tới giờ chốt sổ. Màn rộng
-// (`lg`): tiêu đề "Đang mở" cùng kiểu mục Sắp ra mắt, số thứ tự và badge Đang mở trên từng thẻ; màn hẹp giữ như cũ.
-import { ArrowRight, ChartCandlestick, Clock, FileSearch, RefreshCcw, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
+// Lưới 6 trò chơi của Sảnh Gieo Hạt (#103): mỗi thẻ có hình xem trước, tên, tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục
+// cá nhân (từ `stats` của server) và nút Chơi ngay. Dự Đoán Phiên Mai có badge phiên và đồng hồ tới giờ chốt sổ. Lưới 1 cột
+// (điện thoại), 2 cột (`md`), 3 cột x 2 hàng (`lg`), các thẻ bằng nhau. Màn rộng: tiêu đề "Đang mở" cùng kiểu mục Sắp ra
+// mắt, số thứ tự và badge Đang mở trên từng thẻ.
+import { ArrowRight, ChartCandlestick, Clock, FileSearch, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtCountdown, fmtInt, fmtPct2 } from "@/lib/format";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "../GamePreviews";
 
 type Card = {
@@ -34,6 +35,9 @@ const CARDS: Card[] = [
   { id: "cycle", name: "Vòng Quay Khủng Hoảng", tagline: "Market Cycle Survivor", skill: "Quản trị danh mục 8 quý", duration: "3 phút",
     reward: "+25 mỗi ván", href: CYCLE_GAME_HREF, icon: RefreshCcw, tone: "bg-game-accent/15 text-game-accent", preview: "cycle",
     record: (s) => (s.best != null ? `Kỷ lục ${fmtPct2(s.best)} · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
+  { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", tagline: "Valuation Scale", skill: "Định giá P/E & ROE", duration: "5 phút",
+    reward: "+60 mỗi lượt", href: VALUATION_GAME_HREF, icon: Scale, tone: "bg-verdict-fair/15 text-verdict-fair", preview: "valuation",
+    record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
 ];
 
 export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat> | null; pulse: PulseSummary | null }) {
@@ -41,24 +45,24 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
     <section aria-labelledby="arcade-games" className="flex flex-col gap-3">
       <div className="flex items-center justify-between gap-3">
         <h2 id="arcade-games" className="m-0 flex items-center gap-2 text-base font-bold text-fg lg:text-sm lg:font-semibold">
-          <span className="lg:hidden">5 trò chơi tài chính</span>
+          <span className="lg:hidden">{CARDS.length} trò chơi tài chính</span>
           <span className="hidden size-2 rounded-full bg-pos lg:inline-block" aria-hidden />
           <span className="hidden lg:inline">Đang mở</span>
           <span className="hidden rounded-full bg-raised px-2 py-0.5 text-[11px] font-medium text-muted lg:inline">{CARDS.length}</span>
         </h2>
         <p className="m-0 hidden text-xs text-muted lg:block">Chơi theo thứ tự nào cũng được. Mỗi ván có thưởng cộng Hạt Mầm vào ví chung.</p>
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 sm:grid-cols-2 xl:grid-cols-6">
-        {CARDS.map((g, i) => <GameCard key={g.id} order={i + 1} wide={i >= 3} g={g} stat={stats?.[g.id] ?? null} pulse={g.id === "pulse" ? pulse : null} />)}
+      <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 md:grid-cols-2 lg:grid-cols-3">
+        {CARDS.map((g, i) => <GameCard key={g.id} order={i + 1} g={g} stat={stats?.[g.id] ?? null} pulse={g.id === "pulse" ? pulse : null} />)}
       </ul>
     </section>
   );
 }
 
-function GameCard({ g, stat, pulse, wide, order }: { g: Card; stat: GameStat | null; pulse: PulseSummary | null; wide: boolean; order: number }) {
+function GameCard({ g, stat, pulse, order }: { g: Card; stat: GameStat | null; pulse: PulseSummary | null; order: number }) {
   const Icon = g.icon;
   return (
-    <li className={wide ? "xl:col-span-3" : "xl:col-span-2"}>
+    <li>
       <Link href={g.href}
         className="group flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface transition-[border-color,box-shadow] duration-200 hover:border-pos hover:shadow-[0_0_0_3px_color-mix(in_srgb,var(--color-pos)_22%,transparent)] focus-visible:outline-2 focus-visible:outline-pos">
         <div className="relative aspect-[32/13] w-full overflow-hidden border-b border-line">
@@ -118,8 +122,8 @@ function PulseBadge({ pulse }: { pulse: PulseSummary | null }) {
     <span className={cx("absolute top-2.5 left-2.5 inline-flex max-w-[calc(100%-1.25rem)] items-center lg:max-w-[calc(100%-3.5rem)] gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold",
       open ? "bg-pos-soft text-pos" : "bg-raised text-muted")}>
       <span className={cx("size-1.5 rounded-full", open ? "animate-pulse bg-pos" : "bg-muted")} aria-hidden />
-      {open ? (pulse.voted ? "Đã gieo phiếu" : "Đang mở phiên") : "Chờ mở phiếu"}
-      <span className="truncate font-mono tabular-nums">· {left == null ? "—" : `${open ? "chốt sau" : "mở sau"} ${fmtCountdown(left)}`}</span>
+      <span className="shrink-0 whitespace-nowrap">{open ? (pulse.voted ? "Đã gieo phiếu" : "Đang mở phiên") : "Chờ mở phiếu"}</span>
+      <span className="min-w-0 truncate font-mono tabular-nums">· {left == null ? "—" : `${open ? "chốt sau" : "mở sau"} ${fmtCountdown(left)}`}</span>
     </span>
   );
 }

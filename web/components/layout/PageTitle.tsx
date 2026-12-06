@@ -6,7 +6,7 @@
 import { usePathname } from "next/navigation";
 import { cx } from "@/components/ui/Card";
 import {
-  ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, GAMES_HREF, GEM_SHOP_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, JOURNEY_HREF, MARKET_HREF,
+  ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GAMES_HREF, GEM_SHOP_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, JOURNEY_HREF, MARKET_HREF,
   NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
 } from "@/lib/market";
 
@@ -37,7 +37,7 @@ export function PageTitle() {
   const pathname = usePathname();
   // Đầu tư giả lập tự vẽ tiêu đề cùng ô tài khoản (PaperTabs), Bảng giá thì không có tiêu đề; Thị trường tự vẽ tên trang con (MarketTabs)
   // Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính có HUD riêng mang tên trò chơi: bỏ tiêu đề lớn để bàn chơi vừa một màn hình
-  const title = isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === GAMES_HREF ? null : menuTitle(pathname);
+  const title = isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === GAMES_HREF ? null : menuTitle(pathname);
   if (!title) return null;
   return <p className={cx("m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]", pageFrameClass(pathname))}>{title}</p>;
 }
