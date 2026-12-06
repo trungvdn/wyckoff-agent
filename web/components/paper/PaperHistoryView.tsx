@@ -50,6 +50,8 @@ function ledgerDetail(r: PaperLedgerRow, ratePct: number): string {
   }
 }
 
+const PAGE_SIZE = 12;
+
 type DateRange = { from: string; to: string };
 
 const FILTER_FIELD = FIELD;
@@ -82,7 +84,7 @@ function FilterBar({ range, onRange, idPrefix, children }: {
   const def = defaultRange();
   const isDefault = range.from === def.from && range.to === def.to;
   return (
-    <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
+    <div className="flex min-h-14 flex-wrap items-end gap-x-3 gap-y-2">
       <label htmlFor={`${idPrefix}-from`} className="flex flex-col gap-1 text-xs text-muted">
         Từ ngày
         <input id={`${idPrefix}-from`} type="date" value={range.from} max={range.to || undefined}
@@ -95,7 +97,7 @@ function FilterBar({ range, onRange, idPrefix, children }: {
       </label>
       {children}
       <button type="button" disabled={isDefault} onClick={() => onRange(def)}
-        className="h-9 rounded-lg px-2 text-sm text-muted hover:text-fg disabled:invisible">
+        className="h-9 rounded-lg px-2 text-sm text-muted hover:text-fg disabled:invisible max-sm:disabled:hidden">
         1 tháng gần nhất
       </button>
     </div>
@@ -124,12 +126,22 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
   const [fillSide, setFillSide] = useState<"all" | "buy" | "sell">("all");
   const [ledgerRange, setLedgerRange] = useState(defaultRange);
   const [detail, setDetail] = useState<PaperFill | null>(null);
+  // Nhật ký giao dịch gộp Lệnh đã khớp và Sổ cái tiền thành hai tab, phân trang để trang không dài vô tận; đổi tab, bộ lọc thì về trang 1
+  const [journal, setJournal] = useState<"fills" | "ledger">("fills");
+  const [pageAt, setPageAt] = useState({ sig: "", n: 0 });
   const fillSymbols = [...new Set(d.fills.map((f) => f.symbol))].sort();
   const allFills = [...d.fills].reverse();
   const fills = allFills.filter((f) => inRange(f.filled_at, fillRange) && (!fillSymbol || f.symbol === fillSymbol)
     && (fillSide === "all" || f.side === fillSide));
   const allLedger = [...d.ledger].reverse();
   const ledger = allLedger.filter((r) => inRange(r.at, ledgerRange));
+  const sig = [journal, fillRange.from, fillRange.to, fillSymbol, fillSide, ledgerRange.from, ledgerRange.to, account].join("|");
+  const total = journal === "fills" ? fills.length : ledger.length;
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const page = Math.min(pageAt.sig === sig ? pageAt.n : 0, pages - 1);
+  const setPage = (n: number) => setPageAt({ sig, n });
+  const pageFills = fills.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const pageLedger = ledger.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
   // Số đếm cho thẻ thống kê (đếm dòng API trả, không tính tiền)
   const buys = d.fills.filter((f) => f.side === "buy").length;
   const closed = d.reasons.rows.reduce((n, x) => n + x.closed, 0);
@@ -145,51 +157,61 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
         <KpiCard label="Lệnh mua đã bán có lãi" value={closed ? `${fmtInt(wins)}/${fmtInt(closed)}` : "—"}
           sub={closed ? "Tính theo FIFO, sau phí, thuế" : "Chưa có lệnh mua đã bán"} />
       </KpiGrid>
-      <Card labelledBy="paper-realized-h">
-        <CardHeader>
-          <span className="flex items-center gap-1"><Eyebrow id="paper-realized-h">Lãi lỗ đã chốt</Eyebrow><Term k="realized" /></span>
-          <span className={cx("font-mono text-lg font-semibold tabular-nums", realizedTone(d.realized_total))}>{fmtPnl(d.realized_total, d.realized_total_pct)}</span>
+      <div className="grid min-w-0 items-stretch gap-4 sm:gap-5 xl:grid-cols-5">
+        <Card labelledBy="paper-realized-h" className="xl:col-span-2">
+          <CardHeader>
+            <span className="flex items-center gap-1"><Eyebrow id="paper-realized-h">Lãi lỗ đã chốt</Eyebrow><Term k="realized" /></span>
+            <span className={cx("font-mono text-base font-semibold tabular-nums", realizedTone(d.realized_total))}>{fmtPnl(d.realized_total, d.realized_total_pct)}</span>
+          </CardHeader>
+          {d.realized.length > 0 && (
+            <ul className="m-0 flex max-h-64 list-none flex-col gap-2 overflow-y-auto p-0 text-sm">
+              {d.realized.map((r) => (
+                <li key={r.symbol} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-sunken/50 px-3 py-2">
+                  <span className="font-mono font-semibold">{r.symbol}</span>
+                  <span className={cx("font-mono text-[13px] tabular-nums", realizedTone(r.realized_vnd))}>{fmtPnl(r.realized_vnd, r.realized_pct)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="m-0 mt-auto text-xs text-muted">Sau phí mua, phí bán và thuế bán, tính trên giá vốn bình quân. Tài khoản mở ngày {fmtDate(d.account.created)}.</p>
+        </Card>
+        <ReasonCard data={d} className="xl:col-span-3" />
+      </div>
+      <Card labelledBy="paper-journal-h">
+        <CardHeader className="min-h-11">
+          <h2 id="paper-journal-h" className="sr-only">Nhật ký giao dịch</h2>
+          <Segmented label="Chọn nhật ký" value={journal} onChange={setJournal} options={[
+            { id: "fills", label: "Lệnh đã khớp", count: fills.length },
+            { id: "ledger", label: "Sổ cái tiền", count: ledger.length },
+          ]} />
+          {journal === "fills" && allFills.length > 0 && <ExportLink compact href={withPaperAccount(PAPER_EXPORT_FILLS, account)} title="Tải mọi lệnh đã khớp kèm phí, thuế, dạng CSV" />}
         </CardHeader>
-        {d.realized.length > 0 && (
-          <ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-2 p-0 text-sm">
-            {d.realized.map((r) => (
-              <li key={r.symbol} className="flex items-baseline justify-between gap-3 rounded-lg border border-line bg-sunken/50 px-3 py-2">
-                <span className="font-mono font-semibold">{r.symbol}</span>
-                <span className={cx("font-mono text-[13px] tabular-nums", realizedTone(r.realized_vnd))}>{fmtPnl(r.realized_vnd, r.realized_pct)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <p className="m-0 text-xs text-muted">Sau phí mua, phí bán và thuế bán, tính trên giá vốn bình quân. Tài khoản mở ngày {fmtDate(d.account.created)}.</p>
-      </Card>
-      <ReasonCard data={d} />
-      <Card labelledBy="paper-fills-h">
-        <CardHeader>
-          <Eyebrow id="paper-fills-h">Lệnh đã khớp</Eyebrow>
-          {allFills.length > 0 && <ExportLink compact href={withPaperAccount(PAPER_EXPORT_FILLS, account)} title="Tải mọi lệnh đã khớp kèm phí, thuế, dạng CSV" />}
-        </CardHeader>
-        {allFills.length > 0 && (
-          <FilterBar range={fillRange} onRange={setFillRange} idPrefix="paper-fills">
-            <label className="flex flex-col gap-1 text-xs text-muted">
-              Mã
-              <select value={fillSymbol} onChange={(e) => setFillSymbol(e.target.value)} className={cx(FILTER_FIELD, "font-mono")}>
-                <option value="">Tất cả mã</option>
-                {fillSymbols.map((s) => <option key={s} value={s}>{s}</option>)}
-              </select>
-            </label>
-            <span className="flex flex-col gap-1 text-xs text-muted">
-              Chiều
-              <Segmented label="Lọc theo chiều lệnh" value={fillSide} onChange={setFillSide} options={[
-                { id: "all", label: "Tất cả" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
-              ]} />
-            </span>
-          </FilterBar>
-        )}
-        {fills.length === 0 ? (
-          allFills.length === 0
-            ? <EmptyState title="Chưa có lệnh khớp" text="Lệnh khớp sau phiên (khoảng 15:10) hoặc trong phiên sẽ hiện ở đây kèm phí, thuế." />
-            : <EmptyState compact title="Không có lệnh khớp trong khoảng đã chọn" text="Đổi khoảng ngày, mã hoặc chiều lệnh." />
-        ) : (
+        {/* Nhiều trang thì khóa chiều cao vùng bảng bằng đúng 12 dòng, trang cuối ngắn hơn không kéo thẻ co lại */}
+        <div className={cx("flex flex-col gap-3", pages > 1 && "min-h-[600px]")}>
+        {journal === "fills" ? (
+          <>
+            {allFills.length > 0 && (
+              <FilterBar range={fillRange} onRange={setFillRange} idPrefix="paper-fills">
+                <label className="flex flex-col gap-1 text-xs text-muted">
+                  Mã
+                  <select value={fillSymbol} onChange={(e) => setFillSymbol(e.target.value)} className={cx(FILTER_FIELD, "font-mono")}>
+                    <option value="">Tất cả mã</option>
+                    {fillSymbols.map((s) => <option key={s} value={s}>{s}</option>)}
+                  </select>
+                </label>
+                <span className="flex flex-col gap-1 text-xs text-muted">
+                  Chiều
+                  <Segmented label="Lọc theo chiều lệnh" value={fillSide} onChange={setFillSide} options={[
+                    { id: "all", label: "Tất cả" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
+                  ]} />
+                </span>
+              </FilterBar>
+            )}
+            {fills.length === 0 ? (
+              allFills.length === 0
+                ? <EmptyState title="Chưa có lệnh khớp" text="Lệnh khớp sau phiên (khoảng 15:10) hoặc trong phiên sẽ hiện ở đây kèm phí, thuế." />
+                : <EmptyState compact title="Không có lệnh khớp trong khoảng đã chọn" text="Đổi khoảng ngày, mã hoặc chiều lệnh." />
+            ) : (
           <div className={T_WRAP}>
             <table className={cx(T_TABLE, "min-w-[760px]")}>
               <caption className="sr-only">Lệnh đã khớp, bấm một dòng để xem chi tiết</caption>
@@ -206,7 +228,7 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
                 </tr>
               </thead>
               <tbody>
-                {fills.map((f) => (
+                {pageFills.map((f) => (
                   <tr key={f.id} tabIndex={0} className={TR_CLICK} aria-label={`Lần khớp ${SIDE[f.side]} ${f.symbol}, mở chi tiết`}
                     onClick={() => setDetail(f)}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setDetail(f); } }}>
@@ -223,12 +245,12 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
               </tbody>
             </table>
           </div>
-        )}
-      </Card>
-      <Card labelledBy="paper-ledger-h">
-        <Eyebrow id="paper-ledger-h">Sổ cái tiền</Eyebrow>
-        <FilterBar range={ledgerRange} onRange={setLedgerRange} idPrefix="paper-ledger" />
-        {ledger.length === 0 ? <EmptyState compact title="Không có khoản nào trong khoảng đã chọn" /> : (
+            )}
+          </>
+        ) : (
+          <>
+            <FilterBar range={ledgerRange} onRange={setLedgerRange} idPrefix="paper-ledger" />
+            {ledger.length === 0 ? <EmptyState compact title="Không có khoản nào trong khoảng đã chọn" /> : (
         <div className={T_WRAP}>
           <table className={cx(T_TABLE, "min-w-[600px]")}>
             <thead>
@@ -240,8 +262,8 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
               </tr>
             </thead>
             <tbody>
-              {ledger.map((r, i) => (
-                <tr key={`${r.at}-${i}`} className={cx(TR, "hover:bg-raised/40")}>
+              {pageLedger.map((r, i) => (
+                <tr key={`${r.at}-${page * PAGE_SIZE + i}`} className={cx(TR, "hover:bg-raised/40")}>
                   <td className={cx(TD_MUTED, "font-mono text-[13px] tabular-nums")}>{fmtDateTime(r.at)}</td>
                   <td className={TD}>{LEDGER[r.kind] ?? r.kind}</td>
                   <td className={cx(TD, r.kind === "buy" || r.kind === "sell" ? "font-mono text-[13px] text-fg-2 tabular-nums" : "text-muted")}>{ledgerDetail(r, d.margin_rate_pct)}</td>
@@ -251,7 +273,11 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
             </tbody>
           </table>
         </div>
+            )}
+          </>
         )}
+        </div>
+        <Pager page={page} pages={pages} total={total} onPage={setPage} />
       </Card>
       <Drawer open={detail != null} onClose={() => setDetail(null)}
         title={detail ? `Lần khớp ${SIDE[detail.side]} ${detail.symbol}` : ""}
@@ -284,12 +310,31 @@ export function PaperHistoryView({ data }: { data: PaperHistory }) {
   );
 }
 
+/** Thanh phân trang của nhật ký: "1–12 / 83" và nút Trước, Sau; ẩn khi chỉ có một trang. Chiều cao khóa để không giật khi đổi tab. */
+function Pager({ page, pages, total, onPage }: { page: number; pages: number; total: number; onPage: (n: number) => void }) {
+  const from = total === 0 ? 0 : page * PAGE_SIZE + 1;
+  const to = Math.min(total, (page + 1) * PAGE_SIZE);
+  const btn = "h-8 max-sm:h-10 cursor-pointer rounded-lg border border-line-strong px-3 text-[13px] text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40";
+  return (
+    <div className={cx("flex min-h-8 items-center justify-between gap-3 border-t border-line pt-3 text-xs text-muted", total === 0 && "invisible")}>
+      <span className="font-mono tabular-nums">{fmtInt(from)}–{fmtInt(to)} / {fmtInt(total)}</span>
+      {pages > 1 && (
+        <nav aria-label="Phân trang" className="flex items-center gap-2">
+          <button type="button" className={btn} disabled={page === 0} onClick={() => onPage(page - 1)}>Trước</button>
+          <span className="font-mono tabular-nums">{fmtInt(page + 1)}/{fmtInt(pages)}</span>
+          <button type="button" className={btn} disabled={page >= pages - 1} onClick={() => onPage(page + 1)}>Sau</button>
+        </nav>
+      )}
+    </div>
+  );
+}
+
 /** Lãi lỗ đã chốt theo lý do của lệnh mua (khớp FIFO ở server). Chỉ mô tả kết quả của chính người dùng. */
-function ReasonCard({ data: d }: { data: PaperHistory }) {
+function ReasonCard({ data: d, className }: { data: PaperHistory; className?: string }) {
   const r = d.reasons;
   const closed = r.rows.reduce((n, x) => n + x.closed, 0);
   return (
-    <Card labelledBy="paper-reasons-h">
+    <Card labelledBy="paper-reasons-h" className={className}>
       {/* Cách tính (FIFO) ở tooltip của (?) cạnh tiêu đề thay cho đoạn chữ dưới bảng */}
       <span className="flex items-center gap-1">
         <Eyebrow id="paper-reasons-h">Kết quả theo lý do vào lệnh</Eyebrow>
@@ -304,13 +349,13 @@ function ReasonCard({ data: d }: { data: PaperHistory }) {
         <p className="m-0 text-sm text-muted">Chưa có lệnh mua khớp. Chọn lý do vào lệnh ở khung Đặt lệnh để xem lại tại đây.</p>
       ) : (
         <div className={T_WRAP}>
-          <table className={cx(T_TABLE, "min-w-[560px]")}>
+          <table className={cx(T_TABLE, "min-w-[480px]")}>
             <thead>
               <tr className={T_HEAD}>
                 <th className="py-2 pr-3 font-medium">Lý do</th>
-                <th className="py-2 pr-3 text-right font-medium">Lệnh mua</th>
-                <th className="py-2 pr-3 text-right font-medium">Đã bán (một phần hoặc hết)</th>
-                <th className="py-2 pr-3 text-right font-medium">Lãi lỗ đã chốt</th>
+                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Lệnh mua</th>
+                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap" title="Lệnh mua đã bán một phần hoặc hết">Đã bán</th>
+                <th className="py-2 pr-3 text-right font-medium whitespace-nowrap">Lãi lỗ đã chốt</th>
                 <th className="py-2 text-right font-medium">Có lãi</th>
               </tr>
             </thead>
