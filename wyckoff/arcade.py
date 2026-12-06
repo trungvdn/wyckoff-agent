@@ -55,6 +55,16 @@ STORE = (
 )
 STORE_BY_ID = {s[0]: s for s in STORE}
 EXCLUDED_FROM_BOARD = ("welcome", "store")
+BOARD_SIZE = 20
+BOARD_GAMES = (
+    # (trò, tên, đơn vị của số xếp hạng)
+    ("replay", "Bắt Nhịp Sóng Wyckoff", "điểm"),
+    ("redflag", "Thám Tử Báo Cáo Tài Chính", "điểm"),
+    ("duel", "Đấu Trường Nến Mù", "%"),
+    ("cycle", "Vòng Quay Khủng Hoảng", "%"),
+    ("valuation", "Cân Định Giá", "điểm"),
+    ("pulse", "Dự Đoán Phiên Mai", "phiếu đúng"),
+)
 
 MIGRATIONS = [
     sql_step(1, "lượt chơi, nhiệm vụ, vật phẩm của Sảnh Gieo Hạt",
@@ -340,10 +350,53 @@ class ArcadeStore:
                 "streak": streak_of(days[u], today)} for i, (u, s) in enumerate(rows)]
         return {"from": monday.isoformat(), "rows": out}
 
+    # -------------------------------------------------------------- bảng theo từng trò chơi
+
+    def game_boards(self, c: Any) -> list[dict[str, Any]]:
+        """Danh sách loại bảng theo trò chơi cho màn đầu của tab Bảng xếp hạng: mã, tên, đơn vị, số người chơi."""
+        counts = {r[0]: int(r[1]) for r in c.execute(
+            "SELECT game, COUNT(DISTINCT user_key) FROM game_plays WHERE score IS NOT NULL GROUP BY game").fetchall()}
+        counts["pulse"] = int(c.execute("SELECT COUNT(DISTINCT user_key) FROM pulse_votes").fetchone()[0])
+        return [{"game": g, "name": name, "unit": unit, "players": counts.get(g, 0)} for g, name, unit in BOARD_GAMES]
+
+    def game_board(self, user: str, game: str) -> dict[str, Any]:
+        """Bảng xếp hạng một trò chơi: top `BOARD_SIZE`, cộng dòng của người xem nếu nằm ngoài top (kèm hạng thật).
+
+        Trò chạy ở trình duyệt, Vòng Quay, Đấu Trường: điểm cao nhất của từng người (càng cao càng tốt, hòa thì nhiều ván hơn
+        rồi người chơi sớm hơn). Dự Đoán Phiên Mai: số phiếu đúng. Tên là biệt danh của mục Giải đấu, không lộ email."""
+        meta = next((b for b in BOARD_GAMES if b[0] == game), None)
+        if meta is None:
+            raise ArcadeError("Trò chơi không có bảng xếp hạng.")
+        with self._conn() as c:
+            if game == "pulse":
+                rows = c.execute("SELECT user_key, COALESCE(SUM(correct), 0), COUNT(*), COALESCE(SUM(correct), 0) FROM pulse_votes "
+                                 "GROUP BY user_key ORDER BY 2 DESC, 3 DESC, MIN(created)").fetchall()
+            else:
+                rows = c.execute("SELECT user_key, MAX(score), COUNT(*), COALESCE(SUM(won), 0) FROM game_plays "
+                                 "WHERE game = ? AND score IS NOT NULL GROUP BY user_key "
+                                 "ORDER BY 2 DESC, 3 DESC, MIN(created)", (game,)).fetchall()
+            keep = rows[:BOARD_SIZE]
+            mine = next((i for i, r in enumerate(rows) if r[0] == user), None)
+            if mine is not None and mine >= BOARD_SIZE:
+                keep = keep + [rows[mine]]
+            users = [r[0] for r in keep]
+            names = self.names(users)
+            days = self._activity_days(c, users, self.now().date() - timedelta(days=400))
+            totals = {u: self._balance(c, u)[1] for u in users}
+        today = self.now().date()
+        out = []
+        for u, best, plays, wins in keep:
+            lv = level_of(totals[u])
+            out.append({"rank": rows.index(next(r for r in rows if r[0] == u)) + 1, "name": names.get(u, "Nhà đầu tư"),
+                        "me": u == user, "best": float(best), "plays": int(plays), "wins": int(wins or 0),
+                        "level": lv["level"], "title": lv["title"], "streak": streak_of(days[u], today)})
+        return {"game": game, "name": meta[1], "unit": meta[2], "players": len(rows), "rows": out}
+
     # -------------------------------------------------------------- sảnh
 
     def lobby(self, user: str) -> dict[str, Any]:
         wallet = self.wallet(user)
         with self._conn() as c:
             return {"wallet": wallet, "quests": self.quests(c, user), "stats": self.stats(c, user),
-                    "store": self.store(wallet["items"]), "board": self.board(c, user)}
+                    "store": self.store(wallet["items"]), "board": self.board(c, user),
+                    "game_boards": self.game_boards(c)}
