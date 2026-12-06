@@ -61,8 +61,10 @@ function StarIcon({ filled, size = 18 }: { filled: boolean; size?: number }) {
 }
 
 /** `compact`: chỉ biểu tượng (hàng của bảng); mặc định có chữ Theo dõi / Đang theo dõi. */
-export function StarButton({ symbol, watched, disabled, onClick, compact = false, className }: {
+export function StarButton({ symbol, watched, disabled, onClick, compact = false, dense = false, className }: {
   symbol: string;
+  /** Nút cao 40px thay vì 44px (hàng tiêu đề trang Phân tích cơ bản) */
+  dense?: boolean;
   watched: boolean;
   disabled?: boolean;
   onClick: () => void;
@@ -97,7 +99,8 @@ export function StarButton({ symbol, watched, disabled, onClick, compact = false
       aria-pressed={watched}
       title={label}
       className={cx(
-        "inline-flex h-11 flex-none cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-wait disabled:opacity-60",
+        "inline-flex flex-none cursor-pointer items-center gap-2 rounded-lg border px-3.5 text-sm font-medium whitespace-nowrap transition-colors disabled:cursor-wait disabled:opacity-60",
+        dense ? "h-10" : "h-11",
         watched ? "border-event-dim bg-event-soft text-event" : "border-line-strong bg-surface text-fg hover:border-muted",
         className,
       )}
@@ -120,11 +123,11 @@ export function WatchNotice({ notice, onClose, className }: { notice: WatchNotic
 }
 
 /** Nút Theo dõi của trang cổ phiếu (thanh trên nội dung). */
-export function WatchToggle({ symbol }: { symbol: string }) {
+export function WatchToggle({ symbol, dense = false }: { symbol: string; dense?: boolean }) {
   const w = useWatched();
   return (
     <>
-      <StarButton symbol={symbol} watched={w.symbols?.has(symbol) ?? false} disabled={!w.symbols || w.busy === symbol} onClick={() => w.toggle(symbol)} />
+      <StarButton dense={dense} symbol={symbol} watched={w.symbols?.has(symbol) ?? false} disabled={!w.symbols || w.busy === symbol} onClick={() => w.toggle(symbol)} />
       <WatchNotice notice={w.notice} onClose={w.clearNotice} className="w-full sm:order-last" />
     </>
   );

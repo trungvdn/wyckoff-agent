@@ -10,8 +10,9 @@ import { ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, COURSE_HREF, fundamentalHref, G
 import type { Timeframe } from "@/lib/types";
 import { useStatus } from "./StatusContext";
 
-/** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này. */
-function TickerForm({ current, tf, fundamental = false }: { current: string; tf: Timeframe; fundamental?: boolean }) {
+/** `fundamental`: đang ở mục con Phân tích cơ bản, đổi mã thì ở lại mục con này.
+ *  `compact`: ô gọn (cao 36px) để nằm cùng hàng với tiêu đề trang, không chiếm một hàng riêng. */
+function TickerForm({ current, tf, fundamental = false, compact = false }: { current: string; tf: Timeframe; fundamental?: boolean; compact?: boolean }) {
   const router = useRouter();
   const { setStatus } = useStatus();
   const [value, setValue] = useState(current);
@@ -40,7 +41,10 @@ function TickerForm({ current, tf, fundamental = false }: { current: string; tf:
       role="search"
       autoComplete="off"
       onSubmit={submit}
-      className="flex h-11 w-full items-center gap-2.5 rounded-lg border border-line-strong bg-surface pr-1 pl-3.5 transition-colors focus-within:border-pos sm:w-[220px]"
+      className={cx(
+        "flex items-center rounded-lg border border-line-strong bg-surface transition-colors focus-within:border-pos",
+        compact ? "h-10 min-w-0 flex-1 gap-2 pr-0.5 pl-3 sm:w-[190px] sm:flex-none" : "h-11 w-full gap-2.5 pr-1 pl-3.5 sm:w-[220px]",
+      )}
     >
       <label htmlFor="ticker" className="text-[13px] text-muted">Mã</label>
       <input
@@ -52,9 +56,9 @@ function TickerForm({ current, tf, fundamental = false }: { current: string; tf:
         autoCapitalize="characters"
         placeholder="VD: HPG"
         aria-describedby="ticker-hint"
-        className="h-10 min-w-0 flex-1 border-0 bg-transparent font-mono text-[15px] font-semibold uppercase outline-none placeholder:font-normal placeholder:text-faint"
+        className="h-9 min-w-0 flex-1 border-0 bg-transparent font-mono text-[15px] font-semibold uppercase outline-none placeholder:font-normal placeholder:text-faint"
       />
-      <button type="submit" aria-label="Phân tích mã" className="grid size-10 cursor-pointer place-items-center rounded-md text-muted hover:bg-raised hover:text-fg">
+      <button type="submit" aria-label="Phân tích mã" className="grid size-9 cursor-pointer place-items-center rounded-md text-muted hover:bg-raised hover:text-fg">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <circle cx="11" cy="11" r="7" />
           <line x1="20" y1="20" x2="16" y2="16" />
@@ -107,6 +111,22 @@ export function StatusPill({ inline = false }: { inline?: boolean }) {
   );
 }
 
+/** Mục con Phân tích cơ bản: ô mã gọn, Theo dõi và pill trạng thái xếp thành một nhóm bên phải hàng tiêu đề trang
+ *  (PageTitle), thay cho hàng Header riêng. Đọc mã từ URL. */
+export function FundamentalBar() {
+  const params = useParams<{ symbol?: string }>();
+  const search = useSearchParams();
+  const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
+  if (!symbol) return null;
+  return (
+    <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
+      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental compact />
+      <TradeButtons symbol={symbol} />
+      <WatchToggle key={symbol} symbol={symbol} dense />
+    </div>
+  );
+}
+
 /** Thanh trên nội dung: ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
 export function Header() {
   const params = useParams<{ symbol?: string }>();
@@ -117,10 +137,11 @@ export function Header() {
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
   // Trang Thị trường: pill trạng thái nằm cùng hàng với thanh tab (MarketTabs)
   if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
+  // Mục con Phân tích cơ bản: ô mã nằm trên hàng tiêu đề trang (FundamentalBar trong PageTitle), không có hàng Header
+  if (isFundamentalPage(pathname)) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
-  // Mục con Phân tích cơ bản: không có khung thời gian, đổi mã thì ở lại mục con này
-  const fundamental = isFundamentalPage(pathname);
+  const fundamental = false;
   // Trang cổ phiếu: một thanh ngang, trái là ô mã, Mua / Bán, Theo dõi; phải là khung thời gian và trạng thái dữ liệu.
   // Giá, biến động nằm ở khối tổng quan của trang (StockOverview)
   const header = symbol ? (
