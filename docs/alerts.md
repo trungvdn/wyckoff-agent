@@ -148,7 +148,7 @@ Cùng công tắc với vị thế giả định. Job chấm quy tắc bán củ
 🔴 HPG  đạt quy tắc chốt lỗ: Lỗ quá 7% · đóng cửa 23/11/2026
 ```
 
-- Mỗi quy tắc báo một lần cho mỗi lần nắm giữ (bảng `paper_rule_alerts`, khóa quy tắc và phiên mua đầu); bán hết rồi mua lại thì báo lại được. Chỉ đánh dấu sau khi gửi được; `--dry-run` không đánh dấu.
+- Mỗi quy tắc báo một lần cho mỗi lần nắm giữ (bảng `paper_rule_alerts`, khóa quy tắc và phiên mua đầu); bán hết rồi mua lại thì báo lại được. Chỉ đánh dấu sau khi gửi được; `--dry-run` không đánh dấu. Sửa thông số quy tắc (tab Quy tắc bán) thì mốc của quy tắc đó bị bỏ, đạt theo thông số mới thì báo lại. Gần đạt chỉ có ở chuông thông báo ([notifications.md](notifications.md#quy-tắc-và-rủi-ro)).
 - Chỉ người đã mở tài khoản ảo; mọi gói. Chỉ có mã, tên quy tắc và ngày: không số lượng, giá vốn hay lãi lỗ.
 
 ## Lệnh DNSE khớp

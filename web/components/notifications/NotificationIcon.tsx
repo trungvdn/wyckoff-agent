@@ -37,6 +37,7 @@ const LOOKS: Record<string, Look> = {
   force_sell: { icon: TriangleAlert, tone: "neg", severity: "high" },
   rule_profit: { icon: ShieldCheck, tone: "pos" },
   rule_loss: { icon: ShieldAlert, tone: "warn", severity: "warn" },
+  rule_near: { icon: ShieldAlert, tone: "info" },     // quy tắc bán chuyển sang Gần đạt
   margin_call: { icon: ShieldAlert, tone: "neg", severity: "high" },
   ranked: { icon: Trophy, tone: "gold" },
   sessions_warning: { icon: CalendarClock, tone: "warn", severity: "warn" },

@@ -161,17 +161,49 @@ def closed(c: Conn, o: "Order", user: str, now: datetime, realized: tuple[int, i
 RULE_SIDES = {"profit": "Chốt lãi", "loss": "Chốt lỗ"}
 
 
+def rule_state_key(rule_id: int, opened: str, state: str, n: int = 1) -> str:
+    """Khóa chống trùng của tin quy tắc: theo quy tắc, lần nắm giữ (phiên mở vị thế) và lần thứ `n` vào trạng thái đó.
+    Lần Đạt đầu giữ khóa cũ `rule:<quy tắc>:<phiên mở>` nên tin đã gửi trước khi có `paper_rule_states` không lặp lại.
+    >>> rule_state_key(7, "2026-11-23", "met"), rule_state_key(7, "2026-11-23", "met", 2)
+    ('rule:7:2026-11-23', 'rule:7:2026-11-23:met2')
+    >>> rule_state_key(7, "2026-11-23", "near")
+    'rule:7:2026-11-23:near'
+    """
+    if state == "met":
+        return f"rule:{rule_id}:{opened}" if n <= 1 else f"rule:{rule_id}:{opened}:met{n}"
+    return f"rule:{rule_id}:{opened}:near" if n <= 1 else f"rule:{rule_id}:{opened}:near{n}"
+
+
+def _rule_data(c: Conn, user: str, rule_id: int, symbol: str, side: str, label: str, opened: str, day: str | None,
+               state: str) -> tuple[dict[str, Any], str]:
+    """`data` và link của tin quy tắc: chỉ mã, tên quy tắc, trạng thái, phiên; không khối lượng, giá vốn."""
+    row = c.execute("SELECT account_id FROM paper_rules WHERE id = ? AND user_key = ?", (rule_id, user)).fetchone()
+    code, account = _account(c, int(row[0])) if row else (None, "Tập luyện")
+    link = f"/dau-tu-gia-lap?ma={symbol}" + (f"&tai-khoan={code}" if code else "")
+    return ({"symbol": symbol, "side": side, "rule": label, "rule_id": rule_id, "opened": opened, "day": day,
+             "state": state, "account": account, "contest": code}, link)
+
+
 def rule_met(c: Conn, user: str, *, rule_id: int, symbol: str, side: str, label: str, opened: str, day: str | None,
-             now: datetime) -> None:
-    """Quy tắc bán của vị thế Đầu tư giả lập đạt lần đầu trong một lần nắm giữ (khóa `rule:<quy tắc>:<phiên mở>`, như
-    `paper_rule_alerts` của tin Telegram nhưng ghi riêng: không cần kênh nhận). Hệ thống không tự bán."""
+             now: datetime, n: int = 1) -> None:
+    """Quy tắc bán của vị thế Đầu tư giả lập chuyển sang Đạt trong một lần nắm giữ (`n`: lần thứ mấy vào Đạt, khóa
+    `rule_state_key`). Ghi riêng với `paper_rule_alerts` của tin Telegram: không cần kênh nhận. Hệ thống không tự bán."""
     name = RULE_SIDES.get(side, side)
     when = f" · đóng cửa {date_text(day)}" if day else ""
+    data, link = _rule_data(c, user, rule_id, symbol, side, label, opened, day, "met")
     nt.push(c, user, "risk", f"rule_{side}", f"Đạt quy tắc {name}", f"{symbol}: {label}{when}. Hệ thống không tự bán.",
-            key=f"rule:{rule_id}:{opened}", at=now,
-            data={"symbol": symbol, "side": side, "rule": label, "rule_id": rule_id, "opened": opened, "day": day,
-                  "account": "Tập luyện"},
-            link=f"/dau-tu-gia-lap?ma={symbol}")
+            key=rule_state_key(rule_id, opened, "met", n), at=now, data=data, link=link)
+
+
+def rule_near(c: Conn, user: str, *, rule_id: int, symbol: str, side: str, label: str, opened: str, day: str | None,
+              now: datetime, n: int = 1) -> None:
+    """Quy tắc bán chuyển sang Gần đạt (cùng ngưỡng `NEAR_RULE_PCT` của `evaluate_rule`), khóa `rule_state_key`."""
+    name = RULE_SIDES.get(side, side)
+    when = f" · đóng cửa {date_text(day)}" if day else ""
+    data, link = _rule_data(c, user, rule_id, symbol, side, label, opened, day, "near")
+    nt.push(c, user, "risk", "rule_near", f"Gần đạt quy tắc {name}",
+            f"{symbol}: {label}{when}. Hệ thống không tự bán, bạn tự quyết định và đặt lệnh.",
+            key=rule_state_key(rule_id, opened, "near", n), at=now, data=data, link=link)
 
 
 def margin_call(c: Conn, user: str, *, account_id: int, day: str, rtt_pct: float, call_pct: float, force_pct: float,

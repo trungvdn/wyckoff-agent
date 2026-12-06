@@ -10,10 +10,37 @@ from datetime import datetime
 from typing import Any, Callable
 
 from wyckoff.forward_test import LOOKBACK, PRICE_KINDS, _exit_state
+from wyckoff.indicators.ticks import round_to_tick, tick_bands
 from wyckoff.paper.store import PaperStore, Position
 from wyckoff.portfolio import NEAR_RULE_PCT, Holding, Rule, evaluate_rule, rule_label
 
 NO_EXIT = {"profit": {"ready": False, "near": False}, "loss": {"ready": False, "near": False}}
+
+
+def trigger_mode(kind: str) -> str:
+    """Chiều làm tròn mức kích hoạt theo điều kiện đạt của `evaluate_rule`: chốt lãi đạt khi đóng cửa >= mức (`up`), chốt
+    lỗ, giảm từ đỉnh khi <= mức (`down`), các loại "dưới" khi < mức (`below`).
+
+    >>> trigger_mode("profit_pct"), trigger_mode("loss_pct"), trigger_mode("close_below")
+    ('up', 'down', 'below')
+    """
+    if kind == "profit_pct":
+        return "up"
+    return "down" if kind in ("loss_pct", "trailing_pct") else "below"
+
+
+def with_trigger(row: dict[str, Any], exchange: str | None) -> dict[str, Any]:
+    """Thêm `trigger`: mức kích hoạt làm tròn theo bước giá của sàn, là giá hợp lệ đầu tiên mà quy tắc đạt (giá đóng cửa
+    luôn nằm trên lưới bước giá nên đạt theo `threshold` gốc cũng là đạt theo `trigger`). Chỉ để hiển thị: `met`, `near`,
+    `gap_pct` vẫn theo `threshold`. Không biết sàn hay quy tắc không có mức giá thì `trigger` là None."""
+    t = row.get("threshold")
+    ok = exchange is not None and t is not None and row.get("now_type") in ("price", "pct")
+    mode = trigger_mode(row["kind"])
+    try:
+        trig = round_to_tick(t, exchange, mode) if ok else None   # type: ignore[arg-type]
+    except ValueError:      # sàn lạ
+        trig = None
+    return {**row, "trigger": trig, "trigger_mode": mode if trig is not None else None}
 
 
 def _start(bars: list[dict[str, Any]], day: str) -> int | None:
@@ -21,9 +48,9 @@ def _start(bars: list[dict[str, Any]], day: str) -> int | None:
 
 
 def rule_rows(pos: Position | None, rules: list[Rule], bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
-              sma_periods: tuple[int, int]) -> dict[str, Any]:
+              sma_periods: tuple[int, int], exchange: str | None = None) -> dict[str, Any]:
     """Trạng thái từng quy tắc của một mã và nhãn chốt. Chưa giữ cổ phiếu, hoặc chưa có phiên nào từ ngày mua (khớp hôm
-    nay, cache chưa đồng bộ) thì quy tắc chỉ có tên, chưa đạt."""
+    nay, cache chưa đồng bộ) thì quy tắc chỉ có tên, chưa đạt. `exchange`: sàn của mã cho `trigger` (`with_trigger`)."""
     base = [{"id": r.id, "symbol": r.symbol, "kind": r.kind, "value": r.value, "side": r.side, "sufficient": False,
              "vol_min": r.vol_min, "min_sessions": r.min_sessions, "period": r.period, "label": rule_label(r, catalog),
              "met": False, "near": False, "fresh": False, "note": None, "error": None, "set_id": None,
@@ -38,8 +65,8 @@ def rule_rows(pos: Position | None, rules: list[Rule], bars: list[dict[str, Any]
     rows = []
     for x, r in zip(base, rules):
         ev = evaluate_rule(r, holding, view, None, catalog, sma_periods)
-        rows.append({**ev, **{k: x[k] for k in ("label", "key", "set_id", "set_name", "in_ready")},
-                     "met": bool(ev.get("met")), "near": bool(ev.get("near"))})
+        rows.append(with_trigger({**ev, **{k: x[k] for k in ("label", "key", "set_id", "set_name", "in_ready")},
+                                  "met": bool(ev.get("met")), "near": bool(ev.get("near"))}, exchange))
     exit_ = _exit_state(rows)
     for row in rows:
         row["in_ready"] = row["met"] and exit_[row["side"]]["ready"]
@@ -53,12 +80,16 @@ ASSUMED_COST_KINDS = {"loss_pct", "profit_pct", "pl_below"}
 
 
 def preview_row(pos: Position | None, rule: Rule, bars: list[dict[str, Any]], catalog: list[dict[str, Any]],
-                sma_periods: tuple[int, int]) -> dict[str, Any]:
+                sma_periods: tuple[int, int], exchange: str | None = None) -> dict[str, Any]:
     """Trạng thái của một quy tắc chưa lưu trên mã của tài khoản ảo, tại phiên cuối có trong cache. Đang giữ (và đã có
     phiên từ ngày mua) thì theo giá vốn, ngày mua thật như `rule_rows`. Chưa giữ: `assumed_cost` là giá đóng cửa gần nhất
     khi loại quy tắc theo giá vốn; loại cần ngày mua thì chỉ có `note`. `close` (giá đóng cửa phiên cuối) và `near_pct` để
-    hộp thêm quy tắc tính lại ngay ở trình duyệt khi chỉ đổi mức % (`preview_extra`). Không lưu gì."""
-    return {**_preview_row(pos, rule, bars, catalog, sma_periods), **preview_extra(bars)}
+    hộp thêm quy tắc tính lại ngay ở trình duyệt khi chỉ đổi mức % (`preview_extra`). Biết sàn thì có `trigger`
+    (`with_trigger`) và `tick_bands` để trình duyệt làm tròn con số tạm tính theo cùng bước giá. Không lưu gì."""
+    out = with_trigger({**_preview_row(pos, rule, bars, catalog, sma_periods), **preview_extra(bars)}, exchange)
+    if out["trigger"] is not None:
+        out["tick_bands"] = tick_bands(exchange)   # type: ignore[arg-type]
+    return out
 
 
 def preview_extra(bars: list[dict[str, Any]]) -> dict[str, Any]:
@@ -120,17 +151,49 @@ def unalerted(mine: PaperStore, now: datetime, load: Callable[[str, str], list[d
 
 def note_met(mine: PaperStore, now: datetime, load: Callable[[str, str], list[dict[str, Any]]],
              catalog: list[dict[str, Any]], sma_periods: tuple[int, int], *, dry_run: bool = False) -> int:
-    """Cho chuông thông báo (docs/notifications.md#quy-tắc-và-rủi-ro): ghi tin cho mọi quy tắc đang đạt của tài khoản
-    Tập luyện, kể cả người chưa có kênh Telegram, email. Tin đã có (cùng quy tắc, cùng lần nắm giữ) thì bỏ qua. Trả số
-    quy tắc đang đạt; `dry_run` không ghi."""
+    """Cho chuông thông báo (docs/notifications.md#quy-tắc-và-rủi-ro): chấm mọi quy tắc trên vị thế đang giữ của tài
+    khoản (cùng `rule_rows`, ngưỡng gần đạt `NEAR_RULE_PCT`) rồi ghi tin khi trạng thái chuyển lên Gần đạt hoặc Đạt so
+    với lần chấm trước (`PaperStore.note_rule_states`), kể cả người chưa có kênh Telegram, email. Chấm lặp không ra tin
+    lặp. Trả số quy tắc đang đạt; `dry_run` không ghi."""
     rules = mine.rules(now)
     if not rules:
         return 0
-    hits = [(sym, r, rule_label(r, catalog), opened, day)
-            for sym, r, opened, day in met_now(mine.balance(now).positions, rules, load, catalog, sma_periods)]
+    rows = [(sym, r, rule_label(r, catalog), opened, day, state)
+            for sym, r, opened, day, state in states_now(mine.balance(now).positions, rules, load, catalog, sma_periods)]
     if not dry_run:
-        mine.note_rules(hits, now)
-    return len(hits)
+        mine.note_rule_states(rows, now)
+    return sum(1 for *_, state in rows if state == "met")
+
+
+def states_now(positions: dict[str, Position], rules: list[Rule], load: Callable[[str, str], list[dict[str, Any]]],
+               catalog: list[dict[str, Any]], sma_periods: tuple[int, int]) -> list[tuple[str, Rule, str, str, str]]:
+    """(mã, quy tắc, phiên mở vị thế, phiên chấm, trạng thái `none` / `near` / `met`) của mọi quy tắc trên vị thế đang
+    giữ, ở phiên mới nhất có trong cache. Mã không tải được giá, hoặc chưa có phiên nào từ ngày mua thì bỏ qua (lần sau
+    xét lại, không coi là rời trạng thái)."""
+    out = []
+    by_symbol: dict[str, list[Rule]] = {}
+    for r in rules:
+        by_symbol.setdefault(r.symbol, []).append(r)
+    for sym, mine in sorted(by_symbol.items()):
+        pos = positions.get(sym)
+        if pos is None or pos.quantity <= 0 or pos.opened is None:
+            continue
+        try:
+            bars = load(sym, pos.opened)
+        except Exception:  # noqa: BLE001 - một mã lỗi không làm hỏng cả tin
+            continue
+        res = rule_rows(pos, mine, bars, catalog, sma_periods)
+        if res["exit"] is NO_EXIT:     # chưa chấm được (chưa có phiên từ ngày mua): giữ trạng thái lần trước
+            continue
+        for row, r in zip(res["rules"], mine):
+            if not row.get("error"):      # lỗi chấm (thiếu dữ liệu chỉ báo) không tính là rời trạng thái
+                out.append((sym, r, pos.opened, res["as_of"], rule_state(row)))
+    return out
+
+
+def rule_state(row: dict[str, Any]) -> str:
+    """`met` / `near` / `none` của một dòng `rule_rows` (Đạt thắng Gần đạt)."""
+    return "met" if row.get("met") else "near" if row.get("near") else "none"
 
 
 def met_now(positions: dict[str, Position], rules: list[Rule], load: Callable[[str, str], list[dict[str, Any]]],

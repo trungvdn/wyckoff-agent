@@ -961,6 +961,10 @@ export interface RuleItem {
   now: number | string | null;
   now_type: "pct" | "price" | "text" | "sessions" | "ratio"; // sessions: số phiên; ratio: lần khối lượng trung bình
   threshold: number | null;
+  // Đầu tư giả lập: mức kích hoạt làm tròn theo bước giá của sàn, giá hợp lệ đầu tiên làm quy tắc đạt (chỉ hiển thị;
+  // đạt, gần đạt vẫn chấm theo `threshold`). up: chốt lãi (>=), down: chốt lỗ, giảm từ đỉnh (<=), below: loại "dưới" (<)
+  trigger?: number | null;
+  trigger_mode?: "up" | "down" | "below" | null;
   threshold_text: string | null;
   reference: number | null; // giá trị đường trung bình khi quy tắc có mức % so với đường; đỉnh với quy tắc giảm từ đỉnh
   reference_date: string | null; // phiên tham chiếu: đỉnh, phiên khối lượng lớn, phiên gap
@@ -2075,7 +2079,7 @@ export interface PaperPosition {
   exit_rules?: PaperExitRule[];
 }
 
-export type PaperExitRule = Pick<RuleItem, "side" | "label" | "met" | "near" | "threshold" | "threshold_text" | "now_type">;
+export type PaperExitRule = Pick<RuleItem, "side" | "label" | "met" | "near" | "threshold" | "trigger" | "threshold_text" | "now_type">;
 
 export type PaperExit = Record<"profit" | "loss", { ready: boolean; near: boolean }>;
 
@@ -2087,6 +2091,33 @@ export interface PaperRules {
   as_of: string | null;
   held: boolean;
   max: number;
+  catalog: RuleCatalogGroup[];
+}
+
+/** Một mã trong tab Quy tắc bán (`/api/paper/rules`): vị thế của chính người dùng và trạng thái quy tắc. */
+export interface PaperRulesPosition extends Omit<PaperRules, "symbol" | "max" | "catalog"> {
+  symbol: string;
+  quantity: number;
+  available: number;
+  /** Giá vốn bình quân gồm phí mua, nghìn đồng */
+  avg_cost: number | null;
+  /** Giá đóng cửa gần nhất trong cache, nghìn đồng */
+  close: number | null;
+  opened: string | null;
+  /** Lãi lỗ tạm tính theo giá đóng cửa gần nhất, đồng; % do server tính */
+  pnl_vnd: number | null;
+  pnl_pct: number | null;
+}
+
+export interface PaperRulesOverview {
+  positions: PaperRulesPosition[];
+  /** Mã có quy tắc đặt trước nhưng chưa giữ */
+  pending: (Omit<PaperRules, "max" | "catalog">)[];
+  max: number;
+  /** Ngưỡng gần đạt (`NEAR_RULE_PCT`), chỉ để ghi chú */
+  near_pct: number;
+  /** Tài khoản giải đã đóng: chỉ xem */
+  closed: boolean;
   catalog: RuleCatalogGroup[];
 }
 
@@ -3174,7 +3205,7 @@ export interface NotificationItem {
   id: number;
   category: NotificationCategory;
   /** trade: placed, modified, canceled, partial, partial_closed, filled, expired, force_sell; risk: rule_profit,
-   *  rule_loss, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
+   *  rule_loss, rule_near, margin_call; contest: ranked, sessions_warning, league_ranked, league_ended, league_joined, league_rules, league_kicked, league_canceled, league_rematch, duel_challenge, duel_result; journey: stage_done, chest; account: activated,
    *  plan_granted, plan_expiring, plan_expired */
   kind: string;
   title: string;

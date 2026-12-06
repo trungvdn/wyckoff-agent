@@ -72,6 +72,25 @@ export function quickQty(side: "buy" | "sell", pct: number, budgetVnd: number, p
  * nhất theo chiều bấm; đi xuống qua mốc bậc thì dùng bước của bậc dưới.
  * Ví dụ HOSE: 25.45 → 25.50 (+), 25.45 → 25.40 (−); 50.00 → 49.95 (−); 9.99 → 10.00 (+); 11.00, sàn 10.30 → 10.30 (−, kẹp).
  */
+/**
+ * Mức kích hoạt quy tắc bán làm tròn theo bước giá của sàn (`tick_bands` do API trả), cùng `round_to_tick` của
+ * wyckoff/indicators/ticks.py: `up` nhỏ nhất >= giá, `down` lớn nhất <= giá, `below` lớn nhất < giá. Tính trên đồng nguyên.
+ * Ví dụ HOSE: 51.16 → 51.20 (up), 51.10 (down); 51.10 → 51.00 (below); 49.97 → 50.00 (up); 10.00 → 9.99 (below).
+ */
+export function roundToTick(priceK: number, bands: [number, number][], mode: "up" | "down" | "below"): number {
+  const v = Math.round(priceK * 1_000_000) / 1000;          // đồng, bỏ phần lẻ số thực
+  const vnd = (k: number) => Math.round(k * 1000);
+  const stepAt = (x: number) => vnd(bands.reduce((s, [from, step]) => (x >= vnd(from) ? step : s), bands[0][1]));
+  const floorGrid = (x: number) => Math.floor((x + 1e-6) / stepAt(x)) * stepAt(x);
+  let out: number;
+  if (mode === "up") out = Math.ceil((v - 1e-6) / stepAt(v)) * stepAt(v);
+  else {
+    out = floorGrid(v);
+    if (mode === "below" && Math.abs(out - v) < 1e-6) out = floorGrid(v - 1);
+  }
+  return out / 1000;
+}
+
 export function stepPrice(priceK: number, dir: 1 | -1, bands: [number, number][], floorK: number, ceilingK: number): number {
   const cents = (k: number) => Math.round(k * 100);
   const p = cents(priceK);

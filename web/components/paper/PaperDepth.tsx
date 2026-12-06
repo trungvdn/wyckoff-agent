@@ -1,6 +1,6 @@
 "use client";
 
-// Bố cục tab Đặt lệnh và Khớp lệnh (#89, docs/paper-trading.md#bước-giá): hàng tab [Biểu đồ] [Sổ lệnh] [Khớp lệnh] [Thông tin] dưới
+// Bố cục tab Đặt lệnh và Khớp lệnh (#89, docs/paper-trading.md#bước-giá): hàng tab [Biểu đồ] [Khớp lệnh] [Sổ lệnh] [Quy tắc bán] [Thông tin] dưới
 // tiêu đề trang; bảng 3 mức giá, Dư mua/Dư bán, Thấp/TB/Cao nằm trong khung Mua / Bán bên phải (luôn hiện), Khớp, KL, GT,
 // nước ngoài ở tab Thông tin, tab Khớp lệnh là Lệnh khớp với tab con [Thời gian] [Mức giá] đọc lệnh khớp đã lưu cả phiên
 // (wyckoff/ticks.py). Bấm một giá để điền vào ô Giá của khung Mua / Bán.
@@ -19,6 +19,7 @@ import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
 import { Metric, PaperInfo } from "./PaperInfo";
 import { usePaperTabsSlot } from "./PaperHeader";
 import { PaperOrdersPanel, paperTabOf } from "./PaperTabShell";
+import { PaperRulesTab } from "./PaperRulesTab";
 import { PaperWatchPanel } from "./PaperWatchPanel";
 
 const POLL_MS = 2000;
@@ -483,13 +484,13 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
   );
 }
 
-type MainTab = "order" | "depth" | "info" | "orders";
+type MainTab = "order" | "depth" | "info" | "orders" | "rules";
 
-/** Bố cục tab Đặt lệnh (05/12/2026): hàng tab [Biểu đồ] [Sổ lệnh] [Khớp lệnh] [Thông tin] nằm dưới tiêu đề trang (createPortal vào
+/** Bố cục tab Đặt lệnh (05/12/2026): hàng tab [Biểu đồ] [Khớp lệnh] [Sổ lệnh] [Quy tắc bán] [Thông tin] nằm dưới tiêu đề trang (createPortal vào
  *  chỗ của PaperTabs). Biểu đồ là biểu đồ và danh mục đang nắm giữ (`main`), Khớp lệnh, Thông tin, Sổ lệnh thay chỗ đó ở cột trái; khung
  *  Mua / Bán (`children`) luôn ở cột phải 380px, không còn tab riêng, nên vừa đọc lệnh khớp vừa đặt lệnh được. Không có
  *  nến realtime (#70) thì không có Khớp lệnh. */
-export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusOrder = 0, main, children }: {
+export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusOrder = 0, rulesVersion = 0, onRulesChanged, onSell, main, children }: {
   symbol: string;
   /** Tài khoản đang xem (`?tai-khoan=`), cho cột Danh mục và tab Sổ lệnh */
   account: string | null;
@@ -497,6 +498,11 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
   onSymbol: (s: string) => void;
   /** Tăng thì chuyển về tab Biểu đồ (bấm nhãn Chốt lãi / Chốt lỗ ở Danh mục) */
   focusOrder?: number;
+  /** Tab Quy tắc bán: tăng khi quy tắc đổi ở nơi khác (tải lại); báo khi tab thêm, sửa, xóa quy tắc */
+  rulesVersion?: number;
+  onRulesChanged?: () => void;
+  /** Tab Quy tắc bán: chọn mã và chuyển khung Đặt lệnh sang chiều Bán */
+  onSell?: (s: string) => void;
   /** Tài khoản còn đặt lệnh được (giải đã kết thúc thì không hỏi bước giá) */
   live: boolean;
   onPick: (price: number) => void;
@@ -524,11 +530,11 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
   const onPage = paperTabOf(usePathname()) === "overview";
 
   const tabs: [MainTab, string][] = enabled
-    ? [["order", "Biểu đồ"], ["orders", "Sổ lệnh"], ["depth", "Khớp lệnh"], ["info", "Thông tin"]]
-    : [["order", "Biểu đồ"], ["orders", "Sổ lệnh"], ["info", "Thông tin"]];
+    ? [["order", "Biểu đồ"], ["depth", "Khớp lệnh"], ["orders", "Sổ lệnh"], ["rules", "Quy tắc bán"], ["info", "Thông tin"]]
+    : [["order", "Biểu đồ"], ["orders", "Sổ lệnh"], ["rules", "Quy tắc bán"], ["info", "Thông tin"]];
   const shown: MainTab = tab === "depth" && !enabled ? "order" : tab;
   const bar = (
-    <div role="tablist" aria-label={`Biểu đồ, lệnh khớp, thông tin ${symbol} và sổ lệnh`} className="flex min-w-0 gap-6 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+    <div role="tablist" aria-label={`Biểu đồ, lệnh khớp, thông tin ${symbol}, sổ lệnh và quy tắc bán`} className="flex min-w-0 gap-6 overflow-x-auto border-b border-line [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
       {tabs.map(([k, label]) => (
         <button
           key={k}
@@ -578,6 +584,11 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
           )}
           {/* Sổ lệnh (trước là mục riêng của menu): mở lại thì tải lại, hiện ngay bản cache nếu có */}
           {shown === "orders" && <PaperOrdersPanel account={account} />}
+          {/* Quy tắc bán của mọi mã đang giữ: thêm, sửa, xóa; khung Đặt lệnh bên phải giữ nguyên */}
+          {shown === "rules" && (
+            <PaperRulesTab account={account} symbol={symbol} version={rulesVersion} onChanged={onRulesChanged}
+              onSymbol={onSymbol} onSell={onSell ?? onSymbol} />
+          )}
         </div>
         <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
           <Card labelledBy="paper-ticket-h">

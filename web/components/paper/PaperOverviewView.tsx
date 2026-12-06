@@ -540,7 +540,10 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
       </div>, metricsSlot)}
       {/* Bố cục hai cột và hàng tab Giao dịch / Khớp lệnh / Thông tin ở PaperTradeCard: cột trái (tab Giao dịch) là biểu
           đồ và danh mục, cột phải là khung Mua / Bán */}
-      <PaperTradeCard symbol={symbol} account={account} onSymbol={setSymbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq} onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}
+      <PaperTradeCard symbol={symbol} account={account} onSymbol={setSymbol} live={!d.account.closed_at} focusOrder={sellReq + prevBoardReq}
+        rulesVersion={rulesTick + tick} onRulesChanged={() => { setRulesTick((n) => n + 1); reload(); }}
+        onSell={(s) => { setSymbol(s); setSideReq({ side: "sell", n: Date.now() }); }}
+        onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}
         main={<>
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h" className="gap-2">

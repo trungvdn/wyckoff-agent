@@ -86,11 +86,11 @@ export function PaperAssetsView({ initial, latest = null }: { initial: PaperAsse
         <GrowthCard d={d} period={period} onPeriod={setPeriod} showIndex={showIndex} onShowIndex={setShowIndex} dim={loading} error={error} />
         <AllocationCard d={d} dim={loading && view.account !== account} />
       </div>
+      <HoldingsCard weights={d.allocation.holdings} tick={tick} />
       <div className="grid min-w-0 gap-4 sm:gap-5 lg:grid-cols-2">
         <AttributionCard d={d} dim={loading && view.account !== account} />
         <DailyCard d={d} dim={loading} />
       </div>
-      <HoldingsCard weights={d.allocation.holdings} tick={tick} />
     </main>
   );
 }
@@ -221,17 +221,25 @@ function HoldingsCard({ weights, tick }: { weights: PaperAssets["allocation"]["h
 
 /* ------------------------------------------------------------------ Tầng 1 */
 
-function Kpi({ label, value, tone, note, help }: { label: string; value: ReactNode; tone?: string; note: string; help?: string }) {
+/** Một chỉ số trong dải thống kê dưới số tài sản ròng: không viền hộp, chỉ vạch ngăn mảnh như bảng điều khiển môi giới. */
+function Stat({ label, value, tone, note, help }: { label: string; value: ReactNode; tone?: string; note: string; help?: string }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-lg border border-line bg-sunken px-3 py-2.5">
+    <div className="flex min-w-0 flex-col gap-0.5 sm:border-l sm:border-line sm:pl-4 sm:first:border-l-0 sm:first:pl-0">
       <span className="flex items-center gap-1 text-xs text-muted">
         {label}
         {help && <HelpTip term={label} icon>{help}</HelpTip>}
       </span>
-      <span className={cx("flex min-h-[3.25rem] flex-wrap items-baseline gap-x-1.5 font-mono sm:min-h-7 text-base font-semibold tabular-nums sm:text-lg", tone ?? "text-fg")}>{value}</span>
-      <span className="line-clamp-2 min-h-8 text-xs text-faint sm:min-h-4">{note}</span>
+      <span className={cx("font-mono text-sm font-semibold tabular-nums sm:text-base", tone ?? "text-fg")}>{value}</span>
+      <span className="line-clamp-1 min-h-4 text-xs text-faint">{note}</span>
     </div>
   );
+}
+
+/** Nền và mũi tên của nhãn biến động kỳ: tăng xanh, giảm đỏ, bằng 0 trung tính. */
+function deltaChip(x: number) {
+  if (x > 0) return { cls: "bg-pos-soft text-pos", arrow: "▲" };
+  if (x < 0) return { cls: "bg-neg-soft text-neg", arrow: "▼" };
+  return { cls: "bg-raised text-ref", arrow: "–" };
 }
 
 function GrowthCard({ d, period, onPeriod, showIndex, onShowIndex, dim, error }: {
@@ -241,49 +249,78 @@ function GrowthCard({ d, period, onPeriod, showIndex, onShowIndex, dim, error }:
   const k = d.kpi;
   const hasIndex = d.index_symbol != null;
   const indexOn = showIndex && hasIndex;
+  const [hover, setHover] = useState<number | null>(null);
+  const last = d.series.length - 1;
+  const hit = hover != null ? d.series[hover] : undefined;
+  const chip = deltaChip(k.change);
   return (
-    <Card labelledBy="paper-assets-growth-h" className="lg:col-span-8">
+    <Card labelledBy="paper-assets-growth-h" className="gap-4 lg:col-span-8">
       <CardHeader>
-        <Eyebrow id="paper-assets-growth-h">Tăng trưởng tài sản</Eyebrow>
-        <div className="flex flex-wrap items-center gap-3">
-          <div role="group" aria-label="Chọn kỳ" className="flex gap-1">
-            {PERIODS.map((o) => (
-              <button
-                key={o.id}
-                type="button"
-                title={o.title}
-                aria-pressed={period === o.id}
-                onClick={() => onPeriod(o.id)}
-                className={cx("h-10 cursor-pointer rounded-md border px-2.5 text-[13px] transition-colors sm:h-8",
-                  period === o.id ? "border-pos bg-pos-soft font-semibold text-pos-hover" : "border-line-strong text-fg-2 hover:border-muted")}
-              >
-                {o.label}
-              </button>
-            ))}
-          </div>
-          <span title={hasIndex ? undefined : "Máy chủ chưa có dữ liệu VN-Index"} className={cx("inline-flex", !hasIndex && "cursor-not-allowed")}>
-            <button type="button" role="switch" aria-checked={indexOn} disabled={!hasIndex} onClick={() => onShowIndex(!showIndex)}
-              className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded text-xs sm:h-8 text-fg-2 disabled:pointer-events-none disabled:opacity-50">
-              <span aria-hidden="true" className={cx("relative h-4 w-7 flex-none rounded-full transition-colors", indexOn ? "bg-benchmark" : "bg-line-strong")}>
-                <span className={cx("absolute top-0.5 size-3 rounded-full bg-white transition-[left]", indexOn ? "left-[14px]" : "left-0.5")} />
-              </span>
-              So với VN-Index
+        <span className="flex items-center gap-1">
+          <Eyebrow id="paper-assets-growth-h">Tài sản ròng</Eyebrow>
+          <HelpTip term="Tài sản ròng" icon>
+            Tiền mặt + giá trị cổ phiếu theo giá mới nhất − dư nợ Margin. Cùng số với thẻ Tài sản ròng ở tab Đặt lệnh.
+          </HelpTip>
+        </span>
+        <div role="group" aria-label="Chọn kỳ" className="inline-flex gap-0.5 rounded-lg border border-line bg-sunken p-0.5">
+          {PERIODS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              title={o.title}
+              aria-pressed={period === o.id}
+              onClick={() => onPeriod(o.id)}
+              className={cx("h-10 min-w-10 cursor-pointer rounded-md px-3 text-[13px] transition-colors sm:h-7",
+                period === o.id ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}
+            >
+              {o.label}
             </button>
-          </span>
+          ))}
         </div>
       </CardHeader>
-      <div className={cx("grid grid-cols-2 gap-2 transition-opacity sm:gap-3 lg:grid-cols-4", dim && "opacity-60")}>
-        <Kpi label="Tài sản ròng" value={fmtMoney(k.nav)} note={`Vốn ban đầu ${fmtMoney(k.capital)}`}
-          help="Tiền mặt + giá trị cổ phiếu theo giá mới nhất − dư nợ Margin. Cùng số với thẻ Tài sản ròng ở tab Đặt lệnh." />
-        <Kpi label="Biến động kỳ" tone={pnlTone(k.change)}
-          value={<><span>{fmtMoney(k.change, true)}</span><span className="text-xs font-medium sm:text-sm">({fmtPct2(k.change_pct)})</span></>}
-          note={k.index_change_pct != null ? `VN-Index cùng kỳ ${fmtPct2(k.index_change_pct)}` : `Từ ${fmtDate(d.from)}`} />
-        <Kpi label="Đỉnh tài sản" value={fmtMoney(k.peak)} note={`Ngày ${fmtDate(k.peak_date)}`} />
-        <Kpi label="Max Drawdown" value={k.max_drawdown_pct == null ? "—" : fmtPct2(k.max_drawdown_pct)}
-          tone={k.max_drawdown_pct ? "text-neg" : undefined} note="Sụt giảm lớn nhất từ đỉnh, trong kỳ"
-          help="Mức giảm lớn nhất của tài sản ròng tính từ đỉnh trước đó trong kỳ đang chọn, theo giá đóng cửa từng phiên." />
+
+      {/* Số tài sản ròng lớn; rê con trỏ trên biểu đồ thì đổi theo điểm đang chỉ (như ứng dụng môi giới), chiều cao khóa cứng */}
+      <div className={cx("flex flex-wrap items-end justify-between gap-x-6 gap-y-3 transition-opacity", dim && "opacity-60")}>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <span className="font-mono text-3xl leading-none font-semibold text-fg tabular-nums sm:text-[2.5rem]">
+            {fmtMoney(hit ? hit.nav : k.nav)}
+          </span>
+          <div className="flex h-11 flex-wrap content-start items-center gap-x-2.5 gap-y-1 overflow-hidden text-sm sm:h-7">
+            {hit ? (
+              <span className="text-muted">{fmtDate(hit.date)}{hover === last && " (mới nhất)"}</span>
+            ) : (
+              <>
+                <span className={cx("inline-flex items-center gap-1.5 rounded-md px-2 py-0.5 font-mono font-semibold tabular-nums", chip.cls)}>
+                  <span aria-hidden="true" className="text-[10px]">{chip.arrow}</span>
+                  {fmtMoney(k.change, true)}
+                  <span className="text-xs font-medium">({fmtPct2(k.change_pct)})</span>
+                </span>
+                <span className="text-xs text-muted">{PERIODS.find((o) => o.id === period)?.title.toLowerCase()}</span>
+              </>
+            )}
+            {indexOn && (hit ? hit.vnindex != null : k.index_change_pct != null) && (
+              <span className="text-xs text-muted">
+                {hit ? "VN-Index quy đổi" : "VN-Index cùng kỳ"}{" "}
+                <span className="font-mono text-benchmark tabular-nums">
+                  {hit ? fmtMoney(hit.vnindex) : fmtPct2(k.index_change_pct)}
+                </span>
+              </span>
+            )}
+          </div>
+        </div>
+        <span title={hasIndex ? undefined : "Máy chủ chưa có dữ liệu VN-Index"} className={cx("inline-flex", !hasIndex && "cursor-not-allowed")}>
+          <button type="button" role="switch" aria-checked={indexOn} disabled={!hasIndex} onClick={() => onShowIndex(!showIndex)}
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded text-xs text-fg-2 disabled:pointer-events-none disabled:opacity-50 sm:h-8">
+            <span aria-hidden="true" className={cx("relative h-4 w-7 flex-none rounded-full transition-colors", indexOn ? "bg-benchmark" : "bg-line-strong")}>
+              <span className={cx("absolute top-0.5 size-3 rounded-full bg-white transition-[left]", indexOn ? "left-[14px]" : "left-0.5")} />
+            </span>
+            So với VN-Index
+          </button>
+        </span>
       </div>
-      <NavChart d={d} showIndex={indexOn} dim={dim} />
+
+      <NavChart d={d} showIndex={indexOn} dim={dim} onHover={setHover} />
+
       <div className="flex min-h-5 flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
         <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-4 rounded-full bg-nav" />Tài sản ròng</span>
         {indexOn && (
@@ -293,18 +330,29 @@ function GrowthCard({ d, period, onPeriod, showIndex, onShowIndex, dim, error }:
         )}
         <span className="text-faint">{fmtDate(d.from)} – {fmtDate(d.to)} · giá đóng cửa từng phiên, điểm cuối theo giá mới nhất</span>
       </div>
+
+      <div className={cx("grid grid-cols-2 gap-x-4 gap-y-3 border-t border-line pt-4 transition-opacity sm:grid-cols-4", dim && "opacity-60")}>
+        <Stat label="Vốn ban đầu" value={fmtMoney(k.capital)} note={`Từ ${fmtDate(d.from)}`} />
+        <Stat label="Đỉnh tài sản" value={fmtMoney(k.peak)} note={`Ngày ${fmtDate(k.peak_date)}`} />
+        <Stat label="Max Drawdown" value={k.max_drawdown_pct == null ? "—" : fmtPct2(k.max_drawdown_pct)}
+          tone={k.max_drawdown_pct ? "text-neg" : undefined} note="Sụt giảm lớn nhất từ đỉnh"
+          help="Mức giảm lớn nhất của tài sản ròng tính từ đỉnh trước đó trong kỳ đang chọn, theo giá đóng cửa từng phiên." />
+        <Stat label="VN-Index cùng kỳ" value={k.index_change_pct == null ? "—" : fmtPct2(k.index_change_pct)}
+          tone={k.index_change_pct == null ? "text-muted" : pnlTone(k.index_change_pct)} note="Mốc so sánh thị trường" />
+      </div>
       {error && <p role="alert" className="m-0 text-xs text-neg">{error}</p>}
     </Card>
   );
 }
 
 /** Biểu đồ vùng NAV và đường VN-Index quy đổi. Dựng một lần mỗi bộ màu; số mới chỉ setData. */
-function NavChart({ d, showIndex, dim }: { d: PaperAssets; showIndex: boolean; dim: boolean }) {
+function NavChart({ d, showIndex, dim, onHover }: { d: PaperAssets; showIndex: boolean; dim: boolean; onHover: (i: number | null) => void }) {
   const theme = useTheme();
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<{ chart: IChartApi; nav: ISeriesApi<"Area">; index: ISeriesApi<"Line"> } | null>(null);
-  const [hover, setHover] = useState<number | null>(null);
   const seriesRef = useRef(d.series);
+  const onHoverRef = useRef(onHover);
+  useEffect(() => { onHoverRef.current = onHover; });
   useEffect(() => { seriesRef.current = d.series; });
 
   useEffect(() => {
@@ -338,7 +386,7 @@ function NavChart({ d, showIndex, dim }: { d: PaperAssets; showIndex: boolean; d
     chart.subscribeCrosshairMove((p) => {
       const n = seriesRef.current.length;
       const i = p.point && p.logical !== undefined ? Math.round(p.logical) : null;
-      setHover(i !== null && i >= 0 && i < n ? i : null);
+      onHoverRef.current(i !== null && i >= 0 && i < n ? i : null);
     });
     const ro = new ResizeObserver(() => chart.resize(box.clientWidth, box.clientHeight));
     ro.observe(box);
@@ -359,25 +407,10 @@ function NavChart({ d, showIndex, dim }: { d: PaperAssets; showIndex: boolean; d
   }, [d.series, showIndex, theme]);
 
   const last = d.series.length - 1;
-  const p = d.series[hover ?? last];
   const label = `Biểu đồ tài sản ròng từ ${fmtDate(d.from)} đến ${fmtDate(d.to)}: ${fmtMoney(d.series[0]?.nav)} lên ${fmtMoney(d.series[last]?.nav)}`;
   return (
-    <div className="flex flex-col gap-1.5">
-      {/* Dòng đọc số theo con trỏ: chiều cao cố định, không đẩy biểu đồ */}
-      <p className="m-0 flex h-5 items-center gap-x-4 overflow-x-auto overflow-y-hidden text-xs whitespace-nowrap text-muted" aria-live="off">
-        {p && (
-          <>
-            <span>{fmtDate(p.date)}{hover == null && " (mới nhất)"}</span>
-            <span>Tài sản ròng <span className="font-mono font-semibold text-fg tabular-nums">{fmtMoney(p.nav)}</span></span>
-            {showIndex && p.vnindex != null && (
-              <span>VN-Index quy đổi <span className="font-mono text-fg-2 tabular-nums">{fmtMoney(p.vnindex)}</span></span>
-            )}
-          </>
-        )}
-      </p>
-      <div ref={boxRef} role="img" aria-label={label}
-        className={cx("h-[260px] w-full min-w-0 transition-opacity sm:h-[320px]", dim && "opacity-60")} />
-    </div>
+    <div ref={boxRef} role="img" aria-label={label} onMouseLeave={() => onHover(null)}
+      className={cx("h-[260px] w-full min-w-0 transition-opacity sm:h-[340px]", dim && "opacity-60")} />
   );
 }
 
@@ -535,22 +568,31 @@ function AttributionCard({ d, dim }: { d: PaperAssets; dim: boolean }) {
         </HelpTip>
       </span>
       <div className={cx("flex min-w-0 flex-col gap-4 transition-opacity", dim && "opacity-60")}>
-        <table className="w-full border-collapse text-sm">
-          <tbody>
-            {t.rows.map((r) => (
-              <tr key={r.key} className="border-b border-line">
-                <th scope="row" className="py-2 pr-3 text-left font-normal text-fg-2">{r.label}</th>
-                <td className={cx("py-2 pr-1.5 text-right font-mono tabular-nums", r.key === "interest" ? interestTone(r.value) : signedTone(r.value))}>{fmtMoney(r.value, true)}</td>
-              </tr>
-            ))}
-          </tbody>
-          <tfoot>
-            <tr>
-              <th scope="row" className="pt-2.5 pr-3 text-left font-semibold text-fg">Tổng lãi/lỗ</th>
-              <td className={cx("pt-2.5 pr-1.5 text-right font-mono font-semibold tabular-nums", pnlTone(t.total))}>{fmtPnl(t.total, t.total_pct)}</td>
-            </tr>
-          </tfoot>
-        </table>
+        <ul className="m-0 flex list-none flex-col gap-3 p-0">
+          {t.rows.map((r) => {
+            const rowMax = Math.max(1, ...t.rows.map((x) => Math.abs(x.value)));
+            const w = (Math.abs(r.value) / rowMax) * 50;
+            return (
+              <li key={r.key} className="flex flex-col gap-1.5">
+                <div className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="text-fg-2">{r.label}</span>
+                  <span className={cx("font-mono tabular-nums", r.key === "interest" ? interestTone(r.value) : signedTone(r.value))}>{fmtMoney(r.value, true)}</span>
+                </div>
+                {/* Thanh phân kỳ quanh trục giữa: dương sang phải (xanh), âm sang trái (đỏ) */}
+                <span aria-hidden="true" className="relative block h-1.5 rounded-full bg-raised">
+                  <span className="absolute inset-y-[-2px] left-1/2 w-px bg-line-strong" />
+                  {r.value !== 0 && (
+                    <span className={cx("absolute inset-y-0 rounded-full", r.value > 0 ? "left-1/2 bg-pos" : "right-1/2 bg-neg")} style={{ width: `${w}%` }} />
+                  )}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="flex items-baseline justify-between gap-3 rounded-lg bg-sunken px-3 py-2.5 text-sm">
+          <span className="font-semibold text-fg">Tổng lãi/lỗ</span>
+          <span className={cx("font-mono font-semibold tabular-nums", pnlTone(t.total))}>{fmtPnl(t.total, t.total_pct)}</span>
+        </div>
         <div className="flex min-w-0 flex-col gap-2">
           <h3 className="m-0 text-xs font-medium text-muted">Đóng góp lãi/lỗ theo mã (đã gồm phí, thuế)</h3>
           {t.by_symbol.length === 0 ? (

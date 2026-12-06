@@ -10,6 +10,7 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { ApiError, addRule, addSetRule, deleteRule, deleteSetRule, previewRule, updateRule, updateSetRule, type RuleOptions } from "@/lib/api";
 import { fmtPct2, fmtPrice } from "@/lib/format";
 import { ruleNowText, ruleThresholdText } from "@/lib/today";
+import { roundToTick } from "@/components/paper/estimate";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { parseCost } from "./HoldingDialog";
 
@@ -56,7 +57,11 @@ const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 
 /** Kết quả xem trước; Đầu tư giả lập có thêm giá vốn giả định khi chưa giữ mã (giá đóng cửa gần nhất). `close`, `near_pct`
  * do server trả để tính lại ngay khi chỉ đổi mức %. */
-export type RulePreview = RuleItem & { assumed_cost?: number | null; cost?: number | null; close?: number | null; near_pct?: number };
+export type RulePreview = RuleItem & {
+  assumed_cost?: number | null; cost?: number | null; close?: number | null; near_pct?: number;
+  /** Đầu tư giả lập: bậc bước giá của sàn để làm tròn `trigger` khi tính lại ngay ở trình duyệt */
+  tick_bands?: [number, number][];
+};
 
 // Cao cố định để hai nút bên dưới không xê dịch khi nội dung đổi
 const PREVIEW_BOX = "flex min-h-[76px] flex-col justify-center gap-1.5 rounded-lg border border-line bg-sunken p-3 text-xs text-fg-2 transition-opacity duration-150";
@@ -87,7 +92,9 @@ export function estimatePreview(item: RulePreview, kind: string, line: boolean, 
   const c = item.close;
   const met = kind === "loss_pct" || kind === "trailing_pct" ? c <= threshold : kind === "profit_pct" ? c >= threshold : c < threshold;
   const gap = met ? null : round2((threshold / c - 1) * 100);
-  return { ...item, value, threshold, met, since: null, sessions: null, fresh: false, gap_pct: gap,
+  // Đầu tư giả lập: mức hiển thị làm tròn theo bước giá như server (`with_trigger`), để không nháy số lẻ rồi mới tròn
+  const trigger = item.tick_bands?.length && item.trigger_mode ? roundToTick(threshold, item.tick_bands, item.trigger_mode) : null;
+  return { ...item, value, threshold, trigger, met, since: null, sessions: null, fresh: false, gap_pct: gap,
     near: gap !== null && Math.abs(gap) <= (item.near_pct ?? 2) };
 }
 
@@ -115,7 +122,7 @@ function Preview({ item, error, stale, cost, line, price }: {
       <div className="flex items-start justify-between gap-2">
         <span className="min-w-0">
           {item.now_type === "text" ? <>Cần giai đoạn <span className="font-semibold text-fg">{item.threshold_text}</span></>
-            : priced ? <>Mức giá kích hoạt hiện tại: <span className={mono}>{price(item.threshold as number)}</span>{tag && <span className="text-muted"> ({tag})</span>}</>
+            : priced ? <>Mức giá kích hoạt hiện tại: <span className={mono}>{price(item.trigger ?? (item.threshold as number))}</span>{tag && <span className="text-muted"> ({tag})</span>}</>
             : item.threshold_text ? <>Cần {item.threshold_text}</>
             : item.threshold !== null ? <>Mức kích hoạt: <span className={mono}>{ruleThresholdText(item, price)}</span></>
             : "Mức kích hoạt"}
@@ -136,7 +143,7 @@ function Preview({ item, error, stale, cost, line, price }: {
 /** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
 export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions" | "period"> & { symbol?: string };
 
-export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save, preview: previewFn, price = fmtPrice }: {
+export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save, remove, preview: previewFn, price = fmtPrice }: {
   symbols: string[];
   symbol: string;
   rule: RuleDraft | null;
@@ -148,6 +155,9 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   onSaved: () => void;
   /** Có: lưu quy tắc mới qua hàm này (Đầu tư giả lập, #85), không có "Đạt là đủ", không xem trước theo Nắm giữ. */
   save?: (symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions) => Promise<unknown>;
+  /** Xóa quy tắc đang sửa. Có `save` mà không có `remove` thì không có nút Xóa quy tắc trong hộp (Đầu tư giả lập xóa
+   *  bằng hộp xác nhận riêng ghi rõ mã và quy tắc) */
+  remove?: (id: number) => Promise<unknown>;
   /** Có: xem trước qua hàm này (Đầu tư giả lập theo vị thế của tài khoản ảo); không có thì `/api/rules/preview` của Nắm giữ */
   preview?: (symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions, signal: AbortSignal) => Promise<RulePreview>;
   /** Định dạng giá trong khung xem trước: mặc định `fmtPrice` (`19,73`); Đầu tư giả lập truyền `fmtBoardPrice` (`19.73`) */
@@ -156,6 +166,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const editing = rule !== null;
+  const removeFn = remove ?? (save ? null : (id: number) => (ruleSet ? deleteSetRule(ruleSet.id, id) : deleteRule(id)));
   const [symbol, setSymbol] = useState(initialSymbol);
   const [kind, setKind] = useState(rule?.kind ?? catalog[0]?.kinds[0]?.kind ?? "");
   const defaultOf = (k: string) => {
@@ -381,17 +392,17 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         )}
         {error && <p role="alert" className="m-0 text-neg">{error}</p>}
 
-        {confirmDelete && rule ? (
+        {confirmDelete && rule && removeFn ? (
           <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium">Xóa quy tắc này?</span>
             <div className="flex gap-2">
               <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(false)}>Không</Button>
-              <Button disabled={saving} onClick={() => void run(() => (ruleSet ? deleteSetRule(ruleSet.id, rule.id) : deleteRule(rule.id)))} className="bg-neg! text-on-neg! hover:enabled:opacity-90">Xóa</Button>
+              <Button disabled={saving} onClick={() => void run(() => removeFn(rule.id))} className="bg-neg! text-on-neg! hover:enabled:opacity-90">Xóa</Button>
             </div>
           </div>
         ) : (
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            {editing && <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(true)} className="text-neg">Xóa quy tắc</Button>}
+            {editing && removeFn && <Button variant="ghost" disabled={saving} onClick={() => setConfirmDelete(true)} className="text-neg">Xóa quy tắc</Button>}
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" disabled={saving} onClick={() => ref.current?.close()}>Hủy</Button>
               <Button type="submit" disabled={saving}>{saving ? "Đang lưu…" : "Lưu quy tắc"}</Button>

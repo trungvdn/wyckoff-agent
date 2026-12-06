@@ -92,10 +92,20 @@ Năm loại sau ghi trong cùng giao dịch với thao tác của `LeagueStore`.
 
 | Khóa | Loại | Khi nào |
 |---|---|---|
-| `rule:<quy tắc>:<phiên mở vị thế>` | `rule_profit`, `rule_loss` Đạt quy tắc Chốt lãi / Chốt lỗ | `scripts/send_alerts.py` (16:25) chấm quy tắc bán của mọi người có tài khoản Tập luyện (`paper/exits.py::note_met`), kể cả người chưa liên kết Telegram, email hay tắt công tắc cảnh báo. Mỗi lần nắm giữ, một quy tắc một tin; bán hết rồi mua lại là lần nắm giữ mới. Tin ghi "Hệ thống không tự bán." |
+| `rule:<quy tắc>:<phiên mở vị thế>` (lần Đạt thứ hai trở đi thêm `:met2`, `:met3`…) | `rule_profit`, `rule_loss` Đạt quy tắc Chốt lãi / Chốt lỗ | `scripts/send_alerts.py` (16:25) chấm quy tắc bán của mọi người có tài khoản Tập luyện (`paper/exits.py::note_met`), kể cả người chưa liên kết Telegram, email hay tắt công tắc cảnh báo. Tin khi quy tắc chuyển sang Đạt (xem dưới). Tin ghi "Hệ thống không tự bán." |
+| `rule:<quy tắc>:<phiên mở vị thế>:near` (`:near2`…) | `rule_near` Gần đạt quy tắc Chốt lãi / Chốt lỗ | Cùng job, khi quy tắc chuyển từ Chưa đạt sang Gần đạt (cùng `evaluate_rule`, ngưỡng `NEAR_RULE_PCT`). Tin ghi "Hệ thống không tự bán, bạn tự quyết định và đặt lệnh." |
 | `margin:<tài khoản>:call:<phiên>` | `margin_call` Call margin | Job sau phiên (`margin_calls` trong `scripts/paper_match.py`): Rtt theo giá đóng cửa nằm giữa ngưỡng giải chấp và ngưỡng Call (`config/paper.yaml`). Dưới ngưỡng giải chấp thì job bán ngay, tin là `force_sell` của nhóm Giao dịch giả lập. Chạy thử không ghi |
 
-Tin Telegram của quy tắc (`paper_rule_alerts`) vẫn như cũ: chuông và Telegram đánh dấu riêng, Telegram lỗi không làm mất tin chuông.
+**Chỉ báo khi chuyển trạng thái** (06/12/2026): bảng `paper_rule_states` (migration `paper` số 10) giữ trạng thái lần chấm trước của mỗi (quy tắc, lần nắm giữ): `none`, `near`, `met`, cùng số lần đã vào Gần đạt (`near_n`) và Đạt (`met_n`). `PaperStore.note_rule_states` so trạng thái mới với lần trước:
+
+- Lên bậc (Chưa đạt → Gần đạt, Chưa đạt hoặc Gần đạt → Đạt): tăng số lần của trạng thái đó và ghi tin với khóa `notices.rule_state_key` (quy tắc, phiên mở vị thế, lần thứ mấy). Chấm lặp (chạy lại job, nhiều lần một ngày) không ra tin lặp vì trạng thái không đổi; khóa trùng thì `push` bỏ qua.
+- Xuống bậc (Đạt → Gần đạt hay Chưa đạt, Gần đạt → Chưa đạt): chỉ ghi nhận, không có tin. Sau đó vào lại Gần đạt / Đạt là lần mới, có tin mới.
+- Lần Đạt đầu giữ khóa cũ `rule:<quy tắc>:<phiên mở>` nên tin đã gửi trước khi có bảng không lặp lại.
+- Mã chưa chấm được (chưa có phiên từ ngày mua, lỗi tải giá, lỗi chấm một quy tắc) thì giữ trạng thái lần trước, không coi là rời trạng thái.
+- Sửa thông số quy tắc (`PUT /api/paper/rules/{id}`) thì trạng thái về `none` (quy tắc tính như mới) và bỏ mốc Telegram `paper_rule_alerts` của quy tắc đó; xóa quy tắc thì xóa trạng thái.
+- Tin có mã, tên quy tắc, trạng thái, phiên đóng cửa; `data` thêm `state`, `rule_id`, `opened`, `account`, `contest`; không khối lượng, giá vốn. Link `/dau-tu-gia-lap?ma=<mã>` (tài khoản giải thêm `&tai-khoan=`).
+
+Tin Telegram của quy tắc (`paper_rule_alerts`) vẫn như cũ (chỉ Đạt, mỗi lần nắm giữ một lần): chuông và Telegram đánh dấu riêng, Telegram lỗi không làm mất tin chuông.
 
 ## Hành trình
 
