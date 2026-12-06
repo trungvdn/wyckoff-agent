@@ -259,6 +259,33 @@
     20% { opacity: 1; }
     to { opacity: 0; transform: translateY(-22px); }
   }
+  /* Đổi quà Hạt Mầm (components/games/arcade/SeedStore.tsx): vật phẩm lơ lửng 4px, vệt sáng lướt qua nút Đổi quà */
+  --animate-store-float: store-float 4s ease-in-out infinite;
+  @keyframes store-float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-4px); }
+  }
+  /* Sảnh Gieo Hạt (components/games/arcade): viền nhiệm vụ chờ nhận thở nhẹ, hạt bung khi nhận thưởng, ngọn lửa chuỗi ngày */
+  --animate-quest-glow: quest-glow 2.2s ease-in-out infinite;
+  @keyframes quest-glow {
+    0%, 100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-pos) 0%, transparent); }
+    50% { box-shadow: 0 0 16px 1px color-mix(in srgb, var(--color-pos) 38%, transparent); }
+  }
+  --animate-seed-burst: seed-burst 900ms cubic-bezier(0.15, 0.7, 0.3, 1) forwards;
+  @keyframes seed-burst {
+    0% { opacity: 1; transform: translate(0, 0) rotate(0) scale(1); }
+    100% { opacity: 0; transform: translate(var(--dx), var(--dy)) rotate(var(--rot)) scale(0.4); }
+  }
+  --animate-flame: flame-flicker 1.6s ease-in-out infinite;
+  @keyframes flame-flicker {
+    0%, 100% { transform: scale(1) rotate(-2deg); }
+    50% { transform: scale(1.12) rotate(3deg); }
+  }
+  --animate-store-sheen: store-sheen 2.8s ease-in-out infinite;
+  @keyframes store-sheen {
+    0%, 35% { transform: translateX(-120%) skewX(-20deg); }
+    75%, 100% { transform: translateX(260%) skewX(-20deg); }
+  }
   --animate-game-bump: game-bump 420ms ease-out;
   @keyframes game-bump {
     40% { transform: scale(1.22); }

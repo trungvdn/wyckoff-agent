@@ -460,10 +460,12 @@ Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái
 
 ### File
 
+- **Bảng xếp hạng theo từng trò chơi:** tab Bảng xếp hạng có danh sách loại bảng (Bảng Vàng tuần và 6 trò), bấm vào thì mở một bảng. `GET /api/games/boards/{trò}` (`ArcadeStore.game_board`): top 20, kèm dòng của người xem và hạng thật nếu ngoài top; xếp theo điểm cao nhất của từng người (`game_plays.score`, hòa thì nhiều ván hơn), Dự Đoán Phiên Mai theo số phiếu đúng; danh sách và số người chơi ở `game_boards` của `/api/games/lobby`. Điểm của trò chạy ở trình duyệt là tự báo.
+
 | File | Vai trò |
 |---|---|
 | `wyckoff/arcade.py` | Ví, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items` |
 | `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items` |
 | `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
-| `web/components/games/arcade/` | `ArcadeLobby`, `ProfileCard`, `QuestsCard`, `GameShowcase`, `SeedStore`, `WeeklyBoard`, `SeedReceipt`, `BackToLobby`, `levels.tsx` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `ProfileCard`, `QuestsCard`, `GameShowcase`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx` |
 | `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API |

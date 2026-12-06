@@ -2,6 +2,7 @@
 
 - `GET /api/games/wallet`: ví Hạt Mầm (số dư, tổng tích lũy, cấp bậc, chuỗi ngày chơi, vật phẩm).
 - `GET /api/games/lobby`: ví, nhiệm vụ hôm nay, thành tích từng trò, cửa hàng, Bảng Vàng tuần.
+- `GET /api/games/boards/{trò}`: bảng xếp hạng một trò chơi (top 20, kèm dòng của người xem); danh sách loại bảng ở `game_boards` của lobby.
 - `POST /api/games/plays`: kết quả một ván của trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường).
 - `POST /api/games/quests/{mã}/claim`: nhận thưởng nhiệm vụ đã làm (409 khi chưa làm hoặc đã nhận).
 - `POST /api/games/store/buy`: đổi Hạt Mầm lấy vật phẩm, cần `{confirm: true}`.
@@ -50,6 +51,10 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
     @r.get("/api/games/lobby")
     def arcade_lobby() -> dict[str, Any]:
         return store.lobby(current_user())
+
+    @r.get("/api/games/boards/{game}")
+    def arcade_game_board(game: str) -> dict[str, Any]:
+        return guard(lambda: store.game_board(current_user(), game))
 
     @r.post("/api/games/plays")
     def arcade_play(body: PlayBody) -> dict[str, Any]:

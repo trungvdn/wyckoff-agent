@@ -103,7 +103,7 @@ function GameCard({ g, stat, pulse, order }: { g: Card; stat: GameStat | null; p
 }
 
 /** Badge phiên của Dự Đoán Phiên Mai: Đang mở phiên + thời gian tới giờ chốt sổ, hoặc giờ mở phiếu kế tiếp. */
-function PulseBadge({ pulse }: { pulse: PulseSummary | null }) {
+export function PulseBadge({ pulse }: { pulse: PulseSummary | null }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());

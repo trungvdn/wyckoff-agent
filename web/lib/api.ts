@@ -5,7 +5,7 @@ import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
-import type { ArcadeLobby, PlayResult, SeedWallet } from "./games/arcade";
+import type { ArcadeLobby, GameBoard, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
@@ -562,6 +562,11 @@ export function getSeedWallet(signal?: AbortSignal) {
 /** Sảnh Gieo Hạt: ví, nhiệm vụ hôm nay, thành tích từng trò, cửa hàng, Bảng Vàng tuần. */
 export function getArcadeLobby(signal?: AbortSignal) {
   return request<ArcadeLobby>(`${base()}/api/games/lobby`, { cache: "no-store", signal });
+}
+
+/** Bảng xếp hạng một trò chơi: top 20, kèm dòng của người xem nếu nằm ngoài top. */
+export function getGameBoard(game: string, signal?: AbortSignal) {
+  return request<GameBoard>(`${base()}/api/games/boards/${encodeURIComponent(game)}`, { cache: "no-store", signal });
 }
 
 /** Kết quả một ván của trò chạy ở trình duyệt; server kẹp Hạt Mầm theo trần mỗi ván và mỗi ngày. */

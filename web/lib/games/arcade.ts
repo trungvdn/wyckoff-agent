@@ -19,9 +19,14 @@ export type GameStat = { plays: number; best: number | null; wins: number; seeds
 export type StoreItem = { id: string; title: string; body: string; price: number; qty: number; once: boolean; soon: boolean; owned: number };
 export type BoardRow = { rank: number; name: string; me: boolean; seeds: number; level: number; title: string; streak: number };
 
+/** Một dòng của danh sách loại bảng theo trò chơi (`unit`: "điểm", "%" hoặc "phiếu đúng"). */
+export type GameBoardInfo = { game: GameId; name: string; unit: string; players: number };
+export type GameBoardRow = { rank: number; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number };
+export type GameBoard = { game: GameId; name: string; unit: string; players: number; rows: GameBoardRow[] };
+
 export type ArcadeLobby = {
   wallet: SeedWallet; quests: Quest[]; stats: Record<GameId, GameStat>; store: StoreItem[];
-  board: { from: string; rows: BoardRow[] };
+  board: { from: string; rows: BoardRow[] }; game_boards: GameBoardInfo[];
 };
 
 export type PlayResult = { seeds: number; capped: boolean; duplicate: boolean; daily_plays: number; wallet: SeedWallet };

@@ -3,7 +3,7 @@
 // Sảnh Gieo Hạt (Mamola Arcade, #103), chia 5 tab (UnderlineTabs kiểu nút, ghi `?muc=`):
 // - Sảnh gieo hạt: hồ sơ nông trại (7 cột) và nhiệm vụ hôm nay (5 cột).
 // - Trò chơi: lưới 6 trò chơi và các trò sắp ra mắt (`soon`, GamesHub truyền vào).
-// - Bảng xếp hạng: Bảng Vàng tuần. Thi đấu: thẻ giải đấu (`contest`). Đổi quà: cửa hàng Hạt Mầm.
+// - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng xếp hạng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`). Đổi quà: cửa hàng Hạt Mầm.
 // Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà. Dữ liệu từ
 // `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,13 +13,13 @@ import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { getArcadeLobby, getPulseSummary } from "@/lib/api";
 import { setSeedWallet, useSeedWallet, type ArcadeLobby as Lobby } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
-import { BoardStanding } from "./BoardStanding";
+import { BoardsTab } from "./BoardsTab";
 import { GameShowcase } from "./GameShowcase";
 import { LOBBY_TABS, type LobbyTab } from "./tabs";
 import { ProfileCard } from "./ProfileCard";
+import { QuickPlay } from "./QuickPlay";
 import { QuestsCard } from "./QuestsCard";
 import { SeedStore } from "./SeedStore";
-import { WeeklyBoard } from "./WeeklyBoard";
 
 export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab?: LobbyTab; contest: ReactNode; soon: ReactNode }) {
   const [tab, setTab] = useState<LobbyTab>(initialTab);
@@ -90,6 +90,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
           <div className="lg:col-span-7">{wallet ? <ProfileCard wallet={wallet} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
           <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} onChanged={() => void load()} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
         </div>
+        <QuickPlay pulse={pulse} onAll={() => go("tro-choi")} />
       </div>
 
       <div {...pane("tro-choi")}>
@@ -98,16 +99,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
       </div>
 
       <div {...pane("bang-xep-hang")}>
-        {/* Màn rộng: Bảng Vàng 7 cột, thẻ Vị trí của bạn 5 cột; màn hẹp chỉ có Bảng Vàng */}
-        <div className="grid gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-7">
-            {data ? <WeeklyBoard rows={data.board.rows} from={data.board.from} /> : <Skeleton className="h-[360px] rounded-2xl" />}
-          </div>
-          {data && wallet ? (
-            <BoardStanding rows={data.board.rows} from={data.board.from} wallet={wallet} quests={data.quests}
-              onPlay={() => go("tro-choi")} onLobby={() => go("sanh")} className="hidden lg:col-span-5 lg:flex" />
-          ) : <Skeleton className="hidden h-[360px] rounded-2xl lg:col-span-5 lg:block" />}
-        </div>
+        {data ? <BoardsTab rows={data.board.rows} from={data.board.from} games={data.game_boards} /> : <Skeleton className="h-[260px] rounded-2xl" />}
       </div>
 
       <div {...pane("thi-dau")}>{contest}</div>
