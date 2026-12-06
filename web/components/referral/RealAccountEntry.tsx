@@ -91,7 +91,7 @@ export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean
           onClick={open}
           aria-haspopup="dialog"
           aria-label="Mở tài khoản thật"
-          className="group relative hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-fg/25 bg-surface/60 px-2.5 text-[13px] font-semibold whitespace-nowrap text-fg outline-none transition-colors duration-150 hover:border-fg/40 hover:bg-surface focus-visible:ring-2 focus-visible:ring-pos/60 md:inline-flex max-[1599px]:w-9 max-[1599px]:justify-center max-[1599px]:px-0"
+          className="group relative hidden h-10 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-medal-gold/45 bg-medal-gold/10 px-3.5 text-[13px] font-semibold whitespace-nowrap text-fg outline-none transition-colors duration-150 hover:border-medal-gold/70 hover:bg-medal-gold/20 focus-visible:ring-2 focus-visible:ring-fg/70 md:inline-flex max-[1599px]:w-10 max-[1599px]:justify-center max-[1599px]:px-0"
         >
           <Crown aria-hidden="true" className="size-4 shrink-0 text-medal-gold" />
           <span className="max-[1599px]:hidden">Mở tài khoản thật</span>

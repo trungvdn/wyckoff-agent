@@ -188,19 +188,26 @@ export function SupportWidget() {
       )}
 
       {/* Cố định góc dưới phải (bottom-6 right-6). z-40: hộp thoại và bottom sheet (z-50) che lên nút; có thông báo nổi cùng góc thì dịch lên trên */}
-      <button ref={fab} type="button" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}
-        aria-label="Góp ý & Hỏi đáp"
-        className={cx("support-fab group fixed right-6 bottom-6 z-40 grid size-14 cursor-pointer place-items-center rounded-full max-sm:right-4 max-sm:bottom-4 max-sm:size-12",
-          "border border-brand/40 bg-brand-bg/90 shadow-lg shadow-black/40 backdrop-blur-md transition-[bottom,background-color] hover:bg-brand-bg",
-          "[body:has([data-floating-bottom])_&]:bottom-20")}>
-        {open ? <X aria-hidden="true" className="size-6 text-brand-light" /> : (
-          <span aria-hidden="true" className="grid size-full place-items-end justify-center overflow-hidden rounded-full"><MamMascot size="xs" className="scale-[1.35] origin-bottom" /></span>
+      <div className="support-fab group/fab fixed right-6 bottom-6 z-40 transition-[bottom] max-sm:right-4 max-sm:bottom-4 [body:has([data-floating-bottom])_&]:bottom-20">
+        <button ref={fab} type="button" onClick={() => (open ? close() : setOpen(true))} aria-expanded={open}
+          aria-label="Góp ý & Hỏi đáp"
+          className="group relative grid size-14 cursor-pointer place-items-center rounded-full border border-brand/40 bg-brand-bg/90 shadow-lg shadow-black/40 backdrop-blur-md transition-colors hover:bg-brand-bg max-sm:size-12">
+          {open ? <X aria-hidden="true" className="size-6 text-brand-light" /> : (
+            <span aria-hidden="true" className="grid size-full place-items-end justify-center overflow-hidden rounded-full"><MamMascot size="xs" className="scale-[1.35] origin-bottom" /></span>
+          )}
+          <span aria-hidden="true"
+            className="pointer-events-none absolute right-full mr-3 rounded-lg border border-brand/30 bg-brand-bg px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-brand-light opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
+            Góp ý &amp; Hỏi đáp
+          </span>
+        </button>
+        {/* Nút ẩn ngay trên nút Mamola: hiện khi rê chuột hoặc focus vào cụm nút, màn cảm ứng luôn hiện; bật lại ở Cài đặt */}
+        {!open && (
+          <button type="button" onClick={hide} aria-label="Ẩn nút Mamola Lắng Nghe" title="Ẩn nút này (bật lại trong Cài đặt)"
+            className="absolute -top-1.5 -right-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-line-strong bg-raised text-muted opacity-0 shadow-md transition-opacity group-hover/fab:opacity-100 group-focus-within/fab:opacity-100 hover:text-fg pointer-coarse:opacity-100 focus-visible:outline-2 focus-visible:outline-pos">
+            <X aria-hidden="true" className="size-3.5" />
+          </button>
         )}
-        <span aria-hidden="true"
-          className="pointer-events-none absolute right-full mr-3 rounded-lg border border-brand/30 bg-brand-bg px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-brand-light opacity-0 shadow-lg transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 max-sm:hidden">
-          Góp ý &amp; Hỏi đáp
-        </span>
-      </button>
+      </div>
     </>
   );
 }

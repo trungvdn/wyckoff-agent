@@ -178,7 +178,7 @@ export function NotificationsView() {
       <div className={cx("grid items-start gap-5",
         // Chi tiết 340px, rộng 400px từ 1360px để danh sách đủ chỗ cho thanh lọc một hàng
         selected ? "wide:grid-cols-[220px_minmax(0,1fr)_340px] min-[1360px]:grid-cols-[220px_minmax(0,1fr)_400px]" : "wide:grid-cols-[220px_minmax(0,1fr)]")}>
-        <aside className="hidden wide:sticky wide:top-4 wide:block menu-top:wide:top-29">
+        <aside className="hidden wide:sticky wide:top-4 wide:block menu-top:wide:top-26">
           <CategoryNav summary={summary} category={category} onSelect={(k) => go(k, null)} />
         </aside>
 
@@ -210,7 +210,7 @@ export function NotificationsView() {
               {...(drawer ? { role: "dialog", "aria-modal": true } : {})}
               className={cx(
                 "min-w-0 bg-surface p-5",
-                "wide:sticky wide:top-4 wide:max-h-[calc(100dvh-2rem)] wide:overflow-y-auto wide:rounded-xl wide:border wide:border-line menu-top:wide:top-29 menu-top:wide:max-h-[calc(100dvh-8.5rem)]",
+                "wide:sticky wide:top-4 wide:max-h-[calc(100dvh-2rem)] wide:overflow-y-auto wide:rounded-xl wide:border wide:border-line menu-top:wide:top-26 menu-top:wide:max-h-[calc(100dvh-7.5rem)]",
                 "max-wide:fixed max-wide:inset-y-0 max-wide:right-0 max-wide:z-50 max-wide:w-full max-wide:overflow-y-auto max-wide:border-l max-wide:border-line max-wide:shadow-2xl sm:max-wide:w-[420px]",
               )}
             >

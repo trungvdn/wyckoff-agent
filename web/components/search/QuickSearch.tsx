@@ -53,11 +53,11 @@ export function QuickSearch({ variant = "dock", hotkey = true }: { variant?: "do
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Tìm cổ phiếu (Ctrl+K)"
-          className="group relative flex size-10 flex-none cursor-pointer items-center justify-center gap-2 rounded-full border border-transparent bg-transparent p-0 text-sm text-fg-2 outline-none transition-colors duration-150 hover:bg-surface/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 xl:w-48 xl:justify-start xl:border-fg/25 xl:bg-surface/60 xl:px-3 xl:hover:bg-surface"
+          className="group relative flex size-10 flex-none cursor-pointer items-center justify-center gap-2.5 rounded-full border border-transparent bg-transparent p-0 text-sm text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 xl:w-56 xl:justify-start xl:border-fg/20 xl:bg-fg/10 xl:pr-2 xl:pl-3.5 xl:hover:border-fg/35 xl:hover:bg-fg/15"
         >
           <svg {...ICON} className="flex-none"><circle cx="11" cy="11" r="7" /><line x1="20" y1="20" x2="16.5" y2="16.5" /></svg>
-          <span className="hidden flex-1 text-left xl:inline">Tìm kiếm</span>
-          <kbd className="hidden rounded border border-line px-1.5 font-sans text-[11px] text-faint xl:inline">Ctrl K</kbd>
+          <span className="hidden flex-1 text-left text-[13px] xl:inline">Tìm kiếm</span>
+          <kbd className="hidden rounded-md border border-fg/20 bg-fg/10 px-1.5 py-0.5 font-sans text-[11px] leading-none font-medium text-fg-2 xl:inline">Ctrl K</kbd>
           <HoverTip>Tìm cổ phiếu <kbd className="rounded border border-line px-1 font-sans text-[11px] text-faint">Ctrl K</kbd></HoverTip>
         </button>
       ) : (

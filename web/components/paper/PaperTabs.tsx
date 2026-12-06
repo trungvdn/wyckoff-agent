@@ -7,10 +7,24 @@
 // bên phải là hàng số liệu tài khoản do tab Đặt lệnh gửi lên; riêng Đặt lệnh có hàng tab Biểu đồ / Sổ lệnh / Khớp lệnh / Thông tin.
 import { Info } from "lucide-react";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
 import { PaperHeaderControls, usePaperMetricsSlotRef, usePaperTabsSlotRef, usePaperTrial } from "./PaperHeader";
+
+// Thanh thông báo đã ẩn: nhớ trong localStorage; nếu trình duyệt chặn lưu trữ thì nhớ trong bộ nhớ tới khi tải lại trang
+const noteListeners = new Set<() => void>();
+const noteMemory = new Set<string>();
+const subscribeNote = (cb: () => void) => { noteListeners.add(cb); return () => { noteListeners.delete(cb); }; };
+function noteHidden(key: string): boolean {
+  if (noteMemory.has(key)) return true;
+  try { return localStorage.getItem(key) === "1"; } catch { return false; }
+}
+function hideNote(key: string) {
+  noteMemory.add(key);
+  try { localStorage.setItem(key, "1"); } catch { /* không lưu được: chỉ ẩn tới khi tải lại */ }
+  noteListeners.forEach((f) => f());
+}
 
 export const PAPER_TABS = [
   { href: PAPER_BOARD_HREF, label: "Bảng giá" },
@@ -25,23 +39,40 @@ export function PaperTabs() {
   const trial = usePaperTrial();
   const slotRef = usePaperMetricsSlotRef();
   const tabsRef = usePaperTabsSlotRef();
+  const noteKey = `paper-note-dismissed:${trial ? "trial" : "user"}`;
+  const dismissed = useSyncExternalStore(subscribeNote, () => noteHidden(noteKey), () => false);
   const current = PAPER_TABS.find((t) => t.href === pathname) ?? PAPER_TABS[1];
   if (pathname === PAPER_BOARD_HREF) return null;
+  const dismiss = () => hideNote(noteKey);
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {/* Dòng thông báo nhỏ như "This is not a brokerage account" của IBKR */}
-      <p role="note" className="m-0 flex items-start gap-2 rounded-md border border-line bg-sunken px-3 py-2 text-xs leading-relaxed text-muted">
-        <Info aria-hidden="true" className="mt-px size-3.5 shrink-0 text-pos" />
-        {trial
-          ? "Bạn đang chơi thử bằng tiền ảo: lệnh khớp sau phiên theo dữ liệu thị trường, không gửi lên sàn. Đăng ký để giữ lại tài khoản."
-          : "Đây là tài khoản giả lập bằng tiền ảo, không phải tài khoản chứng khoán thật: lệnh khớp theo dữ liệu thị trường, không gửi lên sàn."}
-      </p>
+      {/* Hàng riêng ngay dưới thanh điều hướng: ô Tài khoản và nút Đặt lại vốn, căn phải, có đường kẻ dưới; trống thì ẩn */}
+      <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
+        <PaperHeaderControls />
+      </div>
+      {/* Thanh thông báo nổi bật như "This is not a brokerage account" của IBKR: nền xanh ngọc nhạt hợp thanh điều hướng,
+          vạch trái đậm, biểu tượng tròn, đóng được (nhớ trong localStorage, chơi thử và tài khoản thường nhớ riêng) */}
+      {!dismissed && (
+        <div role="note" className="flex min-h-12 items-center gap-3 rounded-lg border border-pos/30 bg-pos-soft px-3 py-2 shadow-[inset_3px_0_0_var(--color-pos)] sm:px-4">
+          <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-pos text-on-pos">
+            <Info className="size-4" strokeWidth={2.5} />
+          </span>
+          <p className="m-0 min-w-0 flex-1 text-sm leading-snug text-fg">
+            {trial
+              ? <><strong className="font-semibold">Bạn đang chơi thử bằng tiền ảo.</strong> Lệnh khớp sau phiên theo dữ liệu thị trường, không gửi lên sàn. Đăng ký để giữ lại tài khoản.</>
+              : <><strong className="font-semibold">Đây không phải tài khoản chứng khoán thật.</strong> Đây là tài khoản giả lập bằng tiền ảo: lệnh khớp theo dữ liệu thị trường, không gửi lên sàn.</>}
+          </p>
+          <button type="button" onClick={dismiss}
+            className="h-8 shrink-0 cursor-pointer rounded-md border border-pos/50 px-3 text-[13px] font-medium text-pos-hover transition-colors hover:bg-pos/15 focus-visible:outline-2 focus-visible:outline-pos">
+            Ẩn
+          </button>
+        </div>
+      )}
       {/* Tiêu đề là tên tab (như "Order Ticket"), sát bên là ô tài khoản và Đặt lại vốn; bên phải là hàng số liệu tài
           khoản (createPortal vào slot). Giữ sẵn chiều cao hàng số liệu ở tab Đặt lệnh để lúc tải không nhảy bố cục */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
-          <PaperHeaderControls />
         </div>
         <div ref={slotRef} className={cx("min-w-0 max-lg:w-full", current.href === PAPER_HREF && "min-h-[140px] lg:min-h-16")} />
       </div>
