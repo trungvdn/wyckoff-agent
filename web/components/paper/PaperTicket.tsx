@@ -27,6 +27,9 @@ const KIND_LABEL: Record<PaperKind, string> = { LO: "LO (giới hạn)", ATO: "A
 
 const priceInput = boardPriceInput;
 
+/** Nút chọn nhanh dưới ô Khối lượng: phần trăm sức mua (mua) hoặc cổ phiếu khả dụng (bán), làm tròn xuống lô 100 */
+const QUICK_PCTS = [25, 50, 75, 100] as const;
+
 /** Nút − / + hai bên ô Giá và ô Khối lượng: cùng kích thước, cùng kiểu ghép liền với ô nhập. */
 const STEP_BTN = "w-9 flex-none cursor-pointer border border-line-strong bg-sunken text-base text-fg hover:bg-raised disabled:cursor-default disabled:text-faint disabled:hover:bg-sunken";
 
@@ -229,10 +232,12 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
     : side === "buy"
       ? maxPriceK == null ? "Điền khối lượng tối đa: nhập giá trước" : "Điền khối lượng tối đa: sức mua chưa đủ 100 cổ phiếu"
       : `Điền khối lượng tối đa: chưa có cổ phiếu ${symbol} khả dụng`;
-  const fillMax = () => {
+  // Điền khối lượng tính sẵn (Sức mua / Khả dụng, nút 25–100%); mua mà ô giá LO trống thì điền luôn giá đã dùng để tính
+  const fillQty = (n: number) => {
     if (side === "buy" && valueK == null && maxPriceK != null) setPrice(priceInput(maxPriceK));
-    setQty(String(maxQty));
+    setQty(String(n));
   };
+  const fillMax = () => fillQty(maxQty);
   // Nút − / + ở ô Giá: một bước giá theo bậc của sàn (API trả `tick_bands`), kẹp trong sàn, trần. Ô trống thì bắt đầu từ giá gợi ý.
   const stepBase = priceK ?? suggest;
   const canStepPrice = kind === "LO" && quote != null && stepBase != null && quote.tick_bands?.length > 0;
@@ -333,14 +338,18 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
         {ladder}
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-xs text-muted">
-            {/* Hàng nhãn cao cố định h-5: badge Margin luôn giữ chỗ (chưa có báo giá thì ẩn), đổi mã không xô ô nhập */}
+            {/* Hàng nhãn cao cố định h-5: badge Margin luôn giữ chỗ (chưa có báo giá thì ẩn), đổi mã không xô ô nhập.
+                Badge là khả năng của mã (viền mảnh, chữ thường), khác hẳn nút chế độ vốn đang chọn (nền xanh) ở dòng Sức mua */}
             <span className="flex h-5 shrink-0 items-center justify-between gap-1">
               Mã
               {marginAllowed && (
                 <span aria-hidden={!shownQuote || undefined}
-                  className={cx("inline-flex h-5 shrink-0 items-center rounded px-1.5 text-[10px] font-semibold whitespace-nowrap transition-opacity duration-150",
-                    shownMarginable ? "bg-pos/15 text-pos" : "bg-raised text-muted", !shownQuote && "invisible", quoteStale && "opacity-60")}>
-                  {shownQuote ? shownMarginable ? `Margin ${fmtRate(shownQuote.margin_ratio_pct)}` : "Không Margin" : "Margin"}
+                  title={shownQuote ? shownMarginable
+                    ? `Khả năng của mã: lệnh mua được vay tối đa ${fmtRate(shownQuote.margin_ratio_pct)} giá trị. Chế độ vốn của lệnh chọn ở dòng Sức mua.`
+                    : "Mã này chỉ mua bằng tiền mặt." : undefined}
+                  className={cx("inline-flex h-5 shrink-0 items-center rounded border border-dashed px-1.5 text-[10px] font-medium whitespace-nowrap transition-opacity duration-150",
+                    shownMarginable ? "border-line-strong text-fg-2" : "border-line text-muted", !shownQuote && "invisible", quoteStale && "opacity-60")}>
+                  {shownQuote ? shownMarginable ? `Được cấp Margin ${fmtRate(shownQuote.margin_ratio_pct)}` : "Không cấp Margin" : "Được cấp Margin"}
                 </span>
               )}
             </span>
@@ -393,7 +402,25 @@ export const PaperTicket = memo(function PaperTicket({ symbol, onSymbol, account
               <button type="button" aria-label="Tăng 100 cổ phiếu" onClick={() => setQty(stepQty(qty, 1))}
                 className={cx(STEP_BTN, "rounded-r-lg border-l-0")}>+</button>
             </div>
-            <span id={`${fieldId}-qty-hint`} className="block min-h-[18px] truncate text-faint">Bội số của 100 (tối thiểu 100)</span>
+            {/* Chọn nhanh 25/50/75/100% sức mua (mua, theo chế độ vốn đang chọn) hoặc cổ phiếu khả dụng (bán), làm tròn
+                xuống lô 100 (quickQty). Nằm trong dòng ghi chú cao 18px cố định nên không làm khung cao thêm */}
+            <span id={`${fieldId}-qty-hint`} className="sr-only">Bội số của 100 (tối thiểu 100)</span>
+            <span role="group" aria-label={side === "buy" ? "Chọn nhanh theo sức mua" : "Chọn nhanh theo cổ phiếu khả dụng"}
+              className="flex h-[18px] items-center justify-between gap-1">
+              {QUICK_PCTS.map((p) => {
+                const n = quickQty(side, p, account.available_cash, maxPriceK, pos?.available ?? 0, account.config.fee_pct, marginPct);
+                const what = side === "buy" ? "sức mua" : "khả dụng";
+                const label = n > 0 ? `${p}% ${what}: ${fmtInt(n)} cổ phiếu` : `${p}% ${what}: chưa đủ 100 cổ phiếu`;
+                return (
+                  <button key={p} type="button" disabled={n <= 0 || quoteStale} title={label} aria-label={`Điền ${label}`}
+                    onClick={() => fillQty(n)}
+                    className={cx("h-[18px] flex-1 cursor-pointer rounded border font-mono text-[10px] leading-none tabular-nums transition-colors disabled:cursor-default disabled:opacity-40",
+                      qtyOk && qtyN === n && n > 0 ? "border-muted bg-raised text-fg" : "border-line text-fg-2 hover:border-muted hover:text-fg disabled:hover:border-line disabled:hover:text-fg-2")}>
+                    {p}%
+                  </button>
+                );
+              })}
+            </span>
           </div>
         </div>
         {/* Luôn giữ chỗ: chưa có giá lần nào thì "—"; đổi mã thì giữ số cũ mờ tới khi giá mã mới về */}

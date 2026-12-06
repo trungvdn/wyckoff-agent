@@ -14,7 +14,7 @@ import { Card, Eyebrow, cx } from "@/components/ui/Card";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtTime } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtTime } from "@/lib/format";
 import { smoothScrollTo } from "@/lib/scroll";
 import { useRealtime } from "@/lib/useRealtime";
 import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar } from "@/lib/types";
@@ -205,6 +205,62 @@ function PriceStrip({ chart }: { chart: PaperChartData }) {
   );
 }
 
+/** Lãi lỗ hai dòng trong bảng hẹp: số tiền có dấu, dưới là % nhỏ hơn (cùng số với `fmtPnl`, chỉ xếp lại để cột hẹp). */
+function PnlCell({ vnd, pct }: { vnd: number | null | undefined; pct: number | null | undefined }) {
+  if (vnd == null) return <>—</>;
+  return (
+    <span className="inline-flex flex-col items-end leading-tight">
+      <span>{fmtMoney(vnd, true)}</span>
+      {pct != null && <span className="text-xs opacity-80">{fmtPct2(pct)}</span>}
+    </span>
+  );
+}
+
+/** Vạch và bóng mờ ở mép phải ô cột ghim khi bảng đã cuộn ngang: thấy rõ cột Mã đang đứng yên, các cột khác trượt dưới nó. */
+const STICKY_EDGE = "after:pointer-events-none after:absolute after:inset-y-0 after:-right-2 after:w-2 after:border-l after:border-line-strong after:bg-linear-to-r after:from-line-strong/60 after:to-transparent";
+
+/**
+ * Khung cuộn ngang của bảng có dấu hiệu dễ thấy: còn cột khuất bên phải thì có dải mờ ở mép phải kèm nút mũi tên cuộn
+ * sang (không thêm dòng, không đổi chiều cao); `children` nhận `scrolled` (đã cuộn khỏi mép trái) để vẽ vạch cột ghim.
+ */
+function ScrollX({ label, children }: { label: string; children: (scrolled: boolean) => React.ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const sync = () => {
+      const left = el.scrollLeft > 1;
+      const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+      setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+    };
+    sync();
+    el.addEventListener("scroll", sync, { passive: true });
+    const ro = new ResizeObserver(sync);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => { el.removeEventListener("scroll", sync); ro.disconnect(); };
+  }, []);
+  return (
+    <div className="relative">
+      {/* Vùng cuộn nhận focus bàn phím (mũi tên trái phải) khi bảng rộng hơn khung */}
+      <div ref={ref} role="region" aria-label={label} tabIndex={edges.left || edges.right ? 0 : undefined}
+        className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-pos">
+        {children(edges.left)}
+      </div>
+      {edges.right && (
+        <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-0 flex w-10 items-center justify-end bg-linear-to-l from-surface to-transparent">
+          <button type="button" tabIndex={-1} title="Còn cột bên phải: cuộn sang"
+            onClick={() => ref.current?.scrollBy({ left: ref.current.clientWidth * 0.6, behavior: "smooth" })}
+            className="pointer-events-auto inline-flex size-6 cursor-pointer items-center justify-center rounded-full border border-line-strong bg-raised text-xs text-fg-2 shadow-sm hover:text-fg">
+            →
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Khóa cache của tài khoản: "" là tập luyện. */
 const accKey = (a: string | null) => a ?? "";
 
@@ -382,6 +438,8 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
   if (ready && (shown.chart !== chart || shown.rt !== liveBar)) setShown({ chart, rt: liveBar });
   const pane = ready ? { chart, rt: liveBar } : shown.chart ? shown : { chart, rt: null };
   const headSymbol = chartError ? symbol : pane.chart?.symbol ?? symbol;
+  // Số realtime đang hiện là của mã đang chọn mà lần hỏi gần nhất lỗi hoặc quá lâu chưa có số mới
+  const rtStale = ready && realtime.stale;
 
   // Bấm dòng Danh mục: đổi mã; chỉ cuộn mượt tới khung Biểu đồ khi mép trên của nó đã khuất phía trên màn hình,
   // biểu đồ đang trong tầm nhìn thì giữ nguyên vị trí cuộn (không nhích trang mỗi lần đổi mã)
@@ -492,12 +550,13 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
               <SymbolSearch compact placeholder="Tìm mã..." onSelect={setSymbol} className="shrink-0" />
               <div className="flex min-w-0 flex-1 items-baseline gap-x-3.5 overflow-hidden whitespace-nowrap">
                 <Eyebrow id="paper-chart-h">Biểu đồ {headSymbol}</Eyebrow>
-                <div className={cx("min-w-0 transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
+                {/* Mất kết nối realtime: giữ giá cuối để tham khảo nhưng làm mờ, badge bên phải ghi rõ giờ của số */}
+                <div className={cx("min-w-0 transition-opacity duration-150", ready && !rtStale ? "opacity-100" : "opacity-50")}>
                   {realtime.on && pane.rt?.quote ? <LiveQuote key={headSymbol} rt={pane.rt} compact board />
                     : pane.chart && !chartError ? <PriceStrip chart={pane.chart} /> : null}
                 </div>
               </div>
-              {realtime.on && <LiveBadge rt={pane.rt} className="max-w-48 shrink-0" />}
+              {realtime.on && <LiveBadge rt={pane.rt} stale={rtStale} className="max-w-56 shrink-0" />}
             </div>
             {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 412px + chân 24px, khoảng cách 8px) cả
                 lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 352px. Đang tải mã mới thì
@@ -524,25 +583,30 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                     {held_positions.length === 0 ? (
                       <p className="m-0 text-sm text-muted">Chưa có cổ phiếu. Đặt lệnh mua ở form bên cạnh.</p>
                     ) : (
-                      <div className="relative overflow-x-auto">
-                        <table className="w-full min-w-[640px] border-collapse text-sm whitespace-nowrap">
+                      // Cột Mã ghim bên trái khi cuộn ngang; Lãi lỗ, Trong phiên đứng ngay sau giá (Giá trị xuống cuối), số
+                      // tiền và % xếp hai dòng cho hẹp. Còn cột khuất bên phải thì có dải mờ ở mép phải và dòng nhắc cuộn.
+                      <ScrollX label="Danh mục đang nắm giữ">
+                        {(scrolled) => (
+                        <table className="w-full min-w-[600px] border-collapse text-sm whitespace-nowrap">
                           <thead>
                             <tr className="text-left text-xs text-muted">
-                              <th className="py-2 pr-3 pl-2 font-medium">Mã</th>
-                              <th className="py-2 pr-3 text-right font-medium">KL (khả dụng)</th>
+                              <th className={cx("sticky left-0 z-[1] bg-surface py-2 pr-3 pl-2 font-medium", scrolled && STICKY_EDGE)}>Mã</th>
+                              <th className="py-2 pr-3 text-right font-medium leading-tight">KL<span className="block text-[11px] font-normal">khả dụng</span></th>
                               <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
                               <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
-                              <th className="py-2 pr-3 text-right font-medium">Giá trị</th>
                               <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
-                              <th className="py-2 text-right font-medium">Trong phiên</th>
+                              <th className="py-2 pr-3 text-right font-medium">Trong phiên</th>
+                              <th className="py-2 pr-2 text-right font-medium">Giá trị</th>
                             </tr>
                           </thead>
                           <tbody>
                             {held_positions.map((p) => (
                               // Bấm bất kỳ đâu trên dòng: chọn mã lên biểu đồ và form Đặt lệnh (nút mã giữ cho bàn phím, trình đọc màn hình)
                               <tr key={p.symbol} onClick={() => selectFromPortfolio(p.symbol)}
-                                className={cx("cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
-                                <td className={cx("py-2 pr-3 font-semibold", p.symbol === symbol && "shadow-[inset_2px_0_0_var(--color-pos)]")}>
+                                className={cx("group cursor-pointer border-t border-line transition-colors hover:bg-raised", p.symbol === symbol && "bg-raised")}>
+                                {/* Ô ghim cần nền đặc để chữ các cột cuộn qua không lộ phía dưới; nền theo trạng thái của dòng */}
+                                <td className={cx("sticky left-0 z-[1] py-2 pr-3 font-semibold transition-colors group-hover:bg-raised",
+                                  p.symbol === symbol ? "bg-raised shadow-[inset_2px_0_0_var(--color-pos)]" : "bg-surface", scrolled && STICKY_EDGE)}>
                                   <span className="flex flex-wrap items-center gap-1.5 pl-2">
                                     <button type="button" aria-pressed={p.symbol === symbol} aria-label={`Chọn ${p.symbol} lên biểu đồ và form đặt lệnh`}
                                       className="cursor-pointer text-fg hover:text-pos">{p.symbol}</button>
@@ -563,8 +627,12 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                                     </button>
                                   )}
                                 </td>
+                                {/* KL trên, khả dụng nhỏ bên dưới: cột hẹp lại để Lãi lỗ, Trong phiên vừa khung laptop */}
                                 <td className="py-2 pr-3 text-right font-mono tabular-nums">
-                                  {fmtInt(p.quantity)} <span className="text-muted">({fmtInt(p.available)})</span>
+                                  <span className="inline-flex flex-col items-end leading-tight">
+                                    <span>{fmtInt(p.quantity)}</span>
+                                    <span className="text-xs text-muted" title="Khả dụng để bán">{fmtInt(p.available)}</span>
+                                  </span>
                                 </td>
                                 <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtBoardPrice(p.avg_cost)}</td>
                                 <td className={cx("py-2 pr-3 text-right font-mono tabular-nums", p.price_state ? PRICE_STATE_CLS[p.price_state] : undefined)}
@@ -576,15 +644,20 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                                   )}
                                   {fmtBoardPrice(p.price)}
                                 </td>
-                                <td className="py-2 pr-3 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
-                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>{fmtPnl(p.unrealized_vnd, p.unrealized_pct)}</td>
-                                <td className={cx("py-2 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
-                                  title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>{fmtPnl(p.day_pnl_vnd, p.day_pnl_pct)}</td>
+                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.unrealized_vnd))}>
+                                  <PnlCell vnd={p.unrealized_vnd} pct={p.unrealized_pct} />
+                                </td>
+                                <td className={cx("py-2 pr-3 text-right font-mono tabular-nums whitespace-nowrap", tone(p.day_pnl_vnd))}
+                                  title={p.day_session ? `Phiên ${fmtDate(p.day_session)}` : undefined}>
+                                  <PnlCell vnd={p.day_pnl_vnd} pct={p.day_pnl_pct} />
+                                </td>
+                                <td className="py-2 pr-2 text-right font-mono tabular-nums">{fmtMoney(p.market_value)}</td>
                               </tr>
                             ))}
                           </tbody>
                         </table>
-                      </div>
+                        )}
+                      </ScrollX>
                     )}
                     {held_positions.length > 0 && (
                       <p className="m-0 text-xs text-muted">Bấm + Đặt quy tắc bán hoặc đặt ở tab Bán; hệ thống không tự bán.</p>

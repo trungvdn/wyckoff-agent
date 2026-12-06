@@ -23,7 +23,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import { tickLabel, timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
-import { fmtBoardPrice, fmtDate, fmtVolume } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtVolume } from "@/lib/format";
 import { LeftPriceLabels, type LeftLabel } from "./chartLabel";
 import { useTheme } from "@/lib/useTheme";
 import type { PaperChartData, RealtimeBar, RealtimeCandle } from "@/lib/types";
@@ -254,13 +254,14 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
       g.value += f.quantity * f.price;
       groups.set(key, g);
     }
+    // Dấu khớp chỉ là mũi tên, không kèm chữ: chữ của thư viện vẽ dưới / trên nến, ở các phiên gần mép phải sẽ đè nhãn
+    // Trần, TC, Sàn và ô giá cuối (khung hẹp 1366, 1440 px). Giá khớp hiện ở dòng OHLC khi rê chuột vào phiên đó.
     const markers: SeriesMarker<Time>[] = [...groups.entries()]
       .map(([key, g]) => ({
         time: key.split("|")[0] as Time,
         position: g.side === "buy" ? ("belowBar" as const) : ("aboveBar" as const),
         shape: g.side === "buy" ? ("arrowUp" as const) : ("arrowDown" as const),
         color: color(g.side === "buy" ? "pos" : "neg"),
-        text: `${g.side === "buy" ? "Mua" : "Bán"} ${fmtBoardPrice(g.value / g.qty)}`,
       }))
       .sort((a, b) => String(a.time).localeCompare(String(b.time)));
     const markerPlugin = createSeriesMarkers(candles, markers);
@@ -303,13 +304,27 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
   if (n === 0) return <p className="m-0 text-sm text-muted">Chưa có dữ liệu giá của {d.symbol}.</p>;
   const onLive = live != null && (hover == null || hover >= n);
   const b = onLive ? live.bar : d.bars[Math.min(hover ?? n - 1, n - 1)];
+  // Lệnh khớp của phiên đang xem (rê chuột, mặc định phiên cuối), thay cho chữ trên dấu khớp: "Mua 20.40 (300 cp)"
+  const day = b.t.slice(0, 10);
+  const dayFills = (["buy", "sell"] as const).map((side) => {
+    const fs = d.fills.filter((f) => f.session_date === day && f.side === side);
+    const qty = fs.reduce((s, f) => s + f.quantity, 0);
+    return qty > 0 ? { side, qty, avg: fs.reduce((s, f) => s + f.quantity * f.price, 0) / qty } : null;
+  }).filter((x) => x != null);
   return (
     <div className="flex flex-col gap-2">
       {/* Hàng 2 của header biểu đồ cao cố định 32px, một hàng: dòng OHLC bên trái cắt bằng … (flex-1 min-w-0 truncate),
           cụm khung thời gian không co (shrink-0): số dài ngắn giữa các mã không đẩy các nút. */}
       <div className="flex h-8 items-center justify-between gap-3">
         <span className="min-w-0 flex-1 truncate font-mono text-[13px] text-fg tabular-nums">
-          {d.symbol} · {fmtDate(b.t)} · O {fmtBoardPrice(b.o)} H {fmtBoardPrice(b.h)} L {fmtBoardPrice(b.l)} C{" "}
+          {/* Lệnh khớp đứng ngay sau ngày: khung hẹp cắt đuôi dòng (…) thì vẫn còn thấy */}
+          {d.symbol} · {fmtDate(b.t)}
+          {dayFills.map((f) => (
+            <span key={f.side} className={f.side === "buy" ? "text-pos" : "text-neg"}>
+              {" · "}{f.side === "buy" ? "Mua" : "Bán"} {fmtBoardPrice(f.avg)} ({fmtInt(f.qty)} cp)
+            </span>
+          ))}
+          {" "}· O {fmtBoardPrice(b.o)} H {fmtBoardPrice(b.h)} L {fmtBoardPrice(b.l)} C{" "}
           <span className={onLive ? TONE_CLS[liveTone(live.bar, live.ref)] : undefined}>{fmtBoardPrice(b.c)}</span> · KL {fmtVolume(b.v)}
           {onLive && <span className="text-muted"> · đang hình thành</span>}
         </span>

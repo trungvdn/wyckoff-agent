@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { Card, cx } from "@/components/ui/Card";
 import { getDepthSnapshot, getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
 import { useFlash } from "@/lib/useFlash";
+import { STALE_MS } from "@/lib/useRealtime";
 import { fmtBoardPrice, fmtCompactVnd, fmtDate, fmtInt, fmtTime, fmtBoardVolume } from "@/lib/format";
 import { HelpTip } from "@/components/ui/HelpTip";
 import type { DepthLevel, DepthTick, RealtimeDepth } from "@/lib/types";
@@ -35,10 +36,12 @@ const visibleSnapshot = () => document.visibilityState === "visible";
 let known: { enabled: boolean; open: boolean; resolved: boolean } = { enabled: false, open: false, resolved: false };
 
 /** Bước giá của mã; `enabled` false khi tài khoản hoặc máy chủ không có quyền realtime: khi đó `data` là ảnh chụp cuối phiên. */
-function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boolean; data: RealtimeDepth | null; dataSymbol: string | null } {
+function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boolean; data: RealtimeDepth | null; dataSymbol: string | null; offline: boolean } {
   const [status, setStatus] = useState<{ enabled: boolean; open: boolean; resolved: boolean }>(known);
   const [snap, setSnap] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
   const [result, setResult] = useState<{ symbol: string; depth: RealtimeDepth } | null>(null);
+  // Mã đang mất kết nối: lần hỏi gần nhất lỗi hoặc quá STALE_MS chưa có kết quả mới; về null khi hỏi lại thành công
+  const [offlineSym, setOfflineSym] = useState<string | null>(null);
   const visible = useSyncExternalStore(subscribeVisibility, visibleSnapshot, () => true);
   const allowed = on && symbol !== SYNTHETIC;
 
@@ -79,20 +82,30 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
     if (!active) return;
     const ctl = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let okAt = Date.now();
+    let polling = true;
+    // Yêu cầu treo không báo lỗi: quá STALE_MS không có kết quả mới thì đánh dấu số đang hiện là số cũ
+    const watch = setInterval(() => { if (polling && Date.now() - okAt > STALE_MS) setOfflineSym(symbol); }, 2000);
     const poll = () => {
       getRealtimeDepth(symbol, ctl.signal)
         .then((d) => {
+          okAt = Date.now();
           setResult({ symbol, depth: d });
+          setOfflineSym(null);
           if (d.status !== "closed" && status.open) timer = setTimeout(poll, POLL_MS);
+          else polling = false;     // ngoài giờ: hỏi một lần, không phải mất kết nối
         })
         .catch(() => {
-          if (!ctl.signal.aborted) timer = setTimeout(poll, POLL_MS * 5);
+          if (ctl.signal.aborted) return;
+          setOfflineSym(symbol);
+          timer = setTimeout(poll, POLL_MS * 5);
         });
     };
     poll();
     return () => {
       ctl.abort();
       clearTimeout(timer);
+      clearInterval(watch);
     };
   }, [active, symbol, status.open]);
 
@@ -100,7 +113,7 @@ function useDepth(symbol: string, on: boolean): { enabled: boolean; capable: boo
   // Đổi mã: giữ bước giá của mã cũ (làm mờ) tới khi mã mới về, không về trống (Zero-Reset on Symbol Change); DEMO không có.
   const shown = status.enabled ? result : snap;
   return { enabled: allowed && status.enabled, capable: on, data: allowed ? shown?.depth ?? null : null,
-    dataSymbol: allowed ? shown?.symbol ?? null : null };
+    dataSymbol: allowed ? shown?.symbol ?? null : null, offline: active && result != null && offlineSym === symbol };
 }
 
 /** Giá tham chiếu, trần, sàn của mã để tô màu giá. */
@@ -182,21 +195,23 @@ const STATUS_TEXT: Record<RealtimeDepth["status"], string> = {
   closed: "Ngoài giờ giao dịch",
 };
 
-/** Dòng trạng thái: ngoài giờ có ảnh chụp thì ghi "Chốt phiên 26/11/2026" thay "Ngoài giờ giao dịch". */
-function statusText(d: RealtimeDepth | null): string {
+/** Dòng trạng thái: ngoài giờ có ảnh chụp thì ghi "Chốt phiên 26/11/2026" thay "Ngoài giờ giao dịch"; mất kết nối thì
+ *  không bao giờ ghi "Trực tiếp" (số đang hiện là số cuối nhận được). */
+function statusText(d: RealtimeDepth | null, offline = false): string {
   if (!d) return "Đang tải…";
+  if (offline) return "Mất kết nối, đang thử lại";
   if (d.status === "closed" && d.session_day) return `Chốt phiên ${fmtDate(d.session_day)}`;
   return STATUS_TEXT[d.status];
 }
 
 /** Bảng 3 mức giá mua, bán tốt nhất và thanh Dư mua / Dư bán; `compact` thu hàng lại cho tab Đặt lệnh. */
-function DepthLadder({ d, onPick, compact = false }: { d: RealtimeDepth | null; onPick: (p: number) => void; compact?: boolean }) {
+function DepthLadder({ d, onPick, compact = false, offline = false }: { d: RealtimeDepth | null; onPick: (p: number) => void; compact?: boolean; offline?: boolean }) {
   const rows = Array.from({ length: ROWS }, (_, i) => ({ bid: d?.bid[i] as DepthLevel | undefined, offer: d?.offer[i] as DepthLevel | undefined }));
   const py = compact ? "py-0.5" : "py-1";
   return (
     <div className={cx("flex flex-col", compact ? "gap-1.5" : "gap-3")}>
       <table className="w-full border-collapse text-sm" aria-label="Ba mức giá mua, bán tốt nhất"
-        title={`${statusText(d)}${d?.totals_from_levels ? ". HOSE không công bố dư mua, dư bán: số dư là tổng 3 mức đang hiện" : ""}`}>
+        title={`${statusText(d, offline)}${d?.totals_from_levels ? ". HOSE không công bố dư mua, dư bán: số dư là tổng 3 mức đang hiện" : ""}`}>
         <thead>
           <tr className="text-xs text-muted">
             <th scope="col" className="pb-0.5 text-left font-normal">KL mua</th>
@@ -238,18 +253,23 @@ function DepthLadder({ d, onPick, compact = false }: { d: RealtimeDepth | null; 
 
 /** Bước giá đang hiện và cờ `stale` (đang chờ mã mới, số còn của mã cũ): các ô realtime đọc từ đây, nên mỗi lần hỏi lại
  *  (2 giây) chỉ các ô này vẽ lại, không kéo theo cả form đặt lệnh. */
-const DepthCtx = createContext<{ d: RealtimeDepth | null; stale: boolean; sym: string | null }>({ d: null, stale: false, sym: null });
+const DepthCtx = createContext<{ d: RealtimeDepth | null; stale: boolean; sym: string | null; offline: boolean }>({ d: null, stale: false, sym: null, offline: false });
 
-/** Bảng 3 bước giá của tab Đặt lệnh; mã cũ còn hiện thì mờ và không bấm được (giá thuộc mã khác). */
+/** Bảng 3 bước giá của tab Đặt lệnh; mã cũ còn hiện thì mờ và không bấm được (giá thuộc mã khác). Mất kết nối thì giữ số
+ *  cuối (mờ, vẫn bấm được để điền giá) và dòng ghi dưới bảng nói rõ giờ của số đó. */
 const LadderSlot = memo(function LadderSlot({ onPick }: { onPick: (p: number) => void }) {
-  const { d, stale, sym } = useContext(DepthCtx);
+  const { d, stale, sym, offline } = useContext(DepthCtx);
   return (
     <div aria-busy={stale} className={cx("border-b border-line pb-3 transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
       {/* key theo mã đang hiện: đổi mã dựng lại bảng nên KL đổi từ mã này sang mã khác không nháy xanh, đỏ */}
-      <DepthLadder key={sym ?? ""} d={d} onPick={onPick} compact />
-      {/* Chỗ cố định cho dòng ghi phiên: ngoài giờ hoặc không có realtime thì đây là ảnh chụp, không phải số trực tiếp */}
-      <p className="m-0 mt-1 min-h-4 text-right text-[11px] leading-4 text-faint">
-        {d && d.status !== "live" && d.session_day ? `Chốt phiên ${fmtDate(d.session_day)}` : null}
+      <div className={cx("transition-opacity duration-150", offline && !stale && "opacity-60")}>
+        <DepthLadder key={sym ?? ""} d={d} onPick={onPick} compact offline={offline} />
+      </div>
+      {/* Chỗ cố định một dòng cho trạng thái: ngoài giờ hoặc không có realtime thì đây là ảnh chụp, không phải số trực
+          tiếp; mất kết nối thì báo kèm giờ cập nhật gần nhất */}
+      <p role={offline ? "status" : undefined} className={cx("m-0 mt-1 min-h-4 truncate text-right text-[11px] leading-4", offline ? "text-neg" : "text-faint")}>
+        {offline && d ? `Mất kết nối · số liệu lúc ${d.updated ? fmtTime(d.updated) : "—"}`
+          : d && d.status !== "live" && d.session_day ? `Chốt phiên ${fmtDate(d.session_day)}` : null}
       </p>
     </div>
   );
@@ -321,7 +341,7 @@ function footNote(cov: RealtimeDepth["coverage"] | undefined): string {
   return cov && cov.length > 0 ? `Dữ liệu DNSE lưu từ ${fmtTime(cov[0].from)} · chỉ để tham khảo` : "Dữ liệu DNSE · chỉ để tham khảo";
 }
 
-function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string; onPick: (p: number) => void }) {
+function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | null; symbol: string; onPick: (p: number) => void; offline?: boolean }) {
   const [tab, setTab] = useState<TapeTab>("time");
   const [older, setOlder] = useState<{ symbol: string; rows: DepthTick[] }>({ symbol, rows: [] });
   const [loading, setLoading] = useState(false);
@@ -367,8 +387,8 @@ function Trades({ d, symbol, onPick }: { d: RealtimeDepth | null; symbol: string
           ))}
         </div>
         <p className="m-0 truncate pb-1 text-xs text-muted" aria-live="polite">
-          <span className={d?.status === "live" ? "text-pos" : undefined}>{statusText(d)}</span>
-          {d?.updated ? ` · ${fmtTime(d.updated)}` : ""}
+          <span className={offline ? "text-neg" : d?.status === "live" ? "text-pos" : undefined}>{statusText(d, offline)}</span>
+          {d?.updated ? ` · ${offline ? "số liệu lúc " : ""}${fmtTime(d.updated)}` : ""}
         </p>
       </div>
 
@@ -485,9 +505,9 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
   /** Hàm nhận khối bảng giá (null khi không có realtime) để form đặt nó dưới thanh Mua / Bán */
   children: ReactNode | ((ladder: ReactNode, dayStats: ReactNode) => ReactNode);
 }) {
-  const { enabled, capable, data, dataSymbol } = useDepth(symbol, live);
+  const { enabled, capable, data, dataSymbol, offline } = useDepth(symbol, live);
   const stale = dataSymbol != null && dataSymbol !== symbol;
-  const depthValue = useMemo(() => ({ d: data, stale, sym: dataSymbol }), [data, stale, dataSymbol]);
+  const depthValue = useMemo(() => ({ d: data, stale, sym: dataSymbol, offline }), [data, stale, dataSymbol, offline]);
   // Phần tử ổn định giữa các lần hỏi lại: form đặt lệnh (React.memo) không vẽ lại mỗi 2 giây
   const pickRef = useCallback((price: number) => onPick(price), [onPick]);
   const ladder = useMemo(() => (capable ? <LadderSlot onPick={pickRef} /> : null), [capable, pickRef]);
@@ -546,7 +566,7 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
               <h2 id={`${id}-depth-h`} className="sr-only">Khớp lệnh {symbol}</h2>
               <div aria-busy={stale} className={cx("transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
                 {/* Bấm một giá: điền vào ô Giá của khung Mua / Bán bên cạnh */}
-                <Trades d={data} symbol={dataSymbol ?? symbol} onPick={onPick} />
+                <Trades d={data} symbol={dataSymbol ?? symbol} onPick={onPick} offline={offline} />
               </div>
             </Card>
           )}
