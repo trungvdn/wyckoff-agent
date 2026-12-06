@@ -106,7 +106,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
           className={cx(
-            "relative grid size-9 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none ring-2 transition-shadow duration-150 focus-visible:ring-pos/60",
+            "relative grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none ring-2 transition-shadow duration-150 focus-visible:ring-pos/60",
             open || here ? "ring-pos/70" : "ring-transparent hover:ring-line-strong",
           )}
         >

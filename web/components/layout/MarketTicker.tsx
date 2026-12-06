@@ -35,14 +35,14 @@ export function MarketTicker() {
   }, [live]);
 
   return (
-    <div className="h-8 border-b border-line bg-ticker">
-      <div className="flex h-full items-center gap-5 overflow-x-auto px-4 text-xs whitespace-nowrap no-scrollbar sm:px-6">
+    <div className="h-10 border-b border-line bg-sunken">
+      <div className="flex h-full items-center gap-8 overflow-x-auto px-4 text-[13px] whitespace-nowrap no-scrollbar sm:px-6">
         {data?.indices.map((c) => (
-          <span key={c.id} className="flex shrink-0 items-baseline gap-1.5 font-mono">
-            <span className="font-sans font-semibold text-fg-2">{c.id}</span>
-            <span className="text-fg">{fmtPrice(c.current_index)}</span>
+          <span key={c.id} className="flex shrink-0 items-baseline gap-2 tabular-nums">
+            <span className="font-medium text-fg-2">{c.id}</span>
+            <span className="font-medium text-fg">{fmtPrice(c.current_index)}</span>
             <span className={cx("flex items-baseline gap-1", tone(c.change))}>
-              <span aria-hidden="true" className="text-[9px]">{arrow(c.change)}</span>
+              <span aria-hidden="true" className="text-[10px]">{arrow(c.change)}</span>
               {fmtSignedDec2(c.change)}
               <span>({fmtPct2(c.change_pct)})</span>
             </span>

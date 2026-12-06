@@ -76,7 +76,7 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
-            "group relative grid size-9 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-pos/60",
+            "group relative grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-pos/60",
             open ? "bg-raised text-fg" : here ? "text-pos hover:bg-raised/70" : "text-muted hover:bg-raised/70 hover:text-fg",
           )}
         >

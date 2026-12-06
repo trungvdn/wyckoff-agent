@@ -5,18 +5,21 @@
 // theo `priority` của navItems.ts), mục có mục con xổ bảng menu con khi rê chuột hoặc focus bàn phím; vùng tiện ích (tìm,
 // mở tài khoản thật, thông báo, tài khoản, nút chính Đặt lệnh). Dưới 768px menu chính thành ngăn kéo mở bằng nút ☰ ở mép
 // phải. Mục đang chọn tính từ đường dẫn (navItems.ts), không theo lần bấm.
-import { ChevronDown, Menu, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore, type FocusEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from "react";
 import { createPortal } from "react-dom";
-import { MamolaLogo } from "@/components/common/MamolaLogo";
+import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 import { LockIcon } from "@/components/billing/PlanRequired";
 import { cx } from "@/components/ui/Card";
 import { HoverTip } from "@/components/ui/HoverTip";
-import { statusNote, type NavGroup, type NavItem } from "./navItems";
+import { statusNote, type NavGroup, type NavItem, type NavSubItem } from "./navItems";
 
 const ICON_SIZE = 16;
+
+/** Chữ mục menu chính theo IBKR: sans hệ thống, 14px, đậm 500, không giãn chữ, không in hoa. */
+const NAV_TEXT = "font-[family-name:var(--font-nav),-apple-system,BlinkMacSystemFont,'Segoe_UI',sans-serif] text-[15px] font-medium tracking-normal normal-case transition-colors duration-150";
 
 /** Nội dung một mục trên thanh: chỉ chữ như IBKR, dấu khóa hoặc chấm "Sắp ra mắt", mũi tên khi có menu con. Dùng cho mục
  *  thật và bản đo bề ngang. */
@@ -28,20 +31,27 @@ function ItemBody({ item }: { item: NavItem }) {
         {item.status === "plan-soon" && <span aria-hidden="true" className="absolute -top-0.5 -right-2 size-1.5 rounded-full bg-soon" />}
       </span>
       {item.status === "plan" && <LockIcon size={10} />}
-      {item.sub && item.status !== "soon" && <ChevronDown size={13} aria-hidden="true" className="text-faint transition-transform duration-150 group-data-open/top:rotate-180" />}
     </>
   );
 }
 
+/** Chia mục con làm hai cột khi hơn 5 mục (cột đầu lấy nửa trên). */
+function splitColumns(items: NavSubItem[]): NavSubItem[][] {
+  if (items.length <= 5) return [items];
+  const n = Math.ceil(items.length / 2);
+  return [items.slice(0, n), items.slice(n)];
+}
+
 function itemClass(item: NavItem) {
   return cx(
-    "group relative flex h-12 shrink-0 items-center gap-1 px-3 text-sm whitespace-nowrap outline-none transition-colors duration-150",
+    NAV_TEXT,
+    "group relative flex h-[76px] shrink-0 items-center gap-1 px-[26px] whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset",
     item.status === "soon"
       ? "cursor-not-allowed font-medium text-faint"
       : item.active
-        ? "font-semibold text-pos"
-        : "font-medium text-fg-2 hover:text-fg",
+        ? "text-pos"
+        : "text-fg hover:text-[#60A5FA]",
   );
 }
 
@@ -67,11 +77,6 @@ function BarItem({ item }: { item: NavItem }) {
   );
 }
 
-/** Vạch ngăn nhóm; bọc lề ngang trong phần tử để bản đo lấy đủ bề ngang. */
-function GroupDivider(props: { "data-measure-divider"?: string }) {
-  return <span aria-hidden="true" className="flex h-12 shrink-0 items-center px-1.5" {...props}><span className="h-4 w-px bg-line-strong" /></span>;
-}
-
 const GAP = 0;   // các mục sát nhau, khoảng cách nằm trong padding của mục
 
 /** Menu chính kiểu "priority+": đo bề ngang từng mục bằng một bản sao ẩn, giữ các mục `priority` nhỏ trước, phần còn lại
@@ -94,7 +99,7 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
       const widths = new Map<string, number>();
       meas.querySelectorAll<HTMLElement>("[data-measure-id]").forEach((el) => widths.set(el.dataset.measureId ?? "", el.offsetWidth));
       const moreW = meas.querySelector<HTMLElement>("[data-measure-more]")?.offsetWidth ?? 0;
-      const divW = meas.querySelector<HTMLElement>("[data-measure-divider]")?.offsetWidth ?? 0;
+      const divW = 0;   // không còn vạch ngăn nhóm
       const total = (keep: ReadonlySet<string>) => {
         let w = 0;
         let parts = 0;
@@ -139,9 +144,8 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
   return (
     <nav ref={navRef} aria-label="Trang" onMouseLeave={drop.leave} onBlur={drop.blur} onKeyDown={drop.key} className="relative flex h-full min-w-0 flex-1 basis-0 items-center">
       <ul className="m-0 flex h-full min-w-0 list-none items-center overflow-hidden p-0">
-        {visibleGroups.map((g, gi) => (
+        {visibleGroups.map((g) => (
           <Fragment key={g.id}>
-            {gi > 0 && <li aria-hidden="true" className="flex"><GroupDivider /></li>}
             {g.items.filter(isShown).map((item) => {
               const hasDrop = !!item.sub && item.status !== "soon";
               return (
@@ -160,37 +164,46 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
         ))}
       </ul>
       {overflow.length > 0 && <MoreMenu groups={overflow} active={overflowActive} />}
-      {/* Menu con xổ dưới mục (kiểu mega menu IBKR): nằm ngoài <ul> vì hàng mục cắt phần tràn */}
+      {/* Menu con xổ dưới mục (kiểu IBKR): vạch xanh trên đỉnh, mũi tên hướng lên dưới mục đang mở, mục chia hai cột khi nhiều */}
       {drop.open && dropItem?.sub && (
         <div
           role="group"
           aria-label={dropItem.sub.label}
           onMouseEnter={drop.keep}
-          className="absolute top-full z-50 flex min-w-56 flex-col border border-t-2 border-line-strong border-t-pos bg-surface py-2 shadow-2xl shadow-black/40 transition duration-150 starting:-translate-y-1 starting:opacity-0"
+          className="absolute top-[calc(100%-14px)] z-50 flex flex-col rounded-b-md border-t-[3px] border-t-pos bg-raised shadow-2xl shadow-black/50 transition duration-150 starting:-translate-y-1 starting:opacity-0"
           style={{ left: drop.open.x }}
         >
-          {dropItem.sub.items.map((s) => (
-            <Link
-              key={s.href}
-              href={s.href}
-              onClick={(e) => { s.onClick?.(e); drop.close(); }}
-              aria-current={s.active ? "page" : undefined}
-              className={cx(
-                "flex h-9 items-center px-4 text-sm whitespace-nowrap outline-none transition-colors focus-visible:bg-raised",
-                s.active ? "font-semibold text-pos" : "font-medium text-fg-2 hover:bg-raised hover:text-fg",
-              )}
-            >
-              {s.label}
-            </Link>
-          ))}
+          <span aria-hidden="true" className="absolute -top-[11px] size-0 border-x-[8px] border-b-[8px] border-x-transparent border-b-pos" style={{ left: drop.open.w / 2 - 8 }} />
+          <div className="flex px-8 py-6">
+            {splitColumns(dropItem.sub.items).map((col, ci) => (
+              <div key={ci} className="flex min-w-[190px] flex-col">
+                {col.map((s) => (
+                  <Fragment key={s.href}>
+                    <Link
+                      href={s.href}
+                      onClick={(e) => { s.onClick?.(e); drop.close(); }}
+                      aria-current={s.active ? "page" : undefined}
+                      className={cx(
+                        NAV_TEXT,
+                        "flex h-[37px] items-center whitespace-nowrap outline-none focus-visible:text-pos",
+                        s.active ? "text-pos" : "text-fg hover:text-pos",
+                      )}
+                    >
+                      {s.label}
+                    </Link>
+                    {s.sepAfter && <span aria-hidden="true" className="my-2 h-px w-12 bg-line-strong" />}
+                  </Fragment>
+                ))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
       {/* Bản đo: đủ mục, vạch ngăn và nút Thêm, không nhìn thấy, không bấm được */}
       <div aria-hidden="true" inert className="pointer-events-none invisible absolute top-0 left-0 h-0 w-0 overflow-hidden">
         <div ref={measureRef} className="flex w-max items-center">
           {all.map((item) => <span key={item.id} data-measure-id={item.id} className={itemClass(item)}><ItemBody item={item} /></span>)}
-          <GroupDivider data-measure-divider="" />
-          <span data-measure-more="" className={moreClass(false)}>Thêm<ChevronDown size={14} aria-hidden="true" /></span>
+          <span data-measure-more="" className={moreClass(false)}>Thêm</span>
         </div>
       </div>
     </nav>
@@ -201,7 +214,7 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
  *  bảng (đủ thời gian lướt từ mục xuống bảng), khi focus ra ngoài, nhấn Esc hoặc đổi trang. `x`: mép trái bảng, giữ trong
  *  bề ngang của thanh. */
 function useDropdown(navRef: RefObject<HTMLElement | null>, pathname: string) {
-  const [state, setState] = useState<{ id: string; x: number; path: string } | null>(null);
+  const [state, setState] = useState<{ id: string; x: number; w: number; path: string } | null>(null);
   const timer = useRef<number | null>(null);
   const cancel = () => { if (timer.current != null) { window.clearTimeout(timer.current); timer.current = null; } };
   const close = useCallback(() => { cancel(); setState(null); }, []);
@@ -212,7 +225,8 @@ function useDropdown(navRef: RefObject<HTMLElement | null>, pathname: string) {
     show(id: string, li: HTMLElement) {
       cancel();
       const navW = navRef.current?.clientWidth ?? 0;
-      setState({ id, x: Math.max(0, Math.min(li.offsetLeft, navW - 224)), path: pathname });
+      const x = Math.max(0, Math.min(li.offsetLeft, navW - 224));
+      setState({ id, x, w: li.offsetWidth + (li.offsetLeft - x), path: pathname });
     },
     keep: cancel,
     leave() { cancel(); timer.current = window.setTimeout(() => setState(null), 150); },
@@ -228,9 +242,10 @@ function useDropdown(navRef: RefObject<HTMLElement | null>, pathname: string) {
 
 function moreClass(active: boolean) {
   return cx(
-    "group relative flex h-12 shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-3 text-sm whitespace-nowrap outline-none transition-colors duration-150",
+    NAV_TEXT,
+    "group relative flex h-[76px] shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-[26px] whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset aria-expanded:text-fg",
-    active ? "font-semibold text-pos" : "font-medium text-fg-2 hover:text-fg",
+    active ? "text-pos" : "text-fg hover:text-[#60A5FA]",
   );
 }
 
@@ -274,7 +289,6 @@ function MoreMenu({ groups, active }: { groups: NavGroup[]; active: boolean }) {
         className={moreClass(active)}
       >
         Thêm
-        <ChevronDown size={14} aria-hidden="true" className={cx("transition-transform duration-150", open && "rotate-180")} />
       </button>
       {open && (
         <div
@@ -347,8 +361,8 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
           open ? "translate-x-0" : "translate-x-full",
         )}
       >
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-line px-4">
-          <MamolaLogo size="sm" />
+        <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-line px-4">
+          <Paper2ProLogo />
           <button
             ref={closeBtn}
             type="button"
@@ -396,7 +410,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
 const noop = () => () => {};
 
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
-export const UTILITY_BTN = "group relative grid size-9 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-muted outline-none transition-colors duration-150 hover:bg-raised/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 aria-expanded:bg-raised aria-expanded:text-fg";
+export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-muted outline-none transition-colors duration-150 hover:bg-raised/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 aria-expanded:bg-raised aria-expanded:text-fg";
 
 /** Thanh trên cùng. `search`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do Sidebar dựng
  *  (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo điện thoại
@@ -417,15 +431,15 @@ export function TopNav({ groups, search, realAccount, notifications, account, ct
   const burger = useRef<HTMLButtonElement>(null);
   return (
     // Nền đặc (không làm mờ): bảng thả của chuông, tài khoản (fixed) không bị giới hạn trong header
-    <header className="w-full border-b border-line bg-sunken">
-      <div className="flex h-12 items-center gap-2 px-4 sm:px-6 md:gap-3">
-        <Link href="/" aria-label="Mamola – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-3 xl:mr-6">
-          <MamolaLogo size="sm" />
+    <header className="w-full border-b border-line bg-ticker">
+      <div className="flex h-[76px] items-center gap-2 px-4 sm:px-6 md:gap-3">
+        <Link href="/" aria-label="Paper2Pro – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-4 xl:mr-10">
+          <Paper2ProLogo />
         </Link>
         <div className="hidden h-full min-w-0 flex-1 md:flex">
           <PriorityNav groups={groups} />
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:pl-3">
+        <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:pl-3 xl:gap-2">
           {search}
           {realAccount}
           {notifications}

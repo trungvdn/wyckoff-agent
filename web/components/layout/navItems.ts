@@ -47,7 +47,7 @@ export type NavContext = {
   stockSymbol: string;
 };
 
-export type NavSubItem = { href: string; label: string; active: boolean; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void };
+export type NavSubItem = { href: string; label: string; active: boolean; /** Vạch ngăn mảnh dưới mục (bảng menu con) */ sepAfter?: boolean; onClick?: (e: MouseEvent<HTMLAnchorElement>) => void };
 
 export type NavItem = {
   id: string;
@@ -172,7 +172,7 @@ export function buildNav(c: NavContext): NavGroup[] {
             label: "Mục con Trò chơi",
             items: [
               { href: GAMES_HREF, label: "Tất cả trò chơi", active: p === GAMES_HREF },
-              { href: CONTESTS_HREF, label: "Đấu trí bảng điện", active: isContestPage(p) },
+              { href: CONTESTS_HREF, label: "Đấu trí bảng điện", active: isContestPage(p), sepAfter: true },
               { href: REPLAY_GAME_HREF, label: "Bắt Nhịp Sóng Wyckoff", active: p === REPLAY_GAME_HREF },
               { href: REDFLAG_GAME_HREF, label: "Thám Tử Báo Cáo Tài Chính", active: p === REDFLAG_GAME_HREF },
               { href: DUEL_GAME_HREF, label: "Đấu Trường Nến Mù", active: p === DUEL_GAME_HREF },
