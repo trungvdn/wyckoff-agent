@@ -164,14 +164,14 @@ export function buildNav(c: NavContext): NavGroup[] {
     // Trò chơi (#103, trước là Giải đấu) nằm nhóm riêng ở cuối: ngoài cùng bên phải thanh menu
     {
       id: "games",
-      label: "Trò chơi",
+      label: "Thử thách",
       items: [
         c.showGames && {
-          id: "games", label: "Trò chơi", href: GAMES_HREF, icon: Gamepad2, active: isGamePage(p), status: "open", priority: 5,
+          id: "games", label: "Thử thách", href: GAMES_HREF, icon: Gamepad2, active: isGamePage(p), status: "open", priority: 5,
           sub: {
-            label: "Mục con Trò chơi",
+            label: "Mục con Thử thách",
             items: [
-              { href: GAMES_HREF, label: "Tất cả trò chơi", active: p === GAMES_HREF },
+              { href: GAMES_HREF, label: "Sảnh gieo hạt", active: p === GAMES_HREF },
               { href: CONTESTS_HREF, label: "Đấu trí bảng điện", active: isContestPage(p), sepAfter: true },
               { href: REPLAY_GAME_HREF, label: "Bắt Nhịp Sóng Wyckoff", active: p === REPLAY_GAME_HREF },
               { href: REDFLAG_GAME_HREF, label: "Thám Tử Báo Cáo Tài Chính", active: p === REDFLAG_GAME_HREF },

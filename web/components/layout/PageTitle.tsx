@@ -21,7 +21,7 @@ export function menuTitle(pathname: string): string | null {
   if (isPortfolioPage(pathname)) return "Danh mục";
   if (isPaperPage(pathname)) return "Đầu tư giả lập";
   if (isContestPage(pathname) || under(pathname, CONTESTS_HREF)) return "Đấu trí bảng điện";
-  if (under(pathname, GAMES_HREF)) return "Trò chơi";
+  if (under(pathname, GAMES_HREF)) return "Thử thách";
   if (pathname === SCREENER_HREF) return "Lọc cổ phiếu";
   // Hai mục con của Phân tích cổ phiếu: tiêu đề là tên mục con đang mở, không còn hàng tab riêng (chuyển bằng menu xổ)
   if (isStocksPage(pathname)) return isFundamentalPage(pathname) ? "Phân tích cơ bản" : "Phương pháp Wyckoff";

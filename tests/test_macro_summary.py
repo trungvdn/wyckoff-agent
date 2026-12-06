@@ -397,6 +397,7 @@ def test_gemini_client_loi_thanh_llmerror(monkeypatch):
 
 
 def test_sync_chon_gemini_khi_co_khoa(sync, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)     # test khác có thể để lại khóa Claude trong os.environ
     monkeypatch.setattr(sync, "env_value", lambda name: {"WYCKOFF_GEMINI_API_KEY": "k"}.get(name, ""))
     client, reason = sync.make_client("claude-sonnet-5-5")
     assert (client.model, reason) == ("gemini-3.5-flash-lite", "")

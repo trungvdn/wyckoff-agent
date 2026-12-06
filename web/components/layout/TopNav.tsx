@@ -45,13 +45,13 @@ function splitColumns(items: NavSubItem[]): NavSubItem[][] {
 function itemClass(item: NavItem) {
   return cx(
     NAV_TEXT,
-    "group relative flex h-[76px] shrink-0 items-center gap-1 px-[26px] whitespace-nowrap outline-none",
+    "group relative flex h-[76px] shrink-0 items-center gap-1 px-4 whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset",
     item.status === "soon"
-      ? "cursor-not-allowed font-medium text-faint"
+      ? "cursor-not-allowed font-medium text-fg-2 opacity-70"
       : item.active
-        ? "text-pos"
-        : "text-fg hover:text-[#60A5FA]",
+        ? "font-semibold text-fg after:absolute after:inset-x-5 after:bottom-0 after:h-[3px] after:bg-fg"
+        : "text-fg hover:bg-surface/20",
   );
 }
 
@@ -243,9 +243,9 @@ function useDropdown(navRef: RefObject<HTMLElement | null>, pathname: string) {
 function moreClass(active: boolean) {
   return cx(
     NAV_TEXT,
-    "group relative flex h-[76px] shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-[26px] whitespace-nowrap outline-none",
+    "group relative flex h-[76px] shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-4 whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset aria-expanded:text-fg",
-    active ? "text-pos" : "text-fg hover:text-[#60A5FA]",
+    active ? "font-semibold text-fg after:absolute after:inset-x-5 after:bottom-0 after:h-[3px] after:bg-fg" : "text-fg hover:bg-surface/20",
   );
 }
 
@@ -410,7 +410,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
 const noop = () => () => {};
 
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
-export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-muted outline-none transition-colors duration-150 hover:bg-raised/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 aria-expanded:bg-raised aria-expanded:text-fg";
+export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-surface/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 aria-expanded:bg-raised aria-expanded:text-fg";
 
 /** Thanh trên cùng. `search`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do Sidebar dựng
  *  (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo điện thoại
@@ -431,7 +431,7 @@ export function TopNav({ groups, search, realAccount, notifications, account, ct
   const burger = useRef<HTMLButtonElement>(null);
   return (
     // Nền đặc (không làm mờ): bảng thả của chuông, tài khoản (fixed) không bị giới hạn trong header
-    <header className="w-full border-b border-line bg-ticker">
+    <header className="w-full border-b border-line bg-nav-teal">
       <div className="flex h-[76px] items-center gap-2 px-4 sm:px-6 md:gap-3">
         <Link href="/" aria-label="Paper2Pro – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-4 xl:mr-10">
           <Paper2ProLogo />

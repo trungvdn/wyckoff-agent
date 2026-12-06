@@ -77,7 +77,7 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
             "group relative grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-pos/60",
-            open ? "bg-raised text-fg" : here ? "text-pos hover:bg-raised/70" : "text-muted hover:bg-raised/70 hover:text-fg",
+            open ? "bg-surface text-fg" : here ? "bg-surface/40 text-fg hover:bg-surface/70" : "text-fg-2 hover:bg-surface/70 hover:text-fg",
           )}
         >
           {BELL}

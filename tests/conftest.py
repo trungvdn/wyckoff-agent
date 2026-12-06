@@ -21,6 +21,9 @@ os.environ["WYCKOFF_TRIAL"] = os.environ["WYCKOFF_TRIAL_PER_IP"] = os.environ["W
 os.environ["WYCKOFF_GOOGLE_CLIENT_ID"] = os.environ["WYCKOFF_GOOGLE_CLIENT_SECRET"] = ""
 # Không đọc khóa từ /run/secrets của máy (#21): test cần file khóa tự trỏ WYCKOFF_SECRETS_DIR vào tmp_path
 os.environ["WYCKOFF_SECRETS_DIR"] = str(Path(__file__).resolve().parent / "_khong_co_thu_muc_khoa")
+# Nến realtime, khớp trong phiên và Bước giá tắt trong test dù .env của máy bật; biến rỗng chặn đọc từ .env (_auth_env)
+os.environ["WYCKOFF_REALTIME"] = os.environ["WYCKOFF_REALTIME_TRIAL"] = os.environ["WYCKOFF_PAPER_LIVE"] = ""
+os.environ["WYCKOFF_DNSE_TRADING"] = os.environ["WYCKOFF_SOON_PAGES"] = ""   # SOON_PAGES rỗng = mặc định bật
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
@@ -10,7 +11,7 @@ import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
-import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol } from "@/lib/market";
+import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
 import type { SubscriptionWithAccess } from "@/lib/types";
 import { MarketTicker } from "./MarketTicker";
 import { buildNav } from "./navItems";
@@ -90,6 +91,16 @@ export function Sidebar() {
         realAccount={member && <TopbarRealAccount active />}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
         account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
+        // Nút chính như nút Trade của IBKR: mở khung Đặt lệnh của Đầu tư giả lập (mọi tài khoản, kể cả chơi thử); chỉ
+        // hiện ở Bảng giá (05/12/2026), trang khác đã có mục Đặt lệnh trong menu
+        cta={trial !== null && pathname === PAPER_BOARD_HREF && (
+          <Link
+            href={PAPER_HREF}
+            className="ml-1 inline-flex h-8 items-center rounded-md bg-pos px-3.5 text-[13px] font-semibold text-on-pos transition-colors hover:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos max-sm:hidden"
+          >
+            Đặt lệnh
+          </Link>
+        )}
         drawerFooter={trial ? <TrialAuthLinks className="justify-center py-2" /> : member ? <TopbarRealAccount active variant="drawer" /> : undefined}
       />
     </div>
