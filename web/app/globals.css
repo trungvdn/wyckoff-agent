@@ -512,3 +512,13 @@
   --color-pending: #22344D;
   background: var(--color-bg);
 }
+
+/* Khung nội dung động: 1440px căn giữa; trang cần tràn màn hình (FrameRoot, isWideFramePage) bỏ giới hạn */
+@utility app-frame {
+  width: 100%;
+  max-width: 1440px;
+  margin-inline: auto;
+}
+[data-frame="wide"] .app-frame {
+  max-width: none;
+}

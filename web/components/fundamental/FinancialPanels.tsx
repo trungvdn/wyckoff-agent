@@ -26,9 +26,9 @@ function Kpi({ label, help, children, sub, card = false }: {
   card?: boolean;
 }) {
   return (
-    <div className={cx("flex min-w-0 flex-col gap-1", card ? "rounded-xl border border-line bg-surface px-4 py-3" : "rounded-lg bg-sunken px-3 py-3")}>
-      <dt className="flex items-center gap-1 text-xs text-muted">{label}<HelpTip term={label}>{help}</HelpTip></dt>
-      <dd className="m-0 truncate font-mono text-base font-semibold tabular-nums">{children}</dd>
+    <div className={cx("flex min-w-0 flex-col gap-1.5", card ? "rounded-xl border border-line bg-surface px-4 py-4 transition-colors hover:border-line-strong" : "rounded-lg bg-sunken px-3 py-3")}>
+      <dt className="flex items-center gap-1 text-xs font-medium text-muted">{label}<HelpTip term={label}>{help}</HelpTip></dt>
+      <dd className={cx("m-0 truncate font-mono font-semibold tabular-nums", card ? "text-xl leading-7" : "text-base")}>{children}</dd>
       {sub && <span className="line-clamp-2 text-xs text-muted">{sub}</span>}
     </div>
   );
@@ -646,16 +646,46 @@ export function HealthPanel({ d }: { d: Data }) {
     return next;
   });
   const hasLiquidity = d.ratios.some((r) => r.current_ratio != null);
+  const [filter, setFilter] = useState<FinancialSignal["status"] | "all">("all");
+  const counts = { flag: flagged, ok: d.signals.filter((s) => s.status === "ok").length, na: d.signals.filter((s) => s.status === "na").length };
+  const shown = filter === "all" ? d.signals : d.signals.filter((s) => s.status === filter);
+  const lastRatio = d.ratios[d.ratios.length - 1];
+  const chips: { key: FinancialSignal["status"] | "all"; label: string; n: number }[] = [
+    { key: "all", label: "Tất cả", n: d.signals.length }, { key: "flag", label: "Có dấu hiệu", n: counts.flag },
+    { key: "ok", label: "Không thấy", n: counts.ok }, { key: "na", label: "Chưa đủ số liệu", n: counts.na },
+  ];
   return (
     <div className="flex flex-col gap-4">
+      {lastRatio && (
+        <dl aria-label={`Chỉ số sức khỏe tài chính ${lastRatio.label ?? ""}`} className="m-0 grid grid-cols-2 gap-4 lg:grid-cols-4">
+          <Kpi card label="ROE 12 tháng" help="Lợi nhuận 12 tháng chia vốn chủ của cổ đông công ty mẹ: mỗi 100 đồng vốn của chủ tạo ra bao nhiêu đồng lợi nhuận."
+            sub={lastRatio.label ?? undefined}>{fmtWeight(lastRatio.roe)}</Kpi>
+          <Kpi card label="ROA 12 tháng" help="Lợi nhuận 12 tháng chia tổng tài sản bình quân: mỗi 100 đồng tài sản tạo ra bao nhiêu đồng lợi nhuận."
+            sub={lastRatio.label ?? undefined}>{fmtWeight(lastRatio.roa)}</Kpi>
+          <Kpi card label="Thanh toán hiện hành" help="Tài sản ngắn hạn chia nợ ngắn hạn. Từ 1 lần trở lên là đủ phủ nợ tới hạn trong năm; mốc hợp lý khác nhau theo ngành."
+            sub="Cuối kỳ">{fmtTimes(lastRatio.current_ratio)}</Kpi>
+          <Kpi card label="Thanh toán nhanh" help="(Tài sản ngắn hạn − hàng tồn kho) chia nợ ngắn hạn: bỏ hàng tồn kho vì khó đổi thành tiền ngay."
+            sub="Cuối kỳ">{fmtTimes(lastRatio.quick_ratio)}</Kpi>
+        </dl>
+      )}
       <Card labelledBy="fin-signals">
         <ChartHeader id="fin-signals">Dấu hiệu cần đọc kỹ</ChartHeader>
         <p className="m-0 text-sm text-fg-2">
           {flagged ? `${flagged} dấu hiệu xuất hiện ở kỳ gần nhất.` : "Kỳ gần nhất không thấy dấu hiệu nào trong danh sách."}{" "}
           Mỗi dấu hiệu là một câu hỏi để đọc thêm thuyết minh báo cáo, không phải kết luận về doanh nghiệp. Bấm vào dòng để xem giải thích.
         </p>
+        <div role="group" aria-label="Lọc dấu hiệu" className="flex flex-wrap gap-2">
+          {chips.filter((c) => c.key === "all" || c.n > 0 || filter === c.key).map((c) => (
+            <button key={c.key} type="button" aria-pressed={filter === c.key} onClick={() => setFilter(c.key)}
+              className={cx("inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition-colors",
+                filter === c.key ? "border-pos/50 bg-pos-soft text-pos" : "border-line text-fg-2 hover:border-line-strong hover:text-fg")}>
+              {c.label}<span className="font-mono tabular-nums opacity-80">{c.n}</span>
+            </button>
+          ))}
+        </div>
         <ul className="m-0 flex list-none flex-col gap-2 p-0">
-          {d.signals.map((s) => <SignalRow key={s.key} s={s} open={open.has(s.key)} onToggle={() => toggle(s.key)} />)}
+          {shown.length ? shown.map((s) => <SignalRow key={s.key} s={s} open={open.has(s.key)} onToggle={() => toggle(s.key)} />)
+            : <li className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-sm text-muted">Không có dấu hiệu nào ở nhóm này.</li>}
         </ul>
       </Card>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

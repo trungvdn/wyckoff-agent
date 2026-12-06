@@ -21,7 +21,7 @@ export type OverviewTarget = "ket-qua-kinh-doanh" | "can-doi-ke-toan" | "luu-chu
 const cache = new Map<string, { at: number; s: StockSummary }>();
 const TTL_MS = 5 * 60_000;
 
-function useSummary(symbol: string) {
+export function useSummary(symbol: string) {
   const [state, setState] = useState<{ data: StockSummary | null; error: string | null }>(
     () => ({ data: cache.get(symbol)?.s ?? null, error: null }));
   const [prev, setPrev] = useState(symbol);
@@ -46,6 +46,60 @@ function useSummary(symbol: string) {
 }
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-ref" : x > 0 ? "text-pos" : "text-neg");
+const toneBg = (x: number | null | undefined) => (x == null || x === 0 ? "bg-ref/10 text-ref" : x > 0 ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg");
+
+/** Thẻ danh tính mã, hiện ở đầu mọi tab của trang Phân tích cơ bản: tên, sàn, ngành, vốn hóa, P/E, P/B và giá đóng cửa. */
+export function StockHeader({ symbol, summary: s, error }: { symbol: string; summary: StockSummary | null; error: string | null }) {
+  const stale = s != null && s.symbol !== symbol;
+  if (error) return <p role="alert" className="m-0 rounded-lg border border-neg/40 bg-neg/10 px-3 py-2 text-sm text-neg">{error}</p>;
+  if (s == null) return <div aria-hidden="true" className="h-[92px] animate-pulse rounded-xl bg-surface" />;
+  return (
+    <header aria-label={`Thông tin ${s.symbol}`} className={cx(
+      "flex flex-col gap-4 rounded-xl border border-line bg-surface px-4 py-4 transition-opacity duration-150 sm:px-5 xl:flex-row xl:items-center xl:justify-between xl:gap-8",
+      stale && "opacity-60")}>
+      <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+        <div className="flex min-w-0 items-center gap-3.5">
+          <span aria-hidden="true" className="grid size-12 flex-none place-items-center rounded-xl bg-pos-soft font-mono text-sm font-bold text-pos">
+            {s.symbol.slice(0, 3)}
+          </span>
+          <div className="flex min-w-0 flex-col gap-1">
+            <h2 id="ov-name" className="m-0 flex min-w-0 items-baseline gap-2 text-lg font-semibold text-fg">
+              <span className="font-mono">{s.symbol}</span>
+              <span className="truncate text-sm font-normal text-fg-2">{s.name ?? ""}</span>
+            </h2>
+            <div className="flex flex-wrap gap-1.5 text-xs">
+              {s.exchange && <span className="rounded-md bg-raised px-2 py-0.5 font-medium text-fg-2">{s.exchange}</span>}
+              <span className="rounded-md bg-raised px-2 py-0.5 text-muted">Ngành: {s.industry ?? "—"}</span>
+            </div>
+          </div>
+        </div>
+        {/* Giá và biến động ngay cạnh tên mã */}
+        <div className="flex flex-col gap-1 border-t border-line pt-3 sm:border-t-0 sm:border-l sm:pt-0 sm:pl-6">
+          <span className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 font-mono tabular-nums">
+            <span className={cx("text-3xl leading-9 font-bold", tone(s.change))}>{fmtPrice(s.price)}</span>
+            <span className={cx("rounded-md px-2 py-0.5 text-sm font-semibold", toneBg(s.change))}>
+              {fmtSignedDec2(s.change)} ({fmtPct2(s.change_pct)})
+            </span>
+          </span>
+          <span className="text-xs text-muted">Đóng cửa phiên {fmtDate(s.as_of)} · nghìn đồng</span>
+        </div>
+      </div>
+      {/* Ba chỉ số chính kiểu hàng Tài sản ròng, Sức mua của màn hình đặt lệnh: nhãn nhỏ, số lớn, vạch dọc ngăn */}
+      <dl className="m-0 grid grid-cols-3 gap-x-4 divide-x divide-line xl:flex xl:gap-x-0">
+        {[
+          { k: "Vốn hóa", v: fmtCompactVnd(s.market_cap, true) },
+          { k: "P/E", v: fmtDec2(s.pe) },
+          { k: "P/B", v: fmtDec2(s.pb) },
+        ].map((m, i) => (
+          <div key={m.k} className={cx("flex min-w-0 flex-col justify-center pl-4 xl:px-6", i === 0 && "pl-0 xl:pl-0", i === 2 && "xl:pr-0")}>
+            <dt className="text-xs whitespace-nowrap text-muted">{m.k}</dt>
+            <dd className="m-0 mt-0.5 truncate font-mono text-xl leading-tight font-semibold text-fg tabular-nums sm:text-2xl">{m.v}</dd>
+          </div>
+        ))}
+      </dl>
+    </header>
+  );
+}
 
 /** Đường nhỏ 8 kỳ, tự co theo khung; thiếu số thì đứt đoạn. */
 function Sparkline({ values, label, className }: { values: (number | null)[]; label: string; className?: string }) {
@@ -70,24 +124,30 @@ function Sparkline({ values, label, className }: { values: (number | null)[]; la
 }
 
 /** Thẻ Bức tranh nhanh: phần trên bấm mở tab chi tiết, dưới là nhãn bài học (nút riêng, không lồng trong nút thẻ). */
-function PictureCard({ id, title, target, onOpen, spark, sparkLabel, sparkClass, children }: {
+function PictureCard({ id, title, target, onOpen, spark, sparkLabel, sparkClass, headline, headlineClass, caption, children }: {
   /** id thẻ, khớp bảng hình -> bài `FUNDAMENTAL_CHARTS` của server */
   id: string;
   title: string; target: OverviewTarget; onOpen: (t: OverviewTarget) => void;
-  spark: (number | null)[] | null; sparkLabel: string; sparkClass: string; children: React.ReactNode;
+  spark: (number | null)[] | null; sparkLabel: string; sparkClass: string;
+  /** số lớn nhất của thẻ, và dòng chú thích ngay dưới */
+  headline: React.ReactNode; headlineClass?: string; caption: string; children: React.ReactNode;
 }) {
   return (
-    <div id={id} className="flex min-w-0 flex-col rounded-lg border border-line bg-sunken transition-colors hover:border-line-strong">
-      <button type="button" onClick={() => onOpen(target)}
-        className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-2 rounded-lg px-3 pt-3 pb-2 text-left focus-visible:outline-2 focus-visible:outline-pos">
-        <span className="flex items-center justify-between gap-2 text-xs font-semibold text-fg-2">
+    <div id={id} className="flex min-w-0 flex-col rounded-xl border border-line bg-sunken transition-colors hover:border-line-strong">
+      <button type="button" onClick={() => onOpen(target)} aria-label={`${title}: mở chi tiết`}
+        className="group flex min-w-0 flex-1 cursor-pointer flex-col gap-3 rounded-xl px-4 pt-4 pb-3 text-left focus-visible:outline-2 focus-visible:outline-pos">
+        <span className="flex items-center justify-between gap-2 text-xs font-semibold tracking-wide text-fg-2 uppercase">
           {title}
-          <span aria-hidden="true" className="text-muted transition-transform group-hover:translate-x-0.5">›</span>
+          <span aria-hidden="true" className="text-sm text-muted transition-transform group-hover:translate-x-0.5">›</span>
         </span>
-        <span className="flex min-h-14 flex-col gap-1 text-sm">{children}</span>
+        <span className="flex flex-col gap-0.5">
+          <span className={cx("font-mono text-2xl leading-8 font-semibold tabular-nums", headlineClass ?? "text-fg")}>{headline}</span>
+          <span className="text-xs text-muted">{caption}</span>
+        </span>
         {spark ? <Sparkline values={spark} label={sparkLabel} className={sparkClass} /> : <span aria-hidden="true" className="h-8" />}
+        <span className="flex min-h-16 flex-col gap-1 border-t border-line pt-2.5 text-sm">{children}</span>
       </button>
-      <div className="flex h-9 items-center px-3 pb-2"><ChartLesson chart={id} /></div>
+      <div className="flex h-10 items-center px-4 pb-2.5"><ChartLesson chart={id} /></div>
     </div>
   );
 }
@@ -104,7 +164,7 @@ function Line({ label, children }: { label: string; children: React.ReactNode })
 function Pictures({ o, onOpen }: { o: FinancialOverview | null; onOpen: (t: OverviewTarget) => void }) {
   if (o == null) {
     return (
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {["Tăng trưởng", "Biên lợi nhuận", "Hiệu quả vốn", "Sức khỏe"].map((t) => (
           <div key={t} className="flex min-h-32 flex-col gap-2 rounded-lg bg-sunken px-3 py-3">
             <span className="text-xs font-semibold text-fg-2">{t}</span>
@@ -116,29 +176,28 @@ function Pictures({ o, onOpen }: { o: FinancialOverview | null; onOpen: (t: Over
   }
   const sp = o.spark;
   return (
-    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
       <PictureCard id="ov-growth" title="Tăng trưởng" target="ket-qua-kinh-doanh" onOpen={onOpen}
-        spark={sp.map((x) => x.revenue)} sparkLabel="Doanh thu từng kỳ" sparkClass="text-fin-revenue">
-        <Line label="Doanh thu 12 tháng">{fmtTy(o.revenue_ttm)} tỷ</Line>
+        spark={sp.map((x) => x.revenue)} sparkLabel="Doanh thu từng kỳ" sparkClass="text-fin-revenue"
+        headline={<>{fmtTy(o.revenue_ttm)} <span className="text-sm font-medium text-muted">tỷ</span></>} caption="Doanh thu 12 tháng">
         <Line label="So với cùng kỳ"><span className={tone(o.revenue_ttm_yoy)}>{fmtPct(o.revenue_ttm_yoy)}</span></Line>
         <Line label="Lợi nhuận so với cùng kỳ"><span className={tone(o.profit_ttm_yoy)}>{fmtPct(o.profit_ttm_yoy)}</span></Line>
       </PictureCard>
       <PictureCard id="ov-margin" title="Biên lợi nhuận" target="ket-qua-kinh-doanh" onOpen={onOpen}
-        spark={sp.map((x) => x.gross_margin)} sparkLabel="Biên lợi nhuận gộp từng kỳ" sparkClass="text-fin-profit">
-        <Line label="Biên gộp">{fmtRate(o.gross_margin_ttm)}</Line>
-        <Line label="Biên gộp cùng kỳ năm trước">{fmtRate(o.gross_margin_ttm_year_ago)}</Line>
+        spark={sp.map((x) => x.gross_margin)} sparkLabel="Biên lợi nhuận gộp từng kỳ" sparkClass="text-fin-profit"
+        headline={fmtRate(o.gross_margin_ttm)} caption="Biên lợi nhuận gộp 12 tháng">
+        <Line label="Cùng kỳ năm trước">{fmtRate(o.gross_margin_ttm_year_ago)}</Line>
         <Line label="Biên ròng">{fmtRate(o.net_margin_ttm)}</Line>
       </PictureCard>
       <PictureCard id="ov-efficiency" title="Hiệu quả vốn" target="suc-khoe" onOpen={onOpen}
-        spark={sp.map((x) => x.roe)} sparkLabel="ROE từng kỳ" sparkClass="text-fin-equity">
-        <Line label="ROE">{fmtRate(o.roe)}</Line>
+        spark={sp.map((x) => x.roe)} sparkLabel="ROE từng kỳ" sparkClass="text-fin-equity"
+        headline={fmtRate(o.roe)} caption="ROE (lợi nhuận / vốn chủ)">
         <Line label="ROA">{fmtRate(o.roa)}</Line>
       </PictureCard>
       <PictureCard id="ov-health" title="Sức khỏe" target="suc-khoe" onOpen={onOpen}
-        spark={sp.map((x) => x.liabilities_to_equity)} sparkLabel="Nợ phải trả trên vốn chủ từng kỳ" sparkClass="text-fin-liab-short">
-        <Line label="Dấu hiệu cần đọc kỹ">
-          <span className={o.flagged.length ? "text-event" : "text-fg"}>{o.flagged.length}</span>
-        </Line>
+        spark={sp.map((x) => x.liabilities_to_equity)} sparkLabel="Nợ phải trả trên vốn chủ từng kỳ" sparkClass="text-fin-liab-short"
+        headline={o.flagged.length} headlineClass={o.flagged.length ? "text-event" : "text-fg"}
+        caption={o.flagged.length ? "Dấu hiệu cần đọc kỹ" : "Không có dấu hiệu cần đọc kỹ"}>
         {o.flagged.length > 0 && <span className="line-clamp-2 text-xs text-fg-2">{o.flagged.join(" · ")}</span>}
         <Line label="Nợ / vốn chủ">{fmtTimes(o.liabilities_to_equity)}</Line>
         <Line label="Thanh toán hiện hành">{fmtTimes(o.current_ratio)}</Line>
@@ -147,15 +206,16 @@ function Pictures({ o, onOpen }: { o: FinancialOverview | null; onOpen: (t: Over
   );
 }
 
-export function FundamentalOverview({ symbol, financials, error: finError, onOpen }: {
+export function FundamentalOverview({ symbol, summary: s, financials, error: finError, onOpen }: {
   symbol: string;
+  /** Số liệu mã (`useSummary` ở FundamentalView, dùng chung với StockHeader) */
+  summary: StockSummary | null;
   /** Lỗi tải báo cáo tài chính: bốn thẻ báo lỗi, các khối khác vẫn hiện */
   error: string | null;
   /** null khi đang tải báo cáo tài chính */
   financials: Financials | null;
   onOpen: (t: OverviewTarget) => void;
 }) {
-  const { data: s, error } = useSummary(symbol);
   const stale = s != null && s.symbol !== symbol;
   const o = financials?.available && financials.supported && financials.overview
     ? financials.overview : null;
@@ -163,36 +223,14 @@ export function FundamentalOverview({ symbol, financials, error: finError, onOpe
 
   return (
     <div aria-busy={s == null || stale || loadingFin} className={cx("flex flex-col gap-4 transition-opacity duration-150", stale && "opacity-60")}>
-      <Card labelledBy="ov-name">
-        {error ? (
-          <p role="alert" className="m-0 rounded-lg border border-neg/40 bg-neg/10 px-3 py-2 text-sm text-neg">{error}</p>
-        ) : s == null ? (
-          <div aria-hidden="true" className="h-16 animate-pulse rounded-lg bg-sunken" />
-        ) : (
-          <header className="flex flex-wrap items-end justify-between gap-3">
-            <div className="flex min-w-0 flex-col gap-1.5">
-              <h2 id="ov-name" className="m-0 line-clamp-2 text-base font-semibold text-fg">{s.name ?? s.symbol}</h2>
-              <div className="flex flex-wrap gap-1.5 text-xs">
-                <span className="rounded-md bg-raised px-2 py-0.5 font-semibold text-fg-2">{s.symbol}</span>
-                {s.exchange && <span className="rounded-md bg-raised px-2 py-0.5 font-medium text-fg-2">{s.exchange}</span>}
-                <span className="rounded-md bg-raised px-2 py-0.5 text-muted">Ngành: {s.industry ?? "—"}</span>
-              </div>
-            </div>
-            <div className="flex flex-col items-end gap-0.5">
-              <span className="flex items-baseline gap-2 font-mono tabular-nums">
-                <span className={cx("text-2xl font-semibold", tone(s.change))}>{fmtPrice(s.price)}</span>
-                <span className={cx("text-sm", tone(s.change))}>{fmtSignedDec2(s.change)} ({fmtPct2(s.change_pct)})</span>
-              </span>
-              <span className="text-xs text-muted">Đóng cửa phiên {fmtDate(s.as_of)} · nghìn đồng</span>
-            </div>
-          </header>
-        )}
-      </Card>
-
       <Card labelledBy="ov-pictures">
         <Eyebrow id="ov-pictures">Bức tranh nhanh · 12 tháng{o ? ` đến ${o.label}` : " gần nhất"}</Eyebrow>
         {finError && <p role="alert" className="m-0 rounded-lg border border-neg/40 bg-neg/10 px-3 py-2 text-sm text-neg">{finError}</p>}
-        {finError ? null : loadingFin ? <div aria-hidden="true" className="h-32 animate-pulse rounded-lg bg-sunken" /> : <Pictures o={o} onOpen={onOpen} />}
+        {finError ? null : loadingFin ? (
+          <div aria-hidden="true" className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            {[0, 1, 2, 3].map((i) => <div key={i} className="h-[270px] animate-pulse rounded-xl bg-sunken" />)}
+          </div>
+        ) : <Pictures o={o} onOpen={onOpen} />}
         {!loadingFin && financials && !financials.available && (
           <p className="m-0 text-xs text-muted">Chưa có báo cáo tài chính của {symbol} trên máy chủ.</p>
         )}

@@ -12,6 +12,7 @@ import { PageTransition } from "@/components/layout/PageTransition";
 import { QuoteProvider } from "@/components/layout/QuoteContext";
 import { Sidebar } from "@/components/layout/Sidebar";
 import { StatusProvider } from "@/components/layout/StatusContext";
+import { FrameRoot } from "@/components/layout/FrameRoot";
 import { TelemetryRoot } from "@/components/layout/TelemetryRoot";
 import { DOCK_SCRIPT } from "@/lib/dock";
 import { SUPPORT_SCRIPT } from "@/lib/support";
@@ -95,9 +96,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
           {/* Bố cục kiểu Client Portal IBKR (05/12/2026): dải chỉ số và menu ngang ghim ở đỉnh (Sidebar), vùng nội dung tràn
               ngang với lề 16px (24px từ 640px) gồm tiêu đề trang, hàng tab con, nội dung; thanh chân trang mảnh sát đáy.
               Trang đọc chữ dài tự giới hạn bề rộng ở chính trang đó. Cao tối thiểu bằng màn hình để Footer nằm sát đáy */}
-          <div className="flex min-h-dvh flex-col">
+          <FrameRoot>
             <Sidebar />
-            <div id="content" className="flex w-full min-w-0 flex-1 flex-col gap-4 px-4 pt-5 pb-8 sm:px-6 sm:pt-6">
+            <div id="content" className="app-frame flex min-w-0 flex-1 flex-col gap-4 px-4 pt-5 pb-8 sm:px-6 sm:pt-6">
               <PageNotice />
               <PageTitle />
               <Suspense fallback={<div className="h-11" />}>
@@ -106,7 +107,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
               <PageTransition>{children}</PageTransition>
             </div>
             <Footer />
-          </div>
+          </FrameRoot>
           </QuoteProvider>
         </StatusProvider>
         <ReauthDialog />

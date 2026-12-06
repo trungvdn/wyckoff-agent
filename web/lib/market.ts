@@ -253,3 +253,12 @@ export function symbolHref(symbol: string, tf: Timeframe = "1D"): string {
 export function screenerFilterHref(id: number): string {
   return `${SCREENER_HREF}?bo-loc=${id}`;
 }
+
+/** Trang cần tràn hết chiều ngang màn hình để thấy đủ thông tin (bảng giá, biểu đồ, bảng lọc, danh mục): Đầu tư giả lập,
+ *  Thị trường, Phân tích Wyckoff, Lọc cổ phiếu, Danh mục. Mọi trang khác nằm trong khung 1440px căn giữa (`app-frame`,
+ *  FrameRoot đặt `data-frame`). */
+export function isWideFramePage(pathname: string): boolean {
+  return isPaperPage(pathname) || isPortfolioPage(pathname) || pathname === SCREENER_HREF
+    || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)
+    || (isStocksPage(pathname) && !isFundamentalPage(pathname));
+}
