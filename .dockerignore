@@ -17,5 +17,6 @@
 !scripts/purge_trials.py
 !scripts/purge_ticks.py
 !scripts/contest.py
+!scripts/pulse_settle.py
 **/__pycache__
 **/*.pyc

@@ -84,6 +84,7 @@
   --color-cert-teal-fg: #2DD4BF;  /* chữ xanh ngọc Cấp 1, Cấp 2 ngoài tấm bằng; bộ Sáng đậm hơn */
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
   --color-ticker: #0A0B0D;       /* dải chỉ số trên cùng (MarketTicker), tối hơn nền trang */
+  --color-nav-teal: #0F5F5A;     /* nền thanh điều hướng (Header), xanh ngọc đậm; bộ Sáng nhạt hơn */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
   --color-list-vn30: #2DD4BF;    /* VN30 */
   --color-list-hnx30: #60A5FA;   /* HNX30 */
@@ -377,6 +378,7 @@
     --color-confetti-silver: #94A3B8;
     --color-glass-edge: rgb(15 26 34 / 0.1);
     --color-ticker: #E8EDF1;
+    --color-nav-teal: #99F6E4;
     --color-list-vn30: #0F766E;
     --color-list-hnx30: #2563EB;
     --color-list-watch: #B45309;

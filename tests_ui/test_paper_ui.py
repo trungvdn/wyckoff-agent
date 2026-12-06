@@ -20,9 +20,11 @@ def test_trang_gia_lap_mua_ban_cu_chuyen_sang_dau_tu_gia_lap(page: Page) -> None
     expect(page.get_by_role("heading", name="Đầu tư giả lập", level=1)).to_be_visible()
     expect(page.get_by_text("So với vốn 0 đ", exact=False)).to_be_visible()      # tài khoản ảo mới: NAV bằng vốn
     expect(page.get_by_text("100.000.000 đ").first).to_be_visible()
-    # Tab con dưới tiêu đề Đặt lệnh (05/12/2026): không có realtime nên không có Khớp lệnh
+    # Tab con dưới tiêu đề Đặt lệnh: Khớp lệnh chỉ hiện khi máy chủ bật realtime (#70), nên bỏ qua tab đó
     tabs = page.get_by_role("tablist", name=re.compile(r"^Biểu đồ"))
-    expect(tabs.get_by_role("tab")).to_have_text(["Biểu đồ", "Sổ lệnh", "Thông tin"])
+    expect(tabs.get_by_role("tab").first).to_be_visible()
+    names = [n for n in tabs.get_by_role("tab").all_inner_texts() if n != "Khớp lệnh"]
+    assert names == ["Biểu đồ", "Sổ lệnh", "Quy tắc bán", "Thông tin"]
 
 
 def test_dat_lenh_mua_demo_roi_huy(page: Page) -> None:
