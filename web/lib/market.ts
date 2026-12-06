@@ -45,7 +45,7 @@ export const AVATAR_HREF = "/giai-dau/nhan-vat";   // nhân vật ở lễ trao 
 /** Thẻ chia sẻ công khai (#86 bước 6): xem được khi chưa đăng nhập, không có menu */
 export const SHARE_HREF = "/chia-se";
 export const shareHref = (token: string) => `${SHARE_HREF}/${encodeURIComponent(token)}`;
-export const isSharePage = (pathname: string) => pathname.startsWith(`${SHARE_HREF}/`);
+export const isSharePage = (pathname: string) => pathname.startsWith(`${SHARE_HREF}/`) || pathname.startsWith("/chung-nhan/");
 /** Tham số trên link đăng ký từ thẻ chia sẻ, để đếm lượt đăng ký */
 export const SHARE_SIGNUP_PARAM = "chia-se";
 export const CONTEST_RULES_HREF = "/giai-dau/the-le";
@@ -130,6 +130,11 @@ export function pageFrameClass(pathname: string): string {
   return m && m[1] !== "nhan-vat" && m[1] !== "the-le" ? NARROW_FRAME : "";
 }
 export const JOURNEY_HREF = "/hanh-trinh";   // Hành trình đầu tư (#95)
+export const CERT_HREF = "/hanh-trinh/chung-nhan";   // Giấy chứng nhận đầu tư (#104)
+export const certExamHref = (level: number) => `${CERT_HREF}/thi/${level}`;
+/** Trang xác minh công khai của một chứng nhận (mã QR trên bằng), không cần đăng nhập */
+export const CERT_VERIFY_HREF = "/chung-nhan";
+export const certVerifyHref = (code: string) => `${CERT_VERIFY_HREF}/${encodeURIComponent(code)}`;
 export const NOTIFICATIONS_HREF = "/thong-bao";   // chuông thông báo (docs/notifications.md)
 export const GEM_SHOP_HREF = "/cua-hang";    // cửa hàng Ngọc của Hành trình (#95): chưa mở, trang báo sắp ra mắt
 /** Mã bài của khóa học: "5-24", hoặc "5-p2" cho bài mở đầu Part II. */

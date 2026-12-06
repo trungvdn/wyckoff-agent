@@ -9,7 +9,7 @@ import type { ArcadeLobby, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
-import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
+import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -1325,6 +1325,34 @@ export function sendFeedback(input: FeedbackInput) {
 
 export function claimJourneyStage(stage: string) {
   return postJson<Journey>(`/api/journey/${enc(stage)}/claim`, {});
+}
+
+// Giấy chứng nhận đầu tư (#104, docs/certificates.md#api) -------------------------------------------------------------
+
+/** Ba cấp, tiêu chí, trạng thái bài thi. `preview`: chế độ xem trước của admin (WYCKOFF_CERT_DEV), không ghi gì. */
+export function getCertificates(preview?: CertPreview | null, signal?: AbortSignal) {
+  const q = preview ? `?xem-truoc=${enc(preview)}` : "";
+  return request<CertificatesView>(`${base()}/api/certificates${q}`, { cache: "no-store", signal });
+}
+
+/** Bắt đầu, hoặc mở lại lượt thi đang làm của một cấp. Đề không kèm đáp án. */
+export function startCertExam(level: number, preview = false) {
+  return postJson<CertExam>(`/api/certificates/${level}/exam`, { preview });
+}
+
+/** Nộp bài: `answers[i]` là vị trí lựa chọn đã chọn của câu i (theo thứ tự hiện), null khi bỏ trống. */
+export function submitCertExam(attemptId: number, answers: (number | null)[]) {
+  return postJson<CertExamResult>(`/api/certificates/exams/${attemptId}/submit`, { answers });
+}
+
+/** Họ tên in trên bằng, hiện họ tên ở trang xác minh công khai hay không. */
+export function updateCertificate(level: number, patch: { print_name?: string; show_name?: boolean }) {
+  return request<Certificate>(`${base()}/api/certificates/${level}`, jsonBody("PATCH", patch));
+}
+
+/** Trang xác minh công khai (mã QR trên bằng), không cần đăng nhập. */
+export function getCertVerify(code: string, signal?: AbortSignal) {
+  return request<CertVerify>(`${base()}/api/share/cert/${enc(code)}`, { cache: "no-store", signal });
 }
 
 // Chuông thông báo (docs/notifications.md) ---------------------------------------------------

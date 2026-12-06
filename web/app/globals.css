@@ -73,6 +73,15 @@
   --color-journey-locked-deep: #020617; /* đế 3D của nút đang khóa */
   --color-journey-locked-fg: #64748B;   /* biểu tượng, chữ của chặng đang khóa */
   --color-journey-dot: rgb(148 163 184 / 0.14);  /* lưới chấm mờ của nền đường mòn */
+  /* Giấy chứng nhận (#104, components/certificates/): mặt bằng nền navy tối, giữ nguyên ở giao diện Sáng như tấm bằng in */
+  --color-cert-navy: #0B1424;     /* nền giữa tấm bằng, ô mã QR */
+  --color-cert-deep: #070B14;     /* mép tấm bằng */
+  --color-cert-emerald: #0F2A2E;  /* vầng sáng xanh ngọc phía trên tấm bằng */
+  --color-cert-paper: #F8FAFC;    /* tên người nhận, nền ô QR */
+  --color-cert-gold: #F5C04A;     /* viền, con dấu, chữ của Cấp 3 (cùng sắc với --color-medal-gold) */
+  --color-cert-teal: #2DD4BF;     /* viền, con dấu, chữ của Cấp 1, Cấp 2 */
+  --color-cert-gold-fg: #F5C04A;  /* chữ vàng Cấp 3 ngoài tấm bằng; bộ Sáng đậm hơn để đủ tương phản */
+  --color-cert-teal-fg: #2DD4BF;  /* chữ xanh ngọc Cấp 1, Cấp 2 ngoài tấm bằng; bộ Sáng đậm hơn */
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
   --color-ticker: #0A0B0D;       /* dải chỉ số trên cùng (MarketTicker), tối hơn nền trang */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
@@ -301,6 +310,9 @@
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
   --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Mamola, bo tròn */
+  /* Giấy chứng nhận (#104, lib/certFonts.ts): biến chỉ có ở trang chứng nhận, trang khác rơi về Plex */
+  --font-cert-sans: var(--font-cert-sans-src), var(--font-plex-sans), system-ui, sans-serif;
+  --font-cert-serif: var(--font-cert-serif-src), Georgia, "Times New Roman", serif;
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -358,6 +370,8 @@
     --color-pending: #DCE3E9;
     --color-range: #C9ECE8;
     --color-medal-gold: #A86F06;
+    --color-cert-gold-fg: #8A5A00;
+    --color-cert-teal-fg: #0F766E;
     --color-medal-silver: #6B7A86;
     --color-medal-bronze: #9A5A2C;
     --color-confetti-silver: #94A3B8;

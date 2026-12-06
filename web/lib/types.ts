@@ -3233,3 +3233,125 @@ export interface NotificationPage {
   /** số tin khớp bộ lọc */
   total: number;
 }
+
+// Giấy chứng nhận đầu tư (#104, wyckoff/certificates.py, docs/certificates.md) ----------------------------------------
+
+export interface CertCriterion {
+  id: string;
+  label: string;
+  /** chữ đã định dạng ở server: "4/5 chương", "72% / 80%", "Cao nhất 31,0%" */
+  value: string;
+  done: boolean;
+  /** 0–100, độ dài thanh tiến độ */
+  pct: number;
+  /** trang để luyện tập tiếp */
+  path: string;
+}
+
+export interface CertGroup {
+  title: string;
+  criteria: CertCriterion[];
+}
+
+export interface CertStat {
+  label: string;
+  value: string;
+}
+
+export interface Certificate {
+  level: number;
+  code: string;
+  issued_at: string;
+  exam_score: number;
+  stats: CertStat[];
+  print_name: string;
+  show_name: boolean;
+  /** chứng nhận mẫu của chế độ xem trước, không có thật */
+  preview?: boolean;
+}
+
+export interface CertExamState {
+  rule: string;
+  content: string;
+  minutes: number;
+  questions: number;
+  pass_score: number;
+  best: number | null;
+  /** thời điểm được thi lại sau lần trượt, null khi không phải chờ */
+  retry_at: string | null;
+  attempts_left: number;
+  open: boolean;
+  can_start: boolean;
+}
+
+export interface CertTier {
+  level: number;
+  name: string;
+  en: string;
+  groups: CertGroup[];
+  ready: boolean;
+  remaining: number;
+  exam: CertExamState;
+  certificate: Certificate | null;
+}
+
+export type CertPreview = "ready" | "issued";
+
+export interface CertificatesView {
+  tiers: CertTier[];
+  issued: number;
+  seeds_total: number;
+  next: { level: number; label: string; path: string } | null;
+  preview: CertPreview | null;
+  can_preview: boolean;
+  rules: { retry_hours: number; week_attempts: number };
+}
+
+export interface CertExamQuestion {
+  n: number;
+  section: string;
+  question: string;
+  options: string[];
+}
+
+export interface CertExam {
+  id: number;
+  level: number;
+  preview: boolean;
+  started_at: string;
+  deadline: string;
+  status: "open" | "passed" | "failed" | "expired";
+  pass_score: number;
+  minutes: number;
+  /** giờ server lúc trả, để đồng hồ đếm ngược không lệch theo giờ máy */
+  now: string;
+  questions: CertExamQuestion[];
+}
+
+export interface CertExamResult {
+  id: number;
+  level: number;
+  preview: boolean;
+  status: "passed" | "failed" | "expired";
+  late: boolean;
+  score: number;
+  correct: number;
+  total: number;
+  pass_score: number;
+  passed: boolean;
+  certificate: Certificate | null;
+  retry_hours: number;
+  review: { n: number; question: string; correct: boolean; chosen: string | null; answer: string; explain: string }[];
+}
+
+export interface CertVerify {
+  level: number;
+  name: string;
+  en: string;
+  code: string;
+  issued_at: string;
+  exam_score: number;
+  stats: CertStat[];
+  /** họ tên, chỉ khi người nhận tự bật hiện ở trang xác minh */
+  holder: string | null;
+}

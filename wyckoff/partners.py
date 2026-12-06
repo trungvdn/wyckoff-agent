@@ -24,7 +24,7 @@ from wyckoff.db import Conn, Database, sql_step
 DEFAULT_PARTNERS_PATH = Path(__file__).resolve().parents[1] / "config" / "partners.yaml"
 NETWORKS = ("accesstrade", "adpia", "direct")
 # Chỗ đặt nút (`vi-tri`): thêm chỗ mới thì thêm vào đây và docs/referral.md
-Placement = Literal["sidebar", "paper_account", "paper_footer", "paper_banner"]
+Placement = Literal["sidebar", "paper_account", "paper_footer", "paper_banner", "certificate"]
 PLACEMENTS: tuple[str, ...] = get_args(Placement)
 SUB_ID = "{sub_id}"
 

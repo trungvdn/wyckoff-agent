@@ -34,7 +34,7 @@ from wyckoff.agent.ask import (MAX_ANSWER_CHARS, MAX_HISTORY, MAX_QUESTION_CHARS
 from wyckoff.agent.llm import LLMClient, Usage
 from wyckoff.alert_channels import LINK_TTL_S, ChannelStore, sync_telegram_links, user_channels
 from wyckoff.alerts import AlertSendError, current_summary, deliver, near_default, telegram_bot_from_env, telegram_from_env
-from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, grade_quiz, practice_target,
+from wyckoff.course import (FUNDAMENTAL_COURSE, CourseNotFound, CourseStore, chapter_quiz_key, chapter_quiz_path, grade_quiz, practice_target,
                             quiz_public)
 from wyckoff.course_progress import CourseProgressStore
 from wyckoff.exercises import (DISTRIBUTION, SETS, ExerciseBank, ExerciseNotFound, clean_marks, demo_exercise,
@@ -115,9 +115,11 @@ from wyckoff.duel_bank import DuelBank
 from wyckoff.duel_rooms import DuelRoomStore
 from wyckoff.arcade import ArcadeStore
 from wyckoff.cycle_game import CycleStore
+from wyckoff.certificates import EXAMS, CertificateStore, load_scenarios, quiz_bank
 from wyckoff.pulse import MarketReader, PulseStore
 from wyckoff.pulse import load_config as load_pulse_config
 from wyckoff.web.journey_routes import journey_router
+from wyckoff.web.certificate_routes import certificate_router
 from wyckoff.web.notification_routes import notification_router
 from wyckoff.web.paper_routes import paper_router
 from wyckoff.dnse_trading import (OTP_TYPES, SIDES, TOKEN_HOURS, DnseTradingClient, blocked, cash_package, check_order,
@@ -2950,6 +2952,22 @@ def create_app(settings: Settings | None = None,
     # Hành trình đầu tư (#95, docs/journey.md): tiến độ 5 chặng từ dữ liệu sẵn có, nhận thưởng XP, Ngọc
     journeys = JourneyStore(db, lambda: datetime.now(tz))
     app.include_router(journey_router(store=journeys, current_user=current_user))
+    # Giấy chứng nhận đầu tư (#104, wyckoff/certificates.py): tiêu chí từ tiến độ học, Sảnh Gieo Hạt, tài khoản Tập
+    # luyện; bài thi tổng hợp rút từ ngân hàng quiz khóa học và tình huống config/cert_scenarios.json
+    def cert_chapters(course_id: str) -> list[tuple[int, set[str], bool]]:
+        cs = courses[course_id]
+        return [(ch.number, {x.id for x in ch.lessons}, chapter_quiz_path(cs.slides_dir, ch.number).is_file())
+                for ch in cs.chapters()]
+
+    def cert_bank(level: int) -> list[dict[str, Any]]:
+        spec = EXAMS[level]
+        out = [q for cid in spec.courses for q in quiz_bank(cid, courses[cid].slides_dir)]
+        return out + (load_scenarios(settings.cert_scenarios) if spec.scenarios else [])
+
+    certificates = CertificateStore(db, lambda: datetime.now(tz), chapters=cert_chapters, bank=cert_bank,
+                                    closes=lambda s: view_closes(paper_bars(s)), holidays=paper_holidays)
+    app.include_router(certificate_router(store=certificates, db=db, current_user=current_user, throttle=throttle,
+                                          can_preview=lambda u: settings.cert_dev and is_admin(u)))
     # Chuông thông báo (docs/notifications.md): tin của người gọi. Tin Hành trình tính khi hỏi số chưa đọc (tiến độ tất
     # định từ dữ liệu sẵn có, không có sự kiện riêng), tối đa mỗi phút một lần cho một người; phiên chơi thử không có
     journey_checked: dict[str, float] = {}
