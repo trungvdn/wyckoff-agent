@@ -21,25 +21,31 @@ function changeText(q: RealtimeQuote, fmt: (x: number | null | undefined) => str
   return `${arrow}${sign}${fmt(q.change)} (${fmtPct2(q.change_pct)})`;
 }
 
-function Badge({ rt, q, className }: { rt: RealtimeBar; q: RealtimeQuote; className?: string }) {
-  const live = rt.status === "live";
-  const text = live ? `Trực tiếp · ${fmtTime(q.updated)}` : rt.note;
+/** `stale`: lần hỏi gần nhất lỗi hoặc quá lâu không có số mới (`useRealtime`): không ghi "Trực tiếp", nói rõ mất kết nối
+ *  và giờ của số đang hiện (số cuối giữ lại để tham khảo). */
+function Badge({ rt, q, className, stale = false }: { rt: RealtimeBar; q: RealtimeQuote; className?: string; stale?: boolean }) {
+  const live = rt.status === "live" && !stale;
+  const text = stale ? `Mất kết nối · số liệu ${fmtTime(q.updated)}` : live ? `Trực tiếp · ${fmtTime(q.updated)}` : rt.note;
   return (
     <span
-      title={live ? "Giá khớp trên sàn trong phiên, chưa vào dữ liệu phân tích" : rt.note ?? undefined}
-      className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs tabular-nums", live ? "border-live text-live" : "border-line-strong text-muted", className)}
+      role={stale ? "status" : undefined}
+      title={stale ? `Không nhận được giá mới, đang thử lại. Số đang hiện là giá khớp lúc ${fmtTime(q.updated)}, chỉ để tham khảo.`
+        : live ? "Giá khớp trên sàn trong phiên, chưa vào dữ liệu phân tích" : rt.note ?? undefined}
+      className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs tabular-nums",
+        stale ? "border-neg/50 text-neg" : live ? "border-live text-live" : "border-line-strong text-muted", className)}
     >
       {live && <span aria-hidden="true" className="size-1.5 flex-none rounded-full bg-live" />}
+      {stale && <span aria-hidden="true" className="size-1.5 flex-none rounded-full border border-neg" />}
       <span className="truncate">{text}</span>
     </span>
   );
 }
 
 /** Badge Trực tiếp đứng riêng (header biểu đồ Đầu tư giả lập: góc phải, không nằm chung dòng giá `compact`). */
-export function LiveBadge({ rt, className }: { rt: RealtimeBar | null; className?: string }) {
+export function LiveBadge({ rt, className, stale = false }: { rt: RealtimeBar | null; className?: string; stale?: boolean }) {
   const q = rt?.quote ?? null;
   if (!rt || !q) return null;
-  return <Badge rt={rt} q={q} className={className} />;
+  return <Badge rt={rt} q={q} className={className} stale={stale} />;
 }
 
 /** `board`: giá kiểu bảng điện `25.45` (Đầu tư giả lập, .claude/rules/money.md); mặc định `25,45` như trang cổ phiếu. */

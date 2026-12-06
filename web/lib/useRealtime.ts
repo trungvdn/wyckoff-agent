@@ -55,7 +55,12 @@ export interface Realtime {
   data: RealtimeBar | null;
   /** Đang hỏi lần đầu cho mã vừa đổi (chưa có kết quả, chưa lỗi): trang giữ khung cũ tới khi có, đổi một lần */
   pending: boolean;
+  /** Có số liệu nhưng lần hỏi gần nhất lỗi hoặc quá `STALE_MS` chưa nhận được kết quả mới: `data` là số cũ, chỉ để tham khảo */
+  stale: boolean;
 }
+
+/** Quá mức này không nhận được kết quả mới (lỗi mạng, server treo) thì coi số đang hiện là số cũ */
+export const STALE_MS = 10_000;
 
 export function useRealtime(symbol: string, tf: Timeframe): Realtime {
   const [enabled, setEnabled] = useState(false);
@@ -65,6 +70,8 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
   const key = `${symbol}|${tf}`;
   const [result, setResult] = useState<{ key: string; bar: RealtimeBar } | null>(null);
   const [failedKey, setFailedKey] = useState<string | null>(null);
+  // Mã đang mất kết nối (lỗi hoặc quá STALE_MS không có kết quả mới); về null khi hỏi lại thành công
+  const [staleKey, setStaleKey] = useState<string | null>(null);
   const allowed = symbol !== SYNTHETIC;
 
   // Trạng thái: 403 (không phải admin, chưa bật) coi như tắt và không hỏi lại
@@ -94,17 +101,24 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
   useEffect(() => {
     if (!polling) return;
     const ctl = new AbortController();
+    const k = `${symbol}|${tf}`;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let okAt = Date.now();
+    // Yêu cầu treo không báo lỗi: kiểm tra định kỳ, quá STALE_MS không có kết quả mới thì đánh dấu số cũ
+    const watch = setInterval(() => { if (Date.now() - okAt > STALE_MS) setStaleKey(k); }, 2000);
     const poll = () => {
       getRealtimeBar(symbol, tf, ctl.signal)
         .then((r) => {
-          setResult({ key: `${symbol}|${tf}`, bar: r });
+          okAt = Date.now();
+          setResult({ key: k, bar: r });
+          setStaleKey(null);
           if (r.status === "closed") setOpen(false); // hết phiên hoặc cache đã có nến hôm nay
           else timer = setTimeout(poll, POLL_MS);
         })
         .catch(() => {
           if (ctl.signal.aborted) return;
-          setFailedKey(`${symbol}|${tf}`);   // lỗi thì thôi chờ: trang không giữ khung cũ thêm 15 giây
+          setFailedKey(k);   // lỗi thì thôi chờ: trang không giữ khung cũ thêm 15 giây
+          setStaleKey(k);
           timer = setTimeout(poll, POLL_MS * 5);
         });
     };
@@ -112,11 +126,14 @@ export function useRealtime(symbol: string, tf: Timeframe): Realtime {
     return () => {
       ctl.abort();
       clearTimeout(timer);
+      clearInterval(watch);
     };
   }, [polling, symbol, tf]);
 
   const toggle = useCallback(() => save(!savedSnapshot()), []);
   const data = on && result?.key === key ? result.bar : null;
   const pending = polling && result?.key !== key && failedKey !== key;
-  return { enabled: enabled && allowed, on, toggle, data, pending };
+  // Ngoài lúc đang hỏi (tab ẩn, hết phiên) thì không coi là mất kết nối
+  const stale = polling && data != null && staleKey === key;
+  return { enabled: enabled && allowed, on, toggle, data, pending, stale };
 }
