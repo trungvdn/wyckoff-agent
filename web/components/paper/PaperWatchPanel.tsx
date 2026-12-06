@@ -5,8 +5,8 @@
 // đang chọn và vạch đầu danh sách. Bấm một nhóm thì xổ ra bảng gọn Mã, Giá, +/- %, KL lấy từ /api/paper/board (cùng số
 // với Bảng giá, giá bảng điện `25.45`, màu theo `price_state` của API); bấm lại nhóm đang mở thì thu gọn. Bấm một mã thì
 // chọn mã đó cho biểu đồ và khung Mua / Bán. Nhóm đang mở tự tải lại 30 giây một lần khi trang đang hiện.
-import { Star } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Check, ChevronDown, ChevronUp, Star } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { getPaperBoard, getPaperLists, getWatchedSymbols } from "@/lib/api";
 import { fmtBoardPrice, fmtBoardVolume, fmtInt, fmtPct2 } from "@/lib/format";
@@ -17,12 +17,12 @@ const REFRESH_MS = 30_000;
 
 type Tone = "vn30" | "hnx30" | "watch" | "held" | "own";
 /** Class tĩnh theo màu nhóm (Tailwind cần tên class đầy đủ): chấm màu, nút đang chọn, vạch đầu danh sách */
-const TONE: Record<Tone, { dot: string; on: string; bar: string }> = {
-  vn30: { dot: "bg-list-vn30", on: "bg-list-vn30/15 text-list-vn30 ring-list-vn30/50", bar: "border-l-list-vn30" },
-  hnx30: { dot: "bg-list-hnx30", on: "bg-list-hnx30/15 text-list-hnx30 ring-list-hnx30/50", bar: "border-l-list-hnx30" },
-  watch: { dot: "bg-list-watch", on: "bg-list-watch/15 text-list-watch ring-list-watch/50", bar: "border-l-list-watch" },
-  held: { dot: "bg-list-held", on: "bg-list-held/15 text-list-held ring-list-held/50", bar: "border-l-list-held" },
-  own: { dot: "bg-list-own", on: "bg-list-own/15 text-list-own ring-list-own/50", bar: "border-l-list-own" },
+const TONE: Record<Tone, { dot: string; on: string; bar: string; line: string }> = {
+  vn30: { dot: "bg-list-vn30", on: "bg-list-vn30/15 text-list-vn30 ring-list-vn30/50", bar: "border-l-list-vn30", line: "border-b-list-vn30" },
+  hnx30: { dot: "bg-list-hnx30", on: "bg-list-hnx30/15 text-list-hnx30 ring-list-hnx30/50", bar: "border-l-list-hnx30", line: "border-b-list-hnx30" },
+  watch: { dot: "bg-list-watch", on: "bg-list-watch/15 text-list-watch ring-list-watch/50", bar: "border-l-list-watch", line: "border-b-list-watch" },
+  held: { dot: "bg-list-held", on: "bg-list-held/15 text-list-held ring-list-held/50", bar: "border-l-list-held", line: "border-b-list-held" },
+  own: { dot: "bg-list-own", on: "bg-list-own/15 text-list-own ring-list-own/50", bar: "border-l-list-own", line: "border-b-list-own" },
 };
 
 /** Một nhóm của cột: `vn30`, `hnx30`, `watch` (Theo dõi), `held` (Nắm giữ) hoặc danh mục tự tạo (`list:<id>`). */
@@ -42,6 +42,14 @@ function loadRows(key: string, account: string | null, signal: AbortSignal): Pro
       .then(([b, w]) => { const s = new Set(w.symbols); return b.rows.filter((r) => s.has(r.symbol)); });
   }
   return getPaperBoard("list", account, signal, key.slice(5)).then((b) => b.rows);
+}
+
+type SortKey = "symbol" | "price" | "change_pct" | "volume";
+
+function GroupMark({ g, on }: { g: Group; on: boolean }) {
+  return g.key === "watch"
+    ? <Star aria-hidden="true" className={cx("size-3.5 shrink-0 text-list-watch", on && "fill-current")} />
+    : <span aria-hidden="true" className={cx("size-2 shrink-0 rounded-full", TONE[g.tone].dot)} />;
 }
 
 const tone = (x: number | null) => (x == null ? "text-muted" : x > 0 ? "text-pos" : x < 0 ? "text-neg" : "text-ref");
@@ -71,65 +79,118 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
     return () => { ctl.abort(); window.clearInterval(id); };
   }, [open, account]);
 
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    const onDown = (e: PointerEvent) => { if (!menuRef.current?.contains(e.target as Node)) setMenu(false); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => { document.removeEventListener("keydown", onKey); document.removeEventListener("pointerdown", onDown); };
+  }, [menu]);
+
   const current = groups.find((g) => g.key === open) ?? null;
   const shown = current && rows?.key === current.key ? rows.rows : null;
+  // Sắp xếp ở trình duyệt, chỉ đổi thứ tự hiển thị; chưa chọn cột thì giữ thứ tự của API
+  const [sort, setSort] = useState<{ key: SortKey; desc: boolean } | null>(null);
+  const sorted = useMemo(() => {
+    if (!shown || !sort) return shown;
+    const dir = sort.desc ? -1 : 1;
+    return [...shown].sort((a, b) => {
+      if (sort.key === "symbol") return a.symbol.localeCompare(b.symbol) * dir;
+      const x = a[sort.key] ?? -Infinity;
+      const y = b[sort.key] ?? -Infinity;
+      return (x === y ? a.symbol.localeCompare(b.symbol) : x < y ? -1 : 1) * dir;
+    });
+  }, [shown, sort]);
+  const toggleSort = (key: SortKey) =>
+    setSort((s) => (s?.key !== key ? { key, desc: key !== "symbol" } : s.desc === (key !== "symbol") ? { key, desc: !s.desc } : null));
+  const th = (key: SortKey, label: string, cls: string) => (
+    <th scope="col" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"} className={cx("py-2 font-medium", cls)}>
+      <button type="button" onClick={() => toggleSort(key)}
+        className={cx("relative inline-flex cursor-pointer items-center uppercase tracking-wide hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort?.key === key && "text-fg")}>
+        {label}
+        {/* Mũi tên nằm ngoài dòng chữ để mép tiêu đề khớp mép số bên dưới */}
+        <span aria-hidden="true" className={cx("absolute left-full ml-0.5 flex", sort?.key !== key && "invisible")}>
+          {sort?.desc ? <ChevronDown className="size-3" /> : <ChevronUp className="size-3" />}
+        </span>
+      </button>
+    </th>
+  );
   return (
-    <section aria-labelledby="paper-watch-h" className="flex min-w-0 flex-col overflow-hidden rounded-lg border border-line bg-surface">
-      <h2 id="paper-watch-h" className="m-0 px-3 pt-3 text-xs font-semibold tracking-wide text-muted uppercase">Danh mục</h2>
-      <div role="group" aria-label="Chọn nhóm cổ phiếu" className="grid grid-cols-2 gap-1.5 p-3">
-        {groups.map((g) => {
-          const on = open === g.key;
-          return (
-            <button key={g.key} type="button" aria-pressed={on} onClick={() => setOpen(on ? null : g.key)}
-              className={cx("inline-flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-[12px] whitespace-nowrap ring-1 transition-colors ring-inset focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-pos",
-                on ? cx(TONE[g.tone].on, "font-semibold") : "font-medium text-muted ring-line hover:text-fg hover:ring-line-strong")}>
-              {g.key === "watch"
-                ? <Star aria-hidden="true" className={cx("size-3 shrink-0", on ? "fill-current" : "text-list-watch")} />
-                : <span aria-hidden="true" className={cx("size-1.5 shrink-0 rounded-full", TONE[g.tone].dot)} />}
-              <span className="truncate">{g.label}</span>
-            </button>
-          );
-        })}
+    <section aria-labelledby="paper-watch-h" className="flex min-w-0 flex-col rounded-lg border border-line bg-surface">
+      <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
+        <h2 id="paper-watch-h" className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Danh mục</h2>
+        <span className="font-mono text-[11px] text-muted tabular-nums">{sorted ? `${fmtInt(sorted.length)} mã` : ""}</span>
+      </div>
+      {/* Ô chọn danh mục dạng thanh sổ: mọi nhóm (kể cả Nắm giữ và danh mục tự tạo) đều thấy trong danh sách */}
+      <div ref={menuRef} className="relative border-b border-line px-3 pb-3">
+        <button type="button" aria-haspopup="listbox" aria-expanded={menu} onClick={() => setMenu((m) => !m)}
+          className={cx("flex h-9 w-full cursor-pointer items-center gap-2 rounded-md border bg-sunken px-2.5 text-left text-[13px] transition-colors focus-visible:outline-2 focus-visible:outline-pos",
+            menu ? "border-line-strong" : "border-line hover:border-line-strong")}>
+          {current ? <GroupMark g={current} on /> : <span className="size-1.5 shrink-0 rounded-full bg-faint" />}
+          <span className="min-w-0 flex-1 truncate font-semibold text-fg">{current?.label ?? "Chọn danh mục"}</span>
+          <ChevronDown aria-hidden="true" className={cx("size-4 shrink-0 text-muted transition-transform", menu && "rotate-180")} />
+        </button>
+        {menu && (
+          <ul role="listbox" aria-label="Danh sách danh mục" className="absolute inset-x-3 top-full z-30 m-0 mt-1 max-h-64 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg [scrollbar-width:thin]">
+            {groups.map((g) => {
+              const on = open === g.key;
+              return (
+                <li key={g.key} role="option" aria-selected={on}>
+                  <button type="button" onClick={() => { setOpen(g.key); setMenu(false); }}
+                    className={cx("flex h-9 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-[13px] hover:bg-sunken",
+                      on ? "font-semibold text-fg" : "text-fg-2")}>
+                    <GroupMark g={g} on={on} />
+                    <span className="min-w-0 flex-1 truncate">{g.label}</span>
+                    {on && <Check aria-hidden="true" className="size-4 shrink-0 text-pos" strokeWidth={2.5} />}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
       </div>
       {current && (
-        <div className="flex min-h-0 flex-col border-t border-line">
-          {/* Vạch màu của nhóm đang mở: biết ngay đang xem danh sách nào */}
-          <p className={cx("m-0 flex items-center justify-between gap-2 border-l-[3px] bg-sunken px-3 py-2 text-xs", TONE[current.tone].bar)}>
-            <span className="truncate font-semibold text-fg">{current.label}</span>
-            <span className="shrink-0 text-muted">{shown ? `${fmtInt(shown.length)} mã` : ""}</span>
-          </p>
+        <div className="flex min-h-0 flex-col">
           <div className="max-h-[calc(100dvh-20rem)] min-h-40 overflow-y-auto [scrollbar-width:thin]">
-            {error && !shown ? <p role="alert" className="m-0 px-3 py-3 text-xs text-neg">{error}</p>
-              : !shown ? <p className="m-0 px-3 py-3 text-xs text-muted">Đang tải…</p>
-                : shown.length === 0 ? <p className="m-0 px-3 py-3 text-xs text-muted">{current.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : "Chưa có mã nào."}</p>
+            {error && !sorted ? <p role="alert" className="m-0 px-3 py-3 text-xs text-neg">{error}</p>
+              : !sorted ? <p className="m-0 px-3 py-3 text-xs text-muted">Đang tải…</p>
+                : sorted.length === 0 ? <p className="m-0 px-3 py-3 text-xs text-muted">{current.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : "Chưa có mã nào."}</p>
                   : (
                     <table className="w-full border-collapse font-mono text-xs tabular-nums">
-                      <thead className="sticky top-0 bg-surface font-sans text-[11px] text-muted">
+                      <thead className="sticky top-0 z-10 bg-surface font-sans text-[10px] text-muted shadow-[0_1px_0_var(--color-line)]">
                         <tr>
-                          <th scope="col" className="py-1.5 pl-3 text-left font-medium">Mã</th>
-                          <th scope="col" className="px-1 py-1.5 text-right font-medium">Giá</th>
-                          <th scope="col" className="px-1 py-1.5 text-right font-medium">+/- %</th>
-                          <th scope="col" className="py-1.5 pr-3 text-right font-medium">KL</th>
+                          {th("symbol", "Mã", "pl-3 text-left")}
+                          {th("price", "Giá", "px-1 text-right")}
+                          {th("change_pct", "+/-%", "px-1 text-right")}
+                          {th("volume", "KL", "pr-4 text-right")}
                         </tr>
                       </thead>
                       <tbody>
-                        {shown.map((r) => {
+                        {sorted.map((r) => {
                           const cls = r.price_state ? PRICE_STATE_CLS[r.price_state] : "text-fg";
                           const sel = r.symbol === symbol;
                           return (
                             <tr key={r.symbol} onClick={() => onPick(r.symbol)} aria-selected={sel}
-                              className={cx("cursor-pointer border-t border-line/60 transition-colors hover:bg-raised", sel && "bg-pos-soft")}>
-                              <td className="py-1.5 pl-3">
+                              className={cx("cursor-pointer border-b border-line/50 transition-colors last:border-b-0 hover:bg-raised",
+                                sel && "bg-pos-soft shadow-[inset_3px_0_0_var(--color-pos)] hover:bg-pos-soft")}>
+                              <td className="py-[7px] pl-3">
                                 {/* Nút thật cho bàn phím; cả dòng bấm được bằng chuột */}
                                 <button type="button" onClick={(e) => { e.stopPropagation(); onPick(r.symbol); }}
                                   title={r.name ?? undefined}
-                                  className={cx("cursor-pointer font-sans font-semibold focus-visible:outline-2 focus-visible:outline-pos", sel ? "text-pos" : cls)}>
+                                  className={cx("cursor-pointer font-sans text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-pos", sel ? "text-pos" : cls)}>
                                   {r.symbol}
                                 </button>
                               </td>
-                              <td className={cx("px-1 py-1.5 text-right", cls)}>{fmtBoardPrice(r.price)}</td>
-                              <td className={cx("px-1 py-1.5 text-right", tone(r.change_pct))}>{r.change_pct == null ? "—" : fmtPct2(r.change_pct)}</td>
-                              <td className="py-1.5 pr-3 text-right text-fg-2">{fmtBoardVolume(r.volume)}</td>
+                              <td className={cx("px-1 py-[7px] text-right font-medium", cls)}>{fmtBoardPrice(r.price)}</td>
+                              <td className="px-1 py-[7px] text-right">
+                                <span className={cx("inline-block min-w-[3.9rem] rounded px-1 py-0.5 text-right bg-current/10", tone(r.change_pct))}>
+                                  {r.change_pct == null ? "—" : fmtPct2(r.change_pct)}
+                                </span>
+                              </td>
+                              <td className="py-[7px] pr-4 text-right text-fg-2">{fmtBoardVolume(r.volume)}</td>
                             </tr>
                           );
                         })}

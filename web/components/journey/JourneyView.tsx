@@ -577,7 +577,7 @@ export function JourneyView({ initial }: { initial: Journey }) {
   return (
     // Giá trị đầu (trước khi đo) ứng với dock bên trái: 100dvh − lề trên 24 − lề dưới 32 − footer 45 − khoảng cách 20
     <div ref={root}
-      className="overflow-hidden rounded-2xl border border-white/10 bg-brand-bg text-white shadow-2xl shadow-black/40 [--journey-h:calc(100dvh-121px)] lg:grid lg:h-(--journey-h) lg:grid-cols-[3fr_2fr]">
+      className="overflow-hidden rounded-2xl border border-white/10 bg-brand-bg text-white shadow-2xl shadow-black/40 [--journey-h:calc(100dvh-109px)] lg:grid lg:h-(--journey-h) lg:grid-cols-[3fr_2fr]">
       <div ref={scroller} className="no-scrollbar relative flex flex-col gap-5 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto"
         style={{ backgroundImage: "radial-gradient(var(--color-journey-dot) 1.5px, transparent 1.5px)", backgroundSize: "22px 22px" }}>
         <div className="lg:hidden"><TopStats data={data} /></div>

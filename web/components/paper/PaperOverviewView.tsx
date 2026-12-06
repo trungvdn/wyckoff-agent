@@ -6,18 +6,19 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname } from "next/navigation";
 import { SessionWarning } from "@/components/contests/contestUi";
-import { LiveBadge, LiveQuote } from "@/components/dashboard/LiveQuote";
+import { LiveBadge } from "@/components/dashboard/LiveQuote";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
-import { SymbolSearch } from "@/components/search/SymbolSearch";
-import { Card, Eyebrow, cx } from "@/components/ui/Card";
+import { SymbolSearch, loadSymbols } from "@/components/search/SymbolSearch";
+import { Card, cx } from "@/components/ui/Card";
 import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import { cancelPaperOrder, getPaper, getPaperAccounts, getPaperChart, resetPaper } from "@/lib/api";
 import { fmtBoardPrice, fmtDate, fmtInt, fmtMoney, fmtPct2, fmtTime } from "@/lib/format";
 import { smoothScrollTo } from "@/lib/scroll";
+import { useFlash } from "@/lib/useFlash";
 import { useRealtime } from "@/lib/useRealtime";
-import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar } from "@/lib/types";
+import type { PaperChartData, PaperOrder, PaperOverview, RealtimeBar, SymbolItem } from "@/lib/types";
 import { Term } from "./glossary";
 import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pnlTone as tone, sessionNote, statusParts } from "./labels";
 import { usePaperAccount } from "./PaperAccount";
@@ -186,21 +187,66 @@ function Count({ n }: { n: number }) {
   return <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded bg-sunken px-1 font-mono text-[11px] text-muted tabular-nums"><span className="sr-only">(</span>{n}<span className="sr-only">)</span></span>;
 }
 
-/** Giá, thay đổi so với phiên trước, cao, thấp của nến cuối, cho hàng đầu thẻ biểu đồ khi chưa có dòng giá trực tiếp. */
-function PriceStrip({ chart }: { chart: PaperChartData }) {
-  const bars = chart.bars;
+/** Tên công ty theo mã (danh sách tải một lần, dùng chung với ô tìm mã); chưa có thì null. */
+function useCompanyName(symbol: string): string | null {
+  const [items, setItems] = useState<SymbolItem[] | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadSymbols().then((x) => { if (alive) setItems(x); }).catch(() => { /* không có tên: chỉ hiện mã */ });
+    return () => { alive = false; };
+  }, []);
+  const it = items?.find((x) => x.symbol === symbol);
+  return it ? (it.alias ?? it.name) : null;
+}
+
+/** Header biểu đồ kiểu thanh mã của TradingView / IBKR: hàng trên là mã đậm kèm tên công ty, hàng dưới là giá lớn và
+ *  thay đổi (số, %), bên phải là Cao, Thấp trong phiên. Có giá trực tiếp thì lấy theo giá khớp, không thì theo nến cuối.
+ *  Cao 64px cố định để đổi mã, tải giá không làm nhảy bố cục. */
+function ChartHead({ symbol, chart, rt, dim, onSelect, badge }: {
+  symbol: string; chart: PaperChartData | null; rt: RealtimeBar | null; dim: boolean; onSelect: (s: string) => void; badge: React.ReactNode;
+}) {
+  const name = useCompanyName(symbol);
+  const q = rt?.quote ?? null;
+  const bars = chart?.bars ?? [];
   const last = bars[bars.length - 1];
-  if (!last) return null;
   const prev = bars.length > 1 ? bars[bars.length - 2].c : null;
-  const change = prev == null ? null : last.c - prev;
-  const pct = prev ? ((last.c - prev) / prev) * 100 : null;
-  const cls = change == null || Math.abs(change) < 1e-9 ? "text-ref" : change > 0 ? "text-pos" : "text-neg";
+  let price: number | null = null, change: number | null = null, pct: number | null = null, high: number | null = null, low: number | null = null;
+  if (q) {
+    price = q.price; change = q.change; pct = q.change_pct;
+    high = rt?.bar?.h ?? last?.h ?? null; low = rt?.bar?.l ?? last?.l ?? null;
+  } else if (last) {
+    price = last.c; high = last.h; low = last.l;
+    if (prev != null) { change = last.c - prev; pct = prev ? (change / prev) * 100 : null; }
+  }
+  const cls = change == null ? "text-fg" : Math.abs(change) < 1e-9 ? "text-ref" : change > 0 ? "text-pos" : "text-neg";
+  const flash = useFlash(price);
+  // Giá tham chiếu của phiên đang hiện: luồng trực tiếp, không có thì giá đóng cửa phiên trước nến cuối (không dùng
+  // tham chiếu của phiên kế tiếp trong `chart.quote`, đó là giá đóng cửa của chính nến cuối)
+  const ref = q?.ref ?? prev;
+  const vsRef = (x: number | null) => (x == null || ref == null ? "text-fg" : Math.abs(x - ref) < 1e-9 ? "text-ref" : x > ref ? "text-pos" : "text-neg");
   return (
-    <div className="flex min-w-0 items-baseline gap-x-3 overflow-hidden font-mono text-[13px] whitespace-nowrap tabular-nums" aria-label={`Giá ${chart.symbol}`}>
-      <span className={cx("text-base font-semibold", cls)}>{fmtBoardPrice(last.c)}</span>
-      {change != null && <span className={cls}>{change > 0 ? "+" : ""}{fmtBoardPrice(change)} ({fmtPct2(pct)})</span>}
-      <span className="text-muted max-md:hidden">Cao <span className="text-fg-2">{fmtBoardPrice(last.h)}</span></span>
-      <span className="text-muted max-md:hidden">Thấp <span className="text-fg-2">{fmtBoardPrice(last.l)}</span></span>
+    <div className="flex h-16 items-center justify-between gap-4">
+      <SymbolSearch compact placeholder="Tìm mã..." onSelect={onSelect} className="shrink-0" />
+      <div className={cx("flex min-w-0 flex-1 items-center gap-x-8 transition-opacity duration-150", dim && "opacity-50")} aria-label={`Giá ${symbol}`} role="group">
+        <div className="flex min-w-0 flex-col justify-center">
+          <h3 id="paper-chart-h" className="m-0 flex min-w-0 items-baseline gap-2 whitespace-nowrap">
+            <span className="text-[17px] leading-6 font-bold text-fg">{symbol}</span>
+            <span className="min-w-0 truncate text-[13px] text-muted">{name ?? ""}</span>
+          </h3>
+          <div className="flex min-w-0 items-baseline gap-x-3 font-mono whitespace-nowrap tabular-nums">
+            <span key={flash.key} className={cx("rounded px-0.5 text-[26px] leading-8 font-semibold", cls, flash.cls)}>{price == null ? "—" : fmtBoardPrice(price)}</span>
+            {change != null && (
+              <span className={cx("text-[13px]", cls)}>{change > 0 ? "+" : ""}{fmtBoardPrice(change)} ({fmtPct2(pct)})</span>
+            )}
+          </div>
+        </div>
+        {/* Cao, Thấp ngay cạnh khối mã: màu so với giá tham chiếu (trên xanh, dưới đỏ, bằng vàng) */}
+        <dl className="m-0 grid shrink-0 grid-cols-[auto_auto] items-baseline gap-x-3 gap-y-0.5 font-mono text-[13px] tabular-nums max-sm:hidden">
+          <dt className="font-sans text-muted">Cao</dt><dd className={cx("m-0 text-right", vsRef(high))}>{high == null ? "—" : fmtBoardPrice(high)}</dd>
+          <dt className="font-sans text-muted">Thấp</dt><dd className={cx("m-0 text-right", vsRef(low))}>{low == null ? "—" : fmtBoardPrice(low)}</dd>
+        </dl>
+      </div>
+      {badge}
     </div>
   );
 }
@@ -547,20 +593,11 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
         main={<>
           <div ref={chartBox} className="scroll-mt-4">
           <Card labelledBy="paper-chart-h" className="gap-2">
-            {/* Hàng 1 của header biểu đồ cao cố định 32px, không xuống dòng: ô tìm mã (không co), tên mã và dòng giá trực
-                tiếp (dài thì bị cắt), badge Trực tiếp (không co). Hàng 2 (dòng OHLC, khung thời gian) ở PaperChart. */}
-            <div className="flex h-8 items-center justify-between gap-3">
-              <SymbolSearch compact placeholder="Tìm mã..." onSelect={setSymbol} className="shrink-0" />
-              <div className="flex min-w-0 flex-1 items-baseline gap-x-3.5 overflow-hidden whitespace-nowrap">
-                <Eyebrow id="paper-chart-h">Biểu đồ {headSymbol}</Eyebrow>
-                {/* Mất kết nối realtime: giữ giá cuối để tham khảo nhưng làm mờ, badge bên phải ghi rõ giờ của số */}
-                <div className={cx("min-w-0 transition-opacity duration-150", ready && !rtStale ? "opacity-100" : "opacity-50")}>
-                  {realtime.on && pane.rt?.quote ? <LiveQuote key={headSymbol} rt={pane.rt} compact board />
-                    : pane.chart && !chartError ? <PriceStrip chart={pane.chart} /> : null}
-                </div>
-              </div>
-              {realtime.on && <LiveBadge rt={pane.rt} stale={rtStale} className="max-w-56 shrink-0" />}
-            </div>
+            {/* Header biểu đồ: ô tìm mã, mã + tên công ty, giá và thay đổi, Cao / Thấp. Mất kết nối realtime thì giữ giá cuối
+                nhưng làm mờ, badge bên phải ghi rõ giờ của số. Hàng 2 (dòng OHLC, khung thời gian) ở PaperChart. */}
+            <ChartHead symbol={headSymbol} chart={pane.chart && !chartError ? pane.chart : null} rt={realtime.on ? pane.rt : null}
+              dim={!(ready && !rtStale)} onSelect={setSymbol}
+              badge={realtime.on ? <LiveBadge rt={pane.rt} stale={rtStale} className="max-w-56 shrink-0" /> : null} />
             {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 412px + chân 24px, khoảng cách 8px) cả
                 lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 352px. Đang tải mã mới thì
                 giữ nến mã cũ, làm mờ. */}

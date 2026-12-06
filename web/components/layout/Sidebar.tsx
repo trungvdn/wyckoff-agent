@@ -75,7 +75,7 @@ export function Sidebar() {
   if (isBarePage(pathname)) return null;
   const member = trial === false;
   return (
-    // Ghim ở đỉnh từ 1280px (cao 116px: dải chỉ số 40px + menu 76px, các trang ghim phần tử của mình ở `xl:top-29`);
+    // Ghim ở đỉnh từ 1280px (cao 104px: dải chỉ số 40px + menu 64px, các trang ghim phần tử của mình ở `xl:top-26`);
     // màn hẹp cuộn theo trang như trước
     <div className="relative z-30 xl:sticky xl:top-0">
       <a
@@ -96,7 +96,7 @@ export function Sidebar() {
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (
           <Link
             href={PAPER_HREF}
-            className="ml-1 inline-flex h-8 items-center rounded-md bg-pos px-3.5 text-[13px] font-semibold text-on-pos transition-colors hover:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos max-sm:hidden"
+            className="ml-1 inline-flex h-10 items-center rounded-full bg-pos px-5 text-[13px] font-semibold text-on-pos shadow-sm transition-colors hover:bg-pos-hover focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
           >
             Đặt lệnh
           </Link>

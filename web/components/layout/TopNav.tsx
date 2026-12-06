@@ -45,7 +45,7 @@ function splitColumns(items: NavSubItem[]): NavSubItem[][] {
 function itemClass(item: NavItem) {
   return cx(
     NAV_TEXT,
-    "group relative flex h-[76px] shrink-0 items-center gap-1 px-4 whitespace-nowrap outline-none",
+    "group relative flex h-16 shrink-0 items-center gap-1 px-4 whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset",
     item.status === "soon"
       ? "cursor-not-allowed font-medium text-fg-2 opacity-70"
@@ -170,7 +170,7 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
           role="group"
           aria-label={dropItem.sub.label}
           onMouseEnter={drop.keep}
-          className="absolute top-[calc(100%-14px)] z-50 flex flex-col rounded-b-md border-t-[3px] border-t-pos bg-raised shadow-2xl shadow-black/50 transition duration-150 starting:-translate-y-1 starting:opacity-0"
+          className="absolute top-[calc(100%-8px)] z-50 flex flex-col rounded-b-md border-t-[3px] border-t-pos bg-raised shadow-2xl shadow-black/50 transition duration-150 starting:-translate-y-1 starting:opacity-0"
           style={{ left: drop.open.x }}
         >
           <span aria-hidden="true" className="absolute -top-[11px] size-0 border-x-[8px] border-b-[8px] border-x-transparent border-b-pos" style={{ left: drop.open.w / 2 - 8 }} />
@@ -243,7 +243,7 @@ function useDropdown(navRef: RefObject<HTMLElement | null>, pathname: string) {
 function moreClass(active: boolean) {
   return cx(
     NAV_TEXT,
-    "group relative flex h-[76px] shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-4 whitespace-nowrap outline-none",
+    "group relative flex h-16 shrink-0 cursor-pointer items-center gap-1 border-0 bg-transparent px-4 whitespace-nowrap outline-none",
     "focus-visible:ring-2 focus-visible:ring-pos/60 focus-visible:ring-inset aria-expanded:text-fg",
     active ? "font-semibold text-fg after:absolute after:inset-x-5 after:bottom-0 after:h-[3px] after:bg-fg" : "text-fg hover:bg-surface/20",
   );
@@ -361,7 +361,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
           open ? "translate-x-0" : "translate-x-full",
         )}
       >
-        <div className="flex h-[76px] shrink-0 items-center justify-between border-b border-line px-4">
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-line px-4">
           <Paper2ProLogo />
           <button
             ref={closeBtn}
@@ -410,7 +410,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
 const noop = () => () => {};
 
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
-export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-surface/70 hover:text-fg focus-visible:ring-2 focus-visible:ring-pos/60 aria-expanded:bg-raised aria-expanded:text-fg";
+export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 aria-expanded:bg-fg/15 aria-expanded:text-fg";
 
 /** Thanh trên cùng. `search`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do Sidebar dựng
  *  (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo điện thoại
@@ -432,16 +432,18 @@ export function TopNav({ groups, search, realAccount, notifications, account, ct
   return (
     // Nền đặc (không làm mờ): bảng thả của chuông, tài khoản (fixed) không bị giới hạn trong header
     <header className="w-full border-b border-line bg-nav-teal">
-      <div className="flex h-[76px] items-center gap-2 px-4 sm:px-6 md:gap-3">
+      <div className="flex h-16 items-center gap-2 px-4 sm:px-6 md:gap-3">
         <Link href="/" aria-label="Paper2Pro – trang chủ" className="flex min-h-10 shrink-0 items-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-pos/60 md:mr-4 xl:mr-10">
           <Paper2ProLogo />
         </Link>
         <div className="hidden h-full min-w-0 flex-1 md:flex">
           <PriorityNav groups={groups} />
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1 md:ml-0 md:pl-3 xl:gap-2">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 md:ml-0 md:pl-3 xl:gap-2.5">
+          {/* Nhóm 1: tìm kiếm và hành động chính; nhóm 2: thông báo, hồ sơ; vạch mảnh ngăn hai nhóm từ 768px */}
           {search}
           {realAccount}
+          <span aria-hidden="true" className="mx-0.5 hidden h-6 w-px bg-fg/20 md:block" />
           {notifications}
           {account}
           {cta}
