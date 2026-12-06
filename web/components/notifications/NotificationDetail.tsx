@@ -157,6 +157,20 @@ function Contest({ d }: { d: Record<string, unknown> }) {
   );
 }
 
+function Certificate({ d }: { d: Record<string, unknown> }) {
+  return (
+    <>
+      <Headline
+        left={<><Caption>Chứng nhận</Caption><span className="text-base font-semibold text-fg">{`Cấp ${fmtInt(num(d.level))}`}</span></>}
+        right={<><Caption>Mã</Caption><span className="font-mono text-sm font-semibold text-fg tabular-nums">{str(d.code) ?? "—"}</span></>}
+      />
+      <Section title="Bài thi tổng hợp">
+        <Row label="Điểm">{`${fmtInt(num(d.score))}/100`}</Row>
+      </Section>
+    </>
+  );
+}
+
 function Journey({ d }: { d: Record<string, unknown> }) {
   const n = num(d.number);
   const xp = num(d.xp) ?? 0;
@@ -202,7 +216,7 @@ function Body({ item }: { item: Detail }) {
     case "contest": return <Contest d={item.data} />;
     case "risk": return <Risk d={item.data} kind={item.kind} />;
     case "account": return <Account d={item.data} kind={item.kind} />;
-    case "journey": return <Journey d={item.data} />;
+    case "journey": return item.kind === "certificate" ? <Certificate d={item.data} /> : <Journey d={item.data} />;
     default: return <Trade d={item.data} />;
   }
 }
@@ -210,6 +224,7 @@ function Body({ item }: { item: Detail }) {
 function linkLabel(item: Detail): string {
   if (item.category === "risk") return item.kind === "margin_call" ? "Xem tài sản" : "Mở Đặt lệnh";
   if (item.category === "contest") return "Xem giải đấu";
+  if (item.kind === "certificate") return "Xem chứng nhận";
   if (item.category === "journey" || item.kind === "activated") return "Mở Hành trình";
   if (item.category === "account") return "Xem gói đăng ký";
   return "Xem sổ lệnh";

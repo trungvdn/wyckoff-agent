@@ -185,6 +185,20 @@ MIGRATIONS = [
                  day TEXT,
                  updated TEXT NOT NULL,
                  PRIMARY KEY (rule_id, opened))"""),
+    sql_step(11, "đầu tư giả lập: lần quy tắc bán đạt, cho tiêu chí kỷ luật Chốt lỗ của Giấy chứng nhận (#104)",
+             # Mỗi lần quy tắc vào trạng thái Đạt (lần chấm của `note_rule_states`) một dòng, không sửa; phiên chấm
+             # `met_day` là phiên cuối có trong cache lúc chấm
+             """CREATE TABLE IF NOT EXISTS paper_rule_hits (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 rule_id BIGINT NOT NULL,
+                 symbol TEXT NOT NULL,
+                 side TEXT NOT NULL,
+                 opened TEXT NOT NULL,
+                 met_day TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 PRIMARY KEY (rule_id, opened, met_day))""",
+             "CREATE INDEX IF NOT EXISTS paper_rule_hits_account ON paper_rule_hits (account_id, side)"),
 ]
 
 RULE_STATES = ("none", "near", "met")   # thứ tự tăng dần: chỉ báo khi lên bậc
@@ -1178,6 +1192,9 @@ class PaperStore:
                 if RULE_STATES.index(state) > RULE_STATES.index(before):
                     if state == "met":
                         met_n += 1
+                        c.execute("INSERT INTO paper_rule_hits (account_id, user_key, rule_id, symbol, side, opened, met_day, "
+                                  "created) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING",
+                                  (acc.id, self.user, r.id, sym, r.side, opened, day or _iso(now)[:10], _iso(now)))
                         pn.rule_met(c, self.user, rule_id=r.id, symbol=sym, side=r.side, label=label, opened=opened,
                                     day=day, now=now, n=met_n)
                     else:
@@ -1211,7 +1228,7 @@ class PaperStore:
     # ------------------------------------------------------------------ chơi thử (#88)
 
     USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
-                   "paper_rule_states", "paper_rights", "user_notifications")
+                   "paper_rule_states", "paper_rule_hits", "paper_rights", "user_notifications")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở

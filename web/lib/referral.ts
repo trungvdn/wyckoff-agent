@@ -6,7 +6,7 @@ import { getPartners } from "@/lib/api";
 import type { PartnersInfo } from "@/lib/types";
 
 /** Chỗ đặt nút, gửi kèm `vi-tri` để đếm lượt bấm theo vị trí (PLACEMENTS ở wyckoff/partners.py) */
-export type ReferralPlacement = "sidebar" | "paper_account" | "paper_footer" | "paper_banner";
+export type ReferralPlacement = "sidebar" | "paper_account" | "paper_footer" | "paper_banner" | "certificate";
 
 let cached: Promise<PartnersInfo | null> | null = null;
 

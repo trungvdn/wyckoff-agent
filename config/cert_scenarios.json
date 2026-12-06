@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "note": "Tình huống của bài thi tổng hợp Cấp 3 (#104, docs/certificates.md#bài-thi-tổng-hợp). Mỗi câu 4 lựa chọn, answer là vị trí đáp án đúng (đếm từ 0). Chỉ mô tả quy trình và quy tắc, không nêu mã cổ phiếu nên mua bán.",
+  "questions": [
+    {
+      "id": "sc-1",
+      "question": "Bạn có 100 triệu đồng vốn và quy tắc không để một lệnh lỗ quá 2% tổng vốn. Bạn định mua ở giá 50.000 đồng và đặt Chốt lỗ ở 46.000 đồng. Khối lượng tối đa hợp lý là bao nhiêu?",
+      "options": ["500 cổ phiếu", "2.000 cổ phiếu", "4.000 cổ phiếu", "Không giới hạn vì đã có Chốt lỗ"],
+      "answer": 0,
+      "explain": "Rủi ro cho phép là 2% × 100 triệu = 2 triệu đồng. Mỗi cổ phiếu lỗ 4.000 đồng nếu chạm Chốt lỗ, nên tối đa 2.000.000 / 4.000 = 500 cổ phiếu."
+    },
+    {
+      "id": "sc-2",
+      "question": "Giá chạm mức Chốt lỗ bạn đã đặt trước, nhưng bạn tin giá sẽ hồi lại trong vài phiên tới. Cách làm đúng với kỷ luật là gì?",
+      "options": ["Dời Chốt lỗ xuống thấp hơn để chờ hồi", "Mua thêm để hạ giá vốn", "Bán theo quy tắc đã đặt, rồi đánh giá lại sau", "Bỏ quy tắc vì lần này khác"],
+      "answer": 2,
+      "explain": "Chốt lỗ được đặt khi còn tỉnh táo để giới hạn thiệt hại. Dời hoặc bỏ quy tắc khi giá đã chạm là để cảm xúc quyết định thay kế hoạch."
+    },
+    {
+      "id": "sc-3",
+      "question": "Danh mục 100 triệu đồng, trong đó một mã chiếm 45 triệu đồng sau một đợt tăng mạnh. Theo nguyên tắc phân bổ vốn đã học, nên nhìn nhận thế nào?",
+      "options": ["Không sao, mã tăng mạnh nên giữ nhiều", "Tỷ trọng quá tập trung, cân nhắc giảm về mức giới hạn đã đặt cho một mã", "Bán hết các mã khác để dồn vào mã này", "Vay Margin để mua thêm các mã còn lại cho cân"],
+      "answer": 1,
+      "explain": "Một mã chiếm gần nửa danh mục làm rủi ro phụ thuộc vào một doanh nghiệp. Giữ tỷ trọng trong giới hạn đã đặt giúp một cú giảm không làm hỏng cả danh mục."
+    },
+    {
+      "id": "sc-4",
+      "question": "Tài khoản dùng Margin nhận thông báo Call margin vì tỷ lệ tài sản trên dư nợ giảm dưới ngưỡng. Việc nên làm trước tiên là gì?",
+      "options": ["Chờ giá hồi, không làm gì", "Nộp thêm tiền hoặc chủ động bán bớt để giảm dư nợ trước khi bị bán giải chấp", "Vay thêm để mua bình quân giá", "Hủy mọi quy tắc Chốt lỗ"],
+      "answer": 1,
+      "explain": "Call margin là cảnh báo trước khi công ty chứng khoán bán giải chấp ở giá họ chọn. Chủ động nộp tiền hoặc giảm dư nợ giúp bạn còn quyền quyết định."
+    },
+    {
+      "id": "sc-5",
+      "question": "Một mã đang tăng trần ba phiên liên tiếp, bảng giá hiện dư mua giá trần rất lớn. Lệnh mua giá trần lúc này có rủi ro gì đáng chú ý nhất?",
+      "options": ["Không có rủi ro vì giá chắc chắn còn tăng", "Khó khớp, và nếu khớp thì mua ở giá cao nhất phiên ngay trước khi lực mua có thể đảo chiều", "Phí giao dịch cao hơn bình thường", "Lệnh sẽ bị hủy ngay"],
+      "answer": 1,
+      "explain": "Mua đuổi giá trần thường khớp khi lực mua yếu đi, tức là mua ở giá cao nhất với rủi ro đảo chiều lớn. Đó là lý do tiêu chí đặt lệnh hiệu quả giới hạn lệnh mua ở giá trần."
+    },
+    {
+      "id": "sc-6",
+      "question": "Bạn đặt lệnh mua LO 1.250 cổ phiếu trên sàn HOSE. Vì sao lệnh này không hợp lệ?",
+      "options": ["Giá LO phải là giá trần", "Khối lượng lô chẵn phải là bội số của 100", "HOSE không có lệnh LO", "Lệnh mua phải trên 10.000 cổ phiếu"],
+      "answer": 1,
+      "explain": "Trên HOSE, lệnh lô chẵn có khối lượng là bội số của 100. Lô lẻ dưới 100 cổ phiếu đặt riêng theo quy định lô lẻ."
+    },
+    {
+      "id": "sc-7",
+      "question": "Hôm thứ Hai bạn bán cổ phiếu và lệnh khớp. Theo chu kỳ thanh toán T+2, khi nào tiền bán về tài khoản để rút?",
+      "options": ["Ngay khi lệnh khớp", "Cuối ngày thứ Hai", "Phiên thứ Tư (T+2 ngày làm việc)", "Sau một tuần"],
+      "answer": 2,
+      "explain": "Tiền bán về sau hai ngày làm việc kể từ ngày giao dịch. Ngày lễ không tính vào T+2."
+    },
+    {
+      "id": "sc-8",
+      "question": "Sau 10 lệnh, bạn thắng 6 lệnh mỗi lệnh lãi 2 triệu đồng và thua 4 lệnh mỗi lệnh lỗ 4 triệu đồng. Kết luận nào đúng?",
+      "options": ["Tỷ lệ thắng 60% nên chiến lược đang tốt", "Tổng lãi lỗ là âm 4 triệu đồng: lỗ mỗi lệnh thua quá lớn so với lãi mỗi lệnh thắng", "Hòa vốn", "Cần tăng khối lượng để gỡ"],
+      "answer": 1,
+      "explain": "6 × 2 = 12 triệu lãi, 4 × 4 = 16 triệu lỗ, tổng âm 4 triệu. Tỷ lệ thắng cao vẫn thua nếu để lệnh lỗ chạy quá xa, nên cần Chốt lỗ chặt hơn."
+    },
+    {
+      "id": "sc-9",
+      "question": "Bạn có 30 triệu đồng tiền dự phòng cho chi tiêu sáu tháng tới. Theo nguyên tắc dùng vốn đã học, có nên dùng khoản này đầu tư cổ phiếu?",
+      "options": ["Có, vì cổ phiếu sinh lời cao hơn gửi tiết kiệm", "Không, chỉ nên đầu tư bằng tiền nhàn rỗi không cần dùng trong thời gian dài", "Có, nếu dùng Margin để tăng hiệu quả", "Có, nếu chọn cổ phiếu VN30"],
+      "answer": 1,
+      "explain": "Tiền cần dùng trong ngắn hạn có thể buộc bạn bán đúng lúc giá thấp. Chỉ đầu tư bằng tiền nhàn rỗi."
+    },
+    {
+      "id": "sc-10",
+      "question": "Danh mục giảm 12% từ đỉnh trong hai tuần. Theo nguyên tắc quản trị rủi ro, phản ứng hợp lý nhất là gì?",
+      "options": ["Tăng gấp đôi khối lượng để gỡ nhanh", "Tạm giảm quy mô lệnh, xem lại các lệnh lỗ có tuân thủ quy tắc hay không", "Bỏ hết quy tắc vì thị trường đang bất thường", "Chuyển sang mua các mã giảm mạnh nhất"],
+      "answer": 1,
+      "explain": "Khi sụt giảm sâu, giảm quy mô lệnh giữ cho thiệt hại không tăng nhanh, và xem lại nhật ký lệnh để biết lỗi nằm ở quy tắc hay ở việc không làm theo quy tắc."
+    }
+  ]
+}

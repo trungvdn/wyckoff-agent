@@ -116,7 +116,7 @@ export function Header() {
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
   // Trang Thị trường: pill trạng thái nằm cùng hàng với thanh tab (MarketTabs)
-  if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname === JOURNEY_HREF || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
+  if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
   const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
   const tf = parseTimeframe(search.get("tf") ?? undefined);
   // Mục con Phân tích cơ bản: không có khung thời gian, đổi mã thì ở lại mục con này

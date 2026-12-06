@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  ArrowRight, BookOpen, CandlestickChart, Check, CircleCheck, Compass, Crown, Flame, Gem, Gift, Lock, Search, ShieldCheck,
+  ArrowRight, Award, BookOpen, CandlestickChart, Check, CircleCheck, Compass, Crown, Flame, Gem, Gift, Lock, Search, ShieldCheck,
   Star, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -11,7 +11,7 @@ import { MamMascot } from "@/components/common/MamMascot";
 import { Toast, type ToastMessage } from "@/components/ui/Toast";
 import { ApiError, claimJourneyStage } from "@/lib/api";
 import { fmtInt } from "@/lib/format";
-import { GEM_SHOP_HREF } from "@/lib/market";
+import { CERT_HREF, GEM_SHOP_HREF } from "@/lib/market";
 import type { Journey, JourneyChest, JourneyStage } from "@/lib/types";
 
 // Biểu tượng từng chặng: sách, biểu đồ nến, kính lúp, khiên, vương miện
@@ -333,6 +333,10 @@ function TopStats({ data }: { data: Journey }) {
         className={cx(pill, "group border-journey-done/40 text-journey-done transition hover:border-journey-done hover:bg-journey-done/15")}>
         <Gem aria-hidden="true" className="size-4" />{fmtInt(data.gems)} Ngọc
         <ArrowRight aria-hidden="true" className="size-4 transition-transform group-hover:translate-x-0.5" />
+      </Link>
+      <Link href={CERT_HREF} title="Chứng nhận năng lực đầu tư và bài thi tổng hợp"
+        className={cx(pill, "border-cert-gold/40 text-cert-gold-fg transition hover:border-cert-gold hover:bg-cert-gold/15")}>
+        <Award aria-hidden="true" className="size-4" />Chứng nhận
       </Link>
     </div>
   );

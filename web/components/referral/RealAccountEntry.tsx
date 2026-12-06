@@ -185,3 +185,23 @@ export function PaperRealAccountBanner({ initial }: { initial: PartnersInfo | nu
     />
   );
 }
+
+/** Nút ở khung chuyển tiếp dưới bằng Cấp 3 của Giấy chứng nhận (#104); ẩn khi chưa mở link giới thiệu cho người dùng. */
+/** Nút dưới khung chuẩn bị tiền thật của chứng nhận Cấp 3 (#104). `note` (công bố hoa hồng) chỉ hiện cùng nút, khi
+ *  máy chủ mở link giới thiệu; không có nút thì cả khung `wrapperClassName` cũng không vẽ. */
+export function CertificateRealAccount({ className, wrapperClassName, note }: { className?: string; wrapperClassName?: string; note?: ReactNode }) {
+  return (
+    <RealAccountTrigger
+      placement="certificate"
+      render={(open) => (
+        <div className={wrapperClassName}>
+          <button type="button" onClick={open} aria-haspopup="dialog" className={className}>
+            Chuyển sang tài khoản thật
+            <ArrowUpRight aria-hidden="true" className="size-4" />
+          </button>
+          {note}
+        </div>
+      )}
+    />
+  );
+}

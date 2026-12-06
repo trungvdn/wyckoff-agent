@@ -24,7 +24,7 @@ export function menuTitle(pathname: string): string | null {
   // Hai mục con của Phân tích cổ phiếu: tiêu đề là tên mục con đang mở, không còn hàng tab riêng (chuyển bằng menu xổ)
   if (isStocksPage(pathname)) return isFundamentalPage(pathname) ? "Phân tích cơ bản" : "Phương pháp Wyckoff";
   if (under(pathname, COURSE_HREF)) return "Khóa học";
-  if (pathname === JOURNEY_HREF) return "Hành trình";
+  if (under(pathname, JOURNEY_HREF)) return "Hành trình";
   if (pathname === GEM_SHOP_HREF) return "Cửa hàng";
   if (under(pathname, ACCOUNT_HREF)) return "Tài khoản";
   if (under(pathname, BILLING_HREF)) return "Gói dịch vụ";
