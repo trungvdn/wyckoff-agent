@@ -28,14 +28,17 @@ const BANNER: Record<Outcome | "pending", { title: string; ring: string; text: s
 
 type SideStats = { nav: number; pct: number; fills: DuelFill[] };
 
-export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBest, counted, replay, chart, challenge, onNewMatch, onRematch, onChangeBot, changeLabel = "Đổi đối thủ", newLoading = false }: {
+export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBest, counted, replay, chart, challenge, onNewMatch, onRematch, onChangeBot, changeLabel = "Đổi đối thủ", newLoading = false, receipt }: {
   scenario: DuelArena;
   foeName: string;
   outcome: Outcome | "pending";
   me: SideStats;
   foe: SideStats;
   /** Tổng Hạt Mầm sau trận */
+  /** Tổng Hạt Mầm trong ví chung */
   seeds: number;
+  /** Dòng xác nhận Hạt Mầm đã vào ví chung */
+  receipt?: React.ReactNode;
   newBest: boolean;
   /** Trận được cộng Hạt Mầm, tính thành tích (không phải đấu lại, không chờ đối thủ) */
   counted: boolean;
@@ -118,6 +121,7 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
             icon={<Sprout className="size-4 text-medal-gold" aria-hidden />}
           />
         </dl>
+        {receipt}
       </div>
 
       {challenge && <div className="relative border-t border-line px-4 py-4 sm:px-8">{challenge}</div>}

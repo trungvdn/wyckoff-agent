@@ -19,10 +19,12 @@ import { ApiError, getDuelRound, getDuelRoom, getLeague, playDuelRoom } from "@/
 import { fmtBoardPrice, fmtInt, fmtMoney } from "@/lib/format";
 import {
   BAR_MS, COUNTDOWN_SECONDS, EMPTY_DUEL_RECORD, botBookAt, botFoe, buyAll, entryOf, markSeen, navOf, newBook, ordersOf,
-  outcomeOf, readRecord, readSeeds, readSeen, roiPct, roomArena, roomFoe, saveResult, sellAll, toVnd,
+  SEEDS, outcomeOf, readRecord, readSeen, roiPct, roomArena, roomFoe, saveResult, sellAll, toVnd,
   type Book, type BotId, type DuelArena, type DuelFoe, type DuelOrder, type DuelRoom, type DuelScenario, type Outcome,
 } from "@/lib/games/duel";
+import { newPlayRef, reportPlay, useSeedWallet } from "@/lib/games/arcade";
 import { DUEL_GAME_HREF } from "@/lib/market";
+import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
 import { DuelChart } from "./DuelChart";
 import { DuelControls, DuelLog, type DuelNotice } from "./DuelControls";
 import { DuelHud, type HudState } from "./DuelHud";
@@ -71,8 +73,10 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
   const [notice, setNotice] = useState<DuelNotice | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const storedRecord = useSyncExternalStore(noSubscribe, readRecord, () => EMPTY_DUEL_RECORD);
-  const storedSeeds = useSyncExternalStore(noSubscribe, readSeeds, () => 0);
-  const [after, setAfter] = useState<{ seeds: number; record: typeof storedRecord } | null>(null);
+  // Hạt Mầm ở ví chung của Sảnh Gieo Hạt (#103); thành tích thắng / hòa / thua vẫn ở trình duyệt
+  const wallet = useSeedWallet();
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const [after, setAfter] = useState<{ record: typeof storedRecord } | null>(null);
   const finishedRef = useRef(false);
   const inflight = useRef<Promise<DuelScenario | null> | null>(null);
   const noticeKey = useRef(0);
@@ -267,13 +271,19 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     const foePct = roiPct(foe.finalNavVnd, scenario.rules);
     const outcome = foe.pending ? "pending" : outcomeOf(mePct, foePct);
     const counted = outcome !== "pending" && !replay;
-    const saved = counted ? saveResult(outcome, mePct) : { seeds: readSeeds(), record: readRecord(), newBest: false };
+    const saved = counted ? saveResult(outcome, mePct) : { record: readRecord(), newBest: false };
+    const gain = counted ? SEEDS[outcome] : 0;
+    setReceipt(counted ? "pending" : null);
+    if (counted) {
+      void reportPlay({ game: "duel", ref: newPlayRef(), score: mePct, won: outcome === "win", seeds: gain, detail: { outcome } })
+        .then((r) => setReceipt(r ?? "error"));
+    }
     // Một lần khi hết nến (finishedRef chặn chạy lại): chốt kết quả rồi chuyển sang màn Hết giờ
     // eslint-disable-next-line react-hooks/set-state-in-effect
     if (playing) sendRoom(playing, ordersOf(settled.fills));
     setBook(settled);
-    setAfter({ seeds: saved.seeds, record: saved.record });
-    setFinish({ outcome, seeds: saved.seeds, newBest: saved.newBest, counted });
+    setAfter({ record: saved.record });
+    setFinish({ outcome, seeds: gain, newBest: saved.newBest, counted });
     setToast(null);
     setNotice(null);
     setPhase("ending");
@@ -377,7 +387,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     return (
       <DuelLobby
         rules={prepared?.rules ?? scenario?.rules ?? null} bot={bot} onBot={setBot}
-        record={after?.record ?? storedRecord} seeds={after?.seeds ?? storedSeeds}
+        record={after?.record ?? storedRecord} seeds={wallet?.balance ?? 0}
         loading={loading} error={error} onStart={start} league={league}
       />
     );
@@ -403,7 +413,8 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
   if (phase === "summary" && finish) {
     return (
       <DuelSummary
-        scenario={scenario} foeName={foe.name} outcome={finish.outcome} me={me} foe={them} seeds={finish.seeds} newBest={finish.newBest}
+        scenario={scenario} foeName={foe.name} outcome={finish.outcome} me={me} foe={them} seeds={wallet?.balance ?? 0} newBest={finish.newBest}
+        receipt={<SeedReceipt receipt={receipt} className="mt-2" />}
         counted={finish.counted} replay={replay} chart={chart}
         challenge={playing ? (
           <RoomResult room={room} submit={submit} onRetry={() => sendRoom(playing, ordersOf(book.fills))} onRoom={toRoom} />

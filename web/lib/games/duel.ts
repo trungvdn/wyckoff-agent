@@ -256,7 +256,6 @@ export const costsOf = (fills: DuelFill[]) => fills.reduce((s, f) => s + f.fee +
 
 // ------------------------------------------------------------------------------------------------ lưu trữ
 
-const SEEDS_KEY = "mamola.duel.seeds";
 const RECORD_KEY = "mamola.duel.record";
 const SEEN_KEY = "mamola.duel.seen";
 const SEEN_MAX = 1000;
@@ -281,8 +280,6 @@ function write(key: string, value: unknown): void {
   }
 }
 
-export const readSeeds = (): number => Number(read(SEEDS_KEY, 0)) || 0;
-
 let recordCache: { raw: string | null; value: DuelRecord } | null = null;
 /** Thành tích ở trình duyệt; trả cùng một object khi chưa đổi (dùng được với useSyncExternalStore). */
 export function readRecord(): DuelRecord {
@@ -305,15 +302,14 @@ export function readRecord(): DuelRecord {
 }
 export const EMPTY_DUEL_RECORD = EMPTY_RECORD;
 
-/** Ghi kết quả một trận: cộng Hạt Mầm, thắng / hòa / thua, % lợi nhuận cao nhất. Trả tổng Hạt Mầm và kỷ lục mới. */
-export function saveResult(outcome: Outcome, mePct: number): { seeds: number; record: DuelRecord; newBest: boolean } {
-  const seeds = readSeeds() + SEEDS[outcome];
-  write(SEEDS_KEY, seeds);
+/** Ghi thành tích một trận ở trình duyệt: thắng / hòa / thua, % lợi nhuận cao nhất. Hạt Mầm vào ví chung của Sảnh Gieo
+ *  Hạt qua `reportPlay` (lib/games/arcade.ts), không còn lưu ở đây. */
+export function saveResult(outcome: Outcome, mePct: number): { record: DuelRecord; newBest: boolean } {
   const before = readRecord();
   const newBest = before.bestPct == null || mePct > before.bestPct;
   const record = { ...before, [outcome]: before[outcome] + 1, bestPct: newBest ? mePct : before.bestPct };
   write(RECORD_KEY, record);
-  return { seeds, record, newBest };
+  return { record, newBest };
 }
 
 export const readSeen = (): string[] => {

@@ -3,7 +3,7 @@
 // Sảnh chờ của Đấu Trường Nến Mù (#103), cùng bố cục với Thám Tử Báo Cáo Tài Chính: cột chính có tên, ba thông số trận
 // (lấy từ luật server trả), luật chấm, chọn đối thủ (độ khó, quy tắc tách nhãn để so nhanh; phím mũi tên đổi đối thủ),
 // nút Vào trận và Hạt Mầm; cột phụ có cách chơi, quy tắc của đối thủ đang chọn, thành tích, thẻ Thách đấu bạn bè (tạo
-// phòng, nhập mã) và ghi chú. Hạt Mầm chỉ lưu trên trình duyệt.
+// phòng, nhập mã) và ghi chú. Hạt Mầm cộng vào ví chung ở Sảnh Gieo Hạt.
 import { ArrowRight, Bot, Clock3, Coins, Crown, LoaderCircle, Repeat, Sprout, Star, Swords, Trophy, UserRound } from "lucide-react";
 import { useRef, type KeyboardEvent } from "react";
 import { Button } from "@/components/ui/Button";

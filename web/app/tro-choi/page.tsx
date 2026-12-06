@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { GamesHub } from "@/components/games/GamesHub";
+import { lobbyTabOf } from "@/components/games/arcade/tabs";
 
 export const metadata: Metadata = { title: "Trò chơi" };
 
-/** /tro-choi: 5 trò chơi chứng khoán của Mamola (#103, docs/games.md). */
-export default function GamesPage() {
-  return <GamesHub />;
+/** /tro-choi: Sảnh Gieo Hạt, 5 trò chơi chứng khoán của Mamola (#103, docs/games.md); `?muc=` chọn tab. */
+export default async function GamesPage({ searchParams }: { searchParams: Promise<{ muc?: string | string[] }> }) {
+  const { muc } = await searchParams;
+  return <GamesHub tab={lobbyTabOf(muc)} />;
 }

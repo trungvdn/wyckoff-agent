@@ -80,7 +80,7 @@ export function RedFlagLobby({ best, onStart }: { best: number; onStart: () => v
           </div>
           <p className="m-0 text-xs leading-relaxed text-muted">
             Hồ sơ là doanh nghiệp hư cấu, số liệu dựng để luyện đọc báo cáo tài chính; không phải doanh nghiệp thật, không phải
-            khuyến nghị mua bán. Hạt Mầm chỉ lưu trên trình duyệt này.
+            khuyến nghị mua bán. Hạt Mầm cộng vào ví chung ở Sảnh Gieo Hạt.
           </p>
         </div>
       </div>

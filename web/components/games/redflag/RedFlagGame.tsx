@@ -5,6 +5,9 @@
 // localStorage. Luật: phá án +15 Hạt Mầm, dùng kính lúp thì +12; sai hoặc hết giờ +0 (docs/games.md).
 import { Clock3, Play } from "lucide-react";
 import { cx } from "@/components/ui/Card";
+import { consumeMagnifier } from "@/lib/api";
+import { newPlayRef, refreshSeedWallet, reportPlay, useSeedWallet } from "@/lib/games/arcade";
+import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   MAGNIFIER_COST, OPTION_KEYS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readSeen, reshuffleRun, saveBest,
@@ -37,6 +40,12 @@ export function RedFlagGame() {
   const best = saved?.best ?? stored;
 
   const remainingRef = useRef(0);
+  // Ví Hạt Mầm chung (#103): kính lúp trong kho không trừ điểm; chơi lại bộ đã biết đáp án thì không cộng
+  const wallet = useSeedWallet();
+  const lensStock = wallet?.items.magnifier ?? 0;
+  const [freeLens, setFreeLens] = useState(false);
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const playRef = useRef({ id: "", practice: false });
   const round = run[index] as RoundCase | undefined;
   const totalMs = (round?.c.timeLimit ?? 45) * 1000;
 
@@ -45,11 +54,14 @@ export function RedFlagGame() {
     remainingRef.current = ms;
     setRemainingMs(ms);
     setEliminated(null);
+    setFreeLens(false);
     setPaused(false);
     setPhase("deciding");
   };
 
-  const begin = (list: RoundCase[]) => {
+  const begin = (list: RoundCase[], practice = false) => {
+    playRef.current = { id: newPlayRef(), practice };
+    setReceipt(null);
     markSeen(list.map((r) => r.c.id));
     setRun(list);
     setIndex(0);
@@ -63,11 +75,11 @@ export function RedFlagGame() {
     if (phase !== "deciding" || !round || (paused && choice !== null)) return;
     const correct = choice === round.c.kind;
     const usedMagnifier = eliminated !== null;
-    const points = pointsFor(correct, usedMagnifier);
-    setResults((rs) => [...rs, { round, choice, correct, usedMagnifier, points, usedMs: totalMs - remainingRef.current }]);
+    const points = pointsFor(correct, usedMagnifier && !freeLens);
+    setResults((rs) => [...rs, { round, choice, correct, usedMagnifier, freeLens: usedMagnifier && freeLens, points, usedMs: totalMs - remainingRef.current }]);
     if (points > 0) setScore((s) => s + points);
     setPhase("result");
-  }, [phase, round, paused, eliminated, totalMs]);
+  }, [phase, round, paused, eliminated, freeLens, totalMs]);
   const decideRef = useRef(decide);
   useEffect(() => {
     decideRef.current = decide;
@@ -77,7 +89,11 @@ export function RedFlagGame() {
     if (phase !== "deciding" || paused || !round || eliminated) return;
     const wrong = round.options.filter((o) => o.id !== round.c.kind);
     setEliminated(wrong[Math.floor(Math.random() * wrong.length)].id);
-  }, [phase, paused, round, eliminated]);
+    if (lensStock > 0) {
+      setFreeLens(true);
+      consumeMagnifier().then(() => refreshSeedWallet(), () => setFreeLens(false));
+    }
+  }, [phase, paused, round, eliminated, lensStock]);
 
   // Đồng hồ theo mốc hết giờ, mỗi 100 ms; tạm dừng giữ lại thời gian còn
   useEffect(() => {
@@ -99,12 +115,17 @@ export function RedFlagGame() {
     if (index + 1 >= ROUNDS) {
       const before = readBest();
       setSaved({ best: saveBest(score), newRecord: score > before && score > 0 });
+      const solved = results.filter((r) => r.correct).length;
+      const { id, practice } = playRef.current;
+      setReceipt("pending");
+      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice } })
+        .then((r) => setReceipt(r == null ? "error" : practice ? "practice" : r));
       setPhase("summary");
       return;
     }
     setIndex((i) => i + 1);
     openCase(run[index + 1]);
-  }, [index, score, run]);
+  }, [index, score, run, results]);
 
   const togglePause = useCallback(() => {
     if (phase === "deciding") setPaused((p) => !p);
@@ -151,7 +172,8 @@ export function RedFlagGame() {
     return (
       <RedFlagSummary
         results={results} score={score} best={best} newRecord={saved?.newRecord ?? false}
-        onNewRun={() => begin(pickRun(readSeen()))} onReplay={() => begin(reshuffleRun(run))}
+        onNewRun={() => begin(pickRun(readSeen()))} onReplay={() => begin(reshuffleRun(run), true)}
+        receipt={<SeedReceipt receipt={receipt} className="mt-2" />}
       />
     );
   }
@@ -189,7 +211,7 @@ export function RedFlagGame() {
             <CaseBulletin result={result} isLast={index + 1 >= ROUNDS} onNext={next} />
           ) : (
             <SuspectBoard
-              options={round.options} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused}
+              options={round.options} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused} lensStock={lensStock}
               choice={null} answer={null} onChoose={decide} onMagnifier={applyMagnifier}
             />
           )}
@@ -206,7 +228,7 @@ export function RedFlagGame() {
       )}
       <p className="m-0 text-center text-xs leading-relaxed text-muted">
         Hồ sơ doanh nghiệp hư cấu, số liệu dựng để luyện đọc báo cáo tài chính; không phải doanh nghiệp thật, không phải khuyến nghị mua bán.
-        {" "}Kính lúp trừ {MAGNIFIER_COST} Hạt Mầm vào thưởng của vụ.
+        {" "}Kính lúp trừ {MAGNIFIER_COST} Hạt Mầm vào thưởng của vụ, trừ khi dùng kính lúp trong kho đổi ở Sảnh Gieo Hạt.
       </p>
     </div>
   );

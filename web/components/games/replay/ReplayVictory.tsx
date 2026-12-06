@@ -15,7 +15,7 @@ import { GAMES_HREF } from "@/lib/market";
 
 const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
 
-export function ReplayVictory({ results, score, best, newRecord, bestStreak, loading, onNewRun, onReplay }: {
+export function ReplayVictory({ results, score, best, newRecord, bestStreak, loading, onNewRun, onReplay, receipt }: {
   results: RoundResult[];
   score: number;
   best: number;
@@ -27,6 +27,8 @@ export function ReplayVictory({ results, score, best, newRecord, bestStreak, loa
   onNewRun: () => void;
   /** Chơi lại đúng 5 kịch bản vừa xong */
   onReplay: () => void;
+  /** Dòng xác nhận Hạt Mầm đã vào ví chung */
+  receipt?: React.ReactNode;
 }) {
   const correct = results.filter((r) => r.correct).length;
   const accuracy = (correct / ROUNDS) * 100;
@@ -77,6 +79,7 @@ export function ReplayVictory({ results, score, best, newRecord, bestStreak, loa
             <Stat label="Chuỗi thắng dài nhất" icon={<Award className="size-4" aria-hidden />}>{fmtInt(bestStreak)}</Stat>
             <Stat label="Kỷ lục" icon={<Trophy className="size-4" aria-hidden />} badge={newRecord ? "Kỷ lục mới" : undefined}>{fmtInt(best)}</Stat>
           </dl>
+          {receipt}
         </div>
 
         <div className="flex flex-col gap-2">

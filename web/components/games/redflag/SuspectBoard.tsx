@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { MAGNIFIER_COST, OPTION_KEYS, POINTS_PER_SOLVE, type Option } from "@/lib/games/redflag";
 import type { OptionId } from "@/lib/games/redflagCases";
 
-export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choice, answer, onChoose, onMagnifier }: {
+export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choice, answer, onChoose, onMagnifier, lensStock = 0 }: {
   options: Option[];
   /** Phương án kính lúp đã loại */
   eliminated: OptionId | null;
@@ -20,6 +20,8 @@ export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choic
   answer: OptionId | null;
   onChoose: (id: OptionId) => void;
   onMagnifier: () => void;
+  /** Kính lúp trong kho (đổi ở cửa hàng Sảnh Gieo Hạt): dùng không trừ điểm */
+  lensStock?: number;
 }) {
   return (
     <section aria-labelledby="suspect-title" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:p-4">
@@ -79,7 +81,7 @@ export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choic
           )}
         >
           <Search className="size-4" aria-hidden />
-          Dùng kính lúp (-{MAGNIFIER_COST} Hạt Mầm)
+          {lensStock > 0 ? `Dùng kính lúp (kho còn ${lensStock})` : `Dùng kính lúp (-${MAGNIFIER_COST} Hạt Mầm)`}
         </button>
         <p className="m-0 text-xs leading-snug text-muted">
           {magnifierUsed ? "Đã loại một phương án sai, viền vàng dòng số liệu đáng chú ý." : "Loại một phương án sai, viền vàng dòng số liệu đáng chú ý. Phím K."}

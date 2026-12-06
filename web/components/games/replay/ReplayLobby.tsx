@@ -96,7 +96,7 @@ export function ReplayLobby({ best, loading, onStart }: { best: number; loading:
 
           <p className="m-0 text-xs leading-relaxed text-muted">
             Biểu đồ thật trong quá khứ (giá đã điều chỉnh), mỗi lượt là biểu đồ bạn chưa chơi; mẫu hình có lúc thất bại.
-            Không phải khuyến nghị mua bán. Hạt Mầm và kỷ lục chỉ lưu trên trình duyệt này.
+            Không phải khuyến nghị mua bán. Hạt Mầm cộng vào ví chung ở Sảnh Gieo Hạt; kỷ lục lưu trên trình duyệt này.
             <span className="hidden sm:inline"> Phím tắt: 1, 2, 3 chọn; P tạm dừng; H hướng dẫn.</span>
           </p>
         </div>

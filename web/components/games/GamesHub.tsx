@@ -1,9 +1,12 @@
-// Trang Trò chơi (#103): 9 trò chơi chứng khoán của Mamola. Đấu trí bảng điện là giải đấu đầu tư giả lập (#86, #102)
-// ở /giai-dau; Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù chạy ở trình duyệt; Dự Đoán Phiên Mai lưu phiếu ở server; Vòng Quay Khủng Hoảng tính NAV ở server; ba trò còn lại đang thiết kế (docs/games.md).
-import { Bot, CalendarCheck, CalendarRange, RefreshCcw, ChartCandlestick, Clock, FileSearch, Gauge, LifeBuoy, Search, Sprout, Swords, Trophy, Users, type LucideIcon } from "lucide-react";
+// Trang Trò chơi (#103): Sảnh Gieo Hạt chia 5 tab (`arcade/ArcadeLobby.tsx`). Trang này dựng thẻ Đấu trí bảng điện (giải
+// đấu #86, #102 ở /giai-dau) cho tab Thi đấu, kèm khung lối vào khu Giải đấu ở màn rộng, và các trò sắp ra mắt cho tab
+// Trò chơi (docs/games.md).
+import { ArrowUpRight, CalendarDays, Clock, Gauge, LifeBuoy, PlusCircle, ScrollText, Search, Trophy, Users, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { cx } from "@/components/ui/Card";
-import { CONTESTS_HREF, CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF } from "@/lib/market";
+import { CONTESTS_HREF, LEAGUE_NEW_HREF, LEAGUES_HREF } from "@/lib/market";
+import { ArcadeLobby } from "./arcade/ArcadeLobby";
+import type { LobbyTab } from "./arcade/tabs";
 import { GamePreview, type PreviewKind } from "./GamePreviews";
 
 // Khung hình xem trước dùng chung cho thẻ đang mở và thẻ sắp ra mắt: thấp ở màn rộng để thông tin, nút chơi lên cao.
@@ -26,66 +29,6 @@ const GAMES: Game[] = [
     cta: "Xem các giải",
     meta: [{ icon: Clock, text: "Theo tháng" }, { icon: Users, text: "Thi đấu cùng bạn bè" }],
     skill: "Quản trị danh mục",
-  },
-  {
-    name: "Bắt Nhịp Sóng Wyckoff",
-    tagline: "Chart Replay Challenge",
-    body: "Xem 35 phiên nến của một mã ẩn tên, chọn Mua, Đứng ngoài hay Bán trong 20 giây rồi tua nến xem giá chạy thật.",
-    icon: ChartCandlestick,
-    href: REPLAY_GAME_HREF,
-    tone: "bg-pos-soft text-pos",
-    preview: "replay",
-    cta: "Vào chơi",
-    meta: [{ icon: Clock, text: "20 giây mỗi lượt" }, { icon: Users, text: "Chơi một mình" }],
-    skill: "Đọc biểu đồ nến",
-  },
-  {
-    name: "Thám Tử Báo Cáo Tài Chính",
-    tagline: "Financial Red-Flag Hunter",
-    body: "Soi bảng số liệu 4 quý và biểu đồ của doanh nghiệp bí ẩn, khoanh vùng điểm mù tài chính lớn nhất trong 45 giây.",
-    icon: FileSearch,
-    href: REDFLAG_GAME_HREF,
-    tone: "bg-medal-gold/15 text-medal-gold",
-    preview: "redflag",
-    cta: "Mở hồ sơ",
-    meta: [{ icon: Clock, text: "45 giây mỗi vụ" }, { icon: Users, text: "Chơi một mình" }],
-    skill: "Đọc báo cáo tài chính",
-  },
-  {
-    name: "Đấu Trường Nến Mù",
-    tagline: "Đấu 1v1 với bot",
-    body: "Cùng biểu đồ ẩn danh, cùng 100 triệu: 60 nến chạy mỗi giây một nến, 3 lượt Mua, 3 lượt Bán. Ai giữ tài sản cao hơn thì thắng.",
-    icon: Swords,
-    href: DUEL_GAME_HREF,
-    tone: "bg-game-accent/15 text-game-accent",
-    preview: "duel",
-    cta: "Vào đấu",
-    meta: [{ icon: Clock, text: "60 giây mỗi trận" }, { icon: Bot, text: "3 đối thủ AI" }],
-    skill: "Phản xạ và kỷ luật",
-  },
-  {
-    name: "Dự Đoán Phiên Mai",
-    tagline: "Daily Market Pulse",
-    body: "Mỗi tối 3 câu dự đoán phiên mai: VN-Index, nhóm ngành hút tiền, thanh khoản HOSE. Chốt sổ 08:45, chấm sau giờ đóng cửa.",
-    icon: Sprout,
-    href: PULSE_GAME_HREF,
-    tone: "bg-medal-gold/15 text-medal-gold",
-    preview: "pulse",
-    cta: "Gieo hạt",
-    meta: [{ icon: CalendarCheck, text: "Mỗi phiên một phiếu" }, { icon: Users, text: "Bảng xếp hạng tuần" }],
-    skill: "Đọc nhịp thị trường",
-  },
-  {
-    name: "Vòng Quay Khủng Hoảng",
-    tagline: "Market Cycle Survivor",
-    body: "Làm giám đốc quỹ 1 tỷ đồng qua 8 quý: đọc bản tin vĩ mô, chia vốn vào cổ phiếu, vàng, tiền mặt để sống sót qua cả chu kỳ.",
-    icon: RefreshCcw,
-    href: CYCLE_GAME_HREF,
-    tone: "bg-game-accent/15 text-game-accent",
-    preview: "cycle",
-    cta: "Bắt đầu chu kỳ",
-    meta: [{ icon: CalendarRange, text: "8 quý mỗi ván" }, { icon: Users, text: "Chơi một mình" }],
-    skill: "Phân bổ tài sản",
   },
   {
     name: "Thám tử Composite Man",
@@ -122,30 +65,73 @@ const GAMES: Game[] = [
   },
 ];
 
-export function GamesHub() {
-  const open = GAMES.filter((g) => g.href);
+export function GamesHub({ tab }: { tab: LobbyTab }) {
+  const more = GAMES.filter((g) => g.href);
   const soon = GAMES.filter((g) => !g.href);
-  return (
-    <div className="flex flex-col gap-6">
-      <p className="m-0 max-w-[720px] text-sm text-fg-2">
-        Luyện đọc thị trường bằng trò chơi ngắn: không dùng tiền thật, không khuyến nghị mua bán, chỉ rèn mắt nhìn cung cầu
-        và kỷ luật theo phương pháp Wyckoff.
-      </p>
-
-      <section aria-labelledby="games-open" className="flex flex-col gap-3">
-        <SectionTitle id="games-open" label="Chơi ngay" count={open.length} tone="text-pos" />
-        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2 xl:grid-cols-3">
-          {open.map((g) => <OpenCard key={g.name} game={g} />)}
+  const contest = (
+    <div className="grid gap-4 lg:grid-cols-12">
+      <section aria-labelledby="games-more" className="flex flex-col gap-3 lg:col-span-5">
+        <SectionTitle id="games-more" label="Thi đấu" count={more.length} tone="text-pos" />
+        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-2 lg:grid-cols-1">
+          {more.map((g) => <OpenCard key={g.name} game={g} />)}
         </ul>
       </section>
-
-      <section aria-labelledby="games-soon" className="flex flex-col gap-3">
-        <SectionTitle id="games-soon" label="Sắp ra mắt" count={soon.length} tone="text-soon" />
-        <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
-          {soon.map((g) => <SoonCard key={g.name} game={g} />)}
-        </ul>
-      </section>
+      <ContestGateway />
     </div>
+  );
+  const upcoming = (
+    <section aria-labelledby="games-soon" className="mt-4 flex flex-col gap-3 lg:mt-6 lg:border-t lg:border-dashed lg:border-line lg:pt-5">
+      <SectionTitle id="games-soon" label="Sắp ra mắt" count={soon.length} tone="text-soon" />
+      <ul className="m-0 grid list-none grid-cols-1 gap-3 p-0 md:grid-cols-3">
+        {soon.map((g) => <SoonCard key={g.name} game={g} />)}
+      </ul>
+    </section>
+  );
+  return <ArcadeLobby initialTab={tab} contest={contest} soon={upcoming} />;
+}
+
+// Lối vào khu Giải đấu (chỉ màn rộng): nói rõ tab Thi đấu dẫn sang trang /giai-dau, không chơi ngay trong Sảnh.
+const CONTEST_LINKS: { href: string; icon: LucideIcon; title: string; body: string }[] = [
+  { href: CONTESTS_HREF, icon: CalendarDays, title: "Giải tháng", body: "Đăng ký, xem bảng xếp hạng sau mỗi phiên và lịch lễ trao giải." },
+  { href: LEAGUES_HREF, icon: Users, title: "Giải nhóm của bạn", body: "Các giải nhóm đang tham gia, bảng tin và tổng kết sau khi giải đóng." },
+  { href: LEAGUE_NEW_HREF, icon: PlusCircle, title: "Tạo giải nhóm", body: "Tự đặt luật, gửi mã mời MML-… cho bạn bè." },
+  { href: `${CONTESTS_HREF}/the-le`, icon: ScrollText, title: "Thể lệ", body: "Cách tính hạng, điều kiện nhận giải." },
+];
+
+function ContestGateway() {
+  return (
+    <section aria-labelledby="games-gateway" className="hidden flex-col gap-4 rounded-2xl border border-line bg-surface p-5 lg:col-span-7 lg:flex">
+      <header className="flex flex-col gap-1">
+        <h2 id="games-gateway" className="m-0 inline-flex items-center gap-2 text-base font-bold text-fg">
+          <Trophy className="size-4 text-event" aria-hidden />Khu Giải đấu ở trang riêng
+        </h2>
+        <p className="m-0 text-sm text-fg-2">
+          Thi đấu không chơi trong Sảnh Gieo Hạt: các liên kết dưới đây mở trang <span className="font-mono text-fg">Giải đấu</span>.
+          Giải đấu dùng tài khoản Đầu tư giả lập riêng của từng giải, không dùng Hạt Mầm.
+        </p>
+      </header>
+      <ul className="m-0 grid list-none grid-cols-2 gap-2 p-0">
+        {CONTEST_LINKS.map((l) => {
+          const Icon = l.icon;
+          return (
+            <li key={l.href}>
+              <Link href={l.href} className="group flex h-full items-start gap-3 rounded-xl border border-line bg-raised px-3.5 py-3 transition-colors hover:border-pos-dim focus-visible:outline-2 focus-visible:outline-pos">
+                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-event-soft text-event"><Icon className="size-4" aria-hidden /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-center justify-between gap-2 text-[13px] font-semibold text-fg">
+                    {l.title}<ArrowUpRight className="size-4 shrink-0 text-muted transition-colors group-hover:text-pos" aria-hidden />
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-snug text-muted">{l.body}</span>
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <Link href={CONTESTS_HREF} className="mt-auto inline-flex h-10 w-fit items-center gap-1.5 rounded-lg bg-pos px-4 text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover focus-visible:outline-2 focus-visible:outline-pos">
+        Đi tới khu Giải đấu<ArrowUpRight className="size-4" aria-hidden />
+      </Link>
+    </section>
   );
 }
 

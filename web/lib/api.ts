@@ -5,6 +5,7 @@ import { ACCOUNT_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOKIE, TRIAL
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
+import type { ArcadeLobby, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
@@ -551,6 +552,36 @@ export function votePulse(picks: PulsePicks) {
 /** Chỉ máy phát triển (WYCKOFF_PULSE_DEV=1): giả lập đóng cửa phiên và trả thưởng. */
 export function simulatePulse() {
   return request<PulseSimulation>(`${base()}/api/games/pulse/simulate`, jsonBody("POST", {}));
+}
+
+/** Sảnh Gieo Hạt (#103): ví Hạt Mầm dùng chung của mục Trò chơi (lần đầu gọi thì tặng quà khởi nghiệp). */
+export function getSeedWallet(signal?: AbortSignal) {
+  return request<SeedWallet>(`${base()}/api/games/wallet`, { cache: "no-store", signal });
+}
+
+/** Sảnh Gieo Hạt: ví, nhiệm vụ hôm nay, thành tích từng trò, cửa hàng, Bảng Vàng tuần. */
+export function getArcadeLobby(signal?: AbortSignal) {
+  return request<ArcadeLobby>(`${base()}/api/games/lobby`, { cache: "no-store", signal });
+}
+
+/** Kết quả một ván của trò chạy ở trình duyệt; server kẹp Hạt Mầm theo trần mỗi ván và mỗi ngày. */
+export function reportGamePlay(play: { game: string; ref: string; score: number | null; won: boolean; seeds: number; detail: Record<string, unknown> }) {
+  return request<PlayResult>(`${base()}/api/games/plays`, jsonBody("POST", play));
+}
+
+/** Nhận thưởng nhiệm vụ hôm nay (409 khi chưa làm hoặc đã nhận). */
+export function claimQuest(id: string) {
+  return request<{ seeds: number; wallet: SeedWallet }>(`${base()}/api/games/quests/${enc(id)}/claim`, jsonBody("POST", {}));
+}
+
+/** Đổi Hạt Mầm lấy vật phẩm trong trò chơi. */
+export function buyStoreItem(item: string) {
+  return request<{ item: string; wallet: SeedWallet }>(`${base()}/api/games/store/buy`, jsonBody("POST", { item, confirm: true }));
+}
+
+/** Dùng một kính lúp đã đổi ở Thám Tử Báo Cáo Tài Chính (409 khi hết). */
+export function consumeMagnifier() {
+  return request<{ magnifier: number }>(`${base()}/api/games/items/magnifier/use`, jsonBody("POST", {}));
 }
 
 /** Vòng Quay Khủng Hoảng (#103): sảnh, Hạt Mầm, lượt thưởng còn trong ngày, ván đang dở. */
