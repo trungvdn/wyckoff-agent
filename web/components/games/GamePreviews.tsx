@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -243,6 +243,41 @@ function Cycle() {
   );
 }
 
+/** Cân Định Giá: chiếc cân nghiêng về đĩa Giá trị, hai dòng P/E và ROE so với ngành, ba nút Rẻ / Hợp lý / Đắt. */
+function Valuation() {
+  const bars = [{ y: 30, label: "P/E", me: 46, avg: 90 }, { y: 62, label: "ROE", me: 104, avg: 70 }];
+  const btns = [{ x: 14, cls: "fill-verdict-cheap", t: "Rẻ" }, { x: 72, cls: "fill-verdict-fair", t: "Hợp lý" }, { x: 130, cls: "fill-verdict-rich", t: "Đắt" }];
+  return (
+    <Frame label="Chiếc cân định giá nghiêng về phía giá trị, chỉ số so với ngành và ba nút kết luận">
+      {bars.map((b) => (
+        <g key={b.label}>
+          <text x={14} y={b.y + 7} className="fill-fg-2 text-[10px] font-semibold">{b.label}</text>
+          <rect x={44} y={b.y} width={b.me} height={7} rx={3.5} className="fill-verdict-cheap" />
+          <rect x={44} y={b.y + 10} width={b.avg} height={4} rx={2} className="fill-muted/60" />
+        </g>
+      ))}
+      {btns.map((b) => (
+        <g key={b.t}>
+          <rect x={b.x} y={98} width={52} height={24} rx={6} className={b.cls} />
+          <text x={b.x + 26} y={114} textAnchor="middle" className="fill-on-verdict text-[10px] font-bold">{b.t}</text>
+        </g>
+      ))}
+      <path d="M222 132 Q244 124 266 132 Z" className="fill-raised stroke-line-strong" />
+      <rect x={241} y={30} width={6} height={100} rx={2} className="fill-line-strong" />
+      <line x1={191} x2={297} y1={39} y2={21} className="stroke-fg-2" strokeWidth={4} strokeLinecap="round" />
+      <g transform="translate(191 39)">
+        <line x1={0} y1={0} x2={-18} y2={34} className="stroke-muted" /><line x1={0} y1={0} x2={18} y2={34} className="stroke-muted" />
+        <path d="M-24 34 Q0 52 24 34 Z" className="fill-verdict-cheap stroke-line-strong" />
+      </g>
+      <g transform="translate(297 21)">
+        <line x1={0} y1={0} x2={-18} y2={34} className="stroke-muted" /><line x1={0} y1={0} x2={18} y2={34} className="stroke-muted" />
+        <path d="M-24 34 Q0 52 24 34 Z" className="fill-raised stroke-line-strong" />
+      </g>
+      <circle cx={244} cy={30} r={6} className="fill-medal-gold" />
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
@@ -251,6 +286,7 @@ export function GamePreview({ kind }: { kind: PreviewKind }) {
     case "pulse": return <Pulse />;
     case "redflag": return <RedFlag />;
     case "cycle": return <Cycle />;
+    case "valuation": return <Valuation />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

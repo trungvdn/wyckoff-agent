@@ -8,7 +8,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
 
-## Chín trò chơi
+## Mười trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
@@ -18,11 +18,12 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 7 | Đấu Trường Nến Mù | Đấu 1v1 với bot trên biểu đồ ẩn danh, 60 nến chạy mỗi giây một nến, [mục dưới](#đấu-trường-nến-mù) | Đang mở, `/tro-choi/dau-truong-nen-mu` |
 | 8 | Dự Đoán Phiên Mai | Daily Market Pulse: phiếu 3 câu mỗi phiên (VN-Index, nhóm ngành hút tiền, thanh khoản HOSE), chốt sổ 08:45, chấm sau 15:15, [mục dưới](#dự-đoán-phiên-mai) | Đang mở, `/tro-choi/du-doan-phien-mai` |
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, phân bổ 4 lớp tài sản theo bản tin vĩ mô, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
+| 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: đọc P/E, P/B, tăng trưởng lợi nhuận, ROE so với ngành của doanh nghiệp hư cấu, chốt Rẻ / Hợp lý / Đắt trong 60 giây, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -382,6 +383,46 @@ Cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính, màu nhận diện `ga
 | `web/app/tro-choi/vong-quay-khung-hoang/page.tsx` | Route |
 | `tests/test_cycle_game.py` | Thứ tự pha, ba sự kiện đề bài, tính quý bằng đồng, Max Drawdown, danh hiệu, tỷ trọng sai, nhận xét, cả ván, thưởng tối đa 3 ván mỗi ngày, quý gửi lại, ván người khác, API |
 
+## Cân Định Giá: Đắt Hay Rẻ?
+
+Valuation Scale, thẻ thứ 6 ở lưới Sảnh Gieo Hạt. Người dùng giao ngày 06/12/2026 (đề bài chi tiết: 5 tình huống, giao diện, lưới 3 x 2), nhánh `feat/103-sanh-gieo-hat`. Rèn đọc chỉ số định giá của khóa Phân tích cơ bản chương 5 (P/E, P/B, ROE, PEG). Chạy hết ở trình duyệt; chỉ gửi kết quả lượt lên ví chung. Luồng: **sảnh chờ → 5 doanh nghiệp → tổng kết**. Đường dẫn `/tro-choi/can-dinh-gia`, mục con trong menu Trò chơi.
+
+**Tình huống** (`web/lib/games/valuationCases.ts`): 8 doanh nghiệp **hư cấu**, ẩn tên mã (`companyAlias`, ví dụ "Mã ẩn #A17 · Cỗ máy thép cũ"), mỗi tình huống có `industry`, một câu bối cảnh `teaser`, `metrics` (P/E, P/B, tăng trưởng EPS %/năm, ROE %, mỗi chỉ số kèm trung bình ngành), 3 dấu hiệu từ báo cáo `signals` (nợ vay, dòng tiền, cổ tức, lãi bất thường), `correctVerdict` (`UNDERVALUED` / `FAIR` / `OVERVALUED`), nhãn đáp án `verdictLabel`, lời Cố vấn Mamola `mentorExplanation` và bài khóa Cơ bản để đọc lại. 5 tình huống gốc theo đề bài:
+
+| Tình huống | P/E (ngành) | Điểm chốt | Đáp án |
+|---|---|---|---|
+| Bẫy giá trị, thép | 6,5x (14x) | Doanh thu, lợi nhuận giảm 3 năm, nợ vay 2,1 lần vốn chủ | Đắt |
+| GARP, phần mềm | 15x (15x) | Lợi nhuận +35%/năm, ROE 24%, PEG 0,43 | Rẻ |
+| Bong bóng, năng lượng | 45x (16x) | P/B 5,2x, ROE 8%, dòng tiền kinh doanh âm | Đắt |
+| Chu kỳ ở đáy, vận tải biển | 40x (12x) | Cả ngành lãi giảm ở đáy chu kỳ giá cước nên P/E vọt; P/B 0,8x, nợ 0,3 lần, giá cước quý gần nhất +20% | Rẻ |
+| Cân bằng, cấp nước | 13,5x (13x) | +12%/năm, ROE 16%, cổ tức tiền mặt đều | Hợp lý |
+
+Thêm 3 biến thể để các lượt không lặp y hệt: ngân hàng P/B dưới 1 mà ROE cao hơn ngành (Rẻ), P/E thấp giả tạo vì lãi bán công ty con (Đắt, có thêm `core`: P/E 17x và lợi nhuận −15%/năm trên lãi cốt lõi), hàng tiêu dùng P/B cao đi kèm ROE cao (Hợp lý). Rà soát 06/12/2026: số liệu, dấu hiệu, đáp án và lời cố vấn của từng tình huống khớp nhau; dấu hiệu "doanh thu giảm 3 năm" thuộc A17 (thép), không thuộc D21 (vận tải biển). Mỗi lượt lấy 5 tình huống, ưu tiên chưa gặp (`mamola.valuation.seen`).
+
+**Luật** (`web/lib/games/valuation.ts`): 60 giây mỗi câu (người dùng đổi từ 15 giây ngày 06/12/2026), đúng +10 Hạt Mầm, sai hoặc hết giờ +0, xong lượt thưởng thêm +10 (`COMPLETION_BONUS`); lượt tối đa 60. Một câu chỉ chấm một lần (`answeredRef`), bấm trùng lúc hết giờ không ghi hai kết quả. Phím 1 Rẻ, 2 Hợp lý, 3 Đắt, P tạm dừng (Esc tiếp tục), rời tab tự tạm dừng và che số liệu. Danh hiệu theo số câu đúng: 0–2 Người mua theo P/E, 3–4 Nhà phân tích giá trị, 5 Bậc thầy định giá. Kỷ lục ở `mamola.valuation.best`. Chơi lại bộ đã biết đáp án không cộng Hạt Mầm.
+
+**PEG** trong bảng giải thích do `pegText` tính từ `metrics` của chính tình huống (P/E ÷ tăng trưởng EPS), không gõ tay: dưới 0,5 món hời tăng trưởng, dưới 1 hấp dẫn, quanh 1 hợp lý, trên 1,5 bắt đầu đắt, trên 2 kỳ vọng quá cao; tăng trưởng không dương thì ghi PEG không tính được và riêng P/E không đủ kết luận (lời trung tính, đúng cho cả D21 đáp án Rẻ). Tình huống có `core` (lãi một lần) thì ghi PEG trên số báo cáo là ảo rồi tính lại trên lãi cốt lõi.
+
+**Giao diện** (`web/components/games/valuation/`), cùng bố cục Thám Tử Báo Cáo Tài Chính, màu nhận diện `verdict-fair`:
+
+- **Thanh trạng thái** (`ValuationHud`): tên trò, Doanh nghiệp N/5 (từ `lg` kèm số câu đúng, dải tiến độ gọn hơn), số dư **Ví Hạt Mầm** chung (`useSeedWallet`), Hạt Mầm của lượt này, đồng hồ vòng 60 giây (đỏ ở 10 giây cuối), nút tạm dừng, dải tiến độ 5 doanh nghiệp. Điện thoại có đồng hồ nhỏ nổi ở góc trái dưới.
+- **Thẻ doanh nghiệp** (`CompanyCard`, 7/12 cột từ `lg`, vừa một màn hình 1280 x 800): tên ẩn danh, ngành, bối cảnh; hàng trên là **chiếc cân 2 đĩa** thu gọn (`ValuationScale compact`, khoảng 65%) cạnh khung dấu hiệu từ báo cáo. Cân SVG: đĩa trái "Giá trị", đĩa phải "Thị giá" (phải trả); rê chuột hay focus nút thì cân nghiêng thử (Rẻ nghiêng trái, Hợp lý cân bằng, Đắt nghiêng phải); chốt xong cân chuyển trong 500ms về **đáp án đúng** (không theo lựa chọn) kèm nhãn "Đáp án"; chưa chọn thì đung đưa nhẹ (tắt khi giảm chuyển động). **Thẻ KPI 2 x 2** (`MetricsBoard`, `grid-cols-2`): mỗi thẻ có tên và gợi ý (P/E • Hệ số giá/lãi, P/B • Giá/Giá trị sổ sách, Tăng trưởng EPS, ROE • Hiệu quả sinh lời), số của doanh nghiệp cỡ lớn cạnh "Ngành: …", thanh đối chiếu có vạch ngành ở giữa và chấm doanh nghiệp (`benchPos`: P/E, P/B theo tỷ lệ log, gấp 4 lần chạm mép; chỉ số % theo chênh điểm, 30 điểm chạm mép), nhãn `badgeOf` ("Dưới giá trị sổ sách", "Lợi nhuận sụt giảm", "Cao gấp 3,3x ngành", "Thấp hơn ngành 54%", "Nhanh hơn ngành 23 điểm %", "Ngang ngành" khi lệch dưới 10%, hoặc dưới 2 điểm % với chỉ số %). Màu theo hướng từng chỉ số kéo định giá: xanh ngọc về phía rẻ (P/E, P/B thấp hơn; tăng trưởng, ROE cao hơn), đỏ về phía đắt, xanh dương ngang ngành; đây là gợi ý từng chỉ số, không phải đáp án (bẫy giá trị có P/E xanh nhưng tăng trưởng đỏ). Dấu hiệu từ báo cáo hiện trung tính.
+- **3 nút chốt** (`VerdictButtons`, 5/12 cột): RẺ — MÓN HỜI (`verdict-cheap` #10B981), HỢP LÝ — TÍCH SẢN (`verdict-fair` #38BDF8), ĐẮT — BONG BÓNG (`verdict-rich` #EF4444), chữ `on-verdict`; token ở `app/globals.css`, giao diện Sáng dùng sắc đậm hơn. Điện thoại (dưới `lg`): thẻ doanh nghiệp dài nên thêm thanh 3 nút gọn dính đáy màn (`VerdictDock`, chỉ dựng ở màn hẹp, `data-floating-bottom` đẩy nút Lắng Nghe lên trên), đồng hồ nhỏ nổi ngay trên thanh.
+- **Bảng giải thích** (`VerdictPanel`, thay chỗ 3 nút): Cân chuẩn / Lệch cân / Hết giờ, +10 Hạt Mầm, bạn chốt gì, đáp án, dòng PEG, lời Cố vấn Mamola cạnh linh vật, link bài đọc lại, nút **Câu tiếp theo** (Enter).
+- **Tổng kết** (`ValuationSummary`): danh hiệu, số câu đúng, Hạt Mầm đếm dần, dòng cách tính "20 Hạt Mầm (2 câu đúng) + 10 Hạt Mầm (Thưởng hoàn thành) = 30" (chơi lại bộ đã biết đáp án ghi không cộng Hạt Mầm), kỷ lục, danh sách doanh nghiệp kèm bạn chốt và đáp án, dòng xác nhận ví (`SeedReceipt`), pháo giấy khi đúng từ 4 câu hoặc lập kỷ lục; nút Bộ doanh nghiệp mới, Chơi lại bộ này, Trò chơi khác.
+
+Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game = "valuation"`, `PLAY_MAX` 60, `DAILY_PLAYS` 10). Màn chơi ghi rõ doanh nghiệp hư cấu, không phải doanh nghiệp thật, không khuyến nghị mua bán.
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `web/lib/games/valuationCases.ts` | 8 tình huống, kiểu `ValuationCase`, `Verdict`, 60 giây mỗi câu |
+| `web/lib/games/valuation.ts` | Chọn bộ, kết luận và màu, so sánh với ngành (`compareOf`, `leanOf`, `benchPos`, `badgeOf`), `pegText`, thưởng hoàn thành, danh hiệu, kỷ lục |
+| `web/components/games/valuation/ValuationGame.tsx` | Điều phối: sảnh, câu, đồng hồ, tạm dừng, phím tắt, gửi kết quả lên ví |
+| `web/components/games/valuation/ValuationLobby.tsx`, `ValuationHud.tsx`, `CompanyCard.tsx`, `ValuationScale.tsx`, `MetricsBoard.tsx`, `VerdictButtons.tsx`, `VerdictPanel.tsx`, `ValuationSummary.tsx` | Sảnh chờ, thanh trạng thái, thẻ doanh nghiệp, chiếc cân, bảng chỉ số, 3 nút, bảng giải thích, tổng kết |
+| `web/app/tro-choi/can-dinh-gia/page.tsx` | Trang |
+
 ## Sảnh Gieo Hạt
 
 Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
@@ -391,16 +432,16 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 - Sổ `game_seeds` (chỉ thêm dòng) là nguồn duy nhất. **Số dư** = tổng mọi dòng; **tổng tích lũy** = tổng các dòng dương (đổi quà không làm tụt cấp). Người chơi mới nhận **50 Hạt Mầm** một lần (`ref = 'welcome'`) ở lần đầu đọc ví.
 - **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 100 Mầm Xanh Tập Sự, 300 Cây Non Vững Vàng, 700 Thợ Săn Sóng Wyckoff, 1.500 Cổ Thụ Phố Wall (Composite Man).
 - **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
-- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
 - Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
 
 ### Bố cục
 
-Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh gieo hạt** (hồ sơ, nhiệm vụ), **Trò chơi** (lưới 5 trò chơi, Sắp ra mắt), **Bảng xếp hạng** (Bảng Vàng), **Thi đấu**, **Đổi quà** (cửa hàng). Tab ghi vào `?muc=` (`sanh` bỏ trống, `tro-choi`, `bang-xep-hang`, `thi-dau`, `doi-qua`; `web/components/games/arcade/tabs.ts`) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API. Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối; nút chuyển tab trong panel (Chọn trò chơi, Nhận ở Sảnh) đưa focus về nút tab mới.
+Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh gieo hạt** (hồ sơ, nhiệm vụ), **Trò chơi** (lưới 6 trò chơi, Sắp ra mắt), **Bảng xếp hạng** (Bảng Vàng), **Thi đấu**, **Đổi quà** (cửa hàng). Tab ghi vào `?muc=` (`sanh` bỏ trống, `tro-choi`, `bang-xep-hang`, `thi-dau`, `doi-qua`; `web/components/games/arcade/tabs.ts`) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API. Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối; nút chuyển tab trong panel (Chọn trò chơi, Nhận ở Sảnh) đưa focus về nút tab mới.
 
 - **Hồ sơ nông trại** (`ProfileCard`, tab Sảnh, 7/12 cột): cây theo cấp, danh hiệu, chuỗi ngày chơi, số dư ví (màu `pos`), tổng tích lũy, thanh tiến độ "Còn thiếu X Hạt Mầm nữa để thăng hạng lên …", thang 5 cấp.
 - **Nhiệm vụ Gieo Hạt hôm nay** (`QuestsCard`, tab Sảnh, 5/12 cột, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15. Server xét đã làm trong ngày; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), chưa làm có link Làm ngay.
-- **Lưới 5 trò chơi** (`GameShowcase`): Dự Đoán Phiên Mai (badge Đang mở phiên / Đã gieo phiếu / Chờ mở phiếu và đồng hồ tới giờ chốt sổ hoặc giờ mở), Bắt Nhịp Sóng, Thám Tử, Đấu Trường Nến Mù 1v1, Vòng Quay. Mỗi thẻ có tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục cá nhân từ `stats` của server, nút Chơi Ngay; rê chuột viền sáng màu `pos`. Từ màn `lg` tiêu đề lưới là "Đang mở" (cùng kiểu mục Sắp ra mắt), mỗi thẻ có badge Đang mở (Dự Đoán Phiên Mai giữ badge phiên) và số thứ tự 1–5.
+- **Lưới 6 trò chơi** (`GameShowcase`, `grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5`: từ `lg` là 3 cột x 2 hàng, thẻ bằng nhau, người dùng yêu cầu 06/12/2026): Dự Đoán Phiên Mai (badge Đang mở phiên / Đã gieo phiếu / Chờ mở phiếu và đồng hồ tới giờ chốt sổ hoặc giờ mở), Bắt Nhịp Sóng, Thám Tử, Đấu Trường Nến Mù 1v1, Vòng Quay, Cân Định Giá (tag Định giá P/E & ROE, 5 phút). Mỗi thẻ có tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục cá nhân từ `stats` của server, nút Chơi Ngay; rê chuột viền sáng màu `pos`. Từ màn `lg` tiêu đề lưới là "Đang mở" (cùng kiểu mục Sắp ra mắt), mỗi thẻ có badge Đang mở (Dự Đoán Phiên Mai giữ badge phiên) và số thứ tự 1–6.
 - **Đổi quà Hạt Mầm** (`SeedStore`, tab Đổi quà, 2 cột vật phẩm từ màn `lg`, `STORE`, bảng `game_items`): Gói 5 Kính Lúp Thám Tử (15), Huy Hiệu "Nhà Tạo Lập" (120, một lần, hiện cạnh biệt danh ở bảng giải nhóm qua `LeagueStore.founders`). Vé Tạo Giải Đấu VIP (50) và Bộ Case Study Wyckoff Chuyên Sâu (200) hiện "Sắp có". Bấm Đổi lần đầu hỏi lại, lần hai gửi `{confirm: true}`; đổi ghi dòng âm vào `game_seeds`. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền (docs/journey.md).
 - **Bảng Vàng Gieo Hạt tuần này** (`WeeklyBoard`, tab Bảng xếp hạng): top 5 Hạt Mầm nhận từ thứ Hai, không tính quà khởi nghiệp và đổi quà; biệt danh mục Giải đấu (chưa có thì "Nhà đầu tư"), cấp, chuỗi ngày chơi; dòng của mình tô `pos`. Từ màn `lg`: Bảng Vàng 7/12 cột kèm ô "Còn trống" tới hạng 5, bên phải thẻ **Vị trí của bạn** (`BoardStanding`, 5/12 cột): hạng của mình nếu có trong top 5 và số Hạt Mầm cần để vượt hạng trên (hạng 1 thì hơn hạng 2 bao nhiêu), chưa có tên thì số chỗ trống hoặc Hạt Mầm của hạng 5 (API chỉ trả top 5 nên không đoán hạng thật), cấp, chuỗi ngày, nhiệm vụ hôm nay và nút sang tab Trò chơi, ngày bảng mới (thứ Hai tuần sau). Màn hẹp chỉ có Bảng Vàng.
 - Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu. Ba trò Sắp ra mắt nằm cuối tab Trò chơi, từ `lg` tách bằng đường kẻ đứt.

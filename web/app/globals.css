@@ -218,6 +218,17 @@
   /* Trò chơi Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): mỗi hiệu ứng chạy một lần, không lặp; giảm
      chuyển động thì quy tắc prefers-reduced-motion cuối file tắt hết */
   --color-game-accent: #60A5FA;   /* trò chơi: màu phụ xanh điện (vạch tiến độ, nhãn hướng dẫn) */
+  /* Cân Định Giá (#103, components/games/valuation/): ba kết luận Rẻ / Hợp lý / Đắt, nút, đĩa cân, thanh so ngành */
+  --color-verdict-cheap: #10B981;
+  --color-verdict-fair: #38BDF8;
+  --color-verdict-rich: #EF4444;
+  --color-on-verdict: #04121C;     /* chữ trên nút kết luận */
+  /* Cân Định Giá: cân đung đưa nhẹ khi chưa chốt kết luận */
+  --animate-scale-sway: scale-sway 2.8s ease-in-out infinite;
+  @keyframes scale-sway {
+    0%, 100% { transform: rotate(-2deg); }
+    50% { transform: rotate(2deg); }
+  }
   --animate-game-pop: game-pop 360ms cubic-bezier(0.2, 0.9, 0.3, 1.25) both;
   @keyframes game-pop {
     from { opacity: 0; transform: scale(0.8); }
@@ -310,6 +321,10 @@
     --color-faint: #63717D;
     --color-pos: #0E7F74;
     --color-pos-hover: #0A5F57;
+    --color-verdict-cheap: #047857;
+    --color-verdict-fair: #0369A1;
+    --color-verdict-rich: #B91C1C;
+    --color-on-verdict: #FFFFFF;
     --color-pos-dim: #8CCFC6;
     --color-on-pos: #FFFFFF;
     --color-on-neg: #FFFFFF;

@@ -46,6 +46,16 @@ def test_vi_qua_khoi_nghiep_va_luot_choi(db):
         s.report("an", "cycle", "x", score=1, won=False, seeds=1, detail={})
 
 
+def test_can_dinh_gia_cong_vao_vi_chung(db):
+    now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    r = s.report("an", "valuation", "c1", score=40, won=True, seeds=999, detail={"correct": 4})
+    assert r["seeds"] == ar.PLAY_MAX["valuation"] == 60 and r["wallet"]["balance"] == 110
+    with db.connect() as c:
+        st = s.stats(c, "an")["valuation"]
+    assert st["plays"] == 1 and st["best"] == 40.0 and st["wins"] == 1
+
+
 def test_tran_van_co_thuong_moi_ngay(db):
     now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
