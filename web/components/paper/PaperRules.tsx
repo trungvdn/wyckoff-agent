@@ -58,7 +58,7 @@ export function PaperRules({ symbol, version = 0, onChanged, open, onOpenChange 
     setBusy(id);
     setError(null);
     try {
-      await deletePaperRule(id);
+      await deletePaperRule(id, account);
       changed();
     } catch (err) {
       setError(errMessage(err, "Không xóa được quy tắc.").message);

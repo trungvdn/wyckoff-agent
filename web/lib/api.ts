@@ -10,7 +10,7 @@ import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -1063,8 +1063,18 @@ export function addPaperRule(symbol: string, kind: string, value: number | null,
   return request<unknown>(withPaperAccount(`${base()}/api/paper/rules`, account), jsonBody("POST", { symbol, kind, value, side, ...options }));
 }
 
-export function deletePaperRule(id: number) {
-  return request<unknown>(`${base()}/api/paper/rules/${id}`, { method: "DELETE" });
+/** Sửa thông số một quy tắc của tài khoản đang chọn (mã giữ nguyên); server kiểm tra quyền sở hữu. */
+export function updatePaperRule(id: number, symbol: string, kind: string, value: number | null, side: RuleItem["side"], options: RuleOptions = NO_RULE_OPTIONS, account?: string | null) {
+  return request<unknown>(withPaperAccount(`${base()}/api/paper/rules/${id}`, account), jsonBody("PUT", { symbol, kind, value, side, ...options }));
+}
+
+export function deletePaperRule(id: number, account?: string | null) {
+  return request<unknown>(withPaperAccount(`${base()}/api/paper/rules/${id}`, account), { method: "DELETE" });
+}
+
+/** Tab Quy tắc bán: mọi mã đang giữ của tài khoản đang chọn kèm trạng thái quy tắc. */
+export function getPaperRulesOverview(signal?: AbortSignal, account?: string | null) {
+  return request<PaperRulesOverview>(withPaperAccount(`${base()}/api/paper/rules`, account), { cache: "no-store", signal });
 }
 
 /** Tải CSV (#66): link thường, trình duyệt gửi cookie phiên qua rewrite `/api/*`. */

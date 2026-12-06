@@ -76,7 +76,7 @@ export function ruleThresholdText(r: RuleItem, price: (x: number) => string = fm
   if (r.threshold == null) return "—";
   if (r.now_type === "sessions") return `${fmtInt(r.threshold)} phiên`;
   if (r.now_type === "ratio") return `${fmtRatio(r.threshold)} lần`;
-  return price(r.threshold);
+  return price(r.trigger ?? r.threshold);
 }
 
 export function nearDetail(r: RuleItem): string {

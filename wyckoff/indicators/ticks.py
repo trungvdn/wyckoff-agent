@@ -27,3 +27,39 @@ def tick_size(price: float, exchange: str = "HOSE") -> float:
         if price >= start:
             step = step_k
     return step
+
+
+def round_to_tick(price: float, exchange: str = "HOSE", mode: str = "down") -> float:
+    """Giá hợp lệ theo bước giá của sàn gần `price` (nghìn đồng), tính trên đồng nguyên để không lệch số thực.
+    `up`: nhỏ nhất >= price; `down`: lớn nhất <= price; `below`: lớn nhất < price (giá đúng lưới thì lùi một bước của
+    bậc dưới). Bước giá theo bậc chứa chính mức đó (`tick_bands`).
+
+    >>> round_to_tick(51.16, "HOSE", "up"), round_to_tick(51.16, "HOSE", "down"), round_to_tick(51.1, "HOSE", "below")
+    (51.2, 51.1, 51.0)
+    >>> round_to_tick(49.97, "HOSE", "up"), round_to_tick(10.0, "HOSE", "below"), round_to_tick(9.996, "HOSE", "down")
+    (50.0, 9.99, 9.99)
+    >>> round_to_tick(20.04, "HNX", "up"), round_to_tick(20.04, "HNX", "down")
+    (20.1, 20.0)
+    """
+    if mode not in ("up", "down", "below"):
+        raise ValueError(f"Chiều làm tròn không hợp lệ: {mode}")
+    bands = [(round(a * 1000), round(b * 1000)) for a, b in tick_bands(exchange)]
+    v = round(price * 1000, 3)            # đồng; bỏ phần lẻ số thực như 51160.000000000004
+
+    def step_at(x: float) -> int:
+        return [b for a, b in bands if x >= a][-1] if x >= bands[0][0] else bands[0][1]
+
+    def floor_grid(x: float) -> int:     # lớn nhất <= x; mốc bậc là bội số của bước bậc dưới nên luôn nằm trên lưới
+        s = step_at(x)
+        return int((x + 1e-6) // s) * s
+
+    if mode == "up":
+        s = step_at(v)
+        out = -int(-(v - 1e-6) // s) * s  # trần; không vượt mốc bậc kế (mốc là bội số của bước bậc này)
+    elif mode == "down":
+        out = floor_grid(v)
+    else:
+        out = floor_grid(v)
+        if abs(out - v) < 1e-6:
+            out = floor_grid(v - 1)
+    return round(out / 1000, 2)

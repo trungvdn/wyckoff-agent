@@ -14,6 +14,7 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from wyckoff import telemetry
+from wyckoff.dnse_trading import to_vnd
 from wyckoff.export_csv import paper_fills_csv, paper_orders_csv
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
@@ -30,7 +31,7 @@ from wyckoff.paper.rules import price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
 from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, FillRow, ModifyError, Order, OrderNotFound,
                                  OrderRejected, PaperStore)
-from wyckoff.portfolio import Rule
+from wyckoff.portfolio import NEAR_RULE_PCT, Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
 CheckRule = Callable[[str, "float | None", float, int, int], "float | None"]   # kiểm tra, chuẩn hóa giá trị quy tắc
@@ -299,7 +300,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             rows = rule_bars(sym, pos.opened) if pos and pos.opened else []
         except Exception:  # noqa: BLE001 - mã mất dữ liệu: không chặn cả trang
             rows = []
-        return rule_rows(pos, rules, rows, catalog(), sma_periods)
+        return rule_rows(pos, rules, rows, catalog(), sma_periods, exchange_of(sym))
 
     def last_close(sym: str) -> float | None:
         try:
@@ -388,7 +389,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             mine_rules = [x for x in rules if x.symbol == row["symbol"]]
             state = rule_state(row["symbol"], bal, mine_rules) if row["quantity"] else None
             # Quy tắc đang đạt hoặc gần đạt (tooltip của nhãn Chốt lãi / Chốt lỗ): tên và ngưỡng, không có giá vốn
-            hits = [{k: r.get(k) for k in ("side", "label", "met", "near", "threshold", "threshold_text", "now_type")}
+            hits = [{k: r.get(k) for k in ("side", "label", "met", "near", "threshold", "trigger", "threshold_text", "now_type")}
                     for r in (state["rules"] if state else []) if r.get("met") or r.get("near")]
             row.update(rule_count=len(mine_rules), exit=state["exit"] if state else NO_EXIT, exit_rules=hits)
         contest = next((a for a in accounts() if a["code"] == account), None) if account else None
@@ -649,9 +650,40 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         day = pos.opened if pos and pos.quantity and pos.opened else now.date().isoformat()
         try:
             bars = rule_bars(sym, day)
-            return preview_row(pos, rule, bars, catalog(), sma_periods)
+            return preview_row(pos, rule, bars, catalog(), sma_periods, exchange_of(sym))
         except Exception as exc:  # noqa: BLE001 - mã mất dữ liệu: báo trong hộp, không chặn lưu
             raise HTTPException(422, "Chưa có dữ liệu giá của mã này để xem trước.") from exc
+
+    @r.get("/api/paper/rules")
+    def paper_rules_overview(account: str | None = None) -> dict[str, Any]:
+        """Tab Quy tắc bán: mọi mã đang giữ của tài khoản đang chọn, mỗi mã có vị thế (khối lượng, giá vốn, giá đóng cửa
+        gần nhất, lãi lỗ tạm tính) và trạng thái quy tắc như `/api/paper/rules/{mã}`. Mã có quy tắc đặt trước mà chưa
+        giữ ở `pending`. Dữ liệu riêng của chính người dùng; không gửi đi đâu khác."""
+        mine, now = my_store(account), clock()
+        try:
+            st = mine.state(now)
+            rules = mine.rules(now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        bal = st.balance
+        by_symbol: dict[str, list[Rule]] = {}
+        for x in rules:
+            by_symbol.setdefault(x.symbol, []).append(x)
+        positions = []
+        for sym, pos in sorted(bal.positions.items()):
+            if pos.quantity <= 0:
+                continue
+            state = rule_state(sym, bal, by_symbol.get(sym, []))
+            close = last_close(sym)
+            pnl = to_vnd(close) * pos.quantity - pos.cost_vnd if close is not None else None
+            positions.append({"symbol": sym, "quantity": pos.quantity, "available": pos.available,
+                              "avg_cost": pos.avg_cost_k, "close": close, "opened": pos.opened, "pnl_vnd": pnl,
+                              "pnl_pct": ratio_pct(pnl, pos.cost_vnd) if pnl is not None else None, **state})
+        held = {p["symbol"] for p in positions}
+        pending = [{"symbol": sym, **rule_state(sym, bal, mine_rules)}
+                   for sym, mine_rules in sorted(by_symbol.items()) if sym not in held]
+        return {"positions": positions, "pending": pending, "max": MAX_RULES, "near_pct": NEAR_RULE_PCT,
+                "closed": st.account.closed_at is not None, "catalog": price_catalog(catalog())}
 
     @r.get("/api/paper/rules/{symbol}")
     def paper_rules(symbol: str, account: str | None = None) -> dict[str, Any]:
@@ -663,14 +695,16 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             raise closed(exc) from None
         return {"symbol": sym, **state, "max": MAX_RULES, "catalog": price_catalog(catalog())}
 
-    @r.post("/api/paper/rules", status_code=201)
-    def paper_add_rule(body: PaperRuleBody, account: str | None = None) -> dict[str, Any]:
-        sym = clean_symbol(body.symbol)
+    def rule_of(body: PaperRuleBody, sym: str) -> Rule:
         if body.kind not in PRICE_KINDS:
             raise HTTPException(422, "Loại quy tắc này chưa dùng được ở Đầu tư giả lập (cần dữ liệu cấu trúc hoặc chỉ số).")
         value = check_rule(body.kind, body.value, body.vol_min, body.min_sessions, body.period)
-        rule = Rule(0, sym, body.kind, value, rule_side(body.kind, body.side), False, body.vol_min, body.min_sessions,
+        return Rule(0, sym, body.kind, value, rule_side(body.kind, body.side), False, body.vol_min, body.min_sessions,
                     body.period)
+
+    @r.post("/api/paper/rules", status_code=201)
+    def paper_add_rule(body: PaperRuleBody, account: str | None = None) -> dict[str, Any]:
+        rule = rule_of(body, clean_symbol(body.symbol))
         try:
             return asdict(my_store(account).add_rule(rule, clock()))
         except AccountClosed as exc:
@@ -678,9 +712,35 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except ValueError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    @r.put("/api/paper/rules/{rule_id}")
+    def paper_update_rule(rule_id: int, body: PaperRuleBody, account: str | None = None) -> dict[str, Any]:
+        """Sửa thông số một quy tắc của tài khoản đang chọn; mã không đổi (khác mã của quy tắc thì 422). Quy tắc của
+        người khác hay tài khoản khác: 404; tài khoản giải đã đóng: 409."""
+        rule = rule_of(body, clean_symbol(body.symbol))
+        try:
+            mine = my_store(account)
+            now = clock()
+            current = next((x for x in mine.rules(now) if x.id == rule_id), None)
+            if current is None:
+                raise HTTPException(404, "Không có quy tắc này.")
+            if current.symbol != rule.symbol:
+                raise HTTPException(422, "Không đổi được mã của quy tắc; xóa rồi thêm quy tắc cho mã khác.")
+            out = mine.update_rule(rule_id, rule, now)
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+        if out is None:
+            raise HTTPException(404, "Không có quy tắc này.")
+        return asdict(out)
+
     @r.delete("/api/paper/rules/{rule_id}", status_code=204)
-    def paper_delete_rule(rule_id: int) -> None:
-        if not my_store(None).delete_rule(rule_id):   # quy tắc tìm theo id và người dùng
+    def paper_delete_rule(rule_id: int, account: str | None = None) -> None:
+        try:
+            gone = my_store(account).delete_rule(rule_id, clock())   # quy tắc của tài khoản đang chọn và người dùng
+        except AccountClosed as exc:
+            raise closed(exc) from None
+        if not gone:
             raise HTTPException(404, "Không có quy tắc này.")
 
     # Xuất CSV (#66): chỉ tài khoản ảo đang mở của người đang đăng nhập; tên file không có dữ liệu

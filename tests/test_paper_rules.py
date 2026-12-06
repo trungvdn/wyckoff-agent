@@ -13,7 +13,9 @@ from tests.test_paper_api import client
 from wyckoff.alerts import Sections, format_message, paper_lines
 from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.paper.calendar import TZ, load_holidays
-from wyckoff.paper.exits import rule_rows
+from wyckoff.indicators.ticks import round_to_tick, tick_size
+from wyckoff.paper.exits import rule_rows, with_trigger
+from wyckoff.paper.rules import to_vnd
 from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.settings import PaperConfig, load_paper_config
 from wyckoff.paper.store import MAX_RULES, PaperStore
@@ -103,6 +105,22 @@ def test_chua_giu_co_phieu_thi_quy_tac_chua_dat(store):
     assert res["held"] is False and res["rules"][0]["met"] is False and not res["exit"]["loss"]["ready"]
 
 
+@pytest.mark.parametrize("kind,threshold,exchange,trigger", [
+    ("profit_pct", 51.16, "HOSE", 51.2), ("loss_pct", 51.16, "HOSE", 51.1), ("trailing_pct", 9.996, "HOSE", 9.99),
+    ("close_below", 51.1, "HOSE", 51.0), ("below_sma_fast", 10.0, "HOSE", 9.99), ("profit_pct", 49.97, "HOSE", 50.0),
+    ("loss_pct", 20.04, "HNX", 20.0), ("profit_pct", 20.04, "UPCOM", 20.1),
+])
+def test_muc_kich_hoat_lam_tron_theo_buoc_gia(kind, threshold, exchange, trigger):
+    row = with_trigger({"kind": kind, "threshold": threshold, "now_type": "price"}, exchange)
+    assert row["trigger"] == trigger and row["threshold"] == threshold     # số gốc giữ nguyên để chấm đạt, gần đạt
+
+
+def test_muc_kich_hoat_khong_lam_tron_khi_thieu_san_hoac_khong_phai_gia():
+    assert with_trigger({"kind": "loss_pct", "threshold": 51.16, "now_type": "pct"}, None)["trigger"] is None
+    assert with_trigger({"kind": "held_sessions", "threshold": 20, "now_type": "sessions"}, "HOSE")["trigger"] is None
+    assert with_trigger({"kind": "loss_pct", "threshold": None, "now_type": "pct"}, "HOSE")["trigger_mode"] is None
+
+
 def test_quy_tac_dat_thi_co_nhan_chot(tmp_path, db_url):
     c, _ = client(tmp_path, db_url)
     db = c.app.state.billing.db
@@ -119,7 +137,11 @@ def test_quy_tac_dat_thi_co_nhan_chot(tmp_path, db_url):
     met = [r for r in data["rules"] if r["met"]]
     # Tooltip của nhãn Chốt lãi / Chốt lỗ: tên và ngưỡng của quy tắc đang đạt, không có giá vốn hay khối lượng
     assert [r["label"] for r in pos["exit_rules"] if r["met"]] == [r["label"] for r in met]
-    assert set(pos["exit_rules"][0]) == {"side", "label", "met", "near", "threshold", "threshold_text", "now_type"}
+    assert set(pos["exit_rules"][0]) == {"side", "label", "met", "near", "threshold", "trigger", "threshold_text", "now_type"}
+    for r in data["rules"]:     # mức kích hoạt làm tròn theo bước giá HOSE (DEMO), chiều theo điều kiện đạt
+        assert r["trigger_mode"] == ("down" if r["kind"] == "loss_pct" else "up")
+        assert r["trigger"] == round_to_tick(r["threshold"], "HOSE", r["trigger_mode"])
+        assert to_vnd(r["trigger"]) % to_vnd(tick_size(r["trigger"])) == 0
 
 
 def test_api_quy_tac_kiem_tra_dau_vao_va_tach_nguoi_dung(tmp_path, db_url):
@@ -155,6 +177,11 @@ def test_api_xem_truoc_quy_tac_chua_luu(tmp_path, db_url):
     assert mine["held"] is True and mine["assumed_cost"] is None and mine["cost"] == pytest.approx(60.09)
     assert mine["close"] == pytest.approx(line["now"]) and mine["near_pct"] == 2.0     # để hộp tính lại ngay khi đổi %
     assert mine["threshold"] == pytest.approx(60.09 * 0.93, abs=0.01)             # giá vốn gồm phí mua 0,15%: 60,09
+    # Mức hiển thị: giá hợp lệ đầu tiên chạm điều kiện (chốt lỗ làm tròn xuống), bảng bước giá cho trình duyệt
+    assert mine["trigger"] == round_to_tick(mine["threshold"], "HOSE", "down") and mine["trigger_mode"] == "down"
+    assert mine["tick_bands"] == [[0.0, 0.01], [10.0, 0.05], [50.0, 0.1]]
+    assert line["trigger"] == round_to_tick(line["threshold"], "HOSE", "below") and line["trigger"] < line["threshold"]
+    assert held["trigger"] is None and "tick_bands" not in held
 
 
 # ------------------------------------------------------------------ CSV
@@ -244,3 +271,103 @@ def test_so_do_tuan_kich_hoat_hoat_dong_quay_lai(db):
     assert w1["active_30d"] == 1 and w3["active_30d"] == 2
     assert (m["opened"], m["activated"], m["activation_pct"], m["conversion"]) == (2, 1, 50.0, None)
     assert "lan" not in str(m) and "minh" not in str(m)              # chỉ số đếm, không danh sách người dùng
+
+
+# ------------------------------------------------------------------ tab Quy tắc bán: sửa, xóa, trạng thái chuyển
+
+def test_sua_xoa_quy_tac_theo_tai_khoan_va_nguoi_dung(store):
+    now = at(date(2026, 11, 23), 9, 0)
+    a = store.add_rule(LOSS, now)
+    b = store.add_rule(Rule(0, "DEMO", "loss_pct", 5.0, "loss"), now)
+    new = store.update_rule(a.id, Rule(0, "DEMO", "loss_pct", 8.0, "loss"), now)
+    assert new is not None and new.id == a.id and new.value == 8.0 and new.symbol == "DEMO"
+    assert [r.value for r in store.rules(now)] == [8.0, 5.0]
+    with pytest.raises(ValueError, match="giống hệt"):
+        store.update_rule(a.id, Rule(0, "DEMO", "loss_pct", 5.0, "loss"), now)
+    other = store.for_user("minh")
+    assert other.update_rule(b.id, LOSS, now) is None and other.delete_rule(b.id, now) is False
+    assert store.delete_rule(b.id, now) and [r.id for r in store.rules(now)] == [a.id]
+
+
+def test_tai_khoan_giai_da_dong_khong_them_sua_xoa(store):
+    now = at(date(2026, 11, 23), 9, 0)
+    store.open_contest_account(42, 100_000_000, now)
+    mine = store.in_contest(42, date(2026, 12, 31))
+    r = mine.add_rule(LOSS, now)
+    assert store.rules(now) == [] and store.delete_rule(r.id, now) is False     # tài khoản tập luyện không thấy
+    store.close_contest(42, now)
+    from wyckoff.paper.store import AccountClosed
+    with pytest.raises(AccountClosed):
+        mine.update_rule(r.id, PROFIT, now)
+    with pytest.raises(AccountClosed):
+        mine.delete_rule(r.id, now)
+    with pytest.raises(AccountClosed):
+        mine.add_rule(PROFIT, now)
+    assert [x.id for x in mine.rules(now)] == [r.id]
+
+
+def _risk(store: PaperStore) -> list[tuple[str, str]]:
+    with store.db.connect() as c:
+        rows = c.execute("SELECT kind, dedupe_key FROM user_notifications WHERE user_key = ? AND category = 'risk' "
+                         "ORDER BY id", (store.user,)).fetchall()
+    return [(r[0], r[1]) for r in rows]
+
+
+def test_thong_bao_chi_khi_chuyen_len_gan_dat_hoac_dat(store):
+    now = at(date(2026, 11, 23), 16, 25)
+    r = store.add_rule(LOSS, now)
+    row = lambda state, opened="2023-03-01": ("DEMO", r, "Lỗ quá 0,1%", opened, "2026-11-23", state)  # noqa: E731
+    assert store.note_rule_states([row("none")], now) == 0 and _risk(store) == []
+    assert store.note_rule_states([row("near")], now) == 1
+    assert store.note_rule_states([row("near")], now) == 0                  # chấm lặp: không tin lặp
+    assert store.note_rule_states([row("met")], now) == 1
+    assert store.note_rule_states([row("met")], now) == 0
+    assert store.note_rule_states([row("near")], now) == 0                  # xuống bậc: chỉ ghi nhận
+    assert store.note_rule_states([row("met")], now) == 1                   # đạt lại: tin mới
+    k = f"rule:{r.id}:2023-03-01"
+    assert _risk(store) == [("rule_near", k + ":near"), ("rule_loss", k), ("rule_loss", k + ":met2")]
+    assert store.note_rule_states([row("met", "2023-04-01")], now) == 1     # lần nắm giữ mới
+    with store.db.connect() as c:
+        body, data = c.execute("SELECT body, data FROM user_notifications WHERE dedupe_key = ?", (k + ":near",)).fetchone()
+    assert "Hệ thống không tự bán" in body and "DEMO" in body and "23/11/2026" in body
+    assert "quantity" not in data and "cost" not in data                      # không khối lượng, giá vốn
+    # sửa thông số: quy tắc tính như mới, đạt lại thì có tin
+    store.update_rule(r.id, Rule(0, "DEMO", "loss_pct", 3.0, "loss"), now)
+    assert store.note_rule_states([row("met")], now) == 1
+
+
+def test_note_met_cham_va_ghi_trang_thai(store):
+    from wyckoff.paper.exits import note_met
+    hold(store, qty=1300)
+    now = at(date(2023, 3, 20), 16, 25)
+    store.add_rule(LOSS, now)
+    store.add_rule(PROFIT, now)
+    bars = [{"t": f"2023-03-{d:02d}", "o": 60.0, "h": 61.0, "l": 59.0, "c": 60.0 + (d - 1) * 0.5, "v": 1e6}
+            for d in range(1, 21)]
+    load = lambda sym, day: bars  # noqa: E731
+    assert note_met(store, now, load, [], (50, 200)) == 1                  # giá lên: Chốt lãi đạt
+    assert note_met(store, now, load, [], (50, 200)) == 1
+    assert [k for k, _ in _risk(store)] == ["rule_profit"]                  # chấm lại không ra tin lặp
+
+
+def test_api_tong_quan_sua_xoa_quy_tac(tmp_path, db_url):
+    c, mailer = client(tmp_path, db_url)
+    hold(PaperStore(c.app.state.billing.db, "lan@vidu.vn", load_paper_config(), load_holidays()), qty=1300)
+    r = c.post("/api/paper/rules", json={"symbol": "DEMO", "kind": "loss_pct", "value": 7}).json()
+    c.post("/api/paper/rules", json={"symbol": "HPG", "kind": "profit_pct", "value": 10})   # đặt trước, chưa giữ
+    data = c.get("/api/paper/rules").json()
+    [pos] = data["positions"]
+    assert pos["symbol"] == "DEMO" and pos["quantity"] == 1300 and pos["held"] and len(pos["rules"]) == 1
+    assert pos["avg_cost"] == pytest.approx(60.09) and pos["close"] is not None and pos["pnl_pct"] is not None
+    assert [p["symbol"] for p in data["pending"]] == ["HPG"] and data["closed"] is False
+    assert data["max"] == MAX_RULES and data["near_pct"] == 2.0 and data["catalog"]
+    body = {"symbol": "DEMO", "kind": "loss_pct", "value": 9}
+    u = c.put(f"/api/paper/rules/{r['id']}", json=body)
+    assert u.status_code == 200 and u.json()["value"] == 9 and u.json()["id"] == r["id"]
+    assert c.put(f"/api/paper/rules/{r['id']}", json={**body, "symbol": "HPG"}).status_code == 422
+    assert c.put(f"/api/paper/rules/{r['id']}", json={**body, "kind": "below_ar"}).status_code == 422
+    assert c.put("/api/paper/rules/999999", json=body).status_code == 404
+    new_user(c, mailer, "minh@vidu.vn")
+    assert c.put(f"/api/paper/rules/{r['id']}", json=body).status_code == 404
+    assert c.delete(f"/api/paper/rules/{r['id']}").status_code == 404
+    assert c.get("/api/paper/rules").json()["positions"] == []

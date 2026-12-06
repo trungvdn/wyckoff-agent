@@ -1,22 +1,25 @@
 "use client";
 
-// Hộp thêm quy tắc bán của một mã trong tài khoản ảo (#85, docs/paper-trading.md#quy-tắc-bán), dùng chung cho thanh Quy tắc
-// bán ở form Bán, nút "+ Đặt quy tắc bán" ở Danh mục và nút trên dòng báo khớp lệnh Mua. Danh mục loại quy tắc (chỉ loại
+// Hộp thêm / sửa quy tắc bán của một mã trong tài khoản ảo (#85, docs/paper-trading.md#quy-tắc-bán), dùng chung cho thanh Quy
+// tắc bán ở form Bán, nút "+ Đặt quy tắc bán" ở Danh mục, nút trên dòng báo khớp lệnh Mua và tab Quy tắc bán (sửa thì điền
+// sẵn thông số của quy tắc, `rule`). Danh mục loại quy tắc (chỉ loại
 // tính từ chuỗi giá) giống nhau cho mọi mã nên tải một lần rồi giữ trong module. Hộp có form riêng: đưa ra body để không lồng
 // trong form lệnh; chặn submit nổi lên form lệnh qua cây React.
 import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { RuleDialog, type RulePreview } from "@/components/portfolio/RuleDialog";
+import { RuleDialog, type RuleDraft, type RulePreview } from "@/components/portfolio/RuleDialog";
 import type { RuleOptions } from "@/lib/api";
-import { addPaperRule, getPaperRules, previewPaperRule } from "@/lib/api";
+import { addPaperRule, getPaperRules, previewPaperRule, updatePaperRule } from "@/lib/api";
 import { fmtBoardPrice } from "@/lib/format";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { usePaperAccount } from "./PaperAccount";
 
 let catalogCache: RuleCatalogGroup[] | null = null;
 
-export function PaperRuleDialog({ symbol, catalog: given, onClose, onSaved }: {
+export function PaperRuleDialog({ symbol, rule = null, catalog: given, onClose, onSaved }: {
   symbol: string;
+  /** Có: sửa quy tắc này (điền sẵn thông số, mã không đổi); không có: thêm quy tắc mới */
+  rule?: RuleDraft | null;
   /** Đã có danh mục loại quy tắc (thanh Quy tắc bán vừa tải) thì truyền vào, khỏi tải lại */
   catalog?: RuleCatalogGroup[];
   onClose: () => void;
@@ -63,12 +66,14 @@ export function PaperRuleDialog({ symbol, catalog: given, onClose, onSaved }: {
       <RuleDialog
         symbols={[symbol]}
         symbol={symbol}
-        rule={null}
+        rule={rule ? { ...rule, symbol } : null}
         catalog={catalog}
         costOf={() => null}
         onClose={onClose}
         onSaved={onSaved}
-        save={(s, kind, value, side, options) => addPaperRule(s, kind, value, side, options, account)}
+        save={(s, kind, value, side, options) => (rule
+          ? updatePaperRule(rule.id, s, kind, value, side, options, account)
+          : addPaperRule(s, kind, value, side, options, account))}
         preview={preview}
         price={fmtBoardPrice}
       />

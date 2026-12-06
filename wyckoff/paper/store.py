@@ -171,7 +171,23 @@ MIGRATIONS = [
              "ALTER TABLE paper_orders ADD COLUMN IF NOT EXISTS use_margin BOOLEAN NOT NULL DEFAULT FALSE",
              # Mã của khoản vay ở dòng margin_draw / margin_repay; NULL là nợ chung (giải ngân để trả lãi)
              "ALTER TABLE paper_ledger ADD COLUMN IF NOT EXISTS symbol TEXT"),
+    sql_step(10, "đầu tư giả lập: trạng thái quy tắc bán lần chấm trước, cho thông báo Gần đạt / Đạt khi chuyển (#85)",
+             # Mỗi (quy tắc, lần nắm giữ) một dòng: trạng thái lần chấm trước (none, near, met) và số lần đã vào Gần đạt,
+             # Đạt để khóa chống trùng của lần vào sau (rời trạng thái rồi đạt lại thì có tin mới)
+             """CREATE TABLE IF NOT EXISTS paper_rule_states (
+                 account_id BIGINT NOT NULL,
+                 user_key TEXT NOT NULL,
+                 rule_id BIGINT NOT NULL,
+                 opened TEXT NOT NULL,
+                 state TEXT NOT NULL,
+                 near_n INTEGER NOT NULL DEFAULT 0,
+                 met_n INTEGER NOT NULL DEFAULT 0,
+                 day TEXT,
+                 updated TEXT NOT NULL,
+                 PRIMARY KEY (rule_id, opened))"""),
 ]
+
+RULE_STATES = ("none", "near", "met")   # thứ tự tăng dần: chỉ báo khi lên bậc
 
 MAX_RULES = 10                        # quy tắc bán tối đa của một mã trong tài khoản ảo
 # đo lường (docs/paper-trading.md#đo-lường): không số tiền, mã, khối lượng; trial, claim: chơi thử (#88)
@@ -358,6 +374,11 @@ def _order(r: Any) -> Order:
 def _fill(r: Any) -> FillRow:
     return FillRow(int(r[0]), int(r[1]), r[2], r[3], int(r[4]), float(r[5]), int(r[6]), int(r[7]), int(r[8]), r[9],
                    r[10], r[11])
+
+
+def _rule_key(r: Rule) -> tuple[Any, ...]:
+    """Thông số quyết định một quy tắc (không gồm id, mã): hai quy tắc cùng mã trùng khóa là trùng hệt."""
+    return (r.kind, r.value, r.side, r.vol_min, r.min_sessions, r.period)
 
 
 def _rule(r: Any) -> Rule:
@@ -1046,16 +1067,19 @@ class PaperStore:
         return [_rule(r) for r in c.execute(q + " ORDER BY id", args).fetchall()]
 
     def add_rule(self, rule: Rule, now: datetime) -> Rule:
-        """Thêm quy tắc cho `rule.symbol`. Quá `MAX_RULES` của mã thì `ValueError`; trùng hệt thì trả quy tắc cũ."""
+        """Thêm quy tắc cho `rule.symbol`. Quá `MAX_RULES` của mã thì `ValueError`; trùng hệt thì trả quy tắc cũ.
+        Tài khoản giải đã đóng thì `AccountClosed`."""
         sym = rule.symbol.upper()
-        key = (rule.kind, rule.value, rule.side, rule.vol_min, rule.min_sessions, rule.period)
+        key = _rule_key(rule)
         with self._connect(write=True) as c:
             acc = self._account(c, now, create=True)
             assert acc is not None
             c.lock(f"paper:{acc.id}")
+            if acc.closed_at is not None:
+                raise AccountClosed(CLOSED_MSG)
             mine = self._rules(c, acc.id, sym)
             for r in mine:
-                if (r.kind, r.value, r.side, r.vol_min, r.min_sessions, r.period) == key:
+                if _rule_key(r) == key:
                     return r
             if len(mine) >= MAX_RULES:
                 raise ValueError(f"Tối đa {MAX_RULES} quy tắc bán cho một mã.")
@@ -1065,9 +1089,57 @@ class PaperStore:
                             rule.min_sessions, rule.period, _iso(now)))
         return Rule(rid, sym, rule.kind, rule.value, rule.side, False, rule.vol_min, rule.min_sessions, rule.period)
 
-    def delete_rule(self, rule_id: int) -> bool:
+    def _own_rule(self, c: Conn, rule_id: int, now: datetime) -> tuple[Account, Rule] | None:
+        """Quy tắc `rule_id` của tài khoản đang chọn (tập luyện hoặc giải) và của chính người dùng; không có thì None.
+        Tài khoản giải đã đóng thì `AccountClosed` (chỉ còn xem)."""
+        acc = self._account(c, now, create=False)
+        if acc is None:
+            return None
+        row = c.execute(f"SELECT {RULE_COLS} FROM paper_rules WHERE id = ? AND account_id = ? AND user_key = ?",
+                        (rule_id, acc.id, self.user)).fetchone()
+        if row is None:
+            return None
+        if acc.closed_at is not None:
+            raise AccountClosed(CLOSED_MSG)
+        return acc, _rule(row)
+
+    def update_rule(self, rule_id: int, rule: Rule, now: datetime) -> Rule | None:
+        """Sửa thông số (loại, mức, bên, tùy chọn) của quy tắc `rule_id`; mã giữ nguyên. Không phải quy tắc của tài khoản
+        đang chọn thì None; trùng hệt một quy tắc khác của mã thì `ValueError`. Thông số đổi thì quy tắc tính như mới:
+        trạng thái lần chấm trước về `none` (lần sau Gần đạt / Đạt lại có tin) và mốc đã báo Telegram bị bỏ."""
         with self._connect(write=True) as c:
+            acc = self._account(c, now, create=False)
+            if acc is None:
+                return None
+            c.lock(f"paper:{acc.id}")
+            found = self._own_rule(c, rule_id, now)
+            if found is None:
+                return None
+            old = found[1]
+            new = Rule(old.id, old.symbol, rule.kind, rule.value, rule.side, False, rule.vol_min, rule.min_sessions,
+                       rule.period)
+            if _rule_key(new) == _rule_key(old):
+                return old
+            if any(_rule_key(r) == _rule_key(new) for r in self._rules(c, acc.id, old.symbol) if r.id != old.id):
+                raise ValueError("Mã này đã có một quy tắc giống hệt.")
+            c.execute("UPDATE paper_rules SET kind = ?, value = ?, side = ?, vol_min = ?, min_sessions = ?, period = ? "
+                      "WHERE id = ? AND account_id = ? AND user_key = ?",
+                      (new.kind, new.value, new.side, new.vol_min, new.min_sessions, new.period, old.id, acc.id,
+                       self.user))
+            c.execute("UPDATE paper_rule_states SET state = 'none', updated = ? WHERE rule_id = ? AND user_key = ?",
+                      (_iso(now), old.id, self.user))
+            c.execute("DELETE FROM paper_rule_alerts WHERE rule_id = ? AND user_key = ?", (old.id, self.user))
+        return new
+
+    def delete_rule(self, rule_id: int, now: datetime | None = None) -> bool:
+        """Xóa quy tắc của tài khoản đang chọn. Không phải của mình hay của tài khoản khác thì False; tài khoản giải đã
+        đóng thì `AccountClosed`."""
+        now = now or datetime.now(TZ)
+        with self._connect(write=True) as c:
+            if self._own_rule(c, rule_id, now) is None:
+                return False
             n = c.execute("DELETE FROM paper_rules WHERE id = ? AND user_key = ?", (rule_id, self.user)).rowcount
+            c.execute("DELETE FROM paper_rule_states WHERE rule_id = ? AND user_key = ?", (rule_id, self.user))
         return bool(n)
 
     def alerted(self, account_id: int) -> set[tuple[int, str]]:
@@ -1078,14 +1150,47 @@ class PaperStore:
         return {(int(r[0]), r[1]) for r in rows}
 
     def note_rules(self, hits: list[tuple[str, Rule, str, str, str]], now: datetime) -> None:
-        """Ghi tin chuông cho quy tắc bán đang đạt: (mã, quy tắc, tên quy tắc, phiên mở vị thế, phiên đạt). Mỗi lần nắm
-        giữ, một quy tắc chỉ một tin (khóa trùng thì bỏ qua), độc lập với tin Telegram (`mark_alerted`)."""
-        if not hits:
-            return
+        """Ghi tin chuông cho quy tắc bán đang đạt: (mã, quy tắc, tên quy tắc, phiên mở vị thế, phiên đạt). Như
+        `note_rule_states` với mọi dòng ở trạng thái Đạt."""
+        self.note_rule_states([(sym, r, label, opened, day, "met") for sym, r, label, opened, day in hits], now)
+
+    def note_rule_states(self, rows: list[tuple[str, Rule, str, str, str | None, str]], now: datetime) -> int:
+        """Trạng thái mới chấm của quy tắc trên vị thế đang giữ: (mã, quy tắc, tên, phiên mở vị thế, phiên chấm, trạng
+        thái `none` / `near` / `met`). So với lần chấm trước (`paper_rule_states`), chỉ ghi tin chuông khi lên bậc
+        (Chưa đạt -> Gần đạt, Chưa đạt hoặc Gần đạt -> Đạt); xuống bậc chỉ ghi nhận để lần vào lại có tin mới. Khóa chống
+        trùng theo quy tắc, lần nắm giữ và số lần vào trạng thái đó (`notices.rule_state_key`), nên chấm lặp không ra tin
+        lặp. Trả số tin đã ghi (tin trùng khóa thì bỏ qua). Hệ thống không tự bán."""
+        if not rows:
+            return 0
+        sent = 0
         with self._connect(write=True) as c:
-            for sym, r, label, opened, day in hits:
-                pn.rule_met(c, self.user, rule_id=r.id, symbol=sym, side=r.side, label=label, opened=opened, day=day,
-                            now=now)
+            acc = self._account(c, now, create=True)
+            assert acc is not None
+            c.lock(f"paper-rules:{acc.id}")
+            for sym, r, label, opened, day, state in rows:
+                if state not in RULE_STATES:
+                    raise ValueError(f"Trạng thái quy tắc không hỗ trợ: {state}")
+                prev = c.execute("SELECT state, near_n, met_n FROM paper_rule_states WHERE rule_id = ? AND opened = ? "
+                                 "AND user_key = ?", (r.id, opened, self.user)).fetchone()
+                before, near_n, met_n = (prev[0], int(prev[1]), int(prev[2])) if prev else ("none", 0, 0)
+                if state == before:
+                    continue
+                if RULE_STATES.index(state) > RULE_STATES.index(before):
+                    if state == "met":
+                        met_n += 1
+                        pn.rule_met(c, self.user, rule_id=r.id, symbol=sym, side=r.side, label=label, opened=opened,
+                                    day=day, now=now, n=met_n)
+                    else:
+                        near_n += 1
+                        pn.rule_near(c, self.user, rule_id=r.id, symbol=sym, side=r.side, label=label, opened=opened,
+                                     day=day, now=now, n=near_n)
+                    sent += 1
+                c.execute("INSERT INTO paper_rule_states (account_id, user_key, rule_id, opened, state, near_n, met_n, day, "
+                          "updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (rule_id, opened) DO UPDATE SET "
+                          "state = EXCLUDED.state, near_n = EXCLUDED.near_n, met_n = EXCLUDED.met_n, day = EXCLUDED.day, "
+                          "updated = EXCLUDED.updated",
+                          (acc.id, self.user, r.id, opened, state, near_n, met_n, day, _iso(now)))
+        return sent
 
     def mark_alerted(self, account_id: int, pairs: list[tuple[int, str]], day: date) -> None:
         with self._connect(write=True) as c:
@@ -1106,7 +1211,7 @@ class PaperStore:
     # ------------------------------------------------------------------ chơi thử (#88)
 
     USER_TABLES = ("paper_accounts", "paper_orders", "paper_fills", "paper_ledger", "paper_rules", "paper_rule_alerts",
-                   "paper_rights", "user_notifications")
+                   "paper_rule_states", "paper_rights", "user_notifications")
 
     def claim(self, source: str, now: datetime) -> bool:
         """Chuyển dữ liệu của người dùng `source` (phiên chơi thử) sang người dùng của store. Chỉ khi tài khoản ảo đang mở
