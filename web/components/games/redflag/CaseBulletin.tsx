@@ -51,7 +51,7 @@ export function CaseBulletin({ result, isLast, onNext }: { result: CaseResult; i
           </div>
         </dl>
         {result.correct && result.usedMagnifier && (
-          <p className="m-0 text-xs text-muted">Đã trừ {MAGNIFIER_COST} Hạt Mầm vì dùng kính lúp.</p>
+          <p className="m-0 text-xs text-muted">{result.freeLens ? "Dùng kính lúp trong kho: không trừ điểm." : `Đã trừ ${MAGNIFIER_COST} Hạt Mầm vì dùng kính lúp.`}</p>
         )}
 
         <div className="rounded-lg border border-medal-gold/30 bg-medal-gold/5 px-3 py-2.5">

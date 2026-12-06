@@ -8,6 +8,8 @@ import { Play } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
 import { getReplayRound } from "@/lib/api";
+import { newPlayRef, reportPlay } from "@/lib/games/arcade";
+import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
 import {
   POINTS_PER_WIN, REPLAY_STEP_MS, ROUND_SECONDS, ROUNDS, markSeen, pickRound, readBest, readSeen, reshuffle, saveBest,
   type ReplayAction, type ReplayScenario, type RoundResult,
@@ -61,6 +63,9 @@ export function ReplayGame() {
   // Kỷ lục: đọc localStorage khi vẽ ở trình duyệt (máy chủ vẽ 0), sau mỗi lượt lấy giá trị vừa lưu
   const stored = useSyncExternalStore(noSubscribe, readBest, () => 0);
   const [saved, setSaved] = useState<{ best: number; newRecord: boolean } | null>(null);
+  // Ví Hạt Mầm chung (#103): mã ván, chơi lại bộ đã biết đáp án thì không cộng
+  const [receipt, setReceipt] = useState<Receipt | null>(null);
+  const playRef = useRef({ id: "", practice: false });
   const best = saved?.best ?? stored;
 
   // Nguồn sự thật cho các callback hẹn giờ (không phụ thuộc closure của lần vẽ)
@@ -69,7 +74,9 @@ export function ReplayGame() {
   const guidePausedRef = useRef(false);
   const scenario = rounds[index] as ReplayScenario | undefined;
 
-  const begin = (list: ReplayScenario[]) => {
+  const begin = (list: ReplayScenario[], practice = false) => {
+    playRef.current = { id: newPlayRef(), practice };
+    setReceipt(null);
     setRounds(list);
     setIndex(0);
     setScore(0);
@@ -150,6 +157,11 @@ export function ReplayGame() {
     if (index + 1 >= ROUNDS) {
       const before = readBest();
       setSaved({ best: saveBest(score), newRecord: score > before && score > 0 });
+      const wins = results.filter((r) => r.correct).length;
+      const { id, practice } = playRef.current;
+      setReceipt("pending");
+      void reportPlay({ game: "replay", ref: id, score, won: wins >= 3, seeds: practice ? 0 : score, detail: { wins, practice } })
+        .then((r) => setReceipt(r == null ? "error" : practice ? "practice" : r));
       setPhase("summary");
       return;
     }
@@ -220,7 +232,8 @@ export function ReplayGame() {
     return (
       <ReplayVictory
         results={results} score={score} best={best} newRecord={saved?.newRecord ?? false} bestStreak={bestStreak}
-        loading={loading} onNewRun={newRun} onReplay={() => begin(reshuffle(rounds))}
+        loading={loading} onNewRun={newRun} onReplay={() => begin(reshuffle(rounds), true)}
+        receipt={<SeedReceipt receipt={receipt} />}
       />
     );
   }

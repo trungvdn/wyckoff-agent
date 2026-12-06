@@ -14,13 +14,15 @@ import { GAMES_HREF, lessonHref } from "@/lib/market";
 
 const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
 
-export function RedFlagSummary({ results, score, best, newRecord, onNewRun, onReplay }: {
+export function RedFlagSummary({ results, score, best, newRecord, onNewRun, onReplay, receipt }: {
   results: CaseResult[];
   score: number;
   best: number;
   newRecord: boolean;
   onNewRun: () => void;
   onReplay: () => void;
+  /** Dòng xác nhận Hạt Mầm đã vào ví chung */
+  receipt?: React.ReactNode;
 }) {
   const solved = results.filter((r) => r.correct).length;
   const rank = rankOf(solved);
@@ -63,6 +65,7 @@ export function RedFlagSummary({ results, score, best, newRecord, onNewRun, onRe
           <Stat label="Hạt Mầm" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-medal-gold" aria-hidden />} />
           <Stat label={newRecord ? "Kỷ lục mới" : "Kỷ lục"} value={fmtInt(best)} tone={newRecord ? "text-medal-gold" : undefined} />
         </dl>
+        {receipt}
       </div>
 
       <div className="relative border-t border-line px-4 py-4 sm:px-8">

@@ -1,0 +1,81 @@
+"""Route Sảnh Gieo Hạt (#103, `wyckoff/arcade.py`, docs/games.md#sảnh-gieo-hạt).
+
+- `GET /api/games/wallet`: ví Hạt Mầm (số dư, tổng tích lũy, cấp bậc, chuỗi ngày chơi, vật phẩm).
+- `GET /api/games/lobby`: ví, nhiệm vụ hôm nay, thành tích từng trò, cửa hàng, Bảng Vàng tuần.
+- `POST /api/games/plays`: kết quả một ván của trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường).
+- `POST /api/games/quests/{mã}/claim`: nhận thưởng nhiệm vụ đã làm (409 khi chưa làm hoặc đã nhận).
+- `POST /api/games/store/buy`: đổi Hạt Mầm lấy vật phẩm, cần `{confirm: true}`.
+- `POST /api/games/items/magnifier/use`: dùng một kính lúp đã đổi.
+"""
+from __future__ import annotations
+
+from typing import Any, Callable
+
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel, Field
+
+from wyckoff.arcade import ArcadeConflict, ArcadeError, ArcadeStore
+
+
+class PlayBody(BaseModel):
+    game: str = Field(min_length=1, max_length=16)
+    ref: str = Field(min_length=1, max_length=64)
+    score: float | None = None
+    won: bool = False
+    seeds: int = Field(ge=0, le=1000)
+    detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class BuyBody(BaseModel):
+    item: str = Field(min_length=1, max_length=32)
+    confirm: bool = False
+
+
+def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
+                  throttle: Callable[[str, int, int, str], None] | None = None) -> APIRouter:
+    r = APIRouter()
+
+    def guard(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        try:
+            return fn()
+        except ArcadeError as exc:
+            raise HTTPException(422, str(exc)) from None
+        except ArcadeConflict as exc:
+            raise HTTPException(409, str(exc)) from None
+
+    @r.get("/api/games/wallet")
+    def arcade_wallet() -> dict[str, Any]:
+        return store.wallet(current_user())
+
+    @r.get("/api/games/lobby")
+    def arcade_lobby() -> dict[str, Any]:
+        return store.lobby(current_user())
+
+    @r.post("/api/games/plays")
+    def arcade_play(body: PlayBody) -> dict[str, Any]:
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-play:{user}", 120, 3600, "Gửi kết quả quá nhiều lần, thử lại sau.")
+        if len(str(body.detail)) > 2000:
+            raise HTTPException(422, "Chi tiết ván quá dài.")
+        return guard(lambda: store.report(user, body.game, body.ref, score=body.score, won=body.won,
+                                          seeds=body.seeds, detail=body.detail))
+
+    @r.post("/api/games/quests/{quest}/claim")
+    def arcade_claim(quest: str) -> dict[str, Any]:
+        return guard(lambda: store.claim(current_user(), quest))
+
+    @r.post("/api/games/store/buy")
+    def arcade_buy(body: BuyBody) -> dict[str, Any]:
+        if not body.confirm:
+            raise HTTPException(400, "Cần xác nhận đổi Hạt Mầm.")
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-buy:{user}", 30, 3600, "Đổi quà quá nhiều lần, thử lại sau.")
+        return guard(lambda: store.buy(user, body.item))
+
+    @r.post("/api/games/items/magnifier/use")
+    def arcade_magnifier() -> dict[str, Any]:
+        return guard(lambda: store.use_magnifier(current_user()))
+
+    return r

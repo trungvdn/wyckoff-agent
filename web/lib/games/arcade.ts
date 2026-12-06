@@ -1,0 +1,83 @@
+// Sảnh Gieo Hạt (#103, wyckoff/arcade.py): kiểu dữ liệu của ví Hạt Mầm dùng chung, nhiệm vụ, cửa hàng, Bảng Vàng và
+// một kho ví nhỏ ở trình duyệt (`useSeedWallet`) để mọi trò chơi đọc cùng số dư, làm mới sau khi cộng hay đổi Hạt Mầm.
+// Số dư, cấp bậc, chuỗi ngày do server tính (docs/games.md#sảnh-gieo-hạt); ở đây chỉ giữ bản sao đã tải.
+import { useEffect, useSyncExternalStore } from "react";
+import { getSeedWallet, reportGamePlay } from "@/lib/api";
+
+export type GameId = "pulse" | "replay" | "redflag" | "duel" | "cycle";
+export type LevelIcon = "seed" | "sprout" | "sapling" | "tree" | "oak";
+
+export type SeedWallet = {
+  balance: number; total: number; level: number; title: string; icon: LevelIcon; floor: number;
+  next: number | null; next_title: string | null; missing: number; progress_pct: number;
+  streak: number; played_today: boolean; items: Record<string, number>; welcome: number;
+  levels: { level: number; floor: number; title: string; icon: LevelIcon }[];
+};
+
+export type Quest = { id: string; title: string; seeds: number; game: GameId; href: string; done: boolean; claimed: boolean };
+export type GameStat = { plays: number; best: number | null; wins: number; seeds: number };
+export type StoreItem = { id: string; title: string; body: string; price: number; qty: number; once: boolean; soon: boolean; owned: number };
+export type BoardRow = { rank: number; name: string; me: boolean; seeds: number; level: number; title: string; streak: number };
+
+export type ArcadeLobby = {
+  wallet: SeedWallet; quests: Quest[]; stats: Record<GameId, GameStat>; store: StoreItem[];
+  board: { from: string; rows: BoardRow[] };
+};
+
+export type PlayResult = { seeds: number; capped: boolean; duplicate: boolean; daily_plays: number; wallet: SeedWallet };
+
+// ---------------------------------------------------------------- kho ví dùng chung
+
+let current: SeedWallet | null = null;
+let loading: Promise<void> | null = null;
+const listeners = new Set<() => void>();
+
+function emit() {
+  listeners.forEach((l) => l());
+}
+
+/** Đặt ví mới nhận từ API (sau khi chơi, nhận thưởng, đổi quà) cho mọi nơi đang hiển thị. */
+export function setSeedWallet(w: SeedWallet) {
+  current = w;
+  emit();
+}
+
+/** Tải lại ví từ server; nhiều nơi gọi cùng lúc thì dùng chung một lượt tải. */
+export function refreshSeedWallet(): Promise<void> {
+  loading ??= getSeedWallet()
+    .then(setSeedWallet)
+    .catch(() => {})
+    .finally(() => {
+      loading = null;
+    });
+  return loading;
+}
+
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => listeners.delete(l);
+};
+
+/** Ví Hạt Mầm hiện tại (null khi chưa tải). Lần đầu dùng thì tự tải. */
+export function useSeedWallet(): SeedWallet | null {
+  const w = useSyncExternalStore(subscribe, () => current, () => null);
+  useEffect(() => {
+    if (!current) void refreshSeedWallet();
+  }, []);
+  return w;
+}
+
+/** Mã ván ngẫu nhiên: gửi lại cùng ván không cộng hai lần. */
+export const newPlayRef = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+/** Gửi kết quả một ván lên ví chung; lỗi mạng thì trả null (ván vẫn hiển thị kết quả, không cộng Hạt Mầm). */
+export async function reportPlay(play: { game: "replay" | "redflag" | "duel"; ref: string; score: number | null; won: boolean; seeds: number; detail?: Record<string, unknown> }): Promise<PlayResult | null> {
+  try {
+    const r = await reportGamePlay({ ...play, detail: play.detail ?? {} });
+    setSeedWallet(r.wallet);
+    return r;
+  } catch {
+    return null;
+  }
+}

@@ -24,7 +24,7 @@ from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any, Callable
 
-from wyckoff import pulse
+from wyckoff import arcade, pulse
 from wyckoff.db import Database, sql_step
 from wyckoff.fmt import vn_num
 
@@ -136,6 +136,7 @@ MIGRATIONS = [
 
 def ensure(db: Database) -> None:
     pulse.ensure(db)            # bảng game_seeds dùng chung
+    arcade.ensure(db)           # game_plays của Sảnh Gieo Hạt
     db.migrate("cycle", MIGRATIONS)
 
 
@@ -404,6 +405,8 @@ class CycleStore:
                 if seeds:
                     c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?) "
                               "ON CONFLICT (user_key, ref) DO NOTHING", (user, SOURCE, f"cycle:{run_id}", seeds, now))
+                arcade.record_play(c, user, "cycle", f"cycle:{run_id}", score=v["return_pct"], won=v["return_pct"] >= 10,
+                                   seeds=seeds, detail={"title": t[0], "max_dd_pct": v["max_dd_pct"]}, now=now)
                 c.execute("UPDATE cycle_runs SET finished = ?, final_nav = ?, return_pct = ?, max_dd_pct = ?, title = ?, "
                           "seeds = ? WHERE id = ?", (now, v["nav"], v["return_pct"], v["max_dd_pct"], t[0], seeds, run_id))
                 run.update(finished=now, title=t[0], seeds=seeds)

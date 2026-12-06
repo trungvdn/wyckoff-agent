@@ -1,6 +1,6 @@
 # Trò chơi
 
-Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: 9 trò chơi chứng khoán của Mamola (Vòng Quay Khủng Hoảng thêm ngày 06/12/2026, nhánh `feat/103-vong-quay-khung-hoang`; Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`; Dự Đoán Phiên Mai cùng ngày, nhánh `feat/103-du-doan-phien-mai`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
+Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải đấu**) mở trang `/tro-choi`: **Sảnh Gieo Hạt** (thêm ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`, [mục dưới](#sảnh-gieo-hạt)) với 9 trò chơi chứng khoán của Mamola (Vòng Quay Khủng Hoảng thêm ngày 06/12/2026, nhánh `feat/103-vong-quay-khung-hoang`; Thám Tử Báo Cáo Tài Chính thêm ngày 05/12/2026, nhánh `feat/103-tham-tu-bctc`; Đấu Trường Nến Mù cùng ngày, nhánh `feat/103-dau-truong-nen-mu`; Dự Đoán Phiên Mai cùng ngày, nhánh `feat/103-du-doan-phien-mai`). Kế hoạch duyệt ngày 05/12/2026, nhánh `feat/103-bat-nhip-song-wyckoff`.
 
 ## Nguyên tắc
 
@@ -53,7 +53,7 @@ Một ván:
 
 Thành tích của lượt (`achievementsOf`, tính lại từ kết quả, không lưu): Chuỗi 3 ván, Bắt nhịp tích lũy (đúng Spring và SOS), Né bẫy phân phối (đúng UTAD và LPSY), Đọc vị pha B (đúng ván pha B), Không để hết giờ.
 
-- Hạt Mầm chỉ để vui: kỷ lục lưu ở trình duyệt (`localStorage`, khóa `mamola.replay.best`), không lưu server, không đổi ra XP, Ngọc của Hành trình hay gói. Không có XP, cấp độ hay huy hiệu lưu lại vì server chưa có phần thưởng cho trò chơi này; không có nút âm thanh vì trò chơi chưa có âm thanh.
+- Hạt Mầm của lượt cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 50 mỗi lượt, 10 lượt có thưởng mỗi ngày; Chơi lại bộ này không cộng); kỷ lục lưu ở trình duyệt (`localStorage`, khóa `mamola.replay.best`). Hạt Mầm không đổi ra XP, Ngọc của Hành trình hay gói; không có nút âm thanh vì trò chơi chưa có âm thanh.
 - Mỗi lượt gọi `POST /api/games/replay/round` lấy 5 biểu đồ thật (mục dưới); điểm, kỷ lục, danh sách đã chơi chỉ lưu ở trình duyệt. Màu theo token, không mã hex riêng. Chuyển động tắt khi bật giảm chuyển động (`prefers-reduced-motion`), pháo giấy cũng không bắn.
 - Màn 1280×800 thấy đủ HUD, biểu đồ và ba nút không cần cuộn; màn hẹp ba nút vẫn một hàng, thẻ kết quả nằm dưới biểu đồ.
 
@@ -133,7 +133,7 @@ Financial Red-Flag Hunter, rèn kỹ năng đọc báo cáo tài chính của kh
 
 **Kết quả từng vụ**: con dấu **PHÁ ÁN THÀNH CÔNG (+15 Hạt Mầm)** (xanh ngọc) hoặc **BỎ LỌT RỦI RO** (đỏ) đóng lên bìa hồ sơ (`animate-game-stamp`), dòng bất thường được viền vàng; cột phải thành **Bản tin Kiểm toán Mamola**: lựa chọn, điểm mù đúng, 3 câu bằng chứng, nhận xét của Thanh tra Mamola, link bài học, nút **Vụ án tiếp theo →** (Enter).
 
-**Tổng kết**: danh hiệu theo số vụ phá được (0–2 Thực tập sinh, 3–4 Chuyên viên phân tích, 5 Kiểm toán trưởng), số vụ, Hạt Mầm đếm dần, kỷ lục (`localStorage` khóa `mamola.redflag.best`), danh sách vụ kèm dạng rủi ro và bài học, nút **Nhận bộ hồ sơ mới** (ưu tiên hồ sơ chưa gặp, `mamola.redflag.seen`), **Chơi lại bộ này**, **Trò chơi khác**. Hạt Mầm không lưu server, không đổi ra XP, Ngọc hay gói.
+**Tổng kết**: danh hiệu theo số vụ phá được (0–2 Thực tập sinh, 3–4 Chuyên viên phân tích, 5 Kiểm toán trưởng), số vụ, Hạt Mầm đếm dần, kỷ lục (`localStorage` khóa `mamola.redflag.best`), danh sách vụ kèm dạng rủi ro và bài học, nút **Nhận bộ hồ sơ mới** (ưu tiên hồ sơ chưa gặp, `mamola.redflag.seen`), **Chơi lại bộ này** (không cộng Hạt Mầm), **Trò chơi khác**. Hạt Mầm của lượt cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 75 mỗi lượt, 10 lượt có thưởng mỗi ngày); kính lúp đổi ở cửa hàng của Sảnh thì dùng không bị trừ điểm. Không đổi ra XP, Ngọc hay gói.
 
 | File | Vai trò |
 |---|---|
@@ -171,7 +171,7 @@ Giao diện theo cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính (ngư�
 
 **Sàn đấu** (`DuelGame`): thanh trạng thái (`DuelHud`, kiểu HUD của Thám Tử: ô icon, tên, Nến N/80 và trạng thái Sắp bắt đầu / Đang chạy / Tạm dừng / Hết giờ; % lãi lỗ và tài sản của Bạn và đối thủ hai bên đồng hồ vòng 60 giây, đỏ ở 10 giây cuối; nút tạm dừng; dải Thế trận là thanh kéo co lệch 5% bề rộng cho mỗi điểm % chênh lệch, tối đa 45%, kèm "Bạn dẫn 1,23 điểm %"); bàn đấu `lg:grid-cols-12`: cột trái 8 phần là biểu đồ có đầu khung "MÃ ẨN DANH" (`DuelChart`: khung cố định 80 phiên, thêm nến bằng `series.update`, mũi tên đậm `MUA @ 24.55` / `BÁN @ 28.20` của người chơi, mũi tên nhỏ màu `game-accent` của đối thủ, đường "Giá vốn" vàng khi đang giữ); thông báo ngắn icon `Zap` khi đối thủ khớp lệnh, đếm ngược trong vòng tròn; cột phải 4 phần là bàn lệnh (`DuelControls`: tiêu đề **RA LỆNH: MUA HAY BÁN?**, ô vị thế "100% tiền mặt" hoặc "Đang giữ ... lãi lỗ tạm tính", hai nút lớn có ô phím B / S, chấm số lượt còn lại và lý do khi bị khóa) và Nhật ký trận (`DuelLog`, lệnh hai bên mới nhất ở trên, chỉ màn rộng). Điện thoại: bàn lệnh dính ở đáy màn, đồng hồ nhỏ nổi phía trên. Giá hiển thị kiểu bảng điện (`fmtBoardPrice`), tiền đủ đồng. Phím P hoặc Esc tạm dừng, rời tab tự tạm dừng, biểu đồ bị che khi tạm dừng; hộp tạm dừng có **Tiếp tục** và **Bỏ trận** (không tính kết quả; lượt đấu phòng chưa ghi nên vào lại đấu từ đầu). Đang đấu phòng mà đóng tab, tải lại thì trình duyệt hỏi trước. Nhật ký ghi lý do lệnh của bot. Dòng miễn trừ: "Dữ liệu lịch sử để luyện phản xạ, không phải khuyến nghị mua bán".
 
-**Tổng kết** (`DuelSummary`, thẻ căn giữa như tổng kết Thám Tử): biểu tượng, CHIẾN THẮNG / HÒA / THẤT BẠI, câu giải thích bằng số (lợi nhuận hai bên, chênh bao nhiêu điểm % hoặc luật hòa; đã trừ phí, thuế; giá tự tất toán), ba chỉ số đếm dần (lợi nhuận của bạn, của đối thủ, Hạt Mầm kèm tổng; pháo giấy màu token khi thắng hoặc lập kỷ lục, tắt khi giảm chuyển động); bảng đối chiếu tài sản cuối, lệnh đã dùng, phí và thuế đã trả, pha xử lý đỉnh nhất (cặp Mua → Bán có tỷ suất cao nhất, tính cả phí thuế); công bố mã, khoảng ngày, nhóm kịch bản, % giá 60 nến chạy, pha cuối đoạn và các sự kiện engine ghi nhận (Spring · nến 34...), ngày hiển thị `dd/mm/yyyy`, kịch bản tổng hợp ghi "Mã mô phỏng"; biểu đồ cả trận với lệnh hai bên; nút **Trận mới** (biểu đồ chưa chơi, cùng bot), **Đấu lại biểu đồ này** (đã biết diễn biến nên không cộng Hạt Mầm, không tính thành tích), **Đổi đối thủ**, **Trò chơi khác**. Hạt Mầm (`mamola.duel.seeds`), thành tích (`mamola.duel.record`), kịch bản đã chơi (`mamola.duel.seen`, 1.000 mã gần nhất) lưu `localStorage`, không lưu server, không đổi ra XP, Ngọc hay gói.
+**Tổng kết** (`DuelSummary`, thẻ căn giữa như tổng kết Thám Tử): biểu tượng, CHIẾN THẮNG / HÒA / THẤT BẠI, câu giải thích bằng số (lợi nhuận hai bên, chênh bao nhiêu điểm % hoặc luật hòa; đã trừ phí, thuế; giá tự tất toán), ba chỉ số đếm dần (lợi nhuận của bạn, của đối thủ, Hạt Mầm kèm tổng; pháo giấy màu token khi thắng hoặc lập kỷ lục, tắt khi giảm chuyển động); bảng đối chiếu tài sản cuối, lệnh đã dùng, phí và thuế đã trả, pha xử lý đỉnh nhất (cặp Mua → Bán có tỷ suất cao nhất, tính cả phí thuế); công bố mã, khoảng ngày, nhóm kịch bản, % giá 60 nến chạy, pha cuối đoạn và các sự kiện engine ghi nhận (Spring · nến 34...), ngày hiển thị `dd/mm/yyyy`, kịch bản tổng hợp ghi "Mã mô phỏng"; biểu đồ cả trận với lệnh hai bên; nút **Trận mới** (biểu đồ chưa chơi, cùng bot), **Đấu lại biểu đồ này** (đã biết diễn biến nên không cộng Hạt Mầm, không tính thành tích), **Đổi đối thủ**, **Trò chơi khác**. Hạt Mầm cộng vào ví chung ở server ([Sảnh Gieo Hạt](#sảnh-gieo-hạt), tối đa 20 mỗi trận, 20 trận có thưởng mỗi ngày), thành tích (`mamola.duel.record`), kịch bản đã chơi (`mamola.duel.seen`, 1.000 mã gần nhất) lưu `localStorage`, không lưu server, không đổi ra XP, Ngọc hay gói.
 
 ### Kịch bản đấu trường
 
@@ -265,7 +265,7 @@ Giờ Việt Nam, ngày nghỉ theo `config/holidays.yaml` (`wyckoff/paper/calen
 
 Sớm nhất 15:15 (`results_at`), khi `cache/` đã có nến VN-Index của phiên T: `PulseStore.settle` ghi đáp án vào `pulse_results`, số câu đúng và Hạt Mầm vào từng phiếu, một dòng vào sổ `game_seeds` (`ref = pulse:<ngày>`, duy nhất theo người dùng nên chấm lại không cộng hai lần) và chuông `pulse_result` (nhóm Giải đấu). Server tự chấm khi có người mở trang hoặc banner sau giờ đó; lịch trên VM chấm cho mọi người ([bên dưới](#lịch-chấm)).
 
-`game_seeds` là sổ Hạt Mầm chung ở server, chỉ thêm dòng (`source`: `pulse`, `pulse_sim`). Ba trò cũ vẫn giữ Hạt Mầm trên trình duyệt; chuyển sang sổ chung là việc sau.
+`game_seeds` là sổ Hạt Mầm chung ở server, chỉ thêm dòng (`source`: `pulse`, `pulse_sim`). Từ ngày 06/12/2026 mọi trò ghi vào sổ này ([Sảnh Gieo Hạt](#sảnh-gieo-hạt)): `welcome`, `quest`, `store` (số âm), `replay`, `redflag`, `duel`, `cycle`.
 
 **Bản tin phiên** (3 dòng: VN-Index, khối lượng khớp HOSE, nhóm ngành mạnh nhất / yếu nhất và giá trị giao dịch) viết theo mẫu từ số liệu phiên gần nhất, không gọi LLM. Không có dòng khối ngoại vì `cache/` không có số liệu này.
 
@@ -381,3 +381,48 @@ Cùng ngôn ngữ với Thám Tử Báo Cáo Tài Chính, màu nhận diện `ga
 | `web/components/games/cycle/` | `CycleGame` (điều phối), `CycleLobby`, `CycleHud`, `MacroNewsCard`, `AllocationStation`, `QuarterRecap`, `NavChart`, `CycleSummary` |
 | `web/app/tro-choi/vong-quay-khung-hoang/page.tsx` | Route |
 | `tests/test_cycle_game.py` | Thứ tự pha, ba sự kiện đề bài, tính quý bằng đồng, Max Drawdown, danh hiệu, tỷ trọng sai, nhận xét, cả ván, thưởng tối đa 3 ván mỗi ngày, quý gửi lại, ván người khác, API |
+
+## Sảnh Gieo Hạt
+
+Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
+
+### Ví Hạt Mầm dùng chung
+
+- Sổ `game_seeds` (chỉ thêm dòng) là nguồn duy nhất. **Số dư** = tổng mọi dòng; **tổng tích lũy** = tổng các dòng dương (đổi quà không làm tụt cấp). Người chơi mới nhận **50 Hạt Mầm** một lần (`ref = 'welcome'`) ở lần đầu đọc ví.
+- **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 100 Mầm Xanh Tập Sự, 300 Cây Non Vững Vàng, 700 Thợ Săn Sóng Wyckoff, 1.500 Cổ Thụ Phố Wall (Composite Man).
+- **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
+- Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
+
+### Bố cục
+
+Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh gieo hạt** (hồ sơ, nhiệm vụ), **Trò chơi** (lưới 5 trò chơi, Sắp ra mắt), **Bảng xếp hạng** (Bảng Vàng), **Thi đấu**, **Đổi quà** (cửa hàng). Tab ghi vào `?muc=` (`sanh` bỏ trống, `tro-choi`, `bang-xep-hang`, `thi-dau`, `doi-qua`; `web/components/games/arcade/tabs.ts`) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API. Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối; nút chuyển tab trong panel (Chọn trò chơi, Nhận ở Sảnh) đưa focus về nút tab mới.
+
+- **Hồ sơ nông trại** (`ProfileCard`, tab Sảnh, 7/12 cột): cây theo cấp, danh hiệu, chuỗi ngày chơi, số dư ví (màu `pos`), tổng tích lũy, thanh tiến độ "Còn thiếu X Hạt Mầm nữa để thăng hạng lên …", thang 5 cấp.
+- **Nhiệm vụ Gieo Hạt hôm nay** (`QuestsCard`, tab Sảnh, 5/12 cột, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15. Server xét đã làm trong ngày; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), chưa làm có link Làm ngay.
+- **Lưới 5 trò chơi** (`GameShowcase`): Dự Đoán Phiên Mai (badge Đang mở phiên / Đã gieo phiếu / Chờ mở phiếu và đồng hồ tới giờ chốt sổ hoặc giờ mở), Bắt Nhịp Sóng, Thám Tử, Đấu Trường Nến Mù 1v1, Vòng Quay. Mỗi thẻ có tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục cá nhân từ `stats` của server, nút Chơi Ngay; rê chuột viền sáng màu `pos`. Từ màn `lg` tiêu đề lưới là "Đang mở" (cùng kiểu mục Sắp ra mắt), mỗi thẻ có badge Đang mở (Dự Đoán Phiên Mai giữ badge phiên) và số thứ tự 1–5.
+- **Đổi quà Hạt Mầm** (`SeedStore`, tab Đổi quà, 2 cột vật phẩm từ màn `lg`, `STORE`, bảng `game_items`): Gói 5 Kính Lúp Thám Tử (15), Huy Hiệu "Nhà Tạo Lập" (120, một lần, hiện cạnh biệt danh ở bảng giải nhóm qua `LeagueStore.founders`). Vé Tạo Giải Đấu VIP (50) và Bộ Case Study Wyckoff Chuyên Sâu (200) hiện "Sắp có". Bấm Đổi lần đầu hỏi lại, lần hai gửi `{confirm: true}`; đổi ghi dòng âm vào `game_seeds`. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền (docs/journey.md).
+- **Bảng Vàng Gieo Hạt tuần này** (`WeeklyBoard`, tab Bảng xếp hạng): top 5 Hạt Mầm nhận từ thứ Hai, không tính quà khởi nghiệp và đổi quà; biệt danh mục Giải đấu (chưa có thì "Nhà đầu tư"), cấp, chuỗi ngày chơi; dòng của mình tô `pos`. Từ màn `lg`: Bảng Vàng 7/12 cột kèm ô "Còn trống" tới hạng 5, bên phải thẻ **Vị trí của bạn** (`BoardStanding`, 5/12 cột): hạng của mình nếu có trong top 5 và số Hạt Mầm cần để vượt hạng trên (hạng 1 thì hơn hạng 2 bao nhiêu), chưa có tên thì số chỗ trống hoặc Hạt Mầm của hạng 5 (API chỉ trả top 5 nên không đoán hạng thật), cấp, chuỗi ngày, nhiệm vụ hôm nay và nút sang tab Trò chơi, ngày bảng mới (thứ Hai tuần sau). Màn hẹp chỉ có Bảng Vàng.
+- Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu. Ba trò Sắp ra mắt nằm cuối tab Trò chơi, từ `lg` tách bằng đường kẻ đứt.
+- Mọi trang `/tro-choi/*` có nút **Quay lại Sảnh Gieo Hạt** ở góc trên bên trái (`BackToLobby` trong `web/app/tro-choi/layout.tsx`).
+
+### API
+
+| Route | Việc |
+|---|---|
+| `GET /api/games/wallet` | Ví: `balance`, `total`, cấp (`level`, `title`, `icon`, `next_title`, `missing`, `progress_pct`), `streak`, `played_today`, `items`, `levels` |
+| `GET /api/games/lobby` | `wallet`, `quests`, `stats` (mỗi trò: `plays`, `best`, `wins`, `seeds`), `store`, `board` |
+| `POST /api/games/plays` | `{game, ref, score, won, seeds, detail}`; trả `seeds` thực cộng, `capped`, `duplicate`, `wallet`. 120 lần mỗi giờ |
+| `POST /api/games/quests/{mã}/claim` | Nhận thưởng nhiệm vụ; 409 khi chưa làm hoặc đã nhận |
+| `POST /api/games/store/buy` | `{item, confirm: true}`; 409 khi không đủ Hạt Mầm, đã có, món sắp có; 400 khi thiếu `confirm` |
+| `POST /api/games/items/magnifier/use` | Dùng một kính lúp trong kho; 409 khi hết |
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `wyckoff/arcade.py` | Ví, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items` |
+| `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items` |
+| `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `ProfileCard`, `QuestsCard`, `GameShowcase`, `SeedStore`, `WeeklyBoard`, `SeedReceipt`, `BackToLobby`, `levels.tsx` |
+| `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API |

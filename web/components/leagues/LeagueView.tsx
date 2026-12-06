@@ -3,7 +3,7 @@
 // Trang một giải nhóm (#102, docs/private-league.md#luồng): sảnh chờ trước phiên đầu (thành viên, đếm ngược, luật, mời
 // bạn), bảng xếp hạng khi đã có phiên xếp hạng. Bảng chỉ có biệt danh, hạng, điểm, ROI, sụt giảm, huy hiệu: không mã,
 // lệnh hay tổng tài sản của ai. Thao tác của chủ giải với người khác (mời ra, hủy, kết thúc sớm) và Rời giải cần xác nhận.
-import { Check, Copy, Crown, RefreshCw, Swords, UserMinus } from "lucide-react";
+import { BadgeCheck, Check, Copy, Crown, RefreshCw, Swords, UserMinus } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -180,6 +180,11 @@ function Board({ lg, board }: { lg: LeagueDetail; board: LeagueBoard | null }) {
                 <td className="py-2.5 pr-3 font-mono tabular-nums">{fmtInt(r.rank)}</td>
                 <td className="py-2.5 pr-3">
                   <span className={r.you ? "font-semibold" : undefined}>{r.nickname}</span>
+                  {r.founder && (
+                    <span title="Huy hiệu Nhà Tạo Lập (Sảnh Gieo Hạt)" className="ml-1 inline-flex translate-y-0.5 text-medal-gold">
+                      <BadgeCheck className="size-4" aria-hidden /><span className="sr-only">Nhà Tạo Lập</span>
+                    </span>
+                  )}
                   {r.you && <span className="ml-1 text-xs text-muted">(bạn)</span>}
                 </td>
                 {score && <td className="py-2.5 pr-3 text-right font-mono font-semibold tabular-nums">{fmtDec2(r.score)}</td>}

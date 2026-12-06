@@ -205,6 +205,8 @@ class LeagueStore:
         self.contests = contests
         self.cfg = contests.cfg
         self.holidays = contests.holidays
+        # Người có Huy hiệu Nhà Tạo Lập đổi ở Sảnh Gieo Hạt (#103, `ArcadeStore.founders`); app gắn khi dựng
+        self.founders: Callable[[list[str]], set[str]] = lambda users: set()
 
     # ------------------------------------------------------------------ đọc
 
@@ -305,13 +307,15 @@ class LeagueStore:
         lg = self._member(code, user)
         rows = self.standings(code)
         names = self.contests.displays([r["user_key"] for r in rows])
+        founders = self.founders([r["user_key"] for r in rows])
         with self.contests._connect() as c:
             r = c.execute("SELECT MAX(day) FROM contest_standings WHERE contest_id = ?", (lg.id,)).fetchone()
         return {"day": r[0], "format": lg.format, "index_roi_pct": rows[0]["index_roi_pct"] if rows else None,
                 "rows": [{"rank": x["rank"], "nickname": names.get(x["user_key"], "Nhà đầu tư"),
                           "you": x["user_key"] == user, "roi_pct": x["roi_pct"],
                           "max_drawdown_pct": x["max_drawdown_pct"], "active_sessions": x["active_sessions"],
-                          "score": x["score"], "score_parts": x["score_parts"], "badges": x["badges"]} for x in rows]}
+                          "score": x["score"], "score_parts": x["score_parts"], "badges": x["badges"],
+                          "founder": x["user_key"] in founders} for x in rows]}
 
     def preview(self, invite: str, user: str, now: datetime) -> dict[str, Any]:
         """Trang mời: giải theo mã mời (cần đăng nhập, route giới hạn tần suất). Mã sai, giải đã hủy thì

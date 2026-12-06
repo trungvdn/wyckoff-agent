@@ -2537,6 +2537,8 @@ export interface LeagueBoardRow {
   score: number | null;
   score_parts: { return: number; risk: number; discipline: number; total: number } | null;
   badges: string[];
+  /** Huy hiệu Nhà Tạo Lập đổi bằng Hạt Mầm ở Sảnh Gieo Hạt (#103) */
+  founder?: boolean;
 }
 
 /** Tin của bảng tin giải nhóm (#102 bước 4): sinh từ sự kiện, không có mã, giá, khối lượng. */

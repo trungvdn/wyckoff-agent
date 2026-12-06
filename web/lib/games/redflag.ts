@@ -20,7 +20,9 @@ export type CaseResult = {
   choice: OptionId | null;
   correct: boolean;
   usedMagnifier: boolean;
-  /** Hạt Mầm nhận ở vụ này: đúng 15, dùng kính lúp thì trừ 3; sai hoặc hết giờ 0 */
+  /** Kính lúp lấy từ kho đã đổi ở cửa hàng Sảnh Gieo Hạt: không trừ điểm */
+  freeLens?: boolean;
+  /** Hạt Mầm nhận ở vụ này: đúng 15, dùng kính lúp (không có trong kho) thì trừ 3; sai hoặc hết giờ 0 */
   points: number;
   usedMs: number;
 };
