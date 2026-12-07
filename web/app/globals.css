@@ -145,6 +145,9 @@
   --color-brand-deep: #065F46;   /* gân lá */
   --color-brand-ola: #FFFFFF;    /* chữ "ola" của logo */
   --color-brand-on: #020617;     /* chữ trên nút xanh ngọc */
+  --color-auth-accent: #14B8A6;  /* xanh ngọc (teal) của nút chính và vạch đầu thẻ trang tài khoản, cùng tông logo Paper2Pro */
+  --color-auth-accent-hover: #2DD4BF;
+  --color-auth-bg: #14161F;      /* nền đen phẳng của trang đăng nhập, đăng ký (luôn tối) */
   --color-brand-bg: #0B1120;     /* nền trang đăng nhập, đăng ký (luôn tối) */
   --color-brand-card: rgb(15 23 42 / 0.8);   /* thẻ kính mờ của form */
   --color-brand-glow: rgb(52 211 153 / 0.55); /* quầng sáng quanh mầm */
@@ -462,13 +465,13 @@
      kể cả khi người dùng chọn giao diện Sáng. Đứng sau bộ Sáng, cùng độ ưu tiên nên thắng. */
   :root:has([data-auth]) {
     color-scheme: dark;
-    --color-bg: #0B1120;
-    --color-surface: #121A21;
-    --color-sunken: #0F161C;
-    --color-raised: #1A2730;
-    --color-line: #22303A;
-    --color-line-strong: #2A3741;
-    --color-grid: #1B252D;
+    --color-bg: #14161F;
+    --color-surface: #14161F;
+    --color-sunken: #11131A;
+    --color-raised: #1F222D;
+    --color-line: #262935;
+    --color-line-strong: #333745;
+    --color-grid: #1F222D;
     --color-fg: #E6EDF3;
     --color-fg-2: #C3CDD5;
     --color-muted: #9AA7B2;

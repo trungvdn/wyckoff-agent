@@ -7,7 +7,7 @@ export function Footer() {
   return (
     <footer className="mt-auto border-t border-line bg-sunken">
       <div className="app-frame flex flex-col items-center gap-1.5 px-4 py-2.5 text-center text-xs text-muted sm:px-6 md:min-h-10 md:flex-row md:justify-between md:gap-4 md:py-0 md:text-left">
-        <span className="font-semibold text-fg-2">Mamola</span>
+        <span className="font-semibold text-fg-2">Paper2Pro</span>
         <nav aria-label="Văn bản pháp lý" className="flex flex-wrap justify-center gap-x-3 gap-y-1">
           {LEGAL_PAGES.map((p, i) => (
             <span key={p.slug} className="flex items-center gap-x-3">

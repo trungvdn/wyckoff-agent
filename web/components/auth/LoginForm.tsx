@@ -157,7 +157,7 @@ function CodeStep({ next, onRestart }: { next: string; onRestart: (message: stri
       title="Xác thực hai lớp"
       lead={recovery
         ? "Nhập một mã khôi phục bạn đã lưu khi bật xác thực hai lớp. Mỗi mã chỉ dùng được một lần."
-        : "Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Mamola."}
+        : "Mở ứng dụng xác thực trên điện thoại và nhập mã 6 số của Paper2Pro."}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">
         <label className={LABEL}>
