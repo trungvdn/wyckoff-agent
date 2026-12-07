@@ -809,9 +809,10 @@ class CourseStore:
                 for x in p.lessons:
                     slides, source = self._slides(x, ch)
                     quiz = load_quiz(self.slides_dir, x)
+                    video = load_video(self.slides_dir, x.id, slides, scenes_only=source != "llm")
                     lessons.append({"id": x.id, "number": x.number, "title": x.title,
                                     "slides": len(slides), "source": source, "quiz": len(quiz) if quiz else 0,
-                                    "minutes": reading_minutes(x.markdown)})
+                                    "minutes": reading_minutes(x.markdown), "video": video is not None})
                 parts.append({"number": p.number, "title": p.title, "lessons": lessons})
             cq = load_chapter_quiz(self.slides_dir, ch)
             chapters.append({"number": ch.number, "title": ch.title, "summary": ch.summary, "parts": parts,
@@ -826,7 +827,7 @@ class CourseStore:
         return {**self.meta, "chapters": len(chapters), "total_lessons": len(lessons),
                 "minutes": sum(reading_minutes(x.markdown) for _, x in lessons),
                 "lessons": [{"id": x.id, "number": x.number, "title": x.title, "chapter": c.number,
-                             "chapter_title": c.title} for c, x in lessons]}
+                             "chapter_title": c.title, "minutes": reading_minutes(x.markdown)} for c, x in lessons]}
 
     def lesson_ids(self) -> set[str]:
         return {x.id for c in self.chapters() for x in c.lessons}

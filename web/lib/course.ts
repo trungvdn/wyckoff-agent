@@ -45,11 +45,15 @@ interface Entry {
   value: CourseProgress;
   /** Đang tải hoặc đã tải xong; lỗi thì về null để lần sau thử lại */
   loading: Promise<void> | null;
+  status: ProgressStatus;
   /** Số lần ghi; chỉ lần ghi mới nhất được lấy kết quả server đè lên */
   seq: number;
   /** Chuỗi ghi tuần tự, để các PUT tới server đúng thứ tự xem slide */
   queue: Promise<unknown>;
 }
+
+/** Tiến độ của khóa đã về chưa: giao diện không hiện 0% như số thật khi đang tải hoặc tải lỗi. */
+export type ProgressStatus = "loading" | "ready" | "error";
 
 const entries = new Map<string, Entry>();
 const listeners = new Set<() => void>();
@@ -57,7 +61,7 @@ const listeners = new Set<() => void>();
 function entry(courseId: string): Entry {
   let e = entries.get(courseId);
   if (!e) {
-    e = { value: EMPTY, loading: null, seq: 0, queue: Promise.resolve() };
+    e = { value: EMPTY, loading: null, status: "loading", seq: 0, queue: Promise.resolve() };
     entries.set(courseId, e);
   }
   return e;
@@ -71,10 +75,21 @@ function normalize(value: Partial<CourseProgress>): CourseProgress {
 /** Tăng mỗi lần tiến độ của bất kỳ khóa nào đổi: snapshot ổn định cho `useCoursesProgress`. */
 let version = 0;
 
-function set(courseId: string, value: Partial<CourseProgress>) {
-  entry(courseId).value = normalize(value);
+function emit() {
   version += 1;
   listeners.forEach((fn) => fn());
+}
+
+/** Sửa bản đang hiện tại chỗ; không đổi trạng thái tải (chưa tải được thì vẫn chưa phải số thật). */
+function patch(courseId: string, value: Partial<CourseProgress>) {
+  entry(courseId).value = normalize(value);
+  emit();
+}
+
+/** Nhận bản đầy đủ từ server. */
+function set(courseId: string, value: Partial<CourseProgress>) {
+  entry(courseId).status = "ready";
+  patch(courseId, value);
 }
 
 /** Tiến độ cũ ở localStorage; không có hoặc hỏng thì null. */
@@ -107,9 +122,15 @@ function load(courseId: string): Promise<void> {
       const seq = e.seq;
       const value = old ? await importCourseProgress(courseId, old) : await getCourseProgress(courseId);
       if (old) dropLegacy(courseId);
-      if (e.seq === seq) set(courseId, value); // đã ghi trong lúc tải thì giữ bản vừa ghi
+      // Đã ghi trong lúc tải thì chồng bài đã học và vị trí vừa ghi lên bản của server
+      if (e.seq === seq) set(courseId, value);
+      else set(courseId, { ...value, done: [...new Set([...(value.done ?? []), ...e.value.done])], last: e.value.last });
     } catch {
       e.loading = null;
+      if (e.status !== "ready") {
+        e.status = "error";
+        emit();
+      }
     }
   })();
   return e.loading;
@@ -144,13 +165,38 @@ export function useCoursesProgress(courseIds: readonly string[]): CourseProgress
   return courseIds.map((id) => (ready < 0 ? EMPTY : entry(id).value));
 }
 
+/** Trạng thái tải chung của nhiều khóa; dùng cùng `useCourseProgress(es)` (hook đó mới là bên bắt đầu tải). */
+export function useProgressStatus(courseIds: readonly string[]): ProgressStatus {
+  const key = courseIds.join("|");
+  const subscribe = useCallback((onChange: () => void) => {
+    listeners.add(onChange);
+    return () => listeners.delete(onChange);
+  }, []);
+  const snapshot = useCallback((): ProgressStatus => {
+    const all = (key ? key.split("|") : []).map((id) => entry(id).status);
+    if (all.includes("error")) return "error";
+    return all.includes("loading") ? "loading" : "ready";
+  }, [key]);
+  return useSyncExternalStore(subscribe, snapshot, () => "loading");
+}
+
+export function retryProgress(courseIds: readonly string[]) {
+  for (const id of courseIds) {
+    const e = entry(id);
+    if (e.status !== "error") continue;
+    e.status = "loading";
+    emit();
+    void load(id);
+  }
+}
+
 /** Ghi nhận slide đang xem; `finished` đánh dấu bài đã học xong. Hiện ngay trên giao diện rồi gửi lên server. */
 export function recordProgress(courseId: string, id: string, slide: number, finished: boolean) {
   const e = entry(courseId);
   const current = e.value;
   const done = finished && !current.done.includes(id) ? [...current.done, id] : current.done;
   const seq = ++e.seq;
-  set(courseId, { ...current, done, last: { id, slide } });
+  patch(courseId, { ...current, done, last: { id, slide } });
   e.queue = e.queue
     .then(() => load(courseId))
     .then(() => recordCourseProgress(courseId, id, slide, finished))
@@ -165,14 +211,14 @@ export function recordProgress(courseId: string, id: string, slide: number, fini
 /** Ghi kết quả quiz vừa nộp vào tiến độ đang hiện (server đã lưu khi chấm). */
 export function setQuizResult(courseId: string, lessonId: string, result: QuizResultSummary) {
   const current = entry(courseId).value;
-  set(courseId, { ...current, quiz: { ...current.quiz, [lessonId]: result } });
+  patch(courseId, { ...current, quiz: { ...current.quiz, [lessonId]: result } });
 }
 
 /** Ghi kết quả thực hành vừa nộp (server đã lưu khi chấm); đạt thì bài tính là đã học, như server. */
 export function setPracticeResult(courseId: string, lessonId: string, result: PracticeResultSummary) {
   const current = entry(courseId).value;
   const done = result.passed && !current.done.includes(lessonId) ? [...current.done, lessonId] : current.done;
-  set(courseId, { ...current, done, practice: { ...current.practice, [lessonId]: result } });
+  patch(courseId, { ...current, done, practice: { ...current.practice, [lessonId]: result } });
 }
 
 const links = new Map<string, CourseLinks | "loading">();

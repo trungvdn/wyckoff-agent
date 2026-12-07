@@ -335,6 +335,8 @@ Không cuộn ngang ở 375px (đã kiểm tra).
 | POST | `/api/courses/{course_id}/{lesson_id}/quiz/attempts` | Nộp quiz `{answers}`: số câu đúng, đáp án, giải thích, câu trích từ bài |
 | GET | `/api/courses/co-ban/{lesson_id}/practice?ma=<mã>` | Tab Thực hành của bài khóa Cơ bản (#100 giai đoạn 3): 2–3 câu sinh từ báo cáo tài chính của mã, không có đáp án, kèm `key` và kết quả lần gần nhất; 404 bài không có thực hành hoặc mã chưa đủ số liệu ([financials.md](financials.md#thực-hành-trên-số-liệu-thật)) |
 | POST | `/api/courses/co-ban/{lesson_id}/practice/attempts` | Nộp `{symbol, key, answers}`: chấm phía server, đáp án, ghi chú vì sao phương án đã chọn sai, cách tính; đạt từ 70% thì bài tính đã học; 409 khi số liệu vừa đổi |
+| POST | `/api/courses/{course_id}/{lesson_id}/quiz/check`, `.../chapters/{number}/quiz/check` | Chấm một câu `{question, choice}` để hiện phản hồi ngay, không lưu ([course.md](course.md#api)) |
+| GET, PUT | `/api/account/course-waitlist` | Nhận thông báo khi mở khóa sắp ra mắt: `{courses}`; PUT `{course, on}` ([course.md](course.md#giao-diện)) |
 | GET | `/api/courses/{course_id}/{lesson_id}/video.mp4`, `.vtt` | Video bài giảng và phụ đề; 404 khi chưa dựng hoặc lỗi thời ([chi tiết](course.md#video)) |
 | GET | `/api/legal`, `/api/legal/{slug}` | Văn bản pháp lý (bản nháp). Không cần đăng nhập ([chi tiết](legal.md)) |
 | GET, POST | `/api/legal/consent` | Văn bản còn phải đồng ý; ghi đồng ý `{confirm: true, versions}`. Chưa đồng ý bản hiện hành thì các route dữ liệu trả 403 `consent_required` |

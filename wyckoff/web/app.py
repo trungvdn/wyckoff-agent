@@ -234,6 +234,16 @@ class SettingsBody(BaseModel):
     theme: Literal["dark", "light", "system"]   # THEMES; Tối, Sáng, Theo hệ thống (#73)
 
 
+class CourseWaitlistBody(BaseModel):
+    course: str = Field(max_length=40)
+    on: bool
+
+
+class QuizCheckBody(BaseModel):
+    question: int = Field(ge=0, le=100)   # thứ tự câu trong đề
+    choice: int = Field(ge=0, le=20)      # thứ tự phương án
+
+
 class MacroLayoutBody(BaseModel):
     region: str
     cards: list[str] | None = Field(default=None, max_length=40)   # None: về bố cục mặc định (#83)
@@ -1621,6 +1631,18 @@ def create_app(settings: Settings | None = None,
         saved = my_settings().set_theme(body.theme)
         set_theme_cookie(response, saved.theme)
         return {"theme": saved.theme, "themes": list(THEMES)}
+
+    # Nhận thông báo khi mở lớp (khóa sắp ra mắt ở /khoa-hoc): chỉ ghi lựa chọn của tài khoản, chưa gửi tin nào
+    @app.get("/api/account/course-waitlist")
+    def course_waitlist() -> dict[str, Any]:
+        return {"courses": my_settings().course_waitlist()}
+
+    @app.put("/api/account/course-waitlist")
+    def course_waitlist_update(body: CourseWaitlistBody) -> dict[str, Any]:
+        try:
+            return {"courses": my_settings().set_course_waitlist(body.course, body.on)}
+        except ValueError:
+            raise HTTPException(404, "Không có khóa sắp ra mắt này.") from None
 
     @app.post("/api/account/password")
     def account_password(body: PasswordBody, request: Request, response: Response) -> dict[str, Any]:
@@ -3433,6 +3455,19 @@ def create_app(settings: Settings | None = None,
                 "chapter": {"number": chapter.number, "title": chapter.title, "lessons": len(chapter.lessons)},
                 "questions": quiz_public(questions), "result": result}
 
+    def check_one(questions: list[dict[str, Any]], body: QuizCheckBody) -> dict[str, Any]:
+        """Chấm một câu để hiện phản hồi ngay: không lưu lượt làm, điểm chỉ ghi khi nộp cả đề."""
+        if body.question >= len(questions) or body.choice >= len(questions[body.question]["options"]):
+            raise HTTPException(422, "Câu hỏi hoặc đáp án không hợp lệ.")
+        return grade_quiz([questions[body.question]], [body.choice])["results"][0]
+
+    @app.post("/api/courses/{course_id}/chapters/{number}/quiz/check")
+    def chapter_quiz_check(course_id: str, number: int, body: QuizCheckBody) -> dict[str, Any]:
+        chapter, questions = find_chapter_quiz(course_id, number)
+        out = check_one(questions, body)
+        x = next(x for x in chapter.lessons if x.id == questions[body.question]["lesson"])
+        return {**out, "lesson": {"id": x.id, "number": x.number, "title": x.title}}
+
     @app.post("/api/courses/{course_id}/chapters/{number}/quiz/attempts")
     def chapter_quiz_submit(course_id: str, number: int, body: QuizAnswers) -> dict[str, Any]:
         """Chấm bài kiểm tra cuối chương như quiz của bài; mỗi kết quả kèm bài nguồn để ôn lại."""
@@ -3460,6 +3495,10 @@ def create_app(settings: Settings | None = None,
         result = course_progress.for_user(current_user()).get(course_id)["quiz"].get(lesson_id)
         return {"lesson": {"id": lesson.id, "number": lesson.number, "title": lesson.title},
                 "questions": quiz_public(questions), "result": result}
+
+    @app.post("/api/courses/{course_id}/{lesson_id}/quiz/check")
+    def quiz_check(course_id: str, lesson_id: str, body: QuizCheckBody) -> dict[str, Any]:
+        return check_one(find_quiz(course_id, lesson_id)[1], body)
 
     @app.post("/api/courses/{course_id}/{lesson_id}/quiz/attempts")
     def quiz_submit(course_id: str, lesson_id: str, body: QuizAnswers) -> dict[str, Any]:

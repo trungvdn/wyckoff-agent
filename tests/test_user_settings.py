@@ -93,3 +93,18 @@ def test_api_bo_cuc_the_vi_mo(tmp_path, db_url):
     c.cookies.clear()
     login(c, "lan@vidu.vn", PW)
     assert c.put("/api/macro/layout", json={"region": "world", "cards": None}).json()["layout"]["custom"] is False
+
+
+def test_dang_ky_nhan_thong_bao_khoa_sap_ra_mat(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    url = "/api/account/course-waitlist"
+    assert c.get(url).status_code == 401
+    new_user(c, mailer, "lan@vidu.vn")
+    assert c.get(url).json() == {"courses": []}
+    assert c.put(url, json={"course": "rui-ro", "on": True}).json() == {"courses": ["rui-ro"]}
+    assert c.put(url, json={"course": "ky-thuat", "on": True}).json() == {"courses": ["ky-thuat", "rui-ro"]}
+    assert c.put(url, json={"course": "rui-ro", "on": False}).json() == {"courses": ["ky-thuat"]}
+    assert c.put(url, json={"course": "khong-co", "on": True}).status_code == 404
+    assert c.get("/api/account/settings").json()["theme"] == "dark"      # không đổi cài đặt khác
+    new_user(c, mailer, "minh@vidu.vn")                                  # người khác không thấy
+    assert c.get(url).json() == {"courses": []}

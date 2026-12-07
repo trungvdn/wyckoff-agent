@@ -164,7 +164,7 @@ export function PracticeView({ courseId, lessonId, practice }: Props) {
                               className="mt-0.5 size-4 flex-none accent-pos" />
                             <span className="w-4 flex-none font-mono text-[13px] text-muted">{LETTERS[oi]}</span>
                             <span className="min-w-0 flex-1 text-fg tabular-nums">{opt}</span>
-                            {isAnswer && <span className="flex-none text-[13px] font-semibold text-pos">Đáp án</span>}
+                            {isAnswer && <span className="flex-none text-[13px] font-semibold text-pos-hover">Đáp án</span>}
                             {wrongPick && <span className="flex-none text-[13px] font-semibold text-neg">Bạn chọn</span>}
                           </label>
                         );

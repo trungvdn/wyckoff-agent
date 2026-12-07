@@ -1,47 +1,32 @@
 "use client";
 
+import { BookOpen, Clock, Layers } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 import { SetStatus } from "@/components/layout/StatusContext";
 import { cx } from "@/components/ui/Card";
-import { useCoursesProgress, type CourseProgress } from "@/lib/course";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { retryProgress, useCoursesProgress, useProgressStatus, type CourseProgress, type ProgressStatus } from "@/lib/course";
 import { fmtDuration, fmtInt } from "@/lib/format";
 import { courseHref, lessonHref } from "@/lib/market";
 import type { CourseSummary, CourseSummaryLesson } from "@/lib/types";
-import { CourseCover, type CoverKind } from "./CourseCovers";
-
-/** Khóa đang biên soạn: chỉ hiện thẻ "Sắp ra mắt", chưa có mục lục hay bài học. */
-const COMING_SOON: { id: CoverKind; title: string; description: string }[] = [
-  {
-    id: "ky-thuat",
-    title: "Phân tích kỹ thuật",
-    description: "Xu hướng, hỗ trợ và kháng cự, mô hình giá, đường trung bình, RSI, MACD và cách kết hợp chỉ báo với khối lượng.",
-  },
-  {
-    id: "rui-ro",
-    title: "Quản trị rủi ro & Tâm lý giao dịch",
-    description: "Cách đi vốn, tính khối lượng lệnh, đặt điểm cắt lỗ chuẩn xác và kiểm soát tâm lý FOMO, hoảng loạn khi giao dịch.",
-  },
-  {
-    id: "dong-tien",
-    title: "Dòng tiền lớn & Vĩ mô Việt Nam",
-    description: "Đọc vị hành vi khối ngoại, tự doanh, sóng ngành và tác động của lãi suất, tỷ giá, chính sách tiền tệ lên thị trường Việt Nam.",
-  },
-];
+import { CourseCover } from "./CourseCovers";
+import { ghostBtn, percent, primaryBtn, ProgressBar, ProgressError, ProgressRing, Tag } from "./parts";
+import { UpcomingCourses } from "./UpcomingCourses";
 
 const LEVEL: Record<CourseSummary["level"], { label: string; className: string }> = {
-  basic: { label: "Cơ bản · Đề xuất học trước", className: "bg-pos-soft text-pos-hover" },
-  advanced: { label: "Chuyên sâu", className: "bg-event-soft text-event" },
+  basic: { label: "Cơ bản", className: "border-pos/40 text-pos" },
+  advanced: { label: "Chuyên sâu", className: "border-event/40 text-event" },
 };
 
 interface CourseState {
   done: number;
-  pct: number;
   /** Bài mở gần nhất, còn trong tài liệu */
   last: CourseSummaryLesson | null;
   /** Bài nút chính mở: bài đang học dở, không có thì bài đầu tiên chưa học */
   next: CourseSummaryLesson | null;
   finished: boolean;
+  /** Phút đọc ước tính của các bài chưa học; null khi server chưa trả phút từng bài */
+  minutesLeft: number | null;
 }
 
 function courseState(course: CourseSummary, progress: CourseProgress): CourseState {
@@ -49,28 +34,16 @@ function courseState(course: CourseSummary, progress: CourseProgress): CourseSta
   const count = course.lessons.filter((x) => done.has(x.id)).length;
   const last = course.lessons.find((x) => x.id === progress.last?.id) ?? null;
   const finished = course.total_lessons > 0 && count >= course.total_lessons;
-  const next = last ?? course.lessons.find((x) => !done.has(x.id)) ?? course.lessons[0] ?? null;
-  const pct = course.total_lessons ? Math.round((count / course.total_lessons) * 100) : 0;
-  return { done: count, pct, last, next, finished };
+  const next = (last && !done.has(last.id) ? last : null) ?? course.lessons.find((x) => !done.has(x.id)) ?? course.lessons[0] ?? null;
+  const left = course.lessons.filter((x) => !done.has(x.id));
+  const minutesLeft = left.every((x) => x.minutes !== undefined) ? left.reduce((sum, x) => sum + (x.minutes ?? 0), 0) : null;
+  return { done: count, last, next, finished, minutesLeft };
 }
 
-const lessonLabel = (x: CourseSummaryLesson) => (x.number ? `Bài ${x.number} · ${x.title}` : x.title);
-const chapterLabel = (x: CourseSummaryLesson) => `Chương ${x.chapter}${x.chapter_title ? ` · ${x.chapter_title}` : ""}`;
+const lessonLabel = (x: CourseSummaryLesson) => (x.number ? `Bài ${x.number}: ${x.title}` : x.title);
 
-function ProgressBar({ pct, label }: { pct: number; label: string }) {
-  return (
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 overflow-hidden rounded-full bg-line">
-      <div className="h-full rounded-full bg-pos transition-[width] duration-500" style={{ width: `${pct}%` }} />
-    </div>
-  );
-}
-
-const btn = "inline-flex h-10 items-center justify-center rounded-lg px-4 text-sm font-semibold whitespace-nowrap transition-colors duration-150";
-const primaryBtn = cx(btn, "bg-pos text-on-pos hover:bg-pos-hover");
-const ghostBtn = cx(btn, "border border-line-strong text-fg hover:border-pos/60 hover:text-pos-hover");
-
-/** Banner ngay dưới tiêu đề: bài đang học dở gần nhất; chưa học bài nào thì mời bắt đầu khóa đầu lộ trình. */
-function ContinueBanner({ courses, states }: { courses: CourseSummary[]; states: CourseState[] }) {
+/** Thẻ đầu trang: bài đang học dở gần nhất; chưa học bài nào thì mời bắt đầu khóa đầu lộ trình. */
+function ResumeSpotlight({ courses, states }: { courses: CourseSummary[]; states: CourseState[] }) {
   // API không trả thời điểm mở bài, nên lấy khóa đầu tiên theo lộ trình đang học dở
   let i = states.findIndex((s) => s.last && !s.finished);
   if (i < 0) i = states.findIndex((s) => s.last);
@@ -82,116 +55,104 @@ function ContinueBanner({ courses, states }: { courses: CourseSummary[]; states:
   const lesson = s.next;
   if (!lesson) return null;
   return (
-    <section
-      aria-label={started ? "Tiếp tục học" : "Bắt đầu học"}
-      className="flex flex-col gap-4 rounded-xl border border-pos/30 bg-sunken p-4 sm:flex-row sm:items-center sm:gap-6 sm:p-5"
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-        <p className="m-0 text-xs font-semibold tracking-wide text-pos uppercase">{started ? "Tiếp tục học" : "Bắt đầu lộ trình"}</p>
-        <p className="m-0 text-[13px] text-muted">
-          {course.title} · {chapterLabel(lesson)}
+    <section aria-label={started ? "Tiếp tục học" : "Bắt đầu học"} className="learn-spot flex flex-col gap-5 rounded-2xl p-5 sm:flex-row sm:items-center sm:gap-8 sm:p-7">
+      <div className="flex min-w-0 flex-1 flex-col gap-2">
+        <p className="m-0 text-sm font-semibold text-pos-hover">{started ? "Tiếp tục học" : "Bắt đầu lộ trình"}</p>
+        <h2 className="m-0 text-xl leading-snug font-semibold text-balance text-fg sm:text-2xl">{lessonLabel(lesson)}</h2>
+        <p className="m-0 text-sm text-fg-2">
+          {course.title}, chương {lesson.chapter}{lesson.chapter_title ? `: ${lesson.chapter_title}` : ""}
         </p>
-        <h2 className="m-0 truncate text-base font-semibold text-fg sm:text-lg">{lessonLabel(lesson)}</h2>
-        <div className="mt-1 flex items-center gap-3">
-          <div className="min-w-0 flex-1 sm:w-80 sm:flex-none"><ProgressBar pct={s.pct} label={`Tiến độ ${course.title}`} /></div>
-          <span className="text-xs whitespace-nowrap text-muted tabular-nums">
-            {fmtInt(s.done)}/{fmtInt(course.total_lessons)} bài · {fmtInt(s.pct)}%
-          </span>
-        </div>
+        <p className="m-0 flex flex-wrap gap-x-4 gap-y-1 text-[13px] text-muted">
+          {lesson.minutes !== undefined && (
+            <span className="inline-flex items-center gap-1.5"><Clock size={14} aria-hidden="true" />Bài này ~{fmtInt(lesson.minutes)} phút</span>
+          )}
+          {started && s.minutesLeft !== null && s.minutesLeft > 0 && <span>Cả khóa còn {fmtDuration(s.minutesLeft)}</span>}
+        </p>
+        <Link href={lessonHref(course.id, lesson.id)} className={cx(primaryBtn, "mt-2 w-full px-6 sm:w-fit")}>
+          {started ? "Tiếp tục bài học →" : "Bắt đầu bài đầu tiên →"}
+        </Link>
       </div>
-      <Link href={lessonHref(course.id, lesson.id)} className={cx(primaryBtn, "self-start sm:self-auto")}>
-        {started ? "Tiếp tục bài học →" : "Bắt đầu bài đầu tiên →"}
-      </Link>
+      <div className="flex flex-none items-center gap-4 sm:flex-col sm:gap-2">
+        <ProgressRing value={s.done} total={course.total_lessons} label={`Tiến độ ${course.title}`} size={124} />
+        <span className="text-[13px] text-muted">{fmtInt(s.done)}/{fmtInt(course.total_lessons)} bài đã học</span>
+      </div>
     </section>
   );
 }
 
-/** Khung chung của thẻ: ảnh bìa, nhãn cấp độ, nội dung, hàng nút ở đáy. */
-function CardShell({ cover, badge, muted, children }: { cover: ReactNode; badge: ReactNode; muted?: boolean; children: ReactNode }) {
+function CourseCard({ course, state, status }: { course: CourseSummary; state: CourseState; status: ProgressStatus }) {
+  const level = LEVEL[course.level] ?? LEVEL.advanced;
+  const ready = status === "ready";
+  const cta = !ready ? "Vào học" : state.finished ? "Ôn lại" : state.last || state.done ? "Tiếp tục học" : "Bắt đầu học";
   return (
-    <article
-      className={cx(
-        "flex h-full min-w-0 flex-col overflow-hidden rounded-xl border bg-surface transition-all duration-200",
-        muted ? "border-line" : "border-line hover:-translate-y-0.5 hover:border-pos/50 hover:shadow-lg hover:shadow-pos/5",
-      )}
-    >
-      <div className={cx("relative flex aspect-[16/9] items-center overflow-hidden bg-range px-6 pt-10 pb-3", muted && "opacity-50 grayscale")}>
-        {cover}
-        <div className="absolute top-3 left-3">{badge}</div>
+    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface transition-[border-color,box-shadow,translate] duration-200 hover:border-pos/50 hover:shadow-xl hover:shadow-pos/10 motion-safe:hover:-translate-y-0.5">
+      <Link href={courseHref(course.id)} tabIndex={-1} aria-hidden="true" className="relative flex aspect-[2/1] items-center border-b border-line bg-linear-to-b from-sunken to-range/25 px-4">
+        <CourseCover kind={course.id} />
+      </Link>
+      <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className={cx("rounded-md border px-2 py-0.5 text-xs font-semibold", level.className)}>{level.label}</span>
+          {course.level === "basic" && <span className="text-xs text-muted">Nên học trước</span>}
+          {ready && state.finished && <span className="ml-auto"><Tag tone="done">Đã học xong</Tag></span>}
+        </div>
+        <h3 className="m-0 text-lg leading-snug font-semibold text-fg">
+          <Link href={courseHref(course.id)} className="hover:text-pos-hover">{course.title}</Link>
+        </h3>
+        <p className="m-0 line-clamp-3 text-sm leading-relaxed text-fg-2">{course.description}</p>
+        <ul className="m-0 flex list-none flex-wrap gap-x-4 gap-y-1 p-0 text-[13px] text-muted">
+          <li className="inline-flex items-center gap-1.5"><Layers size={14} aria-hidden="true" />{fmtInt(course.chapters)} chương</li>
+          <li className="inline-flex items-center gap-1.5"><BookOpen size={14} aria-hidden="true" />{fmtInt(course.total_lessons)} bài</li>
+          <li className="inline-flex items-center gap-1.5"><Clock size={14} aria-hidden="true" />{fmtDuration(course.minutes)}</li>
+        </ul>
+        <div className="mt-auto flex flex-col gap-1.5 pt-1">
+          <div className="flex min-h-4 items-baseline justify-between gap-2 text-xs text-fg-2">
+            {status === "loading" ? (
+              <Skeleton className="h-3 w-28" />
+            ) : (
+              <>
+                <span>{ready ? `Đã học ${fmtInt(state.done)}/${fmtInt(course.total_lessons)} bài` : "Chưa tải được tiến độ"}</span>
+                {ready && <span className="font-mono font-semibold text-fg">{fmtInt(percent(state.done, course.total_lessons))}%</span>}
+              </>
+            )}
+          </div>
+          <ProgressBar value={ready ? state.done : 0} total={course.total_lessons} label={`Tiến độ ${course.title}`} />
+          <div className="grid grid-cols-2 gap-2 pt-3">
+            {state.next && <Link href={lessonHref(course.id, state.next.id)} className={cx(primaryBtn, "px-3 whitespace-nowrap")}>{cta}</Link>}
+            <Link href={courseHref(course.id)} className={cx(ghostBtn, "px-3 whitespace-nowrap")}>Xem mục lục</Link>
+          </div>
+        </div>
       </div>
-      <div className="flex flex-1 flex-col gap-2 p-4 sm:p-5">{children}</div>
     </article>
   );
 }
 
-function Badge({ className, children }: { className: string; children: ReactNode }) {
-  return <span className={cx("inline-block rounded-md px-2 py-1 text-xs font-semibold shadow-sm", className)}>{children}</span>;
-}
-
-function CourseCard({ course, state }: { course: CourseSummary; state: CourseState }) {
-  const level = LEVEL[course.level] ?? LEVEL.advanced;
-  const cta = state.finished ? "Ôn lại →" : state.last ? "Tiếp tục học →" : "Bắt đầu học →";
-  return (
-    <CardShell cover={<CourseCover kind={course.id} />} badge={<Badge className={level.className}>{level.label}</Badge>}>
-      <h2 className="m-0 text-lg leading-snug font-semibold text-fg">
-        <Link href={courseHref(course.id)} className="hover:text-pos-hover">{course.title}</Link>
-      </h2>
-      <p className="m-0 text-[13px] text-muted tabular-nums">
-        {fmtInt(course.chapters)} chương · {fmtInt(course.total_lessons)} bài · {fmtDuration(course.minutes)}
-      </p>
-      <p className="m-0 line-clamp-3 text-sm leading-relaxed text-fg-2">{course.description}</p>
-      <div className="mt-auto flex flex-col gap-1.5 pt-3">
-        <div className="flex items-baseline justify-between gap-2 text-xs tabular-nums">
-          <span className="text-fg-2">
-            Đã học {fmtInt(state.done)}/{fmtInt(course.total_lessons)} bài · {fmtInt(state.pct)}%
-          </span>
-          {state.finished && <span className="font-semibold text-pos">Đã học xong</span>}
-        </div>
-        <ProgressBar pct={state.pct} label={`Tiến độ ${course.title}`} />
-        <div className="flex flex-nowrap gap-2 pt-3 [&>a]:px-3 xl:[&>a]:px-4">
-          {state.next && <Link href={lessonHref(course.id, state.next.id)} className={primaryBtn}>{cta}</Link>}
-          <Link href={courseHref(course.id)} className={ghostBtn}>Xem mục lục</Link>
-        </div>
-      </div>
-    </CardShell>
-  );
-}
-
-function ComingSoonCard({ item }: { item: (typeof COMING_SOON)[number] }) {
-  return (
-    <CardShell muted cover={<CourseCover kind={item.id} />} badge={<Badge className="bg-raised text-fg-2">Sắp ra mắt</Badge>}>
-      <h2 className="m-0 text-lg leading-snug font-semibold text-fg-2">{item.title}</h2>
-      <p className="m-0 text-[13px] text-muted">Đang biên soạn</p>
-      <p className="m-0 line-clamp-3 text-sm leading-relaxed text-muted">{item.description}</p>
-      <div className="mt-auto flex flex-wrap gap-2 pt-5">
-        <span aria-disabled="true" className={cx(btn, "cursor-not-allowed border border-dashed border-line-strong text-faint")}>Sắp ra mắt</span>
-      </div>
-    </CardShell>
-  );
-}
-
-/** /khoa-hoc: banner Tiếp tục học, các khóa theo lộ trình (cơ bản trước), rồi các khóa sắp ra mắt. */
+/** /khoa-hoc: thẻ Tiếp tục học, các khóa theo lộ trình (cơ bản trước), rồi các khóa sắp ra mắt. */
 export function CourseCatalog({ courses }: { courses: CourseSummary[] }) {
-  const progress = useCoursesProgress(courses.map((c) => c.id));
+  const ids = courses.map((c) => c.id);
+  const progress = useCoursesProgress(ids);
+  const status = useProgressStatus(ids);
   const states = courses.map((c, i) => courseState(c, progress[i]));
   return (
     <>
       <SetStatus kind="ok" text={`${courses.length} khóa học`} />
-      <main className="flex w-full flex-col gap-5 sm:gap-6">
+      <main className="flex w-full flex-col gap-6 tabular-nums sm:gap-8">
         {/* Tên trang đã ở tiêu đề chung (PageTitle): chỉ giữ h1 cho trình đọc màn hình và dòng mô tả */}
-        <div>
+        <div className="flex flex-col gap-4">
           <h1 className="sr-only">Khóa học</h1>
           <p className="m-0 text-fg-2">Lộ trình đầu tư chứng khoán bài bản từ nền tảng đến thực chiến.</p>
+          {status === "error" && <ProgressError onRetry={() => retryProgress(ids)} />}
+          {status === "loading" && <Skeleton className="h-[405px] rounded-2xl sm:h-[234px]" />}
+          {status === "ready" && <ResumeSpotlight courses={courses} states={states} />}
         </div>
-        <ContinueBanner courses={courses} states={states} />
-        <ul className="m-0 grid list-none grid-cols-1 gap-6 p-0 md:grid-cols-2 xl:grid-cols-3">
-          {courses.map((c, i) => (
-            <li key={c.id} className="flex min-w-0 flex-col"><CourseCard course={c} state={states[i]} /></li>
-          ))}
-          {COMING_SOON.map((c) => (
-            <li key={c.id} className="flex min-w-0 flex-col"><ComingSoonCard item={c} /></li>
-          ))}
-        </ul>
+        <section aria-labelledby="lo-trinh" className="flex flex-col gap-3">
+          <h2 id="lo-trinh" className="m-0 text-lg font-semibold text-fg">Lộ trình học</h2>
+          <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 sm:gap-5 xl:grid-cols-3">
+            {courses.map((c, i) => (
+              <li key={c.id} className="flex min-w-0 flex-col"><CourseCard course={c} state={states[i]} status={status} /></li>
+            ))}
+          </ul>
+        </section>
+        <UpcomingCourses />
       </main>
     </>
   );

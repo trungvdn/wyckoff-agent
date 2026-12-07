@@ -264,7 +264,7 @@ def test_api_course(dirs, pg_env):
     assert outline["total_lessons"] == 6
     first = outline["chapters"][1]["parts"][0]["lessons"][0]
     assert first == {"id": "7-p1", "number": "", "title": "Mở đầu Part I: Vì sao cần range?",
-                     "slides": first["slides"], "source": "template", "quiz": 0, "minutes": 2}
+                     "slides": first["slides"], "source": "template", "quiz": 0, "minutes": 2, "video": False}
     r = c.get("/api/courses/wyckoff/7-1")
     assert r.status_code == 200 and r.json()["markdown"].startswith("Quỹ muốn mua")
     assert r.json()["title"] == "Bài toán thanh khoản"
@@ -628,6 +628,28 @@ def test_api_kiem_tra_cuoi_chuong(dirs, pg_env):
     assert c.post("/api/courses/wyckoff/chapters/1/quiz/attempts", json={"answers": answers}).status_code == 404
     assert c.get("/api/courses/khong-co/chapters/7/quiz").status_code == 404
     assert c.get("/api/courses/wyckoff/chapters/x/quiz").status_code == 422
+
+
+def test_api_cham_tung_cau_khong_luu_luot_lam(dirs, pg_env):
+    """Phản hồi ngay từng câu: trả đáp án của đúng câu đó, không ghi lượt làm; điểm chỉ ghi khi nộp cả đề."""
+    src, out = dirs
+    write_quiz(out, "7-3", good_quiz())
+    write_chapter_quiz(out, 7, good_chapter_quiz())
+    c = TestClient(create_app(Settings(no_llm=True, no_market=True, course_dir=str(src), course_slides_dir=str(out))))
+    url = "/api/courses/wyckoff/7-3/quiz/check"
+    first = good_quiz()[0]
+    r = c.post(url, json={"question": 0, "choice": first["answer"]}).json()
+    assert r == {"chosen": first["answer"], "answer": first["answer"], "correct": True,
+                 "explain": first["explain"], "evidence": first["evidence"]}
+    r = c.post(url, json={"question": 0, "choice": (first["answer"] + 1) % len(first["options"])}).json()
+    assert r["correct"] is False and r["answer"] == first["answer"]
+    for bad in ({"question": 3, "choice": 0}, {"question": 0, "choice": 3}, {"question": -1, "choice": 0}, {}):
+        assert c.post(url, json=bad).status_code == 422
+    assert c.post("/api/courses/wyckoff/7-2/quiz/check", json={"question": 0, "choice": 0}).status_code == 404
+
+    r = c.post("/api/courses/wyckoff/chapters/7/quiz/check", json={"question": 6, "choice": 1}).json()
+    assert r["correct"] is True and r["lesson"] == {"id": "7-3", "number": "7.3", "title": "Spring"}
+    assert c.get("/api/courses/wyckoff/progress").json()["quiz"] == {}
 
 
 def test_reading_minutes():
