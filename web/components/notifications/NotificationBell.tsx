@@ -4,6 +4,7 @@
 // của từng nhóm). Bấm một nhóm mở /thong-bao ở nhóm đó và tin mới nhất. Hai kiểu đặt:
 // - `top`: nút icon ở vùng tiện ích của thanh trên cùng (layout/TopNav.tsx), hộp thả xuống mép phải; màn hẹp là bảng từ dưới lên.
 // - `dock`: dòng "Thông báo" ở đáy dock trái (từ 1280px), hộp mở sang phải dock.
+import { ArrowRight, CheckCheck } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -122,60 +123,79 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
             className={cx(
               // Màn hẹp z-50: trên nút Hỗ trợ góc dưới (SupportWidget, z-40)
               "z-40 flex flex-col border border-line-strong bg-surface text-fg shadow-2xl max-xl:z-50",
-              "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:pb-4",
-              "xl:absolute xl:w-[380px] xl:rounded-xl",
+              "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:pb-[env(safe-area-inset-bottom)] motion-safe:animate-dialog-in",
+              "xl:absolute xl:w-[400px] xl:overflow-hidden xl:rounded-xl",
               variant === "top" ? "menu-top:top-full menu-top:right-0 menu-top:mt-2" : "xl:bottom-0 xl:left-full xl:ml-3",
             )}
           >
             <span aria-hidden="true" className="mx-auto mt-2 h-1 w-10 rounded-full bg-line-strong xl:hidden" />
-            <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-              <span className="flex-1 font-semibold">Thông báo</span>
+            <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+              <span className="font-semibold">Thông báo</span>
               {unread > 0 && (
-                <button type="button" onClick={readAll} className="cursor-pointer border-0 bg-transparent p-0 text-xs font-medium text-muted hover:text-fg max-xl:min-h-10 max-xl:px-2">
+                <span className="rounded-md bg-attn-soft px-2 py-0.5 text-xs font-semibold text-attn tabular-nums">
+                  {badgeText(unread)} chưa đọc
+                </span>
+              )}
+              {unread > 0 && (
+                <button type="button" onClick={readAll}
+                  className="ml-auto inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-md border-0 bg-transparent px-2 text-xs font-medium text-fg-2 transition-colors hover:bg-raised hover:text-fg max-xl:min-h-11">
+                  <CheckCheck aria-hidden="true" className="size-3.5" />
                   Đánh dấu đã đọc
                 </button>
               )}
-              <Link href={NOTIFICATIONS_HREF} className="text-xs font-semibold text-pos hover:text-pos-hover max-xl:inline-flex max-xl:min-h-10 max-xl:items-center max-xl:px-2">
-                Xem tất cả ›
-              </Link>
             </div>
             {!summary ? (
-              <div className="flex flex-col">
-                {[0, 1].map((i) => (
+              <div aria-busy="true" aria-label="Đang tải thông báo" className="flex flex-col">
+                {[0, 1, 2].map((i) => (
                   <div key={i} className="flex gap-3 border-b border-line px-4 py-3 last:border-b-0">
-                    <Skeleton className="size-9 flex-none rounded-full" />
+                    <Skeleton className="size-9 flex-none !rounded-full" />
                     <span className="flex flex-1 flex-col gap-2 pt-1"><Skeleton className="h-3.5 w-32" /><Skeleton className="h-3 w-full" /></span>
                   </div>
                 ))}
               </div>
             ) : (
-              <ul className="m-0 list-none p-0">
-                {summary.categories.map((g) => (
-                  <li key={g.key} className="border-b border-line last:border-b-0">
-                    <Link
-                      href={`${NOTIFICATIONS_HREF}?nhom=${g.key}${g.latest ? `&tin=${g.latest.id}` : ""}`}
-                      className="flex gap-3 px-4 py-3 text-fg transition-colors hover:bg-raised"
-                    >
-                      <CategoryIcon category={g.key} />
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex items-center gap-2">
-                          <span className="truncate text-sm font-semibold">{g.label}</span>
-                          {g.unread > 0 && (
-                            <span className="grid h-5 min-w-5 place-items-center rounded-full bg-neg px-1.5 font-mono text-[11px] font-semibold text-on-neg">
-                              {badgeText(g.unread)}
-                            </span>
+              <ul aria-label="Nhóm thông báo" className="m-0 list-none divide-y divide-line p-0">
+                {summary.categories.map((g) => {
+                  const fresh = g.latest != null && !g.latest.read;
+                  return (
+                    <li key={g.key}>
+                      <Link
+                        href={`${NOTIFICATIONS_HREF}?nhom=${g.key}${g.latest ? `&tin=${g.latest.id}` : ""}`}
+                        className={cx("relative flex gap-3 px-4 py-3 text-fg transition-colors hover:bg-raised focus-visible:-outline-offset-2",
+                          g.unread > 0 && "bg-attn-soft")}
+                      >
+                        {g.unread > 0 && <span aria-hidden="true" className="absolute inset-y-0 left-0 w-[3px] bg-attn" />}
+                        <CategoryIcon category={g.key} />
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="flex items-center gap-2">
+                            <span className="truncate text-xs font-semibold text-fg-2">{g.label}</span>
+                            {g.unread > 0 && (
+                              <span className="grid h-[18px] min-w-[18px] place-items-center rounded-md bg-attn px-1.5 text-xs font-semibold text-on-attn tabular-nums">
+                                <span className="sr-only">, </span>{badgeText(g.unread)}<span className="sr-only"> chưa đọc</span>
+                              </span>
+                            )}
+                            {g.latest && <time dateTime={g.latest.created} className="ml-auto flex-none text-xs text-muted tabular-nums">{fmtClockOrDate(g.latest.created)}</time>}
+                          </span>
+                          {g.latest ? (
+                            <>
+                              <span className={cx("truncate text-sm", fresh ? "font-semibold text-fg" : "font-medium text-fg-2")}>{g.latest.title}</span>
+                              <span className={cx("line-clamp-2 text-xs leading-relaxed", fresh ? "text-fg-2" : "text-muted")}>{g.latest.body}</span>
+                            </>
+                          ) : (
+                            <span className="text-xs text-muted">Chưa có thông báo.</span>
                           )}
-                          {g.latest && <span className="ml-auto flex-none font-mono text-2xs text-muted">{fmtClockOrDate(g.latest.created)}</span>}
                         </span>
-                        <span className={cx("line-clamp-2 text-xs leading-relaxed", g.latest && !g.latest.read ? "text-fg-2" : "text-muted")}>
-                          {g.latest ? g.latest.body : "Chưa có thông báo."}
-                        </span>
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             )}
+            <Link href={NOTIFICATIONS_HREF}
+              className="flex min-h-11 items-center justify-center gap-1.5 border-t border-line px-4 text-sm font-semibold text-attn transition-colors hover:bg-raised focus-visible:-outline-offset-2 xl:rounded-b-xl">
+              Xem tất cả thông báo
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
           </div>
         </>
       )}

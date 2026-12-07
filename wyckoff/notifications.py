@@ -31,6 +31,10 @@ CATEGORIES = {"trade": "Giao dịch giả lập", "risk": "Quy tắc và rủi r
               "account": "Tài khoản"}
 KEEP_DAYS = 90
 PAGE_MAX = 50
+# Mức độ theo loại tin, trả trong `severity` của mỗi tin: `high` Khẩn (đỏ), `warn` Cần chú ý (hổ phách); loại không có ở
+# đây là tin thường. Giao diện vẽ nhãn và mốc màu theo trường này, không tự gán.
+SEVERITY = {"force_sell": "high", "margin_call": "high", "rule_loss": "warn", "sessions_warning": "warn",
+            "league_rules": "warn", "plan_expiring": "warn", "plan_expired": "warn"}
 
 MIGRATIONS = [
     sql_step(1, "thông báo trong ứng dụng",
@@ -123,7 +127,8 @@ class Notification:
 
     def view(self, *, detail: bool = False) -> dict[str, Any]:
         out: dict[str, Any] = {"id": self.id, "category": self.category, "kind": self.kind, "title": self.title,
-                               "body": self.body, "link": self.link, "created": self.created, "read": self.read}
+                               "body": self.body, "link": self.link, "created": self.created, "read": self.read,
+                               "severity": SEVERITY.get(self.kind)}
         if detail:
             out["data"] = self.data
         return out
