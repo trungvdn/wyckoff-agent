@@ -11,7 +11,7 @@ from tests.test_paper_api import client, demo_ref
 from tests.test_paper_store import CFG, DAY, at, bars
 from wyckoff.paper.calendar import load_holidays
 from wyckoff.paper.rules import buy_lock_vnd
-from wyckoff.paper.store import ModifyError, OrderNotFound, OrderRejected, PaperStore
+from wyckoff.paper.store import ModifyError, NeedBars, OrderNotFound, OrderRejected, PaperStore
 
 
 @pytest.fixture
@@ -44,14 +44,16 @@ def test_sua_dung_lai_tien_phong_toa_cua_lenh_cu(store):
 
 def test_sua_trong_phien_tru_phan_lenh_cu_da_khop(store):
     old = store.place("HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.10, now=at(DAY, 9, 14))
-    new = store.modify(old.id, 26.9, 2_500, at(DAY, 9, 16, 30))
+    with pytest.raises(NeedBars):
+        store.modify(old.id, 26.9, 2_500, at(DAY, 9, 16, 30))
+    # Sửa trong phiên: lệnh cũ khớp tới phút sửa rồi đóng ngay, phần chưa khớp mở phong tỏa
+    new = store.modify(old.id, 26.9, 2_500, at(DAY, 9, 16, 30), bars=bars(*[(26.8, 26.9, 26.7, 26.8, 10_000)] * 2))
     cur = {o.id: o for o in store.orders()}
-    assert cur[old.id].status == "pending" and cur[old.id].canceled_at is not None
-    # Cả cặp chỉ phong tỏa phần lớn hơn, không khóa hai lần
-    assert store.balance(at(DAY, 9, 17)).locked == max(lock(27.0, 3_000), lock(26.9, 2_500))
+    assert (cur[old.id].status, cur[old.id].filled, cur[old.id].reason) == ("partial", 1_000, "modified")
+    assert store.balance(at(DAY, 9, 17)).locked == lock(26.9, 2_500)    # chỉ lệnh mới còn phong tỏa
     day = bars(*[(26.8, 26.9, 26.7, 26.8, 10_000)] * 4)          # 9:15 tới 9:18, mỗi phút khớp tối đa 1.000
     done = {o.id: o for o in store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))}
-    assert (done[old.id].status, done[old.id].filled, done[old.id].reason) == ("partial", 1_000, "modified")
+    assert old.id not in done
     assert (done[new.id].status, done[new.id].filled) == ("filled", 1_500)
     assert all(f.filled_at >= "2026-11-23T09:17" for f in store.fills() if f.order_id == new.id)
     bal = store.balance(at(DAY, 15, 31))
@@ -60,10 +62,10 @@ def test_sua_trong_phien_tru_phan_lenh_cu_da_khop(store):
 
 def test_lenh_cu_khop_du_truoc_luc_sua_thi_lenh_moi_khong_khop_them(store):
     old = store.place("HPG", "HOSE", "buy", "LO", 27.0, 1_000, ref_k=27.10, now=at(DAY, 9, 14))
-    new = store.modify(old.id, 26.9, 1_000, at(DAY, 9, 16, 30))
+    new = store.modify(old.id, 26.9, 1_000, at(DAY, 9, 16, 30), bars=bars(*[(26.8, 26.9, 26.7, 26.8, 50_000)] * 2))
+    assert next(o for o in store.orders() if o.id == old.id).status == "filled"    # đã khớp đủ trước lúc sửa
     day = bars(*[(26.8, 26.9, 26.7, 26.8, 50_000)] * 4)
     done = {o.id: o for o in store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))}
-    assert (done[old.id].status, done[old.id].filled) == ("filled", 1_000)
     assert (done[new.id].status, done[new.id].filled, done[new.id].reason) == ("canceled", 0, "filled_before_modify")
     assert store.balance(at(DAY, 15, 31)).positions["HPG"].quantity == 1_000
 
@@ -73,9 +75,9 @@ def test_sua_lenh_ban_giu_co_phieu_theo_phan_lon_hon(store):
     store.settle_session(DAY, "HPG", bars((27.2, 27.3, 26.9, 27.0, 50_000)), now=at(DAY, 15, 30))
     t2 = date(2026, 11, 26)
     sell = store.place("HPG", "HOSE", "sell", "LO", 27.5, 1_000, ref_k=27.0, now=at(t2, 13, 30))
-    store.modify(sell.id, 27.4, 800, at(t2, 13, 31))
+    store.modify(sell.id, 27.4, 800, at(t2, 13, 31), bars=bars((27.0, 27.1, 26.9, 27.0, 0), day=t2, start=(13, 30)))
     pos = store.balance(at(t2, 13, 32)).positions["HPG"]
-    assert (pos.locked, pos.available) == (1_000, 0)
+    assert (pos.locked, pos.available) == (800, 200)      # lệnh bán cũ đóng ngay, chỉ lệnh mới phong tỏa 800
 
 
 def test_khong_sua_duoc(store):

@@ -29,8 +29,8 @@ from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, q
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.rules import price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, FillRow, ModifyError, Order, OrderNotFound,
-                                 OrderRejected, PaperStore)
+from wyckoff.paper.store import (MAX_RULES, _lock_of, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
+                                 OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable)
 from wyckoff.portfolio import NEAR_RULE_PCT, Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
@@ -111,12 +111,16 @@ def margin_dict(m: MarginState, cfg: PaperConfig, *, allowed: bool) -> dict[str,
             "force_pct": cfg.margin_force_pct}
 
 
-def _order_dict(o: Order, replaced_by: int | None = None) -> dict[str, Any]:
+def _order_dict(o: Order, cfg: PaperConfig, replaced_by: int | None = None) -> dict[str, Any]:
+    """`lock_vnd`: tiền còn phong tỏa của lệnh mua (đồng), `lock_shares`: cổ phiếu còn phong tỏa của lệnh bán; chỉ
+    khác 0 khi lệnh còn chờ, để hộp xác nhận hủy hiện số hoàn lại mà giao diện không tự tính."""
+    live = o.status == "pending"
     return {**asdict(o), "remaining": o.remaining, "tag_label": tag_label(o.side, o.tag) if o.tag else None,
-            "replaced_by": replaced_by}
+            "replaced_by": replaced_by, "lock_vnd": _lock_of(o, cfg) if live else 0,
+            "lock_shares": o.remaining if live and o.side == "sell" else 0}
 
 
-def _order_dicts(orders: list[Order], fills: list[FillRow] | None = None) -> list[dict[str, Any]]:
+def _order_dicts(orders: list[Order], cfg: PaperConfig, fills: list[FillRow] | None = None) -> list[dict[str, Any]]:
     """Kèm `replaced_by`: lệnh mới thay lệnh đã sửa (cùng danh sách). `fills`: lệnh khớp của tài khoản, để mỗi lệnh có
     tổng giá trị khớp, phí, thuế và giá khớp bình quân (chi tiết phí khi bấm vào lệnh đã khớp)."""
     succ = {o.replaces: o.id for o in orders if o.replaces is not None}
@@ -129,7 +133,7 @@ def _order_dicts(orders: list[Order], fills: list[FillRow] | None = None) -> lis
         x[3] += f.tax
     out = []
     for o in orders:
-        d = _order_dict(o, succ.get(o.id))
+        d = _order_dict(o, cfg, succ.get(o.id))
         q, value, fee, tax = agg.get(o.id, [0, 0, 0, 0])
         d.update(fill_value=value, fill_fee=fee, fill_tax=tax,
                  avg_fill_price=round(value / q / 1000, 4) if q else None)
@@ -240,6 +244,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
                  board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
                  lists: Callable[[], ListStore] | None = None,
+                 minutes: Callable[[str, date], list[Any]] = lambda sym, day: [],
                  ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
@@ -372,7 +377,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         mine.log_event("open", now)
         orders = mine.orders(limit=100)
         today = now.date().isoformat()
-        recent = [d for d in _order_dicts(orders, fills) if d["status"] == "pending" or d["placed_at"][:10] == today
+        recent = [d for d in _order_dicts(orders, cfg, fills) if d["status"] == "pending" or d["placed_at"][:10] == today
                   or (d["closed_at"] or "")[:10] == today]
         # Giá trực tiếp của danh mục: cùng điều kiện với khớp trong phiên; tài khoản giải đã kết thúc giữ giá phiên cuối
         engine = live() if live_on() and not acc.closed_at else None
@@ -380,10 +385,15 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         since = (now.astimezone(TZ).date() - timedelta(days=14)).isoformat()
         fills_recent = [f for f in fills if f.session_date >= since]
         held = {s for s, p in bal.positions.items() if p.quantity} | {f.symbol for f in fills_recent}
+        # Lệnh chờ cũng cần thị giá hiện tại (cột Giá của tab Lệnh chờ khớp): nghe thêm các mã đó
+        waiting = {d["symbol"] for d in recent if d["status"] == "pending"}
         if engine is not None:
-            engine.watch(held)
-        out = summary(bal, acc.capital, last_close, marks=day_marks(mine, engine, held), today_fills=fills_recent,
-                      exchange_of=exchange_of)
+            engine.watch(held | waiting)
+        marks = day_marks(mine, engine, held | waiting)
+        for d in recent:
+            m = marks(d["symbol"], last_close(d["symbol"])) if d["status"] == "pending" else None
+            d["market_price"] = m.price if m else None
+        out = summary(bal, acc.capital, last_close, marks=marks, today_fills=fills_recent, exchange_of=exchange_of)
         rules = mine.rules(now)
         for row in out["positions"]:     # nhãn Chốt lãi / Chốt lỗ của mã đang giữ
             mine_rules = [x for x in rules if x.symbol == row["symbol"]]
@@ -436,14 +446,32 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         telemetry.track_event("paper_order_placed", current_user(), account="contest" if account else "practice",
                               trial=current_user().startswith("trial:"))
         poke()
-        return _order_dict(o)
+        return _order_dict(o, cfg)
+
+    QUOTE_MSG = "Chưa lấy được giá khớp của phiên, lệnh vẫn đang chờ. Thử lại sau ít giây."
+
+    def with_minutes(run: Callable[[list[Any] | None], Any]) -> Any:
+        """Chạy thao tác hủy, sửa lệnh trong phiên. Cần nến phút thì tải rồi chạy lại (store chưa ghi gì khi ném
+        `NeedBars`). Lỗi tải nến hoặc nến chưa đủ thì 503: lệnh giữ nguyên, người dùng thử lại."""
+        try:
+            return run(None)
+        except NeedBars as need:
+            try:
+                bars = minutes(need.symbol, need.day)
+            except Exception:  # noqa: BLE001 - DNSE lỗi, giữ lệnh
+                raise HTTPException(503, QUOTE_MSG) from None
+            try:
+                return run(bars)
+            except QuoteUnavailable:
+                raise HTTPException(503, QUOTE_MSG) from None
 
     @r.delete("/api/paper/orders/{order_id}")
     def paper_cancel(order_id: int) -> dict[str, Any]:
+        mine, now = my_store(None), clock()   # lệnh tìm theo id và người dùng
         try:
-            o = my_store(None).cancel(order_id, clock(), live=covers)   # lệnh tìm theo id và người dùng
+            o = with_minutes(lambda bars: mine.cancel(order_id, now, live=covers, bars=bars))
             poke()
-            return _order_dict(o)
+            return _order_dict(o, cfg)
         except OrderNotFound:
             raise HTTPException(404, "Không có lệnh này.") from None
         except ValueError as exc:      # lệnh đã đóng hoặc đã hủy
@@ -471,10 +499,11 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         """Sửa lệnh: hủy phần chưa khớp của lệnh cũ, trả lệnh mới (`replaces` là id lệnh cũ)."""
         throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
         mine, now = my_store(account), clock()
-        o = modify_errors(lambda: mine.modify(order_id, body.price, body.quantity, now, live=covers))
+        o = modify_errors(lambda: with_minutes(
+            lambda bars: mine.modify(order_id, body.price, body.quantity, now, live=covers, bars=bars)))
         mine.log_event("order", now)
         poke()
-        return _order_dict(o)
+        return _order_dict(o, cfg)
 
     @r.get("/api/paper/lists")
     def paper_lists(account: str | None = None) -> dict[str, Any]:
@@ -605,7 +634,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             orders = [o for o in orders if o.status == "pending"]
         elif status == "done":
             orders = [o for o in orders if o.status != "pending"]
-        return {"orders": _order_dicts(orders, my_store(account).fills())}
+        return {"orders": _order_dicts(orders, cfg, my_store(account).fills())}
 
     @r.get("/api/paper/history")
     def paper_history(account: str | None = None) -> dict[str, Any]:

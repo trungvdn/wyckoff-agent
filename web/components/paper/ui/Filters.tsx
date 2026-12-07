@@ -5,7 +5,9 @@ import { cx } from "@/components/ui/Card";
 /** Ô lọc (ngày, chọn) cao 36px của khu Đầu tư giả lập. */
 export const FIELD = "h-9 rounded-lg border border-line-strong bg-surface px-2 text-sm text-fg outline-none transition-colors hover:border-muted focus:border-brand [color-scheme:dark]";
 
-export type SegOption<T extends string> = { id: T; label: string; count?: number };
+export type SegOption<T extends string> = { id: T; label: string; count?: number;
+  /** Số đếm nổi bật (vàng) khi lớn hơn 0: mục cần chú ý, như quy tắc bán Đạt / Gần đạt */
+  hot?: boolean };
 
 /**
  * Nhóm nút chọn một (segmented control): nền chìm, nút đang chọn nổi lên. `aria-pressed` cho từng nút để trình đọc màn
@@ -25,7 +27,8 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
               on ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
             {o.label}
             {o.count != null && (
-              <span className={cx("rounded px-1 font-mono text-[11px] tabular-nums", on ? "bg-pos-soft text-pos" : "bg-surface text-faint")}>{o.count}</span>
+              <span className={cx("rounded px-1 font-mono text-[11px] tabular-nums",
+                o.hot && o.count > 0 ? "bg-event-soft text-event" : on ? "bg-pos-soft text-pos" : "bg-surface text-faint")}>{o.count}</span>
             )}
           </button>
         );
