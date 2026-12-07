@@ -50,9 +50,9 @@ const navFont = Montserrat({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Mamola - Học vững kiến thức, Thực chiến an toàn", template: "%s · Mamola" },
-  applicationName: "Mamola",
-  description: "Mamola: học vững kiến thức, thực chiến an toàn. Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff, khóa học và đầu tư giả lập.",
+  title: { default: "Paper2Pro - Học vững kiến thức, Thực chiến an toàn", template: "%s · Paper2Pro" },
+  applicationName: "Paper2Pro",
+  description: "Paper2Pro: học vững kiến thức, thực chiến an toàn. Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff, khóa học và đầu tư giả lập.",
 };
 
 /** Lựa chọn giao diện (#73) từ cookie do API đặt lúc lưu cài đặt và lúc đăng nhập; chưa có thì Tối. */

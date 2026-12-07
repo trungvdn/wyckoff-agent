@@ -1,11 +1,11 @@
 import type { ReactNode } from "react";
-import { MamolaLogo } from "@/components/common/MamolaLogo";
+import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 
-export const FIELD = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/20";
+export const FIELD = "h-11 w-full rounded-md border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/20";
 export const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 export const LINK = "text-pos underline-offset-2 hover:text-pos-hover hover:underline";
 /** Nút chính của trang tài khoản: xanh ngọc Mamola, bo tròn */
-export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-full border-0 bg-brand text-[15px] font-bold text-brand-on shadow-lg shadow-brand/20 transition-colors hover:enabled:bg-brand-light disabled:cursor-progress disabled:opacity-60 disabled:shadow-none";
+export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-md border-0 bg-auth-accent text-[15px] font-semibold text-brand-on transition-colors hover:enabled:bg-auth-accent-hover disabled:cursor-progress disabled:opacity-60";
 
 const ICONS = {
   mail: <><rect x="3" y="5" width="18" height="14" rx="2" /><polyline points="3 7 12 13 21 7" /></>,
@@ -35,7 +35,7 @@ const GOOGLE_MESSAGES: Record<string, string> = {
   khoa: "Tài khoản đang bị khóa. Liên hệ admin.",
   dong: "Đăng ký đang tạm đóng nên chưa tạo được tài khoản mới bằng Google.",
   other: "Tài khoản có email này đã liên kết một tài khoản Google khác.",
-  taken: "Tài khoản Google này đã liên kết với một tài khoản Mamola khác.",
+  taken: "Tài khoản Google này đã liên kết với một tài khoản Paper2Pro khác.",
   "can-ma": "Tài khoản đã bật xác thực hai lớp: xác nhận lại bằng mã trong ứng dụng xác thực.",
   "khac-tai-khoan": "Tài khoản Google vừa chọn không phải tài khoản đã liên kết.",
 };
@@ -47,7 +47,7 @@ export function googleMessage(code: string | null | undefined): string | null {
 /** Đăng nhập nhanh: Google (#34) là link điều hướng cả trang khi máy chủ đã bật (`googleHref`), không thì tắt và ghi
  *  "Sắp có"; Facebook chưa có nên luôn tắt. Hai nút giữ cùng kích thước để bố cục không đổi. */
 export function SocialButtons({ googleHref, onGoogle }: { googleHref?: string | null; onGoogle?: () => void }) {
-  const shape = "flex h-11 items-center justify-center gap-2 rounded-full border border-line-strong bg-transparent text-sm font-medium";
+  const shape = "flex h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-transparent text-sm font-medium";
   const off = `${shape} cursor-not-allowed text-fg-2 opacity-70`;
   return (
     <div className="flex flex-col gap-1.5">
@@ -93,8 +93,9 @@ function FacebookMark() {
   );
 }
 
-/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện Mamola: logo và thẻ kính mờ
- *  xếp thành một cụm, logo ngay trên thẻ, cả cụm đặt giữa màn hình (ngang lẫn dọc). Luôn dùng bộ Tối (`data-auth`, globals.css). */
+/** Khung chung của các trang tài khoản (đăng nhập, đăng ký, xác minh, mật khẩu) theo nhận diện Paper2Pro: nền đen phẳng,
+ *  logo ngay trên một thẻ viền mảnh có vạch xanh ngọc ở mép trên, cả cụm căn giữa màn hình. Không lưới, quầng sáng hay kính
+ *  mờ. Luôn dùng bộ Tối (`data-auth`, globals.css). */
 export function AuthShell({ titleId, title, lead, icon, children }: {
   titleId: string;
   title: string;
@@ -103,33 +104,23 @@ export function AuthShell({ titleId, title, lead, icon, children }: {
   children?: ReactNode;
 }) {
   return (
-    <main data-auth className="relative isolate flex flex-1 flex-col overflow-clip rounded-3xl bg-brand-bg">
-      {/* Nền lưới mờ và quầng xanh ngọc */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0 -z-10 bg-[linear-gradient(var(--color-grid)_1px,transparent_1px),linear-gradient(90deg,var(--color-grid)_1px,transparent_1px)] bg-[size:48px_48px] [mask-image:radial-gradient(ellipse_at_center,black_30%,transparent_75%)]"
-      />
-      <div aria-hidden="true" className="pointer-events-none absolute -top-32 -left-32 -z-10 size-[420px] rounded-full bg-brand/15 blur-3xl" />
-      <div aria-hidden="true" className="pointer-events-none absolute -right-24 -bottom-40 -z-10 size-[380px] rounded-full bg-brand/10 blur-3xl" />
-
-      {/* Logo ngay phía trên thẻ form, cả hai căn giữa màn hình. Footer pháp lý vẫn ở đáy nhờ #content (min-h-dvh, flex-col)
-          và Footer mt-auto trong app/layout.tsx */}
-      <div className="flex flex-1 flex-col items-center justify-center gap-5 px-4 py-8 sm:px-6 sm:py-10">
-        <div className="lg:hidden"><MamolaLogo size="md" /></div>
-        <div className="hidden lg:block"><MamolaLogo size="lg" /></div>
-      <section
+    <main data-auth className="flex flex-1 flex-col bg-auth-bg">
+      {/* Footer pháp lý vẫn ở đáy nhờ #content (min-h-dvh, flex-col) và Footer mt-auto trong app/layout.tsx */}
+      <div className="flex flex-1 flex-col items-center justify-center gap-8 px-4 py-10 sm:px-6">
+        <Paper2ProLogo size="lg" />
+        <section
           aria-labelledby={titleId}
-          className="flex w-full max-w-[440px] flex-col gap-5 rounded-2xl border border-brand/30 bg-brand-card p-6 shadow-2xl shadow-black/40 shadow-[0_0_48px_-12px_var(--color-brand-glow)] backdrop-blur-md sm:p-8"
+          className="flex w-full max-w-[440px] flex-col gap-5 border border-line-strong border-t-[3px] border-t-auth-accent bg-surface p-6 sm:p-8"
         >
           {icon && (
-            <span className={`grid size-12 place-items-center self-center rounded-full ${icon === "clock" ? "bg-event-soft text-event" : "bg-pos-soft text-pos"}`}>
+            <span className={`grid size-11 place-items-center self-center rounded-md ${icon === "clock" ? "bg-event-soft text-event" : "bg-pos-soft text-pos"}`}>
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 {ICONS[icon]}
               </svg>
             </span>
           )}
           <div className="flex flex-col gap-1.5 text-center">
-            <h1 id={titleId} className="m-0 font-brand text-[28px] font-extrabold tracking-tight text-fg">{title}</h1>
+            <h1 id={titleId} className="m-0 text-2xl font-semibold tracking-tight text-fg">{title}</h1>
             {lead && <p className="m-0 leading-relaxed text-fg-2">{lead}</p>}
           </div>
           {children}

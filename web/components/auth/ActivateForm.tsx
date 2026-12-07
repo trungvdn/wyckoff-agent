@@ -113,7 +113,7 @@ export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
         Mã mời đã được gửi tới email của bạn
         {/* Giữ chỗ để chữ không nhảy khi email tải xong */}
         {" "}<span className={`font-mono text-fg ${info ? "" : "invisible"}`}>{info?.email ?? "x***@email.com"}</span>.
-        Dán mã vào ô dưới đây để vào Mamola.
+        Dán mã vào ô dưới đây để vào Paper2Pro.
       </>}
     >
       <form onSubmit={submit} className="flex flex-col gap-4">

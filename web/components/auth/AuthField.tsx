@@ -30,7 +30,7 @@ export function AuthField({ label, icon, password = false, hint, ...input }: Com
           id={id}
           aria-describedby={hint ? hintId : input["aria-describedby"]}
           type={password ? (shown ? "text" : "password") : input.type}
-          className={`${FIELD} h-12 rounded-xl pl-11 ${password ? "pr-12" : ""} ${input.className ?? ""}`}
+          className={`${FIELD} h-12 rounded-md pl-11 ${password ? "pr-12" : ""} ${input.className ?? ""}`}
         />
         {password && (
           <button
@@ -38,7 +38,7 @@ export function AuthField({ label, icon, password = false, hint, ...input }: Com
             onClick={() => setShown(!shown)}
             aria-label={shown ? "Ẩn mật khẩu đang nhập" : "Hiện mật khẩu đang nhập"}
             aria-pressed={shown}
-            className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-lg border-0 bg-transparent text-faint transition-colors hover:text-fg"
+            className="absolute top-1/2 right-1.5 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-md border-0 bg-transparent text-faint transition-colors hover:text-fg"
           >
             {shown ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
           </button>

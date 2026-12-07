@@ -1,14 +1,15 @@
 import Image from "next/image";
 
-/** Logo Paper2Pro cho thanh điều hướng (Sidebar). Các chỗ khác vẫn dùng `MamolaLogo`.
+/** Logo Paper2Pro: thanh điều hướng (`md`) và đầu khung đăng nhập (`lg`).
  *  Ảnh biểu tượng 395×389, ảnh chữ 1340×294 (nền trong suốt). Chữ có bản "Paper", "Pro" trắng cho giao diện Tối và bản tối
  *  cho giao diện Sáng; CSS `.logo-word-*` (globals.css) chọn theo `data-theme`. Ảnh trang trí, tên thật nằm trong `sr-only`. */
-const MARK = 36;
-const WORD = 22;
+const SIZES = { md: { mark: 36, word: 22 }, lg: { mark: 48, word: 30 } };
 const MARK_RATIO = 395 / 389;
 const WORD_RATIO = 1340 / 294;
 
-export function Paper2ProLogo({ className = "" }: { className?: string }) {
+export function Paper2ProLogo({ size = "md", className = "" }: { size?: keyof typeof SIZES; className?: string }) {
+  const MARK = SIZES[size].mark;
+  const WORD = SIZES[size].word;
   const word = (src: string, cls: string) => (
     <Image src={src} alt="" width={Math.round(WORD * WORD_RATIO)} height={WORD} draggable={false} unoptimized loading="eager"
       className={`${cls} flex-none select-none`} style={{ width: Math.round(WORD * WORD_RATIO), height: WORD }} />

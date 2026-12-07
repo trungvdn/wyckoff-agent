@@ -37,7 +37,7 @@ export function VerifyEmail({ token }: { token: string }) {
     return (
       <AuthShell titleId="verify-title" icon="ok" title="Email đã được xác minh"
         lead={<>Tài khoản{email && <> <span className="font-mono text-fg">{email}</span></>} đã sẵn sàng.</>}>
-        <Button className="w-full" onClick={() => window.location.assign(PAPER_BOARD_HREF)}>Vào Mamola</Button>
+        <Button className="w-full" onClick={() => window.location.assign(PAPER_BOARD_HREF)}>Vào Paper2Pro</Button>
       </AuthShell>
     );
   }
