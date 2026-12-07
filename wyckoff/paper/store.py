@@ -230,6 +230,19 @@ class ModifyError(ValueError):
     """Lệnh không sửa được ở trạng thái hiện tại (đã khớp xong, đã hủy, không phải LO, phiên đã đóng)."""
 
 
+class NeedBars(Exception):
+    """Hủy hoặc sửa lệnh trong phiên cần nến phút của mã tới lúc này. Ném trước mọi ghi, route tải nến rồi gọi lại
+    với `bars=`."""
+
+    def __init__(self, symbol: str, day: date) -> None:
+        super().__init__(f"cần nến phút {symbol} {day}")
+        self.symbol, self.day = symbol, day
+
+
+class QuoteUnavailable(Exception):
+    """Nến phút chưa tới phút hiện tại (DNSE chưa ghi xong): giữ lệnh, người dùng thử lại."""
+
+
 CLOSED_MSG = "Tài khoản giải đã đóng (giải kết thúc hoặc bạn đã rời giải), chỉ còn xem."
 
 
@@ -423,6 +436,13 @@ def _resume(o: Order) -> tuple[datetime, bool]:
         return start, False
     after = _dt(o.live_until).replace(second=0, microsecond=0) + timedelta(minutes=1)
     return max(start, after), True
+
+
+def _fresh(bars: list[MinuteBar], now: datetime) -> bool:
+    """Nến đủ tới phút trước phút hiện tại: nến cuối bắt đầu từ phút trước trở đi. Thiếu thì lệnh chưa đóng."""
+    if not bars:
+        return False
+    return max(b.at for b in bars) >= now.astimezone(TZ).replace(second=0, microsecond=0) - timedelta(minutes=1)
 
 
 def _closed_by_user(o: Order, modified: bool) -> tuple[str, str | None]:
@@ -922,10 +942,12 @@ class PaperStore:
             raise OrderNotFound(oid)
         return _order(r)
 
-    def cancel(self, order_id: int, now: datetime, *, live: bool | Callable[[Order], bool] = False) -> Order:
-        """Hủy lệnh chờ. Trước phiên áp dụng thì hủy ngay, mở phong tỏa. Trong hoặc sau phiên thì ghi lúc hủy: job
-        sau phiên chỉ giữ phần khớp trước lúc hủy, rồi mới mở phong tỏa phần còn lại. `live`: luồng tick đang khớp lệnh
-        này trong phiên (giai đoạn 2) nên phần đã khớp tới lúc hủy đã biết: đóng lệnh ngay."""
+    def cancel(self, order_id: int, now: datetime, *, live: bool | Callable[[Order], bool] = False,
+               bars: list[MinuteBar] | None = None) -> Order:
+        """Hủy lệnh chờ. Trước phiên áp dụng thì hủy ngay, mở phong tỏa. Trong phiên thì khớp các nến phút đã hoàn
+        tất trước phút hủy (`bars`), đóng lệnh và mở phong tỏa ngay trong cùng giao dịch (`_close_now`). `bars` là
+        `None` thì ném `NeedBars` trước khi ghi gì, route tải nến rồi gọi lại. Sau giờ đóng cửa: ghi mốc hủy, job sau
+        phiên chốt. `live`: luồng tick đang khớp lệnh này (giai đoạn 2) nên đóng ngay, phần đã khớp đã biết."""
         with self._connect(write=True) as c:
             o = self._get(c, order_id)
             c.lock(f"paper:{o.account_id}")
@@ -939,11 +961,44 @@ class PaperStore:
                 status, reason = _closed_by_user(o, modified=False)
                 c.execute("UPDATE paper_orders SET status = ?, reason = ?, canceled_at = ?, closed_at = ?, live_until = ? "
                           "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
+            elif self._in_session(o, now):
+                self._close_now(c, o, now, bars, modified=False)
+                return self._get(c, order_id)
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             o = self._get(c, order_id)
             pn.cancel(c, o, self.user, now)
             return o
+
+    @staticmethod
+    def _in_session(o: Order, now: datetime) -> bool:
+        """Phiên áp dụng của lệnh còn mở tại `now` (chưa tới giờ đóng cửa)."""
+        close = datetime.combine(date.fromisoformat(o.session_date), hours_of(o.exchange).close, TZ)
+        return now < close
+
+    def _close_now(self, c: Conn, o: Order, now: datetime, bars: list[MinuteBar] | None, *, modified: bool) -> None:
+        """Hủy (hoặc sửa) phần chưa khớp ngay trong phiên: khớp các nến đã hoàn tất trước phút lúc hủy, rồi đóng lệnh
+        và mở phong tỏa trong cùng giao dịch. ATC chưa tới giờ đóng cửa thì chưa khớp được lần nào. Không ghi gì trước
+        khi kiểm tra nến, nên `NeedBars` và `QuoteUnavailable` không để lại thay đổi nào."""
+        if o.kind != "ATC":
+            if bars is None:
+                raise NeedBars(o.symbol, date.fromisoformat(o.session_date))
+            if not _fresh(bars, now):
+                raise QuoteUnavailable(o.symbol)
+        c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
+        o = self._get(c, o.id)
+        if o.kind == "ATC":
+            status, reason = _closed_by_user(o, modified)
+            c.execute("UPDATE paper_orders SET status = ?, reason = ?, closed_at = ? WHERE id = ?",
+                      (status, reason, _iso(now), o.id))
+        else:
+            self._settle(c, o, self.user, bars, now)
+            if modified:
+                c.execute("UPDATE paper_orders SET reason = 'modified' WHERE id = ? AND status IN ('canceled', 'partial')",
+                          (o.id,))
+        after = self._get(c, o.id)
+        if after.status != OPEN and (not modified or after.filled > 0):
+            pn.closed(c, after, self.user, now, self._realized(c, after, now))
 
     def _prepare_modify(self, c: Conn, order_id: int, price_k: float, quantity: int,
                         now: datetime) -> tuple[Order, Any, OrderCheck]:
@@ -975,7 +1030,7 @@ class PaperStore:
             return self._prepare_modify(c, order_id, price_k, quantity, now)[2]
 
     def modify(self, order_id: int, price_k: float, quantity: int, now: datetime, *,
-               live: bool | Callable[[Order], bool] = False) -> Order:
+               live: bool | Callable[[Order], bool] = False, bars: list[MinuteBar] | None = None) -> Order:
         """Sửa giá, khối lượng của lệnh LO đang chờ, như sàn thật: hủy phần chưa khớp của lệnh cũ ngay lúc sửa (như
         `cancel`) và đặt lệnh mới cùng mã, chiều, lý do, chỉ khớp với nến từ lúc sửa nên mất thứ tự ưu tiên.
         `quantity` là tổng khối lượng muốn có: phần lệnh cũ khớp trước lúc sửa được trừ khi chốt sau phiên.
@@ -993,6 +1048,8 @@ class PaperStore:
                 status, reason = _closed_by_user(o, modified=True)
                 c.execute("UPDATE paper_orders SET status = ?, reason = ?, canceled_at = ?, closed_at = ?, live_until = ? "
                           "WHERE id = ?", (status, reason, _iso(now), _iso(now), _iso(now), o.id))
+            elif self._in_session(o, now):
+                self._close_now(c, o, now, bars, modified=True)
             else:
                 c.execute("UPDATE paper_orders SET canceled_at = ? WHERE id = ?", (_iso(now), o.id))
             oid = c.insert(

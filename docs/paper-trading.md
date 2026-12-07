@@ -113,7 +113,7 @@ Kiểm tra trước khi nhận lệnh, dùng lại `check_order` và `tick_size`
 | Nghỉ trưa | Phiên hôm đó, khớp từ 13:00 |
 | Sau giờ giao dịch, ngày nghỉ | Phiên giao dịch kế tiếp |
 
-ATO đặt sau 9:15 (HOSE), ATC đặt sau 14:45 thì sang phiên kế tiếp. Lệnh là lệnh trong ngày: chưa khớp hết thì phần còn lại hết hạn cuối phiên, mở phong tỏa. Hủy được lệnh đang chờ; lệnh đã bắt đầu khớp ở giai đoạn 1 chỉ được biết sau phiên, nên hủy trong phiên là hủy phần chưa khớp tính tới lúc hủy.
+ATO đặt sau 9:15 (HOSE), ATC đặt sau 14:45 thì sang phiên kế tiếp. Lệnh là lệnh trong ngày: chưa khớp hết thì phần còn lại hết hạn cuối phiên, mở phong tỏa. Hủy được lệnh đang chờ. Hủy trong phiên khớp các nến phút đã hoàn tất trước phút hủy, rồi đóng lệnh và mở phong tỏa ngay (cần nến phút DNSE; chưa có nến thì trả 503 và lệnh giữ nguyên). Sau giờ đóng cửa, job sau phiên chốt.
 
 ### Giá tham chiếu và sàn của mã
 
@@ -193,7 +193,7 @@ Mọi thay đổi tiền đi qua sổ cái `paper_ledger` (chỉ thêm dòng, kh
 
 - Không có cronjob chuyển trạng thái: mỗi lô cổ phiếu và mỗi khoản tiền bán lưu mốc `available_at`; trạng thái tính lúc đọc, nên không chạy sót hay chạy lặp.
 - Vị thế không có bảng riêng: số lượng, giá vốn bình quân (gồm phí mua) và lãi lỗ đã chốt tính lại từ `paper_fills` lúc đọc; tiền mặt bằng tổng `paper_ledger`. Tiền và cổ phiếu đang phong tỏa tính từ lệnh còn chờ.
-- Hủy lệnh trước giờ áp dụng của lệnh thì mở phong tỏa ngay; hủy trong phiên thì ghi mốc hủy, job sau phiên chỉ giữ phần khớp ở các nến phút bắt đầu trước mốc đó rồi mới mở phong tỏa.
+- Hủy lệnh trước giờ áp dụng của lệnh thì mở phong tỏa ngay; hủy trong phiên thì khớp các nến phút đã hoàn tất trước mốc hủy (`PaperStore._close_now`), đóng lệnh và mở phong tỏa trong cùng giao dịch; ATC chưa tới giờ đóng cửa không khớp lần nào. Sau giờ đóng cửa thì ghi mốc hủy, job sau phiên chốt. Nến chưa đủ thì ném `QuoteUnavailable` (route trả 503), không ghi gì.
 - T+2 tính theo ngày giao dịch: lịch nghỉ lễ ở `config/holidays.yaml`. Năm 2025, 2026 lấy từ các ngày thường không có phiên VNINDEX trong `cache/` (đối chiếu ngày 24/11/2026); năm sau thêm khi Sở giao dịch công bố.
 - Mốc 13:00 T+2 (cổ phiếu về sau phiên sáng) theo quy định hiện hành; để trong config nếu quy định đổi.
 

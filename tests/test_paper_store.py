@@ -8,7 +8,7 @@ import pytest
 from wyckoff.paper.calendar import TZ, load_holidays
 from wyckoff.paper.matching import MinuteBar
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import OrderNotFound, OrderRejected, PaperStore
+from wyckoff.paper.store import NeedBars, QuoteUnavailable,OrderNotFound, OrderRejected, PaperStore
 
 CFG = PaperConfig()
 DAY = date(2026, 11, 23)       # thứ Hai; 24/11 nghỉ nên T+2 là 26/11
@@ -124,15 +124,29 @@ def test_huy_truoc_phien_mo_phong_toa_ngay(store):
     assert store.balance(at(DAY, 8, 46)).locked == 0
 
 
-def test_huy_trong_phien_giu_phan_khop_truoc_luc_huy(store):
+def test_huy_trong_phien_khop_nen_da_xong_va_mo_phong_toa_ngay(store):
     o = store.place("HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.10, now=at(DAY, 9, 14))
-    o = store.cancel(o.id, at(DAY, 9, 16, 30))
-    assert o.status == "pending" and o.canceled_at is not None
-    assert store.balance(at(DAY, 9, 17)).locked > 0      # còn phong tỏa tới khi job sau phiên chốt
-    day = bars((26.8, 26.9, 26.7, 26.8, 10_000), (26.8, 26.9, 26.7, 26.8, 10_000))
-    [o] = store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))
+    with pytest.raises(NeedBars):                        # chưa có nến: không ghi gì
+        store.cancel(o.id, at(DAY, 9, 16, 30))
+    assert store.orders()[0].status == "pending" and store.balance(at(DAY, 9, 16, 31)).locked > 0
+    day = bars((26.8, 26.9, 26.7, 26.8, 10_000), (26.8, 26.9, 26.7, 26.8, 10_000))   # 9:15 và 9:16 (chưa xét: sau phút hủy)
+    o = store.cancel(o.id, at(DAY, 9, 16, 30), bars=day)
     assert (o.status, o.filled, o.reason) == ("partial", 1_000, "canceled")
-    assert store.balance(at(DAY, 15, 31)).locked == 0
+    assert store.balance(at(DAY, 9, 16, 31)).locked == 0        # phong tỏa mở ngay, không chờ job sau phiên
+    assert store.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30)) == []
+
+
+def test_huy_trong_phien_khi_nen_chua_du_thi_giu_lenh(store):
+    o = store.place("HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.10, now=at(DAY, 9, 14))
+    with pytest.raises(QuoteUnavailable):                # nến dừng ở 9:15, hủy lúc 9:20: thiếu
+        store.cancel(o.id, at(DAY, 9, 20), bars=bars((26.8, 26.9, 26.7, 26.8, 10_000)))
+    assert store.orders()[0].status == "pending" and store.orders()[0].canceled_at is None
+
+
+def test_huy_atc_trong_phien_khong_can_nen(store):
+    o = store.place("HPG", "HOSE", "buy", "ATC", None, 1_000, ref_k=27.10, now=at(DAY, 10, 0))
+    o = store.cancel(o.id, at(DAY, 10, 1))              # chưa tới giờ đóng cửa: chưa khớp lần nào
+    assert o.status == "canceled" and store.balance(at(DAY, 10, 1, 1)).locked == 0
 
 
 def test_thieu_nen_phut_giu_lenh_toi_phien_sau_roi_het_han(store):

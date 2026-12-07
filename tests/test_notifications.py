@@ -141,18 +141,16 @@ def test_huy_truoc_phien_va_huy_trong_phien(paper, notes):
     paper.cancel(o.id, at(DAY, 8, 45))
     assert kinds(notes)[0] == ("canceled", "Lệnh đã hủy")
     o = paper.place("HPG", "HOSE", "buy", "LO", 27.0, 3_000, ref_k=27.10, now=at(DAY, 9, 14))
-    paper.cancel(o.id, at(DAY, 9, 16, 30))
-    assert kinds(notes)[0] == ("canceled", "Đã gửi yêu cầu hủy")
     day = bars((26.8, 26.9, 26.7, 26.8, 10_000), (26.8, 26.9, 26.7, 26.8, 10_000))
-    paper.settle_session(DAY, "HPG", day, now=at(DAY, 15, 30))
-    top = notes.list()["items"][0]
+    paper.cancel(o.id, at(DAY, 9, 16, 30), bars=day)
+    top = notes.list()["items"][0]                      # hủy trong phiên đóng ngay: báo khớp một phần
     assert (top["kind"], top["title"]) == ("partial_closed", "Khớp một phần")
     assert "khớp 1.000/3.000" in top["body"] and "hủy giữa phiên" in top["body"]
 
 
 def test_huy_khi_chua_khop_gi_cap_nhat_tin_yeu_cau_huy(paper, notes):
     o = paper.place("HPG", "HOSE", "buy", "LO", 26.0, 1_000, ref_k=27.10, now=at(DAY, 9, 14))
-    paper.cancel(o.id, at(DAY, 9, 20))
+    paper.cancel(o.id, at(DAY, 9, 20), bars=bars((27.0, 27.1, 26.9, 27.0, 50_000), *[(27.0, 27.1, 26.9, 27.0, 50_000)] * 4))
     paper.settle_session(DAY, "HPG", bars((27.0, 27.1, 26.9, 27.0, 50_000)), now=at(DAY, 15, 30))
     titles = [x["title"] for x in notes.list()["items"]]
     assert titles == ["Lệnh đã hủy", "Lệnh đã đặt"]       # một dòng cho việc hủy, không thêm dòng đóng lệnh

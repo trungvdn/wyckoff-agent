@@ -709,7 +709,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                   <OrderRows orders={pendingOrders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy}
                     cancelLabel="Hủy lệnh" emptyText="Không có lệnh nào đang chờ khớp." />
                   <p className="m-0 text-xs text-muted">
-                    Hủy trước giờ áp dụng thì mở phong tỏa ngay; hủy trong phiên thì phần đã khớp trước lúc hủy vẫn được tính sau phiên.
+                    Hủy trước giờ áp dụng hoặc trong phiên thì mở phong tỏa ngay; phần đã khớp trước lúc hủy vẫn được giữ.
                   </p>
                 </>
               )}

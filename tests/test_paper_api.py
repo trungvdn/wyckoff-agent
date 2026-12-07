@@ -115,3 +115,36 @@ def test_chua_dong_bo_gia_phien_truoc_thi_bao_loi():
     with pytest.raises(QuoteError, match="23/11/2026"):
         quote("HPG", "LO", datetime.combine(date(2026, 11, 23), time(15, 30), TZ), closes=closes,
               secdef=lambda s: Info(27.3, "HOSE"))
+
+
+def _minute_bars(n: int, volume: int = 0) -> list:
+    """Nến phút DEMO của phiên 23/11/2026 từ 9:15, giá nghìn đồng cố định (không khớp khi volume 0)."""
+    from wyckoff.paper.matching import MinuteBar
+    t0 = datetime.combine(date(2026, 11, 23), time(9, 15), TZ)
+    return [MinuteBar(t0.replace(minute=15 + i), 27.0, 27.1, 26.9, 27.0, volume) for i in range(n)]
+
+
+def test_huy_trong_phien_mo_phong_toa_ngay(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url, now=datetime.combine(date(2026, 11, 23), time(9, 14), TZ))
+    ref = demo_ref(c)
+    o = c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref, "quantity": 100})
+    assert o.status_code == 201 and c.get("/api/paper").json()["locked"] > 0
+    c.app.state.paper_minutes = lambda sym, day: _minute_bars(5)          # 9:15 tới 9:19 đã hoàn tất
+    c.app.state.paper_clock = lambda: datetime.combine(date(2026, 11, 23), time(9, 20), TZ)
+    r = c.delete(f"/api/paper/orders/{o.json()['id']}")
+    assert r.status_code == 200 and r.json()["status"] == "canceled"
+    assert c.get("/api/paper").json()["locked"] == 0                       # không chờ phiên sau
+
+
+def test_huy_trong_phien_khi_chua_co_nen_tra_503_va_giu_lenh(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url, now=datetime.combine(date(2026, 11, 23), time(9, 14), TZ))
+    ref = demo_ref(c)
+    o = c.post("/api/paper/orders", json={"symbol": "DEMO", "side": "buy", "kind": "LO", "price": ref, "quantity": 100})
+
+    def loi_mang(sym, day):
+        raise RuntimeError("DNSE không phản hồi")
+    c.app.state.paper_minutes = loi_mang
+    c.app.state.paper_clock = lambda: datetime.combine(date(2026, 11, 23), time(9, 20), TZ)
+    r = c.delete(f"/api/paper/orders/{o.json()['id']}")
+    assert r.status_code == 503
+    assert c.get("/api/paper").json()["locked"] > 0                       # lệnh và phong tỏa còn nguyên

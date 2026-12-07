@@ -29,8 +29,8 @@ from wyckoff.paper.quotes import CloseSource, Quote, QuoteError, SecdefSource, q
 from wyckoff.paper.reasons import tag_catalog, tag_label, valid_tag
 from wyckoff.paper.rules import price_band, ratio_pct
 from wyckoff.paper.settings import PaperConfig
-from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, FillRow, ModifyError, Order, OrderNotFound,
-                                 OrderRejected, PaperStore)
+from wyckoff.paper.store import (MAX_RULES, AccountClosed, Balance, FillRow, ModifyError, NeedBars, Order,
+                                 OrderNotFound, OrderRejected, PaperStore, QuoteUnavailable)
 from wyckoff.portfolio import NEAR_RULE_PCT, Rule
 
 RuleBars = Callable[[str, str], list[dict[str, Any]]]     # (mã, ngày mua) -> nến 1D có chỉ báo
@@ -240,6 +240,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
                  board_source: Callable[[], dict[str, Any]] = lambda: {"session_day": None, "rows": []},
                  board_depth: Callable[[list[dict[str, Any]]], dict[str, tuple[dict[str, Any], bool]]] = lambda rows: {},
                  lists: Callable[[], ListStore] | None = None,
+                 minutes: Callable[[str, date], list[Any]] = lambda sym, day: [],
                  ) -> APIRouter:
     """`my_store(account)`: tài khoản tập luyện khi `account` trống, tài khoản giải `account` (mã giải, #86) khi có.
     Mọi route đọc, ghi tài khoản nhận `?account=`; tài khoản giải đã kết thúc hay lệnh sau phiên cuối trả 409.
@@ -438,10 +439,28 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         poke()
         return _order_dict(o)
 
+    QUOTE_MSG = "Chưa lấy được giá khớp của phiên, lệnh vẫn đang chờ. Thử lại sau ít giây."
+
+    def with_minutes(run: Callable[[list[Any] | None], Any]) -> Any:
+        """Chạy thao tác hủy, sửa lệnh trong phiên. Cần nến phút thì tải rồi chạy lại (store chưa ghi gì khi ném
+        `NeedBars`). Lỗi tải nến hoặc nến chưa đủ thì 503: lệnh giữ nguyên, người dùng thử lại."""
+        try:
+            return run(None)
+        except NeedBars as need:
+            try:
+                bars = minutes(need.symbol, need.day)
+            except Exception:  # noqa: BLE001 - DNSE lỗi, giữ lệnh
+                raise HTTPException(503, QUOTE_MSG) from None
+            try:
+                return run(bars)
+            except QuoteUnavailable:
+                raise HTTPException(503, QUOTE_MSG) from None
+
     @r.delete("/api/paper/orders/{order_id}")
     def paper_cancel(order_id: int) -> dict[str, Any]:
+        mine, now = my_store(None), clock()   # lệnh tìm theo id và người dùng
         try:
-            o = my_store(None).cancel(order_id, clock(), live=covers)   # lệnh tìm theo id và người dùng
+            o = with_minutes(lambda bars: mine.cancel(order_id, now, live=covers, bars=bars))
             poke()
             return _order_dict(o)
         except OrderNotFound:
@@ -471,7 +490,8 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         """Sửa lệnh: hủy phần chưa khớp của lệnh cũ, trả lệnh mới (`replaces` là id lệnh cũ)."""
         throttle(f"paper:{current_user()}", 60, 60, "Đặt lệnh quá nhiều lần, thử lại sau một phút.")
         mine, now = my_store(account), clock()
-        o = modify_errors(lambda: mine.modify(order_id, body.price, body.quantity, now, live=covers))
+        o = modify_errors(lambda: with_minutes(
+            lambda bars: mine.modify(order_id, body.price, body.quantity, now, live=covers, bars=bars)))
         mine.log_event("order", now)
         poke()
         return _order_dict(o)
