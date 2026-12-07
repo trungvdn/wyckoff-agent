@@ -337,8 +337,8 @@ Vị thế trong tài khoản ảo gắn quy tắc bán như #60 (cùng `evaluat
 
 Thêm ngày 06/12/2026. Tab thứ tư của hàng tab dưới tiêu đề trang Đặt lệnh: [Biểu đồ] [Khớp lệnh] [Sổ lệnh] [Quy tắc bán] [Thông tin] (không có Khớp lệnh thì bốn tab). Mở tab thì cột giữa là màn hình quản lý quy tắc (`web/components/paper/PaperRulesTab.tsx`); cột Danh mục bên trái và khung Đặt lệnh bên phải giữ nguyên.
 
-- **Dòng tóm tắt** đầu tab: số mã đang giữ, quy tắc đã đạt, quy tắc gần đạt, mã chưa có quy tắc (chỉ đếm từ số server trả).
-- **Lọc nhanh** dưới dòng tóm tắt: Tất cả / Chưa có quy tắc / Đạt điều kiện bán (mã có ít nhất một quy tắc Đạt, không tính mã chỉ Gần đạt), kèm số đếm; dùng chung `Segmented` (`components/paper/ui/Filters.tsx`) với bộ lọc tab Sổ lệnh, màn hẹp thì cuộn ngang trong khung riêng. Lọc trên dữ liệu đã tải, không gọi API; đổi tài khoản thì về Tất cả. Mục Quy tắc đặt trước chỉ hiện ở Tất cả.
+- **Bố cục bảng thu gọn** (sửa ngày 07/12/2026): mỗi mã một hàng 5 cột (mã và vốn, giá hiện tại và % lãi lỗ, thẻ quy tắc có màu kèm giá kích hoạt và % so với giá hiện tại, trạng thái kèm "Còn x%" và thanh hành trình, mũi tên); bấm hàng thì xổ ngăn chi tiết (KL tổng / khả dụng, lãi lỗ, danh sách quy tắc Sửa, Xóa, nút Thiết lập / Thêm quy tắc và Đặt lệnh Bán). Mã Đạt hoặc Gần đạt mở sẵn, mở nhiều hàng cùng lúc được. Mức kích hoạt cao hơn giá hiện tại tô xanh, thấp hơn tô đỏ. Giải thích đầu tab nằm trong dấu (?) cạnh tiêu đề.
+- **Lọc nhanh** một thanh duy nhất: Tất cả / Đạt, Gần đạt / Đang theo dõi (có quy tắc, chưa đạt hay gần đạt) / Chưa có quy tắc, kèm số đếm (mục Đạt, Gần đạt vàng khi có mã); dùng chung `Segmented` với tab Sổ lệnh, chạy trên dữ liệu đã tải.
 - **Thứ tự thẻ:** mã có quy tắc Đạt, rồi Gần đạt, Chưa đạt, cuối cùng mã chưa có quy tắc; cùng nhóm xếp theo mã A–Z. Chỉ theo trạng thái quy tắc, không theo lãi lỗ. Lưu, xóa quy tắc xong thì trang cuộn tới thẻ của mã đó (thẻ có thể đổi chỗ).
 - **Mức kích hoạt làm tròn theo bước giá** (thêm ngày 06/12/2026): server trả `trigger` = `round_to_tick` (`wyckoff/indicators/ticks.py`) của `threshold` theo sàn của mã, chiều theo điều kiện đạt của `evaluate_rule`: chốt lãi (đóng cửa >= mức) làm tròn lên, chốt lỗ và giảm từ đỉnh (<= mức) làm tròn xuống, các loại "dưới" (< mức) lấy giá hợp lệ lớn nhất dưới mức. Ví dụ HOSE `51.16`: chốt lãi `51.20`, chốt lỗ `51.10`; đóng cửa dưới `51.10` hiện `51.00`. Đó là giá hợp lệ đầu tiên làm quy tắc đạt; giá đóng cửa luôn nằm trên lưới bước giá nên trạng thái không đổi. `met`, `near`, `gap_pct`, thông báo vẫn tính theo `threshold` gốc. Dòng quy tắc, nhãn Chốt lãi / Chốt lỗ ở Danh mục, thanh Quy tắc bán ở form Bán và khung Xem trước của hộp Thêm/Sửa đều hiện `trigger`; hộp tính lại ngay khi đổi mức % cũng làm tròn bằng `roundToTick` (`components/paper/estimate.ts`) với `tick_bands` do API trả. Không biết sàn thì hiện `threshold`. Nắm giữ không đổi.
 - **Mỗi mã đang giữ một thẻ** (`GET /api/paper/rules?account=`), ba tầng: (1) hàng tiêu đề: mã (bấm để chọn mã ở khung Đặt lệnh), "N quy tắc" / "Chưa có quy tắc", nhãn Chốt lãi / Chốt lỗ / Gần chốt (`RuleBadges`) và cụm thao tác góc phải: **+ Thêm quy tắc** (viền trung tính) cạnh **Đặt lệnh Bán** (viền đỏ, mũi tên xuống), cách nhau 8px, cao 36px; (2) dải số liệu nền chìm: KL (khả dụng), Giá vốn, Giá đóng cửa (giá kiểu bảng điện `20.48`), Lãi lỗ tạm tính theo giá đóng cửa gần nhất (`fmtPnl`, % do server tính `ratio_pct`), chữ số monospace thẳng hàng; (3) danh sách quy tắc. Mã đang chọn ở khung Đặt lệnh có viền xanh. **Đặt lệnh Bán** chọn mã và chuyển khung Đặt lệnh sang chiều Bán (không điền giá, khối lượng; tab vẫn mở). Đủ `MAX_RULES` thì nút thêm khóa (không ẩn, giữ bố cục) và dưới thẻ ghi "Đã đủ 10 quy tắc cho mã này".
@@ -380,6 +380,15 @@ có giá mới và KL mới, nút Kiểm tra (cùng các dòng kiểm tra như l
 - `scripts/paper_match.py --dry-run` chưa trừ phần lệnh cũ đã khớp khi xem trước lệnh mới; lần chạy thật thì trừ.
 
 Test `tests/test_paper_modify.py`.
+
+### Hộp xác nhận Hủy, Sửa lệnh và bảng Lệnh chờ khớp
+
+Thêm ngày 07/12/2026 (chỉ giao diện, không đổi cách khớp, phong tỏa hay phí).
+
+- **Hủy lệnh:** hộp xác nhận (`CancelOrder.tsx`) liệt kê loại lệnh, giá, KL đặt, đã khớp, KL hủy và số hoàn lại do server trả (`lock_vnd`, `lock_shares` trong mỗi lệnh chờ của `/api/paper*`); giải thích nằm ở tooltip cạnh tiêu đề. Hủy tất cả (từ 2 lệnh chờ trở lên) hủy lần lượt từng lệnh, báo "Còn x/N lệnh chưa hủy được" nếu có lỗi.
+- **Sửa lệnh:** hộp có nút −/+ cho giá (bước giá theo `tick_bands` của báo giá) và KL (lô 100, không dưới KL đã khớp), tự gọi kiểm tra sau 300 ms khi đổi giá hoặc KL, hiện giá trị lệnh mới và chênh lệch phong tỏa; không còn nút Kiểm tra.
+- **Lệnh chờ khớp:** cột Thời gian đặt, Giá đặt, Thị giá kèm chênh lệch (vàng khi chưa tới giá khớp), thanh tiến độ khớp; `market_price` do `/api/paper` trả cho lệnh chờ (giá trực tiếp, không có thì đóng cửa gần nhất).
+
 
 ## Lý do vào lệnh
 

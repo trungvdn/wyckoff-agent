@@ -12,6 +12,7 @@ import { fmtBoardPrice, fmtDate, fmtInt, fmtTime } from "@/lib/format";
 import { rememberPaperTab } from "@/lib/paperTabCache";
 import type { PaperOrder } from "@/lib/types";
 import { SIDE } from "./labels";
+import { CancelOrderDialog } from "./CancelOrder";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { OrderDetailDrawer } from "./OrderDetail";
 import { usePaperAccount } from "./PaperAccount";
@@ -39,6 +40,8 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
   const [orders, setOrders] = useState(initial);
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<PaperOrder | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const [status, setStatus] = useState<StatusFilter>("all");
   const [side, setSide] = useState<SideFilter>("all");
@@ -64,14 +67,21 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
     return () => ctrl.abort();
   }, [tick, account]);
 
+  // Hủy lệnh qua hộp xác nhận: bấm nút hủy chỉ mở hộp, lệnh chỉ bị hủy khi người dùng bấm "Hủy lệnh" trong hộp
+  function askCancel(o: PaperOrder) {
+    setCancelError(null);
+    setConfirming(o);
+  }
+
   async function cancel(o: PaperOrder) {
     setBusy(o.id);
-    setError(null);
+    setCancelError(null);
     try {
       await cancelPaperOrder(o.id);
+      setConfirming(null);
       setTick((t) => t + 1);
     } catch (err) {
-      setError(errMessage(err, "Không hủy được lệnh.").message);
+      setCancelError(errMessage(err, "Không hủy được lệnh.").message);
     } finally {
       setBusy(null);
     }
@@ -134,6 +144,10 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
           <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
             onDone={() => { setEditing(null); setTick((t) => t + 1); }} />
         )}
+        {confirming && (
+          <CancelOrderDialog order={confirming} busy={busy === confirming.id} error={cancelError}
+            onConfirm={() => void cancel(confirming)} onClose={() => setConfirming(null)} />
+        )}
         {orders.length === 0 ? (
           <EmptyState title="Chưa có lệnh giả lập nào"
             text="Đặt lệnh đầu tiên ở tab Đặt lệnh. Mọi lệnh của tài khoản ảo này sẽ hiện ở đây, kể cả lệnh đã hủy hay hết hạn." />
@@ -160,7 +174,7 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
               </thead>
               <tbody>
                 {shown.map((o) => (
-                  <OrderRow key={o.id} o={o} busy={busy === o.id} onOpen={() => setDetailId(o.id)} onCancel={cancel} onModify={setEditing} />
+                  <OrderRow key={o.id} o={o} busy={busy === o.id} onOpen={() => setDetailId(o.id)} onCancel={askCancel} onModify={setEditing} />
                 ))}
               </tbody>
             </table>
@@ -169,7 +183,7 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
         <p className="m-0 text-xs text-muted">Lệnh là lệnh trong ngày: phần chưa khớp hết hạn cuối phiên và được mở phong tỏa sau khi khớp (khoảng 15:10).</p>
       </Card>
       <OrderDetailDrawer order={detail} onClose={() => setDetailId(null)} busy={detail != null && busy === detail.id}
-        onCancel={(o) => { void cancel(o); }} onModify={(o) => { setDetailId(null); setEditing(o); }} />
+        onCancel={askCancel} onModify={(o) => { setDetailId(null); setEditing(o); }} />
     </Root>
   );
 }

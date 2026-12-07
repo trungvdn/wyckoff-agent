@@ -4,16 +4,20 @@
 // (`?tai-khoan=`), mỗi mã một thẻ có vị thế, quy tắc, trạng thái Đạt / Gần đạt / Chưa đạt và mức kích hoạt; thêm, sửa (hộp
 // PaperRuleDialog điền sẵn thông số), xóa (hộp xác nhận ghi rõ mã và quy tắc). Trạng thái do server chấm (`evaluate_rule`,
 // ngưỡng gần đạt `NEAR_RULE_PCT`), giao diện chỉ hiển thị. Hệ thống không tự bán, không khuyên bán (mục Nguyên tắc).
-// Thẻ xếp theo trạng thái quy tắc (Đạt, Gần đạt, Chưa đạt, Chưa có quy tắc; cùng nhóm theo mã), không theo lãi lỗ; lọc
-// nhanh Tất cả / Chưa có quy tắc / Đạt điều kiện bán (`Segmented`, cùng bộ lọc tab Sổ lệnh) chạy trên dữ liệu đã tải.
-import { ArrowDownRight, Pencil, Plus, Trash2 } from "lucide-react";
+// Bảng thu gọn mở rộng khi bấm (accordion): mỗi mã một hàng 5 cột (mã và vốn, thị giá và lãi lỗ, quy tắc và mức kích hoạt,
+// trạng thái và khoảng cách, mũi tên), bấm hàng thì xổ ngăn chi tiết có danh sách quy tắc (Sửa, Xóa) và thanh hành động.
+// Mã Đạt hoặc Gần đạt mở sẵn, còn lại thu gọn; mở nhiều hàng cùng lúc được. Hàng xếp theo trạng thái quy tắc (Đạt, Gần
+// đạt, Chưa đạt, Chưa có quy tắc; cùng nhóm theo mã), không theo lãi lỗ; một thanh lọc Tất cả / Đạt, Gần đạt / Đang theo
+// dõi / Chưa có quy tắc (`Segmented`) chạy trên dữ liệu đã tải.
+import { ArrowDown, ArrowDownRight, ArrowUp, ChevronDown, Pencil, Plus, ShieldAlert, Trash2, TrendingUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { RuleBadges, StatusChip } from "@/components/portfolio/RulesPanel";
+import { StatusChip } from "@/components/portfolio/RulesPanel";
 import { errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
+import { HelpTip } from "@/components/ui/HelpTip";
 import { deletePaperRule, getPaperRulesOverview } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtPnl, fmtRate } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtPct2, fmtPnl, fmtRate } from "@/lib/format";
 import { ruleThresholdText } from "@/lib/today";
 import type { PaperRulesOverview, PaperRulesPosition, RuleItem } from "@/lib/types";
 import { pnlTone } from "./labels";
@@ -21,12 +25,13 @@ import { PaperRuleDialog } from "./PaperRuleDialog";
 import { Segmented } from "./ui/Filters";
 
 type Editing = { symbol: string; rule: RuleItem | null };
-type Filter = "all" | "none" | "met";
+type Filter = "all" | "hit" | "watch" | "none";
 
 const FILTERS: { id: Filter; label: string; empty: string }[] = [
   { id: "all", label: "Tất cả", empty: "" },
+  { id: "hit", label: "Đạt / Gần đạt", empty: "Chưa có mã nào có quy tắc đạt hoặc gần đạt." },
+  { id: "watch", label: "Đang theo dõi", empty: "Chưa có mã nào đang theo dõi: mọi mã có quy tắc đều đã đạt hoặc gần đạt." },
   { id: "none", label: "Chưa có quy tắc", empty: "Mã nào đang giữ cũng đã có quy tắc bán." },
-  { id: "met", label: "Đạt điều kiện bán", empty: "Chưa có mã nào có quy tắc đạt." },
 ];
 
 /** Nhóm sắp xếp: 0 có quy tắc Đạt, 1 Gần đạt, 2 có quy tắc nhưng Chưa đạt, 3 chưa có quy tắc. */
@@ -37,7 +42,8 @@ function rankOf(p: PaperRulesPosition): number {
 }
 
 function matches(p: PaperRulesPosition, f: Filter): boolean {
-  return f === "all" || (f === "none" ? p.rules.length === 0 : p.rules.some((r) => r.met));
+  const rank = rankOf(p);
+  return f === "all" || (f === "hit" ? rank <= 1 : f === "watch" ? rank === 2 : rank === 3);
 }
 
 /** Theo nhóm trạng thái rồi theo mã (A–Z), không đổi mảng gốc. */
@@ -65,6 +71,11 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
   // Bộ lọc theo tài khoản: đổi tài khoản thì về Tất cả
   const [picked, setPicked] = useState<{ key: string; filter: Filter }>({ key, filter: "all" });
   const filter = picked.key === key ? picked.filter : "all";
+  // Hàng đã bấm mở hoặc đóng (theo tài khoản); chưa bấm thì Đạt, Gần đạt mở sẵn, còn lại thu gọn
+  const [toggled, setToggled] = useState<{ key: string; open: Record<string, boolean> }>({ key, open: {} });
+  const isOpen = (p: PaperRulesPosition) => (toggled.key === key ? toggled.open[p.symbol] : undefined) ?? rankOf(p) <= 1;
+  const toggle = (p: PaperRulesPosition) =>
+    setToggled((cur) => ({ key, open: { ...(cur.key === key ? cur.open : {}), [p.symbol]: !isOpen(p) } }));
   // Lưu, xóa xong thẻ có thể đổi chỗ (sắp xếp theo trạng thái): cuộn tới thẻ đó khi dữ liệu mới về
   const follow = useRef<{ symbol: string; after: unknown } | null>(null);
 
@@ -100,25 +111,27 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
   const shown = positions.filter((p) => matches(p, filter));
   const counts: Record<Filter, number> = {
     all: positions.length,
+    hit: positions.filter((p) => matches(p, "hit")).length,
+    watch: positions.filter((p) => matches(p, "watch")).length,
     none: positions.filter((p) => matches(p, "none")).length,
-    met: positions.filter((p) => matches(p, "met")).length,
   };
 
   return (
     <Card labelledBy="paper-rules-tab-h" aria-busy={!fresh || undefined}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="paper-rules-tab-h" className="m-0 text-base font-semibold">Quy tắc bán của mã đang nắm giữ</h2>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex items-center gap-1.5">
+          <h2 id="paper-rules-tab-h" className="m-0 text-base font-semibold">Quy tắc bán của mã đang nắm giữ</h2>
+          <HelpTip term="Quy tắc bán" icon>
+            Quy tắc chấm theo giá vốn của tài khoản ảo và giá đóng cửa. Gần đạt khi giá còn cách mức kích hoạt không quá {fmtRate(data?.near_pct ?? null)}.
+            Hệ thống chỉ báo trạng thái và gửi thông báo khi quy tắc chuyển sang Gần đạt hoặc Đạt; không tự bán, bạn tự quyết định và đặt lệnh.
+          </HelpTip>
+        </div>
         {data?.positions[0]?.as_of && <span className="text-xs text-muted">Theo giá đóng cửa phiên {fmtDate(data.positions[0].as_of)}</span>}
       </div>
-      <p className="m-0 text-xs text-muted">
-        Quy tắc chấm theo giá vốn của tài khoản ảo và giá đóng cửa. Gần đạt khi giá còn cách mức kích hoạt không quá {fmtRate(data?.near_pct ?? null)}.
-        Hệ thống chỉ báo trạng thái và gửi thông báo khi quy tắc chuyển sang Gần đạt hoặc Đạt; không tự bán, bạn tự quyết định và đặt lệnh.
-      </p>
       {readOnly && <p role="status" className="m-0 rounded-md border border-line bg-sunken px-3 py-2 text-xs text-muted">Tài khoản giải đã đóng, quy tắc chỉ còn xem.</p>}
-      {data && data.positions.length > 0 && <Summary data={data} />}
       {data && data.positions.length > 0 && (
         <div><Segmented label="Lọc mã đang nắm giữ" value={filter} onChange={(f) => setPicked({ key, filter: f })}
-          options={FILTERS.map((f) => ({ id: f.id, label: f.label, count: counts[f.id] }))} /></div>
+          options={FILTERS.map((f) => ({ id: f.id, label: f.label, count: counts[f.id], hot: f.id === "hit" }))} /></div>
       )}
       {loaded?.error && fresh && (
         <div role="alert" className="flex flex-wrap items-center gap-2 text-sm text-neg">
@@ -140,9 +153,10 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
                 {FILTERS.find((x) => x.id === filter)?.empty}
               </p>
             ) : (
-            <ul className="m-0 flex list-none flex-col gap-3 p-0" aria-label="Mã đang nắm giữ, xếp theo trạng thái quy tắc">
+            <ul className="m-0 flex list-none flex-col divide-y divide-line overflow-hidden rounded-lg border border-line p-0" aria-label="Mã đang nắm giữ, xếp theo trạng thái quy tắc">
               {shown.map((p) => (
-                <PositionCard key={p.symbol} p={p} max={data.max} current={p.symbol === symbol} locked={locked}
+                <PositionRow key={p.symbol} p={p} max={data.max} current={p.symbol === symbol} locked={locked}
+                  open={isOpen(p)} onToggle={() => toggle(p)}
                   onSymbol={onSymbol} onSell={onSell}
                   onAdd={() => setEditing({ symbol: p.symbol, rule: null })}
                   onEdit={(r) => setEditing({ symbol: p.symbol, rule: r })}
@@ -185,11 +199,47 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
  *  viền đỏ), cách nhau 8px nên không bấm nhầm; màn hẹp thì cả cụm xuống hàng dưới mã, hai nút vẫn cạnh nhau. */
 const ACTION = "inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-not-allowed disabled:opacity-50";
 
-function PositionCard({ p, max, current, locked, onSymbol, onSell, onAdd, onEdit, onRemove }: {
+/** Quy tắc đại diện của mã ở hàng thu gọn: server đã xếp quy tắc (vừa đạt, đạt, gần đạt, rồi theo độ gần ngưỡng). */
+const primaryOf = (p: PaperRulesPosition): RuleItem | undefined => p.rules[0];
+
+/** % của mức kích hoạt so với giá hiện tại: cao hơn giá (phải tăng tới) xanh với mũi tên lên, thấp hơn (phải giảm tới) đỏ
+ *  với mũi tên xuống, bằng 0 thì xám. */
+function GapPct({ gap }: { gap: number }) {
+  const up = gap > 0;
+  const down = gap < 0;
+  const Icon = up ? ArrowUp : ArrowDown;
+  return (
+    <span title="Mức kích hoạt so với giá hiện tại"
+      className={cx("inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] leading-4 font-semibold tabular-nums",
+        up ? "bg-pos/10 text-pos" : down ? "bg-neg/10 text-neg" : "bg-sunken text-muted")}>
+      {(up || down) && <Icon aria-hidden="true" className="size-3" strokeWidth={2.5} />}
+      {fmtPct2(gap)}
+    </span>
+  );
+}
+
+/** Thẻ quy tắc có màu: chốt lãi xanh ngọc với mũi tên lên, cắt lỗ đỏ với lá chắn; nhãn là tên quy tắc do server đặt. */
+function RulePill({ r }: { r: RuleItem }) {
+  const profit = r.side === "profit";
+  const Icon = profit ? TrendingUp : ShieldAlert;
+  return (
+    <span title={r.label} className={cx("inline-flex min-w-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold",
+      profit ? "border-pos/25 bg-pos/10 text-pos" : "border-neg/25 bg-neg/10 text-neg")}>
+      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="truncate">{r.label}</span>
+    </span>
+  );
+}
+
+/** Một mã: hàng thu gọn 5 cột; bấm hàng thì xổ ngăn chi tiết. Nút phủ cả hàng (aria-expanded) nằm sau nội dung, riêng nút
+ *  mã và "+ Tạo quy tắc" nổi lên trên để bấm được mà không lồng nút trong nút. */
+function PositionRow({ p, max, current, locked, open, onToggle, onSymbol, onSell, onAdd, onEdit, onRemove }: {
   p: PaperRulesPosition;
   max: number;
   current: boolean;
   locked: boolean;
+  open: boolean;
+  onToggle: () => void;
   onSymbol: (s: string) => void;
   onSell: (s: string) => void;
   onAdd: () => void;
@@ -198,56 +248,100 @@ function PositionCard({ p, max, current, locked, onSymbol, onSell, onAdd, onEdit
 }) {
   const full = p.rules.length >= max;
   const headId = `paper-rules-${p.symbol}`;
+  const panelId = `${headId}-panel`;
   const fullId = `${headId}-full`;
+  const r = primaryOf(p);
+  const groupReady = r ? p.exit[r.side].ready : false;
+  const gap = r && !r.met && r.gap_pct != null ? Math.abs(r.gap_pct) : null;
+  const progress = r ? (r.met ? 100 : gap != null ? Math.max(0, Math.min(100, 100 - gap)) : 0) : 0;
+  // Thanh hành trình: chốt lãi xanh ngọc đậm dần, cắt lỗ từ vàng sang đỏ; khoảng cách dương là giá còn phải đi tới mức kích hoạt
+  const hot = !!r && r.near && !r.met;   // gần đạt: nhấn vàng thay cho xanh
+  const barTone = r?.side === "loss" ? "from-event to-neg" : "from-pos-dim to-pos";
   return (
-    <li aria-labelledby={headId} className={cx("@container flex flex-col overflow-hidden rounded-lg border bg-surface", current ? "border-pos/60" : "border-line")}>
-      {/* Hàng tiêu đề: mã, số quy tắc, nhãn chốt bên trái; cụm hành động bên phải (xuống hàng khi hẹp) */}
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 pt-3 pb-2.5">
-        <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-          <h3 id={headId} className="m-0 leading-none">
-            <button type="button" onClick={() => onSymbol(p.symbol)} aria-label={`${p.symbol}: chọn mã ở khung Đặt lệnh`}
-              className="cursor-pointer rounded font-mono text-lg font-bold tracking-wide text-fg hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">
-              {p.symbol}
-            </button>
-          </h3>
-          <span className="text-xs text-muted">{p.rules.length > 0 ? `${fmtInt(p.rules.length)} quy tắc` : "Chưa có quy tắc"}</span>
-          {p.rules.length > 0 && <RuleBadges row={{ exit: p.exit }} />}
-        </div>
-        {!locked && (
-          <div role="group" aria-label={`Thao tác với ${p.symbol}`} className="flex flex-none items-center gap-2">
-            <button type="button" onClick={onAdd} disabled={full} aria-describedby={full ? fullId : undefined}
-              aria-label={`Thêm quy tắc bán cho ${p.symbol}`}
-              className={cx(ACTION, "border-line-strong bg-transparent text-fg hover:enabled:border-muted hover:enabled:bg-raised")}>
-              <Plus aria-hidden="true" className="size-4" strokeWidth={2} /> Thêm quy tắc
-            </button>
-            <button type="button" onClick={() => onSell(p.symbol)} aria-label={`Đặt lệnh Bán ${p.symbol}: chuyển khung Đặt lệnh sang chiều Bán`}
-              className={cx(ACTION, "border-neg/60 bg-transparent text-neg hover:bg-neg-soft")}>
-              <ArrowDownRight aria-hidden="true" className="size-4" strokeWidth={2} /> Đặt lệnh Bán
-            </button>
+    <li className={cx("@container border-l-2", open ? (hot ? "border-l-event" : "border-l-pos") : current ? "border-l-pos/60" : "border-l-transparent")}>
+      <div className="relative">
+        <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId}
+          aria-label={`${p.symbol}: ${open ? "thu gọn" : "xem chi tiết"} quy tắc bán`}
+          className="absolute inset-0 z-0 cursor-pointer border-0 bg-transparent hover:bg-raised/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos" />
+        <div className="pointer-events-none relative z-10 grid min-h-16 grid-cols-2 items-center gap-x-4 gap-y-2 py-2.5 pr-12 pl-4 @xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,1.25fr)_minmax(0,1.6fr)]">
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h3 id={headId} className="m-0 leading-none">
+              <button type="button" onClick={() => onSymbol(p.symbol)} aria-label={`${p.symbol}: chọn mã ở khung Đặt lệnh`}
+                className="pointer-events-auto cursor-pointer rounded border-0 bg-transparent p-0 font-mono text-base font-bold tracking-wide text-fg hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">
+                {p.symbol}
+              </button>
+            </h3>
+            <span className="text-xs text-muted tabular-nums">{fmtInt(p.quantity)} cp • Giá vốn {fmtBoardPrice(p.avg_cost)}</span>
           </div>
-        )}
+          <div className="flex min-w-0 flex-col items-end gap-0.5 text-right @xl:items-start @xl:text-left">
+            <span className="font-mono text-[15px] font-semibold text-fg tabular-nums">{fmtBoardPrice(p.close)}</span>
+            <span className={cx("font-mono text-xs tabular-nums", pnlTone(p.pnl_vnd))}>{fmtPct2(p.pnl_pct)}</span>
+          </div>
+          <div className="flex min-w-0 flex-col items-start gap-1">
+            {r ? (
+              <>
+                <RulePill r={r} />
+                <span className="flex items-baseline gap-2">
+                  <span className="font-mono text-base leading-5 font-bold text-fg tabular-nums" title="Giá kích hoạt">
+                    {p.held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
+                  </span>
+                  {p.held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
+                  {p.rules.length > 1 && <span className="text-[11px] whitespace-nowrap text-muted">+{p.rules.length - 1} quy tắc khác</span>}
+                </span>
+              </>
+            ) : (
+              <span className="rounded bg-sunken px-2.5 py-1 text-xs text-faint">Chưa thiết lập</span>
+            )}
+          </div>
+          <div className="flex min-w-0 flex-col gap-1 @xl:w-40">
+            {r ? (
+              <>
+                <span className="flex items-center justify-between gap-2">
+                  <StatusChip rule={r} groupReady={groupReady} short />
+                  {gap != null && <span className="font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums">Còn {fmtPct2(gap)}</span>}
+                </span>
+                <span aria-hidden="true" className="block h-1.5 w-full overflow-hidden rounded-full bg-line">
+                  <span className={cx("block h-full rounded-full bg-linear-to-r", barTone)} style={{ width: `${progress}%` }} />
+                </span>
+              </>
+            ) : <span className="text-xs text-faint">—</span>}
+          </div>
+        </div>
+        <ChevronDown aria-hidden="true" className={cx("pointer-events-none absolute top-1/2 right-3 z-10 size-4 -translate-y-1/2 text-muted transition-transform duration-150", open && "rotate-180")} />
       </div>
-      {/* Chỉ số vị thế: nhãn nhỏ trên, số đơn cách dưới, cột thẳng hàng; 2 cột khi thẻ hẹp, 4 cột khi rộng (cột
-          Lãi lỗ rộng hơn để đủ số tiền và %) */}
-      <dl className="m-0 grid grid-cols-2 gap-x-4 gap-y-2 border-y border-line bg-sunken/60 px-4 py-2.5 @xl:grid-cols-[repeat(3,minmax(0,1fr))_minmax(0,1.6fr)]">
-        <Fact label="KL (khả dụng)" value={`${fmtInt(p.quantity)} (${fmtInt(p.available)})`} />
-        <Fact label="Giá vốn" value={fmtBoardPrice(p.avg_cost)} />
-        <Fact label="Giá đóng cửa" value={fmtBoardPrice(p.close)} />
-        <Fact label="Lãi lỗ tạm tính" value={fmtPnl(p.pnl_vnd, p.pnl_pct)} tone={pnlTone(p.pnl_vnd)} className="col-span-2 @xl:col-span-1" />
-      </dl>
-      <div className="px-4 pt-2.5 pb-3">
-        {p.rules.length === 0 ? (
-          <p className="m-0 text-[13px] text-muted">Chưa đặt quy tắc bán cho {p.symbol}.</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label={`Quy tắc bán của ${p.symbol}`}>
-            {p.rules.map((r) => (
-              <RuleRow key={r.key} r={r} symbol={p.symbol} held={p.held} groupReady={p.exit[r.side].ready} locked={locked}
-                onEdit={() => onEdit(r)} onRemove={() => onRemove(r)} />
-            ))}
-          </ul>
-        )}
-        {full && !locked && <p id={fullId} className="mt-2 mb-0 text-xs text-faint">Đã đủ {fmtInt(max)} quy tắc cho mã này: xóa bớt để thêm.</p>}
-      </div>
+      {open && (
+        <div id={panelId} role="region" aria-labelledby={headId} className="flex flex-col gap-3 border-t border-line bg-sunken/60 p-4">
+          <dl className="m-0 grid grid-cols-2 gap-2">
+            <Fact label="KL tổng / khả dụng" value={`${fmtInt(p.quantity)} / ${fmtInt(p.available)} cp`} />
+            <Fact label="Lãi lỗ tạm tính" value={fmtPnl(p.pnl_vnd)} tone={pnlTone(p.pnl_vnd)} />
+          </dl>
+          {p.rules.length === 0 ? (
+            <p className="m-0 text-[13px] text-muted">Chưa đặt quy tắc bán cho {p.symbol}.</p>
+          ) : (
+            <ul className={cx("m-0 flex list-none flex-col gap-1.5 rounded-xl border p-2", hot ? "border-event/30 bg-event/5" : "border-pos/25 bg-pos/5")}
+              aria-label={`Quy tắc bán của ${p.symbol}`}>
+              {p.rules.map((x) => (
+                <RuleRow key={x.key} r={x} symbol={p.symbol} held={p.held} groupReady={p.exit[x.side].ready} locked={locked}
+                  onEdit={() => onEdit(x)} onRemove={() => onRemove(x)} />
+              ))}
+            </ul>
+          )}
+          {!locked && (
+            <div role="group" aria-label={`Thao tác với ${p.symbol}`} className="flex flex-wrap items-center gap-2">
+              <button type="button" onClick={onAdd} disabled={full} aria-describedby={full ? fullId : undefined}
+                aria-label={`Thêm quy tắc bán cho ${p.symbol}`}
+                className={cx(ACTION, p.rules.length === 0 ? "border-pos/40 bg-transparent text-pos hover:enabled:bg-pos-soft" : "border-line-strong bg-transparent text-fg hover:enabled:border-muted hover:enabled:bg-raised")}>
+                <Plus aria-hidden="true" className="size-4" strokeWidth={2} /> {p.rules.length === 0 ? "Thiết lập quy tắc" : "Thêm quy tắc"}
+              </button>
+              <button type="button" onClick={() => onSell(p.symbol)} aria-label={`Đặt lệnh Bán ${p.symbol}: chuyển khung Đặt lệnh sang chiều Bán`}
+                className={cx(ACTION, "border-neg-dim bg-neg-soft text-neg hover:brightness-125")}>
+                <ArrowDownRight aria-hidden="true" className="size-4" strokeWidth={2} /> Đặt lệnh Bán
+              </button>
+              {full && <span id={fullId} className="text-xs text-faint">Đã đủ {fmtInt(max)} quy tắc cho mã này: xóa bớt để thêm.</span>}
+            </div>
+          )}
+        </div>
+      )}
     </li>
   );
 }
@@ -275,12 +369,13 @@ function RuleRow({ r, symbol, held, groupReady, locked, onEdit, onRemove }: {
         <span className="flex-none"><StatusChip rule={r} groupReady={groupReady} short /></span>
         <span className="min-w-0 truncate text-[13px] font-medium text-fg" title={r.label}>{r.label}</span>
       </div>
-      <div className="flex min-w-0 flex-col @lg:items-end">
+      <div className="flex min-w-0 flex-col rounded-lg border border-line bg-surface px-3 py-1.5 @lg:items-end">
         <span className="text-[11px] leading-4 text-muted">Mức kích hoạt</span>
-        <span className="font-mono text-[13px] text-fg tabular-nums">
+        <span className="flex items-center gap-2 font-mono text-sm font-semibold text-fg tabular-nums">
           {held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
-          {r.met && r.since && <span className="ml-1.5 font-sans text-[11px] text-muted">từ {fmtDate(r.since)}</span>}
+          {held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
         </span>
+        {r.met && r.since && <span className="text-[11px] text-muted">đạt từ {fmtDate(r.since)}</span>}
       </div>
       <RuleActions rule={r} symbol={symbol} locked={locked} onEdit={onEdit} onRemove={onRemove} />
     </li>
@@ -357,28 +452,10 @@ function ConfirmRemove({ symbol, rule, account, onClose, onDone }: {
   );
 }
 
-/** Dòng tổng quan đầu danh sách: chỉ đếm số API đã trả (mã đang giữ, quy tắc đã đạt, gần đạt, mã chưa có quy tắc). */
-function Summary({ data }: { data: PaperRulesOverview }) {
-  const rules = data.positions.flatMap((p) => p.rules);
-  const items: [string, number][] = [
-    ["mã đang giữ", data.positions.length],
-    ["quy tắc đã đạt", rules.filter((r) => r.met).length],
-    ["quy tắc gần đạt", rules.filter((r) => !r.met && r.near).length],
-    ["mã chưa có quy tắc", data.positions.filter((p) => p.rules.length === 0).length],
-  ];
-  return (
-    <ul aria-label="Tổng quan quy tắc bán" className="m-0 flex list-none flex-wrap gap-x-5 gap-y-1 p-0 text-xs text-muted">
-      {items.map(([label, n]) => (
-        <li key={label}><span className={cx("font-mono text-sm font-semibold tabular-nums", n > 0 ? "text-fg" : "text-muted")}>{fmtInt(n)}</span> {label}</li>
-      ))}
-    </ul>
-  );
-}
-
 function RulesSkeleton() {
   return (
     <div aria-hidden="true" className="flex flex-col gap-3">
-      {[0, 1].map((i) => <div key={i} className="h-28 animate-pulse rounded-lg border border-line bg-sunken" />)}
+      {[0, 1].map((i) => <div key={i} className="h-16 animate-pulse rounded-lg border border-line bg-sunken" />)}
       <span className="sr-only">Đang tải quy tắc bán…</span>
     </div>
   );

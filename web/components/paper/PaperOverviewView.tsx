@@ -24,6 +24,7 @@ import { PRICE_STATE_CLS, SIDE, STATUS_PILL, pnlTone as tone, sessionNote, statu
 import { usePaperAccount } from "./PaperAccount";
 import { usePaperHeader, usePaperMetricsSlot } from "./PaperHeader";
 import { paperTabOf, usePaperSymbolRequest, usePaperTabActivated } from "./PaperTabShell";
+import { CancelAllDialog, CancelOrderDialog } from "./CancelOrder";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
 import { PaperTradeCard } from "./PaperDepth";
@@ -103,10 +104,27 @@ function StatusPill({ o, open, onToggle }: { o: PaperOrder; open: boolean; onTog
   );
 }
 
-export function OrderRows({ orders, onPick, onCancel, onModified, account, busy, cancelLabel = "Hủy", emptyText = "Chưa có lệnh." }: {
+/** Ô Thị giá: giá hiện tại của mã kèm chênh lệch so với giá đặt, không lặp chữ "Thị giá". Vàng (`text-ref`) khi lệnh
+ *  chưa tới giá khớp (mua mà thị giá cao hơn giá đặt, bán mà thị giá thấp hơn). Chỉ cho lệnh LO còn chờ có thị giá. */
+function MarketPrice({ o }: { o: PaperOrder }) {
+  if (o.status !== "pending" || o.market_price == null) return <>—</>;
+  if (o.price == null) return <>{fmtBoardPrice(o.market_price)}</>;
+  const gap = Math.round((o.market_price - o.price) * 100) / 100;
+  const away = o.side === "buy" ? gap > 0 : gap < 0;
+  const sign = gap > 0 ? "+" : gap < 0 ? "-" : "";
+  return (
+    <>
+      {fmtBoardPrice(o.market_price)}
+      <span className={cx("mt-0.5 block text-xs", away ? "text-ref" : "text-muted")}>{sign}{fmtBoardPrice(Math.abs(gap))}</span>
+    </>
+  );
+}
+
+export function OrderRows({ orders, onPick, onCancel, onModified, account, busy, cancelLabel = "Hủy", emptyText = "Chưa có lệnh.", onCancelAll }: {
   orders: PaperOrder[];
   onPick?: (s: string) => void;
-  onCancel: (o: PaperOrder) => void;
+  /** Trả về lỗi (null khi đã hủy); hộp xác nhận đóng khi không có lỗi */
+  onCancel: (o: PaperOrder) => Promise<string | null>;
   /** Sau khi sửa lệnh: tải lại danh sách */
   onModified: () => void;
   account?: string | null;
@@ -114,13 +132,45 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
   /** Chữ nút hủy (tab Lệnh chờ khớp dùng "Hủy lệnh") */
   cancelLabel?: string;
   emptyText?: string;
+  /** Hủy cùng lúc nhiều lệnh (tab Lệnh chờ khớp); trả về lỗi hoặc null. Có thì hiện nút Hủy tất cả khi từ 2 lệnh chờ trở lên */
+  onCancelAll?: (orders: PaperOrder[]) => Promise<string | null>;
 }) {
   const [editing, setEditing] = useState<PaperOrder | null>(null);
+  const [confirming, setConfirming] = useState<PaperOrder | null>(null);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+  const [allBusy, setAllBusy] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
+  const showMarket = orders.some((o) => o.market_price !== undefined);   // chỉ /api/paper trả thị giá cho lệnh chờ
+  const cancelable = orders.filter((o) => o.status === "pending" && !o.canceled_at);
   const toggle = (o: PaperOrder) => setOpen((x) => (x === o.id ? null : o.id));
+  async function confirmCancel(o: PaperOrder) {
+    setCancelError(null);
+    const err = await onCancel(o);
+    if (err) setCancelError(err);
+    else setConfirming(null);
+  }
+  async function runCancelAll() {
+    if (!onCancelAll) return;
+    setAllBusy(true);
+    setCancelError(null);
+    const err = await onCancelAll(cancelable);
+    setAllBusy(false);
+    if (err) setCancelError(err);
+    else setConfirmAll(false);
+  }
   if (orders.length === 0) return <p className="m-0 text-sm text-muted">{emptyText}</p>;
   return (
     <div className="relative overflow-x-auto">
+      {confirmAll && cancelable.length > 0 && (
+        <CancelAllDialog orders={cancelable} busy={allBusy} error={cancelError}
+          onConfirm={() => void runCancelAll()} onClose={() => { setConfirmAll(false); setCancelError(null); }} />
+      )}
+      {confirming && (
+        <CancelOrderDialog order={confirming} busy={busy === confirming.id} error={cancelError}
+          onConfirm={() => void confirmCancel(confirming)}
+          onClose={() => { setConfirming(null); setCancelError(null); }} />
+      )}
       {editing && (
         <ModifyOrderDialog order={editing} account={account} onClose={() => setEditing(null)}
           onDone={() => { setEditing(null); onModified(); }} />
@@ -130,11 +180,20 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
           <tr className="text-left text-xs text-muted">
             <th className="py-2 pr-3 font-medium">Mã</th>
             <th className="py-2 pr-3 font-medium">Lệnh</th>
-            <th className="py-2 pr-3 text-right font-medium">Giá</th>
+            <th className="py-2 pr-3 text-right font-medium">Giá đặt</th>
+            {showMarket && <th className="py-2 pr-3 text-right font-medium">Thị giá</th>}
             <th className="py-2 pr-8 text-right font-medium">KL / khớp</th>
-            <th className="py-2 pr-3 font-medium">Phiên</th>
+            <th className="py-2 pr-3 font-medium">Thời gian đặt</th>
             <th className="py-2 pr-3 font-medium">Trạng thái</th>
-            <th className="py-2 font-medium"><span className="sr-only">Thao tác</span></th>
+            <th className="py-2 text-right font-medium">
+              <span className="sr-only">Thao tác</span>
+              {onCancelAll && cancelable.length >= 2 && (
+                <button type="button" onClick={() => { setCancelError(null); setConfirmAll(true); }}
+                  className="cursor-pointer rounded-md border border-neg-dim bg-transparent px-2.5 py-1 text-xs font-medium whitespace-nowrap text-neg hover:bg-neg-soft">
+                  Hủy tất cả
+                </button>
+              )}
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -149,29 +208,40 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
                 {SIDE[o.side]} {o.kind}
                 {o.tag_label && <span className="block text-xs text-muted">{o.tag_label}</span>}
               </td>
-              <td className="py-2 pr-3 text-right font-mono tabular-nums">{o.price == null ? o.kind : fmtBoardPrice(o.price)}</td>
-              <td className="py-2 pr-8 text-right font-mono tabular-nums">{fmtInt(o.quantity)} / {fmtInt(o.filled)}</td>
-              {/* Giờ đặt · ngày phiên áp dụng */}
-              <td className="py-2 pr-3 font-mono text-[13px] whitespace-nowrap text-muted tabular-nums">
-                {fmtTime(o.placed_at).slice(0, 5)} · {fmtDate(o.session_date)}
+              <td className="py-2 pr-3 text-right font-mono tabular-nums">
+                {o.price == null ? o.kind : fmtBoardPrice(o.price)}
+              </td>
+              {showMarket && <td className="py-2 pr-3 text-right font-mono tabular-nums"><MarketPrice o={o} /></td>}
+              <td className="py-2 pr-8 text-right font-mono tabular-nums">
+                {fmtInt(o.quantity)} / {fmtInt(o.filled)}
+                <span aria-hidden="true" className="mt-1.5 ml-auto block h-1 w-20 overflow-hidden rounded-full bg-line">
+                  <span className="block h-full rounded-full bg-pos" style={{ width: `${o.quantity > 0 ? Math.min(100, (o.filled / o.quantity) * 100) : 0}%` }} />
+                </span>
+              </td>
+              {/* Giờ đặt trên, ngày đặt mờ dưới; phiên áp dụng ở tooltip */}
+              <td className="py-2 pr-3 font-mono whitespace-nowrap tabular-nums" title={`Phiên áp dụng ${fmtDate(o.session_date)}`}>
+                <span className="block text-[13px] text-fg">{fmtTime(o.placed_at)}</span>
+                <span className="block text-xs text-muted">{fmtDate(o.placed_at)}</span>
               </td>
               <td className="py-2 pr-3"><StatusPill o={o} open={open === o.id} onToggle={() => toggle(o)} /></td>
               <td className="py-2 text-right whitespace-nowrap">
                 {o.status === "pending" && !o.canceled_at && (
                   <span className="inline-flex gap-1">
                     {o.kind === "LO" && (
-                      <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => setEditing(o)}
-                        aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
+                      <button type="button" disabled={busy === o.id} onClick={() => setEditing(o)}
+                        className="h-9 cursor-pointer rounded-md border border-line bg-raised px-3 text-xs font-medium text-fg hover:enabled:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
+                        aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</button>
                     )}
-                    <Button variant="ghost" className="h-9 px-3 text-xs" disabled={busy === o.id} onClick={() => onCancel(o)}
-                      aria-label={`${cancelLabel} ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>{cancelLabel}</Button>
+                    <button type="button" disabled={busy === o.id} onClick={() => { setCancelError(null); setConfirming(o); }}
+                      className="h-9 cursor-pointer rounded-md border border-neg-dim bg-neg-soft px-3 text-xs font-medium text-neg hover:enabled:brightness-125 disabled:cursor-not-allowed disabled:opacity-50"
+                      aria-label={`${cancelLabel} ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>{cancelLabel}</button>
                   </span>
                 )}
               </td>
             </tr>
             {open === o.id && o.filled > 0 && (
               <tr id={`paper-fill-${o.id}`} className="bg-sunken">
-                <td colSpan={7} className="px-3 py-2"><FillDetail o={o} /></td>
+                <td colSpan={showMarket ? 8 : 7} className="px-3 py-2"><FillDetail o={o} /></td>
               </tr>
             )}
             </Fragment>
@@ -496,17 +566,35 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
     if (el && el.getBoundingClientRect().top < 0) smoothScrollTo(el);
   };
 
-  async function cancel(o: PaperOrder) {
+  // Trả về thông báo lỗi (null khi đã hủy) để hộp xác nhận của danh sách hiện ngay tại chỗ
+  async function cancel(o: PaperOrder): Promise<string | null> {
     setBusy(o.id);
     setError(null);
     try {
       await cancelPaperOrder(o.id);
       reload();
+      return null;
     } catch (err) {
-      setError(errMessage(err, "Không hủy được lệnh.").message);
+      return errMessage(err, "Không hủy được lệnh.").message;
     } finally {
       setBusy(null);
     }
+  }
+
+  async function cancelAll(list: PaperOrder[]): Promise<string | null> {
+    setError(null);
+    let failed = 0;
+    let message = "";
+    for (const o of list) {
+      try {
+        await cancelPaperOrder(o.id);
+      } catch (err) {
+        failed += 1;
+        message = errMessage(err, "Không hủy được lệnh.").message;
+      }
+    }
+    reload();
+    return failed ? `Còn ${failed}/${list.length} lệnh chưa hủy được: ${message}` : null;
   }
 
   async function doReset() {
@@ -707,7 +795,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
               {bottomTab === "pending" && (
                 <>
                   <OrderRows orders={pendingOrders} onPick={setSymbol} onCancel={cancel} onModified={reload} account={account} busy={busy}
-                    cancelLabel="Hủy lệnh" emptyText="Không có lệnh nào đang chờ khớp." />
+                    cancelLabel="Hủy lệnh" emptyText="Không có lệnh nào đang chờ khớp." onCancelAll={cancelAll} />
                   <p className="m-0 text-xs text-muted">
                     Hủy trước giờ áp dụng hoặc trong phiên thì mở phong tỏa ngay; phần đã khớp trước lúc hủy vẫn được giữ.
                   </p>

@@ -2002,6 +2002,12 @@ export interface PaperOrder {
   live_until: string | null;
   /** Lệnh mua dùng Margin: khớp vượt tiền khả dụng thì giải ngân phần thiếu, ghi vào dư nợ của mã */
   use_margin: boolean;
+  /** Thị giá hiện tại của mã (nghìn đồng, giá khớp trực tiếp hoặc đóng cửa gần nhất); chỉ có ở lệnh chờ trong /api/paper */
+  market_price?: number | null;
+  /** Tiền còn phong tỏa của lệnh mua chờ (đồng), hoàn lại khi hủy; 0 khi lệnh đã đóng hoặc là lệnh bán */
+  lock_vnd: number;
+  /** Cổ phiếu còn phong tỏa của lệnh bán chờ, trả lại khả dụng khi hủy */
+  lock_shares: number;
   /** Lệnh mới thay lệnh này khi đã sửa */
   replaced_by: number | null;
   /** Tổng của các lần khớp (đồng): giá trị, phí, thuế bán; giá khớp bình quân nghìn đồng (null khi chưa khớp) */

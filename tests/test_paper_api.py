@@ -59,6 +59,8 @@ def test_kiem_tra_roi_dat_va_huy_lenh(tmp_path, db_url):
     body = c.get("/api/paper").json()
     assert body["locked"] > 0 and body["available_cash"] == 100_000_000 - body["locked"]
     assert [x["id"] for x in body["orders"]] == [o.json()["id"]]
+    assert body["orders"][0]["market_price"] is not None  # thị giá cho cột Giá của tab Lệnh chờ khớp
+    assert o.json()["lock_vnd"] == body["locked"] > 0 and o.json()["lock_shares"] == 0  # số hoàn lại khi hủy
     assert c.get("/api/paper/orders?status=open").json()["orders"][0]["id"] == o.json()["id"]
     r = c.delete(f"/api/paper/orders/{o.json()['id']}")
     assert r.status_code == 200 and r.json()["status"] == "canceled"
