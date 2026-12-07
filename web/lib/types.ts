@@ -3220,6 +3220,8 @@ export interface NotificationItem {
   link: string | null;
   created: string;
   read: boolean;
+  /** Mức độ theo loại tin (`SEVERITY` ở wyckoff/notifications.py): `high` khẩn, `warn` cần chú ý, null tin thường */
+  severity: "high" | "warn" | null;
 }
 
 /** Chi tiết: thêm `data` theo loại tin (lệnh: mã, chiều, KL, giá TB, phí, thuế, lãi lỗ đã chốt; giải: ROI, hạng...). */

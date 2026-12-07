@@ -49,6 +49,13 @@
   --color-notice-warn: #FBBF24;     /* cảnh báo: quy tắc Chốt lỗ đạt, thiếu phiên, gói sắp hết hạn */
   --color-notice-journey: #A78BFA;  /* Hành trình */
   --color-notice-account: #22D3EE;  /* Tài khoản */
+  /* Trang Thông báo (/thong-bao, chuông): chàm trung tính cho chưa đọc, đang chọn, để xanh pos chỉ còn nghĩa lãi, khớp */
+  --color-attn: #8AB4FF;            /* chấm, vạch, số chưa đọc; viền dòng đang chọn */
+  --color-attn-soft: #182131;       /* nền dòng tin chưa đọc */
+  --color-on-attn: #0A1428;         /* chữ trên nền attn (số đếm chưa đọc) */
+  --color-field-line: #5F6975;      /* viền ô nhập liệu, ô chọn: tối thiểu 3:1 với nền sunken (WCAG 1.4.11) */
+  --color-medal-gold-fg: #F5C04A;   /* chữ, biểu tượng vàng nhóm Giải đấu trên nền nhạt; bộ Sáng đậm hơn để đủ 4,5:1 */
+  --color-sev-warn: #FBBF24;        /* chữ nhãn Cần chú ý (thông báo), cả trên nền dòng chưa đọc; bộ Sáng đậm hơn notice-warn */
   --color-neg-dim: #6E3434;
   --color-vol: #4A5866;
   --color-pending: #26323C;
@@ -163,6 +170,12 @@
   @keyframes dialog-in {
     from { opacity: 0; transform: scale(0.96); }
     to { opacity: 1; transform: scale(1); }
+  }
+  /* Thông báo nổi góc dưới (components/ui/Toast.tsx): trượt lên và hiện dần */
+  --animate-toast-in: toast-in 200ms ease-out;
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
   }
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-blink: blink 1s ease-in-out infinite;
@@ -346,6 +359,8 @@
 @theme inline {
   --font-sans: var(--font-plex-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
+  /* Con số nổi bật ở màn chi tiết thông báo (lib/figureFont.ts): chỉ trang dùng mới có biến, trang khác rơi về Plex */
+  --font-figure: var(--font-figure-src), var(--font-plex-sans), system-ui, sans-serif;
   --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Mamola, bo tròn */
   /* Giấy chứng nhận (#104, lib/certFonts.ts): biến chỉ có ở trang chứng nhận, trang khác rơi về Plex */
   --font-cert-sans: var(--font-cert-sans-src), var(--font-plex-sans), system-ui, sans-serif;
@@ -401,6 +416,12 @@
     --color-notice-warn: #B45309;
     --color-notice-journey: #7C3AED;
     --color-notice-account: #0E7490;
+    --color-attn: #1D4ED8;
+    --color-attn-soft: #EAF0FD;
+    --color-on-attn: #FFFFFF;
+    --color-field-line: #7A8793;
+    --color-medal-gold-fg: #8A5A00;
+    --color-sev-warn: #974306;
     --color-floor: #0E7490;
     --color-neg-dim: #EAA9A9;
     --color-vol: #B7C3CD;

@@ -347,3 +347,12 @@ def test_tim_loc_da_doc_va_sap_xep_cu_truoc(notes):
     assert [x["title"] for x in first["items"]] == ["Khớp toàn bộ", "Lệnh đã đặt"] and first["total"] == 4
     rest = notes.list(oldest=True, after=first["next"], limit=2)
     assert [x["body"] for x in rest["items"]] == ["HPG: Lỗ quá 8%", "Mua 100 X_Y giá 10.00"] and rest["next"] is None
+
+
+def test_muc_do_theo_loai_tin(notes):
+    notes.add("trade", "filled", "Khớp toàn bộ", "Mua 100 HPG giá 27.00", key="a")
+    notes.add("risk", "margin_call", "Call margin", "Tài khoản Tập luyện", key="b")
+    notes.add("account", "plan_expiring", "Gói sắp hết hạn", "Còn 3 ngày", key="c")
+    page = notes.list()
+    assert [x["severity"] for x in page["items"]] == ["warn", "high", None]
+    assert notes.get(page["items"][1]["id"]).view(detail=True)["severity"] == "high"
