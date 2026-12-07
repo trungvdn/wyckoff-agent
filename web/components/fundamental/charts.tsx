@@ -144,6 +144,51 @@ function PeriodLabel({ label }: { label: string }) {
 
 export type Series<P> = { key: string; label: string; color: string; get: (p: P) => number | null };
 
+/** Chỉ số đang ẩn của một biểu đồ: bấm chú giải để ẩn hoặc hiện lại, luôn giữ ít nhất một chỉ số đang hiện. */
+function useHidden(keys: string[]) {
+  const [hidden, setHidden] = useState<ReadonlySet<string>>(() => new Set());
+  const flip = (k: string) => setHidden((h) => {
+    const next = new Set(h);
+    if (next.has(k)) next.delete(k);
+    else if (keys.filter((x) => !next.has(x)).length > 1) next.add(k);
+    return next;
+  });
+  return { hidden, flip };
+}
+
+/** Một mục chú giải: chữ trơn, hoặc nút bật tắt chỉ số (`toggle`) có aria-pressed; chỉ số ẩn thì mờ và gạch ngang. Chỉ số
+ *  cuối cùng đang hiện không ẩn được (bấm không đổi gì). */
+function LegendKey({ swatch, label, on = true, toggle, last = false }: {
+  swatch: React.ReactNode; label: React.ReactNode; on?: boolean; toggle?: () => void;
+  /** Chỉ số duy nhất còn hiện */
+  last?: boolean;
+}) {
+  const body = (
+    <>
+      <span aria-hidden="true" className={cx("inline-flex transition-opacity", !on && "opacity-30")}>{swatch}</span>
+      <span className={cx(!on && "text-faint line-through decoration-1")}>{label}</span>
+    </>
+  );
+  if (!toggle) return <span className="inline-flex items-center gap-1.5">{body}</span>;
+  return (
+    <button type="button" aria-pressed={on} onClick={toggle} title={last ? "Cần giữ ít nhất một chỉ số" : on ? "Bấm để ẩn" : "Bấm để hiện lại"}
+      className={cx("-mx-1.5 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos sm:min-h-7",
+        last ? "cursor-default" : "cursor-pointer hover:bg-sunken hover:text-fg")}>
+      {body}
+    </button>
+  );
+}
+
+/** Mẫu màu của cột trên chú giải. */
+const barSwatch = (color: string) => <span className="size-2.5 rounded-sm" style={{ background: color }} />;
+/** Mẫu màu của đường trên chú giải: vạch ngang có chấm giữa, nét đứt khi `dashed`. */
+const lineSwatch = (color: string, dashed = false) => (
+  <span className="relative inline-block h-0.5 w-4"
+    style={{ background: dashed ? `repeating-linear-gradient(90deg, ${color} 0 4px, transparent 4px 6px)` : color }}>
+    <span className="absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full" style={{ background: color }} />
+  </span>
+);
+
 /** Trục: đỉnh làm tròn lên mốc dễ đọc (1; 2; 2,5; 5 × 10^k). */
 function niceCeil(v: number): number {
   if (v <= 0) return 0;
@@ -165,8 +210,8 @@ function dualScale(a: number[], b: number[], maxNeg = 0.5): { a: Axis; b: Axis }
 /** Cột theo trục trái (một hoặc nhiều chuỗi đặt cạnh nhau) và đường có điểm nút theo trục phải, mỗi trục 3 mốc. Hai trục
  *  cùng bắt đầu từ 0 (đường 0 trùng nhau); vị trí đường so với cột không mang ý nghĩa, chỉ đọc hướng đi của từng chuỗi. */
 export function ComboChart<P extends { period: string; label: string }>({
-  points, bar, line, label, height = 180, footer, tooltip, lineUnit = "tỷ đồng", lineTick = fmtTy, dashed = false, negColor = true, lineAxis = "right", maxNeg = 0.5,
-  barUnit = "tỷ đồng", barTick = fmtTy,
+  points, bar, line: lineProp, label, height = 180, footer, tooltip, lineUnit = "tỷ đồng", lineTick = fmtTy, dashed = false, negColor = true, lineAxis = "right", maxNeg = 0.5,
+  barUnit = "tỷ đồng", barTick = fmtTy, toggleable = false,
 }: {
   points: P[];
   bar: Series<P> | Series<P>[];
@@ -190,9 +235,17 @@ export function ComboChart<P extends { period: string; label: string }>({
   /** Đơn vị trục trái ghi ở chú giải (mặc định tỷ đồng) và cách ghi mốc trục trái (ROE, ROA: `fmtRate`) */
   barUnit?: string;
   barTick?: (v: number) => string;
+  /** Bấm chú giải để ẩn, hiện từng chuỗi (trục tính lại theo chuỗi đang hiện) */
+  toggleable?: boolean;
 }) {
   const { active, bind } = useActive();
-  const bars = Array.isArray(bar) ? bar : [bar];
+  const allBars = Array.isArray(bar) ? bar : [bar];
+  const keys = [...allBars.map((s) => s.key), ...(lineProp ? [lineProp.key] : [])];
+  const { hidden, flip } = useHidden(keys);
+  const canToggle = toggleable && keys.length > 1;
+  const onlyOne = keys.filter((k) => !hidden.has(k)).length === 1;
+  const bars = allBars.filter((s) => !hidden.has(s.key));
+  const line = lineProp && !hidden.has(lineProp.key) ? lineProp : undefined;
   const multi = bars.length > 1;
   const lines = points.map((p) => (line ? line.get(p) : null));
   const barVals = points.flatMap((p) => bars.map((s) => s.get(p) ?? 0));
@@ -221,25 +274,21 @@ export function ComboChart<P extends { period: string; label: string }>({
     <figure aria-label={label} className="m-0 flex flex-col gap-2">
       <figcaption className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs text-muted">
         <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
-          {bars.map((s) => (
-            <span key={s.key} className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 rounded-sm" style={{ background: s.color }} />{s.label}
-            </span>
-          ))}
+          {allBars.map((s) => {
+            const on = !hidden.has(s.key);
+            return <LegendKey key={s.key} swatch={barSwatch(s.color)} label={s.label} on={on}
+              toggle={canToggle ? () => flip(s.key) : undefined} last={on && onlyOne} />;
+          })}
           <span>(trục trái, {barUnit})</span>
         </span>
-        {line && (
-          <span className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="relative inline-block h-0.5 w-4"
-              style={{ background: dashed ? `repeating-linear-gradient(90deg, ${line.color} 0 4px, transparent 4px 6px)` : line.color }}>
-              <span className="absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full" style={{ background: line.color }} />
-            </span>
-            {line.label}{shared ? "" : ` (trục phải, ${lineUnit})`}
-          </span>
+        {lineProp && (
+          <LegendKey swatch={lineSwatch(lineProp.color, dashed)} on={line != null} last={line != null && onlyOne}
+            toggle={canToggle ? () => flip(lineProp.key) : undefined}
+            label={<>{lineProp.label}{shared ? "" : ` (trục phải, ${lineUnit})`}</>} />
         )}
       </figcaption>
       <div className="flex gap-1.5">
-        {axis(sc.a, "left", multi ? undefined : bars[0].color, barTick)}
+        {bars.length ? axis(sc.a, "left", multi ? undefined : bars[0].color, barTick) : spacer}
         <div className="relative min-w-0 flex-1" style={{ height: box }}>
           {ticks.map((t) => (
             <div key={t} aria-hidden="true" className={cx("absolute inset-x-0 border-t", t === 0 ? "border-line-strong" : "border-dashed border-line")}
@@ -368,15 +417,20 @@ function smoothPath(pts: { x: number; y: number }[]): string {
 /** Nhiều đường tỷ lệ theo kỳ (biên lợi nhuận gộp, ròng; hệ số thanh toán...): trục có lưới ngang nét đứt, điểm nút ở mỗi
  *  kỳ, rê chuột hoặc chạm vào cột kỳ để xem số của các đường. Chuỗi đứt ở kỳ thiếu số. `refLine`: đường mốc ngang nét
  *  đứt có nhãn (hệ số thanh toán 1,0 lần), trục luôn chứa mốc này. */
-export function LineSeries<P extends { period: string; label: string }>({ points, series, label, height = 180, fmt, tick = fmtRate, refLine }: {
+export function LineSeries<P extends { period: string; label: string }>({ points, series: allSeries, label, height = 180, fmt, tick = fmtRate, refLine, toggleable = false }: {
   points: P[]; series: Series<P>[]; label: string; height?: number;
   /** Định dạng số trong hộp chú thích (ví dụ `fmtWeight`: 2 chữ số thập phân) */
   fmt: (v: number | null) => string;
   /** Cách ghi mốc trục (mặc định %) */
   tick?: (v: number) => string;
   refLine?: { value: number; label: string; color: string };
+  /** Bấm chú giải để ẩn, hiện từng đường (trục tính lại theo đường đang hiện) */
+  toggleable?: boolean;
 }) {
   const { active, bind } = useActive();
+  const { hidden, flip } = useHidden(allSeries.map((s) => s.key));
+  const canToggle = toggleable && allSeries.length > 1;
+  const series = allSeries.filter((s) => !hidden.has(s.key));
   const vals = [...points.flatMap((p) => series.map((s) => s.get(p))), refLine?.value].filter((v): v is number => v != null);
   const hi = niceCeil(Math.max(0, ...vals)) || 1;
   const lo = Math.min(0, ...vals) < 0 ? -niceCeil(-Math.min(...vals)) : 0;
@@ -395,15 +449,12 @@ export function LineSeries<P extends { period: string; label: string }>({ points
   }, [[]]).filter((r) => r.length);
   return (
     <figure aria-label={label} className="m-0 flex flex-col gap-2">
-      <figcaption className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
-        {series.map((s) => (
-          <span key={s.key} className="inline-flex items-center gap-1.5">
-            <span aria-hidden="true" className="relative inline-block h-0.5 w-4" style={{ background: s.color }}>
-              <span className="absolute top-1/2 left-1/2 size-2 -translate-1/2 rounded-full" style={{ background: s.color }} />
-            </span>
-            {s.label}
-          </span>
-        ))}
+      <figcaption className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+        {allSeries.map((s) => {
+          const on = !hidden.has(s.key);
+          return <LegendKey key={s.key} swatch={lineSwatch(s.color)} label={s.label} on={on}
+            toggle={canToggle ? () => flip(s.key) : undefined} last={on && series.length === 1} />;
+        })}
       </figcaption>
       <div className="flex gap-1.5">
         <div aria-hidden="true" className="relative w-10 flex-none text-right font-mono text-[10px] text-muted tabular-nums sm:text-[11px]" style={{ height: box }}>

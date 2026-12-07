@@ -71,6 +71,13 @@ chưa có báo cáo thì không tính.
 
 Mỗi tab báo cáo có bảng số đầy đủ (tỷ đồng) đóng sẵn. Chuyển Theo quý, Theo năm giữ số cũ làm mờ tới khi số mới về.
 
+Bố cục (07/12/2026): hàng 4 thẻ chỉ số, rồi thẻ biểu đồ xếp lưới 12 cột từ màn rộng 1280px, thẻ chính rộng hơn thẻ phụ
+(Kết quả kinh doanh 8/4, Cân đối kế toán 7/5, Lưu chuyển tiền tệ 8/4 rồi 5/7, Sức khỏe tài chính 5/7); màn hẹp hơn hai cột
+đều hoặc một cột. Hàng tab và nút Theo quý, Theo năm ghim ở đầu khung khi cuộn (dưới thanh điều hướng của site), kèm mã, giá
+thu gọn khi thẻ đầu trang đã khuất. Chú giải của biểu đồ cột theo kỳ và biểu đồ đường là nút: bấm để ẩn, hiện từng chỉ số, trục
+tính lại theo chỉ số đang hiện, luôn giữ ít nhất một chỉ số. Mã chưa có báo cáo hoặc lập theo mẫu riêng hiện bố cục tab mờ
+kèm hộp giải thích, nút xem dữ liệu mẫu mã DEMO đúng tab đang xem và nút về tab Tổng quan.
+
 ### Nhận xét nhanh
 
 Dòng đầu tiên của ba tab Kết quả kinh doanh, Cân đối kế toán, Lưu chuyển tiền tệ, trên hàng thẻ chỉ số: một câu theo mẫu
