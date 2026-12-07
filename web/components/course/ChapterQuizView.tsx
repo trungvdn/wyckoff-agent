@@ -13,7 +13,7 @@ export function ChapterQuizView({ quiz }: { quiz: ChapterQuiz }) {
   return (
     <>
       <SetStatus kind="ok" text={`${quiz.questions.length} câu`} />
-      <main className="flex flex-col gap-4 sm:gap-5">
+      <main className="mx-auto flex w-full max-w-3xl flex-col gap-4 tabular-nums sm:gap-5">
         <Card className="gap-2">
           <nav aria-label="Vị trí" className="text-[13px] text-muted">
             <Link href={COURSE_HREF} className="hover:text-fg">Khóa học</Link>
@@ -26,7 +26,12 @@ export function ChapterQuizView({ quiz }: { quiz: ChapterQuiz }) {
             Ôn lại {chapter.lessons} bài của chương. Câu hỏi và đáp án lấy nguyên từ nội dung bài học, không phải lời khuyên mua bán.
           </p>
         </Card>
-        <QuizView courseId={course.id} chapter={chapter.number} initial={quiz} />
+        <QuizView
+          courseId={course.id}
+          chapter={chapter.number}
+          initial={quiz}
+          onward={{ href: `${courseHref(course.id)}#chuong-${chapter.number}`, label: "Về mục lục" }}
+        />
       </main>
     </>
   );

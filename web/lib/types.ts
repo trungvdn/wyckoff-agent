@@ -1159,6 +1159,8 @@ export interface CourseSummaryLesson {
   title: string;
   chapter: number;
   chapter_title: string;
+  /** Phút đọc ước tính; bản API cũ không có */
+  minutes?: number;
 }
 
 /** Thẻ khóa học ở trang danh sách (GET /api/courses), theo thứ tự lộ trình: cơ bản trước. */
@@ -1259,8 +1261,18 @@ export interface QuizGraded {
   total: number;
   /** Theo thứ tự câu hỏi; `chosen`, `answer` là chỉ số trong `options` */
   /** `lesson`: bài nguồn của câu, chỉ có ở bài kiểm tra cuối chương */
-  results: { chosen: number; answer: number; correct: boolean; explain: string; evidence: string; lesson?: LessonRef }[];
+  results: QuizChecked[];
   result: QuizResultSummary;
+}
+
+/** Chấm một câu (POST .../quiz/check) hoặc một dòng của kết quả nộp. */
+export interface QuizChecked {
+  chosen: number;
+  answer: number;
+  correct: boolean;
+  explain: string;
+  evidence: string;
+  lesson?: LessonRef;
 }
 
 /** Bài kiểm tra cuối chương (GET /api/courses/{id}/chapters/{n}/quiz): câu hỏi không lộ bài nguồn. */
@@ -1360,7 +1372,7 @@ export interface CourseOutline extends CourseInfo {
     /** Mô tả một dòng ở thẻ chương (frontmatter `chapter_summary`); rỗng khi tài liệu chưa có */
     summary: string;
     /** `minutes`: phút đọc ước tính do server tính từ độ dài bài (`reading_minutes`) */
-    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number; minutes: number })[] }[];
+    parts: { number: string; title: string; lessons: (LessonRef & { slides: number; source: SlideSource; quiz: number; minutes: number; video?: boolean })[] }[];
     /** Số câu kiểm tra cuối chương; 0 là chương chưa có bài kiểm tra */
     quiz: number;
     /** Gói hiện tại không đọc được chương này (#36) */

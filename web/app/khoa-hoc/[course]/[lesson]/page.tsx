@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { LessonView } from "@/components/course/LessonView";
 import { PLAN_REQUIRED, PlanRequired } from "@/components/billing/PlanRequired";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
-import { ApiError, getLesson } from "@/lib/api";
+import { ApiError, getCourse, getLesson } from "@/lib/api";
 import { COURSE_ID_RE, LESSON_ID_RE } from "@/lib/market";
 
 type Props = { params: Promise<{ course: string; lesson: string }> };
@@ -13,14 +13,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return LESSON_ID_RE.test(id) ? { title: `Bài ${id.replace("-", ".")}` } : {};
 }
 
-/** /khoa-hoc/wyckoff/5-24: slide và bài đọc của một bài. */
+/** /khoa-hoc/wyckoff/5-24: một bài học; mục lục chỉ để dựng danh mục chương bên trái, lỗi thì bỏ qua. */
 export default async function LessonPage({ params }: Props) {
   const { course, lesson: id } = await params;
   if (!COURSE_ID_RE.test(course) || !LESSON_ID_RE.test(id)) notFound();
-  const result = await getLesson(course, id).catch((err: unknown) => {
-    if (err instanceof ApiError) return err;
-    throw err; // lỗi không lường trước -> error.tsx
-  });
+  const [result, outline] = await Promise.all([
+    getLesson(course, id).catch((err: unknown) => {
+      if (err instanceof ApiError) return err;
+      throw err; // lỗi không lường trước -> error.tsx
+    }),
+    getCourse(course).catch(() => null),
+  ]);
   // Cần gói dịch vụ (#36): báo gói nào mở được, không chuyển trang
   if (result instanceof ApiError && result.code === PLAN_REQUIRED) return <PlanRequired message={result.message} />;
   if (result instanceof ApiError) {
@@ -28,5 +31,8 @@ export default async function LessonPage({ params }: Props) {
     return <ErrorPanel title={title} message={result.message} />;
   }
   // key: đổi bài -> về slide đầu và tab Slide
-  return <LessonView key={`${course}-${result.id}`} lesson={result} />;
+  const parts = outline?.chapters
+    .find((c) => c.number === result.chapter.number)
+    ?.parts.map((p) => ({ number: p.number, title: p.title, lessons: p.lessons.map(({ id, number, title }) => ({ id, number, title })) }));
+  return <LessonView key={`${course}-${result.id}`} lesson={result} parts={parts} />;
 }

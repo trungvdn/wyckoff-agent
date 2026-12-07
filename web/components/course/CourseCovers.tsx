@@ -1,73 +1,97 @@
 // Ảnh bìa thẻ khóa học ở /khoa-hoc: hình vẽ minh họa, không phải dữ liệu giá. Ẩn với trình đọc màn hình.
-import { WyckoffSchematic } from "./WyckoffSchematic";
 
 // [mở, đóng, cao, thấp] theo tọa độ y của SVG (y nhỏ là giá cao)
 const CANDLES: [number, number, number, number][] = [
-  [178, 160, 150, 186], [160, 168, 152, 176], [168, 146, 140, 172], [146, 132, 124, 152], [132, 140, 126, 148],
-  [140, 120, 112, 144], [120, 126, 108, 134], [126, 104, 96, 130], [104, 112, 98, 118], [112, 90, 82, 116],
-  [90, 98, 84, 106], [98, 76, 68, 102],
+  [196, 178, 170, 204], [178, 186, 172, 194], [186, 162, 156, 190], [162, 150, 142, 170], [150, 158, 144, 168],
+  [158, 132, 124, 162], [132, 140, 122, 148], [140, 112, 104, 144], [112, 94, 84, 118],
 ];
-const VOLUMES = [22, 14, 26, 30, 12, 28, 16, 34, 14, 30, 12, 36];
+const VOLUMES = [20, 13, 25, 28, 12, 30, 15, 34, 40];
 
-// Bảng giá thu nhỏ: mã, màu theo tăng / giảm / đứng giá
-const BOARD: { code: string; tone: "pos" | "neg" | "ref" }[] = [
-  { code: "HPG", tone: "pos" }, { code: "FPT", tone: "pos" }, { code: "VNM", tone: "neg" },
-  { code: "MWG", tone: "ref" }, { code: "VCB", tone: "pos" },
+// Bảng giá thu nhỏ: mã và màu bảng điện Việt Nam (trần, tăng, đứng giá, giảm, sàn)
+const BOARD: { code: string; tone: string }[] = [
+  { code: "HPG", tone: "fill-pos" }, { code: "FPT", tone: "fill-ceiling" }, { code: "VNM", tone: "fill-neg" },
+  { code: "MWG", tone: "fill-ref" }, { code: "VCB", tone: "fill-floor" },
 ];
-const TONE = { pos: "fill-pos", neg: "fill-neg", ref: "fill-ref" } as const;
 
-/** Nhập môn chứng khoán: biểu đồ nến cơ bản kèm khối lượng và một bảng giá thu nhỏ. */
+/** Nhập môn chứng khoán: bảng điện thu nhỏ bên cạnh biểu đồ nến và khối lượng. Rê vào thẻ thì nến cuối sáng lên. */
 function IntroCover() {
   return (
     <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
-      {[60, 110, 160, 210].map((y) => <line key={y} x1={20} y1={y} x2={330} y2={y} className="stroke-grid" />)}
-      {CANDLES.map(([o, c, h, l], i) => {
-        const x = 34 + i * 25;
-        const up = c < o;
+      <rect x={14} y={20} width={164} height={222} rx={12} className="fill-surface stroke-line-strong" />
+      <text x={30} y={48} className="fill-muted text-[13px] font-semibold">Bảng giá</text>
+      <line x1={14} y1={62} x2={178} y2={62} className="stroke-line" />
+      {BOARD.map((r, i) => {
+        const y = 92 + i * 33;
         return (
-          <g key={i} className={up ? "fill-pos stroke-pos" : "fill-neg stroke-neg"}>
-            <line x1={x} y1={h} x2={x} y2={l} strokeWidth={1.5} />
-            <rect x={x - 7} y={Math.min(o, c)} width={14} height={Math.max(3, Math.abs(o - c))} rx={1.5} />
-            <rect x={x - 7} y={244 - VOLUMES[i]} width={14} height={VOLUMES[i]} rx={1.5} opacity={0.35} stroke="none" />
+          <g key={r.code}>
+            <text x={30} y={y} className="fill-fg-2 font-mono text-[15px] font-semibold">{r.code}</text>
+            <rect x={96} y={y - 12} width={38} height={14} rx={3} className={r.tone} />
+            <rect x={140} y={y - 12} width={24} height={14} rx={3} className={r.tone} opacity={0.35} />
           </g>
         );
       })}
-      <g>
-        <rect x={352} y={28} width={148} height={206} rx={10} className="fill-sunken stroke-line" />
-        <text x={368} y={54} className="fill-muted text-[12px] font-semibold">Bảng giá</text>
-        {BOARD.map((r, i) => {
-          const y = 82 + i * 32;
-          return (
-            <g key={r.code}>
-              <text x={368} y={y} className="fill-fg-2 font-mono text-[13px]">{r.code}</text>
-              <rect x={424} y={y - 10} width={30} height={10} rx={3} className={TONE[r.tone]} opacity={0.85} />
-              <rect x={460} y={y - 10} width={24} height={10} rx={3} className={TONE[r.tone]} opacity={0.4} />
-            </g>
-          );
-        })}
-      </g>
+      {[70, 120, 170].map((y) => <line key={y} x1={198} y1={y} x2={506} y2={y} className="stroke-grid" />)}
+      {CANDLES.map(([o, c, h, l], i) => {
+        const x = 214 + i * 34;
+        const tone = c < o ? "fill-pos stroke-pos" : "fill-neg stroke-neg";
+        const last = i === CANDLES.length - 1;
+        return (
+          <g key={i} className={tone}>
+            {last && <rect x={x - 15} y={h - 8} width={30} height={l - h + 16} rx={8} stroke="none" opacity={0.14} className="transition-opacity duration-300 group-hover:opacity-35" />}
+            <line x1={x} y1={h} x2={x} y2={l} strokeWidth={2} />
+            <rect x={x - 9} y={Math.min(o, c)} width={18} height={Math.max(4, Math.abs(o - c))} rx={2} />
+            <rect x={x - 9} y={250 - VOLUMES[i]} width={18} height={VOLUMES[i]} rx={2} opacity={0.3} stroke="none" />
+          </g>
+        );
+      })}
     </svg>
   );
 }
 
-const BARS = [70, 92, 84, 118, 132, 150, 176];
+const BARS = [56, 74, 68, 96, 110, 126, 148];
 
-/** Phân tích cơ bản doanh nghiệp: cột doanh thu theo năm, đường biên lợi nhuận. */
+/** Phân tích cơ bản doanh nghiệp: cột doanh thu và lợi nhuận, đường biên lợi nhuận. */
 function FundamentalCover() {
+  const margin = BARS.map((h, i) => [64 + i * 66, 168 - h * 0.78] as const);
   return (
     <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
-      {[70, 130, 190].map((y) => <line key={y} x1={30} y1={y} x2={490} y2={y} className="stroke-grid" />)}
+      {[80, 134, 188].map((y) => <line key={y} x1={24} y1={y} x2={496} y2={y} className="stroke-grid" />)}
       {BARS.map((h, i) => (
-        <rect key={i} x={50 + i * 64} y={226 - h} width={36} height={h} rx={4} className="fill-macro" opacity={0.25 + i * 0.1} />
+        <g key={i}>
+          <rect x={44 + i * 66} y={232 - h} width={22} height={h} rx={4} className="fill-fin-revenue" opacity={0.35 + i * 0.09} />
+          <rect x={69 + i * 66} y={232 - h * 0.42} width={14} height={h * 0.42} rx={3} className="fill-fin-profit" opacity={0.85} />
+        </g>
       ))}
-      <polyline
-        points={BARS.map((h, i) => `${68 + i * 64},${200 - h * 0.9}`).join(" ")}
-        fill="none"
-        className="stroke-event"
-        strokeWidth={2.5}
-        strokeLinejoin="round"
-      />
-      <line x1={30} y1={226} x2={490} y2={226} className="stroke-line-strong" />
+      <polyline points={margin.map((p) => p.join(",")).join(" ")} fill="none" className="stroke-event" strokeWidth={3} strokeLinejoin="round" strokeLinecap="round" />
+      {margin.map(([x, y]) => <circle key={x} cx={x} cy={y} r={4.5} className="fill-surface stroke-event" strokeWidth={2.5} />)}
+      <line x1={24} y1={232} x2={496} y2={232} className="stroke-line-strong" />
+      <text x={28} y={34} className="fill-muted text-[13px] font-semibold">Doanh thu, lợi nhuận, biên</text>
+    </svg>
+  );
+}
+
+// Một chu kỳ: đáy đi ngang, dốc lên, đỉnh đi ngang, dốc xuống
+const CYCLE = "M16 196 C34 214 50 176 68 194 C84 212 100 178 118 192 C136 206 142 178 156 170 C184 154 188 150 204 124 C222 94 232 104 248 76 C260 56 268 62 284 52 C300 40 310 74 326 58 C342 42 356 76 372 60 C386 46 398 66 408 86 C428 124 436 112 452 148 C466 180 482 172 504 206";
+const PHASES = [
+  { label: "Tích lũy", x: 76, from: 16, to: 146 },
+  { label: "Tăng giá", x: 205, from: 146, to: 266 },
+  { label: "Phân phối", x: 338, from: 266, to: 402 },
+  { label: "Giảm giá", x: 456, from: 402, to: 504 },
+];
+
+/** Phương pháp Wyckoff: đường chu kỳ 4 pha phát sáng. Rê vào thẻ thì quầng sáng quanh đường đậm lên. */
+function CycleCover() {
+  return (
+    <svg viewBox="0 0 520 262" aria-hidden="true" className="h-auto w-full">
+      {PHASES.map((p, i) => (
+        <g key={p.label}>
+          <rect x={p.from} y={22} width={p.to - p.from - 3} height={204} rx={8} className={i % 2 ? "fill-pos" : "fill-event"} opacity={0.06} />
+          <text x={p.x} y={248} textAnchor="middle" className="fill-fg-2 text-[14px] font-semibold">{p.label}</text>
+        </g>
+      ))}
+      <path d={CYCLE} fill="none" className="stroke-pos opacity-20 transition-opacity duration-300 group-hover:opacity-40" strokeWidth={16} strokeLinecap="round" />
+      <path d={CYCLE} fill="none" className="stroke-pos" opacity={0.45} strokeWidth={7} strokeLinecap="round" />
+      <path d={CYCLE} fill="none" className="stroke-pos-hover" strokeWidth={2.5} strokeLinecap="round" />
     </svg>
   );
 }
@@ -140,12 +164,12 @@ function FlowCover() {
 
 export type CoverKind = "nhap-mon" | "wyckoff" | "co-ban" | "ky-thuat" | "rui-ro" | "dong-tien";
 
-/** Ảnh bìa theo khóa; khóa chưa có hình riêng dùng sơ đồ Wyckoff. */
+/** Ảnh bìa theo khóa; khóa chưa có hình riêng dùng đường chu kỳ Wyckoff. */
 export function CourseCover({ kind }: { kind: CoverKind | string }) {
   if (kind === "nhap-mon") return <IntroCover />;
   if (kind === "co-ban") return <FundamentalCover />;
   if (kind === "ky-thuat") return <TechnicalCover />;
   if (kind === "rui-ro") return <RiskCover />;
   if (kind === "dong-tien") return <FlowCover />;
-  return <WyckoffSchematic diagram="accumulation" highlight="" decorative />;
+  return <CycleCover />;
 }

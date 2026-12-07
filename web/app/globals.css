@@ -414,6 +414,17 @@
   box-shadow: 0 18px 40px -22px var(--color-game-shadow), 0 2px 8px -4px var(--color-game-shadow);
 }
 
+/* Khóa học: thẻ spotlight (Tiếp tục học, bảng tiến độ) có viền gradient xanh ngọc và quầng sáng đổ xuống. Pha từ
+   token sẵn có nên bộ Sáng tự đổi theo. */
+@utility learn-spot {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(135deg, color-mix(in srgb, var(--color-pos) 11%, var(--color-surface)), var(--color-surface) 55%) padding-box,
+    linear-gradient(135deg, var(--color-pos), color-mix(in srgb, var(--color-brand) 30%, var(--color-line)) 34%,
+      var(--color-line) 68%, color-mix(in srgb, var(--color-pos) 55%, var(--color-line))) border-box;
+  box-shadow: 0 22px 44px -30px color-mix(in srgb, var(--color-pos) 60%, transparent);
+}
+
 /* Vùng cuộn không hiện thanh cuộn (đường mòn Hành trình đầu tư, #95); vẫn cuộn bằng chuột, chạm, bàn phím */
 @utility no-scrollbar {
   scrollbar-width: none;
