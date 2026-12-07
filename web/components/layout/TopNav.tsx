@@ -415,9 +415,8 @@ export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer
 /** Thanh trên cùng. `search`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do Sidebar dựng
  *  (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo điện thoại
  *  (mở tài khoản thật, đăng nhập của người chơi thử). */
-export function TopNav({ groups, search, realAccount, notifications, account, cta, drawerFooter }: {
+export function TopNav({ groups, realAccount, notifications, account, cta, drawerFooter }: {
   groups: NavGroup[];
-  search?: ReactNode;
   realAccount?: ReactNode;
   notifications?: ReactNode;
   account?: ReactNode;
@@ -441,9 +440,8 @@ export function TopNav({ groups, search, realAccount, notifications, account, ct
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1.5 md:ml-0 md:pl-3 xl:gap-2.5">
           {/* Nhóm 1: tìm kiếm và hành động chính; nhóm 2: thông báo, hồ sơ; vạch mảnh ngăn hai nhóm từ 768px */}
-          {search}
           {realAccount}
-          <span aria-hidden="true" className="mx-0.5 hidden h-6 w-px bg-fg/20 md:block" />
+          <span aria-hidden="true" className="mx-1 hidden h-4 w-px bg-fg/15 md:block" />
           {notifications}
           {account}
           {cta}

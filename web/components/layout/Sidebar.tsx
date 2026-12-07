@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { TopbarRealAccount } from "@/components/referral/RealAccountEntry";
-import { QuickSearch } from "@/components/search/QuickSearch";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { getSession, getSubscription } from "@/lib/api";
@@ -87,7 +86,6 @@ export function Sidebar() {
       <MarketTicker />
       <TopNav
         groups={groups}
-        search={!trial && stocksOpen && <QuickSearch variant="bar" />}
         realAccount={member && <TopbarRealAccount active />}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
         account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
@@ -96,8 +94,9 @@ export function Sidebar() {
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (
           <Link
             href={PAPER_HREF}
-            className="ml-1 inline-flex h-10 items-center rounded-full bg-pos px-5 text-[13px] font-semibold text-on-pos shadow-sm transition-colors hover:bg-pos-hover focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
+            className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3.5 text-xs font-semibold tracking-wide text-[#092924] shadow-sm transition-colors hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
           >
+            <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             Đặt lệnh
           </Link>
         )}
