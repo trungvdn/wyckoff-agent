@@ -5,7 +5,7 @@
 // Bố cục kiểu Order Ticket của IBKR: Bảng giá không có phần đầu (bảng chiếm tối đa chỗ, nút Hướng dẫn ở thanh công cụ
 // của bảng). Tab khác: dòng thông báo nhỏ, rồi tiêu đề lớn là tên tab kèm ô tài khoản, nút Đặt lại vốn (chỉ Đặt lệnh);
 // bên phải là hàng số liệu tài khoản do tab Đặt lệnh gửi lên; riêng Đặt lệnh có hàng tab Biểu đồ / Sổ lệnh / Khớp lệnh / Thông tin.
-import { Info } from "lucide-react";
+import { Info, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
@@ -46,28 +46,26 @@ export function PaperTabs() {
   const dismiss = () => hideNote(noteKey);
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {/* Hàng riêng ngay dưới thanh điều hướng: ô Tài khoản và nút Đặt lại vốn, căn phải, có đường kẻ dưới; trống thì ẩn */}
-      <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
-        <PaperHeaderControls />
-      </div>
       {/* Thanh thông báo nổi bật như "This is not a brokerage account" của IBKR: nền xanh ngọc nhạt hợp thanh điều hướng,
           vạch trái đậm, biểu tượng tròn, đóng được (nhớ trong localStorage, chơi thử và tài khoản thường nhớ riêng) */}
       {!dismissed && (
-        <div role="note" className="flex min-h-12 items-center gap-3 rounded-lg border border-pos/30 bg-pos-soft px-3 py-2 shadow-[inset_3px_0_0_var(--color-pos)] sm:px-4">
-          <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-pos text-on-pos">
-            <Info className="size-4" strokeWidth={2.5} />
-          </span>
-          <p className="m-0 min-w-0 flex-1 text-sm leading-snug text-fg">
+        <div role="note" className="flex min-w-0 items-center gap-2.5 rounded-md border border-line bg-sunken py-2 pr-1.5 pl-3 sm:pl-3.5">
+          <Info aria-hidden="true" className="size-4 shrink-0 text-pos" strokeWidth={2} />
+          <p className="m-0 min-w-0 flex-1 text-sm leading-snug text-muted">
             {trial
               ? <><strong className="font-semibold">Bạn đang chơi thử bằng tiền ảo.</strong> Lệnh khớp sau phiên theo dữ liệu thị trường, không gửi lên sàn. Đăng ký để giữ lại tài khoản.</>
               : <><strong className="font-semibold">Đây không phải tài khoản chứng khoán thật.</strong> Đây là tài khoản giả lập bằng tiền ảo: lệnh khớp theo dữ liệu thị trường, không gửi lên sàn.</>}
           </p>
-          <button type="button" onClick={dismiss}
-            className="h-8 shrink-0 cursor-pointer rounded-md border border-pos/50 px-3 text-[13px] font-medium text-pos-hover transition-colors hover:bg-pos/15 focus-visible:outline-2 focus-visible:outline-pos">
-            Ẩn
+          <button type="button" onClick={dismiss} aria-label="Ẩn thông báo" title="Ẩn thông báo"
+            className="-my-0.5 grid size-6 shrink-0 cursor-pointer place-items-center rounded text-faint transition-colors hover:bg-raised hover:text-fg focus-visible:outline-2 focus-visible:outline-pos">
+            <X aria-hidden="true" className="size-3.5" />
           </button>
         </div>
       )}
+      {/* Hàng giữa dòng chú thích và tiêu đề: ô Tài khoản và nút Đặt lại vốn, căn phải, có đường kẻ dưới; trống thì ẩn */}
+      <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
+        <PaperHeaderControls />
+      </div>
       {/* Tiêu đề là tên tab (như "Order Ticket"), sát bên là ô tài khoản và Đặt lại vốn; bên phải là hàng số liệu tài
           khoản (createPortal vào slot). Giữ sẵn chiều cao hàng số liệu ở tab Đặt lệnh để lúc tải không nhảy bố cục */}
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
