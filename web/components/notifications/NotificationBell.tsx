@@ -59,7 +59,7 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
   // Nút tròn: góc trên phải. Dock thu gọn: mép trái ở giữa chuông, số dài giãn sang phải, không che chuông
   const badge = (pos: string) => unread > 0 && (
     <span aria-hidden="true" className={cx("absolute grid", pos)}>
-      <span className="grid h-[18px] min-w-[18px] place-items-center rounded-full bg-neg px-1 font-mono text-[11px] leading-none font-semibold text-on-neg ring-2 ring-nav-teal">
+      <span className="grid h-3.5 min-w-3.5 place-items-center rounded-full bg-neg px-1 font-mono text-[10px] leading-none font-semibold text-on-neg ring-2 ring-nav-teal">
         {badgeText(unread)}
       </span>
     </span>
@@ -76,12 +76,12 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
-            "group relative grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
+            "group relative grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
             open ? "bg-fg/15 text-fg" : here ? "bg-fg/10 text-fg hover:bg-fg/15" : "text-fg-2 hover:bg-fg/10 hover:text-fg",
           )}
         >
           {BELL}
-          {badge("top-0 right-0")}
+          {badge("-top-1 -right-1")}
           {!open && tip?.("Thông báo")}
         </button>
       ) : (

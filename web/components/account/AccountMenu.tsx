@@ -87,8 +87,8 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
     };
   }, [open]);
 
-  const avatar = (size: string) => (
-    <span aria-hidden="true" className={cx("grid flex-none place-items-center rounded-full bg-pos-soft font-semibold text-pos-hover", size)}>
+  const avatar = (size: string, square = false) => (
+    <span aria-hidden="true" className={cx("grid flex-none place-items-center font-semibold", square ? "rounded-md border border-fg/15 bg-fg/10 font-medium text-fg" : "rounded-full bg-pos-soft text-pos-hover", size)}>
       {login ? initials(login) : (
         <svg {...ICON} width={16} height={16}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
       )}
@@ -106,12 +106,13 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
           className={cx(
-            "relative grid size-10 cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 outline-none ring-2 transition-shadow duration-150 focus-visible:ring-fg/70",
-            open || here ? "ring-fg/60" : "ring-fg/15 hover:ring-fg/40",
+            "relative flex h-8 cursor-pointer items-center gap-1 rounded-md border-0 bg-transparent p-0 pr-1 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70",
+            (open || here) && "bg-fg/10 text-fg",
           )}
         >
-          {avatar("size-8 text-[13px]")}
-          {plan?.warn && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-nav-teal bg-event" />}
+          {avatar("size-8 text-xs", true)}
+          <svg {...ICON} width={12} height={12} className={cx("flex-none transition-transform duration-150", open && "rotate-180")}><polyline points="6 9 12 15 18 9" /></svg>
+          {plan?.warn && <span aria-hidden="true" className="absolute -top-0.5 left-6 size-2.5 rounded-full border-2 border-nav-teal bg-event" />}
         </button>
       ) : (
         <button
