@@ -11,6 +11,8 @@ export type SeedWallet = {
   balance: number; total: number; level: number; title: string; icon: LevelIcon; floor: number;
   next: number | null; next_title: string | null; missing: number; progress_pct: number;
   streak: number; played_today: boolean; items: Record<string, number>; welcome: number;
+  /** Tưới Cây Hạt Vàng: hôm nay đã tưới chưa, số Hạt Mầm mỗi lần tưới (một lần mỗi ngày) */
+  watered_today: boolean; water_seeds: number;
   levels: { level: number; floor: number; title: string; icon: LevelIcon }[];
 };
 
@@ -27,6 +29,8 @@ export type GameBoard = { game: GameId; name: string; unit: string; players: num
 export type ArcadeLobby = {
   wallet: SeedWallet; quests: Quest[]; stats: Record<GameId, GameStat>; store: StoreItem[];
   board: { from: string; rows: BoardRow[] }; game_boards: GameBoardInfo[];
+  /** Trò sắp ra mắt người dùng đã bấm Nhắc tôi (mã trong SOON_GAMES của wyckoff/arcade.py) */
+  reminders: string[];
 };
 
 export type PlayResult = { seeds: number; capped: boolean; duplicate: boolean; daily_plays: number; wallet: SeedWallet };

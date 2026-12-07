@@ -10,7 +10,7 @@ import { newPlayRef, refreshSeedWallet, reportPlay, useSeedWallet } from "@/lib/
 import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  MAGNIFIER_COST, OPTION_KEYS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readSeen, reshuffleRun, saveBest,
+  MAGNIFIER_COST, OPTION_KEYS, OPTION_ROWS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readSeen, reshuffleRun, saveBest,
   type CaseResult, type RoundCase,
 } from "@/lib/games/redflag";
 import type { OptionId } from "@/lib/games/redflagCases";
@@ -33,6 +33,8 @@ export function RedFlagGame() {
   const [score, setScore] = useState(0);
   const [results, setResults] = useState<CaseResult[]>([]);
   const [eliminated, setEliminated] = useState<OptionId | null>(null);
+  // Phương án đang rê chuột / focus: chiếu đèn dòng số liệu liên quan trên hồ sơ (OPTION_ROWS)
+  const [probe, setProbe] = useState<OptionId | null>(null);
   const [remainingMs, setRemainingMs] = useState(0);
   const [paused, setPaused] = useState(false);
   const stored = useSyncExternalStore(noSubscribe, readBest, () => 0);
@@ -54,6 +56,7 @@ export function RedFlagGame() {
     remainingRef.current = ms;
     setRemainingMs(ms);
     setEliminated(null);
+    setProbe(null);
     setFreeLens(false);
     setPaused(false);
     setPhase("deciding");
@@ -191,6 +194,7 @@ export function RedFlagGame() {
         <div key={`${index}-${round.c.id}`} className="relative lg:col-span-7">
           <CaseFile
             c={round.c} highlight={eliminated !== null || !!result} hidden={paused}
+            spot={!result && probe ? OPTION_ROWS[probe] : null}
             verdict={result ? { solved: result.correct, points: result.points } : null}
           />
           {paused && (
@@ -212,7 +216,7 @@ export function RedFlagGame() {
           ) : (
             <SuspectBoard
               options={round.options} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused} lensStock={lensStock}
-              choice={null} answer={null} onChoose={decide} onMagnifier={applyMagnifier}
+              choice={null} answer={null} onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
             />
           )}
         </div>

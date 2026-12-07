@@ -8,7 +8,7 @@ import { cx } from "@/components/ui/Card";
 import { MAGNIFIER_COST, OPTION_KEYS, POINTS_PER_SOLVE, type Option } from "@/lib/games/redflag";
 import type { OptionId } from "@/lib/games/redflagCases";
 
-export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choice, answer, onChoose, onMagnifier, lensStock = 0 }: {
+export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choice, answer, onChoose, onMagnifier, lensStock = 0, onProbe }: {
   options: Option[];
   /** Phương án kính lúp đã loại */
   eliminated: OptionId | null;
@@ -22,15 +22,17 @@ export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choic
   onMagnifier: () => void;
   /** Kính lúp trong kho (đổi ở cửa hàng Sảnh Gieo Hạt): dùng không trừ điểm */
   lensStock?: number;
+  /** Rê chuột / focus vào một phương án (null khi rời): hồ sơ bên trái chiếu đèn dòng số liệu phương án đó nói tới */
+  onProbe?: (id: OptionId | null) => void;
 }) {
   return (
-    <section aria-labelledby="suspect-title" className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-3 sm:p-4">
+    <section aria-labelledby="suspect-title" className="game-card flex flex-col gap-3 rounded-xl p-3 sm:p-4">
       <div>
         <h2 id="suspect-title" className="m-0 text-sm font-black tracking-wide text-fg uppercase">Kết luận điều tra: đâu là điểm mù lớn nhất?</h2>
-        <p className="m-0 mt-0.5 text-xs text-muted">Chọn một tập hồ sơ (phím A–D). Phá án được +{POINTS_PER_SOLVE} Hạt Mầm.</p>
+        <p className="m-0 mt-0.5 text-xs text-muted">Chọn một tập hồ sơ (phím A–D). Phá án được +{POINTS_PER_SOLVE} Hạt Mầm. Rê vào phương án để soi dòng số liệu liên quan.</p>
       </div>
 
-      <ul className="m-0 flex list-none flex-col gap-2 p-0">
+      <ul className="m-0 flex list-none flex-col gap-2 p-0" onMouseLeave={() => onProbe?.(null)}>
         {options.map((o, i) => {
           const out = eliminated === o.id;
           const isAnswer = answer === o.id;
@@ -42,6 +44,9 @@ export function SuspectBoard({ options, eliminated, magnifierUsed, locked, choic
                 type="button"
                 disabled={locked || out}
                 onClick={() => onChoose(o.id)}
+                onMouseEnter={() => onProbe?.(out ? null : o.id)}
+                onFocus={() => onProbe?.(out ? null : o.id)}
+                onBlur={() => onProbe?.(null)}
                 aria-label={`${OPTION_KEYS[i]}. ${o.text}${out ? " (đã loại)" : ""}`}
                 className={cx(
                   "group relative flex w-full cursor-pointer items-start gap-3 rounded-lg border bg-raised py-2.5 pr-3 pl-2.5 text-left transition-[border-color,background-color,opacity,transform] duration-150",

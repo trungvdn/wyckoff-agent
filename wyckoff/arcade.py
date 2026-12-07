@@ -14,6 +14,11 @@ Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm 
 - **Cửa hàng** (`STORE`, bảng `game_items`): đổi Hạt Mầm lấy vật phẩm chỉ có tác dụng trong trò chơi (kính lúp, huy hiệu
   ở bảng giải nhóm). Không đổi ra gói, tiền hay quyền gì khác (docs/journey.md). Món `soon` chưa đổi được.
 - **Chuỗi ngày chơi**: số ngày liên tiếp tới hôm nay (hoặc hôm qua nếu hôm nay chưa chơi) có lượt chơi hay phiếu dự đoán.
+- **Tưới Cây Hạt Vàng** (`WATER_SEEDS`): mỗi ngày (giờ Việt Nam) tưới một lần được `WATER_SEEDS` Hạt Mầm, dòng sổ
+  `source = 'water'`, `ref = 'water:<ngày>'` nên bấm lại không cộng hai lần. Tính vào tổng tích lũy (cấp bậc), không tính vào
+  Bảng Vàng tuần và chuỗi ngày chơi (chuỗi chỉ tính lượt chơi, phiếu dự đoán).
+- **Nhắc tôi** (`SOON_GAMES`, bảng `game_waitlist`): người chơi bấm Nhắc tôi ở thẻ trò sắp ra mắt; khi trò ra mắt,
+  `scripts/game_waitlist.py launch` gọi `notify_launch` ghi một tin chuông cho mỗi người đăng ký (một lần, `notified_at`).
 - **Bảng Vàng tuần**: tổng Hạt Mầm nhận từ thứ Hai (không tính quà khởi nghiệp, đổi quà), tên là biệt danh của mục
   Giải đấu, chưa có biệt danh thì "Nhà đầu tư"; không lộ email, tên đăng nhập.
 """
@@ -28,6 +33,7 @@ from wyckoff import pulse
 from wyckoff.db import Database, sql_step
 
 WELCOME_SEEDS = 50
+WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
     # (cấp, ngưỡng tổng tích lũy, tên, biểu tượng)
     (1, 0, "Hạt Giống Mới Gieo", "seed"),
@@ -54,7 +60,13 @@ STORE = (
     ("case_study", "Bộ Case Study Wyckoff Chuyên Sâu", "Các ca phân tích Wyckoff trên biểu đồ thật.", 200, 1, True, True),
 )
 STORE_BY_ID = {s[0]: s for s in STORE}
-EXCLUDED_FROM_BOARD = ("welcome", "store")
+SOON_GAMES = {
+    # mã -> tên của trò sắp ra mắt (thẻ úp ở Sảnh chơi, nút Nhắc tôi)
+    "composite-man": "Thám tử Composite Man",
+    "doc-vi-dong-tien": "Đọc vị dòng tiền",
+    "giu-vung-tay-cheo": "Giữ vững tay chèo",
+}
+EXCLUDED_FROM_BOARD = ("welcome", "store", "water")
 BOARD_SIZE = 20
 BOARD_GAMES = (
     # (trò, tên, đơn vị của số xếp hạng)
@@ -95,6 +107,13 @@ MIGRATIONS = [
                  ref TEXT NOT NULL,
                  created TEXT NOT NULL)""",
              "CREATE INDEX IF NOT EXISTS game_items_user ON game_items (user_key, item)"),
+    sql_step(2, "danh sách chờ trò sắp ra mắt (Nhắc tôi)",
+             """CREATE TABLE IF NOT EXISTS game_waitlist (
+                 user_key TEXT NOT NULL,
+                 game TEXT NOT NULL,
+                 created TEXT NOT NULL,
+                 notified_at TEXT,
+                 PRIMARY KEY (user_key, game))"""),
 ]
 
 
@@ -197,8 +216,11 @@ class ArcadeStore:
             balance, total = self._balance(c, user)
             days = self._activity_days(c, [user], today - timedelta(days=400))[user]
             items = self._inventory(c, user)
+            watered = c.execute("SELECT 1 FROM game_seeds WHERE user_key = ? AND ref = ?",
+                                (user, f"water:{today.isoformat()}")).fetchone() is not None
         return {"balance": balance, "total": total, **level_of(total), "streak": streak_of(days, today),
                 "played_today": today in days, "items": items, "welcome": WELCOME_SEEDS,
+                "watered_today": watered, "water_seeds": WATER_SEEDS,
                 "levels": [{"level": lv[0], "floor": lv[1], "title": lv[2], "icon": lv[3]} for lv in LEVELS]}
 
     # -------------------------------------------------------------- lượt chơi
@@ -283,6 +305,18 @@ class ArcadeStore:
             c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, 'quest', ?, ?, ?)",
                       (user, f"quest:{today}:{quest}", q[2], now))
         return {"seeds": q[2], "wallet": self.wallet(user)}
+
+    def water(self, user: str) -> dict[str, Any]:
+        """Tưới Cây Hạt Vàng: +WATER_SEEDS Hạt Mầm, một lần mỗi ngày (409 khi đã tưới)."""
+        today = self.now().date().isoformat()
+        with self._conn() as c:
+            self._welcome(c, user)
+            r = c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, 'water', ?, ?, ?) "
+                          "ON CONFLICT (user_key, ref) DO NOTHING RETURNING id",
+                          (user, f"water:{today}", WATER_SEEDS, self._stamp())).fetchone()
+            if r is None:
+                raise ArcadeConflict("Hôm nay bạn đã tưới cây rồi, mai quay lại nhé.")
+        return {"seeds": WATER_SEEDS, "wallet": self.wallet(user)}
 
     # -------------------------------------------------------------- cửa hàng
 
@@ -392,6 +426,55 @@ class ArcadeStore:
                         "level": lv["level"], "title": lv["title"], "streak": streak_of(days[u], today)})
         return {"game": game, "name": meta[1], "unit": meta[2], "players": len(rows), "rows": out}
 
+    # -------------------------------------------------------------- nhắc khi trò ra mắt
+
+    @staticmethod
+    def _reminders(c: Any, user: str) -> list[str]:
+        rows = c.execute("SELECT game FROM game_waitlist WHERE user_key = ? AND notified_at IS NULL ORDER BY game",
+                         (user,)).fetchall()
+        return [r[0] for r in rows]
+
+    def remind(self, user: str, game: str, on: bool) -> dict[str, Any]:
+        """Bật / tắt Nhắc tôi cho một trò sắp ra mắt; trả danh sách trò đang chờ nhắc của người dùng."""
+        if game not in SOON_GAMES:
+            raise ArcadeError("Không có trò sắp ra mắt này.")
+        with self._conn() as c:
+            if on:
+                c.execute("INSERT INTO game_waitlist (user_key, game, created) VALUES (?, ?, ?) "
+                          "ON CONFLICT (user_key, game) DO NOTHING", (user, game, self._stamp()))
+            else:
+                c.execute("DELETE FROM game_waitlist WHERE user_key = ? AND game = ? AND notified_at IS NULL", (user, game))
+            return {"reminders": self._reminders(c, user)}
+
+    def waitlist_counts(self) -> dict[str, int]:
+        """Số người đang chờ nhắc theo trò (cho script, không có danh tính)."""
+        with self._conn() as c:
+            rows = c.execute("SELECT game, COUNT(*) FROM game_waitlist WHERE notified_at IS NULL GROUP BY game").fetchall()
+        return {g: int(n) for g, n in rows}
+
+    def notify_launch(self, game: str, href: str, *, dry_run: bool = False) -> int:
+        """Trò `game` đã ra mắt: ghi tin chuông cho mỗi người đang chờ, đánh dấu đã nhắc. Trả số người được nhắc."""
+        if game not in SOON_GAMES:
+            raise ArcadeError("Không có trò sắp ra mắt này.")
+        if not href.startswith("/"):
+            raise ArcadeError("Đường dẫn trò chơi phải bắt đầu bằng /.")
+        from wyckoff import notifications as nt
+        nt.ensure(self.db)
+        with self._conn() as c:
+            users = [r[0] for r in c.execute("SELECT user_key FROM game_waitlist WHERE game = ? AND notified_at IS NULL "
+                                              "ORDER BY created", (game,)).fetchall()]
+            if dry_run:
+                return len(users)
+            now = self.now()
+            name = SOON_GAMES[game]
+            for u in users:
+                nt.push(c, u, "contest", "game_launch", f"{name} đã ra mắt",
+                        "Trò chơi bạn chờ đã mở ở Sảnh Gieo Hạt. Vào chơi thử ngay.",
+                        key=f"game-launch:{game}", at=now, data={"game": game}, link=href)
+                c.execute("UPDATE game_waitlist SET notified_at = ? WHERE user_key = ? AND game = ?",
+                          (self._stamp(), u, game))
+            return len(users)
+
     # -------------------------------------------------------------- sảnh
 
     def lobby(self, user: str) -> dict[str, Any]:
@@ -399,4 +482,4 @@ class ArcadeStore:
         with self._conn() as c:
             return {"wallet": wallet, "quests": self.quests(c, user), "stats": self.stats(c, user),
                     "store": self.store(wallet["items"]), "board": self.board(c, user),
-                    "game_boards": self.game_boards(c)}
+                    "game_boards": self.game_boards(c), "reminders": self._reminders(c, user)}

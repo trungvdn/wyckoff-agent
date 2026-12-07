@@ -106,6 +106,25 @@ export function currentRatio(c: RedFlagCase): Quad | null {
 
 /** Các dòng của bảng hồ sơ, theo thứ tự hiện; dòng tỷ lệ (biên gộp, thanh toán hiện hành) tính thêm khi có số. */
 export type TableRow = { key: MetricKey | "grossMargin" | "currentRatio"; label: string; values: Quad; unit: "ty" | "pct" | "x"; suspect: boolean };
+export type RowKey = TableRow["key"];
+
+/** Dòng số liệu mỗi phương án nghi vấn nói tới: rê chuột hoặc focus vào phương án thì chiếu đèn các dòng này trên bảng hồ
+ *  sơ để người chơi đối chiếu. Gắn theo câu chữ của phương án, không theo đáp án: phương án nhiễu cũng chiếu dòng của nó,
+ *  nên đèn chiếu không lộ đáp án. Dòng không có trong hồ sơ đang mở thì bỏ qua; "Báo cáo sạch" không chiếu dòng nào. */
+export const OPTION_ROWS: Record<OptionId, RowKey[]> = {
+  "fake-profit": ["netIncome", "cfo", "receivables"],
+  inventory: ["inventory", "revenue"],
+  "short-funding": ["shortDebt", "fixedAssets", "currentRatio"],
+  "margin-decay": ["grossProfit", "grossMargin", "otherIncome", "netIncome"],
+  clean: [],
+  sga: ["grossProfit", "netIncome"],
+  "idle-cash": ["currentAssets"],
+  "inventory-short": ["inventory"],
+  "receivable-drop": ["receivables"],
+  "revenue-collapse": ["revenue"],
+  dividend: ["currentAssets", "currentLiabilities"],
+};
+
 const ROW_ORDER: MetricKey[] = [
   "revenue", "grossProfit", "otherIncome", "netIncome", "cfo", "receivables", "inventory", "shortDebt",
   "fixedAssets", "currentAssets", "currentLiabilities",

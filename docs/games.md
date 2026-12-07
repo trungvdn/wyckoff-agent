@@ -29,9 +29,9 @@ Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện
 
 Luồng: **sảnh chờ → chơi → kết quả từng ván → hoàn thành**. Phong cách tối, xanh ngọc (`pos`) cho hành động chính, xanh điện (`game-accent`) cho điểm quyết định, vàng (`medal-gold`) cho Hạt Mầm, đỏ san hô (`neg`) cho sai; icon `lucide-react`, không emoji.
 
-**Sảnh chờ** (`ReplayLobby`, ưu tiên điện thoại): tên, một câu giới thiệu, ba con số (5 ván, 20 giây, +10 Hạt Mầm), bảng luật chấm, nút **Bắt đầu thử thách** (Enter) và kỷ lục nằm ngay màn đầu; cách chơi 3 bước, các mẫu hình và ghi chú xếp sau (màn rộng: cột phải).
+**Sảnh chờ: Mission Briefing** (`ReplayLobby`, ưu tiên điện thoại, nâng cấp 07/12/2026): tên, câu giới thiệu, ô Mục tiêu, ba con số (5 ván, 20 giây, +10 Hạt Mầm), nút **Bắt đầu thử thách** (Enter) và kỷ lục nằm ngay màn đầu, rồi bảng luật chấm. Cột phải: 3 bước chơi có icon (Đọc biểu đồ, Ra quyết định, Xem thị trường trả lời), thanh **Chu kỳ Wyckoff** 4 đoạn (Tích lũy → Đẩy giá → Phân phối → Đè giá; rê chuột, focus hoặc chạm một đoạn để đọc giải thích ngắn, ô giải thích giữ chiều cao cố định), các mẫu hình và ghi chú.
 
-**HUD** (`ReplayHud`): tên, Ván N/5; Hạt Mầm (nảy và "+10" bay lên khi cộng), chuỗi thắng (ngọn lửa), đồng hồ vòng tròn 20 giây (đỏ ở 5 giây cuối, xám khi tạm dừng hoặc đã chốt); nút Hướng dẫn, Tạm dừng; thanh tiến độ 5 ván. Điện thoại: ba chỉ số chia đều một hàng riêng dưới tên, nhãn ván chỉ ghi số.
+**Battle Bar** (`ReplayHud`, trải hết chiều ngang trên biểu đồ và buồng lái): tên, Ván N/5; 5 đoạn năng lượng xiên (xanh khi đúng, đỏ khi chưa đúng, đoạn đang chơi vơi dần theo đồng hồ, đỏ ở 5 giây cuối); ô **Chuỗi Nx** (từ 2 ván liền phát sáng vàng, ngọn lửa nảy khi tăng); ô Hạt Mầm của lượt ("+10" bay lên khi cộng) kèm số dư ví chung (`useSeedWallet`, cộng khi kết thúc lượt); đồng hồ vòng tròn 20 giây; nút Hướng dẫn, Tạm dừng. Nút quay lại Sảnh Gieo Hạt nằm ngay trên (`BackToLobby` của `app/tro-choi/layout.tsx`). Desktop: biểu đồ khoảng 68% chiều ngang, buồng lái (ba phím, thẻ kết quả) bên phải; điện thoại, tablet: xếp dọc, chỉ số xuống hàng riêng.
 
 **Luật chấm lúc chơi**: dòng "Đáp án theo giá 15 phiên sau so với phiên 35" ngay trên ba nút, mỗi nút ghi điều kiện đúng của nút đó (Tăng từ 5%, Trong ±5%, Giảm từ 5%; `ACTION_RULE`). Điện thoại: nút Bán / Tránh rủi ro ghi gọn "Bán", biểu đồ thấp hơn để HUD, biểu đồ và ba nút vừa một màn 375×812, chú thích dưới biểu đồ chỉ hiện sau khi chọn. Chữ phụ tối thiểu 12px, màu `muted` trở lên.
 
@@ -437,26 +437,73 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 
 ### Bố cục
 
-Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh gieo hạt** (hồ sơ, nhiệm vụ), **Trò chơi** (lưới 6 trò chơi, Sắp ra mắt), **Bảng xếp hạng** (Bảng Vàng), **Thi đấu**, **Đổi quà** (cửa hàng). Tab ghi vào `?muc=` (`sanh` bỏ trống, `tro-choi`, `bang-xep-hang`, `thi-dau`, `doi-qua`; `web/components/games/arcade/tabs.ts`) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API. Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối; nút chuyển tab trong panel (Chọn trò chơi, Nhận ở Sảnh) đưa focus về nút tab mới.
+Tiêu đề trang vẽ ở server (`GamesHub.tsx`), phần dưới là client (`ArcadeLobby`). Trang chia 4 tab (`GameSubNav.tsx`: công tắc có biểu tượng, nền tab đang chọn trượt bằng `layoutId` của framer-motion, badge vàng số quà nhiệm vụ chưa nhận trên tab Sảnh chơi; `role="tablist"`, mũi tên trái phải chuyển tab, hàng tab cuộn ngang ở màn hẹp): **Sảnh chơi** (hồ sơ, nhiệm vụ, 6 Game Mode Cards, Sắp ra mắt), **Bảng xếp hạng**, **Thi đấu**, **Đổi quà** (cửa hàng). Tab ghi vào `?muc=` (`sanh` bỏ trống, `bang-xep-hang`, `thi-dau`, `doi-qua`; `web/components/games/arcade/tabs.ts`; link cũ `?muc=tro-choi` về Sảnh chơi) nên tải lại hay chia sẻ link vẫn mở đúng tab. Các tab giữ trong DOM, ẩn bằng `hidden`, nên đổi tab không gọi lại API; tab vừa hiện trượt vào 220ms (`animate-game-tab-in`). Ngoài mũi tên trái phải, Home, End về tab đầu, tab cuối. Giao diện Game Hub (07/12/2026) dùng bề mặt `game-card` / `game-card-hi` (viền gradient, bóng đổ sâu) và token `--color-game-*` ở `web/app/globals.css` (xem mục Giao diện Game Hub).
 
-- **Hồ sơ nông trại** (`ProfileCard`, tab Sảnh, 7/12 cột): cây theo cấp, danh hiệu, chuỗi ngày chơi, số dư ví (màu `pos`), tổng tích lũy, thanh tiến độ "Còn thiếu X Hạt Mầm nữa để thăng hạng lên …", thang 5 cấp.
-- **Nhiệm vụ Gieo Hạt hôm nay** (`QuestsCard`, tab Sảnh, 5/12 cột, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15. Server xét đã làm trong ngày; làm xong có nút Nhận thưởng (một lần mỗi ngày, bảng `game_quest_claims`), chưa làm có link Làm ngay.
-- **Lưới 6 trò chơi** (`GameShowcase`, `grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5`: từ `lg` là 3 cột x 2 hàng, thẻ bằng nhau, người dùng yêu cầu 06/12/2026): Dự Đoán Phiên Mai (badge Đang mở phiên / Đã gieo phiếu / Chờ mở phiếu và đồng hồ tới giờ chốt sổ hoặc giờ mở), Bắt Nhịp Sóng, Thám Tử, Đấu Trường Nến Mù 1v1, Vòng Quay, Cân Định Giá (tag Định giá P/E & ROE, 5 phút). Mỗi thẻ có tag kỹ năng, thời lượng, thưởng tối đa, kỷ lục cá nhân từ `stats` của server, nút Chơi Ngay; rê chuột viền sáng màu `pos`. Từ màn `lg` tiêu đề lưới là "Đang mở" (cùng kiểu mục Sắp ra mắt), mỗi thẻ có badge Đang mở (Dự Đoán Phiên Mai giữ badge phiên) và số thứ tự 1–6.
+- **Hồ sơ người chơi** (`ProfileCard`, tab Sảnh chơi, 7/12 cột): huy hiệu cấp bậc nổi khối, danh hiệu, thanh kinh nghiệm tới cấp kế tiếp (`progress_pct`, vệt sáng chạy `animate-game-shimmer`), hàng HUD ba ô: ví Hạt Mầm (nhảy số, là điểm đến của hạt bay `WALLET_TARGET_ID`), chuỗi ngày chơi, tổng tích lũy; thang 5 cấp bậc, rê hoặc focus vào node hiện tên danh hiệu. Cột phải là **Cây Hạt Vàng** (`GoldenTree.tsx`): cây SVG lớn dần theo cấp (hạt nảy mầm, mầm hai lá, cây non, cây có quả vàng, cổ thụ phát sáng), nút **Tưới Cây Hạt Vàng** một lần mỗi ngày (`POST /api/games/water`, +`WATER_SEEDS` = 5 Hạt Mầm, dòng sổ `source = 'water'`): giọt nước rơi, hạt sáng bay lên, số "+5" nảy, ví và thanh kinh nghiệm cập nhật. Hạt Mầm tưới cây tính vào tổng tích lũy (cấp bậc), không tính Bảng Vàng tuần và chuỗi ngày chơi. Mọi số do server tính.
+- **Nhiệm vụ hằng ngày** (`QuestsCard`, tab Sảnh chơi, 5/12 cột, `QUESTS`): Chốt phiếu Dự Đoán Phiên Mai +10, Hoàn thành 1 lượt Bắt Nhịp Sóng +15, Phá 1 vụ án Thám Tử +15. Mỗi thẻ có thanh tiến độ 0/1 hoặc 1/1 (server chỉ trả đã làm hay chưa). Làm xong thì nút Nhận thưởng phát sáng (một lần mỗi ngày, bảng `game_quest_claims`); bấm thì 10 hạt bay theo đường cong về ô ví (`CoinFlight.tsx`, portal, `animate-game-fly`), số dư cập nhật lúc hạt tới. Chưa làm có link Làm ngay. Nút cố định rộng 118px nên đổi trạng thái không nhảy layout.
+- **Game Mode Cards** (`GameShowcase`): hàng đầu là 3 chế độ nổi bật (`FeaturedCard`: Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Thám Tử; banner cao, nhãn NỔI BẬT, ô Độ khó / Thời lượng / Thưởng, nút Vào trận, rê thì nhấc 6px bằng framer-motion), hàng sau "Thêm chế độ" là 3 thẻ thường. Cả 6 trò: Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Thám Tử, Đấu Trường Nến Mù 1v1, Vòng Quay, Cân Định Giá. Mỗi thẻ: minh họa (`GamePreview`) phủ vầng màu chủ đề của trò (`--color-game-replay`, `-redflag`, `-duel`, `-cycle`, `-valuation`, `-pulse`), biểu tượng nổi khối, nhãn độ khó cố định của giao diện (Tân thủ: Phiên Mai; Thực tập sinh: Sóng Wyckoff, Thám Tử, Cân Định Giá; Cao thủ: Nến Mù, Vòng Quay) kèm 3 vạch, thời lượng, thưởng tối đa (trần `PLAY_MAX` của server), kỷ lục cá nhân từ `stats` (Skeleton khi chưa tải), nút Chơi dạng phím bấm. Rê chuột: thẻ nhấc 4px, viền sáng màu trò, minh họa phóng nhẹ. Dự Đoán Phiên Mai giữ badge phiên và đồng hồ.
 - **Đổi quà Hạt Mầm** (`SeedStore`, tab Đổi quà, 2 cột vật phẩm từ màn `lg`, `STORE`, bảng `game_items`): Gói 5 Kính Lúp Thám Tử (15), Huy Hiệu "Nhà Tạo Lập" (120, một lần, hiện cạnh biệt danh ở bảng giải nhóm qua `LeagueStore.founders`). Vé Tạo Giải Đấu VIP (50) và Bộ Case Study Wyckoff Chuyên Sâu (200) hiện "Sắp có". Bấm Đổi lần đầu hỏi lại, lần hai gửi `{confirm: true}`; đổi ghi dòng âm vào `game_seeds`. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền (docs/journey.md).
 - **Bảng Vàng Gieo Hạt tuần này** (`WeeklyBoard`, tab Bảng xếp hạng): top 5 Hạt Mầm nhận từ thứ Hai, không tính quà khởi nghiệp và đổi quà; biệt danh mục Giải đấu (chưa có thì "Nhà đầu tư"), cấp, chuỗi ngày chơi; dòng của mình tô `pos`. Từ màn `lg`: Bảng Vàng 7/12 cột kèm ô "Còn trống" tới hạng 5, bên phải thẻ **Vị trí của bạn** (`BoardStanding`, 5/12 cột): hạng của mình nếu có trong top 5 và số Hạt Mầm cần để vượt hạng trên (hạng 1 thì hơn hạng 2 bao nhiêu), chưa có tên thì số chỗ trống hoặc Hạt Mầm của hạng 5 (API chỉ trả top 5 nên không đoán hạng thật), cấp, chuỗi ngày, nhiệm vụ hôm nay và nút sang tab Trò chơi, ngày bảng mới (thứ Hai tuần sau). Màn hẹp chỉ có Bảng Vàng.
-- Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu. Ba trò Sắp ra mắt nằm cuối tab Trò chơi, từ `lg` tách bằng đường kẻ đứt.
+- Thi đấu: thẻ Đấu trí bảng điện (giải đấu). Từ màn `lg` có thêm khung **Khu Giải đấu ở trang riêng** (`ContestGateway` trong `GamesHub.tsx`): nói rõ thi đấu diễn ra ở trang `/giai-dau` bằng tài khoản giải riêng, không dùng Hạt Mầm, liên kết Giải tháng, Giải nhóm của bạn, Tạo giải nhóm, Thể lệ (icon mũi tên ra ngoài) và nút Đi tới khu Giải đấu.
+- **Sắp ra mắt** (`LockedDeck.tsx`, cuối tab Sảnh chơi, tách bằng đường kẻ đứt): 3 thẻ úp (Thám tử Composite Man, Đọc vị dòng tiền, Giữ vững tay chèo), minh họa mờ sau lớp kính mờ (`backdrop-blur`), ổ khóa lắc khi rê. Nút **Nhắc tôi** có công tắc bật / tắt (núm trượt framer-motion), ghi vào danh sách chờ ở server (xem [Nhắc tôi](#nhắc-tôi)); bấm lần nữa để bỏ.
 - Mọi trang `/tro-choi/*` có nút **Quay lại Sảnh Gieo Hạt** ở góc trên bên trái (`BackToLobby` trong `web/app/tro-choi/layout.tsx`).
+
+### Nhắc tôi
+
+Thẻ úp Sắp ra mắt có nút Nhắc tôi. Server lưu danh sách chờ ở bảng `game_waitlist` (người dùng, trò, lúc đăng ký, `notified_at`), mã trò là `SOON_GAMES`
+trong `wyckoff/arcade.py`. Khi một trò ra mắt, người vận hành chạy:
+
+```bash
+python scripts/game_waitlist.py list                                            # số người chờ theo trò, không in danh tính
+python scripts/game_waitlist.py launch composite-man --href /tro-choi/<đường-dẫn> --dry-run
+```
+
+`launch` ghi một tin chuông loại `game_launch` (nhóm Giải đấu, link vào trò) cho mỗi người đang chờ rồi đánh dấu `notified_at`, nên chạy lại không nhắc hai
+lần. Không gửi email hay Telegram. Ra mắt xong thì chuyển thẻ khỏi `LockedDeck.tsx`, `SOON_GAMES` giữ mã để lịch sử còn đọc được.
+
+### Giao diện Game Hub
+
+Nâng cấp ngày 07/12/2026 cho Sảnh chơi, Bắt Nhịp Sóng Wyckoff và Thám Tử Báo Cáo Tài Chính. Hiệu ứng là keyframes trong `@theme static` của
+`web/app/globals.css` và `framer-motion` (người dùng thêm cùng ngày: tab trượt, Cây Hạt Vàng, chuyển trạng thái nhiệm vụ, thẻ nổi bật, công tắc Nhắc tôi).
+Cả hai tắt khi người dùng bật giảm chuyển động (`MotionConfig reducedMotion="user"` ở `ArcadeLobby`).
+
+| Token / lớp | Công dụng |
+|---|---|
+| `--color-game-elev-1/2/3` | Ba tầng nền nổi dần: thẻ, ô HUD và thẻ đang rê, phím bấm |
+| `--color-game-rim-hi`, `-rim-lo`, `-shadow` | Viền gradient sáng mép trên, bóng đổ; dùng qua lớp `game-card`, `game-card-hi` |
+| `--color-game-xp`, `-xp-glow` | Thanh kinh nghiệm và vệt sáng chạy qua |
+| `--color-game-<trò>` | Màu chủ đề của Game Mode Card |
+| `--color-game-locked` | Thẻ úp Sắp ra mắt |
+| `--color-game-paper`, `-spotlight` | Nền giấy Hồ sơ mật, đèn chiếu dòng số liệu |
+
+| Hiệu ứng | Thời gian | Dùng ở |
+|---|---|---|
+| `game-shimmer` | 2,4 giây, lặp | Thanh kinh nghiệm (hiệu ứng lặp duy nhất của Sảnh, ngoài viền nhiệm vụ chờ nhận) |
+| `game-fly` | 750ms | Hạt bay về ví khi nhận thưởng |
+| `game-tab-in` | 220ms | Nội dung tab vừa hiện |
+| `game-flash-pos`, `game-flash-neg` | 600ms | Viền chớp xanh / đỏ trên biểu đồ Bắt Nhịp Sóng khi công bố kết quả |
+| `game-shake` | 320ms | Khung biểu đồ rung khi chọn sai |
+| `game-boing` | 520ms | Chuông Nhắc tôi khi bật |
+
+- **Bắt Nhịp Sóng Wyckoff:** ba nút là phím bấm vật lý (thân phím dày 5px theo màu hành động, nắp phím tắt 1, 2, 3, nhấn thì lún xuống, đã chọn giữ lún).
+  Biểu đồ: vệt sáng `--color-game-spotlight` quanh phiên ra quyết định, chấm nhấp nháy ở nến cuối đang hiện, trục giá và trục phiên dùng font mono (chữ số đều cột). Khi đúng: viền biểu đồ sáng xanh, 12 hạt mầm bung ra, số % diễn biến 15 phiên bay lên, đúng từ 2 ván liền có nhãn "Chuỗi Nx"; số % ở thẻ kết quả đếm từ 0. Chuỗi không nhân thưởng: mỗi
+  ván đúng vẫn +10 Hạt Mầm (người dùng chọn 07/12/2026). Khi sai: viền đỏ, khung biểu đồ rung, thuật ngữ then chốt trong lời giải thích được tô sáng (LPS, LPSY, Spring, UTAD, SOS, SOW, "thanh khoản cạn kiệt", "khối lượng thấp"...; `KEY_TERMS` ở `ReplayResult.tsx`). Enter hoặc Space sang ván tiếp. Màn tổng kết: vòng tỷ lệ đúng đếm từ 0%, huy hiệu thành tích có thanh tiến độ (`have`/`need` của `achievementsOf`), phân tích từng ván dạng accordion với nhãn Đúng / Chưa đúng / Hết giờ.
+- **Thám Tử Báo Cáo Tài Chính:** hồ sơ có nền giấy, dải mép bìa, kẹp giấy và dấu MẬT (nhường chỗ cho con dấu kết luận). Rê chuột hoặc focus vào một
+  phương án thì chiếu đèn các dòng số liệu phương án đó nói tới (`OPTION_ROWS` ở `web/lib/games/redflag.ts`), các dòng khác mờ đi. Đèn gắn theo câu chữ
+  của phương án, phương án nhiễu cũng chiếu dòng của nó, nên không lộ đáp án; "Báo cáo sạch" không chiếu dòng nào.
 
 ### API
 
 | Route | Việc |
 |---|---|
 | `GET /api/games/wallet` | Ví: `balance`, `total`, cấp (`level`, `title`, `icon`, `next_title`, `missing`, `progress_pct`), `streak`, `played_today`, `items`, `levels` |
-| `GET /api/games/lobby` | `wallet`, `quests`, `stats` (mỗi trò: `plays`, `best`, `wins`, `seeds`), `store`, `board` |
+| `GET /api/games/lobby` | `wallet`, `quests`, `stats` (mỗi trò: `plays`, `best`, `wins`, `seeds`), `store`, `board`, `reminders` (trò sắp ra mắt đã bấm Nhắc tôi) |
 | `POST /api/games/plays` | `{game, ref, score, won, seeds, detail}`; trả `seeds` thực cộng, `capped`, `duplicate`, `wallet`. 120 lần mỗi giờ |
 | `POST /api/games/quests/{mã}/claim` | Nhận thưởng nhiệm vụ; 409 khi chưa làm hoặc đã nhận |
 | `POST /api/games/store/buy` | `{item, confirm: true}`; 409 khi không đủ Hạt Mầm, đã có, món sắp có; 400 khi thiếu `confirm` |
 | `POST /api/games/items/magnifier/use` | Dùng một kính lúp trong kho; 409 khi hết |
+| `POST /api/games/water` | Tưới Cây Hạt Vàng: +5 Hạt Mầm một lần mỗi ngày, trả `seeds`, `wallet`; 409 khi đã tưới. Ví có `watered_today`, `water_seeds` |
+| `POST /api/games/soon/{trò}/remind` | `{on: true|false}` bật / tắt Nhắc tôi; trả `reminders`. 422 khi mã trò không có trong `SOON_GAMES`. 60 lần mỗi giờ |
 
 ### File
 
@@ -465,7 +512,8 @@ Trang chia 5 tab (`UnderlineTabs` kiểu nút, `role="tablist"`, mũi tên trái
 | File | Vai trò |
 |---|---|
 | `wyckoff/arcade.py` | Ví, cấp bậc, chuỗi ngày, lượt chơi có trần, nhiệm vụ, cửa hàng, kính lúp, Bảng Vàng, bảng `game_plays`, `game_quest_claims`, `game_items` |
-| `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items` |
+| `wyckoff/web/arcade_routes.py` | Route `/api/games/wallet`, `lobby`, `plays`, `quests`, `store`, `items`, `soon` |
+| `scripts/game_waitlist.py` | Số người chờ theo trò, báo trò ra mắt cho người bấm Nhắc tôi |
 | `web/lib/games/arcade.ts` | Kiểu dữ liệu, kho ví `useSeedWallet`, `reportPlay` |
-| `web/components/games/arcade/` | `ArcadeLobby`, `ProfileCard`, `QuestsCard`, `GameShowcase`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx` |
+| `web/components/games/arcade/` | `ArcadeLobby`, `GameSubNav`, `ProfileCard`, `GoldenTree`, `QuestsCard`, `CoinFlight`, `GameShowcase`, `LockedDeck`, `SeedStore`, `BoardsTab`, `SeedReceipt`, `BackToLobby`, `levels.tsx` |
 | `tests/test_arcade.py` | Cấp bậc, chuỗi ngày, quà khởi nghiệp, lượt chơi trùng, trần mỗi ngày, nhiệm vụ, cửa hàng, kính lúp, huy hiệu, Bảng Vàng, API |

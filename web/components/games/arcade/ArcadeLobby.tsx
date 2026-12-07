@@ -1,37 +1,45 @@
 "use client";
 
-// Sảnh Gieo Hạt (Mamola Arcade, #103), chia 5 tab (UnderlineTabs kiểu nút, ghi `?muc=`):
-// - Sảnh gieo hạt: hồ sơ nông trại (7 cột) và nhiệm vụ hôm nay (5 cột).
-// - Trò chơi: lưới 6 trò chơi và các trò sắp ra mắt (`soon`, GamesHub truyền vào).
-// - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng xếp hạng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`). Đổi quà: cửa hàng Hạt Mầm.
-// Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà. Dữ liệu từ
-// `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
+// Sảnh Gieo Hạt (Mamola Arcade, #103), phần tương tác dưới tiêu đề (tiêu đề tĩnh do GamesHub, server component, vẽ).
+// Chia 4 tab (`GameSubNav`: nền tab trượt bằng layoutId, badge quà chưa nhận; ghi `?muc=`):
+// - Sảnh chơi: Hồ sơ người chơi (7 cột) và Nhiệm vụ hằng ngày (5 cột), Game Mode Cards của 6 trò chơi, thẻ úp Sắp ra mắt.
+// - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`).
+//   Đổi quà: cửa hàng Hạt Mầm.
+// Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà; tab vừa hiện
+// trượt vào nhẹ (`animate-game-tab-in`). Dữ liệu từ `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc
+// cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
+import { MotionConfig } from "framer-motion";
+import { Gamepad2, Gift, Swords, Trophy, type LucideIcon } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { UnderlineTabs } from "@/components/ui/UnderlineTabs";
 import { getArcadeLobby, getPulseSummary } from "@/lib/api";
 import { setSeedWallet, useSeedWallet, type ArcadeLobby as Lobby } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
 import { BoardsTab } from "./BoardsTab";
+import { GameSubNav } from "./GameSubNav";
 import { GameShowcase } from "./GameShowcase";
+import { LockedDeck } from "./LockedDeck";
 import { LOBBY_TABS, type LobbyTab } from "./tabs";
 import { ProfileCard } from "./ProfileCard";
-import { QuickPlay } from "./QuickPlay";
 import { QuestsCard } from "./QuestsCard";
 import { SeedStore } from "./SeedStore";
 
-export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab?: LobbyTab; contest: ReactNode; soon: ReactNode }) {
+const TAB_ICON: Record<LobbyTab, LucideIcon> = { sanh: Gamepad2, "bang-xep-hang": Trophy, "thi-dau": Swords, "doi-qua": Gift };
+
+export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: LobbyTab; contest: ReactNode }) {
   const [tab, setTab] = useState<LobbyTab>(initialTab);
   const [data, setData] = useState<Lobby | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pulse, setPulse] = useState<PulseSummary | null>(null);
+  const [reminders, setReminders] = useState<string[] | null>(null);
   const shared = useSeedWallet();
   const wallet = shared ?? data?.wallet ?? null;
 
   const load = (signal?: AbortSignal) =>
     getArcadeLobby(signal).then((d) => {
       setData(d);
+      setReminders(d.reminders ?? []);
       setSeedWallet(d.wallet);
       setError(null);
     }, (e) => {
@@ -53,49 +61,36 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
     window.history.replaceState(window.history.state, "", q.size ? `${window.location.pathname}?${q}` : window.location.pathname);
   }
 
-  /** Chuyển tab từ nút nằm trong panel (panel đó sẽ ẩn): đưa focus về nút tab mới để bàn phím, trình đọc màn hình không mất chỗ. */
-  function go(t: LobbyTab) {
-    choose(t);
-    requestAnimationFrame(() => document.getElementById(`arcade-tab-${t}`)?.focus());
-  }
-
   const pane = (t: LobbyTab) => ({
     id: `arcade-panel-${t}`, role: "tabpanel" as const, "aria-labelledby": `arcade-tab-${t}`,
-    className: cx("min-w-0 flex-col gap-4", tab === t ? "flex" : "hidden"),
+    className: cx("min-w-0 flex-col gap-5 motion-safe:animate-game-tab-in", tab === t ? "flex" : "hidden"),
   });
 
-  return (
-    <div className="flex flex-col gap-5">
-      <header className="flex flex-col gap-1">
-        <p className="m-0 text-xs font-semibold tracking-widest text-pos uppercase">Mamola Arcade</p>
-        <h1 className="m-0 text-[26px] leading-tight font-bold text-fg sm:text-[30px]">Sảnh Gieo Hạt</h1>
-        <p className="m-0 max-w-[720px] text-sm text-fg-2">
-          Luyện đọc thị trường bằng trò chơi ngắn, gom Hạt Mầm vào một ví chung để thăng hạng và đổi vật phẩm trong trò chơi.
-          Không dùng tiền thật, không khuyến nghị mua bán.
-        </p>
-      </header>
-      {error && <p role="alert" className="m-0 rounded-lg border border-neg/40 bg-neg-soft px-3 py-2 text-sm text-neg">{error}</p>}
+  // Badge trên tab Sảnh chơi: nhiệm vụ đã làm xong chưa nhận thưởng
+  const gifts = data?.quests.filter((q) => q.done && !q.claimed).length ?? 0;
 
-      <UnderlineTabs
-        label="Mục Sảnh Gieo Hạt"
-        tabsClassName="gap-5 overflow-x-auto [scrollbar-width:none] sm:gap-6"
-        tabs={LOBBY_TABS.map((t) => ({
-          key: t.key, label: t.label, active: tab === t.key, id: `arcade-tab-${t.key}`, controls: `arcade-panel-${t.key}`,
-          onClick: () => choose(t.key),
-        }))}
+  return (
+    <MotionConfig reducedMotion="user">
+    <div className="flex flex-col gap-5">
+      {error && (
+        <p role="alert" className="m-0 flex flex-wrap items-center gap-2 rounded-lg border border-neg/40 bg-neg-soft px-3 py-2 text-sm text-neg">
+          {error}
+          <button type="button" onClick={() => void load()} className="cursor-pointer rounded-md border border-neg/50 px-2 py-0.5 text-xs font-semibold hover:bg-neg/10">Thử lại</button>
+        </p>
+      )}
+
+      <GameSubNav
+        label="Mục Sảnh Gieo Hạt" idPrefix="arcade" active={tab} onChange={choose}
+        tabs={LOBBY_TABS.map((t) => ({ key: t.key, label: t.label, icon: TAB_ICON[t.key], badge: t.key === "sanh" ? gifts : 0 }))}
       />
 
       <div {...pane("sanh")}>
         <div className="grid gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-7">{wallet ? <ProfileCard wallet={wallet} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
-          <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} onChanged={() => void load()} /> : <Skeleton className="h-[330px] rounded-2xl" />}</div>
+          <div className="lg:col-span-7">{wallet ? <ProfileCard wallet={wallet} /> : <Skeleton className="h-[372px] rounded-2xl" />}</div>
+          <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} onChanged={() => void load()} /> : <Skeleton className="h-[372px] rounded-2xl" />}</div>
         </div>
-        <QuickPlay pulse={pulse} onAll={() => go("tro-choi")} />
-      </div>
-
-      <div {...pane("tro-choi")}>
         <GameShowcase stats={data?.stats ?? null} pulse={pulse} />
-        {soon}
+        <LockedDeck reminders={reminders} onChanged={setReminders} />
       </div>
 
       <div {...pane("bang-xep-hang")}>
@@ -110,5 +105,6 @@ export function ArcadeLobby({ initialTab = "sanh", contest, soon }: { initialTab
         </div>
       </div>
     </div>
+    </MotionConfig>
   );
 }

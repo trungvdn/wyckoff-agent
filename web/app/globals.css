@@ -257,6 +257,26 @@
   /* Trò chơi Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): mỗi hiệu ứng chạy một lần, không lặp; giảm
      chuyển động thì quy tắc prefers-reduced-motion cuối file tắt hết */
   --color-game-accent: #60A5FA;   /* trò chơi: màu phụ xanh điện (vạch tiến độ, nhãn hướng dẫn) */
+  --color-on-game-accent: #04121C; /* chữ trên nút nền game-accent (Tưới Cây Hạt Vàng), cùng giá trị ở mọi bộ màu */
+  /* Game Hub (#103, Sảnh Gieo Hạt và trò chơi): ba tầng nền nổi dần, viền gradient sáng ở mép trên, bóng đổ có chiều sâu */
+  --color-game-elev-1: #191C23;   /* thẻ trò chơi, thẻ nhiệm vụ */
+  --color-game-elev-2: #20242D;   /* thẻ khi rê chuột, ô HUD */
+  --color-game-elev-3: #282D38;   /* phím bấm vật lý, huy hiệu nổi */
+  --color-game-rim-hi: rgb(255 255 255 / 0.16);  /* mép trên viền gradient */
+  --color-game-rim-lo: rgb(255 255 255 / 0.03);  /* mép dưới viền gradient */
+  --color-game-shadow: rgb(0 0 0 / 0.5);         /* bóng đổ thẻ, đáy phím bấm */
+  --color-game-xp: #4ADE80;       /* thanh kinh nghiệm (tiến độ tới cấp kế tiếp) */
+  --color-game-xp-glow: rgb(255 255 255 / 0.35); /* vệt sáng chạy qua thanh kinh nghiệm */
+  /* Màu chủ đề từng trò: viền sáng, minh họa của Game Mode Card */
+  --color-game-replay: #2DD4BF;
+  --color-game-redflag: #F5C04A;
+  --color-game-duel: #60A5FA;
+  --color-game-cycle: #A78BFA;
+  --color-game-valuation: #38BDF8;
+  --color-game-pulse: #FBBF24;
+  --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
+  --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
+  --color-game-spotlight: rgb(245 192 74 / 0.26); /* đèn chiếu dòng số liệu khi rê vào phương án nghi vấn */
   /* Cân Định Giá (#103, components/games/valuation/): ba kết luận Rẻ / Hợp lý / Đắt, nút, đĩa cân, thanh so ngành */
   --color-verdict-cheap: #10B981;
   --color-verdict-fair: #38BDF8;
@@ -329,6 +349,45 @@
     from { opacity: 0; transform: scale(2.2) rotate(-16deg); }
     to { opacity: 1; transform: scale(1) rotate(-8deg); }
   }
+  /* Game Hub (#103): vệt sáng chạy qua thanh kinh nghiệm (lặp, chỉ thanh này), rung khi sai, chớp xanh khi đúng, hạt bay
+     theo đường cong về ví (--dx, --dy), nội dung tab trượt vào, nút Tưới cây nảy */
+  --animate-game-shimmer: game-shimmer 2.4s ease-in-out infinite;
+  @keyframes game-shimmer {
+    0% { transform: translateX(-120%); }
+    60%, 100% { transform: translateX(320%); }
+  }
+  --animate-game-shake: game-shake 320ms ease-in-out;
+  @keyframes game-shake {
+    15% { transform: translateX(-6px); }
+    35% { transform: translateX(5px); }
+    55% { transform: translateX(-4px); }
+    75% { transform: translateX(2px); }
+  }
+  --animate-game-flash-pos: game-flash-pos 600ms ease-out;
+  @keyframes game-flash-pos {
+    0% { box-shadow: inset 0 0 0 2px var(--color-pos), 0 0 28px color-mix(in srgb, var(--color-pos) 45%, transparent); }
+    100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+  }
+  --animate-game-flash-neg: game-flash-neg 600ms ease-out;
+  @keyframes game-flash-neg {
+    0% { box-shadow: inset 0 0 0 2px var(--color-neg), 0 0 24px color-mix(in srgb, var(--color-neg) 40%, transparent); }
+    100% { box-shadow: inset 0 0 0 0 transparent, 0 0 0 transparent; }
+  }
+  --animate-game-fly: game-fly 750ms cubic-bezier(0.5, 0, 0.75, 0.6) forwards;
+  @keyframes game-fly {
+    0% { opacity: 1; transform: translate(0, 0) scale(1); }
+    45% { opacity: 1; transform: translate(calc(var(--dx) * 0.4), calc(var(--dy) * 0.4 - 46px)) scale(1.15); }
+    100% { opacity: 0.2; transform: translate(var(--dx), var(--dy)) scale(0.45); }
+  }
+  --animate-game-tab-in: game-tab-in 220ms ease-out both;
+  @keyframes game-tab-in {
+    from { opacity: 0; transform: translateY(8px); }
+  }
+  --animate-game-boing: game-boing 520ms cubic-bezier(0.3, 1.6, 0.5, 1);
+  @keyframes game-boing {
+    30% { transform: scale(0.9) rotate(-4deg); }
+    60% { transform: scale(1.08) rotate(3deg); }
+  }
   /* Dòng khóa ở thẻ Miễn phí (trang Gói dịch vụ): ổ khóa lắc nhẹ khi rê chuột */
   --animate-lock-wiggle: lock-wiggle 400ms ease-out;
   @keyframes lock-wiggle {
@@ -338,6 +397,23 @@
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
+/* Bề mặt Game Hub (#103): nền tầng 1, viền gradient sáng ở mép trên tối dần xuống dưới, bóng đổ sâu. `game-card-hi`
+   là tầng 2 (thẻ đang rê, ô HUD). Màu viền theo trò thì đặt thêm border-color hoặc ring ở component. */
+@utility game-card {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-game-elev-1), var(--color-game-elev-1)) padding-box,
+    linear-gradient(180deg, var(--color-game-rim-hi), var(--color-game-rim-lo)) border-box;
+  box-shadow: 0 14px 32px -20px var(--color-game-shadow), 0 2px 6px -3px var(--color-game-shadow);
+}
+@utility game-card-hi {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-game-elev-2), var(--color-game-elev-2)) padding-box,
+    linear-gradient(180deg, var(--color-game-rim-hi), var(--color-game-rim-lo)) border-box;
+  box-shadow: 0 18px 40px -22px var(--color-game-shadow), 0 2px 8px -4px var(--color-game-shadow);
+}
+
 /* Vùng cuộn không hiện thanh cuộn (đường mòn Hành trình đầu tư, #95); vẫn cuộn bằng chuột, chạm, bàn phím */
 @utility no-scrollbar {
   scrollbar-width: none;
@@ -396,6 +472,23 @@
     --color-verdict-fair: #0369A1;
     --color-verdict-rich: #B91C1C;
     --color-on-verdict: #FFFFFF;
+    --color-game-elev-1: #FFFFFF;
+    --color-game-elev-2: #FBFCFD;
+    --color-game-elev-3: #F3F6F9;
+    --color-game-rim-hi: rgb(15 26 34 / 0.14);
+    --color-game-rim-lo: rgb(15 26 34 / 0.06);
+    --color-game-shadow: rgb(15 26 34 / 0.14);
+    --color-game-xp: #15803D;
+    --color-game-xp-glow: rgb(255 255 255 / 0.6);
+    --color-game-replay: #0E7F74;
+    --color-game-redflag: #A86F06;
+    --color-game-duel: #1D6FB8;
+    --color-game-cycle: #7C3AED;
+    --color-game-valuation: #0369A1;
+    --color-game-pulse: #B45309;
+    --color-game-locked: #7C3AED;
+    --color-game-paper: #FBF7EC;
+    --color-game-spotlight: rgb(168 111 6 / 0.18);
     --color-pos-dim: #8CCFC6;
     --color-on-pos: #FFFFFF;
     --color-on-neg: #FFFFFF;
