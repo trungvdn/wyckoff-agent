@@ -106,9 +106,9 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
     <Root className="flex flex-col gap-4 sm:gap-5">
       <KpiGrid label="Số lệnh theo trạng thái">
         <KpiCard label="Tổng số lệnh" value={fmtInt(counts.all)} sub={counts.all >= 500 ? "500 lệnh gần nhất" : "Mọi lệnh của tài khoản"} />
-        <KpiCard label="Chờ khớp" value={fmtInt(counts.open)} tone={counts.open ? "text-ref" : "text-fg"} sub="Hết hiệu lực cuối phiên" />
-        <KpiCard label="Đã khớp" value={fmtInt(counts.matched)} tone={counts.matched ? "text-pos" : "text-fg"} sub="Khớp hết hoặc một phần" />
-        <KpiCard label="Hủy, hết hạn" value={fmtInt(counts.closed)} sub="Không khớp cổ phiếu nào" />
+        <KpiCard label="Chờ khớp" value={fmtInt(counts.open)} tone="text-ref" sub="Hết hiệu lực cuối phiên" />
+        <KpiCard label="Đã khớp" value={fmtInt(counts.matched)} tone="text-pos" sub="Khớp hết hoặc một phần" />
+        <KpiCard label="Hủy, hết hạn" value={fmtInt(counts.closed)} tone="text-muted" sub="Không khớp cổ phiếu nào" />
       </KpiGrid>
       <Card labelledBy="paper-orders-h">
         <CardHeader>
@@ -118,10 +118,10 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
         {orders.length > 0 && (
           <Toolbar>
             <Segmented label="Lọc theo trạng thái" value={status} onChange={setStatus} options={[
-              { id: "all", label: "Tất cả", count: counts.all },
-              { id: "open", label: "Chờ khớp", count: counts.open },
-              { id: "matched", label: "Đã khớp", count: counts.matched },
-              { id: "closed", label: "Hủy, hết hạn", count: counts.closed },
+              { id: "all", label: "Tất cả", count: counts.all, tone: "text-fg" },
+              { id: "open", label: "Chờ khớp", count: counts.open, tone: "text-ref" },
+              { id: "matched", label: "Đã khớp", count: counts.matched, tone: "text-pos" },
+              { id: "closed", label: "Hủy, hết hạn", count: counts.closed, tone: "text-muted" },
             ]} />
             <Segmented label="Lọc theo chiều lệnh" value={side} onChange={setSide} options={[
               { id: "all", label: "Mua và bán" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },

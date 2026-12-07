@@ -10,7 +10,7 @@ import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF } from "@/lib/market";
-import { PaperHeaderControls, usePaperMetricsSlotRef, usePaperTabsSlotRef, usePaperTrial } from "./PaperHeader";
+import { PaperHeaderControls, PaperResetButton, usePaperMetricsSlotRef, usePaperTabsSlotRef, usePaperTrial } from "./PaperHeader";
 
 // Thanh thông báo đã ẩn: nhớ trong localStorage; nếu trình duyệt chặn lưu trữ thì nhớ trong bộ nhớ tới khi tải lại trang
 const noteListeners = new Set<() => void>();
@@ -71,6 +71,7 @@ export function PaperTabs() {
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
+          <PaperResetButton />
         </div>
         <div ref={slotRef} className={cx("min-w-0 max-lg:w-full", current.href === PAPER_HREF && "min-h-[140px] lg:min-h-16")} />
       </div>

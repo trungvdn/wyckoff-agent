@@ -7,7 +7,9 @@ export const FIELD = "h-9 rounded-lg border border-line-strong bg-surface px-2 t
 
 export type SegOption<T extends string> = { id: T; label: string; count?: number;
   /** Số đếm nổi bật (vàng) khi lớn hơn 0: mục cần chú ý, như quy tắc bán Đạt / Gần đạt */
-  hot?: boolean };
+  hot?: boolean;
+  /** Màu chữ của số đếm (token màu), để khớp với thẻ chỉ số cùng loại phía trên */
+  tone?: string };
 
 /**
  * Nhóm nút chọn một (segmented control): nền chìm, nút đang chọn nổi lên. `aria-pressed` cho từng nút để trình đọc màn
@@ -28,7 +30,8 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
             {o.label}
             {o.count != null && (
               <span className={cx("rounded px-1 font-mono text-[11px] tabular-nums",
-                o.hot && o.count > 0 ? "bg-event-soft text-event" : on ? "bg-pos-soft text-pos" : "bg-surface text-faint")}>{o.count}</span>
+                o.tone ? cx("bg-surface", o.tone)
+                  : o.hot && o.count > 0 ? "bg-event-soft text-event" : on ? "bg-pos-soft text-pos" : "bg-surface text-faint")}>{o.count}</span>
             )}
           </button>
         );

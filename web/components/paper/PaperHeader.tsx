@@ -8,7 +8,7 @@ import { createContext, useContext, useEffect, useMemo, useState, type ReactNode
 import { RotateCcw } from "lucide-react";
 import { PaperRealAccountBanner } from "@/components/referral/RealAccountEntry";
 import type { PartnersInfo } from "@/lib/types";
-import { PaperAccountPicker } from "./PaperAccount";
+import { PaperAccountPicker, usePaperAccount } from "./PaperAccount";
 import { paperTabOf } from "./PaperTabShell";
 
 interface HeaderInfo {
@@ -88,22 +88,33 @@ export function PaperHeader({ trial, partners, children }: { trial: boolean; par
   );
 }
 
-/** Cụm cạnh tiêu đề tab: ô chọn tài khoản (khi đã tham gia giải) và nút Đặt lại vốn (chỉ ở Đặt lệnh, tài khoản tập
- *  luyện). Hướng dẫn nằm ở thanh công cụ của Bảng giá (PaperBoardView). */
+/** Hàng điều khiển cạnh tiêu đề tab: ô chọn tài khoản (khi đã tham gia giải). Chơi thử không có ô chọn. */
 export function PaperHeaderControls() {
-  const { info, trial } = useContext(HeaderState);
+  const { trial } = useContext(HeaderState);
+  return trial ? null : <PaperAccountPicker />;
+}
+
+/** Nút Đặt lại vốn nằm ngay bên phải tiêu đề Đặt lệnh: chỉ có icon, rê chuột (hoặc focus bàn phím) mới hiện chữ.
+ *  Chỉ tài khoản Tập luyện (không có khi xem giải). Chữ hiện bằng nhãn tuyệt đối nên không đẩy bố cục. */
+export function PaperResetButton() {
+  const { info } = useContext(HeaderState);
+  const account = usePaperAccount();
   const onOrder = paperTabOf(usePathname()) === "overview";
-  const reset = onOrder && info.onReset ? (
+  if (!onOrder || account || !info.onReset) return null;
+  return (
     <button
       type="button"
       onClick={info.onReset}
-      title="Đặt lại vốn"
-      // Nút phụ nhỏ cạnh tiêu đề: thao tác ít dùng, không tranh chỗ với số liệu; dưới md chỉ hiện icon
-      className="relative inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border border-line-strong px-2.5 text-[13px] font-medium text-fg-2 transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:border-pos hover:text-pos focus-visible:outline-2 focus-visible:outline-pos max-md:px-1.5"
+      aria-label="Đặt lại vốn"
+      className="group relative inline-grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-fg transition-colors before:absolute before:-inset-1.5 before:content-[''] hover:bg-raised hover:text-pos focus-visible:outline-2 focus-visible:outline-pos"
     >
-      <RotateCcw aria-hidden="true" className="size-3.5" />
-      <span className="max-md:sr-only">Đặt lại vốn</span>
+      <RotateCcw aria-hidden="true" className="size-[18px]" strokeWidth={2.75} />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none absolute top-1/2 left-full z-10 ml-2 -translate-y-1/2 rounded-md border border-line-strong bg-surface px-2.5 py-1 text-[13px] font-medium whitespace-nowrap text-fg-2 opacity-0 shadow-sm transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+      >
+        Đặt lại vốn
+      </span>
     </button>
-  ) : null;
-  return trial ? reset : <PaperAccountPicker action={reset} />;
+  );
 }
