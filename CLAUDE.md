@@ -136,6 +136,32 @@ python scripts/migrate_to_postgres.py --dry-run     # chép một lần các fil
 5. **Thao tác ra ngoài** (gửi Telegram, bắt đầu quét, tạo đơn thanh toán) cần thân JSON `{confirm: true}`. Hạn dùng chỉ được cộng khi thông báo thanh toán có chữ ký hợp lệ và đúng số tiền.
 6. **Không khuyến nghị mua bán**, không xếp hạng "mã tốt nhất": chỉ mô tả trạng thái và quy tắc đạt hay chưa (mục Nguyên tắc cuối `docs/roadmap.md`).
 
+## Quy tắc UI/UX cho sản phẩm tài chính (bắt buộc với `web/`)
+
+Chi tiết hiển thị số, tiền và khung Đặt lệnh ở `.claude/rules/web.md`, `.claude/rules/money.md`. Ba quy tắc sau áp dụng cho mọi giao diện:
+
+1. **Số dùng chữ số đều cột.** Mọi số tiền, giá, khối lượng, tỷ giá, phần trăm biến động và lãi lỗ phải có `font-variant-numeric: tabular-nums` (lớp Tailwind `tabular-nums`, hoặc đặt ở ô/cột/bảng bao ngoài) để cột thẳng hàng và số không nhảy khi giá đổi.
+2. **Màu chỉ lấy từ design token.** Token khai báo trong `@theme static` của `web/app/globals.css`, có bản sáng và bản tối; component không hard-code mã hex. Nhóm token:
+   - Nền: `--color-bg`, `--color-surface`, `--color-sunken`, `--color-raised`.
+   - Chữ: `--color-fg`, `--color-fg-2`, `--color-muted`, `--color-faint`.
+   - Viền: `--color-line`, `--color-line-strong`, `--color-grid`.
+   - Trạng thái tài chính: tăng `--color-pos`, giảm `--color-neg`, tham chiếu/đứng giá `--color-ref`, trần `--color-ceiling`, sàn `--color-floor`, cảnh báo `--color-notice-warn` (nền nhạt dùng `*-soft`).
+   Cần màu mới thì thêm token kèm comment công dụng, khai báo đủ ở mọi bộ màu.
+3. **Đủ ba trạng thái.** Mọi component giao dịch (đặt lệnh, sổ lệnh, danh mục, tài sản, bảng giá) và mọi biểu đồ phải có:
+   - **Loading:** `Skeleton` (`web/components/ui/Skeleton.tsx`) giữ đúng kích thước khung thật, không spinner làm giật layout.
+   - **Empty:** câu tiếng Việt nói rõ chưa có gì và, khi có, việc người dùng làm tiếp (không để trống hay chỉ hiện `—`).
+   - **Error:** thông báo lỗi rõ ràng kèm cách thử lại; không hiện stack trace hay mã lỗi thô, không thay bằng số 0 hay dữ liệu cũ mà không báo.
+
+### Giao diện trò chơi và Sảnh Gieo Hạt (`web/components/games/`)
+
+1. **Chống "AI slop".** Không dùng thẻ nền xám phẳng giống hệt nhau. Bề mặt phải có tầng nổi (`game-card`, `game-card-hi`,
+   token `--color-game-elev-*`), viền gradient sáng mép trên (`--color-game-rim-*`), bóng đổ có chiều sâu và phân cấp thị giác
+   rõ (thẻ nổi bật lớn hơn, màu chủ đề riêng từng trò `--color-game-<trò>`). Hiệu ứng chuyển động dùng `framer-motion` hoặc
+   keyframes trong `globals.css`, luôn tôn trọng giảm chuyển động (`MotionConfig reducedMotion="user"`).
+2. **Số chính xác.** Mọi số Hạt Mầm, XP, cấp, tỷ lệ thắng, điểm, đồng hồ đếm ngược đều `tabular-nums` (thường kèm `font-mono`).
+3. **Server và Client Component tách bạch.** Trang `app/**/page.tsx` và phần tĩnh (tiêu đề, mô tả, khung bố cục) là Server
+   Component; chỉ component có state, tương tác hay animation mới có `"use client"`, và đặt `"use client"` ở lá thấp nhất có thể.
+
 ## Quy ước làm việc
 
 - Tính năng mới trong `docs/roadmap.md`: trình bày kế hoạch hoặc mockup để người dùng duyệt **trước khi code**. Xong thì chuyển dòng sang "Đã xong", ghi ngày và link PR.

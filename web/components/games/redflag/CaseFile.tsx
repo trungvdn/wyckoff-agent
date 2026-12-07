@@ -3,11 +3,11 @@
 // Cột trái của bàn điều tra (#103): bìa hồ sơ, bảng số liệu 4 quý (sáng dòng khi rê chuột, viền vàng dòng bất thường khi
 // dùng kính lúp) và biểu đồ đối chiếu các chỉ số mấu chốt của dạng rủi ro. Biểu đồ dùng lại ComboChart của trang Phân tích
 // cơ bản. Khi có kết luận, con dấu PHÁ ÁN THÀNH CÔNG / BỎ LỌT RỦI RO đóng lên bìa hồ sơ.
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, Paperclip } from "lucide-react";
 import { ComboChart, type Series } from "@/components/fundamental/charts";
 import { cx } from "@/components/ui/Card";
 import { fmtDec1, fmtDec2, fmtInt, fmtPct, fmtRate } from "@/lib/format";
-import { CHART_SPEC, chartPoints, changePct, fmtCell, tableRows, type ChartPoint, type ChartSpec } from "@/lib/games/redflag";
+import { CHART_SPEC, chartPoints, changePct, fmtCell, tableRows, type ChartPoint, type ChartSpec, type RowKey } from "@/lib/games/redflag";
 import { METRIC_LABEL, QUARTERS, type MetricKey, type RedFlagCase } from "@/lib/games/redflagCases";
 
 /** Màu chỉ tiêu trên biểu đồ, token của trang Phân tích cơ bản. */
@@ -29,17 +29,26 @@ const COLOR: Record<MetricKey | "grossMargin" | "currentRatio", string> = {
 
 export type Verdict = { solved: boolean; points: number } | null;
 
-export function CaseFile({ c, highlight, verdict, hidden }: {
+export function CaseFile({ c, highlight, verdict, hidden, spot = null }: {
   c: RedFlagCase;
   /** Đã dùng kính lúp: viền vàng dòng bất thường */
   highlight: boolean;
   verdict: Verdict;
   /** Tạm dừng: che số liệu */
   hidden: boolean;
+  /** Dòng đang chiếu đèn (phương án người chơi đang rê chuột), null khi không chiếu */
+  spot?: RowKey[] | null;
 }) {
   const rows = tableRows(c);
+  // Chỉ bật đèn chiếu khi phương án có dòng trong hồ sơ này; các dòng khác lùi lại
+  const lit = spot && rows.some((r) => spot.includes(r.key)) ? spot : null;
   return (
-    <section aria-label={`Hồ sơ #${String(c.no).padStart(2, "0")}`} className="relative flex animate-game-rise flex-col overflow-hidden rounded-xl border border-line bg-linear-to-b from-surface to-sunken">
+    <section aria-label={`Hồ sơ #${String(c.no).padStart(2, "0")}`} className="relative flex animate-game-rise flex-col overflow-hidden rounded-xl border border-medal-gold/25 bg-linear-to-b from-game-paper to-sunken shadow-[inset_0_1px_0_var(--color-game-rim-hi),0_18px_40px_-24px_var(--color-game-shadow)]">
+      {/* Hồ sơ mật: dải mép bìa màu vàng đất, kẹp giấy, dấu MẬT nghiêng; chỉ trang trí */}
+      <div aria-hidden className="h-1 bg-[repeating-linear-gradient(90deg,var(--color-medal-gold)_0_18px,transparent_18px_26px)] opacity-60" />
+      <Paperclip aria-hidden className="pointer-events-none absolute top-1 left-1/2 size-6 -translate-x-1/2 -rotate-12 text-muted/70" />
+      {/* Dấu MẬT nằm ở lề phải đã chừa cho con dấu kết luận; có kết luận thì nhường chỗ */}
+      {!verdict && <span aria-hidden className="pointer-events-none absolute top-5 right-4 rotate-[-10deg] rounded border-2 border-neg/45 px-2 py-0.5 font-mono text-sm font-black tracking-[0.3em] text-neg/55 select-none sm:right-8 sm:text-base">MẬT</span>}
       {/* Chừa sẵn lề phải cho con dấu (cả trước khi kết luận) để chữ không bị che và không nhảy dòng */}
       <header className="flex flex-wrap items-start gap-3 border-b border-line py-3 pr-32 pl-3 sm:pr-72 sm:pl-4">
         <span className="grid size-10 shrink-0 place-items-center rounded-lg border border-medal-gold/40 bg-medal-gold/10 text-medal-gold">
@@ -73,11 +82,17 @@ export function CaseFile({ c, highlight, verdict, hidden }: {
               <tbody>
                 {rows.map((r) => {
                   const mark = highlight && r.suspect;
+                  const beam = lit?.includes(r.key) ?? false;
                   // % chỉ có nghĩa khi hai mốc cùng dương; đổi dấu hoặc âm thì ghi chênh lệch tỷ đồng
                   const both = r.values[0] > 0 && r.values[3] > 0;
                   const ch = r.unit === "ty" && both ? changePct(r.values) : null;
                   return (
-                    <tr key={r.key} className={cx("group transition-colors", mark ? "bg-medal-gold/10" : "hover:bg-raised")}>
+                    <tr key={r.key} data-spot={beam || undefined}
+                      className={cx("group transition-[background-color,opacity,box-shadow] duration-200",
+                        // đèn chiếu tô từng ô (nền của <tr> không vẽ viền bo), mép trái vạch vàng 3px
+                        beam ? "[&>*]:bg-game-spotlight [&>th]:text-medal-gold [&>th]:shadow-[inset_3px_0_0_var(--color-medal-gold)]"
+                          : mark ? "bg-medal-gold/10" : "hover:bg-raised",
+                        lit && !beam && "opacity-45")}>
                       <th scope="row" className={cx("rounded-l-md px-2 py-1 text-left font-medium whitespace-nowrap", mark ? "text-medal-gold shadow-[inset_2px_0_0_var(--color-medal-gold)]" : "text-fg-2 group-hover:text-fg",
                         r.unit !== "ty" && "italic")}>
                         {r.label}

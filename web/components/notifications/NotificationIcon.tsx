@@ -54,6 +54,7 @@ const LOOKS: Record<string, Look> = {
   duel_result: { icon: Swords, tone: "gold" },
   // Dự Đoán Phiên Mai (#103): kết quả phiếu của phiên, nhóm Giải đấu
   pulse_result: { icon: Sprout, tone: "gold" },
+  game_launch: { icon: Sprout, tone: "gold" },        // trò sắp ra mắt đã mở (Nhắc tôi ở Sảnh Gieo Hạt)
   stage_done: { icon: Flag, tone: "journey" },
   chest: { icon: Gift, tone: "journey" },
   certificate: { icon: Award, tone: "journey" },

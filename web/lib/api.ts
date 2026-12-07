@@ -579,6 +579,16 @@ export function claimQuest(id: string) {
   return request<{ seeds: number; wallet: SeedWallet }>(`${base()}/api/games/quests/${enc(id)}/claim`, jsonBody("POST", {}));
 }
 
+/** Tưới Cây Hạt Vàng: +Hạt Mầm một lần mỗi ngày (409 khi đã tưới). */
+export function waterTree() {
+  return request<{ seeds: number; wallet: SeedWallet }>(`${base()}/api/games/water`, jsonBody("POST", {}));
+}
+
+/** Bật / tắt Nhắc tôi cho trò sắp ra mắt; server ghi tin chuông khi trò ra mắt. */
+export function remindSoonGame(game: string, on: boolean) {
+  return request<{ reminders: string[] }>(`${base()}/api/games/soon/${enc(game)}/remind`, jsonBody("POST", { on }));
+}
+
 /** Đổi Hạt Mầm lấy vật phẩm trong trò chơi. */
 export function buyStoreItem(item: string) {
   return request<{ item: string; wallet: SeedWallet }>(`${base()}/api/games/store/buy`, jsonBody("POST", { item, confirm: true }));

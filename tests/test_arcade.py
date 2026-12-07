@@ -149,6 +149,44 @@ def test_bang_theo_tung_tro_choi(db):
     assert len(rows) == ar.BOARD_SIZE + 1 and rows[-1]["me"] and rows[-1]["rank"] == ar.BOARD_SIZE + 2
 
 
+def test_tuoi_cay_moi_ngay(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    assert not s.wallet("an")["watered_today"]
+    r = s.water("an")
+    assert r["seeds"] == ar.WATER_SEEDS and r["wallet"]["balance"] == 50 + ar.WATER_SEEDS and r["wallet"]["watered_today"]
+    with pytest.raises(ar.ArcadeConflict):
+        s.water("an")
+    assert r["wallet"]["streak"] == 0                                 # tưới không tính chuỗi ngày chơi
+    assert s.lobby("an")["board"]["rows"] == []                        # không tính Bảng Vàng tuần
+    now[0] = datetime(2026, 12, 8, 9, 0, tzinfo=TZ)
+    assert s.water("an")["wallet"]["total"] == 50 + 2 * ar.WATER_SEEDS
+
+
+def test_nhac_toi_khi_ra_mat(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    assert s.lobby("an")["reminders"] == []
+    assert s.remind("an", "composite-man", True)["reminders"] == ["composite-man"]
+    assert s.remind("an", "composite-man", True)["reminders"] == ["composite-man"]      # bấm lại không nhân đôi
+    s.remind("binh", "composite-man", True)
+    s.remind("binh", "giu-vung-tay-cheo", True)
+    assert s.remind("binh", "giu-vung-tay-cheo", False)["reminders"] == ["composite-man"]
+    with pytest.raises(ar.ArcadeError):
+        s.remind("an", "khong-co", True)
+    assert s.waitlist_counts() == {"composite-man": 2}
+    assert s.notify_launch("composite-man", "/tro-choi/x", dry_run=True) == 2
+    assert s.lobby("an")["reminders"] == ["composite-man"]                            # thử thì không ghi
+    with pytest.raises(ar.ArcadeError):
+        s.notify_launch("composite-man", "https://x")
+    assert s.notify_launch("composite-man", "/tro-choi/x") == 2
+    assert s.notify_launch("composite-man", "/tro-choi/x") == 0                        # mỗi người nhắc một lần
+    assert s.lobby("an")["reminders"] == []
+    with db.connect() as c:
+        rows = c.execute("SELECT user_key, kind, link FROM user_notifications ORDER BY user_key").fetchall()
+    assert [tuple(r) for r in rows] == [("an", "game_launch", "/tro-choi/x"), ("binh", "game_launch", "/tro-choi/x")]
+
+
 def test_api(tmp_path, db_url):
     from tests.test_accounts import make, new_user
     c, mailer = make(tmp_path, db_url)
@@ -167,3 +205,7 @@ def test_api(tmp_path, db_url):
     assert board["players"] == 1 and board["rows"][0]["me"] and board["rows"][0]["best"] == 20
     assert c.get("/api/games/boards/khong-co").status_code == 422
     assert c.get("/api/games/wallet").json()["balance"] == 50 + 20 + 15 - 15
+    assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": True}).json()["reminders"] == ["doc-vi-dong-tien"]
+    assert c.get("/api/games/lobby").json()["reminders"] == ["doc-vi-dong-tien"]
+    assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": False}).json()["reminders"] == []
+    assert c.post("/api/games/soon/khong-co/remind", json={"on": True}).status_code == 422

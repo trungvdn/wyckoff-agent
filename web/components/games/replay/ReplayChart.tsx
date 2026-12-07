@@ -111,6 +111,45 @@ class FutureZone implements ISeriesPrimitive<Time> {
   }
 }
 
+/** Vệt sáng quanh phiên ra quyết định: dải mờ dần hai bên, rộng khoảng 7 nến, nằm dưới nến để không che giá. */
+class DecisionSpotlight implements ISeriesPrimitive<Time> {
+  private host: SeriesAttachedParameter<Time> | null = null;
+  private readonly views: IPrimitivePaneView[];
+
+  constructor(private readonly i: number, color: string) {
+    const renderer: IPrimitivePaneRenderer = {
+      draw: (target) => {
+        const time = this.host?.chart.timeScale();
+        if (!time) return;
+        const x = time.logicalToCoordinate(this.i as Logical);
+        if (x === null) return;
+        const half = Math.max(time.options().barSpacing * 3.5, 24);
+        target.useMediaCoordinateSpace(({ context, mediaSize }) => {
+          const g = context.createLinearGradient(x - half, 0, x + half, 0);
+          g.addColorStop(0, "transparent");
+          g.addColorStop(0.5, color);
+          g.addColorStop(1, "transparent");
+          context.fillStyle = g;
+          context.fillRect(x - half, 0, half * 2, mediaSize.height);
+        });
+      },
+    };
+    this.views = [{ zOrder: () => "bottom", renderer: () => renderer }];
+  }
+
+  attached(param: SeriesAttachedParameter<Time>) {
+    this.host = param;
+  }
+
+  detached() {
+    this.host = null;
+  }
+
+  paneViews() {
+    return this.views;
+  }
+}
+
 function ReplayChartImpl({ scenario, revealed, decided }: {
   scenario: ReplayScenario;
   /** Số nến tương lai đang hiện (0..15) */
@@ -126,6 +165,7 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
   const focusRef = useRef<FocusMarker | null>(null);
   const zoneRef = useRef<FutureZone | null>(null);
   const decisionLineRef = useRef<IPriceLine | null>(null);
+  const pulseRef = useRef<HTMLSpanElement>(null);   // chấm nhấp nháy ở nến cuối đang hiện, đặt vị trí trực tiếp không vẽ lại
   const revealedRef = useRef(revealed);
   const decidedRef = useRef(decided);
   useEffect(() => {
@@ -142,12 +182,14 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
     const css = getComputedStyle(document.documentElement);
     const color = (name: string) => css.getPropertyValue(`--color-${name}`).trim();
     const font = getComputedStyle(box).fontFamily;
+    // Trục giá, trục phiên dùng chữ số đều cột (font mono) để số không nhảy khi tua nến
+    const axisFont = css.getPropertyValue("--font-mono").trim() || font;
     const label = (t: Time) => `Phiên ${indexOf(t) + 1}`;
     const chart = createChart(box, {
       width: box.clientWidth,
       height: box.clientHeight,
       layout: {
-        background: { type: ColorType.Solid, color: "transparent" }, textColor: color("muted"), fontFamily: font, fontSize: 11,
+        background: { type: ColorType.Solid, color: "transparent" }, textColor: color("muted"), fontFamily: axisFont, fontSize: 11,
         panes: { separatorColor: color("line"), separatorHoverColor: color("line") },
       },
       grid: { vertLines: { color: color("grid") }, horzLines: { color: color("grid") } },
@@ -182,6 +224,7 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
     volume.attachPrimitive(new PaneLabel("Khối lượng", color("faint"), `11px ${font}`));
     const zone = new FutureZone(total - 1, color("fg-2"), color("muted"), `600 12px ${font}`);
     candles.attachPrimitive(zone);
+    candles.attachPrimitive(new DecisionSpotlight(n - 1, color("game-spotlight")));
     zoneRef.current = zone;
     const focus = new FocusMarker(color("game-accent"), color("bg"), `600 11px ${font}`);
     candles.attachPrimitive(focus);
@@ -194,12 +237,15 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
     const resize = new ResizeObserver(() => {
       chart.applyOptions({ width: box.clientWidth, height: box.clientHeight });
       fit();
+      requestAnimationFrame(placePulse);
     });
     resize.observe(box);
     chartRef.current = chart;
     seriesRef.current = { candles, volume, color };
     syncOverlay();
+    const firstPulse = requestAnimationFrame(placePulse);
     return () => {
+      cancelAnimationFrame(firstPulse);
       resize.disconnect();
       chart.remove();
       chartRef.current = seriesRef.current = focusRef.current = zoneRef.current = decisionLineRef.current = null;
@@ -207,6 +253,24 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
     // syncOverlay chỉ đọc ref
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scenario, theme, total]);
+
+  /** Đặt chấm nhấp nháy tại giá đóng cửa của nến cuối đang hiện (tọa độ của khung biểu đồ). */
+  function placePulse() {
+    const s = seriesRef.current;
+    const dot = pulseRef.current;
+    const chart = chartRef.current;
+    if (!s || !dot || !chart) return;
+    const k = n - 1 + shownRef.current;
+    const bar = k < n ? scenario.initialCandles[k] : scenario.futureCandles[k - n];
+    const x = chart.timeScale().logicalToCoordinate(k as Logical);
+    const y = s.candles.priceToCoordinate(bar.c);
+    if (x === null || y === null) {
+      dot.style.visibility = "hidden";
+      return;
+    }
+    dot.style.visibility = "visible";
+    dot.style.transform = `translate(${x - 5}px, ${y - 5}px)`;
+  }
 
   /** Nhãn vạch phiên 35, vùng chưa tua và đường giá lúc quyết định theo trạng thái hiện tại. */
   function syncOverlay() {
@@ -240,16 +304,24 @@ function ReplayChartImpl({ scenario, revealed, decided }: {
     }
     chartRef.current?.timeScale().setVisibleLogicalRange({ from: -0.5, to: total - 0.5 });
     syncOverlay();
+    requestAnimationFrame(placePulse);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revealed, decided, scenario, n, total]);
 
   return (
-    <div
-      ref={boxRef}
-      role="img"
-      aria-label={`Biểu đồ nến và khối lượng ${n + revealed} phiên, hỗ trợ ${fmtPrice(scenario.support)}, kháng cự ${fmtPrice(scenario.resistance)}`}
-      className="h-full w-full"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={boxRef}
+        role="img"
+        aria-label={`Biểu đồ nến và khối lượng ${n + revealed} phiên, hỗ trợ ${fmtPrice(scenario.support)}, kháng cự ${fmtPrice(scenario.resistance)}`}
+        className="h-full w-full tabular-nums"
+      />
+      {/* Chấm nhấp nháy ở nến cuối: mắt người chơi luôn biết phiên mới nhất ở đâu */}
+      <span ref={pulseRef} aria-hidden className="pointer-events-none invisible absolute top-0 left-0 z-[2] size-2.5">
+        <span className="absolute inset-0 rounded-full bg-game-accent opacity-70 motion-safe:animate-ping" />
+        <span className="absolute inset-0.5 rounded-full bg-game-accent shadow-[0_0_8px_var(--color-game-accent)]" />
+      </span>
+    </div>
   );
 }
 

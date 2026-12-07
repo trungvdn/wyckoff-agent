@@ -153,17 +153,20 @@ export type RoundResult = {
   usedMs: number;
 };
 
-export type Achievement = { id: string; title: string; detail: string; unlocked: boolean };
+/** `have`/`need`: tiến độ tới thành tích (chỉ hiển thị thanh tiến độ ở màn tổng kết). */
+export type Achievement = { id: string; title: string; detail: string; unlocked: boolean; have: number; need: number };
 
 /** Thành tích của một lượt, tính từ kết quả thật của 5 ván; không lưu, không đổi ra phần thưởng. */
 export function achievementsOf(results: RoundResult[], bestStreak: number): Achievement[] {
   const ok = (f: ReplayFamily) => results.some((r) => familyOf(r.scenario) === f && r.correct);
+  const n = (...fs: ReplayFamily[]) => fs.filter(ok).length;
+  const decided = results.filter((r) => r.choice !== null).length;
   return [
-    { id: "streak", title: "Chuỗi 3 ván", detail: "Đúng 3 ván liên tiếp", unlocked: bestStreak >= 3 },
-    { id: "accumulation", title: "Bắt nhịp tích lũy", detail: "Đúng cả Spring và SOS", unlocked: ok("spring") && ok("sos") },
-    { id: "distribution", title: "Né bẫy phân phối", detail: "Đúng cả UTAD và LPSY", unlocked: ok("utad") && ok("lpsy") },
-    { id: "patience", title: "Đọc vị pha B", detail: "Đúng ván giữa vùng đi ngang", unlocked: ok("phase-b") },
-    { id: "ontime", title: "Không để hết giờ", detail: "Quyết định cả 5 ván trong 20 giây", unlocked: results.length === ROUNDS && results.every((r) => r.choice !== null) },
+    { id: "streak", title: "Chuỗi 3 ván", detail: "Đúng 3 ván liên tiếp", unlocked: bestStreak >= 3, have: Math.min(bestStreak, 3), need: 3 },
+    { id: "accumulation", title: "Bắt nhịp tích lũy", detail: "Đúng cả Spring và SOS", unlocked: ok("spring") && ok("sos"), have: n("spring", "sos"), need: 2 },
+    { id: "distribution", title: "Né bẫy phân phối", detail: "Đúng cả UTAD và LPSY", unlocked: ok("utad") && ok("lpsy"), have: n("utad", "lpsy"), need: 2 },
+    { id: "patience", title: "Đọc vị pha B", detail: "Đúng ván giữa vùng đi ngang", unlocked: ok("phase-b"), have: n("phase-b"), need: 1 },
+    { id: "ontime", title: "Không để hết giờ", detail: "Quyết định cả 5 ván trong 20 giây", unlocked: results.length === ROUNDS && decided === ROUNDS, have: decided, need: ROUNDS },
   ];
 }
 

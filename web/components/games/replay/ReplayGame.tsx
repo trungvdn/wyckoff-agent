@@ -4,9 +4,11 @@
 // xin 5 kịch bản biểu đồ thật chưa chơi từ API (danh sách đã chơi, kỷ lục lưu localStorage); server chưa có ngân hàng
 // hoặc lỗi mạng thì dùng kịch bản tổng hợp đi kèm (docs/games.md). Luật: đúng +10 Hạt Mầm và chuỗi thắng +1; sai hoặc hết giờ
 // không trừ điểm, chuỗi về 0. Điểm và chuỗi chỉ cập nhật khi tua xong để HUD không lộ đáp án trong lúc tua.
-import { Play } from "lucide-react";
+import { MotionConfig, motion } from "framer-motion";
+import { Flame, Play, Sprout } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cx } from "@/components/ui/Card";
+import { fmtInt, fmtPct } from "@/lib/format";
 import { getReplayRound } from "@/lib/api";
 import { newPlayRef, reportPlay } from "@/lib/games/arcade";
 import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
@@ -44,7 +46,16 @@ const noSubscribe = () => () => {};
 const TICK_MS = 100;
 const FULL_MS = ROUND_SECONDS * 1000;
 
+/** Bọc trò chơi trong MotionConfig: người dùng chọn giảm chuyển động thì framer-motion bỏ hiệu ứng biến đổi. */
 export function ReplayGame() {
+  return (
+    <MotionConfig reducedMotion="user">
+      <ReplayPlay />
+    </MotionConfig>
+  );
+}
+
+function ReplayPlay() {
   const [phase, setPhase] = useState<Phase>("lobby");
   const [rounds, setRounds] = useState<ReplayScenario[]>([]);
   const [index, setIndex] = useState(0);
@@ -173,6 +184,11 @@ export function ReplayGame() {
     setPhase("deciding");
   };
 
+  const nextRef = useRef(next);
+  useEffect(() => {
+    nextRef.current = next;
+  });
+
   const togglePause = useCallback(() => {
     if (phase !== "deciding") return;
     guidePausedRef.current = false;
@@ -204,7 +220,7 @@ export function ReplayGame() {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [phase]);
 
-  // Phím tắt trong ván: 1, 2, 3 chọn; P tạm dừng; H hoặc ? hướng dẫn; Esc tiếp tục
+  // Phím tắt trong ván: 1, 2, 3 chọn; Enter, Space ván tiếp; P tạm dừng; H hoặc ? hướng dẫn; Esc tiếp tục
   useEffect(() => {
     if (phase === "lobby" || phase === "summary" || guideOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -213,6 +229,11 @@ export function ReplayGame() {
       if (phase === "deciding" && !paused && ACTION_KEYS[e.key]) {
         e.preventDefault();
         decide(ACTION_KEYS[e.key]);
+      } else if (phase === "result" && (e.key === "Enter" || e.key === " ")) {
+        // Nút, liên kết đang focus tự xử lý Enter, Space; chỉ bắt phím khi focus nằm ngoài chúng
+        if ((e.target as HTMLElement | null)?.closest?.("button, a, input, textarea, select")) return;
+        e.preventDefault();
+        nextRef.current();
       } else if (k === "p" || (k === "escape" && paused)) {
         e.preventDefault();
         togglePause();
@@ -247,16 +268,21 @@ export function ReplayGame() {
     <div className="flex flex-col gap-3">
       {/* Desktop (lg): biểu đồ chiếm cột trái, bảng điều khiển (trạng thái, đồng hồ, nút chọn, kết quả) ở cột phải cùng chiều cao.
           Điện thoại: xếp dọc HUD, biểu đồ, nút chọn / kết quả. */}
-      <div className="grid gap-3 lg:h-[clamp(540px,calc(100dvh-230px),780px)] lg:grid-cols-[minmax(0,1fr)_380px] lg:grid-rows-[auto_minmax(0,1fr)]">
+      <div className="grid gap-3 lg:h-[clamp(560px,calc(100dvh-200px),800px)] lg:grid-cols-[minmax(0,1fr)_minmax(330px,32%)] lg:grid-rows-[auto_minmax(0,1fr)]">
       <ReplayHud
-        className="lg:col-start-2 lg:row-start-1"
+        className="lg:col-span-2 lg:row-start-1"
         score={score} streak={streak} index={index} results={results} remainingMs={remainingMs}
         timerState={decided ? "stopped" : "running"} paused={paused} canPause={phase === "deciding"}
         onPause={togglePause} onGuide={openGuide}
       />
 
       {/* Khu vực biểu đồ: đổi ván thì dựng lại khung với hiệu ứng vào */}
-      <section key={`${index}-${scenario.id}`} aria-label="Biểu đồ của ván" className="relative animate-game-rise overflow-hidden rounded-xl lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:min-h-0 lg:flex-col border border-line bg-linear-to-b from-surface to-sunken shadow-[inset_0_1px_0_var(--color-glass-edge)]">
+      <section key={`${index}-${scenario.id}`} aria-label="Biểu đồ của ván" className={cx(
+        "relative animate-game-rise overflow-hidden rounded-xl border bg-linear-to-b from-surface to-sunken transition-[border-color,box-shadow] duration-300 lg:col-start-1 lg:row-start-2 lg:flex lg:min-h-0 lg:flex-col",
+        result
+          ? result.correct ? "border-pos shadow-[0_0_28px_-6px_var(--color-pos)]" : "border-neg shadow-[0_0_24px_-8px_var(--color-neg)]"
+          : "border-line shadow-[inset_0_1px_0_var(--color-glass-edge)]",
+      )}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-line px-3 py-2 sm:px-4">
           <div className="flex items-center gap-2 text-xs text-muted">
             {/* Mã và phiên thật chỉ hiện sau khi công bố kết quả */}
@@ -271,8 +297,10 @@ export function ReplayGame() {
           </div>
           <div className="lg:hidden"><StatusPill phase={phase} revealed={revealed} total={scenario.futureCandles.length} paused={paused} /></div>
         </div>
-        <div className="relative h-[clamp(240px,calc(100dvh-480px),620px)] px-1 pt-1 sm:h-[clamp(280px,calc(100dvh-460px),620px)] lg:h-auto lg:min-h-0 lg:flex-1">
+        <div className={cx("relative h-[clamp(240px,calc(100dvh-480px),620px)] px-1 pt-1 sm:h-[clamp(280px,calc(100dvh-460px),620px)] lg:h-auto lg:min-h-0 lg:flex-1",
+          result && !result.correct && "motion-safe:animate-game-shake")}>
           <ReplayChart scenario={scenario} revealed={revealed} decided={decided} />
+          {result && <RoundFeedback key={results.length} correct={result.correct} pct={result.scenario.priceChangePct} streak={streak} />}
           {paused && (
             <div className="absolute inset-0 z-10 grid place-items-center bg-bg/80 backdrop-blur-md">
               <div className="flex animate-game-pop flex-col items-center gap-3 px-4 text-center">
@@ -313,6 +341,57 @@ export function ReplayGame() {
           : "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán."}
       </p>
       {guide}
+    </div>
+  );
+}
+
+/** Phản hồi ngay trên biểu đồ khi công bố kết quả: viền chớp xanh và số % diễn biến 15 phiên bay lên khi đúng (kèm
+ *  nhãn chuỗi khi đúng từ 2 ván liền), viền chớp đỏ khi sai (khung biểu đồ rung nhẹ). Chỉ trang trí: kết quả đầy đủ ở
+ *  thẻ ReplayResult (aria-live). Chuỗi không nhân thưởng: mỗi ván đúng vẫn +10 Hạt Mầm. */
+function RoundFeedback({ correct, pct, streak }: { correct: boolean; pct: number; streak: number }) {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 z-[5]">
+      <div className={cx("absolute inset-0 rounded-b-xl", correct ? "motion-safe:animate-game-flash-pos" : "motion-safe:animate-game-flash-neg")} />
+      {correct && <SeedBurst />}
+      {correct && (
+        <div className="absolute top-[18%] left-1/2 flex -translate-x-1/2 flex-col items-center gap-2">
+          <span className={cx("font-mono text-[40px] leading-none font-black tabular-nums drop-shadow-[0_4px_14px_var(--color-game-shadow)] motion-safe:animate-game-float sm:text-[52px]",
+            pct > 0 ? "text-pos" : pct < 0 ? "text-neg" : "text-ref")} style={{ animationDuration: "1400ms" }}>
+            {fmtPct(pct)}
+          </span>
+          {streak >= 2 && (
+            <span className="inline-flex animate-game-pop items-center gap-1.5 rounded-full border border-medal-gold/60 bg-surface/90 px-3 py-1 text-sm font-black text-medal-gold shadow-[0_0_18px_-4px_var(--color-medal-gold)] backdrop-blur-sm">
+              <Flame className="size-4 fill-current" />Chuỗi <span className="font-mono tabular-nums">{fmtInt(streak)}x</span>
+            </span>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 12 hạt mầm bung ra từ giữa biểu đồ rồi rơi nhẹ, góc và quãng bay cố định nên không đổi giữa các lần vẽ. Giảm chuyển
+ *  động thì MotionConfig tắt hiệu ứng và hạt đứng yên, nên ẩn hẳn bằng motion-reduce. */
+const BURST = Array.from({ length: 12 }, (_, i) => {
+  const a = (i / 12) * Math.PI * 2 + 0.3;
+  const d = 90 + (i % 3) * 38;
+  return { x: Math.cos(a) * d, y: Math.sin(a) * d * 0.7 - 20, r: (i % 2 ? 1 : -1) * (40 + i * 12), delay: (i % 4) * 0.03 };
+});
+
+function SeedBurst() {
+  return (
+    <div className="absolute top-[34%] left-1/2 motion-reduce:hidden">
+      {BURST.map((p, i) => (
+        <motion.span
+          key={i}
+          className="absolute -mt-2 -ml-2 text-medal-gold drop-shadow-[0_0_6px_var(--color-medal-gold)]"
+          initial={{ x: 0, y: 0, scale: 0.3, opacity: 0, rotate: 0 }}
+          animate={{ x: p.x, y: [0, p.y, p.y + 40], scale: [0.3, 1.1, 0.8], opacity: [0, 1, 0], rotate: p.r }}
+          transition={{ duration: 1.1, delay: p.delay, ease: "easeOut", times: [0, 0.45, 1] }}
+        >
+          <Sprout className="size-4 fill-current" />
+        </motion.span>
+      ))}
     </div>
   );
 }

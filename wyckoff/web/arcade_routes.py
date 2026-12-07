@@ -7,6 +7,8 @@
 - `POST /api/games/quests/{mã}/claim`: nhận thưởng nhiệm vụ đã làm (409 khi chưa làm hoặc đã nhận).
 - `POST /api/games/store/buy`: đổi Hạt Mầm lấy vật phẩm, cần `{confirm: true}`.
 - `POST /api/games/items/magnifier/use`: dùng một kính lúp đã đổi.
+- `POST /api/games/water`: Tưới Cây Hạt Vàng, +5 Hạt Mầm một lần mỗi ngày (409 khi đã tưới).
+- `POST /api/games/soon/{trò}/remind`: bật / tắt Nhắc tôi cho trò sắp ra mắt (`{on: true|false}`), trả `reminders`.
 """
 from __future__ import annotations
 
@@ -25,6 +27,10 @@ class PlayBody(BaseModel):
     won: bool = False
     seeds: int = Field(ge=0, le=1000)
     detail: dict[str, Any] = Field(default_factory=dict)
+
+
+class RemindBody(BaseModel):
+    on: bool = True
 
 
 class BuyBody(BaseModel):
@@ -82,5 +88,16 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
     @r.post("/api/games/items/magnifier/use")
     def arcade_magnifier() -> dict[str, Any]:
         return guard(lambda: store.use_magnifier(current_user()))
+
+    @r.post("/api/games/water")
+    def arcade_water() -> dict[str, Any]:
+        return guard(lambda: store.water(current_user()))
+
+    @r.post("/api/games/soon/{game}/remind")
+    def arcade_remind(game: str, body: RemindBody) -> dict[str, Any]:
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-remind:{user}", 60, 3600, "Đổi nhắc quá nhiều lần, thử lại sau.")
+        return guard(lambda: store.remind(user, game, body.on))
 
     return r
