@@ -135,6 +135,13 @@
   --color-fin-fcf: #F59E0B;          /* đường liền dòng tiền tự do ước tính (kinh doanh + đầu tư), chung trục với cột */
   --color-fin-current-ratio: #10B981; /* đường hệ số thanh toán hiện hành (tab Sức khỏe tài chính) */
   --color-fin-quick-ratio: #38BDF8;  /* đường hệ số thanh toán nhanh (trừ hàng tồn kho) */
+  /* Donut cơ cấu chi phí (tab Kết quả kinh doanh): một dải cam đậm dần thay bốn màu rời; thuế màu xám trung tính.
+     Token --color-fin-cost-* cũ giữ cho trò chơi Thám Tử BCTC */
+  --color-fin-cost-1: #FCD08A;       /* chi phí bán hàng */
+  --color-fin-cost-2: #F59E0B;       /* chi phí quản lý doanh nghiệp */
+  --color-fin-cost-3: #D9622B;       /* chi phí tài chính */
+  --color-fin-cost-4: #64748B;       /* thuế TNDN */
+  --color-fin-flow-investing: #A9D3F2; /* tab Lưu chuyển tiền tệ: dòng tiền đầu tư, cùng tông xanh với dòng kinh doanh (nhạt hơn) */
 
   /* Dải nền theo pha trên biểu đồ (A-E, vô hiệu); vẽ với độ mờ thấp */
   --color-phase-a: #F59E0B;
@@ -476,6 +483,11 @@
     --color-fin-fcf: #D97706;
     --color-fin-current-ratio: #059669;
     --color-fin-quick-ratio: #0284C7;
+    --color-fin-cost-1: #C4800F;
+    --color-fin-cost-2: #C26A12;
+    --color-fin-cost-3: #8A3A0E;
+    --color-fin-cost-4: #64748B;
+    --color-fin-flow-investing: #3F8FCB;
 
     --color-phase-a: #D97706;
     --color-phase-b: #64748B;

@@ -6,7 +6,7 @@
 import { ArrowDownToLine, ArrowUpFromLine, ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { MamMascot } from "@/components/common/MamMascot";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { Card, CardHeader, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { fmtCompactVnd, fmtDec1, fmtDec2, fmtPct2, fmtRate, fmtTimes, fmtTy, fmtWeight } from "@/lib/format";
 import type { FinancialPart, Financials, FinancialSignal, StatementRow } from "@/lib/types";
@@ -26,13 +26,18 @@ function Kpi({ label, help, children, sub, card = false }: {
   card?: boolean;
 }) {
   return (
-    <div className={cx("flex min-w-0 flex-col gap-1.5", card ? "rounded-xl border border-line bg-surface px-4 py-4 transition-colors hover:border-line-strong" : "rounded-lg bg-sunken px-3 py-3")}>
+    <div className={cx("flex min-w-0 flex-col", card ? "gap-1 rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5 sm:py-4" : "gap-1.5 rounded-lg bg-sunken px-3 py-3")}>
       <dt className="flex items-center gap-1 text-xs font-medium text-muted">{label}<HelpTip term={label}>{help}</HelpTip></dt>
-      <dd className={cx("m-0 truncate font-mono font-semibold tabular-nums", card ? "text-xl leading-7" : "text-base")}>{children}</dd>
+      <dd className={cx("m-0 truncate font-mono font-semibold tabular-nums", card ? "text-2xl leading-8 tracking-tight" : "text-base")}>{children}</dd>
       {sub && <span className="line-clamp-2 text-xs text-muted">{sub}</span>}
     </div>
   );
 }
+
+/** Hàng thẻ biểu đồ kiểu bento: màn hẹp một cột, từ lg hai cột đều, từ xl lưới 12 cột để thẻ chính rộng hơn thẻ phụ. */
+const BENTO = "grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-12";
+/** Độ rộng thẻ trên lưới 12 cột (viết đủ tên lớp để Tailwind sinh CSS). */
+const SPAN = { 4: "xl:col-span-4", 5: "xl:col-span-5", 7: "xl:col-span-7", 8: "xl:col-span-8", 12: "lg:col-span-2 xl:col-span-12" } as const;
 
 /** Tên bài từ nhãn server soạn ("Bài 4.2 Lợi nhuận so với dòng tiền" -> "Lợi nhuận so với dòng tiền"). */
 const lessonTitle = (label: string) => label.replace(/^Bài [\d.]+\s*/, "");
@@ -40,8 +45,8 @@ const lessonTitle = (label: string) => label.replace(/^Bài [\d.]+\s*/, "");
 /** Dòng đầu thẻ biểu đồ: tiêu đề, phần phụ (công tắc) và nhãn bài học mở ngăn bên (#100 giai đoạn 2). */
 function ChartHeader({ id, children, extra }: { id: string; children: React.ReactNode; extra?: React.ReactNode }) {
   return (
-    <CardHeader>
-      <Eyebrow id={id}>{children}</Eyebrow>
+    <CardHeader className="gap-y-1.5">
+      <h2 id={id} className="m-0 min-w-0 text-sm leading-5 font-semibold text-fg">{children}</h2>
       <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1">
         {extra}
         <ChartLesson chart={id} />
@@ -99,8 +104,8 @@ function StatementTable({ title, rows, periods }: { title: string; rows: Stateme
 // ------------------------------------------------------------------ Kết quả kinh doanh
 
 const COST_COLORS: Record<string, string> = {
-  selling: "var(--color-fin-cost-selling)", admin: "var(--color-fin-cost-admin)",
-  financial: "var(--color-fin-cost-financial)", tax: "var(--color-fin-cost-tax)",
+  selling: "var(--color-fin-cost-1)", admin: "var(--color-fin-cost-2)",
+  financial: "var(--color-fin-cost-3)", tax: "var(--color-fin-cost-4)",
 };
 
 /** Kỳ cùng kỳ năm trước của một kỳ ("2026-Q3" -> "2025-Q3", "2025" -> "2024"), để tra số có sẵn trong chuỗi kỳ. */
@@ -143,8 +148,8 @@ export function IncomePanel({ d }: { d: Data }) {
       </dl>
       {/* Hàng 1, kỳ hiện tại: thác lợi nhuận và cơ cấu chi phí phóng to phần sau lợi nhuận gộp của thác.
           Hàng 2, qua các kỳ: doanh thu, lợi nhuận và biên lợi nhuận cùng trục kỳ. Màn hẹp xếp một cột theo thứ tự này. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card labelledBy="fin-income-waterfall">
+      <div className={BENTO}>
+        <Card labelledBy="fin-income-waterfall" className={SPAN[8]}>
           <ChartHeader id="fin-income-waterfall">Từ 100 đồng doanh thu còn lại bao nhiêu lợi nhuận · {inc.label ?? "—"}</ChartHeader>
           {inc.waterfall.length ? (
             <Waterfall
@@ -166,7 +171,7 @@ export function IncomePanel({ d }: { d: Data }) {
             Số trên cột là phần của 100 đồng doanh thu thuần. Cột xanh lá cộng thêm, cột đỏ trừ đi. Rê chuột hoặc chạm vào cột để xem số tỷ đồng.
           </p>
         </Card>
-        <Card labelledBy="fin-income-costs">
+        <Card labelledBy="fin-income-costs" className={SPAN[4]}>
           <ChartHeader id="fin-income-costs">Cơ cấu chi phí vận hành và thuế · {costs?.label ?? inc.label ?? "—"}</ChartHeader>
           {costs ? (
             <Donut
@@ -196,9 +201,10 @@ export function IncomePanel({ d }: { d: Data }) {
             tài chính chỉ tính phần chi, chưa trừ doanh thu tài chính.
           </p>
         </Card>
-        <Card labelledBy="fin-income-series">
+        <Card labelledBy="fin-income-series" className={SPAN[8]}>
           <ChartHeader id="fin-income-series">Doanh thu và lợi nhuận qua các kỳ</ChartHeader>
           <ComboChart
+            toggleable
             points={inc.series}
             label="Doanh thu thuần (cột, trục trái) và lợi nhuận sau thuế (đường, trục phải) theo kỳ"
             bar={{ key: "revenue", label: "Doanh thu thuần", color: "var(--color-fin-revenue)", get: (p) => p.revenue }}
@@ -217,9 +223,10 @@ export function IncomePanel({ d }: { d: Data }) {
             chúng. Biên lợi nhuận từng kỳ ở biểu đồ bên cạnh.
           </p>
         </Card>
-        <Card labelledBy="fin-income-margins">
+        <Card labelledBy="fin-income-margins" className={SPAN[4]}>
           <ChartHeader id="fin-income-margins">Diễn biến biên lợi nhuận qua các kỳ</ChartHeader>
           <LineSeries
+            toggleable
             points={inc.series}
             label="Biên lợi nhuận gộp và biên lợi nhuận ròng theo kỳ (%)"
             fmt={fmtWeight}
@@ -293,8 +300,8 @@ export function BalancePanel({ d }: { d: Data }) {
       </dl>
       {/* Hàng 1, một kỳ: cơ cấu (kéo xem kỳ khác) và tăng giảm so cùng kỳ. Hàng 2, qua các kỳ: đòn bẩy và thanh khoản ngắn
           hạn, cùng trục kỳ. Màn hẹp xếp một cột theo thứ tự này. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card labelledBy="fin-balance">
+      <div className={BENTO}>
+        <Card labelledBy="fin-balance" className={SPAN[7]}>
           <ChartHeader id="fin-balance">Cán cân: công ty có gì và lấy tiền từ đâu · {shown?.label ?? "—"}</ChartHeader>
           {shown ? (
             <>
@@ -318,7 +325,7 @@ export function BalancePanel({ d }: { d: Data }) {
             </>
           ) : <p className="m-0 text-sm text-muted">Chưa có bảng cân đối kế toán.</p>}
         </Card>
-        <Card labelledBy="fin-balance-changes">
+        <Card labelledBy="fin-balance-changes" className={SPAN[5]}>
           <ChartHeader id="fin-balance-changes">Tăng giảm so với cùng kỳ · {ch ? `${ch.label} so với ${ch.base_label}` : "—"}</ChartHeader>
           {ch ? (
             <>
@@ -342,10 +349,11 @@ export function BalancePanel({ d }: { d: Data }) {
           ) : <p className="m-0 text-sm text-muted">Chưa có số cùng kỳ năm trước để so.</p>}
         </Card>
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card labelledBy="fin-balance-series">
+      <div className={BENTO}>
+        <Card labelledBy="fin-balance-series" className={SPAN[7]}>
           <ChartHeader id="fin-balance-series">Nợ và vốn chủ qua các kỳ</ChartHeader>
           <ComboChart
+            toggleable
             points={bal.series}
             label="Nợ phải trả và vốn chủ sở hữu theo kỳ (cột, trục trái) và nợ phải trả trên vốn chủ (đường nét đứt, trục phải)"
             bar={[
@@ -368,9 +376,10 @@ export function BalancePanel({ d }: { d: Data }) {
             nợ hơn.
           </p>
         </Card>
-        <Card labelledBy="fin-balance-short">
+        <Card labelledBy="fin-balance-short" className={SPAN[5]}>
           <ChartHeader id="fin-balance-short">Khả năng trả nợ ngắn hạn qua các kỳ</ChartHeader>
           <ComboChart
+            toggleable
             points={bal.series}
             label="Tài sản ngắn hạn và nợ ngắn hạn theo kỳ (cột, trục trái) và thanh toán hiện hành (đường nét đứt, trục phải)"
             bar={[
@@ -404,7 +413,7 @@ export function BalancePanel({ d }: { d: Data }) {
 // ------------------------------------------------------------------ Lưu chuyển tiền tệ
 
 const CASH_COLORS = {
-  operating: "var(--color-fin-cf-operating)", investing: "var(--color-fin-cf-investing)", financing: "var(--color-fin-cf-financing)",
+  operating: "var(--color-fin-cf-operating)", investing: "var(--color-fin-flow-investing)", financing: "var(--color-fin-cf-financing)",
 } as const;
 
 const CONVERSION_TONE: Record<string, string> = { cash: "text-pos", partial: "text-fin-caution", low: "text-neg" };
@@ -473,8 +482,8 @@ export function CashflowPanel({ d }: { d: Data }) {
       </dl>
       {/* Hàng 1, kỳ gần nhất: tiền đầu kỳ thành cuối kỳ, và chiều ba dòng tiền 12 tháng. Hàng 2, qua các kỳ: lợi nhuận so với
           tiền thật, và ba dòng tiền. Màn hẹp xếp một cột theo thứ tự này. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card labelledBy="fin-cash-bridge">
+      <div className={BENTO}>
+        <Card labelledBy="fin-cash-bridge" className={SPAN[8]}>
           <ChartHeader id="fin-cash-bridge" extra={zoomFloor != null && (
                 <button type="button" role="switch" aria-checked={zoom} onClick={() => setZoom((z) => !z)}
                   className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded text-xs text-fg-2 hover:text-fg">
@@ -511,7 +520,7 @@ export function CashflowPanel({ d }: { d: Data }) {
             )}
           </p>
         </Card>
-        <Card labelledBy="fin-cash-pattern">
+        <Card labelledBy="fin-cash-pattern" className={SPAN[4]}>
           <ChartHeader id="fin-cash-pattern">Ba dòng tiền 12 tháng đi chiều nào</ChartHeader>
           {cf.pattern ? <CashPattern p={cf.pattern} /> : <p className="m-0 text-sm text-muted">Chưa đủ 12 tháng số dòng tiền để xếp mẫu hình.</p>}
           <p className="m-0 text-xs text-muted">
@@ -519,9 +528,10 @@ export function CashflowPanel({ d }: { d: Data }) {
             và nợ để hiểu đủ.
           </p>
         </Card>
-        <Card labelledBy="fin-cash-series">
+        <Card labelledBy="fin-cash-series" className={SPAN[5]}>
           <ChartHeader id="fin-cash-series">Lợi nhuận so với tiền thật thu về</ChartHeader>
           <ComboChart
+            toggleable
             points={cf.series}
             label="Lợi nhuận sau thuế và tiền từ kinh doanh theo kỳ (cột, trục trái) và tiền kinh doanh trên lợi nhuận 12 tháng (đường nét đứt, trục phải)"
             bar={[
@@ -543,9 +553,10 @@ export function CashflowPanel({ d }: { d: Data }) {
             Cột theo quý; đường nét đứt tính trên 12 tháng nên ít dao động hơn. Đường ở trên 1 lần là lợi nhuận đã về thành tiền.
           </p>
         </Card>
-        <Card labelledBy="fin-cash-flows">
+        <Card labelledBy="fin-cash-flows" className={SPAN[7]}>
           <ChartHeader id="fin-cash-flows">Ba dòng tiền qua các kỳ</ChartHeader>
           <ComboChart
+            toggleable
             points={cf.series}
             negColor={false}
             label="Dòng tiền kinh doanh, đầu tư, tài chính theo kỳ (tỷ đồng)"
@@ -601,19 +612,18 @@ function SignalRow({ s, open, onToggle }: { s: FinancialSignal; open: boolean; o
   return (
     <li className={cx("rounded-lg border", s.status === "flag" ? "border-event/40" : "border-line")}>
       <button type="button" onClick={onToggle} disabled={!more} aria-expanded={more ? open : undefined} aria-controls={more ? id : undefined}
-        className="flex w-full flex-col gap-1.5 rounded-lg px-3 py-2.5 text-left outline-none hover:bg-sunken/60 focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-default sm:flex-row sm:items-center sm:gap-3">
-        <span className={cx("inline-flex h-6 w-fit flex-none items-center rounded-md border px-2 text-xs font-semibold", STATUS[s.status].cls)}>
-          {STATUS[s.status].text}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-fg">{s.label}</span>
-          <span className="block text-xs text-muted">{s.rule}</span>
-        </span>
-        <span className="flex items-center gap-3">
-          <span className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-xs text-fg-2 tabular-nums">
-            {s.metrics.map((m) => <span key={m.label} className="whitespace-nowrap"><span className="font-sans text-faint">{m.label} </span>{metricText(m)}</span>)}
+        className="flex w-full flex-col gap-1 rounded-lg px-3 py-2.5 text-left outline-none hover:bg-sunken/60 focus-visible:ring-2 focus-visible:ring-line-strong disabled:cursor-default">
+        {/* Xếp dọc (thẻ nằm cột hẹp 5/12 từ xl): nhãn trạng thái và tên dấu hiệu, quy tắc, rồi số đo */}
+        <span className="flex w-full items-start gap-2.5">
+          <span className={cx("inline-flex h-6 flex-none items-center rounded-md border px-2 text-xs font-semibold", STATUS[s.status].cls)}>
+            {STATUS[s.status].text}
           </span>
-          {more && <ChevronDown aria-hidden="true" className={cx("ml-auto size-4 flex-none text-muted transition-transform", open && "rotate-180")} />}
+          <span className="min-w-0 flex-1 pt-0.5 text-sm leading-5 font-medium text-fg">{s.label}</span>
+          {more && <ChevronDown aria-hidden="true" className={cx("mt-1 size-4 flex-none text-muted transition-transform", open && "rotate-180")} />}
+        </span>
+        <span className="block text-xs text-muted">{s.rule}</span>
+        <span className="flex flex-wrap gap-x-3 gap-y-0.5 font-mono text-xs text-fg-2 tabular-nums">
+          {s.metrics.map((m) => <span key={m.label} className="whitespace-nowrap"><span className="font-sans text-faint">{m.label} </span>{metricText(m)}</span>)}
         </span>
       </button>
       {more && open && (
@@ -668,7 +678,8 @@ export function HealthPanel({ d }: { d: Data }) {
             sub="Cuối kỳ">{fmtTimes(lastRatio.quick_ratio)}</Kpi>
         </dl>
       )}
-      <Card labelledBy="fin-signals">
+      <div className={BENTO}>
+      <Card labelledBy="fin-signals" className="lg:col-span-2 xl:col-span-5">
         <ChartHeader id="fin-signals">Dấu hiệu cần đọc kỹ</ChartHeader>
         <p className="m-0 text-sm text-fg-2">
           {flagged ? `${flagged} dấu hiệu xuất hiện ở kỳ gần nhất.` : "Kỳ gần nhất không thấy dấu hiệu nào trong danh sách."}{" "}
@@ -688,10 +699,11 @@ export function HealthPanel({ d }: { d: Data }) {
             : <li className="rounded-lg border border-dashed border-line px-3 py-4 text-center text-sm text-muted">Không có dấu hiệu nào ở nhóm này.</li>}
         </ul>
       </Card>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:col-span-2 lg:grid-cols-2 xl:col-span-7 xl:grid-cols-1">
         <Card labelledBy="fin-roe">
           <ChartHeader id="fin-roe">Hiệu quả sử dụng vốn (ROE và ROA)</ChartHeader>
           <ComboChart
+            toggleable
             points={d.ratios}
             label="ROE và ROA 12 tháng theo kỳ (%)"
             barUnit="%" barTick={fmtRate}
@@ -722,6 +734,7 @@ export function HealthPanel({ d }: { d: Data }) {
           <ChartHeader id="fin-liquidity">Khả năng thanh toán qua các kỳ</ChartHeader>
           {hasLiquidity ? (
             <LineSeries
+              toggleable
               points={d.ratios}
               label="Hệ số thanh toán hiện hành và thanh toán nhanh theo kỳ (lần), mốc 1,0 lần"
               fmt={fmtTimes} tick={fmtDec1}
@@ -737,6 +750,7 @@ export function HealthPanel({ d }: { d: Data }) {
             trên mốc 1,0 lần là tài sản (không tính tồn kho với hệ số nhanh) đủ phủ nợ ngắn hạn.
           </p>
         </Card>
+      </div>
       </div>
     </div>
   );
