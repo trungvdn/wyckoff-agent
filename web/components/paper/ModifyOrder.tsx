@@ -56,10 +56,13 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
     return () => { live = false; clearTimeout(t); };
   }, [changed, priceN, qtyN, key, o.id, account]);
   const current = changed && done?.key === key ? done : null;
-  const check = current?.check ?? null;
   const checking = changed && !current;
+  // Kết quả gần nhất vẫn hiện (mờ đi) khi đang kiểm tra lại, không xóa rồi vẽ lại: số không nhảy theo từng phím gõ
+  const shown = changed ? done : null;
+  const stale = checking && !!shown;
+  const check = shown?.check ?? null;
 
-  const canSave = changed && !!check?.ok && !checking && !busy;
+  const canSave = changed && !!current?.check?.ok && !checking && !busy;
 
   async function save() {
     if (!canSave || priceN == null) return;
@@ -108,6 +111,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
   else if (delta != null && delta < 0) deltaText = <span className="font-semibold text-pos">Hoàn lại: +{unit(-delta)}</span>;
   else if (delta === 0) deltaText = <span className="text-muted">{unit(0)} (Chưa thay đổi)</span>;
   const failed = check && !check.ok ? check.checks.find((c) => c.status !== "ok") : null;
+  const alertText = error ?? shown?.error ?? (failed ? `${failed.label}: ${failed.detail}` : "");
 
   return (
     <dialog
@@ -194,11 +198,10 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
           </div>
           <div className="mt-2 flex items-center justify-between gap-4 text-[13px]">
             <span className="text-muted">{buy ? "Chênh lệch sức mua" : "Chênh lệch cổ phiếu phong tỏa"}</span>
-            <span className="text-right font-mono tabular-nums">{deltaText}</span>
+            <span className={cx("text-right font-mono tabular-nums transition-opacity duration-150", stale && "opacity-50")}>{deltaText}</span>
           </div>
-          <p role="alert" className={cx("m-0 mt-2 text-xs text-neg", error || current?.error || failed ? "" : "hidden")}>
-            {error ?? current?.error ?? (failed ? `${failed.label}: ${failed.detail}` : "")}
-          </p>
+          {/* Luôn giữ chỗ một dòng: có hay không có lỗi thì khung không đổi chiều cao */}
+          <p role="alert" className="m-0 mt-2 min-h-4 text-xs text-neg">{alertText}</p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -207,8 +210,8 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
             Đóng
           </button>
           <button type="submit" disabled={!canSave}
-            className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 bg-pos text-sm font-semibold text-on-pos shadow-lg hover:enabled:bg-pos-hover disabled:cursor-not-allowed disabled:opacity-40">
-            {(busy || checking) && <Loader2 size={16} className="animate-spin" aria-hidden />}
+            className="flex h-11 cursor-pointer items-center justify-center gap-2 rounded-lg border-0 bg-pos text-sm font-semibold text-on-pos shadow-lg transition-opacity duration-150 hover:enabled:bg-pos-hover disabled:cursor-not-allowed disabled:opacity-40">
+            {busy && <Loader2 size={16} className="animate-spin" aria-hidden />}
             Xác nhận sửa
           </button>
         </div>
