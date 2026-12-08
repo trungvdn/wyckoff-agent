@@ -16,7 +16,7 @@ def test_nhan_bai_tren_hinh_mo_ngan_ben(page: Page) -> None:
     card = page.locator("section[aria-labelledby=fin-income-waterfall]")
     card.get_by_role("button", name=re.compile(r"^Mở Bài 2\.3 ")).click()
     expect(page).to_have_url(re.compile(r"[?&]bai=2-3"))
-    drawer = page.get_by_role("dialog", name=re.compile(r"Bài 2\.3 Chi phí và lợi nhuận ròng"))
+    drawer = page.get_by_role("dialog", name=re.compile(r"Bài 2\.3 Chi phí, lợi nhuận hoạt động"))
     expect(drawer).to_be_visible()
     expect(drawer.get_by_role("link", name="Mở trang bài học →")).to_have_attribute("href", "/khoa-hoc/co-ban/2-3")
     page.go_back()                                             # Back đóng ngăn, giữ tab đang xem

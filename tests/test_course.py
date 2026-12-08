@@ -684,7 +684,7 @@ def test_hinh_co_ban_tro_toi_bai_co_that():
     assert all(t in tabs and lesson in ids for lesson, (_, t) in FUNDAMENTAL_PRACTICE_ONLY.items())
     links = store.links()
     assert set(links["charts"]) == set(charts) and links["events"] == {}
-    assert links["charts"]["fin-income-waterfall"] == {"id": "2-3", "title": "Chi phí và lợi nhuận ròng"}
+    assert links["charts"]["fin-income-waterfall"] == {"id": "2-3", "title": "Chi phí, lợi nhuận hoạt động và lợi nhuận sau thuế"}
     assert practice_target("co-ban", "2-4") == {"tab": "ket-qua-kinh-doanh", "chart": "fin-income-series"}
     assert practice_target("co-ban", "5-3") == {"tab": "tong-quan", "chart": "ov-pe"}
     assert practice_target("co-ban", "2-1") == {"tab": "ket-qua-kinh-doanh", "chart": "fin-income-series"}
