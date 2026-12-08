@@ -128,10 +128,10 @@ export function buildNav(c: NavContext): NavGroup[] {
       label: "Phân tích",
       items: [
         member && {
-          id: "stocks", label: "Phân tích cổ phiếu", short: "Phân tích", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
+          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
           status: c.stocksOpen ? "open" : "soon",
           sub: c.stocksOpen ? {
-            label: "Mục con Phân tích cổ phiếu",
+            label: "Mục con Công cụ",
             items: [
               { href: fundamentalHref(c.stockSymbol), label: "Phân tích cơ bản", active: inStocks && inFundamental },
               { href: symbolHref(c.stockSymbol), label: "Phương pháp Wyckoff", active: inStocks && !inFundamental },
@@ -150,9 +150,9 @@ export function buildNav(c: NavContext): NavGroup[] {
       items: [
         // Khóa học (/khoa-hoc*) và Hành trình đầu tư (#95) cùng một mục cha
         member && {
-          id: "learn", label: "Học", href: COURSE_HREF, icon: GraduationCap, active: inCourse || inJourney, status: "open", priority: 4,
+          id: "learn", label: "Kiến thức", href: COURSE_HREF, icon: GraduationCap, active: inCourse || inJourney, status: "open", priority: 4,
           sub: {
-            label: "Mục con Học và Hành trình",
+            label: "Mục con Kiến thức và Hành trình",
             items: [
               { href: COURSE_HREF, label: "Khóa học", active: inCourse },
               { href: JOURNEY_HREF, label: "Hành trình", active: inJourney },
