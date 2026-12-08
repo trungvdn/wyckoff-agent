@@ -254,7 +254,7 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
 
 /** Số lượng nhỏ cạnh nhãn tab. */
 function Count({ n }: { n: number }) {
-  return <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded bg-sunken px-1 font-mono text-[11px] text-muted tabular-nums"><span className="sr-only">(</span>{n}<span className="sr-only">)</span></span>;
+  return <span className="ml-1.5 inline-flex h-5 min-w-5 items-center justify-center rounded bg-sunken px-1 font-mono text-xs text-muted tabular-nums"><span className="sr-only">(</span>{n}<span className="sr-only">)</span></span>;
 }
 
 /** Tên công ty theo mã (danh sách tải một lần, dùng chung với ô tìm mã); chưa có thì null. */
@@ -719,7 +719,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                           <thead>
                             <tr className="text-left text-xs text-muted">
                               <th className={cx("sticky left-0 z-[1] bg-surface py-2 pr-3 pl-2 font-medium", scrolled && STICKY_EDGE)}>Mã</th>
-                              <th className="py-2 pr-3 text-right font-medium leading-tight">KL<span className="block text-[11px] font-normal">khả dụng</span></th>
+                              <th className="py-2 pr-3 text-right font-medium leading-tight">KL<span className="block text-xs font-normal">khả dụng</span></th>
                               <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá vốn <Term k="avgCost" /></span></th>
                               <th className="py-2 pr-3 text-right font-medium"><span className="inline-flex items-center gap-1">Giá thị trường <Term k="marketPrice" /></span></th>
                               <th className="py-2 pr-3 text-right font-medium">Lãi lỗ</th>
@@ -742,7 +742,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
                                   </span>
                                   {/* Dư nợ Margin gắn với mã (giải ngân khi lệnh mua dùng Margin khớp); bán mã này trả nợ của nó trước */}
                                   {p.margin_debt > 0 && (
-                                    <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-[10px] font-medium whitespace-nowrap text-ref">
+                                    <span className="mt-0.5 ml-2 inline-block rounded bg-ref/15 px-1.5 py-px text-xs font-medium whitespace-nowrap text-ref">
                                       Vay Margin: <span className="font-mono tabular-nums">{fmtMoney(p.margin_debt)}</span>
                                     </span>
                                   )}

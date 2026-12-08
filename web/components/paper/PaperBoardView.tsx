@@ -365,7 +365,7 @@ const BoardRow = memo(function BoardRow({ r, onSend, watched, onWatch, selected 
           className={cx("cursor-pointer font-semibold hover:underline", cls)}>
           {r.symbol}
         </button>
-        {r.held && <span className="ml-1.5 rounded bg-pos-soft px-1 py-px font-sans text-[10px] font-medium text-pos-hover">Đang giữ</span>}
+        {r.held && <span className="ml-1.5 rounded bg-pos-soft px-1 py-px font-sans text-xs font-medium text-pos-hover">Đang giữ</span>}
       </th>
       <td className={cx(CELL, "text-ceiling")}>{fmtBoardPrice(r.ceiling)}</td>
       <td className={cx(CELL, "text-floor")}>{fmtBoardPrice(r.floor)}</td>

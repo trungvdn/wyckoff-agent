@@ -90,7 +90,9 @@ async function request<T>(url: string, init?: RequestInit, { retried = false, mf
   if (!res.ok) {
     let msg = body?.detail;
     if (Array.isArray(msg)) msg = msg.map((d: { msg: string }) => d.msg).join("; ");
-    throw new ApiError(msg || `Lỗi máy chủ (${res.status})`, res.status, typeof body?.code === "string" ? body.code : undefined);
+    // Không có `detail`: lỗi phía máy chủ (5xx) hiện câu dễ hiểu, không lộ mã trạng thái; lỗi khác giữ mã để tra cứu
+    const fallback = res.status >= 500 ? "Chưa tải được dữ liệu. Thử lại sau ít phút." : `Yêu cầu không thành công (${res.status}).`;
+    throw new ApiError(msg || fallback, res.status, typeof body?.code === "string" ? body.code : undefined);
   }
   return body as T;
 }

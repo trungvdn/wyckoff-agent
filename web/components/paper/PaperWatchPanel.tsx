@@ -109,7 +109,7 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
   const th = (key: SortKey, label: string, cls: string) => (
     <th scope="col" aria-sort={sort?.key === key ? (sort.desc ? "descending" : "ascending") : "none"} className={cx("py-2 font-medium", cls)}>
       <button type="button" onClick={() => toggleSort(key)}
-        className={cx("relative inline-flex cursor-pointer items-center uppercase tracking-wide hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort?.key === key && "text-fg")}>
+        className={cx("relative inline-flex cursor-pointer items-center uppercase tracking-wide before:absolute before:-inset-x-1 before:-inset-y-2 before:content-[''] hover:text-fg focus-visible:outline-2 focus-visible:outline-pos", sort?.key === key && "text-fg")}>
         {label}
         {/* Mũi tên nằm ngoài dòng chữ để mép tiêu đề khớp mép số bên dưới */}
         <span aria-hidden="true" className={cx("absolute left-full ml-0.5 flex", sort?.key !== key && "invisible")}>
@@ -122,7 +122,7 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
     <section aria-labelledby="paper-watch-h" className="flex min-w-0 flex-col rounded-lg border border-line bg-surface">
       <div className="flex items-center justify-between gap-2 px-3 pt-3 pb-2">
         <h2 id="paper-watch-h" className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Danh mục</h2>
-        <span className="font-mono text-[11px] text-muted tabular-nums">{sorted ? `${fmtInt(sorted.length)} mã` : ""}</span>
+        <span className="font-mono text-xs text-muted tabular-nums">{sorted ? `${fmtInt(sorted.length)} mã` : ""}</span>
       </div>
       {/* Ô chọn danh mục dạng thanh sổ: mọi nhóm (kể cả Nắm giữ và danh mục tự tạo) đều thấy trong danh sách */}
       <div ref={menuRef} className="relative border-b border-line px-3 pb-3">
@@ -160,7 +160,7 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
                 : sorted.length === 0 ? <p className="m-0 px-3 py-3 text-xs text-muted">{current.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : "Chưa có mã nào."}</p>
                   : (
                     <table className="w-full border-collapse font-mono text-xs tabular-nums">
-                      <thead className="sticky top-0 z-10 bg-surface font-sans text-[10px] text-muted shadow-[0_1px_0_var(--color-line)]">
+                      <thead className="sticky top-0 z-10 bg-surface font-sans text-xs text-muted shadow-[0_1px_0_var(--color-line)]">
                         <tr>
                           {th("symbol", "Mã", "pl-3 text-left")}
                           {th("price", "Giá", "px-1 text-right")}

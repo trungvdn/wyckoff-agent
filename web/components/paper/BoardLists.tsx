@@ -248,7 +248,7 @@ export function BoardLists({ account, activeId, onSelect, onChanged, openFor = n
                             <span className="flex size-4 shrink-0 items-center justify-center">{isActive ? <Check aria-hidden="true" className="size-4" strokeWidth={2.5} /> : <Folder aria-hidden="true" className="size-4 text-faint" />}</span>
                             <span className="truncate">{l.name}</span>
                             {l.locked && <Lock aria-label="Danh mục hệ thống, không sửa được" className="size-3.5 shrink-0 text-faint" />}
-                            <span className="shrink-0 rounded-md bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted">{fmtInt(l.count)}</span>
+                            <span className="shrink-0 rounded-md bg-sunken px-1.5 py-0.5 font-mono text-xs text-muted">{fmtInt(l.count)}</span>
                           </button>
                           {!l.locked && (confirmId === l.id ? (
                             <button type="button" disabled={busy} onClick={() => remove(l.id)} className="absolute top-1/2 right-0.5 h-8 -translate-y-1/2 pointer-coarse:h-10 shrink-0 cursor-pointer rounded-md bg-neg px-2.5 text-xs font-semibold text-on-pos hover:opacity-90 disabled:opacity-50">Xóa?</button>

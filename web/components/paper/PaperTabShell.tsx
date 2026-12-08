@@ -17,6 +17,7 @@ import { getPaper, getPaperAssets, getPaperBoard, getPaperHistory, getPaperOrder
 import { isPaperPage, PAPER_ASSETS_HREF, PAPER_BOARD_HREF, PAPER_HISTORY_HREF, PAPER_HREF, PAPER_ORDERS_HREF, PAPER_PRICE_PARAM, PAPER_RULE_PARAM, PAPER_SYMBOL_PARAM } from "@/lib/market";
 import { cachedPaperTab, PAPER_ASSETS_DEFAULT_PERIOD, PAPER_BOARD_DEFAULT_GROUP, type PaperTab, type PaperTabData } from "@/lib/paperTabCache";
 import type { PaperSide } from "@/lib/types";
+import { LoadError } from "./LoadError";
 import { PaperBoardView } from "./PaperBoardView";
 import { PaperAssetsView } from "./PaperAssetsView";
 import { usePaperAccount } from "./PaperAccount";
@@ -115,6 +116,7 @@ function TabSkeleton() {
 function LazyTab<T extends PaperTab>({ tab, account, embedded = false }: { tab: T; account: string | null; embedded?: boolean }) {
   const [state, setState] = useState<{ data: PaperTabData[T] | null; fresh: boolean }>(() => ({ data: cachedPaperTab(tab, account), fresh: false }));
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);   // tăng khi bấm Thử lại: chạy lại việc tải
   useEffect(() => {
     let alive = true;
     const load: Promise<unknown> = tab === "board" ? getPaperBoard(cachedPaperTab("board", account)?.group ?? PAPER_BOARD_DEFAULT_GROUP, account)
@@ -125,10 +127,12 @@ function LazyTab<T extends PaperTab>({ tab, account, embedded = false }: { tab: 
     load.then((d) => { if (alive) setState({ data: d as PaperTabData[T], fresh: true }); })
       .catch((err: unknown) => { if (alive) setError(err instanceof Error ? err.message : "Không tải được dữ liệu."); });
     return () => { alive = false; };
-  }, [tab, account]);
+  }, [tab, account, attempt]);
   const { data, fresh } = state;
   if (!data) {
-    return error ? <p role="alert" className="m-0 text-sm text-neg">{error}</p> : <TabSkeleton />;
+    return error
+      ? <LoadError message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
+      : <TabSkeleton />;
   }
   if (tab === "overview") {
     // Tổng quan không dựng lại khi số mới về (giữ biểu đồ): nhận số mới qua `latest`

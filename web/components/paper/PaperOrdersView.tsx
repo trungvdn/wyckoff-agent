@@ -118,10 +118,11 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
         {orders.length > 0 && (
           <Toolbar>
             <Segmented label="Lọc theo trạng thái" value={status} onChange={setStatus} options={[
-              { id: "all", label: "Tất cả", count: counts.all, tone: "text-fg" },
-              { id: "open", label: "Chờ khớp", count: counts.open, tone: "text-ref" },
-              { id: "matched", label: "Đã khớp", count: counts.matched, tone: "text-pos" },
-              { id: "closed", label: "Hủy, hết hạn", count: counts.closed, tone: "text-muted" },
+              // Số lệnh từng nhóm đã có ở bốn thẻ phía trên: chip chỉ để lọc, không lặp lại số
+              { id: "all", label: "Tất cả", tone: "text-fg" },
+              { id: "open", label: "Chờ khớp", tone: "text-ref" },
+              { id: "matched", label: "Đã khớp", tone: "text-pos" },
+              { id: "closed", label: "Hủy, hết hạn", tone: "text-muted" },
             ]} />
             <Segmented label="Lọc theo chiều lệnh" value={side} onChange={setSide} options={[
               { id: "all", label: "Mua và bán" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
