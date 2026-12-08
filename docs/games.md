@@ -8,7 +8,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
 
-## Mười một trò chơi
+## Mười hai trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
@@ -20,11 +20,12 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 9 | Vòng Quay Khủng Hoảng | Market Cycle Survivor: giám đốc quỹ 1 tỷ đồng qua 8 quý của một chu kỳ kinh tế hư cấu, phân bổ 4 lớp tài sản theo bản tin vĩ mô, [mục dưới](#vòng-quay-khủng-hoảng) | Đang mở, `/tro-choi/vong-quay-khung-hoang` |
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: đọc P/E, P/B, tăng trưởng lợi nhuận, ROE so với ngành của doanh nghiệp hư cấu, chốt Rẻ / Hợp lý / Đắt trong 60 giây, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
+| 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | 5 bản tin vĩ mô khẩn, chọn 1 trong 3 nhóm ngành hưởng lợi mạnh nhất trong 45 giây, xem chuỗi truyền dẫn, điểm Combo Streak, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
 
-Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
+Menu Trò chơi có mục con: Tất cả trò chơi, Đấu trí bảng điện, Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Dự Đoán Phiên Mai, Vòng Quay Khủng Hoảng, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô (`web/components/layout/navItems.ts`). Tiêu đề trang ở `PageTitle.tsx`: trang `/giai-dau*` là "Đấu trí bảng điện".
 
 ## Bắt Nhịp Sóng Wyckoff
 
@@ -455,6 +456,28 @@ Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game 
 | `web/components/games/governor/GovernorBriefing.tsx`, `GovernorHud.tsx`, `EventCard.tsx`, `MacroGauges.tsx`, `PolicyButtons.tsx`, `ImpactPanel.tsx`, `GovernorDebrief.tsx` | Briefing, thanh trạng thái, thẻ biến cố, bàn điều hành, 3 nút, bảng tác động, tổng kết |
 | `web/app/tro-choi/thong-doc/page.tsx` | Trang |
 
+## Tín Hiệu Vĩ Mô
+
+Sóng Ngành Nào Lên? Kế hoạch duyệt ngày 08/12/2026 (người dùng gọi thưởng là "Hạt Vàng"; dùng Hạt Mầm của ví chung). Trang `/tro-choi/tin-hieu-vi-mo`, chạy hết ở trình duyệt, không gọi mạng khi chơi.
+
+**Luật** (`web/lib/games/macroSignal.ts`): 5 vòng, 45 giây mỗi vòng. Mỗi vòng là một "Bản tin vĩ mô khẩn" kèm 3–4 chỉ số có mũi tên tăng, giảm; người chơi chọn 1 trong 3 nhóm ngành hưởng lợi trực tiếp và mạnh nhất (`[1]` `[2]` `[3]`, `P` tạm dừng, `Enter` sang vòng sau). Hết giờ tính là sai. Câu đúng được 100 điểm nhân hệ số Combo Streak (×1, ×1,5, ×2, ×2,5, ×3 theo số câu đúng liên tiếp) cộng 2 điểm mỗi giây còn lại; sai mất chuỗi. Hạt Mầm: +7 mỗi câu đúng, đúng đủ 5/5 thêm +10 và danh hiệu "Nhà Chiến Lược Vĩ Mô" (tối đa 45). Danh hiệu khác: 3–4 câu đúng "Nhà Phân Tích Vĩ Mô", ít hơn "Người Đọc Tin Tập Sự". Thứ tự 3 nhóm ngành trộn mỗi ván. Kỷ lục điểm ở `mamola.signal.best`, bản tin đã gặp ở `mamola.signal.seen` (ưu tiên bản tin chưa gặp).
+
+**Bản tin** (`web/lib/games/macroSignalCases.ts`): 8 bản tin minh họa (NHNN hạ lãi suất → Bất động sản; USD/VND tăng → Xuất khẩu & Dệt may; CPI vượt trần → Tiêu dùng thiết yếu; PMI Mỹ, EU vượt 50 → Cảng biển & Logistics; nới hạn mức tín dụng → Ngân hàng; giá dầu Brent tăng → Dầu khí; lãi suất tiết kiệm thấp, nâng hạng → Chứng khoán; đầu tư công tăng → Xây dựng & Vật liệu). Mỗi bản tin có chuỗi truyền dẫn 4 mắt xích, nhãn kiến thức, một dòng bài học và lý do hai nhóm còn lại chưa phải đáp án. Số liệu minh họa, không phải số của một kỳ công bố; không có mã cổ phiếu, không khuyến nghị mua bán.
+
+**Giao diện** (`web/components/games/signal/`), màu chủ đề `--color-game-signal`: Briefing (3 bước chơi, bảng hệ số Combo, luật Hạt Mầm, kỷ lục); Arena gồm thanh trạng thái (điểm, Combo Streak, ví, đồng hồ, 5 ô vòng), bản tin bên trái (khoảng 60%), 3 nút ngành bên phải (điện thoại: thanh 3 nút dính đáy); sau khi chốt, nút đáp án và nút đã chọn có nhãn chữ (không chỉ màu), khung chuỗi truyền dẫn hiện từng mắt xích bên dưới. Debriefing: danh hiệu, điểm, Hạt Mầm, câu đúng, Combo dài nhất, nhật ký 5 bản tin, nút chơi ván mới, về Sảnh.
+
+Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game = "signal"`, `PLAY_MAX` 45, `DAILY_PLAYS` 10); điểm của bảng xếp hạng là điểm của ván.
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `web/lib/games/macroSignalCases.ts` | 8 bản tin, danh mục nhóm ngành `SECTORS`, kiểu `SignalCase`, `Indicator` |
+| `web/lib/games/macroSignal.ts` | Luật, `resolveRound`, hệ số Combo, Hạt Mầm, danh hiệu, chọn bộ, kỷ lục, định dạng chỉ số |
+| `web/components/games/signal/SignalGame.tsx` | Điều phối: briefing, vòng, đồng hồ, tạm dừng, phím tắt, gửi kết quả lên ví |
+| `web/components/games/signal/SignalBriefing.tsx`, `SignalHud.tsx`, `BulletinCard.tsx`, `SectorChoices.tsx`, `TransmissionChain.tsx`, `SignalDebrief.tsx` | Briefing, thanh trạng thái, bản tin, 3 nút ngành, chuỗi truyền dẫn, tổng kết |
+| `web/app/tro-choi/tin-hieu-vi-mo/page.tsx` | Trang |
+
 ## Sảnh Gieo Hạt
 
 Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
@@ -464,7 +487,7 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 - Sổ `game_seeds` (chỉ thêm dòng) là nguồn duy nhất. **Số dư** = tổng mọi dòng; **tổng tích lũy** = tổng các dòng dương (đổi quà không làm tụt cấp). Người chơi mới nhận **50 Hạt Mầm** một lần (`ref = 'welcome'`) ở lần đầu đọc ví.
 - **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 100 Mầm Xanh Tập Sự, 300 Cây Non Vững Vàng, 700 Thợ Săn Sóng Wyckoff, 1.500 Cổ Thụ Phố Wall (Composite Man).
 - **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
-- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
 - Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
 
 ### Bố cục
