@@ -35,7 +35,13 @@ export function ValuationScale({ tilt, verdict, idle, compact = false }: {
     : tilt < 0 ? "Cân nghiêng về đĩa Giá trị: rẻ" : tilt > 0 ? "Cân nghiêng về đĩa Thị giá: đắt" : "Cân thăng bằng: hợp lý";
 
   return (
-    <svg viewBox={`0 0 ${W} 170`} role="img" aria-label={label} className={cx("mx-auto block h-auto w-full", compact ? "max-w-[220px]" : "max-w-[340px]")}>
+    <svg viewBox={`0 0 ${W} 170`} role="img" aria-label={label} className={cx("mx-auto block h-auto w-full", compact ? "max-w-[240px]" : "max-w-[340px]")}>
+      {/* Quầng sáng sau trục: vàng khi chưa chốt, theo màu kết luận khi nghiêng thử hoặc đã chốt */}
+      <circle
+        cx={PIVOT.x} cy={PIVOT.y + 24} r={70} aria-hidden
+        className={cx("transition-[fill,opacity] duration-500", tone ? tone.fill : "fill-medal-gold")}
+        style={{ filter: "blur(26px)", opacity: tone ? 0.3 : 0.14 }}
+      />
       {/* Chân và cột */}
       <path d="M120 162 Q160 146 200 162 Z" className="fill-raised stroke-line-strong" strokeWidth={1.5} />
       <rect x={156} y={PIVOT.y} width={8} height={112} rx={3} className="fill-line-strong" />

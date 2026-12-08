@@ -3,19 +3,22 @@
 // Thanh trạng thái của Cân Định Giá (#103), cùng kiểu HUD Thám Tử Báo Cáo Tài Chính: tên trò, Doanh nghiệp N/5, số dư Ví
 // Hạt Mầm chung (kho `useSeedWallet`) kèm Hạt Mầm của lượt này, đồng hồ vòng 60 giây (đỏ ở 10 giây cuối, xám khi tạm dừng
 // hoặc đã chốt), nút tạm dừng và tiến độ 5 doanh nghiệp.
-import { Check, Pause, Play, Scale, Sprout, Wallet, X } from "lucide-react";
+import { Check, Flame, Pause, Play, Scale, Sprout, Wallet, X } from "lucide-react";
+import { motion } from "framer-motion";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import { ROUNDS, WARN_SECONDS, type CaseResult } from "@/lib/games/valuation";
 
-export function ValuationHud({ walletBalance, score, index, results, remainingMs, totalMs, timerState, paused, canPause, onPause }: {
+export function ValuationHud({ walletBalance, score, index, results, streak, remainingMs, totalMs, timerState, paused, canPause, onPause }: {
   /** Số dư ví chung (null khi chưa tải) */
   walletBalance: number | null;
   /** Hạt Mầm của lượt này, chưa vào ví tới khi xong lượt */
   score: number;
   index: number;
   results: CaseResult[];
+  /** Số câu đúng liên tiếp (Combo) */
+  streak: number;
   remainingMs: number;
   totalMs: number;
   timerState: "running" | "stopped";
@@ -40,7 +43,7 @@ export function ValuationHud({ walletBalance, score, index, results, remainingMs
           </div>
         </div>
 
-        <div className="order-3 grid w-full grid-cols-3 gap-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0">
+        <div className="order-3 grid w-full grid-cols-2 gap-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0">
           <div className="flex items-center gap-1.5 sm:gap-2" title="Ví Hạt Mầm chung của Sảnh Gieo Hạt">
             <span className="grid size-7 shrink-0 place-items-center rounded-full bg-medal-gold/15 text-medal-gold sm:size-8"><Wallet className="size-4" aria-hidden /></span>
             <div className="min-w-0 leading-tight">
@@ -49,6 +52,7 @@ export function ValuationHud({ walletBalance, score, index, results, remainingMs
             </div>
           </div>
           <RunScore score={score} />
+          <Combo streak={streak} />
           <TimerRing remainingMs={remainingMs} totalMs={totalMs} state={paused ? "paused" : timerState} />
         </div>
 
@@ -66,6 +70,22 @@ export function ValuationHud({ walletBalance, score, index, results, remainingMs
       </div>
       <Track index={index} results={results} />
     </section>
+  );
+}
+
+function Combo({ streak }: { streak: number }) {
+  const hot = streak >= 2;
+  return (
+    <div className="flex items-center gap-1.5 sm:gap-2" title="Số doanh nghiệp đúng liên tiếp">
+      <span className={cx("grid size-7 shrink-0 place-items-center rounded-full sm:size-8", hot ? "bg-verdict-rich/15 text-verdict-rich" : "bg-raised text-faint")}>
+        <Flame className="size-4" aria-hidden />
+      </span>
+      <div className="leading-tight">
+        <motion.p key={streak} initial={{ scale: 1.35 }} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 420, damping: 16 }}
+          className={cx("m-0 origin-left font-mono text-lg font-bold tabular-nums", hot ? "text-verdict-rich" : "text-fg")}>x{streak}</motion.p>
+        <p className="m-0 text-xs whitespace-nowrap text-muted">Combo</p>
+      </div>
+    </div>
   );
 }
 

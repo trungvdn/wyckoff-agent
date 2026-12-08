@@ -36,15 +36,16 @@ function KpiCard({ k, c }: { k: MetricKey; c: ValuationCase }) {
         <span className="font-semibold text-fg">{info.label}</span> • {info.hint}
       </p>
       <div className="flex items-baseline justify-between gap-2">
-        <span className={cx("font-mono text-[21px] leading-none font-bold tabular-nums", tone.text)}>{info.fmt(m.value)}</span>
+        <span className={cx("font-mono text-2xl leading-none font-bold tabular-nums", tone.text)}>{info.fmt(m.value)}</span>
         <span className="text-xs whitespace-nowrap text-muted">Ngành: <b className="font-mono font-semibold text-fg-2 tabular-nums">{info.fmt(m.industry)}</b></span>
       </div>
-      <div className="relative h-3" role="img" aria-label={`${info.label} ${info.fmt(m.value)}, trung bình ngành ${info.fmt(m.industry)}: ${badge}`}>
+      <div className="relative mb-2.5 h-3" role="img" aria-label={`${info.label} ${info.fmt(m.value)}, trung bình ngành ${info.fmt(m.industry)}: ${badge}`}>
         <span aria-hidden className="absolute inset-x-0 top-1/2 flex h-1.5 -translate-y-1/2 overflow-hidden rounded-full">
           <span className={cx("h-full w-1/2", lowGood ? "bg-verdict-cheap/25" : "bg-verdict-rich/25")} />
           <span className={cx("h-full w-1/2", lowGood ? "bg-verdict-rich/25" : "bg-verdict-cheap/25")} />
         </span>
         <span aria-hidden className="absolute top-0 left-1/2 h-3 w-0.5 -translate-x-1/2 rounded-full bg-fg-2" />
+        <span aria-hidden className="absolute top-3.5 left-1/2 -translate-x-1/2 text-[10px] leading-none text-faint">Ngành</span>
         <span
           aria-hidden
           className={cx("absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-surface transition-[left] duration-500", tone.dot)}

@@ -16,6 +16,7 @@ import {
 import { CASE_SECONDS, type ValuationCase, type Verdict } from "@/lib/games/valuationCases";
 import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
 import { CompanyCard } from "./CompanyCard";
+import { LiveScale } from "./LiveScale";
 import { ValuationHud } from "./ValuationHud";
 import { ValuationLobby } from "./ValuationLobby";
 import { ValuationSummary } from "./ValuationSummary";
@@ -134,6 +135,19 @@ export function ValuationGame() {
     return () => document.removeEventListener("visibilitychange", onVisibility);
   }, [phase]);
 
+  // Enter sang câu tiếp theo khi đã chốt (nút Câu tiếp theo đang focus thì để nút tự xử lý, tránh nhảy hai câu)
+  useEffect(() => {
+    if (phase !== "result") return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" || e.repeat || e.altKey || e.ctrlKey || e.metaKey) return;
+      if ((e.target as HTMLElement | null)?.closest("button, a")) return;
+      e.preventDefault();
+      next();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, next]);
+
   // Phím tắt: 1–3 chốt, P tạm dừng (Esc tiếp tục)
   useEffect(() => {
     if (phase !== "deciding") return;
@@ -169,16 +183,19 @@ export function ValuationGame() {
   // Đã chốt: cân xoay về đáp án đúng (kể cả khi chọn sai hay hết giờ); đang chọn: nghiêng thử theo nút đang rê chuột
   const lean = result ? c.correctVerdict : preview;
   const seconds = Math.ceil(remainingMs / 1000);
+  // Combo: số câu đúng liên tiếp tính tới câu vừa chốt
+  let streak = 0;
+  for (let i = results.length - 1; i >= 0 && results[i].correct; i -= 1) streak += 1;
   return (
     <div className={cx("flex flex-col gap-3", phase === "deciding" && "pb-20 lg:pb-0")}>
       <ValuationHud
-        walletBalance={wallet?.balance ?? null} score={score} index={index} results={results} remainingMs={remainingMs} totalMs={TOTAL_MS}
+        walletBalance={wallet?.balance ?? null} score={score} index={index} results={results} streak={streak} remainingMs={remainingMs} totalMs={TOTAL_MS}
         timerState={phase === "deciding" ? "running" : "stopped"} paused={paused} canPause={phase === "deciding"} onPause={togglePause}
       />
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-4">
-        <div key={`${index}-${c.id}`} className="relative lg:col-span-7">
-          <CompanyCard c={c} lean={lean} answered={!!result} idle={phase === "deciding" && !preview && !paused} hidden={paused} />
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[58fr_42fr] lg:gap-4">
+        <div key={`${index}-${c.id}`} className="relative">
+          <CompanyCard c={c} hidden={paused} />
           {paused && (
             <div className="absolute inset-0 z-20 grid place-items-center rounded-xl bg-bg/70 backdrop-blur-sm">
               <div className="flex animate-game-pop flex-col items-center gap-3 px-4 text-center">
@@ -192,7 +209,8 @@ export function ValuationGame() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-5">
+        <div className="flex flex-col gap-3">
+          <LiveScale lean={lean} locked={!!result} idle={phase === "deciding" && !preview && !paused} />
           {result ? (
             <VerdictPanel key={c.id} result={result} isLast={index + 1 >= ROUNDS} onNext={next} />
           ) : (
