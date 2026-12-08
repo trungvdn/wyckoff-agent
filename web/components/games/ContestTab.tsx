@@ -18,7 +18,7 @@ import { CONTESTS_HREF, LEAGUES_HREF, LEAGUE_NEW_HREF, contestHref, leagueHref }
 import type { ContestOverviewItem, LeagueItem, LeaguesOverview } from "@/lib/types";
 
 const ROW = "flex items-center gap-3 rounded-xl bg-surface px-4 py-3.5 transition-colors";
-const BTN = "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-lg border border-line bg-raised px-3.5 text-[13px] font-semibold text-fg transition-colors hover:border-pos-dim hover:text-pos focus-visible:outline-2 focus-visible:outline-pos";
+const BTN = "inline-flex h-8 shrink-0 cursor-pointer items-center rounded-lg border border-pos/50 bg-pos/10 px-3.5 text-[13px] font-bold text-pos transition-colors hover:bg-pos/20 focus-visible:outline-2 focus-visible:outline-pos";
 
 type Load<T> = { data: T | null; error: string | null };
 
@@ -39,7 +39,7 @@ export function ContestTab() {
   return (
     <div className="mx-auto flex w-full max-w-[560px] flex-col gap-8">
       <section aria-labelledby="contest-private" className="flex flex-col gap-3">
-        <h2 id="contest-private" className="m-0 text-xl font-bold text-fg sm:text-2xl">Giải nhóm</h2>
+        <h2 id="contest-private" className="m-0 flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-fg before:h-6 before:w-1 before:rounded-full before:bg-pos before:content-[''] sm:text-3xl">Giải nhóm</h2>
         {leagues.error ? <Notice text={leagues.error} /> : !leagues.data ? <Skeleton className="h-[84px] rounded-xl" /> : mine.length === 0 ? (
           <p className="m-0 flex items-center gap-2 rounded-xl border border-dashed border-line px-4 py-4 text-sm text-muted">
             <Users className="size-4 shrink-0" aria-hidden />Bạn chưa ở giải nhóm nào. Tạo giải rồi gửi mã mời cho bạn bè, hoặc nhập mã mời nhận được.
@@ -49,18 +49,18 @@ export function ContestTab() {
         )}
         <div className="grid gap-3 rounded-xl bg-surface p-3 sm:grid-cols-2">
           <div className="flex items-center justify-between gap-3 rounded-lg bg-raised px-4 py-3">
-            <span className="text-sm font-semibold text-fg">Bạn có mã mời?</span>
+            <span className="text-base font-bold text-fg">Bạn có mã mời?</span>
             <Link href={LEAGUES_HREF} className={BTN}>Vào</Link>
           </div>
           <div className="flex items-center justify-between gap-3 rounded-lg bg-raised px-4 py-3">
-            <span className="text-sm font-semibold text-fg">Muốn tạo giải?</span>
+            <span className="text-base font-bold text-fg">Muốn tạo giải?</span>
             {canCreate ? <Link href={LEAGUE_NEW_HREF} className={BTN}>Tạo</Link> : <span className="text-xs text-muted">Đã đủ giải</span>}
           </div>
         </div>
       </section>
 
       <section aria-labelledby="contest-public" className="flex flex-col gap-3">
-        <h2 id="contest-public" className="m-0 text-xl font-bold text-fg sm:text-2xl">Giải công khai</h2>
+        <h2 id="contest-public" className="m-0 flex items-center gap-2.5 text-2xl font-extrabold tracking-tight text-fg before:h-6 before:w-1 before:rounded-full before:bg-pos before:content-[''] sm:text-3xl">Giải công khai</h2>
         {contests.error ? <Notice text={contests.error} /> : !contests.data ? <Skeleton className="h-[160px] rounded-xl" /> : (
           <ul className="m-0 flex list-none flex-col gap-3 p-0">
             {contests.data.slice(0, 4).map((c) => (
@@ -72,7 +72,7 @@ export function ContestTab() {
           </ul>
         )}
       </section>
-      <p className="m-0 text-xs text-muted">Giải đấu dùng tài khoản Đầu tư giả lập riêng của từng giải (tiền ảo), không dùng Hạt Mầm.</p>
+      <p className="m-0 text-[13px] text-fg-2">Giải đấu dùng tài khoản Đầu tư giả lập riêng của từng giải (tiền ảo), không dùng Hạt Mầm.</p>
     </div>
   );
 }
@@ -94,8 +94,8 @@ function LeagueRow({ lg }: { lg: LeagueItem }) {
   return (
     <li className={ROW}>
       <Link href={leagueHref(lg.code)} className="min-w-0 flex-1 focus-visible:outline-2 focus-visible:outline-pos">
-        <span className="block truncate text-[15px] font-semibold text-fg">{lg.name}</span>
-        <span className="block truncate text-xs text-muted">{fmtInt(lg.members)} thành viên · {progressText(lg)}</span>
+        <span className="block truncate text-base font-bold text-fg">{lg.name}</span>
+        <span className="block truncate text-[13px] text-fg-2 tabular-nums">{fmtInt(lg.members)} thành viên · {progressText(lg)}</span>
       </Link>
       {lg.invite_code ? (
         <button type="button" onClick={() => void copy()} aria-label={`Chép mã mời giải ${lg.name}`} className={cx(BTN, copied && "text-pos")}>
@@ -110,10 +110,10 @@ function PublicRow({ href, icon, title, sub }: { href: string; icon: React.React
   return (
     <li>
       <Link href={href} className={cx(ROW, "hover:bg-raised focus-visible:outline-2 focus-visible:outline-pos")}>
-        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-sunken text-event">{icon}</span>
+        <span className="grid size-10 shrink-0 place-items-center rounded-full bg-medal-gold/15 text-medal-gold-fg ring-1 ring-medal-gold/30">{icon}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[15px] font-semibold text-fg">{title}</span>
-          <span className="block truncate text-xs text-muted">{sub}</span>
+          <span className="block truncate text-base font-bold text-fg">{title}</span>
+          <span className="block truncate text-[13px] text-fg-2 tabular-nums">{sub}</span>
         </span>
         <ChevronRight className="size-4 shrink-0 text-fg-2" aria-hidden />
       </Link>
