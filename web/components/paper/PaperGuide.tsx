@@ -8,14 +8,14 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import {
-  ArrowLeftRight, CandlestickChart, ChevronRight, CircleHelp, GraduationCap, PlayCircle, Receipt, Rocket, Trophy, Wallet, X,
+  ArrowLeftRight, CandlestickChart, ChevronRight, CircleHelp, Gamepad2, GraduationCap, PlayCircle, Receipt, Rocket, Wallet, X,
   type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { getContests, getPaper } from "@/lib/api";
 import { fmtInt, fmtMoney, fmtRate } from "@/lib/format";
-import { CONTESTS_HREF, COURSE_HREF } from "@/lib/market";
+import { COURSE_HREF, GAMES_HREF } from "@/lib/market";
 import { GuideVideoDialog } from "./GuideVideo";
 
 const SEEN_KEY = "has_seen_onboarding_guide";
@@ -108,9 +108,9 @@ function buildSections(n: GuideNumbers | null): Section[] {
     ),
     steps: [
       { title: "Chọn mã ở Bảng giá", body: "Tab Bảng giá có giá các mã theo nhóm VN30, HOSE, HNX, UPCOM. Bấm một dòng để đưa mã đó sang form đặt lệnh." },
-      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh: chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh rồi xác nhận trong hộp tóm tắt." },
+      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh (mở bằng menu Đầu tư giả lập trên thanh menu): chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh rồi xác nhận trong hộp tóm tắt." },
       { title: "Theo dõi lệnh", body: "Tab Sổ lệnh liệt kê lệnh đang chờ, đã khớp, đã hủy. Lệnh LO đang chờ có nút Sửa và Hủy." },
-      { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt." },
+      { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt. Sổ lệnh và Lịch sử tải được CSV để mở bằng Excel." },
       { title: "Làm lại từ đầu", body: `Nút Đặt lại vốn xóa lệnh và danh mục của tài khoản Tập luyện, cấp lại ${capital} tiền ảo.` },
     ],
   },
@@ -126,8 +126,8 @@ function buildSections(n: GuideNumbers | null): Section[] {
         body: "Giá tham chiếu (vàng) là đóng cửa phiên trước. Trần, sàn tính từ tham chiếu theo biên độ của từng sàn và hiện ngay trên form đặt lệnh; giá đặt phải nằm trong khoảng này.",
       },
       {
-        title: "Tab Bước giá",
-        body: "Cạnh tab Đặt lệnh: 3 mức giá mua, bán tốt nhất kèm khối lượng, giá thấp, cao, trung bình trong ngày và lệnh khớp theo thời gian hoặc theo mức giá. Ngoài giờ giao dịch hiện ảnh chụp cuối phiên gần nhất.",
+        title: "Bước giá",
+        body: "Khung Mua / Bán bên phải luôn có 3 mức giá mua, bán tốt nhất kèm khối lượng, cùng Thấp, TB, Cao trong ngày. Bấm một mức giá để điền vào ô Giá. Tab Khớp lệnh liệt kê lệnh khớp theo thời gian hoặc theo mức giá; ngoài giờ giao dịch hiện ảnh chụp cuối phiên. Chưa có dữ liệu Bước giá thì khung này không hiện, form đặt lệnh vẫn dùng bình thường.",
       },
       { title: "Tra thuật ngữ", body: "Dấu (?) cạnh Loại lệnh, Sức mua, Khả dụng, Chờ về, Phong tỏa... giải thích nghĩa của từng ô. Rê chuột hoặc bấm để xem." },
     ],
@@ -171,7 +171,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Giá vốn và lãi lỗ", body: "Giá vốn bình quân đã gồm phí mua. Lãi lỗ tạm tính theo giá đóng cửa gần nhất." },
       {
         title: "Quy tắc bán",
-        body: "Gắn quy tắc Chốt lãi, Chốt lỗ cho từng mã. Quy tắc đạt thì danh mục hiện nhãn; hệ thống không tự bán, bạn tự đặt lệnh Bán.",
+        body: "Gắn quy tắc Chốt lãi, Chốt lỗ cho từng mã đang giữ ở tab Quy tắc bán (hoặc khi đặt lệnh Bán, hoặc ngay sau lệnh Mua khớp). Quy tắc đạt thì danh mục hiện nhãn; hệ thống không tự bán, bạn tự đặt lệnh Bán.",
       },
       {
         title: "Margin",
@@ -202,50 +202,48 @@ function buildSections(n: GuideNumbers | null): Section[] {
     ],
   },
   {
-    id: "khoa-hoc",
-    label: "Khóa học",
+    id: "kien-thuc",
+    label: "Kiến thức",
     icon: GraduationCap,
-    intro: "Thực hành đi cùng kiến thức: các khóa học ngắn giúp bạn hiểu vì sao đặt lệnh, không chỉ cách đặt lệnh.",
+    intro: "Mục Kiến thức trên thanh menu gồm Khóa học và Hành trình đầu tư. Thực hành đi cùng kiến thức: bài học ngắn giúp bạn hiểu vì sao đặt lệnh, không chỉ cách đặt lệnh.",
     steps: [
-      { title: "Nhập môn", body: "Bài học ngắn cho người mới: cổ phiếu, sàn giao dịch, lệnh, T+2 và những lỗi thường gặp." },
-      { title: "Phân tích cơ bản doanh nghiệp", body: "Đọc chỉ số doanh nghiệp như EPS, P/E để hiểu mã mình đang giao dịch." },
-      { title: "Phương pháp Wyckoff", body: "Đọc hành vi giá và khối lượng qua các giai đoạn tích lũy, phân phối, kèm bài tập đánh dấu sự kiện trên biểu đồ thật." },
+      { title: "Nhập môn chứng khoán", body: "Bài học ngắn cho người mới: cổ phiếu, sàn giao dịch, lệnh, T+2 và những lỗi thường gặp." },
+      { title: "Phân tích cơ bản doanh nghiệp", body: "Đọc chỉ số doanh nghiệp như EPS, P/E và báo cáo tài chính; tab Thực hành chấm câu hỏi trên số liệu thật của mã ví dụ." },
+      { title: "Phương pháp Wyckoff", body: "Đọc hành vi giá và khối lượng qua các giai đoạn tích lũy, phân phối, kèm bài tập đánh dấu các sự kiện như SC, Spring, SOS trên biểu đồ thật." },
       { title: "Quiz sau mỗi bài", body: "Làm quiz để kiểm tra lại kiến thức; tiến độ học được lưu theo tài khoản." },
+      { title: "Hành trình đầu tư", body: "5 chặng nhiệm vụ dựa trên việc học bài, làm quiz, theo dõi mã và đặt lệnh giả lập. Điểm XP và Ngọc chỉ để xem, không đổi ra gói hay tiền." },
     ],
     link: { href: COURSE_HREF, label: "Mở Khóa học" },
   },
   {
-    id: "giai-dau",
-    label: "Giải đấu",
-    icon: Trophy,
-    intro: "Mỗi tháng một giải: mọi người giao dịch giả lập cùng thời gian, cùng vốn, xếp hạng theo lợi nhuận. Thưởng hiện tại là gói dịch vụ, thể lệ chính thức ở trang Giải đấu.",
+    id: "sanh-gieo-hat",
+    label: "Sảnh gieo hạt",
+    icon: Gamepad2,
+    intro: "Mục Thử thách trên thanh menu mở Sảnh Gieo Hạt: nơi chơi trò chơi chứng khoán, đọc mẫu hình Wyckoff và tích Hạt Mầm. Trò chơi chỉ để luyện đọc thị trường, không phải khuyến nghị mua bán.",
     steps: [
+      { title: "Bốn tab", body: "Sảnh chơi (hồ sơ, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà." },
       {
-        title: "Lịch giải",
-        body: `Giải chạy từ phiên giao dịch đầu tới phiên cuối của tháng. Đăng ký mở 7 ngày trước phiên đầu; vào muộn được tới hết phiên thứ ${fmtInt(n?.contest?.lateJoin)}, ROI vẫn tính so với vốn ban đầu.`,
+        title: "Hạt Mầm",
+        body: "Ví Hạt Mầm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt được cộng khi chơi, làm nhiệm vụ và chốt phiếu dự đoán. Cấp bậc tính theo tổng tích lũy, từ Hạt Giống Mới Gieo tới Cổ Thụ Phố Wall; đổi quà không làm tụt cấp.",
       },
       {
-        title: "Tham gia",
-        body: "Vào trang Giải đấu, tạo biệt danh (và nhân vật cho lễ trao giải), đồng ý thể lệ rồi bấm Tham gia. Phiên chơi thử cần đăng ký tài khoản trước.",
+        title: "Nhiệm vụ hằng ngày",
+        body: "Mỗi ngày có 3 nhiệm vụ: chốt phiếu Dự Đoán Phiên Mai (+10 hạt), hoàn thành một lượt Bắt Nhịp Sóng (+15), phá một vụ án Thám Tử (+15). Làm xong bấm Nhận thưởng, mỗi nhiệm vụ một lần mỗi ngày.",
       },
       {
-        title: "Tài khoản giải",
-        body: `Mỗi giải có tài khoản ảo riêng ${fmtMoney(n?.contest?.capital)}, cấp một lần, không nạp thêm, không đặt lại vốn, không dùng Margin. Đặt lệnh ở Đầu tư giả lập: đổi ô chọn tài khoản từ Tập luyện sang tên giải. Phí, thuế, ${t} giống tài khoản Tập luyện.`,
+        title: "Bảng Vàng tuần",
+        body: "Top 5 Hạt Mầm nhận từ thứ Hai. Quà khởi nghiệp và hạt đã đổi quà không tính vào bảng.",
       },
       {
-        title: "Xếp hạng",
-        body: `ROI = (tổng tài sản theo giá đóng cửa − vốn) / vốn, cập nhật sau mỗi phiên. Bằng ROI thì mức sụt giảm lớn nhất thấp hơn đứng trên, rồi tới người vào giải trước. Bảng chỉ hiện biệt danh, ROI, số phiên có lệnh, không hiện mã, lệnh hay tài sản.${n?.contest?.freeze ? ` ${fmtInt(n.contest.freeze)} phiên cuối bảng đóng băng tới lễ trao giải.` : ""}`,
+        title: "Đổi quà",
+        body: "Đổi Hạt Mầm lấy Gói 5 Kính Lúp Thám Tử (15 hạt) hoặc Huy Hiệu Nhà Tạo Lập (120 hạt, một lần). Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền.",
       },
       {
-        title: "Điều kiện nhận giải",
-        body: `Cần ít nhất ${fmtInt(n?.contest?.minActive)} phiên có lệnh khớp, email đã xác minh, một người một tài khoản. Admin xem lại lịch sử lệnh của người thắng trước khi trao; chưa đủ điều kiện vẫn có hạng nhưng giải chuyển cho người kế tiếp.`,
-      },
-      {
-        title: "Rời giải, lễ trao giải, chia sẻ",
-        body: "Rời giải thì dữ liệu được giữ, vào lại dùng đúng tài khoản cũ. Hết giải có lễ trao giải 3D và thẻ chia sẻ kết quả (chỉ hiện ROI và hạng, không có mã hay số tiền).",
+        title: "Thi đấu",
+        body: `Đấu trí bảng điện là giải đấu tháng ở trang Giải đấu, thi đấu bằng tài khoản giải ${fmtMoney(n?.contest?.capital)} riêng, không dùng Hạt Mầm; đổi sang tài khoản giải ở ô chọn tài khoản trên Đầu tư giả lập. Đăng ký mở 7 ngày trước phiên đầu, xếp hạng theo ROI sau mỗi phiên. Cần ít nhất ${fmtInt(n?.contest?.minActive)} phiên có lệnh khớp để nhận giải.`,
       },
     ],
-    link: { href: CONTESTS_HREF, label: "Mở Giải đấu" },
+    link: { href: GAMES_HREF, label: "Mở Sảnh Gieo Hạt" },
   },
   ];
 }
