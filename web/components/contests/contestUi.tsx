@@ -22,8 +22,14 @@ export const ghostLink = cx(linkBtn, "border border-line-strong text-fg hover:bo
  *  thưởng có dấu tích. */
 export function StatusPill({ status, label }: { status: ContestStatus; label: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap", STATUS_PILL[status])}>
-      {status === "running" && <span className="size-1.5 rounded-full bg-pos motion-safe:animate-pulse" aria-hidden="true" />}
+    <span className={cx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium whitespace-nowrap", STATUS_PILL[status],
+      status === "running" && "shadow-[0_0_16px_-4px_var(--color-pos)]")}>
+      {status === "running" && (
+        <span className="relative flex size-2" aria-hidden="true">
+          <span className="absolute inline-flex size-full rounded-full bg-pos opacity-70 motion-safe:animate-ping" />
+          <span className="relative inline-flex size-2 rounded-full bg-pos" />
+        </span>
+      )}
       {status === "awarded" && <CheckCircle2 className="size-3.5" strokeWidth={2} aria-hidden="true" />}
       {label}
     </span>
@@ -101,6 +107,23 @@ function PrizeCell({ prize }: { prize: ContestRowPrize | null | undefined }) {
   );
 }
 
+/** Viền sáng ngọc lục bảo của dòng của mình: kẻ trên, dưới ở mọi ô (bóng trong, không đổi bề rộng cột), thêm mép phải ở ô cuối */
+const ME_EDGE = "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent),inset_0_-1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent)]";
+const ME_EDGE_END = "shadow-[inset_0_1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent),inset_0_-1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent),inset_-1px_0_0_color-mix(in_srgb,var(--color-pos)_55%,transparent)]";
+
+/** Pill tiến độ phiên có lệnh X/N: nền lấp đầy theo tỷ lệ, đủ thì viền xanh */
+function SessionPill({ done, required }: { done: number; required: number }) {
+  const pct = Math.min(100, (done / Math.max(1, required)) * 100);
+  const ok = done >= required;
+  return (
+    <span className={cx("relative inline-flex h-6 min-w-12 items-center justify-center overflow-hidden rounded-full border px-2 font-mono text-xs tabular-nums",
+      ok ? "border-pos/50 text-pos" : "border-line-strong text-fg-2")}>
+      <span className={cx("absolute inset-y-0 left-0", ok ? "bg-pos/20" : "bg-fg/10")} style={{ width: `${pct}%` }} aria-hidden="true" />
+      <span className="relative">{fmtInt(done)}/{fmtInt(required)}</span>
+    </span>
+  );
+}
+
 /** Một dòng bảng xếp hạng. `maxAbs`: |ROI| lớn nhất của bảng, vẽ thanh mờ sau số ROI theo tỷ lệ; `withPrize`: thêm cột
  *  Giải thưởng (trang chi tiết); `required`: số phiên có lệnh tối thiểu, có thì cột phiên hiện dạng tiến độ X/N. */
 export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardLine; me?: boolean; maxAbs?: number; withPrize?: boolean; required?: number }) {
@@ -108,9 +131,10 @@ export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardL
   return (
     // Dòng của mình: nền xanh mờ, vạch trái nổi bật (bóng trong ở ô đầu, không chiếm bề rộng nên số hạng vẫn thẳng cột
     // với tiêu đề), chữ đậm, nhãn "Bạn"
-    <tr className={cx("border-t border-line", me && "bg-pos/10 font-semibold")} aria-current={me ? "true" : undefined}>
-      <td className={cx("py-2 pr-3 pl-2 font-mono tabular-nums", me && "shadow-[inset_4px_0_0_var(--color-pos)]")}>{fmtInt(row.rank)}</td>
-      <td className={cx("py-2 pr-3 break-all", me ? "font-semibold" : "font-medium")}>
+    <tr className={cx("border-t border-line transition-colors", me ? "relative bg-pos/10 font-semibold" : "hover:bg-game-elev-2")} aria-current={me ? "true" : undefined}>
+      <td className={cx("py-2.5 pr-3 pl-2 font-mono tabular-nums",
+        me && "shadow-[inset_3px_0_0_var(--color-pos),inset_0_1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent),inset_0_-1px_0_color-mix(in_srgb,var(--color-pos)_55%,transparent)]")}>{fmtInt(row.rank)}</td>
+      <td className={cx("py-2.5 pr-3 break-all", me ? cx("font-semibold", ME_EDGE) : "font-medium")}>
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           {row.nickname}
           {me && <span className="rounded-full bg-pos px-1.5 py-px text-[11px] leading-4 font-semibold text-on-pos">Bạn</span>}
@@ -121,7 +145,7 @@ export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardL
           </span>
         )}
       </td>
-      <td className="py-2 pr-3 text-right">
+      <td className={cx("py-2.5 pr-3 text-right", me && ME_EDGE)}>
         <span className="relative inline-flex w-full justify-end">
           {bar > 0 && <span className={cx("absolute inset-y-[-2px] right-0 rounded-sm", row.roi_pct > 0 ? "bg-pos/15" : "bg-neg/15")}
             style={{ width: `${bar}%` }} aria-hidden="true" />}
@@ -129,11 +153,11 @@ export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardL
           <span className={cx("relative pl-1 font-mono tabular-nums", roiTone(row.roi_pct))}>{fmtPct2(row.roi_pct)}</span>
         </span>
       </td>
-      <td className={cx("py-2 text-right", withPrize && "pr-8")}>
+      <td className={cx("py-2.5 text-right", withPrize ? "pr-8" : "pr-2", me && (withPrize ? ME_EDGE : ME_EDGE_END))}>
         {required != null ? (
           // Dạng tiến độ X/N đứng trước nhãn; ô nhãn giữ chỗ (ẩn khi đã đủ) nên số các dòng vẫn thẳng cột. Điện thoại: nhãn dưới số
           <span className="inline-flex items-center justify-end gap-1.5 max-sm:flex-col max-sm:items-end max-sm:gap-0.5">
-            <span className="font-mono tabular-nums">{fmtInt(row.active_sessions)}/{fmtInt(required)}</span>
+            <SessionPill done={row.active_sessions} required={required} />
             <span aria-hidden={row.eligible_sessions || undefined}
               className={cx("rounded-md bg-event-soft px-1.5 py-0.5 text-[11px] whitespace-nowrap text-event", row.eligible_sessions && "invisible max-sm:hidden")}>Chưa đủ ĐK</span>
           </span>
@@ -145,7 +169,7 @@ export function BoardRow({ row, me, maxAbs, withPrize, required }: { row: BoardL
           </span>
         )}
       </td>
-      {withPrize && <td className="py-2"><PrizeCell prize={row.prize} /></td>}
+      {withPrize && <td className={cx("py-2.5 pr-2", me && ME_EDGE_END)}><PrizeCell prize={row.prize} /></td>}
     </tr>
   );
 }
@@ -162,7 +186,7 @@ export function BoardHead({ withPrize }: { withPrize?: boolean }) {
           <th className="py-2 pr-3 pl-2 font-medium">Hạng</th>
           <th className="py-2 pr-3 font-medium">Biệt danh</th>
           <th className="py-2 pr-3 text-right font-medium">ROI</th>
-          <th className={cx("py-2 text-right font-medium", withPrize && "pr-8")}><span className="sm:hidden">Phiên</span><span className="max-sm:hidden">Phiên có lệnh</span></th>
+          <th className={cx("py-2 text-right font-medium", withPrize ? "pr-8" : "pr-2")}><span className="sm:hidden">Phiên</span><span className="max-sm:hidden">Phiên có lệnh</span></th>
           {withPrize && <th className="py-2 font-medium">Giải thưởng</th>}
         </tr>
       </thead>
