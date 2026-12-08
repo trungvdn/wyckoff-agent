@@ -34,7 +34,7 @@ type Refs = {
   markers: ISeriesMarkersPluginApi<Time>; color: (n: string) => string;
 };
 
-function DuelChartImpl({ bars, cur, mine, foe, entry }: {
+function DuelChartImpl({ bars, cur, mine, foe, entry, lead }: {
   bars: DuelBar[];
   /** Nến cuối đang hiện (0-based) */
   cur: number;
@@ -43,9 +43,12 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
   foe: DuelFill[];
   /** Giá vốn vị thế đang giữ của người chơi, nghìn đồng */
   entry: number | null;
+  /** Số nến đọc trước: vạch "Bắt đầu đấu" nằm sau nến thứ `lead` */
+  lead: number;
 }) {
   const theme = useTheme();
   const boxRef = useRef<HTMLDivElement>(null);
+  const startRef = useRef<HTMLDivElement>(null);
   const refs = useRef<Refs | null>(null);
   const shown = useRef(-1);
   const entryLine = useRef<IPriceLine | null>(null);
@@ -93,7 +96,18 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
     pricePane.setStretchFactor(0.78);
     volumePane.setStretchFactor(0.22);
     const markers = createSeriesMarkers(candles, []);
-    const fit = () => chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
+    const place = () => {
+      // Khung cố định -0,5..len-0,5 nên ranh giới sau nến `lead` nằm ở lead/len bề rộng vùng vẽ
+      const el = startRef.current;
+      const w = chart.timeScale().width();
+      if (!el || w <= 0) return;
+      el.style.display = "block";
+      el.style.left = `${(lead / bars.length) * w}px`;
+    };
+    const fit = () => {
+      chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: bars.length - 0.5 });
+      place();
+    };
     const resize = new ResizeObserver(() => {
       chart.applyOptions({ width: box.clientWidth, height: box.clientHeight });
       fit();
@@ -115,7 +129,7 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
     };
     // sync chỉ đọc ref
      
-  }, [bars, theme]);
+  }, [bars, theme, lead]);
 
   /** Mũi tên lệnh và đường giá vốn theo trạng thái mới nhất. */
   function sync() {
@@ -127,7 +141,7 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
       const buy = x.side === "BUY";
       items.push({
         time: timeOf(x.i), position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown",
-        color: r.color("game-accent"), size: 0.6, text: buy ? "Đối thủ mua" : "Đối thủ bán",
+        color: r.color("game-duel"), size: 0.7, text: buy ? "ĐT B" : "ĐT S",
       });
     }
     for (const x of m) {
@@ -135,7 +149,7 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
       items.push({
         time: timeOf(x.i), position: buy ? "belowBar" : "aboveBar", shape: buy ? "arrowUp" : "arrowDown",
         color: buy ? r.color("pos") : r.color("neg"), size: 1.4,
-        text: `${buy ? "MUA" : x.side === "SETTLE" ? "TẤT TOÁN" : "BÁN"} @ ${fmtBoardPrice(x.price)}`,
+        text: `${buy ? "B" : x.side === "SETTLE" ? "TT" : "S"} ${fmtBoardPrice(x.price)}`,
       });
     }
     items.sort((a, b) => (a.time as number) - (b.time as number));
@@ -172,12 +186,20 @@ function DuelChartImpl({ bars, cur, mine, foe, entry }: {
   }, [cur, mine, foe, entry, bars]);
 
   return (
-    <div
-      ref={boxRef}
-      role="img"
-      aria-label={`Biểu đồ ${cur + 1} nến ngày và khối lượng, giá đóng cửa gần nhất ${fmtBoardPrice(bars[cur]?.c)}`}
-      className="h-full w-full"
-    />
+    <div className="relative h-full w-full">
+      <div
+        ref={boxRef}
+        role="img"
+        aria-label={`Biểu đồ ${cur + 1} nến ngày và khối lượng, giá đóng cửa gần nhất ${fmtBoardPrice(bars[cur]?.c)}`}
+        className="h-full w-full"
+      />
+      {/* Ranh giới Nến 20: vạch dọc phát sáng, vị trí do biểu đồ tính (cố định vì khung luôn đủ 80 nến) */}
+      <div ref={startRef} aria-hidden className="pointer-events-none absolute top-0 bottom-6 z-[1] hidden w-px -translate-x-1/2 bg-game-duel shadow-[0_0_10px_var(--color-game-duel)]">
+        <span className="absolute bottom-1 left-1.5 rounded-sm border border-game-duel/50 bg-bg/85 px-1.5 py-0.5 font-mono text-[10px] font-bold tracking-wide whitespace-nowrap text-game-duel">
+          NẾN {lead} · BẮT ĐẦU ĐẤU
+        </span>
+      </div>
+    </div>
   );
 }
 

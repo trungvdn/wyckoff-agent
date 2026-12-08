@@ -54,6 +54,7 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
   const played = record.win + record.draw + record.lose;
   const radios = useRef<(HTMLButtonElement | null)[]>([]);
   const info = BOTS[bot];
+  const InfoIcon = BOT_ICON[bot];
 
   // Nhóm nút chọn: mũi tên đổi đối thủ và chuyển focus (radiogroup chuẩn)
   const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -66,73 +67,83 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
   };
 
   return (
-    <section aria-labelledby="duel-title" className="relative mx-auto w-full max-w-[960px] animate-game-rise overflow-hidden rounded-2xl border border-line bg-surface">
-      <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full bg-game-accent/10 blur-3xl" />
-      <div className="relative grid gap-5 p-4 sm:p-7 md:grid-cols-[1.1fr_1fr] md:gap-8">
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <span className="w-fit rounded-full border border-game-accent/40 bg-game-accent/10 px-2.5 py-0.5 text-xs font-semibold text-game-accent">Đấu 1v1 · mã ẩn danh</span>
-            <h1 id="duel-title" className="m-0 text-[26px] leading-tight font-bold tracking-tight text-fg sm:text-[32px]">Đấu Trường Nến Mù</h1>
-            <p className="m-0 text-[15px] leading-relaxed text-fg-2">Cùng biểu đồ, cùng số vốn, không biết mã. Phản xạ và kỷ luật quyết định ai thắng.</p>
-          </div>
-
-          <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0" aria-label="Thông số trận">
-            <Fact icon={Coins} label="Vốn mỗi bên" value={rules ? fmtMoney(rules.capitalVnd) : "—"} />
-            <Fact icon={Clock3} label="Thời lượng" value={rules ? `${rules.runBars} giây` : "—"} sub={rules ? `${rules.leadBars} nến đọc trước, ${rules.runBars} nến chạy` : undefined} />
-            <Fact icon={Repeat} label="Lượt lệnh" value={rules ? `${rules.maxBuys} Mua · ${rules.maxSells} Bán` : "—"} />
+    <section aria-labelledby="duel-title" className="relative mx-auto flex w-full max-w-[1040px] animate-game-rise flex-col gap-4">
+      {/* Banner trận: huy hiệu luật lấy từ server */}
+      <header className="game-card-hi relative overflow-hidden rounded-2xl border border-transparent p-4 sm:p-6">
+        <div aria-hidden className="pointer-events-none absolute -top-28 -right-16 size-72 rounded-full bg-game-duel/15 blur-3xl" />
+        <div className="relative flex flex-col gap-3">
+          <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-game-duel/40 bg-game-duel/10 px-2.5 py-0.5 font-mono text-xs font-semibold tracking-wider text-game-duel">
+            <Swords className="size-3.5" aria-hidden />ĐẤU 1V1 · MÃ ẨN DANH
+          </span>
+          <h1 id="duel-title" className="m-0 text-[28px] leading-tight font-black tracking-tight text-fg sm:text-[36px]">Đấu Trường Nến Mù</h1>
+          <p className="m-0 max-w-xl text-[15px] leading-relaxed text-fg-2">Cùng biểu đồ, cùng số vốn, không biết mã. Phản xạ và kỷ luật quyết định ai thắng.</p>
+          <ul className="m-0 flex list-none flex-wrap gap-2 p-0" aria-label="Thông số trận">
+            <Badge icon={Coins} text={rules ? `Vốn ${fmtMoney(rules.capitalVnd)}` : "Vốn —"} />
+            <Badge icon={Clock3} text={rules ? `${rules.runBars} giây` : "— giây"} />
+            <Badge icon={Repeat} text={rules ? `Tối đa ${rules.maxBuys} Mua – ${rules.maxSells} Bán` : "— lượt lệnh"} />
           </ul>
+        </div>
+      </header>
 
-          <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border border-line bg-sunken/70 px-3 py-2.5 text-[13px] leading-relaxed">
-            <dt className="text-muted">Hạt Mầm</dt>
-            <dd className="m-0 text-fg-2">
-              Thắng <b className="font-mono text-medal-gold tabular-nums">+{SEEDS.win}</b> · Hòa <b className="font-mono text-fg tabular-nums">+{SEEDS.draw}</b> · Thua <b className="font-mono text-fg tabular-nums">+{SEEDS.lose}</b>
-            </dd>
-            <dt className="text-muted">Hòa khi</dt>
-            <dd className="m-0 text-fg-2">{drawText()}</dd>
-            <dt className="text-muted">Phí, thuế</dt>
-            <dd className="m-0 text-fg-2">
-              Phí {rules ? fmtWeight(rules.feePct) : "—"} mỗi chiều, thuế bán {rules ? fmtWeight(rules.sellTaxPct) : "—"}, như Đầu tư giả lập. Mua bán liên tục sẽ bị phí ăn mòn.
-            </dd>
-          </dl>
+      {/* Cách chơi: ba thẻ bước */}
+      <ol className="m-0 grid list-none grid-cols-1 gap-2 p-0 sm:grid-cols-3" aria-label="Cách chơi">
+        {stepsOf(rules).map((s, i) => (
+          <li key={s} className="game-card flex gap-2.5 rounded-xl border border-transparent p-3 text-[13px] leading-relaxed text-fg-2">
+            <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-game-duel/15 font-mono text-sm font-black text-game-duel">{i + 1}</span>
+            {s}
+          </li>
+        ))}
+      </ol>
 
-          <div className="flex flex-col gap-2">
-            <h2 id="duel-bots" className="m-0 text-sm font-semibold text-fg">Chọn đối thủ</h2>
-            <div role="radiogroup" aria-labelledby="duel-bots" className="flex flex-col gap-2" onKeyDown={onKey}>
-              {BOT_ORDER.map((id, k) => {
-                const b = BOTS[id];
-                const on = id === bot;
-                const Icon = BOT_ICON[id];
-                return (
-                  <button
-                    key={id} ref={(el) => { radios.current[k] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
-                    onClick={() => onBot(id)} aria-label={`${b.name}, độ khó ${b.level}, cắt lỗ ${b.stop}, chốt lời ${b.take}`}
-                    className={cx(
-                      "flex w-full cursor-pointer items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-[border-color,background-color,transform] duration-150",
-                      "hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-game-accent",
-                      on ? "border-game-accent bg-game-accent/10" : "border-line bg-raised hover:border-game-accent/50",
-                    )}
-                  >
-                    <span className={cx("grid size-9 shrink-0 place-items-center rounded-lg", on ? "bg-game-accent text-bg" : "bg-sunken text-game-accent")}>
-                      <Icon className="size-4.5" aria-hidden />
+      <div className="grid gap-4 lg:grid-cols-[1.45fr_1fr]">
+        <div className="flex flex-col gap-3">
+          <h2 id="duel-bots" className="m-0 text-sm font-bold tracking-wide text-fg uppercase">Chọn đối thủ</h2>
+          <div role="radiogroup" aria-labelledby="duel-bots" className="grid gap-3 sm:grid-cols-3" onKeyDown={onKey}>
+            {BOT_ORDER.map((id, k) => {
+              const b = BOTS[id];
+              const on = id === bot;
+              const Icon = BOT_ICON[id];
+              const t = TIER[b.stars];
+              return (
+                <button
+                  key={id} ref={(el) => { radios.current[k] = el; }} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1}
+                  onClick={() => onBot(id)} aria-label={`${b.name}, độ khó ${b.level}, cắt lỗ ${b.stop}, chốt lời ${b.take}`}
+                  className={cx(
+                    "game-card relative flex cursor-pointer flex-col items-center gap-2 overflow-hidden rounded-xl border border-transparent p-3.5 text-center transition-[transform,box-shadow] duration-200",
+                    "hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-game-duel",
+                    on && cx("-translate-y-0.5 ring-2", t.ring),
+                  )}
+                >
+                  <span aria-hidden className={cx("pointer-events-none absolute -top-10 left-1/2 size-28 -translate-x-1/2 rounded-full blur-2xl transition-opacity", t.glow, on ? "opacity-100" : "opacity-30")} />
+                  <span className={cx("relative grid size-14 place-items-center rounded-2xl border", t.badge)}><Icon className="size-7" aria-hidden /></span>
+                  <span className="relative text-[15px] font-black text-fg">{b.name}</span>
+                  <span className={cx("relative rounded-full border px-2 py-px text-[11px] leading-4 font-semibold", LEVEL_TONE[b.stars])}>{b.level}</span>
+                  <span className="relative inline-flex items-center gap-0.5 text-medal-gold" aria-hidden>
+                    {[1, 2, 3].map((n) => <Star key={n} className={cx("size-3.5", n <= b.stars ? "fill-current" : "opacity-25")} />)}
+                  </span>
+                  <span className="relative flex w-full flex-col gap-1" aria-hidden>
+                    <span className="flex justify-between text-[11px] text-muted"><span>Sức mạnh</span><span className="tabular-nums">{b.stars}/3</span></span>
+                    <span className="flex gap-1">
+                      {[1, 2, 3].map((n) => <span key={n} className={cx("h-1.5 flex-1 rounded-full", n <= b.stars ? t.bar : "bg-sunken")} />)}
                     </span>
-                    <span className="flex min-w-0 flex-1 flex-col gap-1">
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="text-sm font-bold text-fg">{b.name}</span>
-                        <span className={cx("rounded-full border px-1.5 py-px text-[11px] leading-4 font-semibold", LEVEL_TONE[b.stars])}>{b.level}</span>
-                      </span>
-                      <span className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-fg-2">
-                        <span><span className="text-muted">Cắt lỗ:</span> {b.stop}</span>
-                        <span><span className="text-muted">Chốt lời:</span> {b.take}</span>
-                      </span>
-                    </span>
-                    <span className="inline-flex shrink-0 items-center gap-0.5 text-medal-gold" aria-hidden>
-                      {[1, 2, 3].map((n) => <Star key={n} className={cx("size-3.5", n <= b.stars ? "fill-current" : "opacity-25")} />)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
+                  </span>
+                  <span className="relative text-xs leading-snug text-fg-2">{b.style}</span>
+                </button>
+              );
+            })}
           </div>
+
+          <dl className="game-card m-0 grid grid-cols-[5.5rem_1fr] gap-px overflow-hidden rounded-xl border border-transparent text-[13px]">
+            <dt className="col-span-2 flex items-center gap-2 bg-raised px-3 py-2 text-xs font-semibold tracking-wide text-muted uppercase">
+              <InfoIcon className="size-3.5 text-game-duel" aria-hidden />Quy tắc của {info.name}
+            </dt>
+            {([["Vào lệnh", info.entry], ["Cắt lỗ", info.stop], ["Chốt lời", info.take]] as const).map(([k, v]) => (
+              <div key={k} className="contents">
+                <dt className="bg-sunken px-3 py-2 text-muted">{k}</dt>
+                <dd className="m-0 bg-raised px-3 py-2 text-fg">{v}</dd>
+              </div>
+            ))}
+          </dl>
 
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center gap-3">
@@ -149,47 +160,29 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
           </div>
         </div>
 
-        <div className="flex flex-col gap-4">
-          <div>
-            <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Cách chơi</h2>
-            <ol className="m-0 flex list-none flex-col gap-2 p-0">
-              {stepsOf(rules).map((s, i) => (
-                <li key={s} className="flex gap-2.5 text-[13px] leading-relaxed text-fg-2">
-                  <span className="grid size-6 shrink-0 place-items-center rounded-full bg-raised font-mono text-xs font-bold text-game-accent">{i + 1}</span>
-                  {s}
-                </li>
-              ))}
-            </ol>
-          </div>
-
-          <div>
-            <h2 className="m-0 mb-1 text-sm font-semibold text-fg">Quy tắc của {info.name}</h2>
-            <p className="m-0 mb-2 text-[13px] text-fg-2">{info.style}</p>
-            <dl className="m-0 grid grid-cols-[5.5rem_1fr] gap-px overflow-hidden rounded-lg border border-line bg-line text-[13px]">
-              {([["Vào lệnh", info.entry], ["Cắt lỗ", info.stop], ["Chốt lời", info.take]] as const).map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="bg-sunken px-2.5 py-2 text-muted">{k}</dt>
-                  <dd className="m-0 bg-raised px-2.5 py-2 text-fg">{v}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
-
-          <div>
-            <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Thành tích của bạn</h2>
-            <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
-              <RecordStat icon={Trophy} label="Thắng" value={fmtInt(record.win)} tone="text-pos" />
-              <RecordStat icon={Swords} label="Hòa · Thua" value={`${fmtInt(record.draw)} · ${fmtInt(record.lose)}`} />
-              <RecordStat icon={Crown} label="Lợi nhuận cao nhất" value={record.bestPct == null ? "—" : fmtPct2(record.bestPct)} tone="text-medal-gold" />
-            </ul>
-            {played === 0 && <p className="m-0 mt-1.5 text-xs text-muted">Chưa có trận nào trên trình duyệt này.</p>}
-          </div>
-
+        <div className="flex flex-col gap-3">
+          <h2 className="m-0 text-sm font-bold tracking-wide text-fg uppercase">Thưởng và thành tích</h2>
+          <dl className="game-card m-0 grid grid-cols-3 gap-2 rounded-xl border border-transparent p-3 text-center">
+            {([["Thắng", SEEDS.win, "text-medal-gold"], ["Hòa", SEEDS.draw, "text-fg"], ["Thua", SEEDS.lose, "text-fg-2"]] as const).map(([k, v, tone]) => (
+              <div key={k} className="flex flex-col gap-0.5">
+                <dd className={cx("m-0 font-mono text-xl font-black tabular-nums", tone)}>+{v}</dd>
+                <dt className="flex items-center justify-center gap-1 text-xs text-muted"><Sprout className="size-3 text-medal-gold" aria-hidden />{k}</dt>
+              </div>
+            ))}
+            <p className="col-span-3 m-0 border-t border-line pt-2 text-xs leading-relaxed text-muted">
+              {drawText()}. Phí {rules ? fmtWeight(rules.feePct) : "—"} mỗi chiều, thuế bán {rules ? fmtWeight(rules.sellTaxPct) : "—"}: mua bán liên tục bị phí ăn mòn.
+            </p>
+          </dl>
+          <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
+            <RecordStat icon={Trophy} label="Thắng" value={fmtInt(record.win)} tone="text-pos" />
+            <RecordStat icon={Swords} label="Hòa · Thua" value={`${fmtInt(record.draw)} · ${fmtInt(record.lose)}`} />
+            <RecordStat icon={Crown} label="Lợi nhuận cao nhất" value={record.bestPct == null ? "—" : fmtPct2(record.bestPct)} tone="text-medal-gold" />
+          </ul>
+          {played === 0 && <p className="m-0 -mt-1 text-xs text-muted">Chưa có trận nào trên trình duyệt này.</p>}
           <JoinRoomCard league={league} />
-
           <p className="m-0 text-xs leading-relaxed text-muted">
-            Biểu đồ thật trong quá khứ (giá đã điều chỉnh) hoặc mô phỏng, để luyện phản xạ; không phải khuyến nghị mua bán. Hạt Mầm
-            chỉ lưu trên trình duyệt này.
+            Biểu đồ thật trong quá khứ (giá đã điều chỉnh) hoặc mô phỏng, để luyện phản xạ; không phải khuyến nghị mua bán.
+            Hạt Mầm cộng vào ví chung ở Sảnh Gieo Hạt.
           </p>
         </div>
       </div>
@@ -197,19 +190,24 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
   );
 }
 
-function Fact({ icon: Icon, label, value, sub }: { icon: typeof Clock3; label: string; value: string; sub?: string }) {
+/** Màu theo cấp sao: dễ xanh, vừa hổ phách, khó đỏ */
+const TIER: Record<1 | 2 | 3, { ring: string; glow: string; badge: string; bar: string }> = {
+  1: { ring: "ring-pos", glow: "bg-pos/30", badge: "border-pos/40 bg-pos/10 text-pos", bar: "bg-pos" },
+  2: { ring: "ring-ref", glow: "bg-ref/30", badge: "border-ref/40 bg-ref/10 text-ref", bar: "bg-ref" },
+  3: { ring: "ring-neg", glow: "bg-neg/30", badge: "border-neg/40 bg-neg/10 text-neg", bar: "bg-neg" },
+};
+
+function Badge({ icon: Icon, text }: { icon: typeof Clock3; text: string }) {
   return (
-    <li className="flex min-w-0 flex-col gap-1 rounded-lg border border-line bg-raised px-2.5 py-2">
-      <span className="flex items-center gap-1.5 text-xs text-muted"><Icon className="size-3.5 shrink-0 text-game-accent" aria-hidden />{label}</span>
-      <span className="text-[13px] font-bold text-fg tabular-nums sm:text-base">{value}</span>
-      {sub && <span className="text-[11px] leading-tight text-muted">{sub}</span>}
+    <li className="inline-flex items-center gap-1.5 rounded-full border border-line bg-raised px-3 py-1.5 text-[13px] font-semibold text-fg tabular-nums">
+      <Icon className="size-3.5 text-game-duel" aria-hidden />{text}
     </li>
   );
 }
 
 function RecordStat({ icon: Icon, label, value, tone }: { icon: typeof Clock3; label: string; value: string; tone?: string }) {
   return (
-    <li className="flex flex-col gap-1 rounded-lg border border-line bg-raised px-2.5 py-2">
+    <li className="game-card flex flex-col gap-1 rounded-xl border border-transparent px-2.5 py-2">
       <Icon className={cx("size-4", tone ?? "text-muted")} aria-hidden />
       <span className={cx("font-mono text-base font-bold tabular-nums", tone ?? "text-fg")}>{value}</span>
       <span className="text-xs leading-tight text-muted">{label}</span>

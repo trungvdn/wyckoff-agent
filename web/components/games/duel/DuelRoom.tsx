@@ -370,19 +370,22 @@ export function JoinRoomCard({ league }: { league: { code: string; name: string 
     }
   };
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-line bg-raised px-3 py-2.5">
-      <h2 className="m-0 flex items-center gap-2 text-[13px] font-semibold text-fg"><Users className="size-4 text-game-accent" aria-hidden />Thách đấu bạn bè</h2>
-      <p className="m-0 text-xs leading-relaxed text-muted">
+    <div className="game-card-hi relative flex flex-col gap-3 overflow-hidden rounded-xl border border-transparent p-3.5 ring-1 ring-game-duel/30">
+      <div aria-hidden className="pointer-events-none absolute -top-12 -right-10 size-32 rounded-full bg-game-duel/20 blur-2xl" />
+      <h2 className="relative m-0 flex items-center gap-2 text-sm font-black tracking-wide text-fg uppercase"><Users className="size-4.5 text-game-duel" aria-hidden />Thách đấu bạn bè (PvP)</h2>
+      <p className="relative m-0 text-xs leading-relaxed text-fg-2">
         Tạo phòng để lấy mã gửi bạn bè. Hai bên đấu cùng một biểu đồ, ai đấu trước cũng được.
-        {league && <> Lời thách đấu gửi tới giải nhóm <b className="text-fg-2">{league.name}</b>.</>}
+        {league && <> Lời thách đấu gửi tới giải nhóm <b className="text-fg">{league.name}</b>.</>}
       </p>
-      <Button onClick={create} disabled={busy} aria-busy={busy} className="inline-flex h-10 items-center justify-center gap-2">
+      <Button onClick={create} disabled={busy} aria-busy={busy} className="relative inline-flex h-11 items-center justify-center gap-2">
         {busy ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : league ? <Send className="size-4" aria-hidden /> : <Swords className="size-4" aria-hidden />}
         {busy ? "Đang tạo phòng..." : league ? "Tạo phòng, gửi tới giải" : "Tạo phòng thách đấu"}
       </Button>
-      {error && <p className="m-0 text-xs text-neg" role="alert">{error}</p>}
-      <p className="m-0 text-xs text-muted">Có mã của bạn bè?</p>
-      <CodeForm id="duel-code" />
+      {error && <p className="relative m-0 text-xs text-neg" role="alert">{error}</p>}
+      <div className="relative flex flex-col gap-1.5 border-t border-line pt-2.5">
+        <p className="m-0 text-xs text-muted">Có mã của bạn bè?</p>
+        <CodeForm id="duel-code" />
+      </div>
     </div>
   );
 }

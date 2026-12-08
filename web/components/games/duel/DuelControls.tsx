@@ -50,33 +50,45 @@ export function DuelControls({ rules, entry, holdPct, cash, buys, sells, canBuy,
       aria-labelledby="duel-orders"
       className={cx(
         "sticky bottom-0 z-20 -mx-4 flex flex-col gap-2 border-t border-line bg-bg/95 px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] backdrop-blur",
-        "sm:static sm:mx-0 sm:gap-3 sm:rounded-xl sm:border sm:bg-surface sm:p-4 sm:backdrop-blur-none",
+        "sm:game-card sm:static sm:mx-0 sm:gap-3 sm:overflow-hidden sm:rounded-xl sm:border sm:border-transparent sm:p-4 sm:backdrop-blur-none",
       )}
     >
+      {/* Ánh sáng chớp khi lệnh khớp (xanh) hoặc bị từ chối (đỏ); mỗi lệnh một lần nhờ key */}
+      {notice && notice.tone !== "muted" && (
+        <span key={notice.key} aria-hidden className={cx("pointer-events-none absolute inset-0 z-0 motion-reduce:hidden", notice.tone === "pos" ? "animate-game-flash-pos" : "animate-game-flash-neg")} />
+      )}
       <div>
-        <h2 id="duel-orders" className="m-0 text-sm font-black tracking-wide text-fg uppercase max-sm:sr-only">Ra lệnh: mua hay bán?</h2>
-        <p className="m-0 mt-0.5 hidden text-xs text-muted sm:block">Khớp ở giá đóng cửa nến đang hiện · phí {fmtWeight(rules.feePct)} mỗi chiều, thuế bán {fmtWeight(rules.sellTaxPct)}</p>
+        <h2 id="duel-orders" className="m-0 text-sm font-black tracking-wide text-fg uppercase max-sm:sr-only">Buồng lái ra lệnh</h2>
+        <p className="m-0 mt-0.5 hidden text-xs text-muted sm:block">Phím tắt B/1 mua, S/2 bán · khớp ở giá đóng cửa nến đang hiện · phí {fmtWeight(rules.feePct)} mỗi chiều, thuế bán {fmtWeight(rules.sellTaxPct)}</p>
       </div>
 
       {/* Slot cố định: đổi trạng thái vị thế không đẩy hai nút */}
-      <div className="flex min-h-11 items-center gap-2.5 rounded-lg border border-line bg-raised px-3 py-2">
-        <span className={cx("grid size-7 shrink-0 place-items-center rounded-md", entry ? "bg-pos/15 text-pos" : "bg-sunken text-muted")}>
-          <Wallet className="size-4" aria-hidden />
+      <div className="relative flex min-h-16 items-center gap-3 rounded-lg border border-line bg-raised px-3 py-2">
+        <span className={cx("grid size-9 shrink-0 place-items-center rounded-lg", entry ? "bg-pos/15 text-pos" : "bg-sunken text-muted")}>
+          <Wallet className="size-5" aria-hidden />
         </span>
         {entry ? (
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="m-0 truncate text-[13px] text-fg-2">Đang giữ <b className="text-fg tabular-nums">{fmtInt(entry.qty)}</b> cp, giá mua <b className="text-fg tabular-nums">{fmtBoardPrice(entry.price)}</b></p>
-            <p className="m-0 truncate text-xs text-muted">Lãi lỗ tạm tính <b className={cx("font-mono tabular-nums", pnlTone(p))}>{fmtPct2(p)}</b> · chưa trừ phí, thuế bán</p>
-          </div>
+          <>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="m-0 truncate text-[13px] font-semibold text-fg">Đang giữ</p>
+              <p className="m-0 truncate text-xs text-muted tabular-nums">{fmtInt(entry.qty)} cp · giá mua {fmtBoardPrice(entry.price)}</p>
+            </div>
+            <div className="shrink-0 text-right leading-tight">
+              <p className={cx("m-0 font-mono text-2xl font-black tabular-nums", pnlTone(p))}>{fmtPct2(p)}</p>
+              <p className="m-0 text-[11px] text-muted">lãi lỗ tạm tính</p>
+            </div>
+          </>
         ) : (
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="m-0 text-[13px] font-semibold text-fg">100% tiền mặt</p>
-            <p className="m-0 text-xs text-muted tabular-nums">{fmtMoney(cash)}</p>
-          </div>
+          <>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="m-0 text-[13px] font-semibold whitespace-nowrap text-fg">100% tiền mặt</p>
+            </div>
+            <p className="m-0 shrink-0 font-mono text-base font-black text-fg tabular-nums sm:text-lg">{fmtMoney(cash)}</p>
+          </>
         )}
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-1">
+      <div className="relative grid grid-cols-2 gap-3 pb-1 sm:grid-cols-1">
         <OrderButton side="buy" label="MUA ALL-IN" hotkey="B" left={buysLeft} max={rules.maxBuys} enabled={canBuy} onClick={onBuy} hint={buyHint} />
         <OrderButton side="sell" label="BÁN HẾT" hotkey="S" left={sellsLeft} max={rules.maxSells} enabled={canSell} onClick={onSell} hint={sellHint} />
       </div>
@@ -88,7 +100,7 @@ export function DuelControls({ rules, entry, holdPct, cash, buys, sells, canBuy,
       >
         {notice
           ? <span key={notice.key} className="animate-game-rise truncate">{notice.text}</span>
-          : <span className="truncate font-normal text-faint">Phím tắt: B mua, S bán, P tạm dừng</span>}
+          : <span className="truncate font-normal text-faint">Phím tắt: B hoặc 1 mua, S hoặc 2 bán, P tạm dừng</span>}
       </p>
     </section>
   );
@@ -104,12 +116,13 @@ function OrderButton({ side, label, hotkey, left, max, enabled, hint, onClick }:
       type="button" onClick={onClick} disabled={!enabled} aria-keyshortcuts={hotkey}
       aria-label={`${label} (phím ${hotkey}), còn ${left} trên ${max} lượt. ${hint}`}
       className={cx(
-        "group flex h-16 w-full cursor-pointer items-center gap-2 rounded-xl px-3 text-left transition-[background-color,opacity,transform] duration-150 sm:gap-3",
-        "enabled:hover:-translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-45",
+        "group relative flex h-[68px] w-full cursor-pointer items-center gap-2 rounded-xl px-3 text-left transition-[background-color,opacity,transform,box-shadow] duration-100 sm:gap-3",
+        "border-t border-white/25 shadow-[0_5px_0_var(--color-game-shadow)] enabled:hover:-translate-y-px enabled:active:translate-y-[4px] enabled:active:shadow-[0_1px_0_var(--color-game-shadow)]",
+        "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none motion-reduce:transition-none",
         buy ? "bg-pos text-on-pos enabled:hover:bg-pos-hover" : "bg-neg text-on-neg enabled:hover:opacity-90",
       )}
     >
-      <span className="hidden size-8 shrink-0 place-items-center rounded-md bg-bg/20 font-mono text-sm font-bold sm:grid" aria-hidden>{hotkey}</span>
+      <span className="hidden size-9 shrink-0 place-items-center rounded-md border-b-2 border-black/30 bg-bg/25 font-mono text-sm font-black sm:grid" aria-hidden>{hotkey}</span>
       <span className="min-w-0 flex-1">
         <span className="flex items-center gap-1 text-[15px] font-black tracking-wide"><Icon className="size-4.5 shrink-0" aria-hidden />{label}</span>
         <span className="block truncate text-[11px] opacity-90 sm:text-xs">{hint}</span>
@@ -120,7 +133,7 @@ function OrderButton({ side, label, hotkey, left, max, enabled, hint, onClick }:
             <span key={i} className={cx("size-2 rounded-full bg-current", i >= left && "opacity-25")} />
           ))}
         </span>
-        <span className="text-[11px] whitespace-nowrap opacity-90 tabular-nums">còn {left}/{max}</span>
+        <span className="text-[11px] font-semibold whitespace-nowrap tabular-nums">Còn {left}/{max} lượt</span>
       </span>
     </button>
   );
@@ -133,8 +146,8 @@ export function DuelLog({ foeName, mine, foe }: { foeName: string; mine: DuelFil
     ...foe.map((f) => ({ f, who: foeName, me: false })),
   ].sort((a, b) => b.f.i - a.f.i || Number(a.me) - Number(b.me));
   return (
-    <section aria-labelledby="duel-log" className="hidden min-h-0 flex-1 flex-col rounded-xl border border-line bg-surface lg:flex">
-      <h2 id="duel-log" className="m-0 border-b border-line px-4 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase">Nhật ký trận</h2>
+    <section aria-labelledby="duel-log" className="game-card hidden min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-transparent lg:flex">
+      <h2 id="duel-log" className="m-0 border-b border-line px-4 py-2.5 text-xs font-semibold tracking-wide text-muted uppercase">Nhật ký trận <span className="ml-1 font-normal normal-case"><span className="text-pos">● Bạn</span> · <span className="text-game-duel">● {foeName}</span></span></h2>
       {rows.length === 0 ? (
         <p className="m-0 px-4 py-3 text-[13px] text-muted">Chưa bên nào ra lệnh.</p>
       ) : (
@@ -142,12 +155,12 @@ export function DuelLog({ foeName, mine, foe }: { foeName: string; mine: DuelFil
           {rows.map(({ f, who, me }) => {
             const buy = f.side === "BUY";
             return (
-              <li key={`${who}-${f.i}-${f.side}`} className="flex animate-game-rise flex-col gap-0.5 rounded-lg bg-sunken px-2.5 py-1.5 text-[13px]">
+              <li key={`${who}-${f.i}-${f.side}`} className={cx("flex animate-game-rise flex-col gap-0.5 rounded-lg border-l-4 bg-sunken px-2.5 py-1.5 text-[13px]", me ? "border-pos" : "border-game-duel")}>
                 <span className="flex items-center gap-2">
                   {me
                     ? <span className={cx("size-2 shrink-0 rounded-full", buy ? "bg-pos" : "bg-neg")} aria-hidden />
-                    : <Zap className="size-3.5 shrink-0 text-game-accent" aria-hidden />}
-                  <span className={cx("font-semibold", me ? "text-fg" : "text-game-accent")}>{who}</span>
+                    : <Zap className="size-3.5 shrink-0 text-game-duel" aria-hidden />}
+                  <span className={cx("font-semibold", me ? "text-fg" : "text-game-duel")}>{who}</span>
                   <span className={buy ? "text-pos" : "text-neg"}>{buy ? "mua" : f.side === "SETTLE" ? "tất toán" : "bán"}</span>
                   <span className="font-mono text-fg tabular-nums">@ {fmtBoardPrice(f.price)}</span>
                   <span className="ml-auto text-xs whitespace-nowrap text-muted tabular-nums">Nến {f.i + 1}</span>

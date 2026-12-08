@@ -38,7 +38,7 @@ type Finish = { outcome: Outcome | "pending"; seeds: number; newBest: boolean; c
 export type Submit = { state: "sending" | "done" } | { state: "error"; message: string; retry: boolean };
 
 const noSubscribe = () => () => {};
-const TOAST_MS = 2200;
+const TOAST_MS = 2500;
 /** Giữ màn Hết giờ trước khi sang tổng kết */
 const ENDING_MS = 1600;
 
@@ -69,7 +69,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
   const [book, setBook] = useState<Book | null>(null);
   const [paused, setPaused] = useState(false);
   const [count, setCount] = useState(COUNTDOWN_SECONDS);
-  const [toast, setToast] = useState<{ key: number; text: string } | null>(null);
+  const [toast, setToast] = useState<{ key: number; side: "BUY" | "SELL"; text: string; price: string } | null>(null);
   const [notice, setNotice] = useState<DuelNotice | null>(null);
   const [finish, setFinish] = useState<Finish | null>(null);
   const storedRecord = useSyncExternalStore(noSubscribe, readRecord, () => EMPTY_DUEL_RECORD);
@@ -257,7 +257,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     const f = foe.fills.find((x) => x.i === cur && x.side !== "SETTLE");
     if (!f) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setToast({ key: cur, text: `${foe.name} vừa ${f.side === "BUY" ? "MUA" : "BÁN"} @ ${fmtBoardPrice(f.price)}` });
+    setToast({ key: cur, side: f.side === "BUY" ? "BUY" : "SELL", text: `${foe.name} vừa ${f.side === "BUY" ? "MUA" : "BÁN"}`, price: fmtBoardPrice(f.price) });
     const id = window.setTimeout(() => setToast((t) => (t?.key === cur ? null : t)), TOAST_MS);
     return () => window.clearTimeout(id);
   }, [phase, foe, cur]);
@@ -308,6 +308,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     if (!nb) return say("Không đủ tiền cho một lô 100 cp", "neg");
     const f = nb.fills[nb.fills.length - 1];
     setBook(nb);
+    navigator.vibrate?.(25);
     say(`Đã mua ${fmtInt(f.qty)} cp @ ${fmtBoardPrice(f.price)} · còn ${r.maxBuys - nb.buys} lượt Mua`, "pos");
   }, [canTrade, locked, scenario, book, cur, say]);
 
@@ -324,6 +325,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     if (!nb) return;
     const f = nb.fills[nb.fills.length - 1];
     setBook(nb);
+    navigator.vibrate?.(25);
     say(`Đã bán ${fmtInt(f.qty)} cp @ ${fmtBoardPrice(f.price)}, nhận ${fmtMoney(f.value - f.fee - f.tax)} · còn ${r.maxSells - nb.sells} lượt Bán`, "pos");
   }, [canTrade, locked, scenario, book, cur, say]);
 
@@ -360,10 +362,10 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
       const k = e.key.toLowerCase();
-      if (k === "b") {
+      if (k === "b" || k === "1") {
         e.preventDefault();
         buy();
-      } else if (k === "s") {
+      } else if (k === "s" || k === "2") {
         e.preventDefault();
         sell();
       } else if (k === "p" || (k === "escape" && paused)) {
@@ -407,7 +409,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
   const sellFill = book.qty > 0 ? sellAll(book, rules, cur, price)?.fills.at(-1) : undefined;
 
   const chart = (
-    <DuelChart bars={scenario.bars} cur={cur} mine={book.fills} foe={foeBook.fills} entry={entry ? entry.price : null} />
+    <DuelChart bars={scenario.bars} cur={cur} mine={book.fills} foe={foeBook.fills} entry={entry ? entry.price : null} lead={lead} />
   );
 
   if (phase === "summary" && finish) {
@@ -424,7 +426,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
         onNewMatch={playing ? undefined : () => void start()}
         onRematch={playing ? undefined : () => begin(scenario, foe, null, true)}
         onChangeBot={playing ? toBots : () => setPhase("lobby")}
-        changeLabel={playing ? "Đấu với bot" : "Đổi đối thủ"}
+        changeLabel={playing ? "Đấu với bot" : "Đấu đối thủ khác"}
         newLoading={loading}
       />
     );
@@ -438,30 +440,33 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
       <DuelHud
         foeInfo={foe} me={me} foe={them} secondsLeft={secondsLeft} totalSeconds={rules.runBars} bar={cur + 1} totalBars={scenario.bars.length}
         state={hudState} canPause={inMatch} onPause={togglePause}
+        ammo={{ buys: book.buys, maxBuys: rules.maxBuys, sells: book.sells, maxSells: rules.maxSells }}
       />
 
       {/* Bàn đấu: biểu đồ 8 phần bên trái, bàn lệnh và nhật ký 4 phần bên phải (như bàn điều tra của Thám Tử) */}
       <div className="grid grid-cols-1 gap-3 lg:h-[clamp(500px,calc(100dvh-300px),720px)] lg:grid-cols-12 lg:gap-4">
-        <section aria-label="Biểu đồ trận đấu" className="relative flex animate-game-rise flex-col overflow-hidden rounded-xl border border-line bg-linear-to-b from-surface to-sunken lg:col-span-8 lg:min-h-0">
+        <section aria-label="Biểu đồ trận đấu" className="game-card relative flex animate-game-rise flex-col overflow-hidden rounded-xl border border-transparent lg:col-span-8 lg:min-h-0">
           <header className="flex items-center gap-3 border-b border-line px-3 py-2.5 sm:px-4">
-            <span className="hidden size-9 shrink-0 place-items-center rounded-lg border border-game-accent/40 bg-game-accent/10 text-game-accent sm:grid">
+            <span className="hidden size-9 shrink-0 place-items-center rounded-lg border border-game-duel/40 bg-game-duel/10 text-game-duel sm:grid">
               <Zap className="size-4.5" aria-hidden />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="m-0 font-mono text-xs font-semibold tracking-wider text-game-accent">{scenario.source === "real" ? "MÃ ẨN DANH" : "MÃ MÔ PHỎNG"}</p>
+              <p className="m-0 font-mono text-xs font-semibold tracking-wider text-game-duel">{scenario.source === "real" ? "MÃ ẨN DANH" : "MÃ MÔ PHỎNG"}</p>
               <p className="m-0 text-sm font-bold text-fg">Nến ngày · nến {cur + 1}/{scenario.bars.length}</p>
             </div>
             <span className="hidden items-center gap-3 text-xs text-muted md:flex">
               <span className="inline-flex items-center gap-1"><span aria-hidden className="text-pos">▲</span>Bạn</span>
-              <span className="inline-flex items-center gap-1"><span aria-hidden className="text-game-accent">▲</span>{foe.name}</span>
+              <span className="inline-flex items-center gap-1"><span aria-hidden className="text-game-duel">▲</span>{foe.name}</span>
               <span className="inline-flex items-center gap-1.5"><span aria-hidden className="w-4 border-t border-dashed border-medal-gold" />Giá vốn</span>
             </span>
           </header>
           <div className="relative h-[clamp(240px,calc(100dvh-500px),560px)] px-1 pt-1 lg:h-auto lg:min-h-0 lg:flex-1">
             <div className={cx("h-full", paused && "pointer-events-none blur-md select-none")} aria-hidden={paused}>{chart}</div>
             {toast && (
-              <div key={toast.key} role="status" className="pointer-events-none absolute top-3 left-1/2 z-10 inline-flex max-w-[92%] -translate-x-1/2 animate-game-pop items-center gap-1.5 truncate rounded-full border border-game-accent/50 bg-bg/90 px-3 py-1.5 text-sm font-semibold whitespace-nowrap text-game-accent shadow-lg">
-                <Zap className="size-4 shrink-0 fill-current" aria-hidden /> {toast.text}
+              <div key={toast.key} role="status" className="pointer-events-none absolute top-2 left-2 z-10 inline-flex max-w-[70%] animate-game-rise items-center gap-2 rounded-full border border-game-duel/50 bg-bg/90 py-1 pr-3 pl-1 text-[13px] font-semibold whitespace-nowrap text-fg-2 shadow-lg backdrop-blur">
+                <span className={cx("grid size-6 shrink-0 place-items-center rounded-full font-mono text-xs font-black", toast.side === "BUY" ? "bg-pos text-on-pos" : "bg-neg text-on-neg")}>{toast.side === "BUY" ? "B" : "S"}</span>
+                <span className="truncate">{toast.text}</span>
+                <b className="font-mono text-fg tabular-nums">@ {toast.price}</b>
               </div>
             )}
             {phase === "countdown" && !paused && (
