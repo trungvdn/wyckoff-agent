@@ -140,6 +140,15 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
   const visibleGroups = groups.filter((g) => g.items.some(isShown));
   const drop = useDropdown(navRef, pathname);
   const dropItem = drop.open ? all.find((i) => i.id === drop.open?.id) : undefined;
+  // Đo bề ngang thật của bảng xổ (1 hoặc 2 cột, nhãn dài) để không tràn ra mép phải thanh
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [shift, setShift] = useState(0);
+  useLayoutEffect(() => {
+    const panel = panelRef.current;
+    const nav = navRef.current;
+    if (!drop.open || !panel || !nav) { setShift(0); return; }
+    setShift(Math.max(0, Math.min(drop.open.x, drop.open.x + panel.offsetWidth - nav.clientWidth)));
+  }, [drop.open, dropItem]);
 
   return (
     <nav ref={navRef} aria-label="Trang" onMouseLeave={drop.leave} onBlur={drop.blur} onKeyDown={drop.key} className="relative flex h-full min-w-0 flex-1 basis-0 items-center">
@@ -167,14 +176,15 @@ function PriorityNav({ groups }: { groups: NavGroup[] }) {
       {/* Menu con xổ dưới mục (kiểu IBKR): vạch xanh trên đỉnh, mũi tên hướng lên dưới mục đang mở, mục chia hai cột khi nhiều */}
       {drop.open && dropItem?.sub && (
         <div
+          ref={panelRef}
           role="group"
           aria-label={dropItem.sub.label}
           onMouseEnter={drop.keep}
           className="absolute top-[calc(100%-8px)] z-50 flex flex-col rounded-b-md border-t-[3px] border-t-pos bg-raised shadow-2xl shadow-black/50 transition duration-150 starting:-translate-y-1 starting:opacity-0"
-          style={{ left: drop.open.x }}
+          style={{ left: drop.open.x - shift }}
         >
-          <span aria-hidden="true" className="absolute -top-[11px] size-0 border-x-[8px] border-b-[8px] border-x-transparent border-b-pos" style={{ left: drop.open.w / 2 - 8 }} />
-          <div className="flex px-8 py-6">
+          <span aria-hidden="true" className="absolute -top-[11px] size-0 border-x-[8px] border-b-[8px] border-x-transparent border-b-pos" style={{ left: Math.max(drop.open.w / 2 - 8 + shift, 12) }} />
+          <div className="flex gap-x-12 px-8 py-6">
             {splitColumns(dropItem.sub.items).map((col, ci) => (
               <div key={ci} className="flex min-w-[190px] flex-col">
                 {col.map((s) => (

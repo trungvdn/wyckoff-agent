@@ -171,8 +171,8 @@ export function buildNav(c: NavContext): NavGroup[] {
           sub: {
             label: "Mục con Thử thách",
             items: [
-              { href: GAMES_HREF, label: "Sảnh gieo hạt", active: p === GAMES_HREF },
-              { href: CONTESTS_HREF, label: "Đấu trí bảng điện", active: isContestPage(p), sepAfter: true },
+              { href: GAMES_HREF, label: "Sảnh Gieo Hạt", active: p === GAMES_HREF },
+              { href: CONTESTS_HREF, label: "Đấu Trí Bảng Điện", active: isContestPage(p), sepAfter: true },
               { href: REPLAY_GAME_HREF, label: "Bắt Nhịp Sóng Wyckoff", active: p === REPLAY_GAME_HREF },
               { href: REDFLAG_GAME_HREF, label: "Thám Tử Báo Cáo Tài Chính", active: p === REDFLAG_GAME_HREF },
               { href: DUEL_GAME_HREF, label: "Đấu Trường Nến Mù", active: p === DUEL_GAME_HREF },
