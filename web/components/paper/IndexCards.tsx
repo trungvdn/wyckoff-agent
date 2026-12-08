@@ -222,7 +222,7 @@ function IndexCard({ card, bucket, active, onPick, mode, onMode, candles, dailyF
               {" "}<span className="font-sans text-[11px] text-muted">TC</span>
             </span>
           ) : (
-            <span className={cx("truncate text-right", tone(card.change))}
+            <span className={cx("shrink-0 whitespace-nowrap text-right", tone(card.change))}
               title={prev ? `Đóng cửa phiên ${fmtDate(card.points_day)} (tham chiếu hôm nay); nến phút hôm nay của DNSE chưa về` : undefined}>
               <span className="text-[13px] font-semibold">{fmtPrice(card.current_index)}</span>
               {" "}{fmtSignedDec2(card.change)}{NBSP}({fmtPct2(card.change_pct)})
@@ -300,9 +300,9 @@ function CardSkeleton({ id, failed }: { id: string; failed: boolean }) {
 }
 
 export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: (g: PaperBoardGroup) => void }) {
-  // Vẽ ngay bản đã tải (lib/marketIntradayCache.ts): trong bộ nhớ khi đổi trang trong app; sau khi tải lại trang hoặc
-  // đăng nhập lại thì bản của hôm nay trong sessionStorage, đọc lúc gắn (đọc khi vẽ đầu sẽ lệch với bản server dựng)
-  const [data, setData] = useState<MarketIndices | null>(memoryMarketIndices);
+  // Lần vẽ đầu phải giống bản server dựng (skeleton), nên khởi tạo null; bản đã tải (lib/marketIntradayCache.ts) được
+  // nạp sau khi gắn: trong bộ nhớ khi đổi trang trong app, sessionStorage sau khi tải lại trang hoặc đăng nhập lại
+  const [data, setData] = useState<MarketIndices | null>(null);
   const [error, setError] = useState(false);
   const [tick, setTick] = useState(0);
   const live = data?.session_status === "live";
@@ -331,8 +331,11 @@ export function IndexCards({ group, onPick }: { group: PaperBoardGroup; onPick: 
   useEffect(() => {
     const ctl = new AbortController();
     if (tick === 0) {
-      const stored = storedMarketIndices();
-      if (stored) queueMicrotask(() => { if (!ctl.signal.aborted) setData((cur) => cur ?? stored); });
+      queueMicrotask(() => {
+        if (ctl.signal.aborted) return;
+        const cached = memoryMarketIndices() ?? storedMarketIndices();
+        if (cached) setData((cur) => cur ?? cached);
+      });
     }
     getMarketIndices(ctl.signal)
       .then((d) => { rememberMarketIndices(d); setData(d); setError(false); })

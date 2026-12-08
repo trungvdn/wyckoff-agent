@@ -123,7 +123,7 @@ export function CertificatesView({ initial }: { initial: View }) {
       </section>
 
       <p className="m-0 max-w-[900px] text-xs leading-relaxed text-faint">
-        Chứng nhận của Mamola Academy ghi nhận hoạt động học tập và luyện tập trên Mamola. Đây không phải chứng chỉ hành nghề chứng khoán do Ủy ban Chứng khoán Nhà nước cấp và không phải lời khuyên đầu tư.
+        Chứng nhận của Paper2Pro Academy ghi nhận hoạt động học tập và luyện tập trên Paper2Pro. Đây không phải chứng chỉ hành nghề chứng khoán do Ủy ban Chứng khoán Nhà nước cấp và không phải lời khuyên đầu tư.
       </p>
 
       {opened?.certificate && (

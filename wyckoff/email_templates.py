@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from html import escape
 
-BRAND = "Mamola"
+BRAND = "Paper2Pro"
 # Màu của email (không dùng token của web/: trình đọc thư không có CSS của trang)
 _INK, _MUTED, _LINE, _BG, _ACCENT, _CODE_BG = "#1f2937", "#6b7280", "#e5e7eb", "#f3f4f6", "#0f766e", "#f0fdfa"
 _FONT = "-apple-system,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"

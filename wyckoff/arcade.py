@@ -1,10 +1,10 @@
-"""Sảnh Gieo Hạt (Mamola Arcade, #103, docs/games.md#sảnh-gieo-hạt).
+"""Sảnh Gieo Hạt (Paper2Pro Arcade, #103, docs/games.md#sảnh-gieo-hạt).
 
 Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm dòng `game_seeds` (bảng của `wyckoff/pulse.py`):
 
 - **Số dư** = tổng mọi dòng (thưởng dương, đổi quà âm). **Tổng tích lũy** = tổng các dòng dương, dùng để xếp 5 cấp bậc
   `LEVELS`. Người chơi mới nhận `WELCOME_SEEDS` một lần (`ref = 'welcome'`).
-- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá) gửi kết quả
+- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô) gửi kết quả
   lên `POST /api/games/plays`; server kẹp Hạt Mầm theo trần mỗi ván `PLAY_MAX` và số ván có thưởng mỗi ngày
   `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay ghi lượt chơi ở server
   (`record_play` trong giao dịch của `CycleStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
@@ -42,10 +42,10 @@ LEVELS = (
     (4, 700, "Thợ Săn Sóng Wyckoff", "tree"),
     (5, 1500, "Cổ Thụ Phố Wall (Composite Man)", "oak"),
 )
-GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation")
+GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
-PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60}
-DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10}
+PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45}
+DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10}
 QUESTS = (
     # (mã, tên, Hạt Mầm, trò, đường dẫn)
     ("pulse", "Chốt phiếu Dự Đoán Phiên Mai", 10, "pulse", "/tro-choi/du-doan-phien-mai"),
@@ -75,6 +75,8 @@ BOARD_GAMES = (
     ("duel", "Đấu Trường Nến Mù", "%"),
     ("cycle", "Vòng Quay Khủng Hoảng", "%"),
     ("valuation", "Cân Định Giá", "điểm"),
+    ("governor", "Thống Đốc Ngân Hàng", "điểm"),
+    ("signal", "Tín Hiệu Vĩ Mô", "điểm"),
     ("pulse", "Dự Đoán Phiên Mai", "phiếu đúng"),
 )
 

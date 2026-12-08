@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -278,6 +278,55 @@ function Valuation() {
   );
 }
 
+function Governor() {
+  // 3 thanh chỉ số có vùng an toàn và kim, cột lãi suất bên phải
+  const bars = [{ y: 30, label: "GDP", at: 150 }, { y: 62, label: "CPI", at: 118 }, { y: 94, label: "USD", at: 196 }];
+  return (
+    <Frame label="Ba thanh chỉ số GDP, CPI, tỷ giá có vùng an toàn và kim, cạnh cột lãi suất điều hành">
+      {bars.map((b) => (
+        <g key={b.label}>
+          <text x={14} y={b.y + 13} className="fill-fg-2 text-[10px] font-semibold">{b.label}</text>
+          <rect x={44} y={b.y} width={190} height={18} rx={5} className="fill-raised stroke-line" />
+          <rect x={92} y={b.y} width={96} height={18} className="fill-pos-soft" />
+          <rect x={b.at - 3} y={b.y - 3} width={6} height={24} rx={3} className={b.at > 188 ? "fill-neg" : "fill-game-governor"} />
+        </g>
+      ))}
+      <rect x={250} y={14} width={44} height={84} rx={8} className="fill-raised stroke-game-governor" />
+      <text x={272} y={40} textAnchor="middle" className="fill-game-governor text-[11px] font-black">4,50%</text>
+      <path d="M264 58 L272 50 L280 58" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" />
+      <path d="M264 76 L272 84 L280 76" className="fill-none stroke-neg" strokeWidth={2.5} strokeLinecap="round" />
+    </Frame>
+  );
+}
+
+function Signal() {
+  // Dải Bản tin khẩn, 3 thẻ chỉ số có mũi tên, chuỗi 3 mắt xích dẫn tới nhóm ngành được chọn
+  const inds = [{ x: 14, t: "Lãi suất", up: false }, { x: 104, t: "Tỷ giá", up: true }, { x: 194, t: "PMI", up: true }];
+  const chain = [44, 124, 204];
+  return (
+    <Frame label="Bản tin vĩ mô khẩn với ba chỉ số có mũi tên tăng giảm, chuỗi truyền dẫn dẫn tới một nhóm ngành">
+      <rect x={14} y={12} width={262} height={18} rx={5} className="fill-game-signal/20" />
+      <circle cx={26} cy={21} r={4} className="fill-game-signal" />
+      <text x={36} y={25} className="fill-game-signal text-[10px] font-black">BẢN TIN VĨ MÔ KHẨN</text>
+      {inds.map((d) => (
+        <g key={d.t}>
+          <rect x={d.x} y={38} width={82} height={34} rx={6} className="fill-raised stroke-line" />
+          <text x={d.x + 8} y={52} className="fill-muted text-[9px]">{d.t}</text>
+          <path d={d.up ? `M${d.x + 62} 64 l6 -8 l6 8` : `M${d.x + 62} 56 l6 8 l6 -8`} className={d.up ? "fill-none stroke-pos" : "fill-none stroke-neg"} strokeWidth={2.5} strokeLinecap="round" />
+          <rect x={d.x + 8} y={58} width={36} height={7} rx={3} className="fill-fg-2/60" />
+        </g>
+      ))}
+      {chain.map((x, i) => (
+        <g key={x}>
+          <rect x={x - 30} y={86} width={60} height={26} rx={6} className={i === 2 ? "fill-pos-soft stroke-pos" : "fill-sunken stroke-line-strong"} />
+          <circle cx={x - 18} cy={99} r={5} className={i === 2 ? "fill-pos" : "fill-game-signal"} />
+          {i < 2 && <path d={`M${x + 33} 99 h12 m-4 -4 l4 4 l-4 4`} className="fill-none stroke-game-signal" strokeWidth={2} strokeLinecap="round" />}
+        </g>
+      ))}
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
@@ -287,6 +336,8 @@ export function GamePreview({ kind }: { kind: PreviewKind }) {
     case "redflag": return <RedFlag />;
     case "cycle": return <Cycle />;
     case "valuation": return <Valuation />;
+    case "governor": return <Governor />;
+    case "signal": return <Signal />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

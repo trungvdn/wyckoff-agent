@@ -33,7 +33,7 @@ const plexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
-// Chữ logo Mamola: không chân, bo tròn, đậm
+// Chữ logo Paper2Pro: không chân, bo tròn, đậm
 const nunito = Nunito({
   subsets: ["latin", "vietnamese"],
   weight: ["800"],

@@ -31,10 +31,10 @@ function Card({ c, vertical, mark }: { c: ShareCard; vertical: boolean; mark: st
       background: C.bg, color: C.fg, fontFamily: "Plex", padding: vertical ? "160px 90px" : "64px 72px",
     }}>
       <div style={{ display: "flex", alignItems: "center", gap: 16 * s, fontSize: 30 * s, fontWeight: 700 }}>
-        {/* Hình mầm của logo Mamola (public/images/logo-mamola-mark.png, 408×331) nhúng dạng data URI vì satori không đọc đường dẫn tương đối */}
+        {/* Hình mầm của logo Paper2Pro (public/images/logo-paper2pro-mark.png, 395×389) nhúng dạng data URI vì satori không đọc đường dẫn tương đối */}
         {/* eslint-disable-next-line @next/next/no-img-element -- next/og (satori) chỉ nhận thẻ img thường */}
-        <img src={mark} alt="" width={Math.round(44 * s * 408 / 331)} height={44 * s} />
-        Mamola
+        <img src={mark} alt="" width={Math.round(44 * s * 395 / 389)} height={44 * s} />
+        Paper2Pro
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 18 * s }}>
         <div style={{ display: "flex", fontSize: 34 * s, color: C.muted }}>{shareContest(c)}</div>
@@ -68,7 +68,7 @@ function Missing() {
 
 /** Hình mầm của logo dạng data URI cho thẻ ảnh. */
 async function markDataUri() {
-  const png = await readFile(join(process.cwd(), "public", "images", "logo-mamola-mark.png"));
+  const png = await readFile(join(process.cwd(), "public", "images", "logo-paper2pro-mark.png"));
   return `data:image/png;base64,${png.toString("base64")}`;
 }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { MamolaLogo } from "@/components/common/MamolaLogo";
+import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -57,7 +57,7 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
       <div aria-hidden="true" className="pointer-events-none absolute -bottom-40 -left-24 -z-10 size-[420px] rounded-full bg-event/15 blur-3xl" />
 
       <div className="flex items-center justify-between gap-3">
-        <MamolaLogo size="sm" />
+        <Paper2ProLogo />
         <span className="text-[13px] text-muted">
           <span className="max-sm:hidden">Đã có tài khoản? </span>
           <Link href={LOGIN_HREF} className="font-semibold text-pos underline-offset-2 hover:text-pos-hover hover:underline">Đăng nhập</Link>

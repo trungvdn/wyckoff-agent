@@ -949,7 +949,7 @@ class Auth:
             row = c.execute("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?",
                             (provider, subject)).fetchone()
             if row is not None and int(row[0]) != account.id:
-                raise IdentityError("taken", "Tài khoản Google này đã liên kết với một tài khoản Mamola khác.")
+                raise IdentityError("taken", "Tài khoản Google này đã liên kết với một tài khoản Paper2Pro khác.")
             if row is not None:
                 return
             if c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",

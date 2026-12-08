@@ -241,7 +241,7 @@ def main() -> int:
             if send is None:
                 print("Thiếu TELEGRAM_BOT_TOKEN hoặc TELEGRAM_CHAT_ID trong .env.", file=sys.stderr)
                 return 2
-            send.send("Mamola: tin thử, cảnh báo đã kết nối.")
+            send.send("Paper2Pro: tin thử, cảnh báo đã kết nối.")
             print("Đã gửi tin thử.")
             return 0
         return run_once(dry_run=args.dry_run, no_update=args.no_update)

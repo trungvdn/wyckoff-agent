@@ -22,7 +22,7 @@ export type ValuationCase = {
   correctVerdict: Verdict;
   /** Nhãn kết luận đúng, hiện ở bảng giải thích */
   verdictLabel: string;
-  /** Lời của Cố vấn Mamola: tư duy đầu tư giá trị và PEG */
+  /** Lời của Cố vấn Paper2Pro: tư duy đầu tư giá trị và PEG */
   mentorExplanation: string;
   /** Bài khóa Phân tích cơ bản để đọc lại */
   lesson: { id: string; title: string };

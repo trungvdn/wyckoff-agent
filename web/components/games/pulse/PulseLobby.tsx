@@ -11,7 +11,7 @@ import { MAX_SEEDS, type PulseView } from "@/lib/games/pulse";
 
 const STEPS = [
   "Đọc Hồ sơ phiên hôm nay: VN-Index, thanh khoản HOSE và diễn biến 4 nhóm ngành.",
-  "Trả lời 3 câu dự đoán cho phiên kế tiếp. Chọn xong mỗi câu là thấy cộng đồng Mamola đang nghĩ gì.",
+  "Trả lời 3 câu dự đoán cho phiên kế tiếp. Chọn xong mỗi câu là thấy cộng đồng Paper2Pro đang nghĩ gì.",
   "Gieo hạt trước 08:45 sáng phiên đó. Sau 15:15 chiều, hệ thống đối chiếu giá đóng cửa và trả Hạt Mầm.",
 ];
 

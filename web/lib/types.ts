@@ -2586,7 +2586,7 @@ export interface LeagueBoardRow {
   roi_pct: number;
   max_drawdown_pct: number;
   active_sessions: number;
-  /** Mamola Score; null ở thể thức Lợi nhuận */
+  /** Paper2Pro Score; null ở thể thức Lợi nhuận */
   score: number | null;
   score_parts: { return: number; risk: number; discipline: number; total: number } | null;
   badges: string[];

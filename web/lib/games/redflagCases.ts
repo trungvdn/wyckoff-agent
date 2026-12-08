@@ -32,7 +32,7 @@ export type RedFlagCase = {
   suspectRows: MetricKey[];
   /** Ba phương án nhiễu; phương án đúng là `kind` */
   distractors: [OptionId, OptionId, OptionId];
-  /** Lời của Thanh tra Mamola: vì sao đây là điểm mù và bài học cho nhà đầu tư (số liệu cụ thể ở phần bằng chứng) */
+  /** Lời của Thanh tra Paper2Pro: vì sao đây là điểm mù và bài học cho nhà đầu tư (số liệu cụ thể ở phần bằng chứng) */
   investigationNote: string;
 };
 

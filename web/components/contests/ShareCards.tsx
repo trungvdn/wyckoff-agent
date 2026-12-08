@@ -6,7 +6,7 @@
 import { ExternalLink, Medal, Plus, RefreshCw, Share2, Trophy } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { MamolaLogo } from "@/components/common/MamolaLogo";
+import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 import { Modal, errMessage } from "@/components/portfolio/OrderTicket";
 import { Button } from "@/components/ui/Button";
 import { CardHeader, cx } from "@/components/ui/Card";
@@ -59,7 +59,7 @@ function TradingCard({ s, avatar, onOpen }: { s: ShareCardOwn; avatar: AvatarCol
             <span className="text-right text-xs text-muted tabular-nums">sau {fmtInt(s.sessions)} phiên</span>
           </span>
           <span className="flex items-center justify-between gap-2">
-            <MamolaLogo size="sm" className="origin-left scale-[0.8]" />
+            <Paper2ProLogo className="origin-left scale-[0.8]" />
             <span className="text-[11px] text-faint">Tiền ảo</span>
           </span>
         </span>

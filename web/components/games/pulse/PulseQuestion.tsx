@@ -74,7 +74,7 @@ export function PulseQuestion({ n, question, pick, crowd, onPick, onBack, onNext
       <div className="min-h-[74px] border-t border-line pt-3" aria-live="polite">
         {pick
           ? <Sentiment pick={pick} pct={pct} crowd={crowd} label={question.options.find((o) => o.id === pick)?.label ?? ""} />
-          : <p className="m-0 flex items-center gap-1.5 text-xs text-muted"><Users aria-hidden className="size-3.5" />Chọn đáp án để xem cộng đồng Mamola đang nghĩ gì.</p>}
+          : <p className="m-0 flex items-center gap-1.5 text-xs text-muted"><Users aria-hidden className="size-3.5" />Chọn đáp án để xem cộng đồng Paper2Pro đang nghĩ gì.</p>}
       </div>
 
       <div className="flex items-center justify-between gap-3">

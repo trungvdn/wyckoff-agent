@@ -1,6 +1,6 @@
 "use client";
 
-// Kết quả quý vừa chốt (#103): lợi suất thật và lãi lỗ bằng đồng của từng lớp, tổng quý, nhận xét của Cố vấn Mamola
+// Kết quả quý vừa chốt (#103): lợi suất thật và lãi lỗ bằng đồng của từng lớp, tổng quý, nhận xét của Cố vấn Paper2Pro
 // (code chọn theo số liệu, không khuyến nghị mua bán) và đường NAV so với hai đường tham chiếu.
 import { ArrowRight, Flag, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -71,7 +71,7 @@ export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarte
           </table>
           <p className="m-0 flex gap-2.5 rounded-lg border border-game-accent/30 bg-game-accent/10 px-3 py-2.5 text-[13px] leading-relaxed text-fg-2">
             <MessageCircle className="mt-0.5 size-4 shrink-0 text-game-accent" aria-hidden />
-            <span><b className="text-fg">Cố vấn Mamola:</b> {q.advisor}</span>
+            <span><b className="text-fg">Cố vấn Paper2Pro:</b> {q.advisor}</span>
           </p>
         </div>
         <div className="flex flex-col gap-2">

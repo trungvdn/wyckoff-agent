@@ -71,6 +71,8 @@ export const REPLAY_GAME_HREF = "/tro-choi/bat-nhip-song";   // Bắt Nhịp Só
 export const REDFLAG_GAME_HREF = "/tro-choi/tham-tu-bctc";    // Thám Tử Báo Cáo Tài Chính
 export const CYCLE_GAME_HREF = "/tro-choi/vong-quay-khung-hoang";    // Vòng Quay Khủng Hoảng
 export const VALUATION_GAME_HREF = "/tro-choi/can-dinh-gia";    // Cân Định Giá: Đắt Hay Rẻ?
+export const GOVERNOR_GAME_HREF = "/tro-choi/thong-doc";    // Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất
+export const SIGNAL_GAME_HREF = "/tro-choi/tin-hieu-vi-mo";    // Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên?
 export const DUEL_GAME_HREF = "/tro-choi/dau-truong-nen-mu";  // Đấu Trường Nến Mù
 export const PULSE_GAME_HREF = "/tro-choi/du-doan-phien-mai";  // Dự Đoán Phiên Mai
 /** Đấu Trường Nến Mù mở từ giải nhóm: lời thách đấu tạo sau trận gửi tới thành viên giải (#103) */
@@ -208,12 +210,14 @@ export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href 
 export const SLIDE_FRAME_HREF = "/khung-slide";
 /** Trang Bắt đầu chơi thử không cần đăng ký (#88): nhập tên rồi vào Đầu tư giả lập. */
 export const TRIAL_START_HREF = "/bat-dau";
+/** Trang giới thiệu công khai: lộ trình học trước khi đầu tư thật; người chưa đăng nhập mở "/" thì tới đây. */
+export const INTRO_HREF = "/gioi-thieu";
 /** Trang người chơi thử (#88) mở được: Đầu tư giả lập và Thị trường; trang khác chuyển tới Đăng ký. */
 export const isTrialPage = (pathname: string) =>
   isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`) || pathname === NOTIFICATIONS_HREF;
-/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu. */
+/** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu, Giới thiệu. */
 export const isBarePage = (pathname: string) =>
-  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF || isSharePage(pathname);
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF || pathname === INTRO_HREF || isSharePage(pathname);
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
@@ -255,10 +259,10 @@ export function screenerFilterHref(id: number): string {
 }
 
 /** Trang cần tràn hết chiều ngang màn hình để thấy đủ thông tin (bảng giá, biểu đồ, bảng lọc, danh mục): Đầu tư giả lập,
- *  Thị trường, Phân tích Wyckoff, Lọc cổ phiếu, Danh mục. Mọi trang khác nằm trong khung 1440px căn giữa (`app-frame`,
+ *  Thị trường, Phân tích Wyckoff, Lọc cổ phiếu, Danh mục, Giới thiệu. Mọi trang khác nằm trong khung 1440px căn giữa (`app-frame`,
  *  FrameRoot đặt `data-frame`). */
 export function isWideFramePage(pathname: string): boolean {
-  return isPaperPage(pathname) || isPortfolioPage(pathname) || pathname === SCREENER_HREF
+  return isPaperPage(pathname) || isPortfolioPage(pathname) || pathname === SCREENER_HREF || pathname === INTRO_HREF
     || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`)
     || (isStocksPage(pathname) && !isFundamentalPage(pathname));
 }

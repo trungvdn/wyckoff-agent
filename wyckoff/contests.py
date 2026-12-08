@@ -127,7 +127,7 @@ MIGRATIONS = [
              "ALTER TABLE contests ADD COLUMN IF NOT EXISTS settings TEXT",
              "CREATE UNIQUE INDEX IF NOT EXISTS contests_invite_code ON contests (invite_code)",
              "CREATE INDEX IF NOT EXISTS contests_kind ON contests (kind, owner_key)"),
-    sql_step(7, "giải nhóm: Mamola Score, huy hiệu theo phiên, lần quy tắc bán đạt (#102 bước 2)",
+    sql_step(7, "giải nhóm: Paper2Pro Score, huy hiệu theo phiên, lần quy tắc bán đạt (#102 bước 2)",
              "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score DOUBLE PRECISION",
              "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS score_parts TEXT",
              "ALTER TABLE contest_standings ADD COLUMN IF NOT EXISTS index_roi_pct DOUBLE PRECISION",
@@ -216,7 +216,7 @@ class ContestConfig:
     stable_prize: Prize | None = Prize(0, 0, "month", 30)   # giải Ổn định
     nickname_reserved: tuple[str, ...] = ("admin", "wyckoff")
     nickname_banned: tuple[str, ...] = ()
-    # Giải nhóm (#102, docs/private-league.md): hằng số Mamola Score chụp vào luật giải lúc tạo, giới hạn mỗi người
+    # Giải nhóm (#102, docs/private-league.md): hằng số Paper2Pro Score chụp vào luật giải lúc tạo, giới hạn mỗi người
     league_return_span_pct: float = 20.0     # hơn VN-Index bấy nhiêu điểm % (chia đôi quanh mốc) thì đủ điểm hiệu suất
     league_mdd_span_pct: float = 20.0        # sụt giảm lớn nhất từ mức này trở lên thì 0 điểm rủi ro
     league_max_joined: int = 5               # số giải đang tham gia một lúc (cả giải tháng)
@@ -406,7 +406,7 @@ class Contest:
     kind: str = "monthly"                   # monthly: giải tháng (#86); league: giải nhóm (#102, wyckoff/leagues.py)
     owner_key: str | None = None            # chủ giải nhóm
     invite_code: str | None = None          # mã mời 6 ký tự của giải nhóm
-    format: str = "roi"                     # roi: xếp theo ROI; score: Mamola Score (giải nhóm)
+    format: str = "roi"                     # roi: xếp theo ROI; score: Paper2Pro Score (giải nhóm)
     description: str | None = None
     settings: dict[str, Any] = field(default_factory=dict)   # luật giải nhóm, chụp lúc tạo (LeagueSettings)
 

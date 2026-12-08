@@ -246,7 +246,7 @@ def test_api_toggle(api):
 def test_api_preview_does_not_send(api):
     client, sent, *_ = api
     p = client.get("/api/alerts/preview").json()
-    assert p["configured"] is True and p["enabled_count"] == 1 and "Mamola" in p["text"] and sent == []
+    assert p["configured"] is True and p["enabled_count"] == 1 and "Paper2Pro" in p["text"] and sent == []
 
 
 def test_api_send_and_log(api):
@@ -359,7 +359,7 @@ def test_message_keeps_portfolio_private():
 def test_message_icons_match_sections():
     loss, profit, near = _row(90, rules=[LOSS]), _row(120, rules=[PROFIT]), _row(94, rules=[LOSS], symbol="NER")
     text = format_message("2026-11-05", build_sections([loss, profit, near], {}), ["AAA: lỗi"])
-    assert text.startswith("🤖 Mamola · phiên 05/11/2026")
+    assert text.startswith("🤖 Paper2Pro · phiên 05/11/2026")
     for line in ("🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ", "🟢 ĐỦ ĐIỀU KIỆN CHỐT LÃI", "⚠️ GẦN ĐẠT", "🔴 NER  Gần chốt lỗ", "❗ CẦN KIỂM TRA"):
         assert line in text
     # Chốt lỗ đứng trước chốt lãi, chốt lãi trước gần đạt

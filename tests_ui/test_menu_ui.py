@@ -15,7 +15,7 @@ def test_menu_an_muc_chua_hoan_thien(page: Page) -> None:
     for name in ("Hôm nay", "Danh mục", "Lọc cổ phiếu"):
         expect(nav.get_by_role("link", name=name)).to_have_count(0)
     expect(nav.get_by_role("link", name="Thị trường")).to_be_visible()
-    nav.get_by_role("link", name="Học", exact=True).hover()
+    nav.get_by_role("link", name="Kiến thức", exact=True).hover()
     group = nav.get_by_role("group", name="Mục con Học và Hành trình")
     expect(group.get_by_role("link")).to_have_text(["Khóa học", "Hành trình"])
 

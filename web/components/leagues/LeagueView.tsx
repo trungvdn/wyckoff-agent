@@ -279,7 +279,7 @@ function Board({ lg, board, final }: { lg: LeagueDetail; board: LeagueBoard | nu
         {final ? "Bảng chung cuộc" : "Bảng xếp hạng nhóm"}
         <HelpTip term="Bảng xếp hạng">
           {score
-            ? "Mamola Score thang 100: Hiệu suất 50 điểm (ROI so với VN-Index cùng kỳ), Rủi ro 30 điểm (sụt giảm lớn nhất càng nhỏ càng cao), Kỷ luật 20 điểm (bán trong 2 phiên sau khi quy tắc bán tự đặt đạt; chưa có lần nào thì 10 điểm). Cập nhật sau mỗi phiên."
+            ? "Paper2Pro Score thang 100: Hiệu suất 50 điểm (ROI so với VN-Index cùng kỳ), Rủi ro 30 điểm (sụt giảm lớn nhất càng nhỏ càng cao), Kỷ luật 20 điểm (bán trong 2 phiên sau khi quy tắc bán tự đặt đạt; chưa có lần nào thì 10 điểm). Cập nhật sau mỗi phiên."
             : "Xếp theo ROI, bằng ROI thì sụt giảm thấp hơn đứng trên. Cập nhật sau mỗi phiên."}
         </HelpTip>
       </PanelTitle>
@@ -320,7 +320,7 @@ function Board({ lg, board, final }: { lg: LeagueDetail; board: LeagueBoard | nu
 
 type Panel = "bang" | "tin" | "thong-tin";
 
-/** Ô số của mình dưới header: hạng, điểm, ROI, ba phần của Mamola Score */
+/** Ô số của mình dưới header: hạng, điểm, ROI, ba phần của Paper2Pro Score */
 function MyPlace({ board }: { board: LeagueBoard | null }) {
   const me = board?.rows.find((r) => r.you);
   if (!board || !me) return null;
@@ -329,7 +329,7 @@ function MyPlace({ board }: { board: LeagueBoard | null }) {
     <div className="flex flex-wrap gap-2">
       <div className={cell}><span className="text-[11px] text-muted">Hạng của bạn</span>
         <span className="font-mono text-xl font-bold text-fg tabular-nums">{fmtInt(me.rank)}<span className="text-sm text-muted">/{fmtInt(board.rows.length)}</span></span></div>
-      {me.score != null && <div className={cell}><span className="text-[11px] text-muted">Mamola Score</span>
+      {me.score != null && <div className={cell}><span className="text-[11px] text-muted">Paper2Pro Score</span>
         <span className="font-mono text-xl font-bold text-fg tabular-nums">{fmtDec2(me.score)}</span></div>}
       <div className={cell}><span className="text-[11px] text-muted">ROI</span>
         <span className={cx("font-mono text-xl font-bold tabular-nums", roiTone(me.roi_pct))}>{fmtPct2(me.roi_pct)}</span></div>

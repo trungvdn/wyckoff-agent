@@ -43,7 +43,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
           <div className="grid max-w-[720px] gap-[18px] rounded-xl border border-line bg-sunken p-6">
             <div className="flex flex-wrap justify-between gap-3">
               <div>
-                <p className="m-0 text-lg font-semibold">Mamola</p>
+                <p className="m-0 text-lg font-semibold">Paper2Pro</p>
                 <p className="m-0 text-xs text-faint">Phiếu thu nội bộ{inv.sandbox && " · chế độ thử"}</p>
               </div>
               <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">

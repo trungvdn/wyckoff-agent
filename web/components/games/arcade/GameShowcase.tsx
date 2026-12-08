@@ -1,11 +1,11 @@
 "use client";
 
-// Game Mode Cards của Sảnh chơi (#103): 6 trò chơi, mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
+// Game Mode Cards của Sảnh chơi (#103): 8 trò chơi, mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
 // (token --color-game-*), biểu tượng nổi khối, nhãn độ khó (Tân thủ / Thực tập sinh / Cao thủ, nhãn cố định của giao
 // diện), thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân (`stats` của server) và nút Chơi dạng phím bấm.
 // Rê chuột: thẻ nhấc 4px, viền sáng theo màu trò, minh họa phóng nhẹ. Lưới 1 / 2 / 3 cột. Dự Đoán Phiên Mai có badge phiên
 // và đồng hồ tới giờ chốt sổ.
-import { ArrowRight, ChartCandlestick, Clock, FileSearch, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChartCandlestick, Clock, FileSearch, Landmark, Radio, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtCountdown, fmtInt, fmtPct2 } from "@/lib/format";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "../GamePreviews";
 
 type Level = "Tân thủ" | "Thực tập sinh" | "Cao thủ";
@@ -27,6 +27,7 @@ type Card = {
 const THEME: Record<GameId, string> = {
   pulse: "var(--color-game-pulse)", replay: "var(--color-game-replay)", redflag: "var(--color-game-redflag)",
   duel: "var(--color-game-duel)", cycle: "var(--color-game-cycle)", valuation: "var(--color-game-valuation)",
+  governor: "var(--color-game-governor)", signal: "var(--color-game-signal)",
 };
 // Nhãn độ khó cố định của giao diện: số vạch sáng trên 3
 const LEVEL_BARS: Record<Level, number> = { "Tân thủ": 1, "Thực tập sinh": 2, "Cao thủ": 3 };
@@ -51,6 +52,12 @@ const CARDS: Card[] = [
   { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", tagline: "Valuation Scale", skill: "Định giá P/E & ROE", duration: "5 phút", level: "Thực tập sinh",
     reward: "Tối đa +60", href: VALUATION_GAME_HREF, icon: Scale, theme: THEME.valuation, preview: "valuation",
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
+  { id: "governor", name: "Thống Đốc Ngân Hàng", tagline: "Cân Bằng Lãi Suất", skill: "Chính sách tiền tệ 6 quý", duration: "4 phút", level: "Thực tập sinh",
+    reward: "Tối đa +50", href: GOVERNOR_GAME_HREF, icon: Landmark, theme: THEME.governor, preview: "governor",
+    record: (s) => (s.plays ? `Kỷ lục ${fmtInt(s.best)} · ${fmtInt(s.plays)} nhiệm kỳ` : "Chưa nhậm chức") },
+  { id: "signal", name: "Tín Hiệu Vĩ Mô", tagline: "Sóng Ngành Nào Lên?", skill: "Truyền dẫn vĩ mô tới ngành", duration: "4 phút", level: "Tân thủ",
+    reward: "Tối đa +45", href: SIGNAL_GAME_HREF, icon: Radio, theme: THEME.signal, preview: "signal",
+    record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
 ];
 
 // Ba chế độ nổi bật (thẻ lớn ở hàng đầu) và các trò còn lại (thẻ thường ở hàng sau)
@@ -73,8 +80,14 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
         {featured.map((g) => <FeaturedCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={g.id === "pulse" ? pulse : null} />)}
       </ul>
       <p className="m-0 mt-1 text-xs font-bold tracking-widest text-muted uppercase">Thêm chế độ</p>
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 lg:gap-5">
-        {rest.map((g) => <GameCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={null} />)}
+      {/* 5 trò còn lại, không để thẻ lẻ một mình ở hàng cuối: màn vừa 2 cột, thẻ cuối trải 2 cột; màn rộng lưới 6 cột,
+          hàng đầu 2 thẻ rộng (3 cột), hàng sau 3 thẻ (2 cột) */}
+      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-6">
+        {rest.map((g, i) => (
+          <GameCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={null}
+            span={cx(i < 2 ? "xl:col-span-3" : "xl:col-span-2", rest.length % 2 === 1 && i === rest.length - 1 && "md:col-span-2")}
+            wideMd={rest.length % 2 === 1 && i === rest.length - 1} />
+        ))}
       </ul>
     </section>
   );
@@ -140,14 +153,20 @@ function FeaturedCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | n
   );
 }
 
-function GameCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | null; loading: boolean; pulse: PulseSummary | null }) {
+function GameCard({ g, stat, loading, pulse, span, wideMd }: {
+  g: Card; stat: GameStat | null; loading: boolean; pulse: PulseSummary | null;
+  /** Lớp trải cột của lưới "Thêm chế độ" */
+  span?: string;
+  /** Thẻ trải 2 cột ở màn vừa: minh họa thấp hơn để thẻ không quá cao */
+  wideMd?: boolean;
+}) {
   const Icon = g.icon;
   const bars = LEVEL_BARS[g.level];
   return (
-    <li style={{ "--g": g.theme } as React.CSSProperties}>
+    <li style={{ "--g": g.theme } as React.CSSProperties} className={span}>
       <Link href={g.href}
         className="group game-card relative flex h-full flex-col overflow-hidden rounded-2xl transition-[transform,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-[0_0_0_1px_var(--g),0_22px_44px_-22px_var(--g)] focus-visible:-translate-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--g) active:translate-y-0">
-        <div className="relative aspect-[32/13] w-full overflow-hidden border-b border-line">
+        <div className={cx("relative aspect-[32/13] w-full overflow-hidden border-b border-line", wideMd && "md:aspect-[32/9] xl:aspect-[32/13]")}>
           <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.04]"><GamePreview kind={g.preview} /></div>
           {/* Vầng màu chủ đề từ đáy minh họa, đậm lên khi rê */}
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-(--g)/25 via-transparent to-transparent opacity-70 transition-opacity duration-200 group-hover:opacity-100" />
@@ -178,7 +197,7 @@ function GameCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | null;
               {loading ? <Skeleton className="h-3.5 w-28" /> : <span className="truncate tabular-nums">{stat ? g.record(stat) : "Chưa chơi"}</span>}
             </p>
             <span className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-pos px-3 py-2 text-sm font-bold text-on-pos shadow-[0_3px_0_var(--color-pos-dim)] transition-[background-color,transform,box-shadow] group-hover:bg-pos-hover group-active:translate-y-0.5 group-active:shadow-[0_1px_0_var(--color-pos-dim)]">
-              Chơi <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+              Chơi ngay <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
             </span>
           </div>
         </div>

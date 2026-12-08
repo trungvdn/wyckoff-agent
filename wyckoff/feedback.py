@@ -106,7 +106,7 @@ class FeedbackStore:
 def notice_text(item: Feedback) -> str:
     """Tin báo admin: không có email, tên đăng nhập, trình duyệt (xem trong database theo mã #id)."""
     source = "chơi thử" if item.user_key.startswith("trial:") else "tài khoản"
-    head = f"[Mamola] Góp ý #{item.id} · {CATEGORIES[item.category]}"
+    head = f"[Paper2Pro] Góp ý #{item.id} · {CATEGORIES[item.category]}"
     if item.rating:
         head += f" · {item.rating}/5"
     body = item.message if len(item.message) <= NOTICE_CHARS else item.message[:NOTICE_CHARS].rstrip() + "…"

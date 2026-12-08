@@ -611,7 +611,7 @@ def create_app(settings: Settings | None = None,
                 if t is not None:
                     t.cancel()
 
-    app = FastAPI(title="Mamola", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
+    app = FastAPI(title="Paper2Pro", docs_url="/api/docs", openapi_url="/api/openapi.json", redoc_url=None,
                   lifespan=lifespan)
     app.state.store = store
     telemetry.setup(app)   # Application Insights khi có APPLICATIONINSIGHTS_CONNECTION_STRING (docs/monitoring.md)

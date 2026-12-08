@@ -1,7 +1,7 @@
 "use client";
 
 // Thẻ mời giải nhóm tải PNG (#102 bước 5, docs/private-league.md#luồng): bản tối cố định (`SHARE_COLORS`, như thẻ chia
-// sẻ #86), logo Mamola, tên giải, mã mời, ngày bắt đầu, thể thức, dòng tiền ảo. Chụp bằng html-to-image rộng 1080 px.
+// sẻ #86), logo Paper2Pro, tên giải, mã mời, ngày bắt đầu, thể thức, dòng tiền ảo. Chụp bằng html-to-image rộng 1080 px.
 // Thẻ không có thông tin thành viên hay tài khoản.
 import { Download, ImageDown } from "lucide-react";
 import { useRef, useState } from "react";
@@ -29,9 +29,9 @@ function InviteArt({ lg, nodeRef }: { lg: LeagueDetail; nodeRef: React.Ref<HTMLD
         }}>
         <div className="flex items-center" style={{ gap: "2cqw" }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- ảnh thường để html-to-image chụp được */}
-          <img src="/images/logo-mamola-mark.png" alt="" style={{ width: "9cqw", height: "auto" }} />
+          <img src="/images/logo-paper2pro-mark.png" alt="" style={{ width: "9cqw", height: "auto" }} />
           <span style={{ fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: "6.2cqw", letterSpacing: "-0.02em" }}>
-            <span style={{ color: C.pos }}>Mam</span>ola
+            <span style={{ color: C.pos }}>Paper</span>2Pro
           </span>
         </div>
         <div className="flex flex-1 flex-col justify-center" style={{ gap: "3cqw" }}>

@@ -1,7 +1,7 @@
 // Trang công khai của thẻ chia sẻ (#86 bước 6): thẻ thành tích, nút "Tham gia giải tháng sau" tới trang đăng ký.
 // Chỉ có số liệu đã chụp lúc tạo thẻ: biệt danh, giải, ngày tính, ROI, hạng hoặc phân vị, số phiên; thêm huy chương
 // nhận ở giải (tính lúc xem).
-import { MamolaLogo } from "@/components/common/MamolaLogo";
+import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 import Link from "next/link";
 import { Card, cx } from "@/components/ui/Card";
 import { MEDAL_STYLE } from "@/lib/ceremony";
@@ -13,7 +13,7 @@ import { ShareOpened } from "./ShareOpened";
 
 function Logo() {
   return (
-    <MamolaLogo size="sm" />
+    <Paper2ProLogo />
   );
 }
 

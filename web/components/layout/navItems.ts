@@ -17,7 +17,7 @@ import type { MouseEvent } from "react";
 import { onMarketTabClick } from "@/lib/marketTabNav";
 import { onPaperTabClick } from "@/components/paper/PaperTabShell";
 import {
-  CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
+  CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, VALUATION_GAME_HREF, GOVERNOR_GAME_HREF, SIGNAL_GAME_HREF, GAMES_HREF, isGamePage, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, fundamentalHref, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
   JOURNEY_HREF, MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF, ORDER_BOOK_HREF, PAPER_ASSETS_HREF, PAPER_BOARD_HREF,
   PAPER_HISTORY_HREF, PAPER_HREF, PORTFOLIO_HREF, SCREENER_HREF, STOCKS_HREF, symbolHref, TODAY_HREF,
   WATCHLIST_HREF,
@@ -128,7 +128,7 @@ export function buildNav(c: NavContext): NavGroup[] {
       label: "Phân tích",
       items: [
         member && {
-          id: "stocks", label: "Phân tích cổ phiếu", short: "Phân tích", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
+          id: "stocks", label: "Công cụ", short: "Công cụ", href: STOCKS_HREF, icon: ChartCandlestick, active: inStocks, priority: 2,
           status: c.stocksOpen ? "open" : "soon",
           sub: c.stocksOpen ? {
             label: "Mục con Phân tích cổ phiếu",
@@ -150,7 +150,7 @@ export function buildNav(c: NavContext): NavGroup[] {
       items: [
         // Khóa học (/khoa-hoc*) và Hành trình đầu tư (#95) cùng một mục cha
         member && {
-          id: "learn", label: "Học", href: COURSE_HREF, icon: GraduationCap, active: inCourse || inJourney, status: "open", priority: 4,
+          id: "learn", label: "Kiến thức", href: COURSE_HREF, icon: GraduationCap, active: inCourse || inJourney, status: "open", priority: 4,
           sub: {
             label: "Mục con Học và Hành trình",
             items: [
@@ -179,6 +179,8 @@ export function buildNav(c: NavContext): NavGroup[] {
               { href: PULSE_GAME_HREF, label: "Dự Đoán Phiên Mai", active: p === PULSE_GAME_HREF },
               { href: CYCLE_GAME_HREF, label: "Vòng Quay Khủng Hoảng", active: p === CYCLE_GAME_HREF },
               { href: VALUATION_GAME_HREF, label: "Cân Định Giá: Đắt Hay Rẻ?", active: p === VALUATION_GAME_HREF },
+              { href: GOVERNOR_GAME_HREF, label: "Thống Đốc Ngân Hàng", active: p === GOVERNOR_GAME_HREF },
+              { href: SIGNAL_GAME_HREF, label: "Tín Hiệu Vĩ Mô", active: p === SIGNAL_GAME_HREF },
             ],
           },
         },

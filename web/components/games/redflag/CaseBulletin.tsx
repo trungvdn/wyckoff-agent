@@ -1,6 +1,6 @@
 "use client";
 
-// Bản tin Kiểm toán sau mỗi vụ (#103): kết quả, thẻ chọn sai (rung nhẹ) và đáp án, khung Thanh tra Mamola nhận xét gồm
+// Bản tin Kiểm toán sau mỗi vụ (#103): kết quả, thẻ chọn sai (rung nhẹ) và đáp án, khung Thanh tra Paper2Pro nhận xét gồm
 // bằng chứng số liệu tính từ bảng hồ sơ (`evidenceOf`) và lời bình, link bài khóa Phân tích cơ bản để đọc lại.
 import { ArrowRight, BookOpen, Check, ScrollText, Table2, X } from "lucide-react";
 import Link from "next/link";
@@ -36,7 +36,7 @@ export function CaseBulletin({ result, isLast, onNext, onShowLedger }: {
     }
   }, []);
   return (
-    <section ref={boxRef} aria-label="Bản tin Kiểm toán Mamola"
+    <section ref={boxRef} aria-label="Bản tin Kiểm toán Paper2Pro"
       className={cx("game-card flex scroll-mt-24 flex-col overflow-hidden rounded-xl", result.correct ? "animate-game-flash-pos" : "animate-game-flash-neg")}>
       <div className={cx("flex items-center justify-between gap-3 border-b px-3 py-2.5 sm:px-4", result.correct ? "border-game-solved/40 bg-game-solved/12" : "border-game-missed/40 bg-game-missed/12")} role="status">
         <p className={cx("m-0 text-[15px] font-bold", result.correct ? "text-game-solved" : "text-game-missed")}>
@@ -70,7 +70,7 @@ export function CaseBulletin({ result, isLast, onNext, onShowLedger }: {
 
         <div className="rounded-lg border border-medal-gold/30 bg-medal-gold/5 px-3 py-2.5">
           <p className="m-0 mb-1.5 flex items-center gap-1.5 text-xs font-bold tracking-wide text-medal-gold uppercase">
-            <ScrollText className="size-3.5" aria-hidden /> Thanh tra Mamola nhận xét
+            <ScrollText className="size-3.5" aria-hidden /> Thanh tra Paper2Pro nhận xét
           </p>
           <ul className="m-0 flex list-none flex-col gap-1 p-0 text-[13px] leading-relaxed text-fg tabular-nums">
             {evidence.map((e, i) => (

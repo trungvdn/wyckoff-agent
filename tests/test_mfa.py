@@ -43,7 +43,7 @@ def test_khoa_moi_va_uri_cho_app():
     secret = mfa.new_secret()
     assert len(secret) == 32 and secret != mfa.new_secret()
     uri = mfa.otpauth_uri(secret, "lan@vidu.vn")
-    assert uri.startswith("otpauth://totp/Mamola:lan@vidu.vn?secret=") and "issuer=Mamola" in uri
+    assert uri.startswith("otpauth://totp/Paper2Pro:lan@vidu.vn?secret=") and "issuer=Paper2Pro" in uri
     assert mfa.qr_svg(uri).startswith("<svg")
     assert mfa.group_secret("ABCDEFGH12") == "ABCD EFGH 12"
 

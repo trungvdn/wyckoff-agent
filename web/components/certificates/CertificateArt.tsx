@@ -37,7 +37,7 @@ export const CertificateArt = forwardRef<HTMLDivElement, {
           <div className={cx("box-border flex h-full flex-col items-center border px-16 pt-8 pb-6 text-center", t.gold ? "border-cert-gold/40" : "border-cert-teal/40")}>
             <div className={cx("flex items-center gap-2.5", t.text)}>
               <Sprout className="size-[30px]" />
-              <span className="text-xl font-bold tracking-[0.28em] text-cert-paper">MAMOLA</span>
+              <span className="text-xl font-bold tracking-[0.28em] text-cert-paper">PAPER2PRO</span>
               <span className="pt-0.5 text-[11px] tracking-[0.3em]">ACADEMY</span>
             </div>
             <h2 className={cx("m-0 mt-6 font-cert-serif text-[38px] font-bold tracking-[0.06em]", t.text)}>CHỨNG NHẬN NĂNG LỰC ĐẦU TƯ</h2>
@@ -70,7 +70,7 @@ export const CertificateArt = forwardRef<HTMLDivElement, {
               </div>
             </div>
             <p className="m-0 mt-3.5 text-[10.5px] text-cert-paper/50">
-              Ghi nhận hoạt động học tập và luyện tập với tiền ảo trên Mamola. Không phải chứng chỉ hành nghề chứng khoán, không phải lời khuyên đầu tư.
+              Ghi nhận hoạt động học tập và luyện tập với tiền ảo trên Paper2Pro. Không phải chứng chỉ hành nghề chứng khoán, không phải lời khuyên đầu tư.
             </p>
           </div>
         </div>

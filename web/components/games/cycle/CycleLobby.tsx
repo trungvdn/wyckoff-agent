@@ -11,7 +11,7 @@ import { ASSET_IDS, ASSET_META, type CycleHome } from "@/lib/games/cycle";
 const STEPS = [
   "Đọc bản tin vĩ mô của quý: lãi suất, lạm phát, tâm lý thị trường.",
   "Chia 100% vốn vào 4 lớp tài sản bằng thanh trượt, rồi chốt danh mục.",
-  "Xem lợi suất thật của quý, nhận xét của Cố vấn Mamola và đi tiếp tới hết 8 quý.",
+  "Xem lợi suất thật của quý, nhận xét của Cố vấn Paper2Pro và đi tiếp tới hết 8 quý.",
 ];
 
 export function CycleLobby({ home, busy, onStart, onResume }: {

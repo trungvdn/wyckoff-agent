@@ -152,7 +152,7 @@
   --color-phase-invalid: #F87171;
   --color-phase-potential: #C084FC;
 
-  /* Nhận diện Mamola: logo (components/common/MamolaLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
+  /* Nhận diện Paper2Pro: logo (components/common/Paper2ProLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
   --color-brand: #10B981;        /* xanh ngọc lục bảo: chữ "Mam", nút chính trang tài khoản */
   --color-brand-light: #34D399;  /* đầu sáng của gradient lá, nút chính khi rê chuột */
   --color-brand-pale: #6EE7B7;   /* đỉnh lá phải */
@@ -166,6 +166,18 @@
   --color-brand-card: rgb(15 23 42 / 0.8);   /* thẻ kính mờ của form */
   --color-brand-glow: rgb(52 211 153 / 0.55); /* quầng sáng quanh mầm */
   --color-mascot-glow: rgb(16 185 129 / 0.25); /* bóng xanh ngọc dưới linh vật Cáo Mầm (components/common/MamMascot.tsx) */
+
+  /* Lộ trình trang giới thiệu /gioi-thieu: màu riêng bốn chặng (1 nền tảng, 2 Wyckoff, 3 trò chơi, 4 giả lập), nền nhạt *-soft
+     cho nhãn chặng; --color-on-path là chữ, dấu tích trên nền màu chặng */
+  --color-path-1: #22D3EE;
+  --color-path-1-soft: #0E2A33;
+  --color-path-2: #F5B841;
+  --color-path-2-soft: #2A2210;
+  --color-path-3: #A78BFA;
+  --color-path-3-soft: #221A3A;
+  --color-path-4: #2DD4BF;
+  --color-path-4-soft: #12332F;
+  --color-on-path: #0E0F12;
 
   --text-2xs: 11px;
 
@@ -273,6 +285,8 @@
   --color-game-duel: #60A5FA;
   --color-game-cycle: #A78BFA;
   --color-game-valuation: #38BDF8;
+  --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
+  --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, dải Bản tin khẩn, Combo Streak, chuỗi truyền dẫn */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
   --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
@@ -454,7 +468,7 @@
   }
 }
 
-/* Nút Mamola Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
+/* Nút Paper2Pro Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
 :root[data-support="hidden"] .support-fab { display: none; }
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
@@ -463,10 +477,12 @@
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
   /* Con số nổi bật ở màn chi tiết thông báo (lib/figureFont.ts): chỉ trang dùng mới có biến, trang khác rơi về Plex */
   --font-figure: var(--font-figure-src), var(--font-plex-sans), system-ui, sans-serif;
-  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Mamola, bo tròn */
+  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Paper2Pro, bo tròn */
   /* Giấy chứng nhận (#104, lib/certFonts.ts): biến chỉ có ở trang chứng nhận, trang khác rơi về Plex */
   --font-cert-sans: var(--font-cert-sans-src), var(--font-plex-sans), system-ui, sans-serif;
   --font-cert-serif: var(--font-cert-serif-src), Georgia, "Times New Roman", serif;
+  /* Trang giới thiệu (lib/landingFont.ts): Be Vietnam Pro chỉ nạp ở /gioi-thieu, trang khác rơi về Plex */
+  --font-landing: var(--font-landing-src), var(--font-plex-sans), "Segoe UI", system-ui, sans-serif;
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -504,6 +520,8 @@
     --color-game-duel: #1D6FB8;
     --color-game-cycle: #7C3AED;
     --color-game-valuation: #0369A1;
+    --color-game-governor: #4338CA;
+    --color-game-signal: #C2410C;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
     --color-game-paper: #FBF7EC;
@@ -512,6 +530,15 @@
     --color-game-missed: #B91C1C;
     --color-pos-dim: #8CCFC6;
     --color-on-pos: #FFFFFF;
+    --color-path-1: #0E7490;
+    --color-path-1-soft: #DDEFF4;
+    --color-path-2: #9A6208;
+    --color-path-2-soft: #FBF1DA;
+    --color-path-3: #7C3AED;
+    --color-path-3-soft: #EEE7FD;
+    --color-path-4: #0B6E64;     /* đậm hơn --color-pos để chữ trên nền *-soft đạt 4,5:1 */
+    --color-path-4-soft: #DDF2EF;
+    --color-on-path: #FFFFFF;
     --color-on-neg: #FFFFFF;
     --color-pos-soft: #DDF2EF;
     --color-neg-soft: #FBE5E5;
@@ -614,7 +641,7 @@
     --color-brand-ola: #0F1A22;
   }
 
-  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện Mamola,
+  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện Paper2Pro,
      kể cả khi người dùng chọn giao diện Sáng. Đứng sau bộ Sáng, cùng độ ưu tiên nên thắng. */
   :root:has([data-auth]) {
     color-scheme: dark;
@@ -659,7 +686,7 @@
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* Logo Mamola (components/common/MamolaLogo.tsx): hai bản chữ, bản "ola" trắng cho nền tối và bản "ola" tối cho nền sáng.
+/* Logo Paper2Pro (components/common/Paper2ProLogo.tsx): hai bản chữ, bản "ola" trắng cho nền tối và bản "ola" tối cho nền sáng.
    Mặc định là bộ Tối; bộ Sáng đổi bản; khung tài khoản (`data-auth`) luôn Tối nên đặt lại sau cùng. */
 .logo-word-light { display: none; }
 :root[data-theme="light"] .logo-word-dark { display: none; }

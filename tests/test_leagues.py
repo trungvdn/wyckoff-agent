@@ -1,5 +1,5 @@
 """Giải nhóm (#102): tạo giải, mã mời, vào giải, quyền chủ giải, giới hạn tỷ trọng một mã ở OMS (bước 1); xếp hạng,
-Mamola Score, huy hiệu, đóng giải (bước 2)."""
+Paper2Pro Score, huy hiệu, đóng giải (bước 2)."""
 from __future__ import annotations
 
 from dataclasses import replace

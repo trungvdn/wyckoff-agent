@@ -40,8 +40,8 @@ export function ConsentForm({ status, next }: { status: ConsentStatus; next: str
         </h1>
         <p className="m-0 leading-relaxed text-fg-2">
           {updated
-            ? "Một số văn bản có phiên bản mới. Đọc và đồng ý để tiếp tục dùng Mamola."
-            : "Mamola là công cụ phân tích kỹ thuật, không phải lời khuyên đầu tư. Đọc các văn bản dưới đây và đồng ý để tiếp tục."}
+            ? "Một số văn bản có phiên bản mới. Đọc và đồng ý để tiếp tục dùng Paper2Pro."
+            : "Paper2Pro là công cụ phân tích kỹ thuật, không phải lời khuyên đầu tư. Đọc các văn bản dưới đây và đồng ý để tiếp tục."}
         </p>
         <ul className="m-0 grid list-none gap-2 p-0">
           {status.docs.map((d) => {

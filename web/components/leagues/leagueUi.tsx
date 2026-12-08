@@ -21,7 +21,7 @@ export const FORMAT_LABEL: Record<LeagueFormat, string> = {
 };
 
 export const FORMAT_HINT: Record<LeagueFormat, string> = {
-  score: "Xếp theo Mamola Score: 50 điểm hiệu suất so với VN-Index, 30 điểm kiểm soát sụt giảm, 20 điểm làm đúng quy tắc bán tự đặt.",
+  score: "Xếp theo Paper2Pro Score: 50 điểm hiệu suất so với VN-Index, 30 điểm kiểm soát sụt giảm, 20 điểm làm đúng quy tắc bán tự đặt.",
   roi: "Xếp theo ROI như giải tháng; bằng ROI thì sụt giảm thấp hơn đứng trên.",
 };
 

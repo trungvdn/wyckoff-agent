@@ -22,7 +22,7 @@ from wyckoff.portfolio import PortfolioStore
 
 logger = logging.getLogger(__name__)
 
-EMAIL_SUBJECT = "Mamola: cảnh báo danh mục"
+EMAIL_SUBJECT = "Paper2Pro: cảnh báo danh mục"
 TELEGRAM_LIMIT = 4000   # Telegram giới hạn 4096 ký tự mỗi tin
 DISCLAIMER = "ℹ️ Chỉ mô tả theo quy tắc bạn đặt, không phải khuyến nghị."
 NOTHING_NOW = "Hiện chưa có mã nào đủ điều kiện chốt hoặc gần đạt."
@@ -126,7 +126,7 @@ def _session(iso: str | None) -> str:
 
 
 def format_message(as_of: str | None, sections: Sections, problems: list[str], intro: str | None = None) -> str:
-    parts = [f"🤖 Mamola · phiên {_session(as_of)}"]
+    parts = [f"🤖 Paper2Pro · phiên {_session(as_of)}"]
     if intro:
         parts.append(intro)
     for title, lines in (("🔴 ĐỦ ĐIỀU KIỆN CHỐT LỖ", sections.ready_loss), ("🟢 ĐỦ ĐIỀU KIỆN CHỐT LÃI", sections.ready_profit),

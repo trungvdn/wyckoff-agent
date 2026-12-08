@@ -2,7 +2,7 @@
 
 // Cài đặt cá nhân (#73): giao diện Tối, Sáng, Theo hệ thống. Chọn là áp ngay trên trang rồi lưu theo tài khoản;
 // API chép lựa chọn vào cookie để lần tải sau layout gốc đặt đúng bộ màu trước khi vẽ. Chỗ cho tùy chọn cá nhân về sau.
-// Bố cục menu (thanh bên trái hoặc hàng trên cùng, từ 1280px) và nút Mamola Lắng Nghe lưu ở máy này (localStorage,
+// Bố cục menu (thanh bên trái hoặc hàng trên cùng, từ 1280px) và nút Paper2Pro Lắng Nghe lưu ở máy này (localStorage,
 // lib/dock.ts, lib/support.ts), không theo tài khoản.
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { Card } from "@/components/ui/Card";
@@ -78,7 +78,7 @@ function MenuLayout() {
   );
 }
 
-/** Nút Mamola Lắng Nghe (góp ý, hỏi đáp): ẩn hay hiện, lưu trên máy này như bố cục menu. */
+/** Nút Paper2Pro Lắng Nghe (góp ý, hỏi đáp): ẩn hay hiện, lưu trên máy này như bố cục menu. */
 function SupportToggle() {
   const hidden = useSyncExternalStore(subscribeSupport, getSupportHidden, () => false);
   const shown = !hidden;
@@ -90,7 +90,7 @@ function SupportToggle() {
         shown ? "border-pos bg-pos-soft" : "border-line-strong hover:border-muted",
       )}>
         <span className="flex flex-col">
-          <span className={cx("font-semibold", shown ? "text-pos-hover" : "text-fg")}>Hiện nút Mamola Lắng Nghe</span>
+          <span className={cx("font-semibold", shown ? "text-pos-hover" : "text-fg")}>Hiện nút Paper2Pro Lắng Nghe</span>
           <span className="text-xs text-muted">Nút góc dưới bên phải để gửi câu hỏi, góp ý hoặc báo lỗi</span>
         </span>
         <input

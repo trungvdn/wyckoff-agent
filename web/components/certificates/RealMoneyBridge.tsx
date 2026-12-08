@@ -52,7 +52,7 @@ export function RealMoneyBridge() {
         </ol>
         <CertificateRealAccount wrapperClassName="mt-4 flex flex-col items-start gap-2 border-t border-line pt-4"
           className="inline-flex h-11 cursor-pointer items-center gap-1.5 rounded-lg border border-cert-teal px-4 text-sm font-semibold text-cert-teal-fg transition hover:bg-cert-teal/10 focus-visible:outline-2 focus-visible:outline-cert-teal"
-          note={<span className="text-xs leading-relaxed text-muted">Mamola có thể nhận hoa hồng giới thiệu từ công ty chứng khoán đối tác; mức hoa hồng được công bố trong hộp này.</span>} />
+          note={<span className="text-xs leading-relaxed text-muted">Paper2Pro có thể nhận hoa hồng giới thiệu từ công ty chứng khoán đối tác; mức hoa hồng được công bố trong hộp này.</span>} />
         <p className="m-0 mt-4 rounded-lg bg-sunken px-4 py-3 text-xs leading-relaxed text-muted">
           Nội dung chỉ nhằm mục đích giáo dục, không phải lời khuyên đầu tư và không khuyến nghị mua bán mã nào. Kết quả với tiền ảo không bảo đảm kết quả với tiền thật; đầu tư chứng khoán có thể mất một phần hoặc toàn bộ vốn.
         </p>

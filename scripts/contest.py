@@ -11,7 +11,7 @@
 phiên còn lệnh chờ khớp. Chạy sau `scripts/paper_match.py` (khớp lệnh và điều chỉnh quyền). Chạy lặp an toàn: phiên đã
 xếp không tính lại. `close` chỉ chạy được khi đã xếp phiên cuối; người thắng chờ admin trao thưởng (chưa cộng gói).
 Trên VM chạy theo timer `deploy/wyckoff-contest-*` (docs/contests.md#lịch-trên-vm). Không có `--code`, `rank` và
-`close` xử lý cả giải nhóm (#102, mã `nhom-...`): xếp hạng kèm Mamola Score, huy hiệu (docs/private-league.md); hết phiên
+`close` xử lý cả giải nhóm (#102, mã `nhom-...`): xếp hạng kèm Paper2Pro Score, huy hiệu (docs/private-league.md); hết phiên
 cuối thì đóng giải, không có người thắng. `remind` gửi lời nhắc lễ qua email
 (địa chỉ đã xác minh) và Telegram (chat đã liên kết, công tắc bật) cho người bấm Nhắc tôi và người thắng, mỗi người một
 lần; chạy 5 – 10 phút một lần (docs/contests.md#lịch-lễ). `narrate` dựng file thuyết minh tiếng Việt cho từng câu
