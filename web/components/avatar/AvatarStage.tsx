@@ -3,6 +3,8 @@
 // Xem trước nhân vật 3D (#86 bước 7b): bục tròn, kéo để xoay, tự xoay chậm (tắt khi người dùng chọn giảm chuyển động),
 // thử động tác. three.js nạp bằng import() khi component hiện, không vào bundle chung.
 import { useEffect, useRef, useState } from "react";
+import { cx } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { Avatar } from "@/lib/avatar";
 import type { AvatarRig, Pose } from "./buildAvatar";
 
@@ -14,11 +16,17 @@ interface Engine {
   B: Builder;
   scene: InstanceType<Three["Scene"]>;
   rig: AvatarRig | null;
+  /** Bục và vòng sáng quanh bục: đổi màu theo trang phục */
+  disc: InstanceType<Three["MeshStandardMaterial"]>;
+  ring: InstanceType<Three["MeshBasicMaterial"]>;
 }
 
-export function AvatarStage({ avatar, name, pose, height = 380 }: {
+export function AvatarStage({ avatar, name, pose, height = 380, accent, className }: {
   avatar: Avatar;
   name: string;
+  /** Màu chủ đạo (màu trang phục): bục 3D phát sáng và quầng sáng dưới chân theo màu này; không có thì xanh ngọc, vàng */
+  accent?: string;
+  className?: string;
   /** Động tác thử; `at` đổi mỗi lần bấm để chạy lại */
   pose: { kind: Pose; at: number } | null;
   height?: number;
@@ -75,15 +83,16 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
       const rim = new T.PointLight(0x5eead4, 6, 10);
       rim.position.set(-2, 2, -2);
       scene.add(rim);
-      const disc = new T.Mesh(new T.CylinderGeometry(1.3, 1.4, 0.18, 48),
-        new T.MeshStandardMaterial({ color: 0x134e4a, emissive: 0x10b981, emissiveIntensity: 0.15 }));
+      const discMat = new T.MeshStandardMaterial({ color: 0x111827, emissive: 0x10b981, emissiveIntensity: 0.28, metalness: 0.4, roughness: 0.45 });
+      const disc = new T.Mesh(new T.CylinderGeometry(1.3, 1.4, 0.18, 48), discMat);
       disc.position.y = -0.09;
       scene.add(disc);
-      const ring = new T.Mesh(new T.TorusGeometry(1.35, 0.03, 8, 64), new T.MeshBasicMaterial({ color: 0xffc43d }));
+      const ringMat = new T.MeshBasicMaterial({ color: 0xffc43d });
+      const ring = new T.Mesh(new T.TorusGeometry(1.35, 0.03, 8, 64), ringMat);
       ring.rotation.x = Math.PI / 2;
       ring.position.y = 0.01;
       scene.add(ring);
-      engine.current = { T, B, scene, rig: null };
+      engine.current = { T, B, scene, rig: null, disc: discMat, ring: ringMat };
       setReady(true);
 
       const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -149,6 +158,14 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
     };
   }, [height]);
 
+  // Bục phát sáng theo màu chủ đạo
+  useEffect(() => {
+    const e = engine.current;
+    if (!ready || !e || !accent) return;
+    e.disc.emissive.set(accent);
+    e.ring.color.set(accent);
+  }, [accent, ready]);
+
   // Dựng lại nhân vật khi đổi lựa chọn hay biệt danh
   useEffect(() => {
     const e = engine.current;
@@ -168,10 +185,24 @@ export function AvatarStage({ avatar, name, pose, height = 380 }: {
       ref={wrap}
       role="img"
       aria-label={`Xem trước nhân vật của ${name}. Kéo để xoay.`}
-      className="relative w-full overflow-hidden rounded-xl bg-linear-to-b from-stage-top via-stage-mid to-stage-bottom"
-      style={{ height }}
+      className={cx("relative w-full overflow-hidden rounded-xl transition-[background] duration-500", className)}
+      style={{
+        height,
+        // Sân khấu: đèn chiếu hắt từ trên xuống, quầng màu chủ đạo dưới chân bục, nền tối chuyển sắc (cả giao diện Sáng)
+        background: [
+          "radial-gradient(38% 70% at 50% -8%, rgb(255 255 255 / 0.20), rgb(255 255 255 / 0.05) 55%, transparent 75%)",
+          `radial-gradient(42% 18% at 50% 80%, color-mix(in srgb, ${accent ?? "var(--color-pos)"} 45%, transparent), transparent 75%)`,
+          "linear-gradient(180deg, var(--color-stage-top), var(--color-stage-mid) 55%, var(--color-stage-bottom))",
+        ].join(","),
+      }}
     >
-      {!ready && !failed && <p className="absolute inset-0 m-0 grid place-items-center text-sm text-muted">Đang dựng nhân vật…</p>}
+      {!ready && !failed && (
+        <div className="absolute inset-0 flex flex-col items-center justify-end gap-3 pb-[16%]" aria-hidden="true">
+          <Skeleton className="h-40 w-24 rounded-full opacity-40" />
+          <Skeleton className="h-4 w-48 rounded-full opacity-40" />
+          <span className="text-sm text-muted">Đang dựng nhân vật…</span>
+        </div>
+      )}
       {failed && (
         <p className="absolute inset-0 m-0 grid place-items-center px-6 text-center text-sm text-muted">
           Trình duyệt này không hiện được 3D. Lựa chọn vẫn lưu được và dùng ở lễ trao giải.
