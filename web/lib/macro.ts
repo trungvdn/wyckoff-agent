@@ -66,3 +66,46 @@ export function macroNote(c: MacroIndicator): string | null {
   }
   return parts.length ? parts.join(", ") : null;
 }
+
+/** Nhóm của chỉ số ở tab Chỉ số và bộ lọc Lịch công bố. Chỉ là cách xếp cho dễ tìm, không tính gì. */
+export type MacroGroup = "rates" | "growth" | "trade";
+
+const GROUP_OF: Record<string, MacroGroup> = {
+  vn_refi_rate: "rates", vn_rediscount_rate: "rates", vn_interbank_on: "rates", vn_interbank_1w: "rates",
+  vn_interbank_1m: "rates", vn_deposit_12m: "rates", vn_central_rate: "rates", vn_usd_avg: "rates",
+  us_fed_rate: "rates", us_3m: "rates", us_2y: "rates", us_10y: "rates", usd_broad: "rates", eur_usd: "rates",
+  usd_cny: "rates", usd_jpy: "rates", fomc: "rates",
+  vn_cpi_yoy: "growth", vn_gdp_yoy: "growth", us_cpi_yoy: "growth", us_cpi_index: "growth", us_unrate: "growth",
+  vn_exports: "trade", vn_imports: "trade", vn_trade_balance: "trade", vn_trade: "trade", vn_pmi: "trade", brent: "trade", wti: "trade", vix: "trade",
+};
+
+/** Tên nhóm theo vùng: nhóm thứ ba của Thế giới là hàng hóa và tâm lý thị trường (dầu, VIX). */
+export const GROUP_LABEL: Record<"vn" | "world", Record<MacroGroup, string>> = {
+  vn: { rates: "Lãi suất & Tỷ giá", growth: "Tăng trưởng & Lạm phát", trade: "Thương mại & Sản xuất" },
+  world: { rates: "Lãi suất & Tỷ giá", growth: "Tăng trưởng & Lạm phát", trade: "Hàng hóa & Tâm lý" },
+};
+
+export const GROUP_ORDER: MacroGroup[] = ["rates", "growth", "trade"];
+
+/** Nhóm của chỉ số hoặc dòng lịch (theo mã dòng lịch rồi tới mã thẻ); chỉ số mới chưa xếp thì vào nhóm cuối. */
+export const macroGroup = (key: string | null | undefined): MacroGroup => (key && GROUP_OF[key]) || "trade";
+
+/** Mức chú ý thường dành cho một kỳ công bố (3 cao, 2 vừa), xếp cố định theo loại số liệu như các lịch kinh tế quen
+ *  thuộc: quyết định lãi suất, CPI, GDP cao; thương mại, PMI, việc làm vừa. Không phải số do engine tính. */
+const IMPACT: Record<string, 2 | 3> = {
+  vn_refi_rate: 3, fomc: 3, vn_cpi_yoy: 3, vn_gdp_yoy: 3, us_cpi_yoy: 3,
+  vn_trade: 2, vn_pmi: 2, us_unrate: 2,
+};
+export const macroImpact = (item: string): 1 | 2 | 3 => IMPACT[item] ?? 1;
+export const IMPACT_LABEL = { 1: "Tác động thấp", 2: "Tác động vừa", 3: "Tác động cao" } as const;
+
+/** Chuỗi có mốc 0 ý nghĩa (tăng trưởng so cùng kỳ, cán cân): biểu đồ kẻ đường tham chiếu 0 và luôn gồm mốc này. */
+export const macroZeroRef = (key: string) => key.endsWith("_yoy") || key === "vn_trade_balance";
+
+/** Kỳ dữ liệu mới nhất theo tháng hoặc quý trong các thẻ (bỏ chỉ số theo ngày): "Tháng 10/2026". */
+export function macroLatestPeriod(cards: MacroIndicator[]): string | null {
+  const periodic = cards.filter((c) => c.latest && c.freq !== "D");
+  if (!periodic.length) return null;
+  const top = periodic.reduce((a, b) => ((b.latest!.period > a.latest!.period) ? b : a));
+  return macroPeriodLong(top.latest!.period, top.freq);
+}
