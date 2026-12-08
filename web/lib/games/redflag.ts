@@ -64,11 +64,17 @@ export function pointsFor(correct: boolean, usedMagnifier: boolean): number {
 }
 
 export type Rank = { title: string; hint: string };
+/** Ba cấp bậc và số vụ phải phá trong một lượt để đạt. */
+export const RANKS = [
+  { title: "Tập sự", min: 0, need: "Mở khi vào điều tra" },
+  { title: "Chuyên viên phân tích", min: 3, need: "Phá 3 vụ trong một lượt" },
+  { title: "Kiểm toán trưởng", min: 5, need: "Phá trọn 5 vụ trong một lượt" },
+] as const;
 /** Cấp bậc theo số vụ phá được: 0–2, 3–4, 5. */
 export function rankOf(solved: number): Rank {
-  if (solved >= 5) return { title: "Kiểm toán trưởng", hint: "Phá trọn 5 vụ: không điểm mù nào lọt qua mắt bạn." };
-  if (solved >= 3) return { title: "Chuyên viên phân tích", hint: "Phá 5 vụ để lên Kiểm toán trưởng." };
-  return { title: "Thực tập sinh", hint: `Phá ${3 - solved} vụ nữa để lên Chuyên viên phân tích.` };
+  if (solved >= 5) return { title: RANKS[2].title, hint: "Phá trọn 5 vụ: không điểm mù nào lọt qua mắt bạn." };
+  if (solved >= 3) return { title: RANKS[1].title, hint: "Phá 5 vụ để lên Kiểm toán trưởng." };
+  return { title: RANKS[0].title, hint: `Phá ${3 - solved} vụ nữa để lên Chuyên viên phân tích.` };
 }
 
 // ---------- Số liệu ----------
@@ -112,10 +118,10 @@ export type RowKey = TableRow["key"];
  *  sơ để người chơi đối chiếu. Gắn theo câu chữ của phương án, không theo đáp án: phương án nhiễu cũng chiếu dòng của nó,
  *  nên đèn chiếu không lộ đáp án. Dòng không có trong hồ sơ đang mở thì bỏ qua; "Báo cáo sạch" không chiếu dòng nào. */
 export const OPTION_ROWS: Record<OptionId, RowKey[]> = {
-  "fake-profit": ["netIncome", "cfo", "receivables"],
+  "fake-profit": ["netIncome", "cfo"],
   inventory: ["inventory", "revenue"],
-  "short-funding": ["shortDebt", "fixedAssets", "currentRatio"],
-  "margin-decay": ["grossProfit", "grossMargin", "otherIncome", "netIncome"],
+  "short-funding": ["shortDebt", "currentRatio"],
+  "margin-decay": ["grossMargin", "otherIncome"],
   clean: [],
   sga: ["grossProfit", "netIncome"],
   "idle-cash": ["currentAssets"],
@@ -145,6 +151,14 @@ export function tableRows(c: RedFlagCase): TableRow[] {
   if (cr) rows.push({ key: "currentRatio", label: "Hệ số thanh toán hiện hành", values: cr, unit: "x", suspect: c.kind === "short-funding" });
   return rows;
 }
+
+/** Nhóm chỉ tiêu trên tài liệu kiểm toán, theo thứ tự hiện. */
+export const ROW_GROUPS: { title: string; keys: RowKey[] }[] = [
+  { title: "Kết quả kinh doanh", keys: ["revenue", "grossProfit", "grossMargin", "otherIncome", "netIncome"] },
+  { title: "Cân đối kế toán", keys: ["receivables", "inventory", "fixedAssets", "currentAssets", "shortDebt", "currentLiabilities"] },
+  { title: "Lưu chuyển tiền tệ", keys: ["cfo"] },
+  { title: "Chỉ số thanh toán", keys: ["currentRatio"] },
+];
 
 export function fmtCell(v: number, unit: TableRow["unit"]): string {
   return unit === "ty" ? fmtInt(v) : unit === "pct" ? pct1(v) : fmtDec2(v);
@@ -268,10 +282,39 @@ export const KIND_NAME: Record<CaseKind, string> = {
   clean: "Báo cáo sạch",
 };
 
+/** Nhãn ngắn loại Red-Flag trên thẻ tổng kết. */
+export const KIND_TAG: Record<CaseKind, string> = {
+  "fake-profit": "Lệch pha dòng tiền",
+  inventory: "Rủi ro hàng tồn kho",
+  "short-funding": "Áp lực nợ ngắn hạn",
+  "margin-decay": "Lợi nhuận kém bền vững",
+  clean: "Báo cáo sạch",
+};
+
 // ---------- Lưu ở trình duyệt ----------
 
 const BEST_KEY = "mamola.redflag.best";
 const SEEN_KEY = "mamola.redflag.seen";
+const SOLVED_KEY = "mamola.redflag.solved";
+
+/** Số vụ phá được nhiều nhất trong một lượt, để mở khóa huy hiệu. Người chơi cũ chỉ có kỷ lục điểm thì suy ra mức tối
+ *  thiểu chắc chắn đã đạt (mỗi vụ tối đa 15 điểm). */
+export function readBestSolved(): number {
+  try {
+    const saved = Number(window.localStorage.getItem(SOLVED_KEY)) || 0;
+    return Math.min(ROUNDS, Math.max(saved, Math.ceil(readBest() / POINTS_PER_SOLVE)));
+  } catch {
+    return 0;
+  }
+}
+
+export function saveBestSolved(solved: number): void {
+  try {
+    window.localStorage.setItem(SOLVED_KEY, String(Math.max(readBestSolved(), solved)));
+  } catch {
+    // Trình duyệt chặn lưu: huy hiệu chỉ tính trong lượt này
+  }
+}
 
 export function readSeen(): string[] {
   try {

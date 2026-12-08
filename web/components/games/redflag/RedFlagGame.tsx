@@ -3,20 +3,23 @@
 // Thám Tử Báo Cáo Tài Chính (#103): sảnh chờ -> 5 vụ (soi hồ sơ, kết luận trong 45 giây, đóng mộc, Bản tin Kiểm toán)
 // -> tổng kết. Chạy hết ở trình duyệt trên 10 hồ sơ hư cấu (lib/games/redflagCases.ts); điểm, kỷ lục, hồ sơ đã gặp lưu
 // localStorage. Luật: phá án +15 Hạt Mầm, dùng kính lúp thì +12; sai hoặc hết giờ +0 (docs/games.md).
+import { MotionConfig } from "framer-motion";
 import { Clock3, Play } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { consumeMagnifier } from "@/lib/api";
 import { newPlayRef, refreshSeedWallet, reportPlay, useSeedWallet } from "@/lib/games/arcade";
-import { SeedReceipt, type Receipt } from "../arcade/SeedReceipt";
+import { CoinFlight, type Flight } from "../arcade/CoinFlight";
+import type { Receipt } from "../arcade/SeedReceipt";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
-  MAGNIFIER_COST, OPTION_KEYS, OPTION_ROWS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readSeen, reshuffleRun, saveBest,
+  MAGNIFIER_COST, OPTION_KEYS, OPTION_ROWS, ROUNDS, WARN_SECONDS, markSeen, pickRun, pointsFor, readBest, readBestSolved, readSeen,
+  reshuffleRun, saveBest, saveBestSolved, tableRows,
   type CaseResult, type RoundCase,
 } from "@/lib/games/redflag";
 import type { OptionId } from "@/lib/games/redflagCases";
 import { CaseBulletin } from "./CaseBulletin";
 import { CaseFile } from "./CaseFile";
-import { RedFlagHud } from "./RedFlagHud";
+import { RedFlagHud, SCORE_TARGET_ID, timerTone } from "./RedFlagHud";
 import { RedFlagLobby } from "./RedFlagLobby";
 import { RedFlagSummary } from "./RedFlagSummary";
 import { SuspectBoard } from "./SuspectBoard";
@@ -40,6 +43,11 @@ export function RedFlagGame() {
   const stored = useSyncExternalStore(noSubscribe, readBest, () => 0);
   const [saved, setSaved] = useState<{ best: number; newRecord: boolean } | null>(null);
   const best = saved?.best ?? stored;
+  const bestSolved = useSyncExternalStore(noSubscribe, readBestSolved, () => 0);
+  // Hạt Mầm bay từ con dấu lên ô điểm khi phá án
+  const [flight, setFlight] = useState<Flight | null>(null);
+  const fileRef = useRef<HTMLDivElement>(null);
+  const clearFlight = useCallback(() => setFlight(null), []);
 
   const remainingRef = useRef(0);
   // Ví Hạt Mầm chung (#103): kính lúp trong kho không trừ điểm; chơi lại bộ đã biết đáp án thì không cộng
@@ -114,11 +122,23 @@ export function RedFlagGame() {
     return () => window.clearInterval(id);
   }, [phase, index, paused]);
 
+  const lastPoints = phase === "result" ? results[results.length - 1]?.points ?? 0 : 0;
+  useEffect(() => {
+    if (phase !== "result" || lastPoints <= 0) return;
+    // Chờ con dấu đập xuống rồi hạt mới bay
+    const id = window.setTimeout(() => {
+      const stamp = fileRef.current?.querySelector("[data-stamp]");
+      if (stamp) setFlight({ key: Date.now(), from: stamp.getBoundingClientRect() });
+    }, 420);
+    return () => window.clearTimeout(id);
+  }, [phase, lastPoints, index]);
+
   const next = useCallback(() => {
     if (index + 1 >= ROUNDS) {
       const before = readBest();
       setSaved({ best: saveBest(score), newRecord: score > before && score > 0 });
       const solved = results.filter((r) => r.correct).length;
+      saveBestSolved(solved);
       const { id, practice } = playRef.current;
       setReceipt("pending");
       void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice } })
@@ -170,30 +190,38 @@ export function RedFlagGame() {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, paused, round, eliminated, decide, applyMagnifier, togglePause]);
 
-  if (phase === "lobby") return <RedFlagLobby best={best} onStart={() => begin(pickRun(readSeen()))} />;
+  if (phase === "lobby") {
+    return (
+      <MotionConfig reducedMotion="user">
+        <RedFlagLobby best={best} bestSolved={bestSolved} onStart={() => begin(pickRun(readSeen()))} />
+      </MotionConfig>
+    );
+  }
   if (phase === "summary") {
     return (
-      <RedFlagSummary
-        results={results} score={score} best={best} newRecord={saved?.newRecord ?? false}
-        onNewRun={() => begin(pickRun(readSeen()))} onReplay={() => begin(reshuffleRun(run), true)}
-        receipt={<SeedReceipt receipt={receipt} className="mt-2" />}
-      />
+      <MotionConfig reducedMotion="user">
+        <RedFlagSummary
+          results={results} score={score} best={best} newRecord={saved?.newRecord ?? false} receipt={receipt}
+          onNewRun={() => begin(pickRun(readSeen()))} onReplay={() => begin(reshuffleRun(run), true)}
+        />
+      </MotionConfig>
     );
   }
   if (!round) return null;
 
   const result = phase === "result" ? results[results.length - 1] : undefined;
+  const rows = tableRows(round.c);
   return (
-    <div className="flex flex-col gap-3">
+    <div className="@container flex flex-col gap-3">
       <RedFlagHud
-        score={score} index={index} results={results} remainingMs={remainingMs} totalMs={totalMs}
+        score={score} wallet={wallet?.balance ?? null} index={index} results={results} remainingMs={remainingMs} totalMs={totalMs}
         timerState={phase === "deciding" ? "running" : "stopped"} paused={paused} canPause={phase === "deciding"} onPause={togglePause}
       />
 
-      <div className="grid grid-cols-1 gap-3 lg:grid-cols-12 lg:gap-4">
-        <div key={`${index}-${round.c.id}`} className="relative lg:col-span-7">
+      <div className="grid grid-cols-1 items-start gap-3 @4xl:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] @4xl:gap-4">
+        <div key={`${index}-${round.c.id}`} ref={fileRef} className="relative min-w-0 scroll-mt-24">
           <CaseFile
-            c={round.c} highlight={eliminated !== null || !!result} hidden={paused}
+            c={round.c} highlight={eliminated !== null} hidden={paused}
             spot={!result && probe ? OPTION_ROWS[probe] : null}
             verdict={result ? { solved: result.correct, points: result.points } : null}
           />
@@ -210,13 +238,17 @@ export function RedFlagGame() {
           )}
         </div>
 
-        <div className="flex flex-col gap-3 lg:col-span-5">
+        {/* Đang điều tra: cột kết luận đi theo khi cuộn bảng số liệu */}
+        <div className={cx("flex min-w-0 flex-col gap-3", !result && "@4xl:sticky @4xl:top-4")}>
           {result ? (
-            <CaseBulletin result={result} isLast={index + 1 >= ROUNDS} onNext={next} />
+            <CaseBulletin
+              result={result} isLast={index + 1 >= ROUNDS} onNext={next}
+              onShowLedger={() => fileRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}
+            />
           ) : (
             <SuspectBoard
-              options={round.options} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused} lensStock={lensStock}
-              choice={null} answer={null} onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
+              options={round.options} rows={rows} probe={probe} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused} lensStock={lensStock}
+              onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
             />
           )}
         </div>
@@ -224,12 +256,14 @@ export function RedFlagGame() {
       {/* Điện thoại: hồ sơ dài, cuộn xuống phần nghi vấn thì HUD trôi mất; đồng hồ nhỏ nổi ở góc trái dưới */}
       {phase === "deciding" && (
         <div aria-hidden className={cx(
-          "fixed bottom-4 left-4 z-40 inline-flex items-center gap-1.5 rounded-full border bg-raised/95 px-3 py-2 font-mono text-sm font-bold tabular-nums shadow-lg backdrop-blur lg:hidden",
-          paused ? "border-line text-faint" : Math.ceil(remainingMs / 1000) <= WARN_SECONDS ? "border-neg text-neg" : "border-pos-dim text-pos",
+          "fixed bottom-4 left-4 z-40 inline-flex items-center gap-1.5 rounded-full border border-current bg-raised/95 px-3 py-2 font-mono text-sm font-bold tabular-nums shadow-lg backdrop-blur lg:hidden",
+          paused ? "text-faint" : timerTone(Math.ceil(remainingMs / 1000)),
+          !paused && Math.ceil(remainingMs / 1000) <= WARN_SECONDS && "motion-safe:animate-game-heartbeat",
         )}>
           <Clock3 className="size-4" />{Math.ceil(remainingMs / 1000)}s
         </div>
       )}
+      <CoinFlight flight={flight} onDone={clearFlight} targetId={SCORE_TARGET_ID} />
       <p className="m-0 text-center text-xs leading-relaxed text-muted">
         Hồ sơ doanh nghiệp hư cấu, số liệu dựng để luyện đọc báo cáo tài chính; không phải doanh nghiệp thật, không phải khuyến nghị mua bán.
         {" "}Kính lúp trừ {MAGNIFIER_COST} Hạt Mầm vào thưởng của vụ, trừ khi dùng kính lúp trong kho đổi ở Sảnh Gieo Hạt.

@@ -14,12 +14,17 @@ const DURATION_MS = 750;
 
 export type Flight = { key: number; from: DOMRect };
 
-export function CoinFlight({ flight, onDone }: { flight: Flight | null; onDone: () => void }) {
+export function CoinFlight({ flight, onDone, targetId = WALLET_TARGET_ID }: {
+  flight: Flight | null;
+  onDone: () => void;
+  /** Ô đích khác ô ví của Sảnh (ví dụ ô điểm trên thanh trạng thái của một trò) */
+  targetId?: string;
+}) {
   const [to, setTo] = useState<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!flight) return;
-    const el = document.getElementById(WALLET_TARGET_ID);
+    const el = document.getElementById(targetId);
     const r = el?.getBoundingClientRect();
     // Ô ví không có trên trang (tab khác): hạt bay thẳng lên rồi tắt
     const target = r ? { x: r.left + 28, y: r.top + r.height / 2 } : { x: flight.from.left + flight.from.width / 2, y: flight.from.top - 160 };
@@ -36,7 +41,7 @@ export function CoinFlight({ flight, onDone }: { flight: Flight | null; onDone: 
       window.clearTimeout(land);
       window.clearTimeout(done);
     };
-  }, [flight, onDone]);
+  }, [flight, onDone, targetId]);
 
   if (!flight || !to || typeof document === "undefined") return null;
   const x0 = flight.from.left + flight.from.width / 2;

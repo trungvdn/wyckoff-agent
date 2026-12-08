@@ -1,15 +1,26 @@
 "use client";
 
-// Thanh trạng thái của Thám Tử Báo Cáo Tài Chính (#103): cấp bậc thám tử theo số vụ đã phá, Hạt Mầm, Vụ án N/5, đồng hồ
-// vòng 45 giây (đỏ ở 10 giây cuối, xám khi tạm dừng hoặc đã kết luận), nút tạm dừng và tiến độ 5 vụ.
-import { BadgeCheck, Check, FileSearch, Pause, Play, Sprout, X } from "lucide-react";
+// Thanh điều tra của Thám Tử Báo Cáo Tài Chính (#103): cấp bậc theo số vụ đã phá, Hạt Mầm của lượt, đồng hồ 45 giây có
+// thanh năng lượng (hổ phách từ 10 giây, đỏ từ 5 giây, đập nhịp nhẹ), nút tạm dừng và 5 thẻ hồ sơ mật sáng đèn theo kết
+// quả. Nút quay lại Sảnh Gieo Hạt do app/tro-choi/layout.tsx đặt ngay trên.
+import { BadgeCheck, Check, FileSearch, Folder, FolderOpen, Pause, Play, Sprout, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import { ROUNDS, WARN_SECONDS, rankOf, type CaseResult } from "@/lib/games/redflag";
 
-export function RedFlagHud({ score, index, results, remainingMs, totalMs, timerState, paused, canPause, onPause }: {
+/** `id` ô Hạt Mầm của lượt: điểm đến của hạt bay khi phá án. */
+export const SCORE_TARGET_ID = "redflag-score-target";
+const DANGER_SECONDS = 5;
+
+/** Màu đồng hồ theo số giây còn lại. */
+export const timerTone = (seconds: number) =>
+  seconds <= DANGER_SECONDS ? "text-neg" : seconds <= WARN_SECONDS ? "text-notice-warn" : "text-pos";
+
+export function RedFlagHud({ score, wallet, index, results, remainingMs, totalMs, timerState, paused, canPause, onPause }: {
   score: number;
+  /** Số dư ví Hạt Mầm chung, null khi chưa tải */
+  wallet: number | null;
   /** Vụ đang mở (0-based) */
   index: number;
   results: CaseResult[];
@@ -20,42 +31,51 @@ export function RedFlagHud({ score, index, results, remainingMs, totalMs, timerS
   canPause: boolean;
   onPause: () => void;
 }) {
-  const solved = results.filter((r) => r.correct).length;
-  const rank = rankOf(solved);
+  const rank = rankOf(results.filter((r) => r.correct).length);
+  const seconds = Math.ceil(remainingMs / 1000);
+  const frac = Math.max(0, Math.min(1, remainingMs / totalMs));
+  const running = timerState === "running" && !paused;
+  const tone = running ? timerTone(seconds) : "text-faint";
   return (
-    <section aria-label="Trạng thái điều tra" className="relative overflow-hidden rounded-xl border border-line bg-surface">
-      <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 size-64 rounded-full bg-medal-gold/8 blur-3xl" />
-      <div className="relative flex flex-wrap items-center gap-x-6 gap-y-2.5 px-3 py-2.5 sm:px-5 sm:py-3">
+    <section aria-label="Trạng thái điều tra" className="game-card-hi relative overflow-hidden rounded-xl">
+      <div aria-hidden className="pointer-events-none absolute -top-24 -left-16 size-64 rounded-full bg-game-redflag/10 blur-3xl" />
+      <div className="relative flex flex-wrap items-center gap-x-5 gap-y-2.5 px-3 py-2.5 sm:px-4">
         <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span className="hidden size-10 shrink-0 place-items-center rounded-lg border border-medal-gold/40 bg-medal-gold/10 text-medal-gold sm:grid">
+          <span className="hidden size-10 shrink-0 place-items-center rounded-lg border border-game-redflag/40 bg-game-redflag/10 text-game-redflag sm:grid">
             <FileSearch className="size-5" aria-hidden />
           </span>
           <div className="min-w-0">
             <h1 className="m-0 text-[15px] leading-tight font-bold text-fg">Thám Tử Báo Cáo Tài Chính</h1>
-            <p className="m-0 text-[13px] text-fg-2">
-              Vụ án <span className="font-semibold text-fg tabular-nums">{Math.min(index + 1, ROUNDS)}/{ROUNDS}</span>
+            <p className="m-0 flex items-center gap-1 text-[13px] text-fg-2" title={rank.hint}>
+              <BadgeCheck className="size-3.5 shrink-0 text-game-accent" aria-hidden />{rank.title}
             </p>
           </div>
         </div>
 
-        <div className="order-3 grid w-full grid-cols-3 gap-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0">
-          <div className="flex items-center gap-1.5 sm:gap-2" title={rank.hint}>
-            <span className="grid size-7 shrink-0 place-items-center rounded-full bg-game-accent/15 text-game-accent sm:size-8"><BadgeCheck className="size-4" aria-hidden /></span>
-            <div className="min-w-0 leading-tight">
-              {/* Điện thoại: tên cấp bậc xuống dòng thay vì cắt cụt */}
-              <p key={rank.title} className="m-0 text-[13px] leading-tight font-bold text-fg sm:text-[15px] sm:whitespace-nowrap">{rank.title}</p>
-              <p className="m-0 text-xs whitespace-nowrap text-muted">Cấp bậc</p>
-            </div>
+        <div className="order-3 grid w-full grid-cols-2 gap-2 @xl:order-none @xl:flex @xl:w-auto @xl:items-center @xl:gap-5">
+          <ScoreStat score={score} wallet={wallet} />
+          <div role="timer" aria-label={paused ? `Tạm dừng, còn ${seconds} giây` : `Còn ${seconds} giây`}
+            className={cx("flex min-w-0 items-center gap-2.5 @xl:w-52", tone)}>
+            <span className={cx("grid min-w-14 shrink-0 place-items-center rounded-lg border border-current bg-sunken px-2 py-1 font-mono text-xl font-black tabular-nums",
+              running && seconds <= WARN_SECONDS && "motion-safe:animate-game-heartbeat")}>
+              {seconds}s
+            </span>
+            <span className="min-w-0 flex-1">
+              <span aria-hidden className="block h-2 overflow-hidden rounded-full bg-sunken">
+                <span className="block h-full origin-left rounded-full bg-current transition-transform duration-100 ease-linear" style={{ transform: `scaleX(${frac})` }} />
+              </span>
+              <span className="mt-1 block text-xs whitespace-nowrap text-muted">
+                {paused ? "Tạm dừng" : timerState === "stopped" ? "Đã kết luận" : seconds <= WARN_SECONDS ? "Sắp hết giờ" : "Giờ phá án"}
+              </span>
+            </span>
           </div>
-          <ScoreStat score={score} />
-          <TimerRing remainingMs={remainingMs} totalMs={totalMs} state={paused ? "paused" : timerState} />
         </div>
 
         <button
           type="button" onClick={onPause} disabled={!canPause} aria-pressed={paused}
           aria-label={paused ? "Tiếp tục (phím P)" : "Tạm dừng (phím P)"} title={paused ? "Tiếp tục (phím P)" : "Tạm dừng (phím P)"}
           className={cx(
-            "grid size-10 cursor-pointer place-items-center rounded-lg border border-line bg-raised text-fg-2 transition-colors",
+            "grid size-10 shrink-0 cursor-pointer place-items-center rounded-lg border border-line bg-raised text-fg-2 transition-colors",
             "hover:enabled:border-line-strong hover:enabled:text-fg disabled:cursor-not-allowed disabled:opacity-40",
             paused && "border-game-accent text-game-accent",
           )}
@@ -68,7 +88,7 @@ export function RedFlagHud({ score, index, results, remainingMs, totalMs, timerS
   );
 }
 
-function ScoreStat({ score }: { score: number }) {
+function ScoreStat({ score, wallet }: { score: number; wallet: number | null }) {
   const prev = useRef(score);
   const [gain, setGain] = useState<{ key: number; value: number } | null>(null);
   useEffect(() => {
@@ -83,14 +103,14 @@ function ScoreStat({ score }: { score: number }) {
     };
   }, [score]);
   return (
-    <div className="relative flex items-center gap-1.5 sm:gap-2" title="Hạt Mầm: điểm của trò chơi, chỉ lưu trên trình duyệt">
-      <span className="grid size-7 shrink-0 place-items-center rounded-full bg-medal-gold/15 text-medal-gold sm:size-8"><Sprout className="size-4" aria-hidden /></span>
-      <div className="leading-tight">
-        <p key={score} className={cx("m-0 font-mono text-lg font-bold tabular-nums text-fg", score > 0 && "animate-game-bump")}>{fmtInt(score)}</p>
-        <p className="m-0 text-xs whitespace-nowrap text-muted">Hạt Mầm</p>
+    <div id={SCORE_TARGET_ID} className="relative flex min-w-0 items-center gap-2" title="Hạt Mầm của lượt này, cộng vào ví khi xong 5 vụ">
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-medal-gold/15 text-medal-gold"><Sprout className="size-[18px]" aria-hidden /></span>
+      <div className="min-w-0 leading-tight">
+        <p key={score} className={cx("m-0 font-mono text-lg font-bold text-fg tabular-nums", score > 0 && "animate-game-bump")}>{fmtInt(score)}</p>
+        <p className="m-0 text-xs text-muted tabular-nums">{wallet == null ? "Hạt Mầm lượt này" : <>Ví: {fmtInt(wallet)}</>}</p>
       </div>
       {gain && (
-        <span key={gain.key} aria-hidden className="pointer-events-none absolute -top-3 left-9 animate-game-float font-mono text-sm font-bold text-medal-gold">
+        <span key={gain.key} aria-hidden className="pointer-events-none absolute -top-3 left-10 animate-game-float font-mono text-sm font-bold text-medal-gold tabular-nums">
           +{fmtInt(gain.value)}
         </span>
       )}
@@ -98,56 +118,30 @@ function ScoreStat({ score }: { score: number }) {
   );
 }
 
-const RING_R = 17;
-const RING_C = 2 * Math.PI * RING_R;
-
-function TimerRing({ remainingMs, totalMs, state }: { remainingMs: number; totalMs: number; state: "running" | "stopped" | "paused" }) {
-  const seconds = Math.ceil(remainingMs / 1000);
-  const frac = Math.max(0, Math.min(1, remainingMs / totalMs));
-  const warn = state === "running" && seconds <= WARN_SECONDS;
-  const tone = state !== "running" ? "text-faint" : warn ? "text-neg" : "text-pos";
-  return (
-    <div className="flex items-center gap-1.5 sm:gap-2" role="timer" aria-label={state === "paused" ? `Tạm dừng, còn ${seconds} giây` : `Còn ${seconds} giây`}>
-      <span className={cx("relative grid size-10 place-items-center", tone)}>
-        <svg viewBox="0 0 40 40" className="absolute inset-0 -rotate-90" aria-hidden>
-          <circle cx="20" cy="20" r={RING_R} fill="none" stroke="currentColor" strokeOpacity="0.18" strokeWidth="3" />
-          <circle
-            cx="20" cy="20" r={RING_R} fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round"
-            strokeDasharray={RING_C} strokeDashoffset={RING_C * (1 - frac)}
-            className="transition-[stroke-dashoffset] duration-100 ease-linear"
-          />
-        </svg>
-        <span className="font-mono text-[13px] font-bold tabular-nums">{seconds}</span>
-      </span>
-      <p className="m-0 text-xs leading-tight whitespace-nowrap text-muted">{state === "paused" ? "Tạm dừng" : state === "stopped" ? "Đã kết luận" : "giây"}</p>
-    </div>
-  );
-}
-
 function CaseTrack({ index, results }: { index: number; results: CaseResult[] }) {
-  const done = results.length;
   return (
-    <div className="border-t border-line px-3 pt-2.5 pb-3 sm:px-5">
-      <div className="mb-2 flex items-center justify-between text-xs text-muted">
-        <span className="hidden sm:inline">Tiến độ điều tra</span>
-        <span className="tabular-nums">Đã xong {done}/{ROUNDS} hồ sơ · phá được {results.filter((r) => r.correct).length}</span>
-      </div>
-      <ol className="m-0 grid list-none grid-cols-5 gap-1.5 p-0" aria-label="Các vụ án">
-        {Array.from({ length: ROUNDS }, (_, i) => {
-          const r = results[i];
-          const current = !r && i === index;
-          const state = r ? (r.correct ? "Phá án" : "Bỏ lọt") : current ? "Đang điều tra" : "Chưa mở";
-          return (
-            <li key={i} aria-label={`Vụ ${i + 1}: ${state}`} aria-current={current ? "step" : undefined} className="flex flex-col gap-1">
-              <span className={cx("h-1.5 rounded-full transition-colors duration-300", r ? (r.correct ? "bg-pos" : "bg-neg") : current ? "bg-medal-gold/60" : "bg-line")} />
-              <span className={cx("flex items-center gap-1 text-xs tabular-nums", current ? "font-semibold text-fg" : "text-muted")}>
-                {r && (r.correct ? <Check className="size-3 text-pos" aria-hidden /> : <X className="size-3 text-neg" aria-hidden />)}
-                <span className="hidden sm:inline">Vụ </span>{i + 1}
-              </span>
-            </li>
-          );
-        })}
-      </ol>
-    </div>
+    <ol className="relative m-0 grid list-none grid-cols-5 gap-1.5 border-t border-line px-3 pt-3.5 pb-2.5 sm:gap-2 sm:px-4" aria-label="Năm hồ sơ của lượt">
+      {Array.from({ length: ROUNDS }, (_, i) => {
+        const r = results[i];
+        const current = !r && i === index;
+        const state = r ? (r.correct ? "Phá án thành công" : "Bỏ lọt rủi ro") : current ? "Đang điều tra" : "Chưa mở";
+        const short = r ? (r.correct ? "Phá án" : "Bỏ lọt") : current ? "Đang soi" : "Niêm phong";
+        const Icon = r ? (r.correct ? Check : X) : current ? FolderOpen : Folder;
+        return (
+          <li key={i} aria-label={`Vụ ${i + 1}: ${state}`} aria-current={current ? "step" : undefined}
+            className={cx(
+              "relative flex min-w-0 flex-col items-center gap-0.5 rounded-md rounded-tl-none border px-1 py-1 transition-colors duration-300 @xl:flex-row @xl:justify-center @xl:gap-1.5",
+              "before:absolute before:-top-[6px] before:-left-px before:h-[6px] before:w-1/3 before:rounded-t before:border before:border-b-0 before:border-inherit before:bg-inherit before:content-['']",
+              r?.correct ? "border-game-solved bg-game-solved/15 text-game-solved"
+                : r ? "border-game-missed bg-game-missed/15 text-game-missed"
+                  : current ? "border-game-redflag bg-game-redflag/12 text-game-redflag" : "border-line bg-sunken text-muted",
+            )}>
+            <Icon className="size-3.5 shrink-0" aria-hidden />
+            <span className="text-xs font-bold whitespace-nowrap tabular-nums">Vụ {i + 1}</span>
+            <span className="hidden truncate text-xs @3xl:inline">· {short}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
