@@ -277,6 +277,14 @@
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
   --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
   --color-game-spotlight: rgb(245 192 74 / 0.26); /* đèn chiếu dòng số liệu khi rê vào phương án nghi vấn */
+  --color-game-solved: #10B981;   /* Thám Tử BCTC: con dấu Phá án thành công, dòng bằng chứng */
+  --color-game-missed: #EF4444;   /* Thám Tử BCTC: con dấu Bỏ lọt rủi ro, dòng Red-Flag bị bỏ qua */
+  /* Thám Tử BCTC: đồng hồ đập nhịp ở 10 giây cuối */
+  --animate-game-heartbeat: game-heartbeat 1s ease-in-out infinite;
+  @keyframes game-heartbeat {
+    15% { transform: scale(1.08); }
+    30% { transform: scale(1); }
+  }
   /* Cân Định Giá (#103, components/games/valuation/): ba kết luận Rẻ / Hợp lý / Đắt, nút, đĩa cân, thanh so ngành */
   --color-verdict-cheap: #10B981;
   --color-verdict-fair: #38BDF8;
@@ -500,6 +508,8 @@
     --color-game-locked: #7C3AED;
     --color-game-paper: #FBF7EC;
     --color-game-spotlight: rgb(168 111 6 / 0.18);
+    --color-game-solved: #047857;
+    --color-game-missed: #B91C1C;
     --color-pos-dim: #8CCFC6;
     --color-on-pos: #FFFFFF;
     --color-on-neg: #FFFFFF;
