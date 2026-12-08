@@ -108,9 +108,9 @@ function buildSections(n: GuideNumbers | null): Section[] {
     ),
     steps: [
       { title: "Chọn mã ở Bảng giá", body: "Tab Bảng giá có giá các mã theo nhóm VN30, HOSE, HNX, UPCOM. Bấm một dòng để đưa mã đó sang form đặt lệnh." },
-      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh: chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh rồi xác nhận trong hộp tóm tắt." },
+      { title: "Đặt lệnh đầu tiên", body: "Tab Đặt lệnh (mở bằng menu Đầu tư giả lập trên thanh menu): chọn Mua, nhập giá và khối lượng (bội số của 100), bấm Đặt lệnh rồi xác nhận trong hộp tóm tắt." },
       { title: "Theo dõi lệnh", body: "Tab Sổ lệnh liệt kê lệnh đang chờ, đã khớp, đã hủy. Lệnh LO đang chờ có nút Sửa và Hủy." },
-      { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt." },
+      { title: "Xem kết quả", body: "Tab Tài sản vẽ tổng tài sản theo phiên so với VN-Index; tab Lịch sử ghi các lần chốt và lãi lỗ đã chốt. Sổ lệnh và Lịch sử tải được CSV để mở bằng Excel." },
       { title: "Làm lại từ đầu", body: `Nút Đặt lại vốn xóa lệnh và danh mục của tài khoản Tập luyện, cấp lại ${capital} tiền ảo.` },
     ],
   },
@@ -126,8 +126,8 @@ function buildSections(n: GuideNumbers | null): Section[] {
         body: "Giá tham chiếu (vàng) là đóng cửa phiên trước. Trần, sàn tính từ tham chiếu theo biên độ của từng sàn và hiện ngay trên form đặt lệnh; giá đặt phải nằm trong khoảng này.",
       },
       {
-        title: "Tab Bước giá",
-        body: "Cạnh tab Đặt lệnh: 3 mức giá mua, bán tốt nhất kèm khối lượng, giá thấp, cao, trung bình trong ngày và lệnh khớp theo thời gian hoặc theo mức giá. Ngoài giờ giao dịch hiện ảnh chụp cuối phiên gần nhất.",
+        title: "Bước giá",
+        body: "Khung Mua / Bán bên phải luôn có 3 mức giá mua, bán tốt nhất kèm khối lượng, cùng Thấp, TB, Cao trong ngày. Bấm một mức giá để điền vào ô Giá. Tab Khớp lệnh liệt kê lệnh khớp theo thời gian hoặc theo mức giá; ngoài giờ giao dịch hiện ảnh chụp cuối phiên. Chưa có dữ liệu Bước giá thì khung này không hiện, form đặt lệnh vẫn dùng bình thường.",
       },
       { title: "Tra thuật ngữ", body: "Dấu (?) cạnh Loại lệnh, Sức mua, Khả dụng, Chờ về, Phong tỏa... giải thích nghĩa của từng ô. Rê chuột hoặc bấm để xem." },
     ],
@@ -171,7 +171,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Giá vốn và lãi lỗ", body: "Giá vốn bình quân đã gồm phí mua. Lãi lỗ tạm tính theo giá đóng cửa gần nhất." },
       {
         title: "Quy tắc bán",
-        body: "Gắn quy tắc Chốt lãi, Chốt lỗ cho từng mã. Quy tắc đạt thì danh mục hiện nhãn; hệ thống không tự bán, bạn tự đặt lệnh Bán.",
+        body: "Gắn quy tắc Chốt lãi, Chốt lỗ cho từng mã đang giữ ở tab Quy tắc bán (hoặc khi đặt lệnh Bán, hoặc ngay sau lệnh Mua khớp). Quy tắc đạt thì danh mục hiện nhãn; hệ thống không tự bán, bạn tự đặt lệnh Bán.",
       },
       {
         title: "Margin",
