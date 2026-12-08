@@ -1,141 +1,142 @@
 ---
-chapter_summary: Tài sản, nợ và vốn chủ, hàng tồn kho và khoản phải thu, nợ vay và đòn bẩy, khả năng thanh toán.
+chapter_summary: Đọc cấu trúc tài sản và nguồn vốn; phân tích vốn lưu động, tồn kho, phải thu, nợ vay và khả năng đáp ứng nghĩa vụ đến hạn.
 ---
 
 # Chương 3 – Bảng cân đối kế toán
 
-> Nếu báo cáo kết quả kinh doanh là một đoạn phim của cả kỳ, thì bảng cân đối kế toán là một bức ảnh chụp tại một ngày: doanh nghiệp đang có gì, nợ ai và của cổ đông còn lại bao nhiêu. Các con số trong ví dụ là giả định, đơn vị tỷ đồng, không phải khuyến nghị mua bán.
+> Chương 2 đã cho biết Minh Phát tạo ra bao nhiêu doanh thu và lợi nhuận trong một kỳ. Chương này xem ảnh chụp tài chính tại ngày cuối kỳ: tài sản nào đang giữ tiền, ai tài trợ cho các tài sản đó và những nghĩa vụ nào sắp đến hạn. Minh Phát là doanh nghiệp bán lẻ giả định; số liệu minh họa, đơn vị tỷ đồng.
 
 ## 3.1 Tài sản, nợ phải trả và vốn chủ sở hữu
 
 ### Khái niệm (3 phút)
 
-Bảng cân đối kế toán xoay quanh một đẳng thức:
+**Sau bài này, bạn có thể** đọc phương trình kế toán, phân biệt tài sản với nguồn tài trợ và nêu được giới hạn của giá trị ghi sổ.
 
-**Tài sản = Nợ phải trả + Vốn chủ sở hữu.**
+Phương trình nền tảng của bảng cân đối kế toán:
 
-Vế trái cho biết doanh nghiệp đang **có** gì, vế phải cho biết tiền đó **đến từ đâu**: vay mượn (nợ) hay của cổ đông (vốn chủ).
+**Tổng tài sản = Nợ phải trả + Vốn chủ sở hữu.**
 
-- **Tài sản ngắn hạn:** tiền, khoản phải thu, hàng tồn kho; dự kiến chuyển thành tiền trong vòng một năm.
-- **Tài sản dài hạn:** nhà xưởng, máy móc, đất, đầu tư dài hạn.
-- **Nợ ngắn hạn:** phải trả trong vòng một năm (nợ vay ngắn hạn, phải trả người bán).
-- **Nợ dài hạn:** trả sau hơn một năm.
-- **Vốn chủ sở hữu:** vốn góp của cổ đông cộng lợi nhuận giữ lại.
+Hai vế mô tả cùng một doanh nghiệp từ hai góc nhìn. Tài sản cho biết nguồn lực doanh nghiệp đang kiểm soát; nợ phải trả và vốn chủ cho biết nguồn vốn tài trợ cho những nguồn lực đó. Nợ phải trả không chỉ là vay ngân hàng: còn có khoản phải trả nhà cung cấp, thuế phải nộp, tiền khách trả trước và nghĩa vụ khác.
 
-Vốn chủ là phần còn lại sau khi lấy tài sản trừ nợ. Vốn chủ âm nghĩa là nợ nhiều hơn tài sản, một cảnh báo nghiêm trọng.
+- **Tài sản ngắn hạn:** tiền, đầu tư ngắn hạn, phải thu, hàng tồn kho và khoản dự kiến thu hồi trong chu kỳ kinh doanh hoặc thời hạn phân loại ngắn hạn theo báo cáo.
+- **Tài sản dài hạn:** nhà xưởng, thiết bị, tài sản quyền sử dụng, tài sản vô hình, đầu tư dài hạn và các khoản thu hồi dài hạn.
+- **Nợ ngắn hạn/dài hạn:** phân loại theo thời hạn hoặc chu kỳ hoạt động; cần xem thuyết minh để biết khoản nào đến hạn trong 12 tháng.
+- **Vốn chủ sở hữu:** vốn góp, thặng dư vốn, lợi nhuận giữ lại và các khoản mục vốn khác.
 
-Giá trị tài sản ghi trên sổ là giá theo kế toán, thường là giá mua trừ khấu hao, không phải giá thị trường hiện tại.
+Giá trị trên báo cáo là **giá trị kế toán tại ngày báo cáo**, không phải giá bán có thể thu được ngay. Tài sản có thể bị giảm giá, khó bán hoặc bị hạn chế sử dụng; một số tài sản tạo giá trị như thương hiệu tự xây dựng cũng không hiện đầy đủ trên bảng cân đối. Vì vậy hãy đọc cùng chính sách kế toán, thuyết minh, báo cáo kiểm toán và biến động qua nhiều kỳ.
 
-### Ví dụ Việt Nam (1 phút)
-
-Giả sử công ty H có tổng tài sản 10.000 tỷ đồng và nợ phải trả 6.000 tỷ đồng. Vốn chủ sở hữu là 10.000 − 6.000 = 4.000 tỷ đồng. Nghĩa là cứ 100 đồng tài sản thì có 60 đồng đến từ nợ và 40 đồng của cổ đông.
-
-### Tương tác (1 phút)
-
-**Câu hỏi nhanh:** Tổng tài sản 8.000, nợ phải trả 5.000. Vốn chủ sở hữu là bao nhiêu?
-
-- A. 3.000
-- B. 5.000
-- C. 8.000
-- D. 13.000
-
-**Đáp án: A.** Vốn chủ = tài sản − nợ phải trả = 8.000 − 5.000 = 3.000.
-
-**Việc nhỏ trên app:** mở bảng cân đối kế toán của một doanh nghiệp và kiểm tra tổng tài sản có bằng nợ phải trả cộng vốn chủ không.
-
-## 3.2 Hàng tồn kho và khoản phải thu
-
-### Khái niệm (3 phút)
-
-Hai khoản trong tài sản ngắn hạn thường bị bỏ qua nhưng cho nhiều thông tin:
-
-- **Hàng tồn kho:** hàng chưa bán. Tồn kho quá nhiều có thể bị giảm giá hoặc khó bán.
-- **Khoản phải thu:** hàng đã giao nhưng khách chưa trả tiền. Doanh thu đã ghi nhận nhưng tiền chưa về.
-
-Hai chỉ số gọn để theo dõi:
-
-- **Vòng quay hàng tồn kho** = giá vốn hàng bán / hàng tồn kho bình quân. **Số ngày tồn kho** = 365 / vòng quay.
-- **Số ngày phải thu** = khoản phải thu / doanh thu thuần × 365.
-
-Số ngày càng ngắn nghĩa là hàng bán nhanh hơn hoặc thu tiền nhanh hơn, tốt cho dòng tiền. Nhưng mức bình thường phụ thuộc ngành: siêu thị quay hàng nhanh, doanh nghiệp xây dựng lại thu tiền chậm.
-
-Dấu hiệu cần chú ý: **phải thu hoặc tồn kho tăng nhanh hơn doanh thu** nhiều kỳ liên tiếp. Đó có thể là bán chịu dễ dãi hoặc hàng khó bán.
+Vốn chủ sở hữu âm là tín hiệu rủi ro tài chính nghiêm trọng cần điều tra thêm, nhưng không tự nó cho biết thời điểm hay kết quả cuối cùng của doanh nghiệp. Luôn xem khả năng tiếp tục hoạt động, lịch trả nợ và các kế hoạch tài trợ.
 
 ### Ví dụ Việt Nam (1 phút)
 
-Giả sử công ty K có giá vốn cả năm 8.760 tỷ đồng, hàng tồn kho bình quân 1.460 tỷ đồng. Vòng quay là 8.760 / 1.460 = 6 lần, số ngày tồn kho khoảng 365 / 6 = 61 ngày. Năm sau doanh thu tăng 10% nhưng khoản phải thu tăng 40%: tiền thu về chậm hơn tốc độ bán.
+Cuối năm, Minh Phát có tổng tài sản 10.000 tỷ đồng, nợ phải trả 6.000 tỷ đồng và vốn chủ sở hữu 4.000 tỷ đồng. Phương trình khớp: **10.000 = 6.000 + 4.000**. Có thể nói 60% tài sản được tài trợ bởi nợ phải trả và 40% bởi vốn chủ; chưa thể từ tỷ lệ này kết luận mức nợ cao hay thấp nếu chưa biết loại nợ và đặc thù ngành bán lẻ.
 
 ### Tương tác (1 phút)
 
-**Câu hỏi nhanh:** Khoản phải thu tăng nhanh hơn nhiều so với doanh thu. Điều đó có thể cho thấy gì?
+**Câu hỏi nhanh:** Tổng tài sản là 8.000 tỷ đồng, nợ phải trả 5.000 tỷ đồng. Vốn chủ sở hữu là bao nhiêu?
 
-- A. Doanh nghiệp đang bán chịu nhiều hơn, tiền chưa về
-- B. Doanh nghiệp đã trả hết nợ
-- C. Giá vốn giảm
-- D. Vốn chủ tăng
+- A. 3.000 tỷ đồng
+- B. 5.000 tỷ đồng
+- C. 8.000 tỷ đồng
+- D. 13.000 tỷ đồng
 
-**Đáp án: A.** Phải thu tăng nhanh hơn doanh thu nghĩa là phần lớn doanh thu mới là bán chịu, tiền chưa vào két.
+**Đáp án: A.** Vốn chủ = tổng tài sản − nợ phải trả = 8.000 − 5.000 = 3.000 tỷ đồng.
 
-**Việc nhỏ trên app:** tính số ngày tồn kho của một doanh nghiệp bán lẻ hoặc sản xuất qua hai năm và so sánh.
+**Bài thực hành:** mở bảng cân đối kế toán năm gần nhất của một doanh nghiệp. Ghi ngày báo cáo, phạm vi hợp nhất/riêng, tổng tài sản, nợ phải trả và vốn chủ. Tự kiểm tra phương trình trên; sau đó ghi tên hai khoản tài sản lớn nhất và hai nghĩa vụ nợ lớn nhất.
 
-## 3.3 Nợ vay và đòn bẩy
+## 3.2 Vốn lưu động: hàng tồn kho và khoản phải thu
 
 ### Khái niệm (3 phút)
 
-Vay nợ giúp doanh nghiệp mở rộng nhanh hơn, nhưng lãi vay phải trả dù kinh doanh tốt hay xấu. Đó là **đòn bẩy tài chính**: khuếch đại lãi khi thuận lợi và khuếch đại lỗ khi khó khăn.
+**Sau bài này, bạn có thể** tính vòng quay tồn kho, ước tính số ngày tồn kho và số ngày phải thu, đồng thời giải thích vì sao số dư tăng nhanh cần được kiểm tra chứ chưa phải bằng chứng sai phạm.
 
-Hai chỉ số hay dùng:
+Với nhà bán lẻ như Minh Phát, hàng tồn kho là tiền đã bỏ ra để nhập hàng nhưng chưa chuyển thành doanh thu. **Khoản phải thu** là số tiền khách hàng hoặc đối tác còn nợ doanh nghiệp. Cả hai đều nằm trong tài sản nhưng chưa chắc đổi thành tiền đúng hạn hoặc đúng giá trị ghi sổ.
 
-- **Nợ vay trên vốn chủ (D/E)** = nợ vay / vốn chủ sở hữu. Càng cao thì doanh nghiệp càng dựa vào vay.
-- **Khả năng trả lãi** = lợi nhuận trước lãi vay và thuế (EBIT) / chi phí lãi vay. Cho biết lợi nhuận gấp mấy lần tiền lãi.
+- **Vòng quay hàng tồn kho** = giá vốn hàng bán trong kỳ / hàng tồn kho bình quân.
+- **Số ngày tồn kho** = số ngày trong kỳ / vòng quay hàng tồn kho.
+- **Số ngày phải thu (ước tính)** = khoản phải thu bình quân / doanh thu bán chịu trong kỳ × số ngày trong kỳ.
 
-Không có mức D/E đúng cho mọi ngành. Hạ tầng và bất động sản thường vay nhiều, phần mềm ít vay. Điều cần xem là lãi vay có được lợi nhuận trả nổi không, và nợ đến hạn khi nào.
+Nếu không có số doanh thu bán chịu, doanh thu thuần có thể dùng làm **mẫu số thay thế để ước tính**, nhưng kết quả sẽ kém chính xác hơn. Dùng số dư bình quân đầu kỳ và cuối kỳ khi có đủ dữ liệu; số dư tại ngày cuối kỳ chỉ là ảnh chụp tại một thời điểm. Với doanh nghiệp mùa vụ, nên so cùng kỳ năm trước.
 
-Chú ý **nợ ngắn hạn tăng nhanh** trong khi tiền mặt ít: doanh nghiệp có thể phải vay mới để trả nợ cũ. Ngân hàng, công ty chứng khoán có cấu trúc nợ đặc thù nên không so D/E như doanh nghiệp thường.
+Số ngày tồn kho kéo dài có thể do hàng bán chậm, chuẩn bị cho mùa cao điểm, mở rộng cửa hàng hoặc doanh nghiệp đổi chính sách dự trữ. Phải thu tăng nhanh có thể phản ánh bán chịu nhiều hơn, kỳ thu tiền dài hơn, thay đổi cơ cấu khách hàng hoặc khoản phải thu khó thu hồi. Hãy xem tuổi nợ, dự phòng, khách hàng lớn và thuyết minh trước khi kết luận.
 
 ### Ví dụ Việt Nam (1 phút)
 
-Giả sử công ty L có nợ vay 3.000 tỷ đồng, vốn chủ 4.000 tỷ đồng: D/E = 0,75. EBIT 700 tỷ đồng, lãi vay 200 tỷ đồng: khả năng trả lãi 3,5 lần. Nếu EBIT giảm một nửa còn 350 tỷ đồng thì chỉ còn 1,75 lần, biên an toàn mỏng đi nhiều.
+Theo số liệu minh họa, hàng tồn kho Minh Phát đầu năm là 1.400 tỷ đồng và cuối năm 2.000 tỷ đồng; tồn kho bình quân là **1.700 tỷ đồng**. Giá vốn năm là 7.840 tỷ đồng. Vòng quay là **7.840 / 1.700 ≈ 4,61 lần**; số ngày tồn kho xấp xỉ **365 / 4,61 ≈ 79 ngày**. Đây là ước tính năm, không phải tiêu chuẩn tốt/xấu. Nếu phải thu tăng từ 700 lên 1.000 tỷ đồng trong lúc doanh thu năm tăng 16,7%, đó là câu hỏi để tìm nguyên nhân và xem chất lượng thu tiền.
 
 ### Tương tác (1 phút)
 
-**Câu hỏi nhanh:** EBIT là 600, chi phí lãi vay là 150. Khả năng trả lãi là bao nhiêu?
+**Câu hỏi nhanh:** Giá vốn năm là 3.600 tỷ đồng, tồn kho bình quân 600 tỷ đồng. Số ngày tồn kho ước tính là bao nhiêu?
 
-- A. 0,25 lần
-- B. 3 lần
-- C. 4 lần
-- D. 450 lần
+- A. 30 ngày
+- B. 61 ngày
+- C. 120 ngày
+- D. 219 ngày
 
-**Đáp án: C.** EBIT chia cho lãi vay: 600 / 150 = 4 lần.
+**Đáp án: B.** Vòng quay = 3.600 / 600 = 6 lần; 365 / 6 ≈ 61 ngày.
 
-**Việc nhỏ trên app:** tính D/E của một doanh nghiệp bất động sản và một doanh nghiệp phần mềm hay bán lẻ, nhận xét sự khác nhau.
+**Bài thực hành:** với một doanh nghiệp bán lẻ hoặc sản xuất, tính tồn kho bình quân, vòng quay và số ngày tồn kho trong hai năm. Nếu có số liệu đầu kỳ/cuối kỳ, ước tính thêm số ngày phải thu. Nộp bảng phép tính và một câu hỏi cần kiểm tra trong thuyết minh; không dùng một ngưỡng chung để chấm doanh nghiệp.
 
-## 3.4 Khả năng thanh toán
+## 3.3 Nợ vay và đòn bẩy tài chính
 
 ### Khái niệm (3 phút)
 
-Doanh nghiệp có lãi vẫn có thể phá sản nếu không có tiền trả nợ đến hạn. **Khả năng thanh toán** đo việc doanh nghiệp có đủ tài sản ngắn hạn để trả nợ ngắn hạn không.
+**Sau bài này, bạn có thể** tách nợ vay có lãi khỏi tổng nợ phải trả, tính D/E và đánh giá khoản vay cùng lịch đáo hạn trong bối cảnh khả năng tạo lợi nhuận.
+
+Doanh nghiệp dùng vốn vay để mua hàng, mở cửa hàng hoặc đầu tư tài sản. Vay có thể hỗ trợ tăng trưởng, nhưng tạo nghĩa vụ trả lãi và gốc theo lịch, kể cả lúc doanh thu yếu. Vì vậy, trước khi tính tỷ lệ, hãy phân biệt:
+
+- **Nợ vay có lãi:** khoản vay ngân hàng, trái phiếu và các khoản vay chịu lãi. Tùy cách phân tích, có thể cần xem thêm nghĩa vụ thuê tài chính/thuê tài sản.
+- **Nợ phải trả hoạt động:** phải trả nhà cung cấp, lương, thuế, tiền khách trả trước và các khoản vận hành khác. Những khoản này là nghĩa vụ của doanh nghiệp nhưng không mặc nhiên là nợ vay có lãi.
+
+**Nợ vay/vốn chủ sở hữu (D/E) = Nợ vay có lãi / Vốn chủ sở hữu.** Một số nguồn gọi tổng nợ phải trả/vốn chủ là D/E; hai cách đo khác nhau, nên khi so sánh phải ghi rõ định nghĩa và dùng nhất quán. Nếu vốn chủ âm hoặc gần 0, D/E không còn hữu ích theo cách thông thường.
+
+Đừng chỉ nhìn số nợ cuối kỳ. Đọc thuyết minh để biết lãi suất cố định/thả nổi, tài sản bảo đảm, điều khoản trái phiếu, khoản đến hạn trong 12 tháng, cam kết bảo lãnh và nguồn tiền trả nợ. Có thể đối chiếu chi phí lãi vay với lợi nhuận hoạt động trước lãi vay và thuế (EBIT), nhưng phải dùng chi phí lãi vay được thuyết minh, không thay bằng toàn bộ chi phí tài chính. Ngân hàng và công ty chứng khoán có mô hình nguồn vốn đặc thù, không dùng D/E như một doanh nghiệp bán lẻ.
+
+### Ví dụ Việt Nam (1 phút)
+
+Minh Phát có khoản vay ngân hàng và trái phiếu tổng cộng 3.000 tỷ đồng, vốn chủ 4.000 tỷ đồng. Theo định nghĩa nợ vay có lãi, **D/E = 3.000 / 4.000 = 0,75 lần**. Con số này chỉ cho biết quy mô vay tương đối với vốn chủ; để hiểu sức chịu nợ còn cần lịch đáo hạn, tiền sẵn có, chi phí lãi vay và khả năng tạo CFO.
+
+### Tương tác (1 phút)
+
+**Câu hỏi nhanh:** Vốn chủ sở hữu là 2.000 tỷ đồng. Doanh nghiệp có vay ngân hàng 900 tỷ đồng, trái phiếu chịu lãi 300 tỷ đồng và phải trả nhà cung cấp 500 tỷ đồng. D/E theo định nghĩa nợ vay có lãi là bao nhiêu?
+
+- A. 0,45 lần
+- B. 0,60 lần
+- C. 0,85 lần
+- D. 1,10 lần
+
+**Đáp án: B.** Nợ vay có lãi là 900 + 300 = 1.200 tỷ đồng; D/E = 1.200 / 2.000 = 0,60 lần. Khoản phải trả nhà cung cấp không được cộng vào tử số theo định nghĩa đã chọn.
+
+**Bài thực hành:** lập bảng nợ vay ngắn hạn, dài hạn, trái phiếu và nghĩa vụ thuê nếu có của một doanh nghiệp. Tính D/E, đánh dấu khoản đến hạn trong năm tới và ghi nguồn (bảng cân đối hay thuyết minh). Nếu so với doanh nghiệp khác, chuẩn hóa cùng một định nghĩa.
+
+## 3.4 Khả năng thanh toán và nghĩa vụ đến hạn
+
+### Khái niệm (3 phút)
+
+**Sau bài này, bạn có thể** tính tỷ số thanh toán hiện hành và nhanh, đọc chúng cùng chất lượng tài sản ngắn hạn và lịch trả nợ.
+
+Một doanh nghiệp có lợi nhuận vẫn có thể chịu áp lực thanh toán nếu tiền về chậm nhưng nghĩa vụ đến hạn sớm. Hai tỷ số nhập môn:
 
 - **Tỷ số thanh toán hiện hành** = tài sản ngắn hạn / nợ ngắn hạn.
-- **Tỷ số thanh toán nhanh** = (tài sản ngắn hạn − hàng tồn kho) / nợ ngắn hạn. Bỏ tồn kho vì tồn kho khó đổi thành tiền ngay.
+- **Tỷ số thanh toán nhanh (cách tính giản lược)** = (tài sản ngắn hạn − hàng tồn kho) / nợ ngắn hạn.
 
-Quy ước thường nghe: tỷ số trên 1 là tạm an toàn, dưới 1 cần xem kỹ. Đây chỉ là mốc tham khảo: doanh nghiệp bán lẻ thu tiền ngay, trả nhà cung cấp sau nên tỷ số thường thấp mà vẫn ổn, còn doanh nghiệp xây dựng thường cần tỷ số cao hơn.
+Tỷ số trên 1 không bảo đảm doanh nghiệp chắc chắn trả được nợ: phải thu có thể quá hạn, hàng tồn kho có thể khó bán, tiền có thể bị hạn chế sử dụng. Tỷ số dưới 1 cũng không tự động đồng nghĩa mất khả năng thanh toán: nhà bán lẻ có thể thu tiền ngay và được nhà cung cấp cho thời hạn trả sau. Không có ngưỡng duy nhất phù hợp mọi ngành.
 
-Cũng xem **tiền mặt và tiền gửi** trên nợ ngắn hạn, và lịch đáo hạn của nợ lớn. So sánh với các doanh nghiệp cùng ngành và với chính doanh nghiệp qua các năm, thay vì chỉ dùng một con số cố định.
+Hãy đọc cùng **tiền và tiền gửi có thể sử dụng**, các khoản phải thu đến hạn, chất lượng tồn kho, khoản vay ngắn hạn, phải trả nhà cung cấp, tiền khách ứng trước và lịch đáo hạn. Tỷ số thanh toán nhanh giản lược vẫn tính cả phải thu; nếu phải thu khó thu, khả năng thanh toán thật có thể yếu hơn con số.
 
 ### Ví dụ Việt Nam (1 phút)
 
-Giả sử công ty M có tài sản ngắn hạn 5.000 tỷ đồng, trong đó hàng tồn kho 2.000 tỷ đồng, nợ ngắn hạn 4.000 tỷ đồng. Tỷ số hiện hành = 5.000 / 4.000 = 1,25. Tỷ số nhanh = (5.000 − 2.000) / 4.000 = 0,75. Nếu hàng tồn kho bán chậm, công ty có thể gặp áp lực khi nợ đến hạn.
+Cuối năm, Minh Phát có tài sản ngắn hạn 4.000 tỷ đồng, gồm tồn kho 2.000 tỷ đồng, và nợ ngắn hạn 3.200 tỷ đồng. Tỷ số hiện hành là **4.000 / 3.200 = 1,25 lần**. Tỷ số nhanh giản lược là **(4.000 − 2.000) / 3.200 = 0,625 lần**. Tiền và tiền gửi có thể sử dụng là 650 tỷ đồng. Các tỷ số cho thấy cần kiểm tra khả năng bán hàng và thu hồi phải thu, nhưng chưa đủ để kết luận thiếu thanh khoản nếu chưa xem lịch thu/chi và điều khoản nợ.
 
 ### Tương tác (1 phút)
 
-**Câu hỏi nhanh:** Tài sản ngắn hạn 3.000, tồn kho 1.000, nợ ngắn hạn 2.000. Tỷ số thanh toán nhanh là bao nhiêu?
+**Câu hỏi nhanh:** Tài sản ngắn hạn là 3.000 tỷ đồng, tồn kho 1.000 tỷ đồng, nợ ngắn hạn 2.000 tỷ đồng. Tỷ số nhanh giản lược là bao nhiêu?
 
-- A. 0,5
-- B. 1,0
-- C. 1,5
-- D. 2,0
+- A. 0,5 lần
+- B. 1,0 lần
+- C. 1,5 lần
+- D. 2,0 lần
 
-**Đáp án: B.** (3.000 − 1.000) / 2.000 = 1,0.
+**Đáp án: B.** (3.000 − 1.000) / 2.000 = 1,0 lần.
 
-**Việc nhỏ trên app:** tính tỷ số thanh toán hiện hành của hai doanh nghiệp cùng ngành và so sánh.
+**Bài tổng kết chương:** dùng báo cáo của cùng một doanh nghiệp trong 2 năm để lập bảng gồm tổng tài sản, tài sản ngắn hạn, tiền có thể sử dụng, phải thu, tồn kho, nợ ngắn hạn, nợ vay có lãi và vốn chủ. Tính tỷ số hiện hành, tỷ số nhanh giản lược và D/E; viết 4–6 câu nêu khoản mục nào cần tìm hiểu tiếp, căn cứ vào kỳ báo cáo và thuyết minh. Ghi rõ số liệu hợp nhất/riêng và ngày chốt.
