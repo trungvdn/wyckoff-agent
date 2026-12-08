@@ -364,6 +364,22 @@ OpenAPI: `/api/docs`. Cấu hình qua biến môi trường `WYCKOFF_CONFIG`, `W
 
 Khi đã bật đăng nhập, mọi đường dẫn khác (gồm `/api/docs`) trả 401 `{detail}` nếu thiếu cookie phiên hợp lệ.
 
+## Trang giới thiệu
+
+Đường dẫn `/gioi-thieu`, công khai (`proxy.ts` cho qua với mọi phiên). Người chưa đăng nhập mở `/` thì được chuyển tới đây thay cho `/bat-dau` hay `/dang-nhap`; đã đăng nhập hay đang chơi thử thì `/` vẫn như cũ. Mockup bản 5 người dùng duyệt 08/12/2026, thông điệp "Học trước, luyện kỹ, rồi mới đầu tư thật"; 08/12/2026 người dùng yêu cầu bớt chữ, kể bằng hình như trang fintech. Mã nguồn `app/gioi-thieu/page.tsx`, `components/landing/` (`Landing.tsx` Server Component, `LandingVisuals.tsx` ảnh ghép phần đầu và bốn khung minh họa, `LandingThemeToggle.tsx` client, `Paper2ProMark.tsx`).
+
+| Thành phần | Hành vi |
+|---|---|
+| Khung | Trang trần (`isBarePage`: không menu, không tiêu đề trang, không nút Hỗ trợ) và tràn ngang (`isWideFramePage`); thanh chân trang chung (`Footer.tsx`) vẫn có văn bản pháp lý và lời miễn trừ |
+| Thanh trên | Logo Paper2Pro, liên kết tới ba mục trong trang (ẩn dưới 1024px), nút nền Sáng / Tối, Đăng nhập (ẩn dưới 640px), nút chính. Màn hẹp nút chính ghi gọn "Bắt đầu"; khách vẫn có dòng "Đã có tài khoản? Đăng nhập" dưới nút ở phần đầu |
+| Nút theo phiên | Khách: "Bắt đầu học miễn phí" tới `/dang-ky` (tắt đăng ký thì "Đăng nhập để bắt đầu"); nút phụ "Chơi thử vốn ảo" tới `/bat-dau` khi bật chơi thử, không thì "Xem lộ trình". Đã đăng nhập: "Tiếp tục hành trình" (`/hanh-trinh`), "Vào Đầu tư giả lập". API lỗi thì coi như khách, nút Đăng nhập |
+| Mục | Phần đầu hai cột: tiêu đề, một dòng, hai nút, ba dòng cam kết; bên phải ảnh ghép giao diện (biểu đồ DEMO có SC, AR, Spring, SOS, thẻ nổi tài khoản vốn ảo, quiz, chứng nhận; màn hẹp chỉ còn thẻ chứng nhận, đặt dưới biểu đồ). Dải 4 số liệu (3 khóa học, 8 trò chơi, 3 cấp chứng nhận, 0 đ tiền thật). Lộ trình dạng lưới thẻ: 4 chặng ô lớn nhỏ xen kẽ, mỗi thẻ tên, một dòng, khung minh họa (bài học và quiz, biểu đồ và pha A–D, lưới biểu tượng trò chơi, tài sản vốn ảo có Chốt lỗ đạt), link; thẻ Đích đến. Chứng nhận: bậc thang 3 cấp, 3 nguyên tắc dạng chip. Hỏi đáp (`<details>`, gồm 4 việc trước khi bỏ vốn thật). Dải kêu gọi cuối (có vốn ảo khi bật chơi thử) |
+| Nền Sáng / Tối | Dùng bộ màu của app (`data-theme`). Khách bấm nút thì ghi cookie `wyckoff_theme` ở trình duyệt để layout vẽ đúng màu lần sau; đã đăng nhập thì lưu vào cài đặt tài khoản (`PUT /api/account/settings`) |
+| Font | Be Vietnam Pro chỉ ở trang này (`lib/landingFont.ts`, token `--font-landing`); số tiền, giá dùng `font-mono` và `tabular-nums` qua `lib/format.ts` |
+| Màu chặng | Token `--color-path-1..4`, `--color-path-*-soft`, `--color-on-path` (đủ bộ Tối và Sáng): Nền tảng, Wyckoff, Trò chơi, Giả lập |
+
+Số liệu trong khung minh họa là ví dụ cố định (mã DEMO, dữ liệu tổng hợp), không gọi API, không có số người dùng hay lời khuyên mua bán. Lộ trình bốn chặng của trang là thứ tự học đề xuất, khác thứ tự 5 chặng của Hành trình (`wyckoff/journey.py`).
+
 ## Trang đăng nhập
 
 **Logo Mamola (2/12/2026):** nhận diện mới theo file logo chính thức (mầm hai lá xanh ngọc bóng, chữ "Mam" xanh ngọc, "ola" trắng). Ảnh nền trong suốt tách từ logo gốc nằm ở `web/public/images/`: `logo-mamola.png` (cả logo, dùng nơi cần một ảnh), `logo-mamola-mark.png` (hình mầm), `logo-mamola-wordmark.png` và `logo-mamola-wordmark-light.png` (chữ với "ola" trắng cho giao diện Tối, "ola" tối cho giao diện Sáng); favicon là `web/app/icon.png`. `MamolaLogo` ghép hình mầm với chữ, CSS `.logo-word-*` trong `globals.css` chọn bản chữ theo `data-theme` (khung tài khoản luôn Tối); thẻ ảnh chia sẻ nhúng hình mầm. Email vẫn là chữ thuần (không ảnh ngoài); video khóa học dùng logo riêng ở `remotion/`.
