@@ -5,14 +5,16 @@
 import { ArrowRight, Flag, MessageCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { fmtPct, fmtPnl, fmtRate } from "@/lib/format";
-import { ASSET_IDS, ASSET_META, toneOf, type CycleQuarter, type CycleRun } from "@/lib/games/cycle";
+import { fmtPct, fmtPct2, fmtPnl, fmtRate } from "@/lib/format";
+import { ASSET_IDS, ASSET_META, equalQuarterPct, toneOf, type CycleQuarter, type CycleRun } from "@/lib/games/cycle";
 import { NavChart } from "./NavChart";
 
 export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarter; onNext: () => void }) {
   const last = q.quarter >= run.quarters;
+  const eq = equalQuarterPct(run, q.quarter);
+  const diff = eq == null ? null : Math.round((q.quarter_pct - eq) * 100) / 100;
   return (
-    <section aria-labelledby="cycle-recap-title" className="flex animate-game-rise flex-col overflow-hidden rounded-xl border border-line bg-surface">
+    <section aria-labelledby="cycle-recap-title" className="game-card flex animate-game-rise flex-col overflow-hidden rounded-xl">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-sunken/60 px-4 py-3">
         <div className="min-w-0">
           <p className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Kết quả quý {q.quarter} · {q.phase_label}</p>
@@ -20,6 +22,17 @@ export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarte
         </div>
         <p className={cx("m-0 animate-game-pop font-mono text-lg font-bold tabular-nums", toneOf(q.pnl_total))}>{fmtPnl(q.pnl_total, q.quarter_pct)}</p>
       </header>
+
+      {eq != null && diff != null && (
+        <div className="grid grid-cols-2 gap-px border-b border-line bg-line text-center" role="group" aria-label="So với danh mục Chia đều 25%">
+          <Versus label="Danh mục của bạn" value={fmtPct2(q.quarter_pct)} tone={toneOf(q.quarter_pct)} />
+          <Versus label="Chia đều 25%" value={fmtPct2(eq)} tone={toneOf(eq)} />
+          <p className={cx("col-span-2 m-0 bg-surface px-4 py-2 text-sm font-semibold", diff > 0 ? "text-pos" : diff < 0 ? "text-notice-warn" : "text-ref")}>
+            {diff > 0 ? "Vượt thị trường " : diff < 0 ? "Kém thị trường " : "Ngang thị trường "}
+            <span className="font-mono tabular-nums">{diff === 0 ? "" : fmtPct2(diff)}</span>
+          </p>
+        </div>
+      )}
 
       <div className="grid gap-4 p-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
@@ -73,5 +86,14 @@ export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarte
         </Button>
       </div>
     </section>
+  );
+}
+
+function Versus({ label, value, tone }: { label: string; value: string; tone: string }) {
+  return (
+    <div className="flex flex-col gap-0.5 bg-surface px-3 py-2.5">
+      <span className="text-xs text-muted">{label}</span>
+      <span className={cx("font-mono text-xl font-bold tabular-nums", tone)}>{value}</span>
+    </div>
   );
 }

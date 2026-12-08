@@ -122,7 +122,7 @@ export function CycleGame() {
         <QuarterRecap run={run} q={recap} onNext={next} />
       ) : run.news ? (
         <div className="grid gap-4 lg:grid-cols-12">
-          <div className="lg:col-span-5"><MacroNewsCard news={run.news} /></div>
+          <div className="lg:col-span-5"><MacroNewsCard news={run.news} prev={run.history[run.news.quarter - 2]} /></div>
           <div className="lg:col-span-7">
             <AllocationStation weights={weights} onChange={setWeights} previous={run.weights} nav={run.nav}
               quarter={run.news.quarter} busy={busy} error={error} onConfirm={confirm} />

@@ -5,11 +5,11 @@
 // Pháo giấy khi đạt từ Nhà Quản Lý Quỹ Bản Lĩnh; giảm chuyển động thì không bắn.
 import { BadgeCheck, RefreshCcw, Sprout } from "lucide-react";
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
-import { fmtInt, fmtMoney, fmtPct2, fmtPnl, fmtWeight } from "@/lib/format";
-import { toneOf, type CycleRun } from "@/lib/games/cycle";
+import { fmtInt, fmtMoney, fmtPct, fmtPct2, fmtPnl, fmtRate, fmtWeight } from "@/lib/format";
+import { ASSET_IDS, ASSET_META, toneOf, type CycleQuarter, type CycleRun } from "@/lib/games/cycle";
 import { useCountUp } from "@/lib/games/useCountUp";
 import { GAMES_HREF } from "@/lib/market";
 import { NavChart } from "./NavChart";
@@ -20,6 +20,8 @@ export function CycleSummary({ run, seedsTotal, busy, onNew }: { run: CycleRun; 
   const f = run.finished!;
   const nav = useCountUp(run.nav, 1200, 250);
   const seeds = useCountUp(f.seeds, 900, 500);
+  const [sel, setSel] = useState<number | null>(null);
+  const picked = sel == null ? null : run.history[sel] ?? null;
   const celebrate = f.title_id === "master" || f.title_id === "manager";
 
   useEffect(() => {
@@ -43,15 +45,19 @@ export function CycleSummary({ run, seedsTotal, busy, onNew }: { run: CycleRun; 
   }, [celebrate, f.title_id]);
 
   return (
-    <section aria-labelledby="cycle-summary" className="relative mx-auto flex w-full max-w-[960px] animate-game-rise flex-col overflow-hidden rounded-2xl border border-line bg-surface">
+    <section aria-labelledby="cycle-summary" className="game-card-hi relative mx-auto flex w-full max-w-[960px] animate-game-rise flex-col overflow-hidden rounded-2xl">
       <div aria-hidden className="pointer-events-none absolute -top-28 left-1/2 size-80 -translate-x-1/2 rounded-full bg-game-accent/10 blur-3xl" />
       <div className="relative flex flex-col items-center gap-2 px-4 pt-7 pb-5 text-center sm:px-8">
-        <span className="grid size-14 animate-game-pop place-items-center rounded-full border border-game-accent/40 bg-game-accent/10 text-game-accent">
-          <BadgeCheck className="size-7" aria-hidden />
-        </span>
-        <p className="m-0 text-xs font-semibold tracking-widest text-muted uppercase">Danh hiệu sau 8 quý</p>
-        <h1 id="cycle-summary" className="m-0 text-[26px] font-bold text-fg sm:text-[30px]">{f.title}</h1>
-        <p className="m-0 max-w-md text-sm text-fg-2">{f.title_rule}</p>
+        <div className="relative flex w-full max-w-2xl flex-col items-center gap-2 rounded-xl border-2 border-medal-gold/50 px-4 py-6 sm:px-8"
+          style={{ background: "linear-gradient(180deg, color-mix(in srgb, var(--color-medal-gold) 9%, transparent), transparent 70%)" }}>
+          <span aria-hidden className="pointer-events-none absolute inset-1.5 rounded-lg border border-medal-gold/25" />
+          <span className="grid size-14 animate-game-pop place-items-center rounded-full border-2 border-medal-gold/60 bg-medal-gold/15 text-medal-gold">
+            <BadgeCheck className="size-7" aria-hidden />
+          </span>
+          <p className="m-0 text-xs font-semibold tracking-[0.25em] text-medal-gold-fg uppercase">Chứng nhận Quản lý quỹ · 8 quý</p>
+          <h1 id="cycle-summary" className="m-0 text-[26px] leading-tight font-bold text-fg sm:text-[32px]">{f.title}</h1>
+          <p className="m-0 max-w-md text-sm text-fg-2">{f.title_rule}</p>
+        </div>
 
         <dl className="m-0 mt-3 grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Tài sản cuối" value={fmtMoney(Math.round(nav))} />
@@ -78,14 +84,19 @@ export function CycleSummary({ run, seedsTotal, busy, onNew }: { run: CycleRun; 
         <div className="flex min-w-0 flex-col gap-2">
           <h2 className="m-0 text-sm font-semibold text-fg">Từng quý</h2>
           <ol className="m-0 flex list-none flex-col gap-1 p-0">
-            {run.history.map((q) => (
-              <li key={q.quarter} className="flex items-center gap-2 rounded-md bg-sunken px-2.5 py-1.5 text-xs">
-                <span className="w-7 shrink-0 font-mono text-muted tabular-nums">Q{q.quarter}</span>
-                <span className="min-w-0 flex-1 truncate text-fg-2" title={q.title}>{q.phase_label}</span>
-                <span className={cx("font-mono whitespace-nowrap tabular-nums", toneOf(q.pnl_total))}>{fmtPnl(q.pnl_total, q.quarter_pct)}</span>
+            {run.history.map((q, i) => (
+              <li key={q.quarter}>
+                <button type="button" aria-pressed={sel === i} onClick={() => setSel(sel === i ? null : i)}
+                  className={cx("flex min-h-10 w-full cursor-pointer items-center gap-2 rounded-md border px-2.5 py-1.5 text-left text-xs transition-colors",
+                    sel === i ? "border-game-accent/60 bg-game-accent/10" : "border-transparent bg-sunken hover:border-line-strong")}>
+                  <span className="w-7 shrink-0 font-mono text-muted tabular-nums">Q{q.quarter}</span>
+                  <span className="min-w-0 flex-1 truncate text-fg-2" title={q.title}>{q.phase_label}</span>
+                  <span className={cx("font-mono whitespace-nowrap tabular-nums", toneOf(q.pnl_total))}>{fmtPnl(q.pnl_total, q.quarter_pct)}</span>
+                </button>
               </li>
             ))}
           </ol>
+          {picked ? <QuarterDetail q={picked} /> : <p className="m-0 text-xs text-muted">Bấm vào một quý để xem tỷ trọng bạn đã chọn.</p>}
         </div>
       </div>
 
@@ -104,6 +115,26 @@ function Stat({ label, value, icon, tone }: { label: string; value: string; icon
     <div className="flex min-w-0 flex-col items-center gap-0.5 rounded-lg border border-line bg-raised px-2 py-2.5">
       <dt className="text-xs text-muted">{label}</dt>
       <dd className={cx("m-0 flex items-center gap-1 font-mono text-base font-bold whitespace-nowrap tabular-nums sm:text-lg", tone ?? "text-fg")}>{icon}{value}</dd>
+    </div>
+  );
+}
+
+/** Phân bổ đã chọn của một quý: thanh xếp chồng và lợi suất từng lớp. */
+function QuarterDetail({ q }: { q: CycleQuarter }) {
+  return (
+    <div className="flex animate-game-rise flex-col gap-2 rounded-lg border border-line bg-raised p-3" aria-live="polite">
+      <p className="m-0 text-xs font-semibold text-fg">Quý {q.quarter} · {q.title}</p>
+      <div role="img" aria-label={ASSET_IDS.map((k) => `${ASSET_META[k].short} ${q.weights[k]}%`).join(", ")} className="flex h-5 w-full overflow-hidden rounded-md bg-sunken">
+        {ASSET_IDS.map((k) => <span key={k} style={{ width: `${q.weights[k]}%`, background: ASSET_META[k].color }} />)}
+      </div>
+      <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-1 p-0 text-xs">
+        {ASSET_IDS.map((k) => (
+          <li key={k} className="flex items-center justify-between gap-2">
+            <span className="inline-flex min-w-0 items-center gap-1.5 text-fg-2"><span aria-hidden className="size-2 shrink-0 rounded-sm" style={{ background: ASSET_META[k].color }} /><span className="truncate">{ASSET_META[k].short}</span></span>
+            <span className="font-mono whitespace-nowrap tabular-nums"><b className="text-fg">{fmtRate(q.weights[k])}</b> <span className={toneOf(q.returns[k])}>{fmtPct(q.returns[k])}</span></span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
