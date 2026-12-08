@@ -3,13 +3,24 @@
 // Biểu đồ một chỉ số vĩ mô (#83): đường theo tháng (quý với chỉ số theo quý), cột theo năm; năm chưa đủ kỳ tô nhạt.
 // Chỉ số có cột (`bar`, GDP): theo năm vẽ cột quy mô (tỷ USD, trục trái) và đường % có điểm (trục phải).
 // Màu trung tính (token macro): chiều tăng giảm không mang nghĩa tốt xấu.
-import { ColorType, CrosshairMode, HistogramSeries, LineSeries, LineType, createChart, type Time } from "lightweight-charts";
+import { AreaSeries, ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, LineType, createChart, type AutoscaleInfo, type Time } from "lightweight-charts";
 import { useEffect, useRef, useState } from "react";
 import { timeToIso } from "@/components/dashboard/chartTime";
 import { cx } from "@/components/ui/Card";
-import { macroAxis, macroAxisUnit, macroPeriod, macroValue } from "@/lib/macro";
+import { macroAxis, macroAxisUnit, macroPeriod, macroValue, macroZeroRef } from "@/lib/macro";
 import type { MacroPoint, MacroSeries } from "@/lib/types";
 import { useTheme } from "@/lib/useTheme";
+
+/** Màu token #RRGGBB kèm độ trong suốt (vùng đổ bóng dưới đường); token không phải hex thì dùng nguyên màu. */
+const alpha = (hex: string, a: number) =>
+  /^#[0-9a-f]{6}$/i.test(hex) ? `${hex}${Math.round(a * 255).toString(16).padStart(2, "0")}` : hex;
+
+/** Thang giá luôn gồm mốc 0 (tăng trưởng so cùng kỳ, cán cân) để đường tham chiếu 0 hiện trong khung. */
+const withZero = (orig: () => AutoscaleInfo | null): AutoscaleInfo | null => {
+  const r = orig();
+  if (!r?.priceRange) return r;
+  return { ...r, priceRange: { minValue: Math.min(0, r.priceRange.minValue), maxValue: Math.max(0, r.priceRange.maxValue) } };
+};
 
 /** Mốc thời gian trên trục: năm vẽ ở giữa năm để cột nằm cân. */
 const toTime = (p: MacroPoint) => (p.period.length === 4 ? `${p.period}-07-01` : p.period) as Time;
@@ -67,6 +78,8 @@ export function MacroChart({ data: s, className, fill }: { data: MacroSeries; cl
       handleScroll: { vertTouchDrag: false },
     });
     const priceFormat = { type: "custom", formatter: (v: number) => macroAxis(v, s.unit), minMove: 0.01 } as const;
+    const zero = macroZeroRef(s.key);
+    const zeroLine = { price: 0, color: color("line-strong"), lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: false, title: "" } as const;
     if (bar) {
       // cột quy mô ở trục trái (năm chưa có số là điểm trống), đường % có điểm ở trục phải; năm chưa đủ kỳ điểm nhạt
       const barFormat = { type: "custom", formatter: (v: number) => macroAxis(v, bar.unit), minMove: 0.01 } as const;
@@ -79,10 +92,19 @@ export function MacroChart({ data: s, className, fill }: { data: MacroSeries; cl
       line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
     } else if (year) {
       const bars = chart.addSeries(HistogramSeries, { priceFormat, priceLineVisible: false, lastValueVisible: false });
+      if (zero) bars.createPriceLine(zeroLine);
       bars.setData(yearSlots(s.points, (p) => ({ time: toTime(p), value: p.value, color: color(p.partial ? "macro-dim" : "macro") })));
     } else {
-      // Lãi suất điều hành giữ mức tới lần đổi sau: vẽ bậc thang thay vì nối chéo
-      const line = chart.addSeries(LineSeries, { color: color("macro"), lineWidth: 2, lineType: s.step ? LineType.WithSteps : LineType.Simple, priceFormat, priceLineVisible: false, lastValueVisible: false });
+      // Lãi suất điều hành giữ mức tới lần đổi sau: vẽ bậc thang thay vì nối chéo. Vùng đổ bóng nhạt dần xuống đáy khung;
+      // chuỗi có mốc 0 thì kẻ đường tham chiếu 0 nét đứt và giữ mốc 0 trong thang giá
+      const macro = color("macro");
+      const line = chart.addSeries(AreaSeries, {
+        lineColor: macro, topColor: alpha(macro, 0.26), bottomColor: alpha(macro, 0.02), lineWidth: 2,
+        lineType: s.step ? LineType.WithSteps : LineType.Simple, priceFormat, priceLineVisible: false, lastValueVisible: true,
+        crosshairMarkerBorderColor: color("surface"), crosshairMarkerBackgroundColor: macro,
+        ...(zero ? { autoscaleInfoProvider: withZero } : {}),
+      });
+      if (zero) line.createPriceLine(zeroLine);
       line.setData(s.points.map((p) => ({ time: toTime(p), value: p.value })));
     }
     // Theo năm: cột k ở chỉ số logic 2k + 1, khung từ 0 tới 2n để hai mép cách cột đầu, cột cuối bằng nhau
@@ -96,7 +118,9 @@ export function MacroChart({ data: s, className, fill }: { data: MacroSeries; cl
       const i = logical === null ? null : Math.round(year ? (logical - 1) / 2 : logical);
       setHover(i !== null && i >= 0 && i < s.points.length ? i : null);
     });
+    // Tự co giãn theo khung (đổi cỡ cửa sổ, kéo cột bên); tab đang ẩn (`hidden`, rộng 0) thì bỏ qua, hiện lại thì đo lần nữa
     const ro = new ResizeObserver(() => {
+      if (!box.clientWidth || !box.clientHeight) return;
       chart.resize(box.clientWidth, box.clientHeight);
       fit();
     });
