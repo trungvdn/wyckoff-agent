@@ -23,7 +23,7 @@ export type CaseResult = {
 // ---------- Kết luận ----------
 
 export const VERDICTS: { id: Verdict; label: string; short: string; key: string }[] = [
-  { id: "UNDERVALUED", label: "RẺ — MÓN HỜI", short: "Rẻ", key: "1" },
+  { id: "UNDERVALUED", label: "RẺ — HẤP DẪN", short: "Rẻ", key: "1" },
   { id: "FAIR", label: "HỢP LÝ — TÍCH SẢN", short: "Hợp lý", key: "2" },
   { id: "OVERVALUED", label: "ĐẮT — BONG BÓNG", short: "Đắt", key: "3" },
 ];

@@ -2,7 +2,9 @@
 
 // Sảnh chờ của Cân Định Giá (#103), cùng bố cục sảnh Thám Tử: tên, ba con số của lượt, luật chấm, nút Bắt đầu và kỷ lục ở
 // cột chính; cách chơi, quy tắc PEG và cấp bậc ở cột phụ. Doanh nghiệp là hư cấu.
-import { ArrowRight, BadgeCheck, Building2, Clock3, Sprout } from "lucide-react";
+import { motion } from "framer-motion";
+import { ArrowRight, BadgeCheck, Building2, ChevronRight, Clock3, Sprout } from "lucide-react";
+import { Fragment } from "react";
 import { Button } from "@/components/ui/Button";
 import { fmtInt } from "@/lib/format";
 import { COMPLETION_BONUS, POINTS_PER_CORRECT, ROUNDS } from "@/lib/games/valuation";
@@ -29,7 +31,7 @@ const RANKS = [
 
 export function ValuationLobby({ best, onStart }: { best: number; onStart: () => void }) {
   return (
-    <section aria-labelledby="valuation-title" className="relative mx-auto w-full max-w-[960px] animate-game-rise overflow-hidden rounded-2xl border border-line bg-surface">
+    <section aria-labelledby="valuation-title" className="game-card relative mx-auto w-full max-w-[960px] animate-game-rise overflow-hidden rounded-2xl">
       <div aria-hidden className="pointer-events-none absolute -top-32 -right-24 size-80 rounded-full bg-verdict-fair/10 blur-3xl" />
       <div className="relative grid gap-5 p-4 sm:p-7 md:grid-cols-[1.1fr_1fr] md:gap-8">
         <div className="flex flex-col gap-4">
@@ -39,9 +41,10 @@ export function ValuationLobby({ best, onStart }: { best: number; onStart: () =>
             <p className="m-0 text-[15px] leading-relaxed text-fg-2">P/E thấp chưa chắc rẻ, P/E cao chưa chắc đắt. Đặt giá và giá trị lên cân trước khi hết giờ.</p>
           </div>
 
-          <div className="rounded-xl border border-line bg-sunken/60 px-2 pt-2 pb-1">
+          <motion.div animate={{ y: [0, -4, 0] }} transition={{ duration: 4, repeat: Infinity, ease: "easeInOut" }}
+            className="rounded-xl border border-line bg-sunken/60 px-2 pt-2 pb-1">
             <ValuationScale tilt={0} verdict={null} idle />
-          </div>
+          </motion.div>
 
           <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
             <Fact icon={Building2} value={`${ROUNDS} doanh nghiệp`} label="mỗi lượt" />
@@ -69,8 +72,8 @@ export function ValuationLobby({ best, onStart }: { best: number; onStart: () =>
               ))}
             </ol>
           </div>
-          <div className="rounded-lg border border-line bg-sunken/70 px-3 py-2.5 text-[13px] leading-relaxed text-fg-2">
-            <p className="m-0 mb-1.5"><b className="text-fg">PEG</b> = P/E ÷ tốc độ tăng lợi nhuận (%). Lợi nhuận giảm thì PEG không có nghĩa.</p>
+          <div className="rounded-xl border border-medal-gold/40 bg-medal-gold/8 px-3 py-2.5 text-[13px] leading-relaxed text-fg-2">
+            <p className="m-0 mb-1.5"><b className="font-mono text-fg">PEG = P/E ÷ tốc độ tăng trưởng (%)</b>. Lợi nhuận giảm thì PEG không có nghĩa.</p>
             <ul className="m-0 grid list-none grid-cols-3 gap-1.5 p-0 text-xs">
               {PEG.map((p) => (
                 <li key={p.band} className="flex flex-col rounded-md bg-raised px-2 py-1.5">
@@ -82,13 +85,16 @@ export function ValuationLobby({ best, onStart }: { best: number; onStart: () =>
           </div>
           <div>
             <h2 className="m-0 mb-2 text-sm font-semibold text-fg">Cấp bậc</h2>
-            <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
-              {RANKS.map((r) => (
-                <li key={r.title} className="flex flex-col gap-1 rounded-lg border border-line bg-raised px-2.5 py-2">
-                  <BadgeCheck className="size-4 text-game-accent" aria-hidden />
-                  <span className="text-xs leading-tight font-semibold text-fg">{r.title}</span>
-                  <span className="text-xs text-muted">{r.need}</span>
-                </li>
+            <ul className="m-0 flex list-none items-stretch gap-1 p-0">
+              {RANKS.map((r, i) => (
+                <Fragment key={r.title}>
+                  {i > 0 && <ChevronRight aria-hidden className="size-4 shrink-0 self-center text-faint" />}
+                  <li className="flex min-w-0 flex-1 flex-col gap-1 rounded-lg border border-line bg-raised px-2.5 py-2" style={{ opacity: 0.7 + i * 0.15 }}>
+                    <BadgeCheck className={i === 2 ? "size-4 text-medal-gold" : "size-4 text-game-accent"} aria-hidden />
+                    <span className="text-xs leading-tight font-semibold text-fg">{r.title}</span>
+                    <span className="text-xs text-muted">{r.need}</span>
+                  </li>
+                </Fragment>
               ))}
             </ul>
           </div>
