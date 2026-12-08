@@ -72,6 +72,7 @@ export const REDFLAG_GAME_HREF = "/tro-choi/tham-tu-bctc";    // Thám Tử Báo
 export const CYCLE_GAME_HREF = "/tro-choi/vong-quay-khung-hoang";    // Vòng Quay Khủng Hoảng
 export const VALUATION_GAME_HREF = "/tro-choi/can-dinh-gia";    // Cân Định Giá: Đắt Hay Rẻ?
 export const GOVERNOR_GAME_HREF = "/tro-choi/thong-doc";    // Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất
+export const SIGNAL_GAME_HREF = "/tro-choi/tin-hieu-vi-mo";    // Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên?
 export const DUEL_GAME_HREF = "/tro-choi/dau-truong-nen-mu";  // Đấu Trường Nến Mù
 export const PULSE_GAME_HREF = "/tro-choi/du-doan-phien-mai";  // Dự Đoán Phiên Mai
 /** Đấu Trường Nến Mù mở từ giải nhóm: lời thách đấu tạo sau trận gửi tới thành viên giải (#103) */
