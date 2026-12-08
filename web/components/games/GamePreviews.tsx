@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -278,6 +278,27 @@ function Valuation() {
   );
 }
 
+function Governor() {
+  // 3 thanh chỉ số có vùng an toàn và kim, cột lãi suất bên phải
+  const bars = [{ y: 30, label: "GDP", at: 150 }, { y: 62, label: "CPI", at: 118 }, { y: 94, label: "USD", at: 196 }];
+  return (
+    <Frame label="Ba thanh chỉ số GDP, CPI, tỷ giá có vùng an toàn và kim, cạnh cột lãi suất điều hành">
+      {bars.map((b) => (
+        <g key={b.label}>
+          <text x={14} y={b.y + 13} className="fill-fg-2 text-[10px] font-semibold">{b.label}</text>
+          <rect x={44} y={b.y} width={190} height={18} rx={5} className="fill-raised stroke-line" />
+          <rect x={92} y={b.y} width={96} height={18} className="fill-pos-soft" />
+          <rect x={b.at - 3} y={b.y - 3} width={6} height={24} rx={3} className={b.at > 188 ? "fill-neg" : "fill-game-governor"} />
+        </g>
+      ))}
+      <rect x={250} y={14} width={44} height={84} rx={8} className="fill-raised stroke-game-governor" />
+      <text x={272} y={40} textAnchor="middle" className="fill-game-governor text-[11px] font-black">4,50%</text>
+      <path d="M264 58 L272 50 L280 58" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" />
+      <path d="M264 76 L272 84 L280 76" className="fill-none stroke-neg" strokeWidth={2.5} strokeLinecap="round" />
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
@@ -287,6 +308,7 @@ export function GamePreview({ kind }: { kind: PreviewKind }) {
     case "redflag": return <RedFlag />;
     case "cycle": return <Cycle />;
     case "valuation": return <Valuation />;
+    case "governor": return <Governor />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

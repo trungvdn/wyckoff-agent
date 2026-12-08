@@ -18,6 +18,7 @@ export function SeedReceipt({ receipt, className }: { receipt: Receipt | null; c
   else if (receipt === "error") text = "Chưa gửi được kết quả lên ví Hạt Mầm, ván này không được cộng.";
   else if (receipt === "practice") text = "Chơi lại bộ đã biết đáp án: không cộng Hạt Mầm.";
   else if (receipt.capped) text = `Hôm nay đã đủ ${fmtInt(receipt.daily_plays)} ván có thưởng của trò này, ván này không cộng Hạt Mầm.`;
+  else if (receipt.seeds === 0) text = <>Ván này chưa có Hạt Mầm · tổng ví <b className="font-mono text-fg tabular-nums">{fmtInt(receipt.wallet.balance)}</b> Hạt Mầm</>;
   else text = <>Đã cộng <b className="font-mono text-medal-gold tabular-nums">+{fmtInt(receipt.seeds)}</b> vào ví · tổng <b className="font-mono text-fg tabular-nums">{fmtInt(receipt.wallet.balance)}</b> Hạt Mầm</>;
   return (
     <p role="status" className={cx("m-0 flex min-h-6 flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-[13px] text-fg-2", className)}>
