@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, INTRO_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -8,12 +8,14 @@ const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
  * nhưng chưa đồng ý điều khoản bản hiện hành (#40). Đây chỉ là bước điều hướng: việc khóa dữ liệu nằm ở
  * FastAPI (/api/* trả 401 hoặc 403), nên proxy lỗi cũng không làm lộ dữ liệu.
  *
- * Chơi thử (#88): người chưa đăng nhập mở trang chủ hoặc Đầu tư giả lập thì tới /bat-dau (khi máy chủ bật chơi thử);
+ * Người chưa đăng nhập mở trang chủ thì tới trang giới thiệu /gioi-thieu (công khai, ai cũng xem được).
+ * Chơi thử (#88): người chưa đăng nhập mở Đầu tư giả lập thì tới /bat-dau (khi máy chủ bật chơi thử);
  * người đang chơi thử chỉ mở Đầu tư giả lập, Thị trường và các trang tài khoản, trang khác chuyển tới Đăng ký.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   if (isLegalPath(pathname)) return NextResponse.next(); // văn bản pháp lý xem được khi chưa đăng nhập
+  if (pathname === INTRO_HREF) return NextResponse.next(); // trang giới thiệu công khai, ai cũng xem được
   // Link trong email (xác minh, đặt lại mật khẩu) dùng được dù đang đăng nhập hay chưa (#34)
   if (pathname === VERIFY_HREF || pathname === RESET_HREF) return NextResponse.next();
   // Khung slide cho script dựng video: trang rỗng, không gọi API, nội dung do script đẩy vào (#37)
@@ -67,6 +69,7 @@ export async function proxy(request: NextRequest) {
     return to(SIGNUP_HREF); // mục cần tài khoản: mời đăng ký
   }
   if (onLogin) return NextResponse.next();
+  if (pathname === TODAY_HREF) return to(INTRO_HREF); // khách mở trang chủ: xem trang giới thiệu trước
   if (session.trial_enabled && (onStart || pathname === TODAY_HREF || isPaperPage(pathname))) {
     return onStart ? NextResponse.next() : to(TRIAL_START_HREF);
   }

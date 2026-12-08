@@ -167,6 +167,18 @@
   --color-brand-glow: rgb(52 211 153 / 0.55); /* quầng sáng quanh mầm */
   --color-mascot-glow: rgb(16 185 129 / 0.25); /* bóng xanh ngọc dưới linh vật Cáo Mầm (components/common/MamMascot.tsx) */
 
+  /* Lộ trình trang giới thiệu /gioi-thieu: màu riêng bốn chặng (1 nền tảng, 2 Wyckoff, 3 trò chơi, 4 giả lập), nền nhạt *-soft
+     cho nhãn chặng; --color-on-path là chữ, dấu tích trên nền màu chặng */
+  --color-path-1: #22D3EE;
+  --color-path-1-soft: #0E2A33;
+  --color-path-2: #F5B841;
+  --color-path-2-soft: #2A2210;
+  --color-path-3: #A78BFA;
+  --color-path-3-soft: #221A3A;
+  --color-path-4: #2DD4BF;
+  --color-path-4-soft: #12332F;
+  --color-on-path: #0E0F12;
+
   --text-2xs: 11px;
 
   /* > 1080px: bố cục 2 cột như thiết kế 1440; nhỏ hơn: một cột */
@@ -469,6 +481,8 @@
   /* Giấy chứng nhận (#104, lib/certFonts.ts): biến chỉ có ở trang chứng nhận, trang khác rơi về Plex */
   --font-cert-sans: var(--font-cert-sans-src), var(--font-plex-sans), system-ui, sans-serif;
   --font-cert-serif: var(--font-cert-serif-src), Georgia, "Times New Roman", serif;
+  /* Trang giới thiệu (lib/landingFont.ts): Be Vietnam Pro chỉ nạp ở /gioi-thieu, trang khác rơi về Plex */
+  --font-landing: var(--font-landing-src), var(--font-plex-sans), "Segoe UI", system-ui, sans-serif;
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -516,6 +530,15 @@
     --color-game-missed: #B91C1C;
     --color-pos-dim: #8CCFC6;
     --color-on-pos: #FFFFFF;
+    --color-path-1: #0E7490;
+    --color-path-1-soft: #DDEFF4;
+    --color-path-2: #9A6208;
+    --color-path-2-soft: #FBF1DA;
+    --color-path-3: #7C3AED;
+    --color-path-3-soft: #EEE7FD;
+    --color-path-4: #0B6E64;     /* đậm hơn --color-pos để chữ trên nền *-soft đạt 4,5:1 */
+    --color-path-4-soft: #DDF2EF;
+    --color-on-path: #FFFFFF;
     --color-on-neg: #FFFFFF;
     --color-pos-soft: #DDF2EF;
     --color-neg-soft: #FBE5E5;

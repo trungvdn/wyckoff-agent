@@ -66,6 +66,7 @@ python scripts/seed_demo.py --out output/ui-demo.json
 | `test_broker_ui.py` | Kết nối DNSE ở `/tai-khoan/ket-noi` (hiện "…0001", ô secret biến mất), Đồng bộ DNSE ở Nắm giữ: dòng DEMO "Cập nhật" đã chọn, đồng bộ xong bảng hiện 1.500 cp; cuối test ngắt kết nối |
 | `test_theme_ui.py` | Giao diện (#73): mở Cài đặt từ hàng tab, Tối mặc định; chọn Sáng thì `data-theme` và nền đổi ngay, tải lại vẫn Sáng; Theo hệ thống đổi theo `prefers-color-scheme`; cuối test trả về Tối. Biểu đồ ở `/co-phieu/DEMO` dựng lại khi đổi giao diện |
 | `test_mfa_ui.py` | Hai lớp (#78), tài khoản không gói: bật bằng mã tính từ khóa nhập tay, 10 mã khôi phục, nút Xong chỉ bấm được sau khi đánh dấu đã lưu; thiết bị khác đăng nhập qua bước hai; cuối test tắt hai lớp (hộp thoại Xác nhận lại nhận một mã khôi phục). Máy chủ test đặt `WYCKOFF_MFA_ENFORCE=0` nên admin không bị chặn |
+| `test_landing_ui.py` | Trang giới thiệu: khách thấy tiêu đề, lộ trình 5 trạm, nút Bắt đầu học miễn phí tới `/dang-ky`, mở được câu hỏi đáp; nút nền Sáng / Tối đổi `data-theme` và tải lại vẫn giữ (cookie); đã đăng nhập thấy "Vào ứng dụng"; màn 375px không tràn ngang |
 | `test_menu_ui.py` | Menu trái (#71): ở `/` không có mục con của Danh mục; ở `/danh-muc/theo-doi` có Nắm giữ, Theo dõi, Giả lập mua bán (không admin nên không có Sổ lệnh), mục đang xem có `aria-current`; màn 390px không có mục con, hàng tab Danh mục vẫn dùng được |
 
 `tests/test_seed_demo.py` kiểm tra phần chặn database ở máy khác và việc chạy seed hai lần cho cùng một trạng thái. File này nằm trong `pytest -q`, không cần trình duyệt.
