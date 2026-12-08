@@ -9,7 +9,7 @@
 // (top 20, kèm dòng của mình nếu ngoài top) để badge hạng ở cột trái có ngay. Tên là biệt danh của mục Giải đấu.
 import { AnimatePresence, motion } from "framer-motion";
 import {
-  ArrowRight, ChartCandlestick, Crown, FileSearch, Flame, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon,
+  ArrowRight, ChartCandlestick, Crown, FileSearch, Flame, Landmark, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -18,7 +18,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { getGameBoard } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
 import type { BoardRow, GameBoard, GameBoardInfo, GameId, LevelIcon } from "@/lib/games/arcade";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import { LEVEL_ICON } from "./levels";
 
 const WEEKLY = "tuan";
@@ -31,6 +31,7 @@ const GAME_UI: Record<GameId, { icon: LucideIcon; color: string; href: string }>
   duel: { icon: Swords, color: "var(--color-game-duel)", href: DUEL_GAME_HREF },
   cycle: { icon: RefreshCcw, color: "var(--color-game-cycle)", href: CYCLE_GAME_HREF },
   valuation: { icon: Scale, color: "var(--color-game-valuation)", href: VALUATION_GAME_HREF },
+  governor: { icon: Landmark, color: "var(--color-game-governor)", href: GOVERNOR_GAME_HREF },
 };
 const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_GAME_HREF };
 

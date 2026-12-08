@@ -273,6 +273,7 @@
   --color-game-duel: #60A5FA;
   --color-game-cycle: #A78BFA;
   --color-game-valuation: #38BDF8;
+  --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
   --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
@@ -504,6 +505,7 @@
     --color-game-duel: #1D6FB8;
     --color-game-cycle: #7C3AED;
     --color-game-valuation: #0369A1;
+    --color-game-governor: #4338CA;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
     --color-game-paper: #FBF7EC;

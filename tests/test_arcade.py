@@ -56,6 +56,17 @@ def test_can_dinh_gia_cong_vao_vi_chung(db):
     assert st["plays"] == 1 and st["best"] == 40.0 and st["wins"] == 1
 
 
+def test_thong_doc_cong_vao_vi_chung(db):
+    now = [datetime(2026, 12, 8, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    r = s.report("an", "governor", "g1", score=50, won=True, seeds=999, detail={"safe": 6, "mode": "2008"})
+    assert r["seeds"] == ar.PLAY_MAX["governor"] == 50 and r["wallet"]["balance"] == 100
+    with db.connect() as c:
+        st = s.stats(c, "an")["governor"]
+    assert st["plays"] == 1 and st["best"] == 50.0 and st["wins"] == 1
+    assert s.game_board("an", "governor")["rows"][0]["best"] == 50.0
+
+
 def test_tran_van_co_thuong_moi_ngay(db):
     now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
     s = _store(db, now)

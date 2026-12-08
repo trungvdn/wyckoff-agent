@@ -1,11 +1,11 @@
 "use client";
 
-// Game Mode Cards của Sảnh chơi (#103): 6 trò chơi, mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
+// Game Mode Cards của Sảnh chơi (#103): 7 trò chơi, mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
 // (token --color-game-*), biểu tượng nổi khối, nhãn độ khó (Tân thủ / Thực tập sinh / Cao thủ, nhãn cố định của giao
 // diện), thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân (`stats` của server) và nút Chơi dạng phím bấm.
 // Rê chuột: thẻ nhấc 4px, viền sáng theo màu trò, minh họa phóng nhẹ. Lưới 1 / 2 / 3 cột. Dự Đoán Phiên Mai có badge phiên
 // và đồng hồ tới giờ chốt sổ.
-import { ArrowRight, ChartCandlestick, Clock, FileSearch, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChartCandlestick, Clock, FileSearch, Landmark, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -14,7 +14,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { fmtCountdown, fmtInt, fmtPct2 } from "@/lib/format";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "../GamePreviews";
 
 type Level = "Tân thủ" | "Thực tập sinh" | "Cao thủ";
@@ -27,6 +27,7 @@ type Card = {
 const THEME: Record<GameId, string> = {
   pulse: "var(--color-game-pulse)", replay: "var(--color-game-replay)", redflag: "var(--color-game-redflag)",
   duel: "var(--color-game-duel)", cycle: "var(--color-game-cycle)", valuation: "var(--color-game-valuation)",
+  governor: "var(--color-game-governor)",
 };
 // Nhãn độ khó cố định của giao diện: số vạch sáng trên 3
 const LEVEL_BARS: Record<Level, number> = { "Tân thủ": 1, "Thực tập sinh": 2, "Cao thủ": 3 };
@@ -51,6 +52,9 @@ const CARDS: Card[] = [
   { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", tagline: "Valuation Scale", skill: "Định giá P/E & ROE", duration: "5 phút", level: "Thực tập sinh",
     reward: "Tối đa +60", href: VALUATION_GAME_HREF, icon: Scale, theme: THEME.valuation, preview: "valuation",
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
+  { id: "governor", name: "Thống Đốc Ngân Hàng", tagline: "Cân Bằng Lãi Suất", skill: "Chính sách tiền tệ 6 quý", duration: "4 phút", level: "Thực tập sinh",
+    reward: "Tối đa +50", href: GOVERNOR_GAME_HREF, icon: Landmark, theme: THEME.governor, preview: "governor",
+    record: (s) => (s.plays ? `Kỷ lục ${fmtInt(s.best)} · ${fmtInt(s.plays)} nhiệm kỳ` : "Chưa nhậm chức") },
 ];
 
 // Ba chế độ nổi bật (thẻ lớn ở hàng đầu) và các trò còn lại (thẻ thường ở hàng sau)
@@ -69,7 +73,7 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
         </h2>
         <p className="m-0 text-xs text-muted">Chơi theo thứ tự nào cũng được. Mỗi ván có thưởng cộng Hạt Mầm vào ví chung.</p>
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 lg:gap-5">
+      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-4">
         {featured.map((g) => <FeaturedCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={g.id === "pulse" ? pulse : null} />)}
       </ul>
       <p className="m-0 mt-1 text-xs font-bold tracking-widest text-muted uppercase">Thêm chế độ</p>
