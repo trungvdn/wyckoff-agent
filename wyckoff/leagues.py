@@ -279,10 +279,23 @@ class LeagueStore:
             rows = c.execute(f"SELECT {', '.join('c.' + x.strip() for x in C_COLS.split(','))} FROM contests c "
                              "JOIN contest_entries e ON e.contest_id = c.id WHERE c.kind = ? AND e.user_key = ? "
                              "AND e.left_at IS NULL ORDER BY c.start_day DESC, c.id DESC", (LEAGUE, user)).fetchall()
+            leagues = [_contest(r) for r in rows]
+            # Hạng của chính mình ở phiên đã xếp mới nhất, cho badge trên thẻ giải; chưa xếp phiên nào thì None
+            ranks: dict[int, tuple[int, int]] = {}
+            for lg in leagues:
+                r = c.execute("SELECT rank, day FROM contest_standings WHERE contest_id = ? AND user_key = ? "
+                              "ORDER BY day DESC LIMIT 1", (lg.id, user)).fetchone()
+                if r is not None:
+                    n = c.execute("SELECT COUNT(*) FROM contest_standings WHERE contest_id = ? AND day = ?",
+                                  (lg.id, r[1])).fetchone()[0]
+                    ranks[lg.id] = (int(r[0]), int(n))
         order = {"running": 0, "upcoming": 1, "ended": 2, "canceled": 3}
         out = []
-        for lg in (_contest(r) for r in rows):
+        for lg in leagues:
             item = self.view(lg, user, now)
+            mine = ranks.get(lg.id)
+            item["my_rank"] = mine[0] if mine else None
+            item["ranked"] = mine[1] if mine else None
             if lg.owner_key == user:
                 item["invite_code"] = display_code(lg.invite_code or "")
             out.append(item)

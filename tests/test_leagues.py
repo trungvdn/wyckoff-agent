@@ -70,7 +70,7 @@ def test_tao_giai_chu_giai_vao_ngay_va_tach_khoi_giai_thang(contests, leagues):
     assert acc.balance(at(D1, 8)).cash == 500_000_000 and acc.max_weight_pct == 30
     mine = leagues.mine("lan", NOW)
     assert mine[0]["status"] == "upcoming" and mine[0]["invite_code"] == _invite(leagues, lg)
-    assert mine[0]["owner"] == "Lua_mua" and mine[0]["members"] == 1
+    assert mine[0]["owner"] == "Lua_mua" and mine[0]["members"] == 1 and mine[0]["my_rank"] is None   # chưa xếp phiên nào
     with pytest.raises(LeagueNotFound):
         leagues.get(lg.code, "minh")                                  # không phải thành viên: như không có giải
 
@@ -321,6 +321,8 @@ def test_xep_hang_giai_nhom_mamola_score_ky_luat_va_dong_giai(contests, leagues)
     assert leagues.standings(lg.code)[0]["entrants"] == 2
     assert leagues.close(lg.code, at(D5, 17)) == 0
     assert leagues.mine("lan", at(D5, 17))[0]["status"] == "ended" and leagues.due(at(D5, 17)) == []
+    lan_rank = next(r["rank"] for r in leagues.standings(lg.code) if r["user_key"] == "lan")
+    assert (leagues.mine("lan", at(D5, 17))[0]["my_rank"], leagues.mine("lan", at(D5, 17))[0]["ranked"]) == (lan_rank, 2)
     with pytest.raises(AccountClosed):
         lan.place("HPG", "HOSE", "buy", "LO", 26.6, 100, ref_k=26.6, now=at(D5, 17))
 
