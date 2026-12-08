@@ -210,7 +210,7 @@ function GapPct({ gap }: { gap: number }) {
   const Icon = up ? ArrowUp : ArrowDown;
   return (
     <span title="Mức kích hoạt so với giá hiện tại"
-      className={cx("inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-[11px] leading-4 font-semibold tabular-nums",
+      className={cx("inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-xs leading-4 font-semibold tabular-nums",
         up ? "bg-pos/10 text-pos" : down ? "bg-neg/10 text-neg" : "bg-sunken text-muted")}>
       {(up || down) && <Icon aria-hidden="true" className="size-3" strokeWidth={2.5} />}
       {fmtPct2(gap)}
@@ -286,7 +286,7 @@ function PositionRow({ p, max, current, locked, open, onToggle, onSymbol, onSell
                     {p.held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
                   </span>
                   {p.held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
-                  {p.rules.length > 1 && <span className="text-[11px] whitespace-nowrap text-muted">+{p.rules.length - 1} quy tắc khác</span>}
+                  {p.rules.length > 1 && <span className="text-xs whitespace-nowrap text-muted">+{p.rules.length - 1} quy tắc khác</span>}
                 </span>
               </>
             ) : (
@@ -370,12 +370,12 @@ function RuleRow({ r, symbol, held, groupReady, locked, onEdit, onRemove }: {
         <span className="min-w-0 truncate text-[13px] font-medium text-fg" title={r.label}>{r.label}</span>
       </div>
       <div className="flex min-w-0 flex-col rounded-lg border border-line bg-surface px-3 py-1.5 @lg:items-end">
-        <span className="text-[11px] leading-4 text-muted">Mức kích hoạt</span>
+        <span className="text-xs leading-4 text-muted">Mức kích hoạt</span>
         <span className="flex items-center gap-2 font-mono text-sm font-semibold text-fg tabular-nums">
           {held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
           {held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
         </span>
-        {r.met && r.since && <span className="text-[11px] text-muted">đạt từ {fmtDate(r.since)}</span>}
+        {r.met && r.since && <span className="text-xs text-muted">đạt từ {fmtDate(r.since)}</span>}
       </div>
       <RuleActions rule={r} symbol={symbol} locked={locked} onEdit={onEdit} onRemove={onRemove} />
     </li>
@@ -385,7 +385,7 @@ function RuleRow({ r, symbol, held, groupReady, locked, onEdit, onRemove }: {
 function Fact({ label, value, tone, className }: { label: string; value: string; tone?: string; className?: string }) {
   return (
     <div className={cx("flex min-w-0 flex-col gap-0.5", className)}>
-      <dt className="text-[11px] leading-4 text-muted">{label}</dt>
+      <dt className="text-xs leading-4 text-muted">{label}</dt>
       <dd className={cx("m-0 truncate font-mono text-[13px] font-medium text-fg tabular-nums", tone)} title={value}>{value}</dd>
     </div>
   );

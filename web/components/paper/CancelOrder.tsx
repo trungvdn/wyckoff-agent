@@ -60,7 +60,7 @@ export function CancelOrderDialog({ order: o, busy, error, onConfirm, onClose }:
             </div>
             <div className="flex items-center gap-1.5">
               <span className="rounded-md bg-raised px-2 py-0.5 font-mono text-xs font-semibold">{o.symbol}</span>
-              <span className={`rounded-md px-2 py-0.5 text-[11px] font-bold ${buy ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg"}`}>
+              <span className={`rounded-md px-2 py-0.5 text-xs font-bold ${buy ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg"}`}>
                 {buy ? "MUA" : "BÁN"}
               </span>
             </div>
@@ -143,7 +143,7 @@ export function CancelAllDialog({ orders, busy, error, onConfirm, onClose }: {
           {orders.map((o) => (
             <li key={o.id} className="flex items-center justify-between gap-3 py-2 text-[13px]">
               <span className="flex items-center gap-2">
-                <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${o.side === "buy" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg"}`}>
+                <span className={`rounded px-1.5 py-0.5 text-xs font-bold ${o.side === "buy" ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg"}`}>
                   {o.side === "buy" ? "MUA" : "BÁN"}
                 </span>
                 <span className="font-semibold">{o.symbol}</span>

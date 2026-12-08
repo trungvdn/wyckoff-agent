@@ -137,7 +137,7 @@ export function ModifyOrderDialog({ order: o, account, onClose, onDone }: {
             </div>
             <div className="flex items-center gap-1.5">
               <span className="rounded-md bg-raised px-2 py-0.5 font-mono text-xs font-semibold">{o.symbol}</span>
-              <span className={cx("rounded-md px-2 py-0.5 text-[11px] font-bold", buy ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>
+              <span className={cx("rounded-md px-2 py-0.5 text-xs font-bold", buy ? "bg-pos-soft text-pos" : "bg-neg-soft text-neg")}>
                 {buy ? "MUA" : "BÁN"}
               </span>
             </div>

@@ -183,7 +183,7 @@ function SideBadge({ side }: { side: "buy" | "sell" | null }) {
   return (
     <span
       title={side === "buy" ? "Mua chủ động" : "Bán chủ động"}
-      className={cx("inline-flex h-5 w-5 items-center justify-center rounded text-[11px] font-bold", side === "buy" ? "bg-pos text-on-pos" : "bg-neg text-on-neg")}
+      className={cx("inline-flex h-5 w-5 items-center justify-center rounded text-xs font-bold", side === "buy" ? "bg-pos text-on-pos" : "bg-neg text-on-neg")}
     >
       {side === "buy" ? "M" : "B"}
     </span>
@@ -268,7 +268,7 @@ const LadderSlot = memo(function LadderSlot({ onPick }: { onPick: (p: number) =>
       </div>
       {/* Chỗ cố định một dòng cho trạng thái: ngoài giờ hoặc không có realtime thì đây là ảnh chụp, không phải số trực
           tiếp; mất kết nối thì báo kèm giờ cập nhật gần nhất */}
-      <p role={offline ? "status" : undefined} className={cx("m-0 mt-1 min-h-4 truncate text-right text-[11px] leading-4", offline ? "text-neg" : "text-faint")}>
+      <p role={offline ? "status" : undefined} className={cx("m-0 mt-1 min-h-4 truncate text-right text-xs leading-4", offline ? "text-neg" : "text-faint")}>
         {offline && d ? `Mất kết nối · số liệu lúc ${d.updated ? fmtTime(d.updated) : "—"}`
           : d && d.status !== "live" && d.session_day ? `Chốt phiên ${fmtDate(d.session_day)}` : null}
       </p>
@@ -297,13 +297,18 @@ const DayStatsSlot = memo(function DayStatsSlot() {
 function LiveLead() {
   const { d } = useContext(DepthCtx);
   const t = d?.trade ?? null;
+  // Bảng lệnh khớp chỉ có từ lúc bắt đầu nghe: số này có thể khác giá đóng cửa, khối lượng cả phiên ở biểu đồ, bảng giá.
+  // Ghi rõ mốc để người dùng không đọc nhầm là số cả phiên.
+  const from = d?.coverage && d.coverage.length > 0 ? fmtTime(d.coverage[0].from) : null;
+  const since = from ? `Lệnh khớp từ ${from}` : undefined;
   return (
     <>
-      <Metric label="Khớp" help="Giá khớp gần nhất của phiên, màu theo so sánh với giá tham chiếu.">
+      <Metric label="Khớp" sub={since}
+        help="Giá của lệnh khớp gần nhất trong dữ liệu đã lưu, màu theo so sánh với giá tham chiếu. Có thể khác giá đóng cửa ở biểu đồ nếu dữ liệu chỉ lưu từ giữa phiên.">
         <span className={cx("font-mono tabular-nums", tone(t?.price, d))}>{fmtBoardPrice(t?.price)}</span>
       </Metric>
-      <Metric label="Tổng KL" help="Tổng khối lượng khớp trong phiên (cổ phiếu).">{fmtBoardVolume(t?.volume)}</Metric>
-      <Metric label="Tổng GT" help="Tổng giá trị khớp trong phiên.">{fmtCompactVnd(t?.value, true)}</Metric>
+      <Metric label="Tổng KL" sub={since} help="Tổng khối lượng khớp trong dữ liệu đã lưu (cổ phiếu); chỉ tính từ lúc bắt đầu lưu, có thể thấp hơn cả phiên.">{fmtBoardVolume(t?.volume)}</Metric>
+      <Metric label="Tổng GT" sub={since} help="Tổng giá trị khớp trong dữ liệu đã lưu; chỉ tính từ lúc bắt đầu lưu, có thể thấp hơn cả phiên.">{fmtCompactVnd(t?.value, true)}</Metric>
     </>
   );
 }
@@ -355,6 +360,8 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
   const last = head.length ? head[head.length - 1].seq : Infinity;
   const rows = [...head, ...(older.symbol === symbol ? older.rows.filter((x) => x.seq < last) : [])];
   const more = rows.length > 0 && rows.length < (d?.count ?? 0);
+  const covFrom = d?.coverage && d.coverage.length > 0 ? fmtTime(d.coverage[0].from) : null;
+  const partialFrom = covFrom && covFrom > "09:05" ? covFrom : null;
 
   async function loadMore() {
     setLoading(true);
@@ -393,6 +400,13 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
         </p>
       </div>
 
+      {/* Dữ liệu chỉ lưu từ giữa phiên (sau 09:05): báo ngay đầu bảng để không đọc nhầm tổng, danh sách là cả phiên */}
+      {partialFrom && (
+        <p role="note" className="m-0 rounded-md border border-notice-warn/40 bg-notice-warn/10 px-2.5 py-1.5 text-xs text-notice-warn">
+          Chỉ có lệnh khớp từ {partialFrom}: tổng khối lượng, giá trị và danh sách bên dưới không gồm phần đầu phiên.
+        </p>
+      )}
+
       {d?.active && (
         <div className="flex flex-col gap-1 text-xs">
           <div className="flex items-center justify-between">
@@ -412,7 +426,7 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
             <thead className="sticky top-0 z-10 bg-surface">
               <tr className="text-muted">
                 <th scope="col" className="py-1 text-left font-normal">Thời gian</th>
-                <th scope="col" className="py-1 text-center font-normal">M/B</th>
+                <th scope="col" title="Bên chủ động của lệnh khớp: M là mua chủ động, B là bán chủ động" className="py-1 text-center font-normal">Chủ động</th>
                 <th scope="col" className="py-1 text-right font-normal">KL khớp</th>
                 <th scope="col" className="py-1 text-right font-normal">Giá khớp</th>
                 <th scope="col" className="py-1 text-right font-normal">+/-</th>
@@ -447,8 +461,8 @@ function Trades({ d, symbol, onPick, offline = false }: { d: RealtimeDepth | nul
               <tr className="text-muted">
                 <th scope="col" className="py-1 pr-2 text-right font-normal">Giá</th>
                 <th scope="col" className="px-2 py-1 text-right font-normal">KL khớp</th>
-                <th scope="col" className="px-2 py-1 text-right font-normal">M</th>
-                <th scope="col" className="py-1 pl-2 text-right font-normal">B</th>
+                <th scope="col" title="Khối lượng mua chủ động tại mức giá" className="px-2 py-1 text-right font-normal">Mua CĐ</th>
+                <th scope="col" title="Khối lượng bán chủ động tại mức giá" className="py-1 pl-2 text-right font-normal">Bán CĐ</th>
               </tr>
             </thead>
             <tbody>

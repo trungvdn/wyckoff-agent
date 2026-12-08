@@ -455,7 +455,7 @@ function Donut({ slices, nav, active, onActive }: {
         })}
       </svg>
       <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-[11px] text-muted">Tài sản ròng</span>
+        <span className="text-xs text-muted">Tài sản ròng</span>
         <span className="font-mono text-base font-semibold text-fg tabular-nums">{fmtCompactVnd(nav, true)}</span>
       </div>
       {hit && tip && (

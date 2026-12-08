@@ -47,7 +47,7 @@ export function ExitPresets({ base, value, onChange, open, onOpenChange }: {
               on ? (side === "loss" ? "border-neg bg-neg-soft text-neg" : "border-pos bg-pos-soft text-pos")
                 : "border-line-strong text-fg-2 hover:bg-raised hover:text-fg")}>
             <span className="font-semibold">{side === "loss" ? "-" : "+"}{pct}%</span>
-            {est != null && <span className="font-mono text-[11px] tabular-nums opacity-80">≈ {fmtBoardPrice(est)}</span>}
+            {est != null && <span className="font-mono text-xs tabular-nums opacity-80">≈ {fmtBoardPrice(est)}</span>}
           </button>
         );
       })}

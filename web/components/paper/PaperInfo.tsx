@@ -8,6 +8,7 @@ import { HelpTip } from "@/components/ui/HelpTip";
 import { getStockSummary } from "@/lib/api";
 import { fmtBoardPrice, fmtCompactShares, fmtCompactVnd, fmtDate, fmtDec2, fmtMoney, fmtPct2, fmtRate, fmtVolume, fmtWeight } from "@/lib/format";
 import type { StockSummary } from "@/lib/types";
+import { LoadError } from "./LoadError";
 
 /** Kết quả đã tải theo mã: chuyển qua lại giữa các mã không hỏi lại API trong 5 phút; quá hạn thì hỏi lại API (vẫn hiện số
  *  cũ trong lúc chờ), để Room ngoại, Margin không đứng yên theo bản cũ của trang. */
@@ -17,6 +18,9 @@ const fresh = (symbol: string) => {
   const hit = cache.get(symbol);
   return hit && Date.now() - hit.at < TTL_MS ? hit.s : null;
 };
+
+/** Dòng nhỏ dưới ô chỉ số thiếu số: nói rõ là chưa có dữ liệu, không để dấu gạch trơ trọi */
+const NO_DATA = "Chưa có dữ liệu";
 
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? "text-fg" : x > 0 ? "text-pos" : "text-neg");
 
@@ -78,6 +82,7 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
 }) {
   const [data, setData] = useState<StockSummary | null>(() => cache.get(symbol)?.s ?? null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);   // tăng khi bấm Thử lại
   const [prev, setPrev] = useState(symbol);
   if (prev !== symbol) {
     setPrev(symbol);
@@ -97,7 +102,7 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
         setError(e instanceof Error ? e.message : "Không tải được thông tin mã.");
       });
     return () => ctl.abort();
-  }, [symbol]);
+  }, [symbol, attempt]);
 
   const s = data;
   const stale = s != null && s.symbol !== symbol;
@@ -121,7 +126,7 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
   return (
     <div aria-busy={s == null || stale} className="flex h-full flex-col gap-4">
       {error ? (
-        <p role="alert" className="m-0 rounded-lg border border-neg/40 bg-neg/10 px-3 py-2 text-sm text-neg">{error}</p>
+        <LoadError message={error} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} />
       ) : s == null ? (
         <p className="m-0 text-sm text-muted">Đang tải thông tin {symbol}…</p>
       ) : (
@@ -131,7 +136,7 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
             <div className="flex flex-wrap gap-1.5 text-xs">
               <span className="rounded-md bg-raised px-2 py-0.5 font-semibold text-fg-2">{s.symbol}</span>
               {s.exchange && <span className="rounded-md bg-raised px-2 py-0.5 font-medium text-fg-2">{s.exchange}</span>}
-              <span className="rounded-md bg-raised px-2 py-0.5 text-muted">Ngành: {s.industry ?? "—"}</span>
+              <span className="rounded-md bg-raised px-2 py-0.5 text-muted">Ngành: {s.industry ?? "Chưa có dữ liệu"}</span>
             </div>
           </header>
           {/* Lưới chỉ số và thanh 52 tuần cùng khoảng cách 8px, xếp liền từ trên xuống */}
@@ -139,10 +144,12 @@ export function PaperInfo({ symbol, live = null, liveRoom }: {
             <dl aria-label={`Chỉ số ${s.symbol}`} className="m-0 grid grid-cols-2 gap-2">
               {live ? live.lead : eodLead}
               {klMetric}
-              <Metric label="P/E" help="Giá hiện tại chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính.">
+              <Metric label="P/E" sub={s.pe == null ? NO_DATA : undefined}
+                help="Giá hiện tại chia EPS 4 quý gần nhất: trả bao nhiêu đồng cho 1 đồng lợi nhuận một năm. EPS âm hoặc chưa có số thì không tính.">
                 {fmtDec2(s.pe)}
               </Metric>
-              <Metric label="EPS" help={`Lợi nhuận sau thuế 4 quý gần nhất chia số cổ phiếu lưu hành, đồng mỗi cổ phiếu${s.eps_period ? ` (đến ${s.eps_period})` : ""}.`}>
+              <Metric label="EPS" sub={s.eps_ttm == null ? NO_DATA : undefined}
+                help={`Lợi nhuận sau thuế 4 quý gần nhất chia số cổ phiếu lưu hành, đồng mỗi cổ phiếu${s.eps_period ? ` (đến ${s.eps_period})` : ""}.`}>
                 {fmtMoney(s.eps_ttm)}
               </Metric>
               <Metric label="Vốn hóa" help="Số cổ phiếu lưu hành nhân giá đóng cửa gần nhất: quy mô công ty trên thị trường.">

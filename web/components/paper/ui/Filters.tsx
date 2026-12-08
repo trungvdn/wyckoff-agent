@@ -29,7 +29,7 @@ export function Segmented<T extends string>({ value, options, onChange, label, s
               on ? "bg-raised font-semibold text-fg shadow-sm" : "text-muted hover:text-fg")}>
             {o.label}
             {o.count != null && (
-              <span className={cx("rounded px-1 font-mono text-[11px] tabular-nums",
+              <span className={cx("rounded px-1 font-mono text-xs tabular-nums",
                 o.tone ? cx("bg-surface", o.tone)
                   : o.hot && o.count > 0 ? "bg-event-soft text-event" : on ? "bg-pos-soft text-pos" : "bg-surface text-faint")}>{o.count}</span>
             )}

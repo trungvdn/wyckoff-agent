@@ -43,7 +43,7 @@ export function HelpTip({ term, children, className, icon = false, align = "left
         }}
         className={icon
           ? "inline-flex cursor-pointer items-center justify-center rounded-full text-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"
-          : "relative inline-flex h-4 w-4 cursor-pointer before:absolute before:-inset-3 before:content-[''] wide:before:-inset-1 items-center justify-center rounded-full border border-line-strong text-[10px] leading-none font-semibold text-muted hover:border-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"}
+          : "relative inline-flex h-4 w-4 cursor-pointer before:absolute before:-inset-3 before:content-[''] wide:before:-inset-1 items-center justify-center rounded-full border border-line-strong text-xs leading-none font-semibold text-muted hover:border-muted hover:text-fg focus-visible:outline-2 focus-visible:outline-pos"}
       >
         {icon ? <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={1.75} /> : "?"}
       </button>
