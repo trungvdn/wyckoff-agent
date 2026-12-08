@@ -2516,6 +2516,10 @@ export interface LeagueItem {
   session_no: number;
   /** Mã mời MML-XXXXXX, chỉ chủ giải */
   invite_code?: string;
+  /** Hạng của mình ở phiên đã xếp mới nhất; chỉ có ở danh sách `/api/leagues`, null khi chưa xếp phiên nào */
+  my_rank?: number | null;
+  /** Số người trên bảng của phiên đó */
+  ranked?: number | null;
 }
 
 export interface LeagueMember {

@@ -182,7 +182,7 @@ Trong mục Giải đấu sẵn có, thêm hàng tab con: **Giải tháng** (tra
 
 | Route | Việc |
 |---|---|
-| `GET /api/leagues` | Giải nhóm của tôi theo trạng thái |
+| `GET /api/leagues` | Giải nhóm của tôi theo trạng thái; `my_rank`, `ranked`: hạng của mình và số người trên bảng ở phiên đã xếp mới nhất (null khi chưa xếp), cho badge hạng trên thẻ giải |
 | `POST /api/leagues` | Tạo giải |
 | `PATCH /api/leagues/{mã}` | Sửa luật trước phiên đầu (chủ giải) |
 | `GET /api/leagues/invite/{mã mời}` | Trang mời: thông tin công khai trong nhóm, cần đăng nhập; giới hạn 20 lần một giờ mỗi người |
