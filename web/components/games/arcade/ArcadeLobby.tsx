@@ -1,6 +1,6 @@
 "use client";
 
-// Sảnh Gieo Hạt (Mamola Arcade, #103), phần tương tác dưới tiêu đề (tiêu đề tĩnh do GamesHub, server component, vẽ).
+// Sảnh Gieo Hạt (Paper2Pro Arcade, #103), phần tương tác dưới tiêu đề (tiêu đề tĩnh do GamesHub, server component, vẽ).
 // Chia 4 tab (`GameSubNav`: nền tab trượt bằng layoutId, badge quà chưa nhận; ghi `?muc=`):
 // - Sảnh chơi: Hồ sơ người chơi (7 cột) và Nhiệm vụ hằng ngày (5 cột), Game Mode Cards của 6 trò chơi, thẻ úp Sắp ra mắt.
 // - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`).

@@ -1,4 +1,4 @@
-// Nút Mamola Lắng Nghe (components/common/SupportWidget.tsx): người dùng có thể ẩn, lựa chọn lưu ở localStorage của máy này
+// Nút Paper2Pro Lắng Nghe (components/common/SupportWidget.tsx): người dùng có thể ẩn, lựa chọn lưu ở localStorage của máy này
 // (cùng cách với bố cục menu, lib/dock.ts) và bật lại ở Cài đặt. Trạng thái gắn vào <html data-support="hidden">;
 // SUPPORT_SCRIPT chạy trong <head> trước khi vẽ nên tải lại trang không bị nháy nút.
 export const SUPPORT_KEY = "wyckoff_support_hidden";

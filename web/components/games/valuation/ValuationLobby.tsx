@@ -14,7 +14,7 @@ import { ValuationScale } from "./ValuationScale";
 const STEPS = [
   "Xem P/E, P/B, tăng trưởng lợi nhuận và ROE của một doanh nghiệp ẩn danh, đặt cạnh trung bình ngành.",
   "Đọc thêm dấu hiệu từ báo cáo: nợ vay, dòng tiền, cổ tức, khoản lãi bất thường.",
-  `Trong ${CASE_SECONDS} giây, chốt Rẻ, Hợp lý hay Đắt; Cố vấn Mamola giải thích ngay sau đó.`,
+  `Trong ${CASE_SECONDS} giây, chốt Rẻ, Hợp lý hay Đắt; Cố vấn Paper2Pro giải thích ngay sau đó.`,
 ];
 
 const PEG = [

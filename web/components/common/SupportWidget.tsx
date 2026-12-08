@@ -1,6 +1,6 @@
 "use client";
 
-// Nút Hỗ trợ và góp ý (docs/feedback.md) ở góc dưới bên phải mọi trang có menu: bấm mở hộp "Mamola Lắng Nghe" để gửi câu
+// Nút Hỗ trợ và góp ý (docs/feedback.md) ở góc dưới bên phải mọi trang có menu: bấm mở hộp "Paper2Pro Lắng Nghe" để gửi câu
 // hỏi, đề xuất hoặc báo lỗi. Gửi kèm trang đang mở, cỡ cửa sổ và giao diện (User-Agent máy chủ tự lấy). Gửi xong hiện lời
 // cảm ơn rồi tự đóng sau 3 giây.
 import { EyeOff, Loader2, X } from "lucide-react";
@@ -117,14 +117,14 @@ export function SupportWidget() {
             <div role="status" className="flex flex-col items-center gap-3 px-6 py-8 text-center">
               <MamMascot size="lg" animate />
               <p className="m-0 text-base font-bold">Cảm ơn bạn!</p>
-              <p className="m-0 text-sm leading-relaxed text-white/75">Mamola đã ghi nhận và sẽ phản hồi sớm nhất nhé.</p>
+              <p className="m-0 text-sm leading-relaxed text-white/75">Paper2Pro đã ghi nhận và sẽ phản hồi sớm nhất nhé.</p>
             </div>
           ) : (
             <form onSubmit={submit} className="flex flex-col gap-4 p-4">
               <div className="flex items-start gap-3">
                 <MascotAvatar className="size-11" />
                 <div className="min-w-0 flex-1">
-                  <h2 id={`${ids}-h`} className="m-0 text-base font-bold">Mamola Lắng Nghe</h2>
+                  <h2 id={`${ids}-h`} className="m-0 text-base font-bold">Paper2Pro Lắng Nghe</h2>
                   <p id={`${ids}-d`} className="m-0 text-xs leading-snug text-white/65">Gửi câu hỏi hoặc góp ý để tụi mình cải thiện mỗi ngày</p>
                 </div>
                 <button type="button" onClick={close} aria-label="Đóng"
@@ -200,9 +200,9 @@ export function SupportWidget() {
             Góp ý &amp; Hỏi đáp
           </span>
         </button>
-        {/* Nút ẩn ngay trên nút Mamola: hiện khi rê chuột hoặc focus vào cụm nút, màn cảm ứng luôn hiện; bật lại ở Cài đặt */}
+        {/* Nút ẩn ngay trên nút Paper2Pro: hiện khi rê chuột hoặc focus vào cụm nút, màn cảm ứng luôn hiện; bật lại ở Cài đặt */}
         {!open && (
-          <button type="button" onClick={hide} aria-label="Ẩn nút Mamola Lắng Nghe" title="Ẩn nút này (bật lại trong Cài đặt)"
+          <button type="button" onClick={hide} aria-label="Ẩn nút Paper2Pro Lắng Nghe" title="Ẩn nút này (bật lại trong Cài đặt)"
             className="absolute -top-1.5 -right-1.5 grid size-6 cursor-pointer place-items-center rounded-full border border-line-strong bg-raised text-muted opacity-0 shadow-md transition-opacity group-hover/fab:opacity-100 group-focus-within/fab:opacity-100 hover:text-fg pointer-coarse:opacity-100 focus-visible:outline-2 focus-visible:outline-pos">
             <X aria-hidden="true" className="size-3.5" />
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 // Bảng giải thích sau mỗi doanh nghiệp của Cân Định Giá (#103): đúng/sai, +10 Hạt Mầm, bạn chốt gì, đáp án, PEG tính từ
-// số liệu của tình huống (`pegText`), lời của Cố vấn Mamola và bài khóa Phân tích cơ bản để đọc lại; nút Câu tiếp theo.
+// số liệu của tình huống (`pegText`), lời của Cố vấn Paper2Pro và bài khóa Phân tích cơ bản để đọc lại; nút Câu tiếp theo.
 import { ArrowRight, BookOpen, Calculator, CheckCircle2, XCircle } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef } from "react";

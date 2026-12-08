@@ -6,7 +6,7 @@
   Trang mời (`preview`) chỉ có thông tin công khai trong nhóm: tên, chủ giải, số thành viên, thời gian, luật.
 - Luật khóa lúc phiên đầu bắt đầu. Trước đó chủ giải sửa được (`update`), `settings.version` tăng, thành viên đồng ý
   lại (`contest_entries.rules_version`).
-- Bước 2: xếp hạng sau phiên (`rank`): ROI, sụt giảm lớn nhất như giải tháng (`ContestStore.compute`), Mamola Score
+- Bước 2: xếp hạng sau phiên (`rank`): ROI, sụt giảm lớn nhất như giải tháng (`ContestStore.compute`), Paper2Pro Score
   (thể thức `score`), huy hiệu; mỗi phiên một bản trong `contest_standings`, không sửa bản cũ. Điểm Kỷ luật dựa trên
   lần quy tắc bán của chính người chơi đạt (`league_rule_hits`), chấm theo chuỗi giá tới phiên đó, không look-ahead.
 - Bước 3: API, giao diện. Bước 4: bảng tin, cảm xúc (`wyckoff/league_feed.py`), thông báo (`wyckoff/league_notices.py`).
@@ -135,7 +135,7 @@ def _clamp01(x: float) -> float:
 
 def score_parts(roi_pct: float, index_roi_pct: float, mdd_pct: float, followed: int, resolved: int,
                 st: LeagueSettings) -> dict[str, float]:
-    """Mamola Score (thang 100, docs/private-league.md#mamola-score), mỗi phần làm tròn 2 chữ số:
+    """Paper2Pro Score (thang 100, docs/private-league.md#mamola-score), mỗi phần làm tròn 2 chữ số:
 
     - Hiệu suất 50: `50 × clamp(0,5 + (ROI − ROI VN-Index) / return_span_pct)`; bằng VN-Index 25, hơn nửa khoảng (10
       điểm % với khoảng 20) được 50.

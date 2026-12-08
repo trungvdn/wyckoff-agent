@@ -18,7 +18,7 @@ export const FEEDBACK_CATEGORIES: { id: FeedbackCategory; icon: string; label: s
   { id: "question", icon: "❓", label: "Hỏi đáp kiến thức / Sử dụng",
     placeholder: "Bạn đang thắc mắc về chỉ số, thuật ngữ hay cách đặt lệnh giả lập nào?" },
   { id: "idea", icon: "💡", label: "Đề xuất tính năng mới",
-    placeholder: "Bạn muốn Mamola có thêm tính năng gì? Nó giúp bạn việc gì?" },
+    placeholder: "Bạn muốn Paper2Pro có thêm tính năng gì? Nó giúp bạn việc gì?" },
   { id: "bug", icon: "🐛", label: "Báo lỗi giao diện / Dữ liệu",
     placeholder: "Mô tả lỗi bạn gặp phải: đang làm gì, thấy gì, đúng ra phải thế nào?" },
 ];

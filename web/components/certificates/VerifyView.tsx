@@ -11,7 +11,7 @@ export function VerifyView({ cert }: { cert: CertVerify }) {
   const t = tone(cert.level);
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col justify-center gap-5 px-4 py-10">
-      <div className="flex items-center gap-2 text-sm font-semibold"><Sprout className="size-5 text-cert-teal-fg" />Mamola Academy</div>
+      <div className="flex items-center gap-2 text-sm font-semibold"><Sprout className="size-5 text-cert-teal-fg" />Paper2Pro Academy</div>
       <article className={cx("relative flex flex-col gap-4 overflow-hidden rounded-2xl border bg-cert-navy p-6 sm:p-8", t.border, t.glow)}>
         <span className={cx("inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold", t.soft, t.text)}>
           <BadgeCheck aria-hidden="true" className="size-4" />Chứng nhận hợp lệ
@@ -31,9 +31,9 @@ export function VerifyView({ cert }: { cert: CertVerify }) {
         <CertSeal year={cert.issued_at.slice(0, 4)} className={cx("absolute -right-4 -bottom-4 size-28 opacity-30", t.text)} />
       </article>
       <p className="m-0 text-xs leading-relaxed text-muted">
-        Chứng nhận ghi nhận kết quả học và luyện tập trên tài khoản giả lập của Mamola. Đây không phải chứng chỉ hành nghề do Ủy ban Chứng khoán Nhà nước cấp và không phải lời khuyên mua bán.
+        Chứng nhận ghi nhận kết quả học và luyện tập trên tài khoản giả lập của Paper2Pro. Đây không phải chứng chỉ hành nghề do Ủy ban Chứng khoán Nhà nước cấp và không phải lời khuyên mua bán.
       </p>
-      <Link href="/" className="text-sm text-pos hover:underline">Tìm hiểu Mamola Academy →</Link>
+      <Link href="/" className="text-sm text-pos hover:underline">Tìm hiểu Paper2Pro Academy →</Link>
     </main>
   );
 }

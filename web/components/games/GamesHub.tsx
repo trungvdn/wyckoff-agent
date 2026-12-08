@@ -10,7 +10,7 @@ export function GamesHub({ tab }: { tab: LobbyTab }) {
     <div className="flex flex-col gap-5">
       <header className="relative flex flex-col gap-1">
         <p className="m-0 inline-flex items-center gap-2 text-xs font-semibold tracking-widest text-pos uppercase">
-          <span className="size-1.5 rounded-full bg-pos shadow-[0_0_8px_var(--color-pos)]" aria-hidden />Mamola Arcade
+          <span className="size-1.5 rounded-full bg-pos shadow-[0_0_8px_var(--color-pos)]" aria-hidden />Paper2Pro Arcade
         </p>
         <h1 className="m-0 text-[26px] leading-tight font-black text-fg sm:text-[30px]">Sảnh Gieo Hạt</h1>
         <p className="m-0 max-w-[720px] text-sm text-fg-2">

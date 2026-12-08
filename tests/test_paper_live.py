@@ -307,9 +307,9 @@ def test_lenh_kem_tong_phi_thue_cua_cac_lan_khop(store):
     o = store.place("HPG", "HOSE", "buy", "LO", 27.0, 200, ref_k=27.1, now=now)
     fills = [FillRow(1, o.id, "HPG", "buy", 100, 27.0, 2_700_000, 4_050, 0, "x", DAY.isoformat(), "y"),
              FillRow(2, o.id, "HPG", "buy", 100, 26.9, 2_690_000, 4_035, 0, "x", DAY.isoformat(), "y")]
-    d = _order_dicts(store.orders(), fills)[0]
+    d = _order_dicts(store.orders(), CFG, fills)[0]
     assert (d["fill_value"], d["fill_fee"], d["fill_tax"], d["avg_fill_price"]) == (5_390_000, 8_085, 0, 26.95)
-    assert _order_dicts(store.orders())[0]["avg_fill_price"] is None
+    assert _order_dicts(store.orders(), CFG)[0]["avg_fill_price"] is None
 
 
 class _Hub:

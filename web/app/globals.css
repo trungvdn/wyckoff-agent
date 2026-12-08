@@ -152,7 +152,7 @@
   --color-phase-invalid: #F87171;
   --color-phase-potential: #C084FC;
 
-  /* Nhận diện Mamola: logo (components/common/MamolaLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
+  /* Nhận diện Paper2Pro: logo (components/common/Paper2ProLogo.tsx), thanh trái và trang đăng nhập, đăng ký */
   --color-brand: #10B981;        /* xanh ngọc lục bảo: chữ "Mam", nút chính trang tài khoản */
   --color-brand-light: #34D399;  /* đầu sáng của gradient lá, nút chính khi rê chuột */
   --color-brand-pale: #6EE7B7;   /* đỉnh lá phải */
@@ -468,7 +468,7 @@
   }
 }
 
-/* Nút Mamola Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
+/* Nút Paper2Pro Lắng Nghe đã ẩn (lib/support.ts): `<html data-support="hidden">`, bật lại ở Cài đặt */
 :root[data-support="hidden"] .support-fab { display: none; }
 
 /* Font do next/font tự host (biến gắn ở <html> trong app/layout.tsx) */
@@ -477,7 +477,7 @@
   --font-mono: var(--font-plex-mono), ui-monospace, Consolas, monospace;
   /* Con số nổi bật ở màn chi tiết thông báo (lib/figureFont.ts): chỉ trang dùng mới có biến, trang khác rơi về Plex */
   --font-figure: var(--font-figure-src), var(--font-plex-sans), system-ui, sans-serif;
-  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Mamola, bo tròn */
+  --font-brand: var(--font-nunito), var(--font-plex-sans), system-ui, sans-serif;  /* chữ logo Paper2Pro, bo tròn */
   /* Giấy chứng nhận (#104, lib/certFonts.ts): biến chỉ có ở trang chứng nhận, trang khác rơi về Plex */
   --font-cert-sans: var(--font-cert-sans-src), var(--font-plex-sans), system-ui, sans-serif;
   --font-cert-serif: var(--font-cert-serif-src), Georgia, "Times New Roman", serif;
@@ -641,7 +641,7 @@
     --color-brand-ola: #0F1A22;
   }
 
-  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện Mamola,
+  /* Trang đăng nhập, đăng ký và các trang tài khoản (`data-auth` ở AuthShell) luôn dùng bộ Tối theo nhận diện Paper2Pro,
      kể cả khi người dùng chọn giao diện Sáng. Đứng sau bộ Sáng, cùng độ ưu tiên nên thắng. */
   :root:has([data-auth]) {
     color-scheme: dark;
@@ -686,7 +686,7 @@
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
 
-/* Logo Mamola (components/common/MamolaLogo.tsx): hai bản chữ, bản "ola" trắng cho nền tối và bản "ola" tối cho nền sáng.
+/* Logo Paper2Pro (components/common/Paper2ProLogo.tsx): hai bản chữ, bản "ola" trắng cho nền tối và bản "ola" tối cho nền sáng.
    Mặc định là bộ Tối; bộ Sáng đổi bản; khung tài khoản (`data-auth`) luôn Tối nên đặt lại sau cùng. */
 .logo-word-light { display: none; }
 :root[data-theme="light"] .logo-word-dark { display: none; }

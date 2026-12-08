@@ -1,7 +1,7 @@
 "use client";
 
 // Bảng tác động sau mỗi quyết định (#103, Thống Đốc Ngân Hàng): quyết định tối ưu hay chưa, quý an toàn (+5 Hạt Mầm) hay
-// chỉ số nào ra khỏi vùng, lời Cố vấn Mamola, phản ứng thường gặp của thị trường chứng khoán (nhóm ngành, không mã, không
+// chỉ số nào ra khỏi vùng, lời Cố vấn Paper2Pro, phản ứng thường gặp của thị trường chứng khoán (nhóm ngành, không mã, không
 // khuyến nghị) và, ở kịch bản khủng hoảng, việc NHNN đã làm thật. Enter hoặc nút để sang quý sau.
 import { motion } from "framer-motion";
 import { ArrowRight, BookOpen, CandlestickChart, CheckCircle2, Landmark, Sprout, TimerOff, XCircle } from "lucide-react";
@@ -35,7 +35,7 @@ export function ImpactPanel({ result, isLast, onNext }: { result: QuarterResult;
           ? <span>Cả 3 chỉ số trong vùng an toàn: <b className="font-mono tabular-nums">+{SEEDS_PER_SAFE}</b> Hạt Mầm</span>
           : <span>Ra khỏi vùng an toàn: {breachNames}. Quý này không có Hạt Mầm.</span>}
       </p>
-      <Block icon={BookOpen} title="Cố vấn Mamola">{result.event.lesson}</Block>
+      <Block icon={BookOpen} title="Cố vấn Paper2Pro">{result.event.lesson}</Block>
       <Block icon={CandlestickChart} title="Trên thị trường chứng khoán">{result.event.market}</Block>
       {result.event.history && <Block icon={Landmark} title="Thực tế lịch sử" tone>{result.event.history}</Block>}
       <button ref={next} type="button" onClick={onNext}

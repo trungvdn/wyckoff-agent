@@ -61,7 +61,7 @@ export function MarketTabShell({ children }: { children: ReactNode }) {
   const [childTab, setChildTab] = useState<MarketTab>(active);
   const [visited, setVisited] = useState<ReadonlySet<MarketTab>>(() => new Set([active]));
   if (!visited.has(active)) setVisited(new Set(visited).add(active));
-  useEffect(() => { document.title = `${TITLE[active]} · Mamola`; }, [active]);
+  useEffect(() => { document.title = `${TITLE[active]} · Paper2Pro`; }, [active]);
   // Tải trước số liệu hai tab còn lại khi trang rảnh: bấm sang là có số ngay
   useEffect(() => {
     const run = () => { for (const t of TABS) if (t !== childTab) loadMarketTab(t).catch(() => {}); };

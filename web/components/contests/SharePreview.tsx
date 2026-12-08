@@ -100,9 +100,9 @@ function ShareArt({ c, ratio, flat, nodeRef }: { c: ShareCard; ratio: ShareRatio
       {/* Đầu thẻ: logo */}
       <div className="relative flex items-center" style={{ gap: "2cqw" }}>
         {/* eslint-disable-next-line @next/next/no-img-element -- ảnh thường để html-to-image chụp được */}
-        <img src="/images/logo-mamola-mark.png" alt="" style={{ width: "9cqw", height: "auto" }} />
+        <img src="/images/logo-paper2pro-mark.png" alt="" style={{ width: "9cqw", height: "auto" }} />
         <span style={{ fontFamily: "var(--font-brand)", fontWeight: 800, fontSize: "6.2cqw", letterSpacing: "-0.02em" }}>
-          <span style={{ color: C.pos }}>Mam</span>ola
+          <span style={{ color: C.pos }}>Paper</span>2Pro
         </span>
       </div>
       {/* Thân thẻ: giải, biệt danh, hạng, ROI */}

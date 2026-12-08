@@ -16,12 +16,12 @@ async function load(code: string) {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const cert = await load((await params).code).catch(() => null);
   const title = cert ? `Chứng nhận ${cert.name} · ${cert.code}` : "Không tìm thấy chứng nhận";
-  const description = "Xác minh chứng nhận năng lực đầu tư của Mamola Academy.";
+  const description = "Xác minh chứng nhận năng lực đầu tư của Paper2Pro Academy.";
   return {
     title,
     description,
     robots: { index: false, follow: false },
-    openGraph: { title, description, type: "website", siteName: "Mamola" },
+    openGraph: { title, description, type: "website", siteName: "Paper2Pro" },
   };
 }
 

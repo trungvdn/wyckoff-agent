@@ -12,7 +12,7 @@ gửi tiết kiệm thuần túy (100% tiền mặt) và chia đều 25% cân b�
 
 Hết 8 quý thì xếp danh hiệu và ghi Hạt Mầm vào sổ chung `game_seeds` (của `wyckoff/pulse.py`, chỉ thêm dòng, `ref` duy
 nhất theo ván), tối đa `DAILY_REWARDS` ván được thưởng mỗi ngày (giờ Việt Nam). Trò chơi mô phỏng, câu nhận xét của Cố
-vấn Mamola do code chọn theo số liệu của quý, không phải khuyến nghị mua bán (bất biến 6).
+vấn Paper2Pro do code chọn theo số liệu của quý, không phải khuyến nghị mua bán (bất biến 6).
 """
 from __future__ import annotations
 
@@ -239,7 +239,7 @@ def check_weights(raw: dict[str, Any]) -> dict[str, int]:
     return w
 
 
-# ------------------------------------------------------------------ nhận xét của Cố vấn Mamola
+# ------------------------------------------------------------------ nhận xét của Cố vấn Paper2Pro
 
 
 def _p(x: float) -> str:

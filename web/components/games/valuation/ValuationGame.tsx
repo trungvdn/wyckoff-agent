@@ -1,7 +1,7 @@
 "use client";
 
 // Cân Định Giá: Đắt Hay Rẻ? (#103): sảnh chờ -> 5 doanh nghiệp (đọc chỉ số so với ngành, chốt Rẻ / Hợp lý / Đắt trong 60
-// giây, bảng giải thích của Cố vấn Mamola) -> tổng kết. Chạy hết ở trình duyệt trên 8 doanh nghiệp hư cấu
+// giây, bảng giải thích của Cố vấn Paper2Pro) -> tổng kết. Chạy hết ở trình duyệt trên 8 doanh nghiệp hư cấu
 // (lib/games/valuationCases.ts); kỷ lục, tình huống đã gặp lưu localStorage. Luật: đúng +10 Hạt Mầm, sai hoặc hết giờ +0,
 // xong đủ 5 doanh nghiệp +10 thưởng hoàn thành; Hạt Mầm của lượt gửi lên ví chung khi xong (`reportPlay`, tối đa 60 mỗi
 // lượt). Chốt xong thì cân xoay về đáp án đúng. docs/games.md#cân-định-giá.

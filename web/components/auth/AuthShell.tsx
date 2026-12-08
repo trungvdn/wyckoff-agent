@@ -4,7 +4,7 @@ import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 export const FIELD = "h-11 w-full rounded-md border border-line-strong bg-sunken px-3 text-[15px] text-fg outline-none transition-colors placeholder:text-faint focus:border-brand focus:ring-2 focus:ring-brand/20";
 export const LABEL = "flex flex-col gap-1.5 text-[13px] text-muted";
 export const LINK = "text-pos underline-offset-2 hover:text-pos-hover hover:underline";
-/** Nút chính của trang tài khoản: xanh ngọc Mamola, bo tròn */
+/** Nút chính của trang tài khoản: xanh ngọc Paper2Pro, bo tròn */
 export const AUTH_CTA = "h-12 w-full cursor-pointer rounded-md border-0 bg-auth-accent text-[15px] font-semibold text-brand-on transition-colors hover:enabled:bg-auth-accent-hover disabled:cursor-progress disabled:opacity-60";
 
 const ICONS = {

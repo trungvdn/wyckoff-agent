@@ -17,7 +17,7 @@ export function tone(level: number) {
   };
 }
 
-/** Mầm cây: biểu tượng của Mamola trên thẻ và bằng. */
+/** Mầm cây: biểu tượng của Paper2Pro trên thẻ và bằng. */
 export function Sprout({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true" className={className}>
@@ -47,10 +47,10 @@ export function CertStamp({ level, code, className }: { level: number; code?: st
   );
 }
 
-/** Con dấu tròn Mamola Academy ở chân tấm bằng; màu theo `currentColor`. */
+/** Con dấu tròn Paper2Pro Academy ở chân tấm bằng; màu theo `currentColor`. */
 export function CertSeal({ year, className }: { year: string; className?: string }) {
   return (
-    <svg viewBox="0 0 132 132" role="img" aria-label="Con dấu Mamola Academy" className={className}>
+    <svg viewBox="0 0 132 132" role="img" aria-label="Con dấu Paper2Pro Academy" className={className}>
       <defs>
         <path id="cert-seal-arc" d="M66 66 m-46 0 a46 46 0 1 1 92 0 a46 46 0 1 1 -92 0" />
       </defs>
@@ -58,7 +58,7 @@ export function CertSeal({ year, className }: { year: string; className?: string
       <circle cx="66" cy="66" r="57" fill="none" stroke="currentColor" strokeWidth="0.8" strokeDasharray="2 3" />
       <circle cx="66" cy="66" r="34" fill="currentColor" fillOpacity="0.08" stroke="currentColor" strokeWidth="1.2" />
       <text fontSize="10.5" fontWeight="700" letterSpacing="3.2" fill="currentColor">
-        <textPath href="#cert-seal-arc" textLength="285" lengthAdjust="spacing">{`MAMOLA ACADEMY · XÁC NHẬN · ${year} ·`}</textPath>
+        <textPath href="#cert-seal-arc" textLength="285" lengthAdjust="spacing">{`PAPER2PRO ACADEMY · XÁC NHẬN · ${year} ·`}</textPath>
       </text>
       <g transform="translate(54 50)" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
         <path d="M12 26V13" />

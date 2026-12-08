@@ -24,7 +24,7 @@ export type GovEvent = {
   brief: string;
   shock: Macro;
   best: Policy;
-  /** Lời Cố vấn Mamola: vì sao quyết định tối ưu đúng */
+  /** Lời Cố vấn Paper2Pro: vì sao quyết định tối ưu đúng */
   lesson: string;
   /** Phản ứng thường gặp của thị trường chứng khoán (nhóm ngành, không mã) */
   market: string;

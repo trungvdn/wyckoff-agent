@@ -12,7 +12,7 @@ const HEIGHTS: Record<Size, number> = { xs: 28, sm: 56, md: 84, lg: 144 };
 export const MASCOT_SRC = "/mascot/cao-mam.webp";
 const RATIO = 384 / 480;
 
-/** Linh vật Cáo Mầm của Mamola: cáo trắng đeo kính, mầm hai lá trên đầu, cầm máy tính bảng biểu đồ.
+/** Linh vật Cáo Mầm của Paper2Pro: cáo trắng đeo kính, mầm hai lá trên đầu, cầm máy tính bảng biểu đồ.
  *  `animate` lơ lửng nhẹ (tắt khi người dùng chọn giảm chuyển động); `speechBubble` hiện bong bóng lời thoại bên cạnh
  *  (`bubbleSide` chọn phía), `tone="dark"` cho nền luôn tối như Hành trình đầu tư. Ảnh mang tính trang trí (`alt=""`),
  *  lời thoại là chữ thật để trình đọc màn hình đọc được. */

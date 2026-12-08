@@ -160,7 +160,7 @@ export function PaperTabShell({ children }: { children: ReactNode }) {
   const [childTab, setChildTab] = useState<PaperTab>(active);
   const [visited, setVisited] = useState<ReadonlySet<PaperTab>>(() => new Set([active]));
   if (!visited.has(active)) setVisited(new Set(visited).add(active));
-  useEffect(() => { document.title = `${TITLE[active]} · Mamola`; }, [active]);
+  useEffect(() => { document.title = `${TITLE[active]} · Paper2Pro`; }, [active]);
   const [request, setRequest] = useState<PaperSymbolRequest | null>(null);
   const sendToOrder = useCallback((symbol: string, side?: PaperSide, price?: number) => {
     setRequest((r) => ({ symbol, side: side ?? null, price: price ?? null, n: (r?.n ?? 0) + 1 }));

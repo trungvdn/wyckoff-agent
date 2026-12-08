@@ -1,4 +1,4 @@
-"""Sảnh Gieo Hạt (Mamola Arcade, #103, docs/games.md#sảnh-gieo-hạt).
+"""Sảnh Gieo Hạt (Paper2Pro Arcade, #103, docs/games.md#sảnh-gieo-hạt).
 
 Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm dòng `game_seeds` (bảng của `wyckoff/pulse.py`):
 
