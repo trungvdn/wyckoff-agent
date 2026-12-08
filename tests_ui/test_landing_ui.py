@@ -15,7 +15,7 @@ def test_khach_xem_trang_gioi_thieu(anon_page: Page) -> None:
     expect(page.get_by_role("navigation", name="Trang", exact=True)).to_have_count(0)        # không có menu của ứng dụng
     main = page.get_by_role("main")
     expect(main.get_by_role("link", name="Bắt đầu học miễn phí").first).to_have_attribute("href", "/dang-ky")
-    expect(page.get_by_text("Chứng nhận Cấp 3 · Nhà Đầu Tư Sẵn Sàng Thực Chiến")).to_be_visible()
+    expect(page.get_by_role("list", name="Ba cấp chứng nhận")).to_contain_text("Nhà Đầu Tư Sẵn Sàng Thực Chiến")
 
     page.get_by_role("main").get_by_text("Đầu tư giả lập có dùng tiền thật không?").click()   # hỏi đáp mở bằng <details>
     expect(page.get_by_text("Không. Bạn dùng vốn ảo")).to_be_visible()

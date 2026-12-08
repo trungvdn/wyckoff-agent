@@ -1,13 +1,13 @@
-// Trang giới thiệu Paper2Pro (/gioi-thieu): kể theo lộ trình "học trước, luyện kỹ, rồi mới đầu tư thật" như mockup bản 5
-// người dùng duyệt 08/12/2026. Server Component; chỉ nút chuyển nền là client. Không khuyến nghị mua bán, không số liệu
-// người dùng chưa kiểm chứng.
+// Trang giới thiệu Paper2Pro (/gioi-thieu): "học trước, luyện kỹ, rồi mới đầu tư thật". Ít chữ, kể bằng hình: phần đầu
+// có ảnh ghép giao diện, dải số liệu, lộ trình dạng lưới thẻ, bậc thang chứng nhận. Server Component; chỉ nút chuyển nền
+// là client. Không khuyến nghị mua bán, không số liệu người dùng chưa kiểm chứng.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
 import { LandingThemeToggle } from "./LandingThemeToggle";
-import { FoundationVisual, GamesVisual, PracticeVisual, WyckoffVisual } from "./LandingVisuals";
+import { FoundationVisual, GamesVisual, HeroVisual, PracticeVisual, WyckoffVisual } from "./LandingVisuals";
 import { Paper2ProMark } from "./Paper2ProMark";
-import { fmtMoney } from "@/lib/format";
+import { fmtInt, fmtMoney } from "@/lib/format";
 import {
   CERT_HREF, CONTESTS_HREF, GAMES_HREF, JOURNEY_HREF, LOGIN_HREF, PAPER_BOARD_HREF, SIGNUP_HREF,
   TRIAL_START_HREF, courseHref,
@@ -19,6 +19,8 @@ const BTN = "inline-flex min-h-12 items-center justify-center gap-2 rounded-xl p
 const BTN_MAIN = `${BTN} bg-pos text-on-pos shadow-[0_10px_24px_-12px_var(--color-pos)] hover:bg-pos-hover`;
 const BTN_LINE = `${BTN} border border-line-strong bg-surface text-fg hover:border-muted`;
 const GRAD = "bg-gradient-to-br from-pos to-path-4 bg-clip-text text-transparent";
+/** Lưới mờ nền phần đầu trang, tắt dần ra mép. */
+const GRID_BG = "bg-[linear-gradient(to_right,var(--color-grid)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-grid)_1px,transparent_1px)] bg-[size:56px_56px] [mask-image:radial-gradient(ellipse_at_50%_30%,black,transparent_70%)]";
 
 /** Nút chính, phụ theo phiên: đã đăng nhập thì vào ứng dụng; khách thì đăng ký (hoặc đăng nhập khi tắt đăng ký), chơi thử khi bật. */
 function ctas(session: SessionInfo | null) {
@@ -40,20 +42,7 @@ function Check({ className = "" }: { className?: string }) {
   );
 }
 
-function Cross() {
-  return (
-    <svg viewBox="0 0 24 24" className="mt-0.5 size-[18px] flex-none" aria-hidden="true">
-      <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth={2} />
-      <path d="m9 9 6 6M15 9l-6 6" stroke="currentColor" strokeWidth={2} strokeLinecap="round" />
-    </svg>
-  );
-}
-
 const ICONS: Record<string, ReactNode> = {
-  book: <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5" />,
-  wave: <><path d="M3 3v18h18" /><path d="M6 14c2-5 4 3 6-1s3-6 6-8" /></>,
-  pad: <><rect x="2" y="7" width="20" height="12" rx="4" /><path d="M7 11v4M5 13h4M15 12h.01M18 14h.01" /></>,
-  board: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M9 4v16" /></>,
   medal: <><circle cx="12" cy="9" r="6" /><path d="m8.5 14-1.5 7 5-3 5 3-1.5-7" /></>,
   shield: <path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" />,
   tick: <path d="M20 6 9 17l-5-5" />,
@@ -70,103 +59,63 @@ function Icon({ name, className = "size-6" }: { name: keyof typeof ICONS; classN
 
 /** Lớp màu của từng chặng: Tailwind cần tên lớp đầy đủ trong mã nguồn. */
 const PATH = {
-  1: { text: "text-path-1", soft: "bg-path-1-soft", dot: "bg-path-1" },
-  2: { text: "text-path-2", soft: "bg-path-2-soft", dot: "bg-path-2" },
-  3: { text: "text-path-3", soft: "bg-path-3-soft", dot: "bg-path-3" },
-  4: { text: "text-path-4", soft: "bg-path-4-soft", dot: "bg-path-4" },
+  1: { text: "text-path-1", dot: "bg-path-1", glow: "from-path-1-soft" },
+  2: { text: "text-path-2", dot: "bg-path-2", glow: "from-path-2-soft" },
+  3: { text: "text-path-3", dot: "bg-path-3", glow: "from-path-3-soft" },
+  4: { text: "text-path-4", dot: "bg-path-4", glow: "from-path-4-soft" },
 } as const;
 type Step = keyof typeof PATH;
 
-const ROAD: { step: Step; icon: keyof typeof ICONS; title: string; note: string }[] = [
-  { step: 1, icon: "book", title: "Học nền tảng", note: "Cổ phiếu, sàn, đặt lệnh, đọc báo cáo tài chính" },
-  { step: 2, icon: "wave", title: "Phương pháp Wyckoff", note: "Đọc cung cầu qua giá và khối lượng" },
-  { step: 3, icon: "pad", title: "Rèn tư duy qua trò chơi", note: "Phản xạ, kỷ luật, vĩ mô, định giá" },
-  { step: 4, icon: "board", title: "Thực hành vốn ảo", note: "Đặt lệnh đúng luật sàn, quản trị rủi ro" },
-];
-
-function Road() {
+function SectionHead({ kicker, title, accent }: { kicker: string; title: string; accent: string }) {
   return (
-    <ol aria-label="Lộ trình Paper2Pro"
-      className="relative mx-auto mt-14 grid max-w-[420px] gap-0 text-left md:max-w-[1080px] md:grid-cols-5 md:gap-3 md:text-center">
-      {/* Đường nối các trạm: dọc trên màn hẹp, ngang từ md */}
-      <span aria-hidden="true" className="absolute top-5 bottom-5 left-[34px] w-1 rounded bg-gradient-to-b from-path-1 via-path-3 to-line-strong md:inset-x-[10%] md:top-[34px] md:bottom-auto md:h-1 md:w-auto md:bg-gradient-to-r" />
-      {ROAD.map((r) => (
-        <li key={r.step} className="relative grid grid-cols-[72px_1fr] items-center gap-x-4 py-2.5 md:flex md:flex-col md:items-center md:gap-2.5 md:py-0">
-          <span className={`row-span-3 grid size-[72px] place-items-center rounded-[20px] border-[3px] border-current bg-surface shadow-[0_12px_24px_-14px_currentColor] ${PATH[r.step].text}`}>
-            <Icon name={r.icon} className="size-[30px]" />
-          </span>
-          <small className="font-mono text-xs font-bold text-muted">Chặng {r.step}</small>
-          <b className="text-[15.5px] leading-tight font-bold text-fg">{r.title}</b>
-          <span className="text-[13.5px] text-muted md:max-w-[22ch]">{r.note}</span>
-        </li>
-      ))}
-      <li className="relative grid grid-cols-[72px_1fr] items-center gap-x-4 py-2.5 md:flex md:flex-col md:items-center md:gap-2.5 md:py-0">
-        <span className="row-span-3 grid size-[72px] place-items-center rounded-[20px] border-[3px] border-dashed border-line-strong bg-surface">
-          <Paper2ProMark className="size-[34px]" />
-        </span>
-        <small className="font-mono text-xs font-bold text-muted">Đích đến</small>
-        <b className="text-[15.5px] leading-tight font-bold text-fg">Đầu tư thật</b>
-        <span className="text-[13.5px] text-muted">Khi bạn đã sẵn sàng</span>
-      </li>
-    </ol>
-  );
-}
-
-function SectionHead({ kicker, title, accent, lead }: { kicker: string; title: string; accent: string; lead?: string }) {
-  return (
-    <div className="mx-auto mb-12 max-w-[680px] text-center">
-      <span className="mb-2.5 inline-block text-xs font-bold tracking-[0.08em] text-pos uppercase">{kicker}</span>
+    <div className="mx-auto mb-10 max-w-[680px] text-center">
+      <span className="mb-2.5 inline-block text-xs font-bold tracking-[0.08em] text-path-4 uppercase">{kicker}</span>
       <h2 className="text-[clamp(28px,3.4vw,40px)] leading-tight font-bold tracking-[-0.015em] text-balance text-fg">
         {title} <span className={GRAD}>{accent}</span>
       </h2>
-      {lead && <p className="mt-3 text-[17px] text-muted">{lead}</p>}
     </div>
   );
 }
 
-const MISTAKES = [
-  { bad: "Mua theo tin đồn, theo đám đông", why: "Không biết doanh nghiệp làm ăn ra sao, không biết giá đang ở giai đoạn nào.", good: "Đọc báo cáo tài chính và trạng thái Wyckoff trước khi quyết" },
-  { bad: "Không có quy tắc cắt lỗ", why: "Giữ mã thua lỗ vì hy vọng, bán mã đang lãi vì sợ mất.", good: "Tự đặt quy tắc Chốt lỗ và tập giữ kỷ luật với vốn ảo" },
-  { bad: "Không hiểu luật chơi", why: "Bất ngờ vì lô 100, bước giá, trần sàn, phí, thuế và tiền về T+2.", good: "Quen hết luật sàn trên bảng giá giả lập" },
+const STATS: [string, string][] = [
+  [fmtInt(3), "khóa học từ cơ bản tới Wyckoff"],
+  [fmtInt(8), "trò chơi rèn tư duy"],
+  [fmtInt(3), "cấp chứng nhận năng lực"],
+  [fmtMoney(0), "tiền thật phải bỏ ra"],
 ];
 
-const CHAPTERS: { step: Step; badge: string; title: string; text: string; learn: string[]; link: { href: string; label: string }; cert?: string; visual: ReactNode }[] = [
-  {
-    step: 1, badge: "Học nền tảng", title: "Hiểu thị trường trước khi bước vào",
-    text: "Khóa Nhập môn và Phân tích cơ bản doanh nghiệp: bài ngắn vài phút, có video và quiz sau mỗi bài.",
-    learn: ["Cổ phiếu là gì, sàn HOSE, HNX, UPCoM khác nhau ra sao", "Đọc bảng giá, các loại lệnh, phí, thuế, T+2", "Đọc báo cáo kết quả kinh doanh, ROE, dòng tiền, thực hành trên số liệu thật"],
-    link: { href: courseHref("nhap-mon"), label: "Vào khóa Nhập môn" }, cert: "Chứng nhận Cấp 1 · Nền Tảng Tài Chính Vững Vàng", visual: <FoundationVisual />,
-  },
-  {
-    step: 2, badge: "Phương pháp nâng cao", title: "Đọc dấu chân dòng tiền lớn theo Wyckoff",
-    text: "Khóa Wyckoff dạy bạn nhận ra tích lũy, phân phối qua giá và khối lượng. Rồi mở bất kỳ mã nào để xem engine nhận diện sự kiện thế nào.",
-    learn: ["Sự kiện SC, AR, ST, Spring, SOS, LPS, UTAD, SOW", "Pha A–E và giai đoạn của một vùng giá", "Bài tập đánh dấu sự kiện, chấm theo đáp án của engine", "Hỏi Agent bằng tiếng Việt khi chưa hiểu"],
-    link: { href: courseHref("wyckoff"), label: "Xem khóa Wyckoff" }, cert: "Chứng nhận Cấp 2 · Thực Hành Sóng Wyckoff", visual: <WyckoffVisual />,
-  },
-  {
-    step: 3, badge: "Rèn tư duy", title: "Luyện phản xạ và kỷ luật qua trò chơi",
-    text: "Kiến thức chỉ thành kỹ năng khi được luyện nhiều lần. Sảnh Gieo Hạt biến những tình huống khó của thị trường thành ván chơi ngắn, có điểm và bảng xếp hạng tuần.",
-    learn: ["Đoán diễn biến sau Spring, SOS trên biểu đồ thật đã ẩn mã", "Soi điểm mù trong báo cáo tài chính, định giá đắt hay rẻ", "Hiểu lãi suất, vĩ mô tác động tới ngành ra sao"],
-    link: { href: GAMES_HREF, label: "Vào Sảnh Gieo Hạt" }, visual: <GamesVisual />,
-  },
-  {
-    step: 4, badge: "Thực hành", title: "Đầu tư với vốn ảo như tiền thật",
-    text: "Tài khoản giả lập dùng giá thật, khớp lệnh theo nến 1 phút sau phiên, có đủ phí, thuế, T+2. Sai ở đây chỉ mất vốn ảo, còn bài học thì giữ lại.",
-    learn: ["Đặt lệnh, theo dõi sổ lệnh, tài sản, lãi lỗ", "Ghi lý do vào lệnh, tự đặt quy tắc Chốt lãi, Chốt lỗ", "Thi đấu giải tháng và giải nhóm với bạn bè"],
-    link: { href: CONTESTS_HREF, label: "Xem giải đấu" }, cert: "Chứng nhận Cấp 3 · Nhà Đầu Tư Sẵn Sàng Thực Chiến", visual: <PracticeVisual />,
-  },
+/** Bốn chặng ở lưới thẻ: ô lớn nhỏ xen kẽ, mỗi thẻ một tên, một dòng, một hình. */
+const STEPS: { step: Step; title: string; note: string; link: { href: string; label: string }; span: string; visual: ReactNode }[] = [
+  { step: 1, title: "Học nền tảng", note: "Bài vài phút, có video và quiz", link: { href: courseHref("nhap-mon"), label: "Khóa Nhập môn" }, span: "md:col-span-2", visual: <FoundationVisual /> },
+  { step: 2, title: "Phương pháp Wyckoff", note: "Đọc cung cầu qua giá và khối lượng", link: { href: courseHref("wyckoff"), label: "Khóa Wyckoff" }, span: "md:col-span-3", visual: <WyckoffVisual /> },
+  { step: 3, title: "Rèn tư duy qua trò chơi", note: "Phản xạ, kỷ luật, vĩ mô, định giá", link: { href: GAMES_HREF, label: "Sảnh Gieo Hạt" }, span: "md:col-span-3", visual: <GamesVisual /> },
+  { step: 4, title: "Thực hành vốn ảo", note: "Giá thật, đủ phí, thuế, T+2", link: { href: PAPER_BOARD_HREF, label: "Đầu tư giả lập" }, span: "md:col-span-2", visual: <PracticeVisual /> },
 ];
 
 const CERTS = [
-  { level: 1, name: "Nền Tảng Tài Chính Vững Vàng", note: "Khóa Phân tích cơ bản, thực hành trên số liệu thật", after: "Sau chặng 1", tone: "bg-path-1-soft text-path-1" },
-  { level: 2, name: "Thực Hành Sóng Wyckoff", note: "Khóa Wyckoff, bài tập đánh dấu, trò chơi Wyckoff", after: "Sau chặng 2, 3", tone: "bg-path-2-soft text-path-2" },
-  { level: 3, name: "Nhà Đầu Tư Sẵn Sàng Thực Chiến", note: "40 phiên giả lập, sụt giảm dưới 10%, bán đúng quy tắc Chốt lỗ", after: "Sau chặng 4", tone: "border-2 border-event bg-event-soft text-event" },
+  { level: 1, name: "Nền Tảng Tài Chính Vững Vàng", chip: "Sau chặng 1", tone: "bg-path-1-soft text-path-1", lift: "md:min-h-[230px]" },
+  { level: 2, name: "Thực Hành Sóng Wyckoff", chip: "Sau chặng 2, 3", tone: "bg-path-2-soft text-path-2", lift: "md:min-h-[270px]" },
+  { level: 3, name: "Nhà Đầu Tư Sẵn Sàng Thực Chiến", chip: "Sau chặng 4", tone: "bg-event-soft text-event", lift: "md:min-h-[310px]" },
 ];
 
-const FAQ = [
-  ["Tôi chưa biết gì về chứng khoán, bắt đầu từ đâu?", "Từ chặng 1: khóa Nhập môn, mỗi bài vài phút. Hành trình đầu tư sẽ gợi ý việc tiếp theo sau mỗi bài."],
+const PRINCIPLES = [
+  ["shield", "Không khuyến nghị mua bán"],
+  ["tick", "Thưởng kỷ luật, không thưởng may mắn"],
+  ["lock", "Danh mục là của riêng bạn"],
+] as const;
+
+const FAQ: [string, ReactNode][] = [
+  ["Tôi chưa biết gì về chứng khoán, bắt đầu từ đâu?", "Từ chặng 1: khóa Nhập môn, mỗi bài vài phút. Hành trình đầu tư gợi ý việc tiếp theo sau mỗi bài."],
   ["Có bắt buộc đi đủ bốn chặng không?", "Không. Bạn có thể vào Đầu tư giả lập ngay. Lộ trình chỉ là thứ tự chúng tôi thấy hiệu quả nhất."],
   ["Đầu tư giả lập có dùng tiền thật không?", "Không. Bạn dùng vốn ảo; lệnh khớp theo nến phút thật sau phiên, có phí, thuế và T+2."],
+  ["Trước khi bỏ vốn thật cần kiểm tra gì?", (
+    <ol key="truoc-khi-dau-tu" className="grid list-decimal gap-1 pl-5">
+      <li>Chỉ dùng tiền nhàn rỗi, không vay để đầu tư.</li>
+      <li>Chia nhỏ vốn, không dồn hết vào một mã.</li>
+      <li>Đặt quy tắc cắt lỗ trước khi mua.</li>
+      <li>Chọn công ty chứng khoán là thành viên VSDC.</li>
+    </ol>
+  )],
   ["Có chứng nhận Cấp 3 là chắc thắng khi đầu tư thật?", "Không. Chứng nhận cho biết bạn đã học và giữ được kỷ luật trên tài khoản giả lập. Thị trường thật luôn có rủi ro; quyết định và trách nhiệm là của bạn."],
 ];
 
@@ -181,7 +130,7 @@ export function Landing({ session }: { session: SessionInfo | null }) {
             <Paper2ProLogo />
           </Link>
           <nav aria-label="Mục trên trang" className="mx-auto hidden gap-8 text-[15px] font-medium text-muted lg:flex">
-            {[["#vi-sao", "Vì sao học trước"], ["#lo-trinh", "Lộ trình"], ["#san-sang", "Khi nào sẵn sàng"], ["#hoi-dap", "Hỏi đáp"]].map(([href, label]) => (
+            {[["#lo-trinh", "Lộ trình"], ["#san-sang", "Chứng nhận"], ["#hoi-dap", "Hỏi đáp"]].map(([href, label]) => (
               <a key={href} href={href} className="py-3 transition-colors hover:text-fg">{label}</a>
             ))}
           </nav>
@@ -197,124 +146,110 @@ export function Landing({ session }: { session: SessionInfo | null }) {
       </header>
 
       <main>
-        <section className="relative overflow-hidden bg-gradient-to-b from-bg to-surface pt-16 pb-22 text-center">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-64 left-1/2 h-[540px] w-[960px] -translate-x-1/2 rounded-full bg-pos/10 blur-3xl" />
-          <div className={`${WRAP} relative`}>
-            <span className="inline-flex rounded-full bg-pos-soft px-3.5 py-1.5 text-[13.5px] font-bold text-path-4">Học trước · Luyện kỹ · Rồi mới đầu tư thật</span>
-            <h1 className="mx-auto mt-5 mb-5 max-w-[17ch] text-[clamp(36px,5.2vw,62px)] leading-[1.15] font-bold tracking-[-0.015em] text-balance">
-              Đừng bỏ vốn thật trước khi <span className={GRAD}>có kiến thức</span>
-            </h1>
-            <p className="mx-auto max-w-[60ch] text-lg text-muted">
-              Paper2Pro đưa bạn đi từ những bài cơ bản nhất tới phương pháp Wyckoff, rèn tư duy qua trò chơi và thực hành với vốn ảo,
-              để khi bước vào thị trường thật bạn đã biết mình đang làm gì.
-            </p>
-            <div className="mt-8 mb-3.5 flex flex-wrap justify-center gap-3">
-              <Link href={cta.main.href} className={BTN_MAIN}>{cta.main.label} <span aria-hidden="true">→</span></Link>
-              <Link href={cta.alt.href} className={BTN_LINE}>{cta.alt.label}</Link>
+        {/* Phần đầu: tiêu đề ngắn bên trái, ảnh ghép giao diện bên phải */}
+        <section className="relative overflow-hidden bg-gradient-to-b from-bg to-surface pt-14 pb-16 lg:pt-20 lg:pb-24">
+          <div aria-hidden="true" className={`pointer-events-none absolute inset-0 ${GRID_BG}`} />
+          <div aria-hidden="true" className="pointer-events-none absolute -top-48 left-1/2 h-[520px] w-[900px] -translate-x-1/2 rounded-full bg-pos/10 blur-3xl" />
+          <div className={`${WRAP} relative grid items-center gap-12 lg:grid-cols-[1.05fr_1fr]`}>
+            <div className="text-center lg:text-left">
+              <span className="inline-flex rounded-full bg-pos-soft px-3.5 py-1.5 text-[13.5px] font-bold text-path-4">Học trước · Luyện kỹ · Rồi mới đầu tư thật</span>
+              <h1 className="mx-auto mt-5 mb-5 max-w-[15ch] text-[clamp(36px,5vw,60px)] leading-[1.12] font-bold tracking-[-0.02em] text-balance lg:mx-0">
+                Đừng bỏ vốn thật trước khi <span className={GRAD}>có kiến thức</span>
+              </h1>
+              <p className="mx-auto max-w-[44ch] text-lg text-muted lg:mx-0">Học, chơi và đầu tư với vốn ảo trước khi bỏ tiền thật.</p>
+              <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
+                <Link href={cta.main.href} className={BTN_MAIN}>{cta.main.label} <span aria-hidden="true">→</span></Link>
+                <Link href={cta.alt.href} className={BTN_LINE}>{cta.alt.label}</Link>
+              </div>
+              {!session?.authenticated && (
+                <p className="mt-2 text-sm text-muted">Đã có tài khoản?{" "}
+                  <Link href={LOGIN_HREF} className="inline-flex min-h-11 items-center font-semibold text-path-4 hover:underline">Đăng nhập</Link>
+                </p>
+              )}
+              <ul className="mt-3 flex flex-wrap justify-center gap-x-5 gap-y-2 text-[13.5px] font-medium text-muted lg:justify-start">
+                {["Miễn phí để bắt đầu", "Không cần tiền thật", "Không khuyến nghị mua bán"].map((t) => (
+                  <li key={t} className="flex items-center gap-1.5"><Check className="size-4 text-path-4" />{t}</li>
+                ))}
+              </ul>
             </div>
-            <p className="text-[13.5px] text-faint">Miễn phí để bắt đầu · Không cần tiền thật · Không khuyến nghị mua bán</p>
-            <Road />
+            <HeroVisual />
           </div>
         </section>
 
-        <section id="vi-sao" className="scroll-mt-20 bg-bg py-24">
+        {/* Dải số liệu */}
+        <section aria-label="Paper2Pro trong vài con số" className="border-y border-line bg-bg">
+          <dl className={`${WRAP} grid grid-cols-2 md:grid-cols-4`}>
+            {STATS.map(([value, label], i) => (
+              <div key={label} className={`flex flex-col-reverse px-2 py-7 text-center ${i % 2 ? "border-l border-line" : ""} ${i >= 2 ? "max-md:border-t max-md:border-line" : ""} ${i === 2 ? "md:border-l md:border-line" : ""}`}>
+                <dt className="mt-1 text-sm text-muted">{label}</dt>
+                <dd className={`font-mono text-[clamp(28px,3.2vw,40px)] font-bold tabular-nums ${GRAD}`}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+
+        {/* Lộ trình: lưới thẻ bốn chặng và đích đến */}
+        <section id="lo-trinh" className="scroll-mt-20 py-24">
           <div className={WRAP}>
-            <SectionHead kicker="Vì sao học trước" title="Người mới hay mất tiền vì" accent="thiếu chuẩn bị"
-              lead="Ba sai lầm thường gặp, và cách Paper2Pro giúp bạn tránh chúng trước khi chúng tốn tiền thật." />
-            <ul className="grid gap-6 md:grid-cols-3">
-              {MISTAKES.map((m) => (
-                <li key={m.bad} className="rounded-2xl border border-line bg-surface p-7">
-                  <p className="mb-3.5 flex gap-2.5 rounded-xl bg-neg-soft px-3.5 py-3 text-[15px] font-semibold text-neg"><Cross />{m.bad}</p>
-                  <p className="text-[15px] text-muted">{m.why}</p>
-                  <p className="mt-3.5 flex gap-2.5 rounded-xl bg-pos-soft px-3.5 py-3 text-[15px] font-semibold text-path-4"><Check />{m.good}</p>
+            <SectionHead kicker="Lộ trình" title="Bốn chặng tới" accent="đầu tư thật" />
+            <ol aria-label="Lộ trình Paper2Pro" className="grid gap-5 md:grid-cols-5">
+              {STEPS.map((s) => (
+                <li key={s.step}
+                  className={`group flex flex-col rounded-3xl border border-line bg-gradient-to-b ${PATH[s.step].glow} to-surface to-45% p-6 transition-[transform,border-color] duration-200 hover:border-line-strong motion-safe:hover:-translate-y-0.5 ${s.span}`}>
+                  <div className="flex items-center gap-3">
+                    <span className={`grid size-9 flex-none place-items-center rounded-xl font-mono text-sm font-bold text-on-path ${PATH[s.step].dot}`}>{s.step}</span>
+                    <h3 className="text-xl leading-tight font-bold">{s.title}</h3>
+                  </div>
+                  <p className="mt-2 mb-5 text-[15px] text-muted">{s.note}</p>
+                  <div className="flex-1">{s.visual}</div>
+                  <Link href={s.link.href} className={`mt-4 inline-flex min-h-11 items-center gap-1.5 self-start text-[15px] font-bold hover:underline ${PATH[s.step].text}`}>
+                    {s.link.label} <span aria-hidden="true" className="transition-transform motion-safe:group-hover:translate-x-0.5">→</span>
+                  </Link>
+                </li>
+              ))}
+              <li className="flex flex-col items-center gap-5 rounded-3xl border-2 border-dashed border-line-strong p-6 text-center sm:flex-row sm:text-left md:col-span-5">
+                <span className="grid size-16 flex-none place-items-center rounded-2xl bg-pos-soft"><Paper2ProMark className="size-9" /></span>
+                <div className="flex-1">
+                  <small className="font-mono text-xs font-bold text-muted">Đích đến</small>
+                  <h3 className="text-xl font-bold">Đầu tư thật</h3>
+                  <p className="text-[15px] text-muted">Khi bạn đã sẵn sàng, với kỷ luật đã luyện.</p>
+                </div>
+                <Link href={CONTESTS_HREF} className={BTN_LINE}>Thử sức ở giải đấu</Link>
+              </li>
+            </ol>
+          </div>
+        </section>
+
+        {/* Chứng nhận: bậc thang ba cấp */}
+        <section id="san-sang" className="scroll-mt-20 bg-bg py-24">
+          <div className={WRAP}>
+            <SectionHead kicker="Chứng nhận" title="Biết rõ khi nào bạn" accent="sẵn sàng" />
+            <ol aria-label="Ba cấp chứng nhận" className="mx-auto grid max-w-[960px] items-end gap-4 md:grid-cols-3">
+              {CERTS.map((c) => (
+                <li key={c.level}
+                  className={`flex flex-col items-center justify-center rounded-3xl border bg-surface p-6 text-center ${c.level === 3 ? "border-event shadow-2xl shadow-black/25" : "border-line"} ${c.lift}`}>
+                  <span className={`grid size-16 place-items-center rounded-2xl ${c.tone}`}><Icon name="medal" className="size-8" /></span>
+                  <span className="mt-4 block font-mono text-xs font-bold text-muted">Cấp {fmtInt(c.level)}</span>
+                  <b className="mt-1 block text-lg leading-snug text-balance">{c.name}</b>
+                  <span className="mt-3 inline-block rounded-full bg-sunken px-3 py-1 text-xs font-semibold text-fg-2">{c.chip}</span>
+                </li>
+              ))}
+            </ol>
+            <div className="mt-8 text-center">
+              <Link href={CERT_HREF} className={BTN_LINE}>Xem tiêu chí chứng nhận</Link>
+            </div>
+            <ul className="mx-auto mt-14 flex max-w-[960px] flex-wrap justify-center gap-3">
+              {PRINCIPLES.map(([icon, title]) => (
+                <li key={title} className="flex items-center gap-2.5 rounded-full border border-line bg-surface py-2 pr-4 pl-2 text-sm font-semibold text-fg-2">
+                  <span className="grid size-8 place-items-center rounded-full bg-pos-soft text-path-4"><Icon name={icon} className="size-4" /></span>
+                  {title}
                 </li>
               ))}
             </ul>
           </div>
         </section>
 
-        <section id="lo-trinh" className="scroll-mt-20 py-24">
-          <div className={WRAP}>
-            <SectionHead kicker="Lộ trình" title="Bốn chặng," accent="mỗi chặng một năng lực"
-              lead="Đi theo thứ tự, hoặc nhảy tới chặng bạn cần. Hành trình đầu tư ghi lại tiến độ và mở rương thưởng khi xong chặng." />
-            {CHAPTERS.map((c, i) => (
-              <article key={c.step} className={`grid items-center gap-7 border-line py-14 md:grid-cols-[1fr_1.05fr] md:gap-14 ${i ? "border-t" : "pt-0"}`}>
-                <div className={i % 2 ? "md:order-2" : ""}>
-                  <span className={`inline-flex items-center gap-2.5 rounded-full py-1.5 pr-3 pl-1.5 text-[13px] font-bold ${PATH[c.step].soft} ${PATH[c.step].text}`}>
-                    <i className={`grid size-[26px] place-items-center rounded-full font-mono text-[13px] font-bold not-italic text-on-path ${PATH[c.step].dot}`}>{c.step}</i>
-                    {c.badge}
-                  </span>
-                  <h3 className="mt-4 mb-3 text-[clamp(24px,2.6vw,32px)] leading-tight font-bold tracking-[-0.015em] text-balance">{c.title}</h3>
-                  <p className="text-[17px] text-muted">{c.text}</p>
-                  <ul className="my-5 grid gap-2.5">
-                    {c.learn.map((l) => <li key={l} className="flex gap-2.5 text-[15.5px] text-fg-2"><Check className={`mt-0.5 ${PATH[c.step].text}`} />{l}</li>)}
-                  </ul>
-                  <Link href={c.link.href} className={`inline-flex min-h-11 items-center gap-1.5 font-bold hover:underline ${PATH[c.step].text}`}>
-                    {c.link.label} <span aria-hidden="true">→</span>
-                  </Link>
-                  {c.cert && (
-                    <p className="mt-4 flex items-center gap-3 rounded-xl border border-dashed border-line-strong px-3.5 py-3 text-sm text-muted">
-                      <Icon name="medal" className="size-7 flex-none text-event" />
-                      <span>Mốc kiểm chứng: <b className="text-fg">{c.cert}</b></span>
-                    </p>
-                  )}
-                </div>
-                <div className={i % 2 ? "md:order-1" : ""}>{c.visual}</div>
-              </article>
-            ))}
-          </div>
-        </section>
-
-        <section id="san-sang" className="scroll-mt-20 bg-bg py-24">
-          <div className={WRAP}>
-            <SectionHead kicker="Đích đến" title="Biết rõ khi nào bạn" accent="sẵn sàng đầu tư thật"
-              lead="Không phải cảm giác &quot;chắc ổn rồi&quot;. Ba cấp chứng nhận đo bằng việc bạn đã học, đã luyện và đã giữ kỷ luật trên tài khoản giả lập." />
-            <div className="grid items-center gap-12 lg:grid-cols-[1.1fr_1fr]">
-              <div className="grid gap-3">
-                {CERTS.map((c) => (
-                  <div key={c.level} className="grid grid-cols-[auto_1fr] items-center gap-4 rounded-2xl border border-line bg-surface px-5 py-4 sm:grid-cols-[auto_1fr_auto]">
-                    <span className={`grid size-12 place-items-center rounded-[14px] font-mono text-lg font-extrabold tabular-nums ${c.tone}`}>{c.level}</span>
-                    <div>
-                      <b className="block text-base font-bold">{c.name}</b>
-                      <span className="text-[13.5px] text-muted">{c.note}</span>
-                    </div>
-                    <span className="col-start-2 text-[12.5px] text-faint sm:col-start-auto sm:text-right sm:whitespace-nowrap">{c.after}</span>
-                  </div>
-                ))}
-                <p className="text-[13.5px] text-faint">Mỗi chứng nhận có bài thi và mã xác minh công khai, ai cũng kiểm tra được.</p>
-              </div>
-              <div className="rounded-2xl border border-line bg-surface p-7">
-                <h3 className="mb-1.5 text-[22px] font-bold">Trước khi bỏ vốn thật</h3>
-                <p className="mb-4 text-[15px] text-muted">Bốn việc Paper2Pro nhắc bạn kiểm tra khi đạt Cấp 3:</p>
-                <ol className="grid gap-2.5">
-                  {["Chỉ dùng tiền nhàn rỗi, không vay để đầu tư", "Chia nhỏ vốn, không dồn hết vào một mã", "Đặt quy tắc cắt lỗ trước khi mua", "Chọn công ty chứng khoán là thành viên VSDC"].map((t, i) => (
-                    <li key={t} className="flex gap-3 text-[15px] text-fg-2">
-                      <span className="grid size-[26px] flex-none place-items-center rounded-full bg-pos-soft font-mono text-[13px] font-bold text-path-4 tabular-nums">{i + 1}</span>{t}
-                    </li>
-                  ))}
-                </ol>
-                <Link href={CERT_HREF} className={`${BTN_LINE} mt-5`}>Xem tiêu chí chứng nhận</Link>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        <section className="py-18">
-          <ul className={`${WRAP} grid gap-5 md:grid-cols-3`}>
-            {([
-              ["shield", "Không khuyến nghị mua bán", "Chúng tôi dạy cách đọc, không chọn mã hộ bạn."],
-              ["tick", "Thưởng cho kỷ luật, không cho may mắn", "Hành trình và chứng nhận không tính điểm theo lãi lỗ."],
-              ["lock", "Danh mục là của riêng bạn", "Số lượng, giá vốn không gửi cho AI, không có trong tin cảnh báo."],
-            ] as const).map(([icon, title, text]) => (
-              <li key={title} className="flex gap-3.5 rounded-2xl border border-line bg-surface p-6">
-                <span className="grid size-11 flex-none place-items-center rounded-xl bg-pos-soft text-path-4"><Icon name={icon} className="size-[22px]" /></span>
-                <div><h4 className="mb-1 text-[16.5px] font-bold">{title}</h4><p className="text-[14.5px] text-muted">{text}</p></div>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section id="hoi-dap" className="scroll-mt-20 bg-bg py-24">
+        <section id="hoi-dap" className="scroll-mt-20 py-24">
           <div className={WRAP}>
             <SectionHead kicker="Hỏi đáp" title="Câu hỏi" accent="thường gặp" />
             <div className="mx-auto max-w-[820px]">
@@ -324,23 +259,18 @@ export function Landing({ session }: { session: SessionInfo | null }) {
                     {q}
                     <span aria-hidden="true" className="font-mono text-2xl text-pos transition-transform duration-200 group-open:rotate-45">+</span>
                   </summary>
-                  <p className="max-w-[70ch] pb-4.5 text-muted">{a}</p>
+                  <div className="max-w-[70ch] pb-4.5 text-muted">{a}</div>
                 </details>
               ))}
             </div>
           </div>
         </section>
 
-        <section className="py-24">
+        <section className="pb-24">
           <div className={WRAP}>
             <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-pos to-pos-hover px-6 py-16 text-center text-on-pos">
               <Paper2ProMark className="pointer-events-none absolute -right-16 -bottom-20 size-[280px] opacity-15 brightness-[4]" />
               <h2 className="relative text-[clamp(28px,3.4vw,40px)] font-bold tracking-[-0.015em]">Đi từ Paper tới Pro, đúng thứ tự</h2>
-              <p className="relative mt-3.5 flex flex-wrap justify-center gap-x-3 gap-y-2 text-[17px] font-bold">
-                {["Học", "Rèn tư duy", "Thực hành", "Đầu tư thật"].map((s, i) => (
-                  <span key={s}>{i > 0 && <span aria-hidden="true" className="mr-3 opacity-60">→</span>}{s}</span>
-                ))}
-              </p>
               <div className="relative mt-8 mb-3.5 flex flex-wrap justify-center gap-3">
                 <Link href={cta.main.href} className={`${BTN} bg-surface text-pos hover:bg-surface/90`}>{cta.main.label}</Link>
                 <Link href={cta.alt.href} className={`${BTN} border border-current/50 hover:border-current`}>{cta.alt.label}</Link>
@@ -359,7 +289,7 @@ export function Landing({ session }: { session: SessionInfo | null }) {
         <div className={`${WRAP} grid grid-cols-2 gap-8 md:grid-cols-[1.6fr_repeat(3,1fr)]`}>
           <div className="col-span-2 md:col-span-1">
             <Paper2ProLogo />
-            <p className="mt-3.5 max-w-[34ch] text-sm text-faint">Học trước, luyện kỹ, rồi mới đầu tư thật.</p>
+            <p className="mt-3.5 max-w-[34ch] text-sm text-muted">Học trước, luyện kỹ, rồi mới đầu tư thật.</p>
           </div>
           {([
             ["Học", [[courseHref("nhap-mon"), "Khóa Nhập môn"], [courseHref("co-ban"), "Phân tích cơ bản"], [courseHref("wyckoff"), "Khóa Wyckoff"]]],
