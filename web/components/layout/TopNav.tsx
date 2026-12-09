@@ -422,11 +422,13 @@ const noop = () => () => {};
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
 export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 aria-expanded:bg-fg/15 aria-expanded:text-fg";
 
-/** Thanh trên cùng. `search`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do Sidebar dựng
- *  (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo điện thoại
- *  (mở tài khoản thật, đăng nhập của người chơi thử). */
-export function TopNav({ groups, realAccount, notifications, account, cta, drawerFooter }: {
+/** Thanh trên cùng. `search`, `wallet`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do
+ *  Sidebar dựng (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo
+ *  điện thoại (mở tài khoản thật, đăng nhập của người chơi thử). */
+export function TopNav({ groups, search, wallet, realAccount, notifications, account, cta, drawerFooter }: {
   groups: NavGroup[];
+  search?: ReactNode;
+  wallet?: ReactNode;
   realAccount?: ReactNode;
   notifications?: ReactNode;
   account?: ReactNode;
@@ -448,10 +450,13 @@ export function TopNav({ groups, realAccount, notifications, account, cta, drawe
         <div className="hidden h-full min-w-0 flex-1 md:flex">
           <PriorityNav groups={groups} />
         </div>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 md:ml-0 md:pl-3 xl:gap-2.5">
-          {/* Nhóm 1: tìm kiếm và hành động chính; nhóm 2: thông báo, hồ sơ; vạch mảnh ngăn hai nhóm từ 768px */}
+        {/* Vùng tiện ích: mọi nút cao 36px, cách đều 10px. Nhóm 1: tìm mã, ví Hạt Mầm, mở tài khoản thật; nhóm 2: thông báo,
+            tài khoản; vạch mảnh ngăn hai nhóm từ 768px */}
+        <div className="ml-auto flex shrink-0 items-center gap-2.5 md:ml-0 md:pl-3">
+          {search}
+          {wallet}
           {realAccount}
-          <span aria-hidden="true" className="mx-1 hidden h-4 w-px bg-fg/15 md:block" />
+          <span aria-hidden="true" className="hidden h-5 w-px bg-nav-divider md:block" />
           {notifications}
           {account}
           {cta}

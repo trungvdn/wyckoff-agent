@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useParams, usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountMenu } from "@/components/account/AccountMenu";
+import { SeedWalletPill } from "@/components/games/arcade/SeedWalletPill";
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { TopbarRealAccount } from "@/components/referral/RealAccountEntry";
+import { QuickSearch } from "@/components/search/QuickSearch";
 import { TrialAuthLinks } from "@/components/trial/TrialBar";
 import { HoverTip } from "@/components/ui/HoverTip";
 import { getSession, getSubscription } from "@/lib/api";
@@ -86,6 +88,11 @@ export function Sidebar() {
       <MarketTicker />
       <TopNav
         groups={groups}
+        // Tìm mã nhanh mở trang cổ phiếu: chỉ khi Phân tích cổ phiếu mở đủ mã cho tài khoản này (không chơi thử, không
+        // "Sắp ra mắt", không chỉ mã DEMO)
+        search={member && !soonPages && !demoOnly && <QuickSearch />}
+        // Ví Hạt Mầm của Sảnh Gieo Hạt: chỉ thành viên, từ 1280px (màn hẹp hơn nhường chỗ cho menu chính)
+        wallet={showGames && <SeedWalletPill className="max-xl:hidden" />}
         realAccount={member && <TopbarRealAccount active />}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
         account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}

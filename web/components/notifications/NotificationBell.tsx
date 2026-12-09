@@ -57,10 +57,12 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
     await refreshNotifications();
   };
 
-  // Nút tròn: góc trên phải. Dock thu gọn: mép trái ở giữa chuông, số dài giãn sang phải, không che chuông
+  // Nút vuông: góc trên phải. Dock thu gọn: mép trái ở giữa chuông, số dài giãn sang phải, không che chuông.
+  // Vòng sáng lan ra 3 lần khi có tin chưa đọc (không lặp mãi để khỏi rối mắt; tắt khi người dùng giảm chuyển động)
   const badge = (pos: string) => unread > 0 && (
     <span aria-hidden="true" className={cx("absolute grid", pos)}>
-      <span className="grid h-3.5 min-w-3.5 place-items-center rounded-full bg-neg px-1 font-mono text-[10px] leading-none font-semibold text-on-neg ring-2 ring-nav-teal">
+      <span className="absolute inset-0 rounded-full bg-neg/70 motion-safe:animate-ping motion-safe:[animation-iteration-count:3] motion-reduce:hidden" />
+      <span className="relative grid h-3.5 min-w-3.5 place-items-center rounded-full bg-neg px-1 font-mono text-[10px] leading-none font-semibold text-on-neg tabular-nums ring-2 ring-nav-teal">
         {badgeText(unread)}
       </span>
     </span>
@@ -77,8 +79,8 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
-            "group relative grid size-8 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
-            open ? "bg-fg/15 text-fg" : here ? "bg-fg/10 text-fg hover:bg-fg/15" : "text-fg-2 hover:bg-fg/10 hover:text-fg",
+            "group relative grid size-9 cursor-pointer place-items-center rounded-lg border border-nav-edge p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
+            open || here ? "bg-nav-chip-hover text-fg" : "bg-nav-chip text-fg-2 hover:bg-nav-chip-hover hover:text-fg",
           )}
         >
           {BELL}
