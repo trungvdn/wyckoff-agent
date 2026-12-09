@@ -11,6 +11,7 @@ Dùng file này để biết đang ở đâu và đọc gì tiếp. Giai đoạn
 | Quy tắc làm việc, kiến trúc, lệnh thường dùng | [CLAUDE.md](../CLAUDE.md) |
 | Đưa thay đổi lên server | [release.md](release.md), [deploy.md](deploy.md) |
 | Sự cố đang xảy ra | [runbook.md](runbook.md) |
+| Việc cần làm mỗi ngày (có nhắc 07:00 trên lịch) | [viec-hang-ngay.md](viec-hang-ngay.md) |
 
 ## Giai đoạn 1: Tiền ra mắt (beta kín) · đang làm
 
