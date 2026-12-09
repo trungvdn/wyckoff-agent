@@ -1,0 +1,14 @@
+# Báo admin góp ý chưa phản hồi quá 24 giờ (beta kín), chạy trong container api đang chạy. Kích hoạt bởi wyckoff-feedback.timer.
+# Cài đặt: docs/feedback.md#hạn-phản-hồi.
+#   sudo cp deploy/wyckoff-feedback.service deploy/wyckoff-feedback.timer /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-feedback.timer
+[Unit]
+Description=Wyckoff: báo góp ý quá hạn phản hồi
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/wyckoff-agent
+ExecStart=/usr/bin/docker compose -f docker-compose.azure.yml exec -T api python scripts/feedback_overdue.py
+TimeoutStartSec=2min

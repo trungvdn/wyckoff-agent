@@ -17,10 +17,10 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from dataclasses import dataclass
-from datetime import datetime
-from typing import Callable
+from datetime import datetime, timedelta
+from typing import Any, Callable
 
-from wyckoff.db import Database, sql_step
+from wyckoff.db import Database, add_column_step, sql_step
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +32,12 @@ CONTACT_MAX = 200
 PAGE_MAX = 300
 CLIENT_MAX = 300
 NOTICE_CHARS = 600   # nội dung tối đa trong tin báo admin
+
+# Trạng thái xử lý (beta kín, docs/launch-roadmap.md mục 1.3): new chưa ai đọc, ack đã nhận, fixed đã sửa, wontfix không sửa
+STATUSES = {"new": "Mới", "ack": "Đã nhận", "fixed": "Đã sửa", "wontfix": "Không sửa"}
+SLA_HOURS = 24       # góp ý phải có phản hồi (status khác new) trong 24 giờ
+ADMIN_LIMIT = 40     # số góp ý trả cho trang quản trị
+ADMIN_MESSAGE_CHARS = 600
 
 MIGRATIONS = [
     sql_step(1, "góp ý",
@@ -46,6 +52,9 @@ MIGRATIONS = [
                  client TEXT,
                  created_at TEXT NOT NULL)""",
              "CREATE INDEX IF NOT EXISTS feedback_created ON feedback (created_at)"),
+    add_column_step(2, "trạng thái xử lý", "feedback", "status", "TEXT NOT NULL DEFAULT 'new'"),
+    add_column_step(3, "lúc phản hồi", "feedback", "answered_at", "TEXT"),
+    add_column_step(4, "lúc báo quá hạn", "feedback", "overdue_notified_at", "TEXT"),
 ]
 
 
@@ -101,6 +110,80 @@ class FeedbackStore:
             rows = c.execute("SELECT id, user_key, category, message, rating, contact, page, client, created_at "
                              "FROM feedback ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         return [Feedback(*r) for r in rows]
+
+    # Quản trị: xem, đổi trạng thái, đo hạn phản hồi ---------------------------------
+
+    def _deadline(self) -> str:
+        return (self.now() - timedelta(hours=SLA_HOURS)).isoformat(timespec="seconds")
+
+    def admin_list(self, limit: int = ADMIN_LIMIT) -> dict[str, Any]:
+        """Cho `/api/admin`: góp ý chưa phản hồi lên đầu, rồi mới nhất; kèm số chưa phản hồi và số quá hạn 24 giờ.
+
+        Nội dung rút gọn `ADMIN_MESSAGE_CHARS` ký tự; `user` là tên đăng nhập để admin trả lời, `null` với phiên chơi thử.
+        """
+        self.db.migrate("feedback", MIGRATIONS)
+        with self.db.connect() as c:
+            rows = c.execute("SELECT id, user_key, category, message, rating, contact, page, created_at, status, answered_at "
+                             "FROM feedback ORDER BY (CASE WHEN status = 'new' THEN 0 ELSE 1 END), id DESC LIMIT ?",
+                             (limit,)).fetchall()
+            waiting = c.execute("SELECT COUNT(*) FROM feedback WHERE status = 'new'").fetchone()[0]
+            overdue = c.execute("SELECT COUNT(*) FROM feedback WHERE status = 'new' AND created_at < ?",
+                                (self._deadline(),)).fetchone()[0]
+        items = []
+        for fid, user_key, cat, msg, rating, contact, page, created, status, answered in rows:
+            trial = user_key.startswith("trial:")
+            items.append({"id": int(fid), "category": cat, "category_label": CATEGORIES.get(cat, cat),
+                          "message": msg if len(msg) <= ADMIN_MESSAGE_CHARS else msg[:ADMIN_MESSAGE_CHARS].rstrip() + "…",
+                          "rating": rating, "contact": contact, "page": page, "created_at": created,
+                          "status": status, "answered_at": answered, "user": None if trial else user_key,
+                          "trial": trial, "overdue": status == "new" and created < self._deadline()})
+        return {"items": items, "waiting": int(waiting), "overdue": int(overdue), "sla_hours": SLA_HOURS}
+
+    def set_status(self, feedback_id: int, status: str) -> dict[str, Any]:
+        """Đổi trạng thái. Lần đầu rời `new` thì ghi `answered_at`; về lại `new` thì xóa. `LookupError` nếu không có mã."""
+        if status not in STATUSES:
+            raise ValueError("Trạng thái không hợp lệ.")
+        self.db.migrate("feedback", MIGRATIONS)
+        stamp = self.now().isoformat(timespec="seconds")
+        with self.db.connect(write=True) as c:
+            row = c.execute("SELECT status, answered_at, user_key FROM feedback WHERE id = ?", (feedback_id,)).fetchone()
+            if row is None:
+                raise LookupError(feedback_id)
+            before, answered, user_key = row
+            if status == "new":
+                answered = None
+            elif answered is None:
+                answered = stamp
+            c.execute("UPDATE feedback SET status = ?, answered_at = ? WHERE id = ?", (status, answered, feedback_id))
+        return {"id": feedback_id, "status": status, "before": before, "answered_at": answered}
+
+    def overdue_unnotified(self) -> list[Feedback]:
+        """Góp ý còn `new` quá 24 giờ mà chưa báo admin (mỗi góp ý báo một lần)."""
+        self.db.migrate("feedback", MIGRATIONS)
+        with self.db.connect() as c:
+            rows = c.execute("SELECT id, user_key, category, message, rating, contact, page, client, created_at FROM feedback "
+                             "WHERE status = 'new' AND overdue_notified_at IS NULL AND created_at < ? ORDER BY id",
+                             (self._deadline(),)).fetchall()
+        return [Feedback(*r) for r in rows]
+
+    def mark_overdue_notified(self, ids: list[int]) -> None:
+        if not ids:
+            return
+        stamp = self.now().isoformat(timespec="seconds")
+        with self.db.connect(write=True) as c:
+            for fid in ids:
+                c.execute("UPDATE feedback SET overdue_notified_at = ? WHERE id = ?", (stamp, fid))
+
+
+def overdue_text(items: list[Feedback]) -> str:
+    """Tin báo admin: các góp ý chưa phản hồi quá hạn (chỉ mã, loại, trang; nội dung xem ở trang quản trị)."""
+    lines = [f"[Paper2Pro] {len(items)} góp ý chưa phản hồi quá {SLA_HOURS} giờ:"]
+    for it in items[:15]:
+        lines.append(f"#{it.id} · {CATEGORIES.get(it.category, it.category)} · {it.page or '—'}")
+    if len(items) > 15:
+        lines.append(f"… và {len(items) - 15} góp ý khác")
+    lines.append("Mở /quan-tri, thẻ Góp ý, để trả lời và đổi trạng thái.")
+    return "\n".join(lines)
 
 
 def notice_text(item: Feedback) -> str:

@@ -1556,9 +1556,9 @@ export interface AdminLogEntry {
   action: "lock" | "unlock" | "grant" | "invite_approve" | "invite_reject"
     | "contest_orders" | "contest_disqualify" | "contest_reinstate" | "contest_award"
     | "contest_ceremony" | "contest_ceremony_cancel" | "contest_reveal" | "contest_ceremony_pause" | "contest_ceremony_resume"
-    | "contest_speech";
+    | "contest_speech" | "feedback_status";
   target: string;
-  detail: { status?: AccountStatus | SpeechStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
+  detail: { status?: AccountStatus | SpeechStatus | FeedbackStatus; plan_name?: string; days?: number; start?: string; end?: string; guest_days?: number;
     contest?: string; reason?: string | null; prize?: string; starts_at?: string; palette?: string; elapsed_s?: number };
 }
 
@@ -1571,6 +1571,32 @@ export interface InviteRequest {
   requested: string | null;
   decided: string | null;
   actor: string | null;
+}
+
+export type FeedbackStatus = "new" | "ack" | "fixed" | "wontfix";
+
+/** Một góp ý ở thẻ Góp ý của /quan-tri (beta kín); `overdue`: chưa phản hồi quá `sla_hours`. */
+export interface AdminFeedback {
+  id: number;
+  category: "question" | "idea" | "bug";
+  category_label: string;
+  message: string;
+  rating: number | null;
+  contact: string | null;
+  page: string | null;
+  created_at: string;
+  status: FeedbackStatus;
+  answered_at: string | null;
+  user: string | null;
+  trial: boolean;
+  overdue: boolean;
+}
+
+export interface AdminFeedbackData {
+  items: AdminFeedback[];
+  waiting: number;
+  overdue: number;
+  sla_hours: number;
 }
 
 export interface AdminData {
@@ -1605,6 +1631,7 @@ export interface AdminData {
   invites: { activated: number; cap: number } | null;
   /** Gói khách mời (#59) cộng cho tài khoản đăng ký bằng mã; null khi plans.yaml không có mục guest. */
   guest: { name: string; days: number; code_hours: number } | null;
+  feedback: AdminFeedbackData;
   /** Số đo Đầu tư giả lập theo tuần (#85, docs/paper-trading.md#đo-lường): chỉ số đếm. */
   paper: PaperMetrics;
 }

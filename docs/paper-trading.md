@@ -845,6 +845,38 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 - Giai đoạn 1: server dùng nến phút để khớp sau phiên, không hiện nến phút hay bảng giá; người dùng chỉ thấy giá khớp của lệnh mình (giá đặt, giá mở cửa, giá đóng cửa, hoặc giá mở của một phút). Vẫn cần hỏi DNSE việc dùng dữ liệu theo cách này cho người dùng khác, gộp vào #48.
 - Giai đoạn 2 (bảng giá, khớp từng tick, báo khớp tức thì) cần thỏa thuận phân phối dữ liệu với DNSE trước khi bật cho người ngoài. Từ 25/11/2026 dự án là MVP nội bộ (chỉ nhóm phát triển, [data-source.md](data-source.md#hướng-chọn-mvp-nội-bộ-rồi-hợp-tác-với-dnse)) nên khớp trong phiên chỉ bật ở máy, môi trường nội bộ.
 
+## Đối chiếu độ đúng
+
+Thêm ngày 09/12/2026 cho beta kín ([launch-roadmap.md](launch-roadmap.md) mục 1.3): sai lệch phải bằng 0 trên mẫu lệnh đối chiếu tay. Ba lớp, cùng một bộ quy tắc ở trên:
+
+| Lớp | Là gì | Chạy |
+|---|---|---|
+| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 9 lệnh (LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
+| Bản tính độc lập | `wyckoff/paper/reference.py`: viết lại từ tài liệu bằng số nguyên đồng và `Fraction`, không gọi `matching.py`, `rules.py`, `calendar.py`. Test so ba bên: bộ mẫu, `PaperStore`, bản độc lập | cùng file test |
+| Lệnh khớp thật | `scripts/paper_verify.py`: lấy lệnh đã chốt từ Postgres. Lệnh khớp sau phiên: tải lại nến phút DNSE (lưu ở `output/paper_verify/bars/` để chạy lại ra cùng kết quả), khớp lại bằng bản độc lập. Lệnh có khớp trong phiên (`live_until`): khớp lại theo từng lệnh khớp thật đã lưu ở `realtime_ticks`, chỉ khi `realtime_tick_coverage` cho thấy nghe liên tục từ lúc đặt tới `live_until`, phần sau đó do job khớp thì so với nến phút. So từng lần khớp (phút hoặc giây, giá, khối lượng), giá trị, phí, thuế, mốc T+2. Chỉ đọc; báo cáo CSV ở `output/paper_verify/` chỉ có mã lệnh, mã cổ phiếu và độ lệch, không có người dùng hay số dư. Có lệch thì thoát mã 1 | `python scripts/paper_verify.py --days 10` |
+
+```bash
+python scripts/paper_verify.py --days 10                       # trên VM (cần khóa WYCKOFF_DNSE_MD_*)
+python scripts/paper_verify.py --session 2026-12-09 --symbols HPG,FPT
+python scripts/paper_verify.py --offline                       # chỉ dùng nến đã lưu
+python scripts/paper_verify.py --no-live                       # bỏ lệnh có khớp trong phiên
+```
+
+Phạm vi và giới hạn:
+
+- Bỏ lệnh đã sửa, đã hủy, hết hạn vì thiếu dữ liệu; số lệnh bỏ và lý do in ở cuối. Lệnh khớp trong phiên còn bị bỏ khi luồng tick không nghe liên tục (`gap`) hoặc có lần khớp bù bằng nến phút lúc vào sổ trễ (`catch_up`): hai nhóm này không so được theo tick.
+- Khớp trong phiên: các lần khớp cùng giây, cùng giá được gộp rồi so tổng (nhiều lệnh khớp thật tới trong một giây, cách chia nhỏ không đổi tiền; phí và thuế vẫn kiểm theo từng lần khớp đã lưu). Lệnh được chấp nhận vào sổ trễ tới 10 giây sau lúc đặt (`ENTRY_GRACE`); trễ hơn bị báo lệch. Quy tắc trần, sàn dùng giá thấp nhất, cao nhất của các lệnh khớp đã lưu, nên nếu đã lưu thiếu đầu ngày thì ca đó có thể báo lệch giả.
+- Bản độc lập và `matching.py` cùng dựa vào một tài liệu: nếu tài liệu hiểu sai quy tắc sàn thật thì cả hai cùng sai. Bộ mẫu tính tay là chỗ để người đọc kiểm lại từng con số.
+- Điều chỉnh quyền chỉ đối chiếu công thức tiền bù và một ca cổ tức tiền qua `apply_rights`. Việc phát hiện quyền từ giá `cache/` cần đối chiếu tay trên mã thật có sự kiện.
+
+Kết quả:
+
+| Ngày | Lệnh chạy | Kết quả |
+|---|---|---|
+| 09/12/2026 | `pytest -q tests/test_paper_golden.py` | 58 test đạt: bộ mẫu, `PaperStore` và bản độc lập cùng ra số của bộ mẫu, sai lệch 0 đồng |
+| 09/12/2026 | `pytest -q tests/test_paper_golden.py` (phần khớp trong phiên) | 6 ca tính tay (chủ động rồi nằm chờ, chạm giá lấy 50%, phần lẻ cộng dồn, message lặp, lệnh khớp trước lúc đặt, trần không đối ứng) và 500 ngày ngẫu nhiên: `LiveMatcher` và bản độc lập ra cùng từng lần khớp |
+| 09/12/2026 | `python scripts/paper_verify.py --offline --days 30` (database máy phát triển) | 18 lệnh khớp trong phiên đối chiếu được: **16 khớp tuyệt đối, 2 lệch**. Bỏ 33 lệnh `catch_up`, 5 `gap`, 56 không có lệnh khớp đã lưu, 15 không có nến phút. Hai lệch: (1) lệnh mua VCB 02/12/2026 khớp gấp ~2 lần lượng tính lại ở mọi lần khớp (1.500 so với 1.100 cổ phiếu): nghi hai tiến trình api cùng khớp một lệnh (mỗi tiến trình một sổ `LiveMatcher`); (2) lệnh bán MSN 27/11/2026 của một tài khoản có `available_at` là 27/11 13:00 thay vì 01/12 13:00, lệnh cùng giờ của tài khoản khác đúng. Chưa kết luận nguyên nhân, cần xem trên VM. Chưa đối chiếu lệnh thật với DNSE bằng nến phút: chạy không `--offline` trên VM rồi ghi vào bảng này |
+
 ## Khớp trong phiên
 
 Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, cần thêm `WYCKOFF_REALTIME=1` và khóa
@@ -891,6 +923,11 @@ Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, c�
   nguồn gốc; sổ trong RAM nạp lại 5 giây một lần và ngay khi đặt, hủy, sửa lệnh.
 
 Test `tests/test_paper_live.py` (tick giả, nến phút giả, không gọi mạng).
+
+
+### Chốt một người khớp
+
+Mỗi tiến trình api có sổ `LiveMatcher` riêng, nên hai tiến trình cùng bật `WYCKOFF_PAPER_LIVE=1` sẽ khớp một lệnh hai lần. `LeaderLock` (`wyckoff/paper/live.py`) chốt việc này: khóa advisory theo phiên của Postgres (`pg_try_advisory_lock`) trên một kết nối riêng ngoài pool. Chỉ tiến trình giữ khóa chạy vòng khớp; tiến trình khác bỏ sổ lệnh và chờ. Tiến trình giữ khóa chết hoặc mất kết nối thì Postgres nhả khóa, tiến trình khác nhận ở vòng sau (tối đa 5 giây). Mỗi vòng kiểm tra kết nối còn sống nên tiến trình mất khóa không khớp tiếp.
 
 ## Giai đoạn 3
 

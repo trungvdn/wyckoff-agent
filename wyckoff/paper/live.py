@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from typing import Any, Callable, Iterable
@@ -160,13 +161,58 @@ class _State:
     queue: list[LiveFill] = field(default_factory=list)
 
 
+class LeaderLock:
+    """Chốt một người khớp: khóa advisory theo phiên của Postgres trên một kết nối riêng, ngoài pool.
+
+    Mỗi tiến trình api có sổ `LiveMatcher` riêng; hai tiến trình cùng khớp thì một lệnh bị khớp hai lần. Chỉ tiến trình
+    giữ khóa được chạy vòng khớp. Tiến trình chết hoặc mất kết nối thì Postgres tự nhả khóa, tiến trình khác nhận ở
+    vòng sau (tối đa `SYNC_SECONDS`). `held()` kiểm tra kết nối còn sống để không khớp khi đã mất khóa mà không biết."""
+
+    KEY = zlib.crc32(b"wyckoff.paper.live.leader")
+
+    def __init__(self, url: str) -> None:
+        self.url = url
+        self._conn: Any = None
+
+    def held(self) -> bool:
+        """Còn giữ khóa không; chưa giữ thì thử lấy. Lỗi kết nối coi như không giữ (không khớp, thử lại vòng sau)."""
+        import psycopg
+        try:
+            if self._conn is not None:
+                self._conn.execute("SELECT 1")            # kết nối đứt thì ném lỗi: khóa đã mất
+                return True
+        except Exception:  # noqa: BLE001
+            self.release()
+            return False
+        try:
+            conn = psycopg.connect(self.url, autocommit=True, connect_timeout=5)
+            if conn.execute("SELECT pg_try_advisory_lock(%s)", (self.KEY,)).fetchone()[0]:
+                self._conn = conn
+                logger.info("Nhận quyền khớp trong phiên (tiến trình này giữ khóa)")
+                return True
+            conn.close()
+        except Exception:  # noqa: BLE001 - Postgres tạm không với tới: không khớp vòng này
+            logger.warning("Không lấy được khóa khớp trong phiên", exc_info=True)
+        return False
+
+    def release(self) -> None:
+        conn, self._conn = self._conn, None
+        if conn is not None:
+            try:
+                conn.close()
+            except Exception:  # noqa: BLE001
+                pass
+
+
 class PaperLive:
     """Vòng khớp trong phiên. `hub()` trả `RealtimeHub` dùng chung (có `match_symbols`, `coverage`, `ensure_running`);
     `minutes` tải nến phút để bù phần hở. Tạo lúc dựng app, chạy bằng `run()` trong lifespan của api."""
 
     def __init__(self, store: PaperStore, hub: Callable[[], Any], clock: Callable[[], datetime], cfg: PaperConfig, *,
-                 minutes: MinuteSource | None = None, in_session: Callable[[datetime], bool]) -> None:
+                 minutes: MinuteSource | None = None, in_session: Callable[[datetime], bool],
+                 leader: LeaderLock | None = None) -> None:
         self.store = store
+        self.leader = leader                    # None: luôn là người khớp (test, một tiến trình)
         self.hub = hub
         self.clock = clock
         self.matcher = LiveMatcher(cfg)
@@ -269,6 +315,15 @@ class PaperLive:
 
     async def step(self) -> None:
         """Một vòng: ghi khớp, nạp lại lệnh chờ, giao mã cho hub, bù phần hở, ghi mốc đã xét."""
+        if self.leader is not None and not await asyncio.to_thread(self.leader.held):
+            self.matcher.sync([])                  # không giữ khóa: bỏ sổ, bỏ lần khớp chưa ghi, nhường tiến trình giữ khóa
+            self.state.queue = []
+            self.state.last_step = None
+            try:
+                self.hub().match_symbols = set()
+            except Exception:  # noqa: BLE001 - chưa dựng được hub
+                pass
+            return
         await self.flush()
         now = self.clock()
         hub = self.hub()

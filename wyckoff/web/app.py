@@ -86,7 +86,7 @@ from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
 from wyckoff import telemetry
 from wyckoff.paper.calendar import load_holidays
-from wyckoff.paper.live import PaperLive
+from wyckoff.paper.live import LeaderLock, PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.data.dnse_ohlc import dnse_ohlcv
 from wyckoff.market_indices import IndexDaily, IndexIntraday, daily_view, indices_view
@@ -477,6 +477,11 @@ class StartScan(BaseModel):
 
 
 class Confirm(BaseModel):
+    confirm: Literal[True]
+
+
+class FeedbackStatusBody(BaseModel):
+    status: Literal["new", "ack", "fixed", "wontfix"]
     confirm: Literal[True]
 
 
@@ -2923,7 +2928,7 @@ def create_app(settings: Settings | None = None,
                                             board=board_symbols)
                                if realtime_ready() else None)
     app.state.paper_live = (PaperLive(papers, realtime_hub, lambda: paper_clock(), paper_cfg, minutes=paper_minutes,
-                                      in_session=in_session)
+                                      in_session=in_session, leader=LeaderLock(db.url))
                             if settings.paper_live and realtime_ready() else None)
 
     # Giải đấu (#86, docs/contests.md): tài khoản giải dùng chung route /api/paper* qua ?account=<mã giải>
@@ -3739,7 +3744,18 @@ def create_app(settings: Settings | None = None,
                 "paper": paper_weekly(db, admin_store.today()),
                 "invite_requests": [request_view(r) for r in auth.invite_requests()] if auth.enabled else [],
                 "invites": {"activated": auth.activated_count(), "cap": settings.invite_cap} if auth.enabled else None,
-                "guest": {"name": guest_plan.name, "days": guest_plan.days, "code_hours": REQUEST_INVITE_HOURS} if guest_plan else None}
+                "guest": {"name": guest_plan.name, "days": guest_plan.days, "code_hours": REQUEST_INVITE_HOURS} if guest_plan else None,
+                "feedback": app.state.feedback.admin_list()}
+
+    @app.post("/api/admin/feedback/{feedback_id}/status")
+    def admin_feedback_status(feedback_id: int, body: FeedbackStatusBody) -> dict[str, Any]:
+        actor = require_admin()
+        try:
+            done = app.state.feedback.set_status(feedback_id, body.status)
+        except LookupError:
+            raise HTTPException(404, "Không có góp ý này.") from None
+        admin_store.add_log(actor, "feedback_status", f"#{feedback_id}", {"status": body.status, "before": done["before"]})
+        return {"id": done["id"], "status": done["status"], "answered_at": done["answered_at"]}
 
     def decide_request(request_id: int, approve: bool, tasks: BackgroundTasks) -> dict[str, Any]:
         actor = require_admin()
