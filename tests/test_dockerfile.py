@@ -27,3 +27,15 @@ def test_scripts_run_by_systemd_units_are_in_image():
             for m in re.findall(r"exec -T api python (scripts/\w+\.py)", unit.read_text(encoding="utf-8"))}
     assert used, "không tìm thấy unit nào chạy script trong container: sửa test"
     assert sorted(used - copied) == [], "thêm script vào lệnh COPY của Dockerfile và dòng !scripts/... của .dockerignore"
+
+
+def test_scripts_docs_tell_to_run_in_api_container_are_in_image():
+    """Tài liệu hướng dẫn `exec -T api python scripts/X.py` (lệnh chạy tay trên VM): X phải được chép vào image,
+    nếu không container báo không thấy file (lỗi paper_verify.py, 09/12/2026)."""
+    dockerfile = (ROOT / "Dockerfile").read_text(encoding="utf-8")
+    copied = {src for line in dockerfile.splitlines() if line.startswith("COPY ")
+              for src in line.split()[1:-1] if src.startswith("scripts/")}
+    used = {m for doc in (ROOT / "docs").glob("*.md")
+            for m in re.findall(r"exec -T api python\s+(scripts/\w+\.py)", doc.read_text(encoding="utf-8"))}
+    assert used, "không thấy tài liệu nào nêu lệnh chạy script trong container: sửa test"
+    assert sorted(used - copied) == [], "thêm script vào lệnh COPY của Dockerfile và dòng !scripts/... của .dockerignore"

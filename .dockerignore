@@ -19,5 +19,6 @@
 !scripts/contest.py
 !scripts/pulse_settle.py
 !scripts/feedback_overdue.py
+!scripts/paper_verify.py
 **/__pycache__
 **/*.pyc
