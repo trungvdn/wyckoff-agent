@@ -924,6 +924,11 @@ Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, c�
 
 Test `tests/test_paper_live.py` (tick giả, nến phút giả, không gọi mạng).
 
+
+### Chốt một người khớp
+
+Mỗi tiến trình api có sổ `LiveMatcher` riêng, nên hai tiến trình cùng bật `WYCKOFF_PAPER_LIVE=1` sẽ khớp một lệnh hai lần. `LeaderLock` (`wyckoff/paper/live.py`) chốt việc này: khóa advisory theo phiên của Postgres (`pg_try_advisory_lock`) trên một kết nối riêng ngoài pool. Chỉ tiến trình giữ khóa chạy vòng khớp; tiến trình khác bỏ sổ lệnh và chờ. Tiến trình giữ khóa chết hoặc mất kết nối thì Postgres nhả khóa, tiến trình khác nhận ở vòng sau (tối đa 5 giây). Mỗi vòng kiểm tra kết nối còn sống nên tiến trình mất khóa không khớp tiếp.
+
 ## Giai đoạn 3
 
 - **Giai đoạn 3:** Redis Streams giữa bộ thu dữ liệu và bộ khớp khi API chạy nhiều tiến trình; dịch vụ WebSocket riêng. Kafka không cần ở quy mô này. Làm cùng #81.
