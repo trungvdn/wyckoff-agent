@@ -9,6 +9,7 @@ import { ApiError, decideInviteRequest, getAdminUser, grantPlan, setAccountLocke
 import { fmtDate, fmtDateTime, fmtInt, fmtDec1, fmtUsd, fmtVnd } from "@/lib/format";
 import type { AccountStatus, AdminContest, AdminData, AdminLogEntry, AdminUser, AdminUserDetail, InviteRequest, SubscriptionStatus, UsageRow } from "@/lib/types";
 import { ContestsCard } from "./ContestsAdmin";
+import { FeedbackCard } from "./FeedbackAdmin";
 
 const SOURCE: Record<string, string> = { manual: "Cộng tay", payment: "Thanh toán", order: "Thanh toán", guest: "Khách mời", contest: "Giải đấu" };
 
@@ -364,12 +365,15 @@ function PaperCard({ m }: { m: AdminData["paper"] }) {
   );
 }
 
+const FEEDBACK_LABEL: Record<string, string> = { new: "Mới", ack: "Đã nhận", fixed: "Đã sửa", wontfix: "Không sửa" };
+
 function logText(e: AdminLogEntry): string {
   if (e.action === "lock") return `khóa ${e.target}`;
   if (e.action === "unlock") return `mở khóa ${e.target}`;
   if (e.action === "invite_approve") return `gửi mã mời tới ${e.target}${e.detail.guest_days ? ` (khách mời ${fmtInt(e.detail.guest_days)} ngày)` : ""}`;
   if (e.action === "invite_reject") return `từ chối yêu cầu mã mời của ${e.target}`;
   const d = e.detail;
+  if (e.action === "feedback_status") return `đổi trạng thái góp ý ${e.target}: ${FEEDBACK_LABEL[String(d.status)] ?? d.status}`;
   if (e.action === "contest_orders") return `xem lệnh giải ${d.contest ?? ""} của ${e.target}`;
   if (e.action === "contest_disqualify") return `loại ${e.target} khỏi giải ${d.contest ?? ""}: ${d.reason ?? ""}`;
   if (e.action === "contest_reinstate") return `bỏ loại ${e.target} ở giải ${d.contest ?? ""}`;
@@ -623,6 +627,7 @@ export function AdminView({ data, self, contests }: { data: AdminData; self: str
       <main id="content" className="flex flex-col gap-4 sm:gap-5">
         <Overview data={data} />
         {data.auth_enabled && <InviteRequestsCard data={data} onChanged={() => startTransition(() => router.refresh())} />}
+        <FeedbackCard data={data.feedback} onChanged={() => startTransition(() => router.refresh())} />
         <UsersCard users={data.users} authEnabled={data.auth_enabled} onOpen={setOpen} />
         <ContestsCard contests={contests} onChanged={() => startTransition(() => router.refresh())} />
         <div className="grid gap-4 sm:gap-5 xl:grid-cols-2">

@@ -13,6 +13,7 @@ Roadmap #42. Trang `/quan-tri` cho admin: xem người dùng, gói, hạn dùng,
 |---|---|
 | Tổng quan | Bốn ô: số tài khoản (đang dùng, chưa xác minh, bị khóa); số người có gói còn hạn (sắp hết hạn trong 3 ngày); doanh thu tháng này so với tháng trước, kèm tiền thử của cổng giả lập; chi phí Agent tháng này và hôm nay (USD) |
 | Yêu cầu mã mời | Yêu cầu chờ duyệt (xin sớm nhất trước) và 10 yêu cầu đã xử lý gần nhất: email, thời điểm xin, trạng thái, ai xử lý. Nút Duyệt, Từ chối (#59, [accounts.md](accounts.md#mã-mời-qua-email)) |
+| Góp ý | Góp ý từ nút Cáo Mầm (#99): chưa phản hồi lên đầu, mỗi góp ý có mã `#id`, loại, điểm, trang, nguồn (tài khoản hay chơi thử), email liên hệ, trạng thái. Lọc Chưa phản hồi hoặc Tất cả gần đây (40 góp ý). Nút Đã nhận, Đã sửa, Không sửa, Mở lại; góp ý `new` quá 24 giờ viền đỏ, nhãn Quá hạn ([feedback.md](feedback.md#trạng-thái-và-hạn-phản-hồi)) |
 | Người dùng | Bảng: tài khoản, trạng thái, ngày đăng ký, lần đăng nhập gần nhất, gói, hạn dùng, đã trả, lượt hỏi Agent hôm nay và tháng này, chi phí LLM 30 ngày. Tìm theo email, lọc theo trạng thái tài khoản hoặc gói. Nút Chi tiết mở hộp chi tiết |
 | Chi tiết người dùng | Gói hiện tại, hạn mức hỏi Agent còn lại, chi phí 30 ngày; bảng kỳ hạn (nguồn Thanh toán hay Cộng tay) và bảng đơn; các thao tác bên dưới |
 | Doanh thu | Theo tháng (12 tháng gần nhất) và theo gói: doanh thu, số đơn, cột "Thử" cho đơn qua cổng giả lập |
@@ -36,6 +37,7 @@ Mỗi thao tác có bước xác nhận trên giao diện và API cần thân JS
 | Xem lệnh giải đấu | Lệnh trong tài khoản giải của một người; chỉ đọc nhưng là dữ liệu riêng nên ghi nhật ký, không cần xác nhận |
 | Loại, bỏ loại khỏi giải | Lý do bắt buộc khi loại; người thắng chọn lại; không làm được sau khi đã cộng gói |
 | Trao thưởng giải | Cộng gói (`source = contest`) cho người thắng chưa nhận, gửi email; giải chuyển sang Đã trao thưởng |
+| Đổi trạng thái góp ý | `new`, `ack`, `fixed`, `wontfix`; lần đầu rời `new` ghi lúc phản hồi; ghi nhật ký (`feedback_status`, mục tiêu `#id`) |
 | Gia hạn | Chọn gói và số ngày (để trống thì dùng số ngày của gói, 1 đến 3.650). Cộng theo cùng quy tắc nối tiếp hạn dùng như `scripts/grant_plan.py` (`BillingStore.grant`), nguồn `manual`, không tạo đơn hay phiếu thu |
 
 Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản (email người xin với yêu cầu mã mời) và chi tiết (trạng thái mới; tên gói, số ngày, từ, đến; số ngày khách mời).
@@ -50,11 +52,12 @@ Nhật ký (`admin_log`) ghi người làm, thao tác, tài khoản (email ngư�
 
 | Phương thức | Đường dẫn | Mô tả |
 |---|---|---|
-| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log`, `invite_requests` (không có mã), `guest` (`name`, `days`, `code_hours`, hoặc `null`), `paper` (`weeks[]`, `opened`, `activated`, `activation_pct`, `conversion` luôn `null`) |
+| GET | `/api/admin` | `today`, `auth_enabled`, `gateway`, `overview`, `users`, `revenue` (`months`, `plans`, `gateways`), `usage` (`days`, `models`, 30 ngày), `plans`, `log`, `invite_requests` (không có mã), `guest` (`name`, `days`, `code_hours`, hoặc `null`), `paper` (`weeks[]`, `opened`, `activated`, `activation_pct`, `conversion` luôn `null`), `feedback` (`items[]`, `waiting`, `overdue`, `sla_hours`) |
 | GET | `/api/admin/users/{login}` | `subscription`, `periods` (mới nhất trước), `orders`, `quota` (như `/api/usage`), `usage` (30 ngày theo ngày); 404 khi không có tài khoản |
 | POST | `/api/admin/users/{login}/lock`, `/unlock` | `{confirm: true}` → `{login, status}`; 422 khi tự khóa mình hoặc khóa admin |
 | POST | `/api/admin/users/{login}/grant` | `{plan_id, days?, confirm: true}` → `{period, subscription}`; 422 khi gói không có |
 | POST | `/api/admin/invite-requests/{id}/approve`, `/reject` | `{confirm: true}` → yêu cầu sau khi xử lý; 404 khi không có, 409 khi đã xử lý |
+| POST | `/api/admin/feedback/{id}/status` | `{status, confirm: true}` → `{id, status, answered_at}`; 422 khi trạng thái lạ hoặc thiếu `confirm`, 404 khi không có góp ý |
 | GET, PUT, POST | `/api/admin/contests*` | Giải đấu (#86): danh sách, bảng phiên cuối, lệnh, loại, trao thưởng, lịch lễ, công bố bảng ([contests.md](contests.md#api)) |
 
 Mọi route trả 403 `admin_required` với người không phải admin.

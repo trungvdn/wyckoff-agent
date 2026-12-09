@@ -94,3 +94,74 @@ def test_choi_thu_gui_duoc_gop_y(tmp_path, db_url):
     saved = c.app.state.feedback.recent()[0]
     assert saved.user_key.startswith("trial:") and saved.contact is None
     assert "chơi thử" in hook.sent[0]
+
+
+# Trạng thái xử lý và hạn phản hồi 24 giờ (beta kín, docs/feedback.md#hạn-phản-hồi) -----------------------------------
+
+def test_migrate_gop_y_cu_giu_du_lieu_va_mac_dinh_la_moi(db):
+    """Bảng cũ (bước 1) chưa có cột trạng thái: mở bằng code mới thì dòng cũ còn nguyên, trạng thái `new`."""
+    from wyckoff.feedback import MIGRATIONS
+    db.migrate("feedback", [m for m in MIGRATIONS if m.version < 2])
+    with db.connect(write=True) as c:
+        c.execute("INSERT INTO feedback (user_key, category, message, created_at) VALUES ('lan', 'bug', 'Lỗi cũ lắm', '2026-12-01T08:00:00')")
+    db._migrated.discard("feedback")
+    got = FeedbackStore(db, lambda: NOW).admin_list()
+    assert [(i["message"], i["status"], i["answered_at"]) for i in got["items"]] == [("Lỗi cũ lắm", "new", None)]
+
+
+def test_doi_trang_thai_ghi_lan_dau_phan_hoi_va_mo_lai_thi_xoa(db):
+    store = FeedbackStore(db, lambda: NOW)
+    item = store.add("lan", "bug", "Bảng giá không tải")
+    done = store.set_status(item.id, "ack")
+    assert done["before"] == "new" and done["answered_at"] == "2026-12-02T09:30:00"
+    later = FeedbackStore(db, lambda: datetime(2026, 12, 3, 8, 0))
+    assert later.set_status(item.id, "fixed")["answered_at"] == "2026-12-02T09:30:00"   # giữ lần phản hồi đầu
+    assert later.set_status(item.id, "new")["answered_at"] is None
+    with pytest.raises(ValueError):
+        store.set_status(item.id, "xong")
+    with pytest.raises(LookupError):
+        store.set_status(999, "ack")
+
+
+def test_qua_han_24_gio_va_chi_bao_mot_lan(db):
+    old = FeedbackStore(db, lambda: datetime(2026, 12, 1, 9, 0)).add("lan", "bug", "Gửi từ hôm qua")
+    answered = FeedbackStore(db, lambda: datetime(2026, 12, 1, 9, 0)).add("lan", "idea", "Đã trả lời rồi")
+    now = FeedbackStore(db, lambda: datetime(2026, 12, 2, 10, 0))
+    fresh = now.add("lan", "question", "Vừa gửi sáng nay")
+    now.set_status(answered.id, "ack")
+    view = now.admin_list()
+    assert (view["waiting"], view["overdue"]) == (2, 1)
+    assert [i["id"] for i in view["items"]] == [fresh.id, old.id, answered.id]       # chưa phản hồi lên đầu
+    assert {i["id"]: i["overdue"] for i in view["items"]} == {old.id: True, answered.id: False, fresh.id: False}
+    assert [i.id for i in now.overdue_unnotified()] == [old.id]
+    now.mark_overdue_notified([old.id])
+    assert now.overdue_unnotified() == []
+    from wyckoff.feedback import overdue_text
+    text = overdue_text([old])
+    assert f"#{old.id}" in text and "Gửi từ hôm qua" not in text and "lan" not in text.split("\n")[1]
+
+
+def test_admin_xem_va_doi_trang_thai_gop_y(tmp_path, db_url):
+    from tests.test_admin import CONFIRM, admin_client
+    c, _ = admin_client(tmp_path, db_url)
+    c.app.state.feedback_notifier = None
+    fid = c.app.state.feedback.add("lan@vidu.vn", "bug", "Không đặt được lệnh", rating=1).id
+    data = c.get("/api/admin").json()["feedback"]
+    assert data["waiting"] == 1 and data["items"][0]["id"] == fid and data["items"][0]["user"] == "lan@vidu.vn"
+    assert c.post(f"/api/admin/feedback/{fid}/status", json={"status": "ack"}).status_code == 422   # thiếu confirm
+    assert c.post(f"/api/admin/feedback/{fid}/status", json={"status": "khac", **CONFIRM}).status_code == 422
+    assert c.post("/api/admin/feedback/999/status", json={"status": "ack", **CONFIRM}).status_code == 404
+    r = c.post(f"/api/admin/feedback/{fid}/status", json={"status": "fixed", **CONFIRM})
+    assert r.status_code == 200 and r.json()["status"] == "fixed" and r.json()["answered_at"]
+    assert c.get("/api/admin").json()["feedback"]["waiting"] == 0
+    log = c.get("/api/admin").json()["log"][0]
+    assert log["action"] == "feedback_status" and log["target"] == f"#{fid}" and log["detail"]["status"] == "fixed"
+
+
+def test_nguoi_dung_thuong_khong_doi_duoc_trang_thai(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@example.com")
+    fid = c.app.state.feedback.add("lan@example.com", "bug", "Lỗi giao diện").id
+    r = c.post(f"/api/admin/feedback/{fid}/status", json={"status": "fixed", "confirm": True})
+    assert r.status_code == 403
+    assert c.app.state.feedback.admin_list()["items"][0]["status"] == "new"

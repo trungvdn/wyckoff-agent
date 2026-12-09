@@ -31,7 +31,7 @@ Trả `{id, created_at}`. Chưa đăng nhập: 401. Phiên chơi thử (#88) g�
 
 ## Lưu trữ
 
-Bảng `feedback` (`wyckoff/feedback.py`, khu migration `feedback`): `id`, `user_key`, `category`, `message`, `rating`, `contact`, `page`, `client` (User-Agent và cỡ cửa sổ), `created_at` (giờ Việt Nam). Chỉ thêm dòng. Nội dung và email là dữ liệu riêng của người gửi, chưa có trang xem: admin đọc bằng `psql` hoặc `FeedbackStore.recent()`.
+Bảng `feedback` (`wyckoff/feedback.py`, khu migration `feedback`): `id`, `user_key`, `category`, `message`, `rating`, `contact`, `page`, `client` (User-Agent và cỡ cửa sổ), `created_at` (giờ Việt Nam), và từ beta kín `status`, `answered_at`, `overdue_notified_at` (bước 2–4). Dòng chỉ được thêm; chỉ ba cột sau được cập nhật. Nội dung và email là dữ liệu riêng của người gửi: admin đọc ở thẻ Góp ý của `/quan-tri` ([admin.md](admin.md)), `psql` hoặc `FeedbackStore.recent()`.
 
 ```sql
 SELECT id, created_at, category, rating, page, left(message, 80) FROM feedback ORDER BY id DESC LIMIT 20;
@@ -41,11 +41,39 @@ SELECT id, created_at, category, rating, page, left(message, 80) FROM feedback O
 
 Đặt `WYCKOFF_FEEDBACK_WEBHOOK_URL` (đọc như khóa: biến môi trường, `/run/wyckoff/secrets` trên VM, hoặc `.env`). Bỏ trống thì chỉ lưu vào database. Chỉ nhận địa chỉ `https`.
 
-- Telegram: `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>` (gửi `{"text": ...}`). Dùng bot và chat riêng của admin.
+- Telegram (kênh nhận góp ý của beta kín, quyết định 09/12/2026): `https://api.telegram.org/bot<token>/sendMessage?chat_id=<chat>` (gửi `{"text": ...}`). Dùng bot và chat riêng của admin.
+- Thiết lập Telegram:
+  1. Tạo bot với `@BotFather` (`/newbot`), lấy token. Tạo nhóm riêng của đội (không phải nhóm người thử), thêm bot vào nhóm và gửi một tin bất kỳ.
+  2. Lấy `chat_id`: mở `https://api.telegram.org/bot<token>/getUpdates`, tìm `"chat":{"id":...}` (nhóm có số âm, ví dụ `-100...`).
+  3. Ghép thành URL ở trên, ghi vào `WYCKOFF_FEEDBACK_WEBHOOK_URL` trong `.env` (máy này) hoặc Key Vault (VM, `wyckoff-feedback-webhook-url` nếu theo cách đặt tên của các khóa khác), rồi khởi động lại container `api`.
+  4. Thử: gửi một góp ý từ nút Cáo Mầm, nhóm nhận tin `[Paper2Pro] Góp ý #id ...`. Hoặc `python scripts/feedback_overdue.py --dry-run` chỉ in, không gửi.
+  - URL chứa token: không dán vào chat, log hay commit. Nên dùng bot khác với bot cảnh báo cho người dùng (`TELEGRAM_BOT_TOKEN`) để đổi, thu hồi riêng.
 - Discord, Slack hay dịch vụ khác nhận webhook: gửi `{"content": ..., "text": ...}`.
 
 Tin báo gồm số góp ý, loại, điểm, trang, nguồn (tài khoản hay chơi thử) và tối đa 600 ký tự nội dung. Không có email, tên đăng nhập hay User-Agent: tra theo số `#id` trong database. Webhook chạy sau khi đã trả phản hồi; lỗi chỉ ghi log (không kèm URL vì URL chứa token), góp ý vẫn được lưu.
 
+## Trạng thái và hạn phản hồi
+
+Dùng cho beta kín ([launch-roadmap.md](launch-roadmap.md) mục 1.3): mọi góp ý có mã theo dõi `#id` và phải có phản hồi trong 24 giờ (`SLA_HOURS`).
+
+| Trạng thái | Nghĩa |
+|---|---|
+| `new` | Chưa ai xem (mặc định) |
+| `ack` | Đã nhận, đang xử lý hoặc đã trả lời |
+| `fixed` | Đã sửa |
+| `wontfix` | Không sửa (kèm trả lời người gửi) |
+
+- Đổi trạng thái ở thẻ Góp ý của `/quan-tri` (`POST /api/admin/feedback/{id}/status`, [admin.md](admin.md#api)), ghi vào nhật ký quản trị. Lần đầu rời `new` ghi `answered_at`, đó là mốc phản hồi; mở lại về `new` thì xóa mốc.
+- Quá hạn: `new` và gửi quá 24 giờ. Thẻ Góp ý hiện số quá hạn, viền đỏ từng góp ý.
+- Báo tự động: `scripts/feedback_overdue.py` gom góp ý quá hạn chưa báo, gửi một tin tới webhook admin (mã, loại, trang; không nội dung, email hay tên đăng nhập), rồi ghi `overdue_notified_at` để mỗi góp ý chỉ báo một lần. `--dry-run` chỉ in. Chưa đặt webhook thì không gửi và không ghi dấu.
+- Lịch trên VM: `deploy/wyckoff-feedback.timer` (mỗi giờ 07:05–22:05 giờ Việt Nam) chạy `deploy/wyckoff-feedback.service` trong container `api`.
+
+  ```bash
+  sudo cp deploy/wyckoff-feedback.service deploy/wyckoff-feedback.timer /etc/systemd/system/
+  sudo systemctl daemon-reload && sudo systemctl enable --now wyckoff-feedback.timer
+  python scripts/feedback_overdue.py --dry-run
+  ```
+
 ## Test
 
-`tests/test_feedback.py`: lưu và kiểm tra đầu vào, tin báo không lộ email, dạng payload theo dịch vụ, gửi khi đã đăng nhập, giới hạn tần suất, chơi thử gửi được. Webhook trong test là bản giả (`app.state.feedback_notifier`).
+`tests/test_feedback.py`: migrate từ bảng cũ, đổi trạng thái, quá hạn và báo một lần, route admin; lưu và kiểm tra đầu vào, tin báo không lộ email, dạng payload theo dịch vụ, gửi khi đã đăng nhập, giới hạn tần suất, chơi thử gửi được. Webhook trong test là bản giả (`app.state.feedback_notifier`).
