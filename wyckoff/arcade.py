@@ -6,11 +6,12 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
   `wyckoff/pulse.py`), dùng để xếp 5 cấp bậc `LEVELS`, Cây Hạt Mầm, Bảng Vàng. Đổi quà không trừ Hạt Mầm (các dòng âm
   `source = 'store'` của bản cũ bị bỏ qua). Người chơi mới nhận `WELCOME_SEEDS` một lần (`ref = 'welcome'`).
 - **Giọt Sương** (tài nguyên quý hiếm để đổi quà): sổ riêng `game_dew` (dương: nhận, âm: đổi quà), chỉ nhận được từ
-  **Thử thách Thực chiến** (`DEW_GAMES`: Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thám Tử Báo Cáo Tài Chính) và do server chấm
+  **Thử thách Thực chiến** (`DEW_GAMES`: Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thám Tử Báo Cáo Tài Chính, Bản Lĩnh Vào Lệnh chấm ở
+  `wyckoff/order_drill.py`) và do server chấm
   lại: mỗi trò +1 tới +3 theo bậc kết quả (`DEW_TIERS`), tối đa một lần có thưởng mỗi trò mỗi ngày và `DEW_DAILY_CAP`
   Giọt Sương mỗi ngày. Tưới cây, nhiệm vụ, Rương Quà, quà khởi nghiệp và các trò luyện tập chỉ cho Hạt Mầm. Người chơi có
   từ trước ngày ra mắt nhận `LEGACY_DEW` Giọt Sương một lần (migration 3).
-- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô) gửi kết quả
+- **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Bản Lĩnh Vào Lệnh) gửi kết quả
   lên `POST /api/games/plays`; server kẹp Hạt Mầm theo trần mỗi ván `PLAY_MAX` và số ván có thưởng mỗi ngày
   `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay ghi lượt chơi ở server
   (`record_play` trong giao dịch của `CycleStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
@@ -38,12 +39,13 @@ from typing import Any, Callable
 
 from wyckoff import pulse
 from wyckoff.db import Database, sql_step
+from wyckoff.order_drill import run_reward as order_reward
 from wyckoff.redflag_answers import solved_count
 
 WELCOME_SEEDS = 50
 LEGACY_DEW = 3              # quà chuyển đổi một lần cho người đã chơi trước khi có Giọt Sương
 DEW_DAILY_CAP = 3           # Giọt Sương nhận tối đa mỗi ngày (giờ Việt Nam)
-DEW_GAMES = ("duel", "cycle", "redflag")
+DEW_GAMES = ("duel", "cycle", "redflag", "order")
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
 DEW_REDFLAG_TIER = {3: 1, 4: 2, 5: 3}                               # số vụ phá trong lượt 5 hồ sơ
@@ -56,10 +58,10 @@ LEVELS = (
     (4, 3000, "Nhà Đầu Tư Bản Lĩnh", "tree"),
     (5, 7000, "Cổ Thụ Thị Trường", "oak"),
 )
-GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal")
+GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal", "order")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
-PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45}
-DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10}
+PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45, "order": 90}
+DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10, "order": 10}
 CHEST_ID = "chest"
 CHEST_SEEDS = 20            # Rương Quà: nhận tất cả nhiệm vụ trong ngày thì mở rương, một lần mỗi ngày
 QUESTS = (
@@ -93,6 +95,7 @@ BOARD_GAMES = (
     ("valuation", "Cân Định Giá", "điểm"),
     ("governor", "Thống Đốc Ngân Hàng", "điểm"),
     ("signal", "Tín Hiệu Vĩ Mô", "điểm"),
+    ("order", "Thử Thách Bản Lĩnh Vào Lệnh", "điểm"),
     ("pulse", "Dự Đoán Phiên Mai", "phiếu đúng"),
 )
 
@@ -318,6 +321,10 @@ class ArcadeStore:
             self._welcome(c, user)
             n = c.execute("SELECT COUNT(*) FROM game_plays WHERE user_key = ? AND game = ? AND seeds > 0 "
                           "AND created >= ? AND created < ?", (user, game, lo, hi)).fetchone()[0]
+            if game == "order":
+                # Bản Lĩnh Vào Lệnh: Hạt Mầm do server chấm lại từ nhật ký lệnh, không tin số trình duyệt gửi
+                reward = order_reward(detail)
+                seeds = reward[0] if reward else 0
             want = max(0, min(int(seeds), PLAY_MAX[game]))
             amount = want if int(n) < DAILY_PLAYS[game] else 0
             fresh = record_play(c, user, game, f"{game}:{ref}", score=score, won=won, seeds=amount,
@@ -342,6 +349,9 @@ class ArcadeStore:
             return DEW_REDFLAG_TIER.get(solved, 0) if solved is not None else 0
         if game == "duel":
             return self._duel_tier(detail)
+        if game == "order":
+            reward = order_reward(detail)
+            return reward[1] if reward else 0
         return 0
 
     def _duel_tier(self, detail: dict[str, Any]) -> int:
