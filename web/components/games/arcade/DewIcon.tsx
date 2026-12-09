@@ -10,10 +10,11 @@ export const SEED_HINT = "Điểm kinh nghiệm: chỉ tăng, không giảm. Ki�
 
 const STROKE = 1.75;
 
-export function SeedIcon({ className }: { className?: string }) {
+/** `inherit`: lấy màu chữ của phần tử cha (ví ở thanh trên cùng, màu theo bộ màu sáng tối) thay cho màu cố định. */
+export function SeedIcon({ className, inherit = false }: { className?: string; inherit?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round"
-      stroke="currentColor" className={cx("shrink-0 overflow-visible", className)} style={{ color: "var(--color-seed)" }}>
+      stroke="currentColor" className={cx("shrink-0 overflow-visible", className)} style={inherit ? undefined : { color: "var(--color-seed)" }}>
       {/* mặt đất */}
       <path d="M4 20.25h16" />
       {/* thân */}
@@ -25,11 +26,11 @@ export function SeedIcon({ className }: { className?: string }) {
   );
 }
 
-export function DewIcon({ className, bright = false }: { className?: string; bright?: boolean }) {
+export function DewIcon({ className, bright = false, inherit = false }: { className?: string; bright?: boolean; inherit?: boolean }) {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" strokeWidth={STROKE} strokeLinecap="round" strokeLinejoin="round"
       stroke="currentColor" className={cx("shrink-0 overflow-visible drop-shadow-[0_0_4px_color-mix(in_srgb,currentColor_55%,transparent)]", className)}
-      style={{ color: bright ? "var(--color-dew-pill)" : "var(--color-dew)" }}>
+      style={inherit ? undefined : { color: bright ? "var(--color-dew-pill)" : "var(--color-dew)" }}>
       {/* giọt nước: tô nền bán trong suốt */}
       <path d="M12 2.75S5.25 9.6 5.25 14.4a6.75 6.75 0 0 0 13.5 0C18.75 9.6 12 2.75 12 2.75Z" fill="currentColor" fillOpacity="0.2" />
       {/* đường cắt kim cương bên trong */}

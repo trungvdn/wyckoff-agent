@@ -420,7 +420,7 @@ function MobileDrawer({ groups, open, onClose, footer, opener }: { groups: NavGr
 const noop = () => () => {};
 
 /** Nút icon của vùng tiện ích: cùng cỡ, cùng trạng thái rê chuột, focus. */
-export const UTILITY_BTN = "group relative grid size-10 flex-none cursor-pointer place-items-center rounded-full border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 aria-expanded:bg-fg/15 aria-expanded:text-fg";
+export const UTILITY_BTN = "group relative grid size-8 flex-none cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 text-fg-2 outline-none transition-colors duration-150 hover:bg-fg/10 hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70 aria-expanded:bg-fg/15 aria-expanded:text-fg";
 
 /** Thanh trên cùng. `search`, `wallet`, `realAccount`, `notifications`, `account`, `cta`: phần tử của vùng tiện ích do
  *  Sidebar dựng (đã tự lo hiện ẩn theo tài khoản; `cta` là nút chính như nút Trade của IBKR). `drawerFooter`: đáy ngăn kéo
@@ -450,13 +450,13 @@ export function TopNav({ groups, search, wallet, realAccount, notifications, acc
         <div className="hidden h-full min-w-0 flex-1 md:flex">
           <PriorityNav groups={groups} />
         </div>
-        {/* Vùng tiện ích: mọi nút cao 36px, cách đều 10px. Nhóm 1: tìm mã, ví Hạt Mầm, mở tài khoản thật; nhóm 2: thông báo,
+        {/* Vùng tiện ích: mọi nút cao 32px (h-8), cách đều 10px. Nhóm 1: tìm mã, ví Hạt Mầm, mở tài khoản thật; nhóm 2: thông báo,
             tài khoản; vạch mảnh ngăn hai nhóm từ 768px */}
         <div className="ml-auto flex shrink-0 items-center gap-2.5 md:ml-0 md:pl-3">
           {search}
           {wallet}
           {realAccount}
-          <span aria-hidden="true" className="hidden h-5 w-px bg-nav-divider md:block" />
+          <span aria-hidden="true" className="mx-1 hidden h-5 w-px bg-nav-divider md:block" />
           {notifications}
           {account}
           {cta}
@@ -466,7 +466,7 @@ export function TopNav({ groups, search, wallet, realAccount, notifications, acc
             onClick={() => setDrawerOn(drawerOpen ? null : pathname)}
             aria-expanded={drawerOpen}
             aria-label="Mở menu"
-            className={cx(UTILITY_BTN, "-mr-1.5 md:hidden")}
+            className={cx(UTILITY_BTN, "-mr-1 md:hidden")}
           >
             <Menu size={20} aria-hidden="true" />
           </button>

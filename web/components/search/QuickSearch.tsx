@@ -70,15 +70,16 @@ export function QuickSearch() {
         aria-keyshortcuts="Control+K Meta+K /"
         aria-label="Tìm mã cổ phiếu"
         className={cx(
-          "group relative flex h-9 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-nav-edge bg-nav-well text-fg-2 outline-none",
-          "transition-colors duration-150 hover:bg-nav-well-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70",
+          // Cao 32px như mọi phần tử vùng tiện ích, nền bán trong suốt hòa vào thanh (10/12/2026)
+          "group relative flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-nav-edge bg-nav-chip text-fg-2 outline-none",
+          "transition-colors duration-150 hover:bg-nav-chip-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70",
           // Màn hẹp: chỉ còn kính lúp trong ô vuông; từ 1440px hiện chữ và phím tắt
-          "w-9 justify-center min-[1440px]:w-52 min-[1440px]:justify-start min-[1440px]:pr-1.5 min-[1440px]:pl-3",
+          "w-8 justify-center min-[1440px]:w-48 min-[1440px]:justify-start min-[1440px]:pr-1.5 min-[1440px]:pl-2.5",
         )}
       >
-        <Search aria-hidden="true" className="size-4 flex-none" />
-        <span className="hidden flex-1 text-left text-[13px] text-muted min-[1440px]:inline">Tìm mã...</span>
-        <kbd className="hidden h-6 items-center rounded-md border border-nav-edge bg-nav-chip px-1.5 font-sans text-[11px] font-medium text-muted min-[1440px]:inline-flex">
+        <Search aria-hidden="true" className="size-3.5 flex-none" />
+        <span className="hidden flex-1 text-left text-xs text-muted min-[1440px]:inline">Tìm mã...</span>
+        <kbd className="hidden items-center rounded border border-nav-edge bg-nav-chip px-1.5 py-0.5 font-sans text-[10px] leading-none font-medium text-muted min-[1440px]:inline-flex">
           {shortcut}
         </kbd>
       </button>
