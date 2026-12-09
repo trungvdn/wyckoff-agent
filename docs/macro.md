@@ -338,6 +338,34 @@ Thẻ "Lãi suất huy động 12 tháng" (`vn_deposit_12m`, 29/11/2026): bình 
 - **Trên trang:** có trong danh mục thẻ thêm được (Tùy chỉnh), chưa nằm trong thẻ mặc định vì chưa có số lịch sử. Có số của vài tháng thì thêm vào `DEFAULTS` ở `wyckoff/macro_view.py` và Tóm tắt kỳ này sẽ tự dùng.
 - Nguồn hiển thị: "Biểu lãi suất ngân hàng".
 
+### Tóm tắt viết trên máy phát triển
+
+VM `eastasia` bị Gemini từ chối (`HTTP 400 "User location is not supported for the API use."`, mỗi ngày trong log `wyckoff-macro.service`), nên Tóm tắt kỳ này trên VM luôn là bản theo mẫu. Máy ở Việt Nam gọi được Gemini, nên bước tốn tiền chạy ở đó và chỉ đẩy kết quả lên VM (từ 10/12/2026). Không mở cổng Postgres, không tạo tài nguyên Azure: dùng ssh đã có của `sync_cache.py`.
+
+Luồng mỗi ngày giao dịch lúc 17:00, sau khi VM chạy `sync_macro.py` lúc 16:40:
+
+1. `scripts/push_macro_summary.py` (máy phát triển) chạy `macro_summary_remote.py export` trên VM qua ssh: payload số liệu từng vùng, kèm cờ `up_to_date` (VM đã có bản LLM đúng model cho số liệu này thì bỏ qua, không gọi Gemini).
+2. Gọi Gemini ngay trên máy này (`WYCKOFF_GEMINI_API_KEY`, `WYCKOFF_GEMINI_MODEL` trong `.env`), dùng `summarize` và `validate_summary` hiện có. Bản theo mẫu (Gemini lỗi, kiểm tra không đạt sau hai lần) không đẩy.
+3. `macro_summary_remote.py import` trên VM dựng lại payload từ database của VM, kiểm tra lại mọi con số rồi mới lưu (`source = llm`, ghi token vào `llm_usage`, người dùng `system`). Bản có con số không có trong số liệu của VM bị từ chối: máy phát triển không được tin, nên tóm tắt luôn khớp số hiển thị.
+
+Logic ở `wyckoff/macro_remote.py`; `tests/test_macro_remote.py` chạy cả hai phía bằng FakeClient và lệnh ssh giả.
+
+**Phía VM.** Đặt `WYCKOFF_MACRO_LLM=remote` ở `.env` của container api rồi `docker compose -f docker-compose.azure.yml up -d`: `sync_macro.py` không gọi LLM nữa (hết 4 lần gọi lỗi mỗi ngày), chỉ viết bản theo mẫu khi số liệu đổi, và không ghi đè bản LLM đã đẩy lên khi số liệu chưa đổi (`same_numbers` so payload bỏ ngày xem). Số liệu đổi sau 17:00 thì trang dùng bản theo mẫu tới 17:00 hôm sau.
+
+**Phía máy phát triển.** Tác vụ Task Scheduler thứ Hai–thứ Sáu 17:00, nhật ký `output\macro_summary.log`, bật chạy bù khi lỡ lịch (chạy PowerShell, sửa đường dẫn `python.exe`, địa chỉ VM nếu khác):
+
+```powershell
+$py = "C:\Users\Admin\AppData\Local\Programs\Python\Python312\python.exe"
+$action = New-ScheduledTaskAction -Execute "cmd.exe" -WorkingDirectory "C:\Backend Engineer\wyckoff_agent" -Argument "/c `"`"$py`" -X utf8 scripts\push_macro_summary.py --host azureuser@20.255.94.27 >> output\macro_summary.log 2>&1`""
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 17:00
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable
+Register-ScheduledTask -TaskName "Wyckoff Macro Summary" -Action $action -Trigger $trigger -Settings $settings
+```
+
+Thử tay: `python scripts/push_macro_summary.py --host azureuser@<ip-VM> --dry-run` (viết và in, không đẩy). Thoát mã 1 khi có vùng không viết được hoặc bị VM từ chối, mã 2 khi không nối được VM.
+
+**Khi máy tắt hoặc Gemini lỗi:** trang vẫn hiện bản theo mẫu của VM, không hỏng; Task Scheduler chạy bù khi máy bật lại. Token đo ngày 09/12/2026 với `gemini-3.6-flash`: mỗi vùng khoảng 2.300 token vào, 2.300–3.500 token ra (gồm token suy nghĩ), tức khoảng 100 nghìn token vào và 125 nghìn token ra mỗi tháng cho 2 vùng × 22 ngày. Giá Gemini chưa kiểm chứng ở `config/llm_prices.yaml` nên `llm_usage` chỉ ghi token; theo giá công khai thông thường của dòng flash thì dưới 0,5 USD mỗi tháng, rẻ hơn Claude (khoảng 1 USD).
+
 ## Các bước
 
 | Bước | Nội dung |

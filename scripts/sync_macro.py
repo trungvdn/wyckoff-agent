@@ -59,6 +59,7 @@ from wyckoff.macro import SERIES, MacroStore, Observation  # noqa: E402
 from wyckoff.macro_calendar import BACK as CALENDAR_BACK  # noqa: E402
 from wyckoff.macro_calendar import FRED_RELEASES  # noqa: E402
 from wyckoff.macro_calendar import ITEMS as CALENDAR_ITEMS  # noqa: E402
+from wyckoff.macro_remote import same_numbers  # noqa: E402
 
 TZ = ZoneInfo("Asia/Ho_Chi_Minh")
 # IMF chạy cả hằng ngày nhưng chỉ lấp kỳ còn trống (FILL_ONLY), đứng trước nguồn Việt Nam để không tạo dòng sửa
@@ -230,7 +231,9 @@ def make_client(model: str):
     token ra, nên `max_tokens` để 3.000.
 
     Có `WYCKOFF_GEMINI_API_KEY` thì dùng Gemini (model `WYCKOFF_GEMINI_MODEL`, mặc định gemini-2.5-flash) cho rẻ;
-    `WYCKOFF_MACRO_LLM=claude` ép dùng Claude (`model` là model Claude của Settings)."""
+    `WYCKOFF_MACRO_LLM=claude` ép dùng Claude (`model` là model Claude của Settings).
+    `WYCKOFF_MACRO_LLM=remote`: VM không gọi LLM (vùng Gemini từ chối), chỉ viết bản theo mẫu; bản LLM do máy phát triển
+    đẩy lên (`scripts/push_macro_summary.py`, docs/macro.md#tóm-tắt-viết-trên-máy-phát-triển)."""
     from wyckoff.agent.llm import GEMINI_DEFAULT_MODEL, AnthropicClient, GeminiClient, LLMError
     gemini_key = env_value("WYCKOFF_GEMINI_API_KEY")
     if gemini_key and env_value("WYCKOFF_MACRO_LLM").lower() != "claude":
@@ -239,6 +242,13 @@ def make_client(model: str):
         return AnthropicClient(model=model, max_tokens=3000, api_key=env_value("ANTHROPIC_API_KEY") or None), ""
     except LLMError as exc:
         return None, str(exc)
+
+
+REMOTE_REASON = "tóm tắt LLM do máy phát triển đẩy lên (WYCKOFF_MACRO_LLM=remote)"
+
+
+def remote_mode() -> bool:
+    return env_value("WYCKOFF_MACRO_LLM").lower() == "remote"
 
 
 def write_summaries(store: MacroStore, today: str, *, dry_run: bool = False) -> int:
@@ -255,6 +265,8 @@ def write_summaries(store: MacroStore, today: str, *, dry_run: bool = False) -> 
         reason = "--dry-run"
     elif settings.no_llm:
         reason = "tắt LLM (WYCKOFF_NO_LLM)"
+    elif remote_mode():
+        reason = REMOTE_REASON
     elif settings.llm_daily_budget_usd > 0 and usage.spent_today() >= settings.llm_daily_budget_usd:
         reason = "đã chạm trần chi phí LLM trong ngày"
     else:
@@ -269,6 +281,10 @@ def write_summaries(store: MacroStore, today: str, *, dry_run: bool = False) -> 
             # bản theo mẫu lưu với hash không có model: có LLM ở lần chạy sau thì viết lại bằng LLM
             want = sm.payload_hash(payload, client.model if client else None)
             last = None if dry_run else store.summary(region, today)
+            if last and reason == REMOTE_REASON and same_numbers(store.summary_payload(region, today), payload):
+                # bản đang có (theo mẫu hay bản LLM đã đẩy lên) viết từ đúng số liệu này: không ghi đè bằng bản theo mẫu
+                print(f"tóm tắt {region}: số liệu không đổi từ {last['day']}, giữ bản cũ ({last['source']})")
+                continue
             if last and last["hash"] == want:
                 print(f"tóm tắt {region}: số liệu không đổi từ {last['day']}, giữ bản cũ")
                 continue
