@@ -22,7 +22,7 @@ function mockWallet(level: number, done: boolean): SeedWallet {
   return {
     balance: total, total, level, title: cur.title, icon: cur.icon, floor: cur.floor,
     next: nxt?.floor ?? null, next_title: nxt?.title ?? null, missing: nxt ? nxt.floor - total : 0, progress_pct: nxt ? 50 : 100,
-    streak: 3, played_today: true, items: {}, welcome: 50, watered_today: done, water_seeds: 10,
+    streak: 3, played_today: true, items: {}, welcome: 50, dew: 2, dew_total: 5, dew_today: 1, dew_cap: 3, watered_today: done, water_seeds: 10,
     levels: LEVELS.map((l) => ({ level: l.level, floor: l.floor, title: l.title, icon: l.icon })),
   };
 }

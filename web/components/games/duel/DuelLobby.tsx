@@ -153,7 +153,7 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
                   : <>Vào trận với {info.name} <ArrowRight className="size-4" aria-hidden /></>}
               </Button>
               <span className="inline-flex items-center gap-1.5 text-sm text-muted">
-                <Sprout className="size-4 text-medal-gold" aria-hidden /><b className="font-mono text-fg tabular-nums">{fmtInt(seeds)}</b> Hạt Mầm
+                <Sprout className="size-4 text-pos" aria-hidden /><b className="font-mono text-fg tabular-nums">{fmtInt(seeds)}</b> Hạt Mầm
               </span>
             </div>
             {error && <p className="m-0 text-sm text-neg" role="alert">{error}</p>}
@@ -166,7 +166,7 @@ export function DuelLobby({ rules, bot, onBot, record, seeds, loading, error, on
             {([["Thắng", SEEDS.win, "text-medal-gold"], ["Hòa", SEEDS.draw, "text-fg"], ["Thua", SEEDS.lose, "text-fg-2"]] as const).map(([k, v, tone]) => (
               <div key={k} className="flex flex-col gap-0.5">
                 <dd className={cx("m-0 font-mono text-xl font-black tabular-nums", tone)}>+{v}</dd>
-                <dt className="flex items-center justify-center gap-1 text-xs text-muted"><Sprout className="size-3 text-medal-gold" aria-hidden />{k}</dt>
+                <dt className="flex items-center justify-center gap-1 text-xs text-muted"><Sprout className="size-3 text-pos" aria-hidden />{k}</dt>
               </div>
             ))}
             <p className="col-span-3 m-0 border-t border-line pt-2 text-xs leading-relaxed text-muted">

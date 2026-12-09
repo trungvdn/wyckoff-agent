@@ -42,7 +42,7 @@ export function PulseHud({ step, picks, questions, streak, seeds, remain, lockAt
 
         <div className="order-3 grid w-full grid-cols-2 gap-x-4 gap-y-2 rounded-lg bg-sunken/70 px-2.5 py-2 sm:order-none sm:flex sm:w-auto sm:items-center sm:gap-6 sm:bg-transparent sm:p-0">
           <Stat icon={<Flame className="size-4" aria-hidden />} tone="bg-neg/15 text-neg" value={`${fmtInt(streak)} ngày`} label="Chuỗi" />
-          <Stat icon={<Sprout className="size-4" aria-hidden />} tone="bg-medal-gold/15 text-medal-gold" value={fmtInt(seeds)} label="Hạt Mầm" mono />
+          <Stat icon={<Sprout className="size-4" aria-hidden />} tone="bg-pos/15 text-pos" value={fmtInt(seeds)} label="Hạt Mầm" mono />
           <div className="col-span-2 flex min-w-0 items-center gap-1.5 border-t border-line/60 pt-2 sm:col-span-1 sm:gap-2 sm:border-0 sm:pt-0" role="timer" aria-label={`Chốt sổ sau ${fmtCountdown(remain)}`}>
             <span className={cx("grid size-7 shrink-0 place-items-center rounded-full sm:size-8", warn ? "bg-neg/15 text-neg" : "bg-pos/15 text-pos")}>
               <Hourglass className="size-4" aria-hidden />

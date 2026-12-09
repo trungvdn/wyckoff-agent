@@ -10,6 +10,7 @@
 // cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
 import { MotionConfig } from "framer-motion";
 import { Gamepad2, Gift, Swords, Trophy, type LucideIcon } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -20,7 +21,7 @@ import { BoardsTab } from "./BoardsTab";
 import { GameSubNav } from "./GameSubNav";
 import { GameShowcase } from "./GameShowcase";
 import { LockedDeck } from "./LockedDeck";
-import { LOBBY_TABS, type LobbyTab } from "./tabs";
+import { LOBBY_TABS, lobbyTabOf, type LobbyTab } from "./tabs";
 import { ProfileCard } from "./ProfileCard";
 import { QuestsCard } from "./QuestsCard";
 import { SeedStore } from "./SeedStore";
@@ -29,6 +30,14 @@ const TAB_ICON: Record<LobbyTab, LucideIcon> = { sanh: Gamepad2, "bang-xep-hang"
 
 export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: LobbyTab; contest: ReactNode }) {
   const [tab, setTab] = useState<LobbyTab>(initialTab);
+  // Link từ thanh trên cùng (ví Hạt Mầm về Sảnh chơi, Giọt Sương tới Đổi quà) đổi `?muc=` khi trang đang mở: theo URL, vì
+  // `initialTab` của server chỉ đúng lúc vào trang (đổi tab bằng nút chỉ ghi URL, không tải lại trang)
+  const urlTab = lobbyTabOf(useSearchParams().get("muc") ?? undefined);
+  const [seenUrlTab, setSeenUrlTab] = useState<LobbyTab>(urlTab);
+  if (urlTab !== seenUrlTab) {
+    setSeenUrlTab(urlTab);
+    setTab(urlTab);
+  }
   const [data, setData] = useState<Lobby | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pulse, setPulse] = useState<PulseSummary | null>(null);
@@ -101,7 +110,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
 
       <div {...pane("doi-qua")}>
         <div className="w-full">
-          {data && wallet ? <SeedStore items={data.store} balance={wallet.balance} onChanged={() => void load()} /> : <Skeleton className="h-[360px] rounded-2xl" />}
+          {data && wallet ? <SeedStore items={data.store} dew={wallet.dew} dewTotal={wallet.dew_total} onChanged={() => void load()} /> : <Skeleton className="h-[360px] rounded-2xl" />}
         </div>
       </div>
     </div>

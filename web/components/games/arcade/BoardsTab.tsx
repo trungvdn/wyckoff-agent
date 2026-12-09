@@ -67,7 +67,7 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
       id: WEEKLY, name: "Bảng Vàng Gieo Hạt tuần này", ...WEEKLY_UI, players: rows.length, error: false,
       rows: rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: null, value: r.seeds })),
       valueHead: "Hạt tuần", fmt: fmtInt, unitWord: "Hạt",
-      note: "Không tính quà khởi nghiệp và Hạt Mầm đã đổi quà.",
+      note: "Không tính quà khởi nghiệp và hạt từ tưới cây.",
     };
     const perGame = games.map<View>((g) => {
       const b = loaded[g.game];

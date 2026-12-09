@@ -125,7 +125,7 @@ export function DuelSummary({ scenario, foeName, outcome, me, foe, seeds, newBes
           <Stat label={`Lợi nhuận ${foeName}`} value={pending ? "?" : fmtPct2(round2(shownFoe))} tone={pending ? "text-muted" : pnlTone(foePct)} />
           <Stat
             label={`Hạt Mầm · tổng ${fmtInt(seeds)}`} value={pending ? "Chờ" : `+${fmtInt(Math.round(shownSeeds))}`} tone={gained ? "text-medal-gold" : "text-muted"}
-            icon={<Sprout className="size-4 text-medal-gold" aria-hidden />}
+            icon={<Sprout className="size-4 text-pos" aria-hidden />}
           />
         </dl>
         {receipt}

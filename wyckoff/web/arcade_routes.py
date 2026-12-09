@@ -1,11 +1,11 @@
 """Route Sảnh Gieo Hạt (#103, `wyckoff/arcade.py`, docs/games.md#sảnh-gieo-hạt).
 
-- `GET /api/games/wallet`: ví Hạt Mầm (số dư, tổng tích lũy, cấp bậc, chuỗi ngày chơi, vật phẩm).
+- `GET /api/games/wallet`: Hạt Mầm (chỉ tăng, `balance` = `total`), Giọt Sương (`dew`, nhận từ Thử thách Thực chiến), cấp bậc, chuỗi ngày chơi, vật phẩm.
 - `GET /api/games/lobby`: ví, nhiệm vụ hôm nay, thành tích từng trò, cửa hàng, Bảng Vàng tuần.
 - `GET /api/games/boards/{trò}`: bảng xếp hạng một trò chơi (top 20, kèm dòng của người xem); danh sách loại bảng ở `game_boards` của lobby.
 - `POST /api/games/plays`: kết quả một ván của trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường).
 - `POST /api/games/quests/{mã}/claim`: nhận thưởng nhiệm vụ đã làm (409 khi chưa làm hoặc đã nhận).
-- `POST /api/games/store/buy`: đổi Hạt Mầm lấy vật phẩm, cần `{confirm: true}`.
+- `POST /api/games/store/buy`: đổi Giọt Sương lấy vật phẩm, cần `{confirm: true}`.
 - `POST /api/games/items/magnifier/use`: dùng một kính lúp đã đổi.
 - `POST /api/games/water`: Tưới Cây Hạt Vàng, +5 Hạt Mầm một lần mỗi ngày (409 khi đã tưới).
 - `POST /api/games/soon/{trò}/remind`: bật / tắt Nhắc tôi cho trò sắp ra mắt (`{on: true|false}`), trả `reminders`.
@@ -79,7 +79,7 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
     @r.post("/api/games/store/buy")
     def arcade_buy(body: BuyBody) -> dict[str, Any]:
         if not body.confirm:
-            raise HTTPException(400, "Cần xác nhận đổi Hạt Mầm.")
+            raise HTTPException(400, "Cần xác nhận đổi Giọt Sương.")
         user = current_user()
         if throttle:
             throttle(f"arcade-buy:{user}", 30, 3600, "Đổi quà quá nhiều lần, thử lại sau.")

@@ -72,7 +72,7 @@ export function PulseResult({ outcome, questions, total, badge, onClose }: {
 
         <dl className="m-0 mt-3 grid w-full max-w-lg grid-cols-3 gap-2">
           <Stat label="Đoán đúng" value={`${fmtInt(Math.round(shownCorrect))}/3`} />
-          <Stat label="Hạt Mầm nhận" value={`+${fmtInt(Math.round(shownSeeds))}`} icon={<Sprout className="size-4 text-medal-gold" aria-hidden />}
+          <Stat label="Hạt Mầm nhận" value={`+${fmtInt(Math.round(shownSeeds))}`} icon={<Sprout className="size-4 text-pos" aria-hidden />}
             tone={outcome.seeds ? "text-medal-gold" : undefined} />
           <Stat label="Tổng Hạt Mầm" value={fmtInt(total)} />
         </dl>

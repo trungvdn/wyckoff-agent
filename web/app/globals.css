@@ -299,6 +299,18 @@
   --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, dải Bản tin khẩn, Combo Streak, chuỗi truyền dẫn */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
+  --color-dew: #22D3EE;           /* Giọt Sương (tài nguyên đổi quà, quý hiếm): icon pha lê, số, viền sáng */
+  --color-dew-deep: #0891B2;      /* Giọt Sương: đáy gradient pha lê, nền nút đổi quà */
+  --color-dew-soft: rgb(34 211 238 / 0.14);  /* Giọt Sương: nền nhạt của chip thưởng, ô ví */
+  --color-dew-rim: #FDE68A;       /* Giọt Sương: mép viền vàng nhạt của khung sang trọng quanh cyan */
+  --color-on-dew: #04121C;        /* chữ trên nền --color-dew-deep / --color-dew */
+  --color-seed: #2DD4BF;          /* Hạt Mầm: nét icon ở ô tiền tệ trên thanh trên cùng (xanh ngọc, cùng màu --color-pos bản tối), cùng giá trị ở mọi bộ màu */
+  --color-dew-pill: #22D3EE;      /* Giọt Sương: nét icon ở ô tiền tệ (cyan sáng trên nền tối), cùng giá trị ở mọi bộ màu */
+  --color-pill-bg: #0B2524;       /* nền tối chung của hai ô tiền tệ, cùng giá trị ở mọi bộ màu */
+  --color-pill-fg: #FFFFFF;       /* số trong ô tiền tệ */
+  --color-seed-pill-rim: rgb(16 185 129 / 0.25);  /* viền mảnh ô Hạt Mầm */
+  --color-dew-pill-rim: rgb(34 211 238 / 0.45);   /* viền mảnh ô Giọt Sương (quý hiếm hơn) */
+  --color-dew-pill-glow: rgb(34 211 238 / 0.15);  /* ánh tỏa nhẹ quanh ô Giọt Sương */
   --color-game-paper: #1D1B16;    /* nền giấy của Hồ sơ mật (Thám Tử Báo Cáo Tài Chính) */
   --color-game-spotlight: rgb(245 192 74 / 0.26); /* đèn chiếu dòng số liệu khi rê vào phương án nghi vấn */
   --color-game-solved: #10B981;   /* Thám Tử BCTC: con dấu Phá án thành công, dòng bằng chứng */
@@ -399,6 +411,13 @@
     0% { transform: translateX(-120%); }
     60%, 100% { transform: translateX(320%); }
   }
+  /* Giọt Sương (DewIcon, khung ví): vệt sáng lấp lánh lướt chéo qua khung, nhịp chậm để không rối mắt */
+  --animate-dew-glint: dew-glint 3.6s ease-in-out infinite;
+  @keyframes dew-glint {
+    0%, 55% { transform: translateX(-140%) skewX(-18deg); opacity: 0; }
+    65% { opacity: 1; }
+    100% { transform: translateX(340%) skewX(-18deg); opacity: 0; }
+  }
   /* Cây Hạt Mầm (GoldenTree/TreeStage): đom đóm bay lơ lửng (--fx, --fy là độ trôi), tia sáng thở, ụ đất lơ lửng, tán cây đung
      đưa quanh gốc, giọt sương nhấp nháy, vòng ánh sáng của cây cấp cao thở */
   --animate-tree-firefly: tree-firefly 7s ease-in-out infinite;
@@ -469,6 +488,14 @@
 }
 
 /* Dock menu trái thu gọn (lib/dock.ts): `<html data-dock="collapsed">`, dùng kèm `xl:` vì chỉ cột trái từ 1280px có dock */
+/* Khung Giọt Sương: nền tầng 2, viền gradient cyan sang vàng nhạt (sang hơn `game-card`), quầng sáng cyan quanh khung */
+@utility dew-frame {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-game-elev-2), var(--color-game-elev-2)) padding-box,
+    linear-gradient(135deg, var(--color-dew), var(--color-dew-rim) 55%, var(--color-dew)) border-box;
+  box-shadow: 0 0 18px -6px var(--color-dew), 0 6px 14px -8px var(--color-game-shadow);
+}
 /* Bề mặt Game Hub (#103): nền tầng 1, viền gradient sáng ở mép trên tối dần xuống dưới, bóng đổ sâu. `game-card-hi`
    là tầng 2 (thẻ đang rê, ô HUD). Màu viền theo trò thì đặt thêm border-color hoặc ring ở component. */
 @utility game-card {
@@ -574,6 +601,11 @@
     --color-game-signal: #C2410C;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
+    --color-dew: #0891B2;
+    --color-dew-deep: #0E7490;
+    --color-dew-soft: rgb(8 145 178 / 0.12);
+    --color-dew-rim: #B45309;
+    --color-on-dew: #FFFFFF;
     --color-game-paper: #FBF7EC;
     --color-game-spotlight: rgb(168 111 6 / 0.18);
     --color-game-solved: #047857;

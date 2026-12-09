@@ -275,7 +275,9 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     const gain = counted ? SEEDS[outcome] : 0;
     setReceipt(counted ? "pending" : null);
     if (counted) {
-      void reportPlay({ game: "duel", ref: newPlayRef(), score: mePct, won: outcome === "win", seeds: gain, detail: { outcome } })
+      // Đấu với bot: gửi kịch bản, bot, nhật ký lệnh để server chấm lại và cấp Giọt Sương theo bot thắng được
+      const detail = foe.kind === "friend" ? { outcome } : { outcome, scenarioId: scenario.id, bot: foe.kind, orders: ordersOf(settled.fills) };
+      void reportPlay({ game: "duel", ref: newPlayRef(), score: mePct, won: outcome === "win", seeds: gain, detail })
         .then((r) => setReceipt(r ?? "error"));
     }
     // Một lần khi hết nến (finishedRef chặn chạy lại): chốt kết quả rồi chuyển sang màn Hết giờ
@@ -416,7 +418,7 @@ export function DuelGame({ roomCode = null, leagueCode = null }: {
     return (
       <DuelSummary
         scenario={scenario} foeName={foe.name} outcome={finish.outcome} me={me} foe={them} seeds={wallet?.balance ?? 0} newBest={finish.newBest}
-        receipt={<SeedReceipt receipt={receipt} className="mt-2" />}
+        receipt={<SeedReceipt receipt={receipt} challenge className="mt-2" />}
         counted={finish.counted} replay={replay} chart={chart}
         challenge={playing ? (
           <RoomResult room={room} submit={submit} onRetry={() => sendRoom(playing, ordersOf(book.fills))} onRoom={toRoom} />

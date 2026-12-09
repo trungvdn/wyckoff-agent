@@ -1,9 +1,15 @@
 """Sảnh Gieo Hạt (Paper2Pro Arcade, #103, docs/games.md#sảnh-gieo-hạt).
 
-Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm dòng `game_seeds` (bảng của `wyckoff/pulse.py`):
+Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
 
-- **Số dư** = tổng mọi dòng (thưởng dương, đổi quà âm). **Tổng tích lũy** = tổng các dòng dương, dùng để xếp 5 cấp bậc
-  `LEVELS`. Người chơi mới nhận `WELCOME_SEEDS` một lần (`ref = 'welcome'`).
+- **Hạt Mầm** (kinh nghiệm, chỉ tăng không giảm): tổng các dòng dương của sổ chỉ thêm dòng `game_seeds` (bảng của
+  `wyckoff/pulse.py`), dùng để xếp 5 cấp bậc `LEVELS`, Cây Hạt Mầm, Bảng Vàng. Đổi quà không trừ Hạt Mầm (các dòng âm
+  `source = 'store'` của bản cũ bị bỏ qua). Người chơi mới nhận `WELCOME_SEEDS` một lần (`ref = 'welcome'`).
+- **Giọt Sương** (tài nguyên quý hiếm để đổi quà): sổ riêng `game_dew` (dương: nhận, âm: đổi quà), chỉ nhận được từ
+  **Thử thách Thực chiến** (`DEW_GAMES`: Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thám Tử Báo Cáo Tài Chính) và do server chấm
+  lại: mỗi trò +1 tới +3 theo bậc kết quả (`DEW_TIERS`), tối đa một lần có thưởng mỗi trò mỗi ngày và `DEW_DAILY_CAP`
+  Giọt Sương mỗi ngày. Tưới cây, nhiệm vụ, Rương Quà, quà khởi nghiệp và các trò luyện tập chỉ cho Hạt Mầm. Người chơi có
+  từ trước ngày ra mắt nhận `LEGACY_DEW` Giọt Sương một lần (migration 3).
 - **Lượt chơi** (`game_plays`): mỗi ván của các trò chạy ở trình duyệt (Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô) gửi kết quả
   lên `POST /api/games/plays`; server kẹp Hạt Mầm theo trần mỗi ván `PLAY_MAX` và số ván có thưởng mỗi ngày
   `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay ghi lượt chơi ở server
@@ -12,7 +18,7 @@ Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm 
 - **Rương Quà** (`CHEST_SEEDS`, mã `chest` trong `game_quest_claims`): nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm một lần mỗi ngày (`chest` trong `/api/games/lobby`).
 - **Nhiệm vụ hôm nay** (`QUESTS`, bảng `game_quest_claims`): server tự xét đã làm chưa từ `pulse_votes`, `game_plays`
   trong ngày (giờ Việt Nam); nhận thưởng một lần mỗi ngày.
-- **Cửa hàng** (`STORE`, bảng `game_items`): đổi Hạt Mầm lấy vật phẩm chỉ có tác dụng trong trò chơi (kính lúp, huy hiệu
+- **Cửa hàng** (`STORE`, bảng `game_items`): đổi Giọt Sương lấy vật phẩm chỉ có tác dụng trong trò chơi (kính lúp, huy hiệu
   ở bảng giải nhóm). Không đổi ra gói, tiền hay quyền gì khác (docs/journey.md). Món `soon` chưa đổi được.
 - **Chuỗi ngày chơi**: số ngày liên tiếp tới hôm nay (hoặc hôm qua nếu hôm nay chưa chơi) có lượt chơi hay phiếu dự đoán.
 - **Tưới Cây Hạt Vàng** (`WATER_SEEDS`): mỗi ngày (giờ Việt Nam) tưới một lần được `WATER_SEEDS` Hạt Mầm, dòng sổ
@@ -32,8 +38,15 @@ from typing import Any, Callable
 
 from wyckoff import pulse
 from wyckoff.db import Database, sql_step
+from wyckoff.redflag_answers import solved_count
 
 WELCOME_SEEDS = 50
+LEGACY_DEW = 3              # quà chuyển đổi một lần cho người đã chơi trước khi có Giọt Sương
+DEW_DAILY_CAP = 3           # Giọt Sương nhận tối đa mỗi ngày (giờ Việt Nam)
+DEW_GAMES = ("duel", "cycle", "redflag")
+DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
+DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
+DEW_REDFLAG_TIER = {3: 1, 4: 2, 5: 3}                               # số vụ phá trong lượt 5 hồ sơ
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
     # (cấp, ngưỡng tổng tích lũy, tên, biểu tượng)
@@ -56,11 +69,11 @@ QUESTS = (
     ("redflag", "Phá 1 vụ án Thám Tử Báo Cáo Tài Chính", 15, "redflag", "/tro-choi/tham-tu-bctc"),
 )
 STORE = (
-    # (mã, tên, mô tả, giá, số lượng mỗi lần đổi, chỉ một lần, sắp có)
-    ("magnifier", "Gói 5 Kính Lúp Thám Tử", "Dùng kính lúp ở Thám Tử Báo Cáo Tài Chính mà không bị trừ điểm vụ án.", 15, 5, False, False),
-    ("vip_ticket", "Vé Tạo Giải Đấu VIP", "Giải nhóm tối đa 100 người.", 50, 1, False, True),
-    ("founder_badge", "Huy Hiệu \"Nhà Tạo Lập\"", "Gắn cạnh biệt danh trên bảng xếp hạng giải nhóm.", 120, 1, True, False),
-    ("case_study", "Bộ Case Study Wyckoff Chuyên Sâu", "Các ca phân tích Wyckoff trên biểu đồ thật.", 200, 1, True, True),
+    # (mã, tên, mô tả, giá bằng Giọt Sương, số lượng mỗi lần đổi, chỉ một lần, sắp có)
+    ("magnifier", "Gói 5 Kính Lúp Thám Tử", "Dùng kính lúp ở Thám Tử Báo Cáo Tài Chính mà không bị trừ điểm vụ án.", 2, 5, False, False),
+    ("vip_ticket", "Vé Tạo Giải Đấu VIP", "Giải nhóm tối đa 100 người.", 5, 1, False, True),
+    ("founder_badge", "Huy Hiệu \"Nhà Tạo Lập\"", "Gắn cạnh biệt danh trên bảng xếp hạng giải nhóm.", 10, 1, True, False),
+    ("case_study", "Bộ Case Study Wyckoff Chuyên Sâu", "Các ca phân tích Wyckoff trên biểu đồ thật.", 15, 1, True, True),
 )
 STORE_BY_ID = {s[0]: s for s in STORE}
 SOON_GAMES = {
@@ -119,6 +132,21 @@ MIGRATIONS = [
                  created TEXT NOT NULL,
                  notified_at TEXT,
                  PRIMARY KEY (user_key, game))"""),
+    sql_step(3, "sổ Giọt Sương (đổi quà) và quà chuyển đổi cho người chơi cũ",
+             """CREATE TABLE IF NOT EXISTS game_dew (
+                 id BIGINT GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+                 user_key TEXT NOT NULL,
+                 source TEXT NOT NULL,
+                 ref TEXT NOT NULL,
+                 amount INTEGER NOT NULL,
+                 created TEXT NOT NULL,
+                 UNIQUE (user_key, ref))""",
+             "CREATE INDEX IF NOT EXISTS game_dew_user ON game_dew (user_key, created)",
+             f"""INSERT INTO game_dew (user_key, source, ref, amount, created)
+                 SELECT DISTINCT user_key, 'legacy', 'legacy', {LEGACY_DEW},
+                        to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD"T"HH24:MI:SS')
+                 FROM game_seeds WHERE source <> 'welcome' AND amount > 0
+                 ON CONFLICT (user_key, ref) DO NOTHING"""),
 ]
 
 
@@ -170,12 +198,38 @@ def record_play(c: Any, user: str, game: str, ref: str, *, score: float | None, 
     return r is not None
 
 
+def grant_dew(c: Any, user: str, game: str, ref: str, tier: int, *, now: datetime) -> tuple[int, str | None]:
+    """Cấp `tier` Giọt Sương cho thử thách `game` trong giao dịch đang mở (Vòng Quay gọi từ `CycleStore`).
+    Trả (số nhận, lý do không nhận hoặc nhận ít). Mỗi trò một lần có thưởng mỗi ngày, tổng `DEW_DAILY_CAP` mỗi ngày;
+    `ref` đã ghi thì không cộng lại. Gọi sau `c.lock(f"arcade:{user}")` hoặc trong giao dịch đã khóa theo người dùng."""
+    if game not in DEW_GAMES or tier <= 0:
+        return 0, None
+    lo, hi = _day_range(now.date())
+    key = f"dew:{ref}"
+    if c.execute("SELECT 1 FROM game_dew WHERE user_key = ? AND ref = ?", (user, key)).fetchone() is not None:
+        return 0, "duplicate"
+    rows = c.execute("SELECT source, amount FROM game_dew WHERE user_key = ? AND amount > 0 AND source <> 'legacy' "
+                     "AND created >= ? AND created < ?", (user, lo, hi)).fetchall()
+    if any(r[0] == game for r in rows):
+        return 0, "game_done"
+    left = DEW_DAILY_CAP - sum(int(r[1]) for r in rows)
+    amount = min(tier, left)
+    if amount <= 0:
+        return 0, "day_cap"
+    c.execute("INSERT INTO game_dew (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?) "
+              "ON CONFLICT (user_key, ref) DO NOTHING", (user, game, key, amount, now.isoformat(timespec="seconds")))
+    return amount, ("day_cap" if amount < tier else None)
+
+
 class ArcadeStore:
     def __init__(self, db: Database, now: Callable[[], datetime], *,
-                 names: Callable[[list[str]], dict[str, str]] | None = None) -> None:
+                 names: Callable[[list[str]], dict[str, str]] | None = None,
+                 duel_bank: Any = None, duel_rules: Callable[[], Any] | None = None) -> None:
         self.db = db
         self.now = now
         self.names = names or (lambda users: {})
+        self.duel_bank = duel_bank          # DuelBank, để chấm lại trận Đấu Trường khi cấp Giọt Sương
+        self.duel_rules = duel_rules        # () -> DuelRules
 
     def _conn(self) -> Any:
         ensure(self.db)
@@ -192,9 +246,24 @@ class ArcadeStore:
 
     @staticmethod
     def _balance(c: Any, user: str) -> tuple[int, int]:
-        r = c.execute("SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) "
+        """(Hạt Mầm, tổng tích lũy): bằng nhau vì Hạt Mầm chỉ tăng, dòng âm của bản cũ (đổi quà) không tính."""
+        r = c.execute("SELECT COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) "
                       "FROM game_seeds WHERE user_key = ?", (user,)).fetchone()
+        total = int(r[0])
+        return total, total
+
+    @staticmethod
+    def _dew(c: Any, user: str) -> tuple[int, int]:
+        """(Giọt Sương khả dụng, tổng đã nhận)."""
+        r = c.execute("SELECT COALESCE(SUM(amount), 0), COALESCE(SUM(CASE WHEN amount > 0 THEN amount ELSE 0 END), 0) "
+                      "FROM game_dew WHERE user_key = ?", (user,)).fetchone()
         return int(r[0]), int(r[1])
+
+    def _dew_today(self, c: Any, user: str) -> int:
+        lo, hi = _day_range(self.now().date())
+        r = c.execute("SELECT COALESCE(SUM(amount), 0) FROM game_dew WHERE user_key = ? AND amount > 0 AND source <> 'legacy' "
+                      "AND created >= ? AND created < ?", (user, lo, hi)).fetchone()
+        return int(r[0])
 
     def _activity_days(self, c: Any, users: list[str], since: date) -> dict[str, set[date]]:
         out: dict[str, set[date]] = {u: set() for u in users}
@@ -214,16 +283,19 @@ class ArcadeStore:
         return {r[0]: int(r[1]) for r in rows}
 
     def wallet(self, user: str) -> dict[str, Any]:
-        """Số dư, tổng tích lũy, cấp bậc, chuỗi ngày chơi, vật phẩm. Lần đầu gọi thì tặng quà khởi nghiệp."""
+        """Hạt Mầm (`balance` = `total`, chỉ tăng), Giọt Sương, cấp bậc, chuỗi ngày chơi, vật phẩm. Lần đầu gọi thì tặng quà khởi nghiệp."""
         today = self.now().date()
         with self._conn() as c:
             self._welcome(c, user)
             balance, total = self._balance(c, user)
+            dew, dew_total = self._dew(c, user)
+            dew_today = self._dew_today(c, user)
             days = self._activity_days(c, [user], today - timedelta(days=400))[user]
             items = self._inventory(c, user)
             watered = c.execute("SELECT 1 FROM game_seeds WHERE user_key = ? AND ref = ?",
                                 (user, f"water:{today.isoformat()}")).fetchone() is not None
         return {"balance": balance, "total": total, **level_of(total), "streak": streak_of(days, today),
+                "dew": dew, "dew_total": dew_total, "dew_today": dew_today, "dew_cap": DEW_DAILY_CAP,
                 "played_today": today in days, "items": items, "welcome": WELCOME_SEEDS,
                 "watered_today": watered, "water_seeds": WATER_SEEDS,
                 "levels": [{"level": lv[0], "floor": lv[1], "title": lv[2], "icon": lv[3]} for lv in LEVELS]}
@@ -255,8 +327,42 @@ class ArcadeStore:
                           "ON CONFLICT (user_key, ref) DO NOTHING", (user, game, f"play:{game}:{ref}", amount, now))
                 granted = amount
             capped = fresh and want > 0 and amount == 0
+            dew, dew_note = 0, None
+            if fresh and game in DEW_GAMES and not detail.get("practice"):
+                tier = self._dew_tier(game, detail)
+                dew, dew_note = grant_dew(c, user, game, f"{game}:{ref}", tier, now=self.now())
+                dew_note = dew_note or ("not_met" if tier == 0 else None)
         return {"seeds": granted, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
-                "wallet": self.wallet(user)}
+                "dew": dew, "dew_note": dew_note, "wallet": self.wallet(user)}
+
+    def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
+        """Bậc Giọt Sương (0 tới 3) do server chấm lại từ chi tiết ván, không tin điểm trình duyệt tự báo."""
+        if game == "redflag":
+            solved = solved_count(detail)
+            return DEW_REDFLAG_TIER.get(solved, 0) if solved is not None else 0
+        if game == "duel":
+            return self._duel_tier(detail)
+        return 0
+
+    def _duel_tier(self, detail: dict[str, Any]) -> int:
+        """Thắng bot `bot` ở kịch bản `scenarioId` với nhật ký lệnh `orders` (chấm lại bằng `score_orders`): bậc theo bot."""
+        from wyckoff.duel import OrderError, bot_seed, outcome_of, run_bot, score_orders
+        bot, sid, orders = detail.get("bot"), detail.get("scenarioId"), detail.get("orders")
+        if self.duel_bank is None or self.duel_rules is None or bot not in DEW_BOT_TIER:
+            return 0
+        if not isinstance(sid, str) or not isinstance(orders, list):
+            return 0
+        scenario = self.duel_bank.find(sid[:64])
+        if scenario is None:
+            return 0
+        rules = self.duel_rules()
+        try:
+            me = score_orders(scenario["bars"], rules, orders)
+        except OrderError:
+            return 0
+        foe = run_bot(bot, scenario["bars"], rules, bot_seed(scenario["id"], bot))
+        foe_pct = (foe["finalNavVnd"] / rules.capital_vnd - 1) * 100
+        return DEW_BOT_TIER[bot] if outcome_of(me["roiPct"], foe_pct) == "win" else 0
 
     def stats(self, c: Any, user: str) -> dict[str, dict[str, Any]]:
         rows = c.execute("SELECT game, COUNT(*), MAX(score), SUM(won), SUM(seeds) FROM game_plays WHERE user_key = ? "
@@ -353,10 +459,10 @@ class ArcadeStore:
             self._welcome(c, user)
             if s[5] and self._inventory(c, user).get(item, 0) > 0:
                 raise ArcadeConflict("Bạn đã có món này.")
-            balance, _ = self._balance(c, user)
-            if balance < s[3]:
-                raise ArcadeConflict(f"Chưa đủ Hạt Mầm: cần {s[3]}, đang có {balance}.")
-            c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, 'store', ?, ?, ?)",
+            dew, _ = self._dew(c, user)
+            if dew < s[3]:
+                raise ArcadeConflict(f"Chưa đủ Giọt Sương: cần {s[3]}, đang có {dew}.")
+            c.execute("INSERT INTO game_dew (user_key, source, ref, amount, created) VALUES (?, 'store', ?, ?, ?)",
                       (user, f"store:{ref}", -s[3], now))
             c.execute("INSERT INTO game_items (user_key, item, qty, ref, created) VALUES (?, ?, ?, ?, ?)",
                       (user, item, s[4], f"buy:{ref}", now))

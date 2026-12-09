@@ -144,7 +144,7 @@ function WalletStat({ score }: { score: number }) {
   }, [score]);
   return (
     <div className="relative flex h-9 items-center justify-center gap-2 rounded-lg border border-medal-gold/30 bg-medal-gold/8 px-2.5" title="Hạt Mầm của lượt này và số dư ví chung">
-      <Sprout className="size-4 shrink-0 text-medal-gold" aria-hidden />
+      <Sprout className="size-4 shrink-0 text-pos" aria-hidden />
       <div className="leading-none">
         <p key={score} className={cx("m-0 font-mono text-[15px] font-bold tabular-nums text-fg", score > 0 && "animate-game-bump")}>{fmtInt(score)}</p>
         <p className="m-0 mt-0.5 hidden items-center gap-1 text-[11px] whitespace-nowrap text-muted sm:flex">

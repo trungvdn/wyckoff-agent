@@ -11,6 +11,8 @@ export type SeedWallet = {
   balance: number; total: number; level: number; title: string; icon: LevelIcon; floor: number;
   next: number | null; next_title: string | null; missing: number; progress_pct: number;
   streak: number; played_today: boolean; items: Record<string, number>; welcome: number;
+  /** Giọt Sương: khả dụng (để đổi quà), tổng đã nhận, nhận hôm nay, trần mỗi ngày. Chỉ nhận từ Thử thách Thực chiến. */
+  dew: number; dew_total: number; dew_today: number; dew_cap: number;
   /** Tưới Cây Hạt Mầm: hôm nay đã tưới chưa, số Hạt Mầm mỗi lần tưới (một lần mỗi ngày) */
   watered_today: boolean; water_seeds: number;
   levels: { level: number; floor: number; title: string; icon: LevelIcon }[];
@@ -36,7 +38,9 @@ export type ArcadeLobby = {
   reminders: string[];
 };
 
-export type PlayResult = { seeds: number; capped: boolean; duplicate: boolean; daily_plays: number; wallet: SeedWallet };
+/** Lý do ván Thử thách không có (đủ) Giọt Sương: chưa đạt bậc, trò này hôm nay đã nhận, đủ trần ngày, gửi trùng */
+export type DewNote = "not_met" | "game_done" | "day_cap" | "duplicate";
+export type PlayResult = { seeds: number; dew: number; dew_note: DewNote | null; capped: boolean; duplicate: boolean; daily_plays: number; wallet: SeedWallet };
 
 // ---------------------------------------------------------------- kho ví dùng chung
 

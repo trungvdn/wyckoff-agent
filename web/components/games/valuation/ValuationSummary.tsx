@@ -70,7 +70,7 @@ export function ValuationSummary({ results, score, bonus, practice, best, newRec
 
         <dl className="m-0 mt-3 grid w-full max-w-lg grid-cols-3 gap-2">
           <Stat label="Đoán đúng" value={`${fmtInt(Math.round(shownCorrect))}/${ROUNDS} đúng`} />
-          <Stat label="Hạt Mầm kiếm được" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-medal-gold" aria-hidden />} />
+          <Stat label="Hạt Mầm kiếm được" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-pos" aria-hidden />} />
           <Stat label={newRecord ? "Kỷ lục mới" : "Kỷ lục"} value={fmtInt(best)} tone={newRecord ? "text-medal-gold" : undefined} />
         </dl>
         <p className="m-0 text-[13px] text-fg-2" aria-label="Cách tính Hạt Mầm">

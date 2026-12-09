@@ -100,9 +100,12 @@ export function GoldenTree({ wallet, demo }: { wallet: SeedWallet; demo?: WaterD
           </motion.button>
         )}
       </div>
-      <p role="status" className={cx("m-0 min-h-4 text-center text-[11px] leading-tight", error ? "text-neg" : "text-muted")}>
-        {error ?? (done ? "" : "Mỗi ngày tưới một lần.")}
-      </p>
+      {/* Đã tưới và không lỗi thì bỏ dòng ghi chú để thẻ không chừa khoảng trống ở đáy; sân khấu cây (flex-1) hấp thụ chênh lệch chiều cao */}
+      {(error || !done) && (
+        <p role="status" className={cx("m-0 text-center text-[11px] leading-tight", error ? "text-neg" : "text-muted")}>
+          {error ?? "Mỗi ngày tưới một lần."}
+        </p>
+      )}
     </div>
   );
 }

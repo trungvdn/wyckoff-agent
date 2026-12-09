@@ -86,7 +86,7 @@ export function PulseLobby({ data, remain, onStart }: { data: PulseView; remain:
             <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
               {data.rewards.map((r) => (
                 <li key={r.correct} className={cx("flex flex-col gap-1 rounded-lg border px-2.5 py-2", r.correct === 3 ? "border-medal-gold/50 bg-medal-gold/10" : "border-line bg-raised")}>
-                  <Sprout className="size-4 text-medal-gold" aria-hidden />
+                  <Sprout className="size-4 text-pos" aria-hidden />
                   <span className="font-mono text-base font-bold text-fg tabular-nums">+{fmtInt(r.seeds)}</span>
                   <span className="text-xs text-muted">Đúng {r.correct}/3{r.correct === 3 ? " · Jackpot" : ""}</span>
                 </li>

@@ -410,6 +410,11 @@ class CycleStore:
                 c.execute("UPDATE cycle_runs SET finished = ?, final_nav = ?, return_pct = ?, max_dd_pct = ?, title = ?, "
                           "seeds = ? WHERE id = ?", (now, v["nav"], v["return_pct"], v["max_dd_pct"], t[0], seeds, run_id))
                 run.update(finished=now, title=t[0], seeds=seeds)
+                c.lock(f"arcade:{user}")
+                dew, dew_note = arcade.grant_dew(c, user, "cycle", f"cycle:{run_id}", arcade.DEW_CYCLE_TIER.get(t[0], 0),
+                                                 now=self.now())
         out = self.view(run)
+        out["dew"] = dew if run["finished"] else 0
+        out["dew_note"] = dew_note if run["finished"] else None
         out["seeds_total"] = self.seeds(user)
         return out
