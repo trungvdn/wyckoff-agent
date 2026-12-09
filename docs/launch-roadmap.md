@@ -182,9 +182,9 @@ Mời 200–300 người theo ba nhóm: người mới học đầu tư (nhóm m
 | ☐ | Kịch bản kiểm thử theo hành trình chính: đăng ký → bài học đầu → đặt lệnh giả lập → xem kết quả khớp sau phiên → nhận cảnh báo | Must-have | Mỗi người thử đi hết ít nhất một lần ([beta-test-script.md](beta-test-script.md); phễu 5 bước trong Workbook Hành vi người dùng, chờ chạy với người thử thật) |
 | ☐ | Kênh báo lỗi trong ứng dụng và nhóm Telegram riêng cho beta (quyết định 09/12/2026: góp ý về Telegram của đội qua `WYCKOFF_FEEDBACK_WEBHOOK_URL`) | Must-have | Mọi lỗi có mã theo dõi, phản hồi trong 24 giờ |
 | ☐ | Kiểm tra độ đúng của khớp lệnh giả lập so với dữ liệu phút DNSE, phí, thuế, T+2, điều chỉnh quyền | Must-have | Sai lệch bằng 0 trên mẫu lệnh đối chiếu tay |
-| ☐ | Phỏng vấn sâu 15–20 người: hiểu Wyckoff tới đâu, chỗ nào bỏ cuộc, có sẵn lòng trả tiền không | Must-have | Báo cáo tổng hợp nỗi đau và mức giá chấp nhận |
-| ☐ | Khảo sát NPS cuối beta | Nice-to-have | Điểm NPS và lý do |
-| ☐ | Giải đấu thử nội bộ với nhóm beta để chạy toàn bộ luồng giải đấu và lễ trao giải | Nice-to-have | Lễ thử chạy trọn 10 phút không lỗi |
+| ☐ | Phỏng vấn sâu 15–20 người: hiểu Wyckoff tới đâu, chỗ nào bỏ cuộc, có sẵn lòng trả tiền không | Must-have | Báo cáo tổng hợp nỗi đau và mức giá chấp nhận ([beta-survey.md](beta-survey.md): biểu mẫu Google Forms 17 câu thay phỏng vấn trực tiếp, lấy cả NPS; [beta-interview-guide.md](beta-interview-guide.md) nếu gọi riêng vài người; chờ phản hồi thật) |
+| ☐ | Khảo sát NPS cuối beta | Nice-to-have | Điểm NPS và lý do ([beta-survey.md](beta-survey.md) câu 15, 16; [beta-contest-rehearsal.md](beta-contest-rehearsal.md#nps)) |
+| ☐ | Giải đấu thử nội bộ với nhóm beta để chạy toàn bộ luồng giải đấu và lễ trao giải | Nice-to-have | Lễ thử chạy trọn 10 phút không lỗi ([beta-contest-rehearsal.md](beta-contest-rehearsal.md): ba lớp thử, lớp A chạy backend 09/12/2026, lớp B, C chờ nhóm beta) |
 | ☐ | Ứng dụng di động gốc (iOS, Android) | Not needed / Future | Web trên điện thoại đủ cho beta |
 
 ### 1.4 Dashboard theo dõi hệ thống và hành vi người dùng
