@@ -12,7 +12,7 @@ import pytest
 from tests.test_paper_api import client, demo_ref
 from tests.test_paper_store import CFG, DAY, at, bars
 from wyckoff.paper.calendar import load_holidays
-from wyckoff.paper.live import LiveMark, LiveMatcher, LiveOrder, PaperLive
+from wyckoff.paper.live import LeaderLock, LiveMark, LiveMatcher, LiveOrder, PaperLive
 from wyckoff.paper.matching import Fill
 from wyckoff.paper.rules import buy_lock_vnd
 from wyckoff.paper.store import Balance, FillRow, PaperStore, Position
@@ -354,3 +354,41 @@ def test_watch_giu_hub_nghe_ma_danh_muc_trong_phien(store):
     clock["m"] += 61                              # quá hạn nghe: không giữ kết nối cho mã nữa
     asyncio.run(live._keep_watching(hub))
     assert hub.touched == ["HPG"] and live.watched == {}
+
+
+def test_chot_mot_nguoi_khop_chi_mot_tien_trinh_giu_khoa(db):
+    a, b = LeaderLock(db.url), LeaderLock(db.url)
+    try:
+        assert a.held() and a.held()              # giữ rồi thì gọi lại vẫn đúng
+        assert not b.held()                       # tiến trình thứ hai không khớp được
+        a.release()
+        assert b.held() and not a.held()          # tiến trình giữ khóa dừng thì tiến trình kia nhận
+    finally:
+        a.release()
+        b.release()
+
+
+def test_chot_mat_khoa_khi_ket_noi_dut(db):
+    a, b = LeaderLock(db.url), LeaderLock(db.url)
+    try:
+        assert a.held()
+        a._conn.close()                           # mất kết nối: Postgres nhả khóa
+        assert not a.held()                       # a biết mình đã mất khóa, không khớp tiếp
+        assert b.held()
+    finally:
+        a.release()
+        b.release()
+
+
+def test_paper_live_khong_giu_khoa_thi_khong_khop_va_khong_nap_so(store):
+    hub = _Hub(ref=20.0)
+
+    class Never:
+        def held(self):
+            return False
+
+    live = PaperLive(store, lambda: hub, lambda: at(DAY, 10, 30), CFG, in_session=lambda t: True, leader=Never())
+    live.matcher.orders[1] = object()
+    live.state.queue = [object()]
+    asyncio.run(live.step())
+    assert live.matcher.orders == {} and live.state.queue == [] and live.state.last_step is None

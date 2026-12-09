@@ -86,7 +86,7 @@ from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
 from wyckoff import telemetry
 from wyckoff.paper.calendar import load_holidays
-from wyckoff.paper.live import PaperLive
+from wyckoff.paper.live import LeaderLock, PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.data.dnse_ohlc import dnse_ohlcv
 from wyckoff.market_indices import IndexDaily, IndexIntraday, daily_view, indices_view
@@ -2928,7 +2928,7 @@ def create_app(settings: Settings | None = None,
                                             board=board_symbols)
                                if realtime_ready() else None)
     app.state.paper_live = (PaperLive(papers, realtime_hub, lambda: paper_clock(), paper_cfg, minutes=paper_minutes,
-                                      in_session=in_session)
+                                      in_session=in_session, leader=LeaderLock(db.url))
                             if settings.paper_live and realtime_ready() else None)
 
     # Giải đấu (#86, docs/contests.md): tài khoản giải dùng chung route /api/paper* qua ?account=<mã giải>
