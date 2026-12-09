@@ -26,7 +26,7 @@ export function LiveScale({ lean, locked, idle }: {
           locked && lean ? cx(tone?.border, tone?.text) : "border-line text-muted",
         )}>
           {locked && <Lock className="size-3" aria-hidden />}
-          {locked && lean ? `Khóa: ${VERDICT_SHORT[lean]}` : lean ? `Xem thử: ${VERDICT_SHORT[lean]}` : "Đang chờ bạn chốt"}
+          {locked && lean ? `Đáp án: ${VERDICT_SHORT[lean]}` : lean ? `Xem thử: ${VERDICT_SHORT[lean]}` : "Đang chờ bạn chốt"}
         </span>
       </div>
       <ValuationScale compact tilt={lean ? VERDICT_TILT[lean] : 0} verdict={lean} idle={idle} />

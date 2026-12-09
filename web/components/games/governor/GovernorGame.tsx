@@ -160,13 +160,6 @@ function GovernorFlow() {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, next]);
 
-  // Màn hẹp: chốt xong thì cuộn tới bàn điều hành để thấy 3 thanh nhảy, bảng tác động nằm ngay dưới
-  useEffect(() => {
-    if (phase !== "result" || window.matchMedia("(min-width: 64rem)").matches) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    gaugesRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
-  }, [phase, index]);
-
   // Phím tắt: 1 tăng, 2 giữ, 3 hạ; P tạm dừng (Esc tiếp tục)
   useEffect(() => {
     if (phase !== "deciding") return;
@@ -241,13 +234,11 @@ function GovernorFlow() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {result ? (
-            <ImpactPanel key={result.event.id} result={result} isLast={index + 1 >= QUARTERS} onNext={next} />
-          ) : (
-            <div className="hidden lg:block">
-              <PolicyButtons rate={rate} locked={paused} onChoose={decide} />
-            </div>
-          )}
+          {/* Đã chốt: nút khóa giữ chỗ, tác động hiện trong popup */}
+          <div className="hidden lg:block">
+            <PolicyButtons rate={rate} locked={paused || !!result} onChoose={decide} />
+          </div>
+          {result && <ImpactPanel key={result.event.id} result={result} index={index} total={QUARTERS} isLast={index + 1 >= QUARTERS} onNext={next} />}
         </div>
       </div>
       {phase === "deciding" && <PolicyDock locked={paused} onChoose={decide} />}

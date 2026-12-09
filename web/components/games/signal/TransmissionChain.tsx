@@ -1,53 +1,37 @@
 "use client";
 
-// Chuỗi truyền dẫn vĩ mô sau mỗi lượt của Tín Hiệu Vĩ Mô (#103): kết luận đúng / chưa đúng / hết giờ, điểm cộng kèm hệ số
-// Combo, rồi các mắt xích (Macro Transmission Chain) hiện lần lượt nối bằng mũi tên (ngang ở màn rộng, dọc ở màn hẹp), nhãn
-// kiến thức, một dòng bài học, vì sao hai nhóm còn lại chưa phải đáp án và nút sang vòng sau (Enter). Màn rộng: khung hiện
-// thì cuộn mượt tới vừa đủ thấy cả khung (giảm chuyển động thì nhảy thẳng); màn hẹp do SignalGame cuộn tới khung đáp án.
-// Nút sang vòng sau nhận focus không kéo trang để phím Enter dùng được ngay.
+// Popup chuỗi truyền dẫn vĩ mô sau mỗi lượt của Tín Hiệu Vĩ Mô (#103, khung `RoundResultModal`): kết luận đúng / chưa đúng /
+// hết giờ, điểm cộng kèm hệ số Combo, rồi các mắt xích (Macro Transmission Chain) hiện lần lượt nối bằng mũi tên (ngang ở
+// màn rộng, dọc ở màn hẹp), nhãn kiến thức, một dòng bài học, vì sao hai nhóm còn lại chưa phải đáp án và nút sang vòng sau
+// (Enter). "Xem lại bản tin" thu popup để nhìn bản tin và nút đáp án đã đánh dấu.
 import { ArrowDown, ArrowRight, BookOpen, Check, Clock3, Flame, Lightbulb, X } from "lucide-react";
 import { motion } from "framer-motion";
-import { useEffect, useRef } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import { fmtCombo, type RoundResult } from "@/lib/games/macroSignal";
 import { SECTORS, type SectorId } from "@/lib/games/macroSignalCases";
+import { RoundResultModal } from "../common/RoundResultModal";
 
-export function TransmissionChain({ result, isLast, onNext }: { result: RoundResult; isLast: boolean; onNext: () => void }) {
+export function TransmissionChain({ result, index, total, isLast, onNext }: { result: RoundResult; index: number; total: number; isLast: boolean; onNext: () => void }) {
   const c = result.case;
   const timedOut = result.choice == null;
   const others = c.options.filter((o) => o !== c.answer) as SectorId[];
-  const box = useRef<HTMLElement>(null);
-  const nextBtn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    nextBtn.current?.focus({ preventScroll: true });
-    if (!window.matchMedia("(min-width: 64rem)").matches) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    box.current?.scrollIntoView({ block: "nearest", behavior: reduce ? "auto" : "smooth" });
-  }, []);
   return (
-    <section ref={box} aria-labelledby="chain-title" className="game-card-hi relative animate-game-rise scroll-mb-4 overflow-hidden rounded-2xl ring-1 ring-game-signal/30">
-      <div role="status" className={cx("flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-4 py-3 sm:px-5",
-        result.correct ? "border-pos/40 bg-pos-soft" : "border-neg/40 bg-neg-soft")}>
-        <span className={cx("grid size-9 shrink-0 place-items-center rounded-full", result.correct ? "bg-pos text-on-pos" : "bg-neg text-on-neg")}>
-          {result.correct ? <Check className="size-5" aria-hidden /> : timedOut ? <Clock3 className="size-5" aria-hidden /> : <X className="size-5" aria-hidden />}
-        </span>
-        <p className="m-0 min-w-[min(100%,16rem)] flex-1 text-[15px] font-bold text-fg">
-          {result.correct ? "Chính xác! " : timedOut ? "Hết giờ. " : "Chưa đúng. "}
-          <span className="font-semibold text-fg-2">Nhóm hưởng lợi mạnh nhất: {SECTORS[c.answer].name}.</span>
-        </p>
-        {result.correct ? (
-          <motion.span initial={{ scale: 0.4, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 420, damping: 16 }}
-            className="inline-flex shrink-0 items-center gap-2 rounded-full border border-game-signal/50 bg-surface/80 px-3 py-1 font-mono text-sm font-black tabular-nums">
-            <span className="text-pos">+{fmtInt(result.points)} điểm</span>
-            <span className="inline-flex items-center gap-0.5 text-game-signal"><Flame className="size-3.5" aria-hidden />Combo {fmtCombo(result.multiplier)}</span>
-          </motion.span>
-        ) : (
-          <span className="shrink-0 rounded-full bg-surface/80 px-3 py-1 text-xs font-semibold text-fg-2">Mất chuỗi Combo</span>
-        )}
-      </div>
-
-      <div className="flex flex-col gap-4 px-4 py-4 sm:px-5">
+    <RoundResultModal
+      tone={result.correct ? "pos" : timedOut ? "warn" : "neg"}
+      icon={result.correct ? <Check className="size-5" aria-hidden /> : timedOut ? <Clock3 className="size-5" aria-hidden /> : <X className="size-5" aria-hidden />}
+      eyebrow={`Bản tin ${index + 1}/${total}`}
+      title={<>{result.correct ? "Chính xác! " : timedOut ? "Hết giờ. " : "Chưa đúng. "}<span className="font-semibold text-fg-2">Nhóm hưởng lợi mạnh nhất: {SECTORS[c.answer].name}.</span></>}
+      aside={result.correct ? (
+        <motion.span initial={{ scale: 0.4, opacity: 0, y: 8 }} animate={{ scale: 1, opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 420, damping: 16 }}
+          className="inline-flex items-center gap-2 rounded-full border border-game-signal/50 bg-surface/80 px-3 py-1 font-mono text-sm font-black tabular-nums">
+          <span className="text-pos">+{fmtInt(result.points)} điểm</span>
+          <span className="inline-flex items-center gap-0.5 text-game-signal"><Flame className="size-3.5" aria-hidden />Combo {fmtCombo(result.multiplier)}</span>
+        </motion.span>
+      ) : <span className="rounded-full bg-surface/80 px-3 py-1 text-xs font-semibold text-fg-2">Mất chuỗi Combo</span>}
+      ringClass="ring-game-signal/40" width="xl" peekLabel="Xem lại bản tin"
+      nextLabel={isLast ? "Xem tổng kết" : "Bản tin tiếp theo"} onNext={onNext}>
+      <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 id="chain-title" className="m-0 text-sm font-bold tracking-wide text-fg uppercase">Chuỗi truyền dẫn vĩ mô</h2>
           <span className="inline-flex items-center gap-1 rounded-full border border-game-signal/40 bg-game-signal/10 px-2.5 py-0.5 text-xs font-semibold text-game-signal">
@@ -89,14 +73,7 @@ export function TransmissionChain({ result, isLast, onNext }: { result: RoundRes
           ))}
         </ul>
 
-        <div className="flex flex-wrap items-center justify-end gap-3">
-          <span className="hidden text-xs text-muted sm:inline">Nhấn <kbd className="font-mono">Enter</kbd></span>
-          <button ref={nextBtn} type="button" onClick={onNext}
-            className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg bg-pos px-5 text-sm font-black text-on-pos shadow-[0_3px_0_var(--color-pos-dim)] hover:bg-pos-hover active:translate-y-0.5 active:shadow-[0_1px_0_var(--color-pos-dim)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">
-            {isLast ? "Xem tổng kết" : "Bản tin tiếp theo"} <ArrowRight className="size-4" aria-hidden />
-          </button>
-        </div>
       </div>
-    </section>
+    </RoundResultModal>
   );
 }

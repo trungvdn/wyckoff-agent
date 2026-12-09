@@ -1,13 +1,13 @@
 "use client";
 
-// Game Mode Cards của Sảnh chơi (#103): 8 trò chơi chia hai nhóm. Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu
-// Trường Nến Mù, Vòng Quay Khủng Hoảng): thẻ lớn viền cyan và vàng, huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao và
+// Game Mode Cards của Sảnh chơi (#103): 9 trò chơi chia hai nhóm. Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Bản
+// Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng; lưới 2 cột): thẻ lớn viền cyan và vàng, huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao và
 // số Giọt Sương có thể đạt (server chấm lại, `wyckoff/arcade.py`: DEW_*). Luyện tập nhanh: chỉ thưởng Hạt Mầm. Mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
 // (token --color-game-*), biểu tượng nổi khối, nhãn độ khó (Tân thủ / Thực tập sinh / Cao thủ, nhãn cố định của giao
 // diện), thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân (`stats` của server) và nút Chơi dạng phím bấm.
 // Rê chuột: thẻ nhấc 4px, viền sáng theo màu trò, minh họa phóng nhẹ. Lưới 1 / 2 / 3 cột. Dự Đoán Phiên Mai có badge phiên
 // và đồng hồ tới giờ chốt sổ.
-import { ArrowRight, ChartCandlestick, Clock, FileSearch, Landmark, Radio, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
+import { ArrowRight, ChartCandlestick, Clock, Crosshair, FileSearch, Landmark, Radio, RefreshCcw, Scale, Sprout, Swords, Trophy, type LucideIcon } from "lucide-react";
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -17,7 +17,7 @@ import { DewIcon } from "./DewIcon";
 import { fmtCountdown, fmtInt, fmtPct2 } from "@/lib/format";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
-import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
+import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF, ORDER_GAME_HREF } from "@/lib/market";
 import { GamePreview, type PreviewKind } from "../GamePreviews";
 
 type Level = "Tân thủ" | "Thực tập sinh" | "Cao thủ";
@@ -32,7 +32,7 @@ type Card = {
 const THEME: Record<GameId, string> = {
   pulse: "var(--color-game-pulse)", replay: "var(--color-game-replay)", redflag: "var(--color-game-redflag)",
   duel: "var(--color-game-duel)", cycle: "var(--color-game-cycle)", valuation: "var(--color-game-valuation)",
-  governor: "var(--color-game-governor)", signal: "var(--color-game-signal)",
+  governor: "var(--color-game-governor)", signal: "var(--color-game-signal)", order: "var(--color-game-order)",
 };
 // Nhãn độ khó cố định của giao diện: số vạch sáng trên 3
 const LEVEL_BARS: Record<Level, number> = { "Tân thủ": 1, "Thực tập sinh": 2, "Cao thủ": 3 };
@@ -49,6 +49,10 @@ const CARDS: Card[] = [
     reward: "Tối đa +75", href: REDFLAG_GAME_HREF, icon: FileSearch, theme: THEME.redflag, preview: "redflag",
     challenge: { stars: 3, how: "Phá 3, 4 hoặc 5 vụ trong lượt 5 hồ sơ" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
+  { id: "order", name: "Thử Thách Bản Lĩnh Vào Lệnh", tagline: "Tactical Order Simulator", skill: "Loại lệnh, giá, khối lượng, Margin", duration: "4 phút", level: "Thực tập sinh",
+    reward: "Tối đa +90", href: ORDER_GAME_HREF, icon: Crosshair, theme: THEME.order, preview: "order",
+    challenge: { stars: 3, how: "Mỗi lệnh từ 85 điểm được 1 Giọt Sương (3 vòng)" },
+    record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
   { id: "duel", name: "Đấu Trường Nến Mù 1v1", tagline: "Blind Candle Duel", skill: "Đối kháng tốc độ", duration: "60 giây", level: "Cao thủ",
     reward: "Tối đa +20", href: DUEL_GAME_HREF, icon: Swords, theme: THEME.duel, preview: "duel",
     challenge: { stars: 4, how: "Thắng bot Tập sự, Kỷ luật hoặc Composite Man" },
@@ -84,7 +88,7 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
       </div>
 
       {/* Nhóm 1: Thử thách Thực chiến, có cơ hội nhận Giọt Sương */}
-      <ul aria-label="Thử thách Thực chiến" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 lg:gap-5">
+      <ul aria-label="Thử thách Thực chiến" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5">
         {challenges.map((g) => <ChallengeCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} />)}
       </ul>
 

@@ -7,8 +7,9 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 - Không dùng tiền thật, không khuyến nghị mua bán (bất biến 6): trò chơi chỉ rèn mắt đọc cung cầu theo Wyckoff và kỷ luật. Màn hình chơi ghi rõ "Dữ liệu mô phỏng để luyện đọc mẫu hình Wyckoff, không phải khuyến nghị mua bán".
 - Mục Trò chơi hiện với mọi thành viên, mọi gói; phiên chơi thử (#88) không thấy. Trước đây mục Giải đấu chỉ hiện khi có giải sắp mở hoặc đang diễn ra; nay Sidebar không còn gọi `/api/contests` để quyết định hiện menu.
 - Đấu trí bảng điện giữ đường dẫn `/giai-dau` để link mời, thẻ chia sẻ, email cũ không hỏng.
+- **Popup kết quả sau mỗi lượt** (09/12/2026): Bắt Nhịp Sóng, Thám Tử, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô, Vòng Quay và Bản Lĩnh Vào Lệnh hiện kết quả từng lượt trong hộp thoại thay vì thẻ tại chỗ, khung chung `web/components/games/common/RoundResultModal.tsx`: dải trạng thái (đúng, chưa đúng, hết giờ) kèm điểm hay Hạt Mầm, thân cuộn được, nút đi tiếp ở chân hộp (Enter), giữ focus trong hộp, khóa cuộn trang phía sau. Nút "Xem lại" (hoặc Esc, bấm ra ngoài) thu hộp thành thanh nổi ở đáy để nhìn bàn chơi (biểu đồ lộ 15 phiên, hồ sơ, cân, bàn điều hành), mở lại hoặc đi tiếp từ thanh. Bắt Nhịp Sóng mở hộp trễ 0,9 giây để hiệu ứng trên biểu đồ kịp hiện. Nút chọn đáp án giữ chỗ ở trạng thái khóa nên bàn chơi không nhảy. Dự Đoán Phiên Mai (chấm hôm sau) và Đấu Trường Nến Mù (giao dịch liên tục) không có popup từng lượt.
 
-## Mười hai trò chơi
+## Mười ba trò chơi
 
 | # | Trò chơi | Nội dung | Trạng thái |
 |---|---|---|---|
@@ -21,6 +22,7 @@ Roadmap #103. Mục menu **Trò chơi** (icon tay cầm, trước là **Giải �
 | 10 | Cân Định Giá: Đắt Hay Rẻ? | Valuation Scale: đọc P/E, P/B, tăng trưởng lợi nhuận, ROE so với ngành của doanh nghiệp hư cấu, chốt Rẻ / Hợp lý / Đắt trong 60 giây, [mục dưới](#cân-định-giá-đắt-hay-rẻ) | Đang mở, `/tro-choi/can-dinh-gia` |
 | 11 | Thống Đốc Ngân Hàng: Cân Bằng Lãi Suất | Điều hành lãi suất qua 6 quý giữ GDP, CPI, tỷ giá trong vùng an toàn; biến cố ngẫu nhiên hoặc khủng hoảng 2008, 2022, [mục dưới](#thống-đốc-ngân-hàng) | Đang mở, `/tro-choi/thong-doc` |
 | 12 | Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên? | 5 bản tin vĩ mô khẩn, chọn 1 trong 3 nhóm ngành hưởng lợi mạnh nhất trong 45 giây, xem chuỗi truyền dẫn, điểm Combo Streak, [mục dưới](#tín-hiệu-vĩ-mô) | Đang mở, `/tro-choi/tin-hieu-vi-mo` |
+| 13 | Thử Thách Bản Lĩnh Vào Lệnh | Tactical Order Simulator: 3 lệnh mỗi ván (phiên ATO, liên tục, ATC), chọn Mua/Bán, LO/ATO/ATC/MP, giá, khối lượng, Tiền mặt hay Margin và luận điểm trong 60 giây, chấm 4 trụ cột, [mục dưới](#thử-thách-bản-lĩnh-vào-lệnh) | Đang mở, `/tro-choi/ban-linh-vao-lenh` |
 | 3 | Thám tử Composite Man | Đánh dấu SC, AR, ST, Spring theo thứ tự trên biểu đồ trước khi hết giờ, đối chiếu engine (dùng lại bài tập đánh dấu `wyckoff/exercises.py`) | Sắp ra mắt |
 | 4 | Đọc vị dòng tiền | Giá bị che, chỉ thấy khối lượng và biên độ nến: đoán phiên tiếp theo cung hay cầu thắng | Sắp ra mắt |
 | 5 | Giữ vững tay chèo | Đặt cắt lỗ, chốt lãi trước khi tua nến, xem quy tắc tự đặt giữ được tài khoản không | Sắp ra mắt |
@@ -478,6 +480,32 @@ Hạt Mầm cộng vào ví chung ở server qua `POST /api/games/plays` (`game 
 | `web/components/games/signal/SignalBriefing.tsx`, `SignalHud.tsx`, `BulletinCard.tsx`, `SectorChoices.tsx`, `TransmissionChain.tsx`, `SignalDebrief.tsx` | Briefing, thanh trạng thái, bản tin, 3 nút ngành, chuỗi truyền dẫn, tổng kết |
 | `web/app/tro-choi/tin-hieu-vi-mo/page.tsx` | Trang |
 
+## Thử Thách Bản Lĩnh Vào Lệnh
+
+Tactical Order Simulator. Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. Trang `/tro-choi/ban-linh-vao-lenh`, game id `order`, màu chủ đề `--color-game-order`. Luyện tư duy đặt lệnh: cùng một nhận định, đặt sai loại lệnh, giá, khối lượng hay đòn bẩy vẫn thua.
+
+**Luật:** một ván 3 vòng, mỗi phiên một vòng theo thứ tự ATO, khớp lệnh liên tục, ATC; mỗi phiên rút ngẫu nhiên 1 trong 2 tình huống. Mỗi vòng 60 giây: chọn Mua/Bán, loại lệnh LO, ATO, ATC, MP (MP chỉ ở phiên liên tục, HOSE; ATO, ATC, MP khóa ô giá), giá, khối lượng (nút 25/50/75/100% sức mua hoặc cổ phiếu đang giữ, làm tròn lô 100), nguồn vốn Tiền mặt hay Margin 50% (hiện Rtt dự kiến), và bắt buộc chọn 1 trong 3 luận điểm (phím `[1]` `[2]` `[3]`). Hết giờ thì vòng đó 0 điểm.
+
+**Chấm điểm** (server, `wyckoff/order_drill.py`), 100 điểm: Chiến thuật Loại lệnh 25, Tối ưu Điểm giá 25, Quản trị Khối lượng & Đi vốn 25, Kỷ luật Margin & Quản trị Rủi ro 25 (15 cho Rtt, Margin, 10 cho luận điểm). Mua bán ngược chiều tình huống thì trụ Loại lệnh và Điểm giá 0. Lệnh sai luật (lô, biên độ, bước giá, vượt sức mua, bán quá số đang giữ) bị từ chối 422, người chơi sửa và gửi lại trong thời gian còn lại. Bảng chấm ghi bẫy đã mắc (FOMO, Trượt giá, Quá tải đòn bẩy, Bán tháo cảm tính, Sai phiên...), lời giải từng trụ, bài học và lệnh mẫu khi dưới 85 điểm. Rtt = NAV / giá trị cổ phiếu ký quỹ × 100, ngưỡng Call 40%, bán giải chấp 30% theo `PaperConfig`; lời chấm Margin nêu giá giảm bao nhiêu % thì chạm Call.
+
+**Tình huống** (6, mã và số liệu hư cấu, sàn HOSE): HTX tin tốt dư mua trần (ATO), PVM tin xấu dư bán sàn (ATO), DKN về sát hỗ trợ dư bán dày (liên tục), SBC Rtt sát Call (liên tục), TLA thanh khoản mỏng (ATC), VNB dòng tiền ETF cuối phiên (ATC). Biểu đồ nến tất định từ mốc giá và seed, sổ lệnh 3 bước giá. Đáp án chỉ ở server: `POST /api/games/order/start` trả đề bài không có đáp án, `POST /api/games/order/score` chấm từng lệnh.
+
+**Thưởng:** mỗi lệnh từ 85 điểm +30 Hạt Mầm và +1 Giọt Sương, dưới 85 +10 Hạt Mầm (tối đa 90 Hạt Mầm, 3 Giọt Sương một ván). Cuối ván gửi `POST /api/games/plays` (`game = "order"`, `detail.answers` là 3 lệnh); server chấm lại bằng `run_reward` (đủ 3 lệnh, đúng thứ tự phiên, thời gian mỗi lệnh 3–62 giây), không tin điểm trình duyệt. `PLAY_MAX` 90, `DAILY_PLAYS` 10; Giọt Sương theo trần ngày chung. Điểm của ván ở Bảng Vàng là điểm trung bình 3 lệnh.
+
+**Giao diện** (`web/components/games/order/`): Briefing (3 phiên, 4 trụ cột, luật thưởng); Arena gồm thanh trạng thái (vòng, đồng hồ, Hạt Mầm), banner tình huống (giờ phiên, bối cảnh, giá tham chiếu, trần, sàn, biểu đồ, sổ lệnh bấm giá để điền, tài khoản: tiền mặt, cổ phiếu, dư nợ, NAV, hạn mức Margin, Rtt) bên trái và thẻ Đặt lệnh bên phải (điện thoại: xếp dọc, biểu đồ gọn 20 nến); Debrief là hộp chấm điểm từng vòng; Tổng kết có danh hiệu, Hạt Mầm, Giọt Sương, XP do server xác nhận và 3 thẻ lệnh.
+
+### File
+
+| File | Vai trò |
+|---|---|
+| `wyckoff/order_drill.py` | 6 tình huống, đề bài, kiểm tra lệnh, chấm 4 trụ cột, `run_reward` |
+| `wyckoff/web/arcade_routes.py` | `/api/games/order/start`, `/api/games/order/score` |
+| `web/lib/games/order.ts` | Kiểu, hằng số, ước tính lệnh ở form (chỉ hiển thị) |
+| `web/components/games/order/OrderGame.tsx` | Điều phối: lobby, vòng, đồng hồ, gửi lệnh, gửi kết quả lên ví |
+| `web/components/games/order/OrderLobby.tsx`, `ScenarioBanner.tsx`, `DrillChart.tsx`, `DrillBook.tsx`, `DrillTicket.tsx`, `DebriefModal.tsx`, `OrderSummary.tsx` | Briefing, banner và tài khoản, biểu đồ, sổ lệnh, thẻ Đặt lệnh, bảng chấm, tổng kết |
+| `web/app/tro-choi/ban-linh-vao-lenh/page.tsx` | Trang |
+| `tests/test_order_drill.py` | Chấm điểm, bẫy, Rtt, lệnh sai luật, `run_reward`, API |
+
 ## Sảnh Gieo Hạt
 
 Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo-hat`. Trang `/tro-choi` (`GamesHub` dựng `web/components/games/arcade/ArcadeLobby.tsx`), menu Trò chơi giữ nguyên. Đề bài muốn ví lưu `localStorage`; người dùng duyệt giữ ở server để không sửa tay được số dư, đổi quà và Bảng Vàng có ý nghĩa.
@@ -489,12 +517,12 @@ Mamola Arcade. Kế hoạch duyệt ngày 06/12/2026, nhánh `feat/103-sanh-gieo
 - **5 cấp bậc** theo tổng tích lũy (`LEVELS`): 0 Hạt Giống Mới Gieo, 400 Mầm Xanh Tập Sự, 1.200 Cây Non Vững Vàng, 3.000 Nhà Đầu Tư Bản Lĩnh, 7.000 Cổ Thụ Thị Trường. Mỗi cấp một huy hiệu riêng kiểu bậc hạng (`LevelEmblem.tsx`): Đồng, Bạc, Vàng, Bạch Kim, Huyền Thoại, khung và cây khác nhau.
 - **Rương Quà**: nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm `CHEST_SEEDS` (20) Hạt Mầm, một lần mỗi ngày; server chốt ở `ArcadeStore.chest` / `claim("chest")` (dòng `chest` trong `game_quest_claims`, `chest` trong `/api/games/lobby`), thẻ `QuestsCard` ở Sảnh. Đổi mức thưởng ở `CHEST_SEEDS`. Xem thử giao diện: `/tro-choi/xem-thu-nhiem-vu` (bản dev).
 - **Chuỗi ngày chơi**: số ngày liên tiếp (giờ Việt Nam) có lượt chơi (`game_plays`) hay phiếu dự đoán (`pulse_votes`), tính tới hôm nay hoặc hôm qua nếu hôm nay chưa chơi.
-- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai và Vòng Quay do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
+- **Lượt chơi** (`game_plays`): Bắt Nhịp Sóng, Thám Tử, Đấu Trường, Cân Định Giá, Thống Đốc Ngân Hàng, Tín Hiệu Vĩ Mô, Bản Lĩnh Vào Lệnh chạy ở trình duyệt nên gửi kết quả lên `POST /api/games/plays` với mã ván ngẫu nhiên (gửi lại không cộng hai lần). Server kẹp Hạt Mầm theo trần mỗi ván (`PLAY_MAX`: 50, 75, 20, 60, 50, 45, 90) và số ván có thưởng mỗi ngày (`DAILY_PLAYS`: 10, 10, 20, 10, 10, 10, 10). Kết quả là tự báo, trần thưởng là giới hạn; Dự Đoán Phiên Mai, Vòng Quay và Bản Lĩnh Vào Lệnh do server chấm. Vòng Quay ghi lượt chơi trong giao dịch chốt quý 8.
 - Trình duyệt giữ bản sao ví trong `useSeedWallet` (`web/lib/games/arcade.ts`); trò chơi gọi `reportPlay` rồi hiện dòng xác nhận `SeedReceipt` (đã cộng, tổng ví, hoặc đã đủ ván có thưởng hôm nay).
 
 ### Giọt Sương
 
-Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ nhận từ Thử thách Thực chiến** (`DEW_GAMES`): Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng. Tưới cây, nhiệm vụ hằng ngày, Rương Quà, quà khởi nghiệp và 5 trò Luyện tập nhanh (Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô) chỉ cho Hạt Mầm.
+Kế hoạch duyệt ngày 09/12/2026, nhánh `feat/arcade-giot-suong`. **Chỉ nhận từ Thử thách Thực chiến** (`DEW_GAMES`): Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng, Thử Thách Bản Lĩnh Vào Lệnh. Tưới cây, nhiệm vụ hằng ngày, Rương Quà, quà khởi nghiệp và 5 trò Luyện tập nhanh (Dự Đoán Phiên Mai, Bắt Nhịp Sóng, Cân Định Giá, Thống Đốc, Tín Hiệu Vĩ Mô) chỉ cho Hạt Mầm.
 
 - Sổ riêng `game_dew` (chỉ thêm dòng, `ref` duy nhất theo người dùng): dương là nhận, âm là đổi quà (`source = 'store'`). `wallet()` trả `dew` (khả dụng), `dew_total` (tổng đã nhận), `dew_today`, `dew_cap`.
 - **Bậc thưởng 1 tới 3**, server chấm lại, không tin điểm trình duyệt tự báo: Thám Tử phá 3, 4, 5 vụ (`DEW_REDFLAG_TIER`, tính từ `detail.answers` do `wyckoff/redflag_answers.py` chấm lại: đủ 5 hồ sơ khác nhau, mỗi vụ 3 đến 47 giây); Đấu Trường thắng bot Tập sự, Kỷ luật, Composite Man (`DEW_BOT_TIER`; `detail` có `scenarioId`, `bot`, `orders`, chấm lại bằng `score_orders` và `run_bot`); Vòng Quay danh hiệu Người Sống Sót, Nhà Quản Lý Quỹ, Bậc Thầy (`DEW_CYCLE_TIER`, hạng Bài Học không có). Chơi lại bộ đã biết đáp án (`practice`) không có.

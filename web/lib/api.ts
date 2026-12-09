@@ -7,6 +7,7 @@ import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
 import type { ArcadeLobby, GameBoard, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, Weights } from "./games/cycle";
+import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { FeedbackStatus } from "./types";
@@ -615,6 +616,16 @@ export function buyStoreItem(item: string) {
 /** Dùng một kính lúp đã đổi ở Thám Tử Báo Cáo Tài Chính (409 khi hết). */
 export function consumeMagnifier() {
   return request<{ magnifier: number }>(`${base()}/api/games/items/magnifier/use`, jsonBody("POST", {}));
+}
+
+/** Thử Thách Bản Lĩnh Vào Lệnh (#103): ba tình huống của một ván (ATO, liên tục, ATC), không có đáp án. */
+export function startOrderDrill() {
+  return request<{ run: DrillBrief[] }>(`${base()}/api/games/order/start`, jsonBody("POST", {}));
+}
+
+/** Chấm một lệnh 100 điểm theo 4 trụ cột (422 khi lệnh không hợp lệ: bước giá, biên độ, lô, sức mua); không cộng thưởng. */
+export function scoreOrderDrill(order: DrillOrderInput | { scenario: string; timeout: true }) {
+  return request<DrillScore>(`${base()}/api/games/order/score`, jsonBody("POST", order));
 }
 
 /** Vòng Quay Khủng Hoảng (#103): sảnh, Hạt Mầm, lượt thưởng còn trong ngày, ván đang dở. */

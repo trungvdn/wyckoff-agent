@@ -297,6 +297,7 @@
   --color-game-valuation: #38BDF8;
   --color-game-governor: #818CF8;  /* Thống Đốc Ngân Hàng: màu chủ đề, viền thẻ biến cố, lãi suất điều hành */
   --color-game-signal: #FB923C;    /* Tín Hiệu Vĩ Mô: màu chủ đề, dải Bản tin khẩn, Combo Streak, chuỗi truyền dẫn */
+  --color-game-order: #34D399;     /* Bản Lĩnh Vào Lệnh: màu chủ đề (xanh ngọc của thẻ Đặt lệnh), khung tình huống, đồng hồ, điểm trụ cột */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
   --color-dew: #22D3EE;           /* Giọt Sương (tài nguyên đổi quà, quý hiếm): icon pha lê, số, viền sáng */
@@ -599,6 +600,7 @@
     --color-game-valuation: #0369A1;
     --color-game-governor: #4338CA;
     --color-game-signal: #C2410C;
+    --color-game-order: #047857;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
     --color-dew: #0891B2;

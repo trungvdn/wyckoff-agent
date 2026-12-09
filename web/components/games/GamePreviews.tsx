@@ -1,7 +1,7 @@
 // Hình xem trước của từng trò chơi (#103): SVG tĩnh vẽ bằng token màu, không dữ liệu thật, không gọi API.
 import type { ReactNode } from "react";
 
-export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "detective" | "volume" | "discipline";
+export type PreviewKind = "contest" | "replay" | "duel" | "redflag" | "pulse" | "cycle" | "valuation" | "governor" | "signal" | "order" | "detective" | "volume" | "discipline";
 
 // Nội dung vẽ trong khung 320x150 đặt giữa khung rộng 730: điện thoại cắt hai bên (slice), desktop thấy cả nền lưới.
 const W = 730;
@@ -327,6 +327,39 @@ function Signal() {
   );
 }
 
+function Order() {
+  // Thẻ Đặt lệnh thu nhỏ: nút Mua / Bán, 4 loại lệnh, đồng hồ đếm ngược; bên trái sổ lệnh 3 bước giá có thanh khối lượng
+  const kinds = ["LO", "ATO", "ATC", "MP"];
+  const bids = [52, 38, 70];
+  const asks = [20, 86, 74];
+  return (
+    <Frame label="Thẻ đặt lệnh thu nhỏ với nút Mua Bán, bốn loại lệnh LO ATO ATC MP, đồng hồ đếm ngược và sổ lệnh ba bước giá">
+      {[0, 1, 2].map((i) => (
+        <g key={i}>
+          <rect x={14 + (90 - bids[i])} y={22 + i * 22} width={bids[i]} height={16} rx={3} className="fill-pos/20" />
+          <rect x={108} y={22 + i * 22} width={asks[i]} height={16} rx={3} className="fill-neg/20" />
+          <rect x={86} y={27 + i * 22} width={18} height={6} rx={2} className="fill-pos" />
+          <rect x={112} y={27 + i * 22} width={18} height={6} rx={2} className="fill-neg" />
+        </g>
+      ))}
+      <rect x={14} y={96} width={180} height={14} rx={4} className="fill-raised" />
+      <rect x={14} y={96} width={118} height={14} rx={4} className="fill-game-order/70" />
+      <text x={200} y={107} className="fill-game-order font-mono text-[11px] font-black">42s</text>
+      <rect x={196} y={14} width={80} height={76} rx={8} className="fill-raised stroke-game-order/60" />
+      <rect x={202} y={20} width={33} height={14} rx={3} className="fill-pos" />
+      <rect x={237} y={20} width={33} height={14} rx={3} className="fill-neg/30 stroke-neg" />
+      {kinds.map((k, i) => (
+        <g key={k}>
+          <rect x={202 + i * 17} y={40} width={15} height={12} rx={2} className={i === 0 ? "fill-game-order/25 stroke-game-order" : "fill-sunken stroke-line"} />
+          <text x={209.5 + i * 17} y={49} textAnchor="middle" className={i === 0 ? "fill-game-order text-[6px] font-black" : "fill-muted text-[6px] font-bold"}>{k}</text>
+        </g>
+      ))}
+      <rect x={202} y={58} width={68} height={10} rx={2} className="fill-sunken stroke-line" />
+      <rect x={202} y={73} width={68} height={11} rx={3} className="fill-pos" />
+    </Frame>
+  );
+}
+
 export function GamePreview({ kind }: { kind: PreviewKind }) {
   switch (kind) {
     case "contest": return <Contest />;
@@ -338,6 +371,7 @@ export function GamePreview({ kind }: { kind: PreviewKind }) {
     case "valuation": return <Valuation />;
     case "governor": return <Governor />;
     case "signal": return <Signal />;
+    case "order": return <Order />;
     case "detective": return <Detective />;
     case "volume": return <Volume />;
     case "discipline": return <Discipline />;

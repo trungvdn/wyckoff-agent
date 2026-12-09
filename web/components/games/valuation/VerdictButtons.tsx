@@ -52,8 +52,10 @@ export function VerdictDock({ locked, onChoose }: { locked: boolean; onChoose: (
   );
 }
 
-export function VerdictButtons({ locked, onChoose, onPreview }: {
+export function VerdictButtons({ locked, chosen = null, onChoose, onPreview }: {
   locked: boolean;
+  /** Lựa chọn đã chốt của lượt này: giữ rõ nét và gắn nhãn "Bạn chốt" khi các nút khóa */
+  chosen?: Verdict | null;
   onChoose: (v: Verdict) => void;
   onPreview: (v: Verdict | null) => void;
 }) {
@@ -76,6 +78,7 @@ export function VerdictButtons({ locked, onChoose, onPreview }: {
                 "hover:enabled:-translate-y-0.5 active:enabled:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50",
                 "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-fg",
                 EDGE[v.id],
+                chosen === v.id && "relative disabled:opacity-100",
               )}
             >
               <span className={cx("grid size-9 shrink-0 place-items-center rounded-lg", tone.soft, tone.text)}><Icon className="size-5" aria-hidden /></span>
@@ -83,6 +86,7 @@ export function VerdictButtons({ locked, onChoose, onPreview }: {
                 <span className={cx("block text-[15px] leading-tight font-extrabold tracking-wide", tone.text)}>{v.label}</span>
                 <span className="block text-xs leading-snug text-muted">{HINT[v.id]}</span>
               </span>
+              {chosen === v.id && <span className="shrink-0 rounded-full bg-raised px-2 py-0.5 text-[11px] font-semibold text-fg">Bạn chốt</span>}
               <kbd className={cx("hidden size-7 shrink-0 place-items-center rounded-md border-b-2 border-line-strong bg-game-elev-3 font-mono text-xs font-bold sm:grid", tone.text)}>{v.key}</kbd>
             </button>
           );

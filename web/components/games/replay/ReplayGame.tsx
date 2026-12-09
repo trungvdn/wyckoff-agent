@@ -328,11 +328,9 @@ function ReplayPlay() {
             <StatusPill phase={phase} revealed={revealed} total={scenario.futureCandles.length} paused={paused} />
           </div>
         )}
-        {result ? (
-          <ReplayResult result={result} streak={streak} lostStreak={lostStreak} isLast={index + 1 >= ROUNDS} onNext={next} />
-        ) : (
-          <ReplayActions choice={choice} locked={decided || paused} replaying={phase === "replaying"} onChoose={(a) => decide(a)} />
-        )}
+        {/* Đã có kết quả: nút chọn khóa giữ chỗ (đánh dấu lựa chọn), kết quả hiện trong popup sau hiệu ứng trên biểu đồ */}
+        <ReplayActions choice={choice} locked={decided || paused} replaying={phase === "replaying"} onChoose={(a) => decide(a)} />
+        {result && <ReplayResult key={results.length} result={result} index={index} total={ROUNDS} streak={streak} lostStreak={lostStreak} isLast={index + 1 >= ROUNDS} onNext={next} />}
       </div>
       </div>
       <p className="m-0 text-center text-xs leading-relaxed text-muted">

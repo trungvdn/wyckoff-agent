@@ -1,17 +1,17 @@
 "use client";
 
-// Thẻ kết quả một ván (#103): đúng, chưa đúng hoặc hết giờ; điểm theo đúng luật (+10 khi đúng, sai không trừ điểm
+// Popup kết quả một ván (#103, khung `RoundResultModal`, mở sau hiệu ứng trên biểu đồ): đúng, chưa đúng hoặc hết giờ; điểm theo đúng luật (+10 khi đúng, sai không trừ điểm
 // nhưng chuỗi thắng về 0); diễn biến giá thật của 15 phiên; phân tích Wyckoff, tín hiệu then chốt, vì sao lựa chọn
 // khác chưa phù hợp và bài học trong khóa Wyckoff. Kịch bản biểu đồ thật: lộ mã, phiên quyết định và mẫu hình thành
 // công hay thất bại (đáp án theo giá thật 15 phiên sau, mẫu hình thất bại thì không dùng lời "vì sao" của mẫu hình).
-import { ArrowRight, BookOpen, CircleCheck, CircleX, Lightbulb, TimerOff } from "lucide-react";
+import { BookOpen, CircleCheck, CircleX, Lightbulb, TimerOff } from "lucide-react";
 import { Fragment } from "react";
 import { LessonHint } from "@/components/course/LessonLink";
-import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { fmtInt, fmtPct, fmtPrice } from "@/lib/format";
 import { ACTION_LABEL, PATTERN_GUIDE, POINTS_PER_WIN, familyOf, type ReplayScenario, type RoundResult } from "@/lib/games/replay";
 import { useCountUp } from "@/lib/games/useCountUp";
+import { RoundResultModal } from "../common/RoundResultModal";
 
 /** Thuật ngữ Wyckoff và cụm về khối lượng được tô sáng trong lời giải thích khi trả lời chưa đúng (LPSY đứng trước LPS). */
 const KEY_TERMS = /(LPSY|LPS|Spring|UTAD|SOS|SOW|Upthrust|thanh khoản cạn kiệt|cạn cung|khối lượng (?:thấp|lớn|tăng|giảm|cạn)|vùng tích lũy|vùng phân phối)/gi;
@@ -38,8 +38,10 @@ function outcomeBadge(s: ReplayScenario): { text: string; tone: string } | null 
   return { text: "Chưa đi tiếp", tone: "border-line-strong bg-raised text-ref" };
 }
 
-export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
+export function ReplayResult({ result, index, total, streak, lostStreak, isLast, onNext }: {
   result: RoundResult;
+  index: number;
+  total: number;
   /** Chuỗi thắng sau ván này */
   streak: number;
   lostStreak: boolean;
@@ -64,33 +66,21 @@ export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
   const pct = useCountUp(s.priceChangePct, 800, 150);
 
   return (
-    <section
-      aria-live="polite"
-      aria-label={`Kết quả ván: ${title}`}
-      className={cx(
-        "relative overflow-hidden rounded-xl border bg-surface lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain",
-        result.correct ? "animate-game-rise border-pos-dim" : "animate-game-nudge border-neg-dim",
-      )}
-    >
-      <div aria-hidden className={cx("pointer-events-none absolute inset-x-0 top-0 h-24 bg-linear-to-b to-transparent", result.correct ? "from-pos/12" : "from-neg/10")} />
-      <div className="relative flex flex-wrap items-center justify-between gap-4 px-4 pt-4 sm:px-5">
-        <div className="flex items-center gap-3">
-          <span className={cx("grid size-11 animate-game-pop place-items-center rounded-full", result.correct ? "bg-pos text-on-pos" : "bg-neg-soft text-neg")}>
-            <Icon className="size-6" aria-hidden />
-          </span>
-          <div>
-            <p className={cx("m-0 text-lg font-bold", result.correct ? "text-pos" : "text-neg")}>{title}</p>
-            <p className={cx("m-0 text-sm font-semibold", result.correct ? "text-medal-gold" : "text-muted")}>{pointsLine}</p>
-          </div>
-        </div>
+    <RoundResultModal
+      tone={result.correct ? "pos" : timeout ? "warn" : "neg"}
+      icon={<Icon className="size-5" aria-hidden />}
+      eyebrow={`Ván ${index + 1}/${total}`}
+      title={<>{title} <span className={cx("text-sm font-semibold", result.correct ? "text-medal-gold" : "text-muted")}>{pointsLine}</span></>}
+      aside={(
         <div className="text-right">
-          <p className="m-0 text-xs tracking-wide text-muted uppercase">Diễn biến 15 phiên sau</p>
-          <p className={cx("m-0 font-mono text-[28px] leading-tight font-bold tabular-nums", tone, result.correct && "drop-shadow-[0_0_12px_var(--color-pos)]")}>{fmtPct(pct)}</p>
+          <p className="m-0 text-[11px] tracking-wide text-muted uppercase">Diễn biến 15 phiên sau</p>
+          <p className={cx("m-0 font-mono text-2xl leading-tight font-bold tabular-nums", tone, result.correct && "drop-shadow-[0_0_12px_var(--color-pos)]")}>{fmtPct(pct)}</p>
           <p className="m-0 font-mono text-xs tabular-nums text-muted">{fmtPrice(start)} → {fmtPrice(end)}</p>
         </div>
-      </div>
-
-      <div className="relative grid gap-4 px-4 py-4 sm:px-5 md:grid-cols-[1.35fr_1fr] lg:grid-cols-1">
+      )}
+      ringClass="ring-game-replay/40" width="xl" peekLabel="Xem biểu đồ" delayMs={900}
+      nextLabel={isLast ? "Xem tổng kết" : "Ván tiếp theo"} onNext={onNext}>
+      <div className="grid gap-4 md:grid-cols-[1.35fr_1fr]">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-md border border-event-dim bg-event-soft px-2 py-0.5 text-xs font-bold text-event">{s.patternName}</span>
@@ -135,13 +125,7 @@ export function ReplayResult({ result, streak, lostStreak, isLast, onNext }: {
         </div>
       </div>
 
-      <div className="relative flex items-center justify-between gap-3 border-t border-line bg-surface px-4 py-3 sm:px-5 lg:sticky lg:bottom-0">
-        <span className="hidden text-xs text-muted sm:block">Nhấn <kbd className="rounded border border-line-strong bg-raised px-1 font-mono text-[11px]">Enter</kbd> hoặc <kbd className="rounded border border-line-strong bg-raised px-1 font-mono text-[11px]">Space</kbd> để tiếp tục</span>
-        <Button autoFocus onClick={onNext} className="ml-auto inline-flex items-center gap-2 px-5">
-          {isLast ? "Xem tổng kết" : "Ván tiếp theo"} <ArrowRight className="size-4" aria-hidden />
-        </Button>
-      </div>
-    </section>
+    </RoundResultModal>
   );
 }
 
