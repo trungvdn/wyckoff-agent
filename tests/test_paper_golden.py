@@ -1,0 +1,202 @@
+"""Đối chiếu khớp lệnh giả lập với bộ mẫu tính tay `tests/data/paper_golden.json` (beta kín 1.3).
+
+Ba bên phải cùng ra một số: bộ mẫu (người soạn tính bằng tay theo tài liệu), `PaperStore` (code chạy thật) và
+`wyckoff/paper/reference.py` (bản tính độc lập viết lại từ tài liệu). Sai lệch một đồng cũng làm test đỏ.
+"""
+from __future__ import annotations
+
+import json
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+
+import pytest
+
+from wyckoff.paper import reference as ref
+from wyckoff.paper.calendar import TZ, load_holidays, session_for, settle_at
+from wyckoff.paper.matching import MinuteBar
+from wyckoff.paper.rights import apply_rights
+from wyckoff.paper.rules import pct_of, price_band
+from wyckoff.paper.settings import PaperConfig
+from wyckoff.paper.store import PaperStore
+
+GOLD = json.loads((Path(__file__).parent / "data" / "paper_golden.json").read_text(encoding="utf-8"))
+CFG = PaperConfig()
+HOLIDAYS = load_holidays()
+
+
+def stamp(day: str, hhmm: str) -> datetime:
+    h, m = hhmm.split(":")
+    return datetime.combine(date.fromisoformat(day), time(int(h), int(m)), TZ)
+
+
+def minute_bars(day: str, start: str, rows: list[list[float]]) -> list[MinuteBar]:
+    t0 = stamp(day, start)
+    return [MinuteBar(t0 + timedelta(minutes=i), *r[:4], int(r[4])) for i, r in enumerate(rows)]
+
+
+@pytest.fixture
+def store(db):
+    return PaperStore(db, "lan", CFG, HOLIDAYS)
+
+
+@pytest.mark.parametrize("case", GOLD["orders"], ids=lambda c: c["id"])
+def test_lenh_khop_dung_bo_mau_tinh_tay(store, case):
+    day, exp = case["day"], case["expect"]
+    bars = minute_bars(day, case["start"], case["bars"])
+    placed = stamp(day, case["placed"])
+    order = store.place(case["symbol"], case["exchange"], case["side"], case["kind"], case["price"], case["qty"],
+                        ref_k=case["ref"], now=placed)
+    assert store.balance(placed + timedelta(minutes=1)).locked == exp["lock_vnd"]
+    done = store.settle_session(date.fromisoformat(day), case["symbol"], bars, now=stamp(day, "15:30"))
+    assert [(o.id, o.status, o.reason) for o in done] == [(order.id, exp["status"], exp["reason"])]
+    fills = store.fills()
+    assert [(f.filled_at[11:16], f.price, f.quantity) for f in fills] == [(t, p, q) for t, p, q in exp["fills"]]
+    assert [f.value for f in fills] == exp["values"]
+    assert [f.fee for f in fills] == exp["fees"]
+    assert [f.tax for f in fills] == exp["taxes"]
+    if exp["available_at"]:
+        assert {f.available_at[:16] for f in fills} == {exp["available_at"]}
+    bal = store.balance(stamp(day, "15:31"))
+    assert bal.cash == exp["cash_after"] and bal.locked == 0
+    assert sum(r["amount"] for r in store.ledger()) == exp["cash_after"]       # sổ cái cộng ra đúng tiền mặt
+
+
+@pytest.mark.parametrize("case", GOLD["orders"], ids=lambda c: c["id"])
+def test_ban_tinh_doc_lap_ra_cung_so_voi_bo_mau(case):
+    exp = case["expect"]
+    ceiling = max(ref.band_vnd(ref.vnd(case["ref"]), case["exchange"])[1], 0) / 1000
+    floor = ref.band_vnd(ref.vnd(case["ref"]), case["exchange"])[0] / 1000
+    bars = ref.to_bars(minute_bars(case["day"], case["start"], case["bars"]))
+    res = ref.match(case["side"], case["kind"], case["price"], case["qty"], bars, not_before=stamp(case["day"], "09:00"),
+                    floor_k=floor, ceiling_k=ceiling)
+    assert [(f.at.strftime("%H:%M"), f.price_vnd, f.quantity) for f in res.fills] == \
+           [(t, round(p * 1000), q) for t, p, q in exp["fills"]]
+    for f, value, fee in zip(res.fills, exp["values"], exp["fees"]):
+        assert f.value == value and ref.fee_tax(case["side"], f.value, 0.15, 0.1)[0] == fee
+    if exp["reason"] == "locked":
+        assert res.reason == "locked"
+    # lock_vnd: giá trị theo giá đặt (hoặc giá trần với ATO, ATC) cộng phí
+    px = case["price"] if case["kind"] == "LO" else ceiling
+    lock = ref.vnd(px) * case["qty"]
+    assert lock + ref.pct_of(lock, 0.15) == exp["lock_vnd"]
+
+
+def test_mua_roi_ban_sau_t2_thue_chi_o_chieu_ban(store):
+    t = GOLD["round_trip"]
+    b, s, exp = t["buy"], t["sell"], t["expect"]
+    store.place("HPG", "HOSE", "buy", "LO", b["price"], b["qty"], ref_k=b["ref"], now=stamp(b["day"], b["placed"]))
+    store.settle_session(date.fromisoformat(b["day"]), "HPG", minute_bars(b["day"], b["start"], b["bars"]),
+                         now=stamp(b["day"], "15:30"))
+    store.place("HPG", "HOSE", "sell", "LO", s["price"], s["qty"], ref_k=s["ref"], now=stamp(s["day"], s["placed"]))
+    store.settle_session(date.fromisoformat(s["day"]), "HPG", minute_bars(s["day"], s["start"], s["bars"]),
+                         now=stamp(s["day"], "15:30"))
+    sell = [f for f in store.fills() if f.side == "sell"]
+    assert [(f.filled_at[11:16], f.price, f.quantity) for f in sell] == [tuple(exp["sell_fill"])]
+    f = sell[0]
+    assert (f.value, f.fee, f.tax) == (exp["sell_value"], exp["sell_fee"], exp["sell_tax"])
+    assert f.value - f.fee - f.tax == exp["sell_net"]
+    assert f.available_at[:16] == exp["sell_available_at"]
+    bal = store.balance(stamp(s["day"], "15:31"))
+    assert bal.cash == exp["cash_after"]
+    assert bal.positions["HPG"].realized_vnd == exp["realized"]
+    assert ref.net_cash("sell", f.value, 0.15, 0.1) == exp["sell_net"]
+    assert -ref.net_cash("buy", 27_000_000, 0.15, 0.1) == exp["buy_cost"]
+
+
+@pytest.mark.parametrize("row", GOLD["bands"], ids=lambda r: f"{r['exchange']}-{r['ref']}")
+def test_tran_san_theo_bo_mau(row):
+    assert price_band(row["ref"], row["exchange"]) == (row["floor"], row["ceiling"])
+    floor, ceiling = ref.band_vnd(ref.vnd(row["ref"]), row["exchange"])
+    assert (floor / 1000, ceiling / 1000) == (row["floor"], row["ceiling"])
+
+
+@pytest.mark.parametrize("row", GOLD["fees"], ids=lambda r: str(r["value"]))
+def test_phi_thue_lam_tron_nua_dong_len(row):
+    assert pct_of(row["value"], CFG.fee_pct) == row["fee"] == ref.pct_of(row["value"], 0.15)
+    assert pct_of(row["value"], CFG.sell_tax_pct) == row["tax"] == ref.pct_of(row["value"], 0.1)
+
+
+@pytest.mark.parametrize("row", GOLD["settle"], ids=lambda r: r["trade_day"])
+def test_t_cong_2_theo_ngay_giao_dich(row):
+    d = date.fromisoformat(row["trade_day"])
+    got = settle_at(d, HOLIDAYS, days=CFG.settle_days, at=CFG.settle_clock)
+    assert got.date().isoformat() == row["settle_day"] and (got.hour, got.minute) == (13, 0)
+    assert ref.settle_day(d, HOLIDAYS).isoformat() == row["settle_day"]
+
+
+@pytest.mark.parametrize("row", GOLD["sessions"], ids=lambda r: f"{r['placed']}-{r['kind']}")
+def test_phien_ap_dung_cua_lenh(row):
+    s = session_for(datetime.fromisoformat(row["placed"]).replace(tzinfo=TZ), row["exchange"], row["kind"], HOLIDAYS)
+    assert (s.day.isoformat(), s.not_before.replace(tzinfo=None).isoformat()) == (row["day"], row["not_before"])
+
+
+@pytest.mark.parametrize("row", GOLD["rights"], ids=lambda r: r["title"])
+def test_tien_bu_quyen(row):
+    assert ref.rights_amount(row["quantity"], row["mark"], row["adjusted"]) == row["amount"]
+    assert round(row["quantity"] * (row["mark"] - row["adjusted"]) * 1000) == row["amount"]
+
+
+def test_quyen_ghi_so_cai_dung_so_tien_tinh_tay(store):
+    """Mua 500 HPG ngày 23/11 giá 27,0; cache hạ giá phiên 23/11 từ 27,0 xuống 26,0 (cổ tức tiền 1.000 đ/cp) ->
+    ngày 25/11 bù 500 x 1.000 = 500.000 đ vào sổ cái, vốn ban đầu 100.000.000 - 13.520.250 + 500.000."""
+    day, ex = date(2026, 11, 23), date(2026, 11, 25)
+    store.place("HPG", "HOSE", "buy", "LO", 27.0, 500, ref_k=27.1, now=stamp("2026-11-23", "08:30"))
+    store.settle_session(day, "HPG", minute_bars("2026-11-23", "09:15", [[27.2, 27.3, 26.9, 27.0, 50000]]),
+                         now=stamp("2026-11-23", "15:30"))
+    cache = {"HPG": [(date(2026, 11, 20), 26.5), (day, 27.0)]}
+    apply_rights(store, lambda s: cache[s], stamp("2026-11-23", "16:40"))                  # ghi mốc
+    cache["HPG"] = [(date(2026, 11, 20), 25.5), (day, 26.0), (ex, 26.2)]
+    res = apply_rights(store, lambda s: cache[s], stamp("2026-11-25", "16:40"))
+    assert (res[0].ex_day, res[0].amount_vnd) == (ex, 500_000)
+    assert store.balance(stamp("2026-11-25", "17:00")).cash == 100_000_000 - 13_520_250 + 500_000
+
+
+# `compare_order` (dùng bởi scripts/paper_verify.py) trên dữ liệu thật của sổ cái ---------------------------------------
+
+def _stored(store, case):
+    """Đặt, chốt một lệnh của bộ mẫu rồi trả (dòng lệnh, các lần khớp, nến) đúng dạng script đọc từ database."""
+    day = case["day"]
+    bars = minute_bars(day, case["start"], case["bars"])
+    store.place(case["symbol"], case["exchange"], case["side"], case["kind"], case["price"], case["qty"],
+                ref_k=case["ref"], now=stamp(day, case["placed"]))
+    store.settle_session(date.fromisoformat(day), case["symbol"], bars, now=stamp(day, "15:30"))
+    o = store.orders()[0]
+    row = {"side": o.side, "kind": o.kind, "price": o.price, "quantity": o.quantity, "floor_price": o.floor_price,
+           "ceiling_price": o.ceiling_price, "session_date": o.session_date, "not_before": datetime.fromisoformat(o.not_before)}
+    fills = [{"quantity": f.quantity, "price": f.price, "value": f.value, "fee": f.fee, "tax": f.tax,
+              "filled_at": datetime.fromisoformat(f.filled_at), "available_at": datetime.fromisoformat(f.available_at)}
+             for f in store.fills()]
+    return row, fills, bars
+
+
+@pytest.mark.parametrize("case", GOLD["orders"], ids=lambda c: c["id"])
+def test_compare_order_khong_lech_tren_so_cai_that(store, case):
+    row, fills, bars = _stored(store, case)
+    assert ref.compare_order(row, fills, bars, holidays=HOLIDAYS) == []
+
+
+def test_compare_order_bat_duoc_tung_loai_lech(store):
+    case = GOLD["orders"][3]       # S04: ba lần khớp
+    row, fills, bars = _stored(store, case)
+    bad_fee = [dict(f) for f in fills]
+    bad_fee[1]["fee"] += 1
+    assert ref.compare_order(row, bad_fee, bars, holidays=HOLIDAYS) == ["phí lần khớp 09:16: lưu 42001, tính lại 42000"]
+    bad_price = [dict(f) for f in fills]
+    bad_price[0]["price"] = 28.0
+    assert "lần khớp:" in ref.compare_order(row, bad_price, bars, holidays=HOLIDAYS)[0]
+    bad_due = [dict(f, available_at=f["available_at"] + timedelta(days=1)) for f in fills]
+    assert all("mốc T+2" in d for d in ref.compare_order(row, bad_due, bars, holidays=HOLIDAYS))
+    assert ref.compare_order(row, fills[:2], bars, holidays=HOLIDAYS)           # thiếu một lần khớp
+
+
+def test_script_bo_qua_lenh_khong_doi_chieu_duoc():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("paper_verify", Path(__file__).parents[1] / "scripts" / "paper_verify.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    base = {"replaces": None, "replaced": 0, "canceled_at": None, "live_until": None, "reason": None}
+    assert mod.skip_reason(base) is None
+    assert mod.skip_reason({**base, "replaces": 5}) == "modified" and mod.skip_reason({**base, "replaced": 1}) == "modified"
+    assert mod.skip_reason({**base, "canceled_at": "x"}) == "canceled"
+    assert mod.skip_reason({**base, "live_until": "x"}) == "live"
+    assert mod.skip_reason({**base, "reason": "no_data"}) == "no_data"

@@ -845,6 +845,35 @@ Khóa market data `WYCKOFF_DNSE_MD_*` là của chủ hệ thống. Nến realti
 - Giai đoạn 1: server dùng nến phút để khớp sau phiên, không hiện nến phút hay bảng giá; người dùng chỉ thấy giá khớp của lệnh mình (giá đặt, giá mở cửa, giá đóng cửa, hoặc giá mở của một phút). Vẫn cần hỏi DNSE việc dùng dữ liệu theo cách này cho người dùng khác, gộp vào #48.
 - Giai đoạn 2 (bảng giá, khớp từng tick, báo khớp tức thì) cần thỏa thuận phân phối dữ liệu với DNSE trước khi bật cho người ngoài. Từ 25/11/2026 dự án là MVP nội bộ (chỉ nhóm phát triển, [data-source.md](data-source.md#hướng-chọn-mvp-nội-bộ-rồi-hợp-tác-với-dnse)) nên khớp trong phiên chỉ bật ở máy, môi trường nội bộ.
 
+## Đối chiếu độ đúng
+
+Thêm ngày 09/12/2026 cho beta kín ([launch-roadmap.md](launch-roadmap.md) mục 1.3): sai lệch phải bằng 0 trên mẫu lệnh đối chiếu tay. Ba lớp, cùng một bộ quy tắc ở trên:
+
+| Lớp | Là gì | Chạy |
+|---|---|---|
+| Bộ mẫu tính tay | `tests/data/paper_golden.json`: 9 lệnh (LO khớp giá đặt, khớp giá mở, chỉ chạm giá, trải nhiều nến vì thanh khoản 10%, ATO, ATC, khóa trần, T+2 qua cuối tuần), một vòng mua rồi bán đúng T+2, trần sàn 5 mức giá của 3 sàn, làm tròn phí thuế nửa đồng, T+2, phiên áp dụng của lệnh, tiền bù quyền. Mọi số `expect` do người soạn tính bằng tay theo tài liệu này, không lấy từ code | `pytest -q tests/test_paper_golden.py` |
+| Bản tính độc lập | `wyckoff/paper/reference.py`: viết lại từ tài liệu bằng số nguyên đồng và `Fraction`, không gọi `matching.py`, `rules.py`, `calendar.py`. Test so ba bên: bộ mẫu, `PaperStore`, bản độc lập | cùng file test |
+| Lệnh khớp thật | `scripts/paper_verify.py`: lấy lệnh đã chốt từ Postgres, tải lại nến phút DNSE (lưu ở `output/paper_verify/bars/` để chạy lại ra cùng kết quả), khớp lại bằng bản độc lập, so từng lần khớp (phút, giá, khối lượng), giá trị, phí, thuế, mốc T+2. Chỉ đọc; báo cáo CSV ở `output/paper_verify/` chỉ có mã lệnh, mã cổ phiếu và độ lệch, không có người dùng hay số dư. Có lệch thì thoát mã 1 | `python scripts/paper_verify.py --days 10` |
+
+```bash
+python scripts/paper_verify.py --days 10                       # trên VM (cần khóa WYCKOFF_DNSE_MD_*)
+python scripts/paper_verify.py --session 2026-12-09 --symbols HPG,FPT
+python scripts/paper_verify.py --offline                       # chỉ dùng nến đã lưu
+```
+
+Phạm vi và giới hạn:
+
+- Chỉ đối chiếu lệnh khớp thuần bằng job sau phiên. Bỏ lệnh đã sửa, đã hủy, hết hạn vì thiếu dữ liệu và lệnh có khớp trong phiên (`live_until`), số lệnh bỏ in ở cuối. Trên database máy phát triển ngày 09/12/2026, 112 trên 138 lệnh đã chốt có khớp trong phiên: **đường khớp trong phiên chưa được đối chiếu**, cần làm riêng nếu bật `WYCKOFF_PAPER_LIVE=1` cho người thử beta.
+- Bản độc lập và `matching.py` cùng dựa vào một tài liệu: nếu tài liệu hiểu sai quy tắc sàn thật thì cả hai cùng sai. Bộ mẫu tính tay là chỗ để người đọc kiểm lại từng con số.
+- Điều chỉnh quyền chỉ đối chiếu công thức tiền bù và một ca cổ tức tiền qua `apply_rights`. Việc phát hiện quyền từ giá `cache/` cần đối chiếu tay trên mã thật có sự kiện.
+
+Kết quả:
+
+| Ngày | Lệnh chạy | Kết quả |
+|---|---|---|
+| 09/12/2026 | `pytest -q tests/test_paper_golden.py` | 58 test đạt: bộ mẫu, `PaperStore` và bản độc lập cùng ra số của bộ mẫu, sai lệch 0 đồng |
+| 09/12/2026 | `python scripts/paper_verify.py --offline --days 30` (máy phát triển) | Chưa có nến phút đã lưu nên 0 lệnh được đối chiếu; script chạy được. Chưa đối chiếu lệnh thật với DNSE: chạy không `--offline` trên VM rồi ghi kết quả vào bảng này |
+
 ## Khớp trong phiên
 
 Giai đoạn 2, thêm ngày 25/11/2026. Bật bằng `WYCKOFF_PAPER_LIVE=1`, cần thêm `WYCKOFF_REALTIME=1` và khóa
