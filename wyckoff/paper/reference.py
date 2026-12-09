@@ -201,25 +201,163 @@ def compare_order(order: dict[str, Any], fills: list[dict[str, Any]], bars: Sequ
     `order`: `side, kind, price, quantity, floor_price, ceiling_price, not_before` (datetime có múi giờ), `session_date`.
     `fills`: `quantity, price, value, fee, tax, filled_at` (datetime), `available_at` (datetime), theo thứ tự khớp.
     """
-    ref = match(order["side"], order["kind"], order.get("price"), order["quantity"], to_bars(bars),
-                not_before=order["not_before"], floor_k=order["floor_price"], ceiling_k=order["ceiling_price"],
-                liquidity_pct=liquidity_pct, touch_fraction=touch_fraction)
+    expected = match(order["side"], order["kind"], order.get("price"), order["quantity"], to_bars(bars),
+                     not_before=order["not_before"], floor_k=order["floor_price"], ceiling_k=order["ceiling_price"],
+                     liquidity_pct=liquidity_pct, touch_fraction=touch_fraction).fills
+    return compare_fills(order, fills, expected, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
+                         settle_days=settle_days)
+
+
+def compare_fills(order: dict[str, Any], fills: list[dict[str, Any]], expected: Sequence[RefFill], *, fee_pct: float = 0.15,
+                  tax_pct: float = 0.1, holidays: Iterable[date] = (), settle_days: int = 2, by_second: bool = False) -> list[str]:
+    """So các lần khớp đã lưu với các lần khớp tính lại: giờ, giá, khối lượng, rồi giá trị, phí, thuế và mốc T+n.
+
+    Khớp sau phiên so theo từng phút và từng lần khớp. Khớp trong phiên (`by_second`) gộp các lần khớp cùng giây, cùng
+    giá (nhiều lệnh khớp thật tới trong một giây, chia nhỏ ra sao không ảnh hưởng tiền) rồi so tổng; phí và thuế kiểm
+    theo giá trị của từng lần khớp đã lưu."""
     diffs: list[str] = []
-    mine = [(f["filled_at"].replace(second=0, microsecond=0), vnd(f["price"]), int(f["quantity"])) for f in fills]
-    want = [(f.at, f.price_vnd, f.quantity) for f in ref.fills]
-    if mine != want:
-        diffs.append(f"lần khớp: lưu {[(t.strftime('%H:%M'), p, q) for t, p, q in mine]}, "
-                     f"tính lại {[(t.strftime('%H:%M'), p, q) for t, p, q in want]}")
+    shape = "%H:%M:%S" if by_second else "%H:%M"
+    cut = (lambda x: x.replace(microsecond=0)) if by_second else (lambda x: x.replace(second=0, microsecond=0))
+    mine = [(cut(f["filled_at"]), vnd(f["price"]), int(f["quantity"])) for f in fills]
+    want = [(cut(f.at), f.price_vnd, f.quantity) for f in expected]
+    if by_second:
+        def merged(rows):
+            out: dict[tuple[datetime, int], int] = {}
+            for at, price, qty in rows:
+                out[(at, price)] = out.get((at, price), 0) + qty
+            return sorted((at, price, qty) for (at, price), qty in out.items())
+        same = merged(mine) == merged(want)
+    else:
+        same = mine == want
+    if not same:
+        shown = (merged(mine), merged(want)) if by_second else (mine, want)
+        diffs.append(f"lần khớp: lưu {[(t.strftime(shape), p, q) for t, p, q in shown[0]]}, "
+                     f"tính lại {[(t.strftime(shape), p, q) for t, p, q in shown[1]]}")
         return diffs                                       # lệch lần khớp thì phí, thuế so tiếp không có nghĩa
     sd = date.fromisoformat(order["session_date"]) if isinstance(order["session_date"], str) else order["session_date"]
     due = settle_day(sd, holidays, settle_days)
-    for stored, f in zip(fills, ref.fills):
-        fee, tax = fee_tax(order["side"], f.value, fee_pct, tax_pct)
-        for name, got, exp in (("giá trị", int(stored["value"]), f.value), ("phí", int(stored["fee"]), fee),
+    for i, stored in enumerate(fills):
+        value = vnd(stored["price"]) * int(stored["quantity"]) if by_second else expected[i].value
+        label = stored["filled_at"].strftime(shape)
+        fee, tax = fee_tax(order["side"], value, fee_pct, tax_pct)
+        for name, got, exp in (("giá trị", int(stored["value"]), value), ("phí", int(stored["fee"]), fee),
                                ("thuế", int(stored["tax"]), tax)):
             if got != exp:
-                diffs.append(f"{name} lần khớp {f.at:%H:%M}: lưu {got}, tính lại {exp}")
+                diffs.append(f"{name} lần khớp {label}: lưu {got}, tính lại {exp}")
         avail = stored["available_at"]
         if (avail.date(), avail.hour, avail.minute) != (due, 13, 0):
             diffs.append(f"mốc T+{settle_days}: lưu {avail:%d/%m/%Y %H:%M}, tính lại {due:%d/%m/%Y} 13:00")
     return diffs
+
+
+# --------------------------------------------------------------------------------------- khớp trong phiên (tick)
+
+@dataclass(frozen=True)
+class Tick:
+    """Một lệnh khớp thật của thị trường: giờ, giá (nghìn đồng), khối lượng, khối lượng cộng dồn trong ngày."""
+    at: datetime
+    price: float
+    qty: float
+    volume: float
+
+
+def replay_ticks(side: str, limit_k: float, quantity: int, ticks: Iterable[Tick], *, since: datetime, floor_k: float,
+                 ceiling_k: float, liquidity_pct: float = 10.0, touch_fraction: float = 0.5) -> list[RefFill]:
+    """Khớp một lệnh LO theo từng lệnh khớp thật, đúng bảng "Khớp trong phiên" của tài liệu.
+
+    - Lệnh mua còn chủ động (chưa gặp giá kém hơn giá đặt kể từ lúc vào sổ) khớp ở giá thị trường; đã nằm chờ thì
+      giá thấp hơn giá đặt khớp ở giá đặt, đúng giá đặt thì chỉ lấy `touch_fraction`. Lệnh bán đối xứng.
+    - Mỗi lệnh khớp cộng `liquidity_pct`% khối lượng vào hạn mức, đủ lô 100 thì khớp (phần lẻ cộng dồn).
+    - Message lặp lại (khối lượng cộng dồn không tăng) bị bỏ. Chỉ xét lệnh khớp từ `since`.
+    - Giá chạm trần (sàn) mà thấp nhất (cao nhất) của ngày tính tới lúc đó cũng là trần (sàn) thì lệnh mua (bán) bị bỏ.
+    """
+    buy = side == "buy"
+    limit, ceiling, floor = vnd(limit_k), vnd(ceiling_k), vnd(floor_k)
+    liq, touch = Fraction(str(liquidity_pct)) / 100, Fraction(str(touch_fraction))
+    remaining, credit, aggressive = quantity, Fraction(0), True
+    seen: float | None = None
+    day_low = day_high = None
+    out: list[RefFill] = []
+    for t in ticks:                       # theo thứ tự đến; nguồn đã lưu thì đã xếp theo khối lượng cộng dồn
+        if t.qty <= 0:
+            continue
+        if seen is not None and t.volume <= seen:
+            continue
+        seen = t.volume
+        p = vnd(t.price)
+        day_low = p if day_low is None else min(day_low, p)
+        day_high = p if day_high is None else max(day_high, p)
+        if t.at < since or remaining <= 0:
+            continue
+        if buy and p >= ceiling and day_low >= ceiling:
+            continue
+        if not buy and p <= floor and day_high <= floor:
+            continue
+        better = p < limit if buy else p > limit
+        equal = p == limit
+        fraction, price = Fraction(0), limit
+        if aggressive and (better or equal):
+            fraction, price = Fraction(1), p
+        else:
+            aggressive = False
+            if better:
+                fraction = Fraction(1)
+            elif equal:
+                fraction = touch
+        if fraction <= 0:
+            continue
+        credit += Fraction(str(t.qty)) * liq * fraction
+        n = min(lot_floor(credit), remaining)
+        if n > 0:
+            credit -= n
+            remaining -= n
+            out.append(RefFill(t.at, price, n))
+    return out
+
+
+ENTRY_GRACE = timedelta(seconds=10)   # lệnh vào sổ khớp trực tiếp chậm tới vài giây sau lúc đặt (nạp lại sổ, mạng)
+
+
+def compare_live(order: dict[str, Any], fills: list[dict[str, Any]], ticks: Sequence[Tick], bars: Sequence[Any] | None, *,
+                 placed_at: datetime, live_until: datetime, fee_pct: float = 0.15, tax_pct: float = 0.1,
+                 liquidity_pct: float = 10.0, touch_fraction: float = 0.5, holidays: Iterable[date] = (),
+                 settle_days: int = 2) -> tuple[list[str], list[str]]:
+    """Đối chiếu lệnh có khớp trong phiên: (chỗ lệch, phần chưa đối chiếu được).
+
+    Phần tới `live_until` khớp lại theo từng lệnh khớp thật đã lưu (`ticks`, theo khối lượng cộng dồn), chấp nhận lệnh
+    vào sổ ngay lúc đặt hoặc chậm tới `ENTRY_GRACE` (thử từng mốc lệnh khớp trong khoảng đó làm lúc vào sổ). Phần sau `live_until` do job sau phiên khớp bằng nến phút như lệnh
+    đã nằm chờ (không khớp chủ động ở nến đầu), cần `bars`; không có thì ghi vào phần chưa đối chiếu được.
+    """
+    live_ticks = [t for t in ticks if t.at <= live_until]
+    stored_live = [f for f in fills if f["filled_at"] <= live_until]
+    stored_job = [f for f in fills if f["filled_at"] > live_until]
+    args = dict(floor_k=order["floor_price"], ceiling_k=order["ceiling_price"], liquidity_pct=liquidity_pct,
+                touch_fraction=touch_fraction)
+    def key(xs):
+        out: dict[tuple[datetime, int], int] = {}
+        for x in xs:
+            k = (x.at.replace(microsecond=0), x.price_vnd)
+            out[k] = out.get(k, 0) + x.quantity
+        return sorted((a, p, q) for (a, p), q in out.items())
+    mine = key([RefFill(f["filled_at"], vnd(f["price"]), int(f["quantity"])) for f in stored_live])
+    near = [t.at for t in live_ticks if placed_at < t.at <= placed_at + ENTRY_GRACE]
+    entries = [placed_at, *near, *(a + timedelta(microseconds=1) for a in near)]     # vào sổ trước hoặc sau từng lệnh khớp
+    runs = [replay_ticks(order["side"], order["price"], order["quantity"], live_ticks, since=s, **args) for s in entries]
+    chosen = next((r for r in runs if key(r) == mine), runs[0])
+    diffs = compare_fills(order, stored_live, chosen, fee_pct=fee_pct, tax_pct=tax_pct, holidays=holidays,
+                          settle_days=settle_days, by_second=True)
+    notes: list[str] = []
+    left = order["quantity"] - sum(f.quantity for f in chosen)
+    if not stored_job and left <= 0:
+        return diffs, notes
+    if not bars:
+        if stored_job:
+            notes.append("phần khớp sau phiên: thiếu nến phút")
+        return diffs, notes
+    start = max(order["not_before"], live_until.replace(second=0, microsecond=0) + timedelta(minutes=1))
+    job = match(order["side"], "LO", order["price"], left, to_bars(bars), not_before=start, resting=True,
+                liquidity_pct=liquidity_pct, touch_fraction=touch_fraction, floor_k=order["floor_price"],
+                ceiling_k=order["ceiling_price"])
+    diffs += [f"sau phiên: {d}" for d in compare_fills(order, stored_job, job.fills, fee_pct=fee_pct, tax_pct=tax_pct,
+                                                        holidays=holidays, settle_days=settle_days)]
+    return diffs, notes

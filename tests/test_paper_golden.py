@@ -200,3 +200,102 @@ def test_script_bo_qua_lenh_khong_doi_chieu_duoc():
     assert mod.skip_reason({**base, "canceled_at": "x"}) == "canceled"
     assert mod.skip_reason({**base, "live_until": "x"}) == "live"
     assert mod.skip_reason({**base, "reason": "no_data"}) == "no_data"
+
+
+# Khớp trong phiên theo tick (WYCKOFF_PAPER_LIVE=1): bộ mẫu tính tay, LiveMatcher và bản độc lập ------------------------
+
+def _ticks(day: str, rows):
+    return [ref.Tick(stamp(day, r[0][:5]).replace(second=int(r[0][6:8])), r[1], r[2], r[3]) for r in rows]
+
+
+def _run_live_matcher(case):
+    from wyckoff.paper.live import LiveMatcher, LiveOrder
+    day = "2026-11-23"
+    m = LiveMatcher(CFG)
+    m.sync([LiveOrder(1, "HPG", case["side"], case["limit"], case["qty"], stamp(day, case["since"][:5]), case["floor"],
+                      case["ceiling"])])
+    out, low, high = [], None, None
+    for t in _ticks(day, [[r[0], r[1], r[2], r[3]] for r in case["ticks"]]):
+        low = t.price if low is None else min(low, t.price)
+        high = t.price if high is None else max(high, t.price)
+        out += m.on_trade("HPG", t.price, t.qty, t.at, volume=t.volume, low=low, high=high)
+    return [(f.fill.at.strftime("%H:%M:%S"), f.fill.price_k, f.fill.quantity) for f in out]
+
+
+@pytest.mark.parametrize("case", GOLD["live"], ids=lambda c: c["id"])
+def test_khop_trong_phien_dung_bo_mau_tinh_tay(case):
+    want = [tuple(x) for x in case["expect"]]
+    assert _run_live_matcher(case) == want
+    got = ref.replay_ticks(case["side"], case["limit"], case["qty"], _ticks("2026-11-23", case["ticks"]),
+                           since=stamp("2026-11-23", case["since"][:5]), floor_k=case["floor"], ceiling_k=case["ceiling"])
+    assert [(f.at.strftime("%H:%M:%S"), f.price_vnd / 1000, f.quantity) for f in got] == want
+
+
+def test_khop_trong_phien_bo_mau_va_ban_doc_lap_khop_tren_du_lieu_ngau_nhien():
+    """500 ngày giả lập có hạt giống cố định: lệnh mua, bán ngẫu nhiên, lệnh khớp lặp, lẻ, chạm trần sàn. LiveMatcher
+    và bản tính độc lập phải ra cùng từng lần khớp (giờ, giá, khối lượng)."""
+    import random
+    from wyckoff.paper.live import LiveMatcher, LiveOrder
+    for seed in range(500):
+        rng = random.Random(seed)
+        side = rng.choice(["buy", "sell"])
+        limit = round(rng.choice(range(2680, 2720, 5)) / 100, 2)               # 26,80 – 27,15, bước 0,05
+        qty = rng.choice([100, 300, 500, 1000, 2000])
+        floor, ceiling = 25.25, 28.95
+        t0 = stamp("2026-11-23", "09:30")
+        vol, ticks = 0.0, []
+        for i in range(rng.randint(5, 60)):
+            vol += rng.choice([0, 0, 50, 120, 300, 1000, 5000]) if rng.random() < 0.1 else rng.choice([50, 120, 300, 1000, 5000, 20000])
+            price = round(rng.choice(range(2670, 2730, 5)) / 100, 2)
+            if rng.random() < 0.03:
+                price = ceiling if side == "buy" else floor
+            ticks.append(ref.Tick(t0 + timedelta(seconds=i * 3), price, float(rng.choice([50, 120, 300, 1000, 5000])), vol))
+        since = t0 + timedelta(seconds=rng.choice([0, 0, 15]))
+        m = LiveMatcher(CFG)
+        m.sync([LiveOrder(1, "HPG", side, limit, qty, since, floor, ceiling)])
+        got, low, high = [], None, None
+        for t in ticks:
+            low = t.price if low is None else min(low, t.price)
+            high = t.price if high is None else max(high, t.price)
+            got += m.on_trade("HPG", t.price, t.qty, t.at, volume=t.volume, low=low, high=high)
+        want = ref.replay_ticks(side, limit, qty, ticks, since=since, floor_k=floor, ceiling_k=ceiling)
+        assert [(f.fill.at, round(f.fill.price_k * 1000), f.fill.quantity) for f in got] == \
+               [(f.at, f.price_vnd, f.quantity) for f in want], f"seed {seed}"
+
+
+def _live_fixture():
+    """Lệnh mua 500 đặt 09:30:00, giá 27,0, ba lệnh khớp thật như L02 của bộ mẫu; trả (lệnh, các lần khớp đã lưu, ticks)."""
+    case = next(c for c in GOLD["live"] if c["id"] == "L02")
+    ticks = _ticks("2026-11-23", case["ticks"])
+    order = {"side": "buy", "kind": "LO", "price": 27.0, "quantity": 500, "floor_price": 25.25, "ceiling_price": 28.95,
+             "session_date": "2026-11-23", "not_before": stamp("2026-11-23", "09:30")}
+    fills = []
+    for hh, price, qty in case["expect"]:
+        at = stamp("2026-11-23", hh[:5]).replace(second=int(hh[6:8]))
+        value = round(price * 1000) * qty
+        fills.append({"quantity": qty, "price": price, "value": value, "fee": ref.pct_of(value, 0.15), "tax": 0,
+                      "filled_at": at, "available_at": stamp("2026-11-26", "13:00")})
+    return order, fills, ticks
+
+
+def test_compare_live_khong_lech_va_bat_duoc_khop_hai_lan():
+    order, fills, ticks = _live_fixture()
+    placed, until = stamp("2026-11-23", "09:30"), stamp("2026-11-23", "09:31")
+    args = dict(placed_at=placed, live_until=until, holidays=HOLIDAYS)
+    assert ref.compare_live(order, fills, ticks, None, **args) == ([], [])
+    doubled = [dict(f, quantity=f["quantity"] * 2, value=f["value"] * 2, fee=f["fee"] * 2) for f in fills]
+    diffs, _ = ref.compare_live({**order, "quantity": 1000}, doubled, ticks, None, **args)
+    assert diffs and diffs[0].startswith("lần khớp:")                  # khớp gấp đôi so với lệnh khớp thật: bị bắt
+    late = [dict(f, available_at=stamp("2026-11-23", "13:00")) for f in fills]
+    assert any("mốc T+2" in d for d in ref.compare_live(order, late, ticks, None, **args)[0])
+
+
+def test_compare_live_chap_nhan_lenh_vao_so_cham_vai_giay():
+    order, fills, ticks = _live_fixture()
+    late = _ticks("2026-11-23", [["09:30:02", 27.0, 1000, 500]]) + ticks            # lệnh khớp 2 giây sau lúc đặt
+    placed, until = stamp("2026-11-23", "09:30"), stamp("2026-11-23", "09:31")
+    # Lệnh vào sổ sau lệnh khớp 09:30:02 (trễ 2 giây) vẫn là một cách vào sổ hợp lệ trong 10 giây
+    assert ref.compare_live(order, fills, late, None, placed_at=placed, live_until=until, holidays=HOLIDAYS)[0] == []
+    far = ref.compare_live(order, fills, late, None, placed_at=placed - timedelta(seconds=30), live_until=until,
+                           holidays=HOLIDAYS)[0]
+    assert far                                                                       # vào sổ chậm quá 10 giây thì lệch

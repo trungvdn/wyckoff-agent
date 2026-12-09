@@ -5,12 +5,15 @@ Chỉ đọc: lấy lệnh đã chốt của các phiên gần đây từ Postgr
 `matching.py`) rồi so từng lần khớp: phút, giá, khối lượng, giá trị, phí, thuế, mốc T+2. Không ghi database, không in
 tên người dùng, số dư hay danh mục; chỉ mã lệnh, mã cổ phiếu và độ lệch.
 
-Chỉ xét lệnh khớp thuần bằng job sau phiên: bỏ lệnh đã sửa, đã hủy, có khớp trong phiên (`live_until`), hết hạn vì thiếu
-dữ liệu. Số lệnh bỏ và lý do in ở cuối. Có lệch thì thoát mã 1.
+Lệnh khớp thuần bằng job sau phiên so với nến phút. Lệnh có khớp trong phiên (`live_until`, WYCKOFF_PAPER_LIVE=1) so với
+các lệnh khớp thật đã lưu ở `realtime_ticks`, chỉ khi `realtime_tick_coverage` cho thấy luồng tick nghe liên tục từ lúc
+đặt tới `live_until` (không có đoạn bù bằng nến); phần sau `live_until` do job khớp thì so với nến phút. Bỏ lệnh đã sửa,
+đã hủy, hết hạn vì thiếu dữ liệu. Số lệnh bỏ và lý do in ở cuối. Có lệch thì thoát mã 1.
 
     python scripts/paper_verify.py --days 10                  # 10 ngày lịch gần nhất, tải nến phút DNSE
     python scripts/paper_verify.py --session 2026-12-09 --symbols HPG,FPT
     python scripts/paper_verify.py --offline                  # chỉ dùng nến đã lưu, không gọi DNSE
+    python scripts/paper_verify.py --no-live                  # bỏ lệnh có khớp trong phiên
 """
 from __future__ import annotations
 
@@ -29,9 +32,11 @@ sys.path.insert(0, str(ROOT))
 from wyckoff.alerts import load_env_file  # noqa: E402
 
 ORDER_COLS = ("id, symbol, exchange, side, kind, price, quantity, filled, status, reason, floor_price, ceiling_price, "
-              "session_date, not_before, canceled_at, replaces, live_until")
+              "session_date, not_before, placed_at, canceled_at, replaces, live_until")
 SKIP = {"modified": "đã sửa hoặc là lệnh sửa", "canceled": "người dùng hủy", "live": "có khớp trong phiên",
-        "no_data": "hết hạn vì thiếu dữ liệu", "no_bars": "không có nến phút để đối chiếu"}
+        "no_data": "hết hạn vì thiếu dữ liệu", "no_bars": "không có nến phút để đối chiếu",
+        "no_ticks": "không có lệnh khớp đã lưu của mã đó", "catch_up": "có lần khớp bù bằng nến phút lúc vào sổ trễ (không so được theo tick)",
+        "gap": "luồng tick không nghe liên tục từ lúc đặt tới live_until"}
 
 
 def bar_dict(b) -> dict:
@@ -51,16 +56,22 @@ def load_bars(cache_dir: Path, symbol: str, day: date, fetch) -> list[dict]:
     return [{**b, "at": datetime.fromisoformat(b["at"])} for b in rows]
 
 
-def skip_reason(o: dict) -> str | None:
+def skip_reason(o: dict, *, live: bool = False) -> str | None:
     if o["replaces"] is not None or o["replaced"]:
         return "modified"
     if o["canceled_at"]:
         return "canceled"
-    if o["live_until"]:
+    if o["live_until"] and not live:
         return "live"
     if o["reason"] == "no_data":
         return "no_data"
     return None
+
+
+def covered(spans: list[tuple[datetime, datetime]], start: datetime, end: datetime) -> bool:
+    """Có một lần nghe liên tục bao trọn [start, end] (chừa 20 giây: `live_until` dời 15 giây một lần, tick ghi 2 giây)."""
+    slack = timedelta(seconds=20)
+    return any(a <= start and b + slack >= end for a, b in spans)
 
 
 def run(args: argparse.Namespace) -> int:
@@ -94,28 +105,60 @@ def run(args: argparse.Namespace) -> int:
                 fills[int(r[0])].append({"quantity": r[1], "price": r[2], "value": r[3], "fee": r[4], "tax": r[5],
                                          "filled_at": datetime.fromisoformat(r[6]),
                                          "available_at": datetime.fromisoformat(r[7])})
+    ticks_of: dict[tuple[str, str], list] = {}
+    spans_of: dict[tuple[str, str], list] = {}
+    live_keys = {(o["symbol"], o["session_date"]) for o in orders if o["live_until"]}
+    if live_keys and not args.no_live:
+        with db.connect() as c:
+            for sym, day in live_keys:
+                ticks_of[(sym, day)] = [ref.Tick(datetime.fromisoformat(r[0]), float(r[1]), float(r[2]), float(r[3]))
+                                        for r in c.execute("SELECT at, price, qty, volume FROM realtime_ticks WHERE symbol = ? "
+                                                           "AND day = ? ORDER BY volume", (sym, day)).fetchall()]
+                spans_of[(sym, day)] = [(datetime.fromisoformat(r[0]), datetime.fromisoformat(r[1]))
+                                        for r in c.execute("SELECT started_at, ended_at FROM realtime_tick_coverage "
+                                                           "WHERE symbol = ? AND day = ?", (sym, day)).fetchall()]
     cache_dir = ROOT / "output" / "paper_verify" / "bars"
     cache_dir.mkdir(parents=True, exist_ok=True)
     fetch = None if args.offline else dnse_minutes()
 
     checked, skipped, report = 0, Counter(), []
     bars_of: dict[tuple[str, date], list[dict]] = {}
+    unchecked: Counter = Counter()
+    common = dict(fee_pct=cfg.fee_pct, tax_pct=cfg.sell_tax_pct, liquidity_pct=cfg.liquidity_pct,
+                  touch_fraction=cfg.touch_fraction, holidays=holidays, settle_days=cfg.settle_days)
     for o in orders:
-        why = skip_reason(o)
-        if why is None:
-            day = date.fromisoformat(o["session_date"])
-            key = (o["symbol"], day)
+        why = skip_reason(o, live=not args.no_live)
+        live = bool(o["live_until"]) and why is None
+        day = date.fromisoformat(o["session_date"])
+        key = (o["symbol"], day)
+        if why is None and (not live or o["filled"] < o["quantity"] or any(f["filled_at"] > datetime.fromisoformat(o["live_until"])
+                                                                          for f in fills[o["id"]])):
             if key not in bars_of:
                 bars_of[key] = load_bars(cache_dir, o["symbol"], day, fetch)
-            if not bars_of[key]:
+            if not bars_of[key] and not live:
                 why = "no_bars"
+        if why is None and live:
+            lk = (o["symbol"], o["session_date"])
+            have = {t.at.replace(microsecond=0) for t in ticks_of.get(lk, [])}
+            if not ticks_of.get(lk):
+                why = "no_ticks"
+            elif any(f["filled_at"] <= datetime.fromisoformat(o["live_until"]) and f["filled_at"] not in have
+                     for f in fills[o["id"]]):
+                why = "catch_up"          # có lần khớp không trùng lệnh khớp nào đã lưu: bù bằng nến phút lúc vào sổ trễ
+            elif not covered(spans_of.get(lk, []), datetime.fromisoformat(o["placed_at"]),
+                             datetime.fromisoformat(o["live_until"])):
+                why = "gap"
         if why:
             skipped[why] += 1
             continue
         o["not_before"] = datetime.fromisoformat(o["not_before"])
-        diffs = ref.compare_order(o, fills[o["id"]], bars_of[(o["symbol"], date.fromisoformat(o["session_date"]))],
-                                  fee_pct=cfg.fee_pct, tax_pct=cfg.sell_tax_pct, liquidity_pct=cfg.liquidity_pct,
-                                  touch_fraction=cfg.touch_fraction, holidays=holidays, settle_days=cfg.settle_days)
+        if live:
+            diffs, notes = ref.compare_live(o, fills[o["id"]], ticks_of[(o["symbol"], o["session_date"])], bars_of.get(key),
+                                            placed_at=datetime.fromisoformat(o["placed_at"]),
+                                            live_until=datetime.fromisoformat(o["live_until"]), **common)
+            unchecked.update(notes)
+        else:
+            diffs = ref.compare_order(o, fills[o["id"]], bars_of[key], **common)
         got = sum(int(f["quantity"]) for f in fills[o["id"]])
         if got != int(o["filled"]):
             diffs.append(f"khối lượng đã khớp của lệnh {o['filled']} khác tổng các lần khớp {got}")
@@ -135,6 +178,8 @@ def run(args: argparse.Namespace) -> int:
           f"{checked - bad} khớp tuyệt đối, {bad} lệch.")
     if skipped:
         print("Bỏ qua: " + ", ".join(f"{n} lệnh {SKIP[k]}" for k, n in skipped.items()) + ".")
+    if unchecked:
+        print("Chưa đối chiếu được: " + ", ".join(f"{n} lệnh ({k})" for k, n in unchecked.items()) + ".")
     print(f"Báo cáo: {out.relative_to(ROOT)}")
     return 1 if bad else 0
 
@@ -147,6 +192,7 @@ def main() -> int:
     p.add_argument("--session", help="chỉ một phiên, YYYY-MM-DD")
     p.add_argument("--symbols", help="lọc mã, cách nhau bằng dấu phẩy")
     p.add_argument("--offline", action="store_true", help="chỉ dùng nến phút đã lưu, không gọi DNSE")
+    p.add_argument("--no-live", action="store_true", help="bỏ lệnh có khớp trong phiên (live_until)")
     args = p.parse_args()
     os.chdir(ROOT)
     from wyckoff.secret_files import load_secret_files
