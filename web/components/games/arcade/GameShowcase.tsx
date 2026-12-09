@@ -1,8 +1,8 @@
 "use client";
 
-// Game Mode Cards của Sảnh chơi (#103): 9 trò chơi chia hai nhóm. Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Bản
-// Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng; lưới 2 cột): thẻ lớn viền cyan và vàng, huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao và
-// số Giọt Sương có thể đạt (server chấm lại, `wyckoff/arcade.py`: DEW_*). Luyện tập nhanh: chỉ thưởng Hạt Mầm. Mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
+// Game Mode Cards của Sảnh chơi (#103): 9 trò chơi chia hai nhóm. Thử thách Thực chiến (Bản Lĩnh Vào Lệnh, Đấu
+// Trường Nến Mù, Vòng Quay Khủng Hoảng; lưới 2 rồi 3 cột): thẻ lớn viền cyan và vàng, huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao và
+// số Giọt Sương có thể đạt (server chấm lại, `wyckoff/arcade.py`: DEW_*). Luyện tập nhanh (cả Thám Tử): chỉ thưởng Hạt Mầm. Mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
 // (token --color-game-*), biểu tượng nổi khối, nhãn độ khó (Tân thủ / Thực tập sinh / Cao thủ, nhãn cố định của giao
 // diện), thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân (`stats` của server) và nút Chơi dạng phím bấm.
 // Rê chuột: thẻ nhấc 4px, viền sáng theo màu trò, minh họa phóng nhẹ. Lưới 1 / 2 / 3 cột. Dự Đoán Phiên Mai có badge phiên
@@ -47,7 +47,6 @@ const CARDS: Card[] = [
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
   { id: "redflag", name: "Thám Tử Báo Cáo Tài Chính", tagline: "Red-Flag Hunter", skill: "Soi BCTC thực chiến", duration: "2 phút", level: "Thực tập sinh",
     reward: "Tối đa +75", href: REDFLAG_GAME_HREF, icon: FileSearch, theme: THEME.redflag, preview: "redflag",
-    challenge: { stars: 3, how: "Phá 3, 4 hoặc 5 vụ trong lượt 5 hồ sơ" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
   { id: "order", name: "Thử Thách Bản Lĩnh Vào Lệnh", tagline: "Tactical Order Simulator", skill: "Loại lệnh, giá, khối lượng, Margin", duration: "4 phút", level: "Thực tập sinh",
     reward: "Tối đa +90", href: ORDER_GAME_HREF, icon: Crosshair, theme: THEME.order, preview: "order",
@@ -88,16 +87,19 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
       </div>
 
       {/* Nhóm 1: Thử thách Thực chiến, có cơ hội nhận Giọt Sương */}
-      <ul aria-label="Thử thách Thực chiến" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5">
-        {challenges.map((g) => <ChallengeCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} />)}
+      <ul aria-label="Thử thách Thực chiến" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-3">
+        {challenges.map((g, i) => (
+          <ChallengeCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null}
+            span={challenges.length % 2 === 1 && i === challenges.length - 1 ? "md:col-span-2 xl:col-span-1" : undefined} />
+        ))}
       </ul>
 
-      {/* Nhóm 2: Luyện tập nhanh, chỉ thưởng Hạt Mầm. 5 trò, không để thẻ lẻ một mình ở hàng cuối: màn vừa 2 cột, thẻ cuối
-          trải 2 cột; màn rộng lưới 6 cột, hàng đầu 2 thẻ rộng (3 cột), hàng sau 3 thẻ (2 cột) */}
+      {/* Nhóm 2: Luyện tập nhanh, chỉ thưởng Hạt Mầm. Không để thẻ lẻ một mình ở hàng cuối: màn vừa 2 cột, số thẻ lẻ thì thẻ
+          cuối trải 2 cột; màn rộng lưới 6 cột: số thẻ chia hết cho 3 thì mỗi hàng 3 thẻ, còn lại hàng đầu 2 thẻ rộng (3 cột) */}
       <ul aria-label="Luyện tập nhanh" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-6">
         {practice.map((g, i) => (
           <GameCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={g.id === "pulse" ? pulse : null}
-            span={cx(i < 2 ? "xl:col-span-3" : "xl:col-span-2", practice.length % 2 === 1 && i === practice.length - 1 && "md:col-span-2")}
+            span={cx(practice.length % 3 !== 0 && i < 2 ? "xl:col-span-3" : "xl:col-span-2", practice.length % 2 === 1 && i === practice.length - 1 && "md:col-span-2")}
             wideMd={practice.length % 2 === 1 && i === practice.length - 1} />
         ))}
       </ul>
@@ -107,11 +109,11 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
 
 /** Thẻ Thử thách Thực chiến: nổi hơn thẻ thường (khung viền cyan sang vàng nhạt, quầng sáng), huy hiệu CƠ HỘI NHẬN GIỌT
  *  SƯƠNG, độ khó theo sao, khoảng Giọt Sương có thể đạt và cách đạt. Rê chuột nhấc 6px (framer-motion). */
-function ChallengeCard({ g, stat, loading }: { g: Card; stat: GameStat | null; loading: boolean }) {
+function ChallengeCard({ g, stat, loading, span }: { g: Card; stat: GameStat | null; loading: boolean; span?: string }) {
   const Icon = g.icon;
   const c = g.challenge!;
   return (
-    <motion.li style={{ "--g": g.theme } as React.CSSProperties} whileHover={{ y: -6 }} transition={{ type: "spring", stiffness: 400, damping: 26 }}>
+    <motion.li style={{ "--g": g.theme } as React.CSSProperties} className={span} whileHover={{ y: -6 }} transition={{ type: "spring", stiffness: 400, damping: 26 }}>
       <Link href={g.href}
         className="group dew-frame relative flex h-full flex-col overflow-hidden rounded-2xl transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--color-dew),0_26px_52px_-24px_var(--color-dew)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dew">
         <div className="relative aspect-[16/8] w-full overflow-hidden border-b border-dew/30">

@@ -40,15 +40,13 @@ from typing import Any, Callable
 from wyckoff import pulse
 from wyckoff.db import Database, sql_step
 from wyckoff.order_drill import run_reward as order_reward
-from wyckoff.redflag_answers import solved_count
 
 WELCOME_SEEDS = 50
 LEGACY_DEW = 3              # quà chuyển đổi một lần cho người đã chơi trước khi có Giọt Sương
 DEW_DAILY_CAP = 3           # Giọt Sương nhận tối đa mỗi ngày (giờ Việt Nam)
-DEW_GAMES = ("duel", "cycle", "redflag", "order")
+DEW_GAMES = ("duel", "cycle", "order")     # Thám Tử chỉ cho Hạt Mầm (người dùng chốt 09/12/2026)
 DEW_BOT_TIER = {"novice": 1, "disciplined": 2, "composite": 3}      # thắng bot nào thì được bấy nhiêu Giọt Sương
 DEW_CYCLE_TIER = {"master": 3, "manager": 2, "survivor": 1}         # danh hiệu Vòng Quay (title_of), "lesson" không có
-DEW_REDFLAG_TIER = {3: 1, 4: 2, 5: 3}                               # số vụ phá trong lượt 5 hồ sơ
 WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
     # (cấp, ngưỡng tổng tích lũy, tên, biểu tượng)
@@ -344,9 +342,6 @@ class ArcadeStore:
 
     def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
         """Bậc Giọt Sương (0 tới 3) do server chấm lại từ chi tiết ván, không tin điểm trình duyệt tự báo."""
-        if game == "redflag":
-            solved = solved_count(detail)
-            return DEW_REDFLAG_TIER.get(solved, 0) if solved is not None else 0
         if game == "duel":
             return self._duel_tier(detail)
         if game == "order":
