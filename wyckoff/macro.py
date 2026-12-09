@@ -244,6 +244,13 @@ class MacroStore:
                       "source = EXCLUDED.source, model = EXCLUDED.model, created = EXCLUDED.created",
                       (region, day, payload_hash, payload, json.dumps(summary, ensure_ascii=False), source, model, created))
 
+    def summary_payload(self, region: str, day: str) -> str | None:
+        """Payload (JSON) mà bản tóm tắt mới nhất của `region` có ngày <= `day` được viết từ đó."""
+        with self._connect() as c:
+            row = c.execute("SELECT payload FROM macro_summaries WHERE region = ? AND day <= ? ORDER BY day DESC LIMIT 1",
+                            (region, day)).fetchone()
+        return row[0] if row else None
+
     def summary(self, region: str, day: str) -> dict | None:
         """Bản tóm tắt mới nhất của `region` có ngày <= `day` (không lộ bản viết sau ngày xem)."""
         with self._connect() as c:

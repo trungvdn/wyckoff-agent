@@ -42,6 +42,7 @@ python scripts/check_dnse_data.py HPG FPT VNINDEX  # nguồn DNSE trực tiếp 
 python scripts/check_vnstock.py HPG --compare-cache  # vnstock (dự phòng): khóa từng nguồn, độ phủ, độ khớp với cache/
 python scripts/check_macro.py [--source nso imf]   # #83: thử từng nguồn vĩ mô (NHNN, Cục Thống kê, IMF, World Bank, FRED), kỳ mới nhất, độ trễ; chỉ đọc (docs/macro.md#kiểm-tra-nguồn)
 python scripts/sync_macro.py [--dry-run] [--backfill 2015]  # #83: số liệu vĩ mô vào Postgres, có ngày công bố; FRED cần WYCKOFF_FRED_API_KEY (docs/macro.md#đồng-bộ); --source lich chỉ lịch công bố FRED (docs/macro.md#lịch-công-bố)
+python scripts/push_macro_summary.py --host azureuser@<ip-VM> --dry-run  # Tóm tắt vĩ mô viết bằng Gemini trên máy này rồi đẩy lên VM (VM vùng eastasia bị Gemini từ chối); VM đặt WYCKOFF_MACRO_LLM=remote; lịch 17:00 bằng Task Scheduler (docs/macro.md#tóm-tắt-viết-trên-máy-phát-triển)
 python scripts/scan_market.py [--no-update] [--dry-run] # quét mọi mã cho trang Lọc cổ phiếu; lịch 15:15 bằng Task Scheduler (docs/screener.md#chạy-tự-động)
 python scripts/send_alerts.py --dry-run     # cảnh báo Telegram và email theo từng tài khoản, chỉ in
 python scripts/notify_fills.py --dry-run [--any-time]  # #75: báo lệnh DNSE khớp, chỉ in; lịch 2 phút một lần trong phiên (docs/alerts.md#lệnh-dnse-khớp)
