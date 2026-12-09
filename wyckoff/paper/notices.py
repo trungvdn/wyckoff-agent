@@ -17,6 +17,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from wyckoff import notifications as nt
+from wyckoff import telemetry
 from wyckoff.db import Conn
 from wyckoff.fmt import vn_g, vn_num
 from wyckoff.paper.rules import ratio_pct
@@ -154,6 +155,9 @@ def closed(c: Conn, o: "Order", user: str, now: datetime, realized: tuple[int, i
         kind, title = "expired", "Lệnh hết hạn"
         body = f"{_head(o)}: chưa khớp ({REASONS.get(o.reason or '', 'hết phiên')}){tail}"
     nt.push(c, user, CATEGORY, kind, title, body, key=f"order:{o.id}:closed", at=now, data=data, link=_link(code))
+    if kind in ("filled", "partial_closed"):
+        # Bước "có kết quả khớp" của hành trình beta (docs/beta-test-script.md): chỉ đếm, không mã, giá, khối lượng
+        telemetry.track_event("paper_fill", user, outcome=kind)
 
 
 # ---------------------------------------------------------------------- nhóm Quy tắc và rủi ro (`risk`)
