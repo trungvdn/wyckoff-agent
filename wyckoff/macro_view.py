@@ -7,6 +7,7 @@ công bố tới ngày đó. Chỉ mô tả diễn biến, không dự báo và 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from statistics import fmean
 from typing import Any
 
@@ -16,6 +17,7 @@ from wyckoff.macro_sources import yoy
 SOURCE_LABEL = {"sbv": "NHNN", "nso": "Cục Thống kê", "imf": "IMF", "fred": "FRED", "spglobal": "S&P Global",
                 "worldbank": "World Bank", "banks": "Biểu lãi suất ngân hàng"}
 SPARK = 24          # số kỳ của đường diễn biến trên thẻ
+NEW_DAYS = 10       # nhãn "Mới" trên thẻ: số vừa công bố trong 10 ngày (ngày công bố và 9 ngày sau)
 EXTREME = 24        # "cao nhất / thấp nhất N kỳ" xét trong N kỳ gần nhất
 
 
@@ -195,6 +197,14 @@ def extreme(values: list[float], window: int = EXTREME) -> dict[str, Any] | None
     return None
 
 
+def is_new(freq: str, published: str, day: str) -> bool:
+    """Thẻ có nhãn "Mới": số mới nhất công bố trong `NEW_DAYS` ngày tính tới `day`. Chuỗi theo ngày (tỷ giá, lãi suất liên
+    ngân hàng, thị trường Mỹ) đổi mỗi ngày nên không gắn nhãn: nhãn luôn bật thì không còn nói được gì."""
+    if freq == "D":
+        return False
+    return 0 <= (date.fromisoformat(day) - date.fromisoformat(published)).days < NEW_DAYS
+
+
 def card(store: MacroStore, key: str, day: str) -> dict[str, Any]:
     ind = INDICATORS[key]
     rows = _rows(store, ind, day)
@@ -202,7 +212,7 @@ def card(store: MacroStore, key: str, day: str) -> dict[str, Any]:
             "step": ind.step}
     if not rows:
         return {**meta, "latest": None, "prev": None, "change": None, "streak": None, "extreme": None, "spark": [],
-                "source": None}
+                "source": None, "fresh": False}
     last, prev = rows[-1], rows[-2] if len(rows) > 1 else None
     per = [p["value"] for p in periodic(rows, ind, day)]
     return {
@@ -215,6 +225,7 @@ def card(store: MacroStore, key: str, day: str) -> dict[str, Any]:
         "extreme": extreme(per),
         "spark": [round(v, 4) for v in per[-SPARK:]],
         "source": SOURCE_LABEL.get(last["source"], last["source"]),
+        "fresh": is_new(ind.freq, last["published"], day),
     }
 
 

@@ -24,6 +24,15 @@ export function ChangeBadge({ c, kind, unit, className }: { c: number | null | u
 }
 
 /** Ô ngày kiểu tờ lịch nhỏ: tháng ở trên, ngày to ở dưới; trình đọc màn hình đọc đủ ngày. */
+/** Nhãn "Mới" của thẻ chỉ số: số vừa công bố trong 10 ngày (cờ `fresh` do server tính, wyckoff/macro_view.py `is_new`). */
+export function NewBadge({ className }: { className?: string }) {
+  return (
+    <span className={cx("shrink-0 rounded-full border border-macro/40 bg-macro/10 px-1.5 py-px text-[10px] leading-4 font-semibold text-macro", className)}>
+      Mới
+    </span>
+  );
+}
+
 export function DateTile({ date, today, className }: { date: string; today?: boolean; className?: string }) {
   const [, m, d] = date.split("-");
   return (
