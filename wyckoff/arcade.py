@@ -9,6 +9,7 @@ Ví Hạt Mầm dùng chung của mục Trò chơi, tính từ sổ chỉ thêm 
   `DAILY_PLAYS`, `ref` của ván do trình duyệt sinh nên gửi lại không cộng hai lần. Vòng Quay ghi lượt chơi ở server
   (`record_play` trong giao dịch của `CycleStore`). Kết quả các trò chạy ở trình duyệt là tự báo, nên trần thưởng là
   giới hạn duy nhất; trò cần chống gian lận thật (Dự Đoán Phiên Mai, Vòng Quay) do server chấm.
+- **Rương Quà** (`CHEST_SEEDS`, mã `chest` trong `game_quest_claims`): nhận thưởng đủ mọi nhiệm vụ trong ngày thì mở rương nhận thêm một lần mỗi ngày (`chest` trong `/api/games/lobby`).
 - **Nhiệm vụ hôm nay** (`QUESTS`, bảng `game_quest_claims`): server tự xét đã làm chưa từ `pulse_votes`, `game_plays`
   trong ngày (giờ Việt Nam); nhận thưởng một lần mỗi ngày.
 - **Cửa hàng** (`STORE`, bảng `game_items`): đổi Hạt Mầm lấy vật phẩm chỉ có tác dụng trong trò chơi (kính lúp, huy hiệu
@@ -37,15 +38,17 @@ WATER_SEEDS = 5             # Tưới Cây Hạt Vàng, một lần mỗi ngày
 LEVELS = (
     # (cấp, ngưỡng tổng tích lũy, tên, biểu tượng)
     (1, 0, "Hạt Giống Mới Gieo", "seed"),
-    (2, 100, "Mầm Xanh Tập Sự", "sprout"),
-    (3, 300, "Cây Non Vững Vàng", "sapling"),
-    (4, 700, "Thợ Săn Sóng Wyckoff", "tree"),
-    (5, 1500, "Cổ Thụ Phố Wall (Composite Man)", "oak"),
+    (2, 400, "Mầm Xanh Tập Sự", "sprout"),
+    (3, 1200, "Cây Non Vững Vàng", "sapling"),
+    (4, 3000, "Nhà Đầu Tư Bản Lĩnh", "tree"),
+    (5, 7000, "Cổ Thụ Thị Trường", "oak"),
 )
 GAMES = ("pulse", "replay", "redflag", "duel", "cycle", "valuation", "governor", "signal")
 # Trò chạy ở trình duyệt: trần Hạt Mầm mỗi ván và số ván có thưởng mỗi ngày
 PLAY_MAX = {"replay": 50, "redflag": 75, "duel": 20, "valuation": 60, "governor": 50, "signal": 45}
 DAILY_PLAYS = {"replay": 10, "redflag": 10, "duel": 20, "valuation": 10, "governor": 10, "signal": 10}
+CHEST_ID = "chest"
+CHEST_SEEDS = 20            # Rương Quà: nhận tất cả nhiệm vụ trong ngày thì mở rương, một lần mỗi ngày
 QUESTS = (
     # (mã, tên, Hạt Mầm, trò, đường dẫn)
     ("pulse", "Chốt phiếu Dự Đoán Phiên Mai", 10, "pulse", "/tro-choi/du-doan-phien-mai"),
@@ -290,15 +293,26 @@ class ArcadeStore:
         return [{"id": q[0], "title": q[1], "seeds": q[2], "game": q[3], "href": q[4],
                  "done": self._quest_done(c, user, q[0], today), "claimed": q[0] in claimed} for q in QUESTS]
 
+    def chest(self, c: Any, user: str) -> dict[str, Any]:
+        """Rương Quà hôm nay: mở được khi đã nhận thưởng mọi nhiệm vụ trong ngày (`ready`), nhận một lần (`claimed`)."""
+        today = self.now().date().isoformat()
+        got = {r[0] for r in c.execute("SELECT quest FROM game_quest_claims WHERE user_key = ? AND day = ?", (user, today)).fetchall()}
+        return {"seeds": CHEST_SEEDS, "ready": all(q[0] in got for q in QUESTS) and CHEST_ID not in got, "claimed": CHEST_ID in got}
+
     def claim(self, user: str, quest: str) -> dict[str, Any]:
-        q = next((x for x in QUESTS if x[0] == quest), None)
+        is_chest = quest == CHEST_ID
+        q = (CHEST_ID, "Rương Quà", CHEST_SEEDS) if is_chest else next((x for x in QUESTS if x[0] == quest), None)
         if q is None:
             raise ArcadeError("Nhiệm vụ không có.")
         today = self.now().date().isoformat()
         now = self._stamp()
         with self._conn() as c:
             c.lock(f"arcade:{user}")
-            if not self._quest_done(c, user, quest, self.now().date()):
+            if is_chest:
+                ch = self.chest(c, user)
+                if not ch["ready"] and not ch["claimed"]:   # đã nhận thì rơi xuống INSERT và báo "đã nhận"
+                    raise ArcadeConflict("Nhận hết thưởng nhiệm vụ hôm nay để mở rương.")
+            elif not self._quest_done(c, user, quest, self.now().date()):
                 raise ArcadeConflict("Nhiệm vụ chưa hoàn thành.")
             r = c.execute("INSERT INTO game_quest_claims (user_key, day, quest, amount, created) VALUES (?, ?, ?, ?, ?) "
                           "ON CONFLICT DO NOTHING RETURNING day", (user, today, quest, q[2], now)).fetchone()
@@ -482,6 +496,6 @@ class ArcadeStore:
     def lobby(self, user: str) -> dict[str, Any]:
         wallet = self.wallet(user)
         with self._conn() as c:
-            return {"wallet": wallet, "quests": self.quests(c, user), "stats": self.stats(c, user),
+            return {"wallet": wallet, "quests": self.quests(c, user), "chest": self.chest(c, user), "stats": self.stats(c, user),
                     "store": self.store(wallet["items"]), "board": self.board(c, user),
                     "game_boards": self.game_boards(c), "reminders": self._reminders(c, user)}

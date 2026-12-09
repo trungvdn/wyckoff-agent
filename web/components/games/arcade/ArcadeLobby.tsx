@@ -67,7 +67,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
   });
 
   // Badge trên tab Sảnh chơi: nhiệm vụ đã làm xong chưa nhận thưởng
-  const gifts = data?.quests.filter((q) => q.done && !q.claimed).length ?? 0;
+  const gifts = (data?.quests.filter((q) => q.done && !q.claimed).length ?? 0) + (data?.chest.ready ? 1 : 0);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -87,7 +87,7 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
       <div {...pane("sanh")}>
         <div className="grid gap-4 lg:grid-cols-12">
           <div className="lg:col-span-7">{wallet ? <ProfileCard wallet={wallet} /> : <Skeleton className="h-[372px] rounded-2xl" />}</div>
-          <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} onChanged={() => void load()} /> : <Skeleton className="h-[372px] rounded-2xl" />}</div>
+          <div className="lg:col-span-5">{data ? <QuestsCard quests={data.quests} chest={data.chest} onChanged={() => void load()} /> : <Skeleton className="h-[372px] rounded-2xl" />}</div>
         </div>
         <GameShowcase stats={data?.stats ?? null} pulse={pulse} />
         <LockedDeck reminders={reminders} onChanged={setReminders} />

@@ -15,12 +15,12 @@ def _store(db, now):
 
 
 def test_cap_bac():
-    assert ar.level_of(0)["level"] == 1 and ar.level_of(0)["missing"] == 100
-    assert ar.level_of(99)["title"] == "Hạt Giống Mới Gieo"
-    lv = ar.level_of(150)
-    assert lv["level"] == 2 and lv["next_title"] == "Cây Non Vững Vàng" and lv["missing"] == 150 and lv["progress_pct"] == 25.0
-    assert ar.level_of(1499)["level"] == 4
-    top = ar.level_of(1500)
+    assert ar.level_of(0)["level"] == 1 and ar.level_of(0)["missing"] == 400
+    assert ar.level_of(399)["title"] == "Hạt Giống Mới Gieo"
+    lv = ar.level_of(600)
+    assert lv["level"] == 2 and lv["next_title"] == "Cây Non Vững Vàng" and lv["missing"] == 600 and lv["progress_pct"] == 25.0
+    assert ar.level_of(6999)["level"] == 4
+    top = ar.level_of(7000)
     assert top["level"] == 5 and top["next"] is None and top["progress_pct"] == 100.0
 
 
@@ -109,6 +109,32 @@ def test_nhiem_vu(db):
     assert s.claim("an", "pulse")["seeds"] == 10
     now[0] = datetime(2026, 12, 7, 9, 0, tzinfo=TZ)
     assert not {x["id"]: x for x in s.lobby("an")["quests"]}["replay"]["claimed"]
+
+
+def test_ruong_qua_mo_khi_nhan_het_nhiem_vu(db):
+    now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    pulse_ensure(db)
+    s.report("an", "replay", "v1", score=0, won=False, seeds=0, detail={})
+    s.report("an", "redflag", "f1", score=0, won=True, seeds=0, detail={})
+    with db.connect() as c:
+        c.execute("INSERT INTO pulse_votes (user_key, day, index_pick, sector_pick, volume_pick, created, updated) "
+                  "VALUES ('an', '2026-12-06', 'up', 'bank', 'up', ?, ?)", (now[0].isoformat(), now[0].isoformat()))
+    assert s.lobby("an")["chest"] == {"seeds": ar.CHEST_SEEDS, "ready": False, "claimed": False}
+    with pytest.raises(ar.ArcadeConflict):
+        s.claim("an", "chest")                                   # chưa nhận hết thưởng nhiệm vụ
+    s.claim("an", "replay"), s.claim("an", "pulse")
+    assert not s.lobby("an")["chest"]["ready"]                   # còn thiếu một nhiệm vụ
+    s.claim("an", "redflag")
+    assert s.lobby("an")["chest"]["ready"]
+    before = s.wallet("an")["balance"]
+    r = s.claim("an", "chest")
+    assert r["seeds"] == ar.CHEST_SEEDS and r["wallet"]["balance"] == before + ar.CHEST_SEEDS
+    assert s.lobby("an")["chest"] == {"seeds": ar.CHEST_SEEDS, "ready": False, "claimed": True}
+    with pytest.raises(ar.ArcadeConflict):
+        s.claim("an", "chest")                                   # một lần mỗi ngày
+    now[0] = datetime(2026, 12, 7, 9, 0, tzinfo=TZ)
+    assert s.lobby("an")["chest"] == {"seeds": ar.CHEST_SEEDS, "ready": False, "claimed": False}   # ngày mới
 
 
 def test_cua_hang_va_kinh_lup(db):

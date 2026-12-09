@@ -17,9 +17,9 @@ import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getGameBoard } from "@/lib/api";
 import { fmtDate, fmtInt, fmtPct2 } from "@/lib/format";
-import type { BoardRow, GameBoard, GameBoardInfo, GameId, LevelIcon } from "@/lib/games/arcade";
+import type { BoardRow, GameBoard, GameBoardInfo, GameId } from "@/lib/games/arcade";
 import { CYCLE_GAME_HREF, DUEL_GAME_HREF, GOVERNOR_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, SIGNAL_GAME_HREF, VALUATION_GAME_HREF } from "@/lib/market";
-import { LEVEL_ICON } from "./levels";
+import { LevelEmblem } from "./LevelEmblem";
 
 const WEEKLY = "tuan";
 type BoardId = typeof WEEKLY | GameId;
@@ -38,7 +38,6 @@ const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_G
 
 // Huy chương Hạng 1, 2, 3 (token --color-medal-*, có bản sáng và tối)
 const MEDAL = ["var(--color-medal-gold)", "var(--color-medal-silver)", "var(--color-medal-bronze)"];
-const LEVEL_KEYS: LevelIcon[] = ["seed", "sprout", "sapling", "tree", "oak"];
 
 /** Một dòng đã chuẩn hóa: bảng tuần và bảng từng trò dùng chung giao diện. `plays` null khi bảng không có cột Số ván. */
 type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number };
@@ -172,11 +171,10 @@ function Countdown({ from }: { from: string }) {
 }
 
 function Avatar({ level, size, ring }: { level: number; size: string; ring?: string }) {
-  const Icon = LEVEL_ICON[LEVEL_KEYS[Math.min(Math.max(level, 1), LEVEL_KEYS.length) - 1]];
   return (
     <span className={cx("grid shrink-0 place-items-center rounded-full bg-sunken text-pos", size)} aria-hidden
       style={ring ? { color: ring, boxShadow: `0 0 0 2px ${ring}, 0 0 18px -4px ${ring}` } : undefined}>
-      <Icon className="size-[55%]" />
+      <LevelEmblem level={level} className="size-[85%]" />
     </span>
   );
 }

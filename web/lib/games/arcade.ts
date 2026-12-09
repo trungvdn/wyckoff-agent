@@ -26,8 +26,11 @@ export type GameBoardInfo = { game: GameId; name: string; unit: string; players:
 export type GameBoardRow = { rank: number; name: string; me: boolean; best: number; plays: number; wins: number; level: number; title: string; streak: number };
 export type GameBoard = { game: GameId; name: string; unit: string; players: number; rows: GameBoardRow[] };
 
+/** Rương Quà hôm nay: mở được (`ready`) khi đã nhận thưởng mọi nhiệm vụ, nhận một lần mỗi ngày */
+export type Chest = { seeds: number; ready: boolean; claimed: boolean };
+
 export type ArcadeLobby = {
-  wallet: SeedWallet; quests: Quest[]; stats: Record<GameId, GameStat>; store: StoreItem[];
+  wallet: SeedWallet; quests: Quest[]; chest: Chest; stats: Record<GameId, GameStat>; store: StoreItem[];
   board: { from: string; rows: BoardRow[] }; game_boards: GameBoardInfo[];
   /** Trò sắp ra mắt người dùng đã bấm Nhắc tôi (mã trong SOON_GAMES của wyckoff/arcade.py) */
   reminders: string[];
