@@ -18,7 +18,7 @@ export function loadSymbols(): Promise<SymbolItem[]> {
   return cached;
 }
 
-export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty", viewed, compact = false }: {
+export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc tên công ty", viewed, compact = false, wide = false, autoFocus = false }: {
   onSelect: (symbol: string) => void;
   className?: string;
   placeholder?: string;
@@ -26,6 +26,10 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
   viewed?: ReadonlySet<string>;
   /** Kiểu gọn cho hàng đầu thẻ biểu đồ: ô cao 32px, chữ nhỏ, rộng 176px và nở ra 240px khi đang gõ */
   compact?: boolean;
+  /** Ô chiếm hết bề ngang khung chứa (hộp Tìm mã nhanh ở thanh trên cùng) */
+  wide?: boolean;
+  /** Đặt con trỏ vào ô ngay khi hiện (hộp vừa mở) */
+  autoFocus?: boolean;
 }) {
   const [items, setItems] = useState<SymbolItem[] | null>(null);
   const [failed, setFailed] = useState(false);
@@ -71,7 +75,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
 
   const show = open && query.trim() !== "";
   return (
-    <div ref={box} className={cx("relative", compact ? "w-44 transition-[width] duration-200 focus-within:w-60" : "w-full sm:max-w-xs", className)}>
+    <div ref={box} className={cx("relative", compact ? "w-44 transition-[width] duration-200 focus-within:w-60" : wide ? "w-full" : "w-full sm:max-w-xs", className)}>
       <input
         type="search"
         role="combobox"
@@ -81,6 +85,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
         aria-autocomplete="list"
         aria-activedescendant={show && results[active] ? `${listId}-${results[active].symbol}` : undefined}
         autoComplete="off"
+        autoFocus={autoFocus}
         spellCheck={false}
         value={query}
         placeholder={placeholder}
@@ -96,7 +101,7 @@ export function SymbolSearch({ onSelect, className, placeholder = "Mã hoặc t�
       </svg>
       {show && (
         <ul id={listId} role="listbox" aria-label="Kết quả tìm cổ phiếu"
-          className={cx("absolute right-0 left-0 z-30 sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)] m-0 max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg", compact ? "top-9" : "top-11")}>
+          className={cx("absolute right-0 left-0 z-30 m-0", !wide && "sm:right-auto sm:w-[28rem] sm:max-w-[calc(100vw-2rem)]", " max-h-80 list-none overflow-y-auto rounded-lg border border-line-strong bg-raised p-1 shadow-lg", compact ? "top-9" : "top-11")}>
           {failed ? (
             <li className="px-3 py-2 text-xs text-neg">Không tải được danh sách mã, bấm lại vào ô để thử lại.</li>
           ) : !items ? (

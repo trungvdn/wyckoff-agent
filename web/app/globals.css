@@ -92,6 +92,16 @@
   --color-glass-edge: rgb(255 255 255 / 0.1);  /* viền kính mờ của dock menu trái */
   --color-ticker: #0A0B0D;       /* dải chỉ số trên cùng (MarketTicker), tối hơn nền trang */
   --color-nav-teal: #0F5F5A;     /* nền thanh điều hướng (Header), xanh ngọc đậm; bộ Sáng nhạt hơn */
+  /* Vùng tiện ích bên phải thanh điều hướng (TopNav): ô tìm mã, ví Hạt Mầm, chuông, thẻ tài khoản */
+  --color-nav-well: rgb(0 0 0 / 0.25);        /* nền ô lõm: nút Tìm mã, ví Hạt Mầm */
+  --color-nav-well-hover: rgb(0 0 0 / 0.35);
+  --color-nav-chip: rgb(255 255 255 / 0.05);  /* nền nút vuông: chuông, thẻ tài khoản */
+  --color-nav-chip-hover: rgb(255 255 255 / 0.1);
+  --color-nav-edge: rgb(255 255 255 / 0.1);   /* viền mảnh của các nút trên */
+  --color-nav-divider: rgb(255 255 255 / 0.15); /* vạch dọc ngăn nhóm hành động với nhóm cá nhân */
+  --color-cta-gold: #FBBF24;      /* nút Mở tài khoản thật: đầu trái dải vàng hổ phách */
+  --color-cta-gold-2: #F59E0B;    /* đầu phải dải vàng, viền */
+  --color-on-cta-gold: #020617;   /* chữ trên nút vàng */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
   --color-list-vn30: #2DD4BF;    /* VN30 */
   --color-list-hnx30: #60A5FA;   /* HNX30 */
@@ -584,6 +594,15 @@
     --color-glass-edge: rgb(15 26 34 / 0.1);
     --color-ticker: #E8EDF1;
     --color-nav-teal: #99F6E4;
+    --color-nav-well: rgb(15 26 34 / 0.08);
+    --color-nav-well-hover: rgb(15 26 34 / 0.14);
+    --color-nav-chip: rgb(15 26 34 / 0.04);
+    --color-nav-chip-hover: rgb(15 26 34 / 0.1);
+    --color-nav-edge: rgb(15 26 34 / 0.14);
+    --color-nav-divider: rgb(15 26 34 / 0.2);
+    --color-cta-gold: #FBBF24;
+    --color-cta-gold-2: #F59E0B;
+    --color-on-cta-gold: #020617;
     --color-list-vn30: #0F766E;
     --color-list-hnx30: #2563EB;
     --color-list-watch: #B45309;
