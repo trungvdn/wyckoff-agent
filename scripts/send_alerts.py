@@ -31,6 +31,7 @@ from wyckoff.alerts import (AlertSendError, TelegramSender, load_env_file, near_
 from wyckoff.alerts import forward_lines, paper_lines  # noqa: E402
 from wyckoff.forward_test import ForwardTestStore  # noqa: E402
 from wyckoff.notifications import NotificationStore  # noqa: E402
+from wyckoff import telemetry  # noqa: E402
 from wyckoff.paper.calendar import load_holidays  # noqa: E402
 from wyckoff.paper.exits import note_met, unalerted  # noqa: E402
 from wyckoff.paper.settings import load_paper_config  # noqa: E402
@@ -180,6 +181,8 @@ def run_once(*, dry_run: bool, no_update: bool) -> int:
             ft.mark_alerted(alerted)
         if result.status == "sent" and paper_marks and pp is not None and paper_account is not None:
             pp.mark_alerted(paper_account, paper_marks, now.date())
+        if result.status == "sent" and not dry_run:
+            telemetry.track_event("alert_received", login, channels=len(channels))   # bước cuối hành trình beta; chỉ đếm
         logger.info("Kết quả (%s): %s", names, result.status)
         print(result.text or STATUS_TEXT.get(result.status, result.status))
     if bell:
