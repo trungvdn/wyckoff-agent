@@ -222,3 +222,23 @@ def test_gdp_theo_nam_co_cot_ty_usd(store):
     assert mv.series(store, "vn_gdp_yoy", "2026-11-21")["bar"] is None
     assert "bar" not in mv.series(store, "vn_gdp_yoy", "2026-11-21")["points"][0]
     assert mv.series(store, "vn_cpi_yoy", "2026-11-21", mode="year")["bar"] is None
+
+
+def test_nhan_moi_trong_muoi_ngay_ke_tu_ngay_cong_bo(store):
+    store.save([Observation("vn_cpi_yoy", "2026-10-31", 3.6, "nso", published="2026-11-06")], fetched="2026-11-06")
+    fresh = lambda day: mv.card(store, "vn_cpi_yoy", day)["fresh"]       # noqa: E731
+    assert fresh("2026-11-06") and fresh("2026-11-15")                    # ngày công bố và 9 ngày sau
+    assert not fresh("2026-11-16") and not fresh("2026-12-20")            # ngày thứ 11 trở đi hết nhãn
+
+
+def test_chuoi_theo_ngay_khong_gan_nhan_moi(store):
+    store.save([Observation("us_10y", "2026-11-20", 5.0, "fred", published="2026-11-20")], fetched="2026-11-20")
+    assert mv.card(store, "us_10y", "2026-11-20")["fresh"] is False       # đổi mỗi ngày: nhãn luôn bật thì vô nghĩa
+    assert mv.card(store, "vn_cpi_yoy", "2026-11-20")["fresh"] is False   # chưa có số liệu
+
+
+def test_so_bi_sua_thi_the_co_nhan_moi_lai(store):
+    store.save([Observation("vn_cpi_yoy", "2026-10-31", 3.6, "nso", published="2026-11-06")], fetched="2026-11-06")
+    store.save([Observation("vn_cpi_yoy", "2026-10-31", 3.7, "nso", published="2026-12-01")], fetched="2026-12-01")
+    assert mv.card(store, "vn_cpi_yoy", "2026-11-30")["fresh"] is False
+    assert mv.card(store, "vn_cpi_yoy", "2026-12-03")["fresh"] is True    # số mới nhất là bản sửa công bố 01/12

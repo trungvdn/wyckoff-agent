@@ -24,7 +24,7 @@ import {
 } from "@/lib/macro";
 import type { MacroIndicator, MacroOverview, MacroSeries } from "@/lib/types";
 import { MacroChart } from "./MacroChart";
-import { ChangeBadge } from "./MacroBits";
+import { ChangeBadge, NewBadge } from "./MacroBits";
 import { CalendarBlock } from "./MacroCalendarView";
 import { MetricGrid, SummaryBlock, UpcomingWidget } from "./MacroOverview";
 import { Segmented } from "./Segmented";
@@ -272,7 +272,7 @@ function SeriesPanel({ c, asOf, fill, rid }: { c: MacroIndicator; asOf: string; 
       {/* Đầu khung: tên, mô tả, nguồn bên trái; số mới nhất và thay đổi bên phải */}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="flex min-w-0 flex-1 basis-72 flex-col gap-1">
-          <h2 id={`${rid}-chart-h`} className="m-0 text-lg font-semibold text-fg">{c.name}</h2>
+          <h2 id={`${rid}-chart-h`} className="m-0 flex items-center gap-2 text-lg font-semibold text-fg">{c.name}{c.fresh && <NewBadge />}</h2>
           <p className="m-0 max-w-[68ch] text-xs leading-relaxed text-muted">{c.desc}</p>
           {c.latest && (
             <p className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-faint tabular-nums">

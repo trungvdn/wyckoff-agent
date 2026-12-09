@@ -8,7 +8,7 @@ import { Card, CardHeader, cx } from "@/components/ui/Card";
 import { fmtDate } from "@/lib/format";
 import { macroImpact, macroNote, macroPeriodLong, macroValue } from "@/lib/macro";
 import type { MacroCalendar, MacroCalendarEntry, MacroIndicator, MacroSummary, MacroSummaryPoint } from "@/lib/types";
-import { ChangeBadge, DateTile, Highlight, ImpactMeter } from "./MacroBits";
+import { ChangeBadge, DateTile, Highlight, ImpactMeter, NewBadge } from "./MacroBits";
 import { MacroSpark } from "./MacroSpark";
 
 // Sắc thái ở đầu mỗi thẻ: chữ luôn đi kèm màu để không chỉ dựa vào màu; "neutral" là bản theo mẫu, chỉ nêu số
@@ -125,7 +125,10 @@ function MetricCard({ c, onPick }: { c: MacroIndicator; onPick: () => void }) {
       )}>
       <span className="flex min-w-0 items-start justify-between gap-2">
         <span className="flex min-w-0 flex-col">
-          <span className="truncate text-[13px] font-semibold text-fg-2 group-hover:text-fg">{c.name}</span>
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="truncate text-[13px] font-semibold text-fg-2 group-hover:text-fg">{c.name}</span>
+            {c.fresh && <NewBadge />}
+          </span>
           <span className="text-[11px] text-muted tabular-nums">{period}</span>
         </span>
         {c.latest && <ChangeBadge c={c.change} kind={c.change_kind} unit={c.unit} />}

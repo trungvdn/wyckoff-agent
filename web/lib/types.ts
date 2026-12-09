@@ -472,6 +472,8 @@ export interface MacroIndicator {
   extreme: { kind: "max" | "min"; n: number } | null;
   spark: number[];
   source: string | null;
+  /** nhãn "Mới": số mới nhất công bố trong 10 ngày; chuỗi theo ngày luôn false (server tính, `is_new`) */
+  fresh: boolean;
 }
 
 export interface MacroOverview {
