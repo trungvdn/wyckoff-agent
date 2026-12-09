@@ -77,12 +77,18 @@ def free_month(contests) -> tuple[int, int]:
     raise SystemExit("Không còn tháng trống cho giải thử; chạy --xoa trước.")
 
 
-def nicknames(rng: random.Random, n: int, taken: set[str]) -> list[str]:
+def nicknames(rng: random.Random, n: int, taken: set[str], cfg=None) -> list[str]:
+    """Biệt danh ngẫu nhiên không trùng; bỏ tên bị bộ lọc từ ngữ của giải chặn (`nickname_error`) để `set_nickname` không lỗi."""
+    from wyckoff.contests import load_contest_config, nickname_error
+
+    cfg = cfg or load_contest_config()
     out: list[str] = []
     while len(out) < n:
         name = f"{rng.choice(FIRST)}_{rng.choice(SECOND)}"
         if rng.random() < 0.3:
             name += str(rng.randint(1, 99))
+        if nickname_error(name, cfg):
+            continue
         if name.lower() not in taken:
             taken.add(name.lower())
             out.append(name)

@@ -198,3 +198,21 @@ def test_chi_dat_lich_sau_khi_giai_ket_thuc_va_noi_dung_nhac(tmp_path, db_url):
     assert r.status_code == 422 and "sau khi giải kết thúc" in r.json()["detail"]
     assert admin.post("/api/admin/contests/2026-12/reveal", json=C).status_code == 409
     assert when_text(datetime(2026, 12, 5, 20, 0, tzinfo=TZ)) == "20:00 Thứ Bảy, 05/12/2026"
+
+
+def test_ceremony_demo_khong_tao_biet_danh_bi_bo_loc_chan():
+    """Lễ thử (scripts/ceremony_demo.py) từng lỗi vì biệt danh ngẫu nhiên bị `nickname_error` chặn."""
+    import importlib.util
+    import random
+    from pathlib import Path
+
+    from wyckoff.contests import load_contest_config, nickname_error
+
+    spec = importlib.util.spec_from_file_location("ceremony_demo", Path(__file__).resolve().parents[1] / "scripts" / "ceremony_demo.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    cfg = load_contest_config()
+    for seed in range(40):
+        names = mod.nicknames(random.Random(seed), 60, set(), cfg)
+        assert len(set(n.lower() for n in names)) == 60
+        assert all(nickname_error(n, cfg) is None for n in names)
