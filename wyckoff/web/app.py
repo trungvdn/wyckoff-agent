@@ -3035,7 +3035,8 @@ def create_app(settings: Settings | None = None,
     app.state.cycle = CycleStore(db, lambda: datetime.now(tz))
     app.include_router(cycle_router(store=app.state.cycle, current_user=current_user, throttle=throttle))
     # Sảnh Gieo Hạt (#103, wyckoff/arcade.py): ví Hạt Mầm dùng chung, nhiệm vụ hôm nay, cửa hàng, Bảng Vàng tuần
-    app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays)
+    app.state.arcade = ArcadeStore(db, lambda: datetime.now(tz), names=contests.displays, duel_bank=app.state.duel_bank,
+                                   duel_rules=lambda: DuelRules.from_paper(paper_cfg))
     leagues.founders = app.state.arcade.founders
     app.include_router(arcade_router(store=app.state.arcade, current_user=current_user, throttle=throttle))
     app.include_router(feedback_router(store=app.state.feedback, current_user=current_user,

@@ -1,6 +1,8 @@
 "use client";
 
-// Game Mode Cards của Sảnh chơi (#103): 8 trò chơi, mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
+// Game Mode Cards của Sảnh chơi (#103): 8 trò chơi chia hai nhóm. Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu
+// Trường Nến Mù, Vòng Quay Khủng Hoảng): thẻ lớn viền cyan và vàng, huy hiệu CƠ HỘI NHẬN GIỌT SƯƠNG, độ khó theo sao và
+// số Giọt Sương có thể đạt (server chấm lại, `wyckoff/arcade.py`: DEW_*). Luyện tập nhanh: chỉ thưởng Hạt Mầm. Mỗi thẻ có minh họa (`GamePreview`) phủ vầng màu chủ đề của trò
 // (token --color-game-*), biểu tượng nổi khối, nhãn độ khó (Tân thủ / Thực tập sinh / Cao thủ, nhãn cố định của giao
 // diện), thời lượng, thưởng tối đa (trần của server), kỷ lục cá nhân (`stats` của server) và nút Chơi dạng phím bấm.
 // Rê chuột: thẻ nhấc 4px, viền sáng theo màu trò, minh họa phóng nhẹ. Lưới 1 / 2 / 3 cột. Dự Đoán Phiên Mai có badge phiên
@@ -11,6 +13,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { DewIcon } from "./DewIcon";
 import { fmtCountdown, fmtInt, fmtPct2 } from "@/lib/format";
 import type { GameId, GameStat } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
@@ -21,6 +24,8 @@ type Level = "Tân thủ" | "Thực tập sinh" | "Cao thủ";
 type Card = {
   id: GameId; name: string; tagline: string; skill: string; duration: string; reward: string; href: string; level: Level;
   icon: LucideIcon; theme: string; preview: PreviewKind; record: (s: GameStat) => string;
+  /** Thử thách Thực chiến: độ khó theo sao (trên 5) và cách đạt 1, 2, 3 Giọt Sương (khớp DEW_* ở wyckoff/arcade.py) */
+  challenge?: { stars: number; how: string };
 };
 
 // Màu chủ đề từng trò (token --color-game-*), dùng cho viền sáng, vầng sáng của minh họa, nhãn biểu tượng
@@ -42,12 +47,15 @@ const CARDS: Card[] = [
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
   { id: "redflag", name: "Thám Tử Báo Cáo Tài Chính", tagline: "Red-Flag Hunter", skill: "Soi BCTC thực chiến", duration: "2 phút", level: "Thực tập sinh",
     reward: "Tối đa +75", href: REDFLAG_GAME_HREF, icon: FileSearch, theme: THEME.redflag, preview: "redflag",
+    challenge: { stars: 3, how: "Phá 3, 4 hoặc 5 vụ trong lượt 5 hồ sơ" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} lượt` : "Chưa chơi") },
   { id: "duel", name: "Đấu Trường Nến Mù 1v1", tagline: "Blind Candle Duel", skill: "Đối kháng tốc độ", duration: "60 giây", level: "Cao thủ",
     reward: "Tối đa +20", href: DUEL_GAME_HREF, icon: Swords, theme: THEME.duel, preview: "duel",
+    challenge: { stars: 4, how: "Thắng bot Tập sự, Kỷ luật hoặc Composite Man" },
     record: (s) => (s.plays ? `Thắng ${fmtInt(s.wins)}/${fmtInt(s.plays)} trận · tốt nhất ${fmtPct2(s.best)}` : "Chưa đấu") },
   { id: "cycle", name: "Vòng Quay Khủng Hoảng", tagline: "Market Cycle Survivor", skill: "Quản trị danh mục 8 quý", duration: "3 phút", level: "Cao thủ",
     reward: "+25 mỗi ván", href: CYCLE_GAME_HREF, icon: RefreshCcw, theme: THEME.cycle, preview: "cycle",
+    challenge: { stars: 4, how: "Giữ vốn, lãi từ 10% hoặc lãi trên 40% với Drawdown dưới 10%" },
     record: (s) => (s.best != null ? `Kỷ lục ${fmtPct2(s.best)} · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
   { id: "valuation", name: "Cân Định Giá: Đắt Hay Rẻ?", tagline: "Valuation Scale", skill: "Định giá P/E & ROE", duration: "5 phút", level: "Thực tập sinh",
     reward: "Tối đa +60", href: VALUATION_GAME_HREF, icon: Scale, theme: THEME.valuation, preview: "valuation",
@@ -60,12 +68,11 @@ const CARDS: Card[] = [
     record: (s) => (s.best != null ? `Kỷ lục ${fmtInt(s.best)} điểm · ${fmtInt(s.plays)} ván` : "Chưa chơi") },
 ];
 
-// Ba chế độ nổi bật (thẻ lớn ở hàng đầu) và các trò còn lại (thẻ thường ở hàng sau)
-const FEATURED: GameId[] = ["pulse", "replay", "redflag"];
+const STARS_MAX = 5;
 
 export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat> | null; pulse: PulseSummary | null }) {
-  const featured = CARDS.filter((g) => FEATURED.includes(g.id));
-  const rest = CARDS.filter((g) => !FEATURED.includes(g.id));
+  const challenges = CARDS.filter((g) => g.challenge);
+  const practice = CARDS.filter((g) => !g.challenge);
   return (
     <section aria-labelledby="arcade-games" className="flex flex-col gap-4">
       <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
@@ -74,42 +81,42 @@ export function GameShowcase({ stats, pulse }: { stats: Record<GameId, GameStat>
           Đấu trường &amp; Trò chơi nổi bật
           <span className="rounded-full bg-raised px-2 py-0.5 font-mono text-[11px] font-medium text-muted tabular-nums">{CARDS.length}</span>
         </h2>
-        <p className="m-0 text-xs text-muted">Chơi theo thứ tự nào cũng được. Mỗi ván có thưởng cộng Hạt Mầm vào ví chung.</p>
       </div>
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 lg:gap-5">
-        {featured.map((g) => <FeaturedCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={g.id === "pulse" ? pulse : null} />)}
+
+      {/* Nhóm 1: Thử thách Thực chiến, có cơ hội nhận Giọt Sương */}
+      <ul aria-label="Thử thách Thực chiến" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-3 lg:gap-5">
+        {challenges.map((g) => <ChallengeCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} />)}
       </ul>
-      <p className="m-0 mt-1 text-xs font-bold tracking-widest text-muted uppercase">Thêm chế độ</p>
-      {/* 5 trò còn lại, không để thẻ lẻ một mình ở hàng cuối: màn vừa 2 cột, thẻ cuối trải 2 cột; màn rộng lưới 6 cột,
-          hàng đầu 2 thẻ rộng (3 cột), hàng sau 3 thẻ (2 cột) */}
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-6">
-        {rest.map((g, i) => (
-          <GameCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={null}
-            span={cx(i < 2 ? "xl:col-span-3" : "xl:col-span-2", rest.length % 2 === 1 && i === rest.length - 1 && "md:col-span-2")}
-            wideMd={rest.length % 2 === 1 && i === rest.length - 1} />
+
+      {/* Nhóm 2: Luyện tập nhanh, chỉ thưởng Hạt Mầm. 5 trò, không để thẻ lẻ một mình ở hàng cuối: màn vừa 2 cột, thẻ cuối
+          trải 2 cột; màn rộng lưới 6 cột, hàng đầu 2 thẻ rộng (3 cột), hàng sau 3 thẻ (2 cột) */}
+      <ul aria-label="Luyện tập nhanh" className="m-0 grid list-none grid-cols-1 gap-4 p-0 md:grid-cols-2 lg:gap-5 xl:grid-cols-6">
+        {practice.map((g, i) => (
+          <GameCard key={g.id} g={g} stat={stats?.[g.id] ?? null} loading={stats == null} pulse={g.id === "pulse" ? pulse : null}
+            span={cx(i < 2 ? "xl:col-span-3" : "xl:col-span-2", practice.length % 2 === 1 && i === practice.length - 1 && "md:col-span-2")}
+            wideMd={practice.length % 2 === 1 && i === practice.length - 1} />
         ))}
       </ul>
     </section>
   );
 }
 
-/** Thẻ chế độ nổi bật: banner minh họa cao, nhãn NỔI BẬT, tên lớn, hàng thông số và nút Vào trận dạng phím bấm. Rê chuột
- *  nhấc 6px (framer-motion), viền và bóng sáng theo màu trò. */
-function FeaturedCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | null; loading: boolean; pulse: PulseSummary | null }) {
+/** Thẻ Thử thách Thực chiến: nổi hơn thẻ thường (khung viền cyan sang vàng nhạt, quầng sáng), huy hiệu CƠ HỘI NHẬN GIỌT
+ *  SƯƠNG, độ khó theo sao, khoảng Giọt Sương có thể đạt và cách đạt. Rê chuột nhấc 6px (framer-motion). */
+function ChallengeCard({ g, stat, loading }: { g: Card; stat: GameStat | null; loading: boolean }) {
   const Icon = g.icon;
-  const bars = LEVEL_BARS[g.level];
+  const c = g.challenge!;
   return (
     <motion.li style={{ "--g": g.theme } as React.CSSProperties} whileHover={{ y: -6 }} transition={{ type: "spring", stiffness: 400, damping: 26 }}>
       <Link href={g.href}
-        className="group game-card-hi relative flex h-full flex-col overflow-hidden rounded-2xl ring-1 ring-(--g)/25 transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--g),0_26px_52px_-24px_var(--g)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-(--g)">
-        <div className="relative aspect-[16/8] w-full overflow-hidden border-b border-(--g)/30">
+        className="group dew-frame relative flex h-full flex-col overflow-hidden rounded-2xl transition-shadow duration-200 hover:shadow-[0_0_0_1px_var(--color-dew),0_26px_52px_-24px_var(--color-dew)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-dew">
+        <div className="relative aspect-[16/8] w-full overflow-hidden border-b border-dew/30">
           <div className="absolute inset-0 transition-transform duration-500 ease-out group-hover:scale-[1.05]"><GamePreview kind={g.preview} /></div>
           <div aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-(--g)/35 via-(--g)/5 to-transparent" />
-          {/* vệt sáng lướt qua banner khi rê */}
           <div aria-hidden className="pointer-events-none absolute inset-y-0 -left-1/3 w-1/3 -skew-x-12 bg-linear-to-r from-transparent via-game-xp-glow to-transparent opacity-0 transition-[left,opacity] duration-700 group-hover:left-[120%] group-hover:opacity-60" />
-          {g.id === "pulse" ? <PulseBadge pulse={pulse} /> : (
-            <span className="absolute top-2.5 left-2.5 rounded-full border border-(--g)/50 bg-surface/85 px-2 py-0.5 text-[11px] font-black tracking-wider text-(--g) backdrop-blur-sm">NỔI BẬT</span>
-          )}
+          <span className="absolute top-2.5 left-2.5 inline-flex items-center gap-1 rounded-full border border-dew/60 bg-surface/90 py-0.5 pr-2.5 pl-1.5 text-[11px] font-black tracking-wider text-dew backdrop-blur-sm">
+            <DewIcon className="size-3.5" />CƠ HỘI NHẬN GIỌT SƯƠNG
+          </span>
           <span className="absolute right-3 bottom-3 grid size-12 place-items-center rounded-2xl border border-(--g)/60 bg-surface/90 text-(--g) shadow-[0_8px_20px_-6px_var(--g)] backdrop-blur-sm transition-transform duration-200 group-hover:-translate-y-0.5 group-hover:rotate-[-6deg]">
             <Icon className="size-6" aria-hidden />
           </span>
@@ -122,11 +129,8 @@ function FeaturedCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | n
           <dl className="m-0 grid grid-cols-3 gap-2 text-center">
             <div className="rounded-lg bg-sunken px-2 py-1.5">
               <dt className="text-[10px] text-muted uppercase">Độ khó</dt>
-              <dd className="m-0 flex items-center justify-center gap-1 text-xs font-bold text-fg">
-                <span aria-hidden className="inline-flex items-end gap-0.5">
-                  {[1, 2, 3].map((i) => <span key={i} className={cx("w-1 rounded-sm", i <= bars ? "bg-(--g)" : "bg-line-strong")} style={{ height: 4 + i * 2 }} />)}
-                </span>
-                {g.level}
+              <dd className="m-0 text-xs font-bold tracking-wider text-medal-gold" aria-label={`${c.stars} trên ${STARS_MAX} sao`}>
+                <span aria-hidden>{"★".repeat(c.stars)}<span className="text-line-strong">{"★".repeat(STARS_MAX - c.stars)}</span></span>
               </dd>
             </div>
             <div className="rounded-lg bg-sunken px-2 py-1.5">
@@ -134,17 +138,22 @@ function FeaturedCard({ g, stat, loading, pulse }: { g: Card; stat: GameStat | n
               <dd className="m-0 text-xs font-bold text-fg tabular-nums">{g.duration}</dd>
             </div>
             <div className="rounded-lg bg-sunken px-2 py-1.5">
-              <dt className="text-[10px] text-muted uppercase">Thưởng</dt>
+              <dt className="text-[10px] text-muted uppercase">Hạt Mầm</dt>
               <dd className="m-0 font-mono text-xs font-bold text-medal-gold tabular-nums">{g.reward}</dd>
             </div>
           </dl>
+          {/* Giọt Sương có thể đạt và cách đạt */}
+          <div className="rounded-xl border border-dew/30 bg-dew-soft px-3 py-2">
+            <p className="m-0 inline-flex items-center gap-1.5 font-mono text-sm font-black text-dew tabular-nums"><DewIcon className="size-4" />+1 đến +3 Giọt Sương</p>
+            <p className="m-0 mt-0.5 text-xs leading-snug text-fg-2">{c.how}</p>
+          </div>
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-3">
             <p className="m-0 inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">
               <Trophy className="size-3.5 shrink-0" aria-hidden />
               {loading ? <Skeleton className="h-3.5 w-28" /> : <span className="truncate tabular-nums">{stat ? g.record(stat) : "Chưa chơi"}</span>}
             </p>
-            <span className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-pos px-3.5 py-2 text-sm font-black text-on-pos shadow-[0_3px_0_var(--color-pos-dim)] transition-[background-color,transform,box-shadow] group-hover:bg-pos-hover group-active:translate-y-0.5 group-active:shadow-[0_1px_0_var(--color-pos-dim)]">
-              Vào trận <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
+            <span className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg bg-dew px-3.5 py-2 text-sm font-black text-on-dew shadow-[0_3px_0_var(--color-dew-deep)] transition-[filter,transform,box-shadow] group-hover:brightness-110 group-active:translate-y-0.5 group-active:shadow-[0_1px_0_var(--color-dew-deep)]">
+              Vào thử thách <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden />
             </span>
           </div>
         </div>
@@ -189,7 +198,7 @@ function GameCard({ g, stat, loading, pulse, span, wideMd }: {
               {g.level}
             </span>
             <span className="inline-flex items-center gap-1 rounded-full border border-line bg-sunken px-2 py-0.5 text-fg-2 tabular-nums"><Clock className="size-3" aria-hidden />{g.duration}</span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-medal-gold/40 bg-medal-gold/10 px-2 py-0.5 font-mono font-semibold text-medal-gold tabular-nums"><Sprout className="size-3" aria-hidden />{g.reward}</span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-pos/40 bg-pos/10 px-2 py-0.5 font-mono font-semibold text-pos tabular-nums"><Sprout className="size-3" aria-hidden />{g.reward}</span>
           </div>
           <div className="mt-auto flex items-center justify-between gap-3 border-t border-line pt-2.5">
             <p className="m-0 inline-flex min-w-0 items-center gap-1.5 text-xs text-muted">

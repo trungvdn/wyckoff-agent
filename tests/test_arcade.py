@@ -10,8 +10,24 @@ from wyckoff.paper.calendar import TZ
 from wyckoff.pulse import ensure as pulse_ensure
 
 
-def _store(db, now):
-    return ar.ArcadeStore(db, lambda: now[0], names=lambda users: {u: f"Biệt danh {u}" for u in users if u != "binh"})
+def _store(db, now, **kw):
+    return ar.ArcadeStore(db, lambda: now[0], names=lambda users: {u: f"Biệt danh {u}" for u in users if u != "binh"}, **kw)
+
+
+def _give_dew(db, user, n, ref="test"):
+    """Cho người dùng Giọt Sương thẳng vào sổ (test cửa hàng, không đi qua thử thách)."""
+    ar.ensure(db)
+    with db.connect() as c:
+        c.execute("INSERT INTO game_dew (user_key, source, ref, amount, created) VALUES (?, 'test', ?, ?, '2026-12-06T10:00:00')",
+                  (user, ref, n))
+
+
+def _redflag_detail(kinds_ok: int, ms: int = 12000, **extra):
+    """Chi tiết ván Thám Tử: 5 hồ sơ khác nhau, `kinds_ok` vụ chọn đúng dạng rủi ro."""
+    from wyckoff.redflag_answers import CASE_KINDS
+    ids = list(CASE_KINDS)[:5]
+    answers = [{"c": c, "o": CASE_KINDS[c] if i < kinds_ok else "sga", "ms": ms} for i, c in enumerate(ids)]
+    return {"answers": answers, "solved": kinds_ok, **extra}
 
 
 def test_cap_bac():
@@ -142,24 +158,27 @@ def test_cua_hang_va_kinh_lup(db):
     s = _store(db, now)
     with pytest.raises(ar.ArcadeConflict):
         s.use_magnifier("an")
+    with pytest.raises(ar.ArcadeConflict):
+        s.buy("an", "magnifier")                           # chưa có Giọt Sương
+    _give_dew(db, "an", 11)
     w = s.buy("an", "magnifier")["wallet"]
-    assert w["balance"] == 35 and w["items"]["magnifier"] == 5
+    assert w["dew"] == 9 and w["balance"] == 50 and w["items"]["magnifier"] == 5      # Hạt Mầm không bị trừ
     assert s.use_magnifier("an")["magnifier"] == 4
     with pytest.raises(ar.ArcadeConflict):
-        s.buy("an", "founder_badge")                       # chưa đủ 120
+        s.buy("an", "founder_badge")                       # chưa đủ 10 Giọt Sương
     with pytest.raises(ar.ArcadeConflict):
         s.buy("an", "vip_ticket")                          # sắp có
     with pytest.raises(ar.ArcadeError):
         s.buy("an", "khong-co")
     s.report("an", "duel", "d1", score=5, won=True, seeds=20, detail={})
-    with db.connect() as c:
-        c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES ('an', 'cycle', 'cycle:x', 100, ?)",
-                  (now[0].isoformat(),))
-    s.buy("an", "founder_badge")
+    _give_dew(db, "an", 5, "more")
+    assert s.buy("an", "founder_badge")["wallet"]["dew"] == 4
     assert s.founders(["an", "binh"]) == {"an"}
     with pytest.raises(ar.ArcadeConflict):
         s.buy("an", "founder_badge")
-    assert s.wallet("an")["total"] == 170                  # đổi quà không trừ tổng tích lũy
+    w = s.wallet("an")
+    assert w["total"] == w["balance"] == 70                # Hạt Mầm chỉ tăng: đổi quà không trừ
+    assert w["dew_total"] == 16 and w["dew"] == 4
 
 
 def test_bang_vang_tuan(db):
@@ -246,14 +265,158 @@ def test_api(tmp_path, db_url):
     assert c.post("/api/games/quests/replay/claim").json()["seeds"] == 15
     assert c.post("/api/games/quests/replay/claim").status_code == 409
     assert c.post("/api/games/store/buy", json={"item": "magnifier"}).status_code == 400
-    assert c.post("/api/games/store/buy", json={"item": "magnifier", "confirm": True}).json()["wallet"]["items"]["magnifier"] == 5
-    assert c.post("/api/games/items/magnifier/use").json()["magnifier"] == 4
+    assert c.post("/api/games/store/buy", json={"item": "magnifier", "confirm": True}).status_code == 409   # chưa có Giọt Sương
+    assert c.post("/api/games/items/magnifier/use").status_code == 409
+    assert c.get("/api/games/wallet").json()["dew"] == 0
     assert c.post("/api/games/plays", json={"game": "x", "ref": "a", "seeds": 1}).status_code == 422
     board = c.get("/api/games/boards/replay").json()
     assert board["players"] == 1 and board["rows"][0]["me"] and board["rows"][0]["best"] == 20
     assert c.get("/api/games/boards/khong-co").status_code == 422
-    assert c.get("/api/games/wallet").json()["balance"] == 50 + 20 + 15 - 15
+    assert c.get("/api/games/wallet").json()["balance"] == 50 + 20 + 15
     assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": True}).json()["reminders"] == ["doc-vi-dong-tien"]
     assert c.get("/api/games/lobby").json()["reminders"] == ["doc-vi-dong-tien"]
     assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": False}).json()["reminders"] == []
     assert c.post("/api/games/soon/khong-co/remind", json={"on": True}).status_code == 422
+
+
+def test_chi_thu_thach_moi_cho_giot_suong(db):
+    """Tưới cây, nhiệm vụ, Rương Quà, quà khởi nghiệp, trò luyện tập chỉ cho Hạt Mầm."""
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    s.water("an")
+    r = s.report("an", "replay", "v1", score=30, won=True, seeds=30, detail={})
+    assert r["dew"] == 0 and r["dew_note"] is None
+    s.claim("an", "replay")
+    r = s.report("an", "valuation", "v2", score=30, won=True, seeds=30, detail={})
+    assert r["dew"] == 0
+    w = s.wallet("an")
+    assert w["dew"] == 0 and w["dew_total"] == 0 and w["balance"] > 50
+
+
+def test_tham_tu_cham_lai_o_server(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    # khai khống số vụ: server tính lại từ đáp án, 2 vụ đúng chưa đủ bậc
+    r = s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail={**_redflag_detail(2), "solved": 5})
+    assert r["dew"] == 0 and r["dew_note"] == "not_met" and r["seeds"] > 0
+    r = s.report("an", "redflag", "b", score=45, won=True, seeds=45, detail=_redflag_detail(3))
+    assert r["dew"] == 1 and r["wallet"]["dew"] == 1
+    r = s.report("an", "redflag", "c", score=75, won=True, seeds=75, detail=_redflag_detail(5))
+    assert r["dew"] == 0 and r["dew_note"] == "game_done"          # mỗi trò một lần có thưởng mỗi ngày
+    now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
+    assert s.report("an", "redflag", "d", score=60, won=True, seeds=60, detail=_redflag_detail(4))["dew"] == 2
+    now[0] = datetime(2026, 12, 9, 10, 0, tzinfo=TZ)
+    assert s.report("an", "redflag", "e", score=75, won=True, seeds=75, detail=_redflag_detail(5))["dew"] == 3
+    assert s.wallet("an")["dew"] == 6
+
+
+def test_tham_tu_chan_ket_qua_bat_thuong(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    assert s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail=_redflag_detail(5, ms=500))["dew"] == 0   # quá nhanh
+    assert s.report("an", "redflag", "b", score=75, won=True, seeds=75, detail=_redflag_detail(5, practice=True))["dew"] == 0
+    bad = _redflag_detail(5)
+    bad["answers"][1]["c"] = bad["answers"][0]["c"]                                                                      # trùng hồ sơ
+    assert s.report("an", "redflag", "c", score=75, won=True, seeds=75, detail=bad)["dew"] == 0
+    bad = _redflag_detail(5)
+    bad["answers"][0]["c"] = "khong-co"
+    assert s.report("an", "redflag", "d", score=75, won=True, seeds=75, detail=bad)["dew"] == 0
+    assert s.report("an", "redflag", "e", score=75, won=True, seeds=75, detail={"solved": 5})["dew"] == 0               # không có đáp án
+    assert s.wallet("an")["dew"] == 0
+
+
+def test_tran_giot_suong_moi_ngay(db):
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail=_redflag_detail(5))       # +3: đủ trần ngày
+    with db.connect() as c:
+        assert ar.grant_dew(c, "an", "cycle", "cycle:x", 2, now=now[0]) == (0, "day_cap")
+    now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
+    with db.connect() as c:
+        assert ar.grant_dew(c, "an", "cycle", "cycle:x", 2, now=now[0]) == (2, None)
+        assert ar.grant_dew(c, "an", "cycle", "cycle:x", 2, now=now[0]) == (0, "duplicate")
+        assert ar.grant_dew(c, "an", "duel", "duel:y", 3, now=now[0]) == (1, "day_cap")             # chỉ còn 1 tới trần
+        assert ar.grant_dew(c, "an", "replay", "replay:z", 3, now=now[0]) == (0, None)              # trò luyện tập: không có
+    assert s.wallet("an")["dew_today"] == 3
+
+
+def test_dau_truong_cham_lai_tran_o_server(db):
+    from wyckoff.duel import DuelRules, OrderError, bot_seed, outcome_of, run_bot, score_orders, synthetic_scenarios
+    from wyckoff.duel_bank import DuelBank
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    bank = DuelBank("khong-co.json", DuelRules)
+    s = _store(db, now, duel_bank=bank, duel_rules=DuelRules)
+    rules = DuelRules()
+    found = None
+    for sc in synthetic_scenarios():
+        foe = run_bot("novice", sc["bars"], rules, bot_seed(sc["id"], "novice"))
+        foe_pct = (foe["finalNavVnd"] / rules.capital_vnd - 1) * 100
+        for i in range(20, 78, 3):
+            for j in range(i + 1, 79, 3):
+                orders = [{"i": i, "side": "BUY"}, {"i": j, "side": "SELL"}]
+                try:
+                    me = score_orders(sc["bars"], rules, orders)
+                except OrderError:
+                    continue
+                if outcome_of(me["roiPct"], foe_pct) == "win":
+                    found = (sc["id"], orders)
+                    break
+            if found:
+                break
+        if found:
+            break
+    assert found, "không tìm được lệnh thắng bot tập sự trên kịch bản tổng hợp"
+    sid, orders = found
+    # lệnh hợp lệ nhưng tự báo thắng ở bot khác bậc: bậc theo bot server chấm
+    r = s.report("an", "duel", "d1", score=99, won=True, seeds=20, detail={"scenarioId": sid, "bot": "novice", "orders": orders})
+    assert r["dew"] == ar.DEW_BOT_TIER["novice"] == 1
+    now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
+    forged = [{"i": 3, "side": "BUY"}]                                           # phiên không hợp lệ
+    assert s.report("an", "duel", "d2", score=99, won=True, seeds=20, detail={"scenarioId": sid, "bot": "composite", "orders": forged})["dew"] == 0
+    assert s.report("an", "duel", "d3", score=99, won=True, seeds=20, detail={"won": True})["dew"] == 0   # thiếu nhật ký lệnh
+    no_bank = _store(db, now)
+    assert no_bank.report("binh", "duel", "d4", score=99, won=True, seeds=20,
+                          detail={"scenarioId": sid, "bot": "novice", "orders": orders})["dew"] == 0     # không có ngân hàng kịch bản
+
+
+def test_qua_chuyen_doi_cho_nguoi_choi_cu(db):
+    """Migration 3: người đã có Hạt Mầm ngoài quà khởi nghiệp nhận LEGACY_DEW một lần; dòng âm đổi quà cũ bị bỏ qua."""
+    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
+    pulse_ensure(db)
+    with db.connect() as c:
+        for u, src, ref, amt in (("an", "replay", "play:replay:a", 130), ("an", "store", "store:old", -100),
+                                 ("binh", "welcome", "welcome", 50)):
+            c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, '2026-12-01T10:00:00')",
+                      (u, src, ref, amt))
+    s = _store(db, now)
+    wa, wb = s.wallet("an"), s.wallet("binh")
+    assert wa["dew"] == ar.LEGACY_DEW and wa["balance"] == wa["total"] == 130 + 50   # -100 cũ không làm giảm Hạt Mầm
+    assert wb["dew"] == 0
+    assert wa["dew_today"] == 0                                                       # quà chuyển đổi không tính trần ngày
+
+
+def test_dap_an_tham_tu_khop_ho_so_o_trinh_duyet():
+    """`wyckoff/redflag_answers.py` chép từ `web/lib/games/redflagCases.ts`: hai bên phải khớp."""
+    import re
+    from pathlib import Path
+    from wyckoff.redflag_answers import CASE_KINDS
+    ts = (Path(__file__).resolve().parents[1] / "web" / "lib" / "games" / "redflagCases.ts").read_text(encoding="utf-8")
+    assert dict(re.findall(r'id: "([a-z-]+)", no: \d+, kind: "([a-z-]+)"', ts)) == CASE_KINDS
+
+
+def test_api_giot_suong(tmp_path, db_url):
+    """Đường API: ván Thám Tử có đáp án thì nhận Giọt Sương, đổi quà trừ Giọt Sương, Hạt Mầm giữ nguyên."""
+    from tests.test_accounts import make, new_user
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "an@example.com")
+    w = c.get("/api/games/wallet").json()
+    assert w["dew"] == 0 and w["dew_cap"] == ar.DEW_DAILY_CAP and w["balance"] == w["total"]
+    body = {"game": "redflag", "ref": "r1", "score": 75, "won": True, "seeds": 75, "detail": _redflag_detail(5)}
+    r = c.post("/api/games/plays", json=body).json()
+    assert r["dew"] == 3 and r["wallet"]["dew"] == 3 and r["dew_note"] is None
+    again = c.post("/api/games/plays", json={**body, "ref": "r2"}).json()
+    assert again["dew"] == 0 and again["dew_note"] in ("game_done", "day_cap")
+    before = c.get("/api/games/wallet").json()["balance"]
+    bought = c.post("/api/games/store/buy", json={"item": "magnifier", "confirm": True}).json()["wallet"]
+    assert bought["dew"] == 1 and bought["items"]["magnifier"] == 5 and bought["balance"] == before
+    assert c.post("/api/games/store/buy", json={"item": "founder_badge", "confirm": True}).status_code == 409

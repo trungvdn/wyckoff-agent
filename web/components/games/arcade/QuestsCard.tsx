@@ -237,7 +237,7 @@ function ActivityBar({ total, claimed, earned, all, waiting, chest, busy, openin
       </div>
       <p className="m-0 mt-1.5 flex items-center justify-between gap-2 text-[11px] text-muted">
         <span><b className="font-mono text-fg tabular-nums">{claimed}/{total}</b> đã nhận{(waiting > 0 || chest.ready) && <span className="font-semibold text-pos"> · {fmtInt(waiting + (chest.ready ? 1 : 0))} quà chờ nhận</span>}</span>
-        <span className="inline-flex items-center gap-1 font-mono tabular-nums"><Sprout className="size-3 text-medal-gold" aria-hidden />{fmtInt(earned)}/{fmtInt(all)}</span>
+        <span className="inline-flex items-center gap-1 font-mono tabular-nums"><Sprout className="size-3 text-pos" aria-hidden />{fmtInt(earned)}/{fmtInt(all)}</span>
       </p>
     </div>
   );

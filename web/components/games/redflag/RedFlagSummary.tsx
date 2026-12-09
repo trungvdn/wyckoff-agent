@@ -69,11 +69,11 @@ export function RedFlagSummary({ results, score, best, newRecord, onNewRun, onRe
 
         <dl className="m-0 mt-3 grid w-full max-w-xl grid-cols-2 gap-2 sm:grid-cols-4">
           <Stat label="Phá án" value={`${fmtInt(Math.round(shownSolved))}/${ROUNDS} vụ`} />
-          <Stat label="Hạt Mầm" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-medal-gold" aria-hidden />} />
+          <Stat label="Hạt Mầm" value={fmtInt(Math.round(shownScore))} icon={<Sprout className="size-4 text-pos" aria-hidden />} />
           <Stat label="XP nhận được" value={xp == null ? "—" : `+${fmtInt(xp)}`} icon={<Star className="size-4 text-game-xp" aria-hidden />} />
           <Stat label={newRecord ? "Kỷ lục mới" : "Kỷ lục"} value={fmtInt(best)} tone={newRecord ? "text-medal-gold" : undefined} />
         </dl>
-        <SeedReceipt receipt={receipt} className="mt-1" />
+        <SeedReceipt receipt={receipt} challenge className="mt-1" />
 
         <div className="mt-2 w-full max-w-xl rounded-xl border border-line bg-sunken p-3 text-left">
           <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-3 text-[13px]">

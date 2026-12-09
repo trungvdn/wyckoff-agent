@@ -5,6 +5,7 @@
 // trình duyệt chỉ gửi tỷ trọng từng quý và hiển thị (docs/games.md#vòng-quay-khủng-hoảng).
 import { useEffect, useState } from "react";
 import { ApiError, allocateCycle, getCycle, startCycle } from "@/lib/api";
+import { refreshSeedWallet } from "@/lib/games/arcade";
 import { EQUAL_WEIGHTS, type CycleHome, type CycleRun, type Weights } from "@/lib/games/cycle";
 import { AllocationStation } from "./AllocationStation";
 import { CycleHud } from "./CycleHud";
@@ -72,6 +73,7 @@ export function CycleGame() {
       const next = await allocateCycle(run.id, run.news.quarter, weights);
       setRun(next);
       if (next.seeds_total != null) setSeedsTotal(next.seeds_total);
+      if (next.finished) void refreshSeedWallet();     // ví Hạt Mầm, Giọt Sương ở thanh trên cùng
       setPhase("recap");
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) {

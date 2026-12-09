@@ -79,7 +79,7 @@ export function ReplayVictory({ results, score, best, newRecord, bestStreak, loa
         <div className="grid gap-3 sm:grid-cols-[auto_1fr] sm:items-center sm:gap-6">
           <AccuracyRing value={shownAccuracy} correct={correct} />
           <dl className="m-0 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            <Stat label="Hạt Mầm nhận được" tone="text-medal-gold" icon={<Sprout className="size-4" aria-hidden />}>+{fmtInt(Math.round(shownScore))}</Stat>
+            <Stat label="Hạt Mầm nhận được" tone="text-pos" icon={<Sprout className="size-4" aria-hidden />}>+{fmtInt(Math.round(shownScore))}</Stat>
             <Stat label="Chuỗi thắng dài nhất" icon={<Award className="size-4" aria-hidden />}>{fmtInt(bestStreak)}</Stat>
             <Stat label="Kỷ lục" icon={<Trophy className="size-4" aria-hidden />} badge={newRecord ? "Kỷ lục mới" : undefined}>{fmtInt(best)}</Stat>
           </dl>

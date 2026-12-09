@@ -62,7 +62,7 @@ export function ReplayLobby({ best, loading, onStart }: { best: number; loading:
           <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
             <Fact icon={Layers} value={`${ROUNDS} ván`} label="mỗi lượt" />
             <Fact icon={Clock3} value={`${ROUND_SECONDS} giây`} label="mỗi ván" />
-            <Fact icon={Sprout} value={`+${fmtInt(POINTS_PER_WIN)}`} label="Hạt Mầm mỗi ván đúng" tone="text-medal-gold" />
+            <Fact icon={Sprout} value={`+${fmtInt(POINTS_PER_WIN)}`} label="Hạt Mầm mỗi ván đúng" tone="text-pos" />
           </ul>
 
           <div className="flex flex-col gap-2">

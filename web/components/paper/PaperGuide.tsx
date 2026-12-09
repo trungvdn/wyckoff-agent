@@ -224,7 +224,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Bốn tab", body: "Sảnh chơi (hồ sơ, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà." },
       {
         title: "Hạt Mầm",
-        body: "Ví Hạt Mầm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt được cộng khi chơi, làm nhiệm vụ và chốt phiếu dự đoán. Cấp bậc tính theo tổng tích lũy, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường; đổi quà không làm tụt cấp.",
+        body: "Hạt Mầm là điểm kinh nghiệm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt chỉ tăng, được cộng khi chơi, làm nhiệm vụ, tưới cây và chốt phiếu dự đoán; cấp bậc tính theo tổng Hạt Mầm, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường. Giọt Sương là tài nguyên quý hiếm để đổi quà, chỉ nhận khi vượt Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng), tối đa 3 mỗi ngày.",
       },
       {
         title: "Nhiệm vụ hằng ngày",
@@ -232,11 +232,11 @@ function buildSections(n: GuideNumbers | null): Section[] {
       },
       {
         title: "Bảng Vàng tuần",
-        body: "Top 5 Hạt Mầm nhận từ thứ Hai. Quà khởi nghiệp và hạt đã đổi quà không tính vào bảng.",
+        body: "Top 5 Hạt Mầm nhận từ thứ Hai. Quà khởi nghiệp và hạt từ tưới cây không tính vào bảng.",
       },
       {
         title: "Đổi quà",
-        body: "Đổi Hạt Mầm lấy Gói 5 Kính Lúp Thám Tử (15 hạt) hoặc Huy Hiệu Nhà Tạo Lập (120 hạt, một lần). Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền.",
+        body: "Đổi Giọt Sương lấy Gói 5 Kính Lúp Thám Tử (2 giọt) hoặc Huy Hiệu Nhà Tạo Lập (10 giọt, một lần); đổi quà không trừ Hạt Mầm. Vật phẩm chỉ dùng trong trò chơi, không đổi ra gói hay tiền.",
       },
       {
         title: "Thi đấu",

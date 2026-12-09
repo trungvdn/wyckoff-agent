@@ -66,7 +66,7 @@ export function LastBallot({ data, onOpen }: { data: PulseView; onOpen: (o: Puls
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 id="pulse-last" className="m-0 text-sm font-semibold text-fg">Phiếu phiên {fmtDate(last.day)}</h2>
         {out
-          ? <span className="inline-flex items-center gap-1 font-mono text-sm font-semibold text-medal-gold tabular-nums"><Sprout className="size-4" aria-hidden />Đúng {out.correct}/3 · +{fmtInt(out.seeds)}</span>
+          ? <span className="inline-flex items-center gap-1 font-mono text-sm font-semibold text-pos tabular-nums"><Sprout className="size-4" aria-hidden />Đúng {out.correct}/3 · +{fmtInt(out.seeds)}</span>
           : <span className="inline-flex items-center gap-1 text-xs text-muted"><Clock3 className="size-3.5" aria-hidden />Có kết quả sau {fmtHourMinute(last.results_at)} {fmtDateShort(last.results_at)}</span>}
       </div>
       <ul className="m-0 grid list-none grid-cols-1 gap-1 p-0 text-sm sm:grid-cols-3">

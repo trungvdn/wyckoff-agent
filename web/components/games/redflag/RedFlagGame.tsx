@@ -141,7 +141,9 @@ export function RedFlagGame() {
       saveBestSolved(solved);
       const { id, practice } = playRef.current;
       setReceipt("pending");
-      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice } })
+      // `answers`: server chấm lại để cấp Giọt Sương (không tin số vụ phá tự báo); chơi lại bộ đã biết đáp án thì không cấp
+      const answers = results.map((r) => ({ c: r.round.c.id, o: r.choice, ms: Math.round(r.usedMs) }));
+      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice, answers } })
         .then((r) => setReceipt(r == null ? "error" : practice ? "practice" : r));
       setPhase("summary");
       return;

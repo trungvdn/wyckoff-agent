@@ -104,7 +104,7 @@ function ScoreStat({ score, wallet }: { score: number; wallet: number | null }) 
   }, [score]);
   return (
     <div id={SCORE_TARGET_ID} className="relative flex min-w-0 items-center gap-2" title="Hạt Mầm của lượt này, cộng vào ví khi xong 5 vụ">
-      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-medal-gold/15 text-medal-gold"><Sprout className="size-[18px]" aria-hidden /></span>
+      <span className="grid size-9 shrink-0 place-items-center rounded-full bg-pos/15 text-pos"><Sprout className="size-[18px]" aria-hidden /></span>
       <div className="min-w-0 leading-tight">
         <p key={score} className={cx("m-0 font-mono text-lg font-bold text-fg tabular-nums", score > 0 && "animate-game-bump")}>{fmtInt(score)}</p>
         <p className="m-0 text-xs text-muted tabular-nums">{wallet == null ? "Hạt Mầm lượt này" : <>Ví: {fmtInt(wallet)}</>}</p>

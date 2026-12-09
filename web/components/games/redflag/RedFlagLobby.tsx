@@ -42,7 +42,7 @@ export function RedFlagLobby({ best, bestSolved, onStart }: { best: number; best
           <ul className="m-0 grid list-none grid-cols-3 gap-2 p-0">
             <Fact icon={FolderSearch} value={`${ROUNDS} vụ án`} label="mỗi lượt" />
             <Fact icon={Clock3} value={`${CASE_SECONDS} giây`} label="mỗi vụ" />
-            <Fact icon={Sprout} value={`+${fmtInt(ROUNDS * POINTS_PER_SOLVE)}`} label="Hạt Mầm tối đa" tone="text-medal-gold" />
+            <Fact icon={Sprout} value={`+${fmtInt(ROUNDS * POINTS_PER_SOLVE)}`} label="Hạt Mầm tối đa" tone="text-pos" />
           </ul>
 
           <div className="flex flex-col gap-2">

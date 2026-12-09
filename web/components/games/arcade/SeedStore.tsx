@@ -1,14 +1,18 @@
 "use client";
 
-// Cửa hàng đổi Hạt Mầm (#103, Sảnh Gieo Hạt): vật phẩm chỉ có tác dụng trong trò chơi, không đổi ra gói hay tiền
-// (docs/journey.md). Bấm Đổi lần đầu chỉ hỏi lại, lần hai mới gửi `{confirm: true}`. Món "Sắp có" chưa đổi được.
-import { Check, Clock, Gift, Loader2, Lock, Sparkles, Sprout, Store } from "lucide-react";
+// Cửa hàng đổi quà bằng Giọt Sương (#103, Sảnh Gieo Hạt): vật phẩm chỉ có tác dụng trong trò chơi, không đổi ra gói hay
+// tiền (docs/journey.md). Giá bằng Giọt Sương, số dư khả dụng nổi bật ở đầu tab; đổi quà không trừ Hạt Mầm. Bấm Đổi lần
+// đầu chỉ hỏi lại, lần hai mới gửi `{confirm: true}`. Món "Sắp có" chưa đổi được.
+import { Check, Clock, Gift, Loader2, Lock, Sparkles, Store } from "lucide-react";
+import Link from "next/link";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { buyStoreItem } from "@/lib/api";
 import { fmtInt } from "@/lib/format";
 import { setSeedWallet, type StoreItem } from "@/lib/games/arcade";
+import { GAMES_HREF } from "@/lib/market";
+import { DEW_HINT, DewIcon } from "./DewIcon";
 import { STORE_ART } from "./StoreArt";
 
 // Độ hiếm vật phẩm (Item Rarity): Common (tiện ích, xanh ngọc), Epic (tím, xanh lơ), Legendary (vàng). Class viết đủ để Tailwind quét.
@@ -21,7 +25,7 @@ const RARITY: Record<string, Rarity> = {
 };
 const DEFAULT_RARITY = RARITY.magnifier;
 
-export function SeedStore({ items, balance, onChanged }: { items: StoreItem[]; balance: number; onChanged: () => void }) {
+export function SeedStore({ items, dew, dewTotal, onChanged }: { items: StoreItem[]; dew: number; dewTotal: number; onChanged: () => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
@@ -36,7 +40,7 @@ export function SeedStore({ items, balance, onChanged }: { items: StoreItem[]; b
     try {
       const r = await buyStoreItem(it.id);
       setSeedWallet(r.wallet);
-      setMsg({ tone: "ok", text: `Đã đổi ${it.title}. Còn ${fmtInt(r.wallet.balance)} Hạt Mầm.` });
+      setMsg({ tone: "ok", text: `Đã đổi ${it.title}. Còn ${fmtInt(r.wallet.dew)} Giọt Sương.` });
       onChanged();
     } catch (e) {
       setMsg({ tone: "err", text: e instanceof Error ? e.message : "Chưa đổi được, thử lại sau." });
@@ -48,29 +52,40 @@ export function SeedStore({ items, balance, onChanged }: { items: StoreItem[]; b
 
   return (
     <section aria-labelledby="arcade-store" className="mx-auto flex w-full max-w-[1040px] flex-col gap-5">
-      <header className="flex flex-wrap items-end justify-between gap-3 border-b border-line pb-3">
-        <div className="flex flex-col gap-1">
-          <h2 id="arcade-store" className="m-0 inline-flex items-center gap-2 text-xl font-bold text-fg sm:text-2xl"><Store className="size-5 text-medal-gold" aria-hidden />Đổi quà Hạt Mầm</h2>
-          <p className="m-0 text-sm text-muted">Vật phẩm chỉ dùng trong mục Trò chơi.</p>
+      <header className="flex flex-wrap items-stretch justify-between gap-4 border-b border-line pb-4">
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1">
+          <h2 id="arcade-store" className="m-0 inline-flex items-center gap-2 text-xl font-bold text-fg sm:text-2xl"><Store className="size-5 text-dew" aria-hidden />Đổi quà bằng Giọt Sương</h2>
+          <p className="m-0 max-w-xl text-sm text-muted">{DEW_HINT} Vật phẩm chỉ dùng trong mục Trò chơi; đổi quà không trừ Hạt Mầm nên cấp bậc của bạn giữ nguyên.</p>
         </div>
-        <div className="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-4 pl-2">
-          <span className="grid size-7 place-items-center rounded-full bg-pos/15 text-pos"><Sprout className="size-4" aria-hidden /></span>
-          <span className="flex flex-col leading-tight">
-            <span className="text-[11px] text-muted">Số dư</span>
-            <span className="font-mono text-sm font-bold text-pos tabular-nums">{fmtInt(balance)} Hạt Mầm</span>
+        {/* Số dư khả dụng nổi bật: khung sang, giọt pha lê lớn, vệt sáng lướt chéo */}
+        <div className="dew-frame relative flex min-w-56 items-center gap-3 overflow-hidden rounded-2xl py-3 pr-6 pl-4" role="group" aria-label={`Giọt Sương khả dụng: ${fmtInt(dew)}`}>
+          <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/4 bg-linear-to-r from-transparent via-white/30 to-transparent motion-safe:animate-dew-glint" />
+          <span aria-hidden className="grid size-12 place-items-center rounded-xl bg-dew-soft"><DewIcon className="size-9 drop-shadow-[0_0_8px_var(--color-dew)]" /></span>
+          <span className="relative flex flex-col leading-tight">
+            <span className="text-xs font-semibold tracking-wide text-muted uppercase">Giọt Sương khả dụng</span>
+            <span className="font-mono text-[28px] font-black text-dew tabular-nums drop-shadow-[0_0_10px_color-mix(in_srgb,var(--color-dew)_50%,transparent)]">{fmtInt(dew)}</span>
+            <span className="text-[11px] text-muted tabular-nums">Đã nhận tổng cộng {fmtInt(dewTotal)}</span>
           </span>
         </div>
       </header>
+      {/* Chưa có Giọt Sương: nói rõ cách kiếm, không để tab chỉ toàn nút khóa */}
+      {dewTotal === 0 && (
+        <p role="note" className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-dew/30 bg-dew-soft px-4 py-3 text-sm text-fg-2">
+          <DewIcon className="size-4" />
+          Bạn chưa có Giọt Sương. Vượt một Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng) để nhận 1 đến 3 Giọt Sương mỗi ván.
+          <Link href={GAMES_HREF} className="font-semibold text-dew underline decoration-dotted underline-offset-[3px]">Tới Sảnh chơi</Link>
+        </p>
+      )}
       <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
         {items.map((it) => {
           const Art = STORE_ART[it.id];
           const th = RARITY[it.id] ?? DEFAULT_RARITY;
           const owned = it.once && it.owned > 0;
-          const short = balance < it.price;
+          const short = dew < it.price;
           const disabled = it.soon || owned || short || busy;
           const canBuy = !disabled;
-          const label = it.soon ? "Sắp có" : owned ? "Đã có" : asking === it.id ? "Xác nhận đổi" : short ? `Thiếu ${fmtInt(Math.ceil(it.price - balance))}` : "Đổi quà";
-          const pct = Math.min(100, Math.round((Math.max(0, balance) / it.price) * 100));
+          const label = it.soon ? "Sắp có" : owned ? "Đã có" : asking === it.id ? "Xác nhận đổi" : short ? `Thiếu ${fmtInt(Math.ceil(it.price - dew))} Giọt Sương` : "Đổi quà";
+          const pct = Math.min(100, Math.round((Math.max(0, dew) / it.price) * 100));
           return (
             <li key={it.id} className={cx("group relative flex flex-col overflow-hidden rounded-2xl border bg-surface transition-all duration-300 hover:-translate-y-1",
               asking === it.id ? "border-pos shadow-[0_0_24px_-6px_var(--color-pos)]" : th.border, !it.soon && th.hover)}>
@@ -102,21 +117,21 @@ export function SeedStore({ items, balance, onChanged }: { items: StoreItem[]; b
                   <p className="m-0 text-[13px] leading-snug text-muted">{it.body}</p>
                 </div>
                 <div className="mt-auto flex flex-col gap-2.5 border-t border-line pt-3">
-                  <p className="m-0 inline-flex items-center gap-1 font-mono text-base font-bold text-pos tabular-nums">
-                    <Sprout className="size-4" aria-hidden />{fmtInt(it.price)}
+                  <p className="m-0 inline-flex items-center gap-1.5 font-mono text-lg font-black text-dew tabular-nums" aria-label={`Giá ${fmtInt(it.price)} Giọt Sương`}>
+                    <DewIcon className="size-[18px] drop-shadow-[0_0_5px_var(--color-dew)]" />{fmtInt(it.price)}
                     {it.qty > 1 && <span className="font-sans text-xs font-normal text-muted">/ {fmtInt(it.qty)} món</span>}
                   </p>
-                  {/* Thanh tiến độ: chỉ khi chưa đủ Hạt Mầm; giữ chỗ (invisible) để các nút thẳng hàng */}
+                  {/* Thanh tiến độ: chỉ khi chưa đủ Giọt Sương; giữ chỗ (invisible) để các nút thẳng hàng */}
                   <div className={cx("flex flex-col gap-1", !(short && !it.soon && !owned) && "invisible")} aria-hidden={!(short && !it.soon && !owned)}>
                     <div className="flex items-center justify-between font-mono text-[11px] text-muted tabular-nums">
-                      <span>{fmtInt(balance)} / {fmtInt(it.price)}</span><span>{fmtInt(pct)}%</span>
+                      <span>{fmtInt(dew)} / {fmtInt(it.price)}</span><span>{fmtInt(pct)}%</span>
                     </div>
-                    <div role="progressbar" aria-label={`Tiến độ Hạt Mầm cho ${it.title}`} aria-valuemin={0} aria-valuemax={it.price} aria-valuenow={Math.min(balance, it.price)} className="h-1.5 overflow-hidden rounded-full bg-sunken">
+                    <div role="progressbar" aria-label={`Tiến độ Giọt Sương cho ${it.title}`} aria-valuemin={0} aria-valuemax={it.price} aria-valuenow={Math.min(dew, it.price)} className="h-1.5 overflow-hidden rounded-full bg-sunken">
                       <div className={cx("h-full rounded-full transition-[width] duration-500", th.bar)} style={{ width: `${pct}%` }} />
                     </div>
                   </div>
                   <Button variant={disabled && !(busy && asking === it.id) ? "ghost" : "primary"} onClick={() => buy(it)} disabled={disabled}
-                    title={short && !it.soon && !owned ? `Cần ${fmtInt(it.price)} Hạt Mầm` : undefined}
+                    title={short && !it.soon && !owned ? `Cần ${fmtInt(it.price)} Giọt Sương` : undefined}
                     className={cx("relative inline-flex h-10 w-full items-center justify-center gap-2 overflow-hidden px-3 text-sm font-semibold",
                       asking === it.id && "ring-2 ring-pos/40 ring-offset-2 ring-offset-surface")}>
                     {canBuy && asking !== it.id && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 bg-gradient-to-r from-transparent via-white/45 to-transparent motion-safe:animate-store-sheen" />}
@@ -134,7 +149,7 @@ export function SeedStore({ items, balance, onChanged }: { items: StoreItem[]; b
         })}
       </ul>
       <p role="status" className={cx("m-0 min-h-4 text-center text-xs", msg?.tone === "err" ? "text-neg" : msg ? "text-pos" : "text-muted")}>
-        {msg?.text ?? "Hạt Mầm không đổi ra tiền hay gói dịch vụ."}
+        {msg?.text ?? "Giọt Sương không đổi ra tiền hay gói dịch vụ."}
       </p>
     </section>
   );

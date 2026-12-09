@@ -40,6 +40,8 @@ export type CycleRun = {
   news: CycleNews | null; finished: CycleFinished | null;
   /** Chỉ có trong kết quả chốt quý: tổng Hạt Mầm sau ván */
   seeds_total?: number;
+  /** Giọt Sương nhận ở ván vừa kết thúc (Thử thách Thực chiến) và lý do không nhận, nếu có */
+  dew?: number; dew_note?: string | null;
 };
 
 export type CycleHome = {

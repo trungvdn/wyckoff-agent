@@ -2,15 +2,17 @@
 
 // Hồ sơ người chơi (Progression HUD, #103, Sảnh Gieo Hạt): Cây Hạt Mầm ở cột phải (`GoldenTree`, tưới mỗi ngày một lần),
 // huy hiệu cấp bậc nổi khối trong khung lục giác (`LevelEmblem`),
-// thanh kinh nghiệm tới cấp kế tiếp có vệt sáng chạy, hàng HUD ba ô (ví Hạt Mầm nhảy số mượt khi đổi, là điểm đến của
-// hạt bay khi nhận thưởng; chuỗi ngày chơi; tổng tích lũy) và thang 5 cấp bậc: di chuột hoặc focus vào node hiện tên.
+// thanh kinh nghiệm tới cấp kế tiếp có vệt sáng chạy, hàng HUD ba ô (Hạt Mầm là điểm kinh nghiệm chỉ tăng, nhảy số
+// mượt khi đổi, là điểm đến của hạt bay khi nhận thưởng; chuỗi ngày chơi; Giọt Sương quý hiếm để đổi quà, khung viền
+// sang hơn, chỉ nhận từ Thử thách Thực chiến) và thang 5 cấp bậc: di chuột hoặc focus vào node hiện tên.
 // Mọi con số do server tính (`/api/games/lobby`).
-import { Flame, Sprout, TrendingUp } from "lucide-react";
+import { Flame, Sprout } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 import type { SeedWallet } from "@/lib/games/arcade";
 import { useCountTo } from "@/lib/games/useCountUp";
 import { WALLET_TARGET_ID } from "./CoinFlight";
+import { DEW_HINT, DewIcon, SEED_HINT } from "./DewIcon";
 import { GoldenTree } from "./GoldenTree";
 import { LevelEmblem } from "./LevelEmblem";
 
@@ -62,8 +64,8 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
       {/* Hàng HUD: ví (điểm đến của hạt bay), chuỗi ngày, tổng tích lũy */}
       <div className="relative grid grid-cols-3 gap-2">
         <div id={WALLET_TARGET_ID} className="game-card-hi ring-1 ring-pos/30 shadow-[0_0_22px_-8px_var(--color-pos)] col-span-3 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 sm:col-span-1 sm:block">
-          <p className="m-0 text-xs text-muted">Ví Hạt Mầm</p>
-          <p className="m-0 inline-flex items-center gap-1.5 font-mono text-[22px] leading-tight font-black text-pos tabular-nums" aria-label={`${fmtInt(wallet.balance)} Hạt Mầm`}>
+          <p className="m-0 text-xs text-muted">Hạt Mầm <span className="text-faint">· kinh nghiệm</span></p>
+          <p className="m-0 inline-flex items-center gap-1.5 font-mono text-[22px] leading-tight font-black text-pos tabular-nums" aria-label={`${fmtInt(wallet.balance)} Hạt Mầm. ${SEED_HINT}`} title={SEED_HINT}>
             <Sprout className="size-5 drop-shadow-[0_0_6px_var(--color-pos)]" aria-hidden /><span className="drop-shadow-[0_0_10px_color-mix(in_srgb,var(--color-pos)_55%,transparent)]">{fmtInt(Math.round(balance))}</span>
           </p>
         </div>
@@ -74,15 +76,23 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
             {fmtInt(wallet.streak)}<span className="text-xs font-semibold">ngày</span>
           </p>
         </div>
-        <div className="game-card-hi col-span-3 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 sm:col-span-1 sm:block">
-          <p className="m-0 text-xs text-muted">Tổng tích lũy</p>
-          <p className="m-0 inline-flex items-center gap-1.5 font-mono text-[22px] leading-tight font-black text-fg tabular-nums">
-            <TrendingUp className="size-5 text-game-xp" aria-hidden />{fmtInt(wallet.total)}
+        {/* Giọt Sương: khung viền sang hơn ô Hạt Mầm, vệt sáng lướt chéo, rê chuột hiện giải thích */}
+        <div tabIndex={0} aria-label={`Giọt Sương: ${fmtInt(wallet.dew)}. ${DEW_HINT}`}
+          className="dew-frame group relative col-span-3 flex items-center justify-between gap-3 rounded-xl px-3.5 py-2.5 outline-none focus-visible:ring-2 focus-visible:ring-dew sm:col-span-1 sm:block">
+          <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+            <span className="absolute inset-y-0 left-0 w-1/4 bg-linear-to-r from-transparent via-white/30 to-transparent motion-safe:animate-dew-glint" />
+          </span>
+          <p className="relative m-0 text-xs text-muted">Giọt Sương <span className="text-faint">· đổi quà</span></p>
+          <p className="relative m-0 inline-flex items-center gap-1.5 font-mono text-[22px] leading-tight font-black text-dew tabular-nums">
+            <DewIcon className="size-5 drop-shadow-[0_0_6px_var(--color-dew)]" />{fmtInt(wallet.dew)}
           </p>
+          <span role="tooltip" className="pointer-events-none absolute right-0 bottom-full z-20 mb-2 hidden w-60 rounded-lg border border-line bg-raised px-3 py-2 text-left text-xs leading-snug text-fg-2 shadow-lg group-focus-within:block group-hover:block">
+            <b className="text-dew">Giọt Sương.</b> {DEW_HINT}
+          </span>
         </div>
       </div>
       <p className="relative m-0 -mt-2 min-h-4 text-xs text-muted">
-        {!wallet.played_today && wallet.streak > 0 ? "Chơi một ván hôm nay để giữ chuỗi ngày." : "Mỗi ván có thưởng cộng Hạt Mầm vào ví chung."}
+        {!wallet.played_today && wallet.streak > 0 ? "Chơi một ván hôm nay để giữ chuỗi ngày." : `Hạt Mầm chỉ tăng, lên cấp cây. Giọt Sương hôm nay ${fmtInt(wallet.dew_today)}/${fmtInt(wallet.dew_cap)}, nhận từ Thử thách Thực chiến.`}
       </p>
       </div>
       <GoldenTree wallet={wallet} />

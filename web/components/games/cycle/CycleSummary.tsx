@@ -12,6 +12,8 @@ import { fmtInt, fmtMoney, fmtPct, fmtPct2, fmtPnl, fmtRate, fmtWeight } from "@
 import { ASSET_IDS, ASSET_META, toneOf, type CycleQuarter, type CycleRun } from "@/lib/games/cycle";
 import { useCountUp } from "@/lib/games/useCountUp";
 import { GAMES_HREF } from "@/lib/market";
+import { DewIcon } from "../arcade/DewIcon";
+import { DEW_NOTE } from "../arcade/SeedReceipt";
 import { NavChart } from "./NavChart";
 
 const CONFETTI = ["--color-confetti-gold", "--color-confetti-amber", "--color-confetti-teal", "--color-confetti-silver"];
@@ -63,12 +65,18 @@ export function CycleSummary({ run, seedsTotal, busy, onNew }: { run: CycleRun; 
           <Stat label="Tài sản cuối" value={fmtMoney(Math.round(nav))} />
           <Stat label="Lợi nhuận" value={fmtPct2(run.return_pct)} tone={toneOf(run.return_pct)} />
           <Stat label="Max Drawdown" value={run.max_dd_pct > 0 ? `-${fmtWeight(run.max_dd_pct)}` : fmtWeight(0)} tone={run.max_dd_pct > 0 ? "text-neg" : "text-ref"} />
-          <Stat label="Hạt Mầm" value={`+${fmtInt(Math.round(seeds))}`} tone="text-medal-gold" icon={<Sprout className="size-4" aria-hidden />} />
+          <Stat label="Hạt Mầm" value={`+${fmtInt(Math.round(seeds))}`} tone="text-pos" icon={<Sprout className="size-4" aria-hidden />} />
         </dl>
         <p className="m-0 text-xs text-muted">
           {f.rewarded
             ? <>Đã cộng vào sổ Hạt Mầm{seedsTotal != null && <>, tổng <b className="font-mono text-fg tabular-nums">{fmtInt(seedsTotal)}</b></>}.</>
             : "Hôm nay đã đủ lượt có thưởng, ván này không cộng Hạt Mầm. Lượt thưởng mở lại vào ngày mai."}
+        </p>
+        {/* Giọt Sương: Vòng Quay là Thử thách Thực chiến; hiện số nhận hoặc lý do chưa nhận (hạng Bài Học không có) */}
+        <p className="m-0 flex min-h-6 flex-wrap items-center justify-center gap-x-2 text-[13px] text-fg-2">
+          {(run.dew ?? 0) > 0
+            ? <><DewIcon className="size-4" /><span>Giọt Sương <b className="font-mono text-dew tabular-nums">+{fmtInt(run.dew ?? 0)}</b> đã vào ví</span></>
+            : <><DewIcon className="size-4 opacity-50" /><span className="text-muted">{f.title_id === "lesson" ? "Hạng Bài Học chưa có Giọt Sương: giữ được vốn để nhận từ hạng Người Sống Sót." : DEW_NOTE[run.dew_note ?? "not_met"] ?? DEW_NOTE.not_met}</span></>}
         </p>
       </div>
 

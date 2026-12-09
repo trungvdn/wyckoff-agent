@@ -14,7 +14,7 @@ export function GamesHub({ tab }: { tab: LobbyTab }) {
         </p>
         <h1 className="m-0 text-[26px] leading-tight font-black text-fg sm:text-[30px]">Sảnh Gieo Hạt</h1>
         <p className="m-0 max-w-[720px] text-sm text-fg-2">
-          Luyện đọc thị trường bằng trò chơi ngắn, gom Hạt Mầm vào một ví chung để thăng hạng và đổi vật phẩm trong trò chơi.
+          Luyện đọc thị trường bằng trò chơi ngắn, gom Hạt Mầm để thăng hạng; vượt Thử thách Thực chiến để nhận Giọt Sương đổi vật phẩm trong trò chơi.
           Không dùng tiền thật, không khuyến nghị mua bán.
         </p>
       </header>
