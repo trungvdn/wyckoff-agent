@@ -173,6 +173,7 @@ function RedFlag() {
   );
 }
 
+// Góc trên phải minh họa để trống cho pill thưởng của thẻ trò chơi (GameShowcase: PerkPills)
 /** Đấu Trường Nến Mù: nến chạy dần, hai đường tài sản (Bạn, đối thủ), huy hiệu VS và đồng hồ. */
 function Duel() {
   return (
@@ -182,10 +183,10 @@ function Duel() {
       <path d="M18 98 L60 102 L96 96 L132 92 L170 84 L206 80" className="fill-none stroke-game-accent" strokeWidth={2} strokeDasharray="5 4" strokeLinecap="round" />
       <circle cx={206} cy={50} r={4.5} className="fill-pos" />
       <circle cx={206} cy={80} r={4} className="fill-game-accent" />
-      <rect x={232} y={22} width={64} height={40} rx={10} className="fill-raised stroke-line-strong" />
-      <text x={264} y={49} textAnchor="middle" className="fill-fg text-[18px] font-black">VS</text>
-      <rect x={232} y={76} width={64} height={26} rx={8} className="fill-neg/20 stroke-neg" strokeWidth={1} />
-      <text x={264} y={93} textAnchor="middle" className="fill-neg text-[12px] font-bold">42s</text>
+      <rect x={232} y={40} width={64} height={38} rx={10} className="fill-raised stroke-line-strong" />
+      <text x={264} y={66} textAnchor="middle" className="fill-fg text-[18px] font-black">VS</text>
+      <rect x={232} y={86} width={64} height={24} rx={8} className="fill-neg/20 stroke-neg" strokeWidth={1} />
+      <text x={264} y={102} textAnchor="middle" className="fill-neg text-[12px] font-bold">42s</text>
       <text x={18} y={136} className="fill-pos text-[10px] font-semibold">Bạn</text>
       <text x={52} y={136} className="fill-game-accent text-[10px] font-semibold">Đối thủ</text>
     </Frame>
@@ -209,10 +210,10 @@ function Pulse() {
       <rect x={14} y={80} width={131} height={10} rx={5} className="fill-pos" />
       <text x={14} y={110} className="fill-pos text-[10px] font-semibold">Cùng bạn 58%</text>
       <text x={240} y={110} textAnchor="end" className="fill-neg text-[10px] font-semibold">Khác bạn 42%</text>
-      <rect x={252} y={22} width={56} height={40} rx={8} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
-      <text x={280} y={47} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">08:45</text>
-      <text x={280} y={86} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">+30</text>
-      <text x={280} y={100} textAnchor="middle" className="fill-muted text-[9px]">Hạt Mầm</text>
+      <rect x={252} y={46} width={56} height={32} rx={8} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
+      <text x={280} y={66} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">08:45</text>
+      <text x={280} y={98} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">+30</text>
+      <text x={280} y={112} textAnchor="middle" className="fill-muted text-[9px]">Hạt Mầm</text>
     </Frame>
   );
 }
@@ -237,8 +238,8 @@ function Cycle() {
       {["Phục hồi", "Bùng nổ", "Khủng hoảng"].map((t, i) => (
         <text key={t} x={130 + i * 62} y={128} className="fill-muted text-[9px]">{t}</text>
       ))}
-      <rect x={254} y={14} width={54} height={24} rx={6} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
-      <text x={281} y={30} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">Q4/8</text>
+      <rect x={124} y={14} width={54} height={24} rx={6} className="fill-medal-gold/15 stroke-medal-gold" strokeWidth={1} />
+      <text x={151} y={30} textAnchor="middle" className="fill-medal-gold text-[11px] font-bold">Q4/8</text>
     </Frame>
   );
 }
@@ -291,10 +292,10 @@ function Governor() {
           <rect x={b.at - 3} y={b.y - 3} width={6} height={24} rx={3} className={b.at > 188 ? "fill-neg" : "fill-game-governor"} />
         </g>
       ))}
-      <rect x={250} y={14} width={44} height={84} rx={8} className="fill-raised stroke-game-governor" />
-      <text x={272} y={40} textAnchor="middle" className="fill-game-governor text-[11px] font-black">4,50%</text>
-      <path d="M264 58 L272 50 L280 58" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" />
-      <path d="M264 76 L272 84 L280 76" className="fill-none stroke-neg" strokeWidth={2.5} strokeLinecap="round" />
+      <rect x={250} y={30} width={44} height={84} rx={8} className="fill-raised stroke-game-governor" />
+      <text x={272} y={56} textAnchor="middle" className="fill-game-governor text-[11px] font-black">4,50%</text>
+      <path d="M264 74 L272 66 L280 74" className="fill-none stroke-pos" strokeWidth={2.5} strokeLinecap="round" />
+      <path d="M264 92 L272 100 L280 92" className="fill-none stroke-neg" strokeWidth={2.5} strokeLinecap="round" />
     </Frame>
   );
 }

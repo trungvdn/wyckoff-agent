@@ -300,6 +300,8 @@
   --color-game-order: #34D399;     /* Bản Lĩnh Vào Lệnh: màu chủ đề (xanh ngọc của thẻ Đặt lệnh), khung tình huống, đồng hồ, điểm trụ cột */
   --color-game-pulse: #FBBF24;
   --color-game-locked: #A78BFA;   /* thẻ úp Sắp ra mắt (Locked Deck): viền, ổ khóa */
+  --color-game-chest: #FCD34D;    /* pill "Rương thưởng" trên minh họa thẻ trò chơi (trò có nhiệm vụ ngày mở Rương Quà) */
+  --color-game-rank: #6EE7B7;     /* pill "Tính điểm hạng" trên minh họa thẻ trò chơi (trò có bảng xếp hạng) */
   --color-dew: #22D3EE;           /* Giọt Sương (tài nguyên đổi quà, quý hiếm): icon pha lê, số, viền sáng */
   --color-dew-deep: #0891B2;      /* Giọt Sương: đáy gradient pha lê, nền nút đổi quà */
   --color-dew-soft: rgb(34 211 238 / 0.14);  /* Giọt Sương: nền nhạt của chip thưởng, ô ví */
@@ -603,6 +605,8 @@
     --color-game-order: #047857;
     --color-game-pulse: #B45309;
     --color-game-locked: #7C3AED;
+    --color-game-chest: #B45309;
+    --color-game-rank: #047857;
     --color-dew: #0891B2;
     --color-dew-deep: #0E7490;
     --color-dew-soft: rgb(8 145 178 / 0.12);
