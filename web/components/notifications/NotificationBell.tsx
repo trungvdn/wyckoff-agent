@@ -79,12 +79,13 @@ export function NotificationBell({ variant, tip }: { variant: "top" | "dock"; ti
           aria-label={label}
           onClick={() => setOpenOn(open ? null : pathname)}
           className={cx(
-            "group relative grid size-9 cursor-pointer place-items-center rounded-lg border border-nav-edge p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
-            open || here ? "bg-nav-chip-hover text-fg" : "bg-nav-chip text-fg-2 hover:bg-nav-chip-hover hover:text-fg",
+            // Không khung: chỉ icon, nền mờ hiện khi rê chuột, đang mở hoặc đang ở trang Thông báo (10/12/2026)
+            "group relative grid size-8 cursor-pointer place-items-center rounded-lg border-0 bg-transparent p-0 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
+            open || here ? "bg-nav-chip-hover text-fg" : "text-fg-2 hover:bg-nav-chip-hover hover:text-fg",
           )}
         >
           {BELL}
-          {badge("-top-1 -right-1")}
+          {badge("-top-0.5 -right-0.5")}
           {!open && tip?.("Thông báo")}
         </button>
       ) : (

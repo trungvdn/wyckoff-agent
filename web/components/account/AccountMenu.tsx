@@ -105,18 +105,18 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
           aria-controls={panelId}
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
+          // Avatar tròn 32px, không khung ngoài, không mũi tên xổ (10/12/2026): nền xanh ngọc nhạt, viền mảnh, chữ xanh ngọc
           className={cx(
-            "relative flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-nav-edge py-0 pr-2 pl-1 outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70",
-            open || here ? "bg-nav-chip-hover text-fg" : "bg-nav-chip text-fg-2 hover:bg-nav-chip-hover hover:text-fg",
+            "relative grid size-8 cursor-pointer place-items-center rounded-full border p-0 text-xs font-bold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
+            open || here ? "border-avatar-rim-hi bg-avatar-bg-hi text-avatar-fg" : "border-avatar-rim bg-avatar-bg text-avatar-fg hover:border-avatar-rim-hi hover:bg-avatar-bg-hi",
           )}
         >
-          <span aria-hidden="true" className="grid size-7 flex-none place-items-center rounded-full bg-pos text-[11px] font-bold text-on-pos shadow-[inset_0_1px_0_rgb(255_255_255/0.3)]">
+          <span aria-hidden="true">
             {login ? initials(login) : (
               <svg {...ICON} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
             )}
           </span>
-          <svg {...ICON} width={14} height={14} className={cx("flex-none transition-transform duration-200 ease-out", open && "rotate-180")}><polyline points="6 9 12 15 18 9" /></svg>
-          {plan?.warn && <span aria-hidden="true" className="absolute -top-1 left-6 size-2.5 rounded-full border-2 border-nav-teal bg-event" />}
+          {plan?.warn && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-nav-teal bg-event" />}
         </button>
       ) : (
         <button

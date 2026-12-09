@@ -68,9 +68,9 @@ export function SidebarRealAccount({ active, tip }: { active: boolean; tip: (lab
   );
 }
 
-/** Thanh trên cùng (layout/TopNav.tsx). `bar`: nút chính nền vàng hổ phách, chữ đậm ở vùng tiện ích, từ 768px; dưới
- *  1440px chỉ còn vương miện trong ô vuông (nhãn nổi khi rê chuột) để menu chính đủ chỗ. `drawer`: nút rộng ở đáy ngăn
- *  kéo điện thoại. */
+/** Thanh trên cùng (layout/TopNav.tsx). `bar`: nút xanh ngọc (`bg-pos`) cao 32px, chữ đậm kèm mũi tên chéo, từ 768px
+ *  (10/12/2026 thay nút vàng có vương miện); dưới 1440px chỉ còn mũi tên trong ô vuông (nhãn nổi khi rê chuột) để menu
+ *  chính đủ chỗ. `drawer`: nút rộng ở đáy ngăn kéo điện thoại. */
 export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean; variant?: "bar" | "drawer" }) {
   return (
     <RealAccountTrigger
@@ -93,17 +93,14 @@ export function TopbarRealAccount({ active, variant = "bar" }: { active: boolean
           aria-haspopup="dialog"
           aria-label="Mở tài khoản thật"
           className={[
-            "group relative hidden h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-cta-gold-2/60 px-3.5 md:inline-flex",
-            "bg-linear-to-r from-cta-gold to-cta-gold-2 text-[13px] font-semibold whitespace-nowrap text-on-cta-gold",
-            // Viền sáng mép trên và bóng vàng nhẹ; rê chuột sáng lên một chút, bấm thì lún xuống
-            "shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_4px_14px_-6px_var(--color-cta-gold-2)] outline-none",
-            "transition-[filter,transform,box-shadow] duration-150 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.45),0_6px_18px_-6px_var(--color-cta-gold-2)] active:translate-y-px",
-            "focus-visible:ring-2 focus-visible:ring-cta-gold focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
-            "max-[1439px]:w-9 max-[1439px]:justify-center max-[1439px]:px-0",
+            "group relative hidden h-8 shrink-0 cursor-pointer items-center gap-1 rounded-lg border-0 bg-pos px-3.5 md:inline-flex",
+            "text-xs font-semibold whitespace-nowrap text-on-pos shadow-sm outline-none transition-colors duration-150 hover:bg-pos-hover",
+            "focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
+            "max-[1439px]:w-8 max-[1439px]:justify-center max-[1439px]:px-0",
           ].join(" ")}
         >
-          <Crown aria-hidden="true" className="size-4 shrink-0" strokeWidth={2.25} />
           <span className="max-[1439px]:hidden">Mở tài khoản thật</span>
+          <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" strokeWidth={2.5} />
           <span className="min-[1440px]:hidden"><HoverTip align="end">Mở tài khoản thật</HoverTip></span>
         </button>
       )}
