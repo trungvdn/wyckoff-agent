@@ -146,7 +146,7 @@
     {
       "type": 1,
       "content": {
-        "json": "### Job chạy đúng giờ\nMỗi unit `wyckoff-*.service` trên VM gửi `job_run` khi dừng (`scripts/job_heartbeat.py`). Cảnh báo `mamola-jobs` khi job lỗi, không chạy xong đúng giờ hoặc file giá cũ lúc quét."
+        "json": "### Job chạy đúng giờ\nMỗi unit `wyckoff-*.service` trên VM gửi `job_run` khi dừng (`scripts/job_heartbeat.py`). Cảnh báo `mamola-jobs` khi job lỗi, không chạy xong đúng giờ hoặc file giá cũ lúc quét.\n\n**Màu cột Kết quả:** xanh là chạy xong (`success`), đỏ là lỗi (`exit-code`, `timeout`...), vàng là chưa chạy lần nào trong 35 ngày qua. Cột **Check** nói cách kiểm tra và nguyên nhân thường gặp; đó là gợi ý từ cách job được viết, xem log để chắc chắn."
       },
       "name": "job"
     },
@@ -154,15 +154,71 @@
       "type": 3,
       "content": {
         "version": "KqlItem/1.0",
-        "query": "customEvents\n| where name == \"job_run\"\n| extend job = tostring(customDimensions.job), result = tostring(customDimensions.result)\n| summarize arg_max(timestamp, result, duration = todouble(customDimensions.duration_s), exit_status = tostring(customDimensions.exit_status)),\n    runs = count(), failed = countif(result != \"success\") by job\n| order by failed desc, job asc\n| project ['Job'] = job, ['Lần gần nhất (giờ VN)'] = format_datetime(timestamp + 7h, 'dd/MM/yyyy HH:mm'), ['Kết quả'] = result,\n    ['Mã thoát'] = exit_status, ['Thời gian (giây)'] = duration, ['Số lần chạy'] = runs, ['Số lần lỗi'] = failed",
+        "query": "let jobs = datatable(job: string, mota: string, lich: string, kiemtra: string) [\n    'alerts', 'Gửi cảnh báo danh mục sau phiên qua Telegram và email', 'T2-T6 16:25', 'Xem log: journalctl -u wyckoff-alerts -n 50 trên VM. Lỗi thường do: token Telegram hoặc SMTP sai, container api chưa chạy (docker compose ps), Postgres không kết nối được.',\n    'backup', 'Sao lưu Postgres lên Azure Blob', 'Hằng ngày 02:30', 'Xem log: journalctl -u wyckoff-backup -n 50 trên VM. Kiểm tra: scripts/backup_db.py --list. Lỗi thường do: mất quyền Blob hoặc Key Vault, Postgres không kết nối, hết dung lượng.',\n    'contest-create', 'Tạo giải đấu tháng sau', 'Ngày 20 hằng tháng 09:00', 'Xem log: journalctl -u wyckoff-contest-create -n 50 trên VM. Giải đã có thì thoát bình thường. Lỗi thường do: container api chưa chạy, Postgres lỗi. Chạy một lần mỗi tháng nên bảng xét 35 ngày.',\n    'contest-rank', 'Xếp hạng giải đấu sau phiên, đóng giải khi hết phiên cuối', 'T2-T6 17:00', 'Xem log: journalctl -u wyckoff-contest-rank -n 50 trên VM. Chạy sau job paper. Lỗi thường do: giá VNINDEX chưa có trong cache nên chưa xếp được phiên, phiên cuối chưa xếp xong (mã thoát 1, lần sau thử lại).',\n    'contest-remind', 'Nhắc lễ trao giải, công bố bảng xếp hạng khi hết lễ', 'Mỗi 5 phút', 'Xem log: journalctl -u wyckoff-contest-remind -n 50 trên VM. Không có lễ nào thì vẫn success. Lỗi thường do: SMTP hoặc Telegram từ chối, container api chưa chạy.',\n    'feedback', 'Báo góp ý quá hạn phản hồi 24 giờ qua Telegram', 'Mỗi giờ 07:05-22:05', 'Xem log: journalctl -u wyckoff-feedback -n 50 trên VM. Lỗi thường do: WYCKOFF_FEEDBACK_WEBHOOK_URL chưa đặt hoặc sai, Telegram từ chối. Thử: scripts/feedback_overdue.py --dry-run.',\n    'fills', 'Báo lệnh DNSE khớp qua Telegram và email', 'T2-T6 trong phiên, 2 phút một lần', 'Xem log: journalctl -u wyckoff-fills -n 50 trên VM. Lỗi thường do: khóa DNSE của người dùng hết hạn hoặc bị thu hồi, mạng tới DNSE chập chờn. Ngoài phiên thì tự bỏ qua.',\n    'macro', 'Đồng bộ số liệu vĩ mô vào Postgres, viết tóm tắt kỳ', 'Hằng ngày 16:40', 'Xem log: journalctl -u wyckoff-macro -n 50 trên VM. Thử nguồn: scripts/check_macro.py. Lỗi thường do: nguồn NHNN hoặc Cục Thống kê đổi định dạng, thiếu WYCKOFF_FRED_API_KEY, khóa LLM hết hạn.',\n    'paper', 'Khớp lệnh Đầu tư giả lập sau phiên bằng nến phút DNSE, điều chỉnh quyền', 'T2-T6 15:10 và 16:40', 'Xem log: journalctl -u wyckoff-paper -n 50 trên VM. Thử: paper_match.py --dry-run, đối chiếu: paper_verify.py. Lỗi thường do: khóa WYCKOFF_DNSE_MD_* hết hạn. DNSE chưa có nến thì lệnh giữ tới phiên sau, không tính là lỗi.',\n    'pulse', 'Chấm phiếu Dự Đoán Phiên Mai, cộng Hạt Mầm', 'T2-T6 17:05', 'Xem log: journalctl -u wyckoff-pulse -n 50 trên VM. Lỗi thường do: cache giá chưa có phiên hôm nay (giá đẩy lên muộn), Postgres lỗi. Server cũng tự chấm khi có người mở trang.',\n    'scan', 'Quét thị trường cho trang Lọc cổ phiếu', 'T2-T6 16:15', 'Xem log: journalctl -u wyckoff-scan -n 50 trên VM. Lỗi thường do: file giá trong cache cũ vì chưa chạy sync_cache.py --host trên máy cá nhân (xem biểu đồ tuổi file giá bên dưới), thiếu RAM.',\n    'secrets', 'Lấy khóa từ Azure Key Vault vào /run/wyckoff/secrets', 'Lúc VM khởi động', 'Xem log: journalctl -u wyckoff-secrets -n 50 trên VM. Lỗi thì api không có khóa. Thường do: managed identity mất quyền Key Vault, tên vault sai (WYCKOFF_KEYVAULT). Chạy lại: sudo WYCKOFF_KEYVAULT=<vault> python3 scripts/keyvault_secrets.py.',\n    'ticks-purge', 'Dọn lệnh khớp cả ngày của Bước giá, giữ 20 phiên gần nhất', 'Hằng ngày 03:45', 'Xem log: journalctl -u wyckoff-ticks-purge -n 50 trên VM. Thử: scripts/purge_ticks.py --dry-run. Lỗi thường do: Postgres không kết nối, container api chưa chạy.',\n    'trial-purge', 'Dọn phiên chơi thử quá 7 ngày chưa ai nhận', 'Hằng ngày 03:30', 'Xem log: journalctl -u wyckoff-trial-purge -n 50 trên VM. Thử: scripts/purge_trials.py --dry-run. Lỗi thường do: Postgres không kết nối, container api chưa chạy.'\n];\nlet runs = customEvents\n| where name == 'job_run'\n| extend job = tostring(customDimensions.job), result = tostring(customDimensions.result)\n| summarize arg_max(timestamp, result, duration = todouble(customDimensions.duration_s), exit_status = tostring(customDimensions.exit_status)),\n    runs7 = countif(timestamp > ago(7d)), failed7 = countif(timestamp > ago(7d) and result != 'success') by job;\njobs\n| join kind=fullouter runs on job\n| extend job = coalesce(job, job1), state = iff(isempty(result), 'Chưa chạy', result)\n| extend thutu = iff(state == 'success', 2, iff(state == 'Chưa chạy', 1, 0))\n| order by thutu asc, job asc\n| project ['Job'] = job, ['Mô tả'] = iff(isempty(mota), '(job mới, chưa có trong bảng mô tả của workbook)', mota), ['Lịch (giờ VN)'] = lich,\n    ['Lần gần nhất (giờ VN)'] = iff(isnull(timestamp), '', format_datetime(timestamp + 7h, 'dd/MM/yyyy HH:mm')), ['Kết quả'] = state,\n    ['Mã thoát'] = exit_status, ['Thời gian (giây)'] = duration, ['Chạy 7 ngày'] = runs7, ['Lỗi 7 ngày'] = failed7,\n    ['Check - cách kiểm tra và nguyên nhân lỗi'] = iff(isempty(kiemtra), strcat('journalctl -u wyckoff-', job, ' -n 50 trên VM'), kiemtra)",
         "size": 0,
-        "title": "Lần chạy gần nhất của từng job (7 ngày)",
+        "title": "Trạng thái từng job trên VM (xanh: chạy xong, đỏ: lỗi, vàng: chưa chạy trong 35 ngày)",
         "timeContext": {
-          "durationMs": 604800000
+          "durationMs": 3024000000
         },
         "queryType": 0,
         "resourceType": "microsoft.insights/components",
-        "visualization": "table"
+        "visualization": "table",
+        "gridSettings": {
+          "formatters": [
+            {
+              "columnMatch": "Kết quả",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "==",
+                    "thresholdValue": "success",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "==",
+                    "thresholdValue": "Chưa chạy",
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            },
+            {
+              "columnMatch": "Lỗi 7 ngày",
+              "formatter": 18,
+              "formatOptions": {
+                "thresholdsOptions": "colors",
+                "thresholdsGrid": [
+                  {
+                    "operator": "==",
+                    "thresholdValue": "0",
+                    "representation": "green",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": ">",
+                    "thresholdValue": "0",
+                    "representation": "redBright",
+                    "text": "{0}{1}"
+                  },
+                  {
+                    "operator": "Default",
+                    "representation": "yellow",
+                    "text": "{0}{1}"
+                  }
+                ]
+              }
+            }
+          ]
+        }
       },
       "name": "job-bang"
     },

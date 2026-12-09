@@ -107,6 +107,8 @@ Cảnh báo `mamola-jobs` chạy mỗi giờ, báo khi có một trong ba:
 
 - File giá trong `data/cache` cũ hơn 30 giờ lúc quét 16:15. Giá do máy cá nhân đẩy lên (`sync_cache.py --host`), VM không có job tải giá. Phiên đầu sau kỳ nghỉ lễ dài có thể báo nhầm nếu chưa đẩy giá.
 
+**Bảng job trong workbook Hành vi người dùng** (`job-bang`): mỗi job một dòng với Mô tả, Lịch, lần chạy gần nhất, mã thoát, số lần chạy và lỗi trong 7 ngày, và cột Check (xem log thế nào, lỗi thường do đâu). Cột Kết quả tô xanh khi `success`, đỏ khi lỗi, vàng khi chưa chạy lần nào trong 35 ngày (35 ngày để `contest-create` chạy tháng một lần vẫn có mặt). Danh sách job, mô tả, Check chép tay trong KQL (`datatable`) của `deploy/azure/workbook-behavior.json`: thêm hoặc đổi timer thì sửa cả ở đó; job chưa có trong bảng vẫn hiện, với mô tả "job mới". Cột Check là gợi ý nguyên nhân theo cách job được viết, không phải chẩn đoán: xem `journalctl` để chắc chắn. Workbook triển khai bằng Bicep, sửa JSON xong phải chạy lại `monitoring.bicep` thì Azure mới đổi.
+
 Đổi lịch hay thêm timer thì sửa bảng `schedule` trong `deploy/azure/monitoring.bicep` rồi chạy lại `create`. Ngày lễ timer vẫn chạy và script tự bỏ qua, nên không báo nhầm.
 
 ## Lấy mẫu
