@@ -407,3 +407,17 @@ def test_sync_chon_gemini_khi_co_khoa(sync, monkeypatch):
     assert client is None and "ANTHROPIC_API_KEY" in reason          # ép Claude, không có khóa Claude
     monkeypatch.setattr(sync, "env_value", lambda name: {"WYCKOFF_GEMINI_API_KEY": "k", "WYCKOFF_GEMINI_MODEL": "gemini-x"}.get(name, ""))
     assert sync.make_client("m")[0].model == "gemini-x"
+
+
+def test_gemini_client_dung_dia_chi_trung_chuyen_khi_co_cau_hinh(monkeypatch):
+    from wyckoff.agent.llm import GeminiClient
+    seen = []
+    monkeypatch.setattr("wyckoff.agent.llm.urllib.request.urlopen",
+                        lambda req, timeout: (seen.append(req.full_url),
+                                              _Resp({"candidates": [{"content": {"parts": [{"text": "{}"}]}}]}))[1])
+    monkeypatch.delenv("WYCKOFF_GEMINI_BASE_URL", raising=False)
+    GeminiClient(model="m1", api_key="k").complete_json("s", "u", {})
+    monkeypatch.setenv("WYCKOFF_GEMINI_BASE_URL", "https://relay.vidu.vn/gemini/")     # dấu / cuối bị bỏ
+    GeminiClient(model="m1", api_key="k").complete_json("s", "u", {})
+    assert seen == ["https://generativelanguage.googleapis.com/v1beta/models/m1:generateContent",
+                    "https://relay.vidu.vn/gemini/v1beta/models/m1:generateContent"]

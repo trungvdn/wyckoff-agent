@@ -12,6 +12,8 @@ import html
 import io
 import json
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import date, timedelta
@@ -21,6 +23,8 @@ from wyckoff.macro import SERIES, Observation, period_end, quarter_end
 
 USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) wyckoff-macro"
 TIMEOUT = 40
+# lỗi mạng tạm thời (timeout, DNS chập chờn, 5xx): thử lại, đợi 3 rồi 8 giây; 4xx, 429 không thử lại
+RETRY_WAITS = (3.0, 8.0)
 
 SBV_RATE_URL = "https://sbv.gov.vn/t%E1%BB%B7-gi%C3%A1"
 # Lãi suất NHNN quy định và lãi suất liên ngân hàng (sbv.gov.vn/lãi-suất1); trang chỉ có ngày gần nhất
@@ -116,10 +120,24 @@ ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 Fetch = Callable[[str, str], bytes]
 
 
+def transient(exc: Exception) -> bool:
+    """Lỗi đáng thử lại: HTTP 5xx, hết thời gian, không phân giải được tên miền, ngắt kết nối. HTTP 4xx là lỗi thật."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return exc.code >= 500
+    return isinstance(exc, (urllib.error.URLError, TimeoutError, ConnectionError))
+
+
 def http_get(url: str, accept: str = "*/*") -> bytes:
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT, "Accept": accept})
-    with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 - chỉ URL cố định của module
-        return resp.read()
+    for wait in (*RETRY_WAITS, None):
+        try:
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as resp:  # noqa: S310 - chỉ URL cố định của module
+                return resp.read()
+        except Exception as exc:  # noqa: BLE001 - chỉ bắt để quyết định thử lại, lỗi cuối vẫn ném ra
+            if wait is None or not transient(exc):
+                raise
+            time.sleep(wait)
+    raise AssertionError("không tới được")   # vòng lặp luôn return hoặc raise
 
 
 # ---------- tách số liệu ----------

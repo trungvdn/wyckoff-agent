@@ -331,3 +331,65 @@ def test_danh_sach_bao_cao_gop_sitemap_co_bao_cao_quy_thieu_tren_trang_danh_sach
 def test_danh_sach_bao_cao_sitemap_loi_thi_dung_trang_danh_sach():
     out = ms.nso_report_list(fake_get({}), REPORT_LISTING)            # mọi URL sitemap đều lỗi
     assert [u.split("/")[5] for u in out] == ["11", "09"]
+
+
+# ---------- thử lại khi lỗi mạng tạm thời ----------
+
+class _Body:
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def read(self) -> bytes:
+        return self.data
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
+def _http_get_voi(monkeypatch, outcomes):
+    """Chạy `http_get` với lần gọi lần lượt trả hoặc ném theo `outcomes`; trả (kết quả, số lần gọi, số lần đợi)."""
+    import urllib.error  # noqa: F401 - dùng ở nơi gọi tạo lỗi
+    calls, waits = [], []
+
+    def fake_urlopen(req, timeout):
+        calls.append(1)
+        out = outcomes[len(calls) - 1]
+        if isinstance(out, Exception):
+            raise out
+        return _Body(out)
+
+    monkeypatch.setattr(ms.urllib.request, "urlopen", fake_urlopen)
+    monkeypatch.setattr(ms.time, "sleep", waits.append)
+    return calls, waits
+
+
+def test_http_get_thu_lai_khi_dns_chap_chon(monkeypatch):
+    import urllib.error
+    calls, waits = _http_get_voi(monkeypatch, [urllib.error.URLError("No address associated with hostname"),
+                                               TimeoutError("The read operation timed out"), b"ok"])
+    assert ms.http_get("https://www.nso.gov.vn/x") == b"ok"
+    assert len(calls) == 3 and waits == [3.0, 8.0]
+
+
+def test_http_get_het_lan_thu_thi_nem_loi_cuoi(monkeypatch):
+    import urllib.error
+    calls, waits = _http_get_voi(monkeypatch, [urllib.error.URLError("dns")] * 3)
+    with pytest.raises(urllib.error.URLError):
+        ms.http_get("https://www.nso.gov.vn/x")
+    assert len(calls) == 3 and len(waits) == 2          # 1 lần đầu + 2 lần thử lại
+
+
+def test_http_get_loi_that_thi_khong_thu_lai(monkeypatch):
+    import io
+    import urllib.error
+    err4 = urllib.error.HTTPError("u", 404, "Not Found", {}, io.BytesIO(b""))
+    calls, waits = _http_get_voi(monkeypatch, [err4])
+    with pytest.raises(urllib.error.HTTPError):
+        ms.http_get("https://sbv.gov.vn/x")
+    assert len(calls) == 1 and waits == []
+    err5 = urllib.error.HTTPError("u", 503, "Unavailable", {}, io.BytesIO(b""))
+    calls, waits = _http_get_voi(monkeypatch, [err5, b"ok"])
+    assert ms.http_get("https://sbv.gov.vn/x") == b"ok" and len(calls) == 2    # 5xx thì thử lại

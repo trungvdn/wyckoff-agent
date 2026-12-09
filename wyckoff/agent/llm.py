@@ -100,6 +100,16 @@ class AnthropicClient:
 
 GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"   # 3 giây một lần ở thử nghiệm 28/11/2026; gemini-2.5-flash đã ngừng cho khóa mới
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+# Gemini từ chối một số vùng ("User location is not supported", gặp ở VM eastasia): đặt WYCKOFF_GEMINI_BASE_URL tới
+# điểm trung chuyển đặt ở vùng được hỗ trợ (docs/macro.md#gemini-theo-vùng); mặc định gọi thẳng Google
+GEMINI_BASE_URL_ENV = "WYCKOFF_GEMINI_BASE_URL"
+GEMINI_DEFAULT_BASE = "https://generativelanguage.googleapis.com"
+
+
+def gemini_url(model: str) -> str:
+    base = (os.environ.get(GEMINI_BASE_URL_ENV) or GEMINI_DEFAULT_BASE).rstrip("/")
+    return f"{base}/v1beta/models/{model}:generateContent"
+
 
 
 class GeminiClient:
@@ -130,7 +140,7 @@ class GeminiClient:
                                  "maxOutputTokens": self.max_tokens},
         }
         req = urllib.request.Request(
-            GEMINI_URL.format(model=self.model), data=json.dumps(body).encode("utf-8"), method="POST",
+            gemini_url(self.model), data=json.dumps(body).encode("utf-8"), method="POST",
             headers={"Content-Type": "application/json", "x-goog-api-key": self._key})
         resp = None
         for attempt in range(self.retries + 1):
