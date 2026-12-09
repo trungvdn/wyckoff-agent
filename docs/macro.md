@@ -109,6 +109,8 @@ Sau khi ghi số, script viết Tóm tắt kỳ này cho từng vùng ([Tóm t�
 
 Một nguồn lỗi không chặn nguồn khác; thoát mã 1 nếu có nguồn lỗi.
 
+Mỗi lần gọi nguồn (`http_get`) thử lại hai lần, đợi 3 rồi 8 giây, khi gặp lỗi mạng tạm thời: hết thời gian, không phân giải được tên miền, ngắt kết nối, HTTP 5xx. HTTP 4xx là lỗi thật, không thử lại. Thêm từ 10/12/2026 sau ba lần lỗi trong tuần (World Bank hết thời gian 05/12, DNS của Cục Thống kê chập chờn 06/12 và 09/12) làm cả job thoát mã 1. Nguồn vẫn lỗi sau ba lần thì lỗi được ghi và job vẫn thoát mã 1 như trước.
+
 Nguồn `qd` là bảng `SBV_POLICY_DECISIONS` trong `wyckoff/macro_sources.py` ([Lịch sử lãi suất tái cấp vốn](#lịch-sử-lãi-suất-tái-cấp-vốn-20112026)). Nó chạy trong cả đồng bộ hằng ngày (kỳ đã có thì bỏ qua) và xóa các kỳ sai liệt kê ở `SBV_WRONG_PERIODS`, nên VM tự có lịch sử và tự sửa ở lần chạy lịch kế tiếp.
 
 **Trên VM Azure.** Khóa FRED và khóa Gemini (Tóm tắt kỳ này) nằm trong Key Vault (`wyckoff-fred-api-key`, `wyckoff-gemini-api-key`), vào container theo [Thêm khóa mới](deploy.md#thêm-khóa-mới): đặt khóa vào vault, `sudo systemctl restart wyckoff-secrets` rồi `docker compose -f docker-compose.azure.yml pull && up -d` (phải `up -d` vì có file secret mới). Dựng lịch sử một lần, rồi cài lịch hằng ngày lúc 16:40 ([deploy/wyckoff-macro.timer](../deploy/wyckoff-macro.timer)):
@@ -321,6 +323,12 @@ Khối đầu trang Vĩ mô Việt Nam và Thế giới (bước 4, 21/11/2026).
 Lần chạy thử đầu với `max_tokens` 1.500: bản Thế giới đạt kiểm tra ngay lần đầu; bản Việt Nam bị cắt cả hai lần và về bản theo mẫu, nên tăng lên 3.000.
 
 **CPI Mỹ 10/2026 chưa có:** BLS không công bố CPI tháng 10/2025 (chính phủ Mỹ đóng cửa), nên không tính được % so cùng kỳ của 10/2026. Thẻ và tóm tắt dừng ở 09/2026 cho tới khi có số 11/2026.
+
+### Gemini theo vùng
+
+Gemini từ chối gọi từ một số vùng: VM `eastasia` nhận `HTTP 400 ... "User location is not supported for the API use."` mỗi ngày (xem log `journalctl -u wyckoff-macro.service`), nên Tóm tắt kỳ này luôn rơi về bản theo mẫu mà job vẫn báo thành công. Từ 10/12/2026 địa chỉ gọi đặt được bằng `WYCKOFF_GEMINI_BASE_URL` (mặc định `https://generativelanguage.googleapis.com`, bỏ dấu `/` cuối): trỏ tới một điểm trung chuyển đặt ở vùng Gemini hỗ trợ, nhận `POST /v1beta/models/<model>:generateContent` và chuyển nguyên thân và header `x-goog-api-key` sang Google. Điểm trung chuyển không lưu khóa; khóa vẫn nằm trong Key Vault của VM.
+
+Điểm trung chuyển nên là một dịch vụ nhỏ chuyển tiếp thuần (Azure Function, Container App hoặc Cloudflare Worker ở vùng Mỹ hay Nhật), không ghi thân yêu cầu vào log vì có số liệu vĩ mô và không có dữ liệu người dùng. Đặt biến vào Key Vault hoặc `.env` của container api rồi `docker compose -f docker-compose.azure.yml up -d`. Kiểm tra: `docker compose -f docker-compose.azure.yml exec -T api python scripts/sync_macro.py --summary-only`, dòng `tóm tắt <vùng>: đã ghi (LLM ...)` thay cho `theo mẫu`. Cách khác không cần trung chuyển: `WYCKOFF_MACRO_LLM=claude` dùng Claude.
 
 ## Lãi suất huy động
 
