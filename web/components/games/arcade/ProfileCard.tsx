@@ -1,6 +1,6 @@
 "use client";
 
-// Hồ sơ người chơi (Progression HUD, #103, Sảnh Gieo Hạt): Cây Hạt Vàng ở cột phải (`GoldenTree`, tưới mỗi ngày một lần),
+// Hồ sơ người chơi (Progression HUD, #103, Sảnh Gieo Hạt): Cây Hạt Mầm ở cột phải (`GoldenTree`, tưới mỗi ngày một lần),
 // huy hiệu cấp bậc nổi khối trong khung lục giác (`LevelEmblem`),
 // thanh kinh nghiệm tới cấp kế tiếp có vệt sáng chạy, hàng HUD ba ô (ví Hạt Mầm nhảy số mượt khi đổi, là điểm đến của
 // hạt bay khi nhận thưởng; chuỗi ngày chơi; tổng tích lũy) và thang 5 cấp bậc: di chuột hoặc focus vào node hiện tên.
@@ -26,7 +26,7 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
       <div aria-hidden className="pointer-events-none absolute -top-28 -left-24 size-80 rounded-full bg-game-xp/10 blur-3xl" />
       <div aria-hidden className="pointer-events-none absolute -right-16 -bottom-24 size-64 rounded-full bg-medal-gold/8 blur-3xl" />
 
-      {/* Hai cột từ sm: hồ sơ (cấp, kinh nghiệm, HUD) bên trái, Cây Hạt Vàng bên phải */}
+      {/* Hai cột từ sm: hồ sơ (cấp, kinh nghiệm, HUD) bên trái, Cây Hạt Mầm bên phải */}
       <div className="relative grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
       <div className="flex min-w-0 flex-col gap-4">
       <div className="relative flex items-center gap-4">

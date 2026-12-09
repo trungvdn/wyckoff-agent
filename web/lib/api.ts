@@ -596,7 +596,7 @@ export function claimQuest(id: string) {
   return request<{ seeds: number; wallet: SeedWallet }>(`${base()}/api/games/quests/${enc(id)}/claim`, jsonBody("POST", {}));
 }
 
-/** Tưới Cây Hạt Vàng: +Hạt Mầm một lần mỗi ngày (409 khi đã tưới). */
+/** Tưới Cây Hạt Mầm: +Hạt Mầm một lần mỗi ngày (409 khi đã tưới). */
 export function waterTree() {
   return request<{ seeds: number; wallet: SeedWallet }>(`${base()}/api/games/water`, jsonBody("POST", {}));
 }
