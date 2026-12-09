@@ -279,7 +279,7 @@
   /* Trò chơi Bắt Nhịp Sóng Wyckoff (#103, components/games/replay/): mỗi hiệu ứng chạy một lần, không lặp; giảm
      chuyển động thì quy tắc prefers-reduced-motion cuối file tắt hết */
   --color-game-accent: #60A5FA;   /* trò chơi: màu phụ xanh điện (vạch tiến độ, nhãn hướng dẫn) */
-  --color-on-game-accent: #04121C; /* chữ trên nút nền game-accent (Tưới Cây Hạt Vàng), cùng giá trị ở mọi bộ màu */
+  --color-on-game-accent: #04121C; /* chữ trên nút nền game-accent (Tưới Cây Hạt Mầm), cùng giá trị ở mọi bộ màu */
   /* Game Hub (#103, Sảnh Gieo Hạt và trò chơi): ba tầng nền nổi dần, viền gradient sáng ở mép trên, bóng đổ có chiều sâu */
   --color-game-elev-1: #191C23;   /* thẻ trò chơi, thẻ nhiệm vụ */
   --color-game-elev-2: #20242D;   /* thẻ khi rê chuột, ô HUD */
