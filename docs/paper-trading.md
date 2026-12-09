@@ -857,6 +857,7 @@ Thêm ngày 09/12/2026 cho beta kín ([launch-roadmap.md](launch-roadmap.md) m�
 
 ```bash
 python scripts/paper_verify.py --days 10                       # trên VM (cần khóa WYCKOFF_DNSE_MD_*)
+docker compose -f docker-compose.azure.yml exec -T api python scripts/paper_verify.py --days 10   # trên VM Azure: script có trong image, báo cáo ghi vào /data/output/paper_verify/ (volume `llm_output`); --days cần có số
 python scripts/paper_verify.py --session 2026-12-09 --symbols HPG,FPT
 python scripts/paper_verify.py --offline                       # chỉ dùng nến đã lưu
 python scripts/paper_verify.py --no-live                       # bỏ lệnh có khớp trong phiên

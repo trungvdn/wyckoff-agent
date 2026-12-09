@@ -28,6 +28,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+# Trong container /app không ghi được; `/data/output` là volume ghi được (docker-compose.azure.yml)
+OUT_ROOT = Path("/data/output") if Path("/data/output").is_dir() and os.access("/data/output", os.W_OK) else ROOT / "output"
 
 from wyckoff.alerts import load_env_file  # noqa: E402
 
@@ -117,7 +119,7 @@ def run(args: argparse.Namespace) -> int:
                 spans_of[(sym, day)] = [(datetime.fromisoformat(r[0]), datetime.fromisoformat(r[1]))
                                         for r in c.execute("SELECT started_at, ended_at FROM realtime_tick_coverage "
                                                            "WHERE symbol = ? AND day = ?", (sym, day)).fetchall()]
-    cache_dir = ROOT / "output" / "paper_verify" / "bars"
+    cache_dir = OUT_ROOT / "paper_verify" / "bars"
     cache_dir.mkdir(parents=True, exist_ok=True)
     fetch = None if args.offline else dnse_minutes()
 
@@ -168,7 +170,7 @@ def run(args: argparse.Namespace) -> int:
         if diffs:
             print(f"LỆCH lệnh #{o['id']} {o['symbol']} {o['session_date']} {o['side']} {o['kind']}: " + "; ".join(diffs))
 
-    out = ROOT / "output" / "paper_verify" / f"report-{datetime.now():%Y%m%d-%H%M}.csv"
+    out = OUT_ROOT / "paper_verify" / f"report-{datetime.now():%Y%m%d-%H%M}.csv"
     with open(out, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh, delimiter=";")
         w.writerow(["lenh", "phien", "ma", "chieu", "loai", "ket_qua", "chi_tiet"])
@@ -180,7 +182,7 @@ def run(args: argparse.Namespace) -> int:
         print("Bỏ qua: " + ", ".join(f"{n} lệnh {SKIP[k]}" for k, n in skipped.items()) + ".")
     if unchecked:
         print("Chưa đối chiếu được: " + ", ".join(f"{n} lệnh ({k})" for k, n in unchecked.items()) + ".")
-    print(f"Báo cáo: {out.relative_to(ROOT)}")
+    print(f"Báo cáo: {out}")
     return 1 if bad else 0
 
 
