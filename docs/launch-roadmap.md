@@ -182,7 +182,7 @@ Mời 200–300 người theo ba nhóm: người mới học đầu tư (nhóm m
 | ☐ | Kịch bản kiểm thử theo hành trình chính: đăng ký → bài học đầu → đặt lệnh giả lập → xem kết quả khớp sau phiên → nhận cảnh báo | Must-have | Mỗi người thử đi hết ít nhất một lần |
 | ☐ | Kênh báo lỗi trong ứng dụng và nhóm Telegram riêng cho beta (quyết định 09/12/2026: góp ý về Telegram của đội qua `WYCKOFF_FEEDBACK_WEBHOOK_URL`) | Must-have | Mọi lỗi có mã theo dõi, phản hồi trong 24 giờ |
 | ☐ | Kiểm tra độ đúng của khớp lệnh giả lập so với dữ liệu phút DNSE, phí, thuế, T+2, điều chỉnh quyền | Must-have | Sai lệch bằng 0 trên mẫu lệnh đối chiếu tay |
-| ☐ | Phỏng vấn sâu 15–20 người: hiểu Wyckoff tới đâu, chỗ nào bỏ cuộc, có sẵn lòng trả tiền không | Must-have | Báo cáo tổng hợp nỗi đau và mức giá chấp nhận |
+| ☐ | Phỏng vấn sâu 15–20 người: hiểu Wyckoff tới đâu, chỗ nào bỏ cuộc, có sẵn lòng trả tiền không | Must-have | Báo cáo tổng hợp nỗi đau và mức giá chấp nhận ([beta-interview-guide.md](beta-interview-guide.md): tuyển người, kịch bản, mẫu ghi chép, cấu trúc báo cáo; chờ phỏng vấn thật) |
 | ☐ | Khảo sát NPS cuối beta | Nice-to-have | Điểm NPS và lý do |
 | ☐ | Giải đấu thử nội bộ với nhóm beta để chạy toàn bộ luồng giải đấu và lễ trao giải | Nice-to-have | Lễ thử chạy trọn 10 phút không lỗi |
 | ☐ | Ứng dụng di động gốc (iOS, Android) | Not needed / Future | Web trên điện thoại đủ cho beta |
