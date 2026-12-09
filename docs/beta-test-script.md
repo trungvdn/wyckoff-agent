@@ -4,7 +4,7 @@ Mỗi người thử đi hết hành trình chính một lần, trong 1–2 phi�
 
 ## Gửi cho người thử
 
-Chào bạn, cảm ơn bạn đã thử Mamola. Bạn cần khoảng 30 phút, chia làm hai lần (một lần trước giờ giao dịch, một lần sau 15:30). Gặp lỗi hay thấy khó hiểu ở bất kỳ bước nào, bấm nút góp ý nổi ở góc màn hình (hoặc nhắn vào nhóm beta) và cho biết bạn đang ở bước mấy. Không cần chụp màn hình, nhưng có thì tốt. Chúng tôi trả lời trong 24 giờ.
+Chào bạn, cảm ơn bạn đã thử Paper2Pro. Bạn cần khoảng 30 phút, chia làm hai lần (một lần trước giờ giao dịch, một lần sau 15:30). Gặp lỗi hay thấy khó hiểu ở bất kỳ bước nào, bấm nút góp ý nổi ở góc màn hình (hoặc nhắn vào nhóm beta) và cho biết bạn đang ở bước mấy. Không cần chụp màn hình, nhưng có thì tốt. Chúng tôi trả lời trong 24 giờ.
 
 | Bước | Bạn làm | Bạn sẽ thấy | Gặp vấn đề thì |
 |---|---|---|---|
