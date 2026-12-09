@@ -1,0 +1,12 @@
+# Lịch cho wyckoff-feedback.service: mỗi giờ, từ 07:00 đến 22:00 giờ Việt Nam (góp ý đêm khuya tính hạn vẫn báo vào sáng).
+# VM tắt thì chạy bù khi bật lại.
+[Unit]
+Description=Wyckoff: lịch báo góp ý quá hạn
+
+[Timer]
+OnCalendar=*-*-* 07..22:05 Asia/Ho_Chi_Minh
+AccuracySec=1min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
