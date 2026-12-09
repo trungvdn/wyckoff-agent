@@ -68,16 +68,16 @@ Câu 17 là tên đăng nhập, không phải email. Cảnh báo nhỏ ở mô t
 
 ## Tổng hợp
 
-Mở Google Sheets từ biểu mẫu (Phản hồi → biểu tượng Sheets). Với dòng 2 trở đi, ví dụ câu 15 ở cột `O`, câu 10–13 ở cột `J` tới `M`:
+Mở Google Sheets từ biểu mẫu (Phản hồi → biểu tượng Sheets). Cột A là dấu thời gian nên câu N nằm ở cột thứ N+1 (câu 1 ở `B`, câu 4 ở `E`, câu 8 ở `I`, câu 10–13 ở `K` tới `N`, câu 14 ở `O`, câu 15 ở `P`). Công thức cho dòng 2 trở đi:
 
 | Cần tính | Công thức |
 |---|---|
-| NPS | `=100*(COUNTIF(O2:O,">=9")-COUNTIF(O2:O,"<=6"))/COUNT(O2:O)` |
-| Tỷ lệ "rất tiếc" (câu 8, cột `H`) | `=COUNTIF(H2:H,"Rất tiếc")/COUNTA(H2:H)` |
-| Trung vị giá "hợp lý" | `=MEDIAN(K2:K)` |
+| NPS | `=100*(COUNTIF(P2:P,">=9")-COUNTIF(P2:P,"<=6"))/COUNT(P2:P)` |
+| Tỷ lệ "rất tiếc" (câu 8, cột `I`) | `=COUNTIF(I2:I,"Rất tiếc")/COUNTA(I2:I)` |
+| Trung vị giá "hợp lý" | `=MEDIAN(L2:L)` |
 | Khoảng giá chấp nhận | từ trung vị câu 10 (rẻ nghi ngờ) tới trung vị câu 12 (đắt) |
-| Điểm dừng theo bước (câu 4) | `=COUNTIF(D2:D,"Đặt lệnh giả lập")`, mỗi lựa chọn một dòng, rồi sắp theo số |
-| Tỷ lệ chọn từng gói (câu 14) | `=COUNTIF(N2:N,"Gói tháng")/COUNTA(N2:N)` |
+| Điểm dừng theo bước (câu 4) | `=COUNTIF(E2:E,"Đặt lệnh giả lập")`, mỗi lựa chọn một dòng, rồi sắp theo số |
+| Tỷ lệ chọn từng gói (câu 14) | `=COUNTIF(O2:O,"Gói tháng")/COUNTA(O2:O)` |
 
 Chia theo nhóm (câu 1, 2) bằng bảng tổng hợp (Pivot) để so người mới và người biết Wyckoff: người mới dừng ở bước nào, người biết Wyckoff có tin nhãn sự kiện không (câu 6), khoảng giá từng nhóm.
 
