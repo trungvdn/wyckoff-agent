@@ -204,3 +204,15 @@ def test_heartbeat_khong_can_thu_vien_ngoai():
     out = subprocess.run([sys.executable, "-c", code], cwd=root, capture_output=True, text=True, encoding="utf-8")
     assert out.returncode == 0, out.stderr
     assert json.loads(out.stdout)["properties"]["job"] == "scan"
+
+
+def test_khop_xong_ghi_su_kien_paper_fill_khong_co_ma_gia_khoi_luong(db, events):
+    from datetime import date
+    from tests.test_paper_store import CFG, at, bars
+    from wyckoff.paper.calendar import load_holidays
+    from wyckoff.paper.store import PaperStore
+    day = date(2026, 11, 23)
+    lan = PaperStore(db, "lan", CFG, load_holidays())
+    lan.place("HPG", "HOSE", "buy", "LO", 27.0, 100, ref_k=27.0, now=at(day, 8, 30))
+    lan.settle_session(day, "HPG", bars((27.2, 27.3, 26.9, 27.0, 50_000), day=day), now=at(day, 15, 30))
+    assert [e for e in events if e[0] == "paper_fill"] == [("paper_fill", "lan", {"outcome": "filled"})]

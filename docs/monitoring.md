@@ -70,6 +70,8 @@ Bảng `customEvents`, không lấy mẫu. Người dùng là ID ẩn danh (`use
 | `trial_started`, `trial_claimed` | Bắt đầu chơi thử; dữ liệu chơi thử chuyển sang tài khoản | |
 | `lesson_completed` | Lần đầu học xong một bài (xem lại không đếm) | `course`, `lesson`, `done` (số bài đã xong của khóa) |
 | `paper_order_placed` | Đặt lệnh Đầu tư giả lập thành công | `account` (`practice`, `contest`), `trial` |
+| `paper_fill` | Lệnh Đầu tư giả lập đóng với kết quả có khớp (khớp toàn bộ hoặc một phần), kể cả khớp trong phiên | `outcome` (`filled`, `partial_closed`) |
+| `alert_received` | `scripts/send_alerts.py` gửi được cảnh báo tới người dùng (chạy thật, không `--dry-run`) | `channels` (số kênh) |
 | `user_active` | Lần đầu trong ngày (giờ Việt Nam) người dùng gọi API | `kind` (`account`, `trial`) |
 | `llm_call` | Mỗi lượt có gọi LLM (diễn giải, hỏi Agent, tóm tắt vĩ mô) | `kind`, `model`, `source`, `calls`, `input_tokens`, `output_tokens`, `cost_usd`, `priced` |
 | `email_sent` | Gửi được một email qua SMTP | |
@@ -79,7 +81,7 @@ Trong API sự kiện đi qua logger `wyckoff.events` cùng pipeline với log. 
 
 Workbook "Mamola - Hành vi người dùng" dựng từ các sự kiện này:
 
-- **Phễu kích hoạt** theo tuần đăng ký: lượt mở trang (page view của trình duyệt, đếm theo lần tải trang), đăng ký, xác minh email, học xong bài đầu, lệnh giả lập đầu, kèm tỷ lệ trên số đăng ký. Bước sau tính tới hôm nay, không giới hạn trong tuần đăng ký. Lượt mở trang không nối được với người đăng ký (trình duyệt không lưu ID), chỉ để so số lượng.
+- **Phễu kích hoạt** theo tuần đăng ký: lượt mở trang (page view của trình duyệt, đếm theo lần tải trang), đăng ký, xác minh email, học xong bài đầu, lệnh giả lập đầu, có lệnh khớp (`paper_fill`), nhận cảnh báo (`alert_received`), kèm tỷ lệ trên số đăng ký. Bước sau tính tới hôm nay, không giới hạn trong tuần đăng ký. Lượt mở trang không nối được với người đăng ký (trình duyệt không lưu ID), chỉ để so số lượng.
 - **Chơi thử** theo tuần: bắt đầu, có đặt lệnh, đăng ký từ chơi thử, nhận dữ liệu.
 - **Cohort** theo tuần đăng ký: tỷ lệ có `user_active` đúng ngày thứ 1, 7, 30 sau ngày đăng ký, chỉ tính người đã tới ngày đó. Người đăng ký trước khi bật sự kiện không có trong bảng. Dữ liệu giữ 90 ngày nên cohort D30 xem được tới tuần đăng ký 60 ngày trước.
 - Người dùng hoạt động mỗi ngày, sự kiện theo tuần, chi phí LLM theo ngày và theo model, email đã gửi, lần chạy gần nhất của từng job, tuổi file giá lúc quét.
