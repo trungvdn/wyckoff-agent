@@ -28,7 +28,7 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
 
       {/* Hai cột từ sm: hồ sơ (cấp, kinh nghiệm, HUD) bên trái, Cây Hạt Mầm bên phải */}
       <div className="relative grid gap-4 sm:grid-cols-[minmax(0,1fr)_200px]">
-      <div className="flex min-w-0 flex-col gap-4">
+      <div className="flex min-w-0 flex-col justify-between gap-4">
       <div className="relative flex items-center gap-4">
         {/* Huy hiệu nổi khối: đế tối, viền sáng mép trên, bóng đổ xuống dưới */}
         <div className="relative grid size-24 shrink-0 place-items-center rounded-3xl bg-linear-to-b from-game-elev-3 to-sunken shadow-[inset_0_1px_0_var(--color-game-rim-hi),0_10px_24px_-10px_var(--color-game-shadow),0_4px_0_var(--color-sunken)] sm:size-28">
@@ -89,9 +89,9 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
       </div>
 
       {/* Thang cấp bậc: đường nền + đường sáng (width theo `fill`) và 5 node đặt đều, bù nửa node hai đầu */}
-      <div className="relative mt-auto px-4 pb-6">
-        <div className="relative h-8" role="progressbar" aria-label="Thang cấp bậc" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}>
-          <div className="absolute inset-x-4 top-1/2 h-1 -translate-y-1/2 rounded-full bg-sunken">
+      <div className="relative mt-auto px-3 pb-6">
+        <div className="relative h-10" role="progressbar" aria-label="Thang cấp bậc" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fill * 100)}>
+          <div className="absolute inset-x-5 top-1/2 h-1 -translate-y-1/2 rounded-full bg-sunken">
             <div className="h-full rounded-full bg-linear-to-r from-pos-dim to-pos transition-[width] duration-700" style={{ width: `${fill * 100}%` }} />
           </div>
           <ol className="absolute inset-0 m-0 flex list-none items-center justify-between p-0" aria-label="Các cấp bậc">
@@ -99,12 +99,12 @@ export function ProfileCard({ wallet }: { wallet: SeedWallet }) {
               const reached = wallet.level >= lv.level;
               const current = wallet.level === lv.level;
               return (
-                <li key={lv.level} aria-current={current ? "step" : undefined} className="group relative grid size-8 place-items-center">
+                <li key={lv.level} aria-current={current ? "step" : undefined} className="group relative grid size-10 place-items-center">
                   <span tabIndex={0} aria-label={`Cấp ${lv.level}: ${lv.title}, từ ${fmtInt(lv.floor)} Hạt Mầm`}
-                    className={cx("grid size-7 cursor-default place-items-center rounded-full border-2 font-mono text-[11px] font-bold tabular-nums outline-none transition-transform group-hover:scale-110 focus-visible:scale-110 focus-visible:ring-2 focus-visible:ring-pos",
-                      reached ? "border-pos bg-pos-soft text-pos shadow-[0_0_10px_var(--color-pos)]" : "border-line bg-surface text-faint",
-                      current && "ring-2 ring-pos/40 ring-offset-2 ring-offset-surface")}>
-                    {lv.level}
+                    className={cx("grid size-10 cursor-default place-items-center rounded-full bg-surface outline-none transition-transform group-hover:scale-110 focus-visible:scale-110 focus-visible:ring-2 focus-visible:ring-pos",
+                      reached ? "ring-1 ring-pos/50" : "ring-1 ring-line",
+                      current && "ring-2 ring-pos ring-offset-2 ring-offset-surface")}>
+                    <LevelEmblem level={lv.level} className={cx("size-9", !reached && "opacity-40 grayscale")} />
                   </span>
                   <span className="absolute top-full mt-1 font-mono text-[10px] text-muted tabular-nums">{fmtInt(lv.floor)}</span>
                   <span role="tooltip" className="pointer-events-none absolute bottom-full z-10 mb-1.5 hidden w-max max-w-40 rounded-md border border-line bg-raised px-2 py-1 text-center text-[11px] leading-tight font-semibold text-fg shadow-lg group-focus-within:block group-hover:block">

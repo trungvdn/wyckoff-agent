@@ -224,7 +224,7 @@ function buildSections(n: GuideNumbers | null): Section[] {
       { title: "Bốn tab", body: "Sảnh chơi (hồ sơ, nhiệm vụ, danh sách trò chơi), Bảng xếp hạng, Thi đấu, Đổi quà." },
       {
         title: "Hạt Mầm",
-        body: "Ví Hạt Mầm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt được cộng khi chơi, làm nhiệm vụ và chốt phiếu dự đoán. Cấp bậc tính theo tổng tích lũy, từ Hạt Giống Mới Gieo tới Cổ Thụ Phố Wall; đổi quà không làm tụt cấp.",
+        body: "Ví Hạt Mầm dùng chung cho mọi trò, người mới nhận 50 hạt. Hạt được cộng khi chơi, làm nhiệm vụ và chốt phiếu dự đoán. Cấp bậc tính theo tổng tích lũy, từ Hạt Giống Mới Gieo tới Cổ Thụ Thị Trường; đổi quà không làm tụt cấp.",
       },
       {
         title: "Nhiệm vụ hằng ngày",

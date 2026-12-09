@@ -208,6 +208,10 @@ export const CONSENT_HREF = "/dong-y";
 export const isLegalPath = (pathname: string) => LEGAL_PAGES.some((p) => p.href === pathname);
 /** Khung một slide để scripts/build_video.py chụp ảnh (#37): không gọi API, dữ liệu do script đẩy vào. */
 export const SLIDE_FRAME_HREF = "/khung-slide";
+/** Trang xem thử hiệu ứng Cây Hạt Mầm (chỉ bản dev, không menu, không gọi API) */
+export const TREE_PREVIEW_HREF = "/tro-choi/xem-thu-cay";
+/** Trang xem thử thẻ Nhiệm vụ hằng ngày (chỉ bản dev) */
+export const QUESTS_PREVIEW_HREF = "/tro-choi/xem-thu-nhiem-vu";
 /** Trang Bắt đầu chơi thử không cần đăng ký (#88): nhập tên rồi vào Đầu tư giả lập. */
 export const TRIAL_START_HREF = "/bat-dau";
 /** Trang giới thiệu công khai: lộ trình học trước khi đầu tư thật; người chưa đăng nhập mở "/" thì tới đây. */
@@ -217,7 +221,7 @@ export const isTrialPage = (pathname: string) =>
   isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`) || pathname === NOTIFICATIONS_HREF;
 /** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu, Giới thiệu. */
 export const isBarePage = (pathname: string) =>
-  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TRIAL_START_HREF || pathname === INTRO_HREF || isSharePage(pathname);
+  pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TREE_PREVIEW_HREF || pathname === QUESTS_PREVIEW_HREF || pathname === TRIAL_START_HREF || pathname === INTRO_HREF || isSharePage(pathname);
 /** Sự kiện trên window khi hạn dùng thay đổi (thanh toán xong), để menu trái tải lại hạn dùng. */
 export const BILLING_CHANGED_EVENT = "wyckoff:billing-changed";
 /** Tên cookie phiên, khớp COOKIE_NAME trong wyckoff/web/auth.py. */
