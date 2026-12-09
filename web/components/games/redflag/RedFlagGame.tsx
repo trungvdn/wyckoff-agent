@@ -141,9 +141,8 @@ export function RedFlagGame() {
       saveBestSolved(solved);
       const { id, practice } = playRef.current;
       setReceipt("pending");
-      // `answers`: server chấm lại để cấp Giọt Sương (không tin số vụ phá tự báo); chơi lại bộ đã biết đáp án thì không cấp
-      const answers = results.map((r) => ({ c: r.round.c.id, o: r.choice, ms: Math.round(r.usedMs) }));
-      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice, answers } })
+      // Thám Tử chỉ thưởng Hạt Mầm (không có Giọt Sương); chơi lại bộ đã biết đáp án thì không có Hạt Mầm
+      void reportPlay({ game: "redflag", ref: id, score, won: solved >= 1, seeds: practice ? 0 : score, detail: { solved, practice } })
         .then((r) => setReceipt(r == null ? "error" : practice ? "practice" : r));
       setPhase("summary");
       return;
@@ -242,17 +241,12 @@ export function RedFlagGame() {
 
         {/* Đang điều tra: cột kết luận đi theo khi cuộn bảng số liệu */}
         <div className={cx("flex min-w-0 flex-col gap-3", !result && "@4xl:sticky @4xl:top-4")}>
-          {result ? (
-            <CaseBulletin
-              result={result} isLast={index + 1 >= ROUNDS} onNext={next}
-              onShowLedger={() => fileRef.current?.scrollIntoView({ block: "start", behavior: "smooth" })}
-            />
-          ) : (
-            <SuspectBoard
-              options={round.options} rows={rows} probe={probe} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused} lensStock={lensStock}
-              onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
-            />
-          )}
+          {/* Đã chốt: bảng nghi vấn khóa giữ chỗ, bản tin hiện trong popup */}
+          <SuspectBoard
+            options={round.options} rows={rows} probe={probe} eliminated={eliminated} magnifierUsed={eliminated !== null} locked={paused || !!result} lensStock={lensStock}
+            onChoose={decide} onMagnifier={applyMagnifier} onProbe={setProbe}
+          />
+          {result && <CaseBulletin result={result} index={index} total={ROUNDS} isLast={index + 1 >= ROUNDS} onNext={next} />}
         </div>
       </div>
       {/* Điện thoại: hồ sơ dài, cuộn xuống phần nghi vấn thì HUD trôi mất; đồng hồ nhỏ nổi ở góc trái dưới */}

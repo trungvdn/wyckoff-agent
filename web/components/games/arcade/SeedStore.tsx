@@ -72,7 +72,7 @@ export function SeedStore({ items, dew, dewTotal, onChanged }: { items: StoreIte
       {dewTotal === 0 && (
         <p role="note" className="m-0 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-dew/30 bg-dew-soft px-4 py-3 text-sm text-fg-2">
           <DewIcon className="size-4" />
-          Bạn chưa có Giọt Sương. Vượt một Thử thách Thực chiến (Thám Tử Báo Cáo Tài Chính, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng) để nhận 1 đến 3 Giọt Sương mỗi ván.
+          Bạn chưa có Giọt Sương. Vượt một Thử thách Thực chiến (Bản Lĩnh Vào Lệnh, Đấu Trường Nến Mù, Vòng Quay Khủng Hoảng) để nhận 1 đến 3 Giọt Sương mỗi ván.
           <Link href={GAMES_HREF} className="font-semibold text-dew underline decoration-dotted underline-offset-[3px]">Tới Sảnh chơi</Link>
         </p>
       )}

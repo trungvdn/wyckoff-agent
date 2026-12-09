@@ -22,8 +22,8 @@ from dataclasses import dataclass
 from typing import Any
 
 from wyckoff.dnse_trading import LOT, to_vnd
-from wyckoff.fmt import vn_board_price, vn_int
-from wyckoff.indicators.ticks import tick_size
+from wyckoff.fmt import vn_board_price, vn_int, vn_num
+from wyckoff.indicators.ticks import tick_bands, tick_size
 from wyckoff.paper.rules import pct_of, price_band
 from wyckoff.paper.settings import PaperConfig
 
@@ -241,9 +241,9 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
         risk_cash=(15, "Tiền mặt: hỗ trợ có thủng thì bạn lỗ nhưng không bị Call Margin.", None),
         risk_margin=(
-            (150, 8, "Vay nhẹ, Rtt còn cao; nhưng dùng đòn bẩy ở điểm mua chưa xác nhận là không cần thiết.", None),
-            (80, 4, "Rtt sau lệnh dưới 150%: hỗ trợ thủng 10% là Rtt tụt nhanh về vùng Call.", "leverage"),
-            (0, 0, "Rtt sau lệnh quá thấp: chỉ một nhịp thủng hỗ trợ là bị Call Margin.", "leverage"),
+            (150, 8, "Vay nhẹ, Rtt sau lệnh {rtt}% còn cao; nhưng dùng đòn bẩy ở điểm mua chưa xác nhận là không cần thiết.", None),
+            (80, 4, "Rtt sau lệnh {rtt}%: giá giảm khoảng {drop}% là chạm ngưỡng Call {call}%, trong khi hỗ trợ chưa xác nhận.", "leverage"),
+            (0, 0, "Rtt sau lệnh chỉ còn {rtt}%: giá giảm khoảng {drop}% là bị Call Margin {call}%: đòn bẩy quá lớn cho một điểm mua chưa xác nhận.", "leverage"),
         ),
         risk_sell=((0, 0, "Không có cổ phiếu để bán.", "side"),),
         theses=(
@@ -376,9 +376,9 @@ SCENARIOS: tuple[Scenario, ...] = (
         ),
         risk_cash=(15, "Tiền mặt, đúng kế hoạch tích lũy dài hạn.", None),
         risk_margin=(
-            (150, 10, "Vay nhẹ, Rtt còn cao.", None),
-            (80, 5, "Đòn bẩy đáng kể cho một kế hoạch tích lũy.", "leverage"),
-            (0, 0, "Rtt sau lệnh thấp: chỉ một nhịp điều chỉnh là bị Call Margin.", "leverage"),
+            (150, 10, "Vay nhẹ, Rtt sau lệnh {rtt}% còn cao.", None),
+            (80, 5, "Rtt sau lệnh {rtt}%: đòn bẩy đáng kể cho một kế hoạch tích lũy dài hạn.", "leverage"),
+            (0, 0, "Rtt sau lệnh chỉ còn {rtt}%: giá giảm khoảng {drop}% là bị Call Margin {call}%.", "leverage"),
         ),
         risk_sell=((0, 0, "Không có cổ phiếu để bán.", "side"),),
         theses=(
@@ -457,7 +457,7 @@ def brief(s: Scenario) -> dict[str, Any]:
     return {
         "id": s.id, "session": s.session, "session_label": SESSION_LABEL[s.session], "clock": s.clock,
         "symbol": s.symbol, "exchange": EXCHANGE, "title": s.title, "context": s.context,
-        "ref": s.ref, "ceiling": ceiling, "floor": floor,
+        "ref": s.ref, "ceiling": ceiling, "floor": floor, "tick_bands": tick_bands(EXCHANGE),
         "indicative": s.indicative, "indicative_label": INDICATIVE_LABEL[s.session],
         "support": s.support, "resistance": s.resistance, "avg_volume": s.avg_volume,
         "book": {"bids": [{"price": p, "qty": q} for p, q in s.bids if q > 0],
@@ -554,6 +554,18 @@ def check(s: Scenario, order: dict[str, Any]) -> dict[str, Any]:
             "rtt_before": acc["rtt_pct"], "rtt_after": rtt1, "nav_after": nav1, "debt_after": debt1}
 
 
+def call_drop_pct(rtt_pct: float) -> float:
+    """Giá cổ phiếu ký quỹ giảm bao nhiêu % thì Rtt về ngưỡng Call: (NAV − dM) / (M(1 − d)) = c -> d = (r − c) / (1 − c)."""
+    c = CFG.margin_call_pct / 100
+    return max(0.0, (rtt_pct / 100 - c) / (1 - c) * 100)
+
+
+def _rtt_note(note: str, rtt: float | None) -> str:
+    if rtt is None or "{" not in note:
+        return note
+    return note.format(rtt=vn_num(rtt, 2), drop=vn_num(call_drop_pct(rtt), 0), call=vn_num(CFG.margin_call_pct, 0))
+
+
 def _pillar(pid: str, rule: Rule, *, score_max: int = PILLAR_MAX) -> dict[str, Any]:
     pts, note, trap = rule
     title = dict(PILLARS)[pid]
@@ -590,6 +602,7 @@ def score(s: Scenario, order: dict[str, Any]) -> dict[str, Any]:
     else:
         rtt = o["rtt_after"] if o["rtt_after"] is not None else float("inf")
         risk_rule = next(((p, n, t) for m, p, n, t in s.risk_margin if rtt >= m), (0, "", None))
+        risk_rule = (risk_rule[0], _rtt_note(risk_rule[1], o["rtt_after"]), risk_rule[2])
     thesis_ok = thesis == s.thesis_ok
     thesis_note = "Luận điểm khớp với lệnh và bối cảnh." if thesis_ok else s.thesis_notes.get(thesis, "Luận điểm chưa khớp bối cảnh.")
     risk_pts = max(0, min(RISK_MAX, risk_rule[0])) + (THESIS_MAX if thesis_ok else 0)

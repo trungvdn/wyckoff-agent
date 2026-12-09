@@ -22,12 +22,9 @@ def _give_dew(db, user, n, ref="test"):
                   (user, ref, n))
 
 
-def _redflag_detail(kinds_ok: int, ms: int = 12000, **extra):
-    """Chi tiết ván Thám Tử: 5 hồ sơ khác nhau, `kinds_ok` vụ chọn đúng dạng rủi ro."""
-    from wyckoff.redflag_answers import CASE_KINDS
-    ids = list(CASE_KINDS)[:5]
-    answers = [{"c": c, "o": CASE_KINDS[c] if i < kinds_ok else "sga", "ms": ms} for i, c in enumerate(ids)]
-    return {"answers": answers, "solved": kinds_ok, **extra}
+def _redflag_detail(kinds_ok: int, **extra):
+    """Chi tiết ván Thám Tử như trình duyệt gửi."""
+    return {"solved": kinds_ok, **extra}
 
 
 def test_cap_bac():
@@ -293,43 +290,22 @@ def test_chi_thu_thach_moi_cho_giot_suong(db):
     assert w["dew"] == 0 and w["dew_total"] == 0 and w["balance"] > 50
 
 
-def test_tham_tu_cham_lai_o_server(db):
+def test_tham_tu_khong_co_giot_suong(db):
+    """Thám Tử chỉ thưởng Hạt Mầm, phá đủ 5 vụ cũng không có Giọt Sương (người dùng chốt 09/12/2026)."""
     now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
-    # khai khống số vụ: server tính lại từ đáp án, 2 vụ đúng chưa đủ bậc
-    r = s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail={**_redflag_detail(2), "solved": 5})
-    assert r["dew"] == 0 and r["dew_note"] == "not_met" and r["seeds"] > 0
-    r = s.report("an", "redflag", "b", score=45, won=True, seeds=45, detail=_redflag_detail(3))
-    assert r["dew"] == 1 and r["wallet"]["dew"] == 1
-    r = s.report("an", "redflag", "c", score=75, won=True, seeds=75, detail=_redflag_detail(5))
-    assert r["dew"] == 0 and r["dew_note"] == "game_done"          # mỗi trò một lần có thưởng mỗi ngày
-    now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
-    assert s.report("an", "redflag", "d", score=60, won=True, seeds=60, detail=_redflag_detail(4))["dew"] == 2
-    now[0] = datetime(2026, 12, 9, 10, 0, tzinfo=TZ)
-    assert s.report("an", "redflag", "e", score=75, won=True, seeds=75, detail=_redflag_detail(5))["dew"] == 3
-    assert s.wallet("an")["dew"] == 6
-
-
-def test_tham_tu_chan_ket_qua_bat_thuong(db):
-    now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
-    s = _store(db, now)
-    assert s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail=_redflag_detail(5, ms=500))["dew"] == 0   # quá nhanh
-    assert s.report("an", "redflag", "b", score=75, won=True, seeds=75, detail=_redflag_detail(5, practice=True))["dew"] == 0
-    bad = _redflag_detail(5)
-    bad["answers"][1]["c"] = bad["answers"][0]["c"]                                                                      # trùng hồ sơ
-    assert s.report("an", "redflag", "c", score=75, won=True, seeds=75, detail=bad)["dew"] == 0
-    bad = _redflag_detail(5)
-    bad["answers"][0]["c"] = "khong-co"
-    assert s.report("an", "redflag", "d", score=75, won=True, seeds=75, detail=bad)["dew"] == 0
-    assert s.report("an", "redflag", "e", score=75, won=True, seeds=75, detail={"solved": 5})["dew"] == 0               # không có đáp án
+    assert "redflag" not in ar.DEW_GAMES
+    r = s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail=_redflag_detail(5))
+    assert r["dew"] == 0 and r["dew_note"] is None and r["seeds"] == 75
     assert s.wallet("an")["dew"] == 0
 
 
 def test_tran_giot_suong_moi_ngay(db):
     now = [datetime(2026, 12, 7, 10, 0, tzinfo=TZ)]
     s = _store(db, now)
-    s.report("an", "redflag", "a", score=75, won=True, seeds=75, detail=_redflag_detail(5))       # +3: đủ trần ngày
+    ar.ensure(db)
     with db.connect() as c:
+        assert ar.grant_dew(c, "an", "order", "order:a", 3, now=now[0]) == (3, None)                 # +3: đủ trần ngày
         assert ar.grant_dew(c, "an", "cycle", "cycle:x", 2, now=now[0]) == (0, "day_cap")
     now[0] = datetime(2026, 12, 8, 10, 0, tzinfo=TZ)
     with db.connect() as c:
@@ -395,17 +371,8 @@ def test_qua_chuyen_doi_cho_nguoi_choi_cu(db):
     assert wa["dew_today"] == 0                                                       # quà chuyển đổi không tính trần ngày
 
 
-def test_dap_an_tham_tu_khop_ho_so_o_trinh_duyet():
-    """`wyckoff/redflag_answers.py` chép từ `web/lib/games/redflagCases.ts`: hai bên phải khớp."""
-    import re
-    from pathlib import Path
-    from wyckoff.redflag_answers import CASE_KINDS
-    ts = (Path(__file__).resolve().parents[1] / "web" / "lib" / "games" / "redflagCases.ts").read_text(encoding="utf-8")
-    assert dict(re.findall(r'id: "([a-z-]+)", no: \d+, kind: "([a-z-]+)"', ts)) == CASE_KINDS
-
-
 def test_api_giot_suong(tmp_path, db_url):
-    """Đường API: ván Thám Tử có đáp án thì nhận Giọt Sương, đổi quà trừ Giọt Sương, Hạt Mầm giữ nguyên."""
+    """Đường API: ván Thám Tử không có Giọt Sương; đổi quà trừ Giọt Sương, Hạt Mầm giữ nguyên."""
     from tests.test_accounts import make, new_user
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "an@example.com")
@@ -413,9 +380,12 @@ def test_api_giot_suong(tmp_path, db_url):
     assert w["dew"] == 0 and w["dew_cap"] == ar.DEW_DAILY_CAP and w["balance"] == w["total"]
     body = {"game": "redflag", "ref": "r1", "score": 75, "won": True, "seeds": 75, "detail": _redflag_detail(5)}
     r = c.post("/api/games/plays", json=body).json()
-    assert r["dew"] == 3 and r["wallet"]["dew"] == 3 and r["dew_note"] is None
-    again = c.post("/api/games/plays", json={**body, "ref": "r2"}).json()
-    assert again["dew"] == 0 and again["dew_note"] in ("game_done", "day_cap")
+    assert r["dew"] == 0 and r["wallet"]["dew"] == 0 and r["dew_note"] is None and r["seeds"] > 0
+    from wyckoff.db import open_database
+    db = open_database(db_url)
+    with db.connect() as conn:
+        user = conn.execute("SELECT DISTINCT user_key FROM game_plays").fetchone()[0]
+    _give_dew(db, user, 3)                                                             # như thắng một Thử thách
     before = c.get("/api/games/wallet").json()["balance"]
     bought = c.post("/api/games/store/buy", json={"item": "magnifier", "confirm": True}).json()["wallet"]
     assert bought["dew"] == 1 and bought["items"]["magnifier"] == 5 and bought["balance"] == before

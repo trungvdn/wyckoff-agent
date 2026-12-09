@@ -1,30 +1,32 @@
 "use client";
 
-// Kết quả quý vừa chốt (#103): lợi suất thật và lãi lỗ bằng đồng của từng lớp, tổng quý, nhận xét của Cố vấn Paper2Pro
-// (code chọn theo số liệu, không khuyến nghị mua bán) và đường NAV so với hai đường tham chiếu.
-import { ArrowRight, Flag, MessageCircle } from "lucide-react";
-import { Button } from "@/components/ui/Button";
+// Popup kết quả quý vừa chốt (#103, khung `RoundResultModal`): lợi suất thật và lãi lỗ bằng đồng của từng lớp, tổng quý,
+// nhận xét của Cố vấn Paper2Pro (code chọn theo số liệu, không khuyến nghị mua bán) và đường NAV so với hai đường tham
+// chiếu. "Xem bàn phân bổ" thu popup để nhìn bản tin và bàn phân bổ phía sau.
+import { Minus, MessageCircle, TrendingDown, TrendingUp } from "lucide-react";
 import { cx } from "@/components/ui/Card";
 import { fmtPct, fmtPct2, fmtPnl, fmtRate } from "@/lib/format";
 import { ASSET_IDS, ASSET_META, equalQuarterPct, toneOf, type CycleQuarter, type CycleRun } from "@/lib/games/cycle";
+import { RoundResultModal } from "../common/RoundResultModal";
 import { NavChart } from "./NavChart";
 
 export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarter; onNext: () => void }) {
   const last = q.quarter >= run.quarters;
   const eq = equalQuarterPct(run, q.quarter);
   const diff = eq == null ? null : Math.round((q.quarter_pct - eq) * 100) / 100;
+  const Icon = q.pnl_total > 0 ? TrendingUp : q.pnl_total < 0 ? TrendingDown : Minus;
   return (
-    <section aria-labelledby="cycle-recap-title" className="game-card flex animate-game-rise flex-col overflow-hidden rounded-xl">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-sunken/60 px-4 py-3">
-        <div className="min-w-0">
-          <p className="m-0 text-xs font-semibold tracking-wide text-muted uppercase">Kết quả quý {q.quarter} · {q.phase_label}</p>
-          <h2 id="cycle-recap-title" className="m-0 text-base leading-snug font-bold text-fg">{q.title}</h2>
-        </div>
-        <p className={cx("m-0 animate-game-pop font-mono text-lg font-bold tabular-nums", toneOf(q.pnl_total))}>{fmtPnl(q.pnl_total, q.quarter_pct)}</p>
-      </header>
-
+    <RoundResultModal
+      tone={q.pnl_total >= 0 ? "pos" : "neg"}
+      icon={<Icon className="size-5" aria-hidden />}
+      eyebrow={`Kết quả quý ${q.quarter}/${run.quarters} · ${q.phase_label}`}
+      title={q.title}
+      aside={<p className={cx("m-0 rounded-full bg-surface/80 px-3 py-1 font-mono text-base font-bold tabular-nums", toneOf(q.pnl_total))}>{fmtPnl(q.pnl_total, q.quarter_pct)}</p>}
+      ringClass="ring-game-cycle/40" width="xl" peekLabel="Xem bàn phân bổ"
+      nextLabel={last ? "Xem tổng kết chu kỳ" : `Sang quý ${q.quarter + 1}`} onNext={onNext}>
+      <div className="flex flex-col gap-4">
       {eq != null && diff != null && (
-        <div className="grid grid-cols-2 gap-px border-b border-line bg-line text-center" role="group" aria-label="So với danh mục Chia đều 25%">
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line text-center" role="group" aria-label="So với danh mục Chia đều 25%">
           <Versus label="Danh mục của bạn" value={fmtPct2(q.quarter_pct)} tone={toneOf(q.quarter_pct)} />
           <Versus label="Chia đều 25%" value={fmtPct2(eq)} tone={toneOf(eq)} />
           <p className={cx("col-span-2 m-0 bg-surface px-4 py-2 text-sm font-semibold", diff > 0 ? "text-pos" : diff < 0 ? "text-notice-warn" : "text-ref")}>
@@ -34,7 +36,7 @@ export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarte
         </div>
       )}
 
-      <div className="grid gap-4 p-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
           <table className="w-full border-collapse text-[13px]">
             <caption className="sr-only">Lợi suất và lãi lỗ từng lớp tài sản trong quý</caption>
@@ -80,12 +82,8 @@ export function QuarterRecap({ run, q, onNext }: { run: CycleRun; q: CycleQuarte
         </div>
       </div>
 
-      <div className="flex justify-end border-t border-line px-4 py-3">
-        <Button autoFocus onClick={onNext} className="inline-flex h-11 w-full items-center justify-center gap-2 px-5 sm:w-auto">
-          {last ? <><Flag className="size-4" aria-hidden />Xem tổng kết chu kỳ</> : <>Sang quý {q.quarter + 1} <ArrowRight className="size-4" aria-hidden /></>}
-        </Button>
       </div>
-    </section>
+    </RoundResultModal>
   );
 }
 

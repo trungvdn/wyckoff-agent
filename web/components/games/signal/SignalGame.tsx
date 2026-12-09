@@ -150,13 +150,6 @@ function SignalFlow() {
     return () => window.removeEventListener("keydown", onKey);
   }, [phase, next]);
 
-  // Màn hẹp: chốt xong thì cuộn tới khung đáp án và chuỗi truyền dẫn
-  useEffect(() => {
-    if (phase !== "result" || window.matchMedia("(min-width: 64rem)").matches) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    resultRef.current?.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
-  }, [phase, index]);
-
   // Phím tắt: 1, 2, 3 chọn nhóm ngành; P tạm dừng (Esc tiếp tục)
   useEffect(() => {
     if (phase !== "deciding" || !current) return;
@@ -222,7 +215,7 @@ function SignalFlow() {
         </div>
       </div>
 
-      {result && <TransmissionChain key={result.case.id} result={result} isLast={index + 1 >= ROUNDS} onNext={next} />}
+      {result && <TransmissionChain key={result.case.id} result={result} index={index} total={ROUNDS} isLast={index + 1 >= ROUNDS} onNext={next} />}
 
       {phase === "deciding" && (
         <SectorDock options={current.options} locked={paused} onChoose={decide}

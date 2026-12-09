@@ -75,6 +75,7 @@ export const GOVERNOR_GAME_HREF = "/tro-choi/thong-doc";    // Thống Đốc Ng
 export const SIGNAL_GAME_HREF = "/tro-choi/tin-hieu-vi-mo";    // Tín Hiệu Vĩ Mô: Sóng Ngành Nào Lên?
 export const DUEL_GAME_HREF = "/tro-choi/dau-truong-nen-mu";  // Đấu Trường Nến Mù
 export const PULSE_GAME_HREF = "/tro-choi/du-doan-phien-mai";  // Dự Đoán Phiên Mai
+export const ORDER_GAME_HREF = "/tro-choi/ban-linh-vao-lenh";  // Thử Thách Bản Lĩnh Vào Lệnh
 /** Đấu Trường Nến Mù mở từ giải nhóm: lời thách đấu tạo sau trận gửi tới thành viên giải (#103) */
 export const duelLeagueHref = (code: string) => `${DUEL_GAME_HREF}?giai=${encodeURIComponent(code)}`;
 export function isGamePage(pathname: string): boolean {

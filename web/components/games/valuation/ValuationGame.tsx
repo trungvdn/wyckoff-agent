@@ -211,11 +211,9 @@ export function ValuationGame() {
 
         <div className="flex flex-col gap-3">
           <LiveScale lean={lean} locked={!!result} idle={phase === "deciding" && !preview && !paused} />
-          {result ? (
-            <VerdictPanel key={c.id} result={result} isLast={index + 1 >= ROUNDS} onNext={next} />
-          ) : (
-            <VerdictButtons locked={paused} onChoose={decide} onPreview={setPreview} />
-          )}
+          {/* Đã chốt: nút khóa giữ chỗ (bảng chơi không nhảy), kết quả hiện trong popup */}
+          <VerdictButtons locked={paused || !!result} chosen={result?.choice ?? null} onChoose={decide} onPreview={setPreview} />
+          {result && <VerdictPanel key={c.id} result={result} index={index} total={ROUNDS} isLast={index + 1 >= ROUNDS} onNext={next} />}
         </div>
       </div>
       {/* Điện thoại: thẻ doanh nghiệp dài nên HUD trôi mất; thanh 3 nút dính đáy, đồng hồ nhỏ nổi ngay trên */}
