@@ -5,7 +5,7 @@ import { ACCOUNT_SECURITY_HREF, CONSENT_HREF, LOGIN_HREF, MFA_HREF, SESSION_COOK
 import type { Avatar, AvatarMedal } from "./avatar";
 import type { FeedbackInput } from "./feedback";
 import type { DuelOrder, DuelRoom, DuelRoundResponse } from "./games/duel";
-import type { ArcadeLobby, GameBoard, PlayResult, SeedWallet } from "./games/arcade";
+import type { ArcadeLobby, GameBoard, InventoryItem, PlayResult, SeedWallet } from "./games/arcade";
 import type { CycleHome, CycleRun, Weights } from "./games/cycle";
 import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
@@ -625,6 +625,18 @@ export function remindSoonGame(game: string, on: boolean) {
 /** Đổi Hạt Mầm lấy vật phẩm trong trò chơi. */
 export function buyStoreItem(item: string) {
   return request<{ item: string; wallet: SeedWallet }>(`${base()}/api/games/store/buy`, jsonBody("POST", { item, confirm: true }));
+}
+
+/** Kích hoạt món có thời hạn trong Túi đồ (Thẻ Nhân Đôi Hạt Mầm 24 giờ); 409 khi đang hiệu lực hoặc hết món. */
+export function activateItem(item: string) {
+  return request<{ item: string; active_until: string; inventory: InventoryItem[]; wallet: SeedWallet }>(
+    `${base()}/api/games/items/${encodeURIComponent(item)}/activate`, jsonBody("POST", { confirm: true }));
+}
+
+/** Trang bị / tháo huy hiệu, khung avatar trong Túi đồ. */
+export function equipItem(item: string, on: boolean) {
+  return request<{ item: string; equipped: boolean; inventory: InventoryItem[] }>(
+    `${base()}/api/games/items/${encodeURIComponent(item)}/equip`, jsonBody("POST", { on }));
 }
 
 /** Dùng một kính lúp đã đổi ở Thám Tử Báo Cáo Tài Chính (409 khi hết). */

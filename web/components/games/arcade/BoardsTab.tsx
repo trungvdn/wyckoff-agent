@@ -41,7 +41,7 @@ const WEEKLY_UI = { icon: Crown, color: "var(--color-medal-gold)", href: PULSE_G
 const MEDAL = ["var(--color-medal-gold)", "var(--color-medal-silver)", "var(--color-medal-bronze)"];
 
 /** Một dòng đã chuẩn hóa: bảng tuần và bảng từng trò dùng chung giao diện. `plays` null khi bảng không có cột Số ván. */
-type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number };
+type Row = { rank: number; name: string; me: boolean; level: number; title: string; streak: number; plays: number | null; value: number; frame: boolean };
 type View = {
   id: BoardId; name: string; icon: LucideIcon; color: string; href: string; players: number; rows: Row[] | null; error: boolean;
   valueHead: string; fmt: (v: number) => string; unitWord: string; note: string;
@@ -66,7 +66,7 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
   const views = useMemo<View[]>(() => {
     const weekly: View = {
       id: WEEKLY, name: "Bảng Vàng Gieo Hạt tuần này", ...WEEKLY_UI, players: rows.length, error: false,
-      rows: rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: null, value: r.seeds })),
+      rows: rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: null, value: r.seeds, frame: r.frame })),
       valueHead: "Hạt tuần", fmt: fmtInt, unitWord: "Hạt",
       note: "Không tính quà khởi nghiệp và hạt từ tưới cây.",
     };
@@ -75,7 +75,7 @@ export function BoardsTab({ rows, from, games }: { rows: BoardRow[]; from: strin
       const percent = g.unit === "%";
       return {
         id: g.game, name: g.name, ...GAME_UI[g.game], players: b && b !== "error" ? b.players : g.players, error: b === "error",
-        rows: b && b !== "error" ? b.rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: r.plays, value: r.best })) : null,
+        rows: b && b !== "error" ? b.rows.map((r) => ({ rank: r.rank, name: r.name, me: r.me, level: r.level, title: r.title, streak: r.streak, plays: r.plays, value: r.best, frame: r.frame })) : null,
         valueHead: percent ? "Lợi nhuận cao nhất" : g.unit === "điểm" ? "Điểm cao nhất" : "Phiếu đúng",
         fmt: percent ? fmtPct2 : fmtInt, unitWord: percent ? "điểm lợi nhuận" : g.unit === "điểm" ? "điểm" : "phiếu",
         note: "Kết quả của các trò chạy ở trình duyệt do người chơi tự báo.",
@@ -171,11 +171,20 @@ function Countdown({ from }: { from: string }) {
   return <span className="font-mono tabular-nums">{days > 0 ? `${days} ngày ${hours} giờ` : `${hours} giờ ${mins} phút`}</span>;
 }
 
-function Avatar({ level, size, ring }: { level: number; size: string; ring?: string }) {
-  return (
+function Avatar({ level, size, ring, frame }: { level: number; size: string; ring?: string; frame?: boolean }) {
+  const inner = (
     <span className={cx("grid shrink-0 place-items-center rounded-full bg-sunken text-pos", size)} aria-hidden
-      style={ring ? { color: ring, boxShadow: `0 0 0 2px ${ring}, 0 0 18px -4px ${ring}` } : undefined}>
+      style={ring && !frame ? { color: ring, boxShadow: `0 0 0 2px ${ring}, 0 0 18px -4px ${ring}` } : undefined}>
       <LevelEmblem level={level} className="size-[85%]" />
+    </span>
+  );
+  if (!frame) return inner;
+  // Khung Avatar "Bò Tót Phố Wall" (cửa hàng Đổi quà): viền vàng kim chuyển sắc phát sáng, có tên cho trình đọc màn hình
+  return (
+    <span className="relative inline-grid shrink-0 place-items-center rounded-full bg-linear-to-br from-medal-gold via-event to-medal-gold p-[3px] shadow-[0_0_16px_-2px_var(--color-medal-gold)]"
+      title='Khung "Bò Tót Phố Wall"'>
+      {inner}
+      <span className="sr-only">Khung Bò Tót Phố Wall</span>
     </span>
   );
 }
@@ -256,7 +265,7 @@ function PodiumCard({ place, row, v }: { place: number; row: Row | null; v: View
       }}>
       {first && <Crown className="size-6" style={{ color: medal }} aria-label="Hạng 1" />}
       {!first && <span className="font-mono text-sm font-bold tabular-nums" style={{ color: medal }}>#{place + 1}</span>}
-      <Avatar level={row.level} size={first ? "size-14 sm:size-16" : "size-11 sm:size-12"} ring={medal} />
+      <Avatar level={row.level} size={first ? "size-14 sm:size-16" : "size-11 sm:size-12"} ring={medal} frame={row.frame} />
       <p className="m-0 w-full truncate text-sm font-bold text-fg">{row.name}{row.me && <span className="ml-1 rounded-full bg-pos/15 px-1.5 text-[10px] font-semibold text-pos">Bạn</span>}</p>
       <p className="m-0 w-full truncate text-[11px] text-muted">Cấp {row.level} · {row.title}</p>
       <span className="inline-flex items-center gap-1 font-mono text-xs text-fg-2 tabular-nums">
@@ -286,7 +295,7 @@ function RankList({ rows, v }: { rows: Row[]; v: View }) {
           <motion.li key={`${r.rank}-${r.name}`} initial={{ opacity: 0, x: -6 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: Math.min(i, 8) * 0.025, duration: 0.2 }}
             className={cx(cols, "my-0.5 rounded-lg border-b border-line/60 px-1 py-2.5 last:border-b-0", r.me && "border-transparent bg-game-elev-2 shadow-[0_0_0_1.5px_var(--color-pos),0_0_22px_-8px_var(--color-pos)]")}>
             <span className="w-8 shrink-0 text-center font-mono text-sm font-bold text-fg-2 tabular-nums">{fmtInt(r.rank)}</span>
-            <Avatar level={r.level} size="size-10" />
+            <Avatar level={r.level} size="size-10" frame={r.frame} />
             <div className="min-w-0 flex-1">
               <p className="m-0 truncate text-sm font-semibold text-fg">{r.name}{r.me && <span className="ml-1.5 rounded-full bg-pos/15 px-1.5 text-[11px] font-normal text-pos">Bạn</span>}</p>
               <p className="m-0 truncate text-xs text-muted">Cấp {r.level} · {r.title}</p>

@@ -2635,6 +2635,8 @@ export interface LeagueBoardRow {
   badges: string[];
   /** Huy hiệu Nhà Tạo Lập đổi bằng Hạt Mầm ở Sảnh Gieo Hạt (#103) */
   founder?: boolean;
+  /** Khung Avatar "Bò Tót Phố Wall" đổi bằng Giọt Sương ở Sảnh Gieo Hạt (#103) */
+  frame?: boolean;
 }
 
 /** Tin của bảng tin giải nhóm (#102 bước 4): sinh từ sự kiện, không có mã, giá, khối lượng. */

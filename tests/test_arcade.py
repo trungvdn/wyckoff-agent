@@ -178,6 +178,89 @@ def test_cua_hang_va_kinh_lup(db):
     assert w["dew_total"] == 16 and w["dew"] == 4
 
 
+def test_khung_avatar_bo_tot_hien_tren_bang_vang(db):
+    """Khung Avatar đổi một lần bằng 12 Giọt Sương, gắn cờ `frame` trên Bảng Vàng và bảng từng trò; món mới khác sắp có."""
+    now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    for item in ("streak_freeze", "double_seeds", "whale_radar"):
+        with pytest.raises(ar.ArcadeConflict):
+            s.buy("an", item)                              # sắp có
+    s.report("an", "duel", "a", score=1, won=True, seeds=20, detail={})
+    s.report("binh", "duel", "b", score=2, won=True, seeds=10, detail={})
+    _give_dew(db, "an", 11)
+    with pytest.raises(ar.ArcadeConflict):
+        s.buy("an", "bull_frame")                          # thiếu 1 Giọt Sương
+    _give_dew(db, "an", 1, "more")
+    assert s.buy("an", "bull_frame")["wallet"]["dew"] == 0
+    with pytest.raises(ar.ArcadeConflict):
+        s.buy("an", "bull_frame")                          # chỉ đổi một lần
+    assert s.framed(["an", "binh"]) == {"an"}
+    rows = s.lobby("an")["board"]["rows"]
+    assert sorted((r["me"], r["frame"]) for r in rows) == [(False, False), (True, True)]
+    assert [r["frame"] for r in s.game_board("binh", "duel")["rows"] if not r["me"]] == [True]
+
+
+def test_khien_bao_ve_chuoi_giu_mot_ngay_lo(db):
+    """Lỡ một ngày, còn khiên: lần mở ví sau tự trừ khiên, chuỗi giữ nguyên; lỡ hai ngày thì khiên không cứu, không bị trừ."""
+    now = [datetime(2026, 12, 6, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    _give_dew(db, "an", 6)
+    s.buy("an", "streak_freeze")
+    s.buy("an", "streak_freeze")
+    s.report("an", "replay", "d6", score=1, won=True, seeds=10, detail={})
+    now[0] = datetime(2026, 12, 8, 9, 0, tzinfo=TZ)              # lỡ 07/12
+    w = s.wallet("an")
+    assert w["streak"] == 2 and w["items"]["streak_freeze"] == 1
+    assert s.wallet("an")["items"]["streak_freeze"] == 1         # mở lại ví không trừ thêm
+    bag = {b["id"]: b for b in s.lobby("an")["inventory"]}
+    assert bag["streak_freeze"]["kind"] == "passive" and bag["streak_freeze"]["used"] == 1
+    assert bag["streak_freeze"]["status"] == "ready"
+    now[0] = datetime(2026, 12, 11, 9, 0, tzinfo=TZ)             # lỡ 08, 09, 10/12
+    w = s.wallet("an")
+    assert w["streak"] == 0 and w["items"]["streak_freeze"] == 1
+
+
+def test_the_nhan_doi_hat_mam(db):
+    """Kích hoạt 24 giờ: Hạt Mầm từ trò chơi, nhiệm vụ nhân đôi, phần thêm không vào Bảng Vàng tuần; hết hạn thì thôi."""
+    now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    with pytest.raises(ar.ArcadeConflict):
+        s.activate("an", "double_seeds")                         # chưa có thẻ
+    with pytest.raises(ar.ArcadeError):
+        s.activate("an", "magnifier")
+    _give_dew(db, "an", 6)
+    s.buy("an", "double_seeds")
+    r = s.activate("an", "double_seeds")
+    assert r["active_until"] == "2026-12-10T10:00:00+07:00"
+    assert [(b["id"], b["status"], b["owned"]) for b in r["inventory"]] == [("double_seeds", "active", 0)]
+    p = s.report("an", "replay", "x1", score=1, won=True, seeds=20, detail={})
+    assert p["seeds"] == 20 and p["bonus"] == 20 and p["wallet"]["total"] == 50 + 40
+    q = s.claim("an", "replay")
+    assert q["bonus"] == 15
+    assert s.lobby("an")["board"]["rows"][0]["seeds"] == 35     # Bảng Vàng chỉ tính số gốc
+    now[0] = datetime(2026, 12, 10, 10, 0, tzinfo=TZ)
+    assert s.report("an", "replay", "x2", score=1, won=True, seeds=10, detail={})["bonus"] == 0
+    assert [b["status"] for b in s.lobby("an")["inventory"]] == ["depleted"]
+
+
+def test_trang_bi_khung_avatar(db):
+    """Tháo khung thì không hiện trên bảng xếp hạng, gắn lại thì hiện; chỉ món trang bị được mới đổi được."""
+    now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]
+    s = _store(db, now)
+    _give_dew(db, "an", 12)
+    with pytest.raises(ar.ArcadeConflict):
+        s.equip("an", "bull_frame", False)
+    s.buy("an", "bull_frame")
+    assert s.framed(["an"]) == {"an"}
+    r = s.equip("an", "bull_frame", False)
+    assert r["inventory"][0]["status"] == "ready" and r["inventory"][0]["equipped"] is False
+    assert s.framed(["an"]) == set()
+    assert s.equip("an", "bull_frame", True)["inventory"][0]["status"] == "active"
+    assert s.framed(["an"]) == {"an"}
+    with pytest.raises(ar.ArcadeError):
+        s.equip("an", "magnifier", True)
+
+
 def test_bang_vang_tuan(db):
     now = [datetime(2026, 12, 9, 10, 0, tzinfo=TZ)]          # thứ Tư
     s = _store(db, now)
@@ -256,7 +339,7 @@ def test_api(tmp_path, db_url):
     c, mailer = make(tmp_path, db_url)
     new_user(c, mailer, "an@example.com")
     lobby = c.get("/api/games/lobby").json()
-    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 4
+    assert lobby["wallet"]["balance"] == 50 and len(lobby["quests"]) == 3 and len(lobby["store"]) == 8
     r = c.post("/api/games/plays", json={"game": "replay", "ref": "abc", "score": 20, "won": True, "seeds": 20})
     assert r.status_code == 200 and r.json()["seeds"] == 20
     assert c.post("/api/games/quests/replay/claim").json()["seeds"] == 15
@@ -274,6 +357,10 @@ def test_api(tmp_path, db_url):
     assert c.get("/api/games/lobby").json()["reminders"] == ["doc-vi-dong-tien"]
     assert c.post("/api/games/soon/doc-vi-dong-tien/remind", json={"on": False}).json()["reminders"] == []
     assert c.post("/api/games/soon/khong-co/remind", json={"on": True}).status_code == 422
+    assert c.post("/api/games/items/double_seeds/activate", json={}).status_code == 400
+    assert c.post("/api/games/items/double_seeds/activate", json={"confirm": True}).status_code == 409   # chưa có thẻ
+    assert c.post("/api/games/items/magnifier/equip", json={"on": True}).status_code == 422
+    assert c.get("/api/games/lobby").json()["inventory"] == []
 
 
 def test_chi_thu_thach_moi_cho_giot_suong(db):

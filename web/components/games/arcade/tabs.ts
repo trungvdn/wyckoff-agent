@@ -4,6 +4,7 @@ export const LOBBY_TABS = [
   { key: "bang-xep-hang", label: "Bảng xếp hạng" },
   { key: "thi-dau", label: "Thi đấu" },
   { key: "doi-qua", label: "Đổi quà" },
+  { key: "tui-do", label: "Túi đồ" },
 ] as const;
 export type LobbyTab = (typeof LOBBY_TABS)[number]["key"];
 

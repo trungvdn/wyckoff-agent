@@ -1,32 +1,35 @@
 "use client";
 
 // Sảnh Gieo Hạt (Paper2Pro Arcade, #103), phần tương tác dưới tiêu đề (tiêu đề tĩnh do GamesHub, server component, vẽ).
-// Chia 4 tab (`GameSubNav`: nền tab trượt bằng layoutId, badge quà chưa nhận; ghi `?muc=`):
+// Chia 5 tab (`GameSubNav`: nền tab trượt bằng layoutId, badge quà chưa nhận; ghi `?muc=`):
 // - Sảnh chơi: Hồ sơ người chơi (7 cột) và Nhiệm vụ hằng ngày (5 cột), Game Mode Cards của 6 trò chơi, thẻ úp Sắp ra mắt.
 // - Bảng xếp hạng: danh sách loại bảng, bấm vào thì hiện một bảng (`BoardsTab`). Thi đấu: thẻ giải đấu (`contest`).
-//   Đổi quà: cửa hàng Hạt Mầm.
+//   Đổi quà: cửa hàng Giọt Sương. Túi đồ: món đã đổi, kích hoạt, trang bị (`InventoryTab`), badge số món đang có.
 // Mọi tab giữ trong DOM (ẩn bằng `hidden`) nên đổi tab không tải lại hay mất trạng thái xác nhận đổi quà; tab vừa hiện
 // trượt vào nhẹ (`animate-game-tab-in`). Dữ liệu từ `/api/games/lobby`; ví đặt vào kho dùng chung để các trò chơi đọc
 // cùng số dư (lib/games/arcade.ts). docs/games.md#sảnh-gieo-hạt.
 import { MotionConfig } from "framer-motion";
-import { Gamepad2, Gift, Swords, Trophy, type LucideIcon } from "lucide-react";
+import { Backpack, Gamepad2, Gift, Swords, Trophy, type LucideIcon } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { getArcadeLobby, getPulseSummary } from "@/lib/api";
-import { setSeedWallet, useSeedWallet, type ArcadeLobby as Lobby } from "@/lib/games/arcade";
+import { setSeedWallet, useSeedWallet, type ArcadeLobby as Lobby, type InventoryItem } from "@/lib/games/arcade";
 import type { PulseSummary } from "@/lib/games/pulse";
 import { BoardsTab } from "./BoardsTab";
 import { GameSubNav } from "./GameSubNav";
 import { GameShowcase } from "./GameShowcase";
+import { InventoryTab } from "./InventoryTab";
 import { LockedDeck } from "./LockedDeck";
 import { LOBBY_TABS, lobbyTabOf, type LobbyTab } from "./tabs";
 import { ProfileCard } from "./ProfileCard";
 import { QuestsCard } from "./QuestsCard";
 import { SeedStore } from "./SeedStore";
 
-const TAB_ICON: Record<LobbyTab, LucideIcon> = { sanh: Gamepad2, "bang-xep-hang": Trophy, "thi-dau": Swords, "doi-qua": Gift };
+/** Lobby của API cũ chưa có `inventory`: mảng cố định để Túi đồ không dựng lại liên tục */
+const NO_ITEMS: InventoryItem[] = [];
+const TAB_ICON: Record<LobbyTab, LucideIcon> = { sanh: Gamepad2, "bang-xep-hang": Trophy, "thi-dau": Swords, "doi-qua": Gift, "tui-do": Backpack };
 
 export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: LobbyTab; contest: ReactNode }) {
   const [tab, setTab] = useState<LobbyTab>(initialTab);
@@ -77,6 +80,8 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
 
   // Badge trên tab Sảnh chơi: nhiệm vụ đã làm xong chưa nhận thưởng
   const gifts = (data?.quests.filter((q) => q.done && !q.claimed).length ?? 0) + (data?.chest.ready ? 1 : 0);
+  // Badge trên tab Túi đồ: tổng số món đang có (ví dùng chung cập nhật ngay sau khi đổi quà)
+  const owned = Object.values(wallet?.items ?? {}).reduce((n, q) => n + Math.max(0, q), 0);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -90,7 +95,8 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
 
       <GameSubNav
         label="Mục Sảnh Gieo Hạt" idPrefix="arcade" active={tab} onChange={choose}
-        tabs={LOBBY_TABS.map((t) => ({ key: t.key, label: t.label, icon: TAB_ICON[t.key], badge: t.key === "sanh" ? gifts : 0 }))}
+        tabs={LOBBY_TABS.map((t) => ({ key: t.key, label: t.label, icon: TAB_ICON[t.key], badge: t.key === "sanh" ? gifts : t.key === "tui-do" ? owned : 0,
+          badgeTone: t.key === "tui-do" ? "count" : "gift", badgeLabel: t.key === "tui-do" ? `${owned} vật phẩm trong túi` : undefined }))}
       />
 
       <div {...pane("sanh")}>
@@ -112,6 +118,10 @@ export function ArcadeLobby({ initialTab = "sanh", contest }: { initialTab?: Lob
         <div className="w-full">
           {data && wallet ? <SeedStore items={data.store} dew={wallet.dew} dewTotal={wallet.dew_total} onChanged={() => void load()} /> : <Skeleton className="h-[360px] rounded-2xl" />}
         </div>
+      </div>
+
+      <div {...pane("tui-do")}>
+        {data ? <InventoryTab items={data.inventory ?? NO_ITEMS} onChanged={() => void load()} onShop={() => choose("doi-qua")} /> : <Skeleton className="h-[360px] rounded-2xl" />}
       </div>
     </div>
     </MotionConfig>
