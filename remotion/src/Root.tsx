@@ -17,6 +17,7 @@ import {
 } from "./compositions/PaperTradingTutorial";
 import { NhapMon11, nhapMon11DefaultProps } from "./compositions/NhapMon11";
 import { NguoiMoiPreview, NguoiMoiPreviewProps, NguoiMoiVideo, NguoiMoiVideoProps, calculateNguoiMoiMetadata } from "./compositions/mxh/NguoiMoi";
+import { LamPhatPreview, LamPhatPreviewProps, LamPhatVideo, LamPhatVideoProps, calculateLamPhatMetadata } from "./compositions/mxh/LamPhat";
 import { PAPER } from "./paper/look";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
 import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuong2";
@@ -177,6 +178,26 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={90 * PAPER.fps}
       defaultProps={{ scenes: null } as NguoiMoiVideoProps}
       calculateMetadata={calculateNguoiMoiMetadata}
+    />
+    {/* "Lạm phát ăn mòn tiền của bạn": giọng Aoede, không nhạc nền (scripts/mxh/lam-phat/) */}
+    <Composition
+      id="MXH-LamPhat-Mau"
+      component={LamPhatPreview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as LamPhatPreviewProps}
+    />
+    <Composition
+      id="MXH-LamPhat"
+      component={LamPhatVideo}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={256 * PAPER.fps}
+      defaultProps={{ scenes: null } as LamPhatVideoProps}
+      calculateMetadata={calculateLamPhatMetadata}
     />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">

@@ -97,14 +97,19 @@ def silences(wav: Path) -> list[tuple[float, float]]:
     return list(zip(starts, ends))
 
 
-def split_points(wav: Path, scenes_words: list[list[str]]) -> list[float]:
+def weights_of(words: list[str], lexicon: list[tuple[str, str]]) -> list[float]:
+    """Số âm tiết đọc thật của từng từ hiển thị: áp bảng phát âm ("VN-Index" thành 4 âm tiết), số đọc thành nhiều âm tiết."""
+    return [float(sum(align_captions.spoken_syllables(x) for x in spoken(w, lexicon).split()) or 1) for w in words]
+
+
+def split_points(wav: Path, scenes_words: list[list[str]], lexicon: list[tuple[str, str]] | None = None) -> list[float]:
     """
     Giây cắt giữa các cảnh. Căn mọi từ của cả bài vào các đoạn có tiếng (quy hoạch động của align_captions.py: độ dài
     đoạn khớp số từ, ngắt sau dấu câu gần như miễn phí), rồi cắt ở giữa khoảng lặng nằm giữa từ cuối của cảnh trước và
     từ đầu của cảnh sau. Chọn khoảng lặng gần nhất theo tỉ lệ số từ không đủ: nhịp nghỉ giữa đoạn của Gemini không đều.
     """
     words = [w for ws in scenes_words for w in ws]
-    timings = align_captions.align(words, align_captions.speech_segments(wav, -35, 0.18))
+    timings = align_captions.align(words, align_captions.speech_segments(wav, -35, 0.18), weights_of(words, lexicon or []))
     cuts, idx = [], 0
     for ws in scenes_words[:-1]:
         idx += len(ws)
@@ -154,7 +159,7 @@ def main() -> None:
 
     with wave.open(str(whole), "rb") as r:
         samples = np.frombuffer(r.readframes(r.getnframes()), dtype=np.int16)
-    cuts = [0.0] + split_points(whole, [t.split() for t in said]) + [len(samples) / RATE]
+    cuts = [0.0] + split_points(whole, [t.split() for t in said], lexicon) + [len(samples) / RATE]
     for i, scene in enumerate(args.scenes):
         seg = samples[int(cuts[i] * RATE): int(cuts[i + 1] * RATE)]
         # Bỏ khoảng lặng thừa hai đầu, giữ 0,12 giây trước và thêm 0,35 giây im lặng cuối
@@ -173,7 +178,7 @@ def main() -> None:
                         str(mp3)], check=True)
         # Phụ đề theo chữ hiển thị, thời gian theo khoảng lặng thật của đoạn
         words = shown[i].split()
-        timings = align_captions.align(words, align_captions.speech_segments(wav, -35, 0.18))
+        timings = align_captions.align(words, align_captions.speech_segments(wav, -35, 0.18), weights_of(words, lexicon))
         (out_dir / f"{scene}.json").write_text(json.dumps(timings, ensure_ascii=False, indent=1), encoding="utf-8")
         # Tốc độ đọc từng cảnh gần như nhau; lệch nhiều là dấu hiệu cắt sai chỗ
         print(f"{mp3} {len(seg) / RATE:.2f} giây, {len(said[i].split()) / (b - a) * RATE:.2f} từ/giây")
