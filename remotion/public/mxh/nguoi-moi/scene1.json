@@ -1,0 +1,87 @@
+[
+ {
+  "text": "Mới",
+  "startMs": 0,
+  "endMs": 240
+ },
+ {
+  "text": "chơi",
+  "startMs": 240,
+  "endMs": 479
+ },
+ {
+  "text": "chứng",
+  "startMs": 479,
+  "endMs": 719
+ },
+ {
+  "text": "khoán",
+  "startMs": 719,
+  "endMs": 958
+ },
+ {
+  "text": "ba",
+  "startMs": 958,
+  "endMs": 1198
+ },
+ {
+  "text": "tháng",
+  "startMs": 1198,
+  "endMs": 1438
+ },
+ {
+  "text": "đã",
+  "startMs": 1438,
+  "endMs": 1677
+ },
+ {
+  "text": "bay",
+  "startMs": 1677,
+  "endMs": 1917
+ },
+ {
+  "text": "ba",
+  "startMs": 1917,
+  "endMs": 2157
+ },
+ {
+  "text": "mươi",
+  "startMs": 2157,
+  "endMs": 2396
+ },
+ {
+  "text": "phần",
+  "startMs": 2396,
+  "endMs": 2636
+ },
+ {
+  "text": "trăm",
+  "startMs": 2636,
+  "endMs": 2875
+ },
+ {
+  "text": "vốn.",
+  "startMs": 2875,
+  "endMs": 3115
+ },
+ {
+  "text": "Đây",
+  "startMs": 3385,
+  "endMs": 3543
+ },
+ {
+  "text": "là",
+  "startMs": 3543,
+  "endMs": 3700
+ },
+ {
+  "text": "lý",
+  "startMs": 3700,
+  "endMs": 3858
+ },
+ {
+  "text": "do!",
+  "startMs": 3858,
+  "endMs": 4015
+ }
+]
