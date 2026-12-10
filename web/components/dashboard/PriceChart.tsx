@@ -18,7 +18,7 @@ import {
   type Logical,
   type Time,
 } from "lightweight-charts";
-import { ChevronDown, Eraser, HelpCircle, ListFilter, Maximize2, Minimize2 } from "lucide-react";
+import { ChevronDown, Eraser, HelpCircle, ListFilter, Maximize2, Minimize2, Plus, ZoomIn, ZoomOut } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SetQuote, type HeaderQuote } from "@/components/layout/QuoteContext";
 import { Card, cx } from "@/components/ui/Card";
@@ -198,28 +198,84 @@ function layerList(periods: [number, number]): { id: LayerId; label: string; sho
 }
 
 /** Lớp hiển thị dạng một khối nút liền (như mockup): nhãn chữ ngắn, mục đang bật nổi lên. */
+/** Hàng lớp gọn (10/12/2026): chỉ hiện lớp bật mặc định (TR, Sự kiện, KL, VSA) và lớp người dùng đang bật thêm; lớp còn lại
+ *  (Pha, Mức giá, EMA) nằm trong menu nút "+" ở cuối, bấm để bật thì lớp hiện lên hàng, tắt thì về lại menu. */
 function LayerPills({ layers, periods, onToggle }: { layers: Layers; periods: [number, number]; onToggle: (id: LayerId) => void }) {
+  const all = layerList(periods);
+  const shown = all.filter((l) => DEFAULT_LAYERS[l.id] || layers[l.id]);
+  const more = all.filter((l) => !DEFAULT_LAYERS[l.id] && !layers[l.id]);
   return (
-    <div role="group" aria-label="Lớp hiển thị trên biểu đồ" className="flex max-w-full flex-none gap-0.5 overflow-x-auto rounded-lg border border-line-strong bg-sunken p-0.5 [scrollbar-width:none]">
-      {layerList(periods).map((l) => {
-        const on = layers[l.id];
-        const off = l.id === "vsa" && !layers.volume;
-        return (
-          <button
-            key={l.id}
-            type="button"
-            aria-pressed={on}
-            aria-label={l.label}
-            disabled={off}
-            title={off ? "Bật lớp Khối lượng trước" : l.hint}
-            onClick={() => onToggle(l.id)}
-            className={cx(TOOL_SEG, "disabled:cursor-not-allowed disabled:opacity-40", on ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg-2")}
-          >
-            {/* Chỉ chữ như mockup; ký hiệu màu của từng lớp nằm ở Chú giải */}
-            {l.short}
-          </button>
-        );
-      })}
+    <div className="flex max-w-full flex-none items-center gap-1">
+      <div role="group" aria-label="Lớp hiển thị trên biểu đồ" className="flex max-w-full flex-none gap-0.5 overflow-x-auto rounded-lg border border-line-strong bg-sunken p-0.5 [scrollbar-width:none]">
+        {shown.map((l) => {
+          const on = layers[l.id];
+          const off = l.id === "vsa" && !layers.volume;
+          return (
+            <button
+              key={l.id}
+              type="button"
+              aria-pressed={on}
+              aria-label={l.label}
+              disabled={off}
+              title={off ? "Bật lớp Khối lượng trước" : l.hint}
+              onClick={() => onToggle(l.id)}
+              className={cx(TOOL_SEG, "disabled:cursor-not-allowed disabled:opacity-40", on ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg-2")}
+            >
+              {/* Chỉ chữ như mockup; ký hiệu màu của từng lớp nằm ở Chú giải */}
+              {l.short}
+            </button>
+          );
+        })}
+      </div>
+      {more.length > 0 && <MoreLayers items={more} onPick={onToggle} />}
+    </div>
+  );
+}
+
+/** Nút "+" mở danh sách lớp đang ẩn; chọn một lớp thì bật lớp đó và đóng menu. */
+function MoreLayers({ items, onPick }: { items: ReturnType<typeof layerList>; onPick: (id: LayerId) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative flex-none">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label="Thêm lớp hiển thị"
+        title={`Thêm lớp: ${items.map((l) => l.short).join(", ")}`}
+        onClick={() => setOpen((v) => !v)}
+        className={cx(ICON_BTN, open && ICON_BTN_ON)}
+      >
+        <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.25} />
+      </button>
+      {open && (
+        <div id={id} role="group" aria-label="Lớp đang ẩn" className="absolute top-11 left-0 z-30 flex w-60 flex-col gap-0.5 rounded-lg border border-line-strong bg-raised p-1 shadow-lg wide:top-9">
+          {items.map((l) => (
+            <button
+              key={l.id}
+              type="button"
+              onClick={() => { onPick(l.id); setOpen(false); }}
+              className="flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2.5 py-2 text-left transition-colors hover:bg-surface"
+            >
+              <span className="text-xs font-semibold text-fg">{l.label}</span>
+              <span className="text-[11px] leading-snug text-muted">{l.hint}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -966,8 +1022,8 @@ export function PriceChart({ data: d }: { data: Analysis }) {
           <Eraser aria-hidden="true" className="size-3.5" strokeWidth={2} />
         </button>
         <PresetMenu preset={preset} onSelect={selectPreset} />
-        <button type="button" aria-label="Phóng to" title="Phóng to" onClick={() => zoom(1 / ZOOM_STEP)} className={cx(ICON_BTN, "font-mono text-base")}>+</button>
-        <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" onClick={() => zoom(ZOOM_STEP)} className={cx(ICON_BTN, "font-mono text-base")}>−</button>
+        <button type="button" aria-label="Phóng to" title="Phóng to" onClick={() => zoom(1 / ZOOM_STEP)} className={ICON_BTN}><ZoomIn aria-hidden="true" className="size-3.5" strokeWidth={2} /></button>
+        <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" onClick={() => zoom(ZOOM_STEP)} className={ICON_BTN}><ZoomOut aria-hidden="true" className="size-3.5" strokeWidth={2} /></button>
         {/* Góc phải đầu biểu đồ: OHLCV của nến đang trỏ (nến cuối khi không trỏ), rồi Trực tiếp, Chú giải, Mở rộng */}
         <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
           <div aria-live="off" className="min-w-0 truncate text-right whitespace-nowrap">
