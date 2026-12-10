@@ -46,10 +46,13 @@ const Filters: React.FC = () => (
 /**
  * Trang giấy: thớ giấy, dòng kẻ vở, lề đỏ, viền tối nhẹ. `crumpled` thêm nếp nhàu cho phần "trước khi học".
  */
-export const PaperPage: React.FC<{ children: React.ReactNode; crumpled?: boolean; page?: string }> = ({
+/** `notebook`: tên sổ ở góc trên trái; `logo` (ảnh ngôi sao Paper2Pro) thì góc trên trái là logo nhỏ thay cho tên sổ. */
+export const PaperPage: React.FC<{ children: React.ReactNode; crumpled?: boolean; page?: string; notebook?: string; logo?: string }> = ({
   children,
   crumpled = false,
   page,
+  notebook = "Sổ tay nhà đầu tư mới",
+  logo,
 }) => (
   <AbsoluteFill style={{ background: PAPER.paper, overflow: "hidden" }}>
     <Filters />
@@ -90,12 +93,13 @@ export const PaperPage: React.FC<{ children: React.ReactNode; crumpled?: boolean
         right: 70,
         display: "flex",
         justifyContent: "space-between",
+        alignItems: "center",
         fontFamily: PAPER.hand,
         fontSize: 34,
         color: PAPER.inkSoft,
       }}
     >
-      <span>Sổ tay nhà đầu tư mới</span>
+      {logo ? <PaperLogo height={44} star={logo} /> : <span>{notebook}</span>}
       {page ? <span>{page}</span> : null}
     </div>
     <AbsoluteFill>{children}</AbsoluteFill>

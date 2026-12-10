@@ -55,14 +55,67 @@ def break_penalty(word: str) -> float:
     return 1.5
 
 
-def align(words: list[str], segments: list[tuple[float, float]]) -> list[dict]:
+def _read3(n: int, leading: bool) -> int:
+    """Số âm tiết khi đọc nhóm 3 chữ số `n` (0..999); nhóm không đứng đầu đọc đủ "không trăm", "lẻ"."""
+    h, r = divmod(n, 100)
+    count = 0
+    if h or not leading:
+        count += 2  # "X trăm" hoặc "không trăm"
+        if 0 < r < 10:
+            count += 1  # "lẻ"
+    elif r < 10:
+        return 1
+    if r >= 10:
+        t, o = divmod(r, 10)
+        count += 1 if t == 1 else 2  # "mười" hoặc "X mươi"
+        count += 1 if o else 0
+    elif r:
+        count += 1
+    return count
+
+
+def spoken_syllables(word: str) -> int:
+    """
+    Số âm tiết đọc thật của một từ hiển thị: chữ là 1; số đọc thành nhiều âm tiết ("2008" là "hai nghìn không trăm lẻ
+    tám", 6 âm tiết; "1.784" là 7; "3,57" là phần nguyên, "phẩy" và từng chữ số thập phân). Dùng làm trọng số khi rải
+    từ lên thời gian có tiếng, để phụ đề và mốc hình không lệch dần sau mỗi con số.
+    """
+    core = re.sub(r"[^\d.,]", "", word).strip(".,")
+    if not core or not re.fullmatch(r"\d{1,3}(\.\d{3})*(,\d+)?|\d+(,\d+)?", core):
+        return 1
+    whole, _, dec = core.partition(",")
+    n = int(whole.replace(".", ""))
+    if n == 0:
+        count = 1
+    else:
+        groups = []
+        while n:
+            n, g = divmod(n, 1000)
+            groups.append(g)
+        count = 0
+        for i in range(len(groups) - 1, -1, -1):
+            g = groups[i]
+            if g == 0 and i < len(groups) - 1:
+                continue
+            count += _read3(g, leading=i == len(groups) - 1) + (1 if i else 0)  # "nghìn", "triệu"
+    if dec:
+        count += 1 + len(dec)
+    return count
+
+
+def align(words: list[str], segments: list[tuple[float, float]], weights: list[float] | None = None) -> list[dict]:
     """
     Quy hoạch động: mỗi đoạn có tiếng nhận một cụm từ liên tiếp. Chi phí là độ lệch giữa
-    độ dài đoạn và số từ nhân tốc độ đọc trung bình, cộng phạt khi ngắt giữa câu.
+    độ dài đoạn và số âm tiết nhân tốc độ đọc trung bình, cộng phạt khi ngắt giữa câu. `weights` là số âm tiết đọc
+    thật của từng từ (mặc định mỗi từ 1).
     """
     n, m = len(words), len(segments)
+    wts = weights or [1.0] * n
+    pre = [0.0]
+    for x in wts:
+        pre.append(pre[-1] + x)
     durs = [e - s for s, e in segments]
-    rate = sum(durs) / n  # giây mỗi âm tiết
+    rate = sum(durs) / pre[-1]  # giây mỗi âm tiết
     INF = float("inf")
     # cost[k][j]: chi phí tốt nhất khi k đoạn đầu chứa j từ đầu.
     cost = [[INF] * (n + 1) for _ in range(m + 1)]
@@ -75,7 +128,7 @@ def align(words: list[str], segments: list[tuple[float, float]]) -> list[dict]:
                 prev = cost[k - 1][i]
                 if prev == INF:
                     continue
-                count = j - i
+                count = pre[j] - pre[i]
                 c = prev + ((durs[k - 1] - rate * count) / rate) ** 2 / max(count, 1)
                 if j < n:
                     c += break_penalty(words[j - 1])
@@ -92,10 +145,11 @@ def align(words: list[str], segments: list[tuple[float, float]]) -> list[dict]:
 
     result = []
     for (i, j), (s, e) in zip(bounds, segments):
-        step = (e - s) / (j - i)
+        unit = (e - s) / (pre[j] - pre[i])
         for idx in range(i, j):
-            start = s + (idx - i) * step
-            result.append({"text": words[idx], "startMs": round(start * 1000), "endMs": round((start + step) * 1000)})
+            start = s + (pre[idx] - pre[i]) * unit
+            end = start + wts[idx] * unit
+            result.append({"text": words[idx], "startMs": round(start * 1000), "endMs": round(end * 1000)})
     return result
 
 
