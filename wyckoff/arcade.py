@@ -20,7 +20,16 @@ Hai chỉ số của mục Trò chơi, tách bạch như XP và Gems:
 - **Nhiệm vụ hôm nay** (`QUESTS`, bảng `game_quest_claims`): server tự xét đã làm chưa từ `pulse_votes`, `game_plays`
   trong ngày (giờ Việt Nam); nhận thưởng một lần mỗi ngày.
 - **Cửa hàng** (`STORE`, bảng `game_items`): đổi Giọt Sương lấy vật phẩm chỉ có tác dụng trong trò chơi (kính lúp, huy hiệu
-  ở bảng giải nhóm). Không đổi ra gói, tiền hay quyền gì khác (docs/journey.md). Món `soon` chưa đổi được.
+  ở bảng giải nhóm, khung avatar ở Bảng Vàng). Không đổi ra gói, tiền hay quyền gì khác (docs/journey.md). Món `soon` chưa đổi được.
+- **Túi đồ** (`inventory`): món đã đổi, chia nhóm `ITEM_GROUP`, cách dùng `ITEM_KIND`:
+  - Khiên Bảo Vệ Chuỗi (bị động): hôm qua không chơi, hôm kia có chơi (hoặc đã được giữ) thì lần mở ví kế tiếp tự trừ một
+    khiên, ghi `game_items` `ref = 'freeze:<ngày lỡ>'`; ngày đó tính như có chơi trong chuỗi (`_activity_days`). Lỡ từ
+    hai ngày liên tiếp thì khiên không cứu, không bị trừ.
+  - Món có thời hạn (`TIMED_HOURS`: Thẻ Nhân Đôi 24 giờ, Radar 7 ngày): bấm Kích hoạt trừ một món, ghi
+    `ref = 'activate:<hết hạn>'`; đang hiệu lực thì không kích hoạt chồng. Thẻ Nhân Đôi đang hiệu lực thì mỗi lần cộng
+    Hạt Mầm từ trò chơi, nhiệm vụ, Rương Quà, Dự Đoán Phiên Mai có thêm một dòng bằng số đó (`seed_bonus`, `source =
+    'double'`), tính vào cấp bậc nhưng không tính vào Bảng Vàng tuần; tưới cây và quà khởi nghiệp không nhân.
+  - Huy hiệu, khung (trang bị): mặc định đang trang bị; tháo, gắn lại lưu ở `game_equips`.
 - **Chuỗi ngày chơi**: số ngày liên tiếp tới hôm nay (hoặc hôm qua nếu hôm nay chưa chơi) có lượt chơi hay phiếu dự đoán.
 - **Tưới Cây Hạt Vàng** (`WATER_SEEDS`): mỗi ngày (giờ Việt Nam) tưới một lần được `WATER_SEEDS` Hạt Mầm, dòng sổ
   `source = 'water'`, `ref = 'water:<ngày>'` nên bấm lại không cộng hai lần. Tính vào tổng tích lũy (cấp bậc), không tính vào
@@ -74,15 +83,30 @@ STORE = (
     ("vip_ticket", "Vé Tạo Giải Đấu VIP", "Giải nhóm tối đa 100 người.", 5, 1, False, True),
     ("founder_badge", "Huy Hiệu \"Nhà Tạo Lập\"", "Gắn cạnh biệt danh trên bảng xếp hạng giải nhóm.", 10, 1, True, False),
     ("case_study", "Bộ Case Study Wyckoff Chuyên Sâu", "Các ca phân tích Wyckoff trên biểu đồ thật.", 15, 1, True, True),
+    # Khiên, Thẻ Nhân Đôi mở bán từ 10/12/2026; Radar chưa có tác dụng nên "Sắp có", chỉ mô tả trạng thái dòng tiền
+    ("streak_freeze", "Khiên Bảo Vệ Chuỗi", "Tự động giữ nguyên chuỗi ngày chơi nếu bạn lỡ bỏ 1 ngày.", 3, 1, False, False),
+    ("double_seeds", "Thẻ Nhân Đôi Hạt Mầm (24h)",
+     "Nhân đôi Hạt Mầm nhận được từ mọi trò chơi và nhiệm vụ trong 24 giờ kể từ khi kích hoạt.", 6, 1, False, False),
+    ("whale_radar", "Radar Dòng Tiền Cá Mập (7 ngày)",
+     "Xem trạng thái dòng tiền lớn trong Đầu tư giả lập suốt 7 ngày. Chỉ mô tả, không gợi ý mua bán.", 8, 1, False, True),
+    ("bull_frame", "Khung Avatar \"Bò Tót Phố Wall\"", "Khung viền phát sáng độc quyền quanh ảnh đại diện trên Bảng Vàng và bảng giải nhóm.",
+     12, 1, True, False),
 )
 STORE_BY_ID = {s[0]: s for s in STORE}
+# Cách dùng trong Túi đồ: dùng trong trò chơi, bị động, kích hoạt có thời hạn, trang bị
+ITEM_KIND = {"magnifier": "consumable", "vip_ticket": "consumable", "case_study": "consumable", "streak_freeze": "passive",
+             "double_seeds": "timed", "whale_radar": "timed", "founder_badge": "equip", "bull_frame": "equip"}
+# Nhóm công năng: trợ giúp trò chơi, tăng cường và phân tích, huy hiệu và khung
+ITEM_GROUP = {"magnifier": "game", "vip_ticket": "game", "streak_freeze": "game", "double_seeds": "boost",
+              "whale_radar": "boost", "case_study": "boost", "founder_badge": "cosmetic", "bull_frame": "cosmetic"}
+TIMED_HOURS = {"double_seeds": 24, "whale_radar": 24 * 7}
 SOON_GAMES = {
     # mã -> tên của trò sắp ra mắt (thẻ úp ở Sảnh chơi, nút Nhắc tôi)
     "composite-man": "Thám tử Composite Man",
     "doc-vi-dong-tien": "Đọc vị dòng tiền",
     "giu-vung-tay-cheo": "Giữ vững tay chèo",
 }
-EXCLUDED_FROM_BOARD = ("welcome", "store", "water")
+EXCLUDED_FROM_BOARD = ("welcome", "store", "water", "double")
 BOARD_SIZE = 20
 BOARD_GAMES = (
     # (trò, tên, đơn vị của số xếp hạng)
@@ -148,6 +172,13 @@ MIGRATIONS = [
                         to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD"T"HH24:MI:SS')
                  FROM game_seeds WHERE source <> 'welcome' AND amount > 0
                  ON CONFLICT (user_key, ref) DO NOTHING"""),
+    sql_step(4, "trạng thái trang bị huy hiệu, khung avatar (Túi đồ)",
+             """CREATE TABLE IF NOT EXISTS game_equips (
+                 user_key TEXT NOT NULL,
+                 item TEXT NOT NULL,
+                 equipped INTEGER NOT NULL,
+                 updated TEXT NOT NULL,
+                 PRIMARY KEY (user_key, item))"""),
 ]
 
 
@@ -184,6 +215,32 @@ def streak_of(days: set[date], today: date) -> int:
         n += 1
         d -= timedelta(days=1)
     return n
+
+
+def double_until(c: Any, user: str) -> datetime | None:
+    """Hết hạn của Thẻ Nhân Đôi Hạt Mầm kích hoạt gần nhất (có thể đã qua)."""
+    return _active_until(c, user, "double_seeds")
+
+
+def _active_until(c: Any, user: str, item: str) -> datetime | None:
+    rows = c.execute("SELECT ref FROM game_items WHERE user_key = ? AND item = ? AND ref LIKE 'activate:%'",
+                     (user, item)).fetchall()
+    ends = [datetime.fromisoformat(r[0].split(":", 1)[1]) for r in rows]
+    return max(ends) if ends else None
+
+
+def seed_bonus(c: Any, user: str, ref: str, amount: int, at: datetime) -> int:
+    """Thẻ Nhân Đôi đang hiệu lực lúc `at`: ghi thêm `amount` Hạt Mầm (`source = 'double'`, `ref = 'double:<ref>'`) trong
+    giao dịch đang mở. Gọi ngay sau khi cộng Hạt Mầm của trò chơi, nhiệm vụ; trả số cộng thêm (0 khi không có thẻ)."""
+    if amount <= 0:
+        return 0
+    until = double_until(c, user)
+    if until is None or at >= until:
+        return 0
+    r = c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, 'double', ?, ?, ?) "
+                  "ON CONFLICT (user_key, ref) DO NOTHING RETURNING id",
+                  (user, f"double:{ref}", amount, at.isoformat(timespec="seconds"))).fetchone()
+    return amount if r is not None else 0
 
 
 def _day_range(d: date) -> tuple[str, str]:
@@ -276,7 +333,23 @@ class ArcadeStore:
                              "AND created >= ? GROUP BY 1, 2", (*users, since.isoformat())).fetchall()
             for u, d in rows:
                 out[u].add(date.fromisoformat(d))
+        # Ngày được Khiên Bảo Vệ Chuỗi giữ tính như có chơi
+        rows = c.execute(f"SELECT user_key, ref FROM game_items WHERE item = 'streak_freeze' AND ref LIKE 'freeze:%' "
+                         f"AND user_key IN ({marks})", tuple(users)).fetchall()
+        for u, ref in rows:
+            out[u].add(date.fromisoformat(ref.split(":", 1)[1]))
         return out
+
+    def _auto_freeze(self, c: Any, user: str, today: date) -> None:
+        """Hôm qua lỡ, hôm kia có chơi (hoặc đã được giữ) và còn khiên: trừ một khiên để giữ chuỗi. Gọi sau `c.lock`."""
+        missed = today - timedelta(days=1)
+        days = self._activity_days(c, [user], today - timedelta(days=3))[user]
+        if missed in days or missed - timedelta(days=1) not in days:
+            return
+        if self._inventory(c, user).get("streak_freeze", 0) <= 0:
+            return
+        c.execute("INSERT INTO game_items (user_key, item, qty, ref, created) VALUES (?, 'streak_freeze', -1, ?, ?)",
+                  (user, f"freeze:{missed.isoformat()}", self._stamp()))
 
     def _inventory(self, c: Any, user: str) -> dict[str, int]:
         rows = c.execute("SELECT item, COALESCE(SUM(qty), 0) FROM game_items WHERE user_key = ? GROUP BY item",
@@ -287,7 +360,9 @@ class ArcadeStore:
         """Hạt Mầm (`balance` = `total`, chỉ tăng), Giọt Sương, cấp bậc, chuỗi ngày chơi, vật phẩm. Lần đầu gọi thì tặng quà khởi nghiệp."""
         today = self.now().date()
         with self._conn() as c:
+            c.lock(f"arcade:{user}")
             self._welcome(c, user)
+            self._auto_freeze(c, user, today)
             balance, total = self._balance(c, user)
             dew, dew_total = self._dew(c, user)
             dew_today = self._dew_today(c, user)
@@ -313,7 +388,7 @@ class ArcadeStore:
         today = self.now().date()
         lo, hi = _day_range(today)
         now = self._stamp()
-        granted = 0
+        granted = bonus = 0
         with self._conn() as c:
             c.lock(f"arcade:{user}")
             self._welcome(c, user)
@@ -331,13 +406,14 @@ class ArcadeStore:
                 c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?) "
                           "ON CONFLICT (user_key, ref) DO NOTHING", (user, game, f"play:{game}:{ref}", amount, now))
                 granted = amount
+                bonus = seed_bonus(c, user, f"play:{game}:{ref}", amount, self.now())
             capped = fresh and want > 0 and amount == 0
             dew, dew_note = 0, None
             if fresh and game in DEW_GAMES and not detail.get("practice"):
                 tier = self._dew_tier(game, detail)
                 dew, dew_note = grant_dew(c, user, game, f"{game}:{ref}", tier, now=self.now())
                 dew_note = dew_note or ("not_met" if tier == 0 else None)
-        return {"seeds": granted, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
+        return {"seeds": granted, "bonus": bonus, "capped": capped, "duplicate": not fresh, "daily_plays": DAILY_PLAYS[game],
                 "dew": dew, "dew_note": dew_note, "wallet": self.wallet(user)}
 
     def _dew_tier(self, game: str, detail: dict[str, Any]) -> int:
@@ -431,7 +507,8 @@ class ArcadeStore:
                 raise ArcadeConflict("Đã nhận thưởng nhiệm vụ này hôm nay.")
             c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, 'quest', ?, ?, ?)",
                       (user, f"quest:{today}:{quest}", q[2], now))
-        return {"seeds": q[2], "wallet": self.wallet(user)}
+            bonus = seed_bonus(c, user, f"quest:{today}:{quest}", q[2], self.now())
+        return {"seeds": q[2], "bonus": bonus, "wallet": self.wallet(user)}
 
     def water(self, user: str) -> dict[str, Any]:
         """Tưới Cây Hạt Vàng: +WATER_SEEDS Hạt Mầm, một lần mỗi ngày (409 khi đã tưới)."""
@@ -471,7 +548,7 @@ class ArcadeStore:
                       (user, f"store:{ref}", -s[3], now))
             c.execute("INSERT INTO game_items (user_key, item, qty, ref, created) VALUES (?, ?, ?, ?, ?)",
                       (user, item, s[4], f"buy:{ref}", now))
-        return {"item": item, "wallet": self.wallet(user)}
+        return {"item": item, "wallet": self.wallet(user), "inventory": self._bag(user)}
 
     def use_magnifier(self, user: str) -> dict[str, Any]:
         """Dùng một kính lúp đã đổi (Thám Tử): trừ một khỏi kho. Hết thì 409, trò chơi dùng luật trừ điểm cũ."""
@@ -484,14 +561,90 @@ class ArcadeStore:
             left = self._inventory(c, user).get("magnifier", 0)
         return {"magnifier": left}
 
+    @staticmethod
+    def _holders(c: Any, item: str, users: list[str]) -> set[str]:
+        """Người trong `users` đang có món `item` (món một lần như huy hiệu, khung avatar)."""
+        if not users:
+            return set()
+        marks = ", ".join("?" * len(users))
+        rows = c.execute(f"SELECT user_key FROM game_items WHERE item = ? AND user_key IN ({marks}) "
+                         f"GROUP BY user_key HAVING SUM(qty) > 0", (item, *users)).fetchall()
+        off = {r[0] for r in c.execute(f"SELECT user_key FROM game_equips WHERE item = ? AND equipped = 0 "
+                                       f"AND user_key IN ({marks})", (item, *users)).fetchall()}
+        return {r[0] for r in rows} - off
+
+    def inventory(self, c: Any, user: str) -> list[dict[str, Any]]:
+        """Túi đồ: món đã từng đổi (theo thứ tự cửa hàng), còn bao nhiêu, đã dùng bao nhiêu, trạng thái `ready` (còn dùng
+        được), `active` (đang hiệu lực, đang trang bị) hoặc `depleted` (đã dùng hết)."""
+        rows = c.execute("SELECT item, COALESCE(SUM(qty), 0), COALESCE(SUM(CASE WHEN qty > 0 THEN qty ELSE 0 END), 0) "
+                         "FROM game_items WHERE user_key = ? GROUP BY item", (user,)).fetchall()
+        have = {r[0]: (int(r[1]), int(r[2])) for r in rows}
+        off = {r[0] for r in c.execute("SELECT item FROM game_equips WHERE user_key = ? AND equipped = 0", (user,)).fetchall()}
+        now = self.now()
+        out = []
+        for s in STORE:
+            owned, got = have.get(s[0], (0, 0))
+            if got <= 0:
+                continue
+            kind = ITEM_KIND.get(s[0], "consumable")
+            until = _active_until(c, user, s[0]) if kind == "timed" else None
+            live = until is not None and until > now
+            equipped = (owned > 0 and s[0] not in off) if kind == "equip" else None
+            status = ("active" if live or equipped else "ready" if owned > 0 else "depleted")
+            out.append({"id": s[0], "title": s[1], "body": s[2], "kind": kind, "group": ITEM_GROUP.get(s[0], "game"),
+                        "owned": owned, "used": got - owned, "status": status, "equipped": equipped,
+                        "active_until": until.isoformat(timespec="seconds") if live else None,
+                        "hours": TIMED_HOURS.get(s[0])})
+        return out
+
+    def _bag(self, user: str) -> list[dict[str, Any]]:
+        with self._conn() as c:
+            return self.inventory(c, user)
+
+    def activate(self, user: str, item: str) -> dict[str, Any]:
+        """Kích hoạt một món có thời hạn (Thẻ Nhân Đôi 24 giờ): trừ một món, hiệu lực từ bây giờ. Đang hiệu lực: 409."""
+        if item not in TIMED_HOURS or item not in STORE_BY_ID:
+            raise ArcadeError("Món này không kích hoạt được.")
+        now = self.now()
+        with self._conn() as c:
+            c.lock(f"arcade:{user}")
+            until = _active_until(c, user, item)
+            if until is not None and until > now:
+                raise ArcadeConflict("Món này đang có hiệu lực, chờ hết hạn rồi kích hoạt tiếp.")
+            if self._inventory(c, user).get(item, 0) <= 0:
+                raise ArcadeConflict("Bạn chưa có món này trong Túi đồ.")
+            end = now + timedelta(hours=TIMED_HOURS[item])
+            c.execute("INSERT INTO game_items (user_key, item, qty, ref, created) VALUES (?, ?, -1, ?, ?)",
+                      (user, item, f"activate:{end.isoformat(timespec='seconds')}", self._stamp()))
+        return {"item": item, "active_until": end.isoformat(timespec="seconds"), "inventory": self._bag(user),
+                "wallet": self.wallet(user)}
+
+    def equip(self, user: str, item: str, on: bool) -> dict[str, Any]:
+        """Trang bị / tháo huy hiệu, khung avatar đã đổi (ẩn hoặc hiện trên bảng xếp hạng)."""
+        if ITEM_KIND.get(item) != "equip":
+            raise ArcadeError("Món này không trang bị được.")
+        with self._conn() as c:
+            c.lock(f"arcade:{user}")
+            if self._inventory(c, user).get(item, 0) <= 0:
+                raise ArcadeConflict("Bạn chưa có món này trong Túi đồ.")
+            c.execute("INSERT INTO game_equips (user_key, item, equipped, updated) VALUES (?, ?, ?, ?) "
+                      "ON CONFLICT (user_key, item) DO UPDATE SET equipped = EXCLUDED.equipped, updated = EXCLUDED.updated",
+                      (user, item, int(on), self._stamp()))
+            return {"item": item, "equipped": on, "inventory": self.inventory(c, user)}
+
     def founders(self, users: list[str]) -> set[str]:
         """Người dùng có Huy hiệu Nhà Tạo Lập (bảng giải nhóm)."""
         if not users:
             return set()
         with self._conn() as c:
-            rows = c.execute(f"SELECT DISTINCT user_key FROM game_items WHERE item = 'founder_badge' AND qty > 0 "
-                             f"AND user_key IN ({', '.join('?' * len(users))})", tuple(users)).fetchall()
-        return {r[0] for r in rows}
+            return self._holders(c, "founder_badge", users)
+
+    def framed(self, users: list[str]) -> set[str]:
+        """Người dùng có Khung Avatar "Bò Tót Phố Wall" (Bảng Vàng, bảng từng trò, bảng giải nhóm)."""
+        if not users:
+            return set()
+        with self._conn() as c:
+            return self._holders(c, "bull_frame", users)
 
     # -------------------------------------------------------------- bảng vàng
 
@@ -506,9 +659,10 @@ class ArcadeStore:
         names = self.names(users)
         days = self._activity_days(c, users, today - timedelta(days=400))
         totals = {u: self._balance(c, u)[1] for u in users}
+        framed = self._holders(c, "bull_frame", users)
         out = [{"rank": i + 1, "name": names.get(u, "Nhà đầu tư"), "me": u == user, "seeds": int(s),
                 "level": level_of(totals[u])["level"], "title": level_of(totals[u])["title"],
-                "streak": streak_of(days[u], today)} for i, (u, s) in enumerate(rows)]
+                "streak": streak_of(days[u], today), "frame": u in framed} for i, (u, s) in enumerate(rows)]
         return {"from": monday.isoformat(), "rows": out}
 
     # -------------------------------------------------------------- bảng theo từng trò chơi
@@ -544,13 +698,15 @@ class ArcadeStore:
             names = self.names(users)
             days = self._activity_days(c, users, self.now().date() - timedelta(days=400))
             totals = {u: self._balance(c, u)[1] for u in users}
+            framed = self._holders(c, "bull_frame", users)
         today = self.now().date()
         out = []
         for u, best, plays, wins in keep:
             lv = level_of(totals[u])
             out.append({"rank": rows.index(next(r for r in rows if r[0] == u)) + 1, "name": names.get(u, "Nhà đầu tư"),
                         "me": u == user, "best": float(best), "plays": int(plays), "wins": int(wins or 0),
-                        "level": lv["level"], "title": lv["title"], "streak": streak_of(days[u], today)})
+                        "level": lv["level"], "title": lv["title"], "streak": streak_of(days[u], today),
+                        "frame": u in framed})
         return {"game": game, "name": meta[1], "unit": meta[2], "players": len(rows), "rows": out}
 
     # -------------------------------------------------------------- nhắc khi trò ra mắt
@@ -608,5 +764,5 @@ class ArcadeStore:
         wallet = self.wallet(user)
         with self._conn() as c:
             return {"wallet": wallet, "quests": self.quests(c, user), "chest": self.chest(c, user), "stats": self.stats(c, user),
-                    "store": self.store(wallet["items"]), "board": self.board(c, user),
+                    "store": self.store(wallet["items"]), "inventory": self.inventory(c, user), "board": self.board(c, user),
                     "game_boards": self.game_boards(c), "reminders": self._reminders(c, user)}

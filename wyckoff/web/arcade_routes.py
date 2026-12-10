@@ -7,6 +7,8 @@
 - `POST /api/games/quests/{mã}/claim`: nhận thưởng nhiệm vụ đã làm (409 khi chưa làm hoặc đã nhận).
 - `POST /api/games/store/buy`: đổi Giọt Sương lấy vật phẩm, cần `{confirm: true}`.
 - `POST /api/games/items/magnifier/use`: dùng một kính lúp đã đổi.
+- `POST /api/games/items/{món}/activate`: kích hoạt món có thời hạn ở Túi đồ (Thẻ Nhân Đôi 24 giờ), cần `{confirm: true}`.
+- `POST /api/games/items/{món}/equip`: trang bị / tháo huy hiệu, khung avatar (`{on: true|false}`), trả `inventory`.
 - `POST /api/games/water`: Tưới Cây Hạt Vàng, +5 Hạt Mầm một lần mỗi ngày (409 khi đã tưới).
 - `POST /api/games/soon/{trò}/remind`: bật / tắt Nhắc tôi cho trò sắp ra mắt (`{on: true|false}`), trả `reminders`.
 - `POST /api/games/order/start`: ba tình huống của Thử Thách Bản Lĩnh Vào Lệnh (ATO, liên tục, ATC), không có đáp án.
@@ -46,6 +48,10 @@ class OrderBody(BaseModel):
 
 class RemindBody(BaseModel):
     on: bool = True
+
+
+class ConfirmBody(BaseModel):
+    confirm: bool = False
 
 
 class BuyBody(BaseModel):
@@ -103,6 +109,22 @@ def arcade_router(*, store: ArcadeStore, current_user: Callable[[], str],
     @r.post("/api/games/items/magnifier/use")
     def arcade_magnifier() -> dict[str, Any]:
         return guard(lambda: store.use_magnifier(current_user()))
+
+    @r.post("/api/games/items/{item}/activate")
+    def arcade_activate(item: str, body: ConfirmBody) -> dict[str, Any]:
+        if not body.confirm:
+            raise HTTPException(400, "Cần xác nhận kích hoạt vật phẩm.")
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-item:{user}", 60, 3600, "Thao tác vật phẩm quá nhiều lần, thử lại sau.")
+        return guard(lambda: store.activate(user, item))
+
+    @r.post("/api/games/items/{item}/equip")
+    def arcade_equip(item: str, body: RemindBody) -> dict[str, Any]:
+        user = current_user()
+        if throttle:
+            throttle(f"arcade-item:{user}", 60, 3600, "Thao tác vật phẩm quá nhiều lần, thử lại sau.")
+        return guard(lambda: store.equip(user, item, body.on))
 
     @r.post("/api/games/water")
     def arcade_water() -> dict[str, Any]:

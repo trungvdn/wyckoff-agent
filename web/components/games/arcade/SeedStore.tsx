@@ -3,9 +3,11 @@
 // Cửa hàng đổi quà bằng Giọt Sương (#103, Sảnh Gieo Hạt): vật phẩm chỉ có tác dụng trong trò chơi, không đổi ra gói hay
 // tiền (docs/journey.md). Giá bằng Giọt Sương, số dư khả dụng nổi bật ở đầu tab; đổi quà không trừ Hạt Mầm. Bấm Đổi lần
 // đầu chỉ hỏi lại, lần hai mới gửi `{confirm: true}`. Món "Sắp có" chưa đổi được.
+// Thanh lọc theo nhóm (Tất cả, Có thể đổi ngay, Tiện ích, Epic & Huyền thoại) trên lưới 4x2 cố định; món đã đổi nằm ở
+// tab Túi đồ (`InventoryTab`).
 import { Check, Clock, Gift, Loader2, Lock, Sparkles, Store } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { buyStoreItem } from "@/lib/api";
@@ -14,21 +16,35 @@ import { setSeedWallet, type StoreItem } from "@/lib/games/arcade";
 import { GAMES_HREF } from "@/lib/market";
 import { DEW_HINT, DewIcon } from "./DewIcon";
 import { STORE_ART } from "./StoreArt";
+import { DEFAULT_RARITY, RARITY } from "./storeTheme";
 
-// Độ hiếm vật phẩm (Item Rarity): Common (tiện ích, xanh ngọc), Epic (tím, xanh lơ), Legendary (vàng). Class viết đủ để Tailwind quét.
-type Rarity = { label: string; wash: string; glow: string; ink: string; border: string; hover: string; bar: string };
-const RARITY: Record<string, Rarity> = {
-  magnifier: { label: "Tiện ích", wash: "from-pos/25 via-pos/8 to-surface", glow: "bg-pos/45", ink: "text-pos", border: "border-pos/30", hover: "hover:border-pos hover:shadow-[0_0_28px_-6px_var(--color-pos)]", bar: "bg-pos" },
-  vip_ticket: { label: "Epic", wash: "from-ceiling/30 via-ceiling/10 to-surface", glow: "bg-ceiling/45", ink: "text-ceiling", border: "border-ceiling/35", hover: "hover:border-ceiling hover:shadow-[0_0_28px_-6px_var(--color-ceiling)]", bar: "bg-ceiling" },
-  case_study: { label: "Epic", wash: "from-floor/30 via-ceiling/10 to-surface", glow: "bg-floor/45", ink: "text-floor", border: "border-floor/35", hover: "hover:border-floor hover:shadow-[0_0_28px_-6px_var(--color-floor)]", bar: "bg-floor" },
-  founder_badge: { label: "Huyền thoại", wash: "from-medal-gold/35 via-medal-gold/10 to-surface", glow: "bg-medal-gold/50", ink: "text-medal-gold", border: "border-medal-gold/40", hover: "hover:border-medal-gold hover:shadow-[0_0_32px_-6px_var(--color-medal-gold)]", bar: "bg-medal-gold" },
+
+type Filter = "all" | "ready" | "utility" | "rare";
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: "all", label: "Tất cả" }, { id: "ready", label: "Có thể đổi ngay" }, { id: "utility", label: "Tiện ích" }, { id: "rare", label: "Epic & Huyền thoại" },
+];
+const EMPTY_FILTER: Record<Filter, string> = {
+  all: "Cửa hàng chưa có vật phẩm.",
+  ready: "Chưa có món nào đổi được ngay. Vượt Thử thách Thực chiến để nhận thêm Giọt Sương.",
+  utility: "Chưa có món Tiện ích.",
+  rare: "Chưa có món Epic hay Huyền thoại.",
 };
-const DEFAULT_RARITY = RARITY.magnifier;
+
+const canRedeem = (it: StoreItem, dew: number) => !it.soon && !(it.once && it.owned > 0) && dew >= it.price;
+const tierOf = (it: StoreItem) => (RARITY[it.id] ?? DEFAULT_RARITY).tier;
+function matches(f: Filter, it: StoreItem, dew: number) {
+  if (f === "ready") return canRedeem(it, dew);
+  if (f === "utility") return tierOf(it) === "utility";
+  if (f === "rare") return tierOf(it) !== "utility";
+  return true;
+}
 
 export function SeedStore({ items, dew, dewTotal, onChanged }: { items: StoreItem[]; dew: number; dewTotal: number; onChanged: () => void }) {
   const [asking, setAsking] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "err"; text: string } | null>(null);
+  const [filter, setFilter] = useState<Filter>("all");
+  const shown = useMemo(() => items.filter((it) => matches(filter, it, dew)), [items, filter, dew]);
 
   const buy = async (it: StoreItem) => {
     if (asking !== it.id) {
@@ -40,7 +56,7 @@ export function SeedStore({ items, dew, dewTotal, onChanged }: { items: StoreIte
     try {
       const r = await buyStoreItem(it.id);
       setSeedWallet(r.wallet);
-      setMsg({ tone: "ok", text: `Đã đổi ${it.title}. Còn ${fmtInt(r.wallet.dew)} Giọt Sương.` });
+      setMsg({ tone: "ok", text: `Đã đổi ${it.title}, vật phẩm đã vào tab Túi đồ. Còn ${fmtInt(r.wallet.dew)} Giọt Sương.` });
       onChanged();
     } catch (e) {
       setMsg({ tone: "err", text: e instanceof Error ? e.message : "Chưa đổi được, thử lại sau." });
@@ -76,8 +92,23 @@ export function SeedStore({ items, dew, dewTotal, onChanged }: { items: StoreIte
           <Link href={GAMES_HREF} className="font-semibold text-dew underline decoration-dotted underline-offset-[3px]">Tới Sảnh chơi</Link>
         </p>
       )}
-      <ul className="m-0 grid list-none grid-cols-1 gap-4 p-0 sm:grid-cols-2 lg:grid-cols-4">
-        {items.map((it) => {
+      {/* Lọc nhanh theo nhóm; số trong ngoặc tính từ số dư hiện tại */}
+      <div role="group" aria-label="Lọc vật phẩm" className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {FILTERS.map((f) => {
+          const on = filter === f.id;
+          const n = items.filter((it) => matches(f.id, it, dew)).length;
+          return (
+            <button key={f.id} type="button" aria-pressed={on} onClick={() => setFilter(f.id)}
+              className={cx("inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-3.5 text-sm font-semibold whitespace-nowrap transition-colors",
+                on ? "border-dew bg-dew-soft text-fg shadow-[0_0_16px_-6px_var(--color-dew)]" : "border-line bg-surface text-fg-2 hover:border-line-strong hover:text-fg")}>
+              {f.label}<span className={cx("font-mono text-xs tabular-nums", on ? "text-dew" : "text-muted")}>({fmtInt(n)})</span>
+            </button>
+          );
+        })}
+      </div>
+      {shown.length === 0 && <p className="m-0 rounded-xl border border-dashed border-line px-4 py-8 text-center text-sm text-muted">{EMPTY_FILTER[filter]}</p>}
+      <ul className="m-0 grid list-none grid-cols-1 gap-5 p-0 sm:grid-cols-2 lg:grid-cols-4">
+        {shown.map((it) => {
           const Art = STORE_ART[it.id];
           const th = RARITY[it.id] ?? DEFAULT_RARITY;
           const owned = it.once && it.owned > 0;

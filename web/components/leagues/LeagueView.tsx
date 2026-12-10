@@ -243,7 +243,11 @@ function BoardRowView({ r, score, total }: { r: LeagueBoardRow; score: boolean; 
       <td className="py-2.5 pr-2 pl-3"><RankMedal rank={r.rank} /></td>
       <td className="py-2.5 pr-3">
         <span className="flex min-w-0 items-center gap-2">
-          <AvatarBadge avatar={null} seed={r.nickname} size={30} />
+          {r.frame ? (
+            <span className="inline-grid shrink-0 place-items-center rounded-full bg-linear-to-br from-medal-gold via-event to-medal-gold p-[2px] shadow-[0_0_12px_-2px_var(--color-medal-gold)]" title='Khung "Bò Tót Phố Wall"'>
+              <AvatarBadge avatar={null} seed={r.nickname} size={30} />
+            </span>
+          ) : <AvatarBadge avatar={null} seed={r.nickname} size={30} />}
           <span className="min-w-0">
             <span className="flex flex-wrap items-center gap-1.5">
               <span className={cx("truncate", r.you || top ? "font-semibold text-fg" : "text-fg")}>{r.nickname}</span>

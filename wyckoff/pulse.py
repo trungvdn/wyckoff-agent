@@ -549,6 +549,8 @@ class PulseStore:
         now = self.now().astimezone(TZ)
         stamp = now.isoformat(timespec="seconds")
         done = 0
+        from wyckoff.arcade import ensure as arcade_ensure, seed_bonus     # tránh vòng import (arcade nhập pulse)
+        arcade_ensure(self.db)
         with self.db.connect(write=True) as c:
             c.lock(f"pulse-settle:{day.isoformat()}")
             c.execute("INSERT INTO pulse_results (day, data, created) VALUES (?, ?, ?) ON CONFLICT (day) DO NOTHING",
@@ -567,6 +569,7 @@ class PulseStore:
                     c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?) "
                               "ON CONFLICT (user_key, ref) DO NOTHING",
                               (user, "pulse", f"pulse:{day.isoformat()}", seeds, stamp))
+                    seed_bonus(c, user, f"pulse:{day.isoformat()}", seeds, now)     # Thẻ Nhân Đôi Hạt Mầm
                 label = day.strftime("%d/%m/%Y")
                 title = f"Kết quả Dự Đoán Phiên Mai {label}"
                 body = (f"Đúng {k}/3 câu, +{seeds} Hạt Mầm" + (f", huy hiệu {ORACLE_BADGE}." if k == 3 else ".")

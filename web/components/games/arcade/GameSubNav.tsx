@@ -9,7 +9,8 @@ import { useRef, type KeyboardEvent } from "react";
 import { cx } from "@/components/ui/Card";
 import { fmtInt } from "@/lib/format";
 
-export type SubNavTab<K extends string> = { key: K; label: string; icon: LucideIcon; badge?: number };
+/** `badgeTone`: "gift" (vàng, quà chưa nhận) hoặc "count" (xanh sương, số món đang có); `badgeLabel` cho trình đọc màn hình. */
+export type SubNavTab<K extends string> = { key: K; label: string; icon: LucideIcon; badge?: number; badgeTone?: "gift" | "count"; badgeLabel?: string };
 
 export function GameSubNav<K extends string>({ tabs, active, onChange, idPrefix, label }: {
   tabs: SubNavTab<K>[];
@@ -53,8 +54,9 @@ export function GameSubNav<K extends string>({ tabs, active, onChange, idPrefix,
               {t.badge ? (
                 <motion.span key="badge" initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }}
                   transition={{ type: "spring", stiffness: 600, damping: 18 }}
-                  aria-label={`${fmtInt(t.badge)} quà chưa nhận`}
-                  className="relative grid h-5 min-w-5 place-items-center rounded-full bg-medal-gold px-1.5 font-mono text-[11px] font-black text-bg tabular-nums shadow-[0_0_10px_var(--color-medal-gold)]">
+                  aria-label={t.badgeLabel ?? `${fmtInt(t.badge)} quà chưa nhận`}
+                  className={cx("relative grid h-5 min-w-5 place-items-center rounded-full px-1.5 font-mono text-[11px] font-black tabular-nums",
+                    t.badgeTone === "count" ? "bg-dew-soft text-dew ring-1 ring-dew/50" : "bg-medal-gold text-bg shadow-[0_0_10px_var(--color-medal-gold)]")}>
                   {fmtInt(t.badge)}
                 </motion.span>
               ) : null}

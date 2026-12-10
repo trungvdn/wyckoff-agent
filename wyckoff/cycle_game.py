@@ -405,6 +405,7 @@ class CycleStore:
                 if seeds:
                     c.execute("INSERT INTO game_seeds (user_key, source, ref, amount, created) VALUES (?, ?, ?, ?, ?) "
                               "ON CONFLICT (user_key, ref) DO NOTHING", (user, SOURCE, f"cycle:{run_id}", seeds, now))
+                    arcade.seed_bonus(c, user, f"cycle:{run_id}", seeds, self.now())
                 arcade.record_play(c, user, "cycle", f"cycle:{run_id}", score=v["return_pct"], won=v["return_pct"] >= 10,
                                    seeds=seeds, detail={"title": t[0], "max_dd_pct": v["max_dd_pct"]}, now=now)
                 c.execute("UPDATE cycle_runs SET finished = ?, final_nav = ?, return_pct = ?, max_dd_pct = ?, title = ?, "
