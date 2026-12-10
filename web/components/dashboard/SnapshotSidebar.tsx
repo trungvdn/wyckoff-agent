@@ -320,7 +320,8 @@ function EventsPanel({ d }: { d: Analysis }) {
 
 type PanelId = "tong-quan" | "muc-gia" | "cau-truc" | "su-kien";
 
-export function SnapshotSidebar({ data }: { data: Analysis }) {
+/** `withDetail`: bấm sự kiện thì thẻ này thành Chi tiết sự kiện. Tắt khi thẻ nằm trong tab (cột Chẩn đoán đã mở chi tiết). */
+export function SnapshotSidebar({ data, withDetail = true }: { data: Analysis; withDetail?: boolean }) {
   const [tab, setTab] = useState<PanelId>("tong-quan");
   const focus = useChartFocus();
   const detail = focus?.detail ? data.events.find((e) => e.id === focus.detail) : null;
@@ -339,7 +340,7 @@ export function SnapshotSidebar({ data }: { data: Analysis }) {
     setTab(t.id);
     e.currentTarget.querySelector<HTMLButtonElement>(`#snap-${t.id}`)?.focus();
   }
-  if (detail) return <EventDetail key={detail.id} d={data} e={detail} />;
+  if (detail && withDetail) return <EventDetail key={detail.id} d={data} e={detail} />;
   return (
     <aside aria-label="Tóm tắt Wyckoff" className="flex min-w-0 flex-col self-start rounded-xl border border-line bg-surface wide:max-h-[calc(100vh-2rem)]">
       <div role="tablist" aria-label="Tóm tắt Wyckoff" onKeyDown={onKey} className="grid flex-none grid-cols-4 border-b border-line px-1">

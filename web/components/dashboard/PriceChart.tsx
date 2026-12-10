@@ -18,15 +18,16 @@ import {
   type Logical,
   type Time,
 } from "lightweight-charts";
-import { Eraser, HelpCircle, Maximize2, Minimize2 } from "lucide-react";
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, Eraser, HelpCircle, ListFilter, Maximize2, Minimize2 } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { SetQuote, type HeaderQuote } from "@/components/layout/QuoteContext";
-import { Card, CardHeader, Eyebrow, cx } from "@/components/ui/Card";
+import { Card, cx } from "@/components/ui/Card";
 import { fmtDate, fmtDateShort, fmtPct, fmtPrice, fmtRatio, fmtTime, fmtVolume } from "@/lib/format";
 import { useTheme } from "@/lib/useTheme";
-import type { Analysis, Bar, ChartEvent, RealtimeBar, RealtimeCandle } from "@/lib/types";
+import type { Analysis, Bar, ChartEvent, RealtimeBar, RealtimeCandle, VolumeNote, VolumeNoteKind } from "@/lib/types";
 import { useRealtime } from "@/lib/useRealtime";
 import { useChartFocus } from "./ChartFocus";
+import { useLearnMode } from "./LearnMode";
 import { StateMark } from "./EventState";
 import { modelOf } from "./insight";
 import { baseKind, currentRange, KindBadge, kindToken, rangeStructure, StatusMark } from "./wyckoffUi";
@@ -38,7 +39,6 @@ const DENSE_BARS = 160;       // nhìn rộng hơn: ẩn chữ sự kiện của
 const MIN_VISIBLE_BARS = 10;
 const ZOOM_STEP = 1.25;
 
-const phaseLabel = (phase: string) => (phase === "invalid" ? "Vô hiệu" : phase === "potential" ? "Chờ xác nhận" : `Pha ${phase}`);
 /** Trạng thái vẽ của nhãn sự kiện theo mô hình thống nhất: đang hình thành nhạt hơn xác nhận, vô hiệu vẽ như bác bỏ. */
 function chartStatusOf(d: Analysis) {
   const events = modelOf(d).events;
@@ -52,7 +52,10 @@ function chartStatusOf(d: Analysis) {
 const phaseBandLabel = (phase: string) => (phase === "invalid" ? "Vô hiệu" : phase === "potential" ? "Chờ" : phase);
 const STAGE_STRIP_ALPHA = 0.3;
 const POTENTIAL_STRIP_ALPHA = 0.14;
-const VOLUME_PANE = 0.26;     // tỷ lệ chiều cao pane khối lượng (trước 0,22)
+const VOLUME_PX = 150;        // chiều cao pane khối lượng (px, 10/12/2026) khi khung đủ cao
+const VOLUME_SHARE = 0.3;     // khung thấp (màn hình thấp, để Nhật ký sự kiện không bị khuất) thì pane khối lượng tối đa 30% vùng vẽ
+const volumePx = (boxH: number) => Math.min(VOLUME_PX, Math.round((boxH - TIME_AXIS_PX) * VOLUME_SHARE));
+const TIME_AXIS_PX = 28;      // dải ngày ở đáy biểu đồ, không thuộc pane nào
 const SAME_LEVEL_PCT = 0.15;  // hai mức cách nhau dưới 0,15% coi là trùng, chỉ vẽ một đường
 
 type Span = { from: number; to: number };
@@ -80,11 +83,25 @@ const PRESETS: { id: PresetId; label: string; months?: number }[] = [
   { id: "all", label: "Tất cả" },
 ];
 
+// Khung nhìn Mặc định (10/12/2026, như mockup): khoảng 5 tháng nến ngày gần nhất (80 nến tuần), nến đủ to để đọc TR và
+// nhãn sự kiện; nới về trước để thấy trọn TR hiện tại (thêm vài nến trước biên trái), tối đa MAX_DEFAULT_BARS nến
+const DEFAULT_BARS: Record<string, number> = { "1D": 110, "1W": 80 };
+const MAX_DEFAULT_BARS = 220;
+const RANGE_LEAD = 8;
+
+function defaultSpan(d: Analysis, to: number): Span {
+  const n = d.bars.length;
+  let from = n - (DEFAULT_BARS[d.timeframe] ?? 110);
+  const tr = currentRange(d);
+  if (tr && tr.range.i0 - RANGE_LEAD < from) from = Math.max(tr.range.i0 - RANGE_LEAD, n - MAX_DEFAULT_BARS);
+  return { from: Math.max(from, 0), to };
+}
+
 function presetSpan(id: PresetId, d: Analysis): Span {
   const n = d.bars.length;
   const to = n - 1 + RIGHT_GAP;
   const months = PRESETS.find((p) => p.id === id)?.months;
-  if (id === "default") return { from: d.view_from, to };
+  if (id === "default") return defaultSpan(d, to);
   if (!months) return { from: 0, to };
   const cutoff = new Date(`${d.bars[n - 1].t}T00:00:00Z`);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
@@ -96,12 +113,10 @@ function presetSpan(id: PresetId, d: Analysis): Span {
 function LiveReadout({ d, live }: { d: Analysis; live: Live }) {
   const bar = live.bar;
   const prev = live.index > 0 ? d.bars[live.index - 1] : null;
-  const chg = prev ? (bar.c / prev.c - 1) * 100 : null;
   return (
-    <span className="font-mono text-[13px] text-fg tabular-nums">
-      {d.symbol} · {d.timeframe === "1W" ? "Tuần" : "Ngày"} {fmtDateShort(bar.t, "full")} · O {fmtPrice(bar.o)} H {fmtPrice(bar.h)} L {fmtPrice(bar.l)} C {fmtPrice(bar.c)}{" "}
-      {chg != null && <span className={chg >= 0 ? "text-pos" : "text-neg"}>{fmtPct(chg)}</span>} · KL {fmtVolume(bar.v)}
-      <span className="text-live"> · {LIVE_NOTE}</span>
+    <span title={LIVE_NOTE} className={READOUT}>
+      {fmtDateShort(bar.t, "full")} <Ohlcv bar={bar} prev={prev} />
+      <span className="text-live"> · đang hình thành</span>
     </span>
   );
 }
@@ -133,73 +148,75 @@ export function headerQuote(d: Analysis, rt: RealtimeBar | null): HeaderQuote {
   };
 }
 
-function Readout({ d, index }: { d: Analysis; index: number }) {
+/** O H L C, biến động và khối lượng một nến; chữ cái nhạt, số đậm như bảng giá. */
+function Ohlcv({ bar, prev }: { bar: Bar | RealtimeCandle; prev: Bar | null }) {
+  const chg = prev ? (bar.c / prev.c - 1) * 100 : null;
+  const k = (t: string) => <span className="text-muted">{t}</span>;
+  return (
+    <>
+      {k("O")} {fmtPrice(bar.o)} {k("H")} {fmtPrice(bar.h)} {k("L")} {fmtPrice(bar.l)} {k("C")} {fmtPrice(bar.c)}{" "}
+      {chg != null && <span className={chg >= 0 ? "text-pos" : "text-neg"}>{fmtPct(chg)}</span>} {k("KL")} {fmtVolume(bar.v)}
+    </>
+  );
+}
+
+const READOUT = "font-mono text-[11px] text-fg tabular-nums wide:text-xs";
+
+/** OHLCV của nến đang trỏ ở góc phải đầu biểu đồ. Bỏ mã, pha (đã có ở thanh mã và cột Chẩn đoán); EMA chỉ khi bật lớp EMA. */
+function Readout({ d, index, ema }: { d: Analysis; index: number; ema: boolean }) {
   const bar: Bar = d.bars[index];
   const prev = index > 0 ? d.bars[index - 1] : null;
-  const chg = prev ? (bar.c / prev.c - 1) * 100 : null;
-  const seg = d.phase_segments.find((g) => g.i0 <= index && index <= g.i1);
   return (
-    <span className="font-mono text-[13px] text-fg tabular-nums">
-      {d.symbol} · {d.timeframe === "1W" ? "Tuần" : "Ngày"} {fmtDateShort(bar.t, "full")}{seg && ` · ${phaseLabel(seg.phase)}`} · O {fmtPrice(bar.o)} H {fmtPrice(bar.h)} L {fmtPrice(bar.l)} C {fmtPrice(bar.c)}{" "}
-      {chg != null && <span className={chg >= 0 ? "text-pos" : "text-neg"}>{fmtPct(chg)}</span>} · KL {fmtVolume(bar.v)}
-      {bar.vr != null && ` (${fmtRatio(bar.vr)}× TB20)`}
-      {bar.ema_fast != null && <> · <span className="text-ema-fast">EMA{d.ema_periods[0]} {fmtPrice(bar.ema_fast)}</span></>}
-      {bar.ema_slow != null && <> · <span className="text-ema-slow">EMA{d.ema_periods[1]} {fmtPrice(bar.ema_slow)}</span></>}
+    <span title={bar.vr != null ? `Khối lượng ${fmtRatio(bar.vr)} lần trung bình 20 phiên` : undefined} className={READOUT}>
+      <span className="text-muted">{fmtDateShort(bar.t, "full")}</span> <Ohlcv bar={bar} prev={prev} />
+      {ema && bar.ema_fast != null && <> <span className="text-ema-fast">EMA{d.ema_periods[0]} {fmtPrice(bar.ema_fast)}</span></>}
+      {ema && bar.ema_slow != null && <> <span className="text-ema-slow">EMA{d.ema_periods[1]} {fmtPrice(bar.ema_slow)}</span></>}
     </span>
   );
 }
 
-type LayerId = "range" | "phase" | "events" | "levels" | "ema" | "volume" | "rejected";
+type LayerId = "range" | "phase" | "events" | "levels" | "ema" | "volume" | "vsa" | "rejected";
 type Layers = Record<LayerId, boolean>;
-const DEFAULT_LAYERS: Layers = { range: true, phase: true, events: true, levels: true, ema: true, volume: true, rejected: false };
+// Mặc định chỉ TR, sự kiện và khối lượng để biểu đồ thoáng (10/12/2026); pha, mức giá, EMA bật bằng nút lớp
+const DEFAULT_LAYERS: Layers = { range: true, phase: false, events: true, levels: false, ema: false, volume: true, vsa: true, rejected: false };
 // Biểu đồ sạch: chỉ nến và khối lượng; khối lượng bật / tắt riêng
-const CLEAN_LAYERS: Layers = { range: false, phase: false, events: false, levels: false, ema: false, volume: true, rejected: false };
+const CLEAN_LAYERS: Layers = { range: false, phase: false, events: false, levels: false, ema: false, volume: true, vsa: false, rejected: false };
 const isClean = (l: Layers) => (Object.keys(l) as LayerId[]).every((k) => k === "volume" || !l[k]);
 
-/** Nút bật / tắt lớp vẽ trên biểu đồ. Tắt "Sự kiện Wyckoff" thì "Sự kiện bị bác bỏ" không còn tác dụng. */
-function layerList(periods: [number, number]): { id: LayerId; label: string; swatch: ReactNode; hint: string }[] {
+/** Nút bật / tắt lớp vẽ trên biểu đồ (nhãn ngắn trên nút, tên đủ ở aria-label và title). Lớp "Sự kiện bị bác bỏ" nằm
+ *  trong hộp Loại sự kiện; tắt "Sự kiện Wyckoff" thì lớp đó không còn tác dụng. */
+function layerList(periods: [number, number]): { id: LayerId; label: string; short: string; hint: string }[] {
   return [
-    { id: "range", label: "Vùng TR", hint: "Vùng giao dịch (trading range)", swatch: <span className="h-2.5 w-3 rounded-[2px] border border-pos bg-range" /> },
-    {
-      id: "phase", label: "Pha & giai đoạn", hint: "Dải nền pha A–E và dải giai đoạn ở đáy biểu đồ",
-      swatch: (
-        <span className="flex">
-          <span className="h-2.5 w-1 bg-phase-a/70" /><span className="h-2.5 w-1 bg-phase-c/70" /><span className="h-2.5 w-1 bg-phase-e/70" />
-        </span>
-      ),
-    },
-    { id: "events", label: "Sự kiện Wyckoff", hint: "Nhãn SC, AR, Spring, SOS...", swatch: <svg width="10" height="10" viewBox="0 0 10 10"><polygon points="5 0 10 10 0 10" className="fill-event" /></svg> },
-    { id: "levels", label: "Mức giá", hint: "Biên trên, biên dưới TR; mức xác nhận, vô hiệu; mục tiêu P&F", swatch: <span className="w-3.5 border-t-2 border-dashed border-muted" /> },
-    {
-      id: "ema", label: `EMA ${periods[0]}/${periods[1]}`, hint: "Đường EMA và điểm cắt nhau, chỉ để tham khảo",
-      swatch: <span className="flex flex-col gap-0.5"><span className="w-3.5 border-t-2 border-ema-fast" /><span className="w-3.5 border-t-2 border-ema-slow" /></span>,
-    },
-    { id: "volume", label: "Khối lượng", hint: "Pane khối lượng và đường trung bình 20 phiên", swatch: <span className="flex items-end gap-px"><span className="h-1.5 w-1 bg-vol" /><span className="h-2.5 w-1 bg-vol" /><span className="h-2 w-1 bg-vol" /></span> },
-    { id: "rejected", label: "Sự kiện bị bác bỏ", hint: "Nhãn đã bị dữ liệu về sau bác bỏ, vẽ mờ và gạch ngang", swatch: <span className="font-mono text-[11px] leading-none text-event line-through opacity-60">SC</span> },
+    { id: "range", label: "Vùng TR", short: "TR", hint: "Vùng giao dịch (trading range)" },
+    { id: "phase", label: "Pha & giai đoạn", short: "Pha", hint: "Dải nền pha A–E và dải giai đoạn ở đáy biểu đồ" },
+    { id: "events", label: "Sự kiện Wyckoff", short: "Sự kiện", hint: "Nhãn SC, AR, Spring, SOS..." },
+    { id: "levels", label: "Mức giá", short: "Mức giá", hint: "Biên trên, biên dưới TR; mức xác nhận, vô hiệu; mục tiêu P&F" },
+    { id: "ema", label: `EMA ${periods[0]}/${periods[1]}`, short: "EMA", hint: "Đường EMA và điểm cắt nhau, chỉ để tham khảo" },
+    { id: "volume", label: "Khối lượng", short: "KL", hint: "Pane khối lượng và đường trung bình 20 phiên" },
+    { id: "vsa", label: "Nhãn khối lượng VSA", short: "VSA", hint: "Chấm trên cột khối lượng: Hấp thụ cung, Cạn cung, Bán cao trào...; rê chuột để đọc" },
   ];
 }
 
+/** Lớp hiển thị dạng một khối nút liền (như mockup): nhãn chữ ngắn, mục đang bật nổi lên. */
 function LayerPills({ layers, periods, onToggle }: { layers: Layers; periods: [number, number]; onToggle: (id: LayerId) => void }) {
   return (
-    <div role="group" aria-label="Lớp hiển thị trên biểu đồ" className="-mx-1 flex w-[calc(100%+0.5rem)] flex-nowrap gap-1.5 overflow-x-auto px-1 pb-0.5 [scrollbar-width:none] sm:mx-0 sm:w-auto sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0">
+    <div role="group" aria-label="Lớp hiển thị trên biểu đồ" className="flex max-w-full flex-none gap-0.5 overflow-x-auto rounded-lg border border-line-strong bg-sunken p-0.5 [scrollbar-width:none]">
       {layerList(periods).map((l) => {
         const on = layers[l.id];
-        const disabled = l.id === "rejected" && !layers.events;
+        const off = l.id === "vsa" && !layers.volume;
         return (
           <button
             key={l.id}
             type="button"
             aria-pressed={on}
-            disabled={disabled}
-            title={disabled ? "Bật lớp Sự kiện Wyckoff trước" : l.hint}
+            aria-label={l.label}
+            disabled={off}
+            title={off ? "Bật lớp Khối lượng trước" : l.hint}
             onClick={() => onToggle(l.id)}
-            className={cx(
-              "inline-flex h-10 flex-none wide:h-8 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors disabled:cursor-not-allowed disabled:opacity-40",
-              on ? "border-line-strong bg-raised text-fg" : "border-line bg-transparent text-muted hover:border-line-strong hover:text-fg-2",
-            )}
+            className={cx(TOOL_SEG, "disabled:cursor-not-allowed disabled:opacity-40", on ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg-2")}
           >
-            <span aria-hidden="true" className={cx("flex items-center transition-opacity", !on && "opacity-35 grayscale")}>{l.swatch}</span>
-            {l.label}
+            {/* Chỉ chữ như mockup; ký hiệu màu của từng lớp nằm ở Chú giải */}
+            {l.short}
           </button>
         );
       })}
@@ -234,13 +251,14 @@ function LegendPopover({ periods, live }: { periods: [number, number]; live: boo
         aria-expanded={open}
         aria-controls={id}
         onClick={() => { setPinned(!pinned); setOpen(!pinned); }}
-        className="inline-flex h-10 wide:h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-muted hover:bg-raised hover:text-fg"
+        aria-label="Chú giải"
+        title="Chú giải ký hiệu"
+        className={ICON_BTN}
       >
         <HelpCircle aria-hidden="true" className="size-4" strokeWidth={1.75} />
-        Chú giải
       </button>
       {open && (
-        <div id={id} role="dialog" aria-label="Chú giải biểu đồ" className="absolute top-11 right-0 z-30 wide:top-9 flex w-72 max-w-[85vw] flex-col gap-3 rounded-lg border border-line-strong bg-raised p-3.5 text-xs text-fg-2 shadow-lg">
+        <div id={id} role="dialog" aria-label="Chú giải biểu đồ" className="absolute top-11 right-0 z-30 flex w-72 max-w-[85vw] flex-col gap-3 rounded-lg border border-line-strong bg-raised p-3.5 text-xs text-fg-2 shadow-lg">
           <ul className="m-0 flex list-none flex-col gap-2 p-0">
             <li className={LEGEND_ROW}>
               <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><polygon points="5 0 10 10 0 10" className="fill-fg-2" /></svg>
@@ -276,7 +294,8 @@ function LegendPopover({ periods, live }: { periods: [number, number]; live: boo
             <li className={LEGEND_ROW}><span className="w-3.5 border-t border-fg" />Nét liền mảnh: giá đóng cửa cuối</li>
             <li className={LEGEND_ROW}><span aria-hidden="true" className="flex flex-col gap-0.5"><span className="w-3.5 border-t-2 border-ema-fast" /><span className="w-3.5 border-t-2 border-ema-slow" /></span>EMA{periods[0]} (xanh) / EMA{periods[1]} (tím), chỉ để tham khảo</li>
             <li className={LEGEND_ROW}><span aria-hidden="true" className="flex gap-0.5"><span className="size-1.5 rounded-full bg-pos" /><span className="size-1.5 rounded-full bg-neg" /></span>EMA cắt lên / cắt xuống</li>
-            <li className={LEGEND_ROW}><span aria-hidden="true" className="flex gap-0.5"><span className="h-2.5 w-1 bg-neg" /><span className="h-2.5 w-1 bg-pos" /><span className="h-2.5 w-1 bg-vol" /></span>Khối lượng: SC đỏ, SOS xanh, còn lại xám</li>
+            <li className={LEGEND_ROW}><span aria-hidden="true" className="flex gap-0.5"><span className="h-2.5 w-1 bg-pos-dim" /><span className="h-2.5 w-1 bg-neg-dim" /><span className="h-2.5 w-1 bg-neg" /><span className="h-2.5 w-1 bg-pos" /></span>Khối lượng: phiên tăng xanh nhạt, phiên giảm đỏ nhạt; SC đỏ, SOS xanh</li>
+            <li className={LEGEND_ROW}><span aria-hidden="true" className="flex gap-0.5"><span className="size-2 rounded-full bg-pos" /><span className="size-2 rounded-full bg-neg" /><span className="size-2 rounded-full bg-event" /></span>Chấm VSA trên cột khối lượng: xanh phía cầu (Hấp thụ cung, Cạn cung), đỏ phía cung (Bán cao trào, Áp lực bán, Cạn cầu), cam cần chú ý; rê chuột để đọc</li>
             {live && <li className={LEGEND_ROW}><span aria-hidden="true" className="h-2.5 w-2 border border-live" />{LIVE_NOTE}</li>}
           </ul>
           <p className="m-0 border-t border-line pt-2.5 text-muted">Cuộn chuột để zoom · kéo để xem ngày cũ · kéo trục giá để co giãn · phím mũi tên xem từng nến</p>
@@ -286,12 +305,15 @@ function LegendPopover({ periods, live }: { periods: [number, number]; live: boo
   );
 }
 
-const SEG = "flex h-10 min-w-10 wide:h-8 wide:min-w-9 cursor-pointer items-center justify-center rounded-md px-2.5 text-[13px] font-medium transition-colors";
-const ICON_BTN = "grid size-10 wide:size-9 cursor-pointer place-items-center rounded-lg border border-line-strong bg-surface font-mono text-base text-fg transition-colors hover:border-muted";
+// Nút trong hàng công cụ biểu đồ: cao 40px trên màn chạm, 28px trên màn rộng cho hàng công cụ gọn như mockup
+const TOOL_SEG = "flex h-10 flex-none cursor-pointer items-center justify-center rounded-md px-2.5 text-xs font-medium whitespace-nowrap transition-colors wide:h-7 wide:px-2";
+const ICON_BTN = "grid size-10 flex-none cursor-pointer place-items-center rounded-lg border border-line-strong bg-surface text-sm text-fg-2 transition-colors hover:border-muted hover:text-fg wide:size-8";
+const ICON_BTN_ON = "border-pos/60 bg-pos-soft text-pos hover:text-pos";
 
 /** Lọc từng loại sự kiện trên biểu đồ (SC, AR, Spring...). Chỉ liệt kê loại có trên biểu đồ, kèm số lần. */
-function EventFilter({ events, hidden, disabled, onChange }: {
+function EventFilter({ events, hidden, disabled, onChange, rejected, onRejected }: {
   events: Analysis["chart_events"]; hidden: string[]; disabled: boolean; onChange: (kinds: string[]) => void;
+  rejected: boolean; onRejected: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -321,11 +343,11 @@ function EventFilter({ events, hidden, disabled, onChange }: {
         disabled={disabled}
         title={disabled ? "Bật lớp Sự kiện Wyckoff trước" : "Chọn loại sự kiện hiện trên biểu đồ"}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border border-line bg-transparent px-2.5 text-xs font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-line-strong hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 wide:h-8"
+        aria-label={`Loại sự kiện: hiện ${shown}/${counts.size}`}
+        className="inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-2 text-xs font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-muted hover:text-fg disabled:cursor-not-allowed disabled:opacity-40 wide:h-8"
       >
-        Loại sự kiện
+        <ListFilter aria-hidden="true" className="size-3.5" strokeWidth={2} />
         <span className="font-mono text-muted tabular-nums">{shown}/{counts.size}</span>
-        <span aria-hidden="true" className="text-muted">▾</span>
       </button>
       {open && (
         <div id={id} role="group" aria-label="Loại sự kiện hiện trên biểu đồ" className="absolute top-11 left-0 z-30 flex w-60 flex-col gap-1 rounded-lg border border-line-strong bg-raised p-2 shadow-lg wide:top-9">
@@ -342,6 +364,61 @@ function EventFilter({ events, hidden, disabled, onChange }: {
               <span className="ml-auto font-mono text-xs text-muted tabular-nums">{n}</span>
             </label>
           ))}
+          {/* Lớp "Sự kiện bị bác bỏ" (trước là nút riêng trên hàng công cụ) */}
+          <label title="Nhãn đã bị dữ liệu về sau bác bỏ, vẽ mờ và gạch ngang" className="mt-1 flex min-h-9 cursor-pointer items-center gap-2.5 rounded-md border-t border-line px-1.5 pt-1 hover:bg-surface">
+            <input type="checkbox" checked={rejected} onChange={onRejected} className="size-4 accent-pos" />
+            <span className="text-xs text-fg-2">Hiện cả sự kiện bị bác bỏ</span>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Khoảng thời gian hiển thị dạng menu xổ (Mặc định, 3T... Tất cả) để hàng công cụ biểu đồ vừa một hàng. */
+function PresetMenu({ preset, onSelect }: { preset: PresetId | null; onSelect: (id: PresetId) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  const id = useId();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const onDown = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  }, [open]);
+  const current = PRESETS.find((o) => o.id === preset);
+  return (
+    <div ref={box} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls={id}
+        aria-label={`Khoảng thời gian hiển thị: ${current?.label ?? "tùy chỉnh"}`}
+        title="Khoảng thời gian hiển thị"
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex h-10 min-w-24 flex-none cursor-pointer items-center justify-between gap-1.5 rounded-lg border border-line-strong bg-surface px-2.5 text-xs font-medium whitespace-nowrap text-fg-2 transition-colors hover:border-muted hover:text-fg wide:h-8"
+      >
+        {current?.label ?? "Tùy chỉnh"}
+        <ChevronDown aria-hidden="true" className="size-3.5 text-muted" strokeWidth={2} />
+      </button>
+      {open && (
+        <div id={id} role="group" aria-label="Khoảng thời gian hiển thị" className="absolute top-11 right-0 z-30 flex w-36 flex-col gap-0.5 rounded-lg border border-line-strong bg-raised p-1 shadow-lg wide:top-9">
+          {PRESETS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={preset === o.id}
+              onClick={() => { onSelect(o.id); setOpen(false); }}
+              className={cx("flex h-9 cursor-pointer items-center rounded-md px-2.5 text-left text-xs transition-colors wide:h-8", preset === o.id ? "bg-surface font-semibold text-fg" : "text-fg-2 hover:bg-surface hover:text-fg")}
+            >
+              {o.label}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -349,6 +426,33 @@ function EventFilter({ events, hidden, disabled, onChange }: {
 }
 
 const TIP_W = 248;
+
+// Giải nghĩa thuật ngữ khi bật Chế độ Giải thích (định nghĩa cố định, con số nằm trong câu của engine)
+const VSA_HELP: Record<VolumeNoteKind, string> = {
+  selling_climax: "Bán cao trào: phiên bán tháo khối lượng rất lớn sau nhịp giảm dài, thường đánh dấu lúc lực bán cạn dần.",
+  buying_climax: "Mua cao trào: phiên mua hưng phấn khối lượng rất lớn sau nhịp tăng dài, thường là lúc cầu muộn đổ vào.",
+  absorption: "Hấp thụ cung: khối lượng lớn nhưng giá không giảm sâu, nghĩa là có bên nhận hết lượng bán.",
+  selling_pressure: "Áp lực bán: giá vượt lên nhưng bị bán xuống đóng cửa thấp với khối lượng lớn.",
+  spike: "Khối lượng đột biến: khối lượng bất thường chưa rõ phía nào thắng, cần xem các phiên sau.",
+  no_supply: "Cạn cung: phiên giảm với khối lượng rất thấp, ít người còn muốn bán ở mức giá này.",
+  no_demand: "Cạn cầu: phiên tăng với khối lượng rất thấp, nhịp tăng thiếu người mua theo.",
+};
+const VSA_TONE: Record<VolumeNote["tone"], string> = { pos: "text-pos", neg: "text-neg", event: "text-event" };
+
+/** Thẻ giải thích nhãn khối lượng VSA của nến đang trỏ, đặt ngay trên pane khối lượng như mockup. */
+function VolumeTooltip({ note, x, width, learn, volH }: { note: VolumeNote; x: number; width: number; learn: boolean; volH: number }) {
+  const left = x + 16 + TIP_W > width ? Math.max(x - 16 - TIP_W, 4) : x + 16;
+  return (
+    <div role="tooltip" style={{ left, width: TIP_W, bottom: volH + TIME_AXIS_PX + 8 }} className="pointer-events-none absolute z-20 flex flex-col gap-1 rounded-lg border border-line-strong bg-raised/95 p-3 text-xs shadow-lg backdrop-blur-sm">
+      <span className="flex items-baseline gap-1.5">
+        <span className={cx("font-semibold", VSA_TONE[note.tone])}>{note.label}</span>
+        <span className="font-mono text-muted tabular-nums">· {fmtDate(note.t)}</span>
+      </span>
+      <span className="leading-snug text-fg-2 tabular-nums">{note.text}</span>
+      {learn && <span className="mt-1 border-t border-line pt-1.5 leading-snug text-muted">{VSA_HELP[note.kind]}</span>}
+    </div>
+  );
+}
 
 /** Tooltip khi con trỏ (chuột hoặc phím mũi tên) nằm trên nến có sự kiện: tên, trạng thái, ngày, giá, khối lượng và bằng
  *  chứng định lượng nếu sự kiện thuộc cấu trúc hiện tại (danh sách `events`). Không có sự kiện thì không hiện. */
@@ -439,6 +543,9 @@ export function PriceChart({ data: d }: { data: Analysis }) {
   const [preset, setPreset] = useState<PresetId | null>("default");
   const [layers, setLayers] = useState<Layers>(DEFAULT_LAYERS);
   const focus = useChartFocus();
+  const { on: learn } = useLearnMode();
+  const [volH, setVolH] = useState(VOLUME_PX);
+  const noteAt = useMemo(() => new Map((d.volume_notes ?? []).map((v) => [v.i, v])), [d.volume_notes]);
   const focusRef = useRef(focus);       // biểu đồ dựng một lần theo dữ liệu, bấm marker đọc context mới nhất qua ref
   const layersBeforeClean = useRef<Layers>(DEFAULT_LAYERS);
   useEffect(() => {
@@ -585,14 +692,16 @@ export function PriceChart({ data: d }: { data: Analysis }) {
     candles.attachPrimitive(focusMarker);
     const initial = viewRef.current ?? presetSpan("default", d);
 
-    // Pane khối lượng: SC đỏ, SOS xanh, còn lại xám; đường TB20
+    // Pane khối lượng: phiên tăng xanh nhạt, phiên giảm đỏ nhạt; phiên SC đỏ đậm, SOS xanh đậm; đường TB20
     const eventAt = new Map(d.chart_events.filter((e) => e.current).map((e) => [e.i, e.kind]));
     const volumeFormat = { type: "custom", formatter: fmtVolume, minMove: 1 } as const;
     const baseVolume = d.bars.map((b, i) => {
       const kind = eventAt.get(i);
-      return { time: b.t as Time, value: b.v, color: color(kind === "SC" ? "neg" : kind === "SOS" ? "pos" : "vol") };
+      const up = b.c >= b.o;
+      return { time: b.t as Time, value: b.v, color: color(kind === "SC" ? "neg" : kind === "SOS" ? "pos" : up ? "pos-dim" : "neg-dim") };
     });
     let volume: ISeriesApi<"Histogram"> | null = null;
+    let sizePanes: () => void = () => {};
     if (layers.volume) {
       volume = chart.addSeries(HistogramSeries, { priceFormat: volumeFormat, priceLineVisible: false, lastValueVisible: false }, 1);
       volume.setData(baseVolume);
@@ -608,8 +717,29 @@ export function PriceChart({ data: d }: { data: Analysis }) {
       }, 1);
       volumeMa.setData(d.bars.flatMap((b) => (b.vma ? [{ time: b.t as Time, value: b.vma }] : [])));
       const [pricePane, volumePane] = chart.panes();
-      pricePane.setStretchFactor(1 - VOLUME_PANE);
-      volumePane.setStretchFactor(VOLUME_PANE);
+      // Pane khối lượng giữ volumePx theo chiều cao khung, phần còn lại cho vùng giá; tính lại khi khung đổi cỡ
+      sizePanes = () => {
+        const vol = volumePx(box.clientHeight);
+        const plot = Math.max(box.clientHeight - TIME_AXIS_PX, vol * 2);
+        pricePane.setStretchFactor(plot - vol);
+        volumePane.setStretchFactor(vol);
+        setVolH(vol);
+      };
+      sizePanes();
+      // Nhãn khối lượng VSA: chấm trên cột khối lượng, màu theo phía cung / cầu; xem quá DENSE_BARS nến thì chỉ nhãn mạnh
+      if (layers.vsa && d.volume_notes?.length) {
+        const vsa = createSeriesMarkers(volume, []);
+        const marks = (strongOnly: boolean) => (d.volume_notes ?? [])
+          .filter((v) => !strongOnly || v.strong)
+          .map((v) => ({ time: v.t as Time, position: "aboveBar" as const, shape: "circle" as const, size: v.strong ? 0.9 : 0.6, color: color(v.tone) }));
+        let dense: boolean | null = null;
+        const sync = (span: number) => {
+          const next = span > DENSE_BARS;
+          if (next !== dense) { dense = next; vsa.setMarkers(marks(next)); }
+        };
+        sync(initial.to - initial.from);
+        chart.timeScale().subscribeVisibleLogicalRangeChange((r) => { if (r) sync(r.to - r.from); });
+      }
     }
 
     if (!viewRef.current) expectedRef.current = initial;
@@ -656,6 +786,7 @@ export function PriceChart({ data: d }: { data: Analysis }) {
     };
     const ro = new ResizeObserver(() => {
       chart.resize(box.clientWidth, box.clientHeight);
+      sizePanes();
       keepExpected();
     });
     ro.observe(box);
@@ -801,40 +932,27 @@ export function PriceChart({ data: d }: { data: Analysis }) {
   ].filter(Boolean).join(". ");
 
   return (
-    <Card labelledBy="chart-h" className="pb-4">
+    <Card labelledBy="chart-h" className="gap-2.5 p-3 sm:p-3.5">
       <SetQuote quote={headerQuote(d, realtime.on ? realtime.data : null)} />
-      <CardHeader className="gap-y-1.5">
-        <Eyebrow id="chart-h">Biểu đồ giá &amp; khối lượng</Eyebrow>
-        <div className="min-w-0 flex-1 basis-full wide:basis-auto">
-          {live && (hover ?? live.index) === live.index ? <LiveReadout d={d} live={live} /> : <Readout d={d} index={Math.min(hover ?? n - 1, n - 1)} />}
-        </div>
-      </CardHeader>
+      <h2 id="chart-h" className="sr-only">Biểu đồ giá &amp; khối lượng</h2>
 
-      {/* Một hàng công cụ: khoảng thời gian, zoom, lớp hiển thị, lọc sự kiện; Chú giải và Trực tiếp ở cuối hàng */}
-      <div className="flex flex-wrap items-center gap-2">
-        <div role="group" aria-label="Khoảng thời gian hiển thị" className="inline-flex flex-wrap gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5">
-          {PRESETS.map((o) => (
-            <button
-              key={o.id}
-              type="button"
-              aria-pressed={preset === o.id}
-              onClick={() => selectPreset(o.id)}
-              className={cx(SEG, preset === o.id ? "bg-raised font-semibold text-fg shadow-sm ring-1 ring-line-strong" : "text-muted hover:text-fg")}
-            >
-              {o.label}
-            </button>
-          ))}
-        </div>
-        <div className="flex gap-1.5">
-          <button type="button" aria-label="Phóng to" onClick={() => zoom(1 / ZOOM_STEP)} className={ICON_BTN}>+</button>
-          <button type="button" aria-label="Thu nhỏ" onClick={() => zoom(ZOOM_STEP)} className={ICON_BTN}>−</button>
-        </div>
-        <span aria-hidden="true" className="mx-1 hidden h-6 w-px bg-line sm:block" />
+      {/* Hàng công cụ gọn như mockup: trái là lớp hiển thị, lọc sự kiện, biểu đồ sạch, khoảng thời gian, zoom; góc phải là
+          OHLCV của nến đang trỏ, Trực tiếp, Chú giải, Mở rộng. Vùng vẽ không có chữ nổi */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <LayerPills layers={layers} periods={d.ema_periods} onToggle={(id) => setLayers((v) => ({ ...v, [id]: !v[id] }))} />
+        <EventFilter
+          events={d.chart_events}
+          hidden={hiddenKinds}
+          disabled={!layers.events}
+          onChange={setHiddenKinds}
+          rejected={layers.rejected}
+          onRejected={() => setLayers((v) => ({ ...v, rejected: !v.rejected }))}
+        />
         <button
           type="button"
           aria-pressed={isClean(layers)}
-          title={isClean(layers) ? "Bật lại các lớp phân tích như trước" : "Ẩn mọi lớp phân tích, chỉ còn nến và khối lượng"}
+          aria-label="Biểu đồ sạch"
+          title={isClean(layers) ? "Bật lại các lớp phân tích như trước" : "Biểu đồ sạch: ẩn mọi lớp phân tích, chỉ còn nến và khối lượng"}
           onClick={() => {
             if (isClean(layers)) {
               setLayers(isClean(layersBeforeClean.current) ? DEFAULT_LAYERS : layersBeforeClean.current);
@@ -843,23 +961,25 @@ export function PriceChart({ data: d }: { data: Analysis }) {
               setLayers(CLEAN_LAYERS);
             }
           }}
-          className={cx(
-            "inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap transition-colors wide:h-8",
-            isClean(layers) ? "border-pos/60 bg-pos-soft text-pos" : "border-line text-muted hover:border-line-strong hover:text-fg-2",
-          )}
+          className={cx(ICON_BTN, isClean(layers) && ICON_BTN_ON)}
         >
           <Eraser aria-hidden="true" className="size-3.5" strokeWidth={2} />
-          Biểu đồ sạch
         </button>
-        <EventFilter events={d.chart_events} hidden={hiddenKinds} disabled={!layers.events} onChange={setHiddenKinds} />
-        <div className="ml-auto flex items-center gap-1.5">
+        <PresetMenu preset={preset} onSelect={selectPreset} />
+        <button type="button" aria-label="Phóng to" title="Phóng to" onClick={() => zoom(1 / ZOOM_STEP)} className={cx(ICON_BTN, "font-mono text-base")}>+</button>
+        <button type="button" aria-label="Thu nhỏ" title="Thu nhỏ" onClick={() => zoom(ZOOM_STEP)} className={cx(ICON_BTN, "font-mono text-base")}>−</button>
+        {/* Góc phải đầu biểu đồ: OHLCV của nến đang trỏ (nến cuối khi không trỏ), rồi Trực tiếp, Chú giải, Mở rộng */}
+        <div className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-1.5">
+          <div aria-live="off" className="min-w-0 truncate text-right whitespace-nowrap">
+            {live && (hover ?? live.index) === live.index ? <LiveReadout d={d} live={live} /> : <Readout d={d} index={Math.min(hover ?? n - 1, n - 1)} ema={layers.ema} />}
+          </div>
           {realtime.enabled && (
             <button
               type="button"
               aria-pressed={realtime.on}
               title={LIVE_NOTE}
               onClick={realtime.toggle}
-              className={cx("inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-full border bg-surface px-3 text-xs font-medium transition-colors wide:h-8", realtime.on ? "border-live text-live" : "border-line-strong text-fg hover:border-muted")}
+              className={cx("inline-flex h-10 flex-none cursor-pointer items-center gap-1.5 rounded-lg border bg-surface px-2.5 text-xs font-medium transition-colors wide:h-8", realtime.on ? "border-live text-live" : "border-line-strong text-fg hover:border-muted")}
             >
               {realtime.on && <span aria-hidden="true" className="size-1.5 rounded-full bg-live" />}
               Trực tiếp
@@ -870,12 +990,12 @@ export function PriceChart({ data: d }: { data: Analysis }) {
             <button
               type="button"
               aria-pressed={focus.expanded}
+              aria-label={focus.expanded ? "Thu gọn" : "Mở rộng"}
               onClick={() => focus.setExpanded(!focus.expanded)}
-              title={focus.expanded ? "Hiện lại cột tóm tắt bên phải" : "Ẩn cột tóm tắt, biểu đồ dùng hết chiều rộng"}
-              className="hidden h-8 cursor-pointer items-center gap-1.5 rounded-full px-2.5 text-xs font-medium whitespace-nowrap text-muted hover:bg-raised hover:text-fg wide:inline-flex"
+              title={focus.expanded ? "Hiện lại hai cột bên cạnh" : "Ẩn hai cột bên cạnh, biểu đồ dùng hết chiều rộng"}
+              className={cx(ICON_BTN, "hidden wide:grid", focus.expanded && ICON_BTN_ON)}
             >
               {focus.expanded ? <Minimize2 aria-hidden="true" className="size-3.5" strokeWidth={2} /> : <Maximize2 aria-hidden="true" className="size-3.5" strokeWidth={2} />}
-              {focus.expanded ? "Thu gọn" : "Mở rộng"}
             </button>
           )}
         </div>
@@ -894,10 +1014,14 @@ export function PriceChart({ data: d }: { data: Analysis }) {
             setTip(null);
             chartRef.current?.chart.clearCrosshairPosition();
           }}
-          className="relative h-[420px] w-full overflow-hidden rounded-lg font-mono sm:h-[500px] wide:h-[600px]"
+          data-chart-box
+          className="relative h-[440px] w-full overflow-hidden rounded-lg font-mono sm:max-wide:h-[520px] wide:h-[var(--chart-h,620px)]"
         />
         {layers.events && hover != null && tip != null && (
           <EventTooltip d={d} index={hover} x={tip.x} showRejected={layers.rejected} hidden={hiddenKinds} width={tip.w} />
+        )}
+        {layers.volume && layers.vsa && hover != null && tip != null && noteAt.get(hover) && (
+          <VolumeTooltip note={noteAt.get(hover)!} x={tip.x} width={tip.w} learn={learn} volH={volH} />
         )}
       </div>
     </Card>

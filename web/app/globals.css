@@ -796,35 +796,48 @@
 :root:has([data-auth]) .logo-word-dark { display: block; }
 :root:has([data-auth]) .logo-word-light { display: none; }
 
-/* Wyckoff Intelligence (trang Phương pháp Wyckoff, 03/12/2026): bộ màu navy kiểu terminal tổ chức, chỉ áp trong khung
-   `.wy-terminal` của trang cổ phiếu và chỉ ở giao diện Tối; giao diện Sáng giữ bộ màu chung. Biểu đồ đọc màu từ chính
-   khung vẽ (getComputedStyle trên phần tử con) nên canvas cũng theo bộ màu này. */
+/* Wyckoff Workspace (trang Phương pháp Wyckoff, 10/12/2026, thay bộ navy 03/12/2026): bộ màu theo mockup, chỉ áp trong
+   khung `.wy-terminal` của trang cổ phiếu và chỉ ở giao diện Tối; giao diện Sáng giữ bộ màu chung. Biểu đồ đọc màu từ chính
+   khung vẽ (getComputedStyle trên phần tử con) nên canvas cũng theo bộ màu này. Font Inter (lib/workspaceFont.ts) áp cả
+   hai giao diện. Nền cả trang (ngoài khung) cũng đổi sang nền mockup để không lộ hai lớp nền. */
+:root:not([data-theme="light"]):has(.wy-terminal) {
+  --color-bg: #0B0C10;
+}
 :root:not([data-theme="light"]) .wy-terminal {
-  --color-bg: #080F1D;          /* nền chính */
-  --color-sunken: #0D1728;      /* nền phụ: hàng công cụ, ô lồng */
-  --color-surface: #111E32;     /* thẻ */
-  --color-raised: #172741;      /* hover, mục đang chọn */
-  --color-line: #20334B;        /* viền */
-  --color-line-strong: #2B4262;
-  --color-grid: #15243A;        /* lưới biểu đồ */
-  --color-fg: #F1F5F9;
+  --color-bg: #0B0C10;          /* nền trang */
+  --color-sunken: #171A21;      /* ô lồng trong thẻ, ô nhập, hàng công cụ */
+  --color-surface: #12151C;     /* thẻ */
+  --color-raised: #1F2633;      /* hover, nút phân đoạn đang chọn */
+  --color-line: #2A2D34;        /* viền thẻ */
+  --color-line-strong: #383B42; /* viền ô nhập, nút */
+  --color-grid: #1A1D24;        /* lưới biểu đồ */
+  --color-fg: #E2E8F0;
   --color-fg-2: #CBD5E1;
   --color-muted: #94A3B8;
-  --color-faint: #8492A8;
-  --color-pos: #20C997;         /* tăng giá, xác nhận */
-  --color-pos-hover: #4FD8AE;
-  --color-pos-dim: #146E58;
-  --color-pos-soft: #0F2E2C;
-  --color-neg: #F05262;         /* giảm giá, vô hiệu */
-  --color-neg-dim: #7A2F38;
-  --color-neg-soft: #2E1622;
-  --color-event: #F2B84B;       /* sự kiện Wyckoff, cảnh báo */
-  --color-event-dim: #6E5424;
-  --color-event-soft: #2A2416;
-  --color-vol: #3A4D66;
-  --color-range: #163C44;
-  --color-pending: #22344D;
+  --color-faint: #7C8799;
+  --color-pos: #10B981;         /* tăng giá, tích lũy, cầu */
+  --color-pos-hover: #34D399;
+  --color-pos-dim: #0B6B4C;
+  --color-pos-soft: #12302A;
+  --color-on-pos: #02130C;      /* chữ trên nút xanh */
+  --color-neg: #EF4444;         /* giảm giá, phân phối, cung */
+  --color-neg-dim: #7F2A2A;
+  --color-neg-soft: #2D1A1D;
+  --color-event: #F59E0B;       /* sự kiện Wyckoff, kiểm định, cảnh báo */
+  --color-event-dim: #6B4A10;
+  --color-event-soft: #2B2314;
+  --color-stage-dist: #F87171;  /* phía phân phối: đỏ như mockup */
+  --color-vol: #2A3140;
+  --color-range: #12302A;
+  --color-pending: #1C2230;
   background: var(--color-bg);
+}
+/* Chữ và số đều dùng Inter (số kèm tabular-nums) như mockup. `font-sans`, `font-mono` của Tailwind ghi thẳng giá trị font
+   (theme inline) nên ghi đè cả hai lớp trong khung. */
+.wy-terminal,
+.wy-terminal .font-sans,
+.wy-terminal .font-mono {
+  font-family: var(--font-workspace-src), Inter, system-ui, sans-serif;
 }
 
 /* Khung nội dung động: 1440px căn giữa; trang cần tràn màn hình (FrameRoot, isWideFramePage) bỏ giới hạn */

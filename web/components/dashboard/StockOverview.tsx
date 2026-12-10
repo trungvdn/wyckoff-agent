@@ -1,13 +1,15 @@
 "use client";
 
-// Khối đầu trang Phương pháp Wyckoff (Wyckoff Intelligence, 03/12/2026), hai tầng:
-// 1. Stock header gọn: mã, tên công ty, sàn, giá, biến động, trạng thái dữ liệu (Trực tiếp / Cuối phiên / Lịch sử /
-//    Tổng hợp), khung và thời điểm dữ liệu, nút Phân tích lại.
-// 2. Wyckoff Intelligence hai hàng: pha, xu hướng, chất lượng cấu trúc, sự kiện mới nhất; độ tin cậy, rủi ro cấu trúc và
-//    Kết luận nhanh (trạng thái, ủng hộ, phản biện, cần theo dõi, vô hiệu). Mọi kết luận đọc từ `modelOf` (insight.ts).
+// Trang Phương pháp Wyckoff (Wyckoff Workspace, 10/12/2026), hai khối:
+// 1. `StockHeader`: thanh mã đầu trang gồm mã, sàn, tên công ty, giá, biến động (trái), khung thời gian (giữa), trạng
+//    thái dữ liệu (Trực tiếp / Cuối phiên / Lịch sử / Tổng hợp), Chế độ Giải thích, nút Phân tích lại. Ô nhập mã, Theo
+//    dõi nằm trên hàng tiêu đề trang (StockBar).
+// 2. `IntelligencePanel` (tab Tổng quan): pha, xu hướng, chất lượng cấu trúc, sự kiện mới nhất; độ tin cậy, rủi ro cấu
+//    trúc và Kết luận nhanh (trạng thái, ủng hộ, phản biện, cần theo dõi, vô hiệu). Mọi kết luận đọc từ `modelOf` (insight.ts).
 // Mọi con số lấy từ API (`Analysis`, giá realtime qua QuoteContext); ô thiếu dữ liệu ghi "Chưa có dữ liệu", không điền số.
 import { RefreshCw } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { TimeframeNav } from "@/components/layout/Header";
 import { useHeaderQuote } from "@/components/layout/QuoteContext";
 import { loadSymbols } from "@/components/search/SymbolSearch";
 import { cx } from "@/components/ui/Card";
@@ -19,6 +21,7 @@ import {
   isMetric, METRIC_DEFS, modelOf, positionText, READING_NOTES, TONE_TEXT,
   type EvidenceItem, type Invalidation, type Metric, type MetricKey, type Unavailable,
 } from "./insight";
+import { LearnSwitch } from "./LearnMode";
 import { headerQuote } from "./PriceChart";
 import { useReanalyze } from "./useReanalyze";
 
@@ -116,7 +119,8 @@ function LevelLine({ inv, confirm }: { inv: Invalidation | null; confirm: Level 
   );
 }
 
-export function StockOverview({ data: d }: { data: Analysis }) {
+/** Thanh điều khiển của Wyckoff Workspace: mã, giá, biến động, trạng thái dữ liệu, khung, Chế độ Giải thích, Phân tích lại. */
+export function StockHeader({ data: d }: { data: Analysis }) {
   const live = useHeaderQuote();
   const q = live && live.symbol === d.symbol ? live : headerQuote(d, null);
   const flash = useFlash(q.price);
@@ -132,21 +136,20 @@ export function StockOverview({ data: d }: { data: Analysis }) {
   const tone = q.change == null ? "text-fg" : flat ? "text-ref" : q.change > 0 ? "text-pos" : "text-neg";
   const state = dataState(d, q.badge.live);
   const name = info?.alias || info?.name;
-  const position = positionText(d);
-  const m = modelOf(d);
 
   return (
-    <section aria-labelledby="overview-h" className="flex flex-col rounded-xl border border-line bg-surface">
-      {/* Tầng 1: cổ phiếu */}
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 px-4 py-3.5 sm:px-5">
+    <section aria-labelledby="overview-h" className="rounded-[10px] border border-line bg-surface">
+      {/* Ba cụm: trái mã và giá, giữa khung thời gian, phải trạng thái và nút. Màn hẹp xếp chồng, khung thời gian vẫn ở giữa */}
+      <div className="flex flex-col gap-2.5 px-4 py-2.5 sm:px-5 wide:grid wide:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] wide:items-center wide:gap-x-6">
         <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-2">
+          {/* Mã, sàn; dòng dưới là tên công ty */}
           <div className="flex min-w-0 flex-col gap-1">
-            <div className="flex min-w-0 items-baseline gap-2.5">
-              <h1 id="overview-h" className="m-0 font-mono text-[26px] leading-none font-bold tracking-tight">{d.symbol}</h1>
-              {/* Sàn, tên công ty tải sau (`/api/symbols`): giữ chỗ cố định để khối bên dưới không bị đẩy xuống */}
-              <span aria-hidden={!info?.exchange} className={cx("h-5 rounded border border-line-strong px-1.5 font-mono text-[11px] leading-[18px] font-medium text-fg-2", !info?.exchange && "invisible")}>{info?.exchange ?? "HOSE"}</span>
+            <div className="flex min-w-0 items-baseline gap-2">
+              <h1 id="overview-h" className="m-0 font-mono text-[22px] leading-none font-bold tracking-tight">{d.symbol}</h1>
+              {/* Sàn, tên công ty tải sau (`/api/symbols`): giữ chỗ cố định để dòng không nhảy */}
+              <span aria-hidden={!info?.exchange} className={cx("h-[18px] flex-none rounded border border-line-strong px-1.5 font-mono text-[10px] leading-4 font-medium text-fg-2", !info?.exchange && "invisible")}>{info?.exchange ?? "HOSE"}</span>
             </div>
-            <span title={info?.name ?? undefined} className="h-5 max-w-[22rem] truncate text-[13px] leading-5 text-fg-2">{name ?? (d.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : "")}</span>
+            <span title={info?.name ?? undefined} className="h-5 max-w-[16rem] truncate text-[13px] leading-5 text-fg-2">{name ?? (d.symbol === "DEMO" ? "Mã mẫu, dữ liệu tổng hợp" : "")}</span>
           </div>
           <div className="flex flex-col gap-1" role="group" aria-label={`Giá ${d.symbol}`}>
             <div className="flex flex-wrap items-baseline gap-x-2.5">
@@ -160,12 +163,15 @@ export function StockOverview({ data: d }: { data: Analysis }) {
             <span title={q.badge.title} className="text-xs whitespace-nowrap text-muted tabular-nums">{q.badge.text}</span>
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted">
-          <span title={state.title} className={cx("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 font-medium whitespace-nowrap", state.cls)}>
+        <div className="flex justify-center">
+          <TimeframeNav symbol={d.symbol} tf={d.timeframe} />
+        </div>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-muted wide:justify-end">
+          <span title={`${state.title}. Dữ liệu đến ${fmtDate(d.as_of)}`} className={cx("inline-flex h-6 items-center gap-1.5 rounded-full border px-2.5 font-medium whitespace-nowrap", state.cls)}>
             <span aria-hidden="true" className={cx("size-1.5 rounded-full bg-current", q.badge.live && "motion-safe:animate-blink")} />
             {state.label}
           </span>
-          <span className="tabular-nums">Khung {d.timeframe === "1W" ? "tuần" : "ngày"} · Dữ liệu đến {fmtDate(d.as_of)}</span>
+          <LearnSwitch />
           <button
             type="button"
             onClick={reanalyze}
@@ -177,9 +183,18 @@ export function StockOverview({ data: d }: { data: Analysis }) {
           </button>
         </div>
       </div>
+    </section>
+  );
+}
 
-      {/* Tầng 2: Wyckoff Intelligence. Hàng 1: pha, xu hướng, chất lượng, sự kiện; hàng 2: tin cậy, rủi ro, Kết luận nhanh */}
-      <div className="flex flex-col gap-2.5 border-t border-line px-4 py-3.5 sm:px-5">
+/** Wyckoff Intelligence (tab Tổng quan dưới biểu đồ). Hàng 1: pha, xu hướng, chất lượng, sự kiện; hàng 2: tin cậy, rủi ro,
+ *  Kết luận nhanh. */
+export function IntelligencePanel({ data: d }: { data: Analysis }) {
+  const position = positionText(d);
+  const m = modelOf(d);
+  return (
+    <section aria-label="Wyckoff Intelligence" className="flex flex-col rounded-xl border border-line bg-surface">
+      <div className="flex flex-col gap-2.5 px-4 py-3.5 sm:px-5">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <h2 className="m-0 text-xs font-semibold tracking-[0.12em] text-pos uppercase">Wyckoff Intelligence</h2>
           <span className="rounded-full border border-event/40 bg-event-soft px-2 py-px text-[10px] font-semibold tracking-wider text-event uppercase">Premium</span>

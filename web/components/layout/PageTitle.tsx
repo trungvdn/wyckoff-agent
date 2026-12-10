@@ -5,11 +5,11 @@
 // Không dùng <h1>: mỗi trang đã có tiêu đề chính của mình (nhiều trang để sr-only).
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
-import { FundamentalBar } from "@/components/layout/Header";
+import { StockBar } from "@/components/layout/Header";
 import { cx } from "@/components/ui/Card";
 import {
   ACCOUNT_HREF, ADMIN_HREF, BILLING_HREF, CONTESTS_HREF, COURSE_HREF, CYCLE_GAME_HREF, ORDER_GAME_HREF, VALUATION_GAME_HREF, GAMES_HREF, GEM_SHOP_HREF, DUEL_GAME_HREF, PULSE_GAME_HREF, REDFLAG_GAME_HREF, REPLAY_GAME_HREF, JOURNEY_HREF, MARKET_HREF,
-  NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
+  NOTIFICATIONS_HREF, pageFrameClass, SCREENER_HREF, STOCKS_HREF, TODAY_HREF, isBarePage, isContestPage, isFundamentalPage, isPaperPage, isPortfolioPage, isStocksPage,
 } from "@/lib/market";
 
 const under = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -42,12 +42,12 @@ export function PageTitle() {
   // Bắt Nhịp Sóng Wyckoff, Thám Tử Báo Cáo Tài Chính có HUD riêng mang tên trò chơi: bỏ tiêu đề lớn để bàn chơi vừa một màn hình
   const title = pathname === TODAY_HREF || isBarePage(pathname) || isPaperPage(pathname) || under(pathname, MARKET_HREF) || pathname === REPLAY_GAME_HREF || pathname === REDFLAG_GAME_HREF || pathname === DUEL_GAME_HREF || pathname === PULSE_GAME_HREF || pathname === CYCLE_GAME_HREF || pathname === VALUATION_GAME_HREF || pathname === ORDER_GAME_HREF || pathname === GAMES_HREF ? null : menuTitle(pathname);
   if (!title) return null;
-  // Phân tích cơ bản: ô mã, Theo dõi nằm bên phải cùng hàng với tiêu đề (không chiếm hàng riêng)
-  if (isFundamentalPage(pathname)) {
+  // Trang một mã (Phân tích cơ bản, Phương pháp Wyckoff): ô mã, Theo dõi nằm bên phải cùng hàng với tiêu đề (không chiếm hàng riêng)
+  if (isStocksPage(pathname) && pathname !== STOCKS_HREF) {
     return (
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <p className="m-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{title}</p>
-        <Suspense fallback={<div className="h-10" />}><FundamentalBar /></Suspense>
+        <Suspense fallback={<div className="h-10" />}><StockBar /></Suspense>
       </div>
     );
   }

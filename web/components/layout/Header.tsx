@@ -43,7 +43,7 @@ function TickerForm({ current, tf, fundamental = false, compact = false }: { cur
       onSubmit={submit}
       className={cx(
         "flex items-center rounded-lg border border-line-strong bg-surface transition-colors focus-within:border-pos",
-        compact ? "h-10 min-w-0 flex-1 gap-2 pr-0.5 pl-3 sm:w-[190px] sm:flex-none" : "h-11 w-full gap-2.5 pr-1 pl-3.5 sm:w-[220px]",
+        compact ? "h-10 min-w-32 flex-1 gap-2 pr-0.5 pl-3 sm:w-[190px] sm:flex-none" : "h-11 w-full gap-2.5 pr-1 pl-3.5 sm:w-[220px]",
       )}
     >
       <label htmlFor="ticker" className="text-[13px] text-muted">Mã</label>
@@ -72,11 +72,12 @@ function TickerForm({ current, tf, fundamental = false, compact = false }: { cur
 /** Nhãn ngắn trên thanh tiêu đề; tên đầy đủ ở `title` và cho trình đọc màn hình. */
 const TF_SHORT: Record<string, string> = { "15m": "15p", "1H": "1H", "1D": "1D", "1W": "1W" };
 
-/** Chọn khung thời gian dạng segmented control: một khối viền, mục đang chọn nổi lên. */
-function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
-  const seg = "flex h-10 min-w-0 sm:h-9 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:min-w-11";
+/** Chọn khung thời gian dạng segmented control: một khối viền, mục đang chọn nổi lên. Nằm giữa thanh mã của trang
+ *  Phương pháp Wyckoff (StockHeader). */
+export function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
+  const seg = "flex h-10 min-w-0 items-center justify-center rounded-md px-3 font-mono text-[13px] font-semibold transition-colors sm:h-8 sm:min-w-11";
   return (
-    <nav aria-label="Khung thời gian" className="grid grid-cols-4 gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5 sm:inline-flex">
+    <nav aria-label="Khung thời gian" className="inline-grid grid-cols-4 gap-0.5 rounded-lg border border-line-strong bg-sunken p-0.5 sm:inline-flex">
       {TIMEFRAMES.map((t) =>
         t.supported ? (
           <Link
@@ -99,9 +100,12 @@ function TimeframeNav({ symbol, tf }: { symbol: string; tf: Timeframe }) {
   );
 }
 
-/** `inline`: nằm trong nhóm bên phải của thanh tiêu đề trang cổ phiếu, không tự đẩy sang phải. */
-export function StatusPill({ inline = false }: { inline?: boolean }) {
+/** `inline`: nằm trong nhóm bên phải của thanh tiêu đề trang cổ phiếu, không tự đẩy sang phải.
+ *  `quietOk`: ẩn khi trạng thái là ok (trang Phương pháp Wyckoff đã ghi thời điểm dữ liệu ở StockHeader), chỉ hiện lúc
+ *  đang tải hoặc có lỗi. */
+export function StatusPill({ inline = false, quietOk = false }: { inline?: boolean; quietOk?: boolean }) {
   const { status } = useStatus();
+  if (quietOk && status.kind === "ok") return null;
   const dot = { loading: "bg-event motion-safe:animate-blink", ok: "bg-pos", error: "bg-neg" }[status.kind];
   return (
     <div role="status" className={cx("flex min-h-8 items-center gap-2 self-start rounded-full border border-line-strong px-3 text-[13px] text-muted sm:self-auto", !inline && "sm:ml-auto")}>
@@ -111,61 +115,43 @@ export function StatusPill({ inline = false }: { inline?: boolean }) {
   );
 }
 
-/** Mục con Phân tích cơ bản: ô mã gọn, Theo dõi và pill trạng thái xếp thành một nhóm bên phải hàng tiêu đề trang
- *  (PageTitle), thay cho hàng Header riêng. Đọc mã từ URL. */
-export function FundamentalBar() {
+/** Hai mục con của trang cổ phiếu (Phân tích cơ bản, Phương pháp Wyckoff): ô mã gọn, Mua / Bán, Theo dõi xếp thành
+ *  một nhóm bên phải hàng tiêu đề trang (PageTitle), thay cho hàng Header riêng. Khung thời gian của Phương pháp Wyckoff
+ *  nằm trong thanh mã của trang (StockHeader). Đọc mã từ URL. */
+export function StockBar() {
   const params = useParams<{ symbol?: string }>();
   const search = useSearchParams();
-  const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
-  if (!symbol) return null;
+  const pathname = usePathname();
+  if (params.symbol === undefined) return null;
+  const symbol = normalizeSymbol(params.symbol);
+  const fundamental = isFundamentalPage(pathname);
   return (
     <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:gap-3">
-      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental compact />
+      {!fundamental && <StatusPill inline quietOk />}
+      <TickerForm current={symbol} tf={parseTimeframe(search.get("tf") ?? undefined)} fundamental={fundamental} compact />
+      {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
+          nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
       <TradeButtons symbol={symbol} />
-      <WatchToggle key={symbol} symbol={symbol} dense />
+      {symbol && <WatchToggle key={symbol} symbol={symbol} dense />}
     </div>
   );
 }
 
-/** Thanh trên nội dung: ô mã, khung thời gian, nút Mua, Bán (#72) và Theo dõi (chỉ ở trang cổ phiếu), trạng thái. Đọc mã / khung từ URL. */
+/** Thanh trên nội dung ở các trang còn lại: chỉ pill trạng thái. Trang cổ phiếu dùng StockBar trên hàng tiêu đề. */
 export function Header() {
   const params = useParams<{ symbol?: string }>();
-  const search = useSearchParams();
   const pathname = usePathname();
   // Trang danh mục và trang lọc tự có hàng tiêu đề, gồm pill trạng thái; trang đăng nhập không có thanh này
   // Trang khóa học không dùng ô mã: tiêu đề và đường dẫn vị trí nằm trong trang
   // Trang Hôm nay: pill trạng thái nằm ở hàng chào của trang (TodayView)
   // Trang Thị trường: pill trạng thái nằm cùng hàng với thanh tab (MarketTabs)
   if (pathname === TODAY_HREF || pathname.startsWith(MARKET_HREF) || pathname.startsWith(PORTFOLIO_HREF) || pathname.startsWith(PAPER_HREF) || pathname === SCREENER_HREF || isBarePage(pathname) || pathname.startsWith(BILLING_HREF) || pathname.startsWith(COURSE_HREF) || pathname === ADMIN_HREF || pathname.startsWith(ACCOUNT_HREF) || isGamePage(pathname) || pathname.startsWith(JOURNEY_HREF) || pathname === GEM_SHOP_HREF || pathname === NOTIFICATIONS_HREF) return null;
-  // Mục con Phân tích cơ bản: ô mã nằm trên hàng tiêu đề trang (FundamentalBar trong PageTitle), không có hàng Header
-  if (isFundamentalPage(pathname)) return null;
-  const symbol = params.symbol ? normalizeSymbol(params.symbol) : "";
-  const tf = parseTimeframe(search.get("tf") ?? undefined);
-  const fundamental = false;
-  // Trang cổ phiếu: một thanh ngang, trái là ô mã, Mua / Bán, Theo dõi; phải là khung thời gian và trạng thái dữ liệu.
-  // Giá, biến động nằm ở khối tổng quan của trang (StockOverview)
-  const header = symbol ? (
-    <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-5">
-      <div className="flex min-w-0 flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-x-4">
-        <TickerForm current={symbol} tf={tf} fundamental={fundamental} />
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Mua, Bán qua DNSE (#72): chỉ admin đã bật đặt lệnh. Không gắn key={symbol}: như ô mã, bản production giữ lại
-              nút cũ khi đổi mã trong transition nên header hiện hai cặp Mua, Bán */}
-          <TradeButtons symbol={symbol} />
-          <WatchToggle key={symbol} symbol={symbol} /> {/* ☆ Theo dõi (#43) */}
-        </div>
-      </div>
-      <div className="flex flex-col items-stretch gap-3 sm:ml-auto sm:flex-row sm:items-center">
-        {!fundamental && <TimeframeNav symbol={symbol} tf={tf} />}
-        <StatusPill inline />
-      </div>
-    </header>
-  ) : (
+  // Trang cổ phiếu có mã (cả Phân tích cơ bản, Phương pháp Wyckoff và trang lỗi của chúng): ô mã nằm trên hàng tiêu đề
+  // trang (StockBar trong PageTitle), khung thời gian trong StockHeader; không có hàng Header
+  if (params.symbol !== undefined) return null;
+  return (
     <header className="flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-      {/* Ô mã chỉ ở trang cổ phiếu (/co-phieu/[symbol], kể cả trang lỗi của nó); trang khác chỉ có pill trạng thái */}
-      {params.symbol !== undefined && <TickerForm current={symbol} tf={tf} fundamental={fundamental} />}
       <StatusPill />
     </header>
   );
-  return header;
 }

@@ -13,6 +13,8 @@ from wyckoff.phases_distribution import DistStructure
 from wyckoff.pipeline import AnalysisResult
 from wyckoff.pnf import cause_effect_target, cause_effect_target_down
 from wyckoff.revision import CONFIRMED, DEVELOPING, PHASE_POTENTIAL, POTENTIAL, REJECTED, structure_title
+from wyckoff.web.diagnosis import build_diagnosis
+from wyckoff.web.vsa import volume_notes
 from wyckoff.web.scenarios import build_scenarios
 
 # API trả toàn bộ lịch sử đã phân tích; đây chỉ là khung nhìn mặc định khi mở biểu đồ
@@ -392,7 +394,7 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
     dist_phase = (stage["distribution_phase"] or {}).get("phase")
     stage["note"] = H8_NOTE if stage["view"] == "range" and "C" in (cp["phase"], dist_phase) else None
     market = payload.get("market")
-    return {
+    view = {
         "symbol": symbol,
         "timeframe": tf,
         "as_of": payload["as_of"],
@@ -425,3 +427,9 @@ def build_view(result: AnalysisResult, payload: dict[str, Any], symbol: str, tf:
         },
         "last": payload["recent_bars"],
     }
+    # Cột Chẩn đoán (3 quy luật, Composite Man): lớp chỉ ghi nhận, dựng từ chính view này
+    view["diagnosis"] = build_diagnosis(view)
+    # Nhãn khối lượng VSA trên pane khối lượng (Hấp thụ cung, Cạn cung...): lớp chỉ ghi nhận, không look-ahead
+    event_bars = {c["i"]: c["kind"] for c in chart_events if c["kind"] in ("SC", "BC") and c["status"] != "rejected"}
+    view["volume_notes"] = volume_notes(df, event_bars)
+    return view
