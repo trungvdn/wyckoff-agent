@@ -1,31 +1,33 @@
 import { Skeleton } from "@/components/ui/Skeleton";
+import { WORKSPACE_FONT_CLASS } from "@/lib/workspaceFont";
 
-/** Khung giữ chỗ cùng bố cục với Dashboard (tổng quan, biểu đồ + cột Snapshot, thanh tab), hiện ngay khi điều hướng
- *  (app/co-phieu/[symbol]/loading.tsx). */
+/** Khung giữ chỗ cùng bố cục với Dashboard (Wyckoff Workspace: thanh điều khiển; Watchlist | biểu đồ | Chẩn đoán; thanh
+ *  tab), hiện ngay khi điều hướng (app/co-phieu/[symbol]/loading.tsx). Thứ tự cột theo màn hình như `TripleWorkspace`. */
 export function DashboardSkeleton() {
   return (
-    <main aria-busy="true" className="wy-terminal flex flex-col gap-4 pb-16 sm:gap-5">
-      <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface px-4 py-3.5 sm:px-5">
-        <Skeleton className="h-[52px] w-96 max-w-full" />
-        <div className="grid grid-cols-1 gap-4 wide:grid-cols-[minmax(0,1fr)_minmax(340px,400px)]">
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-            {Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-[72px]" />)}
-          </div>
-          <Skeleton className="h-40" />
-        </div>
+    <main aria-busy="true" className={`wy-terminal ${WORKSPACE_FONT_CLASS} flex flex-col gap-3 pb-16`}>
+      <section className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-line bg-surface px-4 py-2.5 sm:px-5">
+        <Skeleton className="h-[54px] w-96 max-w-full" />
+        <Skeleton className="h-8 w-96 max-w-full" />
       </section>
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 wide:grid-cols-[minmax(0,1fr)_360px]">
-        <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
-          <Skeleton className="h-8 w-2/3" />
-          <Skeleton className="h-[400px] sm:h-[480px] wide:h-[560px]" />
+      <div className="grid grid-cols-1 gap-3 wide:grid-cols-[minmax(0,1fr)_360px] min-[1360px]:grid-cols-[clamp(264px,17vw,320px)_minmax(0,1fr)_360px]">
+        <section className="order-3 flex flex-col gap-3 rounded-xl border border-line bg-surface p-3.5 wide:col-span-2 min-[1360px]:order-none min-[1360px]:col-span-1">
+          <Skeleton className="h-5 w-2/3" />
+          <Skeleton className="h-7" />
+          {Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-12" />)}
         </section>
-        <section className="flex flex-col gap-4 rounded-xl border border-line bg-surface p-4">
-          <Skeleton className="h-8 w-3/5" />
-          <Skeleton />
-          <Skeleton />
-          <Skeleton className="h-24" />
-          <Skeleton className="h-32" />
-        </section>
+        <div className="flex min-w-0 flex-col gap-3">
+          <section className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4 sm:p-5">
+            <Skeleton className="h-8 w-2/3" />
+            <Skeleton className="h-[440px] sm:max-wide:h-[520px] wide:h-[clamp(300px,calc(100dvh_-_480px),620px)]" />
+          </section>
+          <Skeleton className="h-12" />
+        </div>
+        <div className="flex flex-col gap-3">
+          <Skeleton className="h-56 rounded-xl" />
+          <Skeleton className="h-48 rounded-xl" />
+          <Skeleton className="h-44 rounded-xl" />
+        </div>
       </div>
       <Skeleton className="h-11" />
       <Skeleton className="h-64" />

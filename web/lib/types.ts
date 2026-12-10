@@ -359,6 +359,27 @@ export interface Analysis {
   target: Target | null;
   target_down: Target | null;
   market: { benchmark: string; trend: string; rs_change_60d_pct: number | null } | null;
+  diagnosis: Diagnosis;
+  volume_notes: VolumeNote[]; // nhãn khối lượng VSA trên pane khối lượng (wyckoff/web/vsa.py)
+}
+
+// Cột Chẩn đoán (wyckoff/web/diagnosis.py, Wyckoff Workspace 10/12/2026): lớp chỉ ghi nhận, mẫu câu tất định.
+// tone: ok nghiêng về phía cầu, bad nghiêng về phía cung, warn trung tính hoặc chưa rõ.
+export type LawTone = "ok" | "warn" | "bad";
+
+export interface WyckoffLaw {
+  key: "supply_demand" | "cause_effect" | "effort_result";
+  name: string;
+  tone: LawTone;
+  verdict: string;
+  detail: string;
+}
+
+export interface Diagnosis {
+  side: "accumulation" | "distribution" | null;
+  phase: string | null; // A–E của phía đang theo dõi; xu hướng là E
+  composite_man: string;
+  laws: WyckoffLaw[];
 }
 
 // Kịch bản theo trạng thái engine (wyckoff/web/scenarios.py, #51): chỉ mô tả bằng lời, không có con số
@@ -3423,4 +3444,16 @@ export interface CertVerify {
   stats: CertStat[];
   /** họ tên, chỉ khi người nhận tự bật hiện ở trang xác minh */
   holder: string | null;
+}
+
+/** Nhãn khối lượng VSA của một nến (Hấp thụ cung, Cạn cung...), do engine tính, không look-ahead. */
+export type VolumeNoteKind = "selling_climax" | "buying_climax" | "absorption" | "selling_pressure" | "spike" | "no_supply" | "no_demand";
+export interface VolumeNote {
+  i: number;
+  t: string;
+  kind: VolumeNoteKind;
+  label: string;
+  tone: "pos" | "neg" | "event";
+  strong: boolean; // nhãn khối lượng lớn; xem nhiều nến thì chỉ hiện nhãn mạnh
+  text: string;
 }

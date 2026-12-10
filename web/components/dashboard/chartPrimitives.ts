@@ -226,17 +226,16 @@ export interface EventLabelSpec {
   color: string;      // màu theo nhóm sự kiện, cùng màu badge ở danh sách (cao trào, phản ứng, cầu, cung, Test)
 }
 
-const OLD_EVENT_ALPHA = 0.5;
 const REJECTED_EVENT_ALPHA = 0.3;
 const TEXT_H = 15;
 const MAX_TIERS = 3;   // nhãn phải xếp quá 3 tầng thì chỉ còn tam giác, chi tiết xem ở tooltip
 
 /** Nhãn sự kiện Wyckoff: tam giác chỉ vào nến + tên trên nền mờ để đọc được trên nến. Nhãn gần nhau được xếp tầng,
  *  không đè nhau và không bị cắt ở mép; quá `MAX_TIERS` tầng thì chỉ còn tam giác.
- *  Sự kiện chính (cấu trúc hiện tại, đã xác nhận): tam giác lớn, chữ đậm. Sự kiện phụ (tiềm năng, cấu trúc cũ): tam giác
- *  nhỏ, chữ nhỏ; nhìn rộng hơn `denseBars` nến thì sự kiện của cấu trúc cũ chỉ còn tam giác.
- *  Đã xác nhận: tam giác đặc, đậm. Đang hình thành: tam giác đặc nhạt. Phát hiện (tiềm năng): tam giác viền nét đứt,
- *  mờ, tên có "?". Bị bác bỏ / vô hiệu: rất mờ, gạch ngang tên. */
+ *  Mọi sự kiện còn hiệu lực (kể cả tiềm năng, cấu trúc cũ) vẽ rõ như nhau: tam giác lớn, chữ đậm, không làm mờ (người dùng
+ *  chốt 10/12/2026); sự kiện chính (cấu trúc hiện tại, đã xác nhận) chỉ được ưu tiên chỗ đặt nhãn. Nhìn rộng hơn
+ *  `denseBars` nến thì sự kiện của cấu trúc cũ chỉ còn tam giác. Phát hiện (tiềm năng): tam giác viền nét đứt, tên có
+ *  "?". Bị bác bỏ / vô hiệu: mờ, gạch ngang tên. */
 export class EventLabels implements ISeriesPrimitive<Time> {
   private host: SeriesAttachedParameter<Time> | null = null;
   private readonly views: IPrimitivePaneView[];
@@ -262,17 +261,16 @@ export class EventLabels implements ISeriesPrimitive<Time> {
             const x = time.logicalToCoordinate(e.i as Logical);
             const y = host.series.priceToCoordinate(e.above ? e.high : e.low);
             if (x === null || y === null) continue;
-            const big = major(e);
+            const big = e.status !== "rejected";
             const half = big ? 5 : 3.5;
             const tall = big ? 8 : 6;
             const dir = e.above ? -1 : 1;
             const tip = y + dir * 4;
-            const base = e.current ? 1 : OLD_EVENT_ALPHA;
-            const alpha = e.status === "rejected" ? REJECTED_EVENT_ALPHA : e.status === "potential" ? base * 0.6 : e.status === "developing" ? base * 0.8 : base;
+            const alpha = e.status === "rejected" ? REJECTED_EVENT_ALPHA : 1;
             context.globalAlpha = alpha;
             context.fillStyle = e.color;
             context.strokeStyle = e.color;
-            context.lineWidth = 1;
+            context.lineWidth = e.status === "potential" ? 1.5 : 1;
             context.beginPath();
             context.moveTo(x, tip);
             context.lineTo(x + half, tip + dir * tall);
@@ -283,9 +281,7 @@ export class EventLabels implements ISeriesPrimitive<Time> {
               context.stroke();
               context.setLineDash([]);
             } else {
-              if (e.status === "developing") context.globalAlpha = alpha * 0.6;
               context.fill();
-              context.globalAlpha = alpha;
             }
             if (!e.current && dense) continue;
 
