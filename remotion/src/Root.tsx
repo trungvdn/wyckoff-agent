@@ -16,6 +16,8 @@ import {
   paperTradingTutorialDefaultProps,
 } from "./compositions/PaperTradingTutorial";
 import { NhapMon11, nhapMon11DefaultProps } from "./compositions/NhapMon11";
+import { NguoiMoiPreview, NguoiMoiPreviewProps, NguoiMoiVideo, NguoiMoiVideoProps, calculateNguoiMoiMetadata } from "./compositions/mxh/NguoiMoi";
+import { PAPER } from "./paper/look";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
 import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuong2";
 import { Bai31, Bai32, Bai33, Bai34 } from "./compositions/nhap-mon/Chuong3";
@@ -153,6 +155,29 @@ export const RemotionRoot: React.FC = () => (
         calculateMetadata={calculateLessonMetadata}
       />
     ))}
+  </Folder>
+  <Folder name="Mang-xa-hoi">
+    {/* Phong cách Sổ tay giấy (src/paper/): ảnh mẫu từng cảnh của video "Nhà đầu tư mới" */}
+    <Composition
+      id="MXH-NguoiMoi-Mau"
+      component={NguoiMoiPreview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={600}
+      defaultProps={{ scene: "hook" } as NguoiMoiPreviewProps}
+    />
+    {/* Video đầy đủ "Nhà đầu tư mới": giọng Aoede, độ dài theo giọng đọc (scripts/mxh/nguoi-moi/) */}
+    <Composition
+      id="MXH-NguoiMoi"
+      component={NguoiMoiVideo}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={90 * PAPER.fps}
+      defaultProps={{ scenes: null } as NguoiMoiVideoProps}
+      calculateMetadata={calculateNguoiMoiMetadata}
+    />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">
     {/* Khổ dọc 9:16 cho mạng xã hội: cùng audio, kịch bản và cảnh với bản ngang, chỉ đổi bố cục */}

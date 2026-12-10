@@ -11,3 +11,8 @@ public/co-ban/**/*.mp3
 public/co-ban/**/*.wav
 public/wyckoff/**/*.mp3
 public/wyckoff/**/*.wav
+public/mxh/**/*.mp3
+public/mxh/**/*.wav
+# Bản giọng đọc cũ để so sánh, chỉ trên máy
+public/mxh/nguoi-moi/zephyr/
+public/mxh/nguoi-moi/aoede-v1/
