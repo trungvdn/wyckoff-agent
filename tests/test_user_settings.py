@@ -1,11 +1,13 @@
 """Cài đặt cá nhân (#73): giao diện lưu theo tài khoản, chép vào cookie lúc lưu và lúc đăng nhập, tách người dùng."""
 from __future__ import annotations
 
+import base64
+
 import pytest
 
 from tests.test_accounts import PW, make, new_user
 from tests.test_auth import login
-from wyckoff.user_settings import THEME_COOKIE, SettingsStore
+from wyckoff.user_settings import AVATAR_MAX_BYTES, THEME_COOKIE, Profile, SettingsStore
 
 
 def test_store_mac_dinh_luu_va_tach_nguoi_dung(db):
@@ -108,3 +110,64 @@ def test_dang_ky_nhan_thong_bao_khoa_sap_ra_mat(tmp_path, db_url):
     assert c.get("/api/account/settings").json()["theme"] == "dark"      # không đổi cài đặt khác
     new_user(c, mailer, "minh@vidu.vn")                                  # người khác không thấy
     assert c.get(url).json() == {"courses": []}
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
+
+
+def test_ho_so_ten_va_anh_dai_dien(db):
+    s = SettingsStore(db, "a")
+    assert s.profile() == Profile()
+    assert s.set_display_name("  Trung \t Võ\n ").display_name == "Trung Võ"
+    assert s.set_display_name("").display_name is None             # rỗng: về tên đăng nhập
+    with pytest.raises(ValueError):
+        s.set_display_name("x" * 41)
+    s.set_display_name("Lan")
+    s.set_theme("light")                                            # đổi giao diện không xóa hồ sơ
+    assert s.profile().display_name == "Lan" and s.get().theme == "light"
+
+    p = s.set_avatar_preset("hat-mam")
+    assert p.avatar == "preset:hat-mam" and p.display_name == "Lan"
+    with pytest.raises(ValueError):
+        s.set_avatar_preset("khong-co")
+    assert s.avatar_image() is None
+
+    p = s.set_avatar_image(JPEG)
+    assert p.avatar == "image" and s.avatar_image() == ("image/jpeg", JPEG)
+    with pytest.raises(ValueError):
+        s.set_avatar_image(b"<svg/>")                               # chỉ PNG, JPEG, WebP theo chữ ký file
+    with pytest.raises(ValueError):
+        s.set_avatar_image(PNG + b"\x00" * AVATAR_MAX_BYTES)
+    assert s.set_avatar_preset(None).avatar is None and s.avatar_image() is None
+    assert s.for_user("b").profile() == Profile()
+
+
+def test_api_ho_so_va_phien(tmp_path, db_url):
+    c, mailer = make(tmp_path, db_url)
+    new_user(c, mailer, "lan@vidu.vn")
+    body = c.get("/api/account/profile").json()
+    assert body["display_name"] is None and body["avatar"] == {"kind": "initials", "preset": None, "url": None}
+    assert "hat-mam" in body["presets"] and body["name_max"] == 40
+
+    assert c.put("/api/account/profile", json={"display_name": "x" * 41}).status_code == 422
+    r = c.put("/api/account/profile", json={"display_name": " Lan  Anh "})
+    assert r.status_code == 200 and r.json()["display_name"] == "Lan Anh"
+    assert c.get("/api/auth/session").json()["profile"]["display_name"] == "Lan Anh"
+
+    assert c.put("/api/account/avatar", json={"preset": "khong-co"}).status_code == 422
+    assert c.put("/api/account/avatar", json={"preset": "la-ban"}).json()["avatar"]["preset"] == "la-ban"
+    assert c.get("/api/account/avatar").status_code == 404
+
+    assert c.put("/api/account/avatar", json={"image": "khong-phai-base64!"}).status_code == 422
+    assert c.put("/api/account/avatar", json={"image": base64.b64encode(b"GIF89a....").decode()}).status_code == 422
+    r = c.put("/api/account/avatar", json={"image": base64.b64encode(PNG).decode()})
+    url = r.json()["avatar"]["url"]
+    assert r.json()["avatar"]["kind"] == "image" and url.startswith("/api/account/avatar?v=")
+    img = c.get(url)
+    assert img.status_code == 200 and img.content == PNG and img.headers["content-type"] == "image/png"
+    assert c.get("/api/auth/session").json()["profile"]["avatar"]["url"] == url
+
+    new_user(c, mailer, "minh@vidu.vn")                      # người khác không thấy ảnh, tên của Lan
+    assert c.get("/api/account/avatar").status_code == 404
+    assert c.get("/api/account/profile").json()["display_name"] is None

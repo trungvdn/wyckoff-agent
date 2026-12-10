@@ -1,17 +1,25 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { AccountView } from "@/components/account/AccountView";
 import { ErrorPanel } from "@/components/dashboard/ErrorPanel";
-import { ApiError, getAccount, getAskQuota, getConsent, getMfa, getSubscription } from "@/lib/api";
+import { ApiError, getAccount, getAskQuota, getProfile, getSubscription } from "@/lib/api";
+import { ACCOUNT_SECURITY_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Tài khoản" };
 
-/** /tai-khoan (#50): thông tin tài khoản, gói và quyền, bảo mật (hai lớp #78), điều khoản đã đồng ý.
- * `?hai-lop=1`: được chuyển tới vì thao tác cần bật xác thực hai lớp. `?google=`: kết quả liên kết Google (#34). */
-export default async function AccountPage({ searchParams }: { searchParams: Promise<{ "hai-lop"?: string | string[]; google?: string | string[] }> }) {
+type Params = { "hai-lop"?: string | string[]; google?: string | string[] };
+
+/** /tai-khoan (#50): Hồ sơ & Tổng quan (tên hiển thị, ảnh đại diện, thông tin tài khoản, hạn mức).
+ *  `?hai-lop=1` (cần bật xác thực hai lớp, #78) và `?google=` (FastAPI trả kết quả liên kết Google, #34) chuyển sang
+ *  trang Bảo mật, nơi có các mục đó. */
+export default async function AccountPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
-  const prompt = params["hai-lop"] === "1";
-  const google = typeof params.google === "string" ? params.google : null;
-  const result = await Promise.all([getAccount(), getSubscription(), getAskQuota(), getConsent(), getMfa()]).catch((err: unknown) => {
+  const forward = new URLSearchParams();
+  if (params["hai-lop"] === "1") forward.set("hai-lop", "1");
+  if (typeof params.google === "string") forward.set("google", params.google);
+  if (forward.size) redirect(`${ACCOUNT_SECURITY_HREF}?${forward.toString()}`);
+
+  const result = await Promise.all([getAccount(), getSubscription(), getAskQuota()]).catch((err: unknown) => {
     if (err instanceof ApiError) return err;
     throw err; // lỗi không lường trước -> error.tsx
   });
@@ -19,6 +27,8 @@ export default async function AccountPage({ searchParams }: { searchParams: Prom
     const title = result.status === 503 ? "Máy chủ phân tích chưa sẵn sàng" : "Không tải được thông tin tài khoản";
     return <ErrorPanel title={title} message={result.message} />;
   }
-  const [account, sub, quota, consent, mfa] = result;
-  return <AccountView account={account} sub={sub} quota={quota} consent={consent} mfa={mfa} mfaPrompt={prompt} googleResult={google} />;
+  const [account, sub, quota] = result;
+  // Hồ sơ hiển thị không đọc được thì vẫn hiện phần còn lại, chỉ ẩn phần sửa tên và ảnh
+  const profile = account.enabled ? await getProfile().catch(() => null) : null;
+  return <AccountView account={account} sub={sub} quota={quota} profile={profile} />;
 }

@@ -125,10 +125,14 @@ export const LOGIN_HREF = "/dang-nhap";
 export const COURSE_HREF = "/khoa-hoc";
 /** Khung hẹp căn giữa của trang Giải đấu: tiêu đề, thông báo và nội dung dùng chung lớp này để thẳng hàng. */
 export const NARROW_FRAME = "mx-auto w-full max-w-[1200px]";
+/** Khung căn giữa của trang Tài khoản (tiêu đề và hai cột menu, nội dung). */
+export const ACCOUNT_FRAME = "mx-auto w-full max-w-5xl";
 /** Danh sách giải (/giai-dau), chi tiết một giải (/giai-dau/<mã>) và các trang Giải nhóm (/giai-dau/nhom..., /giai-dau/vao/<mã>)
  *  dùng khung hẹp; trang nhân vật, thể lệ, lễ trao giải thì không. */
 export function pageFrameClass(pathname: string): string {
   if (isLeaguePage(pathname)) return NARROW_FRAME;
+  // Trang Tài khoản: tiêu đề thẳng mép trái với menu dọc trong khung max-w-5xl của app/tai-khoan/layout.tsx
+  if (pathname === "/tai-khoan" || pathname.startsWith("/tai-khoan/")) return ACCOUNT_FRAME;
   const m = /^\/giai-dau(?:\/([^/]+))?$/.exec(pathname);
   return m && m[1] !== "nhan-vat" && m[1] !== "the-le" ? NARROW_FRAME : "";
 }
@@ -179,8 +183,10 @@ export function chapterQuizKey(chapter: number): string {
 export const BILLING_HREF = "/goi-dang-ky";
 /** Trang Tài khoản (#50): thông tin tài khoản, gói, bảo mật; thông báo ở trang con. */
 export const ACCOUNT_HREF = "/tai-khoan";
-/** Trang Tài khoản, thẻ Bảo mật, kèm lời nhắc bật xác thực hai lớp (#78) */
-export const MFA_HREF = "/tai-khoan?hai-lop=1#bao-mat";
+/** Trang Tài khoản > Bảo mật và phiên đăng nhập: hai lớp (#78), mật khẩu, Google, phiên, điều khoản đã đồng ý. */
+export const ACCOUNT_SECURITY_HREF = "/tai-khoan/bao-mat";
+/** Trang Bảo mật kèm lời nhắc bật xác thực hai lớp (#78) */
+export const MFA_HREF = `${ACCOUNT_SECURITY_HREF}?hai-lop=1`;
 export const ACCOUNT_NOTIFY_HREF = "/tai-khoan/thong-bao";
 export const ACCOUNT_BROKER_HREF = "/tai-khoan/ket-noi";
 export const ACCOUNT_SETTINGS_HREF = "/tai-khoan/cai-dat";   // cài đặt cá nhân (#73)

@@ -76,7 +76,8 @@ from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notif
 from wyckoff.journey import JourneyStore
 from wyckoff.notifications import NotificationStore
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
-from wyckoff.user_settings import THEME_COOKIE, THEME_COOKIE_MAX_AGE, THEMES, SettingsStore
+from wyckoff.user_settings import (AVATAR_MAX_BYTES, AVATAR_PRESETS, DISPLAY_NAME_MAX, THEME_COOKIE, THEME_COOKIE_MAX_AGE,
+                                   THEMES, Profile, SettingsStore)
 from wyckoff.dnse import (HISTORY_DAYS, DnseAuthError, DnseClient, DnseError, Fill, RemoteHolding, parse_accounts,
                           parse_balances, parse_fills, parse_positions, position_price)
 from wyckoff.realtime import RealtimeHub, RealtimeLog, in_session, realtime_bar
@@ -232,6 +233,16 @@ MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", 
 
 class SettingsBody(BaseModel):
     theme: Literal["dark", "light", "system"]   # THEMES; Tối, Sáng, Theo hệ thống (#73)
+
+
+class DisplayNameBody(BaseModel):
+    display_name: str | None = Field(default=None, max_length=200)   # gọn lại và kiểm 40 ký tự ở SettingsStore
+
+
+class AvatarBody(BaseModel):
+    # Một trong hai: `preset` (mã trong bộ có sẵn, null là chữ cái đầu) hoặc `image` (base64 của ảnh đã thu nhỏ)
+    preset: str | None = Field(default=None, max_length=40)
+    image: str | None = Field(default=None, max_length=140_000)
 
 
 class CourseWaitlistBody(BaseModel):
@@ -934,7 +945,19 @@ def create_app(settings: Settings | None = None,
                 "google": auth.enabled and app.state.google is not None,
                 "has_password": bool(account and has_password(account)),
                 # Giao diện chuyển về trang Tài khoản để bật hai lớp (#78); API vẫn tự chặn bằng 403
-                "mfa_setup_required": bool(account and settings.mfa_enforce and not account.mfa and is_admin(account.login))}
+                "mfa_setup_required": bool(account and settings.mfa_enforce and not account.mfa and is_admin(account.login)),
+                # Tên hiển thị và ảnh đại diện cho thanh trên cùng; chơi thử không có hồ sơ
+                "profile": profile_view(user_settings.for_user(account.login).profile()) if account
+                else profile_view(user_settings.profile()) if not auth.enabled else None}
+
+    def profile_view(p: Profile) -> dict[str, Any]:
+        """Hồ sơ hiển thị cho giao diện; ảnh tải lên đọc qua /api/account/avatar, `v` đổi khi đổi ảnh."""
+        preset = p.avatar[7:] if p.avatar and p.avatar.startswith("preset:") else None
+        kind = "image" if p.avatar == "image" else "preset" if preset else "initials"
+        version = urllib.parse.quote(p.updated or "")
+        return {"display_name": p.display_name,
+                "avatar": {"kind": kind, "preset": preset,
+                           "url": f"/api/account/avatar?v={version}" if kind == "image" else None}}
 
     def set_theme_cookie(response: Response, theme: str) -> None:
         # Giao diện web đọc cookie này ở server để đặt <html data-theme> trước khi vẽ (#73); chỉ có tên giao diện
@@ -1636,6 +1659,49 @@ def create_app(settings: Settings | None = None,
         saved = my_settings().set_theme(body.theme)
         set_theme_cookie(response, saved.theme)
         return {"theme": saved.theme, "themes": list(THEMES)}
+
+    # Hồ sơ hiển thị (trang /tai-khoan): tên hiển thị và ảnh đại diện, lưu cùng cài đặt cá nhân
+    def profile_response(p: Profile) -> dict[str, Any]:
+        return {**profile_view(p), "presets": list(AVATAR_PRESETS), "name_max": DISPLAY_NAME_MAX}
+
+    @app.get("/api/account/profile")
+    def account_profile() -> dict[str, Any]:
+        return profile_response(my_settings().profile())
+
+    @app.put("/api/account/profile")
+    def account_profile_update(body: DisplayNameBody) -> dict[str, Any]:
+        try:
+            return profile_response(my_settings().set_display_name(body.display_name))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.put("/api/account/avatar")
+    def account_avatar_update(body: AvatarBody) -> dict[str, Any]:
+        """Chọn ảnh trong bộ có sẵn (`preset`, null là chữ cái đầu) hoặc tải ảnh đã thu nhỏ ở trình duyệt (`image`)."""
+        store = my_settings()
+        throttle(f"avatar:{store.user}", 30, 3600, "Đổi ảnh đại diện quá nhiều lần.")
+        try:
+            if body.image is not None:
+                try:
+                    data = base64.b64decode(body.image, validate=True)
+                except ValueError:
+                    raise ValueError("Ảnh không đọc được.") from None
+                if len(data) > AVATAR_MAX_BYTES:
+                    raise ValueError("Ảnh quá lớn, tối đa 96 KB sau khi thu nhỏ.")
+                return profile_response(store.set_avatar_image(data))
+            return profile_response(store.set_avatar_preset(body.preset))
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from None
+
+    @app.get("/api/account/avatar")
+    def account_avatar() -> Response:
+        """Ảnh tải lên của chính tài khoản; giao diện thêm `?v=` nên lưu đệm lâu được."""
+        found = my_settings().avatar_image()
+        if found is None:
+            raise HTTPException(404, "Chưa có ảnh đại diện tải lên.")
+        mime, data = found
+        return Response(data, media_type=mime, headers={"Cache-Control": "private, max-age=31536000, immutable",
+                                                         "X-Content-Type-Options": "nosniff"})
 
     # Nhận thông báo khi mở lớp (khóa sắp ra mắt ở /khoa-hoc): chỉ ghi lựa chọn của tài khoản, chưa gửi tin nào
     @app.get("/api/account/course-waitlist")

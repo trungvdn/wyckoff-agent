@@ -34,6 +34,8 @@ export interface SessionInfo {
   mfa?: boolean;
   /** Admin chưa bật hai lớp khi máy chủ bắt buộc: chỉ dùng được trang Tài khoản (#78) */
   mfa_setup_required?: boolean;
+  /** Tên hiển thị và ảnh đại diện cho thanh trên cùng; null khi chơi thử hoặc chưa đăng nhập */
+  profile?: UserProfile | null;
   /** POST /api/auth/login: đúng mật khẩu, chờ mã hai lớp */
   mfa_required?: boolean;
   /** POST /api/auth/reset: đã đặt mật khẩu, đăng nhập lại kèm mã hai lớp */
@@ -89,6 +91,18 @@ export interface MfaCodes extends MfaStatus {
 
 /** /api/account: trang Tài khoản (#50). Chỉ thông tin của chính người đang đăng nhập. */
 /** GET/PUT /api/account/settings (#73). */
+/** Hồ sơ hiển thị (trang /tai-khoan). `avatar.kind`: chữ cái đầu, ảnh trong bộ có sẵn (`preset`) hoặc ảnh tải lên (`url`). */
+export interface UserProfile {
+  display_name: string | null;
+  avatar: { kind: "initials" | "preset" | "image"; preset: string | null; url: string | null };
+}
+
+/** GET/PUT /api/account/profile, PUT /api/account/avatar */
+export interface ProfileResponse extends UserProfile {
+  presets: string[];
+  name_max: number;
+}
+
 export interface UserSettings {
   theme: "dark" | "light" | "system";
   themes: ("dark" | "light" | "system")[];

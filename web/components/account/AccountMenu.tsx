@@ -5,11 +5,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { ProfileAvatar } from "@/components/account/ProfileAvatar";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { cx } from "@/components/ui/Card";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { ACCOUNT_HREF, ACCOUNT_NOTIFY_HREF, ACCOUNT_SETTINGS_HREF, ADMIN_HREF, BILLING_HREF } from "@/lib/market";
-import type { Subscription } from "@/lib/types";
+import type { Subscription, UserProfile } from "@/lib/types";
 
 const ICON = { width: 18, height: 18, viewBox: "0 0 24 24", fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round", "aria-hidden": true } as const;
 
@@ -19,12 +20,8 @@ export interface AccountMenuProps {
   isAdmin: boolean;
   canLogout: boolean;
   sub: Subscription | null;
-}
-
-/** Hai chữ cái đầu của phần trước @: "trung.vd@..." -> "TR". */
-function initials(login: string | null): string {
-  const letters = (login ?? "").split("@")[0].replace(/[^\p{L}\p{N}]/gu, "");
-  return letters.slice(0, 2).toUpperCase() || "?";
+  /** Tên hiển thị và ảnh đại diện (trang Tài khoản); null thì chữ viết tắt của tên đăng nhập */
+  profile?: UserProfile | null;
 }
 
 /** Một dòng về gói: tên gói và số ngày còn lại; `warn` khi sắp hết hoặc đã hết hạn. */
@@ -53,7 +50,7 @@ function MenuLink({ href, icon, active, note, children }: { href: string; icon: 
   );
 }
 
-export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }: AccountMenuProps & { compact?: boolean }) {
+export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, compact = false }: AccountMenuProps & { compact?: boolean }) {
   const pathname = usePathname();
   // Menu gắn với trang lúc mở: đổi trang (bấm một mục) thì tự đóng, không cần effect
   const [openOn, setOpenOn] = useState<string | null>(null);
@@ -64,7 +61,7 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
   const panelId = useId();
   const salesOpen = isAdmin || sub?.sales_open === true;   // chưa mở bán thì ẩn gói, hạn dùng, hóa đơn
   const plan = salesOpen ? planLine(sub, isAdmin) : isAdmin ? { text: "Quản trị viên", warn: false } : null;
-  const name = login ?? "Máy này";
+  const name = profile?.display_name ?? login ?? "Máy này";
   const here = pathname.startsWith(ACCOUNT_HREF) || pathname.startsWith(BILLING_HREF) || pathname === ADMIN_HREF;
 
   // Esc đóng và trả focus về nút; bấm ra ngoài thì đóng
@@ -88,11 +85,13 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
   }, [open]);
 
   const avatar = (size: string) => (
+    login ? <ProfileAvatar profile={profile} login={login} className={cx("font-semibold", size)} /> : (
     <span aria-hidden="true" className={cx("grid flex-none place-items-center rounded-full bg-pos-soft font-semibold text-pos-hover", size)}>
-      {login ? initials(login) : (
+      {(
         <svg {...ICON} width={16} height={16}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
       )}
     </span>
+    )
   );
 
   return (
@@ -111,11 +110,11 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
             open || here ? "border-avatar-rim-hi bg-avatar-bg-hi text-avatar-fg" : "border-avatar-rim bg-avatar-bg text-avatar-fg hover:border-avatar-rim-hi hover:bg-avatar-bg-hi",
           )}
         >
-          <span aria-hidden="true">
-            {login ? initials(login) : (
+          {login ? <ProfileAvatar profile={profile} login={login} className="size-full" /> : (
+            <span aria-hidden="true">
               <svg {...ICON} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
-            )}
-          </span>
+            </span>
+          )}
           {plan?.warn && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-nav-teal bg-event" />}
         </button>
       ) : (
@@ -167,9 +166,10 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, compact = false }:
             <span aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong xl:hidden" />
             <div className="mb-1 flex flex-col gap-1 border-b border-line px-2.5 pt-1.5 pb-3">
               <span className="truncate font-semibold">{name}</span>
-              <span className="text-xs text-muted">
-                {!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : isAdmin ? "Quản trị viên" : "Người dùng"}
-              </span>
+              {/* Người dùng thường không có dòng vai trò (10/12/2026); admin và máy chưa bật đăng nhập vẫn có */}
+              {(!login || isAdmin) && (
+                <span className="text-xs text-muted">{!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : "Quản trị viên"}</span>
+              )}
               {salesOpen && sub && sub.status !== "none" && (
                 <span className={cx("mt-1.5 self-start rounded-md px-2 py-0.5 text-xs font-semibold", plan?.warn ? "bg-event-soft text-event" : "bg-pos-soft text-pos-hover")}>
                   {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>

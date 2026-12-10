@@ -1,10 +1,14 @@
 "use client";
 
-// Trang Tài khoản > Tổng quan (#50): mọi số liệu do API trả (/api/account, /api/subscription, /api/usage, /api/legal/consent).
+// Trang Tài khoản (#50): Hồ sơ & Tổng quan (`AccountView`: hồ sơ, thông tin, hạn mức) và Bảo mật & Phiên đăng nhập
+// (`SecurityView`: hai lớp, mật khẩu, Google, phiên, điều khoản). Mọi số liệu do API trả (/api/account, /api/subscription,
+// /api/usage, /api/account/profile, /api/legal/consent).
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { MfaPanel } from "@/components/account/MfaPanel";
+import { ProfileEditor } from "@/components/account/ProfileEditor";
+import { ACTION_BUTTON, SettingRow } from "@/components/account/SettingRow";
 import { googleMessage } from "@/components/auth/AuthShell";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { FEATURE_LABEL } from "@/components/billing/BillingView";
@@ -12,33 +16,54 @@ import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { ApiError, changePassword, forgotPassword, googleStartHref, logoutOtherSessions, unlinkGoogle } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
-import { ACCOUNT_HREF, BILLING_HREF, LEGAL_PAGES, PORTFOLIO_HREF, WATCHLIST_HREF } from "@/lib/market";
-import type { AccountInfo, AskQuota, ConsentStatus, MfaStatus, PlanFeature, SubscriptionWithAccess } from "@/lib/types";
+import { ACCOUNT_SECURITY_HREF, BILLING_HREF, LEGAL_PAGES, PORTFOLIO_HREF, WATCHLIST_HREF } from "@/lib/market";
+import type { AccountInfo, AskQuota, ConsentStatus, MfaStatus, PlanFeature, ProfileResponse, SubscriptionWithAccess } from "@/lib/types";
 
 const INPUT = "h-11 w-full rounded-lg border border-line-strong bg-sunken px-3 text-sm text-fg outline-none focus:border-pos";
 
-function Row({ label, children }: { label: string; children: ReactNode }) {
+/** Ô thông tin trong lưới 2 cột đều nhau của thẻ Thông tin tài khoản. */
+function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-1">
+    <div className="flex min-w-0 flex-col gap-1 rounded-[10px] border border-line bg-sunken px-3 py-2.5">
       <dt className="text-xs text-muted">{label}</dt>
-      <dd className="m-0 min-w-0 break-words">{children}</dd>
+      <dd className="m-0 flex min-h-6 min-w-0 flex-wrap items-center gap-x-2 gap-y-1 break-words text-fg">{children}</dd>
     </div>
   );
 }
 
-function Tile({ label, value, children }: { label: string; value: ReactNode; children?: ReactNode }) {
+/** Thanh tiến độ hạn mức: xanh ngọc, từ 80% chuyển màu cảnh báo; `max` null (không giới hạn) thì rãnh trống. */
+function Meter({ used, max, label }: { used: number; max: number | null; label: string }) {
+  const pct = max ? Math.min(100, Math.round((used / max) * 100)) : 0;
   return (
-    <div className="flex min-w-0 flex-col gap-1 rounded-[10px] border border-line bg-sunken p-3">
-      <span className="text-xs text-muted">{label}</span>
-      <b className="font-semibold">{value}</b>
-      {children}
+    <span
+      role="meter"
+      aria-label={label}
+      aria-valuemin={0}
+      aria-valuemax={max ?? undefined}
+      aria-valuenow={used}
+      aria-valuetext={max == null ? `${fmtInt(used)}, không giới hạn` : `${fmtInt(used)} trên ${fmtInt(max)}`}
+      className="block h-2 overflow-hidden rounded-full bg-line"
+    >
+      <span className={cx("block h-2 rounded-full transition-[width] duration-300", pct >= 80 ? "bg-notice-warn" : "bg-pos")} style={{ width: `${pct}%` }} />
+    </span>
+  );
+}
+
+/** Ô hạn mức: tiêu đề, số chính, thanh tiến độ, chú thích; hai ô cùng chiều cao. */
+function QuotaTile({ title, value, children, foot }: { title: string; value: ReactNode; children: ReactNode; foot: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-[10px] border border-line bg-sunken p-4">
+      <span className="text-xs font-medium text-muted">{title}</span>
+      <b className="font-mono text-lg font-semibold text-fg tabular-nums">{value}</b>
+      <div className="flex flex-col gap-2">{children}</div>
+      <span className="mt-auto text-xs text-muted">{foot}</span>
     </div>
   );
 }
 
 const ofLimit = (n: number, max: number | null) => (max == null ? fmtInt(n) : `${fmtInt(n)} / ${fmtInt(max)}`);
 
-function InfoCard({ account }: { account: AccountInfo }) {
+function InfoCard({ account, profile }: { account: AccountInfo; profile: ProfileResponse | null }) {
   if (!account.enabled) {
     return (
       <Card labelledBy="tk-thong-tin">
@@ -47,19 +72,19 @@ function InfoCard({ account }: { account: AccountInfo }) {
       </Card>
     );
   }
+  const methods = [account.has_password && "Email và mật khẩu", account.google?.linked && "Google"].filter(Boolean).join(", ");
   return (
-    <Card labelledBy="tk-thong-tin">
+    <Card labelledBy="tk-thong-tin" className="gap-4">
       <h2 id="tk-thong-tin" className="m-0 text-base font-semibold">Thông tin tài khoản</h2>
-      <dl className="m-0 grid gap-x-6 gap-y-3.5 text-sm sm:grid-cols-2">
-        <Row label={account.email ? "Email đăng nhập" : "Tên đăng nhập"}>
-          {account.email ?? account.login}
-          {account.verified_at && <span className="ml-2 rounded-md bg-pos-soft px-1.5 py-0.5 text-2xs font-semibold text-pos-hover">Đã xác minh</span>}
-        </Row>
-        <Row label="Vai trò">{account.role === "admin" ? "Quản trị viên" : "Người dùng"}</Row>
-        <Row label="Ngày tạo"><span className="font-mono">{fmtDate(account.created)}</span></Row>
-        <Row label="Đăng nhập bằng">
-          {[account.has_password && "Email và mật khẩu", account.google?.linked && "Google"].filter(Boolean).join(", ") || "—"}
-        </Row>
+      {profile && <ProfileEditor initial={profile} login={account.email ?? account.login} />}
+      <dl className="m-0 grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
+        <Field label={account.email ? "Email đăng nhập" : "Tên đăng nhập"}>
+          <span className="min-w-0 break-all">{account.email ?? account.login}</span>
+          {account.verified_at && <span className="rounded-md bg-pos-soft px-1.5 py-0.5 text-2xs font-semibold text-pos-hover">Đã xác minh</span>}
+        </Field>
+        <Field label="Ngày tham gia"><span className="font-mono tabular-nums">{account.created ? fmtDate(account.created) : "—"}</span></Field>
+        <Field label="Vai trò">{account.role === "admin" ? "Quản trị viên" : "Người dùng"}</Field>
+        <Field label="Phương thức đăng nhập">{methods || "Chưa có"}</Field>
       </dl>
     </Card>
   );
@@ -73,43 +98,48 @@ function PlanCard({ account, sub, quota }: { account: AccountInfo; sub: Subscrip
     a.course_chapters == null ? "toàn bộ khóa học" : a.course_chapters.length ? `khóa học chương ${a.course_chapters.join(", ")}` : null,
   ].filter(Boolean);
   const day = quota.day;
-  const salesOpen = sub.sales_open === true;   // chưa mở bán: ẩn nút chọn gói, thẻ gói đang dùng và link hóa đơn
-  const pct = day.limit ? Math.min(100, Math.round((day.used / day.limit) * 100)) : 0;
+  const salesOpen = sub.sales_open === true;   // chưa mở bán: ẩn nút chọn gói, gói đang dùng và link hóa đơn
+  const askUnlimited = quota.unlimited || day.limit == null;
   return (
-    <Card labelledBy="tk-goi">
+    <Card labelledBy="tk-goi" className="gap-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="tk-goi" className="m-0 text-base font-semibold">{salesOpen ? "Gói dịch vụ" : "Hạn mức sử dụng"}</h2>
+        <div className="flex min-w-0 flex-col gap-0.5">
+          <h2 id="tk-goi" className="m-0 text-base font-semibold">Hạn mức sử dụng</h2>
+          {salesOpen && (
+            <span className={cx("text-xs", warn ? "text-event" : "text-muted")}>
+              {sub.status === "none" ? (quota.tier === "admin" ? "Quản trị viên" : "Chưa có gói") : <>
+                {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono tabular-nums">{fmtDate(sub.end)}</span>
+                {sub.status !== "expired" && <> · còn <span className="tabular-nums">{fmtInt(sub.days_left)}</span> ngày</>}
+              </>}
+            </span>
+          )}
+        </div>
         {salesOpen && <Link href={BILLING_HREF} className="inline-flex h-11 items-center rounded-lg bg-pos px-[18px] text-sm font-semibold text-on-pos transition-colors hover:bg-pos-hover">
           {sub.status === "none" ? "Chọn gói" : "Gia hạn hoặc đổi gói"}
         </Link>}
       </div>
-      <div className={cx("grid gap-3 text-sm", salesOpen ? "sm:grid-cols-3" : "sm:grid-cols-2")}>
-        {salesOpen && <Tile
-          label="Gói đang dùng"
-          value={sub.status === "none" ? (quota.tier === "admin" ? "Quản trị viên" : "Chưa có gói") : sub.plan_name}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        <QuotaTile
+          title="Hỏi AI trong ngày"
+          value={askUnlimited ? `${fmtInt(day.used)} lượt` : `${fmtInt(day.used)} / ${fmtInt(day.limit ?? 0)} lượt`}
+          foot={askUnlimited ? "Không giới hạn số lượt" : <>Còn <span className="tabular-nums">{fmtInt(day.remaining ?? 0)}</span> lượt · đặt lại 00:00 mỗi ngày</>}
         >
-          {sub.status !== "none" && (
-            <span className={cx("text-xs", warn ? "text-event" : "text-muted")}>
-              {sub.status === "expired" ? "Đã hết hạn" : "Hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>
-              {sub.status !== "expired" && <> · còn {fmtInt(sub.days_left)} ngày</>}
-            </span>
-          )}
-        </Tile>}
-        <Tile label="Hỏi Agent hôm nay" value={<span className="font-mono">{quota.unlimited || day.limit == null ? `${fmtInt(day.used)} lượt` : `${fmtInt(day.used)} / ${fmtInt(day.limit)} lượt`}</span>}>
-          {quota.unlimited || day.limit == null ? (
-            <span className="text-xs text-muted">Không giới hạn</span>
-          ) : (
-            <span aria-hidden="true" className="block h-1.5 overflow-hidden rounded-full bg-line">
-              <span className="block h-1.5 bg-pos" style={{ width: `${pct}%` }} />
-            </span>
-          )}
-        </Tile>
-        <Tile label="Nắm giữ · Theo dõi" value={<span className="font-mono">{ofLimit(account.holdings, a.portfolio_max)} · {ofLimit(account.watchlist, a.watchlist_max)} mã</span>}>
-          <span className="text-xs text-muted">
+          <Meter used={day.used} max={askUnlimited ? null : day.limit} label="Lượt hỏi AI hôm nay" />
+        </QuotaTile>
+        <QuotaTile
+          title="Hạn mức danh mục & theo dõi"
+          value={<>{ofLimit(account.holdings, a.portfolio_max)} <span className="font-sans text-sm font-normal text-muted">nắm giữ</span> · {ofLimit(account.watchlist, a.watchlist_max)} <span className="font-sans text-sm font-normal text-muted">mã</span></>}
+          foot={<>
             <Link href={PORTFOLIO_HREF} className="text-pos underline">Nắm giữ</Link>{" · "}
             <Link href={WATCHLIST_HREF} className="text-pos underline">Theo dõi</Link>
-          </span>
-        </Tile>
+            {salesOpen && <>{" · "}<Link href={BILLING_HREF} className="font-semibold text-pos underline">Nâng cấp hạn mức</Link></>}
+          </>}
+        >
+          <div className="grid grid-cols-[64px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-xs text-muted">
+            <span>Nắm giữ</span><Meter used={account.holdings} max={a.portfolio_max} label="Số mã nắm giữ" />
+            <span>Theo dõi</span><Meter used={account.watchlist} max={a.watchlist_max} label="Số mã theo dõi" />
+          </div>
+        </QuotaTile>
       </div>
       <p className="m-0 text-xs text-muted">
         {salesOpen ? (<>
@@ -170,8 +200,8 @@ function PasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
   );
 }
 
-/** Đăng nhập bằng Google (#34): liên kết (điều hướng qua Google rồi về đây với `?google=`), hủy liên kết khi đã có
- *  mật khẩu. Kết quả trả về hiện ở dòng thông báo cố định chiều cao dưới mục. */
+/** Đăng nhập bằng Google (#34): liên kết (điều hướng qua Google rồi về trang Bảo mật với `?google=`), hủy liên kết khi đã
+ *  có mật khẩu. Kết quả trả về hiện ở dòng thông báo dưới mục. */
 function GoogleRow({ account, result }: { account: AccountInfo; result: string | null }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
@@ -197,43 +227,39 @@ function GoogleRow({ account, result }: { account: AccountInfo; result: string |
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-line pt-3 text-sm">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex min-w-0 flex-col">
-          <span>Google</span>
-          <span className="break-words text-xs text-muted">
-            {g.linked
-              ? <>Đã liên kết <b className="font-semibold text-fg-2">{g.linked.email}</b> ngày <span className="font-mono">{fmtDate(g.linked.linked_at)}</span></>
-              : "Chưa liên kết. Liên kết để đăng nhập bằng một lần bấm."}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {!g.linked && g.available && (
-            <a href={googleStartHref("link", ACCOUNT_HREF)} className="inline-flex h-11 items-center rounded-lg border border-line-strong px-[18px] font-medium text-fg no-underline transition-colors hover:border-pos">
-              Liên kết Google
-            </a>
-          )}
-          {g.linked && (confirming ? (
-            <>
-              <span className="text-muted">Hủy liên kết?</span>
-              <Button variant="ghost" disabled={busy} onClick={() => void unlink()}>Hủy liên kết</Button>
-              <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)}>Giữ lại</Button>
-            </>
-          ) : (
-            <Button
-              variant="ghost"
-              disabled={!account.has_password}
-              title={account.has_password ? undefined : "Đặt mật khẩu trước khi hủy liên kết"}
-              onClick={() => { setConfirming(true); setNotice(null); }}
-            >
-              Hủy liên kết
-            </Button>
-          ))}
-        </div>
-      </div>
+    <SettingRow
+      title="Google"
+      note={g.linked
+        ? <>Đã liên kết <b className="font-semibold text-fg-2">{g.linked.email}</b> ngày <span className="font-mono tabular-nums">{fmtDate(g.linked.linked_at)}</span></>
+        : "Chưa liên kết. Liên kết để đăng nhập bằng một lần bấm."}
+      actions={<>
+        {!g.linked && g.available && (
+          <a href={googleStartHref("link", ACCOUNT_SECURITY_HREF)} className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-line-strong px-[18px] text-sm font-semibold text-fg no-underline transition-colors hover:border-muted">
+            Liên kết Google
+          </a>
+        )}
+        {g.linked && (confirming ? (
+          <>
+            <span className="text-center text-xs text-muted">Hủy liên kết Google?</span>
+            <Button variant="ghost" disabled={busy} onClick={() => void unlink()} className={ACTION_BUTTON}>Hủy liên kết</Button>
+            <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)} className={ACTION_BUTTON}>Giữ lại</Button>
+          </>
+        ) : (
+          <Button
+            variant="ghost"
+            disabled={!account.has_password}
+            title={account.has_password ? undefined : "Đặt mật khẩu trước khi hủy liên kết"}
+            onClick={() => { setConfirming(true); setNotice(null); }}
+            className={ACTION_BUTTON}
+          >
+            Hủy liên kết
+          </Button>
+        ))}
+      </>}
+    >
       {notice && <p role="status" className="m-0 text-sm text-pos">{notice}</p>}
       {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
-    </div>
+    </SettingRow>
   );
 }
 
@@ -249,9 +275,9 @@ function SetPasswordButton({ email }: { email: string }) {
       setState("error");
     }
   }
-  if (state === "sent") return <span role="status" className="text-xs text-pos">Đã gửi link đặt mật khẩu tới email.</span>;
+  if (state === "sent") return <span role="status" className="flex h-11 items-center justify-center text-xs text-pos">Đã gửi link tới email.</span>;
   return (
-    <Button variant="ghost" disabled={state === "busy"} onClick={() => void send()}>
+    <Button variant="ghost" disabled={state === "busy"} onClick={() => void send()} className={ACTION_BUTTON}>
       {state === "error" ? "Gửi lại link" : state === "busy" ? "Đang gửi…" : "Đặt mật khẩu"}
     </Button>
   );
@@ -265,7 +291,14 @@ function SecurityCard({ account, mfa, mfaPrompt, googleResult }: { account: Acco
   const [confirmOthers, setConfirmOthers] = useState(false);
   const [busy, setBusy] = useState(false);
   const sessions = account.sessions;
-  if (!account.enabled || !sessions) return null;
+  if (!account.enabled || !sessions) {
+    return (
+      <Card labelledBy="tk-bao-mat">
+        <h2 id="tk-bao-mat" className="m-0 text-base font-semibold">Bảo mật</h2>
+        <p className="m-0 text-sm text-muted">Máy chủ chưa bật đăng nhập nên không có mật khẩu, phiên đăng nhập hay xác thực hai lớp.</p>
+      </Card>
+    );
+  }
 
   async function closeOthers() {
     setBusy(true);
@@ -283,59 +316,58 @@ function SecurityCard({ account, mfa, mfaPrompt, googleResult }: { account: Acco
   }
 
   return (
-    <Card id="bao-mat" labelledBy="tk-bao-mat" className="scroll-mt-4">
+    <Card id="bao-mat" labelledBy="tk-bao-mat" className="scroll-mt-4 gap-4">
       <h2 id="tk-bao-mat" className="m-0 text-base font-semibold">Bảo mật</h2>
       <MfaPanel status={mfa} prompt={mfaPrompt} />
-      <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line pt-3 text-sm">
-        <div className="flex flex-col">
-          <span>Mật khẩu</span>
-          <span className="text-xs text-muted">
-            {!account.has_password
-              ? "Chưa có mật khẩu: tài khoản đăng nhập bằng Google. Đặt mật khẩu qua link gửi tới email."
-              : account.can_change_password
-                ? "Cần mật khẩu hiện tại. Đổi xong thì các thiết bị khác bị đăng xuất."
-                : "Mật khẩu admin đặt bằng scripts/set_password.py trên máy chủ."}
-          </span>
-        </div>
-        {account.can_change_password && !editing && (
-          <Button variant="ghost" onClick={() => { setEditing(true); setNotice(null); }}>Đổi mật khẩu</Button>
+      <SettingRow
+        divided={mfa.available}
+        title="Mật khẩu"
+        note={!account.has_password
+          ? "Chưa có mật khẩu: tài khoản đăng nhập bằng Google. Đặt mật khẩu qua link gửi tới email."
+          : account.can_change_password
+            ? "Cần mật khẩu hiện tại. Đổi xong thì các thiết bị khác bị đăng xuất."
+            : "Mật khẩu admin đặt bằng scripts/set_password.py trên máy chủ."}
+        actions={(account.can_change_password && !editing) || (!account.has_password && account.email) ? <>
+          {account.can_change_password && !editing && (
+            <Button variant="ghost" onClick={() => { setEditing(true); setNotice(null); }} className={ACTION_BUTTON}>Đổi mật khẩu</Button>
+          )}
+          {!account.has_password && account.email && <SetPasswordButton email={account.email} />}
+        </> : undefined}
+      >
+        {editing && (
+          <PasswordForm
+            onCancel={() => setEditing(false)}
+            onDone={() => {
+              setEditing(false);
+              setNotice("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.");
+              router.refresh();
+            }}
+          />
         )}
-        {!account.has_password && account.email && <SetPasswordButton email={account.email} />}
-      </div>
-      {editing && (
-        <PasswordForm
-          onCancel={() => setEditing(false)}
-          onDone={() => {
-            setEditing(false);
-            setNotice("Đã đổi mật khẩu. Các thiết bị khác đã bị đăng xuất.");
-            router.refresh();
-          }}
-        />
-      )}
+      </SettingRow>
       <GoogleRow account={account} result={googleResult} />
-      <div className="flex flex-wrap items-start justify-between gap-3 border-t border-line pt-3 text-sm">
-        <div className="flex flex-col">
-          <span>Phiên đăng nhập</span>
-          <span className="text-xs text-muted">
-            {fmtInt(sessions.count)} phiên đang mở
-            {sessions.current_expires && <> · phiên này hết hạn <span className="font-mono">{fmtDate(sessions.current_expires)}</span></>}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
+      <SettingRow
+        title="Phiên đăng nhập"
+        note={<>
+          <span className="tabular-nums">{fmtInt(sessions.count)}</span> phiên đang mở
+          {sessions.current_expires && <> · phiên này hết hạn <span className="font-mono tabular-nums">{fmtDate(sessions.current_expires)}</span></>}
+        </>}
+        actions={<>
           {confirmOthers ? (
             <>
-              <span className="text-muted">Đăng xuất mọi thiết bị khác?</span>
-              <Button variant="ghost" disabled={busy} onClick={() => void closeOthers()}>Đăng xuất</Button>
-              <Button variant="ghost" disabled={busy} onClick={() => setConfirmOthers(false)}>Giữ lại</Button>
+              <span className="text-center text-xs text-muted">Đăng xuất mọi thiết bị khác?</span>
+              <Button variant="ghost" disabled={busy} onClick={() => void closeOthers()} className={ACTION_BUTTON}>Đăng xuất</Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirmOthers(false)} className={ACTION_BUTTON}>Giữ lại</Button>
             </>
           ) : (
-            <Button variant="ghost" disabled={sessions.count <= 1} onClick={() => setConfirmOthers(true)}>Đăng xuất thiết bị khác</Button>
+            <Button variant="ghost" disabled={sessions.count <= 1} onClick={() => setConfirmOthers(true)} className={ACTION_BUTTON}>Đăng xuất thiết bị khác</Button>
           )}
-          <LogoutButton className="border border-line-strong" />
-        </div>
-      </div>
-      {notice && <p role="status" className="m-0 text-sm text-pos">{notice}</p>}
-      {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+          <LogoutButton className="w-full justify-center border border-line-strong" />
+        </>}
+      >
+        {notice && <p role="status" className="m-0 text-sm text-pos">{notice}</p>}
+        {error && <p role="alert" className="m-0 text-sm text-neg">{error}</p>}
+      </SettingRow>
     </Card>
   );
 }
@@ -346,14 +378,14 @@ function LegalCard({ consent }: { consent: ConsentStatus }) {
   return (
     <Card id="dieu-khoan" labelledBy="tk-dieu-khoan" className="scroll-mt-4">
       <h2 id="tk-dieu-khoan" className="m-0 text-base font-semibold">Điều khoản và dữ liệu</h2>
-      <ul className="m-0 flex list-none flex-col gap-2 p-0 text-sm">
-        {LEGAL_PAGES.map((p) => {
+      <ul className="m-0 flex list-none flex-col p-0 text-sm">
+        {LEGAL_PAGES.map((p, i) => {
           const h = latest.get(p.slug);
           return (
-            <li key={p.slug} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+            <li key={p.slug} className={cx("grid items-center gap-x-6 gap-y-1 py-2.5 sm:grid-cols-[minmax(0,1fr)_220px]", i > 0 && "border-t border-line")}>
               <Link href={p.href} className="text-pos underline">{p.label}</Link>
-              <span className="text-xs text-muted">
-                {h ? <>Đã đồng ý bản {fmtInt(h.version)} ngày <span className="font-mono">{fmtDate(h.accepted_at)}</span></> : "Chưa ghi nhận đồng ý"}
+              <span className="text-xs text-muted sm:text-right">
+                {h ? <>Đã đồng ý bản <span className="tabular-nums">{fmtInt(h.version)}</span> ngày <span className="font-mono tabular-nums">{fmtDate(h.accepted_at)}</span></> : "Chưa ghi nhận đồng ý"}
               </span>
             </li>
           );
@@ -364,10 +396,24 @@ function LegalCard({ consent }: { consent: ConsentStatus }) {
   );
 }
 
-export function AccountView({ account, sub, quota, consent, mfa, mfaPrompt, googleResult = null }: {
+/** /tai-khoan: Hồ sơ & Tổng quan. `profile` null khi không đọc được hồ sơ (ẩn phần sửa, phần còn lại vẫn hiện). */
+export function AccountView({ account, sub, quota, profile }: {
   account: AccountInfo;
   sub: SubscriptionWithAccess;
   quota: AskQuota;
+  profile: ProfileResponse | null;
+}) {
+  return (
+    <main className="flex flex-col gap-4 sm:gap-5">
+      <InfoCard account={account} profile={profile} />
+      <PlanCard account={account} sub={sub} quota={quota} />
+    </main>
+  );
+}
+
+/** /tai-khoan/bao-mat: Bảo mật & Phiên đăng nhập, Điều khoản và dữ liệu. */
+export function SecurityView({ account, consent, mfa, mfaPrompt, googleResult = null }: {
+  account: AccountInfo;
   consent: ConsentStatus;
   mfa: MfaStatus;
   mfaPrompt: boolean;
@@ -375,9 +421,7 @@ export function AccountView({ account, sub, quota, consent, mfa, mfaPrompt, goog
   googleResult?: string | null;
 }) {
   return (
-    <main className="flex max-w-[880px] flex-col gap-4 sm:gap-5">
-      <InfoCard account={account} />
-      <PlanCard account={account} sub={sub} quota={quota} />
+    <main className="flex flex-col gap-4 sm:gap-5">
       <SecurityCard account={account} mfa={mfa} mfaPrompt={mfaPrompt} googleResult={googleResult} />
       <LegalCard consent={consent} />
     </main>
