@@ -41,7 +41,7 @@ def _body_bg(page: Page) -> str:
 def test_chon_giao_dien_sang_va_theo_he_thong(page: Page) -> None:
     html = page.locator("html")
     page.goto("/tai-khoan")
-    page.get_by_role("navigation", name="Tài khoản").get_by_role("link", name="Cài đặt").click()
+    page.get_by_role("navigation", name="Tài khoản").get_by_role("link", name="Giao diện & Hiển thị").click()
     page.wait_for_url("**/tai-khoan/cai-dat")
     expect(_radio(page, "Tối")).to_be_checked()
     expect(html).to_have_attribute("data-theme", "dark")

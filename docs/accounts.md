@@ -119,6 +119,28 @@ Roadmap #50. Giao diện ở [handoff-dashboard.md](handoff-dashboard.md#trang-t
 
 Bộ đếm phiên đọc bảng `sessions` (cột `account_id`, có từ migration 3), không thêm cột hay bảng mới.
 
+Bố cục (10/12/2026): khung `max-w-5xl`, từ 768px là hai cột, menu dọc bên trái (Hồ sơ & Tổng quan `/tai-khoan`, Thông báo,
+Giao diện & Hiển thị `/tai-khoan/cai-dat`, Bảo mật & Phiên đăng nhập `/tai-khoan/bao-mat`, Kết nối DNSE, Gói dịch vụ),
+màn hẹp là hàng tab ngang. Xác thực hai lớp, mật khẩu, Google, phiên và điều khoản đã đồng ý nằm ở `/tai-khoan/bao-mat`;
+`/tai-khoan?hai-lop=1` và `/tai-khoan?google=...` (FastAPI chuyển về sau liên kết Google) tự chuyển sang trang đó. Công tắc
+ở Thông báo và Giao diện là nút gạt `web/components/ui/Toggle.tsx`. Thẻ Bố cục menu ở Giao diện & Hiển thị đã bỏ (menu luôn là hàng ngang trên cùng). Chống giật: mỗi mục con có
+khung chờ riêng (`loading.tsx`), nút gạt đổi ngay rồi lưu ở nền, đổi Tối / Sáng tắt transition trong một khung hình
+(`data-theme-switching`).
+
+### Hồ sơ hiển thị
+
+Tên hiển thị và ảnh đại diện, lưu ở bảng `user_settings` (migration 4 của `wyckoff/user_settings.py`); thanh trên cùng đọc
+qua `profile` của `/api/auth/session` và đổi ngay khi lưu (sự kiện `PROFILE_CHANGED_EVENT`, `web/lib/profile.ts`).
+
+| Thao tác | API | Ghi chú |
+|---|---|---|
+| Xem | `GET /api/account/profile` | `display_name`, `avatar` (`kind`: `initials`, `preset`, `image`; `preset`; `url`), `presets`, `name_max` |
+| Đổi tên | `PUT /api/account/profile` `{display_name}` | Gộp khoảng trắng, bỏ ký tự điều khiển, tối đa 40 ký tự; rỗng là về tên đăng nhập |
+| Đổi ảnh | `PUT /api/account/avatar` `{preset}` hoặc `{image}` | `preset`: một trong 8 ảnh có sẵn (`AVATAR_PRESETS`), `null` là chữ viết tắt. `image`: base64 của ảnh đã cắt vuông, thu nhỏ 160px ở trình duyệt; chỉ PNG, JPEG, WebP nhận theo chữ ký file, tối đa 96 KB; 30 lần mỗi giờ |
+| Ảnh tải lên | `GET /api/account/avatar?v=` | Chỉ ảnh của chính tài khoản; `v` đổi mỗi lần đổi ảnh nên lưu đệm lâu được |
+
+Hồ sơ là dữ liệu riêng như cài đặt khác: không gửi cho LLM, không hiện cho người khác (giải đấu dùng biệt danh riêng của #86).
+
 ## Xác thực hai lớp
 
 Roadmap #78. Mã 6 số theo TOTP (RFC 6238, 30 giây, HMAC-SHA1) từ ứng dụng xác thực như Google Authenticator hay

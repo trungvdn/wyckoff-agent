@@ -35,6 +35,14 @@ declare global {
 
 /** Đổi lựa chọn trên trang đang mở (chưa lưu lên server). */
 export function applyChoice(choice: ThemeChoice): void {
-  document.documentElement.setAttribute("data-theme-choice", choice);
+  const root = document.documentElement;
+  // Tắt mọi hiệu ứng chuyển màu trong lúc đổi bộ màu (globals.css: [data-theme-switching]): không thì hàng trăm phần tử
+  // `transition-colors` cùng chạy 150ms, trang chớp và giật. Bật lại sau khi trình duyệt đã vẽ bộ màu mới.
+  root.setAttribute("data-theme-switching", "");
+  root.setAttribute("data-theme-choice", choice);
   window.__applyTheme?.();
+  void root.offsetHeight;   // ép tính lại style ngay với transition đã tắt
+  // Màu mới đã tính xong ở dòng trên nên bỏ cờ ở tác vụ sau không còn gì để chuyển; dùng setTimeout (không rAF) để vẫn
+  // bỏ được khi tab đang ẩn
+  setTimeout(() => root.removeAttribute("data-theme-switching"), 0);
 }

@@ -107,6 +107,8 @@
   --color-avatar-rim: rgb(16 185 129 / 0.4);  /* viền mảnh ảnh đại diện */
   --color-avatar-rim-hi: rgb(16 185 129 / 0.7);
   --color-avatar-fg: #6EE7B7;     /* chữ cái đầu trong ảnh đại diện */
+  --color-toggle-off: #334155;    /* nút gạt (Toggle) khi Tắt: rãnh xám; khi Bật dùng --color-pos */
+  --color-toggle-thumb: #FFFFFF;  /* nút tròn của nút gạt, trắng ở mọi bộ màu */
   /* Màu nhận diện nhóm ở cột Danh mục của tab Đặt lệnh (PaperWatchPanel): nút nhóm đang chọn, vạch đầu danh sách */
   --color-list-vn30: #2DD4BF;    /* VN30 */
   --color-list-hnx30: #60A5FA;   /* HNX30 */
@@ -686,6 +688,8 @@
     --color-avatar-rim: rgb(4 120 87 / 0.4);
     --color-avatar-rim-hi: rgb(4 120 87 / 0.7);
     --color-avatar-fg: #065F46;
+    --color-toggle-off: #CBD5E1;
+    --color-toggle-thumb: #FFFFFF;
     --color-list-vn30: #0F766E;
     --color-list-hnx30: #2563EB;
     --color-list-watch: #B45309;
@@ -794,6 +798,13 @@
 :root[data-theme="light"] .logo-word-dark { display: none; }
 :root[data-theme="light"] .logo-word-light { display: block; }
 :root:has([data-auth]) .logo-word-dark { display: block; }
+
+/* Đổi giao diện Tối / Sáng (lib/theme.ts: applyChoice): tắt transition trong một khung hình để cả trang đổi màu cùng lúc */
+:root[data-theme-switching] *,
+:root[data-theme-switching] *::before,
+:root[data-theme-switching] *::after {
+  transition: none !important;
+}
 :root:has([data-auth]) .logo-word-light { display: none; }
 
 /* Wyckoff Intelligence (trang Phương pháp Wyckoff, 03/12/2026): bộ màu navy kiểu terminal tổ chức, chỉ áp trong khung

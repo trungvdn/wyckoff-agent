@@ -13,7 +13,8 @@ import { HoverTip } from "@/components/ui/HoverTip";
 import { getSession, getSubscription } from "@/lib/api";
 import { useDnseTradingEnabled } from "@/lib/dnseTrading";
 import { BILLING_CHANGED_EVENT, DEFAULT_SYMBOL, DEMO_SYMBOL, isBarePage, isPortfolioPage, normalizeSymbol, PAPER_BOARD_HREF, PAPER_HREF } from "@/lib/market";
-import type { SubscriptionWithAccess } from "@/lib/types";
+import { PROFILE_CHANGED_EVENT } from "@/lib/profile";
+import type { SubscriptionWithAccess, UserProfile } from "@/lib/types";
 import { MarketTicker } from "./MarketTicker";
 import { buildNav } from "./navItems";
 import { TopNav } from "./TopNav";
@@ -28,6 +29,8 @@ export function Sidebar() {
   // Nút Đăng xuất chỉ hiện khi máy chủ bật đăng nhập
   const [canLogout, setCanLogout] = useState(false);
   const [login, setLogin] = useState<string | null>(null);
+  // Tên hiển thị, ảnh đại diện (trang Tài khoản): lưu ở đó thì đổi ngay qua PROFILE_CHANGED_EVENT, không tải lại trang
+  const [profile, setProfile] = useState<UserProfile | null>(null);
   // Mục Quản trị: admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên máy này); API vẫn tự kiểm quyền
   const [isAdmin, setIsAdmin] = useState(false);
   // Chơi thử không cần đăng ký (#88): chỉ có Thị trường, Đầu tư giả lập và nút Đăng ký. null: chưa biết
@@ -41,12 +44,15 @@ export function Sidebar() {
     getSession(ctrl.signal).then((s) => {
       setCanLogout(s.enabled && s.authenticated);
       setLogin(s.enabled ? (s.email ?? s.username) : null);
+      setProfile(s.profile ?? null);
       setIsAdmin(!s.enabled || s.role === "admin");
       setTrial(!s.authenticated && s.trial != null);
       setSoonPages(!!s.soon_pages);
       setDemoOnly(!!s.analysis_demo_only);
     }).catch(() => {});
-    return () => ctrl.abort();
+    const onProfile = (e: Event) => setProfile((e as CustomEvent<UserProfile>).detail);
+    window.addEventListener(PROFILE_CHANGED_EVENT, onProfile);
+    return () => { ctrl.abort(); window.removeEventListener(PROFILE_CHANGED_EVENT, onProfile); };
   }, []);
   // Hạn dùng của gói (#35): tải khi mở trang và khi trang Gói dịch vụ báo vừa thanh toán xong
   const [sub, setSub] = useState<SubscriptionWithAccess | null>(null);
@@ -95,7 +101,7 @@ export function Sidebar() {
         wallet={showGames && <SeedWalletPill className="max-xl:hidden" />}
         realAccount={member && <TopbarRealAccount active />}
         notifications={trial !== null && <NotificationBell variant="top" tip={(label) => <HoverTip>{label}</HoverTip>} />}
-        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
+        account={trial ? <TrialAuthLinks className="max-md:hidden" /> : <AccountMenu compact login={login} profile={profile} isAdmin={isAdmin} canLogout={canLogout} sub={sub} />}
         // Nút chính như nút Trade của IBKR: mở khung Đặt lệnh của Đầu tư giả lập (mọi tài khoản, kể cả chơi thử); chỉ
         // hiện ở Bảng giá (05/12/2026), trang khác đã có mục Đặt lệnh trong menu
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (

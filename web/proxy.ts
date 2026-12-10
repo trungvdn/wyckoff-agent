@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, INTRO_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, QUESTS_PREVIEW_HREF, TREE_PREVIEW_HREF, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, ACCOUNT_SECURITY_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, INTRO_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, QUESTS_PREVIEW_HREF, TREE_PREVIEW_HREF, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -54,7 +54,7 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
   // Admin chưa bật hai lớp khi máy chủ bắt buộc (#78): chỉ dùng được trang Tài khoản để bật
-  if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF) {
+  if (session.enabled && session.authenticated && session.mfa_setup_required && pathname !== ACCOUNT_HREF && pathname !== ACCOUNT_SECURITY_HREF) {
     return NextResponse.redirect(new URL(MFA_HREF, request.url));
   }
   // Hôm nay (/), Lọc cổ phiếu, Danh mục chưa mở cho người dùng: chỉ admin vào; người dùng về Bảng giá Đầu tư giả lập (menu ghi "Sắp ra mắt", WYCKOFF_SOON_PAGES).

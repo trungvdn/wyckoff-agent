@@ -12,7 +12,7 @@ from wyckoff.mfa import totp
 
 
 def _turn_off(page: Page, recovery: str) -> None:
-    page.goto("/tai-khoan")
+    page.goto("/tai-khoan/bao-mat")
     off = page.get_by_role("button", name="Tắt xác thực hai lớp")
     if not off.is_visible():
         return
@@ -31,7 +31,7 @@ def _turn_off(page: Page, recovery: str) -> None:
 
 def test_bat_dang_nhap_hai_buoc_roi_tat(free_page: Page, anon_page: Page, accounts) -> None:
     page = free_page
-    page.goto("/tai-khoan")
+    page.goto("/tai-khoan/bao-mat")
     page.get_by_role("button", name="Bật xác thực hai lớp").click()
     secret = page.locator("code[aria-labelledby=mfa-secret-label]").inner_text().replace(" ", "")
     assert len(secret) >= 16

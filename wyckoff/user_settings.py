@@ -1,13 +1,17 @@
 """Cài đặt cá nhân của từng tài khoản (roadmap #73, trang /tai-khoan/cai-dat).
 
 Giao diện Tối (mặc định), Sáng hoặc Theo hệ thống; bố cục thẻ trang Vĩ mô (#83, `macro_cards`); khóa học sắp ra mắt
-muốn nhận thông báo (`course_waitlist`, trang /khoa-hoc). Lựa chọn lưu theo tài khoản và được chép
+muốn nhận thông báo (`course_waitlist`, trang /khoa-hoc); hồ sơ hiển thị (tên hiển thị, ảnh đại diện chọn trong bộ có
+sẵn hoặc ảnh tải lên đã thu nhỏ ở trình duyệt, trang /tai-khoan). Lựa chọn lưu theo tài khoản và được chép
 vào cookie `THEME_COOKIE` (lúc lưu và lúc đăng nhập) để giao diện web đặt `<html data-theme>` ngay khi server dựng
 trang, không nháy màu. Cookie chỉ chứa tên giao diện, không có thông tin tài khoản.
 """
 from __future__ import annotations
 
+import base64
 import json
+import re
+import unicodedata
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -21,6 +25,11 @@ THEME_COOKIE = "wyckoff_theme"
 THEME_COOKIE_MAX_AGE = 400 * 24 * 3600   # trần của trình duyệt cho cookie lâu dài
 # Khóa đang biên soạn ở trang /khoa-hoc (cùng mã với web/components/course/UpcomingCourses.tsx)
 UPCOMING_COURSES = ("ky-thuat", "rui-ro", "dong-tien")
+# Hồ sơ hiển thị: tên tối đa 40 ký tự; bộ ảnh đại diện có sẵn (cùng mã với web/lib/profile.ts: AVATAR_PRESETS);
+# ảnh tải lên đã thu nhỏ còn 160px ở trình duyệt nên giới hạn 96 KB, chỉ PNG, JPEG, WebP nhận theo chữ ký file
+DISPLAY_NAME_MAX = 40
+AVATAR_PRESETS = ("hat-mam", "bieu-do", "ngoi-sao", "dong-xu", "ten-lua", "la-chan", "la-ban", "vuong-mien")
+AVATAR_MAX_BYTES = 96 * 1024
 
 MIGRATIONS = [
     sql_step(1, "cài đặt cá nhân",
@@ -32,7 +41,43 @@ MIGRATIONS = [
     sql_step(2, "bố cục thẻ vĩ mô", "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS macro_cards TEXT"),
     # Đăng ký nhận thông báo khi mở lớp: JSON [mã khóa sắp ra mắt]
     sql_step(3, "khóa chờ mở lớp", "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS course_waitlist TEXT"),
+    # Hồ sơ hiển thị: tên, ảnh đại diện (`preset:<mã>` hoặc `image`), ảnh tải lên base64 kèm loại, lúc đổi ảnh
+    sql_step(4, "hồ sơ hiển thị",
+             "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS display_name TEXT",
+             "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS avatar TEXT",
+             "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS avatar_image TEXT",
+             "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS avatar_mime TEXT",
+             "ALTER TABLE user_settings ADD COLUMN IF NOT EXISTS avatar_updated TEXT"),
 ]
+
+
+def clean_display_name(raw: str | None) -> str | None:
+    """Gộp khoảng trắng, bỏ ký tự điều khiển; rỗng là None (về tên đăng nhập). Quá dài thì ValueError."""
+    text = unicodedata.normalize("NFC", raw or "")
+    text = "".join(" " if ch.isspace() else ch for ch in text if ch.isspace() or unicodedata.category(ch)[0] != "C")
+    text = re.sub(r" +", " ", text).strip()
+    if len(text) > DISPLAY_NAME_MAX:
+        raise ValueError(f"Tên hiển thị tối đa {DISPLAY_NAME_MAX} ký tự.")
+    return text or None
+
+
+def image_mime(data: bytes) -> str | None:
+    """Loại ảnh theo chữ ký đầu file, không tin loại trình duyệt khai."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "image/webp"
+    return None
+
+
+@dataclass(frozen=True)
+class Profile:
+    """Hồ sơ hiển thị. `avatar`: None (chữ cái đầu), `preset:<mã>` hoặc `image`; `updated` đổi mỗi lần đổi ảnh."""
+    display_name: str | None = None
+    avatar: str | None = None
+    updated: str | None = None
 
 
 @dataclass(frozen=True)
@@ -109,6 +154,64 @@ class SettingsStore:
                          updated = excluded.updated""",
                       (self.user, DEFAULT_THEME, now, json.dumps(chosen) if chosen else None))
         return chosen
+
+    def profile(self) -> Profile:
+        with self._connect() as c:
+            row = c.execute("SELECT display_name, avatar, avatar_updated FROM user_settings WHERE user_key = ?",
+                            (self.user,)).fetchone()
+        if not row:
+            return Profile()
+        avatar = row[1]
+        if avatar and avatar.startswith("preset:") and avatar[7:] not in AVATAR_PRESETS:
+            avatar = None   # mã đã bỏ khỏi bộ ảnh: về chữ cái đầu
+        return Profile(display_name=row[0], avatar=avatar, updated=row[2])
+
+    def _upsert(self, c: Conn, columns: dict[str, str | None]) -> None:
+        """Ghi các cột hồ sơ, giữ nguyên giao diện và cài đặt khác. Tên cột chỉ lấy từ code, không từ người dùng."""
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        names = list(columns)
+        c.execute(f"""INSERT INTO user_settings (user_key, theme, updated, {", ".join(names)})
+                      VALUES (?, ?, ?, {", ".join("?" for _ in names)})
+                      ON CONFLICT (user_key) DO UPDATE SET {", ".join(f"{n} = excluded.{n}" for n in names)},
+                      updated = excluded.updated""",
+                  (self.user, DEFAULT_THEME, now, *columns.values()))
+
+    def set_display_name(self, raw: str | None) -> Profile:
+        name = clean_display_name(raw)
+        with self._connect(write=True) as c:
+            self._upsert(c, {"display_name": name})
+        return self.profile()
+
+    def set_avatar_preset(self, preset: str | None) -> Profile:
+        """Chọn ảnh trong bộ có sẵn; None về chữ cái đầu. Xóa ảnh tải lên trước đó."""
+        if preset is not None and preset not in AVATAR_PRESETS:
+            raise ValueError(f"không có ảnh đại diện: {preset}")
+        now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        with self._connect(write=True) as c:
+            self._upsert(c, {"avatar": f"preset:{preset}" if preset else None, "avatar_image": None,
+                             "avatar_mime": None, "avatar_updated": now})
+        return self.profile()
+
+    def set_avatar_image(self, data: bytes) -> Profile:
+        mime = image_mime(data)
+        if mime is None:
+            raise ValueError("Ảnh phải là PNG, JPEG hoặc WebP.")
+        if len(data) > AVATAR_MAX_BYTES:
+            raise ValueError("Ảnh quá lớn, tối đa 96 KB sau khi thu nhỏ.")
+        now = datetime.now(timezone.utc).isoformat(timespec="microseconds")
+        with self._connect(write=True) as c:
+            self._upsert(c, {"avatar": "image", "avatar_image": base64.b64encode(data).decode("ascii"),
+                             "avatar_mime": mime, "avatar_updated": now})
+        return self.profile()
+
+    def avatar_image(self) -> tuple[str, bytes] | None:
+        """(loại, nội dung) của ảnh tải lên đang dùng; None khi dùng bộ có sẵn hoặc chữ cái đầu."""
+        with self._connect() as c:
+            row = c.execute("SELECT avatar, avatar_image, avatar_mime FROM user_settings WHERE user_key = ?",
+                            (self.user,)).fetchone()
+        if not row or row[0] != "image" or not row[1] or not row[2]:
+            return None
+        return row[2], base64.b64decode(row[1])
 
     def set_theme(self, theme: str) -> UserSettings:
         if theme not in THEMES:

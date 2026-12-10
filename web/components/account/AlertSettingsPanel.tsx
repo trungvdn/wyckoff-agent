@@ -1,43 +1,52 @@
 "use client";
 
 // Cài đặt thông báo của tài khoản (#44): liên kết Telegram bằng link một lần, bật/tắt Telegram, email, gần đạt.
-// Từ #50 nằm ở trang Tài khoản > Thông báo (trước đó là hộp thoại ở trang Danh mục).
+// Từ #50 nằm ở trang Tài khoản > Thông báo (trước đó là hộp thoại ở trang Danh mục). Công tắc là nút gạt `Toggle`.
+// Chống giật: gạt là đổi ngay (lạc quan), lỗi thì trả về; không khóa các công tắc khác trong lúc lưu; lần mở lại trong
+// cùng phiên trình duyệt hiện ngay bản đã tải (`cached`) rồi làm mới ở nền; lúc tải đầu là khung chờ đúng kích thước.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Toggle } from "@/components/ui/Toggle";
 import { ApiError, checkTelegramLink, createTelegramLink, getAlertSettings, unlinkTelegram, updateAlertSettings } from "@/lib/api";
 import { fmtDate } from "@/lib/format";
 import { ACCOUNT_BROKER_HREF, PORTFOLIO_HREF } from "@/lib/market";
 import type { AlertSettings } from "@/lib/types";
 
-function Switch({ label, note, checked, disabled, onChange }: {
-  label: string;
-  note?: string;
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
+type Patch = Parameters<typeof updateAlertSettings>[0];
+
+/** Bản đã tải gần nhất, giữ trong bộ nhớ trang: chuyển qua lại giữa các mục Tài khoản không phải chờ tải lại. */
+let cached: AlertSettings | null = null;
+
+/** Áp thay đổi lên bản đang hiện trước khi server trả lời. */
+function applyPatch(s: AlertSettings, p: Patch): AlertSettings {
+  return {
+    ...s,
+    telegram: p.telegram_enabled === undefined ? s.telegram : { ...s.telegram, enabled: p.telegram_enabled },
+    email: p.email_enabled === undefined ? s.email : { ...s.email, enabled: p.email_enabled },
+    near_enabled: p.near_enabled ?? s.near_enabled,
+    forward_enabled: p.forward_enabled ?? s.forward_enabled,
+    fills: p.fills_enabled === undefined ? s.fills : { ...s.fills, enabled: p.fills_enabled },
+  };
+}
+
+/** Khung chờ cùng chiều cao ba thẻ Telegram, Email, Nội dung. */
+function AlertSkeleton() {
   return (
-    <label className="flex min-h-11 cursor-pointer items-center justify-between gap-4 has-disabled:cursor-default">
-      <span className="flex flex-col">
-        <span className={disabled ? "text-muted" : undefined}>{label}</span>
-        {note && <span className="text-xs text-muted">{note}</span>}
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        onChange={(e) => onChange(e.target.checked)}
-        className="size-5 flex-none cursor-pointer accent-pos disabled:cursor-default"
-      />
-    </label>
+    <div aria-hidden="true" className="flex flex-col gap-4">
+      <Card><Skeleton className="h-4 w-24" /><Skeleton className="h-4 w-64" /><Skeleton className="h-11 w-40" /></Card>
+      <Card><Skeleton className="h-4 w-16" /><Skeleton className="h-11" /></Card>
+      <Card><Skeleton className="h-4 w-20" /><Skeleton className="h-11" /><Skeleton className="h-11" /></Card>
+    </div>
   );
 }
 
 export function AlertSettingsPanel() {
-  const [settings, setSettings] = useState<AlertSettings | null>(null);
+  const [settings, setSettingsState] = useState<AlertSettings | null>(cached);
+  const setSettings = (next: AlertSettings) => { cached = next; setSettingsState(next); };
+  const seq = useRef(0);   // lần gạt mới nhất: kết quả của lần cũ về sau thì bỏ, công tắc không bị lật lại
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [link, setLink] = useState<string | null>(null); // link mở bot, chỉ có ngay sau khi tạo
@@ -47,7 +56,7 @@ export function AlertSettingsPanel() {
   useEffect(() => {
     const ctl = new AbortController();
     getAlertSettings(ctl.signal)
-      .then(setSettings)
+      .then((next) => { cached = next; setSettingsState(next); })
       .catch((err: unknown) => {
         if (err instanceof ApiError) setError(err.message);
       });
@@ -68,9 +77,22 @@ export function AlertSettingsPanel() {
     }
   }
 
-  async function save(patch: Parameters<typeof updateAlertSettings>[0]) {
-    const next = await run(() => updateAlertSettings(patch));
-    if (next) setSettings(next);
+  /** Gạt công tắc: đổi ngay trên màn hình, gửi ở nền; lỗi thì trả về trạng thái server đang có. Không bật `busy`
+   *  nên các công tắc khác vẫn bấm được, không chớp mờ. */
+  async function save(patch: Patch) {
+    if (!settings) return;
+    const before = settings;
+    const mine = ++seq.current;
+    setSettings(applyPatch(settings, patch));
+    setError(null);
+    try {
+      const next = await updateAlertSettings(patch);
+      if (mine === seq.current) setSettings(next);
+    } catch (err) {
+      if (mine !== seq.current) return;
+      setSettings(before);
+      setError(err instanceof ApiError ? err.message : "Không lưu được. Thử lại sau.");
+    }
   }
 
   async function startLink() {
@@ -97,12 +119,12 @@ export function AlertSettingsPanel() {
   const email = settings?.email;
 
   return (
-    <div className="flex max-w-[720px] flex-col gap-4 text-sm">
+    <div className="flex flex-col gap-4 text-sm">
       <p className="m-0 text-muted">
         Tin báo sau mỗi phiên khi quy tắc của bạn đổi trạng thái. Tin không có số lượng hay giá vốn.
         Chọn mã nhận cảnh báo ở <Link href={PORTFOLIO_HREF} className="text-pos underline">Danh mục</Link>.
       </p>
-      {!settings && !error && <p className="m-0 text-muted" role="status">Đang tải…</p>}
+      {!settings && !error && <><span role="status" className="sr-only">Đang tải cài đặt thông báo</span><AlertSkeleton /></>}
       {settings && tg && email && (
         <>
           <Card labelledBy="tb-telegram">
@@ -112,7 +134,7 @@ export function AlertSettingsPanel() {
                 <p className="m-0 text-muted">
                   Đã liên kết{tg.name && ` với ${tg.name}`}{tg.linked_at && ` từ ${fmtDate(tg.linked_at)}`}.
                 </p>
-                <Switch label="Nhận qua Telegram" checked={tg.enabled} disabled={busy} onChange={(v) => void save({ telegram_enabled: v })} />
+                <Toggle label="Nhận qua Telegram" checked={tg.enabled} onChange={(v) => void save({ telegram_enabled: v })} />
                 <div className="flex flex-wrap items-center gap-2">
                   {confirmUnlink ? (
                     <>
@@ -131,7 +153,7 @@ export function AlertSettingsPanel() {
                 {tg.via_env && (
                   <>
                     <p className="m-0 text-muted">Đang gửi tới cuộc trò chuyện đặt trong file .env của máy chủ.</p>
-                    <Switch label="Nhận qua Telegram" checked={tg.enabled} disabled={busy} onChange={(v) => void save({ telegram_enabled: v })} />
+                    <Toggle label="Nhận qua Telegram" checked={tg.enabled} onChange={(v) => void save({ telegram_enabled: v })} />
                   </>
                 )}
                 {!tg.can_link && !tg.via_env && <p className="m-0 text-event">Máy chủ chưa cấu hình bot Telegram.</p>}
@@ -163,7 +185,7 @@ export function AlertSettingsPanel() {
           </Card>
           <Card labelledBy="tb-email">
             <h2 id="tb-email" className="m-0 text-base font-semibold">Email</h2>
-            <Switch
+            <Toggle
               label="Nhận qua email"
               note={
                 !email.address ? "Tài khoản này không có email đã xác minh."
@@ -171,33 +193,31 @@ export function AlertSettingsPanel() {
                     : `Gửi tới ${email.address}`
               }
               checked={email.enabled && email.available}
-              disabled={busy || !email.available}
+              disabled={!email.available}
               onChange={(v) => void save({ email_enabled: v })}
             />
           </Card>
           <Card labelledBy="tb-noi-dung">
             <h2 id="tb-noi-dung" className="m-0 text-base font-semibold">Nội dung</h2>
-            <Switch
+            <Toggle
               label="Báo khi gần đạt"
               note="Tắt thì chỉ báo khi đủ điều kiện chốt và khi đổi giai đoạn, pha."
               checked={settings.near_enabled}
-              disabled={busy}
               onChange={(v) => void save({ near_enabled: v })}
             />
-            <Switch
+            <Toggle
               label="Vị thế giả định đạt quy tắc"
               note="Báo một lần khi vị thế ở trang Giả lập mua bán đạt quy tắc chốt lãi hoặc chốt lỗ; chỉ mã, quy tắc và ngày."
               checked={settings.forward_enabled}
-              disabled={busy}
               onChange={(v) => void save({ forward_enabled: v })}
             />
             {settings.fills.allowed && (
               <>
-                <Switch
+                <Toggle
                   label="Báo lệnh DNSE khớp"
                   note="Trong giờ giao dịch, báo khi lệnh khớp một phần, khớp hết hoặc bị từ chối; chỉ mã, chiều và giờ, không có số lượng hay giá. Chỉ báo lệnh cập nhật từ lúc bật."
                   checked={settings.fills.enabled}
-                  disabled={busy || (!settings.fills.connected && !settings.fills.enabled)}
+                  disabled={!settings.fills.connected && !settings.fills.enabled}
                   onChange={(v) => void save({ fills_enabled: v })}
                 />
                 {!settings.fills.connected && (
