@@ -1,0 +1,342 @@
+[
+ {
+  "text": "Nhờ",
+  "startMs": 0,
+  "endMs": 205
+ },
+ {
+  "text": "những",
+  "startMs": 205,
+  "endMs": 410
+ },
+ {
+  "text": "nước",
+  "startMs": 410,
+  "endMs": 614
+ },
+ {
+  "text": "cờ",
+  "startMs": 614,
+  "endMs": 819
+ },
+ {
+  "text": "đó,",
+  "startMs": 819,
+  "endMs": 1024
+ },
+ {
+  "text": "đến",
+  "startMs": 1209,
+  "endMs": 1357
+ },
+ {
+  "text": "hôm",
+  "startMs": 1357,
+  "endMs": 1506
+ },
+ {
+  "text": "nay",
+  "startMs": 1506,
+  "endMs": 1655
+ },
+ {
+  "text": "đô",
+  "startMs": 1895,
+  "endMs": 2064
+ },
+ {
+  "text": "la",
+  "startMs": 2064,
+  "endMs": 2234
+ },
+ {
+  "text": "vẫn",
+  "startMs": 2234,
+  "endMs": 2403
+ },
+ {
+  "text": "đứng",
+  "startMs": 2403,
+  "endMs": 2572
+ },
+ {
+  "text": "đầu.",
+  "startMs": 2572,
+  "endMs": 2742
+ },
+ {
+  "text": "Tháng",
+  "startMs": 3417,
+  "endMs": 3553
+ },
+ {
+  "text": "4",
+  "startMs": 3553,
+  "endMs": 3689
+ },
+ {
+  "text": "năm",
+  "startMs": 3689,
+  "endMs": 3825
+ },
+ {
+  "text": "2025,",
+  "startMs": 3825,
+  "endMs": 4780
+ },
+ {
+  "text": "đô",
+  "startMs": 5066,
+  "endMs": 5241
+ },
+ {
+  "text": "la",
+  "startMs": 5241,
+  "endMs": 5415
+ },
+ {
+  "text": "có",
+  "startMs": 5415,
+  "endMs": 5590
+ },
+ {
+  "text": "mặt",
+  "startMs": 5590,
+  "endMs": 5764
+ },
+ {
+  "text": "ở",
+  "startMs": 5764,
+  "endMs": 5938
+ },
+ {
+  "text": "một",
+  "startMs": 5938,
+  "endMs": 6113
+ },
+ {
+  "text": "phía",
+  "startMs": 6113,
+  "endMs": 6287
+ },
+ {
+  "text": "của",
+  "startMs": 6287,
+  "endMs": 6461
+ },
+ {
+  "text": "89,2",
+  "startMs": 6461,
+  "endMs": 7333
+ },
+ {
+  "text": "phần",
+  "startMs": 7333,
+  "endMs": 7508
+ },
+ {
+  "text": "trăm",
+  "startMs": 7508,
+  "endMs": 7682
+ },
+ {
+  "text": "mọi",
+  "startMs": 7682,
+  "endMs": 7856
+ },
+ {
+  "text": "giao",
+  "startMs": 7856,
+  "endMs": 8031
+ },
+ {
+  "text": "dịch",
+  "startMs": 8031,
+  "endMs": 8205
+ },
+ {
+  "text": "ngoại",
+  "startMs": 8205,
+  "endMs": 8379
+ },
+ {
+  "text": "hối,",
+  "startMs": 8379,
+  "endMs": 8554
+ },
+ {
+  "text": "trong",
+  "startMs": 8972,
+  "endMs": 9170
+ },
+ {
+  "text": "thị",
+  "startMs": 9170,
+  "endMs": 9367
+ },
+ {
+  "text": "trường",
+  "startMs": 9367,
+  "endMs": 9565
+ },
+ {
+  "text": "9,6",
+  "startMs": 9565,
+  "endMs": 10159
+ },
+ {
+  "text": "nghìn",
+  "startMs": 10159,
+  "endMs": 10356
+ },
+ {
+  "text": "tỷ",
+  "startMs": 10356,
+  "endMs": 10554
+ },
+ {
+  "text": "đô",
+  "startMs": 10554,
+  "endMs": 10752
+ },
+ {
+  "text": "mỗi",
+  "startMs": 10752,
+  "endMs": 10950
+ },
+ {
+  "text": "ngày.",
+  "startMs": 10950,
+  "endMs": 11147
+ },
+ {
+  "text": "Quý",
+  "startMs": 11861,
+  "endMs": 11996
+ },
+ {
+  "text": "2",
+  "startMs": 11996,
+  "endMs": 12131
+ },
+ {
+  "text": "năm",
+  "startMs": 12131,
+  "endMs": 12266
+ },
+ {
+  "text": "2026,",
+  "startMs": 12266,
+  "endMs": 13212
+ },
+ {
+  "text": "đô",
+  "startMs": 13482,
+  "endMs": 13655
+ },
+ {
+  "text": "la",
+  "startMs": 13655,
+  "endMs": 13828
+ },
+ {
+  "text": "vẫn",
+  "startMs": 13828,
+  "endMs": 14001
+ },
+ {
+  "text": "chiếm",
+  "startMs": 14001,
+  "endMs": 14174
+ },
+ {
+  "text": "56,7",
+  "startMs": 14174,
+  "endMs": 15038
+ },
+ {
+  "text": "phần",
+  "startMs": 15038,
+  "endMs": 15211
+ },
+ {
+  "text": "trăm",
+  "startMs": 15211,
+  "endMs": 15384
+ },
+ {
+  "text": "dự",
+  "startMs": 15384,
+  "endMs": 15557
+ },
+ {
+  "text": "trữ",
+  "startMs": 15557,
+  "endMs": 15729
+ },
+ {
+  "text": "ngoại",
+  "startMs": 15729,
+  "endMs": 15902
+ },
+ {
+  "text": "hối",
+  "startMs": 15902,
+  "endMs": 16075
+ },
+ {
+  "text": "của",
+  "startMs": 16075,
+  "endMs": 16248
+ },
+ {
+  "text": "các",
+  "startMs": 16553,
+  "endMs": 16724
+ },
+ {
+  "text": "ngân",
+  "startMs": 16724,
+  "endMs": 16896
+ },
+ {
+  "text": "hàng",
+  "startMs": 16896,
+  "endMs": 17067
+ },
+ {
+  "text": "trung",
+  "startMs": 17067,
+  "endMs": 17238
+ },
+ {
+  "text": "ương,",
+  "startMs": 17238,
+  "endMs": 17410
+ },
+ {
+  "text": "gấp",
+  "startMs": 17836,
+  "endMs": 18075
+ },
+ {
+  "text": "gần",
+  "startMs": 18075,
+  "endMs": 18314
+ },
+ {
+  "text": "ba",
+  "startMs": 18314,
+  "endMs": 18552
+ },
+ {
+  "text": "lần",
+  "startMs": 18552,
+  "endMs": 18791
+ },
+ {
+  "text": "euro.",
+  "startMs": 18791,
+  "endMs": 19030
+ }
+]

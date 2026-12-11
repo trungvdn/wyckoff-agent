@@ -1,0 +1,447 @@
+[
+ {
+  "text": "Vàng",
+  "startMs": 0,
+  "endMs": 247
+ },
+ {
+  "text": "là",
+  "startMs": 247,
+  "endMs": 494
+ },
+ {
+  "text": "thứ",
+  "startMs": 494,
+  "endMs": 741
+ },
+ {
+  "text": "cũ",
+  "startMs": 741,
+  "endMs": 988
+ },
+ {
+  "text": "nhất.",
+  "startMs": 988,
+  "endMs": 1235
+ },
+ {
+  "text": "Còn",
+  "startMs": 1738,
+  "endMs": 1998
+ },
+ {
+  "text": "thứ",
+  "startMs": 1998,
+  "endMs": 2259
+ },
+ {
+  "text": "mới",
+  "startMs": 2658,
+  "endMs": 2866
+ },
+ {
+  "text": "nhất,",
+  "startMs": 2866,
+  "endMs": 3074
+ },
+ {
+  "text": "tiền",
+  "startMs": 3310,
+  "endMs": 3469
+ },
+ {
+  "text": "số,",
+  "startMs": 3469,
+  "endMs": 3628
+ },
+ {
+  "text": "thì",
+  "startMs": 4121,
+  "endMs": 4356
+ },
+ {
+  "text": "sao?",
+  "startMs": 4356,
+  "endMs": 4591
+ },
+ {
+  "text": "Stablecoin,",
+  "startMs": 4591,
+  "endMs": 4826
+ },
+ {
+  "text": "đồng",
+  "startMs": 5150,
+  "endMs": 5345
+ },
+ {
+  "text": "tiền",
+  "startMs": 5345,
+  "endMs": 5540
+ },
+ {
+  "text": "mã",
+  "startMs": 5540,
+  "endMs": 5735
+ },
+ {
+  "text": "hóa",
+  "startMs": 5735,
+  "endMs": 5930
+ },
+ {
+  "text": "neo",
+  "startMs": 5930,
+  "endMs": 6126
+ },
+ {
+  "text": "giá,",
+  "startMs": 6126,
+  "endMs": 6321
+ },
+ {
+  "text": "có",
+  "startMs": 6553,
+  "endMs": 6716
+ },
+ {
+  "text": "tổng",
+  "startMs": 6716,
+  "endMs": 6879
+ },
+ {
+  "text": "giá",
+  "startMs": 6879,
+  "endMs": 7043
+ },
+ {
+  "text": "trị",
+  "startMs": 7043,
+  "endMs": 7206
+ },
+ {
+  "text": "khoảng",
+  "startMs": 7206,
+  "endMs": 7369
+ },
+ {
+  "text": "300",
+  "startMs": 7369,
+  "endMs": 7695
+ },
+ {
+  "text": "tỷ",
+  "startMs": 7695,
+  "endMs": 7859
+ },
+ {
+  "text": "đô.",
+  "startMs": 7859,
+  "endMs": 8022
+ },
+ {
+  "text": "Điều",
+  "startMs": 8583,
+  "endMs": 8730
+ },
+ {
+  "text": "bất",
+  "startMs": 8730,
+  "endMs": 8876
+ },
+ {
+  "text": "ngờ:",
+  "startMs": 8876,
+  "endMs": 9023
+ },
+ {
+  "text": "theo",
+  "startMs": 9367,
+  "endMs": 9492
+ },
+ {
+  "text": "IMF,",
+  "startMs": 9492,
+  "endMs": 9865
+ },
+ {
+  "text": "gần",
+  "startMs": 10126,
+  "endMs": 10326
+ },
+ {
+  "text": "99",
+  "startMs": 10326,
+  "endMs": 10923
+ },
+ {
+  "text": "phần",
+  "startMs": 10923,
+  "endMs": 11123
+ },
+ {
+  "text": "trăm",
+  "startMs": 11123,
+  "endMs": 11322
+ },
+ {
+  "text": "stablecoin",
+  "startMs": 11322,
+  "endMs": 11521
+ },
+ {
+  "text": "tính",
+  "startMs": 11521,
+  "endMs": 11721
+ },
+ {
+  "text": "bằng",
+  "startMs": 11721,
+  "endMs": 11920
+ },
+ {
+  "text": "đô",
+  "startMs": 11920,
+  "endMs": 12119
+ },
+ {
+  "text": "la",
+  "startMs": 12119,
+  "endMs": 12318
+ },
+ {
+  "text": "Mỹ.",
+  "startMs": 12318,
+  "endMs": 12518
+ },
+ {
+  "text": "Tháng",
+  "startMs": 13170,
+  "endMs": 13317
+ },
+ {
+  "text": "7",
+  "startMs": 13317,
+  "endMs": 13463
+ },
+ {
+  "text": "năm",
+  "startMs": 13463,
+  "endMs": 13610
+ },
+ {
+  "text": "2025,",
+  "startMs": 13610,
+  "endMs": 14636
+ },
+ {
+  "text": "Mỹ",
+  "startMs": 14986,
+  "endMs": 15245
+ },
+ {
+  "text": "ban",
+  "startMs": 15245,
+  "endMs": 15504
+ },
+ {
+  "text": "hành",
+  "startMs": 15504,
+  "endMs": 15763
+ },
+ {
+  "text": "luật",
+  "startMs": 15763,
+  "endMs": 16022
+ },
+ {
+  "text": "GENIUS",
+  "startMs": 16022,
+  "endMs": 16281
+ },
+ {
+  "text": "để",
+  "startMs": 16543,
+  "endMs": 16831
+ },
+ {
+  "text": "quản",
+  "startMs": 16831,
+  "endMs": 17118
+ },
+ {
+  "text": "lý",
+  "startMs": 17118,
+  "endMs": 17405
+ },
+ {
+  "text": "stablecoin.",
+  "startMs": 17405,
+  "endMs": 17692
+ },
+ {
+  "text": "Theo",
+  "startMs": 18225,
+  "endMs": 18466
+ },
+ {
+  "text": "Viện",
+  "startMs": 18466,
+  "endMs": 18707
+ },
+ {
+  "text": "Brookings,",
+  "startMs": 18707,
+  "endMs": 18947
+ },
+ {
+  "text": "nếu",
+  "startMs": 19360,
+  "endMs": 19509
+ },
+ {
+  "text": "được",
+  "startMs": 19509,
+  "endMs": 19658
+ },
+ {
+  "text": "quản",
+  "startMs": 19658,
+  "endMs": 19807
+ },
+ {
+  "text": "lý",
+  "startMs": 19807,
+  "endMs": 19955
+ },
+ {
+  "text": "tốt,",
+  "startMs": 19955,
+  "endMs": 20104
+ },
+ {
+  "text": "stablecoin",
+  "startMs": 20353,
+  "endMs": 20548
+ },
+ {
+  "text": "có",
+  "startMs": 20548,
+  "endMs": 20743
+ },
+ {
+  "text": "thể",
+  "startMs": 20743,
+  "endMs": 20938
+ },
+ {
+  "text": "củng",
+  "startMs": 20938,
+  "endMs": 21133
+ },
+ {
+  "text": "cố",
+  "startMs": 21133,
+  "endMs": 21329
+ },
+ {
+  "text": "vai",
+  "startMs": 21329,
+  "endMs": 21524
+ },
+ {
+  "text": "trò",
+  "startMs": 21524,
+  "endMs": 21719
+ },
+ {
+  "text": "quốc",
+  "startMs": 21719,
+  "endMs": 21914
+ },
+ {
+  "text": "tế",
+  "startMs": 21914,
+  "endMs": 22109
+ },
+ {
+  "text": "của",
+  "startMs": 22109,
+  "endMs": 22304
+ },
+ {
+  "text": "đô",
+  "startMs": 22304,
+  "endMs": 22500
+ },
+ {
+  "text": "la.",
+  "startMs": 22500,
+  "endMs": 22695
+ },
+ {
+  "text": "Tiền",
+  "startMs": 23432,
+  "endMs": 23608
+ },
+ {
+  "text": "số",
+  "startMs": 23608,
+  "endMs": 23785
+ },
+ {
+  "text": "mới",
+  "startMs": 23785,
+  "endMs": 23961
+ },
+ {
+  "text": "ra",
+  "startMs": 23961,
+  "endMs": 24138
+ },
+ {
+  "text": "đời",
+  "startMs": 24138,
+  "endMs": 24314
+ },
+ {
+  "text": "lại",
+  "startMs": 24610,
+  "endMs": 24784
+ },
+ {
+  "text": "đang",
+  "startMs": 24784,
+  "endMs": 24959
+ },
+ {
+  "text": "mang",
+  "startMs": 24959,
+  "endMs": 25134
+ },
+ {
+  "text": "đô",
+  "startMs": 25134,
+  "endMs": 25309
+ },
+ {
+  "text": "la",
+  "startMs": 25309,
+  "endMs": 25483
+ },
+ {
+  "text": "đi",
+  "startMs": 25483,
+  "endMs": 25658
+ },
+ {
+  "text": "xa",
+  "startMs": 25658,
+  "endMs": 25833
+ },
+ {
+  "text": "hơn.",
+  "startMs": 25833,
+  "endMs": 26008
+ }
+]

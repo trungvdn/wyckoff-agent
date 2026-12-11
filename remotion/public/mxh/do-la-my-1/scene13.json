@@ -1,0 +1,337 @@
+[
+ {
+  "text": "Nhưng",
+  "startMs": 0,
+  "endMs": 235
+ },
+ {
+  "text": "thống",
+  "startMs": 235,
+  "endMs": 470
+ },
+ {
+  "text": "trị",
+  "startMs": 470,
+  "endMs": 705
+ },
+ {
+  "text": "không",
+  "startMs": 1037,
+  "endMs": 1232
+ },
+ {
+  "text": "có",
+  "startMs": 1232,
+  "endMs": 1426
+ },
+ {
+  "text": "nghĩa",
+  "startMs": 1426,
+  "endMs": 1621
+ },
+ {
+  "text": "là",
+  "startMs": 1621,
+  "endMs": 1815
+ },
+ {
+  "text": "giữ",
+  "startMs": 1815,
+  "endMs": 2010
+ },
+ {
+  "text": "giá.",
+  "startMs": 2010,
+  "endMs": 2204
+ },
+ {
+  "text": "Theo",
+  "startMs": 2870,
+  "endMs": 3043
+ },
+ {
+  "text": "chỉ",
+  "startMs": 3043,
+  "endMs": 3216
+ },
+ {
+  "text": "số",
+  "startMs": 3216,
+  "endMs": 3389
+ },
+ {
+  "text": "giá",
+  "startMs": 3389,
+  "endMs": 3562
+ },
+ {
+  "text": "tiêu",
+  "startMs": 3562,
+  "endMs": 3735
+ },
+ {
+  "text": "dùng",
+  "startMs": 3735,
+  "endMs": 3908
+ },
+ {
+  "text": "Mỹ,",
+  "startMs": 3908,
+  "endMs": 4081
+ },
+ {
+  "text": "món",
+  "startMs": 4345,
+  "endMs": 4497
+ },
+ {
+  "text": "hàng",
+  "startMs": 4497,
+  "endMs": 4649
+ },
+ {
+  "text": "giá",
+  "startMs": 4649,
+  "endMs": 4801
+ },
+ {
+  "text": "1",
+  "startMs": 4801,
+  "endMs": 4953
+ },
+ {
+  "text": "đô",
+  "startMs": 4953,
+  "endMs": 5105
+ },
+ {
+  "text": "năm",
+  "startMs": 5105,
+  "endMs": 5257
+ },
+ {
+  "text": "1913",
+  "startMs": 5257,
+  "endMs": 6169
+ },
+ {
+  "text": "nay",
+  "startMs": 6407,
+  "endMs": 6583
+ },
+ {
+  "text": "cần",
+  "startMs": 6583,
+  "endMs": 6759
+ },
+ {
+  "text": "gần",
+  "startMs": 6759,
+  "endMs": 6936
+ },
+ {
+  "text": "34",
+  "startMs": 6936,
+  "endMs": 7464
+ },
+ {
+  "text": "đô.",
+  "startMs": 7464,
+  "endMs": 7641
+ },
+ {
+  "text": "Một",
+  "startMs": 8286,
+  "endMs": 8409
+ },
+ {
+  "text": "đô",
+  "startMs": 8409,
+  "endMs": 8531
+ },
+ {
+  "text": "năm",
+  "startMs": 8531,
+  "endMs": 8653
+ },
+ {
+  "text": "1971",
+  "startMs": 8653,
+  "endMs": 9508
+ },
+ {
+  "text": "nay",
+  "startMs": 9696,
+  "endMs": 9892
+ },
+ {
+  "text": "chỉ",
+  "startMs": 9892,
+  "endMs": 10088
+ },
+ {
+  "text": "mua",
+  "startMs": 10088,
+  "endMs": 10284
+ },
+ {
+  "text": "được",
+  "startMs": 10284,
+  "endMs": 10480
+ },
+ {
+  "text": "lượng",
+  "startMs": 10480,
+  "endMs": 10676
+ },
+ {
+  "text": "hàng",
+  "startMs": 10676,
+  "endMs": 10872
+ },
+ {
+  "text": "bằng",
+  "startMs": 10872,
+  "endMs": 11068
+ },
+ {
+  "text": "khoảng",
+  "startMs": 11068,
+  "endMs": 11264
+ },
+ {
+  "text": "12",
+  "startMs": 11264,
+  "endMs": 11655
+ },
+ {
+  "text": "xu.",
+  "startMs": 11655,
+  "endMs": 11851
+ },
+ {
+  "text": "Còn",
+  "startMs": 12397,
+  "endMs": 12568
+ },
+ {
+  "text": "vàng,",
+  "startMs": 12568,
+  "endMs": 12739
+ },
+ {
+  "text": "từ",
+  "startMs": 13192,
+  "endMs": 13331
+ },
+ {
+  "text": "35",
+  "startMs": 13331,
+  "endMs": 13749
+ },
+ {
+  "text": "đô",
+  "startMs": 13749,
+  "endMs": 13888
+ },
+ {
+  "text": "năm",
+  "startMs": 13888,
+  "endMs": 14027
+ },
+ {
+  "text": "1971",
+  "startMs": 14027,
+  "endMs": 15000
+ },
+ {
+  "text": "lên",
+  "startMs": 15222,
+  "endMs": 15403
+ },
+ {
+  "text": "khoảng",
+  "startMs": 15403,
+  "endMs": 15585
+ },
+ {
+  "text": "3.780",
+  "startMs": 15585,
+  "endMs": 16674
+ },
+ {
+  "text": "đô",
+  "startMs": 16674,
+  "endMs": 16855
+ },
+ {
+  "text": "hôm",
+  "startMs": 16855,
+  "endMs": 17037
+ },
+ {
+  "text": "nay,",
+  "startMs": 17037,
+  "endMs": 17219
+ },
+ {
+  "text": "từng",
+  "startMs": 17720,
+  "endMs": 17867
+ },
+ {
+  "text": "đóng",
+  "startMs": 17867,
+  "endMs": 18015
+ },
+ {
+  "text": "cửa",
+  "startMs": 18015,
+  "endMs": 18162
+ },
+ {
+  "text": "ở",
+  "startMs": 18162,
+  "endMs": 18310
+ },
+ {
+  "text": "đỉnh",
+  "startMs": 18310,
+  "endMs": 18457
+ },
+ {
+  "text": "5.405",
+  "startMs": 18701,
+  "endMs": 19630
+ },
+ {
+  "text": "đô",
+  "startMs": 19630,
+  "endMs": 19785
+ },
+ {
+  "text": "cuối",
+  "startMs": 19785,
+  "endMs": 19940
+ },
+ {
+  "text": "tháng",
+  "startMs": 20156,
+  "endMs": 20323
+ },
+ {
+  "text": "1",
+  "startMs": 20323,
+  "endMs": 20490
+ },
+ {
+  "text": "năm",
+  "startMs": 20490,
+  "endMs": 20658
+ },
+ {
+  "text": "2026.",
+  "startMs": 20658,
+  "endMs": 21828
+ }
+]
