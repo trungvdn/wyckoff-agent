@@ -227,6 +227,17 @@ def run_check(page, sym: str) -> bool:
     return filled and bool(notes)
 
 
+def launch(pw, headed: bool):
+    """Chromium của Playwright; máy chưa tải thì dùng Microsoft Edge đã cài (Windows có sẵn)."""
+    try:
+        return pw.chromium.launch(headless=not headed)
+    except Exception as exc:  # noqa: BLE001 - thiếu file trình duyệt
+        if "Executable doesn't exist" not in str(exc):
+            raise
+    say(None, "Chưa có Chromium của Playwright, dùng Microsoft Edge")
+    return pw.chromium.launch(channel="msedge", headless=not headed)
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -257,7 +268,7 @@ def main() -> int:
     password = os.environ.get("WYCKOFF_E2E_PASSWORD") or getpass.getpass("Mật khẩu: ")
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(headless=not args.headed)
+        browser = launch(pw, args.headed)
         ctx = browser.new_context(base_url=url, locale="vi-VN", timezone_id="Asia/Ho_Chi_Minh",
                                   viewport={"width": 1366, "height": 900})
         # Hộp Hướng dẫn sử dụng tự mở cho người mới và che form đặt lệnh: coi như đã xem

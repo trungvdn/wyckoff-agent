@@ -98,3 +98,4 @@ python scripts/smoke_journey.py kiem-tra --url https://wyckoff.example.com   # s
 - `kiem-tra` báo lệnh đã khớp chưa, tin ở chuông và trạng thái quy tắc; email hay Telegram vẫn phải mở hộp thư xem.
 - Mỗi quy tắc chỉ báo một lần cho mỗi lần nắm giữ: muốn thử lại cảnh báo thì bán hết hoặc đổi mã (`--ma`).
 - Lỗi thì ảnh màn hình ở `output/smoke_journey_loi.png`.
+- Chưa tải Chromium của Playwright thì script dùng Microsoft Edge đã cài.
