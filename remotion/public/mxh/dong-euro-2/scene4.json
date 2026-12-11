@@ -1,0 +1,492 @@
+[
+ {
+  "text": "Đến",
+  "startMs": 0,
+  "endMs": 176
+ },
+ {
+  "text": "năm",
+  "startMs": 176,
+  "endMs": 352
+ },
+ {
+  "text": "2012,",
+  "startMs": 352,
+  "endMs": 1408
+ },
+ {
+  "text": "thị",
+  "startMs": 1685,
+  "endMs": 1907
+ },
+ {
+  "text": "trường",
+  "startMs": 1907,
+  "endMs": 2128
+ },
+ {
+  "text": "bắt",
+  "startMs": 2128,
+  "endMs": 2350
+ },
+ {
+  "text": "đầu",
+  "startMs": 2350,
+  "endMs": 2571
+ },
+ {
+  "text": "đặt",
+  "startMs": 2571,
+  "endMs": 2792
+ },
+ {
+  "text": "cược",
+  "startMs": 2792,
+  "endMs": 3014
+ },
+ {
+  "text": "euro",
+  "startMs": 3014,
+  "endMs": 3235
+ },
+ {
+  "text": "sẽ",
+  "startMs": 3235,
+  "endMs": 3457
+ },
+ {
+  "text": "tan",
+  "startMs": 3457,
+  "endMs": 3678
+ },
+ {
+  "text": "vỡ.",
+  "startMs": 3678,
+  "endMs": 3900
+ },
+ {
+  "text": "Ngày",
+  "startMs": 4297,
+  "endMs": 4510
+ },
+ {
+  "text": "26",
+  "startMs": 4510,
+  "endMs": 5151
+ },
+ {
+  "text": "tháng",
+  "startMs": 5488,
+  "endMs": 5720
+ },
+ {
+  "text": "7,",
+  "startMs": 5720,
+  "endMs": 5953
+ },
+ {
+  "text": "tại",
+  "startMs": 5953,
+  "endMs": 6185
+ },
+ {
+  "text": "một",
+  "startMs": 6185,
+  "endMs": 6418
+ },
+ {
+  "text": "hội",
+  "startMs": 6418,
+  "endMs": 6650
+ },
+ {
+  "text": "nghị",
+  "startMs": 6650,
+  "endMs": 6882
+ },
+ {
+  "text": "đầu",
+  "startMs": 6882,
+  "endMs": 7115
+ },
+ {
+  "text": "tư",
+  "startMs": 7433,
+  "endMs": 7629
+ },
+ {
+  "text": "ở",
+  "startMs": 7629,
+  "endMs": 7825
+ },
+ {
+  "text": "London,",
+  "startMs": 7825,
+  "endMs": 8217
+ },
+ {
+  "text": "Chủ",
+  "startMs": 8418,
+  "endMs": 8606
+ },
+ {
+  "text": "tịch",
+  "startMs": 8606,
+  "endMs": 8795
+ },
+ {
+  "text": "ECB",
+  "startMs": 8795,
+  "endMs": 9360
+ },
+ {
+  "text": "Mario",
+  "startMs": 9360,
+  "endMs": 9549
+ },
+ {
+  "text": "Draghi",
+  "startMs": 9549,
+  "endMs": 9737
+ },
+ {
+  "text": "nói:",
+  "startMs": 9737,
+  "endMs": 9926
+ },
+ {
+  "text": "trong",
+  "startMs": 10404,
+  "endMs": 10558
+ },
+ {
+  "text": "phạm",
+  "startMs": 10558,
+  "endMs": 10712
+ },
+ {
+  "text": "vi",
+  "startMs": 10712,
+  "endMs": 10866
+ },
+ {
+  "text": "nhiệm",
+  "startMs": 10866,
+  "endMs": 11020
+ },
+ {
+  "text": "vụ,",
+  "startMs": 11020,
+  "endMs": 11174
+ },
+ {
+  "text": "ECB",
+  "startMs": 11486,
+  "endMs": 11966
+ },
+ {
+  "text": "sẵn",
+  "startMs": 11966,
+  "endMs": 12125
+ },
+ {
+  "text": "sàng",
+  "startMs": 12125,
+  "endMs": 12285
+ },
+ {
+  "text": "làm",
+  "startMs": 12285,
+  "endMs": 12445
+ },
+ {
+  "text": "bất",
+  "startMs": 12445,
+  "endMs": 12605
+ },
+ {
+  "text": "cứ",
+  "startMs": 12605,
+  "endMs": 12764
+ },
+ {
+  "text": "điều",
+  "startMs": 12764,
+  "endMs": 12924
+ },
+ {
+  "text": "gì",
+  "startMs": 12924,
+  "endMs": 13084
+ },
+ {
+  "text": "để",
+  "startMs": 13301,
+  "endMs": 13474
+ },
+ {
+  "text": "bảo",
+  "startMs": 13474,
+  "endMs": 13647
+ },
+ {
+  "text": "vệ",
+  "startMs": 13647,
+  "endMs": 13820
+ },
+ {
+  "text": "euro.",
+  "startMs": 13820,
+  "endMs": 13993
+ },
+ {
+  "text": "Rồi",
+  "startMs": 14433,
+  "endMs": 14611
+ },
+ {
+  "text": "ông",
+  "startMs": 14611,
+  "endMs": 14789
+ },
+ {
+  "text": "thêm:",
+  "startMs": 14789,
+  "endMs": 14966
+ },
+ {
+  "text": "tin",
+  "startMs": 15454,
+  "endMs": 15614
+ },
+ {
+  "text": "tôi",
+  "startMs": 15614,
+  "endMs": 15775
+ },
+ {
+  "text": "đi,",
+  "startMs": 15775,
+  "endMs": 15936
+ },
+ {
+  "text": "thế",
+  "startMs": 16182,
+  "endMs": 16367
+ },
+ {
+  "text": "là",
+  "startMs": 16367,
+  "endMs": 16552
+ },
+ {
+  "text": "đủ.",
+  "startMs": 16552,
+  "endMs": 16736
+ },
+ {
+  "text": "Một",
+  "startMs": 17328,
+  "endMs": 17503
+ },
+ {
+  "text": "tuần",
+  "startMs": 17503,
+  "endMs": 17679
+ },
+ {
+  "text": "sau,",
+  "startMs": 17679,
+  "endMs": 17855
+ },
+ {
+  "text": "ECB",
+  "startMs": 18174,
+  "endMs": 18698
+ },
+ {
+  "text": "công",
+  "startMs": 18698,
+  "endMs": 18873
+ },
+ {
+  "text": "bố",
+  "startMs": 18873,
+  "endMs": 19047
+ },
+ {
+  "text": "chương",
+  "startMs": 19047,
+  "endMs": 19222
+ },
+ {
+  "text": "trình",
+  "startMs": 19222,
+  "endMs": 19397
+ },
+ {
+  "text": "mua",
+  "startMs": 19397,
+  "endMs": 19571
+ },
+ {
+  "text": "trái",
+  "startMs": 19571,
+  "endMs": 19746
+ },
+ {
+  "text": "phiếu",
+  "startMs": 19746,
+  "endMs": 19920
+ },
+ {
+  "text": "của",
+  "startMs": 19920,
+  "endMs": 20095
+ },
+ {
+  "text": "các",
+  "startMs": 20095,
+  "endMs": 20270
+ },
+ {
+  "text": "nước",
+  "startMs": 20270,
+  "endMs": 20444
+ },
+ {
+  "text": "gặp",
+  "startMs": 20444,
+  "endMs": 20619
+ },
+ {
+  "text": "khó.",
+  "startMs": 20619,
+  "endMs": 20794
+ },
+ {
+  "text": "Điều",
+  "startMs": 21347,
+  "endMs": 21499
+ },
+ {
+  "text": "bất",
+  "startMs": 21499,
+  "endMs": 21651
+ },
+ {
+  "text": "ngờ:",
+  "startMs": 21651,
+  "endMs": 21803
+ },
+ {
+  "text": "chương",
+  "startMs": 22155,
+  "endMs": 22328
+ },
+ {
+  "text": "trình",
+  "startMs": 22328,
+  "endMs": 22502
+ },
+ {
+  "text": "ấy",
+  "startMs": 22502,
+  "endMs": 22675
+ },
+ {
+  "text": "chưa",
+  "startMs": 22675,
+  "endMs": 22849
+ },
+ {
+  "text": "từng",
+  "startMs": 22849,
+  "endMs": 23022
+ },
+ {
+  "text": "phải",
+  "startMs": 23022,
+  "endMs": 23196
+ },
+ {
+  "text": "kích",
+  "startMs": 23196,
+  "endMs": 23369
+ },
+ {
+  "text": "hoạt.",
+  "startMs": 23369,
+  "endMs": 23543
+ },
+ {
+  "text": "Chỉ",
+  "startMs": 23993,
+  "endMs": 24164
+ },
+ {
+  "text": "cần",
+  "startMs": 24164,
+  "endMs": 24334
+ },
+ {
+  "text": "thị",
+  "startMs": 24334,
+  "endMs": 24505
+ },
+ {
+  "text": "trường",
+  "startMs": 24505,
+  "endMs": 24676
+ },
+ {
+  "text": "tin",
+  "startMs": 24676,
+  "endMs": 24846
+ },
+ {
+  "text": "rằng",
+  "startMs": 24846,
+  "endMs": 25017
+ },
+ {
+  "text": "ECB",
+  "startMs": 25223,
+  "endMs": 25695
+ },
+ {
+  "text": "có",
+  "startMs": 25695,
+  "endMs": 25852
+ },
+ {
+  "text": "súng,",
+  "startMs": 25852,
+  "endMs": 26009
+ },
+ {
+  "text": "ECB",
+  "startMs": 26315,
+  "endMs": 26883
+ },
+ {
+  "text": "không",
+  "startMs": 26883,
+  "endMs": 27072
+ },
+ {
+  "text": "cần",
+  "startMs": 27072,
+  "endMs": 27262
+ },
+ {
+  "text": "bóp",
+  "startMs": 27262,
+  "endMs": 27451
+ },
+ {
+  "text": "cò.",
+  "startMs": 27451,
+  "endMs": 27640
+ }
+]
