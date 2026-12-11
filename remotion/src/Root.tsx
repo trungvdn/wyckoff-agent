@@ -18,6 +18,9 @@ import {
 import { NhapMon11, nhapMon11DefaultProps } from "./compositions/NhapMon11";
 import { NguoiMoiPreview, NguoiMoiPreviewProps, NguoiMoiVideo, NguoiMoiVideoProps, calculateNguoiMoiMetadata } from "./compositions/mxh/NguoiMoi";
 import { LamPhatPreview, LamPhatPreviewProps, LamPhatVideo, LamPhatVideoProps, calculateLamPhatMetadata } from "./compositions/mxh/LamPhat";
+import { DoLaMy1 } from "./compositions/mxh/DoLaMy1";
+import { DoLaMy2 } from "./compositions/mxh/DoLaMy2";
+import type { SeriesPreviewProps, SeriesVideoProps } from "./compositions/mxh/dola/kit";
 import { PAPER } from "./paper/look";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
 import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuong2";
@@ -198,6 +201,46 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={256 * PAPER.fps}
       defaultProps={{ scenes: null } as LamPhatVideoProps}
       calculateMetadata={calculateLamPhatMetadata}
+    />
+    {/* "Lịch sử đồng Đô la Mỹ" tập 1: giọng Aoede, không nhạc nền, ảnh thật Wikimedia Commons (scripts/mxh/do-la-my-1/) */}
+    <Composition
+      id="MXH-DoLaMy1-Mau"
+      component={DoLaMy1.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-DoLaMy1"
+      component={DoLaMy1.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={240 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={DoLaMy1.calculate}
+    />
+    {/* "Lịch sử đồng Đô la Mỹ" tập 2: giọng Aoede, không nhạc nền, ảnh thật Wikimedia Commons (scripts/mxh/do-la-my-2/) */}
+    <Composition
+      id="MXH-DoLaMy2-Mau"
+      component={DoLaMy2.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-DoLaMy2"
+      component={DoLaMy2.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={240 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={DoLaMy2.calculate}
     />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">

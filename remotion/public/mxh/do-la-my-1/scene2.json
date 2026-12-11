@@ -1,0 +1,307 @@
+[
+ {
+  "text": "Câu",
+  "startMs": 0,
+  "endMs": 154
+ },
+ {
+  "text": "chuyện",
+  "startMs": 154,
+  "endMs": 307
+ },
+ {
+  "text": "bắt",
+  "startMs": 307,
+  "endMs": 461
+ },
+ {
+  "text": "đầu",
+  "startMs": 461,
+  "endMs": 614
+ },
+ {
+  "text": "từ",
+  "startMs": 614,
+  "endMs": 768
+ },
+ {
+  "text": "một",
+  "startMs": 768,
+  "endMs": 922
+ },
+ {
+  "text": "đồng",
+  "startMs": 922,
+  "endMs": 1075
+ },
+ {
+  "text": "xu",
+  "startMs": 1075,
+  "endMs": 1229
+ },
+ {
+  "text": "bạc.",
+  "startMs": 1229,
+  "endMs": 1382
+ },
+ {
+  "text": "Đầu",
+  "startMs": 2146,
+  "endMs": 2302
+ },
+ {
+  "text": "thế",
+  "startMs": 2302,
+  "endMs": 2457
+ },
+ {
+  "text": "kỷ",
+  "startMs": 2457,
+  "endMs": 2612
+ },
+ {
+  "text": "16,",
+  "startMs": 2612,
+  "endMs": 2923
+ },
+ {
+  "text": "ở",
+  "startMs": 3163,
+  "endMs": 3438
+ },
+ {
+  "text": "thị",
+  "startMs": 3438,
+  "endMs": 3712
+ },
+ {
+  "text": "trấn",
+  "startMs": 3712,
+  "endMs": 3987
+ },
+ {
+  "text": "mỏ",
+  "startMs": 3987,
+  "endMs": 4262
+ },
+ {
+  "text": "bạc",
+  "startMs": 4262,
+  "endMs": 4537
+ },
+ {
+  "text": "Joachimsthal,",
+  "startMs": 4537,
+  "endMs": 4811
+ },
+ {
+  "text": "vùng",
+  "startMs": 5089,
+  "endMs": 5381
+ },
+ {
+  "text": "Bohemia,",
+  "startMs": 5381,
+  "endMs": 5674
+ },
+ {
+  "text": "nay",
+  "startMs": 5674,
+  "endMs": 5966
+ },
+ {
+  "text": "thuộc",
+  "startMs": 5966,
+  "endMs": 6258
+ },
+ {
+  "text": "Séc,",
+  "startMs": 6258,
+  "endMs": 6551
+ },
+ {
+  "text": "người",
+  "startMs": 6898,
+  "endMs": 7075
+ },
+ {
+  "text": "ta",
+  "startMs": 7075,
+  "endMs": 7251
+ },
+ {
+  "text": "đúc",
+  "startMs": 7251,
+  "endMs": 7428
+ },
+ {
+  "text": "đồng",
+  "startMs": 7428,
+  "endMs": 7604
+ },
+ {
+  "text": "xu",
+  "startMs": 7604,
+  "endMs": 7781
+ },
+ {
+  "text": "gọi",
+  "startMs": 7781,
+  "endMs": 7958
+ },
+ {
+  "text": "là",
+  "startMs": 7958,
+  "endMs": 8134
+ },
+ {
+  "text": "thaler.",
+  "startMs": 8134,
+  "endMs": 8311
+ },
+ {
+  "text": "Sang",
+  "startMs": 8897,
+  "endMs": 9069
+ },
+ {
+  "text": "tiếng",
+  "startMs": 9069,
+  "endMs": 9241
+ },
+ {
+  "text": "Anh,",
+  "startMs": 9241,
+  "endMs": 9413
+ },
+ {
+  "text": "thaler",
+  "startMs": 9645,
+  "endMs": 9953
+ },
+ {
+  "text": "thành",
+  "startMs": 9953,
+  "endMs": 10262
+ },
+ {
+  "text": "dollar.",
+  "startMs": 10262,
+  "endMs": 10571
+ },
+ {
+  "text": "Rồi",
+  "startMs": 11070,
+  "endMs": 11252
+ },
+ {
+  "text": "đồng",
+  "startMs": 11252,
+  "endMs": 11435
+ },
+ {
+  "text": "bạc",
+  "startMs": 11435,
+  "endMs": 11618
+ },
+ {
+  "text": "tám",
+  "startMs": 11618,
+  "endMs": 11801
+ },
+ {
+  "text": "real",
+  "startMs": 11801,
+  "endMs": 11984
+ },
+ {
+  "text": "của",
+  "startMs": 11984,
+  "endMs": 12167
+ },
+ {
+  "text": "Tây",
+  "startMs": 12167,
+  "endMs": 12349
+ },
+ {
+  "text": "Ban",
+  "startMs": 12349,
+  "endMs": 12532
+ },
+ {
+  "text": "Nha,",
+  "startMs": 12532,
+  "endMs": 12715
+ },
+ {
+  "text": "gọi",
+  "startMs": 12938,
+  "endMs": 13101
+ },
+ {
+  "text": "là",
+  "startMs": 13101,
+  "endMs": 13264
+ },
+ {
+  "text": "đô",
+  "startMs": 13264,
+  "endMs": 13427
+ },
+ {
+  "text": "la",
+  "startMs": 13427,
+  "endMs": 13590
+ },
+ {
+  "text": "Tây",
+  "startMs": 13590,
+  "endMs": 13754
+ },
+ {
+  "text": "Ban",
+  "startMs": 13754,
+  "endMs": 13917
+ },
+ {
+  "text": "Nha,",
+  "startMs": 13917,
+  "endMs": 14080
+ },
+ {
+  "text": "theo",
+  "startMs": 14370,
+  "endMs": 14568
+ },
+ {
+  "text": "tàu",
+  "startMs": 14568,
+  "endMs": 14766
+ },
+ {
+  "text": "buôn",
+  "startMs": 14766,
+  "endMs": 14964
+ },
+ {
+  "text": "đi",
+  "startMs": 14964,
+  "endMs": 15162
+ },
+ {
+  "text": "khắp",
+  "startMs": 15162,
+  "endMs": 15360
+ },
+ {
+  "text": "thế",
+  "startMs": 15360,
+  "endMs": 15558
+ },
+ {
+  "text": "giới.",
+  "startMs": 15558,
+  "endMs": 15756
+ }
+]
