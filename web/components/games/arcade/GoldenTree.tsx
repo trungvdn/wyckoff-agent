@@ -6,7 +6,7 @@
 // rơi, cây nảy rồi ví và thanh kinh nghiệm cập nhật qua `setSeedWallet`. Đã tưới thì nút thành huy hiệu có đồng hồ đếm ngược
 // tới 00:00 và vòng tiến trình "cây hấp thụ nước". Xem thử hiệu ứng không cần server: truyền `demo` (trang /tro-choi/xem-thu-cay).
 import { motion, useAnimationControls } from "framer-motion";
-import { Check, Droplets, Loader2, Sprout } from "lucide-react";
+import { Check, Droplets, Sprout } from "lucide-react";
 import { useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { waterTree } from "@/lib/api";
@@ -33,20 +33,25 @@ export function GoldenTree({ wallet, demo }: { wallet: SeedWallet; demo?: WaterD
     if (busy || playing || done) return;
     setBusy(true);
     setError(null);
-    try {
-      const r = demo ? { seeds: wallet.water_seeds, wallet: null } : await waterTree();
-      setPlaying(true);
-      setBurst((b) => ({ key: (b?.key ?? 0) + 1, seeds: r.seeds }));
-      // Cây nảy lên lúc giọt nước chạm đất
-      void tree.start({ scale: [1, 0.92, 1.08, 0.98, 1], transition: { duration: 0.7, delay: 1.0 } });
-      // Ví, thanh kinh nghiệm và trạng thái đã tưới đổi lúc giọt nước chạm đất
-      window.setTimeout(() => { if (r.wallet) setSeedWallet(r.wallet); else demo?.setDone(true); }, 1100);
-      window.setTimeout(() => { setBurst(null); setPlaying(false); }, 2800);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Chưa tưới được, thử lại sau.");
-    } finally {
-      setBusy(false);
-    }
+    // Chạy hiệu ứng ngay khi bấm (không chờ server); lệnh gọi server chạy song song và đã xong
+    // trước lúc giọt nước chạm đất (~1,1 giây) trong điều kiện bình thường.
+    const req = demo ? Promise.resolve({ seeds: wallet.water_seeds, wallet: null }) : waterTree();
+    req.catch(() => undefined); // tránh cảnh báo promise chưa xử lý nếu lỗi trước lúc chờ
+    setPlaying(true);
+    setBurst((b) => ({ key: (b?.key ?? 0) + 1, seeds: wallet.water_seeds }));
+    // Cây nảy lên lúc giọt nước chạm đất
+    void tree.start({ scale: [1, 0.92, 1.08, 0.98, 1], transition: { duration: 0.7, delay: 1.0 } });
+    window.setTimeout(async () => {
+      try {
+        const r = await req;
+        // Ví, thanh kinh nghiệm và trạng thái đã tưới đổi lúc giọt nước chạm đất
+        if (r.wallet) setSeedWallet(r.wallet); else demo?.setDone(true);
+        window.setTimeout(() => { setBurst(null); setPlaying(false); setBusy(false); }, 1700);
+      } catch (e) {
+        setBurst(null); setPlaying(false); setBusy(false);
+        setError(e instanceof Error ? e.message : "Chưa tưới được, thử lại sau.");
+      }
+    }, 1100);
   };
 
   const dayPct = left == null ? 0 : Math.round((1 - left / DAY_MS) * 100);
@@ -90,9 +95,7 @@ export function GoldenTree({ wallet, demo }: { wallet: SeedWallet; demo?: WaterD
           <motion.button type="button" onClick={water} disabled={busy || playing} whileTap={{ scale: 0.97, y: 3 }}
             className="relative isolate flex h-full w-full cursor-pointer items-center justify-center gap-2 overflow-hidden rounded-2xl border border-game-accent/70 bg-linear-to-b from-game-accent to-game-duel px-3 text-sm font-black tracking-wide text-on-game-accent shadow-[inset_0_1px_0_rgb(255_255_255/0.55),0_5px_0_color-mix(in_srgb,var(--color-game-duel)_55%,var(--color-bg)),0_8px_18px_-4px_var(--color-game-accent)] transition-[filter] hover:brightness-110 focus-visible:ring-2 focus-visible:ring-pos focus-visible:outline-none disabled:cursor-default disabled:brightness-90">
             <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0 w-1/3 -skew-x-12 bg-linear-to-r from-transparent via-white/45 to-transparent motion-safe:animate-game-shimmer" />
-            {busy || playing
-              ? <Loader2 className="size-5 animate-spin" aria-hidden />
-              : <motion.span aria-hidden animate={{ rotate: [-14, 10, -14], y: [0, -2, 0] }} transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}><Droplets className="size-5 drop-shadow-[0_1px_0_rgb(255_255_255/0.5)]" /></motion.span>}
+            <motion.span aria-hidden animate={{ rotate: [-14, 10, -14], y: [0, -2, 0] }} transition={{ duration: 2.2, repeat: Infinity, ease: "easeInOut" }}><Droplets className="size-5 drop-shadow-[0_1px_0_rgb(255_255_255/0.5)]" /></motion.span>
             <span className="flex flex-col items-start leading-tight">
               <span>Tưới nước</span>
               <span className="font-mono text-[11px] font-bold tabular-nums opacity-80">+{fmtInt(wallet.water_seeds)} Hạt Mầm</span>
