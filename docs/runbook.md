@@ -12,7 +12,7 @@ Trực chính nhận cảnh báo từ trang trạng thái bên ngoài (mục [Th
 
 ## Theo dõi
 
-- `GET https://wyckoff.nhtrunginvest.com/api/status` công khai, không cần đăng nhập. Trả `status` là `ok`, `degraded` hoặc `down` (HTTP 503 khi `down`), kèm hai thành phần: `database` và `prices` (file giá mới nhất trong `cache/` không quá 4 ngày tuổi).
+- `GET https://paper2pro.com/api/status` công khai, không cần đăng nhập. Trả `status` là `ok`, `degraded` hoặc `down` (HTTP 503 khi `down`), kèm hai thành phần: `database` và `prices` (file giá mới nhất trong `cache/` không quá 4 ngày tuổi).
 - Gắn một dịch vụ giám sát miễn phí (UptimeRobot, Better Stack) vào địa chỉ trên, kiểm mỗi 5 phút, báo qua Telegram hoặc email cho người trực. Trang trạng thái công khai của dịch vụ đó dùng làm "trang trạng thái" cho người thử.
 - `GET /api/health` cho Docker và kiểm tra nhanh app còn sống.
 - Azure Monitor ([monitoring.md](monitoring.md)): cảnh báo CPU, RAM, tín dụng CPU của VM, CPU và ổ đĩa của Postgres, hơn 10 lỗi 5xx trong 5 phút, độ trễ nhóm paper, chạm trần dung lượng ghi; gửi email, app Azure và Telegram. Xem nhanh ở Portal Dashboard `dash-mamola`, chi tiết lỗi ở Workbook "Mamola - Sức khỏe hệ thống", thời gian thực ở Live Metrics của `appi-mamola`.
@@ -20,7 +20,7 @@ Trực chính nhận cảnh báo từ trang trạng thái bên ngoài (mục [Th
 ## Kiểm trước (3 phút)
 
 ```bash
-curl -s https://wyckoff.nhtrunginvest.com/api/status
+curl -s https://paper2pro.com/api/status
 dc ps                                   # api, web, cloudflared đều Up (healthy)
 dc logs --tail 100 api                  # lỗi gần nhất
 free -m; df -h /                        # RAM, đĩa (VM chỉ có 1 GB RAM)

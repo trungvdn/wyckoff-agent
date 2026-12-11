@@ -77,3 +77,25 @@ python scripts/seed_demo.py --out output/ui-demo.json
 - Dùng fixture `page` (có gói, dữ liệu seed), `free_page` (không gói), `anon_page` (chưa đăng nhập).
 - Test đổi cài đặt không nằm trong `reset_demo` (ví dụ công tắc thông báo) thì tự trả về như cũ ở cuối test.
 - Không thêm thao tác gửi ra ngoài: máy chủ test không có bot Telegram, SMTP hay cổng thanh toán thật.
+
+## Người dùng ảo trên server thật
+
+`scripts/smoke_journey.py` chạy hành trình chính trên một server đang chạy (Azure) bằng một tài khoản người dùng thường:
+bài học đầu và quiz, bật cảnh báo email, đặt lệnh LO mua 100 cổ phiếu ở giá trần (khớp theo giá thị trường), thêm quy tắc
+"đóng cửa dưới SMA" cho mã đang ở dưới đường để có cảnh báo sau phiên. Khác `tests_ui/`, script này ghi dữ liệu thật vào
+server và không chạy trong CI.
+
+Đăng ký, xác minh email và nhập mã mời làm tay một lần, nên dùng địa chỉ riêng (ví dụ `ten+test01@gmail.com`). Tài khoản
+thử tính vào `WYCKOFF_INVITE_CAP` và số liệu phễu. Mật khẩu lấy từ `WYCKOFF_E2E_PASSWORD` hoặc gõ khi được hỏi.
+
+```bash
+python scripts/smoke_journey.py dat --url https://wyckoff.example.com --dry-run
+python scripts/smoke_journey.py dat --url https://wyckoff.example.com        # trước 14:45 ngày giao dịch
+python scripts/smoke_journey.py kiem-tra --url https://wyckoff.example.com   # sau 16:30 ngày khớp lệnh
+```
+
+- `dat` chạy lại được: đã có cổ phiếu hoặc lệnh chờ thì không đặt thêm. Mã đã đặt ghi ở `output/smoke_journey.json`.
+- `kiem-tra` báo lệnh đã khớp chưa, tin ở chuông và trạng thái quy tắc; email hay Telegram vẫn phải mở hộp thư xem.
+- Mỗi quy tắc chỉ báo một lần cho mỗi lần nắm giữ: muốn thử lại cảnh báo thì bán hết hoặc đổi mã (`--ma`).
+- Lỗi thì ảnh màn hình ở `output/smoke_journey_loi.png`.
+- Chưa tải Chromium của Playwright thì script dùng Microsoft Edge đã cài.
