@@ -20,6 +20,8 @@ import { NguoiMoiPreview, NguoiMoiPreviewProps, NguoiMoiVideo, NguoiMoiVideoProp
 import { LamPhatPreview, LamPhatPreviewProps, LamPhatVideo, LamPhatVideoProps, calculateLamPhatMetadata } from "./compositions/mxh/LamPhat";
 import { DoLaMy1 } from "./compositions/mxh/DoLaMy1";
 import { DoLaMy2 } from "./compositions/mxh/DoLaMy2";
+import { DongEuro1 } from "./compositions/mxh/DongEuro1";
+import { DongEuro2 } from "./compositions/mxh/DongEuro2";
 import type { SeriesPreviewProps, SeriesVideoProps } from "./compositions/mxh/dola/kit";
 import { PAPER } from "./paper/look";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
@@ -241,6 +243,46 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={240 * PAPER.fps}
       defaultProps={{ scenes: null } as SeriesVideoProps}
       calculateMetadata={DoLaMy2.calculate}
+    />
+    {/* "Đồng euro" tập 1: giọng Aoede, không nhạc nền (scripts/mxh/dong-euro-1/) */}
+    <Composition
+      id="MXH-DongEuro1-Mau"
+      component={DongEuro1.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-DongEuro1"
+      component={DongEuro1.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={300 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={DongEuro1.calculate}
+    />
+    {/* "Đồng euro" tập 2: giọng Aoede, không nhạc nền (scripts/mxh/dong-euro-2/) */}
+    <Composition
+      id="MXH-DongEuro2-Mau"
+      component={DongEuro2.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-DongEuro2"
+      component={DongEuro2.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={300 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={DongEuro2.calculate}
     />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">
