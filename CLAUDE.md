@@ -16,6 +16,7 @@ Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python t
 ```bash
 python scripts/check.py                     # chạy đủ các bước CI trên máy (pytest, typecheck, lint, build, test giao diện); đang tắt: chỉ chạy khi người dùng yêu cầu
 pytest -q tests_ui                           # test giao diện Playwright (#67), cần requirements-ui.txt, chromium và bản build của web/ (docs/ui-tests.md)
+python scripts/smoke_journey.py dat --url https://paper2pro.com --dry-run  # người dùng ảo trên server thật: bài đầu, lệnh giả lập, rồi `kiem-tra` sau phiên (docs/ui-tests.md#người-dùng-ảo-trên-server-thật)
 python scripts/seed_demo.py --dry-run       # tài khoản thử cho test giao diện, chỉ chạy với Postgres trên máy này
 pytest -q                                   # toàn bộ test, không gọi mạng; test có database tự chạy Postgres bằng Docker hoặc dùng WYCKOFF_TEST_DATABASE_URL
 pytest tests/test_detectors.py::test_no_lookahead   # một test

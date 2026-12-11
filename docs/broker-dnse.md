@@ -436,9 +436,9 @@ Làm theo thứ tự; thiếu bước nào thì chưa bật:
    xong, admin đăng nhập là được chuyển tới thẻ Bảo mật để bật ([accounts.md](accounts.md#xác-thực-hai-lớp)).
 2. **Hỏi DNSE bằng văn bản (#48)** về việc xem nến realtime bằng khóa của mình trên server riêng, chỉ mình xem.
 3. **Cloudflare Access riêng.** Trong Zero Trust, **Access > Applications**, tạo Application **Self-hosted** cho
-   `wyckoff.nhtrunginvest.com` với đường dẫn `api/realtime`, chính sách **Allow** chỉ email của chủ hệ thống. Access ưu
+   `paper2pro.com` với đường dẫn `api/realtime`, chính sách **Allow** chỉ email của chủ hệ thống. Access ưu
    tiên Application có đường dẫn cụ thể hơn, nên đường này không theo chính sách chung của tên miền con. Thử bằng một
-   email khác: `https://wyckoff.nhtrunginvest.com/api/realtime` phải dừng ở màn hình Access.
+   email khác: `https://paper2pro.com/api/realtime` phải dừng ở màn hình Access.
 4. **Đặt khóa vào Key Vault** (máy cá nhân), cùng khóa với `.env` máy cá nhân:
 
    ```bash

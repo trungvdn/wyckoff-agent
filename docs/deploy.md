@@ -246,6 +246,16 @@ Script quản trị chạy trong container, ví dụ `docker compose -f docker-c
 
 Cài lịch quét trang Lọc cổ phiếu (systemd timer 16:15 giờ Việt Nam, sau đồng bộ giá) theo [screener.md](screener.md#trên-vm-azure), và lịch cảnh báo Telegram (16:25) theo [alerts.md](alerts.md#trên-vm-azure).
 
+## Tên miền của app
+
+App chạy ở `https://paper2pro.com` (từ 11/12/2026, trước đó là `wyckoff.nhtrunginvest.com`). Đổi tên miền thì đổi đủ:
+
+- Public Hostname của tunnel trỏ tới `http://web:3000`.
+- `WYCKOFF_PUBLIC_URL` trong `.env` trên VM, rồi `docker compose -f docker-compose.azure.yml up -d`.
+- Google Cloud, OAuth client: thêm callback `<WYCKOFF_PUBLIC_URL>/api/auth/google/callback`, thiếu thì Google báo `redirect_uri_mismatch`.
+- Tên miền cũ: Redirect Rule 301 sang tên miền mới. Cookie theo host nên đăng nhập Google bắt đầu ở tên miền cũ không hoàn tất được.
+- Cloudflare Access (nếu có, kể cả Application theo đường dẫn) và webhook PayOS theo tên miền mới.
+
 ## Trang chủ ở tên miền gốc
 
 Tên miền gốc `nhtrunginvest.com` là trang giới thiệu công khai, code ở repo riêng [nhtrunginvest-site](https://github.com/trungvdn/nhtrunginvest-site). Trang tĩnh chạy bằng Cloudflare Worker `nhtrunginvest-site` (static assets), deploy tự động khi push vào `main` của repo đó, không dùng VM, tunnel hay Postgres. `www` không gắn vào Worker: bản ghi `AAAA www 100::` bật Proxied và một Redirect Rule chuyển 301 về tên miền gốc. Chi tiết ở README của repo trang chủ.
