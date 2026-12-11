@@ -22,6 +22,7 @@ import { DoLaMy1 } from "./compositions/mxh/DoLaMy1";
 import { DoLaMy2 } from "./compositions/mxh/DoLaMy2";
 import { DongEuro1 } from "./compositions/mxh/DongEuro1";
 import { DongEuro2 } from "./compositions/mxh/DongEuro2";
+import { DongYen } from "./compositions/mxh/DongYen";
 import type { SeriesPreviewProps, SeriesVideoProps } from "./compositions/mxh/dola/kit";
 import { PAPER } from "./paper/look";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
@@ -283,6 +284,25 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={300 * PAPER.fps}
       defaultProps={{ scenes: null } as SeriesVideoProps}
       calculateMetadata={DongEuro2.calculate}
+    />
+    <Composition
+      id="MXH-DongYen-Mau"
+      component={DongYen.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-DongYen"
+      component={DongYen.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={400 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={DongYen.calculate}
     />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">
