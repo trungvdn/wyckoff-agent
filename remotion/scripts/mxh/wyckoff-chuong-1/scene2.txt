@@ -1,0 +1,1 @@
+Phần lớn chúng ta hỏi thị trường những câu rất quen. Đây có phải Spring không? Có nên mua lúc này không? Giá còn tăng nữa không? Khi nào thì bán? Tất cả đều xoay quanh một việc: đoán giá. Lối mòn quen thuộc là thấy mô hình, đoán hướng, rồi bấm lệnh. Thấy vai đầu vai thì bán. Thấy hai đáy thì mua. Nghe gọn như công thức nấu mì gói.

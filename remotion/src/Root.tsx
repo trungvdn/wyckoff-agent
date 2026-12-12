@@ -24,6 +24,7 @@ import { DoLaMy2 } from "./compositions/mxh/DoLaMy2";
 import { DongEuro1 } from "./compositions/mxh/DongEuro1";
 import { DongEuro2 } from "./compositions/mxh/DongEuro2";
 import { DongYen } from "./compositions/mxh/DongYen";
+import { WyckoffChuong1 } from "./compositions/mxh/WyckoffChuong1";
 import type { SeriesPreviewProps, SeriesVideoProps } from "./compositions/mxh/dola/kit";
 import { PAPER } from "./paper/look";
 import { CARTOON_VIDEO, calculateCartoonMetadata } from "./cartoon/timeline";
@@ -317,6 +318,25 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={400 * PAPER.fps}
       defaultProps={{ scenes: null } as SeriesVideoProps}
       calculateMetadata={DongYen.calculate}
+    />
+    <Composition
+      id="MXH-WyckoffChuong1-Mau"
+      component={WyckoffChuong1.Preview}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={1000}
+      defaultProps={{ scene: "hook" } as SeriesPreviewProps}
+    />
+    <Composition
+      id="MXH-WyckoffChuong1"
+      component={WyckoffChuong1.Video}
+      width={PAPER.width}
+      height={PAPER.height}
+      fps={PAPER.fps}
+      durationInFrames={400 * PAPER.fps}
+      defaultProps={{ scenes: null } as SeriesVideoProps}
+      calculateMetadata={WyckoffChuong1.calculate}
     />
   </Folder>
   <Folder name="Tranh-ke-chuyen">
