@@ -225,9 +225,9 @@ export const QUESTS_PREVIEW_HREF = "/tro-choi/xem-thu-nhiem-vu";
 export const TRIAL_START_HREF = "/bat-dau";
 /** Trang giới thiệu công khai: lộ trình học trước khi đầu tư thật; người chưa đăng nhập mở "/" thì tới đây. */
 export const INTRO_HREF = "/gioi-thieu";
-/** Trang người chơi thử (#88) mở được: Đầu tư giả lập và Thị trường; trang khác chuyển tới Đăng ký. */
+/** Trang người chơi thử (#88) mở được: Đầu tư giả lập (và thông báo lệnh); trang khác chuyển tới Đăng ký. */
 export const isTrialPage = (pathname: string) =>
-  isPaperPage(pathname) || pathname === MARKET_HREF || pathname.startsWith(`${MARKET_HREF}/`) || pathname === NOTIFICATIONS_HREF;
+  isPaperPage(pathname) || pathname === NOTIFICATIONS_HREF;
 /** Trang không có menu trái và thanh mã: đăng nhập, đồng ý điều khoản, văn bản pháp lý, khung slide, Bắt đầu, Giới thiệu. */
 export const isBarePage = (pathname: string) =>
   pathname === LOGIN_HREF || pathname === CONSENT_HREF || isLegalPath(pathname) || ACCOUNT_PAGES.includes(pathname) || pathname === SLIDE_FRAME_HREF || pathname === TREE_PREVIEW_HREF || pathname === QUESTS_PREVIEW_HREF || pathname === TRIAL_START_HREF || pathname === INTRO_HREF || isSharePage(pathname);

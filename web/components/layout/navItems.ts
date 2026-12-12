@@ -30,7 +30,7 @@ const HIDE_UNFINISHED: boolean = true;
 /** Trạng thái tài khoản mà menu cần biết (Sidebar tải từ /api/session, /api/subscription, /api/contests). */
 export type NavContext = {
   pathname: string;
-  /** Chơi thử không cần đăng ký (#88): chỉ Thị trường và Đầu tư giả lập. null: chưa biết */
+  /** Chơi thử không cần đăng ký (#88): chỉ Đầu tư giả lập. null: chưa biết */
   trial: boolean | null;
   /** Danh mục, Lọc cổ phiếu, Phân tích cổ phiếu chưa mở cho tài khoản: Danh mục, Lọc cổ phiếu, Hôm nay bị ẩn; Phân tích cổ phiếu xám "Sắp ra mắt" */
   soonPages: boolean;
@@ -92,7 +92,7 @@ export function buildNav(c: NavContext): NavGroup[] {
       label: "Tổng quan",
       items: [
         member && !HIDE_UNFINISHED && { id: "today", label: "Hôm nay", href: TODAY_HREF, icon: CalendarDays, active: p === TODAY_HREF, status: "open", priority: 1 },
-        {
+        member && {
           id: "market", label: "Thị trường", href: MARKET_HREF, icon: ChartLine, active: inMarket, status: "open", priority: 1,
           sub: { label: "Mục con Thị trường", items: [marketTab(MARKET_HREF, "VN-Index"), marketTab(MACRO_VN_HREF, "Vĩ mô Việt Nam"), marketTab(MACRO_WORLD_HREF, "Thế giới")] },
         },

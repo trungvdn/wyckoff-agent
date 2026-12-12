@@ -1,4 +1,4 @@
-"""Chơi thử không cần đăng ký (#88): trang Bắt đầu, nhập tên, vào Đầu tư giả lập, đặt lệnh DEMO; menu chỉ có Thị trường và
+"""Chơi thử không cần đăng ký (#88): trang Bắt đầu, nhập tên, vào Đầu tư giả lập, đặt lệnh DEMO; menu chỉ có
 Đầu tư giả lập, mục khác chuyển tới Đăng ký không cần mã mời."""
 from __future__ import annotations
 
@@ -21,8 +21,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     page.wait_for_url("**/dau-tu-gia-lap/bang-gia")
     expect(page.get_by_role("region", name="Chơi thử")).to_contain_text("Chào Lan!")
     nav = page.get_by_role("navigation", name="Trang")
-    expect(nav.get_by_role("link", name="Thị trường")).to_be_visible()
-    for name in ("Hôm nay", "Danh mục", "Lọc cổ phiếu", "Cổ phiếu", "Khóa học"):
+    for name in ("Thị trường", "Hôm nay", "Danh mục", "Lọc cổ phiếu", "Cổ phiếu", "Khóa học"):
         expect(nav.get_by_role("link", name=name, exact=True)).to_have_count(0)
     expect(page.get_by_role("link", name="Đăng ký").first).to_be_visible()
 
@@ -43,6 +42,9 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     expect(dialog.get_by_role("list", name="Tiêu chí không đạt")).to_have_count(0)      # đạt hết: không có khung đỏ
     dialog.get_by_role("button", name="Xác nhận đặt lệnh").click()
     expect(page.get_by_role("status").filter(has_text="Đã nhận lệnh")).to_contain_text("Đã nhận lệnh mua 100 DEMO")
+
+    page.goto("/thi-truong")                                 # Thị trường cũng cần tài khoản
+    page.wait_for_url("**/dang-ky")
 
     page.goto("/danh-muc")                                   # mục cần tài khoản: mời đăng ký
     page.wait_for_url("**/dang-ky")

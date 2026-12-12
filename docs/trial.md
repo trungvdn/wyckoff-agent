@@ -15,11 +15,10 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 | Chỗ | Người chơi thử thấy |
 |---|---|
 | `/bat-dau` | Dòng "Tập đầu tư chứng khoán với 100 triệu tiền ảo", ô "Bạn tên là gì?" (1–24 ký tự) và nút Bắt đầu. Bấm xong thì sang `/dau-tu-gia-lap`. Cột phải là cụm giao diện sản phẩm minh họa (`web/components/trial/TrialShowcase.tsx`, số liệu dùng chung `DEMO_QUOTES` của trang giới thiệu): thẻ chính bảng giá 4 mã và phiếu lệnh nhanh (Mua / Bán, mã, khối lượng ±100, giá LO, sức mua, tổng tiền, phí + thuế tạm tính bằng `estimateOrder`), thẻ thông báo khớp lệnh gối góc trên phải, thẻ phân tích đa chiều và NAV gối góc dưới trái; hai thẻ nổi đổi theo mã đang chọn, lệnh không gửi đi đâu. Từ 1280px hai thẻ nổi `absolute`, hẹp hơn thì ba thẻ xếp dọc dưới ô tên. Máy chủ chưa bật chơi thử thì trang báo đang tạm đóng |
-| Menu trái | Chỉ Thị trường và Đầu tư giả lập. Màn hẹp có link nhỏ Đăng nhập · Đăng ký ở góc phải thanh trên cùng; màn rộng có thẻ "Bạn đang chơi thử" cuối menu với cùng hai link |
-| `/dau-tu-gia-lap/*` | Hàng chào "Chào {tên}!" trên hàng tab, "Đăng ký miễn phí" trong câu là link; link nhỏ Đăng nhập · Đăng ký ở góc phải (màn rộng) |
+| Menu trái | Chỉ Đầu tư giả lập. Màn hẹp có link nhỏ Đăng nhập · Đăng ký ở góc phải thanh trên cùng; màn rộng có thẻ "Bạn đang chơi thử" cuối menu với cùng hai link |
+| `/dau-tu-gia-lap/*` | Hàng chào "Chào {tên}!" trên hàng tab (`web/components/trial/TrialBar.tsx`): giờ giữ dữ liệu, ba nhãn mục mở thêm khi đăng ký (Học: khóa học đầu tư; Chơi: thử thách, giải đấu; Thị trường: VN-Index, vĩ mô) và nút Đăng ký miễn phí; link nhỏ Đăng nhập ở cạnh nút |
 | Form Đặt lệnh | Dòng nhắc dưới nút Đặt lệnh: lệnh chơi thử khớp sau phiên (từ 15:10), không khớp trong phiên; link Đăng ký để khớp trong phiên (khớp trong phiên chỉ cho tài khoản đã đăng ký, `live_orders` loại `trial:%`) |
-| `/thi-truong/*` | VN-Index, Vĩ mô Việt Nam, Thế giới, chỉ xem (không lưu bố cục thẻ) |
-| Trang khác | `proxy.ts` chuyển tới `/dang-ky` |
+| Trang khác, gồm Thị trường (`/thi-truong/*`) | `proxy.ts` chuyển tới `/dang-ky` |
 | `/dang-ky` | Không cần mã mời; dòng giới thiệu nói lệnh đã đặt sẽ chuyển sang tài khoản; link "Quay lại chơi thử" |
 | `/dang-nhap` | Thêm link "Chơi thử Đầu tư giả lập" khi máy chủ bật chơi thử |
 
@@ -32,7 +31,7 @@ Người chưa đăng nhập mở `/` hoặc `/dau-tu-gia-lap` thì tới `/bat-
 | POST | `/api/trial/start` | `{name, confirm: true}`. Đặt cookie phiên chơi thử, trả `{name, expires}`. 404 khi chưa bật, 409 khi đã đăng nhập, 422 khi tên không hợp lệ hoặc hết lượt, 429 khi một địa chỉ gọi quá 20 lần một giờ. Nằm trong `PUBLIC_PATHS`, không trả dữ liệu |
 | GET | `/api/auth/session` | Thêm `trial` (`{name, expires}` hoặc `null`), `trial_enabled`, `trial_capital` (vốn ảo, đồng) |
 
-Phiên chơi thử gọi được mọi route `/api/paper*` và `GET` của `/api/market`, `/api/macro`, `/api/macro/series/*`. Route khác trả 401 với `code: "trial_limited"`; `lib/api.ts` không chuyển về trang đăng nhập với mã này. Người chơi thử không có gói, không qua kiểm tra đồng ý văn bản hay gói (#36).
+Phiên chơi thử gọi được mọi route `/api/paper*`, `/api/notifications*` và `GET` thẻ chỉ số ở Bảng giá (`/api/market/indices-intraday`, `/indices-daily`), `/api/symbols`, `/api/stocks/{mã}/summary`. Route khác, gồm `/api/market` và `/api/macro*`, trả 401 với `code: "trial_limited"`; `lib/api.ts` không chuyển về trang đăng nhập với mã này. Người chơi thử không có gói, không qua kiểm tra đồng ý văn bản hay gói (#36).
 
 ## Đăng ký và nhận dữ liệu
 
