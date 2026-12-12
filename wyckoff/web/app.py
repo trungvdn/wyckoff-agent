@@ -75,6 +75,7 @@ from wyckoff.paper.lists import ListStore
 from wyckoff.feedback import FeedbackStore, make_notifier as make_feedback_notifier
 from wyckoff.journey import JourneyStore
 from wyckoff.notifications import NotificationStore
+from wyckoff.vn30 import vn30_view
 from wyckoff.watchlist import DuplicateWatch, WatchlistFull, WatchlistStore, locked_watch_row
 from wyckoff.user_settings import (AVATAR_MAX_BYTES, AVATAR_PRESETS, DISPLAY_NAME_MAX, THEME_COOKIE, THEME_COOKIE_MAX_AGE,
                                    THEMES, Profile, SettingsStore)
@@ -2319,6 +2320,13 @@ def create_app(settings: Settings | None = None,
         rows.sort(key=lambda r: not r["changes"])   # mã có thay đổi trong phiên lên trước, còn lại mới thêm trước
         return {"rows": rows, "count": len(rows), "limit": access.tier(user).watchlist_max,
                 "as_of": max((r["as_of"] for r in rows if r.get("as_of")), default=None), "notices": notices}
+
+    @app.get("/api/watchlist/vn30")
+    def watchlist_vn30() -> dict[str, Any]:
+        """30 mã VN30 từ lượt quét mới nhất (wyckoff/vn30.py), cùng khóa `analysis_max` như danh sách theo dõi."""
+        user = current_user()
+        viewed = analysis_today(user)
+        return vn30_view(scans.scan(), None if viewed is None else set(viewed))
 
     @app.get("/api/watchlist/symbols")
     def watchlist_symbols() -> dict[str, Any]:

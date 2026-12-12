@@ -793,6 +793,24 @@ export interface Watchlist {
   notices: string[];
 }
 
+/** Một dòng của cột trái Wyckoff Workspace (Watchlist hoặc VN30, wyckoff/vn30.py): có giá khi `error` là null. */
+export interface ListItem {
+  symbol: string;
+  error: string | null;
+  price?: number;
+  day_pct?: number;
+  stage?: string | null;
+  phase?: string | null;
+  locked?: boolean;
+}
+
+/** GET /api/watchlist/vn30: 30 mã VN30 theo lượt quét mới nhất; `as_of` null khi chưa có lượt quét nào. */
+export interface Vn30 {
+  rows: ListItem[];
+  count: number;
+  as_of: string | null;
+}
+
 // Giả lập mua bán (wyckoff/forward_test.py, #60): vị thế giả định; hệ thống không tự bán, quy tắc đạt thì hiện nhãn
 // Chốt lãi / Chốt lỗ, người dùng tự chốt; so lệnh chốt với giữ tiếp và với bán ngay khi quy tắc đạt.
 export interface ForwardMark {
