@@ -50,6 +50,9 @@ Không khớp hàng nào (chỉ tài liệu, script nội bộ) thì bỏ qua b�
 
 ## 5. Sửa, tối đa 3 vòng
 
+**Chờ đủ báo cáo của mọi reviewer đã gọi trong vòng rồi mới sửa.** Reviewer dùng chung worktree: sửa file khi còn reviewer
+đang chạy thì nó đọc phải code đổi giữa chừng. Trong lúc chờ không sửa, không commit, không chuyển nhánh.
+
 Có reviewer kết luận FAIL thì sửa đúng các lỗi đã nêu, chạy lại bước 3, gọi lại **chỉ** reviewer đã FAIL và yêu cầu chỉ
 kiểm các lỗi đó cùng chỗ vừa sửa. Cho là reviewer nêu sai thì ghi lý do, không sửa, và báo cho người dùng. Sau 3 vòng vẫn
 FAIL thì dừng, không mở PR, báo các lỗi còn lại.
