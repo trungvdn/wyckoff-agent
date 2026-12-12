@@ -6,14 +6,76 @@ import { Sfx, Splatter, WordCaption, useCue } from "../../paper/scene";
 import { Big, Choices, Chip, DOLLAR, GOLD, HBars, Head, Hi, Page, Photo, Reason, Source, anh, anh2, makeSeries, useCount, vn } from "./dola/kit";
 
 /**
- * "Lịch sử đồng Đô la Mỹ, tập 2: ngôi vương bị thách thức" (9:16, Sổ tay giấy, giọng Gemini Aoede, không nhạc nền, 8 trang):
- * euro, nhân dân tệ, SDR và BRICS, vàng, stablecoin, triển vọng, câu hỏi. Lời đọc `scripts/mxh/do-la-my-2/sceneN.txt`, nguồn
+ * "Lịch sử đồng Đô la Mỹ, tập 2: ngôi vương bị thách thức" (9:16, Sổ tay giấy, giọng Gemini Aoede, không nhạc nền, 9 trang):
+ * nhắc lại tập 1, euro, nhân dân tệ, SDR và BRICS, vàng, stablecoin, triển vọng, câu hỏi. Lời đọc `scripts/mxh/do-la-my-2/sceneN.txt`, nguồn
  * từng số ở `scripts/mxh/do-la-my-1/nghien-cuu.md` (mục 12), giọng ở `public/mxh/do-la-my-2/`.
  *
  * `MXH-DoLaMy2`: video đầy đủ. `MXH-DoLaMy2-Mau`: từng trang không có giọng.
  */
 
 const CNY = PAPER.red;
+
+const Row: React.FC<{ n: string; at: number; img: string; focus?: string; color?: string; children: React.ReactNode }> = ({ n, at, img, focus = "50% 30%", color = DOLLAR, children }) => (
+  <Reason n={n} at={at} color={color}>
+    <div style={{ display: "flex", gap: 20, alignItems: "center" }}>
+      <Img src={img} style={{ width: 140, height: 100, objectFit: "cover", objectPosition: focus, flexShrink: 0 }} />
+      <Hand size={36} color={PAPER.ink}>
+        {children}
+      </Hand>
+    </div>
+  </Reason>
+);
+
+/** Trang 1: nhắc lại tập 1 bằng 4 mốc (số và nguồn như tập 1), dẫn sang câu hỏi của tập 2. */
+const Tap1: React.FC = () => {
+  const cue = useCue();
+  const y1792 = cue("thaler", 40);
+  const y44 = cue("1944", 130);
+  const y71 = cue("1971", 260);
+  const y74 = cue("ba năm sau", 310);
+  const half = cue("đứng vững", 400);
+  const q = cue("liệu", 450);
+  return (
+    <Page n={1} crumpled>
+      <Head kicker="Tập 2 · Nhắc lại tập 1" size={96}>
+        Đường lên
+        <br />
+        <Hi at={half - 20}>ngôi vua</Hi> của đô la
+      </Head>
+      <div style={{ position: "absolute", top: 470, left: 80, right: 70, display: "flex", flexDirection: "column", gap: 18 }}>
+        <Row n="1792" at={y1792} img={anh("thaler")} focus="50% 50%">
+          Từ đồng xu bạc thaler thành tiền chính thức của Mỹ
+        </Row>
+        <Row n="1944" at={y44} img={anh("bretton")} focus="50% 40%">
+          Bretton Woods: đô la neo vàng, 35 đô một ounce
+        </Row>
+        <Row n="1971" at={y71} img={anh("nixon")} color={PAPER.red}>
+          Nixon đóng cửa sổ vàng
+        </Row>
+        <Row n="1974" at={y74} img={anh("faisal")} focus="50% 20%">
+          Thương vụ dầu mỏ với Ả Rập Xê Út
+        </Row>
+      </div>
+      <div style={{ position: "absolute", top: 1110, left: 170, width: 740 }}>
+        <Sheet at={half - 4} rotate={-1.2} color={PAPER.sticky} tape={false} style={{ padding: "22px 30px", textAlign: "center" }}>
+          <Hand size={46} color={PAPER.ink}>
+            Hơn nửa thế kỷ <Hi at={half + 6}>đứng vững</Hi>
+          </Hand>
+        </Sheet>
+      </div>
+      <Hand size={54} color={PAPER.red} at={q} style={{ position: "absolute", top: 1300, left: 80, right: 80, textAlign: "center" }}>
+        Có đồng tiền nào đang đe dọa?
+      </Hand>
+      <Source>Tóm tắt tập 1 (nguồn chi tiết ở tập 1) · Ảnh: đồng thaler Berlin-George (CC BY-SA 4.0); Bretton Woods, Nixon, vua Faisal (PD)</Source>
+      <WordCaption />
+      {[y1792, y44, y71, y74].map((a) => (
+        <Sfx key={a} name="lat-the.wav" at={a - 4} volume={0.45} />
+      ))}
+      <Sfx name="da-quang.wav" at={half + 6} volume={0.35} />
+      <Sfx name="but-chi.wav" at={q} duration={20} volume={0.4} />
+    </Page>
+  );
+};
 
 const Hook: React.FC = () => {
   const frame = useCurrentFrame();
@@ -30,10 +92,10 @@ const Hook: React.FC = () => {
   const shake = useImpact(q, 14);
   const dim = interpolate(frame, [q + 5, q + 14], [1, 0.3], { extrapolateLeft: "clamp", extrapolateRight: "clamp" });
   return (
-    <Page n={1} crumpled>
+    <Page n={2}>
       <AbsoluteFill style={{ transform: `translate(${shake.x}px, ${shake.y}px)` }}>
         <AbsoluteFill style={{ opacity: dim }}>
-          <Head kicker="Tập 2 · Lịch sử đồng Đô la Mỹ" size={90}>
+          <Head kicker="Từ 1999 đến nay" size={90}>
             Ngôi vương
             <br />
             <Hi at={split - 30}>mất lãnh thổ</Hi>
@@ -115,7 +177,7 @@ const Euro: React.FC = () => {
   const ac = cue("atlantic", 420);
   const lim = cue("giới hạn", 480);
   return (
-    <Page n={2}>
+    <Page n={3}>
       <Head kicker="Ứng viên 1" color={PAPER.blue} size={96}>
         Euro: <Hi at={20}>đối thủ lớn nhất</Hi>
       </Head>
@@ -169,7 +231,7 @@ const NhanDanTe: React.FC = () => {
   const end = cue("được dùng", 470);
   const shake = useImpact(res + 6, 10);
   return (
-    <Page n={3}>
+    <Page n={4}>
       <AbsoluteFill style={{ transform: `translate(${shake.x}px, ${shake.y}px)` }}>
         <Head kicker="Ứng viên 2" color={CNY} size={88}>
           Nhân dân tệ:
@@ -236,7 +298,7 @@ const Sdr: React.FC = () => {
   const brics = cue("brics", 590);
   const p = usePop(sdr - 4, 12);
   return (
-    <Page n={4}>
+    <Page n={5}>
       <Head kicker="Tiền chung cho thế giới?" size={92}>
         <Hi at={sdr}>SDR</Hi> và BRICS
       </Head>
@@ -337,7 +399,7 @@ const Vang: React.FC = () => {
     </div>
   );
   return (
-    <Page n={5}>
+    <Page n={6}>
       <Head kicker="Về với thứ lâu đời nhất" color={GOLD} size={96}>
         <Hi at={20}>Vàng</Hi> trở lại
       </Head>
@@ -401,7 +463,7 @@ const Stablecoin: React.FC = () => {
   const R = 150;
   const C = 2 * Math.PI * R;
   return (
-    <Page n={6}>
+    <Page n={7}>
       <Head kicker="Thứ mới nhất" color={PAPER.blue} size={92}>
         Tiền số
         <br />
@@ -474,7 +536,7 @@ const TrienVong: React.FC = () => {
   const multi = cue("nhiều cực", 560);
   const dec = cue("thập kỷ", 820);
   return (
-    <Page n={7}>
+    <Page n={8}>
       <Head kicker="Tương lai" size={96}>
         Thế giới <Hi at={multi}>nhiều cực</Hi>
       </Head>
@@ -531,7 +593,7 @@ const Ket: React.FC = () => {
   ];
   const cmt = cue("bình luận", 570);
   return (
-    <Page n={8}>
+    <Page n={9}>
       <Head kicker="20 năm nữa" size={84}>
         Dự trữ lớn nhất
         <br />
@@ -556,8 +618,9 @@ const Ket: React.FC = () => {
   );
 };
 
-const ORDER = ["hook", "euro", "nhandante", "sdr", "vang", "stablecoin", "trienvong", "ket"];
+const ORDER = ["tap1", "hook", "euro", "nhandante", "sdr", "vang", "stablecoin", "trienvong", "ket"];
 const SCENES: Record<string, React.FC> = {
+  tap1: Tap1,
   hook: Hook,
   euro: Euro,
   nhandante: NhanDanTe,
@@ -568,4 +631,4 @@ const SCENES: Record<string, React.FC> = {
   ket: Ket,
 };
 
-export const DoLaMy2 = makeSeries("mxh/do-la-my-2", ORDER, SCENES, { ket: 75, vang: 20, sdr: 20, trienvong: 24 });
+export const DoLaMy2 = makeSeries("mxh/do-la-my-2", ORDER, SCENES, { tap1: 20, ket: 75, vang: 20, sdr: 20, trienvong: 24 });
