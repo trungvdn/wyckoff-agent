@@ -60,6 +60,29 @@ def _sessions_since(dates: list[str], day: str | None) -> int | None:
     return None if pos >= len(dates) else len(dates) - 1 - int(pos)
 
 
+def range_position(view: dict[str, Any], close: float) -> float | None:
+    """Vị trí giá đóng cửa trong range của pha, % từ Hỗ trợ (0) tới Kháng cự (100); có thể ngoài 0–100. None khi
+    pha không có đủ hai biên."""
+    phase = view["phase"]
+    support, resistance = phase.get("support"), phase.get("resistance")
+    if support is None or resistance is None or resistance <= support:
+        return None
+    return round((close - support) / (resistance - support) * 100, 1)
+
+
+def recent_events(view: dict[str, Any]) -> list[dict[str, Any]]:
+    """Sự kiện trong `EVENT_LOOKBACK` phiên gần nhất, bỏ sự kiện bị bác bỏ, mới nhất trước; `ago` là số phiên tới phiên
+    cuối (0 = phiên cuối)."""
+    dates = [b["t"] for b in view["bars"]]
+    events = []
+    for e in view.get("events") or []:
+        ago = _sessions_since(dates, e["date"])
+        if ago is not None and ago <= EVENT_LOOKBACK and e["status"] != "rejected":
+            events.append({"kind": e["kind"], "date": e["date"], "status": e["status"], "ago": ago})
+    events.sort(key=lambda e: e["ago"])
+    return events
+
+
 def scan_row(view: dict[str, Any], market: dict[str, Any] | None = None, sma_periods: tuple[int, int] = (50, 200)) -> dict[str, Any]:
     """Một dòng của bảng lọc từ view model phân tích (khung ngày). `market`: payload["market"] khi có."""
     bars = view["bars"]
@@ -81,17 +104,10 @@ def scan_row(view: dict[str, Any], market: dict[str, Any] | None = None, sma_per
     confirm_above = [p for k, p in levels if k == "confirm" and p > close]
     invalidate = [p for k, p in levels if k == "invalidate"]
     inv = max(invalidate) if invalidate else None
-    support, resistance = phase.get("support"), phase.get("resistance")
-    range_pos = (round((close - support) / (resistance - support) * 100, 1)
-                 if support is not None and resistance is not None and resistance > support else None)
+    range_pos = range_position(view, close)
     target = view.get("target")
 
-    events = []
-    for e in view.get("events") or []:
-        ago = _sessions_since(dates, e["date"])
-        if ago is not None and ago <= EVENT_LOOKBACK and e["status"] != "rejected":
-            events.append({"kind": e["kind"], "date": e["date"], "status": e["status"], "ago": ago})
-    events.sort(key=lambda e: e["ago"])
+    events = recent_events(view)
 
     sma = {n: closes.rolling(n, min_periods=n).mean().iloc[-1] for n in sma_periods}
     last = bars[-1]

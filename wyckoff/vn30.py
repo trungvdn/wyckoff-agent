@@ -1,14 +1,15 @@
 """Danh sách VN30 cho cột trái trang Phương pháp Wyckoff (Wyckoff Workspace): 30 mã lấy từ lượt quét mới nhất.
 
-Không phân tích lại: pha, giai đoạn, giá và % ngày đọc từ `scan_rows` (wyckoff/scanner.py), nên cùng nguồn với trang Lọc
+Không phân tích lại: pha, giai đoạn, giá, % ngày, sự kiện gần nhất và vị trí trong range đọc từ `scan_rows` (wyckoff/scanner.py), nên cùng nguồn với trang Lọc
 cổ phiếu. Mã đã có trong lượt quét mà chưa được xem phân tích hôm nay (`analysis_max`) thì bị khóa như ở Watchlist:
-giữ giá và % ngày, bỏ pha và giai đoạn. Rổ là `VN30` của Đầu tư giả lập (wyckoff/paper/settings.py).
+giữ giá và % ngày, bỏ pha, giai đoạn, sự kiện và vị trí trong range. Rổ là `VN30` của Đầu tư giả lập (wyckoff/paper/settings.py).
 """
 from __future__ import annotations
 
 from typing import Any
 
 from wyckoff.paper.settings import VN30
+from wyckoff.watchlist import last_event
 
 
 def vn30_view(scan: dict[str, Any] | None, viewed: set[str] | None, symbols: tuple[str, ...] = VN30) -> dict[str, Any]:
@@ -27,6 +28,8 @@ def vn30_view(scan: dict[str, Any] | None, viewed: set[str] | None, symbols: tup
             "symbol": sym, "as_of": r["as_of"], "error": None,
             "price": r["close"], "day_pct": r["day_pct"],
             "stage": None if locked else r["stage"], "phase": None if locked else r["phase_title"],
+            "last_event": None if locked else last_event(r.get("events") or []),
+            "range_pos": None if locked else r.get("range_pos"),
             "locked": locked,
         })
     return {"rows": rows, "count": len(rows), "as_of": scan["as_of"] if scan else None}

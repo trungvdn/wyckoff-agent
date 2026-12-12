@@ -73,6 +73,23 @@ Cột trái trang Phương pháp Wyckoff có thanh chuyển **Theo dõi | VN30**
 |---|---|---|
 | GET | `/api/watchlist/vn30` | `{rows, count: 30, as_of}`; `as_of` null khi chưa có lượt quét nào; mã thiếu trong lượt quét có `error` |
 
-- Mã đã có trong lượt quét mà chưa xem phân tích hôm nay (`analysis_max`) bị khóa như Watchlist: giữ giá và % ngày, bỏ pha, giai đoạn (`locked: true`).
+- Mã đã có trong lượt quét mà chưa xem phân tích hôm nay (`analysis_max`) bị khóa như Watchlist: giữ giá và % ngày, bỏ pha, giai đoạn, sự kiện gần nhất, vị trí trong range (`locked: true`).
 - Không có mục quản lý như Theo dõi: rổ cố định theo `VN30`. Tab chỉ tải khi người dùng mở.
 - Mã code: `wyckoff/vn30.py::vn30_view`, `web/components/dashboard/WorkspaceWatchlist.tsx`; test `tests/test_vn30.py`.
+
+### Bố cục cột trái (12/12/2026)
+
+Hai tab dùng chung một bố cục, gọn theo chiều dọc:
+
+- Hàng tiêu đề: tên danh sách, số mã và Segmented Control **Theo dõi | VN30**.
+- Bộ lọc pha trên một hàng cuộn ngang, không xuống dòng: `Tất cả (n)`, `Pha C (n)`, `Pha D (n)`, `Phân phối (n)`; số mã đếm trên các dòng API trả về.
+- Mỗi dòng: mã và badge pha nền mờ; dòng dưới là sự kiện gần nhất (`Spring · 2 phiên trước`, `SOS · phiên này`), không có sự kiện trong 60 phiên thì là tên giai đoạn; bên phải giá, % trong phiên (xanh tăng, đỏ giảm, vàng tham chiếu) và thanh 2px vị trí giá trong range từ Hỗ trợ tới Kháng cự (ngoài range thì kịch một đầu; chưa có range thì giữ chỗ trống).
+- Mã đang mở có viền trái và nền nhạt màu token `--color-row-active`. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
+- Nút `Quản lý danh sách theo dõi` (tab VN30: ngày lượt quét) cố định ở đáy cột.
+
+Hai trường thêm vào mỗi dòng của `/api/watchlist` và `/api/watchlist/vn30`, cùng cách tính với trang Lọc cổ phiếu (`wyckoff/scanner.py::recent_events`, `range_position`):
+
+| Trường | Ý nghĩa |
+|---|---|
+| `last_event` | `{kind, ago}`: sự kiện mới nhất trong 60 phiên, bỏ sự kiện bị bác bỏ; `ago` số phiên trước phiên cuối (0 là phiên cuối); null khi không có |
+| `range_pos` | Vị trí giá đóng cửa trong range của pha, % (0 ở Hỗ trợ, 100 ở Kháng cự, có thể ngoài 0–100); null khi pha chưa có đủ hai biên |

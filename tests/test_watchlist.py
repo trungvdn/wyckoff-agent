@@ -127,3 +127,15 @@ def test_admin_khong_gioi_han(tmp_path, db_url):
 def test_can_dang_nhap(tmp_path, db_url):
     c, _ = make(tmp_path, db_url)
     assert c.get("/api/watchlist").status_code == 401
+
+
+def test_watch_row_co_su_kien_gan_nhat_va_vi_tri_trong_range():
+    from tests.test_scanner import _view
+    from wyckoff.watchlist import Watch, locked_watch_row, watch_row
+    row = watch_row(Watch("AAA", "2026-12-01"), _view([10.0] * 30 + [10.5]), None)
+    assert row["last_event"] == {"kind": "Spring", "ago": 3}       # SOS bị bác bỏ thì bỏ qua
+    assert row["range_pos"] == 75.0                                   # (10,5 − 9) / (11 − 9)
+    bare = watch_row(Watch("AAA", "2026-12-01"), _view([10.0] * 30, events=[], phase={"title": "Chưa có cấu trúc"}), None)
+    assert bare["last_event"] is None and bare["range_pos"] is None
+    locked = locked_watch_row(row)
+    assert locked["last_event"] is None and locked["range_pos"] is None and locked["price"] == 10.5

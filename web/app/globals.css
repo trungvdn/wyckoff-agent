@@ -24,6 +24,7 @@
   --color-on-pos: #062A26;
   --color-on-neg: #2A0B0B;       /* chữ trên nền neg (nút Xóa, nhãn Chốt lỗ) */
   --color-pos-soft: #12332F;     /* nền mục đang chọn, nhãn xu hướng tăng */
+  --color-row-active: #10B981;  /* viền trái và nền nhạt của mã đang mở ở Wyckoff Watchlist */
   --color-neg-soft: #2E1A1D;     /* nền nhãn xu hướng giảm */
   --color-event: #F5B841;        /* sự kiện Wyckoff */
   --color-live: #E6EDF3;         /* nến realtime đang hình thành (#70), viền thân rỗng */
@@ -634,6 +635,7 @@
     --color-on-path: #FFFFFF;
     --color-on-neg: #FFFFFF;
     --color-pos-soft: #DDF2EF;
+    --color-row-active: #059669;
     --color-neg-soft: #FBE5E5;
     --color-event: #9A6208;
     --color-live: #22303B;
@@ -772,6 +774,7 @@
     --color-pos-hover: #6EE7B7;
     --color-on-pos: #020617;
     --color-pos-soft: #12332F;
+    --color-row-active: #10B981;
     --color-neg: #F87171;
     --color-event: #F5B841;
     --color-event-soft: #2A2210;
@@ -833,6 +836,7 @@
   --color-pos-hover: #34D399;
   --color-pos-dim: #0B6B4C;
   --color-pos-soft: #12302A;
+  --color-row-active: #10B981;
   --color-on-pos: #02130C;      /* chữ trên nút xanh */
   --color-neg: #EF4444;         /* giảm giá, phân phối, cung */
   --color-neg-dim: #7F2A2A;
