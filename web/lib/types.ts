@@ -803,8 +803,6 @@ export interface ListItem {
   phase?: string | null;
   /** Sự kiện Wyckoff gần nhất trong 60 phiên (bỏ sự kiện bị bác bỏ); `ago` số phiên trước, 0 là phiên cuối. */
   last_event?: { kind: string; ago: number } | null;
-  /** Vị trí giá trong range của pha: 0 ở Hỗ trợ, 100 ở Kháng cự, có thể ngoài 0–100; null khi chưa có range. */
-  range_pos?: number | null;
   locked?: boolean;
 }
 

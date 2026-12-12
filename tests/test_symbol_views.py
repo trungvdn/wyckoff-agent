@@ -115,7 +115,7 @@ def test_theo_doi_chi_hien_pha_cua_ma_da_xem(site):
     rows = {r["symbol"]: r for r in c.get("/api/watchlist").json()["rows"]}
     assert rows["AAA"]["locked"] and rows["AAA"]["stage"] is None and rows["AAA"]["phase"] is None
     assert rows["AAA"]["below"] is None and rows["AAA"]["above"] is None and rows["AAA"]["changes"] is None
-    assert rows["AAA"]["last_event"] is None and rows["AAA"]["range_pos"] is None
+    assert rows["AAA"]["last_event"] is None
     assert rows["AAA"]["price"] > 0                                            # giá vẫn hiện
     assert c.get("/api/analysis/AAA").status_code == 200
     rows = {r["symbol"]: r for r in c.get("/api/watchlist").json()["rows"]}
