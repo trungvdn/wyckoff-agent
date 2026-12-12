@@ -13,7 +13,7 @@ def test_choi_thu_tu_trang_bat_dau(anon_page: Page) -> None:
     page = anon_page
     page.goto("/")
     page.wait_for_url("**/gioi-thieu")                       # khách mở trang chủ: trang giới thiệu trước
-    page.get_by_role("main").get_by_role("link", name="Chơi thử vốn ảo").first.click()
+    page.get_by_role("main").get_by_role("link", name="Giao dịch vốn ảo ngay").first.click()
     page.wait_for_url("**/bat-dau")
     expect(page.get_by_role("heading", name="Tập đầu tư chứng khoán với 100 triệu tiền ảo")).to_be_visible()
     page.get_by_label("Bạn tên là gì?").fill("Lan")

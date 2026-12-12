@@ -14,7 +14,7 @@ Nhà đầu tư mới nhập một cái tên ở trang Bắt đầu (`/bat-dau`)
 
 | Chỗ | Người chơi thử thấy |
 |---|---|
-| `/bat-dau` | Hình minh họa động (`web/public/illustrations/bat-dau.svg`, tắt chuyển động khi hệ điều hành chọn giảm chuyển động), dòng "Tập đầu tư chứng khoán với 100 triệu tiền ảo", ô "Bạn tên là gì?" (1–24 ký tự) và nút Bắt đầu. Bấm xong thì sang `/dau-tu-gia-lap`. Máy chủ chưa bật chơi thử thì trang báo đang tạm đóng |
+| `/bat-dau` | Dòng "Tập đầu tư chứng khoán với 100 triệu tiền ảo", ô "Bạn tên là gì?" (1–24 ký tự) và nút Bắt đầu. Bấm xong thì sang `/dau-tu-gia-lap`. Cột phải là cụm giao diện sản phẩm minh họa (`web/components/trial/TrialShowcase.tsx`, số liệu dùng chung `DEMO_QUOTES` của trang giới thiệu): thẻ chính bảng giá 4 mã và phiếu lệnh nhanh (Mua / Bán, mã, khối lượng ±100, giá LO, sức mua, tổng tiền, phí + thuế tạm tính bằng `estimateOrder`), thẻ thông báo khớp lệnh gối góc trên phải, thẻ phân tích đa chiều và NAV gối góc dưới trái; hai thẻ nổi đổi theo mã đang chọn, lệnh không gửi đi đâu. Từ 1280px hai thẻ nổi `absolute`, hẹp hơn thì ba thẻ xếp dọc dưới ô tên. Máy chủ chưa bật chơi thử thì trang báo đang tạm đóng |
 | Menu trái | Chỉ Thị trường và Đầu tư giả lập. Màn hẹp có link nhỏ Đăng nhập · Đăng ký ở góc phải thanh trên cùng; màn rộng có thẻ "Bạn đang chơi thử" cuối menu với cùng hai link |
 | `/dau-tu-gia-lap/*` | Hàng chào "Chào {tên}!" trên hàng tab, "Đăng ký miễn phí" trong câu là link; link nhỏ Đăng nhập · Đăng ký ở góc phải (màn rộng) |
 | Form Đặt lệnh | Dòng nhắc dưới nút Đặt lệnh: lệnh chơi thử khớp sau phiên (từ 15:10), không khớp trong phiên; link Đăng ký để khớp trong phiên (khớp trong phiên chỉ cho tài khoản đã đăng ký, `live_orders` loại `trial:%`) |
