@@ -1,4 +1,4 @@
-# Marketing (#106)
+# Marketing (#105)
 
 Lập ngày 10/12/2026. Chốt cùng ngày: giai đoạn đầu người sáng lập **đăng tay hằng tuần**, chưa trả phí công cụ đăng bài. Sản phẩm: Paper2Pro.
 

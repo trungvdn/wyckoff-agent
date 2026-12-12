@@ -1,4 +1,4 @@
-"""Gói nội dung đăng tay hằng tuần (#106, docs/marketing.md).
+"""Gói nội dung đăng tay hằng tuần (#105, docs/marketing.md).
 
 Dựng từ kịch bản video bài học đã có (`remotion/public/<khóa>/<bài>/`): không gọi LLM. Mọi hàm ở đây là tất định;
 render và ghi file do `scripts/marketing_week.py` làm.

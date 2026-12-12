@@ -1,4 +1,4 @@
-"""Chuẩn bị gói nội dung đăng tay cho một tuần (#106, docs/marketing.md).
+"""Chuẩn bị gói nội dung đăng tay cho một tuần (#105, docs/marketing.md).
 
     python scripts/marketing_week.py --dry-run       # in bài được chọn và cảnh báo, không ghi
     python scripts/marketing_week.py --render        # ghi output/marketing/<thứ Hai>/ và render video 9:16
