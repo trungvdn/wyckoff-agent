@@ -81,8 +81,8 @@ Cột trái trang Phương pháp Wyckoff có thanh chuyển **Theo dõi | VN30**
 
 Hai tab dùng chung một bố cục, gọn theo chiều dọc:
 
-- Hàng tiêu đề: tên danh sách, số mã và Segmented Control **Theo dõi | VN30**.
-- Bộ lọc pha trên một hàng cuộn ngang, không xuống dòng: `Tất cả (n)`, `Pha C (n)`, `Pha D (n)`, `Phân phối (n)`; số mã đếm trên các dòng API trả về.
+- Hàng tiêu đề: tiêu đề cố định `Watchlist` ở cả hai tab, số mã và Segmented Control **Theo dõi | VN30** (tab đang chọn tô màu `pos`).
+- Bộ lọc pha trên nền chìm (`bg-sunken`, viền trên) để tách khỏi hàng tiêu đề, một hàng cuộn ngang, không xuống dòng: `Tất cả (n)`, `Pha C (n)`, `Pha D (n)`, `Phân phối (n)`; số mã đếm trên các dòng API trả về.
 - Mỗi dòng: mã và badge pha nền mờ; dòng dưới là sự kiện gần nhất (`Spring · 2 phiên trước`, `SOS · phiên này`), không có sự kiện trong 60 phiên thì là tên giai đoạn; bên phải giá, % trong phiên (xanh tăng, đỏ giảm, vàng tham chiếu) và thanh 2px vị trí giá trong range từ Hỗ trợ tới Kháng cự (ngoài range thì kịch một đầu; chưa có range thì giữ chỗ trống).
 - Mã đang mở có viền trái và nền nhạt màu token `--color-row-active`. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
 - Nút `Quản lý danh sách theo dõi` (tab VN30: ngày lượt quét) cố định ở đáy cột.

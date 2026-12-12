@@ -184,8 +184,8 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
 
   return (
     <section aria-labelledby="ws-watch-h" className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface min-[1360px]:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,126px))]">
-      <div className="flex items-center gap-2 px-3.5 pt-3 pb-2">
-        <h2 id="ws-watch-h" className="m-0 min-w-0 truncate text-[13px] font-semibold text-fg">{isVn30 ? "Rổ VN30" : "Wyckoff Watchlist"}</h2>
+      <div className="flex items-center gap-2 px-3.5 pt-3 pb-2.5">
+        <h2 id="ws-watch-h" className="m-0 min-w-0 truncate text-[13px] font-semibold text-fg">Watchlist</h2>
         <span className={cx("flex-none text-[11px] text-faint tabular-nums", !shown && "invisible")}>
           {shown ? `${fmtInt(shown.count)} mã` : "0 mã"}
         </span>
@@ -198,7 +198,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
               onClick={() => setSource(s.id)}
               className={cx(
                 "h-10 cursor-pointer rounded-[5px] px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2.5 wide:text-[11px]",
-                source === s.id ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg",
+                source === s.id ? "bg-pos text-on-pos shadow-sm" : "text-muted hover:text-fg",
               )}
             >
               {s.label}
@@ -206,13 +206,14 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
           ))}
         </div>
       </div>
-      <div className="relative">
+      {/* Hàng lọc trên nền chìm, có viền trên: tách khỏi hàng chọn danh sách ở trên */}
+      <div className="relative border-t border-line bg-sunken">
       <div
         ref={pillsRef}
         onScroll={checkPills}
         role="group"
         aria-label="Lọc theo pha"
-        className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto px-3.5 pb-2.5"
+        className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto px-3.5 py-2"
       >
         {FILTERS.map((f) => (
           <button
@@ -236,7 +237,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
         <span
           aria-hidden
           className={cx(
-            "pointer-events-none absolute top-0 right-0 bottom-2.5 w-8 bg-gradient-to-l from-surface to-transparent transition-opacity",
+            "pointer-events-none absolute inset-y-0 right-0 w-8 bg-gradient-to-l from-sunken to-transparent transition-opacity",
             moreRight ? "opacity-100" : "opacity-0",
           )}
         />
