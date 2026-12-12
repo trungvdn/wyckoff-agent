@@ -83,7 +83,7 @@ Hai tab dùng chung một bố cục, gọn theo chiều dọc:
 
 - Hàng tiêu đề: tiêu đề cố định `Watchlist` ở cả hai tab, số mã và Segmented Control **Theo dõi | VN30** (tab đang chọn tô màu `pos`).
 - Bộ lọc pha trên nền chìm (`bg-sunken`, viền trên) để tách khỏi hàng tiêu đề, một hàng cuộn ngang, không xuống dòng: `Tất cả (n)`, `Pha C (n)`, `Pha D (n)`, `Phân phối (n)`; số mã đếm trên các dòng API trả về.
-- Mỗi dòng: mã và badge pha nền mờ; dòng dưới là sự kiện gần nhất (`Spring · 2 phiên trước`, `SOS · phiên này`), không có sự kiện trong 60 phiên thì là tên giai đoạn; bên phải giá, % trong phiên (xanh tăng, đỏ giảm, vàng tham chiếu) và thanh 2px vị trí giá trong range từ Hỗ trợ tới Kháng cự (ngoài range thì kịch một đầu; chưa có range thì giữ chỗ trống).
+- Mỗi dòng: mã và badge pha nền mờ; dòng dưới là sự kiện gần nhất (`Spring · 2 phiên trước`, `SOS · phiên này`), không có sự kiện trong 60 phiên thì là tên giai đoạn; bên phải giá, % trong phiên (xanh tăng, đỏ giảm, vàng tham chiếu).
 - Mã đang mở có viền trái và nền nhạt màu token `--color-row-active`. Mã `Cấu trúc vô hiệu` mờ đi và xếp cuối, các mã khác giữ thứ tự server trả.
 - Nút `Quản lý danh sách theo dõi` (tab VN30: ngày lượt quét) cố định ở đáy cột.
 
@@ -92,4 +92,4 @@ Hai trường thêm vào mỗi dòng của `/api/watchlist` và `/api/watchlist/
 | Trường | Ý nghĩa |
 |---|---|
 | `last_event` | `{kind, ago}`: sự kiện mới nhất trong 60 phiên, bỏ sự kiện bị bác bỏ; `ago` số phiên trước phiên cuối (0 là phiên cuối); null khi không có |
-| `range_pos` | Vị trí giá đóng cửa trong range của pha, % (0 ở Hỗ trợ, 100 ở Kháng cự, có thể ngoài 0–100); null khi pha chưa có đủ hai biên |
+| `range_pos` | Vị trí giá đóng cửa trong range của pha, % (0 ở Hỗ trợ, 100 ở Kháng cự, có thể ngoài 0–100); null khi pha chưa có đủ hai biên; cột trái hiện chưa hiển thị (thanh vị trí bỏ theo người dùng ngày 12/12/2026) |

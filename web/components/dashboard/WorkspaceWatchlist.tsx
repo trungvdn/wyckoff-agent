@@ -3,9 +3,8 @@
 // Cột trái của Wyckoff Workspace (10/12/2026): danh sách theo dõi của người dùng (`/api/watchlist`, #43) hoặc 30 mã VN30
 // (`/api/watchlist/vn30`, lấy từ lượt quét mới nhất), chuyển bằng Segmented Control "Theo dõi | VN30" ở hàng tiêu đề. Cả
 // hai dùng chung bộ lọc theo pha trên một hàng cuộn ngang (Tất cả, Pha C, Pha D, Phân phối, kèm số mã). Mỗi dòng: mã,
-// badge pha, sự kiện gần nhất ("Spring · 2 phiên trước"), giá, % trong phiên và thanh 2px vị trí giá trong range (Hỗ trợ
-// tới Kháng cự). Mã đang xem có viền trái xanh ngọc; mã "Cấu trúc vô hiệu" mờ đi và xếp cuối. Bấm dòng thì mở trang của
-// mã đó cùng khung. Chỉ đọc view model do server tính, không tự phân tích.
+// badge pha, sự kiện gần nhất ("Spring · 2 phiên trước"), giá, % trong phiên. Mã đang xem có viền trái xanh ngọc; mã
+// "Cấu trúc vô hiệu" mờ đi và xếp cuối. Bấm dòng thì mở trang của mã đó cùng khung. Chỉ đọc view model do server tính, không tự phân tích.
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
@@ -62,31 +61,6 @@ function subline(r: ListItem): string {
   return r.stage ?? "Chưa có cấu trúc";
 }
 
-function rangeLabel(pos: number): string {
-  if (pos > 100) return "Giá trên Kháng cự của range";
-  if (pos < 0) return "Giá dưới Hỗ trợ của range";
-  return `Giá ở ${fmtInt(pos)}% khoảng Hỗ trợ – Kháng cự`;
-}
-
-// Thanh 2px: phần tô từ Hỗ trợ tới vị trí giá, vạch sáng ở vị trí giá. Không có range thì giữ chỗ (invisible).
-function RangeBar({ pos }: { pos: number | null | undefined }) {
-  const has = typeof pos === "number";
-  const clamped = has ? Math.min(100, Math.max(0, pos)) : 0;
-  const label = has ? rangeLabel(pos) : undefined;
-  return (
-    <span
-      role={has ? "img" : undefined}
-      aria-label={label}
-      title={label}
-      aria-hidden={has ? undefined : true}
-      className={cx("relative mt-0.5 block h-[2px] w-full overflow-hidden rounded-full bg-line", !has && "invisible")}
-    >
-      <span className="absolute inset-y-0 left-0 bg-fg-2/45" style={{ width: `${clamped}%` }} />
-      <span className="absolute inset-y-0 w-[3px] -translate-x-1/2 bg-fg" style={{ left: `${clamped}%` }} />
-    </span>
-  );
-}
-
 function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe }) {
   const ok = isOk(r) ? r : null;
   const pctTone = !ok ? "text-muted" : ok.day_pct > 0 ? "text-pos" : ok.day_pct < 0 ? "text-neg" : "text-ref";
@@ -115,7 +89,6 @@ function Row({ r, current, tf }: { r: ListItem; current: boolean; tf: Timeframe 
           <div className="flex w-[84px] flex-none flex-col items-end gap-0.5 font-mono tabular-nums">
             <span className={cx("text-[13px] font-semibold leading-4", pctTone)}>{fmtPrice(ok.price)}</span>
             <span className={cx("text-[11px] leading-4", pctTone)}>{fmtPct2(ok.day_pct)}</span>
-            <RangeBar pos={ok.locked ? null : ok.range_pos} />
           </div>
         )}
       </Link>
