@@ -63,11 +63,11 @@ from wyckoff.symbols import load_symbols, symbol_rows
 from wyckoff.synthetic import make_wyckoff_distribution
 from wyckoff.logredact import install as redact_logs
 from wyckoff.mailer import LogMailer, Mailer, make_mailer
-from wyckoff.web.auth import (ACTIVATE_TTL, COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES,
+from wyckoff.web.auth import (valid_email, ACTIVATE_TTL, COOKIE_NAME, AuthConfigError, LOCK_SECONDS, MAX_EMAIL_CHARS, MAX_FAILURES,
                               MAX_PASSWORD_CHARS, MFA_TTL, PENDING_TTL, REQUEST_INVITE_HOURS, Account, ActivationError, Auth,
                               IdentityError, InviteRequest, SignupError, has_password, normalize_email)
 from wyckoff import email_templates
-from wyckoff import google_oauth
+from wyckoff import facebook_oauth, google_oauth
 from wyckoff import mfa as mfa_lib
 from wyckoff.web.ratelimit import RateLimiter
 from wyckoff.symbol_views import SymbolViewStore, ViewLimitReached
@@ -148,6 +148,9 @@ ACCOUNT_PATHS = frozenset({"/api/auth/signup", "/api/auth/verify", "/api/auth/re
                            # Đăng nhập bằng Google (#34 phần 2): chuyển hướng, nhận callback, đăng ký chờ đồng ý điều khoản
                            "/api/auth/google/start", "/api/auth/google/callback", "/api/auth/google/pending",
                            "/api/auth/google/signup",
+                           # Đăng nhập bằng Facebook: như Google, thêm lệnh xóa dữ liệu do Facebook gọi (có chữ ký)
+                           "/api/auth/facebook/start", "/api/auth/facebook/callback", "/api/auth/facebook/pending",
+                           "/api/auth/facebook/signup", "/api/auth/facebook/deletion",
                            # Kích hoạt bằng mã mời tự gửi (#98): cookie riêng, chưa có phiên đăng nhập
                            "/api/auth/activate", "/api/auth/activate/resend"})
 PUBLIC_PATHS = frozenset({"/api/health", "/api/status", "/api/auth/login", "/api/auth/login/mfa", "/api/auth/logout", "/api/auth/session",
@@ -176,6 +179,11 @@ GOOGLE_SIGNUP_COOKIE = "wyckoff_google_signup"
 GOOGLE_PATH = "/api/auth/google"
 GOOGLE_INTENTS = ("login", "link", "reauth")
 GOOGLE_SIGNUP_HREF = "/dang-ky/google"
+# Đăng nhập bằng Facebook (docs/accounts.md#đăng-nhập-bằng-facebook): cùng cách với Google, cookie chỉ gửi kèm /api/auth/facebook/*
+FACEBOOK_COOKIE = "wyckoff_facebook"
+FACEBOOK_SIGNUP_COOKIE = "wyckoff_facebook_signup"
+FACEBOOK_PATH = "/api/auth/facebook"
+FACEBOOK_SIGNUP_HREF = "/dang-ky/facebook"
 # Kích hoạt bằng mã mời (#98, docs/accounts.md#kích-hoạt-bằng-mã-mời): cookie giữ tài khoản đang chờ mã (token băm trong
 # auth_tokens, loại `activate`), chỉ gửi kèm /api/auth/activate*; trang giao diện nhập mã
 ACTIVATE_COOKIE = "wyckoff_activate"
@@ -276,6 +284,15 @@ class SignupBody(BaseModel):
 
 class GoogleSignupBody(BaseModel):
     """Hoàn tất đăng ký bằng Google (#34): email lấy từ Google, chỉ cần đồng ý điều khoản; không cần mã mời."""
+    versions: dict[str, int]
+    share: str = Field(default="", max_length=64)
+    confirm: Literal[True]
+
+
+class FacebookSignupBody(BaseModel):
+    """Hoàn tất đăng ký bằng Facebook: email Facebook chưa xác minh (và có thể trống) nên người dùng nhập email, đồng ý
+    điều khoản rồi xác nhận qua link gửi tới email đó."""
+    email: str = Field(min_length=3, max_length=254)
     versions: dict[str, int]
     share: str = Field(default="", max_length=64)
     confirm: Literal[True]
@@ -642,6 +659,9 @@ def create_app(settings: Settings | None = None,
     # Đăng nhập bằng Google (#34): None khi chưa đặt khóa; test thay bằng client giả (không gọi mạng)
     app.state.google = google_oauth.make_client(settings.google_client_id, settings.google_client_secret,
                                                 settings.public_url)
+    # Đăng nhập bằng Facebook: None khi chưa đặt khóa; test thay bằng client giả
+    app.state.facebook = facebook_oauth.make_client(settings.facebook_app_id, settings.facebook_app_secret,
+                                                    settings.public_url)
     # Chủ dữ liệu một người dùng có từ trước #34: admin trong .env, hoặc `local` khi chưa bật đăng nhập
     if settings.signup_mode not in {"invite", "open", "off"}:
         raise AuthConfigError("WYCKOFF_SIGNUP phải là invite, open hoặc off.")
@@ -943,6 +963,7 @@ def create_app(settings: Settings | None = None,
                 # Đăng nhập bằng Google (#34): máy chủ đã đặt OAuth client; tài khoản đã có mật khẩu chưa (chỉ có Google
                 # thì hộp Xác nhận lại dùng Google thay mật khẩu)
                 "google": auth.enabled and app.state.google is not None,
+                "facebook": auth.enabled and app.state.facebook is not None,
                 "has_password": bool(account and has_password(account)),
                 # Giao diện chuyển về trang Tài khoản để bật hai lớp (#78); API vẫn tự chặn bằng 403
                 "mfa_setup_required": bool(account and settings.mfa_enforce and not account.mfa and is_admin(account.login)),
@@ -1610,6 +1631,193 @@ def create_app(settings: Settings | None = None,
         set_session_cookie(response, account)
         return {**session_view(account), **claim_on_login(request, response, account)}
 
+    # Đăng nhập bằng Facebook (docs/accounts.md#đăng-nhập-bằng-facebook) ----------------------------------
+    # Cùng khung với Google. Khác: email Facebook chưa xác minh nên không tự gắn vào tài khoản có sẵn và không tạo tài khoản
+    # ngay; người dùng mới nhập email, đồng ý điều khoản rồi xác nhận qua link gửi tới email đó.
+
+    def facebook_client() -> facebook_oauth.FacebookClient:
+        client = app.state.facebook
+        if not auth.enabled or client is None:
+            raise HTTPException(404, "Máy chủ chưa bật đăng nhập bằng Facebook.")
+        return client
+
+    def facebook_cookie(response: Response, name: str, value: str | None, max_age: int = 0) -> None:
+        if value is None:
+            response.delete_cookie(name, path=FACEBOOK_PATH, httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+        else:
+            response.set_cookie(name, value, max_age=max_age, path=FACEBOOK_PATH, httponly=True, samesite="lax",
+                                secure=settings.auth_cookie_secure)
+
+    def facebook_back(intent: str, nxt: str, code: str) -> RedirectResponse:
+        if intent == "login":
+            target = with_param("/dang-nhap", "facebook", code)
+            return RedirectResponse(target if nxt == "/" else with_param(target, "next", urllib.parse.quote(nxt, safe="/")),
+                                    status_code=302)
+        return RedirectResponse(with_param("/tai-khoan", "facebook", code), status_code=302)
+
+    @app.get(f"{FACEBOOK_PATH}/start")
+    def facebook_start(request: Request, intent: str = Query("login", max_length=10),
+                       next: str = Query("/", max_length=500)) -> RedirectResponse:   # noqa: A002 - tên tham số trên URL
+        """`intent`: login (đăng nhập, đăng ký) hoặc link (gắn vào tài khoản đang đăng nhập)."""
+        client = facebook_client()
+        throttle(f"facebook-ip:{client_ip(request)}", 30, 300)
+        if intent not in ("login", "link"):
+            raise HTTPException(422, "intent phải là login hoặc link.")
+        nxt = safe_next(next)
+        if intent == "link" and auth.session_account(request.cookies.get(COOKIE_NAME)) is None:
+            return RedirectResponse(with_param("/dang-nhap", "next", urllib.parse.quote(nxt, safe="/")), status_code=302)
+        state = secrets.token_urlsafe(24)
+        verifier, challenge = facebook_oauth.pkce_pair()
+        flow = {"state": state, "nonce": "", "verifier": verifier, "intent": intent, "next": nxt, "at": time.time()}
+        response = RedirectResponse(client.login_url(state=state, challenge=challenge), status_code=302)
+        facebook_cookie(response, FACEBOOK_COOKIE, base64.urlsafe_b64encode(json.dumps(flow).encode()).decode().rstrip("="),
+                        facebook_oauth.STATE_TTL)
+        return response
+
+    @app.get(f"{FACEBOOK_PATH}/callback")
+    def facebook_callback(request: Request, code: str = Query("", max_length=2000), state: str = Query("", max_length=200),
+                          error: str = Query("", max_length=200)) -> RedirectResponse:
+        client = facebook_client()
+        throttle(f"facebook-ip:{client_ip(request)}", 30, 300)
+        flow = read_flow(request.cookies.get(FACEBOOK_COOKIE))
+        if flow is None:
+            response = facebook_back("login", "/", "het-han")
+        else:
+            response = facebook_finish(request, client, flow, code, state, error)
+        facebook_cookie(response, FACEBOOK_COOKIE, None)
+        return response
+
+    def facebook_finish(request: Request, client: facebook_oauth.FacebookClient, flow: dict[str, str], code: str,
+                        state: str, error: str) -> RedirectResponse:
+        intent, nxt = flow["intent"], flow["next"]
+        if error:
+            return facebook_back(intent, nxt, "huy")
+        if not code or not state or not secrets.compare_digest(state, flow["state"]):
+            return facebook_back(intent, nxt, "het-han")
+        try:
+            who = client.identity(code, verifier=flow["verifier"])
+        except facebook_oauth.FacebookError as exc:
+            logger.warning("Đăng nhập Facebook không thành công: %s", exc.code)
+            return facebook_back(intent, nxt, "loi" if exc.code != "unavailable" else "khong-ket-noi")
+        if intent == "link":
+            account = auth.session_account(request.cookies.get(COOKIE_NAME))
+            if account is None:
+                return facebook_back("login", nxt, "het-han")
+            try:
+                auth.link_identity(account, facebook_oauth.PROVIDER, who.subject, who.email)
+            except IdentityError as exc:
+                return facebook_back(intent, nxt, exc.code)
+            return RedirectResponse(with_param("/tai-khoan", "facebook", "da-lien-ket"), status_code=302)
+        try:   # không gắn theo email: Facebook không xác nhận email
+            account = auth.login_identity(facebook_oauth.PROVIDER, who.subject, who.email, awaiting=invite_gate(),
+                                          link_by_email=False)
+        except IdentityError as exc:
+            return facebook_back(intent, nxt, exc.code)
+        if account is None and settings.signup_mode == "off":
+            return facebook_back(intent, nxt, "dong")
+        if account is None and invite_gate() and valid_email(who.email):
+            # Chế độ mã mời: không gửi link xác nhận riêng, mã mời gửi tới email đó chứng minh luôn (chưa nhập thì email
+            # vẫn tính là chưa xác minh). Email đã có tài khoản thì không gắn gì, sang form như người tự nhập email
+            try:
+                account = auth.create_identity_account(facebook_oauth.PROVIDER, who.subject, who.email, verified=False)
+            except IdentityError:
+                pass
+            else:
+                trial = trial_of(request)
+                telemetry.track_event("signup", account.login, method="facebook", from_trial=trial is not None)
+                if trial is not None:
+                    trials.mark_signup(trial, account.login)   # nhận dữ liệu chơi thử khi kích hoạt
+        if account is None:
+            response = RedirectResponse(FACEBOOK_SIGNUP_HREF, status_code=302)
+            facebook_cookie(response, FACEBOOK_SIGNUP_COOKIE,
+                            auth.create_pending(facebook_oauth.PROVIDER, who.subject, who.email), PENDING_TTL)
+            return response
+        if account.status == "locked":
+            return facebook_back(intent, nxt, "khoa")
+        if account.awaiting_invite:
+            response = RedirectResponse(ACTIVATE_HREF, status_code=302)
+            tasks = BackgroundTasks()
+            response.background = tasks
+            start_activation(response, tasks, account)
+            return response
+        grant_guest(account)
+        if account.mfa:
+            response = RedirectResponse(with_param("/dang-nhap", "buoc", "ma") + (
+                "" if nxt == "/" else f"&next={urllib.parse.quote(nxt, safe='/')}"), status_code=302)
+            response.set_cookie(MFA_COOKIE, auth.issue_token(account, "mfa"), max_age=MFA_TTL, path="/api/auth",
+                                httponly=True, samesite="lax", secure=settings.auth_cookie_secure)
+            return response
+        response = RedirectResponse(DEFAULT_HOME if nxt == "/" else nxt, status_code=302)
+        set_session_cookie(response, account)
+        pending = trials.pending_for(account.login)
+        if pending is not None:
+            take_trial(pending, account.login)
+        claim_on_login(request, response, account)
+        return response
+
+    @app.get(f"{FACEBOOK_PATH}/pending")
+    def facebook_pending(request: Request) -> dict[str, Any]:
+        """Email Facebook gợi ý (có thể trống, chưa xác minh) của lần đăng ký đang chờ, để trang /dang-ky/facebook hiện."""
+        facebook_client()
+        throttle(f"token-ip:{client_ip(request)}", 20, 900)
+        pending = auth.peek_pending(request.cookies.get(FACEBOOK_SIGNUP_COOKIE) or "")
+        if pending is None:
+            raise CodedError(404, "Phiên đăng ký bằng Facebook đã hết hạn. Bấm Đăng nhập bằng Facebook lại.",
+                             "facebook_expired")
+        return {"email": pending[2], "trial": trial_of(request) is not None}
+
+    @app.post(f"{FACEBOOK_PATH}/signup", status_code=202)
+    def facebook_signup(body: FacebookSignupBody, request: Request, response: Response,
+                        tasks: BackgroundTasks) -> dict[str, Any]:
+        """Gửi link xác nhận tới email người dùng nhập. Luôn trả cùng một kết quả dù email đã có tài khoản hay chưa; tài
+        khoản chỉ được tạo, và Facebook chỉ được gắn, khi chủ email bấm link."""
+        facebook_client()
+        if settings.signup_mode == "off":
+            raise HTTPException(403, "Đăng ký đang tạm đóng.")
+        throttle(f"signup-ip:{client_ip(request)}", 5, 3600)
+        if body.versions != {d.slug: d.version for d in legal_docs.values()}:
+            raise HTTPException(409, "Văn bản điều khoản đã có bản mới. Tải lại trang để đọc bản hiện hành.")
+        trial = trial_of(request)
+        try:
+            account, existed, token = auth.start_identity_signup(request.cookies.get(FACEBOOK_SIGNUP_COOKIE) or "",
+                                                                 body.email)
+        except IdentityError as exc:
+            if exc.code != "email":   # sai email thì giữ phiên để nhập lại
+                facebook_cookie(response, FACEBOOK_SIGNUP_COOKIE, None)
+            raise CodedError(409 if exc.code == "exists" else 400 if exc.code == "email" else 404, str(exc),
+                             f"facebook_{exc.code}") from None
+        throttle(f"mail:{account.login}", 3, 900, "Đã gửi nhiều email tới địa chỉ này.")
+        if not existed and token is not None:
+            telemetry.track_event("signup", account.login, method="facebook", from_trial=trial is not None)
+            consents.accept(account.login, body.versions)
+            if body.share:
+                shares.signed_up(body.share)
+            if trial is not None:
+                trials.mark_signup(trial, account.login)
+            mail(tasks, account.email or account.login,
+                 email_templates.verify_email(settings.public_url, link("/xac-minh-email", token), via="Facebook"))
+        elif account.status == "pending":
+            send_verify(tasks, account)
+        else:
+            send_exists(tasks, account)
+        facebook_cookie(response, FACEBOOK_SIGNUP_COOKIE, None)
+        return {"sent": True}
+
+    @app.post(f"{FACEBOOK_PATH}/deletion")
+    async def facebook_deletion(request: Request) -> dict[str, Any]:
+        """Lệnh xóa dữ liệu do Facebook gọi (bắt buộc với ứng dụng Facebook Login): gỡ liên kết Facebook của người đó.
+        Không xóa tài khoản Paper2Pro; chữ ký `signed_request` sai thì 400."""
+        client = facebook_client()
+        throttle(f"facebook-ip:{client_ip(request)}", 30, 300)
+        raw = (await request.body())[:5000].decode("utf-8", "ignore")
+        subject = facebook_oauth.parse_signed_request(urllib.parse.parse_qs(raw).get("signed_request", [""])[0],
+                                                      client.app_secret)
+        if subject is None:
+            raise HTTPException(400, "signed_request không hợp lệ.")
+        auth.delete_identity(facebook_oauth.PROVIDER, subject)
+        code = secrets.token_urlsafe(12)
+        return {"url": f"{settings.public_url.rstrip('/')}/quyen-rieng-tu?xoa-facebook={code}", "confirmation_code": code}
+
     # Trang Tài khoản (#50, docs/accounts.md#trang-tài-khoản) ------------------------
 
     def session_or_401(request: Request) -> tuple[Account, str]:
@@ -1626,7 +1834,7 @@ def create_app(settings: Settings | None = None,
         if not auth.enabled:
             return {"enabled": False, "login": LOCAL_USER, "email": None, "role": "admin", "status": "active",
                     "verified_at": None, "created": None, "can_change_password": False, "has_password": True,
-                    "google": None, "sessions": None, **counts}
+                    "google": None, "facebook": None, "sessions": None, **counts}
         account, token = session_or_401(request)
         return {"enabled": True, "login": account.login, "email": account.email, "role": account.role,
                 "status": account.status, "verified_at": account.verified_at, "created": account.created,
@@ -1635,6 +1843,8 @@ def create_app(settings: Settings | None = None,
                 # Đăng nhập bằng Google (#34): `available` máy chủ đã bật; `linked` email Google và ngày liên kết
                 "google": {"available": app.state.google is not None and account.role != "admin",
                            "linked": auth.identity(account, google_oauth.PROVIDER)},
+                "facebook": {"available": app.state.facebook is not None and account.role != "admin",
+                             "linked": auth.identity(account, facebook_oauth.PROVIDER)},
                 "sessions": auth.session_summary(account, token), **counts}
 
     @app.post("/api/account/google/unlink")
@@ -1645,6 +1855,18 @@ def create_app(settings: Settings | None = None,
         throttle(f"google-unlink:{account.login}", 10, 3600)
         try:
             removed = auth.unlink_identity(account, google_oauth.PROVIDER)
+        except IdentityError as exc:
+            raise CodedError(409, str(exc), exc.code) from None
+        return {"unlinked": removed}
+
+    @app.post("/api/account/facebook/unlink")
+    def account_facebook_unlink(body: ConfirmBody, request: Request) -> dict[str, Any]:
+        """Hủy liên kết Facebook; chỉ khi tài khoản đã có mật khẩu (không thì không còn cách đăng nhập)."""
+        require_accounts()
+        account, _ = session_or_401(request)
+        throttle(f"facebook-unlink:{account.login}", 10, 3600)
+        try:
+            removed = auth.unlink_identity(account, facebook_oauth.PROVIDER)
         except IdentityError as exc:
             raise CodedError(409, str(exc), exc.code) from None
         return {"unlinked": removed}

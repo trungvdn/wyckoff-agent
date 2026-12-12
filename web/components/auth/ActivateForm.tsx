@@ -17,7 +17,7 @@ const FULL_MESSAGE = "Số lượng đăng ký đã đạt giới hạn do quy �
 /** Vào hệ thống xong thì tới Đầu tư giả lập (tab Bảng giá) và mở hộp Hướng dẫn sử dụng */
 const AFTER_ACTIVATE = `${PAPER_BOARD_HREF}?${GUIDE_PARAM}=1`;
 
-/** /kich-hoat (#98): email đã xác minh (Google hoặc link), dán mã mời hệ thống tự gửi tới email để vào Paper2Pro. Cookie
+/** /kich-hoat (#98): email đã xác minh (Google, link) hoặc lấy từ Facebook (mã gửi tới đó chứng minh luôn), dán mã mời hệ thống tự gửi tới email để vào Paper2Pro. Cookie
  *  kích hoạt do FastAPI đặt, chỉ gửi kèm /api/auth/activate*. Tài khoản tạo thẳng từ Google chưa đồng ý điều khoản thì
  *  đồng ý ở đây (`consent`). Đã đủ số tài khoản cho phép thì báo hết chỗ, không gửi mã. */
 export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
@@ -88,7 +88,7 @@ export function ActivateForm({ docs }: { docs: LegalDocSummary[] }) {
     return (
       <AuthShell titleId="activate-title" icon="clock" title="Kích hoạt tài khoản" lead={expired}>
         <a href={googleStartHref("login")} className={`${AUTH_CTA} flex items-center justify-center no-underline`}>Đăng nhập bằng Google</a>
-        <Link href={LOGIN_HREF} className={`text-center text-[13px] ${LINK}`}>Đăng nhập bằng email</Link>
+        <Link href={LOGIN_HREF} className={`text-center text-[13px] ${LINK}`}>Đăng nhập bằng cách khác</Link>
       </AuthShell>
     );
   }

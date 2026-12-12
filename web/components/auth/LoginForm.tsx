@@ -2,26 +2,29 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ApiError, googleStartHref, login, loginMfa, resendVerification } from "@/lib/api";
+import { ApiError, facebookStartHref, googleStartHref, login, loginMfa, resendVerification } from "@/lib/api";
 import { ACTIVATE_HREF, FORGOT_HREF, SIGNUP_HREF, TRIAL_START_HREF } from "@/lib/market";
 import { AuthField } from "./AuthField";
-import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, SocialButtons, googleMessage } from "./AuthShell";
+import { AUTH_CTA, AuthDivider, AuthShell, FIELD, LABEL, LINK, SocialButtons, facebookMessage, googleMessage } from "./AuthShell";
 
 /** Form đăng nhập. Tài khoản đã bật hai lớp (#78) thì sang bước nhập mã. Thành công thì tải lại toàn trang tới `next`
  * để các trang server đọc cookie mới. `trialOpen`: máy chủ bật chơi thử (#88), hiện link tới trang Bắt đầu.
  * `google`: máy chủ bật đăng nhập bằng Google (#34); `googleError`: mã lỗi FastAPI gắn khi chuyển về; `codeStep`: vừa
  * qua Google, tài khoản cần mã hai lớp nên mở thẳng bước nhập mã. */
-export function LoginForm({ next, signupOpen, trialOpen = false, google = false, googleError = null, codeStep = false }: {
+export function LoginForm({ next, signupOpen, trialOpen = false, google = false, googleError = null, facebook = false, facebookError = null, codeStep = false }: {
   next: string;
   signupOpen: boolean;
   trialOpen?: boolean;
   google?: boolean;
   googleError?: string | null;
+  /** Máy chủ bật đăng nhập bằng Facebook; `facebookError`: mã lỗi FastAPI gắn `?facebook=` khi chuyển về */
+  facebook?: boolean;
+  facebookError?: string | null;
   codeStep?: boolean;
 }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState(googleMessage(googleError) ?? "");
+  const [error, setError] = useState(googleMessage(googleError) ?? facebookMessage(facebookError) ?? "");
   const [unverified, setUnverified] = useState(false);
   const [resent, setResent] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -113,7 +116,7 @@ export function LoginForm({ next, signupOpen, trialOpen = false, google = false,
         </button>
       </form>
       <AuthDivider>Hoặc đăng nhập với</AuthDivider>
-      <SocialButtons googleHref={google ? googleStartHref("login", next) : null} />
+      <SocialButtons googleHref={google ? googleStartHref("login", next) : null} facebookHref={facebook ? facebookStartHref("login", next) : null} />
       {signupOpen && (
         <p className="m-0 text-center text-sm text-muted">
           Chưa có tài khoản? <Link href={SIGNUP_HREF} className={`font-semibold ${LINK}`}>Đăng ký ngay</Link>

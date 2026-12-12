@@ -11,7 +11,7 @@ import type { DrillBrief, DrillOrderInput, DrillScore } from "./games/order";
 import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./games/pulse";
 import type { ReplayRoundResponse } from "./games/replay";
 import type { FeedbackStatus } from "./types";
-import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
+import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
 import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
@@ -154,6 +154,32 @@ export function googleSignup(versions: Record<string, number>, share = "") {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ versions, share, confirm: true }),
+  });
+}
+
+/** Đăng nhập bằng Facebook: như Google nhưng chỉ có `login` và `link` (docs/accounts.md#đăng-nhập-bằng-facebook). */
+export function facebookStartHref(intent: "login" | "link", next = "/") {
+  return `/api/auth/facebook/start?intent=${intent}&next=${enc(next)}`;
+}
+
+export function getFacebookPending(signal?: AbortSignal) {
+  return request<FacebookPending>(`${base()}/api/auth/facebook/pending`, { cache: "no-store", signal });
+}
+
+/** Email Facebook chưa xác minh: gửi link xác nhận tới email người dùng nhập; luôn trả `{sent: true}`. */
+export function facebookSignup(email: string, versions: Record<string, number>, share = "") {
+  return request<{ sent: boolean }>(`${base()}/api/auth/facebook/signup`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email, versions, share, confirm: true }),
+  });
+}
+
+export function unlinkFacebook() {
+  return request<{ unlinked: boolean }>(`${base()}/api/account/facebook/unlink`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ confirm: true }),
   });
 }
 

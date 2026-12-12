@@ -29,5 +29,5 @@ export default async function SignupPage({ searchParams }: { searchParams: Promi
     );
   }
   // Đăng ký từ phiên chơi thử (#88): kích hoạt xong thì nhận lệnh đã đặt
-  return <SignupForm needInvite={session.signup === "invite"} docs={docs} trial={session.trial !== null} share={share} google={Boolean(session.google)} />;
+  return <SignupForm needInvite={session.signup === "invite"} docs={docs} trial={session.trial !== null} share={share} google={Boolean(session.google)} facebook={Boolean(session.facebook)} />;
 }

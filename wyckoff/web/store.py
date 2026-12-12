@@ -108,6 +108,10 @@ class Settings:
     # callback <WYCKOFF_PUBLIC_URL>/api/auth/google/callback. Thiếu một trong hai thì ẩn nút. Trên VM lấy từ Key Vault
     google_client_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_GOOGLE_CLIENT_ID").strip())
     google_client_secret: str = field(default_factory=lambda: _auth_env("WYCKOFF_GOOGLE_CLIENT_SECRET").strip(), repr=False)
+    # Đăng nhập bằng Facebook (docs/accounts.md#đăng-nhập-bằng-facebook): app loại Consumer, callback
+    # <WYCKOFF_PUBLIC_URL>/api/auth/facebook/callback. Thiếu một trong hai thì ẩn nút. Trên VM lấy từ Key Vault
+    facebook_app_id: str = field(default_factory=lambda: _auth_env("WYCKOFF_FACEBOOK_APP_ID").strip())
+    facebook_app_secret: str = field(default_factory=lambda: _auth_env("WYCKOFF_FACEBOOK_APP_SECRET").strip(), repr=False)
     trial_per_ip: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_TRIAL_PER_IP") or 10))
     trial_per_day: int = field(default_factory=lambda: int(_auth_env("WYCKOFF_TRIAL_PER_DAY") or 2000))
     # Gửi email xác minh và đặt lại mật khẩu. Không đặt host: in email ra log (chỉ dùng khi phát triển)

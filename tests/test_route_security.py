@@ -23,6 +23,8 @@ PUBLIC_EXPECTED = {
     "/api/auth/signup", "/api/auth/verify", "/api/auth/resend", "/api/auth/forgot", "/api/auth/reset",
     "/api/auth/reset/info", "/api/auth/invite-request", "/api/auth/activate", "/api/auth/activate/resend",
     "/api/auth/google/start", "/api/auth/google/callback", "/api/auth/google/pending", "/api/auth/google/signup",
+    "/api/auth/facebook/start", "/api/auth/facebook/callback", "/api/auth/facebook/pending", "/api/auth/facebook/signup",
+    "/api/auth/facebook/deletion",
     "/api/trial/start",                                              # chơi thử (#88)
     "/api/telemetry",                                                # cấu hình SDK giám sát trình duyệt, không có dữ liệu người dùng
     "/api/legal", "/api/legal/dieu-khoan", "/api/legal/mien-tru", "/api/legal/quyen-rieng-tu",                               # văn bản pháp lý đọc công khai
