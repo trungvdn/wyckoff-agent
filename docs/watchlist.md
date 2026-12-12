@@ -64,3 +64,15 @@ Bảng `user_watchlist (user_key, symbol, added)`, khóa chính `(user_key, symb
 
 - Cảnh báo Telegram, email cho mã theo dõi.
 - Nhiều danh sách, ghi chú cho từng mã.
+
+## Rổ VN30 ở cột trái Wyckoff Workspace
+
+Cột trái trang Phương pháp Wyckoff có thanh chuyển **Theo dõi | VN30**. Tab VN30 hiện 30 mã của rổ `VN30` (`wyckoff/paper/settings.py`) lấy từ lượt quét mới nhất (`ScanStore`, cùng nguồn trang Lọc cổ phiếu), không phân tích lại:
+
+| Method | Đường dẫn | Ghi chú |
+|---|---|---|
+| GET | `/api/watchlist/vn30` | `{rows, count: 30, as_of}`; `as_of` null khi chưa có lượt quét nào; mã thiếu trong lượt quét có `error` |
+
+- Mã đã có trong lượt quét mà chưa xem phân tích hôm nay (`analysis_max`) bị khóa như Watchlist: giữ giá và % ngày, bỏ pha, giai đoạn (`locked: true`).
+- Không có mục quản lý như Theo dõi: rổ cố định theo `VN30`. Tab chỉ tải khi người dùng mở.
+- Mã code: `wyckoff/vn30.py::vn30_view`, `web/components/dashboard/WorkspaceWatchlist.tsx`; test `tests/test_vn30.py`.
