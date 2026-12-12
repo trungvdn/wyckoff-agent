@@ -801,6 +801,8 @@ export interface ListItem {
   day_pct?: number;
   stage?: string | null;
   phase?: string | null;
+  /** Sự kiện Wyckoff gần nhất trong 60 phiên (bỏ sự kiện bị bác bỏ); `ago` số phiên trước, 0 là phiên cuối. */
+  last_event?: { kind: string; ago: number } | null;
   locked?: boolean;
 }
 
