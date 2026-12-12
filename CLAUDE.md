@@ -4,7 +4,20 @@ Chỉ dẫn cho Claude Code khi làm việc trong repo này. Quy tắc chi tiế
 
 ## Dự án
 
-Phân tích cổ phiếu Việt Nam theo phương pháp Wyckoff. Engine Python tính toàn bộ (sự kiện, pha, giai đoạn, tin cậy), LLM chỉ diễn giải; API FastAPI và giao diện Next.js.
+**Paper2Pro** là sản phẩm hỗ trợ nhà đầu tư cổ phiếu Việt Nam đi từ học nền tảng, luyện bằng vốn ảo đến tự theo dõi và đầu tư thật. Phân tích theo phương pháp Wyckoff là công cụ gốc của dự án, nay chỉ còn là một trong các hình thức hỗ trợ (tên repo, package `wyckoff/` và biến `WYCKOFF_*` giữ theo tên cũ):
+
+| Nhóm (theo menu) | Hỗ trợ nhà đầu tư bằng |
+|---|---|
+| Tổng quan | Trang Hôm nay; Thị trường: VN-Index và chỉ số, vĩ mô Việt Nam và thế giới, lịch công bố |
+| Phân tích | Phương pháp Wyckoff (sự kiện, pha, giai đoạn, độ tin cậy), phân tích cơ bản từ báo cáo tài chính, lọc cổ phiếu, hỏi Agent |
+| Đầu tư giả lập | Bảng giá, đặt lệnh, sổ lệnh, tài sản, lịch sử bằng vốn ảo, khớp theo dữ liệu thị trường thật; chơi thử không cần đăng ký |
+| Danh mục | Nắm giữ, theo dõi, quy tắc chốt lãi / chốt lỗ, cảnh báo Telegram và email; kết nối DNSE (đặt lệnh thật hiện chỉ cho admin) |
+| Kiến thức | Khóa học (Nhập môn, Phân tích cơ bản, Wyckoff) có quiz, bài tập, video; Hành trình đầu tư; chứng nhận năng lực |
+| Thử thách | Sảnh Gieo Hạt với các trò chơi luyện kỹ năng, giải đấu đầu tư giả lập, giải nhóm |
+
+Quanh các nhóm trên là tài khoản, gói đăng ký, chuông thông báo, hỗ trợ góp ý và trang quản trị. Mọi hình thức đều nhằm giúp người dùng hiểu và tự quyết định, không khuyến nghị mua bán.
+
+Kỹ thuật: engine và dịch vụ Python tính toàn bộ số liệu bằng code, LLM chỉ diễn giải; API FastAPI, Postgres, giao diện Next.js.
 
 - Code, comment, tài liệu và giao diện viết tiếng Việt; thuật ngữ Wyckoff giữ tiếng Anh (SC, AR, Spring, SOS...).
 - Số hiển thị kiểu Việt Nam (`1.725,36`, `06/11/2026`), giá tính bằng nghìn đồng (đã điều chỉnh).
