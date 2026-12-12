@@ -195,6 +195,9 @@
   --color-path-4: #2DD4BF;
   --color-path-4-soft: #12332F;
   --color-on-path: #0E0F12;
+  --color-landing-ink: #0F172A;     /* trang giới thiệu: nền dải kêu gọi cuối trang, tối ở cả hai bộ màu */
+  --color-landing-ink-fg: #F8FAFC;  /* chữ trên nền --color-landing-ink */
+  --color-landing-ink-muted: #CBD5E1; /* chữ phụ trên nền --color-landing-ink (≥ 4,5:1) */
 
   --text-2xs: 11px;
 

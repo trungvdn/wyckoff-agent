@@ -1,12 +1,12 @@
 "use client";
 
 import { Paper2ProLogo } from "@/components/common/Paper2ProLogo";
-import Image from "next/image";
 import Link from "next/link";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { ApiError, startTrial } from "@/lib/api";
 import { fmtMillionWords } from "@/lib/format";
 import { LOGIN_HREF, PAPER_BOARD_HREF, SIGNUP_HREF } from "@/lib/market";
+import { TrialShowcase } from "./TrialShowcase";
 
 const NAME_MAX = 24; // khớp NAME_MAX trong wyckoff/trial.py
 
@@ -64,7 +64,7 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
         </span>
       </div>
 
-      <div className="grid items-center gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-12">
+      <div className="grid items-center gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:gap-14">
         <section aria-labelledby="trial-title" className="flex flex-col gap-6">
           <h1 id="trial-title" className="m-0 text-[32px] leading-[1.15] font-bold tracking-tight text-fg sm:text-[44px]">
             Tập đầu tư chứng khoán với{" "}
@@ -111,18 +111,8 @@ export function TrialStart({ capital, signupOpen }: { capital: number | null; si
           </form>
         </section>
 
-        {/* Màn hẹp: hình lên trên, nhỏ lại để form vẫn ở gần đầu trang */}
-        <div className="relative mx-auto w-full max-w-[340px] max-lg:order-first lg:max-w-[560px]">
-          <Image
-            src="/illustrations/bat-dau.svg"
-            alt="Chú heo đất cạnh các cây nến tăng, tên lửa và đồng xu bay"
-            width={520}
-            height={440}
-            priority
-            unoptimized
-            className="h-auto w-full drop-shadow-2xl"
-          />
-        </div>
+        {/* Cụm giao diện sản phẩm (bảng giá, phiếu lệnh, thông báo, phân tích); màn hẹp nằm dưới form để ô tên vẫn ở đầu trang */}
+        <TrialShowcase capital={capital} />
       </div>
 
       <ul className="m-0 grid list-none gap-3 p-0 sm:grid-cols-3">

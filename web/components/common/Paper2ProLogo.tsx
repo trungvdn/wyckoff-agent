@@ -16,7 +16,7 @@ export function Paper2ProLogo({ size = "md", className = "" }: { size?: keyof ty
   );
   return (
     <span className={`inline-flex min-w-0 items-center gap-2.5 ${className}`}>
-      <Image src="/images/logo-paper2pro-mark.png" alt="" width={Math.round(MARK * MARK_RATIO)} height={MARK} draggable={false} unoptimized
+      <Image src="/images/logo-paper2pro-mark.png" alt="" width={Math.round(MARK * MARK_RATIO)} height={MARK} draggable={false} unoptimized loading="eager"
         className="flex-none select-none" style={{ width: Math.round(MARK * MARK_RATIO), height: MARK }} />
       <span className="inline-flex flex-none">
         <span className="sr-only">Paper2Pro</span>

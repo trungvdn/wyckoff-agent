@@ -4,8 +4,8 @@ import { getSession } from "@/lib/api";
 import { LANDING_FONT_CLASS } from "@/lib/landingFont";
 
 export const metadata: Metadata = {
-  title: "Học trước, đầu tư sau",
-  description: "Paper2Pro: học từ cơ bản tới phương pháp Wyckoff, rèn tư duy qua trò chơi và thực hành với vốn ảo trước khi đầu tư thật.",
+  title: "Học thật, luyện vốn ảo, làm chủ danh mục",
+  description: "Paper2Pro: học nền tảng chứng khoán Việt Nam, luyện giao dịch bằng vốn ảo trên bảng giá HOSE, HNX, UPCOM và tự quản trị danh mục trước khi đầu tư thật.",
 };
 
 /** /gioi-thieu: trang giới thiệu công khai (proxy.ts cho qua, người chưa đăng nhập mở "/" được chuyển tới đây).
