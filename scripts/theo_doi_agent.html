@@ -1,0 +1,342 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Theo dõi đội agent</title>
+<style>
+:root{--bg:#f7f7f5;--card:#fff;--fg:#1b1b19;--muted:#6d6d68;--line:#dedcd5;--idle:#a5a39b;--run:#2563c9;--ok:#2f7d32;--bad:#c0362c;--wait:#946200}
+@media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--card:#232322;--fg:#eeeeea;--muted:#a2a29b;--line:#3a3a37;--idle:#77776f;--run:#6ea8ff;--ok:#6fcf74;--bad:#ff7b70;--wait:#e8b84a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:860px;margin:0 auto;padding:20px 16px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+h1{font-size:18px;margin:0 auto 0 0}
+h2{font-size:15px;margin:22px 0 8px}
+select,button,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
+select{max-width:100%}
+button{cursor:pointer}
+button:hover{border-color:var(--run)}
+:focus-visible{outline:2px solid var(--run);outline-offset:2px}
+#status{min-height:21px;margin:8px 0;color:var(--muted)}
+#status.bad{color:var(--bad)}
+#action{border:2px solid var(--wait);border-radius:12px;background:var(--card);padding:12px 14px;margin-bottom:10px}
+#action[hidden]{display:none}
+#question{font-weight:600;overflow-wrap:anywhere}
+#buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+#other{flex:1;min-width:180px}
+#hint{color:var(--muted);font-size:12px;min-height:18px;margin-top:6px}
+svg{display:block;width:100%;height:auto}
+svg text{fill:var(--fg);font:12px system-ui,sans-serif;text-anchor:middle}
+svg .sub{fill:var(--muted);font-size:11px}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;table-layout:fixed}
+th,td{text-align:left;padding:7px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top}
+th{border-top:0;color:var(--muted);font-weight:600;font-size:12px}
+ol{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
+li{display:flex;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+li time{color:var(--muted)}
+li b{min-width:140px;font-weight:600}
+li span{min-width:0;overflow-wrap:anywhere}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Theo dõi đội agent</h1>
+<label>Phiên <select id="session"></select></label>
+</header>
+<p id="status" role="status">Đang tải sự kiện...</p>
+
+<section id="action" aria-live="polite" hidden>
+<div id="question"></div>
+<div id="buttons">
+<button data-reply="Đồng ý, làm tiếp.">Đồng ý</button>
+<button data-reply="Từ chối. Dừng lại, không làm.">Từ chối</button>
+<input id="other" placeholder="Yêu cầu sửa..." aria-label="Yêu cầu sửa">
+<button id="send">Chép yêu cầu sửa</button>
+</div>
+<div id="hint"></div>
+</section>
+
+<svg id="scene" viewBox="0 0 680 420" role="img" aria-label="Sơ đồ các agent; trạng thái chi tiết ở bảng bên dưới"><g id="wires"></g><g id="nodes"></g><g id="packs"></g></svg>
+
+<h2>Các agent đang làm gì</h2>
+<table>
+<colgroup><col style="width:24%"><col style="width:16%"><col><col style="width:20%"></colgroup>
+<thead><tr><th>Agent</th><th>Trạng thái</th><th>Việc hiện tại</th><th>Công cụ, thời gian</th></tr></thead>
+<tbody id="rows"><tr><td colspan="4">Đang tải...</td></tr></tbody>
+</table>
+
+<h2>Diễn biến</h2>
+<ol id="timeline"></ol>
+</main>
+<script>
+const NS = "http://www.w3.org/2000/svg";
+const $ = (id) => document.getElementById(id);
+const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
+const svg = (tag, attrs, parent, text) => {
+  const e = document.createElementNS(NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+};
+const clock = (t) => new Date(t * 1000).toLocaleTimeString("vi-VN", { hour12: false });
+const span = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} giây` : `${Math.floor(s / 60)} phút ${s % 60} giây`; };
+const cut = (text, n) => (text.length > n ? text.slice(0, n - 1) + "…" : text);
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const TEAM = { "engine-reviewer": "engine reviewer", "security-reviewer": "security reviewer", "ui-ux-reviewer": "ui-ux reviewer" };
+const POS = { you: [90, 100], main: [340, 190], gh: [590, 100], "engine-reviewer": [130, 340], "security-reviewer": [340, 340], "ui-ux-reviewer": [550, 340] };
+const STATE = { run: "Đang chạy", wait: "Chờ bạn", ok: "Xong", bad: "FAIL", idle: "Nghỉ", off: "Chưa gọi" };
+
+const sessions = new Map();
+let offset = 0, selected = null, picked = false, packets = [], nodes = new Map(), lastScene = "";
+
+function phrase(tool, d) {
+  if (tool === "Read") return `Đang đọc ${d}`;
+  if (tool === "Edit" || tool === "Write") return `Đang sửa ${d}`;
+  if (tool === "Grep" || tool === "Glob") return `Đang tìm ${d}`;
+  if (tool === "Bash" || tool === "PowerShell") return d || "Đang chạy lệnh";
+  if (tool === "Agent") return `Giao việc: ${d}`;
+  return d ? `${tool}: ${d}` : `Đang dùng ${tool}`;
+}
+
+function agent(s, id, name, type) {
+  if (!s.agents.has(id)) s.agents.set(id, { name, type, state: "idle", doing: "", tools: 0, start: null, end: null });
+  return s.agents.get(id);
+}
+
+function note(s, t, who, text) {
+  s.log.push({ t, who, text });
+  if (s.log.length > 200) s.log.shift();
+}
+
+function fly(ev, from, to, label, tone) {
+  if (!calm && ev.s === selected && Date.now() / 1000 - ev.t < 5) packets.push({ from, to, label, tone, born: performance.now() });
+}
+
+const nodeKey = (a, id) => (id === "main" ? "main" : TEAM[a.type] ? a.type : id);
+
+function apply(ev) {
+  if (!sessions.has(ev.s)) sessions.set(ev.s, { agents: new Map(), log: [], queue: [], title: "", ask: null, pr: false, first: ev.t, last: ev.t });
+  const s = sessions.get(ev.s);
+  s.last = ev.t;
+  const main = agent(s, "main", "Viết code", "main");
+  const id = ev.a || "main";
+  const a = ev.a ? agent(s, ev.a, TEAM[ev.at] || ev.at || "subagent", ev.at) : main;
+
+  if (ev.e === "UserPromptSubmit") {
+    s.title = s.title || ev.d;
+    s.ask = null;
+    Object.assign(main, { state: "run", doing: "Đang đọc yêu cầu", start: ev.t, end: null });
+    note(s, ev.t, "Bạn", ev.d);
+    fly(ev, "you", "main", "yêu cầu", "run");
+  } else if (ev.e === "PreToolUse") {
+    if (ev.tool === "SubagentHandback") { a.verdict = ev.verdict || a.verdict; return; }
+    a.start = a.start || ev.t;
+    a.tools += 1;
+    a.end = null;
+    a.state = "run";
+    a.doing = phrase(ev.tool, ev.d);
+    if (ev.tool === "AskUserQuestion" || ev.tool === "ExitPlanMode") {
+      a.state = "wait";
+      a.doing = ev.tool === "ExitPlanMode" ? "Chờ bạn duyệt kế hoạch" : "Đang hỏi bạn";
+      s.ask = { kind: "app", text: a.doing };
+      fly(ev, "main", "you", "hỏi", "wait");
+    } else if (s.ask && s.ask.by === id) {
+      s.ask = null;
+    }
+    if (ev.pr) { s.pr = true; fly(ev, "main", "gh", "PR", "run"); }
+    if (ev.tool === "Agent") s.queue.push({ type: ev.type, task: ev.d });
+    note(s, ev.t, a.name, ev.tool === "Agent" ? `Gọi ${TEAM[ev.type] || ev.type}: ${ev.d}` : a.doing);
+  } else if (ev.e === "PermissionRequest") {
+    a.state = "wait";
+    a.doing = `Chờ bạn cho phép: ${ev.d || ev.tool}`;
+    s.ask = { kind: "app", by: id, text: `${a.name} xin phép: ${ev.d || ev.tool}` };
+    note(s, ev.t, a.name, a.doing);
+    fly(ev, nodeKey(a, id), "you", "xin phép", "wait");
+  } else if (ev.e === "PostToolUse") {
+    if (a.state === "wait") { a.state = "run"; s.ask = null; }
+  } else if (ev.e === "SubagentStart") {
+    const i = s.queue.findIndex((q) => q.type === ev.at);
+    a.task = i >= 0 ? s.queue.splice(i, 1)[0].task : "";
+    Object.assign(a, { state: "run", start: ev.t, end: null, verdict: null, doing: a.task || "Đang bắt đầu" });
+    note(s, ev.t, a.name, "Bắt đầu" + (a.task ? ": " + a.task : ""));
+    fly(ev, "main", nodeKey(a, id), "việc", "run");
+  } else if (ev.e === "SubagentStop") {
+    const verdict = ev.verdict || a.verdict;
+    Object.assign(a, { state: verdict === "FAIL" ? "bad" : "ok", verdict, end: ev.t, doing: "Đã trả báo cáo" });
+    note(s, ev.t, a.name, verdict ? `Trả báo cáo: ${verdict}` : "Trả báo cáo");
+    fly(ev, nodeKey(a, id), "main", verdict || "báo cáo", verdict === "FAIL" ? "bad" : "ok");
+  } else if (ev.e === "Stop") {
+    Object.assign(main, { state: ev.q ? "wait" : "idle", doing: ev.q ? "Chờ bạn trả lời" : "Đã kết thúc lượt", end: ev.t });
+    s.ask = ev.q ? { kind: "reply", text: ev.q } : null;
+    note(s, ev.t, main.name, ev.q ? `Hỏi bạn: ${ev.q}` : "Kết thúc lượt");
+    if (ev.q) fly(ev, "main", "you", "câu hỏi", "wait");
+  }
+}
+
+function view(s) {
+  // Mỗi vị trí trên sơ đồ lấy agent mới nhất cùng loại; subagent khác xếp hàng dưới.
+  const map = new Map();
+  map.set("you", { name: "Bạn", state: s.ask ? "wait" : "idle", doing: s.ask ? "Đến lượt bạn" : "" });
+  map.set("gh", { name: "GitHub PR", state: s.pr ? "ok" : "off", doing: s.pr ? "Đã mở" : "" });
+  for (const [type, name] of Object.entries(TEAM)) map.set(type, { name, state: "off", doing: "" });
+  for (const [id, a] of s.agents) map.set(nodeKey(a, id), a);
+  return map;
+}
+
+function position(key, extras) {
+  if (POS[key]) return POS[key];
+  const i = extras.indexOf(key);
+  return [90 + (i % 4) * 167, 450 + Math.floor(i / 4) * 110];
+}
+
+function robot(parent, key) {
+  const body = svg("g", { fill: "var(--card)", "stroke-width": 2 }, parent);
+  if (key === "you") {
+    svg("circle", { cx: 0, cy: -14, r: 14 }, body);
+    svg("path", { d: "M-28 24Q-28 4 0 4Q28 4 28 24Z" }, body);
+  } else if (key === "gh") {
+    svg("rect", { x: -30, y: -28, width: 60, height: 52, rx: 8 }, body);
+    svg("text", { x: 0, y: 3, stroke: "none", style: "font-weight:600" }, body, "PR");
+  } else {
+    svg("path", { d: "M0 -22V-34" }, body);
+    svg("circle", { cx: 0, cy: -36, r: 4 }, body);
+    svg("rect", { x: -30, y: -22, width: 60, height: 46, rx: 14 }, body);
+    for (const x of [-11, 11]) svg("circle", { cx: x, cy: -3, r: 5, style: "fill:var(--fg);stroke:none" }, body);
+    svg("path", { d: "M-9 12Q0 17 9 12", fill: "none", style: "stroke:var(--fg)", "stroke-width": 1.5 }, body);
+  }
+  return body;
+}
+
+function drawScene(s) {
+  const map = view(s);
+  const extras = [...map.keys()].filter((k) => !POS[k]).slice(-8);
+  const signature = JSON.stringify([...map].map(([k, a]) => [k, a.state, a.verdict, a.doing]));
+  if (signature === lastScene) return;
+  lastScene = signature;
+  $("scene").setAttribute("viewBox", `0 0 680 ${extras.length ? 420 + Math.ceil(extras.length / 4) * 110 : 420}`);
+  $("wires").replaceChildren();
+  $("nodes").replaceChildren();
+  nodes = new Map();
+  for (const [key, a] of map) {
+    if (!POS[key] && !extras.includes(key)) continue;
+    const [x, y] = position(key, extras);
+    if (key !== "main") svg("path", { d: `M${POS.main[0]} ${POS.main[1]}L${x} ${y}`, fill: "none", style: "stroke:var(--line)", "stroke-dasharray": "4 4" }, $("wires"));
+    const group = svg("g", { transform: `translate(${x} ${y})`, opacity: a.state === "off" ? 0.4 : 1 }, $("nodes"));
+    robot(group, key).style.stroke = `var(--${a.state === "off" ? "idle" : a.state})`;
+    svg("text", { x: 0, y: 42 }, group, cut(a.name, 24));
+    if (key !== "you" && key !== "gh") svg("text", { x: 0, y: 56, class: "sub" }, group, a.verdict || STATE[a.state]);
+    if (a.doing && a.state !== "idle") {
+      const words = cut(a.doing, 26), width = Math.max(70, words.length * 6.5 + 20);
+      svg("rect", { x: -width / 2, y: -76, width, height: 26, rx: 13, style: "fill:var(--card);stroke:var(--line)" }, group);
+      svg("text", { x: 0, y: -59 }, group, words);
+    }
+    nodes.set(key, { group, x, y, app: a });
+  }
+}
+
+function animate(now) {
+  for (const [, n] of nodes) {
+    const bob = !calm && n.app.state === "run" ? Math.sin(now / 140 + n.x) * 4 : 0;
+    n.group.setAttribute("transform", `translate(${n.x} ${n.y + bob})`);
+  }
+  $("packs").replaceChildren();
+  packets = packets.filter((p) => now - p.born < 1600);
+  for (const p of packets) {
+    const a = nodes.get(p.from), b = nodes.get(p.to);
+    if (!a || !b) continue;
+    const u = Math.min(1, (now - p.born) / 1400), k = 0.12 + 0.7 * (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
+    const g = svg("g", { transform: `translate(${a.x + (b.x - a.x) * k} ${a.y + (b.y - a.y) * k})` }, $("packs"));
+    svg("rect", { x: -36, y: -13, width: 72, height: 26, rx: 6, style: `fill:var(--card);stroke:var(--${p.tone})`, "stroke-width": 1.5 }, g);
+    svg("text", { x: 0, y: 4 }, g, p.label);
+  }
+  requestAnimationFrame(animate);
+}
+
+function render() {
+  const select = $("session");
+  const order = [...sessions].sort((x, y) => y[1].last - x[1].last);
+  if (!picked && order.length) selected = order[0][0];
+  if (document.activeElement !== select) {
+    select.replaceChildren(...order.map(([id, s]) => {
+      const o = el("option", `${clock(s.first)} · ${cut(s.title || id.slice(0, 8), 50)}`);
+      o.value = id;
+      o.selected = id === selected;
+      return o;
+    }));
+  }
+  const s = sessions.get(selected);
+  if (!s) {
+    $("status").textContent = "Chưa có sự kiện nào. Mở một phiên Claude Code trong dự án này rồi giao việc, trang tự cập nhật.";
+    $("rows").replaceChildren();
+    $("timeline").replaceChildren();
+    return;
+  }
+  const running = [...s.agents.values()].filter((a) => a.state === "run").length;
+  $("status").textContent = `${running ? running + " agent đang chạy" : "Không có agent nào đang chạy"} · sự kiện cuối ${clock(s.last)}`;
+
+  $("action").hidden = !s.ask;
+  if (s.ask) {
+    $("question").textContent = s.ask.text;
+    $("buttons").hidden = s.ask.kind !== "reply";
+    if (s.ask.kind === "app") $("hint").textContent = "Bấm duyệt trong app hoặc terminal Claude. Trang này không duyệt thay được.";
+  }
+
+  drawScene(s);
+  $("rows").replaceChildren(...[...s.agents.values()].map((a) => {
+    const tr = el("tr");
+    const time = a.start ? span((a.end || (a.state === "idle" ? s.last : Date.now() / 1000)) - a.start) : "";
+    const state = el("td", a.verdict || STATE[a.state]);
+    state.style.color = `var(--${a.state === "idle" ? "muted" : a.state})`;
+    tr.append(el("td", a.name), state, el("td", a.doing || "—"), el("td", `${a.tools} lượt${time ? " · " + time : ""}`));
+    return tr;
+  }));
+  $("timeline").replaceChildren(...s.log.slice(-60).reverse().map((row) => {
+    const li = el("li"), time = el("time", clock(row.t));
+    li.append(time, el("b", row.who), el("span", row.text));
+    return li;
+  }));
+}
+
+async function copy(reply) {
+  try {
+    await navigator.clipboard.writeText(reply);
+    $("hint").textContent = `Đã chép "${cut(reply, 60)}". Dán vào Claude rồi nhấn Enter.`;
+  } catch {
+    $("hint").textContent = `Trình duyệt không cho chép. Gõ vào Claude: ${reply}`;
+  }
+}
+
+async function poll() {
+  try {
+    const res = await fetch(`/events?offset=${offset}`);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    if (data.offset < offset) sessions.clear();
+    offset = data.offset;
+    data.events.forEach(apply);
+    $("status").className = "";
+    render();
+  } catch {
+    $("status").className = "bad";
+    $("status").textContent = "Mất kết nối với máy chủ theo dõi. Chạy lại python scripts/theo_doi_agent.py, trang sẽ tự nối lại.";
+  }
+  setTimeout(poll, 1000);
+}
+
+for (const button of document.querySelectorAll("[data-reply]")) button.addEventListener("click", () => copy(button.dataset.reply));
+$("send").addEventListener("click", () => {
+  const text = $("other").value.trim();
+  if (text) copy(text);
+  else $("hint").textContent = "Gõ yêu cầu sửa vào ô bên trái trước.";
+});
+$("session").addEventListener("change", (e) => { selected = e.target.value; picked = true; packets = []; lastScene = ""; $("hint").textContent = ""; render(); });
+requestAnimationFrame(animate);
+poll();
+</script>
+</body>
+</html>

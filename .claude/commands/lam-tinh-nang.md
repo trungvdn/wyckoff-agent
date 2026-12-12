@@ -9,11 +9,21 @@ Yêu cầu của người dùng: **$ARGUMENTS**
 
 Bạn là điều phối viên và là **agent duy nhất viết code**. Reviewer chỉ đọc. Tuân theo `CLAUDE.md` và `.claude/rules/`.
 
+## 0. Mở trang theo dõi
+
+Chạy ngay, trước mọi việc khác:
+
+```bash
+python scripts/theo_doi_agent.py --mo
+```
+
+Lệnh tự thoát ngay. Lỗi thì ghi một dòng và làm tiếp: trang theo dõi không bắt buộc.
+
 ## 1. Kế hoạch (dừng chờ duyệt)
 
 Đọc code liên quan, không sửa gì. Viết kế hoạch ngắn: việc sẽ làm, file sẽ đổi, test sẽ thêm hoặc chạy, rủi ro, việc
 không làm. Có giao diện mới thì kèm mockup. Nói rõ: **duyệt kế hoạch là đồng ý commit, push nhánh và mở PR**.
-Kết thúc lượt và chờ người dùng duyệt. Chưa được duyệt thì không viết code.
+Kết thúc lượt bằng đúng câu `Bạn duyệt kế hoạch này không?` ở dòng cuối và chờ người dùng duyệt. Chưa được duyệt thì không viết code.
 
 ## 2. Nhánh và nơi làm
 
