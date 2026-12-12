@@ -1,0 +1,1 @@
+Mô hình kinh doanh giống bảng chi tiêu của chính bạn: tiền đến từ đâu, tiền đi đâu, cuối tháng còn lại bao nhiêu. Với doanh nghiệp, nó trả lời ba câu hỏi: bán gì, bán cho ai, và kiếm tiền bằng cách nào.

@@ -85,3 +85,27 @@ python scripts/marketing_week.py --render
 - Bài đã dùng ghi ở `data/marketing/history.json`. Chạy lại cùng tuần không lấy bài mới.
 
 Nhịp đề xuất: 4–5 video ngắn và 2 bài viết mỗi tuần (khớp mục 2.3 của [lộ trình ra mắt](launch-roadmap.md)).
+
+## Phong cách video Tranh kể chuyện
+
+Phong cách thứ ba cho video dọc 9:16, độc lập với code của video bài học (`src/lib/lesson.tsx`) và Sổ tay giấy: mỗi ý một
+tranh hoạt hình toàn khung, cắt cảnh theo từ được đọc, tranh zoom chậm, phụ đề từng cụm 2 chữ in hoa viền đen, tiêu đề đỏ
+đầu video, nhãn logo Paper2Pro góc trên, thẻ follow ở tranh cuối.
+
+| Phần | File |
+|---|---|
+| Dòng thời gian (âm thanh nối cảnh, tranh bắt đầu ở cụm từ `cue`) | `remotion/src/cartoon/timeline.ts` |
+| Dựng video, phụ đề, logo, thẻ follow | `remotion/src/cartoon/CartoonVideo.tsx`, màu và font ở `look.ts` |
+| Danh sách tranh của một bài (cảnh, cụm từ, mô tả) | `remotion/public/cartoon/<bài>/shots.json`, tranh ở `img/NN.png` (không commit) |
+| Tạo tranh bằng Gemini API (cần dự án đã bật thanh toán) | `scripts/cartoon_images.py <bài> [--only 1 2] [--force]` |
+
+Composition mẫu `Tranh-CoBan-1-1` dùng giọng đọc của bản mạng xã hội bài 1.1 (`public/co-ban/1-1-mxh/`). Tranh chưa có thì
+khung đó hiện ô mô tả để xem nhịp cắt cảnh trước. Nhân vật là ba người Việt trẻ mô tả trong `style` của `shots.json`.
+
+Kinh nghiệm khi tạo tranh bằng ứng dụng Gemini (tài khoản miễn phí, thử ngày 10/12/2026):
+
+- Mở chat mới cho mỗi tranh; trong cùng một chat Gemini sửa lại tranh trước thay vì vẽ tranh mới.
+- Lời nhắc ngắn (kiểu, nhân vật, cảnh); lời nhắc dài kèm cả bộ 47 tranh bị từ chối.
+- Không vẽ tiền giấy, dùng tiền xu vàng: tranh có tiền giấy bị từ chối.
+- Tài khoản miễn phí hết lượt sau khoảng 25 tranh, mở lại sau vài giờ.
+- Ảnh tải về cỡ 756×1344; video tự phóng lên 1080×1920.

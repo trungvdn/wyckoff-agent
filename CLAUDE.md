@@ -78,6 +78,7 @@ python scripts/build_duel_bank.py --dry-run     # #103: kịch bản 80 phiên b
 python scripts/pulse_settle.py --dry-run   # #103: chấm phiếu Dự Đoán Phiên Mai từ cache/ (Hạt Mầm vào game_seeds, chuông), lịch 17:05 deploy/wyckoff-pulse.timer; server cũng tự chấm khi có người mở trang (docs/games.md#dự-đoán-phiên-mai)
 python scripts/build_replay_scenarios.py --dry-run  # #103: kịch bản trò chơi Bắt Nhịp Sóng Wyckoff (nến tổng hợp, ẩn mã) -> web/lib/games/replayScenarios.json; sửa thì chạy lại tests/test_replay_scenarios.py (docs/games.md)
 python scripts/marketing_week.py --dry-run   # #105: gói nội dung đăng tay hằng tuần (video 9:16 từ bài học, caption, bảng số liệu) -> output/marketing/; --render dựng video (docs/marketing.md)
+python scripts/cartoon_images.py co-ban-1-1 --dry-run  # #105: tranh hoạt hình cho video Tranh kể chuyện theo remotion/public/cartoon/<bài>/shots.json, Gemini API tốn phí (docs/marketing.md#phong-cách-video-tranh-kể-chuyện)
 python scripts/job_heartbeat.py wyckoff-scan.service --dry-run  # sự kiện job_run khi unit wyckoff-*.service dừng; trên VM chạy qua drop-in deploy/wyckoff-heartbeat.conf (docs/monitoring.md#job-chạy-đúng-giờ)
 sudo python3 scripts/check_prod_config.py   # trên VM: .env quyền 600, không khóa chữ rõ, file khóa Key Vault, hai lớp của admin, thanh toán thật tắt; chỉ đọc (docs/runbook.md)
 sudo python3 scripts/backup_db.py --dry-run  # trên VM: sao lưu Postgres lên Azure Blob (lịch 02:30, deploy/wyckoff-backup.timer); --list, --restore-test latest diễn tập khôi phục vào Postgres tạm (docs/backup.md)

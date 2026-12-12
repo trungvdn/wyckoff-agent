@@ -17,6 +17,7 @@ import {
 } from "./compositions/PaperTradingTutorial";
 import { NhapMon11, nhapMon11DefaultProps } from "./compositions/NhapMon11";
 import { NguoiMoiPreview, NguoiMoiPreviewProps, NguoiMoiVideo, NguoiMoiVideoProps, calculateNguoiMoiMetadata } from "./compositions/mxh/NguoiMoi";
+import { CoBan11Mxh } from "./compositions/mxh/CoBan11Mxh";
 import { LamPhatPreview, LamPhatPreviewProps, LamPhatVideo, LamPhatVideoProps, calculateLamPhatMetadata } from "./compositions/mxh/LamPhat";
 import { DoLaMy1 } from "./compositions/mxh/DoLaMy1";
 import { DoLaMy2 } from "./compositions/mxh/DoLaMy2";
@@ -25,6 +26,8 @@ import { DongEuro2 } from "./compositions/mxh/DongEuro2";
 import { DongYen } from "./compositions/mxh/DongYen";
 import type { SeriesPreviewProps, SeriesVideoProps } from "./compositions/mxh/dola/kit";
 import { PAPER } from "./paper/look";
+import { CARTOON_VIDEO, calculateCartoonMetadata } from "./cartoon/timeline";
+import { CartoonVideo } from "./cartoon/CartoonVideo";
 import { Bai12, Bai13, Bai14 } from "./compositions/nhap-mon/Chuong1";
 import { Bai21, Bai22, Bai23, Bai24, Bai25 } from "./compositions/nhap-mon/Chuong2";
 import { Bai31, Bai32, Bai33, Bai34 } from "./compositions/nhap-mon/Chuong3";
@@ -164,6 +167,17 @@ export const RemotionRoot: React.FC = () => (
     ))}
   </Folder>
   <Folder name="Mang-xa-hoi">
+    {/* Bản đăng mạng xã hội 9:16: kịch bản riêng, logo Paper2Pro, kết bằng lời gọi follow (docs/marketing.md) */}
+    <Composition
+      id="MXH-CoBan-1-1"
+      component={CoBan11Mxh}
+      width={VIDEO.width}
+      height={VIDEO.height}
+      fps={LESSON_VIDEO.fps}
+      durationInFrames={60 * LESSON_VIDEO.fps}
+      defaultProps={{ lessonDir: "co-ban/1-1-mxh", spec: null, scenes: null, vertical: true }}
+      calculateMetadata={calculateLessonMetadata}
+    />
     {/* Phong cách Sổ tay giấy (src/paper/): ảnh mẫu từng cảnh của video "Nhà đầu tư mới" */}
     <Composition
       id="MXH-NguoiMoi-Mau"
@@ -303,6 +317,19 @@ export const RemotionRoot: React.FC = () => (
       durationInFrames={400 * PAPER.fps}
       defaultProps={{ scenes: null } as SeriesVideoProps}
       calculateMetadata={DongYen.calculate}
+    />
+  </Folder>
+  <Folder name="Tranh-ke-chuyen">
+    {/* Phong cách Tranh kể chuyện: tranh hoạt hình toàn khung, phụ đề từng cụm chữ (src/cartoon/, docs/marketing.md) */}
+    <Composition
+      id="Tranh-CoBan-1-1"
+      component={CartoonVideo}
+      width={CARTOON_VIDEO.width}
+      height={CARTOON_VIDEO.height}
+      fps={CARTOON_VIDEO.fps}
+      durationInFrames={60 * CARTOON_VIDEO.fps}
+      defaultProps={{ lessonDir: "cartoon/co-ban-1-1", timeline: null }}
+      calculateMetadata={calculateCartoonMetadata}
     />
   </Folder>
   <Folder name="Khoa-hoc-Nhap-mon-doc">
