@@ -1,98 +1,433 @@
 <!doctype html>
-<html lang="vi">
+<html lang="vi" class="h-full">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Theo dõi đội agent</title>
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.8/dist/cdn.min.js"></script>
 <style>
-:root{--bg:#f7f7f5;--card:#fff;--fg:#1b1b19;--muted:#6d6d68;--line:#dedcd5;--idle:#a5a39b;--run:#2563c9;--ok:#2f7d32;--bad:#c0362c;--wait:#946200}
-@media (prefers-color-scheme:dark){:root{--bg:#1a1a19;--card:#232322;--fg:#eeeeea;--muted:#a2a29b;--line:#3a3a37;--idle:#77776f;--run:#6ea8ff;--ok:#6fcf74;--bad:#ff7b70;--wait:#e8b84a}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
-main{max-width:860px;margin:0 auto;padding:20px 16px}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
-h1{font-size:18px;margin:0 auto 0 0}
-h2{font-size:15px;margin:22px 0 8px}
-select,button,input{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:6px 12px}
-select{max-width:100%}
-button{cursor:pointer}
-button:hover{border-color:var(--run)}
-:focus-visible{outline:2px solid var(--run);outline-offset:2px}
-#status{min-height:21px;margin:8px 0;color:var(--muted)}
-#status.bad{color:var(--bad)}
-#action{border:2px solid var(--wait);border-radius:12px;background:var(--card);padding:12px 14px;margin-bottom:10px}
-#action[hidden]{display:none}
-#question{font-weight:600;overflow-wrap:anywhere}
-#buttons{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
-#other{flex:1;min-width:180px}
-#hint{color:var(--muted);font-size:12px;min-height:18px;margin-top:6px}
-svg{display:block;width:100%;height:auto}
-svg text{fill:var(--fg);font:12px system-ui,sans-serif;text-anchor:middle}
-svg .sub{fill:var(--muted);font-size:11px}
-table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;table-layout:fixed}
-th,td{text-align:left;padding:7px 12px;border-top:1px solid var(--line);overflow-wrap:anywhere;vertical-align:top}
-th{border-top:0;color:var(--muted);font-weight:600;font-size:12px}
-ol{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--line);border-radius:12px}
-li{display:flex;gap:10px;padding:6px 12px;border-bottom:1px solid var(--line)}
-li:last-child{border:0}
-li time{color:var(--muted)}
-li b{min-width:140px;font-weight:600}
-li span{min-width:0;overflow-wrap:anywhere}
+:root{
+  --bg:#0d1117;--panel:#13171f;--sunken:#0a0d12;--raised:#181d26;--line:#262c36;--line-2:#363d4a;
+  --fg:#e6edf3;--fg-2:#c4ccd6;--muted:#8b949e;--faint:#5c6470;
+  --run:#3fb950;--wait:#d29922;--ok:#39c5bb;--bad:#f85149;--idle:#6e7681;--info:#58a6ff;--you:#e3b341;
+}
+[x-cloak]{display:none!important}
+html,body{background:var(--bg);color:var(--fg)}
+body{font-family:Inter,"Segoe UI",ui-sans-serif,system-ui,sans-serif;font-size:13px;font-variant-numeric:tabular-nums}
+.mono{font-family:"JetBrains Mono","Cascadia Mono",Consolas,ui-monospace,monospace;font-variant-numeric:tabular-nums}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.thin::-webkit-scrollbar{width:8px;height:8px}
+.thin::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:8px}
+.thin::-webkit-scrollbar-track{background:transparent}
+
+.canvas-bg{background-color:var(--sunken);background-image:radial-gradient(circle,#232a36 1px,transparent 1.3px);background-size:22px 22px;cursor:grab;touch-action:none}
+.canvas-bg.panning{cursor:grabbing}
+.canvas-bg.maxi{position:fixed;inset:0;z-index:50;height:100vh!important;border:0;border-radius:0}
+:root:fullscreen body{overflow:hidden}
+
+.edge{fill:none;stroke:var(--line-2);stroke-width:1.5;stroke-dasharray:6 6;transition:opacity .2s}
+.edge.plan{stroke:#323a47;stroke-dasharray:2 6}
+.edge.sel{stroke:var(--info)}
+.edge.on{stroke:var(--run);stroke-width:2;filter:drop-shadow(0 0 4px rgba(63,185,80,.75));animation:dash .9s linear infinite}
+.edge.dim{opacity:.15}
+.edge-label{fill:var(--muted);font:11px Inter,"Segoe UI",sans-serif;text-anchor:middle;paint-order:stroke;stroke:var(--sunken);stroke-width:4px}
+@keyframes dash{to{stroke-dashoffset:-24}}
+
+.dept{background:rgba(19,23,31,.78);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.25);transition:opacity .2s,border-color .2s,box-shadow .2s}
+.dept.hi{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 10px 30px rgba(0,0,0,.3)}
+.dept.sel{border-color:var(--info)}
+
+.node{background:linear-gradient(180deg,#1b212b,#151a22);border:1px solid var(--line);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 6px 16px rgba(0,0,0,.35);transition:border-color .2s,opacity .2s,box-shadow .2s}
+.node:hover{border-color:var(--line-2)}
+.node.st-run{border-color:rgba(63,185,80,.55);box-shadow:inset 0 1px 0 rgba(255,255,255,.05),0 0 18px rgba(63,185,80,.18)}
+.node.st-wait{border-color:rgba(210,153,34,.6)}
+.node.st-bad{border-color:rgba(248,81,73,.55)}
+.node.st-off{opacity:.55}
+.node.picked{border-color:var(--info);box-shadow:0 0 0 1px var(--info),0 6px 16px rgba(0,0,0,.35)}
+.node-run{animation:bob 1.8s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-3px)}}
+.icon-box{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:8px;flex:none;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent);border:1px solid color-mix(in srgb,var(--c) 30%,transparent)}
+
+.badge{display:inline-flex;align-items:center;gap:4px;width:fit-content;max-width:100%;white-space:nowrap;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;line-height:18px;border:1px solid}
+.b-run{color:var(--run);background:rgba(63,185,80,.12);border-color:rgba(63,185,80,.35)}
+.b-wait,.b-standby{color:var(--wait);background:rgba(210,153,34,.12);border-color:rgba(210,153,34,.35)}
+.b-ok{color:var(--ok);background:rgba(57,197,187,.12);border-color:rgba(57,197,187,.35)}
+.b-bad{color:var(--bad);background:rgba(248,81,73,.12);border-color:rgba(248,81,73,.35)}
+.b-idle,.b-off{color:var(--muted);background:rgba(110,118,129,.12);border-color:rgba(110,118,129,.3)}
+
+.pill{border-radius:999px;padding:4px 12px;color:var(--muted);font-weight:500;white-space:nowrap;transition:background .15s,color .15s}
+.pill:hover{color:var(--fg);background:var(--raised)}
+.pill.on{color:var(--fg);background:var(--raised);box-shadow:inset 0 0 0 1px var(--line-2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--raised);color:var(--fg-2);border-radius:8px;padding:6px 10px;font-weight:500;transition:border-color .15s,color .15s,background .15s}
+.btn:hover:not(:disabled){border-color:var(--line-2);color:var(--fg)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:#1f6feb;border-color:#1f6feb;color:#fff}
+.btn-primary:hover:not(:disabled){background:#388bfd;border-color:#388bfd;color:#fff}
+.field{background:var(--sunken);border:1px solid var(--line);border-radius:8px;color:var(--fg);padding:7px 10px}
+.field:focus{border-color:var(--info);outline:none}
+.card{background:var(--raised);border:1px solid var(--line);border-radius:10px}
+.label{color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+
+@media (prefers-reduced-motion:reduce){.edge.on,.node-run,.ping{animation:none!important}}
 </style>
 </head>
-<body>
-<main>
-<header>
-<h1>Theo dõi đội agent</h1>
-<label>Phiên <select id="session"></select></label>
-</header>
-<p id="status" role="status">Đang tải sự kiện...</p>
+<body class="h-full" x-data="app" x-init="start()">
+<div id="cdn-fail" hidden style="padding:24px;color:#f85149">Không tải được Tailwind, Alpine.js hoặc Lucide từ CDN. Trang này cần mạng để tải thư viện; kiểm tra kết nối rồi tải lại.</div>
 
-<section id="action" aria-live="polite" hidden>
-<div id="question"></div>
-<div id="buttons">
-<button data-reply="Đồng ý, làm tiếp.">Đồng ý</button>
-<button data-reply="Từ chối. Dừng lại, không làm.">Từ chối</button>
-<input id="other" placeholder="Yêu cầu sửa..." aria-label="Yêu cầu sửa">
-<button id="send">Chép yêu cầu sửa</button>
+<div class="flex h-full flex-col" x-cloak>
+  <!-- Header -->
+  <header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-[var(--line)] bg-[var(--panel)] px-4 py-2.5">
+    <div class="flex min-w-0 items-center gap-3">
+      <span class="relative flex size-2.5" aria-hidden="true">
+        <span class="ping absolute inline-flex h-full w-full animate-ping rounded-full opacity-60" :style="`background:var(--${health.tone})`" x-show="health.tone==='run'"></span>
+        <span class="relative inline-flex size-2.5 rounded-full" :style="`background:var(--${health.tone})`"></span>
+      </span>
+      <div class="min-w-0">
+        <h1 class="text-[15px] font-semibold leading-tight">Theo dõi đội agent</h1>
+        <p class="text-xs text-[var(--muted)]">Hệ thống giám sát &amp; điều phối đa phòng ban</p>
+      </div>
+    </div>
+
+    <nav class="mx-auto flex flex-wrap gap-1 rounded-full border border-[var(--line)] bg-[var(--sunken)] p-1" aria-label="Lọc theo phòng ban">
+      <button type="button" class="pill" :class="tab==='all' && 'on'" :aria-pressed="tab==='all'" @click="setTab('all')">
+        Tất cả <span class="mono" x-text="`(${v.total})`"></span>
+      </button>
+      <template x-for="d in v.depts" :key="d.id">
+        <button type="button" class="pill inline-flex items-center gap-1.5" :class="tab===d.id && 'on'" :aria-pressed="tab===d.id" @click="setTab(d.id)">
+          <span class="size-1.5 rounded-full" :style="`background:${d.color}`"></span>
+          <span x-text="d.name"></span> <span class="mono" x-text="`(${d.count})`"></span>
+        </button>
+      </template>
+    </nav>
+
+    <div class="ml-auto flex flex-wrap items-center gap-2">
+      <div class="relative" @click.outside="deptMenu=false" @keydown.escape.stop="deptMenu=false">
+        <button type="button" class="btn py-1 text-xs" @click="deptMenu=!deptMenu" :aria-expanded="deptMenu" aria-haspopup="true">
+          <span x-html="icon('layers',13)"></span>Phòng ban
+          <span class="mono text-[var(--muted)]" x-show="hidden.length" x-text="`(ẩn ${hidden.length})`"></span>
+        </button>
+        <div x-show="deptMenu" x-transition.opacity class="absolute right-0 z-30 mt-1 w-64 rounded-lg border border-[var(--line)] bg-[var(--panel)] p-1.5 shadow-2xl">
+          <div class="label px-2 pb-1 pt-1">Hiện trên sơ đồ</div>
+          <template x-for="d in allDepts" :key="d.id">
+            <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-[var(--raised)]" :class="isLastVisible(d.id) && 'cursor-not-allowed opacity-60'">
+              <input type="checkbox" class="accent-[#1f6feb]" :checked="!hidden.includes(d.id)" :disabled="isLastVisible(d.id)" @change="toggleDept(d.id)">
+              <span class="size-2 rounded-full" :style="`background:${d.color}`"></span>
+              <span class="flex-1" x-text="`Phòng ${d.name}`"></span>
+              <span class="text-[11px] text-[var(--muted)]" x-show="!d.live">chưa triển khai</span>
+            </label>
+          </template>
+          <p class="px-2 pb-1 pt-1.5 text-[11px] text-[var(--muted)]">Phòng ẩn không hiện trên sơ đồ, bảng và Diễn biến. Luôn giữ ít nhất một phòng.</p>
+        </div>
+      </div>
+      <button type="button" class="btn p-1.5" @click="fullscreen(document.documentElement)" :aria-label="fsTarget==='page' ? 'Thoát toàn màn hình' : 'Toàn màn hình cả trang'" :title="fsTarget==='page' ? 'Thoát toàn màn hình' : 'Toàn màn hình cả trang'"
+              x-html="icon(fsTarget==='page' ? 'minimize' : 'expand', 14)"></button>
+      <label class="flex items-center gap-1.5 text-xs text-[var(--muted)]">
+        Phiên:
+        <select class="field max-w-[240px] py-1 text-xs" @change="pickSession($event.target.value)" :disabled="!v.sessions.length" aria-label="Chọn phiên làm việc">
+          <template x-if="!v.sessions.length"><option>Chưa có phiên</option></template>
+          <template x-for="o in v.sessions" :key="o.id">
+            <option :value="o.id" :selected="o.id===v.session" x-text="o.label"></option>
+          </template>
+        </select>
+      </label>
+      <button type="button" class="btn py-1 text-xs" @click="reconnect()" title="Đọc lại toàn bộ log và nối lại luồng sự kiện">
+        <span x-html="icon('refresh-cw',13)"></span>
+        <span x-text="connText"></span>
+      </button>
+      <span class="badge" :class="`b-${health.badge}`" role="status">● <span x-text="health.text"></span></span>
+    </div>
+  </header>
+
+  <main class="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,65fr)_minmax(360px,35fr)]">
+    <!-- Cột trái: sơ đồ + bảng -->
+    <div class="thin flex min-h-0 flex-col gap-3 overflow-y-auto p-3">
+      <section class="canvas-bg relative shrink-0 overflow-hidden rounded-xl border border-[var(--line)]" style="height:clamp(420px,62vh,720px)"
+               x-ref="viewport" :class="[pan && 'panning', maxi && 'maxi']"
+               @wheel.prevent="wheel($event)" @pointerdown="panStart($event)" @pointermove="panMove($event)"
+               @pointerup="panEnd($event)" @pointercancel="panEnd($event)" aria-label="Sơ đồ các phòng ban và agent">
+        <div class="absolute left-0 top-0 origin-top-left" :style="`width:${v.world.w}px;height:${v.world.h}px;transform:translate(${cam.x}px,${cam.y}px) scale(${cam.k})`">
+          <template x-for="d in v.depts" :key="d.id">
+            <div class="dept absolute rounded-2xl" :class="{hi: tab===d.id, sel: sel && sel.type==='dept' && sel.id===d.id}"
+                 :style="`--accent:${d.color};left:${d.box.x}px;top:${d.box.y}px;width:${d.box.w}px;height:${d.box.h}px;opacity:${dimmed(d.id)?0.3:1}`">
+              <button type="button" class="flex w-full items-center gap-2.5 rounded-t-2xl px-4 pt-3 text-left" @click="select('dept', d.id)" :aria-label="`Chọn phòng ${d.name}`">
+                <span class="icon-box" :style="`--c:${d.color}`" x-html="icon(d.icon,14)"></span>
+                <span class="min-w-0">
+                  <span class="block truncate text-[11px] font-bold uppercase tracking-[.08em]" x-text="`Phòng ${d.name}`"></span>
+                  <span class="block truncate text-[11px] text-[var(--muted)]"><span class="mono" x-text="`${d.count} agents`"></span><span x-show="!d.live"> · chưa triển khai</span></span>
+                </span>
+              </button>
+              <button type="button" class="btn absolute right-2.5 top-3 p-1" x-show="!isLastVisible(d.id)" @click="toggleDept(d.id)"
+                      :aria-label="`Ẩn phòng ${d.name}`" :title="`Ẩn phòng ${d.name}`" x-html="icon('eye-off',13)"></button>
+            </div>
+          </template>
+
+          <svg class="pointer-events-none absolute left-0 top-0 overflow-visible" :width="v.world.w" :height="v.world.h" aria-hidden="true">
+            <defs>
+              <marker id="arr-idle" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4a5262"/></marker>
+              <marker id="arr-plan" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3a4250"/></marker>
+              <marker id="arr-on" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#3fb950"/></marker>
+              <marker id="arr-sel" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#58a6ff"/></marker>
+            </defs>
+            <g x-ref="edges"></g>
+          </svg>
+
+          <!-- Bạn (điều phối viên) -->
+          <div class="node absolute flex items-center gap-2.5 rounded-xl px-3" :class="v.ask && 'st-wait'"
+               :style="`left:${v.you.x-85}px;top:${v.you.y-28}px;width:170px;height:56px`">
+            <span class="icon-box" style="--c:var(--you)" x-html="icon('user-round',15)"></span>
+            <div class="min-w-0">
+              <div class="text-[13px] font-semibold">Bạn</div>
+              <div class="truncate text-[11px] text-[var(--muted)]" x-text="v.ask ? 'Đến lượt bạn' : 'Điều phối viên'"></div>
+            </div>
+          </div>
+
+          <template x-for="n in v.nodes" :key="n.key">
+            <button type="button" class="node absolute flex flex-col justify-between rounded-xl px-3 py-2 text-left"
+                    :class="[`st-${n.state}`, n.state==='run' ? 'node-run' : '', isPicked(n.key) ? 'picked' : '']"
+                    :style="`left:${n.x-84}px;top:${n.y-42}px;width:168px;height:84px;opacity:${dimmed(n.dept)?0.3:''}`"
+                    @click="select('agent', n.key, n.dept)" :aria-label="`${n.name}: ${n.badge}. ${n.doing}`">
+              <span class="flex min-w-0 items-center gap-2">
+                <span class="icon-box" :style="`--c:${n.color}`" x-html="icon(n.icon,14)"></span>
+                <span class="truncate text-[13px] font-semibold" x-text="n.name"></span>
+              </span>
+              <span class="badge" :class="`b-${n.state}`" x-text="n.badge"></span>
+              <span class="truncate text-[11px] text-[var(--muted)]" x-text="n.doing || n.role"></span>
+            </button>
+          </template>
+
+          <svg class="pointer-events-none absolute left-0 top-0 overflow-visible" :width="v.world.w" :height="v.world.h" aria-hidden="true"><g x-ref="packs"></g></svg>
+        </div>
+
+        <div x-show="!v.session" class="pointer-events-none absolute left-1/2 top-3 -translate-x-1/2 rounded-full border border-[var(--line)] bg-[var(--panel)] px-3 py-1 text-xs text-[var(--muted)]">
+          Chưa có sự kiện nào. Mở một phiên Claude Code trong dự án này rồi giao việc, trang tự cập nhật.
+        </div>
+        <div class="absolute bottom-3 left-3 flex flex-wrap gap-3 rounded-lg border border-[var(--line)] bg-[var(--panel)]/90 px-3 py-1.5 text-[11px] text-[var(--muted)]">
+          <span class="flex items-center gap-1.5"><svg width="22" height="4"><line x1="0" y1="2" x2="22" y2="2" stroke="#3fb950" stroke-width="2" stroke-dasharray="6 6"/></svg>đang chạy</span>
+          <span class="flex items-center gap-1.5"><svg width="22" height="4"><line x1="0" y1="2" x2="22" y2="2" stroke="#4a5262" stroke-width="1.5" stroke-dasharray="6 6"/></svg>luồng có thật</span>
+          <span class="flex items-center gap-1.5"><svg width="22" height="4"><line x1="0" y1="2" x2="22" y2="2" stroke="#4a5262" stroke-width="1.5" stroke-dasharray="2 6"/></svg>luồng dự kiến</span>
+        </div>
+        <div class="absolute bottom-3 right-3 flex gap-1">
+          <button type="button" class="btn p-1.5" @click="zoom(1.2)" aria-label="Phóng to" x-html="icon('zoom-in',15)"></button>
+          <button type="button" class="btn p-1.5" @click="zoom(1/1.2)" aria-label="Thu nhỏ" x-html="icon('zoom-out',15)"></button>
+          <button type="button" class="btn p-1.5" @click="auto=true; fit()" aria-label="Căn vừa khung" title="Căn vừa khung" x-html="icon('scan',15)"></button>
+          <button type="button" class="btn p-1.5" @click="toggleMaxi()" :aria-label="maxi ? 'Thu sơ đồ về' : 'Phóng sơ đồ toàn màn hình'" :title="maxi ? 'Thu sơ đồ về (Esc)' : 'Phóng sơ đồ toàn màn hình'"
+                  :aria-pressed="maxi" x-html="icon(maxi ? 'minimize-2' : 'maximize-2',15)"></button>
+        </div>
+        <div x-show="maxi" class="absolute right-3 top-3 flex items-center gap-2 rounded-lg border border-[var(--line)] bg-[var(--panel)] px-3 py-1.5 text-xs">
+          <span class="badge" :class="`b-${health.badge}`">● <span x-text="health.text"></span></span>
+          <span class="text-[var(--muted)]" x-text="v.statusLine"></span>
+        </div>
+      </section>
+
+      <!-- Bảng tổng hợp -->
+      <section class="overflow-hidden rounded-xl border border-[var(--line)] bg-[var(--panel)]">
+        <div class="flex items-center justify-between border-b border-[var(--line)] px-4 py-2.5">
+          <h2 class="text-sm font-semibold">Các agent đang làm gì</h2>
+          <span class="text-xs text-[var(--muted)]" x-text="v.statusLine"></span>
+        </div>
+        <div class="thin overflow-x-auto">
+          <table class="w-full min-w-[640px] table-fixed text-left">
+            <colgroup><col class="w-[21%]"><col class="w-[13%]"><col class="w-[15%]"><col><col class="w-[19%]"></colgroup>
+            <thead class="text-[11px] uppercase tracking-wide text-[var(--muted)]">
+              <tr><th class="px-4 py-2 font-semibold">Agent</th><th class="px-2 py-2 font-semibold">Bộ phận</th><th class="px-2 py-2 font-semibold">Trạng thái</th><th class="px-2 py-2 font-semibold">Việc hiện tại</th><th class="px-4 py-2 text-right font-semibold">Thời gian</th></tr>
+            </thead>
+            <tbody>
+              <template x-for="r in v.rows" :key="r.key">
+                <tr class="cursor-pointer border-t border-[var(--line)] hover:bg-[var(--raised)]" :class="isPicked(r.key) && 'bg-[var(--raised)]'" @click="select('agent', r.key, r.dept)">
+                  <td class="px-4 py-2"><span class="flex min-w-0 items-center gap-2"><span class="icon-box" :style="`--c:${r.color}`" x-html="icon(r.icon,13)"></span><span class="truncate font-medium" x-text="r.name"></span></span></td>
+                  <td class="truncate px-2 py-2 text-[var(--fg-2)]" x-text="r.deptName"></td>
+                  <td class="px-2 py-2"><span class="badge" :class="`b-${r.state}`" x-text="r.badge"></span></td>
+                  <td class="truncate px-2 py-2 text-[var(--fg-2)]" :title="r.doing" x-text="r.doing || '—'"></td>
+                  <td class="mono truncate whitespace-nowrap px-4 py-2 text-right text-xs text-[var(--muted)]" :title="r.timeText" x-text="r.timeText || '—'"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Cột phải: điều phối & chi tiết -->
+    <aside class="flex min-h-[640px] flex-col border-t border-[var(--line)] bg-[var(--panel)] lg:min-h-0 lg:border-l lg:border-t-0">
+      <div class="flex items-center justify-between gap-2 border-b border-[var(--line)] px-4 py-2.5">
+        <h2 class="text-sm font-semibold">Điều phối &amp; Chi tiết</h2>
+        <div class="flex gap-1 rounded-lg border border-[var(--line)] bg-[var(--sunken)] p-0.5" role="tablist">
+          <button type="button" role="tab" class="pill rounded-md px-3 py-1 text-xs" :class="side==='overview' && 'on'" :aria-selected="side==='overview'" @click="side='overview'">Tổng quan</button>
+          <button type="button" role="tab" class="pill rounded-md px-3 py-1 text-xs" :class="side==='control' && 'on'" :aria-selected="side==='control'" @click="side='control'">
+            Điều phối <span class="mono" x-show="v.commands.length" x-text="`(${v.commands.length})`"></span>
+          </button>
+        </div>
+      </div>
+
+      <div class="thin flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
+        <!-- Đến lượt bạn -->
+        <div x-show="v.ask" class="card border-[var(--wait)] p-3" aria-live="polite">
+          <div class="label mb-1 text-[var(--wait)]">Đến lượt bạn</div>
+          <div class="font-semibold [overflow-wrap:anywhere]" x-text="v.ask && v.ask.text"></div>
+          <template x-if="v.ask && v.ask.kind==='reply'">
+            <div class="mt-2 flex flex-wrap gap-2">
+              <button type="button" class="btn text-xs" @click="copy('Đồng ý, làm tiếp.')">Chép "Đồng ý"</button>
+              <button type="button" class="btn text-xs" @click="copy('Từ chối. Dừng lại, không làm.')">Chép "Từ chối"</button>
+            </div>
+          </template>
+          <p class="mt-2 text-xs text-[var(--muted)]" x-text="v.ask && v.ask.kind==='app' ? 'Bấm duyệt trong app hoặc terminal Claude. Trang này không duyệt thay được.' : 'Dán câu trả lời vào phiên Claude rồi nhấn Enter.'"></p>
+        </div>
+
+        <!-- Tab Tổng quan -->
+        <template x-if="side==='overview'">
+          <div class="flex flex-col gap-3">
+            <div class="card p-3">
+              <template x-if="detail">
+                <div class="flex flex-col gap-3">
+                  <div class="flex items-center gap-2.5">
+                    <span class="icon-box" :style="`--c:${detail.color}`" x-html="icon(detail.icon,15)"></span>
+                    <div class="min-w-0 flex-1">
+                      <div class="truncate font-semibold" x-text="detail.name"></div>
+                      <div class="truncate text-xs text-[var(--muted)]" x-text="detail.sub"></div>
+                    </div>
+                    <button type="button" class="btn p-1 text-xs" @click="select(null)" aria-label="Bỏ chọn" x-html="icon('x',13)"></button>
+                  </div>
+                  <div class="grid grid-cols-2 gap-2">
+                    <div class="rounded-lg border border-[var(--line)] bg-[var(--sunken)] p-2.5">
+                      <div class="label mb-1">Trạng thái hiện tại</div>
+                      <span class="badge" :class="`b-${detail.state}`" x-text="detail.badge"></span>
+                    </div>
+                    <div class="rounded-lg border border-[var(--line)] bg-[var(--sunken)] p-2.5">
+                      <div class="label mb-1">Thời gian / Số lượt</div>
+                      <div class="mono text-[13px]" x-text="detail.metric"></div>
+                    </div>
+                  </div>
+                  <div>
+                    <div class="label mb-1">Việc hiện tại</div>
+                    <div class="text-[var(--fg-2)] [overflow-wrap:anywhere]" x-text="detail.doing || '—'"></div>
+                  </div>
+                  <div x-show="detail.task">
+                    <div class="label mb-1">Việc được giao</div>
+                    <div class="text-[var(--fg-2)] [overflow-wrap:anywhere]" x-text="detail.task"></div>
+                  </div>
+                </div>
+              </template>
+              <template x-if="!detail">
+                <div>
+                  <div class="label mb-1">Phiên đang xem</div>
+                  <div class="font-semibold [overflow-wrap:anywhere]" x-text="v.sessionTitle || 'Chưa có phiên'"></div>
+                  <div class="mt-1 text-xs text-[var(--muted)]" x-text="v.statusLine"></div>
+                  <p class="mt-2 text-xs text-[var(--muted)]">Bấm vào một agent hoặc tiêu đề phòng ban trên sơ đồ để xem chi tiết và giao lệnh riêng.</p>
+                </div>
+              </template>
+              <div class="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--line)] pt-3">
+                <button type="button" class="btn text-xs" :disabled="busy" @click="send('pause')"><span x-html="icon('pause',13)"></span>Tạm dừng</button>
+                <button type="button" class="btn text-xs" :disabled="busy" @click="send('request')"><span x-html="icon('message-square',13)"></span>Đưa yêu cầu</button>
+                <button type="button" class="btn text-xs" :disabled="busy" @click="send('approve')"><span x-html="icon('check',13)"></span>Phê duyệt</button>
+              </div>
+            </div>
+
+            <div class="card flex min-h-[260px] flex-col overflow-hidden">
+              <div class="flex items-center justify-between gap-2 border-b border-[var(--line)] px-3 py-2">
+                <div class="flex items-center gap-2"><span class="label">Diễn biến</span><span class="size-1.5 rounded-full bg-[var(--run)]" x-show="conn==='live'" aria-hidden="true"></span></div>
+                <label class="flex items-center gap-1.5 text-xs text-[var(--muted)]" x-show="sel">
+                  <input type="checkbox" x-model="onlySel" @change="refresh()" class="accent-[#1f6feb]"> Chỉ mục đang chọn
+                </label>
+              </div>
+              <ol class="thin max-h-[420px] flex-1 overflow-y-auto" aria-live="off">
+                <template x-for="(row, i) in v.logs" :key="row.n">
+                  <li class="flex gap-2 border-b border-[var(--line)] px-3 py-1.5 last:border-0">
+                    <time class="mono shrink-0 text-[11px] leading-5 text-[var(--faint)]" x-text="row.clock"></time>
+                    <span class="mt-[7px] size-1.5 shrink-0 rounded-full" :style="`background:${row.color}`" aria-hidden="true"></span>
+                    <span class="min-w-0 leading-5 [overflow-wrap:anywhere]"><b class="font-semibold" x-text="row.who"></b> <span class="text-[var(--fg-2)]" x-text="row.text"></span></span>
+                  </li>
+                </template>
+                <li x-show="!v.logs.length" class="px-3 py-4 text-xs text-[var(--muted)]" x-text="sel && onlySel ? 'Mục đang chọn chưa có diễn biến nào trong phiên này.' : 'Chưa có diễn biến nào.'"></li>
+              </ol>
+            </div>
+          </div>
+        </template>
+
+        <!-- Tab Điều phối -->
+        <template x-if="side==='control'">
+          <div class="flex flex-col gap-3">
+            <div class="card p-3 text-xs text-[var(--fg-2)]">
+              <div class="label mb-1">Cách lệnh được xử lý</div>
+              Lệnh được ghi vào hàng đợi <code class="mono text-[var(--fg)]">.claude/theo-doi/commands.jsonl</code> và hiện ở Diễn biến.
+              Claude chưa đọc hàng đợi này: lệnh không dừng hay duyệt được phiên Claude. Muốn Claude làm theo thì chép nội dung và dán vào phiên.
+            </div>
+            <div class="card overflow-hidden">
+              <div class="border-b border-[var(--line)] px-3 py-2 label">Lệnh đã gửi trong phiên</div>
+              <ol class="thin max-h-[420px] overflow-y-auto">
+                <template x-for="c in v.commands" :key="c.id">
+                  <li class="flex items-start gap-2 border-b border-[var(--line)] px-3 py-2 last:border-0">
+                    <time class="mono shrink-0 text-[11px] leading-5 text-[var(--faint)]" x-text="c.clock"></time>
+                    <div class="min-w-0 flex-1">
+                      <div class="flex flex-wrap items-center gap-1.5"><b class="font-semibold" x-text="c.actionName"></b><span class="text-[var(--muted)]" x-text="`→ ${c.targetName}`"></span><span class="badge b-standby">Trong hàng đợi</span></div>
+                      <div class="text-[var(--fg-2)] [overflow-wrap:anywhere]" x-show="c.text" x-text="c.text"></div>
+                    </div>
+                    <button type="button" class="btn p-1 text-xs" x-show="c.text" @click="copy(c.text)" aria-label="Chép nội dung lệnh" x-html="icon('copy',13)"></button>
+                  </li>
+                </template>
+                <li x-show="!v.commands.length" class="px-3 py-4 text-xs text-[var(--muted)]">Chưa gửi lệnh nào trong phiên này. Chọn agent hoặc phòng ban trên sơ đồ rồi gõ lệnh ở ô bên dưới.</li>
+              </ol>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <!-- Khung nhập lệnh -->
+      <form class="border-t border-[var(--line)] p-3" @submit.prevent="send('dispatch')">
+        <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
+          <span class="truncate text-[var(--muted)]">Gửi tới: <b class="font-semibold text-[var(--fg-2)]" x-text="target().label"></b></span>
+          <span class="mono shrink-0 text-[var(--faint)]" x-text="`${draft.length}/500`"></span>
+        </div>
+        <div class="flex gap-2">
+          <input x-ref="draft" x-model="draft" maxlength="500" class="field min-w-0 flex-1" placeholder="Giao việc cho phòng ban hoặc agent..." aria-label="Nội dung lệnh">
+          <button type="submit" class="btn btn-primary shrink-0" :disabled="busy"><span x-html="icon('send',13)"></span>Gửi lệnh</button>
+        </div>
+        <p class="mt-1.5 min-h-[18px] text-xs" :class="flash && flash.bad ? 'text-[var(--bad)]' : 'text-[var(--muted)]'" role="status" x-text="flash ? flash.text : ''"></p>
+      </form>
+    </aside>
+  </main>
 </div>
-<div id="hint"></div>
-</section>
 
-<svg id="scene" viewBox="0 0 680 420" role="img" aria-label="Sơ đồ các agent; trạng thái chi tiết ở bảng bên dưới"><g id="wires"></g><g id="nodes"></g><g id="packs"></g></svg>
-
-<h2>Các agent đang làm gì</h2>
-<table>
-<colgroup><col style="width:24%"><col style="width:16%"><col><col style="width:20%"></colgroup>
-<thead><tr><th>Agent</th><th>Trạng thái</th><th>Việc hiện tại</th><th>Công cụ, thời gian</th></tr></thead>
-<tbody id="rows"><tr><td colspan="4">Đang tải...</td></tr></tbody>
-</table>
-
-<h2>Diễn biến</h2>
-<ol id="timeline"></ol>
-</main>
 <script>
 const NS = "http://www.w3.org/2000/svg";
-const $ = (id) => document.getElementById(id);
-const el = (tag, text) => { const e = document.createElement(tag); if (text != null) e.textContent = text; return e; };
-const svg = (tag, attrs, parent, text) => {
+const TEAM = new Set(["engine-reviewer", "security-reviewer", "ui-ux-reviewer"]);
+const EXTRA = { Explore: "Tìm kiếm", "general-purpose": "Agent phụ", Plan: "Lập kế hoạch", "web-fetch": "Đọc trang web" };
+const STATE = { run: "▶ Đang chạy", wait: "Chờ bạn", standby: "Chờ lệnh", ok: "Đã xong", bad: "FAIL", idle: "Nghỉ", off: "Chưa gọi" };
+const CARD = { w: 168, h: 84 }, YOU = { w: 170, h: 56 };
+const COLW = 192, ROWH = 116, HEAD = 64, GAP = 30, TOP = 150, MARGIN = 24;
+const HIDDEN_KEY = "theo-doi:phong-an";
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const clock = (t) => new Date(t * 1000).toLocaleTimeString("vi-VN", { hour12: false });
+const span = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} giây` : s < 3600 ? `${Math.floor(s / 60)} phút ${s % 60} giây` : `${Math.floor(s / 3600)} giờ ${Math.floor(s / 60) % 60} phút`; };
+const cut = (text, n) => (text && text.length > n ? text.slice(0, n - 1) + "…" : text || "");
+const svgEl = (tag, attrs, parent, text) => {
   const e = document.createElementNS(NS, tag);
   for (const k in attrs) e.setAttribute(k, attrs[k]);
   if (text != null) e.textContent = text;
   if (parent) parent.appendChild(e);
   return e;
 };
-const clock = (t) => new Date(t * 1000).toLocaleTimeString("vi-VN", { hour12: false });
-const span = (s) => { s = Math.max(0, Math.round(s)); return s < 60 ? `${s} giây` : `${Math.floor(s / 60)} phút ${s % 60} giây`; };
-const cut = (text, n) => (text.length > n ? text.slice(0, n - 1) + "…" : text);
-const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-const TEAM = { "engine-reviewer": "engine reviewer", "security-reviewer": "security reviewer", "ui-ux-reviewer": "ui-ux reviewer" };
-const POS = { you: [90, 100], main: [340, 190], gh: [590, 100], "engine-reviewer": [130, 340], "security-reviewer": [340, 340], "ui-ux-reviewer": [550, 340] };
-const STATE = { run: "Đang chạy", wait: "Chờ bạn", ok: "Xong", bad: "FAIL", idle: "Nghỉ", off: "Chưa gọi" };
+const iconCache = {};
+function icon(name, size = 16) {
+  const key = name + size;
+  if (key in iconCache) return iconCache[key];
+  let html = "";
+  try {
+    const pascal = name.replace(/(^|-)([a-z0-9])/g, (_, __, c) => c.toUpperCase());
+    const el = lucide.createElement(lucide.icons[pascal]);
+    el.setAttribute("width", size);
+    el.setAttribute("height", size);
+    el.setAttribute("aria-hidden", "true");
+    html = el.outerHTML;
+  } catch { html = ""; }
+  return (iconCache[key] = html);
+}
 
-const sessions = new Map();
-let offset = 0, selected = null, picked = false, packets = [], nodes = new Map(), lastScene = "";
+// ---- Trạng thái dựng từ chuỗi sự kiện (giữ cách hiểu log của bản cũ) ----
+const S = { meta: null, sessions: new Map(), offset: 0, selected: null, picked: false, es: null, fails: 0, pollTimer: null, seq: 0, view: null, paths: new Map(), packets: [], edgeSig: "" };
 
 function phrase(tool, d) {
   if (tool === "Read") return `Đang đọc ${d}`;
@@ -103,35 +438,54 @@ function phrase(tool, d) {
   return d ? `${tool}: ${d}` : `Đang dùng ${tool}`;
 }
 
-function agent(s, id, name, type) {
-  if (!s.agents.has(id)) s.agents.set(id, { name, type, state: "idle", doing: "", tools: 0, start: null, end: null });
-  return s.agents.get(id);
+function agentOf(s, key, name, type, extra) {
+  if (!s.agents.has(key)) s.agents.set(key, { key, name, type, extra: !!extra, state: key === "main" ? "idle" : "off", doing: "", tools: 0, start: null, end: null, verdict: null, task: "" });
+  return s.agents.get(key);
 }
 
-function note(s, t, who, text) {
-  s.log.push({ t, who, text });
-  if (s.log.length > 200) s.log.shift();
+function note(s, t, key, who, text, target) {
+  s.log.push({ n: ++S.seq, t, key, who, text, target });
+  if (s.log.length > 300) s.log.shift();
 }
 
 function fly(ev, from, to, label, tone) {
-  if (!calm && ev.s === selected && Date.now() / 1000 - ev.t < 5) packets.push({ from, to, label, tone, born: performance.now() });
+  if (!calm && ev.s === S.selected && Date.now() / 1000 - ev.t < 5) S.packets.push({ from, to, label, tone, born: performance.now() });
 }
 
-const nodeKey = (a, id) => (id === "main" ? "main" : TEAM[a.type] ? a.type : id);
+function agentMeta(key) {
+  for (const d of S.meta ? S.meta.departments : []) for (const a of d.agents) if (a.id === key) return { dept: d, agent: a };
+  return null;
+}
 
 function apply(ev) {
-  if (!sessions.has(ev.s)) sessions.set(ev.s, { agents: new Map(), log: [], queue: [], title: "", ask: null, pr: false, first: ev.t, last: ev.t });
-  const s = sessions.get(ev.s);
-  s.last = ev.t;
-  const main = agent(s, "main", "Viết code", "main");
-  const id = ev.a || "main";
-  const a = ev.a ? agent(s, ev.a, TEAM[ev.at] || ev.at || "subagent", ev.at) : main;
+  if (!ev || !ev.s) return;
+  let s = S.sessions.get(ev.s);
+  if (!s) { s = { agents: new Map(), log: [], queue: [], commands: [], queued: new Map(), title: "", ask: null, pr: false, first: ev.t, last: ev.t }; S.sessions.set(ev.s, s); }
+  s.last = Math.max(s.last, ev.t);
+  const main = agentOf(s, "main", "Viết code", "main");
+
+  if (ev.e === "Command") {
+    const info = ev.target ? agentMeta(ev.target) : null;
+    const dept = S.meta && S.meta.departments.find((d) => d.id === ev.dept);
+    const targetName = info ? info.agent.name : `Phòng ${dept ? dept.name : ev.dept}`;
+    const actionName = (S.meta && S.meta.actions[ev.action]) || ev.action;
+    const cmd = { id: ev.id || String(ev.t), t: ev.t, dept: ev.dept, target: ev.target, targetName, actionName, action: ev.action, text: ev.d || "" };
+    s.commands.push(cmd);
+    s.queued.set(ev.target || `dept:${ev.dept}`, cmd);
+    note(s, ev.t, "you", "Bạn", `${actionName} → ${targetName}${cmd.text ? ": " + cmd.text : ""} (đã ghi hàng đợi)`, ev.target || `dept:${ev.dept}`);
+    fly(ev, "you", ev.target || `dept:${ev.dept}`, actionName, "wait");
+    return;
+  }
+
+  const key = !ev.a ? "main" : TEAM.has(ev.at) ? ev.at : ev.a;
+  const known = TEAM.has(ev.at) && agentMeta(ev.at);
+  const a = key === "main" ? main : agentOf(s, key, known ? known.agent.name : EXTRA[ev.at] || ev.at || "Agent phụ", ev.at, !TEAM.has(ev.at));
 
   if (ev.e === "UserPromptSubmit") {
     s.title = s.title || ev.d;
     s.ask = null;
     Object.assign(main, { state: "run", doing: "Đang đọc yêu cầu", start: ev.t, end: null });
-    note(s, ev.t, "Bạn", ev.d);
+    note(s, ev.t, "you", "Bạn", ev.d);
     fly(ev, "you", "main", "yêu cầu", "run");
   } else if (ev.e === "PreToolUse") {
     if (ev.tool === "SubagentHandback") { a.verdict = ev.verdict || a.verdict; return; }
@@ -143,200 +497,443 @@ function apply(ev) {
     if (ev.tool === "AskUserQuestion" || ev.tool === "ExitPlanMode") {
       a.state = "wait";
       a.doing = ev.tool === "ExitPlanMode" ? "Chờ bạn duyệt kế hoạch" : "Đang hỏi bạn";
-      s.ask = { kind: "app", text: a.doing };
-      fly(ev, "main", "you", "hỏi", "wait");
-    } else if (s.ask && s.ask.by === id) {
+      s.ask = { kind: "app", by: key, text: a.doing };
+      fly(ev, key, "you", "hỏi", "wait");
+    } else if (s.ask && s.ask.by === key) {
       s.ask = null;
     }
     if (ev.pr) { s.pr = true; fly(ev, "main", "gh", "PR", "run"); }
     if (ev.tool === "Agent") s.queue.push({ type: ev.type, task: ev.d });
-    note(s, ev.t, a.name, ev.tool === "Agent" ? `Gọi ${TEAM[ev.type] || ev.type}: ${ev.d}` : a.doing);
+    const teamName = ev.tool === "Agent" ? ((agentMeta(ev.type) || {}).agent || {}).name || EXTRA[ev.type] || ev.type : "";
+    note(s, ev.t, key, a.name, ev.tool === "Agent" ? `Gọi ${teamName}: ${ev.d}` : a.doing);
   } else if (ev.e === "PermissionRequest") {
     a.state = "wait";
     a.doing = `Chờ bạn cho phép: ${ev.d || ev.tool}`;
-    s.ask = { kind: "app", by: id, text: `${a.name} xin phép: ${ev.d || ev.tool}` };
-    note(s, ev.t, a.name, a.doing);
-    fly(ev, nodeKey(a, id), "you", "xin phép", "wait");
+    s.ask = { kind: "app", by: key, text: `${a.name} xin phép: ${ev.d || ev.tool}` };
+    note(s, ev.t, key, a.name, a.doing);
+    fly(ev, key, "you", "xin phép", "wait");
   } else if (ev.e === "PostToolUse") {
-    if (a.state === "wait") { a.state = "run"; s.ask = null; }
+    if (a.state === "wait") { a.state = "run"; if (s.ask && s.ask.by === key) s.ask = null; }
   } else if (ev.e === "SubagentStart") {
     const i = s.queue.findIndex((q) => q.type === ev.at);
     a.task = i >= 0 ? s.queue.splice(i, 1)[0].task : "";
-    Object.assign(a, { state: "run", start: ev.t, end: null, verdict: null, doing: a.task || "Đang bắt đầu" });
-    note(s, ev.t, a.name, "Bắt đầu" + (a.task ? ": " + a.task : ""));
-    fly(ev, "main", nodeKey(a, id), "việc", "run");
+    Object.assign(a, { state: "run", start: ev.t, end: null, tools: 0, verdict: null, doing: a.task || "Đang bắt đầu" });
+    note(s, ev.t, key, a.name, "Bắt đầu" + (a.task ? ": " + a.task : ""));
+    fly(ev, "main", key, "việc", "run");
   } else if (ev.e === "SubagentStop") {
     const verdict = ev.verdict || a.verdict;
     Object.assign(a, { state: verdict === "FAIL" ? "bad" : "ok", verdict, end: ev.t, doing: "Đã trả báo cáo" });
-    note(s, ev.t, a.name, verdict ? `Trả báo cáo: ${verdict}` : "Trả báo cáo");
-    fly(ev, nodeKey(a, id), "main", verdict || "báo cáo", verdict === "FAIL" ? "bad" : "ok");
+    note(s, ev.t, key, a.name, verdict ? `Trả báo cáo: ${verdict}` : "Trả báo cáo");
+    fly(ev, key, "main", verdict || "báo cáo", verdict === "FAIL" ? "bad" : "ok");
   } else if (ev.e === "Stop") {
     Object.assign(main, { state: ev.q ? "wait" : "idle", doing: ev.q ? "Chờ bạn trả lời" : "Đã kết thúc lượt", end: ev.t });
-    s.ask = ev.q ? { kind: "reply", text: ev.q } : null;
-    note(s, ev.t, main.name, ev.q ? `Hỏi bạn: ${ev.q}` : "Kết thúc lượt");
+    s.ask = ev.q ? { kind: "reply", by: "main", text: ev.q } : null;
+    note(s, ev.t, "main", main.name, ev.q ? `Hỏi bạn: ${ev.q}` : "Kết thúc lượt");
     if (ev.q) fly(ev, "main", "you", "câu hỏi", "wait");
   }
 }
 
-function view(s) {
-  // Mỗi vị trí trên sơ đồ lấy agent mới nhất cùng loại; subagent khác xếp hàng dưới.
-  const map = new Map();
-  map.set("you", { name: "Bạn", state: s.ask ? "wait" : "idle", doing: s.ask ? "Đến lượt bạn" : "" });
-  map.set("gh", { name: "GitHub PR", state: s.pr ? "ok" : "off", doing: s.pr ? "Đã mở" : "" });
-  for (const [type, name] of Object.entries(TEAM)) map.set(type, { name, state: "off", doing: "" });
-  for (const [id, a] of s.agents) map.set(nodeKey(a, id), a);
-  return map;
-}
-
-function position(key, extras) {
-  if (POS[key]) return POS[key];
-  const i = extras.indexOf(key);
-  return [90 + (i % 4) * 167, 450 + Math.floor(i / 4) * 110];
-}
-
-function robot(parent, key) {
-  const body = svg("g", { fill: "var(--card)", "stroke-width": 2 }, parent);
-  if (key === "you") {
-    svg("circle", { cx: 0, cy: -14, r: 14 }, body);
-    svg("path", { d: "M-28 24Q-28 4 0 4Q28 4 28 24Z" }, body);
-  } else if (key === "gh") {
-    svg("rect", { x: -30, y: -28, width: 60, height: 52, rx: 8 }, body);
-    svg("text", { x: 0, y: 3, stroke: "none", style: "font-weight:600" }, body, "PR");
-  } else {
-    svg("path", { d: "M0 -22V-34" }, body);
-    svg("circle", { cx: 0, cy: -36, r: 4 }, body);
-    svg("rect", { x: -30, y: -22, width: 60, height: 46, rx: 14 }, body);
-    for (const x of [-11, 11]) svg("circle", { cx: x, cy: -3, r: 5, style: "fill:var(--fg);stroke:none" }, body);
-    svg("path", { d: "M-9 12Q0 17 9 12", fill: "none", style: "stroke:var(--fg)", "stroke-width": 1.5 }, body);
+// ---- Dựng ảnh chụp cho giao diện ----
+function agentView(s, dept, m, now) {
+  const base = { key: m.id, dept: dept.id, deptName: dept.name, name: m.name, icon: m.icon, color: m.color, role: m.role, row: m.row, kind: m.kind || "" };
+  if (m.kind === "system") {
+    const st = s && s.pr ? "ok" : "off";
+    return { ...base, state: st, badge: s && s.pr ? "Đã mở PR" : "Chưa mở PR", doing: s && s.pr ? "Pull request đã mở" : "", tools: 0, timeText: "" };
   }
-  return body;
+  if (!dept.live) {
+    const q = s && s.queued.get(m.id);
+    return { ...base, state: "standby", badge: STATE.standby, doing: q ? `Lệnh chờ: ${q.actionName}${q.text ? " · " + q.text : ""}` : "Chưa có agent thật", tools: 0, timeText: "" };
+  }
+  const a = s && s.agents.get(m.id);
+  return { ...base, ...runtime(a, s, now, m.id === "main" ? "idle" : "off") };
 }
 
-function drawScene(s) {
-  const map = view(s);
-  const extras = [...map.keys()].filter((k) => !POS[k]).slice(-8);
-  const signature = JSON.stringify([...map].map(([k, a]) => [k, a.state, a.verdict, a.doing]));
-  if (signature === lastScene) return;
-  lastScene = signature;
-  $("scene").setAttribute("viewBox", `0 0 680 ${extras.length ? 420 + Math.ceil(extras.length / 4) * 110 : 420}`);
-  $("wires").replaceChildren();
-  $("nodes").replaceChildren();
-  nodes = new Map();
-  for (const [key, a] of map) {
-    if (!POS[key] && !extras.includes(key)) continue;
-    const [x, y] = position(key, extras);
-    if (key !== "main") svg("path", { d: `M${POS.main[0]} ${POS.main[1]}L${x} ${y}`, fill: "none", style: "stroke:var(--line)", "stroke-dasharray": "4 4" }, $("wires"));
-    const group = svg("g", { transform: `translate(${x} ${y})`, opacity: a.state === "off" ? 0.4 : 1 }, $("nodes"));
-    robot(group, key).style.stroke = `var(--${a.state === "off" ? "idle" : a.state})`;
-    svg("text", { x: 0, y: 42 }, group, cut(a.name, 24));
-    if (key !== "you" && key !== "gh") svg("text", { x: 0, y: 56, class: "sub" }, group, a.verdict || STATE[a.state]);
-    if (a.doing && a.state !== "idle") {
-      const words = cut(a.doing, 26), width = Math.max(70, words.length * 6.5 + 20);
-      svg("rect", { x: -width / 2, y: -76, width, height: 26, rx: 13, style: "fill:var(--card);stroke:var(--line)" }, group);
-      svg("text", { x: 0, y: -59 }, group, words);
+function runtime(a, s, now, empty) {
+  if (!a) return { state: empty, badge: STATE[empty], doing: "", tools: 0, timeText: "", task: "" };
+  const secs = a.start ? (a.end || (a.state === "idle" ? s.last : now)) - a.start : null;
+  const badge = a.state === "ok" && a.verdict ? `Đã xong · ${a.verdict}` : a.state === "bad" ? "FAIL" : STATE[a.state];
+  return { state: a.state, badge, doing: a.doing, tools: a.tools, verdict: a.verdict, task: a.task || "",
+           timeText: `${a.tools} lượt${secs != null ? " · " + span(secs) : ""}` };
+}
+
+function buildView(ui) {
+  const now = Date.now() / 1000;
+  const s = S.sessions.get(S.selected) || null;
+  const depts = [];
+  for (const d of S.meta ? S.meta.departments : []) {
+    if (ui.hidden.includes(d.id)) continue;
+    const agents = d.agents.map((m) => agentView(s, d, m, now));
+    if (d.id === "dev" && s) {
+      const extras = [...s.agents.values()].filter((a) => a.extra).sort((x, y) => (x.start || 0) - (y.start || 0)).slice(-6);
+      const firstRow = Math.max(...agents.map((a) => a.row)) + 1;
+      extras.forEach((a, i) => agents.push({ key: a.key, dept: d.id, deptName: d.name, name: a.name, icon: "bot", color: "#79c0ff", role: a.type || "subagent", row: firstRow + Math.floor(i / 3), kind: "extra", ...runtime(a, s, now, "off") }));
     }
-    nodes.set(key, { group, x, y, app: a });
+    depts.push({ id: d.id, name: d.name, icon: d.icon, color: d.color, live: d.live, agents, count: agents.filter((a) => a.kind !== "system").length });
   }
+
+  // Bố cục: các khung phòng ban đặt cạnh nhau, agent theo hàng trong khung.
+  const rowsOf = (d) => Math.max(0, ...d.agents.map((a) => a.row)) + 1;
+  const maxRows = Math.max(1, ...depts.map(rowsOf));
+  const boxH = HEAD + maxRows * ROWH + 6;
+  let x = MARGIN;
+  for (const d of depts) {
+    const rows = [];
+    for (const a of d.agents) (rows[a.row] = rows[a.row] || []).push(a);
+    const cols = Math.max(1, ...rows.map((r) => (r ? r.length : 0)));
+    const w = Math.max(cols * COLW + 24, 250);
+    d.box = { x, y: TOP, w, h: boxH };
+    rows.forEach((r, i) => {
+      if (!r) return;
+      const start = x + (w - r.length * COLW) / 2 + COLW / 2;
+      r.forEach((a, j) => { a.x = start + j * COLW; a.y = TOP + HEAD + i * ROWH + CARD.h / 2; });
+    });
+    x += w + GAP;
+  }
+  const world = { w: Math.max(x - GAP + MARGIN, 600), h: TOP + boxH + MARGIN };
+  const you = { x: world.w / 2, y: 58 };
+
+  const nodes = depts.flatMap((d) => d.agents);
+  const byKey = new Map(nodes.map((n) => [n.key, n]));
+  const deptOf = (key) => (key && key.startsWith("dept:") ? key.slice(5) : (byKey.get(key) || {}).dept);
+
+  const rect = (key) => {
+    if (key === "you") return { x: you.x, y: you.y, w: YOU.w, h: YOU.h };
+    if (key.startsWith("dept:")) { const d = depts.find((q) => q.id === key.slice(5)); return d && { x: d.box.x + d.box.w / 2, y: d.box.y, w: 0, h: 0, dept: d.id }; }
+    const n = byKey.get(key);
+    return n && { x: n.x, y: n.y, w: CARD.w, h: CARD.h, row: n.row, dept: n.dept };
+  };
+  const running = (key) => key === "you" ? false : key.startsWith("dept:") ? depts.find((d) => d.id === key.slice(5))?.agents.some((a) => a.state === "run") : byKey.get(key)?.state === "run";
+  const picked = ui.sel ? (ui.sel.type === "dept" ? `dept:${ui.sel.id}` : ui.sel.id) : null;
+
+  const edges = [];
+  for (const e of S.meta ? S.meta.edges : []) {
+    const A = rect(e.from), B = rect(e.to);
+    if (!A || !B) continue;
+    const vertical = e.from === "you" || e.to.startsWith("dept:") || (A.dept === B.dept && A.row !== B.row);
+    const geo = curve(A, B, vertical);
+    const on = !e.planned && running(e.to);
+    const near = picked && (e.from === picked || e.to === picked || deptOf(e.from) === ui.sel?.id && ui.sel.type === "dept" || deptOf(e.to) === ui.sel?.id && ui.sel.type === "dept");
+    const da = deptOf(e.from), db = deptOf(e.to);
+    const dim = ui.tab !== "all" && da !== ui.tab && db !== ui.tab;
+    const tone = on ? "on" : near ? "sel" : e.planned ? "plan" : "idle";
+    edges.push({ key: `${e.from}>${e.to}`, d: geo.d, mid: geo.mid, label: e.label || "", cls: `edge ${e.planned ? "plan" : ""} ${on ? "on" : ""} ${near && !on ? "sel" : ""} ${dim ? "dim" : ""}`, tone });
+  }
+
+  // Bảng, nhật ký, chi tiết.
+  const rows = nodes.filter((n) => n.kind !== "system" && (ui.tab === "all" || n.dept === ui.tab));
+  const colorOf = (key) => key === "you" ? "var(--you)" : (byKey.get(key) || {}).color || "#79c0ff";
+  // Phòng ẩn: bỏ dòng của agent trong phòng đó và lệnh gửi tới phòng đó.
+  const shown = (key) => !key || byKey.has(key) || (key.startsWith("dept:") && !ui.hidden.includes(key.slice(5)));
+  let logs = s ? s.log.filter((r) => (r.key === "you" ? shown(r.target) : shown(r.key))) : [];
+  if (ui.sel && ui.onlySel) {
+    const keys = ui.sel.type === "dept" ? new Set(nodes.filter((n) => n.dept === ui.sel.id).map((n) => n.key).concat(`dept:${ui.sel.id}`)) : new Set([ui.sel.id]);
+    logs = logs.filter((r) => keys.has(r.key) || keys.has(r.target));
+  }
+  logs = logs.slice(-120).reverse().map((r) => ({ n: r.n, clock: clock(r.t), who: r.who, text: r.text, color: colorOf(r.key) }));
+
+  let detail = null;
+  if (ui.sel && ui.sel.type === "agent") {
+    const n = byKey.get(ui.sel.id);
+    if (n) detail = { name: n.name, icon: n.icon, color: n.color, sub: `Phòng ${n.deptName} · ${n.role}`, state: n.state, badge: n.badge, doing: n.doing, task: n.task || "", metric: n.timeText || (n.kind === "system" ? "—" : "0 lượt") };
+  } else if (ui.sel && ui.sel.type === "dept") {
+    const d = depts.find((q) => q.id === ui.sel.id);
+    if (d) {
+      const ag = d.agents.filter((a) => a.kind !== "system");
+      const runningN = ag.filter((a) => a.state === "run").length, waitN = ag.filter((a) => a.state === "wait").length, doneN = ag.filter((a) => a.state === "ok" || a.state === "bad").length;
+      const state = !d.live ? "standby" : runningN ? "run" : waitN ? "wait" : doneN ? "ok" : "idle";
+      const parts = d.live ? [`${runningN} đang chạy`, `${waitN} chờ bạn`, `${doneN} đã xong`] : ["Chưa có agent thật, lệnh chỉ ghi vào hàng đợi"];
+      detail = { name: `Phòng ${d.name}`, icon: d.icon, color: d.color, sub: `${d.count} agents`, state, badge: STATE[state], doing: parts.join(" · "), task: "", metric: `${ag.reduce((t, a) => t + (a.tools || 0), 0)} lượt` };
+    }
+  }
+
+  const runningAll = nodes.filter((n) => n.state === "run").length;
+  const sessions = [...S.sessions].sort((p, q) => q[1].last - p[1].last).map(([id, x]) => ({ id, label: `${clock(x.first)} · ${cut(x.title || id.slice(0, 8), 46)}` }));
+  return {
+    depts, nodes, edges, world, you, rows, logs, detail, sessions, session: s ? S.selected : null,
+    sessionTitle: s ? s.title : "", ask: s ? s.ask : null, running: runningAll,
+    commands: s ? s.commands.slice().reverse().map((c) => ({ ...c, clock: clock(c.t) })) : [],
+    total: depts.reduce((t, d) => t + d.count, 0),
+    statusLine: s ? `${runningAll ? runningAll + " agent đang chạy" : "Không có agent nào đang chạy"} · sự kiện cuối ${clock(s.last)}` : "Chưa có sự kiện",
+  };
+}
+
+function curve(A, B, vertical) {
+  let s, e, c1, c2;
+  if (vertical) {
+    const sg = B.y >= A.y ? 1 : -1;
+    s = { x: A.x, y: A.y + sg * A.h / 2 }; e = { x: B.x, y: B.y - sg * B.h / 2 };
+    const k = Math.max(26, Math.abs(e.y - s.y) / 2);
+    c1 = { x: s.x, y: s.y + sg * k }; c2 = { x: e.x, y: e.y - sg * k };
+  } else {
+    const sg = B.x >= A.x ? 1 : -1;
+    s = { x: A.x + sg * A.w / 2, y: A.y }; e = { x: B.x - sg * B.w / 2, y: B.y };
+    const k = Math.max(26, Math.abs(e.x - s.x) / 2);
+    c1 = { x: s.x + sg * k, y: s.y }; c2 = { x: e.x - sg * k, y: e.y };
+  }
+  const mid = { x: 0.125 * s.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * e.x, y: 0.125 * s.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * e.y };
+  return { d: `M${s.x} ${s.y}C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${e.x} ${e.y}`, mid };
+}
+
+function drawEdges(v, g) {
+  const sig = JSON.stringify([v.world, v.edges]);
+  if (sig === S.edgeSig) return;
+  S.edgeSig = sig;
+  g.replaceChildren();
+  S.paths = new Map();
+  for (const e of v.edges) {
+    const p = svgEl("path", { d: e.d, class: e.cls, "marker-end": `url(#arr-${e.tone})` }, g);
+    S.paths.set(e.key, p);
+    if (e.label) svgEl("text", { x: e.mid.x, y: e.mid.y - 6, class: "edge-label" }, g, e.label);
+  }
+}
+
+// Gói tin bay dọc đường nối khi có sự kiện mới.
+function pathFor(from, to) {
+  const v = S.view, deptOf = (k) => (v.nodes.find((n) => n.key === k) || {}).dept;
+  const tries = [[from, to, false], [to, from, true]];
+  const alt = (k) => (k === "you" || k.startsWith("dept:") ? k : `dept:${deptOf(k)}`);
+  tries.push([alt(from), to, false], [to, alt(from), true], [from, alt(to), false], [alt(to), from, true]);
+  for (const [a, b, rev] of tries) { const p = S.paths.get(`${a}>${b}`); if (p) return { p, rev }; }
+  return null;
+}
+
+function point(key) {
+  const v = S.view;
+  if (key === "you") return v.you;
+  if (key.startsWith("dept:")) { const d = v.depts.find((q) => q.id === key.slice(5)); return d && { x: d.box.x + d.box.w / 2, y: d.box.y }; }
+  return v.nodes.find((n) => n.key === key);
 }
 
 function animate(now) {
-  for (const [, n] of nodes) {
-    const bob = !calm && n.app.state === "run" ? Math.sin(now / 140 + n.x) * 4 : 0;
-    n.group.setAttribute("transform", `translate(${n.x} ${n.y + bob})`);
-  }
-  $("packs").replaceChildren();
-  packets = packets.filter((p) => now - p.born < 1600);
-  for (const p of packets) {
-    const a = nodes.get(p.from), b = nodes.get(p.to);
-    if (!a || !b) continue;
-    const u = Math.min(1, (now - p.born) / 1400), k = 0.12 + 0.7 * (u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2);
-    const g = svg("g", { transform: `translate(${a.x + (b.x - a.x) * k} ${a.y + (b.y - a.y) * k})` }, $("packs"));
-    svg("rect", { x: -36, y: -13, width: 72, height: 26, rx: 6, style: `fill:var(--card);stroke:var(--${p.tone})`, "stroke-width": 1.5 }, g);
-    svg("text", { x: 0, y: 4 }, g, p.label);
+  const g = window.__packs;
+  if (g && S.view) {
+    g.replaceChildren();
+    S.packets = S.packets.filter((p) => now - p.born < 1600);
+    for (const pk of S.packets) {
+      const u = Math.min(1, (now - pk.born) / 1400), k = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      let at;
+      const hit = pathFor(pk.from, pk.to);
+      if (hit) { const L = hit.p.getTotalLength(); at = hit.p.getPointAtLength(L * (hit.rev ? 1 - k : k)); }
+      else { const a = point(pk.from), b = point(pk.to); if (!a || !b) continue; at = { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k }; }
+      const grp = svgEl("g", { transform: `translate(${at.x} ${at.y})` }, g);
+      const w = Math.max(56, pk.label.length * 6.6 + 18);
+      const color = { run: "#3fb950", wait: "#d29922", ok: "#39c5bb", bad: "#f85149" }[pk.tone] || "#58a6ff";
+      svgEl("rect", { x: -w / 2, y: -11, width: w, height: 22, rx: 11, fill: "#13171f", stroke: color, "stroke-width": 1.5 }, grp);
+      svgEl("text", { x: 0, y: 4, fill: color, "font-size": 11, "font-weight": 600, "text-anchor": "middle", "font-family": "Inter, Segoe UI, sans-serif" }, grp, pk.label);
+    }
   }
   requestAnimationFrame(animate);
 }
 
-function render() {
-  const select = $("session");
-  const order = [...sessions].sort((x, y) => y[1].last - x[1].last);
-  if (!picked && order.length) selected = order[0][0];
-  if (document.activeElement !== select) {
-    select.replaceChildren(...order.map(([id, s]) => {
-      const o = el("option", `${clock(s.first)} · ${cut(s.title || id.slice(0, 8), 50)}`);
-      o.value = id;
-      o.selected = id === selected;
-      return o;
-    }));
-  }
-  const s = sessions.get(selected);
-  if (!s) {
-    $("status").textContent = "Chưa có sự kiện nào. Mở một phiên Claude Code trong dự án này rồi giao việc, trang tự cập nhật.";
-    $("rows").replaceChildren();
-    $("timeline").replaceChildren();
-    return;
-  }
-  const running = [...s.agents.values()].filter((a) => a.state === "run").length;
-  $("status").textContent = `${running ? running + " agent đang chạy" : "Không có agent nào đang chạy"} · sự kiện cuối ${clock(s.last)}`;
+function emptyView() {
+  return { depts: [], nodes: [], edges: [], world: { w: 1200, h: 560 }, you: { x: 600, y: 58 }, rows: [], logs: [], detail: null, sessions: [], session: null, sessionTitle: "", ask: null, running: 0, commands: [], total: 0, statusLine: "Đang tải..." };
+}
 
-  $("action").hidden = !s.ask;
-  if (s.ask) {
-    $("question").textContent = s.ask.text;
-    $("buttons").hidden = s.ask.kind !== "reply";
-    if (s.ask.kind === "app") $("hint").textContent = "Bấm duyệt trong app hoặc terminal Claude. Trang này không duyệt thay được.";
-  }
+document.addEventListener("alpine:init", () => {
+  Alpine.data("app", () => ({
+    v: emptyView(), tab: "all", sel: null, side: "overview", onlySel: true, draft: "", flash: null, busy: false,
+    cam: { k: 1, x: 0, y: 0 }, auto: true, pan: null, conn: "off",
+    hidden: (() => { try { return JSON.parse(localStorage.getItem(HIDDEN_KEY)) || []; } catch { return []; } })(),
+    deptMenu: false, fsTarget: null, maxi: false,
 
-  drawScene(s);
-  $("rows").replaceChildren(...[...s.agents.values()].map((a) => {
-    const tr = el("tr");
-    const time = a.start ? span((a.end || (a.state === "idle" ? s.last : Date.now() / 1000)) - a.start) : "";
-    const state = el("td", a.verdict || STATE[a.state]);
-    state.style.color = `var(--${a.state === "idle" ? "muted" : a.state})`;
-    tr.append(el("td", a.name), state, el("td", a.doing || "—"), el("td", `${a.tools} lượt${time ? " · " + time : ""}`));
-    return tr;
+    get allDepts() { return this.v && S.meta ? S.meta.departments : []; },  // đọc this.v để cập nhật khi meta tới
+    isLastVisible(id) { return !this.hidden.includes(id) && this.allDepts.filter((d) => !this.hidden.includes(d.id)).length <= 1; },
+    toggleDept(id) {
+      if (this.hidden.includes(id)) this.hidden = this.hidden.filter((x) => x !== id);
+      else if (!this.isLastVisible(id)) this.hidden = [...this.hidden, id];
+      try { localStorage.setItem(HIDDEN_KEY, JSON.stringify(this.hidden)); } catch {}
+      if (this.hidden.includes(this.tab)) this.tab = "all";
+      if (this.sel && this.hidden.includes(this.sel.dept)) this.sel = null;
+      this.auto = true;
+      this.refresh();
+      this.$nextTick(() => this.fit());
+    },
+    toggleMaxi() {
+      this.maxi = !this.maxi;
+      this.auto = true;
+      requestAnimationFrame(() => this.fit());
+    },
+    async fullscreen(el) {
+      const fail = () => { this.flash = { bad: true, text: "Trình duyệt không cho bật toàn màn hình. Nhấn F11, hoặc dùng nút phóng sơ đồ ở góc dưới sơ đồ." }; };
+      try {
+        if (document.fullscreenElement) return void (await document.exitFullscreen());
+        await el.requestFullscreen();
+        setTimeout(() => { if (!document.fullscreenElement) fail(); }, 600);
+      } catch { fail(); }
+    },
+
+    get connText() { return { live: "SSE trực tiếp", retry: "Đang nối lại", poll: "Hỏi mỗi giây", off: "Đang kết nối" }[this.conn]; },
+    get health() {
+      if (this.conn === "retry" || this.conn === "off") return { tone: "bad", badge: "bad", text: this.conn === "off" ? "Đang kết nối" : "Mất kết nối" };
+      if (this.v.ask) return { tone: "wait", badge: "wait", text: "Chờ bạn" };
+      if (this.v.running) return { tone: "run", badge: "run", text: "Đang hoạt động" };
+      return { tone: "ok", badge: "ok", text: "Sẵn sàng" };
+    },
+    get detail() { return this.v.detail; },
+
+    start() {
+      if (!window.lucide) document.getElementById("cdn-fail").hidden = false;
+      // Giữ phần tử sẵn: $refs gọi từ nút nằm trong khung vừa bị gỡ (ẩn phòng ban) không tìm được gốc.
+      window.__packs = this.$refs.packs;
+      S.edgesG = this.$refs.edges;
+      S.viewport = this.$refs.viewport;
+      fetch("/api/departments").then((r) => r.json()).then((m) => { S.meta = S.meta || m; this.refresh(); }).catch(() => {});
+      this.connect();
+      setInterval(() => this.refresh(), 1000);
+      new ResizeObserver(() => { if (this.auto) this.fit(); }).observe(this.$refs.viewport);
+      document.addEventListener("fullscreenchange", () => {
+        const el = document.fullscreenElement;
+        this.fsTarget = el ? "page" : null;
+        this.auto = true;
+        requestAnimationFrame(() => this.fit());
+      });
+      addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || document.activeElement?.tagName === "INPUT") return;
+        if (this.maxi) this.toggleMaxi(); else this.select(null);
+      });
+      requestAnimationFrame(animate);
+    },
+
+    refresh() {
+      const sizeBefore = `${this.v.world.w}x${this.v.world.h}`;
+      this.v = buildView({ sel: this.sel, tab: this.tab, onlySel: this.onlySel, hidden: this.hidden });
+      S.view = this.v;
+      this.$nextTick(() => {
+        drawEdges(this.v, S.edgesG);
+        if (this.auto && sizeBefore !== `${this.v.world.w}x${this.v.world.h}`) this.fit();
+      });
+    },
+
+    ingest(data) {
+      if (data.reset) S.sessions.clear();
+      S.offset = data.offset;
+      (data.events || []).forEach(apply);
+      if (!S.picked || !S.sessions.has(S.selected)) {
+        const latest = [...S.sessions].sort((p, q) => q[1].last - p[1].last)[0];
+        S.selected = latest ? latest[0] : null;
+      }
+      this.refresh();
+    },
+
+    connect() {
+      clearTimeout(S.pollTimer);
+      if (S.es) S.es.close();
+      if (!window.EventSource) return this.poll();
+      const es = new EventSource(`/events?offset=${S.offset}`);
+      S.es = es;
+      es.addEventListener("meta", (e) => { S.meta = JSON.parse(e.data); this.refresh(); });
+      es.onmessage = (e) => { this.conn = "live"; S.fails = 0; this.ingest(JSON.parse(e.data)); };
+      es.onopen = () => { this.conn = "live"; S.fails = 0; };
+      es.onerror = () => {
+        this.conn = "retry";
+        if (++S.fails >= 5 && es.readyState !== EventSource.OPEN) { es.close(); this.poll(); }
+      };
+    },
+
+    async poll() {
+      try {
+        const res = await fetch(`/events?offset=${S.offset}`);
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.json();
+        if (data.offset < S.offset) data.reset = true;
+        this.conn = "poll";
+        this.ingest(data);
+      } catch { this.conn = "retry"; }
+      S.pollTimer = setTimeout(() => this.poll(), 1000);
+    },
+
+    reconnect() {
+      S.sessions.clear(); S.offset = 0; S.fails = 0; S.edgeSig = "";
+      this.conn = "off";
+      this.connect();
+    },
+
+    pickSession(id) { S.selected = id; S.picked = true; S.packets = []; this.flash = null; this.refresh(); },
+    setTab(id) { this.tab = id; this.refresh(); },
+    select(type, id, dept) {
+      this.sel = type ? { type, id, dept: dept || id } : null;
+      this.refresh();
+    },
+    isPicked(key) { return this.sel && this.sel.type === "agent" && this.sel.id === key; },
+    dimmed(dept) { return this.tab !== "all" && this.tab !== dept; },
+
+    target() {
+      const meta = S.meta ? S.meta.departments : [];
+      const dept = (id) => meta.find((d) => d.id === id);
+      if (this.sel && this.sel.type === "dept" && dept(this.sel.id)) return { dept: this.sel.id, agent: "", label: `Phòng ${dept(this.sel.id).name}` };
+      if (this.sel && this.sel.type === "agent") {
+        const d = dept(this.sel.dept);
+        const a = d && d.agents.find((x) => x.id === this.sel.id && x.kind !== "system");
+        if (a) return { dept: d.id, agent: a.id, label: `${d.name} · ${a.name}` };
+        if (d) return { dept: d.id, agent: "", label: `Phòng ${d.name}` };
+      }
+      return { dept: "dev", agent: "main", label: "Development · Viết code" };
+    },
+
+    async send(action) {
+      const prompt = this.draft.trim();
+      const actionName = (S.meta && S.meta.actions[action]) || action;
+      if ((action === "request" || action === "dispatch") && !prompt) {
+        this.flash = { bad: true, text: `Gõ nội dung vào ô bên dưới trước khi ${actionName.toLowerCase()}.` };
+        this.$refs.draft.focus();
+        return;
+      }
+      const t = this.target();
+      this.busy = true;
+      try {
+        const res = await fetch("/api/command", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ target_dept: t.dept, target_agent: t.agent, action, prompt, session: S.selected || "" }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) { this.flash = { bad: true, text: data.error || `Máy chủ từ chối lệnh (mã ${res.status}). Thử lại.` }; return; }
+        this.flash = { bad: false, text: `Đã ghi "${actionName}" cho ${t.label} vào hàng đợi. Claude chưa đọc hàng đợi này.` };
+        if (prompt) this.draft = "";
+      } catch {
+        this.flash = { bad: true, text: "Không gửi được lệnh: mất kết nối với máy chủ theo dõi. Chạy lại python scripts/theo_doi_agent.py rồi thử lại." };
+      } finally { this.busy = false; }
+    },
+
+    async copy(text) {
+      try { await navigator.clipboard.writeText(text); this.flash = { bad: false, text: `Đã chép "${cut(text, 60)}". Dán vào Claude rồi nhấn Enter.` }; }
+      catch { this.flash = { bad: true, text: `Trình duyệt không cho chép. Gõ vào Claude: ${text}` }; }
+    },
+
+    // ---- Zoom, kéo ----
+    fit() {
+      const el = S.viewport;
+      if (!el) return;
+      const W = el.clientWidth, H = el.clientHeight, w = this.v.world.w, h = this.v.world.h;
+      const k = Math.min((W - 24) / w, (H - 56) / h, 1.25);
+      this.cam = { k, x: (W - w * k) / 2, y: Math.max(8, (H - 40 - h * k) / 2) };
+    },
+    zoom(f, cx, cy) {
+      const el = S.viewport;
+      cx = cx ?? el.clientWidth / 2; cy = cy ?? el.clientHeight / 2;
+      const k = Math.min(2.5, Math.max(0.3, this.cam.k * f));
+      const r = k / this.cam.k;
+      this.cam = { k, x: cx - (cx - this.cam.x) * r, y: cy - (cy - this.cam.y) * r };
+      this.auto = false;
+    },
+    wheel(e) {
+      const box = S.viewport.getBoundingClientRect();
+      this.zoom(Math.exp(-e.deltaY * 0.0015), e.clientX - box.left, e.clientY - box.top);
+    },
+    panStart(e) {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      this.pan = { x: e.clientX, y: e.clientY, cx: this.cam.x, cy: this.cam.y };
+      e.currentTarget.setPointerCapture(e.pointerId);
+    },
+    panMove(e) {
+      if (!this.pan) return;
+      this.cam = { ...this.cam, x: this.pan.cx + e.clientX - this.pan.x, y: this.pan.cy + e.clientY - this.pan.y };
+      this.auto = false;
+    },
+    panEnd() { this.pan = null; },
   }));
-  $("timeline").replaceChildren(...s.log.slice(-60).reverse().map((row) => {
-    const li = el("li"), time = el("time", clock(row.t));
-    li.append(time, el("b", row.who), el("span", row.text));
-    return li;
-  }));
-}
-
-async function copy(reply) {
-  try {
-    await navigator.clipboard.writeText(reply);
-    $("hint").textContent = `Đã chép "${cut(reply, 60)}". Dán vào Claude rồi nhấn Enter.`;
-  } catch {
-    $("hint").textContent = `Trình duyệt không cho chép. Gõ vào Claude: ${reply}`;
-  }
-}
-
-async function poll() {
-  try {
-    const res = await fetch(`/events?offset=${offset}`);
-    if (!res.ok) throw new Error(res.status);
-    const data = await res.json();
-    if (data.offset < offset) sessions.clear();
-    offset = data.offset;
-    data.events.forEach(apply);
-    $("status").className = "";
-    render();
-  } catch {
-    $("status").className = "bad";
-    $("status").textContent = "Mất kết nối với máy chủ theo dõi. Chạy lại python scripts/theo_doi_agent.py, trang sẽ tự nối lại.";
-  }
-  setTimeout(poll, 1000);
-}
-
-for (const button of document.querySelectorAll("[data-reply]")) button.addEventListener("click", () => copy(button.dataset.reply));
-$("send").addEventListener("click", () => {
-  const text = $("other").value.trim();
-  if (text) copy(text);
-  else $("hint").textContent = "Gõ yêu cầu sửa vào ô bên trái trước.";
 });
-$("session").addEventListener("change", (e) => { selected = e.target.value; picked = true; packets = []; lastScene = ""; $("hint").textContent = ""; render(); });
-requestAnimationFrame(animate);
-poll();
+
+addEventListener("load", () => { if (!window.Alpine || !window.lucide) document.getElementById("cdn-fail").hidden = false; });
 </script>
 </body>
 </html>
