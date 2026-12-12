@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState, type FormEvent } from "react";
-import { ApiError, googleStartHref, signup } from "@/lib/api";
+import { ApiError, facebookStartHref, googleStartHref, signup } from "@/lib/api";
 import { rememberShare } from "./GoogleSignup";
 import { LEGAL_PAGES, LOGIN_HREF, PAPER_BOARD_HREF } from "@/lib/market";
 import type { LegalDocSummary } from "@/lib/types";
@@ -12,7 +12,7 @@ import { CheckEmail } from "./CheckEmail";
 
 /** Đăng ký: email, mật khẩu, đồng ý ba văn bản bản hiện hành (#40). Xong thì chờ xác minh email. `needInvite` (#98):
  *  chế độ mã mời, không nhập mã ở đây nữa: xác minh email xong, mã mời tự gửi tới email để nhập ở /kich-hoat. */
-export function SignupForm({ needInvite, docs, trial = false, share = "", google = false }: { needInvite: boolean; docs: LegalDocSummary[]; trial?: boolean; share?: string; google?: boolean }) {
+export function SignupForm({ needInvite, docs, trial = false, share = "", google = false, facebook = false }: { needInvite: boolean; docs: LegalDocSummary[]; trial?: boolean; share?: string; google?: boolean; facebook?: boolean }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -110,7 +110,7 @@ export function SignupForm({ needInvite, docs, trial = false, share = "", google
       </form>
       <AuthDivider>Hoặc đăng ký nhanh với</AuthDivider>
       {/* Google (#34) không cần mã mời: email đã được Google xác minh */}
-      <SocialButtons googleHref={google ? googleStartHref("login") : null} onGoogle={() => rememberShare(share)} />
+      <SocialButtons googleHref={google ? googleStartHref("login") : null} facebookHref={facebook ? facebookStartHref("login") : null} onGoogle={() => rememberShare(share)} />
       <p className="m-0 flex flex-wrap justify-center gap-x-4 gap-y-2 text-sm text-muted">
         <span>Đã có tài khoản? <Link href={LOGIN_HREF} className={`font-semibold ${LINK}`}>Đăng nhập</Link></span>
         {trial && <Link href={PAPER_BOARD_HREF} className={LINK}>Quay lại chơi thử</Link>}

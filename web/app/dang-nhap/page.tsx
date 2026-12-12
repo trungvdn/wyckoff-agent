@@ -5,7 +5,7 @@ import { safeNext } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Đăng nhập" };
 
-type Params = { next?: string | string[]; google?: string | string[]; buoc?: string | string[] };
+type Params = { next?: string | string[]; google?: string | string[]; facebook?: string | string[]; buoc?: string | string[] };
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
 
 /** /dang-nhap: đăng nhập bằng email (hoặc tên admin trong .env) hoặc Google (#34). Đã đăng nhập thì proxy.ts chuyển đi
@@ -20,6 +20,8 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
       trialOpen={Boolean(session?.trial_enabled)}
       google={Boolean(session?.google)}
       googleError={one(params.google)}
+      facebook={Boolean(session?.facebook)}
+      facebookError={one(params.facebook)}
       codeStep={one(params.buoc) === "ma"}
     />
   );

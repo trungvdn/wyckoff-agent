@@ -48,6 +48,8 @@ export interface SessionInfo {
   trial_claimed?: boolean | null;
   /** Máy chủ bật đăng nhập bằng Google (#34): hiện nút Google */
   google?: boolean;
+  /** Máy chủ bật đăng nhập bằng Facebook: hiện nút Facebook */
+  facebook?: boolean;
   /** Tài khoản đã có mật khẩu; false: chỉ đăng nhập bằng Google, Xác nhận lại dùng Google */
   has_password?: boolean;
 }
@@ -59,6 +61,12 @@ export interface ActivationInfo {
   hours: number;
   /** Tài khoản tạo thẳng từ Google (#98) chưa đồng ý điều khoản: đồng ý ở trang Kích hoạt */
   consent: boolean;
+}
+
+/** GET /api/auth/facebook/pending: email Facebook gợi ý (có thể trống, chưa xác minh) ở /dang-ky/facebook */
+export interface FacebookPending {
+  email: string;
+  trial: boolean;
 }
 
 /** GET /api/auth/google/pending (#34): email Google đang chờ tạo tài khoản ở /dang-ky/google */
@@ -123,6 +131,8 @@ export interface AccountInfo {
   has_password: boolean;
   /** Đăng nhập bằng Google (#34); null khi chưa bật đăng nhập */
   google: { available: boolean; linked: { email: string; linked_at: string; last_used: string | null } | null } | null;
+  /** Đăng nhập bằng Facebook; `linked.email` có thể trống (Facebook không trả email) */
+  facebook: { available: boolean; linked: { email: string; linked_at: string; last_used: string | null } | null } | null;
   /** Phiên còn hiệu lực của tài khoản; null khi chưa bật đăng nhập */
   sessions: { count: number; current_expires: string | null } | null;
   /** Số mã ở Nắm giữ và Theo dõi */

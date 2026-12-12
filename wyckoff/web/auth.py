@@ -202,6 +202,10 @@ class ActivationError(ValueError):
         self.code = code
 
 
+def _label(provider: str) -> str:
+    return {"google": "Google", "facebook": "Facebook"}.get(provider, provider)
+
+
 def unusable_password() -> str:
     """Chuỗi không phải băm scrypt: không mật khẩu nào khớp. Dùng cho tài khoản chỉ đăng nhập bằng Google; ngẫu nhiên
     để phiên cũ (gắn với chuỗi băm, `_cred`) hết hiệu lực khi đổi."""
@@ -531,7 +535,10 @@ class Auth:
             elif account.activated_at or account.role == "admin":
                 status = "active"
             else:
-                status = AWAITING_INVITE if account.verified_at else "pending"
+                # Tài khoản tạo từ Facebook chờ mã mời chưa có `verified_at` nhưng có danh tính: vẫn về chờ mã
+                proven = account.verified_at or c.execute("SELECT 1 FROM account_identities WHERE account_id = ?",
+                                                          (account.id,)).fetchone()
+                status = AWAITING_INVITE if proven else "pending"
             c.execute("UPDATE accounts SET status = ? WHERE id = ?", (status, account.id))
             if locked:
                 c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
@@ -666,6 +673,13 @@ class Auth:
         độ mã mời (`awaiting`) mà chưa dùng mã nào thì thành `awaiting_invite`, chờ nhập mã (#98). Đã dùng mã lúc đăng ký
         (trước #98) thì tính là đã kích hoạt."""
         now = _iso(self._now())
+        if account.status in (AWAITING_INVITE, "locked") and account.verified_at is None:
+            # Tài khoản tạo từ Facebook mà email chưa được chứng minh: người vừa chứng minh email có thể không phải người
+            # đã tạo, nên gỡ mọi liên kết, phiên và cookie kích hoạt đang có
+            c.execute("DELETE FROM account_identities WHERE account_id = ?", (account.id,))
+            c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
+            c.execute("DELETE FROM auth_tokens WHERE account_id = ? AND kind = 'activate' AND used_at IS NULL",
+                      (account.id,))
         if account.status != "pending":
             c.execute("UPDATE accounts SET verified_at = COALESCE(verified_at, ?) WHERE id = ?", (now, account.id))
             return
@@ -705,11 +719,15 @@ class Auth:
                 raise ActivationError("state", "Tài khoản không ở bước nhập mã mời. Đăng nhập lại.")
             if not code.strip() or not self._usable_invite(c, code, fresh.email):
                 raise ActivationError("invalid", "Mã mời không đúng, đã hết hạn hoặc đã được dùng.")
+            if fresh.verified_at is None:   # email chưa được chứng minh (Facebook): chỉ nhận mã đã gửi tới đúng email đó
+                bound = c.execute("SELECT email FROM invites WHERE code = ?", (normalize_invite(code),)).fetchone()
+                if bound is None or bound[0] != fresh.email:
+                    raise ActivationError("invalid", "Hãy nhập đúng mã mời vừa gửi tới email này.")
             if cap and self._activated(c) >= cap:
                 raise ActivationError("full", "Số lượng đăng ký đã đạt giới hạn.")
             now = _iso(self._now())
-            c.execute("UPDATE accounts SET status = 'active', activated_at = ?, invite_code = ? WHERE id = ?",
-                      (now, normalize_invite(code), fresh.id))
+            c.execute("UPDATE accounts SET status = 'active', activated_at = ?, invite_code = ?, "
+                      "verified_at = COALESCE(verified_at, ?) WHERE id = ?", (now, normalize_invite(code), now, fresh.id))
             c.execute("UPDATE invites SET used = used + 1 WHERE code = ?", (normalize_invite(code),))
             done = self._account(c, "id", fresh.id)
             if done is not None:
@@ -871,7 +889,63 @@ class Auth:
                 return None
             c.execute("UPDATE auth_tokens SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
             self._after_verify(c, account, awaiting)
+            self._bind_verified_identity(c, account, token)
             return self._account(c, "id", account.id)
+
+    def _bind_verified_identity(self, c: Conn, account: Account, token: str) -> None:
+        """Link xác minh do `start_identity_signup` gửi: email đã được chứng minh nên gắn danh tính Facebook đi kèm. Chỉ
+        đúng token đó mới gắn; link xác minh phát từ đăng ký bằng mật khẩu không bao giờ gắn danh tính nào."""
+        row = c.execute("SELECT provider, subject, email, expires, used_at FROM oauth_pending WHERE token_hash = ?",
+                        (self._digest(token),)).fetchone()
+        if row is None or row[4] is not None or row[3] <= self._now():
+            return
+        c.execute("UPDATE oauth_pending SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
+        provider, subject, email = row[0], row[1], row[2]
+        if (account.role == "admin" or c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
+                                                (provider, subject)).fetchone()
+                or c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",
+                             (account.id, provider)).fetchone()):
+            return
+        self._insert_identity(c, account.id, provider, subject, email)
+
+    def start_identity_signup(self, token: str, email: str) -> tuple[Account, bool, str | None]:
+        """Đăng ký bằng danh tính chưa có email xác minh (Facebook): `token` là lần đăng ký chờ (`create_pending`), `email`
+        người dùng nhập. Email chưa có tài khoản thì tạo tài khoản chờ xác minh (chưa mật khẩu, chưa gắn danh tính) và trả
+        token xác minh; danh tính chỉ được gắn khi chủ email bấm đúng link đó (`verify_email`). Email đã có tài khoản thì
+        không tạo, không gắn gì: trả (tài khoản, True, None) để route báo như đăng ký thường. IdentityError `expired` khi
+        phiên chờ hết hạn, `email` khi email sai, `exists` khi danh tính vừa có tài khoản."""
+        if not self.enabled:
+            raise IdentityError("expired", "Máy chủ chưa bật đăng nhập.")
+        email = normalize_email(email)
+        if not valid_email(email):
+            raise IdentityError("email", "Email không hợp lệ.")
+        with self._conn(write=True) as c:
+            c.lock("accounts")
+            pending = self._pending(c, token)
+            if pending is None:
+                raise IdentityError("expired", "Phiên đăng ký đã hết hạn. Bấm đăng nhập bằng Facebook lại.")
+            provider, subject, _ = pending
+            c.execute("UPDATE oauth_pending SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
+            existing = self._account(c, "email", email) or self._account(c, "login", email)
+            if existing is not None:
+                return existing, True, None
+            if c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
+                         (provider, subject)).fetchone():
+                raise IdentityError("exists", "Tài khoản này đã có người dùng. Bấm đăng nhập bằng Facebook lại để vào.")
+            try:
+                aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, created) "
+                               "VALUES (?, ?, ?, 'user', 'pending', ?)",
+                               (email, email, unusable_password(), _iso(self._now())))
+            except IntegrityError:
+                raise IdentityError("exists", "Email này đã có tài khoản.") from None
+            account = self._account(c, "id", aid)
+        assert account is not None
+        verify = self.issue_token(account, "verify")
+        now = self._now()
+        with self._conn(write=True) as c:
+            c.execute("INSERT INTO oauth_pending (token_hash, provider, subject, email, expires, created) "
+                      "VALUES (?, ?, ?, ?, ?, ?)", (self._digest(verify), provider, subject, email, now + VERIFY_TTL, now))
+        return account, False, verify
 
     def reset_password(self, token: str, password: str, *, awaiting: bool = False) -> Account | None:
         """Đặt mật khẩu mới, đăng xuất mọi phiên cũ. Mở link trong email cũng chứng minh sở hữu email nên kích hoạt luôn."""
@@ -903,7 +977,8 @@ class Auth:
         c.execute("INSERT INTO account_identities (account_id, provider, subject, email, linked_at, last_used) "
                   "VALUES (?, ?, ?, ?, ?, ?)", (account_id, provider, subject, email, now, now))
 
-    def login_identity(self, provider: str, subject: str, email: str, *, awaiting: bool = False) -> Account | None:
+    def login_identity(self, provider: str, subject: str, email: str, *, awaiting: bool = False,
+                       link_by_email: bool = True) -> Account | None:
         """Tài khoản cho danh tính Google đã xác minh email. Tìm theo `subject` trước, rồi theo email: email trùng tài
         khoản có sẵn thì tự gắn. Tài khoản đó chưa xác minh email thì kích hoạt và **xóa mật khẩu cũ** (người khác có thể
         đã đăng ký trước bằng email này, chờ chủ email xác minh hộ); chủ tài khoản đặt mật khẩu mới qua Quên mật khẩu.
@@ -923,6 +998,8 @@ class Auth:
                               (_iso(self._now()), provider, subject))
                     return account
                 c.execute("DELETE FROM account_identities WHERE provider = ? AND subject = ?", (provider, subject))
+            if not link_by_email:   # Facebook: email chưa xác minh nên không đủ để gắn vào tài khoản có sẵn
+                return None
             account = self._account(c, "email", email) or self._account(c, "login", email)
             if account is None:
                 return None
@@ -931,12 +1008,14 @@ class Auth:
             other = c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",
                               (account.id, provider)).fetchone()
             if other is not None:
-                raise IdentityError("other", "Tài khoản có email này đã liên kết một tài khoản Google khác.")
+                raise IdentityError("other", f"Tài khoản có email này đã liên kết một tài khoản {_label(provider)} khác.")
             if account.status == "pending":
                 c.execute("UPDATE accounts SET password_hash = ? WHERE id = ?", (unusable_password(), account.id))
                 self._after_verify(c, account, awaiting)
                 c.execute("DELETE FROM sessions WHERE account_id = ?", (account.id,))
                 c.execute("DELETE FROM auth_tokens WHERE account_id = ? AND used_at IS NULL", (account.id,))
+            elif account.verified_at is None:   # tạo từ Facebook, chưa chứng minh email: Google vừa chứng minh
+                self._after_verify(c, account, awaiting)
             self._insert_identity(c, account.id, provider, subject, email)
             return self._account(c, "id", account.id)
 
@@ -949,12 +1028,13 @@ class Auth:
             row = c.execute("SELECT account_id FROM account_identities WHERE provider = ? AND subject = ?",
                             (provider, subject)).fetchone()
             if row is not None and int(row[0]) != account.id:
-                raise IdentityError("taken", "Tài khoản Google này đã liên kết với một tài khoản Paper2Pro khác.")
+                raise IdentityError("taken", f"Tài khoản {_label(provider)} này đã liên kết với một tài khoản Paper2Pro khác.")
             if row is not None:
                 return
             if c.execute("SELECT 1 FROM account_identities WHERE account_id = ? AND provider = ?",
                          (account.id, provider)).fetchone():
-                raise IdentityError("other", "Tài khoản đã liên kết một tài khoản Google khác. Hủy liên kết cũ trước.")
+                raise IdentityError("other", f"Tài khoản đã liên kết một tài khoản {_label(provider)} khác. "
+                                             "Hủy liên kết cũ trước.")
             self._insert_identity(c, account.id, provider, subject, normalize_email(email))
 
     def owns_identity(self, account: Account, provider: str, subject: str) -> bool:
@@ -970,9 +1050,15 @@ class Auth:
             if fresh is None:
                 return False
             if not has_password(fresh):
-                raise IdentityError("password_required", "Đặt mật khẩu trước khi hủy liên kết Google.")
+                raise IdentityError("password_required", f"Đặt mật khẩu trước khi hủy liên kết {_label(provider)}.")
             return c.execute("DELETE FROM account_identities WHERE account_id = ? AND provider = ?",
                              (account.id, provider)).rowcount > 0
+
+    def delete_identity(self, provider: str, subject: str) -> bool:
+        """Gỡ danh tính theo yêu cầu của nhà cung cấp (lệnh xóa dữ liệu của Facebook). Không xóa tài khoản."""
+        with self._conn(write=True) as c:
+            return c.execute("DELETE FROM account_identities WHERE provider = ? AND subject = ?",
+                             (provider, subject)).rowcount > 0
 
     def create_pending(self, provider: str, subject: str, email: str) -> str:
         """Danh tính Google chưa có tài khoản: giữ PENDING_TTL giây chờ đồng ý điều khoản. Trả token (chỉ lưu băm)."""
@@ -1014,16 +1100,18 @@ class Auth:
             c.execute("UPDATE oauth_pending SET used_at = ? WHERE token_hash = ?", (self._now(), self._digest(token)))
             return self._create_identity(c, provider, subject, email, awaiting)
 
-    def create_identity_account(self, provider: str, subject: str, email: str) -> Account:
+    def create_identity_account(self, provider: str, subject: str, email: str, *, verified: bool = True) -> Account:
         """#98, chế độ mã mời: tạo ngay tài khoản chờ nhập mã từ danh tính Google đã xác minh email, không qua trang
-        /dang-ky/google; đồng ý điều khoản ở bước nhập mã. IdentityError `exists` khi email/danh tính vừa có tài khoản."""
+        /dang-ky/google; đồng ý điều khoản ở bước nhập mã. `verified=False` (Facebook): email chưa được chứng minh cho tới khi
+        nhập mã mời gửi tới đúng email đó. IdentityError `exists` khi email/danh tính vừa có tài khoản."""
         if not self.enabled:
             raise IdentityError("expired", "Máy chủ chưa bật đăng nhập.")
         with self._conn(write=True) as c:
             c.lock("accounts")
-            return self._create_identity(c, provider, subject, normalize_email(email), True)
+            return self._create_identity(c, provider, subject, normalize_email(email), True, verified)
 
-    def _create_identity(self, c: Conn, provider: str, subject: str, email: str, awaiting: bool) -> Account:
+    def _create_identity(self, c: Conn, provider: str, subject: str, email: str, awaiting: bool,
+                         verified: bool = True) -> Account:
         taken = c.execute("SELECT 1 FROM account_identities WHERE provider = ? AND subject = ?",
                           (provider, subject)).fetchone()
         if taken or self._account(c, "email", email) or self._account(c, "login", email):
@@ -1032,7 +1120,8 @@ class Auth:
         try:
             aid = c.insert("INSERT INTO accounts (login, email, password_hash, role, status, verified_at, created) "
                            "VALUES (?, ?, ?, 'user', ?, ?, ?)",
-                           (email, email, unusable_password(), AWAITING_INVITE if awaiting else "active", now, now))
+                           (email, email, unusable_password(), AWAITING_INVITE if awaiting else "active",
+                            now if verified else None, now))
         except IntegrityError:
             raise IdentityError("exists", "Email này đã có tài khoản. Bấm Đăng nhập bằng Google lại để vào.") from None
         self._insert_identity(c, aid, provider, subject, email)

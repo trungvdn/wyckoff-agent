@@ -7,16 +7,17 @@ import { ACCOUNT_SECURITY_HREF } from "@/lib/market";
 
 export const metadata: Metadata = { title: "Tài khoản" };
 
-type Params = { "hai-lop"?: string | string[]; google?: string | string[] };
+type Params = { "hai-lop"?: string | string[]; google?: string | string[]; facebook?: string | string[] };
 
 /** /tai-khoan (#50): Hồ sơ & Tổng quan (tên hiển thị, ảnh đại diện, thông tin tài khoản, hạn mức).
- *  `?hai-lop=1` (cần bật xác thực hai lớp, #78) và `?google=` (FastAPI trả kết quả liên kết Google, #34) chuyển sang
+ *  `?hai-lop=1` (cần bật xác thực hai lớp, #78), `?google=` và `?facebook=` (FastAPI trả kết quả liên kết) chuyển sang
  *  trang Bảo mật, nơi có các mục đó. */
 export default async function AccountPage({ searchParams }: { searchParams: Promise<Params> }) {
   const params = await searchParams;
   const forward = new URLSearchParams();
   if (params["hai-lop"] === "1") forward.set("hai-lop", "1");
   if (typeof params.google === "string") forward.set("google", params.google);
+  if (typeof params.facebook === "string") forward.set("facebook", params.facebook);
   if (forward.size) redirect(`${ACCOUNT_SECURITY_HREF}?${forward.toString()}`);
 
   const result = await Promise.all([getAccount(), getSubscription(), getAskQuota()]).catch((err: unknown) => {

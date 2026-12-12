@@ -24,36 +24,45 @@ export function AuthDivider({ children }: { children: ReactNode }) {
   );
 }
 
-/** Thông báo cho mã lỗi `?google=` mà FastAPI gắn khi chuyển về sau đăng nhập bằng Google (#34). */
-const GOOGLE_MESSAGES: Record<string, string> = {
-  huy: "Bạn đã hủy đăng nhập bằng Google.",
-  "het-han": "Phiên đăng nhập bằng Google đã hết hạn. Bấm nút Google để thử lại.",
-  loi: "Không đăng nhập được bằng Google. Thử lại sau.",
-  "khong-ket-noi": "Không kết nối được Google. Thử lại sau.",
-  "chua-xac-minh": "Email của tài khoản Google này chưa được Google xác minh.",
-  admin: "Tài khoản admin chỉ đăng nhập bằng mật khẩu.",
-  khoa: "Tài khoản đang bị khóa. Liên hệ admin.",
-  dong: "Đăng ký đang tạm đóng nên chưa tạo được tài khoản mới bằng Google.",
-  other: "Tài khoản có email này đã liên kết một tài khoản Google khác.",
-  taken: "Tài khoản Google này đã liên kết với một tài khoản Paper2Pro khác.",
-  "can-ma": "Tài khoản đã bật xác thực hai lớp: xác nhận lại bằng mã trong ứng dụng xác thực.",
-  "khac-tai-khoan": "Tài khoản Google vừa chọn không phải tài khoản đã liên kết.",
-};
+/** Thông báo cho mã lỗi `?google=` / `?facebook=` mà FastAPI gắn khi chuyển về sau đăng nhập ngoài (#34). */
+function oauthMessages(name: string): Record<string, string> {
+  return {
+    huy: `Bạn đã hủy đăng nhập bằng ${name}.`,
+    "het-han": `Phiên đăng nhập bằng ${name} đã hết hạn. Bấm nút ${name} để thử lại.`,
+    loi: `Không đăng nhập được bằng ${name}. Thử lại sau.`,
+    "khong-ket-noi": `Không kết nối được ${name}. Thử lại sau.`,
+    "chua-xac-minh": `Email của tài khoản ${name} này chưa được ${name} xác minh.`,
+    admin: "Tài khoản admin chỉ đăng nhập bằng mật khẩu.",
+    khoa: "Tài khoản đang bị khóa. Liên hệ admin.",
+    dong: `Đăng ký đang tạm đóng nên chưa tạo được tài khoản mới bằng ${name}.`,
+    other: `Tài khoản có email này đã liên kết một tài khoản ${name} khác.`,
+    taken: `Tài khoản ${name} này đã liên kết với một tài khoản Paper2Pro khác.`,
+    "can-ma": "Tài khoản đã bật xác thực hai lớp: xác nhận lại bằng mã trong ứng dụng xác thực.",
+    "khac-tai-khoan": `Tài khoản ${name} vừa chọn không phải tài khoản đã liên kết.`,
+  };
+}
+const GOOGLE_MESSAGES = oauthMessages("Google");
+const FACEBOOK_MESSAGES = oauthMessages("Facebook");
 
 export function googleMessage(code: string | null | undefined): string | null {
   return code ? (GOOGLE_MESSAGES[code] ?? null) : null;
 }
 
-/** Đăng nhập nhanh: Google (#34) là link điều hướng cả trang khi máy chủ đã bật (`googleHref`), không thì tắt và ghi
- *  "Sắp có"; Facebook chưa có nên luôn tắt. Hai nút giữ cùng kích thước để bố cục không đổi. */
-export function SocialButtons({ googleHref, onGoogle }: { googleHref?: string | null; onGoogle?: () => void }) {
+export function facebookMessage(code: string | null | undefined): string | null {
+  return code ? (FACEBOOK_MESSAGES[code] ?? null) : null;
+}
+
+/** Đăng nhập nhanh: Google (#34) là link điều hướng cả trang khi máy chủ đã bật (`googleHref`), chưa bật thì tắt và ghi
+ *  "Sắp có". Facebook đang tạm tắt: chỉ hiện nút khi máy chủ đã đặt khóa (`facebookHref`), không thì không nhắc tới. */
+export function SocialButtons({ googleHref, facebookHref, onGoogle }: { googleHref?: string | null; facebookHref?: string | null; onGoogle?: () => void }) {
   const shape = "flex h-11 items-center justify-center gap-2 rounded-md border border-line-strong bg-transparent text-sm font-medium";
   const off = `${shape} cursor-not-allowed text-fg-2 opacity-70`;
+  const on = `${shape} text-fg no-underline transition-colors hover:border-brand hover:bg-brand/10`;
   return (
     <div className="flex flex-col gap-1.5">
-      <div className="grid grid-cols-2 gap-3">
+      <div className={`grid gap-3 ${facebookHref ? "grid-cols-2" : "grid-cols-1"}`}>
         {googleHref ? (
-          <a href={googleHref} onClick={onGoogle} className={`${shape} text-fg no-underline transition-colors hover:border-brand hover:bg-brand/10`}>
+          <a href={googleHref} onClick={onGoogle} className={on}>
             <GoogleMark />Google
           </a>
         ) : (
@@ -61,12 +70,15 @@ export function SocialButtons({ googleHref, onGoogle }: { googleHref?: string | 
             <GoogleMark />Google
           </button>
         )}
-        <button type="button" disabled aria-describedby="social-soon" className={off}>
-          <FacebookMark />Facebook
-        </button>
+        {facebookHref && (
+          <a href={facebookHref} onClick={onGoogle} className={on}>
+            <FacebookMark />Facebook
+          </a>
+        )}
       </div>
-      <span id="social-soon" className="text-center text-xs text-faint">
-        {googleHref ? "Đăng nhập bằng Facebook sắp có." : "Đăng nhập bằng Google, Facebook sắp có."}
+      {/* Giữ chỗ dòng ghi chú để bố cục không đổi khi Google đã bật */}
+      <span id="social-soon" className={`text-center text-xs text-faint ${googleHref ? "invisible" : ""}`}>
+        Đăng nhập bằng Google sắp có.
       </span>
     </div>
   );

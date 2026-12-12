@@ -102,8 +102,13 @@ def activation_code(public_url: str, code: str, hours: int, guest: str | None = 
                      after=[note, *after], footnote=foot))
 
 
-def verify_email(public_url: str, url: str) -> Email:
-    intro = f"Cảm ơn bạn đã đăng ký {BRAND}. Bấm nút dưới đây trong 24 giờ để xác minh địa chỉ email."
+def verify_email(public_url: str, url: str, via: str | None = None) -> Email:
+    """`via`: tên dịch vụ đăng nhập ngoài (Facebook) đã dùng để đăng ký, nói rõ trong thư vì tài khoản đó sẽ được gắn vào."""
+    if via:
+        intro = (f"Có người vừa đăng ký {BRAND} bằng tài khoản {via} và nhập địa chỉ email này. Bấm nút dưới đây trong 24 giờ "
+                 f"để xác nhận email là của bạn; tài khoản {via} đó sẽ được liên kết để đăng nhập.")
+    else:
+        intro = f"Cảm ơn bạn đã đăng ký {BRAND}. Bấm nút dưới đây trong 24 giờ để xác minh địa chỉ email."
     foot = "Nếu bạn không đăng ký, hãy bỏ qua email này."
     return Email(
         subject=f"Xác minh email cho {BRAND}",

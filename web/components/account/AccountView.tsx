@@ -9,12 +9,12 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { MfaPanel } from "@/components/account/MfaPanel";
 import { ProfileEditor } from "@/components/account/ProfileEditor";
 import { ACTION_BUTTON, SettingRow } from "@/components/account/SettingRow";
-import { googleMessage } from "@/components/auth/AuthShell";
+import { facebookMessage, googleMessage } from "@/components/auth/AuthShell";
 import { LogoutButton } from "@/components/auth/LogoutButton";
 import { FEATURE_LABEL } from "@/components/billing/BillingView";
 import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
-import { ApiError, changePassword, forgotPassword, googleStartHref, logoutOtherSessions, unlinkGoogle } from "@/lib/api";
+import { ApiError, changePassword, forgotPassword, facebookStartHref, googleStartHref, logoutOtherSessions, unlinkFacebook, unlinkGoogle } from "@/lib/api";
 import { fmtDate, fmtInt } from "@/lib/format";
 import { ACCOUNT_SECURITY_HREF, BILLING_HREF, LEGAL_PAGES, PORTFOLIO_HREF, WATCHLIST_HREF } from "@/lib/market";
 import type { AccountInfo, AskQuota, ConsentStatus, MfaStatus, PlanFeature, ProfileResponse, SubscriptionWithAccess } from "@/lib/types";
@@ -72,7 +72,7 @@ function InfoCard({ account, profile }: { account: AccountInfo; profile: Profile
       </Card>
     );
   }
-  const methods = [account.has_password && "Email và mật khẩu", account.google?.linked && "Google"].filter(Boolean).join(", ");
+  const methods = [account.has_password && "Email và mật khẩu", account.google?.linked && "Google", account.facebook?.linked && "Facebook"].filter(Boolean).join(", ");
   return (
     <Card labelledBy="tk-thong-tin" className="gap-4">
       <h2 id="tk-thong-tin" className="m-0 text-base font-semibold">Thông tin tài khoản</h2>
@@ -202,22 +202,24 @@ function PasswordForm({ onDone, onCancel }: { onDone: () => void; onCancel: () =
 
 /** Đăng nhập bằng Google (#34): liên kết (điều hướng qua Google rồi về trang Bảo mật với `?google=`), hủy liên kết khi đã
  *  có mật khẩu. Kết quả trả về hiện ở dòng thông báo dưới mục. */
-function GoogleRow({ account, result }: { account: AccountInfo; result: string | null }) {
+function IdentityRow({ provider, account, result }: { provider: "google" | "facebook"; account: AccountInfo; result: string | null }) {
+  const name = provider === "google" ? "Google" : "Facebook";
+  const message = provider === "google" ? googleMessage : facebookMessage;
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(result && result !== "da-lien-ket" && result !== "da-xac-nhan" ? googleMessage(result) : null);
-  const [notice, setNotice] = useState<string | null>(result === "da-lien-ket" ? "Đã liên kết Google." : null);
-  const g = account.google;
+  const [error, setError] = useState<string | null>(result && result !== "da-lien-ket" && result !== "da-xac-nhan" ? message(result) : null);
+  const [notice, setNotice] = useState<string | null>(result === "da-lien-ket" ? `Đã liên kết ${name}.` : null);
+  const g = provider === "google" ? account.google : account.facebook;
   if (!g || (!g.available && !g.linked)) return null;
 
   async function unlink() {
     setBusy(true);
     setError(null);
     try {
-      await unlinkGoogle();
+      await (provider === "google" ? unlinkGoogle() : unlinkFacebook());
       setConfirming(false);
-      setNotice("Đã hủy liên kết Google.");
+      setNotice(`Đã hủy liên kết ${name}.`);
       router.refresh();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không hủy được liên kết. Thử lại sau.");
@@ -228,19 +230,19 @@ function GoogleRow({ account, result }: { account: AccountInfo; result: string |
 
   return (
     <SettingRow
-      title="Google"
+      title={name}
       note={g.linked
-        ? <>Đã liên kết <b className="font-semibold text-fg-2">{g.linked.email}</b> ngày <span className="font-mono tabular-nums">{fmtDate(g.linked.linked_at)}</span></>
+        ? <>Đã liên kết {g.linked.email && <b className="font-semibold text-fg-2">{g.linked.email} </b>}ngày <span className="font-mono tabular-nums">{fmtDate(g.linked.linked_at)}</span></>
         : "Chưa liên kết. Liên kết để đăng nhập bằng một lần bấm."}
       actions={<>
         {!g.linked && g.available && (
-          <a href={googleStartHref("link", ACCOUNT_SECURITY_HREF)} className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-line-strong px-[18px] text-sm font-semibold text-fg no-underline transition-colors hover:border-muted">
-            Liên kết Google
+          <a href={(provider === "google" ? googleStartHref : facebookStartHref)("link", ACCOUNT_SECURITY_HREF)} className="inline-flex h-11 w-full items-center justify-center rounded-lg border border-line-strong px-[18px] text-sm font-semibold text-fg no-underline transition-colors hover:border-muted">
+            Liên kết {name}
           </a>
         )}
         {g.linked && (confirming ? (
           <>
-            <span className="text-center text-xs text-muted">Hủy liên kết Google?</span>
+            <span className="text-center text-xs text-muted">Hủy liên kết {name}?</span>
             <Button variant="ghost" disabled={busy} onClick={() => void unlink()} className={ACTION_BUTTON}>Hủy liên kết</Button>
             <Button variant="ghost" disabled={busy} onClick={() => setConfirming(false)} className={ACTION_BUTTON}>Giữ lại</Button>
           </>
@@ -283,7 +285,7 @@ function SetPasswordButton({ email }: { email: string }) {
   );
 }
 
-function SecurityCard({ account, mfa, mfaPrompt, googleResult }: { account: AccountInfo; mfa: MfaStatus; mfaPrompt: boolean; googleResult: string | null }) {
+function SecurityCard({ account, mfa, mfaPrompt, googleResult, facebookResult }: { account: AccountInfo; mfa: MfaStatus; mfaPrompt: boolean; googleResult: string | null; facebookResult: string | null }) {
   const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -323,7 +325,7 @@ function SecurityCard({ account, mfa, mfaPrompt, googleResult }: { account: Acco
         divided={mfa.available}
         title="Mật khẩu"
         note={!account.has_password
-          ? "Chưa có mật khẩu: tài khoản đăng nhập bằng Google. Đặt mật khẩu qua link gửi tới email."
+          ? "Chưa có mật khẩu: tài khoản đăng nhập bằng Google hoặc Facebook. Đặt mật khẩu qua link gửi tới email."
           : account.can_change_password
             ? "Cần mật khẩu hiện tại. Đổi xong thì các thiết bị khác bị đăng xuất."
             : "Mật khẩu admin đặt bằng scripts/set_password.py trên máy chủ."}
@@ -345,7 +347,8 @@ function SecurityCard({ account, mfa, mfaPrompt, googleResult }: { account: Acco
           />
         )}
       </SettingRow>
-      <GoogleRow account={account} result={googleResult} />
+      <IdentityRow provider="google" account={account} result={googleResult} />
+      <IdentityRow provider="facebook" account={account} result={facebookResult} />
       <SettingRow
         title="Phiên đăng nhập"
         note={<>
@@ -412,17 +415,18 @@ export function AccountView({ account, sub, quota, profile }: {
 }
 
 /** /tai-khoan/bao-mat: Bảo mật & Phiên đăng nhập, Điều khoản và dữ liệu. */
-export function SecurityView({ account, consent, mfa, mfaPrompt, googleResult = null }: {
+export function SecurityView({ account, consent, mfa, mfaPrompt, googleResult = null, facebookResult = null }: {
   account: AccountInfo;
   consent: ConsentStatus;
   mfa: MfaStatus;
   mfaPrompt: boolean;
   /** `?google=` khi FastAPI chuyển về sau liên kết Google (#34) */
   googleResult?: string | null;
+  facebookResult?: string | null;
 }) {
   return (
     <main className="flex flex-col gap-4 sm:gap-5">
-      <SecurityCard account={account} mfa={mfa} mfaPrompt={mfaPrompt} googleResult={googleResult} />
+      <SecurityCard account={account} mfa={mfa} mfaPrompt={mfaPrompt} googleResult={googleResult} facebookResult={facebookResult} />
       <LegalCard consent={consent} />
     </main>
   );

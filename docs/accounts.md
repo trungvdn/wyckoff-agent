@@ -296,6 +296,34 @@ Roadmap #34 (phần 2). Mã nguồn `wyckoff/google_oauth.py` (OpenID Connect, A
 
 Mã lỗi `?google=`: `huy`, `het-han`, `loi`, `khong-ket-noi`, `chua-xac-minh`, `khoa`, `dong`, `can-ma`, `khac-tai-khoan`; thành công ở trang tài khoản: `da-lien-ket`, `da-xac-nhan`. Giới hạn 30 lượt mỗi 5 phút theo IP. Không ghi `code`, `id_token`, secret hay `state` ra log.
 
+## Đăng nhập bằng Facebook
+
+**Đang tạm tắt (12/12/2026):** Meta đòi xác minh doanh nghiệp mới cho Publish app. Code và test còn nguyên; không đặt `WYCKOFF_FACEBOOK_APP_ID` và `WYCKOFF_FACEBOOK_APP_SECRET` thì giao diện không hiện gì về Facebook và các route trả 404. Muốn bật lại chỉ cần đặt hai biến này.
+
+Mã nguồn `wyckoff/facebook_oauth.py` (OAuth 2.0 Authorization Code có PKCE trên Graph API, bản `GRAPH_VERSION`), route trong `wyckoff/web/app.py`, dùng chung bảng `account_identities` và `oauth_pending` với Google.
+
+**Bật:** trên Meta for Developers tạo app loại Consumer, thêm sản phẩm Facebook Login, đặt địa chỉ callback `<WYCKOFF_PUBLIC_URL>/api/auth/facebook/callback` (Valid OAuth Redirect URIs), điền URL chính sách quyền riêng tư (`/quyen-rieng-tu`) và URL gọi lại xóa dữ liệu `<WYCKOFF_PUBLIC_URL>/api/auth/facebook/deletion`, rồi chuyển app sang chế độ Live. Đặt `WYCKOFF_FACEBOOK_APP_ID` (`.env`) và `WYCKOFF_FACEBOOK_APP_SECRET` (`.env`, trên VM là khóa `wyckoff-facebook-app-secret` trong Key Vault, [deploy.md](deploy.md#khóa-trong-key-vault)). Thiếu một trong hai thì ẩn nút Facebook, route trả 404. Chỉ xin `public_profile` và `email` (quyền `email` không cần App Review), chỉ đọc mã người dùng và email, không lưu token của Facebook. Kiểm tra `GRAPH_VERSION` mỗi năm: Meta ngừng bản cũ sau khoảng 2 năm.
+
+| Route | Việc |
+|---|---|
+| `GET /api/auth/facebook/start?intent=login\|link&next=` | Điều hướng sang Facebook. `state`, mã PKCE nằm trong cookie `wyckoff_facebook` (10 phút, chỉ gửi kèm `/api/auth/facebook`). Không có `reauth` |
+| `GET /api/auth/facebook/callback` | Kiểm `state`, đổi mã lấy token, đọc `id` và `email`; xong trả 302, lỗi kèm `?facebook=<mã>` |
+| `GET /api/auth/facebook/pending`, `POST /api/auth/facebook/signup` | Bước đăng ký của người dùng mới (`/dang-ky/facebook`): nhập email, đồng ý điều khoản, gửi link xác nhận |
+| `POST /api/auth/facebook/deletion` | Lệnh xóa dữ liệu do Facebook gọi (`signed_request` ký HMAC-SHA256 bằng App Secret): gỡ liên kết Facebook của người đó, không xóa tài khoản |
+| `POST /api/account/facebook/unlink` `{confirm: true}` | Hủy liên kết; chỉ khi tài khoản đã có mật khẩu |
+
+**Khác Google, vì Facebook không cho biết email đã xác minh hay chưa:**
+
+- Định danh là `id` Facebook (`account_identities.provider = 'facebook'`), không phải email. `id` đã liên kết thì vào luôn; đã bật hai lớp (#78) thì vẫn qua bước nhập mã.
+- **Không tự gắn theo email.** Ai có tài khoản Facebook với email của người khác cũng không vào được tài khoản đó.
+- Chưa liên kết, chế độ `invite`, Facebook có trả email và email chưa có tài khoản: tạo ngay tài khoản chờ mã mời, gửi mã tới email đó và chuyển sang `/kich-hoat`, không có link xác nhận riêng. Tài khoản này chưa có `verified_at`; chỉ mã mời **gắn đúng email đó** kích hoạt được (mã tạo tay không gắn email bị từ chối), và lúc đó email mới tính là đã xác minh. Chủ email chứng minh mình trước (đặt lại mật khẩu, đăng nhập Google) thì mọi liên kết Facebook, phiên và cookie kích hoạt của người tạo bị gỡ (`Auth._after_verify`).
+- Còn lại (Facebook không trả email, email đã có tài khoản, hoặc chế độ `open`) sang `/dang-ky/facebook`: người dùng nhập email, đồng ý điều khoản, rồi nhận link xác nhận (hiệu lực 24 giờ). Phản hồi của bước này giống nhau dù email đã có tài khoản hay chưa; email đã có tài khoản thì gửi thư "đã có tài khoản" như đăng ký thường. Tài khoản chờ xác minh chưa có mật khẩu và chưa gắn Facebook.
+- Ở đường link xác nhận, Facebook chỉ được gắn khi chủ email bấm **đúng link do bước này gửi** (`oauth_pending` giữ băm của token xác minh, `Auth._bind_verified_identity`). Link xác minh phát từ đăng ký bằng mật khẩu, gửi lại, hay Google không bao giờ mang danh tính Facebook. Sau đó theo chế độ `WYCKOFF_SIGNUP` như đăng ký bằng email.
+- Người đã có tài khoản muốn dùng Facebook: đăng nhập, rồi **Liên kết Facebook** ở trang Tài khoản (`intent=link`).
+- Admin trong `.env` không liên kết Facebook. Tài khoản chỉ có Facebook đặt mật khẩu qua Quên mật khẩu trước khi hủy liên kết. Hộp Xác nhận lại (`reauth`) chỉ thay được bằng Google; tài khoản chỉ có Facebook đặt mật khẩu trước khi dùng các thao tác cần xác nhận lại.
+
+Mã lỗi `?facebook=`: `huy`, `het-han`, `loi`, `khong-ket-noi`, `khoa`, `dong`, `admin`, `other`, `taken`; thành công ở trang tài khoản: `da-lien-ket`. Giới hạn 30 lượt mỗi 5 phút theo IP. Không ghi `code`, access token, App Secret hay `state` ra log.
+
 ## Còn lại
 
 - Khóa, mở khóa tài khoản bằng tay ở trang quản trị ([admin.md](admin.md)); phân quyền theo gói ở [subscription.md](subscription.md#phân-quyền).

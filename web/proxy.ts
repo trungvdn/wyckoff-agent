@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCOUNT_HREF, ACCOUNT_SECURITY_HREF, ACTIVATE_HREF, CONSENT_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, INTRO_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, QUESTS_PREVIEW_HREF, TREE_PREVIEW_HREF, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
+import { ACCOUNT_HREF, ACCOUNT_SECURITY_HREF, ACTIVATE_HREF, CONSENT_HREF, FACEBOOK_SIGNUP_HREF, FORGOT_HREF, GOOGLE_SIGNUP_HREF, INTRO_HREF, LOGIN_HREF, MFA_HREF, PAPER_BOARD_HREF, RESET_HREF, SESSION_COOKIE, SIGNUP_HREF, SLIDE_FRAME_HREF, TODAY_HREF, TRIAL_COOKIE, QUESTS_PREVIEW_HREF, TREE_PREVIEW_HREF, TRIAL_START_HREF, VERIFY_HREF, isLegalPath, isPaperPage, isSharePage, isSoonPage, isTrialPage, safeNext } from "@/lib/market";
 
 const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -41,7 +41,7 @@ export async function proxy(request: NextRequest) {
   }
   // Đăng nhập, đăng ký, quên mật khẩu: chỉ cho người chưa đăng nhập; đã đăng nhập thì chuyển tới trang đích
   // Kích hoạt bằng mã mời (#98): chưa có phiên đăng nhập (cookie riêng chỉ gửi kèm /api/auth/activate*)
-  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === GOOGLE_SIGNUP_HREF || pathname === FORGOT_HREF
+  const onLogin = pathname === LOGIN_HREF || pathname === SIGNUP_HREF || pathname === GOOGLE_SIGNUP_HREF || pathname === FACEBOOK_SIGNUP_HREF || pathname === FORGOT_HREF
     || pathname === ACTIVATE_HREF;
   const onConsent = pathname === CONSENT_HREF;
   const onStart = pathname === TRIAL_START_HREF;
