@@ -7,7 +7,7 @@
 // tới Kháng cự). Mã đang xem có viền trái xanh ngọc; mã "Cấu trúc vô hiệu" mờ đi và xếp cuối. Bấm dòng thì mở trang của
 // mã đó cùng khung. Chỉ đọc view model do server tính, không tự phân tích.
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { ApiError, getVn30, getWatchlist } from "@/lib/api";
@@ -132,6 +132,21 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
   const [vn30Error, setVn30Error] = useState<string | null>(null);
   const [vn30Seq, setVn30Seq] = useState(0);
   const [filter, setFilter] = useState<Filter>("all");
+  // Hàng lọc cuộn ngang: còn pill bị che bên phải thì hiện dải mờ ở mép phải làm gợi ý cuộn
+  const pillsRef = useRef<HTMLDivElement>(null);
+  const [moreRight, setMoreRight] = useState(false);
+  const checkPills = useCallback(() => {
+    const el = pillsRef.current;
+    if (el) setMoreRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+  }, []);
+  useEffect(() => {
+    const el = pillsRef.current;
+    if (!el) return;
+    checkPills();
+    const ro = new ResizeObserver(checkPills);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [checkPills]);
 
   useEffect(() => {
     let alive = true;
@@ -164,6 +179,8 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
     .sort((a, b) => Number(isInvalid(a)) - Number(isInvalid(b)));
   const counts = Object.fromEntries(FILTERS.map((f) => [f.id, items.filter((r) => matches(r, f.id)).length])) as Record<Filter, number>;
   const noScanYet = isVn30 && vn30 !== null && vn30.as_of === null;
+  // Số đếm trong pill đổi độ rộng nội dung (ResizeObserver chỉ thấy khung đổi): đo lại khi dữ liệu về
+  useEffect(checkPills, [shown, checkPills]);
 
   return (
     <section aria-labelledby="ws-watch-h" className="flex flex-col overflow-hidden rounded-[10px] border border-line bg-surface min-[1360px]:h-[calc(var(--chart-h,620px)_+_var(--chart-chrome,126px))]">
@@ -180,7 +197,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
               aria-pressed={source === s.id}
               onClick={() => setSource(s.id)}
               className={cx(
-                "h-7 cursor-pointer rounded-[5px] px-2.5 text-[11px] font-semibold transition-colors wide:h-6",
+                "h-10 cursor-pointer rounded-[5px] px-3 text-[12px] font-semibold transition-colors wide:h-6 wide:px-2.5 wide:text-[11px]",
                 source === s.id ? "bg-raised text-fg shadow-sm" : "text-muted hover:text-fg",
               )}
             >
@@ -189,7 +206,14 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
           ))}
         </div>
       </div>
-      <div role="group" aria-label="Lọc theo pha" className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto px-3.5 pb-2.5">
+      <div className="relative">
+      <div
+        ref={pillsRef}
+        onScroll={checkPills}
+        role="group"
+        aria-label="Lọc theo pha"
+        className="no-scrollbar flex flex-nowrap gap-1.5 overflow-x-auto px-3.5 pb-2.5"
+      >
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -198,7 +222,7 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
             aria-pressed={filter === f.id}
             onClick={() => setFilter(f.id)}
             className={cx(
-              "h-8 flex-none cursor-pointer whitespace-nowrap rounded-full border px-2.5 text-[11px] font-semibold transition-colors wide:h-7",
+              "h-10 flex-none cursor-pointer whitespace-nowrap rounded-full border px-3 text-[12px] font-semibold transition-colors wide:h-7 wide:px-2.5 wide:text-[11px]",
               filter === f.id ? "border-pos/50 bg-pos-soft text-pos" : "border-line text-muted hover:border-line-strong hover:text-fg",
             )}
           >
@@ -208,6 +232,14 @@ export function WorkspaceWatchlist({ symbol, tf }: { symbol: string; tf: Timefra
             </span>
           </button>
         ))}
+      </div>
+        <span
+          aria-hidden
+          className={cx(
+            "pointer-events-none absolute top-0 right-0 bottom-2.5 w-8 bg-gradient-to-l from-surface to-transparent transition-opacity",
+            moreRight ? "opacity-100" : "opacity-0",
+          )}
+        />
       </div>
       <div className="flex min-h-0 flex-1 flex-col border-t border-line">
         {shownError ? (
