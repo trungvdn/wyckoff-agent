@@ -33,7 +33,7 @@ export function Sidebar() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   // Mục Quản trị: admin, hoặc máy chủ chưa bật đăng nhập (chỉ chạy trên máy này); API vẫn tự kiểm quyền
   const [isAdmin, setIsAdmin] = useState(false);
-  // Chơi thử không cần đăng ký (#88): chỉ có Thị trường, Đầu tư giả lập và nút Đăng ký. null: chưa biết
+  // Chơi thử không cần đăng ký (#88): chỉ có Đầu tư giả lập và nút Đăng ký. null: chưa biết
   const [trial, setTrial] = useState<boolean | null>(null);
   // Phân tích cổ phiếu, Lọc cổ phiếu, Danh mục chưa mở cho tài khoản này: mục xám "Sắp ra mắt", ẩn Tìm nhanh
   const [soonPages, setSoonPages] = useState(false);

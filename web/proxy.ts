@@ -10,7 +10,7 @@ const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
  *
  * Người chưa đăng nhập mở trang chủ thì tới trang giới thiệu /gioi-thieu (công khai, ai cũng xem được).
  * Chơi thử (#88): người chưa đăng nhập mở Đầu tư giả lập thì tới /bat-dau (khi máy chủ bật chơi thử);
- * người đang chơi thử chỉ mở Đầu tư giả lập, Thị trường và các trang tài khoản, trang khác chuyển tới Đăng ký.
+ * người đang chơi thử chỉ mở Đầu tư giả lập và các trang tài khoản, trang khác chuyển tới Đăng ký.
  */
 export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;

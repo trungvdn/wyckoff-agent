@@ -1,4 +1,4 @@
-"""Chơi thử không cần đăng ký (#88): phiên chơi thử chỉ có tên, chỉ dùng được Đầu tư giả lập và Thị trường, hết hạn cuối
+"""Chơi thử không cần đăng ký (#88): phiên chơi thử chỉ có tên, chỉ dùng được Đầu tư giả lập, hết hạn cuối
 ngày; đăng ký từ phiên chơi thử không cần mã mời và nhận dữ liệu khi xác minh; đăng nhập thì nhận nếu chưa có lệnh."""
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def test_may_chu_chua_bat_choi_thu(tmp_path, db_url):
     assert c.get("/api/auth/session").json()["trial_enabled"] is False
 
 
-def test_choi_thu_chi_dung_dau_tu_gia_lap_va_thi_truong(tmp_path, db_url):
+def test_choi_thu_chi_dung_dau_tu_gia_lap(tmp_path, db_url):
     c, _ = site(tmp_path, db_url)
     assert c.get("/api/paper").status_code == 401
     assert start(c, "   ").status_code == 422
@@ -96,12 +96,12 @@ def test_choi_thu_chi_dung_dau_tu_gia_lap_va_thi_truong(tmp_path, db_url):
     assert s["trial_capital"] == 100_000_000
     assert c.get("/api/paper").json()["capital"] == 100_000_000      # không cần đồng ý văn bản
     demo_order(c)
-    for path in ("/api/portfolio", "/api/watchlist", "/api/analyze/DEMO", "/api/account", "/api/admin"):
+    for path in ("/api/portfolio", "/api/watchlist", "/api/analyze/DEMO", "/api/account", "/api/admin",
+                 "/api/market", "/api/macro?region=vn", "/api/macro/series/cpi"):
         r = c.get(path)
         assert r.status_code == 401 and r.json()["code"] == "trial_limited", path
     assert c.put("/api/macro/layout", json={"region": "vn", "cards": None}).status_code == 401
-    assert c.get("/api/macro?region=vn").status_code != 401
-    assert c.get("/api/market").status_code != 401
+    assert c.get("/api/market/indices-intraday").status_code != 401   # thẻ chỉ số ở Bảng giá
     c.post("/api/auth/logout")
     assert c.get("/api/paper").status_code == 401                       # đăng xuất là bỏ phiên chơi thử
 

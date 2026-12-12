@@ -206,12 +206,11 @@ def with_param(path: str, key: str, value: str) -> str:
     return f"{path}{'&' if '?' in path else '?'}{key}={value}"
 MFA_SETUP_REQUIRED = "mfa_setup_required"
 # Dùng được khi bắt buộc hai lớp mà tài khoản chưa bật: xem tài khoản, cài hai lớp, xác nhận lại, cài đặt giao diện
-# Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập và trang Thị trường
+# Chơi thử không cần đăng ký (#88, docs/trial.md): phiên chơi thử chỉ dùng được Đầu tư giả lập
 TRIAL_START_PATH = "/api/trial/start"
 TRIAL_PREFIXES = ("/api/paper", "/api/notifications")   # chuông thông báo: lệnh giả lập của phiên chơi thử
-TRIAL_READ = frozenset({"/api/market", "/api/market/indices-intraday", "/api/market/indices-daily", "/api/macro",
-                        "/api/symbols"})
-TRIAL_READ_PREFIXES = ("/api/macro/series/",)
+# Hai route chỉ số là thẻ chỉ số ở Bảng giá; trang Thị trường (/api/market, /api/macro*) cần tài khoản
+TRIAL_READ = frozenset({"/api/market/indices-intraday", "/api/market/indices-daily", "/api/symbols"})
 STOCK_SUMMARY_RE = re.compile(r"^/api/stocks/[A-Za-z0-9]{1,10}/summary$")   # tab Thông tin của Đầu tư giả lập
 TRIAL_LIMITED = "trial_limited"
 TRIAL_WRITE = frozenset({"/api/feedback"})   # nút Hỗ trợ và góp ý: người chơi thử cũng gửi được
@@ -230,8 +229,7 @@ def trial_allows(method: str, path: str, realtime: bool = False) -> bool:
         return True
     if method == "GET" and realtime and (path == TRIAL_DEPTH_STATUS or TRIAL_DEPTH_RE.match(path)):
         return True
-    return method == "GET" and (path in TRIAL_READ or path.startswith(TRIAL_READ_PREFIXES)
-                                or bool(STOCK_SUMMARY_RE.match(path)))
+    return method == "GET" and (path in TRIAL_READ or bool(STOCK_SUMMARY_RE.match(path)))
 
 
 MFA_FREE_PATHS = CONSENT_FREE_PATHS | {"/api/account", "/api/account/settings", "/api/account/mfa",
