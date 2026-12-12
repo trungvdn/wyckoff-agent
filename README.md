@@ -1,17 +1,30 @@
-# Mamola – dữ liệu, bộ phát hiện sự kiện, pha (GĐ1) + LLM diễn giải (GĐ2)
+# Paper2Pro
 
-Công cụ hỗ trợ phân tích, **không phải lời khuyên đầu tư**. Có event study (backtest đo lường), chưa mô phỏng chiến lược.
+Paper2Pro hỗ trợ nhà đầu tư cổ phiếu Việt Nam đi từ học nền tảng, luyện bằng vốn ảo đến tự theo dõi và đầu tư thật. Sản phẩm giúp người dùng hiểu và tự quyết định, **không phải lời khuyên đầu tư**.
+
+| Nhóm | Nội dung | Tài liệu |
+|---|---|---|
+| Tổng quan | Trang Hôm nay; Thị trường: VN-Index và chỉ số, vĩ mô Việt Nam và thế giới | [macro](docs/macro.md) |
+| Phân tích | Phương pháp Wyckoff, phân tích cơ bản từ báo cáo tài chính, lọc cổ phiếu, hỏi Agent | [financials](docs/financials.md), [screener](docs/screener.md) |
+| Đầu tư giả lập | Bảng giá, đặt lệnh, sổ lệnh, tài sản bằng vốn ảo; chơi thử không cần đăng ký | [paper-trading](docs/paper-trading.md), [trial](docs/trial.md) |
+| Danh mục | Nắm giữ, theo dõi, quy tắc chốt lãi / chốt lỗ, cảnh báo, kết nối DNSE | [forward-test](docs/forward-test.md), [watchlist](docs/watchlist.md), [alerts](docs/alerts.md), [broker-dnse](docs/broker-dnse.md) |
+| Kiến thức | Khóa học có quiz, bài tập, video; Hành trình đầu tư; chứng nhận năng lực | [course](docs/course.md), [journey](docs/journey.md), [certificates](docs/certificates.md) |
+| Thử thách | Sảnh Gieo Hạt, giải đấu đầu tư giả lập, giải nhóm | [games](docs/games.md), [contests](docs/contests.md), [private-league](docs/private-league.md) |
+
+Số liệu do code Python tính, LLM chỉ diễn giải. Backend là FastAPI và Postgres, giao diện là Next.js (`web/`). Đặc tả giao diện và API: [handoff-dashboard](docs/handoff-dashboard.md); lộ trình: [roadmap](docs/roadmap.md); triển khai: [deploy](docs/deploy.md).
+
+Phần còn lại của file này mô tả engine Wyckoff, công cụ gốc của dự án (tên repo, package `wyckoff/` và biến `WYCKOFF_*` giữ theo tên cũ). Engine có event study (backtest đo lường), chưa mô phỏng chiến lược.
 
 ## Cài đặt & chạy
 
 ```bash
 pip install -r requirements.txt
 python run.py --demo                     # dữ liệu tổng hợp, không cần mạng
-python run.py HPG --start 2020-01-01     # dữ liệu thật qua vnstock (cache ở cache/HPG_1D.csv)
+python run.py HPG --start 2020-01-01     # dữ liệu thật từ DNSE, cần khóa WYCKOFF_DNSE_MD_* (cache ở cache/HPG_1D.csv)
 python run.py HPG --refresh --swings     # tải lại toàn bộ, vẽ thêm swing
 python run.py HPG --config config/default.yaml
 pytest -q
-python scripts/check_vnstock.py HPG --start 2020-01-01   # chẩn đoán vnstock khi thiếu lịch sử
+python scripts/check_dnse_data.py HPG FPT VNINDEX        # kiểm tra nguồn DNSE: khóa, độ phủ, độ khớp với cache/
 python run.py HPG --start 2020-01-01 --explain           # GĐ2: Claude diễn giải -> output/HPG_report.html
 python run.py HPG --start 2020-01-01 --explain --no-llm  # báo cáo theo mẫu, không gọi API
 python run.py HPG --start 2020-01-01 --explain --no-market  # không dùng bối cảnh VN-Index
@@ -203,13 +216,13 @@ Dashboard vẽ theo trạng thái cuối (`result.revision`); backtest và đi�
 Dashboard và `run.py` mặc định dùng `config/v3.yaml` (biên range theo close); `Config()`, `config/default.yaml` và `backtest.py` giữ high_low để tái lập kết quả cũ.
 
 ## Dữ liệu
-- `vnstock` 6.x: dữ liệu qua Open API của công ty chứng khoán, nguồn chính DNSE, dự phòng SSI (`data.source`, `data.fallback_sources`); giá nghìn đồng (hồ sơ `compat="v6"`). Bản 6 bỏ `Quote`, `Listing` và nguồn VCI, KBS.
-- **Khóa:** mỗi nguồn cần khóa riêng của người dùng, đặt bằng `vnstock-oapi keys set dnse` (hoặc `ssi`). Nguồn thiếu khóa thì bị bỏ qua; mọi nguồn đều thiếu thì lỗi kèm hướng dẫn đặt khóa.
+- **Nguồn chính:** giá ngày lấy thẳng từ DNSE Open API (`wyckoff/data/dnse_ohlc.py`, `data.provider: dnse` trong `config/v3.yaml`), giá đã điều chỉnh, nghìn đồng. Cần `WYCKOFF_DNSE_MD_API_KEY` và `WYCKOFF_DNSE_MD_API_SECRET` trong `.env`. Server chỉ đọc CSV trong `cache/`. Chi tiết: [data-source](docs/data-source.md#nguồn-dnse-trực-tiếp).
+- **Dự phòng:** `vnstock` 6.x, dùng khi DNSE lỗi và là nguồn của `Config()` / `backtest.py` (`data.source`, `data.fallback_sources`: DNSE rồi SSI). Mỗi nguồn cần khóa riêng, đặt bằng `vnstock-oapi keys set <nguồn>`.
 - **Lưu ý cài đặt:** từ 24/09/2026 PyPI để `vnstock` ở trạng thái `quarantined` nên `pip install -r requirements.txt` trên máy mới có thể lỗi. Server không cần gói này (`docs/deploy.md`).
-- Chuỗi dự phòng, dừng ở cách đầu tiên phủ đủ từ `start` (dung sai 15 ngày):
+- Với `vnstock`, chuỗi dự phòng dừng ở cách đầu tiên phủ đủ từ `start` (dung sai 15 ngày):
   `Market(nguồn).equity(mã).ohlcv(start, end)` → cùng lời gọi chia đoạn 365 ngày, lặp lại với nguồn dự phòng.
   Không cách nào phủ đủ → dùng kết quả phủ xa nhất và cảnh báo **THIẾU LỊCH SỬ**.
-- Chẩn đoán: `python scripts/check_vnstock.py HPG --compare-cache` in trạng thái khóa, độ phủ của từng cách gọi và độ khớp với `cache/`.
+- Chẩn đoán: `python scripts/check_dnse_data.py HPG` (nguồn chính), `python scripts/check_vnstock.py HPG --compare-cache` (dự phòng): khóa, độ phủ và độ khớp với `cache/`.
 - **Khởi động**: `run.py` tải thêm ~120 phiên trước `--start`, phân tích trên toàn bộ rồi chỉ báo cáo/vẽ từ `--start` (`AnalysisResult.since`).
 - **Cờ trần / sàn** (`wyckoff/indicators/limits.py`, cột của `result.df`, `details["limit"]` của event): `limit_up` / `limit_down` khi
   |ΔClose| ≥ `price_limit` − `limit_tolerance` (HOSE 6,5%); `ceiling_locked` = `limit_up` và high − close ≤ 1 tick; `floor_locked` = `limit_down`
@@ -245,8 +258,8 @@ Cài đặt (PowerShell): `pip install anthropic` rồi `$env:ANTHROPIC_API_KEY=
 
 ## Bối cảnh thị trường (GĐ2a)
 
-Chỉ số so sánh tự chọn theo sàn (`market.benchmarks`: HOSE → VNINDEX, HNX → HNXINDEX, UPCoM → UPCOMINDEX), tải bằng
-`Market(nguồn).index(symbol).ohlcv()` (`market.index_source`, mặc định DNSE), dự phòng theo `data.fallback_sources`; cache `cache/VNINDEX_1D.csv`, khởi động
+Chỉ số so sánh tự chọn theo sàn (`market.benchmarks`: HOSE → VNINDEX, HNX → HNXINDEX, UPCoM → UPCOMINDEX), tải cùng nguồn giá
+(DNSE trực tiếp; dự phòng `vnstock` theo `market.index_source` và `data.fallback_sources`); cache `cache/VNINDEX_1D.csv`, khởi động
 ≥ 200 phiên cho SMA200, không kiểm tra biên độ ±7%. Mọi đại lượng tại t chỉ dùng dữ liệu ≤ t; chỉ số căn theo ngày cổ phiếu (ffill ≤ 3 phiên).
 
 | Đại lượng | Định nghĩa |
@@ -298,45 +311,55 @@ Prompt v3 thêm trường `market_assessment`. Lớp kiểm tra đọc số theo
 
 ## Web dashboard
 
+Cần Python, Node >= 20.9 và Postgres (mọi dữ liệu người dùng nằm ở đây). Trên máy phát triển, chạy Postgres bằng Docker rồi
+đặt `WYCKOFF_DATABASE_URL` trong `.env` theo [database](docs/database.md#postgres-trên-máy-phát-triển). Các biến khác xem `.env.example`.
+
 ```bash
 pip install -r requirements.txt
 python serve.py                    # API: http://127.0.0.1:8000/api/docs ; mã DEMO dùng dữ liệu tổng hợp
 python serve.py --no-llm           # agent trả lời theo mẫu, không gọi API
 
 cd web && npm install && npm run dev   # giao diện Next.js: http://localhost:3000 (cần serve.py đang chạy)
-npm run build && npm start             # bản production (Node >= 20.9)
+npm run build && npm start             # bản production
 ```
 
-**Giao diện Next.js** (`web/`, Next 16 App Router, React 19, Tailwind CSS 4, TypeScript):
+**Giao diện Next.js** (`web/`, Next 16 App Router, React 19, Tailwind CSS 4, TypeScript), các đường dẫn chính:
 
 | Đường dẫn | Nội dung |
 |---|---|
-| `/` , `/co-phieu` | Chuyển tới mã mặc định (`NEXT_PUBLIC_DEFAULT_SYMBOL`, mặc định HPG) |
-| `/thi-truong` | Trang thị trường: xu hướng VN-Index, điều kiện đảo chiều, lợi suất, mức giảm so với đỉnh, biểu đồ có khối lượng |
-| `/danh-muc` | Danh mục nắm giữ: lãi/lỗ, giai đoạn, pha, khoảng cách tới các mức giá, quy tắc bán của từng mã; cảnh báo sau phiên qua Telegram ([hướng dẫn](docs/alerts.md)). Lưu cục bộ tại `data/portfolio.db` (`WYCKOFF_PORTFOLIO_DB`) |
-| `/co-phieu/[symbol]` | Dashboard khung ngày; `?tf=1W` khung tuần. Mã viết thường hoặc `?tf=1D` / tf sai được chuyển về URL chuẩn |
-| mã sai định dạng | Trang 404 (`app/not-found.tsx`); mã không có dữ liệu / API lỗi: thông báo tại chỗ + Thử lại |
+| `/` | Trang Hôm nay; khách chưa đăng nhập tới `/gioi-thieu` khi máy chủ bật đăng nhập |
+| `/thi-truong`, `/thi-truong/vi-mo`, `/thi-truong/the-gioi` | VN-Index và chỉ số, vĩ mô Việt Nam, vĩ mô thế giới |
+| `/co-phieu/<mã>`, `/co-phieu/<mã>/co-ban` | Phương pháp Wyckoff (`?tf=1W` khung tuần) và phân tích cơ bản |
+| `/loc-co-phieu` | Lọc cổ phiếu |
+| `/dau-tu-gia-lap/*`, `/bat-dau` | Đầu tư giả lập; chơi thử không cần đăng ký |
+| `/danh-muc/*` | Nắm giữ, theo dõi, bộ quy tắc, sổ lệnh DNSE |
+| `/khoa-hoc`, `/hanh-trinh` | Khóa học, Hành trình đầu tư, chứng nhận |
+| `/tro-choi/*`, `/giai-dau/*` | Sảnh Gieo Hạt, giải đấu, giải nhóm |
+| `/tai-khoan/*`, `/thong-bao`, `/quan-tri` | Tài khoản, thông báo, quản trị (chỉ admin) |
 
-Trang phân tích chạy trên server (gọi `WYCKOFF_API_URL`); `loading.tsx` hiện skeleton khi đổi mã / khung. Diễn giải agent,
-hỏi đáp và Phân tích lại chạy ở client qua `/api/*` (Next rewrite sang FastAPI, không cần CORS). Font IBM Plex tự host bằng
-`next/font`. Thành phần: `components/layout` (Sidebar, Header, Footer, trạng thái), `components/ui` (Card, Button, Skeleton),
-`components/dashboard` (PriceChart, StagePhaseCard, EventsCard, ScenarioCard, AskAgent...), `components/market` (MarketView, MarketChart), `components/portfolio` (PortfolioView, HoldingDialog, RulesPanel, RuleDialog).
-Biểu đồ dùng TradingView Lightweight Charts: con lăn / pinch để zoom, kéo để xem ngày cũ, nút 3T–Tất cả, phím mũi tên và +/−; API trả toàn bộ lịch sử đã phân tích (`bars`) kèm khung nhìn mặc định (`view_from`) và các đoạn pha (`phase_segments`), vẽ thành dải nền theo pha như báo cáo HTML. Kiểm tra: `npm run lint`, `npm run typecheck`, `npm run build`.
+Trang phân tích chạy trên server (gọi `WYCKOFF_API_URL`); phần tương tác gọi `/api/*` từ trình duyệt (Next rewrite sang FastAPI,
+không cần CORS). Thành phần nằm theo tính năng trong `web/components/`. Biểu đồ phân tích dùng TradingView Lightweight Charts: con
+lăn / pinch để zoom, kéo để xem ngày cũ, menu khoảng thời gian 3T–Tất cả, phím mũi tên và +/−; API trả toàn bộ lịch sử đã phân tích (`bars`) kèm
+khung nhìn mặc định (`view_from`) và các đoạn pha (`phase_segments`). Kiểm tra: `npm run lint`, `npm run typecheck`, `npm run build`.
 
-Một màn hình cho một mã: biểu đồ nến + vùng giao dịch + nhãn sự kiện, pha hiện tại và các yếu tố tin cậy, bằng chứng
-từng sự kiện, kịch bản xác nhận / vô hiệu, mục tiêu Nhân–Quả, hỏi agent. Khung **Ngày** là khung gốc; **Tuần** gộp từ
-nến ngày (chỉ tham khảo); 15 phút / Giờ chưa hỗ trợ.
+Trang phân tích một mã có biểu đồ nến + vùng giao dịch + nhãn sự kiện, pha hiện tại và các yếu tố tin cậy, bằng chứng từng sự
+kiện, kịch bản xác nhận / vô hiệu, mục tiêu Nhân–Quả, hỏi agent. Khung **Ngày** là khung gốc; **Tuần** gộp từ nến ngày (chỉ tham
+khảo); 15 phút / Giờ chưa hỗ trợ.
 
-- API (`/api/docs`): `GET /api/market`, `GET|POST /api/portfolio`, `PUT|DELETE /api/portfolio/{mã}`, `POST /api/rules`, `PUT|DELETE /api/rules/{id}`, `GET /api/rules/preview`, `GET /api/quote/{mã}`, `GET /api/analysis/{mã}?tf=1D|1W`, `GET /api/explanation/{mã}`, `POST /api/ask`. Phân tích được cache
-  5 phút trong bộ nhớ (`WYCKOFF_TTL_S`); "Phân tích lại" bỏ cache và cập nhật dữ liệu tăng dần.
+- API: danh sách route ở `/api/docs`, đặc tả ở [handoff-dashboard](docs/handoff-dashboard.md). Phân tích được cache 5 phút trong
+  bộ nhớ (`WYCKOFF_TTL_S`); "Phân tích lại" bỏ cache và cập nhật dữ liệu tăng dần.
 - **Hỏi agent** (`wyckoff/agent/ask.py`): cùng nguyên tắc diễn giải – chỉ dùng số trong payload (số người dùng tự gõ trong
   câu hỏi được phép nhắc lại), không tên trường kỹ thuật, `event_ids` phải tồn tại; sai -> thử lại 1 lần -> trả lời theo mẫu.
 - **Mục tiêu P&F** (`wyckoff/pnf.py`, khóa `pnf` trong YAML): P&F theo close, ô = 0,5 ATR lúc range xác nhận (làm tròn lên
   theo tick), đảo chiều 3 ô; đếm số cột từ đầu range đến LPS (chưa có LPS: đến trước SOS; chưa có SOS: đến cuối range; range chưa kết thúc: đến phiên cuối, **tạm tính**).
   Thận trọng = đáy thấp nhất cấu trúc + cột × ô × 3; tích cực = đường đếm (đáy LPS, chưa có thì support) + cột × ô × 3. Chỉ tính ở pha C, D, E.
-- Đặc tả giao diện cho dev: `docs/handoff-dashboard.md`. Biến môi trường: `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`, `WYCKOFF_OUT_DIR`,
-  `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_DEFAULT_SYMBOL`.
-- Đăng nhập một tài khoản: đặt bằng `python scripts/set_password.py --write` (`docs/deploy.md`, mục Đăng nhập). Chưa đặt thì không hỏi đăng nhập và chỉ nghe được `127.0.0.1`. Chưa có giới hạn tần suất chung: cần bổ sung trước khi mở ra Internet.
+- Đặc tả giao diện cho dev: `docs/handoff-dashboard.md`. Biến môi trường thường dùng: `WYCKOFF_CONFIG`, `WYCKOFF_CACHE_DIR`,
+  `WYCKOFF_OUT_DIR`, `WYCKOFF_MODEL`, `WYCKOFF_NO_LLM`, `WYCKOFF_NO_MARKET`, `WYCKOFF_DEFAULT_SYMBOL`.
+- **Đăng nhập** ([accounts](docs/accounts.md)): admin đặt trong `.env` bằng `python scripts/set_password.py --write`; người dùng tự
+  đăng ký bằng email hoặc Google (mặc định cần mã mời). Để trống tài khoản admin thì không hỏi đăng nhập và chỉ nghe được `127.0.0.1`.
+
+## Giả thuyết đã kiểm định
+
 - **Giả thuyết H4** (`docs/h4-preregistration.md`, 308 mã): H4a SC hai phiên (`config/h4a.yaml`) và H4b range neo theo SC–AR (`config/h4b.yaml`) – **không chấp nhận**, mặc định tắt. H4b trung tính với thang tin cậy (chênh lệch cao − thấp +1,56 so với +1,55; P = 0,53). Chạy lại: `scripts/parallel_study.py`, `scripts/h4_eval.py`.
 - **Giả thuyết H5** (`docs/h5-preregistration.md`, 311 mã): H5a SOS cần follow-through (`config/h5a.yaml`) và H5b chỉ phiên khóa trần cần follow-through (`config/h5b.yaml`) – **không chấp nhận**, mặc định `same_bar`. H5a: cao − thấp +1,53 so với +1,46 nhưng 2023–nay mức cao 60 phiên −2,03 so với −1,51, P = 0,61. Tham khảo: H5a loại 19% SOS, SOS còn lại 20 phiên +0,59 so với +0,17. Chạy lại: `scripts/parallel_study.py`, `scripts/h5_eval.py`.
 - **Giả thuyết H6** (`docs/h6-preregistration.md`, 311 mã): tách UT / UTAD và chỉ xác nhận khi có yếu kém (`config/h6.yaml`, `utad.mode: ut_utad`) – **không chấp nhận** (trượt tiêu chí 2023–nay: −1,57 so với −1,51), mặc định `v2`. Đạt 4/5: cao − thấp +1,57 so với +1,46, P = 0,82. Tham khảo: upthrust kiểu v2 có lợi suất dương (20 phiên +1,01), UT đã xác nhận −0,14; pha invalid 20 phiên −0,21 so với +0,01. Chạy lại: `scripts/parallel_study.py`, `scripts/h6_eval.py`.
