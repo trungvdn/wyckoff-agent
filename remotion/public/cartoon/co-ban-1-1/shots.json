@@ -1,0 +1,289 @@
+{
+ "audioDir": "co-ban/1-1-mxh",
+ "title": "Mô hình kinh doanh là gì?",
+ "style": "Flat 2D cartoon illustration in the style of a classic mid-century TV cartoon: clean thick black ink outlines, flat colors with soft cel shading, warm friendly look. Background: plain pale dusty sky-blue (#A9C1D3) with a few simple white puffy cartoon clouds near the top edge. Vertical 9:16 frame. Keep the upper 30 percent mostly empty sky, place the subject in the middle and lower part. ABSOLUTELY NO text, letters, numbers, words, signs with writing, or logos anywhere. Recurring cast, all young Vietnamese people, keep them consistent in every image: (1) MINH = Vietnamese man about 25, short neat black hair, friendly face, light mint-green shirt, beige trousers; (2) HUNG = chubby Vietnamese man about 35, café owner, short hair, small mustache, beige apron over a white T-shirt; (3) LAN = Vietnamese woman about 24, long black hair in a ponytail, casual light-grey hoodie. Money is drawn as simple cartoon gold coins and plain green paper bills with no markings.",
+ "shots": [
+  {
+   "scene": "scene1",
+   "cue": "Hai quán",
+   "img": "img/01.png",
+   "prompt": "Wide street view: on the left a tiny cheerful takeaway coffee kiosk with a small awning, on the right a big fancy corner café with large glass windows. Both look equally new."
+  },
+  {
+   "scene": "scene1",
+   "cue": "Quán thứ nhất",
+   "img": "img/02.png",
+   "prompt": "MINH stands inside the tiny takeaway coffee kiosk, smiling, holding up a small cloth pouch full of gold coins, a few happy customers with paper cups."
+  },
+  {
+   "scene": "scene1",
+   "cue": "Quán thứ hai",
+   "img": "img/03.png",
+   "prompt": "HUNG stands behind the counter of a big, elegant but almost empty café, looking worried, holding an empty wallet turned upside down, one moth flying out."
+  },
+  {
+   "scene": "scene1",
+   "cue": "Cùng doanh",
+   "img": "img/04.png",
+   "prompt": "MINH scratching his head, a thought bubble above showing two identical coffee cups and a big question mark symbol."
+  },
+  {
+   "scene": "scene1",
+   "cue": "Câu trả lời",
+   "img": "img/05.png",
+   "prompt": "MINH proudly unrolling a large blueprint scroll that shows a simple diagram of a shop with arrows of coins going in and out (no writing)."
+  },
+  {
+   "scene": "scene2",
+   "cue": "Mô hình kinh doanh",
+   "img": "img/06.png",
+   "prompt": "MINH sitting at a small home desk with a notebook, a calculator and a piggy bank, planning monthly spending, cozy lamp."
+  },
+  {
+   "scene": "scene2",
+   "cue": "tiền đến",
+   "img": "img/07.png",
+   "prompt": "Gold coins flying in a happy arc INTO an open wallet held by MINH, sparkles."
+  },
+  {
+   "scene": "scene2",
+   "cue": "tiền đi",
+   "img": "img/08.png",
+   "prompt": "Gold coins flying OUT of MINH's wallet toward a house (rent), a bowl of noodles (food) and a lightning bolt (electricity bill); MINH looks surprised."
+  },
+  {
+   "scene": "scene2",
+   "cue": "Với doanh nghiệp",
+   "img": "img/09.png",
+   "prompt": "MINH standing in front of a small shop building, three big floating question mark symbols above the shop."
+  },
+  {
+   "scene": "scene2",
+   "cue": "kiếm tiền",
+   "img": "img/10.png",
+   "prompt": "MINH pointing excitedly at an old-fashioned cash register with its drawer open and full of gold coins."
+  },
+  {
+   "scene": "scene3",
+   "cue": "Câu hỏi",
+   "img": "img/11.png",
+   "prompt": "MINH looking through a big magnifying glass at a winding stream of gold coins flowing toward it from the distance."
+  },
+  {
+   "scene": "scene3",
+   "cue": "Bán một",
+   "img": "img/12.png",
+   "prompt": "A Vietnamese street bánh mì cart; MINH as vendor hands a baguette sandwich to LAN, the customer."
+  },
+  {
+   "scene": "scene3",
+   "cue": "bán xong",
+   "img": "img/13.png",
+   "prompt": "MINH at the bánh mì cart busily making many sandwiches with motion lines, a long line of customers waiting."
+  },
+  {
+   "scene": "scene3",
+   "cue": "Thu phí",
+   "img": "img/14.png",
+   "prompt": "A giant smartphone next to a wall calendar; every month square has a gold coin dropping into a jar, showing a recurring monthly payment. LAN holds the phone, relaxed."
+  },
+  {
+   "scene": "scene3",
+   "cue": "Cho thuê",
+   "img": "img/15.png",
+   "prompt": "MINH as landlord standing in front of a row of small rental rooms; tenants hand MINH envelopes of money."
+  },
+  {
+   "scene": "scene3",
+   "cue": "cho vay",
+   "img": "img/16.png",
+   "prompt": "Inside a classic bank: MINH banker behind a counter lends a bag of coins to a customer; next to it a small plant whose leaves are gold coins, symbolizing interest."
+  },
+  {
+   "scene": "scene3",
+   "cue": "Nguồn thu càng",
+   "img": "img/17.png",
+   "prompt": "A neat staircase of evenly growing coin stacks, MINH standing on top giving a thumbs up, a big green check mark symbol in the sky."
+  },
+  {
+   "scene": "scene4",
+   "cue": "Câu hỏi thứ hai",
+   "img": "img/18.png",
+   "prompt": "MINH on a small hill looking at a crowd of tiny customer silhouettes walking toward a shop."
+  },
+  {
+   "scene": "scene4",
+   "cue": "người làm",
+   "img": "img/19.png",
+   "prompt": "LAN freelancer at a laptop on a small desk; one giant faceless grey businessman figure towers over and hands LAN a single contract paper."
+  },
+  {
+   "scene": "scene4",
+   "cue": "Khách đó",
+   "img": "img/20.png",
+   "prompt": "The giant faceless grey businessman figure tears the contract in half; LAN is shocked, holding an empty wallet."
+  },
+  {
+   "scene": "scene4",
+   "cue": "quán phở",
+   "img": "img/21.png",
+   "prompt": "A busy Vietnamese noodle soup restaurant full of many Vietnamese customers at small plastic stools, steam rising from bowls, HUNG cook smiling."
+  },
+  {
+   "scene": "scene4",
+   "cue": "Doanh thu càng",
+   "img": "img/22.png",
+   "prompt": "A tall wobbly tower of stacked boxes balanced on one single small block, MINH nervously steadying it."
+  },
+  {
+   "scene": "scene5",
+   "cue": "Câu hỏi thứ ba",
+   "img": "img/23.png",
+   "prompt": "A bucket full of gold coins with several holes in the bottom, coins leaking out; MINH looking under it with a flashlight."
+  },
+  {
+   "scene": "scene5",
+   "cue": "tài xế",
+   "img": "img/24.png",
+   "prompt": "MINH as a ride-hailing motorbike driver in a green jacket and helmet, stopped at a fuel pump."
+  },
+  {
+   "scene": "scene5",
+   "cue": "Giá xăng",
+   "img": "img/25.png",
+   "prompt": "Close-up of a fuel pump whose dial spins wildly upward with motion lines; MINH sweating, holding only a few coins."
+  },
+  {
+   "scene": "scene5",
+   "cue": "hãng hàng",
+   "img": "img/26.png",
+   "prompt": "A cartoon airplane drinking through a straw from a gigantic fuel can, looking worried."
+  },
+  {
+   "scene": "scene5",
+   "cue": "công ty thép",
+   "img": "img/27.png",
+   "prompt": "A steel factory with smokestacks beside a mountain of reddish iron ore, a big upward red arrow symbol above the ore."
+  },
+  {
+   "scene": "scene5",
+   "cue": "vay nhiều",
+   "img": "img/28.png",
+   "prompt": "HUNG in a suit dragging a heavy iron ball and chain with a big percent symbol carved on the ball, sweating."
+  },
+  {
+   "scene": "scene6",
+   "cue": "Giờ quay",
+   "img": "img/29.png",
+   "prompt": "The same street as before: tiny takeaway coffee kiosk on the left, big fancy corner café on the right, MINH and HUNG each waving from their shop."
+  },
+  {
+   "scene": "scene6",
+   "cue": "Quán thứ nhất",
+   "img": "img/30.png",
+   "prompt": "MINH at the tiny kiosk hands a small thin envelope of money to a landlord (an older Vietnamese man); MINH relaxed."
+  },
+  {
+   "scene": "scene6",
+   "cue": "Quán thứ hai",
+   "img": "img/31.png",
+   "prompt": "HUNG hands a huge heavy sack of money to the landlord (an older Vietnamese man) in front of the big café, HUNG straining and sweating."
+  },
+  {
+   "scene": "scene6",
+   "cue": "đông hay",
+   "img": "img/32.png",
+   "prompt": "The big café at night in the rain, completely empty, HUNG sitting alone at a table with a pile of bills, sad."
+  },
+  {
+   "scene": "scene6",
+   "cue": "Khoản chi",
+   "img": "img/33.png",
+   "prompt": "A giant wooden seesaw lever with a heavy stone block on one end, HUNG standing on the other end, dramatic."
+  },
+  {
+   "scene": "scene6",
+   "cue": "bán chạy",
+   "img": "img/34.png",
+   "prompt": "HUNG's big café packed with happy customers, gold coins flying upward like confetti, HUNG cheering."
+  },
+  {
+   "scene": "scene6",
+   "cue": "bán chậm",
+   "img": "img/35.png",
+   "prompt": "HUNG's big café empty, gold coins falling down into a dark hole in the floor, HUNG grabbing at them."
+  },
+  {
+   "scene": "scene7",
+   "cue": "Hiểu mô hình",
+   "img": "img/36.png",
+   "prompt": "MINH with a magnifying glass inspecting a wall of round gauges and dials (no numbers)."
+  },
+  {
+   "scene": "scene7",
+   "cue": "Chuỗi bán",
+   "img": "img/37.png",
+   "prompt": "A colorful fruit stand full of fresh mangoes, bananas and dragon fruit; MINH vendor smiling."
+  },
+  {
+   "scene": "scene7",
+   "cue": "hàng để",
+   "img": "img/38.png",
+   "prompt": "The same fruit stand with old rotten brown fruit and little flies buzzing, MINH holding his nose."
+  },
+  {
+   "scene": "scene7",
+   "cue": "Cảng biển",
+   "img": "img/39.png",
+   "prompt": "A busy container port with a big cargo ship and cranes; MINH shakes hands with a ship captain over a very long scroll contract."
+  },
+  {
+   "scene": "scene7",
+   "cue": "Ngân hàng",
+   "img": "img/40.png",
+   "prompt": "A classic bank building: on the left small streams of coins flow in from depositors, on the right a bigger stream flows out to borrowers and comes back with extra coins; MINH in the middle as banker."
+  },
+  {
+   "scene": "scene8",
+   "cue": "Nếu bạn",
+   "img": "img/41.png",
+   "prompt": "MINH trader at a desk with two monitors showing candlestick price charts and volume bars (no numbers), focused."
+  },
+  {
+   "scene": "scene8",
+   "cue": "Mô hình kinh doanh cho",
+   "img": "img/42.png",
+   "prompt": "MINH pouring a pile of newspapers into a big kitchen sieve; only a few important papers remain in the sieve."
+  },
+  {
+   "scene": "scene8",
+   "cue": "Giá dầu",
+   "img": "img/43.png",
+   "prompt": "A big oil barrel with an upward red arrow symbol; a cartoon airplane next to it looks very worried."
+  },
+  {
+   "scene": "scene8",
+   "cue": "phần mềm",
+   "img": "img/44.png",
+   "prompt": "LAN software developer at a laptop calmly sipping tea, unbothered, the oil barrel far in the background."
+  },
+  {
+   "scene": "scene9",
+   "cue": "Cuối cùng",
+   "img": "img/45.png",
+   "prompt": "MINH and LAN sitting at a small café table; MINH explains with hand gestures, a speech bubble above showing just two short squiggly lines."
+  },
+  {
+   "scene": "scene9",
+   "cue": "Nếu không",
+   "img": "img/46.png",
+   "prompt": "MINH holding his wallet closed tightly with one hand and raising the other hand in a polite stop gesture, a piggy bank beside it."
+  },
+  {
+   "scene": "scene10",
+   "cue": "Nếu thấy",
+   "img": "img/47.png",
+   "prompt": "MINH and LAN waving happily at the viewer with a big smile, full body, centered in the lower half, plenty of empty sky above."
+  }
+ ]
+}

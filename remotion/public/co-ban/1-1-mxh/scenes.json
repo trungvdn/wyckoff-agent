@@ -1,0 +1,17 @@
+{
+ "course": "co-ban",
+ "lesson": "1-1-mxh",
+ "title": "Mô hình kinh doanh (bản mạng xã hội)",
+ "scenes": [
+  {"id": "scene1", "title": "Hai quán cà phê", "padAfter": 0.4},
+  {"id": "scene2", "title": "Bảng chi tiêu của doanh nghiệp"},
+  {"id": "scene3", "title": "Tiền đến từ đâu"},
+  {"id": "scene4", "title": "Bán cho ai"},
+  {"id": "scene5", "title": "Tiền đi đâu"},
+  {"id": "scene6", "title": "Lời giải hai quán cà phê"},
+  {"id": "scene7", "title": "Con số cần nhìn"},
+  {"id": "scene8", "title": "Với người đọc biểu đồ"},
+  {"id": "scene9", "title": "Phép thử hai câu"},
+  {"id": "scene10", "title": "Follow Paper2Pro", "padAfter": 2.0}
+ ]
+}

@@ -11,6 +11,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { MamolaLogo, mamolaLogoWidth } from "../components/MamolaLogo";
+import { Paper2ProLogo, paper2ProLogoWidth } from "../components/Paper2ProLogo";
 import { KaraokeSubtitle } from "../components/KaraokeSubtitle";
 import { COLORS, FONT_FAMILY, STYLE } from "../theme";
 import { WordTiming } from "./captions";
@@ -105,9 +106,11 @@ type LessonVideoProps = LessonProps & {
   badge: string;
   /** Logo Mamola ở góc trên bên trái; khổ ngang thì dòng `badge` dời sang ngay bên phải logo. Đang thử ở bài 1.1. */
   brand?: boolean;
+  /** Logo dùng khi bật `brand`: mặc định Mamola (video khóa học cũ); video mạng xã hội dùng Paper2Pro. */
+  logo?: "mamola" | "paper2pro";
 };
 
-export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical, brand: brandIn = false }) => {
+export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, badge, vertical, brand: brandIn = false, logo = "mamola" }) => {
   const { fps } = useVideoConfig();
   // Tham số `logo` lúc render ghi đè lựa chọn của từng bài
   const brand = STYLE.logo ?? brandIn;
@@ -131,8 +134,8 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
             </Sequence>
           );
         })}
-        <Badge text={badge} brand={brand} />
-        {brand ? <BrandCorner /> : null}
+        <Badge text={badge} brand={brand} logo={logo} />
+        {brand ? <BrandCorner logo={logo} /> : null}
         <ProgressBar />
       </AbsoluteFill>
     </LayoutProvider>
@@ -142,10 +145,15 @@ export const LessonVideo: React.FC<LessonVideoProps> = ({ scenes, renderers, bad
 /** Vị trí logo Mamola: góc trên bên trái, cao 38px (3,5% của 1080). */
 const BRAND_CORNER = { top: 36, left: 48, height: 38 } as const;
 /** Khổ ngang có logo: dòng badge bắt đầu sau logo và một khoảng cách. */
-const BADGE_AFTER_LOGO = BRAND_CORNER.left + mamolaLogoWidth(BRAND_CORNER.height) + 24;
+const badgeAfterLogo = (logo: "mamola" | "paper2pro") =>
+  BRAND_CORNER.left + (logo === "paper2pro" ? paper2ProLogoWidth : mamolaLogoWidth)(BRAND_CORNER.height) + 24;
 
 /** Logo cố định ở mọi cảnh, trên cùng lớp hình, không chặn thao tác (video chỉ để xem). */
-const BrandCorner: React.FC = () => (
+const BrandCorner: React.FC<{ logo: "mamola" | "paper2pro" }> = ({ logo }) => {
+  // Khổ dọc (badge canh giữa ở dưới logo) có chỗ cho logo Paper2Pro lớn hơn, dễ thấy trên điện thoại
+  const big = logo === "paper2pro" && useLayout().header.align === "center";
+  const h = big ? 50 : BRAND_CORNER.height;
+  return (
   <div
     style={{
       position: "absolute",
@@ -158,11 +166,12 @@ const BrandCorner: React.FC = () => (
       ...(STYLE.light ? { background: "#0B0C10", borderRadius: 14, padding: "6px 14px", margin: "-6px -14px" } : {}),
     }}
   >
-    <MamolaLogo height={BRAND_CORNER.height} />
+    {logo === "paper2pro" ? <Paper2ProLogo height={h} /> : <MamolaLogo height={h} />}
   </div>
-);
+  );
+};
 
-const Badge: React.FC<{ text: string; brand: boolean }> = ({ text, brand }) => {
+const Badge: React.FC<{ text: string; brand: boolean; logo: "mamola" | "paper2pro" }> = ({ text, brand, logo }) => {
   const { header } = useLayout();
   const centered = header.align === "center";
   const afterLogo = brand && !centered;
@@ -172,7 +181,7 @@ const Badge: React.FC<{ text: string; brand: boolean }> = ({ text, brand }) => {
       position: "absolute",
       top: centered ? 90 : afterLogo ? BRAND_CORNER.top : 40,
       height: afterLogo ? BRAND_CORNER.height : undefined,
-      left: centered ? 0 : afterLogo ? BADGE_AFTER_LOGO : 110,
+      left: centered ? 0 : afterLogo ? badgeAfterLogo(logo) : 110,
       right: centered ? 0 : undefined,
       justifyContent: centered ? "center" : undefined,
       display: "flex",
