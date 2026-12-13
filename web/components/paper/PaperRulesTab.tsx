@@ -4,12 +4,13 @@
 // (`?tai-khoan=`), mỗi mã một thẻ có vị thế, quy tắc, trạng thái Đạt / Gần đạt / Chưa đạt và mức kích hoạt; thêm, sửa (hộp
 // PaperRuleDialog điền sẵn thông số), xóa (hộp xác nhận ghi rõ mã và quy tắc). Trạng thái do server chấm (`evaluate_rule`,
 // ngưỡng gần đạt `NEAR_RULE_PCT`), giao diện chỉ hiển thị. Hệ thống không tự bán, không khuyên bán (mục Nguyên tắc).
-// Bảng thu gọn mở rộng khi bấm (accordion): mỗi mã một hàng 5 cột (mã và vốn, thị giá và lãi lỗ, quy tắc và mức kích hoạt,
-// trạng thái và khoảng cách, mũi tên), bấm hàng thì xổ ngăn chi tiết có danh sách quy tắc (Sửa, Xóa) và thanh hành động.
+// Danh sách tối giản (accordion): mỗi mã một hàng một dòng (mã, khối lượng và giá vốn; trạng thái quan trọng nhất: thẻ Đạt
+// Chốt lãi / Đạt Cắt lỗ, hoặc "Đang theo dõi (N quy tắc)", hoặc "Chưa thiết lập" và nút Thiết lập; mũi tên), bấm hàng thì xổ
+// danh sách quy tắc mỗi quy tắc một dòng (chip trạng thái, tên, giá kích hoạt, lãi lỗ dự kiến, Sửa, Xóa), đạt thì nổi bật.
 // Mã Đạt hoặc Gần đạt mở sẵn, còn lại thu gọn; mở nhiều hàng cùng lúc được. Hàng xếp theo trạng thái quy tắc (Đạt, Gần
 // đạt, Chưa đạt, Chưa có quy tắc; cùng nhóm theo mã), không theo lãi lỗ; một thanh lọc Tất cả / Đạt, Gần đạt / Đang theo
 // dõi / Chưa có quy tắc (`Segmented`) chạy trên dữ liệu đã tải.
-import { ArrowDown, ArrowDownRight, ArrowUp, ChevronDown, Pencil, Plus, ShieldAlert, Trash2, TrendingUp } from "lucide-react";
+import { ArrowDownRight, ChevronDown, Pencil, Plus, ShieldAlert, Trash2, TrendingUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { StatusChip } from "@/components/portfolio/RulesPanel";
 import { errMessage } from "@/components/portfolio/OrderTicket";
@@ -17,9 +18,10 @@ import { Button } from "@/components/ui/Button";
 import { Card, cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { deletePaperRule, getPaperRulesOverview } from "@/lib/api";
-import { fmtBoardPrice, fmtDate, fmtInt, fmtPct2, fmtPnl, fmtRate } from "@/lib/format";
+import { fmtBoardPrice, fmtDate, fmtInt, fmtPnl, fmtRate } from "@/lib/format";
 import { ruleThresholdText } from "@/lib/today";
 import type { PaperRulesOverview, PaperRulesPosition, RuleItem } from "@/lib/types";
+import { exitPnlVnd } from "./estimate";
 import { pnlTone } from "./labels";
 import { PaperRuleDialog } from "./PaperRuleDialog";
 import { Segmented } from "./ui/Filters";
@@ -185,6 +187,7 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
       )}
       {editing && data && (
         <PaperRuleDialog symbol={editing.symbol} rule={editing.rule} catalog={data.catalog} onClose={() => setEditing(null)}
+          quantity={data.positions.find((x) => x.symbol === editing.symbol)?.quantity ?? null}
           onSaved={() => { const s = editing.symbol; setEditing(null); done(s); }} />
       )}
       {removing && (
@@ -195,44 +198,90 @@ export function PaperRulesTab({ account, symbol, version = 0, onChanged, onSymbo
   );
 }
 
-/** Cụm hành động ở hàng tiêu đề thẻ: hai nút viền cùng cỡ, khác màu và biểu tượng (Thêm quy tắc trung tính, Đặt lệnh Bán
- *  viền đỏ), cách nhau 8px nên không bấm nhầm; màn hẹp thì cả cụm xuống hàng dưới mã, hai nút vẫn cạnh nhau. */
-const ACTION = "inline-flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border px-3 text-[13px] font-semibold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-not-allowed disabled:opacity-50";
+/** Mức kích hoạt bằng giá của quy tắc (nghìn đồng): chỉ quy tắc tính theo giá hoặc % và mã đã giữ; quy tắc giai đoạn, số
+ *  phiên, khối lượng không có giá nên không vẽ lên thanh. */
+function triggerOf(r: RuleItem, held: boolean): number | null {
+  if (!held || r.error || r.note || (r.now_type !== "price" && r.now_type !== "pct")) return null;
+  return r.trigger ?? r.threshold;
+}
 
-/** Quy tắc đại diện của mã ở hàng thu gọn: server đã xếp quy tắc (vừa đạt, đạt, gần đạt, rồi theo độ gần ngưỡng). */
-const primaryOf = (p: PaperRulesPosition): RuleItem | undefined => p.rules[0];
+/** Điều kiện ngắn của quy tắc theo % (thông số người dùng đặt, không phải số tính lại): `-5%`, `+10%`, `-10% từ đỉnh`;
+ *  loại khác trả null (tên quy tắc đã là điều kiện). */
+function conditionOf(r: RuleItem): string | null {
+  if (r.value == null) return null;
+  if (r.kind === "loss_pct") return `-${fmtRate(Math.abs(r.value))}`;
+  if (r.kind === "profit_pct") return `+${fmtRate(Math.abs(r.value))}`;
+  if (r.kind === "trailing_pct") return `giảm ${fmtRate(Math.abs(r.value))} từ đỉnh`;
+  if (r.kind === "pl_below") return `Lãi < ${fmtRate(r.value)}`;
+  return null;
+}
 
-/** % của mức kích hoạt so với giá hiện tại: cao hơn giá (phải tăng tới) xanh với mũi tên lên, thấp hơn (phải giảm tới) đỏ
- *  với mũi tên xuống, bằng 0 thì xám. */
-function GapPct({ gap }: { gap: number }) {
-  const up = gap > 0;
-  const down = gap < 0;
-  const Icon = up ? ArrowUp : ArrowDown;
+/**
+ * Chiều so sánh của mức kích hoạt theo `trigger_mode` do server trả: `up` (chốt lãi theo % giá vốn) đạt khi giá đóng cửa
+ * từ mức đó trở lên (≥); `down` (lỗ quá %, giảm từ đỉnh) đạt khi từ mức đó trở xuống (≤); `below` (dưới đường, dưới giá tự
+ * nhập, lãi dưới) khi thấp hơn (<). Ghi kèm giá để quy tắc chốt lãi kiểu giảm từ đỉnh (đạt khi giá giảm) không bị đọc nhầm
+ * là "chốt lãi đạt dù giá dưới mức kích hoạt".
+ */
+const TRIGGER_OP: Record<string, string> = { up: "≥", down: "≤", below: "<" };
+
+/** Lãi lỗ tạm tính nếu bán cả vị thế ở mức kích hoạt (chưa trừ phí, thuế bán); thiếu giá vốn hay giá kích hoạt thì null. */
+function exitPnl(r: RuleItem, p: PaperRulesPosition): number | null {
+  const t = triggerOf(r, p.held);
+  return t == null || p.avg_cost == null || p.quantity <= 0 ? null : exitPnlVnd(t, p.avg_cost, p.quantity);
+}
+
+/** Tên ngắn của quy tắc: loại theo % thì `Chốt lãi +10%`, `Cắt lỗ -5%`; loại khác giữ tên server đặt. */
+function ruleName(r: RuleItem): string {
+  const cond = conditionOf(r);
+  return cond ? `${r.side === "profit" ? "Chốt lãi" : "Cắt lỗ"} ${cond}` : r.label;
+}
+
+/**
+ * Trạng thái quan trọng nhất của mã ở hàng thu gọn: có quy tắc đạt thì một thẻ `Đạt Chốt lãi` / `Đạt Cắt lỗ` (quy tắc đạt
+ * đầu tiên, server đã xếp vừa đạt, đạt lên trước); chưa đạt thì chữ xám `Đang theo dõi (N quy tắc)`, kèm `Gần đạt` vàng khi
+ * có quy tắc gần đạt; chưa có quy tắc thì `Chưa thiết lập` và nút `+ Thiết lập`.
+ */
+function RowStatus({ p, locked, onAdd }: { p: PaperRulesPosition; locked: boolean; onAdd: () => void }) {
+  const met = p.rules.find((r) => r.met);
+  if (met) {
+    const profit = met.side === "profit";
+    const Icon = profit ? TrendingUp : ShieldAlert;
+    return (
+      <span className={cx("inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
+        profit ? "border-pos/40 bg-pos/20 text-pos" : "border-neg/40 bg-neg/20 text-neg")} title={met.label}>
+        <Icon aria-hidden="true" className="size-3.5 flex-none" />
+        Đạt {profit ? "Chốt lãi" : "Cắt lỗ"}
+      </span>
+    );
+  }
+  if (p.rules.length > 0) {
+    const near = p.rules.some((r) => r.near);
+    return (
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs text-muted">
+        <span className="whitespace-nowrap">Đang theo dõi</span>
+        <span className="whitespace-nowrap tabular-nums">({fmtInt(p.rules.length)} quy tắc)</span>
+        {near && <span className="font-semibold whitespace-nowrap text-event">· Gần đạt</span>}
+      </span>
+    );
+  }
   return (
-    <span title="Mức kích hoạt so với giá hiện tại"
-      className={cx("inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 font-mono text-xs leading-4 font-semibold tabular-nums",
-        up ? "bg-pos/10 text-pos" : down ? "bg-neg/10 text-neg" : "bg-sunken text-muted")}>
-      {(up || down) && <Icon aria-hidden="true" className="size-3" strokeWidth={2.5} />}
-      {fmtPct2(gap)}
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span className="hidden text-xs whitespace-nowrap text-faint @sm:inline">Chưa thiết lập</span>
+      {!locked && (
+        <button type="button" onClick={onAdd} aria-label={`Thiết lập quy tắc bán cho ${p.symbol}`}
+          className="pointer-events-auto inline-flex h-7 flex-none cursor-pointer items-center gap-1 rounded-md border border-dashed border-pos/40 bg-transparent px-2.5 text-xs font-semibold whitespace-nowrap text-pos transition-colors hover:bg-pos-soft focus-visible:outline-2 focus-visible:outline-pos">
+          <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.25} /> Thiết lập
+        </button>
+      )}
     </span>
   );
 }
 
-/** Thẻ quy tắc có màu: chốt lãi xanh ngọc với mũi tên lên, cắt lỗ đỏ với lá chắn; nhãn là tên quy tắc do server đặt. */
-function RulePill({ r }: { r: RuleItem }) {
-  const profit = r.side === "profit";
-  const Icon = profit ? TrendingUp : ShieldAlert;
-  return (
-    <span title={r.label} className={cx("inline-flex min-w-0 items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-semibold",
-      profit ? "border-pos/25 bg-pos/10 text-pos" : "border-neg/25 bg-neg/10 text-neg")}>
-      <Icon aria-hidden="true" className="size-3.5 shrink-0" />
-      <span className="truncate">{r.label}</span>
-    </span>
-  );
-}
-
-/** Một mã: hàng thu gọn 5 cột; bấm hàng thì xổ ngăn chi tiết. Nút phủ cả hàng (aria-expanded) nằm sau nội dung, riêng nút
- *  mã và "+ Tạo quy tắc" nổi lên trên để bấm được mà không lồng nút trong nút. */
+/**
+ * Một mã: hàng thu gọn một dòng 3 phần (trái: mã, khối lượng và giá vốn; giữa: trạng thái quan trọng nhất; phải: mũi tên),
+ * bấm hàng thì xổ danh sách quy tắc. Nút phủ cả hàng (aria-expanded) nằm sau nội dung; nút mã và "+ Thiết lập" nổi lên
+ * trên để bấm được mà không lồng nút trong nút.
+ */
 function PositionRow({ p, max, current, locked, open, onToggle, onSymbol, onSell, onAdd, onEdit, onRemove }: {
   p: PaperRulesPosition;
   max: number;
@@ -250,157 +299,122 @@ function PositionRow({ p, max, current, locked, open, onToggle, onSymbol, onSell
   const headId = `paper-rules-${p.symbol}`;
   const panelId = `${headId}-panel`;
   const fullId = `${headId}-full`;
-  const r = primaryOf(p);
-  const groupReady = r ? p.exit[r.side].ready : false;
-  const gap = r && !r.met && r.gap_pct != null ? Math.abs(r.gap_pct) : null;
-  const progress = r ? (r.met ? 100 : gap != null ? Math.max(0, Math.min(100, 100 - gap)) : 0) : 0;
-  // Thanh hành trình: chốt lãi xanh ngọc đậm dần, cắt lỗ từ vàng sang đỏ; khoảng cách dương là giá còn phải đi tới mức kích hoạt
-  const hot = !!r && r.near && !r.met;   // gần đạt: nhấn vàng thay cho xanh
-  const barTone = r?.side === "loss" ? "from-event to-neg" : "from-pos-dim to-pos";
+  const met = p.rules.find((r) => r.met);
   return (
-    <li className={cx("@container border-l-2", open ? (hot ? "border-l-event" : "border-l-pos") : current ? "border-l-pos/60" : "border-l-transparent")}>
+    <li className={cx("@container border-l-2", open ? (met ? (met.side === "profit" ? "border-l-pos" : "border-l-neg") : "border-l-line-strong") : current ? "border-l-pos/60" : "border-l-transparent")}>
       <div className="relative">
         <button type="button" onClick={onToggle} aria-expanded={open} aria-controls={panelId}
-          aria-label={`${p.symbol}: ${open ? "thu gọn" : "xem chi tiết"} quy tắc bán`}
+          aria-label={`${p.symbol}: ${open ? "thu gọn" : "xem"} quy tắc bán`}
           className="absolute inset-0 z-0 cursor-pointer border-0 bg-transparent hover:bg-raised/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-pos" />
-        <div className="pointer-events-none relative z-10 grid min-h-16 grid-cols-2 items-center gap-x-4 gap-y-2 py-2.5 pr-12 pl-4 @xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.8fr)_minmax(0,1.25fr)_minmax(0,1.6fr)]">
+        <div className="pointer-events-none relative z-10 grid min-h-14 grid-cols-[minmax(6.5rem,1fr)_minmax(0,1.3fr)_auto] items-center gap-x-4 py-2 pr-3 pl-4">
           <div className="flex min-w-0 flex-col gap-0.5">
             <h3 id={headId} className="m-0 leading-none">
               <button type="button" onClick={() => onSymbol(p.symbol)} aria-label={`${p.symbol}: chọn mã ở khung Đặt lệnh`}
-                className="pointer-events-auto cursor-pointer rounded border-0 bg-transparent p-0 font-mono text-base font-bold tracking-wide text-fg hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">
+                className="pointer-events-auto cursor-pointer rounded border-0 bg-transparent p-0 font-mono text-[15px] font-bold tracking-wide text-fg hover:text-pos focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos">
                 {p.symbol}
               </button>
             </h3>
-            <span className="text-xs text-muted tabular-nums">{fmtInt(p.quantity)} cp • Giá vốn {fmtBoardPrice(p.avg_cost)}</span>
+            <span className="text-xs text-muted tabular-nums">
+              <span className="whitespace-nowrap">{fmtInt(p.quantity)} cp</span> · <span className="whitespace-nowrap">Vốn <span className="font-mono">{fmtBoardPrice(p.avg_cost)}</span></span>
+            </span>
           </div>
-          <div className="flex min-w-0 flex-col items-end gap-0.5 text-right @xl:items-start @xl:text-left">
-            <span className="font-mono text-[15px] font-semibold text-fg tabular-nums">{fmtBoardPrice(p.close)}</span>
-            <span className={cx("font-mono text-xs tabular-nums", pnlTone(p.pnl_vnd))}>{fmtPct2(p.pnl_pct)}</span>
-          </div>
-          <div className="flex min-w-0 flex-col items-start gap-1">
-            {r ? (
-              <>
-                <RulePill r={r} />
-                <span className="flex items-baseline gap-2">
-                  <span className="font-mono text-base leading-5 font-bold text-fg tabular-nums" title="Giá kích hoạt">
-                    {p.held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
-                  </span>
-                  {p.held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
-                  {p.rules.length > 1 && <span className="text-xs whitespace-nowrap text-muted">+{p.rules.length - 1} quy tắc khác</span>}
-                </span>
-              </>
-            ) : (
-              <span className="rounded bg-sunken px-2.5 py-1 text-xs text-faint">Chưa thiết lập</span>
-            )}
-          </div>
-          <div className="flex min-w-0 flex-col gap-1 @xl:w-40">
-            {r ? (
-              <>
-                <span className="flex items-center justify-between gap-2">
-                  <StatusChip rule={r} groupReady={groupReady} short />
-                  {gap != null && <span className="font-mono text-xs whitespace-nowrap text-fg-2 tabular-nums">Còn {fmtPct2(gap)}</span>}
-                </span>
-                <span aria-hidden="true" className="block h-1.5 w-full overflow-hidden rounded-full bg-line">
-                  <span className={cx("block h-full rounded-full bg-linear-to-r", barTone)} style={{ width: `${progress}%` }} />
-                </span>
-              </>
-            ) : <span className="text-xs text-faint">—</span>}
-          </div>
+          <div className="flex min-w-0 items-center"><RowStatus p={p} locked={locked} onAdd={onAdd} /></div>
+          <ChevronDown aria-hidden="true" className={cx("size-5 flex-none text-muted transition-transform duration-150", open && "rotate-180")} />
         </div>
-        <ChevronDown aria-hidden="true" className={cx("pointer-events-none absolute top-1/2 right-3 z-10 size-4 -translate-y-1/2 text-muted transition-transform duration-150", open && "rotate-180")} />
       </div>
       {open && (
-        <div id={panelId} role="region" aria-labelledby={headId} className="flex flex-col gap-3 border-t border-line bg-sunken/60 p-4">
-          <dl className="m-0 grid grid-cols-2 gap-2">
-            <Fact label="KL tổng / khả dụng" value={`${fmtInt(p.quantity)} / ${fmtInt(p.available)} cp`} />
-            <Fact label="Lãi lỗ tạm tính" value={fmtPnl(p.pnl_vnd)} tone={pnlTone(p.pnl_vnd)} />
-          </dl>
+        <div id={panelId} role="region" aria-labelledby={headId} className="flex flex-col gap-2.5 border-t border-line bg-sunken/60 px-4 py-3">
+          <div className="flex items-center justify-between gap-3">
+            <h4 className="m-0 text-[13px] font-semibold text-fg-2">Danh sách quy tắc</h4>
+            {!locked && (
+              <button type="button" onClick={onAdd} disabled={full} aria-describedby={full ? fullId : undefined}
+                aria-label={`Thêm quy tắc bán cho ${p.symbol}`}
+                className="inline-flex h-8 flex-none cursor-pointer items-center gap-1 rounded-md bg-pos px-2.5 text-xs font-semibold whitespace-nowrap text-on-pos transition-colors hover:enabled:bg-pos-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pos disabled:cursor-not-allowed disabled:opacity-50">
+                <Plus aria-hidden="true" className="size-3.5" strokeWidth={2.25} /> Thêm quy tắc
+              </button>
+            )}
+          </div>
+          {full && !locked && <span id={fullId} className="-mt-1 text-xs text-faint">Đã đủ {fmtInt(max)} quy tắc cho mã này: xóa bớt để thêm.</span>}
           {p.rules.length === 0 ? (
-            <p className="m-0 text-[13px] text-muted">Chưa đặt quy tắc bán cho {p.symbol}.</p>
+            <p className="m-0 rounded-lg border border-dashed border-line px-3 py-3 text-center text-[13px] text-muted">
+              Chưa đặt quy tắc bán cho {p.symbol}. Thêm mức Cắt lỗ hoặc Chốt lãi để hệ thống báo khi giá chạm.
+            </p>
           ) : (
-            <ul className={cx("m-0 flex list-none flex-col gap-1.5 rounded-xl border p-2", hot ? "border-event/30 bg-event/5" : "border-pos/25 bg-pos/5")}
-              aria-label={`Quy tắc bán của ${p.symbol}`}>
+            <ul className="m-0 flex list-none flex-col gap-1.5 p-0" aria-label={`Quy tắc bán của ${p.symbol}`}>
               {p.rules.map((x) => (
-                <RuleRow key={x.key} r={x} symbol={p.symbol} held={p.held} groupReady={p.exit[x.side].ready} locked={locked}
+                <RuleLine key={x.key} r={x} p={p} groupReady={p.exit[x.side].ready} locked={locked}
                   onEdit={() => onEdit(x)} onRemove={() => onRemove(x)} />
               ))}
             </ul>
           )}
-          {!locked && (
-            <div role="group" aria-label={`Thao tác với ${p.symbol}`} className="flex flex-wrap items-center gap-2">
-              <button type="button" onClick={onAdd} disabled={full} aria-describedby={full ? fullId : undefined}
-                aria-label={`Thêm quy tắc bán cho ${p.symbol}`}
-                className={cx(ACTION, p.rules.length === 0 ? "border-pos/40 bg-transparent text-pos hover:enabled:bg-pos-soft" : "border-line-strong bg-transparent text-fg hover:enabled:border-muted hover:enabled:bg-raised")}>
-                <Plus aria-hidden="true" className="size-4" strokeWidth={2} /> {p.rules.length === 0 ? "Thiết lập quy tắc" : "Thêm quy tắc"}
-              </button>
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 pt-1 text-xs">
+            <span className="text-muted tabular-nums">
+              Khả dụng <span className="font-mono text-fg-2">{fmtInt(p.available)}/{fmtInt(p.quantity)} cp</span>
+              {" · "}Lãi lỗ tạm tính <span className={cx("font-mono", pnlTone(p.pnl_vnd))}>{fmtPnl(p.pnl_vnd)}</span>
+            </span>
+            {!locked && (
               <button type="button" onClick={() => onSell(p.symbol)} aria-label={`Đặt lệnh Bán ${p.symbol}: chuyển khung Đặt lệnh sang chiều Bán`}
-                className={cx(ACTION, "border-neg-dim bg-neg-soft text-neg hover:brightness-125")}>
-                <ArrowDownRight aria-hidden="true" className="size-4" strokeWidth={2} /> Đặt lệnh Bán
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-md border border-neg-dim bg-neg-soft px-2.5 font-semibold whitespace-nowrap text-neg transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-pos">
+                <ArrowDownRight aria-hidden="true" className="size-3.5" strokeWidth={2} /> Đặt lệnh Bán
               </button>
-              {full && <span id={fullId} className="text-xs text-faint">Đã đủ {fmtInt(max)} quy tắc cho mã này: xóa bớt để thêm.</span>}
-            </div>
-          )}
+            )}
+          </div>
         </div>
       )}
     </li>
   );
 }
 
-/** Nền nhạt theo trạng thái (kèm chip có chữ và biểu tượng, không chỉ dựa vào màu). */
-function rowTone(r: RuleItem, groupReady: boolean): string {
-  if (r.met && groupReady) return r.side === "profit" ? "border-pos/40 bg-pos-soft" : "border-neg/40 bg-neg-soft";
-  if (r.met) return "border-line-strong bg-sunken";
-  return r.near ? "border-event/40 bg-event-soft" : "border-line bg-sunken";
-}
-
-/** Một quy tắc: thẻ rộng thì một hàng [trạng thái + tên] [mức kích hoạt, căn phải] [Sửa Xóa]; hẹp thì hai hàng. */
-function RuleRow({ r, symbol, held, groupReady, locked, onEdit, onRemove }: {
+/**
+ * Một quy tắc một dòng: chip trạng thái, tên ngắn, `Giá: 52.14` và Lãi/Lỗ dự kiến (bán cả vị thế ở mức đó, chưa trừ phí,
+ * thuế bán), Sửa / Xóa cuối dòng. Đạt: nền màu nhạt và viền trái 3px theo chiều (xanh chốt lãi, đỏ cắt lỗ); chưa đạt: nền
+ * tối, chữ dịu. Thẻ hẹp thì phần số xuống dòng dưới tên, không đè chữ.
+ */
+function RuleLine({ r, p, groupReady, locked, onEdit, onRemove }: {
   r: RuleItem;
-  symbol: string;
-  held: boolean;
+  p: PaperRulesPosition;
   groupReady: boolean;
   locked: boolean;
   onEdit: () => void;
   onRemove: () => void;
 }) {
+  const profit = r.side === "profit";
+  const pnl = exitPnl(r, p);
+  const price = p.held ? ruleThresholdText(r, fmtBoardPrice) : "—";
+  const op = p.held && r.trigger != null && r.trigger_mode ? TRIGGER_OP[r.trigger_mode] : null;
   return (
-    <li className={cx("grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md border px-3 py-2 @lg:grid-cols-[minmax(0,1fr)_auto_auto]", rowTone(r, groupReady))}>
-      <div className="col-span-2 flex min-w-0 items-center gap-2.5 @lg:col-span-1">
+    <li className={cx("flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border-l-[3px] py-2 pr-1.5 pl-3",
+      r.met ? (profit ? "border-l-pos bg-pos-soft" : "border-l-neg bg-neg-soft") : "border-l-line-strong bg-surface/60")}>
+      <span className="flex min-w-[9rem] flex-1 items-center gap-2.5">
         <span className="flex-none"><StatusChip rule={r} groupReady={groupReady} short /></span>
-        <span className="min-w-0 truncate text-[13px] font-medium text-fg" title={r.label}>{r.label}</span>
-      </div>
-      <div className="flex min-w-0 flex-col rounded-lg border border-line bg-surface px-3 py-1.5 @lg:items-end">
-        <span className="text-xs leading-4 text-muted">Mức kích hoạt</span>
-        <span className="flex items-center gap-2 font-mono text-sm font-semibold text-fg tabular-nums">
-          {held ? ruleThresholdText(r, fmtBoardPrice) : "—"}
-          {held && r.gap_pct != null && <GapPct gap={r.gap_pct} />}
+        <span className={cx("min-w-0 truncate text-[13px]", r.met ? "font-semibold text-fg" : "text-fg-2")} title={r.label}>{ruleName(r)}</span>
+      </span>
+      {/* Số và Sửa / Xóa đi cùng nhau: thẻ hẹp thì cả cụm xuống dòng dưới tên, căn phải */}
+      <span className="ml-auto flex flex-none items-center gap-2">
+        <span className={cx("flex items-center gap-2 font-mono text-xs whitespace-nowrap tabular-nums", r.met ? "text-fg" : "text-muted")}
+          title="Lãi/Lỗ dự kiến nếu bán cả vị thế ở giá kích hoạt, chưa trừ phí, thuế bán">
+          <span title={op ? `Đạt khi giá đóng cửa ${op} ${price}` : undefined}>Giá{op ? ` ${op} ` : ": "}<span className={r.met ? "font-semibold" : undefined}>{price}</span></span>
+          <span aria-hidden="true" className="text-faint">|</span>
+          <span className={pnl == null ? undefined : pnlTone(pnl)}>{pnl == null ? "—" : fmtPnl(pnl)}</span>
         </span>
-        {r.met && r.since && <span className="text-xs text-muted">đạt từ {fmtDate(r.since)}</span>}
-      </div>
-      <RuleActions rule={r} symbol={symbol} locked={locked} onEdit={onEdit} onRemove={onRemove} />
+        <RuleActions rule={r} symbol={p.symbol} locked={locked} compact onEdit={onEdit} onRemove={onRemove} />
+      </span>
     </li>
   );
 }
 
-function Fact({ label, value, tone, className }: { label: string; value: string; tone?: string; className?: string }) {
-  return (
-    <div className={cx("flex min-w-0 flex-col gap-0.5", className)}>
-      <dt className="text-xs leading-4 text-muted">{label}</dt>
-      <dd className={cx("m-0 truncate font-mono text-[13px] font-medium text-fg tabular-nums", tone)} title={value}>{value}</dd>
-    </div>
-  );
-}
-
-function RuleActions({ rule, symbol, locked, onEdit, onRemove }: { rule: RuleItem; symbol: string; locked: boolean; onEdit: () => void; onRemove: () => void }) {
+/** Nút Sửa, Xóa; `compact`: chỉ biểu tượng (thẻ quy tắc), tên đầy đủ ở aria-label và title. */
+function RuleActions({ rule, symbol, locked, compact = false, onEdit, onRemove }: { rule: RuleItem; symbol: string; locked: boolean; compact?: boolean; onEdit: () => void; onRemove: () => void }) {
   if (locked) return null;
-  const btn = "inline-flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-md px-2 text-xs font-medium text-muted transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-pos";
+  const btn = cx("inline-flex cursor-pointer items-center justify-center gap-1 rounded-md text-xs font-medium text-muted transition-colors hover:bg-raised focus-visible:outline-2 focus-visible:outline-pos",
+    compact ? "size-8" : "h-9 min-w-9 px-2");
   return (
-    <div className="flex flex-none items-center justify-end gap-1">
-      <button type="button" onClick={onEdit} className={cx(btn, "hover:text-fg")} aria-label={`Sửa quy tắc ${rule.label} của ${symbol}`}>
-        <Pencil aria-hidden="true" className="size-3.5" /> Sửa
+    <div className="flex flex-none items-center justify-end gap-0.5">
+      <button type="button" onClick={onEdit} className={cx(btn, "hover:text-fg")} aria-label={`Sửa quy tắc ${rule.label} của ${symbol}`} title={compact ? "Sửa" : undefined}>
+        <Pencil aria-hidden="true" className="size-3.5" />{!compact && " Sửa"}
       </button>
-      <button type="button" onClick={onRemove} className={cx(btn, "hover:text-neg")} aria-label={`Xóa quy tắc ${rule.label} của ${symbol}`}>
-        <Trash2 aria-hidden="true" className="size-3.5" /> Xóa
+      <button type="button" onClick={onRemove} className={cx(btn, "hover:text-neg")} aria-label={`Xóa quy tắc ${rule.label} của ${symbol}`} title={compact ? "Xóa" : undefined}>
+        <Trash2 aria-hidden="true" className="size-3.5" />{!compact && " Xóa"}
       </button>
     </div>
   );

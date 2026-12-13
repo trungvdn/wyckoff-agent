@@ -28,6 +28,16 @@ export function estimateOrder(side: "buy" | "sell", priceK: number, qty: number,
 }
 
 /**
+ * Lãi lỗ tạm tính nếu bán cả `qty` cổ phiếu ở mức kích hoạt của quy tắc bán (tab Quy tắc bán, hộp Thêm / Sửa quy tắc):
+ * giá trị bán theo giá kích hoạt (bội số bước giá, đổi ra đồng chính xác) trừ giá vốn bình quân (đã gồm phí mua), số
+ * nguyên đồng; chưa trừ phí, thuế bán. Chỉ là ước tính để hình dung. Ví dụ: kích hoạt 18.81, giá vốn 20.079, 100 cp →
+ * 1.881.000 − 2.007.900 = -126.900 đ.
+ */
+export function exitPnlVnd(triggerK: number, costK: number, qty: number): number {
+  return Math.round(triggerK * 1000) * qty - Math.round(costK * 1000 * qty);
+}
+
+/**
  * Phần vay Margin của lệnh mua (#85): `marginPct`% giá trị lệnh (0 là 100% tiền mặt), cùng cách làm tròn với
  * `borrow_vnd` của server. Ví dụ: giá trị 40.000.000 đ, Margin 50% → 20.000.000 đ.
  */
