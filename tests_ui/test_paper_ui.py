@@ -74,11 +74,11 @@ def test_them_va_xoa_quy_tac_ban_o_form_ban(page: Page) -> None:
     # Dưới đường: gõ -4 cũng hiểu là dưới đường 4%; khung xem trước có mức giá và tên đường
     dialog.get_by_label("Loại quy tắc").select_option("below_sma_fast")
     dialog.get_by_label("Dưới đường bao nhiêu (%)").fill("-4")
-    expect(preview).to_contain_text("Mức giá kích hoạt hiện tại")
-    expect(preview).to_contain_text("(SMA")
+    expect(preview).to_contain_text("Giá kích hoạt")
+    expect(preview).to_contain_text("SMA")
     dialog.get_by_label("Loại quy tắc").select_option("loss_pct")
     dialog.get_by_label("Mức lỗ (%)").fill("7")
-    expect(preview).to_contain_text("giả sử mua ở")                       # chưa giữ DEMO: như mua ở giá đóng cửa
+    expect(preview).to_contain_text("Giả sử mua ở")                       # chưa giữ DEMO: như mua ở giá đóng cửa
     expect(preview).to_contain_text("Chưa đạt")
     dialog.get_by_role("button", name="Lưu quy tắc").click()
     expect(rules).to_contain_text("Lỗ quá 7%")

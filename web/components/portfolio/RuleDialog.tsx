@@ -3,14 +3,15 @@
 // Form thêm / sửa / xóa một quy tắc bán, của một mã hoặc trong một bộ quy tắc (#38).
 // Xem trước mức giá kích hoạt và trạng thái trên một mã bằng API (khung ngay trên hai nút), chưa lưu gì cho tới khi bấm
 // Lưu quy tắc. Mức % dưới đường nhập số dương (4 là dưới đường 4%), gửi API số âm như trước.
-import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { ShieldAlert, TrendingUp } from "lucide-react";
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/components/ui/Button";
 import { cx } from "@/components/ui/Card";
 import { HelpTip } from "@/components/ui/HelpTip";
 import { ApiError, addRule, addSetRule, deleteRule, deleteSetRule, previewRule, updateRule, updateSetRule, type RuleOptions } from "@/lib/api";
-import { fmtPct2, fmtPrice } from "@/lib/format";
+import { fmtMoney, fmtPct2, fmtPnl, fmtPrice } from "@/lib/format";
 import { ruleNowText, ruleThresholdText } from "@/lib/today";
-import { roundToTick } from "@/components/paper/estimate";
+import { exitPnlVnd, roundToTick } from "@/components/paper/estimate";
 import type { RuleCatalogGroup, RuleItem } from "@/lib/types";
 import { parseCost } from "./HoldingDialog";
 
@@ -64,8 +65,22 @@ export type RulePreview = RuleItem & {
 };
 
 // Cao cố định để hai nút bên dưới không xê dịch khi nội dung đổi
-const PREVIEW_BOX = "flex min-h-[76px] flex-col justify-center gap-1.5 rounded-lg border border-line bg-sunken p-3 text-xs text-fg-2 transition-opacity duration-150";
+const PREVIEW_BOX = "flex min-h-[112px] flex-col justify-center gap-2 rounded-lg border border-dashed border-line-strong bg-sunken p-3.5 text-xs text-fg-2 transition-opacity duration-150";
 
+/** Hai loại theo % giá vốn đối xứng nhau: bấm bên kia ở thanh Mục đích thì đổi sang loại đối xứng, giữ mức %. */
+const MIRROR: Record<string, string> = { loss_pct: "profit_pct", profit_pct: "loss_pct" };
+
+/** Mức chọn nhanh dưới ô nhập (chỉ là lựa chọn nhanh, không phải khuyến nghị): theo % giá vốn hoặc % giảm từ đỉnh. */
+const QUICK: Record<string, readonly number[]> = { loss_pct: [3, 5, 7, 10], trailing_pct: [3, 5, 7, 10], profit_pct: [5, 10, 15, 20] };
+
+/** Tách đơn vị trong ngoặc cuối nhãn để làm hậu tố trong ô: "Mức lỗ (%)" -> ["Mức lỗ", "%"]; "Mức giá (nghìn đồng)" ->
+ *  ["Mức giá kích hoạt", "nghìn đ"]; không có ngoặc thì giữ nguyên, không hậu tố. */
+export function splitUnit(label: string): [string, string | null] {
+  const m = /^(.*\S)\s*\(([^()]+)\)$/.exec(label.trim());
+  if (!m) return [label, null];
+  if (m[2] === "nghìn đồng") return [m[1] === "Mức giá" ? "Mức giá kích hoạt" : m[1], "nghìn đ"];
+  return [m[1], m[2] === "%" ? "%" : m[2]];
+}
 const round2 = (x: number) => Math.round(x * 100) / 100;
 
 /** Hệ số của mức % theo loại, cùng công thức `evaluate_rule` (wyckoff/portfolio.py); loại khác không tính lại được. */
@@ -98,44 +113,95 @@ export function estimatePreview(item: RulePreview, kind: string, line: boolean, 
     near: gap !== null && Math.abs(gap) <= (item.near_pct ?? 2) };
 }
 
-/** Khung xem trước ngay trên hai nút: mức giá kích hoạt hiện tại (kèm đường hoặc giá vốn) và chip Đạt / Gần đạt / Chưa đạt. */
-function Preview({ item, error, stale, cost, line, price }: {
-  item: RulePreview | null; error: string | null; stale: boolean; cost: number | null; line?: string; price: (x: number) => string;
+/** Chip trạng thái của quy tắc đang xem trước: Đạt (kèm ngày), Gần đạt, Chưa đạt. */
+function previewChip(item: RulePreview): { text: string; cls: string } {
+  const since = item.met && item.since ? ` từ ${item.since.split("-").reverse().join("/")}` : "";
+  return item.met
+    ? { text: `Đạt${since}`, cls: item.side === "loss" ? "bg-neg/15 text-neg" : "bg-pos/15 text-pos" }
+    : item.near ? { text: "Gần đạt", cls: "bg-ref/15 text-ref" } : { text: "Chưa đạt", cls: "bg-raised text-muted" };
+}
+
+/** Một ô số của hộp mô phỏng: nhãn nhỏ, giá trị, dòng phụ. */
+function Cell({ label, children, sub }: { label: string; children: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="truncate text-[11px] leading-4 text-muted">{label}</span>
+      {children}
+      {sub && <span className="truncate text-[11px] leading-4 text-muted tabular-nums">{sub}</span>}
+    </div>
+  );
+}
+
+/**
+ * Hộp mô phỏng kết quả ngay trên hai nút. Quy tắc theo giá: ba cột Giá kích hoạt (chữ lớn) | So với giá hiện tại (khoảng
+ * cách % do server tính và giá đóng cửa) | Lãi/Lỗ dự kiến nếu bán cả vị thế ở mức đó (cần khối lượng và giá vốn thật;
+ * không có thì hiện giá vốn hay giá giả định). Quy tắc khác (giai đoạn, số phiên...) giữ dòng mô tả như trước.
+ */
+function Preview({ item, error, stale, cost, quantity, line, price }: {
+  item: RulePreview | null; error: string | null; stale: boolean; cost: number | null; quantity?: number | null; line?: string; price: (x: number) => string;
 }) {
   const mono = "font-mono font-semibold tabular-nums text-fg";
   const box = cx(PREVIEW_BOX, stale && "opacity-60");
   if (error) return <div role="status" aria-label="Xem trước" className={box}><span className="text-event">{error}</span></div>;
-  if (!item) return <div role="status" aria-label="Xem trước" aria-busy="true" className={box}><span>Mức giá kích hoạt hiện tại: <span className={mono}>—</span></span></div>;
+  if (!item) {
+    return (
+      <div role="status" aria-label="Xem trước" aria-busy="true" className={box}>
+        <span className="text-[11px] text-muted">Mô phỏng kết quả</span>
+        <span className={cx(mono, "text-xl")}>—</span>
+      </div>
+    );
+  }
   if (item.note) return <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}><span>{item.note}.</span></div>;
-  const since = item.met && item.since ? ` từ ${item.since.split("-").reverse().join("/")}` : "";
-  const chip = item.met
-    ? { text: `Đạt${since}`, cls: item.side === "loss" ? "bg-neg/15 text-neg" : "bg-pos/15 text-pos" }
-    : item.near ? { text: "Gần đạt", cls: "bg-ref/15 text-ref" } : { text: "Chưa đạt", cls: "bg-raised text-muted" };
+  const chip = previewChip(item);
   const priced = item.threshold !== null && (item.now_type === "price" || item.now_type === "pct");
-  const base = item.now_type === "pct" ? item.assumed_cost ?? item.cost ?? cost : null;
-  const tag = priced
-    ? line && item.reference !== null ? `${line} ${price(item.reference)}`
-      : base != null ? `${item.assumed_cost != null ? "giả sử mua ở" : "giá vốn"} ${price(base)}` : line
-    : undefined;
-  return (
-    <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}>
-      <div className="flex items-start justify-between gap-2">
+  const head = (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Mô phỏng kết quả</span>
+      <span className={cx("flex-none rounded-full px-2 py-0.5 font-semibold", chip.cls)}>{chip.text}</span>
+    </div>
+  );
+  if (!priced) {
+    return (
+      <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}>
+        {head}
         <span className="min-w-0">
           {item.now_type === "text" ? <>Cần giai đoạn <span className="font-semibold text-fg">{item.threshold_text}</span></>
-            : priced ? <>Mức giá kích hoạt hiện tại: <span className={mono}>{price(item.trigger ?? (item.threshold as number))}</span>{tag && <span className="text-muted"> ({tag})</span>}</>
             : item.threshold_text ? <>Cần {item.threshold_text}</>
             : item.threshold !== null ? <>Mức kích hoạt: <span className={mono}>{ruleThresholdText(item, price)}</span></>
             : "Mức kích hoạt"}
         </span>
-        <span className={cx("flex-none rounded-full px-2 py-0.5 font-semibold", chip.cls)}>{chip.text}</span>
+        {item.now !== null && <span className="text-muted">Hiện tại <span className="font-mono tabular-nums text-fg-2">{ruleNowText(item, price)}</span></span>}
+        {item.detail && <span className="text-muted">{item.detail}</span>}
       </div>
-      {(item.now !== null || item.gap_pct !== null) && (
-        <div className="text-muted">
-          {item.now !== null && <>Hiện tại <span className="font-mono tabular-nums text-fg-2">{ruleNowText(item, price)}</span></>}
-          {item.gap_pct !== null && <>, giá còn cách <span className="font-mono tabular-nums text-fg-2">{fmtPct2(item.gap_pct)}</span></>}
-        </div>
-      )}
-      {item.detail && <div className="text-muted">{item.detail}</div>}
+    );
+  }
+  const trigger = item.trigger ?? (item.threshold as number);
+  const realCost = item.assumed_cost == null ? item.cost ?? cost : null;
+  const pnl = realCost != null && quantity != null && quantity > 0 ? exitPnlVnd(trigger, realCost, quantity) : null;
+  const base = line && item.reference !== null ? `${line} ${price(item.reference)}`
+    : item.assumed_cost != null ? `Giả sử mua ở ${price(item.assumed_cost)}`
+    : realCost != null ? `Giá vốn ${price(realCost)}` : null;
+  const gap = item.gap_pct;
+  return (
+    <div role="status" aria-label="Xem trước" aria-busy={stale} className={box}>
+      {head}
+      <div className="grid grid-cols-3 gap-3 max-[400px]:grid-cols-2">
+        <Cell label="Giá kích hoạt" sub={base}>
+          <span className={cx(mono, "text-xl leading-6")}>{price(trigger)}</span>
+        </Cell>
+        <Cell label="So với giá hiện tại" sub={item.close != null ? `Giá ${price(item.close)}` : undefined}>
+          <span className={cx("font-mono text-sm leading-6 font-semibold tabular-nums", gap == null ? "text-fg" : gap > 0 ? "text-pos" : gap < 0 ? "text-neg" : "text-ref")}>
+            {gap == null ? (item.met ? "Đã chạm" : "—") : fmtPct2(gap)}
+          </span>
+        </Cell>
+        <Cell label="Lãi/Lỗ dự kiến" sub={pnl != null ? "chưa trừ phí, thuế bán" : quantity == null ? "theo cả vị thế" : undefined}>
+          <span className={cx("font-mono text-sm leading-6 font-semibold tabular-nums", pnl == null ? "text-muted" : pnl > 0 ? "text-pos" : pnl < 0 ? "text-neg" : "text-ref")}
+            title={pnl != null ? `${fmtMoney(pnl, true)} nếu bán ${quantity} cổ phiếu ở ${price(trigger)}` : undefined}>
+            {pnl == null ? "—" : fmtPnl(pnl)}
+          </span>
+        </Cell>
+      </div>
+      {item.detail && <span className="text-muted">{item.detail}</span>}
     </div>
   );
 }
@@ -143,7 +209,7 @@ function Preview({ item, error, stale, cost, line, price }: {
 /** Phần cấu hình của một quy tắc: quy tắc của mã (có `symbol`) hoặc quy tắc trong bộ. */
 export type RuleDraft = Pick<RuleItem, "id" | "kind" | "value" | "side" | "sufficient" | "vol_min" | "min_sessions" | "period"> & { symbol?: string };
 
-export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, onClose, onSaved, save, remove, preview: previewFn, price = fmtPrice }: {
+export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, catalog, costOf, quantity, onClose, onSaved, save, remove, preview: previewFn, price = fmtPrice }: {
   symbols: string[];
   symbol: string;
   rule: RuleDraft | null;
@@ -151,6 +217,8 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   ruleSet?: { id: number; name: string };
   catalog: RuleCatalogGroup[];
   costOf: (symbol: string) => number | null;
+  /** Khối lượng đang giữ của mã (Đầu tư giả lập): có thì hộp mô phỏng tính Lãi/Lỗ dự kiến ở mức kích hoạt */
+  quantity?: number | null;
   onClose: () => void;
   onSaved: () => void;
   /** Có: lưu quy tắc mới qua hàm này (Đầu tư giả lập, #85), không có "Đạt là đủ", không xem trước theo Nắm giữ. */
@@ -205,6 +273,9 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
   const options = baseOptions && (!needsPeriod || period !== null) ? { ...baseOptions, period: period ?? 0 } : null;
   const ready = (!needsValue || value !== null) && options !== null;
   const side = def?.fixed_side ?? sideRaw;
+  const [valueLabel, unit] = splitUnit(def?.value_label ?? "");
+  const unitText = /\([^()]+\)$/.exec((def?.value_label ?? "").trim())?.[0] ?? "";
+  const quick = QUICK[kind] ?? null;
   const volMin = options?.vol_min ?? 0;
   const minSessions = options?.min_sessions ?? 1;
   const base = `${symbol}|${kind}|${volMin}|${minSessions}|${period ?? 0}|${side}`;
@@ -215,6 +286,27 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
     const d = ref.current;
     if (d && !d.open) d.showModal();
   }, []);
+
+  /** Đổi loại quy tắc; `keepValue` giữ mức đang nhập (đổi giữa hai loại % đối xứng), không thì về mặc định của loại mới
+   *  vì đơn vị mỗi loại mỗi khác. */
+  function changeKind(next: string, keepValue = false) {
+    setKind(next);
+    if (!keepValue) setRaw(defaultOf(next));
+    setPeriodRaw(periodOf(next));
+    if (!catalog.flatMap((g) => g.kinds).find((k) => k.kind === next)?.below_options) {
+      setVolRaw("");
+      setSessRaw("1");
+    }
+    setError(null);
+  }
+
+  /** Thanh Mục đích: loại cố định một bên mà có loại đối xứng trong danh mục thì đổi loại, còn không thì bên kia khóa. */
+  const mirror = MIRROR[kind] && catalog.some((g) => g.kinds.some((k) => k.kind === MIRROR[kind])) ? MIRROR[kind] : null;
+  function pickSide(s: RuleItem["side"]) {
+    if (s === side) return;
+    if (!def?.fixed_side) return setSide(s);
+    if (mirror) { setSide(s); changeKind(mirror, true); }
+  }
 
   useEffect(() => {
     if (!canPreview) return;
@@ -280,10 +372,10 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="m-auto max-h-[calc(100dvh-32px)] w-[480px] max-w-[calc(100vw-32px)] overflow-y-auto rounded-xl border border-line bg-surface p-5 text-sm text-fg backdrop:bg-black/60"
+      className="m-auto max-h-[calc(100dvh-32px)] w-full max-w-[min(512px,calc(100vw-32px))] overflow-x-hidden overflow-y-auto rounded-xl border border-line bg-surface p-6 text-sm text-fg backdrop:bg-black/60 max-[420px]:p-4"
     >
       <h2 id={titleId} className="m-0 text-lg font-semibold">{title}</h2>
-      <form onSubmit={submit} noValidate className="mt-3 flex flex-col gap-3">
+      <form onSubmit={submit} noValidate className="mt-4 flex flex-col gap-4">
         {symbols.length > 0 ? (
           <label className={LABEL}>
             {ruleSet ? "Xem trước trên mã" : save ? "Mã" : "Mã trong danh mục"}
@@ -297,16 +389,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         )}
         <label className={LABEL}>
           Loại quy tắc
-          <select value={kind} onChange={(e) => {
-              setKind(e.target.value);
-              setRaw(defaultOf(e.target.value)); // đơn vị mỗi loại mỗi khác nên không giữ số cũ
-              setPeriodRaw(periodOf(e.target.value));
-              if (!catalog.flatMap((g) => g.kinds).find((k) => k.kind === e.target.value)?.below_options) {
-                setVolRaw("");
-                setSessRaw("1");
-              }
-              setError(null);
-            }} className={`${FIELD} [color-scheme:dark]`}>
+          <select value={kind} onChange={(e) => changeKind(e.target.value)} className={`${FIELD} [color-scheme:dark]`}>
             {catalog.map((g) => (
               <optgroup key={g.group} label={g.group}>
                 {g.kinds.map((k) => <option key={k.kind} value={k.kind}>{k.label}</option>)}
@@ -315,23 +398,26 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
           </select>
         </label>
         <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
-          <legend className="mb-1.5 p-0 text-[13px] text-muted">Quy tắc này dùng để</legend>
-          {/* Luôn đủ hai nút chia đều; loại cố định một bên thì nút kia mờ, không bấm được */}
-          <div className="grid w-full grid-cols-2 gap-3">
-            {(["profit", "loss"] as const).map((s) => (
-              <label
-                key={s}
-                className={cx(
-                  "flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold transition-colors",
-                  side === s ? (s === "profit" ? "border-pos bg-pos-soft text-pos" : "border-neg bg-neg-soft text-neg") : "border-line-strong text-fg-2",
-                  def?.fixed_side ? "cursor-not-allowed" : "cursor-pointer",
-                  def?.fixed_side && side !== s && "opacity-50",
-                )}
-              >
-                <input type="radio" name="rule-side" value={s} checked={side === s} disabled={Boolean(def?.fixed_side)} onChange={() => setSide(s)} className="sr-only" />
-                {s === "profit" ? "Chốt lãi" : "Chốt lỗ"}
-              </label>
-            ))}
+          <legend className="mb-1.5 p-0 text-[13px] text-muted">Mục đích quy tắc</legend>
+          {/* Thanh chuyển hai bên chia đều: bên đang chọn sáng màu (xanh Chốt lãi, đỏ Cắt lỗ); loại cố định một bên mà không có
+              loại đối xứng thì bên kia mờ, không bấm được */}
+          <div className="grid w-full grid-cols-2 gap-1 rounded-xl border border-line bg-sunken p-1">
+            {(["profit", "loss"] as const).map((s) => {
+              const on = side === s;
+              const off = Boolean(def?.fixed_side) && !on && !mirror;
+              return (
+                <label key={s}
+                  className={cx(
+                    "flex h-10 items-center justify-center gap-2 rounded-lg border font-semibold transition-colors has-focus-visible:outline-2 has-focus-visible:outline-pos",
+                    on ? (s === "profit" ? "border-pos bg-pos/20 text-pos" : "border-neg bg-neg/20 text-neg") : "border-transparent text-fg-2 hover:bg-raised",
+                    off ? "cursor-not-allowed opacity-50 hover:bg-transparent" : "cursor-pointer",
+                  )}>
+                  <input type="radio" name="rule-side" value={s} checked={on} disabled={off} onChange={() => pickSide(s)} className="sr-only" />
+                  {s === "profit" ? <TrendingUp aria-hidden="true" className="size-4" /> : <ShieldAlert aria-hidden="true" className="size-4" />}
+                  {s === "profit" ? "Chốt lãi" : "Cắt lỗ"}
+                </label>
+              );
+            })}
           </div>
         </fieldset>
         {!save && <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-line-strong px-3 py-2.5">
@@ -349,20 +435,41 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
           </label>
         )}
         {needsValue && (
-          <label className={LABEL}>
-            {def?.value_label}
-            {/* Ô chữ (nhận cả "2,5" lẫn "2.5"); mũi tên lên/xuống tăng giảm 0,5 như step của ô số */}
-            <input value={raw} onChange={(e) => { setRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off" className={`${FIELD} font-mono`}
-              onKeyDown={(e) => {
-                if (!isOffset || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
-                e.preventDefault();
-                const n = Math.abs(parseNumber(raw) ?? 0);
-                const next = Math.min(99.5, Math.max(0, Math.round((n + (e.key === "ArrowUp" ? 0.5 : -0.5)) * 2) / 2));
-                setRaw(String(next).replace(".", ","));
-                setError(null);
-              }} />
+          <div className={LABEL}>
+            {/* Tên truy cập giữ nguyên nhãn đầy đủ kèm đơn vị ("Mức lỗ (%)"), mắt thấy đơn vị ở hậu tố trong ô */}
+            <label htmlFor={`${titleId}-value`}>{valueLabel}{unit && <span className="sr-only"> {unitText}</span>}</label>
+            {/* Ô chữ (nhận cả "2,5" lẫn "2.5"), đơn vị cố định bên phải trong ô; mũi tên lên/xuống tăng giảm 0,5 như step của ô số */}
+            <div className="relative">
+              <input id={`${titleId}-value`} value={raw} onChange={(e) => { setRaw(e.target.value); setError(null); }} inputMode="decimal" autoComplete="off"
+                className={cx(FIELD, "font-mono tabular-nums", unit && (unit.length > 2 ? "pr-20" : "pr-10"))}
+                onKeyDown={(e) => {
+                  if (!isOffset || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+                  e.preventDefault();
+                  const n = Math.abs(parseNumber(raw) ?? 0);
+                  const next = Math.min(99.5, Math.max(0, Math.round((n + (e.key === "ArrowUp" ? 0.5 : -0.5)) * 2) / 2));
+                  setRaw(String(next).replace(".", ","));
+                  setError(null);
+                }} />
+              {unit && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-[13px] font-medium text-muted">{unit}</span>}
+            </div>
+            {quick && (
+              <div role="group" aria-label="Chọn nhanh mức" className="flex flex-wrap gap-1.5">
+                {quick.map((pct) => {
+                  const on = value === pct;
+                  const loss = side === "loss";
+                  return (
+                    <button key={pct} type="button" aria-pressed={on} onClick={() => { setRaw(String(pct)); setError(null); }}
+                      className={cx("inline-flex h-8 min-w-14 cursor-pointer items-center justify-center rounded-full border px-3 font-mono text-[13px] font-semibold tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-pos",
+                        on ? (loss ? "border-neg bg-neg/20 text-neg" : "border-pos bg-pos/20 text-pos")
+                          : "border-line-strong text-fg-2 hover:bg-raised hover:text-fg")}>
+                      {loss ? "-" : "+"}{pct}%
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             {def?.value_hint && <span className="text-xs text-faint">{def.value_hint}</span>}
-          </label>
+          </div>
         )}
         {!needsValue && def?.value_hint && <p className="m-0 text-xs text-faint">{def.value_hint}</p>}
         {hasOptions && (
@@ -386,7 +493,7 @@ export function RuleDialog({ symbols, symbol: initialSymbol, rule, ruleSet, cata
         )}
         <p className="m-0 text-[11px] leading-4 text-faint">Theo giá đóng cửa · hệ thống chỉ báo đạt hay chưa, bạn tự quyết định bán.</p>
         {hasPreview && (
-          <Preview item={shownItem} error={shownError} stale={stale} cost={costOf(symbol)} price={price}
+          <Preview item={shownItem} error={shownError} stale={stale} cost={costOf(symbol)} quantity={quantity} price={price}
             line={shownItem?.kind === "below_sma_n" && shownItem.period ? `SMA${shownItem.period}`
               : catalog.flatMap((g) => g.kinds).find((k) => k.kind === shownItem?.kind)?.line} />
         )}

@@ -16,12 +16,14 @@ import { usePaperAccount } from "./PaperAccount";
 
 let catalogCache: RuleCatalogGroup[] | null = null;
 
-export function PaperRuleDialog({ symbol, rule = null, catalog: given, onClose, onSaved }: {
+export function PaperRuleDialog({ symbol, rule = null, catalog: given, quantity = null, onClose, onSaved }: {
   symbol: string;
   /** Có: sửa quy tắc này (điền sẵn thông số, mã không đổi); không có: thêm quy tắc mới */
   rule?: RuleDraft | null;
   /** Đã có danh mục loại quy tắc (thanh Quy tắc bán vừa tải) thì truyền vào, khỏi tải lại */
   catalog?: RuleCatalogGroup[];
+  /** Khối lượng đang giữ (tab Quy tắc bán): hộp mô phỏng tính Lãi/Lỗ dự kiến ở mức kích hoạt */
+  quantity?: number | null;
   onClose: () => void;
   onSaved: () => void;
 }) {
@@ -69,6 +71,7 @@ export function PaperRuleDialog({ symbol, rule = null, catalog: given, onClose, 
         rule={rule ? { ...rule, symbol } : null}
         catalog={catalog}
         costOf={() => null}
+        quantity={quantity}
         onClose={onClose}
         onSaved={onSaved}
         save={(s, kind, value, side, options) => (rule

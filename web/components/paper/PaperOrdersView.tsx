@@ -93,11 +93,22 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
     return c;
   }, [orders]);
   const q = query.trim().toUpperCase();
-  const shown = orders.filter((o) =>
-    (status === "all" || statusGroup(o) === status)
-    && (side === "all" || o.side === side)
-    && (!q || o.symbol.includes(q))
-    && (!from || o.session_date >= from) && (!to || o.session_date <= to));
+  const byStatus = (o: PaperOrder) => status === "all" || statusGroup(o) === status;
+  const bySide = (o: PaperOrder) => side === "all" || o.side === side;
+  const byRest = (o: PaperOrder) => (!q || o.symbol.includes(q)) && (!from || o.session_date >= from) && (!to || o.session_date <= to);
+  const shown = orders.filter((o) => byStatus(o) && bySide(o) && byRest(o));
+  // Số trên từng chip lọc: số lệnh sẽ hiện nếu bấm chip đó, giữ nguyên các bộ lọc còn lại (chiều, mã, ngày với chip trạng
+  // thái; trạng thái, mã, ngày với chip chiều). Bốn thẻ phía trên vẫn là tổng của cả tài khoản.
+  const facet = (() => {
+    const st = { all: 0, open: 0, matched: 0, closed: 0 };
+    const sd = { all: 0, buy: 0, sell: 0 };
+    for (const o of orders) {
+      if (!byRest(o)) continue;
+      if (bySide(o)) { st.all += 1; st[statusGroup(o)] += 1; }
+      if (byStatus(o)) { sd.all += 1; sd[o.side] += 1; }
+    }
+    return { st, sd };
+  })();
   const filtered = status !== "all" || side !== "all" || q !== "" || from !== "" || to !== "";
   const clear = () => { setStatus("all"); setSide("all"); setQuery(""); setFrom(""); setTo(""); };
   const detail = detailId == null ? null : orders.find((o) => o.id === detailId) ?? null;
@@ -118,14 +129,15 @@ export function PaperOrdersView({ initial, embedded = false }: { initial: PaperO
         {orders.length > 0 && (
           <Toolbar>
             <Segmented label="Lọc theo trạng thái" value={status} onChange={setStatus} options={[
-              // Số lệnh từng nhóm đã có ở bốn thẻ phía trên: chip chỉ để lọc, không lặp lại số
-              { id: "all", label: "Tất cả", tone: "text-fg" },
-              { id: "open", label: "Chờ khớp", tone: "text-ref" },
-              { id: "matched", label: "Đã khớp", tone: "text-pos" },
-              { id: "closed", label: "Hủy, hết hạn", tone: "text-muted" },
+              { id: "all", label: "Tất cả", count: facet.st.all, tone: "text-fg" },
+              { id: "open", label: "Chờ khớp", count: facet.st.open, tone: "text-ref" },
+              { id: "matched", label: "Đã khớp", count: facet.st.matched, tone: "text-pos" },
+              { id: "closed", label: "Hủy, hết hạn", count: facet.st.closed, tone: "text-muted" },
             ]} />
             <Segmented label="Lọc theo chiều lệnh" value={side} onChange={setSide} options={[
-              { id: "all", label: "Mua và bán" }, { id: "buy", label: "Mua" }, { id: "sell", label: "Bán" },
+              { id: "all", label: "Mua và bán", count: facet.sd.all },
+              { id: "buy", label: "Mua", count: facet.sd.buy, tone: "text-pos" },
+              { id: "sell", label: "Bán", count: facet.sd.sell, tone: "text-neg" },
             ]} />
             <SearchInput label="Lọc theo mã" placeholder="Tìm mã" value={query} onChange={setQuery} mono className="w-36" />
             <div className="flex items-end gap-2">
