@@ -1,8 +1,8 @@
 "use client";
 
 import {
-  ArrowRight, Award, BookOpen, CandlestickChart, Check, CircleCheck, Compass, Crown, Flame, Gem, Gift, Lock, Search, ShieldCheck,
-  Star, X, type LucideIcon,
+  ArrowRight, Award, BookOpen, CandlestickChart, Check, CircleCheck, Compass, Crown, Flame, Gem, Gift, LocateFixed, Lock, Search,
+  ShieldCheck, Star, X, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -77,8 +77,11 @@ function useFitViewport(ref: RefObject<HTMLDivElement | null>) {
     if (!el || !content) return;
     const fit = () => {
       const cs = getComputedStyle(content);
-      const footer = content.querySelector(":scope > footer");
-      const below = parseFloat(cs.paddingBottom) + (footer ? footer.getBoundingClientRect().height + parseFloat(cs.rowGap || "0") : 0);
+      // Footer chung nằm trong #content (cách bằng row-gap) hoặc ngay sau #content (layout hiện tại, không gap)
+      const inner = content.querySelector(":scope > footer");
+      const after = content.parentElement?.querySelector(":scope > footer");
+      const below = parseFloat(cs.paddingBottom)
+        + (inner ? inner.getBoundingClientRect().height + parseFloat(cs.rowGap || "0") : after ? after.getBoundingClientRect().height : 0);
       const top = el.getBoundingClientRect().top + window.scrollY;
       el.style.setProperty("--journey-h", `${Math.max(480, Math.floor(window.innerHeight - top - below))}px`);
     };
@@ -148,8 +151,26 @@ function Bubble({ children, tone = "done" }: { children: ReactNode; tone?: "done
 /** Lớp nút 3D: đế dày phía dưới, lún xuống khi bấm. */
 const PRESS = "transition-[translate,border-width] duration-75 active:translate-y-[4px] active:border-b-[2px]";
 
+/** Badge gọn phía trên nút chặng đang làm: chấm sáng nhịp nhẹ, không phải nút bấm (nút Tiếp tục nhiệm vụ ở thẻ bên phải). */
+function StatusBadge() {
+  return (
+    <span className="pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2">
+      <span className="flex items-center gap-1.5 rounded-full border border-journey-done/50 bg-brand-bg/90 px-2.5 py-0.5 text-[11px] font-bold whitespace-nowrap text-journey-done shadow-md">
+        <span aria-hidden="true" className="relative flex size-2">
+          <span className="absolute inset-0 rounded-full bg-journey-done opacity-75 motion-safe:animate-ping" />
+          <span className="relative size-2 rounded-full bg-journey-done" />
+        </span>
+        Đang thực hiện
+      </span>
+    </span>
+  );
+}
+
+/** Hào quang quanh mục đang xem trên đường mòn (khác vị trí linh vật: linh vật luôn ở chặng đang làm). */
+const SELECTED_GLOW = "ring-2 ring-journey-done ring-offset-4 ring-offset-brand-bg shadow-[0_0_20px_color-mix(in_oklab,var(--color-journey-done)_40%,transparent)]";
+
 function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean; onSelect: (id: string, el: HTMLElement) => void }) {
-  const ring = selected ? "outline-4 outline-offset-4 outline-white/35" : "outline-none focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white/60";
+  const ring = cx("outline-none focus-visible:outline-4 focus-visible:outline-offset-4 focus-visible:outline-white/60", selected && SELECTED_GLOW);
 
   if (item.kind === "stage") {
     const s = item.stage;
@@ -158,7 +179,7 @@ function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean;
       : s.status === "locked" ? "bg-journey-locked border-journey-locked-deep text-journey-locked-fg"
         : "bg-journey-done border-journey-done-deep text-white";
     const bubble = s.claimable ? <Bubble tone="gold">Nhận thưởng</Bubble>
-      : s.status === "current" ? <Bubble>{s.done_count === 0 ? "Bắt đầu" : "Tiếp tục"}</Bubble> : null;
+      : s.status === "current" ? <StatusBadge /> : null;
     return (
       <>
         <span className="relative grid size-[72px] place-items-center">
@@ -166,7 +187,7 @@ function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean;
           {bubble}
           <button type="button" onClick={(e) => onSelect(s.id, e.currentTarget)} aria-pressed={selected}
             aria-label={`Chặng ${s.number}: ${s.title}, ${STATUS_LABEL[s.status].toLowerCase()}`}
-            className={cx("relative grid size-[72px] cursor-pointer place-items-center rounded-full border-b-[6px] shadow-lg shadow-black/40", PRESS, tone, ring)}>
+            className={cx("relative grid size-[72px] cursor-pointer place-items-center rounded-full border-b-[6px]", !selected && "shadow-lg shadow-black/40", PRESS, tone, ring)}>
             {s.status === "done" && !s.claimable ? <Check aria-hidden="true" className="size-9" strokeWidth={3.5} />
               : s.claimable ? <Gift aria-hidden="true" className="size-8" strokeWidth={2.4} />
                 : <Icon aria-hidden="true" className="size-8" strokeWidth={2.2} />}
@@ -207,10 +228,16 @@ function PathNode({ item, selected, onSelect }: { item: Item; selected: boolean;
         </button>
       </span>
       <span className={cx("mt-1.5 rounded-md bg-brand-bg/85 px-1.5 text-xs font-bold", tone === "gold" ? "text-journey-gold" : "text-journey-locked-fg")}>{title}</span>
-      <span className="flex items-center gap-2 rounded-md bg-brand-bg/85 px-1.5 text-[11px] text-white/60 tabular-nums">
-        {xp > 0 && <span>+{fmtInt(xp)} XP</span>}
-        {gems > 0 && <span>+{fmtInt(gems)} Ngọc</span>}
-      </span>
+      {goal && !open ? (
+        <span className="mt-0.5 rounded-md bg-brand-bg/85 px-1.5 text-[11px] font-semibold text-journey-gold tabular-nums drop-shadow-[0_0_6px_var(--color-journey-gold)]">
+          Mở khóa {[xp > 0 && `+${fmtInt(xp)} XP`, gems > 0 && `+${fmtInt(gems)} Ngọc`].filter(Boolean).join(" & ")}
+        </span>
+      ) : (
+        <span className="flex items-center gap-2 rounded-md bg-brand-bg/85 px-1.5 text-[11px] text-white/60 tabular-nums">
+          {xp > 0 && <span>+{fmtInt(xp)} XP</span>}
+          {gems > 0 && <span>+{fmtInt(gems)} Ngọc</span>}
+        </span>
+      )}
     </>
   );
 }
@@ -242,8 +269,7 @@ function saveMascot(i: number) {
 /** Cáo Mầm đứng cạnh nút chặng đang làm, phía không có đường cong đi tới (lệch phải thì đứng bên trái và ngược lại).
  *  Chặng đổi (nhận thưởng ngay tại trang, hoặc làm xong nhiệm vụ ở trang khác rồi quay lại) thì trượt từ chặng cũ sang
  *  chặng mới và hiện lời động viên vài giây. Chỉ dựng sau khi vào trang vì vị trí cũ đọc từ localStorage. */
-function PathMascot({ items }: { items: Item[] }) {
-  const idx = mascotIndex(items);
+function PathMascot({ idx, count }: { idx: number; count: number }) {
   const [shown, setShown] = useState<number | null>(null);
   const [cheer, setCheer] = useState(false);
   const shownRef = useRef<number | null>(null);
@@ -257,14 +283,14 @@ function PathMascot({ items }: { items: Item[] }) {
       saveMascot(i);
     }, ms));
     const from = shownRef.current ?? readMascot();
-    if (from !== null && from < idx && from < items.length) {
+    if (from !== null && from < idx && from < count) {
       go(0, from, false);                 // đứng ở chặng cũ một nhịp rồi trượt sang chặng mới
       go(450, idx, true);
     } else {
       go(0, idx, false);
     }
     return () => timers.forEach(clearTimeout);
-  }, [idx, items.length]);
+  }, [idx, count]);
 
   useEffect(() => {
     if (!cheer) return;
@@ -286,8 +312,8 @@ function PathMascot({ items }: { items: Item[] }) {
   );
 }
 
-function WindingPath({ items, selected, onSelect, nodeRefs }: {
-  items: Item[]; selected: string; onSelect: (id: string, el: HTMLElement) => void;
+function WindingPath({ items, current, selected, onSelect, nodeRefs }: {
+  items: Item[]; current: number; selected: string; onSelect: (id: string, el: HTMLElement) => void;
   nodeRefs: RefObject<Map<string, HTMLDivElement>>;
 }) {
   const points = items.map((_, i) => point(i));
@@ -300,7 +326,7 @@ function WindingPath({ items, selected, onSelect, nodeRefs }: {
         <path d={curve(points.slice(last))} fill="none" strokeWidth="8" strokeLinecap="round" strokeDasharray="14 14" vectorEffect="non-scaling-stroke" className="stroke-journey-path" />
         <path d={curve(points.slice(0, last + 1))} fill="none" strokeWidth="10" strokeLinecap="round" vectorEffect="non-scaling-stroke" className="stroke-journey-done" />
       </svg>
-      <PathMascot items={items} />
+      <PathMascot idx={current} count={items.length} />
       {items.map((it, i) => {
         const p = points[i];
         const half = it.kind === "goal" ? 48 : it.kind === "chest" ? 32 : 36;
@@ -418,7 +444,7 @@ function StageBody({ stage }: { stage: JourneyStage }) {
             </div>
             {open && !done && (
               <Link href={m.href} className="mt-0.5 flex flex-none items-center gap-0.5 text-xs font-semibold text-journey-done hover:underline">
-                {m.action}<ArrowRight aria-hidden="true" className="size-3.5" />
+                {m.action || "Làm ngay"}<ArrowRight aria-hidden="true" className="size-3.5" />
               </Link>
             )}
           </li>
@@ -523,6 +549,10 @@ function Sheet({ children, onClose }: { children: ReactNode; onClose: () => void
 export function JourneyView({ initial }: { initial: Journey }) {
   const [data, setData] = useState(initial);
   const items = pathItems(data);
+  // Hai trạng thái tách biệt: `currentId` là chặng đang làm (linh vật, badge Đang thực hiện đứng cố định ở đây, chỉ đổi
+  // khi dữ liệu đổi), `selected` là mục người dùng đang xem ở thẻ bên phải (bấm nút trên đường mòn chỉ đổi mục này).
+  const currentIdx = mascotIndex(items);
+  const currentId = items[currentIdx]?.id ?? items[0].id;
   const [selected, setSelected] = useState(() => focusId(pathItems(initial)));
   const [sheetOpen, setSheetOpen] = useState(false);
   const [claiming, setClaiming] = useState(false);
@@ -543,8 +573,20 @@ export function JourneyView({ initial }: { initial: Journey }) {
     const node = nodeRefs.current.get(firstSelected.current);
     if (!box || !node || box.scrollHeight <= box.clientHeight) return;
     const offset = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
-    box.scrollTop = Math.max(0, offset - box.clientHeight / 2);
+    box.scrollTo({ top: Math.max(0, offset - box.clientHeight / 2), behavior: "instant" });   // lần đầu: không trượt
   }, []);
+
+  // Nút Vị trí hiện tại: cuộn mượt cột đường mòn về linh vật và xem lại chặng đang làm
+  const locate = () => {
+    const box = scroller.current;
+    const node = nodeRefs.current.get(currentId);
+    setSelected(currentId);
+    setError(null);
+    if (!box || !node) return;
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const offset = node.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    box.scrollTo({ top: Math.max(0, offset + node.offsetHeight / 2 - box.clientHeight / 2), behavior: smooth ? "smooth" : "instant" });
+  };
 
   const select = (id: string, el: HTMLElement) => {
     opener.current = el;
@@ -578,12 +620,22 @@ export function JourneyView({ initial }: { initial: Journey }) {
     // Giá trị đầu (trước khi đo) ứng với dock bên trái: 100dvh − lề trên 24 − lề dưới 32 − footer 45 − khoảng cách 20
     <div ref={root}
       className="overflow-hidden rounded-2xl border border-white/10 bg-brand-bg text-white shadow-2xl shadow-black/40 [--journey-h:calc(100dvh-109px)] lg:grid lg:h-(--journey-h) lg:grid-cols-[3fr_2fr]">
-      <div ref={scroller} className="no-scrollbar relative flex flex-col gap-5 p-4 sm:p-6 lg:min-h-0 lg:overflow-y-auto"
-        style={{ backgroundImage: "radial-gradient(var(--color-journey-dot) 1.5px, transparent 1.5px)", backgroundSize: "22px 22px" }}>
-        <div className="lg:hidden"><TopStats data={data} /></div>
-        <div className="z-30 lg:sticky lg:top-0"><ChapterBanner data={data} /></div>
-        <WindingPath items={items} selected={selected} onSelect={select} nodeRefs={nodeRefs} />
-        <p className="m-0 text-center text-xs text-white/50 lg:hidden">{FOOTNOTE}</p>
+      <div className="relative lg:min-h-0">
+        {/* Nền chấm gắn theo nội dung (`local`) nên cuộn cùng đường mòn, phủ hết chiều cao cuộn, không lộ mảng trống */}
+        <div ref={scroller} className="no-scrollbar relative flex flex-col gap-5 p-4 pb-16 sm:p-6 sm:pb-16 lg:h-full lg:overflow-y-auto lg:overscroll-contain lg:scroll-smooth"
+          style={{ backgroundImage: "radial-gradient(var(--color-journey-dot) 1.5px, transparent 1.5px)", backgroundSize: "22px 22px", backgroundAttachment: "local" }}>
+          <div className="lg:hidden"><TopStats data={data} /></div>
+          {/* Dải dính phủ cả lề trên của khung cuộn và mờ dần xuống dưới: đường mòn cuộn qua không lộ ra phía trên tiêu đề chương */}
+          <div className="z-30 lg:sticky lg:-top-6 lg:-mx-6 lg:-mt-6 lg:bg-linear-to-b lg:from-brand-bg lg:from-75% lg:to-transparent lg:px-6 lg:pt-6 lg:pb-4">
+            <ChapterBanner data={data} />
+          </div>
+          <WindingPath items={items} current={currentIdx} selected={selected} onSelect={select} nodeRefs={nodeRefs} />
+          <p className="m-0 text-center text-xs text-white/50 lg:hidden">{FOOTNOTE}</p>
+        </div>
+        <button type="button" onClick={locate}
+          className="absolute right-4 bottom-4 z-40 flex h-11 cursor-pointer items-center gap-2 rounded-full border border-journey-done/50 bg-brand-bg/90 px-4 text-sm font-bold text-journey-done shadow-lg shadow-black/50 backdrop-blur-md transition hover:border-journey-done hover:bg-journey-done/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-journey-done max-lg:hidden">
+          <LocateFixed aria-hidden="true" className="size-4" />Vị trí hiện tại
+        </button>
       </div>
 
       <aside aria-label="Trạng thái và nhiệm vụ" className="flex min-h-0 flex-col gap-4 border-l border-white/10 p-5 max-lg:hidden">
