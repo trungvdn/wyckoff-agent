@@ -1,15 +1,13 @@
 ---
 name: dung-video
-description: Dựng video bài giảng khóa học (mp4 + phụ đề vtt): video cảnh Remotion có minh họa (khóa Wyckoff đã gom bài, Nhập môn) hoặc video slide AI soạn bằng scripts/build_video.py với giọng Azure hoặc edge-tts. Dùng khi người dùng muốn dựng, dựng lại, nghe thử hoặc kiểm tra video bài học (ví dụ "dựng video chương 2", "/dung-video 2-5 2-6", "video nào lỗi thời").
+description: Dựng video slide bài giảng khóa học (mp4 + phụ đề vtt) bằng scripts/build_video.py với giọng Azure hoặc edge-tts. Dùng khi người dùng muốn dựng, dựng lại, nghe thử hoặc kiểm tra video bài học (ví dụ "dựng video chương 2", "/dung-video 2-5 2-6", "video nào lỗi thời").
 argument-hint: "[khóa] <mã bài...> | chuong-N | kiểm tra [--giong X] [--phong-cach toi-luoi|sang|toi-gian] [--doc] [--nhat-ky]"
 ---
 
 # Dựng video bài giảng
 
-Có hai loại video. **Video cảnh Remotion** (mục "Video cảnh Remotion" cuối file) dùng cho khóa Phương pháp Wyckoff từ
-chương 1 đã gom bài (`Wyckoff-<mã bài>`) và khóa Nhập môn: ưu tiên loại này khi bài đã có kịch bản ở
-`remotion/scripts/<khóa>/<mã bài>/` hoặc người dùng nói "dựng video bài 1.x khóa wyckoff". Các mục 1–7 dưới đây là
-**video slide** dựng bằng `scripts/build_video.py`.
+Repo này chỉ còn **video slide** dựng bằng `scripts/build_video.py` (mục 1–7). **Video cảnh Remotion** đã chuyển sang
+repo Studio (mục cuối file).
 
 Video slide dựng từ slide và `notes` của bài có slide AI soạn (`source: llm`). Bài dùng slide theo mẫu không có lời giảng:
 soạn slide trước bằng `/soan-slide`. Cách dựng và định dạng file ở `docs/course.md#video`.
@@ -109,88 +107,6 @@ Liệt kê bài đã dựng (mã, thời lượng, dung lượng), bài bỏ qua
 
 ## Video cảnh Remotion
 
-Mỗi bài 10 cảnh (`scene1`–`scene10`; bài không có câu hỏi cuối thì 9 cảnh), 16:9 `Wyckoff-<mã bài>` và 9:16
-`Wyckoff-<mã bài>-doc` (cùng âm thanh, chỉ đổi khung; khóa khác tiền tố `NhapMon-`, `CoBan-`). Code cảnh ở `remotion/src/compositions/wyckoff/Chuong<N>.tsx`, đăng ký ở `remotion/src/Root.tsx`.
-
-### Quy trình
-
-1. Kịch bản từng cảnh `remotion/scripts/wyckoff/<mã bài>/sceneN.txt` từ bài đọc `docs/wyckoff/chapter-NN-*.md`;
-   cuối bài chỉ đường trên app. Cấu trúc hook theo memory "Cấu trúc video micro-learning".
-   - **Câu hỏi cuối chỉ cho bài giải thích khái niệm kỹ thuật phức tạp** (sự kiện, pha, giá và khối lượng...): hai cảnh
-     câu hỏi A/B/C đếm ngược và đáp án kèm việc nhỏ (`quizScenes`).
-   - **Bài giới thiệu khóa học, bài đơn giản**: không hỏi; một cảnh kết `outroScene` (ý chính của bài + việc nhỏ trên
-     app), bài còn 9 cảnh. Mẫu: bài 1.1.
-2. Viết cảnh trong `Chuong<N>.tsx`, `npx tsc --noEmit -p .` (trong `remotion/`), xem nhanh
-   `npx remotion still Wyckoff-<L> --frame=N out.png`. Lời đọc:
-   - Cảnh đọc liền nhiều thuật ngữ tiếng Anh: viết thành câu có dấu phẩy ("các khái niệm Wyckoff, như Selling Climax,
-     ..."), thêm `padAfter` 0,5–0,6 giây trong `scenes.json` để chuyển cảnh không đột ngột.
-3. **Dựng bằng một lệnh** (giọng, kiểm tra âm thanh, render, chụp lưới, tab Video, nhật ký):
-
-   ```bash
-   python scripts/dung_video.py wyckoff <L...|chuong-N> --dry-run    # xem kế hoạch, ước tính token Gemini trước
-   python scripts/dung_video.py wyckoff <L...|chuong-N> [tham số]
-   ```
-
-   Mặc định ở `config/video.yaml` (giữ cách dựng hiện tại). Bảng tham số ở `docs/course.md#tham-số-dựng-video`. Đầu vào
-   của skill `$ARGUMENTS` có tham số thì chuyển nguyên sang lệnh, ví dụ `/dung-video wyckoff 2-1 --giong Puck --doc`.
-   - **Mặc định:** chỉ bản ngang, không bản dọc (`--doc` để thêm), không ghi nhật ký (`--nhat-ky` để ghi). Giọng
-     Zephyr, phong cách `toi-luoi`.
-   - Giọng: script đọc cả bài trong một lần (đọc riêng từng cảnh làm giọng lệch, lỗi video 1.1 ngày 03/12/2026), chỉ
-     đọc lại khi lời đọc, giọng hoặc bảng phát âm đổi. Tốn token Gemini: báo con số ước tính của `--dry-run` cho người
-     dùng khi dựng từ 3 bài trở lên.
-   - Chạy nền (`run_in_background`) khi quá 2 bài: mỗi bài khoảng 1,5 phút mỗi khổ, thêm vài phút nếu đọc giọng.
-   - Xong thì **xem ảnh lưới** `output/video-check/<khóa>-<L>[-doc].png`: chữ không chạm mép, thẻ không đè nhau, nhãn
-     biểu đồ không đè nến hay nhãn khác. Script in "CẢNH BÁO" khi âm lượng cảnh lệch quá 3 dB hoặc cuối cảnh còn tiếng.
-   - Có nhật ký (`--nhat-ky`): script ghi thời gian, token Gemini; token Claude thì ước tính theo mức tăng ngữ cảnh
-     (`get_usage`) rồi ghi thêm vào mục đó.
-   - Lệnh rời (khi cần gỡ lỗi): `scripts/tts_series.py` (giọng), `npx remotion render ... --props=<json>`,
-     `scripts/nhap_mon_video.py --course <khóa> <L>` (tab Video).
-
-### Tên gọi và thương hiệu
-
-- Logo Mamola góc trên trái (`lessonComponent(..., true)` bật `brand`).
-- Không dùng "AI Investment": gọi là "Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff", nằm ở trang Phân tích cổ
-  phiếu, tab Phương pháp Wyckoff (`docs/course.md`, mục tên gọi).
-- Gọi "khóa học", không gọi "giáo trình".
-
-### Minh họa cho nội dung đang nói
-
-Cảnh nào lời đọc nói tới thứ nhìn được thì **thêm minh họa** thay vì chỉ có chữ:
-
-| Lời đọc nhắc tới | Minh họa |
-|---|---|
-| Giá đi ngang, tăng, giảm; kháng cự, hỗ trợ | `PriceVolumeChart` với `lines` (kháng cự, hỗ trợ) và `zone` |
-| Khối lượng lớn, nhỏ; cung, cầu | `marks` loại `volume` tô cột khối lượng |
-| Sự kiện Wyckoff (SC, AR, ST, Spring, SOS, LPS, UT, UTAD, SOW...) | Nến đặc trưng (`highs`/`lows` của `barsFromCloses`) + `arrow` có nhãn tên sự kiện |
-| Pha, giai đoạn, vùng tích lũy / phân phối | `zone` bao đoạn phiên, nhãn ngắn |
-| Ảnh giao diện app, sơ đồ | ảnh trong `remotion/public/`, `StepChain`, `VersusComparison` |
-
-Cảnh khái niệm thuần (chuỗi nguyên nhân, so sánh hai cách nghĩ, câu hỏi quiz) không cần biểu đồ.
-
-Quy tắc biểu đồ (`remotion/src/components/lesson/chart.tsx`):
-
-- Số giả định, luôn có chú thích "Minh họa, không phải giá thật"; không dùng giá mã thật.
-- Mỗi dấu (`lines`, `marks`) có `at` = `cue("từ khóa", giây dự phòng)` để hiện đúng lúc lời đọc nhắc tới; nến vẽ dần
-  bằng `reveal`.
-- Nhãn ngắn (≤ 25 ký tự). Nhãn đường nằm mép trái, nhãn khối lượng dưới cột, nhãn mũi tên xuống ở dải trên; `zone`
-  có `labelAt: "bottom"` khi mép trên đã có nhãn khác.
-- Dữ liệu nến đặt thành hằng `BARS_<bài>_<ý>` đầu file, dựng bằng `barsFromCloses(closes, vols, wick, highs, lows)`.
-- Biểu đồ chỉ gọi tên sự kiện (không nói về khối lượng) thì `volume={false}` để giá chiếm cả chiều cao. Các sự kiện
-  gần nhau thì xen mũi tên lên, xuống (ví dụ SC, Spring, LPS chỉ lên; AR, SOS, UT chỉ xuống) để nhãn không chồng nhau.
-- Biểu đồ tự chừa dải cho nhãn mũi tên xuống (trên), nhãn mũi tên lên (giữa giá và khối lượng), nhãn khối lượng
-  (dưới) và nhãn đường; vẫn phải xem khung chụp vì nhãn dài có thể đè nhau.
-
-### Bố cục khi có minh họa
-
-- **Khổ ngang:** nửa trái giữ tiêu đề (kicker + câu hỏi lớn) như cũ; nửa phải chia đôi bằng `SplitStage`
-  (`ratio={0.42}`): trên là nội dung (`RowList compact` hoặc `Beats` thẻ `row compact`), dưới là minh họa cao
-  `useIllustrationHeight(0.42)`.
-- **Khổ dọc:** `SplitStage` tự xếp nội dung rồi minh họa dưới tiêu đề; kiểm tra bản `-doc` cùng lúc.
-- Nội dung trên tối đa 3 dòng ngắn để minh họa đủ cao; nhiều hơn thì tách cảnh hoặc bỏ minh họa.
-
-- Trong `Chuong1.tsx` có helper `Illustrated` (`top`, `chart={(h) => <PriceVolumeChart height={h} ... />}`) gói sẵn
-  `SplitStage` và chiều cao minh họa; chương sau chép helper này sang file chương mới.
-
-Mẫu: chương 1, gồm `Bai11` cảnh 2 (chu kỳ với SC, AR, Spring, SOS, LPS, UT), `Bai12` cảnh 1, 4, `Bai13` cảnh 3–6,
-`Bai14` cảnh 1, 4, 5, `Bai15` cảnh 4, 6, `Bai16` cảnh 2. Bài 1.7 (phạm vi, lộ trình) không có cảnh cần biểu đồ.
-
+Từ 15/12/2026 video cảnh Remotion (khóa Wyckoff, Nhập môn, Phân tích cơ bản, video mạng xã hội) dựng ở repo [paper2pro-studio](https://github.com/trungvdn/paper2pro-studio),
+không còn trong repo này. Studio ghi mp4, phụ đề `.vtt` và manifest vào thư mục khóa học của app theo hợp đồng
+`wyckoff/course_video.py` (`P2P_APP_COURSE_DIR`). Người dùng muốn dựng loại này thì nói rõ cần mở repo Studio.

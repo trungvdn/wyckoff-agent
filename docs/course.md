@@ -226,6 +226,8 @@ Cùng ngày đã dựng 17 bài chương 1, 2 theo bảng, sau đó dựng lại
 
 **Tên gọi trong video (dùng cho mọi video sau).** Lời đọc và hình không gọi "AI Investment" hay "hệ thống AI". Tên đúng là **Hệ thống phân tích cổ phiếu theo phương pháp Wyckoff**, nằm trong trang **Phân tích cổ phiếu**, tab **Phương pháp Wyckoff** (`/co-phieu/<mã>`; tab còn lại là Phân tích cơ bản). Câu kêu gọi cuối video chỉ rõ đường đi: "mở app, vào trang Phân tích cổ phiếu, chọn tab Phương pháp Wyckoff", rồi tới thẻ cần dùng (ví dụ thẻ Sự kiện đã nhận diện). Thương hiệu là **Mamola** (không còn FinMầm): logo ở góc trên bên trái, ảnh chính thức `remotion/public/brand/logo-mamola-*.png` chép từ `web/public/images/`.
 
+> Từ 15/12/2026 phần dựng video Remotion chuyển sang repo [paper2pro-studio](https://github.com/trungvdn/paper2pro-studio). Đường dẫn `remotion/...` và các script `dung_video.py`, `nhap_mon_video.py` nhắc dưới đây tính trong repo đó (bỏ tiền tố `remotion/`, script ở `pipeline/`).
+
 #### Dựng lại bài 1-1 ngày 02/12/2026
 
 Video **Wyckoff-1-1 "Mục đích của giáo trình"** (`remotion/out/wyckoff-1-1.mp4`, đưa vào `data/course/video/1-1.mp4`): 10 cảnh, 1 phút 45 giây (3.150 khung, 30 fps), 29,6 MB. Thay đổi:
@@ -520,6 +522,8 @@ Khóa thứ hai (`nhap-mon`, `wyckoff/course.py::COURSES`) cho người mới, m
 
 ### Tham số dựng video
 
+> Từ 15/12/2026 phần dựng video Remotion chuyển sang repo [paper2pro-studio](https://github.com/trungvdn/paper2pro-studio). Đường dẫn `remotion/...` và các script `dung_video.py`, `nhap_mon_video.py` nhắc dưới đây tính trong repo đó (bỏ tiền tố `remotion/`, script ở `pipeline/`).
+
 Video cảnh Remotion của mọi khóa (Nhập môn, Phân tích cơ bản, Phương pháp Wyckoff) dựng bằng một lệnh, mặc định trong `config/video.yaml` giữ đúng cách dựng hiện tại; ghi đè từng lần chạy bằng tham số (người dùng duyệt 03/12/2026):
 
 ```bash
@@ -553,6 +557,8 @@ python scripts/dung_video.py wyckoff 1-4 --giong Puck --phong-cach sang --doc --
 - Thử 03/12/2026: bài 1-4 mặc định ra video như trước (1 phút 35 giây cả chuỗi, Gemini 0); 1-4 `--phong-cach sang --doc --khong-xuat-web` 3 phút cho hai khổ.
 
 ### Video khóa Nhập môn
+
+> Từ 15/12/2026 phần dựng video Remotion chuyển sang repo [paper2pro-studio](https://github.com/trungvdn/paper2pro-studio). Đường dẫn `remotion/...` và các script `dung_video.py`, `nhap_mon_video.py` nhắc dưới đây tính trong repo đó (bỏ tiền tố `remotion/`, script ở `pipeline/`).
 
 Video bài học dựng bằng Remotion (`remotion/`) theo phong cách video ngắn của kênh (nền tối lưới chấm, tiêu đề in hoa có chữ tô màu, thẻ minh họa động, phụ đề karaoke, giọng Gemini Zephyr), nhưng khổ ngang 1920×1080, 30 fps như video khóa Wyckoff: tiêu đề cột trái, thẻ cột phải, phụ đề dải dưới, dòng "Nhập môn chứng khoán · Bài N.M" góc trên và thanh tiến độ ở đáy. Bố cục ngang là `WIDE_LAYOUT` (`remotion/src/lib/layout.tsx`); các video dọc `Tap*` vẫn dùng bố cục cũ.
 

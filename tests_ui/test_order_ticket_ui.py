@@ -24,7 +24,8 @@ def _json(route: Route, body: dict, status: int = 200) -> None:
 
 
 def _watch(page: Page):
-    return page.get_by_role("button", name=re.compile("theo dõi$", re.I))
+    # Nút Theo dõi ở thanh trên (title "Theo dõi DEMO" / "Bỏ theo dõi DEMO"); từ #316 rổ Wyckoff Watchlist cũng có tab "Theo dõi"
+    return page.get_by_role("button").and_(page.get_by_title(re.compile(r"theo dõi DEMO$", re.I)))
 
 
 def test_nut_an_khi_chua_bat_dat_lenh(page: Page) -> None:

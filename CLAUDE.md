@@ -68,8 +68,6 @@ python scripts/contest.py rank --dry-run    # #86: giải đấu (list, create, 
 python scripts/ceremony_demo.py --people 30 --dry-run  # #86: lễ trao giải thử với người tham gia ngẫu nhiên, chỉ Postgres trên máy này; --xoa dọn (docs/contests.md#lễ-thử)
 python scripts/forward_test_ready.py --no-update  # chỉ in vị thế giả định đang đạt tiêu chí Chốt lãi / Chốt lỗ của trang Giả lập mua bán (#60), không ghi, không có lịch
 python scripts/build_course.py --check      # kiểm tra slide, quiz và kiểm tra cuối chương đã có; --dry-run --chapter 2 liệt kê bài sẽ sinh (sinh thật tốn tiền API)
-python scripts/dung_video.py wyckoff 1-4 --dry-run   # dựng video cảnh Remotion cả chuỗi (giọng, render, kiểm tra, tab Video) theo config/video.yaml; --giong, --phong-cach toi-luoi|sang|toi-gian, --doc, --nhat-ky... (docs/course.md#tham-số-dựng-video)
-python scripts/nhap_mon_video.py 1-1 --dry-run  # video khóa Nhập môn dựng bằng Remotion (composition NhapMon-1-1, khổ ngang) vào tab Video (docs/course.md#video-khóa-nhập-môn)
 python scripts/build_video.py 1-1 --dry-run  # video bài giảng từ slide và lời giảng, cần web đang chạy (docs/course.md#video)
 python scripts/build_video.py --say "Sau SC là AR." --out output/thu.mp3  # nghe thử một câu; --lexicon đọc theo config/pronunciation.yaml (#56, mặc định không dùng)
 python scripts/build_exercises.py --dry-run # đề bài tập đánh dấu SC, Spring, SOS và BC, UTAD, SOW từ cache/; bỏ --dry-run để ghi data/course/exercises.json
@@ -77,8 +75,6 @@ python scripts/build_replay_bank.py --dry-run   # #103: kịch bản biểu đ�
 python scripts/build_duel_bank.py --dry-run     # #103: kịch bản 80 phiên biểu đồ thật của Đấu Trường Nến Mù từ cache/ quanh Spring, SOS, UTAD, SOW -> data/course/duel_bank.json, sync_course.py đẩy lên server; chưa có file thì server dùng 6 kịch bản tổng hợp (docs/games.md#kịch-bản-đấu-trường)
 python scripts/pulse_settle.py --dry-run   # #103: chấm phiếu Dự Đoán Phiên Mai từ cache/ (Hạt Mầm vào game_seeds, chuông), lịch 17:05 deploy/wyckoff-pulse.timer; server cũng tự chấm khi có người mở trang (docs/games.md#dự-đoán-phiên-mai)
 python scripts/build_replay_scenarios.py --dry-run  # #103: kịch bản trò chơi Bắt Nhịp Sóng Wyckoff (nến tổng hợp, ẩn mã) -> web/lib/games/replayScenarios.json; sửa thì chạy lại tests/test_replay_scenarios.py (docs/games.md)
-python scripts/marketing_week.py --dry-run   # #105: gói nội dung đăng tay hằng tuần (video 9:16 từ bài học, caption, bảng số liệu) -> output/marketing/; --render dựng video (docs/marketing.md)
-python scripts/cartoon_images.py co-ban-1-1 --dry-run  # #105: tranh hoạt hình cho video Tranh kể chuyện theo remotion/public/cartoon/<bài>/shots.json, Gemini API tốn phí (docs/marketing.md#phong-cách-video-tranh-kể-chuyện)
 python scripts/job_heartbeat.py wyckoff-scan.service --dry-run  # sự kiện job_run khi unit wyckoff-*.service dừng; trên VM chạy qua drop-in deploy/wyckoff-heartbeat.conf (docs/monitoring.md#job-chạy-đúng-giờ)
 sudo python3 scripts/check_prod_config.py   # trên VM: .env quyền 600, không khóa chữ rõ, file khóa Key Vault, hai lớp của admin, thanh toán thật tắt; chỉ đọc (docs/runbook.md)
 sudo python3 scripts/backup_db.py --dry-run  # trên VM: sao lưu Postgres lên Azure Blob (lịch 02:30, deploy/wyckoff-backup.timer); --list, --restore-test latest diễn tập khôi phục vào Postgres tạm (docs/backup.md)
@@ -216,4 +212,4 @@ Chi tiết hiển thị số, tiền và khung Đặt lệnh ở `.claude/rules/
 | `tests.md` | `tests/` | Không gọi mạng, dữ liệu DEMO, `Config()`, không nới test bất biến |
 | `docs.md` | `docs/`, `README.md`, `CLAUDE.md` | Định dạng, CRLF, roadmap, tài liệu theo tính năng |
 
-Skill (`.claude/skills/`, gọi bằng `/tên`): `/soan-slide` soạn slide khóa học ngay trong phiên, không gọi API; `/soan-quiz` soạn quiz theo bài hoặc kiểm tra cuối chương, cũng không gọi API; `/dung-video` dựng video bài giảng từ slide (`docs/course.md`). `/video-so-tay` dựng video mạng xã hội 9:16 phong cách Sổ tay giấy từ một chủ đề (mẫu `remotion/src/compositions/mxh/LamPhat.tsx`).
+Skill (`.claude/skills/`, gọi bằng `/tên`): `/soan-slide` soạn slide khóa học ngay trong phiên, không gọi API; `/soan-quiz` soạn quiz theo bài hoặc kiểm tra cuối chương, cũng không gọi API; `/dung-video` dựng video slide bài giảng (`docs/course.md`). Video Remotion (bài giảng dạng cảnh, mạng xã hội, nhân vật Minh) dựng ở repo `paper2pro-studio` từ 15/12/2026.

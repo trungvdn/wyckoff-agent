@@ -132,7 +132,7 @@ def load_video(slides_dir: str | Path, lesson_id: str, slides: list[dict[str, An
 
 
 # ------------------------------------------------------------------ video theo cảnh (Remotion, khóa Nhập môn)
-# Dựng ở remotion/ (composition NhapMon-<mã bài>, khổ 1920×1080, 30 fps); scripts/nhap_mon_video.py ghi manifest,
+# Dựng ở repo paper2pro-studio (composition NhapMon-<mã bài>, 1920×1080, 30 fps); pipeline/nhap_mon_video.py ở đó ghi manifest,
 # phụ đề và chép mp4 vào <thư mục slide của khóa>/video/.
 
 SCENE_FPS = 30
@@ -141,7 +141,7 @@ _END_RE = re.compile(r"[.!?…]$")
 
 
 def scene_timeline(seconds: list[float], pads: list[float], fps: int = SCENE_FPS) -> list[tuple[float, float]]:
-    """(bắt đầu, kết thúc) từng cảnh, làm tròn ra frame như `LessonVideo` (remotion/src/lib/lesson.tsx)."""
+    """(bắt đầu, kết thúc) từng cảnh, làm tròn ra frame như `LessonVideo` (src/lib/lesson.tsx trong repo paper2pro-studio; bản chép ở pipeline/app_contract.py phải khớp)."""
     out, f = [], 0
     for s, p in zip(seconds, pads):
         n = max(1, int(math.floor((s + p) * fps + 0.5)))

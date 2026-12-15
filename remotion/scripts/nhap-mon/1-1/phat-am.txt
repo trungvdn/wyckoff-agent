@@ -1,3 +1,0 @@
-# Cách đọc thuật ngữ cho Gemini TTS (chỉ áp vào lời đọc, phụ đề giữ chữ gốc): chữ viết => cách đọc
-FPT => Ép Pê Tê
-HOSE => Hô Dê
