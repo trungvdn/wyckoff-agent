@@ -116,7 +116,7 @@ class GeminiClient:
     """Gemini qua REST (không cần thêm thư viện), đầu ra JSON theo schema (`responseJsonSchema`).
 
     Dùng cho việc nền cần rẻ (Tóm tắt kỳ này của trang Vĩ mô). Khóa lấy từ `WYCKOFF_GEMINI_API_KEY` (cùng biến với
-    `remotion/scripts/tts_gemini.py`), gửi trong header, không đưa vào URL hay log. Token suy nghĩ của model tính như
+    `scripts/tts_gemini.py` của repo paper2pro-studio), gửi trong header, không đưa vào URL hay log. Token suy nghĩ của model tính như
     token ra (đúng cách Google tính tiền)."""
 
     def __init__(self, model: str = GEMINI_DEFAULT_MODEL, max_tokens: int = 8000, api_key: str | None = None,

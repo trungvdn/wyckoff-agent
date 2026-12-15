@@ -1,1 +1,0 @@
-Biểu đồ nến hiển thị giá trần, sàn, tham chiếu, đường giá vốn và lệnh chờ của bạn, cùng dấu Mua, Bán tại phiên khớp. Đổi khung thời gian từ ba tháng tới toàn bộ lịch sử, hoặc tìm mã khác ngay tại ô tìm kiếm.

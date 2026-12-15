@@ -1,1 +1,0 @@
-Tab Lệnh chờ khớp hiện lệnh vừa đặt, có nút Sửa để đổi giá, khối lượng và nút Hủy. Tab Lệnh đã khớp trong ngày cho biết giá khớp bình quân, giá trị, phí và thuế của từng lệnh.

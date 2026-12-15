@@ -1,1 +1,0 @@
-Tab Bảng giá mở đầu bằng bốn thẻ chỉ số VNINDEX, VN30, HNX30 và HNXINDEX, với đường điểm trong phiên, khối lượng và số mã tăng giảm. Bấm Ngày để xem nến ngày, bấm tên chỉ số để lọc bảng giá theo sàn.

@@ -41,5 +41,5 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# Video hướng dẫn dựng từ remotion/ (lớn, không commit; xem components/paper/GuideVideo.tsx)
+# Video hướng dẫn dựng ở repo paper2pro-studio (lớn, không commit; xem components/paper/GuideVideo.tsx)
 /public/videos/

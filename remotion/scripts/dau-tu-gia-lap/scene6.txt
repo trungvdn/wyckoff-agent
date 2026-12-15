@@ -1,1 +1,0 @@
-Ở tab Đặt lệnh, bốn thẻ trên cùng cho biết tài sản ròng và lãi lỗ so với vốn, lãi lỗ trong phiên, sức mua, cùng giá trị cổ phiếu đang giữ kèm dư nợ Margin.

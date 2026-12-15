@@ -1,1 +1,0 @@
-Bảng Danh mục đang nắm giữ cho biết giá vốn, giá thị trường và lãi lỗ từng mã; nhãn Chốt lỗ hay Chốt lãi hiện khi quy tắc bán đã đạt. Chọn Bán để đặt lệnh bán: thanh Quy tắc bán ngay trên nút đặt lệnh cho biết quy tắc nào đã đạt, để bạn xem lại trước khi quyết định.

@@ -1,1 +1,0 @@
-Tab Khớp lệnh liệt kê các lệnh khớp trong phiên theo thời gian hoặc theo mức giá, kèm thanh khớp chủ động. Tab Thông tin tóm tắt mã đang chọn: giá trị giao dịch, khối lượng trung bình 20 phiên, P/E, EPS, vốn hóa, hiệu suất và biên độ giá 52 tuần.

@@ -8,7 +8,7 @@ import { fmtClock } from "@/lib/format";
 
 /**
  * Link video: YouTube (watch?v=, youtu.be/, shorts/, embed/) hoặc file video trực tiếp (.mp4, .webm).
- * Mặc định là bản dựng của remotion/ (`npm run render:dau-tu-gia-lap`) chép vào web/public/videos/ (không commit).
+ * Mặc định là bản dựng ở repo paper2pro-studio (`npm run render:dau-tu-gia-lap`) chép vào web/public/videos/ (không commit).
  */
 const GUIDE_VIDEO_URL = "/videos/huong-dan-dau-tu-gia-lap.mp4";
 
