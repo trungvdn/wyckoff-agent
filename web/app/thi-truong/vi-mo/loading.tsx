@@ -1,5 +1,5 @@
-import { MacroLoading } from "@/components/macro/MacroLoading";
+import { VnLoading } from "@/components/macro/vn/VnLoading";
 
 export default function Loading() {
-  return <MacroLoading />;
+  return <VnLoading />;
 }

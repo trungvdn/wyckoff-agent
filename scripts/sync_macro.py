@@ -5,7 +5,7 @@
     python scripts/sync_macro.py --backfill 2015      # dựng lịch sử một lần: IMF, FRED từ năm 2015, rồi nguồn hằng ngày
     python scripts/sync_macro.py --source fred        # chỉ một số nguồn
     python scripts/sync_macro.py --source qd          # chỉ lịch sử lãi suất điều hành (bảng quyết định, không gọi mạng)
-    python scripts/sync_macro.py --manual vn_pmi 2026-11 52,0 [--published 2026-12-01]   # nhập tay PMI tháng mới
+    python scripts/sync_macro.py --manual vn_pmi <YYYY-MM> <số> [--published <ngày công bố>]   # nhập tay PMI tháng mới; số lấy từ bản tin S&P Global, một chữ số thập phân
     python scripts/sync_macro.py --summary-only [--dry-run]   # chỉ viết lại Tóm tắt kỳ này (--dry-run: in bản theo mẫu)
     python scripts/sync_macro.py --source lich [--dry-run]    # chỉ lịch công bố chính thức (FRED: CPI, thất nghiệp Mỹ)
 
@@ -42,6 +42,7 @@ lịch ước tính của Cục Thống kê, PMI tính trong `wyckoff/macro_cale
 from __future__ import annotations
 
 import argparse
+import logging
 import os
 import sys
 from collections import Counter
@@ -78,6 +79,27 @@ def env_value(name: str) -> str:
             if key.strip() == name:
                 return value.strip().strip("'\"")
     return ""
+
+
+class _WarningLog(logging.Handler):
+    """Gom cảnh báo "phần lỗi" của một nguồn (Cục Thống kê một file bị gỡ) để ghi trạng thái đồng bộ một phần."""
+
+    def __init__(self) -> None:
+        super().__init__(logging.WARNING)
+        self.lines: list[str] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.lines.append(record.getMessage())
+
+
+def record(store: MacroStore | None, source: str, now: datetime, status: str, error: str | None) -> None:
+    """Ghi kết quả đồng bộ của nguồn cho mục Tình trạng dữ liệu; `--dry-run` không ghi, lỗi ghi không chặn nguồn khác."""
+    if store is None:
+        return
+    try:
+        store.record_sync(source, now.isoformat(timespec="minutes"), status, error)
+    except DatabaseError as exc:
+        print(f"{source}: không ghi được trạng thái đồng bộ: {exc}")
 
 
 def fetchers(start_year: int, reports: int) -> dict[str, Callable[[], list[Observation]]]:
@@ -164,12 +186,17 @@ def main(argv: list[str] | None = None) -> int:
         if name == "lich":
             failed += sync_calendar(store, now.date())
             continue
+        warned = _WarningLog()
+        logging.getLogger("wyckoff.macro_sources").addHandler(warned)
         try:
             observations = run[name]()
         except Exception as exc:  # noqa: BLE001 - một nguồn lỗi không chặn nguồn khác
             failed += 1
             print(f"{name}: LỖI {type(exc).__name__}: {exc}")
+            record(store, name, now, "failed", f"{type(exc).__name__}: {exc}")
             continue
+        finally:
+            logging.getLogger("wyckoff.macro_sources").removeHandler(warned)
         per = Counter(o.series for o in observations)
         detail = ", ".join(f"{SERIES[k].name} {n}" for k, n in per.items())
         if store is None:
@@ -182,6 +209,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{name}: LỖI ghi database: {exc}")
             continue
         print(f"{name}: {len(observations)} kỳ ({detail}); mới {rep.new}, sửa {rep.revised}, không đổi {rep.unchanged}")
+        record(store, name, now, "partial" if warned.lines else "ok", "; ".join(warned.lines) or None)
 
     if store is not None:
         print("\nTrong database:")

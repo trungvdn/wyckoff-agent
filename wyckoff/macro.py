@@ -56,7 +56,19 @@ MIGRATIONS = [
                  source TEXT NOT NULL,
                  fetched TEXT NOT NULL,
                  PRIMARY KEY (item, release_date))"""),
+    # Kết quả đồng bộ gần nhất của từng nguồn (V4 18/12/2026, docs/macro.md#tình-trạng-dữ-liệu): phân biệt "nguồn chưa
+    # công bố" với "đồng bộ thất bại". Mỗi nguồn một dòng, ghi đè mỗi lần chạy; `error` là lỗi (thất bại) hoặc cảnh
+    # báo phần lỗi (đồng bộ một phần), không chứa khóa hay dữ liệu người dùng.
+    sql_step(4, "tình trạng đồng bộ vĩ mô",
+             """CREATE TABLE IF NOT EXISTS macro_sync_status (
+                 source TEXT PRIMARY KEY,
+                 last_run TEXT NOT NULL,
+                 last_ok TEXT,
+                 status TEXT NOT NULL,
+                 error TEXT)"""),
 ]
+
+SYNC_ERROR_MAX = 300   # ký tự lỗi lưu lại cho mỗi nguồn
 
 
 @dataclass(frozen=True)
@@ -218,6 +230,17 @@ class MacroStore:
         return [{"period": r[0], "value": float(r[1]), "published": r[2], "published_est": bool(r[3]), "source": r[4]}
                 for r in rows]
 
+    def releases(self, key: str, day: str) -> dict[str, list[tuple[str, float, bool]]]:
+        """{kỳ: [(ngày công bố, giá trị, ước tính)] tăng dần theo ngày} của mọi bản đã công bố tới hết ngày `day`: bản
+        đầu là lần công bố đầu tiên, các bản sau là số sửa. Cho biểu đồ theo tháng công bố (V5.1): đặt kỳ ở tháng công bố
+        đầu tiên với số biết được lúc đó, không dời kỳ sang tháng sửa số."""
+        out: dict[str, list[tuple[str, float, bool]]] = {}
+        with self._connect() as c:
+            for r in c.execute("SELECT period, published, value, published_est FROM macro_observations "
+                               "WHERE series = ? AND published <= ? ORDER BY period, published", (key, day)).fetchall():
+                out.setdefault(r[0], []).append((r[1], float(r[2]), bool(r[3])))
+        return out
+
     def latest(self, key: str, day: str) -> tuple[str, float, str] | None:
         """(kỳ, giá trị, ngày công bố) của kỳ mới nhất đã công bố tới ngày `day`."""
         with self._connect() as c:
@@ -290,6 +313,27 @@ class MacroStore:
                              "AND release_date >= ? AND release_date <= ? ORDER BY release_date, item",
                              (day, start, end)).fetchall()
         return [{"item": r[0], "release_date": r[1], "source": r[2]} for r in rows]
+
+    def record_sync(self, source: str, ran_at: str, status: str, error: str | None = None) -> None:
+        """Ghi kết quả đồng bộ gần nhất của `source`: `ok`, `partial` (một phần lỗi) hoặc `failed`.
+
+        `last_ok` chỉ đổi khi lần chạy có lấy được số (`ok`, `partial`), để biết lần thành công cuối dù lần sau lỗi.
+        """
+        if status not in ("ok", "partial", "failed"):
+            raise ValueError(f"trạng thái lạ: {status}")
+        ok = ran_at if status != "failed" else None
+        with self._connect(write=True) as c:
+            c.execute("INSERT INTO macro_sync_status (source, last_run, last_ok, status, error) VALUES (?, ?, ?, ?, ?) "
+                      "ON CONFLICT (source) DO UPDATE SET last_run = excluded.last_run, "
+                      "last_ok = COALESCE(excluded.last_ok, macro_sync_status.last_ok), status = excluded.status, "
+                      "error = excluded.error",
+                      (source, ran_at, ok, status, (error or None) and error[:SYNC_ERROR_MAX]))
+
+    def sync_status(self) -> dict[str, dict]:
+        """Nguồn -> {last_run, last_ok, status, error} của lần đồng bộ gần nhất."""
+        with self._connect() as c:
+            rows = c.execute("SELECT source, last_run, last_ok, status, error FROM macro_sync_status").fetchall()
+        return {r[0]: {"last_run": r[1], "last_ok": r[2], "status": r[3], "error": r[4]} for r in rows}
 
     def counts(self) -> dict[str, tuple[int, str | None]]:
         """Chuỗi -> (số kỳ, kỳ mới nhất), cho script in tình trạng."""

@@ -66,13 +66,243 @@ Bản quyền từng chuỗi (ghi chú `notes` của FRED API, đọc ngày 22/1
 - Số hiển thị kiểu Việt Nam qua `lib/format.ts`. Thay đổi của chỉ số tính bằng % ghi theo điểm phần trăm (`+0,35 điểm`).
 - Số liệu theo quý (GDP) giữ nguyên trong ba tháng của quý khi xem theo tháng.
 
+### Vĩ mô Việt Nam (bản nâng cấp 18/12/2026)
+
+Trang `/thi-truong/vi-mo` dùng `web/components/macro/vn/` (`MacroVnView.tsx`); trang Thế giới giữ `MacroView.tsx` như bảng
+trên. Banner Dự Đoán Phiên Mai không hiện ở trang này (`MacroPulseBanner.tsx`) để màn đầu dành cho số liệu.
+
+| Tab | Nội dung |
+|---|---|
+| Tổng quan | **Bức tranh vĩ mô**: 4 trụ cột (tăng trưởng, lạm phát, tiền tệ và thanh khoản, tỷ giá và thương mại), mỗi trụ một chỉ số đại diện, trạng thái kèm cách tính (rê chuột), đường diễn biến, một câu nêu số và mốc so sánh, chỉ số phụ, phần "Diễn giải chi tiết" lấy ý cùng chủ đề của Tóm tắt kỳ này. **Điểm nhấn** (tối đa 5) cạnh **Sắp công bố**. **Chỉ số kinh tế chính**: thẻ các chỉ số đã ghim, số chính và đơn vị nhỏ, thay đổi so với kỳ trước và cùng kỳ năm trước, đường 24 kỳ có dải khoảng 12 tháng (rê chuột xem kỳ, số), ngưỡng 50 của PMI, nhãn trạng thái dữ liệu, sao bỏ ghim. **Tác động tới thị trường và nhóm ngành**: cơ chế thường gặp theo trạng thái trụ cột. **Nguồn dữ liệu** kèm ngày công bố mới nhất từng nguồn |
+| Chỉ số | Cột trái: ô tìm (không dấu cũng được), nhóm Đã ghim (đổi thứ tự ↑ ↓) và ba nhóm thu gọn được (nhớ trong trình duyệt), đủ 14 chỉ số của danh mục (`extra` của `/api/macro`), sao để ghim lên Tổng quan. Khung phải: nguồn, kỳ dữ liệu, ngày công bố, tần suất; 1N, 3N, 5N, 10N, Tất cả, khoảng tự chọn, theo tháng / năm, so sánh với VN-Index hoặc chỉ số khác (trục trái), Base 100, đặt lại khung, toàn màn hình, PNG, CSV; báo khi khoảng chọn dài hơn lịch sử đã lưu (`shown.truncated`); 5 ô số (kỳ cuối, cao nhất, thấp nhất, bình quân, thay đổi, đều theo kỳ thực có số); bảng số liệu có ngày công bố từng kỳ |
+| Lịch công bố | Bảng nhóm theo ngày: giờ, sự kiện (kỳ, nguồn, lịch chính thức hay ngày ước tính), mức tác động, kỳ trước, dự báo, thực tế, chênh lệch. Lọc hôm nay, tuần này, tháng này, mức tác động, nhóm chỉ số. Đếm ngày tới kỳ công bố; kỳ quá ngày dự kiến chưa có số ghi rõ |
+
+Kiểu biểu đồ theo bản chất số liệu (`macroChartKind`, `web/lib/macro.ts`): lãi suất điều hành bậc thang, tỷ giá vùng,
+GDP và xuất nhập khẩu cột, cán cân cột hai phía quanh 0 (thâm hụt màu `macro-low`), PMI đường quanh ngưỡng 50 (dưới 50 màu
+`macro-low`), CPI và chỉ số khác đường kèm đường bình quân của khoảng đang xem.
+
+Quy tắc số liệu (server tính, giao diện chỉ hiển thị):
+
+- `card` (`wyckoff/macro_view.py`) thêm `yoy` (so cùng kỳ năm trước; chuỗi ngày so ngày gần nhất trong 7 ngày, không có
+  thì số cuối cùng tháng năm trước, `period` là ngày thật được so), `range12`, `age_days`, `stale` (chuỗi theo ngày quá 7
+  ngày chưa có số mới, trừ lãi suất điều hành), `spark_periods`.
+- `late` (`macro_calendar.mark_late`): kỳ đã qua ngày công bố dự kiến mà chưa có số; thẻ, trụ cột hiện "Chậm cập nhật",
+  hàng tab đếm số chỉ số chậm. Chuỗi chậm không lên Điểm nhấn.
+- Lãi suất điều hành: "Hiệu lực từ 19/06/2023" và nhãn "Đang hiệu lực"; thay đổi là "lần đổi trước" (kèm bps), không
+  hiện như thay đổi tháng này.
+- Lịch: "Kỳ trước" chỉ kèm cho kỳ liền sau kỳ mới nhất (kỳ xa hơn thì kỳ trước của nó chưa công bố); Dự báo luôn trống.
+- `series` thêm `shown`, `stats.avg`, `stats.n`, `published` theo kỳ, `overlay` (`?overlay=vnindex|<mã>`, VN-Index là giá
+  đóng cửa phiên cuối tháng từ `cache/VNINDEX_1D.csv`) và `idx` khi `?base100=true`.
+- `wyckoff/macro_insights.py`: trụ cột (`pillars`), điểm nhấn (`highlights`: vượt ngưỡng, lãi suất điều hành vừa đổi 5
+  điểm; cao nhất / thấp nhất 24 kỳ 4; biến động lớn hơn 2 lần độ lệch chuẩn 24 kỳ, đảo chiều sau ít nhất 3 kỳ 3; số mới 2),
+  kênh tác động (`CHANNELS`, chỉ cơ chế, không mã cổ phiếu). Chỉ vùng Việt Nam (`insights` của `/api/macro`).
+
+#### Chưa làm (backlog)
+
+| Việc | Lý do |
+|---|---|
+| Lãi suất OMO, tăng trưởng tín dụng, M2, FDI, IIP, giải ngân đầu tư công, lợi suất trái phiếu chính phủ | Chưa có bộ tách số và nguồn ổn định trong `macro_sources.py`; liên ngân hàng 1 tuần, 1 tháng, lãi suất huy động đã có chỗ nhưng chưa có số |
+| PMI trước 11/2024 | `PMI_HISTORY` nhập tay mới có 24 tháng; cần chép số S&P Global đã công bố, không tự điền |
+| Cột Dự báo của lịch, giờ công bố của Cục Thống kê | Chưa có nguồn dự báo hay giờ chính thức được kiểm chứng |
+| Nhắc lịch công bố, cảnh báo khi chỉ số vượt ngưỡng người dùng đặt | Cần bảng ngưỡng theo người dùng và job gửi (dùng lại `wyckoff/notifications.py`, `send_alerts.py`); chưa thiết kế |
+| "Có gì mới từ lần trước" lưu theo tài khoản | Bản V3 lưu kỳ đã xem trong trình duyệt (`localStorage`), đổi máy thì mất; lưu ở server cần cột mới trong `user_settings` |
+| Mức lạm phát mục tiêu trên biểu đồ CPI | Cần ghi mục tiêu Quốc hội từng năm kèm nguồn văn bản |
+| Chu kỳ kinh tế, chấm điểm sức khỏe vĩ mô | Cần phương pháp đăng ký trước và kiểm định, không chấm điểm cảm tính |
+| Cột nhóm xuất khẩu cạnh nhập khẩu trên cùng biểu đồ | Lightweight Charts không có cột nhóm; hiện so sánh bằng chuỗi thứ hai dạng đường |
+| So nhanh CPI với Tín dụng, Lãi suất với Tín dụng | Chưa có chuỗi tín dụng; ô So nhanh chỉ hiện chuỗi đã có số |
+| Tỷ giá trung tâm, liên ngân hàng tự động ở máy phát triển | Trang NHNN chặn bằng tường lửa ("Request Rejected", rồi thử thách JavaScript chống bot); không vượt. `macro_sync_status` ghi `failed`, giao diện hiện "Đồng bộ thất bại". Trạng thái trên VM chưa kiểm (18/12/2026). Nhập tay bằng `sync_macro.py --manual` khi cần |
+| Ngày công bố đúng của số lấy từ văn bản bài | Đồng bộ hằng ngày ghi ngày lấy được số (`fetched`), có thể muộn hơn ngày Cục Thống kê đăng vài ngày; an toàn với look-ahead. Lịch ghi "Ngày hệ thống có số" thay cho "Lịch chính thức" |
+| Bảng số liệu đặt cạnh biểu đồ dưới 1600px | Không đủ chỗ; dưới 1600px bảng vẫn mở bên dưới biểu đồ |
+| Liên kết nhóm ngành ở mục tác động | Chưa có trang ngành; nhóm ngành là nhãn |
+| Macro × VN-Index theo độ trễ, cảnh báo vĩ mô cá nhân | Chưa có hạ tầng tương quan đăng ký trước, bảng ngưỡng theo người dùng; không mở rộng phạm vi V4 |
+
+#### Bản V3 (18/12/2026)
+
+**Nguyên nhân số liệu "lùi ngày".** Code không đọc ngược kỳ (`series_as_of` lấy số đã công bố tới hôm nay). Ảnh chụp có
+CPI T10, PMI T10, tỷ giá 20/11 là do chạy trên Postgres của máy phát triển, lần đồng bộ cuối 20–22/11/2026, trong khi
+production đồng bộ hằng ngày. Khi đồng bộ lại máy này lộ thêm ba lỗi nguồn:
+
+1. Bài CPI tháng 11 của Cục Thống kê nằm ở chuyên mục `/tin-tuc-thong-ke/`, bộ lọc link cũ không nhận. Đã sửa:
+   `nso_cpi_articles` nhận mọi chuyên mục, sắp theo tháng của bài; file Excel lỗi thì đọc câu mở đầu bài
+   (`parse_nso_cpi_text`, tháng trong câu phải đúng tháng trước tháng của bài, sai thì báo lỗi, không đoán).
+2. `fetch_nso` trước đây hỏng một phần là bỏ cả nguồn. Nay CPI, báo cáo tháng, xuất nhập khẩu, GDP độc lập: phần lỗi ghi
+   log, phần còn lại vẫn ghi; chỉ báo lỗi khi mọi phần đều hỏng.
+3. PMI là bảng nhập tay (`PMI_HISTORY`), số tháng 11 phải nhập bằng `--manual`. Các nguồn báo chí ghi PMI T11/2026 là
+   52,1 điểm (VCCI, VOV); nếu production đang hiện 52,00 thì cần soát lại số đã nhập.
+
+**Độ mới theo tần suất** (`freshness` trong `card`, `wyckoff/macro_view.py`): `effective` (lãi suất điều hành), `stale`
+(chuỗi ngày quá `STALE_DAYS`), `late` (đã qua cuối kỳ kế tiếp + độ trễ công bố thường lệ của chuỗi + `GRACE_DAYS`: tháng
+7 ngày, quý 10 ngày), `new` (vừa công bố), `current`. Kèm `expected` (ngày kỳ sau thường công bố) và `next_period`.
+Chuỗi `late`, `stale` không lên Điểm nhấn mà vào danh sách `waiting` ("Đang chờ số mới") của `insights`.
+
+**So sánh hai chuỗi** (`VnChart.tsx`): chuỗi chính và chuỗi so sánh đều là đường, hai màu; cùng đơn vị thì chung trục,
+khác đơn vị thì trục trái cho chuỗi so sánh; chú giải bấm để ẩn, hiện từng chuỗi; con trỏ hiện số cả hai chuỗi, chuỗi
+khác tần suất lấy kỳ gần nhất không sau kỳ đang trỏ và ghi kỳ của nó. `overlay.overlap` = số tháng hai chuỗi cùng có
+số; 0 thì báo không có kỳ chung. So sánh nhớ theo chỉ số chính: đổi chỉ số thì về "Không so sánh".
+
+**Base 100** chỉ cho chuỗi mức (`can_rebase`: `change == "pct"`, như tỷ giá, kim ngạch, VN-Index), mốc là tháng đầu
+cùng có số của hai chuỗi. CPI, PMI, GDP, lãi suất, cán cân không đổi được: API trả 422, ô Base 100 khóa kèm lý do.
+
+**Đặt theo tháng công bố** (`?align=published`, chỉ khi so với VN-Index, chuỗi tháng hoặc quý): mỗi số nằm ở tháng nó
+được công bố (`data_period` giữ kỳ gốc) để không so số vĩ mô với giá trước khi thị trường biết số đó.
+
+**Khoảng thời gian**: `history` (`{first, n}`) của thẻ cho biết lịch sử đã lưu; nút khoảng dài hơn bị khóa kèm lý do,
+đang chọn khoảng đó thì hiện toàn bộ lịch sử và ghi rõ (PMI mới có từ 11/2024). Bộ chọn khoảng một nút (Từ, Đến, Áp
+dụng) thay hai ô tháng năm. Ô số: Cuối khoảng (khác số Mới nhất ở dải đầu khung), Cao nhất, Thấp nhất, Bình quân, Thay
+đổi trong khoảng, kèm vị trí cuối khoảng giữa thấp nhất và cao nhất.
+
+**Thẻ mặc định** từ 18/12/2026: GDP, CPI, PMI, Tỷ giá trung tâm, Lãi suất tái cấp vốn, Xuất khẩu, Nhập khẩu, Cán cân
+thương mại (`DEFAULTS["vn"]`). Bố cục người dùng đã lưu giữ nguyên. Tóm tắt kỳ này vẫn dùng 10 chỉ số cũ
+(`SUMMARY_CARDS`) để bản do LLM viết không đổi phạm vi. Thẻ không có số không hiện (ghi tên bên dưới); thẻ mới một kỳ
+hiện số và ghi chú thay cho biểu đồ; lãi suất điều hành hiện số tháng giữ nguyên và lần điều chỉnh gần nhất.
+
+**Lịch**: ba nhóm Sắp công bố, Quá lịch dự kiến (đang chờ số), Đã công bố; bộ đếm Hôm nay, 7 ngày tới, Tác động cao
+sắp tới, Chờ cập nhật dùng làm bộ lọc nhanh; bỏ cột Dự báo, Chênh lệch (không có nguồn), thêm Thay đổi so kỳ trước; làm
+nổi sự kiện tác động cao gần nhất; bấm dòng mở ngăn chi tiết (ngày chính thức hay ước tính, nguồn, ghi chú lịch, diễn
+biến, các kỳ gần nhất, nút mở biểu đồ). Chưa có nút nhắc lịch: backend chưa hỗ trợ.
+
+**Có gì mới từ lần xem trước**: kỳ mới nhất của từng chỉ số lưu ở `localStorage` (`macro-vn-visit`, không gửi server);
+lần sau mở trang, dải đầu Tổng quan liệt kê chỉ số có kỳ mới và số kỳ công bố trong 7 ngày.
+
+#### Bản V4 (18/12/2026)
+
+**Nguyên nhân 5 chỉ số chậm** (tỷ giá trung tâm 20/11, liên ngân hàng 19/11, xuất khẩu, nhập khẩu, cán cân T10):
+
+| Chỉ số | Nguyên nhân | Xử lý |
+|---|---|---|
+| Xuất khẩu, nhập khẩu, cán cân | Bài báo cáo tháng 11 của Cục Thống kê có, nhưng file Excel biểu số liệu trả 404 ở phía nguồn (cả với trình duyệt). Đồng bộ thất bại, không phải nguồn chưa công bố | Đọc câu trong bài (`parse_nso_trade_text`): tháng trong câu phải là tháng trước tháng bài, và xuất khẩu − nhập khẩu phải khớp câu cán cân trong `TRADE_TEXT_TOLERANCE` (0,02 tỷ USD), sai thì báo lỗi, không đoán. GDP quý cũng có bản đọc từ văn bản (`parse_nso_gdp_text`). Bài cũ lỗi (404) không làm hỏng lần đồng bộ |
+| Tỷ giá trung tâm, liên ngân hàng | Trang NHNN chặn máy này bằng tường lửa và thử thách JavaScript chống bot | Không vượt; ghi `failed` vào `macro_sync_status`, giao diện nói rõ lý do |
+
+**Tình trạng đồng bộ** (bảng `macro_sync_status`, migration 4 của `macro`): mỗi nguồn một dòng `last_run`, `last_ok`,
+`status` (`ok`, `partial` khi nguồn ghi cảnh báo, `failed`), lỗi rút gọn tối đa `SYNC_ERROR_MAX` ký tự; `sync_macro.py`
+ghi sau mỗi nguồn (trừ `--dry-run`). `freshness.reason` của thẻ (`macro_view.reason`): `on_time`, `effective`,
+`no_data`, `sync_failed`, `sync_partial`, `source_pending` (đồng bộ chạy tốt, nguồn chưa đăng kỳ mới), `manual_pending`
+(PMI, lãi suất huy động nhập tay). `data_status` của `/api/macro`: số chỉ số đúng lịch trên tổng số có số, từng chỉ số
+kèm kỳ, nguồn, lần đồng bộ, kỳ tiếp theo dự kiến. Giao diện: chip "Dữ liệu đúng lịch 9/11" ở hàng tab, bấm mở bảng
+(`VnDataStatus.tsx`). Lỗi thô không gửi xuống trình duyệt.
+
+**PMI T11/2026** = 52,1 điểm (S&P Global công bố 01/12/2026, đối chiếu VCCI, VOV) thêm vào `PMI_HISTORY`. PMI hiện một
+chữ số thập phân (`52,1 điểm`) như nguồn công bố.
+
+**Nhất quán số**: thay đổi tính trên số gốc 4 chữ số thập phân rồi mới làm tròn khi hiện, nên có thể lệch 0,01 so với
+hiệu hai số đã làm tròn (CPI T11 3,1418 − T10 5,0851 = −1,9433, hiện −1,94; còn 3,14 − 5,09 = −1,95). Ghi chú này ở
+phần chi tiết của trụ cột Lạm phát và ô Thay đổi trong khoảng. Cán cân thương mại là xuất khẩu − nhập khẩu tính ở
+`macro_view` nên luôn khớp; bản đọc từ văn bản kiểm thêm câu cán cân của nguồn.
+
+**Điểm nhấn** (`macro_insights.highlights`): điểm = tín hiệu (2–5) + tầm quan trọng của chỉ số (`IMPORTANCE`: CPI, GDP,
+tái cấp vốn 1,0; tỷ giá, PMI 0,8; cán cân, xuất khẩu 0,6; nhập khẩu 0,5; khác 0,3) + độ mới của lần công bố (dưới 10
+ngày +1, tới 35 ngày +0,5) − 0,5 khi lịch sử dưới 13 kỳ. Không lên điểm nhấn: chuỗi chậm cập nhật và kỳ dữ liệu quá cũ
+(`MAX_PERIOD_AGE_DAYS`: tháng 62 ngày, quý 110 ngày từ cuối kỳ; USD/VND bình quân T8 của IMF không còn là tin mới ở tháng
+12). Tiêu đề bằng lời thường; độ lệch chuẩn, cách tính ở `detail` (biểu tượng "i"). Nhãn: Mới công bố, Biến động lớn,
+Vượt ngưỡng, Đảo chiều, Cao nhất, Thấp nhất, Đổi lãi suất, Xu hướng gần nhất.
+
+**Bức tranh vĩ mô**: câu ngắn (`sentence`) kèm `detail`. Trụ Tiền tệ chỉ nói về lãi suất điều hành ("Điều hành giữ N
+tháng"), không kết luận chính sách ổn định; liên ngân hàng chưa cập nhật thì ghi rõ và nói chưa đủ số để đánh giá chi
+phí vốn thực tế. Trụ Tỷ giá ghi ngày của số tỷ giá khi số đã cũ.
+
+**Vĩ mô ảnh hưởng gì tới chứng khoán**: mỗi trụ một dòng gọn (điều vừa thay đổi, dữ liệu chứng minh lấy từ thẻ kèm kỳ,
+nhóm ngành), mở ra xem cơ chế truyền dẫn (giả định), điều cần theo dõi tiếp kèm kỳ công bố sắp tới, kịch bản ngược
+chiều (`CHANNELS` 4 phần, `impact(..., cards)` có `evidence`).
+
+**So sánh**: `gaps` (đoạn tháng thiếu số) của chuỗi chính và chuỗi so sánh: đường ngắt, ghi dưới thanh công cụ. Chuỗi
+quý (GDP) khi so sánh vẽ bậc thang có điểm ở đúng quý, không nối như có số tháng giữa quý. Con trỏ ghi kỳ riêng và ngày
+công bố của từng chuỗi. Base 100 chọn tháng gốc chung đầu tiên mà cả hai chuỗi có số dương (số 0, số âm không làm gốc);
+không có tháng nào như vậy thì không có `idx`. Hai trục: chữ trục cùng màu chuỗi.
+
+**Phép biến đổi** (`?transform=` của `/api/macro/series`, `macro_view.transforms`): So kỳ trước (MoM, QoQ), So cùng kỳ
+(YoY, không cho chuỗi đã là so cùng kỳ), Từ đầu năm (lũy kế kim ngạch, cán cân; CPI bình quân), Trung bình trượt 3 kỳ,
+12 tháng, Mùa vụ (năm nay, năm trước, bình quân 3 năm, 5 năm theo tháng). Tính trên chuỗi đủ trước khi cắt khoảng; kỳ
+thiếu số tham chiếu thì bỏ. Lãi suất điều hành không có phép nào; dùng cùng Base 100 trả 422.
+
+**Macro Heatmap** (`heatmap` của `/api/macro`, `VnHeatmap.tsx`): 10 chỉ số × 12/24 tháng, giữa thẻ chỉ số và mục tác
+động, thu gọn được. Màu `tone` −2..2 chỉ dùng số tới kỳ của ô: vị trí trong 24 kỳ trước (cần ít nhất 6 kỳ), khoảng cách
+tới 50 (PMI), thặng dư, thâm hụt (cán cân), tháng đổi lãi suất. Hai màu trung tính (cao `--color-macro`, thấp
+`--color-macro-low`), không mang nghĩa tốt xấu. GDP chỉ có ô ở tháng cuối quý. Bấm ô mở biểu đồ.
+
+**Lịch**: cột 12/32/12/14/14/16%, số canh phải, dòng gọn; chip lọc có số đếm, sáng theo bộ lọc đang chọn, bấm lại để bỏ;
+"Sự kiện quá lịch, chờ số" (theo lịch) tách khỏi số chỉ số chậm cập nhật (theo tần suất); mức tác động có chữ; ngày ước
+tính rơi vào cuối tuần, ngày nghỉ (`config/holidays.yaml`) thì ghi `off_day`; ngăn chi tiết thêm Kỳ trước, Thực tế, nút
+Xem phân tích.
+
+**Tab Chỉ số**: thanh công cụ hai hàng; chỉ số chưa có số ẩn ở cột trái, có nút hiện; chú giải đặt trên biểu đồ; chiều
+cao biểu đồ theo màn hình; từ 1600px bảng số liệu đặt cạnh biểu đồ.
+
+#### Bản V5 (18/12/2026)
+
+**Trục khi so sánh** (`macroSharedAxis` ở `web/lib/macro.ts`): chung trục chỉ khi cùng đơn vị, cùng nhóm ngữ nghĩa
+(`FAMILY`: lãi suất, kim ngạch USD, tỷ giá, chỉ số khuếch tán PMI, chỉ số chứng khoán) và độ lớn lệch không quá 4 lần.
+Trước đây chỉ so đơn vị nên PMI và VN-Index (cùng "điểm") chung một trục. Ngưỡng 50 của PMI vẽ trên trục của PMI khi
+PMI là chuỗi so sánh. Hai trục thì ghi dưới biểu đồ là độ dốc, điểm cắt không so được.
+
+**Đổi chỉ số nhanh** (`VnIndicators.tsx`): nguyên nhân hiện "tiêu đề mới, biểu đồ cũ" là khung giữ `loaded.data` của chỉ
+số trước trong lúc tải. Nay dữ liệu lưu theo khóa yêu cầu (`want`: chỉ số, chuỗi so sánh, phép biến đổi, khoảng), yêu
+cầu cũ bị hủy (`AbortController`) và kết quả về muộn bị bỏ; chỉ giữ dữ liệu cũ khi cùng chỉ số, chuỗi so sánh, phép,
+cách xem; khác thì hiện Skeleton.
+
+**Chú giải** (`macroLegend`): So kỳ trước, So cùng kỳ: Tăng / Giảm; cán cân số gốc: Thặng dư / Thâm hụt; PMI số gốc:
+trên 50 mở rộng, dưới 50 thu hẹp.
+
+**Chuỗi ngắn**: 1 kỳ hiện số, ngày, nguồn, trạng thái, không vẽ đường; 2–3 kỳ có điểm đánh dấu và cảnh báo lịch sử
+ngắn, không có đường trung bình; phép trung bình trượt, so cùng kỳ, mùa vụ chỉ mở khi đủ kỳ.
+
+**NHNN** (tỷ giá trung tâm dừng 20/11, liên ngân hàng qua đêm 19/11): trang NHNN trả "Request Rejected" của tường lửa
+cho máy đồng bộ (kiểm lại 18/12/2026). `fetch_sbv` nhận ra trang chặn (`check_blocked`, lỗi `SourceBlocked`), lý do thẻ
+là `source_blocked` ("Nguồn chặn truy cập"), khác lỗi tách số và khác nguồn chưa công bố. Trang NHNN chỉ có ngày gần
+nhất nên lịch sử liên ngân hàng không dựng lại được từ nguồn này. Trụ Tỷ giá không kết luận chiều khi số đã cũ
+("Chờ số mới").
+
+**Heatmap**: ba cách xem Giá trị / Biến động / Vị trí lịch sử (`tone`, `tone_change`, `tone_pct`, `pct` của ô). Biến
+động so với trung vị độ lớn thay đổi 24 kỳ trước (cần 6 kỳ); vị trí lịch sử là phần trăm số kỳ trước đó không cao hơn
+(cần `HEAT_PCT_MIN` = 12 kỳ), không dùng số sau ô. Hàng nhóm theo `HEATMAP_GROUP`, hàng không có số ẩn mặc định, số
+trong ô ở 12 tháng, sáng hàng và cột khi rê chuột, bấm ô mở biểu đồ với khoảng kết thúc ở đúng kỳ của ô.
+
+**Điểm nhấn**: tối đa 4, mỗi chủ đề tối đa 2; xuất khẩu, nhập khẩu, cán cân cùng kỳ gộp một dòng (`kind = "group"`).
+**Bức tranh**: câu không lặp số của KPI. **Tác động**: dòng gọn có ý nghĩa với thị trường, mở ra có dữ liệu chứng minh,
+cơ chế (giả định), điều kiện xác nhận, kịch bản ngược chiều, sự kiện cần theo dõi, link trang VN-Index.
+
+**Lịch**: một hàng bộ lọc có số đếm trên nút (bỏ hàng chip lặp "Hôm nay"), nút Quá lịch, chờ số, Xóa bộ lọc; trạng
+thái trống theo bộ lọc có nút Xem sự kiện sắp tới, Xóa bộ lọc; đếm ngược tới sự kiện tác động cao gần nhất; ghi chú kỹ
+thuật vào biểu tượng "i".
+
+#### Bản V5.1 (18/12/2026)
+
+- **Biểu đồ khi mở bảng, đổi cỡ**: nguyên nhân là `fixLeftEdge` giữ mép trái và độ rộng nến khi khung hẹp lại nên các
+  kỳ cuối bị đẩy ra ngoài bên phải (mở bảng thì chỉ thấy tới 2023). `VnChart` dùng `ResizeObserver`, chỉ ghi khoảng
+  đang xem khi người dùng phóng to, kéo (500 ms sau thao tác); đổi cỡ thì khôi phục đúng khoảng đó, đang xem toàn bộ thì
+  vừa khung lại. Khung biểu đồ có `data-from`, `data-to` (YYYY-MM) cho test giao diện.
+- **Bảng số liệu**: một bảng duy nhất, cạnh biểu đồ khi khung chứa từ 1080px (container query), dưới biểu đồ khi hẹp
+  hơn; ô không xuống dòng, cột số căn phải, tiêu đề dính; nút Mở rộng bảng; giữ vị trí cuộn. Cột So kỳ trước lấy từ
+  server (`change` của từng điểm), Ngày công bố ghi `~` khi là ngày ước tính; CSV thêm So kỳ trước, Loại ngày.
+- **Kỳ dữ liệu và tháng công bố**: khoảng có sẵn kết thúc ở tháng công bố của số mới nhất khi đặt theo tháng công bố
+  (khoảng tự chọn giữ nguyên); dòng Chế độ ghi Mới nhất (giá trị, kỳ, ngày công bố) và Cuối khoảng phân tích. Kỳ có số
+  sửa nằm ở tháng công bố **đầu tiên** với số biết được tới hết tháng đó (`MacroStore.releases`,
+  `macro_view.first_releases`): trước đây kỳ bị dời sang tháng sửa số rồi bị kỳ mới hơn đè (CPI T4/2026 mất khỏi biểu
+  đồ), và số sửa bị dùng ngược về quá khứ.
+- **So kỳ trước khi thiếu kỳ**: tháng, quý so với đúng kỳ liền trước theo lịch (`prev_period`, `prev_of`); thiếu thì
+  không so (`None`, giao diện `—` hoặc `·`), không nội suy, không so với kỳ cũ hơn. Chuỗi ngày chỉ so với phiên trước cách
+  không quá `DAY_GAP_MAX` = 10 ngày. Áp cho thẻ (`prev_missing` ghi kỳ thiếu), Heatmap (`ref` là kỳ đã so), điểm biểu
+  đồ, bảng, CSV, Điểm nhấn, chuỗi liên tiếp và Tóm tắt kỳ này (`gap`).
+- **Tình trạng dữ liệu**: thêm trạng thái `waiting` (Đang chờ nguồn công bố: nguồn có độ trễ thường lệ dài như IMF,
+  chưa quá hạn), lý do `source_blocked` (trang NHNN trả "Request Rejected" của tường lửa, `SourceBlocked`; không vượt
+  chặn). Chip ghi số đúng lịch / tổng, số chờ nguồn, số chậm; dòng ghi độ trễ thường lệ và "Thiếu dữ liệu lịch sử" khi
+  dưới 12 kỳ.
+- **Heatmap**: bách phân vị chia đều cho số bằng nhau (mid-rank, lãi suất giữ nguyên không còn P100), chọn Toàn bộ lịch
+  sử hoặc 36 kỳ gần nhất (`pct36`, chỉ khi đủ 36 kỳ); tooltip ghi kỳ đã so, lật lên ở nửa dưới; phím mũi tên, Home, End;
+  hàng tháng dính đầu trang ở màn rộng.
+- **Tổng quan, Lịch**: câu "Lãi suất điều hành giữ nguyên N tháng", "Chờ cập nhật", "Tạm loại khỏi phân tích do thiếu
+  dữ liệu mới", "Tốc độ tăng CPI giảm mạnh so với tháng trước" (chuỗi tốc độ tăng không viết như giá giảm); Điểm nhấn
+  đếm riêng diễn biến nổi bật và xu hướng gần nhất; thẻ lãi suất ghi lần đổi gần nhất thay đường phẳng; chỗ cố định cho
+  nhãn chậm cập nhật. Tác động có icon từng mục, không gắn nhãn đã / chưa xác nhận vì chưa có quy tắc tự chấm, chip ngành
+  không link vì chưa có trang ngành. Lịch: ngăn chi tiết 500–540px, tách Nguồn lịch công bố và Nguồn dữ liệu lịch sử,
+  "Dự kiến còn X ngày" với ngày ước tính, Tab giữ trong ngăn, Esc đóng và trả focus, quay lại tab Lịch giữ vị trí cuộn.
+
 ### Bố cục thẻ
 
 Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view.py`:
 
 | Tab | Mặc định (theo thứ tự) | Thêm được |
 |---|---|---|
-| Việt Nam | Tái cấp vốn, Liên ngân hàng qua đêm, Tỷ giá trung tâm, Tỷ giá USD/VND, CPI, GDP, Xuất khẩu, Cán cân thương mại | PMI sản xuất, Nhập khẩu, Tái chiết khấu, Liên ngân hàng 1 tuần, 1 tháng |
+| Việt Nam | GDP, CPI, PMI sản xuất, Tỷ giá trung tâm, Tái cấp vốn, Xuất khẩu, Nhập khẩu, Cán cân thương mại (từ 18/12/2026) | Liên ngân hàng qua đêm, 1 tuần, 1 tháng, USD/VND bình quân, Huy động 12 tháng, Tái chiết khấu |
 | Thế giới | Lãi suất Fed, Lợi suất 2 năm, 10 năm, CPI Mỹ, Dầu Brent, Chỉ số USD, Dầu WTI, EUR/USD | USD/CNY, USD/JPY, Lợi suất 3 tháng, Thất nghiệp Mỹ, VIX |
 
 - Bố cục lưu ở cột `user_settings.macro_cards` (JSON `{vùng: [mã]}`, migration bước 2 của `wyckoff/user_settings.py`), mỗi tài khoản một bản. Vùng chưa tùy chỉnh, hoặc lưu đúng bằng mặc định, thì không lưu gì: đổi mặc định về sau người dùng nhận bản mới.

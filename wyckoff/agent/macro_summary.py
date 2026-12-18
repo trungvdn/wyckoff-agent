@@ -5,7 +5,7 @@ tệ & Tỷ giá, Tăng trưởng & Thương mại, Lạm phát & Sự kiện s�
 sắc thái -> `validate_summary` kiểm tra mọi con số, ngày, mã chỉ số và từ ngữ -> sai thì gửi lỗi cho LLM thử lại 1 lần
 -> vẫn sai, không có client hay chạm trần chi phí thì dùng bản theo mẫu (`template_summary`).
 
-Payload chỉ có số liệu vĩ mô chung (không có dữ liệu người dùng), gồm các thẻ mặc định của vùng (`DEFAULTS`), đọc tại
+Payload chỉ có số liệu vĩ mô chung (không có dữ liệu người dùng), gồm các chỉ số tóm tắt của vùng (`SUMMARY_CARDS`), đọc tại
 ngày `day` nên không look-ahead. Mọi con số LLM được nhắc đã định dạng sẵn kiểu Việt Nam: giá trị, thay đổi, chuỗi
 tăng giảm theo tháng (hoặc quý), lần đổi chiều kèm độ dài chuỗi trước đó, cao nhất / thấp nhất 24 kỳ, tháng chưa trọn,
 kỳ so sánh bị khuyết, ngày công bố tiếp theo ước tính. Không dự báo, không gợi ý mua bán.
@@ -25,7 +25,7 @@ from wyckoff.agent.validate import allowed_values, style_issues, ungrounded
 from wyckoff.fmt import vn_num
 from wyckoff.macro import MacroStore, period_end
 from wyckoff.macro_calendar import next_period, nso_release_day
-from wyckoff.macro_view import DEFAULTS, INDICATORS, Indicator, _rows, change, extreme, periodic
+from wyckoff.macro_view import INDICATORS, SUMMARY_CARDS, Indicator, _rows, change, extreme, periodic, prev_period
 
 logger = logging.getLogger(__name__)
 
@@ -182,12 +182,15 @@ def indicator_block(store: MacroStore, key: str, day: str) -> dict[str, Any] | N
                                 "change": _change(round(last["value"] - prev["value"], 4), "pt", ind.unit)}
         return block
 
-    c = change(prev["value"], last["value"], ind.change)
-    block["change"] = {"vs": _period(prev["period"], ind.freq), "value": _change(c, ind.change, ind.unit)}
-    if ind.unit == "triệu USD" and c is not None and ind.change == "abs":
-        block["change"]["value_usd"] = round(c * 1e6)
     if _gap(ind, prev["period"], last["period"]):
-        block["change"]["gap"] = "kỳ liền trước chưa có số; so với kỳ có số gần nhất"
+        # so kỳ trước là đúng kỳ liền trước (V5.1): kỳ đó thiếu số thì không so với kỳ có số gần nhất
+        before = prev_period(last["period"], ind.freq) or prev["period"]
+        block["change"] = {"vs": _period(before, ind.freq), "gap": "kỳ liền trước chưa có số, không so"}
+    else:
+        c = change(prev["value"], last["value"], ind.change)
+        block["change"] = {"vs": _period(prev["period"], ind.freq), "value": _change(c, ind.change, ind.unit)}
+        if ind.unit == "triệu USD" and c is not None and ind.change == "abs":
+            block["change"]["value_usd"] = round(c * 1e6)
 
     per = periodic(rows, ind, day)
     values = [p["value"] for p in per]
@@ -216,7 +219,7 @@ def indicator_block(store: MacroStore, key: str, day: str) -> dict[str, Any] | N
 
 def build_payload(store: MacroStore, region: str, day: str) -> dict[str, Any]:
     """Payload tất định cho tóm tắt của `region` tại `day` (YYYY-MM-DD)."""
-    blocks = [b for b in (indicator_block(store, k, day) for k in DEFAULTS[region]) if b]
+    blocks = [b for b in (indicator_block(store, k, day) for k in SUMMARY_CARDS[region]) if b]
     return {"version": SUMMARY_VERSION, "region": REGION_NAME[region], "as_of": _date(day), "indicators": blocks}
 
 

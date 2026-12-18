@@ -512,6 +512,8 @@ export interface MacroIndicator {
   step: boolean;
   latest: { period: string; value: number; published: string; published_est: boolean } | null;
   prev: { period: string; value: number } | null;
+  /** kỳ liền trước theo lịch khi kỳ đó thiếu số (không so với kỳ cũ hơn), V5.1 */
+  prev_missing?: string | null;
   change: number | null;
   streak: { dir: "up" | "down" | "flat"; n: number } | null;
   extreme: { kind: "max" | "min"; n: number } | null;
@@ -519,6 +521,140 @@ export interface MacroIndicator {
   source: string | null;
   /** nhãn "Mới": số mới nhất công bố trong 10 ngày; chuỗi theo ngày luôn false (server tính, `is_new`) */
   fresh: boolean;
+  /** kỳ của từng điểm trong `spark` (ngày cuối kỳ) */
+  spark_periods?: string[];
+  /** so cùng kỳ năm trước: kỳ thật được so, giá trị, thay đổi cùng loại `change_kind`; null với chỉ số giữ mức */
+  yoy?: { period: string; value: number; change: number | null } | null;
+  /** khoảng một năm gần nhất (12 tháng, 4 quý) của chuỗi theo kỳ */
+  range12?: { min: number; max: number; avg: number; n: number } | null;
+  /** số ngày từ lúc công bố số mới nhất tới ngày xem */
+  age_days?: number | null;
+  /** chuỗi theo ngày quá 7 ngày chưa có số mới (nguồn hoặc job đồng bộ dừng) */
+  stale?: boolean;
+  /** kỳ đã quá ngày công bố dự kiến mà chưa có số (wyckoff/macro_calendar.py `mark_late`) */
+  late?: { date: string; period: string | null; estimated: boolean } | null;
+  /** độ mới theo tần suất công bố (wyckoff/macro_view.py `freshness`): `late` khi kỳ sau lẽ ra đã có, `expected` là ngày
+   *  công bố thường lệ của kỳ sau (`next_period`) */
+  freshness?: MacroFreshness;
+  /** lịch sử đã lưu: kỳ đầu (YYYY-MM), số kỳ theo tháng / quý; null khi chưa có số */
+  history?: { first: string; n: number } | null;
+  /** đưa về Base 100 được (chuỗi mức: tỷ giá, kim ngạch); tỷ lệ %, PMI, cán cân thì không */
+  rebase?: boolean;
+}
+
+export interface MacroFreshness {
+  state: "empty" | "effective" | "stale" | "late" | "new" | "current" | "waiting";
+  expected: string | null;
+  next_period: string | null;
+  /** lý do (wyckoff/macro_view.py `reason`): đúng lịch, hiệu lực, chưa có số, đồng bộ lỗi, nguồn chưa công bố... */
+  reason?: MacroDataReason;
+}
+
+export type MacroDataReason =
+  "on_time" | "effective" | "no_data" | "sync_failed" | "source_blocked" | "sync_partial" | "source_pending" | "awaiting_source" | "manual_pending";
+
+/** Tình trạng dữ liệu cho header Tổng quan (wyckoff/macro_view.py `data_status`). */
+export interface MacroDataStatus {
+  total: number;
+  on_time: number;
+  /** đang chờ nguồn (độ trễ công bố dài), chậm: tách khỏi đúng lịch (V5.1) */
+  waiting?: number;
+  late?: number;
+  empty: number;
+  items: {
+    key: string; name: string; freq: MacroFreq; state: MacroFreshness["state"] | null; reason: MacroDataReason | null;
+    period: string | null; published: string | null; expected: string | null; next_period: string | null;
+    source: string | null; manual: boolean; history_n?: number | null; lag_days?: number | null;
+    sync: { last_run: string | null; last_ok: string | null; status: "ok" | "partial" | "failed" | null } | null;
+  }[];
+}
+
+/** Macro Heatmap (wyckoff/macro_view.py `heatmap`): `tone` -2..2 theo đặc tính chỉ số, chỉ dùng số tới kỳ của ô. */
+export interface MacroHeatCell {
+  period: string;   // YYYY-MM
+  na?: boolean;     // chuỗi quý ở tháng giữa quý: không có ô
+  value?: number | null;
+  change?: number | null;
+  /** mức màu −2..2 theo cách xem: giá trị, biến động so kỳ trước, vị trí lịch sử; null khi chưa đủ số */
+  tone?: number | null;
+  tone_change?: number | null;
+  /** bách phân vị 0–100 trong lịch sử tới kỳ đó (cần ít nhất 12 kỳ) */
+  pct?: number | null;
+  tone_pct?: number | null;
+  /** kỳ tham chiếu của `change` (YYYY-MM, đúng kỳ liền trước), bách phân vị trong 36 kỳ gần nhất, số kỳ lịch sử tới ô */
+  ref?: string | null;
+  pct36?: number | null;
+  tone_pct36?: number | null;
+  n?: number;
+}
+
+export interface MacroHeatmap {
+  months: string[];
+  window?: number;
+  rows: { key: string; name: string; unit: string; freq: MacroFreq; change_kind: MacroChangeKind;
+          mode: "range" | "threshold" | "sign" | "policy"; source: string | null; cells: MacroHeatCell[];
+          /** nhóm hàng, trùng 4 trụ của Bức tranh vĩ mô */
+          group?: "growth" | "inflation" | "monetary" | "fx" }[];
+}
+
+/** Trụ cột của Bức tranh vĩ mô (wyckoff/macro_insights.py `pillars`): chỉ số đại diện, trạng thái kèm cách tính. */
+export interface MacroPillar {
+  key: "growth" | "inflation" | "monetary" | "fx";
+  label: string;
+  lead: string;
+  indicators: string[];
+  state: { label: string; dir: "up" | "down" | "flat"; basis: string } | null;
+  sentence: string;
+  /** chi tiết cho phần rê chuột (cách tính, kỳ, số cũ) */
+  detail?: string | null;
+  /** ý cùng chủ đề của Tóm tắt kỳ này (LLM viết, đã kiểm số), null khi chưa có */
+  summary: { headline: string; text: string; day: string } | null;
+}
+
+/** Điểm nhấn vĩ mô (wyckoff/macro_insights.py `highlights`), tối đa 5, mỗi chỉ số một. */
+export interface MacroHighlight {
+  key: string;
+  /** latest: không có tín hiệu đặc biệt, thay đổi gần nhất của chỉ số còn mới */
+  /** group: gộp điểm nhấn cùng chủ đề (xuất khẩu, nhập khẩu, cán cân cùng kỳ) thành một câu */
+  kind: "threshold" | "policy" | "extreme" | "unusual" | "reversal" | "fresh" | "latest" | "group";
+  score: number;
+  /** chỉ số làm căn cứ (nhiều mục khi gộp), chủ đề */
+  keys?: string[];
+  theme?: string;
+  title: string;
+  basis: string;
+  /** cách tính (độ lệch chuẩn...), cho phần rê chuột */
+  detail?: string | null;
+  period?: string;
+  published: string;
+}
+
+/** Kênh tác động thường gặp theo trạng thái trụ cột (mô tả cơ chế, không khuyến nghị). */
+export interface MacroImpact {
+  pillar: MacroPillar["key"];
+  label: string;
+  signal: string;
+  dir: "up" | "down" | "flat";
+  text: string;
+  sectors: string[];
+  /** ý nghĩa ngắn với thị trường (dòng thu gọn), điều kiện cần xác nhận, trang liên quan */
+  meaning?: string;
+  confirm?: string[];
+  links?: { label: string; href: string }[];
+  /** điều cần theo dõi tiếp, kịch bản ngược chiều, dữ liệu chứng minh (số của thẻ) */
+  watch?: string[];
+  risk?: string;
+  evidence?: { key: string; name: string; value: string; period: string; outdated: boolean }[];
+  /** mechanism: cơ chế truyền dẫn giả định, không phải kết quả thống kê */
+  kind?: "mechanism";
+}
+
+export interface MacroInsights {
+  pillars: MacroPillar[];
+  highlights: MacroHighlight[];
+  impact: MacroImpact[];
+  /** chỉ số chậm cập nhật (kỳ sau lẽ ra đã có, chuỗi ngày quá hạn) */
+  waiting?: { key: string; name: string; state: "late" | "stale"; period: string; freq: MacroFreq; expected: string | null; next_period: string | null; reason?: MacroDataReason | null }[];
 }
 
 export interface MacroOverview {
@@ -526,6 +662,10 @@ export interface MacroOverview {
   as_of: string;
   updated: string | null;
   indicators: MacroIndicator[];
+  /** chỉ số còn lại của danh mục, không ở bố cục (tab Chỉ số liệt kê đủ, ghim để đưa lên Tổng quan) */
+  extra?: MacroIndicator[];
+  /** Bức tranh vĩ mô, Điểm nhấn, Kênh tác động; chỉ vùng Việt Nam */
+  insights?: MacroInsights | null;
   /** bố cục thẻ của người dùng (#83): mã theo thứ tự, `custom` khi khác mặc định */
   layout: { cards: string[]; custom: boolean; defaults: string[] };
   /** mọi chỉ số thêm được thành thẻ ở vùng này */
@@ -534,6 +674,8 @@ export interface MacroOverview {
   summary: MacroSummary | null;
   /** Lịch công bố (#83, wyckoff/macro_calendar.py): sắp công bố `ahead` ngày tới, vừa công bố `back` ngày qua */
   calendar: MacroCalendar;
+  data_status?: MacroDataStatus;
+  heatmap?: MacroHeatmap | null;
 }
 
 /** Một dòng lịch công bố. `period` là ngày cuối kỳ, null với họp FOMC; `estimated` khi ngày là ước tính. */
@@ -549,8 +691,13 @@ export interface MacroCalendarEntry {
   estimated: boolean;
   source: string;
   note: string;
+  /** ngày ước tính rơi vào cuối tuần, ngày lễ (tên ngày), null khi là ngày làm việc */
+  off_day?: string | null;
   /** chỉ ở phần sắp công bố: số ngày từ hôm nay (0 là hôm nay) */
   days?: number;
+  /** kỳ gần nhất đã có khi kỳ này chưa công bố (cột Kỳ trước); vừa công bố thì kỳ trước là `prev` */
+  previous?: { period: string; value: number };
+  prev?: { period: string; value: number } | null;
   /** chỉ ở phần vừa công bố: có số, quá ngày ước tính chưa có số, họp đã diễn ra */
   status?: "published" | "missing" | "held";
   value?: number;
@@ -597,7 +744,18 @@ export interface MacroPoint {
   annual?: boolean;
   /** theo năm, chỉ số có cột (`MacroSeries.bar`): giá trị cột của năm, null khi chưa có số */
   bar?: number | null;
+  /** theo tháng, chỉ số theo tháng / quý: ngày công bố của kỳ */
+  published?: string;
+  published_est?: boolean;
+  /** Base 100 (`base100`): giá trị đổi về 100 tại tháng gốc */
+  idx?: number | null;
+  /** `align=published`: kỳ dữ liệu gốc (điểm đặt ở tháng công bố) */
+  data_period?: string;
+  /** so kỳ trước (đúng kỳ liền trước theo lịch; theo năm: năm trước, cả hai năm đủ kỳ), thiếu thì null */
+  change?: number | null;
 }
+
+export type MacroTransform = "prev" | "yoy" | "ytd" | "ma3" | "ma12" | "season";
 
 export interface MacroSeries {
   key: string;
@@ -614,7 +772,30 @@ export interface MacroSeries {
   available: { first: string | null; last: string | null };
   points: MacroPoint[];
   /** theo năm: chỉ tính năm đủ kỳ khi còn năm đủ (`partial_excluded`) */
-  stats: { first: MacroPoint; last: MacroPoint; max: MacroPoint; min: MacroPoint; change: number | null; partial_excluded: boolean } | null;
+  stats: { first: MacroPoint; last: MacroPoint; max: MacroPoint; min: MacroPoint; change: number | null; avg?: number; n?: number; partial_excluded: boolean } | null;
+  /** kỳ đầu, cuối thực có số trong khoảng; `truncated` khi khoảng chọn dài hơn lịch sử đã lưu */
+  shown?: { first: string | null; last: string | null; truncated: boolean };
+  /** chuỗi so sánh vẽ cạnh (chỉ số khác, VN-Index), theo tháng; `base` là tháng gốc của Base 100 */
+  overlay?: {
+    key: string; name: string; unit: string; points: { period: string; value: number | null; idx?: number | null }[];
+    base: string | null;
+    /** số tháng hai chuỗi cùng có số trong khoảng (0: không giao nhau) */
+    overlap?: number;
+    rebase?: boolean;
+    freq?: MacroFreq;
+    gaps?: { from: string; to: string }[];
+  } | null;
+  /** đoạn tháng thiếu số giữa hai kỳ có số (YYYY-MM) */
+  gaps?: { from: string; to: string }[];
+  /** phép biến đổi đang áp (null là số gốc) và các phép hợp lệ của chỉ số */
+  transform?: { key: MacroTransform; label: string; unit: string; change_kind: MacroChangeKind } | null;
+  transforms?: MacroTransform[];
+  /** transform=season: các đường theo tháng 1..12 */
+  season?: { lines: { key: string; label: string; values: (number | null)[] }[] };
+  /** chuỗi chính đưa về Base 100 được */
+  rebase?: boolean;
+  /** điểm đặt theo kỳ dữ liệu (`period`) hay tháng công bố (`published`) */
+  align?: "period" | "published";
   /** theo năm: chuỗi vẽ thành cột (trục trái) cạnh đường % (trục phải), ví dụ quy mô GDP tỷ USD; null nếu không có */
   bar: { key: string; name: string; unit: string } | null;
 }

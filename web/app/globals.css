@@ -38,6 +38,13 @@
   --color-macro: #5AB4F0;        /* đường và cột của biểu đồ vĩ mô (#83), trung tính: tăng giảm không mang nghĩa tốt xấu */
   --color-macro-dim: #2A5A7A;    /* cột năm chưa đủ kỳ trên biểu đồ vĩ mô */
   --color-macro-bar: #4A5868;    /* cột quy mô (tỷ USD) vẽ cùng đường % trên biểu đồ vĩ mô theo năm (GDP) */
+  --color-macro-cmp: #C4A1FF;    /* chuỗi so sánh vẽ cạnh chỉ số vĩ mô (VN-Index, chỉ số khác), tách màu khỏi --color-macro */
+  --color-macro-low: #F2A93B;    /* vùng dưới ngưỡng trên biểu đồ vĩ mô: PMI dưới 50 (thu hẹp), cán cân thâm hụt */
+  /* nhóm chỉ số vĩ mô Việt Nam (icon và viền mảnh đầu thẻ, không tô số): tăng trưởng, giá cả, tiền tệ, tỷ giá và thương mại */
+  --color-macro-grp-growth: #34D399;
+  --color-macro-grp-price: #F59E8B;
+  --color-macro-grp-money: #5AB4F0;
+  --color-macro-grp-trade: #A3B8F7;
   --color-event-dim: #6B5320;
   --color-event-soft: #2A2210;   /* nền dòng có quy tắc gần đạt */
   --color-neg: #F87171;          /* nến giảm, vô hiệu */
@@ -216,6 +223,23 @@
   @keyframes toast-in {
     from { opacity: 0; transform: translateY(8px); }
     to { opacity: 1; transform: translateY(0); }
+  }
+  /* Ngăn chi tiết sự kiện ở Lịch công bố vĩ mô (components/macro/vn/VnCalendar.tsx): trượt nhẹ từ phải */
+  --animate-macro-panel-in: macro-panel-in 180ms ease-out;
+  @keyframes macro-panel-in {
+    from { opacity: 0; transform: translateX(16px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  /* Xem nhanh cổ phiếu ở trang VN-Index (components/market/QuickView.tsx): nền tối hiện dần, ngăn trượt từ phải */
+  --animate-drawer-fade: drawer-fade 150ms ease-out;
+  --animate-drawer-in: drawer-in 180ms ease-out;
+  @keyframes drawer-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes drawer-in {
+    from { transform: translateX(24px); opacity: 0; }
+    to { transform: translateX(0); opacity: 1; }
   }
   --animate-shimmer: shimmer 1.4s linear infinite;
   --animate-blink: blink 1s ease-in-out infinite;
@@ -651,6 +675,12 @@
     --color-macro: #1D74B8;
     --color-macro-dim: #9CC3E2;
     --color-macro-bar: #C3CDD7;
+    --color-macro-cmp: #7C3AED;
+    --color-macro-low: #B45309;
+    --color-macro-grp-growth: #047857;
+    --color-macro-grp-price: #C2410C;
+    --color-macro-grp-money: #1D74B8;
+    --color-macro-grp-trade: #4F46E5;
     --color-event-dim: #E2BE70;
     --color-event-soft: #FBF1DA;
     --color-neg: #C53030;
