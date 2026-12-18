@@ -7,7 +7,7 @@
 // Dữ liệu realtime DNSE chỉ cho admin trên máy chủ đã bật (WYCKOFF_REALTIME=1) tới khi có thỏa thuận dữ liệu (#48):
 // tài khoản khác nhận 403, thẻ chỉ còn form Đặt lệnh như trước. Hỏi lại mỗi 2 giây trong giờ giao dịch khi tab đang hiện.
 import { usePathname } from "next/navigation";
-import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Card, cx } from "@/components/ui/Card";
 import { getDepthSnapshot, getRealtime, getRealtimeDepth, getRealtimeTrades } from "@/lib/api";
@@ -208,6 +208,10 @@ function statusText(d: RealtimeDepth | null, offline = false): string {
 /** Bảng 3 mức giá mua, bán tốt nhất và thanh Dư mua / Dư bán; `compact` thu hàng lại cho tab Đặt lệnh. */
 function DepthLadder({ d, onPick, compact = false, offline = false }: { d: RealtimeDepth | null; onPick: (p: number) => void; compact?: boolean; offline?: boolean }) {
   const rows = Array.from({ length: ROWS }, (_, i) => ({ bid: d?.bid[i] as DepthLevel | undefined, offer: d?.offer[i] as DepthLevel | undefined }));
+  const max = Math.max(1, ...rows.flatMap(({ bid, offer }) => [bid?.qty ?? 0, offer?.qty ?? 0]));
+  const depthStyle = (qty: number | null | undefined, buy: boolean) => !qty ? undefined : ({
+    backgroundImage: `linear-gradient(to ${buy ? "left" : "right"}, color-mix(in srgb, var(--color-${buy ? "pos" : "neg"}) 14%, transparent) ${100 * qty / max}%, transparent 0)`,
+  });
   const py = compact ? "py-0.5" : "py-1";
   return (
     <div className={cx("flex flex-col", compact ? "gap-1.5" : "gap-3")}>
@@ -230,10 +234,10 @@ function DepthLadder({ d, onPick, compact = false, offline = false }: { d: Realt
             const offerBg = offerFloor ? "bg-floor/10" : "";
             return (
               <tr key={i} className="border-t border-line">
-                <td title={bidCeil ? "Dư mua trần" : undefined} className={cx(py, "rounded-l pl-1 text-left font-mono text-fg-2 tabular-nums", bidBg)}><FlashQty qty={r.bid?.qty} /></td>
+                <td style={depthStyle(r.bid?.qty, true)} title={bidCeil ? "Dư mua trần" : undefined} className={cx(py, "rounded-l pl-1 text-left font-mono text-fg-2 tabular-nums", bidBg)}><FlashQty qty={r.bid?.qty} /></td>
                 <td title={bidCeil ? "Dư mua trần" : undefined} className={cx(py, "pr-1 text-right", bidBg)}><PriceButton price={r.bid?.price} band={d} onPick={onPick} /></td>
                 <td title={offerFloor ? "Dư bán sàn" : undefined} className={cx(py, "pl-3 text-left", offerBg)}><PriceButton price={r.offer?.price} band={d} onPick={onPick} /></td>
-                <td title={offerFloor ? "Dư bán sàn" : undefined} className={cx(py, "rounded-r pr-1 text-right font-mono text-fg-2 tabular-nums", offerBg)}><FlashQty qty={r.offer?.qty} /></td>
+                <td style={depthStyle(r.offer?.qty, false)} title={offerFloor ? "Dư bán sàn" : undefined} className={cx(py, "rounded-r pr-1 text-right font-mono text-fg-2 tabular-nums", offerBg)}><FlashQty qty={r.offer?.qty} /></td>
               </tr>
             );
           })}
@@ -256,12 +260,18 @@ function DepthLadder({ d, onPick, compact = false, offline = false }: { d: Realt
  *  (2 giây) chỉ các ô này vẽ lại, không kéo theo cả form đặt lệnh. */
 const DepthCtx = createContext<{ d: RealtimeDepth | null; stale: boolean; sym: string | null; offline: boolean }>({ d: null, stale: false, sym: null, offline: false });
 
+/** Chỉ dùng giá khớp cùng mã. Không dùng giá chào mua/bán thay cho giá khớp. */
+export function usePaperSnapshot(symbol: string) {
+  const { d, sym, stale, offline } = useContext(DepthCtx);
+  return sym === symbol && !stale && !offline ? d : null;
+}
+
 /** Bảng 3 bước giá của tab Đặt lệnh; mã cũ còn hiện thì mờ và không bấm được (giá thuộc mã khác). Mất kết nối thì giữ số
  *  cuối (mờ, vẫn bấm được để điền giá) và dòng ghi dưới bảng nói rõ giờ của số đó. */
 const LadderSlot = memo(function LadderSlot({ onPick }: { onPick: (p: number) => void }) {
   const { d, stale, sym, offline } = useContext(DepthCtx);
   return (
-    <div aria-busy={stale} className={cx("border-b border-line pb-3 transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
+    <div inert={stale} aria-busy={stale} className={cx("border-b border-line pb-3 transition-opacity duration-150", stale && "pointer-events-none opacity-60")}>
       {/* key theo mã đang hiện: đổi mã dựng lại bảng nên KL đổi từ mã này sang mã khác không nháy xanh, đỏ */}
       <div className={cx("transition-opacity duration-150", offline && !stale && "opacity-60")}>
         <DepthLadder key={sym ?? ""} d={d} onPick={onPick} compact offline={offline} />
@@ -542,6 +552,26 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
   }
   const tabsSlot = usePaperTabsSlot();
   const onPage = paperTabOf(usePathname()) === "overview";
+  const workspace = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = workspace.current;
+    if (!onPage || !box) return;
+    // Các thông báo, thanh tài khoản và menu có thể đổi chiều cao sau khi tải.
+    const measure = () => {
+      const top = box.getBoundingClientRect().top + window.scrollY;
+      box.style.setProperty("--paper-top", `${Math.round(top)}px`);
+    };
+    const observer = new ResizeObserver(measure);
+    for (let node: HTMLElement | null = box; node; node = node.parentElement) {
+      for (let el = node.previousElementSibling; el; el = el.previousElementSibling) observer.observe(el);
+    }
+    measure();
+    window.addEventListener("resize", measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [onPage]);
 
   const tabs: [MainTab, string][] = enabled
     ? [["order", "Biểu đồ"], ["depth", "Khớp lệnh"], ["orders", "Sổ lệnh"], ["rules", "Quy tắc bán"], ["info", "Thông tin"]]
@@ -573,14 +603,14 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
       {tabsSlot && onPage && createPortal(bar, tabsSlot)}
       {/* Từ 1360px: cột Danh mục 260px bên trái (ghim khi cuộn). Khung Mua / Bán rộng cố định 380px bên phải, cột giữa giãn
           hết phần còn lại; màn hẹp xếp chồng, không có cột Danh mục (đã có ô tìm mã) */}
-      <div className="flex flex-col gap-4 sm:gap-5 min-[1360px]:flex-row">
+      <div ref={workspace} className="paper-workspace flex flex-col gap-4 sm:gap-5 min-[1360px]:flex-row">
       <aside aria-label="Danh mục cổ phiếu" className="hidden min-[1360px]:block min-[1360px]:w-[260px] min-[1360px]:shrink-0">
         <div className="sticky top-24"><PaperWatchPanel account={account} symbol={symbol} onPick={onSymbol} /></div>
       </aside>
-      <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5 wide:flex-row">
+      <div className="paper-columns flex min-w-0 flex-1 flex-col gap-4 sm:gap-5 wide:flex-row">
         <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${shown}`} className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
           {/* Biểu đồ giữ trong cây khi chuyển tab (ẩn bằng CSS): biểu đồ, danh mục không dựng lại */}
-          <div className={cx("flex min-w-0 flex-col gap-4 sm:gap-5", shown !== "order" && "hidden")}>{main}</div>
+          <div className={cx("paper-center flex min-w-0 flex-col gap-4 sm:gap-5", shown !== "order" && "hidden")}>{main}</div>
           {shown === "depth" && (
             <Card labelledBy={`${id}-depth-h`}>
               <h2 id={`${id}-depth-h`} className="sr-only">Khớp lệnh {symbol}</h2>
@@ -604,7 +634,7 @@ export function PaperTradeCard({ symbol, account, onSymbol, live, onPick, focusO
               onSymbol={onSymbol} onSell={onSell ?? onSymbol} />
           )}
         </div>
-        <div className="flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
+        <div className="paper-right flex min-w-0 flex-col gap-4 sm:gap-5 wide:w-[380px] wide:shrink-0">
           <Card labelledBy="paper-ticket-h">
             <h2 id="paper-ticket-h" className="sr-only">Đặt lệnh {symbol}</h2>
             {typeof children === "function" ? children(ladder, dayStats) : children}

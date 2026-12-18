@@ -347,7 +347,7 @@ export function PaperChart({ data: d, realtime }: { data: PaperChartData; realti
         ref={boxRef}
         role="img"
         aria-label={`Biểu đồ nến ngày ${d.symbol}, ${n} phiên, kèm khối lượng, dấu lệnh khớp của bạn, giá vốn, lệnh chờ, trần, tham chiếu và sàn.`}
-        className="relative h-[352px] w-full overflow-hidden rounded-lg font-mono sm:h-[412px]"
+        className="paper-canvas relative h-[352px] w-full overflow-hidden rounded-lg font-mono sm:h-[412px]"
       />
       {/* Chân biểu đồ một hàng cao cố định 24px: ký hiệu bên trái (hẹp thì cắt), dòng nguồn bên phải không co */}
       <div className="flex h-6 items-center justify-between gap-4 overflow-hidden text-xs whitespace-nowrap text-muted">

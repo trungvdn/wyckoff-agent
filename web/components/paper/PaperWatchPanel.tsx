@@ -154,7 +154,7 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
       </div>
       {current && (
         <div className="flex min-h-0 flex-col">
-          <div className="max-h-[calc(100dvh-20rem)] min-h-40 overflow-y-auto [scrollbar-width:thin]">
+          <div className="paper-list max-h-[calc(100dvh-20rem)] min-h-40 overflow-y-auto [scrollbar-width:thin]">
             {error && !sorted ? <p role="alert" className="m-0 px-3 py-3 text-xs text-neg">{error}</p>
               : !sorted ? <p className="m-0 px-3 py-3 text-xs text-muted">Đang tải…</p>
                 : sorted.length === 0 ? <p className="m-0 px-3 py-3 text-xs text-muted">{current.key === "watch" ? "Chưa theo dõi mã nào. Bấm ngôi sao ở Bảng giá để thêm." : "Chưa có mã nào."}</p>
@@ -180,7 +180,7 @@ export function PaperWatchPanel({ account, symbol, onPick }: { account: string |
                                 {/* Nút thật cho bàn phím; cả dòng bấm được bằng chuột */}
                                 <button type="button" onClick={(e) => { e.stopPropagation(); onPick(r.symbol); }}
                                   title={r.name ?? undefined}
-                                  className={cx("cursor-pointer font-sans text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-pos", sel ? "text-pos" : cls)}>
+                                  className={cx("cursor-pointer font-sans text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-pos", sel ? "text-pos" : "text-fg")}>
                                   {r.symbol}
                                 </button>
                               </td>

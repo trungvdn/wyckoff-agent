@@ -68,6 +68,18 @@ def test_kiem_tra_roi_dat_va_huy_lenh(tmp_path, db_url):
     assert c.delete("/api/paper/orders/999999").status_code == 404
 
 
+def test_khoa_sua_lenh_lo_sau_phien_o_tong_quan_va_so_lenh(tmp_path, db_url):
+    c, _ = client(tmp_path, db_url)
+    order = {"symbol": "DEMO", "kind": "LO", "side": "buy", "price": demo_ref(c), "quantity": 100}
+    assert c.post("/api/paper/orders", json=order).status_code == 201
+    for hour, locked in [(9, False), (16, True)]:
+        now = NOW.replace(hour=hour)
+        c.app.state.paper_clock = lambda now=now: now
+        for path in ("/api/paper", "/api/paper/orders?status=open"):
+            row = c.get(path).json()["orders"][0]
+            assert row["status"] == "pending" and row["edit_session_closed"] is locked
+
+
 def test_dat_lai_von_can_xac_nhan(tmp_path, db_url):
     c, _ = client(tmp_path, db_url)
     c.get("/api/paper")                                             # mở tài khoản

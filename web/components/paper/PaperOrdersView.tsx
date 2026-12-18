@@ -232,7 +232,9 @@ function OrderRow({ o, busy, onOpen, onCancel, onModify }: {
       <td className={cx(TD, "text-right whitespace-nowrap")}>
         {pending && (
           <span className="inline-flex gap-1">
-            {o.kind === "LO" && (
+            {o.edit_session_closed ? (
+              <span className="self-center px-1 text-xs text-muted" title="Phiên áp dụng đã đóng, không thể sửa lệnh.">Đã khóa sửa</span>
+            ) : o.kind === "LO" && (
               <Button variant="ghost" className="h-8 px-3 text-xs" disabled={busy} onClick={() => onModify(o)}
                 aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</Button>
             )}

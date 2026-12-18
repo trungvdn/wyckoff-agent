@@ -27,7 +27,7 @@ import { paperTabOf, usePaperSymbolRequest, usePaperTabActivated } from "./Paper
 import { CancelAllDialog, CancelOrderDialog } from "./CancelOrder";
 import { ModifyOrderDialog } from "./ModifyOrder";
 import { PaperChart } from "./PaperChart";
-import { PaperTradeCard } from "./PaperDepth";
+import { PaperTradeCard, usePaperSnapshot } from "./PaperDepth";
 import { ExitBadge } from "./ExitBadge";
 import { MarginStatus, marginHelp } from "./MarginGauge";
 import { HelpTip } from "@/components/ui/HelpTip";
@@ -227,7 +227,9 @@ export function OrderRows({ orders, onPick, onCancel, onModified, account, busy,
               <td className="py-2 text-right whitespace-nowrap">
                 {o.status === "pending" && !o.canceled_at && (
                   <span className="inline-flex gap-1">
-                    {o.kind === "LO" && (
+                    {o.edit_session_closed ? (
+                      <span className="self-center px-1 text-xs text-muted" title="Phiên áp dụng đã đóng, không thể sửa lệnh.">Đã khóa sửa</span>
+                    ) : o.kind === "LO" && (
                       <button type="button" disabled={busy === o.id} onClick={() => setEditing(o)}
                         className="h-9 cursor-pointer rounded-md border border-line bg-raised px-3 text-xs font-medium text-fg hover:enabled:bg-sunken disabled:cursor-not-allowed disabled:opacity-50"
                         aria-label={`Sửa lệnh ${SIDE[o.side].toLowerCase()} ${o.symbol} #${o.id}`}>Sửa</button>
@@ -279,11 +281,23 @@ function ChartHead({ symbol, chart, rt, dim, onSelect, badge }: {
   const q = rt?.quote ?? null;
   const bars = chart?.bars ?? [];
   const last = bars[bars.length - 1];
+  const depth = usePaperSnapshot(symbol);
+  const snapshot = depth?.session_day && (!last || depth.session_day >= last.t) ? depth : null;
+  const trade = !q && snapshot?.trade;
+  const behind = last && snapshot?.session_day && snapshot.session_day > last.t;
   const prev = bars.length > 1 ? bars[bars.length - 2].c : null;
   let price: number | null = null, change: number | null = null, pct: number | null = null, high: number | null = null, low: number | null = null;
   if (q) {
     price = q.price; change = q.change; pct = q.change_pct;
     high = rt?.bar?.h ?? last?.h ?? null; low = rt?.bar?.l ?? last?.l ?? null;
+  } else if (trade) {
+    price = trade.price;
+    high = trade.high;
+    low = trade.low;
+    if (snapshot.ref != null && snapshot.ref > 0) {
+      change = price - snapshot.ref;
+      pct = change / snapshot.ref * 100;
+    }
   } else if (last) {
     price = last.c; high = last.h; low = last.l;
     if (prev != null) { change = last.c - prev; pct = prev ? (change / prev) * 100 : null; }
@@ -292,15 +306,21 @@ function ChartHead({ symbol, chart, rt, dim, onSelect, badge }: {
   const flash = useFlash(price);
   // Giá tham chiếu của phiên đang hiện: luồng trực tiếp, không có thì giá đóng cửa phiên trước nến cuối (không dùng
   // tham chiếu của phiên kế tiếp trong `chart.quote`, đó là giá đóng cửa của chính nến cuối)
-  const ref = q?.ref ?? prev;
+  const ref = q?.ref ?? (trade ? snapshot.ref : prev);
   const vsRef = (x: number | null) => (x == null || ref == null ? "text-fg" : Math.abs(x - ref) < 1e-9 ? "text-ref" : x > ref ? "text-pos" : "text-neg");
   return (
-    <div className="flex h-16 items-center justify-between gap-4">
+    <div className="paper-quote flex h-16 items-center justify-between gap-4">
       <SymbolSearch compact placeholder="Tìm mã..." onSelect={onSelect} className="shrink-0" />
       <div className={cx("flex min-w-0 flex-1 items-center gap-x-8 transition-opacity duration-150", dim && "opacity-50")} aria-label={`Giá ${symbol}`} role="group">
         <div className="flex min-w-0 flex-col justify-center">
           <h3 id="paper-chart-h" className="m-0 flex min-w-0 items-baseline gap-2 whitespace-nowrap">
             <span className="text-[17px] leading-6 font-bold text-fg">{symbol}</span>
+            {!q && (trade || last) && (
+              <span className={cx("truncate text-xs font-medium", behind ? "text-ref" : "text-muted")}>
+                {trade ? fmtDate(snapshot.session_day) : fmtDate(last.t)}
+                {behind && (trade ? ` · Nến đến ${fmtDate(last.t)}` : " · Giá nến cũ")}
+              </span>
+            )}
             <span className="min-w-0 truncate text-[13px] text-muted">{name ?? ""}</span>
           </h3>
           <div className="flex min-w-0 items-baseline gap-x-3 font-mono whitespace-nowrap tabular-nums">
@@ -665,7 +685,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
         <Stat label="Lãi lỗ trong phiên" value={fmtMoney(d.day_pnl_vnd, true)} tone={tone(d.day_pnl_vnd)} subTone={tone(d.day_pnl_vnd)}
           sub={d.day_session ? [d.day_pnl_pct == null ? null : fmtPct2(d.day_pnl_pct), sessionNote(d.day_session, d.as_of)].filter(Boolean).join(" · ") : undefined}
           help={<Term k="dayPnl" />} />
-        <Stat label="Sức mua" value={fmtMoney(d.available_cash)}
+        <Stat label="Sức mua" tone="text-pos" value={fmtMoney(d.available_cash)}
           sub={<span title="Chờ về đã tính vào sức mua">Chờ về <span className="font-mono text-fg tabular-nums">{fmtMoney(d.pending_cash)}</span> · Rút được <span className="font-mono text-fg tabular-nums">{fmtMoney(d.withdrawable_cash)}</span></span>}
           help={<Term k="lock" />} />
         <Stat label="Giá trị cổ phiếu" value={fmtMoney(d.stock_value)}
@@ -679,7 +699,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
         onSell={(s) => { setSymbol(s); setSideReq({ side: "sell", n: Date.now() }); }}
         onPick={(price) => setPick((p) => ({ price, n: (p?.n ?? 0) + 1 }))}
         main={<>
-          <div ref={chartBox} className="scroll-mt-4">
+          <div ref={chartBox} className="paper-chart scroll-mt-4">
           <Card labelledBy="paper-chart-h" className="gap-2">
             {/* Header biểu đồ: ô tìm mã, mã + tên công ty, giá và thay đổi, Cao / Thấp. Mất kết nối realtime thì giữ giá cuối
                 nhưng làm mờ, badge bên phải ghi rõ giờ của số. Hàng 2 (dòng OHLC, khung thời gian) ở PaperChart. */}
@@ -689,7 +709,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
             {/* Vùng biểu đồ cao cố định (hàng OHLC và khung thời gian 32px + khung nến 412px + chân 24px, khoảng cách 8px) cả
                 lúc đang tải, lỗi: đổi mã không làm trang co lại rồi giãn ra. Màn hình hẹp khung nến 352px. Đang tải mã mới thì
                 giữ nến mã cũ, làm mờ. */}
-            <div className="h-[424px] sm:h-[484px]">
+            <div className="paper-plot h-[424px] sm:h-[484px]">
               {pane.chart && !chartError ? (
                 <div aria-busy={!ready} className={cx("transition-opacity duration-150", ready ? "opacity-100" : "opacity-50")}>
                   <PaperChart data={pane.chart} realtime={pane.rt} />
@@ -699,7 +719,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
           </Card>
           </div>
           {/* Danh mục và lệnh trong ngày: ba tab trong một thẻ (UnderlineTabs kiểu nút); số lượng ngay trên nhãn tab */}
-          <Card aria-label="Danh mục và lệnh trong ngày" className={cx("gap-0 transition-opacity duration-150", switching && "opacity-60")}>
+          <Card aria-label="Danh mục và lệnh trong ngày" className={cx("paper-activity gap-0 transition-opacity duration-150", switching && "opacity-60")}>
             <UnderlineTabs label="Danh mục và lệnh" tabs={[
               { key: "positions", label: <><span>Danh mục<span className="max-sm:hidden"> đang nắm giữ</span></span> <Count n={held_positions.length} /></>, active: bottomTab === "positions", id: "paper-tab-positions", controls: "paper-panel", onClick: () => setBottomTab("positions") },
               { key: "pending", label: <><span><span className="sm:hidden">Chờ khớp</span><span className="max-sm:hidden">Lệnh chờ khớp</span></span> <Count n={pendingOrders.length} /></>, active: bottomTab === "pending", id: "paper-tab-pending", controls: "paper-panel", onClick: () => setBottomTab("pending") },
@@ -811,7 +831,7 @@ export function PaperOverviewView({ initial, latest = null, initialSymbol = null
             {(ladder, dayStats) => d.account.closed_at ? (
               <p className="m-0 text-sm text-muted">Giải đã kết thúc, tài khoản giải chỉ còn xem. Cổ phiếu chưa bán tính theo giá đóng cửa phiên cuối.</p>
             ) : (
-              <PaperTicket symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} ladder={ladder} dayStats={dayStats} />
+              <PaperTicket switching={switching} symbol={symbol} onSymbol={setSymbol} account={d} onPlaced={reload} pick={pick} sellRequest={sellReq} sideRequest={sideReq} rulesVersion={rulesTick} ladder={ladder} dayStats={dayStats} />
             )}
       </PaperTradeCard>
       {resetting && (

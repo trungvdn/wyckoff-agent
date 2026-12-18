@@ -5,6 +5,7 @@
 // Bố cục kiểu Order Ticket của IBKR: Bảng giá không có phần đầu (bảng chiếm tối đa chỗ, nút Hướng dẫn ở thanh công cụ
 // của bảng). Tab khác: dòng thông báo nhỏ, rồi tiêu đề lớn là tên tab kèm ô tài khoản, nút Đặt lại vốn (chỉ Đặt lệnh);
 // bên phải là hàng số liệu tài khoản do tab Đặt lệnh gửi lên; riêng Đặt lệnh có hàng tab Biểu đồ / Sổ lệnh / Khớp lệnh / Thông tin.
+import "./terminal.css";
 import { Info, X } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useSyncExternalStore, type ReactNode } from "react";
@@ -63,14 +64,18 @@ export function PaperTabs() {
         </div>
       )}
       {/* Hàng giữa dòng chú thích và tiêu đề: ô Tài khoản và nút Đặt lại vốn, căn phải, có đường kẻ dưới; trống thì ẩn */}
-      <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
+      {current.href !== PAPER_HREF && <div className="flex min-h-9 min-w-0 items-center justify-end gap-3 border-b border-line pb-1.5 empty:hidden">
         <PaperHeaderControls />
-      </div>
+      </div>}
       {/* Tiêu đề là tên tab (như "Order Ticket"), sát bên là ô tài khoản và Đặt lại vốn; bên phải là hàng số liệu tài
           khoản (createPortal vào slot). Giữ sẵn chiều cao hàng số liệu ở tab Đặt lệnh để lúc tải không nhảy bố cục */}
-      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
+      <div className="paper-balance flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
           <p className="m-0 min-w-0 truncate text-2xl font-bold tracking-tight text-fg sm:text-[28px]">{current.label}</p>
+          {current.href === PAPER_HREF && <>
+            <span className="rounded border border-pos/30 bg-pos/10 px-2 py-1 text-xs font-semibold text-pos">Giả lập</span>
+            <PaperHeaderControls />
+          </>}
           <PaperResetButton />
         </div>
         <div ref={slotRef} className={cx("min-w-0 max-lg:w-full", current.href === PAPER_HREF && "min-h-[140px] lg:min-h-16")} />
@@ -81,12 +86,11 @@ export function PaperTabs() {
   );
 }
 
-/** Khung cả trang Đầu tư giả lập: Bảng giá tràn hết bề ngang; Đặt lệnh trong 1600px (có cột Danh mục), tab khác gọn trong 1320px, căn giữa, để màn rộng không
+/** Khung cả trang Đầu tư giả lập: Bảng giá tràn hết bề ngang; Đặt lệnh tràn ngang, tab khác gọn trong 1320px, căn giữa, để màn rộng không
  *  dàn trải (như Client Portal IBKR). Luôn cùng một thẻ div nên đổi tab không dựng lại các tab đang sống. */
 export function PaperFrame({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const board = pathname === PAPER_BOARD_HREF;
-  // Đặt lệnh có thêm cột Danh mục bên trái nên rộng tới 1600px
-  const width = pathname === PAPER_HREF ? "mx-auto max-w-[1600px]" : "mx-auto max-w-[1320px]";
+  const width = pathname === PAPER_HREF ? "paper-terminal" : "mx-auto max-w-[1320px]";
   return <div className={cx("flex w-full min-w-0 flex-col gap-4", !board && width)}>{children}</div>;
 }

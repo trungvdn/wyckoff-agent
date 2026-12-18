@@ -2242,6 +2242,8 @@ export type PaperKind = "LO" | "ATO" | "ATC";
 export type PaperOrderStatus = "pending" | "filled" | "partial" | "expired" | "canceled";
 
 export interface PaperOrder {
+  /** Lệnh LO chờ khớp đã qua phiên cho phép sửa, theo lịch của máy chủ. */
+  edit_session_closed?: boolean;
   id: number;
   symbol: string;
   exchange: string;

@@ -26,7 +26,9 @@ export function OrderDetailDrawer({ order: o, onClose, onCancel, onModify, busy 
       subtitle={<span className="inline-flex items-center gap-2"><SideBadge side={o.side} /><StatusBadge o={o} withNote /></span>}
       footer={pending ? (
         <>
-          {o.kind === "LO" && (
+          {o.edit_session_closed ? (
+            <span className="self-center px-1 text-xs text-muted" title="Phiên áp dụng đã đóng, không thể sửa lệnh.">Đã khóa sửa</span>
+          ) : o.kind === "LO" && (
             <Button variant="ghost" className="h-9 px-4" disabled={busy} onClick={() => onModify(o)}>Sửa lệnh</Button>
           )}
           <Button variant="ghost" className="h-9 px-4 text-neg" disabled={busy} onClick={() => onCancel(o)}>Hủy lệnh</Button>

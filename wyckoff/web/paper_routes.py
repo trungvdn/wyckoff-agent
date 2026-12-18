@@ -20,7 +20,7 @@ from wyckoff.forward_test import PRICE_KINDS
 from wyckoff.indicators.ticks import tick_bands
 from wyckoff.paper.assets import Closes, analytics
 from wyckoff.paper.board import LIQUID_GROUPS, LIQUID_MIN_VALUE_BN, LIQUID_SESSIONS, merge_depth
-from wyckoff.paper.calendar import TZ
+from wyckoff.paper.calendar import TZ, session_for
 from wyckoff.paper.exits import NO_EXIT, preview_row, price_catalog, rule_rows
 from wyckoff.paper.lists import HELD_ID, MAX_LISTS, MAX_SYMBOLS, NAME_MAX, ListError, ListStore, PaperList
 from wyckoff.paper.live import LiveMark, PaperLive
@@ -366,6 +366,13 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         except QuoteError as exc:
             raise HTTPException(422, str(exc)) from None
 
+    def mark_edit_session(rows: list[dict[str, Any]], now: datetime) -> None:
+        # Cùng lịch với _prepare_modify, kể cả kỳ nghỉ. Hủy sau phiên có quy tắc riêng.
+        for row in rows:
+            if row["status"] == "pending" and row["kind"] == "LO" and not row["canceled_at"]:
+                session = session_for(now, row["exchange"], "LO", holidays)
+                row["edit_session_closed"] = row["session_date"] != session.day.isoformat()
+
     @r.get("/api/paper")
     def paper_overview(account: str | None = None) -> dict[str, Any]:
         mine, now = my_store(account), clock()
@@ -386,6 +393,7 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
         fills_recent = [f for f in fills if f.session_date >= since]
         held = {s for s, p in bal.positions.items() if p.quantity} | {f.symbol for f in fills_recent}
         # Lệnh chờ cũng cần thị giá hiện tại (cột Giá của tab Lệnh chờ khớp): nghe thêm các mã đó
+        mark_edit_session(recent, now)
         waiting = {d["symbol"] for d in recent if d["status"] == "pending"}
         if engine is not None:
             engine.watch(held | waiting)
@@ -634,7 +642,9 @@ def paper_router(*, my_store: Callable[[str | None], PaperStore], cfg: PaperConf
             orders = [o for o in orders if o.status == "pending"]
         elif status == "done":
             orders = [o for o in orders if o.status != "pending"]
-        return {"orders": _order_dicts(orders, cfg, my_store(account).fills())}
+        rows = _order_dicts(orders, cfg, my_store(account).fills())
+        mark_edit_session(rows, clock())
+        return {"orders": rows}
 
     @r.get("/api/paper/history")
     def paper_history(account: str | None = None) -> dict[str, Any]:

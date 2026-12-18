@@ -1,0 +1,100 @@
+/* Phạm vi riêng của trang Đặt lệnh. Các tab ẩn vẫn giữ cây React. */
+.paper-terminal {
+  gap: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.paper-terminal .paper-balance {
+  gap: 8px 16px;
+  padding: 6px 14px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.paper-terminal .paper-balance:has(#paper-account) label[for="paper-account"] {
+  position: absolute;
+  clip-path: inset(50%);
+}
+.paper-terminal #paper-account { width: 140px; }
+.paper-terminal .paper-balance > div:first-child { gap: 8px; }
+.paper-terminal .paper-balance p { font-size: 20px; }
+.paper-terminal .paper-balance > div:last-child { flex: 1 1 810px; }
+.paper-terminal .paper-balance > div:last-child > div { justify-content: space-between; }
+.paper-terminal .paper-balance [aria-busy] > div { padding-inline: 10px; }
+.paper-terminal .paper-balance [aria-busy] > div > span:nth-child(2) { font-size: 17px; }
+.paper-summary:has(> :only-child:empty) { display: none; }
+.paper-ticket form > button[type="submit"] { min-height: 44px; }
+.paper-ticket .paper-entry input { min-width: 0; }
+
+@media (min-width: 1081px) and (min-height: 660px) {
+  #content:has(.paper-terminal) { max-width: none; padding: 10px 16px; }
+  .paper-workspace {
+    height: max(422px, calc(100dvh - var(--paper-top, 246px) - 12px));
+    gap: 12px;
+  }
+  .paper-workspace :is(.paper-columns, .paper-center) { gap: 12px; min-height: 0; }
+  .paper-workspace aside > div, .paper-workspace aside section { height: 100%; }
+  .paper-workspace .paper-list { max-height: none; flex: 1; }
+  .paper-workspace .paper-list tbody { font-size: 13px; }
+  .paper-columns > [role="tabpanel"] { overflow: auto; scrollbar-width: thin; }
+  .paper-center { height: 100%; }
+  .paper-chart { flex: 1; min-height: 0; }
+  .paper-chart > section, .paper-right > section, .paper-activity {
+    padding: 10px 14px;
+    min-height: 0;
+    height: 100%;
+  }
+  .paper-chart .paper-plot { flex: 1; min-height: 0; }
+  .paper-plot > div, .paper-plot > div > div { height: 100%; }
+  .paper-plot .paper-canvas { flex: 1; min-height: 0; }
+  .paper-center .paper-activity { flex: 0 0 clamp(132px, 28%, 320px); gap: 0; }
+  .paper-activity #paper-panel { min-height: 0; overflow: auto; scrollbar-width: thin; }
+  .paper-right > section { border-top: 2px solid var(--color-pos-dim); }
+  .paper-right .paper-ticket, .paper-ticket > form {
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    gap: 8px;
+  }
+  .paper-ticket .paper-entry, .paper-ticket .paper-summary {
+    overflow-y: auto;
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+    padding: 2px 4px;
+    margin-inline: -4px;
+  }
+  .paper-ticket .paper-entry { flex: 1; min-height: 0; gap: 8px; }
+  .paper-entry > *, .paper-summary > * { flex-shrink: 0; }
+  .paper-ticket .paper-summary { flex: none; max-height: 36%; }
+  .paper-summary dl { font-size: 13px; gap: 2px; }
+  .paper-entry > [aria-busy] { padding-bottom: 4px; }
+  .paper-entry > .grid { gap: 6px 12px; }
+  .paper-ticket .paper-summary:has([role="alert"]) { border-left: 2px solid var(--color-neg); }
+  .paper-ticket form > p { flex: none; }
+}
+@media (min-width: 1081px) and (max-height: 850px) {
+  .paper-chart > section { gap: 2px; padding-block: 4px; }
+  .paper-plot > div > div { gap: 2px; }
+  .paper-workspace .paper-activity { padding-block: 2px; }
+  .paper-ticket .paper-entry, .paper-ticket > form { gap: 5px; }
+  .paper-summary dl { padding-block: 4px; }
+  .paper-entry table td { padding-block: 0; }
+}
+
+@media (max-width: 680px) {
+  .paper-terminal .paper-quote { height: auto; flex-wrap: wrap; gap: 8px; }
+  .paper-quote > div:first-child, .paper-quote > div[role="group"] { flex: 1 1 100%; }
+  .paper-quote > [role="group"] > div { width: 100%; }
+  .paper-terminal .paper-balance { padding-inline: 8px; }
+  .paper-terminal .paper-balance [aria-busy] > div { padding-inline: 2px; }
+  .paper-terminal .paper-balance [aria-busy] > div > span:nth-child(2) { font-size: 15px; }
+  .paper-terminal .paper-plot [role="group"] { max-width: 100%; overflow-x: auto; }
+  .paper-terminal #paper-account { width: 116px; }
+}
+@media (max-width: 680px) {
+  .paper-terminal .paper-balance button[aria-label="Đặt lại vốn"] > span {
+    left: auto;
+    right: 0;
+    top: 100%;
+    translate: none;
+  }
+}

@@ -180,3 +180,20 @@ def test_tab_thong_tin_cua_ma_dang_chon(page: Page) -> None:
     expect(metrics).to_have_count(0)
     expect(page.get_by_role("tabpanel", name=re.compile(r"^Biểu đồ"))).to_be_visible()
     assert abs(form.bounding_box()["height"] - height) < 1
+
+
+def test_khoa_gui_khi_thieu_bao_gia_va_giu_nut_trong_man_hinh(page: Page) -> None:
+    page.set_viewport_size({"width": 1366, "height": 768})
+    page.route("**/api/paper/quote/HPG*", lambda route: route.fulfill(
+        status=422, json={"detail": "Chưa có giá đóng cửa của HPG."}))
+    page.goto(PATH)
+    form = page.get_by_role("form", name="Đặt lệnh giả lập")
+    symbol = form.get_by_role("textbox", name="Mã", exact=True)
+    symbol.fill("HPG")
+    symbol.press("Enter")
+    expect(form.get_by_text("Chưa có giá đóng cửa của HPG.")).to_be_visible()
+    form.get_by_label("Giá (nghìn đồng)").fill("19.80")
+    form.get_by_label("Khối lượng (cổ phiếu)").fill("100")
+    submit = form.get_by_role("button", name="Đặt lệnh Mua")
+    expect(submit).to_be_disabled()
+    expect(submit).to_be_in_viewport(ratio=1)
