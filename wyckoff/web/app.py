@@ -87,11 +87,11 @@ from wyckoff.data.cache import cache_path, load_cache
 from wyckoff.data.fetcher import drop_incomplete_today
 from wyckoff import fundamentals
 from wyckoff import telemetry
-from wyckoff.paper.calendar import load_holidays
+from wyckoff.paper.calendar import load_holidays, previous_trading_day
 from wyckoff.paper.live import LeaderLock, PaperLive
 from wyckoff.ticks import TickRecorder, TickStore
 from wyckoff.data.dnse_ohlc import dnse_ohlcv
-from wyckoff.market_indices import IndexDaily, IndexIntraday, daily_view, indices_view
+from wyckoff.market_indices import FINAL_AFTER, INDICES, IndexDaily, IndexIntraday, daily_view, indices_view, session_day
 from wyckoff.paper.minutes import MinuteSource, dnse_minutes
 from wyckoff.paper.metrics import weekly as paper_weekly
 from wyckoff.paper.quotes import SecdefSource, dnse_secdef, view_closes
@@ -2076,9 +2076,55 @@ def create_app(settings: Settings | None = None,
             raise HTTPException(409, str(exc)) from None
         return {"pending": []}
 
+    def closed_index_tail(bench: str) -> list[dict[str, Any]]:
+        """Nến ngày DNSE của các phiên đã đóng (bỏ phiên hôm nay trước 15:05) cho `/api/market`, khi cache/ chậm hơn thanh
+        chỉ số. Không có khóa market data DNSE (test, máy phát triển) thì rỗng, không gọi mạng."""
+        spec = next((s for s in INDICES if s.id == bench), None)
+        if spec is None or not settings.dnse_md_api_key:
+            return []
+        now = paper_clock()
+        day = session_day(now, paper_holidays)
+        local = now.astimezone(tz)
+        if local.date() == day and local.time() < FINAL_AFTER:
+            day = previous_trading_day(day, paper_holidays)
+        rows, _ = index_daily().candles(spec.dnse, day, now, None)
+        return rows
+
     @app.get("/api/market")
     def market(refresh: bool = False) -> dict[str, Any]:
-        return store.market(refresh=refresh)
+        return store.market(refresh=refresh, tail=closed_index_tail)
+
+    breadth_cache: dict[str, Any] = {}
+
+    @app.get("/api/market/breadth")
+    def market_breadth() -> dict[str, Any]:
+        """Độ rộng, bản đồ nhiệt, đóng góp điểm, ngành, sức khỏe thị trường của phiên đã đóng mới nhất trong cache/
+        (wyckoff/market_breadth.py). Đệm theo thời điểm sửa file nến; không có dữ liệu người dùng."""
+        from wyckoff.fundamentals import load_cache as load_fundamentals
+        from wyckoff.market import benchmark_for
+        from wyckoff.market_breadth import breadth_view, load_panel, load_sectors
+
+        syms = [s for s in cached_symbols(settings.cache_dir) if not is_index(s, store.cfg)]
+        close, volume = load_panel(settings.cache_dir, syms)
+        bench = benchmark_for(store.cfg.data.exchange, store.cfg.market)
+        key = (id(close), bench)
+        if breadth_cache.get("key") == key:
+            return breadth_cache["view"]
+        index = None
+        try:
+            import pandas as pd
+
+            from wyckoff.data.cache import cache_path
+            idx = pd.read_csv(cache_path(settings.cache_dir, bench), parse_dates=["date"], index_col="date")
+            index = idx.loc[: close.index.max()] if not close.empty else idx
+        except (OSError, ValueError, KeyError) as exc:
+            logger.warning("Không đọc được %s cho độ rộng thị trường: %s", bench, exc)
+        fund = load_fundamentals(settings.cache_dir)
+        view = breadth_view(close, volume, {s: i.exchange for s, i in symbol_names.items()},
+                            {s: i.name for s, i in symbol_names.items()}, {s: f.shares for s, f in fund.items()},
+                            paper_cfg.margin_symbols, index, load_sectors())
+        breadth_cache.update(key=key, view=view)
+        return view
 
     macro_store = MacroStore(db)   # vĩ mô (#83, docs/macro.md): chỉ đọc, số do scripts/sync_macro.py ghi
 
@@ -3173,6 +3219,18 @@ def create_app(settings: Settings | None = None,
                                                      paper_holidays)
         return app.state.index_intraday
 
+    # Khối lượng 5 phút của các phiên đã đóng cho thanh khoản cùng giờ (trang VN-Index); test thay nguồn giả
+    app.state.market_volume = None
+
+    def market_volume() -> Any:
+        from wyckoff.market_session import VolumeHistory
+        if app.state.market_volume is None:
+            env = {"WYCKOFF_DNSE_MD_API_KEY": settings.dnse_md_api_key,
+                   "WYCKOFF_DNSE_MD_API_SECRET": settings.dnse_md_api_secret,
+                   "WYCKOFF_DNSE_MD_BASE_URL": settings.dnse_md_base_url}
+            app.state.market_volume = VolumeHistory(dnse_minutes(environ=env, kind="INDEX"), paper_holidays)
+        return app.state.market_volume
+
     # Chế độ Ngày của thẻ chỉ số (docs/paper-trading.md#thẻ-chỉ-số): nến ngày DNSE, đệm một giờ dùng chung mọi người dùng
     app.state.index_daily = None    # test thay IndexDaily với nguồn giả, không gọi mạng
 
@@ -3195,6 +3253,50 @@ def create_app(settings: Settings | None = None,
     async def market_indices_daily() -> dict[str, Any]:
         """Nến ngày 4 chỉ số cho chế độ Ngày của thẻ; phiên hôm nay gộp từ nến phút đã đệm (`index_intraday`)."""
         return await asyncio.to_thread(lambda: daily_view(index_daily(), index_intraday(), paper_clock()))
+
+    @app.get("/api/market/session")
+    async def market_session() -> dict[str, Any]:
+        """Trang VN-Index: khối lượng lũy kế trong phiên so với phiên trước và trung bình 20 phiên cùng giờ, cùng nhận
+        định trong phiên sinh từ thẻ VN-Index (wyckoff/market_session.py). Không có dữ liệu người dùng."""
+        from wyckoff.market_session import live_brief, session_view
+
+        live_source = None
+        if realtime_ready():
+            hub = realtime_hub()
+            if in_session(hub.now()):
+                hub.touch_index()
+            live_source = hub.index_live
+
+        def build() -> dict[str, Any]:
+            now = paper_clock()
+            view = session_view(index_intraday(), market_volume(), now, live_source)
+            cards = indices_view(index_intraday(), paper_board_source(),
+                                 {"vn30": paper_cfg.margin_symbols, "hnx30": paper_cfg.hnx30_symbols}, now, live_source)
+            card = next((c for c in cards["indices"] if c["id"] == "VNINDEX"), None)
+            same = card is not None and card["points_day"] == view["session_day"]
+            # Sau đóng cửa vẫn trả nhận định của phiên vừa đóng: số toàn thị trường cuối ngày có thể chưa đồng bộ
+            try:     # mốc kỹ thuật cho điểm cần theo dõi; thiếu thì bỏ qua
+                levels = store.market(tail=closed_index_tail).get("levels")
+            except DataUnavailable:
+                levels = None
+            view["brief"] = live_brief(card, view["liquidity"], levels) if same else None
+            return view
+
+        return await asyncio.to_thread(build)
+
+    @app.get("/api/market/intraday-5d")
+    async def market_intraday_5d() -> dict[str, Any]:
+        """Khung 5D của biểu đồ VN-Index: nến 15 phút của 5 phiên gần nhất (wyckoff/market_session.py::multi_day_view),
+        dùng chung đệm nến phút với thanh khoản cùng giờ. Không có dữ liệu người dùng."""
+        from wyckoff.market_session import multi_day_view
+
+        live_source = None
+        if realtime_ready():
+            hub = realtime_hub()
+            if in_session(hub.now()):
+                hub.touch_index()
+            live_source = hub.index_live
+        return await asyncio.to_thread(lambda: multi_day_view(index_intraday(), market_volume(), paper_clock(), live_source))
 
     @app.get("/api/market/indices-intraday")
     async def market_indices_intraday() -> dict[str, Any]:

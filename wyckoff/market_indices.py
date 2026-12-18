@@ -70,17 +70,40 @@ def is_live(now: datetime, day: date) -> bool:
 
 
 def buckets(bars: list[MinuteBar], size: int = BUCKET_MIN) -> list[dict[str, Any]]:
-    """Nến phút -> điểm mỗi `size` phút: `t` (HH:MM đầu khung), `close` (đóng cửa cuối khung), `volume` (tổng)."""
+    """Nến phút -> khung mỗi `size` phút: `t` (HH:MM đầu khung), `open` (mở cửa nến đầu), `high`, `low` (cao, thấp
+    nhất của các nến phút trong khung), `close` (đóng cửa nến cuối), `volume` (tổng). Đường điểm vẽ `close`; biên độ
+    thật của phiên đọc từ `high`, `low` (`extremes`), không lấy cực trị của chuỗi đóng cửa."""
     out: dict[str, dict[str, Any]] = {}
     for b in sorted(bars, key=lambda x: x.at):
         local = b.at.astimezone(TZ)
         minute = local.hour * 60 + local.minute
         start = minute - minute % size
         key = f"{start // 60:02d}:{start % 60:02d}"
-        hit = out.setdefault(key, {"t": key, "close": b.close, "volume": 0})
+        hit = out.setdefault(key, {"t": key, "open": b.open, "high": b.high, "low": b.low, "close": b.close, "volume": 0})
+        hit["high"] = max(hit["high"], b.high)
+        hit["low"] = min(hit["low"], b.low)
         hit["close"] = b.close
         hit["volume"] += int(b.volume)
     return list(out.values())
+
+
+def extremes(points: list[dict[str, Any]], ohlc: Mapping[str, float] | None) -> dict[str, Any] | None:
+    """Cao, thấp thật của phiên (`ohlc`: `_day_ohlc`) kèm khung 5 phút đầu tiên chạm mức đó (`t`). Cực trị chỉ có trong
+    số của sàn (luồng `market_index` tính cả trước khi có nến phút) mà không khung nào chạm tới thì `t` là None: giao
+    diện không đặt điểm đánh dấu ở giờ giả. Khung cũ thiếu `high`/`low` thì dùng `close`."""
+    if not ohlc:
+        return None
+    eps = 0.005
+
+    def first(key: str, value: float) -> str | None:
+        for p in points:
+            v = p.get(key, p.get("close"))
+            if v is not None and abs(v - value) <= eps:
+                return p["t"]
+        return None
+
+    return {"high": {"value": ohlc["high"], "t": first("high", ohlc["high"])},
+            "low": {"value": ohlc["low"], "t": first("low", ohlc["low"])}}
 
 
 def breadth(rows: Iterable[Mapping[str, Any]], session: str | None) -> dict[str, Any]:
@@ -204,7 +227,9 @@ def _realtime_card(spec: IndexSpec, day: date, entry: _Entry | None, tick: Any, 
         counts = {"advances": tick.advances, "ceilings": tick.ceilings or 0, "unchanged": tick.unchanged or 0,
                   "declines": tick.declines, "floors": tick.floors or 0}
     volume = tick.volume if tick and tick.volume is not None else (sum(p["volume"] for p in points) or None)
+    ohlc = _day_ohlc(entry, day, tick, minutes)
     return {
+        "day_ohlc": ohlc, "extremes": extremes(points, ohlc),
         "id": spec.id, "group": spec.group, "ref_index": ref, "current_index": current, "change": change,
         "change_pct": round((current - ref) / ref * 100, 2) if change is not None and ref else None,
         "total_volume": volume, "total_value": tick.value_vnd if tick else None, "value_estimated": False,
@@ -213,18 +238,53 @@ def _realtime_card(spec: IndexSpec, day: date, entry: _Entry | None, tick: Any, 
         "session_status": "live" if live else "closed", "stale": False, "source": "realtime",
         "updated": tick.updated.astimezone(TZ).isoformat(timespec="seconds") if tick else None,
         "points_day": day.isoformat(), "previous_session": False,
-        "points": [{"t": p["t"], "index": p["close"], "volume": p["volume"]} for p in points],
+        "points": [_point(p) for p in points],
     }
+
+
+def _day_ohlc(entry: _Entry | None, day: date, tick: Any = None, minutes: list[MinuteBar] | None = None
+              ) -> dict[str, float] | None:
+    """Mở, cao, thấp của phiên `day` cho thẻ chỉ số: nến phút REST đã gộp (`entry.ohlc`), cao thấp của luồng realtime
+    (`tick.high`, `tick.low`) và nến phút của luồng thì lấy mức rộng hơn. Thiếu một trong ba thì trả None (giao diện
+    hiện "—", không lấy số của phiên khác)."""
+    base = entry.ohlc if entry is not None and entry.day == day and entry.ohlc else None
+    bars = sorted(minutes or [], key=lambda b: b.at)
+    opens = [base["open"]] if base else ([bars[0].open] if bars else [])
+    highs = ([base["high"]] if base else []) + [b.high for b in bars] + ([tick.high] if tick and tick.high else [])
+    lows = ([base["low"]] if base else []) + [b.low for b in bars] + ([tick.low] if tick and tick.low else [])
+    if not opens or not highs or not lows:
+        return None
+    return {"open": float(opens[0]), "high": float(max(highs)), "low": float(min(lows))}
 
 
 def merge_points(rest: list[dict[str, Any]], stream: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Ghép điểm 5 phút của REST (trễ) và của luồng WebSocket (từ lúc bắt đầu nghe). Cùng khung: đóng cửa lấy của luồng
-    (mới hơn), khối lượng lấy số lớn hơn (luồng bắt đầu giữa khung thì thiếu phần đầu khung)."""
+    (mới hơn), mở cửa của REST (luồng bắt đầu giữa khung thì thiếu phần đầu), cao/thấp lấy mức rộng hơn, khối lượng
+    lấy số lớn hơn."""
     out = {p["t"]: dict(p) for p in rest}
     for p in stream:
         hit = out.get(p["t"])
-        out[p["t"]] = {**p, "volume": max(p["volume"], hit["volume"])} if hit else dict(p)
+        if not hit:
+            out[p["t"]] = dict(p)
+            continue
+        merged = {**p, "volume": max(p["volume"], hit["volume"])}
+        if "open" in hit:
+            merged["open"] = hit["open"]
+        for key, pick in (("high", max), ("low", min)):
+            vals = [x[key] for x in (hit, p) if x.get(key) is not None]
+            if vals:
+                merged[key] = pick(vals)
+        out[p["t"]] = merged
     return [out[k] for k in sorted(out)]
+
+
+def _point(p: Mapping[str, Any]) -> dict[str, Any]:
+    """Điểm của đường VN-Index trên thẻ: `index` là đóng cửa khung; `open`, `high`, `low` cho biểu đồ nến 5 phút."""
+    out = {"t": p["t"], "index": p["close"], "volume": p["volume"]}
+    for key in ("open", "high", "low"):
+        if p.get(key) is not None:
+            out[key] = p[key]
+    return out
 
 
 def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Mapping[str, Iterable[str]],
@@ -258,7 +318,9 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
             picked = [r for r in rows if (r.get("exchange") or "") == spec.basket]
         b = breadth(picked, board_session)
         same = board_session == points_day.isoformat()
+        ohlc = _day_ohlc(entry, points_day)
         items.append({
+            "day_ohlc": ohlc, "extremes": extremes(points, ohlc),
             "id": spec.id, "group": spec.group, "ref_index": ref, "current_index": current, "change": change,
             "change_pct": round((current - ref) / ref * 100, 2) if change is not None and ref else None,
             "total_volume": sum(p["volume"] for p in points) if points else None,
@@ -267,7 +329,7 @@ def indices_view(intraday: IndexIntraday, board: Mapping[str, Any], baskets: Map
             "breadth_session": board_session, "breadth_basket": spec.basket,
             "session_status": "live" if live else "closed", "stale": stale, "source": "rest",
             "points_day": points_day.isoformat(), "previous_session": previous,
-            "points": [{"t": p["t"], "index": p["close"], "volume": p["volume"]} for p in points],
+            "points": [_point(p) for p in points],
         })
     return {"session_day": day.isoformat(), "session_status": "live" if live else "closed",
             "bucket_minutes": BUCKET_MIN, "as_of": now.astimezone(TZ).isoformat(timespec="seconds"), "indices": items}

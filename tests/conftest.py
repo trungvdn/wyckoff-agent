@@ -25,6 +25,8 @@ os.environ["WYCKOFF_SECRETS_DIR"] = str(Path(__file__).resolve().parent / "_khon
 # Nến realtime, khớp trong phiên và Bước giá tắt trong test dù .env của máy bật; biến rỗng chặn đọc từ .env (_auth_env)
 os.environ["WYCKOFF_REALTIME"] = os.environ["WYCKOFF_REALTIME_TRIAL"] = os.environ["WYCKOFF_PAPER_LIVE"] = ""
 os.environ["WYCKOFF_DNSE_TRADING"] = os.environ["WYCKOFF_SOON_PAGES"] = ""   # SOON_PAGES rỗng = mặc định bật
+# Khóa market data DNSE rỗng: /api/market không nối nến DNSE (gọi mạng) dù .env của máy có khóa
+os.environ["WYCKOFF_DNSE_MD_API_KEY"] = ""
 
 from wyckoff.indicators.core import add_indicators  # noqa: E402
 from wyckoff.synthetic import make_wyckoff_accumulation  # noqa: E402

@@ -60,3 +60,28 @@ export function rememberMarketIndices(d: MarketIndices) {
     /* đầy bộ nhớ: bỏ qua, vẫn còn bản trong bộ nhớ */
   }
 }
+
+// Gọi chung một yêu cầu cho mọi nơi cần số chỉ số trong phiên (thanh chỉ số trên cùng, trang VN-Index): yêu cầu đang
+// chạy thì dùng lại, số mới về thì báo cho mọi nơi đang nghe, để thanh chỉ số và trang luôn cùng một bản số.
+let inflight: Promise<MarketIndices> | null = null;
+const listeners = new Set<(d: MarketIndices) => void>();
+
+/** Tải `/api/market/indices-intraday` (gộp các lần gọi trùng), lưu bản mới và báo cho mọi nơi đang nghe. */
+export function fetchMarketIndices(): Promise<MarketIndices> {
+  if (inflight) return inflight;
+  inflight = import("./api")
+    .then(({ getMarketIndices }) => getMarketIndices())
+    .then((d) => {
+      rememberMarketIndices(d);
+      for (const fn of listeners) fn(d);
+      return d;
+    })
+    .finally(() => { inflight = null; });
+  return inflight;
+}
+
+/** Nghe số mới của `fetchMarketIndices`; trả hàm bỏ nghe. */
+export function subscribeMarketIndices(fn: (d: MarketIndices) => void): () => void {
+  listeners.add(fn);
+  return () => { listeners.delete(fn); };
+}

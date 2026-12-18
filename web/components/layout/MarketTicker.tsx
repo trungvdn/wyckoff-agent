@@ -2,13 +2,15 @@
 
 // Dải chỉ số trên cùng (menu ngang kiểu IBKR, 05/12/2026): VNINDEX, VN30, HNX30, HNXINDEX với điểm, thay đổi và %, bên
 // phải là trạng thái phiên. Dùng chung API và bộ nhớ đệm với thẻ chỉ số của Bảng giá (`/api/market/indices-intraday`,
-// lib/marketIntradayCache.ts) nên đổi trang không gọi lại ngay. Trong phiên tự tải lại 30 giây một lần. Không tải được
-// (API lỗi, tài khoản chưa có quyền) thì giữ chỗ trống cùng chiều cao để thanh menu không nhảy.
+// lib/marketIntradayCache.ts) nên đổi trang không gọi lại ngay; yêu cầu gộp chung với trang VN-Index (`fetchMarketIndices`)
+// nên hai nơi luôn cùng một bản số. Trong phiên tự tải lại 30 giây một lần. Chấm trạng thái chỉ xanh khi số liệu đang tươi
+// (lib/marketSession.ts): nghỉ trưa vàng, trễ cam, mất kết nối đỏ. Không tải được (API lỗi, tài khoản chưa có quyền) thì
+// giữ chỗ trống cùng chiều cao để thanh menu không nhảy.
 import { useEffect, useState } from "react";
 import { cx } from "@/components/ui/Card";
-import { getMarketIndices } from "@/lib/api";
 import { fmtPct2, fmtPrice, fmtSignedDec2 } from "@/lib/format";
-import { memoryMarketIndices, rememberMarketIndices, storedMarketIndices } from "@/lib/marketIntradayCache";
+import { fetchMarketIndices, memoryMarketIndices, storedMarketIndices, subscribeMarketIndices } from "@/lib/marketIntradayCache";
+import { FEED_DOT, FEED_LABEL, feedState } from "@/lib/marketSession";
 import type { MarketIndices } from "@/lib/types";
 
 const REFRESH_MS = 30_000;
@@ -18,21 +20,26 @@ const arrow = (x: number | null) => (x == null || x === 0 ? "" : x > 0 ? "▲" :
 
 export function MarketTicker() {
   const [data, setData] = useState<MarketIndices | null>(memoryMarketIndices);
+  const [failed, setFailed] = useState(false);
   const live = data?.session_status === "live";
+  useEffect(() => subscribeMarketIndices((d) => { setData(d); setFailed(false); }), []);
   useEffect(() => {
-    const ctl = new AbortController();
+    let alive = true;
     const load = () => {
-      getMarketIndices(ctl.signal).then((d) => { rememberMarketIndices(d); setData(d); }).catch(() => {
+      fetchMarketIndices().catch(() => {
+        if (!alive) return;
+        setFailed(true);
         // Lỗi mạng hoặc chưa có quyền: dùng bản đã lưu của hôm nay (sau khi tải lại trang) nếu có
         const stored = storedMarketIndices();
         if (stored) setData((d) => d ?? stored);
       });
     };
     load();
-    if (!live) return () => ctl.abort();
+    if (!live) return () => { alive = false; };
     const id = window.setInterval(() => { if (document.visibilityState === "visible") load(); }, REFRESH_MS);
-    return () => { ctl.abort(); window.clearInterval(id); };
+    return () => { alive = false; window.clearInterval(id); };
   }, [live]);
+  const state = feedState(data, failed);
 
   return (
     <div className="h-10 border-b border-line bg-sunken">
@@ -50,8 +57,8 @@ export function MarketTicker() {
         ))}
         {data && (
           <span className="ml-auto flex shrink-0 items-center gap-1.5 pl-4 text-muted">
-            <span aria-hidden="true" className={cx("size-1.5 rounded-full", live ? "bg-pos motion-safe:animate-blink" : "bg-faint")} />
-            {live ? "Đang giao dịch" : "Đã đóng cửa"}
+            <span aria-hidden="true" className={cx("size-1.5 rounded-full", FEED_DOT[state])} />
+            {FEED_LABEL[state]}
           </span>
         )}
       </div>

@@ -12,7 +12,7 @@ import type { PulsePicks, PulseSimulation, PulseSummary, PulseView } from "./gam
 import type { ReplayRoundResponse } from "./games/replay";
 import type { FeedbackStatus } from "./types";
 import type { CertExam, CertExamResult, Certificate, CertificatesView, CertPreview, CertVerify, FacebookPending, GooglePending, Journey, NotificationDetail, NotificationPage, NotificationSummary, TelemetryConfig } from "./types";
-import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketIndexDaily, MarketIndices, MarketOverview, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
+import type { AccountInfo, ActivationInfo, AlertPreview, BrokerAccount, BrokerPreview, BrokerStatus, BrokerSyncResult, AlertSettings, OrderBook, OrderCheck, OrderInput, OrderResult, HoldingRules, TradingLimits, TradingStatus, RealtimeBar, RealtimeDepth, DepthTick, RealtimeStatus, MfaCodes, MfaSetup, MfaStatus, Analysis, Billing, ConsentStatus, LegalDoc, LegalDocSummary, Invoice, Order, Subscription, SubscriptionWithAccess, AdminData, AdminUserDetail, InviteRequest, AskQuota, AskResponse, AskTurn, ChapterQuiz, CourseLesson, CourseLinks, CourseOutline, CourseProgress, CourseSummary, Exercise, ExerciseListItem, ClosedHoldings, ForwardTest, NewForwardPosition, ExerciseMark, ExerciseSet, ExerciseResult, Explanation, Quiz, QuizChecked, QuizGraded, PracticeExam, PracticeGraded, HoldingBuy, HoldingFields, MacroOverview, MacroRegion, MacroSeries, MarketBreadth, MarketIndexDaily, MarketIndices, MarketIntraday5D, MarketOverview, MarketSession, Portfolio, RuleItem, RuleSetInfo, RuleSets, Vn30, Watchlist, SavedFilter, ScanData, ScanProgress, SessionInfo, Timeframe, ProfileResponse, UserSettings, PaperAssetPeriod, PaperAssets, PaperBoard, PaperBoardGroup, PaperBoardList, PaperBoardLists, PaperChartData, PaperCheck, PaperHistory, PaperModifyCheck, PaperKind, PaperOrder, PaperOrderInput, PaperOverview, PaperQuote, PaperRules, PaperRulesOverview, StockSummary, Financials, FinancialMode, SymbolItem, PaperAccountOption, LeagueBoard, LeagueDetail, LeagueFeed, LeagueFeedItem, LeagueInput, LeagueInvite, LeagueSummary, LeaguesOverview, ContestsOverview, ContestDetail, ContestRules, Ceremony, CeremonyPalette, CeremonyReaction, CeremonySpeech, CeremonyState, ContestInfo, ContestProfile, ShareCard, ShareCardOwn, AdminContest, AdminContestOrders, AdminContestReview, PartnersInfo } from "./types";
 
 export const API_URL = process.env.WYCKOFF_API_URL || "http://127.0.0.1:8000";
 
@@ -217,18 +217,36 @@ export function getAnalysis(symbol: string, tf: Timeframe, opts: { refresh?: boo
   return request<Analysis>(`${base()}/api/analysis/${enc(symbol)}?${q}`, { cache: "no-store", signal: opts.signal });
 }
 
-export function getMarket() {
-  return request<MarketOverview>(`${base()}/api/market`, { cache: "no-store" });
+export function getMarket(signal?: AbortSignal) {
+  return request<MarketOverview>(`${base()}/api/market`, { cache: "no-store", signal });
+}
+
+/** Độ rộng, bản đồ nhiệt, đóng góp điểm, ngành, sức khỏe thị trường của phiên đã đóng mới nhất (wyckoff/market_breadth.py). */
+/** Khung 5D của biểu đồ VN-Index: nến 15 phút của 5 phiên gần nhất. */
+export function getMarketIntraday5D(signal?: AbortSignal) {
+  return request<MarketIntraday5D>(`${base()}/api/market/intraday-5d`, { cache: "no-store", signal });
+}
+
+export function getMarketSession(signal?: AbortSignal) {
+  return request<MarketSession>(`${base()}/api/market/session`, { cache: "no-store", signal });
+}
+
+export function getMarketBreadth(signal?: AbortSignal) {
+  return request<MarketBreadth>(`${base()}/api/market/breadth`, { cache: "no-store", signal });
 }
 
 export function getMacro(region: MacroRegion) {
   return request<MacroOverview>(`${base()}/api/macro?region=${region}`, { cache: "no-store" });
 }
 
-export function getMacroSeries(key: string, q: { mode: "month" | "year"; start?: string; end?: string }, signal?: AbortSignal) {
+export function getMacroSeries(key: string, q: { mode: "month" | "year"; start?: string; end?: string; overlay?: string; base100?: boolean; align?: "period" | "published"; transform?: string }, signal?: AbortSignal) {
   const p = new URLSearchParams({ mode: q.mode });
   if (q.start) p.set("start", q.start);
   if (q.end) p.set("end", q.end);
+  if (q.overlay) p.set("overlay", q.overlay);
+  if (q.base100) p.set("base100", "true");
+  if (q.align === "published") p.set("align", "published");
+  if (q.transform && q.transform !== "none") p.set("transform", q.transform);
   return request<MacroSeries>(`${base()}/api/macro/series/${enc(key)}?${p}`, { cache: "no-store", signal });
 }
 

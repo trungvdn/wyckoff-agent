@@ -3,6 +3,7 @@
 // Đầu trang Thị trường: tiêu đề là tên trang con đang mở (VN-Index, Vĩ mô Việt Nam, Thế giới, #83), pill trạng thái bên phải
 // cùng hàng. Không còn hàng tab riêng và không lặp tên mục: chuyển trang con bằng menu xổ Thị trường trên thanh menu
 // (navItems.ts), cùng kiểu Đầu tư giả lập (PaperTabs). Trang Vĩ mô: tiêu đề "Vĩ mô" kèm công tắc Việt Nam | Thế giới.
+// Trang VN-Index không dùng hàng này: đầu trang của nó nằm trong components/market/MarketView.tsx.
 import { usePathname } from "next/navigation";
 import { StatusPill } from "@/components/layout/Header";
 import { MACRO_VN_HREF, MACRO_WORLD_HREF, MARKET_HREF } from "@/lib/market";
@@ -25,6 +26,8 @@ export function MarketTabs() {
   const pathname = usePathname();
   const current = TABS.find((t) => t.href === pathname) ?? TABS[0];
   const macro = REGIONS.some((r) => r.href === pathname);
+  // Tab VN-Index tự có đầu trang gọn (tên, trạng thái phiên, giờ cập nhật) trong MarketView: không lặp tiêu đề ở đây
+  if (current.href === MARKET_HREF) return null;
   return (
     <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-8 gap-y-2">
       {macro ? (

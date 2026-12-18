@@ -23,6 +23,17 @@ export const fmtRate = (x: Num) => (x == null ? "—" : `${G2.format(x)}%`);
 export const fmtMultiple = (x: Num) => (x == null ? "—" : `${G2.format(x)}x`);
 /** Tốc độ tăng trưởng có dấu, không thừa số 0: 35 -> "+35%", -18 -> "-18%", 0 -> "0%" (tăng trưởng EPS). */
 export const fmtGrowth = (x: Num) => (x == null ? "—" : `${x > 0 ? "+" : ""}${G2.format(x)}%`);
+/** Mức chênh so với một mốc (khối lượng so với trung bình, phiên trước), `change` = tỷ lệ − 100, server tính từ số gốc:
+ *  -12.4 -> "thấp hơn 12,4%", 4.7 -> "cao hơn 4,7%", |x| < 0,05 -> "tương đương", null -> "—". Không viết "thấp hơn 87,6%". */
+export const fmtVsDiff = (change: Num) =>
+  change == null ? "—" : Math.abs(change) < 0.05 ? "tương đương" : `${change > 0 ? "cao" : "thấp"} hơn ${P1.format(Math.abs(change))}%`;
+/** Câu so khối lượng với một mốc, cùng mẫu với `wyckoff/market_session.py::vs_base`:
+ *  (87.6, -12.4, "TB20 cùng giờ") -> "đạt 87,6% TB20 cùng giờ, thấp hơn 12,4%". `change` thiếu (số đệm cũ) thì lấy tỷ lệ − 100. */
+export const fmtVsBase = (ratio: Num, change: Num, base: string) =>
+  ratio == null ? "—" : `đạt ${P1.format(ratio)}% ${base}, ${fmtVsDiff(change ?? Math.round((ratio - 100) * 10) / 10)}`;
+/** Tỷ lệ và mức chênh từ hai số gốc (khối lượng cộng dồn ở tooltip biểu đồ): (263, 300) -> { ratio: 87.67, change: -12.33 }. */
+export const vsBase = (cur: Num, base: Num) =>
+  cur == null || base == null || base <= 0 ? null : { ratio: (cur / base) * 100, change: (cur / base) * 100 - 100 };
 /** Tỷ trọng, không dấu +: 42.5 -> "42,50%" (cơ cấu tài sản, tab Tài sản của Đầu tư giả lập). */
 export const fmtWeight = (x: Num) => (x == null ? "—" : `${P2.format(x)}%`);
 
@@ -109,6 +120,48 @@ export function fmtCompactShares(x: Num): string {
   if (x == null) return "—";
   return Math.abs(x) >= 1e6 ? `${C1.format(x / 1e6)}${NBSP}tr` : P0.format(x);
 }
+
+/** % thay đổi 2 chữ số, làm tròn trước khi đặt dấu để không hiện "-0,00%": -0.001 -> "0,00%", 1.234 -> "+1,23%". */
+export function fmtChangePct(x: Num): string {
+  if (x == null) return "—";
+  const r = Math.round(x * 100) / 100;
+  return r === 0 ? `${P2.format(0)}%` : `${r > 0 ? "+" : ""}${P2.format(r)}%`;
+}
+
+/** Thay đổi có dấu 2 chữ số, không "-0,00": -0.004 -> "0,00", 8.97 -> "+8,97". */
+export function fmtChange(x: Num): string {
+  if (x == null) return "—";
+  const r = Math.round(x * 100) / 100;
+  return r === 0 ? P2.format(0) : `${r > 0 ? "+" : ""}${P2.format(r)}`;
+}
+
+/** Tiền đọc thành chữ cho thanh khoản toàn thị trường: 18450500000000 -> "18.450,5 tỷ đồng", 540000000 -> "540 triệu đồng". */
+export function fmtVndWords(vnd: Num): string {
+  if (vnd == null) return "—";
+  const a = Math.abs(vnd);
+  if (a >= 1e9) return `${C1.format(vnd / 1e9)}${NBSP}tỷ đồng`;
+  if (a >= 1e6) return `${C1.format(vnd / 1e6)}${NBSP}triệu đồng`;
+  return `${P0.format(vnd)}${NBSP}đồng`;
+}
+
+/** Số cổ phiếu đọc thành chữ: 545200000 -> "545,2 triệu CP", 85000 -> "85 nghìn CP", 900 -> "900 CP". */
+export function fmtShares(x: Num): string {
+  if (x == null) return "—";
+  if (Math.abs(x) >= 1e9) return `${C2.format(x / 1e9)}${NBSP}tỷ CP`;
+  if (Math.abs(x) >= 1e6) return `${C1.format(x / 1e6)}${NBSP}triệu CP`;
+  if (Math.abs(x) >= 1e3) return `${C1.format(x / 1e3)}${NBSP}nghìn CP`;
+  return `${P0.format(x)}${NBSP}CP`;
+}
+
+/** Giờ:phút theo giờ Việt Nam của một thời điểm (Date hoặc chuỗi ISO có múi giờ): 02:14Z -> "09:14". Không cắt chuỗi ISO
+ *  vì `Date.toISOString()` là giờ UTC. */
+export function fmtClockVN(t: Date | string | null | undefined): string {
+  if (t == null) return "—";
+  const d = typeof t === "string" ? new Date(t) : t;
+  if (Number.isNaN(d.getTime())) return "—";
+  return CLOCK_VN.format(d);
+}
+const CLOCK_VN = new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", hour: "2-digit", minute: "2-digit", hour12: false });
 
 /** Số tiền đồng: 199000 -> "199.000 đ" (gói đăng ký). */
 export const fmtVnd = (vnd: Num) => (vnd == null ? "—" : `${P0.format(vnd)} đ`);

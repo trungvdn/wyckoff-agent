@@ -635,13 +635,177 @@ export interface MarketOverview {
   };
   conditions: { up: TrendCondition[]; down: TrendCondition[] } | null;
   returns: { window: number; pct: number | null; from_close: number | null; from_date: string | null }[];
-  drawdown: { pct: number; peak: number; peak_date: string; sessions_since: number; lookback: number };
+  /** Mốc kỹ thuật: mức, ngày, khoảng cách của đóng cửa tới mốc (%, dương là đang trên mốc) */
+  levels?: { id: "ema_fast" | "ema_slow" | "sma_fast" | "sma_slow" | "peak" | "trough" | "ref"; label: string; value: number; date: string | null;
+    /** Đóng cửa so với mốc, mẫu là mốc (giá dưới SMA50 3,3%) */
+    dist_pct: number;
+    /** Mức đóng cửa cần đổi để chạm mốc, mẫu là đóng cửa (cần tăng 3,4%) */
+    reach_pct?: number }[];
+  /** Từ đầu năm: so với đóng cửa phiên cuối năm trước */
+  ytd?: { pct: number | null; from_close: number | null; from_date: string | null };
+  drawdown: { pct: number; peak: number; peak_date: string; sessions_since: number; lookback: number; trough?: number; trough_date?: string; from_trough_pct?: number };
   sma_periods: [number, number];
   ema_periods: [number, number];
   volume_ma_period: number;
   bars: MarketBar[];
   trend_segments: { kind: TrendKind; i0: number; i1: number }[];
   notices: string[];
+  /** Phiên cuối trong cache/ của máy chủ; các phiên sau đó (nếu có) nối từ nến ngày DNSE (`extended_days`) */
+  cache_as_of?: string;
+  extended_days?: string[];
+}
+
+/** Trạng thái giá phiên của một mã so với tham chiếu (wyckoff/market_breadth.py). */
+export type BreadthState = "ceiling" | "up" | "unchanged" | "down" | "floor";
+export type BreadthScope = "HOSE" | "VN30" | "HNX" | "UPCOM";
+
+/** Một mã trong `/api/market/breadth`: tên khóa ngắn để gói JSON nhỏ (khoảng 400 mã). Giá nghìn đồng, tiền đồng. */
+export interface BreadthStock {
+  s: string;
+  n: string | null;
+  ex: "HOSE" | "HNX" | "UPCOM" | null;
+  vn30: boolean;
+  sec: string;              // id ngành trong config/sectors.yaml, "other" khi chưa phân ngành
+  c: number;                // đóng cửa
+  r: number;                // tham chiếu (đóng cửa phiên trước)
+  p: number;                // % thay đổi
+  v: number;                // khối lượng
+  val: number;              // giá trị ước tính, đồng
+  cap: number | null;       // vốn hóa, đồng
+  st: BreadthState;
+  ctb: number | null;       // đóng góp điểm VN-Index ước tính (chỉ HOSE)
+  vr: number | null;        // khối lượng so trung bình 20 phiên trước
+  k: number[];              // đóng cửa 20 phiên gần nhất (đường giá nhỏ của Xem nhanh)
+  /** % thay đổi 1, 20, 60 phiên cùng ngày đầu, ngày cuối với ngành và VN-Index (`MarketBreadth.perf`) */
+  pf?: Record<PerfWindow, number | null>;
+}
+export type PerfWindow = "1" | "20" | "60";
+
+export interface BreadthCounts { ceiling: number; up: number; unchanged: number; down: number; floor: number; total: number; value: number; missing: number }
+
+export interface BreadthSector {
+  id: string;
+  label: string;
+  count: number;
+  change: { "1d": number | null; "1w": number | null; "1m": number | null };
+  value: number;
+  value_ratio: number | null;
+  up: number;
+  down: number;
+  unchanged: number;
+  cap: number | null;
+  spark: number[];
+  /** % thay đổi theo vốn hóa 1, 20, 60 phiên (cùng kỳ với `BreadthStock.pf`) */
+  perf?: Record<PerfWindow, number | null>;
+  /** Sức mạnh tương đối: thay đổi ngành − thay đổi VN-Index cùng kỳ, điểm % */
+  rs: { "1d": number | null; "1w": number | null; "1m": number | null };
+}
+
+export interface BreadthHistoryRow {
+  t: string;
+  up: number;
+  down: number;
+  unchanged: number;
+  above20: number | null;
+  above50: number | null;
+  above200: number | null;
+  index?: number | null;
+  value: number;            // GTGD khớp lệnh HOSE ước tính, đồng
+  /** GTGD so với trung bình 20 phiên trước phiên đó, lần; null khi chưa đủ 20 phiên */
+  value_ratio: number | null;
+  /** Tỷ lệ mã tăng trong số mã có giao dịch, % */
+  up_pct: number | null;
+}
+
+/** `/api/market/session` (wyckoff/market_session.py): khối lượng lũy kế 5 phút của VN-Index (cổ phiếu) so cùng giờ */
+export type MarketSessionLiquidity = {
+  labels: string[];
+  today: (number | null)[];
+  prev: (number | null)[] | null;
+  avg: (number | null)[] | null;
+  /** Số phiên thực có dữ liệu (mục tiêu `sessions_target` = 20) */
+  sessions: number;
+  sessions_target: number;
+  /** So sánh cùng một mốc đã hoàn tất: `t` đầu khung (khóa trong `labels`), `until` giờ kết thúc khung ("tới HH:MM");
+   *  `ratio_pct` = volume / avg, `vs_prev_pct` = volume / prev; null khi chưa có khung 5 phút nào hoàn tất */
+  compare: {
+    t: string; until: string; volume: number | null; avg: number | null; prev: number | null; avg_sessions: number;
+    ratio_pct: number | null; vs_prev_pct: number | null; diff_avg: number | null; diff_prev: number | null;
+    /** Mức chênh % = tỷ lệ − 100, tính từ số gốc (âm: thấp hơn); thiếu ở số đệm cũ */
+    avg_change_pct?: number | null; prev_change_pct?: number | null;
+  } | null;
+  /** Khối lượng cộng dồn mới nhất (gồm khung đang chạy): chỉ hiển thị, không dùng để so sánh */
+  /** Số mới nhất, gồm khung 5 phút đang chạy `t`–`until` (chưa xong khi `complete` false): chỉ để xem, không đem chia */
+  live: { t: string; until: string; volume: number | null; complete: boolean } | null;
+};
+
+export type BriefTone = "pos" | "neg" | "flat";
+
+export type LiveBrief = {
+  day: string; at: string | null; title: string; summary: string; tone: BriefTone;
+  /** Bảng đánh giá nhanh: mức chữ theo quy tắc cố định (wyckoff/market_session.py::live_brief) */
+  assess: { id: "index" | "breadth" | "liquidity"; label: string; value: string; tone: BriefTone; detail: string; ratio_pct?: number }[];
+  /** Tối đa 3 điểm cần theo dõi, chỉ khi điều kiện đạt */
+  watch: string[];
+};
+
+export type MarketSession = {
+  session_day: string; current_day: string; session_status: "live" | "closed"; as_of: string;
+  unit: "shares"; bucket_minutes: number; prev_day: string | null; first_t: string | null;
+  liquidity: MarketSessionLiquidity; brief: LiveBrief | null;
+};
+
+export interface BriefItem {
+  id: "movers" | "breadth" | "liquidity" | "level";
+  label: string;
+  text: string;
+  tone?: string | null;
+  lead?: { s: string; ctb: number }[];
+  drag?: { s: string; ctb: number }[];
+  lead_label?: string;
+  drag_label?: string;
+}
+
+/** Nhận định phiên do server sinh theo quy tắc cố định (wyckoff/market_breadth.py::market_brief) */
+export interface MarketBrief {
+  day: string;
+  title: string;
+  summary: string;
+  tone: "pos" | "neg" | "ref";
+  items: BriefItem[];
+}
+
+export interface MarketBreadth {
+  session_day: string | null;
+  stocks: BreadthStock[];
+  scopes: Partial<Record<BreadthScope, BreadthCounts>>;
+  sectors: BreadthSector[];
+  history: BreadthHistoryRow[];
+  health: {
+    above_ma: Record<string, { pct: number | null; n: number }>;
+    new_highs: string[];
+    new_lows: string[];
+    high_low_sessions: number;
+    value: number;
+    value_avg20: number | null;
+    value_ratio: number | null;
+    top10_share_pct: number | null;
+    sectors_up: number;
+    sectors_total: number;
+    distribution_days: string[];
+    distribution_lookback: number;
+    distribution_drop_pct: number;
+  } | null;
+  contribution: {
+    index_ref: number; index_close: number; actual: number; estimated: number; covered: number;
+    gainers: string[]; losers: string[];
+  } | null;
+  index_change: { "1d": number | null; "1w": number | null; "1m": number | null };
+  /** Hiệu suất cùng kỳ: VN-Index và ngày đầu từng cửa sổ, ngày cuối `to` (phiên mới nhất); thiếu ở số đệm cũ */
+  perf?: { index: Record<PerfWindow, number | null>; to: string; windows: Partial<Record<PerfWindow, { sessions: number; from: string }>> };
+  brief: MarketBrief | null;
+  /** Chưa có nguồn khối ngoại toàn thị trường: luôn null cho tới khi có API */
+  foreign: null;
 }
 
 // Danh mục (wyckoff/portfolio.py). Giá: nghìn đồng; giá trị: đồng.
@@ -2499,6 +2663,18 @@ export interface PaperBoard {
 }
 
 /** Một thẻ chỉ số trên tab Bảng giá (`/api/market/indices-intraday`, wyckoff/market_indices.py). */
+/** `/api/market/intraday-5d` (wyckoff/market_session.py::multi_day_view): nến `bucket_minutes` phút của VN-Index trong
+ *  tối đa `requested` phiên gần nhất, cũ trước; `complete` false khi nguồn thiếu phiên (không tự điền). */
+export interface MarketIntraday5D {
+  symbol: string;
+  bucket_minutes: number;
+  requested: number;
+  complete: boolean;
+  session_status: "live" | "closed";
+  as_of: string;
+  sessions: { day: string; points: { t: string; open: number; high: number; low: number; close: number; volume: number }[] }[];
+}
+
 export interface MarketIndexCard {
   id: "VNINDEX" | "VN30" | "HNX30" | "HNXINDEX";
   group: PaperBoardGroup;            // nhóm lọc Bảng giá khi bấm tên chỉ số
@@ -2509,12 +2685,19 @@ export interface MarketIndexCard {
   total_volume: number | null;       // cổ phiếu, theo DNSE
   total_value: number | null;        // đồng, ước tính từ giá cuối phiên các mã trong rổ; null khi khác phiên
   value_estimated: boolean;
+  /** Mở, cao, thấp của phiên `points_day` (nến phút REST và luồng realtime); null khi chưa có */
+  day_ohlc?: { open: number; high: number; low: number } | null;
   breadth: { advances: number; ceilings: number; unchanged: number; declines: number; floors: number };
   breadth_session: string | null;
   breadth_basket: string;
   session_status: "live" | "closed";
   stale: boolean;
-  points: { t: string; index: number; volume: number }[];   // t: "HH:MM" đầu khung `bucket_minutes` phút
+  /** t: "HH:MM" đầu khung `bucket_minutes` phút; `index` là đóng cửa khung (đường điểm vẽ chuỗi này); `open`, `high`,
+   *  `low` của khung (nến 5 phút), thiếu ở số đệm cũ */
+  points: { t: string; index: number; volume: number; open?: number; high?: number; low?: number }[];
+  /** Cao, thấp thật của phiên (= `day_ohlc`) kèm khung 5 phút đầu tiên chạm mức đó; `t` null khi mức đó chỉ có trong số
+   *  của sàn (không có nến phút nào chạm tới, ví dụ trước 09:15): không đặt điểm đánh dấu ở giờ đoán */
+  extremes?: { high: { value: number; t: string | null }; low: { value: number; t: string | null } } | null;
   /** Phiên của đường điểm; khác `session_day` khi hôm nay chưa có nến (đầu phiên DNSE trễ) và thẻ vẽ phiên liền trước */
   points_day: string;
   previous_session: boolean;

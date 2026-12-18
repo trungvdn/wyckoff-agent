@@ -37,7 +37,8 @@ class Source:
 
 def test_gop_nen_5_phut():
     pts = buckets([bar(DAY, 9, 15, 1.0, 10), bar(DAY, 9, 19, 2.0, 5), bar(DAY, 9, 20, 3.0, 1)])
-    assert pts == [{"t": "09:15", "close": 2.0, "volume": 15}, {"t": "09:20", "close": 3.0, "volume": 1}]
+    assert pts == [{"t": "09:15", "open": 1.0, "high": 2.0, "low": 1.0, "close": 2.0, "volume": 15},
+                   {"t": "09:20", "open": 3.0, "high": 3.0, "low": 3.0, "close": 3.0, "volume": 1}]
 
 
 def test_phien_ve():
@@ -239,3 +240,58 @@ def test_chua_co_diem_van_tra_tham_chieu():
     vn = cards["VNINDEX"]
     assert vn["points"] == [] and vn["current_index"] is None and vn["ref_index"] == 1640.0 and not vn["stale"]
     assert cards["HNXINDEX"]["current_index"] == 228.7
+
+
+# --- V4.2: biên độ thật của phiên tách khỏi đường đóng cửa 5 phút -------------------------------------------------
+
+def ohlc_bar(hh: int, mm: int, o: float, h: float, low: float, c: float, vol: int = 100, day: date = DAY) -> MinuteBar:
+    return MinuteBar(datetime.combine(day, time(hh, mm), TZ), o, h, low, c, vol)
+
+
+def test_khung_5_phut_giu_du_mo_cao_thap_dong():
+    """Mỗi khung 5 phút mang mở cửa nến đầu, cao/thấp nhất, đóng cửa nến cuối của khung (không chỉ đóng cửa)."""
+    pts = buckets([ohlc_bar(9, 15, 10, 12, 9, 11), ohlc_bar(9, 17, 11, 15, 8, 14), ohlc_bar(9, 20, 14, 14, 13, 13)])
+    assert pts[0] == {"t": "09:15", "open": 10, "high": 15, "low": 8, "close": 14, "volume": 200}
+    assert pts[1]["t"] == "09:20" and pts[1]["low"] == 13
+
+
+def test_thap_that_duoi_tham_chieu_du_moi_dong_cua_tren_tham_chieu():
+    """Lỗi video V4.1: thấp thật của phiên (1.644) dưới tham chiếu (1.648) trong khi mọi đóng cửa 5 phút đều trên
+    tham chiếu. `extremes` trả cực trị thật kèm khung chứa nó, không lấy min của chuỗi đóng cửa."""
+    from wyckoff.market_indices import extremes
+    pts = buckets([ohlc_bar(9, 15, 1653, 1654, 1644.5, 1652), ohlc_bar(9, 20, 1652, 1658.3, 1651, 1657),
+                   ohlc_bar(9, 25, 1657, 1657.5, 1650, 1650.2)])
+    assert min(p["close"] for p in pts) > 1648 and max(p["close"] for p in pts) < 1658.3
+    ex = extremes(pts, {"open": 1653, "high": 1658.3, "low": 1644.5})
+    assert ex["low"] == {"value": 1644.5, "t": "09:15"} and ex["high"] == {"value": 1658.3, "t": "09:20"}
+
+
+def test_cuc_tri_cua_san_khong_co_trong_nen_phut_thi_khong_co_gio():
+    """Thấp của sàn (`lowestValueIndexes`, có thể từ trước khi có nến phút) thấp hơn mọi nến phút: không đặt giờ giả."""
+    from wyckoff.market_indices import extremes
+    pts = buckets([ohlc_bar(9, 15, 1653, 1654, 1650, 1652)])
+    ex = extremes(pts, {"open": 1653, "high": 1654, "low": 1644.56})
+    assert ex["low"] == {"value": 1644.56, "t": None} and ex["high"]["t"] == "09:15"
+    assert extremes([], None) is None
+
+
+def test_ghep_rest_va_luong_giu_bien_do_rong_hon():
+    """Cùng khung: mở cửa của REST (sớm hơn), cao/thấp lấy mức rộng hơn, đóng cửa của luồng (mới hơn)."""
+    from wyckoff.market_indices import merge_points
+    rest = [{"t": "09:15", "open": 10, "high": 12, "low": 9, "close": 11, "volume": 100}]
+    stream = [{"t": "09:15", "open": 11, "high": 13, "low": 10, "close": 12.5, "volume": 40},
+              {"t": "09:20", "open": 12.5, "high": 13, "low": 12, "close": 12.8, "volume": 5}]
+    out = merge_points(rest, stream)
+    assert out[0] == {"t": "09:15", "open": 10, "high": 13, "low": 9, "close": 12.5, "volume": 100}
+    assert [p["t"] for p in out] == ["09:15", "09:20"]
+
+
+def test_view_diem_co_ohlc_va_cuc_tri(tmp_path):
+    """Thẻ VN-Index trả `points` có o/h/l và `extremes` khớp `day_ohlc`; thiếu nến đầu phiên thì vẫn đúng khung."""
+    days = {DAY: [ohlc_bar(9, 40, 1650, 1651, 1647, 1650.5), ohlc_bar(9, 45, 1650.5, 1655, 1650, 1654)]}
+    src = Source(days)
+    view = indices_view(IndexIntraday(src.minutes, src.ref), {"rows": []}, {}, LIVE)
+    card = next(c for c in view["indices"] if c["id"] == "VNINDEX")
+    assert card["points"][0] == {"t": "09:40", "index": 1650.5, "open": 1650, "high": 1651, "low": 1647, "volume": 100}
+    assert card["extremes"]["low"] == {"value": 1647, "t": "09:40"}
+    assert card["extremes"]["high"] == {"value": 1655, "t": "09:45"}

@@ -43,8 +43,13 @@ def parse_minutes(data: Any, day: date) -> list[MinuteBar]:
     return [out[k] for k in sorted(out)]
 
 
+def _now() -> datetime:
+    return datetime.now(TZ)
+
+
 def dnse_minutes(*, environ: Mapping[str, str] | None = None, env_file: Path | None = None,
-                 transport: Transport | None = None, kind: str = "STOCK") -> MinuteSource:
+                 transport: Transport | None = None, kind: str = "STOCK",
+                 clock: Callable[[], datetime] | None = None) -> MinuteSource:
     """Hàm tải nến phút `(mã, ngày) -> list[MinuteBar]`. `kind`: STOCK hoặc INDEX (thẻ chỉ số của Bảng giá,
     `wyckoff/market_indices.py`). Lỗi mạng, khóa, giới hạn lượt gọi đều ném `DnseDataError`."""
     send = transport or urllib_transport
@@ -52,7 +57,9 @@ def dnse_minutes(*, environ: Mapping[str, str] | None = None, env_file: Path | N
     def _fetch(symbol: str, day: date) -> list[MinuteBar]:
         key, secret, base = dnse_keys(environ, env_file)
         start = int(datetime.combine(day, time(0, 0), TZ).timestamp())
-        to = int(datetime.combine(day, time(23, 59, 59), TZ).timestamp())
+        # `to` ở tương lai (cuối ngày khi phiên đang chạy) thì DNSE trả rỗng: cắt về lúc gọi (+60 giây cho nến đang chạy)
+        end = int(datetime.combine(day, time(23, 59, 59), TZ).timestamp())
+        to = min(end, int((clock or _now)().timestamp()) + 60)
         query: dict[str, Any] = {"symbol": symbol.upper(), "resolution": "1", "type": kind, "from": start, "to": to}
         bars: dict[datetime, MinuteBar] = {}
         for _ in range(MAX_PAGES):
