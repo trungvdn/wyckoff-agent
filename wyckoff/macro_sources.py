@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+import logging
 from datetime import date, timedelta
 from typing import Any, Callable
 
@@ -58,6 +59,9 @@ PMI_HISTORY: tuple[tuple[str, float], ...] = (
     ("2025-09", 50.4), ("2025-10", 54.5), ("2025-11", 53.8), ("2025-12", 53.0), ("2026-01", 52.5),
     ("2026-02", 54.3), ("2026-03", 51.2), ("2026-04", 50.5), ("2026-05", 52.8), ("2026-06", 51.8),
     ("2026-07", 52.9), ("2026-08", 53.3), ("2026-09", 51.9), ("2026-10", 52.3),
+    # T11/2026 (S&P Global công bố 01/12/2026): 52,1, đối chiếu VCCI và VOV ngày 18/12/2026. S&P công bố một chữ số
+    # thập phân; số 52,00 từng hiện ở giao diện là bản nhập tay khác, cần soát ở database production.
+    ("2026-11", 52.1),
 )
 # GDP so cùng kỳ theo quý của Cục Thống kê (dữ liệu nhà nước). Trang danh sách báo cáo chỉ giữ vài bài gần nhất và
 # không có API (IMF QNEA không có số của Việt Nam, PX-Web không có tài khoản quốc gia), nên lịch sử nhập tay, đối chiếu
@@ -118,6 +122,8 @@ FRED_MONTHLY = {"us_cpi_index", "us_unrate"}   # FRED ghi ngày đầu tháng, k
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 
 Fetch = Callable[[str, str], bytes]
+
+logger = logging.getLogger(__name__)
 
 
 def transient(exc: Exception) -> bool:
@@ -246,6 +252,98 @@ def _number(row: list[str], col: int) -> float:
         raise ValueError(f"ô cột {col} không phải số") from exc
 
 
+VN_MONTH_WORDS = {"một": 1, "hai": 2, "ba": 3, "tư": 4, "bốn": 4, "năm": 5, "sáu": 6, "bảy": 7, "tám": 8, "chín": 9,
+                  "mười": 10, "mười một": 11, "mười hai": 12}
+
+
+def parse_nso_cpi_text(page: str, article: str) -> tuple[str, float]:
+    """(kỳ YYYY-MM, CPI so cùng kỳ %) từ câu mở đầu của bài công bố CPI, khi file Excel kèm bài bị gỡ.
+
+    Câu có dạng "Chỉ số giá tiêu dùng (CPI) tháng Mười Một giảm 1,41% so với tháng trước; ... và tăng 3,14% so với cùng
+    kỳ năm trước". Năm lấy từ tiêu đề "... năm 2026"; tháng trong câu phải là tháng liền trước tháng đăng bài (CPI tháng M
+    công bố đầu tháng M+1), lệch thì báo lỗi thay vì ghi sai kỳ.
+
+    >>> parse_nso_cpi_text("CPI tháng Mười Một năm 2026. Chỉ số giá tiêu dùng (CPI) tháng Mười Một giảm 1,41% so với tháng trước; tăng 3,14% so với cùng kỳ năm trước.", "https://www.nso.gov.vn/a/2026/12/b/")
+    ('2026-11', 3.14)
+    """
+    text = html_text(page)
+    m = re.search(r"Chỉ số giá tiêu dùng \(CPI\) tháng ([A-Za-zÀ-ỹ ]+?) (?:tăng|giảm)[^.]*?"
+                  r"(tăng|giảm) ([\d,]+)% so với cùng kỳ năm trước", text)
+    published = article_month(article)
+    year = re.search(r"năm (20\d\d)", text)
+    if not m or not published or not year:
+        raise ValueError(f"không thấy câu CPI so cùng kỳ trong bài: {article}")
+    month = VN_MONTH_WORDS.get(m[1].strip().lower())
+    pub_y, pub_m = int(published[:4]), int(published[5:7])
+    expect = (pub_y, pub_m - 1) if pub_m > 1 else (pub_y - 1, 12)
+    if month is None or (int(year[1]), month) != expect:
+        raise ValueError(f"tháng CPI trong bài không khớp tháng đăng: {article}")
+    value = vn_number(m[3]) * (1 if m[2] == "tăng" else -1)
+    return f"{expect[0]}-{expect[1]:02d}", value
+
+
+TRADE_TEXT_TOLERANCE = 0.02   # tỷ USD: các số trong bài làm tròn 2 chữ số, xuất khẩu − nhập khẩu lệch cán cân tối đa 0,02
+
+
+def parse_nso_trade_text(page: str, article: str) -> tuple[int, int, float, float]:
+    """(năm, tháng, xuất khẩu, nhập khẩu, đơn vị triệu USD) từ văn bản báo cáo kinh tế xã hội tháng, khi file Excel kèm
+    bài bị gỡ (Cục Thống kê trả 404 cho file biểu của báo cáo tháng 11/2026).
+
+    Câu có dạng "Kim ngạch xuất khẩu hàng hóa tháng Mười Một đạt 65,32 tỷ USD" và tương tự cho nhập khẩu. Tháng phải là
+    tháng liền trước tháng đăng bài; câu cán cân ("... tháng Mười Một xuất siêu 4,24 tỷ USD", "nhập siêu" là âm) nếu có
+    phải khớp xuất khẩu − nhập khẩu trong `TRADE_TEXT_TOLERANCE`, lệch thì báo lỗi thay vì ghi số sai. Số trong bài làm
+    tròn tới 0,01 tỷ USD (10 triệu USD), thô hơn file Excel (triệu USD).
+
+    >>> parse_nso_trade_text("Báo cáo tháng Mười Một năm 2026. Kim ngạch xuất khẩu hàng hóa tháng Mười Một đạt 65,32 tỷ USD, tăng 1,0%. Kim ngạch nhập khẩu hàng hóa tháng Mười Một đạt 61,08 tỷ USD. Cán cân thương mại hàng hóa tháng Mười Một xuất siêu 4,24 tỷ USD.", "https://www.nso.gov.vn/a/2026/12/b/")
+    (2026, 11, 65320.0, 61080.0)
+    """
+    text = html_text(page)
+    published = article_month(article)
+    year = re.search(r"năm (20\d\d)", text)
+    if not published or not year:
+        raise ValueError(f"không thấy kỳ của báo cáo: {article}")
+    pub_y, pub_m = int(published[:4]), int(published[5:7])
+    expect = (pub_y, pub_m - 1) if pub_m > 1 else (pub_y - 1, 12)
+
+    def month_of(word: str) -> int | None:
+        return VN_MONTH_WORDS.get(word.strip().lower())
+
+    found: dict[str, float] = {}
+    for key, word in (("x", "xuất khẩu"), ("m", "nhập khẩu")):
+        m = re.search(rf"Kim ngạch {word} hàng hóa tháng ([A-Za-zÀ-ỹ ]+?) (?:ước )?đạt ([\d.,]+) tỷ USD", text)
+        if not m or month_of(m[1]) != expect[1]:
+            raise ValueError(f"không thấy câu kim ngạch {word} tháng {expect[1]} trong bài: {article}")
+        found[key] = vn_number(m[2])
+    b = re.search(r"Cán cân thương mại hàng hóa tháng ([A-Za-zÀ-ỹ ]+?) (xuất siêu|nhập siêu) ([\d.,]+) tỷ USD", text)
+    if b and month_of(b[1]) == expect[1]:
+        balance = vn_number(b[3]) * (1 if b[2] == "xuất siêu" else -1)
+        if abs(found["x"] - found["m"] - balance) > TRADE_TEXT_TOLERANCE + 1e-9:
+            raise ValueError(f"xuất khẩu − nhập khẩu không khớp cán cân trong bài: {article}")
+    return expect[0], expect[1], round(found["x"] * 1000, 2), round(found["m"] * 1000, 2)
+
+
+def parse_nso_gdp_text(page: str, article: str) -> tuple[int, int, float]:
+    """(năm, quý, GDP so cùng kỳ %) từ câu mở đầu báo cáo quý, khi file biểu GDP kèm bài bị gỡ.
+
+    Câu có dạng "Tổng sản phẩm trong nước (GDP) quý III/2026 ước tính tăng 9,95% so với cùng kỳ năm trước". Quý phải
+    kết thúc trước tháng đăng bài và cách tối đa 2 tháng (báo cáo quý đăng đầu tháng sau quý), lệch thì báo lỗi.
+
+    >>> parse_nso_gdp_text("Tổng sản phẩm trong nước (GDP) quý III/2026 ước tính tăng 9,95% so với cùng kỳ năm trước.", "https://www.nso.gov.vn/a/2026/10/b/")
+    (2026, 3, 9.95)
+    """
+    text = html_text(page)
+    m = re.search(r"Tổng sản phẩm trong nước \(GDP\) quý (IV|I{1,3})/(20\d\d) ước (?:tính )?(tăng|giảm) ([\d,]+)% so với "
+                  r"cùng kỳ năm trước", text)
+    published = article_month(article)
+    if not m or not published:
+        raise ValueError(f"không thấy câu GDP quý trong bài: {article}")
+    year, quarter = int(m[2]), ROMAN[m[1]]
+    months = (int(published[:4]) - year) * 12 + int(published[5:7]) - quarter * 3
+    if not 1 <= months <= 2:
+        raise ValueError(f"quý GDP trong bài không khớp tháng đăng: {article}")
+    return year, quarter, vn_number(m[4]) * (1 if m[3] == "tăng" else -1)
+
+
 def parse_nso_cpi_table(rows: list[list[Any]]) -> tuple[str, float]:
     """(kỳ YYYY-MM, CPI so cùng kỳ %) từ sheet "Cả nước" của file Excel CPI tháng.
 
@@ -351,11 +449,30 @@ def _first_xlsx(get: Fetch, article: str) -> bytes:
     return get(files[0], "*/*")
 
 
+class SourceBlocked(RuntimeError):
+    """Nguồn trả trang chặn của tường lửa (không phải trang số liệu): lỗi truy cập, không phải nguồn chưa công bố."""
+
+
+def check_blocked(page: str, source: str) -> str:
+    """Báo `SourceBlocked` khi trang là trang từ chối của tường lửa hoặc thử thách chống bot. Không thử vượt.
+
+    >>> check_blocked("<html><title>Request Rejected</title></html>", "NHNN")
+    Traceback (most recent call last):
+    ...
+    wyckoff.macro_sources.SourceBlocked: NHNN từ chối truy cập (tường lửa, Request Rejected); không vượt, cần đồng bộ từ máy được phép
+    """
+    if "Request Rejected" in page[:2000] or ("TSPD" in page[:4000] and len(page) < 20000):
+        kind = "Request Rejected" if "Request Rejected" in page[:2000] else "thử thách JavaScript chống bot"
+        raise SourceBlocked(f"{source} từ chối truy cập (tường lửa, {kind}); không vượt, cần đồng bộ từ máy được phép")
+    return page
+
+
 def fetch_sbv(get: Fetch = lambda u, a: http_get(u, a)) -> list[Observation]:
-    """Tỷ giá trung tâm, lãi suất tái cấp vốn và liên ngân hàng qua đêm của NHNN (chỉ ngày gần nhất)."""
-    day, value = parse_sbv_central_rate(get(SBV_RATE_URL, "*/*").decode("utf-8", "replace"))
+    """Tỷ giá trung tâm, lãi suất tái cấp vốn và liên ngân hàng qua đêm của NHNN (chỉ ngày gần nhất: trang không có
+    lịch sử, nên lịch sử liên ngân hàng chỉ tích lũy theo từng lần đồng bộ, không dựng lại được từ nguồn này)."""
+    day, value = parse_sbv_central_rate(check_blocked(get(SBV_RATE_URL, "*/*").decode("utf-8", "replace"), "NHNN"))
     out = [Observation("vn_central_rate", day, value, "sbv", published=day)]
-    page = get(SBV_POLICY_URL, "*/*").decode("utf-8", "replace")
+    page = check_blocked(get(SBV_POLICY_URL, "*/*").decode("utf-8", "replace"), "NHNN")
     policy = parse_sbv_policy_rates(page)
     for name, key in (("tái cấp vốn", "vn_refi_rate"), ("tái chiết khấu", "vn_rediscount_rate")):
         if name in policy:
@@ -478,6 +595,16 @@ def article_month(url: str) -> str | None:
     return f"{m[1]}-{m[2]}-01" if m else None
 
 
+def nso_cpi_articles(listing: str) -> list[str]:
+    """Bài công bố CPI trên trang danh sách, mới nhất trước theo tháng trong đường dẫn.
+
+    Bài nằm ở nhiều chuyên mục (`/du-lieu-va-so-lieu-thong-ke/`, `/tin-tuc-thong-ke/` từ bài tháng 11/2026), nên chỉ
+    lọc theo phần `/<năm>/<tháng>/chi-so-gia-tieu-dung`; chỉ nhận một chuyên mục thì bỏ sót bài mới và lấy nhầm bài cũ.
+    """
+    found = links(listing, r"nso\.gov\.vn/[a-z0-9-]+/20\d\d/\d\d/chi-so-gia-tieu-dung")
+    return sorted(found, key=lambda u: article_month(u) or "", reverse=True)
+
+
 def nso_report_list(get: Fetch, listing: str, *, all_pages: bool = False) -> list[str]:
     """Báo cáo kinh tế - xã hội từ sitemap (hằng ngày: hai sitemap mới nhất; dựng lịch sử: mọi sitemap) gộp với trang
     danh sách. Sitemap lỗi thì chỉ dùng trang danh sách như trước."""
@@ -493,52 +620,88 @@ def fetch_nso(get: Fetch = lambda u, a: http_get(u, a), *, reports: int = 1) -> 
     """CPI, xuất nhập khẩu theo tháng và GDP theo quý từ `reports` bài công bố mới nhất của mỗi loại.
 
     Đồng bộ hằng ngày lấy 1 bài; dựng lịch sử lấy mọi bài trên trang danh sách để lấp các tháng IMF chưa có.
-    Bài mới nhất phải tách được (lỗi thì ném), bài cũ hơn tách lỗi thì bỏ qua vì bố cục cũ có thể khác.
+    Bài mới nhất phải tách được, bài cũ hơn tách lỗi thì bỏ qua vì bố cục cũ có thể khác. Ba phần CPI, xuất nhập khẩu,
+    GDP độc lập: một phần lỗi (file Excel bị gỡ) thì ghi cảnh báo và vẫn trả các phần còn lại; cả ba lỗi mới ném.
     """
     out: list[Observation] = []
+    errors: list[tuple[str, Exception]] = []
 
     def each(articles: list[str], parse: Callable[[str], list[Observation]]) -> None:
         for i, article in enumerate(articles[:reports]):
             try:
                 out.extend(parse(article))
-            except ValueError:
+            except Exception:  # noqa: BLE001 - bài cũ hơn lỗi (đổi mẫu, file đính kèm bị gỡ) thì bỏ, bài mới nhất phải đọc được
                 if i == 0:
                     raise
 
-    cpi_list = get(NSO_CPI_LIST, "*/*").decode("utf-8", "replace")
-    cpi_articles = links(cpi_list, r"/du-lieu-va-so-lieu-thong-ke/.*chi-so-gia-tieu-dung")
-    if not cpi_articles:
-        raise ValueError("không thấy bài công bố CPI")
+    def part(name: str, run: Callable[[], None]) -> None:
+        try:
+            run()
+        except Exception as exc:  # noqa: BLE001 - ghi lại, phần khác vẫn chạy
+            errors.append((name, exc))
 
     def cpi(article: str) -> list[Observation]:
-        period, value = parse_nso_cpi_table(_xlsx_rows(_first_xlsx(get, article), r"^Cả nước$"))
+        try:
+            period, value = parse_nso_cpi_table(_xlsx_rows(_first_xlsx(get, article), r"^Cả nước$"))
+        except Exception as exc:  # noqa: BLE001 - file Excel bị gỡ (404) hay đổi mẫu: đọc câu mở đầu của bài
+            try:
+                period, value = parse_nso_cpi_text(get(article, "*/*").decode("utf-8", "replace"), article)
+            except ValueError:
+                raise exc from None
         return [Observation("vn_cpi_yoy", period_end(int(period[:4]), int(period[5:])), value, "nso",
                             reported=article_month(article))]
 
-    each(cpi_articles, cpi)
+    def run_cpi() -> None:
+        articles = nso_cpi_articles(get(NSO_CPI_LIST, "*/*").decode("utf-8", "replace"))
+        if not articles:
+            raise ValueError("không thấy bài công bố CPI")
+        each(articles, cpi)
 
-    listing = get(NSO_REPORTS, "*/*").decode("utf-8", "replace")
-    # Báo cáo tháng và quý (báo cáo quý có cả số tháng cuối quý), mới nhất trước. Trang danh sách có khi thiếu báo cáo
-    # quý (quý III/2026), nên lấy thêm từ sitemap.
-    monthly = nso_report_list(get, listing, all_pages=reports > 1)
-    if not monthly:
-        raise ValueError("không thấy báo cáo kinh tế xã hội")
+    part("CPI", run_cpi)
+
+    monthly: list[str] = []
+
+    def run_list() -> None:
+        listing = get(NSO_REPORTS, "*/*").decode("utf-8", "replace")
+        # Báo cáo tháng và quý (báo cáo quý có cả số tháng cuối quý), mới nhất trước. Trang danh sách có khi thiếu báo
+        # cáo quý (quý III/2026), nên lấy thêm từ sitemap.
+        monthly.extend(nso_report_list(get, listing, all_pages=reports > 1))
+        if not monthly:
+            raise ValueError("không thấy báo cáo kinh tế xã hội")
 
     def trade(article: str) -> list[Observation]:
-        book = _first_xlsx(get, article)
-        rows = []
-        for key, pattern in (("vn_exports", r"\bXK\b"), ("vn_imports", r"\bNK\b")):
-            year, month, value = parse_nso_trade_sheet(_xlsx_rows(book, pattern))
-            rows.append(Observation(key, period_end(year, month), value, "nso", reported=article_month(article)))
-        return rows
-
-    each(monthly, trade)
+        try:
+            book = _first_xlsx(get, article)
+            pairs = []
+            for key, pattern in (("vn_exports", r"\bXK\b"), ("vn_imports", r"\bNK\b")):
+                year, month, value = parse_nso_trade_sheet(_xlsx_rows(book, pattern))
+                pairs.append((key, year, month, value))
+        except Exception as exc:  # noqa: BLE001 - file biểu bị gỡ (404) hay đổi mẫu: đọc văn bản báo cáo
+            try:
+                year, month, x, m = parse_nso_trade_text(get(article, "*/*").decode("utf-8", "replace"), article)
+            except ValueError:
+                raise exc from None
+            pairs = [("vn_exports", year, month, x), ("vn_imports", year, month, m)]
+        return [Observation(key, period_end(y, mo), v, "nso", reported=article_month(article)) for key, y, mo, v in pairs]
 
     def gdp(article: str) -> list[Observation]:
-        return [Observation("vn_gdp_yoy", quarter_end(y, q), v, "nso", reported=article_month(article))
-                for y, q, v in parse_nso_gdp_sheet(_xlsx_rows(_first_xlsx(get, article), r"GDP-SS"))]
+        try:
+            rows = parse_nso_gdp_sheet(_xlsx_rows(_first_xlsx(get, article), r"GDP-SS"))
+        except Exception as exc:  # noqa: BLE001 - file biểu bị gỡ (404): đọc câu mở đầu, chỉ có quý báo cáo
+            try:
+                rows = [parse_nso_gdp_text(get(article, "*/*").decode("utf-8", "replace"), article)]
+            except ValueError:
+                raise exc from None
+        return [Observation("vn_gdp_yoy", quarter_end(y, q), v, "nso", reported=article_month(article)) for y, q, v in rows]
 
-    each([a for a in monthly if "bao-cao-tinh-hinh-kinh-te-xa-hoi-quy-" in a], gdp)
+    part("báo cáo tháng", run_list)
+    if monthly:
+        part("xuất nhập khẩu", lambda: each(monthly, trade))
+        part("GDP", lambda: each([a for a in monthly if "bao-cao-tinh-hinh-kinh-te-xa-hoi-quy-" in a], gdp))
+    if errors and not out:
+        raise errors[0][1]
+    for name, exc in errors:
+        logger.warning("Cục Thống kê, phần %s lỗi, các phần khác vẫn ghi: %s", name, exc)
     return out
 
 

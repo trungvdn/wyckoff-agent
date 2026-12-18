@@ -43,7 +43,7 @@ from wyckoff.access import COURSE, FEATURES, FREE, FREE_COURSES, PLAN_REQUIRED, 
 from wyckoff.broker import BrokerStore, apply_sync, build_preview, open_fills, with_unsynced
 from wyckoff.billing import LOCAL_USER, BillingError, BillingStore, load_guest_plan, load_plans, order_view, plan_rows
 from wyckoff.llm_usage import AskQuota, QuotaExceeded, UsageStore, load_prices
-from wyckoff import macro_calendar, macro_view
+from wyckoff import macro_calendar, macro_insights, macro_view
 from wyckoff.fin_practice import PracticeUnavailable, build_exam, grade_exam, has_practice, public_exam, valid_answers
 from wyckoff.fin_practice import valuation as practice_valuation
 from wyckoff.financials import DEMO_SHARES, FinancialStore, book_value, demo_fundamental, financial_view
@@ -2139,8 +2139,22 @@ def create_app(settings: Settings | None = None,
     def macro_page(region: str, cards: list[str] | None) -> dict[str, Any]:
         """Thẻ, tóm tắt và lịch công bố (docs/macro.md#lịch-công-bố) của một vùng tại hôm nay."""
         day = macro_day()
-        return {**macro_view.overview(macro_store, region, day, cards),
-                "calendar": macro_calendar.calendar(macro_store, region, day)}
+        page = macro_view.overview(macro_store, region, day, cards)
+        cal = macro_calendar.calendar(macro_store, region, day)
+        every = page["indicators"] + page["extra"]
+        macro_calendar.mark_late(every, cal)
+        # Bức tranh vĩ mô, Điểm nhấn, Kênh tác động (wyckoff/macro_insights.py): hiện chỉ trang Việt Nam
+        insights = macro_insights.build(every, day, page["summary"]) if region == "vn" else None
+        return {**page, "calendar": cal, "insights": insights}
+
+    def vnindex_monthly() -> list[dict]:
+        """VN-Index đóng cửa cuối tháng từ cache/ (phiên đã đóng), để đặt cạnh chỉ số vĩ mô."""
+        path = cache_path(settings.cache_dir, "VNINDEX")
+        if not path.exists():
+            return []
+        import pandas as pd
+        df = pd.read_csv(path, usecols=["date", "close"])
+        return macro_view.monthly_close([(str(d)[:10], float(v)) for d, v in zip(df["date"], df["close"])])
 
     @app.get("/api/macro")
     def macro(region: str = "vn") -> dict[str, Any]:
@@ -2163,14 +2177,41 @@ def create_app(settings: Settings | None = None,
         return macro_page(region, cards)
 
     @app.get("/api/macro/series/{key}")
-    def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None) -> dict[str, Any]:
+    def macro_series(key: str, mode: str = "month", start: str | None = None, end: str | None = None,
+                     overlay: str | None = None, base100: bool = False, align: str = "period",
+                     transform: str = "none") -> dict[str, Any]:
+        """Chuỗi cho biểu đồ; `overlay` là mã chỉ số khác hoặc `vnindex` để vẽ cạnh (theo tháng), `base100` đổi cả hai về
+        100 tại tháng đầu cùng có số; `transform` là phép biến đổi (`macro_view.transforms`: so kỳ trước, cùng kỳ, từ
+        đầu năm, trung bình trượt, mùa vụ)."""
         if key not in macro_view.INDICATORS:
             raise HTTPException(404, f"Không có chỉ số {key}.")
+        if overlay is not None and overlay != "vnindex" and overlay not in macro_view.INDICATORS:
+            raise HTTPException(422, f"Không có chỉ số so sánh {overlay}.")
         if mode not in ("month", "year"):
             raise HTTPException(422, "Cách xem là month hoặc year.")
+        if align not in ("period", "published"):
+            raise HTTPException(422, "Cách đặt kỳ là period hoặc published.")
         if not (macro_view.valid_month(start) and macro_view.valid_month(end)):
             raise HTTPException(422, "Tháng có dạng YYYY-MM, ví dụ 2026-10.")
-        return macro_view.series(macro_store, key, macro_day(), mode=mode, start=start, end=end)
+        day = macro_day()
+        over = None
+        if overlay == "vnindex":
+            over = {"key": "vnindex", "name": "VN-Index", "unit": "điểm", "points": vnindex_monthly(), "rebase": True,
+                    "freq": "M"}
+        elif overlay:
+            o = macro_view.series(macro_store, overlay, day, mode="month")
+            over = {"key": overlay, "name": o["name"], "unit": o["unit"], "points": o["points"], "rebase": o["rebase"],
+                    "freq": o["freq"]}
+        if base100 and transform != "none":
+            raise HTTPException(422, "Base 100 dùng cho số gốc, không dùng cùng phép biến đổi.")
+        if base100 and (not over or not macro_view.can_rebase(macro_view.INDICATORS[key]) or not over["rebase"]):
+            raise HTTPException(422, "Base 100 chỉ dùng cho hai chuỗi mức (tỷ giá, kim ngạch, VN-Index), không cho tỷ lệ %, "
+                                     "PMI hay cán cân.")
+        try:
+            return macro_view.series(macro_store, key, day, mode=mode, start=start, end=end, overlay=over,
+                                     base100=base100, align=align, transform=transform)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
 
     @app.get("/api/quote/{symbol}")
     def quote(symbol: str) -> dict[str, Any]:

@@ -112,3 +112,16 @@ def test_so_tu_bai_cu_khong_sua_so_da_luu_tu_bai_moi_hon(db):
     # kỳ mới từ bài cũ (bài quý III bị lỡ): ghi với ngày lấy về, không lùi ngày
     rep = store.save([Observation("vn_exports", "2026-09-30", 59477.4, "nso", reported="2026-10-01")], fetched="2026-11-22")
     assert rep.new == 1 and store.latest("vn_exports", "2026-11-22")[2] == "2026-11-22"
+
+
+def test_trang_thai_dong_bo_giu_lan_thanh_cong_cuoi(db):
+    store = MacroStore(db)
+    store.record_sync("nso", "2026-12-17T08:00+07:00", "ok")
+    store.record_sync("nso", "2026-12-18T08:00+07:00", "failed", "HTTPError: 404")
+    st = store.sync_status()["nso"]
+    assert st == {"last_run": "2026-12-18T08:00+07:00", "last_ok": "2026-12-17T08:00+07:00", "status": "failed",
+                  "error": "HTTPError: 404"}
+    store.record_sync("nso", "2026-12-19T08:00+07:00", "partial", "phần GDP lỗi")
+    assert store.sync_status()["nso"]["last_ok"] == "2026-12-19T08:00+07:00"
+    with pytest.raises(ValueError):
+        store.record_sync("nso", "2026-12-19T08:00+07:00", "lạ")

@@ -17,6 +17,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, timedelta
+from functools import lru_cache
 from typing import Any
 
 from wyckoff.macro import MacroStore, period_end
@@ -104,11 +105,39 @@ def release_period(release_date: str) -> str:
     return _iso(d)
 
 
+WEEKDAY = ("thứ Hai", "thứ Ba", "thứ Tư", "thứ Năm", "thứ Sáu", "thứ Bảy", "Chủ nhật")
+
+
+@lru_cache(maxsize=1)
+def _holidays() -> frozenset[date]:
+    from wyckoff.paper.calendar import load_holidays
+    try:
+        return load_holidays()
+    except OSError:
+        return frozenset()
+
+
+def off_day(when: str) -> str | None:
+    """Tên ngày nghỉ khi `when` rơi vào cuối tuần hoặc ngày nghỉ lễ (`config/holidays.yaml`), để lịch ước tính ghi rõ
+    ngày có thể lệch; None khi là ngày làm việc.
+
+    >>> off_day("2026-12-06"), off_day("2026-12-07")
+    ('Chủ nhật', None)
+    """
+    d = date.fromisoformat(when)
+    if d.weekday() >= 5:
+        return WEEKDAY[d.weekday()]
+    return "ngày nghỉ lễ" if d in _holidays() else None
+
+
 def _entry(item: Item, when: str, period: str | None, *, estimated: bool, note: str | None = None,
            **extra: Any) -> dict[str, Any]:
+    note = item.note if note is None else note
+    off = off_day(when) if estimated else None
+    if off:
+        note += f"; ngày ước tính rơi vào {off}, nguồn có thể công bố sớm hoặc muộn hơn"
     return {"item": item.key, "name": item.name, "card": item.card, "date": when, "period": period,
-            "freq": item.freq, "estimated": estimated, "source": item.source,
-            "note": item.note if note is None else note, **extra}
+            "freq": item.freq, "estimated": estimated, "source": item.source, "note": note, "off_day": off, **extra}
 
 
 def _fomc(day: str, lo: str, hi: str) -> tuple[list[dict], list[dict]]:
@@ -154,6 +183,13 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
                                  status="published", value=latest["value"], unit=c["unit"], change=c["change"],
                                  change_kind=c["change_kind"], prev=c["prev"]))
 
+        # kỳ liền sau kỳ mới nhất: kèm số kỳ mới nhất (cột "Kỳ trước" của bảng lịch); kỳ xa hơn thì kỳ trước của nó chưa
+        # công bố nên không kèm. Không có số dự báo
+        nxt = next_period(latest["period"], item.freq) if latest and item.freq != "E" else None
+        known = {"previous": {"period": latest["period"], "value": latest["value"]}, "unit": c["unit"],
+                 "change_kind": c["change_kind"]} if latest and item.freq != "E" else {}
+        n_up, n_rec = len(upcoming), len(recent)
+
         if item.rule == "fomc":
             up, past = _fomc(day, lo, hi)
             upcoming += up
@@ -181,6 +217,9 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
                     # quá ngày ước tính mà chưa có số (Cục Thống kê dời họp báo, nguồn chưa đồng bộ)
                     recent.append(_entry(item, when, period, estimated=True, status="missing"))
                 period = next_period(period, item.freq)
+        for e in upcoming[n_up:] + [e for e in recent[n_rec:] if e.get("status") == "missing"]:
+            if e["period"] == nxt:
+                e.update(known)
 
     for e in upcoming:
         e["days"] = (date.fromisoformat(e["date"]) - d).days     # 0: hôm nay
@@ -189,6 +228,24 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
         return e["date"], e["item"]
     return {"upcoming": sorted(upcoming, key=order), "recent": sorted(recent, key=order, reverse=True),
             "ahead": ahead, "back": back}
+
+
+# Chỉ số chịu ảnh hưởng khi một dòng lịch quá ngày mà chưa có số (xuất nhập khẩu: cả hai chuỗi và cán cân)
+LATE_CARDS = {"vn_trade": ("vn_trade_balance", "vn_exports", "vn_imports")}
+
+
+def mark_late(cards: list[dict], cal: dict[str, Any]) -> None:
+    """Gắn `late` ({date, period}: ngày công bố dự kiến đã qua, kỳ chưa có số) vào thẻ có kỳ quá hạn trong phần vừa công
+    bố của lịch; thẻ khác `late` là None. Giao diện báo "chậm cập nhật" thay vì để số cũ như số mới."""
+    late: dict[str, dict] = {}
+    for e in cal["recent"]:
+        if e.get("status") != "missing":
+            continue
+        for key in LATE_CARDS.get(e["item"], (e["card"],)):
+            if key and key not in late:
+                late[key] = {"date": e["date"], "period": e["period"], "estimated": e["estimated"]}
+    for c in cards:
+        c["late"] = late.get(c["key"])
 
 
 def known_items() -> set[str]:

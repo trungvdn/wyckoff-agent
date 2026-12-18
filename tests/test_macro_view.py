@@ -77,7 +77,7 @@ def test_xem_theo_nam_va_nam_thieu_ky(store):
     s = mv.series(store, "vn_exports", "2025-06-01", mode="year")
     assert [(p["period"], p["value"], p["partial"]) for p in s["points"]] == [("2024", 120.0, False), ("2025", 20.0, True)]
     cpi = mv.series(store, "vn_exports", "2025-06-01", mode="year", start="2024-07", end="2024-12")
-    assert cpi["points"] == [{"period": "2024", "value": 60.0, "count": 6, "partial": True}]
+    assert cpi["points"] == [{"period": "2024", "value": 60.0, "count": 6, "partial": True, "change": None}]
     # số đo bỏ năm thiếu kỳ: 2025 chỉ có hai tháng
     assert s["stats"]["last"]["period"] == "2024" and s["stats"]["min"]["value"] == 120.0
     assert s["stats"]["partial_excluded"] is True and cpi["stats"]["partial_excluded"] is False
@@ -140,7 +140,7 @@ def test_di_ngang_ca_khoang_khong_phai_cao_nhat():
 
 
 def test_danh_muc_va_kiem_tra_bo_cuc(store):
-    assert len(mv.DEFAULTS["vn"]) == 10 and len(mv.DEFAULTS["world"]) == 8
+    assert len(mv.DEFAULTS["vn"]) == 8 and len(mv.DEFAULTS["world"]) == 8   # Việt Nam 8 thẻ từ 18/12/2026
     for region in mv.REGIONS:
         assert set(mv.DEFAULTS[region]) <= set(mv.CATALOG[region]) and all(k in mv.INDICATORS for k in mv.CATALOG[region])
     assert mv.valid_cards("vn", ["vn_imports", "vn_cpi_yoy"]) == ["vn_imports", "vn_cpi_yoy"]
@@ -154,7 +154,7 @@ def test_danh_muc_va_kiem_tra_bo_cuc(store):
 
 
 def test_the_pmi_trong_danh_muc_viet_nam():
-    assert "vn_pmi" in mv.DEFAULTS["vn"] and "vn_imports" in mv.DEFAULTS["vn"]   # 10 thẻ mặc định từ 05/12/2026
+    assert "vn_pmi" in mv.DEFAULTS["vn"] and "vn_imports" in mv.DEFAULTS["vn"]   # 8 thẻ mặc định từ 18/12/2026
     ind = mv.INDICATORS["vn_pmi"]
     assert (ind.unit, ind.change, ind.freq) == ("điểm", "abs", "M") and "50" in ind.desc
 
@@ -183,10 +183,10 @@ def test_gdp_theo_nam_dung_so_ca_nam(store):
     assert s["available"]["first"] == "2015-01"
     # trước ngày World Bank có số 2025: gộp bốn quý
     early = mv.series(store, "vn_gdp_yoy", "2026-10-05", mode="year", start="2025-01")
-    assert early["points"][0] == {"period": "2025", "value": 8.0, "count": 4, "partial": False, "bar": None}
+    assert early["points"][0] == {"period": "2025", "value": 8.0, "count": 4, "partial": False, "bar": None, "change": None}
     # khoảng cắt giữa năm: gộp các quý trong khoảng, không lấy số cả năm
     half = mv.series(store, "vn_gdp_yoy", "2026-11-21", mode="year", start="2025-07", end="2025-12")
-    assert half["points"] == [{"period": "2025", "value": 8.5, "count": 2, "partial": True, "bar": None}]
+    assert half["points"] == [{"period": "2025", "value": 8.5, "count": 2, "partial": True, "change": None, "bar": None}]
     # theo tháng không có số cả năm
     month = mv.series(store, "vn_gdp_yoy", "2026-11-21")
     assert [p["period"] for p in month["points"]][0] == "2025-03-31" and month["available"]["first"] == "2025-03"
@@ -202,7 +202,7 @@ def test_ty_gia_trung_tam_noi_lich_su_cuoi_thang(store):
     assert [(p["period"], p["value"]) for p in s["points"]] == [
         ("2026-07-31", 25500.0), ("2026-08-31", 25610.0), ("2026-11-30", 25661.0)]
     y = mv.series(store, "vn_central_rate", "2026-11-21", mode="year")
-    assert y["points"] == [{"period": "2026", "value": 25661.0, "count": 3, "partial": True}]
+    assert y["points"] == [{"period": "2026", "value": 25661.0, "count": 3, "partial": True, "change": None}]
     c = mv.card(store, "vn_central_rate", "2026-11-21")
     assert c["source"] == "NHNN" and c["spark"] == [25500.0, 25610.0, 25661.0]
 
@@ -242,3 +242,74 @@ def test_so_bi_sua_thi_the_co_nhan_moi_lai(store):
     store.save([Observation("vn_cpi_yoy", "2026-10-31", 3.7, "nso", published="2026-12-01")], fetched="2026-12-01")
     assert mv.card(store, "vn_cpi_yoy", "2026-11-30")["fresh"] is False
     assert mv.card(store, "vn_cpi_yoy", "2026-12-03")["fresh"] is True    # số mới nhất là bản sửa công bố 01/12
+
+
+def test_so_ky_truoc_dung_ky_lien_truoc_khi_thieu_ky(store):
+    """V5.1: tỷ giá trung tâm có T7, T8, thiếu T9, T10, có T11. So kỳ trước của T11 phải là T10 (thiếu) nên không có
+    thay đổi, không lấy T8 thay vào; ở thẻ, Heatmap, bảng số liệu (điểm của chuỗi) như nhau."""
+    store.save([Observation("vn_central_rate", "2026-07-31", 25500.0, "imf", published="2026-10-15"),
+                Observation("vn_central_rate", "2026-08-31", 25610.0, "imf", published="2026-11-14"),
+                Observation("vn_central_rate", "2026-11-20", 25659.0, "sbv", published="2026-11-20")],
+               fetched="2026-11-21")
+    s = mv.series(store, "vn_central_rate", "2026-11-21")
+    assert [(p["period"][:7], p["change"]) for p in s["points"]] == [
+        ("2026-07", None), ("2026-08", mv.change(25500.0, 25610.0, "pct")), ("2026-11", None)]
+    h = mv.heatmap(store, "2026-11-21", months=5)
+    row = next(r for r in h["rows"] if r["key"] == "vn_central_rate")
+    cells = {c["period"]: c for c in row["cells"]}
+    assert cells["2026-11"]["change"] is None and cells["2026-11"]["ref"] is None
+    assert cells["2026-08"]["change"] is not None and cells["2026-08"]["ref"] == "2026-07"
+    assert cells["2026-09"]["value"] is None and cells["2026-10"]["value"] is None
+    c = mv.card(store, "vn_central_rate", "2026-11-21")     # chuỗi ngày: phiên trước cách 81 ngày thì không so
+    assert c["prev"] is None and c["change"] is None
+
+
+def test_the_thang_thieu_ky_truoc_ghi_ky_thieu(store):
+    """Chuỗi tháng: T11 có số, T10 thiếu, T9 có. Thẻ không so với T9 mà ghi `prev_missing` = T10; chuỗi tăng giảm
+    liên tiếp không nối qua kỳ thiếu."""
+    store.save(monthly("vn_exports", [40.0, 41.0, 42.0], year=2026, month=7, published="2026-10-06")
+               + [Observation("vn_exports", "2026-11-30", 45.0, "nso", published="2026-12-06")], fetched="2026-12-06")
+    c = mv.card(store, "vn_exports", "2026-12-10")
+    assert c["prev"] is None and c["change"] is None and c["prev_missing"] == "2026-10-31"
+    assert c["streak"] is None              # đoạn cuối liền kỳ chỉ có T11
+    store.save([Observation("vn_exports", "2026-10-31", 43.0, "nso", published="2026-11-06")], fetched="2026-12-06")
+    c = mv.card(store, "vn_exports", "2026-12-10")
+    assert c["prev"]["period"] == "2026-10-31" and c["change"] == mv.change(43.0, 45.0, "pct") and c["prev_missing"] is None
+    assert c["streak"] == {"dir": "up", "n": 4}
+
+
+def test_so_quy_truoc_va_nam_truoc_khi_thieu(store):
+    """Chuỗi quý: thiếu Q2 thì Q3 không so quý trước. Theo năm: năm trước thiếu kỳ (partial) thì không so."""
+    store.save([Observation("vn_gdp_yoy", "2026-03-31", 6.9, "nso", published="2026-04-06"),
+                Observation("vn_gdp_yoy", "2026-09-30", 8.2, "nso", published="2026-10-06")], fetched="2026-10-06")
+    s = mv.series(store, "vn_gdp_yoy", "2026-10-10")
+    assert [p["change"] for p in s["points"]] == [None, None]
+    assert mv.card(store, "vn_gdp_yoy", "2026-10-10")["prev_missing"] == "2026-06-30"
+
+
+def test_bach_phan_vi_so_bang_nhau_va_cua_so_36_ky(store):
+    """Mức không đổi cho P50 (không phải P100); cửa sổ 36 kỳ chỉ có khi đủ 36 kỳ; không dùng số sau ô."""
+    assert mv._percentile([4.5] * 20) == 50.0
+    store.save(monthly("vn_exports", [float(v) for v in range(1, 41)], year=2023, month=1, published="2026-06-01"),
+               fetched="2026-06-01")
+    h = mv.heatmap(store, "2026-06-10", months=12)
+    row = next(r for r in h["rows"] if r["key"] == "vn_exports")
+    first = row["cells"][0]                 # 2025-05: kỳ thứ 29, chưa đủ 36
+    assert first["pct36"] is None and first["pct"] is not None and first["n"] == 29
+    last = row["cells"][-1]                 # kỳ thứ 40: cao nhất từ trước tới nay
+    assert last["pct36"] == round(35.5 / 36 * 100, 1) and last["pct"] == round(39.5 / 40 * 100, 1)
+
+
+def test_theo_thang_cong_bo_dat_ky_o_lan_cong_bo_dau_khong_dung_so_sua(store):
+    # T4 công bố 06/05 (3,0), sửa ngày 22/11 (3,4): vẫn nằm ở tháng 5 với số 3,0, không bị dời sang tháng 11 rồi mất
+    store.save([Observation("vn_cpi_yoy", "2026-04-30", 3.0, "imf", published="2026-05-06"),
+                Observation("vn_cpi_yoy", "2026-05-31", 3.1, "imf", published="2026-06-06"),
+                Observation("vn_cpi_yoy", "2026-10-31", 3.6, "nso", published="2026-11-06")], fetched="2026-11-06")
+    store.save([Observation("vn_cpi_yoy", "2026-04-30", 3.4, "nso", published="2026-11-22")], fetched="2026-11-22")
+    pts = {p["period"][:7]: p for p in mv.series(store, "vn_cpi_yoy", "2026-12-01", align="published")["points"]}
+    assert pts["2026-05"]["data_period"] == "2026-04-30" and pts["2026-05"]["value"] == 3.0
+    assert pts["2026-05"]["published"] == "2026-05-06"
+    assert pts["2026-11"]["data_period"] == "2026-10-31"
+    # theo kỳ dữ liệu vẫn dùng số đã sửa
+    by_period = {p["period"][:7]: p["value"] for p in mv.series(store, "vn_cpi_yoy", "2026-12-01")["points"]}
+    assert by_period["2026-04"] == 3.4

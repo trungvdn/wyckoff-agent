@@ -74,9 +74,10 @@ def test_payload_viet_nam(store):
 
     ex = by["vn_exports"]
     assert ex["latest"]["value"] == "42,50 tỷ USD" and ex["latest"]["value_usd"] == 42_500_000_000
-    assert ex["change"]["vs"] == "tháng 08/2026" and "gap" in ex["change"]
+    # tháng 09 thiếu số: so kỳ trước là đúng tháng 09, không so với tháng 08 (V5.1)
+    assert ex["change"]["vs"] == "tháng 09/2026" and "gap" in ex["change"] and "value" not in ex["change"]
     tb = by["vn_trade_balance"]
-    assert tb["change"]["value"] == "+0,20 tỷ USD" and tb["change"]["value_usd"] == 200_000_000
+    assert tb["change"] == {"vs": "tháng 09/2026", "gap": "kỳ liền trước chưa có số, không so"}
 
     refi = by["vn_refi_rate"]
     assert refi["held_since"] == "19/06/2023" and refi["last_change"] == {"from": "5,00%", "change": "-0,50 điểm %"}

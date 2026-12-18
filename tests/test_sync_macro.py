@@ -63,11 +63,12 @@ def test_nguon_pmi_va_nhap_tay_thang_moi(sync, db, pg_env, capsys):
     assert sync.main(["--source", "pmi"]) == 0
     assert len(store.history("vn_pmi", "2026-11-20")) == 24
     assert store.history("vn_pmi", "2026-10-31")[-1]["period"] == "2026-09-30"   # tháng 10 công bố 02/11
+    assert store.history("vn_pmi", "2026-12-01")[-1]["value"] == 52.1            # tháng 11 công bố 01/12
 
-    assert sync.main(["--manual", "vn_pmi", "2026-11", "52,0", "--published", "2026-12-01"]) == 0
+    assert sync.main(["--manual", "vn_pmi", "2026-12", "52,0", "--published", "2027-01-04"]) == 0
     capsys.readouterr()
-    c = mv.card(store, "vn_pmi", "2026-12-01")
-    assert (c["latest"]["value"], c["change"], c["source"]) == (52.0, -0.3, "S&P Global")
+    c = mv.card(store, "vn_pmi", "2027-01-04")
+    assert (c["latest"]["value"], c["change"], c["source"]) == (52.0, -0.1, "S&P Global")
     assert c["latest"]["published_est"] is False
     assert sync.main(["--manual", "vn_cpi_yoy", "2026-11", "3,1"]) == 2              # chuỗi không nhập tay được
 
@@ -102,3 +103,15 @@ def test_imf_hang_ngay_chi_lap_ky_trong(sync, db, pg_env, monkeypatch, capsys):
     assert rows["2026-08-31"]["value"] == 54794.8 and rows["2026-08-31"]["source"] == "nso"
     assert rows["2026-09-30"]["value"] == 59477.4 and rows["2026-09-30"]["published_est"] is True
     assert "imf" in sync.DAILY and "imf" in sync.FILL_ONLY
+
+
+def test_ghi_trang_thai_dong_bo_tung_nguon(sync, db, pg_env, monkeypatch, capsys):
+    """Nguồn lỗi ghi `failed` kèm lý do, nguồn lấy được số ghi `ok`: mục Tình trạng dữ liệu phân biệt hai trường hợp."""
+    def blocked():
+        raise ValueError("không thấy tỷ giá trung tâm trong trang")
+    monkeypatch.setattr(sync, "fetchers", lambda start, reports: {
+        "sbv": blocked, "nso": lambda: [Observation("vn_exports", "2026-11-30", 65320.0, "nso")]})
+    assert sync.main(["--source", "sbv", "nso", "--no-summary"]) == 1
+    st = MacroStore(db).sync_status()
+    assert st["sbv"]["status"] == "failed" and "tỷ giá trung tâm" in st["sbv"]["error"] and st["sbv"]["last_ok"] is None
+    assert st["nso"]["status"] == "ok" and st["nso"]["error"] is None

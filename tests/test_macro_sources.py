@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import urllib.error
 from datetime import date
 
 import pytest
@@ -226,12 +227,13 @@ def test_ngay_cong_bo_pmi_la_ngay_lam_viec_dau_thang_sau():
 def test_lich_su_pmi_24_thang_lien_tiep():
     obs = ms.pmi_history()
     periods = [o.period for o in obs]
-    assert len(obs) == 24 and periods == sorted(periods) and len(set(periods)) == 24
-    assert (periods[0], periods[-1]) == ("2024-11-30", "2026-10-31")
+    assert len(obs) == 25 and periods == sorted(periods) and len(set(periods)) == 25
+    assert (periods[0], periods[-1]) == ("2024-11-30", "2026-11-30")
     assert all(o.series == "vn_pmi" and o.source == "spglobal" and o.published_est and o.published > o.period for o in obs)
     assert all(40 < o.value < 60 for o in obs)
-    # bản tin tháng 10/2026: tháng thứ 16 liên tiếp trên 50 (từ 07/2025)
-    assert [o.value > 50 for o in obs][-16:] == [True] * 16 and obs[-17].value < 50
+    # bản tin tháng 11/2026: tháng thứ 17 liên tiếp trên 50 (từ 07/2025); S&P Global công bố một chữ số thập phân
+    assert [o.value > 50 for o in obs][-17:] == [True] * 17 and obs[-18].value < 50
+    assert obs[-1].value == 52.1 and obs[-1].published == "2026-12-01"
 
 
 def test_nhap_tay_chi_chuoi_cho_phep():
@@ -393,3 +395,93 @@ def test_http_get_loi_that_thi_khong_thu_lai(monkeypatch):
     err5 = urllib.error.HTTPError("u", 503, "Unavailable", {}, io.BytesIO(b""))
     calls, waits = _http_get_voi(monkeypatch, [err5, b"ok"])
     assert ms.http_get("https://sbv.gov.vn/x") == b"ok" and len(calls) == 2    # 5xx thì thử lại
+
+
+def test_bai_cpi_moi_o_chuyen_muc_khac_van_duoc_chon():
+    """Bài CPI tháng 11/2026 ở /tin-tuc-thong-ke/: phải được chọn trước bài tháng 10 ở /du-lieu-va-so-lieu-thong-ke/."""
+    listing = (
+        '<a href="https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/2026/11/chi-so-gia-tieu-dung-thang-muoi/">T10</a>'
+        '<a href="https://www.nso.gov.vn/tin-tuc-thong-ke/2026/12/chi-so-gia-tieu-dung-thang-muoi-mot/">T11</a>'
+        '<a href="https://www.nso.gov.vn/tin-tuc-khac/2026/12/gia-vang/">khác</a>')
+    assert ms.nso_cpi_articles(listing) == [
+        "https://www.nso.gov.vn/tin-tuc-thong-ke/2026/12/chi-so-gia-tieu-dung-thang-muoi-mot/",
+        "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/2026/11/chi-so-gia-tieu-dung-thang-muoi/"]
+
+
+CPI_ARTICLE = ("<h1>Chỉ số giá tiêu dùng tháng Mười Một và mười một tháng năm 2026</h1><p>Chỉ số giá tiêu dùng (CPI) tháng "
+               "Mười Một giảm 1,41% so với tháng trước; tăng 2,94% so với tháng 12/2025 và tăng 3,14% so với cùng kỳ năm "
+               "trước.</p>")
+
+
+def test_cpi_doc_tu_cau_mo_dau_khi_file_excel_bi_go():
+    """File Excel kèm bài CPI trả 404: lấy số so cùng kỳ ở câu mở đầu, kỳ là tháng liền trước tháng đăng."""
+    art = "https://www.nso.gov.vn/tin-tuc-thong-ke/2026/12/chi-so-gia-tieu-dung-thang-muoi-mot/"
+    assert ms.parse_nso_cpi_text(CPI_ARTICLE, art) == ("2026-11", 3.14)
+    with pytest.raises(ValueError):   # tháng trong câu không khớp tháng đăng bài: không ghi sai kỳ
+        ms.parse_nso_cpi_text(CPI_ARTICLE, art.replace("2026/12", "2027/01"))
+
+
+def test_nso_mot_phan_loi_van_tra_phan_con_lai():
+    """File Excel CPI và báo cáo tháng bị gỡ: CPI lấy từ câu mở đầu, phần xuất nhập khẩu lỗi không chặn CPI."""
+    art = "https://www.nso.gov.vn/tin-tuc-thong-ke/2026/12/chi-so-gia-tieu-dung-thang-muoi-mot/"
+    pages = {ms.NSO_CPI_LIST: f'<a href="{art}">T11</a>'.encode(),
+             art: (CPI_ARTICLE + '<a href="https://www.nso.gov.vn/wp-content/uploads/x.xlsx">xlsx</a>').encode()}
+
+    def get(url, accept):
+        if url in pages:
+            return pages[url]
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    obs = ms.fetch_nso(get)
+    assert [(o.series, o.period, o.value) for o in obs] == [("vn_cpi_yoy", "2026-11-30", 3.14)]
+
+
+def test_nso_ca_ba_phan_loi_thi_nem():
+    def get(url, accept):
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    with pytest.raises(urllib.error.HTTPError):
+        ms.fetch_nso(get)
+
+
+TRADE_REPORT = ("<h1>Báo cáo tình hình kinh tế – xã hội tháng Mười Một và 11 tháng năm 2026</h1><p>Cán cân thương mại hàng "
+                "hóa tháng Mười Một xuất siêu 4,24 tỷ USD. Kim ngạch xuất khẩu hàng hóa tháng Mười Một đạt 65,32 tỷ USD, "
+                "tăng 1,0%. Kim ngạch nhập khẩu hàng hóa tháng Mười Một đạt 61,08 tỷ USD, tăng 6,5%.</p>"
+                '<a href="https://www.nso.gov.vn/wp-content/uploads/2026/12/2.-Bieu-T11.xlsx">Biểu</a>')
+REPORT_URL = "https://www.nso.gov.vn/bai-top/2026/12/bao-cao-tinh-hinh-kinh-te-xa-hoi-thang-muoi-mot-va-11-thang-nam-2026/"
+
+
+def test_xuat_nhap_khau_doc_tu_van_ban_khi_file_bieu_bi_go():
+    """Cục Thống kê gỡ file biểu tháng 11/2026 (404): số tháng lấy từ văn bản báo cáo, đơn vị triệu USD."""
+    assert ms.parse_nso_trade_text(TRADE_REPORT, REPORT_URL) == (2026, 11, 65320.0, 61080.0)
+
+
+def test_xuat_nhap_khau_lech_can_can_thi_bao_loi():
+    bad = TRADE_REPORT.replace("xuất siêu 4,24", "xuất siêu 5,24")
+    with pytest.raises(ValueError, match="không khớp cán cân"):
+        ms.parse_nso_trade_text(bad, REPORT_URL)
+
+
+def test_xuat_nhap_khau_sai_thang_thi_bao_loi():
+    with pytest.raises(ValueError, match="kim ngạch"):
+        ms.parse_nso_trade_text(TRADE_REPORT, REPORT_URL.replace("2026/12", "2027/01"))
+
+
+def test_gdp_doc_tu_cau_mo_dau():
+    page = "Tổng sản phẩm trong nước (GDP) quý III/2026 ước tính tăng 9,95% so với cùng kỳ năm trước, cao hơn."
+    assert ms.parse_nso_gdp_text(page, "https://www.nso.gov.vn/a/2026/10/quy-iii/") == (2026, 3, 9.95)
+    with pytest.raises(ValueError):
+        ms.parse_nso_gdp_text(page, "https://www.nso.gov.vn/a/2027/04/quy-iii/")   # quý cũ trong bài mới: không ghi
+
+
+def test_nso_bao_cao_thang_file_bieu_404_van_co_xuat_nhap_khau(monkeypatch):
+    pages = {ms.NSO_REPORTS: f'<a href="{REPORT_URL}">T11</a>'.encode(), REPORT_URL: TRADE_REPORT.encode()}
+    monkeypatch.setattr(ms, "nso_report_list", lambda get, listing, all_pages=False: [REPORT_URL])
+
+    def get(url, accept):
+        if url in pages:
+            return pages[url]
+        raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+
+    obs = {(o.series, o.period): o.value for o in ms.fetch_nso(get)}
+    assert obs == {("vn_exports", "2026-11-30"): 65320.0, ("vn_imports", "2026-11-30"): 61080.0}
