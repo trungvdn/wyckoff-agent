@@ -182,7 +182,7 @@ def test_nguon_lich_cua_sync_macro(sync, db, pg_env, monkeypatch, capsys):
     assert MacroStore(db).calendar_rows("9999-12-31", "2000-01-01", "9999-12-31") == []
 
     assert sync.main(["--source", "lich", "--no-summary"]) == 0
-    assert "Thất nghiệp Mỹ: 2 ngày" in capsys.readouterr().out
+    assert "Báo cáo việc làm Mỹ (NFP, thất nghiệp): 2 ngày" in capsys.readouterr().out
     rows = MacroStore(db).calendar_rows("9999-12-31", "2000-01-01", "9999-12-31")
     assert sorted((r["item"], r["release_date"]) for r in rows) == [
         ("us_cpi_yoy", "2026-12-10"), ("us_unrate", "2026-12-04"), ("us_unrate", "2027-01-08")]
@@ -198,7 +198,7 @@ def test_api_vi_mo_co_lich_cong_bo(pg_env, db):
     client = TestClient(create_app(Settings(no_llm=True, no_market=True, cache_dir="cache", out_dir="output")))
     body = client.get("/api/macro?region=world").json()
     cal = body["calendar"]
-    assert set(cal) == {"upcoming", "recent", "ahead", "back"} and cal["ahead"] == mc.AHEAD
+    assert set(cal) == {"upcoming", "recent", "ahead", "back"} and cal["ahead"] == mc.WORLD_AHEAD
     assert all(e["item"] in mc.ITEMS for e in cal["upcoming"] + cal["recent"])
     saved = client.put("/api/macro/layout", json={"region": "world", "cards": ["us_fed_rate"]}).json()
     assert "calendar" in saved

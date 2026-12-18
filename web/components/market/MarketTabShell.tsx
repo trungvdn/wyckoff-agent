@@ -13,7 +13,8 @@ import { Card, cx } from "@/components/ui/Card";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { MARKET_TABS, marketTabOf } from "@/lib/marketTabNav";
 import { freshMarketTab, loadMarketTab, type MarketTab, type MarketTabData } from "@/lib/marketTabCache";
-import { MacroView } from "@/components/macro/MacroView";
+import { MacroVnView } from "@/components/macro/vn/MacroVnView";
+import { MacroWorldView } from "@/components/macro/world/MacroWorldView";
 import { MarketView } from "./MarketView";
 
 const TABS = MARKET_TABS;
@@ -50,7 +51,8 @@ function LazyTab({ tab }: { tab: MarketTab }) {
   if (!data) return error ? <p role="alert" className="m-0 text-sm text-neg">{error}</p> : <TabSkeleton />;
   return tab === "index"
     ? <MarketView data={data as MarketTabData["index"]} />
-    : <MacroView data={data as MarketTabData["vn"]} />;
+    : tab === "vn" ? <MacroVnView data={data as MarketTabData["vn"]} />
+    : <MacroWorldView data={data as MarketTabData["world"]} />;
 }
 
 /** Bọc nội dung các tab trong layout của Thị trường. */

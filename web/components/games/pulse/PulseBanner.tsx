@@ -13,7 +13,8 @@ import type { PulseSummary } from "@/lib/games/pulse";
 import { PULSE_GAME_HREF } from "@/lib/market";
 import { clockOffset, useServerNow } from "./useServerNow";
 
-export function PulseBanner({ className }: { className?: string }) {
+/** `compact`: nút nhắc gọn một dòng (trang Vĩ mô Thế giới đặt ở hàng tab), cùng số liệu và đích với banner. */
+export function PulseBanner({ className, compact }: { className?: string; compact?: boolean }) {
   const [data, setData] = useState<PulseSummary | null>(null);
   const [offset, setOffset] = useState(0);
 
@@ -43,6 +44,19 @@ export function PulseBanner({ className }: { className?: string }) {
     detail = `Phiếu phiên ${fmtDateShort(data.day)} mở lúc ${fmtHourMinute(data.opens_at)}`;
   }
   const cta = open && !data.voted ? "Gieo hạt ngay" : "Xem trò chơi";
+
+  if (compact) {
+    const todo = open && !data.voted;
+    return (
+      <Link href={PULSE_GAME_HREF} title={`${title} · ${detail}`}
+        className={cx("inline-flex h-7 max-w-64 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium whitespace-nowrap no-underline transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
+          todo ? "border-pos/40 bg-pos/10 text-pos hover:bg-pos/15" : "border-line-strong text-fg-2 hover:bg-raised", className)}>
+        <Sprout aria-hidden className="size-3.5 shrink-0" />
+        <span className="truncate">{todo ? `Dự đoán phiên ${fmtDateShort(data.day)}` : "Dự Đoán Phiên Mai"}</span>
+        <span className="sr-only">: {title}. {detail}</span>
+      </Link>
+    );
+  }
 
   return (
     <Link href={PULSE_GAME_HREF}

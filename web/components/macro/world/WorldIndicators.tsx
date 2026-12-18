@@ -1,0 +1,615 @@
+"use client";
+
+// Tab Chỉ số của Vĩ mô Thế giới V1.0: danh sách chỉ số bên trái (tìm theo tên tiếng Việt không dấu, tiếng Anh, mã;
+// ghim, xem gần đây, nhóm thu gọn, phím mũi tên), biểu đồ bên phải (khoảng thời gian theo tần suất, độ phân giải, so sánh
+// tới 3 chuỗi, Base 100, mốc sự kiện, toàn màn hình, xuất CSV) và thống kê trong khoảng đang xem. Mọi số do
+// `/api/macro/world/series` tính (wyckoff/macro_world.py); ở đây chỉ chọn tham số và định dạng.
+import { ChevronDown, Download, Eye, EyeOff, Maximize2, Minimize2, Plus, RotateCcw, Search, Star, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { HelpTip } from "@/components/ui/HelpTip";
+import { Card, cx } from "@/components/ui/Card";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { getMacroWorldSeries } from "@/lib/api";
+import { fmtDate, fmtInt } from "@/lib/format";
+import {
+  ARROW, DIR_WORD, FAV_KEY, WORLD_CODE, WORLD_GROUPS, dirOf, dirTone, pctText, trendText, useStoredList, worldChange,
+  worldGroup, worldMatch, worldPeriod, worldValue, type WorldRes, type WorldSeries, type WorldSeriesLine,
+} from "@/lib/macroWorld";
+import type { MacroCalendar, MacroFreq, MacroIndicator } from "@/lib/types";
+import { SERIES_COLOR, WorldChart, type WorldChartHandle } from "./WorldChart";
+
+type Range = { key: string; label: string; months: number | "ytd" | null };
+const RANGES: Record<"D" | "M" | "Q", Range[]> = {
+  D: [
+    { key: "1t", label: "1T", months: 1 }, { key: "3t", label: "3T", months: 3 }, { key: "6t", label: "6T", months: 6 },
+    { key: "ytd", label: "YTD", months: "ytd" }, { key: "1n", label: "1N", months: 12 }, { key: "3n", label: "3N", months: 36 },
+    { key: "5n", label: "5N", months: 60 }, { key: "10n", label: "10N", months: 120 }, { key: "all", label: "Tất cả", months: null },
+  ],
+  M: [
+    { key: "1n", label: "1N", months: 12 }, { key: "3n", label: "3N", months: 36 }, { key: "5n", label: "5N", months: 60 },
+    { key: "10n", label: "10N", months: 120 }, { key: "all", label: "Tất cả", months: null },
+  ],
+  Q: [
+    { key: "3n", label: "3N", months: 36 }, { key: "5n", label: "5N", months: 60 }, { key: "10n", label: "10N", months: 120 },
+    { key: "20n", label: "20N", months: 240 }, { key: "all", label: "Tất cả", months: null },
+  ],
+};
+const DEFAULT_RANGE: Record<"D" | "M" | "Q", string> = { D: "1n", M: "5n", Q: "10n" };
+const RES_LABEL: Record<WorldRes, string> = { day: "Ngày", week: "Tuần", month: "Tháng", quarter: "Quý", year: "Năm" };
+const RES_OF: Record<"D" | "M" | "Q", WorldRes[]> = {
+  D: ["day", "week", "month", "quarter", "year"], M: ["month", "quarter", "year"], Q: ["quarter", "year"],
+};
+const RES_UNIT: Record<WorldRes, string> = { day: "phiên", week: "tuần", month: "tháng", quarter: "quý", year: "năm" };
+
+// Chỉ số Việt Nam chọn được ở So sánh (wyckoff/macro_world.py VN_REFS) và VN-Index; tên đầy đủ do API trả khi vẽ.
+const VN_COMPARE: { key: string; label: string }[] = [
+  { key: "vnindex", label: "VN-Index" },
+  { key: "vn_central_rate", label: "Tỷ giá trung tâm USD/VND" },
+  { key: "vn_interbank_on", label: "Lãi suất liên ngân hàng qua đêm" },
+  { key: "vn_refi_rate", label: "Lãi suất tái cấp vốn" },
+  { key: "vn_cpi_yoy", label: "CPI Việt Nam so cùng kỳ" },
+];
+const PRESETS: [string, string][] = [
+  ["usd_broad", "vnindex"], ["us_10y", "vnindex"], ["brent", "vn_cpi_yoy"], ["us_fed_rate", "vn_refi_rate"],
+  ["usd_cny", "vn_central_rate"], ["us_2y", "us_10y"], ["vix", "vnindex"],
+];
+const MAX_COMPARE = 3;
+
+const freqOf = (f: MacroFreq): "D" | "M" | "Q" => (f === "D" ? "D" : f === "Q" ? "Q" : "M");
+
+function addMonths(iso: string, n: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const t = new Date(Date.UTC(y, m - 1 - n, 1));
+  const last = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  t.setUTCDate(Math.min(d, last));
+  return t.toISOString().slice(0, 10);
+}
+
+function startOf(r: Range | undefined, asOf: string): string | undefined {
+  if (!r || r.months == null) return undefined;
+  if (r.months === "ytd") return `${asOf.slice(0, 4)}-01-01`;
+  return addMonths(asOf, r.months);
+}
+
+/** Độ phân giải tự động: chuỗi ngày tới 1 năm theo phiên, tới 5 năm theo tuần, dài hơn theo tháng; chuỗi tháng, quý giữ kỳ gốc. */
+function autoRes(freq: "D" | "M" | "Q", start: string | undefined, end: string): WorldRes {
+  if (freq === "M") return "month";
+  if (freq === "Q") return "quarter";
+  if (!start) return "month";
+  const days = (Date.parse(end) - Date.parse(start)) / 86_400_000;
+  return days <= 400 ? "day" : days <= 1900 ? "week" : "month";
+}
+
+const chip = (on: boolean) => cx(
+  "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md px-2.5 text-xs font-medium tabular-nums transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
+  on ? "bg-macro/15 text-fg ring-1 ring-macro/60" : "text-fg-2 hover:bg-raised hover:text-fg",
+);
+const iconBtn = "inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-line px-2.5 text-xs font-medium text-fg-2 transition-colors duration-150 hover:border-line-strong hover:text-fg focus-visible:outline-2 focus-visible:outline-macro disabled:cursor-not-allowed disabled:opacity-50";
+
+// ---------------------------------------------------------------- danh sách chỉ số
+
+function IndicatorList({ all, selected, onSelect, recent }: {
+  all: MacroIndicator[]; selected: MacroIndicator; onSelect: (k: string) => void; recent: string[];
+}) {
+  const [q, setQ] = useState("");
+  const [fav] = useStoredList(FAV_KEY, 20);
+  const [closed, setClosed] = useState<Set<string>>(new Set());
+  const listRef = useRef<HTMLDivElement>(null);
+  const usable = all.filter((c) => c.latest);
+  const hits = usable.filter((c) => worldMatch(c, q));
+  const byKey = new Map(usable.map((c) => [c.key, c]));
+  const favs = fav.map((k) => byKey.get(k)).filter((c): c is MacroIndicator => !!c);
+  const recents = recent.map((k) => byKey.get(k)).filter((c): c is MacroIndicator => !!c).slice(0, 5);
+
+  // phím mũi tên lên xuống đi giữa các dòng đang hiện; Enter là nút bấm sẵn
+  function onKey(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const items = [...(listRef.current?.querySelectorAll<HTMLButtonElement>("[data-item]") ?? [])];
+    const at = items.indexOf(document.activeElement as HTMLButtonElement);
+    const next = items[Math.max(0, Math.min(items.length - 1, at + (e.key === "ArrowDown" ? 1 : -1)))];
+    if (next) { e.preventDefault(); next.focus(); }
+  }
+
+  const row = (c: MacroIndicator, scope: string) => {
+    const w = c.world;
+    const d = dirOf(w?.change);
+    const on = c.key === selected.key;
+    return (
+      <li key={`${scope}-${c.key}`}>
+        <button type="button" data-item onClick={() => onSelect(c.key)} aria-current={on ? "true" : undefined}
+          className={cx(
+            "flex w-full cursor-pointer items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-macro",
+            on ? "bg-macro/15 text-fg" : "text-fg-2 hover:bg-raised hover:text-fg",
+          )}>
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{c.name}</span>
+            <span className="font-mono text-[10px] text-faint">{WORLD_CODE[c.key] ?? c.key}</span>
+          </span>
+          <span className="flex shrink-0 flex-col items-end font-mono text-xs tabular-nums">
+            <span className="text-fg">{worldValue(c.latest?.value, c.unit, c.key)}</span>
+            <span className={cx("text-[10px]", dirTone(d))}>
+              {w ? worldChange(w.change, c.change_kind, c.unit, w.rate) : "—"}
+            </span>
+          </span>
+        </button>
+      </li>
+    );
+  };
+
+  const searching = q.trim().length > 0;
+  return (
+    <div className="flex flex-col gap-3" onKeyDown={onKey} ref={listRef}>
+      <label className="relative block">
+        <span className="sr-only">Tìm chỉ số</span>
+        <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-faint" aria-hidden="true" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm: lợi suất, CPI, DGS10…"
+          className="h-9 w-full rounded-md border border-line bg-sunken pr-8 pl-8 text-sm text-fg placeholder:text-faint focus:border-macro focus:outline-none" />
+        {searching && (
+          <button type="button" aria-label="Xóa ô tìm" onClick={() => setQ("")}
+            className="absolute top-1/2 right-1.5 grid size-6 -translate-y-1/2 cursor-pointer place-items-center rounded text-muted hover:text-fg">
+            <X className="size-3.5" aria-hidden="true" />
+          </button>
+        )}
+      </label>
+
+      {searching ? (
+        hits.length ? <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{hits.map((c) => row(c, "q"))}</ul>
+          : <p className="m-0 px-1 text-sm text-muted">Không có chỉ số khớp “{q}”. Thử tên tiếng Anh hoặc mã FRED.</p>
+      ) : (
+        <>
+          <section aria-label="Đã ghim" className="flex flex-col gap-1">
+            <h3 className="m-0 px-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Đã ghim</h3>
+            {favs.length ? <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{favs.map((c) => row(c, "fav"))}</ul>
+              : <p className="m-0 px-1 text-xs text-faint">Bấm ☆ cạnh tên chỉ số để ghim lên đầu danh sách.</p>}
+          </section>
+          {recents.length > 0 && (
+            <section aria-label="Xem gần đây" className="flex flex-col gap-1">
+              <h3 className="m-0 px-1 text-[11px] font-semibold tracking-wide text-muted uppercase">Xem gần đây</h3>
+              <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{recents.map((c) => row(c, "rec"))}</ul>
+            </section>
+          )}
+          {WORLD_GROUPS.map((g) => {
+            const items = usable.filter((c) => worldGroup(c.key) === g.key);
+            if (!items.length) return null;
+            const open = !closed.has(g.key);
+            return (
+              <section key={g.key} className="flex flex-col gap-1">
+                <button type="button" aria-expanded={open}
+                  onClick={() => setClosed((s) => { const n = new Set(s); if (open) n.add(g.key); else n.delete(g.key); return n; })}
+                  className="flex cursor-pointer items-center justify-between rounded px-1 py-0.5 text-[11px] font-semibold tracking-wide text-muted uppercase hover:text-fg focus-visible:outline-2 focus-visible:outline-macro">
+                  <span>{g.label} <span className="font-mono font-normal text-faint tabular-nums">{items.length}</span></span>
+                  <ChevronDown className={cx("size-3.5 transition-transform duration-150", !open && "-rotate-90")} aria-hidden="true" />
+                </button>
+                {open && <ul className="m-0 flex list-none flex-col gap-0.5 p-0">{items.map((c) => row(c, g.key))}</ul>}
+              </section>
+            );
+          })}
+        </>
+      )}
+      <span className="sr-only" aria-live="polite">{searching ? `${hits.length} chỉ số khớp` : ""}</span>
+    </div>
+  );
+}
+
+// Nút ghim ở tiêu đề biểu đồ, dùng chung kho ghim (localStorage) với danh sách
+function FavButton({ k }: { k: string }) {
+  const [fav, setFav] = useStoredList(FAV_KEY, 20);
+  const on = fav.includes(k);
+  return (
+    <button type="button" aria-pressed={on} aria-label={on ? "Bỏ ghim chỉ số" : "Ghim chỉ số"} title={on ? "Bỏ ghim" : "Ghim"}
+      onClick={() => setFav(on ? fav.filter((x) => x !== k) : [k, ...fav])}
+      className={cx("grid size-8 cursor-pointer place-items-center rounded-md transition-colors duration-150 hover:bg-raised focus-visible:outline-2 focus-visible:outline-macro", on ? "text-notice-warn" : "text-faint hover:text-fg")}>
+      <Star className="size-4" fill={on ? "currentColor" : "none"} aria-hidden="true" />
+    </button>
+  );
+}
+
+// ---------------------------------------------------------------- so sánh
+
+function CompareMenu({ all, selected, compare, setCompare, onSelect }: {
+  all: MacroIndicator[]; selected: MacroIndicator; compare: string[]; setCompare: (k: string[]) => void; onSelect: (k: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: globalThis.KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("mousedown", off);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", off); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  const name = (k: string) => all.find((c) => c.key === k)?.name ?? VN_COMPARE.find((v) => v.key === k)?.label ?? k;
+  const full = compare.length >= MAX_COMPARE;
+  const add = (k: string) => { if (!compare.includes(k) && k !== selected.key && !full) setCompare([...compare, k]); };
+  const mine = PRESETS.filter((p) => p.includes(selected.key));
+  const others = PRESETS.filter((p) => !p.includes(selected.key) && all.some((c) => c.key === p[0] && c.latest));
+  return (
+    <div className="relative" ref={box}>
+      <button type="button" className={iconBtn} aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen((o) => !o)}>
+        <Plus className="size-3.5" aria-hidden="true" />So sánh{compare.length ? <span className="font-mono tabular-nums">({compare.length})</span> : null}
+      </button>
+      {open && (
+        <div role="dialog" aria-label="Chọn chuỗi so sánh"
+          className="absolute top-full right-0 z-30 mt-1 flex max-h-[420px] w-[300px] flex-col gap-3 overflow-y-auto rounded-lg border border-line-strong bg-surface p-3 shadow-xl motion-safe:animate-dialog-in">
+          {full && <p className="m-0 text-xs text-notice-warn">Đã đủ {MAX_COMPARE} chuỗi so sánh. Bỏ một chuỗi để thêm chuỗi khác.</p>}
+          {mine.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <h4 className="m-0 text-[11px] font-semibold tracking-wide text-muted uppercase">Cặp thường xem</h4>
+              {mine.map((p) => {
+                const other = p[0] === selected.key ? p[1] : p[0];
+                return (
+                  <button key={p.join()} type="button" disabled={full || compare.includes(other)} onClick={() => { add(other); setOpen(false); }}
+                    className="cursor-pointer rounded px-2 py-1.5 text-left text-sm text-fg-2 hover:bg-raised hover:text-fg disabled:cursor-not-allowed disabled:opacity-50">
+                    {selected.name} <span className="text-faint">với</span> {name(other)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {others.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <h4 className="m-0 text-[11px] font-semibold tracking-wide text-muted uppercase">Cặp khác (đổi chỉ số chính)</h4>
+              {others.map((p) => (
+                <button key={p.join()} type="button" onClick={() => { onSelect(p[0]); setCompare([p[1]]); setOpen(false); }}
+                  className="cursor-pointer rounded px-2 py-1.5 text-left text-sm text-fg-2 hover:bg-raised hover:text-fg">
+                  {name(p[0])} <span className="text-faint">với</span> {name(p[1])}
+                </button>
+              ))}
+            </div>
+          )}
+          <label className="flex flex-col gap-1">
+            <span className="text-[11px] font-semibold tracking-wide text-muted uppercase">Thêm chỉ số bất kỳ</span>
+            <select value="" disabled={full} onChange={(e) => { if (e.target.value) { add(e.target.value); setOpen(false); } }}
+              className="h-9 rounded-md border border-line bg-sunken px-2 text-sm text-fg focus:border-macro focus:outline-none disabled:opacity-50">
+              <option value="">Chọn chỉ số…</option>
+              <optgroup label="Việt Nam">
+                {VN_COMPARE.map((v) => <option key={v.key} value={v.key} disabled={compare.includes(v.key)}>{v.label}</option>)}
+              </optgroup>
+              {WORLD_GROUPS.map((g) => (
+                <optgroup key={g.key} label={g.label}>
+                  {all.filter((c) => c.latest && worldGroup(c.key) === g.key && c.key !== selected.key).map((c) => (
+                    <option key={c.key} value={c.key} disabled={compare.includes(c.key)}>{c.name}</option>
+                  ))}
+                </optgroup>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- thống kê
+
+function StatsGrid({ line, card, res }: { line: WorldSeriesLine; card: MacroIndicator; res: WorldRes }) {
+  const st = line.stats;
+  if (!st) return null;
+  const w = card.world;
+  const rate = w?.rate ?? false;
+  const p = (pt: { period: string; last_obs?: string }) => (res === "week" && pt.last_obs ? `tuần đến ${fmtDate(pt.last_obs)}` : res === "year" ? `Năm ${pt.period.slice(0, 4)}` : worldPeriod(pt.period, res === "day" || res === "week" ? "D" : res === "quarter" ? "Q" : freqOf(line.freq)));
+  const d = dirOf(st.change);
+  const cell = (label: string, value: string, sub?: string, tone?: string) => (
+    <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-sunken px-3 py-2.5">
+      <dt className="text-[11px] text-muted">{label}</dt>
+      <dd className={cx("m-0 font-mono text-[15px] text-fg tabular-nums", tone)}>{value}</dd>
+      {sub && <dd className="m-0 text-[11px] text-faint tabular-nums">{sub}</dd>}
+    </div>
+  );
+  const streak = st.streak && st.streak.n >= 2 ? `${DIR_WORD[st.streak.dir]} ${fmtInt(st.streak.n)} ${RES_UNIT[res]} liên tiếp` : "—";
+  return (
+    <section aria-labelledby="world-stats" className="flex flex-col gap-3">
+      <h3 id="world-stats" className="m-0 text-sm font-semibold text-fg">
+        Thống kê trong khoảng đang xem <span className="font-normal text-muted tabular-nums">· {fmtInt(st.n)} điểm theo {RES_LABEL[res].toLowerCase()}</span>
+      </h3>
+      <dl className="m-0 grid grid-cols-2 gap-2 sm:grid-cols-3 wide:grid-cols-4">
+        {cell("Mới nhất", worldValue(st.last.value, line.unit, line.key), p(st.last) + (st.partial_last ? " · tạm tính" : ""))}
+        {cell("Cao nhất", worldValue(st.max.value, line.unit, line.key), p(st.max))}
+        {cell("Thấp nhất", worldValue(st.min.value, line.unit, line.key), p(st.min))}
+        {cell("Trung bình", worldValue(st.avg, line.unit, line.key))}
+        {cell("Trung vị", worldValue(st.median, line.unit, line.key))}
+        {cell("Thay đổi trong khoảng", d ? `${ARROW[d]} ${worldChange(st.change, line.change_kind, line.unit, rate)}` : "—", `từ ${p(st.first)}`, dirTone(d))}
+        {cell("Chuỗi tăng giảm", streak, st.streak ? "tính trên các điểm đang vẽ" : undefined)}
+        <div className="flex min-w-0 flex-col gap-1 rounded-lg bg-sunken px-3 py-2.5">
+          <dt className="text-[11px] text-muted">Phân vị trong khoảng</dt>
+          <dd className="m-0 font-mono text-[15px] text-fg tabular-nums">{st.pct != null ? `${fmtInt(st.pct)}%` : "—"}</dd>
+          {st.pct != null && (
+            <dd className="m-0" aria-hidden="true">
+              <span className="relative block h-1.5 rounded-full bg-line">
+                <span className="absolute top-1/2 size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-macro ring-2 ring-surface" style={{ left: `${st.pct}%` }} />
+              </span>
+            </dd>
+          )}
+        </div>
+      </dl>
+      <p className="m-0 text-[11px] text-faint">
+        {w?.pct5y ? `Phân vị 5 năm của số mới nhất: ${pctText(w.pct5y)}. ` : ""}
+        Phân vị là tỷ lệ số điểm thấp hơn số cuối trong khoảng (0% thấp nhất, 100% cao nhất). Điểm chưa hết kỳ ghi “tạm tính”.
+      </p>
+    </section>
+  );
+}
+
+// ---------------------------------------------------------------- CSV
+
+function exportCsv(data: WorldSeries) {
+  // CSV cho Excel tiếng Việt: BOM, dấu `;`, số thập phân dấu phẩy, như xuất CSV của Danh mục (#66)
+  const num = (v: number | undefined | null) => (v == null ? "" : String(v).replace(".", ","));
+  const head = ["Chỉ số", "Kỳ", "Giá trị", "Đơn vị", "Base 100", "Tạm tính", "Nguồn"];
+  const rows = data.series.flatMap((s) => s.points.map((p) => [s.name, p.period, num(p.value), s.unit, num(p.idx), p.partial ? "có" : "", s.source ?? ""]));
+  const esc = (x: string) => (/[;"\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : /^[=+\-@]/.test(x) ? `'${x}` : x);
+  const text = "\uFEFF" + [head, ...rows].map((r) => r.map((x) => (/^-?\d/.test(x) ? x : esc(x))).join(";")).join("\r\n");
+  const url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `vi-mo-the-gioi-${data.series.map((s) => s.key).join("-")}-${data.res}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---------------------------------------------------------------- tab
+
+export function WorldIndicators({ all, selected, onSelect, recent, wide, asOf, rid, calendar }: {
+  all: MacroIndicator[]; selected: MacroIndicator; onSelect: (k: string) => void; recent: string[]; wide: boolean;
+  asOf: string; rid: string; calendar: MacroCalendar | null | undefined;
+}) {
+  const f = freqOf(selected.freq);
+  const [rangeKey, setRangeKey] = useState<string>(DEFAULT_RANGE[f]);
+  const [custom, setCustom] = useState<{ start: string; end: string } | null>(null);
+  const [resPick, setResPick] = useState<WorldRes | "auto">("auto");
+  const [compare, setCompare] = useState<string[]>([]);
+  const [base100, setBase100] = useState(false);
+  const [events, setEvents] = useState(false);
+  const [hidden, setHidden] = useState<Set<string>>(new Set());
+  // kết quả lần tải gần nhất kèm khóa yêu cầu: khóa khác yêu cầu đang xem nghĩa là đang tải (giữ chuỗi cũ, làm mờ)
+  const [result, setResult] = useState<{ req: string; ok: boolean; data: WorldSeries | null }>({ req: "", ok: false, data: null });
+  const [attempt, setAttempt] = useState(0);
+  const [full, setFull] = useState(false);
+  const chartRef = useRef<WorldChartHandle>(null);
+  const frameRef = useRef<HTMLDivElement>(null);
+
+  // đổi chỉ số chính: khoảng, độ phân giải về mặc định theo tần suất mới; chuỗi so sánh trùng chỉ số chính bị bỏ
+  const [shown, setShown] = useState(selected.key);
+  if (shown !== selected.key) {
+    setShown(selected.key);
+    const nf = freqOf(selected.freq);
+    if (!RANGES[nf].some((r) => r.key === rangeKey)) setRangeKey(DEFAULT_RANGE[nf]);
+    if (resPick !== "auto" && !RES_OF[nf].includes(resPick)) setResPick("auto");
+    if (compare.includes(selected.key)) setCompare(compare.filter((k) => k !== selected.key));
+  }
+
+  const ranges = RANGES[f];
+  const range = ranges.find((r) => r.key === rangeKey);
+  const start = custom ? custom.start : startOf(range, asOf);
+  const end = custom ? custom.end : undefined;
+  const res: WorldRes = resPick === "auto" ? autoRes(f, start, end ?? asOf) : resPick;
+  const keys = useMemo(() => [selected.key, ...compare], [selected.key, compare]);
+  const useBase = base100 && compare.length > 0;
+
+  const req = JSON.stringify([keys, start, end, res, useBase, attempt]);
+  useEffect(() => {
+    const ctl = new AbortController();
+    getMacroWorldSeries(keys, { start, end, res, base100: useBase }, ctl.signal)
+      .then((data) => setResult({ req, ok: true, data }))
+      .catch(() => { if (!ctl.signal.aborted) setResult((r) => ({ req, ok: false, data: r.data })); });
+    return () => ctl.abort();
+  }, [req, keys, start, end, res, useBase]);
+  const state = { status: result.req !== req ? "loading" : result.ok ? "ok" : "error", data: result.data } as const;
+
+  useEffect(() => {
+    const on = () => setFull(document.fullscreenElement === frameRef.current);
+    document.addEventListener("fullscreenchange", on);
+    return () => document.removeEventListener("fullscreenchange", on);
+  }, []);
+  const toggleFull = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void frameRef.current?.requestFullscreen?.();
+  }, []);
+
+  const data = state.data;
+  const fresh = data && data.series[0]?.key === selected.key ? data : null;
+  const w = selected.world;
+  const d = dirOf(w?.change);
+  const next = calendar?.upcoming.find((e) => e.card === selected.key);
+  const trend = w ? trendText(w.trend) : null;
+  const invalid = fresh?.series.filter((s) => s.base_invalid).map((s) => s.name) ?? [];
+  const partial = fresh?.series.some((s) => s.points.some((p) => p.partial));
+  const resOptions = RES_OF[f];
+
+  const header = (
+    <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
+      <div className="flex min-w-0 flex-col gap-1">
+        <div className="flex items-center gap-1">
+          <h2 className="m-0 text-lg font-semibold text-fg">{selected.name}</h2>
+          <span className="ml-1 rounded bg-sunken px-1.5 py-0.5 font-mono text-[11px] text-muted">{WORLD_CODE[selected.key] ?? selected.key}</span>
+          <FavButton k={selected.key} />
+          {selected.desc && (
+            <HelpTip term={selected.name} icon align="left">
+              {selected.desc}
+              {w?.aggregation ? ` Cách tính: ${w.aggregation}.` : ""}
+            </HelpTip>
+          )}
+        </div>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
+          <span className="font-mono text-2xl font-semibold text-fg">{worldValue(selected.latest?.value, selected.unit, selected.key)}</span>
+          <span className={cx("font-mono text-sm", dirTone(d))}>
+            {d ? `${ARROW[d]} ${worldChange(w?.change, selected.change_kind, selected.unit, w?.rate ?? false)}` : "—"}
+            {w?.change_basis && <span className="ml-1 font-sans text-xs text-muted">so với {w.change_basis}</span>}
+          </span>
+        </div>
+        <p className="m-0 text-xs text-muted tabular-nums">
+          {worldPeriod(selected.latest?.period, selected.freq)}
+          {w?.release_date && selected.freq !== "D" ? ` · công bố ${fmtDate(w.release_date)}${w.release_estimated ? " (ước tính)" : ""}` : ""}
+          {selected.source ? ` · ${selected.source}` : ""}
+          {trend ? ` · ${trend}` : ""}
+          {next ? ` · kỳ tới ${fmtDate(next.date)}${next.local_time ? ` ${next.local_time} giờ VN` : ""}` : ""}
+        </p>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <CompareMenu all={all} selected={selected} compare={compare} setCompare={(k) => { setCompare(k); setHidden(new Set()); }} onSelect={onSelect} />
+        <button type="button" className={iconBtn} onClick={() => chartRef.current?.reset()} title="Về khung đầy đủ của khoảng đang chọn">
+          <RotateCcw className="size-3.5" aria-hidden="true" />Đặt lại
+        </button>
+        <button type="button" className={iconBtn} onClick={toggleFull} aria-pressed={full}>
+          {full ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
+          {full ? "Thu nhỏ" : "Toàn màn hình"}
+        </button>
+        <button type="button" className={iconBtn} disabled={!fresh} onClick={() => fresh && exportCsv(fresh)}>
+          <Download className="size-3.5" aria-hidden="true" />CSV
+        </button>
+      </div>
+    </div>
+  );
+
+  const toolbar = (
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div role="group" aria-label="Khoảng thời gian" className="flex flex-wrap items-center gap-0.5">
+        {ranges.map((r) => (
+          <button key={r.key} type="button" aria-pressed={!custom && rangeKey === r.key} className={chip(!custom && rangeKey === r.key)}
+            onClick={() => { setCustom(null); setRangeKey(r.key); }}>{r.label}</button>
+        ))}
+        <button type="button" aria-pressed={!!custom} className={chip(!!custom)}
+          onClick={() => setCustom(custom ?? { start: start ?? addMonths(asOf, 12), end: asOf })}>Tùy chọn</button>
+        {custom && (
+          <span className="ml-1 flex items-center gap-1 text-xs text-muted">
+            <label className="sr-only" htmlFor={`${rid}-from`}>Từ ngày</label>
+            <input id={`${rid}-from`} type="date" value={custom.start} max={custom.end}
+              onChange={(e) => e.target.value && setCustom({ ...custom, start: e.target.value })}
+              className="h-8 rounded-md border border-line bg-sunken px-2 font-mono text-xs text-fg tabular-nums" />
+            –
+            <label className="sr-only" htmlFor={`${rid}-to`}>Đến ngày</label>
+            <input id={`${rid}-to`} type="date" value={custom.end} min={custom.start} max={asOf}
+              onChange={(e) => e.target.value && setCustom({ ...custom, end: e.target.value })}
+              className="h-8 rounded-md border border-line bg-sunken px-2 font-mono text-xs text-fg tabular-nums" />
+          </span>
+        )}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 text-xs text-fg-2">
+        <label className="flex items-center gap-1.5">
+          <span className="text-muted">Độ phân giải</span>
+          <select value={resPick} onChange={(e) => setResPick(e.target.value as WorldRes | "auto")}
+            className="h-8 rounded-md border border-line bg-sunken px-2 text-xs text-fg focus:border-macro focus:outline-none">
+            <option value="auto">Tự động ({RES_LABEL[res]})</option>
+            {resOptions.map((r) => <option key={r} value={r}>{RES_LABEL[r]}</option>)}
+          </select>
+        </label>
+        <label className={cx("flex items-center gap-1.5", !compare.length && "opacity-50")} title={compare.length ? undefined : "Thêm chuỗi so sánh để dùng Base 100"}>
+          <input type="checkbox" checked={base100} disabled={!compare.length} onChange={(e) => setBase100(e.target.checked)} className="accent-macro" />
+          Base 100
+        </label>
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={events} onChange={(e) => setEvents(e.target.checked)} className="accent-macro" />
+          Mốc sự kiện
+        </label>
+      </div>
+    </div>
+  );
+
+  const legend = compare.length > 0 && (
+    <ul className="m-0 flex list-none flex-wrap items-center gap-2 p-0 text-xs">
+      {keys.map((k, i) => {
+        const line = fresh?.series.find((s) => s.key === k);
+        const name = line?.name ?? all.find((c) => c.key === k)?.name ?? VN_COMPARE.find((v) => v.key === k)?.label ?? k;
+        const off = hidden.has(k);
+        return (
+          <li key={k} className={cx("flex items-center gap-1 rounded-md border border-line py-0.5 pr-1 pl-2", off && "opacity-50")}>
+            <span aria-hidden="true" className="h-0.5 w-3 rounded" style={{ background: `var(--color-${SERIES_COLOR[i]})` }} />
+            <span className="text-fg-2">{name}{line && i > 0 && line.unit !== fresh?.series[0]?.unit && !useBase ? <span className="text-faint"> · trục trái</span> : null}</span>
+            {i > 0 && (
+              <>
+                <button type="button" aria-label={off ? `Hiện ${name}` : `Ẩn ${name}`} aria-pressed={!off}
+                  onClick={() => setHidden((s) => { const n = new Set(s); if (off) n.delete(k); else n.add(k); return n; })}
+                  className="grid size-6 cursor-pointer place-items-center rounded text-muted hover:bg-raised hover:text-fg">
+                  {off ? <EyeOff className="size-3.5" aria-hidden="true" /> : <Eye className="size-3.5" aria-hidden="true" />}
+                </button>
+                <button type="button" aria-label={`Bỏ ${name}`} onClick={() => setCompare(compare.filter((x) => x !== k))}
+                  className="grid size-6 cursor-pointer place-items-center rounded text-muted hover:bg-raised hover:text-fg">
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </>
+            )}
+          </li>
+        );
+      })}
+      <li>
+        <button type="button" onClick={() => { setCompare([]); setBase100(false); setHidden(new Set()); }}
+          className="cursor-pointer rounded px-1.5 py-1 text-xs text-muted underline-offset-2 hover:text-fg hover:underline">Bỏ so sánh</button>
+      </li>
+    </ul>
+  );
+
+  const body = !fresh && state.status === "loading" ? (
+    <div className="flex flex-col gap-2" aria-busy="true">
+      <Skeleton className="h-10 w-2/3" />
+      <Skeleton className={cx("w-full", full ? "h-[70vh]" : "h-[380px]")} />
+    </div>
+  ) : !fresh && state.status === "error" ? (
+    <div role="alert" className="flex min-h-[380px] flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-line text-center">
+      <p className="m-0 text-sm text-fg-2">Không tải được chuỗi số liệu của {selected.name}.</p>
+      <p className="m-0 text-xs text-muted">Có thể máy chủ đang bận hoặc mạng gián đoạn.</p>
+      <button type="button" className={iconBtn} onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
+    </div>
+  ) : fresh ? (
+    <div className={cx("relative flex flex-col gap-2 transition-opacity duration-150", state.status === "loading" && "opacity-60")}>
+      {state.status === "error" && (
+        <p role="alert" className="m-0 flex items-center gap-2 text-xs text-notice-warn">
+          Không tải được khoảng mới, đang hiện khoảng trước.
+          <button type="button" className="cursor-pointer underline" onClick={() => setAttempt((n) => n + 1)}>Thử lại</button>
+        </p>
+      )}
+      <WorldChart ref={chartRef} data={fresh} base100={useBase} hidden={hidden} events={events}
+        className={full ? "h-[calc(100vh-220px)]" : "h-[420px]"} />
+    </div>
+  ) : null;
+
+  const notes = fresh && (
+    <ul className="m-0 flex list-none flex-col gap-0.5 p-0 text-[11px] text-faint">
+      {selected.freq === "D" && res !== "day" && w?.chart_aggregation && <li>Xem theo {RES_LABEL[res].toLowerCase()}: {res === "week" ? "phiên cuối tuần" : w.chart_aggregation.toLowerCase()} của số theo phiên.</li>}
+      {partial && <li>Điểm cuối thuộc kỳ chưa kết thúc tới {fmtDate(asOf)} là tạm tính.</li>}
+      {useBase && fresh.base && <li>Base 100: mọi chuỗi đưa về 100 tại điểm đầu không trước {fmtDate(fresh.base)}.</li>}
+      {useBase && invalid.length > 0 && <li>{invalid.join(", ")} là tỷ lệ %, không đưa về Base 100: vẽ theo giá trị ở trục trái.</li>}
+      {events && <li>Mốc: F họp FOMC, C công bố CPI, N báo cáo việc làm, P Fed đổi lãi suất (ngày chính thức, không có mốc ước tính).</li>}
+      <li>Kéo để dời, cuộn chuột để phóng to; mỗi chuỗi giữ ngày quan sát thật, không nội suy.</li>
+    </ul>
+  );
+
+  return (
+    <div className={cx("grid min-w-0 gap-5", wide && "grid-cols-[280px_minmax(0,1fr)]")}>
+      {wide ? (
+        <Card className="sticky top-14 max-h-[calc(100vh-80px)] self-start overflow-y-auto menu-top:top-40">
+          <IndicatorList all={all} selected={selected} onSelect={onSelect} recent={recent} />
+        </Card>
+      ) : (
+        <label className="flex flex-col gap-1">
+          <span className="text-xs text-muted">Chỉ số</span>
+          <select value={selected.key} onChange={(e) => onSelect(e.target.value)}
+            className="h-10 rounded-md border border-line bg-sunken px-2 text-sm text-fg focus:border-macro focus:outline-none">
+            {WORLD_GROUPS.map((g) => (
+              <optgroup key={g.key} label={g.label}>
+                {all.filter((c) => c.latest && worldGroup(c.key) === g.key).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}
+              </optgroup>
+            ))}
+          </select>
+        </label>
+      )}
+      <div className="flex min-w-0 flex-col gap-5">
+        <Card>
+          <div ref={frameRef} className={cx("flex flex-col gap-4", full && "h-screen overflow-y-auto bg-surface p-5")}>
+            {header}
+            {toolbar}
+            {legend}
+            {body}
+            {notes}
+          </div>
+        </Card>
+        {fresh?.series[0] && (
+          <Card><StatsGrid line={fresh.series[0]} card={selected} res={fresh.res} /></Card>
+        )}
+        {!fresh && state.status === "loading" && (
+          <Card><div className="grid grid-cols-2 gap-2 sm:grid-cols-3 wide:grid-cols-4">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-16" />)}</div></Card>
+        )}
+      </div>
+    </div>
+  );
+}

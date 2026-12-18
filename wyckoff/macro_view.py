@@ -83,7 +83,29 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
     _ind("us_3m", "pt", "Lợi suất tín phiếu kho bạc Mỹ kỳ hạn 3 tháng, %"),
     _ind("us_unrate", "pt", "Tỷ lệ thất nghiệp Mỹ, %, theo tháng"),
     _ind("vix", "pct", "Chỉ số biến động kỳ vọng của S&P 500 (CBOE)"),
+    # Thế giới V1.0 (18/12/2026)
+    _ind("us_10y2y", "pt", "Lợi suất 10 năm trừ lợi suất 2 năm của trái phiếu chính phủ Mỹ, cùng ngày quan sát, điểm %; "
+         "âm là đường cong đảo ngược", name="Chênh lệch 10 năm – 2 năm", unit="%", freq="D", year_agg="avg",
+         base=("us_10y", "us_2y")),
+    _ind("us_10y3m", "pt", "Lợi suất 10 năm trừ lợi suất tín phiếu 3 tháng của Mỹ, cùng ngày quan sát, điểm %",
+         name="Chênh lệch 10 năm – 3 tháng", unit="%", freq="D", year_agg="avg", base=("us_10y", "us_3m")),
+    _ind("us_core_cpi_yoy", "pt", "CPI Mỹ trừ lương thực và năng lượng (BLS, điều chỉnh mùa vụ), % so cùng kỳ năm trước",
+         name="CPI lõi Mỹ so cùng kỳ", unit="%", freq="M", year_agg="avg", base=("us_core_cpi_index",)),
+    _ind("us_core_pce_yoy", "pt", "Chỉ số giá chi tiêu tiêu dùng cá nhân trừ lương thực và năng lượng (BEA), % so cùng kỳ; "
+         "thước đo lạm phát Fed theo dõi", name="PCE lõi Mỹ so cùng kỳ", unit="%", freq="M", year_agg="avg",
+         base=("us_core_pce_index",)),
+    _ind("us_nfp", "abs", "Số việc làm phi nông nghiệp Mỹ tăng thêm trong tháng (BLS, điều chỉnh mùa vụ), nghìn việc làm; "
+         "tính từ tổng số việc làm theo bản số liệu mới nhất", name="Việc làm phi nông nghiệp (NFP)",
+         unit="nghìn việc làm", freq="M", year_agg="sum", base=("us_payrolls",)),
+    _ind("us_gdp_qoq", "pt", "Tăng trưởng GDP thực Mỹ so quý trước, năm hóa (BEA), %"),
+    _ind("ecb_rate", "pt", "Lãi suất công cụ tiền gửi của Ngân hàng Trung ương châu Âu (ECB), %/năm"),
+    _ind("copper", "pct", "Giá đồng thế giới bình quân tháng (IMF), USD/tấn"),
+    _ind("iron_ore", "pct", "Giá quặng sắt bình quân tháng (IMF), USD/tấn"),
 ]}
+# Chuỗi % so cùng kỳ tính từ chuỗi chỉ số giá lưu trong database
+YOY_OF = {"us_cpi_yoy": "us_cpi_index", "us_core_cpi_yoy": "us_core_cpi_index", "us_core_pce_yoy": "us_core_pce_index"}
+# Chênh lệch lợi suất: hai chuỗi ngày trừ nhau chỉ ở ngày cả hai cùng có số (không nội suy, không lấy ngày gần nhất)
+SPREAD_OF = {"us_10y2y": ("us_10y", "us_2y"), "us_10y3m": ("us_10y", "us_3m")}
 # Thẻ mặc định: Việt Nam 10 thẻ (05/12/2026: thêm PMI sản xuất, Nhập khẩu; danh sách 10 dòng cao vừa khung biểu đồ
 # bên cạnh trong một màn hình), Thế giới 8 thẻ. Thứ tự theo nhóm: lãi suất, tỷ giá, lạm phát, tăng trưởng và thương mại.
 # Người dùng thêm, bỏ, đổi chỗ trong CATALOG của vùng (lưu theo tài khoản ở user_settings.macro_cards).
@@ -91,18 +113,23 @@ INDICATORS: dict[str, Indicator] = {i.key: i for i in [
 DEFAULTS = {
     "vn": ["vn_gdp_yoy", "vn_cpi_yoy", "vn_pmi", "vn_central_rate", "vn_refi_rate", "vn_exports", "vn_imports",
            "vn_trade_balance"],
-    "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
+    # Thế giới V1.0 (18/12/2026): 8 thẻ theo 6 nhóm của Bức tranh vĩ mô toàn cầu (chính sách, lợi suất, USD, việc
+    # làm, lạm phát, hàng hóa và rủi ro)
+    "world": ["us_fed_rate", "us_10y", "us_2y", "usd_broad", "us_cpi_yoy", "us_unrate", "brent", "vix"],
 }
 # Chỉ số Tóm tắt kỳ này đọc (wyckoff/agent/macro_summary.py): giữ riêng để đổi thẻ mặc định không đổi nội dung tóm tắt
 SUMMARY_CARDS = {
     "vn": ["vn_refi_rate", "vn_interbank_on", "vn_central_rate", "vn_usd_avg", "vn_cpi_yoy", "vn_gdp_yoy", "vn_pmi",
            "vn_exports", "vn_imports", "vn_trade_balance"],
-    "world": DEFAULTS["world"],
+    # giữ bộ thẻ cũ: đổi thẻ mặc định không đổi nội dung tóm tắt đã viết
+    "world": ["us_fed_rate", "us_2y", "us_10y", "us_cpi_yoy", "brent", "usd_broad", "wti", "eur_usd"],
 }
 CATALOG = {
     "vn": DEFAULTS["vn"] + ["vn_interbank_on", "vn_usd_avg", "vn_deposit_12m", "vn_rediscount_rate", "vn_interbank_1w",
                             "vn_interbank_1m"],
-    "world": DEFAULTS["world"] + ["usd_cny", "usd_jpy", "us_3m", "us_unrate", "vix"],
+    "world": DEFAULTS["world"] + ["us_3m", "us_10y2y", "us_10y3m", "ecb_rate", "usd_cny", "usd_jpy", "eur_usd",
+                                  "us_core_cpi_yoy", "us_core_pce_yoy", "us_nfp", "us_gdp_qoq", "wti", "copper",
+                                  "iron_ore"],
 }
 REGIONS = tuple(DEFAULTS)
 
@@ -155,10 +182,26 @@ def _rows(store: MacroStore, ind: Indicator, day: str) -> list[dict]:
                  "published": max(exp[p]["published"], imp[p]["published"]),
                  "published_est": exp[p]["published_est"] or imp[p]["published_est"]}
                 for p in sorted(exp.keys() & imp.keys())]
-    if ind.key == "us_cpi_yoy":
-        rows = store.history("us_cpi_index", day)
+    if ind.key in YOY_OF:
+        rows = store.history(YOY_OF[ind.key], day)
         by = {r["period"]: r for r in rows}
         return [{**by[p], "value": v} for p, v in yoy([(r["period"], r["value"]) for r in rows])]
+    if ind.key in SPREAD_OF:
+        a, b = (({r["period"]: r for r in store.history(k, day)}) for k in SPREAD_OF[ind.key])
+        return [{**a[p], "value": round(a[p]["value"] - b[p]["value"], 4),
+                 "published": max(a[p]["published"], b[p]["published"]),
+                 "published_est": a[p]["published_est"] or b[p]["published_est"]} for p in sorted(a.keys() & b.keys())]
+    if ind.key == "us_nfp":
+        # thay đổi tổng số việc làm so với đúng tháng liền trước (tháng thiếu số thì không có thay đổi)
+        rows = store.history("us_payrolls", day)
+        by = {r["period"][:7]: r for r in rows}
+        out = []
+        for r in rows:
+            p = by.get(_shift(r["period"][:7], -1))
+            if p:
+                out.append({**r, "value": round(r["value"] - p["value"], 1),
+                            "published": max(r["published"], p["published"])})
+        return out
     return store.history(ind.key, day)
 
 

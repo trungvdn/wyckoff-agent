@@ -46,6 +46,12 @@ Lấy từ FRED API, chỉ dùng chuỗi thuộc phạm vi công cộng:
 | Lợi suất tín phiếu Mỹ 3 tháng | `DGS3MO` | Trung bình |
 | Thất nghiệp Mỹ | `UNRATE` (tháng) | Trung bình |
 | VIX | `VIXCLS` (bản quyền CBOE, xem dưới bảng) | Trung bình |
+| Lạm phát lõi CPI, PCE lõi Mỹ | `CPILFESL`, `PCEPILFE` (tính % so cùng kỳ) | Trung bình |
+| Việc làm phi nông nghiệp Mỹ (NFP) | `PAYEMS` (thay đổi so tháng trước, nghìn việc làm) | Tổng |
+| GDP Mỹ (quý so quý, năm hóa) | `A191RL1Q225SBEA` (quý) | Trung bình |
+| Lãi suất tiền gửi ECB | `ECBDFR` | Giá trị cuối năm |
+| Giá đồng, quặng sắt | `PCOPPUSDM`, `PIORECRUSDM` (tháng, giá hàng hóa của IMF) | Trung bình |
+| Chênh lệch lợi suất 10 năm − 2 năm, 10 năm − 3 tháng | tính từ `DGS10`, `DGS2`, `DGS3MO` cùng ngày | Trung bình |
 
 Chưa đưa vào: S&P 500, giá vàng LBMA, DXY. Các chuỗi này có chủ bản quyền riêng và cần xin phép trước khi dùng cho dịch vụ thu phí ở giai đoạn 3. Điều khoản FRED chỉ cho dùng miễn phí với mục đích phi thương mại, vì vậy bản quyền từng chuỗi phải được kiểm tra lại cùng #48.
 
@@ -295,6 +301,35 @@ thuật vào biểu tượng "i".
   nhãn chậm cập nhật. Tác động có icon từng mục, không gắn nhãn đã / chưa xác nhận vì chưa có quy tắc tự chấm, chip ngành
   không link vì chưa có trang ngành. Lịch: ngăn chi tiết 500–540px, tách Nguồn lịch công bố và Nguồn dữ liệu lịch sử,
   "Dự kiến còn X ngày" với ngày ước tính, Tab giữ trong ngăn, Esc đóng và trả focus, quay lại tab Lịch giữ vị trí cuộn.
+
+### Vĩ mô Thế giới V1.0 (18/12/2026)
+
+Trang `/thi-truong/the-gioi` (`web/components/macro/world/`, số do `wyckoff/macro_world.py` tính) có ba tab ghim đầu
+khung: Tổng quan, Chỉ số, Lịch công bố; một khu trạng thái dữ liệu (`DataStatusChip` của trang Việt Nam, thêm `label`).
+
+- **Mô hình chỉ số thống nhất** (`metric`, trường `world` của mỗi thẻ): số mới nhất và ngày quan sát, thay đổi so với kỳ
+  liền trước (ghi rõ phiên, tháng, quý), thay đổi theo 1D, 1W, 1M, 3M, YTD, 1Y (chuỗi tháng không có 1D, 1W), phân vị 5
+  năm, xu hướng chỉ tính trên tháng đã kết thúc kèm cơ sở ("bình quân tháng", "cuối tháng"), cờ tháng chưa hết. Lãi suất,
+  lợi suất đổi bằng bps. Sửa lỗi cũ: thẻ Fed lấy số ngày (4,14%) trong khi biểu đồ và "Kỳ mới nhất" lấy bình quân tháng
+  chưa hết (≈4,00%), chuỗi "Tăng 6 tháng" tính theo bình quân tháng nhưng không ghi.
+- **Tổng quan**: Bức tranh vĩ mô toàn cầu (6 nhóm, cần ít nhất 4 nhóm có số mới; ngưỡng ghi trong `macro_world.py`, không
+  chấm điểm 0–100), Diễn biến nổi bật cạnh Sự kiện sắp tới (65/35), Chỉ số chính 4×2 (thẻ hoặc bảng, ghim), Thế giới ảnh
+  hưởng gì đến Việt Nam (bảng và ngăn chi tiết; kênh tác động "thường gặp", không khẳng định nhân quả, không khuyến nghị),
+  Macro Heatmap (Hiện tại, 1D…1Y, phân vị 5 năm; màu theo độ lệch so với biến động lịch sử của chính chỉ số).
+- **Chỉ số**: danh sách tìm theo tên tiếng Việt không dấu, tiếng Anh, mã FRED; ghim và xem gần đây lưu ở trình duyệt.
+  Biểu đồ `/api/macro/world/series` (tối đa 4 chuỗi, `vnindex` là VN-Index): khoảng theo tần suất, độ phân giải ngày /
+  tuần / tháng / quý / năm (tuần lấy phiên cuối tuần, tháng trở lên gộp theo `year_agg`, không tạo điểm mịn hơn kỳ gốc),
+  so sánh hai trục, Base 100 tại điểm đầu chung (tỷ lệ % không đưa về 100), mốc FOMC, CPI, NFP, Fed đổi lãi suất (chỉ ngày
+  chính thức), xuất CSV, toàn màn hình; thống kê trong khoảng (cao, thấp, trung bình, trung vị, thay đổi, chuỗi, phân vị).
+- **Lịch công bố thế giới**: 45 ngày qua, 90 ngày tới (`WORLD_BACK`, `WORLD_AHEAD`); giờ công bố theo lịch cơ quan Mỹ
+  (08:30, FOMC 14:00 giờ New York) đổi sang giờ Việt Nam bằng `zoneinfo` (đúng giờ mùa hè); không biết giờ thì ghi "Chưa
+  rõ giờ". Mức tác động Cao (FOMC, CPI, việc làm, PCE), Vừa (GDP, bán lẻ, PPI) là quy ước của trang. Cột Dự báo luôn "—"
+  vì chưa có nguồn. "Theo dõi" chỉ đánh dấu ở trình duyệt, không gửi nhắc nhở.
+
+Chưa làm và lý do: đường cong lợi suất đủ kỳ hạn (mới có 3 tháng, 2 năm, 10 năm nên hiện chênh lệch), Risk-on/off (chưa có
+quy tắc đủ căn cứ), số dự báo, nhắc nhở qua chuông hay email, giá vàng, DXY, S&P 500 (bản quyền, xem trên), ISM PMI, PMI
+và GDP Trung Quốc, Baltic Dry, lãi suất BOJ, bảng cân đối Fed (chuỗi tuần chưa hỗ trợ). Lịch phát hành FRED hiện chỉ có tới
+hết năm, lịch năm sau hiện khi cơ quan công bố đăng. Giá đồng, quặng sắt là số của IMF qua FRED: kiểm tra điều khoản cùng #48.
 
 ### Bố cục thẻ
 

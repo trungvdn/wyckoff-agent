@@ -120,6 +120,14 @@ SERIES: dict[str, Series] = {s.key: s for s in [
     Series("us_3m", "Lợi suất TP Mỹ 3 tháng", "world", "%", "D", "avg", ("fred",), 1),
     Series("us_unrate", "Thất nghiệp Mỹ", "world", "%", "M", "avg", ("fred",), 7),
     Series("vix", "VIX", "world", "chỉ số", "D", "avg", ("fred",), 1),
+    # Thế giới V1.0 (18/12/2026): thêm chuỗi FRED cho lạm phát lõi, việc làm, tăng trưởng, ECB, kim loại công nghiệp
+    Series("us_core_cpi_index", "CPI lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 14),
+    Series("us_core_pce_index", "PCE lõi Mỹ (chỉ số)", "world", "chỉ số", "M", "avg", ("fred",), 30),
+    Series("us_payrolls", "Việc làm phi nông nghiệp Mỹ", "world", "nghìn người", "M", "end", ("fred",), 7),
+    Series("us_gdp_qoq", "GDP thực Mỹ (quý, năm hóa)", "world", "%", "Q", "avg", ("fred",), 30),
+    Series("ecb_rate", "Lãi suất tiền gửi ECB", "world", "%", "D", "end", ("fred",), 1),
+    Series("copper", "Đồng (giá thế giới)", "world", "USD/tấn", "M", "avg", ("fred",), 10),
+    Series("iron_ore", "Quặng sắt", "world", "USD/tấn", "M", "avg", ("fred",), 10),
 ]}
 
 

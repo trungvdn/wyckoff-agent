@@ -540,6 +540,8 @@ export interface MacroIndicator {
   history?: { first: string; n: number } | null;
   /** đưa về Base 100 được (chuỗi mức: tỷ giá, kim ngạch); tỷ lệ %, PMI, cán cân thì không */
   rebase?: boolean;
+  /** chỉ trang Thế giới: mô hình thống nhất của chỉ số (wyckoff/macro_world.py `metric`) */
+  world?: import("@/lib/macroWorld").WorldMetric;
 }
 
 export interface MacroFreshness {
@@ -676,6 +678,8 @@ export interface MacroOverview {
   calendar: MacroCalendar;
   data_status?: MacroDataStatus;
   heatmap?: MacroHeatmap | null;
+  /** chỉ trang Thế giới (wyckoff/macro_world.py `page`): Bức tranh, Tác động tới Việt Nam, Heatmap, nguồn */
+  world?: import("@/lib/macroWorld").WorldData | null;
 }
 
 /** Một dòng lịch công bố. `period` là ngày cuối kỳ, null với họp FOMC; `estimated` khi ngày là ước tính. */
@@ -698,8 +702,19 @@ export interface MacroCalendarEntry {
   /** kỳ gần nhất đã có khi kỳ này chưa công bố (cột Kỳ trước); vừa công bố thì kỳ trước là `prev` */
   previous?: { period: string; value: number };
   prev?: { period: string; value: number } | null;
-  /** chỉ ở phần vừa công bố: có số, quá ngày ước tính chưa có số, họp đã diễn ra */
-  status?: "published" | "missing" | "held";
+  /** chỉ ở phần vừa công bố: có số, quá ngày ước tính chưa có số, họp đã diễn ra, đã phát hành nhưng trang không lưu số */
+  status?: "published" | "missing" | "held" | "released";
+  /** giờ công bố theo lịch cơ quan công bố, đổi sang giờ Việt Nam (zoneinfo, đúng DST); không có khi chỉ biết ngày */
+  at_local?: string;
+  local_date?: string;
+  local_time?: string;
+  origin_time?: string;
+  origin_tz?: string;
+  /** chỉ dòng lịch Thế giới: cơ quan công bố, ý nghĩa, thị trường liên quan, quốc gia */
+  agency?: string;
+  meaning?: string;
+  markets?: string;
+  country?: string;
   value?: number;
   unit?: string;
   change?: number | null;

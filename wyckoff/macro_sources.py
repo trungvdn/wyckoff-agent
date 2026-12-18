@@ -117,8 +117,13 @@ FRED_KEY_ENV = "WYCKOFF_FRED_API_KEY"
 FRED_SERIES = {"DFF": "us_fed_rate", "DGS2": "us_2y", "DGS10": "us_10y", "CPIAUCSL": "us_cpi_index",
                "DCOILBRENTEU": "brent", "DTWEXBGS": "usd_broad", "DCOILWTICO": "wti", "DEXUSEU": "eur_usd",
                "DEXCHUS": "usd_cny", "DEXJPUS": "usd_jpy", "DGS3MO": "us_3m", "UNRATE": "us_unrate",
-               "VIXCLS": "vix"}
-FRED_MONTHLY = {"us_cpi_index", "us_unrate"}   # FRED ghi ngày đầu tháng, kho lưu ngày cuối kỳ
+               "VIXCLS": "vix", "CPILFESL": "us_core_cpi_index", "PCEPILFE": "us_core_pce_index",
+               "PAYEMS": "us_payrolls", "A191RL1Q225SBEA": "us_gdp_qoq", "ECBDFR": "ecb_rate",
+               "PCOPPUSDM": "copper", "PIORECRUSDM": "iron_ore"}
+# FRED ghi ngày đầu kỳ, kho lưu ngày cuối kỳ (tháng, quý)
+FRED_MONTHLY = {"us_cpi_index", "us_unrate", "us_core_cpi_index", "us_core_pce_index", "us_payrolls", "copper",
+                "iron_ore"}
+FRED_QUARTERLY = {"us_gdp_qoq"}
 ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4}
 
 Fetch = Callable[[str, str], bytes]
@@ -729,6 +734,8 @@ def fetch_fred(api_key: str, start: str, get: Fetch = lambda u, a: http_get(u, a
         for day, value in parse_fred(json.loads(get(f"{FRED_URL}?{query}", "application/json"))):
             if key in FRED_MONTHLY:
                 day = period_end(int(day[:4]), int(day[5:7]))
+            elif key in FRED_QUARTERLY:
+                day = period_end(int(day[:4]), (int(day[5:7]) - 1) // 3 * 3 + 3)   # 2026-07-01 là quý III: 30/09
             out.append(Observation(key, day, value, "fred"))
     return out
 
