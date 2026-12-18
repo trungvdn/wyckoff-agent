@@ -222,18 +222,22 @@ class AnalysisStore:
     def get(self, symbol: str, tf: str, refresh: bool = False) -> Entry:
         return self._cached((symbol, tf), refresh, lambda: self._build(symbol, tf))
 
-    def market(self, refresh: bool = False) -> dict[str, Any]:
-        """Số liệu trang thị trường. Khóa cache không trùng mã nào vì mã không chứa dấu gạch dưới."""
-        return self._cached(("_market", "1D"), refresh, lambda: self._build_market(refresh)).view
+    def market(self, refresh: bool = False, tail: Callable[[str], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+        """Số liệu trang thị trường. Khóa cache không trùng mã nào vì mã không chứa dấu gạch dưới. `tail`: nến ngày DNSE
+        của các phiên đã đóng, nối khi cache/ chậm (`load_market_overview`)."""
+        return self._cached(("_market", "1D"), refresh, lambda: self._build_market(refresh, tail)).view
 
-    def _build_market(self, refresh: bool) -> Entry:
+    def _build_market(self, refresh: bool, tail: Callable[[str], list[dict[str, Any]]] | None = None) -> Entry:
         st = self.settings
         if st.no_market or not self.cfg.market.enabled:
             raise DataUnavailable("Dữ liệu chỉ số đang tắt trong cấu hình máy chủ.", status=404)
-        view = load_market_overview(self.cfg, cache_dir=st.cache_dir, refresh=refresh)
+        view = load_market_overview(self.cfg, cache_dir=st.cache_dir, refresh=refresh, tail=tail)
         notices = []
-        if self.cfg.data.offline:
-            notices.append(f"Dữ liệu đồng bộ đến phiên {pd.Timestamp(view['as_of']):%d/%m/%Y}; máy chủ không tự cập nhật giá.")
+        if view.get("extended_days"):
+            days = view["extended_days"]
+            span = f"{pd.Timestamp(days[0]):%d/%m}" + (f"–{pd.Timestamp(days[-1]):%d/%m/%Y}" if len(days) > 1 else f"/{pd.Timestamp(days[0]):%Y}")
+            notices.append(f"Dữ liệu đồng bộ của máy chủ dừng ở phiên {pd.Timestamp(view['cache_as_of']):%d/%m/%Y}; "
+                           f"phiên {span} lấy từ nến ngày DNSE để biểu đồ và xu hướng khớp với thanh chỉ số.")
         return Entry(time.monotonic(), {**view, "notices": notices}, {})
 
     def _build(self, symbol: str, tf: str) -> Entry:

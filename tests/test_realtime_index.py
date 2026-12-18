@@ -104,7 +104,7 @@ def test_the_chi_so_lay_so_tu_luong_va_noi_duong_diem():
     assert (vn["current_index"], vn["ref_index"], vn["change"], vn["change_pct"]) == (1647.6, 1653.9, -6.3, -0.38)
     assert vn["total_volume"] == 142_902_388 and vn["total_value"] == 2_959_921_032_280 and not vn["value_estimated"]
     assert vn["breadth"] == {"advances": 116, "ceilings": 2, "unchanged": 59, "declines": 146, "floors": 6}
-    assert vn["breadth_session"] == DAY.isoformat() and vn["points"] == [{"t": "10:35", "index": 1647.6, "volume": 212688}]
+    assert vn["breadth_session"] == DAY.isoformat() and [{k: p[k] for k in ("t", "index", "volume")} for p in vn["points"]] == [{"t": "10:35", "index": 1647.6, "volume": 212688}]
     # Chỉ số chưa có gì trên luồng vẫn đi đường REST (ở đây lùi về phiên trước)
     assert cards["VN30"]["source"] == "rest" and cards["VN30"]["previous_session"]
 

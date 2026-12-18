@@ -569,6 +569,8 @@
   --font-cert-serif: var(--font-cert-serif-src), Georgia, "Times New Roman", serif;
   /* Trang giới thiệu (lib/landingFont.ts): Be Vietnam Pro chỉ nạp ở /gioi-thieu, trang khác rơi về Plex */
   --font-landing: var(--font-landing-src), var(--font-plex-sans), "Segoe UI", system-ui, sans-serif;
+  /* Trang VN-Index (lib/marketFont.ts): Inter chỉ nạp ở tab VN-Index của /thi-truong, trang khác rơi về Plex */
+  --font-market: var(--font-market-src), var(--font-plex-sans), "Segoe UI", system-ui, sans-serif;
 }
 
 /* Bộ màu Sáng (#73). `data-theme` do script trong app/layout.tsx đặt trước khi vẽ (từ lựa chọn Tối, Sáng,
@@ -866,4 +868,20 @@
 }
 [data-frame="wide"] .app-frame {
   max-width: none;
+}
+
+/* Trang VN-Index V3 (components/market/MarketView.tsx, lớp `market-v3` ở lib/marketFont.ts): bộ Tối riêng của trang, nền
+   xanh than và chữ phụ sáng hơn để số nhỏ dễ đọc. Chỉ đổi nền, viền, chữ; màu tín hiệu (tăng, giảm, tham chiếu, trần,
+   sàn) giữ token chung để khớp thanh chỉ số và các trang khác. Bộ Sáng dùng token chung, không ghi đè. */
+:root:not([data-theme="light"]) .market-v3 {
+  --color-surface: #111823;      /* thẻ */
+  --color-raised: #192333;       /* bề mặt tương tác: nút đang chọn, hàng rê chuột, tooltip */
+  --color-sunken: #0C121B;       /* nền chìm trong thẻ: khung bản đồ nhiệt, hộp mốc */
+  --color-line: #253143;
+  --color-line-strong: #33425A;
+  --color-grid: #1A2433;
+  --color-fg: #F1F5F9;
+  --color-fg-2: #CBD6E2;
+  --color-muted: #9CAFC4;
+  --color-faint: #8798AD;
 }

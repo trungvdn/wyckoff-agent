@@ -1,0 +1,82 @@
+# Phân ngành cho trang VN-Index (wyckoff/market_breadth.py): bản đồ nhiệt, dòng tiền theo ngành, câu tóm tắt.
+# Soạn tay 18/12/2026 theo tên công ty và ngành kinh doanh chính trong config/symbols.csv, chỉ các mã đang có nến trong
+# cache/ (HOSE và HNX, UPCOM đủ thanh khoản). Là dữ liệu tham chiếu, không phải chuẩn ICB của sàn: mã chưa có ở đây
+# vào nhóm "Khác". Mỗi mã một ngành; trùng mã thì kiểm tra trong tests/test_market_breadth.py báo lỗi.
+sectors:
+  - id: bank
+    label: Ngân hàng
+    symbols: [ABB, ACB, BID, CTG, EIB, HDB, LPB, MBB, MSB, NAB, NVB, OCB, PCB, SHB, SSB, STB, TCB, TPB, VAB, VCB, VIB, VPB]
+  - id: securities
+    label: Chứng khoán
+    symbols: [AAS, ABW, AGR, APG, APS, BMS, BSI, BVS, CTS, DSC, DSE, EVS, FTS, HCM, LPS, MBS, ORS, SBS, SHS, SSI, TCI,
+              TCX, TVB, TVS, VCI, VCK, VDS, VFS, VIX, VND, VPX]
+  - id: insurance
+    label: Bảo hiểm & tài chính khác
+    symbols: [BIC, BMI, BVH, MIG, EVF, F88]
+  - id: realestate
+    label: Bất động sản
+    symbols: [AGG, CCL, CEO, CRE, DIG, DTA, DTD, DXG, DXS, EVG, FIR, HAR, HDC, HDG, HPX, HQC, IDJ, IJC, ITC, KDH, KHG,
+              KOS, KSF, LGL, LSG, NBB, NHA, NLG, NRC, NTL, NVL, PDR, QCG, SCR, SGR, SJS, TAL, TCH, TDC, TDH, THD, TIG,
+              TLD, UIC, VC7, VHM, VIC, VPH, VPI, VRC, VRE]
+  - id: industrial_park
+    label: BĐS khu công nghiệp
+    symbols: [BCM, D2D, IDC, KBC, LHG, NTC, SIP, SZC, SZL, TIP, VGC]
+  - id: construction
+    label: Xây dựng & hạ tầng
+    symbols: [ACC, AMS, BCE, C32, C47, C4G, C69, CCC, CDC, CII, CKG, CTD, CTI, DC4, DPG, FCN, HBC, HHV, HTI, HTN, HU1,
+              HUB, HUT, HVH, L14, L40, LCG, LLM, MDG, MST, PC1, PHC, SCG, THG, TV1, TV2, VC3, VCG]
+  - id: materials
+    label: Vật liệu xây dựng
+    symbols: [ACG, ADP, DHA, DXV, FCM, GDT, HDA, HT1, KSB, LBM, MVC, NNC, PTB, RYG, SCL, VCS, VLB]
+  - id: steel
+    label: Thép
+    symbols: [HMC, HPG, HSG, NKG, TLH, TVN, VCA, VGS]
+  - id: mining
+    label: Khai khoáng
+    symbols: [BMC, CST, DHM, KSV, MSR, TMB, YBM]
+  - id: oil_gas
+    label: Dầu khí
+    symbols: [ASP, BSR, CNG, GAS, OIL, PGC, PIT, PLC, PLX, PMG, PVB, PVC, PVD, PVP, PVS, PVT, TDG, VIP, VTO]
+  - id: utilities
+    label: Điện & nước
+    symbols: [BTP, BWE, BWS, CHP, DRL, GEG, GEL, KHP, NT2, POW, PPC, QTP, REE, SJD, TEG, TTA, VCP, VIW, VSI]
+  - id: chemicals
+    label: Hóa chất & phân bón
+    symbols: [BFC, CSV, DCM, DDV, DGC, DPM, LAS, VFG, VPS]
+  - id: food
+    label: Thực phẩm & đồ uống
+    symbols: [HNM, KDC, LSS, MCH, MCM, MML, MSN, PAN, QNS, SAB, SBT, SMB, VNM]
+  - id: agri
+    label: Nông nghiệp
+    symbols: [AFX, BAF, CAP, DBC, HAG, HNG, HSL, LAF, NAF, TSC, VSF]
+  - id: seafood
+    label: Thủy sản
+    symbols: [AAM, ABT, ACL, ANV, ASM, CAT, CMX, FMC, IDI, VHC]
+  - id: rubber
+    label: Cao su & săm lốp
+    symbols: [BRC, CSM, DPR, DRC, DRI, GVR, HRC, PHR, SRC, TRC]
+  - id: retail
+    label: Bán lẻ & phân phối
+    symbols: [CTF, DGW, FRT, HAX, HHS, MWG, PET, PNJ, PSD]
+  - id: tech
+    label: Công nghệ & truyền thông
+    symbols: [ADG, CLI, CMG, CTR, ELC, FOX, FPT, ICT, ITD, ODE, SGT, VGI, YEG]
+  - id: logistics
+    label: Vận tải, cảng & hàng không
+    symbols: [ACV, AST, CLL, CQN, DVP, DXP, GMD, GSP, HAH, HTV, HVN, ILB, MHC, NCT, PDV, PHP, SAS, SCS, SFI, SGN, SKG,
+              TCL, TOS, VGP, VGR, VJC, VNL, VNS, VOS, VSC, VTP]
+  - id: textile
+    label: Dệt may
+    symbols: [ADS, EVE, GIL, HTG, KMR, MSH, STK, TCM, TNG, VGT]
+  - id: pharma
+    label: Dược & y tế
+    symbols: [DBD, DBT, DCL, DVN, JVC, TNH]
+  - id: plastics
+    label: Nhựa, giấy & bao bì
+    symbols: [AAA, APH, BMP, DHC, HAP, HCD, HHP, HII, MCP, NHH, NTP, PCH, TDP, TPC, VTZ]
+  - id: industrial
+    label: Công nghiệp & thiết bị
+    symbols: [GEE, GEX, NAG, PAC, RAL, SBG, SHA, SHI, TMT, VEA, VTB, VVS, LIX, TLG]
+  - id: tourism
+    label: Du lịch & giải trí
+    symbols: [DAH, DSN, OGC, TCT, VPL]

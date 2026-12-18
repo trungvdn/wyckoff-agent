@@ -234,8 +234,18 @@ def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume
         returns.append({"window": w, "pct": _f((c.iloc[-1] / c.iloc[-1 - w] - 1) * 100) if ok else None,
                         "from_close": _f(c.iloc[-1 - w]) if ok else None, "from_date": dates[-1 - w] if ok else None})
 
+    # Từ đầu năm: so với đóng cửa phiên cuối của năm trước (thiếu năm trước trong dữ liệu thì None)
+    prior_year = index.index[index.index.year < index.index[-1].year]
+    ytd = {"pct": None, "from_close": None, "from_date": None}
+    if len(prior_year):
+        base_at = index.index.get_loc(prior_year[-1])
+        ytd = {"pct": _f((c.iloc[-1] / c.iloc[base_at] - 1) * 100), "from_close": _f(c.iloc[base_at]),
+               "from_date": dates[base_at]}
+
     window = index["high"].iloc[-cfg.drawdown_lookback:]
     peak_at = n - len(window) + int(window.to_numpy().argmax())
+    lows = index["low"].iloc[-cfg.drawdown_lookback:]
+    trough_at = n - len(lows) + int(lows.to_numpy().argmin())
 
     last_trend = regime["trend"].iloc[-1]
     segments = _trend_segments(regime["trend"])
@@ -243,9 +253,26 @@ def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume
     if last_trend is not None:
         conditions = trend_conditions(float(c.iloc[-1]), float(regime["sma_fast"].iloc[-1]), float(regime["sma_slow"].iloc[-1]),
                                       float(regime["sma_fast"].iloc[-1 - cfg.slope_bars]), cfg)
+    # Mốc kỹ thuật cần theo dõi: mức, ngày (nếu có) và khoảng cách của đóng cửa tới mốc (%, dương: đang trên mốc)
+    last_close = float(c.iloc[-1])
+    level_rows = [
+        ("ema_fast", f"EMA{ema_periods[0]}", ema_fast.iloc[-1], None),
+        ("ema_slow", f"EMA{ema_periods[1]}", ema_slow.iloc[-1], None),
+        ("sma_fast", f"SMA{cfg.sma_fast}", regime["sma_fast"].iloc[-1], None),
+        ("sma_slow", f"SMA{cfg.sma_slow}", regime["sma_slow"].iloc[-1], None),
+        ("peak", f"Đỉnh {cfg.drawdown_lookback} phiên", index["high"].iloc[peak_at], dates[peak_at]),
+        ("trough", f"Đáy {cfg.drawdown_lookback} phiên", index["low"].iloc[trough_at], dates[trough_at]),
+        ("ref", "Tham chiếu (đóng cửa phiên trước)", c.iloc[-2] if n > 1 else None, dates[-2] if n > 1 else None),
+    ]
+    # Hai khoảng cách khác mẫu số: `dist_pct` = đóng cửa so với mốc (mẫu là mốc: "giá dưới SMA50 3,3%"),
+    # `reach_pct` = mức đóng cửa cần đổi để chạm mốc (mẫu là đóng cửa: "cần tăng 3,4% để chạm SMA50")
+    levels = [{"id": lid, "label": label, "value": _f(v), "date": day,
+               "dist_pct": _f((last_close / float(v) - 1) * 100), "reach_pct": _f((float(v) / last_close - 1) * 100)}
+              for lid, label, v, day in level_rows if v is not None and not pd.isna(v) and float(v) > 0]
     return {
         "as_of": dates[-1],
         "close": _f(c.iloc[-1]),
+        "levels": levels,
         "change": _f(c.iloc[-1] - c.iloc[-2]) if n > 1 else None,
         "change_pct": _f((c.iloc[-1] / c.iloc[-2] - 1) * 100) if n > 1 else None,
         "trend": {
@@ -258,8 +285,11 @@ def market_overview(index: pd.DataFrame, cfg: MarketConfig | None = None, volume
         },
         "conditions": conditions,
         "returns": returns,
+        "ytd": ytd,
         "drawdown": {"pct": _f((c.iloc[-1] / index["high"].iloc[peak_at] - 1) * 100), "peak": _f(index["high"].iloc[peak_at]),
-                     "peak_date": dates[peak_at], "sessions_since": n - 1 - peak_at, "lookback": cfg.drawdown_lookback},
+                     "peak_date": dates[peak_at], "sessions_since": n - 1 - peak_at, "lookback": cfg.drawdown_lookback,
+                     "trough": _f(index["low"].iloc[trough_at]), "trough_date": dates[trough_at],
+                     "from_trough_pct": _f((c.iloc[-1] / index["low"].iloc[trough_at] - 1) * 100)},
         "sma_periods": [cfg.sma_fast, cfg.sma_slow],
         "ema_periods": list(ema_periods),
         "volume_ma_period": volume_ma,

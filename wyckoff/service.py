@@ -128,8 +128,32 @@ def load_index(bench: str, cfg: Config, *, start: str, end: str | None = None, c
                      stale_ok=True)
 
 
-def load_market_overview(cfg: Config, *, cache_dir: str = "cache", refresh: bool = False) -> dict[str, Any]:
-    """Số liệu trang thị trường của chỉ số theo sàn cấu hình (HOSE -> VNINDEX)."""
+def extend_index(idx: pd.DataFrame, rows: list[dict[str, Any]]) -> tuple[pd.DataFrame, list[str]]:
+    """Nối các phiên đã đóng có trong `rows` (nến ngày DNSE: day, open, high, low, close, volume) nhưng chưa có trong
+    `idx` (cache/). Khối lượng chỉ số của DNSE khoảng 0,92–0,93 lần số trong cache (docs/data-source.md) nên được quy đổi
+    theo trung vị tỷ lệ của các phiên trùng (cần ít nhất 5 phiên trùng, không đủ thì giữ nguyên).
+    Trả (bảng đã nối, danh sách ngày YYYY-MM-DD được nối thêm)."""
+    if idx.empty or not rows:
+        return idx, []
+    last = idx.index[-1]
+    by_day = {pd.Timestamp(r["day"]): r for r in rows}
+    overlap = [d for d in by_day if d in idx.index and by_day[d]["volume"]]
+    ratio = 1.0
+    if len(overlap) >= 5:
+        ratio = float(pd.Series([idx.loc[d, "volume"] / by_day[d]["volume"] for d in overlap]).median())
+    new = sorted(d for d in by_day if d > last)
+    if not new:
+        return idx, []
+    extra = pd.DataFrame([{"open": by_day[d]["open"], "high": by_day[d]["high"], "low": by_day[d]["low"],
+                           "close": by_day[d]["close"], "volume": round(by_day[d]["volume"] * ratio)} for d in new],
+                         index=pd.DatetimeIndex(new, name=idx.index.name))
+    return pd.concat([idx, extra[idx.columns.intersection(extra.columns)]]), [f"{d:%Y-%m-%d}" for d in new]
+
+
+def load_market_overview(cfg: Config, *, cache_dir: str = "cache", refresh: bool = False,
+                         tail: Callable[[str], list[dict[str, Any]]] | None = None) -> dict[str, Any]:
+    """Số liệu trang thị trường của chỉ số theo sàn cấu hình (HOSE -> VNINDEX). `tail(mã)`: nến ngày các phiên đã đóng
+    từ DNSE, dùng nối thêm khi cache/ chưa đồng bộ kịp (để thanh chỉ số, tóm tắt và biểu đồ cùng một phiên)."""
     from wyckoff.market import benchmark_for, market_overview
 
     bench = benchmark_for(cfg.data.exchange, cfg.market)
@@ -143,8 +167,16 @@ def load_market_overview(cfg: Config, *, cache_dir: str = "cache", refresh: bool
                               "Thử lại sau ít phút.") from exc
     if idx.empty:
         raise DataUnavailable(f"Không có dữ liệu cho chỉ số {bench}", status=404)
+    cache_as_of = f"{idx.index[-1]:%Y-%m-%d}"
+    added: list[str] = []
+    if tail is not None:
+        try:
+            idx, added = extend_index(idx, tail(bench))
+        except Exception as exc:  # noqa: BLE001 - thiếu phần nối thì vẫn trả số của cache
+            logger.warning("Không nối được nến DNSE của %s: %s", bench, exc)
     ind = cfg.indicators
-    return {"symbol": bench, **market_overview(idx, cfg.market, ind.vol_ma_period, (ind.ema_fast, ind.ema_slow))}
+    return {"symbol": bench, **market_overview(idx, cfg.market, ind.vol_ma_period, (ind.ema_fast, ind.ema_slow)),
+            "cache_as_of": cache_as_of, "extended_days": added}
 
 
 def prepare_index(cfg: Config, *, start: str, cache_dir: str = "cache") -> tuple[pd.DataFrame, AnalysisResult, str]:

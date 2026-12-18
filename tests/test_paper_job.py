@@ -61,6 +61,22 @@ def test_tai_nen_phut_ky_khoa_va_gui_resolution_1():
     assert not any("bi-mat-xyz" in v for v in headers.values())
 
 
+def test_tai_nen_phut_trong_phien_cat_to_ve_luc_goi():
+    """DNSE trả rỗng khi `to` ở tương lai: trong phiên phải gửi `to` = lúc gọi + 60 giây, không phải 23:59:59."""
+    seen = []
+
+    def transport(url, headers):
+        seen.append(url)
+        return 200, json.dumps(minute_json(DAY, [(27.0, 27.1, 26.9, 27.0, 1_000)])).encode()
+
+    now = at(DAY, 10, 15)
+    dnse_minutes(environ=ENV, transport=transport, clock=lambda: now)("HPG", DAY)
+    assert f"to={int(now.timestamp()) + 60}" in seen[0]
+    # Ngày đã qua: giữ cuối ngày
+    dnse_minutes(environ=ENV, transport=transport, clock=lambda: at(DAY + timedelta(days=2), 9, 0))("HPG", DAY)
+    assert f"to={int(datetime.combine(DAY, time(23, 59, 59), TZ).timestamp())}" in seen[1]
+
+
 def test_tai_nen_phut_bao_loi_khoa():
     with pytest.raises(DnseDataError) as err:
         dnse_minutes(environ=ENV, transport=lambda u, h: (401, b"{}"))("HPG", DAY)
