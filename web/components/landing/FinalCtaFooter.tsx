@@ -13,12 +13,12 @@ export function FinalCta({ cta, micro }: { cta: Cta; micro: string }) {
     <section aria-labelledby="cta-title" className="bg-surface py-20 lg:py-24">
       <div className={WRAP}>
         <div className="relative overflow-hidden rounded-3xl border border-line bg-landing-ink px-6 py-14 text-center text-landing-ink-fg sm:px-12 lg:py-20">
-          <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[640px] -translate-x-1/2 rounded-full bg-pos/25 blur-3xl" />
+          <div aria-hidden="true" className="pointer-events-none absolute -top-32 left-1/2 h-64 w-[640px] -translate-x-1/2 rounded-full bg-brand/25 blur-3xl" />
           <h2 id="cta-title" className="relative mx-auto max-w-[24ch] text-[clamp(26px,3.6vw,42px)] leading-[1.15] font-bold tracking-[-0.02em] text-balance">
             Sẵn sàng thực hiện giao dịch đầu tiên mà không tốn một đồng học phí thị trường?
           </h2>
           <div className="relative mt-8 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href={cta.href} className={`${BTN} bg-pos text-on-pos hover:bg-pos-hover`}>{cta.label}<ArrowRight className="size-4.5" aria-hidden="true" /></Link>
+            <Link href={cta.href} className={`${BTN} bg-brand text-brand-on hover:bg-brand-light`}>{cta.label}<ArrowRight className="size-4.5" aria-hidden="true" /></Link>
             <Link href={courseHref("nhap-mon")} className={`${BTN} border border-landing-ink-muted/50 text-landing-ink-fg hover:border-landing-ink-fg hover:bg-landing-ink-fg/10`}>Khám phá khóa học nhập môn</Link>
           </div>
           <p className="relative mt-4 text-sm text-landing-ink-muted">{micro}</p>
@@ -29,6 +29,20 @@ export function FinalCta({ cta, micro }: { cta: Cta; micro: string }) {
 }
 
 export function LandingFooter() {
+  const navigation = (
+    <div className="grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 sm:gap-y-8">
+      {FOOTER_GROUPS.map(g => (
+        <nav key={g.title} aria-label={g.title}>
+          <h3 className="mb-2 text-sm font-bold text-fg">{g.title}</h3>
+          <ul className="grid">
+            {g.links.map(([href, label]) => (
+              <li key={href}><Link href={href} className={`inline-flex min-h-11 items-center rounded text-[15px] text-muted transition-colors duration-150 hover:text-fg sm:min-h-9 ${FOCUS}`}>{label}</Link></li>
+            ))}
+          </ul>
+        </nav>
+      ))}
+    </div>
+  );
   return (
     <footer className="border-t border-line bg-bg pt-16 pb-10">
       <div className={`${WRAP} grid gap-10 lg:grid-cols-[1.3fr_3fr]`}>
@@ -36,18 +50,11 @@ export function LandingFooter() {
           <Paper2ProLogo />
           <p className="mt-4 max-w-[36ch] text-[15px] leading-relaxed text-muted">Đồng hành cùng nhà đầu tư cổ phiếu Việt Nam: học nền tảng, luyện vốn ảo, tự theo dõi và đầu tư thật.</p>
         </div>
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 sm:grid-cols-3">
-          {FOOTER_GROUPS.map((g) => (
-            <nav key={g.title} aria-label={g.title}>
-              <h3 className="mb-2 text-sm font-bold text-fg">{g.title}</h3>
-              <ul className="grid">
-                {g.links.map(([href, label]) => (
-                  <li key={href}><Link href={href} className={`inline-flex min-h-11 items-center rounded text-[15px] text-muted transition-colors duration-150 hover:text-fg sm:min-h-9 ${FOCUS}`}>{label}</Link></li>
-                ))}
-              </ul>
-            </nav>
-          ))}
-        </div>
+        <div className="hidden sm:block">{navigation}</div>
+        <details className="sm:hidden">
+          <summary className="cursor-pointer py-3 text-sm font-semibold text-path-4">Khám phá Paper2Pro</summary>
+          {navigation}
+        </details>
       </div>
       <div className={`${WRAP} mt-12 border-t border-line pt-8`}>
         <p className="max-w-[110ch] text-[13px] leading-relaxed text-muted">

@@ -5,7 +5,8 @@
 // khung luôn cao bằng bảng cao nhất và đổi tab không làm trang nhảy; dòng thông báo có slot cao cố định.
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Bot, ChartCandlestick, FileText, Send, SlidersHorizontal, Wallet } from "lucide-react";
+import { ArrowRight, Bot, ChartCandlestick, FileText, RotateCcw, Send, SlidersHorizontal, Wallet } from "lucide-react";
+import { useSwipe } from "./useSwipe";
 import { estimateOrder, LOT, quickQty } from "@/components/paper/estimate";
 import { fmtBoardPrice, fmtDate, fmtDec1, fmtDec2, fmtInt, fmtMillionWords, fmtMoney, fmtMultiple } from "@/lib/format";
 import { PAPER_BOARD_HREF, STOCKS_HREF, WATCHLIST_HREF } from "@/lib/market";
@@ -81,6 +82,17 @@ function OrderPanel({ capital }: { capital: number }) {
           <p id={`${qtyId}-msg`} aria-live="polite" className={`mt-1.5 h-5 truncate text-[13px] ${ok ? "text-muted" : "text-neg"}`}>
             {problem ?? `Giá đặt LO ${fmtBoardPrice(q.price)} · lô chẵn ${fmtInt(LOT)} cổ phiếu`}
           </p>
+          <div className="mt-3 flex gap-2" role="group" aria-label="Chọn nhanh theo sức mua">
+            {[25, 50, 75, 100].map(percent => {
+              const amount = quickQty("buy", percent, capital, q.price, 0, DEMO_FEE_PCT);
+              return (
+                <button key={percent} type="button" disabled={!amount} onClick={() => setRaw(String(amount))}
+                  className={`min-h-10 flex-1 cursor-pointer rounded-lg border border-line bg-sunken font-mono text-sm hover:border-brand hover:text-path-4 disabled:opacity-40 ${FOCUS}`}>
+                  {fmtInt(percent)}%
+                </button>
+              );
+            })}
+          </div>
         </div>
       </div>
       <div className={`rounded-2xl border border-line bg-sunken p-5 transition-opacity duration-150 ${ok ? "" : "opacity-60"}`}>
@@ -100,6 +112,12 @@ function OrderPanel({ capital }: { capital: number }) {
 }
 
 function AnalysisPanel() {
+  const [selected, setSelected] = useState("Spring");
+  const notes: Record<string, string> = {
+    SC: "Áp lực bán mạnh xuất hiện sau nhịp giảm. Vùng đáy này là mốc để theo dõi các lần kiểm tra sau.",
+    AR: "Giá hồi lại sau SC. Đỉnh nhịp hồi giúp xác định vùng kháng cự ban đầu của trading range.",
+    Spring: "Giá xuyên xuống dưới hỗ trợ rồi quay lại trading range. Theo dõi phản ứng khi giá kiểm tra lại vùng này.",
+  };
   const metrics: [string, string, string][] = [
     ["P/E", fmtMultiple(14.2), "Ngành: 16,8x"],
     ["ROE", `${fmtDec1(18.4)}%`, "4 quý gần nhất"],
@@ -124,12 +142,15 @@ function AnalysisPanel() {
         </dl>
         <div className="mt-4 rounded-xl border border-line bg-sunken p-3.5">
           <p className="flex items-center gap-2 text-sm font-bold"><ChartCandlestick className="size-4 text-event" aria-hidden="true" />Cấu trúc Wyckoff</p>
-          <ol className="mt-2 grid grid-cols-3 gap-2 text-center">
+          <ol className="mt-2 grid grid-cols-3 gap-1 text-center">
             {events.map(([code, name, day]) => (
-              <li key={code} className="rounded-lg bg-surface p-2">
-                <p className="text-sm font-bold text-event">{code}</p>
-                <p className="truncate text-xs text-muted">{name}</p>
-                <p className="font-mono text-xs tabular-nums">{day}</p>
+              <li key={code}>
+                <button type="button" aria-pressed={selected === code} onClick={() => setSelected(code)}
+                  className={`grid min-h-16 w-full cursor-pointer rounded-lg border border-line bg-surface p-1 hover:border-event aria-pressed:border-event ${FOCUS}`}>
+                <span className="text-sm font-bold text-event">{code}</span>
+                <span className="text-xs text-muted">{name}</span>
+                <span className="font-mono text-[10px] tabular-nums sm:text-xs">{day}</span>
+                </button>
               </li>
             ))}
           </ol>
@@ -137,6 +158,13 @@ function AnalysisPanel() {
         </div>
       </div>
       <div className="flex flex-col rounded-2xl border border-line bg-sunken p-5">
+        <div aria-live="polite" className="mb-5 grid rounded-xl border border-line bg-surface p-4 text-sm leading-relaxed">
+          {Object.entries(notes).map(([code, note]) => (
+            <p key={code} className={`[grid-area:1/1] ${selected === code ? "p2p-enter" : "invisible"}`}>
+              <b className="mb-1 block text-event">{code}</b>{note}
+            </p>
+          ))}
+        </div>
         <p className="flex items-center gap-2 text-sm font-bold"><Bot className="size-4 text-path-4" aria-hidden="true" />Tóm tắt từ AI Agent</p>
         <div className="mt-3 grid gap-3 text-[15px] leading-relaxed">
           <p className="rounded-xl rounded-tl-sm bg-surface p-3.5 text-fg-2">
@@ -203,6 +231,8 @@ function RulesPanel() {
 
 export function InteractivePreview({ capital }: { capital: number | null }) {
   const [tab, setTab] = useState<TabId>("lenh");
+  const [version, setVersion] = useState(0);
+  const swipe = useSwipe(TABS.findIndex(t => t.id === tab), TABS.length, i => setTab(TABS[i].id));
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const base = useId();
   const onKey = (e: KeyboardEvent, i: number) => {
@@ -219,21 +249,27 @@ export function InteractivePreview({ capital }: { capital: number | null }) {
         <SectionHead id="sandbox-title" kicker="Trải nghiệm trực tiếp" title="Thử ngay trên trang, chưa cần tài khoản"
           lead="Ba góc nhỏ của Paper2Pro: tính một lệnh mua vốn ảo, đọc một mã bằng nhiều phương pháp, và đặt quy tắc cảnh báo." />
         <div className={`${CARD} overflow-hidden`}>
-          <div role="tablist" aria-label="Bản thử" className="flex overflow-x-auto border-b border-line bg-sunken/60 px-2 [scrollbar-width:none]">
+          <div className="p2p-toolbar flex items-center gap-2 border-b border-line bg-bg/60 p-2">
+          <div role="tablist" aria-label="Bản thử" className="grid flex-1 grid-cols-3 gap-1">
             {TABS.map((t, i) => {
               const on = tab === t.id;
               return (
                 <button key={t.id} ref={(el) => { refs.current[i] = el; }} type="button" role="tab" id={`${base}-${t.id}-tab`}
                   aria-selected={on} aria-controls={`${base}-${t.id}`} tabIndex={on ? 0 : -1}
                   onClick={() => setTab(t.id)} onKeyDown={(e) => onKey(e, i)}
-                  className={`relative flex min-h-14 flex-none cursor-pointer items-center gap-2 px-4 text-[15px] font-semibold whitespace-nowrap transition-colors duration-150 sm:px-5 ${FOCUS} focus-visible:-outline-offset-4 ${on ? "text-fg" : "text-muted hover:text-fg"}`}>
+                  className={`relative flex min-h-14 cursor-pointer flex-col items-center justify-center gap-2 rounded-xl px-1 text-xs font-semibold sm:text-sm md:flex-row transition-colors duration-150 sm:px-5 ${FOCUS} focus-visible:-outline-offset-4 ${on ? "text-fg" : "text-muted hover:text-fg"}`}>
                   <t.icon className={`size-4.5 ${on ? "text-path-4" : ""}`} aria-hidden="true" />{t.label}
-                  <span aria-hidden="true" className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full transition-colors duration-150 ${on ? "bg-pos" : "bg-transparent"}`} />
+                  <span aria-hidden="true" className={`absolute inset-x-3 bottom-0 h-0.5 rounded-full transition-colors duration-150 ${on ? "bg-brand" : "bg-transparent"}`} />
                 </button>
               );
             })}
           </div>
-          <div className="grid p-5 sm:p-8">
+          <button type="button" title="Đặt lại cả ba bản thử" aria-label="Đặt lại cả ba bản thử" onClick={() => setVersion(v => v + 1)}
+            className={`grid size-10 shrink-0 cursor-pointer place-items-center rounded-xl text-muted hover:bg-surface hover:text-path-4 ${FOCUS}`}>
+            <RotateCcw size={17} />
+          </button>
+          </div>
+          <div {...swipe} key={version} className="grid p-3 sm:p-8">
             {TABS.map((t) => {
               const on = tab === t.id;
               return (

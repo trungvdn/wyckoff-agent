@@ -915,3 +915,68 @@
   --color-muted: #9CAFC4;
   --color-faint: #8798AD;
 }
+
+/* Xanh ngọc lấy từ logo-paper2pro-wordmark.png. Giữ màu bảng giá độc lập. */
+.p2p {
+  --color-brand: #189D80;
+  --color-landing-ink: #081724;
+  --p2p-halo: #146b9140;
+  --p2p-shadow: #02061080;
+  --color-brand-light: #24B596;
+  --color-brand-on: #021612;
+  --color-path-1: var(--color-path-4);
+  --color-path-2: var(--color-path-4);
+  --color-path-3: var(--color-path-4);
+  --color-path-1-soft: var(--color-path-4-soft);
+  --color-path-2-soft: var(--color-path-4-soft);
+  --color-path-3-soft: var(--color-path-4-soft);
+}
+:root[data-theme="light"] .p2p {
+  /* Nền ngọc trai và chữ xanh đậm. Tách màu nét vẽ khỏi chữ số trên bảng giá. */
+  --color-bg: #F5F8FC;
+  --color-surface: #FFFFFF;
+  --color-sunken: #F0F5FA;
+  --color-fg: #0A203B;
+  --color-fg-2: #263F57;
+  --color-muted: #435B72;
+  --color-faint: #50647A;
+  --color-line: #D9E3ED;
+  --color-line-strong: #A6BACB;
+  --color-field-line: #72879B;
+  --color-grid: #C3D5E3;
+  --color-path-4: #006750;
+  --color-path-4-soft: #DEF6EE;
+  --color-on-path: #FFFFFF;
+  --color-pos: #006F53;
+  --color-pos-hover: #00573F;
+  --color-pos-soft: #E0F7F0;
+  --color-neg: #BB2841;
+  --color-neg-soft: #FFF0F2;
+  --color-ref: #855000;
+  --color-event: #835000;
+  --color-ceiling: #7328B6;
+  --color-floor: #00648B;
+  --color-attn: #194EAB;
+  --color-attn-soft: #E7F0FF;
+  --color-notice-warn: #874500;
+  --color-notice-info: #174FB0;
+  --p2p-halo: #DCEBFF;
+  --p2p-mint: #D0F6EB;
+  --p2p-shadow: #11376026;
+  --p2p-shadow-soft: #16385A0F;
+  --p2p-up: #008767;
+  --p2p-down: #D4324F;
+}
+:root:not([data-theme="light"]) .p2p {
+  --color-pos: #34d399;
+  --color-pos-hover: #60e6b5;
+  --color-on-pos: #022319;
+  --color-path-4: #49C9AC;
+  --color-path-4-soft: #10352E;
+  --color-bg: #070E18;
+  --color-surface: #101D2B;
+  --color-sunken: #0A1522;
+  --color-line: #233448;
+  --color-muted: #A8B8CA;
+  --color-faint: #94A9BE;
+}

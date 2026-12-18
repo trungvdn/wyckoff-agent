@@ -1,6 +1,7 @@
 // Trang giới thiệu Paper2Pro (/gioi-thieu), bản fintech 7 phần (12/12/2026): thanh điều hướng, phần đầu có ảnh ghép giao
 // diện bấm được, lộ trình 3 chặng, lưới bento 6 phân hệ, khu trải nghiệm 3 tab, minh bạch và cam kết, dải kêu gọi và chân
 // trang. Server Component; chỉ ảnh ghép, khu trải nghiệm và nút chuyển nền là client. Số liệu minh họa, không khuyến nghị.
+import "./landing.css";
 import { FeaturesBento } from "./FeaturesBento";
 import { FinalCta, LandingFooter } from "./FinalCtaFooter";
 import { HeroSection } from "./HeroSection";
@@ -18,7 +19,7 @@ export function Landing({ session }: { session: SessionInfo | null }) {
   const finalCta = cta.main.href === TRIAL_START_HREF ? { href: TRIAL_START_HREF, label: "Bắt đầu chơi thử vốn ảo" } : cta.main;
   return (
     // Bỏ lề của khung nội dung ứng dụng (app/layout.tsx) để các dải màu tràn hết bề ngang
-    <div className="-mx-4 -mt-5 -mb-8 bg-surface text-base text-fg sm:-mx-6 sm:-mt-6">
+    <div className="p2p -mx-4 -mt-5 -mb-8 bg-surface text-base text-fg sm:-mx-6 sm:-mt-6">
       <LandingNav cta={cta} />
       <main>
         <HeroSection cta={cta} capital={capital} />
