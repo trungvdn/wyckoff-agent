@@ -2,7 +2,7 @@
 
 Yêu cầu 04/12/2026, kế hoạch và mockup duyệt cùng ngày. Nút chuông trên menu có số tin chưa đọc. Bấm vào thì mở hộp các nhóm tin; bấm một nhóm hoặc **Xem tất cả** thì mở trang `/thong-bao` (danh sách và màn hình chi tiết từng tin). Thông báo ghi lại sự kiện quan trọng của chính người dùng: đặt lệnh, khớp lệnh ở Đầu tư giả lập, kết quả giải đấu.
 
-Giai đoạn 1: nhóm **Giao dịch giả lập** và **Giải đấu**. Giai đoạn 2 (cùng ngày): **Quy tắc và rủi ro** (quy tắc bán đạt, Call margin), **Hành trình** (chặng xong, rương chờ nhận thưởng), **Tài khoản** (kích hoạt, cộng hạn gói, gói sắp hết hạn, đã hết hạn). Thứ tự nhóm ở chuông: Giao dịch giả lập, Quy tắc và rủi ro, Giải đấu, Hành trình, Tài khoản.
+Giai đoạn 1: nhóm **Giao dịch giả lập** và **Giải đấu**. Giai đoạn 2 (cùng ngày): **Quy tắc và rủi ro** (quy tắc bán đạt, Call margin), **Hành trình** (chặng xong, rương chờ nhận thưởng), **Tài khoản** (kích hoạt, cộng hạn gói, gói sắp hết hạn, đã hết hạn). Chuông có bộ lọc Tất cả / Chưa đọc. Nhóm có tin chưa đọc đứng trước, nhóm trống chỉ hiện tên và biểu tượng liên kết. Thứ tự trong mỗi phần: Giao dịch giả lập, Quy tắc và rủi ro, Giải đấu, Hành trình, Tài khoản.
 
 ## Nguyên tắc
 

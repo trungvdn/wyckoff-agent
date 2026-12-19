@@ -2,6 +2,7 @@
 
 // Thẻ tài khoản trên menu (#50): gom tài khoản, gói và hạn dùng, thông báo, Quản trị và Đăng xuất vào một chỗ.
 // Màn hình rộng (từ 1280px): thẻ cuối menu trái, bấm mở menu nổi phía trên. Màn hẹp: nút tròn ở hàng logo, mở bảng từ dưới lên.
+import { X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
@@ -104,13 +105,13 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, co
           aria-controls={panelId}
           aria-label={`Tài khoản: ${name}${plan ? `, ${plan.text}` : ""}`}
           onClick={() => setOpen(!open)}
-          // Avatar tròn 32px, không khung ngoài, không mũi tên xổ (10/12/2026): nền xanh ngọc nhạt, viền mảnh, chữ xanh ngọc
+          // Avatar tròn 36px, không khung ngoài, không mũi tên xổ (10/12/2026): nền xanh ngọc nhạt, viền mảnh, chữ xanh ngọc
           className={cx(
-            "relative grid size-8 cursor-pointer place-items-center rounded-full border p-0 text-xs font-bold outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
+            "relative grid size-9 max-md:after:absolute max-md:after:-inset-1 cursor-pointer place-items-center rounded-full border p-0 text-[13px] font-bold ring-1 ring-avatar-rim ring-offset-2 ring-offset-nav-teal outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:ring-offset-2 focus-visible:ring-offset-nav-teal",
             open || here ? "border-avatar-rim-hi bg-avatar-bg-hi text-avatar-fg" : "border-avatar-rim bg-avatar-bg text-avatar-fg hover:border-avatar-rim-hi hover:bg-avatar-bg-hi",
           )}
         >
-          {login ? <ProfileAvatar profile={profile} login={login} className="size-full" /> : (
+          {login ? <ProfileAvatar profile={profile} login={login} className="size-full [--color-avatar-fg:var(--color-wallet-num)] [--color-avatar-bg:transparent]" /> : (
             <span aria-hidden="true">
               <svg {...ICON} width={14} height={14}><rect x="3" y="4" width="18" height="12" rx="2" /><line x1="8" y1="20" x2="16" y2="20" /><line x1="12" y1="16" x2="12" y2="20" /></svg>
             </span>
@@ -153,10 +154,13 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, co
           <div aria-hidden="true" onClick={() => setOpen(false)} className="fixed inset-0 z-30 bg-black/60 xl:hidden" />
           <div
             id={panelId}
+            data-nav-panel=""
+            role="dialog"
+            aria-label="Tài khoản"
             className={cx(
               "z-40 flex flex-col gap-0.5 border border-line-strong bg-surface p-2 text-fg shadow-2xl",
-              "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:px-4 max-xl:pb-6",
-              "xl:absolute xl:w-[280px] xl:rounded-xl menu-side:bottom-full menu-side:left-0 menu-side:mb-2",
+              "max-xl:fixed max-xl:inset-x-0 max-xl:bottom-0 max-xl:max-h-[85vh] max-xl:overflow-y-auto max-xl:rounded-t-2xl max-xl:px-4 max-xl:pb-[max(1.5rem,env(safe-area-inset-bottom))] overscroll-contain",
+              "xl:absolute xl:max-h-[calc(100dvh-8rem)] xl:overflow-y-auto xl:w-[308px] xl:rounded-2xl menu-side:bottom-full menu-side:left-0 menu-side:mb-2",
               // Menu hàng trên cùng: bảng thả xuống dưới ảnh đại diện, mép phải thẳng hàng
               "menu-top:top-full menu-top:right-0 menu-top:mt-2",
               // Dock thu gọn: bảng mở sang phải icon, đáy ngang thẻ
@@ -164,17 +168,24 @@ export function AccountMenu({ login, isAdmin, canLogout, sub, profile = null, co
             )}
           >
             <span aria-hidden="true" className="mx-auto mb-2 h-1 w-10 rounded-full bg-line-strong xl:hidden" />
-            <div className="mb-1 flex flex-col gap-1 border-b border-line px-2.5 pt-1.5 pb-3">
-              <span className="truncate font-semibold">{name}</span>
-              {/* Người dùng thường không có dòng vai trò (10/12/2026); admin và máy chưa bật đăng nhập vẫn có */}
-              {(!login || isAdmin) && (
-                <span className="text-xs text-muted">{!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : "Quản trị viên"}</span>
-              )}
-              {salesOpen && sub && sub.status !== "none" && (
-                <span className={cx("mt-1.5 self-start rounded-md px-2 py-0.5 text-xs font-semibold", plan?.warn ? "bg-event-soft text-event" : "bg-pos-soft text-pos-hover")}>
-                  {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>
-                </span>
-              )}
+            <div className="mb-2 flex items-center gap-3 rounded-xl border border-line bg-gradient-to-br from-pos-soft to-surface p-3">
+              {avatar("size-11 shrink-0 text-base")}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <span className="truncate font-semibold">{name}</span>
+                {login && !isAdmin && !plan && <span className="text-xs text-muted">Thành viên</span>}
+                {(!login || isAdmin) && (
+                  <span className="text-xs text-muted">{!login ? "Chưa bật đăng nhập, chỉ chạy trên máy này" : "Quản trị viên"}</span>
+                )}
+                {salesOpen && sub && sub.status !== "none" && (
+                  <span className={cx("mt-1.5 self-start rounded-md px-2 py-0.5 text-xs font-semibold", plan?.warn ? "bg-event-soft text-event" : "bg-pos-soft text-pos-hover")}>
+                    {sub.plan_name} · {sub.status === "expired" ? "đã hết hạn" : "hết hạn"} <span className="font-mono">{fmtDate(sub.end)}</span>
+                  </span>
+                )}
+              </div>
+              <button type="button" aria-label="Đóng bảng tài khoản" onClick={() => { setOpen(false); button.current?.focus(); }}
+                className="grid size-11 shrink-0 place-items-center rounded-full text-fg-2 hover:bg-raised xl:hidden">
+                <X aria-hidden="true" className="size-5" />
+              </button>
             </div>
             <MenuLink href={ACCOUNT_HREF} active={pathname === ACCOUNT_HREF} icon={<svg {...ICON}><circle cx="12" cy="8" r="4" /><path d="M4 21a8 8 0 0 1 16 0" /></svg>}>
               Tài khoản
