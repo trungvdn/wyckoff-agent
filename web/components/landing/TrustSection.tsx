@@ -1,5 +1,5 @@
 // Minh bạch và cam kết: ba cam kết của Paper2Pro. Server Component.
-import { Database, Scale, ShieldCheck } from "lucide-react";
+import { ChevronDown, Database, Scale, ShieldCheck } from "lucide-react";
 import { CARD, ModeBadge, SectionHead, WRAP } from "./parts";
 
 const ITEMS = [
@@ -23,7 +23,22 @@ export function TrustSection() {
     <section aria-labelledby="cam-ket-title" className="bg-bg py-20 lg:py-28">
       <div className={WRAP}>
         <SectionHead id="cam-ket-title" kicker="Minh bạch & Cam kết" title="Xây để bạn tin, không để bạn phụ thuộc" />
-        <ul className="grid gap-5 md:grid-cols-3">
+        <div className="divide-y divide-line border-y border-line sm:hidden">
+          {ITEMS.map(it => (
+            <details key={it.title} name="commitments" className="group">
+              <summary className="flex min-h-16 cursor-pointer list-none items-center gap-3 py-3 text-sm font-semibold [&::-webkit-details-marker]:hidden">
+                <it.icon className="size-5 shrink-0 text-path-4" aria-hidden="true" />
+                {it.title}
+                <ChevronDown className="ml-auto size-4 shrink-0 text-muted transition-transform group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="pb-5 pl-8 text-sm leading-relaxed text-muted">
+                <p>{it.body}</p>
+                {it.extra && <div className="mt-3">{it.extra}</div>}
+              </div>
+            </details>
+          ))}
+        </div>
+        <ul className="hidden gap-5 sm:grid md:grid-cols-3">
           {ITEMS.map((it) => (
             <li key={it.title} className={`${CARD} flex flex-col p-6`}>
               <span className="grid size-12 place-items-center rounded-xl bg-pos-soft text-path-4"><it.icon className="size-6" aria-hidden="true" strokeWidth={1.8} /></span>

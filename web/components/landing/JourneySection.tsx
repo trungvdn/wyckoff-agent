@@ -1,6 +1,10 @@
-// Lộ trình 3 chặng "Paper to Pro": học nền tảng, luyện vốn ảo, tự theo dõi và đầu tư thật. Server Component.
+"use client";
+
+import { useState } from "react";
+import { useSwipe } from "./useSwipe";
+import { fmtInt } from "@/lib/format";
 import Link from "next/link";
-import { ArrowRight, BookOpen, Briefcase, FlaskConical } from "lucide-react";
+import { ArrowRight, Check, BookOpen, Briefcase, FlaskConical } from "lucide-react";
 import { PAPER_BOARD_HREF, PORTFOLIO_HREF, courseHref } from "@/lib/market";
 import { CARD, FOCUS, ModeBadge, SectionHead, WRAP } from "./parts";
 
@@ -27,37 +31,73 @@ const STEPS = [
 ];
 
 export function JourneySection() {
+  const [stage, setStage] = useState(0);
+  const [chosen, setChosen] = useState<string[]>([]);
+  const swipe = useSwipe(stage, STEPS.length, setStage);
+  const counts = STEPS.map(s => s.points.filter(point => chosen.includes(point)).length);
+
   return (
     <section id="lo-trinh" aria-labelledby="lo-trinh-title" className="scroll-mt-20 bg-surface py-20 lg:py-28">
       <div className={WRAP}>
         <SectionHead id="lo-trinh-title" kicker="Lộ trình Paper to Pro" title="Ba chặng, đúng thứ tự, trước khi xuống tiền thật"
           lead="Bạn có thể vào thẳng chặng nào cũng được. Lộ trình chỉ là thứ tự giúp bạn đi chắc nhất." />
-        <ol aria-label="Lộ trình ba chặng" className="relative grid gap-6 lg:grid-cols-3 lg:gap-8">
-          {/* Đường nối tiến trình: dọc ở màn hẹp, ngang ở màn rộng */}
-          <span aria-hidden="true" className="absolute top-6 bottom-6 left-[23px] w-0.5 rounded-full bg-gradient-to-b from-path-1 via-path-3 to-path-4 lg:top-[23px] lg:right-[16.5%] lg:bottom-auto lg:left-[16.5%] lg:h-0.5 lg:w-auto lg:bg-gradient-to-r" />
-          {STEPS.map((s) => (
-            <li key={s.n} className="relative pl-16 lg:pl-0">
-              <span className={`absolute top-0 left-0 grid size-12 place-items-center rounded-2xl font-mono text-lg font-bold tabular-nums shadow-lg ring-4 ring-surface lg:relative lg:mx-auto ${s.tone}`}>{s.n}</span>
-              <div className={`${CARD} flex h-full flex-col p-6 lg:mt-6`}>
-                <div className="flex items-center justify-between gap-2">
-                  <span className={`flex items-center gap-2 text-sm font-bold ${s.text}`}><s.icon className="size-4.5" aria-hidden="true" />{s.group}</span>
+        <div className="p2p-road mx-auto grid max-w-5xl gap-6">
+          <ol aria-label="Lộ trình ba chặng" className="relative isolate grid grid-cols-3" style={{ "--stage": stage } as React.CSSProperties}>
+            {STEPS.map((s, i) => (
+              <li key={s.n}>
+                <button type="button" aria-pressed={stage === i} aria-controls="stage-panel" onClick={() => setStage(i)}
+                  className={`p2p-step flex w-full cursor-pointer flex-col items-center rounded-xl text-center ${FOCUS}`}>
+                  <span className="p2p-node grid size-11 place-items-center rounded-full border border-line-strong bg-surface">
+                    <s.icon size={20} />
+                  </span>
+                  <span className="mt-3 text-xs font-semibold">Chặng {fmtInt(s.n)}</span>
+                  <span className="mt-1 text-xs font-semibold text-balance sm:text-lg">{s.title}</span>
+                  <span className="mt-2 flex gap-1" aria-hidden="true">
+                    {s.points.map(point => <span key={point} className={`h-1 w-4 rounded-full ${chosen.includes(point) ? "bg-brand" : "bg-line"}`} />)}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <div {...swipe} id="stage-panel" className={`${CARD} p2p-stage grid p-6 lg:p-8`}>
+            {STEPS.map((s, i) => (
+              <div key={s.n} inert={stage !== i} className={`flex flex-col [grid-area:1/1] ${stage === i ? "p2p-enter" : "invisible"}`}>
+                <div className="p2p-stage-copy">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className={`text-lg font-bold ${s.text}`}>{s.group}</h3>
                   {s.mode && <ModeBadge mode={s.mode} />}
                 </div>
-                <h3 className="mt-3 text-xl font-bold">Chặng {s.n} — {s.title}</h3>
-                <p className="mt-2 leading-relaxed text-muted">{s.body}</p>
-                <ul className="mt-4 grid gap-2 text-[15px] text-fg-2">
-                  {s.points.map((p) => (
-                    <li key={p} className="flex items-center gap-2"><span className={`size-1.5 rounded-full ${s.tone.split(" ")[0]}`} aria-hidden="true" />{p}</li>
+                <p className="mt-3 leading-relaxed text-fg-2">{s.body}</p>
+                {s.note && <p className="mt-2 text-xs text-muted">{s.note}</p>}
+                </div>
+                <div className="p2p-interests">
+                <div className="flex justify-between gap-2 text-sm font-semibold">
+                  Chọn nội dung bạn quan tâm
+                  <span className="font-mono text-path-4" aria-live="polite">{fmtInt(counts[i])}/{fmtInt(s.points.length)}</span>
+                </div>
+                <div className="mt-2 h-1 overflow-hidden rounded-full bg-line">
+                  <div className="h-full bg-brand motion-safe:transition-[width]" style={{ width: `${100 * counts[i] / s.points.length}%` }} />
+                </div>
+                <ul className="mt-2">
+                  {s.points.map(point => (
+                    <li key={point}>
+                      <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2 text-sm hover:bg-sunken">
+                        <input type="checkbox" className="peer sr-only" checked={chosen.includes(point)}
+                          onChange={e => setChosen(e.target.checked ? [...chosen, point] : chosen.filter(p => p !== point))} />
+                        <span className="grid size-5 shrink-0 place-items-center rounded-md border border-line-strong text-transparent peer-checked:border-brand peer-checked:bg-brand peer-checked:text-brand-on peer-focus-visible:outline-2 peer-focus-visible:outline-path-4"><Check size={14} /></span>
+                        {point}
+                      </label>
+                    </li>
                   ))}
                 </ul>
-                {s.note && <p className="mt-4 rounded-lg border border-line bg-sunken px-3 py-2 text-[13px] leading-snug text-muted">{s.note}</p>}
-                <Link href={s.link.href} className={`group mt-auto inline-flex min-h-11 items-center gap-1.5 self-start pt-4 font-semibold ${s.text} hover:underline ${FOCUS} rounded-md`}>
-                  {s.link.label}<ArrowRight className="size-4 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
+                </div>
+                <Link href={s.link.href} className={`mt-auto inline-flex min-h-12 items-center gap-2 self-start pt-3 font-semibold ${s.text} ${FOCUS}`}>
+                  {s.link.label}<ArrowRight size={17} />
                 </Link>
               </div>
-            </li>
-          ))}
-        </ol>
+            ))}
+          </div>
+        </div>
       </div>
     </section>
   );

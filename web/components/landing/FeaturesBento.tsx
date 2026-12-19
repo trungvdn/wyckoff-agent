@@ -1,4 +1,8 @@
-// Lưới bento 6 phân hệ, đúng 6 nhóm của menu ứng dụng; mỗi thẻ có hình giao diện thu nhỏ vẽ bằng token. Server Component.
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { useSwipe } from "./useSwipe";
+import { FeatureQuiz } from "./FeatureQuiz";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -24,6 +28,13 @@ function PaperMini() {
       </div>
       <table className="w-full text-[13px] tabular-nums">
         <caption className="sr-only">Sổ lệnh minh họa</caption>
+        <thead>
+          <tr className="text-left text-xs text-muted">
+            {["Lệnh", "Mã", "KL", "Giá", "Trạng thái"].map((label, i) => (
+              <th key={label} scope="col" className={i < 2 ? "font-medium" : "text-right font-medium"}>{label}</th>
+            ))}
+          </tr>
+        </thead>
         <tbody>
           {rows.map((r) => (
             <tr key={r.sym} className="border-t border-line first:border-t-0">
@@ -160,51 +171,89 @@ function GamesMini() {
   );
 }
 
-interface Feature { id?: string; icon: LucideIcon; tone: string; group: string; title: string; body: string; extra?: ReactNode; mini: ReactNode; link: [string, string]; span: string }
+interface Feature { topic: React.ComponentProps<typeof FeatureQuiz>["topic"]; icon: LucideIcon; tone: string; group: string; title: string; body: string; extra?: ReactNode; mini: ReactNode; link: [string, string] }
 
 const FEATURES: Feature[] = [
   { icon: ChartCandlestick, tone: "text-attn", group: "Đầu tư giả lập", title: "Bảng giá, đặt lệnh, sổ lệnh như sàn thật",
     body: "Đặt lệnh bằng vốn ảo, theo dõi sổ lệnh, tài sản và lịch sử; lệnh khớp theo dữ liệu thị trường thật, có phí, thuế và T+2.",
-    extra: <ModeBadge mode="paper" />, mini: <PaperMini />, link: [TRIAL_START_HREF, "Chơi thử ngay, không cần đăng ký"], span: "lg:col-span-2" },
+    extra: <ModeBadge mode="paper" />, topic: "orders", mini: <PaperMini />, link: [TRIAL_START_HREF, "Chơi thử ngay, không cần đăng ký"] },
   { icon: Globe, tone: "text-path-1", group: "Tổng quan thị trường", title: "Trang Hôm nay cô đọng",
     body: "Diễn biến VN-Index và các chỉ số, vĩ mô Việt Nam và thế giới, lịch công bố số liệu quan trọng.",
-    mini: <MarketMini />, link: [MARKET_HREF, "Xem Thị trường"], span: "" },
+    topic: "market", mini: <MarketMini />, link: [MARKET_HREF, "Xem Thị trường"] },
   { icon: BellRing, tone: "text-path-4", group: "Danh mục & Cảnh báo", title: "Quy tắc chốt lãi, cắt lỗ tự nhắc",
     body: "Theo dõi nắm giữ, đặt quy tắc và nhận cảnh báo tức thì qua Telegram, email. Tin nhắn không kèm số lượng hay giá vốn.",
-    mini: <PortfolioMini />, link: [PORTFOLIO_HREF, "Xem Danh mục"], span: "" },
+    topic: "alerts", mini: <PortfolioMini />, link: [PORTFOLIO_HREF, "Xem Danh mục"] },
   { icon: Filter, tone: "text-path-2", group: "Phân tích đa chiều", title: "Bốn góc nhìn trên cùng một mã",
     body: "Phân tích cơ bản từ BCTC, bộ lọc cổ phiếu, phương pháp Wyckoff (sự kiện, pha, giai đoạn, độ tin cậy) và hỏi đáp AI Agent. Mọi con số do code tính, AI chỉ diễn giải.",
-    mini: <AnalysisMini />, link: [SCREENER_HREF, "Mở Lọc cổ phiếu"], span: "lg:col-span-2" },
+    topic: "analysis", mini: <AnalysisMini />, link: [SCREENER_HREF, "Mở Lọc cổ phiếu"] },
   { icon: BookOpen, tone: "text-path-1", group: "Kiến thức & Chứng nhận", title: "Học có cấu trúc, có kiểm chứng",
     body: "Nhập môn, Phân tích cơ bản, Wyckoff với quiz tương tác, bài tập và chứng nhận năng lực 3 cấp.",
-    mini: <KnowledgeMini />, link: [courseHref("nhap-mon"), "Bắt đầu khóa Nhập môn"], span: "" },
-  { id: "thu-thach", icon: Gamepad2, tone: "text-path-3", group: "Thử thách & Sảnh Gieo Hạt", title: "Luyện phản xạ, thi đấu cùng bạn bè",
+    topic: "study", mini: <KnowledgeMini />, link: [courseHref("nhap-mon"), "Bắt đầu khóa Nhập môn"] },
+  { icon: Gamepad2, tone: "text-path-3", group: "Thử thách & Sảnh Gieo Hạt", title: "Luyện phản xạ, thi đấu cùng bạn bè",
     body: "Mini-game luyện đọc biểu đồ và kỷ luật vào lệnh, giải đấu đầu tư giả lập xếp hạng theo tháng và giải nhóm do bạn tự tạo. Thưởng kỷ luật, không thưởng may mắn.",
-    mini: <GamesMini />, link: [GAMES_HREF, "Vào Sảnh Gieo Hạt"], span: "lg:col-span-2" },
+    topic: "games", mini: <GamesMini />, link: [GAMES_HREF, "Vào Sảnh Gieo Hạt"] },
 ];
 
 export function FeaturesBento() {
+  const [active, setActive] = useState(0);
+  useEffect(() => {
+    function sync() {
+      if (location.hash === "#thu-thach") setActive(FEATURES.findIndex(f => f.topic === "games"));
+    }
+    sync();
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+
+  function choose(index: number) {
+    if (location.hash === "#thu-thach" && FEATURES[index].topic !== "games") {
+      history.replaceState(history.state, "", "#tinh-nang");
+    }
+    setActive(index);
+  }
+  const swipe = useSwipe(active, FEATURES.length, choose);
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const list = rail.current;
+    const item = list?.children[active] as HTMLElement | undefined;
+    if (list && item && list.scrollWidth > list.clientWidth) {
+      list.scrollTo({ left: item.offsetLeft - (list.clientWidth - item.offsetWidth) / 2 });
+    }
+  }, [active]);
+  const f = FEATURES[active];
   return (
     <section id="tinh-nang" aria-labelledby="tinh-nang-title" className="scroll-mt-20 bg-bg py-20 lg:py-28">
       <div className={WRAP}>
         <SectionHead id="tinh-nang-title" kicker="Tính năng" title="Sáu phân hệ, một hệ sinh thái"
           lead="Phương pháp Wyckoff là một trụ cột phân tích, đứng cạnh Phân tích cơ bản và AI Agent, giữa một nền tảng trọn vẹn từ học tới làm." />
-        <ul className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-          {FEATURES.map((f) => (
-            <li key={f.group} id={f.id} className={`${CARD} group flex scroll-mt-24 flex-col p-6 transition-[border-color,transform] duration-200 hover:border-line-strong motion-safe:hover:-translate-y-0.5 ${f.span}`}>
-              <div className="flex items-center justify-between gap-2">
-                <span className={`flex items-center gap-2 text-sm font-bold ${f.tone}`}><f.icon className="size-4.5" aria-hidden="true" />{f.group}</span>
-                {f.extra}
-              </div>
-              <h3 className="mt-3 text-xl leading-snug font-bold">{f.title}</h3>
-              <p className="mt-2 mb-5 leading-relaxed text-muted">{f.body}</p>
-              <div className="mt-auto">{f.mini}</div>
-              <Link href={f.link[0]} className={`mt-4 inline-flex min-h-11 items-center gap-1.5 self-start rounded-md font-semibold text-fg hover:underline ${FOCUS}`}>
-                {f.link[1]}<ArrowRight className="size-4 transition-transform duration-150 motion-safe:group-hover:translate-x-0.5" aria-hidden="true" />
-              </Link>
-            </li>
-          ))}
-        </ul>
+        <div id="thu-thach" className={`${CARD} p2p-showcase grid grid-cols-1 scroll-mt-20 overflow-hidden md:grid-cols-[minmax(235px,29%)_1fr]`}>
+          <div className="min-w-0 border-line bg-sunken/60 p-3 md:border-r md:p-4">
+            <div ref={rail} className="p2p-rail relative flex gap-1 overflow-x-auto md:grid" role="group" aria-label="Chọn phân hệ">
+              {FEATURES.map((item, i) => (
+                <button type="button" key={item.topic} onClick={() => choose(i)} aria-pressed={active === i}
+                  className={`flex min-h-11 shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3 md:min-h-14 text-left text-sm font-semibold text-muted hover:text-fg aria-pressed:bg-path-4-soft aria-pressed:text-path-4 ${FOCUS}`}>
+                  <item.icon className="size-5 shrink-0" />{item.group}
+                </button>
+              ))}
+            </div>
+          </div>
+          <article key={f.topic} {...swipe} className="p2p-enter min-w-0 px-4 pb-4 md:p-7 lg:p-9">
+            <div className="mb-3 flex items-center gap-3">
+              <f.icon className={`hidden size-6 shrink-0 md:block ${f.tone}`} />
+              <h3 aria-live="polite" className="text-lg font-bold leading-snug lg:text-2xl">{f.title}</h3>
+              {f.extra}
+            </div>
+            <p className="mb-5 text-sm leading-relaxed text-muted lg:text-base">{f.body}</p>
+            <div className="p2p-example">{f.mini}</div>
+            <details className="mt-4 border-t border-line">
+              <summary className={`cursor-pointer py-3 text-sm font-medium text-muted hover:text-fg ${FOCUS}`}>Thử sức với câu hỏi</summary>
+              <FeatureQuiz topic={f.topic} />
+            </details>
+            <Link href={f.link[0]} className={`inline-flex min-h-11 items-center gap-2 rounded-md text-sm font-semibold text-path-4 hover:underline sm:text-base ${FOCUS}`}>
+              {f.link[1]}<ArrowRight className="size-4 shrink-0" aria-hidden="true" />
+            </Link>
+          </article>
+        </div>
         <p className="mt-6 text-center text-sm text-muted">
           Lộ trình học của bạn nằm ở <Link href={JOURNEY_HREF} className={`font-semibold text-fg underline-offset-2 hover:underline ${FOCUS} rounded`}>Hành trình đầu tư</Link>; bảng giá vốn ảo ở <Link href={PAPER_BOARD_HREF} className={`font-semibold text-fg underline-offset-2 hover:underline ${FOCUS} rounded`}>Đầu tư giả lập</Link>.
         </p>
