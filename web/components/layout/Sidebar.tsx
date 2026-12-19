@@ -84,7 +84,7 @@ export function Sidebar() {
   return (
     // Ghim ở đỉnh từ 1280px (cao 104px: dải chỉ số 40px + menu 64px, các trang ghim phần tử của mình ở `xl:top-26`);
     // màn hẹp cuộn theo trang như trước
-    <div className="relative z-30 xl:sticky xl:top-0">
+    <div className="relative z-30 has-[[data-nav-panel]]:z-50 xl:sticky xl:top-0">
       <a
         href={symbol ? "#ask-question" : "#content"}
         className="absolute top-2 -left-[9999px] z-50 rounded-lg bg-pos px-3 py-2 text-on-pos focus:left-2"
@@ -107,7 +107,7 @@ export function Sidebar() {
         cta={trial !== null && pathname === PAPER_BOARD_HREF && (
           <Link
             href={PAPER_HREF}
-            className="ml-1 inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3.5 text-xs font-semibold tracking-wide text-[#092924] shadow-sm transition-colors hover:bg-emerald-50 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-fg px-3.5 text-[13px] font-semibold whitespace-nowrap text-nav-teal shadow-sm transition-colors hover:bg-fg/90 focus-visible:ring-2 focus-visible:ring-fg/70 focus-visible:outline-none max-sm:hidden"
           >
             <svg width={12} height={12} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" aria-hidden="true"><line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" /></svg>
             Đặt lệnh

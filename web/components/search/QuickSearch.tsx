@@ -3,7 +3,7 @@
 // Tìm mã nhanh ở thanh trên cùng (layout/TopNav.tsx): nút dạng ô lõm có kính lúp, chữ "Tìm mã..." và phím tắt; bấm, hoặc
 // nhấn Ctrl+K / ⌘K / "/" (khi không gõ trong ô nhập) mở hộp tìm ở giữa trên trang. Chọn mã thì mở trang Phân tích cơ bản
 // của mã đó, như mặc định của menu Công cụ. Hộp dùng lại ô SymbolSearch (#90): danh sách mã tải một lần, lọc ở trình duyệt.
-import { Search } from "lucide-react";
+import { Search, X, ChartNoAxesCombined } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
@@ -38,7 +38,7 @@ export function QuickSearch() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setOpen((v) => !v);
+        if (open) close(); else setOpen(true);
       } else if (e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e.target)) {
         e.preventDefault();
         setOpen(true);
@@ -46,7 +46,7 @@ export function QuickSearch() {
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, []);
+  }, [open, close]);
 
   // Hộp đang mở: Esc đóng và trả focus về nút, khóa cuộn trang
   useEffect(() => {
@@ -70,35 +70,48 @@ export function QuickSearch() {
         aria-keyshortcuts="Control+K Meta+K /"
         aria-label="Tìm mã cổ phiếu"
         className={cx(
-          // Cao 32px như mọi phần tử vùng tiện ích, nền bán trong suốt hòa vào thanh (10/12/2026)
-          "group relative flex h-8 shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-nav-edge bg-nav-chip text-fg-2 outline-none",
-          "transition-colors duration-150 hover:bg-nav-chip-hover hover:text-fg focus-visible:ring-2 focus-visible:ring-fg/70",
+          // Cao 36px như mọi phần tử vùng tiện ích, nền bán trong suốt hòa vào thanh (10/12/2026)
+          "group relative flex h-9 max-md:after:absolute max-md:after:-inset-1 shrink-0 cursor-pointer items-center gap-2 rounded-full border border-nav-edge bg-fg/10 text-fg shadow-inner aria-expanded:border-fg/40 outline-none",
+          "transition-colors duration-150 hover:border-fg/40 hover:bg-fg/15 focus-visible:ring-2 focus-visible:ring-fg/70",
           // Màn hẹp: chỉ còn kính lúp trong ô vuông; từ 1440px hiện chữ và phím tắt
-          "w-8 justify-center min-[1440px]:w-48 min-[1440px]:justify-start min-[1440px]:pr-1.5 min-[1440px]:pl-2.5",
+          "w-9 justify-center min-[1440px]:w-52 min-[1600px]:w-60 min-[1440px]:justify-start min-[1440px]:pr-2.5 min-[1440px]:pl-3.5",
         )}
       >
-        <Search aria-hidden="true" className="size-3.5 flex-none" />
-        <span className="hidden flex-1 text-left text-xs text-muted min-[1440px]:inline">Tìm mã...</span>
-        <kbd className="hidden items-center rounded border border-nav-edge bg-nav-chip px-1.5 py-0.5 font-sans text-[10px] leading-none font-medium text-muted min-[1440px]:inline-flex">
+        <Search aria-hidden="true" className="size-[17px] flex-none max-md:size-5" />
+        <span className="hidden flex-1 text-left text-[13px] font-medium text-fg min-[1440px]:inline">Tìm mã cổ phiếu</span>
+        <kbd className="hidden items-center rounded-md border border-nav-edge bg-nav-teal/70 px-1.5 py-1 font-sans text-[11px] leading-none font-semibold text-fg-2 min-[1440px]:inline-flex">
           {shortcut}
         </kbd>
       </button>
       {open && mounted && createPortal(
-        <div className="fixed inset-0 z-50 flex items-start justify-center px-4 pt-[12vh]">
-          <div aria-hidden="true" onClick={close} className="absolute inset-0 bg-black/60" />
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto px-3 pt-[max(1rem,env(safe-area-inset-top))] sm:px-4 sm:pt-[12dvh]">
+          <div aria-hidden="true" onClick={close} className="absolute inset-0 bg-black/55 backdrop-blur-sm" />
           <div
             role="dialog"
             aria-modal="true"
             aria-label="Tìm mã cổ phiếu"
-            className="relative w-full max-w-lg rounded-xl border border-line-strong bg-surface p-3 shadow-2xl motion-safe:animate-dialog-in"
+            onKeyDown={(e) => {
+              if (e.key !== "Tab") return;
+              e.preventDefault();
+              e.currentTarget.querySelector<HTMLElement>(e.target instanceof HTMLInputElement ? "button" : "input")?.focus();
+            }}
+            className="relative max-h-[calc(100dvh-3rem)] sm:max-h-[80dvh] w-full max-w-xl overflow-y-auto rounded-2xl border border-line-strong bg-surface p-4 shadow-2xl motion-safe:animate-dialog-in"
           >
+            <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-fg">
+              <ChartNoAxesCombined aria-hidden="true" className="size-5 text-pos-hover" />
+              Phân tích cổ phiếu
+              <button type="button" aria-label="Đóng tìm kiếm" onClick={close}
+                className="ml-auto grid size-8 max-md:size-11 cursor-pointer place-items-center rounded-lg text-muted transition-colors hover:bg-raised hover:text-fg">
+                <X className="size-5" aria-hidden="true" />
+              </button>
+            </div>
             <SymbolSearch
               wide
               autoFocus
-              placeholder="Nhập mã hoặc tên công ty, ví dụ HPG"
+              placeholder="Tìm mã hoặc tên công ty"
               onSelect={(sym) => { setOpen(false); router.push(fundamentalHref(sym)); }}
             />
-            <p className="m-0 mt-2.5 flex items-center gap-3 px-1 text-xs text-muted">
+            <p className="m-0 mt-3 hidden items-center gap-4 border-t border-line pt-3 sm:flex text-xs text-muted">
               <span><kbd className="font-sans font-semibold text-fg-2">↑ ↓</kbd> chọn</span>
               <span><kbd className="font-sans font-semibold text-fg-2">Enter</kbd> mở phân tích</span>
               <span><kbd className="font-sans font-semibold text-fg-2">Esc</kbd> đóng</span>
