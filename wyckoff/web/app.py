@@ -2153,6 +2153,7 @@ def create_app(settings: Settings | None = None,
             # Thế giới V1.0 (wyckoff/macro_world.py): mô hình thống nhất của từng chỉ số, Bức tranh vĩ mô toàn cầu, Tác
             # động tới Việt Nam, Heatmap; thẻ Việt Nam đối chiếu đọc cùng ngày
             vn_cards = {k: macro_view.card(macro_store, k, day) for k in macro_world.VN_REFS}
+            macro_world.enrich_calendar(macro_store, cal, day)   # số từng chỉ số của mỗi lần công bố
             world = {**macro_world.page(macro_store, page, day, vn_cards, cal), "sources": macro_world.sources()}
         return {**page, "calendar": cal, "insights": insights, "world": world}
 

@@ -5,7 +5,7 @@
 // thì một trục chung. Đường tham chiếu (0 với chênh lệch, mức đầu khoảng), cao nhất / thấp nhất của chuỗi chính, mốc sự
 // kiện tùy chọn (FOMC, CPI, NFP, Fed đổi lãi suất). Kéo để dời, cuộn để phóng to, nút Đặt lại về khung đầy đủ.
 import {
-  ColorType, CrosshairMode, LineSeries, LineStyle, createChart, createSeriesMarkers,
+  ColorType, CrosshairMode, HistogramSeries, LineSeries, LineStyle, createChart, createSeriesMarkers,
   type IChartApi, type ISeriesApi, type SeriesMarker, type Time,
 } from "lightweight-charts";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
@@ -39,7 +39,9 @@ export interface WorldChartHandle { reset: () => void }
 
 export const WorldChart = forwardRef<WorldChartHandle, {
   data: WorldSeries; base100: boolean; hidden: Set<string>; events: boolean; className?: string;
-}>(function WorldChart({ data, base100, hidden, events, className }, ref) {
+  /** dạng vẽ chuỗi chính: đường, hoặc cột (chuỗi so sánh luôn là đường) */
+  kind?: "line" | "column";
+}>(function WorldChart({ data, base100, hidden, events, className, kind = "line" }, ref) {
   const boxRef = useRef<HTMLDivElement>(null);
   const chartRef = useRef<IChartApi | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -89,7 +91,7 @@ export const WorldChart = forwardRef<WorldChartHandle, {
       handleScroll: { vertTouchDrag: false },
     });
     chartRef.current = chart;
-    let primary: ISeriesApi<"Line"> | null = null;
+    let primary: ISeriesApi<"Line"> | ISeriesApi<"Histogram"> | null = null;
     lines.forEach((s: WorldSeriesLine, i) => {
       if (hidden.has(s.key) || !s.points.length) return;
       const rebased = useIdx && s.points.some((p) => p.idx != null);
@@ -98,11 +100,15 @@ export const WorldChart = forwardRef<WorldChartHandle, {
       if (!pts.length) return;
       const unit = rebased ? "" : s.unit;
       const priceFormat = { type: "custom", formatter: (v: number) => (rebased ? macroAxis(v, "chỉ số") : macroAxis(v, unit === "VND" ? "VND" : unit)), minMove: 0.0001 } as const;
-      const line = chart.addSeries(LineSeries, {
-        color: color(SERIES_COLOR[i] ?? "macro"), lineWidth: i === 0 ? 2 : 2, priceScaleId: scales.get(s.key) ?? "right",
-        priceFormat, priceLineVisible: false, lastValueVisible: true, title: i === 0 ? "" : s.name,
-        crosshairMarkerRadius: 3,
-      });
+      const scaleId = scales.get(s.key) ?? "right";
+      // ít điểm (chuỗi quý, khoảng ngắn): hiện chấm ở từng điểm để thấy đâu là số thật
+      const line = i === 0 && kind === "column"
+        ? chart.addSeries(HistogramSeries, { color: color(SERIES_COLOR[0]), priceScaleId: scaleId, priceFormat, priceLineVisible: false, lastValueVisible: true })
+        : chart.addSeries(LineSeries, {
+          color: color(SERIES_COLOR[i] ?? "macro"), lineWidth: 2, priceScaleId: scaleId,
+          priceFormat, priceLineVisible: false, lastValueVisible: true, title: i === 0 ? "" : s.name,
+          crosshairMarkerRadius: 3, pointMarkersVisible: pts.length <= 60, pointMarkersRadius: 2.5,
+        });
       line.setData(pts.map((p) => ({ time: p.period as Time, value: val(p) as number })));
       if (i === 0) {
         primary = line;
@@ -136,7 +142,7 @@ export const WorldChart = forwardRef<WorldChartHandle, {
     const ro = new ResizeObserver(() => { if (box.clientWidth && box.clientHeight) chart.resize(box.clientWidth, box.clientHeight); });
     ro.observe(box);
     return () => { ro.disconnect(); chart.remove(); chartRef.current = null; };
-  }, [data, lines, main, hidden, events, useIdx, scales, theme]);
+  }, [data, lines, main, hidden, events, useIdx, scales, theme, kind]);
 
   if (!main) return null;
   const at = hover ?? main.points[main.points.length - 1]?.period ?? null;

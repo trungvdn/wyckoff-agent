@@ -162,3 +162,79 @@ def test_api_the_gioi(client, db):
     assert client.get("/api/macro/world/series", params={"keys": "vix", "res": "phut"}).status_code == 422
     vn = client.get("/api/macro?region=vn").json()
     assert vn["world"] is None          # trang Việt Nam không đổi
+
+
+# ---------------------------------------------------------------- V1.1: lỗi dữ liệu P0
+
+def _card(key, value, period, unit, h=None, freq="M", kind="pct", step=False):
+    return {"key": key, "name": key, "unit": unit, "change_kind": kind, "freq": freq, "step": step,
+            "latest": {"value": value, "period": period}, "freshness": {"state": "current"},
+            "world": {"horizons": h or {}, "rate": False}}
+
+
+def test_dong_va_quang_sat_tach_hai_dong():
+    cards = {"copper": _card("copper", 13108.5, "2026-11-30", "USD/tấn", {"3m": {"change": -8.5}}),
+             "iron_ore": _card("iron_ore", 93.4, "2026-11-30", "USD/tấn", {"3m": {"change": -6.2}})}
+    rows = {r["key"]: r for r in mw.impact(cards, {})}
+    assert set(rows) == {"copper", "iron_ore"}
+    assert rows["copper"]["value"] == 13108.5 and rows["copper"]["lead"] == "copper"
+    assert rows["iron_ore"]["value"] == 93.4 and "-6,2" in rows["iron_ore"]["move"]
+    assert "Thép" in rows["iron_ore"]["sector_list"] and "Thép" not in rows["copper"]["sector_list"]
+
+
+def test_tac_dong_kinh_te_tach_khoi_chieu_so_hoc():
+    # USD tăng là chiều số học "up" nhưng tác động tới Việt Nam là gây áp lực; dưới ngưỡng thì trung tính
+    up = mw.impact({"usd_broad": _card("usd_broad", 125.2, "2026-12-11", "chỉ số", {"1m": {"change": 2.5}}, "D")}, {})[0]
+    assert up["direction"] == "up" and up["effect"] == "pressure" and up["flow"][0] == "USD mạnh lên"
+    calm = mw.impact({"usd_broad": _card("usd_broad", 125.2, "2026-12-11", "chỉ số", {"1m": {"change": 0.3}}, "D")}, {})[0]
+    assert calm["effect"] == "neutral" and calm["level"] == 1
+
+
+def test_canh_bao_lech_ngay_quan_sat():
+    usd = _card("usd_broad", 125.2, "2026-12-11", "chỉ số", {"1m": {"change": 2.5}}, "D")
+    vn = _card("vn_central_rate", 25100.0, "2026-11-20", "VND", freq="D")
+    vn["name"] = "Tỷ giá trung tâm"
+    rows = [{"period": "2026-11-19", "value": 123.0}, {"period": "2026-11-20", "value": 123.6},
+            {"period": "2026-12-11", "value": 125.2}]
+    r = mw.impact({"usd_broad": usd}, {"vn_central_rate": vn}, lambda k: rows)[0]
+    assert r["vn"]["sync"]["warn"] is True and r["vn"]["sync"]["gap_days"] == 21
+    assert r["vn"]["world_at_vn"] == {"period": "2026-11-20", "value": 123.6}   # số thế giới tại ngày của số Việt Nam
+    # lãi suất điều hành giữ nguyên tới lần đổi sau: ngày áp dụng không phải ngày quan sát, không cảnh báo lệch
+    fed = _card("us_fed_rate", 4.14, "2026-12-16", "%", {"3m": {"change": 0.51}}, "D", "pt")
+    refi = _card("vn_refi_rate", 4.5, "2023-06-19", "%", freq="D", kind="pt", step=True)
+    r = mw.impact({"us_fed_rate": fed}, {"vn_refi_rate": refi})[0]
+    assert r["vn"]["sync"]["warn"] is False and r["vn"]["sync"]["kind"] == "effective"
+
+
+def test_fomc_cung_mot_moc_gio_viet_nam(store):
+    # 14:00 ngày 27/01/2027 giờ New York là 02:00 ngày 28/01 giờ Việt Nam: số ngày còn lại, câu ở Bức tranh và đồng hồ
+    # đếm ngược cùng dùng mốc giờ Việt Nam; không đổi múi giờ hai lần
+    cal = mc.calendar(store, "world", "2026-12-18", ahead=mc.WORLD_AHEAD, back=mc.WORLD_BACK)
+    fomc = next(e for e in cal["upcoming"] if e["item"] == "fomc")
+    assert fomc["date"] == "2027-01-27" and fomc["local_date"] == "2027-01-28" and fomc["local_time"] == "02:00"
+    assert fomc["days"] == 41
+    assert fomc["at_local"] == "2027-01-28T02:00:00+07:00"
+    assert mw.fomc_when(fomc) == "02:00 ngày 28/01/2027 giờ Việt Nam (14:00 ngày 27/01/2027 giờ New York)"
+
+
+def test_moi_chi_so_cua_lan_cong_bo_co_so_rieng(store):
+    # báo cáo việc làm: NFP là thay đổi số việc làm, thất nghiệp là tỷ lệ; không dùng một số cho cả báo cáo
+    store.save(monthly("us_payrolls", [159000, 159144, 159138], 2026, 9) +
+               monthly("us_unrate", [4.2, 4.1, 4.0], 2026, 9), fetched="2026-12-18")
+    m = {x["key"]: x for x in mw.release_metrics(store, "us_unrate", "2026-11-30", "2026-12-18")}
+    assert m["us_nfp"]["value"] == -6.0 and m["us_nfp"]["unit"] == "nghìn việc làm"
+    assert m["us_nfp"]["prev"] == {"period": "2026-10-31", "value": 144.0}
+    assert m["us_unrate"]["value"] == 4.0 and m["us_unrate"]["prev"]["value"] == 4.1
+    # kỳ chưa công bố: chưa có số, không lấy số kỳ khác thay vào
+    later = {x["key"]: x for x in mw.release_metrics(store, "us_unrate", "2026-12-31", "2026-12-18")}
+    assert later["us_unrate"]["value"] is None and later["us_unrate"]["prev"]["period"] == "2026-11-30"
+    # số sửa sau lần công bố đầu
+    store.save([Observation("us_unrate", "2026-11-30", 4.1, "fred", published="2026-12-20")], fetched="2026-12-20")
+    m = {x["key"]: x for x in mw.release_metrics(store, "us_unrate", "2026-11-30", "2026-12-21")}
+    assert m["us_unrate"]["revised"] is True and m["us_unrate"]["value"] == 4.1
+
+
+def test_nhan_trang_thai_chung_va_tieu_de():
+    assert [mw.regime(s, p)["label"] for s, p in ((0, 4), (1, 3), (3, 1), (2, 3), (0, 1))] == \
+        ["Áp lực cao", "Thận trọng", "Thuận lợi", "Phân hóa", "Trung tính"]
+    assert mw.headline(["USD mạnh lên", "Fed tăng lãi suất"]) == "USD mạnh lên, Fed tăng lãi suất"

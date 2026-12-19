@@ -302,7 +302,9 @@ def calendar(store: MacroStore, region: str, day: str, *, ahead: int = AHEAD, ba
                 e.update(known)
 
     for e in upcoming:
-        e["days"] = (date.fromisoformat(e["date"]) - d).days     # 0: hôm nay
+        # số ngày theo ngày Việt Nam của mốc công bố (FOMC 14:00 New York là 02:00 hôm sau giờ Việt Nam), cùng mốc với
+        # đồng hồ đếm ngược; dòng chỉ biết ngày thì theo ngày đó
+        e["days"] = (date.fromisoformat(e.get("local_date") or e["date"]) - d).days     # 0: hôm nay
 
     def order(e: dict) -> tuple:
         return e["date"], e["item"]

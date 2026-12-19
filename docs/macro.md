@@ -331,6 +331,39 @@ quy tắc đủ căn cứ), số dự báo, nhắc nhở qua chuông hay email, 
 và GDP Trung Quốc, Baltic Dry, lãi suất BOJ, bảng cân đối Fed (chuỗi tuần chưa hỗ trợ). Lịch phát hành FRED hiện chỉ có tới
 hết năm, lịch năm sau hiện khi cơ quan công bố đăng. Giá đồng, quặng sắt là số của IMF qua FRED: kiểm tra điều khoản cùng #48.
 
+### Vĩ mô Thế giới V1.1 (19/12/2026)
+
+V1.1 sắp lại thông tin thành năm tab, URL `?muc=` (`tong-quan` mặc định, `chi-so`, `ban-do-nhiet`, `tac-dong`, `lich`),
+Back, Forward về tab trước, tab chỉ dựng khi mở lần đầu rồi giữ (bộ lọc không mất khi đổi tab). Trang Vĩ mô Việt Nam
+không đổi.
+
+- **Tiêu đề**: một nút "Cập nhật dd/mm/yyyy · X/Y chỉ số" (`WorldStatus.tsx`, gắn vào hàng tab Việt Nam / Thế giới qua
+  `lib/macroWorldSlot.ts`) mở bảng tình trạng từng chỉ số: Đúng lịch, Chờ công bố, Chậm cập nhật, Gián đoạn, Thiếu dữ
+  liệu; số chậm không tô xanh.
+- **Tổng quan**: khối Bức tranh (tiêu đề cụ thể do `headline` sinh, nhãn trạng thái chung `regime`, thanh phân bố
+  hỗ trợ / trung tính / gây áp lực, 3 biến động chính, ngăn 6 nhóm), 3 sự kiện sắp tới, tối đa 8 thẻ chỉ số (sparkline
+  ngày 3 tháng, tháng 24 kỳ, quý 12 kỳ; dòng phụ "P95 trong 5 năm · 16/12"), xem trước 3 dòng tác động, chân trang nguồn.
+  Nút Tùy chỉnh mở trình sửa bố cục chung (`MacroLayoutEditor`) ở danh sách tab Chỉ số.
+- **Bản đồ nhiệt** (`WorldHeatmap.tsx`): lọc nhanh (Biến động mạnh, P90+, P10-, Đã ghim), nhóm, tìm, xếp theo nhóm hoặc
+  danh sách, cột Hiện tại, 1D…1Y, Phân vị 5N; 7 mức màu theo độ lệch so với biến động thường lệ của chính chỉ số, tiêu đề
+  bảng dính dưới thanh tab từ màn rộng.
+- **Tác động Việt Nam** (`WorldImpact.tsx`): đồng và quặng sắt tách hai dòng; cột Biến động (số học, không tô màu) tách
+  khỏi Tác động dự kiến (`effect`: hỗ trợ, gây áp lực, phân hóa, trung tính; `IMPACT_EFFECT`). Ngăn chi tiết có chuỗi
+  truyền dẫn, đối chiếu chỉ số Việt Nam; hai số lệch quá `SYNC_DAYS` ngày thì cảnh báo và hiện giá trị thế giới tại ngày
+  của số Việt Nam (`sync_check`, `world_at_vn`); chỉ số áp dụng theo bậc (lãi suất tái cấp vốn) ghi "mức áp dụng từ".
+  "So sánh với Việt Nam" mở tab Chỉ số với chuỗi Việt Nam thêm vào.
+- **Chỉ số**: danh sách thu gọn được, thanh công cụ hai hàng (So sánh, toàn màn hình, CSV, thêm; khoảng, độ phân giải,
+  Đường / Cột, Mốc sự kiện, Base 100 chỉ khi đang so sánh), thống kê 4 × 2.
+- **Lịch kinh tế**: mặc định Sắp tới; Đã công bố, Hôm nay, Tuần này, Tùy chọn; không có cột Dự báo. Số ngày còn lại và
+  đếm ngược tính theo ngày giờ Việt Nam (`days` từ `local_date`: FOMC 27/01 giờ New York là 02:00 28/01 giờ Việt Nam).
+  Mỗi lần công bố có số riêng của từng chỉ số (`RELEASE_METRICS`, `release_metrics`, `enrich_calendar`): báo cáo việc
+  làm có NFP và thất nghiệp, CPI có CPI và CPI lõi; số thực tế chỉ khi đúng kỳ đó đã có, kỳ trước là kỳ có số gần nhất
+  (CPI so cùng kỳ T10/2026 không có vì Mỹ không công bố CPI T10/2025), `revised` khi kỳ đã bị sửa. Họp FOMC đã diễn ra
+  hiện "Đã họp": chưa có nguồn biên lãi suất mục tiêu, EFFR không thay cho quyết định.
+- Thay đổi của lãi suất ghi bps, của tỷ lệ khác (thất nghiệp, CPI) ghi "điểm %" (`RATE_KEYS`).
+
+Giới hạn còn lại: không có số dự báo, ngày lưu số của FRED là ngày đồng bộ, lịch FRED chỉ tới hết lịch đã tải.
+
 ### Bố cục thẻ
 
 Danh mục và mặc định ở `DEFAULTS`, `CATALOG` trong `wyckoff/macro_view.py`:

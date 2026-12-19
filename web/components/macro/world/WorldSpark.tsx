@@ -8,8 +8,10 @@ import { cx } from "@/components/ui/Card";
 import { worldPeriod, worldValue } from "@/lib/macroWorld";
 import type { MacroFreq } from "@/lib/types";
 
-export function WorldSpark({ points, label, freq, unit, ckey, className }: {
+export function WorldSpark({ points, label, freq, unit, ckey, className, axis = true }: {
   points: { p: string; v: number }[]; label: string; freq: MacroFreq; unit: string; ckey: string; className?: string;
+  /** mốc đầu, cuối dưới đường; thẻ KPI tắt vì đã ghi ngày quan sát */
+  axis?: boolean;
 }) {
   const gid = useId().replace(/:/g, "");
   const [hover, setHover] = useState<number | null>(null);
@@ -39,7 +41,7 @@ export function WorldSpark({ points, label, freq, unit, ckey, className }: {
           className="block size-full overflow-visible">
           <defs>
             <linearGradient id={`ws-${gid}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="var(--color-macro)" stopOpacity="0.22" />
+              <stop offset="0%" stopColor="var(--color-macro)" stopOpacity="0.12" />
               <stop offset="100%" stopColor="var(--color-macro)" stopOpacity="0" />
             </linearGradient>
           </defs>
@@ -57,9 +59,11 @@ export function WorldSpark({ points, label, freq, unit, ckey, className }: {
           </span>
         )}
       </div>
-      <span aria-hidden="true" className="flex justify-between font-mono text-[10px] text-faint tabular-nums">
-        <span>{worldPeriod(points[0].p, freq)}</span><span>{worldPeriod(points[points.length - 1].p, freq)}</span>
-      </span>
+      {axis && (
+        <span aria-hidden="true" className="flex justify-between font-mono text-[10px] text-faint tabular-nums">
+          <span>{worldPeriod(points[0].p, freq)}</span><span>{worldPeriod(points[points.length - 1].p, freq)}</span>
+        </span>
+      )}
     </div>
   );
 }

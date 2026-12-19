@@ -5,8 +5,12 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 
-export function Drawer({ open, title, subtitle, onClose, children }: {
+export function Drawer({ open, title, subtitle, onClose, children, footer, head }: {
   open: boolean; title: string; subtitle?: ReactNode; onClose: () => void; children: ReactNode;
+  /** hàng nút cố định cuối ngăn */
+  footer?: ReactNode;
+  /** khối số chính dưới tiêu đề (giá trị, biến động, trạng thái) */
+  head?: ReactNode;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -29,7 +33,7 @@ export function Drawer({ open, title, subtitle, onClose, children }: {
       <button type="button" aria-label="Đóng ngăn chi tiết" tabIndex={-1} onClick={onClose}
         className="absolute inset-0 cursor-default bg-bg/70 backdrop-blur-[2px] motion-safe:animate-drawer-fade" />
       <aside role="dialog" aria-modal="true" aria-label={title}
-        className="relative flex h-full w-full max-w-[520px] flex-col border-l border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in">
+        className="relative flex h-full w-full max-w-[540px] flex-col border-l border-line-strong bg-surface shadow-2xl motion-safe:animate-macro-panel-in">
         <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="flex min-w-0 flex-col gap-1">
             <h2 className="m-0 text-lg leading-snug font-semibold text-fg">{title}</h2>
@@ -40,7 +44,9 @@ export function Drawer({ open, title, subtitle, onClose, children }: {
             <X className="size-4" aria-hidden="true" />
           </button>
         </header>
+        {head && <div className="border-b border-line px-5 py-3">{head}</div>}
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 text-sm leading-relaxed text-fg-2">{children}</div>
+        {footer && <footer className="flex flex-wrap gap-2 border-t border-line px-5 py-3">{footer}</footer>}
       </aside>
     </div>
   );

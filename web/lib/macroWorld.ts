@@ -45,10 +45,15 @@ export interface WorldMetric {
 export interface PulseGroup {
   key: WorldGroup; label: string; state: PulseState; state_label: string; headline: string; text: string;
   lead: string; drivers: string[]; basis: string; strength: number; period: string | null; stale: boolean;
+  /** cụm từ ngắn cho tiêu đề Tổng quan ("USD mạnh lên"), tên chỉ số dẫn, thay đổi gọn kèm khoảng ("+2,49%", "1T") */
+  short: string; lead_name: string; delta: { text: string; h: string; dir: "up" | "down" | "flat" | null };
 }
 
+export type RegimeTone = "favorable" | "neutral" | "mixed" | "caution" | "high";
 export interface WorldPulse {
-  overall: { state: PulseState; label: string; counts: Record<PulseState, number> } | null;
+  overall: { state: PulseState; tone: RegimeTone; label: string; counts: Record<PulseState, number> } | null;
+  /** tiêu đề ghép hai diễn biến mạnh nhất (wyckoff/macro_world.py `headline`) */
+  headline: string;
   groups: PulseGroup[];
   key: WorldGroup[];
   support: WorldGroup[];
@@ -56,12 +61,21 @@ export interface WorldPulse {
   basis: string;
 }
 
+export type ImpactEffect = "support" | "pressure" | "mixed" | "neutral";
+export interface WorldSync { gap_days: number | null; warn: boolean; kind: "ok" | "gap" | "freq" | "effective"; note: string }
 export interface WorldImpact {
   key: string; factor: string; lead: string; channel: string; sectors: string; mechanism: string; benefit: string;
   pressure: string; change_if: string; links: { label: string; href: string }[]; move: string;
-  direction: "up" | "down" | "flat"; level: 1 | 2 | 3; horizon: Horizon | "level"; value: number; unit: string;
+  /** chiều số học của biến động (vượt ngưỡng) — khác `effect` là tác động kinh tế dự kiến tới Việt Nam */
+  direction: "up" | "down" | "flat"; change: number | null; change_kind: MacroChangeKind; freq: MacroFreq;
+  effect: ImpactEffect; effect_label: string; short: string; flow: string[]; sector_list: string[]; threshold: number;
+  level: 1 | 2 | 3; horizon: Horizon | "level"; value: number; unit: string;
   period: string; source: string | null; stale: boolean;
-  vn: { key: string; name: string; value: number; unit: string; period: string; freq: MacroFreq } | null;
+  vn: {
+    key: string; name: string; value: number; unit: string; period: string; freq: MacroFreq; sync: WorldSync;
+    /** số thế giới tại ngày quan sát của số Việt Nam (khi hai số lệch ngày) */
+    world_at_vn: { period: string; value: number } | null;
+  } | null;
 }
 
 export interface WorldHeatCell extends HorizonChange { tone: number | null; z: number | null }
@@ -208,6 +222,22 @@ export function pctText(p: WorldMetric["pct5y"]): string | null {
   if (!p) return null;
   return `Cao hơn ${fmtDec1(p.pct)}% số quan sát trong 5 năm qua`;
 }
+
+/** Màu tác động kinh tế (tab Tác động Việt Nam): hỗ trợ xanh, gây áp lực đỏ, phân hóa vàng, trung tính xám. */
+export const EFFECT_TONE: Record<ImpactEffect, { text: string; bg: string; dot: string }> = {
+  support: { text: "text-pos", bg: "bg-pos/10", dot: "bg-pos" },
+  pressure: { text: "text-neg", bg: "bg-neg/10", dot: "bg-neg" },
+  mixed: { text: "text-notice-warn", bg: "bg-notice-warn/10", dot: "bg-notice-warn" },
+  neutral: { text: "text-fg-2", bg: "bg-raised", dot: "bg-muted" },
+};
+export const LEVEL_LABEL = { 1: "Thấp", 2: "Vừa", 3: "Cao" } as const;
+export const REGIME_TONE: Record<RegimeTone, { text: string; bg: string; dot: string }> = {
+  favorable: { text: "text-pos", bg: "bg-pos/10", dot: "bg-pos" },
+  neutral: { text: "text-fg-2", bg: "bg-raised", dot: "bg-muted" },
+  mixed: { text: "text-notice-warn", bg: "bg-notice-warn/10", dot: "bg-notice-warn" },
+  caution: { text: "text-neg", bg: "bg-neg/10", dot: "bg-neg" },
+  high: { text: "text-neg", bg: "bg-neg/15", dot: "bg-neg" },
+};
 
 export const STATE_TONE: Record<PulseState, { text: string; bg: string; border: string; dot: string }> = {
   support: { text: "text-pos", bg: "bg-pos-soft", border: "border-pos/40", dot: "bg-pos" },

@@ -719,6 +719,13 @@ export interface MacroCalendarEntry {
   unit?: string;
   change?: number | null;
   change_kind?: MacroChangeKind;
+  /** chỉ dòng lịch Thế giới: từng chỉ số của lần công bố (số của đúng kỳ, kỳ trước, đã sửa sau lần đầu) */
+  metrics?: MacroReleaseMetric[];
+}
+
+export interface MacroReleaseMetric {
+  key: string; label: string; unit: string; change_kind: MacroChangeKind; freq: MacroFreq; period: string | null;
+  value: number | null; prev: { period: string; value: number } | null; change: number | null; revised: boolean;
 }
 
 export interface MacroCalendar {

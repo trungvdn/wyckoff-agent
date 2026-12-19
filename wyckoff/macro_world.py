@@ -35,6 +35,9 @@ TOLERANCE_DAYS = 7      # chuỗi ngày: quan sát tham chiếu cách mốc tố
 PCT_YEARS = 5
 PCT_MIN = {"D": 250, "M": 24, "Q": 8}   # phân vị cần ít nhất ngần này quan sát trong cửa sổ 5 năm
 SPARK_DAYS = 66          # khoảng 3 tháng phiên giao dịch
+# Lãi suất, lợi suất: thay đổi viết bằng bps. Tỷ lệ khác (thất nghiệp, CPI so cùng kỳ) viết bằng điểm %.
+RATE_KEYS = {"us_fed_rate", "ecb_rate", "us_3m", "us_2y", "us_10y", "us_10y2y", "us_10y3m", "vn_refi_rate",
+             "vn_interbank_on"}
 AGG_LABEL = {"avg": "Bình quân tháng", "end": "Cuối tháng", "sum": "Tổng tháng"}
 
 
@@ -184,10 +187,10 @@ def metric(store: MacroStore, card: dict[str, Any], day: str, sync: dict[str, di
         "horizons": horizons(rows, key),
         "pct5y": pct5y(rows, key),
         "trend": trend(rows, key, day),
-        "rate": ind.change == "pt" and ind.unit == "%",
+        "rate": card["key"] in RATE_KEYS,
         # đường diễn biến trên thẻ: chuỗi ngày 3 tháng theo phiên thật (khớp số trên thẻ), chuỗi tháng, quý 24 kỳ
-        "spark": [{"p": r["period"], "v": round(r["value"], 4)} for r in rows[-SPARK_DAYS if ind.freq == "D" else -24:]],
-        "spark_basis": "3 tháng theo phiên" if ind.freq == "D" else ("24 quý" if ind.freq == "Q" else "24 tháng"),
+        "spark": [{"p": r["period"], "v": round(r["value"], 4)} for r in rows[-SPARK_DAYS if ind.freq == "D" else -12 if ind.freq == "Q" else -24:]],
+        "spark_basis": "3 tháng theo phiên" if ind.freq == "D" else ("12 quý" if ind.freq == "Q" else "24 tháng"),
     }
 
 
@@ -272,7 +275,20 @@ def _group(key: str, label: str, state: str, headline: str, text: str, lead: str
             "period": period, "stale": stale}
 
 
-def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: str | None) -> dict | None:
+def fomc_when(e: dict | str) -> str:
+    """Thời điểm công bố quyết định FOMC theo giờ Việt Nam (cùng mốc với lịch và đồng hồ đếm ngược); chỉ có ngày New
+    York (dòng cũ) thì ghi ngày đó kèm múi giờ.
+
+    >>> fomc_when({"date": "2027-01-27", "local_date": "2027-01-28", "local_time": "02:00"})
+    '02:00 ngày 28/01/2027 giờ Việt Nam (14:00 ngày 27/01/2027 giờ New York)'
+    """
+    if isinstance(e, dict) and e.get("local_date"):
+        return (f"{e['local_time']} ngày {_date(e['local_date'])} giờ Việt Nam "
+                f"({e.get('origin_time', '14:00')} ngày {_date(e['date'])} giờ New York)")
+    return f"ngày {_date(e if isinstance(e, str) else e['date'])} giờ New York"
+
+
+def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: dict | str | None) -> dict | None:
     fed = c.get("us_fed_rate")
     if not _ok(fed):
         return None
@@ -299,7 +315,7 @@ def _monetary(c: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: str
         parts.append(f"ECB {_val(ecb)}")
     text = ", ".join(parts) + "."
     if next_fomc:
-        text += f" Cuộc họp FOMC tiếp theo: {_date(next_fomc)}."
+        text += f" Quyết định FOMC tiếp theo: {fomc_when(next_fomc)}."
     basis = (f"Gây áp lực khi Fed tăng lãi suất (lãi suất hiệu dụng đổi từ {vn_num(FED_STEP * 100, 0)} bps trong một "
              f"phiên trong {FED_RECENT_DAYS} ngày, hoặc tăng từ {vn_num(FED_MOVE * 100, 0)} bps trong 3 tháng); hỗ trợ khi giảm "
              "tương tự; còn lại trung tính. Lãi suất USD cao thường làm chênh lệch lãi suất USD–VND bất lợi cho VND.")
@@ -445,32 +461,125 @@ def _commodities(c: dict[str, dict]) -> dict | None:
 MIN_GROUPS = 4        # ít hơn 4 nhóm có số còn mới thì chưa kết luận trạng thái chung
 
 
-def pulse(cards: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: str | None) -> dict[str, Any]:
+def pulse(cards: dict[str, dict], fed_rows: list[dict], day: str, next_fomc: dict | str | None) -> dict[str, Any]:
     """Bức tranh vĩ mô toàn cầu: 6 nhóm (bỏ nhóm thiếu số), trạng thái chung khi đủ `MIN_GROUPS` nhóm có số còn mới.
 
-    Trạng thái chung đếm nhóm hỗ trợ và gây áp lực (không phải điểm số): hơn nhau từ 2 nhóm thì "Nghiêng về ..." , còn
-    lại "Trái chiều". Nhóm có số chậm cập nhật vẫn hiện nhưng không được đếm.
+    Trạng thái chung đếm nhóm hỗ trợ và gây áp lực (không phải điểm số), nhãn theo `regime`. Nhóm có số chậm cập nhật
+    vẫn hiện nhưng không được đếm.
     """
     groups = [g for g in (_monetary(cards, fed_rows, day, next_fomc), _yields(cards), _fx(cards), _growth(cards),
                           _inflation(cards), _commodities(cards)) if g]
+    for g in groups:
+        g.update(_delta(g, cards, fed_rows, day))
     fresh = [g for g in groups if not g["stale"]]
     sup = [g for g in fresh if g["state"] == "support"]
     pre = [g for g in fresh if g["state"] == "pressure"]
     overall = None
     if len(fresh) >= MIN_GROUPS:
-        if len(pre) - len(sup) >= 2:
-            overall = {"state": "pressure", "label": "Nghiêng về áp lực"}
-        elif len(sup) - len(pre) >= 2:
-            overall = {"state": "support", "label": "Nghiêng về hỗ trợ"}
-        else:
-            overall = {"state": "neutral", "label": "Trái chiều"}
-        overall["counts"] = {"support": len(sup), "pressure": len(pre), "neutral": len(fresh) - len(sup) - len(pre)}
+        overall = {**regime(len(sup), len(pre)),
+                   "counts": {"support": len(sup), "pressure": len(pre), "neutral": len(fresh) - len(sup) - len(pre)}}
     key_moves = sorted([g for g in fresh if g["state"] != "neutral"], key=lambda g: -g["strength"])[:3]
     return {"overall": overall, "groups": groups, "key": [g["key"] for g in key_moves],
             "support": [g["key"] for g in sup], "pressure": [g["key"] for g in pre],
+            "headline": headline([g["short"] for g in key_moves[:2]]),
             "basis": (f"Mỗi nhóm có một quy tắc ngưỡng công khai trên số đã công bố (xem từng nhóm). Trạng thái chung chỉ "
-                      f"nêu khi có ít nhất {MIN_GROUPS} nhóm có số còn mới: số nhóm gây áp lực hơn số nhóm hỗ trợ từ 2 thì "
-                      "nghiêng về áp lực, ngược lại nghiêng về hỗ trợ, còn lại trái chiều. Không phải điểm số, không dự báo.")}
+                      f"nêu khi có ít nhất {MIN_GROUPS} nhóm có số còn mới, đếm số nhóm: từ 4 nhóm gây áp lực và không nhóm "
+                      "nào hỗ trợ là Áp lực cao; nhóm gây áp lực hơn nhóm hỗ trợ từ 2 là Thận trọng; ngược lại là Thuận "
+                      "lợi; có cả nhóm hỗ trợ và gây áp lực là Phân hóa; còn lại Trung tính. Không phải điểm số, không dự "
+                      "báo. Tiêu đề ghép hai diễn biến mạnh nhất so với ngưỡng của nhóm.")}
+
+
+def regime(sup: int, pre: int) -> dict[str, str]:
+    """Nhãn trạng thái chung từ số nhóm hỗ trợ và gây áp lực (không phải điểm số).
+
+    >>> regime(0, 4)["label"], regime(1, 3)["label"], regime(3, 1)["label"], regime(2, 3)["label"], regime(0, 1)["label"]
+    ('Áp lực cao', 'Thận trọng', 'Thuận lợi', 'Phân hóa', 'Trung tính')
+    """
+    if pre >= 4 and sup == 0:
+        return {"state": "pressure", "tone": "high", "label": "Áp lực cao"}
+    if pre - sup >= 2:
+        return {"state": "pressure", "tone": "caution", "label": "Thận trọng"}
+    if sup - pre >= 2:
+        return {"state": "support", "tone": "favorable", "label": "Thuận lợi"}
+    if sup and pre:
+        return {"state": "neutral", "tone": "mixed", "label": "Phân hóa"}
+    return {"state": "neutral", "tone": "neutral", "label": "Trung tính"}
+
+
+def headline(shorts: list[str]) -> str:
+    """Tiêu đề Bức tranh: hai diễn biến mạnh nhất, viết thường chữ đầu của vế sau trừ từ viết tắt (USD, Fed).
+
+    >>> headline(["USD mạnh lên", "Lợi suất dài hạn hạ nhiệt"])
+    'USD mạnh lên, lợi suất dài hạn hạ nhiệt'
+    >>> headline(["Lạm phát Mỹ tăng tốc", "Fed tăng lãi suất"])
+    'Lạm phát Mỹ tăng tốc, Fed tăng lãi suất'
+    >>> headline([])
+    'Các nhóm vĩ mô chưa có biến động vượt ngưỡng'
+    """
+    if not shorts:
+        return "Các nhóm vĩ mô chưa có biến động vượt ngưỡng"
+    out = shorts[0]
+    for t in shorts[1:]:
+        keep = t.split(" ")[0] in ACRONYMS
+        out += ", " + (t if keep else t[0].lower() + t[1:])
+    return out
+
+
+ACRONYMS = {"USD", "Fed", "VIX", "CPI", "GDP", "ECB", "PCE", "NFP"}
+
+
+def _fmt_delta(x: float, c: dict) -> str:
+    """Lãi suất, lợi suất đổi bằng bps; tỷ lệ khác (thất nghiệp, CPI so cùng kỳ) bằng điểm %."""
+    if c["unit"] == "%" and c["change_kind"] == "pt":
+        if (c.get("world") or {}).get("rate"):
+            return _bps(x)
+        return f"{'+' if x > 0 else ''}{vn_num(x, 2)} điểm %"
+    if c["change_kind"] == "pct":
+        return _pct(x)
+    return f"{'+' if x > 0 else ''}{vn_num(x, 2)}"
+
+
+def _delta(g: dict, cards: dict[str, dict], fed_rows: list[dict], day: str) -> dict[str, Any]:
+    """Diễn biến gọn của nhóm cho Tổng quan: cụm từ ngắn (`short`), chỉ số dẫn, thay đổi kèm khoảng (`delta`)."""
+    lead = cards.get(g["lead"]) or {}
+    name = {"us_fed_rate": "Lãi suất Fed", "us_10y": "Lợi suất TP Mỹ 10 năm", "usd_broad": "Chỉ số USD rộng",
+            "us_unrate": "Thất nghiệp Mỹ", "us_cpi_yoy": "CPI Mỹ", "brent": "Dầu Brent", "vix": "VIX"}.get(g["lead"], g["lead"])
+    h = "1m"
+    if g["key"] == "monetary":
+        moves = fed_moves(fed_rows, day)
+        if moves:
+            m = moves[-1]
+            short = "Fed tăng lãi suất" if m["change"] > 0 else "Fed giảm lãi suất"
+            return {"short": short, "lead_name": name, "delta": {"text": _bps(m["change"]), "h": "kỳ họp",
+                                                                 "dir": "up" if m["change"] > 0 else "down"}}
+        h = "3m"
+        short = {"pressure": "Fed thắt chặt", "support": "Fed nới lỏng"}.get(g["state"], "Fed giữ lãi suất")
+    elif g["key"] == "yields":
+        short = {"pressure": "Lợi suất dài hạn tăng", "support": "Lợi suất dài hạn hạ nhiệt"}.get(g["state"], "Lợi suất dài hạn ít đổi")
+    elif g["key"] == "fx":
+        short = {"pressure": "USD mạnh lên", "support": "USD suy yếu"}.get(g["state"], "USD ít đổi")
+    elif g["key"] == "growth":
+        h = "3m"
+        short = {"pressure": "Thất nghiệp Mỹ tăng", "support": "Thất nghiệp Mỹ giảm"}.get(g["state"], "Việc làm Mỹ ổn định")
+    elif g["key"] == "inflation":
+        h = "3m"
+        short = {"pressure": "Lạm phát Mỹ tăng tốc", "support": "Lạm phát Mỹ hạ nhiệt"}.get(g["state"], "Lạm phát Mỹ ít đổi")
+    elif g["lead"] == "vix":
+        h = "level"
+        v = (lead.get("latest") or {}).get("value", 0)
+        short = "VIX ở mức cao" if v >= VIX_HIGH else "VIX thấp" if v <= VIX_LOW else "VIX trung bình"
+    else:
+        x1 = _h(lead, "1m")
+        short = ("Giá dầu ít đổi" if x1 is None or abs(x1) < OIL_MOVE else "Giá dầu tăng mạnh" if x1 > 0
+                 else "Giá dầu giảm mạnh")
+    if h == "level":
+        v = lead.get("latest", {}).get("value")
+        return {"short": short, "lead_name": name,
+                "delta": {"text": vn_num(v, 2) if v is not None else "—", "h": "mức", "dir": None}}
+    x = _h(lead, h) if lead else None
+    return {"short": short, "lead_name": name,
+            "delta": {"text": _fmt_delta(x, lead) if x is not None else "—", "h": {"1m": "1T", "3m": "3T"}[h],
+                      "dir": None if x is None else "flat" if abs(x) < 1e-9 else "up" if x > 0 else "down"}}
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -532,16 +641,75 @@ IMPACT: list[Impact] = [
      "pressure": "Ngành cạnh tranh trực tiếp với hàng Trung Quốc (thép, dệt may) khi nhân dân tệ yếu đi.",
      "change_if": "USD/CNY đảo chiều quá 1% trong một tháng, hoặc Ngân hàng Nhân dân Trung Quốc đổi tỷ giá tham chiếu.",
      "links": []},
-    {"key": "metal", "factor": "Đồng, quặng sắt", "lead": "iron_ore", "horizon": "3m", "move": 10.0, "vn": None,
-     "channel": "Giá nguyên liệu kim loại",
-     "sectors": "Thép, dây cáp điện, xây dựng",
-     "mechanism": "Quặng sắt là chi phí đầu vào chính của thép lò cao; đồng là nguyên liệu của dây cáp điện. Giá nguyên liệu "
-                  "tăng làm tăng chi phí đầu vào, giá giảm thì ngược lại.",
-     "benefit": "Doanh nghiệp có tồn kho nguyên liệu giá thấp khi giá tăng; nhóm dùng nguyên liệu khi giá giảm.",
-     "pressure": "Doanh nghiệp không chuyển được chi phí sang giá bán khi giá nguyên liệu tăng.",
-     "change_if": "Giá quặng sắt hoặc đồng đảo chiều quá 10% trong ba tháng.",
+    {"key": "copper", "factor": "Giá đồng", "lead": "copper", "horizon": "3m", "move": 10.0, "vn": None,
+     "channel": "Giá nguyên liệu kim loại màu",
+     "sectors": "Dây cáp điện, thiết bị điện, xây lắp điện",
+     "mechanism": "Đồng là nguyên liệu chính của dây cáp điện và thiết bị điện: giá đồng tăng làm tăng chi phí đầu vào, giá "
+                  "giảm thì ngược lại.",
+     "benefit": "Doanh nghiệp có tồn kho đồng giá thấp khi giá tăng; nhóm dùng nhiều đồng khi giá giảm.",
+     "pressure": "Doanh nghiệp dây cáp, thiết bị điện không chuyển được chi phí sang giá bán khi giá đồng tăng.",
+     "change_if": "Giá đồng đảo chiều quá 10% trong ba tháng.",
+     "links": []},
+    {"key": "iron_ore", "factor": "Giá quặng sắt", "lead": "iron_ore", "horizon": "3m", "move": 10.0, "vn": None,
+     "channel": "Giá nguyên liệu luyện thép",
+     "sectors": "Thép, xây dựng, vật liệu xây dựng",
+     "mechanism": "Quặng sắt là chi phí đầu vào chính của thép lò cao: giá quặng tăng làm tăng giá thành thép, giá giảm thì "
+                  "ngược lại.",
+     "benefit": "Doanh nghiệp thép có tồn kho quặng giá thấp khi giá tăng; nhóm dùng nhiều thép khi giá giảm.",
+     "pressure": "Doanh nghiệp thép lò cao không chuyển được chi phí sang giá bán khi giá quặng tăng.",
+     "change_if": "Giá quặng sắt đảo chiều quá 10% trong ba tháng.",
      "links": []},
 ]
+
+# Tác động kinh tế tới Việt Nam theo chiều biến động (khác chiều số học): hỗ trợ, gây áp lực, phân hóa (tùy ngành).
+# `short`: kênh ngắn cho Tổng quan; `flow`: chuỗi truyền dẫn theo chiều tăng / giảm.
+IMPACT_EFFECT: dict[str, dict[str, Any]] = {
+    "usd": {"up": "pressure", "down": "support", "short": "Tỷ giá, dòng vốn",
+            "flow": {"up": ["USD mạnh lên", "Áp lực tỷ giá USD/VND", "Chi phí nhập khẩu, nợ USD tăng"],
+                     "down": ["USD suy yếu", "Tỷ giá USD/VND bớt áp lực", "Dòng vốn ngoại dễ quay lại"]}},
+    "yield": {"up": "pressure", "down": "support", "short": "Chi phí vốn",
+              "flow": {"up": ["Lợi suất Mỹ tăng", "Chi phí vốn toàn cầu tăng", "Định giá cổ phiếu chịu áp lực"],
+                       "down": ["Lợi suất Mỹ giảm", "Chi phí vốn toàn cầu giảm", "Định giá cổ phiếu bớt áp lực"]}},
+    "fed": {"up": "pressure", "down": "support", "short": "Chênh lệch lãi suất",
+            "flow": {"up": ["Fed tăng lãi suất", "Chênh lệch lãi suất USD–VND bất lợi", "Dư địa nới lỏng của NHNN hẹp lại"],
+                     "down": ["Fed giảm lãi suất", "Chênh lệch lãi suất USD–VND thu hẹp", "NHNN có thêm dư địa nới lỏng"]}},
+    "oil": {"up": "mixed", "down": "mixed", "short": "Chi phí nhiên liệu",
+            "flow": {"up": ["Giá dầu tăng", "Chi phí nhiên liệu tăng", "Áp lực CPI, lợi cho dầu khí"],
+                     "down": ["Giá dầu giảm", "Chi phí nhiên liệu giảm", "Lợi cho vận tải, bất lợi cho dầu khí"]}},
+    "vix": {"up": "pressure", "down": "support", "short": "Khẩu vị rủi ro",
+            "flow": {"up": ["VIX cao", "Nhà đầu tư né rủi ro", "Dòng vốn rút khỏi thị trường mới nổi"],
+                     "down": ["VIX thấp", "Tâm lý ổn định", "Dòng vốn ít biến động"]}},
+    "cny": {"up": "mixed", "down": "mixed", "short": "Cạnh tranh hàng Trung Quốc",
+            "flow": {"up": ["Nhân dân tệ yếu đi", "Hàng Trung Quốc rẻ hơn", "Nguyên liệu nhập rẻ, cạnh tranh gay gắt"],
+                     "down": ["Nhân dân tệ mạnh lên", "Hàng Trung Quốc đắt hơn", "Bớt cạnh tranh, nguyên liệu nhập đắt"]}},
+    "copper": {"up": "mixed", "down": "mixed", "short": "Giá nguyên liệu",
+               "flow": {"up": ["Giá đồng tăng", "Chi phí dây cáp, thiết bị điện tăng", "Biên lợi nhuận chịu áp lực"],
+                        "down": ["Giá đồng giảm", "Chi phí đầu vào giảm", "Tồn kho giá cao bị giảm giá trị"]}},
+    "iron_ore": {"up": "mixed", "down": "mixed", "short": "Giá nguyên liệu",
+                 "flow": {"up": ["Quặng sắt tăng", "Giá thành thép tăng", "Biên lợi nhuận thép chịu áp lực"],
+                          "down": ["Quặng sắt giảm", "Giá thành thép giảm", "Tồn kho giá cao bị giảm giá trị"]}},
+}
+EFFECT_LABEL = {"support": "Hỗ trợ", "pressure": "Gây áp lực", "mixed": "Phân hóa", "neutral": "Trung tính"}
+SYNC_DAYS = 7          # hai chuỗi theo ngày lệch hơn 7 ngày quan sát thì cảnh báo, không coi là đồng kỳ
+
+
+def sync_check(world_period: str, world_freq: str, vn_period: str, vn_freq: str) -> dict[str, Any]:
+    """So ngày quan sát của chỉ số thế giới và chỉ số Việt Nam đặt cạnh: lệch bao nhiêu ngày, có cảnh báo không.
+
+    >>> sync_check("2026-12-11", "D", "2026-11-20", "D")["warn"]
+    True
+    >>> sync_check("2026-12-11", "D", "2026-12-10", "D")["warn"]
+    False
+    >>> sync_check("2026-12-11", "D", "2026-11-30", "M")["kind"]
+    'freq'
+    """
+    gap = abs((_d(world_period) - _d(vn_period)).days)
+    if world_freq != vn_freq:
+        return {"gap_days": gap, "warn": True, "kind": "freq",
+                "note": "Hai chỉ số khác tần suất (ngày và tháng): chỉ đặt cạnh để tham khảo, không phải số đồng kỳ."}
+    warn = gap > (SYNC_DAYS if world_freq == "D" else 31)
+    return {"gap_days": gap, "warn": warn, "kind": "gap" if warn else "ok",
+            "note": f"Hai số lệch {gap} ngày quan sát: không coi là đồng kỳ." if warn else ""}
 
 
 def _move_text(c: dict, h: str) -> tuple[str, float | None]:
@@ -556,9 +724,14 @@ def _move_text(c: dict, h: str) -> tuple[str, float | None]:
     return f"{_pct(x)} trong {word}", x
 
 
-def impact(cards: dict[str, dict], vn_cards: dict[str, dict]) -> list[dict[str, Any]]:
+def impact(cards: dict[str, dict], vn_cards: dict[str, dict],
+           rows_of: Callable[[str], list[dict]] | None = None) -> list[dict[str, Any]]:
     """Bảng "Thế giới ảnh hưởng gì đến Việt Nam?": chỉ dòng có số. Mức cần theo dõi theo |biến động| so với ngưỡng của
-    Bức tranh vĩ mô: từ 2 lần ngưỡng là Cao, từ 1 lần là Vừa, còn lại Thấp (VIX: theo mức so với 25 và 15)."""
+    Bức tranh vĩ mô: từ 2 lần ngưỡng là Cao, từ 1 lần là Vừa, còn lại Thấp (VIX: theo mức so với 25 và 15).
+
+    Mỗi dòng một chuỗi (đồng và quặng sắt tách hai dòng). `effect` là tác động kinh tế dự kiến (`IMPACT_EFFECT`), khác
+    chiều số học `direction`. Chỉ số Việt Nam đặt cạnh kèm `sync` (lệch ngày quan sát); `rows_of(key)` cho số thế giới
+    tại ngày quan sát của chỉ số Việt Nam (`at_vn`) khi cùng tần suất ngày."""
     out = []
     for spec in IMPACT:
         c = cards.get(spec["lead"])
@@ -572,18 +745,41 @@ def impact(cards: dict[str, dict], vn_cards: dict[str, dict]) -> list[dict[str, 
             r = abs(x) / spec["move"] if x is not None else 0
             level = 3 if r >= 2 else 2 if r >= 1 else 1
             direction = "flat" if x is None or r < 1 else "up" if x > 0 else "down"
+        eff = IMPACT_EFFECT[spec["key"]]
+        effect = eff[direction] if direction in ("up", "down") else "neutral"
+        # chiều số học của biến động (kể cả dưới ngưỡng) để chọn chuỗi truyền dẫn
+        raw_dir = direction if direction != "flat" else ("up" if (x or 0) > 0 else "down")
         vn = vn_cards.get(spec["vn"] or "")
         vn_ref = None
         if _ok(vn):
+            if vn.get("step"):
+                # lãi suất điều hành: mức giữ nguyên tới lần đổi sau, ngày là ngày áp dụng, không phải ngày quan sát
+                sync = {"gap_days": None, "warn": False, "kind": "effective",
+                        "note": f"Mức áp dụng từ {_date(vn['latest']['period'])}, còn hiệu lực tới nay."}
+            else:
+                sync = sync_check(c["latest"]["period"], c["freq"], vn["latest"]["period"], vn["freq"])
+            at_vn = None
+            if sync["kind"] == "gap" and rows_of:
+                rs = rows_of(spec["lead"])
+                hit = [r for r in rs if r["period"] <= vn["latest"]["period"]]
+                if hit and (_d(vn["latest"]["period"]) - _d(hit[-1]["period"])).days <= SYNC_DAYS:
+                    at_vn = {"period": hit[-1]["period"], "value": hit[-1]["value"]}
             vn_ref = {"key": vn["key"], "name": vn["name"], "value": vn["latest"]["value"], "unit": vn["unit"],
-                      "period": vn["latest"]["period"], "freq": vn["freq"]}
+                      "period": vn["latest"]["period"], "freq": vn["freq"], "sync": sync, "world_at_vn": at_vn}
         out.append({**{k: spec[k] for k in ("key", "factor", "lead", "channel", "sectors", "mechanism", "benefit",
                                             "pressure", "change_if")},
+                    "sector_list": [t.strip()[0].upper() + t.strip()[1:] for t in spec["sectors"].split(",") if t.strip()],
+                    "short": eff["short"], "flow": eff["flow"][raw_dir], "effect": effect,
+                    "effect_label": EFFECT_LABEL[effect], "threshold": spec["move"],
                     "links": [{"label": a, "href": b} for a, b in spec["links"]],
-                    "move": text, "direction": direction, "level": level, "horizon": spec["horizon"],
-                    "value": c["latest"]["value"], "unit": c["unit"], "period": c["latest"]["period"],
+                    "move": text, "change": x if spec["horizon"] != "level" else None, "direction": direction,
+                    "level": level, "horizon": spec["horizon"], "value": c["latest"]["value"], "unit": c["unit"],
+                    "change_kind": c["change_kind"], "period": c["latest"]["period"], "freq": c["freq"],
                     "source": c.get("source"), "stale": _stale(c), "vn": vn_ref})
-    return out
+    return sorted(out, key=lambda r: (-r["level"], IMPACT_ORDER.index(r["key"])))
+
+
+IMPACT_ORDER = [s["key"] for s in IMPACT]
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -750,7 +946,7 @@ def events(store: MacroStore, day: str, lo: str, hi: str, fed_rows: list[dict]) 
     """Mốc sự kiện chính thức trên biểu đồ trong [lo, hi]: họp FOMC (lịch Fed), ngày công bố CPI và báo cáo việc làm Mỹ
     (lịch phát hành FRED đã lấy về), phiên Fed đổi lãi suất (từ số DFF). Không có sự kiện ước tính."""
     from wyckoff.macro_calendar import FOMC_MEETINGS
-    out = [{"date": d, "kind": "fomc", "label": "Họp FOMC" + (" (kèm SEP)" if sep else "")}
+    out = [{"date": d, "kind": "fomc", "label": "Quyết định FOMC 14:00 giờ New York" + (" (kèm SEP)" if sep else "")}
            for d, sep in FOMC_MEETINGS if lo <= d <= min(hi, day)]
     names = {"us_cpi_yoy": ("cpi", "Công bố CPI Mỹ"), "us_unrate": ("nfp", "Báo cáo việc làm Mỹ")}
     for r in store.calendar_rows(day, lo, min(hi, day)):
@@ -828,6 +1024,58 @@ def series(store: MacroStore, keys: list[str], day: str, *, start: str | None = 
             "events": events(store, day, lo, hi, fed_rows)}
 
 
+# Các chỉ số của một lần công bố (lịch Thế giới): mỗi chỉ số có số, kỳ trước, đơn vị riêng; không dùng một số đại diện
+# cho cả báo cáo. Họp FOMC không có số "thực tế": lãi suất hiệu dụng (EFFR) không phải biên mục tiêu.
+RELEASE_METRICS: dict[str, list[tuple[str, str]]] = {
+    "us_cpi_yoy": [("us_cpi_yoy", "CPI so cùng kỳ"), ("us_core_cpi_yoy", "CPI lõi so cùng kỳ")],
+    "us_unrate": [("us_nfp", "Việc làm phi nông nghiệp (NFP), thay đổi"), ("us_unrate", "Tỷ lệ thất nghiệp")],
+    "us_pce": [("us_core_pce_yoy", "PCE lõi so cùng kỳ")],
+    "us_gdp": [("us_gdp_qoq", "GDP thực, quý so quý năm hóa")],
+}
+
+
+def release_metrics(store: MacroStore, item: str, period: str | None, day: str,
+                    cache: dict[str, list[dict]] | None = None) -> list[dict[str, Any]]:
+    """Số của từng chỉ số trong lần công bố kỳ `period`: số của đúng kỳ đó (không lấy số kỳ sau), kỳ liền trước, thay
+    đổi, `revised` khi kỳ đó đã có số sửa sau lần công bố đầu (`MacroStore.releases`). Chưa có số kỳ đó thì value None."""
+    out = []
+    cache = cache if cache is not None else {}
+    for key, label in RELEASE_METRICS.get(item, []):
+        ind = INDICATORS.get(key)
+        if not ind:
+            continue
+        rows = cache.setdefault(key, _rows(store, ind, day))
+        by = {r["period"]: r["value"] for r in rows}
+        periods = [r["period"] for r in rows]
+        value = by.get(period) if period else None
+        if period:
+            before = [p for p in periods if p < period]
+        else:
+            before = periods
+        prev_p = before[-1] if before else None
+        prev = {"period": prev_p, "value": by[prev_p]} if prev_p else None
+        revised = False
+        if value is not None and len(ind.base) == 1:
+            versions = store.releases(ind.base[0], day).get(period, [])
+            revised = len(versions) > 1
+        out.append({"key": key, "label": label, "unit": ind.unit, "change_kind": ind.change, "freq": ind.freq, "period": period,
+                    "value": value, "prev": prev,
+                    "change": change(prev["value"], value, ind.change) if value is not None and prev else None,
+                    "revised": revised})
+    return out
+
+
+def enrich_calendar(store: MacroStore, cal: dict[str, Any] | None, day: str) -> dict[str, Any] | None:
+    """Gắn `metrics` (từng chỉ số của lần công bố) vào dòng lịch Thế giới."""
+    if not cal:
+        return cal
+    cache: dict[str, list[dict]] = {}
+    for e in cal["upcoming"] + cal["recent"]:
+        if e["item"] in RELEASE_METRICS:
+            e["metrics"] = release_metrics(store, e["item"], e.get("period"), day, cache)
+    return cal
+
+
 def page(store: MacroStore, page_data: dict[str, Any], day: str, vn_cards: dict[str, dict],
          cal: dict[str, Any] | None) -> dict[str, Any]:
     """Gắn mô hình thống nhất vào mọi thẻ và dựng Bức tranh, Tác động tới Việt Nam, Heatmap cho trang Thế giới."""
@@ -837,8 +1085,9 @@ def page(store: MacroStore, page_data: dict[str, Any], day: str, vn_cards: dict[
         c["world"] = metric(store, c, day, sync)
     by = {c["key"]: c for c in every}
     fed_rows = _rows(store, INDICATORS["us_fed_rate"], day)
-    next_fomc = next((e["date"] for e in (cal or {}).get("upcoming", []) if e["item"] == "fomc"), None)
-    return {"pulse": pulse(by, fed_rows, day, next_fomc), "impact": impact(by, vn_cards),
+    next_fomc = next((e for e in (cal or {}).get("upcoming", []) if e["item"] == "fomc"), None)
+    return {"pulse": pulse(by, fed_rows, day, next_fomc),
+            "impact": impact(by, vn_cards, lambda k: _rows(store, INDICATORS[k], day)),
             "heatmap": heatmap(store, by, day)}
 
 
